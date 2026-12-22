@@ -14,6 +14,9 @@ sys.path += [str(ROOT / 'tools'), str(ROOT / 'tests')]
 
 from librife import Library  # noqa: E402
 
+os.environ.setdefault(
+    'CUDA_VISIBLE_DEVICES', ''
+)  # ffmpeg would encode on a graphics card that belongs to somebody else
 if (ROOT / '.env').exists():
     for name, value in re.findall(r'^(\w+)=(.+)$', (ROOT / '.env').read_text(), re.M):
         os.environ.setdefault(name, value)

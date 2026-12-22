@@ -6,6 +6,8 @@
 #include <fstream>
 #include <stdexcept>
 
+#include "failure.h"
+
 namespace {
 
 // Reads GGUF version 3 (https://github.com/ggml-org/ggml/blob/master/docs/gguf.md), the parts that our files use
@@ -189,7 +191,7 @@ Model::Model(const std::string& path) try : file_(read_file(path)) {
     tensor->data = reinterpret_cast<const uint16_t*>(Reader(file_, data + offset).bytes(bytes));
   }
 } catch (const std::exception& e) {
-  throw std::runtime_error("model file " + path + ": " + e.what());
+  throw Failure(RIFE_BAD_MODEL, "model file " + path + ": " + e.what());
 }
 
 int Model::padding() const {

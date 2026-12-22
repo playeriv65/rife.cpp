@@ -1,0 +1,376 @@
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <future>
+
+#include "../src/core/model.h"
+#include "action.h"
+#include "interpolate.h"
+#include "media.h"
+#include "rife.h"
+
+namespace fs = std::filesystem;
+
+namespace {
+
+// ------------------------------------------------------------------------------------------------------------ lists
+
+std::vector<std::pair<std::string, Model>> models() {  // name and content; unreadable files are left out
+  std::vector<std::pair<std::string, Model>> all;
+  std::error_code none;
+  for (const fs::directory_entry& e : fs::directory_iterator(fs::u8path(own_folder()) / "models", none)) {
+    const std::string file = e.path().filename().u8string();
+    if (file.rfind("rife-", 0) != 0 || e.path().extension() != ".gguf") continue;
+    try {
+      all.emplace_back(file.substr(5, file.size() - 10), Model(e.path().u8string()));
+    } catch (const std::exception&) {
+    }
+  }
+  std::sort(all.begin(), all.end(),
+            [](const auto& a, const auto& b) { return std::make_tuple(a.second.unfinished, a.first) < std::make_tuple(b.second.unfinished, b.first); });
+  return all;
+}
+
+// The names of a model's exits; none if it has only one
+std::vector<std::string> qualities(size_t exits) {
+  if (exits < 2) return {};
+  if (exits == 2) return {"fast", "best"};
+  return {"fast", "balanced", "best"};
+}
+
+Json list_models(const Arguments&, const Run&) {
+  Json::Array items;
+  for (const auto& [name, m] : models()) {
+    const std::vector<std::string> q = qualities(m.exits.size());
+    items.push_back(Json()
+                        .add("id", name)
+                        .add("name", m.name)
+                        .add("description", m.description)
+                        .add("license", m.license)
+                        .add("date", m.date)
+                        .add("unfinished", m.unfinished)
+                        .add("quality", Json::Array(q.begin(), q.end())));
+  }
+  return Json().add("items", items);
+}
+
+Json list_devices(const Arguments&, const Run&) {
+  const int n = rife_gpu_count();
+  if (n < 0) throw Error("no_device", rife_error(), kNotRun);
+  Json::Array items;
+  for (int i = 0; i < n; ++i) items.push_back(Json().add("id", std::to_string(i)).add("name", rife_gpu_name(i)));
+  return Json().add("items", items);
+}
+
+Json list_codecs(const Arguments&, const Run&) {
+  std::vector<std::future<bool>> tried;
+  for (const Encoder& e : encoders()) tried.push_back(std::async(std::launch::async, [&e] { return works(e, "yuv420p", 640, 360); }));
+  Json::Array items;
+  for (const auto& [id, name] : {std::pair("h264", "H.264"), std::pair("hevc", "H.265 (HEVC)"), std::pair("av1", "AV1"), std::pair("vp9", "VP9")}) {
+    bool found = false;
+    for (size_t i = 0; i < encoders().size(); ++i) {
+      const Encoder& e = encoders()[i];
+      if (found || e.codec != id || !tried[i].get()) continue;
+      found = true;
+      items.push_back(Json().add("id", id).add("name", name).add("encoder", e.name).add("hardware", e.hardware));
+    }
+  }
+  return Json().add("items", items);
+}
+
+// ------------------------------------------------------------------------------------------------------------ files
+
+// `output`, or the input's name with an addition; an error if it exists and must not be replaced
+std::string output_of(const Arguments& a, const Run& run, const std::string& addition) {
+  std::string out;
+  if (a.has("output")) {
+    out = a.text("output");
+  } else {
+    const fs::path in = fs::u8path(a.text("input"));
+    std::string end = in.extension().u8string();
+    std::transform(end.begin(), end.end(), end.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (end != ".mp4" && end != ".mov" && end != ".m4v") end = ".mkv";
+    out = (in.parent_path() / fs::u8path(in.stem().u8string() + addition + end)).u8string();
+  }
+  std::error_code none;
+  if (fs::exists(fs::u8path(out), none) && !run.replace && !run.dry_run) throw Error("output_exists", out + " exists; use --yes to replace it");
+  const fs::path folder = fs::u8path(out).parent_path();
+  if (!folder.empty() && !fs::is_directory(folder, none)) throw Error("output_unwritable", "there is no folder " + folder.u8string());
+  return out;
+}
+
+Json video_result(const std::string& output, const Video& v) {
+  return Json()
+      .add("output", output)
+      .add("frames", v.frames)
+      .add("fps", v.fps.value())
+      .add("duration_s", v.duration_s)
+      .add("codec", v.codec)
+      .add("size_mb", v.size_mb);
+}
+
+// Lets ffmpeg write the file, with progress
+void encode(const std::vector<std::string>& arguments, const std::string& output, double duration, const Run& run) {
+  Sink sink(arguments, output, false);
+  const auto begin = std::chrono::steady_clock::now();
+  for (double at = 0; sink.position(at);) {
+    const double done = std::clamp(at / duration, 0., 1.), passed = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+    run.progress(done, done > 0.02 ? passed * (1 - done) / done : -1);
+  }
+  sink.finish();
+  run.progress(1, 0);
+}
+
+Json probe_video(const Arguments& a, const Run&) {
+  const Video v = probe(a.text("input"));
+  return Json()
+      .add("width", v.width)
+      .add("height", v.height)
+      .add("fps", v.fps.value())
+      .add("duration_s", v.duration_s)
+      .add("frames", v.frames)
+      .add("codec", v.codec)
+      .add("bits", v.bits)
+      .add("size_mb", v.size_mb)
+      .add("sound", v.sound);
+}
+
+// ------------------------------------------------------------------------------------------------------------ new frames
+
+Job job_of(const Arguments& a) {
+  Job job;
+  job.input = a.text("input");
+  job.video = probe(job.input);
+  job.model = model_file((fs::u8path(own_folder()) / "models").u8string(), a.text("model"));
+  job.gpu = a.integer("device");
+  const std::string& quality = a.text("quality");
+  if (quality != "auto") {
+    try {
+      const Model m(job.model);
+      const std::vector<std::string> q = qualities(m.exits.size());
+      const auto it = std::find(q.begin(), q.end(), quality);
+      if (it == q.end()) throw Error("bad_argument", "the model " + a.text("model") + " has no quality " + quality, kNotRun);
+      job.exit = quality == "best" ? static_cast<int>(m.exits.size()) - 1 : static_cast<int>(it - q.begin());
+    } catch (const Error&) {
+      throw;
+    } catch (const std::exception& e) {
+      throw Error("model_missing", e.what(), kNotRun);
+    }
+  }
+  return job;
+}
+
+// 60, 24000/1001 or 2x of the video's own rate
+Fraction rate_of(const std::string& text, const Fraction& own) {
+  Fraction f;
+  const bool times = !text.empty() && text.back() == 'x';
+  if (!parse(times ? text.substr(0, text.size() - 1) : text, f))
+    throw Error("bad_argument", "fps=" + text + " is neither a frame rate nor a multiple like 2x", kNotRun);
+  if (times) f = {f.num * own.num, f.den * own.den};
+  if (f.value() > 1000) throw Error("bad_argument", "fps=" + text + " is more than 1000 frames per second", kNotRun);
+  return f;
+}
+
+std::string short_text(double v) {
+  std::string s = Json(std::round(v * 100) / 100).text();
+  return s;
+}
+
+Json interpolate_video(const Arguments& a, const Run& run) {
+  Job job = job_of(a);
+  job.fps = rate_of(a.text("fps"), job.video.fps);
+  if (job.fps.value() <= job.video.fps.value() * 1.001) {
+    throw Error("bad_argument", "the video has " + short_text(job.video.fps.value()) + " frames per second already", kNotRun);
+  }
+  job.output = output_of(a, run, "_" + short_text(job.fps.value()) + "fps");
+  return interpolate(job, run);
+}
+
+Json slow_video(const Arguments& a, const Run& run) {
+  Job job = job_of(a);
+  job.slowdown = a.number("slowdown");
+  job.sound = a.text("sound");
+  job.fps = a.has("fps") ? rate_of(a.text("fps"), job.video.fps) : job.video.fps;
+  job.output = output_of(a, run, "_slow" + short_text(job.slowdown) + "x");
+  return interpolate(job, run);
+}
+
+// ------------------------------------------------------------------------------------------------------------ compress, cut, frames
+
+Json compress_video(const Arguments& a, const Run& run) {
+  const std::string &input = a.text("input"), &codec = a.text("codec");
+  const Video v = probe(input);
+  const std::string output = output_of(a, run, "_" + codec);
+  const Choice choice = choose_encoder(codec, v, false);
+  std::vector<std::string> c = {"-i", input, "-map", "0:V:0", "-map", "0:a?", "-map", "0:s?", "-c", "copy"};
+  const auto add = [&](std::vector<std::string> more) { c.insert(c.end(), more.begin(), more.end()); };
+  double video_kbps = 0;
+  if (a.has("size_mb")) {
+    const double total = a.number("size_mb") * 8e3 / v.duration_s * 0.96;  // the rest for the container
+    double sound = v.sound ? (v.sound_kbps > 0 ? v.sound_kbps : 192) : 0;
+    if (sound > total / 4) sound = std::clamp(total / 5, 24., 128.), add({"-c:a", "aac", "-b:a", std::to_string(std::lround(sound)) + "k"});
+    video_kbps = total - sound;
+    if (video_kbps < 20) throw Error("bad_argument", "size_mb=" + a.text("size_mb") + " is too small for " + short_text(v.duration_s) + " seconds", kNotRun);
+    add({"-c:v", choice.encoder.name, "-b:v", std::to_string(std::lround(video_kbps)) + "k", "-maxrate", std::to_string(std::lround(video_kbps * 1.4)) + "k",
+         "-bufsize", std::to_string(std::lround(video_kbps * 2)) + "k"});
+  } else {
+    add(choice.encoder.options(a.text("quality"), v));
+  }
+  add({"-pix_fmt", choice.pixels});
+  if (run.dry_run) {
+    Video plan = v;
+    plan.codec = codec;
+    const std::string& q = a.text("quality");
+    plan.size_mb = a.has("size_mb") ? a.number("size_mb")
+                                    : std::min(v.size_mb, v.width * v.height * v.fps.value() * v.duration_s *
+                                                              (q == "high"     ? 0.12
+                                                               : q == "medium" ? 0.06
+                                                                               : 0.025) /
+                                                              8e6);
+    return video_result(output, plan).add("expected_s", v.duration_s * v.width * v.height / 2e6 / (choice.encoder.hardware ? 8 : 2));
+  }
+  encode(c, output, v.duration_s, run);
+  return video_result(output, probe(output));
+}
+
+double key_frame_before(const std::string& input, double at) {
+  const Finished f = run({program("ffprobe"), "-v", "error", "-select_streams", "V:0", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0",
+                          "-read_intervals", Json(at + 1e-3).text() + "%+#1", input});
+  return std::max(0., std::atof(f.out.c_str()));
+}
+
+Json cut_video(const Arguments& a, const Run& run) {
+  const std::string& input = a.text("input");
+  const Video v = probe(input);
+  const double start = a.number("start_s"), end = std::min(a.has("end_s") ? a.number("end_s") : v.duration_s, v.duration_s);
+  if (start >= end) throw Error("bad_argument", "start_s is not before end_s or the end of the video", kNotRun);
+  const std::string output = output_of(a, run, "_cut");
+  const double key = key_frame_before(input, start), length = end - start;
+  const bool copy = start - key < 0.5 / v.fps.value();
+  std::vector<std::string> c = {
+      "-ss", Json(copy ? key : start).text(), "-i", input, "-t", Json(length).text(), "-map", "0:V:0", "-map", "0:a?", "-map", "0:s?", "-c", "copy"};
+  Video plan = v;
+  plan.duration_s = length, plan.frames = std::llround(length * v.fps.value()), plan.size_mb = v.size_mb * length / v.duration_s;
+  if (!copy) {
+    const Choice choice = choose_encoder(v.codec, v, true);
+    const std::vector<std::string> o = choice.encoder.options("high", v);
+    c.insert(c.end(), o.begin(), o.end());
+    c.insert(c.end(), {"-pix_fmt", choice.pixels});
+    plan.codec = choice.encoder.codec;
+  } else {
+    c.insert(c.end(), {"-avoid_negative_ts", "make_zero"});
+  }
+  const auto more = [&](Json result) { return result.add("encoded_s", copy ? 0. : length).add("key_frame_s", key); };
+  if (run.dry_run) return more(video_result(output, plan)).add("expected_s", copy ? 0.5 : length * v.width * v.height / 4e6);
+  encode(c, output, length, run);
+  return more(video_result(output, probe(output)));
+}
+
+Json video_frames(const Arguments& a, const Run& run) {
+  const std::string &input = a.text("input"), &output = a.text("output");
+  const Video v = probe(input);
+  const Fraction fps = a.has("fps") ? rate_of(a.text("fps"), v.fps) : v.fps;
+  const int width = a.has("width") ? a.integer("width") : v.width, height = a.has("height") ? a.integer("height") : v.height;
+  // Picture n is the last one whose time is not after start + n / fps: the fps filter does that with round=up, if it also sees the frame before the start.
+  // 2 ms of tolerance, because Matroska rounds the times to 1 ms
+  const double start = a.number("start_s"), from = std::max(0., start - 1);
+  const std::string filter = "setpts=PTS-0.002/TB,fps=fps=" + fps.text() + ":start_time=" + Json(start - from).text() +
+                             ":round=up,scale=" + std::to_string(width) + ':' + std::to_string(height) + ":flags=bicubic";
+  std::vector<std::string> c = {program("ffmpeg"), "-hide_banner", "-nostats", "-loglevel", "error",      "-ss", Json(from).text(), "-i", input, "-map",
+                                "0:V:0",           "-vf",          filter,     "-fps_mode", "passthrough"};
+  const bool raw = output == "-";
+  const Json result = Json().add("output", output).add("fps", fps.value()).add("width", width).add("height", height);
+  if (run.dry_run) return result;
+  if (raw) {
+    c.insert(c.end(), {"-pix_fmt", "rgba", "-f", "rawvideo", "-"});
+  } else {
+    std::error_code wrong;
+    fs::create_directories(fs::u8path(output), wrong);
+    if (wrong) throw Error("output_unwritable", "cannot make the folder " + output + ": " + wrong.message());
+    if (!fs::is_empty(fs::u8path(output)) && !run.replace) throw Error("output_exists", output + " is not empty; use --yes to write into it");
+    c.insert(c.end(), {"-y", "-start_number", "0", (fs::u8path(output) / "%08d.png").u8string()});
+  }
+  Process ffmpeg(c, Process::kClosed, raw ? Process::kInherit : Process::kClosed, Process::kPipe);
+  std::string errors;
+  for (std::string line; ffmpeg.read_line(line);) errors += line + '\n';
+  const int status = ffmpeg.wait();
+  if (status && !raw) throw Error("ffmpeg_failed", errors);  // with raw output the reader may have closed the pipe
+  return result;
+}
+
+// ------------------------------------------------------------------------------------------------------------ the table
+
+const Parameter kInput{"input", Parameter::kString, "video file", {}, true, {}, {}, ""};
+const Parameter kOutput{"output", Parameter::kString, "file to write; default: beside the input, with an addition to its name", {}, false, {}, {}, ""};
+const Parameter kModel{"model", Parameter::kString, "network that makes the frames", "4.25.lite", false, {}, {}, "model.list"};
+const Parameter kQuality{
+    "quality", Parameter::kString, "speed or quality, for models that offer the choice", "auto", false, {"auto", "fast", "balanced", "best"}, {}, ""};
+const Parameter kDevice{"device", Parameter::kInteger, "GPU", 0, false, {}, {}, "device.list", 0, 99};
+
+}  // namespace
+
+const std::vector<Action>& actions() {
+  static const std::vector<Action> all = {
+      {"video.interpolate",
+       "Raises the frame rate of a video with new frames.",
+       true,
+       {kInput,
+        kOutput,
+        {"fps", Parameter::kString, "frames per second of the result, or a multiple of the present rate", "60", false, {}, {"60", "120", "2x", "4x"}, ""},
+        kModel,
+        kQuality,
+        kDevice},
+       interpolate_video},
+      {"video.slow_motion",
+       "Makes a video last longer and fills it with new frames.",
+       true,
+       {kInput,
+        kOutput,
+        {"slowdown", Parameter::kNumber, "the video takes this many times as long", 2, false, {}, {"2", "4", "8"}, "", 1.01, 100},
+        {"sound", Parameter::kString, "slow: with the picture, same pitch; keep: at its own speed; none", "slow", false, {"slow", "keep", "none"}, {}, ""},
+        {"fps",
+         Parameter::kString,
+         "frames per second of the result, or a multiple of the present rate; default: the present rate",
+         {},
+         false,
+         {},
+         {"60", "2x"},
+         ""},
+        kModel,
+        kQuality,
+        kDevice},
+       slow_video},
+      {"video.compress",
+       "Makes the file of a video smaller.",
+       true,
+       {kInput,
+        kOutput,
+        {"codec", Parameter::kString, "how the picture is encoded", "h264", false, {}, {}, "codec.list"},
+        {"quality", Parameter::kString, "of the picture", "medium", false, {"high", "medium", "low"}, {}, ""},
+        {"size_mb", Parameter::kNumber, "the file is at most this large; decides instead of the quality", {}, false, {}, {"10", "25", "100"}, "", 0.01, 1e6}},
+       compress_video},
+      {"video.cut",
+       "Keeps the part of a video between two times.",
+       true,
+       {kInput,
+        kOutput,
+        {"start_s", Parameter::kNumber, "first second of the part", 0, false, {}, {}, ""},
+        {"end_s", Parameter::kNumber, "last second of the part; default: the end of the video", {}, false, {}, {}, ""}},
+       cut_video},
+      {"video.probe", "Describes a video.", false, {kInput}, probe_video},
+      {"video.frames",
+       "Pictures of a video at a constant rate, as PNG files or as raw RGBA on stdout.",
+       true,
+       {kInput,
+        {"output", Parameter::kString, "folder for the pictures, or - for stdout", {}, true, {}, {}, ""},
+        {"start_s", Parameter::kNumber, "time of the first picture", 0, false, {}, {}, ""},
+        {"fps", Parameter::kString, "pictures per second, or a multiple of the video's rate; default: that rate", {}, false, {}, {}, ""},
+        {"width", Parameter::kInteger, "of the pictures; default: that of the video", {}, false, {}, {}, "", 1, 16384},
+        {"height", Parameter::kInteger, "of the pictures; default: that of the video", {}, false, {}, {}, "", 1, 16384}},
+       video_frames},
+      {"device.list", "GPUs that can make frames.", false, {}, list_devices},
+      {"model.list", "Networks that are installed.", false, {}, list_models},
+      {"codec.list", "Codecs that this computer can encode.", false, {}, list_codecs},
+  };
+  return all;
+}

@@ -1,6 +1,6 @@
 // rife.cpp: the frames between two video frames, computed by the network RIFE on a GPU with Vulkan.
 //
-// A function that fails returns NULL or a non-zero value; rife_error() has the reason. Strings are UTF-8.
+// A function that fails returns NULL or one of these; rife_error() has the reason as text. Strings are UTF-8.
 #ifndef RIFE_H
 #define RIFE_H
 #include <stddef.h>
@@ -21,6 +21,14 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+typedef enum rife_status {
+  RIFE_OK = 0,
+  RIFE_BAD_ARGUMENT = 1,
+  RIFE_BAD_MODEL = 2,  // no such file, or not one that this version reads
+  RIFE_NO_DEVICE = 3,  // no such GPU, or one without a feature that the network needs
+  RIFE_FAILED = 4,     // out of memory, device lost
+} rife_status;
 
 // What all frames of a video have in common. Three planes: Y, U, V or R, G, B.
 typedef struct rife_video {
@@ -61,7 +69,7 @@ RIFE_API void rife_close(rife* r);
 // are places where the network can stop, 0 is the fastest and rife_exits() - 1 the best one.
 //
 // May be called from several threads at once; the calls then overlap their copying and computing.
-RIFE_API int rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int exit, const rife_output* out);
+RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int exit, const rife_output* out);
 
 RIFE_API int rife_exits(const rife* r);
 // The best exit whose calls have lately taken at most this long on the GPU, copies included; 0 if none has
@@ -77,7 +85,9 @@ RIFE_API rife_change rife_compare(const rife_video* video, const rife_frame* a, 
 RIFE_API int rife_gpu_count(void);  // negative: no Vulkan, see rife_error()
 RIFE_API const char* rife_gpu_name(int gpu);
 
-RIFE_API const char* rife_error(void);  // of the last call that failed in this thread
+// Of the last call that failed in this thread
+RIFE_API rife_status rife_error_code(void);
+RIFE_API const char* rife_error(void);
 RIFE_API const char* rife_version(void);
 
 #ifdef __cplusplus

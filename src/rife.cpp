@@ -3,29 +3,33 @@
 
 #include <cstring>
 #include <exception>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "core/failure.h"
 #include "core/model.h"
 #include "engine/engine.h"
 
 namespace {
 
 thread_local std::string last_error;
+thread_local rife_status last_code = RIFE_OK;
 
-template <class F>
-auto guarded(F f, decltype(f()) failed) noexcept -> decltype(f()) {
+// f(), or `failed` when it throws
+template <class F, class R>
+R guarded(F f, R failed) noexcept {
   try {
     return f();
   } catch (const std::exception& e) {
+    const Failure* const known = dynamic_cast<const Failure*>(&e);
+    last_code = known ? known->code : RIFE_FAILED;
     last_error = e.what();
     return failed;
   }
 }
 
 void require(bool ok, const std::string& what) {
-  if (!ok) throw std::invalid_argument(what);
+  if (!ok) throw Failure(RIFE_BAD_ARGUMENT, what);
 }
 
 const std::vector<std::string>& gpus() {
@@ -51,24 +55,27 @@ rife* rife_open(const rife_options* options, const rife_video* video) {
         require((video->subsample_x | video->subsample_y | 1) == 1, "the chroma planes may have full or half size only");
         require(options->network_height >= 0 && options->network_height <= video->height, "network_height exceeds the height of the video");
         const int n = static_cast<int>(gpus().size());
-        require(options->gpu >= 0 && options->gpu < n, "GPU " + std::to_string(options->gpu) + " does not exist, there are " + std::to_string(n));
+        if (options->gpu < 0 || options->gpu >= n) {
+          throw Failure(RIFE_NO_DEVICE, "GPU " + std::to_string(options->gpu) + " does not exist, there are " + std::to_string(n));
+        }
         return new rife(*options, *video);
       },
-      nullptr);
+      static_cast<rife*>(nullptr));
 }
 
 void rife_close(rife* r) { delete r; }
 
-int rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int exit, const rife_output* out) {
-  return guarded(
+rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int exit, const rife_output* out) {
+  const bool done = guarded(
       [&] {
         require(r && a && b && out, "an argument is NULL");
         require(t >= 0 && t <= 1, "t is not between 0 and 1");
         require(exit >= 0 && exit < r->exits(), "exit " + std::to_string(exit) + " does not exist, the model has " + std::to_string(r->exits()));
         r->engine.interpolate(*a, *b, t, exit, *out);
-        return 0;
+        return true;
       },
-      1);
+      false);
+  return done ? RIFE_OK : last_code;
 }
 
 int rife_exits(const rife* r) { return r->exits(); }
@@ -89,8 +96,10 @@ const char* rife_gpu_name(int gpu) {
         require(gpu >= 0 && gpu < static_cast<int>(gpus().size()), "GPU " + std::to_string(gpu) + " does not exist");
         return gpus()[gpu].c_str();
       },
-      nullptr);
+      static_cast<const char*>(nullptr));
 }
+
+rife_status rife_error_code(void) { return last_code; }
 
 const char* rife_error(void) { return last_error.c_str(); }
 

@@ -22,6 +22,7 @@ std::string model_file(const std::string& folder, const std::string& model);
 struct Model {
   explicit Model(const std::string& path);
   Model(Model&&) = default;
+  Model& operator=(Model&&) = default;
 
   std::string name, description, license;
   std::string date;  // of the weights, 2026-12-22

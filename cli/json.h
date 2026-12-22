@@ -1,0 +1,38 @@
+// A JSON value that can be written. The program never reads JSON.
+#pragma once
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+class Json {
+ public:
+  using Array = std::vector<Json>;
+  using Object = std::vector<std::pair<std::string, Json>>;  // keeps its order
+
+  Json() = default;  // null
+  Json(bool v) : value_(v) {}
+  Json(int v) : value_(static_cast<int64_t>(v)) {}
+  Json(int64_t v) : value_(v) {}
+  Json(double v) : value_(v) {}
+  Json(const char* v) : value_(std::string(v)) {}
+  Json(std::string v) : value_(std::move(v)) {}
+  Json(Array v) : value_(std::move(v)) {}
+  Json(Object v) : value_(std::move(v)) {}
+
+  Json& add(std::string key, Json v) {  // to an object
+    if (is_null()) value_ = Object();
+    std::get<Object>(value_).emplace_back(std::move(key), std::move(v));
+    return *this;
+  }
+  bool is_null() const { return std::holds_alternative<std::monostate>(value_); }
+  const Object& object() const { return std::get<Object>(value_); }
+  const Array& array() const { return std::get<Array>(value_); }
+  const std::string& string() const { return std::get<std::string>(value_); }
+
+  std::string text() const;  // one line
+
+ private:
+  std::variant<std::monostate, bool, int64_t, double, std::string, Array, Object> value_;
+};
