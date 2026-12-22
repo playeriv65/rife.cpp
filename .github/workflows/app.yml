@@ -1,0 +1,101 @@
+# The panel: tests on Linux and Windows, and the folders to ship. The program `rife` and its models are not in them yet.
+name: panel
+
+on:
+  push:
+    paths: ["app/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: "3.47.7"
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  ffmpeg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: app/build/ffmpeg
+          key: ffmpeg-windows-${{ hashFiles('app/tool/build_ffmpeg.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-x86-64-posix libz-mingw-w64-dev meson nasm
+          tool/build_ffmpeg.sh "$RUNNER_TEMP/ffmpeg" build/ffmpeg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ffmpeg-windows
+          path: app/build/ffmpeg
+          if-no-files-found: error
+
+  windows:
+    needs: ffmpeg
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: ffmpeg-windows
+          path: app/build/ffmpeg
+      - run: flutter test
+      - name: The panel with real videos and the ffmpeg that ships
+        shell: bash
+        run: |
+          mkdir build/pages
+          export RIFE_FFMPEG="$(cygpath -w "$PWD/build/ffmpeg/ffmpeg.exe")" PANEL_SHOTS="$(cygpath -w "$PWD/build/pages")"
+          flutter test integration_test -d windows
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pages-windows
+          path: app/build/pages
+      - run: flutter build windows --release
+      - shell: bash
+        run: cp build/ffmpeg/* build/windows/x64/runner/Release/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: panel-windows
+          path: app/build/windows/x64/runner/Release
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: sudo apt-get update && sudo apt-get install -y clang cmake ffmpeg libgtk-3-dev ninja-build pkg-config xvfb
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed lib/src lib/main.dart test integration_test
+      - run: flutter analyze --fatal-infos
+      - run: flutter test
+      - run: xvfb-run flutter test integration_test -d linux
+      - run: flutter build linux --release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: panel-linux
+          path: app/build/linux/x64/release/bundle
+          if-no-files-found: error

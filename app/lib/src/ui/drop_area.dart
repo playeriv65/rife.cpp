@@ -1,0 +1,39 @@
+import 'package:flutter/material.dart';
+
+/// Shows where to drop files, with a button that chooses them.
+class DropArea extends StatelessWidget {
+  final String label;
+  final String button;
+  final bool highlighted;
+  final VoidCallback onPick;
+  const DropArea({
+    super.key,
+    required this.label,
+    required this.button,
+    this.highlighted = false,
+    required this.onPick,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      decoration: BoxDecoration(
+        color: highlighted ? colorScheme.primaryContainer : colorScheme.surface,
+        border: Border.all(color: colorScheme.primary, width: 1.5),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      alignment: Alignment.center,
+      child: SingleChildScrollView(
+        child: Column(
+          spacing: 16,
+          children: [
+            Text(label, style: textTheme.titleMedium),
+            FilledButton(onPressed: onPick, child: Text(button)),
+          ],
+        ),
+      ),
+    );
+  }
+}

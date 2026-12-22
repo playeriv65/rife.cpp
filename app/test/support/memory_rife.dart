@@ -1,0 +1,75 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:rife_panel/src/model/action.dart';
+import 'package:rife_panel/src/ports/rife.dart';
+
+import 'contract.dart' as contract;
+
+/// A writing action that runs until the test ends it.
+class PendingRun {
+  final String action;
+  final Map<String, Object> arguments;
+  final bool replace;
+  final void Function(RunProgress)? onProgress;
+  final _result = Completer<Json>();
+  bool aborted = false;
+
+  PendingRun(this.action, this.arguments, this.replace, this.onProgress);
+
+  void finish(String output) => _result.complete({'ok': true, 'output': output, 'duration_s': 6, 'size_mb': 12.5});
+  void fail(String code) => _result.completeError(RifeException(code, 'message of $code'));
+}
+
+/// `rife` without a process: lists and probes answer at once, writing actions wait in [runs] for the test.
+class MemoryRife implements Rife {
+  final List<PendingRun> runs = [];
+
+  /// The requests for pictures, and how to answer them.
+  final List<({String input, Duration start, double fps, int width, int height})> frameRequests = [];
+  Stream<Uint8List> Function(int width, int height) pictures = (_, _) => const Stream.empty();
+
+  /// Actions that fail.
+  final Set<String> failing = {};
+
+  Json probe = {'width': 320, 'height': 180, 'fps': 24.0, 'duration_s': 3.0};
+  Json cutPlan = {'encoded_s': 0, 'key_frame_s': 0};
+
+  @override
+  Future<Json> run(
+    String action,
+    Map<String, Object> arguments, {
+    bool dryRun = false,
+    bool replace = false,
+    void Function(RunProgress)? onProgress,
+    Future<void>? abort,
+  }) async {
+    if (action == 'actions') return _json({'actions': contract.actions});
+    if (failing.contains(action)) throw RifeException('no_device', action);
+    if (contract.lists[action] case final items?) return _json({'items': items});
+    if (action == 'video.probe') return probe;
+    if (dryRun) return cutPlan;
+    final run = PendingRun(action, arguments, replace, onProgress);
+    runs.add(run);
+    abort?.then((_) {
+      run.aborted = true;
+      if (!run._result.isCompleted) run.fail('cancelled');
+    });
+    return run._result.future;
+  }
+
+  static Json _json(Object value) => jsonDecode(jsonEncode(value)) as Json;
+
+  @override
+  Stream<Uint8List> frames(
+    String input, {
+    required Duration start,
+    required double fps,
+    required int width,
+    required int height,
+  }) {
+    frameRequests.add((input: input, start: start, fps: fps, width: width, height: height));
+    return pictures(width, height);
+  }
+}

@@ -1,0 +1,219 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Chinese (`zh`).
+class L10nZh extends L10n {
+  L10nZh([String locale = 'zh']) : super(locale);
+
+  @override
+  String get interpolate => '补帧';
+
+  @override
+  String get slowMotion => '慢动作';
+
+  @override
+  String get compress => '压缩';
+
+  @override
+  String get cut => '剪切';
+
+  @override
+  String get compare => '对比';
+
+  @override
+  String get dropVideos => '把视频拖到这里';
+
+  @override
+  String get dropVideo => '把视频拖到这里';
+
+  @override
+  String get original => '原视频';
+
+  @override
+  String get result => '结果';
+
+  @override
+  String get chooseFiles => '选择文件';
+
+  @override
+  String get chooseFile => '选择文件';
+
+  @override
+  String get frameRate => '帧率';
+
+  @override
+  String fps(String fps) {
+    return '$fps fps';
+  }
+
+  @override
+  String screenFps(int fps) {
+    return '屏幕 $fps fps';
+  }
+
+  @override
+  String times(String factor) {
+    return '$factor 倍';
+  }
+
+  @override
+  String get unchanged => '不变';
+
+  @override
+  String get model => '模型';
+
+  @override
+  String unfinishedModel(String name) {
+    return '$name（未完成）';
+  }
+
+  @override
+  String get quality => '质量';
+
+  @override
+  String get automatic => '自动';
+
+  @override
+  String get fast => '快';
+
+  @override
+  String get balanced => '均衡';
+
+  @override
+  String get best => '最好';
+
+  @override
+  String get high => '高';
+
+  @override
+  String get medium => '中';
+
+  @override
+  String get low => '低';
+
+  @override
+  String get gpu => '显卡';
+
+  @override
+  String get slowdown => '放慢';
+
+  @override
+  String get sound => '声音';
+
+  @override
+  String get soundSlow => '一起放慢';
+
+  @override
+  String get soundKeep => '原速';
+
+  @override
+  String get soundNone => '去掉';
+
+  @override
+  String get codec => '编码';
+
+  @override
+  String get sizeLimit => '大小上限';
+
+  @override
+  String get unlimited => '不限';
+
+  @override
+  String megabytes(String size) {
+    return '$size MB';
+  }
+
+  @override
+  String get waiting => '等待中';
+
+  @override
+  String remaining(String time) {
+    return '剩余 $time';
+  }
+
+  @override
+  String get openFolder => '打开文件夹';
+
+  @override
+  String get replace => '替换';
+
+  @override
+  String get cancel => '取消';
+
+  @override
+  String get remove => '移除';
+
+  @override
+  String get cutLossless => '无损复制';
+
+  @override
+  String cutEncodes(String seconds) {
+    return '$seconds 秒会重新编码';
+  }
+
+  @override
+  String cutFromKeyFrame(String time) {
+    return '从 $time 开始则无损';
+  }
+
+  @override
+  String get previousFrame => '上一帧';
+
+  @override
+  String get nextFrame => '下一帧';
+
+  @override
+  String get play => '播放';
+
+  @override
+  String get pause => '暂停';
+
+  @override
+  String get divider => '分界线';
+
+  @override
+  String get sideBySide => '并排';
+
+  @override
+  String get close => '关闭';
+
+  @override
+  String get errorProgramMissing => '本程序旁边没有 rife 程序。';
+
+  @override
+  String get errorFfmpegMissing => '本程序旁边没有 ffmpeg。';
+
+  @override
+  String get errorModelMissing => '模型文件缺失或无法读取。';
+
+  @override
+  String get errorNoDevice => '没有找到支持 Vulkan 的显卡，请更新显卡驱动。';
+
+  @override
+  String get errorNoEncoder => '这台电脑没有这种编码的编码器。';
+
+  @override
+  String get errorInputMissing => '文件已经不在了。';
+
+  @override
+  String get errorInputUnreadable => '不是视频，或者文件已损坏。';
+
+  @override
+  String get errorRateReached => '视频已经是这个帧率或更高。';
+
+  @override
+  String get errorOutputExists => '结果文件已经存在。';
+
+  @override
+  String get errorOutputUnwritable => '这个文件夹不能写入。';
+
+  @override
+  String get errorDiskFull => '磁盘已满。';
+
+  @override
+  String get errorDeviceFailed => '显存不足，或显卡驱动停止响应。';
+}
