@@ -29,7 +29,7 @@ class Frame(c.Structure):
 
 
 class Output(c.Structure):
-    _fields_ = [('plane', c.c_void_p * 3), ('stride', c.c_ssize_t * 3)]
+    _fields_ = [('plane', c.c_void_p * 3), ('stride', c.c_ssize_t * 3), ('milliseconds', c.c_double)]
 
 
 class Options(c.Structure):
