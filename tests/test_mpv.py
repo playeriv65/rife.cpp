@@ -41,7 +41,7 @@ class Player:
 
     def __init__(self, clip, model, tmp_path, options, plugin='rifecpp_stub', extra=()):
         script = (ROOT / 'players/mpv-lazy/MEMC_RIFE_VK.vpy').read_text(encoding='utf-8')
-        for name, value in options.items():
+        for name, value in {'Log': str(tmp_path / 'times.log'), **options}.items():
             script, n = re.subn(rf'^{name} = .*$', f'{name} = {value!r}', script, flags=re.M)
             assert n == 1
         folder = tmp_path / 'vs-plugins'
@@ -54,6 +54,7 @@ class Player:
             encoding='utf-8',
         )
         self.log = tmp_path / 'stub.log'
+        self.times = tmp_path / 'times.log'
         pipe = tmp_path / 'mpv'
         self.process = subprocess.Popen(
             [MPV, '--no-config', '--vo=null', '--ao=null', '--terminal=yes', '--msg-level=all=warn', f'--input-ipc-server={pipe}', f'--vf=vapoursynth={file}', *extra, clip],
@@ -94,16 +95,28 @@ class Player:
         return seen
 
 
+def report(player):
+    """The plugin's own numbers about the last part that was played, and into the output of the test"""
+    line = player.times.read_text().splitlines()[-1]
+    print(line)
+    names = ('mean', 'P90', 'P95', 'P99', 'maximum')
+    return {n: float(re.search(rf'{n} ([\d.]+)', line)[1]) for n in names} | {
+        'late': float(re.search(r'([\d.]+)% late', line)[1])
+    }
+
+
 @pytest.mark.parametrize(
     'clip, options, rate',
-    [('film', {}, 48000 / 1001), ('film10', {'Fps_Out': 60}, 60), ('varying', {'Fps_Num': 5, 'Fps_Den': 2}, 75)],
+    [('film', {}, 60), ('film10', {'Keep_Source': 1}, 60), ('varying', {}, 60), ('varying', {'Fps_Out': '2x'}, 60)],
 )
 def test_plays_in_time(clips, small_model, tmp_path, clip, options, rate):
-    seen = Player(clips / f'{clip}.mkv', small_model, tmp_path, options).watch()
+    player = Player(clips / f'{clip}.mkv', small_model, tmp_path, options)
+    seen = player.watch()
     position, offset, dropped, late, fps = zip(*seen, strict=True)
     assert max(map(abs, offset)) < 0.02
     assert dropped[-1] == 0 and late[-1] == 0
     assert fps[-1] == pytest.approx(rate, rel=0.01)
+    assert report(player)['late'] == 0
     # Without a filter mpv ends at 7.93. Durations as from a constant rate would end the varying clip 0.8 seconds early
     assert position[-1] == pytest.approx(SECONDS, abs=0.15)
 
@@ -124,7 +137,7 @@ def test_seeks_without_loading_the_network_again(clips, small_model, tmp_path):
 def test_a_slow_gpu_gets_the_fast_level(clips, small_model, tmp_path, monkeypatch):
     """The best level takes 40 ms, a source frame lasts 42 ms, 70% of that may be used: only the level with half the time keeps up."""
     monkeypatch.setenv('RIFE_STUB_MS', '40')
-    player = Player(clips / 'film.mkv', small_model, tmp_path, {})
+    player = Player(clips / 'film.mkv', small_model, tmp_path, {'Fps_Out': '2x'})
     seen = player.watch()
     assert set(re.findall(r'level (\d)', player.log.read_text())) == {'0'}
     assert seen[-1][2:4] == [0, 0]

@@ -1,0 +1,79 @@
+# The packages of a release: started by hand, or by a tag, which also makes a draft of the release with them.
+#   rife.cpp-<version>-<system>          panel, program, models; for Windows with ffmpeg
+#   rife.cpp-<version>-mpv-<system>      VapourSynth plugin, models, script for mpv-lazy
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  MODELS: models-20261222 # release of this repository with the model files
+
+jobs:
+  panel:
+    uses: ./.github/workflows/app.yml
+
+  linux:
+    runs-on: ubuntu-24.04
+    env:
+      RIFE_GLIBC: '2.28' # 2018: Debian 10, Ubuntu 20.04, RHEL 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked
+      - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg ninja-build
+      - run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=cmake/zig.cmake -DRIFE_TARGET=x86_64-linux-gnu.$RIFE_GLIBC
+          -DRIFE_TESTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include)"
+      - run: cmake --build build
+      - run: uv run pytest -q -ra
+      - run: for c in program plugin; do cmake --install build --component $c --strip --prefix native/$c; done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-linux-x64
+          path: native
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked
+      - run: choco install ffmpeg -y --no-progress
+      - run: cmake -S . -B build -DRIFE_TESTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include | tr '\\' '/')"
+      - run: cmake --build build --config Release --parallel 4
+      - run: uv run pytest -q -ra
+      - run: for c in program plugin; do cmake --install build --config Release --component $c --prefix native/$c; done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-windows-x64
+          path: native
+          if-no-files-found: error
+
+  packages:
+    needs: [panel, linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # for the draft
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: parts
+      - run: gh release download "$MODELS" --pattern '*.gguf' --dir models
+      - run: python3 tools/package.py parts models packages | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: packages
+          if-no-files-found: error
+      - if: github.ref_type == 'tag'
+        run: gh release create "$GITHUB_REF_NAME" packages/* --draft --title "rife.cpp ${GITHUB_REF_NAME#v}" --notes ""

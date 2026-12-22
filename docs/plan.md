@@ -21,6 +21,10 @@ Read on 2026-12-22: 73 issues of nihui/rife-ncnn-vulkan, 14 of TNTwise's fork, 3
 | 4K: the video itself is scaled down to 1440 lines | mpv-lazy `H_Pre` | only the network runs smaller, the output frame is sampled from the 4K frames |
 | silent failures, no list of devices | plugin #65, fork #8 | every failure has a text; `Devices()` |
 
+**Output rate in a player.** 60 fps with equal steps: of 24 fps every second frame is shown as it is, the others are replaced by new ones at 0.4, 0.8, 0.2 and 0.6. Twice the source instead, if the refresh rate of the
+display is a whole multiple of that and not of 60 (24 fps on 48, 96 or 144 Hz): one new frame, exactly in the middle, half the work. A script cannot see variable refresh rate, so its users choose. Option: every source
+frame is shown once, with slightly uneven steps. Nothing is made for 60 to 120; a higher rate can be given as a number.
+
 mpv destroys and rebuilds the whole VapourSynth script at every seek, so the plugin keeps the network of the last clip for a few seconds instead of loading it again.
 
 ## Scope
