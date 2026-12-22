@@ -63,6 +63,7 @@ class Reference:
         self.filter = value('rife.output_filter')
         self.scales = value('rife.block.scale')
         self.levels = list(zip(value('rife.level.lines'), value('rife.level.block'), strict=True))
+        self.frames = value('rife.level.frame')  # sizes that they are for
         dilations = iter(value('rife.dilation'))
         self.dilations = [[next(dilations) for _ in range(n)] for n in value('rife.block.resconvs')]
         self.padding = 4 * max(self.scales)

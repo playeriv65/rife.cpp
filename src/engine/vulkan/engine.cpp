@@ -82,7 +82,7 @@ struct Engine::State {
 Engine::State::State(const Model& model, const rife_options& options, const rife_video& v)
     : vk(options.gpu, options.cache ? options.cache : ""), frames(vk, v, model.filter), weights(vk, model) {
   std::fill(std::begin(held), std::end(held), kNone);
-  for (const Level& l : model.levels) {
+  for (const Level& l : model.levels_for(v.width, v.height, options.realtime)) {
     const Size size = picture_size(v, l.lines, options.network_height, model.padding());
     auto it = std::find_if(networks.begin(), networks.end(), [&](const auto& n) { return n->size == size; });
     if (it == networks.end()) {

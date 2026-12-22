@@ -51,8 +51,9 @@ const Engine::Gpu* gpu_at(int gpu) {
 struct rife {
   Model model;
   Engine engine;
-  rife(const rife_options& o, const rife_video& v) : model(o.model), engine(model, o, v) {}
-  int levels() const { return static_cast<int>(model.levels.size()); }
+  int levels;
+  rife(const rife_options& o, const rife_video& v)
+      : model(o.model), engine(model, o, v), levels(static_cast<int>(model.levels_for(v.width, v.height, o.realtime).size())) {}
 };
 
 rife* rife_open(const rife_options* options, const rife_video* video) {
@@ -80,7 +81,7 @@ rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, 
       [&] {
         require(r && a && b && out, "an argument is NULL");
         require(t >= 0 && t <= 1, "t is not between 0 and 1");
-        require(level >= 0 && level < r->levels(), "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels()));
+        require(level >= 0 && level < r->levels, "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels));
         out->milliseconds = r->engine.interpolate(*a, *b, t, level, *out);
         return true;
       },
@@ -88,10 +89,10 @@ rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, 
   return done ? RIFE_OK : last_code;
 }
 
-int rife_levels(const rife* r) { return r->levels(); }
+int rife_levels(const rife* r) { return r->levels; }
 
 int rife_pick_level(const rife* r, double milliseconds) {
-  int level = r->levels() - 1;
+  int level = r->levels - 1;
   while (level && r->engine.milliseconds(level) > milliseconds) --level;
   return level;
 }
