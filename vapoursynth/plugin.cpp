@@ -7,13 +7,12 @@
 #include <chrono>
 #include <climits>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
-#include <iomanip>
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -256,15 +255,17 @@ const VSFrame* VS_CC get_frame(int n, int reason, void* instance, void** frame_d
   return out;
 }
 
-// One line about what was played: the mean alone would hide the frames that a viewer notices
+// One line about what was played: the mean alone would hide the frames that a viewer notices. No streams: beside another copy of the C++ library in the
+// process, as numpy brings one, those of a plugin fail to write numbers
 std::string summary(const Filter& d) {
   const Times& t = d.seen;
-  std::ostringstream s;
-  s << std::fixed << std::setprecision(2) << d.in.width << 'x' << d.in.height << ": " << t.ms.size() << " new frames, GPU ms per frame: mean " << t.mean()
-    << ", P90 " << at_share(t.ms, 0.9) << ", P95 " << at_share(t.ms, 0.95) << ", P99 " << at_share(t.ms, 0.99) << ", maximum " << at_share(t.ms, 1) << "; "
-    << 100 * t.late_share() << "% late; frames per level:";
-  for (const int n : d.levels) s << ' ' << n;
-  return s.str();
+  char line[256];
+  std::snprintf(line, sizeof(line),
+                "%dx%d: %zu new frames, GPU ms per frame: mean %.2f, P90 %.2f, P95 %.2f, P99 %.2f, maximum %.2f; %.2f%% late; frames per level:", d.in.width,
+                d.in.height, t.ms.size(), t.mean(), at_share(t.ms, 0.9), at_share(t.ms, 0.95), at_share(t.ms, 0.99), at_share(t.ms, 1), 100 * t.late_share());
+  std::string s = line;
+  for (const int n : d.levels) s += ' ' + std::to_string(n);
+  return s;
 }
 
 void VS_CC free_filter(void* instance, VSCore* core, const VSAPI* api) {
