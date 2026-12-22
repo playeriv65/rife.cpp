@@ -1,5 +1,6 @@
 """The plugin around a stand-in for the network, which writes down what it was asked for."""
 
+import gc
 import re
 from bisect import bisect_right
 from fractions import Fraction
@@ -8,7 +9,7 @@ from itertools import accumulate
 import numpy as np
 import pytest
 import vapoursynth as vs
-from conftest import built
+from conftest import ROOT, built
 
 core = vs.core
 FILM = Fraction(1001, 24000)
@@ -123,6 +124,76 @@ def test_variable_rate_to_a_fixed_one(rife, log):
     assert computed(log) == expected
 
 
+MILLISECONDS = [Fraction(round(1000 * (n + 1) * FILM) - round(1000 * n * FILM), 1000) for n in range(24)]
+
+
+@pytest.mark.parametrize('durations', [None, MILLISECONDS])
+def test_film_to_60_shows_every_second_frame_as_it_is(rife, log, durations):
+    """The four times between them stay the same, although Matroska rounds the durations to milliseconds."""
+    clip = video(range(24), durations, length=ENDLESS if durations else None)
+    out = rife(clip, fps_num=60000, fps_den=1001)
+    assert all(out.get_frame(n) for n in range(40))
+    times = [
+        (2 * n + k, pytest.approx(t, abs=0.02)) for n in range(8) for k, t in ((0, 0.4), (0, 0.8), (1, 0.2), (1, 0.6))
+    ]
+    assert computed(log) == times
+
+
+@pytest.mark.parametrize('durations', [None, MILLISECONDS])
+def test_every_source_frame_can_be_kept(rife, log, durations):
+    """24 to 60: a frame for 3 and one for 2 output frames in turn, each beginning with the frame itself"""
+    clip = video(range(24), durations, length=ENDLESS if durations else None)
+    out = rife(clip, fps_num=60000, fps_den=1001, keep_source=1)
+    frames = [out.get_frame(n) for n in range(40)]
+    assert all(duration(f) == Fraction(1001, 60000) for f in frames)
+    assert computed(log) == [
+        (2 * n + k, pytest.approx(t, abs=1e-3)) for n in range(8) for k, t in ((0, 1 / 3), (0, 2 / 3), (1, 0.5))
+    ]
+    for n, f in enumerate(frames):
+        if n % 5 in (0, 3):
+            source = clip.get_frame(n // 5 * 2 + (n % 5 == 3))
+            np.testing.assert_array_equal(np.asarray(f[0]), np.asarray(source[0]))
+
+
+FILM_60, FILM_48 = Fraction(60000, 1001), Fraction(48000, 1001)
+
+
+@pytest.mark.parametrize(
+    'source, display, options, rate',
+    [
+        (1 / FILM, 60, {}, FILM_60),
+        (1 / FILM, 59.94, {}, FILM_60),
+        (1 / FILM, None, {}, FILM_60),
+        (1 / FILM, 48, {}, FILM_48),
+        (1 / FILM, 95.9, {}, FILM_48),
+        (1 / FILM, 143.98, {}, FILM_48),
+        (1 / FILM, 165, {}, FILM_60),
+        (1 / FILM, 240, {}, FILM_60),
+        (Fraction(24), 144, {}, 48),
+        (Fraction(24), 60, {}, 60),
+        (Fraction(25), 50, {}, 50),
+        (Fraction(25), 60, {}, 60),
+        (Fraction(30000, 1001), 144, {}, FILM_60),
+        (Fraction(30), 240, {}, 60),
+        (Fraction(60000, 1001), 120, {}, FILM_60),  # nothing to add
+        (Fraction(60), 144, {}, 60),
+        (1 / FILM, 60, {'Fps_Out': '2x'}, FILM_48),
+        (1 / FILM, 165, {'Fps_Out': 'display'}, 165),
+        (1 / FILM, 60, {'Fps_Out': 120}, 120),
+        (1 / FILM, 60, {'Keep_Source': 1}, FILM_60),
+    ],
+)
+def test_script_for_mpv_lazy_chooses_the_rate(rife, small_model, source, display, options, rate):
+    script = (ROOT / 'players/mpv-lazy/MEMC_RIFE_VK.vpy').read_text(encoding='utf-8')
+    for name, value in {'Model': str(small_model), **options}.items():
+        script, n = re.subn(rf'^{name} = .*$', lambda _: f'{name} = {value!r}', script, flags=re.M)  # noqa: B023
+        assert n == 1
+    clip = video(range(3)).std.AssumeFPS(fpsnum=source.numerator, fpsden=source.denominator)
+    variables = {'video_in': clip, 'container_fps': float(source), 'display_fps': display}
+    exec(compile(script, 'MEMC_RIFE_VK.vpy', 'exec'), variables)
+    assert variables['clip'].fps == rate
+
+
 def test_the_last_frame_of_a_player_has_no_duration(rife):
     unknown = Fraction(-999999, 1000000)
     clip = video(range(5), [FILM] * 4 + [unknown])
@@ -133,6 +204,19 @@ def test_the_last_frame_of_a_player_has_no_duration(rife):
 
     clip = video(range(6), [FILM] * 4 + [unknown] * 2, length=ENDLESS)
     assert duration(rife(clip, fps_num=60).get_frame(11)) == Fraction(1, 60)  # inside the frame of unknown length
+
+
+def test_a_line_about_the_times_at_the_end(rife, tmp_path, monkeypatch):
+    monkeypatch.setenv('RIFE_STUB_MS', '4')
+    clip = rife(video(range(9)), log=str(tmp_path / 'times.log'), realtime=0.7)
+    assert len(list(clip.frames())) == 18
+    del clip
+    gc.collect()
+    line = (tmp_path / 'times.log').read_text()
+    assert line == (
+        '320x240: 8 new frames, GPU ms per frame: mean 4.00, P90 4.00, P95 4.00, P99 4.00, maximum 4.00; 0.00% late; '
+        'frames per level: 0 8\n'
+    )
 
 
 def test_cuts_and_repeated_frames_are_not_computed(rife, log):

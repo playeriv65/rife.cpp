@@ -53,7 +53,7 @@ void main() {
 
   testWidgets('chosen files run with the chosen options', (tester) async {
     await open(tester);
-    await tap(tester, '120 fps');
+    await tap(tester, '4×');
     await tap(tester, 'nightly-20261222, unfinished');
     await tap(tester, 'Fast');
     files.next = ['/v/a.mp4', '/v/b.mp4'];
@@ -61,18 +61,18 @@ void main() {
     expect(rife.runs.single.action, 'video.interpolate');
     expect(rife.runs.single.arguments, {
       'input': '/v/a.mp4',
-      'fps': '120',
+      'fps': '4x',
       'model': 'nightly',
       'quality': 'fast',
       'device': '0',
     });
     expect(find.text('Waiting'), findsOneWidget);
 
-    rife.runs.single.finish('/v/a_120fps.mp4');
+    rife.runs.single.finish('/v/a_96fps.mp4');
     await settle(tester);
     expect(find.text('0:06 · 12.5 MB'), findsOneWidget);
     await tap(tester, 'Open folder');
-    expect(files.shown, ['/v/a_120fps.mp4']);
+    expect(files.shown, ['/v/a_96fps.mp4']);
   });
 
   testWidgets('the rate of the screen is offered', (tester) async {

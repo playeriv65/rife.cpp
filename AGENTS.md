@@ -27,7 +27,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 ```
 uv sync                                   # Python 3.12, for converter and tests
 cmake -S . -B build -G Ninja -DRIFE_TESTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=$(uv run vapoursynth get-include)
-cmake --build build && uv run pytest -q
+cmake --build build && uv run pytest -q   # the kernels run on Mesa's Vulkan for the CPU; RIFE_GPU=<UUID> takes a real GPU
 uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang-format 20
 ```
 
@@ -44,6 +44,15 @@ uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang
 - `rifecpp` is the plugin's namespace; `rife` belongs to the ncnn plugin.
 - Networks see luma only. There are no kernels for RGB input; the user decided this on 2026-12-22.
 - Catmull-Rom samples are clipped to 0 to 1 before the blend, as in training.
+
+- Mesa 25.2 (Ubuntu 24.04) crashes in kernels whose first lane is idle; 23.2 and 26.2 run them.
+- Slang declares UniformAndStorageBuffer16BitAccess for every storage buffer of fp16; `cmake/narrow_capability.cmake` corrects it, because Adreno lacks the feature.
+- A new field in a structure of `include/rife.h` must also go into `tests/librife.py`: else the library writes behind the object of the test.
+
+## Release
+
+`.github/workflows/release.yml`, by hand or by a tag `v*` (then also a draft of the release). Linux files are built with zig against glibc 2.28, Windows files with MSVC and its runtime linked in;
+`tests/test_release.py` checks both. A filter or encoder of ffmpeg that the program starts to use must also go into `app/tool/build_ffmpeg.sh`.
 
 ## Models
 

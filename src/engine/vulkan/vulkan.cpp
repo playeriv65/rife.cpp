@@ -42,13 +42,18 @@ F instance_function(VkInstance i, const char* name) {
 }
 #define INSTANCE(f) const auto f = instance_function<PFN_vk##f>(instance_, "vk" #f)
 
-VkInstance make_instance() {
-  const VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO, nullptr, "rife.cpp", 1, nullptr, 0, VK_API_VERSION_1_3};
-  const VkInstanceCreateInfo ci = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, nullptr, 0, &app, 0, nullptr, 0, nullptr};
-  VkInstance i = VK_NULL_HANDLE;
-  if (instance_function<PFN_vkCreateInstance>(nullptr, "vkCreateInstance")(&ci, nullptr, &i) != VK_SUCCESS)
-    throw Failure(RIFE_NO_DEVICE, "Vulkan does not start: its driver is missing or damaged");
-  return i;
+// One for the whole process, and never destroyed: with the last instance the loader unloads the drivers, and NVIDIA's for Linux cannot be loaded more than
+// about 16 times. A player that opens the network anew at every seek would lose its GPU
+VkInstance the_instance() {
+  static const VkInstance instance = [] {
+    const VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO, nullptr, "rife.cpp", 1, nullptr, 0, VK_API_VERSION_1_3};
+    const VkInstanceCreateInfo ci = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, nullptr, 0, &app, 0, nullptr, 0, nullptr};
+    VkInstance i = VK_NULL_HANDLE;
+    if (instance_function<PFN_vkCreateInstance>(nullptr, "vkCreateInstance")(&ci, nullptr, &i) != VK_SUCCESS)
+      throw Failure(RIFE_NO_DEVICE, "Vulkan does not start: its driver is missing or damaged");
+    return i;
+  }();
+  return instance;
 }
 
 // GPUs in the order of the interface: cards, then those in the processor, then the rest; none that runs on the processor itself, unless there is nothing else
@@ -150,7 +155,7 @@ void Vulkan::refuse(const std::string& why) const { throw Failure(RIFE_NO_DEVICE
 // ------------------------------------------------------------------------------------------------------------ device
 
 std::vector<Engine::Gpu> Vulkan::gpus() {
-  const VkInstance instance_ = make_instance();
+  const VkInstance instance_ = the_instance();
   std::vector<Engine::Gpu> all;
   INSTANCE(GetPhysicalDeviceProperties2);
   for (const VkPhysicalDevice p : sorted_devices(instance_)) {
@@ -159,7 +164,6 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
     GetPhysicalDeviceProperties2(p, &prop);
     all.push_back({prop.properties.deviceName, uuid(id.deviceUUID)});
   }
-  instance_function<PFN_vkDestroyInstance>(instance_, "vkDestroyInstance")(instance_, nullptr);
   return all;
 }
 
@@ -169,7 +173,7 @@ Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments) {
   d = emulated();
 #endif
   try {
-    instance_ = make_instance();
+    instance_ = the_instance();
     const std::vector<VkPhysicalDevice> all = sorted_devices(instance_);
     if (gpu < 0 || gpu >= static_cast<int>(all.size())) throw Failure(RIFE_NO_DEVICE, "GPU " + std::to_string(gpu) + " does not exist");
     phys_ = all[gpu];
@@ -348,8 +352,6 @@ void Vulkan::destroy() {
     reinterpret_cast<PFN_vkDestroyDevice>(function("vkDestroyDevice"))(dev, nullptr);
     dev = VK_NULL_HANDLE;
   }
-  if (instance_) instance_function<PFN_vkDestroyInstance>(instance_, "vkDestroyInstance")(instance_, nullptr);
-  instance_ = VK_NULL_HANDLE;
 }
 
 void Vulkan::open_cache(const std::string& folder, const uint8_t* device) {

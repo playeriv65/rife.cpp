@@ -11,7 +11,7 @@
 
 #include "process.h"
 
-std::string program(const char* name);  // ffmpeg or ffprobe: RIFE_FFMPEG and its folder, beside this program, on the PATH; throws ffmpeg_missing
+std::string program(const char* name);  // ffmpeg or ffprobe: RIFE_FFMPEG and its folder, beside this program, in the folders of PATH; throws ffmpeg_missing
 std::string own_folder();
 
 struct Fraction {
@@ -36,6 +36,7 @@ struct Video {  // the first video stream of a file
   std::string range, matrix, primaries, transfer, chroma_location;  // as ffmpeg names them, empty: not said
   std::string pixels() const;                                       // ffmpeg's name of its planar format
 };
+void require_file(const std::string& input);  // throws input_missing
 Video probe(const std::string& input);
 
 struct Picture {

@@ -35,7 +35,7 @@ final actions = [
     'fps': {
       'type': 'string',
       'default': '60',
-      'examples': ['60', '120', '2x', '4x'],
+      'examples': ['60', '2x', '4x'],
       'description': 'frames per second or a multiple',
     },
     ..._network,

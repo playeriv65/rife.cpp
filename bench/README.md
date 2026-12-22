@@ -2,7 +2,7 @@
 
 ```
 cmake -S . -B build -DRIFE_BENCH=ON && cmake --build build            bench and probe for this computer
-cmake -S . -B build-win -DRIFE_BENCH=ON -DCMAKE_TOOLCHAIN_FILE=cmake/zig-windows.cmake            for Windows, on Linux
+cmake -S . -B build-win -DRIFE_BENCH=ON -DCMAKE_TOOLCHAIN_FILE=cmake/zig.cmake -DRIFE_TARGET=x86_64-windows-gnu      for Windows, on Linux
 cmake -S . -B build-phone -DRIFE_BENCH=ON -DRIFE_CLI=OFF -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-35 \
       -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK/build/cmake/android.toolchain.cmake
 

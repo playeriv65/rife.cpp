@@ -78,7 +78,7 @@ def test_every_level_computes_the_network(opened, model, h, w, lines):
     reference = Reference(model)
     with opened(Video(w, h, 8, 0, 0, 1), network_height=lines) as network:
         for level in range(network.levels()):
-            for t in (0.5, 0.2):
+            for t in (0.5, 0.4, 0.8, 0.2, 0.6):  # 24 to 48 and 24 to 60
                 made = network.interpolate(rgb(a, 1), rgb(b, 2), t, level)
                 expected = reference.planes(*(torch.from_numpy(x) / 255 for x in (a, b)), t, level, lines, rgb=True)
                 assert psnr(made, expected, 255) > 55, (level, t)
@@ -136,9 +136,10 @@ def test_frames_are_told_apart_by_their_numbers(opened):
 def test_opens_and_closes_again_and_again(opened, tmp_path):
     a, b = pictures(2, 128, 128)
     made = []
-    for _ in range(4):
-        with opened(Video(128, 128, 8, 0, 0, 1)) as network:
+    for realtime in (True, False, True, False):
+        with opened(Video(128, 128, 8, 0, 0, 1), realtime=realtime) as network:
             made.append(np.stack(network.interpolate(rgb(a, 1), rgb(b, 2))))
-            assert 0 <= network.pick_level(0) <= network.pick_level(1e9) == network.levels() - 1
+            if realtime:
+                assert 0 == network.pick_level(0) < network.pick_level(1e9) == network.levels() - 1
     assert all((m == made[0]).all() for m in made)
     assert list(tmp_path.glob('pipelines-*.bin'))

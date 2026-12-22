@@ -67,7 +67,7 @@ An output file is written under another name in the same folder and renamed when
   {"id": "video.interpolate", "description": "Raises the frame rate of a video with new frames.", "risk": "write",
    "parameters": {"type": "object", "required": ["input"], "properties": {
      "input": {"type": "string", "description": "video file"},
-     "fps": {"type": "string", "default": "60", "examples": ["60", "120", "2x", "4x"], "description": "..."},
+     "fps": {"type": "string", "default": "60", "examples": ["60", "2x", "4x"], "description": "..."},
      "device": {"type": "string", "default": "0", "values_from": "device.list", "description": "..."}}}}]}
 ```
 
@@ -85,6 +85,10 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 | `model.list` | `date` (`2026-12-20`), `unfinished`, `description`, `license`, `quality`: the values of the parameter `quality` for this model, empty if it has one speed. Beside `items`: `unreadable`, messages about files that this version does not read |
 | `codec.list` | codecs this computer can encode, tried with a short encode: `encoder`, `hardware` |
 
+`device.benchmark` plays film with 24 frames per second at `fps` (60) in the size `width` x `height` (1920 x 1080) for `seconds` (5) at every speed of `model` on `device`, frame after frame at its
+time, without a video or a player. Its items, the fastest speed first: `frames` (new ones), `mean_ms`, `p90_ms`, `p95_ms`, `p99_ms` and `max_ms` per new frame with the copies to and from the GPU, `late` (0 to 1: the share of
+new frames that took longer than a frame is shown), `gpu_mean_ms` (the part of the GPU).
+
 `video.probe input` returns `width`, `height` (as shown: rotated, square pixels), `fps`, `duration_s`, `frames`, `codec`, `bits`, `size_mb`, `sound`.
 
 The four writing actions take `input` and `output`. Without `output` the file goes beside the input under the input's name with an addition that says what was done. The container is that of the
@@ -94,7 +98,7 @@ the time the work will take.
 | action | parameter | default | |
 |---|---|---|---|
 | `video.interpolate` | `fps` | `60` | frames per second (`60`, `24000/1001`) or a multiple (`2x`) |
-| | `model`, `quality`, `device` | `4.25.lite-exits`, `auto`, first | `quality`: a speed of the model: `fast`, `balanced`, `best`; refused if the model has no such one. `auto` is `best` |
+| | `model`, `quality`, `device` | `4.25.lite-exits`, `best`, first | `quality`: a speed of the model: `fast`, `balanced`, `best`; one that the model does not have is refused |
 | `video.slow_motion` | `slowdown` | `2` | the video takes this many times as long; examples 2, 4, 8 |
 | | `sound` | `slow` | `slow` (same pitch), `keep` (plays at its own speed and ends early), `none` |
 | | `fps` | that of the input | as above |
@@ -112,9 +116,9 @@ Cuts are not interpolated, and repeated frames are not computed again.
 last key frame at or before `start_s`: starting there needs no encoding.
 
 `video.frames input start_s fps width height output` gives pictures of a video. Picture n is the one shown at `start_s + n / fps`, so a rate above that of the video repeats pictures, and two videos read
-at the same rate stay in step. `fps` defaults to that of the video, `width` and `height` to its size. `output` is a folder for PNG files, or `-`: raw RGBA, `width * height * 4` bytes per picture,
+at the same rate stay in step. `fps` defaults to that of the video, `width` and `height` to its size; with all three given the first picture comes sooner, because the video is not examined first. `output` is a folder for PNG files, or `-`: raw RGBA, `width * height * 4` bytes per picture,
 on stdout until the video ends or the reader closes; the result is then written to stderr. The panel uses it for the comparison and for the preview of a cut.
 
 ## Programs and files
 
-`rife` looks for `ffmpeg` in `RIFE_FFMPEG` (path of the program; `ffprobe` is expected beside it), then beside itself, then on the PATH; for models in the folder `models` beside itself. The panel looks for `rife` in `RIFE_PROGRAM`, then beside itself.
+`rife` looks for `ffmpeg` in `RIFE_FFMPEG` (path of the program; `ffprobe` is expected beside it), then beside itself, then in the folders of `PATH`; for models in the folder `models` beside itself. The panel looks for `rife` in `RIFE_PROGRAM`, then beside itself.

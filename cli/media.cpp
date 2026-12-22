@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <map>
 #include <numeric>
+#include <sstream>
 
 #include "action.h"
 #ifdef _WIN32
@@ -19,19 +20,15 @@ namespace {
 
 #ifdef _WIN32
 const char* const kProgramEnd = ".exe";
+constexpr wchar_t kPathSeparator = L';';
+#define ENVIRONMENT(name) _wgetenv(L##name)
 #else
 const char* const kProgramEnd = "";
+constexpr char kPathSeparator = ':';
+#define ENVIRONMENT(name) std::getenv(name)
 #endif
 
 fs::path path_of(const std::string& utf8) { return fs::u8path(utf8); }
-
-bool starts(const std::string& command) {
-  try {
-    return run({command, "-version"}).status == 0;
-  } catch (const std::exception&) {
-    return false;
-  }
-}
 
 // "a.b=c" lines of ffprobe -of flat
 std::map<std::string, std::string> fields(const std::string& text) {
@@ -87,18 +84,18 @@ std::string own_folder() {
 }
 
 std::string program(const char* name) {
-  static std::map<std::string, std::string> found;
-  static std::mutex mutex;
-  const std::lock_guard<std::mutex> lock(mutex);
-  if (found.count(name)) return found[name];
   const std::string file = std::string(name) + kProgramEnd;
-  std::vector<std::string> places;
-  if (const char* given = std::getenv("RIFE_FFMPEG")) places.push_back((path_of(given).parent_path() / file).u8string());
-  places.push_back((path_of(own_folder()) / file).u8string());
-  places.emplace_back(name);
-  for (const std::string& p : places)
-    if (starts(p)) return found[name] = p;
-  throw Error("ffmpeg_missing", std::string(name) + " does not run; install FFmpeg, put it beside this program or name it in RIFE_FFMPEG", kNotRun);
+  std::vector<fs::path> folders;
+  if (const auto* given = ENVIRONMENT("RIFE_FFMPEG")) folders.push_back(fs::path(given).parent_path());
+  folders.push_back(path_of(own_folder()));
+  if (const auto* list = ENVIRONMENT("PATH")) {
+    std::basic_istringstream<fs::path::value_type> path(list);
+    for (fs::path::string_type folder; std::getline(path, folder, kPathSeparator);) folders.emplace_back(folder);
+  }
+  std::error_code none;
+  for (const fs::path& f : folders)
+    if (fs::is_regular_file(f / file, none)) return (f / file).u8string();
+  throw Error("ffmpeg_missing", std::string("there is no ") + name + "; install FFmpeg, put it beside this program or name it in RIFE_FFMPEG", kNotRun);
 }
 
 bool parse(const std::string& s, Fraction& f) {
@@ -129,9 +126,13 @@ std::string Video::pixels() const {
   return bits == 8 ? s : s + std::to_string(bits) + "le";
 }
 
-Video probe(const std::string& input) {
+void require_file(const std::string& input) {
   std::error_code none;
   if (!fs::is_regular_file(path_of(input), none)) throw Error("input_missing", input + " does not exist");
+}
+
+Video probe(const std::string& input) {
+  require_file(input);
   const std::string stream =
       "codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate,time_base,duration,nb_frames,color_range,color_space,color_transfer,"
       "color_primaries,chroma_location,sample_aspect_ratio,bit_rate";

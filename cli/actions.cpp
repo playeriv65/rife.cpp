@@ -5,6 +5,7 @@
 
 #include "../src/core/model.h"
 #include "action.h"
+#include "benchmark.h"
 #include "interpolate.h"
 #include "media.h"
 #include "rife.h"
@@ -119,6 +120,21 @@ void encode(const std::vector<std::string>& arguments, const std::string& output
   run.progress(1, 0);
 }
 
+int gpu_of(const Arguments& a) {
+  const std::string& device = a.text("device");
+  if (device.empty() || device.size() > 2 || device.find_first_not_of("0123456789") != std::string::npos) {
+    throw Error("no_device", "there is no device " + device + "; `rife device.list` lists them", kNotRun);
+  }
+  return std::stoi(device);
+}
+
+std::string model_of(const Arguments& a) { return model_file((fs::u8path(own_folder()) / "models").u8string(), a.text("model")); }
+
+Json benchmark_device(const Arguments& a, const Run& run) {
+  const Benchmark b{model_of(a), gpu_of(a), a.integer("width"), a.integer("height"), a.number("fps"), a.number("seconds")};
+  return run.dry_run ? Json().add("items", Json::Array()) : benchmark(b, run);
+}
+
 Json probe_video(const Arguments& a, const Run&) {
   const Video v = probe(a.text("input"));
   return Json()
@@ -139,21 +155,16 @@ Job job_of(const Arguments& a) {
   Job job;
   job.input = a.text("input");
   job.video = probe(job.input);
-  job.model = model_file((fs::u8path(own_folder()) / "models").u8string(), a.text("model"));
-  const std::string& device = a.text("device");
-  if (device.empty() || device.size() > 2 || device.find_first_not_of("0123456789") != std::string::npos) {
-    throw Error("no_device", "there is no device " + device + "; `rife device.list` lists them", kNotRun);
-  }
-  job.gpu = std::stoi(device);
+  job.model = model_of(a), job.gpu = gpu_of(a);
   const std::string& quality = a.text("quality");
-  if (quality != "auto") {
+  if (quality != "best") {
     try {
       const Model m(job.model);
       const std::vector<std::string> q = qualities(m.levels.size());
       const auto it = std::find(q.begin(), q.end(), quality);
       if (it == q.end()) throw Error("bad_argument", "the model " + a.text("model") + " has no quality " + quality, kNotRun);
       const int levels = static_cast<int>(m.levels.size());
-      job.level = quality == "fast" ? 0 : quality == "best" ? levels - 1 : levels / 2;
+      job.level = quality == "fast" ? 0 : levels / 2;
     } catch (const Error&) {
       throw;
     } catch (const std::exception& e) {
@@ -273,8 +284,11 @@ Json cut_video(const Arguments& a, const Run& run) {
 
 Json video_frames(const Arguments& a, const Run& run) {
   const std::string &input = a.text("input"), &output = a.text("output");
-  const Video v = probe(input);
-  const Fraction fps = a.has("fps") ? rate_of(a.text("fps"), v.fps) : v.fps;
+  require_file(input);
+  const std::string rate = a.has("fps") ? a.text("fps") : "1x";
+  Video v{};  // asking for it takes longer than the first picture, and the panel knows size and rate already
+  if (rate.back() == 'x' || !a.has("width") || !a.has("height")) v = probe(input);
+  const Fraction fps = rate_of(rate, v.fps);
   const int width = a.has("width") ? a.integer("width") : v.width, height = a.has("height") ? a.integer("height") : v.height;
   // Picture n is the last one whose time is not after start + n / fps: the fps filter does that with round=up, if it also sees the frame before the start.
   // 2 ms of tolerance, because Matroska rounds the times to 1 ms
@@ -299,7 +313,8 @@ Json video_frames(const Arguments& a, const Run& run) {
   std::string errors;
   for (std::string line; ffmpeg.read_line(line);) errors += line + '\n';
   const int status = ffmpeg.wait();
-  if (status && !raw) throw Error("ffmpeg_failed", errors);  // with raw output the reader may have closed the pipe
+  // With raw output the reader may have closed the pipe
+  if (status && (!raw || errors.find("opening input") != std::string::npos || errors.find(input) != std::string::npos)) throw Error("ffmpeg_failed", errors);
   return result;
 }
 
@@ -308,8 +323,8 @@ Json video_frames(const Arguments& a, const Run& run) {
 const Parameter kInput{"input", Parameter::kString, "video file", {}, true, {}, {}, ""};
 const Parameter kOutput{"output", Parameter::kString, "file to write; default: beside the input, with an addition to its name", {}, false, {}, {}, ""};
 const Parameter kModel{"model", Parameter::kString, "network that makes the frames", "4.25.lite-exits", false, {}, {}, "model.list"};
-const Parameter kQuality{
-    "quality", Parameter::kString, "speed or quality, for models that offer the choice", "auto", false, {"auto", "fast", "balanced", "best"}, {}, ""};
+const Parameter kQuality{"quality", Parameter::kString, "speed or quality, for models that offer the choice", "best", false, {"fast", "balanced", "best"}, {},
+                         ""};
 const Parameter kDevice{"device", Parameter::kString, "GPU", "0", false, {}, {}, "device.list"};
 
 }  // namespace
@@ -321,7 +336,7 @@ const std::vector<Action>& actions() {
        true,
        {kInput,
         kOutput,
-        {"fps", Parameter::kString, "frames per second of the result, or a multiple of the present rate", "60", false, {}, {"60", "120", "2x", "4x"}, ""},
+        {"fps", Parameter::kString, "frames per second of the result, or a multiple of the present rate", "60", false, {}, {"60", "2x", "4x"}, ""},
         kModel,
         kQuality,
         kDevice},
@@ -374,6 +389,16 @@ const std::vector<Action>& actions() {
         {"height", Parameter::kInteger, "of the pictures; default: that of the video", {}, false, {}, {}, "", 1, 16384}},
        video_frames},
       {"device.list", "GPUs that can make frames.", false, {}, list_devices},
+      {"device.benchmark",
+       "How long a new frame takes at every speed of the model, in playback of film.",
+       false,
+       {kModel,
+        kDevice,
+        {"width", Parameter::kInteger, "of the picture", 1920, false, {}, {"1920", "3840"}, "", 16, 16384},
+        {"height", Parameter::kInteger, "of the picture", 1080, false, {}, {"1080", "2160"}, "", 16, 16384},
+        {"fps", Parameter::kNumber, "frames per second on the screen; the film has 24", 60, false, {}, {}, "", 24.5, 1000},
+        {"seconds", Parameter::kNumber, "of playback per speed", 5, false, {}, {}, "", 0.1, 600}},
+       benchmark_device},
       {"model.list", "Networks that are installed.", false, {}, list_models},
       {"codec.list", "Codecs that this computer can encode.", false, {}, list_codecs},
   };

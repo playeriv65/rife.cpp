@@ -1,13 +1,14 @@
-# The panel: tests on Linux and Windows, and the folders to ship. The program `rife` and its models are not in them yet.
+# The panel: tests on Linux and Windows, and the folders to ship. release.yml adds the program `rife` and its models.
 name: panel
 
 on:
   push:
     paths: ["app/**", ".github/workflows/app.yml"]
   workflow_dispatch:
+  workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: panel-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
