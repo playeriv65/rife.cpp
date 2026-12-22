@@ -14,7 +14,7 @@ ARGS(OutputArgs, 14);
 #define BSPLINE 3              // from four bilinear samples of the coefficients (coefficients.slang)
 BIND(0) RWStructuredBuffer<uint> o;
 BIND(1) Map mask_map;
-BIND(2) Map a0;  // the planes of both frames, or their coefficients
+BIND(2) Map a0;  // the planes of both frames; BSPLINE: a0 and b0 have the coefficients of all
 BIND(3) Map a1;
 BIND(4) Map a2;
 BIND(5) Map b0;
@@ -22,26 +22,26 @@ BIND(6) Map b1;
 BIND(7) Map b2;
 
 // The two middle taps of a Catmull-Rom filter, and both pairs of a B-spline, have weights of one sign: they are one bilinear sample between them
-float sampled(Map t, float2 u) {
-  if (FILTER == BILINEAR) return bilinear(t, u).x * a.gain;
+float3 sampled(Map t, float2 u) {
+  if (FILTER == BILINEAR) return bilinear(t, u).xyz * a.gain;
 #ifndef EXACT
-  if (FILTER == CATMULL_ROM_SAMPLER) return t.SampleLevel(u * a.inv, 0).x * a.gain;
+  if (FILTER == CATMULL_ROM_SAMPLER) return t.SampleLevel(u * a.inv, 0).xyz * a.gain;
 #endif
   const float2 p = clamp(u, float2(0.5), 1.0 / a.inv - 0.5) - 0.5, c = floor(p), f = p - c, g = 1.0 - f;
-  float s = 0;
+  float3 s = 0;
   if (FILTER == BSPLINE) {
     const float2 w0 = g * g * g / 6.0, w1 = f * f * (0.5 * f - 1.0) + 2.0 / 3.0, w3 = f * f * f / 6.0, m = w0 + w1, n = 1.0 - m;
     const float2 at[2] = {c - 0.5 + w1 / m, c + 1.5 + w3 / n}, w[2] = {m, n};
-    UNROLL for (int i = 0; i < 4; ++i) s += bilinear(t, float2(at[i & 1].x, at[i >> 1].y)).x * (w[i & 1].x * w[i >> 1].y);
+    UNROLL for (int i = 0; i < 4; ++i) s += bilinear(t, float2(at[i & 1].x, at[i >> 1].y)).xyz * (w[i & 1].x * w[i >> 1].y);
     return s + 0.5;
   }
   const float2 w0 = -0.5 * f * g * g, w1 = 1.0 + f * f * (1.5 * f - 2.5), w3 = -0.5 * f * f * g, w2 = 1.0 - w0 - w1 - w3, m = w1 + w2;
   const float2 at[3] = {c - 0.5, c + 0.5 + w2 / m, c + 2.5}, w[3] = {w0, m, w3};
-  UNROLL for (int i = 0; i < 9; ++i) s += bilinear(t, float2(at[i % 3].x, at[i / 3].y)).x * (w[i % 3].x * w[i / 3].y);
+  UNROLL for (int i = 0; i < 9; ++i) s += bilinear(t, float2(at[i % 3].x, at[i / 3].y)).xyz * (w[i % 3].x * w[i / 3].y);
   return s * a.gain;
 }
-uint blended(Map p, Map q, float2 u, float4 f, float mask) {
-  return uint(lerp(clamp(sampled(q, u + f.zw), 0.0, 1.0), clamp(sampled(p, u + f.xy), 0.0, 1.0), mask) * a.codes + 0.5);
+uint3 blended(Map p, Map q, float2 u, float4 f, float mask) {
+  return uint3(lerp(clamp(sampled(q, u + f.zw), 0.0, 1.0), clamp(sampled(p, u + f.xy), 0.0, 1.0), mask) * a.codes + 0.5);
 }
 
 [shader("compute")]
@@ -65,9 +65,10 @@ void main(uint3 id : SV_DispatchThreadID) {
       const float4 g = (f[i].coarse + f[i].fine + shared(f[i].u)) / a.sub.xyxy;
       const float m = 1.0 / (1.0 + exp(-mask[i]));
       const int bits = 32 / PIXELS * (first + i);
-      word.x |= blended(a0, b0, u[i], g, m) << bits;
-      if (PLANES > 1) word.y |= blended(a1, b1, u[i], g, m) << bits;
-      if (PLANES > 2) word.z |= blended(a2, b2, u[i], g, m) << bits;
+      uint3 code = blended(a0, b0, u[i], g, m);
+      if (PLANES > 1 && FILTER != BSPLINE) code.y = blended(a1, b1, u[i], g, m).x;
+      if (PLANES > 2 && FILTER != BSPLINE) code.z = blended(a2, b2, u[i], g, m).x;
+      word |= code << bits;
     }
   }
   const int to = c.y * a.pitch + int(id.x);

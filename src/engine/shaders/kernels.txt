@@ -13,7 +13,9 @@ reduce_y               reduce
 reduce_rgb             reduce    RGB=1
 pyramid_y              pyramid
 pyramid_rgb            pyramid   RGB=1
-coefficients           coefficients
+coefficients_1         coefficients PLANES=1
+coefficients_2         coefficients PLANES=2
+coefficients_3         coefficients PLANES=3
 
 correct                correct
 output                 output

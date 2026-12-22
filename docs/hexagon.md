@@ -60,7 +60,8 @@ At level 2: block 4 at 24 to 60 4.33 W, block 3 1.55 W at 30 and 1.92 W at 24.
 
 - One submission per output frame. The GPU writes a word with `vkCmdFillBuffer` when an input is there, the DSP polls it; the DSP writes a word when its output is there, a thread of the host sleeps
   on it (WFE) and sets the `VkEvent` that the submission waits for. 3.5 us for the way there and back. A second submission would cost 0.3 ms.
-- The seam in the engine: `HexagonNetwork` overrides `features`, `coarse_block` and `full_resolution_block` of `Network`; `Vulkan::share` puts everything that `Vulkan::images` makes into memory
+- The seam in the engine: `HexagonNetwork` overrides `features`, `coarse_block` and `full_resolution_block` of `Network`; what follows the blocks (correction of the flow, output) is the
+  engine's; `Vulkan::share` puts everything that `Vulkan::images` makes into memory
   that the DSP sees; a `Launch` may wait for events and write a word; `Network::meanwhile` runs the DSP after the submission. All maps between blocks are the engine's own images.
 - The full-resolution block works in strips: the GPU writes its input 45 rows at a time while the DSP computes behind it. The other maps are handed over whole.
 

@@ -51,7 +51,8 @@ class Frames {
     int row_words, at;  // in the output: 32-bit words per row, first word
   };
   Frames(Vulkan& vk, const rife_video& video, Model::Filter filter);
-  Program prepare(int s);  // the frame in slot `s` is new: what is made of it
+  Program prepare(int s);                                                                            // the frame in slot `s` is new: what is made of it
+  int together(int first) const { return first || plane[1].size == plane[0].size ? 3 - first : 1; }  // planes from `first` on that have its size
 
   const rife_video video;
   const Model::Filter filter;  // of the output
@@ -59,14 +60,14 @@ class Frames {
   size_t words;  // of the output
   size_t bytes;  // of a frame in the host's memory, planes and rows without gaps
   struct Slot {
-    Img plane[3], coefficients[3];  // args.h; the latter for a B-spline
+    Img plane[3], coefficients[3];  // args.h; the latter for a B-spline, by the first plane of an image
     Img luma[3];                    // at 1 / 1, 1 / 2, 1 / 4 of the size
     Buf luma_memory[3], coefficients_memory[3];
   } slot[kSlots];
   Buf output;
   // The correction of the flow (correct.slang) at these three resolutions, and the flow before the last step, at 1 / 2
   Img correction[3], flow;
-  Buf correction_memory[3], flow_memory;
+  Buf correction_memory[3];
   float gain, codes;  // args.h
   bool cubic;         // the sampler has the output's filter for these images
 
@@ -100,6 +101,7 @@ class Network {
     Buf buf;
     int h = 0, w = 0, channels = 0, margin = 0, pitch = 0, base = 0, plane = 0, ps = 0, cs = 0, ps1 = 0;  // plane: pixels per parity
     bool parity = false, on_chip = false, copies = false;
+    size_t bytes = 0;
     // Pixel offset of the tap (dy, dx) of a 3x3 or 2x2 filter from the output pixel, for an output of the same grid
     int tap(int dy, int dx) const { return dy * pitch + dx + (copies ? (dx < 0 ? 0 : dx > 0 ? 2 : 1) * plane : 0); }
     int tiles(int size) const { return ::tiles(h * pitch - (copies ? 0 : margin), size); }  // of consecutive pixels
@@ -123,7 +125,7 @@ class Network {
   bool corrects(float t) const;
   const Program& part(const std::string& key, const std::function<void(Program&)>& make);
   Bind tex(const Img& i, Vulkan::SamplerKind kind = Vulkan::LINEAR) { return Bind(i, vk.sampler(kind)); }
-  ConvMap conv_map(int hh, int ww, int channels, int margin, bool parity, size_t* chip);
+  ConvMap shape(int hh, int ww, int channels, int margin, bool parity, bool chip) const;  // without its memory
   PlaneMap plane_map(int hh, int ww, int groups);
   const ConvMap& map(const std::string& n, int hh, int ww, int channels, int margin, bool parity, size_t* chip);
 

@@ -27,22 +27,18 @@ def engine(request):
     return Library(built('rife_shared' if GPU else 'rife_emulated'))
 
 
-@pytest.fixture(scope='module', params=['bspline9', 'catmull_rom', 'bilinear'])
-def model(request, tmp_path_factory):
-    """The architecture of 4.25.lite, untrained, with fewer and dilated ResConvs, and a filter of the output"""
-    path = tmp_path_factory.mktemp('model') / 'net.gguf'
-    state = random_state((192, 128, 96, 64, 24), 3)
-    write(
-        path,
-        layers(state),
-        'untrained',
-        [32, 16, 8, 4, 1],
-        [[1, 2, 3]] * 4 + [[1, 1, 1]],
-        request.param,
-        levels=[(0, 2), (0, 3), (0, 4)],
-        **ABOUT,
-    )
+def untrained(path, output_filter='bspline9'):
+    """The architecture of 4.25.lite, with fewer and dilated ResConvs"""
+    dilations = [[1, 2, 3]] * 4 + [[1, 1, 1]]
+    tensors = layers(random_state((192, 128, 96, 64, 24), 3))
+    levels = [(0, 2), (0, 3), (0, 4)]
+    write(path, tensors, 'untrained', [32, 16, 8, 4, 1], dilations, output_filter, levels, **ABOUT)
     return path
+
+
+@pytest.fixture(scope='module')
+def model(tmp_path_factory):
+    return untrained(tmp_path_factory.mktemp('model') / 'net.gguf')
 
 
 def pictures(n, h, w):
@@ -83,6 +79,16 @@ def test_every_level_computes_the_network(opened, model, h, w, lines):
                 made = network.interpolate(rgb(a, 1), rgb(b, 2), t, level)
                 expected = reference.planes(*(torch.from_numpy(x) / 255 for x in (a, b)), t, level, lines, rgb=True)
                 assert psnr(made, expected, 255) > 55, (level, t)
+
+
+@pytest.mark.parametrize('output_filter', ['catmull_rom', 'bilinear'])
+def test_filters_of_the_output(engine, tmp_path, output_filter):
+    a, b = pictures(2, 101, 203)
+    path = untrained(tmp_path / 'net.gguf', output_filter)
+    with engine.open(path, Video(203, 101, 8, 0, 0, 1), gpu=engine.gpu(GPU) if GPU else 0, cache=tmp_path) as network:
+        made = network.interpolate(rgb(a, 1), rgb(b, 2), 0.5, 0)
+    expected = Reference(path).planes(*(torch.from_numpy(x) / 255 for x in (a, b)), 0.5, 0, rgb=True)
+    assert psnr(made, expected, 255) > 55
 
 
 @pytest.mark.parametrize(
@@ -138,8 +144,7 @@ def test_frames_are_told_apart_by_their_numbers(opened):
 def test_opens_and_closes_again_and_again(opened, tmp_path):
     a, b = pictures(2, 128, 128)
     made = []
-    for i in range(20 if GPU else 4):  # a driver may give up after 16 times
-        realtime = i % 2 == 0
+    for realtime in (True, False) * (10 if GPU else 2):  # a driver may give up after 16 times
         with opened(Video(128, 128, 8, 0, 0, 1), realtime=realtime) as network:
             made.append(np.stack(network.interpolate(rgb(a, 1), rgb(b, 2))))
             if realtime:

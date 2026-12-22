@@ -197,6 +197,8 @@ class Flow:
         for s in (4, 2, 1) if quarter else (2, 1):
             p, q = (means(v, s) for v in (a, b))
             y, x = ((torch.arange(n).to(p) + 0.5) * s for n in p.shape[2:])
+            if s == 1:  # 2 x 2 pixels share the flow of the place where they meet
+                y, x = pairs(y), pairs(x)
             flow = self(y, x)
             u, v = x + flow[:, ::2], y[:, None] + flow[:, 1::2]
             inside = ((u >= 0.5) & (u <= w - 0.5) & (v >= 0.5) & (v <= h - 0.5)).all(1, keepdim=True)
@@ -224,6 +226,12 @@ class Flow:
         xr, yr = covariance(gx, r), covariance(gy, r)
         u = torch.cat((xy * yr - yy * xr, xy * xr - xx * yr), 1) / (xx * yy - xy * xy)
         return u * (limit / u.norm(dim=1, keepdim=True).clamp_min(1e-6)).clamp_max(1)
+
+
+def pairs(x):
+    """The middle of the pixels 1 and 2, 3 and 4, ... at the place of both"""
+    first = (torch.arange(len(x), device=x.device) + 1) // 2 * 2 - 1
+    return (x[first.clamp(min=0)] + x[(first + 1).clamp(max=len(x) - 1)]) / 2
 
 
 def means(x, s):
