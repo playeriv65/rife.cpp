@@ -15,22 +15,6 @@ namespace {
 
 // ------------------------------------------------------------------------------------------------------------ lists
 
-std::vector<std::pair<std::string, Model>> models() {  // name and content; unreadable files are left out
-  std::vector<std::pair<std::string, Model>> all;
-  std::error_code none;
-  for (const fs::directory_entry& e : fs::directory_iterator(fs::u8path(own_folder()) / "models", none)) {
-    const std::string file = e.path().filename().u8string();
-    if (file.rfind("rife-", 0) != 0 || e.path().extension() != ".gguf") continue;
-    try {
-      all.emplace_back(file.substr(5, file.size() - 10), Model(e.path().u8string()));
-    } catch (const std::exception&) {
-    }
-  }
-  std::sort(all.begin(), all.end(),
-            [](const auto& a, const auto& b) { return std::make_tuple(a.second.unfinished, a.first) < std::make_tuple(b.second.unfinished, b.first); });
-  return all;
-}
-
 // The names of a model's exits; none if it has only one
 std::vector<std::string> qualities(size_t exits) {
   if (exits < 2) return {};
@@ -39,8 +23,22 @@ std::vector<std::string> qualities(size_t exits) {
 }
 
 Json list_models(const Arguments&, const Run&) {
+  std::vector<std::pair<std::string, Model>> found;
+  Json::Array unreadable;
+  std::error_code none;
+  for (const fs::directory_entry& e : fs::directory_iterator(fs::u8path(own_folder()) / "models", none)) {
+    const std::string file = e.path().filename().u8string();
+    if (file.rfind("rife-", 0) != 0 || e.path().extension() != ".gguf") continue;
+    try {
+      found.emplace_back(file.substr(5, file.size() - 10), Model(e.path().u8string()));
+    } catch (const std::exception& wrong) {
+      unreadable.emplace_back(wrong.what());
+    }
+  }
+  std::sort(found.begin(), found.end(),
+            [](const auto& a, const auto& b) { return std::pair(a.second.unfinished, a.first) < std::pair(b.second.unfinished, b.first); });
   Json::Array items;
-  for (const auto& [name, m] : models()) {
+  for (const auto& [name, m] : found) {
     const std::vector<std::string> q = qualities(m.exits.size());
     items.push_back(Json()
                         .add("id", name)
@@ -51,7 +49,7 @@ Json list_models(const Arguments&, const Run&) {
                         .add("unfinished", m.unfinished)
                         .add("quality", Json::Array(q.begin(), q.end())));
   }
-  return Json().add("items", items);
+  return Json().add("items", items).add("unreadable", unreadable);
 }
 
 Json list_devices(const Arguments&, const Run&) {
@@ -142,7 +140,11 @@ Job job_of(const Arguments& a) {
   job.input = a.text("input");
   job.video = probe(job.input);
   job.model = model_file((fs::u8path(own_folder()) / "models").u8string(), a.text("model"));
-  job.gpu = a.integer("device");
+  const std::string& device = a.text("device");
+  if (device.empty() || device.size() > 2 || device.find_first_not_of("0123456789") != std::string::npos) {
+    throw Error("no_device", "there is no device " + device + "; `rife device.list` lists them", kNotRun);
+  }
+  job.gpu = std::stoi(device);
   const std::string& quality = a.text("quality");
   if (quality != "auto") {
     try {
@@ -255,7 +257,7 @@ Json cut_video(const Arguments& a, const Run& run) {
     const Choice choice = choose_encoder(v.codec, v, true);
     const std::vector<std::string> o = choice.encoder.options("high", v);
     c.insert(c.end(), o.begin(), o.end());
-    c.insert(c.end(), {"-pix_fmt", choice.pixels});
+    c.insert(c.end(), {"-pix_fmt", choice.pixels, "-copypriorss", "0"});  // else copied sound starts at the key frame before
     plan.codec = choice.encoder.codec;
   } else {
     c.insert(c.end(), {"-avoid_negative_ts", "make_zero"});
@@ -305,7 +307,7 @@ const Parameter kOutput{"output", Parameter::kString, "file to write; default: b
 const Parameter kModel{"model", Parameter::kString, "network that makes the frames", "4.25.lite", false, {}, {}, "model.list"};
 const Parameter kQuality{
     "quality", Parameter::kString, "speed or quality, for models that offer the choice", "auto", false, {"auto", "fast", "balanced", "best"}, {}, ""};
-const Parameter kDevice{"device", Parameter::kInteger, "GPU", 0, false, {}, {}, "device.list", 0, 99};
+const Parameter kDevice{"device", Parameter::kString, "GPU", "0", false, {}, {}, "device.list"};
 
 }  // namespace
 

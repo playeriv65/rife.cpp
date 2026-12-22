@@ -101,9 +101,9 @@ std::vector<std::string> encode_command(const Job& job, const Choice& choice, do
       add({"-c:a", "copy"});
     } else {
       std::string filter;
-      double rest = 1 / job.slowdown;
-      for (; rest < 0.5; rest *= 2) filter += "atempo=0.5,";
-      add({"-af", filter + "atempo=" + Json(rest).text(), "-c:a", "aac", "-b:a", "192k"});
+      const int halves = static_cast<int>(std::log2(job.slowdown));  // one atempo goes down to 0.5
+      for (int i = 0; i < halves; ++i) filter += "atempo=0.5,";
+      add({"-af", filter + "atempo=" + Json(std::pow(2, halves) / job.slowdown).text(), "-c:a", "aac", "-b:a", "192k"});
     }
   }
   add({"-map_metadata", "1"});
@@ -176,9 +176,9 @@ Json interpolate(const Job& job, const Run& run) {
     const double t = b ? (time - a->time) / (b->time - a->time) : 0;
     if (t > kNear && !compared) moves = network.moves(*a, *b), compared = true;
     const bool compute = t > kNear && t < 1 - kNear && moves;
-    const std::shared_ptr<const Picture> shown = t >= 1 - kNear && moves ? b : a;
+    std::shared_ptr<const Picture> shown = t >= 1 - kNear && moves ? b : a;
     made.push_back(compute ? std::async(std::launch::async, [&network, a, b, t] { return network.between(*a, *b, t); })
-                           : std::async(std::launch::deferred, [shown] { return shown; }));
+                           : std::async(std::launch::deferred, [shown = std::move(shown)] { return shown; }));
     if (made.size() > 3) write_oldest();
   }
   while (!made.empty() && !cancelled()) write_oldest();

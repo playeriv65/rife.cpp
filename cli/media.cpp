@@ -132,11 +132,11 @@ std::string Video::pixels() const {
 Video probe(const std::string& input) {
   std::error_code none;
   if (!fs::is_regular_file(path_of(input), none)) throw Error("input_missing", input + " does not exist");
-  const Finished f = run({program("ffprobe"), "-v", "error", "-of", "flat", "-show_entries",
-                          "stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate,time_base,duration,nb_frames,color_range,color_space,"
-                          "color_transfer,color_primaries,chroma_location,sample_aspect_ratio,bit_rate:stream_disposition=attached_pic:"
-                          "stream_side_data=rotation:format=duration,size",
-                          input});
+  const std::string stream =
+      "codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate,time_base,duration,nb_frames,color_range,color_space,color_transfer,"
+      "color_primaries,chroma_location,sample_aspect_ratio,bit_rate";
+  const std::string entries = "stream=" + stream + ":stream_disposition=attached_pic:stream_side_data=rotation:format=duration,size";
+  const Finished f = run({program("ffprobe"), "-v", "error", "-of", "flat", "-show_entries", entries, input});
   const std::map<std::string, std::string> all = fields(f.out);
   Video v{};
   std::string at;
@@ -358,20 +358,15 @@ bool works(const Encoder& e, const std::string& pixels, int width, int height) {
 }
 
 Choice choose_encoder(const std::string& codec, const Video& video, bool other) {
+  std::vector<std::string> codecs = {codec};
+  if (other) codecs.insert(codecs.end(), {"h264", "hevc", "av1", "vp9"});
   std::vector<std::string> formats = {video.pixels()};
   if (video.bits > 8 && video.subsample_y) formats.insert(formats.begin(), "p010le");  // what hardware takes
   if (video.pixels() != "yuv420p") formats.emplace_back("yuv420p");
-  for (const std::string& pixels : formats)
-    for (const Encoder& e : encoders())
-      if (e.codec == codec && works(e, pixels, video.width, video.height)) return {e, pixels};
-  if (other)
-    for (const char* c : {"h264", "hevc", "av1", "vp9"})
-      if (c != codec) {
-        try {
-          return choose_encoder(c, video, false);
-        } catch (const Error&) {
-        }
-      }
+  for (const std::string& c : codecs)
+    for (const std::string& pixels : formats)
+      for (const Encoder& e : encoders())
+        if (e.codec == c && works(e, pixels, video.width, video.height)) return {e, pixels};
   throw Error("no_encoder", "this ffmpeg has no working encoder for " + codec, kNotRun);
 }
 

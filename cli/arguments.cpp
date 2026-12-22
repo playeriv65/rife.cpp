@@ -35,6 +35,7 @@ Arguments::Arguments(const std::vector<Parameter>& parameters, const std::vector
     const auto p = std::find_if(parameters.begin(), parameters.end(), [&](const Parameter& x) { return x.name == name; });
     if (p == parameters.end()) {
       std::vector<std::string> names;
+      names.reserve(parameters.size());
       for (const Parameter& x : parameters) names.push_back(x.name);
       refuse("there is no parameter " + name + (names.empty() ? "" : "; there are " + joined(names)));
     }

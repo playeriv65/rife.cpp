@@ -26,7 +26,18 @@ RULES = [  # folder, what its files may include beside the standard library and 
     ),
     ('cli', ['include/rife.h', 'src/core/', 'windows.h'], 'the program computes through the C interface'),
 ]
-SYSTEM = {'windows.h', 'fcntl.h', 'signal.h', 'spawn.h', 'poll.h', 'unistd.h', 'sys/wait.h', 'sys/types.h'}
+SYSTEM = {
+    'windows.h',
+    'shellapi.h',
+    'io.h',
+    'fcntl.h',
+    'signal.h',
+    'spawn.h',
+    'poll.h',
+    'unistd.h',
+    'sys/wait.h',
+    'sys/types.h',
+}
 STANDARD = re.compile(r'^[a-z_0-9]+$|^std(def|int)\.h$')
 
 

@@ -30,7 +30,7 @@ void cancel() {
 void on_signal(int) { cancel(); }
 
 Json schema(const Action& a) {
-  Json required = Json::Array(), properties = Json::Object();
+  Json properties = Json::Object();
   Json::Array names;
   for (const Parameter& p : a.parameters) {
     static const char* const kTypes[] = {"string", "number", "integer"};

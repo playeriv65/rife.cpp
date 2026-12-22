@@ -32,7 +32,7 @@ Exit status: 0 done; 1 the action failed; 2 not run (wrong arguments, a program,
 | code | status | |
 |---|---|---|
 | `bad_argument` | 2 | unknown action, unknown or missing parameter, value outside its range |
-| `ffmpeg_missing` | 2 | |
+| `ffmpeg_missing` | 2 | neither `ffmpeg` nor `ffprobe` may be missing |
 | `model_missing` | 2 | no model file, or not one this version reads |
 | `no_device` | 2 | no GPU with Vulkan, or not the one asked for |
 | `no_encoder` | 2 | nothing on this computer encodes the codec |
@@ -81,7 +81,7 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 | action | further fields of an item |
 |---|---|
 | `device.list` | GPUs with Vulkan, the best one first |
-| `model.list` | `date` (`2026-12-20`), `unfinished`, `quality`: the values of the parameter `quality` for this model, empty if it has one speed |
+| `model.list` | `date` (`2026-12-20`), `unfinished`, `description`, `license`, `quality`: the values of the parameter `quality` for this model, empty if it has one speed. Beside `items`: `unreadable`, messages about files that this version does not read |
 | `codec.list` | codecs this computer can encode, tried with a short encode: `encoder`, `hardware` |
 
 `video.probe input` returns `width`, `height` (as shown: rotated, square pixels), `fps`, `duration_s`, `frames`, `codec`, `bits`, `size_mb`, `sound`.
@@ -103,10 +103,11 @@ the time the work will take.
 | | `size_mb` | | the file is at most this large; decides instead of `quality` |
 | `video.cut` | `start_s`, `end_s` | whole video | |
 
-`video.interpolate` and `video.slow_motion` keep the codec, the bit depth and the colour tags where this computer can encode them. A source with changing frame durations is followed by its time stamps.
-Sound, subtitles and chapters are copied.
+`video.interpolate` and `video.slow_motion` keep the codec, the bit depth and the colour tags where this computer can encode them; else 8 bits, else another codec, which the result names. A source with changing
+frame durations is followed by its time stamps; the result has a constant rate. Sound, subtitles and chapters are copied; slow motion drops subtitles and chapters, whose times would be wrong.
+Cuts are not interpolated, and repeated frames are not computed again.
 
-`video.cut` copies without encoding when the first frame is a key frame. Otherwise as much as needed is encoded again; the result has it as `encoded_s`, 0 for a plain copy. It also returns `key_frame_s`, the
+`video.cut` copies without encoding when the first frame is a key frame. Otherwise the picture is encoded again; the result has the encoded length as `encoded_s`, 0 for a plain copy. It also returns `key_frame_s`, the
 last key frame at or before `start_s`: starting there needs no encoding.
 
 `video.frames input start_s fps width height output` gives pictures of a video. Picture n is the one shown at `start_s + n / fps`, so a rate above that of the video repeats pictures, and two videos read
@@ -115,4 +116,4 @@ on stdout until the video ends or the reader closes; the result is then written 
 
 ## Programs and files
 
-`rife` looks for `ffmpeg` in `RIFE_FFMPEG`, then beside itself, then on the PATH; for models in the folder `models` beside itself. The panel looks for `rife` in `RIFE_PROGRAM`, then beside itself.
+`rife` looks for `ffmpeg` in `RIFE_FFMPEG` (path of the program; `ffprobe` is expected beside it), then beside itself, then on the PATH; for models in the folder `models` beside itself. The panel looks for `rife` in `RIFE_PROGRAM`, then beside itself.
