@@ -39,7 +39,11 @@ Json schema(const Action& a) {
     v.add("type", kTypes[p.type]).add("description", p.description);
     if (!p.standard.is_null()) v.add("default", p.standard);
     if (!p.choices.empty()) v.add("enum", Json::Array(p.choices.begin(), p.choices.end()));
-    if (!p.examples.empty()) v.add("examples", Json::Array(p.examples.begin(), p.examples.end()));
+    if (!p.examples.empty()) {
+      Json::Array examples;
+      for (const std::string& e : p.examples) examples.push_back(p.type == Parameter::kString ? Json(e) : Json(std::atof(e.c_str())));
+      v.add("examples", examples);
+    }
     if (!p.values_from.empty()) v.add("values_from", p.values_from);
     if (p.type != Parameter::kString) v.add("minimum", p.minimum).add("maximum", p.maximum);
     properties.add(p.name, v);

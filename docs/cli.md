@@ -38,6 +38,7 @@ Exit status: 0 done; 1 the action failed; 2 not run (wrong arguments, a program,
 | `no_encoder` | 2 | nothing on this computer encodes the codec |
 | `input_missing` | 1 | |
 | `input_unreadable` | 1 | not a video, or damaged |
+| `rate_reached` | 1 | the video has the wanted frame rate already, or a higher one |
 | `output_exists` | 1 | |
 | `output_unwritable` | 1 | |
 | `disk_full` | 1 | |

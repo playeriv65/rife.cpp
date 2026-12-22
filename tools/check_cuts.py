@@ -72,13 +72,18 @@ def labelled(shards):
                 yield about, f['mp4']
 
 
-def pairs(folder, limit):
-    """Consecutive frames of every folder of pictures, `limit` pairs of each"""
-    for d in sorted(p for p in folder.iterdir() if p.is_dir()):
-        names = sorted(p for p in d.iterdir() if p.suffix in ('.jpg', '.png'))[: limit + 1]
-        planes = [decode(['-i', str(n)]) for n in names]
-        planes = [p[0] for p in planes if p is not None]
-        yield from zip(planes, planes[1:], strict=False)
+def pairs(folder, frames, folders=600):
+    """Consecutive pictures from every folder of pictures of one size"""
+
+    def read(d):
+        end = next(p.suffix for p in sorted(d.iterdir()) if p.suffix in ('.jpg', '.png'))
+        y = decode(['-pattern_type', 'glob', '-i', f'{d}/*{end}', '-frames:v', str(frames)])
+        return [] if y is None else list(zip(y, y[1:], strict=False))
+
+    with ThreadPoolExecutor(16) as pool:
+        return [
+            p for found in pool.map(read, sorted(p for p in folder.iterdir() if p.is_dir())[:folders]) for p in found
+        ]
 
 
 def share(values, limit):
@@ -115,11 +120,11 @@ def main():
             if found:
                 scores[found[0]].append(found[1])
     if a.moving:
-        scores['none, moving'] = [compare(library, x, y)[0] for x, y in pairs(a.moving, 12)]
-    drawn = list(pairs(a.drawn, 2))[:600] if a.drawn else []
+        scores['none, moving'] = [compare(library, x, y)[0] for x, y in pairs(a.moving, 13)]
+    drawn = pairs(a.drawn, 3) if a.drawn else []
     if drawn:
         scores['none, animation'] = [compare(library, x, y)[0] for x, y in drawn]
-    for limit in (0.4, 0.5, 0.6, 0.7):
+    for limit in (0.5, 0.6, 0.7, 0.8, 0.9):
         print(f'cut > {limit}: ' + ', '.join(f'{kind} {share(v, limit)}' for kind, v in scores.items()))
     if drawn:
         print(

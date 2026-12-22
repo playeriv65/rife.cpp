@@ -1,6 +1,6 @@
 # VapourSynth plugin
 
-`core.rifecpp.RIFE(clip, model="4.25.lite-exits", factor_num=2, factor_den=1, fps_num=0, fps_den=1, network_height=0, cut=0.5, same=0.5, realtime=0, gpu_id=0)`
+`core.rifecpp.RIFE(clip, model="4.25.lite-exits", factor_num=2, factor_den=1, fps_num=0, fps_den=1, network_height=0, cut=0.7, same=1, realtime=0, gpu_id=0)`
 
 | | |
 |---|---|

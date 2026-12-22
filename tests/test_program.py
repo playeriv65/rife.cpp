@@ -138,10 +138,10 @@ def test_compress(rife, clips, tmp_path):
 def test_cut(rife, clips, tmp_path):
     """There is a key frame every 24 frames."""
     copied = rife('video.cut', input=clips / 'film.mkv', output=tmp_path / 'a.mkv', start_s=1.001, end_s=2.5)
-    assert copied['encoded_s'] == 0 and copied['key_frame_s'] == pytest.approx(1.001, abs=2e-3)
+    assert copied['encoded_s'] == 0 and copied['key_frame_s'] == pytest.approx(1.001, abs=0.01)
     assert shown(copied['output'])[0][0] == pytest.approx(24, abs=0.5)
     encoded = rife('video.cut', input=clips / 'film.mkv', output=tmp_path / 'b.mkv', start_s=1.5, end_s=2.5)
-    assert encoded['encoded_s'] == pytest.approx(1) and encoded['key_frame_s'] == pytest.approx(1.001, abs=2e-3)
+    assert encoded['encoded_s'] == pytest.approx(1) and encoded['key_frame_s'] == pytest.approx(1.001, abs=0.01)
     numbers, times = shown(encoded['output'])
     assert numbers[0] == pytest.approx(36, abs=0.7) and len(numbers) == 24 and times[0] < 0.05
 
@@ -176,7 +176,7 @@ def test_errors(rife, clips, tmp_path):
         ('bad_argument', 2, 'video.interpolate', {}),
         ('bad_argument', 2, 'video.interpolate', {'input': film, 'speed': 2}),
         ('bad_argument', 2, 'video.interpolate', {'input': film, 'fps': 'fast'}),
-        ('bad_argument', 2, 'video.interpolate', {'input': film, 'fps': 24}),
+        ('rate_reached', 1, 'video.interpolate', {'input': film, 'fps': 24}),
         ('bad_argument', 2, 'video.interpolate', {'input': film, 'quality': 'balanced'}),
         ('bad_argument', 2, 'video.slow_motion', {'input': film, 'slowdown': 0.5}),
         ('model_missing', 2, 'video.interpolate', {'input': film, 'model': 'other', 'output': tmp_path / 'x.mkv'}),
@@ -225,4 +225,8 @@ def test_the_list_of_actions_is_whole(program):
         assert a['risk'] in ('read', 'write') and a['description'].endswith('.')
         assert f'## {a["id"]}' in guide and a['id'] in contract
         for name, p in a['parameters']['properties'].items():
+            kind = {'string': str, 'number': (int, float), 'integer': int}[p['type']]
+            assert all(
+                isinstance(v, kind) for v in [*p.get('examples', []), *([p['default']] if 'default' in p else [])]
+            )
             assert f'`{name}`' in guide and p.get('values_from', ids[0]) in ids

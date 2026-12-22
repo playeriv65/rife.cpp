@@ -4,6 +4,7 @@
 #include <cmath>
 #include <future>
 
+#include "../src/core/compare.h"
 #include "rife.h"
 
 namespace {
@@ -52,7 +53,7 @@ class Network {
   bool moves(const Picture& a, const Picture& b) const {
     const rife_frame fa = frame(a), fb = frame(b);
     const rife_change c = rife_compare(&kind_, &fa, &fb);
-    return c.cut <= 0.5 && c.brightest >= 0.5;
+    return c.cut <= kCut && c.brightest >= kSame;
   }
   std::shared_ptr<const Picture> between(const Picture& a, const Picture& b, double t) const {
     auto out = std::make_shared<Picture>();

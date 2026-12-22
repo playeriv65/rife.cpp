@@ -16,6 +16,7 @@
 #include <tuple>
 #include <vector>
 
+#include "../src/core/compare.h"
 #include "../src/core/model.h"
 #include "../src/core/timeline.h"
 #include "rife.h"
@@ -311,7 +312,7 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     if (!d->by_time && d->step.num >= d->step.den) throw std::runtime_error("the output needs a higher frame rate than the clip");
     d->out.numFrames = d->by_time ? INT_MAX : static_cast<int>(std::min<int64_t>(d->step.frames(d->in.numFrames), INT_MAX));
 
-    d->cut = real("cut", 0.5), d->same = real("same", 0.5), d->realtime = real("realtime", 0);
+    d->cut = real("cut", kCut), d->same = real("same", kSame), d->realtime = real("realtime", 0);
     if (d->realtime < 0) throw std::runtime_error("realtime is a share of the playing time, 0 to 1");
     int none = 0;
     const char* name = api->mapGetData(args, "model", 0, &none);

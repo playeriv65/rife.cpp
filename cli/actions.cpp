@@ -183,7 +183,7 @@ Json interpolate_video(const Arguments& a, const Run& run) {
   Job job = job_of(a);
   job.fps = rate_of(a.text("fps"), job.video.fps);
   if (job.fps.value() <= job.video.fps.value() * 1.001) {
-    throw Error("bad_argument", "the video has " + short_text(job.video.fps.value()) + " frames per second already", kNotRun);
+    throw Error("rate_reached", "the video has " + short_text(job.video.fps.value()) + " frames per second already");
   }
   job.output = output_of(a, run, "_" + short_text(job.fps.value()) + "fps");
   return interpolate(job, run);

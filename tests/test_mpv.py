@@ -122,8 +122,8 @@ def test_seeks_without_loading_the_network_again(clips, small_model, tmp_path):
 
 
 def test_a_slow_gpu_gets_the_fast_level(clips, small_model, tmp_path, monkeypatch):
-    """The best level takes 50 ms, a source frame lasts 42 ms, 70% of that may be used: only the level with half the time keeps up."""
-    monkeypatch.setenv('RIFE_STUB_MS', '50')
+    """The best level takes 40 ms, a source frame lasts 42 ms, 70% of that may be used: only the level with half the time keeps up."""
+    monkeypatch.setenv('RIFE_STUB_MS', '40')
     player = Player(clips / 'film.mkv', small_model, tmp_path, {})
     seen = player.watch()
     assert set(re.findall(r'level (\d)', player.log.read_text())) == {'0'}

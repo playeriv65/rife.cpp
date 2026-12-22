@@ -2,8 +2,12 @@
 //
 // The copy has about 36 rows. Every 4 x 4 cells of one frame are searched in the other one, up to 4 cells away in every direction (120 pixels at 1080p). `cut`
 // is the difference that remains, relative to the difference between the cells and their mean: how well the other frame predicts them, compared to a plain
-// patch. The two directions are tried and the better one counts. On 216 cuts and 446 other places of web video (ClipShots, AutoShot: tools/check_cuts.py) the
-// limit 0.5 finds 95%; what it misses are cuts within one scene, where the background stays.
+// patch. The two directions are tried and the better one counts.
+//
+// Measured on 2026-12-22 (tools/check_cuts.py), share of frame pairs with `cut` above 0.7: 94% of 209 cuts in web video (ClipShots, AutoShot; the rest are cuts
+// within one scene, where the background stays), 0 of 2163 calm pairs (Pexels), 1.0% of 1080 pairs with strong motion (DAVIS), 0.4% of 1200 pairs of animation
+// (ATD-12K). Share with `brightest` below 1: 74 to 100% of drawings shown again, after x264 with crf 28 to 18, none of 1200 pairs of new drawings, 1% of calm
+// real motion.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -26,11 +30,12 @@ Small shrink(const rife_video& v, const rife_frame& f) {
   const int size = std::max(1, (std::min(v.width, v.height) + kRows / 2) / kRows);
   Small s{v.height / size, v.width / size, {}};
   s.cells.reserve(static_cast<size_t>(s.h) * s.w);
-  const float unit = 1.f / static_cast<float>(size * size << (v.bits - 8));
+  const int step = size < 8 ? 1 : 2;  // every second row is enough of a large cell
+  const float unit = 1.f / static_cast<float>((size + step - 1) / step * size << (v.bits - 8));
   std::vector<uint32_t> sums(s.w);
   for (int y = 0; y < s.h; ++y) {
     std::fill(sums.begin(), sums.end(), 0);
-    for (int i = 0; i < size; ++i) {
+    for (int i = 0; i < size; i += step) {
       const Sample* row = reinterpret_cast<const Sample*>(static_cast<const char*>(f.plane[0]) + (y * size + i) * f.stride[0]);
       for (int x = 0; x < s.w; ++x) {
         uint32_t sum = 0;

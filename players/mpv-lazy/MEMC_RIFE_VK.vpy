@@ -34,12 +34,14 @@ if rate:
 else:
     options = {"factor_num": Fps_Num, "factor_den": Fps_Den}
 
+if not Sc_Mode:
+    options["cut"] = 1
+
 if not rate or rate > container_fps * 1.01:  # noqa: F821
     clip = core.rifecpp.RIFE(
         clip,
         model=Model,
         network_height=H_Pre,
-        cut=0.5 if Sc_Mode else 1,
         realtime=Load,
         gpu_id=Gpu,
         **options,
