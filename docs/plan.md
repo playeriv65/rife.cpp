@@ -1,0 +1,71 @@
+# Plan of rife.cpp 0.1
+
+One library that computes the frames between two video frames with RIFE, on any GPU with Vulkan. First use: real-time playback in mpv through VapourSynth,
+as mpv-lazy users do it. Weights: Practical-RIFE 4.25.lite (MIT). Claim: the picture of the PyTorch release, several times faster than ncnn, a download of a few
+megabytes instead of the 2.7 GB TensorRT package, and no engine build of 1 to 10 minutes for every new resolution.
+
+## What the users of the existing tools ask for
+
+Read on 2026-12-22: 73 issues of nihui/rife-ncnn-vulkan, 14 of TNTwise's fork, 37 of the VapourSynth plugin, the RIFE thread and wiki of mpv-lazy, mpv's own filter.
+
+| what they report | where | answer in 0.1 |
+|---|---|---|
+| crash at stop, pause or seek (most discussed issue of the plugin; Radeon 7900 XTX) | plugin #16, mpv-lazy thread | everything released in order; tested by opening, seeking and closing in a loop |
+| scene cuts are interpolated | ncnn #65, #70, plugin #62 | detected on the luma plane, inside the library |
+| any factor, any target rate, frame count | ncnn #4, #67, #28, fork #7 | factor or target rate as a fraction |
+| variable frame rate drifts away from the sound unless the factor is whole | mpv-lazy FAQ | the duration of every source frame is followed exactly, for every factor and target rate |
+| RGB float conversion around the filter: scripts with wrong matrix or range, green frames, PotPlayer hangs | plugin #67, #73, mpv-lazy thread | the player's YUV goes in and comes out, 8 to 16 bit |
+| odd sizes and 4:3 distorted | plugin #54, ncnn #63 | padded inside, tests with odd sizes |
+| too slow without fp16, on Radeon and Intel | plugin #72, thread | the engine |
+| repeated frames in animation cost full time | `skip`, `stat_th` | equal frames are passed on without GPU work |
+| 4K: the video itself is scaled down to 1440 lines | mpv-lazy `H_Pre` | only the network runs smaller, the output frame is sampled from the 4K frames |
+| silent failures, no list of devices | plugin #65, fork #8 | every failure has a text; `Devices()` |
+
+mpv destroys and rebuilds the whole VapourSynth script at every seek, so the plugin keeps the network of the last clip for a few seconds instead of loading it again.
+
+## Scope
+
+0.1: C interface, model file and converter, Vulkan engine (NVIDIA, AMD, Intel), VapourSynth plugin, script for mpv-lazy, command line program for y4m, Linux and Windows.
+0.2: our own network with several exits chosen per frame; zero-copy frames (below); Android.
+Left out: CPU and other backends, training, scaling up, Python binding, image files (ffmpeg reads and writes them), a graphical program, smoothing over repeated frames in animation.
+
+## C interface (`include/rife.h`)
+
+`rife_open(options, video)` loads a model for one size and format of video; `rife_interpolate(r, a, b, t, exit, out)` computes the frame at time t between two frames and
+may be called from several threads, which overlaps copying and computing. A frame carries a number; the library keeps the encoded frames of the last numbers, so consecutive
+pairs, several t per pair and overlapping calls encode every frame once. `rife_pick_exit(r, milliseconds)` names the best exit that has kept to that time.
+`rife_compare(video, a, b)` tells cuts and repeated frames. Errors: null or non-zero, text in `rife_error()`. Model file, exit, t and network height are arguments; nothing in
+the interface knows how many blocks a network has.
+
+## Model file
+
+GGUF version 3 (the container of whisper.cpp and llama.cpp; Hugging Face shows its content), read by our own loader of about 150 lines. Metadata: blocks (scale, widths, ResConvs, dilations),
+input (luma or RGB), sampling filter of the output, exits, source and license of the weights. Tensors: the network's convolutions in fp16 [out, in, height, width], ResConv scale already
+multiplied into filter and bias. Every key and shape is checked. The packing for a device happens when the file is loaded.
+
+## Folders
+
+`include` interface; `src` library; `shaders` kernels, compiled to SPIR-V by CMake and embedded; `cli` program; `vapoursynth` plugin; `players` scripts for players; `tools` converter;
+`tests`.
+
+## Players
+
+| player | way | needs |
+|---|---|---|
+| mpv, mpv-lazy, front ends whose libmpv is built with VapourSynth | `vf=vapoursynth=script.vpy` | plugin and script; hardware decoding with copy back |
+| PotPlayer | its own VapourSynth script dialog, or CrendKing's DirectShow filter | the same plugin, a script with its source name (`VpsFilterSource`), test on Windows |
+| MPC-HC, MPC-BE | CrendKing's VapourSynth filter (DirectShow) | the same |
+| SVP | builds its VapourSynth script itself around the `rife` or vs-mlrt plugin | a decision of its developers |
+| VLC, Kodi | no VapourSynth | nothing in 0.1 |
+
+An AviSynth+ plugin would add only old scripts; VapourSynth covers the same players.
+
+## After 0.1: frames stay on the GPU
+
+In 0.1 a frame crosses the bus twice and mpv copies it three times (into VapourSynth, out of it, to the display upload), plus hardware decoding with copy back. At 25 MB per 4K 10 bit
+frame and 8 GB/s that is 3 ms per copy, at 1080p 8 bit 0.4 ms (estimates).
+mpv no longer takes frame-rate filters of its own: AMD's was merged in 2025-12 and since 2026-10 is being replaced by FFmpeg's `frc_amf`, and NVIDIA optical flow came as FFmpeg's
+`fruc_vulkan`, which runs in mpv on Vulkan-decoded frames (`--hwdec=vulkan --vf=fruc_vulkan`). So the native way is an FFmpeg filter `rife_vulkan` that calls this library with FFmpeg's device and
+images; mpv then needs no change except the features our kernels require on its device. In our interface that is one more function to open on an existing `VkDevice` and one more to interpolate between
+`VkImage`s with timeline semaphores. Gain by the same estimate: 10 to 15 ms per output frame at 4K 10 bit, most of the CPU load; 2 ms at 1080p. Our part is small, acceptance by FFmpeg is slow
+and uncertain: its configure treats Apache-2.0 libraries as version 3 only (as mbedTLS). VapourSynth has had GPU frames since R80 (Vulkan 1.4), but mpv's filter does not use them and its device lacks cooperative matrices.
