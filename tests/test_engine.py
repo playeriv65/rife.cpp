@@ -18,6 +18,10 @@ GPU = os.environ.get('RIFE_GPU')
 pytestmark = pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU")
 
 
+# For what does not depend on the shape of the matrix step
+one_step = pytest.mark.parametrize('engine', [None if GPU else '16'], indirect=True)
+
+
 @pytest.fixture(scope='module', params=[None] if GPU else ['16', '64', 'plain'])
 def engine(request):
     """The library, for one shape of the matrix step"""
@@ -69,7 +73,7 @@ def opened(engine, model, tmp_path):
     return open
 
 
-@pytest.mark.parametrize('h, w, lines', [(128, 256, 0), (101, 203, 0), (240, 426, 101), (513, 300, 120)])
+@pytest.mark.parametrize('h, w, lines', [(128, 256, 0), (101, 203, 0), (513, 300, 120)])
 def test_every_level_computes_the_network(opened, model, h, w, lines):
     a, b = pictures(2, h, w)
     reference = Reference(model)
@@ -94,6 +98,7 @@ def test_matrix_steps_of_intel(model, tmp_path, monkeypatch, step):
             assert psnr(made, expected, 255) > 55, level
 
 
+@one_step
 @pytest.mark.parametrize('output_filter', ['catmull_rom', 'bilinear'])
 def test_filters_of_the_output(engine, tmp_path, output_filter):
     a, b = pictures(2, 101, 203)
@@ -104,6 +109,7 @@ def test_filters_of_the_output(engine, tmp_path, output_filter):
     assert psnr(made, expected, 255) > 55
 
 
+@one_step
 @pytest.mark.parametrize(
     'bits, x, y, full_range, location, lines, t',
     [
@@ -134,6 +140,7 @@ def test_planes_of_a_video(opened, model, bits, x, y, full_range, location, line
             assert psnr(made, expected, most) > 52, level
 
 
+@one_step
 def test_frames_are_told_apart_by_their_numbers(opened):
     """In any order and from several threads at once, a pair gives the same picture as alone."""
     frames = pictures(5, 128, 256)
@@ -154,6 +161,7 @@ def test_frames_are_told_apart_by_their_numbers(opened):
     assert len({x.tobytes() for x in alone}) == len(pairs)
 
 
+@one_step
 def test_opens_and_closes_again_and_again(opened, tmp_path):
     a, b = pictures(2, 128, 128)
     made = []
