@@ -159,6 +159,21 @@ def test_frames(rife, clips, program, tmp_path):
     assert sorted(p.name for p in (tmp_path / 'pictures').iterdir())[:4] == [f'{n:08d}.png' for n in range(4)]
 
 
+@pytest.mark.skipif(os.name == 'nt', reason='a shell script stands in for ffmpeg')
+def test_pictures_come_without_examining_the_video(program, clips, tmp_path, monkeypatch):
+    """With size and rate given only ffmpeg runs, once: every start of a program costs a good part of a second on some computers."""
+    folder = tmp_path / 'programs'
+    folder.mkdir()
+    (folder / 'ffmpeg').write_text(f'#!/bin/sh\necho x >> {tmp_path}/started\nexec {FFMPEG} "$@"\n')
+    (folder / 'ffmpeg').chmod(0o755)
+    monkeypatch.setenv('RIFE_FFMPEG', str(folder / 'ffmpeg'))
+    r = subprocess.run([program, 'video.frames', f'input={clips / "film.mkv"}', 'output=-', 'start_s=2', 'fps=24', f'width={W}', f'height={H}'], capture_output=True, check=True)  # fmt: skip
+    assert len(r.stdout) // (W * H * 4) == pytest.approx(24, abs=1)
+    assert (tmp_path / 'started').read_text() == 'x\n'
+    broken = subprocess.run([program, 'video.frames', f'input={clips / "text.srt"}x', 'output=-', 'fps=24', 'width=8', 'height=8'], capture_output=True, check=False)  # fmt: skip
+    assert json.loads(broken.stderr or broken.stdout)['error']['code'] == 'input_missing'
+
+
 def test_a_dry_run_writes_nothing(rife, clips, tmp_path):
     plan = rife('video.interpolate', '--dry-run', input=clips / 'film.mkv', output=tmp_path / 'x.mkv')
     assert plan['frames'] == pytest.approx(180, abs=1) and plan['fps'] == 60 and plan['expected_s'] >= 0
@@ -182,6 +197,18 @@ def test_errors(rife, clips, tmp_path):
         ('model_missing', 2, 'video.interpolate', {'input': film, 'model': 'other', 'output': tmp_path / 'x.mkv'}),
         ('no_device', 2, 'video.interpolate', {'input': film, 'device': 3, 'output': tmp_path / 'x.mkv'}),
         ('input_missing', 1, 'video.probe', {'input': tmp_path / 'none.mp4'}),
+        (
+            'input_missing',
+            1,
+            'video.frames',
+            {'input': tmp_path / 'none.mp4', 'output': tmp_path / 'f', 'fps': 4, 'width': 8, 'height': 8},
+        ),
+        (
+            'ffmpeg_failed',
+            1,
+            'video.frames',
+            {'input': tmp_path / 'text.mp4', 'output': tmp_path / 'f', 'fps': 4, 'width': 8, 'height': 8},
+        ),
         ('input_unreadable', 1, 'video.probe', {'input': tmp_path / 'text.mp4'}),
         ('output_exists', 1, 'video.interpolate', {'input': film, 'output': tmp_path / 'there.mkv'}),
         ('output_unwritable', 1, 'video.cut', {'input': film, 'output': tmp_path / 'no folder/x.mkv'}),

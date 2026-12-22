@@ -146,14 +146,14 @@ Job job_of(const Arguments& a) {
   }
   job.gpu = std::stoi(device);
   const std::string& quality = a.text("quality");
-  if (quality != "auto") {
+  if (quality != "best") {
     try {
       const Model m(job.model);
       const std::vector<std::string> q = qualities(m.levels.size());
       const auto it = std::find(q.begin(), q.end(), quality);
       if (it == q.end()) throw Error("bad_argument", "the model " + a.text("model") + " has no quality " + quality, kNotRun);
       const int levels = static_cast<int>(m.levels.size());
-      job.level = quality == "fast" ? 0 : quality == "best" ? levels - 1 : levels / 2;
+      job.level = quality == "fast" ? 0 : levels / 2;
     } catch (const Error&) {
       throw;
     } catch (const std::exception& e) {
@@ -273,8 +273,11 @@ Json cut_video(const Arguments& a, const Run& run) {
 
 Json video_frames(const Arguments& a, const Run& run) {
   const std::string &input = a.text("input"), &output = a.text("output");
-  const Video v = probe(input);
-  const Fraction fps = a.has("fps") ? rate_of(a.text("fps"), v.fps) : v.fps;
+  require_file(input);
+  const std::string rate = a.has("fps") ? a.text("fps") : "1x";
+  Video v{};  // asking for it takes longer than the first picture, and the panel knows size and rate already
+  if (rate.back() == 'x' || !a.has("width") || !a.has("height")) v = probe(input);
+  const Fraction fps = rate_of(rate, v.fps);
   const int width = a.has("width") ? a.integer("width") : v.width, height = a.has("height") ? a.integer("height") : v.height;
   // Picture n is the last one whose time is not after start + n / fps: the fps filter does that with round=up, if it also sees the frame before the start.
   // 2 ms of tolerance, because Matroska rounds the times to 1 ms
@@ -299,7 +302,8 @@ Json video_frames(const Arguments& a, const Run& run) {
   std::string errors;
   for (std::string line; ffmpeg.read_line(line);) errors += line + '\n';
   const int status = ffmpeg.wait();
-  if (status && !raw) throw Error("ffmpeg_failed", errors);  // with raw output the reader may have closed the pipe
+  // With raw output the reader may have closed the pipe
+  if (status && (!raw || errors.find("opening input") != std::string::npos || errors.find(input) != std::string::npos)) throw Error("ffmpeg_failed", errors);
   return result;
 }
 
@@ -308,8 +312,8 @@ Json video_frames(const Arguments& a, const Run& run) {
 const Parameter kInput{"input", Parameter::kString, "video file", {}, true, {}, {}, ""};
 const Parameter kOutput{"output", Parameter::kString, "file to write; default: beside the input, with an addition to its name", {}, false, {}, {}, ""};
 const Parameter kModel{"model", Parameter::kString, "network that makes the frames", "4.25.lite-exits", false, {}, {}, "model.list"};
-const Parameter kQuality{
-    "quality", Parameter::kString, "speed or quality, for models that offer the choice", "auto", false, {"auto", "fast", "balanced", "best"}, {}, ""};
+const Parameter kQuality{"quality", Parameter::kString, "speed or quality, for models that offer the choice", "best", false, {"fast", "balanced", "best"}, {},
+                         ""};
 const Parameter kDevice{"device", Parameter::kString, "GPU", "0", false, {}, {}, "device.list"};
 
 }  // namespace
@@ -321,7 +325,7 @@ const std::vector<Action>& actions() {
        true,
        {kInput,
         kOutput,
-        {"fps", Parameter::kString, "frames per second of the result, or a multiple of the present rate", "60", false, {}, {"60", "120", "2x", "4x"}, ""},
+        {"fps", Parameter::kString, "frames per second of the result, or a multiple of the present rate", "60", false, {}, {"60", "2x", "4x"}, ""},
         kModel,
         kQuality,
         kDevice},
