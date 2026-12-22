@@ -59,6 +59,13 @@ struct Engine::State {
     double alone = 0;  // ms of a call when the model was opened
   };
   std::vector<Speed> speeds;  // of the levels
+  struct Run {                // of a network, whose flow and mask are still there
+    const Sized* sized = nullptr;
+    int block = 0;
+    uint64_t a = kNone, b = kNone;
+    float t = 0;
+    bool operator==(const Run& o) const { return sized == o.sized && block == o.block && a == o.a && b == o.b && t == o.t; }
+  } run;
 
   std::mutex order;  // of the submissions: the frames in the slots change with them
   uint64_t held[Frames::kSlots];
@@ -203,7 +210,12 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
         speed.sized->encoded[slot] = f.id;
       }
     }
-    for (const Launch& l : speed.sized->network->interpolate(slots[0], slots[1], t, speed.block, a.chroma_location)) vk.record(c, l);
+    Network& network = *speed.sized->network;
+    const State::Run run = {speed.sized, speed.block, a.id, b.id, network.time_of_run(t)};
+    if (!(run == s.run))
+      for (const Launch& l : network.flow_at(slots[0], slots[1], run.t, speed.block)) vk.record(c, l);
+    s.run = run;
+    for (const Launch& l : network.output(slots[0], slots[1], t, speed.block, a.chroma_location)) vk.record(c, l);
     vk.barrier(c);
     const VkBufferCopy all = {0, 0, s.frames.words * 4};
     vk.CmdCopyBuffer(c, s.frames.output.b, job.out.b, 1, &all);

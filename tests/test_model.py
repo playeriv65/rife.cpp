@@ -101,5 +101,5 @@ def test_reference_equals_the_release(release, tmp_path, monkeypatch):
     a, b = base, base.roll((3, 5), (2, 3))
     with torch.inference_mode():
         expected = net(torch.cat((a, b), 1), 0.4, [32, 16, 8, 4, 1])[2][-1]
-    difference = (Reference(path)(a, b, 0.4) - expected).abs().max().item()
+    difference = (Reference(path)(a, b, 0.4, correct=False, shared=False) - expected).abs().max().item()
     assert difference < 2e-3  # half a step of 8 bits; fp16 weights and beta folded into them

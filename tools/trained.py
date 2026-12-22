@@ -124,7 +124,7 @@ def main():
     )
     ours = Reference(part)
     first, second = pictures()
-    made = [ours(first, second, t, level=i, correct=False) for t in TIMES for i in range(len(LEVELS))]
+    made = [ours(first, second, t, level=i, correct=False, shared=False) for t in TIMES for i in range(len(LEVELS))]
     worst = max((x - y).abs().max().item() for x, y in zip(made, expected, strict=True))
     if worst > LIMIT:
         part.unlink()

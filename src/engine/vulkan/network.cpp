@@ -32,6 +32,7 @@ constexpr int kEncoderTileH = 12, kEncoderTileW = 22;    // of encoder.slang
 constexpr int kCoefficientsW = 56, kCoefficientsH = 32;  // pixels of a group of coefficients.slang
 constexpr int kCorrectW = 60, kCorrectH = 28;            // and of correct.slang
 constexpr float kDamping = 4.f / (255 * 255);            // added to the mean squares of the differences between neighbouring pixels, whose codes go from 0 to 1
+constexpr int kShared = 512;                             // lines of a small picture, Network::time_of_run
 constexpr float kFarthest[] = {1.5f, 1.5f, 3.f};         // steps of the correction at 1 / 1, 1 / 2, 1 / 4, in pixels of the frame
 
 uint32_t groups(int n, int size) { return static_cast<uint32_t>((n + size - 1) / size); }
@@ -201,23 +202,39 @@ Program Network::encode(int slot, bool full_range) {
   return p;
 }
 
-Program Network::interpolate(int i, int j, float t, int last, int chroma_location) {
+const Program& Network::pair_part(int i, int j, const std::string& key, const std::function<void(Program&)>& make) {
+  return part(std::to_string(i) + "-" + std::to_string(j) + " " + key, make);
+}
+
+// 24 frames per second shown at 60 need two outputs between two frames. For a small picture they share a run of the network in the middle: LPIPS is the same as
+// that of two runs. Of larger pictures some with fast motion got visibly worse
+float Network::time_of_run(float t) const { return std::min(H, W) <= kShared ? 0.5f : t; }
+
+Program Network::flow_at(int i, int j, float t, int last) {
   Program p;
-  const Pair pair{i, j, chroma_location, corrects(t)};
-  const std::string name = std::to_string(i) + "-" + std::to_string(j) + " ";
   const auto add = [&](const std::string& key, const std::function<void(Program&)>& make) {
-    const Program& q = part(name + key, make);
+    const Program& q = pair_part(i, j, key, make);
     p.insert(p.end(), q.begin(), q.end());
   };
   for (int k = 0; k <= last; ++k) {
     if (scales[k] == 1)
-      add(at(k), [&](Program& q) { full_resolution_block(q, k, pair); });
+      add(at(k), [&](Program& q) { full_resolution_block(q, k, i, j); });
     else
-      add(at(k) + (k == last ? "last" : ""), [&](Program& q) { coarse_block(q, k, k == last, pair); });
+      add(at(k) + (k == last ? "last" : ""), [&](Program& q) { coarse_block(q, k, k == last, i, j); });
   }
-  if (pair.corrected) add("correction " + std::to_string(last), [&](Program& q) { correct(q, last, pair); });
-  add("output " + std::to_string(last) + (pair.corrected ? " corrected" : "") + " chroma " + std::to_string(chroma_location),
-      [&](Program& q) { output(q, last, pair); });
+  if (corrects(t)) add("correction " + std::to_string(last), [&](Program& q) { correct(q, last, i, j); });
+  return at_time(p, t);
+}
+
+Program Network::output(int i, int j, float t, int last, int chroma_location) {
+  const float run = time_of_run(t);
+  const Shown shown{corrects(run), run != t, chroma_location};
+  const std::string key =
+      "output " + std::to_string(last) + (shown.corrected ? " corrected" : "") + (shown.moved ? " moved" : "") + " chroma " + std::to_string(chroma_location);
+  return at_time(pair_part(i, j, key, [&](Program& q) { output(q, last, i, j, shown); }), t);
+}
+
+Program Network::at_time(Program p, float t) {
   for (Launch& l : p)
     if (l.time_at >= 0) std::memcpy(l.args.data() + l.time_at, &t, sizeof(t));
   return p;
@@ -450,9 +467,9 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
 
 // ------------------------------------------------------------------------------------------------------------ blocks
 
-void Network::coarse_block(Program& p, int k, bool last, Pair pair) {  // last: only its flow and mask are read
+void Network::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {  // last: only its flow and mask are read
   const Block& b = weights.model.blocks[k];
-  const Slot &s0 = slots[pair.i], &s1 = slots[pair.j];
+  const Slot &s0 = slots[slot0], &s1 = slots[slot1];
   const int s = scales[k], hk = H / s, wk = W / s, mid = ::tiles(b.entry, 16) * 16, c = b.width, n = static_cast<int>(b.dilations.size());
   const int margin = n ? *std::max_element(b.dilations.begin(), b.dilations.end()) : 1;
   // Maps larger than the 1 MB cache go to the on-chip memory if they fit, where a frame overwrites them block by block
@@ -497,9 +514,9 @@ void Network::coarse_block(Program& p, int k, bool last, Pair pair) {  // last: 
   conv(p, flow_only ? "flow" : "last", block(k, "last"), at(k) + "last", *x[n & 1], nullptr, flow_only ? flow_rows(13) : level_rows(), parity_taps(*x[0]), k);
 }
 
-void Network::full_resolution_block(Program& p, int k, Pair pair) {
-  if (!vk.d.whole_pixels()) return full_resolution_matrix(p, k, pair);
-  const Slot &s0 = slots[pair.i], &s1 = slots[pair.j];
+void Network::full_resolution_block(Program& p, int k, int slot0, int slot1) {
+  if (!vk.d.whole_pixels()) return full_resolution_matrix(p, k, slot0, slot1);
+  const Slot &s0 = slots[slot0], &s1 = slots[slot1];
   const PlaneMap &m = half[0], *x = quarter;
   HeadArgs a = {{}, H / 2, W / 2, m.pitch, 0, 0, 0};
   const Bind first = weights.constants(at(k) + "entry.0", "", [](const Layer& l) { return uniform(l, rows(0, 12)); });
@@ -520,8 +537,8 @@ void Network::full_resolution_block(Program& p, int k, Pair pair) {
 }
 
 // The same on 16-wide matrix steps: maps of 24 channels, and flow and mask per frame pixel in images
-void Network::full_resolution_matrix(Program& p, int k, Pair pair) {
-  const Slot &s0 = slots[pair.i], &s1 = slots[pair.j];
+void Network::full_resolution_matrix(Program& p, int k, int slot0, int slot1) {
+  const Slot &s0 = slots[slot0], &s1 = slots[slot1];
   const int hk = H / 4, wk = W / 4, n = static_cast<int>(weights.model.blocks[k].dilations.size());
   const ConvMap &m = map(at(k) + "mid", H / 2, W / 2, 16, 1, true, nullptr),
                 *x[2] = {&map(at(k) + "x", hk, wk, 24, 1, false, nullptr), &map(at(k) + "y", hk, wk, 24, 1, false, nullptr)};
@@ -558,12 +575,12 @@ std::vector<int> Network::flow_sources(int last, bool stored, int level, std::ve
   return {stored ? 0 : coarse, fine, level >= 0};
 }
 
-void Network::correct(Program& p, int last, Pair pair) {
+void Network::correct(Program& p, int last, int slot0, int slot1) {
   const Size shown = frames.plane[0].size;
   // From 1 / 4 of the frame on where the flow is coarse: 1.3% less LPIPS for 1440 lines from a picture of 512, 2.7% for 2160; no gain for 1080 from 768
   const int first = shown.h * 5 >= H * 9 || last < 3 ? 2 : 1;
   for (int l = first; l >= 0; --l) {
-    const Img &x = frames.slot[pair.i].luma[l], &y = frames.slot[pair.j].luma[l];
+    const Img &x = frames.slot[slot0].luma[l], &y = frames.slot[slot1].luma[l];
     CorrectArgs a = {};
     std::vector<Bind> binds = {tex(x), tex(y), frames.correction_memory[l], frames.flow};
     std::vector<int> constants = flow_sources(last, l == 0, l < first ? l + 1 : -1, binds, a.flow);
@@ -579,7 +596,7 @@ void Network::correct(Program& p, int last, Pair pair) {
 }
 
 // The planes of the output frame, those of the same size in one launch
-void Network::output(Program& p, int last, Pair pair) {
+void Network::output(Program& p, int last, int slot0, int slot1, Shown shown) {
   enum { kBilinear, kCatmullRom, kCatmullRomSampler, kBspline };  // output.slang
   const int filter = frames.filter == Model::BSPLINE    ? kBspline
                      : frames.filter == Model::BILINEAR ? kBilinear
@@ -590,21 +607,22 @@ void Network::output(Program& p, int last, Pair pair) {
     count = frames.together(first);
     OutputArgs a = {};
     std::vector<Bind> binds = {frames.output, tex(mask[last])};
-    for (const int slot : {pair.i, pair.j})
+    for (const int slot : {slot0, slot1})
       for (int i = 0; i < 3; ++i) {
         const Frames::Slot& s = frames.slot[slot];
         const int q = first + (i < count ? i : 0);
         binds.push_back(filter == kBspline ? tex(s.coefficients[first]) : tex(s.plane[q], frames.cubic ? Vulkan::CUBIC : Vulkan::LINEAR));
         a.at[i] = frames.plane[q].at;
       }
-    std::vector<int> constants = flow_sources(last, pair.corrected, pair.corrected ? 0 : -1, binds, a.flow);
-    constants.insert(constants.end(), {filter, 4 / plane.bytes, count});
+    std::vector<int> constants = flow_sources(last, shown.corrected, shown.corrected ? 0 : -1, binds, a.flow);
+    constants.insert(constants.end(), {filter, 4 / plane.bytes, count, shown.moved});
     // Where a sample of the plane sits: H.273 counts left (0), centre (1), top left (2), top (3), bottom left (4), bottom (5), relative to the 2 x 2 frame
     // pixels that share it
-    const int c = pair.chroma_location;
+    const int c = shown.chroma_location;
     a.sub = {static_cast<float>(1 << plane.sub_x), static_cast<float>(1 << plane.sub_y)};
     a.shift = {plane.sub_x && (c == 0 || c == 2 || c == 4) ? -0.5f : 0, !plane.sub_y ? 0 : c == 2 || c == 3 ? -0.5f : c == 4 || c == 5 ? 0.5f : 0};
     a.inv = {1.f / static_cast<float>(plane.size.w), 1.f / static_cast<float>(plane.size.h)};
+    a.size = {static_cast<float>(frames.plane[0].size.w), static_cast<float>(frames.plane[0].size.h)};
     a.h = plane.size.h, a.w = plane.size.w, a.pitch = plane.row_words, a.gain = frames.gain, a.codes = frames.codes;
     p.push_back(vk.launch(Kernel("output", constants), "output frame", binds, a, groups(plane.row_words, 16), groups(plane.size.h, 8)));
     p.back().time_at = offsetof(OutputArgs, flow) + offsetof(FlowArgs, t);

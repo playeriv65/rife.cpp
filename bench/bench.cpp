@@ -110,8 +110,8 @@ class Bench {
   void check() {
     for (size_t e = 0; e < clip.blocks.size(); ++e) {
       vk.run(net->encode(1, false));
-      vk.run(net->interpolate(0, 1, 1 - 0.7f * clip.time, clip.blocks[e], 0));  // another time first: the launches are the same ones
-      vk.run(net->interpolate(0, 1, clip.time, clip.blocks[e], 0));
+      vk.run(interpolate(1 - 0.7f * clip.time, clip.blocks[e]));  // another time first: the launches are the same ones
+      vk.run(interpolate(clip.time, clip.blocks[e]));
       std::vector<char> made(frames.words * 4);
       vk.download(frames.output, made.data(), made.size());
       const char* expected = clip.expected[e].data();
@@ -152,7 +152,7 @@ class Bench {
         for (const Launch& l : new_frame_and_output(clip.blocks.front())) all[l.role] = {tiles, waves};
         net->cut(all);
         std::map<std::string, Program> cut;
-        for (const Launch& l : net->interpolate(0, 1, clip.time, clip.blocks.front(), 0)) {
+        for (const Launch& l : interpolate(clip.time, clip.blocks.front())) {
           const std::string& n = l.kernel.name;
           if (vk.d.plain ? n.rfind("plain_", 0) == 0 && n.substr(n.rfind('_') + 1) == std::to_string(tiles) && n.find("last") == std::string::npos
                          : n.rfind("conv_", 0) == 0 && l.kernel.constants[0] == waves * vk.d.lanes && l.kernel.constants[1] == tiles)
@@ -182,6 +182,7 @@ class Bench {
 
   void time_frames(double seconds) {  // the exits in turn, `seconds` each
     struct Exit {
+      std::string what;
       int last;
       size_t launches;
       std::unique_ptr<Sampled> many;
@@ -191,11 +192,12 @@ class Bench {
       std::vector<double> wall;
     };
     std::vector<Exit> exits;
-    for (const int last : clip.blocks) {
-      const Program p = new_frame_and_output(last);
-      exits.push_back({last, p.size(), std::make_unique<Sampled>(clock, p, 8), std::make_unique<Timed>(vk, p, 1), record_us(last), {}, {}});
-      exits.back().many->run();
-    }
+    for (const int last : clip.blocks)
+      for (const auto& [what, p] :
+           {std::pair<const char*, Program>{"new frame + output", new_frame_and_output(last)}, {"24 to 60: new frame + 2 outputs", interval(last)}}) {
+        exits.push_back({what, last, p.size(), std::make_unique<Sampled>(clock, p, 8), std::make_unique<Timed>(vk, p, 1), record_us(last), {}, {}});
+        exits.back().many->run();
+      }
     const double end = now_ms() + seconds * 1e3 * static_cast<double>(exits.size());
     while (now_ms() < end)
       for (Exit& x : exits) {
@@ -215,11 +217,11 @@ class Bench {
       }
       const auto [least, most] = std::minmax_element(ms.begin(), ms.end());
       const auto [slowest, fastest] = std::minmax_element(mhz.begin(), mhz.end());
-      std::printf("{\"frame\": \"new frame + output\", \"block\": %d, \"gpu_ms\": %.3f, \"min_ms\": %.3f, \"max_ms\": %.3f, \"wall_ms_one\": %.3f, ", x.last,
+      std::printf("{\"frame\": \"%s\", \"block\": %d, \"gpu_ms\": %.3f, \"min_ms\": %.3f, \"max_ms\": %.3f, \"wall_ms_one\": %.3f, ", x.what.c_str(), x.last,
                   median(ms), *least, *most, median(x.wall));
       std::printf("\"record_us\": %.1f, \"frames\": %zu, \"launches\": %zu, \"mhz\": %.0f, \"min_mhz\": %.0f, \"max_mhz\": %.0f}\n", x.record, ms.size(),
                   x.launches, median(mhz), *slowest, *fastest);
-      std::printf("{\"samples\": \"ms, MHz\", \"block\": %d, \"frames\": [%s]}\n", x.last, all.c_str());
+      std::printf("{\"samples\": \"%s: ms, MHz\", \"block\": %d, \"frames\": [%s]}\n", x.what.c_str(), x.last, all.c_str());
     }
     std::fflush(stdout);
   }
@@ -326,10 +328,31 @@ class Bench {
 
  private:
   Program new_frame_and_output(int last) {
-    Program p = frames.prepare(1);
-    for (const Program& q : {net->encode(1, false), net->interpolate(0, 1, clip.time, last, 0)}) p.insert(p.end(), q.begin(), q.end());
+    Program p = new_frame();
+    append(p, interpolate(clip.time, last));
     return p;
   }
+  // What a player needs from one frame of 24 per second to the next one to show 60: that frame, and the outputs at two times
+  Program interval(int last) {
+    Program p = new_frame();
+    float run = -1;
+    for (const float t : {0.4f, 0.8f}) {
+      if (net->time_of_run(t) != run) append(p, net->flow_at(0, 1, run = net->time_of_run(t), last));
+      append(p, net->output(0, 1, t, last, 0));
+    }
+    return p;
+  }
+  Program new_frame() {
+    Program p = frames.prepare(1);
+    append(p, net->encode(1, false));
+    return p;
+  }
+  Program interpolate(float t, int last) {
+    Program p = net->flow_at(0, 1, net->time_of_run(t), last);
+    append(p, net->output(0, 1, t, last, 0));
+    return p;
+  }
+  static void append(Program& p, const Program& q) { p.insert(p.end(), q.begin(), q.end()); }
   // What an output frame costs the CPU: its commands are recorded anew for every time and exit
   double record_us(int last) {
     std::vector<double> us;
@@ -337,7 +360,7 @@ class Bench {
     for (int i = 0; i < 50; ++i) {
       const double start = now_ms();
       vk.begin(c);
-      for (const Launch& l : net->interpolate(0, 1, static_cast<float>(i) / 50, last, 0)) vk.record(c, l);
+      for (const Launch& l : interpolate((static_cast<float>(i) + 0.5f) / 50, last)) vk.record(c, l);
       vk.end(c);
       us.push_back((now_ms() - start) * 1e3);
     }

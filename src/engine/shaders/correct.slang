@@ -43,7 +43,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
     float4 to[4];
     float first[4], second[4];
     UNROLL for (int k = 0; k < 4; ++k) {
-      f[k].coarse += shared(f[k].u);
+      f[k].coarse += shared(f[k].u, t);
       to[k] = f[k].coarse + f[k].fine;
       const float4 g = (at[k].xyxy + to[k]) * per_pixel;
       first[k] = bilinear(I0, g.xy).x;

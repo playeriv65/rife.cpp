@@ -136,6 +136,28 @@ def test_planes_of_a_video(opened, model, bits, x, y, full_range, location, line
 
 
 @one_step
+def test_large_pictures_have_a_run_for_every_time(opened, model):
+    """All other tests have small ones, whose outputs at any time come from one run in the middle."""
+    a, b = pictures(2, 600, 640)
+    with opened(Video(640, 600, 8, 0, 0, 1)) as network:
+        made = network.interpolate(rgb(a, 1), rgb(b, 2), 0.3, 0)
+    expected = Reference(model).planes(*(torch.from_numpy(x) / 255 for x in (a, b)), 0.3, 0, rgb=True)
+    assert psnr(made, expected, 255) > 55
+
+
+@one_step
+def test_outputs_share_a_run(opened):
+    """Whatever was computed before, and also when another pair or level came in between"""
+    a, b, c = pictures(3, 128, 256)
+    with opened(Video(256, 128, 8, 0, 0, 1)) as network:
+        show = lambda x, y, t, level: np.stack(network.interpolate(rgb(x, id(x)), rgb(y, id(y)), t, level))
+        calls = [(a, b, 0.4, 1), (a, b, 0.8, 1), (b, c, 0.2, 1), (b, c, 0.5, 1), (a, b, 0.8, 0), (b, a, 0.2, 0)]
+        after = [show(*call) for call in calls]
+        for call, made in reversed(list(zip(calls, after, strict=True))):
+            np.testing.assert_array_equal(show(*call), made)
+
+
+@one_step
 def test_frames_are_told_apart_by_their_numbers(opened):
     """In any order and from several threads at once, a pair gives the same picture as alone."""
     frames = pictures(5, 128, 256)
