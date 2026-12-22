@@ -4,17 +4,12 @@
 // both directions), and one tap column, row and corner of the neighbours right, below and diagonal. Those three partial sums go through group memory. A
 // group's first row and column only serve their neighbours.
 //
-// CONV_MAP: for matrix kernels behind it, a conv map split by parity in a buffer instead of a plane map; its filter as fp16 pairs, which AMD and NVIDIA
-// use as they are.
+// CONV_MAP: for matrix kernels behind it, a conv map split by parity in a buffer instead of a plane map.
 #define CONSTANT_FILTER
 #include "common.slang"
 ARGS(HeadArgs, 14);
 #define SIDE 16
-#ifdef CONV_MAP
-struct Filter { uint4 f[9][6][3][2]; uint4 b[2]; };  // [tap][input group][output group][input channel, two of them][output channel, a pair of halves]
-#else
-struct Filter { float4 f[9][6][3][4]; float4 b[3]; };
-#endif
+struct Filter { Quad f[9][6][3]; BIAS(3); };  // [tap][input group][output group]
 BIND(0) Map I0;  // luma
 BIND(1) Map I1;
 BIND(2) Map F0;
@@ -32,18 +27,6 @@ BIND(9) Map flow0;
 BIND(10) Map flow1;
 BIND(11) Map flow2;
 BIND(12) Map flow3;
-
-#ifdef CONV_MAP
-[ForceInline] void mad4(inout half4 s, half4 v, uint4 m[2]) {
-  s = fma(half4(v.x), unpack4(m[0].xy), s);
-  s = fma(half4(v.y), unpack4(m[0].zw), s);
-  s = fma(half4(v.z), unpack4(m[1].xy), s);
-  s = fma(half4(v.w), unpack4(m[1].zw), s);
-}
-half4 bias(int j) { return unpack4(j % 2 == 0 ? k.b[j / 2].xy : k.b[j / 2].zw); }
-#else
-half4 bias(int j) { return half4(k.b[j]); }
-#endif
 
 groupshared half4 part[SIDE * SIDE][9];  // right, below, diagonal: 12 channels each
 
@@ -87,7 +70,7 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV
   GroupMemoryBarrierWithGroupSync();
   if (l.x == 0 || l.y == 0 || !own) return;
   half4 v[3];
-  UNROLL for (int j = 0; j < 3; ++j) v[j] = lrelu(s[0][j] + part[at - 1][j] + part[at - SIDE][3 + j] + part[at - SIDE - 1][6 + j] + bias(j));
+  UNROLL for (int j = 0; j < 3; ++j) v[j] = lrelu(s[0][j] + part[at - 1][j] + part[at - SIDE][3 + j] + part[at - SIDE - 1][6 + j] + BIAS_AT(j));
 #ifdef CONV_MAP
   const int out = (((c.y & 1) * 2 + (c.x & 1)) * a.plane + a.base + (c.y >> 1) * a.opitch + (c.x >> 1)) * 2;
   o[out] = pack8(v[0], v[1]);

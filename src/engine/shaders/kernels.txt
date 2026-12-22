@@ -3,16 +3,16 @@
 # -O0 on purpose: Slang optimizes with spirv-opt, which passes matrices through OpPhi, and the compiler of the Adreno driver crashes on that.
 
 # every GPU
-input_n0               input     NLEV=0
-input_n1               input     NLEV=1
-input_n2               input     NLEV=2
-input_n3               input     NLEV=3
+input_n0               input        NLEV=0
+input_n1               input        NLEV=1
+input_n2               input        NLEV=2
+input_n3               input        NLEV=3
 
 # a new frame
 reduce_y               reduce
-reduce_rgb             reduce    RGB=1
+reduce_rgb             reduce       RGB=1
 pyramid_y              pyramid
-pyramid_rgb            pyramid   RGB=1
+pyramid_rgb            pyramid      RGB=1
 coefficients_1         coefficients PLANES=1
 coefficients_2         coefficients PLANES=2
 coefficients_3         coefficients PLANES=3
@@ -21,39 +21,61 @@ correct                correct
 output                 output
 
 # matrix step 64 x 64 x 16 (Adreno)
-conv_partial_64        conv      M=64 STAGE=1 MODE=0 AHEAD=2
-conv_lrelu_64          conv      M=64 STAGE=0 MODE=0 AHEAD=1
-conv_res_64            conv      M=64 STAGE=0 MODE=1 AHEAD=1
-conv_last_64           conv      M=64 STAGE=0 MODE=2 AHEAD=2
-sum_lrelu_64           conv      M=64 STAGE=2 MODE=0
-sum_res_64             conv      M=64 STAGE=2 MODE=1
-sum_last_64            conv      M=64 STAGE=2 MODE=2
+conv_partial_64x64     conv         M=64 STAGE=1 MODE=0 AHEAD=2
+conv_lrelu_64x64       conv         M=64 STAGE=0 MODE=0 AHEAD=1
+conv_res_64x64         conv         M=64 STAGE=0 MODE=1 AHEAD=1
+conv_last_64x64        conv         M=64 STAGE=0 MODE=2 AHEAD=2
+sum_lrelu_64x64        conv         M=64 STAGE=2 MODE=0
+sum_res_64x64          conv         M=64 STAGE=2 MODE=1
+sum_last_64x64         conv         M=64 STAGE=2 MODE=2
 
 # matrix step 16 x 16 x 16 (AMD, NVIDIA)
-conv_lrelu_16          conv      M=16 STAGE=0 MODE=0
-conv_res_16            conv      M=16 STAGE=0 MODE=1
-conv_last_16           conv      M=16 STAGE=0 MODE=2
-conv_flow_16           conv      M=16 STAGE=0 MODE=3
-places                 places
+conv_lrelu_16x16       conv         M=16 STAGE=0 MODE=0
+conv_res_16x16         conv         M=16 STAGE=0 MODE=1
+conv_last_16x16        conv         M=16 STAGE=0 MODE=2
+conv_flow_16x16        conv         M=16 STAGE=0 MODE=3
+places_16x16           places
 encoder                encoder
-b4_head_conv           head      CONV_MAP=1
+b4_head_conv           head         CONV_MAP=1 PAIRS=1
+
+# matrix steps of Intel: 8 x 8 x 16 (Arc A), 8 x 16 x 16 (Xe2, Xe3)
+conv_lrelu_8x8         conv         M=8 N=8 STAGE=0 MODE=0
+conv_res_8x8           conv         M=8 N=8 STAGE=0 MODE=1
+conv_last_8x8          conv         M=8 N=8 STAGE=0 MODE=2
+conv_flow_8x8          conv         M=8 N=8 STAGE=0 MODE=3
+places_8x8             places       M=8 N=8
+conv_lrelu_8x16        conv         M=8 N=16 STAGE=0 MODE=0
+conv_res_8x16          conv         M=8 N=16 STAGE=0 MODE=1
+conv_last_8x16         conv         M=8 N=16 STAGE=0 MODE=2
+conv_flow_8x16         conv         M=8 N=16 STAGE=0 MODE=3
+places_8x16            places       M=8 N=16
 
 # no matrix step
-plain_lrelu_4          plain     MODE=0 CO=4
-plain_lrelu_8          plain     MODE=0 CO=8
-plain_lrelu_16         plain     MODE=0 CO=16
-plain_res_4            plain     MODE=1 CO=4
-plain_res_8            plain     MODE=1 CO=8
-plain_res_16           plain     MODE=1 CO=16
-plain_last_16          plain     MODE=2 CO=16
+plain_lrelu_4          plain        MODE=0 CO=4
+plain_lrelu_8          plain        MODE=0 CO=8
+plain_lrelu_16         plain        MODE=0 CO=16
+plain_lrelu_32         plain        MODE=0 CO=32
+plain_res_4            plain        MODE=1 CO=4
+plain_res_8            plain        MODE=1 CO=8
+plain_res_16           plain        MODE=1 CO=16
+plain_res_32           plain        MODE=1 CO=32
+plain_last_16          plain        MODE=2 CO=16
 
-# plain arithmetic per pixel: Encoder and full-resolution block on Adreno and without a matrix step
+# plain arithmetic per pixel: Encoder and full-resolution block. Adreno, a layer in launches of 8 or 16 output channels
 margins                margins
-enc0                   planes    KIND=0
-enc3                   planes    KIND=1
-enc_conv_8             planes    KIND=2 CI=4 CO=2 STRIDE=1
+enc0                   planes       KIND=0
+enc3                   planes       KIND=1
+enc_conv_8             planes       KIND=2 CI=4 CO=2 STRIDE=1
 b4_head                head
-b4_conv1_16            planes    KIND=2 CI=3 CO=4 STRIDE=2
-b4_conv1_8             planes    KIND=2 CI=3 CO=2 STRIDE=2
-b4_res_8               planes    KIND=2 CI=6 CO=2 STRIDE=1 RESIDUAL=1
+b4_conv1_16            planes       KIND=2 CI=3 CO=4 STRIDE=2
+b4_conv1_8             planes       KIND=2 CI=3 CO=2 STRIDE=2
+b4_res_8               planes       KIND=2 CI=6 CO=2 STRIDE=1 RESIDUAL=1
 b4_last                last
+# GPUs without a matrix step, all channels at once
+enc0_pairs             planes       KIND=0 PAIRS=1
+enc3_pairs             planes       KIND=1 PAIRS=1
+enc_conv_16_pairs      planes       KIND=2 CI=4 CO=4 STRIDE=1 PAIRS=1
+b4_head_pairs          head         PAIRS=1
+b4_conv1_24_pairs      planes       KIND=2 CI=3 CO=6 STRIDE=2 PAIRS=1
+b4_res_24_pairs        planes       KIND=2 CI=6 CO=6 STRIDE=1 RESIDUAL=1 PAIRS=1
+b4_last_pairs          last         PAIRS=1
