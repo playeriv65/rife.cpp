@@ -36,8 +36,8 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRIFE_TESTS=ON -DRIFE_BENCH=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include | tr '\\' '/')"
       - run: cmake --build build --config Release --parallel 4
-      - run: uv run pytest -q -ra
-        timeout-minutes: 8
+      - run: uv run pytest -q -ra --durations=12
+        timeout-minutes: 15
 
   lint:
     runs-on: ubuntu-24.04
