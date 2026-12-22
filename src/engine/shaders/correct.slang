@@ -1,14 +1,15 @@
 // The network's flow made to fit the two frames better: one step of least squares (Lucas and Kanade) at 1 / 4, 1 / 2 or full resolution. Both frames are sampled
 // where the flow points; for every 4 x 4 pixels of this resolution, in a window of 8 x 8, the step looks for the u that makes the first one at + 2 t u
-// and the second one at - 2 (1 - t) u equal, up to a constant: a change of brightness is no motion. flow.slang adds u to the flow.
+// and the second one at - 2 (1 - t) u equal, up to a constant: a change of brightness is no motion. flow.slang adds u to the flow; the step at full
+// resolution adds what the ones before have found.
 //
 // A group has 15 x 7 windows. Three phases, with group memory in between: the samples of all its pixels, sums over 4 x 4 pixels, and the 2 x 2 systems.
 #define CONSTANT_FILTER
 #include "common.slang"
-ARGS(CorrectArgs, 11);
+ARGS(CorrectArgs, 10);
 #define FLOW_AT 4
 #include "flow.slang"
-[[vk::constant_id(3)]] const int STORE = 0;  // 1: keep the flow of this resolution without the full-resolution block's
+[[vk::constant_id(3)]] const int LEVEL = 0;  // of resolution: 1 / 2^LEVEL. The step at 1 / 2 keeps the flow, without the full-resolution block's
 BIND(0) Map I0;                               // luma of the frames at this resolution
 BIND(1) Map I1;
 BIND(2) RWStructuredBuffer<uint> u;           // the memory of the correction: a pair of fp16
@@ -36,18 +37,21 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
       at[k] = (float2(int2(k % 2 == 0 ? near.x : far.x, k < 2 ? near.y : far.y)) + 0.5) * a.s;
       f[k] = flow_at(at[k]);
     }
+    float2 off_centre[4];  // the largest distance of the two places from the middle of the frame, x and y
     UNROLL for (int k = 0; k < 4; ++k) {
-      const float4 g = corrected(at[k], f[k]);
-      if (STORE == 1) f[k].coarse = g - f[k].fine;
-      const float4 to = (at[k].xyxy + g) * a.per_pixel;
-      first[k] = bilinear(I0, to.xy).x;
-      second[k] = bilinear(I1, to.zw).x;
+      f[k].coarse += shared(f[k].u);
+      const float4 to = at[k].xyxy + f[k].coarse + f[k].fine, off = abs(to - 0.5 * a.size.xyxy);
+      off_centre[k] = max(off.xy, off.zw);
+      first[k] = bilinear(I0, to.xy * a.per_pixel).x;
+      second[k] = bilinear(I1, to.zw * a.per_pixel).x;
     }
     UNROLL for (int k = 0; k < 4; ++k) {
       const float x = first[k] * a.gain, y = second[k] * a.gain;
+      // where a frame is sampled outside of its edges they need not show the same: there is no difference to remove
+      const bool inside = (off_centre[k].x <= 0.5 * a.size.x - 0.5) & (off_centre[k].y <= 0.5 * a.size.y - 0.5);
       const int2 q = l + int2(k & 1, k >> 1), c = corner + q;
-      seen[(q.y + 3) * TX + q.x + 3] = half2(float2(t * (x - y) + y - 0.5, x - y));
-      if (STORE == 1 && all(q >= 0) && q.x < 4 * NX && q.y < 4 * NY && all(c <= last)) {
+      seen[(q.y + 3) * TX + q.x + 3] = half2(float2(t * (x - y) + y - 0.5, select(inside, x - y, 0.0)));
+      if (LEVEL == 1 && all(q >= 0) && q.x < 4 * NX && q.y < 4 * NY && all(c <= last)) {
         const half4 sum = half4(f[k].coarse);
         stored[c.y * a.sum_pitch + c.x] = uint2(bit_cast<uint>(sum.xy), bit_cast<uint>(sum.zw));
       }
@@ -80,7 +84,9 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   const int b = n.y * BX + n.x;
   float m[8];
   UNROLL for (int k = 0; k < 8; ++k) m[k] = (sums[b][k] + sums[b + 1][k] + sums[b + BX][k] + sums[b + BX + 1][k]) * (1.0 / 64.0);
-  const float xx = m[3] - m[0] * m[0] + a.flow.damping, xy = m[4] - m[0] * m[1], yy = m[5] - m[1] * m[1] + a.flow.damping, xr = m[6] - m[0] * m[2], yr = m[7] - m[1] * m[2];
+  const float xx = m[3] - m[0] * m[0] + a.damping, xy = m[4] - m[0] * m[1], yy = m[5] - m[1] * m[1] + a.damping, xr = m[6] - m[0] * m[2], yr = m[7] - m[1] * m[2];
   const float2 v = float2(xy * yr - yy * xr, xy * xr - xx * yr) / (xx * yy - xy * xy);
-  u[to.y * a.pitch + to.x] = bit_cast<uint>(half2(v * (a.s * min(a.flow.limit / max(length(v), 1e-6), 1.0))));
+  float2 found = v * (a.s * min(a.limit / max(length(v), 1e-6), 1.0));
+  if (LEVEL == 0) found += bilinear(correction, (float2(4 * to) + 2.0) * a.flow.cells).xy;
+  u[to.y * a.pitch + to.x] = bit_cast<uint>(half2(found));
 }

@@ -138,7 +138,7 @@ def test_frames_are_told_apart_by_their_numbers(opened):
 def test_opens_and_closes_again_and_again(opened, tmp_path):
     a, b = pictures(2, 128, 128)
     made = []
-    for _ in range(4):
+    for _ in range(20 if GPU else 4):  # a driver may give up after 16 times
         with opened(Video(128, 128, 8, 0, 0, 1)) as network:
             made.append(np.stack(network.interpolate(rgb(a, 1), rgb(b, 2))))
             assert 0 <= network.pick_level(0) <= network.pick_level(1e9) == network.levels() - 1

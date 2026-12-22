@@ -520,9 +520,9 @@ void Network::full_resolution_matrix(Program& p, int k, Pair pair) {
 
 // ------------------------------------------------------------------------------------------------------------ output
 
-// The bindings and arguments of flow.slang: the flow after block `last`, from the maps of the blocks or from what the correction has stored of it, and
-// corrected by these steps (0, 1, 2: at 1 / 1, 1 / 2, 1 / 4). Returns its constants
-std::vector<int> Network::flow_sources(int last, bool stored, const std::vector<int>& steps, std::vector<Bind>& binds, FlowArgs& a) {
+// The bindings and arguments of flow.slang: the flow after block `last`, from the maps of the blocks or from what the correction has stored of it, with the
+// correction of level `level` (0, 1, 2: at 1 / 1, 1 / 2, 1 / 4) or without (-1). Returns its constants
+std::vector<int> Network::flow_sources(int last, bool stored, int level, std::vector<Bind>& binds, FlowArgs& a) {
   const Size shown = frames.plane[0].size;
   const bool fine = scales[last] == 1;
   const int coarse = fine ? last : last + 1;
@@ -531,28 +531,26 @@ std::vector<int> Network::flow_sources(int last, bool stored, const std::vector<
     if (j < coarse) a.sj[j] = static_cast<float>(scales[j]);
   }
   binds.push_back(tex(flow[fine ? last : 0]));
-  for (size_t i = 0; i < 2; ++i) {
-    const int step = i < steps.size() ? steps[i] : 0;
-    binds.push_back(tex(frames.correction[step]));
-    a.cells[static_cast<int>(i)] = 1.f / static_cast<float>(4 << step);
-  }
-  a.size = {static_cast<float>(shown.w), static_cast<float>(shown.h)};
-  a.to_net = {static_cast<float>(W) / a.size[0], static_cast<float>(H) / a.size[1]}, a.from_net = {1 / a.to_net[0], 1 / a.to_net[1]};
-  a.last = static_cast<float>(scales[last]), a.damping = kDamping;
-  return {stored ? 0 : coarse, fine, static_cast<int>(steps.size())};
+  binds.push_back(tex(frames.correction[std::max(level, 0)]));
+  a.to_net = {static_cast<float>(W) / static_cast<float>(shown.w), static_cast<float>(H) / static_cast<float>(shown.h)};
+  a.from_net = {1 / a.to_net[0], 1 / a.to_net[1]}, a.last = static_cast<float>(scales[last]);
+  if (level >= 0) a.cells = 1.f / static_cast<float>(4 << level);
+  return {stored ? 0 : coarse, fine, level >= 0};
 }
 
 void Network::correct(Program& p, int last, Pair pair) {
   const int first = std::min(H, W) <= kSmallPicture ? 2 : 1;
+  const Size shown = frames.plane[0].size;
   for (int l = first; l >= 0; --l) {
     const Img &x = frames.slot[pair.i].luma[l], &y = frames.slot[pair.j].luma[l];
     CorrectArgs a = {};
     std::vector<Bind> binds = {tex(x), tex(y), frames.correction_memory[l], frames.flow_memory};
-    std::vector<int> constants = flow_sources(last, l == 0, l < first ? std::vector<int>{l + 1} : std::vector<int>{}, binds, a.flow);
-    constants.push_back(l == 1);
-    a.flow.limit = kFarthest[l] / static_cast<float>(1 << l);
-    a.h = x.h, a.w = x.w, a.pitch = static_cast<int>(frames.correction[l].pitch / 4), a.sum_pitch = static_cast<int>(frames.flow.pitch / 8);
+    std::vector<int> constants = flow_sources(last, l == 0, l < first ? l + 1 : -1, binds, a.flow);
+    constants.push_back(l);
+    a.size = {static_cast<float>(shown.w), static_cast<float>(shown.h)}, a.h = x.h, a.w = x.w;
+    a.pitch = static_cast<int>(frames.correction[l].pitch / 4), a.sum_pitch = static_cast<int>(frames.flow.pitch / 8);
     a.s = static_cast<float>(1 << l), a.per_pixel = 1 / a.s, a.gain = l || frames.video.rgb ? 1 : frames.gain;  // the planes hold codes
+    a.damping = kDamping, a.limit = kFarthest[l] / a.s;
     p.push_back(vk.launch(Kernel("correct", constants), "correction 1/" + std::to_string(1 << l), binds, a, groups(::tiles(a.w, 4) * 4, kCorrectW),
                           groups(::tiles(a.h, 4) * 4, kCorrectH)));
     p.back().time_at = offsetof(CorrectArgs, flow) + offsetof(FlowArgs, t);
@@ -578,7 +576,7 @@ void Network::output(Program& p, int last, Pair pair) {
         binds.push_back(filter == kBspline ? tex(s.coefficients[q]) : tex(s.plane[q], frames.cubic ? Vulkan::CUBIC : Vulkan::LINEAR));
         a.at[i] = frames.plane[q].at;
       }
-    std::vector<int> constants = flow_sources(last, pair.corrected, pair.corrected ? std::vector<int>{1, 0} : std::vector<int>{}, binds, a.flow);
+    std::vector<int> constants = flow_sources(last, pair.corrected, pair.corrected ? 0 : -1, binds, a.flow);
     constants.insert(constants.end(), {filter, 4 / plane.bytes, count});
     // Where a sample of the plane sits: H.273 counts left (0), centre (1), top left (2), top (3), bottom left (4), bottom (5), relative to the 2 x 2 frame
     // pixels that share it

@@ -179,21 +179,18 @@ class Flow:
         self.coarse = sums([k for k in blocks if scales[k] > 1])
         fine = [k for k in blocks if scales[k] == 1]
         self.fine = sums(fine) if fine else lambda y, x: 0
-        self.steps = []  # (u, frame pixels per value)
+        self.u = None  # and frame pixels per value
 
     def __call__(self, y, x):
         flow = self.coarse(y, x) + self.fine(y, x)
-        for u, cell in self.steps:
-            u = sample(u, y / cell, x / cell)
-            moved = flow + torch.cat((2 * self.t * u, -2 * (1 - self.t) * u), 1)
-            flow = torch.where(self.inside(flow, y, x) & self.inside(moved, y, x), moved, flow)
-        return flow
+        return flow if self.u is None else flow + self.shared(self.correction(y, x))
 
-    def inside(self, flow, y, x):
-        """Both frames are sampled between the centres of their outermost pixels"""
-        h, w = self.size
-        u, v = x + flow[:, ::2], y[:, None] + flow[:, 1::2]
-        return ((u >= 0.5) & (u <= w - 0.5) & (v >= 0.5) & (v <= h - 0.5)).all(1, keepdim=True)
+    def correction(self, y, x):
+        u, cell = self.u
+        return sample(u, y / cell, x / cell)
+
+    def shared(self, u):
+        return torch.cat((2 * self.t * u, -2 * (1 - self.t) * u), 1)
 
     def correct(self, a, b, quarter):
         h, w = self.size
@@ -201,19 +198,26 @@ class Flow:
             p, q = (means(v, s) for v in (a, b))
             y, x = ((torch.arange(n).to(p) + 0.5) * s for n in p.shape[2:])
             flow = self(y, x)
-            u = self.step(warp(p, flow[:, :2] / s), warp(q, flow[:, 2:] / s), self.LIMIT[s] / s) * s
+            u, v = x + flow[:, ::2], y[:, None] + flow[:, 1::2]
+            inside = ((u >= 0.5) & (u <= w - 0.5) & (v >= 0.5) & (v <= h - 0.5)).all(1, keepdim=True)
+            p, q = warp(p, flow[:, :2] / s), warp(q, flow[:, 2:] / s)
+            # where a frame is sampled outside of its edges they need not show the same: there is no difference to remove
+            u = self.step(2 * (self.t * p + (1 - self.t) * q), (p - q) * inside, self.LIMIT[s] / s) * s
             if (
                 s == 2
-            ):  # from here on the flow so far is taken from a map of half resolution, but for the block of full resolution
+            ):  # from here on the flow so far comes from a map of half resolution, but for the block of full resolution
                 stored = flow - self.fine(y, x)
-                self.coarse, self.steps = lambda y, x, stored=stored: sample(stored, y / 2, x / 2), []
-            self.steps.append((u, 4 * s))
+                self.coarse = lambda y, x, stored=stored: sample(stored, y / 2, x / 2)
+            if s == 1:
+                y, x = ((torch.arange(n).to(u) + 0.5) * 4 for n in u.shape[2:])
+                u = u + self.correction(y, x)
+            self.u = u, 4 * s
 
-    def step(self, a, b, limit):
-        h, w = a.shape[2:]
-        a, b = (F.pad(v, (3, 3 + -w % 4, 3, 3 + -h % 4), mode='replicate') for v in (a, b))
-        s, r = 2 * (self.t * a + (1 - self.t) * b), (a - b)[..., 1:-1, 1:-1]
-        gx, gy = (s[..., 1:-1, 2:] - s[..., 1:-1, :-2]) / 2, (s[..., 2:, 1:-1] - s[..., :-2, 1:-1]) / 2
+    def step(self, seen, difference, limit):
+        h, w = seen.shape[2:]
+        seen, r = (F.pad(v, (3, 3 + -w % 4, 3, 3 + -h % 4), mode='replicate') for v in (seen, difference))
+        gx, gy = (seen[..., 1:-1, 2:] - seen[..., 1:-1, :-2]) / 2, (seen[..., 2:, 1:-1] - seen[..., :-2, 1:-1]) / 2
+        r = r[..., 1:-1, 1:-1]
         mean = lambda v: F.avg_pool2d(v, 8, 4)
         covariance = lambda v, w: mean(v * w) - mean(v) * mean(w)
         xx, xy, yy = covariance(gx, gx) + self.DAMPING, covariance(gx, gy), covariance(gy, gy) + self.DAMPING

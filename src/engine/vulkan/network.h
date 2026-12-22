@@ -135,7 +135,7 @@ class Network {
   void coarse_block(Program& p, int k, bool last, Pair pair);
   void full_resolution_block(Program& p, int k, Pair pair);
   void full_resolution_matrix(Program& p, int k, Pair pair);
-  std::vector<int> flow_sources(int last, bool stored, const std::vector<int>& steps, std::vector<Bind>& binds, FlowArgs& a);
+  std::vector<int> flow_sources(int last, bool stored, int level, std::vector<Bind>& binds, FlowArgs& a);
   void correct(Program& p, int last, Pair pair);
   void output(Program& p, int last, Pair pair);
 

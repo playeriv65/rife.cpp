@@ -2,7 +2,7 @@
 // size than the network's picture. It goes to a buffer; a lane computes the pixels of one 32-bit word of every plane.
 #define CONSTANT_FILTER
 #include "common.slang"
-ARGS(OutputArgs, 15);
+ARGS(OutputArgs, 14);
 #define FLOW_AT 8
 #include "flow.slang"
 [[vk::constant_id(3)]] const int FILTER = 0;
@@ -62,7 +62,7 @@ void main(uint3 id : SV_DispatchThreadID) {
       mask[i] = bilinear(mask_map, at[i] * a.flow.to_net / a.flow.last).x;
     }
     UNROLL for (int i = 0; i < 2; ++i) {
-      const float4 g = corrected(at[i], f[i]) / a.sub.xyxy;
+      const float4 g = (f[i].coarse + f[i].fine + shared(f[i].u)) / a.sub.xyxy;
       const float m = 1.0 / (1.0 + exp(-mask[i]));
       const int bits = 32 / PIXELS * (first + i);
       word.x |= blended(a0, b0, u[i], g, m) << bits;
