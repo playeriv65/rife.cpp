@@ -3,7 +3,8 @@
 //
 //   frame     what is shown, any size: three planes, images with one component of 8 or 16 bits
 //   levels    R16F images: the frame's luma, or for RGB made of it, reduced to 1 / 2 and 1 / 4 of its size, for the correction of the flow
-//   coefficients  R16F images of the size of the frame's planes, less 0.5: what a cubic B-spline has to be put on to pass through the pixels
+//   coefficients  R16F, RG16F and RGBA16F images of the frame's planes, those of the same size together: what a cubic B-spline has to be put on to pass
+//             through the pixels, less 0.5
 //   luma      R16F image [H, W]: the network's picture, the frame's luma resized to H, W, multiples of 128
 //   features  RGBA16F image [H, W]: the Encoder's output
 //   level     three RGBA16F images [H / s, W / s] a block hands on: flow 0-3 in units of the block's pixels; features 0-3 and 4-7. And one R16F: mask
@@ -42,7 +43,8 @@ struct PyramidArgs {
   float gain;              // sample * gain is 1 for the largest code
 };
 struct CoefficientArgs {
-  int h, w, pitch;         // of the plane; groups of four fp16 values per row
+  int h, w;                // of the planes
+  int pitch;               // pieces of memory per row
   float gain;
 };
 struct InputArgs {
@@ -85,7 +87,7 @@ struct CorrectArgs {
   FlowArgs flow;
   float2 size;             // of the frame
   int h, w;                // the frame at the resolution of this step
-  int pitch, sum_pitch;    // values per row of the correction, of the sum of the flow
+  int pitch;               // values per row of the correction
   float s, per_pixel;      // frame pixels per pixel of this resolution, and the reverse
   float gain;              // sample * gain is 1 for the largest code
   float damping, limit;    // of the least squares: added to the squares; largest step in pixels of this resolution

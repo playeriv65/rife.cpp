@@ -25,6 +25,7 @@ namespace {
 // Tiling, timed on the phone. Rows per strip of layers whose launches read the same map (strips): Encoder, entry.1 and ResConvs of the full-resolution
 // block. WAVES: a matrix layer with fewer waves is split (conv.slang); that GPU has 12 compute units.
 constexpr int STRIP_ENC = 96, STRIP_CONV1 = 16, STRIP_RES = 32, WAVES = 48;
+constexpr size_t kChipAlignment = 4096;                  // at most, of buffers in the on-chip memory
 constexpr bool ROWS = true;                              // images in rows of texels (Vulkan::image)
 constexpr int kPlainChannels = 8;                        // output channels per lane of plain.slang
 constexpr int kEncoderTileH = 12, kEncoderTileW = 22;    // of encoder.slang
@@ -90,17 +91,20 @@ Frames::Frames(Vulkan& vk, const rife_video& v, Model::Filter f) : video(v), fil
     p.size = {(v.height + p.sub_y) >> p.sub_y, (v.width + p.sub_x) >> p.sub_x};
     p.bytes = sample, p.row_words = ::tiles(p.size.w * sample, 4), p.at = static_cast<int>(words);
     words += static_cast<size_t>(p.row_words) * p.size.h, bytes += static_cast<size_t>(p.size.w) * p.size.h * sample;
-    for (Slot& s : slot) {
-      s.plane[i] = vk.image(p.size.w, p.size.h, format, sample);
-      if (filter != Model::BSPLINE) continue;
-      const Img& c = s.coefficients[i] = vk.images(p.size.w, p.size.h, {{half, 2}}, &s.coefficients_memory[i])[0];
-      if (c.pitch % 8 || c.pitch < static_cast<size_t>(::tiles(p.size.w, 4)) * 8) vk.refuse("its images do not have whole groups of four texels per row");
-    }
+    for (Slot& s : slot) s.plane[i] = vk.image(p.size.w, p.size.h, format, sample);
   }
+  for (int i = 0; i < 3 && filter == Model::BSPLINE; i += together(i))
+    for (Slot& s : slot) {
+      const VkFormat formats[] = {half, VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT};
+      const int texel = 1 << together(i), h = plane[i].size.h, w = plane[i].size.w;
+      const Img& c = s.coefficients[i] = vk.images(w, h, {{formats[together(i) - 1], texel}}, &s.coefficients_memory[i])[0];
+      const size_t four = 4 * static_cast<size_t>(texel);
+      if (c.pitch % four || c.pitch < ::tiles(w, 4) * four) vk.refuse("its images do not have whole groups of four texels per row");
+    }
   for (int l = 0; l < 3; ++l) {
     const int h = ::tiles(v.height, 1 << l), w = ::tiles(v.width, 1 << l);
     correction[l] = vk.images(::tiles(w, 4), ::tiles(h, 4), {{VK_FORMAT_R16G16_SFLOAT, 4}}, &correction_memory[l])[0];
-    if (l == 1) flow = vk.images(w, h, {{VK_FORMAT_R16G16B16A16_SFLOAT, 8}}, &flow_memory)[0];
+    if (l == 1) flow = vk.image(w, h, VK_FORMAT_R16G16B16A16_SFLOAT, 8, ROWS);
     for (Slot& s : slot) {
       if (l || v.rgb)
         s.luma[l] = vk.images(w, h, {{half, 2}}, &s.luma_memory[l])[0];
@@ -122,12 +126,14 @@ Program Frames::prepare(int s) {
       vk_.launch(video.rgb ? "pyramid_rgb" : "pyramid_y", "smaller luma",
                  {{f.plane[0], linear}, {f.plane[1], linear}, {f.plane[2], linear}, f.luma_memory[video.rgb ? 0 : 1], f.luma_memory[1], f.luma_memory[2]}, a,
                  groups(video.width, 64), groups(video.height, 32)));
-  for (int i = 0; i < 3 && filter == Model::BSPLINE; ++i) {
+  for (int i = 0; i < 3 && filter == Model::BSPLINE; i += together(i)) {
     p.back().parallel = true;
     const Size n = plane[i].size;
-    const CoefficientArgs c = {n.h, n.w, static_cast<int>(f.coefficients[i].pitch / 8), gain};
-    p.push_back(vk_.launch("coefficients", "coefficients", {{f.plane[i], linear}, f.coefficients_memory[i]}, c, groups(n.w, kCoefficientsW),
-                           groups(n.h, kCoefficientsH)));
+    std::vector<Bind> binds;
+    for (int k = 0; k < 3; ++k) binds.emplace_back(f.plane[std::min(i + k, 2)], linear);
+    binds.emplace_back(f.coefficients_memory[i]);
+    const CoefficientArgs c = {n.h, n.w, static_cast<int>(f.coefficients[i].pitch / (together(i) == 1 ? 8 : 16)), gain};
+    p.push_back(vk_.launch("coefficients_" + std::to_string(together(i)), "coefficients", binds, c, groups(n.w, kCoefficientsW), groups(n.h, kCoefficientsH)));
   }
   return p;
 }
@@ -271,7 +277,7 @@ Bind PackedWeights::bias(const std::string& name, const Rows& r) {
   return get<float>(name + ".b" + std::to_string(r.size()), make);
 }
 
-Network::ConvMap Network::conv_map(int hh, int ww, int channels, int margin, bool parity, size_t* chip) {  // chip: place in the on-chip memory
+Network::ConvMap Network::shape(int hh, int ww, int channels, int margin, bool parity, bool chip) const {
   ConvMap m;
   const int M = vk.d.M;
   if (parity) hh /= 2, ww /= 2;
@@ -283,19 +289,19 @@ Network::ConvMap Network::conv_map(int hh, int ww, int channels, int margin, boo
   // a lane that holds a whole pixel writes its channels in one piece; else the 16 x 16 values of a step lie together
   m.ps = vk.d.whole_pixels() ? channels : 16, m.cs = vk.d.whole_pixels() ? 16 : m.plane * planes * 16;
   m.ps1 = vk.d.whole_pixels() ? channels : channels == 24 ? 8 : 16;
-  channels = ::tiles(channels, 16) * 16;
-  const size_t bytes = static_cast<size_t>(m.plane) * planes * channels * 2;
-  m.on_chip = chip;
-  m.buf = chip ? vk.tile_buffer(bytes, *chip) : vk.buffer(bytes);
+  m.bytes = static_cast<size_t>(m.plane) * planes * m.channels * 2, m.on_chip = chip;
   return m;
 }
 Network::PlaneMap Network::plane_map(int hh, int ww, int channel_groups) {
   return {vk.image((ww + 2) * channel_groups, hh + 2, VK_FORMAT_R32G32B32A32_UINT, 16, ROWS), hh, ww, ww + 2};
 }
+// chip: where in the on-chip memory
 const Network::ConvMap& Network::map(const std::string& n, int hh, int ww, int channels, int margin, bool parity, size_t* chip) {
-  auto it = maps.find(n);
-  if (it == maps.end()) it = maps.emplace(n, conv_map(hh, ww, channels, margin, parity, chip)).first;
-  return it->second;
+  const auto it = maps.find(n);
+  if (it != maps.end()) return it->second;
+  ConvMap m = shape(hh, ww, channels, margin, parity, chip);
+  m.buf = chip ? vk.tile_buffer(m.bytes, *chip) : vk.buffer(m.bytes);
+  return maps.emplace(n, m).first->second;
 }
 
 // ------------------------------------------------------------------------------------------------------------ layers
@@ -437,17 +443,25 @@ void Network::coarse_block(Program& p, int k, bool last, Pair pair) {  // last: 
   const Slot &s0 = slots[pair.i], &s1 = slots[pair.j];
   const int s = scales[k], hk = H / s, wk = W / s, mid = ::tiles(b.entry, 16) * 16, c = b.width, n = static_cast<int>(b.dilations.size());
   const int margin = n ? *std::max_element(b.dilations.begin(), b.dilations.end()) : 1;
-  // Maps larger than the 1 MB cache go to the on-chip memory, where a frame overwrites them block by block
-  const size_t cells = static_cast<size_t>(hk) * wk;
-  size_t from = 0, *chip = cells * 64 > (2 << 20) && cells * 100 < vk.tile_heap() ? &from : nullptr;
-  const ConvMap *x[2],
-      &cat = map(at(k) + "cat", hk, wk,
-                 !k                    ? 16
-                 : vk.d.whole_pixels() ? 32
-                                       : 24,
-                 1, true, chip),
-      &m = map(at(k) + "mid", hk / 2, wk / 2, mid, 1, true, chip);
-  for (int i = 0; i < 2; ++i) x[i] = &map(at(k) + "xy"[i], hk / 4, wk / 4, c, margin, false, chip);
+  // Maps larger than the 1 MB cache go to the on-chip memory if they fit, where a frame overwrites them block by block
+  struct {
+    std::string name;
+    int h, w, channels, margin;
+    bool parity;
+  } const wanted[] = {{at(k) + "cat", hk, wk,
+                       !k                    ? 16
+                       : vk.d.whole_pixels() ? 32
+                                             : 24,
+                       1, true},
+                      {at(k) + "mid", hk / 2, wk / 2, mid, 1, true},
+                      {at(k) + "x", hk / 4, wk / 4, c, margin, false},
+                      {at(k) + "y", hk / 4, wk / 4, c, margin, false}};
+  size_t bytes = 0, from = 0;
+  for (const auto& i : wanted) bytes += shape(i.h, i.w, i.channels, i.margin, i.parity, true).bytes + kChipAlignment;
+  size_t* const chip = static_cast<size_t>(hk) * wk * 64 > (2 << 20) && bytes <= vk.tile_heap() ? &from : nullptr;
+  const ConvMap* made[4];
+  for (int i = 0; i < 4; ++i) made[i] = &map(wanted[i].name, wanted[i].h, wanted[i].w, wanted[i].channels, wanted[i].margin, wanted[i].parity, chip);
+  const ConvMap &cat = *made[0], &m = *made[1], *const x[2] = {made[2], made[3]};
   for (const ConvMap* i : {&cat, &m, x[0], x[1]})
     if (i->on_chip) {
       const MarginArgs a = {i->h, i->w, i->pitch, i->base, i->plane, i->parity ? 4 : 1, i->channels};
@@ -544,11 +558,11 @@ void Network::correct(Program& p, int last, Pair pair) {
   for (int l = first; l >= 0; --l) {
     const Img &x = frames.slot[pair.i].luma[l], &y = frames.slot[pair.j].luma[l];
     CorrectArgs a = {};
-    std::vector<Bind> binds = {tex(x), tex(y), frames.correction_memory[l], frames.flow_memory};
+    std::vector<Bind> binds = {tex(x), tex(y), frames.correction_memory[l], frames.flow};
     std::vector<int> constants = flow_sources(last, l == 0, l < first ? l + 1 : -1, binds, a.flow);
-    constants.push_back(l);
+    constants.insert(constants.end(), {l, l ? 128 : 256});
     a.size = {static_cast<float>(shown.w), static_cast<float>(shown.h)}, a.h = x.h, a.w = x.w;
-    a.pitch = static_cast<int>(frames.correction[l].pitch / 4), a.sum_pitch = static_cast<int>(frames.flow.pitch / 8);
+    a.pitch = static_cast<int>(frames.correction[l].pitch / 4);
     a.s = static_cast<float>(1 << l), a.per_pixel = 1 / a.s, a.gain = l || frames.video.rgb ? 1 : frames.gain;  // the planes hold codes
     a.damping = kDamping, a.limit = kFarthest[l] / a.s;
     p.push_back(vk.launch(Kernel("correct", constants), "correction 1/" + std::to_string(1 << l), binds, a, groups(::tiles(a.w, 4) * 4, kCorrectW),
@@ -566,14 +580,14 @@ void Network::output(Program& p, int last, Pair pair) {
                                                         : kCatmullRom;
   for (int first = 0, count; first < 3; first += count) {
     const Frames::Plane& plane = frames.plane[first];
-    count = first || frames.plane[1].size == plane.size ? 3 - first : 1;
+    count = frames.together(first);
     OutputArgs a = {};
     std::vector<Bind> binds = {frames.output, tex(mask[last])};
     for (const int slot : {pair.i, pair.j})
       for (int i = 0; i < 3; ++i) {
         const Frames::Slot& s = frames.slot[slot];
         const int q = first + (i < count ? i : 0);
-        binds.push_back(filter == kBspline ? tex(s.coefficients[q]) : tex(s.plane[q], frames.cubic ? Vulkan::CUBIC : Vulkan::LINEAR));
+        binds.push_back(filter == kBspline ? tex(s.coefficients[first]) : tex(s.plane[q], frames.cubic ? Vulkan::CUBIC : Vulkan::LINEAR));
         a.at[i] = frames.plane[q].at;
       }
     std::vector<int> constants = flow_sources(last, pair.corrected, pair.corrected ? 0 : -1, binds, a.flow);

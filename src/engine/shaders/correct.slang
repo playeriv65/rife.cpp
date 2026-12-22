@@ -10,17 +10,18 @@ ARGS(CorrectArgs, 10);
 #define FLOW_AT 4
 #include "flow.slang"
 [[vk::constant_id(3)]] const int LEVEL = 0;  // of resolution: 1 / 2^LEVEL. The step at 1 / 2 keeps the flow, without the full-resolution block's
+[[vk::constant_id(4)]] const int LANES = 128;  // of a group: more waves of 32 or 64 share its memory, but only 128 have a sum to make
 BIND(0) Map I0;                               // luma of the frames at this resolution
 BIND(1) Map I1;
 BIND(2) RWStructuredBuffer<uint> u;           // the memory of the correction: a pair of fp16
-BIND(3) RWStructuredBuffer<uint2> stored;     // and of the sum
+BIND(3) [format("rgba16f")] RWTexture2D<float4> stored;
 
-static const int LANES = 128;
 static const int BX = 16, BY = 8, NX = BX - 1, NY = BY - 1;  // sums and windows of a group
 static const int TX = 4 * BX + 2, TY = 4 * BY + 2;           // pixels: those of the sums, and one more on every side for the differences
 
-groupshared half2 seen[TX * TY];  // of both frames: their mean at time t, less 0.5, and their difference
-groupshared float sums[BX * BY][8];
+// In vectors: Adreno loads four values as fast as one
+groupshared uint2 seen[TX / 2 * TY];  // two pixels each, a pair of halves: the mean of both frames at time t, less 0.5, and their difference
+groupshared float4 sums[BX * BY][2];
 
 [shader("compute")]
 [numthreads(LANES, 1, 1)]
@@ -29,62 +30,71 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   const float t = a.flow.t;
   [loop] for (int i = int(index); i < TX / 2 * (TY / 2); i += LANES) {  // 2 x 2 pixels
     const int2 l = 2 * int2(i % (TX / 2), i / (TX / 2)) - 3, p = corner + l, last = int2(a.w, a.h) - 1;
-    const int2 near = clamp(p, int2(0), last), far = clamp(p + 1, int2(0), last);
-    float2 at[4];
+    const float per_pixel = LEVEL == 0 ? 1.0 : a.per_pixel;
+    const float2 low = (float2(clamp(p, int2(0), last)) + 0.5) * a.s, high = (float2(clamp(p + 1, int2(0), last)) + 0.5) * a.s;
+    const float2 at[4] = {low, float2(high.x, low.y), float2(low.x, high.y), high}, middle = 0.5 * (low + high);
+    // At full resolution the four share the flow of the place where they meet: it comes from a map of half resolution
     Flow f[4];
+    f[0] = flow_at(LEVEL == 0 ? middle : low);
+    UNROLL for (int k = 1; k < 4; ++k) {
+      f[k] = f[0];
+      if (LEVEL > 0) f[k] = flow_at(at[k]);
+    }
+    float4 to[4];
     float first[4], second[4];
     UNROLL for (int k = 0; k < 4; ++k) {
-      at[k] = (float2(int2(k % 2 == 0 ? near.x : far.x, k < 2 ? near.y : far.y)) + 0.5) * a.s;
-      f[k] = flow_at(at[k]);
-    }
-    float2 off_centre[4];  // the largest distance of the two places from the middle of the frame, x and y
-    UNROLL for (int k = 0; k < 4; ++k) {
       f[k].coarse += shared(f[k].u);
-      const float4 to = at[k].xyxy + f[k].coarse + f[k].fine, off = abs(to - 0.5 * a.size.xyxy);
-      off_centre[k] = max(off.xy, off.zw);
-      first[k] = bilinear(I0, to.xy * a.per_pixel).x;
-      second[k] = bilinear(I1, to.zw * a.per_pixel).x;
+      to[k] = f[k].coarse + f[k].fine;
+      const float4 g = (at[k].xyxy + to[k]) * per_pixel;
+      first[k] = bilinear(I0, g.xy).x;
+      second[k] = bilinear(I1, g.zw).x;
     }
+    uint pair[4];
     UNROLL for (int k = 0; k < 4; ++k) {
       const float x = first[k] * a.gain, y = second[k] * a.gain;
       // where a frame is sampled outside of its edges they need not show the same: there is no difference to remove
-      const bool inside = (off_centre[k].x <= 0.5 * a.size.x - 0.5) & (off_centre[k].y <= 0.5 * a.size.y - 0.5);
+      const float2 place = LEVEL == 0 ? middle : at[k];
+      const float4 off = abs(place.xyxy + to[k] - 0.5 * a.size.xyxy);
+      const bool inside = (max(off.x, off.z) <= 0.5 * a.size.x - 0.5) & (max(off.y, off.w) <= 0.5 * a.size.y - 0.5);
+      pair[k] = bit_cast<uint>(half2(float2(t * (x - y) + y - 0.5, select(inside, x - y, 0.0))));
       const int2 q = l + int2(k & 1, k >> 1), c = corner + q;
-      seen[(q.y + 3) * TX + q.x + 3] = half2(float2(t * (x - y) + y - 0.5, select(inside, x - y, 0.0)));
-      if (LEVEL == 1 && all(q >= 0) && q.x < 4 * NX && q.y < 4 * NY && all(c <= last)) {
-        const half4 sum = half4(f[k].coarse);
-        stored[c.y * a.sum_pitch + c.x] = uint2(bit_cast<uint>(sum.xy), bit_cast<uint>(sum.zw));
-      }
+      if (LEVEL == 1 && all(q >= 0) && q.x < 4 * NX && q.y < 4 * NY && all(c <= last)) stored[uint2(c)] = f[k].coarse;
     }
+    const int row = i / (TX / 2) * TX, column = i % (TX / 2);  // the first of two rows
+    seen[row + column] = uint2(pair[0], pair[1]);
+    seen[row + TX / 2 + column] = uint2(pair[2], pair[3]);
   }
   GroupMemoryBarrierWithGroupSync();
-  {
+  if (int(index) < BX * BY) {
     const int2 b = int2(int(index) % BX, int(index) / BX);
     half2 v[6][6];
     UNROLL for (int y = 0; y < 6; ++y)
-      UNROLL for (int x = 0; x < 6; ++x) v[y][x] = seen[(4 * b.y + y) * TX + 4 * b.x + x];
-    float g[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+      UNROLL for (int x = 0; x < 6; x += 2) {
+        const uint2 two = seen[(4 * b.y + y) * (TX / 2) + 2 * b.x + x / 2];
+        v[y][x] = bit_cast<half2>(two.x);
+        v[y][x + 1] = bit_cast<half2>(two.y);
+      }
+    float4 p = 0, q = 0;
     UNROLL for (int y = 1; y < 5; ++y)
       UNROLL for (int x = 1; x < 5; ++x) {
         const float gx = float(v[y][x + 1].x - v[y][x - 1].x), gy = float(v[y + 1][x].x - v[y - 1][x].x), r = float(v[y][x].y);
-        g[0] += gx;
-        g[1] += gy;
-        g[2] += r;
-        g[3] = fma(gx, gx, g[3]);
-        g[4] = fma(gx, gy, g[4]);
-        g[5] = fma(gy, gy, g[5]);
-        g[6] = fma(gx, r, g[6]);
-        g[7] = fma(gy, r, g[7]);
+        p.xyz += float3(gx, gy, r);
+        p.w = fma(gx, gx, p.w);
+        q.x = fma(gx, gy, q.x);
+        q.y = fma(gy, gy, q.y);
+        q.z = fma(gx, r, q.z);
+        q.w = fma(gy, r, q.w);
       }
-    UNROLL for (int k = 0; k < 8; ++k) sums[index][k] = g[k];
+    sums[index][0] = p;
+    sums[index][1] = q;
   }
   GroupMemoryBarrierWithGroupSync();
   const int2 n = int2(int(index) % NX, int(index) / NX), to = corner / 4 + n;
   if (n.y >= NY || 4 * to.x >= a.w || 4 * to.y >= a.h) return;
   const int b = n.y * BX + n.x;
-  float m[8];
-  UNROLL for (int k = 0; k < 8; ++k) m[k] = (sums[b][k] + sums[b + 1][k] + sums[b + BX][k] + sums[b + BX + 1][k]) * (1.0 / 64.0);
-  const float xx = m[3] - m[0] * m[0] + a.damping, xy = m[4] - m[0] * m[1], yy = m[5] - m[1] * m[1] + a.damping, xr = m[6] - m[0] * m[2], yr = m[7] - m[1] * m[2];
+  const float4 p = (sums[b][0] + sums[b + 1][0] + sums[b + BX][0] + sums[b + BX + 1][0]) * (1.0 / 64.0);
+  const float4 q = (sums[b][1] + sums[b + 1][1] + sums[b + BX][1] + sums[b + BX + 1][1]) * (1.0 / 64.0);
+  const float xx = p.w - p.x * p.x + a.damping, xy = q.x - p.x * p.y, yy = q.y - p.y * p.y + a.damping, xr = q.z - p.x * p.z, yr = q.w - p.y * p.z;
   const float2 v = float2(xy * yr - yy * xr, xy * xr - xx * yr) / (xx * yy - xy * xy);
   float2 found = v * (a.s * min(a.limit / max(length(v), 1e-6), 1.0));
   if (LEVEL == 0) found += bilinear(correction, (float2(4 * to) + 2.0) * a.flow.cells).xy;
