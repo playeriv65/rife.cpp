@@ -17,6 +17,18 @@ GPUs, Intel's among them, use kernels in plain arithmetic, 1.4 to 2 times slower
 - 4K: the network looks at 1080 lines while the output is still sampled from the 4K frames. That is faster and, for large motion, better.
 - Seeking does not load the network again.
 
+## Picture and sound
+
+| what makes them drift apart elsewhere | here |
+|---|---|
+| frames are counted, and the rate of the file is wrong or changes | every new frame belongs to a time; the lengths of the source frames are followed one by one |
+| mpv hands lengths over in microseconds, rounded: 58 ms in two hours of film | the exact length is restored, and sums are made of integers |
+| a seek starts the script anew | times start from the first frame after the seek; the network stays loaded |
+| the GPU is too slow | a faster level, then fewer new frames; the picture never waits for them |
+| files: streams that do not start together | their distance is kept, to half a new frame; the sound is copied |
+
+Measured with a stand-in for the network in a real mpv: no change of the difference between picture and time from the first to the last minute, none after 100 seeks and pauses, less than 1 ms between picture and sound.
+
 ## Models
 
 | name | |

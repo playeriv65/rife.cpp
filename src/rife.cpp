@@ -91,6 +91,8 @@ rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, 
 
 int rife_levels(const rife* r) { return r->levels; }
 
+double rife_level_milliseconds(const rife* r, int level) { return level < 0 || level >= r->levels ? 0 : r->engine.milliseconds(level); }
+
 int rife_pick_level(const rife* r, double milliseconds) {
   int level = r->levels - 1;
   while (level && r->engine.milliseconds(level) > milliseconds) --level;

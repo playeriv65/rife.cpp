@@ -112,6 +112,49 @@ def test_every_output_frame_shows_its_time(rife, clips, tmp_path, clip, fps, rat
     assert duration == pytest.approx(source_duration, abs=0.05)
 
 
+def spans(path):
+    """First and last time of picture and sound, from the packets, with the length of the last one"""
+    probe = (
+        str(FFMPEG).replace('ffmpeg', 'ffprobe')
+        if Path(str(FFMPEG).replace('ffmpeg', 'ffprobe')).exists()
+        else 'ffprobe'
+    )
+    out = {}
+    for kind in 'va':
+        lines = run(
+            probe,
+            '-v',
+            'error',
+            '-select_streams',
+            kind,
+            '-show_entries',
+            'packet=pts_time,duration_time',
+            '-of',
+            'csv=p=0',
+            path,
+        ).decode().split()
+        packets = sorted(
+            (float(t), float(d) if d not in ('', 'N/A') else 0) for t, d, *_ in (line.split(',') for line in lines)
+        )
+        out[kind] = packets[0][0], sum(packets[-1])
+    return out
+
+
+@pytest.mark.parametrize('late', ['picture', 'sound'])
+@pytest.mark.parametrize('end', ['mkv', 'mp4'])
+def test_picture_and_sound_keep_their_distance(rife, tmp_path, late, end):
+    """Streams that do not start at 0 nor together: a recording that was cut out of a longer one"""
+    offsets = ['-itsoffset', '0.7'] if late == 'picture' else [], ['-itsoffset', '0.7'] if late == 'sound' else []
+    clip = tmp_path / f'clip.{end}'
+    run(FFMPEG, '-v', 'error', *offsets[0], '-f', 'lavfi', '-i', NUMBERED.format(rate='24000/1001'), *offsets[1], '-f', 'lavfi', '-i', 'sine', '-t', 4, '-c:v', 'libx264',
+        '-preset', 'ultrafast', '-bf', 0, '-output_ts_offset', 5, '-movflags', '+use_metadata_tags', clip)  # fmt: skip
+    before, after = spans(clip), spans(rife('video.interpolate', input=clip, output=tmp_path / f'out.{end}')['output'])
+    distance = lambda s: s['v'][0] - s['a'][0]
+    assert abs(distance(before)) == pytest.approx(0.7, abs=0.06)
+    assert distance(after) == pytest.approx(distance(before), abs=1 / 119)  # the grid of the new frames
+    assert after['v'][1] - after['a'][1] == pytest.approx(before['v'][1] - before['a'][1], abs=1 / 23)
+
+
 def test_slow_motion(rife, clips, tmp_path):
     result = rife('video.slow_motion', input=clips / 'film.mkv', output=tmp_path / 'slow.mkv', slowdown=4)
     assert result['duration_s'] == pytest.approx(12, abs=0.1) and result['fps'] == pytest.approx(23.976, abs=1e-3)
