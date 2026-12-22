@@ -1,60 +1,61 @@
 # GPU and Hexagon DSP together (Snapdragon)
 
 An Android build with `-DRIFE_HEXAGON_SDK=<Hexagon SDK 6.6 with its tools>` computes the network's convolutions on the compute DSP and samples on the GPU: luma picture, inputs of the blocks, output
-frame. The library then uses it on every device that has this DSP and the GPU engine alone on all others (`Hexagon::present`); without the option nothing of this is compiled. `librife_dsp_skel.so` from
+frame. The library then uses it on every device that has this DSP and the GPU engine alone on all others (`Hexagon::usable`); without the option nothing of this is compiled. `librife_dsp_v81.so` from
 the build directory goes into the folder of the library, an app also needs `<uses-native-library android:name="libcdsprpc.so" android:required="false"/>`. Code: `src/engine/vulkan/hexagon`, the program for the DSP in `dsp/`. Written for and measured on the OnePlus 15 (SM8850, Hexagon v81, Adreno 840);
 the DSP library runs in an unsigned process, no root. First version, probes and the attempt to do everything on the DSP: repository RIFE, branch `task/hexagon`, docs/hexagon.md.
 
 ## Which devices
 
-The DSP program is built for Hexagon v81 and needs 8 MB of on-chip memory. It compiles for v73, v75 and v79 as well, which has not been run on such a device; a build for them would need one program per
-generation, as llama.cpp has.
+It is used on Hexagon v81 with 8 MB of on-chip memory, and nowhere else. The build also makes the programs for v73, v75 and v79; they stay off until somebody has tried them on such a phone, because the
+matrix unit, the DMA and the clocks differ between generations. To try one takes a phone with USB debugging, adb, and one command in the folder that `bench/test_dsp.sh pack` makes:
+
+```
+./test_dsp.sh
+```
+
+It prints the generation, whether the output frames are right, and the times of a video with 24 frames per second at 60, on the DSP and on the GPU alone. If they are right, the generation goes from
+`kUntested` to `kTested` in `hexagon.cpp`. On v81 the programs for v73, v75 and v79 compute the right frames too (@OLD@).
 
 | Hexagon | chips, on-chip memory [1] | fp16 matrix unit for a process without root | here |
 |---|---|---|---|
-| v81 | Snapdragon 8 Elite Gen 5 (SM8850) and 8 Gen 5 (SM8845), 8 MB; X2 Elite (SC8480XP), 8 MB | llama.cpp [2]; measured here on SM8850 | used |
-| v79 | 8 Elite (SM8750), 8 MB | llama.cpp [2], with a log of a phone [3]; MNN [4] | compiles, not run |
-| v75 | 8 Gen 3 (SM8650), 8 MB | llama.cpp [2], MNN [4] | compiles, not run |
-| v73 | 8 Gen 2 (SM8550), 8 MB; X Elite (SC8380XP), 8 MB | llama.cpp [2], MNN [4]: "8 Gen 2 or higher" | compiles, not run |
+| v81 | Snapdragon 8 Elite Gen 5 (SM8850) and 8 Gen 5 (SM8845), 8 MB | llama.cpp [2]; measured here on SM8850 | used |
+| v79 | 8 Elite (SM8750), 8 MB | llama.cpp [2], with a log of a phone [3]; MNN [4] | off, wants a test |
+| v75 | 8 Gen 3 (SM8650), 8 MB | llama.cpp [2], MNN [4] | off, wants a test |
+| v73 | 8 Gen 2 (SM8550), 8 MB | llama.cpp [2], MNN [4]: "8 Gen 2 or higher" | off, wants a test |
 | v73 | 8s Gen 3 (SM8635), 7+ Gen 3 (SM7675), 4 MB | the same; MNN warns that some mid-range chips lack it [4] | memory too small |
 | v69, v68 | 8 Gen 1 and 8+ Gen 1 (SM8450, SM8475), 888 (SM8350) | neither supports them | no |
 
-Phones with a chip of another maker have no such DSP. The GPU of the older chips has not been tried with the kernels that are left for it either.
+The table [1] does not have the 8s Gen 4 (SM8735). Phones with a chip of another maker have no such DSP. The GPU of the older chips has not been tried with the kernels that are left for it either.
 
-[1] ExecuTorch, backends/qualcomm/serialization/qc_schema.py (generation and memory per chip); names of the chips: Wikipedia, List of Qualcomm Snapdragon systems on chips.
-[2] llama.cpp a811ccc, ggml/src/ggml-hexagon: `CMakeLists.txt` builds v73, v75, v79, v81; `ggml-hexagon.cpp` turns on unsigned processes (`DSPRPC_CONTROL_UNSIGNED_MODULE`); `htp/hmx-utils.h` multiplies fp16 tiles.
-[3] llama.cpp a811ccc, docs/backend/snapdragon/README.md.
-[4] MNN b94c7d2, source/backend/hexagon: `README.md` builds v73, v75, v79; `htp-ops-lib/README.md` on fp16; `htp-ops-lib/src/host/session.c` has the unsigned process as an option.
+[1] Generation and memory per chip: [ExecuTorch, qc_schema.py](https://github.com/pytorch/executorch/blob/main/backends/qualcomm/serialization/qc_schema.py). Names of the chips:
+[Wikipedia](https://en.wikipedia.org/wiki/List_of_Qualcomm_Snapdragon_systems_on_chips). Both read on 2026-12-22.
+[2] [llama.cpp dcd387a](https://github.com/ggml-org/llama.cpp/tree/dcd387a412ca54e172a8d60eb71ef6753850c8ca/ggml/src/ggml-hexagon): `CMakeLists.txt` builds v73, v75, v79, v81; `ggml-hexagon.cpp` turns on unsigned processes
+(`DSPRPC_CONTROL_UNSIGNED_MODULE`); `htp/hmx-utils.h` multiplies fp16 tiles.
+[3] The same, docs/backend/snapdragon/README.md.
+[4] [MNN b94c7d2](https://github.com/alibaba/MNN/tree/b94c7d2/source/backend/hexagon): `README.md` builds v73, v75, v79; `htp-ops-lib/README.md` on fp16; `htp-ops-lib/src/host/session.c` has the
+unsigned process as an option.
 
-## Playback
+## Playback and power
 
-`bench --play 30` or `24`: a video with that many frames per second at 60, `rife-4.25.lite-exits`, everything between two frames computed when the later one is there. Milliseconds per source frame
-(one new frame with one output frame, or 1.5 and 2 at 24), of which there are 33.3 or 41.7:
+`bench --play 24` or `30`: a video with that many frames per second at 60, everything between two frames computed when the later one is there; `rife-4.25.lite-exits` with the correction of the flow and
+B-spline output, DSP at voltage level 2. ms per source frame, of which there are 41.7 or 33.3; W above the 0.5 W that the phone takes with the black screen alone (`bench/energy.sh`, on the battery, two
+passes in opposite order):
 
-| 4K, network 1080 lines | 30 to 60: GPU and DSP | GPU alone | 24 to 60: GPU and DSP | GPU alone |
-|---|---:|---:|---:|---:|
-| block 4 | 10.9 | 18.6 | 19.4 | 34.6 |
-| block 3 | 6.9 | 9.5 | 11.6 | 16.6 |
+| level | 24 to 60 | 30 to 60 |
+|---|---:|---:|
+| 1080p, network 720 lines, block 4 | 12.7 ms, 2.78 W | 7.3 ms, 2.00 W |
+| 4K, 1080 lines, block 3 | 16.5 ms, 4.18 W | 9.9 ms, 3.23 W |
+| 4K, 1080 lines, block 4 | 25.8 ms, 6.90 W | 14.6 ms, 4.67 W |
+| the GPU alone: 4K, 1080 lines, block 3 | 23.2 ms, 5.51 W | |
 
-4K, 24 to 60, block 4, for 300 s: 19.4 ms to the end, no late frame, GPU 60 C, DSP 58 C, shell 38 C. The GPU alone took 32 ms for 100 s, then its clock fell (104 C); from 150 s on frames came late, at 180 s
-one took 176 ms.
+@LONG@
 
-- The output frame has the same distance to PyTorch as that of the GPU alone (luma 61-67 dB).
-
-### Power
-
-`bench/energy.sh` on the battery, black screen, above the 0.5 W that the phone takes with the black screen alone; two passes in opposite order, which differ by 3%. 1080p, 30 to 60, block 4, voltage level of
-the DSP:
-
-| | 0 (highest) | 4 (nominal) | 2 (SVS) | 1 | GPU alone (3778e8c) |
-|---|---:|---:|---:|---:|---:|
-| W | 4.45 | 3.42 | **2.96** | 3.18 | 6.21 |
-| ms per source frame | 9.8 | 10.5 | 11.7 | 14.8 | 20.3 |
-
-At level 2: block 4 at 24 to 60 4.33 W, block 3 1.55 W at 30 and 1.92 W at 24.
-
-- So level 2 is the default. Switching off the units between two frames costs 0.7 ms (clock votes) or 2.1 ms (matrix
-  unit, whose memory is then empty) per frame and made the chip no cooler.
+- The output frame has the same distance to PyTorch as that of the GPU alone (luma 63-72 dB).
+- Catmull-Rom instead of B-spline: 0.2 W less at 1080p, 0.6 to 1.2 W at 4K.
+- **Voltage level of the DSP**, 1080p, network 1080 lines, block 4, 30 to 60 (first version, no correction, Catmull-Rom): level 0, the highest, 4.45 W, 9.8 ms; 4 3.42 W, 10.5 ms; 2 (SVS) **2.96 W**,
+  11.7 ms; 1 3.18 W, 14.8 ms. At 4K, 24 to 60: 4 5.34 W, 2 5.08 W, 1 4.99 W. So level 2 is the default.
+- Switching off the units between two frames costs 0.7 ms (clock votes) or 2.1 ms (matrix unit, whose memory is then empty) per frame and made the chip no cooler.
 
 ## How it works
 

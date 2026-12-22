@@ -6,8 +6,15 @@
 
 class Hexagon {
  public:
-  // Whether this device has one that dsp/ is built for, with enough on-chip memory, and open to programs without root (docs/hexagon.md)
-  static bool present();
+  struct Unit {            // what the driver says about it
+    int generation = 0;    // 81: Hexagon v81; 0: there is none
+    uint32_t on_chip = 0;  // bytes of memory
+    bool open = false;     // to programs without root
+  };
+  static Unit unit();
+  // Whether the engine uses that of this device. untested: also of the generations that dsp/ is built for but that nobody has tried yet, for bench
+  // (docs/hexagon.md)
+  static bool usable(bool untested = false);
   static constexpr int kEconomical = 2;
 
   // bytes: of the shared memory. corner: voltage level (dsp/rife_dsp.idl), 0 is the fastest

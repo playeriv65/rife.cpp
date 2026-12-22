@@ -29,6 +29,7 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --play <24|30>        for --seconds: such a video at 60 frames per second. What lies between two frames is computed at once when the later one is there
   --corner <0-6>        voltage level of the DSP, where the device has one that the engine uses (src/engine/vulkan/hexagon/hexagon.h)
   --gpu-only            without it
+  --untested-dsp        also on a generation of the DSP that nobody has tried yet (docs/hexagon.md)
   --statistics          what the driver's compiler says about every kernel
   --code <directory>    also its machine code, one file per kernel
   --plain               the kernels for GPUs without a matrix step
@@ -64,20 +65,31 @@ std::string temperatures() {
   return "\"gpu_c\": " + std::to_string(gpu).substr(0, 5) + s;
 }
 
+// Of times in ms, as members of a JSON object
+std::string mean_and_tail(std::vector<double> ms) {
+  std::sort(ms.begin(), ms.end());
+  double sum = 0;
+  for (const double x : ms) sum += x;
+  const auto at = [&](double share) { return ms[static_cast<size_t>(std::ceil(share * static_cast<double>(ms.size()))) - 1]; };
+  char s[200];
+  std::snprintf(s, sizeof(s), "\"count\": %zu, \"mean_ms\": %.2f, \"p90_ms\": %.2f, \"p95_ms\": %.2f, \"p99_ms\": %.2f, \"max_ms\": %.2f", ms.size(),
+                sum / static_cast<double>(ms.size()), at(0.9), at(0.95), at(0.99), ms.back());
+  return s;
+}
 double uptime() { return std::atof(read_word("/proc/uptime").c_str()); }  // s
 double cpu_ms() { return static_cast<double>(std::clock()) * 1e3 / CLOCKS_PER_SEC; }
 
 struct Options {
   std::string model, clip, gpu, code, cache = ".";
   double seconds = 2, sustained = 0, period = 0, play = 0, corner = -1, block = -1;
-  bool gpu_only = false, kernels = false, tune = false, statistics = false, plain = false;
+  bool gpu_only = false, untested_dsp = false, kernels = false, tune = false, statistics = false, plain = false;
 
   Options(int argc, char** argv) {
     std::map<std::string, std::string*> texts = {{"--gpu", &gpu}, {"--code", &code}, {"--cache", &cache}};
     std::map<std::string, double*> numbers = {{"--seconds", &seconds}, {"--sustained", &sustained}, {"--period", &period},
                                               {"--play", &play},       {"--corner", &corner},       {"--block", &block}};
-    std::map<std::string, bool*> switches = {
-        {"--kernels", &kernels}, {"--tune", &tune}, {"--statistics", &statistics}, {"--plain", &plain}, {"--gpu-only", &gpu_only}};
+    std::map<std::string, bool*> switches = {{"--kernels", &kernels}, {"--tune", &tune},         {"--statistics", &statistics},
+                                             {"--plain", &plain},     {"--gpu-only", &gpu_only}, {"--untested-dsp", &untested_dsp}};
     const std::vector<std::string> words(argv + 1, argv + argc);
     for (size_t i = 0; i < words.size(); ++i) {
       const std::string& o = words[i];
@@ -108,17 +120,21 @@ int find_gpu(const std::string& text) {
 
 class Bench {
  public:
-  Bench(Vulkan& vulkan, const Model& model, const Clip& c, bool gpu_only, int corner)
+  Bench(Vulkan& vulkan, const Model& model, const Clip& c, bool use_dsp, bool untested, int corner)
       : vk(vulkan), clip(c), frames(vulkan, c.video, model.filter), weights(vulkan, model), clock(vulkan) {
     const Size picture = picture_size(c.video, c.lines, 0, model.padding());
 #ifdef RIFE_HEXAGON
-    if (!gpu_only && Hexagon::present()) {
+    const Hexagon::Unit u = Hexagon::unit();
+    const bool used = use_dsp && Hexagon::usable(untested);
+    std::printf("{\"dsp\": \"v%d\", \"on_chip_mb\": %.1f, \"open\": %s, \"used\": %s}\n", u.generation, u.on_chip / 1048576., u.open ? "true" : "false",
+                used ? "true" : "false");
+    if (used) {
       dsp = std::make_unique<Hexagon>(HexagonNetwork::memory(model, picture), corner < 0 ? Hexagon::kEconomical : corner);
       vk.share(dsp->dma_buf, dsp->size);
       net = std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture);
     }
 #else
-    (void)gpu_only, (void)corner;
+    (void)use_dsp, (void)untested, (void)corner;
 #endif
     if (!net) net = std::make_unique<Network>(vk, weights, frames, picture);
     const Buf host = vk.buffer(frames.bytes, true);
@@ -181,14 +197,12 @@ class Bench {
         wall.push_back(now_ms() - start);
       }
       if (wall.empty()) return;
-      std::sort(wall.begin(), wall.end());
-      std::printf("{\"frame\": \"new frame + output, GPU and DSP\", \"block\": %d, \"wall_ms\": %.3f, \"p95_ms\": %.3f, \"frames\": %zu}\n", last,
-                  wall[wall.size() / 2], wall[wall.size() * 95 / 100], wall.size());
+      std::printf("{\"frame\": \"new frame + output, GPU and DSP\", \"block\": %d, %s}\n", last, mean_and_tail(wall).c_str());
       std::fflush(stdout);
     }
   }
 
-  // Playback of a video with `fps` frames per second at 60. A line every 10 s; work_ms: from the arrival of a frame to the end of the last output before it
+  // Playback of a video with `fps` frames per second at 60. A line every 10 s; ms: from the arrival of a frame to the end of the last output before it
   void play(int last, int fps, double seconds) {
     const double period = 1e3 / fps, start = now_ms() + period;
     for (int n = 1, line = 10; n <= seconds * fps; line += 10) {
@@ -221,10 +235,8 @@ class Bench {
         }
       }
       if (work.empty()) break;
-      std::sort(work.begin(), work.end());
       const double n_work = static_cast<double>(work.size());
-      std::printf("{\"play\": \"%d to 60\", \"block\": %d, \"s\": %.0f, \"source_frames\": %zu, \"work_ms\": %.2f, \"p95_ms\": %.2f, \"max_ms\": %.2f, ", fps,
-                  last, static_cast<double>(n) / fps, work.size(), work[work.size() / 2], work[work.size() * 95 / 100], work.back());
+      std::printf("{\"play\": \"%d to 60\", \"block\": %d, \"s\": %.0f, %s, ", fps, last, static_cast<double>(n) / fps, mean_and_tail(work).c_str());
       std::printf("\"late\": %d, \"gpu_busy_percent\": %.1f, \"cpu_ms_per_s\": %.1f, \"uptime\": [%.1f, %.1f], %s}\n", late, all > 0 ? 100 * busy / all : 0,
                   (cpu_ms() - cpu) * fps / n_work, from, uptime(), temperatures().c_str());
       std::fflush(stdout);
@@ -462,7 +474,7 @@ int run(const Options& o) {
   std::printf("\"frame\": \"%dx%d\", \"bits\": %d, \"network_lines\": %d, %s}\n", clip.video.width, clip.video.height, clip.video.bits,
               picture_size(clip.video, clip.lines, 0, model.padding()).h, temperatures().c_str());
   std::fflush(stdout);
-  Bench bench(vk, model, clip, o.gpu_only, static_cast<int>(o.corner));
+  Bench bench(vk, model, clip, !o.gpu_only, o.untested_dsp, static_cast<int>(o.corner));
   bench.check();
   if (o.play > 0) {
     for (const int last : clip.blocks) bench.play(last, static_cast<int>(o.play), o.seconds);

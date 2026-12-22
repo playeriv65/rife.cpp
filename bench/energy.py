@@ -59,15 +59,18 @@ def main():
             w, distinct = watts(s, e)
             rest = np.interp((s + e) / 2, *zip(*idles, strict=True))
             rows[n].append((w - rest, distinct, plays, level[t <= e][-1]))
-    print(f'{"case":28s} W above idle, both passes | mean | work ms, late frames | shell C at the end | battery %')
+    print(
+        f'{"case":28s} W above idle, both passes | mean | ms per source frame: mean, P99; late frames | shell C at the end | battery %'
+    )
     for n, passes in rows.items():
         last = [p[2][-1] for p in passes if p[2]]
         each = '  '.join(f'{p[0]:5.2f}' for p in passes)
         late = sum(q['late'] for p in passes for q in p[2])
-        work = max((q['work_ms'] for p in passes for q in p[2]), default=float('nan'))
+        work = np.mean([q['mean_ms'] for p in passes for q in p[2]])
+        tail = max((q['p99_ms'] for p in passes for q in p[2]), default=float('nan'))
         shell = '  '.join(f'{x["shell_front_c"]:.1f}' for x in last)
         print(
-            f'{n:28s} {each} | {np.mean([p[0] for p in passes]):5.2f} | {work:5.1f}, {late} | {shell} | {" ".join(f"{p[3]:.0f}" for p in passes)}'
+            f'{n:28s} {each} | {np.mean([p[0] for p in passes]):5.2f} | {work:5.1f}, {tail:5.1f}; {late} | {shell} | {" ".join(f"{p[3]:.0f}" for p in passes)}'
         )
 
 

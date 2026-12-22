@@ -23,20 +23,17 @@ typedef struct {
   uint32_t vtcm_size;
   unsigned ctx;  // HAP_compute_res
   int threads;   // with HVX
-  int rest;      // between two calls of the host: 0 clocks and units stay on, 1 no votes for clocks, 2 HMX is off too, and with it the content of the VTCM
 } Runtime;
 extern Runtime rt;
 
-int rt_start(int threads, int corner, int rest, uint32_t* info);
-int rt_awake(bool on);  // around every call that computes; does what `rest` says
-void rt_stop(void);
+int rt_start(int corner);
+void rt_stop(void);  // also ends the mappings
 // Starts job(arg, i, n) on the first n threads; the caller goes on. Threads poll for 100 us after their last job, then they sleep.
 void rt_start_job(Job job, void* arg, int n);
 void rt_wait(void);                 // until all are done
 int rt_map(int fd, uint32_t size);  // a buffer of rpcmem
-int rt_unmap(int fd);
-void* rt_ptr(int fd);    // cached mapping; 0 if there is none
-bool rt_hmx_lock(void);  // for the calling thread
+void* rt_ptr(int fd);               // cached mapping; 0 if there is none
+bool rt_hmx_lock(void);             // for the calling thread
 void rt_hmx_unlock(void);
 
 static inline uint64_t cycles(void) {
@@ -55,6 +52,19 @@ static inline void asm_sync(void) { asm volatile("syncht" : : : "memory"); }
 
 // ---------------------------------------------------------------------------------------------------------------------------------- DMA
 // Every hardware thread has its own engine; descriptors of one thread run in order.
+// Older generations count rows and strides with 16 bits
+#if __HVX_ARCH__ < 75
+typedef struct Dma {
+  struct Dma* next;
+  uint32_t reserved0 : 24, desc_size : 2, dst_comp : 1, src_comp : 1, dst_bypass : 1, src_bypass : 1, order : 1, done : 1;
+  uint32_t src, dst;
+  uint32_t type : 8, reserved1 : 24;
+  uint32_t row : 16, rows : 16;
+  uint32_t src_stride : 16, dst_stride : 16;
+  uint32_t src_offset : 16, dst_offset : 16;
+} ALIGNED(64) Dma;
+#define DMA_ROWS(n) .type = 0, .rows = (n)
+#else
 typedef struct Dma {
   struct Dma* next;
   uint32_t dst_stride : 24, desc_size : 2, dst_comp : 1, src_comp : 1, dst_bypass : 1, src_bypass : 1, order : 1, done : 1;
@@ -64,6 +74,8 @@ typedef struct Dma {
   uint32_t rows_hi : 8, src_stride : 24;
   uint32_t offset : 24, reserved1 : 8;
 } ALIGNED(64) Dma;
+#define DMA_ROWS(n) .type = 9, .rows_lo = (n) & 255, .rows_hi = (n) >> 8
+#endif
 
 static inline void dma_set(volatile Dma* d, void* dst, const void* src, uint32_t row, uint32_t rows, uint32_t dst_stride, uint32_t src_stride) {
   *(Dma*)d = (Dma){.next = 0,
@@ -73,11 +85,9 @@ static inline void dma_set(volatile Dma* d, void* dst, const void* src, uint32_t
                    .src_bypass = 1,
                    .src = (uint32_t)src,
                    .dst = (uint32_t)dst,
-                   .type = 9,
                    .row = row,
-                   .rows_lo = rows & 255,
-                   .rows_hi = rows >> 8,
-                   .src_stride = src_stride};
+                   .src_stride = src_stride,
+                   DMA_ROWS(rows)};
 }
 static inline void dma_start(volatile Dma* d) {
   asm volatile("syncht" : : : "memory");  // what it copies may still be on its way to VTCM
@@ -88,45 +98,6 @@ static inline void dma_link(volatile Dma* tail, volatile Dma* d) {
   asm volatile("syncht" : : : "memory");
   asm volatile("release(%0):at" : : "r"(d) : "memory");
   asm volatile("dmlink(%0, %1)" : : "r"(tail), "r"(d));
-}
-static inline void dma_wait(volatile Dma* d) {
-  while (!d->done) {
-    unsigned r;
-    asm volatile("%0 = dmpoll" : "=r"(r) : : "memory");
-  }
-}
-static inline void dma_drain(void) {
-  unsigned r;
-  asm volatile("%0 = dmwait" : "=r"(r) : : "memory");
-}
-
-// Transfers of one thread, which run in their order while it goes on. The descriptor that dma_push returns says when one is done; it is used again
-// DMA_QUEUE transfers later.
-enum { DMA_QUEUE = 64 };
-typedef struct {
-  Dma d[DMA_QUEUE];
-  unsigned pushed;
-} DmaQueue;
-typedef struct {
-  void* dst;
-  const void* src;
-  uint32_t row, rows, dst_stride, src_stride;
-} Copy;
-static inline volatile Dma* dma_push(DmaQueue* q, const Copy* c, int n) {  // together: every start costs the thread some hundred cycles
-  volatile Dma *before = &q->d[(q->pushed + DMA_QUEUE - 1) % DMA_QUEUE], *first = &q->d[q->pushed % DMA_QUEUE], *d = first;
-  for (int i = 0; i < n; ++i) {
-    volatile Dma* last = d;
-    d = &q->d[(q->pushed + i) % DMA_QUEUE];
-    if (q->pushed + i >= DMA_QUEUE) dma_wait(d);
-    dma_set(d, c[i].dst, c[i].src, c[i].row, c[i].rows, c[i].dst_stride, c[i].src_stride);
-    if (i) last->next = (Dma*)d;
-  }
-  if (q->pushed)
-    dma_link(before, first);
-  else
-    dma_start(first);
-  q->pushed += n;
-  return d;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------- HMX

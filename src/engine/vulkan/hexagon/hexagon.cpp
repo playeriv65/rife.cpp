@@ -2,8 +2,10 @@
 
 #include <dlfcn.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <string>
 
 #include "../../../core/failure.h"
@@ -30,7 +32,9 @@ void check(int error, const char* what) {
   std::snprintf(code, sizeof(code), " (0x%x)", static_cast<unsigned>(error));
   throw Failure(RIFE_NO_DEVICE, "the DSP does not work: " + std::string(what) + code);
 }
-// The driver looks for librife_dsp_skel.so in this variable's folders: that of this library, unless the caller has set it
+constexpr int kTested[] = {81}, kUntested[] = {73, 75, 79};  // cmake/hexagon.cmake builds a program for each
+
+// The driver looks for that program in this variable's folders: that of this library, unless the caller has set it
 void find_program() {
   Dl_info me;
   char path[4096];
@@ -57,15 +61,25 @@ int remote_handle64_close(remote_handle64 h) {
 }
 }
 
-bool Hexagon::present() {
+Hexagon::Unit Hexagon::unit() {
+  Unit u;
   const auto ask = driver<decltype(&remote_handle_control)>("remote_handle_control");
+  if (!ask) return u;
   const auto of = [&](uint32_t attribute) {
     remote_dsp_capability c = {CDSP_DOMAIN_ID, attribute, 0};
     return ask(DSPRPC_GET_DSP_INFO, &c, sizeof(c)) ? 0 : c.capability;
   };
-  constexpr uint32_t kChip = 8 << 20;
-  // not asked: HMX_SUPPORT_DEPTH, which is 0 on the OnePlus 15 although the unit is there
-  return ask && (of(ARCH_VER) & 0xff) == RIFE_HEXAGON_ARCH && of(UNSIGNED_PD_SUPPORT) && of(VTCM_PAGE) * of(VTCM_COUNT) >= kChip;
+  const uint32_t version = of(ARCH_VER) & 0xff;  // 0x81
+  u.generation = static_cast<int>(version / 16 * 10 + version % 16);
+  u.on_chip = of(VTCM_PAGE) * of(VTCM_COUNT), u.open = of(UNSIGNED_PD_SUPPORT);
+  return u;  // HMX_SUPPORT_DEPTH says nothing: it is 0 on the OnePlus 15, which has the matrix unit
+}
+
+bool Hexagon::usable(bool untested) {
+  constexpr uint32_t kOnChip = 8 << 20;
+  const Unit u = unit();
+  const auto among = [&](const auto& list) { return std::find(std::begin(list), std::end(list), u.generation) != std::end(list); };
+  return u.open && u.on_chip >= kOnChip && (among(kTested) || (untested && among(kUntested)));
 }
 
 Hexagon::Hexagon(size_t bytes, int corner) : size((bytes + 4095) / 4096 * 4096) {
@@ -77,19 +91,21 @@ Hexagon::Hexagon(size_t bytes, int corner) : size((bytes + 4095) / 4096 * 4096) 
   remote_rpc_control_unsigned_module own = {CDSP_DOMAIN_ID, 1};
   check(needed<decltype(&remote_session_control)>("remote_session_control")(DSPRPC_CONTROL_UNSIGNED_MODULE, &own, sizeof(own)),
         "it takes no programs of others");
-  check(rife_dsp_open(rife_dsp_URI "&_dom=cdsp", &session_),
-        "librife_dsp_skel.so does not start; it belongs into the folder of this library, or into one that ADSP_LIBRARY_PATH names");
+  const std::string program = "librife_dsp_v" + std::to_string(unit().generation) + ".so";
+  check(rife_dsp_open(("file:///" + program + "?rife_dsp_skel_handle_invoke&_modver=1.0&_dom=cdsp").c_str(), &session_),
+        (program + " does not start; it belongs into the folder of this library, or into one that ADSP_LIBRARY_PATH names").c_str());
   remote_rpc_control_latency latency = {RPC_ADAPTIVE_QOS, 100};
   check(needed<decltype(&remote_handle64_control)>("remote_handle64_control")(session_, DSPRPC_CONTROL_LATENCY, &latency, sizeof(latency)), "latency");
-  uint32_t info[5];
-  check(rife_dsp_start(session_, 0, static_cast<uint32_t>(corner), 0, info, 5), "its units do not start");
+  check(rife_dsp_start(session_, static_cast<uint32_t>(corner)), "its units do not start, or another program has them");
   check(needed<int (*)(int, int, void*, int, size_t, int)>("fastrpc_mmap")(CDSP_DOMAIN_ID, dma_buf, memory, 0, size, FASTRPC_MAP_FD), "shared memory");
   check(rife_dsp_map(session_, static_cast<uint32_t>(dma_buf), static_cast<uint32_t>(size)), "shared memory");
 }
 
 Hexagon::~Hexagon() {
   if (session_) rife_dsp_close(session_);
-  if (memory) needed<void (*)(void*)>("rpcmem_free")(memory);
+  if (!memory) return;
+  if (const auto unmap = driver<int (*)(int, int, void*, size_t)>("fastrpc_munmap")) unmap(CDSP_DOMAIN_ID, dma_buf, memory, size);
+  if (const auto free = driver<void (*)(void*)>("rpcmem_free")) free(memory);
 }
 
 int Hexagon::load(size_t description) {

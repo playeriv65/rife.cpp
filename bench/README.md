@@ -15,8 +15,8 @@ python bench/budget.py --parts --measured log                         the times 
 Playback on an Android phone, GPU alone or with the DSP (build with `-DRIFE_HEXAGON_SDK=...`, docs/hexagon.md):
 
 ```
-ADSP_LIBRARY_PATH=. ./bench model.gguf clip.bin --play 24 --dsp 2 --seconds 60
-SCREEN=<package/activity of a black screen> setsid nohup sh ./energy.sh cases.txt 28 > energy.log &         waits until the charger is unplugged, 13 cases take 15 minutes
+./bench model.gguf clip.bin --play 24 --seconds 60            with librife_dsp_v81.so beside it; --gpu-only, --corner <0-6>
+SCREEN=<package/activity of a black screen> setsid nohup sh ./energy.sh cases.txt 28 > energy.log &         waits until the charger is unplugged, 13 cases of 28 s take 15 minutes
 python bench/energy.py energy.log
 ```
 

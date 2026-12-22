@@ -15,12 +15,8 @@ AEEResult rife_dsp_close(remote_handle64 h) {
   free((void*)h);
   return 0;
 }
-AEEResult rife_dsp_start(remote_handle64 h, uint32 threads, uint32 corner, uint32 rest, uint32* info, int n) {
-  return n < 5 ? AEE_EBADPARM : rt_start(threads, corner, rest, (uint32_t*)info);
-}
-AEEResult rife_dsp_stop(remote_handle64 h) { return rt_stop(), 0; }
+AEEResult rife_dsp_start(remote_handle64 h, uint32 corner) { return rt_start(corner); }
 AEEResult rife_dsp_map(remote_handle64 h, uint32 fd, uint32 size) { return rt_map(fd, size); }
-AEEResult rife_dsp_unmap(remote_handle64 h, uint32 fd) { return rt_unmap(fd); }
 AEEResult rife_dsp_load(remote_handle64 h, uint32 fd, uint32 desc, int32* index) {
   uint8_t* p = rt_ptr(fd);
   *index = p ? net_load(p, (const NetDesc*)(p + desc)) : -1;
@@ -28,8 +24,5 @@ AEEResult rife_dsp_load(remote_handle64 h, uint32 fd, uint32 desc, int32* index)
 }
 AEEResult rife_dsp_run(remote_handle64 h, int32 index, uint32 first, uint32 last, uint32 slot, double* us, int n) {
   if (last > MAX_BLOCKS || first > last || n < 3 * (int)(last - first + 1)) return AEE_EBADPARM;
-  rt_awake(true);
-  const int e = net_run(index, first, last, slot, us);
-  rt_awake(false);
-  return e;
+  return net_run(index, first, last, slot, us);
 }

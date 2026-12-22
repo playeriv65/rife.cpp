@@ -964,7 +964,6 @@ int net_run(int index, int first, int last, int slot, double* us) {
   for (int i = 0; i < net->stage[first].conv; ++i) set(net->conv[i].done);  // the layers before the first stage are not in the ring of weights
   if (first > 1) set(net->stage[first - 1].done);
   if (!rt_hmx_lock()) return AEE_EFAILED;
-  if (rt.rest == 2) constants();
   job.start = ticks();
   rt_start_job(role, 0, rt.threads + HELPERS);
   hmx_wake();

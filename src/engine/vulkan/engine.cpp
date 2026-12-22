@@ -97,7 +97,7 @@ Engine::State::State(const Model& model, const rife_options& options, const rife
     const Size size = picture_size(v, l.lines, options.network_height, model.padding());
     if (std::find(sizes.begin(), sizes.end(), size) == sizes.end()) sizes.push_back(size), bytes += HexagonNetwork::memory(model, size);
   }
-  if (Hexagon::present()) {
+  if (Hexagon::usable()) {
     dsp = std::make_unique<Hexagon>(bytes);
     vk.share(dsp->dma_buf, dsp->size);
   }
