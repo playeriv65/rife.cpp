@@ -20,7 +20,13 @@ jobs:
       - run: uv sync --locked
       - name: Player programs
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg libvulkan1 mesa-vulkan-drivers
+        run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg libvulkan1
+      - name: Vulkan on the CPU  # not Ubuntu's: Mesa 25.2.8 crashes in kernels whose first lane has nothing to do
+        if: runner.os == 'Linux'
+        run: |
+          curl -sSfL https://micro.mamba.pm/api/micromamba/linux-64/2.3.3 | tar -xj -C "$RUNNER_TEMP" bin/micromamba
+          "$RUNNER_TEMP/bin/micromamba" create -yq -p "$RUNNER_TEMP/mesa" -c conda-forge mesa-lavapipe=26.2.1
+          echo "VK_ICD_FILENAMES=$RUNNER_TEMP/mesa/share/vulkan/icd.d/lvp_icd.x86_64.json" >> "$GITHUB_ENV"
       - name: ffmpeg
         if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress

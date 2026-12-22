@@ -13,9 +13,7 @@ from convert import layers, write
 from librife import Library, Video, frame
 from reference import Reference
 
-LAVAPIPE = next(
-    (p for d in ('/usr/share/vulkan/icd.d', '/etc/vulkan/icd.d') for p in Path(d).glob('lvp_icd*.json')), None
-)
+LAVAPIPE = os.environ.get('VK_ICD_FILENAMES') or next(Path('/usr/share/vulkan/icd.d').glob('lvp_icd*.json'), None)
 GPU = os.environ.get('RIFE_GPU')
 pytestmark = pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU")
 
