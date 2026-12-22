@@ -19,9 +19,11 @@ struct Device {
   size_t group_memory = 0;  // bytes per work-group
   size_t chip_memory = 0;   // on-chip memory that buffers and images can be placed in (Adreno)
   float tick_ns = 0;
-  uint32_t places = 0x76543210;  // which sums a lane holds (matrix.slang)
+  uint32_t places = 0x76543210;                                                            // which sums a lane holds (matrix.slang)
+  std::string shape() const { return "_" + std::to_string(M) + "x" + std::to_string(N); }  // in the names of the kernels
   // Every lane of a square 64-wide step holds one row of C, so that it can write a whole pixel; else a lane finds out which values it holds
-  bool lane_is_row() const { return M == lanes; }
+  bool lane_is_row() const { return M == 64; }
+  bool fused_encoder() const { return M == 16 && !plain; }      // encoder.slang is written for that step
   bool whole_pixels() const { return lane_is_row() || plain; }  // the lanes of the convolutions write all channels of a pixel
 };
 

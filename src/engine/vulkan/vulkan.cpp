@@ -104,14 +104,15 @@ std::string cache_folder(const std::string& given) {
 }
 
 #ifdef RIFE_EMULATED
-// For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16 or plain
+// For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16, 8x8, 8x16 or plain
 Device emulated() {
   Device d;
   const char* const given = std::getenv("RIFE_STEP");
   const std::string step = given ? given : "16";
-  d.M = d.N = step == "64" ? 64 : 16;
-  d.lanes = step == "64" ? 64 : 32;
-  d.fp32_sums = step == "16";
+  d.M = step == "64" ? 64 : step.compare(0, 2, "8x") == 0 ? 8 : 16;
+  d.N = step == "8x8" ? 8 : step == "8x16" ? 16 : d.M;
+  d.lanes = d.M == 64 ? 64 : d.M == 16 ? 32 : d.N;
+  d.fp32_sums = step != "64";
   d.plain = step == "plain";
   return d;
 }

@@ -81,6 +81,19 @@ def test_every_level_computes_the_network(opened, model, h, w, lines):
                 assert psnr(made, expected, 255) > 55, (level, t)
 
 
+@pytest.mark.skipif(bool(GPU), reason='a GPU has its own shape')
+@pytest.mark.parametrize('step', ['8x8', '8x16'])
+def test_matrix_steps_of_intel(model, tmp_path, monkeypatch, step):
+    monkeypatch.setenv('VK_ICD_FILENAMES', str(LAVAPIPE))
+    monkeypatch.setenv('RIFE_STEP', step)
+    a, b = pictures(2, 101, 203)
+    with Library(built('rife_emulated')).open(model, Video(203, 101, 8, 0, 0, 1), cache=tmp_path) as network:
+        for level in range(network.levels()):
+            made = network.interpolate(rgb(a, 1), rgb(b, 2), 0.5, level)
+            expected = Reference(model).planes(*(torch.from_numpy(x) / 255 for x in (a, b)), 0.5, level, rgb=True)
+            assert psnr(made, expected, 255) > 55, level
+
+
 @pytest.mark.parametrize('output_filter', ['catmull_rom', 'bilinear'])
 def test_filters_of_the_output(engine, tmp_path, output_filter):
     a, b = pictures(2, 101, 203)

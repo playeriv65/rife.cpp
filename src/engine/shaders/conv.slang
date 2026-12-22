@@ -4,7 +4,7 @@
 //   RES    the same plus the input pixel (ResConv; its beta is folded into the filter)
 //   LAST   lastconv: transposed 4x4 stride 2 + PixelShuffle 2 = 4 x 4 level pixels per cell, 16 values each: flow 0-3, mask 4, features 8-15. The 2 x 2
 //          pixels of one parity share their 2 x 2 taps.
-//   FLOW   lastconv of the last block (M = 16): only flow and mask. A tile of 16 output channels is two neighbouring level pixels: flow 0-3, mask 4 of each.
+//   FLOW   lastconv of the last block (not M = 64): only flow and mask. 8 output channels are a level pixel: flow 0-3, mask 4.
 // A small map has fewer waves than the GPU has compute units, and one wave has up to 108 steps. Then the steps are split over `parts` waves (STAGE
 // PARTIAL), which store their sums, and a second launch (STAGE SUM) adds them up. STAGE WHOLE does everything in one launch.
 #include "common.slang"
@@ -114,7 +114,7 @@ void main(uint3 group : SV_GroupID) {
 #if STAGE != SUM
   if (mt >= a.mtiles) return;
 #if MODE == FLOW
-  const int tap0 = nt >> 1 << 2;
+  const int tap0 = nt * N / 32 * 4;
 #else
   const int tap0 = a.taps == 4 ? nt * N / 64 * 4 : 0;
 #endif
@@ -194,11 +194,18 @@ void main(uint3 group : SV_GroupID) {
   const int q0 = place(lane, 0), row0 = q0 / N, ch0 = q0 % N;
 #define ROW(e) (place(0, e) / N)
 #define CH(e) (place(0, e) % N)
-#define OUT_VALUES(tile) (OUT24 != 0 && (tile) == 1 ? 8 : 16)
+#if N == 16  // chunk of 16 channels that a tile belongs to, and where in it
+#define CHUNK(tile) (tile)
+#define IN_IT(tile) 0
+#else
+#define CHUNK(tile) ((tile) >> 1)
+#define IN_IT(tile) (((tile) & 1) * 8)
+#endif
+#define OUT_VALUES(tile) (OUT24 != 0 && CHUNK(tile) == 1 ? 8 : 16)
 #if MODE == RES
   half res[4][HELD];  // all loads before the arithmetic: one wait for memory
   UNROLL for (int j = 0; j < NT; ++j)
-    UNROLL for (int e = 0; e < HELD; ++e) res[j][e] = r[(a.base + off(4) + first + row0) * OUT_VALUES(nt + j) + ch0 + (nt + j) * a.cs + ROW(e) * OUT_VALUES(nt + j) + CH(e)];
+    UNROLL for (int e = 0; e < HELD; ++e) res[j][e] = r[(a.base + off(4) + first + row0) * OUT_VALUES(nt + j) + ch0 + IN_IT(nt + j) + CHUNK(nt + j) * a.cs + ROW(e) * OUT_VALUES(nt + j) + CH(e)];
 #endif
   int px[HELD], py[HELD];
   UNROLL for (int e = 0; e < HELD; ++e) {
@@ -208,22 +215,17 @@ void main(uint3 group : SV_GroupID) {
   }
   UNROLL for (int j = 0; j < NT; ++j) {
     const int tile = nt + j;
-#if MODE == LAST
-    const int dy = 2 * (tile >> 3) + (tile >> 1 & 1), dx = 2 * (tile >> 2 & 1) + (tile & 1);  // [parity][pixel of the 2 x 2]
-#elif MODE == FLOW
-    const int dy = 2 * (tile >> 2) + (tile & 1), dx = 2 * (tile >> 1 & 1);  // [parity][row of the 2 x 2]
-#endif
     UNROLL for (int e = 0; e < HELD; ++e) {
-      const int ch = ch0 + CH(e);
+      const int ch = ch0 + CH(e), k = IN_IT(tile) + ch;
       const bool inside = px[e] < a.w && py[e] < a.h;
       float v = acc[j][e] + b[tile * N + ch];
 #if MODE == LAST || MODE == FLOW
 #if MODE == LAST
-      const int value = ch, x4 = 4 * px[e] + dx;  // flow 0-3, mask 4, features 8-15
+      const int value = k, g = CHUNK(tile);  // [parity][pixel of the 2 x 2]; flow 0-3, mask 4, features 8-15
 #else
-      const int value = ch & 7, x4 = 4 * px[e] + dx + (ch >> 3);
+      const int value = ch & 7, g = (tile * N + ch) >> 3;
 #endif
-      const int y4 = 4 * py[e] + dy;
+      const int y4 = 4 * py[e] + 2 * (g >> 3) + (g >> 1 & 1), x4 = 4 * px[e] + 2 * (g >> 2 & 1) + (g & 1);
       if (inside && (value < 5 || value > 7))
         o[value == 4 ? a.level_at.w + y4 * a.level_pitch.y + x4 : (value < 4 ? a.level_at.x : value < 12 ? a.level_at.y : a.level_at.z) + (value & 3) + y4 * a.level_pitch.x + x4 * 4] = half(v);
 #else
@@ -233,14 +235,14 @@ void main(uint3 group : SV_GroupID) {
       v = max(v, 0.2 * v);
       if (TARGET == 2) {
         if (!inside) continue;
-        const int q = (a.obase + py[e] * a.opitch + px[e]) * 16 + tile * a.ocs + ch;
+        const int q = (a.obase + py[e] * a.opitch + px[e]) * 16 + CHUNK(tile) * a.ocs + k;
         o[q] = half(px[e] < a.w - a.ocopies ? v : 0.0);
         o[q + a.oplane * 16] = half(v);
         o[q + 2 * a.oplane * 16] = half(px[e] < a.ocopies ? 0.0 : v);
       } else {  // pixels behind the end of a row are its margin, in the output too: zero
         const int per = OUT_VALUES(tile);
-        const int q = TARGET == 3 ? (a.obase + first + row0) * per + ch0 + tile * a.ocs + ROW(e) * per + CH(e) : output_pixel(px[e], py[e]) * per + tile * a.ocs + ch;
-        if (OUT24 == 0 || ch < per) o[q] = inside ? half(v) : half(0);
+        const int q = TARGET == 3 ? (a.obase + first + row0) * per + ch0 + IN_IT(tile) + CHUNK(tile) * a.ocs + ROW(e) * per + CH(e) : output_pixel(px[e], py[e]) * per + CHUNK(tile) * a.ocs + k;
+        if (OUT24 == 0 || k < per) o[q] = inside ? half(v) : half(0);
       }
 #endif
     }

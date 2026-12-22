@@ -164,7 +164,7 @@ Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture
     s.luma = vk.images(W, H, {{f1, 2}}, &s.luma_memory)[0];
     s.features = vk.images(W, H, {{f4, 8}}, &s.features_memory)[0];
   }
-  if (vk.d.whole_pixels())
+  if (!vk.d.fused_encoder())
     for (PlaneMap& m : half) m = plane_map(H / 2, W / 2, 2);
   for (size_t k = 0; k < scales.size(); ++k) {
     const int hk = H / scales[k], wk = W / scales[k];
@@ -235,7 +235,7 @@ void Network::ask_places() {
   const size_t bytes = static_cast<size_t>(n) * 4;
   const Buf numbers = vk.buffer(bytes), out = vk.buffer(bytes);
   vk.upload(numbers, v.data(), bytes);
-  vk.run({vk.launch(Kernel("places", {}, d.lanes), "", {numbers, out}, std::vector<char>(), 1)});
+  vk.run({vk.launch(Kernel("places" + d.shape(), {}, d.lanes), "", {numbers, out}, std::vector<char>(), 1)});
   std::vector<int> held(n);
   vk.download(out, held.data(), bytes);
   uint32_t bits = 0;
@@ -334,7 +334,7 @@ void Network::reduce(Program& p, int slot, bool full_range) {
 }
 
 void Network::features(Program& p, int slot) {
-  if (!vk.d.whole_pixels()) {
+  if (vk.d.fused_encoder()) {
     const EncoderArgs a = {H / 2, W / 2, half_at(slots[slot].features.pitch)};
     const Buf& f =
         weights.get<uint16_t>("encoder.w", [&] { return encoder_filters(weights.layer("encoder.1"), weights.layer("encoder.2"), weights.layer("encoder.3")); });
@@ -408,7 +408,7 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
   // constants that the 64-wide kernels do not use stay the same: every other set of values is one more pipeline, 3 s of compiling on a phone
   const std::vector<int> shape = d.lane_is_row() ? std::vector<int>{d.lanes, 1, 1, 0, target, 0}
                                                  : std::vector<int>{group * d.lanes, nt, a.chunks, static_cast<int>(d.places), target, out && out->ps1 == 8};
-  const std::string step = "_" + std::to_string(d.M);
+  const std::string step = d.shape();
   const Bind f = weights.fragment(name, r), b = weights.bias(name, r);
   if (d.lane_is_row() && !sums.b) {
     const size_t bytes = size_t{4} * WAVES * 8192;
