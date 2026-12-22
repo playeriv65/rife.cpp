@@ -1,0 +1,93 @@
+import importlib.util
+import os
+import sys
+
+import gguf
+import numpy as np
+import pytest
+import torch
+from conftest import random_state
+from convert import layers, write
+from librife import Video
+from reference import Reference
+
+VIDEO = Video(64, 48, 8, 1, 1)
+
+
+def test_opens_a_converted_model(library, small_model):
+    with library.open(small_model, VIDEO) as network:
+        assert network.exits() == 2
+
+
+def broken(path, tmp_path, change):
+    data = bytearray(path.read_bytes())
+    out = tmp_path / 'broken.gguf'
+    out.write_bytes(change(data))
+    return out
+
+
+@pytest.mark.parametrize(
+    'change, message',
+    [
+        (lambda d: d[: len(d) // 2], 'cut off'),
+        (lambda d: d[:100], 'cut off'),
+        (lambda d: b'', 'not a GGUF file'),
+        (lambda d: d.replace(b'rife.output_filter', b'rife.output_fi1ter'), 'no rife.output_filter'),
+        (lambda d: d.replace(b'encoder.1.bias', b'encoder.7.bias'), 'no place for the tensor encoder.7.bias'),
+        (lambda d: d.replace(b'catmull_rom', b'catmull_rum'), 'unknown rife.output_filter'),
+    ],
+)
+def test_refuses_a_broken_file(library, small_model, tmp_path, change, message):
+    with pytest.raises(RuntimeError, match=message):
+        library.open(broken(small_model, tmp_path, change), VIDEO)
+
+
+def test_refuses_weights_that_do_not_fit_the_description(library, tmp_path):
+    tensors = layers(random_state((32, 16), 2))
+    tensors['block.1.res.0.weight'] = tensors['block.1.res.0.weight'][:, :-1]
+    write(tmp_path / 'm.gguf', tensors, 'wrong', [4, 2])
+    with pytest.raises(RuntimeError, match='block.1.res.0.weight is 16 x 15 x 3 x 3, the network needs 16 x 16 x 3 x 3'):
+        library.open(tmp_path / 'm.gguf', VIDEO)
+
+
+def test_names_a_missing_file(library, tmp_path):
+    with pytest.raises(RuntimeError, match='none.gguf: cannot open it'):
+        library.open(tmp_path / 'none.gguf', VIDEO)
+
+
+def test_holds_every_released_weight(release, tmp_path):
+    """Values that went through fp16 and `beta` once, read back from the file."""
+    state = torch.load(release / 'flownet.pkl', map_location='cpu', weights_only=True)
+    path = tmp_path / 'm.gguf'
+    write(path, layers(state), 'release', [32, 16, 8, 4, 1])
+    read = {t.name: t.data.reshape(t.shape.tolist()[::-1]) for t in gguf.GGUFReader(path).tensors}
+    used = [k for k in state if not k.startswith(('module.teacher', 'module.caltime')) and not k.endswith('beta')]
+    assert len(read) == len(used)
+    np.testing.assert_array_equal(read['block.2.last.weight'], state['module.block2.lastconv.0.weight'].half().numpy())
+    w, beta = (state[f'module.block4.convblock.3.{n}'] for n in ('conv.weight', 'beta'))
+    np.testing.assert_array_equal(read['block.4.res.3.weight'], (w * beta.view(-1, 1, 1, 1)).half().numpy())
+
+
+def test_reference_equals_the_release(release, tmp_path, monkeypatch):
+    """The network that the kernels are checked against is the published one: same picture from the same weights."""
+    clone = os.environ.get('PRACTICAL_RIFE') or pytest.skip('PRACTICAL_RIFE is not set')
+    monkeypatch.setitem(sys.modules, 'model', type(sys)('model'))
+    for name, file in (('model.warplayer', f'{clone}/model/warplayer.py'), ('ifnet', release / 'IFNet_HDv3.py')):
+        spec = importlib.util.spec_from_file_location(name, file)
+        module = importlib.util.module_from_spec(spec)
+        monkeypatch.setitem(sys.modules, name, module)
+        spec.loader.exec_module(module)
+        module.device = torch.device('cpu')
+
+    state = torch.load(release / 'flownet.pkl', map_location='cpu', weights_only=True)
+    net = module.IFNet()
+    net.load_state_dict({k.removeprefix('module.'): v for k, v in state.items() if not k.startswith(('module.teacher', 'module.caltime'))})
+    path = tmp_path / 'm.gguf'
+    write(path, layers(state), 'release', [32, 16, 8, 4, 1], output_filter='bilinear')
+    g = torch.Generator().manual_seed(0)
+    base = torch.nn.functional.interpolate(torch.rand(1, 3, 17, 25, generator=g), size=(128, 256), mode='bicubic').clamp(0, 1)
+    a, b = base, base.roll((3, 5), (2, 3))
+    with torch.inference_mode():
+        expected = net(torch.cat((a, b), 1), 0.4, [32, 16, 8, 4, 1])[2][-1]
+    difference = (Reference(path)(a, b, 0.4) - expected).abs().max().item()
+    assert difference < 2e-3  # half a step of 8 bits; fp16 weights and beta folded into them

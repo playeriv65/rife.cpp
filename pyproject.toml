@@ -1,0 +1,42 @@
+# Python is used by the converter and the tests only.
+[project]
+name = "rife-cpp-tools"
+version = "0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["gguf>=0.17", "numpy>=2.3"]
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.14", "vapoursynth>=79"]
+cpu = ["torch==2.13.0"]
+cu130 = ["torch==2.13.0"]
+
+[tool.uv]
+package = false
+default-groups = ["dev", "cpu"]
+conflicts = [[{ group = "cpu" }, { group = "cu130" }]]
+environments = ["platform_machine == 'x86_64' or platform_machine == 'AMD64'"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", group = "cpu" }, { index = "pytorch-cu130", group = "cu130" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.format]
+quote-style = "single"

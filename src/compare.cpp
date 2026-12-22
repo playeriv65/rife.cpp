@@ -1,0 +1,74 @@
+// Cuts and repeated frames, measured on a small copy of the first plane.
+//
+// The copy has about 36 rows. Every 4 x 4 cells of one frame are searched in the other one, up to 4 cells away in every direction (120 pixels at 1080p). `cut` is
+// the difference that remains, relative to the difference between the cells and their mean: how well the other frame predicts them, compared to a
+// plain patch. The two directions are tried and the better one counts. On 216 cuts and 446 other places of web video (ClipShots, AutoShot: tools/check_cuts.py) the limit
+// 0.5 finds 95%; what it misses are cuts within one scene, where the background stays.
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+#include "rife.h"
+
+namespace {
+
+constexpr int kRows = 36, kBlock = 4, kReach = 4;
+
+struct Small {
+  int h, w;
+  std::vector<float> cells;  // mean, in 8-bit steps
+  float at(int y, int x) const { return cells[static_cast<size_t>(y) * w + x]; }
+};
+
+template <class Sample>
+Small shrink(const rife_video& v, const rife_frame& f) {
+  const int size = std::max(1, (std::min(v.width, v.height) + kRows / 2) / kRows);
+  Small s{v.height / size, v.width / size, {}};
+  s.cells.reserve(static_cast<size_t>(s.h) * s.w);
+  const float unit = 1.f / static_cast<float>(size * size << (v.bits - 8));
+  std::vector<uint32_t> sums(s.w);
+  for (int y = 0; y < s.h; ++y) {
+    std::fill(sums.begin(), sums.end(), 0);
+    for (int i = 0; i < size; ++i) {
+      const Sample* row = reinterpret_cast<const Sample*>(static_cast<const char*>(f.plane[0]) + (y * size + i) * f.stride[0]);
+      for (int x = 0; x < s.w; ++x) {
+        uint32_t sum = 0;
+        for (int j = 0; j < size; ++j) sum += row[x * size + j];
+        sums[x] += sum;
+      }
+    }
+    for (uint32_t sum : sums) s.cells.push_back(static_cast<float>(sum) * unit);
+  }
+  return s;
+}
+
+// How badly `from` predicts `to`
+float unpredicted(const Small& from, const Small& to) {
+  float remains = 0, plain = 0;
+  for (int y = 0; y + kBlock <= to.h; y += kBlock)
+    for (int x = 0; x + kBlock <= to.w; x += kBlock) {
+      float mean = 0, spread = 0, best = INFINITY;
+      for (int i = 0; i < kBlock * kBlock; ++i) mean += to.at(y + i / kBlock, x + i % kBlock) / (kBlock * kBlock);
+      for (int i = 0; i < kBlock * kBlock; ++i) spread += std::abs(to.at(y + i / kBlock, x + i % kBlock) - mean);
+      for (int v = std::max(y - kReach, 0); v <= std::min(y + kReach, from.h - kBlock); ++v)
+        for (int u = std::max(x - kReach, 0); u <= std::min(x + kReach, from.w - kBlock); ++u) {
+          float d = 0;
+          for (int i = 0; i < kBlock; ++i)
+            for (int j = 0; j < kBlock; ++j) d += std::abs(to.at(y + i, x + j) - from.at(v + i, u + j));
+          best = std::min(best, d);
+        }
+      remains += best, plain += spread + kBlock * kBlock;  // one step per cell is noise, and keeps an even picture from dividing by zero
+    }
+  return plain > 0 ? remains / plain : 0;
+}
+
+}  // namespace
+
+rife_change rife_compare(const rife_video* video, const rife_frame* a, const rife_frame* b) {
+  const auto shrunk = video->bits == 8 ? shrink<uint8_t> : shrink<uint16_t>;
+  const Small x = shrunk(*video, *a), y = shrunk(*video, *b);
+  rife_change c{std::min({unpredicted(x, y), unpredicted(y, x), 1.f}), 0};
+  for (size_t i = 0; i < x.cells.size(); ++i) c.brightest = std::max(c.brightest, std::abs(x.cells[i] - y.cells[i]));
+  return c;
+}

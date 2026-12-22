@@ -1,0 +1,35 @@
+// Model file: the description of a network and its weights (docs/model_file.md).
+#pragma once
+#include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
+
+struct Tensor {
+  std::vector<int> shape;
+  const uint16_t* data = nullptr;  // fp16
+};
+
+struct Block {
+  int scale;                   // it works on a grid of 1 / scale of the picture, its layers on a quarter of that
+  int entry, width;            // channels after its first convolution and from the second one on
+  std::vector<int> dilations;  // of its ResConvs
+};
+
+struct Model {
+  explicit Model(const std::string& path);
+  Model(Model&&) = default;
+
+  std::string name;
+  int channels;  // of a picture for the network: 1 (luma) or 3 (R, G, B)
+  bool cubic;    // the output samples the frames with Catmull-Rom, else bilinearly
+  std::vector<Block> blocks;
+  std::vector<int> exits;  // the last block of every exit, fastest first
+
+  int padding() const;  // width and height of the network's picture are multiples of this
+  const Tensor& operator[](const std::string& name) const { return tensors_.at(name); }
+
+ private:
+  std::vector<char> file_;
+  std::map<std::string, Tensor> tensors_;
+};

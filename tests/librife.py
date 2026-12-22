@@ -1,0 +1,100 @@
+"""The C interface through ctypes, with numpy planes."""
+
+import ctypes as c
+
+import numpy as np
+
+
+class Video(c.Structure):
+    _fields_ = [(n, c.c_int) for n in ('width', 'height', 'bits', 'subsample_x', 'subsample_y')]
+
+    def shapes(self):
+        """Rows and columns of the planes."""
+        half = (self.height + self.subsample_y >> self.subsample_y, self.width + self.subsample_x >> self.subsample_x)
+        return (self.height, self.width), half, half
+
+    @property
+    def dtype(self):
+        return np.uint8 if self.bits == 8 else np.uint16
+
+
+class Frame(c.Structure):
+    _fields_ = [
+        ('id', c.c_uint64),
+        ('plane', c.c_void_p * 3),
+        ('stride', c.c_ssize_t * 3),
+        ('matrix', c.c_int),
+        ('full_range', c.c_int),
+        ('chroma_location', c.c_int),
+    ]
+
+
+class Output(c.Structure):
+    _fields_ = [('plane', c.c_void_p * 3), ('stride', c.c_ssize_t * 3)]
+
+
+class Options(c.Structure):
+    _fields_ = [('model', c.c_char_p), ('gpu', c.c_int), ('network_height', c.c_int), ('cache', c.c_char_p)]
+
+
+class Change(c.Structure):
+    _fields_ = [('cut', c.c_float), ('brightest', c.c_float)]
+
+
+def frame(planes, id=0, matrix=1, full_range=0, chroma_location=0):
+    """The planes are referenced, not copied: keep them."""
+    planes = [planes] * 3 if isinstance(planes, np.ndarray) else planes
+    pointers, strides = (c.c_void_p * 3)(*(p.ctypes.data for p in planes)), (c.c_ssize_t * 3)(*(p.strides[0] for p in planes))
+    return Frame(id, pointers, strides, matrix, full_range, chroma_location)
+
+
+class Library:
+    def __init__(self, path):
+        lib = self.lib = c.CDLL(str(path))
+        lib.rife_open.restype = c.c_void_p
+        lib.rife_error.restype = lib.rife_gpu_name.restype = lib.rife_version.restype = c.c_char_p
+        lib.rife_compare.restype = Change
+        lib.rife_pick_exit.argtypes = [c.c_void_p, c.c_double]
+        lib.rife_exits.argtypes = lib.rife_close.argtypes = [c.c_void_p]
+        lib.rife_interpolate.argtypes = [c.c_void_p, c.POINTER(Frame), c.POINTER(Frame), c.c_float, c.c_int, c.POINTER(Output)]
+
+    def error(self):
+        return self.lib.rife_error().decode()
+
+    def gpus(self):
+        return [self.lib.rife_gpu_name(i).decode() for i in range(self.lib.rife_gpu_count())]
+
+    def compare(self, video, a, b):
+        return self.lib.rife_compare(c.byref(video), c.byref(a), c.byref(b))
+
+    def open(self, model, video, gpu=0, network_height=0, cache=None):
+        return Network(self, Options(str(model).encode(), gpu, network_height, cache and str(cache).encode()), video)
+
+
+class Network:
+    def __init__(self, library, options, video):
+        self.library, self.lib, self.video = library, library.lib, video
+        self.handle = self.lib.rife_open(c.byref(options), c.byref(video))
+        if not self.handle:
+            raise RuntimeError(library.error())
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.lib.rife_close(self.handle)
+        self.handle = None
+
+    def exits(self):
+        return self.lib.rife_exits(self.handle)
+
+    def pick_exit(self, milliseconds):
+        return self.lib.rife_pick_exit(self.handle, milliseconds)
+
+    def interpolate(self, a, b, t=0.5, exit=None):
+        out = [np.zeros(s, self.video.dtype) for s in self.video.shapes()]
+        target = Output((c.c_void_p * 3)(*(p.ctypes.data for p in out)), (c.c_ssize_t * 3)(*(p.strides[0] for p in out)))
+        exit = self.exits() - 1 if exit is None else exit
+        if self.lib.rife_interpolate(self.handle, c.byref(a), c.byref(b), t, exit, c.byref(target)):
+            raise RuntimeError(self.library.error())
+        return out

@@ -1,8 +1,8 @@
 # Plan of rife.cpp 0.1
 
 One library that computes the frames between two video frames with RIFE, on any GPU with Vulkan. First use: real-time playback in mpv through VapourSynth,
-as mpv-lazy users do it. Weights: Practical-RIFE 4.25.lite (MIT). Claim: the picture of the PyTorch release, several times faster than ncnn, a download of a few
-megabytes instead of the 2.7 GB TensorRT package, and no engine build of 1 to 10 minutes for every new resolution.
+as mpv-lazy users do it. Weights: Practical-RIFE 4.25.lite (MIT). Claim: sharper than the original and several times faster than ncnn, a download of a few megabytes instead of the 2.7 GB TensorRT package, and no engine build of 1 to 10 minutes for every new resolution. The network is computed exactly as in PyTorch; only the last step, sampling the two frames
+along the flow, uses Catmull-Rom instead of the original's bilinear filter. The filter is a field of the model file; the value `bilinear` serves the test against PyTorch.
 
 ## What the users of the existing tools ask for
 
@@ -27,7 +27,8 @@ mpv destroys and rebuilds the whole VapourSynth script at every seek, so the plu
 
 0.1: C interface, model file and converter, Vulkan engine (NVIDIA, AMD, Intel), VapourSynth plugin, script for mpv-lazy, command line program for y4m, Linux and Windows.
 0.2: our own network with several exits chosen per frame; zero-copy frames (below); Android.
-Left out: CPU and other backends, training, scaling up, Python binding, image files (ffmpeg reads and writes them), a graphical program, smoothing over repeated frames in animation.
+Then: WebGPU as the second backend, in the browser through WebAssembly (below).
+Left out: a CPU backend, training, scaling up, Python binding, image files (ffmpeg reads and writes them), a graphical program, smoothing over repeated frames in animation.
 
 ## C interface (`include/rife.h`)
 
@@ -36,6 +37,10 @@ may be called from several threads, which overlaps copying and computing. A fram
 pairs, several t per pair and overlapping calls encode every frame once. `rife_pick_exit(r, milliseconds)` names the best exit that has kept to that time.
 `rife_compare(video, a, b)` tells cuts and repeated frames. Errors: null or non-zero, text in `rife_error()`. Model file, exit, t and network height are arguments; nothing in
 the interface knows how many blocks a network has.
+
+Animation drawn on twos and threes shows every picture two or three times; to move smoothly it needs the pair (first showing of one picture, first showing of the next) and t from
+their time stamps, for all output frames between them. The interface already takes any two frames and any t, and `rife_compare` finds the repeats. What is missing is the choice of pair in the
+plugin and the program, which have the time stamps (`src/timeline.h`), with a look-ahead of the longest run. It changes shown frames, so it will be an option.
 
 ## Model file
 
@@ -68,4 +73,21 @@ mpv no longer takes frame-rate filters of its own: AMD's was merged in 2025-12 a
 `fruc_vulkan`, which runs in mpv on Vulkan-decoded frames (`--hwdec=vulkan --vf=fruc_vulkan`). So the native way is an FFmpeg filter `rife_vulkan` that calls this library with FFmpeg's device and
 images; mpv then needs no change except the features our kernels require on its device. In our interface that is one more function to open on an existing `VkDevice` and one more to interpolate between
 `VkImage`s with timeline semaphores. Gain by the same estimate: 10 to 15 ms per output frame at 4K 10 bit, most of the CPU load; 2 ms at 1080p. Our part is small, acceptance by FFmpeg is slow
-and uncertain: its configure treats Apache-2.0 libraries as version 3 only (as mbedTLS). VapourSynth has had GPU frames since R80 (Vulkan 1.4), but mpv's filter does not use them and its device lacks cooperative matrices.
+and uncertain: its configure treats Apache-2.0 libraries as version 3 only (as mbedTLS), so FFmpeg needs `--enable-version3`; most Windows builds have it. VapourSynth has had GPU frames since R80 (Vulkan 1.4), but mpv's filter does not use them and its device lacks cooperative matrices.
+
+## WebGPU and WebAssembly
+
+First use: a web page that takes an mp4 and returns it with 60 fps, computed in the browser (WebCodecs decodes and encodes), nothing to install. Later a browser extension and a JavaScript package.
+
+Library: `src/engine.h` is the only border to a GPU API. Model file, packing of the weights, cuts, time stamps and the choice of the exit stay free of Vulkan types and compile to WebAssembly; WebGPU is a second
+implementation of that one class, chosen at build time. No registry of backends.
+
+C interface: nothing may block in a browser, so results come later. Changes, all of them additions:
+- `rife_submit(r, a, b, t, exit, out, done, user)` returns at once and calls `done(user, error)`; the frames' memory must stay until then. `rife_interpolate` stays for native programs as submit and wait. In the
+  browser `rife_open` has the same twin, because devices and pipelines are created asynchronously there.
+- the model from memory (`model_data`, `model_size`) beside the path;
+- frames that are already on the GPU: the same function as for Vulkan images, with WebGPU textures, so that a `VideoFrame` comes in and goes to canvas or encoder without a copy through WebAssembly memory.
+
+What the kernels need for it: one source for SPIR-V and WGSL; a path in plain arithmetic, without cooperative matrices (it also serves Vulkan devices that lack them); at most 8 storage buffers and 4 storage textures per
+kernel; arguments in a uniform buffer where push constants do not exist; 16 KB of group memory; Catmull-Rom from bilinear samples, not from a filter extension; results of the 8 and 16 bit planes written to buffers, as WebGPU
+has no storage textures of those formats; `shader-f16` as a requirement, refused with a message otherwise.

@@ -1,0 +1,351 @@
+// VapourSynth plugin: core.rifecpp.RIFE(clip, ...), see vapoursynth/README.md
+#include <VSHelper4.h>
+#include <VapourSynth4.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <climits>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <tuple>
+#include <vector>
+
+#include "../src/timeline.h"
+#include "rife.h"
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+namespace {
+
+// A player destroys the script and runs it again at every seek (mpv: vf_vapoursynth_reset). The network of the last filter is kept for a while and
+// handed to the next one, if that asks for the same.
+class Network {
+ public:
+  using Key = std::tuple<std::string, int, int, int, int, int, int, int>;
+
+  static std::unique_ptr<Network> open(const rife_options& o, const rife_video& v) {
+    const Key key{o.model, o.gpu, o.network_height, v.width, v.height, v.bits, v.subsample_x, v.subsample_y};
+    Kept& kept = Network::kept();
+    const std::lock_guard<std::mutex> lock(kept.mutex);
+    if (kept.network && kept.network->key_ == key) return std::move(kept.network);
+    kept.network.reset();  // its memory may be needed now
+    rife* r = rife_open(&o, &v);
+    if (!r) throw std::runtime_error(rife_error());
+    return std::unique_ptr<Network>(new Network(key, r));
+  }
+
+  static void keep(std::unique_ptr<Network> network) {
+    Kept& kept = Network::kept();
+    const std::lock_guard<std::mutex> lock(kept.mutex);
+    kept.network = std::move(network);
+    kept.until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    if (!kept.watched) kept.watched = true, std::thread(watch).detach();
+  }
+
+  ~Network() { rife_close(r_); }
+  rife* get() const { return r_; }
+
+ private:
+  struct Kept {
+    std::mutex mutex;
+    std::unique_ptr<Network> network;
+    std::chrono::steady_clock::time_point until;
+    bool watched = false;
+  };
+  // Never destroyed: the driver may be gone when a process destroys its static objects
+  static Kept& kept() {
+    static Kept* k = new Kept;
+    return *k;
+  }
+  static void watch() {
+    Kept& kept = Network::kept();
+    std::unique_lock<std::mutex> lock(kept.mutex);
+    while (kept.network && std::chrono::steady_clock::now() < kept.until) {
+      const auto until = kept.until;
+      lock.unlock();
+      std::this_thread::sleep_until(until);
+      lock.lock();
+    }
+    kept.network.reset();
+    kept.watched = false;
+  }
+
+  Network(Key key, rife* r) : key_(std::move(key)), r_(r) {}
+  Key key_;
+  rife* r_;
+};
+
+// Start times of the source frames of a clip whose rate is not constant, from the durations read so far
+class Times {
+ public:
+  void add(int64_t frame, double seconds) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    if (frame == static_cast<int64_t>(start_.size()) - 1) start_.push_back(start_.back() + seconds);
+  }
+  // The next frame whose duration is needed
+  int64_t next() const {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    return static_cast<int64_t>(start_.size()) - 1;
+  }
+  std::optional<Position> at(double seconds) const {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    if (seconds >= start_.back()) return std::nullopt;
+    const int64_t k = std::upper_bound(start_.begin(), start_.end(), seconds) - start_.begin() - 1;
+    const double t = (seconds - start_[k]) / (start_[k + 1] - start_[k]);
+    constexpr double kNear = 1e-3;  // durations are rounded, and nobody sees 40 microseconds
+    return t < kNear ? Position{k, 0} : t > 1 - kNear ? Position{k + 1, 0} : Position{k, t};
+  }
+
+ private:
+  mutable std::mutex mutex_;
+  std::vector<double> start_{0};
+};
+
+struct Filter {
+  VSNode* node = nullptr;
+  VSVideoInfo in, out;
+  rife_video video;
+  std::unique_ptr<Network> network;
+  uint64_t ids;                   // of the first source frame
+  Step step{1, 2};                // source frames per output frame, unless by_time
+  bool target = false;            // the output rate is given, not the factor
+  bool by_time = false;           // and the source rate is not constant
+  Times times;                    // for by_time
+  double cut, same;               // limits for rife_compare
+  double realtime;                // share of the playing time that the GPU may use, 0: always the best exit
+};
+
+struct Request {
+  std::optional<Position> at;
+  int64_t reading = 0;  // the source frame whose duration is awaited
+};
+
+struct Duration {
+  int64_t num, den;
+};
+
+Duration duration(const VSFrame* f, const VSVideoInfo& vi, const VSAPI* api) {
+  const VSMap* props = api->getFramePropertiesRO(f);
+  int none = 0;
+  Duration d{};
+  d.num = api->mapGetInt(props, "_DurationNum", 0, &none);
+  if (!none) d.den = api->mapGetInt(props, "_DurationDen", 0, &none);
+  if (none || d.num < 0 || d.den <= 0) d = {vi.fpsDen, vi.fpsNum};
+  if (!d.den) throw std::runtime_error("RIFE: a frame has no duration and the clip no frame rate");
+  return d;
+}
+
+int property(const VSMap* props, const char* name, int otherwise, const VSAPI* api) {
+  int none = 0;
+  const int64_t v = api->mapGetInt(props, name, 0, &none);
+  return none ? otherwise : static_cast<int>(v);
+}
+
+rife_frame picture(const VSFrame* f, uint64_t id, const VSAPI* api) {
+  const VSMap* props = api->getFramePropertiesRO(f);
+  const bool rgb = api->getVideoFrameFormat(f)->colorFamily == cfRGB;
+  rife_frame p{};
+  p.id = id;
+  for (int i = 0; i < 3; ++i) p.plane[i] = api->getReadPtr(f, i), p.stride[i] = api->getStride(f, i);
+  constexpr int kUnknown = 2;
+  p.matrix = rgb ? 0 : property(props, "_Matrix", property(props, "_ColorSpace", kUnknown, api), api);  // mpv writes the older _ColorSpace
+  if (p.matrix == kUnknown) p.matrix = api->getFrameHeight(f, 0) > 576 ? 1 : 6;
+  const int limited = property(props, "_ColorRange", rgb ? 0 : 1, api);
+  p.full_range = property(props, "_Range", !limited, api);
+  p.chroma_location = property(props, "_ChromaLocation", 0, api);
+  return p;
+}
+
+void request(const Filter& d, Request& r, int n, VSFrameContext* ctx, const VSAPI* api) {
+  if (d.by_time) r.at = d.times.at(static_cast<double>(n) * static_cast<double>(d.out.fpsDen) / static_cast<double>(d.out.fpsNum));
+  else r.at = d.step.at(n);
+  if (!r.at) {
+    r.reading = d.times.next();
+    api->requestFrameFilter(static_cast<int>(r.reading), d.node, ctx);
+    return;
+  }
+  if (r.at->frame >= d.in.numFrames - 1) r.at = Position{d.in.numFrames - 1, 0};
+  // The next frame only if it is used: at the end of a file a player has none, and would lose this one too
+  if (r.at->t > 0) api->requestFrameFilter(static_cast<int>(r.at->frame + 1), d.node, ctx);
+  api->requestFrameFilter(static_cast<int>(r.at->frame), d.node, ctx);
+}
+
+struct FreeFrame {
+  const VSAPI* api;
+  void operator()(const VSFrame* f) const { api->freeFrame(f); }
+};
+using Frame = std::unique_ptr<const VSFrame, FreeFrame>;
+
+int pick_exit(const Filter& d, const Duration& shown) {
+  if (!d.realtime) return rife_exits(d.network->get()) - 1;
+  double ms = 1e3 * d.realtime * static_cast<double>(shown.num) / static_cast<double>(shown.den);
+  if (!d.by_time) ms *= static_cast<double>(d.step.den) / static_cast<double>(d.step.den - 1);  // one of step.den output frames is a source frame
+  return rife_pick_exit(d.network->get(), ms);
+}
+
+const VSFrame* make(const Filter& d, const Position& at, VSFrameContext* ctx, VSCore* core, const VSAPI* api) {
+  const auto get = [&](int64_t n) { return Frame(api->getFrameFilter(static_cast<int>(n), d.node, ctx), FreeFrame{api}); };
+  const Frame a = get(at.frame), b = at.t > 0 ? get(at.frame + 1) : Frame(nullptr, FreeFrame{api});
+
+  Duration shown{d.out.fpsDen, d.out.fpsNum};
+  if (!d.target) {  // the output frame covers step source frames from `at` on
+    shown = duration(a.get(), d.in, api);
+    const int64_t from = static_cast<int64_t>(at.t * static_cast<double>(d.step.den) + 0.5), beyond = from + d.step.num - d.step.den;
+    vsh::muldivRational(&shown.num, &shown.den, d.step.num - std::max<int64_t>(beyond, 0), d.step.den);
+    if (beyond > 0) {
+      Duration more = duration(b.get(), d.in, api);
+      vsh::muldivRational(&more.num, &more.den, beyond, d.step.den);
+      vsh::addRational(&shown.num, &shown.den, more.num, more.den);
+    }
+  }
+
+  VSFrame* out = nullptr;
+  if (b) {
+    const rife_frame pa = picture(a.get(), d.ids + at.frame, api), pb = picture(b.get(), d.ids + at.frame + 1, api);
+    const rife_change change = rife_compare(&d.video, &pa, &pb);
+    if (change.cut <= d.cut && change.brightest >= d.same) {
+      out = api->newVideoFrame(&d.out.format, d.out.width, d.out.height, a.get(), core);
+      rife_output po{};
+      for (int i = 0; i < 3; ++i) po.plane[i] = api->getWritePtr(out, i), po.stride[i] = api->getStride(out, i);
+      if (rife_interpolate(d.network->get(), &pa, &pb, static_cast<float>(at.t), pick_exit(d, shown), &po)) {
+        api->freeFrame(out);
+        throw std::runtime_error(std::string("RIFE: ") + rife_error());
+      }
+    }
+  }
+  if (!out) out = api->copyFrame(a.get(), core);
+  VSMap* props = api->getFramePropertiesRW(out);
+  api->mapSetInt(props, "_DurationNum", shown.num, maReplace);
+  api->mapSetInt(props, "_DurationDen", shown.den, maReplace);
+  return out;
+}
+
+const VSFrame* VS_CC get_frame(int n, int reason, void* instance, void** frame_data, VSFrameContext* ctx, VSCore* core, const VSAPI* api) {
+  Filter& d = *static_cast<Filter*>(instance);
+  Request*& r = reinterpret_cast<Request*&>(*frame_data);
+  const VSFrame* out = nullptr;
+  try {
+    if (reason == arInitial) {
+      r = new Request;
+      request(d, *r, n, ctx, api);
+      return nullptr;
+    }
+    if (reason == arAllFramesReady) {
+      if (!r->at) {
+        const Frame f(api->getFrameFilter(static_cast<int>(r->reading), d.node, ctx), FreeFrame{api});
+        const Duration t = duration(f.get(), d.in, api);
+        d.times.add(r->reading, static_cast<double>(t.num) / static_cast<double>(t.den));
+        request(d, *r, n, ctx, api);
+        return nullptr;
+      }
+      out = make(d, *r->at, ctx, core, api);
+    }
+  } catch (const std::exception& e) {
+    api->setFilterError(e.what(), ctx);
+  }
+  delete r;
+  r = nullptr;
+  return out;
+}
+
+void VS_CC free_filter(void* instance, VSCore*, const VSAPI* api) {
+  Filter* d = static_cast<Filter*>(instance);
+  Network::keep(std::move(d->network));
+  api->freeNode(d->node);
+  delete d;
+}
+
+std::string beside_plugin(const char* file, VSCore* core, const VSAPI* api) {
+  const std::string plugin = api->getPluginPath(api->getPluginByNamespace("rifecpp", core));
+  return plugin.substr(0, plugin.find_last_of("/\\") + 1) + file;
+}
+
+void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const VSAPI* api) {
+  auto d = std::make_unique<Filter>();
+  try {
+    const auto integer = [&](const char* name, int64_t otherwise) {
+      int none = 0;
+      const int64_t v = api->mapGetInt(args, name, 0, &none);
+      return none ? otherwise : v;
+    };
+    const auto real = [&](const char* name, double otherwise) {
+      int none = 0;
+      const double v = api->mapGetFloat(args, name, 0, &none);
+      return none ? otherwise : v;
+    };
+    d->node = api->mapGetNode(args, "clip", 0, nullptr);
+    d->in = d->out = *api->getVideoInfo(d->node);
+    const VSVideoFormat& f = d->in.format;
+    if (!vsh::isConstantVideoFormat(&d->in)) throw std::runtime_error("the format of the clip must not change");
+    if ((f.colorFamily != cfYUV && f.colorFamily != cfRGB) || f.sampleType != stInteger || f.bitsPerSample > 16 || f.subSamplingW > 1 || f.subSamplingH > 1)
+      throw std::runtime_error("the clip must be YUV 4:2:0, 4:2:2, 4:4:4 or RGB with 8 to 16 bit integers");
+    d->video = {d->in.width, d->in.height, f.bitsPerSample, f.subSamplingW, f.subSamplingH};
+
+    const int64_t factor_num = integer("factor_num", 2), factor_den = integer("factor_den", 1), fps_num = integer("fps_num", 0), fps_den = integer("fps_den", 1);
+    d->target = fps_num != 0;
+    if (d->target) {
+      if (fps_num < 0 || fps_den < 1) throw std::runtime_error("fps_num / fps_den is not a frame rate");
+      d->by_time = !d->in.fpsNum;
+      if (!d->by_time) d->step = Step(d->in.fpsNum * fps_den, d->in.fpsDen * fps_num);
+      else if (d->in.numFrames < INT_MAX / 16)  // a player's clip has no end
+        throw std::runtime_error("the clip has a variable frame rate, so its number of output frames is unknown: give a factor instead of fps_num");
+      d->out.fpsNum = fps_num, d->out.fpsDen = fps_den;
+      vsh::reduceRational(&d->out.fpsNum, &d->out.fpsDen);
+    } else {
+      if (factor_num < 1 || factor_den < 1) throw std::runtime_error("factor_num / factor_den is not a factor");
+      d->step = Step(factor_den, factor_num);
+      if (d->in.fpsNum) vsh::muldivRational(&d->out.fpsNum, &d->out.fpsDen, factor_num, factor_den);
+    }
+    if (!d->by_time && d->step.num >= d->step.den) throw std::runtime_error("the output needs a higher frame rate than the clip");
+    d->out.numFrames = d->by_time ? INT_MAX : static_cast<int>(std::min<int64_t>(d->step.frames(d->in.numFrames), INT_MAX));
+
+    d->cut = real("cut", 0.5), d->same = real("same", 0.5), d->realtime = real("realtime", 0);
+    if (d->realtime < 0) throw std::runtime_error("realtime is a share of the playing time, 0 to 1");
+    int none = 0;
+    const char* path = api->mapGetData(args, "model_path", 0, &none);
+    const std::string model = none ? beside_plugin("rife-v4.25-lite.gguf", core, api) : path;
+    const rife_options options{model.c_str(), static_cast<int>(integer("gpu_id", 0)), static_cast<int>(integer("network_height", 0)), nullptr};
+    static std::atomic<uint64_t> filters{0};
+    d->ids = filters++ << 32;
+    d->network = Network::open(options, d->video);
+  } catch (const std::exception& e) {
+    api->mapSetError(result, (std::string("RIFE: ") + e.what()).c_str());
+    api->freeNode(d->node);
+    return;
+  }
+  const VSFilterDependency from[] = {{d->node, rpGeneral}};
+  Filter* filter = d.release();
+  api->createVideoFilter(result, "RIFE", &filter->out, get_frame, free_filter, fmParallel, from, 1, filter, core);
+}
+
+void VS_CC devices(const VSMap*, VSMap* result, void*, VSCore*, const VSAPI* api) {
+  const int n = rife_gpu_count();
+  if (n < 0) return api->mapSetError(result, rife_error());
+  for (int i = 0; i < n; ++i) api->mapSetData(result, "name", rife_gpu_name(i), -1, dtUtf8, maAppend);
+}
+
+// Network::kept() and its thread outlive the script, so the plugin must stay in memory when VapourSynth unloads it (elsewhere: linker flag nodelete)
+void stay_loaded() {
+#ifdef _WIN32
+  HMODULE self;
+  GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&stay_loaded), &self);
+#endif
+}
+
+}  // namespace
+
+VS_EXTERNAL_API(void) VapourSynthPluginInit2(VSPlugin* plugin, const VSPLUGINAPI* api) {
+  stay_loaded();
+  api->configPlugin("com.github.playeriv65.rifecpp", "rifecpp", "RIFE frame interpolation with Vulkan", VS_MAKE_VERSION(0, 1), VAPOURSYNTH_API_VERSION, 0, plugin);
+  api->registerFunction("RIFE",
+                        "clip:vnode;model_path:data:opt;factor_num:int:opt;factor_den:int:opt;fps_num:int:opt;fps_den:int:opt;network_height:int:opt;"
+                        "cut:float:opt;same:float:opt;realtime:float:opt;gpu_id:int:opt;",
+                        "clip:vnode;", create, nullptr, plugin);
+  api->registerFunction("Devices", "", "name:data[]:opt;", devices, nullptr, plugin);
+}

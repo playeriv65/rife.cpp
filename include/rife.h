@@ -1,0 +1,86 @@
+// rife.cpp: the frames between two video frames, computed by the network RIFE on a GPU with Vulkan.
+//
+// A function that fails returns NULL or a non-zero value; rife_error() has the reason. Strings are UTF-8.
+#ifndef RIFE_H
+#define RIFE_H
+#include <stddef.h>
+#include <stdint.h>
+
+#if !defined(RIFE_SHARED)
+#define RIFE_API
+#elif defined(_WIN32)
+#ifdef RIFE_BUILD
+#define RIFE_API __declspec(dllexport)
+#else
+#define RIFE_API __declspec(dllimport)
+#endif
+#else
+#define RIFE_API __attribute__((visibility("default")))
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// What all frames of a video have in common. Three planes: Y, U, V or R, G, B.
+typedef struct rife_video {
+  int width, height;             // of the first plane, any size
+  int bits;                      // 8: one byte per sample; 9 to 16: the low bits of two bytes
+  int subsample_x, subsample_y;  // planes 1 and 2 have width >> subsample_x and height >> subsample_y, rounded up; 0 or 1
+} rife_video;
+
+// A frame in the caller's memory, which must stay unchanged during the call it is given to.
+typedef struct rife_frame {
+  uint64_t id;  // the same number means the same picture: it is copied and encoded once and kept for the next calls
+  const void* plane[3];
+  ptrdiff_t stride[3];  // bytes from row to row
+  int matrix;           // ITU-T H.273: 0 RGB, 1 BT.709, 5 and 6 BT.601, 9 BT.2020
+  int full_range;
+  int chroma_location;  // ITU-T H.273: 0 left, 1 centre, 2 top left, 3 top, 4 bottom left, 5 bottom
+} rife_frame;
+
+typedef struct rife_output {
+  void* plane[3];
+  ptrdiff_t stride[3];
+} rife_output;
+
+typedef struct rife_options {
+  const char* model;   // file made by tools/convert.py
+  int gpu;             // 0 to rife_gpu_count() - 1
+  int network_height;  // rows of the picture that the network sees; 0: those of the video. The output always has the size of the video
+  const char* cache;   // directory for the compiled kernels, which makes the next start fast; NULL: the user's cache directory
+} rife_options;
+
+// One network on one GPU for one kind of video
+typedef struct rife rife;
+
+RIFE_API rife* rife_open(const rife_options* options, const rife_video* video);
+RIFE_API void rife_close(rife* r);
+
+// The frame at time t between frame a (t = 0) and frame b (t = 1), written to `out` when the call returns. The two frames need not be neighbours. Exits
+// are places where the network can stop, 0 is the fastest and rife_exits() - 1 the best one.
+//
+// May be called from several threads at once; the calls then overlap their copying and computing.
+RIFE_API int rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int exit, const rife_output* out);
+
+RIFE_API int rife_exits(const rife* r);
+// The best exit whose calls have lately taken at most this long on the GPU, copies included; 0 if none has
+RIFE_API int rife_pick_exit(const rife* r, double milliseconds);
+
+// How different two frames are, from their first plane; takes a fraction of a millisecond.
+typedef struct rife_change {
+  float cut;        // 0: b follows from a by small movements; 1: nothing of a helps to predict b. Above about 0.5 they are different scenes
+  float brightest;  // largest change of the mean brightness of a small area, in 8-bit steps. Below about 0.5 they are the same picture
+} rife_change;
+RIFE_API rife_change rife_compare(const rife_video* video, const rife_frame* a, const rife_frame* b);
+
+RIFE_API int rife_gpu_count(void);  // negative: no Vulkan, see rife_error()
+RIFE_API const char* rife_gpu_name(int gpu);
+
+RIFE_API const char* rife_error(void);  // of the last call that failed in this thread
+RIFE_API const char* rife_version(void);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
