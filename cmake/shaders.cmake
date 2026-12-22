@@ -39,11 +39,11 @@ if(failed OR NOT found MATCHES "${RIFE_SLANG_VERSION}")
   message(FATAL_ERROR "${RIFE_SLANGC} is not Slang ${RIFE_SLANG_VERSION}: ${found}")
 endif()
 
-# rife_shaders(<target> <directory> <function> [<define> ...]): the kernels that <directory>/kernels.txt names, compiled with the defines, as the result
-# of <function>, a map from their names, in the target
-function(rife_shaders target source function)
+# rife_kernels(<target> <directory> <function> [<define> ...]): an object library with the kernels that <directory>/kernels.txt names, compiled with the
+# defines, as the result of <function>, a map from their names
+function(rife_kernels target source function)
   set(engine ${PROJECT_SOURCE_DIR}/src/engine)
-  set(out ${CMAKE_CURRENT_BINARY_DIR}/${target}_shaders)
+  set(out ${CMAKE_CURRENT_BINARY_DIR}/${target})
   file(MAKE_DIRECTORY ${out})
   file(GLOB sources CONFIGURE_DEPENDS ${engine}/shaders/*.slang ${engine}/shaders/*.h ${source}/*.slang)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${source}/kernels.txt)
@@ -89,7 +89,7 @@ const std::map<std::string, Spirv>& @function@() {
   return all;
 }
 ]])
-  target_sources(${target} PRIVATE ${out}/kernels.cpp ${headers})
+  add_library(${target} OBJECT ${out}/kernels.cpp ${headers})
 endfunction()
 
 if(NOT RIFE_VULKAN_HEADERS)

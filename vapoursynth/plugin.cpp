@@ -87,9 +87,11 @@ class Network {
 // Start times of the source frames of a clip whose rate is not constant, from the durations read so far
 class Times {
  public:
-  void add(int64_t frame, double seconds) {
+  void add(int64_t frame, std::optional<double> seconds) {
     const std::lock_guard<std::mutex> lock(mutex_);
-    if (frame == static_cast<int64_t>(start_.size()) - 1) start_.push_back(start_.back() + seconds);
+    if (frame != static_cast<int64_t>(start_.size()) - 1) return;
+    if (!seconds && !frame) throw std::runtime_error("RIFE: the first frame has no duration and the clip no frame rate");
+    start_.push_back(start_.back() + (seconds ? *seconds : start_.back() - start_[start_.size() - 2]));
   }
   // The next frame whose duration is needed
   int64_t next() const {
@@ -131,17 +133,18 @@ struct Request {
 
 struct Duration {
   int64_t num, den;
+  double seconds() const { return static_cast<double>(num) / static_cast<double>(den); }
 };
 
-Duration duration(const VSFrame* f, const VSVideoInfo& vi, const VSAPI* api) {
+// Players do not know how long the last frame of a file is shown
+std::optional<Duration> duration(const VSFrame* f, const VSVideoInfo& vi, const VSAPI* api) {
   const VSMap* props = api->getFramePropertiesRO(f);
   int none = 0;
   Duration d{};
   d.num = api->mapGetInt(props, "_DurationNum", 0, &none);
   if (!none) d.den = api->mapGetInt(props, "_DurationDen", 0, &none);
   if (none || d.num < 0 || d.den <= 0) d = {vi.fpsDen, vi.fpsNum};
-  if (!d.den) throw std::runtime_error("RIFE: a frame has no duration and the clip no frame rate");
-  return d;
+  return d.den ? std::optional<Duration>(d) : std::nullopt;
 }
 
 int property(const VSMap* props, const char* name, int otherwise, const VSAPI* api) {
@@ -184,9 +187,9 @@ struct FreeFrame {
 };
 using Frame = std::unique_ptr<const VSFrame, FreeFrame>;
 
-int pick_level(const Filter& d, const Duration& shown) {
-  if (!d.realtime) return rife_levels(d.network->get()) - 1;
-  double ms = 1e3 * d.realtime * static_cast<double>(shown.num) / static_cast<double>(shown.den);
+int pick_level(const Filter& d, const std::optional<Duration>& shown) {
+  if (!d.realtime || !shown) return rife_levels(d.network->get()) - 1;
+  double ms = 1e3 * d.realtime * shown->seconds();
   if (!d.by_time) ms *= static_cast<double>(d.step.den) / static_cast<double>(d.step.den - 1);  // one of step.den output frames is a source frame
   return rife_pick_level(d.network->get(), ms);
 }
@@ -195,15 +198,16 @@ const VSFrame* make(const Filter& d, const Position& at, VSFrameContext* ctx, VS
   const auto get = [&](int64_t n) { return Frame(api->getFrameFilter(static_cast<int>(n), d.node, ctx), FreeFrame{api}); };
   const Frame a = get(at.frame), b = at.t > 0 ? get(at.frame + 1) : Frame(nullptr, FreeFrame{api});
 
-  Duration shown{d.out.fpsDen, d.out.fpsNum};
-  if (!d.target) {  // the output frame covers step source frames from `at` on
-    shown = duration(a.get(), d.in, api);
+  std::optional<Duration> shown = Duration{d.out.fpsDen, d.out.fpsNum};
+  if (!d.target) shown = duration(a.get(), d.in, api);
+  if (!d.target && shown) {  // the output frame covers step source frames from `at` on
+    const Duration first = *shown;
     const int64_t from = std::llround(at.t * static_cast<double>(d.step.den)), beyond = from + d.step.num - d.step.den;
-    vsh::muldivRational(&shown.num, &shown.den, d.step.num - std::max<int64_t>(beyond, 0), d.step.den);
+    vsh::muldivRational(&shown->num, &shown->den, d.step.num - std::max<int64_t>(beyond, 0), d.step.den);
     if (beyond > 0) {
-      Duration more = duration(b.get(), d.in, api);
+      Duration more = duration(b.get(), d.in, api).value_or(first);
       vsh::muldivRational(&more.num, &more.den, beyond, d.step.den);
-      vsh::addRational(&shown.num, &shown.den, more.num, more.den);
+      vsh::addRational(&shown->num, &shown->den, more.num, more.den);
     }
   }
 
@@ -223,8 +227,10 @@ const VSFrame* make(const Filter& d, const Position& at, VSFrameContext* ctx, VS
   }
   if (!out) out = api->copyFrame(a.get(), core);
   VSMap* props = api->getFramePropertiesRW(out);
-  api->mapSetInt(props, "_DurationNum", shown.num, maReplace);
-  api->mapSetInt(props, "_DurationDen", shown.den, maReplace);
+  if (shown) {
+    api->mapSetInt(props, "_DurationNum", shown->num, maReplace);
+    api->mapSetInt(props, "_DurationDen", shown->den, maReplace);
+  }
   return out;
 }
 
@@ -241,8 +247,8 @@ const VSFrame* VS_CC get_frame(int n, int reason, void* instance, void** frame_d
     if (reason == arAllFramesReady) {
       if (!r->at) {
         const Frame f(api->getFrameFilter(static_cast<int>(r->reading), d.node, ctx), FreeFrame{api});
-        const Duration t = duration(f.get(), d.in, api);
-        d.times.add(r->reading, static_cast<double>(t.num) / static_cast<double>(t.den));
+        const std::optional<Duration> t = duration(f.get(), d.in, api);
+        d.times.add(r->reading, t ? std::optional<double>(t->seconds()) : std::nullopt);
         request(d, *r, n, ctx, api);
         return nullptr;
       }

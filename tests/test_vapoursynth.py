@@ -123,6 +123,18 @@ def test_variable_rate_to_a_fixed_one(rife, log):
     assert computed(log) == expected
 
 
+def test_the_last_frame_of_a_player_has_no_duration(rife):
+    unknown = Fraction(-999999, 1000000)
+    clip = video(range(5), [FILM] * 4 + [unknown])
+    *frames, last = [rife(clip, factor_num=2).get_frame(n) for n in range(9)]
+    assert all(duration(f) == FILM / 2 for f in frames)
+    assert duration(last) == unknown
+    np.testing.assert_array_equal(np.asarray(last[0]), picture(4, 240, 320).astype(np.uint8))
+
+    clip = video(range(6), [FILM] * 4 + [unknown] * 2, length=ENDLESS)
+    assert duration(rife(clip, fps_num=60).get_frame(11)) == Fraction(1, 60)  # inside the frame of unknown length
+
+
 def test_cuts_and_repeated_frames_are_not_computed(rife, log):
     """Only steps between different pictures of one scene go to the network."""
     out = rife(video([0, 0, 1, 1, 2, 2, 100, 101]))

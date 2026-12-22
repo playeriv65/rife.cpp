@@ -10,21 +10,19 @@
 #include "device.h"
 #include "kernels.h"
 
-#define VK_FUNCTIONS(X)                                                                                                                                     \
-  X(DestroyDevice)                                                                                                                                          \
-  X(DeviceWaitIdle)                                                                                                                                         \
-  X(GetDeviceQueue)                                                                                                                                         \
-  X(CreateBuffer)                                                                                                                                           \
-  X(DestroyBuffer) X(GetBufferMemoryRequirements) X(GetBufferMemoryRequirements2) X(BindBufferMemory) X(AllocateMemory) X(FreeMemory) X(MapMemory)          \
-      X(CreateImage) X(DestroyImage) X(GetImageMemoryRequirements) X(GetImageMemoryRequirements2) X(GetImageSubresourceLayout) X(BindImageMemory)           \
-          X(CreateImageView) X(DestroyImageView) X(CreateSampler) X(DestroySampler) X(CreateDescriptorSetLayout) X(DestroyDescriptorSetLayout)              \
-              X(CreateDescriptorPool) X(DestroyDescriptorPool) X(AllocateDescriptorSets) X(UpdateDescriptorSets) X(CreatePipelineLayout)                    \
-                  X(DestroyPipelineLayout) X(CreateShaderModule) X(DestroyShaderModule) X(CreateComputePipelines) X(DestroyPipeline) X(CreatePipelineCache) \
-                      X(DestroyPipelineCache) X(GetPipelineCacheData) X(CreateCommandPool) X(DestroyCommandPool) X(AllocateCommandBuffers)                  \
-                          X(FreeCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer) X(CmdPipelineBarrier) X(CmdBindPipeline) X(CmdBindDescriptorSets) \
-                              X(CmdPushConstants) X(CmdDispatch) X(CmdCopyBuffer) X(CmdCopyBufferToImage) X(CmdCopyImageToBuffer) X(CmdFillBuffer)          \
-                                  X(CmdClearColorImage) X(CreateQueryPool) X(DestroyQueryPool) X(GetQueryPoolResults) X(CmdResetQueryPool)                  \
-                                      X(CmdWriteTimestamp) X(QueueSubmit) X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences)
+// clang-format off
+#define VK_FUNCTIONS(X) \
+  X(DestroyDevice) X(DeviceWaitIdle) X(GetDeviceQueue) X(CreateBuffer) X(DestroyBuffer) X(GetBufferMemoryRequirements) X(GetBufferMemoryRequirements2) \
+  X(BindBufferMemory) X(AllocateMemory) X(FreeMemory) X(MapMemory) X(CreateImage) X(DestroyImage) X(GetImageMemoryRequirements) \
+  X(GetImageMemoryRequirements2) X(GetImageSubresourceLayout) X(BindImageMemory) X(CreateImageView) X(DestroyImageView) X(CreateSampler) \
+  X(DestroySampler) X(CreateDescriptorSetLayout) X(DestroyDescriptorSetLayout) X(CreateDescriptorPool) X(DestroyDescriptorPool) \
+  X(AllocateDescriptorSets) X(UpdateDescriptorSets) X(CreatePipelineLayout) X(DestroyPipelineLayout) X(CreateShaderModule) X(DestroyShaderModule) \
+  X(CreateComputePipelines) X(DestroyPipeline) X(CreatePipelineCache) X(DestroyPipelineCache) X(GetPipelineCacheData) X(CreateCommandPool) \
+  X(DestroyCommandPool) X(AllocateCommandBuffers) X(FreeCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer) X(CmdPipelineBarrier) \
+  X(CmdBindPipeline) X(CmdBindDescriptorSets) X(CmdPushConstants) X(CmdDispatch) X(CmdCopyBuffer) X(CmdCopyBufferToImage) X(CmdCopyImageToBuffer) \
+  X(CmdFillBuffer) X(CmdClearColorImage) X(CreateQueryPool) X(DestroyQueryPool) X(GetQueryPoolResults) X(CmdResetQueryPool) X(CmdWriteTimestamp) \
+  X(QueueSubmit) X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences)
+// clang-format on
 
 struct Buf {
   VkBuffer b = VK_NULL_HANDLE;
