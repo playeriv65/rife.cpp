@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -24,6 +25,11 @@ if not GPU:
     LAVAPIPE = next((str(p) for p in found if p.name.startswith('lvp_icd') and p.is_file()), None)
     os.environ['VK_ICD_FILENAMES'] = os.environ['VK_DRIVER_FILES'] = LAVAPIPE or 'none'
     os.environ['CUDA_VISIBLE_DEVICES'] = ''
+    # CUDA opens every card to find out that it may use none: Practical-RIFE asks torch at its import, and ffmpeg tries NVENC
+    torch.cuda.is_available = lambda: False
+    no_cuda = tempfile.TemporaryDirectory()
+    (Path(no_cuda.name) / 'libcuda.so.1').touch()  # programs that a test starts find this file, which is no library
+    os.environ['LD_LIBRARY_PATH'] = os.pathsep.join(filter(None, (no_cuda.name, os.environ.get('LD_LIBRARY_PATH'))))
 
 if (ROOT / '.env').exists():
     for name, value in re.findall(r'^(\w+)=(.+)$', (ROOT / '.env').read_text(), re.M):
