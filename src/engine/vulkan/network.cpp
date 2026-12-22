@@ -414,8 +414,8 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
     const auto it = tilings.find(role);
     const int tiles = it == tilings.end() ? 0 : it->second.first;
     const bool fits = tiles && a.ntiles % tiles == 0 && (out || tiles != 3) && (mode != "flow" || tiles != 4);
-    nt = fits ? tiles : a.ntiles % 2 == 0 && waves >= 96 ? 2 : 1;
-    group = fits ? it->second.second : waves / nt >= 384 ? 4 : 1;
+    nt = fits ? tiles : a.ntiles % 2 == 0 && waves * 3 >= d.busy * 2 ? 2 : 1;
+    group = fits ? it->second.second : waves / nt * 3 >= d.busy * 8 ? 4 : 1;
   }
   const int target = !out ? 0 : out->parity ? 1 : out->copies ? 2 : out->pitch == in.pitch && !in.copies && !d.lane_is_row() ? 3 : 0;
   // constants that the 64-wide kernels do not use stay the same: every other set of values is one more pipeline, 3 s of compiling on a phone
