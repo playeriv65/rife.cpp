@@ -1,13 +1,16 @@
-// The matrix step C[M][N] += A[M][16] B[16][N] on fp16, held by one wave of LANES lanes. Two shapes, by the define M:
-//   64  C in fp16, 64 lanes, a lane holds a row of C: all N channels of its pixel (Adreno)
-//   16  C in fp32, 32 lanes. Which of the 256 sums a lane holds is the driver's choice. The host asks once (places.slang): bit i of `lane + LANES e` is
-//       bit (PLACES >> 4 i & 15) of `row N + column`; true for AMD and NVIDIA.
+// The matrix step C[M][N] += A[M][16] B[16][N] on fp16, held by one wave of LANES lanes. Shapes M x N, by the defines M and N (default: M):
+//   64 x 64  C in fp16, 64 lanes, a lane holds a row of C: all N channels of its pixel (Adreno)
+//   16 x 16  C in fp32, 32 lanes. Which of the sums a lane holds is the driver's choice. The host asks once (places.slang): bit i of `lane + LANES e` is
+//            bit (PLACES >> 4 i & 15) of `row N + column`; true for AMD and NVIDIA.
+//   8 x 8, 8 x 16  the same with N lanes (Intel: Arc A; Xe2 and Xe3)
 // EMULATE: the step written out, lane by lane, on GPUs without it (tests).
 #ifndef M
 #define M 16
 #endif
+#ifndef N
 #define N M
-static const int LANES = M == 64 ? 64 : 32, HELD = M * N / LANES;
+#endif
+static const int LANES = M == 64 ? 64 : M == 16 ? 32 : N, HELD = M * N / LANES;
 #if M == 64
 typedef half Sum;
 int place(int lane, int e) { return lane * N + e; }

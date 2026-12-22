@@ -55,12 +55,24 @@ half4 lrelu(half4 v) { return max(v, v * half(0.2)); }
 half4 unpack4(uint2 v) { return half4(bit_cast<half2>(v.x), bit_cast<half2>(v.y)); }
 uint4 pack8(half4 p, half4 q) { return uint4(bit_cast<uint>(p.xy), bit_cast<uint>(p.zw), bit_cast<uint>(q.xy), bit_cast<uint>(q.zw)); }
 
-// s += v * m, m[input channel][output channel]. Filters of the kernels that work per pixel are fp32 uniform buffers: on Adreno they sit in the constant
-// registers for the whole launch, about 450 vec4 of them. (Its driver reads uniform buffers with fp16 members wrongly and does not list them, and
-// unpacking pairs costs as much as the arithmetic.)
-[ForceInline] void mad4(inout half4 s, half4 v, float4 m[4]) {
-  s = fma(half4(v.x), half4(m[0]), s);
-  s = fma(half4(v.y), half4(m[1]), s);
-  s = fma(half4(v.z), half4(m[2]), s);
-  s = fma(half4(v.w), half4(m[3]), s);
+// Filters of the kernels that work per pixel are uniform buffers: values for 4 x 4 channels, [input channel][output channel], and the bias for 4 channels.
+//   fp32 on Adreno: there they sit in the constant registers for the whole launch, about 450 vec4 of them. (Its driver reads uniform buffers with fp16 members
+//   wrongly and does not list them, and unpacking pairs costs as much as the arithmetic.)
+//   PAIRS of fp16 on all others, which use them as they are; converting fp32 values would cost every lane more than the arithmetic
+#ifdef PAIRS
+typealias Quad = uint4[2];
+#define BIAS(n) uint4 b[((n) + 1) / 2]
+#define BIAS_AT(j) unpack4((j) % 2 == 0 ? k.b[(j) / 2].xy : k.b[(j) / 2].zw)
+[ForceInline] half4 column(Quad m, int i) { return unpack4(i % 2 == 0 ? m[i / 2].xy : m[i / 2].zw); }
+#else
+typealias Quad = float4[4];
+#define BIAS(n) float4 b[n]
+#define BIAS_AT(j) half4(k.b[j])
+[ForceInline] half4 column(Quad m, int i) { return half4(m[i]); }
+#endif
+[ForceInline] void mad4(inout half4 s, half4 v, Quad m) {  // s += v * m
+  s = fma(half4(v.x), column(m, 0), s);
+  s = fma(half4(v.y), column(m, 1), s);
+  s = fma(half4(v.z), column(m, 2), s);
+  s = fma(half4(v.w), column(m, 3), s);
 }

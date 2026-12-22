@@ -243,23 +243,28 @@ class Bench {
     }
   }
 
-  // Of every layer of the 16-wide matrix step: the time of its launches for every way to cut it
+  // Of every layer of the 16-wide matrix step, or of the plain kernels: the time of its launches for every way to cut it
   void tune() {
-    if (vk.d.whole_pixels() || !vk.d.matrix || vk.d.plain) return;
+    if (vk.d.lane_is_row() && !vk.d.plain) return;
     struct Layer {
       std::string tried;
       double least = 1e9;
       std::pair<int, int> best;
     };
     std::map<std::string, Layer> layers;
-    for (const int tiles : {1, 2, 3, 4})
-      for (const int waves : {1, 2, 4}) {
+    const std::vector<int> plain = {4, 8, 16, 32}, matrix = {1, 2, 3, 4};
+    for (const int tiles : vk.d.plain ? plain : matrix)
+      for (const int waves : vk.d.plain ? std::vector<int>{1} : std::vector<int>{1, 2, 4}) {
         Network::Tilings all;
         for (const Launch& l : new_frame_and_output(clip.blocks.front())) all[l.role] = {tiles, waves};
         net->cut(all);
         std::map<std::string, Program> cut;
-        for (const Launch& l : net->interpolate(0, 1, clip.time, clip.blocks.front(), 0))
-          if (l.kernel.name.rfind("conv_", 0) == 0 && l.kernel.constants[0] == waves * vk.d.lanes && l.kernel.constants[1] == tiles) cut[l.role].push_back(l);
+        for (const Launch& l : net->interpolate(0, 1, clip.time, clip.blocks.front(), 0)) {
+          const std::string& n = l.kernel.name;
+          if (vk.d.plain ? n.rfind("plain_", 0) == 0 && n.substr(n.rfind('_') + 1) == std::to_string(tiles) && n.find("last") == std::string::npos
+                         : n.rfind("conv_", 0) == 0 && l.kernel.constants[0] == waves * vk.d.lanes && l.kernel.constants[1] == tiles)
+            cut[l.role].push_back(l);
+        }
         for (const auto& [role, p] : cut) {
           // Between short submissions a laptop's GPU sleeps and wakes at a low clock: time what follows a few ms of the same work
           const auto samples = Sampled(clock, Timed::repeated(p, 10), 12).run();

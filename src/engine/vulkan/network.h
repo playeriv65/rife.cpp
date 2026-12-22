@@ -90,8 +90,8 @@ class Network {
   // Call it when the GPU has the launches of the calls above: does what another unit computes of them, and returns when that is done
   virtual void meanwhile() {}
 
-  // How a layer is cut for the 16-wide matrix step, by its role: tiles of output channels per wave, and waves per group, which read the same filters.
-  // One that is not named, or cannot be cut so, is cut by its size
+  // How a layer is cut, by its role. For the 16-wide matrix step: tiles of output channels per wave, and waves per group, which read the same filters; without
+  // a matrix step: output channels per lane. One that is not named, or cannot be cut so, is cut by its size
   using Tilings = std::map<std::string, std::pair<int, int>>;
   void cut(Tilings t) { tilings = std::move(t), parts.clear(); }
 
@@ -123,6 +123,7 @@ class Network {
 
   void ask_places();
   bool corrects(float t) const;
+  std::string pairs() const { return vk.d.lane_is_row() ? "" : "_pairs"; }  // PAIRS in common.slang
   const Program& part(const std::string& key, const std::function<void(Program&)>& make);
   Bind tex(const Img& i, Vulkan::SamplerKind kind = Vulkan::LINEAR) { return Bind(i, vk.sampler(kind)); }
   ConvMap shape(int hh, int ww, int channels, int margin, bool parity, bool chip) const;  // without its memory
@@ -132,7 +133,7 @@ class Network {
   void reduce(Program& p, int slot, bool full_range);
   virtual void features(Program& p, int slot);
   void plane_conv(Program& p, const std::string& kernel, const std::string& role, const std::string& name, const PlaneMap& in, const PlaneMap& out,
-                  const std::vector<int>& parts, int strip);
+                  std::vector<int> parts, int strip);
   void plain(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
              ConvArgs a, int k);
   void conv(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,

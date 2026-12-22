@@ -105,14 +105,15 @@ std::string cache_folder(const std::string& given) {
 }
 
 #ifdef RIFE_EMULATED
-// For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16 or plain
+// For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16, 8x8, 8x16 or plain
 Device emulated() {
   Device d;
   const char* const given = std::getenv("RIFE_STEP");
   const std::string step = given ? given : "16";
-  d.M = d.N = step == "64" ? 64 : 16;
-  d.lanes = step == "64" ? 64 : 32;
-  d.fp32_sums = step == "16";
+  d.M = step == "64" ? 64 : step.compare(0, 2, "8x") == 0 ? 8 : 16;
+  d.N = step == "8x8" ? 8 : step == "8x16" ? 16 : d.M;
+  d.lanes = d.M == 64 ? 64 : d.M == 16 ? 32 : d.N;
+  d.fp32_sums = step != "64";
   d.plain = step == "plain";
   return d;
 }
@@ -122,15 +123,16 @@ constexpr VkImageSubresourceRange kWhole = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 
 
 }  // namespace
 
-bool choose_matrix(const std::vector<VkCooperativeMatrixPropertiesKHR>& list, Device& d) {
+bool choose_matrix(const std::vector<VkCooperativeMatrixPropertiesKHR>& list, bool intel, Device& d) {
   for (const auto& p : list) {
     const bool fp32 = p.CType == VK_COMPONENT_TYPE_FLOAT32_KHR;
     if (p.AType != VK_COMPONENT_TYPE_FLOAT16_KHR || p.BType != VK_COMPONENT_TYPE_FLOAT16_KHR || p.ResultType != p.CType) continue;
     if ((!fp32 && p.CType != VK_COMPONENT_TYPE_FLOAT16_KHR) || p.scope != VK_SCOPE_SUBGROUP_KHR || p.saturatingAccumulation) continue;
-    if (p.KSize != 16 || p.MSize != p.NSize || (p.MSize != 16 && p.MSize != 64)) continue;
-    const int size = static_cast<int>(p.MSize);
-    if (size < d.M || (size == d.M && !fp32)) continue;
-    d.M = d.N = size, d.fp32_sums = fp32, d.matrix = true;
+    const int M = static_cast<int>(p.MSize), N = static_cast<int>(p.NSize);
+    if (p.KSize != 16 || !(intel ? M == 8 && (N == 8 || N == 16) : M == N && (M == 16 || M == 64))) continue;
+    if (M * N < d.M * d.N || (M * N == d.M * d.N && !fp32)) continue;
+    d.M = M, d.N = N, d.fp32_sums = fp32, d.matrix = true;
+    d.lanes = intel ? N : std::max(M, 32);  // a wave of 32 holds a 16 x 16 step on AMD and NVIDIA
   }
   return d.matrix;
 }
@@ -166,21 +168,28 @@ std::vector<VkExtensionProperties> extensions_of(VkInstance instance_, VkPhysica
 }
 
 // Which kernels it runs: those with matrix steps, if its driver has a step that they are written for, else those in plain arithmetic, which take 1.4 to 2 times
-// as long. Intel always gets the latter: there are reports of drivers that hang with matrices
+// as long. Intel gets the latter unless RIFE_MATRIX is set in the environment: there are reports of drivers that hang with matrices, and nobody has run ours
+// there
 Device describe(VkInstance instance_, VkPhysicalDevice p) {
   INSTANCE(GetPhysicalDeviceProperties2);
   VkPhysicalDeviceVulkan13Properties p13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES};
   VkPhysicalDeviceProperties2 prop = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &p13};
+  VkPhysicalDeviceShaderCorePropertiesAMD amd = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CORE_PROPERTIES_AMD};
+  VkPhysicalDeviceShaderSMBuiltinsPropertiesNV nv = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_SM_BUILTINS_PROPERTIES_NV};
+  const std::vector<VkExtensionProperties> extensions = extensions_of(instance_, p);
+  const auto has = [&](const char* name) {
+    return std::any_of(extensions.begin(), extensions.end(), [&](const VkExtensionProperties& e) { return !std::strcmp(e.extensionName, name); });
+  };
+  if (has("VK_AMD_shader_core_properties")) p13.pNext = &amd;
+  if (has("VK_NV_shader_sm_builtins")) p13.pNext = &nv;
   GetPhysicalDeviceProperties2(p, &prop);
   Device d;
 #ifdef RIFE_EMULATED
   d = emulated();
 #else
-  constexpr uint32_t kIntel = 0x8086;
+  const bool intel = prop.properties.vendorID == 0x8086;
   std::vector<VkCooperativeMatrixPropertiesKHR> steps;
-  const std::vector<VkExtensionProperties> extensions = extensions_of(instance_, p);
-  const auto is_matrix = [](const VkExtensionProperties& e) { return !std::strcmp(e.extensionName, "VK_KHR_cooperative_matrix"); };
-  if (prop.properties.vendorID != kIntel && std::any_of(extensions.begin(), extensions.end(), is_matrix)) {
+  if ((!intel || std::getenv("RIFE_MATRIX")) && has("VK_KHR_cooperative_matrix")) {
     INSTANCE(GetPhysicalDeviceCooperativeMatrixPropertiesKHR);
     uint32_t n = 0;
     GetPhysicalDeviceCooperativeMatrixPropertiesKHR(p, &n, nullptr);
@@ -188,10 +197,12 @@ Device describe(VkInstance instance_, VkPhysicalDevice p) {
     GetPhysicalDeviceCooperativeMatrixPropertiesKHR(p, &n, steps.data());
   }
   const int least = static_cast<int>(p13.minSubgroupSize), most = static_cast<int>(p13.maxSubgroupSize);
-  if (choose_matrix(steps, d)) d.lanes = std::max(d.M, 32);  // a wave of 32 holds a 16 x 16 step on AMD and NVIDIA
-  if (!d.matrix || d.lanes < least || d.lanes > most) d = Device(), d.plain = true, d.M = d.N = 16, d.lanes = 32;
-  d.pixel_lanes = std::min(64, most);
+  if (!choose_matrix(steps, intel, d) || d.lanes < least || d.lanes > most) d = Device(), d.plain = true, d.M = d.N = 16, d.lanes = 32;
+  if (!intel) d.pixel_lanes = std::min(64, most);
 #endif
+  if (const uint32_t n = amd.shaderEngineCount * amd.shaderArraysPerEngineCount * amd.computeUnitsPerShaderArray * amd.simdPerComputeUnit)
+    d.busy = static_cast<int>(6 * n);
+  if (nv.shaderSMCount) d.busy = static_cast<int>(5 * nv.shaderSMCount);
   d.name = prop.properties.deviceName;
   d.tick_ns = prop.properties.limits.timestampPeriod, d.group_memory = prop.properties.limits.maxComputeSharedMemorySize;
   return d;
@@ -727,11 +738,12 @@ Vulkan::Pipe Vulkan::build(const Kernel& kernel, const std::vector<Bind>& binds,
     std::vector<VkSpecializationMapEntry> entries;
     for (uint32_t i = 0; i < kernel.constants.size(); ++i) entries.push_back({i, i * 4, 4});
     const VkSpecializationInfo constants = {static_cast<uint32_t>(entries.size()), entries.data(), entries.size() * 4, kernel.constants.data()};
+    const int lanes = kernel.lanes ? kernel.lanes : d.pixel_lanes;
     const VkPipelineShaderStageRequiredSubgroupSizeCreateInfo wave = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO, nullptr,
-                                                                      static_cast<uint32_t>(kernel.lanes ? kernel.lanes : d.pixel_lanes)};
+                                                                      static_cast<uint32_t>(lanes)};
     const VkPipelineShaderStageCreateFlags full = d.matrix && kernel.lanes ? VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT : 0;
     const VkPipelineShaderStageCreateInfo stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-                                                   d.matrix ? &wave : nullptr,
+                                                   d.matrix && lanes ? &wave : nullptr,
                                                    full,
                                                    VK_SHADER_STAGE_COMPUTE_BIT,
                                                    m,

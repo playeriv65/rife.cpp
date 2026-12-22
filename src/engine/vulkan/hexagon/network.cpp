@@ -150,7 +150,7 @@ void HexagonNetwork::full_resolution_block(Program& p, int k, Pair pair) {
   wait(p, {events->blocks[k - 1]});
   const Bind filter = weights.constants("block." + std::to_string(k) + ".entry.0", "", [](const Layer& l) { return uniform(l, ::rows(0, 12)); });
   for (int y = 0; y < H / 2; y += HEAD_ROWS) {
-    head(p, k, pair, "b4_head_rows", rows, filter, W / 2, 0, 0, y, HEAD_ROWS);
+    head(p, k, pair, "b4_head_rows" + pairs(), rows, filter, W / 2, 0, 0, y, HEAD_ROWS);
     tell(p, WORD_INPUT, input_word(d, k, y));
   }
   wait(p, {events->blocks[k]}), tell(p, kWordSeen, 1);

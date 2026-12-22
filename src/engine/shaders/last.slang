@@ -3,7 +3,7 @@
 #define CONSTANT_FILTER
 #include "common.slang"
 ARGS(LastArgs, 4);
-struct Filter { float4 f[4][6][5][4]; float4 b[5]; };  // output groups: flow of pixel 0-3, the four masks
+struct Filter { Quad f[4][6][5]; BIAS(5); };  // [tap][input group][output group]: flow of pixel 0-3, the four masks
 BIND(0) Packed x;
 BIND(1) ConstantBuffer<Filter, Std140DataLayout> k;
 BIND(2) [format("rgba16f")] RWTexture2D<float4> flow;
@@ -15,7 +15,7 @@ void main(uint3 id : SV_DispatchThreadID) {
   const int2 c = int2(id.xy), par = int2(a.parity & 1, a.parity >> 1);
   if (c.x >= a.w || c.y >= a.h) return;
   half4 s[5];
-  UNROLL for (int j = 0; j < 5; ++j) s[j] = half4(k.b[j]);
+  UNROLL for (int j = 0; j < 5; ++j) s[j] = BIAS_AT(j);
   UNROLL for (int t = 0; t < 4; ++t)
     UNROLL for (int i = 0; i < 6; i += 2) {
       const uint4 r = x.Load(int3(int2(i / 2 * a.ipitch, 0) + c + par + int2(t & 1, t >> 1), 0));
