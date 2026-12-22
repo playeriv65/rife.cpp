@@ -21,7 +21,7 @@
   X(DestroyCommandPool) X(AllocateCommandBuffers) X(FreeCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer) X(CmdPipelineBarrier) \
   X(CmdBindPipeline) X(CmdBindDescriptorSets) X(CmdPushConstants) X(CmdDispatch) X(CmdCopyBuffer) X(CmdCopyBufferToImage) X(CmdCopyImageToBuffer) \
   X(CmdFillBuffer) X(CmdClearColorImage) X(CreateQueryPool) X(DestroyQueryPool) X(GetQueryPoolResults) X(CmdResetQueryPool) X(CmdWriteTimestamp) \
-  X(QueueSubmit) X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences)
+  X(QueueSubmit) X(CmdWaitEvents) X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences)
 // clang-format on
 
 struct Buf {
@@ -29,6 +29,7 @@ struct Buf {
   VkDeviceMemory m = VK_NULL_HANDLE;
   size_t size = 0;
   char* host = nullptr;
+  size_t at = 0;  // first byte in shared memory (Vulkan::share)
 };
 struct Img {
   VkImage i = VK_NULL_HANDLE;
@@ -63,15 +64,19 @@ struct Kernel {  // a line of kernels.txt with the values of its specialization 
   std::string key() const;
 };
 struct Launch {
-  Kernel kernel;
-  std::string role;  // what it computes, for measurements
-  VkPipeline pipe;
-  VkPipelineLayout layout;
-  VkDescriptorSet set;
+  Kernel kernel{""};
+  std::string role;                  // what it computes, for measurements
+  VkPipeline pipe = VK_NULL_HANDLE;  // none: only the two points below
+  VkPipelineLayout layout = VK_NULL_HANDLE;
+  VkDescriptorSet set = VK_NULL_HANDLE;
   std::vector<char> args;
-  uint32_t groups[3];
+  uint32_t groups[3] = {};
   bool parallel = false;  // the next launch does not depend on this one: no barrier between them
   int time_at = -1;       // byte in `args` of the time of the output frame, if the kernel uses it
+  // Where another unit of the chip works between the launches of a program (hexagon/)
+  std::vector<VkEvent> after;  // the host sets them when that unit is done; waited for before the launch
+  Buf word;                    // behind the launch this value goes into the word at the start of the buffer, for that unit to see
+  uint32_t value = 0;
 };
 using Program = std::vector<Launch>;
 
@@ -96,6 +101,10 @@ class Vulkan {
   };
   // Images in rows of texels in one piece of memory that `whole` covers as a buffer: kernels sample them and write single values
   std::vector<Img> images(int w, int h, const std::vector<Texel>& texels, Buf* whole);
+  // Memory of another unit of the chip (a dma-buf). From now on `images` and `shared_buffer` are in it, one behind the other
+  void share(int dma_buf, size_t size);
+  Buf shared_buffer(size_t size);
+  Buf shared_view(size_t at, size_t size);  // a buffer over a part of it
   // In the on-chip memory from `at` on, which moves behind it. The content lives inside one command buffer
   Buf tile_buffer(size_t size, size_t& at);
   size_t tile_heap() const;  // bytes, 0 without
@@ -127,10 +136,11 @@ class Vulkan {
   VkFence fence();                                        // a new one, not signalled
   VkQueryPool timestamps(uint32_t n);
   void end(VkCommandBuffer c) const;
-  void submit(VkCommandBuffer c, VkFence done) const;       // one thread at a time
-  void wait(VkFence done) const;                            // and resets it
-  void run(const std::function<void(VkCommandBuffer)>& f);  // records, submits, waits
-  void run(const Program& p);
+  void submit(VkCommandBuffer c, VkFence done) const;  // one thread at a time
+  void wait(VkFence done) const;                       // and resets it
+  // Records, submits, waits. meanwhile: called when the GPU has it
+  void run(const std::function<void(VkCommandBuffer)>& f, const std::function<void()>& meanwhile = {});
+  void run(const Program& p, const std::function<void()>& meanwhile = {});
 
   static void check(VkResult r, const std::string& what);
 
@@ -164,12 +174,14 @@ class Vulkan {
   void create_device();
   void destroy();
   void add_descriptor_pool();
+  void dispatch(VkCommandBuffer c, const Launch& l) const;
   Pipe build(const Kernel& kernel, const std::vector<Bind>& binds, size_t args);
   void open_cache(const std::string& folder, const uint8_t* uuid);
   int memory_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid = 0) const;
   VkDeviceMemory allocate(size_t size, uint32_t type);
-  VkBuffer make_buffer(size_t size, VkBufferUsageFlags usage);
-  VkImage make_image(int w, int h, VkFormat format, bool linear, VkImageUsageFlags usage);
+  VkBuffer make_buffer(size_t size, VkBufferUsageFlags usage, bool shared = false);
+  VkImage make_image(int w, int h, VkFormat format, bool linear, VkImageUsageFlags usage, bool shared = false);
+  size_t take_shared(size_t size, size_t alignment);
   VkImageView view(VkImage i, VkFormat format);
   void ready(VkImage i, bool clear);
   VkDeviceMemory tile_block();
@@ -184,6 +196,10 @@ class Vulkan {
   std::vector<VkExtensionProperties> extensions_;
   int tile_type_ = -1;
   VkDeviceMemory tile_memory_ = VK_NULL_HANDLE;
+  struct {
+    VkDeviceMemory m = VK_NULL_HANDLE;
+    size_t size = 0, used = 0;
+  } shared_;
   PFN_vkCmdBindTileMemoryQCOM CmdBindTileMemoryQCOM = nullptr;
 
   std::map<std::string, Pipe> pipes_;

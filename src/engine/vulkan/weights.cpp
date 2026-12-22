@@ -6,16 +6,6 @@
 
 namespace {
 
-float half_to_float(uint16_t h) {
-  const uint32_t sign = static_cast<uint32_t>(h & 0x8000) << 16, rest = h & 0x7fff;
-  float v = 0;
-  if (rest >= 0x7c00) return rest > 0x7c00 ? NAN : sign ? -INFINITY : INFINITY;
-  if (rest < 0x400) return (sign ? -1.f : 1.f) * static_cast<float>(rest) * 0x1p-24f;
-  const uint32_t u = sign | ((rest << 13) + 0x38000000);
-  std::memcpy(&v, &u, 4);
-  return v;
-}
-
 uint16_t float_to_half(float v) {
   uint32_t u = 0;
   std::memcpy(&u, &v, 4);
@@ -28,6 +18,16 @@ uint16_t float_to_half(float v) {
 }
 
 }  // namespace
+
+float half_to_float(uint16_t h) {
+  const uint32_t sign = static_cast<uint32_t>(h & 0x8000) << 16, rest = h & 0x7fff;
+  float v = 0;
+  if (rest >= 0x7c00) return rest > 0x7c00 ? NAN : sign ? -INFINITY : INFINITY;
+  if (rest < 0x400) return (sign ? -1.f : 1.f) * static_cast<float>(rest) * 0x1p-24f;
+  const uint32_t u = sign | ((rest << 13) + 0x38000000);
+  std::memcpy(&v, &u, 4);
+  return v;
+}
 
 Layer::Layer(const Model& m, const std::string& name, int values) {
   const Tensor &weight = m[name + ".weight"], &bias = m[name + ".bias"];

@@ -13,6 +13,7 @@
 #include <windows.h>
 #else
 #include <dlfcn.h>
+#include <unistd.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -233,6 +234,7 @@ void Vulkan::create_device() {
   if (d.matrix) use.push_back("VK_KHR_cooperative_matrix");
   d.cubic = d.matrix && want("VK_EXT_filter_cubic");
   const bool tile = want("VK_QCOM_tile_memory_heap");
+  want("VK_KHR_external_memory_fd"), want("VK_EXT_external_memory_dma_buf");  // share
 
   // Every feature that the kernels need is asked for; a GPU without one of them is refused
   VkPhysicalDeviceVulkan13Features f13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES}, h13 = f13;
@@ -399,8 +401,10 @@ VkDeviceMemory Vulkan::allocate(size_t size, uint32_t type) {
   return m;
 }
 
-VkBuffer Vulkan::make_buffer(size_t size, VkBufferUsageFlags usage) {
-  const VkBufferCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, nullptr, 0, size, usage, VK_SHARING_MODE_EXCLUSIVE, 0, nullptr};
+VkBuffer Vulkan::make_buffer(size_t size, VkBufferUsageFlags usage, bool shared) {
+  const VkExternalMemoryBufferCreateInfo dma_buf = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO, nullptr,
+                                                    VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+  const VkBufferCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, shared ? &dma_buf : nullptr, 0, size, usage, VK_SHARING_MODE_EXCLUSIVE, 0, nullptr};
   VkBuffer b = VK_NULL_HANDLE;
   check(CreateBuffer(dev, &ci, nullptr, &b), "buffer");
   buffers_.push_back(b);
@@ -455,9 +459,11 @@ Buf Vulkan::tile_buffer(size_t size, size_t& at) {
   return b;
 }
 
-VkImage Vulkan::make_image(int w, int h, VkFormat format, bool linear, VkImageUsageFlags usage) {
+VkImage Vulkan::make_image(int w, int h, VkFormat format, bool linear, VkImageUsageFlags usage, bool shared) {
+  const VkExternalMemoryImageCreateInfo dma_buf = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO, nullptr,
+                                                   VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
   const VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-                                nullptr,
+                                shared ? &dma_buf : nullptr,
                                 0,
                                 VK_IMAGE_TYPE_2D,
                                 format,
@@ -509,7 +515,7 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
   for (const Texel& t : texels) {
     Img im;
     im.w = w, im.h = h, im.texel = t.bytes;
-    im.i = make_image(w, h, t.format, true, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+    im.i = make_image(w, h, t.format, true, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, shared_.m);
     const VkImageSubresource sub = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0};
     VkSubresourceLayout l;
     GetImageSubresourceLayout(dev, im.i, &sub, &l);
@@ -521,18 +527,60 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
     v.push_back(im);
   }
   whole->size = (end + 255) & ~size_t{255};
-  whole->b = make_buffer(whole->size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
-  VkMemoryRequirements r;
-  GetBufferMemoryRequirements(dev, whole->b, &r);
-  whole->m = allocate(std::max(end, static_cast<size_t>(r.size)),
-                      memory_type(types & r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT));
-  check(BindBufferMemory(dev, whole->b, whole->m, 0), "buffer of images");
+  if (shared_.m) {
+    *whole = shared_buffer(whole->size);
+  } else {
+    whole->b = make_buffer(whole->size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+    VkMemoryRequirements r;
+    GetBufferMemoryRequirements(dev, whole->b, &r);
+    whole->m = allocate(std::max(end, static_cast<size_t>(r.size)),
+                        memory_type(types & r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT));
+    check(BindBufferMemory(dev, whole->b, whole->m, 0), "buffer of images");
+  }
   for (size_t i = 0; i < v.size(); ++i) {
-    check(BindImageMemory(dev, v[i].i, whole->m, start[i]), "image");
+    check(BindImageMemory(dev, v[i].i, whole->m, whole->at + start[i]), "image");
     v[i].v = view(v[i].i, texels[i].format);
     ready(v[i].i, true);
   }
   return v;
+}
+
+void Vulkan::share(int dma_buf, size_t size) {
+#ifdef _WIN32
+  (void)dma_buf, (void)size;
+  refuse("there is no shared memory on this system");
+#else
+  const auto properties = reinterpret_cast<PFN_vkGetMemoryFdPropertiesKHR>(function("vkGetMemoryFdPropertiesKHR"));
+  if (!properties) refuse("its driver cannot use the memory of another unit");
+  VkMemoryFdPropertiesKHR p = {VK_STRUCTURE_TYPE_MEMORY_FD_PROPERTIES_KHR};
+  check(properties(dev, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, dma_buf, &p), "shared memory");
+  // the driver closes the descriptor that it gets; an allocation for one buffer or image alone is refused
+  const VkImportMemoryFdInfoKHR from = {VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR, nullptr, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, dup(dma_buf)};
+  const VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &from, size, static_cast<uint32_t>(memory_type(p.memoryTypeBits, 0))};
+  check(AllocateMemory(dev, &ai, nullptr, &shared_.m), "shared memory");
+  memory_.push_back(shared_.m);
+  shared_.size = size, shared_.used = 0;
+#endif
+}
+
+size_t Vulkan::take_shared(size_t size, size_t alignment) {
+  const size_t at = (shared_.used + alignment - 1) / alignment * alignment;
+  if (at + size > shared_.size) throw Failure(RIFE_FAILED, "the shared memory is too small");
+  shared_.used = at + size;
+  return at;
+}
+
+Buf Vulkan::shared_view(size_t at, size_t size) {
+  Buf b;
+  b.size = size, b.m = shared_.m, b.at = at;
+  b.b = make_buffer(size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
+  check(BindBufferMemory(dev, b.b, b.m, at), "shared buffer");
+  return b;
+}
+Buf Vulkan::shared_buffer(size_t size) {
+  constexpr size_t kPage = 4096;  // more than any alignment that images in rows of texels ask for
+  size = (size + 255) & ~size_t{255};
+  return shared_view(take_shared(size, kPage), size);
 }
 
 VkImageView Vulkan::view(VkImage i, VkFormat format) {
@@ -697,6 +745,20 @@ void Vulkan::barrier(VkCommandBuffer c) const {
 }
 
 void Vulkan::record(VkCommandBuffer c, const Launch& l) const {
+  if (!l.after.empty()) {
+    const VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_HOST_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
+    CmdWaitEvents(c, static_cast<uint32_t>(l.after.size()), l.after.data(), VK_PIPELINE_STAGE_HOST_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 1, &b, 0, nullptr,
+                  0, nullptr);
+  }
+  if (l.pipe) dispatch(c, l);
+  if (l.word.b) {
+    barrier(c);
+    CmdFillBuffer(c, l.word.b, 0, 4, l.value);
+    barrier(c);
+  }
+}
+
+void Vulkan::dispatch(VkCommandBuffer c, const Launch& l) const {
   CmdBindPipeline(c, VK_PIPELINE_BIND_POINT_COMPUTE, l.pipe);
   CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_COMPUTE, l.layout, 0, 1, &l.set, 0, nullptr);
   if (!l.args.empty()) CmdPushConstants(c, l.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, static_cast<uint32_t>(l.args.size()), l.args.data());
@@ -751,7 +813,7 @@ void Vulkan::wait(VkFence done) const {
   check(ResetFences(dev, 1, &done), "fence");
 }
 
-void Vulkan::run(const std::function<void(VkCommandBuffer)>& f) {
+void Vulkan::run(const std::function<void(VkCommandBuffer)>& f, const std::function<void()>& meanwhile) {
   if (!own_) own_ = commands(), own_done_ = fence();
   begin(own_);
   barrier(own_);
@@ -759,11 +821,14 @@ void Vulkan::run(const std::function<void(VkCommandBuffer)>& f) {
   barrier(own_);
   end(own_);
   submit(own_, own_done_);
+  if (meanwhile) meanwhile();
   wait(own_done_);
 }
 
-void Vulkan::run(const Program& p) {
-  run([&](VkCommandBuffer c) {
-    for (const Launch& l : p) record(c, l);
-  });
+void Vulkan::run(const Program& p, const std::function<void()>& meanwhile) {
+  run(
+      [&](VkCommandBuffer c) {
+        for (const Launch& l : p) record(c, l);
+      },
+      meanwhile);
 }

@@ -10,6 +10,9 @@
 
 #include "../../core/failure.h"
 #include "network.h"
+#ifdef RIFE_HEXAGON
+#include "hexagon/network.h"
+#endif
 
 namespace {
 
@@ -41,9 +44,14 @@ struct Engine::State {
   void give_back(Job& job);
   int slot_of(uint64_t id, int keep, bool& is_new);
 
+  std::unique_ptr<Network> make_network(Size picture);
+
   Vulkan vk;
   Frames frames;
   PackedWeights weights;
+#ifdef RIFE_HEXAGON
+  std::unique_ptr<Hexagon> dsp;
+#endif
   struct Sized {  // the network for one size of its picture
     Size size;
     std::unique_ptr<Network> network;
@@ -74,11 +82,23 @@ struct Engine::State {
 Engine::State::State(const Model& model, const rife_options& options, const rife_video& v)
     : vk(options.gpu, options.cache ? options.cache : ""), frames(vk, v), weights(vk, model) {
   std::fill(std::begin(held), std::end(held), kNone);
+#ifdef RIFE_HEXAGON
+  std::vector<Size> sizes;
+  size_t bytes = 0;
+  for (const Level& l : model.levels) {
+    const Size size = picture_size(v, l.lines, options.network_height);
+    if (std::find(sizes.begin(), sizes.end(), size) == sizes.end()) sizes.push_back(size), bytes += HexagonNetwork::memory(model, size);
+  }
+  if (Hexagon::present()) {
+    dsp = std::make_unique<Hexagon>(bytes);
+    vk.share(dsp->dma_buf, dsp->size);
+  }
+#endif
   for (const Level& l : model.levels) {
     const Size size = picture_size(v, l.lines, options.network_height);
     auto it = std::find_if(networks.begin(), networks.end(), [&](const auto& n) { return n->size == size; });
     if (it == networks.end()) {
-      networks.push_back(std::unique_ptr<Sized>(new Sized{size, std::make_unique<Network>(vk, weights, frames, size), {}}));
+      networks.push_back(std::unique_ptr<Sized>(new Sized{size, make_network(size), {}}));
       it = networks.end() - 1;
       std::fill(std::begin((*it)->encoded), std::end((*it)->encoded), kNone);
     }
@@ -89,6 +109,13 @@ Engine::State::State(const Model& model, const rife_options& options, const rife
     j.out = vk.buffer(frames.words * 4, true);
     j.commands = vk.commands(), j.done = vk.fence(), j.times = vk.timestamps(2);
   }
+}
+
+std::unique_ptr<Network> Engine::State::make_network(Size picture) {
+#ifdef RIFE_HEXAGON
+  if (dsp) return std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture);
+#endif
+  return std::make_unique<Network>(vk, weights, frames, picture);
 }
 
 // The slot that holds the frame, or the one that was not needed for the longest time
@@ -200,6 +227,12 @@ void Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int 
     vk.CmdWriteTimestamp(c, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, job.times, 1);
     vk.end(c);
     vk.submit(c, job.done);
+    try {
+      speed.sized->network->meanwhile();
+    } catch (...) {
+      vk.wait(job.done);  // the job may be used again
+      throw;
+    }
   }
   vk.wait(job.done);
   uint64_t ticks[2] = {};

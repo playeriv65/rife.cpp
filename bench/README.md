@@ -12,6 +12,14 @@ build/probe                                                           what the G
 python bench/budget.py --parts --measured log                         the times next to a budget on paper for the Adreno 840
 ```
 
+Playback on an Android phone, GPU alone or with the DSP (build with `-DRIFE_HEXAGON_SDK=...`, docs/hexagon.md):
+
+```
+ADSP_LIBRARY_PATH=. ./bench model.gguf clip.bin --play 24 --dsp 2 --seconds 60
+SCREEN=<package/activity of a black screen> setsid nohup sh ./energy.sh cases.txt 28 > energy.log &         waits until the charger is unplugged, 13 cases take 15 minutes
+python bench/energy.py energy.log
+```
+
 `bench` without arguments lists its options. `phone.sh` and `pc.sh` copy the programs to a phone or a Windows computer, run them there and bring the log back; their settings
 are in `.env.example`.
 

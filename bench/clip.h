@@ -1,5 +1,6 @@
 // What bench/clip.py writes: two frames and what the fp32 network computes between them. A line of text, then planes without gaps.
 #pragma once
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -14,6 +15,12 @@ struct Clip {
   float time = 0;           // of the output frame
   std::vector<int> blocks;  // the last ones, an expected frame for each
   std::vector<std::vector<char>> frames, expected;
+
+  void keep(int block) {  // of the expected frames
+    const auto it = std::find(blocks.begin(), blocks.end(), block);
+    if (it == blocks.end()) throw std::runtime_error("the clip has no frame after block " + std::to_string(block));
+    expected = {std::move(expected[it - blocks.begin()])}, blocks = {block};
+  }
 
   explicit Clip(const std::string& path) {
     std::ifstream f(path, std::ios::binary);

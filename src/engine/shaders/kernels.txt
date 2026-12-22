@@ -70,6 +70,7 @@ enc0                   planes    KIND=0
 enc3                   planes    KIND=1
 enc_conv_8             planes    KIND=2 CI=4 CO=2 STRIDE=1
 b4_head                head
+b4_head_rows           head      ROWS=1
 b4_conv1_16            planes    KIND=2 CI=3 CO=4 STRIDE=2
 b4_conv1_8             planes    KIND=2 CI=3 CO=2 STRIDE=2
 b4_res_8               planes    KIND=2 CI=6 CO=2 STRIDE=1 RESIDUAL=1

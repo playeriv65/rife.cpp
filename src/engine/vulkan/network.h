@@ -63,20 +63,25 @@ class Frames {
 // The network for one size of its picture
 class Network {
  public:
-  Network(Vulkan& vk, PackedWeights& weights, const Frames& frames, Size picture);
+  Network(Vulkan& vk, PackedWeights& weights, const Frames& frames, Size picture) : Network(vk, weights, frames, picture, true) {}
+  virtual ~Network() = default;
 
   // Launches are prepared once per slot, pair, exit and colour property: a new time needs no new pipeline, buffer or descriptor set.
   // The frame in `slot` is new: its luma picture and features
-  Program encode(int slot, bool full_range);
+  virtual Program encode(int slot, bool full_range);
   // The frame at time t (0: slot i, 1: slot j) after block `last`
-  Program interpolate(int i, int j, float t, int last, int chroma_location);
+  virtual Program interpolate(int i, int j, float t, int last, int chroma_location);
+  // Call it when the GPU has the launches of the calls above: does what another unit computes of them, and returns when that is done
+  virtual void meanwhile() {}
 
   // How a layer is cut for the 16-wide matrix step, by its role: tiles of output channels per wave, and waves per group, which read the same filters.
   // One that is not named, or cannot be cut so, is cut by its size
   using Tilings = std::map<std::string, std::pair<int, int>>;
   void cut(Tilings t) { tilings = std::move(t), parts.clear(); }
 
- private:
+ protected:
+  // on_chip: a full-resolution block may keep its output there; else it is in images like that of the other blocks
+  Network(Vulkan& vk, PackedWeights& weights, const Frames& frames, Size picture, bool on_chip);
   static constexpr int kMaxBlocks = 5;
   struct ConvMap {  // args.h
     Buf buf;
@@ -108,15 +113,18 @@ class Network {
   const ConvMap& map(const std::string& n, int hh, int ww, int channels, int margin, bool parity, size_t* chip);
 
   void reduce(Program& p, int slot, bool full_range);
-  void features(Program& p, int slot);
+  virtual void features(Program& p, int slot);
   void plane_conv(Program& p, const std::string& kernel, const std::string& role, const std::string& name, const PlaneMap& in, const PlaneMap& out,
                   const std::vector<int>& parts, int strip);
   void plain(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
              ConvArgs a, int k);
   void conv(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
             const std::vector<int>& off, int k = 0, int next_dilation = 1);
-  void coarse_block(Program& p, int k, bool last, Pair pair);
-  void full_resolution_block(Program& p, int k, Pair pair);  // with the output frame
+  virtual void coarse_block(Program& p, int k, bool last, Pair pair);
+  virtual void full_resolution_block(Program& p, int k, Pair pair);  // with the output frame
+  void input(Program& p, int k, Pair pair, const ConvMap& cat);
+  void head(Program& p, int k, Pair pair, const std::string& kernel, const Bind& out, const Bind& filter, int pitch, int plane, int base, int y0 = 0,
+            int rows = 0);
   void full_resolution_matrix(Program& p, int k, Pair pair);
   void output(Program& p, int last, Pair pair, int y0 = 0, int rows = 0);
 
@@ -124,7 +132,8 @@ class Network {
   PackedWeights& weights;
   const Frames& frames;
   const Size net;  // of the picture
-  int H, W;        // the picture with its padding
+  const bool on_chip;
+  int H, W;  // the picture with its padding
   std::vector<int> scales;
   std::map<std::string, Program> parts;
   std::map<std::string, ConvMap> maps;

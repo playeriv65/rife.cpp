@@ -1,0 +1,15 @@
+// FastRPC interface of the DSP library; ../hexagon.cpp is its caller.
+#include "AEEStdDef.idl"
+#include "remote.idl"
+
+interface rife_dsp : remote_handle64 {
+  // Clocks, VTCM, `threads` HVX threads (0: all). corner: voltage level (HAP_dcvs_voltage_corner_t: 2 SVS, 4 nominal, 6 turbo), 0: the highest. rest: between two
+  // calls of run 0 everything stays on, 1 no votes for clocks, 2 HMX is off too. info: hardware threads, HVX units, VTCM bytes, architecture, threads
+  AEEResult start(in uint32 threads, in uint32 corner, in uint32 rest, rout sequence<uint32> info);
+  AEEResult stop();
+  AEEResult map(in uint32 fd, in uint32 size);  // a buffer of rpcmem
+  AEEResult unmap(in uint32 fd);
+  AEEResult load(in uint32 fd, in uint32 desc, rout int32 index);  // NetDesc at this offset of a mapped buffer (net.h): the number of the network
+
+  AEEResult run(in int32 index, in uint32 first, in uint32 last, in uint32 slot, rout sequence<double> us);  // net_run: 3 values per stage
+};

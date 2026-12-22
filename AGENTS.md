@@ -11,6 +11,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 |---|---|---|
 | `src/core` | model file, cuts and repeated frames, time stamps, planning | standard library |
 | `src/engine` | port `engine.h`: the network on a GPU; `vulkan/` implements it, WebGPU will | core |
+| `src/engine/vulkan/hexagon` | convolutions on a Snapdragon's DSP, for Android builds with its SDK (docs/hexagon.md); `dsp/` is a program of its own for that processor | engine, FastRPC |
 | `src/rife.cpp` | the C interface: checks, exceptions to return values | core, `engine.h` |
 | `vapoursynth` | plugin | C interface, core |
 | `cli` | the program: one table of actions, one dispatcher; ffmpeg as source and sink of frames | C interface, core |
