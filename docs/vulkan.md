@@ -6,8 +6,8 @@
 - The network sees the luma of a frame, reduced by area to the size of the level (`reduce.slang`). The planes of the output are sampled from the planes of the frames, with flow
   and mask enlarged from the maps of the blocks to the pixels of each plane (`output.slang`); chroma planes keep their place relative to the luma.
 - Launches are prepared once per slot, pair of slots and exit. A new time changes 4 bytes of the arguments.
-- Needed: Vulkan 1.3, `VK_KHR_cooperative_matrix` with a fp16 step of 16 x 16 x 16 or 64 x 64 x 16, fp16 and 8-bit storage. Used where the driver has them: the cubic filter
-  and the on-chip memory of Qualcomm.
+- Needed: Vulkan 1.3, fp16 in arithmetic and storage buffers, scalar block layout, extended formats of storage images. Used where the driver has them: `VK_KHR_cooperative_matrix` with a fp16 step of 16 x 16 x 16 or 64 x 64 x 16, the cubic filter and the on-chip
+  memory of Qualcomm. Without the matrix step, and on Intel, `plain.slang` and `planes.slang` compute the convolutions.
 
 # Measured
 

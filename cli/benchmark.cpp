@@ -81,5 +81,5 @@ Json benchmark(const Benchmark& b, const Run& run) {
                         .add("gpu_mean_ms", gpu.mean()));
   }
   run.progress(1, 0);
-  return Json().add("device", rife_gpu_name(b.gpu)).add("items", items);
+  return Json().add("device", rife_gpu_name(b.gpu)).add("kernels", rife_gpu_kernels(b.gpu)).add("items", items);
 }

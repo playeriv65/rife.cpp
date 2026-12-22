@@ -38,8 +38,12 @@ def main():
             program.chmod(0o755)  # the storage between the jobs forgets it
 
         whole = work / f'rife.cpp-{version}-{system}'
-        (panel,) = (p for p in parts.rglob(f'rife.cpp-*-{system}.*') if p.is_file())
-        shutil.unpack_archive(panel, work / 'panel')
+        # The jobs hand their archives over as they are; a zip arrives unpacked in a folder of its name
+        panel = next(p for p in parts.rglob(f'rife.cpp-*-{system}.*') if p.is_file() or not list(p.glob(p.name)))
+        if panel.is_file():
+            shutil.unpack_archive(panel, work / 'panel')
+        else:
+            shutil.copytree(panel, work / 'panel')
         inside = work / 'panel' / whole.name  # packed with or without its folder
         shutil.move(inside if inside.is_dir() else work / 'panel', whole)
         shutil.rmtree(work / 'panel', ignore_errors=True)
