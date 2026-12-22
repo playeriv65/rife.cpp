@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.playeriv65" "\0"
-            VALUE "FileDescription", "RIFE" "\0"
+            VALUE "CompanyName", "playeriv65" "\0"
+            VALUE "FileDescription", "rife.cpp" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "rife_panel" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.playeriv65. All rights reserved." "\0"
-            VALUE "OriginalFilename", "rife_panel.exe" "\0"
-            VALUE "ProductName", "RIFE" "\0"
+            VALUE "InternalName", "rife-panel" "\0"
+            VALUE "LegalCopyright", "Copyright 2026 playeriv65" "\0"
+            VALUE "OriginalFilename", "rife-panel.exe" "\0"
+            VALUE "ProductName", "rife.cpp" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

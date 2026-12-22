@@ -75,9 +75,6 @@ class L10nZh extends L10n {
   String get quality => '质量';
 
   @override
-  String get automatic => '自动';
-
-  @override
   String get fast => '快';
 
   @override

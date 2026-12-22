@@ -45,12 +45,19 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "RIFE");
+    gtk_header_bar_set_title(header_bar, "rife.cpp");
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "RIFE");
+    gtk_window_set_title(window, "rife.cpp");
   }
+
+  // The icon comes from the folder `share` beside the program.
+  g_autofree gchar* program = g_file_read_link("/proc/self/exe", nullptr);
+  g_autofree gchar* folder = g_path_get_dirname(program);
+  g_autofree gchar* icons = g_build_filename(folder, "share", "icons", nullptr);
+  gtk_icon_theme_append_search_path(gtk_icon_theme_get_default(), icons);
+  gtk_window_set_icon_name(window, APPLICATION_ID);
 
   gtk_window_set_default_size(window, 960, 720);
 
