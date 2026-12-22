@@ -3,18 +3,15 @@ of the step that GPUs have is tested without one. A real GPU: RIFE_GPU=<UUID as 
 
 import os
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import numpy as np
 import pytest
 import torch
-from conftest import ABOUT, built, random_state
+from conftest import ABOUT, GPU, LAVAPIPE, built, random_state
 from convert import layers, write
 from librife import Library, Video, frame
 from reference import Reference
 
-LAVAPIPE = os.environ.get('VK_ICD_FILENAMES') or next(Path('/usr/share/vulkan/icd.d').glob('lvp_icd*.json'), None)
-GPU = os.environ.get('RIFE_GPU')
 pytestmark = pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU")
 
 
@@ -26,7 +23,6 @@ one_step = pytest.mark.parametrize('engine', [None if GPU else '16'], indirect=T
 def engine(request):
     """The library, for one shape of the matrix step"""
     if not GPU:
-        os.environ['VK_ICD_FILENAMES'] = str(LAVAPIPE)
         os.environ['RIFE_STEP'] = request.param
     return Library(built('rife_shared' if GPU else 'rife_emulated'))
 
@@ -88,7 +84,6 @@ def test_every_level_computes_the_network(opened, model, h, w, lines):
 @pytest.mark.skipif(bool(GPU), reason='a GPU has its own shape')
 @pytest.mark.parametrize('step', ['8x8', '8x16'])
 def test_matrix_steps_of_intel(model, tmp_path, monkeypatch, step):
-    monkeypatch.setenv('VK_ICD_FILENAMES', str(LAVAPIPE))
     monkeypatch.setenv('RIFE_STEP', step)
     a, b = pictures(2, 101, 203)
     with Library(built('rife_emulated')).open(model, Video(203, 101, 8, 0, 0, 1), cache=tmp_path) as network:

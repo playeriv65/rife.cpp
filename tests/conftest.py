@@ -14,9 +14,17 @@ sys.path += [str(ROOT / 'tools'), str(ROOT / 'tests')]
 
 from librife import Library  # noqa: E402
 
-os.environ.setdefault(
-    'CUDA_VISIBLE_DEVICES', ''
-)  # ffmpeg would encode on a graphics card that belongs to somebody else
+# Without RIFE_GPU no test opens a graphics card, and neither does an mpv or ffmpeg that a test starts: NVIDIA's Vulkan driver opens every card of the computer,
+# also those that somebody else works on, whatever CUDA_VISIBLE_DEVICES says
+GPU = os.environ.get('RIFE_GPU')
+LAVAPIPE = None  # Mesa's Vulkan for the CPU
+if not GPU:
+    given = Path(os.environ.get('VK_ICD_FILENAMES', ''))
+    found = [given, *Path('/usr/share/vulkan/icd.d').glob('lvp_icd*.json')]
+    LAVAPIPE = next((str(p) for p in found if p.name.startswith('lvp_icd') and p.is_file()), None)
+    os.environ['VK_ICD_FILENAMES'] = os.environ['VK_DRIVER_FILES'] = LAVAPIPE or 'none'
+    os.environ['CUDA_VISIBLE_DEVICES'] = ''
+
 if (ROOT / '.env').exists():
     for name, value in re.findall(r'^(\w+)=(.+)$', (ROOT / '.env').read_text(), re.M):
         os.environ.setdefault(name, value)
