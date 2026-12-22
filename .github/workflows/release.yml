@@ -63,6 +63,9 @@ jobs:
       contents: write # for the draft
     env:
       GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash # with pipefail
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8

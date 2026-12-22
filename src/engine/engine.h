@@ -16,7 +16,7 @@ class Engine {
   double milliseconds(int level) const;  // that nine calls in ten of this level keep to at the present load; only with options.realtime
 
   struct Gpu {
-    std::string name, id;
+    std::string name, id, kernels;
   };
   static std::vector<Gpu> gpus();
 

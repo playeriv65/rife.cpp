@@ -110,6 +110,11 @@ const char* rife_gpu_id(int gpu) {
   return g ? g->id.c_str() : nullptr;
 }
 
+const char* rife_gpu_kernels(int gpu) {
+  const Engine::Gpu* const g = gpu_at(gpu);
+  return g ? g->kernels.c_str() : nullptr;
+}
+
 rife_status rife_error_code(void) { return last_code; }
 
 const char* rife_error(void) { return last_error.c_str(); }

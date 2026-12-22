@@ -234,7 +234,7 @@ void Network::ask_places() {
   const size_t bytes = static_cast<size_t>(n) * 4;
   const Buf numbers = vk.buffer(bytes), out = vk.buffer(bytes);
   vk.upload(numbers, v.data(), bytes);
-  vk.run({vk.launch(Kernel("places" + d.shape(), {}, d.lanes), "", {numbers, out}, std::vector<char>(), 1)});
+  vk.run({vk.launch(Kernel("places_" + d.shape(), {}, d.lanes), "", {numbers, out}, std::vector<char>(), 1)});
   std::vector<int> held(n);
   vk.download(out, held.data(), bytes);
   uint32_t bits = 0;
@@ -414,7 +414,7 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
   // constants that the 64-wide kernels do not use stay the same: every other set of values is one more pipeline, 3 s of compiling on a phone
   const std::vector<int> shape = d.lane_is_row() ? std::vector<int>{d.lanes, 1, 1, 0, target, 0}
                                                  : std::vector<int>{group * d.lanes, nt, a.chunks, static_cast<int>(d.places), target, out && out->ps1 == 8};
-  const std::string step = d.shape();
+  const std::string step = "_" + d.shape();
   const Bind f = weights.fragment(name, r), b = weights.bias(name, r);
   if (d.lane_is_row() && !sums.b) {
     const size_t bytes = size_t{4} * WAVES * 8192;
