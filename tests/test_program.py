@@ -121,18 +121,22 @@ def spans(path):
     )
     out = {}
     for kind in 'va':
-        lines = run(
-            probe,
-            '-v',
-            'error',
-            '-select_streams',
-            kind,
-            '-show_entries',
-            'packet=pts_time,duration_time',
-            '-of',
-            'csv=p=0',
-            path,
-        ).decode().split()
+        lines = (
+            run(
+                probe,
+                '-v',
+                'error',
+                '-select_streams',
+                kind,
+                '-show_entries',
+                'packet=pts_time,duration_time',
+                '-of',
+                'csv=p=0',
+                path,
+            )
+            .decode()
+            .split()
+        )
         packets = sorted(
             (float(t), float(d) if d not in ('', 'N/A') else 0) for t, d, *_ in (line.split(',') for line in lines)
         )
