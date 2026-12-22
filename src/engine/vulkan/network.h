@@ -87,13 +87,14 @@ class Network {
   // The frame at time t (0: slot i, 1: slot j) after block `last`: a run of the network, which leaves flow and mask, and the output from them. Outputs of the
   // same pair, block and time_of_run can follow one run, until the next one or that of another network
   float time_of_run(float t) const;
-  Program flow_at(int i, int j, float time_of_run, int last);
-  Program output(int i, int j, float t, int last, int chroma_location);
+  Program flow_at(int i, int j, float run, int last);
+  Program output(int i, int j, float t, float run, int last, int chroma_location);
 
   // How a layer is cut, by its role. For the 16-wide matrix step: tiles of output channels per wave, and waves per group, which read the same filters; without
   // a matrix step: output channels per lane. One that is not named, or cannot be cut so, is cut by its size
   using Tilings = std::map<std::string, std::pair<int, int>>;
   void cut(Tilings t) { tilings = std::move(t), parts.clear(); }
+  bool correction = true;  // false, for measurements: the flow of the network as it is
 
  private:
   static constexpr int kMaxBlocks = 5;

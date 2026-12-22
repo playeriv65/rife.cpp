@@ -219,7 +219,7 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
     if (!(run == s.run))
       for (const Launch& l : network.flow_at(slots[0], slots[1], run.t, speed.block)) vk.record(c, l);
     s.run = run;
-    for (const Launch& l : network.output(slots[0], slots[1], t, speed.block, a.chroma_location)) vk.record(c, l);
+    for (const Launch& l : network.output(slots[0], slots[1], t, run.t, speed.block, a.chroma_location)) vk.record(c, l);
     vk.barrier(c);
     const VkBufferCopy all = {0, 0, s.frames.words * 4};
     vk.CmdCopyBuffer(c, s.frames.output.b, job.out.b, 1, &all);

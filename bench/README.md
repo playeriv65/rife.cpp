@@ -15,5 +15,6 @@ python bench/budget.py --parts --measured log                         the times 
 `bench` without arguments lists its options. `phone.sh` and `pc.sh` copy the programs to a phone or a Windows computer, run them there and bring the log back; their settings
 are in `.env.example`.
 
+- `bench MODEL CLIP --levels 60` prints a line for every level that the network can have at the size of the clip: the times of `docs/pareto/levels.csv` in the repository vfi-bench.
 - Every time comes with the clock of the GPU where that can be read: laptops and phones change it by a factor of two.
 - To compare two versions of a kernel build two `bench` and run them in turn (`ROUNDS=4 pc.sh run ...`): the clock drifts more than kernels differ.

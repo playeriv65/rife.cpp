@@ -184,7 +184,7 @@ Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture
 // times only what it adds to the flow of a reduced picture outweighs the error of the sharing
 bool Network::corrects(float t) const {
   const Size n = frames.plane[0].size;
-  return t == 0.5f || static_cast<int64_t>(H) * W < static_cast<int64_t>(n.h) * n.w;
+  return correction && (t == 0.5f || static_cast<int64_t>(H) * W < static_cast<int64_t>(n.h) * n.w);
 }
 
 const Program& Network::part(const std::string& key, const std::function<void(Program&)>& make) {
@@ -210,7 +210,7 @@ const Program& Network::pair_part(int i, int j, const std::string& key, const st
 // that of two runs. Of larger pictures some with fast motion got visibly worse
 float Network::time_of_run(float t) const { return std::min(H, W) <= kShared ? 0.5f : t; }
 
-Program Network::flow_at(int i, int j, float t, int last) {
+Program Network::flow_at(int i, int j, float run, int last) {
   Program p;
   const auto add = [&](const std::string& key, const std::function<void(Program&)>& make) {
     const Program& q = pair_part(i, j, key, make);
@@ -222,12 +222,11 @@ Program Network::flow_at(int i, int j, float t, int last) {
     else
       add(at(k) + (k == last ? "last" : ""), [&](Program& q) { coarse_block(q, k, k == last, i, j); });
   }
-  if (corrects(t)) add("correction " + std::to_string(last), [&](Program& q) { correct(q, last, i, j); });
-  return at_time(p, t);
+  if (corrects(run)) add("correction " + std::to_string(last), [&](Program& q) { correct(q, last, i, j); });
+  return at_time(p, run);
 }
 
-Program Network::output(int i, int j, float t, int last, int chroma_location) {
-  const float run = time_of_run(t);
+Program Network::output(int i, int j, float t, float run, int last, int chroma_location) {
   const Shown shown{corrects(run), run != t, chroma_location};
   const std::string key =
       "output " + std::to_string(last) + (shown.corrected ? " corrected" : "") + (shown.moved ? " moved" : "") + " chroma " + std::to_string(chroma_location);

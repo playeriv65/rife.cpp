@@ -24,6 +24,7 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --statistics          what the driver's compiler says about every kernel
   --code <directory>    also its machine code, one file per kernel
   --plain               the kernels for GPUs without a matrix step
+  --levels <s>          only this: 100 frames of every level that the network can have for this clip, until so many seconds are over
   --cache <directory>   of the compiled kernels, the current one
 )";
 
@@ -55,12 +56,12 @@ std::string temperatures() {
 
 struct Options {
   std::string model, clip, gpu, code, cache = ".";
-  double seconds = 2, sustained = 0, period = 0;
+  double seconds = 2, sustained = 0, period = 0, levels = 0;
   bool kernels = false, tune = false, statistics = false, plain = false;
 
   Options(int argc, char** argv) {
     std::map<std::string, std::string*> texts = {{"--gpu", &gpu}, {"--code", &code}, {"--cache", &cache}};
-    std::map<std::string, double*> numbers = {{"--seconds", &seconds}, {"--sustained", &sustained}, {"--period", &period}};
+    std::map<std::string, double*> numbers = {{"--seconds", &seconds}, {"--sustained", &sustained}, {"--period", &period}, {"--levels", &levels}};
     std::map<std::string, bool*> switches = {{"--kernels", &kernels}, {"--tune", &tune}, {"--statistics", &statistics}, {"--plain", &plain}};
     const std::vector<std::string> words(argv + 1, argv + argc);
     for (size_t i = 0; i < words.size(); ++i) {
@@ -90,20 +91,81 @@ int find_gpu(const std::string& text) {
   throw std::runtime_error("no GPU with " + text + " in its name");
 }
 
+void append(Program& p, const Program& q) { p.insert(p.end(), q.begin(), q.end()); }
+
+void upload(Vulkan& vk, const Clip& c, Frames& frames) {  // both frames, into the first two slots
+  const Buf host = vk.buffer(frames.bytes, true);
+  for (int i = 0; i < 2; ++i) {
+    std::memcpy(host.host, c.frames[i].data(), c.frames[i].size());
+    vk.run([&](VkCommandBuffer b) {
+      size_t at = 0;
+      for (int p = 0; p < 3; ++p)
+        vk.copy(b, host, at, frames.slot[i].plane[p]), at += static_cast<size_t>(frames.plane[p].size.w) * frames.plane[p].size.h * frames.plane[p].bytes;
+    });
+    vk.run(frames.prepare(i));
+  }
+}
+
+// Every level at the size of the clip, a line each with the fields of docs/pareto/levels.csv in the repository vfi-bench. The most wanted ones come first
+void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double seconds) {
+  const double end = now_ms() + seconds * 1e3;
+  PackedWeights weights(vk, model);
+  std::map<bool, std::unique_ptr<Frames>> frames;                     // by the filter of the output: B-spline or Catmull-Rom
+  std::map<std::pair<bool, int>, std::unique_ptr<Network>> networks;  // and the lines of the picture
+  const auto time = [&](int lines, int last, int runs, bool interval, bool correction, bool bspline) {
+    if (now_ms() > end) return;
+    std::unique_ptr<Frames>& f = frames[bspline];
+    if (!f) f = std::make_unique<Frames>(vk, clip.video, bspline ? Model::BSPLINE : Model::CATMULL_ROM), upload(vk, clip, *f);
+    std::unique_ptr<Network>& net = networks[{bspline, lines}];
+    if (!net) net = std::make_unique<Network>(vk, weights, *f, picture_size(clip.video, lines, 0, model.padding())), vk.run(net->encode(0, false));
+    net->correction = correction;
+    Program p = f->prepare(1);
+    append(p, net->encode(1, false));
+    for (const float t : interval ? std::vector<float>{0.4f, 0.8f} : std::vector<float>{0.5f}) {
+      const float run = runs == 1 ? 0.5f : t;
+      if (runs == 2 || t < 0.8f) append(p, net->flow_at(0, 1, run, last));
+      append(p, net->output(0, 1, t, run, last, 0));
+    }
+    constexpr int kTogether = 20, kTimes = 5;
+    std::vector<char> mark;
+    for (int i = 0; i < kTogether; ++i)
+      for (size_t l = 0; l < p.size(); ++l) mark.push_back(l + 1 == p.size());
+    Stamped many(vk, Timed::repeated(p, kTogether), mark);
+    many.run();
+    std::vector<double> ms;
+    for (int i = 0; i < kTimes; ++i)
+      for (const double v : many.run())
+        if (v > 0) ms.push_back(v);
+    double sum = 0;
+    for (const double v : ms) sum += v;
+    std::sort(ms.begin(), ms.end());
+    const auto share = [&](double q) { return ms[static_cast<size_t>(std::ceil(q * static_cast<double>(ms.size()))) - 1]; };
+    std::printf("{\"case\": \"%s\", \"lines\": \"%s\", \"exit\": \"B%d\", \"runs\": %d, \"correction\": %d, \"bspline\": %d, ", interval ? "24to60" : "30to60",
+                lines ? std::to_string(lines).c_str() : "full", last, runs, correction, bspline);
+    std::printf("\"frames\": %zu, \"mean_ms\": %.4f, \"p90\": %.4f, \"p95\": %.4f, \"p99\": %.4f, \"max\": %.4f}\n", ms.size(),
+                sum / static_cast<double>(ms.size()), share(0.9), share(0.95), share(0.99), ms.back());
+    std::fflush(stdout);
+  };
+  const std::vector<std::pair<int, int>> shared = {{480, 2}, {480, 3}, {720, 3}, {720, 4}, {360, 3}};
+  const auto single = [&](bool correction, bool bspline) {
+    for (const int lines : {480, 720, 0, 360, 540, 864})
+      for (const int last : {2, 3, 4}) time(lines, last, 1, false, correction, bspline);
+  };
+  single(true, true);
+  for (const auto& [lines, last] : shared)
+    for (const int runs : {1, 2}) time(lines, last, runs, true, true, true);
+  single(false, false);
+  for (const auto& [lines, last] : shared) time(lines, last, 2, true, false, true);
+  single(false, true);
+  single(true, false);
+  if (now_ms() > end) std::printf("{\"stopped\": \"%.0f s are over\"}\n", seconds);
+}
+
 class Bench {
  public:
   Bench(Vulkan& vulkan, const Model& model, const Clip& c) : vk(vulkan), clip(c), frames(vulkan, c.video, model.filter), weights(vulkan, model), clock(vulkan) {
     net = std::make_unique<Network>(vk, weights, frames, picture_size(c.video, c.lines, 0, model.padding()));
-    const Buf host = vk.buffer(frames.bytes, true);
-    for (int i = 0; i < 2; ++i) {
-      std::memcpy(host.host, c.frames[i].data(), c.frames[i].size());
-      vk.run([&](VkCommandBuffer b) {
-        size_t at = 0;
-        for (int p = 0; p < 3; ++p)
-          vk.copy(b, host, at, frames.slot[i].plane[p]), at += static_cast<size_t>(frames.plane[p].size.w) * frames.plane[p].size.h * frames.plane[p].bytes;
-      });
-      vk.run(frames.prepare(i));
-    }
+    upload(vk, c, frames);
     vk.run(net->encode(0, false));
   }
 
@@ -338,7 +400,7 @@ class Bench {
     float run = -1;
     for (const float t : {0.4f, 0.8f}) {
       if (net->time_of_run(t) != run) append(p, net->flow_at(0, 1, run = net->time_of_run(t), last));
-      append(p, net->output(0, 1, t, last, 0));
+      append(p, net->output(0, 1, t, run, last, 0));
     }
     return p;
   }
@@ -349,10 +411,9 @@ class Bench {
   }
   Program interpolate(float t, int last) {
     Program p = net->flow_at(0, 1, net->time_of_run(t), last);
-    append(p, net->output(0, 1, t, last, 0));
+    append(p, net->output(0, 1, t, net->time_of_run(t), last, 0));
     return p;
   }
-  static void append(Program& p, const Program& q) { p.insert(p.end(), q.begin(), q.end()); }
   // What an output frame costs the CPU: its commands are recorded anew for every time and exit
   double record_us(int last) {
     std::vector<double> us;
@@ -388,6 +449,10 @@ int run(const Options& o) {
   std::printf("\"frame\": \"%dx%d\", \"bits\": %d, \"network_lines\": %d, %s}\n", clip.video.width, clip.video.height, clip.video.bits,
               picture_size(clip.video, clip.lines, 0, model.padding()).h, temperatures().c_str());
   std::fflush(stdout);
+  if (o.levels > 0) {
+    time_levels(vk, model, clip, o.levels);
+    return 0;
+  }
   Bench bench(vk, model, clip);
   bench.check();
   if (o.tune) bench.tune();
