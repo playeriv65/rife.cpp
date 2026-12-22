@@ -24,13 +24,13 @@ from reference import Reference
 
 # (most lines of the frame, lines of the network's picture, last block, only for files), measured on 2026-12-22 (docs/levels.md)
 LEVELS = [
-    *((1080, *level, 0) for level in ((480, 2), (480, 3), (720, 3), (720, 4), (0, 4))),
+    *((1080, *level, 0) for level in ((360, 3), (480, 3), (720, 3), (720, 4), (0, 4))),
     *((1440, *level, 0) for level in ((480, 3), (720, 3), (1080, 3), (1080, 4))),
     (1440, 0, 4, 1),
     *((0, *level, 0) for level in ((480, 3), (720, 3), (1080, 3))),
     (0, 0, 4, 1),
 ]
-BLOCKS = [2, 3, 4]  # those that are trained to give frames
+BLOCKS = [3, 4]  # the last ones of the levels
 TIMES = [0.5, 0.2]
 LIMIT = 4e-3  # one step of 8 bits: the file holds fp16 weights, training computes with fp32
 

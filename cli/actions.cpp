@@ -16,12 +16,8 @@ namespace {
 
 // ------------------------------------------------------------------------------------------------------------ lists
 
-// Names for the levels of a model: the first, the middle and the last one; none if it has only one
-std::vector<std::string> qualities(size_t levels) {
-  if (levels < 2) return {};
-  if (levels == 2) return {"fast", "best"};
-  return {"fast", "balanced", "best"};
-}
+// The speeds of a model for one size of video, fastest first. Where there are fewer of them than names, the best ones keep theirs
+const std::vector<std::string> kQualities = {"fastest", "fast", "balanced", "high", "best"};
 
 Json list_models(const Arguments&, const Run&) {
   std::vector<std::pair<std::string, Model>> found;
@@ -40,7 +36,8 @@ Json list_models(const Arguments&, const Run&) {
             [](const auto& a, const auto& b) { return std::pair(a.second.unfinished, a.first) < std::pair(b.second.unfinished, b.first); });
   Json::Array items;
   for (const auto& [name, m] : found) {
-    const std::vector<std::string> q = qualities(m.levels_for(1920, 1080, false).size());
+    const size_t levels = m.levels_for(1920, 1080, false).size();
+    const auto first = levels > 1 ? kQualities.end() - static_cast<ptrdiff_t>(std::min(levels, kQualities.size())) : kQualities.end();
     items.push_back(Json()
                         .add("id", name)
                         .add("name", m.name)
@@ -48,7 +45,7 @@ Json list_models(const Arguments&, const Run&) {
                         .add("license", m.license)
                         .add("date", m.date)
                         .add("unfinished", m.unfinished)
-                        .add("quality", Json::Array(q.begin(), q.end())));
+                        .add("quality", Json::Array(first, kQualities.end())));
   }
   return Json().add("items", items).add("unreadable", unreadable);
 }
@@ -157,20 +154,12 @@ Job job_of(const Arguments& a) {
   job.input = a.text("input");
   job.video = probe(job.input);
   job.model = model_of(a), job.gpu = gpu_of(a);
-  const std::string& quality = a.text("quality");
-  if (quality != "best") {
-    try {
-      const Model m(job.model);
-      const int levels = static_cast<int>(m.levels_for(job.video.width, job.video.height, false).size());
-      const std::vector<std::string> q = qualities(levels);
-      const auto it = std::find(q.begin(), q.end(), quality);
-      if (it == q.end()) throw Error("bad_argument", "the model " + a.text("model") + " has no quality " + quality, kNotRun);
-      job.level = quality == "fast" ? 0 : levels / 2;
-    } catch (const Error&) {
-      throw;
-    } catch (const std::exception& e) {
-      throw Error("model_missing", e.what(), kNotRun);
-    }
+  const auto below_best = static_cast<int>(kQualities.end() - std::find(kQualities.begin(), kQualities.end(), a.text("quality"))) - 1;
+  try {
+    const auto levels = static_cast<int>(Model(job.model).levels_for(job.video.width, job.video.height, false).size());
+    job.level = std::max(0, levels - 1 - below_best);
+  } catch (const std::exception& e) {
+    throw Error("model_missing", e.what(), kNotRun);
   }
   return job;
 }
@@ -324,8 +313,9 @@ Json video_frames(const Arguments& a, const Run& run) {
 const Parameter kInput{"input", Parameter::kString, "video file", {}, true, {}, {}, ""};
 const Parameter kOutput{"output", Parameter::kString, "file to write; default: beside the input, with an addition to its name", {}, false, {}, {}, ""};
 const Parameter kModel{"model", Parameter::kString, "network that makes the frames", "4.25.lite-exits", false, {}, {}, "model.list"};
-const Parameter kQuality{"quality", Parameter::kString, "speed or quality, for models that offer the choice", "best", false, {"fast", "balanced", "best"}, {},
-                         ""};
+const Parameter kQuality{
+    "quality", Parameter::kString, "speed or quality; where a model has fewer speeds, the names below them mean its fastest", "best", false, kQualities, {},
+    ""};
 const Parameter kDevice{"device", Parameter::kString, "GPU", "0", false, {}, {}, "device.list"};
 
 }  // namespace

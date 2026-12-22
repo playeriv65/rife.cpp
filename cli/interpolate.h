@@ -13,7 +13,7 @@ struct Job {
   double slowdown = 1;  // the output lasts this many times as long
   std::string sound;    // slow, keep or none; ignored without slowdown
   std::string model;    // file
-  int level = -1;       // of the model; -1: the best
+  int level = 0;        // of the model
   int gpu = 0;
 };
 

@@ -31,7 +31,7 @@ def main():
     ap.add_argument('--step', type=int, default=1, help='frames from the first to the second one')
     ap.add_argument('--lines', type=int, default=0, help="of the network's picture; 0: those of the frames")
     ap.add_argument('--time', type=float, default=0.5)
-    ap.add_argument('--blocks', type=int, nargs='+', default=[4, 3, 2], help='last blocks')
+    ap.add_argument('--blocks', type=int, nargs='+', default=[4, 3], help='last blocks')
     ap.add_argument('--device', default='cpu', help='where PyTorch runs')
     ap.add_argument('--out', required=True)
     a = ap.parse_args()

@@ -577,7 +577,7 @@ std::vector<int> Network::flow_sources(int last, bool stored, int level, std::ve
 void Network::correct(Program& p, int last, int slot0, int slot1) {
   const Size shown = frames.plane[0].size;
   // From 1 / 4 of the frame on where the flow is coarse: 1.3% less LPIPS for 1440 lines from a picture of 512, 2.7% for 2160; no gain for 1080 from 768
-  const int first = shown.h * 5 >= H * 9 || last < 3 ? 2 : 1;
+  const int first = shown.h * 5 >= H * 9 ? 2 : 1;
   for (int l = first; l >= 0; --l) {
     const Img &x = frames.slot[slot0].luma[l], &y = frames.slot[slot1].luma[l];
     CorrectArgs a = {};

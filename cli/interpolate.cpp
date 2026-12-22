@@ -24,7 +24,7 @@ class Between {
       : video_(job.video),
         kind_{job.video.width, job.video.height, job.video.bits, job.video.subsample_x, job.video.subsample_y, 0},
         network_(job.model, job.gpu, kind_, false),
-        level_(job.level < 0 ? network_.levels() - 1 : job.level) {}
+        level_(job.level) {}
 
   // Whether there is anything to compute between them
   bool moves(const Picture& a, const Picture& b) const {

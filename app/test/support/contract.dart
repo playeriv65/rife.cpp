@@ -7,7 +7,7 @@ const _network = {
   'quality': {
     'type': 'string',
     'default': 'best',
-    'enum': ['fast', 'balanced', 'best'],
+    'enum': ['fastest', 'fast', 'balanced', 'high', 'best'],
     'description': 'how much of the network is computed',
   },
   'device': {'type': 'string', 'default': '0', 'values_from': 'device.list', 'description': 'GPU'},

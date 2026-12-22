@@ -75,16 +75,19 @@ class L10nZh extends L10n {
   String get quality => '质量';
 
   @override
+  String get fastest => '最快';
+
+  @override
   String get fast => '快';
 
   @override
   String get balanced => '均衡';
 
   @override
-  String get best => '最好';
+  String get high => '高';
 
   @override
-  String get high => '高';
+  String get best => '最好';
 
   @override
   String get medium => '中';

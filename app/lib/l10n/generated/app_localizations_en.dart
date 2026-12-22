@@ -75,16 +75,19 @@ class L10nEn extends L10n {
   String get quality => 'Quality';
 
   @override
+  String get fastest => 'Fastest';
+
+  @override
   String get fast => 'Fast';
 
   @override
   String get balanced => 'Balanced';
 
   @override
-  String get best => 'Best';
+  String get high => 'High';
 
   @override
-  String get high => 'High';
+  String get best => 'Best';
 
   @override
   String get medium => 'Medium';

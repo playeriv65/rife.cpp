@@ -31,7 +31,7 @@ def untrained(path, output_filter='bspline9'):
     """The architecture of 4.25.lite, with fewer and dilated ResConvs"""
     dilations = [[1, 2, 3]] * 4 + [[1, 1, 1]]
     tensors = layers(random_state((192, 128, 96, 64, 24), 3))
-    levels = [(0, 2), (0, 3), (0, 4)]
+    levels = [(0, 3), (0, 4)]
     write(path, tensors, 'untrained', [32, 16, 8, 4, 1], dilations, output_filter, levels, **ABOUT)
     return path
 

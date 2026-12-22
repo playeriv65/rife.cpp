@@ -145,7 +145,7 @@ class Reference:
         if correct is None:
             correct = run == 0.5 or reduced
         if correct:
-            flow.correct(*luma, quarter=5 * h >= 9 * nh or last < 3)
+            flow.correct(*luma, quarter=5 * h >= 9 * nh)
         out = []
         for p, q in zip(a, b, strict=True):
             ph, pw = p.shape

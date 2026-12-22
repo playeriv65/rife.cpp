@@ -146,10 +146,10 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
                 sum / static_cast<double>(ms.size()), share(0.9), share(0.95), share(0.99), ms.back());
     std::fflush(stdout);
   };
-  const std::vector<std::pair<int, int>> shared = {{480, 2}, {480, 3}, {720, 3}, {720, 4}, {360, 3}};
+  const std::vector<std::pair<int, int>> shared = {{360, 3}, {480, 3}, {720, 3}, {720, 4}};
   const auto single = [&](bool correction, bool bspline) {
-    for (const int lines : {480, 720, 0, 360, 540, 864})
-      for (const int last : {2, 3, 4}) time(lines, last, 1, false, correction, bspline);
+    for (const int lines : {360, 480, 540, 720, 864, 0})
+      for (const int last : {3, 4}) time(lines, last, 1, false, correction, bspline);
   };
   single(true, true);
   for (const auto& [lines, last] : shared)

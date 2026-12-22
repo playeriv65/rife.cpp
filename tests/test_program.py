@@ -11,7 +11,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from conftest import ROOT, built, run
+from conftest import ABOUT, ROOT, built, random_state, run
+from convert import layers, write
 
 FFMPEG = os.environ.get('RIFE_FFMPEG') or shutil.which('ffmpeg')
 pytestmark = pytest.mark.skipif(not FFMPEG, reason='needs ffmpeg')
@@ -224,6 +225,29 @@ def test_pictures_come_without_examining_the_video(program, clips, tmp_path, mon
     assert json.loads(broken.stderr or broken.stdout)['error']['code'] == 'input_missing'
 
 
+def test_quality(rife, clips, program, tmp_path):
+    """Four speeds for this size of video: the best one is still `best`, and the name below them all means the fastest one"""
+    path = program.parent / 'models/rife-four.gguf'
+    speeds = [(1080, 0, k, 0) for k in (0, 0, 1, 1)]
+    write(path, layers(random_state((32, 16), 2)), 'four', [4, 2], levels=[*speeds, (0, 0, 1, 0)], **ABOUT)
+    try:
+        offered = {m['id']: m['quality'] for m in rife('model.list')['items']}
+        names, used = ['fastest', 'fast', 'balanced', 'high', 'best'], []
+        for quality in names:
+            rife(
+                'video.interpolate',
+                input=clips / 'film.mkv',
+                output=tmp_path / f'{quality}.mkv',
+                model='four',
+                quality=quality,
+            )
+            used += re.findall(r'level (\d)', (tmp_path / 'log').read_text())[-1:]
+    finally:
+        path.unlink()
+    assert offered == {'4.25.lite-exits': names[-2:], 'four': names[-4:]}
+    assert used == ['0', '0', '1', '2', '3']
+
+
 def test_benchmark(rife, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '20')
     fast, best = rife('device.benchmark', width=W, height=H, seconds=0.5)['items']
@@ -252,7 +276,7 @@ def test_errors(rife, clips, tmp_path):
         ('bad_argument', 2, 'video.interpolate', {'input': film, 'speed': 2}),
         ('bad_argument', 2, 'video.interpolate', {'input': film, 'fps': 'fast'}),
         ('rate_reached', 1, 'video.interpolate', {'input': film, 'fps': 24}),
-        ('bad_argument', 2, 'video.interpolate', {'input': film, 'quality': 'balanced'}),
+        ('bad_argument', 2, 'video.interpolate', {'input': film, 'quality': 'low'}),
         ('bad_argument', 2, 'video.slow_motion', {'input': film, 'slowdown': 0.5}),
         ('model_missing', 2, 'video.interpolate', {'input': film, 'model': 'other', 'output': tmp_path / 'x.mkv'}),
         ('no_device', 2, 'video.interpolate', {'input': film, 'device': 3, 'output': tmp_path / 'x.mkv'}),
