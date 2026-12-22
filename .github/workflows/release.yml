@@ -1,6 +1,7 @@
 # The packages of a release: started by hand, or by a tag, which also makes a draft of the release with them.
 #   rife.cpp-<version>-<system>          panel, program, models; for Windows with ffmpeg
 #   rife.cpp-<version>-mpv-<system>      VapourSynth plugin, models, script for mpv-lazy
+# And one that is not for others (tools/portable.py): everything with an mpv for Windows in one folder, tried on Mesa's Vulkan for the CPU.
 name: release
 on:
   push:
@@ -80,3 +81,60 @@ jobs:
           if-no-files-found: error
       - if: github.ref_type == 'tag'
         run: gh release create "$GITHUB_REF_NAME" packages/* --draft --title "rife.cpp ${GITHUB_REF_NAME#v}" --notes ""
+
+  trial:
+    needs: packages
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+      - run: python3 tools/portable.py packages out | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          path: out/rife.cpp-trial-windows-x64.zip
+          archive: false
+          if-no-files-found: error
+
+  trial-runs:
+    needs: trial
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      MESA: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2/mesa3d-26.3.2-release-msvc.7z
+      LOADER: https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-runtime-components.zip
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: rife.cpp-trial-windows-x64.zip
+          path: trial
+      - run: ls trial; find trial -maxdepth 3 | head -30
+      - run: choco install ffmpeg -y --no-progress
+      - name: Vulkan on the CPU
+        run: |
+          mkdir vulkan && cd vulkan
+          curl -sSfLo mesa.7z "$MESA" && 7z x -y mesa.7z > /dev/null
+          curl -sSfLo loader.zip "$LOADER" && 7z x -y loader.zip > /dev/null
+          dll=$(find . -path '*x64*' -name vulkan-1.dll | head -1) icd=$(find . -path '*x64*' -name 'lvp_icd*.json' | head -1)
+          cygpath -w "$PWD/$(dirname "$dll")" >> "$GITHUB_PATH"
+          echo "VK_ICD_FILENAMES=$(cygpath -w "$PWD/$icd")" >> "$GITHUB_ENV"
+      - name: The program
+        run: |
+          cd trial/rife.cpp
+          ffmpeg -v error -f lavfi -i testsrc2=size=320x180:rate=24:duration=3 -f lavfi -i sine=duration=3 -c:v libx264 ../clip.mkv
+          ./rife.exe device.list && ./rife.exe model.list
+          RIFE_FFMPEG=$(cygpath -w "$(which ffmpeg)") ./rife.exe video.interpolate input=../clip.mkv output=../clip60.mkv
+      - name: The player
+        run: |
+          cd trial/rife.cpp
+          cmd //c "play.bat ..\\clip.mkv --vo=null --ao=null --keep-open=no --log-file=..\\mpv.log" || true
+          grep -iE "vapoursynth|error|fail" ../mpv.log | head -40
+          cat player/data/rife-times.log
+          grep -q "new frames" player/data/rife-times.log
+          find player/data -type f | head
