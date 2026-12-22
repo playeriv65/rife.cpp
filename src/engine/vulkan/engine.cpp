@@ -88,13 +88,13 @@ struct Engine::State {
 };
 
 Engine::State::State(const Model& model, const rife_options& options, const rife_video& v)
-    : vk(options.gpu, options.cache ? options.cache : ""), frames(vk, v), weights(vk, model) {
+    : vk(options.gpu, options.cache ? options.cache : ""), frames(vk, v, model.filter), weights(vk, model) {
   std::fill(std::begin(held), std::end(held), kNone);
 #ifdef RIFE_HEXAGON
   std::vector<Size> sizes;
   size_t bytes = 0;
   for (const Level& l : model.levels) {
-    const Size size = picture_size(v, l.lines, options.network_height);
+    const Size size = picture_size(v, l.lines, options.network_height, model.padding());
     if (std::find(sizes.begin(), sizes.end(), size) == sizes.end()) sizes.push_back(size), bytes += HexagonNetwork::memory(model, size);
   }
   if (Hexagon::present()) {
@@ -103,7 +103,7 @@ Engine::State::State(const Model& model, const rife_options& options, const rife
   }
 #endif
   for (const Level& l : model.levels) {
-    const Size size = picture_size(v, l.lines, options.network_height);
+    const Size size = picture_size(v, l.lines, options.network_height, model.padding());
     auto it = std::find_if(networks.begin(), networks.end(), [&](const auto& n) { return n->size == size; });
     if (it == networks.end()) {
       networks.push_back(std::unique_ptr<Sized>(new Sized{size, nullptr}));
@@ -217,10 +217,11 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
           const Frames::Plane& plane = s.frames.plane[p];
           const size_t row = static_cast<size_t>(plane.size.w) * plane.bytes;
           copy_rows(job.in[i].host + at, static_cast<ptrdiff_t>(row), static_cast<const char*>(f.plane[p]), f.stride[p], row, plane.size.h);
-          vk.copy(c, job.in[i], at, s.frames.image[slot][p]);
+          vk.copy(c, job.in[i], at, s.frames.slot[slot].plane[p]);
           at += row * plane.size.h;
         }
         vk.barrier(c);
+        for (const Launch& l : s.frames.prepare(slot)) vk.record(c, l);
         for (const auto& n : s.networks) n->encoded[slot] = kNone;
       }
       if (speed.sized->encoded[slot] != f.id) {

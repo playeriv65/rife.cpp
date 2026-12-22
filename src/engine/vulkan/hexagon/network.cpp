@@ -63,15 +63,14 @@ struct HexagonNetwork::Events {
 };
 
 size_t HexagonNetwork::memory(const Model& model, Size picture) {
-  const int multiple = model.padding();
-  const size_t pixels = static_cast<size_t>(::tiles(picture.h, multiple)) * multiple * ::tiles(picture.w, multiple) * multiple;
+  const size_t pixels = static_cast<size_t>(picture.h) * picture.w;
   size_t bytes = pixels * (2 + 8) * SLOTS + hexagon_filters(model).size() * 2;
   for (const Block& b : model.blocks) bytes += b.scale == 1 ? pixels * (8 + 2) + pixels / 4 * 32 : pixels / b.scale / b.scale * (3 * 8 + 2 + 64);
   return bytes + bytes / 16 + (1 << 20);  // rows and maps start at round addresses
 }
 
 HexagonNetwork::HexagonNetwork(Vulkan& vulkan, Hexagon& unit, PackedWeights& w, const Frames& f, Size picture)
-    : Network(vulkan, w, f, picture, false), dsp(unit), events(new Events(vulkan)) {
+    : Network(vulkan, w, f, picture), dsp(unit), events(new Events(vulkan)) {
   static_assert(SLOTS == Frames::kSlots && MAX_BLOCKS == kMaxBlocks, "dsp/net.h does not fit the engine");
   static_assert(sizeof(NetDesc) <= WORDS && kWordSeen + 4 <= SHARED_START, "the description runs into the words");
   if (!vk.d.whole_pixels()) vk.refuse("the DSP works beside the kernels for pixels only");
@@ -155,7 +154,6 @@ void HexagonNetwork::full_resolution_block(Program& p, int k, Pair pair) {
     tell(p, WORD_INPUT, input_word(d, k, y));
   }
   wait(p, {events->blocks[k]}), tell(p, kWordSeen, 1);
-  output(p, k, pair);
 }
 
 void HexagonNetwork::meanwhile() {

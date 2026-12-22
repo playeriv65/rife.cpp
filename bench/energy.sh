@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Runs on an Android phone, detached from adb: power during playback from the battery's current, so the charger must be unplugged. Nothing here needs root. It stops at 40% of the battery and above 48 C.
+# Runs on an Android phone, detached from adb: power during playback from the battery's current, so the charger must be unplugged. Nothing here needs root. It stops above 48 C.
 #   SCREEN=<package/activity of a black screen> energy.sh <cases> <seconds per case> [now]
 # cases: a file, one case per line, `name|command` with $seconds in it; the command ends after them by itself. Without `now` it waits up to 60 minutes for the
 # charger to be unplugged. Every case runs twice, the second time in reverse order; before, between and after the black screen alone is measured.
@@ -22,7 +22,6 @@ sampler() {
     set -- $(dumpsys battery | sed -n 's/^  Charge counter: //p; s/^  level: //p; s/^  voltage: //p; s/^  temperature: //p')
     echo "b $(cut -d' ' -f1 /proc/uptime) $now $1 $3 $4 $2"
     [ "$4" -gt 480 ] && { echo "error: battery above 48 C"; kill $$; }
-    [ "$2" -le 40 ] && { echo "error: only 40% of the battery left"; kill $$; }
     sleep 0.93
   done
 }
@@ -31,7 +30,7 @@ run() {
   while IFS='|' read -r name command <&3; do
     if [ -z "$mode" ] && plugged; then echo "error: the charger is connected again"; exit 1; fi
     echo "case $name $(cut -d' ' -f1 /proc/uptime)"
-    eval "$command" 2>&1 | grep -E 'play|psnr|rror'
+    eval "$command" 2>&1 | grep -E 'play|check|rror'
     echo "end $name $(cut -d' ' -f1 /proc/uptime)"
   done 3< "$1"
 }

@@ -123,7 +123,10 @@ def main():
         help='lines:block of every speed, fastest first, for example 480:3 1080:4; 0 lines: the whole picture',
     )
     ap.add_argument(
-        '--output-filter', choices=('catmull_rom', 'bilinear'), default='catmull_rom', help='bilinear: as the original'
+        '--output-filter',
+        choices=('catmull_rom', 'bspline9', 'bilinear'),
+        default='catmull_rom',
+        help='bilinear: as the original',
     )
     ap.add_argument('--date', required=True, help='of the weights: 2024-10-20')
     ap.add_argument('--description', default='Weights by the author of RIFE, https://github.com/hzwer/Practical-RIFE')

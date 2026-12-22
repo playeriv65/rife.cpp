@@ -109,8 +109,8 @@ int find_gpu(const std::string& text) {
 class Bench {
  public:
   Bench(Vulkan& vulkan, const Model& model, const Clip& c, bool gpu_only, int corner)
-      : vk(vulkan), clip(c), frames(vulkan, c.video), weights(vulkan, model), clock(vulkan) {
-    const Size picture = picture_size(c.video, c.lines, 0);
+      : vk(vulkan), clip(c), frames(vulkan, c.video, model.filter), weights(vulkan, model), clock(vulkan) {
+    const Size picture = picture_size(c.video, c.lines, 0, model.padding());
 #ifdef RIFE_HEXAGON
     if (!gpu_only && Hexagon::present()) {
       dsp = std::make_unique<Hexagon>(HexagonNetwork::memory(model, picture), corner < 0 ? Hexagon::kEconomical : corner);
@@ -127,8 +127,9 @@ class Bench {
       vk.run([&](VkCommandBuffer b) {
         size_t at = 0;
         for (int p = 0; p < 3; ++p)
-          vk.copy(b, host, at, frames.image[i][p]), at += static_cast<size_t>(frames.plane[p].size.w) * frames.plane[p].size.h * frames.plane[p].bytes;
+          vk.copy(b, host, at, frames.slot[i].plane[p]), at += static_cast<size_t>(frames.plane[p].size.w) * frames.plane[p].size.h * frames.plane[p].bytes;
       });
+      vk.run(frames.prepare(i));
     }
     run(net->encode(0, false));
   }
@@ -202,7 +203,12 @@ class Bench {
         // 24 frames per second: outputs at 0, 0.4, 0.8, 1.2, 1.6 source frames
         const std::vector<float> times = fps == 30 ? std::vector<float>{0.5f} : n & 1 ? std::vector<float>{0.4f, 0.8f} : std::vector<float>{0.2f, 0.6f};
         for (const float t : times) {
-          Program p = t == times.front() ? net->encode(1 - older, false) : Program();
+          Program p;
+          if (t == times.front()) {
+            p = frames.prepare(1 - older);
+            const Program e = net->encode(1 - older, false);
+            p.insert(p.end(), e.begin(), e.end());
+          }
           const Program q = net->interpolate(older, 1 - older, t, last, 0);
           p.insert(p.end(), q.begin(), q.end());
           run(p);
@@ -413,9 +419,8 @@ class Bench {
     vk.run(p, [&] { net->meanwhile(); });
   }
   Program new_frame_and_output(int last) {
-    Program p = net->encode(1, false);
-    const Program q = net->interpolate(0, 1, clip.time, last, 0);
-    p.insert(p.end(), q.begin(), q.end());
+    Program p = frames.prepare(1);
+    for (const Program& q : {net->encode(1, false), net->interpolate(0, 1, clip.time, last, 0)}) p.insert(p.end(), q.begin(), q.end());
     return p;
   }
   // What an output frame costs the CPU: its commands are recorded anew for every time and exit
@@ -434,7 +439,7 @@ class Bench {
 
   Vulkan& vk;
   const Clip& clip;
-  const Frames frames;
+  Frames frames;
   PackedWeights weights;
   Clock clock;
 #ifdef RIFE_HEXAGON
@@ -455,7 +460,7 @@ int run(const Options& o) {
               d.name.c_str(), d.driver.c_str(), d.M, d.N, d.plain ? ", not used" : "", d.lanes, static_cast<double>(d.chip_memory) / 1e6,
               d.cubic ? "true" : "false");
   std::printf("\"frame\": \"%dx%d\", \"bits\": %d, \"network_lines\": %d, %s}\n", clip.video.width, clip.video.height, clip.video.bits,
-              picture_size(clip.video, clip.lines, 0).h, temperatures().c_str());
+              picture_size(clip.video, clip.lines, 0, model.padding()).h, temperatures().c_str());
   std::fflush(stdout);
   Bench bench(vk, model, clip, o.gpu_only, static_cast<int>(o.corner));
   bench.check();

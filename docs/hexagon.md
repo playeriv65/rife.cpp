@@ -40,7 +40,20 @@ Phones with a chip of another maker have no such DSP. The GPU of the older chips
 one took 176 ms.
 
 - The output frame has the same distance to PyTorch as that of the GPU alone (luma 61-67 dB).
-- DSP at voltage level 2 (SVS). At 30 frames per second there is time for the slowest levels. Switching off the units between two frames costs 0.7 ms (clock votes) or 2.1 ms (matrix
+
+### Power
+
+`bench/energy.sh` on the battery, black screen, above the 0.5 W that the phone takes with the black screen alone; two passes in opposite order, which differ by 3%. 1080p, 30 to 60, block 4, voltage level of
+the DSP:
+
+| | 0 (highest) | 4 (nominal) | 2 (SVS) | 1 | GPU alone (3778e8c) |
+|---|---:|---:|---:|---:|---:|
+| W | 4.45 | 3.42 | **2.96** | 3.18 | 6.21 |
+| ms per source frame | 9.8 | 10.5 | 11.7 | 14.8 | 20.3 |
+
+At level 2: block 4 at 24 to 60 4.33 W, block 3 1.55 W at 30 and 1.92 W at 24.
+
+- So level 2 is the default. Switching off the units between two frames costs 0.7 ms (clock votes) or 2.1 ms (matrix
   unit, whose memory is then empty) per frame and made the chip no cooler.
 
 ## How it works

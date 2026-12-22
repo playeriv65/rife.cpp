@@ -10,33 +10,46 @@ import torch.nn.functional as F
 LUMA = (0.2126, 0.7152, 0.0722)
 
 
-def warp(x, flow, cubic=False):
-    """Samples x at every pixel's position + flow, border clamped. Catmull-Rom clamps the position first, then the taps, and the result to 0 to 1."""
+def warp(x, flow, kernel=None):
+    """Samples x at every pixel's position + flow, border clamped: bilinearly or with a kernel of four taps per axis, which clamps the position first, then the
+    taps, and the result to 0 to 1."""
     h, w = x.shape[2:]
     u = torch.arange(w, device=x.device).view(1, 1, -1) + flow[:, 0].double()
     v = torch.arange(h, device=x.device).view(1, -1, 1) + flow[:, 1].double()
-    if not cubic:
+    if kernel is None:
         grid = torch.stack((u * 2 / (w - 1) - 1, v * 2 / (h - 1) - 1), -1).to(x.dtype)
         return F.grid_sample(x, grid, 'bilinear', 'border', align_corners=True)
     u, v = u.clamp(0, w - 1), v.clamp(0, h - 1)
+    i, j = u.floor(), v.floor()
     out = 0
-    for y, wy in zip(*taps(v), strict=True):
-        for i, wx in zip(*taps(u), strict=True):
-            index = (y.clamp(0, h - 1) * w + i.clamp(0, w - 1)).flatten(1)[:, None].expand(-1, x.shape[1], -1)
-            out = out + x.flatten(2).gather(2, index).view_as(x) * (wy * wx)[:, None].to(x.dtype)
+    for y, wy in enumerate(kernel(v - j), -1):
+        for k, wx in enumerate(kernel(u - i), -1):
+            index = ((j.long() + y).clamp(0, h - 1) * w + (i.long() + k).clamp(0, w - 1)).flatten(1)[:, None]
+            taps = x.flatten(2).gather(2, index.expand(-1, x.shape[1], -1)).view_as(x)
+            out = out + taps * (wy * wx)[:, None].to(x.dtype)
     return out.clamp(0, 1)
 
 
-def taps(p):
-    i = p.floor()
-    f = p - i
-    weights = (
+def catmull_rom(f):
+    return (
         ((-0.5 * f + 1) * f - 0.5) * f,
         (1.5 * f - 2.5) * f * f + 1,
         ((-1.5 * f + 2) * f + 0.5) * f,
         (0.5 * f - 0.5) * f * f,
     )
-    return [i.long() + k for k in (-1, 0, 1, 2)], weights
+
+
+def bspline(f):
+    g = 1 - f
+    return g**3 / 6, 2 / 3 - f * f + f**3 / 2, 2 / 3 - g * g + g**3 / 2, f**3 / 6
+
+
+def bspline_coefficients(x):
+    """What the cubic B-spline has to be put on to pass through the pixels of x: their filter with the inverse of [1, 4, 1] / 6, cut to 9 taps, along both axes"""
+    taps = torch.tensor([(3**0.5 - 2) ** abs(k) for k in range(-4, 5)], dtype=x.dtype, device=x.device)
+    taps = (taps / taps.sum()).view(1, 1, 1, 9)
+    x = F.conv2d(F.pad(x, (4, 4, 4, 4), mode='replicate'), taps)
+    return F.conv2d(x, taps.transpose(2, 3))
 
 
 class Reference:
@@ -47,7 +60,7 @@ class Reference:
             for t in f.tensors
         }
         value = lambda key: f.fields[key].contents()
-        self.cubic = value('rife.output_filter') == 'catmull_rom'
+        self.filter = value('rife.output_filter')
         self.scales = value('rife.block.scale')
         self.levels = list(zip(value('rife.level.lines'), value('rife.level.block'), strict=True))
         dilations = iter(value('rife.dilation'))
@@ -93,41 +106,130 @@ class Reference:
         return out
 
     @torch.inference_mode()
-    def planes(self, a, b, t=0.5, level=-1, lines=0, rgb=False, full_range=False, bits=8, chroma_location=0):
-        """a, b: the planes [H, W] of two frames, 0 to 1 for the smallest and largest code. Returns the planes between them. `lines`: as network_height."""
+    def planes(
+        self, a, b, t=0.5, level=-1, lines=0, rgb=False, full_range=False, bits=8, chroma_location=0, correct=None
+    ):
+        """a, b: the planes [H, W] of two frames, 0 to 1 for the smallest and largest code. Returns the planes between them. `lines`: as network_height.
+        `correct`: whether the flow is corrected (`Flow`), default: as the engine decides."""
         h, w = a[0].shape
         most, last = self.levels[level]
         most = min(n for n in (most, lines, h, w) if n)  # of the shorter side
-        nh, nw = (int(n * most / min(h, w) + 0.5) for n in (h, w))
+        nh, nw = (-(-int(n * most / min(h, w) + 0.5) // self.padding) * self.padding for n in (h, w))
+        luma = [sum(c * f for c, f in zip(p, LUMA, strict=True)) if rgb else p[0] for p in (a, b)]
 
-        def picture(p):
-            luma = sum(c * f for c, f in zip(p, LUMA, strict=True)) if rgb else p[0]
+        def picture(x):
             if not (rgb or full_range):  # black is 16 and white 235 of 255
-                luma = (luma * (2**bits - 1) / 2 ** (bits - 8) - 16) / 219
-            luma = area(h, nh).to(luma) @ luma @ area(w, nw).to(luma).T
-            return F.pad(luma.clamp(0, 1)[None, None], (0, -nw % self.padding, 0, -nh % self.padding))
+                x = (x * (2**bits - 1) / 2 ** (bits - 8) - 16) / 219
+            return (triangle(h, nh).to(x) @ x @ triangle(w, nw).to(x).T).clamp(0, 1)[None, None]
 
-        maps = self.maps(picture(a), picture(b), t, last)
+        maps = self.maps(picture(luma[0]), picture(luma[1]), t, last)
+        flow = Flow(maps, self.scales, (nh, nw), (h, w), t)
+        reduced = nh * nw < h * w
+        if correct is None:
+            correct = t == 0.5 or reduced
+        if correct:
+            flow.correct(*luma, quarter=min(nh, nw) <= 512)
         out = []
         for p, q in zip(a, b, strict=True):
             ph, pw = p.shape
             sy, sx = 2 if ph < h else 1, 2 if pw < w else 1
             left, up = sx > 1 and chroma_location in (0, 2, 4), sy > 1 and chroma_location in (2, 3)
             down = sy > 1 and chroma_location in (4, 5)
-            # where the plane's samples sit in the network's picture
-            x = ((torch.arange(pw).to(p) + 0.5) * sx - 0.5 * left) * nw / w
-            y = ((torch.arange(ph).to(p) + 0.5) * sy + 0.5 * (down - up)) * nh / h
-            large = [sample(m[:, :5], y / s, x / s) for m, s in zip(maps, self.scales[: last + 1], strict=True)]
-            flow = sum(m[:, :4] * s for m, s in zip(large, self.scales[: last + 1], strict=True))
-            flow = flow * flow.new_tensor([w / nw / sx, h / nh / sy] * 2).view(1, 4, 1, 1)
-            mask = large[-1][:, 4:].sigmoid()
-            p, q = (warp(m[None, None], f, self.cubic) for m, f in ((p, flow[:, :2]), (q, flow[:, 2:])))
+            # where the plane's samples sit in the frame
+            x = (torch.arange(pw).to(p) + 0.5) * sx - 0.5 * left
+            y = (torch.arange(ph).to(p) + 0.5) * sy + 0.5 * (down - up)
+            f = flow(y, x) / p.new_tensor([sx, sy] * 2).view(1, 4, 1, 1)
+            s = self.scales[last]
+            mask = sample(maps[-1][:, 4:5], y * nh / h / s, x * nw / w / s).sigmoid()
+            p, q = p[None, None], q[None, None]
+            kernel = {'bilinear': None, 'catmull_rom': catmull_rom, 'bspline9': bspline}[self.filter]
+            if kernel is bspline:
+                p, q = bspline_coefficients(p), bspline_coefficients(q)
+            p, q = warp(p, f[:, :2], kernel), warp(q, f[:, 2:], kernel)
             out.append((p * mask + q * (1 - mask))[0, 0])
         return out
 
-    def __call__(self, a, b, t=0.5, level=-1, lines=0):
+    def __call__(self, a, b, t=0.5, level=-1, lines=0, correct=None):
         """The same for pictures [1, 3, H, W], RGB"""
-        return torch.stack(self.planes(a[0], b[0], t, level, lines, rgb=True))[None]
+        return torch.stack(self.planes(a[0], b[0], t, level, lines, rgb=True, correct=correct))[None]
+
+
+class Flow:
+    """The flow of the output at any place of the frame, in its pixels: the sum of what the blocks return. `correct` adds what makes the two frames fit
+    each other better: one step of least squares (Lucas and Kanade) per level of resolution. A step looks for one u per 4 x 4 pixels, in windows of 8 x 8, that
+    makes frame a at + 2 t u and frame b at - 2 (1 - t) u equal, up to a constant."""
+
+    DAMPING = 4 / 255**2
+    LIMIT = {4: 3.0, 2: 1.5, 1: 1.5}  # pixels of the frame
+
+    def __init__(self, maps, scales, net, size, t):
+        self.size, self.t = size, t
+        (h, w), (nh, nw) = size, net
+
+        def sums(blocks):
+            def f(y, x):
+                f = sum(
+                    sample(maps[k][:, :4], y * nh / h / scales[k], x * nw / w / scales[k]) * scales[k] for k in blocks
+                )
+                return f * f.new_tensor([w / nw, h / nh] * 2).view(1, 4, 1, 1)
+
+            return f
+
+        blocks = range(len(maps))
+        self.coarse = sums([k for k in blocks if scales[k] > 1])
+        fine = [k for k in blocks if scales[k] == 1]
+        self.fine = sums(fine) if fine else lambda y, x: 0
+        self.u = None  # and frame pixels per value
+
+    def __call__(self, y, x):
+        flow = self.coarse(y, x) + self.fine(y, x)
+        return flow if self.u is None else flow + self.shared(self.correction(y, x))
+
+    def correction(self, y, x):
+        u, cell = self.u
+        return sample(u, y / cell, x / cell)
+
+    def shared(self, u):
+        return torch.cat((2 * self.t * u, -2 * (1 - self.t) * u), 1)
+
+    def correct(self, a, b, quarter):
+        h, w = self.size
+        for s in (4, 2, 1) if quarter else (2, 1):
+            p, q = (means(v, s) for v in (a, b))
+            y, x = ((torch.arange(n).to(p) + 0.5) * s for n in p.shape[2:])
+            flow = self(y, x)
+            u, v = x + flow[:, ::2], y[:, None] + flow[:, 1::2]
+            inside = ((u >= 0.5) & (u <= w - 0.5) & (v >= 0.5) & (v <= h - 0.5)).all(1, keepdim=True)
+            p, q = warp(p, flow[:, :2] / s), warp(q, flow[:, 2:] / s)
+            # where a frame is sampled outside of its edges they need not show the same: there is no difference to remove
+            u = self.step(2 * (self.t * p + (1 - self.t) * q), (p - q) * inside, self.LIMIT[s] / s) * s
+            if (
+                s == 2
+            ):  # from here on the flow so far comes from a map of half resolution, but for the block of full resolution
+                stored = flow - self.fine(y, x)
+                self.coarse = lambda y, x, stored=stored: sample(stored, y / 2, x / 2)
+            if s == 1:
+                y, x = ((torch.arange(n).to(u) + 0.5) * 4 for n in u.shape[2:])
+                u = u + self.correction(y, x)
+            self.u = u, 4 * s
+
+    def step(self, seen, difference, limit):
+        h, w = seen.shape[2:]
+        seen, r = (F.pad(v, (3, 3 + -w % 4, 3, 3 + -h % 4), mode='replicate') for v in (seen, difference))
+        gx, gy = (seen[..., 1:-1, 2:] - seen[..., 1:-1, :-2]) / 2, (seen[..., 2:, 1:-1] - seen[..., :-2, 1:-1]) / 2
+        r = r[..., 1:-1, 1:-1]
+        mean = lambda v: F.avg_pool2d(v, 8, 4)
+        covariance = lambda v, w: mean(v * w) - mean(v) * mean(w)
+        xx, xy, yy = covariance(gx, gx) + self.DAMPING, covariance(gx, gy), covariance(gy, gy) + self.DAMPING
+        xr, yr = covariance(gx, r), covariance(gy, r)
+        u = torch.cat((xy * yr - yy * xr, xy * xr - xx * yr), 1) / (xx * yy - xy * xy)
+        return u * (limit / u.norm(dim=1, keepdim=True).clamp_min(1e-6)).clamp_max(1)
+
+
+def means(x, s):
+    """[1, 1, H, W]: means of s x s pixels of x, whose last row and column are repeated where they are missing"""
+    h, w = x.shape
+    return F.avg_pool2d(F.pad(x[None, None], (0, -w % s, 0, -h % s), mode='replicate'), s)
 
 
 def resize(x, scale):
@@ -141,9 +243,9 @@ def sample(x, v, u):
     return F.grid_sample(x, grid[None], 'bilinear', 'border', align_corners=False)
 
 
-def area(n, m):
-    """[m, n]: means over m equal parts of n pixels; a pixel that lies in two parts counts with its shares"""
-    edge = torch.arange(m + 1, dtype=torch.float64) * n / m
-    i = torch.arange(n, dtype=torch.float64)
-    share = torch.minimum(edge[1:, None], i + 1) - torch.maximum(edge[:-1, None], i)
-    return share.clamp(min=0) * m / n
+def triangle(n, m):
+    """[m, n]: n pixels resized to m with a triangle as wide as two of the new pixels; bilinear when that is more pixels than before"""
+    step = n / m
+    centre = (torch.arange(m, dtype=torch.float64)[:, None] + 0.5) * step
+    share = (1 - (torch.arange(n, dtype=torch.float64) + 0.5 - centre).abs() / max(step, 1)).clamp(min=0)
+    return share / share.sum(1, keepdim=True)

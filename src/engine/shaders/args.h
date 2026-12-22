@@ -2,7 +2,9 @@
 // a uniform buffer: arrays are made of 16-byte vectors and those come first, so that both layouts are the same.
 //
 //   frame     what is shown, any size: three planes, images with one component of 8 or 16 bits
-//   luma      R16F image [H, W]: the network's picture, the frame's luma reduced to any size, zero in the padding (H, W multiples of 128)
+//   levels    R16F images: the frame's luma, or for RGB made of it, reduced to 1 / 2 and 1 / 4 of its size, for the correction of the flow
+//   coefficients  R16F images of the size of the frame's planes, less 0.5: what a cubic B-spline has to be put on to pass through the pixels
+//   luma      R16F image [H, W]: the network's picture, the frame's luma resized to H, W, multiples of 128
 //   features  RGBA16F image [H, W]: the Encoder's output
 //   level     three RGBA16F images [H / s, W / s] a block hands on: flow 0-3 in units of the block's pixels; features 0-3 and 4-7. And one R16F: mask
 //   plane map RGBA32UI image: a texel holds 8 channels as fp16 pairs; groups of 8 channels side by side, each [h + 2, w + 2] with a zero border (plain
@@ -31,8 +33,17 @@ typedef Vec<float, 2> float2;
 struct ReduceArgs {
   float2 step, size;       // frame pixels per picture pixel, and in the frame: x, y
   float2 range;            // luma = sample * x + y
-  int h, w, pitch;         // of the picture without padding; fp16 values per row
+  int h, w, pitch;         // of the picture; fp16 values per row
   int pairs;               // filtered samples along an axis
+};
+struct PyramidArgs {
+  int4 pitch;              // fp16 values per row of the luma at 1 / 1, 1 / 2, 1 / 4
+  int h, w;                // of the frame
+  float gain;              // sample * gain is 1 for the largest code
+};
+struct CoefficientArgs {
+  int h, w, pitch;         // of the plane; groups of four fp16 values per row
+  float gain;
 };
 struct InputArgs {
   float4 sj;               // scales of the previous blocks
@@ -62,14 +73,29 @@ struct EncoderArgs {
   int h, w;                // half-resolution grid
   int pitch;               // fp16 values per row of the features
 };
-struct OutputArgs {
+struct FlowArgs {          // flow.slang
   float4 sj;               // scales of the blocks 0-3
-  float2 to_net;           // network pixels per pixel of this plane: x, y
-  float2 shift;            // where the first pixel of a chroma plane sits, in network pixels
-  float2 from_net;         // pixels of this plane per network pixel
-  float2 inv;              // 1 / size of the plane
-  int h, w, y0;            // plane; first row of this launch
-  int pitch, at;           // of the plane in the output buffer: 32-bit words per row, first word
+  float2 to_net, from_net;  // network pixels per frame pixel: x, y; and the reverse
+  float t;                 // of the output frame
+  float cells;             // values of the correction per frame pixel
+  float last;              // scale of the block that the mask comes from
+  float unused;
+};
+struct CorrectArgs {
+  FlowArgs flow;
+  float2 size;             // of the frame
+  int h, w;                // the frame at the resolution of this step
+  int pitch, sum_pitch;    // values per row of the correction, of the sum of the flow
+  float s, per_pixel;      // frame pixels per pixel of this resolution, and the reverse
+  float gain;              // sample * gain is 1 for the largest code
+  float damping, limit;    // of the least squares: added to the squares; largest step in pixels of this resolution
+};
+struct OutputArgs {
+  FlowArgs flow;
+  int4 at;                 // first 32-bit word of each plane in the output buffer
+  float2 sub, shift;       // frame pixels per pixel of these planes, and where their samples sit relative to its centre: x, y
+  float2 inv;              // 1 / size of the planes
+  int h, w, pitch;         // of the planes; words per row
   float gain, codes;       // sample * gain is 1 for the largest code, which is `codes`: 255, 1023, ...
 };
 struct PlaneArgs {
@@ -85,7 +111,6 @@ struct HeadArgs {
 };
 struct LastArgs {
   int h, w;                // cells
-  int top, y0;             // row of cells at the top of the on-chip maps; first row of this launch from there
   int ipitch;              // columns per channel group of the input
   int parity;
 };

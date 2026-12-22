@@ -30,9 +30,9 @@ struct Model {
   Model& operator=(Model&&) = default;
 
   std::string name, description, license;
-  std::string date;  // of the weights, 2026-12-22
-  bool unfinished;   // weights that are still in training
-  bool cubic;        // the output samples the frames with Catmull-Rom, else bilinearly
+  std::string date;                                       // of the weights, 2026-12-22
+  bool unfinished;                                        // weights that are still in training
+  enum Filter { BILINEAR, CATMULL_ROM, BSPLINE } filter;  // with which the output samples the frames
   std::vector<Block> blocks;
   std::vector<Level> levels;  // fastest first
 
