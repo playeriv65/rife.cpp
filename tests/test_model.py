@@ -6,7 +6,7 @@ import gguf
 import numpy as np
 import pytest
 import torch
-from conftest import random_state
+from conftest import ABOUT, random_state
 from convert import layers, write
 from librife import Video
 from reference import Reference
@@ -45,8 +45,10 @@ def test_refuses_a_broken_file(library, small_model, tmp_path, change, message):
 def test_refuses_weights_that_do_not_fit_the_description(library, tmp_path):
     tensors = layers(random_state((32, 16), 2))
     tensors['block.1.res.0.weight'] = tensors['block.1.res.0.weight'][:, :-1]
-    write(tmp_path / 'm.gguf', tensors, 'wrong', [4, 2])
-    with pytest.raises(RuntimeError, match='block.1.res.0.weight is 16 x 15 x 3 x 3, the network needs 16 x 16 x 3 x 3'):
+    write(tmp_path / 'm.gguf', tensors, 'wrong', [4, 2], **ABOUT)
+    with pytest.raises(
+        RuntimeError, match='block.1.res.0.weight is 16 x 15 x 3 x 3, the network needs 16 x 16 x 3 x 3'
+    ):
         library.open(tmp_path / 'm.gguf', VIDEO)
 
 
@@ -59,7 +61,7 @@ def test_holds_every_released_weight(release, tmp_path):
     """Values that went through fp16 and `beta` once, read back from the file."""
     state = torch.load(release / 'flownet.pkl', map_location='cpu', weights_only=True)
     path = tmp_path / 'm.gguf'
-    write(path, layers(state), 'release', [32, 16, 8, 4, 1])
+    write(path, layers(state), 'release', [32, 16, 8, 4, 1], **ABOUT)
     read = {t.name: t.data.reshape(t.shape.tolist()[::-1]) for t in gguf.GGUFReader(path).tensors}
     used = [k for k in state if not k.startswith(('module.teacher', 'module.caltime')) and not k.endswith('beta')]
     assert len(read) == len(used)
@@ -81,11 +83,19 @@ def test_reference_equals_the_release(release, tmp_path, monkeypatch):
 
     state = torch.load(release / 'flownet.pkl', map_location='cpu', weights_only=True)
     net = module.IFNet()
-    net.load_state_dict({k.removeprefix('module.'): v for k, v in state.items() if not k.startswith(('module.teacher', 'module.caltime'))})
+    net.load_state_dict(
+        {
+            k.removeprefix('module.'): v
+            for k, v in state.items()
+            if not k.startswith(('module.teacher', 'module.caltime'))
+        }
+    )
     path = tmp_path / 'm.gguf'
-    write(path, layers(state), 'release', [32, 16, 8, 4, 1], output_filter='bilinear')
+    write(path, layers(state), 'release', [32, 16, 8, 4, 1], output_filter='bilinear', **ABOUT)
     g = torch.Generator().manual_seed(0)
-    base = torch.nn.functional.interpolate(torch.rand(1, 3, 17, 25, generator=g), size=(128, 256), mode='bicubic').clamp(0, 1)
+    base = torch.nn.functional.interpolate(
+        torch.rand(1, 3, 17, 25, generator=g), size=(128, 256), mode='bicubic'
+    ).clamp(0, 1)
     a, b = base, base.roll((3, 5), (2, 3))
     with torch.inference_mode():
         expected = net(torch.cat((a, b), 1), 0.4, [32, 16, 8, 4, 1])[2][-1]

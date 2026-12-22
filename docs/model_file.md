@@ -1,0 +1,29 @@
+# Model file
+
+`rife-<name>.gguf`: [GGUF](https://github.com/ggml-org/ggml/blob/master/docs/gguf.md) version 3, little endian. `tools/convert.py` writes it, `src/core/model.cpp` reads and checks it; `gguf-dump` shows it.
+
+| key | type | |
+|---|---|---|
+| `general.architecture` | string | `rife` |
+| `general.name`, `general.description`, `general.license` | string | for people |
+| `rife.version` | uint32 | of this format: 1. A file with another number is refused |
+| `rife.date` | string | of the weights, `2026-12-22` |
+| `rife.unfinished` | uint32 | 1: weights that are still in training |
+| `rife.input_channels` | uint32 | what the network sees of a picture: 1 (luma) or 3 (R, G, B) |
+| `rife.output_filter` | string | `catmull_rom` or `bilinear`: how the output samples the two frames |
+| `rife.block.scale` | [uint32] | per block: it works on a grid of 1 / scale |
+| `rife.block.entry`, `rife.block.width` | [uint32] | per block: channels after its first convolution and from the second one on |
+| `rife.block.resconvs` | [uint32] | per block: number of ResConvs |
+| `rife.dilation` | [uint32] | of all ResConvs, block after block |
+| `rife.exit.block` | [uint32] | last block of every exit, fastest exit first |
+
+Tensors are fp16, `[outputs, inputs, height, width]`, transposed convolutions `[inputs, outputs, 4, 4]` as in PyTorch, each with `.weight` and `.bias`. The set must be complete, without further ones.
+
+| name | |
+|---|---|
+| `encoder.0` to `encoder.3` | 3x3 with stride 2, 3x3, 3x3, transposed: 4 features per pixel |
+| `block.K.entry.0`, `block.K.entry.1` | 3x3 with stride 2 each |
+| `block.K.res.J` | 3x3; the training weight `beta` is multiplied into filter and bias: `leaky_relu(conv(x) + x)` |
+| `block.K.last` | transposed, 4 x 13 channels: for 2 x 2 pixels the flow (4), mask (1) and channels for the next block (8) |
+
+How these are put together is written down in `tests/reference.py`, 60 lines of PyTorch that read the same file.

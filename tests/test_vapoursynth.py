@@ -18,7 +18,7 @@ ENDLESS = (2**31 - 1) // 16  # length of the clip that mpv hands to a script
 @pytest.fixture(scope='module')
 def rife(small_model):
     core.std.LoadPlugin(str(built('rifecpp_stub')))
-    return lambda clip, **options: core.rifecpp.RIFE(clip, model_path=str(small_model), **options)
+    return lambda clip, **options: core.rifecpp.RIFE(clip, model=str(small_model), **options)
 
 
 @pytest.fixture
@@ -66,10 +66,16 @@ def computed(log):
     return sorted((int(a) % 2**32, float(t)) for a, t in re.findall(r'^frame (\d+) \d+ t ([\d.]+)', log(), re.M))
 
 
-@pytest.mark.parametrize('options', [{'factor_num': 2}, {'factor_num': 5, 'factor_den': 2}, {'fps_num': 60}, {'fps_num': 144}])
+@pytest.mark.parametrize(
+    'options', [{'factor_num': 2}, {'factor_num': 5, 'factor_den': 2}, {'fps_num': 60}, {'fps_num': 144}]
+)
 def test_constant_rate(rife, log, options):
     out = rife(video(range(9)), **options)
-    rate = Fraction(options['fps_num']) if 'fps_num' in options else 1 / FILM * Fraction(options['factor_num'], options.get('factor_den', 1))
+    rate = (
+        Fraction(options['fps_num'])
+        if 'fps_num' in options
+        else 1 / FILM * Fraction(options['factor_num'], options.get('factor_den', 1))
+    )
     assert out.fps == rate
     frames = list(out.frames())
     assert all(duration(f) == 1 / rate for f in frames)
@@ -79,7 +85,16 @@ def test_constant_rate(rife, log, options):
     assert computed(log) == [(k, pytest.approx(t, abs=1e-4)) for k, t in expected]
 
 
-DURATIONS = [Fraction(1, 24), Fraction(1, 30), Fraction(1, 30), Fraction(1, 12), Fraction(1, 24), Fraction(1, 60), Fraction(1, 24), Fraction(1, 24)] * 4
+DURATIONS = [
+    Fraction(1, 24),
+    Fraction(1, 30),
+    Fraction(1, 30),
+    Fraction(1, 12),
+    Fraction(1, 24),
+    Fraction(1, 60),
+    Fraction(1, 24),
+    Fraction(1, 24),
+] * 4
 
 
 @pytest.mark.parametrize('factor', [Fraction(2), Fraction(5, 2), Fraction(3)])
@@ -123,7 +138,9 @@ def test_colors_reach_the_network(rife, log):
     assert re.findall(r'matrix (\d+) full (\d)', log()) == [('9', '0'), ('1', '1'), ('6', '0'), ('0', '1')]
 
 
-@pytest.mark.parametrize('format', [vs.YUV420P8, vs.YUV420P10, vs.YUV422P10, vs.YUV444P8, vs.YUV444P16, vs.RGB24, vs.RGB48])
+@pytest.mark.parametrize(
+    'format', [vs.YUV420P8, vs.YUV420P10, vs.YUV422P10, vs.YUV444P8, vs.YUV444P16, vs.RGB24, vs.RGB48]
+)
 def test_formats(rife, format):
     clip = video(range(2), format=format)
     out = rife(clip).get_frame(1)
@@ -138,7 +155,9 @@ def test_a_new_filter_takes_over_the_network_of_the_last_one(rife, log):
         rife(clip).get_frame(1)
     assert log().count('open 170x130') == 1
     rife(video(range(4), size=(120, 160))).get_frame(1)
-    assert log().endswith('close\nopen 160x120 8 bit, network 0 rows\n' + log().splitlines()[-1] + '\n')  # never two at once
+    assert log().endswith(
+        'close\nopen 160x120 8 bit, network 0 rows\n' + log().splitlines()[-1] + '\n'
+    )  # never two at once
 
 
 @pytest.mark.parametrize(

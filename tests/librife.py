@@ -44,7 +44,10 @@ class Change(c.Structure):
 def frame(planes, id=0, matrix=1, full_range=0, chroma_location=0):
     """The planes are referenced, not copied: keep them."""
     planes = [planes] * 3 if isinstance(planes, np.ndarray) else planes
-    pointers, strides = (c.c_void_p * 3)(*(p.ctypes.data for p in planes)), (c.c_ssize_t * 3)(*(p.strides[0] for p in planes))
+    pointers, strides = (
+        (c.c_void_p * 3)(*(p.ctypes.data for p in planes)),
+        (c.c_ssize_t * 3)(*(p.strides[0] for p in planes)),
+    )
     return Frame(id, pointers, strides, matrix, full_range, chroma_location)
 
 
@@ -56,7 +59,14 @@ class Library:
         lib.rife_compare.restype = Change
         lib.rife_pick_exit.argtypes = [c.c_void_p, c.c_double]
         lib.rife_exits.argtypes = lib.rife_close.argtypes = [c.c_void_p]
-        lib.rife_interpolate.argtypes = [c.c_void_p, c.POINTER(Frame), c.POINTER(Frame), c.c_float, c.c_int, c.POINTER(Output)]
+        lib.rife_interpolate.argtypes = [
+            c.c_void_p,
+            c.POINTER(Frame),
+            c.POINTER(Frame),
+            c.c_float,
+            c.c_int,
+            c.POINTER(Output),
+        ]
 
     def error(self):
         return self.lib.rife_error().decode()
@@ -93,7 +103,9 @@ class Network:
 
     def interpolate(self, a, b, t=0.5, exit=None):
         out = [np.zeros(s, self.video.dtype) for s in self.video.shapes()]
-        target = Output((c.c_void_p * 3)(*(p.ctypes.data for p in out)), (c.c_ssize_t * 3)(*(p.strides[0] for p in out)))
+        target = Output(
+            (c.c_void_p * 3)(*(p.ctypes.data for p in out)), (c.c_ssize_t * 3)(*(p.strides[0] for p in out))
+        )
         exit = self.exits() - 1 if exit is None else exit
         if self.lib.rife_interpolate(self.handle, c.byref(a), c.byref(b), t, exit, c.byref(target)):
             raise RuntimeError(self.library.error())

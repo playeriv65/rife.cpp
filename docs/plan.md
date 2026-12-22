@@ -25,8 +25,9 @@ mpv destroys and rebuilds the whole VapourSynth script at every seek, so the plu
 
 ## Scope
 
-0.1: C interface, model file and converter, Vulkan engine (NVIDIA, AMD, Intel), VapourSynth plugin, script for mpv-lazy, command line program for y4m, Linux and Windows.
-0.2: our own network with several exits chosen per frame; zero-copy frames (below); Android.
+0.1: C interface, model file and converter, Vulkan engine (NVIDIA, AMD, Intel) for the official network and for ours, exit chosen per frame, VapourSynth plugin, script for mpv-lazy, the program `rife`,
+Linux and Windows.
+0.2: our finished network; zero-copy frames (below); Android.
 Then: WebGPU as the second backend, in the browser through WebAssembly (below).
 Left out: a CPU backend, training, scaling up, Python binding, image files (ffmpeg reads and writes them), a graphical program, smoothing over repeated frames in animation.
 
@@ -48,10 +49,20 @@ GGUF version 3 (the container of whisper.cpp and llama.cpp; Hugging Face shows i
 input (luma or RGB), sampling filter of the output, exits, source and license of the weights. Tensors: the network's convolutions in fp16 [out, in, height, width], ResConv scale already
 multiplied into filter and bias. Every key and shape is checked. The packing for a device happens when the file is loaded.
 
-## Folders
+## Structure
 
-`include` interface; `src` library; `shaders` kernels, compiled to SPIR-V by CMake and embedded; `cli` program; `vapoursynth` plugin; `players` scripts for players; `tools` converter;
-`tests`.
+Ports and adapters, as in the author's katrain-neo and AID: the core (model file, cuts, time stamps, planning) knows no GPU, no video file and no program. Ports: the engine (Vulkan, later WebGPU), and source and sink
+of frames (ffmpeg, y4m; a player pulls frames itself through the plugin; WebCodecs later). Table of folders and rules: `AGENTS.md`; `tests/test_architecture.py` enforces them.
+
+The program `rife` holds the only list of operations (`docs/cli.md`): the command line, the panel in `app/` and agents use the same table of actions. Compressing and cutting are actions too; they only plan a
+run of ffmpeg.
+
+## Models
+
+| name | | |
+|---|---|---|
+| `4.25.lite` | default | weights by the author of RIFE, one speed |
+| `nightly` | unfinished | our own network, still in training: luma input, three speeds (exits after block 2, 3, 4). Changes without notice; its metadata names run, epoch, date, scores and weak points |
 
 ## Players
 

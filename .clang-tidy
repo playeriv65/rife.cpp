@@ -1,0 +1,7 @@
+# Mistakes, not taste
+Checks: >
+  bugprone-*,-bugprone-easily-swappable-parameters,-bugprone-narrowing-conversions,-bugprone-implicit-widening-of-multiplication-result,-bugprone-branch-clone,
+  clang-analyzer-*,concurrency-*,-concurrency-mt-unsafe,misc-const-correctness,misc-unused-*,modernize-use-nullptr,modernize-use-override,
+  performance-*,-performance-enum-size,readability-container-size-empty,readability-duplicate-include
+WarningsAsErrors: '*'
+HeaderFilterRegex: '(src|cli|vapoursynth|include)/'

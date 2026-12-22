@@ -87,7 +87,7 @@ std::vector<char> read_file(const std::string& path) {
 
 std::string text(const std::vector<int>& shape) {
   std::string s;
-  for (int n : shape) s += (s.empty() ? "" : " x ") + std::to_string(n);
+  for (const int n : shape) s += (s.empty() ? "" : " x ") + std::to_string(n);
   return s;
 }
 
@@ -122,15 +122,23 @@ std::map<std::string, std::vector<int>> network(const Model& m) {
 
 }  // namespace
 
+std::string model_file(const std::string& folder, const std::string& model) {
+  constexpr char kEnd[] = ".gguf";
+  const size_t n = sizeof(kEnd) - 1;
+  const bool path = model.find_first_of("/\\") != std::string::npos || (model.size() > n && !model.compare(model.size() - n, n, kEnd));
+  return path ? model : folder + "/rife-" + model + kEnd;
+}
+
 Model::Model(const std::string& path) try : file_(read_file(path)) {
-  if (file_.size() < 4 || std::memcmp(file_.data(), "GGUF", 4)) throw std::runtime_error("it is not a GGUF file");
+  if (file_.size() < 4 || std::memcmp(file_.data(), "GGUF", 4) != 0) throw std::runtime_error("it is not a GGUF file");
   Reader r(file_, 4);
   if (r.number<uint32_t>() != 3) throw std::runtime_error("only version 3 of GGUF is read");
   const uint64_t tensors = r.number<uint64_t>(), keys = r.number<uint64_t>();
   const Values v = read_values(r, keys);
   if (v.string("general.architecture") != "rife") throw std::runtime_error("it holds another network than RIFE");
   if (v.number("rife.version") != 1) throw std::runtime_error("it was made for another version of rife.cpp");
-  name = v.string("general.name");
+  name = v.string("general.name"), description = v.string("general.description"), license = v.string("general.license"), date = v.string("rife.date");
+  unfinished = v.number("rife.unfinished");
   channels = v.number("rife.input_channels");
   if (channels != 1 && channels != 3) throw std::runtime_error("rife.input_channels is neither 1 nor 3");
   const std::string& filter = v.string("rife.output_filter");
@@ -138,7 +146,7 @@ Model::Model(const std::string& path) try : file_(read_file(path)) {
   cubic = filter == "catmull_rom";
 
   const std::vector<int>&scale = v.list("rife.block.scale"), &entry = v.list("rife.block.entry"), &width = v.list("rife.block.width"),
-             &res = v.list("rife.block.resconvs"), &dilation = v.list("rife.dilation");
+        &res = v.list("rife.block.resconvs"), &dilation = v.list("rife.dilation");
   if (scale.empty() || entry.size() != scale.size() || width.size() != scale.size() || res.size() != scale.size())
     throw std::runtime_error("the lists rife.block.* have different lengths");
   size_t next = 0;
@@ -176,7 +184,7 @@ Model::Model(const std::string& path) try : file_(read_file(path)) {
   const size_t data = (r.at() + kAlign - 1) / kAlign * kAlign;
   for (const auto& [tensor, offset] : places) {
     size_t bytes = 2;
-    for (int n : tensor->shape) bytes *= n;
+    for (const int n : tensor->shape) bytes *= n;
     if (offset % kAlign || data > file_.size() || offset > file_.size() - data) throw std::runtime_error("it is cut off");
     tensor->data = reinterpret_cast<const uint16_t*>(Reader(file_, data + offset).bytes(bytes));
   }

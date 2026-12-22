@@ -1,0 +1,5 @@
+BasedOnStyle: Google
+Language: Cpp
+Standard: c++17
+ColumnLimit: 160
+IncludeBlocks: Preserve

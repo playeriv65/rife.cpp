@@ -6,6 +6,7 @@
 #include <atomic>
 #include <chrono>
 #include <climits>
+#include <cmath>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -15,7 +16,8 @@
 #include <tuple>
 #include <vector>
 
-#include "../src/timeline.h"
+#include "../src/core/model.h"
+#include "../src/core/timeline.h"
 #include "rife.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -112,13 +114,13 @@ struct Filter {
   VSVideoInfo in, out;
   rife_video video;
   std::unique_ptr<Network> network;
-  uint64_t ids;                   // of the first source frame
-  Step step{1, 2};                // source frames per output frame, unless by_time
-  bool target = false;            // the output rate is given, not the factor
-  bool by_time = false;           // and the source rate is not constant
-  Times times;                    // for by_time
-  double cut, same;               // limits for rife_compare
-  double realtime;                // share of the playing time that the GPU may use, 0: always the best exit
+  uint64_t ids;          // of the first source frame
+  Step step{1, 2};       // source frames per output frame, unless by_time
+  bool target = false;   // the output rate is given, not the factor
+  bool by_time = false;  // and the source rate is not constant
+  Times times;           // for by_time
+  double cut, same;      // limits for rife_compare
+  double realtime;       // share of the playing time that the GPU may use, 0: always the best exit
 };
 
 struct Request {
@@ -163,8 +165,10 @@ rife_frame picture(const VSFrame* f, uint64_t id, const VSAPI* api) {
 }
 
 void request(const Filter& d, Request& r, int n, VSFrameContext* ctx, const VSAPI* api) {
-  if (d.by_time) r.at = d.times.at(static_cast<double>(n) * static_cast<double>(d.out.fpsDen) / static_cast<double>(d.out.fpsNum));
-  else r.at = d.step.at(n);
+  if (d.by_time)
+    r.at = d.times.at(static_cast<double>(n) * static_cast<double>(d.out.fpsDen) / static_cast<double>(d.out.fpsNum));
+  else
+    r.at = d.step.at(n);
   if (!r.at) {
     r.reading = d.times.next();
     api->requestFrameFilter(static_cast<int>(r.reading), d.node, ctx);
@@ -196,7 +200,7 @@ const VSFrame* make(const Filter& d, const Position& at, VSFrameContext* ctx, VS
   Duration shown{d.out.fpsDen, d.out.fpsNum};
   if (!d.target) {  // the output frame covers step source frames from `at` on
     shown = duration(a.get(), d.in, api);
-    const int64_t from = static_cast<int64_t>(at.t * static_cast<double>(d.step.den) + 0.5), beyond = from + d.step.num - d.step.den;
+    const int64_t from = std::llround(at.t * static_cast<double>(d.step.den)), beyond = from + d.step.num - d.step.den;
     vsh::muldivRational(&shown.num, &shown.den, d.step.num - std::max<int64_t>(beyond, 0), d.step.den);
     if (beyond > 0) {
       Duration more = duration(b.get(), d.in, api);
@@ -261,9 +265,9 @@ void VS_CC free_filter(void* instance, VSCore*, const VSAPI* api) {
   delete d;
 }
 
-std::string beside_plugin(const char* file, VSCore* core, const VSAPI* api) {
+std::string models_beside_plugin(VSCore* core, const VSAPI* api) {
   const std::string plugin = api->getPluginPath(api->getPluginByNamespace("rifecpp", core));
-  return plugin.substr(0, plugin.find_last_of("/\\") + 1) + file;
+  return plugin.substr(0, plugin.find_last_of("/\\") + 1) + "models";
 }
 
 void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const VSAPI* api) {
@@ -287,12 +291,14 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
       throw std::runtime_error("the clip must be YUV 4:2:0, 4:2:2, 4:4:4 or RGB with 8 to 16 bit integers");
     d->video = {d->in.width, d->in.height, f.bitsPerSample, f.subSamplingW, f.subSamplingH};
 
-    const int64_t factor_num = integer("factor_num", 2), factor_den = integer("factor_den", 1), fps_num = integer("fps_num", 0), fps_den = integer("fps_den", 1);
+    const int64_t factor_num = integer("factor_num", 2), factor_den = integer("factor_den", 1), fps_num = integer("fps_num", 0),
+                  fps_den = integer("fps_den", 1);
     d->target = fps_num != 0;
     if (d->target) {
       if (fps_num < 0 || fps_den < 1) throw std::runtime_error("fps_num / fps_den is not a frame rate");
       d->by_time = !d->in.fpsNum;
-      if (!d->by_time) d->step = Step(d->in.fpsNum * fps_den, d->in.fpsDen * fps_num);
+      if (!d->by_time)
+        d->step = Step(d->in.fpsNum * fps_den, d->in.fpsDen * fps_num);
       else if (d->in.numFrames < INT_MAX / 16)  // a player's clip has no end
         throw std::runtime_error("the clip has a variable frame rate, so its number of output frames is unknown: give a factor instead of fps_num");
       d->out.fpsNum = fps_num, d->out.fpsDen = fps_den;
@@ -308,8 +314,8 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     d->cut = real("cut", 0.5), d->same = real("same", 0.5), d->realtime = real("realtime", 0);
     if (d->realtime < 0) throw std::runtime_error("realtime is a share of the playing time, 0 to 1");
     int none = 0;
-    const char* path = api->mapGetData(args, "model_path", 0, &none);
-    const std::string model = none ? beside_plugin("rife-v4.25-lite.gguf", core, api) : path;
+    const char* name = api->mapGetData(args, "model", 0, &none);
+    const std::string model = model_file(models_beside_plugin(core, api), none ? "4.25.lite" : name);
     const rife_options options{model.c_str(), static_cast<int>(integer("gpu_id", 0)), static_cast<int>(integer("network_height", 0)), nullptr};
     static std::atomic<uint64_t> filters{0};
     d->ids = filters++ << 32;
@@ -342,9 +348,10 @@ void stay_loaded() {
 
 VS_EXTERNAL_API(void) VapourSynthPluginInit2(VSPlugin* plugin, const VSPLUGINAPI* api) {
   stay_loaded();
-  api->configPlugin("com.github.playeriv65.rifecpp", "rifecpp", "RIFE frame interpolation with Vulkan", VS_MAKE_VERSION(0, 1), VAPOURSYNTH_API_VERSION, 0, plugin);
+  api->configPlugin("com.github.playeriv65.rifecpp", "rifecpp", "RIFE frame interpolation with Vulkan", VS_MAKE_VERSION(0, 1), VAPOURSYNTH_API_VERSION, 0,
+                    plugin);
   api->registerFunction("RIFE",
-                        "clip:vnode;model_path:data:opt;factor_num:int:opt;factor_den:int:opt;fps_num:int:opt;fps_den:int:opt;network_height:int:opt;"
+                        "clip:vnode;model:data:opt;factor_num:int:opt;factor_den:int:opt;fps_num:int:opt;fps_den:int:opt;network_height:int:opt;"
                         "cut:float:opt;same:float:opt;realtime:float:opt;gpu_id:int:opt;",
                         "clip:vnode;", create, nullptr, plugin);
   api->registerFunction("Devices", "", "name:data[]:opt;", devices, nullptr, plugin);

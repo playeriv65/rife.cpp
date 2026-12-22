@@ -7,8 +7,8 @@
 #include <string>
 #include <vector>
 
-#include "engine.h"
-#include "model.h"
+#include "core/model.h"
+#include "engine/engine.h"
 
 namespace {
 

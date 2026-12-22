@@ -37,6 +37,10 @@ line-length = 120
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["E501", "E731"] # the formatter breaks code; long sentences may stay
+
+[tool.ruff.lint.isort]
+known-third-party = ["vapoursynth"] # not our folder of that name
 
 [tool.ruff.format]
 quote-style = "single"

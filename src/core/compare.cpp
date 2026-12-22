@@ -1,9 +1,9 @@
 // Cuts and repeated frames, measured on a small copy of the first plane.
 //
-// The copy has about 36 rows. Every 4 x 4 cells of one frame are searched in the other one, up to 4 cells away in every direction (120 pixels at 1080p). `cut` is
-// the difference that remains, relative to the difference between the cells and their mean: how well the other frame predicts them, compared to a
-// plain patch. The two directions are tried and the better one counts. On 216 cuts and 446 other places of web video (ClipShots, AutoShot: tools/check_cuts.py) the limit
-// 0.5 finds 95%; what it misses are cuts within one scene, where the background stays.
+// The copy has about 36 rows. Every 4 x 4 cells of one frame are searched in the other one, up to 4 cells away in every direction (120 pixels at 1080p). `cut`
+// is the difference that remains, relative to the difference between the cells and their mean: how well the other frame predicts them, compared to a plain
+// patch. The two directions are tried and the better one counts. On 216 cuts and 446 other places of web video (ClipShots, AutoShot: tools/check_cuts.py) the
+// limit 0.5 finds 95%; what it misses are cuts within one scene, where the background stays.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -38,7 +38,7 @@ Small shrink(const rife_video& v, const rife_frame& f) {
         sums[x] += sum;
       }
     }
-    for (uint32_t sum : sums) s.cells.push_back(static_cast<float>(sum) * unit);
+    for (const uint32_t sum : sums) s.cells.push_back(static_cast<float>(sum) * unit);
   }
   return s;
 }

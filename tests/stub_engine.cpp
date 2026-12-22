@@ -1,5 +1,6 @@
 // Stands in for the network where the tests are about everything around it: the output is the nearer of the two frames. RIFE_STUB_LOG names a file that gets a
-// line per engine and per computed frame; RIFE_STUB_MS is the time a computation takes, one after the other as on a GPU, divided by the number of exits left out.
+// line per engine and per computed frame; RIFE_STUB_MS is the time a computation takes, one after the other as on a GPU, divided by the number of exits left
+// out.
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -7,7 +8,7 @@
 #include <mutex>
 #include <thread>
 
-#include "../src/engine.h"
+#include "../src/engine/engine.h"
 
 struct Engine::State {
   rife_video video;
@@ -47,7 +48,8 @@ void Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int 
   for (int i = 0; i < 3; ++i) {
     const int w = i ? (v.width + v.subsample_x) >> v.subsample_x : v.width, h = i ? (v.height + v.subsample_y) >> v.subsample_y : v.height;
     for (int y = 0; y < h; ++y)
-      std::memcpy(static_cast<char*>(out.plane[i]) + y * out.stride[i], static_cast<const char*>(from.plane[i]) + y * from.stride[i], static_cast<size_t>(w) * (v.bits > 8 ? 2 : 1));
+      std::memcpy(static_cast<char*>(out.plane[i]) + y * out.stride[i], static_cast<const char*>(from.plane[i]) + y * from.stride[i],
+                  static_cast<size_t>(w) * (v.bits > 8 ? 2 : 1));
   }
   log("frame %u %u t %.4f exit %d matrix %d full %d\n", static_cast<unsigned>(a.id), static_cast<unsigned>(b.id), t, exit, a.matrix, a.full_range);
 }

@@ -42,6 +42,9 @@ def release():
     return Path(path)
 
 
+ABOUT = {'description': 'untrained', 'license': 'none', 'date': '2026-12-22'}
+
+
 def random_state(widths, resconvs, channels=3, seed=0):
     """Weights of a small untrained network, with the names of flownet.pkl."""
     g = torch.Generator().manual_seed(seed)
@@ -72,7 +75,7 @@ def small_model(tmp_path_factory):
     from convert import layers, write
 
     path = tmp_path_factory.mktemp('model') / 'small ü.gguf'  # not ASCII: paths are UTF-8 on every system
-    write(path, layers(random_state((32, 16), 2)), 'small', [4, 2], exits=[0, 1])
+    write(path, layers(random_state((32, 16), 2)), 'small', [4, 2], exits=[0, 1], **ABOUT)
     return path
 
 

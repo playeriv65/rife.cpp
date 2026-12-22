@@ -11,7 +11,7 @@ LUMA = (0.2126, 0.7152, 0.0722)
 
 
 def warp(x, flow, cubic=False):
-    """Samples x at every pixel's position + flow, border clamped. Catmull-Rom clamps the position first, then the taps."""
+    """Samples x at every pixel's position + flow, border clamped. Catmull-Rom clamps the position first, then the taps, and the result to 0 to 1."""
     h, w = x.shape[2:]
     u = torch.arange(w, device=x.device).view(1, 1, -1) + flow[:, 0].double()
     v = torch.arange(h, device=x.device).view(1, -1, 1) + flow[:, 1].double()
@@ -24,7 +24,7 @@ def warp(x, flow, cubic=False):
         for i, wx in zip(*taps(u), strict=True):
             index = (y.clamp(0, h - 1) * w + i.clamp(0, w - 1)).flatten(1)[:, None].expand(-1, x.shape[1], -1)
             out = out + x.flatten(2).gather(2, index).view_as(x) * (wy * wx)[:, None].to(x.dtype)
-    return out
+    return out.clamp(0, 1)
 
 
 def taps(p):
@@ -42,7 +42,10 @@ def taps(p):
 class Reference:
     def __init__(self, path, device='cpu'):
         f = gguf.GGUFReader(path)
-        self.w = {t.name: torch.from_numpy(t.data.astype(np.float32)).view(*t.shape.tolist()[::-1]).to(device) for t in f.tensors}
+        self.w = {
+            t.name: torch.from_numpy(t.data.astype(np.float32)).view(*t.shape.tolist()[::-1]).to(device)
+            for t in f.tensors
+        }
         value = lambda key: f.fields[key].contents()
         self.channels = value('rife.input_channels')
         self.cubic = value('rife.output_filter') == 'catmull_rom'
@@ -77,7 +80,7 @@ class Reference:
 
     @torch.inference_mode()
     def __call__(self, a, b, t=0.5, exit=-1, network=None):
-        """a, b: pictures [1, 3, H, W], RGB 0 to 1, any size; returns the picture between them, not clamped. `network`: other pictures that the
+        """a, b: pictures [1, 3, H, W], RGB 0 to 1, any size; returns the picture between them. `network`: other pictures that the
         network sees in place of a and b, [1, channels, H, W]."""
         h, w = a.shape[2:]
         pad = lambda x: F.pad(x, (0, -w % self.padding, 0, -h % self.padding))

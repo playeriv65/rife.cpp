@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "model.h"
+#include "../core/model.h"
 #include "rife.h"
 
 class Engine {
@@ -12,7 +12,7 @@ class Engine {
   Engine(const Model& model, const rife_options& options, const rife_video& video);
   ~Engine();
   void interpolate(const rife_frame& a, const rife_frame& b, float t, int exit, const rife_output& out);  // see rife_interpolate
-  double milliseconds(int exit) const;  // recent GPU time of a call, copies included
+  double milliseconds(int exit) const;                                                                    // recent GPU time of a call, copies included
 
   static std::vector<std::string> gpus();
 
