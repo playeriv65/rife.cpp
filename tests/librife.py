@@ -33,7 +33,13 @@ class Output(c.Structure):
 
 
 class Options(c.Structure):
-    _fields_ = [('model', c.c_char_p), ('gpu', c.c_int), ('network_height', c.c_int), ('cache', c.c_char_p)]
+    _fields_ = [
+        ('model', c.c_char_p),
+        ('gpu', c.c_int),
+        ('network_height', c.c_int),
+        ('realtime', c.c_int),
+        ('cache', c.c_char_p),
+    ]
 
 
 class Change(c.Structure):
@@ -84,8 +90,9 @@ class Library:
     def compare(self, video, a, b):
         return self.lib.rife_compare(c.byref(video), c.byref(a), c.byref(b))
 
-    def open(self, model, video, gpu=0, network_height=0, cache=None):
-        return Network(self, Options(str(model).encode(), gpu, network_height, cache and str(cache).encode()), video)
+    def open(self, model, video, gpu=0, network_height=0, realtime=False, cache=None):
+        options = Options(str(model).encode(), gpu, network_height, realtime, cache and str(cache).encode())
+        return Network(self, options, video)
 
 
 class Network:

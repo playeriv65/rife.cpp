@@ -27,7 +27,7 @@ void planes(const Video& v, Bytes* data, Out& out) {
 class Network {
  public:
   Network(const Job& job) : video_(job.video), kind_{job.video.width, job.video.height, job.video.bits, job.video.subsample_x, job.video.subsample_y, 0} {
-    const rife_options options{job.model.c_str(), job.gpu, 0, nullptr};
+    const rife_options options{job.model.c_str(), job.gpu, 0, 0, nullptr};
     r_ = rife_open(&options, &kind_);
     if (!r_) {
       const int why = rife_error_code();

@@ -30,10 +30,10 @@ namespace {
 // handed to the next one, if that asks for the same.
 class Network {
  public:
-  using Key = std::tuple<std::string, int, int, int, int, int, int, int, int>;
+  using Key = std::tuple<std::string, int, int, int, int, int, int, int, int, int>;
 
   static std::unique_ptr<Network> open(const rife_options& o, const rife_video& v) {
-    const Key key{o.model, o.gpu, o.network_height, v.width, v.height, v.bits, v.subsample_x, v.subsample_y, v.rgb};
+    const Key key{o.model, o.gpu, o.network_height, o.realtime, v.width, v.height, v.bits, v.subsample_x, v.subsample_y, v.rgb};
     Kept& kept = Network::kept();
     const std::lock_guard<std::mutex> lock(kept.mutex);
     if (kept.network && kept.network->key_ == key) return std::move(kept.network);
@@ -302,7 +302,7 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     int none = 0;
     const char* name = api->mapGetData(args, "model", 0, &none);
     const std::string model = model_file(models_beside_plugin(core, api), none ? "4.25.lite-exits" : name);
-    const rife_options options{model.c_str(), static_cast<int>(integer("gpu_id", 0)), static_cast<int>(integer("network_height", 0)), nullptr};
+    const rife_options options{model.c_str(), static_cast<int>(integer("gpu_id", 0)), static_cast<int>(integer("network_height", 0)), d->realtime > 0, nullptr};
     static std::atomic<uint64_t> filters{0};
     d->ids = filters++ << 32;
     d->network = Network::open(options, d->video);

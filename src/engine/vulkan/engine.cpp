@@ -44,10 +44,10 @@ struct Engine::State {
   Vulkan vk;
   Frames frames;
   PackedWeights weights;
-  struct Sized {  // the network for one size of its picture
+  struct Sized {  // the network for one size of its picture, made when a level first needs it
     Size size;
     std::unique_ptr<Network> network;
-    uint64_t encoded[Frames::kSlots];  // the frames whose features are in the slots
+    uint64_t encoded[Frames::kSlots] = {kNone, kNone, kNone};  // the frames whose features are in the slots
   };
   std::vector<std::unique_ptr<Sized>> networks;
   struct Speed {
@@ -78,9 +78,8 @@ Engine::State::State(const Model& model, const rife_options& options, const rife
     const Size size = picture_size(v, l.lines, options.network_height);
     auto it = std::find_if(networks.begin(), networks.end(), [&](const auto& n) { return n->size == size; });
     if (it == networks.end()) {
-      networks.push_back(std::unique_ptr<Sized>(new Sized{size, std::make_unique<Network>(vk, weights, frames, size), {}}));
+      networks.push_back(std::unique_ptr<Sized>(new Sized{size, nullptr}));
       it = networks.end() - 1;
-      std::fill(std::begin((*it)->encoded), std::end((*it)->encoded), kNone);
     }
     speeds.push_back({it->get(), l.block});
   }
@@ -128,6 +127,7 @@ void Engine::State::give_back(Job& job) {
 }
 
 Engine::Engine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State(model, options, video)) {
+  if (!options.realtime) return;
   // Every level twice: the first time compiles its kernels and wakes the GPU up, the second one measures it
   State& s = *state_;
   std::vector<char> grey(s.frames.bytes, 64), out(s.frames.bytes);
@@ -144,10 +144,14 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
       s.speeds[l].alone = 0;
       interpolate(a, b, 0.5f, l, o);
     }
-  s.vk.save_cache();
 }
 
-Engine::~Engine() = default;
+Engine::~Engine() {
+  try {
+    state_->vk.save_cache();
+  } catch (const std::exception&) {  // only a cache
+  }
+}
 
 void Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out) {
   State& s = *state_;
@@ -161,6 +165,7 @@ void Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int 
   State::Speed& speed = s.speeds[level];
   {
     const std::lock_guard<std::mutex> lock(s.order);
+    if (!speed.sized->network) speed.sized->network = std::make_unique<Network>(s.vk, s.weights, s.frames, speed.sized->size);
     ++s.calls;
     const VkCommandBuffer c = job.commands;
     vk.begin(c);

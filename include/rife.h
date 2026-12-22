@@ -57,6 +57,8 @@ typedef struct rife_options {
   int gpu;             // 0 to rife_gpu_count() - 1
   int network_height;  // the network sees a smaller picture if the video has more lines (pixels of its shorter side); 0: as the levels of the
                        // model say. The output is always sampled from the full frames
+  int realtime;        // 1: for playback. Every level is made ready and timed at once, which takes a few seconds. 0: for files. A level is made ready by its
+                       // first call
   const char* cache;   // directory for the compiled kernels, which makes the next start fast; NULL: the user's cache directory
 } rife_options;
 
@@ -73,7 +75,7 @@ RIFE_API void rife_close(rife* r);
 RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, const rife_output* out);
 
 RIFE_API int rife_levels(const rife* r);
-// The best level whose calls have lately taken at most this long on the GPU, copies included; 0 if none has
+// The best level whose calls take at most this long on the GPU at the present load, copies included; 0 if none does. Needs `realtime`
 RIFE_API int rife_pick_level(const rife* r, double milliseconds);
 
 // How different two frames are, from their first plane; takes a fraction of a millisecond.
