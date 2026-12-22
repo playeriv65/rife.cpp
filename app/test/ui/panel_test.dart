@@ -55,7 +55,7 @@ void main() {
     await open(tester);
     await tap(tester, '120 fps');
     await tap(tester, 'nightly-20261222, unfinished');
-    await tap(tester, 'Best');
+    await tap(tester, 'Fast');
     files.next = ['/v/a.mp4', '/v/b.mp4'];
     await tap(tester, 'Choose files');
     expect(rife.runs.single.action, 'video.interpolate');
@@ -63,7 +63,7 @@ void main() {
       'input': '/v/a.mp4',
       'fps': '120',
       'model': 'nightly',
-      'quality': 'best',
+      'quality': 'fast',
       'device': '0',
     });
     expect(find.text('Waiting'), findsOneWidget);

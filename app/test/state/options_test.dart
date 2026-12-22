@@ -16,7 +16,7 @@ void main() {
   List<String> shown(Options options) => [for (final param in options.shown) param.name];
 
   test('the defaults come from the program', () {
-    const network = {'model': '4.25.lite-exits', 'quality': 'auto', 'device': '0'};
+    const network = {'model': '4.25.lite-exits', 'quality': 'best', 'device': '0'};
     expect(options('video.interpolate').arguments, {'fps': '60', ...network});
     expect(options('video.slow_motion').arguments, {'slowdown': 2, 'sound': 'slow', ...network});
   });

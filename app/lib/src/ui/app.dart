@@ -45,7 +45,7 @@ class _PanelAppState extends State<PanelApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'RIFE',
+    title: 'rife.cpp',
     debugShowCheckedModeBanner: false,
     theme: panelTheme(Brightness.light),
     darkTheme: panelTheme(Brightness.dark),

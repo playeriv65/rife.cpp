@@ -30,7 +30,6 @@ String valueLabel(L10n l10n, Options options, Param param, Object? value) {
     ('slowdown', _) => l10n.times('$value'),
     ('start_s' || 'end_s', final num time) => timeText(seconds(time), fraction: true),
     ('size_mb', _) => l10n.megabytes('$value'),
-    ('quality', 'auto') => l10n.automatic,
     ('quality', 'fast') => l10n.fast,
     ('quality', 'balanced') => l10n.balanced,
     ('quality', 'best') => l10n.best,

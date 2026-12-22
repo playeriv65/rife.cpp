@@ -1,7 +1,7 @@
 name: rife_panel
 description: Panel for the program rife. Drop videos on it to raise their frame rate.
 publish_to: none
-version: 0.1.0+1
+version: 0.1.0
 
 environment:
   sdk: ^3.13.0
