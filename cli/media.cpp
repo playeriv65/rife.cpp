@@ -248,6 +248,7 @@ Source::~Source() {
 void Source::read() {
   const size_t bytes = frame_bytes(video_);
   const double grid = video_.grid.value();
+  double first = 0;
   for (uint64_t n = 0;; ++n) {
     auto p = std::make_shared<Picture>();
     p->number = n;
@@ -259,7 +260,8 @@ void Source::read() {
     p->time = times_.front();
     times_.pop_front();
     // Containers round the times, Matroska to milliseconds: back to the exact ones where the frames follow a rate
-    const double exact = std::round(p->time * grid) / grid;
+    if (!n) first = p->time;
+    const double exact = first + std::round((p->time - first) * grid) / grid;
     if (std::abs(exact - p->time) <= video_.tick) p->time = exact;
     change_.wait(lock, [&] { return ready_.size() < kAhead || closing_; });
     if (closing_) break;

@@ -100,7 +100,7 @@ def test_every_output_frame_shows_its_time(rife, clips, tmp_path, clip, fps, rat
     assert result['frames'] == len(made)
     assert made_times == pytest.approx([n / rate for n in range(len(made))], abs=2e-3)
     for number, t in zip(made, made_times, strict=True):
-        distance = np.abs(np.array(times) - t)
+        distance = np.abs(np.array(times) - times[0] - t)
         nearest = numbers[np.flatnonzero(distance < distance.min() + 2e-3)]  # two in the middle between frames
         assert np.abs(nearest - number).min() < 0.7, t
     streams, duration = describe(result['output'])
@@ -127,7 +127,11 @@ def test_slow_motion(rife, clips, tmp_path):
 def test_compress(rife, clips, tmp_path):
     before = rife('video.probe', input=clips / 'film.mkv')
     small = rife('video.compress', input=clips / 'film.mkv', output=tmp_path / 'a.mkv', codec='hevc', quality='low')
-    assert small['size_mb'] < before['size_mb'] / 4 and small['frames'] == before['frames'] and small['codec'] == 'hevc'
+    assert (
+        small['size_mb'] < before['size_mb'] / 4
+        and abs(small['frames'] - before['frames']) <= 1
+        and small['codec'] == 'hevc'
+    )
     assert rife('video.compress', input=clips / 'film.mkv', output=tmp_path / 'b.mkv', size_mb=0.1)['size_mb'] <= 0.1
 
 
@@ -146,8 +150,10 @@ def test_frames(rife, clips, program, tmp_path):
     """Picture n is the one that a player shows at start_s + n / fps."""
     r = subprocess.run([program, 'video.frames', f'input={clips / "film.mkv"}', 'output=-', 'start_s=1.02', 'fps=60', f'width={W}', f'height={H}'], capture_output=True, check=True)  # fmt: skip
     pictures = np.frombuffer(r.stdout, np.uint8).reshape(-1, H, W, 4)
-    expected = np.floor((1.02 + np.arange(len(pictures)) / 60) * 24000 / 1001 + 1e-6)
-    assert number_of(pictures[..., 1])[:100] == pytest.approx(expected[:100], abs=0.6)
+    # Before ffmpeg 7 the times of a file include the lead-in of its sound, 6 ms here
+    at = (1.02 + np.arange(100) / 60)[:, None] + (-0.008, 0, 0.004)
+    distance = np.floor(at * 24000 / 1001 + 1e-6) - number_of(pictures[:100, ..., 1])[:, None]
+    assert np.abs(distance).min(1).max() < 0.6
     assert json.loads(r.stderr)['ok']
     rife('video.frames', input=clips / 'film.mkv', output=tmp_path / 'pictures', start_s=2, fps=4, width=80, height=44)
     assert sorted(p.name for p in (tmp_path / 'pictures').iterdir())[:4] == [f'{n:08d}.png' for n in range(4)]

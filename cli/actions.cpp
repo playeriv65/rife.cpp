@@ -235,9 +235,10 @@ Json compress_video(const Arguments& a, const Run& run) {
   return video_result(output, probe(output));
 }
 
+// The last key frame that is not after `at`
 double key_frame_before(const std::string& input, double at) {
-  const Finished f = run({program("ffprobe"), "-v", "error", "-select_streams", "V:0", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0",
-                          "-read_intervals", Json(at + 1e-3).text() + "%+#1", input});
+  const Finished f = run({program("ffprobe"), "-v", "error", "-select_streams", "V:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0", "-read_intervals",
+                          Json(at).text() + "%+#1", input});
   return std::max(0., std::atof(f.out.c_str()));
 }
 
@@ -247,10 +248,11 @@ Json cut_video(const Arguments& a, const Run& run) {
   const double start = a.number("start_s"), end = std::min(a.has("end_s") ? a.number("end_s") : v.duration_s, v.duration_s);
   if (start >= end) throw Error("bad_argument", "start_s is not before end_s or the end of the video", kNotRun);
   const std::string output = output_of(a, run, "_cut");
-  const double key = key_frame_before(input, start), length = end - start;
-  const bool copy = start - key < 0.5 / v.fps.value();
+  const double half = 0.5 / v.fps.value();  // of a frame: nobody aims better, and files round their times
+  const double key = key_frame_before(input, start + half), length = end - start;
+  const bool copy = start - key < half;
   std::vector<std::string> c = {
-      "-ss", Json(copy ? key : start).text(), "-i", input, "-t", Json(length).text(), "-map", "0:V:0", "-map", "0:a?", "-map", "0:s?", "-c", "copy"};
+      "-ss", Json(copy ? key + half : start).text(), "-i", input, "-t", Json(length).text(), "-map", "0:V:0", "-map", "0:a?", "-map", "0:s?", "-c", "copy"};
   Video plan = v;
   plan.duration_s = length, plan.frames = std::llround(length * v.fps.value()), plan.size_mb = v.size_mb * length / v.duration_s;
   if (!copy) {
