@@ -9,6 +9,9 @@
 #include <thread>
 
 #include "../src/engine/engine.h"
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 struct Engine::State {
   rife_video video;
@@ -19,20 +22,30 @@ struct Engine::State {
 
 namespace {
 
+// The variables as they are now. The C runtime inside a Windows library keeps those from the time when it was loaded
+std::string environment(const char* name) {
+#ifdef _WIN32
+  char value[1024];
+  return std::string(value, GetEnvironmentVariableA(name, value, sizeof(value)));
+#else
+  const char* value = std::getenv(name);
+  return value ? value : "";
+#endif
+}
+
 template <class... Args>
 void log(const char* format, Args... args) {
   static std::mutex mutex;
-  const char* path = std::getenv("RIFE_STUB_LOG");
-  if (!path) return;
+  const std::string path = environment("RIFE_STUB_LOG");
+  if (path.empty()) return;
   const std::lock_guard<std::mutex> lock(mutex);
-  if (FILE* f = std::fopen(path, "a")) std::fprintf(f, format, args...), std::fclose(f);
+  if (FILE* f = std::fopen(path.c_str(), "a")) std::fprintf(f, format, args...), std::fclose(f);
 }
 
 }  // namespace
 
 Engine::Engine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State) {
-  const char* ms = std::getenv("RIFE_STUB_MS");
-  state_->video = video, state_->exits = static_cast<int>(model.exits.size()), state_->ms = ms ? std::atof(ms) : 0;
+  state_->video = video, state_->exits = static_cast<int>(model.exits.size()), state_->ms = std::atof(environment("RIFE_STUB_MS").c_str());
   log("open %dx%d %d bit, network %d rows\n", video.width, video.height, video.bits, options.network_height);
 }
 

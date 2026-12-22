@@ -14,4 +14,5 @@
 | `realtime` | share of the playing time that the GPU may use, for example 0.7: a model with several speeds then uses the best one that keeps to it, chosen for every frame. 0: always the best |
 | `gpu_id` | index into `core.rifecpp.Devices()["name"]` |
 
-The minimum is VapourSynth R55. The header of VapourSynth is LGPL-2.1; a plugin that only uses its declarations is free of that license (section 5), and the header is not part of this repository.
+The minimum is VapourSynth R55. Its header `VapourSynth4.h` is LGPL-2.1 and not part of this repository; a program that uses only declarations and short inline functions of a header is free of that license
+(section 5).

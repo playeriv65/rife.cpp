@@ -29,6 +29,7 @@ Needs an mpv with [VapourSynth](https://www.vapoursynth.com). Put `rifecpp.dll` 
 
 ```python
 from vapoursynth import core
+
 core.rifecpp.RIFE(video_in, factor_num=2).set_output()
 ```
 
