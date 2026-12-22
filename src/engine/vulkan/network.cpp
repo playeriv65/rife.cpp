@@ -33,7 +33,6 @@ constexpr int kCoefficientsW = 56, kCoefficientsH = 32;  // pixels of a group of
 constexpr int kCorrectW = 60, kCorrectH = 28;            // and of correct.slang
 constexpr float kDamping = 4.f / (255 * 255);            // added to the mean squares of the differences between neighbouring pixels, whose codes go from 0 to 1
 constexpr float kFarthest[] = {1.5f, 1.5f, 3.f};         // steps of the correction at 1 / 1, 1 / 2, 1 / 4, in pixels of the frame
-constexpr int kSmallPicture = 512;                       // up to so many lines the correction starts at 1 / 4 of the frame, else at 1 / 2
 
 uint32_t groups(int n, int size) { return static_cast<uint32_t>((n + size - 1) / size); }
 std::string at(int k) { return "block." + std::to_string(k) + "."; }
@@ -560,8 +559,9 @@ std::vector<int> Network::flow_sources(int last, bool stored, int level, std::ve
 }
 
 void Network::correct(Program& p, int last, Pair pair) {
-  const int first = std::min(H, W) <= kSmallPicture ? 2 : 1;
   const Size shown = frames.plane[0].size;
+  // From 1 / 4 of the frame on where the flow is coarse: 1.3% less LPIPS for 1440 lines from a picture of 512, 2.7% for 2160; no gain for 1080 from 768
+  const int first = shown.h * 5 >= H * 9 || last < 3 ? 2 : 1;
   for (int l = first; l >= 0; --l) {
     const Img &x = frames.slot[pair.i].luma[l], &y = frames.slot[pair.j].luma[l];
     CorrectArgs a = {};

@@ -6,8 +6,8 @@
 - The network sees the luma of a frame, resized to multiples of 128 with a triangle filter (`reduce.slang`); width and height may be scaled a little differently.
 - The planes of the output are sampled from the planes of the frames, with flow and mask enlarged from the maps of the blocks to the pixels of each plane (`output.slang`, `flow.slang`); chroma planes keep
   their place relative to the luma. The model file names the filter. For the cubic B-spline `coefficients.slang` prepares every new frame, and four bilinear samples make one of its 16 taps.
-- Before that `correct.slang` makes the flow fit the two frames better, on their full-size luma: steps of least squares at 1/2 and 1/1 resolution, from 1/4 on if the picture of the network has 512 lines or
-  less. At times other than 0.5 only if that picture has fewer pixels than the frame.
+- Before that `correct.slang` makes the flow fit the two frames better, on their full-size luma: steps of least squares at 1/2 and 1/1 resolution, from 1/4 on if the frame has 1.8 times the
+  lines of the network's picture or the flow comes from three blocks only. At times other than 0.5 only if that picture has fewer pixels than the frame.
 - Launches are prepared once per slot, pair of slots and exit. A new time changes 4 bytes of the arguments.
 - Needed: Vulkan 1.3, fp16 in arithmetic and storage buffers, scalar block layout, extended formats of storage images. Used where the driver has them: `VK_KHR_cooperative_matrix` with a fp16 step of
   16 x 16 x 16 or 64 x 64 x 16, the cubic filter and the on-chip memory of Qualcomm. Without the matrix step, and on Intel, `plain.slang` and `planes.slang` compute the convolutions.
