@@ -6,8 +6,8 @@ const _network = {
   'model': {'type': 'string', 'default': '4.25.lite-exits', 'values_from': 'model.list', 'description': 'network'},
   'quality': {
     'type': 'string',
-    'default': 'auto',
-    'enum': ['auto', 'fast', 'balanced', 'best'],
+    'default': 'best',
+    'enum': ['fast', 'balanced', 'best'],
     'description': 'how much of the network is computed',
   },
   'device': {'type': 'string', 'default': '0', 'values_from': 'device.list', 'description': 'GPU'},

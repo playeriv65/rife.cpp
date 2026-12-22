@@ -70,11 +70,14 @@ jobs:
           path: app/build/pages
       - run: flutter build windows --release
       - shell: bash
-        run: cp build/ffmpeg/* build/windows/x64/runner/Release/
+        run: |
+          version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
+          cp build/ffmpeg/* build/windows/x64/runner/Release/
+          cd build/windows/x64/runner/Release && 7z a "$GITHUB_WORKSPACE/rife.cpp-$version-windows-x64.zip" . > /dev/null
       - uses: actions/upload-artifact@v7
         with:
-          name: panel-windows
-          path: app/build/windows/x64/runner/Release
+          path: rife.cpp-*.zip
+          archive: false
           if-no-files-found: error
 
   linux:
@@ -94,8 +97,12 @@ jobs:
       - run: flutter test
       - run: xvfb-run flutter test integration_test -d linux
       - run: flutter build linux --release
+      - run: |
+          name=rife.cpp-$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)-linux-x64
+          mv build/linux/x64/release/bundle "$name"
+          tar czf "$GITHUB_WORKSPACE/$name.tar.gz" "$name"
       - uses: actions/upload-artifact@v7
         with:
-          name: panel-linux
-          path: app/build/linux/x64/release/bundle
+          path: rife.cpp-*.tar.gz
+          archive: false
           if-no-files-found: error

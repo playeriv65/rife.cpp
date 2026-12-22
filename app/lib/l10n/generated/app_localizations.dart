@@ -206,12 +206,6 @@ abstract class L10n {
   /// **'Quality'**
   String get quality;
 
-  /// No description provided for @automatic.
-  ///
-  /// In en, this message translates to:
-  /// **'Automatic'**
-  String get automatic;
-
   /// No description provided for @fast.
   ///
   /// In en, this message translates to:

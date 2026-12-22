@@ -75,9 +75,6 @@ class L10nEn extends L10n {
   String get quality => 'Quality';
 
   @override
-  String get automatic => 'Automatic';
-
-  @override
   String get fast => 'Fast';
 
   @override

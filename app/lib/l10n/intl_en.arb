@@ -23,7 +23,6 @@
   "unfinishedModel": "{name}, unfinished",
   "@unfinishedModel": {"placeholders": {"name": {"type": "String"}}},
   "quality": "Quality",
-  "automatic": "Automatic",
   "fast": "Fast",
   "balanced": "Balanced",
   "best": "Best",

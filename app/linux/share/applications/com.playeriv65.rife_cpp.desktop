@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=rife.cpp
+Comment=Raise the frame rate of videos
+Comment[zh_CN]=提高视频的帧率
+Exec=rife-panel
+Icon=com.playeriv65.rife_cpp
+Categories=AudioVideo;Video;
