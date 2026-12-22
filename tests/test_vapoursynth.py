@@ -185,7 +185,7 @@ FILM_60, FILM_48 = Fraction(60000, 1001), Fraction(48000, 1001)
 def test_script_for_mpv_lazy_chooses_the_rate(rife, small_model, source, display, options, rate):
     script = (ROOT / 'players/mpv-lazy/MEMC_RIFE_VK.vpy').read_text(encoding='utf-8')
     for name, value in {'Model': str(small_model), **options}.items():
-        script, n = re.subn(rf'^{name} = .*$', f'{name} = {value!r}', script, flags=re.M)
+        script, n = re.subn(rf'^{name} = .*$', lambda _: f'{name} = {value!r}', script, flags=re.M)  # noqa: B023
         assert n == 1
     clip = video(range(3)).std.AssumeFPS(fpsnum=source.numerator, fpsden=source.denominator)
     variables = {'video_in': clip, 'container_fps': float(source), 'display_fps': display}
