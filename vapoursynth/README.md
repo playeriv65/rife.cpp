@@ -1,6 +1,6 @@
 # VapourSynth plugin
 
-`core.rifecpp.RIFE(clip, model="4.25.lite-exits", factor_num=2, factor_den=1, fps_num=0, fps_den=1, network_height=0, cut=0.7, same=1, realtime=0, gpu_id=0)`
+`core.rifecpp.RIFE(clip, model="4.25.lite-exits", factor_num=2, factor_den=1, fps_num=0, fps_den=1, keep_source=0, network_height=0, cut=0.7, same=1, realtime=0, gpu_id=0)`
 
 | | |
 |---|---|
@@ -8,6 +8,7 @@
 | `model` | name of a file `models/rife-<name>.gguf` beside the plugin, or the path of a file |
 | `factor_num`, `factor_den` | output frames per source frame; 5 and 2 make 60 fps of 24. Source frames of different duration are divided each by itself |
 | `fps_num`, `fps_den` | output frame rate instead of a factor |
+| `keep_source` | 1: with `fps_num` every source frame is shown once, by the output frame nearest to its time, and new frames divide the gaps evenly. 24 to 60 fps then alternates between 3 and 2 output frames per source frame: fewer new frames, slightly uneven steps. 0: all steps have the same length, and most source frames are replaced |
 | `network_height` | most lines of the picture that the network sees; 0: as the levels of the model say (1080). Less is faster; the output is always sampled from the full frames |
 | `cut` | above this difference (0 to 1) two frames are different scenes and the first one is shown until the second; 1 turns it off |
 | `same` | below this change (in 8-bit steps, of a small area) two frames are the same picture, and nothing is computed; 0 turns it off |

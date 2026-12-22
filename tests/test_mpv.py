@@ -96,7 +96,7 @@ class Player:
 
 @pytest.mark.parametrize(
     'clip, options, rate',
-    [('film', {}, 48000 / 1001), ('film10', {'Fps_Out': 60}, 60), ('varying', {'Fps_Num': 5, 'Fps_Den': 2}, 75)],
+    [('film', {}, 60), ('film10', {'Keep_Source': 1}, 60), ('varying', {}, 60), ('varying', {'Fps_Out': '2x'}, 60)],
 )
 def test_plays_in_time(clips, small_model, tmp_path, clip, options, rate):
     seen = Player(clips / f'{clip}.mkv', small_model, tmp_path, options).watch()
@@ -124,7 +124,7 @@ def test_seeks_without_loading_the_network_again(clips, small_model, tmp_path):
 def test_a_slow_gpu_gets_the_fast_level(clips, small_model, tmp_path, monkeypatch):
     """The best level takes 40 ms, a source frame lasts 42 ms, 70% of that may be used: only the level with half the time keeps up."""
     monkeypatch.setenv('RIFE_STUB_MS', '40')
-    player = Player(clips / 'film.mkv', small_model, tmp_path, {})
+    player = Player(clips / 'film.mkv', small_model, tmp_path, {'Fps_Out': '2x'})
     seen = player.watch()
     assert set(re.findall(r'level (\d)', player.log.read_text())) == {'0'}
     assert seen[-1][2:4] == [0, 0]

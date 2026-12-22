@@ -78,7 +78,7 @@ def test_every_level_computes_the_network(opened, model, h, w, lines):
     reference = Reference(model)
     with opened(Video(w, h, 8, 0, 0, 1), network_height=lines) as network:
         for level in range(network.levels()):
-            for t in (0.5, 0.2):
+            for t in (0.5, 0.4, 0.8, 0.2, 0.6):  # 24 to 48 and 24 to 60
                 made = network.interpolate(rgb(a, 1), rgb(b, 2), t, level)
                 expected = reference.planes(*(torch.from_numpy(x) / 255 for x in (a, b)), t, level, lines, rgb=True)
                 assert psnr(made, expected, 255) > 55, (level, t)

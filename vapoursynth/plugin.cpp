@@ -84,34 +84,6 @@ class Network {
   rife* r_;
 };
 
-// Start times of the source frames of a clip whose rate is not constant, from the durations read so far
-class Times {
- public:
-  void add(int64_t frame, std::optional<double> seconds) {
-    const std::lock_guard<std::mutex> lock(mutex_);
-    if (frame != static_cast<int64_t>(start_.size()) - 1) return;
-    if (!seconds && !frame) throw std::runtime_error("RIFE: the first frame has no duration and the clip no frame rate");
-    start_.push_back(start_.back() + (seconds ? *seconds : start_.back() - start_[start_.size() - 2]));
-  }
-  // The next frame whose duration is needed
-  int64_t next() const {
-    const std::lock_guard<std::mutex> lock(mutex_);
-    return static_cast<int64_t>(start_.size()) - 1;
-  }
-  std::optional<Position> at(double seconds) const {
-    const std::lock_guard<std::mutex> lock(mutex_);
-    if (seconds >= start_.back()) return std::nullopt;
-    const int64_t k = std::upper_bound(start_.begin(), start_.end(), seconds) - start_.begin() - 1;
-    const double t = (seconds - start_[k]) / (start_[k + 1] - start_[k]);
-    constexpr double kNear = 1e-3;  // durations are rounded, and nobody sees 40 microseconds
-    return t < kNear ? Position{k, 0} : t > 1 - kNear ? Position{k + 1, 0} : Position{k, t};
-  }
-
- private:
-  mutable std::mutex mutex_;
-  std::vector<double> start_{0};
-};
-
 struct Filter {
   VSNode* node = nullptr;
   VSVideoInfo in, out;
@@ -121,6 +93,7 @@ struct Filter {
   Step step{1, 2};       // source frames per output frame, unless by_time
   bool target = false;   // the output rate is given, not the factor
   bool by_time = false;  // and the source rate is not constant
+  bool keep = false;     // every source frame is shown once (Step::at_keeping)
   Times times;           // for by_time
   double cut, same;      // limits for rife_compare
   double realtime;       // share of the playing time that the GPU may use, 0: always the best level
@@ -166,10 +139,11 @@ rife_frame picture(const VSFrame* f, uint64_t id, const VSAPI* api) {
 }
 
 void request(const Filter& d, Request& r, int n, VSFrameContext* ctx, const VSAPI* api) {
+  const double rate = static_cast<double>(d.out.fpsNum) / static_cast<double>(d.out.fpsDen);
   if (d.by_time)
-    r.at = d.times.at(static_cast<double>(n) * static_cast<double>(d.out.fpsDen) / static_cast<double>(d.out.fpsNum));
+    r.at = d.keep ? d.times.at_keeping(n, rate) : d.times.at(n, rate);
   else
-    r.at = d.step.at(n);
+    r.at = d.keep ? d.step.at_keeping(n) : d.step.at(n);
   if (!r.at) {
     r.reading = d.times.next();
     api->requestFrameFilter(static_cast<int>(r.reading), d.node, ctx);
@@ -187,10 +161,15 @@ struct FreeFrame {
 };
 using Frame = std::unique_ptr<const VSFrame, FreeFrame>;
 
-int pick_level(const Filter& d, const std::optional<Duration>& shown) {
+// shown: how long the output frame is seen; source: the frame before it, if known
+int pick_level(const Filter& d, const std::optional<Duration>& shown, const std::optional<Duration>& source) {
   if (!d.realtime || !shown) return rife_levels(d.network->get()) - 1;
   double ms = 1e3 * d.realtime * shown->seconds();
-  if (!d.by_time) ms *= static_cast<double>(d.step.den) / static_cast<double>(d.step.den - 1);  // one of step.den output frames is a source frame
+  // Output frames that are source frames leave their time to the others
+  if (d.keep && source && source->seconds() > shown->seconds())
+    ms /= 1 - shown->seconds() / source->seconds();
+  else if (!d.by_time)
+    ms *= static_cast<double>(d.step.den) / static_cast<double>(d.step.den - 1);
   return rife_pick_level(d.network->get(), ms);
 }
 
@@ -198,8 +177,8 @@ const VSFrame* make(const Filter& d, const Position& at, VSFrameContext* ctx, VS
   const auto get = [&](int64_t n) { return Frame(api->getFrameFilter(static_cast<int>(n), d.node, ctx), FreeFrame{api}); };
   const Frame a = get(at.frame), b = at.t > 0 ? get(at.frame + 1) : Frame(nullptr, FreeFrame{api});
 
-  std::optional<Duration> shown = Duration{d.out.fpsDen, d.out.fpsNum};
-  if (!d.target) shown = duration(a.get(), d.in, api);
+  const std::optional<Duration> source = duration(a.get(), d.in, api);
+  std::optional<Duration> shown = d.target ? Duration{d.out.fpsDen, d.out.fpsNum} : source;
   if (!d.target && shown) {  // the output frame covers step source frames from `at` on
     const Duration first = *shown;
     const int64_t from = std::llround(at.t * static_cast<double>(d.step.den)), beyond = from + d.step.num - d.step.den;
@@ -219,7 +198,7 @@ const VSFrame* make(const Filter& d, const Position& at, VSFrameContext* ctx, VS
       out = api->newVideoFrame(&d.out.format, d.out.width, d.out.height, a.get(), core);
       rife_output po{};
       for (int i = 0; i < 3; ++i) po.plane[i] = api->getWritePtr(out, i), po.stride[i] = api->getStride(out, i);
-      if (rife_interpolate(d.network->get(), &pa, &pb, static_cast<float>(at.t), pick_level(d, shown), &po)) {
+      if (rife_interpolate(d.network->get(), &pa, &pb, static_cast<float>(at.t), pick_level(d, shown, source), &po)) {
         api->freeFrame(out);
         throw std::runtime_error(std::string("RIFE: ") + rife_error());
       }
@@ -248,7 +227,9 @@ const VSFrame* VS_CC get_frame(int n, int reason, void* instance, void** frame_d
       if (!r->at) {
         const Frame f(api->getFrameFilter(static_cast<int>(r->reading), d.node, ctx), FreeFrame{api});
         const std::optional<Duration> t = duration(f.get(), d.in, api);
-        d.times.add(r->reading, t ? std::optional<double>(t->seconds()) : std::nullopt);
+        const double seconds = t ? t->seconds() : d.times.before(r->reading);
+        if (!(seconds > 0)) throw std::runtime_error("RIFE: a frame has no duration and the clip no frame rate");
+        d.times.add(r->reading, seconds);
         request(d, *r, n, ctx, api);
         return nullptr;
       }
@@ -297,7 +278,7 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
 
     const int64_t factor_num = integer("factor_num", 2), factor_den = integer("factor_den", 1), fps_num = integer("fps_num", 0),
                   fps_den = integer("fps_den", 1);
-    d->target = fps_num != 0;
+    d->target = fps_num != 0, d->keep = integer("keep_source", 0);
     if (d->target) {
       if (fps_num < 0 || fps_den < 1) throw std::runtime_error("fps_num / fps_den is not a frame rate");
       d->by_time = !d->in.fpsNum;
@@ -309,6 +290,7 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
       vsh::reduceRational(&d->out.fpsNum, &d->out.fpsDen);
     } else {
       if (factor_num < 1 || factor_den < 1) throw std::runtime_error("factor_num / factor_den is not a factor");
+      if (d->keep) throw std::runtime_error("keep_source needs fps_num: a factor divides every source frame by itself");
       d->step = Step(factor_den, factor_num);
       if (d->in.fpsNum) vsh::muldivRational(&d->out.fpsNum, &d->out.fpsDen, factor_num, factor_den);
     }
@@ -356,7 +338,7 @@ VS_EXTERNAL_API(void) VapourSynthPluginInit2(VSPlugin* plugin, const VSPLUGINAPI
                     plugin);
   api->registerFunction("RIFE",
                         "clip:vnode;model:data:opt;factor_num:int:opt;factor_den:int:opt;fps_num:int:opt;fps_den:int:opt;network_height:int:opt;"
-                        "cut:float:opt;same:float:opt;realtime:float:opt;gpu_id:int:opt;",
+                        "keep_source:int:opt;cut:float:opt;same:float:opt;realtime:float:opt;gpu_id:int:opt;",
                         "clip:vnode;", create, nullptr, plugin);
   api->registerFunction("Devices", "", "name:data[]:opt;", devices, nullptr, plugin);
 }
