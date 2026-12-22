@@ -9,7 +9,7 @@ cmake -S . -B build-phone -DRIFE_BENCH=ON -DRIFE_CLI=OFF -DANDROID_ABI=arm64-v8a
 python bench/clip.py models/rife-4.25.lite-exits.gguf video.mp4 --size 1920x1080 --out clip.bin     two frames, and what PyTorch computes between them
 build/bench models/rife-4.25.lite-exits.gguf clip.bin --kernels       is the output right, how long does a frame take, where does the time go
 build/probe                                                           what the GPU can do: arithmetic, matrix steps, memory, sampler
-python bench/budget.py --parts --measured log                         the times next to a budget on paper for the Adreno 840
+python bench/budget.py log --probe probe.log --cache 6                how busy each kernel keeps memory, cache, matrix units and sampler (6: MB of the last cache)
 ```
 
 `bench` without arguments lists its options. `phone.sh` and `pc.sh` copy the programs to a phone or a Windows computer, run them there and bring the log back; their settings

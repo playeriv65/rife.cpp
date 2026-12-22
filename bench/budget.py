@@ -1,133 +1,289 @@
-"""Paper budget of the kernels on the Adreno 840: one new frame (its encoder) + one output frame.
+"""How busy a frame keeps the memory, the matrix units and the sampler, kernel by kernel: what the design has to move and to compute, divided by the measured time
+and by what `probe` reached on the same GPU.
 
-  python bench/budget.py [--measured NAME.log ...]     (outputs of bench --kernels; adds the measured column)
+  python bench/budget.py LOG... --probe PROBE --cache MB     (outputs of bench --kernels and of probe; MB: the last cache before the memory)
 
-Per part three quantities: bytes that must come from or go to DRAM once (what a kernel reads again should be in a cache), 64 x 64 x 16 matrix steps, and
-fp16 multiply-adds in plain arithmetic. Bound: the largest of the three times, all units perfectly busy. Expected: 80% of the matrix rate, 65% of the
-arithmetic rate, plus 8 us per layer to start and drain it. Rates from `probe` at 1200 MHz (docs/vulkan.md)."""
+Bytes: what a kernel reads and writes once, less what is still in a least recently used cache of that size. Work: matrix steps and samples as the kernels are
+cut, with padding and borders that are computed twice. The limit of a kernel is the longest of its three times on units that are always busy. Counted for frames of
+YUV 4:2:0 with 8 bits, the B-spline output and the network of 4.25.lite. Rates and times need the same clock."""
 
 import argparse
 import json
+import math
+from collections import OrderedDict
 
-READ, WRITE, CHIP_WRITE = 103e9, 69e9, 199e9
-STEPS, MADS = 36e6, 3.6e12  # per second
-LAYER = 8e-6
-SCALES, WIDTHS, MIDS = (32, 16, 8, 4, 1), (192, 128, 96, 64, 24), (96, 64, 48, 32, 12)
-# share of a frame that the 2 x 2 taps of a block touch, in rows of 64 bytes
-TOUCHED = {32: 0.05, 16: 0.16, 8: 0.55, 4: 1, 1: 1}
+SCALES, WIDTHS, MIDS = (32, 16, 8, 4, 1), (192, 128, 96, 64, 24), (96, 64, 48, 32, 16)
+TOUCHED = {
+    32: 0.05,
+    16: 0.16,
+    8: 0.55,
+    4: 1,
+}  # share of a picture that the 2 x 2 taps of a block touch, in rows of 64 bytes
+PIECE = 1 << 14  # bytes, of the cache
 
 
-def tiles(n, size=64):
+def tiles(n, size):
     return -(-n // size)
 
 
-class Plan:
-    def __init__(self, h, w):
-        self.h, self.w = h, w
-        self.H, self.W = tiles(h, 128) * 128, tiles(w, 128) * 128
-        self.rows = []
+class Frame:
+    """The launches of one new frame and one output frame, in order"""
 
-    def add(self, role, read=0, write=0, steps=0, mads=0, layers=1, chip=0):
-        busy = steps / STEPS, mads / MADS
-        memory = read / READ + write / WRITE + chip / CHIP_WRITE
-        expected = max(busy[0] / 0.8, busy[1] / 0.65, memory) + layers * LAYER
-        self.rows.append((role, (read + write) / 1e6, steps, mads / 1e6, max(*busy, memory) * 1e6, expected * 1e6))  # fmt: skip
+    def __init__(self, h, w, lines, last, time, step):
+        self.launches = []
+        self.H, self.W = (tiles(round(n * lines / min(h, w)), 128) * 128 for n in (h, w))
+        px, net, M = h * w, self.H * self.W, step
+        self.px, self.net, self.M = px, net, M
+        self.new_frame(max(h / self.H, w / self.W, 1))
+        for k in range(min(last, 3) + 1):
+            self.coarse(k, k == last)
+        if last == 4:
+            self.full_resolution()
+        run = 0.5 if min(self.H, self.W) <= 512 else time
+        corrected = run == 0.5 or net < px
+        maps = {f'flow{k}': 8 * net / SCALES[k] ** 2 for k in range(last + 1)}
+        if corrected:
+            for level in (2, 1, 0) if h * 5 >= self.H * 9 else (1, 0):
+                self.correct(level, maps, level < (2 if h * 5 >= self.H * 9 else 1))
+        flow = {'stored flow': 2 * px, 'correction 1/1': px / 4} if corrected else maps
+        if corrected and last == 4:
+            flow['flow4'] = maps['flow4']
+        for n, c, out in ((px, 'coefficients', px), (px / 4, 'coefficients uv', px / 2)):
+            reads = {**flow, f'mask{last}': 2 * net / SCALES[last] ** 2, c + ' 0': 2 * out, c + ' 1': 2 * out}
+            self.add(
+                'output frame',
+                reads,
+                {'output ' + c: out},
+                samples=n * (8 + (len(flow) + 1) * (2 if run != time else 1)),
+            )
 
-    def encoder(self):
-        px, cells = self.H * self.W, self.H * self.W // 4
+    def add(self, role, reads, writes, steps=0, samples=0):
+        self.launches.append((role, reads, writes, steps, samples))
+
+    def new_frame(self, step):
+        px, net = self.px, self.net
+        self.add('smaller luma', {'y 1': px}, {'luma/2 1': px / 2, 'luma/4 1': px / 8}, samples=px / 4)
+        self.add('coefficients', {'y 1': px}, {'coefficients 1': 2 * px}, samples=px * 640 / 1792)
+        self.add('coefficients', {'uv 1': px / 2}, {'coefficients uv 1': px}, samples=px / 2 * 640 / 1792)
+        self.add('luma picture', {'y 1': px}, {'picture 1': 2 * net}, samples=net * math.ceil(step) ** 2)
+        groups = net / 4 / (12 * 22)  # of encoder.slang
         self.add(
             'encoder',
-            px * 4 + 3 * cells * 32,
-            3 * cells * 32 + px * 8,
-            0,
-            cells * (144 + 2 * 2304 + 1024),
+            {'picture 1': 2 * net},
+            {'features 1': 8 * net},
+            groups * 9 * (28 + 23 + 18),
+            groups * 18 * 28 * 9,
+        )
+
+    def layer(self, role, name, reads, writes, pixels, cin, cout, taps=9):
+        steps = tiles(pixels, self.M) * tiles(cout, self.M) * taps * tiles(cin, 16)
+        self.add(role, {**reads, name: 2 * taps * cout * cin}, writes, steps)
+
+    def coarse(self, k, last):
+        s, c, mid, n = SCALES[k], WIDTHS[k], MIDS[k], self.net // SCALES[k] ** 2
+        cin, at = 24 if k else 16, f'block {k} '
+        reads = {
+            f'{x} {i} for {k}': TOUCHED[s] * b * self.net for i in (0, 1) for x, b in (('picture', 2), ('features', 8))
+        }
+        reads |= {f'flow{j}': 8 * self.net / SCALES[j] ** 2 for j in range(k)}
+        if k:
+            reads |= {
+                f'mask{k - 1}': 2 * self.net / SCALES[k - 1] ** 2,
+                f'g{k - 1}': 16 * self.net / SCALES[k - 1] ** 2,
+            }
+        self.add(at + 'input', reads, {at + 'cat': 2 * cin * n}, samples=n * (4 * (k + 4) + 3 * (k > 0)))
+        self.layer(at + 'entry.0', at + 'f0', {at + 'cat': 2 * cin * n}, {at + 'mid': n / 2 * mid}, n // 4, cin, mid)
+        self.layer(at + 'entry.1', at + 'f1', {at + 'mid': n / 2 * mid}, {at + 'x0': n / 8 * c}, n // 16, mid, c)
+        self.res(at, n // 16, c)
+        out = {f'flow{k}': 8 * n, f'mask{k}': 2 * n} | ({} if last else {f'g{k}': 16 * n})
+        self.layer(at + 'last', at + 'f', {at + 'x0': n / 8 * c}, out, n // 16, c, 128 if last else 256, 4)
+
+    def res(self, at, pixels, c):
+        for j in range(8):
+            self.layer(
+                at + 'resconv',
+                f'{at}res{j}',
+                {f'{at}x{j & 1}': 2 * c * pixels},
+                {f'{at}x{~j & 1}': 2 * c * pixels},
+                pixels,
+                c,
+                c,
+            )
+
+    def full_resolution(self):
+        net = self.net
+        reads = {f'{x} {i}': b * net for i in (0, 1) for x, b in (('picture', 2), ('features', 8))}
+        reads |= {f'flow{k}': 8 * net / SCALES[k] ** 2 for k in range(4)} | {'mask3': net / 8, 'g3': net}
+        head = net / 4 * 256 / 225
+        self.add('block 4 input + entry.0', reads, {'block 4 mid': 8 * net}, samples=head * 44)
+        self.layer(
+            'block 4 entry.1', 'block 4 f1', {'block 4 mid': 8 * net}, {'block 4 x0': 3 * net}, net // 16, 16, 24
+        )
+        self.res('block 4 ', net // 16, 24)
+        self.layer(
+            'block 4 last',
+            'block 4 f',
+            {'block 4 x0': 3 * net},
+            {'flow4': 8 * net, 'mask4': 2 * net},
+            net // 16,
+            24,
+            128,
             4,
         )
 
-    def coarse(self, k):
-        s, c, mid = SCALES[k], WIDTHS[k], MIDS[k]
-        n = self.H * self.W // s**2
-        chip = k == 3  # its maps are on chip
-        cat = n * (64 if k else 32)
+    def correct(self, level, maps, corrected):
+        n = self.px / 4**level
+        luma = 'y' if level == 0 else f'luma/{1 << level}'
+        reads = {f'{luma} {i}': n * (1 if level == 0 else 2) for i in (0, 1)}
+        if level:
+            reads |= maps
+            flow = len(maps)
+        else:
+            reads |= {'stored flow': 2 * self.px} | ({'flow4': maps['flow4']} if 'flow4' in maps else {})
+            flow = (len(reads) - 2) / 4
+        if corrected:
+            reads[f'correction 1/{2 << level}'] = n / 16
+        writes = {f'correction 1/{1 << level}': n / 4} | ({'stored flow': 2 * self.px} if level == 1 else {})
+        around = 66 * 34 / (60 * 28)
         self.add(
-            f'block {k} input',
-            2 * TOUCHED[s] * self.H * self.W * 12,
-            0 if chip else cat,
-            0,
-            0,
-            1,
-            chip * cat,
+            f'correction 1/{1 << level}',
+            reads,
+            writes,
+            samples=n * around * (2 + flow + corrected / (1 if level else 4)),
         )
-        steps = tiles(n // 4) * tiles(mid) * 9 * tiles(24 if k else 11, 16) + tiles(n // 16) * tiles(c) * 9 * tiles(
-            mid, 16
+
+
+def traffic(launches, cache):
+    """Bytes from and to the memory per launch, once the frames before have filled the cache"""
+    held, room, moved = OrderedDict(), int(cache * 1e6 / PIECE), []
+
+    def touch(piece, write, count):
+        dirty = held.pop(piece, None)
+        if dirty is None and not write:
+            count[0] += PIECE
+        held[piece] = write or bool(dirty)
+        if len(held) > room and held.popitem(last=False)[1]:
+            count[1] += PIECE
+
+    for _ in range(2):
+        moved = []
+        for _, reads, writes, _, _ in launches:
+            count = [0, 0]
+            maps = [
+                (name, size, write) for part, write in ((reads, False), (writes, True)) for name, size in part.items()
+            ]
+            most = max(math.ceil(size / PIECE) for _, size, _ in maps)
+            for i in range(most):  # all maps from their beginning to their end at the same time
+                for name, size, write in maps:
+                    pieces = math.ceil(size / PIECE)
+                    for p in range(
+                        i * pieces // most, max((i + 1) * pieces // most, i * pieces // most + (i * pieces % most == 0))
+                    ):
+                        touch((name, p), write, count)
+            moved.append(count)
+    return moved
+
+
+def rates(path):
+    """Per second, what `probe` reached: bytes read from and written to the memory, bytes read from the cache, matrix steps, samples"""
+    r = {}
+    with open(path) as f:
+        for line in f:
+            d = json.loads(line) if line.startswith('{"probe"') else {}
+            if d.get('probe') == 'buffer' and d['kb'] == 65536:
+                r['read'], r['write'] = d['read_gb_s'] * 1e9, d['write_gb_s'] * 1e9
+            elif d.get('probe') == 'buffer' and d['kb'] == 1024:
+                r['cache'] = d['read_gb_s'] * 1e9
+            elif 'matrix steps' in d.get('probe', ''):
+                r['steps'] = d['on_registers_tflops'] * 1e12 / 2 / 4096
+            elif d.get('format') == 'rgba16f' and 'bilinear' in d:
+                r['samples'] = d['bilinear'] * 1e9
+    return r
+
+
+def measured(path):
+    """(head of the log, {block: {role: line}}, {block: ms of a frame})"""
+    head, roles, ms = None, {}, {}
+    with open(path) as f:
+        for line in f:
+            d = json.loads(line) if line.startswith('{') else {}
+            if 'device' in d:
+                head = d
+            elif 'role' in d:
+                roles.setdefault(d['block'], {})[d['role'].split(',')[0]] = d
+            elif d.get('frame') == 'new frame + output':
+                ms[d['block']] = d['gpu_ms']
+    return head, roles, ms
+
+
+def layer_cut(role):
+    """[lanes of a group, tiles of output channels per wave, ...] of a kernel with matrix steps (Network::conv)"""
+    return role.get('constants') if ', conv_' in role['role'] else None
+
+
+SHARES = ('memory', 'cache', 'matrix', 'sampler')
+
+
+def report(head, block, roles, ms, rate, cache, time):
+    w, h = map(int, head['frame'].split('x'))
+    lines = next(n for n in (360, 480, 540, 720, 864, min(h, w)) if tiles(n, 128) * 128 >= head['network_lines'])
+    frame = Frame(h, w, lines, block, time, int(head['matrix_step'].split()[0]))
+    print(f'\n{head["device"]}, {head["frame"]}, network {frame.H} x {frame.W}, block {block}: {ms:.3f} ms per frame')
+    print(
+        f'{"":24s} launches  waves      us      MB    GMAC  Msamples'
+        + ''.join(f'{s:>8s}' for s in SHARES)
+        + '  limit us'
+    )
+    rows = OrderedDict()
+    for (role, _, _, steps, samples), (read, write) in zip(frame.launches, traffic(frame.launches, cache), strict=True):
+        cut = layer_cut(roles[role]) if role in roles else None
+        loads = (
+            512 * steps * (1 + 1 / cut[1]) if cut else 0
+        )  # a wave reads its pixels once for its tiles of output channels
+        busy = (
+            read / rate['read'] + write / rate['write'],
+            loads / rate['cache'],
+            steps / rate['steps'],
+            samples / rate['samples'],
         )
-        self.add(f'block {k} entry', 0, 0, steps, 0, 2)
-        self.add(f'block {k} resconv', 0, 0, 8 * tiles(n // 16) * tiles(c) * 9 * tiles(c, 16), 0, 8)
-        self.add(f'block {k} last', 0, n * 26, tiles(n // 16) * 16 * tiles(c, 16))
+        r = rows.setdefault(role, [0] * 8)
+        for i, v in enumerate((1, read + write, steps * 4096, samples, *busy)):
+            r[i] += v
+    total, limit = [0] * 8, 0
+    before = [0] * 8
+    for role, r in rows.items():
+        r = [x + y for x, y in zip(before, r, strict=True)]
+        us, cut = roles[role]['us'], layer_cut(roles[role])
+        before = [0] * 8 if us else r  # a launch that the next one does not wait for has no time of its own
+        if not us:
+            continue
+        waves = roles[role]['groups'] * cut[0] // head['lanes'] if cut else ''
+        line(role, r, waves, us, max(r[4:]))
+        total, limit = [x + y for x, y in zip(total, r, strict=True)], limit + max(r[4:])
+    line('frame', total, '', ms * 1e3, limit)
+    print(f'times of the kernels add up to {sum(d["us"] for d in roles.values()) / 1e3:.3f} ms')
 
-    def full_resolution(self):
-        px, cells = self.H * self.W, self.H * self.W // 16
-        self.add('block 4 input + entry.0', px * 24, cells * 4 * 32, 0, cells * 4 * 24 * 12 * 9 * 1.14)
-        self.add('block 4 entry.1', cells * 4 * 32, cells * 48, 0, cells * 12 * 24 * 9)
-        self.add('block 4 resconv', 8 * cells * 48, 8 * cells * 48, 0, 8 * cells * 24 * 24 * 9, 8)
-        self.add('block 4 last', cells * 48, 0, 0, cells * 16 * 4 * 24 * 5, 1, px * 10)
 
-    def output(self):
-        self.add('output frame', 2 * self.h * self.w * 4, self.h * self.w * 4)
-
-
-def plan(h, w, last):
-    p = Plan(h, w)
-    p.encoder()
-    for k in range(min(last, 3) + 1):
-        p.coarse(k)
-    if last == 4:
-        p.full_resolution()
-    p.output()
-    return p.rows
+def line(role, r, waves, us, limit):
+    n, moved, macs, samples, *busy = r
+    share = ''.join(f'{b * 1e8 / us:7.0f}%' for b in busy)
+    print(
+        f'{role:24s} {n:8d} {waves:>6} {us:7.1f} {moved / 1e6:7.1f} {macs / 1e9:7.2f} {samples / 1e6:9.1f}{share} {limit * 1e6:9.1f}'
+    )
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument('--measured', nargs='*', default=[], help='JSON lines of bench --kernels')
-    ap.add_argument('--parts', action='store_true', help='every part of B4, not only the sums')
+    ap.add_argument('logs', nargs='+')
+    ap.add_argument('--probe', required=True)
+    ap.add_argument('--cache', type=float, required=True, help='MB')
+    ap.add_argument('--time', type=float, default=0.5, help='of the output frame in the clip')
     a = ap.parse_args()
-    measured, frames = {}, {}
-    for path in a.measured:
-        with open(path) as f:
-            for line in f:
-                if not line.startswith('{'):
-                    continue
-                r = json.loads(line)
-                if 'device' in r:
-                    height = int(r['frame'].split('x')[1])
-                elif 'role' in r:
-                    role = r['role'].split(',')[0].replace('entry.1', 'entry').replace('entry.0', 'entry')
-                    role = {
-                        'block 4 input + entry': 'block 4 input + entry.0',
-                        'block 4 entry': 'block 4 entry.1',
-                    }.get(role, role)
-                    if 'margins' not in role:
-                        key = height, r['block'], role
-                        measured[key] = measured.get(key, 0) + r['us']
-                elif r.get('frame') == 'new frame + output':
-                    frames[height, r['block']] = r['gpu_ms']
-    for h, w in ((720, 1280), (1080, 1920)):
-        for last in (2, 3, 4):
-            rows = plan(h, w, last)
-            if a.parts and last == 4:
-                print(
-                    f'\n{h}p B4{"":24s} {"DRAM MB":>8s} {"steps":>8s} {"M mads":>8s} {"bound us":>9s} {"expected":>9s} {"measured":>9s}'
-                )
-                for role, mb, steps, mads, bound, expected in rows:
-                    us = measured.get((h, last, role))
-                    print(
-                        f'  {role:28s} {mb:8.1f} {steps:8.0f} {mads:8.0f} {bound:9.0f} {expected:9.0f} {"" if us is None else f"{us:.0f}":>9s}'
-                    )
-            total = lambda i, rows=rows: sum(r[i] for r in rows) / 1e3
-            print(
-                f'{h}p B{last}: bound {total(4):5.2f} ms, expected {total(5):5.2f} ms, measured {frames.get((h, last), "-")}'
-            )
+    for path in a.logs:
+        head, roles, ms = measured(path)
+        for block in sorted(roles):
+            if block >= 3:
+                report(head, block, roles[block], ms[block], rates(a.probe), a.cache, a.time)
 
 
 if __name__ == '__main__':

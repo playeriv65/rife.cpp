@@ -293,13 +293,19 @@ class Bench {
     const auto key = [](const Launch& l) { return l.role + ", " + l.kernel.name.substr(0, l.kernel.name.find_last_not_of("0123456789_") + 1); };
     std::vector<std::string> order;
     std::map<std::string, int> launches;
+    std::map<std::string, std::string> cut;  // the first launch's: numbers of groups, and the constants of its kernel (Network::conv)
     for (const Launch& l : p)
-      if (!launches[key(l)]++) order.push_back(key(l));
-    Sampled sampled(clock, p, 1, true);
+      if (!launches[key(l)]++) {
+        order.push_back(key(l));
+        std::string s = std::to_string(l.groups[0] * l.groups[1] * l.groups[2]) + ", \"constants\": [";
+        for (size_t i = 0; i < l.kernel.constants.size(); ++i) s += (i ? ", " : "") + std::to_string(l.kernel.constants[i]);
+        cut[key(l)] = s + "]";
+      }
+    Sampled sampled(clock, p, 4, true);  // the last of four, with the clock and the caches of steady work
     std::vector<double> whole;
     std::map<std::string, std::vector<std::pair<double, double>>> runs;  // {MHz, us}
     for (int i = 0; i < 60; ++i) {
-      whole.push_back(sampled.run()[0].ms);
+      whole.push_back(sampled.run().back().ms);
       std::map<std::string, std::pair<double, double>> sum;  // {cycles, us}
       for (size_t l = 0; l < p.size(); ++l) {
         const auto& [ms, mhz] = sampled.launch[l];
@@ -312,8 +318,8 @@ class Bench {
       std::sort(v.begin(), v.end());
       std::vector<double> all, low, high;
       for (size_t i = 0; i < v.size(); ++i) all.push_back(v[i].second), (i * 2 < v.size() ? low : high).push_back(v[i].second);
-      std::printf("{\"role\": \"%s\", \"block\": %d, \"launches\": %d, \"us\": %.1f, \"us_at_mhz\": [[%.1f, %.0f], [%.1f, %.0f]]}\n", k.c_str(), last,
-                  launches[k], median(all), median(low), v[v.size() / 4].first, median(high), v[v.size() * 3 / 4].first);
+      std::printf("{\"role\": \"%s\", \"block\": %d, \"launches\": %d, \"groups\": %s, \"us\": %.2f, \"us_at_mhz\": [[%.1f, %.0f], [%.1f, %.0f]]}\n", k.c_str(),
+                  last, launches[k], cut[k].c_str(), mean(all), median(low), v[v.size() / 4].first, median(high), v[v.size() * 3 / 4].first);
     }
     std::printf("{\"kernels_sum_ms\": %.3f, \"block\": %d}\n", median(whole), last);
     std::fflush(stdout);
