@@ -123,7 +123,8 @@ jobs:
           curl -sSfLo loader.zip "$LOADER" && 7z x -y loader.zip > /dev/null
           dll=$(find . -path '*x64*' -name vulkan-1.dll | head -1) icd=$(find . -path '*x64*' -name 'lvp_icd*.json' | head -1)
           cygpath -w "$PWD/$(dirname "$dll")" >> "$GITHUB_PATH"
-          echo "VK_ICD_FILENAMES=$(cygpath -w "$PWD/$icd")" >> "$GITHUB_ENV"
+          # Jobs run as administrator, and for those the loader ignores VK_ICD_FILENAMES
+          MSYS_NO_PATHCONV=1 reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$(cygpath -w "$PWD/$icd")" /t REG_DWORD /d 0 /f
       - name: The program
         run: |
           cd trial/rife.cpp
