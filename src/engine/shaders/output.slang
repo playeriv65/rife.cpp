@@ -50,15 +50,25 @@ void main(uint3 id : SV_DispatchThreadID) {
   const int2 c = int2(int(id.x) * PIXELS, id.y);
   if (c.x >= a.w || c.y >= a.h) return;
   uint3 word = uint3(0);
-  UNROLL for (int i = 0; i < 4; ++i) {
-    if (i >= PIXELS || c.x + i >= a.w) break;  // the rest of a row's last word is padding
-    const float2 u = float2(c + int2(i, 0)) + 0.5, at = u * a.sub + a.shift;  // in the planes, in the frame
-    const float4 f = corrected(at, coarse_flow(at) + fine_flow(at)) / a.sub.xyxy;
-    const float mask = 1.0 / (1.0 + exp(-bilinear(mask_map, at * a.flow.to_net / a.flow.last).x));
-    const int bits = 32 / PIXELS * i;
-    word.x |= blended(a0, b0, u, f, mask) << bits;
-    if (PLANES > 1) word.y |= blended(a1, b1, u, f, mask) << bits;
-    if (PLANES > 2) word.z |= blended(a2, b2, u, f, mask) << bits;
+  UNROLL for (int first = 0; first < 4; first += 2) {  // two pixels at once: their samples do not wait for each other
+    if (first >= PIXELS) break;
+    float2 u[2], at[2];  // in the planes, in the frame
+    Flow f[2];
+    float mask[2];
+    UNROLL for (int i = 0; i < 2; ++i) {
+      u[i] = float2(c + int2(first + i, 0)) + 0.5;
+      at[i] = u[i] * a.sub + a.shift;
+      f[i] = flow_at(at[i]);
+      mask[i] = bilinear(mask_map, at[i] * a.flow.to_net / a.flow.last).x;
+    }
+    UNROLL for (int i = 0; i < 2; ++i) {
+      const float4 g = corrected(at[i], f[i]) / a.sub.xyxy;
+      const float m = 1.0 / (1.0 + exp(-mask[i]));
+      const int bits = 32 / PIXELS * (first + i);
+      word.x |= blended(a0, b0, u[i], g, m) << bits;
+      if (PLANES > 1) word.y |= blended(a1, b1, u[i], g, m) << bits;
+      if (PLANES > 2) word.z |= blended(a2, b2, u[i], g, m) << bits;
+    }
   }
   const int to = c.y * a.pitch + int(id.x);
   o[a.at.x + to] = word.x;

@@ -534,7 +534,7 @@ std::vector<int> Network::flow_sources(int last, bool stored, const std::vector<
   for (size_t i = 0; i < 2; ++i) {
     const int step = i < steps.size() ? steps[i] : 0;
     binds.push_back(tex(frames.correction[step]));
-    a.cells[static_cast<int>(i)] = static_cast<float>(4 << step);
+    a.cells[static_cast<int>(i)] = 1.f / static_cast<float>(4 << step);
   }
   a.size = {static_cast<float>(shown.w), static_cast<float>(shown.h)};
   a.to_net = {static_cast<float>(W) / a.size[0], static_cast<float>(H) / a.size[1]}, a.from_net = {1 / a.to_net[0], 1 / a.to_net[1]};
@@ -552,7 +552,7 @@ void Network::correct(Program& p, int last, Pair pair) {
     constants.push_back(l == 1);
     a.flow.limit = kFarthest[l] / static_cast<float>(1 << l);
     a.h = x.h, a.w = x.w, a.pitch = static_cast<int>(frames.correction[l].pitch / 4), a.sum_pitch = static_cast<int>(frames.flow.pitch / 8);
-    a.s = static_cast<float>(1 << l), a.gain = l || frames.video.rgb ? 1 : frames.gain;  // the planes hold codes
+    a.s = static_cast<float>(1 << l), a.per_pixel = 1 / a.s, a.gain = l || frames.video.rgb ? 1 : frames.gain;  // the planes hold codes
     p.push_back(vk.launch(Kernel("correct", constants), "correction 1/" + std::to_string(1 << l), binds, a, groups(::tiles(a.w, 4) * 4, kCorrectW),
                           groups(::tiles(a.h, 4) * 4, kCorrectH)));
     p.back().time_at = offsetof(CorrectArgs, flow) + offsetof(FlowArgs, t);

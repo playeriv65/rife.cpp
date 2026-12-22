@@ -26,16 +26,32 @@ groupshared float sums[BX * BY][8];
 void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   const int2 corner = 4 * int2(group.xy) * int2(NX, NY);  // the first pixel that belongs to this group
   const float t = a.flow.t;
-  [loop] for (int i = int(index); i < TX * TY; i += LANES) {
-    const int2 l = int2(i % TX, i / TX) - 3, p = corner + l, c = clamp(p, int2(0), int2(a.w, a.h) - 1);
-    const float2 at = (float2(c) + 0.5) * a.s;
-    const float4 d = fine_flow(at), f = corrected(at, coarse_flow(at) + d);
-    if (STORE == 1 && all(l >= 0) && l.x < 4 * NX && l.y < 4 * NY && all(p == c)) {
-      const half4 sum = half4(f - d);
-      stored[c.y * a.sum_pitch + c.x] = uint2(bit_cast<uint>(sum.xy), bit_cast<uint>(sum.zw));
+  [loop] for (int i = int(index); i < TX / 2 * (TY / 2); i += LANES) {  // 2 x 2 pixels
+    const int2 l = 2 * int2(i % (TX / 2), i / (TX / 2)) - 3, p = corner + l, last = int2(a.w, a.h) - 1;
+    const int2 near = clamp(p, int2(0), last), far = clamp(p + 1, int2(0), last);
+    float2 at[4];
+    Flow f[4];
+    float first[4], second[4];
+    UNROLL for (int k = 0; k < 4; ++k) {
+      at[k] = (float2(int2(k % 2 == 0 ? near.x : far.x, k < 2 ? near.y : far.y)) + 0.5) * a.s;
+      f[k] = flow_at(at[k]);
     }
-    const float first = bilinear(I0, (at + f.xy) / a.s).x * a.gain, second = bilinear(I1, (at + f.zw) / a.s).x * a.gain;
-    seen[i] = half2(float2(t * first + (1.0 - t) * second - 0.5, first - second));
+    UNROLL for (int k = 0; k < 4; ++k) {
+      const float4 g = corrected(at[k], f[k]);
+      if (STORE == 1) f[k].coarse = g - f[k].fine;
+      const float4 to = (at[k].xyxy + g) * a.per_pixel;
+      first[k] = bilinear(I0, to.xy).x;
+      second[k] = bilinear(I1, to.zw).x;
+    }
+    UNROLL for (int k = 0; k < 4; ++k) {
+      const float x = first[k] * a.gain, y = second[k] * a.gain;
+      const int2 q = l + int2(k & 1, k >> 1), c = corner + q;
+      seen[(q.y + 3) * TX + q.x + 3] = half2(float2(t * (x - y) + y - 0.5, x - y));
+      if (STORE == 1 && all(q >= 0) && q.x < 4 * NX && q.y < 4 * NY && all(c <= last)) {
+        const half4 sum = half4(f[k].coarse);
+        stored[c.y * a.sum_pitch + c.x] = uint2(bit_cast<uint>(sum.xy), bit_cast<uint>(sum.zw));
+      }
+    }
   }
   GroupMemoryBarrierWithGroupSync();
   {

@@ -11,31 +11,43 @@
 [[vk::binding(FLOW_AT + 5)]] Map u0;
 [[vk::binding(FLOW_AT + 6)]] Map u1;
 
-float4 coarse_flow(float2 at) {
-  if (BLOCKS == 0) return bilinear(flow0, at * 0.5);
+// What the maps hold for a place of the frame. The samples of several places are read before any of them is used: they do not wait for each other
+struct Flow {
+  float4 coarse, fine;
+  float2 u0, u1;
+};
+[ForceInline] Flow flow_at(float2 at) {
   const float2 n = at * a.flow.to_net;
-  float4 f = bilinear(flow0, n / a.flow.sj[0]) * a.flow.sj[0];
-  if (BLOCKS > 1) f += bilinear(flow1, n / a.flow.sj[1]) * a.flow.sj[1];
-  if (BLOCKS > 2) f += bilinear(flow2, n / a.flow.sj[2]) * a.flow.sj[2];
-  if (BLOCKS > 3) f += bilinear(flow3, n / a.flow.sj[3]) * a.flow.sj[3];
-  return f * a.flow.from_net.xyxy;
-}
-float4 fine_flow(float2 at) {
-  if (FINE == 0) return float4(0);
-  return bilinear(fine, at * a.flow.to_net) * a.flow.from_net.xyxy;
+  Flow f = {float4(0), float4(0), float2(0), float2(0)};
+  if (BLOCKS == 0) {
+    f.coarse = bilinear(flow0, at * 0.5);
+  } else {
+    f.coarse = bilinear(flow0, n / a.flow.sj[0]) * a.flow.sj[0];
+    if (BLOCKS > 1) f.coarse += bilinear(flow1, n / a.flow.sj[1]) * a.flow.sj[1];
+    if (BLOCKS > 2) f.coarse += bilinear(flow2, n / a.flow.sj[2]) * a.flow.sj[2];
+    if (BLOCKS > 3) f.coarse += bilinear(flow3, n / a.flow.sj[3]) * a.flow.sj[3];
+    f.coarse *= a.flow.from_net.xyxy;
+  }
+  if (FINE == 1) f.fine = bilinear(fine, n) * a.flow.from_net.xyxy;
+  if (STEPS > 0) f.u0 = bilinear(u0, at * a.flow.cells.x).xy;
+  if (STEPS > 1) f.u1 = bilinear(u1, at * a.flow.cells.y).xy;
+  return f;
 }
 
+// The largest distance of the two places from the middle of the frame, x and y
+float2 distance(float2 at, float4 f) {
+  const float4 p = abs(at.xyxy - 0.5 * a.flow.size.xyxy + f);
+  return max(p.xy, p.zw);
+}
 // A correction makes both frames show the same by moving them against each other, but not where one of them is sampled outside of its edges
-bool inside(float2 at, float4 f) {
-  const float4 p = at.xyxy + f;
-  return all(p >= 0.5) && all(p <= a.flow.size.xyxy - 0.5);
-}
 float4 moved(float2 at, float4 f, float2 u) {
-  const float4 g = f + float4(2.0 * a.flow.t * u, -2.0 * (1.0 - a.flow.t) * u);
-  return inside(at, f) && inside(at, g) ? g : f;
+  const float4 g = f + float4(2.0 * a.flow.t * u, (2.0 * a.flow.t - 2.0) * u);
+  const float2 far = max(distance(at, f), distance(at, g)), edge = 0.5 * a.flow.size - 0.5;
+  return select((far.x <= edge.x) & (far.y <= edge.y), g, f);
 }
-float4 corrected(float2 at, float4 f) {
-  if (STEPS > 0) f = moved(at, f, bilinear(u0, at / a.flow.cells.x).xy);
-  if (STEPS > 1) f = moved(at, f, bilinear(u1, at / a.flow.cells.y).xy);
-  return f;
+[ForceInline] float4 corrected(float2 at, Flow f) {
+  float4 g = f.coarse + f.fine;
+  if (STEPS > 0) g = moved(at, g, f.u0);
+  if (STEPS > 1) g = moved(at, g, f.u1);
+  return g;
 }

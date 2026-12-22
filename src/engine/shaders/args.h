@@ -77,7 +77,7 @@ struct FlowArgs {          // flow.slang
   float4 sj;               // scales of the blocks 0-3
   float2 to_net, from_net;  // network pixels per frame pixel: x, y; and the reverse
   float2 size;             // of the frame
-  float2 cells;            // frame pixels per value of the corrections u0, u1
+  float2 cells;            // values of the corrections u0, u1 per frame pixel
   float t;                 // of the output frame
   float last;              // scale of the block that the mask comes from
   float damping, limit;    // of a correction (correct.slang)
@@ -86,7 +86,7 @@ struct CorrectArgs {
   FlowArgs flow;
   int h, w;                // the frame at the resolution of this step
   int pitch, sum_pitch;    // values per row of the correction, of the sum of the flow
-  float s;                 // frame pixels per pixel of this resolution
+  float s, per_pixel;      // frame pixels per pixel of this resolution, and the reverse
   float gain;              // sample * gain is 1 for the largest code
 };
 struct OutputArgs {
