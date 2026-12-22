@@ -1,9 +1,11 @@
 # rife.cpp
 
 New frames between the frames of a video, computed by the neural network [RIFE](https://github.com/hzwer/Practical-RIFE) on any GPU with Vulkan. A small C++ library without dependencies, made for playback: a
-plugin for VapourSynth, so that mpv plays 24 fps films at 48, 60 or the rate of the display.
+plugin for VapourSynth, so that mpv plays 24 fps films with 60 frames per second; and a program with a panel for whole files.
 
-**State: in development.** The library, the plugin and the model files work and are tested; the Vulkan kernels are being ported and are not in this repository yet, so nothing here computes a frame at the moment.
+**State: in development, no release yet.** Everything works on Linux with NVIDIA; Windows and AMD come next.
+
+Needed: a GPU and driver with Vulkan 1.3 and `VK_KHR_cooperative_matrix` with 16-bit floating point: NVIDIA from RTX 20 on, AMD from Radeon RX 7000 and 780M on.
 
 ## What is different
 
@@ -37,16 +39,18 @@ from vapoursynth import core
 core.rifecpp.RIFE(video_in, factor_num=2).set_output()
 ```
 
-and `mpv --vf=vapoursynth=script.vpy video.mkv`. For mpv-lazy: [players/mpv-lazy](players/mpv-lazy). All arguments: [vapoursynth/README.md](vapoursynth/README.md).
+and `mpv --vf=vapoursynth=script.vpy video.mkv`. A script that chooses the rate by the display, for mpv-lazy: [players/mpv-lazy](players/mpv-lazy). All arguments: [vapoursynth/README.md](vapoursynth/README.md).
 
 ## Build
 
-CMake 3.20 and a C++17 compiler.
+CMake 3.20 and a C++17 compiler. The compiler for the kernels (Slang) and the Vulkan headers are downloaded, checked by their hashes.
 
 ```
 cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<folder of VapourSynth4.h>
-cmake --build build --config Release
+cmake --build build --config Release --parallel 8
 ```
+
+How the kernels work and what they cost: [docs/vulkan.md](docs/vulkan.md); measuring programs: [bench](bench).
 
 ## C interface
 
