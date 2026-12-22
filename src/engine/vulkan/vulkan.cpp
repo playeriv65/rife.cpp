@@ -190,7 +190,14 @@ Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments) {
     VkPhysicalDeviceVulkan12Properties p12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES, &p13};
     VkPhysicalDeviceVulkan11Properties p11 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES, &p12};
     VkPhysicalDeviceProperties2 prop = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &p11};
+    VkPhysicalDeviceShaderCorePropertiesAMD amd = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CORE_PROPERTIES_AMD};
+    VkPhysicalDeviceShaderSMBuiltinsPropertiesNV nv = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_SM_BUILTINS_PROPERTIES_NV};
+    if (has("VK_AMD_shader_core_properties")) p13.pNext = &amd;
+    if (has("VK_NV_shader_sm_builtins")) p13.pNext = &nv;
     GetPhysicalDeviceProperties2(phys_, &prop);
+    if (const uint32_t n = amd.shaderEngineCount * amd.shaderArraysPerEngineCount * amd.computeUnitsPerShaderArray * amd.simdPerComputeUnit)
+      d.busy = static_cast<int>(6 * n);
+    if (nv.shaderSMCount) d.busy = static_cast<int>(5 * nv.shaderSMCount);
     d.name = prop.properties.deviceName, d.driver = std::string(p12.driverName) + " " + p12.driverInfo;
     if (prop.properties.apiVersion < VK_API_VERSION_1_3) refuse("it needs Vulkan 1.3; a newer driver may have it");
     d.tick_ns = prop.properties.limits.timestampPeriod, d.group_memory = prop.properties.limits.maxComputeSharedMemorySize;

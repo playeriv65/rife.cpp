@@ -54,9 +54,11 @@ places_8x16            places       M=8 N=16
 plain_lrelu_4          plain        MODE=0 CO=4
 plain_lrelu_8          plain        MODE=0 CO=8
 plain_lrelu_16         plain        MODE=0 CO=16
+plain_lrelu_32         plain        MODE=0 CO=32
 plain_res_4            plain        MODE=1 CO=4
 plain_res_8            plain        MODE=1 CO=8
 plain_res_16           plain        MODE=1 CO=16
+plain_res_32           plain        MODE=1 CO=32
 plain_last_16          plain        MODE=2 CO=16
 
 # plain arithmetic per pixel: Encoder and full-resolution block on Adreno and without a matrix step

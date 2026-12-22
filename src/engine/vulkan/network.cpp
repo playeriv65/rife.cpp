@@ -27,7 +27,6 @@ namespace {
 constexpr int STRIP_ENC = 96, STRIP_CONV1 = 16, STRIP_RES = 32, WAVES = 48;
 constexpr size_t kChipAlignment = 4096;                  // at most, of buffers in the on-chip memory
 constexpr bool ROWS = true;                              // images in rows of texels (Vulkan::image)
-constexpr int kPlainChannels = 8;                        // output channels per lane of plain.slang
 constexpr int kEncoderTileH = 12, kEncoderTileW = 22;    // of encoder.slang
 constexpr int kCoefficientsW = 56, kCoefficientsH = 32;  // pixels of a group of coefficients.slang
 constexpr int kCorrectW = 60, kCorrectH = 28;            // and of correct.slang
@@ -369,9 +368,16 @@ void Network::features(Program& p, int slot) {
 // A layer without matrix steps (plain.slang)
 void Network::plain(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
                     ConvArgs a, int k) {
-  const int CO = out ? kPlainChannels : 16;
-  const Buf& f = weights.get<uint16_t>(name + ".w", [&] { return plain_filter(weights.layer(name), r, CO); });
-  const Buf& b = weights.get<float>(name + ".b", [&] { return biases(weights.layer(name), r, 1); });
+  // As many output channels per lane as leave enough waves for the whole GPU
+  int CO = 16;
+  const auto given = tilings.find(role);
+  if (out && given != tilings.end())
+    CO = given->second.first;
+  else if (out)
+    for (CO = 32; CO > 4 && in.tiles(64) * ::tiles(a.cout, CO) < vk.d.busy;) CO /= 2;
+  const std::string part = std::to_string(CO);
+  const Buf& f = weights.get<uint16_t>(name + ".w" + part, [&] { return plain_filter(weights.layer(name), r, CO); });
+  const Buf& b = weights.get<float>(name + ".b" + part, [&] { return biases(weights.layer(name), r, CO); });
   std::vector<Bind> binds = {in.buf, f, b};
   if (out) {
     a.obase = out->base, a.opitch = out->pitch, a.oplane = out->parity ? out->plane : 0, a.ops = out->ps, a.ocs = out->cs;
@@ -382,7 +388,7 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
     a.level_pitch[0] = half_at(flow[k].pitch), a.level_pitch[1] = half_at(mask[k].pitch);
     binds.emplace_back(level[k]), binds.push_back(Bind::part(level[k], mask[k].at));
   }
-  p.push_back(vk.launch(Kernel("plain_" + mode + "_" + std::to_string(CO), {a.chunks}), role, binds, a, in.tiles(64), ::tiles(static_cast<int>(r.size()), CO)));
+  p.push_back(vk.launch(Kernel("plain_" + mode + "_" + part, {a.chunks}), role, binds, a, in.tiles(64), ::tiles(a.cout, CO)));
 }
 
 // One layer. rows: the output channels in the order of the kernel. out: nullptr for a `last`, which writes the maps of block k

@@ -87,8 +87,8 @@ class Network {
   // The frame at time t (0: slot i, 1: slot j) after block `last`
   Program interpolate(int i, int j, float t, int last, int chroma_location);
 
-  // How a layer is cut for the 16-wide matrix step, by its role: tiles of output channels per wave, and waves per group, which read the same filters.
-  // One that is not named, or cannot be cut so, is cut by its size
+  // How a layer is cut, by its role. For the 16-wide matrix step: tiles of output channels per wave, and waves per group, which read the same filters; without
+  // a matrix step: output channels per lane. One that is not named, or cannot be cut so, is cut by its size
   using Tilings = std::map<std::string, std::pair<int, int>>;
   void cut(Tilings t) { tilings = std::move(t), parts.clear(); }
 
