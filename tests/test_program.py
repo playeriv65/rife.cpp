@@ -152,9 +152,12 @@ def test_picture_and_sound_keep_their_distance(rife, tmp_path, late, end):
     clip = tmp_path / f'clip.{end}'
     run(FFMPEG, '-v', 'error', *offsets[0], '-f', 'lavfi', '-i', NUMBERED.format(rate='24000/1001'), *offsets[1], '-f', 'lavfi', '-i', 'sine', '-t', 4, '-c:v', 'libx264',
         '-preset', 'ultrafast', '-bf', 0, '-output_ts_offset', 5, '-movflags', '+use_metadata_tags', clip)  # fmt: skip
-    before, after = spans(clip), spans(rife('video.interpolate', input=clip, output=tmp_path / f'out.{end}')['output'])
     distance = lambda s: s['v'][0] - s['a'][0]
+    before = spans(clip)
+    if abs(distance(before)) < 0.1:
+        pytest.skip('this ffmpeg starts the picture and the sound of an mp4 together (6.1 does)')
     assert abs(distance(before)) == pytest.approx(0.7, abs=0.06)
+    after = spans(rife('video.interpolate', input=clip, output=tmp_path / f'out.{end}')['output'])
     assert distance(after) == pytest.approx(distance(before), abs=1 / 119)  # the grid of the new frames
     assert after['v'][1] - after['a'][1] == pytest.approx(before['v'][1] - before['a'][1], abs=1 / 23)
 
