@@ -6,7 +6,7 @@ import numpy as np
 
 
 class Video(c.Structure):
-    _fields_ = [(n, c.c_int) for n in ('width', 'height', 'bits', 'subsample_x', 'subsample_y')]
+    _fields_ = [(n, c.c_int) for n in ('width', 'height', 'bits', 'subsample_x', 'subsample_y', 'rgb')]
 
     def shapes(self):
         """Rows and columns of the planes."""
@@ -23,7 +23,6 @@ class Frame(c.Structure):
         ('id', c.c_uint64),
         ('plane', c.c_void_p * 3),
         ('stride', c.c_ssize_t * 3),
-        ('matrix', c.c_int),
         ('full_range', c.c_int),
         ('chroma_location', c.c_int),
     ]
@@ -41,14 +40,14 @@ class Change(c.Structure):
     _fields_ = [('cut', c.c_float), ('brightest', c.c_float)]
 
 
-def frame(planes, id=0, matrix=1, full_range=0, chroma_location=0):
+def frame(planes, id=0, full_range=0, chroma_location=0):
     """The planes are referenced, not copied: keep them."""
     planes = [planes] * 3 if isinstance(planes, np.ndarray) else planes
     pointers, strides = (
         (c.c_void_p * 3)(*(p.ctypes.data for p in planes)),
         (c.c_ssize_t * 3)(*(p.strides[0] for p in planes)),
     )
-    return Frame(id, pointers, strides, matrix, full_range, chroma_location)
+    return Frame(id, pointers, strides, full_range, chroma_location)
 
 
 class Library:

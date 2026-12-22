@@ -30,10 +30,10 @@ namespace {
 // handed to the next one, if that asks for the same.
 class Network {
  public:
-  using Key = std::tuple<std::string, int, int, int, int, int, int, int>;
+  using Key = std::tuple<std::string, int, int, int, int, int, int, int, int>;
 
   static std::unique_ptr<Network> open(const rife_options& o, const rife_video& v) {
-    const Key key{o.model, o.gpu, o.network_height, v.width, v.height, v.bits, v.subsample_x, v.subsample_y};
+    const Key key{o.model, o.gpu, o.network_height, v.width, v.height, v.bits, v.subsample_x, v.subsample_y, v.rgb};
     Kept& kept = Network::kept();
     const std::lock_guard<std::mutex> lock(kept.mutex);
     if (kept.network && kept.network->key_ == key) return std::move(kept.network);
@@ -156,9 +156,6 @@ rife_frame picture(const VSFrame* f, uint64_t id, const VSAPI* api) {
   rife_frame p{};
   p.id = id;
   for (int i = 0; i < 3; ++i) p.plane[i] = api->getReadPtr(f, i), p.stride[i] = api->getStride(f, i);
-  constexpr int kUnknown = 2;
-  p.matrix = rgb ? 0 : property(props, "_Matrix", property(props, "_ColorSpace", kUnknown, api), api);  // mpv writes the older _ColorSpace
-  if (p.matrix == kUnknown) p.matrix = api->getFrameHeight(f, 0) > 576 ? 1 : 6;
   const int limited = property(props, "_ColorRange", rgb ? 0 : 1, api);
   p.full_range = property(props, "_Range", !limited, api);
   p.chroma_location = property(props, "_ChromaLocation", 0, api);
@@ -290,7 +287,7 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     if (!vsh::isConstantVideoFormat(&d->in)) throw std::runtime_error("the format of the clip must not change");
     if ((f.colorFamily != cfYUV && f.colorFamily != cfRGB) || f.sampleType != stInteger || f.bitsPerSample > 16 || f.subSamplingW > 1 || f.subSamplingH > 1)
       throw std::runtime_error("the clip must be YUV 4:2:0, 4:2:2, 4:4:4 or RGB with 8 to 16 bit integers");
-    d->video = {d->in.width, d->in.height, f.bitsPerSample, f.subSamplingW, f.subSamplingH};
+    d->video = {d->in.width, d->in.height, f.bitsPerSample, f.subSamplingW, f.subSamplingH, f.colorFamily == cfRGB};
 
     const int64_t factor_num = integer("factor_num", 2), factor_den = integer("factor_den", 1), fps_num = integer("fps_num", 0),
                   fps_den = integer("fps_den", 1);

@@ -30,11 +30,12 @@ typedef enum rife_status {
   RIFE_FAILED = 4,     // out of memory, device lost
 } rife_status;
 
-// What all frames of a video have in common. Three planes: Y, U, V or R, G, B.
+// What all frames of a video have in common. They have three planes.
 typedef struct rife_video {
   int width, height;             // of the first plane, any size
   int bits;                      // 8: one byte per sample; 9 to 16: the low bits of two bytes
   int subsample_x, subsample_y;  // planes 1 and 2 have width >> subsample_x and height >> subsample_y, rounded up; 0 or 1
+  int rgb;                       // the planes are R, G, B; else Y, U, V. The network sees the luma; the other planes move along with it
 } rife_video;
 
 // A frame in the caller's memory, which must stay unchanged during the call it is given to.
@@ -42,9 +43,8 @@ typedef struct rife_frame {
   uint64_t id;  // the same number means the same picture: it is copied and encoded once and kept for the next calls
   const void* plane[3];
   ptrdiff_t stride[3];  // bytes from row to row
-  int matrix;           // ITU-T H.273: 0 RGB, 1 BT.709, 5 and 6 BT.601, 9 BT.2020
   int full_range;
-  int chroma_location;  // ITU-T H.273: 0 left, 1 centre, 2 top left, 3 top, 4 bottom left, 5 bottom
+  int chroma_location;  // of smaller planes, ITU-T H.273: 0 left, 1 centre, 2 top left, 3 top, 4 bottom left, 5 bottom
 } rife_frame;
 
 typedef struct rife_output {

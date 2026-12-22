@@ -15,7 +15,7 @@ struct Device {
   bool matrix = false;      // the driver has the step; false in tests: it is written out in the kernels (EMULATE)
   bool plain = false;       // no matrix step: plain.slang
   int pixel_lanes = 0;      // wave of the kernels that work per pixel
-  bool cubic = false;       // the sampler has a Catmull-Rom filter for 8-bit frames
+  bool cubic = false;       // the sampler has a Catmull-Rom filter, for some formats (Vulkan::filters)
   size_t group_memory = 0;  // bytes per work-group
   size_t chip_memory = 0;   // on-chip memory that buffers and images can be placed in (Adreno)
   float tick_ns = 0;

@@ -1,4 +1,4 @@
-// Shared by the kernels. One source for Vulkan (SPIR-V) and WebGPU (WGSL, -DWEB); scripts/vulkan/build.py knows the kernels and their defines.
+// Shared by the kernels. One source for Vulkan (SPIR-V) and WebGPU (WGSL, -DWEB); kernels.txt lists the kernels with their defines.
 //
 // EXACT: filtered samples computed from single texels in fp32 instead of the sampler's (8 fraction bits); tells filter error from mistakes.
 // EMULATE: the matrix step written out per lane, for GPUs without it (tests on the server). Implies EXACT.
@@ -16,11 +16,13 @@
 #define UNROLL [loop]  // lavapipe compiles loops in seconds and unrolled kernels in minutes
 #else
 #define ARGS(T, slot) [[vk::push_constant]] ConstantBuffer<T, ScalarDataLayout> a
+#ifdef CONSTANT_FILTER  // set by kernels whose filter must land in constant registers: every index known, no loop left for the driver
+#define UNROLL [ForceUnroll]
+#else
 #define UNROLL [unroll]
 #endif
+#endif
 #define BIND(slot) [[vk::binding(slot)]]
-
-static const float3 LUMA_BGR = float3(0.0722, 0.7152, 0.2126);
 
 // Images are sampled with coordinates in texels (texel i has its centre at i + 0.5), border clamped
 #ifdef WEB

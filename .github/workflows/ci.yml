@@ -20,12 +20,12 @@ jobs:
       - run: uv sync --locked
       - name: Player programs
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+        run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg libvulkan1 mesa-vulkan-drivers
       - name: ffmpeg
         if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRIFE_TESTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include | tr '\\' '/')"
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRIFE_TESTS=ON -DRIFE_BENCH=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include | tr '\\' '/')"
       - run: cmake --build build --config Release --parallel
       - run: uv run pytest -q -ra
         timeout-minutes: 8
@@ -39,5 +39,5 @@ jobs:
       - run: uv run ruff check . && uv run ruff format --check .
       - run: uvx clang-format==20.1.8 --dry-run --Werror $(git ls-files '*.cpp' '*.h')
       - run: |
-          cmake -S . -B build -DRIFE_TESTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include)"
-          clang-tidy -p build --quiet $(git ls-files 'src/*.cpp' 'cli/*.cpp' 'vapoursynth/*.cpp' 'tests/*.cpp')
+          cmake -S . -B build -DRIFE_TESTS=ON -DRIFE_BENCH=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include)"
+          clang-tidy -p build --quiet $(git ls-files 'src/*.cpp' 'cli/*.cpp' 'vapoursynth/*.cpp' 'tests/*.cpp' 'bench/*.cpp')

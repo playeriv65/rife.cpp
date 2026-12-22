@@ -6,6 +6,7 @@
 //
 // CONV_MAP: for matrix kernels behind it, a conv map split by parity in a buffer instead of a plane map; its filter as fp16 pairs, which AMD and NVIDIA
 // use as they are.
+#define CONSTANT_FILTER
 #include "common.slang"
 ARGS(HeadArgs, 14);
 #define SIDE 16
@@ -14,7 +15,7 @@ struct Filter { uint4 f[9][6][3][2]; uint4 b[2]; };  // [tap][input group][outpu
 #else
 struct Filter { float4 f[9][6][3][4]; float4 b[3]; };
 #endif
-BIND(0) Map I0;
+BIND(0) Map I0;  // luma
 BIND(1) Map I1;
 BIND(2) Map F0;
 BIND(3) Map F1;
@@ -66,7 +67,7 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV
       const int2 e = int2(m & 1, m >> 1);
       const float2 u = float2(2 * c + e) + 0.5, v = u / a.sj[3];
       half4 x[6];
-      x[0] = half4(float4(dot(bilinear(I0, u + d[m].xy).xyz, LUMA_BGR), dot(bilinear(I1, u + d[m].zw).xyz, LUMA_BGR), p[m].xy));
+      x[0] = half4(float4(bilinear(I0, u + d[m].xy).x, bilinear(I1, u + d[m].zw).x, p[m].xy));
       x[1] = half4(float4(p[m].zw, q[m].xy));
       x[2] = half4(float4(q[m].zw, a.tstep, bilinear(mask_map, v).x));
       x[3] = half4(bilinear(g0, v));

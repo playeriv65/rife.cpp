@@ -1,7 +1,7 @@
 # Mistakes, not taste
 Checks: >
-  bugprone-*,-bugprone-easily-swappable-parameters,-bugprone-narrowing-conversions,-bugprone-implicit-widening-of-multiplication-result,-bugprone-branch-clone,
+  bugprone-*,-bugprone-easily-swappable-parameters,-bugprone-narrowing-conversions,-bugprone-implicit-widening-of-multiplication-result,-bugprone-branch-clone,-bugprone-macro-parentheses,
   clang-analyzer-*,concurrency-*,-concurrency-mt-unsafe,misc-const-correctness,misc-unused-*,modernize-use-nullptr,modernize-use-override,
-  performance-*,-performance-enum-size,readability-container-size-empty,readability-duplicate-include
+  performance-*,-performance-enum-size,-performance-inefficient-vector-operation,readability-container-size-empty,readability-duplicate-include
 WarningsAsErrors: '*'
 HeaderFilterRegex: '(src|cli|vapoursynth|include)/'

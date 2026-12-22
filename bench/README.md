@@ -1,0 +1,19 @@
+# Measuring
+
+```
+cmake -S . -B build -DRIFE_BENCH=ON && cmake --build build            bench and probe for this computer
+cmake -S . -B build-win -DRIFE_BENCH=ON -DCMAKE_TOOLCHAIN_FILE=cmake/zig-windows.cmake            for Windows, on Linux
+cmake -S . -B build-phone -DRIFE_BENCH=ON -DRIFE_CLI=OFF -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-35 \
+      -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK/build/cmake/android.toolchain.cmake
+
+python bench/clip.py models/rife-4.25.lite-exits.gguf video.mp4 --size 1920x1080 --out clip.bin     two frames, and what PyTorch computes between them
+build/bench models/rife-4.25.lite-exits.gguf clip.bin --kernels       is the output right, how long does a frame take, where does the time go
+build/probe                                                           what the GPU can do: arithmetic, matrix steps, memory, sampler
+python bench/budget.py --parts --measured log                         the times next to a budget on paper for the Adreno 840
+```
+
+`bench` without arguments lists its options. `phone.sh` and `pc.sh` copy the programs to a phone or a Windows computer, run them there and bring the log back; their settings
+are in `.env.example`.
+
+- Every time comes with the clock of the GPU where that can be read: laptops and phones change it by a factor of two.
+- To compare two versions of a kernel build two `bench` and run them in turn (`ROUNDS=4 pc.sh run ...`): the clock drifts more than kernels differ.

@@ -132,10 +132,14 @@ def test_cuts_and_repeated_frames_are_not_computed(rife, log):
 
 
 def test_colors_reach_the_network(rife, log):
-    for props in ({'_Matrix': 9, '_Range': 0}, {'_ColorSpace': 1, '_ColorRange': 0}, {}):
+    for props in (
+        {'_Range': 0, '_ChromaLocation': 2},
+        {'_ColorRange': 0},
+        {},
+    ):  # _ColorRange counts the other way round
         rife(video(range(2), format=vs.YUV420P10, **props)).get_frame(1)
     rife(video(range(2), format=vs.RGB24)).get_frame(1)
-    assert re.findall(r'matrix (\d+) full (\d)', log()) == [('9', '0'), ('1', '1'), ('6', '0'), ('0', '1')]
+    assert re.findall(r'full (\d) chroma (\d)', log()) == [('0', '2'), ('1', '0'), ('0', '0'), ('1', '0')]
 
 
 @pytest.mark.parametrize(

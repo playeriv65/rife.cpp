@@ -9,13 +9,6 @@
 
 namespace {
 
-int matrix_of(const Video& v) {  // ITU-T H.273
-  if (v.matrix == "bt709") return 1;
-  if (v.matrix == "smpte170m" || v.matrix == "bt470bg") return 6;
-  if (v.matrix.rfind("bt2020", 0) == 0) return 9;
-  return v.height > 576 ? 1 : 6;
-}
-
 int chroma_location_of(const Video& v) {
   const char* const names[] = {"left", "center", "topleft", "top", "bottomleft", "bottom"};
   for (int i = 0; i < 6; ++i)
@@ -33,7 +26,7 @@ void planes(const Video& v, Bytes* data, Out& out) {
 // The network for one video, and the two frames that the next output frames lie between
 class Network {
  public:
-  Network(const Job& job) : video_(job.video), kind_{job.video.width, job.video.height, job.video.bits, job.video.subsample_x, job.video.subsample_y} {
+  Network(const Job& job) : video_(job.video), kind_{job.video.width, job.video.height, job.video.bits, job.video.subsample_x, job.video.subsample_y, 0} {
     const rife_options options{job.model.c_str(), job.gpu, 0, nullptr};
     r_ = rife_open(&options, &kind_);
     if (!r_) {
@@ -70,7 +63,7 @@ class Network {
     rife_frame f{};
     f.id = p.number;
     planes(video_, p.data.data(), f);
-    f.matrix = matrix_of(video_), f.full_range = video_.range == "pc", f.chroma_location = chroma_location_of(video_);
+    f.full_range = video_.range == "pc", f.chroma_location = chroma_location_of(video_);
     return f;
   }
   const Video& video_;

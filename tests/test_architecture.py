@@ -13,7 +13,11 @@ CODE = [
 
 RULES = [  # folder, what its files may include beside the standard library and their own folder, why
     ('src/core', ['include/rife.h'], 'the core knows no GPU, no file format of videos and no program'),
-    ('src/engine', ['include/rife.h', 'src/core/'], 'an engine computes, it does not know who asks'),
+    (
+        'src/engine',
+        ['include/rife.h', 'src/core/', 'vulkan/vulkan.h', 'dlfcn.h', 'windows.h'],
+        'an engine computes, it does not know who asks',
+    ),
     (
         'src/rife.cpp',
         ['include/rife.h', 'src/core/', 'src/engine/engine.h'],

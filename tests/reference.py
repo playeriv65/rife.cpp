@@ -66,8 +66,8 @@ class Reference:
         return self.transposed('encoder.3', x)
 
     def block(self, k, x, flow):
+        """Its step of the flow (in pixels of the block), mask and features, on the block's own grid"""
         s = self.scales[k]
-        resize = lambda x, scale: F.interpolate(x, scale_factor=scale, mode='bilinear', align_corners=False)
         x = resize(x, 1 / s)
         if flow is not None:
             x = torch.cat((x, resize(flow, 1 / s) / s), 1)
@@ -75,32 +75,75 @@ class Reference:
             x = F.leaky_relu(self.conv(f'block.{k}.entry.{i}', x, stride=2, padding=1), 0.2)
         for j, d in enumerate(self.dilations[k]):
             x = F.leaky_relu(self.conv(f'block.{k}.res.{j}', x, padding=d, dilation=d) + x, 0.2)
-        x = resize(F.pixel_shuffle(self.transposed(f'block.{k}.last', x), 2), s)
-        return x[:, :4] * s, x[:, 4:5], x[:, 5:]
+        return F.pixel_shuffle(self.transposed(f'block.{k}.last', x), 2)
 
-    @torch.inference_mode()
-    def __call__(self, a, b, t=0.5, level=-1, lines=0):
-        """a, b: pictures [1, 3, H, W], RGB 0 to 1, any size; returns the picture between them. `lines`: as network_height."""
-        h, w = a.shape[2:]
-        most, last = self.levels[level]
-        most = min(n for n in (most, lines, h, w) if n)  # of the shorter side
-        size = round(h * most / min(h, w)), round(w * most / min(h, w))
-        luma = lambda p: (p * p.new_tensor(LUMA).view(1, 3, 1, 1)).sum(1, keepdim=True)
-        shrink = lambda p: F.interpolate(p, size=size, mode='bilinear', align_corners=False, antialias=True)
-        x, y = (F.pad(shrink(luma(p)), (0, -size[1] % self.padding, 0, -size[0] % self.padding)) for p in (a, b))
+    def maps(self, x, y, t, last):
+        """x, y: the network's pictures [1, 1, H, W], padded. What the blocks 0 to `last` return"""
         fx, fy = self.encode(x), self.encode(y)
-        time = torch.full_like(x[:, :1], t)
-        flow = None
-        for k in range(last + 1):
-            if flow is None:
-                flow, mask, carried = self.block(k, torch.cat((x, y, fx, fy, time), 1), None)
-                continue
+        time = torch.full_like(x, t)
+        out = [self.block(0, torch.cat((x, y, fx, fy, time), 1), None)]
+        flow = 0
+        for k in range(1, last + 1):
+            s = self.scales[k - 1]
+            large = resize(out[-1], s)
+            flow, mask, carried = flow + large[:, :4] * s, large[:, 4:5], large[:, 5:]
             f, g = flow[:, :2], flow[:, 2:]
             warped = [warp(p, d) for p, d in ((x, f), (y, g), (fx, f), (fy, g))]
-            step, mask, carried = self.block(k, torch.cat((*warped, time, mask, carried), 1), flow)
-            flow = flow + step
-        flow, mask = flow[:, :, : size[0], : size[1]], mask[:, :, : size[0], : size[1]].sigmoid()
-        if size != (h, w):
-            flow, mask = (F.interpolate(m, size=(h, w), mode='bilinear', align_corners=False) for m in (flow, mask))
-            flow = flow * flow.new_tensor([w / size[1], h / size[0]] * 2).view(1, 4, 1, 1)
-        return warp(a, flow[:, :2], self.cubic) * mask + warp(b, flow[:, 2:], self.cubic) * (1 - mask)
+            out.append(self.block(k, torch.cat((*warped, time, mask, carried), 1), flow))
+        return out
+
+    @torch.inference_mode()
+    def planes(self, a, b, t=0.5, level=-1, lines=0, rgb=False, full_range=False, bits=8, chroma_location=0):
+        """a, b: the planes [H, W] of two frames, 0 to 1 for the smallest and largest code. Returns the planes between them. `lines`: as network_height."""
+        h, w = a[0].shape
+        most, last = self.levels[level]
+        most = min(n for n in (most, lines, h, w) if n)  # of the shorter side
+        nh, nw = (int(n * most / min(h, w) + 0.5) for n in (h, w))
+
+        def picture(p):
+            luma = sum(c * f for c, f in zip(p, LUMA, strict=True)) if rgb else p[0]
+            if not (rgb or full_range):  # black is 16 and white 235 of 255
+                luma = (luma * (2**bits - 1) / 2 ** (bits - 8) - 16) / 219
+            luma = area(h, nh).to(luma) @ luma @ area(w, nw).to(luma).T
+            return F.pad(luma.clamp(0, 1)[None, None], (0, -nw % self.padding, 0, -nh % self.padding))
+
+        maps = self.maps(picture(a), picture(b), t, last)
+        out = []
+        for p, q in zip(a, b, strict=True):
+            ph, pw = p.shape
+            sy, sx = 2 if ph < h else 1, 2 if pw < w else 1
+            left, up = sx > 1 and chroma_location in (0, 2, 4), sy > 1 and chroma_location in (2, 3)
+            down = sy > 1 and chroma_location in (4, 5)
+            # where the plane's samples sit in the network's picture
+            x = ((torch.arange(pw).to(p) + 0.5) * sx - 0.5 * left) * nw / w
+            y = ((torch.arange(ph).to(p) + 0.5) * sy + 0.5 * (down - up)) * nh / h
+            large = [sample(m[:, :5], y / s, x / s) for m, s in zip(maps, self.scales[: last + 1], strict=True)]
+            flow = sum(m[:, :4] * s for m, s in zip(large, self.scales[: last + 1], strict=True))
+            flow = flow * flow.new_tensor([w / nw / sx, h / nh / sy] * 2).view(1, 4, 1, 1)
+            mask = large[-1][:, 4:].sigmoid()
+            p, q = (warp(m[None, None], f, self.cubic) for m, f in ((p, flow[:, :2]), (q, flow[:, 2:])))
+            out.append((p * mask + q * (1 - mask))[0, 0])
+        return out
+
+    def __call__(self, a, b, t=0.5, level=-1, lines=0):
+        """The same for pictures [1, 3, H, W], RGB"""
+        return torch.stack(self.planes(a[0], b[0], t, level, lines, rgb=True))[None]
+
+
+def resize(x, scale):
+    return F.interpolate(x, scale_factor=scale, mode='bilinear', align_corners=False)
+
+
+def sample(x, v, u):
+    """x at the grid of rows v and columns u, in pixels with centres at + 0.5, border clamped"""
+    h, w = x.shape[2:]
+    grid = torch.stack(torch.broadcast_tensors(2 * u[None] / w - 1, 2 * v[:, None] / h - 1), -1)
+    return F.grid_sample(x, grid[None], 'bilinear', 'border', align_corners=False)
+
+
+def area(n, m):
+    """[m, n]: means over m equal parts of n pixels; a pixel that lies in two parts counts with its shares"""
+    edge = torch.arange(m + 1, dtype=torch.float64) * n / m
+    i = torch.arange(n, dtype=torch.float64)
+    share = torch.minimum(edge[1:, None], i + 1) - torch.maximum(edge[:-1, None], i)
+    return share.clamp(min=0) * m / n

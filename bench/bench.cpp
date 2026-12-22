@@ -1,0 +1,385 @@
+// The network on one GPU: is it right, how long does a frame take, and where does the time go. bench/README.md
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <memory>
+#include <thread>
+
+#include "../src/engine/vulkan/network.h"
+#include "clip.h"
+#include "measure.h"
+
+namespace {
+
+const char* const kUsage = R"(bench <model.gguf> <clip.bin> [options]     (clip.bin: bench/clip.py)
+Every measurement is a line of JSON. Times are those of the GPU for one new frame (its luma picture and features) and one output frame.
+  --gpu <text>          the first GPU with this in its name or UUID
+  --seconds <s>         of measuring per exit, 2
+  --kernels             the time of every layer
+  --tune                tries every tiling of every layer (Network::Tilings) first and keeps the fastest
+  --sustained <s>       frame after frame, a line every 10 s; with --period <ms> one frame every so many ms, as in playback
+  --statistics          what the driver's compiler says about every kernel
+  --code <directory>    also its machine code, one file per kernel
+  --plain               the kernels for GPUs without a matrix step
+  --cache <directory>   of the compiled kernels, the current one
+)";
+
+double now_ms() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+std::string read_word(const std::string& path) {
+  std::ifstream f(path);
+  std::string s;
+  f >> s;
+  return s;
+}
+
+// Temperatures in degrees C that a phone's shell may read, as members of a JSON object
+std::string temperatures() {
+  std::string s;
+  double gpu = 0;
+  for (int i = 0; i < 160; ++i) {
+    const std::string dir = "/sys/class/thermal/thermal_zone" + std::to_string(i), type = read_word(dir + "/type");
+    const bool cores = type.rfind("gpuss", 0) == 0;
+    if (!cores && type != "battery" && type.rfind("shell_", 0) != 0) continue;
+    const double c = std::atof(read_word(dir + "/temp").c_str()) / 1000;
+    if (cores)
+      gpu = std::max(gpu, c);
+    else
+      s.append(", \"").append(type).append("_c\": ").append(std::to_string(c), 0, 5);
+  }
+  return "\"gpu_c\": " + std::to_string(gpu).substr(0, 5) + s;
+}
+
+struct Options {
+  std::string model, clip, gpu, code, cache = ".";
+  double seconds = 2, sustained = 0, period = 0;
+  bool kernels = false, tune = false, statistics = false, plain = false;
+
+  Options(int argc, char** argv) {
+    std::map<std::string, std::string*> texts = {{"--gpu", &gpu}, {"--code", &code}, {"--cache", &cache}};
+    std::map<std::string, double*> numbers = {{"--seconds", &seconds}, {"--sustained", &sustained}, {"--period", &period}};
+    std::map<std::string, bool*> switches = {{"--kernels", &kernels}, {"--tune", &tune}, {"--statistics", &statistics}, {"--plain", &plain}};
+    const std::vector<std::string> words(argv + 1, argv + argc);
+    for (size_t i = 0; i < words.size(); ++i) {
+      const std::string& o = words[i];
+      const bool has_value = i + 1 < words.size();
+      if (switches.count(o))
+        *switches[o] = true;
+      else if (texts.count(o) && has_value)
+        *texts[o] = words[++i];
+      else if (numbers.count(o) && has_value)
+        *numbers[o] = std::atof(words[++i].c_str());
+      else if (o[0] != '-' && model.empty())
+        model = o;
+      else if (o[0] != '-' && clip.empty())
+        clip = o;
+      else
+        throw std::runtime_error("what is " + o + "?\n" + kUsage);
+    }
+    if (clip.empty()) throw std::runtime_error(kUsage);
+  }
+};
+
+int find_gpu(const std::string& text) {
+  const std::vector<Engine::Gpu> all = Vulkan::gpus();
+  for (size_t i = 0; i < all.size(); ++i)
+    if (all[i].name.find(text) != std::string::npos || ("GPU-" + all[i].id).find(text) != std::string::npos) return static_cast<int>(i);
+  throw std::runtime_error("no GPU with " + text + " in its name");
+}
+
+class Bench {
+ public:
+  Bench(Vulkan& vulkan, const Model& model, const Clip& c) : vk(vulkan), clip(c), frames(vulkan, c.video), weights(vulkan, model), clock(vulkan) {
+    net = std::make_unique<Network>(vk, weights, frames, picture_size(c.video, c.lines, 0));
+    const Buf host = vk.buffer(frames.bytes, true);
+    for (int i = 0; i < 2; ++i) {
+      std::memcpy(host.host, c.frames[i].data(), c.frames[i].size());
+      vk.run([&](VkCommandBuffer b) {
+        size_t at = 0;
+        for (int p = 0; p < 3; ++p)
+          vk.copy(b, host, at, frames.image[i][p]), at += static_cast<size_t>(frames.plane[p].size.w) * frames.plane[p].size.h * frames.plane[p].bytes;
+      });
+    }
+    vk.run(net->encode(0, false));
+  }
+
+  void check() {
+    for (size_t e = 0; e < clip.blocks.size(); ++e) {
+      vk.run(net->encode(1, false));
+      vk.run(net->interpolate(0, 1, 1 - 0.7f * clip.time, clip.blocks[e], 0));  // another time first: the launches are the same ones
+      vk.run(net->interpolate(0, 1, clip.time, clip.blocks[e], 0));
+      std::vector<char> made(frames.words * 4);
+      vk.download(frames.output, made.data(), made.size());
+      const char* expected = clip.expected[e].data();
+      std::printf("{\"check\": \"output frame\", \"block\": %d", clip.blocks[e]);
+      for (int p = 0; p < 3; ++p) {
+        const Frames::Plane& plane = frames.plane[p];
+        double sum = 0;
+        int most = 0;
+        for (int y = 0; y < plane.size.h; ++y)
+          for (int x = 0; x < plane.size.w; ++x, expected += plane.bytes) {
+            const char* m = &made[(plane.at + static_cast<size_t>(y) * plane.row_words) * 4 + static_cast<size_t>(x) * plane.bytes];
+            const auto code = [&](const char* c) { return static_cast<uint8_t>(c[0]) | (plane.bytes > 1 ? static_cast<uint8_t>(c[1]) << 8 : 0); };
+            const int d = std::abs(code(m) - code(expected));
+            sum += static_cast<double>(d) * d, most = std::max(most, d);
+          }
+        const double mean = sum / (static_cast<double>(plane.size.h) * plane.size.w);
+        std::printf(", \"%c_db\": %.1f, \"%c_largest\": %d", "yuv"[p], 20 * std::log10(frames.codes) - 10 * std::log10(std::max(mean, 1e-9)), "yuv"[p], most);
+      }
+      std::printf("}\n");
+      std::fflush(stdout);
+      vk.save_cache();  // compiling can take a minute on a phone
+    }
+  }
+
+  // Of every layer of the 16-wide matrix step: the time of its launches for every way to cut it
+  void tune() {
+    if (vk.d.whole_pixels() || !vk.d.matrix || vk.d.plain) return;
+    struct Layer {
+      std::string tried;
+      double least = 1e9;
+      std::pair<int, int> best;
+    };
+    std::map<std::string, Layer> layers;
+    for (const int tiles : {1, 2, 3, 4})
+      for (const int waves : {1, 2, 4}) {
+        Network::Tilings all;
+        for (const Launch& l : new_frame_and_output(clip.blocks.front())) all[l.role] = {tiles, waves};
+        net->cut(all);
+        std::map<std::string, Program> cut;
+        for (const Launch& l : net->interpolate(0, 1, clip.time, clip.blocks.front(), 0))
+          if (l.kernel.name.rfind("conv_", 0) == 0 && l.kernel.constants[0] == waves * vk.d.lanes && l.kernel.constants[1] == tiles) cut[l.role].push_back(l);
+        for (const auto& [role, p] : cut) {
+          // Between short submissions a laptop's GPU sleeps and wakes at a low clock: time what follows a few ms of the same work
+          const auto samples = Sampled(clock, Timed::repeated(p, 10), 12).run();
+          std::vector<double> ms, mhz;
+          for (size_t i = 6; i < samples.size(); ++i) ms.push_back(samples[i].ms), mhz.push_back(samples[i].mhz);
+          const double us = median(ms) * 1e2;
+          Layer& l = layers[role];
+          char s[80];
+          std::snprintf(s, sizeof(s), "%s\"n%d w%d\": [%.1f, %.0f]", l.tried.empty() ? "" : ", ", tiles, waves, us, median(mhz));
+          l.tried += s;
+          if (us < l.least) l.least = us, l.best = {tiles, waves};
+        }
+      }
+    Network::Tilings best;
+    for (const auto& [role, l] : layers) {
+      best[role] = l.best;
+      std::printf("{\"tune\": \"%s\", \"best\": \"n%d w%d\", \"us_mhz\": {%s}}\n", role.c_str(), l.best.first, l.best.second, l.tried.c_str());
+    }
+    std::fflush(stdout);
+    net->cut(best);
+  }
+
+  void time_frames(double seconds) {  // the exits in turn, `seconds` each
+    struct Exit {
+      int last;
+      size_t launches;
+      std::unique_ptr<Sampled> many;
+      std::unique_ptr<Timed> one;
+      double record;
+      std::vector<Sampled::Sample> samples;
+      std::vector<double> wall;
+    };
+    std::vector<Exit> exits;
+    for (const int last : clip.blocks) {
+      const Program p = new_frame_and_output(last);
+      exits.push_back({last, p.size(), std::make_unique<Sampled>(clock, p, 8), std::make_unique<Timed>(vk, p, 1), record_us(last), {}, {}});
+      exits.back().many->run();
+    }
+    const double end = now_ms() + seconds * 1e3 * static_cast<double>(exits.size());
+    while (now_ms() < end)
+      for (Exit& x : exits) {
+        for (const auto& s : x.many->run()) x.samples.push_back(s);
+        const double start = now_ms();
+        x.one->ms();
+        x.wall.push_back(now_ms() - start);
+      }
+    for (const Exit& x : exits) {
+      std::vector<double> ms, mhz;
+      std::string all;
+      for (const auto& s : x.samples) {
+        ms.push_back(s.ms), mhz.push_back(s.mhz);
+        char one[48];
+        std::snprintf(one, sizeof(one), "%s[%.3f, %.0f]", all.empty() ? "" : ", ", s.ms, s.mhz);
+        all += one;
+      }
+      const auto [least, most] = std::minmax_element(ms.begin(), ms.end());
+      const auto [slowest, fastest] = std::minmax_element(mhz.begin(), mhz.end());
+      std::printf("{\"frame\": \"new frame + output\", \"block\": %d, \"gpu_ms\": %.3f, \"min_ms\": %.3f, \"max_ms\": %.3f, \"wall_ms_one\": %.3f, ", x.last,
+                  median(ms), *least, *most, median(x.wall));
+      std::printf("\"record_us\": %.1f, \"frames\": %zu, \"launches\": %zu, \"mhz\": %.0f, \"min_mhz\": %.0f, \"max_mhz\": %.0f}\n", x.record, ms.size(),
+                  x.launches, median(mhz), *slowest, *fastest);
+      std::printf("{\"samples\": \"ms, MHz\", \"block\": %d, \"frames\": [%s]}\n", x.last, all.c_str());
+    }
+    std::fflush(stdout);
+  }
+
+  void time_kernels(int last) {  // timestamps behind the launches of a frame; a layer that is repeated alone would run on maps it has overwritten
+    const Program p = new_frame_and_output(last);
+    const auto key = [](const Launch& l) { return l.role + ", " + l.kernel.name.substr(0, l.kernel.name.find_last_not_of("0123456789_") + 1); };
+    std::vector<std::string> order;
+    std::map<std::string, int> launches;
+    for (const Launch& l : p)
+      if (!launches[key(l)]++) order.push_back(key(l));
+    Sampled sampled(clock, p, 1, true);
+    std::vector<double> whole;
+    std::map<std::string, std::vector<std::pair<double, double>>> runs;  // {MHz, us}
+    for (int i = 0; i < 60; ++i) {
+      whole.push_back(sampled.run()[0].ms);
+      std::map<std::string, std::pair<double, double>> sum;  // {cycles, us}
+      for (size_t l = 0; l < p.size(); ++l) {
+        const auto& [ms, mhz] = sampled.launch[l];
+        sum[key(p[l])].first += ms * mhz * 1e3, sum[key(p[l])].second += ms * 1e3;
+      }
+      for (const auto& [k, v] : sum) runs[k].emplace_back(v.second > 0 ? v.first / v.second : 0, v.second);
+    }
+    for (const std::string& k : order) {
+      auto& v = runs[k];
+      std::sort(v.begin(), v.end());
+      std::vector<double> all, low, high;
+      for (size_t i = 0; i < v.size(); ++i) all.push_back(v[i].second), (i * 2 < v.size() ? low : high).push_back(v[i].second);
+      std::printf("{\"role\": \"%s\", \"block\": %d, \"launches\": %d, \"us\": %.1f, \"us_at_mhz\": [[%.1f, %.0f], [%.1f, %.0f]]}\n", k.c_str(), last,
+                  launches[k], median(all), median(low), v[v.size() / 4].first, median(high), v[v.size() * 3 / 4].first);
+    }
+    std::printf("{\"kernels_sum_ms\": %.3f, \"block\": %d}\n", median(whole), last);
+    std::fflush(stdout);
+  }
+
+  void sustained(int last, double seconds, double period) {
+    const Program p = new_frame_and_output(last);
+    Timed one(vk, p, 1);
+    Sampled with_clock(clock, p, 1);
+    const double start = now_ms();
+    double s = 0;
+    for (double next = 0; s < seconds; next += 10) {
+      std::vector<double> gpu, wall;
+      for (; s < std::min(next, seconds) || gpu.empty(); s = (now_ms() - start) / 1e3) {
+        const double t0 = now_ms();
+        gpu.push_back(one.ms());
+        wall.push_back(now_ms() - t0);
+        const double rest = period - wall.back();
+        if (rest > 0) std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(rest));
+      }
+      std::sort(gpu.begin(), gpu.end());
+      std::printf("{\"%s\": %d, \"s\": %.0f, \"frames\": %zu, \"gpu_ms\": %.3f, \"p95_ms\": %.3f, \"wall_ms\": %.3f, ", period > 0 ? "paced" : "sustained",
+                  last, s, gpu.size(), median(gpu), gpu[gpu.size() * 95 / 100], median(wall));
+      if (period <= 0) std::printf("\"mhz\": %.0f, ", with_clock.run()[0].mhz);  // in paced runs the clock kernel would raise the clock
+      std::printf("%s}\n", temperatures().c_str());
+      std::fflush(stdout);
+    }
+  }
+
+  // Numbers of the driver's compiler for every kernel (instructions, registers, ...); with a folder also its machine code
+  void statistics(const std::string& folder) {
+    if (!vk.instruments.statistics) return;
+#define FUNCTION(f) const auto f = reinterpret_cast<PFN_vk##f>(vk.function("vk" #f))
+    FUNCTION(GetPipelineExecutablePropertiesKHR);
+    FUNCTION(GetPipelineExecutableStatisticsKHR);
+    FUNCTION(GetPipelineExecutableInternalRepresentationsKHR);
+#undef FUNCTION
+    for (const auto& [name, p] : vk.pipelines()) {
+      const VkPipelineInfoKHR pi = {VK_STRUCTURE_TYPE_PIPELINE_INFO_KHR, nullptr, p.p};
+      uint32_t n = 0;
+      GetPipelineExecutablePropertiesKHR(vk.dev, &pi, &n, nullptr);
+      for (uint32_t e = 0; e < n; ++e) {
+        const VkPipelineExecutableInfoKHR ei = {VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_INFO_KHR, nullptr, p.p, e};
+        uint32_t m = 0;
+        GetPipelineExecutableStatisticsKHR(vk.dev, &ei, &m, nullptr);
+        std::vector<VkPipelineExecutableStatisticKHR> s(m, {VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_STATISTIC_KHR});
+        GetPipelineExecutableStatisticsKHR(vk.dev, &ei, &m, s.data());
+        std::printf("{\"compiled\": \"%s\"", name.c_str());
+        for (const auto& x : s) {
+          if (x.format == VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_FLOAT64_KHR)
+            std::printf(", \"%s\": %.3f", x.name, x.value.f64);
+          else
+            std::printf(", \"%s\": %lld", x.name, static_cast<long long>(x.value.i64));
+        }
+        std::printf("}\n");
+        if (folder.empty()) continue;
+        GetPipelineExecutableInternalRepresentationsKHR(vk.dev, &ei, &m, nullptr);
+        std::vector<VkPipelineExecutableInternalRepresentationKHR> text(m, {VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_INTERNAL_REPRESENTATION_KHR});
+        GetPipelineExecutableInternalRepresentationsKHR(vk.dev, &ei, &m, text.data());
+        std::vector<std::vector<char>> store;
+        for (auto& t : text) store.emplace_back(t.dataSize), t.pData = store.back().data();
+        GetPipelineExecutableInternalRepresentationsKHR(vk.dev, &ei, &m, text.data());
+        for (uint32_t i = 0; i < m; ++i) {
+          std::string file = name + "." + std::to_string(i) + ".txt";
+          std::replace(file.begin(), file.end(), ' ', '_');
+          std::ofstream f(std::string(folder).append("/").append(file), std::ios::binary);
+          f << text[i].name << ": " << text[i].description << "\n";
+          f.write(store[i].data(), static_cast<std::streamsize>(text[i].dataSize));
+        }
+      }
+    }
+    std::fflush(stdout);
+  }
+
+ private:
+  Program new_frame_and_output(int last) {
+    Program p = net->encode(1, false);
+    const Program q = net->interpolate(0, 1, clip.time, last, 0);
+    p.insert(p.end(), q.begin(), q.end());
+    return p;
+  }
+  // What an output frame costs the CPU: its commands are recorded anew for every time and exit
+  double record_us(int last) {
+    std::vector<double> us;
+    const VkCommandBuffer c = vk.commands();
+    for (int i = 0; i < 50; ++i) {
+      const double start = now_ms();
+      vk.begin(c);
+      for (const Launch& l : net->interpolate(0, 1, static_cast<float>(i) / 50, last, 0)) vk.record(c, l);
+      vk.end(c);
+      us.push_back((now_ms() - start) * 1e3);
+    }
+    return median(us);
+  }
+
+  Vulkan& vk;
+  const Clip& clip;
+  const Frames frames;
+  PackedWeights weights;
+  Clock clock;
+  std::unique_ptr<Network> net;
+};
+
+int run(const Options& o) {
+  const Clip clip(o.clip);
+  const Model model(o.model);
+  Vulkan vk(find_gpu(o.gpu), o.cache, true);
+  vk.d.plain |= o.plain;
+  vk.instruments.code = !o.code.empty();
+  const Device& d = vk.d;
+  std::printf("{\"device\": \"%s\", \"driver\": \"%s\", \"matrix_step\": \"%d x %d x 16%s\", \"lanes\": %d, \"on_chip_mb\": %.1f, \"cubic_sampler\": %s, ",
+              d.name.c_str(), d.driver.c_str(), d.M, d.N, d.plain ? ", not used" : "", d.lanes, static_cast<double>(d.chip_memory) / 1e6,
+              d.cubic ? "true" : "false");
+  std::printf("\"frame\": \"%dx%d\", \"bits\": %d, \"network_lines\": %d, %s}\n", clip.video.width, clip.video.height, clip.video.bits,
+              picture_size(clip.video, clip.lines, 0).h, temperatures().c_str());
+  std::fflush(stdout);
+  Bench bench(vk, model, clip);
+  bench.check();
+  if (o.tune) bench.tune();
+  if (o.seconds > 0) bench.time_frames(o.seconds);
+  for (const int last : clip.blocks) {
+    if (o.kernels) bench.time_kernels(last);
+    if (o.sustained > 0) bench.sustained(last, o.sustained, o.period);
+  }
+  if (o.statistics || !o.code.empty()) bench.statistics(o.code);
+  std::printf("{%s}\n", temperatures().c_str());
+  return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  try {
+    return run(Options(argc, argv));
+  } catch (const std::exception& e) {
+    std::fprintf(stderr, "%s\n", e.what());
+    return 1;
+  }
+}

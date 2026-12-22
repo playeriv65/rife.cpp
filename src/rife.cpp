@@ -62,6 +62,7 @@ rife* rife_open(const rife_options* options, const rife_video* video) {
         require(video && video->width > 0 && video->height > 0, "the video has no size");
         require(video->bits >= 8 && video->bits <= 16, "the video has " + std::to_string(video->bits) + " bits per sample, 8 to 16 are supported");
         require((video->subsample_x | video->subsample_y | 1) == 1, "the chroma planes may have full or half size only");
+        require(!video->rgb || !(video->subsample_x | video->subsample_y), "RGB planes have the same size");
         require(options->network_height >= 0 && options->network_height <= 16384, "network_height is not a number of lines");
         const int n = static_cast<int>(gpus().size());
         if (options->gpu < 0 || options->gpu >= n) {

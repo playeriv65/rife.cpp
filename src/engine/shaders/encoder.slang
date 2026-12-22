@@ -1,7 +1,7 @@
-// Frame -> features, all four layers of the Encoder in one launch, for GPUs with the 16 x 16 x 16 matrix step. A group owns TILE_H x TILE_W pixels of the
+// Luma picture -> features, all four layers of the Encoder in one launch, for GPUs with the 16 x 16 x 16 matrix step. A group owns TILE_H x TILE_W pixels of the
 // half-resolution grid and computes them with their halo (3, 2, 1 pixels after cnn0, cnn1, cnn2); the maps in between stay in group memory, so that only
-// the frame is read and only the features are written.
-//   cnn0  luma of nine frame pixels -> 16 channels, stride 2, plain arithmetic: every lane a pixel
+// the picture is read and only the features are written.
+//   cnn0  nine pixels of the picture -> 16 channels, stride 2, plain arithmetic: every lane a pixel
 //   cnn1, cnn2, cnn3  3x3 with 16 channels on matrix steps; cnn3 (transposed 4x4, stride 2) as 4 parities x 4 features
 // A map in group memory has rows of its own width; a wave takes 16 consecutive pixels of the map that it reads, so that every tap is one load with a
 // constant stride. The two pixels per row that have no output are computed for nothing.
@@ -83,7 +83,7 @@ half4 pairs(uint4 v[2], int j) { return unpack4(j % 2 == 0 ? v[j / 2].xy : v[j /
     if (!EDGE || (gy >= 0 && gx >= 0 && gy < a.h && gx < a.w)) {
       UNROLL for (int j = 0; j < 4; ++j) s[j] = pairs(k.b0, j);
       UNROLL for (int t = 0; t < 9; ++t) {
-        const half v = half(dot(I.SampleLevel(float2(2 * int2(gx, gy) + int2(t % 3, t / 3)) - 0.5, 0).xyz, LUMA_BGR));  // zero outside the frame
+        const half v = half(I.SampleLevel(float2(2 * int2(gx, gy) + int2(t % 3, t / 3)) - 0.5, 0).x);  // zero outside the picture
         UNROLL for (int j = 0; j < 4; ++j) s[j] = fma(half4(v), pairs(k.f[t], j), s[j]);
       }
       UNROLL for (int j = 0; j < 4; ++j) s[j] = lrelu(s[j]);

@@ -9,7 +9,6 @@
 #include <memory>
 
 #include "../../core/failure.h"
-#include "kernels.h"
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -99,6 +98,20 @@ std::string cache_folder(const std::string& given) {
   return "";
 }
 
+#ifdef RIFE_EMULATED
+// For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16 or plain
+Device emulated() {
+  Device d;
+  const char* const given = std::getenv("RIFE_STEP");
+  const std::string step = given ? given : "16";
+  d.M = d.N = step == "64" ? 64 : 16;
+  d.lanes = step == "64" ? 64 : 32;
+  d.fp32_sums = step == "16";
+  d.plain = step == "plain";
+  return d;
+}
+#endif
+
 constexpr VkImageSubresourceRange kWhole = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 
 }  // namespace
@@ -149,8 +162,11 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
   return all;
 }
 
-Vulkan::Vulkan(int gpu, const std::string& cache, const Device* emulated) {
-  if (emulated) d = *emulated;
+Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments) {
+  instruments.wanted = with_instruments;
+#ifdef RIFE_EMULATED
+  d = emulated();
+#endif
   try {
     instance_ = make_instance();
     const std::vector<VkPhysicalDevice> all = sorted_devices(instance_);
@@ -173,7 +189,9 @@ Vulkan::Vulkan(int gpu, const std::string& cache, const Device* emulated) {
     d.name = prop.properties.deviceName, d.driver = std::string(p12.driverName) + " " + p12.driverInfo;
     if (prop.properties.apiVersion < VK_API_VERSION_1_3) refuse("it needs Vulkan 1.3; a newer driver may have it");
     d.tick_ns = prop.properties.limits.timestampPeriod, d.group_memory = prop.properties.limits.maxComputeSharedMemorySize;
-    if (!emulated) describe(p13);
+#ifndef RIFE_EMULATED
+    describe(p13);
+#endif
     create_device();
     open_cache(cache_folder(cache), p11.deviceUUID);
   } catch (...) {
@@ -204,7 +222,6 @@ bool Vulkan::has(const char* extension) const {
 
 void Vulkan::create_device() {
   INSTANCE(GetPhysicalDeviceFeatures2);
-  INSTANCE(GetPhysicalDeviceFormatProperties);
   INSTANCE(GetPhysicalDeviceQueueFamilyProperties);
   INSTANCE(CreateDevice);
   INSTANCE(GetDeviceProcAddr);
@@ -214,9 +231,7 @@ void Vulkan::create_device() {
     return has(e);
   };
   if (d.matrix) use.push_back("VK_KHR_cooperative_matrix");
-  VkFormatProperties rgba8;
-  GetPhysicalDeviceFormatProperties(phys_, VK_FORMAT_R8G8B8A8_UNORM, &rgba8);
-  d.cubic = d.matrix && (rgba8.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_CUBIC_BIT_EXT) && want("VK_EXT_filter_cubic");
+  d.cubic = d.matrix && want("VK_EXT_filter_cubic");
   const bool tile = want("VK_QCOM_tile_memory_heap");
 
   // Every feature that the kernels need is asked for; a GPU without one of them is refused
@@ -226,15 +241,19 @@ void Vulkan::create_device() {
   VkPhysicalDeviceVulkan11Features f11 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, &f12},
                                    h11 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, &h12};
   VkPhysicalDeviceFeatures2 f = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &f11}, h = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &h11};
+  VkPhysicalDeviceShaderClockFeaturesKHR clocks = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CLOCK_FEATURES_KHR};
+  if (instruments.wanted) {
+    instruments.statistics = want("VK_KHR_pipeline_executable_properties");
+    if (has("VK_KHR_shader_clock")) h13.pNext = &clocks;
+  }
   GetPhysicalDeviceFeatures2(phys_, &h);
+  instruments.cycles = clocks.shaderSubgroupClock && clocks.shaderDeviceClock && want("VK_KHR_shader_clock");
 #define NEED(want, have, feature)                             \
   {                                                           \
     if (!have.feature) refuse("the driver has no " #feature); \
     want.feature = VK_TRUE;                                   \
   }
   NEED(f11, h11, storageBuffer16BitAccess)
-  // Slang declares it in every kernel with fp16 buffers; needed it is only by the uniform buffers with fp16 of the 16-wide matrix kernels. Adreno has none
-  if (!d.whole_pixels() || h11.uniformAndStorageBuffer16BitAccess) NEED(f11, h11, uniformAndStorageBuffer16BitAccess)
   NEED(f12, h12, shaderFloat16)
   NEED(f12, h12, shaderInt8)
   NEED(f12, h12, storageBuffer8BitAccess)
@@ -254,9 +273,16 @@ void Vulkan::create_device() {
 #undef NEED
   VkPhysicalDeviceCooperativeMatrixFeaturesKHR fm = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR, nullptr, VK_TRUE, VK_FALSE};
   VkPhysicalDeviceTileMemoryHeapFeaturesQCOM ft = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TILE_MEMORY_HEAP_FEATURES_QCOM, nullptr, VK_TRUE};
-  void** tail = &f13.pNext;
-  if (d.matrix) *tail = &fm, tail = &fm.pNext;
-  if (tile) *tail = &ft, tail = &ft.pNext;
+  VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR fe = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR, nullptr,
+                                                                VK_TRUE};
+  VkPhysicalDeviceShaderClockFeaturesKHR fc = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CLOCK_FEATURES_KHR, nullptr, VK_TRUE, VK_TRUE};
+  const auto add = [&](bool have, auto& features) {
+    if (have) features.pNext = f13.pNext, f13.pNext = &features;
+  };
+  add(d.matrix, fm);
+  add(tile, ft);
+  add(instruments.statistics, fe);
+  add(instruments.cycles, fc);
 
   // A family that only computes runs beside the one that draws the desktop and the player's window
   uint32_t n = 0;
@@ -273,8 +299,13 @@ void Vulkan::create_device() {
   family_ = static_cast<uint32_t>(computes_only >= 0 ? computes_only : computes);
 
   const float priority = 1;
-  const VkDeviceQueueCreateInfo q = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr, 0, family_, 1, &priority};
-  const VkDeviceCreateInfo ci = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &f, 0, 1, &q, 0, nullptr, static_cast<uint32_t>(use.size()), use.data(), nullptr};
+  std::vector<VkDeviceQueueCreateInfo> queues = {{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr, 0, family_, 1, &priority}};
+  if (instruments.wanted && family_ != static_cast<uint32_t>(computes)) {
+    instruments.family = static_cast<uint32_t>(computes);
+    queues.push_back({VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr, 0, instruments.family, 1, &priority});
+  }
+  const VkDeviceCreateInfo ci = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &f,         0,      static_cast<uint32_t>(queues.size()), queues.data(), 0, nullptr,
+                                 static_cast<uint32_t>(use.size()),    use.data(), nullptr};
   check(CreateDevice(phys_, &ci, nullptr, &dev), "opening " + d.name);
 #define X(name)                                                              \
   name = reinterpret_cast<PFN_vk##name>(GetDeviceProcAddr(dev, "vk" #name)); \
@@ -283,17 +314,17 @@ void Vulkan::create_device() {
 #undef X
   CmdBindTileMemoryQCOM = reinterpret_cast<PFN_vkCmdBindTileMemoryQCOM>(GetDeviceProcAddr(dev, "vkCmdBindTileMemoryQCOM"));
   GetDeviceQueue(dev, family_, 0, &queue_);
+  if (queues.size() > 1) GetDeviceQueue(dev, instruments.family, 0, &instruments.queue);
   const VkCommandPoolCreateInfo pi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, nullptr, VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, family_};
   check(CreateCommandPool(dev, &pi, nullptr, &pool_), "command pool");
-  const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1 << 15},
-                                        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1 << 14},
-                                        {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1 << 13},
-                                        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1 << 14}};
-  const VkDescriptorPoolCreateInfo di = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, 1 << 13, 4, sizes};
-  check(CreateDescriptorPool(dev, &di, nullptr, &sets_), "descriptor pool");
   for (uint32_t i = 0; tile && i < mem_.memoryTypeCount; ++i)
     if (mem_.memoryHeaps[mem_.memoryTypes[i].heapIndex].flags & VK_MEMORY_HEAP_TILE_MEMORY_BIT_QCOM) tile_type_ = static_cast<int>(i);
   d.chip_memory = tile_heap();
+}
+
+PFN_vkVoidFunction Vulkan::function(const char* name) const {
+  INSTANCE(GetDeviceProcAddr);
+  return GetDeviceProcAddr(dev, name);
 }
 
 void Vulkan::destroy() {
@@ -305,16 +336,14 @@ void Vulkan::destroy() {
     for (const auto& [name, p] : pipes_)
       DestroyPipeline(dev, p.p, nullptr), DestroyPipelineLayout(dev, p.layout, nullptr), DestroyDescriptorSetLayout(dev, p.set, nullptr);
     if (cache_) DestroyPipelineCache(dev, cache_, nullptr);
-    if (sets_) DestroyDescriptorPool(dev, sets_, nullptr);
+    for (const VkDescriptorPool p : sets_) DestroyDescriptorPool(dev, p, nullptr);
     if (pool_) DestroyCommandPool(dev, pool_, nullptr);
     for (const auto& [kind, s] : samplers_) DestroySampler(dev, s, nullptr);
     for (const VkImageView v : views_) DestroyImageView(dev, v, nullptr);
     for (const VkImage i : images_) DestroyImage(dev, i, nullptr);
     for (const VkBuffer b : buffers_) DestroyBuffer(dev, b, nullptr);
     for (const VkDeviceMemory m : memory_) FreeMemory(dev, m, nullptr);
-    const auto destroy_device =
-        reinterpret_cast<PFN_vkDestroyDevice>(instance_function<PFN_vkGetDeviceProcAddr>(instance_, "vkGetDeviceProcAddr")(dev, "vkDestroyDevice"));
-    destroy_device(dev, nullptr);
+    reinterpret_cast<PFN_vkDestroyDevice>(function("vkDestroyDevice"))(dev, nullptr);
     dev = VK_NULL_HANDLE;
   }
   if (instance_) instance_function<PFN_vkDestroyInstance>(instance_, "vkDestroyInstance")(instance_, nullptr);
@@ -532,6 +561,14 @@ void Vulkan::ready(VkImage i, bool clear) {  // brings it to the layout of the k
   });
 }
 
+bool Vulkan::filters(VkFormat format, SamplerKind kind) const {
+  INSTANCE(GetPhysicalDeviceFormatProperties);
+  VkFormatProperties p;
+  GetPhysicalDeviceFormatProperties(phys_, format, &p);
+  const VkFormatFeatureFlags needed = kind == CUBIC ? VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_CUBIC_BIT_EXT : VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+  return (kind != CUBIC || d.cubic) && (p.optimalTilingFeatures & needed) == needed;
+}
+
 VkSampler Vulkan::sampler(SamplerKind kind) {
   VkSampler& s = samplers_[kind];
   if (s) return s;
@@ -549,6 +586,11 @@ VkSampler Vulkan::sampler(SamplerKind kind) {
 const Buf& Vulkan::staging(size_t bytes) {
   if (stage_.size < bytes) stage_ = buffer(std::max(bytes, size_t{8} << 20), true);  // larger than any set of weights
   return stage_;
+}
+
+void Vulkan::copy(VkCommandBuffer c, const Buf& from, size_t at, const Img& to) const {
+  const VkBufferImageCopy all = {at, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {static_cast<uint32_t>(to.w), static_cast<uint32_t>(to.h), 1}};
+  CmdCopyBufferToImage(c, from.b, to.i, VK_IMAGE_LAYOUT_GENERAL, 1, &all);
 }
 
 void Vulkan::upload(const Buf& b, const void* data, size_t bytes) {
@@ -571,13 +613,30 @@ void Vulkan::download(const Buf& b, void* data, size_t bytes) {
 
 // ------------------------------------------------------------------------------------------------------------ kernels
 
+void Vulkan::add_descriptor_pool() {
+  constexpr uint32_t kSets = 1024;
+  const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 4 * kSets},
+                                        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 6 * kSets},
+                                        {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 2 * kSets},
+                                        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kSets}};
+  const VkDescriptorPoolCreateInfo ci = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, kSets, 4, sizes};
+  VkDescriptorPool p = VK_NULL_HANDLE;
+  check(CreateDescriptorPool(dev, &ci, nullptr, &p), "descriptor pool");
+  sets_.push_back(p);
+}
+
 Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::vector<Bind>& binds, const std::vector<char>& args, uint32_t gx, uint32_t gy,
                       uint32_t gz) {
   auto it = pipes_.find(kernel.key());
   if (it == pipes_.end()) it = pipes_.emplace(kernel.key(), build(kernel, binds, args.size())).first;
-  Launch l{kernel.name, role, it->second.p, it->second.layout, VK_NULL_HANDLE, args, {gx, gy, gz}};
-  const VkDescriptorSetAllocateInfo ai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, sets_, 1, &it->second.set};
-  check(AllocateDescriptorSets(dev, &ai, &l.set), "descriptor set");
+  Launch l{kernel, role, it->second.p, it->second.layout, VK_NULL_HANDLE, args, {gx, gy, gz}};
+  VkResult done = VK_ERROR_OUT_OF_POOL_MEMORY;
+  for (int attempt = 0; attempt < 2 && (done == VK_ERROR_OUT_OF_POOL_MEMORY || done == VK_ERROR_FRAGMENTED_POOL); ++attempt) {
+    if (attempt || sets_.empty()) add_descriptor_pool();
+    const VkDescriptorSetAllocateInfo ai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, sets_.back(), 1, &it->second.set};
+    done = AllocateDescriptorSets(dev, &ai, &l.set);
+  }
+  check(done, "descriptor set");
   std::vector<VkWriteDescriptorSet> w;
   for (const Bind& b : binds)
     w.push_back({VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, l.set, static_cast<uint32_t>(w.size()), 0, 1, b.type, &b.image, &b.buffer, nullptr});
@@ -586,8 +645,8 @@ Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::
 }
 
 Vulkan::Pipe Vulkan::build(const Kernel& kernel, const std::vector<Bind>& binds, size_t args) {
-  const auto code = embedded_kernels().find(kernel.name);
-  if (code == embedded_kernels().end()) throw Failure(RIFE_FAILED, "there is no kernel " + kernel.name);
+  const auto code = kernels.find(kernel.name);
+  if (code == kernels.end()) throw Failure(RIFE_FAILED, "there is no kernel " + kernel.name);
   Pipe p{};
   std::vector<VkDescriptorSetLayoutBinding> b;
   for (const Bind& x : binds) b.push_back({static_cast<uint32_t>(b.size()), x.type, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr});
@@ -613,7 +672,9 @@ Vulkan::Pipe Vulkan::build(const Kernel& kernel, const std::vector<Bind>& binds,
                                                    m,
                                                    "main",
                                                    entries.empty() ? nullptr : &constants};
-    const VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, nullptr, 0, stage, p.layout, VK_NULL_HANDLE, 0};
+    const VkPipelineCreateFlags watched = (instruments.statistics ? VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR : 0) |
+                                          (instruments.statistics && instruments.code ? VK_PIPELINE_CREATE_CAPTURE_INTERNAL_REPRESENTATIONS_BIT_KHR : 0);
+    const VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, nullptr, watched, stage, p.layout, VK_NULL_HANDLE, 0};
     done = CreateComputePipelines(dev, cache_, 1, &ci, nullptr, &p.p);
   }
   if (m) DestroyShaderModule(dev, m, nullptr);
@@ -652,8 +713,9 @@ VkCommandBuffer Vulkan::commands() {
   return c;
 }
 
-void Vulkan::begin(VkCommandBuffer c) const {
-  const VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, nullptr};
+void Vulkan::begin(VkCommandBuffer c, bool once) const {
+  const VkCommandBufferUsageFlags use = once ? VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT : 0;
+  const VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, use, nullptr};
   check(BeginCommandBuffer(c, &bi), "command buffer");
   if (!tile_memory_) return;
   const VkTileMemoryBindInfoQCOM t = {VK_STRUCTURE_TYPE_TILE_MEMORY_BIND_INFO_QCOM, nullptr, tile_memory_};
@@ -676,8 +738,9 @@ VkQueryPool Vulkan::timestamps(uint32_t n) {
   return q;
 }
 
+void Vulkan::end(VkCommandBuffer c) const { check(EndCommandBuffer(c), "command buffer"); }
+
 void Vulkan::submit(VkCommandBuffer c, VkFence done) const {
-  check(EndCommandBuffer(c), "command buffer");
   const VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, 0, nullptr, nullptr, 1, &c, 0, nullptr};
   check(QueueSubmit(queue_, 1, &si, done), "starting work on the GPU");
 }
@@ -694,6 +757,7 @@ void Vulkan::run(const std::function<void(VkCommandBuffer)>& f) {
   barrier(own_);
   f(own_);
   barrier(own_);
+  end(own_);
   submit(own_, own_done_);
   wait(own_done_);
 }

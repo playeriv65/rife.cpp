@@ -1,7 +1,8 @@
-// Arguments of the kernels in this directory, shared by Slang and the host program (scripts/vulkan/bench.cpp). Vulkan gets them as push constants, WebGPU as
+// Arguments of the kernels in this directory, shared by Slang and the host program. Vulkan gets them as push constants, WebGPU as
 // a uniform buffer: arrays are made of 16-byte vectors and those come first, so that both layouts are the same.
 //
-//   frame     RGBA8 image [H, W]: B, G, R and an unused byte, zero in the padding (H, W multiples of 128)
+//   frame     what is shown, any size: three planes, images with one component of 8 or 16 bits
+//   luma      R16F image [H, W]: the network's picture, the frame's luma reduced to any size, zero in the padding (H, W multiples of 128)
 //   features  RGBA16F image [H, W]: the Encoder's output
 //   level     three RGBA16F images [H / s, W / s] a block hands on: flow 0-3 in units of the block's pixels; features 0-3 and 4-7. And one R16F: mask
 //   plane map RGBA32UI image: a texel holds 8 channels as fp16 pairs; groups of 8 channels side by side, each [h + 2, w + 2] with a zero border (plain
@@ -27,6 +28,12 @@ typedef Vec<float, 4> float4;
 typedef Vec<float, 2> float2;
 #endif
 
+struct ReduceArgs {
+  float2 step, size;       // frame pixels per picture pixel, and in the frame: x, y
+  float2 range;            // luma = sample * x + y
+  int h, w, pitch;         // of the picture without padding; fp16 values per row
+  int pairs;               // filtered samples along an axis
+};
 struct InputArgs {
   float4 sj;               // scales of the previous blocks
   int s;                   // scale of the block
@@ -57,8 +64,13 @@ struct EncoderArgs {
 };
 struct OutputArgs {
   float4 sj;               // scales of the blocks 0-3
-  float2 inv;              // 1 / padded size: W, H
-  int h, w, y0;            // frame without padding; first row of this launch
+  float2 to_net;           // network pixels per pixel of this plane: x, y
+  float2 shift;            // where the first pixel of a chroma plane sits, in network pixels
+  float2 from_net;         // pixels of this plane per network pixel
+  float2 inv;              // 1 / size of the plane
+  int h, w, y0;            // plane; first row of this launch
+  int pitch, at;           // of the plane in the output buffer: 32-bit words per row, first word
+  float gain, codes;       // sample * gain is 1 for the largest code, which is `codes`: 255, 1023, ...
 };
 struct PlaneArgs {
   int h, w, y0;            // grid of the output; first row of this launch

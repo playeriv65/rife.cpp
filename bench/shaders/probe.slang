@@ -1,0 +1,116 @@
+// What the device can do: launch cost, memory bandwidth, arithmetic, matrix and sampler rates. One kernel per value of PROBE (kernels.txt), run by
+// bench/probe.cpp.
+#include "common.slang"
+struct ProbeArgs { int n, m, w, h; float dx, dy; };
+ARGS(ProbeArgs, 3);
+#define EMPTY 0
+#define READ 1
+#define WRITE 2
+#define COPY 3
+#define SAMPLE 4
+#define STRIDE 5
+#define MAD16 10
+#define MAD32 11
+#define SHARED 12
+#define MM 20
+#define MM_B 21
+#define MM_AB 22
+#ifndef LOCAL
+#define LOCAL 256
+#endif
+#if PROBE == SAMPLE || PROBE == STRIDE
+BIND(0) Map img;
+#else
+BIND(0) StructuredBuffer<uint4> x;
+#endif
+BIND(1) RWStructuredBuffer<uint4> o;
+#if PROBE == MAD16 || PROBE == MAD32
+struct Constants { float4 k[32]; };
+BIND(2) ConstantBuffer<Constants, Std140DataLayout> c;
+#elif PROBE == SHARED
+groupshared uint4 g[1024];
+#elif PROBE >= MM
+static const int PLACES = 0;
+#include "matrix.slang"
+BIND(2) StructuredBuffer<half> f;  // the same buffer as x
+#endif
+
+[shader("compute")]
+[numthreads(LOCAL, 1, 1)]
+void main(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex, uint3 group : SV_GroupID) {
+#if PROBE == EMPTY
+  if (a.n < 0) o[0] = uint4(0);
+
+#elif PROBE == READ  // n: 16-byte items (power of two) of the range, m: rounds; every lane reads 32 items per round, 64 lanes side by side
+  uint4 s = uint4(0);
+  const uint wave = id.x >> 6, l = id.x & 63;
+  [loop] for (int r = 0; r < a.m; ++r)
+    UNROLL for (uint k = 0; k < 32; ++k) s ^= x[((((wave + r * 7) * 32 + k) * 64) + l) & uint(a.n - 1)];
+  if (s.x == 0x12345678u) o[l] = s;
+
+#elif PROBE == WRITE
+  o[id.x & uint(a.n - 1)] = uint4(id.x);
+#elif PROBE == COPY
+  const uint i = id.x & uint(a.n - 1);
+  o[i] = x[i];
+
+#elif PROBE == SAMPLE  // like a warp: one lane per pixel, 16 filtered samples around it at a fractional offset
+  const float2 p = float2(int2(group.xy) * 16 + int2(lane & 15, lane >> 4));
+  float4 s = 0;
+  UNROLL for (int k = 0; k < 16; ++k) {
+    float2 u = p + float2(a.dx + float(k & 3), a.dy + float(k >> 2));
+    if (a.m == 1) u *= float2(1.0 / a.w, 1.0 / a.h);  // normalized coordinates
+    s += img.SampleLevel(u, 0);
+  }
+  if (s.x == 1234.5) o[lane] = uint4(s);
+
+#elif PROBE == STRIDE  // one sample per lane, lanes n texels apart
+  const float2 p = float2(int2(group.xy) * 16 + int2(lane & 15, lane >> 4)) * float(a.n) + float2(a.dx, a.dy);
+  const float4 s = img.SampleLevel(p, 0);
+  if (s.x == 1234.5) o[lane] = uint4(s);
+
+#elif PROBE == MAD16 || PROBE == MAD32
+  // n x 128 multiply-adds per lane with one constant operand (the value that is compared exists in fp16, else the compiler removes everything). fp16 in
+  // groups of 256 lanes: 98% of the peak rate on the Adreno
+#if PROBE == MAD16
+  typedef half4 V;
+#else
+  typedef float4 V;
+#endif
+  V u[4], v[4];
+  UNROLL for (int i = 0; i < 4; ++i) {
+    u[i] = V(x[lane + i]);
+    v[i] = V(i);
+  }
+  [loop] for (int i = 0; i < a.n; ++i)
+    UNROLL for (int r = 0; r < 8; ++r)
+      UNROLL for (int j = 0; j < 4; ++j) v[j] = fma(V(u[r & 3][j]), V(c.k[r * 4 + j]), v[j]);
+  v[0] += v[1] + v[2] + v[3];
+  if (float(v[0].x + v[0].y + v[0].z + v[0].w) == 1234.0) o[0] = uint4(1);
+
+#elif PROBE == SHARED  // n x 16 loads of 16 bytes per lane from group memory
+  g[lane] = x[lane];
+  GroupMemoryBarrierWithGroupSync();
+  uint4 s = uint4(0);
+  [loop] for (int i = 0; i < a.n; ++i)
+    UNROLL for (int r = 0; r < 16; ++r) s ^= g[(lane + r * 64 + i) & 1023];
+  if (s.x == 0x12345678u) o[lane] = s;
+
+#else  // matrix steps, one wave per group. MM: n x 4 steps on registers; MM_B: the B side (filters) is read for every step, m fragments round robin; MM_AB:
+       // the A side too, every wave its own of w fragments
+  FactorA p = LOAD_A(f, 0, 16);
+  FactorB q = LOAD_B(f, M * 16);
+  Sums s = no_sums();
+  [loop] for (int i = 0; i < a.n; ++i)
+    UNROLL for (int r = 0; r < 4; ++r) {
+#if PROBE == MM_AB
+      p = LOAD_A(f, ((int(group.x) * 37 + i * 4 + r) % a.w) * M * 16, 16);
+#endif
+#if PROBE >= MM_B
+      q = LOAD_B(f, ((i * 4 + r) % a.m) * N * 16);
+#endif
+      s = MULTIPLY_ADD(p, q, s);
+    }
+  if (s[0] == Sum(1234)) o[0] = uint4(1);
+#endif
+}

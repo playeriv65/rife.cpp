@@ -1,4 +1,4 @@
-# Kernels of the engine: name, file (.slang), defines. Read by scripts/vulkan/build.py (and any other build): one SPIR-V module per line, compiled with
+# Kernels of the engine: name, file (.slang), defines. Read by cmake/shaders.cmake: one SPIR-V module per line, compiled with
 #   slangc <file>.slang -target spirv -profile spirv_1_6 -entry main -stage compute -O0 -D<define> ...
 # -O0 on purpose: Slang optimizes with spirv-opt, which passes matrices through OpPhi, and the compiler of the Adreno driver crashes on that.
 
@@ -8,18 +8,34 @@ input_n1               input     NLEV=1
 input_n2               input     NLEV=2
 input_n3               input     NLEV=3
 
-# output frame: Catmull-Rom from the sampler's own filter (Adreno) or from nine bilinear samples; n: blocks, full / n5: with the full-resolution block
-output_n1_sampler      output    NLEV=1 CUBIC=1
-output_n1_bilinear     output    NLEV=1 CUBIC=2
-output_n2_sampler      output    NLEV=2 CUBIC=1
-output_n2_bilinear     output    NLEV=2 CUBIC=2
-output_n3_sampler      output    NLEV=3 CUBIC=1
-output_n3_bilinear     output    NLEV=3 CUBIC=2
-output_n4_sampler      output    NLEV=4 CUBIC=1
-output_n4_bilinear     output    NLEV=4 CUBIC=2
-output_full_sampler    output    NLEV=4 FULL=1 CUBIC=1
-output_full_bilinear   output    NLEV=4 FULL=1 CUBIC=2
-output_n5_bilinear     output    NLEV=5 CUBIC=2
+reduce_y               reduce
+reduce_rgb             reduce    RGB=1
+
+# a plane of the output frame: Catmull-Rom from the sampler's own filter (Adreno) or from nine bilinear samples; n: blocks, full / n5: with the full-resolution block; 8 / 16 bits
+output_n1_sampler_8      output    NLEV=1 CUBIC=1 BITS=8
+output_n1_sampler_16     output    NLEV=1 CUBIC=1 BITS=16
+output_n1_bilinear_8     output    NLEV=1 CUBIC=2 BITS=8
+output_n1_bilinear_16    output    NLEV=1 CUBIC=2 BITS=16
+output_n2_sampler_8      output    NLEV=2 CUBIC=1 BITS=8
+output_n2_sampler_16     output    NLEV=2 CUBIC=1 BITS=16
+output_n2_bilinear_8     output    NLEV=2 CUBIC=2 BITS=8
+output_n2_bilinear_16    output    NLEV=2 CUBIC=2 BITS=16
+output_n3_sampler_8      output    NLEV=3 CUBIC=1 BITS=8
+output_n3_sampler_16     output    NLEV=3 CUBIC=1 BITS=16
+output_n3_bilinear_8     output    NLEV=3 CUBIC=2 BITS=8
+output_n3_bilinear_16    output    NLEV=3 CUBIC=2 BITS=16
+output_n4_sampler_8      output    NLEV=4 CUBIC=1 BITS=8
+output_n4_sampler_16     output    NLEV=4 CUBIC=1 BITS=16
+output_n4_bilinear_8     output    NLEV=4 CUBIC=2 BITS=8
+output_n4_bilinear_16    output    NLEV=4 CUBIC=2 BITS=16
+output_n5_sampler_8      output    NLEV=5 CUBIC=1 BITS=8
+output_n5_sampler_16     output    NLEV=5 CUBIC=1 BITS=16
+output_n5_bilinear_8     output    NLEV=5 CUBIC=2 BITS=8
+output_n5_bilinear_16    output    NLEV=5 CUBIC=2 BITS=16
+output_full_sampler_8    output    NLEV=4 FULL=1 CUBIC=1 BITS=8
+output_full_sampler_16   output    NLEV=4 FULL=1 CUBIC=1 BITS=16
+output_full_bilinear_8   output    NLEV=4 FULL=1 CUBIC=2 BITS=8
+output_full_bilinear_16  output    NLEV=4 FULL=1 CUBIC=2 BITS=16
 
 # matrix step 64 x 64 x 16 (Adreno)
 conv_partial_64        conv      M=64 STAGE=1 MODE=0 AHEAD=2
@@ -58,3 +74,4 @@ b4_conv1_16            planes    KIND=2 CI=3 CO=4 STRIDE=2
 b4_conv1_8             planes    KIND=2 CI=3 CO=2 STRIDE=2
 b4_res_8               planes    KIND=2 CI=6 CO=2 STRIDE=1 RESIDUAL=1
 b4_last                last
+b4_last_images         last      IMAGES=1

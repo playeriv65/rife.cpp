@@ -57,35 +57,69 @@ def pictures(n, h, w):
 
 
 def rgb(planes, id):
-    return frame(list(planes), id, matrix=0, full_range=1)
+    return frame(list(planes), id, full_range=1)
 
 
-def psnr(made, expected, border=0):
-    inside = np.s_[:, border : made.shape[1] - border, border : made.shape[2] - border]
-    error = np.stack(made)[inside].astype(float) - np.round(expected[inside])
-    return 10 * np.log10(255**2 / max((error**2).mean(), 1e-9))
+def psnr(made, expected, most):
+    """Of planes with codes up to `most` against planes from 0 to 1"""
+    errors = [(m.astype(float) - np.round(e.numpy() * most)).ravel() for m, e in zip(made, expected, strict=True)]
+    return 10 * np.log10(most**2 / max((np.concatenate(errors) ** 2).mean(), 1e-9))
 
 
-@pytest.mark.parametrize('h, w', [(128, 256), (101, 203)])
-def test_every_level_computes_the_network(engine, model, tmp_path, h, w):
+@pytest.fixture
+def opened(engine, model, tmp_path):
+    def open(video, **options):
+        return engine.open(model, video, gpu=engine.gpu(GPU) if GPU else 0, cache=tmp_path, **options)
+
+    return open
+
+
+@pytest.mark.parametrize('h, w, lines', [(128, 256, 0), (101, 203, 0), (240, 426, 101)])
+def test_every_level_computes_the_network(opened, model, h, w, lines):
     a, b = pictures(2, h, w)
     reference = Reference(model)
-    with engine.open(model, Video(w, h, 8, 0, 0), gpu=engine.gpu(GPU) if GPU else 0, cache=tmp_path) as network:
+    with opened(Video(w, h, 8, 0, 0, 1), network_height=lines) as network:
         for level in range(network.levels()):
             for t in (0.5, 0.2):
-                made = np.stack(network.interpolate(rgb(a, 1), rgb(b, 2), t, level))
-                expected = (
-                    reference(*(torch.from_numpy(x)[None].float() / 255 for x in (a, b)), t, level)[0].numpy() * 255
-                )
-                # the kernels still sample the padded frames: what flows in from outside is black
-                assert psnr(made, expected, 0 if h == 128 else 16) > 55, (level, t)
+                made = network.interpolate(rgb(a, 1), rgb(b, 2), t, level)
+                expected = reference.planes(*(torch.from_numpy(x) / 255 for x in (a, b)), t, level, lines, rgb=True)
+                assert psnr(made, expected, 255) > 55, (level, t)
 
 
-def test_frames_are_told_apart_by_their_numbers(engine, model, tmp_path):
+@pytest.mark.parametrize(
+    'bits, x, y, full_range, location, lines',
+    [
+        (8, 1, 1, 0, 0, 0),
+        (10, 1, 1, 0, 2, 72),
+        (12, 1, 0, 1, 1, 0),
+        (16, 0, 0, 0, 0, 72),
+        (8, 0, 0, 1, 0, 0),
+        (9, 1, 1, 1, 4, 0),
+    ],
+)
+def test_planes_of_a_video(opened, model, bits, x, y, full_range, location, lines):
+    """Y, U and V move together, whatever their size, depth and range."""
+    video = Video(203, 129, bits, x, y, 0)
+    most = 2**bits - 1
+    frames = [
+        [np.ascontiguousarray(np.round(p[: s[0] << y * (i > 0) : 1 + y * (i > 0), : s[1] << x * (i > 0) : 1 + x * (i > 0)] / 255 * most)).astype(video.dtype)
+         for i, (p, s) in enumerate(zip(picture, video.shapes(), strict=True))]
+        for picture in pictures(2, 130, 204)
+    ]  # fmt: skip
+    a, b = ([torch.from_numpy(p.astype(np.float32)) / most for p in f] for f in frames)
+    options = dict(full_range=full_range, chroma_location=location)
+    with opened(video, network_height=lines) as network:
+        for level in range(network.levels()):
+            made = network.interpolate(*(frame(f, i, **options) for i, f in enumerate(frames)), 0.3, level)
+            expected = Reference(model).planes(a, b, 0.3, level, lines, bits=bits, **options)
+            assert psnr(made, expected, most) > 52, level
+
+
+def test_frames_are_told_apart_by_their_numbers(opened):
     """In any order and from several threads at once, a pair gives the same picture as alone."""
     frames = pictures(5, 128, 256)
     pairs = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 4), (4, 0), (2, 1)]
-    with engine.open(model, Video(256, 128, 8, 0, 0), gpu=engine.gpu(GPU) if GPU else 0, cache=tmp_path) as network:
+    with opened(Video(256, 128, 8, 0, 0, 1)) as network:
         alone = [
             np.stack(network.interpolate(rgb(frames[a], 100 + 10 * i), rgb(frames[b], 101 + 10 * i)))
             for i, (a, b) in enumerate(pairs)
@@ -101,11 +135,11 @@ def test_frames_are_told_apart_by_their_numbers(engine, model, tmp_path):
     assert len({x.tobytes() for x in alone}) == len(pairs)
 
 
-def test_opens_and_closes_again_and_again(engine, model, tmp_path):
+def test_opens_and_closes_again_and_again(opened, tmp_path):
     a, b = pictures(2, 128, 128)
     made = []
     for _ in range(4):
-        with engine.open(model, Video(128, 128, 8, 0, 0), gpu=engine.gpu(GPU) if GPU else 0, cache=tmp_path) as network:
+        with opened(Video(128, 128, 8, 0, 0, 1)) as network:
             made.append(np.stack(network.interpolate(rgb(a, 1), rgb(b, 2))))
             assert 0 <= network.pick_level(0) <= network.pick_level(1e9) == network.levels() - 1
     assert all((m == made[0]).all() for m in made)

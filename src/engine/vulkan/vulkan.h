@@ -8,20 +8,23 @@
 
 #include "../engine.h"
 #include "device.h"
+#include "kernels.h"
 
-#define VK_FUNCTIONS(X)                                                                                                                                        \
-  X(DestroyDevice)                                                                                                                                             \
-  X(DeviceWaitIdle) X(GetDeviceQueue) X(CreateBuffer) X(DestroyBuffer) X(GetBufferMemoryRequirements) X(GetBufferMemoryRequirements2) X(BindBufferMemory)      \
-      X(AllocateMemory) X(FreeMemory) X(MapMemory) X(CreateImage) X(DestroyImage) X(GetImageMemoryRequirements) X(GetImageMemoryRequirements2)                 \
-          X(GetImageSubresourceLayout) X(BindImageMemory) X(CreateImageView) X(DestroyImageView) X(CreateSampler) X(DestroySampler)                            \
-              X(CreateDescriptorSetLayout) X(DestroyDescriptorSetLayout) X(CreateDescriptorPool) X(DestroyDescriptorPool) X(AllocateDescriptorSets)            \
-                  X(UpdateDescriptorSets) X(CreatePipelineLayout) X(DestroyPipelineLayout) X(CreateShaderModule) X(DestroyShaderModule)                        \
-                      X(CreateComputePipelines) X(DestroyPipeline) X(CreatePipelineCache) X(DestroyPipelineCache) X(GetPipelineCacheData) X(CreateCommandPool) \
-                          X(DestroyCommandPool) X(AllocateCommandBuffers) X(FreeCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer)                      \
-                              X(CmdPipelineBarrier) X(CmdBindPipeline) X(CmdBindDescriptorSets) X(CmdPushConstants) X(CmdDispatch) X(CmdCopyBuffer)            \
-                                  X(CmdCopyBufferToImage) X(CmdCopyImageToBuffer) X(CmdFillBuffer) X(CmdClearColorImage) X(CreateQueryPool)                    \
-                                      X(DestroyQueryPool) X(GetQueryPoolResults) X(CmdResetQueryPool) X(CmdWriteTimestamp) X(QueueSubmit) X(CreateFence)       \
-                                          X(DestroyFence) X(WaitForFences) X(ResetFences)
+#define VK_FUNCTIONS(X)                                                                                                                                     \
+  X(DestroyDevice)                                                                                                                                          \
+  X(DeviceWaitIdle)                                                                                                                                         \
+  X(GetDeviceQueue)                                                                                                                                         \
+  X(CreateBuffer)                                                                                                                                           \
+  X(DestroyBuffer) X(GetBufferMemoryRequirements) X(GetBufferMemoryRequirements2) X(BindBufferMemory) X(AllocateMemory) X(FreeMemory) X(MapMemory)          \
+      X(CreateImage) X(DestroyImage) X(GetImageMemoryRequirements) X(GetImageMemoryRequirements2) X(GetImageSubresourceLayout) X(BindImageMemory)           \
+          X(CreateImageView) X(DestroyImageView) X(CreateSampler) X(DestroySampler) X(CreateDescriptorSetLayout) X(DestroyDescriptorSetLayout)              \
+              X(CreateDescriptorPool) X(DestroyDescriptorPool) X(AllocateDescriptorSets) X(UpdateDescriptorSets) X(CreatePipelineLayout)                    \
+                  X(DestroyPipelineLayout) X(CreateShaderModule) X(DestroyShaderModule) X(CreateComputePipelines) X(DestroyPipeline) X(CreatePipelineCache) \
+                      X(DestroyPipelineCache) X(GetPipelineCacheData) X(CreateCommandPool) X(DestroyCommandPool) X(AllocateCommandBuffers)                  \
+                          X(FreeCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer) X(CmdPipelineBarrier) X(CmdBindPipeline) X(CmdBindDescriptorSets) \
+                              X(CmdPushConstants) X(CmdDispatch) X(CmdCopyBuffer) X(CmdCopyBufferToImage) X(CmdCopyImageToBuffer) X(CmdFillBuffer)          \
+                                  X(CmdClearColorImage) X(CreateQueryPool) X(DestroyQueryPool) X(GetQueryPoolResults) X(CmdResetQueryPool)                  \
+                                      X(CmdWriteTimestamp) X(QueueSubmit) X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences)
 
 struct Buf {
   VkBuffer b = VK_NULL_HANDLE;
@@ -62,7 +65,8 @@ struct Kernel {  // a line of kernels.txt with the values of its specialization 
   std::string key() const;
 };
 struct Launch {
-  std::string kernel, role;  // role: what it computes, for measurements
+  Kernel kernel;
+  std::string role;  // what it computes, for measurements
   VkPipeline pipe;
   VkPipelineLayout layout;
   VkDescriptorSet set;
@@ -77,8 +81,8 @@ class Vulkan {
  public:
   static std::vector<Engine::Gpu> gpus();  // the best one first
 
-  // `emulated`: the kernels are built with EMULATE and compute the matrix step of this description on any GPU, also Mesa's one on the CPU
-  Vulkan(int gpu, const std::string& cache, const Device* emulated = nullptr);
+  // instruments: for measurements (bench/), also what the driver offers to watch the work with
+  Vulkan(int gpu, const std::string& cache, bool instruments = false);
   ~Vulkan();
   Vulkan(const Vulkan&) = delete;
   Vulkan& operator=(const Vulkan&) = delete;
@@ -100,7 +104,9 @@ class Vulkan {
   // Coordinates in texels, clamped to the edge; CUBIC takes normalized ones; NEAREST_BORDER is zero outside
   enum SamplerKind { NEAREST, LINEAR, CUBIC, NEAREST_BORDER };
   VkSampler sampler(SamplerKind kind);
+  bool filters(VkFormat format, SamplerKind kind) const;  // whether images of this format can be sampled with LINEAR or CUBIC
 
+  void copy(VkCommandBuffer c, const Buf& from, size_t at, const Img& to) const;  // a whole image, its rows without gaps
   void upload(const Buf& b, const void* data, size_t bytes);
   void download(const Buf& b, void* data, size_t bytes);
 
@@ -118,11 +124,12 @@ class Vulkan {
   // --------------------------------------------------------------------------------------------------------- running
   void barrier(VkCommandBuffer c) const;  // everything before is visible to everything after, copies and the host included
   void record(VkCommandBuffer c, const Launch& l) const;
-  VkCommandBuffer commands();  // a new one, ready for `begin`
-  void begin(VkCommandBuffer c) const;
-  VkFence fence();  // a new one, not signalled
+  VkCommandBuffer commands();                             // a new one, ready for `begin`
+  void begin(VkCommandBuffer c, bool once = true) const;  // once: it will be recorded anew before it is submitted again
+  VkFence fence();                                        // a new one, not signalled
   VkQueryPool timestamps(uint32_t n);
-  void submit(VkCommandBuffer c, VkFence done) const;       // ends its recording; one thread at a time
+  void end(VkCommandBuffer c) const;
+  void submit(VkCommandBuffer c, VkFence done) const;       // one thread at a time
   void wait(VkFence done) const;                            // and resets it
   void run(const std::function<void(VkCommandBuffer)>& f);  // records, submits, waits
   void run(const Program& p);
@@ -130,21 +137,35 @@ class Vulkan {
   static void check(VkResult r, const std::string& what);
 
   Device d;
+  std::map<std::string, Spirv> kernels = embedded_kernels();  // by name
+  struct Pipe {
+    VkPipeline p;
+    VkPipelineLayout layout;
+    VkDescriptorSetLayout set;
+  };
+  const std::map<std::string, Pipe>& pipelines() const { return pipes_; }  // by Kernel::key
+
+  struct Instruments {
+    bool wanted = false;
+    bool cycles = false;             // kernels can read the clock of the cores
+    bool statistics = false;         // the driver's compiler can be asked for its numbers
+    bool code = false;               // set it to keep the machine code of the kernels that are compiled from then on
+    VkQueue queue = VK_NULL_HANDLE;  // runs beside the other one
+    uint32_t family = 0;
+  } instruments;
+  PFN_vkVoidFunction function(const char* name) const;  // of the device; nullptr without
+
   VkDevice dev = VK_NULL_HANDLE;
 #define X(f) PFN_vk##f f = nullptr;
   VK_FUNCTIONS(X)
 #undef X
 
  private:
-  struct Pipe {
-    VkPipeline p;
-    VkPipelineLayout layout;
-    VkDescriptorSetLayout set;
-  };
   void describe(const VkPhysicalDeviceVulkan13Properties& p13);  // fills in the matrix step and the waves
   bool has(const char* extension) const;
   void create_device();
   void destroy();
+  void add_descriptor_pool();
   Pipe build(const Kernel& kernel, const std::vector<Bind>& binds, size_t args);
   void open_cache(const std::string& folder, const uint8_t* uuid);
   int memory_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid = 0) const;
@@ -176,7 +197,7 @@ class Vulkan {
   VkFence own_done_ = VK_NULL_HANDLE;
   // To be released
   VkCommandPool pool_ = VK_NULL_HANDLE;
-  VkDescriptorPool sets_ = VK_NULL_HANDLE;
+  std::vector<VkDescriptorPool> sets_;  // the last one has room
   std::map<int, VkSampler> samplers_;
   std::vector<VkBuffer> buffers_;
   std::vector<VkImage> images_;

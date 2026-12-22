@@ -39,12 +39,13 @@ if(failed OR NOT found MATCHES "${RIFE_SLANG_VERSION}")
   message(FATAL_ERROR "${RIFE_SLANGC} is not Slang ${RIFE_SLANG_VERSION}: ${found}")
 endif()
 
-# rife_shaders(<target> [<define> ...]): the kernels of kernels.txt, compiled with the defines, as `embedded_kernels()` in the target
-function(rife_shaders target)
-  set(source ${PROJECT_SOURCE_DIR}/src/engine/shaders)
+# rife_shaders(<target> <directory> <function> [<define> ...]): the kernels that <directory>/kernels.txt names, compiled with the defines, as the result
+# of <function>, a map from their names, in the target
+function(rife_shaders target source function)
+  set(engine ${PROJECT_SOURCE_DIR}/src/engine)
   set(out ${CMAKE_CURRENT_BINARY_DIR}/${target}_shaders)
   file(MAKE_DIRECTORY ${out})
-  file(GLOB sources CONFIGURE_DEPENDS ${source}/*.slang ${source}/*.h)
+  file(GLOB sources CONFIGURE_DEPENDS ${engine}/shaders/*.slang ${engine}/shaders/*.h ${source}/*.slang)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${source}/kernels.txt)
   file(STRINGS ${source}/kernels.txt lines)
   foreach(line IN LISTS lines)
@@ -64,9 +65,10 @@ function(rife_shaders target)
     endforeach()
     add_custom_command(
       OUTPUT ${out}/${name}.h
-      COMMAND ${RIFE_SLANGC} ${source}/${file}.slang -target spirv -profile spirv_1_6 -entry main -stage compute -O0 -Wno-41012 ${defines}
+      COMMAND ${RIFE_SLANGC} ${source}/${file}.slang -target spirv -profile spirv_1_6 -entry main -stage compute -O0 -Wno-41012 -I ${engine}/shaders ${defines}
               -source-embed-style u32 -source-embed-name spirv_${name} -o ${out}/${name}.h
-      DEPENDS ${sources}
+      COMMAND ${CMAKE_COMMAND} -DFILE=${out}/${name}.h -P ${PROJECT_SOURCE_DIR}/cmake/narrow_capability.cmake
+      DEPENDS ${sources} ${PROJECT_SOURCE_DIR}/cmake/narrow_capability.cmake
       COMMENT "Kernel ${name}"
       VERBATIM)
     list(APPEND headers ${out}/${name}.h)
@@ -81,7 +83,7 @@ function(rife_shaders target)
 namespace {
 @includes@}  // namespace
 
-const std::map<std::string, Spirv>& embedded_kernels() {
+const std::map<std::string, Spirv>& @function@() {
   static const std::map<std::string, Spirv> all = {
 @entries@  };
   return all;

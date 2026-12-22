@@ -64,7 +64,7 @@ void Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int 
       std::memcpy(static_cast<char*>(out.plane[i]) + y * out.stride[i], static_cast<const char*>(from.plane[i]) + y * from.stride[i],
                   static_cast<size_t>(w) * (v.bits > 8 ? 2 : 1));
   }
-  log("frame %u %u t %.4f level %d matrix %d full %d\n", static_cast<unsigned>(a.id), static_cast<unsigned>(b.id), t, level, a.matrix, a.full_range);
+  log("frame %u %u t %.4f level %d full %d chroma %d\n", static_cast<unsigned>(a.id), static_cast<unsigned>(b.id), t, level, a.full_range, a.chroma_location);
 }
 
 double Engine::milliseconds(int level) const { return state_->ms * (level + 1) / state_->levels; }

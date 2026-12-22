@@ -1,9 +1,10 @@
 // 3x3 convolutions of 12 to 24 channels in plain fp16 arithmetic, one lane per output pixel, on plane maps (args.h). A 64-wide matrix step wants 64 output
 // channels; here every multiply-add counts. One launch computes 8 output channels (16 of a 12-channel input), so that its filter fits the
 // constant registers of the Adreno; the launches of a layer write different channels and run at the same time. KIND:
-//   ENC0   luma of the frame -> 16 channels, stride 2 (one launch)
+//   ENC0   luma picture -> 16 channels, stride 2 (one launch)
 //   ENC3   16 channels -> features: transposed 4x4 stride 2, the four pixels of a cell from the 2 x 2 taps of their parity (one launch)
 //   CONV   4 CI -> 4 CO channels (CO even), STRIDE 1 or 2, bias, leaky ReLU; RESIDUAL adds the input pixel (ResConv)
+#define CONSTANT_FILTER
 #include "common.slang"
 ARGS(PlaneArgs, 3);
 #define ENC0 0
@@ -11,7 +12,7 @@ ARGS(PlaneArgs, 3);
 #define CONV 2
 #if KIND == ENC0
 struct Filter { float4 f[9][4]; float4 b[4]; };
-BIND(0) Map x;  // the frame, zero outside
+BIND(0) Map x;  // the picture, zero outside
 #else
 #if KIND == ENC3
 struct Filter { float4 f[4][4][4][4]; float4 b; };  // [parity][tap][input group][input channel]
@@ -35,7 +36,7 @@ void main(uint3 id : SV_DispatchThreadID) {
 #if KIND == ENC0
   half4 s[4] = {half4(k.b[0]), half4(k.b[1]), half4(k.b[2]), half4(k.b[3])};
   UNROLL for (int t = 0; t < 9; ++t) {
-    const half4 v = half4(half(dot(x.SampleLevel(float2(2 * c + int2(t % 3, t / 3)) - 0.5, 0).xyz, LUMA_BGR)));
+    const half4 v = half4(half(x.SampleLevel(float2(2 * c + int2(t % 3, t / 3)) - 0.5, 0).x));
     UNROLL for (int j = 0; j < 4; ++j) s[j] = fma(v, half4(k.f[t][j]), s[j]);
   }
   UNROLL for (int j = 0; j < 2; ++j) o[uint2(j * a.opitch + c.x + 1, c.y + 1)] = pack8(lrelu(s[2 * j]), lrelu(s[2 * j + 1]));

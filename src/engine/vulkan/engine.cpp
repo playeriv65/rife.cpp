@@ -3,30 +3,25 @@
 
 #include <algorithm>
 #include <condition_variable>
-#include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <mutex>
+#include <set>
 
 #include "../../core/failure.h"
 #include "network.h"
 
 namespace {
 
-#ifdef RIFE_EMULATED
-// For tests on Mesa's Vulkan for the CPU: which matrix step the kernels write out. RIFE_STEP: 64, 16 or plain
-const Device* emulated() {
-  static Device d;
-  const char* const given = std::getenv("RIFE_STEP");
-  const std::string step = given ? given : "16";
-  d.M = d.N = step == "64" ? 64 : 16;
-  d.lanes = step == "64" ? 64 : 32;
-  d.fp32_sums = step == "16";
-  d.plain = step == "plain";
-  return &d;
+void copy_rows(char* to, ptrdiff_t to_stride, const char* from, ptrdiff_t from_stride, size_t bytes, int rows) {
+  if (to_stride == from_stride && static_cast<size_t>(to_stride) == bytes) {
+    std::memcpy(to, from, bytes * rows);
+    return;
+  }
+  for (int y = 0; y < rows; ++y) std::memcpy(to + y * to_stride, from + y * from_stride, bytes);
 }
-#else
-const Device* emulated() { return nullptr; }
-#endif
+
+constexpr uint64_t kNone = ~uint64_t{0};
 
 }  // namespace
 
@@ -39,101 +34,117 @@ struct Engine::State {
     bool busy = false;
   };
   static constexpr int kJobs = 3;
-  static constexpr uint64_t kNone = ~uint64_t{0};
+  using Turn = std::pair<uint64_t, float>;  // number of the first frame, time
 
   State(const Model& model, const rife_options& options, const rife_video& v);
-  int slot_of(const rife_frame& f, int keep, bool& is_new);
-  Job& take();
+  Job& take(Turn turn);
   void give_back(Job& job);
+  int slot_of(uint64_t id, int keep, bool& is_new);
 
-  rife_video video;
   Vulkan vk;
-  Network net;
-  std::vector<Program> encode;   // per slot
-  std::vector<Program> between;  // [level][slot of a][slot of b]
-  Program& program(int level, int a, int b) { return between[(level * Network::kSlots + a) * Network::kSlots + b]; }
+  Frames frames;
+  PackedWeights weights;
+  struct Sized {  // the network for one size of its picture
+    Size size;
+    std::unique_ptr<Network> network;
+    uint64_t encoded[Frames::kSlots];  // the frames whose features are in the slots
+  };
+  std::vector<std::unique_ptr<Sized>> networks;
+  struct Speed {
+    Sized* sized;
+    int block;
+    double alone = 0;  // ms of a call when the model was opened
+  };
+  std::vector<Speed> speeds;  // of the levels
 
   std::mutex order;  // of the submissions: the frames in the slots change with them
-  uint64_t held[Network::kSlots];
-  uint64_t used[Network::kSlots] = {};  // when, in calls
+  uint64_t held[Frames::kSlots];
+  uint64_t used[Frames::kSlots] = {};  // when, in calls
   uint64_t calls = 0;
 
   std::mutex jobs_mutex;
-  std::condition_variable job_free;
+  std::condition_variable jobs_change;
+  std::multiset<Turn> waiting;
   Job jobs[kJobs];
 
-  // Time of a level = what it took when the model was opened x how much slower than that the last calls were
   mutable std::mutex time_mutex;
-  std::vector<double> alone;
-  double load = 1;
+  double load = 1;  // how much longer than alone the last calls took: the clock of the GPU, and other programs on it
 };
 
 Engine::State::State(const Model& model, const rife_options& options, const rife_video& v)
-    : video(v), vk(options.gpu, options.cache ? options.cache : "", emulated()), net(vk, model, v.height, v.width) {
-  if (v.bits != 8 || v.subsample_x || v.subsample_y) throw Failure(RIFE_BAD_ARGUMENT, "this version takes RGB with 8 bits only");
+    : vk(options.gpu, options.cache ? options.cache : ""), frames(vk, v), weights(vk, model) {
   std::fill(std::begin(held), std::end(held), kNone);
-  for (int s = 0; s < Network::kSlots; ++s) net.encode(encode.emplace_back(), s);
-  for (const Level& l : model.levels)
-    for (int a = 0; a < Network::kSlots; ++a)
-      for (int b = 0; b < Network::kSlots; ++b) {
-        between.emplace_back();
-        if (a != b) net.interpolate(between.back(), a, b, l.block);
-      }
-  const size_t bytes = static_cast<size_t>(v.width) * v.height * 4;
+  for (const Level& l : model.levels) {
+    const Size size = picture_size(v, l.lines, options.network_height);
+    auto it = std::find_if(networks.begin(), networks.end(), [&](const auto& n) { return n->size == size; });
+    if (it == networks.end()) {
+      networks.push_back(std::unique_ptr<Sized>(new Sized{size, std::make_unique<Network>(vk, weights, frames, size), {}}));
+      it = networks.end() - 1;
+      std::fill(std::begin((*it)->encoded), std::end((*it)->encoded), kNone);
+    }
+    speeds.push_back({it->get(), l.block});
+  }
   for (Job& j : jobs) {
-    for (Buf& b : j.in) b = vk.buffer(bytes, true);
-    j.out = vk.buffer(bytes, true);
+    for (Buf& b : j.in) b = vk.buffer(frames.bytes, true);
+    j.out = vk.buffer(frames.words * 4, true);
     j.commands = vk.commands(), j.done = vk.fence(), j.times = vk.timestamps(2);
   }
-  vk.save_cache();
 }
 
 // The slot that holds the frame, or the one that was not needed for the longest time
-int Engine::State::slot_of(const rife_frame& f, int keep, bool& is_new) {
+int Engine::State::slot_of(uint64_t id, int keep, bool& is_new) {
   int slot = -1;
-  for (int s = 0; s < Network::kSlots; ++s)
-    if (held[s] == f.id) slot = s;
+  for (int s = 0; s < Frames::kSlots; ++s)
+    if (held[s] == id) slot = s;
   is_new = slot < 0;
-  for (int s = 0; is_new && s < Network::kSlots; ++s)
+  for (int s = 0; is_new && s < Frames::kSlots; ++s)
     if (s != keep && (slot < 0 || used[s] < used[slot])) slot = s;
-  held[slot] = f.id, used[slot] = calls;
+  held[slot] = id, used[slot] = calls;
   return slot;
 }
 
-Engine::State::Job& Engine::State::take() {
+// Waits for a free job. Of the calls that wait, the one for the earliest frame goes first: the threads of a player come in any order, and out of order the
+// frames would be copied and encoded again and again
+Engine::State::Job& Engine::State::take(Turn turn) {
   std::unique_lock<std::mutex> lock(jobs_mutex);
+  const auto me = waiting.insert(turn);
   Job* job = nullptr;
-  job_free.wait(lock, [&] {
+  jobs_change.wait(lock, [&] {
+    if (me != waiting.begin()) return false;
     for (Job& j : jobs)
       if (!j.busy) job = &j;
     return job != nullptr;
   });
+  waiting.erase(me);
   job->busy = true;
+  jobs_change.notify_all();
   return *job;
 }
 
 void Engine::State::give_back(Job& job) {
   const std::lock_guard<std::mutex> lock(jobs_mutex);
   job.busy = false;
-  job_free.notify_one();
+  jobs_change.notify_all();
 }
 
 Engine::Engine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State(model, options, video)) {
-  // Every level once to wake the GPU up, then to measure it
+  // Every level twice: the first time compiles its kernels and wakes the GPU up, the second one measures it
   State& s = *state_;
-  std::vector<uint8_t> grey(static_cast<size_t>(video.width) * video.height, 128), out(grey.size());
+  std::vector<char> grey(s.frames.bytes, 64), out(s.frames.bytes);
   rife_frame a{}, b{};
   rife_output o{};
-  for (int i = 0; i < 3; ++i) a.plane[i] = b.plane[i] = grey.data(), o.plane[i] = out.data(), a.stride[i] = b.stride[i] = o.stride[i] = video.width;
-  s.alone.assign(model.levels.size(), 0);
+  for (int i = 0; i < 3; ++i) {
+    a.plane[i] = b.plane[i] = grey.data(), o.plane[i] = out.data();
+    a.stride[i] = b.stride[i] = o.stride[i] = static_cast<ptrdiff_t>(s.frames.plane[i].size.w) * s.frames.plane[i].bytes;
+  }
+  uint64_t id = kNone;
   for (int run = 0; run < 2; ++run)
-    for (int l = 0; l < static_cast<int>(model.levels.size()); ++l) {
-      a.id = State::kNone - 1 - 2 * run, b.id = a.id - 1;
-      s.load = 1, s.alone[l] = 0;
+    for (int l = 0; l < static_cast<int>(s.speeds.size()); ++l) {
+      a.id = --id, b.id = --id;
+      s.speeds[l].alone = 0;
       interpolate(a, b, 0.5f, l, o);
     }
-  s.load = 1;
-  std::fill(std::begin(s.held), std::end(s.held), State::kNone);
+  s.vk.save_cache();
 }
 
 Engine::~Engine() = default;
@@ -141,14 +152,13 @@ Engine::~Engine() = default;
 void Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out) {
   State& s = *state_;
   const Vulkan& vk = s.vk;
-  State::Job& job = s.take();
+  State::Job& job = s.take({a.id, t});
   struct GiveBack {
     State& s;
     State::Job& job;
     ~GiveBack() { s.give_back(job); }
   } const give_back{s, job};
-  const int w = s.video.width, h = s.video.height;
-  const VkBufferImageCopy all = {0, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1}};
+  State::Speed& speed = s.speeds[level];
   {
     const std::lock_guard<std::mutex> lock(s.order);
     ++s.calls;
@@ -158,30 +168,37 @@ void Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int 
     vk.CmdResetQueryPool(c, job.times, 0, 2);
     vk.CmdWriteTimestamp(c, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, job.times, 0);
     int slots[2] = {-1, -1};
-    const rife_frame* const frames[2] = {&a, &b};
+    const rife_frame* const pair[2] = {&a, &b};
     // the one that is kept first, so that the other one does not push it out
     const int first = std::find(std::begin(s.held), std::end(s.held), b.id) != std::end(s.held) ? 1 : 0;
     for (const int i : {first, 1 - first}) {
+      const rife_frame& f = *pair[i];
       bool is_new = false;
-      slots[i] = s.slot_of(*frames[i], slots[1 - i], is_new);
-      if (!is_new) continue;
-      uint8_t* to = reinterpret_cast<uint8_t*>(job.in[i].host);
-      for (int y = 0; y < h; ++y) {
-        const auto row = [&](int p) { return static_cast<const uint8_t*>(frames[i]->plane[p]) + y * frames[i]->stride[p]; };
-        const uint8_t *red = row(0), *green = row(1), *blue = row(2);
-        for (int x = 0; x < w; ++x, to += 4) to[0] = blue[x], to[1] = green[x], to[2] = red[x], to[3] = 0;
+      const int slot = slots[i] = s.slot_of(f.id, slots[1 - i], is_new);
+      if (is_new) {
+        size_t at = 0;
+        for (int p = 0; p < 3; ++p) {
+          const Frames::Plane& plane = s.frames.plane[p];
+          const size_t row = static_cast<size_t>(plane.size.w) * plane.bytes;
+          copy_rows(job.in[i].host + at, static_cast<ptrdiff_t>(row), static_cast<const char*>(f.plane[p]), f.stride[p], row, plane.size.h);
+          vk.copy(c, job.in[i], at, s.frames.image[slot][p]);
+          at += row * plane.size.h;
+        }
+        vk.barrier(c);
+        for (const auto& n : s.networks) n->encoded[slot] = kNone;
       }
-      vk.CmdCopyBufferToImage(c, job.in[i].b, s.net.frame[slots[i]].i, VK_IMAGE_LAYOUT_GENERAL, 1, &all);
-      vk.barrier(c);
-      for (const Launch& l : s.encode[slots[i]]) vk.record(c, l);
+      if (speed.sized->encoded[slot] != f.id) {
+        for (const Launch& l : speed.sized->network->encode(slot, f.full_range != 0)) vk.record(c, l);
+        speed.sized->encoded[slot] = f.id;
+      }
     }
-    Program& p = s.program(level, slots[0], slots[1]);
-    Network::set_time(p, t);
-    for (const Launch& l : p) vk.record(c, l);
+    for (const Launch& l : speed.sized->network->interpolate(slots[0], slots[1], t, speed.block, a.chroma_location)) vk.record(c, l);
     vk.barrier(c);
-    vk.CmdCopyImageToBuffer(c, s.net.output.i, VK_IMAGE_LAYOUT_GENERAL, job.out.b, 1, &all);
+    const VkBufferCopy all = {0, 0, s.frames.words * 4};
+    vk.CmdCopyBuffer(c, s.frames.output.b, job.out.b, 1, &all);
     vk.barrier(c);
     vk.CmdWriteTimestamp(c, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, job.times, 1);
+    vk.end(c);
     vk.submit(c, job.done);
   }
   vk.wait(job.done);
@@ -190,20 +207,19 @@ void Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int 
   {
     const double ms = static_cast<double>(ticks[1] - ticks[0]) * vk.d.tick_ns / 1e6;
     const std::lock_guard<std::mutex> lock(s.time_mutex);
-    if (s.alone[level] == 0) s.alone[level] = ms;
-    s.load += 0.1 * (ms / s.alone[level] - s.load);
+    if (speed.alone == 0) speed.alone = ms;
+    s.load += 0.1 * (ms / speed.alone - s.load);
   }
-  const uint8_t* from = reinterpret_cast<const uint8_t*>(job.out.host);
-  for (int y = 0; y < h; ++y) {
-    const auto row = [&](int p) { return static_cast<uint8_t*>(out.plane[p]) + y * out.stride[p]; };
-    uint8_t *red = row(0), *green = row(1), *blue = row(2);
-    for (int x = 0; x < w; ++x, from += 4) blue[x] = from[0], green[x] = from[1], red[x] = from[2];
+  for (int p = 0; p < 3; ++p) {
+    const Frames::Plane& plane = s.frames.plane[p];
+    copy_rows(static_cast<char*>(out.plane[p]), out.stride[p], job.out.host + static_cast<size_t>(plane.at) * 4, static_cast<ptrdiff_t>(plane.row_words) * 4,
+              static_cast<size_t>(plane.size.w) * plane.bytes, plane.size.h);
   }
 }
 
 double Engine::milliseconds(int level) const {
   const std::lock_guard<std::mutex> lock(state_->time_mutex);
-  return state_->alone[level] * state_->load;
+  return state_->speeds[level].alone * state_->load;
 }
 
 std::vector<Engine::Gpu> Engine::gpus() { return Vulkan::gpus(); }

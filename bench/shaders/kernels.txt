@@ -1,0 +1,19 @@
+# Kernels of the measuring programs, format of src/engine/shaders/kernels.txt
+probe_empty            probe     PROBE=0
+probe_read             probe     PROBE=1
+probe_write            probe     PROBE=2
+probe_copy             probe     PROBE=3
+probe_sample           probe     PROBE=4
+probe_stride           probe     PROBE=5
+probe_mad16_64         probe     PROBE=10 LOCAL=64
+probe_mad16_128        probe     PROBE=10 LOCAL=128
+probe_mad16_256        probe     PROBE=10 LOCAL=256
+probe_mad32_256        probe     PROBE=11
+probe_shared           probe     PROBE=12
+clock                  clock
+probe_mm_64            probe     PROBE=20 M=64 LOCAL=64
+probe_mm_16            probe     PROBE=20 M=16 LOCAL=32
+probe_mm_b_64          probe     PROBE=21 M=64 LOCAL=64
+probe_mm_b_16          probe     PROBE=21 M=16 LOCAL=32
+probe_mm_ab_64         probe     PROBE=22 M=64 LOCAL=64
+probe_mm_ab_16         probe     PROBE=22 M=16 LOCAL=32
