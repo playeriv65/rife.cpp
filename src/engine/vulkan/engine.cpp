@@ -80,10 +80,10 @@ struct Engine::State {
 };
 
 Engine::State::State(const Model& model, const rife_options& options, const rife_video& v)
-    : vk(options.gpu, options.cache ? options.cache : ""), frames(vk, v), weights(vk, model) {
+    : vk(options.gpu, options.cache ? options.cache : ""), frames(vk, v, model.filter), weights(vk, model) {
   std::fill(std::begin(held), std::end(held), kNone);
   for (const Level& l : model.levels) {
-    const Size size = picture_size(v, l.lines, options.network_height);
+    const Size size = picture_size(v, l.lines, options.network_height, model.padding());
     auto it = std::find_if(networks.begin(), networks.end(), [&](const auto& n) { return n->size == size; });
     if (it == networks.end()) {
       networks.push_back(std::unique_ptr<Sized>(new Sized{size, nullptr}));
@@ -136,7 +136,8 @@ void Engine::State::give_back(Job& job) {
 
 Engine::Engine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State(model, options, video)) {
   if (!options.realtime) return;
-  // Every level twice: the first time compiles its kernels and wakes the GPU up, the second one measures it
+  // Every level three times: a time between the frames and the middle, which may take different kernels (Network::corrects), are compiled and wake the GPU
+  // up; the last one measures it
   State& s = *state_;
   std::vector<char> grey(s.frames.bytes, 64), out(s.frames.bytes);
   rife_frame a{}, b{};
@@ -146,11 +147,11 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
     a.stride[i] = b.stride[i] = o.stride[i] = static_cast<ptrdiff_t>(s.frames.plane[i].size.w) * s.frames.plane[i].bytes;
   }
   uint64_t id = kNone;
-  for (int run = 0; run < 2; ++run)
+  for (const float t : {0.25f, 0.5f, 0.5f})
     for (int l = 0; l < static_cast<int>(s.speeds.size()); ++l) {
       a.id = --id, b.id = --id;
       s.speeds[l].alone = 0;
-      interpolate(a, b, 0.5f, l, o);
+      interpolate(a, b, t, l, o);
     }
 }
 
@@ -190,10 +191,11 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
           const Frames::Plane& plane = s.frames.plane[p];
           const size_t row = static_cast<size_t>(plane.size.w) * plane.bytes;
           copy_rows(job.in[i].host + at, static_cast<ptrdiff_t>(row), static_cast<const char*>(f.plane[p]), f.stride[p], row, plane.size.h);
-          vk.copy(c, job.in[i], at, s.frames.image[slot][p]);
+          vk.copy(c, job.in[i], at, s.frames.slot[slot].plane[p]);
           at += row * plane.size.h;
         }
         vk.barrier(c);
+        for (const Launch& l : s.frames.prepare(slot)) vk.record(c, l);
         for (const auto& n : s.networks) n->encoded[slot] = kNone;
       }
       if (speed.sized->encoded[slot] != f.id) {

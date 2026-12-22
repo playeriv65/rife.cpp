@@ -92,16 +92,17 @@ int find_gpu(const std::string& text) {
 
 class Bench {
  public:
-  Bench(Vulkan& vulkan, const Model& model, const Clip& c) : vk(vulkan), clip(c), frames(vulkan, c.video), weights(vulkan, model), clock(vulkan) {
-    net = std::make_unique<Network>(vk, weights, frames, picture_size(c.video, c.lines, 0));
+  Bench(Vulkan& vulkan, const Model& model, const Clip& c) : vk(vulkan), clip(c), frames(vulkan, c.video, model.filter), weights(vulkan, model), clock(vulkan) {
+    net = std::make_unique<Network>(vk, weights, frames, picture_size(c.video, c.lines, 0, model.padding()));
     const Buf host = vk.buffer(frames.bytes, true);
     for (int i = 0; i < 2; ++i) {
       std::memcpy(host.host, c.frames[i].data(), c.frames[i].size());
       vk.run([&](VkCommandBuffer b) {
         size_t at = 0;
         for (int p = 0; p < 3; ++p)
-          vk.copy(b, host, at, frames.image[i][p]), at += static_cast<size_t>(frames.plane[p].size.w) * frames.plane[p].size.h * frames.plane[p].bytes;
+          vk.copy(b, host, at, frames.slot[i].plane[p]), at += static_cast<size_t>(frames.plane[p].size.w) * frames.plane[p].size.h * frames.plane[p].bytes;
       });
+      vk.run(frames.prepare(i));
     }
     vk.run(net->encode(0, false));
   }
@@ -320,9 +321,8 @@ class Bench {
 
  private:
   Program new_frame_and_output(int last) {
-    Program p = net->encode(1, false);
-    const Program q = net->interpolate(0, 1, clip.time, last, 0);
-    p.insert(p.end(), q.begin(), q.end());
+    Program p = frames.prepare(1);
+    for (const Program& q : {net->encode(1, false), net->interpolate(0, 1, clip.time, last, 0)}) p.insert(p.end(), q.begin(), q.end());
     return p;
   }
   // What an output frame costs the CPU: its commands are recorded anew for every time and exit
@@ -341,7 +341,7 @@ class Bench {
 
   Vulkan& vk;
   const Clip& clip;
-  const Frames frames;
+  Frames frames;
   PackedWeights weights;
   Clock clock;
   std::unique_ptr<Network> net;
@@ -358,7 +358,7 @@ int run(const Options& o) {
               d.name.c_str(), d.driver.c_str(), d.M, d.N, d.plain ? ", not used" : "", d.lanes, static_cast<double>(d.chip_memory) / 1e6,
               d.cubic ? "true" : "false");
   std::printf("\"frame\": \"%dx%d\", \"bits\": %d, \"network_lines\": %d, %s}\n", clip.video.width, clip.video.height, clip.video.bits,
-              picture_size(clip.video, clip.lines, 0).h, temperatures().c_str());
+              picture_size(clip.video, clip.lines, 0, model.padding()).h, temperatures().c_str());
   std::fflush(stdout);
   Bench bench(vk, model, clip);
   bench.check();

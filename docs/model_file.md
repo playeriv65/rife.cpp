@@ -10,12 +10,12 @@
 | `rife.date` | string | of the weights, `2026-12-22` |
 | `rife.unfinished` | uint32 | 1: weights that are still in training |
 | `rife.input_channels` | uint32 | what the network sees of a picture: 1 (luma) or 3 (R, G, B) |
-| `rife.output_filter` | string | `catmull_rom` or `bilinear`: how the output samples the two frames |
+| `rife.output_filter` | string | how the output samples the two frames: `bspline9` (cubic B-spline through the pixels, their prefilter cut to 9 taps), `catmull_rom` or `bilinear` |
 | `rife.block.scale` | [uint32] | per block: it works on a grid of 1 / scale |
 | `rife.block.entry`, `rife.block.width` | [uint32] | per block: channels after its first convolution and from the second one on |
 | `rife.block.resconvs` | [uint32] | per block: number of ResConvs |
 | `rife.dilation` | [uint32] | of all ResConvs, block after block |
-| `rife.level.lines`, `rife.level.block` | [uint32] | the speeds of the model, fastest first: most pixels on the shorter side of the network's picture (0: all) and the last block that runs |
+| `rife.level.lines`, `rife.level.block` | [uint32] | the speeds of the model, fastest first: most lines of the network's picture (on its shorter side; 0: all; width and height are rounded up to multiples of 4 times the largest scale) and the last block that runs |
 
 Tensors are fp16, `[outputs, inputs, height, width]`, transposed convolutions `[inputs, outputs, 4, 4]` as in PyTorch, each with `.weight` and `.bias`. The set must be complete, without further ones.
 
