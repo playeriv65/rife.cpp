@@ -17,8 +17,9 @@ struct Size {
   bool operator==(const Size& o) const { return h == o.h && w == o.w; }
 };
 
-// Of the network's picture: the frame, reduced if its shorter side has more pixels than the level or the caller wants (0: no limit)
-Size picture_size(const rife_video& v, int level_lines, int limit);
+// Of the network's picture: that of the frame, or less if its shorter side has more pixels than the level or the caller wants (0: no limit), and then the next
+// multiples of `multiple`. The frame fills it: its width and height may be scaled a little differently
+Size picture_size(const rife_video& v, int level_lines, int limit, int multiple);
 
 // The weights on the GPU, in the order of its kernels. Networks for several sizes share them
 class PackedWeights {
@@ -38,7 +39,8 @@ class PackedWeights {
   std::map<std::string, Buf> buffers_;
 };
 
-// The frames that are kept on the GPU, and the output frame. All have three planes: Y, U, V or R, G, B
+// The frames that are kept on the GPU, and the output frame. All have three planes: Y, U, V or R, G, B. What is computed from a frame alone, whatever the size
+// of the network's picture, is here too
 class Frames {
  public:
   static constexpr int kSlots = 3;
@@ -48,22 +50,35 @@ class Frames {
     int bytes;          // per sample
     int row_words, at;  // in the output: 32-bit words per row, first word
   };
-  Frames(Vulkan& vk, const rife_video& video);
+  Frames(Vulkan& vk, const rife_video& video, Model::Filter filter);
+  Program prepare(int s);  // the frame in slot `s` is new: what is made of it
 
   const rife_video video;
+  const Model::Filter filter;  // of the output
   Plane plane[3];
   size_t words;  // of the output
   size_t bytes;  // of a frame in the host's memory, planes and rows without gaps
-  Img image[kSlots][3];
+  struct Slot {
+    Img plane[3], coefficients[3];  // args.h; the latter for a B-spline
+    Img luma[3];                    // at 1 / 1, 1 / 2, 1 / 4 of the size
+    Buf luma_memory[3], coefficients_memory[3];
+  } slot[kSlots];
   Buf output;
+  // The correction of the flow (correct.slang) at these three resolutions, and the flow before the last step, at 1 / 2
+  Img correction[3], flow;
+  Buf correction_memory[3], flow_memory;
   float gain, codes;  // args.h
   bool cubic;         // the sampler has the output's filter for these images
+
+ private:
+  Vulkan& vk_;
+  Program prepared_[kSlots];
 };
 
 // The network for one size of its picture
 class Network {
  public:
-  Network(Vulkan& vk, PackedWeights& weights, const Frames& frames, Size picture);
+  Network(Vulkan& vk, PackedWeights& weights, const Frames& frames, Size picture);  // of picture_size
 
   // Launches are prepared once per slot, pair, exit and colour property: a new time needs no new pipeline, buffer or descriptor set.
   // The frame in `slot` is new: its luma picture and features
@@ -96,11 +111,13 @@ class Network {
   };
   struct Pair {
     int i, j, chroma_location;
+    bool corrected;
   };
   using ConvArgs = kernel_arguments::ConvArgs;
+  using FlowArgs = kernel_arguments::FlowArgs;
 
   void ask_places();
-  bool packed() const;
+  bool corrects(float t) const;
   const Program& part(const std::string& key, const std::function<void(Program&)>& make);
   Bind tex(const Img& i, Vulkan::SamplerKind kind = Vulkan::LINEAR) { return Bind(i, vk.sampler(kind)); }
   ConvMap conv_map(int hh, int ww, int channels, int margin, bool parity, size_t* chip);
@@ -116,15 +133,16 @@ class Network {
   void conv(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
             const std::vector<int>& off, int k = 0, int next_dilation = 1);
   void coarse_block(Program& p, int k, bool last, Pair pair);
-  void full_resolution_block(Program& p, int k, Pair pair);  // with the output frame
+  void full_resolution_block(Program& p, int k, Pair pair);
   void full_resolution_matrix(Program& p, int k, Pair pair);
-  void output(Program& p, int last, Pair pair, int y0 = 0, int rows = 0);
+  std::vector<int> flow_sources(int last, bool stored, const std::vector<int>& steps, std::vector<Bind>& binds, FlowArgs& a);
+  void correct(Program& p, int last, Pair pair);
+  void output(Program& p, int last, Pair pair);
 
   Vulkan& vk;
   PackedWeights& weights;
   const Frames& frames;
-  const Size net;  // of the picture
-  int H, W;        // the picture with its padding
+  const int H, W;  // of the picture
   std::vector<int> scales;
   std::map<std::string, Program> parts;
   std::map<std::string, ConvMap> maps;
@@ -132,8 +150,6 @@ class Network {
   Img flow[kMaxBlocks], mask[kMaxBlocks], g[kMaxBlocks][2];
   PlaneMap half[2], quarter[2];  // 16 channels at 1/2, 24 at 1/4 resolution
   Buf level[kMaxBlocks];         // the memory of flow, g and mask of a block
-  Img full[2];                   // on chip: flow and mask of the full-resolution block for 4 x full_rows rows
-  int full_rows = 0;             // rows of cells
   Buf sums;
   Tilings tilings;
 };

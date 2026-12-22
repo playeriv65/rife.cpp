@@ -141,9 +141,11 @@ Model::Model(const std::string& path) try : file_(read_file(path)) {
   if (v.number("rife.version") != 1) throw std::runtime_error("it was made for another version of rife.cpp");
   name = v.string("general.name"), description = v.string("general.description"), license = v.string("general.license"), date = v.string("rife.date");
   unfinished = v.number("rife.unfinished");
-  const std::string& filter = v.string("rife.output_filter");
-  if (filter != "catmull_rom" && filter != "bilinear") throw std::runtime_error("unknown rife.output_filter " + filter);
-  cubic = filter == "catmull_rom";
+  static const std::map<std::string, Filter> filters = {{"bilinear", BILINEAR}, {"catmull_rom", CATMULL_ROM}, {"bspline9", BSPLINE}};
+  const std::string& output_filter = v.string("rife.output_filter");
+  const auto known = filters.find(output_filter);
+  if (known == filters.end()) throw std::runtime_error("unknown rife.output_filter " + output_filter);
+  filter = known->second;
 
   const std::vector<int>&scale = v.list("rife.block.scale"), &entry = v.list("rife.block.entry"), &width = v.list("rife.block.width"),
         &res = v.list("rife.block.resconvs"), &dilation = v.list("rife.dilation");

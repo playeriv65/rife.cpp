@@ -103,6 +103,7 @@ def main():
     recipe, expected = training_network(state, recipe)
     arch = {k: v for k, v in recipe['arch'].items() if k not in ('widths', 'teacher_width')}
     dilations = arch.pop('dilations', None)
+    output_filter = arch.pop('output_kernel', 'catmull_rom')
     if arch != {'luma_input': True}:
         raise ValueError(f'the model file has no field for {arch}')
 
@@ -114,7 +115,8 @@ def main():
         name,
         scales,
         dilations,
-        levels=LEVELS,
+        output_filter,
+        LEVELS,
         date=a.date,
         unfinished=run,
         description=note,
@@ -122,7 +124,7 @@ def main():
     )
     ours = Reference(part)
     first, second = pictures()
-    made = [ours(first, second, t, level=i) for t in TIMES for i in range(len(LEVELS))]
+    made = [ours(first, second, t, level=i, correct=False) for t in TIMES for i in range(len(LEVELS))]
     worst = max((x - y).abs().max().item() for x, y in zip(made, expected, strict=True))
     if worst > LIMIT:
         part.unlink()

@@ -29,9 +29,9 @@ def engine(request):
     return Library(built('rife_shared' if GPU else 'rife_emulated'))
 
 
-@pytest.fixture(scope='module')
-def model(tmp_path_factory):
-    """The architecture of 4.25.lite, untrained, with fewer and dilated ResConvs"""
+@pytest.fixture(scope='module', params=['bspline9', 'catmull_rom', 'bilinear'])
+def model(request, tmp_path_factory):
+    """The architecture of 4.25.lite, untrained, with fewer and dilated ResConvs, and a filter of the output"""
     path = tmp_path_factory.mktemp('model') / 'net.gguf'
     state = random_state((192, 128, 96, 64, 24), 3)
     write(
@@ -40,6 +40,7 @@ def model(tmp_path_factory):
         'untrained',
         [32, 16, 8, 4, 1],
         [[1, 2, 3]] * 4 + [[1, 1, 1]],
+        request.param,
         levels=[(0, 2), (0, 3), (0, 4)],
         **ABOUT,
     )
@@ -74,7 +75,7 @@ def opened(engine, model, tmp_path):
     return open
 
 
-@pytest.mark.parametrize('h, w, lines', [(128, 256, 0), (101, 203, 0), (240, 426, 101)])
+@pytest.mark.parametrize('h, w, lines', [(128, 256, 0), (101, 203, 0), (240, 426, 101), (513, 300, 120)])
 def test_every_level_computes_the_network(opened, model, h, w, lines):
     a, b = pictures(2, h, w)
     reference = Reference(model)
@@ -87,31 +88,32 @@ def test_every_level_computes_the_network(opened, model, h, w, lines):
 
 
 @pytest.mark.parametrize(
-    'bits, x, y, full_range, location, lines',
+    'bits, x, y, full_range, location, lines, t',
     [
-        (8, 1, 1, 0, 0, 0),
-        (10, 1, 1, 0, 2, 72),
-        (12, 1, 0, 1, 1, 0),
-        (16, 0, 0, 0, 0, 72),
-        (8, 0, 0, 1, 0, 0),
-        (9, 1, 1, 1, 4, 0),
+        (8, 1, 1, 0, 0, 0, 0.5),
+        (10, 1, 1, 0, 2, 120, 0.3),
+        (12, 1, 0, 1, 1, 0, 0.5),
+        (16, 0, 0, 0, 0, 120, 0.5),
+        (8, 0, 0, 1, 0, 0, 0.3),
+        (9, 1, 1, 1, 4, 0, 0.5),
     ],
 )
-def test_planes_of_a_video(opened, model, bits, x, y, full_range, location, lines):
+def test_planes_of_a_video(opened, model, bits, x, y, full_range, location, lines, t):
     """Y, U and V move together, whatever their size, depth and range."""
-    video = Video(203, 129, bits, x, y, 0)
+    h, w = (257, 407) if lines else (129, 203)
+    video = Video(w, h, bits, x, y, 0)
     most = 2**bits - 1
     frames = [
         [np.ascontiguousarray(np.round(p[: s[0] << y * (i > 0) : 1 + y * (i > 0), : s[1] << x * (i > 0) : 1 + x * (i > 0)] / 255 * most)).astype(video.dtype)
          for i, (p, s) in enumerate(zip(picture, video.shapes(), strict=True))]
-        for picture in pictures(2, 130, 204)
+        for picture in pictures(2, h + 1, w + 1)
     ]  # fmt: skip
     a, b = ([torch.from_numpy(p.astype(np.float32)) / most for p in f] for f in frames)
     options = dict(full_range=full_range, chroma_location=location)
     with opened(video, network_height=lines) as network:
         for level in range(network.levels()):
-            made = network.interpolate(*(frame(f, i, **options) for i, f in enumerate(frames)), 0.3, level)
-            expected = Reference(model).planes(a, b, 0.3, level, lines, bits=bits, **options)
+            made = network.interpolate(*(frame(f, i, **options) for i, f in enumerate(frames)), t, level)
+            expected = Reference(model).planes(a, b, t, level, lines, bits=bits, **options)
             assert psnr(made, expected, most) > 52, level
 
 

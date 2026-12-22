@@ -2,7 +2,6 @@
 //
 // EXACT: filtered samples computed from single texels in fp32 instead of the sampler's (8 fraction bits); tells filter error from mistakes.
 // EMULATE: the matrix step written out per lane, for GPUs without it (tests on the server). Implies EXACT.
-// CUBIC: how a Catmull-Rom sample is made: SAMPLER (its filter, Adreno), BILINEAR (9 bilinear samples), TEXELS (16)
 #include "args.h"
 #ifdef EMULATE
 #define EXACT
@@ -16,7 +15,7 @@
 #define UNROLL [loop]  // lavapipe compiles loops in seconds and unrolled kernels in minutes
 #else
 #define ARGS(T, slot) [[vk::push_constant]] ConstantBuffer<T, ScalarDataLayout> a
-#ifdef CONSTANT_FILTER  // set by kernels whose filter must land in constant registers: every index known, no loop left for the driver
+#ifdef CONSTANT_FILTER  // set by kernels whose filter or arrays must land in registers: every index known, no loop left for the driver
 #define UNROLL [ForceUnroll]
 #else
 #define UNROLL [unroll]

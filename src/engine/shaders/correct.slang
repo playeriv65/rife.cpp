@@ -1,0 +1,70 @@
+// The network's flow made to fit the two frames better: one step of least squares (Lucas and Kanade) at 1 / 4, 1 / 2 or full resolution. Both frames are sampled
+// where the flow points; for every 4 x 4 pixels of this resolution, in a window of 8 x 8, the step looks for the u that makes the first one at + 2 t u
+// and the second one at - 2 (1 - t) u equal, up to a constant: a change of brightness is no motion. flow.slang adds u to the flow.
+//
+// A group has 15 x 7 windows. Three phases, with group memory in between: the samples of all its pixels, sums over 4 x 4 pixels, and the 2 x 2 systems.
+#define CONSTANT_FILTER
+#include "common.slang"
+ARGS(CorrectArgs, 11);
+#define FLOW_AT 4
+#include "flow.slang"
+[[vk::constant_id(3)]] const int STORE = 0;  // 1: keep the flow of this resolution without the full-resolution block's
+BIND(0) Map I0;                               // luma of the frames at this resolution
+BIND(1) Map I1;
+BIND(2) RWStructuredBuffer<uint> u;           // the memory of the correction: a pair of fp16
+BIND(3) RWStructuredBuffer<uint2> stored;     // and of the sum
+
+static const int LANES = 128;
+static const int BX = 16, BY = 8, NX = BX - 1, NY = BY - 1;  // sums and windows of a group
+static const int TX = 4 * BX + 2, TY = 4 * BY + 2;           // pixels: those of the sums, and one more on every side for the differences
+
+groupshared half2 seen[TX * TY];  // of both frames: their mean at time t, less 0.5, and their difference
+groupshared float sums[BX * BY][8];
+
+[shader("compute")]
+[numthreads(LANES, 1, 1)]
+void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
+  const int2 corner = 4 * int2(group.xy) * int2(NX, NY);  // the first pixel that belongs to this group
+  const float t = a.flow.t;
+  [loop] for (int i = int(index); i < TX * TY; i += LANES) {
+    const int2 l = int2(i % TX, i / TX) - 3, p = corner + l, c = clamp(p, int2(0), int2(a.w, a.h) - 1);
+    const float2 at = (float2(c) + 0.5) * a.s;
+    const float4 d = fine_flow(at), f = corrected(at, coarse_flow(at) + d);
+    if (STORE == 1 && all(l >= 0) && l.x < 4 * NX && l.y < 4 * NY && all(p == c)) {
+      const half4 sum = half4(f - d);
+      stored[c.y * a.sum_pitch + c.x] = uint2(bit_cast<uint>(sum.xy), bit_cast<uint>(sum.zw));
+    }
+    const float first = bilinear(I0, (at + f.xy) / a.s).x * a.gain, second = bilinear(I1, (at + f.zw) / a.s).x * a.gain;
+    seen[i] = half2(float2(t * first + (1.0 - t) * second - 0.5, first - second));
+  }
+  GroupMemoryBarrierWithGroupSync();
+  {
+    const int2 b = int2(int(index) % BX, int(index) / BX);
+    half2 v[6][6];
+    UNROLL for (int y = 0; y < 6; ++y)
+      UNROLL for (int x = 0; x < 6; ++x) v[y][x] = seen[(4 * b.y + y) * TX + 4 * b.x + x];
+    float g[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    UNROLL for (int y = 1; y < 5; ++y)
+      UNROLL for (int x = 1; x < 5; ++x) {
+        const float gx = float(v[y][x + 1].x - v[y][x - 1].x), gy = float(v[y + 1][x].x - v[y - 1][x].x), r = float(v[y][x].y);
+        g[0] += gx;
+        g[1] += gy;
+        g[2] += r;
+        g[3] = fma(gx, gx, g[3]);
+        g[4] = fma(gx, gy, g[4]);
+        g[5] = fma(gy, gy, g[5]);
+        g[6] = fma(gx, r, g[6]);
+        g[7] = fma(gy, r, g[7]);
+      }
+    UNROLL for (int k = 0; k < 8; ++k) sums[index][k] = g[k];
+  }
+  GroupMemoryBarrierWithGroupSync();
+  const int2 n = int2(int(index) % NX, int(index) / NX), to = corner / 4 + n;
+  if (n.y >= NY || 4 * to.x >= a.w || 4 * to.y >= a.h) return;
+  const int b = n.y * BX + n.x;
+  float m[8];
+  UNROLL for (int k = 0; k < 8; ++k) m[k] = (sums[b][k] + sums[b + 1][k] + sums[b + BX][k] + sums[b + BX + 1][k]) * (1.0 / 64.0);
+  const float xx = m[3] - m[0] * m[0] + a.flow.damping, xy = m[4] - m[0] * m[1], yy = m[5] - m[1] * m[1] + a.flow.damping, xr = m[6] - m[0] * m[2], yr = m[7] - m[1] * m[2];
+  const float2 v = float2(xy * yr - yy * xr, xy * xr - xx * yr) / (xx * yy - xy * xy);
+  u[to.y * a.pitch + to.x] = bit_cast<uint>(half2(v * (a.s * min(a.flow.limit / max(length(v), 1e-6), 1.0))));
+}
