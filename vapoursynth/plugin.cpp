@@ -7,9 +7,13 @@
 #include <chrono>
 #include <climits>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -19,6 +23,7 @@
 #include "../src/core/compare.h"
 #include "../src/core/model.h"
 #include "../src/core/timeline.h"
+#include "../src/core/times.h"
 #include "rife.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -94,9 +99,13 @@ struct Filter {
   bool target = false;   // the output rate is given, not the factor
   bool by_time = false;  // and the source rate is not constant
   bool keep = false;     // every source frame is shown once (Step::at_keeping)
-  Times times;           // for by_time
+  Starts starts;         // for by_time
   double cut, same;      // limits for rife_compare
   double realtime;       // share of the playing time that the GPU may use, 0: always the best level
+  std::string log;       // file for `summary`
+  std::mutex seen_mutex;
+  Times seen;               // of the new frames; late: the GPU took longer than the frame is shown
+  std::vector<int> levels;  // how many frames each has made
 };
 
 struct Request {
@@ -141,11 +150,11 @@ rife_frame picture(const VSFrame* f, uint64_t id, const VSAPI* api) {
 void request(const Filter& d, Request& r, int n, VSFrameContext* ctx, const VSAPI* api) {
   const double rate = static_cast<double>(d.out.fpsNum) / static_cast<double>(d.out.fpsDen);
   if (d.by_time)
-    r.at = d.keep ? d.times.at_keeping(n, rate) : d.times.at(n, rate);
+    r.at = d.keep ? d.starts.at_keeping(n, rate) : d.starts.at(n, rate);
   else
     r.at = d.keep ? d.step.at_keeping(n) : d.step.at(n);
   if (!r.at) {
-    r.reading = d.times.next();
+    r.reading = d.starts.next();
     api->requestFrameFilter(static_cast<int>(r.reading), d.node, ctx);
     return;
   }
@@ -173,7 +182,7 @@ int pick_level(const Filter& d, const std::optional<Duration>& shown, const std:
   return rife_pick_level(d.network->get(), ms);
 }
 
-const VSFrame* make(const Filter& d, const Position& at, VSFrameContext* ctx, VSCore* core, const VSAPI* api) {
+const VSFrame* make(Filter& d, const Position& at, VSFrameContext* ctx, VSCore* core, const VSAPI* api) {
   const auto get = [&](int64_t n) { return Frame(api->getFrameFilter(static_cast<int>(n), d.node, ctx), FreeFrame{api}); };
   const Frame a = get(at.frame), b = at.t > 0 ? get(at.frame + 1) : Frame(nullptr, FreeFrame{api});
 
@@ -198,10 +207,14 @@ const VSFrame* make(const Filter& d, const Position& at, VSFrameContext* ctx, VS
       out = api->newVideoFrame(&d.out.format, d.out.width, d.out.height, a.get(), core);
       rife_output po{};
       for (int i = 0; i < 3; ++i) po.plane[i] = api->getWritePtr(out, i), po.stride[i] = api->getStride(out, i);
-      if (rife_interpolate(d.network->get(), &pa, &pb, static_cast<float>(at.t), pick_level(d, shown, source), &po)) {
+      const int level = pick_level(d, shown, source);
+      if (rife_interpolate(d.network->get(), &pa, &pb, static_cast<float>(at.t), level, &po)) {
         api->freeFrame(out);
         throw std::runtime_error(std::string("RIFE: ") + rife_error());
       }
+      const std::lock_guard<std::mutex> lock(d.seen_mutex);
+      d.seen.add(po.milliseconds, shown ? 1e3 * shown->seconds() : INFINITY);
+      ++d.levels[level];
     }
   }
   if (!out) out = api->copyFrame(a.get(), core);
@@ -227,9 +240,9 @@ const VSFrame* VS_CC get_frame(int n, int reason, void* instance, void** frame_d
       if (!r->at) {
         const Frame f(api->getFrameFilter(static_cast<int>(r->reading), d.node, ctx), FreeFrame{api});
         const std::optional<Duration> t = duration(f.get(), d.in, api);
-        const double seconds = t ? t->seconds() : d.times.before(r->reading);
+        const double seconds = t ? t->seconds() : d.starts.before(r->reading);
         if (!(seconds > 0)) throw std::runtime_error("RIFE: a frame has no duration and the clip no frame rate");
-        d.times.add(r->reading, seconds);
+        d.starts.add(r->reading, seconds);
         request(d, *r, n, ctx, api);
         return nullptr;
       }
@@ -243,8 +256,24 @@ const VSFrame* VS_CC get_frame(int n, int reason, void* instance, void** frame_d
   return out;
 }
 
-void VS_CC free_filter(void* instance, VSCore*, const VSAPI* api) {
+// One line about what was played: the mean alone would hide the frames that a viewer notices
+std::string summary(const Filter& d) {
+  const Times& t = d.seen;
+  std::ostringstream s;
+  s << std::fixed << std::setprecision(2) << d.in.width << 'x' << d.in.height << ": " << t.ms.size() << " new frames, GPU ms per frame: mean " << t.mean()
+    << ", P90 " << at_share(t.ms, 0.9) << ", P95 " << at_share(t.ms, 0.95) << ", P99 " << at_share(t.ms, 0.99) << ", maximum " << at_share(t.ms, 1) << "; "
+    << 100 * t.late_share() << "% late; frames per level:";
+  for (const int n : d.levels) s << ' ' << n;
+  return s.str();
+}
+
+void VS_CC free_filter(void* instance, VSCore* core, const VSAPI* api) {
   Filter* d = static_cast<Filter*>(instance);
+  if (!d->seen.ms.empty()) {
+    const std::string line = summary(*d);
+    api->logMessage(mtInformation, ("RIFE " + line).c_str(), core);
+    if (!d->log.empty()) std::ofstream(std::filesystem::u8path(d->log), std::ios::app) << line << '\n';
+  }
   Network::keep(std::move(d->network));
   api->freeNode(d->node);
   delete d;
@@ -306,6 +335,9 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     static std::atomic<uint64_t> filters{0};
     d->ids = filters++ << 32;
     d->network = Network::open(options, d->video);
+    d->levels.resize(rife_levels(d->network->get()));
+    const char* log = api->mapGetData(args, "log", 0, &none);
+    if (!none) d->log = log;
   } catch (const std::exception& e) {
     api->mapSetError(result, (std::string("RIFE: ") + e.what()).c_str());
     api->freeNode(d->node);
@@ -338,7 +370,7 @@ VS_EXTERNAL_API(void) VapourSynthPluginInit2(VSPlugin* plugin, const VSPLUGINAPI
                     plugin);
   api->registerFunction("RIFE",
                         "clip:vnode;model:data:opt;factor_num:int:opt;factor_den:int:opt;fps_num:int:opt;fps_den:int:opt;network_height:int:opt;"
-                        "keep_source:int:opt;cut:float:opt;same:float:opt;realtime:float:opt;gpu_id:int:opt;",
+                        "keep_source:int:opt;cut:float:opt;same:float:opt;realtime:float:opt;gpu_id:int:opt;log:data:opt;",
                         "clip:vnode;", create, nullptr, plugin);
   api->registerFunction("Devices", "", "name:data[]:opt;", devices, nullptr, plugin);
 }

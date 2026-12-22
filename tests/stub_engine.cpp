@@ -51,7 +51,7 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
 
 Engine::~Engine() { log("close%s\n", ""); }
 
-void Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out) {
+double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out) {
   {
     const std::lock_guard<std::mutex> lock(state_->gpu);
     std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(milliseconds(level)));
@@ -65,6 +65,7 @@ void Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int 
                   static_cast<size_t>(w) * (v.bits > 8 ? 2 : 1));
   }
   log("frame %u %u t %.4f level %d full %d chroma %d\n", static_cast<unsigned>(a.id), static_cast<unsigned>(b.id), t, level, a.full_range, a.chroma_location);
+  return milliseconds(level);
 }
 
 double Engine::milliseconds(int level) const { return state_->ms * (level + 1) / state_->levels; }

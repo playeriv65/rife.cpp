@@ -5,6 +5,7 @@
 #include <future>
 
 #include "../src/core/compare.h"
+#include "network.h"
 #include "rife.h"
 
 namespace {
@@ -16,31 +17,14 @@ int chroma_location_of(const Video& v) {
   return 0;
 }
 
-template <class Out, class Bytes>
-void planes(const Video& v, Bytes* data, Out& out) {
-  const ptrdiff_t sample = v.bits > 8 ? 2 : 1, half_w = (v.width + v.subsample_x) >> v.subsample_x, half_h = (v.height + v.subsample_y) >> v.subsample_y;
-  out.stride[0] = v.width * sample, out.stride[1] = out.stride[2] = half_w * sample;
-  out.plane[0] = data, out.plane[1] = data + out.stride[0] * v.height, out.plane[2] = static_cast<Bytes*>(out.plane[1]) + out.stride[1] * half_h;
-}
-
-// The network for one video, and the two frames that the next output frames lie between
-class Network {
+// The network for the frames of one video
+class Between {
  public:
-  Network(const Job& job) : video_(job.video), kind_{job.video.width, job.video.height, job.video.bits, job.video.subsample_x, job.video.subsample_y, 0} {
-    const rife_options options{job.model.c_str(), job.gpu, 0, 0, nullptr};
-    r_ = rife_open(&options, &kind_);
-    if (!r_) {
-      const int why = rife_error_code();
-      throw Error(why == RIFE_BAD_MODEL   ? "model_missing"
-                  : why == RIFE_NO_DEVICE ? "no_device"
-                                          : "device_failed",
-                  rife_error(), why == RIFE_FAILED ? kFailed : kNotRun);
-    }
-    level_ = job.level < 0 ? rife_levels(r_) - 1 : job.level;
-  }
-  ~Network() { rife_close(r_); }
-  Network(const Network&) = delete;
-  Network& operator=(const Network&) = delete;
+  explicit Between(const Job& job)
+      : video_(job.video),
+        kind_{job.video.width, job.video.height, job.video.bits, job.video.subsample_x, job.video.subsample_y, 0},
+        network_(job.model, job.gpu, kind_, false),
+        level_(job.level < 0 ? network_.levels() - 1 : job.level) {}
 
   // Whether there is anything to compute between them
   bool moves(const Picture& a, const Picture& b) const {
@@ -48,13 +32,12 @@ class Network {
     const rife_change c = rife_compare(&kind_, &fa, &fb);
     return c.cut <= kCut && c.brightest >= kSame;
   }
-  std::shared_ptr<const Picture> between(const Picture& a, const Picture& b, double t) const {
+  std::shared_ptr<const Picture> at(const Picture& a, const Picture& b, double t) const {
     auto out = std::make_shared<Picture>();
     out->data.resize(a.data.size());
-    const rife_frame fa = frame(a), fb = frame(b);
     rife_output o{};
-    planes(video_, out->data.data(), o);
-    if (rife_interpolate(r_, &fa, &fb, static_cast<float>(t), level_, &o)) throw Error("device_failed", rife_error());
+    planes(kind_, out->data.data(), o);
+    network_.interpolate(frame(a), frame(b), t, level_, o);
     return out;
   }
 
@@ -62,13 +45,13 @@ class Network {
   rife_frame frame(const Picture& p) const {
     rife_frame f{};
     f.id = p.number;
-    planes(video_, p.data.data(), f);
+    planes(kind_, p.data.data(), f);
     f.full_range = video_.range == "pc", f.chroma_location = chroma_location_of(video_);
     return f;
   }
   const Video& video_;
   rife_video kind_;
-  rife* r_;
+  Network network_;
   int level_;
 };
 
@@ -117,7 +100,7 @@ Json interpolate(const Job& job, const Run& run) {
   const double duration = v.duration_s * job.slowdown, rate = job.fps.value();
   int64_t frames = std::llround(duration * rate);
   const Choice choice = choose_encoder(v.codec, v, true);
-  const Network network(job);
+  const Between between(job);
 
   Json result;
   const auto report = [&](double size_mb) {
@@ -134,9 +117,9 @@ Json interpolate(const Job& job, const Run& run) {
     const std::shared_ptr<const Picture> a = source.next(), b = source.next();
     double each = 0;
     if (a && b) {
-      network.between(*a, *b, 0.5);
+      between.at(*a, *b, 0.5);
       const Clock::time_point from = Clock::now();
-      for (int i = 1; i <= 4; ++i) network.between(*a, *b, i / 5.);
+      for (int i = 1; i <= 4; ++i) between.at(*a, *b, i / 5.);
       each = seconds_since(from) / 4;
     }
     const double made = static_cast<double>(frames) * std::max(0., 1 - v.fps.value() / job.slowdown / rate);
@@ -168,10 +151,10 @@ Json interpolate(const Job& job, const Run& run) {
     if (!b && time >= a->time + 1 / v.fps.value() - 1e-6) break;
     constexpr double kNear = 1e-3;
     const double t = b ? (time - a->time) / (b->time - a->time) : 0;
-    if (t > kNear && !compared) moves = network.moves(*a, *b), compared = true;
+    if (t > kNear && !compared) moves = between.moves(*a, *b), compared = true;
     const bool compute = t > kNear && t < 1 - kNear && moves;
     std::shared_ptr<const Picture> shown = t >= 1 - kNear && moves ? b : a;
-    made.push_back(compute ? std::async(std::launch::async, [&network, a, b, t] { return network.between(*a, *b, t); })
+    made.push_back(compute ? std::async(std::launch::async, [&between, a, b, t] { return between.at(*a, *b, t); })
                            : std::async(std::launch::deferred, [shown = std::move(shown)] { return shown; }));
     if (made.size() > 3) write_oldest();
   }

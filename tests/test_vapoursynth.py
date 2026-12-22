@@ -1,5 +1,6 @@
 """The plugin around a stand-in for the network, which writes down what it was asked for."""
 
+import gc
 import re
 from bisect import bisect_right
 from fractions import Fraction
@@ -203,6 +204,19 @@ def test_the_last_frame_of_a_player_has_no_duration(rife):
 
     clip = video(range(6), [FILM] * 4 + [unknown] * 2, length=ENDLESS)
     assert duration(rife(clip, fps_num=60).get_frame(11)) == Fraction(1, 60)  # inside the frame of unknown length
+
+
+def test_a_line_about_the_times_at_the_end(rife, tmp_path, monkeypatch):
+    monkeypatch.setenv('RIFE_STUB_MS', '4')
+    clip = rife(video(range(9)), log=str(tmp_path / 'times.log'), realtime=0.7)
+    assert len(list(clip.frames())) == 18
+    del clip
+    gc.collect()
+    line = (tmp_path / 'times.log').read_text()
+    assert line == (
+        '320x240: 8 new frames, GPU ms per frame: mean 4.00, P90 4.00, P95 4.00, P99 4.00, maximum 4.00; 0.00% late; '
+        'frames per level: 0 8\n'
+    )
 
 
 def test_cuts_and_repeated_frames_are_not_computed(rife, log):

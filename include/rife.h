@@ -50,6 +50,7 @@ typedef struct rife_frame {
 typedef struct rife_output {
   void* plane[3];
   ptrdiff_t stride[3];
+  double milliseconds;  // set by the call: how long the GPU worked for it, copies included
 } rife_output;
 
 typedef struct rife_options {
@@ -72,10 +73,11 @@ RIFE_API void rife_close(rife* r);
 // are the speeds of a model, 0 is the fastest and rife_levels() - 1 the best one: how large the network's picture is and after which block it stops.
 //
 // May be called from several threads at once; the calls then overlap their copying and computing.
-RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, const rife_output* out);
+RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out);
 
 RIFE_API int rife_levels(const rife* r);
-// The best level whose calls take at most this long on the GPU at the present load, copies included; 0 if none does. Needs `realtime`
+// The best level of which nine calls in ten take at most this long on the GPU, copies included, judged by the calls of the last seconds; 0 if none does.
+// Needs `realtime`
 RIFE_API int rife_pick_level(const rife* r, double milliseconds);
 
 // How different two frames are, from their first plane; takes a fraction of a millisecond.

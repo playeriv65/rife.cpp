@@ -174,6 +174,16 @@ def test_pictures_come_without_examining_the_video(program, clips, tmp_path, mon
     assert json.loads(broken.stderr or broken.stdout)['error']['code'] == 'input_missing'
 
 
+def test_benchmark(rife, monkeypatch):
+    monkeypatch.setenv('RIFE_STUB_MS', '20')
+    fast, best = rife('device.benchmark', width=W, height=H, seconds=0.5)['items']
+    assert fast['frames'] == best['frames'] == 24  # of 30 every fifth is one of the film
+    assert (fast['gpu_mean_ms'], best['gpu_mean_ms']) == (10, 20)
+    for item in fast, best:
+        assert 0 < item['mean_ms'] <= item['p90_ms'] <= item['p95_ms'] <= item['p99_ms'] <= item['max_ms']
+    assert fast['late'] < 0.5 and best['late'] == 1  # a frame is shown for 16.7 ms
+
+
 def test_a_dry_run_writes_nothing(rife, clips, tmp_path):
     plan = rife('video.interpolate', '--dry-run', input=clips / 'film.mkv', output=tmp_path / 'x.mkv')
     assert plan['frames'] == pytest.approx(180, abs=1) and plan['fps'] == 60 and plan['expected_s'] >= 0

@@ -5,6 +5,7 @@
 
 #include "../src/core/model.h"
 #include "action.h"
+#include "benchmark.h"
 #include "interpolate.h"
 #include "media.h"
 #include "rife.h"
@@ -119,6 +120,21 @@ void encode(const std::vector<std::string>& arguments, const std::string& output
   run.progress(1, 0);
 }
 
+int gpu_of(const Arguments& a) {
+  const std::string& device = a.text("device");
+  if (device.empty() || device.size() > 2 || device.find_first_not_of("0123456789") != std::string::npos) {
+    throw Error("no_device", "there is no device " + device + "; `rife device.list` lists them", kNotRun);
+  }
+  return std::stoi(device);
+}
+
+std::string model_of(const Arguments& a) { return model_file((fs::u8path(own_folder()) / "models").u8string(), a.text("model")); }
+
+Json benchmark_device(const Arguments& a, const Run& run) {
+  const Benchmark b{model_of(a), gpu_of(a), a.integer("width"), a.integer("height"), a.number("fps"), a.number("seconds")};
+  return run.dry_run ? Json().add("items", Json::Array()) : benchmark(b, run);
+}
+
 Json probe_video(const Arguments& a, const Run&) {
   const Video v = probe(a.text("input"));
   return Json()
@@ -139,12 +155,7 @@ Job job_of(const Arguments& a) {
   Job job;
   job.input = a.text("input");
   job.video = probe(job.input);
-  job.model = model_file((fs::u8path(own_folder()) / "models").u8string(), a.text("model"));
-  const std::string& device = a.text("device");
-  if (device.empty() || device.size() > 2 || device.find_first_not_of("0123456789") != std::string::npos) {
-    throw Error("no_device", "there is no device " + device + "; `rife device.list` lists them", kNotRun);
-  }
-  job.gpu = std::stoi(device);
+  job.model = model_of(a), job.gpu = gpu_of(a);
   const std::string& quality = a.text("quality");
   if (quality != "best") {
     try {
@@ -378,6 +389,16 @@ const std::vector<Action>& actions() {
         {"height", Parameter::kInteger, "of the pictures; default: that of the video", {}, false, {}, {}, "", 1, 16384}},
        video_frames},
       {"device.list", "GPUs that can make frames.", false, {}, list_devices},
+      {"device.benchmark",
+       "How long a new frame takes at every speed of the model, in playback of film.",
+       false,
+       {kModel,
+        kDevice,
+        {"width", Parameter::kInteger, "of the picture", 1920, false, {}, {"1920", "3840"}, "", 16, 16384},
+        {"height", Parameter::kInteger, "of the picture", 1080, false, {}, {"1080", "2160"}, "", 16, 16384},
+        {"fps", Parameter::kNumber, "frames per second on the screen; the film has 24", 60, false, {}, {}, "", 24.5, 1000},
+        {"seconds", Parameter::kNumber, "of playback per speed", 5, false, {}, {}, "", 0.1, 600}},
+       benchmark_device},
       {"model.list", "Networks that are installed.", false, {}, list_models},
       {"codec.list", "Codecs that this computer can encode.", false, {}, list_codecs},
   };

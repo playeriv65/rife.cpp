@@ -85,6 +85,10 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 | `model.list` | `date` (`2026-12-20`), `unfinished`, `description`, `license`, `quality`: the values of the parameter `quality` for this model, empty if it has one speed. Beside `items`: `unreadable`, messages about files that this version does not read |
 | `codec.list` | codecs this computer can encode, tried with a short encode: `encoder`, `hardware` |
 
+`device.benchmark` plays film with 24 frames per second at `fps` (60) in the size `width` x `height` (1920 x 1080) for `seconds` (5) at every speed of `model` on `device`, frame after frame at its
+time, without a video or a player. Its items, the fastest speed first: `frames` (new ones), `mean_ms`, `p90_ms`, `p95_ms`, `p99_ms` and `max_ms` per new frame with the copies to and from the GPU, `late` (0 to 1: the share of
+new frames that took longer than a frame is shown), `gpu_mean_ms` (the part of the GPU).
+
 `video.probe input` returns `width`, `height` (as shown: rotated, square pixels), `fps`, `duration_s`, `frames`, `codec`, `bits`, `size_mb`, `sound`.
 
 The four writing actions take `input` and `output`. Without `output` the file goes beside the input under the input's name with an addition that says what was done. The container is that of the

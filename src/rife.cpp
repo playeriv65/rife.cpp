@@ -75,13 +75,13 @@ rife* rife_open(const rife_options* options, const rife_video* video) {
 
 void rife_close(rife* r) { delete r; }
 
-rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, const rife_output* out) {
+rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out) {
   const bool done = guarded(
       [&] {
         require(r && a && b && out, "an argument is NULL");
         require(t >= 0 && t <= 1, "t is not between 0 and 1");
         require(level >= 0 && level < r->levels(), "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels()));
-        r->engine.interpolate(*a, *b, t, level, *out);
+        out->milliseconds = r->engine.interpolate(*a, *b, t, level, *out);
         return true;
       },
       false);

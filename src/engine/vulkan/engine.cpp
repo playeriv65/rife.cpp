@@ -2,13 +2,16 @@
 #include "../engine.h"
 
 #include <algorithm>
+#include <chrono>
 #include <condition_variable>
 #include <cstring>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <set>
 
 #include "../../core/failure.h"
+#include "../../core/times.h"
 #include "network.h"
 
 namespace {
@@ -67,8 +70,13 @@ struct Engine::State {
   std::multiset<Turn> waiting;
   Job jobs[kJobs];
 
+  // How much longer than alone the calls of the last seconds took: a new frame to encode, the clock of the GPU, other programs on it
+  struct Load {
+    std::chrono::steady_clock::time_point at;
+    double factor;
+  };
   mutable std::mutex time_mutex;
-  double load = 1;  // how much longer than alone the last calls took: the clock of the GPU, and other programs on it
+  std::deque<Load> loads;
 };
 
 Engine::State::State(const Model& model, const rife_options& options, const rife_video& v)
@@ -146,16 +154,11 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
     }
 }
 
-Engine::~Engine() {
-  try {
-    state_->vk.save_cache();
-  } catch (const std::exception&) {  // only a cache
-  }
-}
+Engine::~Engine() = default;
 
-void Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out) {
+double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out) {
   State& s = *state_;
-  const Vulkan& vk = s.vk;
+  Vulkan& vk = s.vk;
   State::Job& job = s.take({a.id, t});
   struct GiveBack {
     State& s;
@@ -167,6 +170,7 @@ void Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int 
     const std::lock_guard<std::mutex> lock(s.order);
     if (!speed.sized->network) speed.sized->network = std::make_unique<Network>(s.vk, s.weights, s.frames, speed.sized->size);
     ++s.calls;
+    const size_t kernels = vk.pipelines().size();
     const VkCommandBuffer c = job.commands;
     vk.begin(c);
     vk.barrier(c);
@@ -205,26 +209,32 @@ void Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int 
     vk.CmdWriteTimestamp(c, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, job.times, 1);
     vk.end(c);
     vk.submit(c, job.done);
+    if (vk.pipelines().size() > kernels) vk.save_cache();
   }
   vk.wait(job.done);
   uint64_t ticks[2] = {};
   Vulkan::check(vk.GetQueryPoolResults(vk.dev, job.times, 0, 2, sizeof(ticks), ticks, 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT), "timestamps");
+  const double ms = static_cast<double>(ticks[1] - ticks[0]) * vk.d.tick_ns / 1e6;
   {
-    const double ms = static_cast<double>(ticks[1] - ticks[0]) * vk.d.tick_ns / 1e6;
     const std::lock_guard<std::mutex> lock(s.time_mutex);
     if (speed.alone == 0) speed.alone = ms;
-    s.load += 0.1 * (ms / speed.alone - s.load);
+    const auto now = std::chrono::steady_clock::now();
+    s.loads.push_back({now, ms / speed.alone});
+    while (now - s.loads.front().at > std::chrono::seconds(3)) s.loads.pop_front();
   }
   for (int p = 0; p < 3; ++p) {
     const Frames::Plane& plane = s.frames.plane[p];
     copy_rows(static_cast<char*>(out.plane[p]), out.stride[p], job.out.host + static_cast<size_t>(plane.at) * 4, static_cast<ptrdiff_t>(plane.row_words) * 4,
               static_cast<size_t>(plane.size.w) * plane.bytes, plane.size.h);
   }
+  return ms;
 }
 
 double Engine::milliseconds(int level) const {
   const std::lock_guard<std::mutex> lock(state_->time_mutex);
-  return state_->speeds[level].alone * state_->load;
+  std::vector<double> factors;
+  for (const State::Load& l : state_->loads) factors.push_back(l.factor);
+  return state_->speeds[level].alone * (factors.empty() ? 1 : at_share(std::move(factors), 0.9));
 }
 
 std::vector<Engine::Gpu> Engine::gpus() { return Vulkan::gpus(); }

@@ -29,7 +29,7 @@ struct Step {
 };
 
 // Start times of the source frames of a clip whose rate is not constant, from the durations read so far
-class Times {
+class Starts {
  public:
   void add(int64_t frame, double seconds) {
     const std::lock_guard<std::mutex> lock(mutex_);
