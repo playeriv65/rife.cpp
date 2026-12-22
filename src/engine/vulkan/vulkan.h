@@ -169,7 +169,6 @@ class Vulkan {
 #undef X
 
  private:
-  void describe(const VkPhysicalDeviceVulkan13Properties& p13);  // fills in the matrix step and the waves
   bool has(const char* extension) const;
   void create_device();
   void destroy();

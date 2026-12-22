@@ -17,7 +17,8 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `cli` | the program: one table of actions, one dispatcher; ffmpeg as source and sink of frames | C interface, core |
 | `app` | panel; runs the program, has no logic of its own | - |
 
-- The build links one engine. There is no registry of engines and no fallback: a device without a needed feature is refused with a message.
+- The build links one engine. There is no registry of engines and no fallback: a device without a needed feature is refused with a message. Two sets of convolution kernels, with matrix steps and in plain arithmetic (GPUs without usable
+  matrices, and Intel), are chosen when the device is opened, and `device.list` names the choice.
 - An operation is defined once, in the table of actions of the program (id, sentence, typed parameters, risk, function). Command line, panel and agents use that table.
 - `tests/stub_engine.cpp` replaces the network in tests about everything around it. It is never shipped.
 - No option that nobody asked for, no code from GPL or AGPL projects (TheAnimeScripter, vs-mlrt, SVP, k7sfunc); MIT, BSD and Apache with their notice in `NOTICE`.

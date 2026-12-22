@@ -13,13 +13,14 @@ struct Device {
   int M = 0, N = 0, lanes = 0;
   bool fp32_sums = false;   // the sums are fp32, else fp16
   bool matrix = false;      // the driver has the step; false in tests: it is written out in the kernels (EMULATE)
-  bool plain = false;       // no matrix step: plain.slang
+  bool plain = false;       // no matrix step: plain.slang and planes.slang
   int pixel_lanes = 0;      // wave of the kernels that work per pixel
   bool cubic = false;       // the sampler has a Catmull-Rom filter, for some formats (Vulkan::filters)
   size_t group_memory = 0;  // bytes per work-group
   size_t chip_memory = 0;   // on-chip memory that buffers and images can be placed in (Adreno)
   float tick_ns = 0;
   uint32_t places = 0x76543210;  // which sums a lane holds (matrix.slang)
+  std::string kernels() const { return plain ? "plain" : "matrix " + std::to_string(M) + "x" + std::to_string(N) + "x16"; }  // for people
   // Every lane of a square 64-wide step holds one row of C, so that it can write a whole pixel; else a lane finds out which values it holds
   bool lane_is_row() const { return M == lanes; }
   bool whole_pixels() const { return lane_is_row() || plain; }  // the lanes of the convolutions write all channels of a pixel

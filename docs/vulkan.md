@@ -9,8 +9,8 @@
 - Before that `correct.slang` makes the flow fit the two frames better, on their full-size luma: steps of least squares at 1/2 and 1/1 resolution, from 1/4 on if the picture of the network has 512 lines or
   less. At times other than 0.5 only if that picture has fewer pixels than the frame.
 - Launches are prepared once per slot, pair of slots and exit. A new time changes 4 bytes of the arguments.
-- Needed: Vulkan 1.3, `VK_KHR_cooperative_matrix` with a fp16 step of 16 x 16 x 16 or 64 x 64 x 16, fp16 and 8-bit storage. Used where the driver has them: the cubic filter
-  and the on-chip memory of Qualcomm.
+- Needed: Vulkan 1.3, fp16 in arithmetic and storage buffers, scalar block layout, extended formats of storage images. Used where the driver has them: `VK_KHR_cooperative_matrix` with a fp16 step of 16 x 16 x 16 or 64 x 64 x 16, the cubic filter and the on-chip
+  memory of Qualcomm. Without the matrix step, and on Intel, `plain.slang` and `planes.slang` compute the convolutions.
 
 # Measured
 

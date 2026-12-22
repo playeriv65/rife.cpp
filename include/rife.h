@@ -89,7 +89,8 @@ RIFE_API rife_change rife_compare(const rife_video* video, const rife_frame* a, 
 
 RIFE_API int rife_gpu_count(void);  // negative: no Vulkan, see rife_error()
 RIFE_API const char* rife_gpu_name(int gpu);
-RIFE_API const char* rife_gpu_id(int gpu);  // stays the same when the order of the GPUs changes; the UUID that also nvidia-smi shows
+RIFE_API const char* rife_gpu_kernels(int gpu);  // "matrix 16x16x16": those for the matrix units of its driver; "plain": the slower ones for GPUs without
+RIFE_API const char* rife_gpu_id(int gpu);       // stays the same when the order of the GPUs changes; the UUID that also nvidia-smi shows
 
 // Of the last call that failed in this thread
 RIFE_API rife_status rife_error_code(void);

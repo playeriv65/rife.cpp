@@ -5,7 +5,8 @@ plugin for VapourSynth, so that mpv plays 24 fps films with 60 frames per second
 
 **State: in development, no release yet.** Everything works on Linux with NVIDIA; Windows and AMD come next.
 
-Needed: a GPU and driver with Vulkan 1.3 and `VK_KHR_cooperative_matrix` with 16-bit floating point: NVIDIA from RTX 20 on, AMD from Radeon RX 7000 and 780M on.
+Needed: a GPU and driver with Vulkan 1.3 and 16-bit floating point. Fastest where the driver has matrix units (`VK_KHR_cooperative_matrix`): NVIDIA from RTX 20 on, AMD from Radeon RX 7000 and 780M on. Other
+GPUs, Intel's among them, use kernels in plain arithmetic, 1.4 to 2 times slower. `rife device.list` says which.
 
 ## What is different
 

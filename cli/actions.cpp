@@ -57,7 +57,8 @@ Json list_devices(const Arguments&, const Run&) {
   const int n = rife_gpu_count();
   if (n < 0) throw Error("no_device", rife_error(), kNotRun);
   Json::Array items;
-  for (int i = 0; i < n; ++i) items.push_back(Json().add("id", std::to_string(i)).add("name", rife_gpu_name(i)).add("uuid", rife_gpu_id(i)));
+  for (int i = 0; i < n; ++i)
+    items.push_back(Json().add("id", std::to_string(i)).add("name", rife_gpu_name(i)).add("uuid", rife_gpu_id(i)).add("kernels", rife_gpu_kernels(i)));
   return Json().add("items", items);
 }
 
