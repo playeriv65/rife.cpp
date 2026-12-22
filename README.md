@@ -14,7 +14,7 @@ GPUs, Intel's among them, use kernels in plain arithmetic, 1.4 to 2 times slower
 - The player's own picture goes in and comes out: YUV 4:2:0, 4:2:2, 4:4:4 or RGB, 8 to 16 bit. No conversion filters around it.
 - Any factor and any target rate. The durations of the source frames are followed exactly, so videos with a variable frame rate stay in time with their sound.
 - Cuts are found and not interpolated; repeated frames cost nothing.
-- 4K: the network looks at 1080 lines while the output is still sampled from the 4K frames. That is faster and, for large motion, better.
+- 4K: the network looks at 1080 lines while the output is still sampled from the 4K frames. That is faster and looks the same.
 - Seeking does not load the network again.
 
 ## Picture and sound
@@ -37,7 +37,8 @@ Measured with a stand-in for the network in a real mpv: no change of the differe
 | `nightly` | our own network, trained from scratch, in its current state. **It is unfinished, still in training, and changes without notice.** `description` in the file names its date, scores and weak points; at the moment large motion in 4K is its weakest |
 
 Both have several speeds. The plugin can choose one per frame to keep up with playback, the program offers them as `fast`, `balanced` and `best`. A speed is the size of the picture that the network sees together with the
-block after which it stops; the output is always sampled from the full frames, with a Catmull-Rom filter (the original uses a bilinear one, which is softer). The networks see the luma of the video only and move the
+block after which it stops ([docs/levels.md](docs/levels.md), with scores); the output is always sampled from the full frames, with a cubic B-spline (the original uses a bilinear filter, which is softer), and the
+motion is corrected on the full frames before that. The networks see the luma of the video only and move the
 colours along with it.
 
 Pictures are therefore not identical to those of Practical-RIFE. `tools/convert.py` makes a model file from a `flownet.pkl` of RIFE 4.25 or 4.25.lite if you want its own weights.

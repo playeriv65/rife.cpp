@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstring>
 #include <deque>
@@ -136,8 +137,8 @@ void Engine::State::give_back(Job& job) {
 
 Engine::Engine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State(model, options, video)) {
   if (!options.realtime) return;
-  // Every level three times: a time between the frames and the middle, which may take different kernels (Network::corrects), are compiled and wake the GPU
-  // up; the last one measures it
+  // First with a time between the frames and with the middle, which may take different kernels (Network::corrects): that compiles them and wakes the GPU up. Of
+  // the next three the shortest counts, as other programs may be using the GPU
   State& s = *state_;
   std::vector<char> grey(s.frames.bytes, 64), out(s.frames.bytes);
   rife_frame a{}, b{};
@@ -147,12 +148,15 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
     a.stride[i] = b.stride[i] = o.stride[i] = static_cast<ptrdiff_t>(s.frames.plane[i].size.w) * s.frames.plane[i].bytes;
   }
   uint64_t id = kNone;
-  for (const float t : {0.25f, 0.5f, 0.5f})
+  const float times[] = {0.25f, 0.5f, 0.5f, 0.5f, 0.5f};
+  constexpr int kFirst = 2;
+  for (int run = 0; run < 5; ++run)
     for (int l = 0; l < static_cast<int>(s.speeds.size()); ++l) {
       a.id = --id, b.id = --id;
-      s.speeds[l].alone = 0;
-      interpolate(a, b, t, l, o);
+      const double before = run > kFirst ? s.speeds[l].alone : INFINITY, ms = interpolate(a, b, times[run], l, o);
+      s.speeds[l].alone = std::min(before, ms);
     }
+  s.loads.clear();
 }
 
 Engine::~Engine() = default;
