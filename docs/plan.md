@@ -1,8 +1,8 @@
 # Plan of rife.cpp 0.1
 
-One library that computes the frames between two video frames with RIFE, on any GPU with Vulkan. First use: real-time playback in mpv through VapourSynth,
-as mpv-lazy users do it. Weights: Practical-RIFE 4.25.lite (MIT). Claim: sharper than the original and several times faster than ncnn, a download of a few megabytes instead of the 2.7 GB TensorRT package, and no engine build of 1 to 10 minutes for every new resolution. The network is computed exactly as in PyTorch; only the last step, sampling the two frames
-along the flow, uses Catmull-Rom instead of the original's bilinear filter. The filter is a field of the model file; the value `bilinear` serves the test against PyTorch.
+One library that computes the frames between two video frames with RIFE, on any GPU with Vulkan. First use: real-time playback in mpv through VapourSynth, as mpv-lazy users do it. Default weights: Practical-RIFE
+4.25.lite, fine-tuned so that early blocks also give good frames. Claim: sharper than the original (Catmull-Rom instead of bilinear sampling) and several times faster than ncnn, a download of 11 MB per model instead
+of the 2.7 GB TensorRT package, no engine build of 1 to 10 minutes for every new resolution.
 
 ## What the users of the existing tools ask for
 
@@ -25,7 +25,7 @@ mpv destroys and rebuilds the whole VapourSynth script at every seek, so the plu
 
 ## Scope
 
-0.1: C interface, model file and converter, Vulkan engine (NVIDIA, AMD, Intel) for the official network and for ours, exit chosen per frame, VapourSynth plugin, script for mpv-lazy, the program `rife`,
+0.1: C interface, model file and converter, Vulkan engine (NVIDIA, AMD, Intel) for the official network and for ours, speed chosen per frame, VapourSynth plugin, script for mpv-lazy, the program `rife`,
 Linux and Windows.
 0.2: our finished network; zero-copy frames (below); Android.
 Then: WebGPU as the second backend, in the browser through WebAssembly (below).
@@ -33,11 +33,11 @@ Left out: a CPU backend, training, scaling up, Python binding, image files (ffmp
 
 ## C interface (`include/rife.h`)
 
-`rife_open(options, video)` loads a model for one size and format of video; `rife_interpolate(r, a, b, t, exit, out)` computes the frame at time t between two frames and
+`rife_open(options, video)` loads a model for one size and format of video; `rife_interpolate(r, a, b, t, level, out)` computes the frame at time t between two frames and
 may be called from several threads, which overlaps copying and computing. A frame carries a number; the library keeps the encoded frames of the last numbers, so consecutive
-pairs, several t per pair and overlapping calls encode every frame once. `rife_pick_exit(r, milliseconds)` names the best exit that has kept to that time.
-`rife_compare(video, a, b)` tells cuts and repeated frames. Errors: null or non-zero, text in `rife_error()`. Model file, exit, t and network height are arguments; nothing in
-the interface knows how many blocks a network has.
+pairs, several t per pair and overlapping calls encode every frame once. A level is a speed of the model: the size of the network's picture and the block after which it stops, an ordered list in the model file;
+`rife_pick_level(r, milliseconds)` names the best one that has kept to that time. `rife_compare(video, a, b)` tells cuts and repeated frames. Errors: null or a status, text in `rife_error()`. Nothing in
+the interface knows how many blocks a network has. The networks see luma only, so there are no kernels for colour input; colour planes are sampled along the same flow.
 
 Animation drawn on twos and threes shows every picture two or three times; to move smoothly it needs the pair (first showing of one picture, first showing of the next) and t from
 their time stamps, for all output frames between them. The interface already takes any two frames and any t, and `rife_compare` finds the repeats. What is missing is the choice of pair in the
@@ -46,7 +46,7 @@ plugin and the program, which have the time stamps (`src/timeline.h`), with a lo
 ## Model file
 
 GGUF version 3 (the container of whisper.cpp and llama.cpp; Hugging Face shows its content), read by our own loader of about 150 lines. Metadata: blocks (scale, widths, ResConvs, dilations),
-input (luma or RGB), sampling filter of the output, exits, source and license of the weights. Tensors: the network's convolutions in fp16 [out, in, height, width], ResConv scale already
+sampling filter of the output, levels, date, source and license of the weights. Tensors: the network's convolutions in fp16 [out, in, height, width], ResConv scale already
 multiplied into filter and bias. Every key and shape is checked. The packing for a device happens when the file is loaded.
 
 ## Structure
@@ -61,8 +61,10 @@ run of ffmpeg.
 
 | name | | |
 |---|---|---|
-| `4.25.lite` | default | weights by the author of RIFE, one speed |
-| `nightly` | unfinished | our own network, still in training: luma input, three speeds (exits after block 2, 3, 4). Changes without notice; its metadata names run, epoch, date, scores and weak points |
+| `4.25.lite-exits` | default | fine-tuned from the author's 4.25.lite with supervision of blocks 2 and 3, folded to luma input |
+| `nightly` | unfinished | our own network from scratch, still in training. Changes without notice; its metadata names run, epoch, date, scores and weak points |
+
+`tools/trained.py` makes both in one step from the research repository and writes nothing if the file computes another picture than the training network.
 
 ## Players
 
@@ -75,6 +77,12 @@ run of ffmpeg.
 | VLC, Kodi | no VapourSynth | nothing in 0.1 |
 
 An AviSynth+ plugin would add only old scripts; VapourSynth covers the same players.
+
+## Open for cuts
+
+- Effects that are redrawn in every frame (anime) give a cut at every frame; several cuts in a row are probably no cuts. Needs a test on such scenes.
+- A flash (the whole picture brighter for a frame) counts as a cut already and is shown without new frames.
+- On laptops the work of one frame should reach the GPU in pieces of a few milliseconds, or the desktop stutters.
 
 ## After 0.1: frames stay on the GPU
 

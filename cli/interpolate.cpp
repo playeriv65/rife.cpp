@@ -42,7 +42,7 @@ class Network {
                                           : "device_failed",
                   rife_error(), why == RIFE_FAILED ? kFailed : kNotRun);
     }
-    exit_ = job.exit < 0 ? rife_exits(r_) - 1 : job.exit;
+    level_ = job.level < 0 ? rife_levels(r_) - 1 : job.level;
   }
   ~Network() { rife_close(r_); }
   Network(const Network&) = delete;
@@ -60,7 +60,7 @@ class Network {
     const rife_frame fa = frame(a), fb = frame(b);
     rife_output o{};
     planes(video_, out->data.data(), o);
-    if (rife_interpolate(r_, &fa, &fb, static_cast<float>(t), exit_, &o)) throw Error("device_failed", rife_error());
+    if (rife_interpolate(r_, &fa, &fb, static_cast<float>(t), level_, &o)) throw Error("device_failed", rife_error());
     return out;
   }
 
@@ -75,7 +75,7 @@ class Network {
   const Video& video_;
   rife_video kind_;
   rife* r_;
-  int exit_;
+  int level_;
 };
 
 std::vector<std::string> encode_command(const Job& job, const Choice& choice, double start) {

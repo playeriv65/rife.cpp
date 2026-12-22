@@ -2,7 +2,9 @@
 
   python tools/convert.py train_log/flownet.pkl rife-4.25.lite.gguf --name "Practical-RIFE 4.25.lite" --date 2024-10-20 --scales 32 16 8 4 1
 
-The file holds the network's convolutions in fp16; the factor `beta` of the ResConvs is multiplied into filter and bias (docs/model_file.md)."""
+The file holds the network's convolutions in fp16; the factor `beta` of the ResConvs is multiplied into filter and bias (docs/model_file.md).
+
+The library feeds networks with luma only. Weights for RGB are folded: the filters of the three colours are added up, so a grey picture gives the same result as before."""
 
 import argparse
 import re
@@ -10,6 +12,12 @@ import re
 import gguf
 import numpy as np
 import torch
+
+
+def luma(filters, pictures):
+    """Filters [out, in, 3, 3] whose first inputs are `pictures` RGB pictures -> the same with one input per picture."""
+    n = 3 * pictures
+    return torch.cat((filters[:, :n].unflatten(1, (pictures, 3)).sum(2), filters[:, n:]), 1)
 
 
 def layers(state):
@@ -33,6 +41,10 @@ def layers(state):
         else:
             raise ValueError(f'unknown layer {key}')
         out[f'{name}.{kind}'] = v
+    if out['encoder.0.weight'].shape[1] == 3:
+        for name in out:
+            if name == 'encoder.0.weight' or name.endswith('entry.0.weight'):
+                out[name] = luma(out[name], 1 if name.startswith('encoder') else 2)
     return out
 
 
@@ -43,18 +55,20 @@ def write(
     scales,
     dilations=None,
     output_filter='catmull_rom',
-    exits=None,
+    levels=None,
     *,
     date,
     description,
     license,
     unfinished=False,
 ):
-    """`dilations`: a list per block, default 1 everywhere. `exits`: the last block of every exit, default only the last one. `date`: of the weights,
+    """`dilations`: a list per block, default 1 everywhere. `levels`: (lines, last block) of every
+    speed, fastest first; default only the whole network. `date`: of the weights,
     2026-12-22."""
     blocks = range(1 + max(int(n.split('.')[1]) for n in tensors if n.startswith('block.')))
     res = [sum(re.fullmatch(rf'block\.{k}\.res\.\d+\.weight', n) is not None for n in tensors) for k in blocks]
     dilations = dilations or [[1] * n for n in res]
+    levels = levels or [(0, len(blocks) - 1)]
     if len(scales) != len(blocks) or [len(d) for d in dilations] != res:
         raise ValueError(f'the weights have {len(blocks)} blocks with {res} ResConvs')
     f = gguf.GGUFWriter(path, 'rife')
@@ -64,7 +78,6 @@ def write(
     f.add_uint32('rife.version', 1)
     f.add_string('rife.date', date)
     f.add_uint32('rife.unfinished', int(unfinished))
-    f.add_uint32('rife.input_channels', tensors['encoder.0.weight'].shape[1])
     f.add_string('rife.output_filter', output_filter)
     lists = {
         'rife.block.scale': scales,
@@ -72,7 +85,8 @@ def write(
         'rife.block.width': [tensors[f'block.{k}.entry.1.weight'].shape[0] for k in blocks],
         'rife.block.resconvs': res,
         'rife.dilation': [d for block in dilations for d in block],
-        'rife.exit.block': exits or [len(blocks) - 1],
+        'rife.level.lines': [lines for lines, _ in levels],
+        'rife.level.block': [block for _, block in levels],
     }
     for key, values in lists.items():
         f.add_key_value(key, [int(v) for v in values], gguf.GGUFValueType.ARRAY, gguf.GGUFValueType.UINT32)
@@ -103,7 +117,10 @@ def main():
         '--dilations', type=int, nargs='+', action='append', help='of the ResConvs of one block; once per block'
     )
     ap.add_argument(
-        '--exits', type=int, nargs='+', help='last block of every exit, fastest first; default: only the last block'
+        '--levels',
+        nargs='+',
+        type=lambda s: tuple(map(int, s.split(':'))),
+        help='lines:block of every speed, fastest first, for example 480:3 1080:4; 0 lines: the whole picture',
     )
     ap.add_argument(
         '--output-filter', choices=('catmull_rom', 'bilinear'), default='catmull_rom', help='bilinear: as the original'
@@ -114,7 +131,7 @@ def main():
     a = ap.parse_args()
     state = torch.load(a.weights, map_location='cpu', weights_only=True)
     about = {'date': a.date, 'description': a.description, 'license': a.license}
-    write(a.out, layers(state), a.name, a.scales, a.dilations, a.output_filter, a.exits, **about)
+    write(a.out, layers(state), a.name, a.scales, a.dilations, a.output_filter, a.levels, **about)
 
 
 if __name__ == '__main__':

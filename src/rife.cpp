@@ -43,7 +43,7 @@ struct rife {
   Model model;
   Engine engine;
   rife(const rife_options& o, const rife_video& v) : model(o.model), engine(model, o, v) {}
-  int exits() const { return static_cast<int>(model.exits.size()); }
+  int levels() const { return static_cast<int>(model.levels.size()); }
 };
 
 rife* rife_open(const rife_options* options, const rife_video* video) {
@@ -53,7 +53,7 @@ rife* rife_open(const rife_options* options, const rife_video* video) {
         require(video && video->width > 0 && video->height > 0, "the video has no size");
         require(video->bits >= 8 && video->bits <= 16, "the video has " + std::to_string(video->bits) + " bits per sample, 8 to 16 are supported");
         require((video->subsample_x | video->subsample_y | 1) == 1, "the chroma planes may have full or half size only");
-        require(options->network_height >= 0 && options->network_height <= video->height, "network_height exceeds the height of the video");
+        require(options->network_height >= 0 && options->network_height <= 16384, "network_height is not a number of lines");
         const int n = static_cast<int>(gpus().size());
         if (options->gpu < 0 || options->gpu >= n) {
           throw Failure(RIFE_NO_DEVICE, "GPU " + std::to_string(options->gpu) + " does not exist, there are " + std::to_string(n));
@@ -65,25 +65,25 @@ rife* rife_open(const rife_options* options, const rife_video* video) {
 
 void rife_close(rife* r) { delete r; }
 
-rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int exit, const rife_output* out) {
+rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, const rife_output* out) {
   const bool done = guarded(
       [&] {
         require(r && a && b && out, "an argument is NULL");
         require(t >= 0 && t <= 1, "t is not between 0 and 1");
-        require(exit >= 0 && exit < r->exits(), "exit " + std::to_string(exit) + " does not exist, the model has " + std::to_string(r->exits()));
-        r->engine.interpolate(*a, *b, t, exit, *out);
+        require(level >= 0 && level < r->levels(), "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels()));
+        r->engine.interpolate(*a, *b, t, level, *out);
         return true;
       },
       false);
   return done ? RIFE_OK : last_code;
 }
 
-int rife_exits(const rife* r) { return r->exits(); }
+int rife_levels(const rife* r) { return r->levels(); }
 
-int rife_pick_exit(const rife* r, double milliseconds) {
-  int exit = r->exits() - 1;
-  while (exit && r->engine.milliseconds(exit) > milliseconds) --exit;
-  return exit;
+int rife_pick_level(const rife* r, double milliseconds) {
+  int level = r->levels() - 1;
+  while (level && r->engine.milliseconds(level) > milliseconds) --level;
+  return level;
 }
 
 int rife_gpu_count(void) {

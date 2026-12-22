@@ -16,7 +16,7 @@ VIDEO = Video(64, 48, 8, 1, 1)
 
 def test_opens_a_converted_model(library, small_model):
     with library.open(small_model, VIDEO) as network:
-        assert network.exits() == 2
+        assert network.levels() == 2
 
 
 def broken(path, tmp_path, change):
@@ -71,7 +71,7 @@ def test_holds_every_released_weight(release, tmp_path):
 
 
 def test_reference_equals_the_release(release, tmp_path, monkeypatch):
-    """The network that the kernels are checked against is the published one: same picture from the same weights."""
+    """The network that the kernels are checked against is the published one. Grey pictures, because the library's networks see luma only."""
     clone = os.environ.get('PRACTICAL_RIFE') or pytest.skip('PRACTICAL_RIFE is not set')
     monkeypatch.setitem(sys.modules, 'model', type(sys)('model'))
     for name, file in (('model.warplayer', f'{clone}/model/warplayer.py'), ('ifnet', release / 'IFNet_HDv3.py')):
@@ -93,9 +93,11 @@ def test_reference_equals_the_release(release, tmp_path, monkeypatch):
     path = tmp_path / 'm.gguf'
     write(path, layers(state), 'release', [32, 16, 8, 4, 1], output_filter='bilinear', **ABOUT)
     g = torch.Generator().manual_seed(0)
-    base = torch.nn.functional.interpolate(
-        torch.rand(1, 3, 17, 25, generator=g), size=(128, 256), mode='bicubic'
-    ).clamp(0, 1)
+    base = (
+        torch.nn.functional.interpolate(torch.rand(1, 1, 17, 25, generator=g), size=(128, 256), mode='bicubic')
+        .clamp(0, 1)
+        .expand(1, 3, -1, -1)
+    )
     a, b = base, base.roll((3, 5), (2, 3))
     with torch.inference_mode():
         expected = net(torch.cat((a, b), 1), 0.4, [32, 16, 8, 4, 1])[2][-1]

@@ -23,7 +23,7 @@ NUMBERED = f"nullsrc=s={W}x{H}:r={{rate}},format=yuv444p,geq=lum='60+N+40*sin(X/
 def program(tmp_path_factory, small_model):
     folder = tmp_path_factory.mktemp('program')
     (folder / 'models').mkdir()
-    shutil.copy(small_model, folder / 'models/rife-4.25.lite.gguf')
+    shutil.copy(small_model, folder / 'models/rife-4.25.lite-exits.gguf')
     return Path(shutil.copy(built('rife_program_stub'), folder))
 
 
@@ -206,6 +206,15 @@ def test_progress_and_cancel(clips, program, tmp_path, monkeypatch):
     assert json.loads(out)['error']['code'] == 'cancelled'
     assert all(json.loads(line) for line in rest.splitlines())
     assert not list(tmp_path.iterdir())
+
+
+def test_ends_while_standard_input_is_open(clips, program):
+    p = subprocess.Popen(
+        [program, 'video.probe', f'input={clips / "film.mkv"}', '--watch-stdin'],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+    )
+    assert p.wait(timeout=20) == 0 and json.loads(p.stdout.read())['ok']
 
 
 def test_the_list_of_actions_is_whole(program):

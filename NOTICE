@@ -1,7 +1,7 @@
 rife.cpp
 Copyright 2026 playeriv65
 
-The network RIFE and the weights of Practical-RIFE that tools/convert.py turns into model files:
+The network RIFE, its description in tests/reference.py, and the weights that the model 4.25.lite-exits was fine-tuned from:
 Practical-RIFE, https://github.com/hzwer/Practical-RIFE, MIT License
 
   Copyright (c) 2021 hzwer

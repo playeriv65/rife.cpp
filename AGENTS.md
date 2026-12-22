@@ -41,9 +41,11 @@ uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang
 - mpv's clip has a length of INT_MAX / 16, no frame rate, and a duration per frame. At the end of a file, asking for a frame that does not exist also loses the frame that asked: request the next frame
   only when it is used.
 - `rifecpp` is the plugin's namespace; `rife` belongs to the ncnn plugin.
+- Networks see luma only. There are no kernels for RGB input; the user decided this on 2026-12-22.
 - Catmull-Rom samples are clipped to 0 to 1 before the blend, as in training.
 
 ## Models
 
-`tools/convert.py` for released weights, `tools/nightly.py <run> --note "..."` for our own network; the latter compares with the training network and writes nothing if they differ. Files go to `models/` (not in
+`tools/trained.py` for weights of the research repository (`nightly` from a run folder, the default model from a weights file); it compares with the training network and writes nothing if they
+differ. `tools/convert.py` for released weights, folded from RGB to luma. Files go to `models/` (not in
 git) and to the release of the repository.

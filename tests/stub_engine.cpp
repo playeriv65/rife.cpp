@@ -1,6 +1,6 @@
 // Stands in for the network where the tests are about everything around it: the output is the nearer of the two frames. RIFE_STUB_LOG names a file that gets a
-// line per engine and per computed frame; RIFE_STUB_MS is the time a computation takes, one after the other as on a GPU, divided by the number of exits left
-// out.
+// line per engine and per computed frame; RIFE_STUB_MS is the time a computation takes, one after the other as on a GPU, at the best level and
+// proportionally less at the others.
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -15,7 +15,7 @@
 
 struct Engine::State {
   rife_video video;
-  int exits;
+  int levels;
   double ms;
   std::mutex gpu;
 };
@@ -45,16 +45,16 @@ void log(const char* format, Args... args) {
 }  // namespace
 
 Engine::Engine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State) {
-  state_->video = video, state_->exits = static_cast<int>(model.exits.size()), state_->ms = std::atof(environment("RIFE_STUB_MS").c_str());
+  state_->video = video, state_->levels = static_cast<int>(model.levels.size()), state_->ms = std::atof(environment("RIFE_STUB_MS").c_str());
   log("open %dx%d %d bit, network %d rows\n", video.width, video.height, video.bits, options.network_height);
 }
 
 Engine::~Engine() { log("close%s\n", ""); }
 
-void Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int exit, const rife_output& out) {
+void Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out) {
   {
     const std::lock_guard<std::mutex> lock(state_->gpu);
-    std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(milliseconds(exit)));
+    std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(milliseconds(level)));
   }
   const rife_frame& from = t < 0.5f ? a : b;
   const rife_video& v = state_->video;
@@ -64,9 +64,9 @@ void Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int 
       std::memcpy(static_cast<char*>(out.plane[i]) + y * out.stride[i], static_cast<const char*>(from.plane[i]) + y * from.stride[i],
                   static_cast<size_t>(w) * (v.bits > 8 ? 2 : 1));
   }
-  log("frame %u %u t %.4f exit %d matrix %d full %d\n", static_cast<unsigned>(a.id), static_cast<unsigned>(b.id), t, exit, a.matrix, a.full_range);
+  log("frame %u %u t %.4f level %d matrix %d full %d\n", static_cast<unsigned>(a.id), static_cast<unsigned>(b.id), t, level, a.matrix, a.full_range);
 }
 
-double Engine::milliseconds(int exit) const { return state_->ms * (exit + 1) / state_->exits; }
+double Engine::milliseconds(int level) const { return state_->ms * (level + 1) / state_->levels; }
 
 std::vector<std::string> Engine::gpus() { return {"stub"}; }

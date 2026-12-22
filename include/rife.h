@@ -55,7 +55,8 @@ typedef struct rife_output {
 typedef struct rife_options {
   const char* model;   // file made by tools/convert.py
   int gpu;             // 0 to rife_gpu_count() - 1
-  int network_height;  // rows of the picture that the network sees; 0: those of the video. The output always has the size of the video
+  int network_height;  // the network sees a smaller picture if the video has more lines (pixels of its shorter side); 0: as the levels of the
+                       // model say. The output is always sampled from the full frames
   const char* cache;   // directory for the compiled kernels, which makes the next start fast; NULL: the user's cache directory
 } rife_options;
 
@@ -65,15 +66,15 @@ typedef struct rife rife;
 RIFE_API rife* rife_open(const rife_options* options, const rife_video* video);
 RIFE_API void rife_close(rife* r);
 
-// The frame at time t between frame a (t = 0) and frame b (t = 1), written to `out` when the call returns. The two frames need not be neighbours. Exits
-// are places where the network can stop, 0 is the fastest and rife_exits() - 1 the best one.
+// The frame at time t between frame a (t = 0) and frame b (t = 1), written to `out` when the call returns. The two frames need not be neighbours. Levels
+// are the speeds of a model, 0 is the fastest and rife_levels() - 1 the best one: how large the network's picture is and after which block it stops.
 //
 // May be called from several threads at once; the calls then overlap their copying and computing.
-RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int exit, const rife_output* out);
+RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, const rife_output* out);
 
-RIFE_API int rife_exits(const rife* r);
-// The best exit whose calls have lately taken at most this long on the GPU, copies included; 0 if none has
-RIFE_API int rife_pick_exit(const rife* r, double milliseconds);
+RIFE_API int rife_levels(const rife* r);
+// The best level whose calls have lately taken at most this long on the GPU, copies included; 0 if none has
+RIFE_API int rife_pick_level(const rife* r, double milliseconds);
 
 // How different two frames are, from their first plane; takes a fraction of a millisecond.
 typedef struct rife_change {

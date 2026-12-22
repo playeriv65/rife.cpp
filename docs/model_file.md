@@ -15,7 +15,7 @@
 | `rife.block.entry`, `rife.block.width` | [uint32] | per block: channels after its first convolution and from the second one on |
 | `rife.block.resconvs` | [uint32] | per block: number of ResConvs |
 | `rife.dilation` | [uint32] | of all ResConvs, block after block |
-| `rife.exit.block` | [uint32] | last block of every exit, fastest exit first |
+| `rife.level.lines`, `rife.level.block` | [uint32] | the speeds of the model, fastest first: most pixels on the shorter side of the network's picture (0: all) and the last block that runs |
 
 Tensors are fp16, `[outputs, inputs, height, width]`, transposed convolutions `[inputs, outputs, 4, 4]` as in PyTorch, each with `.weight` and `.bias`. The set must be complete, without further ones.
 
@@ -26,4 +26,4 @@ Tensors are fp16, `[outputs, inputs, height, width]`, transposed convolutions `[
 | `block.K.res.J` | 3x3; the training weight `beta` is multiplied into filter and bias: `leaky_relu(conv(x) + x)` |
 | `block.K.last` | transposed, 4 x 13 channels: for 2 x 2 pixels the flow (4), mask (1) and channels for the next block (8) |
 
-How these are put together is written down in `tests/reference.py`, 60 lines of PyTorch that read the same file.
+How these are put together is written down in `tests/reference.py`, 100 lines of PyTorch that read the same file.

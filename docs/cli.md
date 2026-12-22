@@ -93,7 +93,7 @@ the time the work will take.
 | action | parameter | default | |
 |---|---|---|---|
 | `video.interpolate` | `fps` | `60` | frames per second (`60`, `24000/1001`) or a multiple (`2x`) |
-| | `model`, `quality`, `device` | official model, `auto`, first | `quality`: `auto`, `fast`, `balanced`, `best`; refused for a model with one speed |
+| | `model`, `quality`, `device` | `4.25.lite-exits`, `auto`, first | `quality`: a speed of the model: `fast`, `balanced`, `best`; refused if the model has no such one. `auto` is `best` |
 | `video.slow_motion` | `slowdown` | `2` | the video takes this many times as long; examples 2, 4, 8 |
 | | `sound` | `slow` | `slow` (same pitch), `keep` (plays at its own speed and ends early), `none` |
 | | `fps` | that of the input | as above |

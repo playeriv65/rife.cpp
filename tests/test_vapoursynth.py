@@ -168,7 +168,7 @@ def test_a_new_filter_takes_over_the_network_of_the_last_one(rife, log):
         (lambda r: r(video(range(2)), fps_num=20), 'higher frame rate than the clip'),
         (lambda r: r(video(range(2), DURATIONS), fps_num=60), 'variable frame rate'),
         (lambda r: r(video(range(2)), gpu_id=7), 'GPU 7 does not exist'),
-        (lambda r: r(video(range(2)), network_height=1080), 'exceeds the height'),
+        (lambda r: r(video(range(2)), network_height=-1), 'not a number of lines'),
     ],
 )
 def test_says_what_is_wrong(rife, make, message):

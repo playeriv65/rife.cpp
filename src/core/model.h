@@ -19,6 +19,11 @@ struct Block {
 // The file of a model: rife-<name>.gguf in `folder` for a name like 4.25.lite, or the path itself (it has a slash or ends in .gguf)
 std::string model_file(const std::string& folder, const std::string& model);
 
+struct Level {
+  int lines;  // most pixels on the shorter side of the network's picture, 0: all
+  int block;  // the last one that runs
+};
+
 struct Model {
   explicit Model(const std::string& path);
   Model(Model&&) = default;
@@ -27,10 +32,9 @@ struct Model {
   std::string name, description, license;
   std::string date;  // of the weights, 2026-12-22
   bool unfinished;   // weights that are still in training
-  int channels;      // of a picture for the network: 1 (luma) or 3 (R, G, B)
   bool cubic;        // the output samples the frames with Catmull-Rom, else bilinearly
   std::vector<Block> blocks;
-  std::vector<int> exits;  // the last block of every exit, fastest first
+  std::vector<Level> levels;  // fastest first
 
   int padding() const;  // width and height of the network's picture are multiples of this
   const Tensor& operator[](const std::string& tensor) const { return tensors_.at(tensor); }

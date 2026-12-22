@@ -23,11 +23,11 @@ extern char** environ;
 namespace {
 
 #ifdef _WIN32
-using Id = HANDLE;
+using Id = HANDLE;  // a job: the process with everything that it starts. Package managers install small programs that start the real ffmpeg
 using End = HANDLE;
 const End kNone = nullptr;
 void close_end(End e) { CloseHandle(e); }
-void end_process(Id id) { TerminateProcess(id, 1); }
+void end_process(Id id) { TerminateJobObject(id, 1); }
 #else
 using Id = pid_t;
 using End = int;
@@ -77,6 +77,9 @@ struct Process::State {
   bool alive = true;
   int status = -1;
   End in = kNone, out = kNone, err = kNone;
+#ifdef _WIN32
+  HANDLE process = nullptr;
+#endif
   std::string rest;  // of err, behind the last line
 };
 
@@ -133,7 +136,7 @@ Process::Process(const std::vector<std::string>& command, Stream in, Stream out,
   start.hStdInput = i.theirs, start.hStdOutput = o.theirs, start.hStdError = e.theirs;
   PROCESS_INFORMATION info{};
   std::wstring line = command_line(command);
-  const BOOL ok = CreateProcessW(nullptr, line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &start, &info);
+  const BOOL ok = CreateProcessW(nullptr, line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr, nullptr, &start, &info);
   for (const HANDLE h : {i.theirs, o.theirs, e.theirs})
     if (h) CloseHandle(h);
   state_->in = i.ours, state_->out = o.ours, state_->err = e.ours;
@@ -141,8 +144,14 @@ Process::Process(const std::vector<std::string>& command, Stream in, Stream out,
     state_->alive = false;
     throw std::runtime_error("cannot start " + command[0]);
   }
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
+  limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;  // also when this program crashes
+  state_->id = CreateJobObjectW(nullptr, nullptr);
+  SetInformationJobObject(state_->id, JobObjectExtendedLimitInformation, &limit, sizeof(limit));
+  AssignProcessToJobObject(state_->id, info.hProcess);
+  ResumeThread(info.hThread);
   CloseHandle(info.hThread);
-  state_->id = info.hProcess;
+  state_->process = info.hProcess;
   enter(state_->id);
 }
 
@@ -235,11 +244,12 @@ void Process::close_input() { shut(state_->in); }
 int Process::wait() {
   if (!state_->alive) return state_->status;
 #ifdef _WIN32
-  WaitForSingleObject(state_->id, INFINITE);
+  WaitForSingleObject(state_->process, INFINITE);
   DWORD status = 1;
-  GetExitCodeProcess(state_->id, &status);
+  GetExitCodeProcess(state_->process, &status);
   state_->status = static_cast<int>(status);
   leave(state_->id);
+  CloseHandle(state_->process);
   CloseHandle(state_->id);
 #else
   siginfo_t ended;

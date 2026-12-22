@@ -15,10 +15,10 @@ namespace {
 
 // ------------------------------------------------------------------------------------------------------------ lists
 
-// The names of a model's exits; none if it has only one
-std::vector<std::string> qualities(size_t exits) {
-  if (exits < 2) return {};
-  if (exits == 2) return {"fast", "best"};
+// Names for the levels of a model: the first, the middle and the last one; none if it has only one
+std::vector<std::string> qualities(size_t levels) {
+  if (levels < 2) return {};
+  if (levels == 2) return {"fast", "best"};
   return {"fast", "balanced", "best"};
 }
 
@@ -39,7 +39,7 @@ Json list_models(const Arguments&, const Run&) {
             [](const auto& a, const auto& b) { return std::pair(a.second.unfinished, a.first) < std::pair(b.second.unfinished, b.first); });
   Json::Array items;
   for (const auto& [name, m] : found) {
-    const std::vector<std::string> q = qualities(m.exits.size());
+    const std::vector<std::string> q = qualities(m.levels.size());
     items.push_back(Json()
                         .add("id", name)
                         .add("name", m.name)
@@ -149,10 +149,11 @@ Job job_of(const Arguments& a) {
   if (quality != "auto") {
     try {
       const Model m(job.model);
-      const std::vector<std::string> q = qualities(m.exits.size());
+      const std::vector<std::string> q = qualities(m.levels.size());
       const auto it = std::find(q.begin(), q.end(), quality);
       if (it == q.end()) throw Error("bad_argument", "the model " + a.text("model") + " has no quality " + quality, kNotRun);
-      job.exit = quality == "best" ? static_cast<int>(m.exits.size()) - 1 : static_cast<int>(it - q.begin());
+      const int levels = static_cast<int>(m.levels.size());
+      job.level = quality == "fast" ? 0 : quality == "best" ? levels - 1 : levels / 2;
     } catch (const Error&) {
       throw;
     } catch (const std::exception& e) {
@@ -306,7 +307,7 @@ Json video_frames(const Arguments& a, const Run& run) {
 
 const Parameter kInput{"input", Parameter::kString, "video file", {}, true, {}, {}, ""};
 const Parameter kOutput{"output", Parameter::kString, "file to write; default: beside the input, with an addition to its name", {}, false, {}, {}, ""};
-const Parameter kModel{"model", Parameter::kString, "network that makes the frames", "4.25.lite", false, {}, {}, "model.list"};
+const Parameter kModel{"model", Parameter::kString, "network that makes the frames", "4.25.lite-exits", false, {}, {}, "model.list"};
 const Parameter kQuality{
     "quality", Parameter::kString, "speed or quality, for models that offer the choice", "auto", false, {"auto", "fast", "balanced", "best"}, {}, ""};
 const Parameter kDevice{"device", Parameter::kString, "GPU", "0", false, {}, {}, "device.list"};

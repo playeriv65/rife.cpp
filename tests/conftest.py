@@ -48,7 +48,7 @@ def release():
 ABOUT = {'description': 'untrained', 'license': 'none', 'date': '2026-12-22'}
 
 
-def random_state(widths, resconvs, channels=3, seed=0):
+def random_state(widths, resconvs, seed=0):
     """Weights of a small untrained network, with the names of flownet.pkl."""
     g = torch.Generator().manual_seed(seed)
     out = {}
@@ -58,12 +58,12 @@ def random_state(widths, resconvs, channels=3, seed=0):
         out[f'module.{name}.weight'] = torch.randn(shape, generator=g) * gain / fan**0.5
         out[f'module.{name}.bias'] = torch.randn(shape[0] if shape[2] == 3 else shape[1], generator=g) * 0.02
 
-    layer('encode.cnn0', 16, channels, 3, 3)
+    layer('encode.cnn0', 16, 1, 3, 3)
     layer('encode.cnn1', 16, 16, 3, 3)
     layer('encode.cnn2', 16, 16, 3, 3)
     layer('encode.cnn3', 16, 4, 4, 4)
     for k, width in enumerate(widths):
-        layer(f'block{k}.conv0.0.0', width // 2, 2 * channels + (22 if k else 9), 3, 3)
+        layer(f'block{k}.conv0.0.0', width // 2, 24 if k else 11, 3, 3)
         layer(f'block{k}.conv0.1.0', width, width // 2, 3, 3)
         for j in range(resconvs):
             layer(f'block{k}.convblock.{j}.conv', width, width, 3, 3, gain=0.5)
@@ -74,11 +74,11 @@ def random_state(widths, resconvs, channels=3, seed=0):
 
 @pytest.fixture(scope='session')
 def small_model(tmp_path_factory):
-    """A model file with two exits, for the tests around the network."""
+    """A model file with two levels, for the tests around the network."""
     from convert import layers, write
 
     path = tmp_path_factory.mktemp('model') / 'small ü.gguf'  # not ASCII: paths are UTF-8 on every system
-    write(path, layers(random_state((32, 16), 2)), 'small', [4, 2], exits=[0, 1], **ABOUT)
+    write(path, layers(random_state((32, 16), 2)), 'small', [4, 2], levels=[(0, 0), (0, 1)], **ABOUT)
     return path
 
 

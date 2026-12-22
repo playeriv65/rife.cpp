@@ -133,6 +133,7 @@ int perform(const std::vector<std::string>& given) {
     if (given[0] == "actions") return finish(list(), kDone, stdout);
     if (given[0] == "guide") {
       std::fputs(guide().c_str(), stdout);
+      std::fflush(stdout);
       return kDone;
     }
     const Action* action = nullptr;
@@ -183,7 +184,6 @@ int main(int argc, char** argv) {
   std::signal(SIGPIPE, SIG_IGN);  // a reader that closes is noticed when writing
   given.assign(argv + 1, argv + argc);
 #endif
-  const int status = perform(given);
-  std::fflush(nullptr);
-  std::_Exit(status);  // the thread that watches standard input may still wait
+  // The thread that watches standard input may still wait, and holds the lock of `stdin`: nothing may flush or close all streams
+  std::_Exit(perform(given));
 }

@@ -106,15 +106,15 @@ std::map<std::string, std::vector<int>> network(const Model& m) {
     all[name + ".bias"] = {out};
   };
   constexpr int kEncoder = 16, kFeatures = 4, kCarried = 8;  // channels: of the encoder, of its output, handed from block to block
-  conv("encoder.0", m.channels, kEncoder);
+  conv("encoder.0", 1, kEncoder);                            // of the luma
   conv("encoder.1", kEncoder, kEncoder);
   conv("encoder.2", kEncoder, kEncoder);
   transposed("encoder.3", kEncoder, kFeatures);
   for (size_t k = 0; k < m.blocks.size(); ++k) {
     const Block& b = m.blocks[k];
     const std::string at = "block." + std::to_string(k) + ".";
-    // both pictures and their features, t; from the second block on also mask, carried channels and flow
-    conv(at + "entry.0", 2 * (m.channels + kFeatures) + 1 + (k ? 1 + kCarried + 4 : 0), b.entry);
+    // luma and features of both pictures, t; from the second block on also mask, carried channels and flow
+    conv(at + "entry.0", 2 * (1 + kFeatures) + 1 + (k ? 1 + kCarried + 4 : 0), b.entry);
     conv(at + "entry.1", b.entry, b.width);
     for (size_t j = 0; j < b.dilations.size(); ++j) conv(at + "res." + std::to_string(j), b.width, b.width);
     transposed(at + "last", b.width, 4 * (4 + 1 + kCarried));  // flow, mask, carried channels of 2 x 2 pixels
@@ -141,8 +141,6 @@ Model::Model(const std::string& path) try : file_(read_file(path)) {
   if (v.number("rife.version") != 1) throw std::runtime_error("it was made for another version of rife.cpp");
   name = v.string("general.name"), description = v.string("general.description"), license = v.string("general.license"), date = v.string("rife.date");
   unfinished = v.number("rife.unfinished");
-  channels = v.number("rife.input_channels");
-  if (channels != 1 && channels != 3) throw std::runtime_error("rife.input_channels is neither 1 nor 3");
   const std::string& filter = v.string("rife.output_filter");
   if (filter != "catmull_rom" && filter != "bilinear") throw std::runtime_error("unknown rife.output_filter " + filter);
   cubic = filter == "catmull_rom";
@@ -159,9 +157,13 @@ Model::Model(const std::string& path) try : file_(read_file(path)) {
     next += res[k];
   }
   if (next != dilation.size()) throw std::runtime_error("rife.dilation has more values than there are ResConvs");
-  exits = v.list("rife.exit.block");
-  if (exits.empty() || !std::is_sorted(exits.begin(), exits.end()) || exits.front() < 0 || exits.back() >= static_cast<int>(blocks.size()))
-    throw std::runtime_error("rife.exit.block does not name blocks in ascending order");
+  const std::vector<int>&lines = v.list("rife.level.lines"), &last = v.list("rife.level.block");
+  if (lines.empty() || lines.size() != last.size()) throw std::runtime_error("the lists rife.level.* have different lengths");
+  for (size_t i = 0; i < lines.size(); ++i) {
+    if (lines[i] < 0 || last[i] < 0 || last[i] >= static_cast<int>(blocks.size()))
+      throw std::runtime_error("level " + std::to_string(i) + " has impossible numbers");
+    levels.push_back({lines[i], last[i]});
+  }
 
   std::map<std::string, std::vector<int>> missing = network(*this);
   std::vector<std::pair<Tensor*, uint64_t>> places;

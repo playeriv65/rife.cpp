@@ -120,7 +120,7 @@ struct Filter {
   bool by_time = false;  // and the source rate is not constant
   Times times;           // for by_time
   double cut, same;      // limits for rife_compare
-  double realtime;       // share of the playing time that the GPU may use, 0: always the best exit
+  double realtime;       // share of the playing time that the GPU may use, 0: always the best level
 };
 
 struct Request {
@@ -186,11 +186,11 @@ struct FreeFrame {
 };
 using Frame = std::unique_ptr<const VSFrame, FreeFrame>;
 
-int pick_exit(const Filter& d, const Duration& shown) {
-  if (!d.realtime) return rife_exits(d.network->get()) - 1;
+int pick_level(const Filter& d, const Duration& shown) {
+  if (!d.realtime) return rife_levels(d.network->get()) - 1;
   double ms = 1e3 * d.realtime * static_cast<double>(shown.num) / static_cast<double>(shown.den);
   if (!d.by_time) ms *= static_cast<double>(d.step.den) / static_cast<double>(d.step.den - 1);  // one of step.den output frames is a source frame
-  return rife_pick_exit(d.network->get(), ms);
+  return rife_pick_level(d.network->get(), ms);
 }
 
 const VSFrame* make(const Filter& d, const Position& at, VSFrameContext* ctx, VSCore* core, const VSAPI* api) {
@@ -217,7 +217,7 @@ const VSFrame* make(const Filter& d, const Position& at, VSFrameContext* ctx, VS
       out = api->newVideoFrame(&d.out.format, d.out.width, d.out.height, a.get(), core);
       rife_output po{};
       for (int i = 0; i < 3; ++i) po.plane[i] = api->getWritePtr(out, i), po.stride[i] = api->getStride(out, i);
-      if (rife_interpolate(d.network->get(), &pa, &pb, static_cast<float>(at.t), pick_exit(d, shown), &po)) {
+      if (rife_interpolate(d.network->get(), &pa, &pb, static_cast<float>(at.t), pick_level(d, shown), &po)) {
         api->freeFrame(out);
         throw std::runtime_error(std::string("RIFE: ") + rife_error());
       }
@@ -315,7 +315,7 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     if (d->realtime < 0) throw std::runtime_error("realtime is a share of the playing time, 0 to 1");
     int none = 0;
     const char* name = api->mapGetData(args, "model", 0, &none);
-    const std::string model = model_file(models_beside_plugin(core, api), none ? "4.25.lite" : name);
+    const std::string model = model_file(models_beside_plugin(core, api), none ? "4.25.lite-exits" : name);
     const rife_options options{model.c_str(), static_cast<int>(integer("gpu_id", 0)), static_cast<int>(integer("network_height", 0)), nullptr};
     static std::atomic<uint64_t> filters{0};
     d->ids = filters++ << 32;

@@ -47,9 +47,9 @@ class Reference:
             for t in f.tensors
         }
         value = lambda key: f.fields[key].contents()
-        self.channels = value('rife.input_channels')
         self.cubic = value('rife.output_filter') == 'catmull_rom'
-        self.scales, self.exits = value('rife.block.scale'), value('rife.exit.block')
+        self.scales = value('rife.block.scale')
+        self.levels = list(zip(value('rife.level.lines'), value('rife.level.block'), strict=True))
         dilations = iter(value('rife.dilation'))
         self.dilations = [[next(dilations) for _ in range(n)] for n in value('rife.block.resconvs')]
         self.padding = 4 * max(self.scales)
@@ -79,22 +79,19 @@ class Reference:
         return x[:, :4] * s, x[:, 4:5], x[:, 5:]
 
     @torch.inference_mode()
-    def __call__(self, a, b, t=0.5, exit=-1, network=None):
-        """a, b: pictures [1, 3, H, W], RGB 0 to 1, any size; returns the picture between them. `network`: other pictures that the
-        network sees in place of a and b, [1, channels, H, W]."""
+    def __call__(self, a, b, t=0.5, level=-1, lines=0):
+        """a, b: pictures [1, 3, H, W], RGB 0 to 1, any size; returns the picture between them. `lines`: as network_height."""
         h, w = a.shape[2:]
-        pad = lambda x: F.pad(x, (0, -w % self.padding, 0, -h % self.padding))
-        a, b = pad(a), pad(b)
-        if network:
-            x, y = map(pad, network)
-        elif self.channels == 1:
-            x, y = ((p * p.new_tensor(LUMA).view(1, 3, 1, 1)).sum(1, keepdim=True) for p in (a, b))
-        else:
-            x, y = a, b
+        most, last = self.levels[level]
+        most = min(n for n in (most, lines, h, w) if n)  # of the shorter side
+        size = round(h * most / min(h, w)), round(w * most / min(h, w))
+        luma = lambda p: (p * p.new_tensor(LUMA).view(1, 3, 1, 1)).sum(1, keepdim=True)
+        shrink = lambda p: F.interpolate(p, size=size, mode='bilinear', align_corners=False, antialias=True)
+        x, y = (F.pad(shrink(luma(p)), (0, -size[1] % self.padding, 0, -size[0] % self.padding)) for p in (a, b))
         fx, fy = self.encode(x), self.encode(y)
         time = torch.full_like(x[:, :1], t)
         flow = None
-        for k in range(self.exits[exit] + 1):
+        for k in range(last + 1):
             if flow is None:
                 flow, mask, carried = self.block(k, torch.cat((x, y, fx, fy, time), 1), None)
                 continue
@@ -102,6 +99,8 @@ class Reference:
             warped = [warp(p, d) for p, d in ((x, f), (y, g), (fx, f), (fy, g))]
             step, mask, carried = self.block(k, torch.cat((*warped, time, mask, carried), 1), flow)
             flow = flow + step
-        mask = mask.sigmoid()
-        out = warp(a, flow[:, :2], self.cubic) * mask + warp(b, flow[:, 2:], self.cubic) * (1 - mask)
-        return out[:, :, :h, :w]
+        flow, mask = flow[:, :, : size[0], : size[1]], mask[:, :, : size[0], : size[1]].sigmoid()
+        if size != (h, w):
+            flow, mask = (F.interpolate(m, size=(h, w), mode='bilinear', align_corners=False) for m in (flow, mask))
+            flow = flow * flow.new_tensor([w / size[1], h / size[0]] * 2).view(1, 4, 1, 1)
+        return warp(a, flow[:, :2], self.cubic) * mask + warp(b, flow[:, 2:], self.cubic) * (1 - mask)

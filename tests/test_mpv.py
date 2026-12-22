@@ -47,7 +47,7 @@ class Player:
         folder = tmp_path / 'vs-plugins'
         (folder / 'models').mkdir(parents=True)
         shutil.copy(built(plugin), folder)
-        shutil.copy(model, folder / 'models/rife-4.25.lite.gguf')
+        shutil.copy(model, folder / 'models/rife-4.25.lite-exits.gguf')
         file = tmp_path / 'script.vpy'
         file.write_text(
             f'from vapoursynth import core\ncore.std.LoadPlugin({str(folder / built(plugin).name)!r})\n{script}',
@@ -121,10 +121,10 @@ def test_seeks_without_loading_the_network_again(clips, small_model, tmp_path):
     assert player.log.read_text().count('open') == 1
 
 
-def test_a_slow_gpu_gets_the_fast_exit(clips, small_model, tmp_path, monkeypatch):
-    """The best exit takes 50 ms, a source frame lasts 42 ms, 70% of that may be used: only the exit with half the time keeps up."""
+def test_a_slow_gpu_gets_the_fast_level(clips, small_model, tmp_path, monkeypatch):
+    """The best level takes 50 ms, a source frame lasts 42 ms, 70% of that may be used: only the level with half the time keeps up."""
     monkeypatch.setenv('RIFE_STUB_MS', '50')
     player = Player(clips / 'film.mkv', small_model, tmp_path, {})
     seen = player.watch()
-    assert set(re.findall(r'exit (\d)', player.log.read_text())) == {'0'}
+    assert set(re.findall(r'level (\d)', player.log.read_text())) == {'0'}
     assert seen[-1][2:4] == [0, 0]
