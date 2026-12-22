@@ -1,0 +1,112 @@
+"""The network on the GPU against PyTorch, through the C interface. Mesa's Vulkan for the CPU runs the kernels here, with the matrix step written out; so every shape
+of the step that GPUs have is tested without one. A real GPU: RIFE_GPU=<UUID as nvidia-smi shows it>."""
+
+import os
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+from conftest import ABOUT, built, random_state
+from convert import layers, write
+from librife import Library, Video, frame
+from reference import Reference
+
+LAVAPIPE = next(
+    (p for d in ('/usr/share/vulkan/icd.d', '/etc/vulkan/icd.d') for p in Path(d).glob('lvp_icd*.json')), None
+)
+GPU = os.environ.get('RIFE_GPU')
+pytestmark = pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU")
+
+
+@pytest.fixture(scope='module', params=[None] if GPU else ['16', '64', 'plain'])
+def engine(request):
+    """The library, for one shape of the matrix step"""
+    if not GPU:
+        os.environ['VK_ICD_FILENAMES'] = str(LAVAPIPE)
+        os.environ['RIFE_STEP'] = request.param
+    return Library(built('rife_shared' if GPU else 'rife_emulated'))
+
+
+@pytest.fixture(scope='module')
+def model(tmp_path_factory):
+    """The architecture of 4.25.lite, untrained, with fewer and dilated ResConvs"""
+    path = tmp_path_factory.mktemp('model') / 'net.gguf'
+    state = random_state((192, 128, 96, 64, 24), 3)
+    write(
+        path,
+        layers(state),
+        'untrained',
+        [32, 16, 8, 4, 1],
+        [[1, 2, 3]] * 4 + [[1, 1, 1]],
+        levels=[(0, 2), (0, 3), (0, 4)],
+        **ABOUT,
+    )
+    return path
+
+
+def pictures(n, h, w):
+    """Smooth pictures that move by (3, -5) pixels, uint8 [3, h, w]"""
+    g = torch.Generator().manual_seed(1)
+    big = torch.nn.functional.interpolate(
+        torch.rand(1, 3, h // 16 + 8, w // 16 + 8, generator=g), size=(h + 64, w + 64), mode='bicubic'
+    )
+    big = (big.clamp(0, 1) * 255).round().byte()[0].numpy()
+    return [np.ascontiguousarray(big[:, 3 * i : 3 * i + h, 60 - 5 * i : 60 - 5 * i + w]) for i in range(n)]
+
+
+def rgb(planes, id):
+    return frame(list(planes), id, matrix=0, full_range=1)
+
+
+def psnr(made, expected, border=0):
+    inside = np.s_[:, border : made.shape[1] - border, border : made.shape[2] - border]
+    error = np.stack(made)[inside].astype(float) - np.round(expected[inside])
+    return 10 * np.log10(255**2 / max((error**2).mean(), 1e-9))
+
+
+@pytest.mark.parametrize('h, w', [(128, 256), (101, 203)])
+def test_every_level_computes_the_network(engine, model, tmp_path, h, w):
+    a, b = pictures(2, h, w)
+    reference = Reference(model)
+    with engine.open(model, Video(w, h, 8, 0, 0), gpu=engine.gpu(GPU) if GPU else 0, cache=tmp_path) as network:
+        for level in range(network.levels()):
+            for t in (0.5, 0.2):
+                made = np.stack(network.interpolate(rgb(a, 1), rgb(b, 2), t, level))
+                expected = (
+                    reference(*(torch.from_numpy(x)[None].float() / 255 for x in (a, b)), t, level)[0].numpy() * 255
+                )
+                # the kernels still sample the padded frames: what flows in from outside is black
+                assert psnr(made, expected, 0 if h == 128 else 16) > 55, (level, t)
+
+
+def test_frames_are_told_apart_by_their_numbers(engine, model, tmp_path):
+    """In any order and from several threads at once, a pair gives the same picture as alone."""
+    frames = pictures(5, 128, 256)
+    pairs = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 4), (4, 0), (2, 1)]
+    with engine.open(model, Video(256, 128, 8, 0, 0), gpu=engine.gpu(GPU) if GPU else 0, cache=tmp_path) as network:
+        alone = [
+            np.stack(network.interpolate(rgb(frames[a], 100 + 10 * i), rgb(frames[b], 101 + 10 * i)))
+            for i, (a, b) in enumerate(pairs)
+        ]
+        with ThreadPoolExecutor(4) as pool:
+            together = list(
+                pool.map(
+                    lambda p: np.stack(network.interpolate(rgb(frames[p[0]], p[0]), rgb(frames[p[1]], p[1]))), pairs * 3
+                )
+            )
+    for i, made in enumerate(together):
+        np.testing.assert_array_equal(made, alone[i % len(pairs)])
+    assert len({x.tobytes() for x in alone}) == len(pairs)
+
+
+def test_opens_and_closes_again_and_again(engine, model, tmp_path):
+    a, b = pictures(2, 128, 128)
+    made = []
+    for _ in range(4):
+        with engine.open(model, Video(128, 128, 8, 0, 0), gpu=engine.gpu(GPU) if GPU else 0, cache=tmp_path) as network:
+            made.append(np.stack(network.interpolate(rgb(a, 1), rgb(b, 2))))
+            assert 0 <= network.pick_level(0) <= network.pick_level(1e9) == network.levels() - 1
+    assert all((m == made[0]).all() for m in made)
+    assert list(tmp_path.glob('pipelines-*.bin'))

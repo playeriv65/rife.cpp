@@ -1,0 +1,76 @@
+// 3x3 convolutions of 12 to 24 channels in plain fp16 arithmetic, one lane per output pixel, on plane maps (args.h). A 64-wide matrix step wants 64 output
+// channels; here every multiply-add counts. One launch computes 8 output channels (16 of a 12-channel input), so that its filter fits the
+// constant registers of the Adreno; the launches of a layer write different channels and run at the same time. KIND:
+//   ENC0   luma of the frame -> 16 channels, stride 2 (one launch)
+//   ENC3   16 channels -> features: transposed 4x4 stride 2, the four pixels of a cell from the 2 x 2 taps of their parity (one launch)
+//   CONV   4 CI -> 4 CO channels (CO even), STRIDE 1 or 2, bias, leaky ReLU; RESIDUAL adds the input pixel (ResConv)
+#include "common.slang"
+ARGS(PlaneArgs, 3);
+#define ENC0 0
+#define ENC3 1
+#define CONV 2
+#if KIND == ENC0
+struct Filter { float4 f[9][4]; float4 b[4]; };
+BIND(0) Map x;  // the frame, zero outside
+#else
+#if KIND == ENC3
+struct Filter { float4 f[4][4][4][4]; float4 b; };  // [parity][tap][input group][input channel]
+#else
+struct Filter { float4 f[9][CI][CO][4]; float4 b[CO]; };  // [tap][input group][output group][input channel]
+#endif
+BIND(0) Packed x;
+#endif
+#if KIND == ENC3
+BIND(1) [format("rgba16f")] RWTexture2D<float4> o;
+#else
+BIND(1) [format("rgba32ui")] RWTexture2D<uint4> o;
+#endif
+BIND(2) ConstantBuffer<Filter, Std140DataLayout> k;
+
+[shader("compute")]
+[numthreads(16, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID) {
+  const int2 c = int2(id.xy) + int2(0, a.y0);
+  if (c.x >= a.w || c.y >= a.h) return;
+#if KIND == ENC0
+  half4 s[4] = {half4(k.b[0]), half4(k.b[1]), half4(k.b[2]), half4(k.b[3])};
+  UNROLL for (int t = 0; t < 9; ++t) {
+    const half4 v = half4(half(dot(x.SampleLevel(float2(2 * c + int2(t % 3, t / 3)) - 0.5, 0).xyz, LUMA_BGR)));
+    UNROLL for (int j = 0; j < 4; ++j) s[j] = fma(v, half4(k.f[t][j]), s[j]);
+  }
+  UNROLL for (int j = 0; j < 2; ++j) o[uint2(j * a.opitch + c.x + 1, c.y + 1)] = pack8(lrelu(s[2 * j]), lrelu(s[2 * j + 1]));
+#elif KIND == ENC3
+  half4 s[4] = {half4(k.b), half4(k.b), half4(k.b), half4(k.b)};
+  UNROLL for (int t = 0; t < 9; ++t) {
+    const int2 q = int2(t % 3, t / 3);
+    UNROLL for (int i = 0; i < 4; i += 2) {
+      const uint4 r = x.Load(int3(int2(i / 2 * a.ipitch, 0) + c + q, 0));
+      UNROLL for (int p = 0; p < 4; ++p) {
+        const int2 d = q - int2(p & 1, p >> 1);
+        if (d.x >= 0 && d.x < 2 && d.y >= 0 && d.y < 2) {
+          mad4(s[p], unpack4(r.xy), k.f[p][d.y * 2 + d.x][i]);
+          mad4(s[p], unpack4(r.zw), k.f[p][d.y * 2 + d.x][i + 1]);
+        }
+      }
+    }
+  }
+  UNROLL for (int p = 0; p < 4; ++p) o[uint2(2 * c + int2(p & 1, p >> 1))] = float4(s[p]);
+#else
+  half4 s[CO];
+  UNROLL for (int j = 0; j < CO; ++j) s[j] = half4(k.b[j]);
+#ifdef RESIDUAL
+  UNROLL for (int j = 0; j < CO; j += 2) {
+    const uint4 r = x.Load(int3(int2((a.ogroup + j / 2) * a.ipitch, 0) + c + 1, 0));
+    s[j] += unpack4(r.xy);
+    s[j + 1] += unpack4(r.zw);
+  }
+#endif
+  UNROLL for (int t = 0; t < 9; ++t)
+    UNROLL for (int i = 0; i < CI; i += 2) {
+      const uint4 r = x.Load(int3(int2(i / 2 * a.ipitch, 0) + STRIDE * c + int2(t % 3, t / 3), 0));
+      UNROLL for (int j = 0; j < CO; ++j) mad4(s[j], unpack4(r.xy), k.f[t][i][j]);
+      if (i + 1 < CI) UNROLL for (int j = 0; j < CO; ++j) mad4(s[j], unpack4(r.zw), k.f[t][min(i + 1, CI - 1)][j]);
+    }
+  UNROLL for (int j = 0; j < CO; j += 2) o[uint2((a.ogroup + j / 2) * a.opitch + c.x + 1, c.y + 1)] = pack8(lrelu(s[j]), lrelu(s[j + 1]));
+#endif
+}

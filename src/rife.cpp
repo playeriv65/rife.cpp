@@ -32,9 +32,18 @@ void require(bool ok, const std::string& what) {
   if (!ok) throw Failure(RIFE_BAD_ARGUMENT, what);
 }
 
-const std::vector<std::string>& gpus() {
-  static const std::vector<std::string> names = Engine::gpus();
-  return names;
+const std::vector<Engine::Gpu>& gpus() {
+  static const std::vector<Engine::Gpu> all = Engine::gpus();
+  return all;
+}
+
+const Engine::Gpu* gpu_at(int gpu) {
+  return guarded(
+      [&] {
+        require(gpu >= 0 && gpu < static_cast<int>(gpus().size()), "GPU " + std::to_string(gpu) + " does not exist");
+        return &gpus()[gpu];
+      },
+      static_cast<const Engine::Gpu*>(nullptr));
 }
 
 }  // namespace
@@ -91,12 +100,13 @@ int rife_gpu_count(void) {
 }
 
 const char* rife_gpu_name(int gpu) {
-  return guarded(
-      [&] {
-        require(gpu >= 0 && gpu < static_cast<int>(gpus().size()), "GPU " + std::to_string(gpu) + " does not exist");
-        return gpus()[gpu].c_str();
-      },
-      static_cast<const char*>(nullptr));
+  const Engine::Gpu* const g = gpu_at(gpu);
+  return g ? g->name.c_str() : nullptr;
+}
+
+const char* rife_gpu_id(int gpu) {
+  const Engine::Gpu* const g = gpu_at(gpu);
+  return g ? g->id.c_str() : nullptr;
 }
 
 rife_status rife_error_code(void) { return last_code; }

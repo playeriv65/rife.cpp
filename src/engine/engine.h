@@ -14,7 +14,10 @@ class Engine {
   void interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out);  // see rife_interpolate
   double milliseconds(int level) const;                                                                    // recent GPU time of a call, copies included
 
-  static std::vector<std::string> gpus();
+  struct Gpu {
+    std::string name, id;
+  };
+  static std::vector<Gpu> gpus();
 
  private:
   struct State;

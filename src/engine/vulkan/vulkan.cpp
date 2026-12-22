@@ -1,0 +1,705 @@
+#include "vulkan.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+
+#include "../../core/failure.h"
+#include "kernels.h"
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
+
+namespace fs = std::filesystem;
+
+namespace {
+
+PFN_vkGetInstanceProcAddr loader() {
+#ifdef _WIN32
+  static const HMODULE library = LoadLibraryW(L"vulkan-1.dll");
+  static const auto get =
+      library ? reinterpret_cast<PFN_vkGetInstanceProcAddr>(reinterpret_cast<void*>(GetProcAddress(library, "vkGetInstanceProcAddr"))) : nullptr;
+#else
+  static void* const library = [] {
+    void* l = dlopen("libvulkan.so.1", RTLD_NOW);
+    return l ? l : dlopen("libvulkan.so", RTLD_NOW);  // Android
+  }();
+  static const auto get = library ? reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(library, "vkGetInstanceProcAddr")) : nullptr;
+#endif
+  if (!get) throw Failure(RIFE_NO_DEVICE, "there is no Vulkan on this computer: install the driver of the graphics card");
+  return get;
+}
+
+template <class F>
+F instance_function(VkInstance i, const char* name) {
+  return reinterpret_cast<F>(loader()(i, name));
+}
+#define INSTANCE(f) const auto f = instance_function<PFN_vk##f>(instance_, "vk" #f)
+
+VkInstance make_instance() {
+  const VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO, nullptr, "rife.cpp", 1, nullptr, 0, VK_API_VERSION_1_3};
+  const VkInstanceCreateInfo ci = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, nullptr, 0, &app, 0, nullptr, 0, nullptr};
+  VkInstance i = VK_NULL_HANDLE;
+  if (instance_function<PFN_vkCreateInstance>(nullptr, "vkCreateInstance")(&ci, nullptr, &i) != VK_SUCCESS)
+    throw Failure(RIFE_NO_DEVICE, "Vulkan does not start: its driver is missing or damaged");
+  return i;
+}
+
+// GPUs in the order of the interface: cards, then those in the processor, then the rest; none that runs on the processor itself, unless there is nothing else
+std::vector<VkPhysicalDevice> sorted_devices(VkInstance instance_) {
+  INSTANCE(EnumeratePhysicalDevices);
+  INSTANCE(GetPhysicalDeviceProperties);
+  uint32_t n = 0;
+  EnumeratePhysicalDevices(instance_, &n, nullptr);
+  std::vector<VkPhysicalDevice> all(n);
+  EnumeratePhysicalDevices(instance_, &n, all.data());
+  const auto rank = [&](VkPhysicalDevice d) {
+    VkPhysicalDeviceProperties p;
+    GetPhysicalDeviceProperties(d, &p);
+    switch (p.deviceType) {
+      case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU:
+        return 0;
+      case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU:
+        return 1;
+      case VK_PHYSICAL_DEVICE_TYPE_CPU:
+        return 3;
+      default:
+        return 2;
+    }
+  };
+  std::stable_sort(all.begin(), all.end(), [&](VkPhysicalDevice a, VkPhysicalDevice b) { return rank(a) < rank(b); });
+  while (all.size() > 1 && rank(all.front()) < 3 && rank(all.back()) == 3) all.pop_back();
+  return all;
+}
+
+std::string uuid(const uint8_t* u) {
+  std::string s;
+  char two[3];
+  for (int i = 0; i < 16; ++i) {
+    std::snprintf(two, sizeof(two), "%02x", u[i]);
+    s += (i == 4 || i == 6 || i == 8 || i == 10 ? "-" : "") + std::string(two);
+  }
+  return s;
+}
+
+std::string cache_folder(const std::string& given) {
+  if (!given.empty()) return given;
+#ifdef _WIN32
+  if (const wchar_t* local = _wgetenv(L"LOCALAPPDATA")) return (fs::path(local) / "rife.cpp").u8string();
+#else
+  if (const char* cache = std::getenv("XDG_CACHE_HOME")) return std::string(cache) + "/rife.cpp";
+  if (const char* home = std::getenv("HOME")) return std::string(home) + "/.cache/rife.cpp";
+#endif
+  return "";
+}
+
+constexpr VkImageSubresourceRange kWhole = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+
+}  // namespace
+
+bool choose_matrix(const std::vector<VkCooperativeMatrixPropertiesKHR>& list, Device& d) {
+  for (const auto& p : list) {
+    const bool fp32 = p.CType == VK_COMPONENT_TYPE_FLOAT32_KHR;
+    if (p.AType != VK_COMPONENT_TYPE_FLOAT16_KHR || p.BType != VK_COMPONENT_TYPE_FLOAT16_KHR || p.ResultType != p.CType) continue;
+    if ((!fp32 && p.CType != VK_COMPONENT_TYPE_FLOAT16_KHR) || p.scope != VK_SCOPE_SUBGROUP_KHR || p.saturatingAccumulation) continue;
+    if (p.KSize != 16 || p.MSize != p.NSize || (p.MSize != 16 && p.MSize != 64)) continue;
+    const int size = static_cast<int>(p.MSize);
+    if (size < d.M || (size == d.M && !fp32)) continue;
+    d.M = d.N = size, d.fp32_sums = fp32, d.matrix = true;
+  }
+  return d.matrix;
+}
+
+std::string Kernel::key() const {
+  std::string k = name;
+  for (const int c : constants) k += " " + std::to_string(c);
+  return lanes ? k + " w" + std::to_string(lanes) : k;
+}
+
+void Vulkan::check(VkResult r, const std::string& what) {
+  if (r == VK_SUCCESS) return;
+  const char* why = r == VK_ERROR_OUT_OF_DEVICE_MEMORY ? "out of graphics memory"
+                    : r == VK_ERROR_OUT_OF_HOST_MEMORY ? "out of memory"
+                    : r == VK_ERROR_DEVICE_LOST        ? "the driver has stopped"
+                                                       : nullptr;
+  throw Failure(RIFE_FAILED, what + ": " + (why ? why : "Vulkan error " + std::to_string(r)));
+}
+
+void Vulkan::refuse(const std::string& why) const { throw Failure(RIFE_NO_DEVICE, d.name + " (" + d.driver + ") cannot run the network: " + why); }
+
+// ------------------------------------------------------------------------------------------------------------ device
+
+std::vector<Engine::Gpu> Vulkan::gpus() {
+  const VkInstance instance_ = make_instance();
+  std::vector<Engine::Gpu> all;
+  INSTANCE(GetPhysicalDeviceProperties2);
+  for (const VkPhysicalDevice p : sorted_devices(instance_)) {
+    VkPhysicalDeviceIDProperties id = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
+    VkPhysicalDeviceProperties2 prop = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &id};
+    GetPhysicalDeviceProperties2(p, &prop);
+    all.push_back({prop.properties.deviceName, uuid(id.deviceUUID)});
+  }
+  instance_function<PFN_vkDestroyInstance>(instance_, "vkDestroyInstance")(instance_, nullptr);
+  return all;
+}
+
+Vulkan::Vulkan(int gpu, const std::string& cache, const Device* emulated) {
+  if (emulated) d = *emulated;
+  try {
+    instance_ = make_instance();
+    const std::vector<VkPhysicalDevice> all = sorted_devices(instance_);
+    if (gpu < 0 || gpu >= static_cast<int>(all.size())) throw Failure(RIFE_NO_DEVICE, "GPU " + std::to_string(gpu) + " does not exist");
+    phys_ = all[gpu];
+    INSTANCE(GetPhysicalDeviceProperties2);
+    INSTANCE(GetPhysicalDeviceMemoryProperties);
+    INSTANCE(EnumerateDeviceExtensionProperties);
+    GetPhysicalDeviceMemoryProperties(phys_, &mem_);
+    uint32_t n = 0;
+    EnumerateDeviceExtensionProperties(phys_, nullptr, &n, nullptr);
+    extensions_.resize(n);
+    EnumerateDeviceExtensionProperties(phys_, nullptr, &n, extensions_.data());
+
+    VkPhysicalDeviceVulkan13Properties p13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES};
+    VkPhysicalDeviceVulkan12Properties p12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES, &p13};
+    VkPhysicalDeviceVulkan11Properties p11 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES, &p12};
+    VkPhysicalDeviceProperties2 prop = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &p11};
+    GetPhysicalDeviceProperties2(phys_, &prop);
+    d.name = prop.properties.deviceName, d.driver = std::string(p12.driverName) + " " + p12.driverInfo;
+    if (prop.properties.apiVersion < VK_API_VERSION_1_3) refuse("it needs Vulkan 1.3; a newer driver may have it");
+    d.tick_ns = prop.properties.limits.timestampPeriod, d.group_memory = prop.properties.limits.maxComputeSharedMemorySize;
+    if (!emulated) describe(p13);
+    create_device();
+    open_cache(cache_folder(cache), p11.deviceUUID);
+  } catch (...) {
+    destroy();
+    throw;
+  }
+}
+
+Vulkan::~Vulkan() { destroy(); }
+
+void Vulkan::describe(const VkPhysicalDeviceVulkan13Properties& p13) {
+  INSTANCE(GetPhysicalDeviceCooperativeMatrixPropertiesKHR);
+  if (!has("VK_KHR_cooperative_matrix")) refuse("the driver has no VK_KHR_cooperative_matrix");
+  uint32_t n = 0;
+  GetPhysicalDeviceCooperativeMatrixPropertiesKHR(phys_, &n, nullptr);
+  std::vector<VkCooperativeMatrixPropertiesKHR> steps(n, {VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR});
+  GetPhysicalDeviceCooperativeMatrixPropertiesKHR(phys_, &n, steps.data());
+  if (!choose_matrix(steps, d)) refuse("it has no fp16 matrix step of 16 x 16 x 16 or 64 x 64 x 16");
+  const int least = static_cast<int>(p13.minSubgroupSize), most = static_cast<int>(p13.maxSubgroupSize);
+  d.lanes = std::max(d.M, 32);  // a wave of 32 holds a 16 x 16 step on AMD and NVIDIA
+  if (d.lanes < least || d.lanes > most) refuse("it has no waves of " + std::to_string(d.lanes) + " lanes");
+  d.pixel_lanes = std::min(64, most);
+}
+
+bool Vulkan::has(const char* extension) const {
+  return std::any_of(extensions_.begin(), extensions_.end(), [&](const VkExtensionProperties& e) { return !std::strcmp(e.extensionName, extension); });
+}
+
+void Vulkan::create_device() {
+  INSTANCE(GetPhysicalDeviceFeatures2);
+  INSTANCE(GetPhysicalDeviceFormatProperties);
+  INSTANCE(GetPhysicalDeviceQueueFamilyProperties);
+  INSTANCE(CreateDevice);
+  INSTANCE(GetDeviceProcAddr);
+  std::vector<const char*> use;
+  const auto want = [&](const char* e) {
+    if (has(e)) use.push_back(e);
+    return has(e);
+  };
+  if (d.matrix) use.push_back("VK_KHR_cooperative_matrix");
+  VkFormatProperties rgba8;
+  GetPhysicalDeviceFormatProperties(phys_, VK_FORMAT_R8G8B8A8_UNORM, &rgba8);
+  d.cubic = d.matrix && (rgba8.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_CUBIC_BIT_EXT) && want("VK_EXT_filter_cubic");
+  const bool tile = want("VK_QCOM_tile_memory_heap");
+
+  // Every feature that the kernels need is asked for; a GPU without one of them is refused
+  VkPhysicalDeviceVulkan13Features f13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES}, h13 = f13;
+  VkPhysicalDeviceVulkan12Features f12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &f13},
+                                   h12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &h13};
+  VkPhysicalDeviceVulkan11Features f11 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, &f12},
+                                   h11 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, &h12};
+  VkPhysicalDeviceFeatures2 f = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &f11}, h = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &h11};
+  GetPhysicalDeviceFeatures2(phys_, &h);
+#define NEED(want, have, feature)                             \
+  {                                                           \
+    if (!have.feature) refuse("the driver has no " #feature); \
+    want.feature = VK_TRUE;                                   \
+  }
+  NEED(f11, h11, storageBuffer16BitAccess)
+  // Slang declares it in every kernel with fp16 buffers; needed it is only by the uniform buffers with fp16 of the 16-wide matrix kernels. Adreno has none
+  if (!d.whole_pixels() || h11.uniformAndStorageBuffer16BitAccess) NEED(f11, h11, uniformAndStorageBuffer16BitAccess)
+  NEED(f12, h12, shaderFloat16)
+  NEED(f12, h12, shaderInt8)
+  NEED(f12, h12, storageBuffer8BitAccess)
+  NEED(f12, h12, scalarBlockLayout)
+  NEED(f12, h12, vulkanMemoryModel)
+  NEED(f12, h12, vulkanMemoryModelDeviceScope)
+  NEED(f12, h12, uniformBufferStandardLayout)
+  NEED(f13, h13, maintenance4)
+  NEED(f.features, h.features, shaderInt16)
+  NEED(f.features, h.features, shaderInt64)
+  NEED(f.features, h.features, shaderStorageImageExtendedFormats)
+  NEED(f.features, h.features, shaderStorageImageWriteWithoutFormat)
+  if (d.matrix) {
+    NEED(f13, h13, subgroupSizeControl)
+    NEED(f13, h13, computeFullSubgroups)
+  }
+#undef NEED
+  VkPhysicalDeviceCooperativeMatrixFeaturesKHR fm = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR, nullptr, VK_TRUE, VK_FALSE};
+  VkPhysicalDeviceTileMemoryHeapFeaturesQCOM ft = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TILE_MEMORY_HEAP_FEATURES_QCOM, nullptr, VK_TRUE};
+  void** tail = &f13.pNext;
+  if (d.matrix) *tail = &fm, tail = &fm.pNext;
+  if (tile) *tail = &ft, tail = &ft.pNext;
+
+  // A family that only computes runs beside the one that draws the desktop and the player's window
+  uint32_t n = 0;
+  GetPhysicalDeviceQueueFamilyProperties(phys_, &n, nullptr);
+  std::vector<VkQueueFamilyProperties> families(n);
+  GetPhysicalDeviceQueueFamilyProperties(phys_, &n, families.data());
+  int computes = -1, computes_only = -1;
+  for (int i = static_cast<int>(n) - 1; i >= 0; --i) {
+    if (!(families[i].queueFlags & VK_QUEUE_COMPUTE_BIT) || !families[i].timestampValidBits) continue;
+    computes = i;
+    if (!(families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT)) computes_only = i;
+  }
+  if (computes < 0) refuse("it has no queue for computing");
+  family_ = static_cast<uint32_t>(computes_only >= 0 ? computes_only : computes);
+
+  const float priority = 1;
+  const VkDeviceQueueCreateInfo q = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr, 0, family_, 1, &priority};
+  const VkDeviceCreateInfo ci = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &f, 0, 1, &q, 0, nullptr, static_cast<uint32_t>(use.size()), use.data(), nullptr};
+  check(CreateDevice(phys_, &ci, nullptr, &dev), "opening " + d.name);
+#define X(name)                                                              \
+  name = reinterpret_cast<PFN_vk##name>(GetDeviceProcAddr(dev, "vk" #name)); \
+  if (!name) refuse("the driver has no vk" #name);
+  VK_FUNCTIONS(X)
+#undef X
+  CmdBindTileMemoryQCOM = reinterpret_cast<PFN_vkCmdBindTileMemoryQCOM>(GetDeviceProcAddr(dev, "vkCmdBindTileMemoryQCOM"));
+  GetDeviceQueue(dev, family_, 0, &queue_);
+  const VkCommandPoolCreateInfo pi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, nullptr, VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, family_};
+  check(CreateCommandPool(dev, &pi, nullptr, &pool_), "command pool");
+  const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1 << 15},
+                                        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1 << 14},
+                                        {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1 << 13},
+                                        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1 << 14}};
+  const VkDescriptorPoolCreateInfo di = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, 1 << 13, 4, sizes};
+  check(CreateDescriptorPool(dev, &di, nullptr, &sets_), "descriptor pool");
+  for (uint32_t i = 0; tile && i < mem_.memoryTypeCount; ++i)
+    if (mem_.memoryHeaps[mem_.memoryTypes[i].heapIndex].flags & VK_MEMORY_HEAP_TILE_MEMORY_BIT_QCOM) tile_type_ = static_cast<int>(i);
+  d.chip_memory = tile_heap();
+}
+
+void Vulkan::destroy() {
+  if (dev) {
+    if (DeviceWaitIdle) DeviceWaitIdle(dev);
+    // every function below was found, or nothing of its kind was made
+    for (const VkQueryPool q : queries_) DestroyQueryPool(dev, q, nullptr);
+    for (const VkFence x : fences_) DestroyFence(dev, x, nullptr);
+    for (const auto& [name, p] : pipes_)
+      DestroyPipeline(dev, p.p, nullptr), DestroyPipelineLayout(dev, p.layout, nullptr), DestroyDescriptorSetLayout(dev, p.set, nullptr);
+    if (cache_) DestroyPipelineCache(dev, cache_, nullptr);
+    if (sets_) DestroyDescriptorPool(dev, sets_, nullptr);
+    if (pool_) DestroyCommandPool(dev, pool_, nullptr);
+    for (const auto& [kind, s] : samplers_) DestroySampler(dev, s, nullptr);
+    for (const VkImageView v : views_) DestroyImageView(dev, v, nullptr);
+    for (const VkImage i : images_) DestroyImage(dev, i, nullptr);
+    for (const VkBuffer b : buffers_) DestroyBuffer(dev, b, nullptr);
+    for (const VkDeviceMemory m : memory_) FreeMemory(dev, m, nullptr);
+    const auto destroy_device =
+        reinterpret_cast<PFN_vkDestroyDevice>(instance_function<PFN_vkGetDeviceProcAddr>(instance_, "vkGetDeviceProcAddr")(dev, "vkDestroyDevice"));
+    destroy_device(dev, nullptr);
+    dev = VK_NULL_HANDLE;
+  }
+  if (instance_) instance_function<PFN_vkDestroyInstance>(instance_, "vkDestroyInstance")(instance_, nullptr);
+  instance_ = VK_NULL_HANDLE;
+}
+
+void Vulkan::open_cache(const std::string& folder, const uint8_t* device) {
+  std::vector<char> old;
+  if (!folder.empty()) {
+    cache_file_ = folder + "/pipelines-" + uuid(device) + ".bin";
+    std::ifstream f(fs::u8path(cache_file_), std::ios::binary);
+    old.assign(std::istreambuf_iterator<char>(f), {});
+  }
+  const VkPipelineCacheCreateInfo ci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, nullptr, 0, old.size(), old.data()};
+  check(CreatePipelineCache(dev, &ci, nullptr, &cache_), "pipeline cache");  // the driver ignores what another version wrote
+  cached_ = old.size();
+}
+
+void Vulkan::save_cache() {
+  size_t n = 0;
+  GetPipelineCacheData(dev, cache_, &n, nullptr);
+  if (cache_file_.empty() || n <= cached_) return;
+  std::vector<char> data(n);
+  check(GetPipelineCacheData(dev, cache_, &n, data.data()), "pipeline cache");
+  cached_ = n;
+  // Only a cache: a folder that cannot be written costs the time to compile at the next start. Renamed when complete, as another program may read it
+  std::error_code ignored;
+  const fs::path file = fs::u8path(cache_file_), part = fs::u8path(cache_file_ + ".part");
+  fs::create_directories(file.parent_path(), ignored);
+  std::ofstream f(part, std::ios::binary);
+  if (!f.write(data.data(), static_cast<std::streamsize>(n))) return;
+  f.close();
+  fs::rename(part, file, ignored);
+}
+
+// ------------------------------------------------------------------------------------------------------------ memory
+
+int Vulkan::memory_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid) const {
+  for (const VkMemoryPropertyFlags no : {avoid, VkMemoryPropertyFlags{0}})
+    for (uint32_t i = 0; i < mem_.memoryTypeCount; ++i) {
+      const VkMemoryPropertyFlags p = mem_.memoryTypes[i].propertyFlags;
+      if ((bits >> i & 1) && (p & want) == want && !(p & (no | VK_MEMORY_PROPERTY_PROTECTED_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT)))
+        return static_cast<int>(i);
+    }
+  throw Failure(RIFE_FAILED, d.name + " has no memory of the needed kind");
+}
+
+VkDeviceMemory Vulkan::allocate(size_t size, uint32_t type) {
+  const VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, size, type};
+  VkDeviceMemory m = VK_NULL_HANDLE;
+  check(AllocateMemory(dev, &ai, nullptr, &m), std::to_string(size >> 20) + " MB of memory");
+  memory_.push_back(m);
+  return m;
+}
+
+VkBuffer Vulkan::make_buffer(size_t size, VkBufferUsageFlags usage) {
+  const VkBufferCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, nullptr, 0, size, usage, VK_SHARING_MODE_EXCLUSIVE, 0, nullptr};
+  VkBuffer b = VK_NULL_HANDLE;
+  check(CreateBuffer(dev, &ci, nullptr, &b), "buffer");
+  buffers_.push_back(b);
+  return b;
+}
+
+Buf Vulkan::buffer(size_t size, bool host) {
+  constexpr VkBufferUsageFlags kCopies = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+  Buf b;
+  b.size = (size + 255) & ~size_t{255};
+  b.b = make_buffer(b.size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | kCopies);
+  VkMemoryRequirements r;
+  GetBufferMemoryRequirements(dev, b.b, &r);
+  constexpr VkMemoryPropertyFlags kMapped = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+  const int type =
+      host ? memory_type(r.memoryTypeBits, kMapped) : memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT);
+  b.m = allocate(r.size, static_cast<uint32_t>(type));
+  check(BindBufferMemory(dev, b.b, b.m, 0), "buffer");
+  if (host) {
+    void* p = nullptr;
+    check(MapMemory(dev, b.m, 0, VK_WHOLE_SIZE, 0, &p), "buffer");
+    b.host = static_cast<char*>(p);
+  } else {
+    run([&](VkCommandBuffer c) { CmdFillBuffer(c, b.b, 0, VK_WHOLE_SIZE, 0); });
+  }
+  return b;
+}
+
+size_t Vulkan::tile_heap() const { return tile_type_ < 0 ? 0 : static_cast<size_t>(mem_.memoryHeaps[mem_.memoryTypes[tile_type_].heapIndex].size); }
+
+VkDeviceMemory Vulkan::tile_block() {  // the whole on-chip memory, allocated once
+  if (!tile_memory_) tile_memory_ = allocate(tile_heap(), static_cast<uint32_t>(tile_type_));
+  return tile_memory_;
+}
+
+size_t Vulkan::place(const VkTileMemoryRequirementsQCOM& t, size_t& at) const {
+  const size_t from = (at + t.alignment - 1) / t.alignment * t.alignment;
+  if (from + t.size > tile_heap()) throw Failure(RIFE_FAILED, "the on-chip memory is full");
+  at = from + t.size;
+  return from;
+}
+
+Buf Vulkan::tile_buffer(size_t size, size_t& at) {
+  Buf b;
+  b.size = size, b.m = tile_block();
+  b.b = make_buffer(size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TILE_MEMORY_BIT_QCOM);
+  VkTileMemoryRequirementsQCOM t = {VK_STRUCTURE_TYPE_TILE_MEMORY_REQUIREMENTS_QCOM};
+  VkMemoryRequirements2 r = {VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2, &t};
+  const VkBufferMemoryRequirementsInfo2 of = {VK_STRUCTURE_TYPE_BUFFER_MEMORY_REQUIREMENTS_INFO_2, nullptr, b.b};
+  GetBufferMemoryRequirements2(dev, &of, &r);
+  check(BindBufferMemory(dev, b.b, b.m, place(t, at)), "on-chip buffer");
+  return b;
+}
+
+VkImage Vulkan::make_image(int w, int h, VkFormat format, bool linear, VkImageUsageFlags usage) {
+  const VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+                                nullptr,
+                                0,
+                                VK_IMAGE_TYPE_2D,
+                                format,
+                                {static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1},
+                                1,
+                                1,
+                                VK_SAMPLE_COUNT_1_BIT,
+                                linear ? VK_IMAGE_TILING_LINEAR : VK_IMAGE_TILING_OPTIMAL,
+                                VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | usage,
+                                VK_SHARING_MODE_EXCLUSIVE,
+                                0,
+                                nullptr,
+                                VK_IMAGE_LAYOUT_UNDEFINED};
+  VkImage i = VK_NULL_HANDLE;
+  check(CreateImage(dev, &ci, nullptr, &i), "image of " + std::to_string(w) + " x " + std::to_string(h));
+  images_.push_back(i);
+  return i;
+}
+
+Img Vulkan::image(int w, int h, VkFormat format, int texel, bool linear, size_t* chip) {
+  Img im;
+  im.w = w, im.h = h, im.texel = texel;
+  im.i = make_image(w, h, format, linear, chip ? VK_IMAGE_USAGE_TILE_MEMORY_BIT_QCOM : VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+  if (chip) {
+    VkTileMemoryRequirementsQCOM t = {VK_STRUCTURE_TYPE_TILE_MEMORY_REQUIREMENTS_QCOM};
+    VkMemoryRequirements2 r = {VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2, &t};
+    const VkImageMemoryRequirementsInfo2 of = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_REQUIREMENTS_INFO_2, nullptr, im.i};
+    GetImageMemoryRequirements2(dev, &of, &r);
+    check(BindImageMemory(dev, im.i, tile_block(), place(t, *chip)), "on-chip image");
+  } else {
+    VkMemoryRequirements r;
+    GetImageMemoryRequirements(dev, im.i, &r);
+    check(BindImageMemory(
+              dev, im.i,
+              allocate(r.size, static_cast<uint32_t>(memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))),
+              0),
+          "image");
+  }
+  im.v = view(im.i, format);
+  ready(im.i, !chip);
+  return im;
+}
+
+std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, Buf* whole) {
+  std::vector<Img> v;
+  std::vector<size_t> start;  // of an image in the memory; its first texel may come later
+  uint32_t types = ~0u;
+  size_t end = 0;
+  for (const Texel& t : texels) {
+    Img im;
+    im.w = w, im.h = h, im.texel = t.bytes;
+    im.i = make_image(w, h, t.format, true, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+    const VkImageSubresource sub = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0};
+    VkSubresourceLayout l;
+    GetImageSubresourceLayout(dev, im.i, &sub, &l);
+    VkMemoryRequirements r;
+    GetImageMemoryRequirements(dev, im.i, &r);
+    start.push_back((end + r.alignment - 1) / r.alignment * r.alignment);
+    im.at = start.back() + l.offset, im.pitch = l.rowPitch, end = start.back() + r.size, types &= r.memoryTypeBits;
+    if (im.pitch % t.bytes) refuse("its images do not have whole texels per row");
+    v.push_back(im);
+  }
+  whole->size = (end + 255) & ~size_t{255};
+  whole->b = make_buffer(whole->size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+  VkMemoryRequirements r;
+  GetBufferMemoryRequirements(dev, whole->b, &r);
+  whole->m = allocate(std::max(end, static_cast<size_t>(r.size)),
+                      memory_type(types & r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT));
+  check(BindBufferMemory(dev, whole->b, whole->m, 0), "buffer of images");
+  for (size_t i = 0; i < v.size(); ++i) {
+    check(BindImageMemory(dev, v[i].i, whole->m, start[i]), "image");
+    v[i].v = view(v[i].i, texels[i].format);
+    ready(v[i].i, true);
+  }
+  return v;
+}
+
+VkImageView Vulkan::view(VkImage i, VkFormat format) {
+  const VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, nullptr, 0, i, VK_IMAGE_VIEW_TYPE_2D, format, {}, kWhole};
+  VkImageView v = VK_NULL_HANDLE;
+  check(CreateImageView(dev, &vi, nullptr, &v), "image");
+  views_.push_back(v);
+  return v;
+}
+
+void Vulkan::ready(VkImage i, bool clear) {  // brings it to the layout of the kernels
+  run([&](VkCommandBuffer c) {
+    const VkImageMemoryBarrier b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                                    nullptr,
+                                    0,
+                                    VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
+                                    VK_IMAGE_LAYOUT_UNDEFINED,
+                                    VK_IMAGE_LAYOUT_GENERAL,
+                                    VK_QUEUE_FAMILY_IGNORED,
+                                    VK_QUEUE_FAMILY_IGNORED,
+                                    i,
+                                    kWhole};
+    CmdPipelineBarrier(c, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
+    const VkClearColorValue zero = {};
+    if (clear) CmdClearColorImage(c, i, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &kWhole);
+  });
+}
+
+VkSampler Vulkan::sampler(SamplerKind kind) {
+  VkSampler& s = samplers_[kind];
+  if (s) return s;
+  VkSamplerCreateInfo ci = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+  ci.magFilter = ci.minFilter = kind == CUBIC ? VK_FILTER_CUBIC_EXT : kind == LINEAR ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+  ci.addressModeU = ci.addressModeV = ci.addressModeW =
+      kind == NEAREST_BORDER ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+  ci.maxAnisotropy = 1;
+  ci.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+  ci.unnormalizedCoordinates = kind != CUBIC;
+  check(CreateSampler(dev, &ci, nullptr, &s), "sampler");
+  return s;
+}
+
+const Buf& Vulkan::staging(size_t bytes) {
+  if (stage_.size < bytes) stage_ = buffer(std::max(bytes, size_t{8} << 20), true);  // larger than any set of weights
+  return stage_;
+}
+
+void Vulkan::upload(const Buf& b, const void* data, size_t bytes) {
+  const Buf& s = staging(bytes);
+  std::memcpy(s.host, data, bytes);
+  run([&](VkCommandBuffer c) {
+    const VkBufferCopy r = {0, 0, bytes};
+    CmdCopyBuffer(c, s.b, b.b, 1, &r);
+  });
+}
+
+void Vulkan::download(const Buf& b, void* data, size_t bytes) {
+  const Buf& s = staging(bytes);
+  run([&](VkCommandBuffer c) {
+    const VkBufferCopy r = {0, 0, bytes};
+    CmdCopyBuffer(c, b.b, s.b, 1, &r);
+  });
+  std::memcpy(data, s.host, bytes);
+}
+
+// ------------------------------------------------------------------------------------------------------------ kernels
+
+Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::vector<Bind>& binds, const std::vector<char>& args, uint32_t gx, uint32_t gy,
+                      uint32_t gz) {
+  auto it = pipes_.find(kernel.key());
+  if (it == pipes_.end()) it = pipes_.emplace(kernel.key(), build(kernel, binds, args.size())).first;
+  Launch l{kernel.name, role, it->second.p, it->second.layout, VK_NULL_HANDLE, args, {gx, gy, gz}};
+  const VkDescriptorSetAllocateInfo ai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, sets_, 1, &it->second.set};
+  check(AllocateDescriptorSets(dev, &ai, &l.set), "descriptor set");
+  std::vector<VkWriteDescriptorSet> w;
+  for (const Bind& b : binds)
+    w.push_back({VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, l.set, static_cast<uint32_t>(w.size()), 0, 1, b.type, &b.image, &b.buffer, nullptr});
+  UpdateDescriptorSets(dev, static_cast<uint32_t>(w.size()), w.data(), 0, nullptr);
+  return l;
+}
+
+Vulkan::Pipe Vulkan::build(const Kernel& kernel, const std::vector<Bind>& binds, size_t args) {
+  const auto code = embedded_kernels().find(kernel.name);
+  if (code == embedded_kernels().end()) throw Failure(RIFE_FAILED, "there is no kernel " + kernel.name);
+  Pipe p{};
+  std::vector<VkDescriptorSetLayoutBinding> b;
+  for (const Bind& x : binds) b.push_back({static_cast<uint32_t>(b.size()), x.type, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr});
+  const VkDescriptorSetLayoutCreateInfo si = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, static_cast<uint32_t>(b.size()), b.data()};
+  check(CreateDescriptorSetLayout(dev, &si, nullptr, &p.set), kernel.name);
+  const VkPushConstantRange r = {VK_SHADER_STAGE_COMPUTE_BIT, 0, static_cast<uint32_t>(args)};
+  const VkPipelineLayoutCreateInfo li = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, nullptr, 0, 1, &p.set, args ? 1u : 0u, &r};
+  VkResult done = CreatePipelineLayout(dev, &li, nullptr, &p.layout);
+  const VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, nullptr, 0, code->second.bytes, code->second.code};
+  VkShaderModule m = VK_NULL_HANDLE;
+  if (done == VK_SUCCESS) done = CreateShaderModule(dev, &mi, nullptr, &m);
+  if (done == VK_SUCCESS) {
+    std::vector<VkSpecializationMapEntry> entries;
+    for (uint32_t i = 0; i < kernel.constants.size(); ++i) entries.push_back({i, i * 4, 4});
+    const VkSpecializationInfo constants = {static_cast<uint32_t>(entries.size()), entries.data(), entries.size() * 4, kernel.constants.data()};
+    const VkPipelineShaderStageRequiredSubgroupSizeCreateInfo wave = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO, nullptr,
+                                                                      static_cast<uint32_t>(kernel.lanes ? kernel.lanes : d.pixel_lanes)};
+    const VkPipelineShaderStageCreateFlags full = d.matrix && kernel.lanes ? VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT : 0;
+    const VkPipelineShaderStageCreateInfo stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                                                   d.matrix ? &wave : nullptr,
+                                                   full,
+                                                   VK_SHADER_STAGE_COMPUTE_BIT,
+                                                   m,
+                                                   "main",
+                                                   entries.empty() ? nullptr : &constants};
+    const VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, nullptr, 0, stage, p.layout, VK_NULL_HANDLE, 0};
+    done = CreateComputePipelines(dev, cache_, 1, &ci, nullptr, &p.p);
+  }
+  if (m) DestroyShaderModule(dev, m, nullptr);
+  if (done != VK_SUCCESS) {
+    if (p.layout) DestroyPipelineLayout(dev, p.layout, nullptr);
+    DestroyDescriptorSetLayout(dev, p.set, nullptr);
+    check(done, "compiling the kernel " + kernel.key());
+  }
+  return p;
+}
+
+// ------------------------------------------------------------------------------------------------------------ running
+
+void Vulkan::barrier(VkCommandBuffer c) const {
+  constexpr VkAccessFlags kAll = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT |
+                                 VK_ACCESS_HOST_READ_BIT | VK_ACCESS_HOST_WRITE_BIT;
+  constexpr VkPipelineStageFlags kStages = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_HOST_BIT;
+  const VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, kAll, kAll};
+  CmdPipelineBarrier(c, kStages, kStages, 0, 1, &b, 0, nullptr, 0, nullptr);
+}
+
+void Vulkan::record(VkCommandBuffer c, const Launch& l) const {
+  CmdBindPipeline(c, VK_PIPELINE_BIND_POINT_COMPUTE, l.pipe);
+  CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_COMPUTE, l.layout, 0, 1, &l.set, 0, nullptr);
+  if (!l.args.empty()) CmdPushConstants(c, l.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, static_cast<uint32_t>(l.args.size()), l.args.data());
+  CmdDispatch(c, l.groups[0], l.groups[1], l.groups[2]);
+  if (l.parallel) return;
+  const VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
+  CmdPipelineBarrier(c, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &b, 0, nullptr, 0, nullptr);
+}
+
+VkCommandBuffer Vulkan::commands() {
+  const VkCommandBufferAllocateInfo ai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, pool_, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
+  VkCommandBuffer c = VK_NULL_HANDLE;
+  check(AllocateCommandBuffers(dev, &ai, &c), "command buffer");
+  return c;
+}
+
+void Vulkan::begin(VkCommandBuffer c) const {
+  const VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, nullptr};
+  check(BeginCommandBuffer(c, &bi), "command buffer");
+  if (!tile_memory_) return;
+  const VkTileMemoryBindInfoQCOM t = {VK_STRUCTURE_TYPE_TILE_MEMORY_BIND_INFO_QCOM, nullptr, tile_memory_};
+  CmdBindTileMemoryQCOM(c, &t);
+}
+
+VkFence Vulkan::fence() {
+  const VkFenceCreateInfo ci = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+  VkFence x = VK_NULL_HANDLE;
+  check(CreateFence(dev, &ci, nullptr, &x), "fence");
+  fences_.push_back(x);
+  return x;
+}
+
+VkQueryPool Vulkan::timestamps(uint32_t n) {
+  const VkQueryPoolCreateInfo ci = {VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, nullptr, 0, VK_QUERY_TYPE_TIMESTAMP, n, 0};
+  VkQueryPool q = VK_NULL_HANDLE;
+  check(CreateQueryPool(dev, &ci, nullptr, &q), "timestamps");
+  queries_.push_back(q);
+  return q;
+}
+
+void Vulkan::submit(VkCommandBuffer c, VkFence done) const {
+  check(EndCommandBuffer(c), "command buffer");
+  const VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, 0, nullptr, nullptr, 1, &c, 0, nullptr};
+  check(QueueSubmit(queue_, 1, &si, done), "starting work on the GPU");
+}
+
+void Vulkan::wait(VkFence done) const {
+  constexpr uint64_t kMinute = 60'000'000'000;
+  check(WaitForFences(dev, 1, &done, VK_TRUE, 10 * kMinute), "work on the GPU");
+  check(ResetFences(dev, 1, &done), "fence");
+}
+
+void Vulkan::run(const std::function<void(VkCommandBuffer)>& f) {
+  if (!own_) own_ = commands(), own_done_ = fence();
+  begin(own_);
+  barrier(own_);
+  f(own_);
+  barrier(own_);
+  submit(own_, own_done_);
+  wait(own_done_);
+}
+
+void Vulkan::run(const Program& p) {
+  run([&](VkCommandBuffer c) {
+    for (const Launch& l : p) record(c, l);
+  });
+}

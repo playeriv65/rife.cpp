@@ -1,0 +1,45 @@
+// The network's weights in the order of the kernels. Every function only moves values and pads with zeros.
+#pragma once
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "../../core/model.h"
+
+struct Layer {  // [output channel][tap][input channel], bias [output channel]
+  int n, taps, k;
+  std::vector<uint16_t> w;
+  std::vector<float> b;
+  // A 3x3 convolution of the model file. The transposed ones (encoder.3, block.K.last) become four convolutions with 2 x 2 taps, one per parity of the
+  // output pixel; their output channels are [parity][channel], and [parity][pixel of the 2 x 2 of PixelShuffle][the first `values` of flow, mask, features]
+  Layer(const Model& m, const std::string& name, int values = 0);
+  uint16_t at(int row, int tap, int in) const { return row < 0 || row >= n || in >= k ? 0 : w[(static_cast<size_t>(row) * taps + tap) * k + in]; }
+  float bias(int row) const { return row < 0 || row >= n ? 0 : b[row]; }
+};
+inline int tiles(int n, int size) { return (n + size - 1) / size; }
+
+// The output channels that a kernel computes, as rows of the layer; -1: zero
+using Rows = std::vector<int>;
+Rows rows(int first, int n);
+// lastconv of a block that others follow: [parity][pixel of the 2 x 2] 16 values: flow 0-3, mask 4, three unused, features 8-15
+Rows level_rows();
+// The same without the features: [parity][row of the 2 x 2][two pixels] 8 values: flow, mask, three unused. `values`: per pixel in the layer
+Rows flow_rows(int values);
+// lastconv of the full-resolution block, one parity: the flow of the four pixels, then their masks
+Rows frame_rows(int parity);
+
+// Matrix kernels: [N output channels][tap][16 input channels][output channel][input channel] fp16
+std::vector<uint16_t> fragments(const Layer& l, const Rows& r, int N);
+// Plain arithmetic, the filter in a storage buffer: [CO output channels][tap][4 input channels, whole chunks of 16][4 output channels][input channel][output
+// channel] fp16
+std::vector<uint16_t> plain_filter(const Layer& l, const Rows& r, int CO);
+// The three convolutions of the fused Encoder: [layer][tap of 3 x 3][output channel][input channel] fp16; the transposed one has 2 x 2 taps per parity
+std::vector<uint16_t> encoder_filters(const Layer& conv1, const Layer& conv2, const Layer& conv3);
+std::vector<float> biases(const Layer& l, const Rows& r, int N);  // padded to a multiple of N
+// Plain arithmetic, the filter in a uniform buffer: [tap][4 input channels][4 output channels][input channel][output channel] fp32, one value per tap for a
+// single input channel
+void uniform_filter(std::vector<float>& f, const Layer& l, const Rows& r);
+std::vector<float> uniform(const Layer& l, const Rows& r);  // the bias behind the filter
+std::vector<float> uniform_transposed(const Layer& l);      // the Encoder's last layer: the filters of the four parities, one bias
+
+std::vector<uint16_t> halves(const std::vector<float>& v);  // fp32 to fp16, to nearest, ties to even

@@ -55,7 +55,9 @@ class Library:
     def __init__(self, path):
         lib = self.lib = c.CDLL(str(path))
         lib.rife_open.restype = c.c_void_p
-        lib.rife_error.restype = lib.rife_gpu_name.restype = lib.rife_version.restype = c.c_char_p
+        lib.rife_error.restype = lib.rife_gpu_id.restype = lib.rife_gpu_name.restype = lib.rife_version.restype = (
+            c.c_char_p
+        )
         lib.rife_compare.restype = Change
         lib.rife_pick_level.argtypes = [c.c_void_p, c.c_double]
         lib.rife_levels.argtypes = lib.rife_close.argtypes = [c.c_void_p]
@@ -73,6 +75,12 @@ class Library:
 
     def gpus(self):
         return [self.lib.rife_gpu_name(i).decode() for i in range(self.lib.rife_gpu_count())]
+
+    def gpu(self, uuid):
+        """Index of the GPU with this UUID, written as by nvidia-smi"""
+        return [self.lib.rife_gpu_id(i).decode() for i in range(self.lib.rife_gpu_count())].index(
+            uuid.removeprefix('GPU-')
+        )
 
     def compare(self, video, a, b):
         return self.lib.rife_compare(c.byref(video), c.byref(a), c.byref(b))

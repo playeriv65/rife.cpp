@@ -1,0 +1,29 @@
+// What the engine needs to know about a GPU, read from the driver.
+#pragma once
+#define VK_NO_PROTOTYPES
+#include <vulkan/vulkan.h>
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+struct Device {
+  std::string name, driver;
+  // Matrix step C[M][N] += A[M][16] B[16][N] on fp16, held by one wave of `lanes`
+  int M = 0, N = 0, lanes = 0;
+  bool fp32_sums = false;   // the sums are fp32, else fp16
+  bool matrix = false;      // the driver has the step; false in tests: it is written out in the kernels (EMULATE)
+  bool plain = false;       // no matrix step: plain.slang
+  int pixel_lanes = 0;      // wave of the kernels that work per pixel
+  bool cubic = false;       // the sampler has a Catmull-Rom filter for 8-bit frames
+  size_t group_memory = 0;  // bytes per work-group
+  size_t chip_memory = 0;   // on-chip memory that buffers and images can be placed in (Adreno)
+  float tick_ns = 0;
+  uint32_t places = 0x76543210;  // which sums a lane holds (matrix.slang)
+  // Every lane of a square 64-wide step holds one row of C, so that it can write a whole pixel; else a lane finds out which values it holds
+  bool lane_is_row() const { return M == lanes; }
+  bool whole_pixels() const { return lane_is_row() || plain; }  // the lanes of the convolutions write all channels of a pixel
+};
+
+// The steps with fp16 inputs and 16 input channels that the kernels are written for; the largest one, with fp32 sums where it has them
+bool choose_matrix(const std::vector<VkCooperativeMatrixPropertiesKHR>& list, Device& d);

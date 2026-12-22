@@ -1,0 +1,265 @@
+// Convolution of a conv map with matrix steps. A wave computes M consecutive pixels times NT tiles of N output channels from the same input; every tap
+// and every 16 input channels are one step. MODE:
+//   LRELU  3x3, bias, leaky ReLU. Stride 2 and dilation are only offsets of the taps.
+//   RES    the same plus the input pixel (ResConv; its beta is folded into the filter)
+//   LAST   lastconv: transposed 4x4 stride 2 + PixelShuffle 2 = 4 x 4 level pixels per cell, 16 values each: flow 0-3, mask 4, features 8-15. The 2 x 2
+//          pixels of one parity share their 2 x 2 taps.
+//   FLOW   lastconv of the last block (M = 16): only flow and mask. A tile of 16 output channels is two neighbouring level pixels: flow 0-3, mask 4 of each.
+// A small map has fewer waves than the GPU has compute units, and one wave has up to 108 steps. Then the steps are split over `parts` waves (STAGE
+// PARTIAL), which store their sums, and a second launch (STAGE SUM) adds them up. STAGE WHOLE does everything in one launch.
+#include "common.slang"
+ARGS(ConvArgs, 6);
+#define LRELU 0
+#define RES 1
+#define LAST 2
+#define FLOW 3
+#define WHOLE 0
+#define PARTIAL 1
+#define SUM 2
+#ifndef AHEAD
+#define AHEAD 1
+#endif
+[[vk::constant_id(0)]] const int GROUP = 64;   // lanes of a group
+[[vk::constant_id(1)]] const int NT = 1;
+[[vk::constant_id(2)]] const int CHUNKS = 1;   // 16 input channels each
+[[vk::constant_id(3)]] const int PLACES = 0;
+[[vk::constant_id(4)]] const int TARGET = 0;   // the output map: 0 one map, 1 split by parity, 2 three copies, 3 one map with the rows of the input map
+[[vk::constant_id(5)]] const int OUT24 = 0;    // 1: the output has 24 channels (and in MODE RES the input too), its second chunk 8 values per pixel
+#include "matrix.slang"
+BIND(0) StructuredBuffer<half> x;
+BIND(1) StructuredBuffer<half> f;  // [N output channels][tap][16 input channels][output channel][input channel]
+#if STAGE == PARTIAL
+BIND(2) RWStructuredBuffer<Sum> sums;  // [part][M pixels][N channels][pixel][channel]
+#else
+#if M == 64
+BIND(2) StructuredBuffer<half4> b;
+#else
+BIND(2) StructuredBuffer<float> b;
+#endif
+#if STAGE == SUM
+BIND(3) StructuredBuffer<vector<Sum, 4>> sums;
+#endif
+#if MODE == LAST && M == 64
+BIND(4) [format("rgba16f")] RWTexture2D<float4> flow;
+BIND(5) [format("r16f")] RWTexture2D<float> mask_map;
+BIND(6) [format("rgba16f")] RWTexture2D<float4> g0;
+BIND(7) [format("rgba16f")] RWTexture2D<float4> g1;
+#elif M == 64
+BIND(4) RWStructuredBuffer<uint4> o;
+#else
+BIND(4) RWStructuredBuffer<half> o;  // LAST: the memory of the four images
+#endif
+#if MODE == RES
+#if M == 64
+BIND(5) StructuredBuffer<half4> r;  // the same buffer as x
+#else
+BIND(5) StructuredBuffer<half> r;
+#endif
+#endif
+#endif
+
+int off(int t) { return a.off[t >> 2][t & 3]; }
+int row_of(int p) { return int((float(p) + 0.5) * a.inv_pitch); }  // p / pitch, exact for p < 2^20
+
+#if STAGE != PARTIAL
+#if MODE != LAST && MODE != FLOW
+int output_pixel(int px, int py) {
+  if (TARGET == 1) return a.obase + ((py & 1) * 2 + (px & 1)) * a.oplane + (py >> 1) * a.opitch + (px >> 1);
+  return a.obase + py * a.opitch + px;
+}
+#endif
+#if M == 64
+#if MODE == LAST
+void level_pixel(int px, int py, int parity, int j, float4 fl, float4 ma, float4 ga, float4 gb) {
+  const uint2 q = uint2(4 * px + 2 * (parity & 1) + (j & 1), 4 * py + 2 * (parity >> 1) + (j >> 1));
+  flow[q] = fl;
+  mask_map[q] = ma.x;
+  g0[q] = ga;
+  g1[q] = gb;
+}
+#else
+void store8(int at, int px, int p, int n, float4 u, float4 v) {  // channels n .. n + 7 of an output pixel; p: the pixel in the input map
+#if MODE == RES
+  const int q = ((a.base + off(4) + p) * a.ps + (n >> 4) * a.cs + (n & 15)) >> 2;  // the centre tap
+  u += float4(r[q]);
+  v += float4(r[q + 1]);
+#endif
+  const uint4 w = pack8(lrelu(half4(u)), lrelu(half4(v)));
+  const int k = (n >> 4) * a.ocs + (n & 15);
+  if (TARGET != 2) {
+    o[(at * a.ops + k) >> 3] = w;
+  } else {
+    o[(at * a.ops + k) >> 3] = px < a.w - a.ocopies ? w : uint4(0);
+    o[((at + a.oplane) * a.ops + k) >> 3] = w;
+    o[((at + 2 * a.oplane) * a.ops + k) >> 3] = px < a.ocopies ? uint4(0) : w;
+  }
+}
+#endif
+#endif
+#endif
+
+[shader("compute")]
+[numthreads(GROUP, 1, 1)]
+#if M == 64
+void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
+  const int lane = int(index), mt = int(group.x), nt = int(group.y);  // one wave per group
+#elif defined(EMULATE)
+void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
+  const int lane = int(index) % LANES, mt = int(group.x) * (GROUP / LANES) + int(index) / LANES, nt = int(group.y) * NT;
+#else
+void main(uint3 group : SV_GroupID) {
+  const int lane = int(WaveGetLaneIndex()), mt = int(group.x) * (GROUP / LANES) + int(WaveGetWaveIndex()), nt = int(group.y) * NT;
+#endif
+  const int first = mt * M;
+#if STAGE != SUM
+  if (mt >= a.mtiles) return;
+#if MODE == FLOW
+  const int tap0 = nt >> 1 << 2;
+#else
+  const int tap0 = a.taps == 4 ? nt * N / 64 * 4 : 0;
+#endif
+#if M == 64
+  Sums acc = no_sums();
+  const int part = int(group.z), steps = a.taps * a.chunks, to = (part + 1) * steps / a.parts;
+#define IN_AT(i) ((a.base + first + off(tap0 + (i) / a.chunks)) * a.ps + (i) % a.chunks * a.cs)
+#define FILTER_AT(i) ((nt * steps + (i)) * N * 16)
+  int s = part * steps / a.parts;
+  // AHEAD == 2: the loads of two steps are issued together, against waiting for memory at every step; it needs more registers, so fewer waves run at a
+  // time. Kernels with few waves gain from it. (Loads that cross an iteration make Adreno's compiler fail.)
+#if AHEAD == 2 && !defined(EMULATE)
+  [loop] for (; s + 2 <= to; s += 2) {
+    const FactorA A0 = LOAD_A(x, IN_AT(s), a.ps);
+    const FactorB B0 = LOAD_B(f, FILTER_AT(s));
+    const FactorA A1 = LOAD_A(x, IN_AT(s + 1), a.ps);
+    const FactorB B1 = LOAD_B(f, FILTER_AT(s + 1));
+    acc = MULTIPLY_ADD(A0, B0, acc);
+    acc = MULTIPLY_ADD(A1, B1, acc);
+  }
+#endif
+  [loop] for (; s < to; ++s) STEP(acc, x, IN_AT(s), a.ps, f, FILTER_AT(s))
+#if STAGE == PARTIAL
+  const int at = ((part * a.mtiles + mt) * a.ntiles + nt) * M * N;
+#ifdef EMULATE
+  [loop] for (int e = 0; e < HELD; ++e) sums[at + place(lane, e)] = acc[e];
+#else
+  acc.Store<CoopMatMatrixLayout.RowMajor>(sums, uint(at), uint(N));
+#endif
+#endif
+
+#else
+  Sums acc[4];  // NT of them
+  UNROLL for (int j = 0; j < NT; ++j) acc[j] = no_sums();
+#define PER_PIXEL(c) ((c) == 1 && CHUNKS == 2 ? a.ps1 : 16)
+#define IN_CHUNK(c) (pixel * PER_PIXEL(c) + (c) * a.cs)
+  [loop] for (int t = 0; t < a.taps; ++t) {
+    const int pixel = a.base + first + off(tap0 + t), filter_at = (nt * a.taps + t) * CHUNKS * N * 16;
+#ifdef EMULATE
+    [loop] for (int c = 0; c < CHUNKS; ++c)
+      [loop] for (int j = 0; j < NT; ++j) STEP(acc[j], x, IN_CHUNK(c), PER_PIXEL(c), f, filter_at + (j * a.taps * CHUNKS + c) * N * 16)
+#else
+    // The loads of up to four steps are issued together: a wave waits for memory once, not at every step
+    static const int BATCH = 4;
+    UNROLL for (int c0 = 0; c0 < CHUNKS; c0 += BATCH) {
+      FactorA A[BATCH];
+      FactorB B[BATCH * 4];
+      UNROLL for (int c = 0; c < BATCH; ++c)
+        if (c0 + c < CHUNKS) {
+          A[c] = LOAD_A(x, IN_CHUNK(c0 + c), PER_PIXEL(c0 + c));
+          UNROLL for (int j = 0; j < NT; ++j) B[c * 4 + j] = LOAD_B(f, filter_at + (j * a.taps * CHUNKS + c0 + c) * N * 16);
+        }
+      UNROLL for (int c = 0; c < BATCH; ++c)
+        if (c0 + c < CHUNKS)
+          UNROLL for (int j = 0; j < NT; ++j) acc[j] = MULTIPLY_ADD(A[c], B[c * 4 + j], acc[j]);
+    }
+#endif
+  }
+#endif
+#endif
+
+#if STAGE == WHOLE && M == 64
+  const int p = first + lane, py = row_of(p), px = p - py * a.pitch;
+  if (px >= a.w || py >= a.h) return;  // margin
+#define VALUE(e) float4(half4(acc[e], acc[(e) + 1], acc[(e) + 2], acc[(e) + 3]) + b[nt * 16 + (e) / 4])
+#if MODE == LAST
+  UNROLL for (int j = 0; j < 4; ++j) level_pixel(px, py, nt, j, VALUE(16 * j), VALUE(16 * j + 4), VALUE(16 * j + 8), VALUE(16 * j + 12));
+#else
+  const int at = output_pixel(px, py);
+  UNROLL for (int e = 0; e < 64; e += 8)
+    if (nt * 64 + e < a.cout) store8(at, px, p, nt * 64 + e, VALUE(e), VALUE(e + 4));
+#endif
+
+#elif STAGE == WHOLE
+  // The lane's sum e belongs to channel ch0 + CH(e) of pixel first + row0 + ROW(e): bits of `place` that come from the lane and from e do not overlap, and
+  // what comes from e is known to the compiler. Maps have 16 values per pixel and chunk.
+  const int q0 = place(lane, 0), row0 = q0 / N, ch0 = q0 % N;
+#define ROW(e) (place(0, e) / N)
+#define CH(e) (place(0, e) % N)
+#define OUT_VALUES(tile) (OUT24 != 0 && (tile) == 1 ? 8 : 16)
+#if MODE == RES
+  half res[4][HELD];  // all loads before the arithmetic: one wait for memory
+  UNROLL for (int j = 0; j < NT; ++j)
+    UNROLL for (int e = 0; e < HELD; ++e) res[j][e] = r[(a.base + off(4) + first + row0) * OUT_VALUES(nt + j) + ch0 + (nt + j) * a.cs + ROW(e) * OUT_VALUES(nt + j) + CH(e)];
+#endif
+  int px[HELD], py[HELD];
+  UNROLL for (int e = 0; e < HELD; ++e) {
+    const int p = first + row0 + ROW(e);
+    py[e] = row_of(p);
+    px[e] = p - py[e] * a.pitch;
+  }
+  UNROLL for (int j = 0; j < NT; ++j) {
+    const int tile = nt + j;
+#if MODE == LAST
+    const int dy = 2 * (tile >> 3) + (tile >> 1 & 1), dx = 2 * (tile >> 2 & 1) + (tile & 1);  // [parity][pixel of the 2 x 2]
+#elif MODE == FLOW
+    const int dy = 2 * (tile >> 2) + (tile & 1), dx = 2 * (tile >> 1 & 1);  // [parity][row of the 2 x 2]
+#endif
+    UNROLL for (int e = 0; e < HELD; ++e) {
+      const int ch = ch0 + CH(e);
+      const bool inside = px[e] < a.w && py[e] < a.h;
+      float v = acc[j][e] + b[tile * N + ch];
+#if MODE == LAST || MODE == FLOW
+#if MODE == LAST
+      const int value = ch, x4 = 4 * px[e] + dx;  // flow 0-3, mask 4, features 8-15
+#else
+      const int value = ch & 7, x4 = 4 * px[e] + dx + (ch >> 3);
+#endif
+      const int y4 = 4 * py[e] + dy;
+      if (inside && (value < 5 || value > 7))
+        o[value == 4 ? a.level_at.w + y4 * a.level_pitch.y + x4 : (value < 4 ? a.level_at.x : value < 12 ? a.level_at.y : a.level_at.z) + (value & 3) + y4 * a.level_pitch.x + x4 * 4] = half(v);
+#else
+#if MODE == RES
+      v += float(res[j][e]);
+#endif
+      v = max(v, 0.2 * v);
+      if (TARGET == 2) {
+        if (!inside) continue;
+        const int q = (a.obase + py[e] * a.opitch + px[e]) * 16 + tile * a.ocs + ch;
+        o[q] = half(px[e] < a.w - a.ocopies ? v : 0.0);
+        o[q + a.oplane * 16] = half(v);
+        o[q + 2 * a.oplane * 16] = half(px[e] < a.ocopies ? 0.0 : v);
+      } else {  // pixels behind the end of a row are its margin, in the output too: zero
+        const int per = OUT_VALUES(tile);
+        const int q = TARGET == 3 ? (a.obase + first + row0) * per + ch0 + tile * a.ocs + ROW(e) * per + CH(e) : output_pixel(px[e], py[e]) * per + tile * a.ocs + ch;
+        if (OUT24 == 0 || ch < per) o[q] = inside ? half(v) : half(0);
+      }
+#endif
+    }
+  }
+
+#elif STAGE == SUM
+  // group.z: the 8 channels, or the level pixel, of a lane
+  const int p = first + lane, py = row_of(p), px = p - py * a.pitch, z = int(group.z);
+  if (px >= a.w || py >= a.h) return;
+  static const int n = MODE == LAST ? 4 : 2;  // groups of four channels
+  const int e = z * n;
+  float4 v[4];
+  UNROLL for (int i = 0; i < n; ++i) v[i] = float4(b[nt * 16 + e + i]);
+  [loop] for (int q = 0; q < a.parts; ++q)
+    UNROLL for (int i = 0; i < n; ++i) v[i] += float4(sums[(((q * a.mtiles + mt) * a.ntiles + nt) * 64 + lane) * 16 + e + i]);
+#if MODE == LAST
+  level_pixel(px, py, nt, z, v[0], v[1], v[2], v[3]);
+#else
+  if (nt * 64 + z * 8 < a.cout) store8(output_pixel(px, py), px, p, nt * 64 + z * 8, v[0], v[1]);
+#endif
+#endif
+}

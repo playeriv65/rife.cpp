@@ -1,0 +1,112 @@
+// Frame -> features, all four layers of the Encoder in one launch, for GPUs with the 16 x 16 x 16 matrix step. A group owns TILE_H x TILE_W pixels of the
+// half-resolution grid and computes them with their halo (3, 2, 1 pixels after cnn0, cnn1, cnn2); the maps in between stay in group memory, so that only
+// the frame is read and only the features are written.
+//   cnn0  luma of nine frame pixels -> 16 channels, stride 2, plain arithmetic: every lane a pixel
+//   cnn1, cnn2, cnn3  3x3 with 16 channels on matrix steps; cnn3 (transposed 4x4, stride 2) as 4 parities x 4 features
+// A map in group memory has rows of its own width; a wave takes 16 consecutive pixels of the map that it reads, so that every tap is one load with a
+// constant stride. The two pixels per row that have no output are computed for nothing.
+#include "common.slang"
+ARGS(EncoderArgs, 5);
+#define M 16
+#ifndef TILE_H
+#define TILE_H 12  // 12 x 22 fits in 32 KB with both maps
+#define TILE_W 22
+#endif
+#ifndef WAVES
+#define WAVES 4  // with more, the filters of a layer do not fit in the registers that a wave may have (780M)
+#endif
+[[vk::constant_id(0)]] const int PLACES = 0;
+#include "matrix.slang"
+struct Constants { uint4 f[9][2]; uint4 b0[2]; float4 b[3][4]; };  // cnn0 as fp16 pairs: filter [tap][16 channels], bias; biases of the other three
+BIND(0) Map I;
+BIND(1) RWStructuredBuffer<half> o;    // the memory of the feature image
+BIND(2) StructuredBuffer<half> f;      // cnn1, cnn2, cnn3: [tap][output channel][input channel]
+BIND(3) ConstantBuffer<Constants, Std140DataLayout> k;
+
+static const int GROUP = WAVES * LANES;
+static const int H0 = TILE_H + 6, W0 = TILE_W + 6, H1 = TILE_H + 4, W1 = TILE_W + 4, H2 = TILE_H + 2, W2 = TILE_W + 2;
+// Tiles of 16 pixels per layer, and the pixels of the maps including what the last tile reads behind them
+static const int T1 = ((H1 - 1) * W0 + W1 + 15) / 16, T2 = ((H2 - 1) * W1 + W2 + 15) / 16, T3 = ((TILE_H - 1) * W2 + TILE_W + 15) / 16;
+static const int SPARE = 1;  // pixel behind the maps for what the tiles compute between two rows
+static const int P0 = T1 * 16 + 2 * W0 + 2, P1 = T2 * 16 + 2 * W1 + 2, P2 = T3 * 16 + 2 * W2 + 2, PA = P0 > P2 ? P0 : P2;
+groupshared half map[(PA + P1 + SPARE) * 16];  // [pixel][channel]: the outputs of cnn0 and cnn2 in turn, that of cnn1 behind them
+
+half4 pairs(uint4 v[2], int j) { return unpack4(j % 2 == 0 ? v[j / 2].xy : v[j / 2].zw); }  // four of 16 channels
+
+// 3x3 convolution from the map at `from` (rows of `WIDE` pixels) to `to`: H x W = WIDE - 2 pixels, whose first one is pixel (y0, x0) of the half-resolution
+// grid. EDGE: some of them may lie outside the image and are zero.
+[ForceInline] void layer<let LAYER : int, let EDGE : bool, let H : int, let WIDE : int, let TILES : int>(int wave, int lane, int from, int to, int y0, int x0) {
+  static const int W = WIDE - 2;
+  const int q0 = place(lane, 0), row0 = q0 / 16, ch0 = q0 % 16;  // as in conv.slang
+#define ROW(e) (place(0, e) / 16)
+#define CH(e) (place(0, e) % 16)
+  float bias[HELD];
+  UNROLL for (int e = 0; e < HELD; ++e) bias[e] = k.b[LAYER - 1][ch0 + CH(e) >> 2][ch0 + CH(e) & 3];
+#ifndef EMULATE
+  FactorB B[9];
+  UNROLL for (int t = 0; t < 9; ++t) B[t] = LOAD_B(f, ((LAYER - 1) * 9 + t) * 256);
+#endif
+  [loop] for (int tile = wave; tile < TILES; tile += WAVES) {
+    Sums c = no_sums();
+    const int first = from + tile * 16;
+#ifdef EMULATE
+    [loop] for (int t = 0; t < 9; ++t) STEP(c, map, (first + t / 3 * WIDE + t % 3) * 16, 16, f, ((LAYER - 1) * 9 + t) * 256)
+#else
+    FactorA A[9];
+    UNROLL for (int t = 0; t < 9; ++t) A[t] = LOAD_A(map, (first + t / 3 * WIDE + t % 3) * 16, 16);
+    UNROLL for (int t = 0; t < 9; ++t) c = MULTIPLY_ADD(A[t], B[t], c);
+#endif
+    // Row and column of the tile's first pixel; a tile is shorter than a row, so its other pixels are in this row or the next one
+    const int ty = tile * 16 / WIDE, tx = tile * 16 - ty * WIDE;
+    UNROLL for (int e = 0; e < HELD; ++e) {
+      const int i = tx + row0 + ROW(e), ch = ch0 + CH(e);
+      const bool next = i >= WIDE;
+      const int y = next ? ty + 1 : ty, x = next ? i - WIDE : i;
+      const bool wanted = x < W && y < H;
+      bool inside = true;  // the image
+      if (EDGE) inside = y0 + y >= 0 && x0 + x >= 0 && y0 + y < a.h && x0 + x < a.w;
+      const float v = c[e] + bias[e];
+      if (LAYER == 3) {
+        if (wanted && inside) o[(2 * (y0 + y) + (ch >> 3)) * a.pitch + (2 * (x0 + x) + (ch >> 2 & 1)) * 4 + (ch & 3)] = half(v);
+      } else {
+        const int cell = to + ty * W + i - (next ? WIDE - W : 0);
+        map[(wanted ? cell : PA + P1) * 16 + ch] = inside ? half(max(v, 0.2 * v)) : half(0);
+      }
+    }
+  }
+}
+
+[ForceInline] void encode<let EDGE : bool>(int wave, int lane, int index, int y0, int x0) {
+  [loop] for (int i = index; i < H0 * W0; i += GROUP) {
+    const int y = int(uint(i) / uint(W0)), gy = y0 - 3 + y, gx = x0 - 3 + i - y * W0;
+    half4 s[4] = {half4(0), half4(0), half4(0), half4(0)};
+    if (!EDGE || (gy >= 0 && gx >= 0 && gy < a.h && gx < a.w)) {
+      UNROLL for (int j = 0; j < 4; ++j) s[j] = pairs(k.b0, j);
+      UNROLL for (int t = 0; t < 9; ++t) {
+        const half v = half(dot(I.SampleLevel(float2(2 * int2(gx, gy) + int2(t % 3, t / 3)) - 0.5, 0).xyz, LUMA_BGR));  // zero outside the frame
+        UNROLL for (int j = 0; j < 4; ++j) s[j] = fma(half4(v), pairs(k.f[t], j), s[j]);
+      }
+      UNROLL for (int j = 0; j < 4; ++j) s[j] = lrelu(s[j]);
+    }
+    UNROLL for (int c = 0; c < 16; ++c) map[i * 16 + c] = s[c >> 2][c & 3];
+  }
+  GroupMemoryBarrierWithGroupSync();
+  layer<1, EDGE, H1, W0, T1>(wave, lane, 0, PA, y0 - 2, x0 - 2);
+  GroupMemoryBarrierWithGroupSync();
+  layer<2, EDGE, H2, W1, T2>(wave, lane, PA, 0, y0 - 1, x0 - 1);
+  GroupMemoryBarrierWithGroupSync();
+  layer<3, EDGE, TILE_H, W2, T3>(wave, lane, 0, 0, y0, x0);
+}
+
+[shader("compute")]
+[numthreads(GROUP, 1, 1)]
+void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
+#ifdef EMULATE
+  const int wave = int(index) / LANES, lane = int(index) % LANES;
+#else
+  const int wave = int(WaveGetWaveIndex()), lane = int(WaveGetLaneIndex());
+#endif
+  const int y0 = int(group.y) * TILE_H, x0 = int(group.x) * TILE_W;
+  if (y0 < 3 || x0 < 3 || y0 + TILE_H + 3 > a.h || x0 + TILE_W + 3 > a.w) encode<true>(wave, lane, int(index), y0, x0);
+  else encode<false>(wave, lane, int(index), y0, x0);
+}

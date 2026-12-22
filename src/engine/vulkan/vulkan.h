@@ -1,0 +1,187 @@
+// Vulkan compute on one GPU. The loader of the system is opened at run time. Everything that is made here belongs to the object and is released with it, so
+// the handles below can be copied freely. Errors are exceptions (Failure).
+#pragma once
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "../engine.h"
+#include "device.h"
+
+#define VK_FUNCTIONS(X)                                                                                                                                        \
+  X(DestroyDevice)                                                                                                                                             \
+  X(DeviceWaitIdle) X(GetDeviceQueue) X(CreateBuffer) X(DestroyBuffer) X(GetBufferMemoryRequirements) X(GetBufferMemoryRequirements2) X(BindBufferMemory)      \
+      X(AllocateMemory) X(FreeMemory) X(MapMemory) X(CreateImage) X(DestroyImage) X(GetImageMemoryRequirements) X(GetImageMemoryRequirements2)                 \
+          X(GetImageSubresourceLayout) X(BindImageMemory) X(CreateImageView) X(DestroyImageView) X(CreateSampler) X(DestroySampler)                            \
+              X(CreateDescriptorSetLayout) X(DestroyDescriptorSetLayout) X(CreateDescriptorPool) X(DestroyDescriptorPool) X(AllocateDescriptorSets)            \
+                  X(UpdateDescriptorSets) X(CreatePipelineLayout) X(DestroyPipelineLayout) X(CreateShaderModule) X(DestroyShaderModule)                        \
+                      X(CreateComputePipelines) X(DestroyPipeline) X(CreatePipelineCache) X(DestroyPipelineCache) X(GetPipelineCacheData) X(CreateCommandPool) \
+                          X(DestroyCommandPool) X(AllocateCommandBuffers) X(FreeCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer)                      \
+                              X(CmdPipelineBarrier) X(CmdBindPipeline) X(CmdBindDescriptorSets) X(CmdPushConstants) X(CmdDispatch) X(CmdCopyBuffer)            \
+                                  X(CmdCopyBufferToImage) X(CmdCopyImageToBuffer) X(CmdFillBuffer) X(CmdClearColorImage) X(CreateQueryPool)                    \
+                                      X(DestroyQueryPool) X(GetQueryPoolResults) X(CmdResetQueryPool) X(CmdWriteTimestamp) X(QueueSubmit) X(CreateFence)       \
+                                          X(DestroyFence) X(WaitForFences) X(ResetFences)
+
+struct Buf {
+  VkBuffer b = VK_NULL_HANDLE;
+  VkDeviceMemory m = VK_NULL_HANDLE;
+  size_t size = 0;
+  char* host = nullptr;
+};
+struct Img {
+  VkImage i = VK_NULL_HANDLE;
+  VkImageView v = VK_NULL_HANDLE;
+  int w = 0, h = 0, texel = 0;
+  size_t at = 0, pitch = 0;  // of Vulkan::images: first byte in the buffer and bytes from row to row
+};
+struct Bind {  // one binding of a kernel, in the order of the binding numbers
+  VkDescriptorType type;
+  VkDescriptorBufferInfo buffer = {};
+  VkDescriptorImageInfo image = {};
+  Bind(const Buf& b) : type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER), buffer{b.b, 0, VK_WHOLE_SIZE} {}
+  Bind(const Img& i, VkSampler s) : type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER), image{s, i.v, VK_IMAGE_LAYOUT_GENERAL} {}
+  Bind(const Img& i) : type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE), image{VK_NULL_HANDLE, i.v, VK_IMAGE_LAYOUT_GENERAL} {}
+  static Bind part(const Buf& b, size_t from) {
+    Bind p(b);
+    p.buffer.offset = from;
+    return p;
+  }
+  static Bind uniform(const Buf& b) {
+    Bind u(b);
+    u.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    return u;
+  }
+};
+struct Kernel {  // a line of kernels.txt with the values of its specialization constants 0, 1, ...
+  std::string name;
+  std::vector<int> constants;
+  int lanes;  // of a wave; 0: as the device description says for kernels that work per pixel
+  Kernel(std::string n, std::vector<int> c = {}, int l = 0) : name(std::move(n)), constants(std::move(c)), lanes(l) {}
+  Kernel(const char* n) : Kernel(std::string(n)) {}
+  std::string key() const;
+};
+struct Launch {
+  std::string kernel, role;  // role: what it computes, for measurements
+  VkPipeline pipe;
+  VkPipelineLayout layout;
+  VkDescriptorSet set;
+  std::vector<char> args;
+  uint32_t groups[3];
+  bool parallel = false;  // the next launch does not depend on this one: no barrier between them
+  int time_at = -1;       // byte in `args` of the time of the output frame, if the kernel uses it
+};
+using Program = std::vector<Launch>;
+
+class Vulkan {
+ public:
+  static std::vector<Engine::Gpu> gpus();  // the best one first
+
+  // `emulated`: the kernels are built with EMULATE and compute the matrix step of this description on any GPU, also Mesa's one on the CPU
+  Vulkan(int gpu, const std::string& cache, const Device* emulated = nullptr);
+  ~Vulkan();
+  Vulkan(const Vulkan&) = delete;
+  Vulkan& operator=(const Vulkan&) = delete;
+
+  // ---------------------------------------------------------------------------------------------------------- memory
+  Buf buffer(size_t size, bool host = false);  // zeroed, unless host: in the memory of the host, mapped
+  // Images are in the layout of the kernels and zeroed, unless on chip. linear: rows of texels. The driver's own tiling is read from memory in blocks of 256
+  // bytes and more, which costs a kernel that picks a few texels out of every block most of its bandwidth
+  Img image(int w, int h, VkFormat format, int texel, bool linear = false, size_t* chip = nullptr);
+  struct Texel {
+    VkFormat format;
+    int bytes;
+  };
+  // Images in rows of texels in one piece of memory that `whole` covers as a buffer: kernels sample them and write single values
+  std::vector<Img> images(int w, int h, const std::vector<Texel>& texels, Buf* whole);
+  // In the on-chip memory from `at` on, which moves behind it. The content lives inside one command buffer
+  Buf tile_buffer(size_t size, size_t& at);
+  size_t tile_heap() const;  // bytes, 0 without
+  // Coordinates in texels, clamped to the edge; CUBIC takes normalized ones; NEAREST_BORDER is zero outside
+  enum SamplerKind { NEAREST, LINEAR, CUBIC, NEAREST_BORDER };
+  VkSampler sampler(SamplerKind kind);
+
+  void upload(const Buf& b, const void* data, size_t bytes);
+  void download(const Buf& b, void* data, size_t bytes);
+
+  // --------------------------------------------------------------------------------------------------------- kernels
+  Launch launch(const Kernel& kernel, const std::string& role, const std::vector<Bind>& binds, const std::vector<char>& args, uint32_t gx, uint32_t gy = 1,
+                uint32_t gz = 1);
+  template <class A>
+  Launch launch(const Kernel& kernel, const std::string& role, const std::vector<Bind>& binds, const A& args, uint32_t gx, uint32_t gy = 1, uint32_t gz = 1) {
+    const char* bytes = reinterpret_cast<const char*>(&args);
+    return launch(kernel, role, binds, std::vector<char>(bytes, bytes + sizeof(A)), gx, gy, gz);
+  }
+  void save_cache();  // of the compiled kernels, if there are new ones
+  [[noreturn]] void refuse(const std::string& why) const;
+
+  // --------------------------------------------------------------------------------------------------------- running
+  void barrier(VkCommandBuffer c) const;  // everything before is visible to everything after, copies and the host included
+  void record(VkCommandBuffer c, const Launch& l) const;
+  VkCommandBuffer commands();  // a new one, ready for `begin`
+  void begin(VkCommandBuffer c) const;
+  VkFence fence();  // a new one, not signalled
+  VkQueryPool timestamps(uint32_t n);
+  void submit(VkCommandBuffer c, VkFence done) const;       // ends its recording; one thread at a time
+  void wait(VkFence done) const;                            // and resets it
+  void run(const std::function<void(VkCommandBuffer)>& f);  // records, submits, waits
+  void run(const Program& p);
+
+  static void check(VkResult r, const std::string& what);
+
+  Device d;
+  VkDevice dev = VK_NULL_HANDLE;
+#define X(f) PFN_vk##f f = nullptr;
+  VK_FUNCTIONS(X)
+#undef X
+
+ private:
+  struct Pipe {
+    VkPipeline p;
+    VkPipelineLayout layout;
+    VkDescriptorSetLayout set;
+  };
+  void describe(const VkPhysicalDeviceVulkan13Properties& p13);  // fills in the matrix step and the waves
+  bool has(const char* extension) const;
+  void create_device();
+  void destroy();
+  Pipe build(const Kernel& kernel, const std::vector<Bind>& binds, size_t args);
+  void open_cache(const std::string& folder, const uint8_t* uuid);
+  int memory_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid = 0) const;
+  VkDeviceMemory allocate(size_t size, uint32_t type);
+  VkBuffer make_buffer(size_t size, VkBufferUsageFlags usage);
+  VkImage make_image(int w, int h, VkFormat format, bool linear, VkImageUsageFlags usage);
+  VkImageView view(VkImage i, VkFormat format);
+  void ready(VkImage i, bool clear);
+  VkDeviceMemory tile_block();
+  size_t place(const VkTileMemoryRequirementsQCOM& t, size_t& at) const;
+  const Buf& staging(size_t bytes);
+
+  VkInstance instance_ = VK_NULL_HANDLE;
+  VkPhysicalDevice phys_ = VK_NULL_HANDLE;
+  VkQueue queue_ = VK_NULL_HANDLE;
+  uint32_t family_ = 0;
+  VkPhysicalDeviceMemoryProperties mem_{};
+  std::vector<VkExtensionProperties> extensions_;
+  int tile_type_ = -1;
+  VkDeviceMemory tile_memory_ = VK_NULL_HANDLE;
+  PFN_vkCmdBindTileMemoryQCOM CmdBindTileMemoryQCOM = nullptr;
+
+  std::map<std::string, Pipe> pipes_;
+  VkPipelineCache cache_ = VK_NULL_HANDLE;
+  std::string cache_file_;
+  size_t cached_ = 0;
+  Buf stage_;                             // for upload and download
+  VkCommandBuffer own_ = VK_NULL_HANDLE;  // for run
+  VkFence own_done_ = VK_NULL_HANDLE;
+  // To be released
+  VkCommandPool pool_ = VK_NULL_HANDLE;
+  VkDescriptorPool sets_ = VK_NULL_HANDLE;
+  std::map<int, VkSampler> samplers_;
+  std::vector<VkBuffer> buffers_;
+  std::vector<VkImage> images_;
+  std::vector<VkImageView> views_;
+  std::vector<VkDeviceMemory> memory_;
+  std::vector<VkFence> fences_;
+  std::vector<VkQueryPool> queries_;
+};

@@ -81,7 +81,7 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 
 | action | further fields of an item |
 |---|---|
-| `device.list` | GPUs with Vulkan, the best one first |
+| `device.list` | GPUs with Vulkan, the best one first; `uuid` stays the same when the order changes |
 | `model.list` | `date` (`2026-12-20`), `unfinished`, `description`, `license`, `quality`: the values of the parameter `quality` for this model, empty if it has one speed. Beside `items`: `unreadable`, messages about files that this version does not read |
 | `codec.list` | codecs this computer can encode, tried with a short encode: `encoder`, `hardware` |
 
