@@ -36,7 +36,7 @@ conv_last_16x16        conv         M=16 STAGE=0 MODE=2
 conv_flow_16x16        conv         M=16 STAGE=0 MODE=3
 places_16x16           places
 encoder                encoder
-b4_head_conv           head         CONV_MAP=1
+b4_head_conv           head         CONV_MAP=1 PAIRS=1
 
 # matrix steps of Intel: 8 x 8 x 16 (Arc A), 8 x 16 x 16 (Xe2, Xe3)
 conv_lrelu_8x8         conv         M=8 N=8 STAGE=0 MODE=0
@@ -61,7 +61,7 @@ plain_res_16           plain        MODE=1 CO=16
 plain_res_32           plain        MODE=1 CO=32
 plain_last_16          plain        MODE=2 CO=16
 
-# plain arithmetic per pixel: Encoder and full-resolution block on Adreno and without a matrix step
+# plain arithmetic per pixel: Encoder and full-resolution block. Adreno, a layer in launches of 8 or 16 output channels
 margins                margins
 enc0                   planes       KIND=0
 enc3                   planes       KIND=1
@@ -71,3 +71,11 @@ b4_conv1_16            planes       KIND=2 CI=3 CO=4 STRIDE=2
 b4_conv1_8             planes       KIND=2 CI=3 CO=2 STRIDE=2
 b4_res_8               planes       KIND=2 CI=6 CO=2 STRIDE=1 RESIDUAL=1
 b4_last                last
+# GPUs without a matrix step, all channels at once
+enc0_pairs             planes       KIND=0 PAIRS=1
+enc3_pairs             planes       KIND=1 PAIRS=1
+enc_conv_16_pairs      planes       KIND=2 CI=4 CO=4 STRIDE=1 PAIRS=1
+b4_head_pairs          head         PAIRS=1
+b4_conv1_24_pairs      planes       KIND=2 CI=3 CO=6 STRIDE=2 PAIRS=1
+b4_res_24_pairs        planes       KIND=2 CI=6 CO=6 STRIDE=1 RESIDUAL=1 PAIRS=1
+b4_last_pairs          last         PAIRS=1

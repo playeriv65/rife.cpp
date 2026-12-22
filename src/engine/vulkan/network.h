@@ -120,6 +120,7 @@ class Network {
 
   void ask_places();
   bool corrects(float t) const;
+  std::string pairs() const { return vk.d.lane_is_row() ? "" : "_pairs"; }  // PAIRS in common.slang
   const Program& part(const std::string& key, const std::function<void(Program&)>& make);
   Bind tex(const Img& i, Vulkan::SamplerKind kind = Vulkan::LINEAR) { return Bind(i, vk.sampler(kind)); }
   ConvMap shape(int hh, int ww, int channels, int margin, bool parity, bool chip) const;  // without its memory
@@ -129,7 +130,7 @@ class Network {
   void reduce(Program& p, int slot, bool full_range);
   void features(Program& p, int slot);
   void plane_conv(Program& p, const std::string& kernel, const std::string& role, const std::string& name, const PlaneMap& in, const PlaneMap& out,
-                  const std::vector<int>& parts, int strip);
+                  std::vector<int> parts, int strip);
   void plain(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
              ConvArgs a, int k);
   void conv(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
