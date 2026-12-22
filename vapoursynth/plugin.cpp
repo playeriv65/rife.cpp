@@ -112,11 +112,6 @@ struct Request {
   int64_t reading = 0;  // the source frame whose duration is awaited
 };
 
-struct Duration {
-  int64_t num, den;
-  double seconds() const { return static_cast<double>(num) / static_cast<double>(den); }
-};
-
 // Players do not know how long the last frame of a file is shown
 std::optional<Duration> duration(const VSFrame* f, const VSVideoInfo& vi, const VSAPI* api) {
   const VSMap* props = api->getFramePropertiesRO(f);
@@ -125,7 +120,7 @@ std::optional<Duration> duration(const VSFrame* f, const VSVideoInfo& vi, const 
   d.num = api->mapGetInt(props, "_DurationNum", 0, &none);
   if (!none) d.den = api->mapGetInt(props, "_DurationDen", 0, &none);
   if (none || d.num < 0 || d.den <= 0) d = {vi.fpsDen, vi.fpsNum};
-  return d.den ? std::optional<Duration>(d) : std::nullopt;
+  return d.den ? std::optional<Duration>(unrounded(d)) : std::nullopt;
 }
 
 int property(const VSMap* props, const char* name, int otherwise, const VSAPI* api) {
@@ -147,9 +142,9 @@ rife_frame picture(const VSFrame* f, uint64_t id, const VSAPI* api) {
 }
 
 void request(const Filter& d, Request& r, int n, VSFrameContext* ctx, const VSAPI* api) {
-  const double rate = static_cast<double>(d.out.fpsNum) / static_cast<double>(d.out.fpsDen);
+  const Duration step{d.out.fpsDen, d.out.fpsNum};
   if (d.by_time)
-    r.at = d.keep ? d.starts.at_keeping(n, rate) : d.starts.at(n, rate);
+    r.at = d.keep ? d.starts.at_keeping(n, step) : d.starts.at(n, step);
   else
     r.at = d.keep ? d.step.at_keeping(n) : d.step.at(n);
   if (!r.at) {
@@ -239,9 +234,9 @@ const VSFrame* VS_CC get_frame(int n, int reason, void* instance, void** frame_d
       if (!r->at) {
         const Frame f(api->getFrameFilter(static_cast<int>(r->reading), d.node, ctx), FreeFrame{api});
         const std::optional<Duration> t = duration(f.get(), d.in, api);
-        const double seconds = t ? t->seconds() : d.starts.before(r->reading);
-        if (!(seconds > 0)) throw std::runtime_error("RIFE: a frame has no duration and the clip no frame rate");
-        d.starts.add(r->reading, seconds);
+        const Duration known = t ? *t : d.starts.before(r->reading);
+        if (known.num <= 0) throw std::runtime_error("RIFE: a frame has no duration and the clip no frame rate");
+        d.starts.add(r->reading, known);
         request(d, *r, n, ctx, api);
         return nullptr;
       }

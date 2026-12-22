@@ -28,47 +28,81 @@ struct Step {
   int64_t frames(int64_t source) const { return (source * den + num - 1) / num; }  // output frames within `source` source frames
 };
 
-// Start times of the source frames of a clip whose rate is not constant, from the durations read so far
+// How long a frame is shown, in seconds
+struct Duration {
+  int64_t num, den;
+  double seconds() const { return static_cast<double>(num) / static_cast<double>(den); }
+};
+
+// mpv rounds the duration of every frame to a microsecond: 41708 for the 41708.33 of film. Added up over two hours that is 58 ms, and the picture would run
+// away from the sound by as much. Durations of the usual frame rates, and multiples of the clock of MPEG, 1/90000 s, are taken for what they were
+inline Duration unrounded(const Duration& d) {
+  constexpr int64_t kMicro = 1000000;
+  if (d.den != kMicro || d.num <= 0) return d;
+  const auto fits = [&](int64_t num, int64_t den) { return (2 * num * kMicro + den) / (2 * den) == d.num; };
+  for (const int64_t fps : {24, 25, 30, 48, 50, 60, 72, 75, 90, 96, 100, 120, 144, 240, 12, 15}) {
+    if (fits(1, fps)) return {1, fps};
+    if (fits(1001, 1000 * fps)) return {1001, 1000 * fps};
+  }
+  constexpr int64_t kMpeg = 90000;
+  const int64_t ticks = (2 * d.num * kMpeg + kMicro) / (2 * kMicro);
+  return fits(ticks, kMpeg) ? Duration{ticks, kMpeg} : d;
+}
+
+// Start times of the source frames of a clip whose rate is not constant, from the durations read so far. In whole ticks: sums of floating point numbers would
+// drift
 class Starts {
  public:
-  void add(int64_t frame, double seconds) {
+  void add(int64_t frame, const Duration& d) {
     const std::lock_guard<std::mutex> lock(mutex_);
-    if (frame == static_cast<int64_t>(start_.size()) - 1) start_.push_back(start_.back() + seconds);
+    if (frame == static_cast<int64_t>(start_.size()) - 1) start_.push_back(start_.back() + ticks(d.num, d.den));
   }
   int64_t next() const {  // the frame whose duration is needed next
     const std::lock_guard<std::mutex> lock(mutex_);
     return static_cast<int64_t>(start_.size()) - 1;
   }
-  double before(int64_t frame) const {  // how long the frame before it lasts, 0 without one
+  Duration before(int64_t frame) const {  // how long the frame before it lasts, 0 without one
     const std::lock_guard<std::mutex> lock(mutex_);
-    return frame > 0 ? start_[frame] - start_[frame - 1] : 0;
+    return {frame > 0 ? start_[frame] - start_[frame - 1] : 0, kSecond};
   }
-  // Output frame n at `rate` frames per second; nothing while durations are missing
-  std::optional<Position> at(int64_t n, double rate) const {
+  // Output frame n of those that are shown for `step` each; nothing while durations are missing
+  std::optional<Position> at(int64_t n, const Duration& step) const {
     const std::lock_guard<std::mutex> lock(mutex_);
-    const double seconds = static_cast<double>(n) / rate;
-    const std::optional<int64_t> k = last_not_after(seconds);
+    const int64_t now = ticks(n * step.num, step.den);
+    const std::optional<int64_t> k = last_not_after(now);
     if (!k) return std::nullopt;
-    const double from = start_[*k], to = start_[*k + 1];
-    return seconds - from < kNear ? Position{*k, 0} : to - seconds < kNear ? Position{*k + 1, 0} : Position{*k, (seconds - from) / (to - from)};
+    const int64_t from = start_[*k], to = start_[*k + 1];
+    if (now - from < kNear) return Position{*k, 0};
+    if (to - now < kNear) return Position{*k + 1, 0};
+    return Position{*k, static_cast<double>(now - from) / static_cast<double>(to - from)};
   }
-  std::optional<Position> at_keeping(int64_t n, double rate) const {  // as Step::at_keeping
+  std::optional<Position> at_keeping(int64_t n, const Duration& step) const {  // as Step::at_keeping
     const std::lock_guard<std::mutex> lock(mutex_);
-    // Every second frame of film lies in the middle between two output frames of 60 per second: always take the later one
-    const auto shown = [&](int64_t k) { return static_cast<int64_t>(std::floor((start_[k] + kNear) * rate + 0.5)); };
-    std::optional<int64_t> k = last_not_after((static_cast<double>(n) + 0.5) / rate - kNear);
+    // Source frame k is shown by the output frame in whose span it starts: from half a step before its time to half a step after it. Every second frame of film
+    // starts exactly between two output frames of 60 per second: always take the later one, also when its time was rounded down
+    const auto span = [&](int64_t i) { return ticks((2 * i - 1) * step.num, 2 * step.den) - kRounding; };
+    const auto shown = [&](int64_t k) {
+      int64_t i = start_[k] / std::max<int64_t>(ticks(step.num, step.den), 1);
+      while (span(i + 1) <= start_[k]) ++i;
+      while (i > 0 && span(i) > start_[k]) --i;
+      return i;
+    };
+    const std::optional<int64_t> k = last_not_after(span(n + 1) - 1);
     if (!k) return std::nullopt;
-    if (shown(*k) > n) --*k;
-    if (shown(*k) == n) return Position{*k, 0};
-    return Position{*k, static_cast<double>(n - shown(*k)) / static_cast<double>(shown(*k + 1) - shown(*k))};
+    const int64_t first = shown(*k);
+    return first == n ? Position{*k, 0} : Position{*k, static_cast<double>(n - first) / static_cast<double>(shown(*k + 1) - first)};
   }
 
  private:
-  static constexpr double kNear = 1e-3;  // files round their times to milliseconds
-  std::optional<int64_t> last_not_after(double seconds) const {
-    if (seconds >= start_.back()) return std::nullopt;
-    return std::upper_bound(start_.begin(), start_.end(), seconds) - start_.begin() - 1;
+  static constexpr int64_t kSecond = 900000000;              // ticks: every duration of `unrounded` is a whole number of them
+  static constexpr int64_t kNear = kSecond / 1000;           // nobody sees the difference, and files round their times to milliseconds:
+  static constexpr int64_t kRounding = kSecond * 6 / 10000;  // by half of one and a little more
+  static int64_t ticks(int64_t num, int64_t den) { return num / den * kSecond + (num % den * kSecond + den / 2) / den; }
+
+  std::optional<int64_t> last_not_after(int64_t now) const {
+    if (now >= start_.back()) return std::nullopt;
+    return std::upper_bound(start_.begin(), start_.end(), now) - start_.begin() - 1;
   }
   mutable std::mutex mutex_;
-  std::vector<double> start_{0};
+  std::vector<int64_t> start_{0};
 };
