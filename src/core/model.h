@@ -33,7 +33,7 @@ struct Model {
   std::vector<int> exits;  // the last block of every exit, fastest first
 
   int padding() const;  // width and height of the network's picture are multiples of this
-  const Tensor& operator[](const std::string& name) const { return tensors_.at(name); }
+  const Tensor& operator[](const std::string& tensor) const { return tensors_.at(tensor); }
 
  private:
   std::vector<char> file_;
