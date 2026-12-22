@@ -36,23 +36,27 @@ def clips(tmp_path_factory):
     return folder
 
 
+def script(model, folder, options, plugin='rifecpp_stub'):
+    """The script for mpv-lazy with these options, and the plugin that it loads, in a folder"""
+    text = (ROOT / 'players/mpv-lazy/MEMC_RIFE_VK.vpy').read_text(encoding='utf-8')
+    for name, value in {'Log': str(folder / 'times.log'), **options}.items():
+        text, n = re.subn(rf'^{name} = .*$', f'{name} = {value!r}', text, flags=re.M)
+        assert n == 1
+    plugins = folder / 'vs-plugins'
+    (plugins / 'models').mkdir(parents=True)
+    shutil.copy(built(plugin), plugins)
+    shutil.copy(model, plugins / 'models/rife-4.25.lite-exits.gguf')
+    file = folder / 'script.vpy'
+    load = f'core.std.LoadPlugin({str(plugins / built(plugin).name)!r})'
+    file.write_text(f'from vapoursynth import core\n{load}\n{text}', encoding='utf-8')
+    return file
+
+
 class Player:
     """mpv, asked for its properties while it plays"""
 
     def __init__(self, clip, model, tmp_path, options, plugin='rifecpp_stub', extra=()):
-        script = (ROOT / 'players/mpv-lazy/MEMC_RIFE_VK.vpy').read_text(encoding='utf-8')
-        for name, value in {'Log': str(tmp_path / 'times.log'), **options}.items():
-            script, n = re.subn(rf'^{name} = .*$', f'{name} = {value!r}', script, flags=re.M)
-            assert n == 1
-        folder = tmp_path / 'vs-plugins'
-        (folder / 'models').mkdir(parents=True)
-        shutil.copy(built(plugin), folder)
-        shutil.copy(model, folder / 'models/rife-4.25.lite-exits.gguf')
-        file = tmp_path / 'script.vpy'
-        file.write_text(
-            f'from vapoursynth import core\ncore.std.LoadPlugin({str(folder / built(plugin).name)!r})\n{script}',
-            encoding='utf-8',
-        )
+        file = script(model, tmp_path, options, plugin)
         self.log = tmp_path / 'stub.log'
         self.times = tmp_path / 'times.log'
         pipe = tmp_path / 'mpv'
@@ -101,7 +105,8 @@ def report(player):
     print(line)
     names = ('mean', 'P90', 'P95', 'P99', 'maximum')
     return {n: float(re.search(rf'{n} ([\d.]+)', line)[1]) for n in names} | {
-        'late': float(re.search(r'([\d.]+)% late', line)[1])
+        'late': float(re.search(r'([\d.]+)% late', line)[1]),
+        'left out': int(re.search(r'(\d+) left out', line)[1]),
     }
 
 

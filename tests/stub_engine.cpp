@@ -45,7 +45,8 @@ void log(const char* format, Args... args) {
 }  // namespace
 
 Engine::Engine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State) {
-  state_->video = video, state_->levels = static_cast<int>(model.levels.size()), state_->ms = std::atof(environment("RIFE_STUB_MS").c_str());
+  state_->video = video, state_->levels = static_cast<int>(model.levels_for(video.width, video.height, options.realtime).size()),
+  state_->ms = std::atof(environment("RIFE_STUB_MS").c_str());
   log("open %dx%d %d bit, network %d rows\n", video.width, video.height, video.bits, options.network_height);
 }
 

@@ -9,13 +9,14 @@
 | `rife.version` | uint32 | of this format: 1. A file with another number is refused |
 | `rife.date` | string | of the weights, `2026-12-22` |
 | `rife.unfinished` | uint32 | 1: weights that are still in training |
-| `rife.input_channels` | uint32 | what the network sees of a picture: 1 (luma) or 3 (R, G, B) |
 | `rife.output_filter` | string | how the output samples the two frames: `bspline9` (cubic B-spline through the pixels, their prefilter cut to 9 taps), `catmull_rom` or `bilinear` |
 | `rife.block.scale` | [uint32] | per block: it works on a grid of 1 / scale |
 | `rife.block.entry`, `rife.block.width` | [uint32] | per block: channels after its first convolution and from the second one on |
 | `rife.block.resconvs` | [uint32] | per block: number of ResConvs |
 | `rife.dilation` | [uint32] | of all ResConvs, block after block |
-| `rife.level.lines`, `rife.level.block` | [uint32] | the speeds of the model, fastest first: most lines of the network's picture (on its shorter side; 0: all; width and height are rounded up to multiples of 4 times the largest scale) and the last block that runs |
+| `rife.level.frame` | [uint32] | the speeds of the model, one entry each. A speed belongs to frames with at most this many lines (on the shorter side; 0: any). A video uses the entries with the smallest number that it fits into, fastest first |
+| `rife.level.lines`, `rife.level.block` | [uint32] | of a speed: most lines of the network's picture (on its shorter side; 0: all; width and height are rounded up to multiples of 4 times the largest scale) and the last block that runs |
+| `rife.level.offline` | [uint32] | of a speed: 1 if it is only for files, because in playback the one before it looks the same for less work |
 
 Tensors are fp16, `[outputs, inputs, height, width]`, transposed convolutions `[inputs, outputs, 4, 4]` as in PyTorch, each with `.weight` and `.bias`. The set must be complete, without further ones.
 

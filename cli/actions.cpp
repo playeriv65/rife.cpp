@@ -40,7 +40,7 @@ Json list_models(const Arguments&, const Run&) {
             [](const auto& a, const auto& b) { return std::pair(a.second.unfinished, a.first) < std::pair(b.second.unfinished, b.first); });
   Json::Array items;
   for (const auto& [name, m] : found) {
-    const std::vector<std::string> q = qualities(m.levels.size());
+    const std::vector<std::string> q = qualities(m.levels_for(1920, 1080, false).size());
     items.push_back(Json()
                         .add("id", name)
                         .add("name", m.name)
@@ -161,10 +161,10 @@ Job job_of(const Arguments& a) {
   if (quality != "best") {
     try {
       const Model m(job.model);
-      const std::vector<std::string> q = qualities(m.levels.size());
+      const int levels = static_cast<int>(m.levels_for(job.video.width, job.video.height, false).size());
+      const std::vector<std::string> q = qualities(levels);
       const auto it = std::find(q.begin(), q.end(), quality);
       if (it == q.end()) throw Error("bad_argument", "the model " + a.text("model") + " has no quality " + quality, kNotRun);
-      const int levels = static_cast<int>(m.levels.size());
       job.level = quality == "fast" ? 0 : levels / 2;
     } catch (const Error&) {
       throw;

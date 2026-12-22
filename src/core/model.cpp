@@ -1,6 +1,7 @@
 #include "model.h"
 
 #include <algorithm>
+#include <climits>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -159,13 +160,16 @@ Model::Model(const std::string& path) try : file_(read_file(path)) {
     next += res[k];
   }
   if (next != dilation.size()) throw std::runtime_error("rife.dilation has more values than there are ResConvs");
-  const std::vector<int>&lines = v.list("rife.level.lines"), &last = v.list("rife.level.block");
-  if (lines.empty() || lines.size() != last.size()) throw std::runtime_error("the lists rife.level.* have different lengths");
+  const std::vector<int>&frame = v.list("rife.level.frame"), &lines = v.list("rife.level.lines"), &last = v.list("rife.level.block"),
+        &offline = v.list("rife.level.offline");
+  if (lines.empty() || frame.size() != lines.size() || last.size() != lines.size() || offline.size() != lines.size())
+    throw std::runtime_error("the lists rife.level.* have different lengths");
   for (size_t i = 0; i < lines.size(); ++i) {
-    if (lines[i] < 0 || last[i] < 0 || last[i] >= static_cast<int>(blocks.size()))
+    if (frame[i] < 0 || lines[i] < 0 || last[i] < 0 || last[i] >= static_cast<int>(blocks.size()))
       throw std::runtime_error("level " + std::to_string(i) + " has impossible numbers");
-    levels.push_back({lines[i], last[i]});
+    levels.push_back({frame[i], lines[i], last[i], offline[i] != 0});
   }
+  if (levels_for(1 << 20, 1 << 20, true).empty()) throw std::runtime_error("it has no levels for large frames");
 
   std::map<std::string, std::vector<int>> missing = network(*this);
   std::vector<std::pair<Tensor*, uint64_t>> places;
@@ -196,6 +200,18 @@ Model::Model(const std::string& path) try : file_(read_file(path)) {
   }
 } catch (const std::exception& e) {
   throw Failure(RIFE_BAD_MODEL, "model file " + path + ": " + e.what());
+}
+
+std::vector<Level> Model::levels_for(int width, int height, bool realtime) const {
+  const int shorter = std::min(width, height);
+  const auto size = [](const Level& l) { return l.frame ? l.frame : INT_MAX; };
+  int group = INT_MAX;
+  for (const Level& l : levels)
+    if (size(l) >= shorter) group = std::min(group, size(l));
+  std::vector<Level> all;
+  for (const Level& l : levels)
+    if (size(l) == group && !(realtime && l.offline)) all.push_back(l);
+  return all;
 }
 
 int Model::padding() const {

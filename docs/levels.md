@@ -1,0 +1,49 @@
+# Levels: the speeds of a model
+
+A level is the size of the picture that the network sees together with the block after which it stops. Which ones are worth having was measured on 2026-12-22 with the weights of `4.25.lite-exits`, the
+correction of the flow and the B-spline output, on 13 sets of videos (research repository, `network_height_20261222/ladder.txt`). A level is in the list if no other one is as good for less work.
+
+| frames | levels, fastest first (lines of the network's picture, last block) | only for files |
+|---|---|---|
+| up to 1080 lines | 480 B2, 480 B3, 720 B3, 720 B4, all B4 | |
+| up to 1440 lines | 480 B3, 720 B3, 1080 B3, 1080 B4 | all B4 |
+| more | 480 B3, 720 B3, 1080 B3 | all B4 |
+
+- 4K in playback ends at 1080 lines, block 3: the whole network on the whole picture looks the same within the error of the measurement and moves five times the memory.
+- The level is chosen by time only. Choosing by the motion in the picture gained nothing.
+
+## What the engine delivers
+
+The model file through rife.cpp (NVIDIA, 16x16x16 matrix step) on the pairs of the study. LPIPS (AlexNet), lower is better, over the pairs of a set; the last column compares the mean with that of
+PyTorch in fp32 on the same pairs. Frames were RGB with 8 bits.
+
+| level | mean | P90 | P95 | P99 | maximum | PSNR, mean | against PyTorch |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **1080p: DAVIS** (90 pairs) | | | | | | | |
+| 480 lines, block 2 | 0.1166 | 0.2201 | 0.2610 | 0.3641 | 0.4499 | 25.01 | -0.2% |
+| 480 lines, block 3 | 0.1139 | 0.2175 | 0.2568 | 0.3534 | 0.4593 | 25.26 | -0.1% |
+| 720 lines, block 3 | 0.1133 | 0.2183 | 0.2485 | 0.3724 | 0.4608 | 25.44 | -0.2% |
+| 720 lines, block 4 | 0.1114 | 0.2175 | 0.2445 | 0.3685 | 0.4528 | 25.54 | -0.2% |
+| all lines, block 4 | 0.1163 | 0.2208 | 0.2694 | 0.3948 | 0.5063 | 25.42 | -0.2% |
+| **1080p: UVG, 30 to 60 fps** (112 pairs) | | | | | | | |
+| 480 lines, block 2 | 0.0762 | 0.1281 | 0.1764 | 0.2044 | 0.2162 | 30.78 | -0.2% |
+| 480 lines, block 3 | 0.0738 | 0.1268 | 0.1727 | 0.1984 | 0.2091 | 31.13 | -0.1% |
+| 720 lines, block 3 | 0.0713 | 0.1251 | 0.1720 | 0.1949 | 0.2056 | 31.42 | -0.7% |
+| 720 lines, block 4 | 0.0696 | 0.1231 | 0.1742 | 0.1959 | 0.2099 | 31.53 | -0.9% |
+| all lines, block 4 | 0.0661 | 0.1217 | 0.1767 | 0.1988 | 0.2053 | 31.55 | -0.8% |
+| **1440p: X4K1000FPS at 1440p** (15 pairs) | | | | | | | |
+| 480 lines, block 3 | 0.0529 | 0.1001 | 0.1016 | 0.1040 | 0.1045 | 29.40 | -0.7% |
+| 720 lines, block 3 | 0.0510 | 0.0990 | 0.1021 | 0.1037 | 0.1041 | 29.74 | -0.6% |
+| 1080 lines, block 3 | 0.0512 | 0.0986 | 0.0991 | 0.0993 | 0.0993 | 29.99 | -0.7% |
+| 1080 lines, block 4 | 0.0505 | 0.0972 | 0.0980 | 0.0985 | 0.0986 | 30.05 | -0.8% |
+| all lines, block 4 | 0.0512 | 0.1021 | 0.1050 | 0.1064 | 0.1068 | 29.73 | -0.7% |
+| **4K: Inter4K** (36 pairs) | | | | | | | |
+| 480 lines, block 3 | 0.0273 | 0.0572 | 0.0901 | 0.1336 | 0.1517 | 34.38 | -0.1% |
+| 720 lines, block 3 | 0.0271 | 0.0563 | 0.0913 | 0.1311 | 0.1483 | 34.43 | +1.4% |
+| 1080 lines, block 3 | 0.0264 | 0.0539 | 0.0919 | 0.1271 | 0.1429 | 34.85 | +0.2% |
+| all lines, block 4 | 0.0254 | 0.0533 | 0.0896 | 0.1221 | 0.1395 | 35.14 | -0.3% |
+| **4K: X4K1000FPS** (15 pairs) | | | | | | | |
+| 480 lines, block 3 | 0.0695 | 0.1143 | 0.1185 | 0.1260 | 0.1279 | 28.69 | -0.5% |
+| 720 lines, block 3 | 0.0676 | 0.1156 | 0.1215 | 0.1240 | 0.1246 | 29.05 | -0.4% |
+| 1080 lines, block 3 | 0.0678 | 0.1127 | 0.1159 | 0.1211 | 0.1224 | 29.33 | -0.5% |
+| all lines, block 4 | 0.0716 | 0.1237 | 0.1260 | 0.1301 | 0.1312 | 28.85 | -0.4% |

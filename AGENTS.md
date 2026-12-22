@@ -45,8 +45,10 @@ uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang
   only when it is used.
 - `rifecpp` is the plugin's namespace; `rife` belongs to the ncnn plugin.
 - Networks see luma only. There are no kernels for RGB input; the user decided this on 2026-12-22.
-- Catmull-Rom samples are clipped to 0 to 1 before the blend, as in training.
+- Samples of the output filter are clipped to 0 to 1 before the blend, as in training.
 
+- NVIDIA's Vulkan driver opens every card of the computer and leaves a context on the first one, whatever `CUDA_VISIBLE_DEVICES` says. On a shared server run everything that touches Vulkan, NVENC or
+  OpenGL (tests, mpv, ffmpeg, `rife`) on lavapipe (`VK_ICD_FILENAMES`), or with only the booked card visible: on pro6000 `research_pro/_tools/one_gpu.sh INDEX COMMAND`.
 - Mesa 25.2 (Ubuntu 24.04) crashes in kernels whose first lane is idle; 23.2 and 26.2 run them.
 - Slang declares UniformAndStorageBuffer16BitAccess for every storage buffer of fp16; `cmake/narrow_capability.cmake` corrects it, because Adreno lacks the feature.
 - A new field in a structure of `include/rife.h` must also go into `tests/librife.py`: else the library writes behind the object of the test.

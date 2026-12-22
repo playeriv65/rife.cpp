@@ -58,9 +58,9 @@ typedef struct rife_options {
   int gpu;             // 0 to rife_gpu_count() - 1
   int network_height;  // the network sees a smaller picture if the video has more lines (pixels of its shorter side); 0: as the levels of the
                        // model say. The output is always sampled from the full frames
-  int realtime;        // 1: for playback. Every level is made ready and timed at once, which takes a few seconds. 0: for files. A level is made ready by its
-                       // first call
-  const char* cache;   // directory for the compiled kernels, which makes the next start fast; NULL: the user's cache directory
+  int realtime;  // 1: for playback. Every level is made ready and timed at once, which takes a few seconds; those are left out that look like the one before
+                 // for more work. 0: for files. All levels, each made ready by its first call
+  const char* cache;  // directory for the compiled kernels, which makes the next start fast; NULL: the user's cache directory
 } rife_options;
 
 // One network on one GPU for one kind of video
@@ -70,14 +70,16 @@ RIFE_API rife* rife_open(const rife_options* options, const rife_video* video);
 RIFE_API void rife_close(rife* r);
 
 // The frame at time t between frame a (t = 0) and frame b (t = 1), written to `out` when the call returns. The two frames need not be neighbours. Levels
-// are the speeds of a model, 0 is the fastest and rife_levels() - 1 the best one: how large the network's picture is and after which block it stops.
+// are the speeds of a model for this size of video, 0 is the fastest and rife_levels() - 1 the best one: how large the network's picture is and after which
+// block it stops.
 //
 // May be called from several threads at once; the calls then overlap their copying and computing.
 RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out);
 
 RIFE_API int rife_levels(const rife* r);
-// The best level of which nine calls in ten take at most this long on the GPU, copies included, judged by the calls of the last seconds; 0 if none does.
-// Needs `realtime`
+// How long nine calls in ten of a level take at most on the GPU, copies included, judged by the calls of the last seconds. Needs `realtime`
+RIFE_API double rife_level_milliseconds(const rife* r, int level);
+// The best level that takes at most so long; 0 if none does
 RIFE_API int rife_pick_level(const rife* r, double milliseconds);
 
 // How different two frames are, from their first plane; takes a fraction of a millisecond.

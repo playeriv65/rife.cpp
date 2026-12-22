@@ -65,6 +65,8 @@ class Library:
         )
         lib.rife_compare.restype = Change
         lib.rife_pick_level.argtypes = [c.c_void_p, c.c_double]
+        lib.rife_level_milliseconds.argtypes = [c.c_void_p, c.c_int]
+        lib.rife_level_milliseconds.restype = c.c_double
         lib.rife_levels.argtypes = lib.rife_close.argtypes = [c.c_void_p]
         lib.rife_interpolate.argtypes = [
             c.c_void_p,

@@ -22,11 +22,15 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / 'tests'))
 from convert import layers, write
 from reference import Reference
 
+# (most lines of the frame, lines of the network's picture, last block, only for files), measured on 2026-12-22 (docs/levels.md)
 LEVELS = [
-    (1080, 2),
-    (1080, 3),
-    (1080, 4),
-]  # lines of the network's picture, last block; blocks 2 to 4 are trained to give frames
+    *((1080, *level, 0) for level in ((480, 2), (480, 3), (720, 3), (720, 4), (0, 4))),
+    *((1440, *level, 0) for level in ((480, 3), (720, 3), (1080, 3), (1080, 4))),
+    (1440, 0, 4, 1),
+    *((0, *level, 0) for level in ((480, 3), (720, 3), (1080, 3))),
+    (0, 0, 4, 1),
+]
+BLOCKS = [2, 3, 4]  # those that are trained to give frames
 TIMES = [0.5, 0.2]
 LIMIT = 4e-3  # one step of 8 bits: the file holds fp16 weights, training computes with fp32
 
@@ -64,7 +68,7 @@ def training_network(state, recipe):
             {
                 'state': state,
                 'recipe': recipe,
-                'blocks': [block for _, block in LEVELS],
+                'blocks': BLOCKS,
                 'times': TIMES,
                 'pictures': pictures(),
             },
@@ -84,6 +88,7 @@ def main():
     ap.add_argument('--recipe', help='of a weights file')
     ap.add_argument('--name', help='of a weights file')
     ap.add_argument('--license', default='Apache-2.0')
+    ap.add_argument('--output-filter', choices=('bspline9', 'catmull_rom'), help='default: that of the training')
     ap.add_argument('--date', default=datetime.date.today().isoformat())
     a = ap.parse_args()
     run = a.source.is_dir()
@@ -107,31 +112,24 @@ def main():
     if arch != {'luma_input': True}:
         raise ValueError(f'the model file has no field for {arch}')
 
+    def file(path, output_filter, levels):
+        about = {'date': a.date, 'unfinished': run, 'description': note, 'license': a.license}
+        scales = recipe['student_scale']['default']
+        write(path, layers(state), name, scales, dilations, output_filter, levels, **about)
+
+    # Compared as it was trained: with the training's filter, the whole picture, without the correction of the flow
     part = a.out.with_suffix('.part')
-    scales = recipe['student_scale']['default']
-    write(
-        part,
-        layers(state),
-        name,
-        scales,
-        dilations,
-        output_filter,
-        LEVELS,
-        date=a.date,
-        unfinished=run,
-        description=note,
-        license=a.license,
-    )
+    file(part, output_filter, [(0, k) for k in BLOCKS])
     ours = Reference(part)
     first, second = pictures()
-    made = [ours(first, second, t, level=i, correct=False, shared=False) for t in TIMES for i in range(len(LEVELS))]
+    made = [ours(first, second, t, level=i, correct=False, shared=False) for t in TIMES for i in range(len(BLOCKS))]
     worst = max((x - y).abs().max().item() for x, y in zip(made, expected, strict=True))
+    part.unlink()
     if worst > LIMIT:
-        part.unlink()
         raise SystemExit(
             f'the file computes another picture than the training network: difference {worst:.4f}, limit {LIMIT}'
         )
-    part.replace(a.out)
+    file(a.out, a.output_filter or output_filter, LEVELS)
     print(f'{a.out}: {name}, {weights}, difference to the training network {worst:.5f}')
 
 

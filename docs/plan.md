@@ -1,7 +1,7 @@
 # Plan of rife.cpp 0.1
 
 One library that computes the frames between two video frames with RIFE, on any GPU with Vulkan. First use: real-time playback in mpv through VapourSynth, as mpv-lazy users do it. Default weights: Practical-RIFE
-4.25.lite, fine-tuned so that early blocks also give good frames. Claim: sharper than the original (Catmull-Rom instead of bilinear sampling) and several times faster than ncnn, a download of 11 MB per model instead
+4.25.lite, fine-tuned so that early blocks also give good frames. Claim: sharper than the original (cubic B-spline instead of bilinear sampling, motion corrected on the full frames) and several times faster than ncnn, a download of 11 MB per model instead
 of the 2.7 GB TensorRT package, no engine build of 1 to 10 minutes for every new resolution.
 
 ## What the users of the existing tools ask for
