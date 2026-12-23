@@ -11,6 +11,9 @@ import 'package:rife_panel/src/ports/app_window.dart';
 /// A player without a program. The test says what it reports, with [status].
 class MemoryPlayer implements Player {
   final List<({String address, Duration start})> opened = [];
+
+  /// Whether the last one plays again and again.
+  bool loops = false;
   final List<KeyEvent> keys = [];
   final List<PointerEvent> pointers = [];
   int starts = 0;
@@ -19,6 +22,7 @@ class MemoryPlayer implements Player {
   /// What it was told about new frames; null: to make none.
   final List<({Screen screen, int? fps})?> smoothed = [];
   final List<Quality?> limits = [];
+  final List<RightHalf?> compared = [];
   double gap = 0;
 
   /// The texts it was to show.
@@ -38,7 +42,8 @@ class MemoryPlayer implements Player {
   }
 
   @override
-  Future<void> open(String address, {Duration start = Duration.zero}) async {
+  Future<void> open(String address, {Duration start = Duration.zero, bool loop = false}) async {
+    loops = loop;
     opened.add((address: address, start: start));
     status!.add(PlayerStatus(address: address, position: start));
   }
@@ -53,6 +58,8 @@ class MemoryPlayer implements Player {
     this.gap = gap;
   }
 
+  @override
+  Future<void> compare(RightHalf? right) async => compared.add(right);
   @override
   Future<void> say(String text) async => said.add(text);
   @override

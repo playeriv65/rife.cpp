@@ -691,6 +691,54 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'This link cannot be played. Pages of video sites need the program yt-dlp.'**
   String get errorUnplayableLink;
+
+  /// No description provided for @filmAsItIs.
+  ///
+  /// In en, this message translates to:
+  /// **'Original'**
+  String get filmAsItIs;
+
+  /// No description provided for @halves.
+  ///
+  /// In en, this message translates to:
+  /// **'Split view'**
+  String get halves;
+
+  /// No description provided for @halvesOn.
+  ///
+  /// In en, this message translates to:
+  /// **'New frames on the left, original on the right'**
+  String get halvesOn;
+
+  /// No description provided for @halvesOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Split view off'**
+  String get halvesOff;
+
+  /// No description provided for @playDemo.
+  ///
+  /// In en, this message translates to:
+  /// **'Play the demo'**
+  String get playDemo;
+
+  /// No description provided for @about.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get about;
+
+  /// No description provided for @madeWith.
+  ///
+  /// In en, this message translates to:
+  /// **'New frames by rife.cpp, playback by mpv.'**
+  String get madeWith;
+
+  /// No description provided for @aboutDemo.
+  ///
+  /// In en, this message translates to:
+  /// **'The demo is an excerpt of Tears of Steel, cropped, smaller and without sound.'**
+  String get aboutDemo;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

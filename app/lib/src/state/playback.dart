@@ -19,7 +19,10 @@ class Playback extends ChangeNotifier {
   final Preferences _preferences;
   final SpeedTest speedTest;
 
-  static const _name = 'rife.cpp';
+  /// A short film that comes with the program; null where it is missing.
+  final String? demo;
+
+  static const _name = 'RIFE Kit';
 
   Future<void>? _started;
   Future<void>? _ended;
@@ -41,11 +44,12 @@ class Playback extends ChangeNotifier {
   /// What the player was last told: how to make new frames, and how good.
   (Screen, int?)? _told;
   (Quality?, double)? _toldLimit;
+  RightHalf? _toldRight;
 
   Drag _drag = Drag.none;
   late final StreamSubscription<Drag> _drags;
 
-  Playback(this.player, this.window, this._preferences, this.speedTest) {
+  Playback(this.player, this.window, this._preferences, this.speedTest, {this.demo}) {
     speedTest.addListener(_changed);
     _drags = window.drags.listen((drag) {
       _drag = drag;
@@ -70,10 +74,21 @@ class Playback extends ChangeNotifier {
   final List<double> times = [];
 
   /// Whether new frames are wanted.
-  bool get smooth => _preferences['smooth'] != false;
+  bool get smooth => _right != null || _preferences['smooth'] != false;
   set smooth(bool on) {
+    if (!on) _right = null;
     _preferences['smooth'] = on;
     _notSmooth = null;
+    _changed();
+  }
+
+  /// What the right half of the picture shows instead of new frames; null: it has them too. For the video that plays, and not
+  /// kept: the next one that is opened begins without.
+  RightHalf? get right => _right;
+  RightHalf? _right;
+  set right(RightHalf? half) {
+    _right = half;
+    if (half != null) _notSmooth = null;
     _changed();
   }
 
@@ -111,13 +126,14 @@ class Playback extends ChangeNotifier {
   }
 
   /// Plays a file or a link.
-  Future<void> open(String address, {Duration start = Duration.zero}) async {
+  Future<void> open(String address, {Duration start = Duration.zero, RightHalf? right}) async {
     _error = null;
+    _right = right;
     _asked = address;
     _endTest();
     try {
       await (_started ??= _start());
-      await player.open(address, start: start);
+      await player.open(address, start: start, loop: address == demo);
     } on PlayerException catch (e) {
       _started = null;
       _error = e;
@@ -126,7 +142,10 @@ class Playback extends ChangeNotifier {
   }
 
   /// Plays the video on that the player crashed with.
-  Future<void> resume() => open(_status.address!, start: _status.position);
+  Future<void> resume() => open(_status.address!, start: _status.position, right: _right);
+
+  /// Shows what new frames do.
+  Future<void> openDemo() => open(demo!, right: RightHalf.film);
 
   /// For the time in which something else takes the place of the picture.
   Future<void> pause() async {
@@ -175,7 +194,7 @@ class Playback extends ChangeNotifier {
         notifyListeners();
       },
       onDone: () {
-        _started = _told = _toldLimit = null;
+        _started = _told = _toldLimit = _toldRight = null;
         _patience?.cancel();
         if (_status.fullScreen) window.setFullScreen(false);
         ended.complete();
@@ -235,6 +254,7 @@ class Playback extends ChangeNotifier {
       _toldLimit = limit;
       player.limit(limit.$1, gap: limit.$2);
     }
+    if (_right != _toldRight) player.compare(_toldRight = _right);
     // The size of the video decides about the quality, so it is known first
     final wants = smooth && speedTest.wrong == null && _notSmooth == null && _status.width > 0;
     final rate = _limit.exhausted && _status.suits(48) ? 48 : fps;

@@ -28,6 +28,7 @@ class Panel:
         self.process = psutil.Popen([program, str(video)])
         self.player = eventually(self._player)
         assert self.player, 'the panel did not start mpv'
+        assert eventually(desktop.panel), 'the window did not open'
         address = next(a.split('=', 1)[1] for a in self.player.cmdline() if a.startswith('--input-ipc-server='))
         self.connect(address)
 
@@ -86,6 +87,23 @@ class Panel:
             return {**said, 'state': 'working' if said['new_frames'] else 'enough'}
         except (IndexError, KeyError, TypeError, OSError, ValueError):
             return {'state': None}
+
+    def halves(self, shot):
+        """Waits for the line between the halves of a comparison and returns a picture of the film, without what is around it"""
+        picture, space = desktop.picture(), self['osd-dimensions']
+
+        def film():
+            image = shot().convert('RGB')
+            return image.crop(
+                (picture.x + space['ml'], picture.y + space['mt'], picture.x + space['w'] - space['mr'], picture.y + space['h'] - space['mb'])
+            )  # fmt: skip
+
+        def line():
+            image = film()
+            column = image.crop((image.width // 2 - 1, 0, image.width // 2 + 1, image.height)).convert('L')
+            return min(column.reduce((2, 16)).getdata()) > 150 and image
+
+        return eventually(line, 20)
 
     def stop(self):
         for process in (self.process, self.player):

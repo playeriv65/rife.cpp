@@ -23,8 +23,8 @@ abstract interface class Player {
   /// the program, after the error `ended` if the program stopped by itself.
   Future<Stream<PlayerStatus>> start(int picture, String language);
 
-  /// Plays a file or a link.
-  Future<void> open(String address, {Duration start = Duration.zero});
+  /// Plays a file or a link, again and again with [loop].
+  Future<void> open(String address, {Duration start = Duration.zero, bool loop = false});
 
   /// Puts new frames between those of the video, so that every one is shown equally long on [screen] and nothing is made
   /// larger than it. [fps] is how many are shown in a second, by default the number near 60 that suits the screen.
@@ -36,6 +36,9 @@ abstract interface class Player {
   /// The best quality that the new frames may have from now on; null makes none, and the frames of the video are repeated. [gap] is the rest that the GPU gets
   /// after every 1.5 ms of work for them, as a share of that time: others draw sooner, new frames take longer.
   Future<void> limit(Quality? best, {double gap});
+
+  /// Shows new frames in the left half only and [right] in the other one, with a line between them; null: new frames everywhere.
+  Future<void> compare(RightHalf? right);
 
   /// Shows a text on the picture for a moment.
   Future<void> say(String text);

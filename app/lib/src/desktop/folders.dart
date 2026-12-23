@@ -30,8 +30,9 @@ class Folders {
       );
     }
     final system = Platform.environment;
-    String folder(String windows, String linux, String home) =>
-        p.join(Platform.isWindows ? system[windows]! : system[linux] ?? p.join(system['HOME']!, home), 'rife.cpp');
+    String folder(String windows, String linux, String home) => Platform.isWindows
+        ? p.join(system[windows]!, 'RIFE Kit')
+        : p.join(system[linux] ?? p.join(system['HOME']!, home), 'rife-kit');
     return Folders(
       program: program,
       settings: folder('APPDATA', 'XDG_CONFIG_HOME', '.config'),

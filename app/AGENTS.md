@@ -15,7 +15,7 @@ parameter of the program appears here by itself; `lib/src/ui/labels.dart` has it
 
 ```
 flutter test                                                            # with stand-ins, no ffmpeg needed
-uvx --with psutil,pynput,pillow,python-xlib pytest window_test --panel=<rife-player>   # the built panel with a real mpv, mouse and keys; takes over the screen
+uvx --with psutil,pynput,pillow,python-xlib pytest window_test --panel=<RIFE Kit>   # the built panel with a real mpv, mouse and keys; takes over the screen
 RIFE_FFMPEG=<ffmpeg> xvfb-run flutter test integration_test -d linux    # window, processes and videos are real
   RIFE_PROGRAM=<rife>                                                   # the real program instead of the stand-in
   PANEL_SHOTS=<folder> PANEL_CLIP=<video>                               # screenshots of every page
@@ -24,8 +24,7 @@ uv run icon/make.py                                                     # the ic
 ```
 
 - Built with Flutter 3.47.7; on Linux the headers of GTK 3 are needed. On a shared server set `CUDA_VISIBLE_DEVICES=`: `codec.list` tries NVENC on a GPU.
-- A person sees the name `rife.cpp`. The file is `rife-player`: `rife` is the command line program, `rife.cpp.exe` looks like a disguised source file to people and virus scanners, and Linux desktops
-  open `rife.cpp` in an editor. The version is that of `CMakeLists.txt` (`test/version_test.dart`).
+- People who watch films get RIFE Kit: `RIFE-Kit.exe`, on Linux `rife-kit`. What is for developers is called rife.cpp, and the command line program `rife`. The version is that of `CMakeLists.txt` (`test/version_test.dart`).
 - To run the program itself under xvfb on a server without a session bus, set `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent`: GTK waits 25 s for the session bus there before it opens a window.
 - `test/support/fake_rife.dart` follows the contract; change both together.
 - `test/support/playback_bench.dart` lets things happen to the playback by name (opened, late, jump, pause, minutes pass) without a player or waiting: the place for a new case about its states.
@@ -39,6 +38,8 @@ state: the panel shows what mpv reports and keeps none of its own, so keys, cont
 
 - `app_window.*` in linux/runner and windows/runner makes the native window for the picture. It lets all input through to Flutter, and `MpvInput` hands it on. On Windows there is no other way, as mpv
   disables a window that it embeds; on Linux it would otherwise take the keys only while the mouse is over the picture.
+- The comparison (key C, `Player.compare`): the filter puts the film as it is into the right half of its frames; the line and the names are drawings for mpv's `osd-overlay` (`desktop/halves.dart`), and there are
+  none while no new frames are made. The demo is `demo/tears-of-steel.mp4` beside the program; without it there is no button.
 - Nothing of Flutter can be drawn over the picture: no menu, tooltip or dialog there. Hide the area first (`AppWindow.place(null)`).
 - Linux needs X11 (or XWayland) and mpv 0.40 or newer with Lua; an mpv without X11, like that of conda-forge, opens no window.
 - New frames (`desktop/new_frames.dart`): our mpv (`players/mpv`) has the filter `rife`, which takes commands and says how it does as metadata. An mpv of the system on Linux uses the filter `vapoursynth`

@@ -1,12 +1,15 @@
 # The packages of a release, started by hand; with `draft` also a draft of the release with them.
-#   rife.cpp-<version>-windows-x64-portable  the program with everything it needs: player, tools, models. Keeps its settings in its own folder
-#   rife.cpp-<version>-windows-x64-setup  the same as an installer
-#   rife.cpp-<version>-linux-x64         the program, tools, models; mpv and ffmpeg are those of the system
+# For people who watch films:
+#   RIFE-Kit-<version>-windows-x64-setup     player, mpv, engine, model and demo, as an installer
+#   RIFE-Kit-<version>-windows-x64-portable  the same as a folder that keeps its settings
+#   RIFE-Kit-<version>-linux-x64             the same without mpv and ffmpeg, which are those of the system
+# For people who build software:
 #   rife.cpp-<version>-mpv-<system>      VapourSynth plugin, models, script for mpv-lazy
 #   rife.cpp-<version>-library-<system>  the C interface for other programs: header, shared library, CMake package, rife.pc, an example, models
 #   rife_cpp-<version>-py3-none-<system>.whl  Python package with library and model
 #   rife.cpp-<version>-comfyui           node for ComfyUI, which needs the Python package
-# The two for Windows contain an mpv under the GPL: docs/windows.md says what publishing them needs.
+#   rife.cpp-<version>-mpv-sources       of the mpv in RIFE Kit, whose license asks for them (docs/windows.md)
+# and sha256sum.txt over all of them.
 name: release
 on:
   workflow_dispatch:
@@ -18,7 +21,7 @@ on:
 permissions:
   contents: read
 env:
-  MODELS: models-20261222 # release of this repository with the model files
+  MODELS: models-20261222 # release of this repository with the model files and the demo
   GH_TOKEN: ${{ github.token }}
   # Signing by SignPath Foundation, docs/release.md. Until the secret exists the two steps are left out and everything goes on unsigned; also in
   # runs that are not for a release, as a person has to confirm every request
@@ -100,7 +103,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: parts
-      - run: gh release download "$MODELS" --pattern 'rife-4.25.lite-exits.gguf' --dir models
+      - run: gh release download "$MODELS" --pattern 'rife-4.25.lite-exits.gguf' --pattern 'tears-of-steel.mp4' --dir models
       - run: python3 tools/package.py build parts models work
       - run: python3 tools/package.py take work unsigned
       - run: |
@@ -151,8 +154,8 @@ jobs:
       - name: The installer
         run: |
           mkdir work out && 7z x -y -owork packages/*-windows-x64-portable.zip > /dev/null
-          folder=$(ls work) version=$(echo "$folder" | sed -E 's/rife.cpp-([0-9.]+)-.*/\1/')
-          MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "/DVersion=$version" "/DFiles=$(cygpath -w "$PWD/work/$folder")" "/O$(cygpath -w "$PWD/out")" app/windows/installer/rife_cpp.iss
+          folder=$(ls work) version=$(echo "$folder" | sed -E 's/RIFE-Kit-([0-9.]+)-.*/\1/')
+          MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "/DVersion=$version" "/DFiles=$(cygpath -w "$PWD/work/$folder")" "/O$(cygpath -w "$PWD/out")" app/windows/installer/rife_kit.iss
           du -m packages/*-portable.zip out/*.exe | tee -a "$GITHUB_STEP_SUMMARY"; du -sm work/*
           rm -r work
       - uses: actions/upload-artifact@v7
@@ -224,4 +227,7 @@ jobs:
             true) gh release delete "v$version" --yes ;;
             false) echo "v$version is published already: raise the version" >&2; exit 1 ;;
           esac
+          # Every link of the notes has to lead to a file
+          grep -o "releases/download/[^)]*" docs/release_notes.md | sort -u | while read -r link; do ls "files/${link#releases/download/v$version/}"; done
+          (cd files && sha256sum -- * > ../sha256sum.txt) && mv sha256sum.txt files/
           gh release create "v$version" files/* --draft --target "$GITHUB_SHA" --title "rife.cpp $version" --notes-file docs/release_notes.md

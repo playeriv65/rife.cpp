@@ -13,6 +13,12 @@ enum Quality {
   static Quality? of(Object? name) => values.asNameMap()[name];
 }
 
+/// What the right half of the picture shows while the left one has new frames.
+enum RightHalf {
+  /// The last frame of the film, as a player without new frames has it.
+  film,
+}
+
 /// What the speed test found about a quality, in milliseconds per new frame.
 class Speed {
   /// Of the GPU alone when it works without a pause: at the few frames of a video it lowers its clock and would look slower

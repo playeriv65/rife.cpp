@@ -15,8 +15,8 @@ Changes by others come as pull requests and are reviewed by a committer. An appr
 
 ## What is signed
 
-`rife-player.exe`, `rife.exe`, `rifecpp.dll`, `rife.dll` and the installer: files built from the source of this repository, by [one workflow](../.github/workflows/release.yml) on GitHub's own machines. All of them
-carry the product name rife.cpp and the version of the release. Programs of others in the packages, such as mpv and FFmpeg, keep the signature that their makers gave them, or none:
+`RIFE-Kit.exe`, `rife.exe`, `rifecpp.dll`, `rife.dll` and the installer: files built from the source of this repository, by [one workflow](../.github/workflows/release.yml) on GitHub's own machines. The player
+and the installer carry the product name RIFE Kit, the other files rife.cpp, and all of them the version of the release. Programs of others in the packages, such as mpv and FFmpeg, keep the signature that their makers gave them, or none:
 [list with licenses and sources](windows.md#programs-of-others-in-the-packages).
 
 ## Privacy

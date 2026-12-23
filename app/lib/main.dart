@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/widgets.dart';
+import 'package:path/path.dart' as p;
 
 import 'src/desktop/desktop_files.dart';
 import 'src/desktop/file_store.dart';
@@ -13,6 +16,7 @@ import 'src/ui/app.dart';
 Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
   final folders = Folders.find();
+  final demo = p.join(folders.program, 'demo', 'tears-of-steel.mp4');
   runApp(
     PanelApp(
       rife: ProcessRife.of(folders),
@@ -21,6 +25,7 @@ Future<void> main(List<String> arguments) async {
       window: NativeWindow(),
       preferences: await Preferences.load(FileStore.of(folders)),
       video: arguments.firstOrNull,
+      demo: File(demo).existsSync() ? demo : null,
     ),
   );
 }

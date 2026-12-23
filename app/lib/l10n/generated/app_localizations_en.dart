@@ -342,4 +342,28 @@ class L10nEn extends L10n {
 
   @override
   String get errorUnplayableLink => 'This link cannot be played. Pages of video sites need the program yt-dlp.';
+
+  @override
+  String get filmAsItIs => 'Original';
+
+  @override
+  String get halves => 'Split view';
+
+  @override
+  String get halvesOn => 'New frames on the left, original on the right';
+
+  @override
+  String get halvesOff => 'Split view off';
+
+  @override
+  String get playDemo => 'Play the demo';
+
+  @override
+  String get about => 'About';
+
+  @override
+  String get madeWith => 'New frames by rife.cpp, playback by mpv.';
+
+  @override
+  String get aboutDemo => 'The demo is an excerpt of Tears of Steel, cropped, smaller and without sound.';
 }

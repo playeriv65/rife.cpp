@@ -1,4 +1,4 @@
-"""The packages for Windows as a person uses them: unpack or install, open a video, see new frames, remove. On the machine of CI, or another one without rife.cpp:
+"""The packages for Windows as a person uses them: unpack or install, open a video, see new frames, remove. On the machine of CI, or another one without RIFE Kit:
 
 pytest app/window_test/test_package.py --portable=<zip> --setup=<installer>"""
 
@@ -16,15 +16,15 @@ import pytest
 from desktop import eventually
 from panel import Panel, make_clip
 from pynput import keyboard
-from test_player import keys
+from test_player import compares, keys
 
 winreg = pytest.importorskip('winreg', reason='packages for Windows')
 
 ROAMING, LOCAL, TEMP = (Path(os.environ[name]) for name in ('APPDATA', 'LOCALAPPDATA', 'TEMP'))
-START_MENU = ROAMING / 'Microsoft/Windows/Start Menu/Programs/rife.cpp.lnk'
-DESKTOP = Path.home() / 'Desktop/rife.cpp.lnk'
+START_MENU = ROAMING / 'Microsoft/Windows/Start Menu/Programs/RIFE Kit.lnk'
+DESKTOP = Path.home() / 'Desktop/RIFE Kit.lnk'
 UNINSTALL = r'Software\Microsoft\Windows\CurrentVersion\Uninstall'
-OPEN_WITH = r'Software\Classes\Applications\rife-player.exe'
+OPEN_WITH = r'Software\Classes\Applications\RIFE-Kit.exe'
 
 
 def key_exists(path):
@@ -42,7 +42,7 @@ def installed():
         for i in range(winreg.QueryInfoKey(entries)[0]):
             with winreg.OpenKey(entries, winreg.EnumKey(entries, i)) as entry:
                 try:
-                    if winreg.QueryValueEx(entry, 'DisplayName')[0] == 'rife.cpp':
+                    if winreg.QueryValueEx(entry, 'DisplayName')[0] == 'RIFE Kit':
                         found.append([winreg.QueryValueEx(entry, n)[0] for n in ('DisplayVersion', 'InstallLocation')])
                 except FileNotFoundError:
                     pass
@@ -60,7 +60,7 @@ def user_path():
 def traces():
     """Everything of ours outside of the program's folder"""
     folders = [
-        base / name for base in (ROAMING, LOCAL) for name in ('rife.cpp', 'mpv', 'vapoursynth', 'com.playeriv65')
+        base / name for base in (ROAMING, LOCAL) for name in ('RIFE Kit', 'mpv', 'vapoursynth', 'com.playeriv65')
     ]
     links = [START_MENU, DESKTOP]
     temp = [p for p in TEMP.iterdir() if p.name.startswith(('rife', 'mpv'))]
@@ -130,13 +130,15 @@ def test_our_files_say_what_they_are_and_nothing_is_non_free(request, tmp_path):
     zipfile.ZipFile(request.config.getoption('portable')).extractall(tmp_path)
     (folder,) = tmp_path.iterdir()
     setup = Path(request.config.getoption('setup'))
-    version = setup.name.split('-')[1]
-    ours = [next(folder.rglob(name)) for name in ('rife-player.exe', 'rife.exe', 'rife.dll')]
-    assert {names_of(p) for p in [*ours, setup]} == {('rife.cpp', version, 'playeriv65')}
+    version = setup.name.split('-')[2]
+    find = lambda name: next(folder.rglob(name))
+    assert {names_of(p) for p in (find('RIFE-Kit.exe'), setup)} == {('RIFE Kit', version, 'playeriv65')}
+    assert {names_of(find(name)) for name in ('rife.exe', 'rife.dll')} == {('rife.cpp', version, 'playeriv65')}
     built = subprocess.run([folder / 'tools/ffmpeg.exe', '-hide_banner', '-buildconf'], capture_output=True, text=True)
     assert '--enable-libdav1d' in built.stdout and 'nonfree' not in built.stdout and 'gpl' not in built.stdout
     assert not list(folder.rglob('d3dcompiler*'))
     papers = {p.name for p in (folder / 'licenses').iterdir()}
+    assert 'Blender Foundation' in (folder / 'licenses/README.txt').read_text(encoding='utf-8')
     assert {'mpv-LICENSE.LGPL.txt', 'ffmpeg-COPYING.LGPLv2.1.txt', 'ModernZ-LICENSE.txt', 'README.txt'} <= papers
     assert not [p.name for p in folder.rglob('*') if 'python' in p.name.lower() or 'vapoursynth' in p.name.lower()]
 
@@ -145,9 +147,11 @@ def test_portable(request, clip, tmp_path, shot):
     clean, place = traces(), tmp_path / '解压 here'
     zipfile.ZipFile(request.config.getoption('portable')).extractall(place)
     (folder,) = place.iterdir()
-    assert [p.name for p in folder.iterdir() if p.suffix in ('.exe', '.bat', '.cmd')] == ['rife-player.exe']
+    assert [p.name for p in folder.iterdir() if p.suffix in ('.exe', '.bat', '.cmd')] == ['RIFE-Kit.exe']
     assert not list(folder.rglob('*.bat')) and not list(folder.rglob('*.cmd'))
-    plays(folder / 'rife-player.exe', clip, shot, 'portable')
+    plays(folder / 'RIFE-Kit.exe', clip, shot, 'portable')
+    # On the CPU of this test the first new frames of a film take minutes
+    compares(folder / 'RIFE-Kit.exe', shot, 'demo', 400)
     # The choice of the user is kept, in the folder
     assert json.loads((folder / 'user/panel.json').read_text())['smooth'] is False
     assert traces() == clean
@@ -164,22 +168,23 @@ def test_installer(request, clip, tmp_path, shot):
         f'/LOG={tmp_path / "setup.log"}',
     ]
     subprocess.run(install, check=True, timeout=300)
-    program = folder / 'rife-player.exe'
+    program = folder / 'RIFE-Kit.exe'
     assert program.exists() and START_MENU.exists() and DESKTOP.exists() and key_exists(OPEN_WITH)
     ((version, location),) = installed()
     assert version in Path(setup).name and Path(location) == folder
     assert not (folder / 'user').exists()
+    assert (folder / 'demo/tears-of-steel.mp4').exists()
     assert user_path()[-1] == str(folder / 'tools')
 
     plays(program, clip, shot, 'installed')
-    assert json.loads((ROAMING / 'rife.cpp/panel.json').read_text())['smooth'] is False
+    assert json.loads((ROAMING / 'RIFE Kit/panel.json').read_text())['smooth'] is False
 
     # Over an older version: its files go, the settings stay, there is one entry
     old = folder / 'player/of an older version.dll'
     old.touch()
     subprocess.run([setup, *silent], check=True, timeout=300)
     assert not old.exists() and program.exists() and len(installed()) == 1
-    assert (ROAMING / 'rife.cpp/panel.json').exists()
+    assert (ROAMING / 'RIFE Kit/panel.json').exists()
 
     uninstall = [folder / 'unins000.exe', *silent]
     subprocess.run([*uninstall, '/DELETESETTINGS'], check=True, timeout=300)
@@ -188,7 +193,7 @@ def test_installer(request, clip, tmp_path, shot):
 
 
 def test_settings_survive_an_uninstall(request, tmp_path):
-    settings = ROAMING / 'rife.cpp/panel.json'
+    settings = ROAMING / 'RIFE Kit/panel.json'
     settings.parent.mkdir(exist_ok=True)
     settings.write_text('{}')
     silent = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART']

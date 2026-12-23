@@ -27,7 +27,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1200, 710);  // about 16:9 for the picture
-  if (!window.Create(L"rife.cpp", origin, size)) {
+  if (!window.Create(L"RIFE Kit", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

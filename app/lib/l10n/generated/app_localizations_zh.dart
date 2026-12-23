@@ -342,4 +342,28 @@ class L10nZh extends L10n {
 
   @override
   String get errorUnplayableLink => '这个链接放不了。视频网站的页面需要程序 yt-dlp。';
+
+  @override
+  String get filmAsItIs => '原片';
+
+  @override
+  String get halves => '左右对比';
+
+  @override
+  String get halvesOn => '左边补帧，右边原片';
+
+  @override
+  String get halvesOff => '左右对比：关';
+
+  @override
+  String get playDemo => '看演示';
+
+  @override
+  String get about => '关于';
+
+  @override
+  String get madeWith => '用 rife.cpp 补帧，用 mpv 播放。';
+
+  @override
+  String get aboutDemo => '演示片段选自 Tears of Steel，有剪裁、缩小，没有声音。';
 }

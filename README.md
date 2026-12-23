@@ -4,7 +4,8 @@
 
 Video frame interpolation in real time on the GPU you already have: a laptop's integrated one, a phone's, or a desktop card. Films with 24 or 30 frames per second play with 60 or 120.
 
-rife.cpp runs the neural network [RIFE](https://github.com/hzwer/Practical-RIFE) with its own Vulkan kernels. It is a video player, a C++ library without dependencies, a plugin for mpv, and a command line program.
+rife.cpp runs the neural network [RIFE](https://github.com/hzwer/Practical-RIFE) with its own Vulkan kernels. It is a C++ library without dependencies, a plugin for mpv and a command line program;
+with a player around them it is RIFE Kit.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.svg">
@@ -15,14 +16,18 @@ All bars are RIFE 4.25 lite on the same laptop. The models for ncnn and ONNX Run
 
 **In development.** There is no release yet; interfaces and model files still change.
 
-## Player
+## RIFE Kit, the player
 
 <img alt="The player with a film, its frame rate raised from 24 to 60" src="docs/images/player.jpg" width="800">
 
 *Film: Meridian, Netflix Open Content, CC BY 4.0.*
 
 Open a video and it plays with 60 frames per second; nothing to set up. The first start measures the GPU and recommends a level. The picture is that of [mpv](https://mpv.io), so it plays what mpv plays. Further pages
-raise the frame rate of files, make slow motion, compress, cut and compare. For Windows as a folder without installation or as an installer, for Linux with the mpv of the system:
+raise the frame rate of files, make slow motion, compress, cut and compare.
+
+The key C splits the picture: new frames on the left, the film as it is on the right. A short demo to try it on comes along.
+
+For Windows as a folder without installation or as an installer, for Linux with the mpv of the system:
 [docs/windows.md](docs/windows.md), [code signing policy](docs/code_signing.md).
 
 ## Fast
@@ -65,7 +70,7 @@ Frames go from the video decoder to the screen without a copy through the CPU. O
 | Android, Snapdragon | tested on one phone, as a library |
 | Windows, NVIDIA; Intel; other phones | should work, not tested yet |
 | macOS, browser | planned |
-| Player for Windows, Linux | in development; tested on virtual machines, on few real computers so far |
+| RIFE Kit for Windows, Linux | in development; tested on virtual machines, on few real computers so far |
 
 One engine for all of them: no CUDA, no TensorRT, no Python, nothing to build for each video size. Needed is Vulkan 1.3 with 16-bit floating point. Drivers with `VK_KHR_cooperative_matrix` (NVIDIA from RTX 20 on, AMD
 from Radeon RX 7000 and 780M on) are the fastest; the others use plain arithmetic, 1.4 to 2 times slower. If you try it on something else,
@@ -91,7 +96,7 @@ core.rifecpp.RIFE(video_in, factor_num=2).set_output()
 mpv --vf=vapoursynth=script.vpy video.mkv
 ```
 
-An mpv with rife.cpp built in, without VapourSynth, is in [players/mpv](players/mpv) (LGPL 2.1 or later, as mpv): the player for Windows brings it along. For [mpv-lazy](https://github.com/hooke007/mpv_PlayKit) there is a script that chooses the rate by the display: [players/mpv-lazy](players/mpv-lazy). All arguments: [vapoursynth/README.md](vapoursynth/README.md).
+An mpv with rife.cpp built in, without VapourSynth, is in [players/mpv](players/mpv) (LGPL 2.1 or later, as mpv): RIFE Kit for Windows brings it along. For [mpv-lazy](https://github.com/hooke007/mpv_PlayKit) there is a script that chooses the rate by the display: [players/mpv-lazy](players/mpv-lazy). All arguments: [vapoursynth/README.md](vapoursynth/README.md).
 
 **Files.** The program `rife` takes the arguments of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan) and can stand in its place; videos work too, with ffmpeg. All of it: [docs/cli.md](docs/cli.md).
 
@@ -133,4 +138,4 @@ The pictures are those of RIFE with small differences: frames are sampled with a
 
 ## License
 
-Apache-2.0. The weights `4.25.lite-exits` are MIT, from weights with copyright by hzwer. Parts and ideas of others: [NOTICE](NOTICE).
+Apache-2.0. The demo of RIFE Kit is an excerpt of Tears of Steel, (CC) Blender Foundation | mango.blender.org, CC BY 3.0. The weights `4.25.lite-exits` are MIT, from weights with copyright by hzwer. Parts and ideas of others: [NOTICE](NOTICE).

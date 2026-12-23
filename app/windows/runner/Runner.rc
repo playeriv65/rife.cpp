@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "playeriv65" "\0"
-            VALUE "FileDescription", "rife.cpp" "\0"
+            VALUE "FileDescription", "RIFE Kit" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "rife-player" "\0"
+            VALUE "InternalName", "RIFE-Kit" "\0"
             VALUE "LegalCopyright", "Copyright 2026 playeriv65" "\0"
-            VALUE "OriginalFilename", "rife-player.exe" "\0"
-            VALUE "ProductName", "rife.cpp" "\0"
+            VALUE "OriginalFilename", "RIFE-Kit.exe" "\0"
+            VALUE "ProductName", "RIFE Kit" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

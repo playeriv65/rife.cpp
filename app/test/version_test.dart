@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rife_panel/src/ui/player/about.dart';
 
 void main() {
   test('the panel has the version of the program', () {
@@ -13,5 +14,6 @@ void main() {
       multiLine: true,
     ).allMatches(File('../include/rife.h').readAsStringSync()).map((m) => m[1]).join('.');
     expect(panel, program);
+    expect(version, program);
   });
 }

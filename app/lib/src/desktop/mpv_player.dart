@@ -6,11 +6,13 @@ import 'dart:ui';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import '../../l10n/generated/app_localizations.dart';
 import '../model/player_status.dart';
 import '../model/smoothing.dart';
 import '../model/video_info.dart';
 import '../ports/player.dart';
 import 'folders.dart';
+import 'halves.dart';
 import 'mpv_connection.dart';
 import 'mpv_input.dart';
 import 'new_frames.dart';
@@ -48,6 +50,7 @@ class MpvPlayer implements Player {
     'display-width',
     'display-height',
     'speed',
+    'osd-dimensions',
   ];
   static const _frequent = ['time-pos', 'estimated-vf-fps', 'frame-drop-count'];
 
@@ -59,10 +62,21 @@ class MpvPlayer implements Player {
 
   late NewFrames _frames;
 
+  RightHalf? _right;
+  late L10n _texts;
+
+  /// The space of the picture, and whether new frames are made in it.
+  Map<String, Object?> _space = const {};
+  bool _works = false;
+  ({String drawing, int width, int height})? _drawn;
+
   @override
   Future<Stream<PlayerStatus>> start(int picture, String language) async {
-    _quitting = false;
-    final name = 'rife-player-$pid-${_starts++}';
+    _quitting = _works = false;
+    _right = _drawn = null;
+    final locale = Locale(language);
+    _texts = lookupL10n(L10n.delegate.isSupported(locale) ? locale : const Locale('en'));
+    final name = 'rife-kit-$pid-${_starts++}';
     final address = Platform.isWindows ? '\\\\.\\pipe\\$name' : p.join(Directory.systemTemp.path, name);
     await Directory(_folders.cache).create(recursive: true);
     _frames = _own
@@ -129,6 +143,10 @@ class MpvPlayer implements Player {
         switch (event) {
           case {'event': 'property-change', 'name': final String name}:
             values[name] = event['data'];
+            if (name == 'osd-dimensions') {
+              _space = event['data'] as Map<String, Object?>? ?? const {};
+              unawaited(_draw());
+            }
             if (name == 'speed') unawaited(_frames.speed(connection, (event['data'] as num? ?? 1).toDouble()));
             tell();
           case {'event': 'seek' || 'start-file'}:
@@ -161,6 +179,8 @@ class MpvPlayer implements Player {
       }
       final before = frames.error;
       frames = await _frames.read(connection);
+      _works = frames.smoothing != null;
+      unawaited(_draw());
       if (frames.error case final error? when before == null) fail(error);
       values['estimated-vf-fps'] = frames.fps ?? values['estimated-vf-fps'];
       final second = _Second(values);
@@ -202,8 +222,13 @@ class MpvPlayer implements Player {
   Future<bool> _command(List<Object?> command) async => await _connection?.command(command) ?? false;
 
   @override
-  Future<void> open(String address, {Duration start = Duration.zero}) =>
-      _command(['loadfile', address, 'replace', -1, 'pause=no,start=${start.asSeconds}']);
+  Future<void> open(String address, {Duration start = Duration.zero, bool loop = false}) => _command([
+    'loadfile',
+    address,
+    'replace',
+    -1,
+    'pause=no,start=${start.asSeconds},loop-file=${loop ? 'inf' : 'no'}',
+  ]);
 
   @override
   Future<void> smooth(Screen screen, {int? fps}) async {
@@ -221,6 +246,27 @@ class MpvPlayer implements Player {
   @override
   Future<void> limit(Quality? best, {double gap = 0}) async {
     if (_connection case final connection?) await _frames.limit(connection, best, gap: gap);
+  }
+
+  @override
+  Future<void> compare(RightHalf? right) async {
+    _right = right;
+    if (_connection case final connection?) await _frames.compare(connection, right);
+    await _draw();
+  }
+
+  /// The line and the names of the halves. While no new frames are made both halves are the same, and there are none.
+  Future<void> _draw() async {
+    final wanted = switch (_right) {
+      final right? when _works => halvesDrawing(_space, _texts.smooth, switch (right) {
+        RightHalf.film => _texts.filmAsItIs,
+      }),
+      _ => null,
+    };
+    if (wanted == _drawn) return;
+    _drawn = wanted;
+    final (:drawing, :width, :height) = wanted ?? (drawing: '', width: 0, height: 0);
+    await _command(['osd-overlay', 1, wanted == null ? 'none' : 'ass-events', drawing, width, height]);
   }
 
   @override

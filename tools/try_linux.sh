@@ -5,7 +5,7 @@ set -euo pipefail
 packages=$(readlink -f "$1") icd=${2:-$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)}
 export VK_ICD_FILENAMES=$icd VK_DRIVER_FILES=$icd
 work=$(mktemp -d) && cd "$work" && trap 'rm -r "$work"' EXIT
-for p in "$packages"/rife.cpp-*-linux-x64.tar.gz; do tar -xzf "$p"; done
+for p in "$packages"/*-linux-x64.tar.gz; do tar -xzf "$p"; done
 echo "glibc $(ldd --version | sed -n '1s/.* //p')"
 
 python=$(command -v python3.14 python3.13 python3.12 python3.11 python3.10 | head -1)

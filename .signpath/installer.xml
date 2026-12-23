@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Artifact configuration "installer" at SignPath -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
-  <pe-file path="rife.cpp-*-windows-x64-setup.exe" product-name="rife.cpp">
-    <authenticode-sign description="rife.cpp" description-url="https://github.com/playeriv65/rife.cpp" />
+  <pe-file path="RIFE-Kit-*-windows-x64-setup.exe" product-name="RIFE Kit">
+    <authenticode-sign description="RIFE Kit" description-url="https://github.com/playeriv65/rife.cpp" />
   </pe-file>
 </artifact-configuration>

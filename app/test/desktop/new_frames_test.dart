@@ -86,6 +86,12 @@ void main() {
         ['enabled', 'yes'],
         ['quality', 'best'],
       ]);
+      expect(await told(() => filter.compare(mpv, RightHalf.film)), [
+        ['compare', 'film'],
+      ]);
+      expect(await told(() => filter.compare(mpv, null)), [
+        ['compare', 'no'],
+      ]);
       expect(await told(() => filter.speed(mpv, 1.5)), [
         ['speed', '1.5'],
       ]);
@@ -160,5 +166,12 @@ void main() {
       final said = await filter.read(_Mpv());
       expect((said.enough, said.error), (enough, error));
     }
+    final limit = File('${folder.path}/x.limit');
+    await filter.compare(_Mpv(), RightHalf.film);
+    expect(limit.readAsStringSync(), 'best 0.0 film');
+    await filter.limit(_Mpv(), Quality.high, gap: 0.4);
+    expect(limit.readAsStringSync(), 'high 0.4 film');
+    await filter.compare(_Mpv(), null);
+    expect(limit.readAsStringSync(), 'high 0.4');
   });
 }

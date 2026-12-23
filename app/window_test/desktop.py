@@ -184,7 +184,7 @@ else:
         return None
 
     def panel():
-        return _of_class('Com.playeriv65.rife_cpp')
+        return _of_class('Com.playeriv65.rife_kit')
 
     def inside():
         return _box(panel())

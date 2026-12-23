@@ -5,8 +5,10 @@
     <parameter name="version" required="true" />
   </parameters>
   <zip-file>
+    <pe-file path="RIFE-Kit.exe" product-name="RIFE Kit" product-version="${version}">
+      <authenticode-sign description="RIFE Kit" description-url="https://github.com/playeriv65/rife.cpp" />
+    </pe-file>
     <pe-file-set product-name="rife.cpp" product-version="${version}">
-      <include path="rife-player.exe" />
       <include path="rife.exe" />
       <include path="rifecpp.dll" />
       <include path="rife.dll" />

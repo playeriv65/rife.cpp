@@ -10,6 +10,7 @@ class PlayBar extends StatefulWidget {
   final Playback playback;
   final bool details;
   final VoidCallback onSwitch;
+  final VoidCallback onCompare;
   final VoidCallback onDetails;
   final VoidCallback onPick;
   const PlayBar({
@@ -17,6 +18,7 @@ class PlayBar extends StatefulWidget {
     required this.playback,
     required this.details,
     required this.onSwitch,
+    required this.onCompare,
     required this.onDetails,
     required this.onPick,
   });
@@ -76,6 +78,13 @@ class _PlayBarState extends State<PlayBar> {
                           ),
                         ],
                       ),
+                    ),
+                    _button(
+                      wide,
+                      Icons.vertical_split,
+                      l10n.halves,
+                      widget.onCompare,
+                      selected: _playback.right != null,
                     ),
                     _button(wide, Icons.folder_open, l10n.openFile, widget.onPick),
                     _button(wide, Icons.link, l10n.openLink, () => setState(() => _linking = true)),

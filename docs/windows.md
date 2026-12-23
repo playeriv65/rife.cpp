@@ -1,11 +1,11 @@
-# The program for Windows
+# RIFE Kit for Windows
 
 Two packages with the same files, made by `.github/workflows/release.yml`:
 
-| | portable (`-portable.zip`) | installer (`-setup.exe`, `app/windows/installer/rife_cpp.iss`) |
+| | portable (`-portable.zip`) | installer (`-setup.exe`, `app/windows/installer/rife_kit.iss`) |
 |---|---|---|
-| start | `rife-player.exe`, the only program in the folder | start menu; desktop, if wanted (off at first) |
-| settings and caches | in the folder `user` beside the program | `%APPDATA%\rife.cpp`, `%LOCALAPPDATA%\rife.cpp` |
+| start | `RIFE-Kit.exe`, the only program in the folder | start menu; desktop, if wanted (off at first) |
+| settings and caches | in the folder `user` beside the program | `%APPDATA%\RIFE Kit`, `%LOCALAPPDATA%\RIFE Kit` |
 | registry | nothing | the entry for uninstalling; if wanted (off at first) "Open with" for videos, and `rife` on the PATH |
 | rights | none | none: for the present user, in any folder |
 | remove | delete the folder | uninstall; it asks about the settings and keeps them if in doubt |
@@ -14,9 +14,10 @@ Without questions: `setup.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=<folder> /TASKS
 
 | folder | |
 |---|---|
-| `rife-player.exe`, `data`, DLLs | the panel (Flutter) |
+| `RIFE-Kit.exe`, `data`, DLLs | the panel (Flutter) |
 | `tools` | `rife`, ffmpeg, models |
 | `player` | our mpv (`players/mpv`) with its settings, and `rife.dll`, which it loads |
+| `demo` | the film behind "Play the demo", with its license |
 | `licenses` | what is in the package, with versions and licenses |
 
 There is no batch file: the panel sets the folders for the programs that it starts, and starts them without a console window. `app/window_test/test_package.py`
@@ -39,7 +40,7 @@ Read in Microsoft's documentation on 2026-12-22:
 | EV certificate | $400 a year and more | organisations | the same as OV since 2024 |
 | Microsoft Store, as MSIX | free | everybody | none |
 
-Planned is SignPath Foundation. It signs `rife-player.exe`, `rife.exe`, `rifecpp.dll`, `rife.dll` and the installer, which are built from our source; the uninstaller that Inno Setup puts into the
+Planned is SignPath Foundation. It signs `RIFE-Kit.exe`, `rife.exe`, `rifecpp.dll`, `rife.dll` and the installer, which are built from our source; the uninstaller that Inno Setup puts into the
 folder and the parts of others stay as they are. Steps: `docs/release.md`, policy: `docs/code_signing.md`.
 
 ## Programs of others in the packages
@@ -50,6 +51,7 @@ folder and the parts of others stay as they are. Steps: `docs/release.md`, polic
 | FFmpeg for the tools, built by `app/tool/build_ffmpeg.sh` | 9.1, with dav1d 1.5.4, libvpl 2.17.0 | LGPL 2.1; BSD; MIT | https://github.com/FFmpeg/FFmpeg |
 | ModernZ | 579897e8 | LGPL 2.1 | https://github.com/Samillion/ModernZ |
 | Flutter, `desktop_drop`, `file_selector` | 3.47.7 and `app/pubspec.lock` | BSD, Apache 2.0 | https://github.com/flutter/flutter |
+| 17 seconds of the film Tears of Steel, (CC) Blender Foundation, mango.blender.org | cropped, 1920x856, AV1, no sound | CC BY 3.0 | https://media.xiph.org/tearsofsteel/tearsofsteel-4k-tiff/ |
 | Microsoft Visual C++ runtime | of the build | not open source; Microsoft allows programs to bring it along | - |
 
 yt-dlp is not in the packages; mpv uses one that is installed.

@@ -1,12 +1,12 @@
 """Puts the packages of a release together, in steps, so that our files can be signed between them:
 
-  python tools/package.py build <parts> <models> <work>   the folder of every package
+  python tools/package.py build <parts> <assets> <work>   the folder of every package
   python tools/package.py take <work> <unsigned>          copies of our own files for Windows, those that may be signed
   python tools/package.py put <signed> <work>             puts them back, signed
   python tools/package.py pack <parts> <work> <output>    the archives
 
 <parts> has what the jobs of .github/workflows/release.yml made: the packed panel, native-<system>/native.tar with `program`, `plugin` and `library`, and
-mpv-windows-x64 with what players/mpv/build_windows.sh makes. Prints a table of the packages with their sizes. The Python packages (*.whl) go there as they are."""
+mpv-windows-x64 with what players/mpv/build_windows.sh makes. <assets> has the model and the demo of RIFE Kit, from the release with the models. Prints a table of the packages with their sizes. The Python packages (*.whl) go there as they are."""
 
 import hashlib
 import re
@@ -20,8 +20,9 @@ import player
 
 ROOT = Path(__file__).resolve().parents[1]
 PAPERS = ['README.md', 'LICENSE', 'NOTICE']
-OURS = ['rife-player.exe', 'rife.exe', 'rifecpp.dll', 'rife.dll']
+OURS = ['RIFE-Kit.exe', 'rife.exe', 'rifecpp.dll', 'rife.dll']
 DEFAULT_MODEL = 'rife-4.25.lite-exits.gguf'
+DEMO, DEMO_SHA256 = 'tears-of-steel.mp4', 'fe6eed2eb85936b752279ec8c5b5a6c20ce5e2868f77b5ae40f3ec3260210f1b'
 
 
 def pack(folder, out):
@@ -38,15 +39,24 @@ def pack(folder, out):
     print(f'| {name} | {(out / name).stat().st_size / 1e6:.1f} |')
 
 
-def build(parts, models, work):
+def add_demo(program, assets):
+    clip = (assets / DEMO).read_bytes()
+    if (found := hashlib.sha256(clip).hexdigest()) != DEMO_SHA256:
+        raise SystemExit(f'{DEMO} is another file: {found}')
+    (program / 'demo').mkdir()
+    (program / 'demo' / DEMO).write_bytes(clip)
+    (program / 'demo/LICENSE.txt').write_text(player.DEMO, encoding='utf-8', newline='\r\n')
+
+
+def build(parts, assets, work):
     version = '.'.join(re.findall(r'^#define RIFE_VERSION_[A-Z]+ (\d+)$', (ROOT / 'include/rife.h').read_text(), re.M))
     for system in ('windows-x64', 'linux-x64'):
         shutil.unpack_archive(parts / f'native-{system}/native.tar', work, filter='data')
         native = work / 'native'
 
-        whole = work / f'rife.cpp-{version}-{system}'
+        whole = work / f'RIFE-Kit-{version}-{system}'
         # The jobs hand their archives over as they are; a zip arrives unpacked in a folder of its name
-        panel = next(p for p in parts.rglob(f'rife.cpp-*-{system}.*') if p.is_file() or not list(p.glob(p.name)))
+        panel = next(p for p in parts.rglob(f'RIFE-Kit-*-{system}.*') if p.is_file() or not list(p.glob(p.name)))
         if panel.is_file():
             shutil.unpack_archive(panel, work / 'panel')
         else:
@@ -57,7 +67,8 @@ def build(parts, models, work):
         # One program to start; what it starts itself is in the folders `tools` and `player`
         shutil.copytree(native / 'program', whole / 'tools', dirs_exist_ok=True)
         (whole / 'tools/models').mkdir()
-        shutil.copy(models / DEFAULT_MODEL, whole / 'tools/models')
+        shutil.copy(assets / DEFAULT_MODEL, whole / 'tools/models')
+        add_demo(whole, assets)
         if system == 'windows-x64':
             player.add(whole, parts / 'mpv-windows-x64', native / 'library/bin/rife.dll', version)
             (whole / 'user').mkdir()  # app/lib/src/desktop/folders.dart: all that is written stays in there
@@ -73,7 +84,7 @@ def build(parts, models, work):
         shutil.rmtree(native)
         for folder in (plugin, library):
             (folder / 'models').mkdir()
-            shutil.copy(models / DEFAULT_MODEL, folder / 'models')
+            shutil.copy(assets / DEFAULT_MODEL, folder / 'models')
         for folder in (whole, plugin, library):
             for paper in PAPERS:
                 shutil.copy(ROOT / paper, folder)
@@ -107,7 +118,8 @@ def pack_all(parts, work, out):
     out.mkdir(parents=True, exist_ok=True)
     print('| package | MB |\n|---|---:|')
     (portable,) = work.glob('*-windows-x64-portable')
-    sources = out / portable.name.replace('windows-x64-portable', 'mpv-sources.tar.xz')
+    version = portable.name.split('-')[2]
+    sources = out / f'rife.cpp-{version}-mpv-sources.tar.xz'
     shutil.copy(parts / 'mpv-windows-x64/mpv-sources.tar.xz', sources)  # of the mpv.exe in it
     print(f'| {sources.name} | {sources.stat().st_size / 1e6:.1f} |')
     for folder in sorted(work.iterdir()):

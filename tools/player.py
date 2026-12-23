@@ -5,9 +5,9 @@ import shutil
 from pathlib import Path
 
 RECIPE = Path(__file__).resolve().parents[1] / 'players/mpv'
-PARTS = """rife.cpp comes with these programs and libraries. Their licenses are in this folder.
+PARTS = """RIFE Kit comes with these programs and libraries. Their licenses are in this folder.
 
-mpv.exe, built from source for rife.cpp under the LGPL 2.1 or later, with small changes. Everything that it was built from,
+mpv.exe, built from source for RIFE Kit under the LGPL 2.1 or later, with small changes. Everything that it was built from,
 with the changes and the recipe, is in rife.cpp-{version}-mpv-sources.tar.xz beside this package:
     https://github.com/playeriv65/rife.cpp/releases
 {mpv}
@@ -19,6 +19,13 @@ Flutter and packages of Dart (BSD, MIT, Apache 2.0)
     their texts are packed in data/flutter_assets/NOTICES.Z
 Microsoft Visual C++ runtime
     its terms allow programs to bring it along
+
+{demo}"""
+# The credit is worded as https://mango.blender.org/sharing asks for it
+DEMO = """demo/tears-of-steel.mp4, 17 seconds of the film Tears of Steel
+    (CC) Blender Foundation | mango.blender.org
+    Creative Commons Attribution 3.0: https://creativecommons.org/licenses/by/3.0/
+    Changed: an excerpt, cut at the sides, half as large as the original in 4K, encoded again, without sound
 """
 
 
@@ -40,4 +47,6 @@ def add(program, mpv, library, version):
     for text in (program / 'tools').glob('*-license.txt'):
         shutil.move(text, licenses)
     listed = '\n'.join(f'    {name} {number}, {license}: {address}' for name, number, license, address in sources())
-    (licenses / 'README.txt').write_text(PARTS.format(version=version, mpv=listed), newline='\r\n')
+    (licenses / 'README.txt').write_text(
+        PARTS.format(version=version, mpv=listed, demo=DEMO), encoding='utf-8', newline='\r\n'
+    )

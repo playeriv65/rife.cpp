@@ -24,6 +24,9 @@ class PanelApp extends StatefulWidget {
 
   /// A video to play at once.
   final String? video;
+
+  /// See [Playback.demo].
+  final String? demo;
   const PanelApp({
     super.key,
     required this.rife,
@@ -32,6 +35,7 @@ class PanelApp extends StatefulWidget {
     required this.window,
     required this.preferences,
     this.video,
+    this.demo,
   });
 
   @override
@@ -42,7 +46,7 @@ class _PanelAppState extends State<PanelApp> {
   late final _catalog = Catalog.load(widget.rife);
   late final _queue = JobQueue(widget.rife);
   late final _speedTest = SpeedTest(widget.rife, widget.preferences);
-  late final _playback = Playback(widget.player, widget.window, widget.preferences, _speedTest);
+  late final _playback = Playback(widget.player, widget.window, widget.preferences, _speedTest, demo: widget.demo);
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -70,7 +74,7 @@ class _PanelAppState extends State<PanelApp> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.preferences,
     builder: (context, home) => MaterialApp(
-      title: 'rife.cpp',
+      title: 'RIFE Kit',
       debugShowCheckedModeBanner: false,
       theme: panelTheme(Brightness.light),
       darkTheme: panelTheme(Brightness.dark),

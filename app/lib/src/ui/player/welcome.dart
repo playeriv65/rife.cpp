@@ -4,6 +4,7 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../state/playback.dart';
 import '../../state/preferences.dart';
 import '../labels.dart';
+import 'about.dart';
 import 'link_field.dart';
 
 /// The page before a video is open.
@@ -74,6 +75,13 @@ class _WelcomeState extends State<Welcome> {
                             icon: const Icon(Icons.link),
                             label: Text(l10n.openLink),
                           ),
+                          if (widget.playback.demo != null)
+                            OutlinedButton.icon(
+                              style: const ButtonStyle(padding: padding),
+                              onPressed: widget.playback.openDemo,
+                              icon: const Icon(Icons.vertical_split),
+                              label: Text(l10n.playDemo),
+                            ),
                         ],
                       ),
                   ],
@@ -90,6 +98,10 @@ class _WelcomeState extends State<Welcome> {
                     style: TextStyle(color: colorScheme.onSurfaceVariant),
                     child: Center(child: _speed(l10n)),
                   ),
+                ),
+                TextButton(
+                  onPressed: () => showAbout(context, demo: widget.playback.demo != null),
+                  child: Text(l10n.about),
                 ),
                 for (final MapEntry(key: code, value: name) in _languages.entries)
                   if (code != l10n.localeName)

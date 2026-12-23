@@ -106,7 +106,7 @@ jobs:
           choco install ffmpeg -y --no-progress > /dev/null
           pip install -q pytest psutil pynput pillow
           export RIFE_PROGRAM="$(cygpath -w "$PWD/build/test/rife.exe")"
-          pytest -q window_test/test_player.py --panel=build/window/rife-player.exe --shots=build/pages
+          pytest -q window_test/test_player.py --panel=build/window/RIFE-Kit.exe --shots=build/pages
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -117,11 +117,11 @@ jobs:
         run: |
           version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
           mkdir build/windows/x64/runner/Release/tools && cp build/ffmpeg/* build/windows/x64/runner/Release/tools/
-          cd build/windows/x64/runner/Release && 7z a "$GITHUB_WORKSPACE/rife.cpp-$version-windows-x64.zip" . > /dev/null
+          cd build/windows/x64/runner/Release && 7z a "$GITHUB_WORKSPACE/RIFE-Kit-$version-windows-x64.zip" . > /dev/null
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          path: rife.cpp-*.zip
+          path: RIFE-Kit-*.zip
           archive: false
           if-no-files-found: error
 
@@ -143,11 +143,11 @@ jobs:
       - run: xvfb-run flutter test integration_test -d linux
       - run: flutter build linux --release
       - run: |
-          name=rife.cpp-$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)-linux-x64
+          name=RIFE-Kit-$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)-linux-x64
           mv build/linux/x64/release/bundle "$name"
           tar czf "$GITHUB_WORKSPACE/$name.tar.gz" "$name"
       - uses: actions/upload-artifact@v7
         with:
-          path: rife.cpp-*.tar.gz
+          path: RIFE-Kit-*.tar.gz
           archive: false
           if-no-files-found: error

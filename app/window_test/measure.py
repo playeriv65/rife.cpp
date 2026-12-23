@@ -1,6 +1,6 @@
 """What a person sees and feels, in numbers: frames that reach the screen, a window that follows the mouse, jumps. For a real screen with nobody at the mouse.
 
-  python measure.py <rife-player> <video>... [--seconds 24] [--only play,drag,jump] [--rate <of the screen to use>] [--out <file>]
+  python measure.py <RIFE Kit> <video>... [--seconds 24] [--only play,drag,jump] [--rate <of the screen to use>] [--out <file>]
 
 Prints one line of JSON per result, and adds it to the file. The panel must not play sound: put `mute=yes` into its player/settings/mpv.conf."""
 

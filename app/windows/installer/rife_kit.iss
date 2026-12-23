@@ -1,39 +1,39 @@
 ; The installer for Windows, from the same files as the portable folder:
-;   iscc /DVersion=<version> /DFiles=<unpacked portable folder> /O<output folder> app\windows\installer\rife_cpp.iss
+;   iscc /DVersion=<version> /DFiles=<unpacked portable folder> /O<output folder> app\windows\installer\rife_kit.iss
 ; For the present user and without administrator rights. The folder `user` stays out: without it the program keeps its settings where
 ; Windows wants them (app/lib/src/desktop/folders.dart).
 ; Behaves like the installer of AID Diary, the author's other program.
 ; Silent: setup.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=<folder> /TASKS=desktopicon,openwith,addtopath
 ;         unins000.exe /VERYSILENT /SUPPRESSMSGBOXES [/DELETESETTINGS]
 
-#define Program "rife-player.exe"
+#define Program "RIFE-Kit.exe"
 
 [Setup]
 ; Must never change: by it a newer installer finds the older version
 AppId={{4F3D3E0B-6B0C-4C0E-9C1B-6D0B0F6E7A51}
-AppName=rife.cpp
+AppName=RIFE Kit
 AppVersion={#Version}
-AppVerName=rife.cpp {#Version}
+AppVerName=RIFE Kit {#Version}
 AppPublisher=playeriv65
 AppPublisherURL=https://github.com/playeriv65/rife.cpp
 AppSupportURL=https://github.com/playeriv65/rife.cpp
 VersionInfoVersion={#Version}
-VersionInfoProductName=rife.cpp
+VersionInfoProductName=RIFE Kit
 VersionInfoProductTextVersion={#Version}
 VersionInfoCompany=playeriv65
 VersionInfoCopyright=Copyright 2026 playeriv65
-VersionInfoDescription=rife.cpp, installer
-DefaultDirName={autopf}\rife.cpp
+VersionInfoDescription=RIFE Kit, installer
+DefaultDirName={autopf}\RIFE Kit
 DisableDirPage=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
-OutputBaseFilename=rife.cpp-{#Version}-windows-x64-setup
+OutputBaseFilename=RIFE-Kit-{#Version}-windows-x64-setup
 SetupIconFile=..\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\{#Program}
-UninstallDisplayName=rife.cpp
+UninstallDisplayName=RIFE Kit
 WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
@@ -48,12 +48,12 @@ Name: en; MessagesFile: compiler:Default.isl
 Name: zh; MessagesFile: ChineseSimplified.isl
 
 [CustomMessages]
-en.OpenWith=Offer rife.cpp under "Open with" for videos
-zh.OpenWith=在视频的“打开方式”里列出 rife.cpp
+en.OpenWith=Offer RIFE Kit under "Open with" for videos
+zh.OpenWith=在视频的“打开方式”里列出 RIFE Kit
 en.AddToPath=Add the command line program rife to PATH
 zh.AddToPath=把命令行程序 rife 加入 PATH
-en.DeleteSettings=Delete the settings of rife.cpp too?
-zh.DeleteSettings=同时删除 rife.cpp 的设置？
+en.DeleteSettings=Delete the settings of RIFE Kit too?
+zh.DeleteSettings=同时删除 RIFE Kit 的设置？
 
 [Tasks]
 Name: desktopicon; Description: {cm:CreateDesktopIcon}; GroupDescription: {cm:AdditionalIcons}; Flags: unchecked
@@ -70,12 +70,12 @@ Type: filesandordirs; Name: {app}\tools; Check: Updates
 Source: {#Files}\*; DestDir: {app}; Excludes: \user; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: {autoprograms}\rife.cpp; Filename: {app}\{#Program}
-Name: {autodesktop}\rife.cpp; Filename: {app}\{#Program}; Tasks: desktopicon
+Name: {autoprograms}\RIFE Kit; Filename: {app}\{#Program}
+Name: {autodesktop}\RIFE Kit; Filename: {app}\{#Program}; Tasks: desktopicon
 
 [Registry]
 #define Class "Software\Classes\Applications\" + Program
-Root: HKA; Subkey: {#Class}; ValueType: string; ValueName: FriendlyAppName; ValueData: rife.cpp; Flags: uninsdeletekey; Tasks: openwith
+Root: HKA; Subkey: {#Class}; ValueType: string; ValueName: FriendlyAppName; ValueData: RIFE Kit; Flags: uninsdeletekey; Tasks: openwith
 Root: HKA; Subkey: {#Class}\shell\open\command; ValueType: string; ValueData: """{app}\{#Program}"" ""%1"""; Tasks: openwith
 #define Type(str Ending) \
   "Root: HKA; Subkey: " + Class + "\SupportedTypes; ValueType: string; ValueName: ." + Ending + "; ValueData: """"; Tasks: openwith" + NewLine + \
@@ -92,12 +92,12 @@ Root: HKA; Subkey: {#Class}\shell\open\command; ValueType: string; ValueData: ""
 #emit Type("flv")
 
 [Run]
-Filename: {app}\{#Program}; Description: {cm:LaunchProgram,rife.cpp}; Flags: nowait postinstall skipifsilent
+Filename: {app}\{#Program}; Description: {cm:LaunchProgram,RIFE Kit}; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 ; Python writes its compiled files into them
 Type: filesandordirs; Name: {app}\player
-Type: filesandordirs; Name: {localappdata}\rife.cpp
+Type: filesandordirs; Name: {localappdata}\RIFE Kit
 
 [Code]
 // Whether the folder has an older version; else it may have folders of these names that are not ours
@@ -152,5 +152,5 @@ begin
     Exit;
   SetOnPath(ExpandConstant('{app}\tools'), False);
   if Asked or (not UninstallSilent and (MsgBox(CustomMessage('DeleteSettings'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES)) then
-    DelTree(ExpandConstant('{userappdata}\rife.cpp'), True, True, True);
+    DelTree(ExpandConstant('{userappdata}\RIFE Kit'), True, True, True);
 end;

@@ -62,7 +62,7 @@ void main() {
     store = MemoryStore();
   });
 
-  Future<void> open(WidgetTester tester, {String? video, Size size = const Size(960, 720)}) async {
+  Future<void> open(WidgetTester tester, {String? video, String? demo, Size size = const Size(960, 720)}) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
@@ -75,6 +75,7 @@ void main() {
         window: window,
         preferences: await Preferences.load(store),
         video: video,
+        demo: demo,
       ),
     );
     await tester.pumpAndSettle();
@@ -98,7 +99,7 @@ void main() {
     expect(player.opened.single.address, _film);
     await report(tester, _playing());
     expect(window.shownAt, tester.getRect(find.byType(VideoView)));
-    expect(window.title, 'a film – rife.cpp');
+    expect(window.title, 'a film – RIFE Kit');
     expect(window.dark, isTrue);
 
     await tap(tester, find.text('Cut'));
@@ -146,6 +147,55 @@ void main() {
     expect(player.keys.first.logicalKey, LogicalKeyboardKey.space);
     await tester.tapAt(tester.getCenter(find.byType(VideoView)));
     expect(player.pointers.whereType<PointerDownEvent>(), hasLength(1));
+  });
+
+  testWidgets('the demo plays again and again with the film as it is in the right half', (tester) async {
+    await open(tester);
+    expect(find.text('Play the demo'), findsNothing); // it is not there
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, demo: _film);
+    await tap(tester, find.text('Play the demo'));
+    expect(player.opened.single.address, _film);
+    expect(player.loops, isTrue);
+    await report(tester, _playing());
+    expect(player.compared, [RightHalf.film]);
+    // The next video begins without
+    files.next = ['/v/b.mkv'];
+    await tap(tester, find.byIcon(Icons.folder_open));
+    await report(tester, _playing());
+    expect(player.compared.last, isNull);
+    expect(player.loops, isFalse);
+  });
+
+  testWidgets('the comparison has a button and a key, and brings new frames with it', (tester) async {
+    await open(tester, video: _film);
+    await report(tester, _playing());
+    final button = find.byIcon(Icons.vertical_split);
+    await tap(tester, button);
+    expect(player.compared, [RightHalf.film]);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    expect(player.compared, [RightHalf.film, null]);
+    expect(player.keys.whereType<KeyDownEvent>(), isEmpty);
+
+    await tap(tester, find.byType(Switch));
+    expect(player.smoothed.last, isNull);
+    await tap(tester, button);
+    expect(player.smoothed.last, isNotNull);
+    expect(store.values['smooth'], isFalse); // as the user wants it for other videos
+    await tap(tester, find.byType(Switch));
+    expect(player.compared.last, isNull);
+    expect(player.smoothed.last, isNull);
+
+    await report(tester, _playing(fullScreen: true));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    expect(player.said.last, 'New frames on the left, original on the right');
+  });
+
+  testWidgets('says what it is made of, and whose film the demo is', (tester) async {
+    await open(tester, demo: _film);
+    await tap(tester, find.text('About'));
+    expect(find.text('RIFE Kit'), findsOneWidget);
+    expect(find.textContaining('(CC) Blender Foundation | mango.blender.org'), findsOneWidget);
   });
 
   testWidgets('after a crash the video goes on where it was', (tester) async {

@@ -116,5 +116,13 @@
   "errorPlayerMissing": "The player mpv is not beside this program.",
   "errorNoWindow": "This desktop cannot show the player in the window. X11 or XWayland is needed.",
   "errorUnplayable": "This file or link cannot be played.",
-  "errorUnplayableLink": "This link cannot be played. Pages of video sites need the program yt-dlp."
+  "errorUnplayableLink": "This link cannot be played. Pages of video sites need the program yt-dlp.",
+  "filmAsItIs": "Original",
+  "halves": "Split view",
+  "halvesOn": "New frames on the left, original on the right",
+  "halvesOff": "Split view off",
+  "playDemo": "Play the demo",
+  "about": "About",
+  "madeWith": "New frames by rife.cpp, playback by mpv.",
+  "aboutDemo": "The demo is an excerpt of Tears of Steel, cropped, smaller and without sound."
 }

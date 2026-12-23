@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../model/smoothing.dart';
 import '../../ports/player.dart';
 import '../../state/playback.dart';
 import '../../state/preferences.dart';
@@ -44,12 +45,21 @@ class _PlayPageState extends State<PlayPage> {
     if (_playback.status.fullScreen) _playback.player.say(_playback.smooth ? l10n.smoothOn : l10n.smoothOff);
   }
 
+  void _compare() {
+    final l10n = L10n.of(context);
+    _playback.right = _playback.right == null ? RightHalf.film : null;
+    if (_playback.status.fullScreen) _playback.player.say(_playback.right == null ? l10n.halvesOff : l10n.halvesOn);
+  }
+
   Widget _picture() {
     if (_playback.error case final error?) return _Trouble(playback: _playback, error: error, onPick: widget.onPick);
     return VideoView(
       player: _playback.player,
       window: _playback.window,
-      shortcuts: {const SingleActivator(LogicalKeyboardKey.tab): _switch},
+      shortcuts: {
+        const SingleActivator(LogicalKeyboardKey.tab): _switch,
+        const SingleActivator(LogicalKeyboardKey.keyC): _compare,
+      },
     );
   }
 
@@ -81,6 +91,7 @@ class _PlayPageState extends State<PlayPage> {
               playback: _playback,
               details: _details,
               onSwitch: _switch,
+              onCompare: _compare,
               onDetails: () => setState(() => _details = !_details),
               onPick: widget.onPick,
             ),
