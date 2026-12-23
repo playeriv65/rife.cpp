@@ -9,7 +9,9 @@ Everything here is under the **LGPL 2.1 or later** (`LICENSE`), as mpv itself, a
 | `patches/0001` | A precise seek decodes from the key frame before its target. mpv throws these frames away behind the filters; now it does so before them, so that nothing is computed for a frame that nobody sees |
 | `patches/0002` | the filter `rife`: `vf_rife.c` decides when to show and to compute what, `rife_frames_memory.c` is the way through main memory |
 | `patches/0003` | Android: `rife_frames_android.c` and a change to `hwdec_aimagereader.c`, buffers that decoder, network and video output share |
-| `sources.txt` | everything in `mpv.exe`: version, license, address |
+| `sources.txt` | everything in our mpv for Windows, a part of which is in that for Android: version, license, address |
+| `build_android.sh` | the libmpv for RIFE Kit on Android with FFmpeg's libraries and programs, on Linux with the NDK, in about 5 minutes: `ANDROID_NDK=<r29> ./build_android.sh <work> <output>` |
+| `sources.sh` | what both have in common: fetching, patching, licenses, the archive of the sources |
 | `build_windows.sh`, `environment.yml` | build it on Linux, in about 20 minutes: `mamba env create -f environment.yml && mamba run -n mpv-windows ./build_windows.sh <work> <output>` |
 
 For another system: put `include/rife.h` into `video/filter` of mpv 0.42.0, apply the patches, and build mpv as usual. The filter finds the library as `librife.so`, `librife.dylib` or `rife.dll`, or where `library` says:

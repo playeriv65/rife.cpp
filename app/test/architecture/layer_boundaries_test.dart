@@ -13,6 +13,7 @@ const _allowed = {
   'state': {'model', 'ports'},
   'ui': {'model', 'ports', 'state', 'flutter widgets', 'desktop_drop'},
   'desktop': {'model', 'ports', 'dart:io', 'file_selector'},
+  'android': {'model', 'ports', 'desktop', 'dart:io'},
 };
 
 final _import = RegExp(r'''^(?:import|export)\s+['"]([^'"]+)['"]''');
@@ -54,7 +55,9 @@ void main() {
         final uri = _import.firstMatch(line)?[1];
         if (uri == null) continue;
         final layer = _layer(file, uri);
-        if (layer == 'desktop' || layer != null && !layer.startsWith('flutter') && uri.contains(':')) {
+        if (layer == 'desktop' ||
+            layer == 'android' ||
+            layer != null && !layer.startsWith('flutter') && uri.contains(':')) {
           outside.add('$file imports $uri');
         }
         if (uri == 'dart:ffi') outside.add('$file imports $uri');

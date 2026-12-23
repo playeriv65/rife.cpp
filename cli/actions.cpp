@@ -103,8 +103,13 @@ Computing computing_of(const Arguments& a) {
     throw Error("bad_argument", e.what(), kNotRun);
   }
   const auto given = [&](const char* name) { return a.has(name) ? a.text(name) : std::string(); };
-  return {file_of_model(a.text("model")), gpu_of(a),          a.has("quality") ? a.text("quality") : kQualities[kBest], off,
-          given("output_filter"),         given("arithmetic")};
+  return {file_of_model(a.text("model")),
+          gpu_of(a),
+          a.has("quality") ? a.text("quality") : kQualities[kBest],
+          off,
+          given("output_filter"),
+          given("arithmetic"),
+          a.has("gpu_mhz") ? a.integer("gpu_mhz") : 0};
 }
 
 Json benchmark_device(const Arguments& a, const Run& run) {
@@ -410,6 +415,16 @@ const std::vector<Action>& actions() {
         {"height", Parameter::kInteger, "of the picture", 1080, false, {}, {"1080", "2160"}, "", 16, 16384},
         {"fps", Parameter::kNumber, "frames per second on the screen; the film has 24", 60, false, {}, {}, "", 24.5, 1000},
         {"seconds", Parameter::kNumber, "of playback per speed", 5, false, {}, {}, "", 0.1, 600},
+        {"gpu_mhz",
+         Parameter::kInteger,
+         "an Adreno GPU stays at or below this clock, which saves power; 0: as its driver wants",
+         0,
+         false,
+         {},
+         {},
+         "",
+         0,
+         10000},
         kOff,
         kFilter,
         kArithmetic},

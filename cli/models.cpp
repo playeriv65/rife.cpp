@@ -27,7 +27,10 @@ namespace {
 const char* const kAddress = "https://raw.githubusercontent.com/playeriv65/rife.cpp/main/models/models.json";
 constexpr int kSchema = 1;  // of the catalog. More fields do not change it
 
-fs::path own_models() { return fs::u8path(own_folder()) / "models"; }
+fs::path own_models() {
+  if (const char* const given = std::getenv("RIFE_MODELS")) return fs::u8path(given);
+  return fs::u8path(own_folder()) / "models";
+}
 
 // Of the user, where an update of the program leaves it alone
 fs::path user_models() {

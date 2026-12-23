@@ -14,23 +14,11 @@ host=x86_64-w64-mingw32
 cd "$work"
 mkdir -p src build "$prefix/lib/pkgconfig"
 
-version() { awk -v name="$1" '$1 == name {print $2}' "$here/sources.txt"; }
-fetch() {  # with the submodules
-  local url folder=src/$1
-  [ -d "$folder" ] && return
-  url=$(awk -v name="$1" '$1 == name {print $NF}' "$here/sources.txt")
-  git init -q "$folder.part"
-  git -C "$folder.part" fetch -q --depth 1 "$url" "$(version "$1")"
-  git -C "$folder.part" -c advice.detachedHead=false checkout -q FETCH_HEAD
-  git -C "$folder.part" submodule -q update --init --recursive --depth 1
-  mv "$folder.part" "$folder"
-}
-for name in $(awk '!/^#/ {print $1}' "$here/sources.txt"); do fetch "$name"; done
+. "$here/sources.sh"
+all=$(awk '!/^#/ {print $1}' "$here/sources.txt")
+for name in $all; do fetch "$name"; done
 [ -d src/shaderc/third_party/glslang ] || python3 src/shaderc/utils/git-sync-deps > /dev/null 2>&1  # in the versions that this shaderc names
-if [ ! -e src/mpv/video/filter/rife.h ]; then
-  git -C src/mpv apply "$here"/patches/*.patch
-  cp "$here/../../include/rife.h" src/mpv/video/filter/
-fi
+patch_mpv
 
 export PKG_CONFIG_LIBDIR=$prefix/lib/pkgconfig PKG_CONFIG_PATH=
 unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS CC CXX AR  # those of an active conda environment are for another system
@@ -67,8 +55,6 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 CMAKE
-step() { echo "== $1"; [ -e "build/$1.done" ] && return 1 || return 0; }
-finish() { touch "build/$1.done"; }
 with_meson() {  # name, options
   meson setup --reconfigure "build/$1" "src/$1" --cross-file cross.ini --prefix "$prefix" --libdir lib --buildtype release --default-library static \
     --prefer-static --wrap-mode nodownload "${@:2}" > "build/$1.log"
@@ -166,23 +152,6 @@ meson setup --reconfigure build/mpv src/mpv --cross-file cross.ini --buildtype r
 ninja -C build/mpv mpv.exe
 $host-strip -o "$out/mpv.exe" build/mpv/mpv.exe
 
-# What goes with it: the licenses, and the sources as they were compiled
-mkdir -p "$out/licenses"
-license() {
-  case $1 in
-    mpv) echo LICENSE.LGPL Copyright ;;
-    ffmpeg) echo COPYING.LGPLv2.1 LICENSE.md ;;
-    freetype) echo docs/FTL.TXT ;;
-    luajit) echo COPYRIGHT ;;
-    libplacebo | lcms2 | spirv-cross | zlib) echo LICENSE ;;
-    shaderc) echo LICENSE third_party/LICENSE.glslang third_party/LICENSE.spirv-tools ;;
-    win-iconv) echo readme.txt ;;
-    *) echo COPYING ;;
-  esac
-}
-awk '!/^#/ {print $1}' "$here/sources.txt" | while read -r name; do
-  for file in $(license "$name"); do cp "src/$name/$file" "$out/licenses/$name-$(basename "$file" .txt).txt"; done
-done
-tar -c --exclude-vcs --exclude='third_party/googletest' --sort=name --owner=root:0 --group=root:0 --mtime=2026-12-23 -C src . \
-  -C "$here/.." mpv | xz -T0 -6 > "$out/mpv-sources.tar.xz"
+# shellcheck disable=SC2086  # a list of names
+pack_sources "$out" $all
 du -h "$out"/mpv*

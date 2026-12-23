@@ -47,7 +47,10 @@ abstract interface class NewFrames {
 class RifeFilter implements NewFrames {
   final String library;
   final String cache;
-  RifeFilter({required this.library, required this.cache});
+
+  /// The highest clock of an Adreno GPU while it makes them; null: as its driver wants.
+  final int? megahertz;
+  RifeFilter({required this.library, required this.cache, this.megahertz});
 
   /// Of the time between two frames on the screen, for the new ones. That is much, but the panel lowers the quality when too
   /// little is left for decoding and drawing (model/quality_limit.dart). On a Radeon 780M a 4K film in high quality needs it and
@@ -103,6 +106,7 @@ class RifeFilter implements NewFrames {
             'max-height': '${screen.height}',
             'share': '$_share',
             if (fps != null) 'fps': '$fps',
+            if (megahertz != null) 'gpu-mhz': '$megahertz',
           },
         },
       ],

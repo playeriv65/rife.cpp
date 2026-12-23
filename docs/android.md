@@ -27,6 +27,30 @@ frame, 15.9 at 700 MHz, the same pictures as from the shell. SELinux refuses it 
 For players: `rife_compare_on_gpu` tells cuts and repeated pictures from frames in buffers, `rife_pass` puts out a frame as it is in the size and format of the new ones. A decoder has few buffers: give a frame's buffer
 back soon and show the copy of `rife_pass`, else the decoder stops when the player is paused.
 
+## RIFE Kit
+
+`app/tool/build_android.sh` builds the app (`docs/plan.md` says why it is made as it is): Android 12 and later, arm64, target API 36, signed with the debug key of the computer that builds it.
+
+```
+ANDROID_NDK=<r29> players/mpv/build_android.sh <work folder> <player>
+ANDROID_HOME=<SDK> ANDROID_NDK=<r29> JAVA_HOME=<JDK 17> app/tool/build_android.sh <player> models/rife-4.25.lite-exits.gguf
+```
+
+The SDK needs the platform 36, the build tools and the same NDK as `ndk/29.0.14206865` (a link will do), else Gradle loads it. Programs and libraries of others in the package:
+
+| | version | license |
+|---|---|---|
+| mpv as `libmpv.so`, with libass, FreeType, FriBidi, HarfBuzz, Little CMS, libplacebo and uchardet in it | `players/mpv/sources.txt`, with our patches | LGPL 2.1 or later; the libraries LGPL, FTL, ISC and MIT |
+| FFmpeg: seven libraries `libav*.so`, `libsw*.so`, and the programs `libffmpeg.so`, `libffprobe.so`, with dav1d | the same | LGPL 2.1 or later, without GPL and version 3 parts; BSD |
+| Flutter and its packages | 3.47.7 and `app/pubspec.lock` | BSD, Apache 2.0 |
+
+Built with `-Dgpl=false`, mpv is under the LGPL on Android as on Windows. There it runs in the process of the app, which stays under the Apache License: `libmpv_host.so` and mpv's filter only load `libmpv.so` and `librife-kit.so` as shared
+libraries. So whoever passes the APK on
+
+- keeps mpv and FFmpeg as files of their own, which can be exchanged: replace them in the APK (`lib/arm64-v8a`), `zipalign`, sign it with a key of one's own and install it. Nothing in the app checks its signature;
+- gives the texts of the licenses with it: they are in the APK (`assets/program/licenses`), and the app has to show them (page "Settings");
+- offers the sources as they were compiled, with the patches and the script that builds them: `mpv-sources.tar.xz`, which `build_android.sh` makes, beside the APK in the release.
+
 ## Power
 
 A player has 41.7 ms per source frame of a film, so the GPU need not run at 1200 MHz. But Qualcomm's Vulkan driver asks for the highest clock whenever it computes (seen in the kernel's trace events), and

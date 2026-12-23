@@ -11,7 +11,14 @@ class Folders {
 
   /// For the programs that it starts.
   final Map<String, String> environment;
-  const Folders({required this.program, required this.settings, required this.cache, this.environment = const {}});
+  final String? _pictures;
+  const Folders({
+    required this.program,
+    required this.settings,
+    required this.cache,
+    this.environment = const {},
+    this._pictures,
+  });
 
   /// The folders that the system has for this. If there is a folder `user` beside the program, as in the packed one for
   /// Windows, everything stays in that: a copy of the program takes its settings along and leaves nothing behind.
@@ -42,6 +49,7 @@ class Folders {
 
   /// Where pictures of the video are saved: the system's folder for pictures, where a person looks for them.
   String get pictures {
+    if (_pictures case final pictures?) return pictures;
     final home = Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'] ?? program;
     final pictures = p.join(home, 'Pictures');
     return Directory(pictures).existsSync() ? pictures : home;

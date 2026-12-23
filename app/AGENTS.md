@@ -9,6 +9,7 @@ parameter of the program appears here by itself; `lib/src/ui/labels.dart` has it
 | `ports` | what the platform has to bring: `Rife` runs actions, `Files` chooses and shows files, `Player` plays a video in a `AppWindow` of our window, `Store` keeps settings |
 | `state` | devices, catalog, chosen options, queue, pictures to show, playback, speed test; `ChangeNotifier`, no widgets |
 | `ui` | widgets |
+| `android` | the same for a phone or tablet: `Phone` asks the part in Kotlin (`android/app/src/main/kotlin`), `MpvLibrary` runs mpv in this process (`android/native/mpv_host.c`). What both have in common is in `desktop` |
 | `desktop` | the ports with processes and dialogs; the only place for `dart:io`. `Folders` says where everything is and where it may write |
 
 `test/architecture/layer_boundaries_test.dart` keeps the direction. The page "This device" (`ui/device_page.dart`) shall also become a web page: the same test holds that nothing it
@@ -22,6 +23,7 @@ RIFE_FFMPEG=<ffmpeg> xvfb-run flutter test integration_test -d linux    # window
   RIFE_PROGRAM=<rife>                                                   # the real program instead of the stand-in
   PANEL_SHOTS=<folder> PANEL_CLIP=<video>                               # screenshots of every page
 tool/build_ffmpeg.sh <work folder> <output folder>                      # the ffmpeg that ships for Windows
+tool/build_android.sh <player> <model.gguf>                               # the APK (docs/android.md)
 uv run icon/make.py                                                     # the icons, after a change of icon/icon.svg
 ```
 

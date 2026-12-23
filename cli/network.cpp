@@ -4,7 +4,7 @@
 
 rife* Network::open(const Computing& c, const rife_video& video, bool realtime) {
   const auto given = [](const std::string& s) { return s.empty() ? nullptr : s.c_str(); };
-  const rife_options options{c.model.c_str(), c.gpu, 0, realtime, nullptr, 0, c.off, given(c.output_filter), given(c.arithmetic)};
+  const rife_options options{c.model.c_str(), c.gpu, 0, realtime, nullptr, c.gpu_mhz, c.off, given(c.output_filter), given(c.arithmetic)};
   if (rife* const r = rife_open(&options, &video)) return r;
   const int why = rife_error_code();
   throw Error(why == RIFE_BAD_ARGUMENT ? "bad_argument"

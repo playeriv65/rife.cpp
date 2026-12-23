@@ -20,6 +20,7 @@ struct Computing {
   int off = 0;                // rife_options
   std::string output_filter;  // empty: that of the model file
   std::string arithmetic;     // empty: fp16
+  int gpu_mhz = 0;            // rife_options.gpu_megahertz
 };
 
 class Network {

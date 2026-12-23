@@ -1,4 +1,4 @@
-# What mpv.exe of the player is made of: name, version, license, repository. players/mpv/build_windows.sh fetches exactly these.
+# What our mpv is made of: name, version, license, repository. build_windows.sh fetches exactly these, build_android.sh those that it names.
 mpv            v0.42.0                                   LGPL-2.1-or-later   https://github.com/mpv-player/mpv
 ffmpeg         n9.1                                      LGPL-2.1-or-later   https://github.com/FFmpeg/FFmpeg
 libplacebo     v7.387.0                                  LGPL-2.1-or-later   https://code.videolan.org/videolan/libplacebo

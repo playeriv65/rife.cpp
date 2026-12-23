@@ -19,11 +19,18 @@ namespace fs = std::filesystem;
 namespace {
 
 #ifdef _WIN32
+const char* const kProgramStart = "";
 const char* const kProgramEnd = ".exe";
 constexpr wchar_t kPathSeparator = L';';
 #define ENVIRONMENT(name) _wgetenv(L##name)
 #else
+#ifdef __ANDROID__  // it unpacks and starts only what is named like a library
+const char* const kProgramStart = "lib";
+const char* const kProgramEnd = ".so";
+#else
+const char* const kProgramStart = "";
 const char* const kProgramEnd = "";
+#endif
 constexpr char kPathSeparator = ':';
 #define ENVIRONMENT(name) std::getenv(name)
 #endif
@@ -84,7 +91,7 @@ std::string own_folder() {
 }
 
 std::string program(const char* name) {
-  const std::string file = std::string(name) + kProgramEnd;
+  const std::string file = kProgramStart + std::string(name) + kProgramEnd;
   std::vector<fs::path> folders;
   if (const auto* given = ENVIRONMENT("RIFE_FFMPEG")) folders.push_back(fs::path(given).parent_path());
   folders.push_back(path_of(own_folder()));
@@ -296,25 +303,12 @@ namespace {
 // The known ones, the preferred one of every codec first
 const std::vector<Encoder>& encoders() {
   static const std::vector<Encoder> all = {
-      {"h264", "h264_nvenc"},
-      {"h264", "h264_amf"},
-      {"h264", "h264_qsv"},
-      {"h264", "h264_videotoolbox"},
-      {"h264", "libx264"},
-      {"h264", "h264_mf"},
-      {"h264", "libopenh264"},
-      {"hevc", "hevc_nvenc"},
-      {"hevc", "hevc_amf"},
-      {"hevc", "hevc_qsv"},
-      {"hevc", "hevc_videotoolbox"},
-      {"hevc", "libx265"},
-      {"hevc", "hevc_mf"},
-      {"av1", "av1_nvenc"},
-      {"av1", "av1_amf"},
-      {"av1", "av1_qsv"},
-      {"av1", "libsvtav1"},
-      {"av1", "libaom-av1"},
-      {"vp9", "libvpx-vp9"},
+      {"h264", "h264_nvenc"},      {"h264", "h264_amf"},  {"h264", "h264_qsv"},      {"h264", "h264_videotoolbox"},
+      {"h264", "h264_mediacodec"}, {"h264", "libx264"},   {"h264", "h264_mf"},       {"h264", "libopenh264"},
+      {"hevc", "hevc_nvenc"},      {"hevc", "hevc_amf"},  {"hevc", "hevc_qsv"},      {"hevc", "hevc_videotoolbox"},
+      {"hevc", "hevc_mediacodec"}, {"hevc", "libx265"},   {"hevc", "hevc_mf"},       {"av1", "av1_nvenc"},
+      {"av1", "av1_amf"},          {"av1", "av1_qsv"},    {"av1", "av1_mediacodec"}, {"av1", "libsvtav1"},
+      {"av1", "libaom-av1"},       {"vp9", "libvpx-vp9"},
   };
   return all;
 }

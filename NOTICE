@@ -20,6 +20,8 @@ Practical-RIFE, https://github.com/hzwer/Practical-RIFE, MIT License
 The folder players/mpv, a filter for mpv and changes to mpv, is under the LGPL-2.1 or later (players/mpv/LICENSE) and not under the license of rife.cpp.
 Contains code of mpv, https://github.com/mpv-player/mpv, Copyright (c) the mpv developers; video/out/hwdec/hwdec_aimagereader.c: Copyright (c) 2021 sfan5
 
+RIFE Kit for Android contains mpv, FFmpeg and libraries of others as shared libraries under the LGPL-2.1 or later and freer licenses: docs/android.md, players/mpv/sources.txt.
+
 The program `rife` contains libwebp, https://github.com/webmproject/libwebp, BSD License
 
   Copyright (c) 2010, Google Inc. All rights reserved.

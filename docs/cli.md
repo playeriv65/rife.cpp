@@ -123,6 +123,8 @@ time, without a video or a player. Its items, the fastest speed first:
 | `cpu_mean_ms` | the part of these times that is not work of the GPU: copies and waiting. Large on a busy computer |
 | `gpu_mean_ms`, `gpu_p95_ms` | work of the GPU for a new frame when it never waits. Measured before the rest for half of `seconds`, in five rounds with the speeds in turn, so that a change of the clock meets all of them. It is the mean over the new frames between the same two source frames, because the first of them pays for what the others share |
 
+`gpu_mhz` holds an Adreno GPU at or below a clock, as a player on a phone does (`rife_options.gpu_megahertz`); other GPUs take no notice of it.
+
 A speed keeps up if `gpu_p95_ms` is well below the time per new frame, 20.8 ms for the 48 new ones per second of 24 to 60. The other times do not tell that: a GPU that rests between frames lowers its clock, and
 then even the fastest speed takes long.
 
@@ -216,4 +218,4 @@ It is another way to write the actions `video.interpolate`, `images.interpolate`
 
 ## Programs and files
 
-`rife` looks for `ffmpeg` in `RIFE_FFMPEG` (path of the program; `ffprobe` is expected beside it), then beside itself, then in the folders of `PATH`; for models in the folder `models` beside itself and in that of the user ([above](#models)). The panel looks for `rife` in `RIFE_PROGRAM`, then in the folder `tools` beside itself.
+`rife` looks for `ffmpeg` in `RIFE_FFMPEG` (path of the program; `ffprobe` is expected beside it), then beside itself, then in the folders of `PATH`; for models in `RIFE_MODELS` or the folder `models` beside itself, and in that of the user ([above](#models)). The panel looks for `rife` in `RIFE_PROGRAM`, then in the folder `tools` beside itself.

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
@@ -16,24 +17,14 @@ import 'folders.dart';
 import 'halves.dart';
 import 'mpv_connection.dart';
 import 'mpv_glance.dart';
+import 'mpv_host.dart';
 import 'new_frames.dart';
 
-/// mpv as a process that shows its picture in our window, spoken to over its JSON IPC.
+/// mpv with its picture in our window, spoken to over its JSON IPC.
 class MpvPlayer implements Player {
-  final String program;
+  final MpvHost _host;
   final Folders _folders;
-
-  /// Whether this mpv is ours, which has the filter for new frames in it. That of the system needs VapourSynth.
-  final bool _own;
-
-  /// The mpv in the folder `player` beside this program, or on Linux without one that of the system; `RIFE_MPV` names another
-  /// program instead. The settings are always ours.
-  factory MpvPlayer(Folders folders) {
-    final mpv = folders.tool('mpv', 'player');
-    final own = Platform.isWindows || File(mpv).existsSync();
-    return MpvPlayer._(Platform.environment['RIFE_MPV'] ?? (own ? mpv : 'mpv'), folders, own);
-  }
-  MpvPlayer._(this.program, this._folders, this._own);
+  MpvPlayer(this._host, this._folders);
 
   /// Properties whose changes mpv tells, and those that change all the time and are asked for once a second.
   static final _rare = [
@@ -83,41 +74,20 @@ class MpvPlayer implements Player {
     final locale = Locale(language);
     _texts = lookupL10n(L10n.delegate.isSupported(locale) ? locale : const Locale('en'));
     final name = 'rife-kit-$pid-${_starts++}';
-    final address = Platform.isWindows ? '\\\\.\\pipe\\$name' : p.join(Directory.systemTemp.path, name);
+    final address = _host.address(name);
     await Directory(_folders.cache).create(recursive: true);
     _overlays = p.join(_folders.cache, name);
-    _frames = _own
-        ? RifeFilter(
-            library: p.join(_folders.program, 'player', Platform.isWindows ? 'rife-kit.dll' : 'librife-kit.so'),
-            cache: _folders.cache,
-          )
-        : VapourSynthFilter(p.join(_folders.cache, name));
-    final Process process;
-    try {
-      process = await Process.start(program, [
-        '--config-dir=${p.join(_folders.program, 'player', 'settings')}',
-        for (final kept in ['gpu-shader-cache-dir', 'icc-cache-dir', 'watch-later-dir'])
-          '--$kept=${p.join(_folders.cache, 'mpv')}',
-        '--input-ipc-server=$address',
-        '--wid=$picture',
-        '--idle=yes',
-        // With a window from the start mpv ends when ours is gone, also after a crash of this program
-        '--force-window=immediate',
-        '--screenshot-dir=${_folders.pictures}',
-        '--msg-level=all=warn',
-      ], environment: _folders.environment);
-    } on ProcessException catch (e) {
-      throw PlayerException('program_missing', '$program: ${e.message}');
-    }
-    final said = <String>[]; // the last lines, to explain a crash
-    for (final output in [process.stdout, process.stderr]) {
-      output.transform(systemEncoding.decoder).listen((text) {
-        said.addAll(text.trim().split('\n'));
-        if (said.length > 20) said.removeRange(0, said.length - 20);
-      });
-    }
+    _frames = _host.newFrames(p.join(_folders.cache, name));
+    final mpv = await _host.start({
+      for (final kept in ['gpu-shader-cache-dir', 'icc-cache-dir', 'watch-later-dir'])
+        kept: p.join(_folders.cache, 'mpv'),
+      'input-ipc-server': address,
+      'idle': 'yes',
+      'screenshot-dir': _folders.pictures,
+      'msg-level': 'all=warn',
+    }, picture);
     var running = true;
-    final ended = process.exitCode.then((code) {
+    final ended = mpv.ended.then((why) {
       running = false;
       if (!Platform.isWindows && File(address).existsSync()) File(address).deleteSync();
       _frames.dispose();
@@ -125,7 +95,7 @@ class MpvPlayer implements Player {
         File('$_overlays.$layer').deleteSync();
       }
       _laid.clear();
-      return PlayerException('ended', 'exit status $code\n${said.join('\n')}');
+      return PlayerException('ended', why);
     });
     final MpvConnection connection;
     try {
@@ -141,7 +111,7 @@ class MpvPlayer implements Player {
     _Second? last;
     double? shown;
     final complaint = StringBuffer(); // of the filter that makes the new frames
-    void tell() => status.add(_status(values, frames, shown));
+    void tell() => status.add(_status(values, frames, shown, _host.screen));
     Future<void> look() async {
       final at = await connection.property('time-pos');
       if (at is num) _position.value = seconds(at);
@@ -210,7 +180,7 @@ class MpvPlayer implements Player {
     return status.stream;
   }
 
-  static PlayerStatus _status(Map<String, Object?> values, Said frames, double? shown) {
+  static PlayerStatus _status(Map<String, Object?> values, Said frames, double? shown, Screen? screen) {
     num number(String name) => values[name] as num? ?? 0;
     // On X11 an mpv in the window of another program does not know the size of the screen
     final display = PlatformDispatcher.instance.displays.firstOrNull;
@@ -227,11 +197,13 @@ class MpvPlayer implements Player {
       height: moves ? number('height').toInt() : 0,
       sourceFps: number('container-fps').toDouble(),
       fps: number('estimated-vf-fps') * (values['speed'] as num? ?? 1).toDouble(),
-      screen: Screen(
-        width: (values['display-width'] as num? ?? display?.size.width ?? 0).toInt(),
-        height: (values['display-height'] as num? ?? display?.size.height ?? 0).toInt(),
-        rate: number('display-fps').toDouble(),
-      ),
+      screen:
+          screen ??
+          Screen(
+            width: (values['display-width'] as num? ?? display?.size.width ?? 0).toInt(),
+            height: (values['display-height'] as num? ?? display?.size.height ?? 0).toInt(),
+            rate: number('display-fps').toDouble(),
+          ),
       smoothing: frames.smoothing,
       enough: frames.enough,
       shown: shown,
@@ -245,9 +217,10 @@ class MpvPlayer implements Player {
   ValueListenable<Duration> get position => _position;
 
   @override
-  Future<void> open(String address, {Duration? start, bool loop = false}) {
+  Future<void> open(String address, {Duration? start, bool loop = false}) async {
     _position.value = start ?? Duration.zero;
-    return _command([
+    final title = await _host.titleOf(address);
+    await _command([
       'loadfile',
       address,
       'replace',
@@ -258,6 +231,7 @@ class MpvPlayer implements Player {
         // The answer to `resume-playback` is asked before `start` is looked at
         if (start != null) 'resume-playback=no',
         'loop-file=${loop ? 'inf' : 'no'}',
+        if (title != null) 'force-media-title=%${utf8.encode(title).length}%$title',
       ].join(','),
     ]);
   }
@@ -294,7 +268,9 @@ class MpvPlayer implements Player {
   @override
   Future<Uint8List?> glance(Duration at) async {
     final path = await _connection?.property('path');
-    if (path is! String || path.contains('://')) return null; // a link would be opened a second time
+    final program = _host.secondProgram;
+    // A link would be opened a second time
+    if (program == null || path is! String || path.contains('://')) return null;
     final glance = _glance ??= MpvGlance(program, _folders);
     return glance.at(path, at);
   }

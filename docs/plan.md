@@ -97,6 +97,34 @@ images; mpv then needs no change except the features our kernels require on its 
 `VkImage`s with timeline semaphores. Gain by the same estimate: 10 to 15 ms per output frame at 4K 10 bit, most of the CPU load; 2 ms at 1080p. Our part is small, acceptance by FFmpeg is slow
 and uncertain: its configure treats Apache-2.0 libraries as version 3 only (as mbedTLS), so FFmpeg needs `--enable-version3`; most Windows builds have it. VapourSynth has had GPU frames since R80 (Vulkan 1.4), but mpv's filter does not use them and its device lacks cooperative matrices.
 
+## RIFE Kit on Android
+
+The same panel, actions and tests as on the desktop (decided 2026-12-23). What differs lies behind the ports of `app/lib/src/ports`. Android 12 and later, arm64; target API 36, which Google Play asks for
+[since 2026-08-31](https://developer.android.com/google/play/requirements/target-sdk).
+
+**The film has a surface of its own, below a transparent Flutter view.** The widgets leave a hole where the film is, so they draw on it as anywhere else; the way over `OnPicture` and mpv is only for the desktop.
+
+| | drawn by the GPU per frame, behind the network | Flutter, while only the film moves | HDR | pace |
+|---|---|---|---|---|
+| **surface of its own** | once, by mpv | rests | possible: the surface can have a colour space of its own | mpv's, and the surface asks the screen for 60 Hz |
+| texture in Flutter | twice: mpv into the texture, Flutter onto the screen | draws every frame of the film | lost, Flutter's surface is SDR with 8 bits | that of Flutter's frames |
+| platform view | once, as the first in the best case ([Hybrid Composition++](https://docs.flutter.dev/platform-integration/android/platform-views), experimental, API 34, Vulkan only); on other phones twice | rests, or shares the main thread | as the first | as the first |
+
+No frame crosses the CPU: the decoder's `AHardwareBuffer` goes to the network, its output to mpv's OpenGL (`players/mpv/patches/0003`). mpv maps HDR to SDR there for now. What `bench/screen` shows is still to be won: it hands the
+network's buffers to the display without drawing and takes 2.1 W where a player takes 2.9 W (`docs/android.md`). That needs a video output of mpv that does the same, with subtitles on a second surface, and only a surface of its own
+allows it.
+
+**mpv runs in the process of the app**, because no other process can draw into its window; Dart starts it with FFI (`app/android/native/mpv_host.c`, 100 lines, which also hand over the surface when it comes and goes). They speak over mpv's JSON
+connection, a socket in the app's private folder, as on the desktop: `MpvPlayer`, its states and its tests are the same code. Calls of `mpv_command` would need a second translation of every command and event, for a few messages per second.
+
+**`rife` and FFmpeg stay programs.** Android lets an app start programs from the folder of its own libraries, so they are packed as `librife_program.so` and `libffmpeg.so`, and `ProcessRife` is that of the desktop: progress,
+cancelling by closed input, and a crash of a driver that does not take the app with it. The encoder is MediaCodec. While a file is worked on, a foreground service of the type for media processing holds the app, with the progress and "cancel" in its
+notification. Such a service may run [6 hours a day](https://developer.android.com/develop/background-work/services/fgs/timeout), counted anew whenever the app is opened.
+
+**Files** come from the system's picker, "Open with" and "Share" as `content://` addresses; the player needs no permission. mpv opens these addresses itself (FFmpeg's protocol `content`), and the permission is kept, so that the
+list of the last films works later. `rife` is another process and cannot open them: when a tool is used for the first time the app asks for the permission to read videos and passes on their paths. Android lets an app write new videos into the usual folders, so the
+result lies beside its source as on the desktop, and the gallery is told about it.
+
 ## WebGPU and WebAssembly
 
 First use: a web page that takes an mp4 and returns it with 60 fps, computed in the browser (WebCodecs decodes and encodes), nothing to install. Later a browser extension and a JavaScript package.
