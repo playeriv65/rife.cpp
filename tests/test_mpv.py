@@ -73,11 +73,12 @@ class Player:
             env={**os.environ, 'RIFE_STUB_LOG': str(self.log)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         )  # fmt: skip
         self.socket = socket.socket(socket.AF_UNIX)
-        for _ in range(100):
+        for _ in range(100):  # the socket is there a moment before mpv listens
             time.sleep(0.1)
-            if pipe.exists():
+            if self.socket.connect_ex(str(pipe)) == 0:
                 break
-        self.socket.connect(str(pipe))
+        else:
+            pytest.fail('mpv does not answer')
         self.answers = self.socket.makefile()
 
     def command(self, *command):
