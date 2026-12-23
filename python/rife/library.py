@@ -90,6 +90,7 @@ class Library:
         lib.rife_levels.argtypes = lib.rife_close.argtypes = [c.c_void_p]
         lib.rife_pick_level.argtypes = [c.c_void_p, c.c_double, c.c_int]
         lib.rife_level_milliseconds.argtypes = [c.c_void_p, c.c_int]
+        lib.rife_set_gap.argtypes = [c.c_void_p, c.c_float]
         pictures = [c.POINTER(Frame), c.POINTER(Frame)]
         lib.rife_interpolate.argtypes = [c.c_void_p, *pictures, c.c_float, c.c_int, c.POINTER(Output)]
 
@@ -158,6 +159,10 @@ class Network:
     def pick_level(self, milliseconds, best):
         return self.lib.rife_pick_level(self.handle, milliseconds, best)
 
+    def set_gap(self, gap):
+        if self.lib.rife_set_gap(self.handle, gap):
+            raise self.library.error()
+
     def output(self):
         out = [np.empty(s, self.video.dtype) for s in self.video.shapes()]
         return out, Output(
@@ -175,4 +180,5 @@ class Network:
         level = self.levels() - 1 if level is None else level
         if self.lib.rife_interpolate(self.handle, c.byref(a), c.byref(b), t, level, c.byref(target)):
             raise self.library.error()
+        self.milliseconds = target.milliseconds  # of the GPU, for the last frame
         return out

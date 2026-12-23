@@ -113,6 +113,12 @@ RIFE_API double rife_level_milliseconds(const rife* r, int level);
 // a better level, and goes back if that takes too long
 RIFE_API int rife_pick_level(rife* r, double milliseconds, int best);
 
+// For programs that draw while the engine works, on the same GPU: the two share it, and a picture then takes two to three times as long. With a gap the work
+// for a frame goes to the GPU in pieces of 1.5 ms, each followed by a pause `gap` times as long. 0.4 halves the longest waits of the others, and new frames
+// take 40% longer (docs/vulkan.md); set it while a window is resized, for example. 0: in one piece, as at the start. At any time and from any thread; frames
+// that are already on their way stay as they are
+RIFE_API rife_status rife_set_gap(rife* r, float gap);
+
 // How different two frames are, from their first plane; takes a fraction of a millisecond.
 typedef struct rife_change {
   float cut;        // 0: b follows from a by small movements; 1: nothing of a helps to predict b. Above about 0.7 they are different scenes

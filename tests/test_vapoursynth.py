@@ -277,20 +277,46 @@ def test_the_quality_that_may_be_used(rife, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('realtime', [0, 0.7])
 def test_a_limit_from_outside(rife, log, tmp_path, realtime):
-    """A player lowers the quality for now, and lifts the limit again"""
-    limit, used = tmp_path / 'limit', lambda: log().splitlines()[-1].split()[6]
-    clip = rife(video(range(40)), limit=str(limit), realtime=realtime)
+    """A player lowers the quality for now, or asks for room for its own pictures, and takes that back"""
+    limit = tmp_path / 'limit'
+    clip = rife(video(range(60)), limit=str(limit), realtime=realtime)
+    best = '0' if realtime else '1'  # up again only after a while
     frames = []
-    for text, level in (
-        ('fastest\n', '0'),
-        (None, '0' if realtime else '1'),
-        ('high', '0'),
-        ('best', '0' if realtime else '1'),
+    for text, levels, gap in (
+        ('fastest\n', ['0'], None),
+        ('fastest 0.4\n', ['0'], '0.40'),
+        ('', ['0'], None),  # half written
+        ('none', [], '0.00'),
+        (None, [best], None),
+        ('high', ['0'], None),
+        ('nonsense', ['0'], None),  # with a warning
+        ('best 0.4\r\n', [best], '0.40'),
     ):
-        limit.unlink(missing_ok=True) if text is None else limit.write_text(text)
-        time.sleep(1.05)  # it looks every second, after a frame
-        frames += [clip.get_frame(2 * len(frames) + k) for k in (1, 3)]
-        assert used() == level, text  # up again only after a while
+        limit.unlink(missing_ok=True) if text is None else limit.write_bytes(text.encode())
+        time.sleep(0.12)
+        before = log()
+        n = 2 * len(frames)
+        frames.append([clip.get_frame(n + k) for k in range(2)])
+        new = log()[len(before) :].splitlines()
+        assert [line.split()[6] for line in new if line.startswith('frame')] == levels, text
+        assert [line.split()[1] for line in new if line.startswith('gap')] == ([gap] if gap else []), text
+        if not levels:
+            np.testing.assert_array_equal(*(np.asarray(f[0]) for f in frames[-1]))
+    clip = frames = None
+    gc.collect()
+    assert log().splitlines()[-1] == 'gap 0.00'  # the next filter may take over the network
+
+
+@pytest.mark.parametrize('gap, faster', [('', 0), (' 1', 1)])
+def test_a_gap_leaves_less_time_for_a_frame(rife, log, tmp_path, monkeypatch, gap, faster):
+    """24 of 29 ms fit, but not when the GPU rests for as long again"""
+    monkeypatch.setenv('RIFE_STUB_MS', '24')
+    limit = tmp_path / 'limit'
+    limit.write_text(f'best{gap}\n')
+    size = (242, 320 + 2 * faster)  # a network of its own: one that is taken over keeps its level
+    list(rife(video(range(60), size=size), limit=str(limit), realtime=0.7).frames())
+    levels = [line.split()[6] for line in log().splitlines() if line.startswith('frame')]
+    assert levels[-1] == str(1 - faster)
 
 
 def test_cuts_and_repeated_frames_are_not_computed(rife, log):

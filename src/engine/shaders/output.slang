@@ -54,7 +54,7 @@ uint3 blended(Map p, Map q, float2 u, float4 f, float mask) {
 [shader("compute")]
 [numthreads(16, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
-  const int2 c = int2(int(id.x) * PIXELS, id.y);
+  const int2 c = int2(int(id.x) * PIXELS, a.y0 + int(id.y));
   if (c.x >= a.w || c.y >= a.h) return;
   uint3 word = uint3(0);
   UNROLL for (int first = 0; first < 4; first += 2) {  // two pixels at once: their samples do not wait for each other

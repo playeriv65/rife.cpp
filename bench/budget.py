@@ -47,15 +47,14 @@ class Frame:
         if corrected and last == 4:
             flow['flow4'] = maps['flow4']
         looks, fields = 2 if run != time else 1, sum('correction' not in f for f in flow)
-        for n, c, out in ((px, 'coefficients', px), (px / 4, 'coefficients uv', px / 2)):
-            reads = {**flow, f'mask{last}': 2 * net / SCALES[last] ** 2, c + ' 0': 2 * out, c + ' 1': 2 * out}
-            self.add(
-                'output frame',
-                reads,
-                {'output ' + c: out},
-                samples=n * (9 + looks * (len(flow) - fields)),
-                wide=n * looks * fields,
-            )
+        reads, writes = {**flow, f'mask{last}': 2 * net / SCALES[last] ** 2}, {}
+        samples = wide = 0
+        for n, c, out in ((px, 'coefficients', px), (px / 4, 'coefficients uv', px / 2)):  # in turns, strip by strip
+            reads |= {c + ' 0': 2 * out, c + ' 1': 2 * out}
+            writes['output ' + c] = out
+            samples += n * (9 + looks * (len(flow) - fields))
+            wide += n * looks * fields
+        self.add('output frame', reads, writes, samples=samples, wide=wide)
 
     def add(self, role, reads, writes, steps=0, samples=0, wide=0, mads=0):
         """wide: samples of four fp16 values; mads: multiply-adds without the matrix units"""

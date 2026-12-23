@@ -2,6 +2,7 @@
 of the step that GPUs have is tested without one. A real GPU: RIFE_GPU=<UUID as nvidia-smi shows it>."""
 
 import os
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import check
@@ -13,7 +14,7 @@ from codes import write_codes
 from conftest import ABOUT, GPU, LAVAPIPE, built, random_state
 from convert import checked, layers, write
 from reference import ALL_PARTS, CORRECTION, LOCAL_CORRECTION, SHARED_RUN, Integers, Reference
-from rife.library import Library, Video, frame
+from rife.library import Error, Library, Video, frame
 
 pytestmark = pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU")
 
@@ -187,6 +188,36 @@ def test_outputs_share_a_run(opened):
         after = [show(*call) for call in calls]
         for call, made in reversed(list(zip(calls, after, strict=True))):
             np.testing.assert_array_equal(show(*call), made)
+
+
+@one_step
+def test_a_gap_changes_only_the_time(opened):
+    frames = pictures(5, 128, 256)
+    given = lambda i: rgb(frames[i], i)
+    with opened(Video(256, 128, 8, 0, 0, 1)) as network, ThreadPoolExecutor(4) as threads:
+        show = lambda i, t: np.stack(network.interpolate(given(i), given(i + 1), t))
+        passed = lambda i, _: np.stack(network.passed(given(i)))
+        compare = lambda i, _: network.compare(given(i), given(i + 1)).cut
+        calls = [(f, i, t) for i in range(4) for f, t in ((show, 0.4), (passed, 0), (show, 0.8), (compare, 0))]
+        alone = [f(i, t) for f, i, t in calls]
+
+        def changed(gap, f, *call):
+            network.set_gap(gap)  # while others are under way
+            return f(*call)
+
+        for gaps in ((0.4,), (0.2, 0, 1)):
+            made = [threads.submit(changed, gaps[n % len(gaps)], *call) for n, call in enumerate(calls * 3)]
+            for n, m in enumerate(made):
+                np.testing.assert_array_equal(m.result(), alone[n % len(calls)])
+        network.set_gap(5)
+        show(0, 0.4)  # from now on every launch has a time
+        begin, busy = time.monotonic(), 0
+        for i in range(4):
+            show(i, 0.8)
+            busy += network.milliseconds
+        assert (time.monotonic() - begin) * 1e3 > 4 * busy
+        with pytest.raises(Error, match='gap'):
+            network.set_gap(-1)
 
 
 @one_step
