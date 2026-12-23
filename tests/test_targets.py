@@ -28,7 +28,11 @@ def compiler():
 @pytest.mark.parametrize('target', DEFINE)
 def test_kernels_for_other_apis(target, tmp_path):
     lines = [line.split('#')[0].split() for line in (SHADERS / 'kernels.txt').read_text().splitlines()]
-    kernels = {name: (file, defines) for name, file, *defines in filter(None, lines)}
+    kernels = {
+        name: (file, defines)
+        for name, file, *defines in filter(None, lines)
+        if not file.startswith('system_')  # for buffers of Android, which only Vulkan sees
+    }
     slangc = compiler()
 
     def compiled(name):
