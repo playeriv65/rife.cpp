@@ -21,26 +21,22 @@ import 'player/play_page.dart';
 import 'queue_list.dart';
 import 'settings_page.dart';
 import 'theme.dart';
+import 'tools_page.dart';
 
-enum Tool {
-  device(null, Icons.memory),
-  interpolate('video.interpolate', Icons.animation),
-  slowMotion('video.slow_motion', Icons.slow_motion_video),
-  compare(null, Icons.compare),
-  play(null, Icons.play_circle_outline),
-  settings(null, Icons.settings_outlined);
+/// The entries of the sidebar.
+enum Section {
+  tools(Icons.grid_view),
+  player(Icons.play_circle_outline),
+  device(Icons.memory),
+  settings(Icons.settings_outlined);
 
-  /// The action whose options the tool shows; the others have none.
-  final String? action;
   final IconData icon;
-  const Tool(this.action, this.icon);
+  const Section(this.icon);
 
   String label(L10n l10n) => switch (this) {
+    tools => l10n.tools,
+    player => l10n.player,
     device => l10n.thisDevice,
-    interpolate => l10n.interpolate,
-    slowMotion => l10n.slowMotion,
-    compare => l10n.compare,
-    play => l10n.player,
     settings => l10n.settings,
   };
 }
@@ -56,7 +52,7 @@ class HomePage extends StatefulWidget {
   final Models models;
 
   /// The first page.
-  final Tool start;
+  final Section start;
   const HomePage({
     super.key,
     required this.rife,
@@ -78,15 +74,20 @@ class _HomePageState extends State<HomePage> {
   Catalog? _catalog;
   RifeException? _failure;
   Map<Tool, Options> _options = const {};
-  late Tool _tool = widget.start;
-  bool _dragging = false;
+  late Section _section = widget.start;
+
+  /// The one that is open in [Section.tools]; null: the list of them.
+  Tool? _tool;
+
+  /// Where a file is being dragged.
+  Offset? _drag;
   Comparison _comparison = const Comparison();
 
   @override
   void initState() {
     super.initState();
     _load();
-    widget.playback.window.setDark(_tool == Tool.play);
+    widget.playback.window.setDark(_section == Section.player);
   }
 
   /// Everything but the player needs what the program offers.
@@ -106,20 +107,28 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  void _select(Tool tool) {
-    tool == Tool.play ? widget.devices.endOthers() : widget.playback.pause();
-    widget.playback.window.setDark(tool == Tool.play);
-    setState(() => _tool = tool);
+  void _select(Section section) {
+    section == Section.player ? widget.devices.endOthers() : widget.playback.pause();
+    widget.playback.window.setDark(section == Section.player);
+    setState(() {
+      _section = section;
+      _tool = null;
+    });
   }
 
-  void _open(List<XFile> files) {
+  /// [at]: where they were dropped.
+  void _open(List<XFile> files, {Offset? at}) {
     if (files.isEmpty) return;
-    switch (_tool) {
-      case Tool.device || Tool.play || Tool.settings:
-        _select(Tool.play);
-        widget.playback.open(files.first.path);
+    if (_section != Section.tools) {
+      _select(Section.player);
+      widget.playback.open(files.first.path);
+      return;
+    }
+    final tool = _tool ?? _toolAt(at);
+    setState(() => _tool = tool);
+    switch (tool) {
       case Tool.interpolate || Tool.slowMotion:
-        final options = _options[_tool];
+        final options = _options[tool];
         if (options == null) return;
         final Options(:action, :arguments) = options;
         for (final file in files) {
@@ -135,6 +144,9 @@ class _HomePageState extends State<HomePage> {
         );
     }
   }
+
+  /// The tool of the list for a file at [place]: the one there, else that for new frames.
+  Tool _toolAt(Offset? place) => place == null ? Tool.interpolate : ToolsPage.toolAt(place) ?? Tool.interpolate;
 
   Future<void> _pick({bool multiple = false}) async => _open(await widget.files.pick(multiple: multiple));
 
@@ -154,40 +166,39 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) => AnimatedTheme(
     // Around a picture everything is dark
-    data: panelTheme(_tool == Tool.play ? Brightness.dark : MediaQuery.platformBrightnessOf(context)),
+    data: panelTheme(_section == Section.player ? Brightness.dark : MediaQuery.platformBrightnessOf(context)),
     child: Builder(builder: (context) => Material(child: _page(context))),
   );
 
   Widget _page(BuildContext context) {
     final l10n = L10n.of(context);
     return DropTarget(
-      onDragEntered: (_) => setState(() => _dragging = true),
-      onDragExited: (_) => setState(() => _dragging = false),
-      onDragDone: (details) => _open(details.files),
+      onDragEntered: (details) => setState(() => _drag = details.globalPosition),
+      onDragUpdated: (details) => setState(() => _drag = details.globalPosition),
+      onDragExited: (_) => setState(() => _drag = null),
+      onDragDone: (details) => _open(details.files, at: details.globalPosition),
       child: Row(
         children: [
           ListenableBuilder(
             listenable: widget.playback,
-            builder: (context, _) => _tool == Tool.play && widget.playback.status.fullScreen
+            builder: (context, _) => _section == Section.player && widget.playback.status.fullScreen
                 ? const SizedBox.shrink()
-                : NavigationRail(
-                    labelType: NavigationRailLabelType.all,
-                    scrollable: true,
-                    backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-                    selectedIndex: _tool.index,
-                    onDestinationSelected: (i) => _select(Tool.values[i]),
-                    destinations: [
-                      for (final tool in Tool.values)
-                        NavigationRailDestination(icon: Icon(tool.icon), label: Text(tool.label(l10n))),
-                    ],
+                : ColoredBox(
+                    color: Theme.of(context).colorScheme.surfaceContainer, // the two may differ in width
+                    child: Column(
+                      children: [
+                        Expanded(child: _rail(const [Section.tools, Section.player, Section.device])),
+                        IntrinsicHeight(child: _rail(const [Section.settings])),
+                      ],
+                    ),
                   ),
           ),
           Expanded(
-            child: switch ((_tool, _catalog, _failure)) {
-              (Tool.play, _, _) => PlayPage(playback: widget.playback, highlighted: _dragging, onPick: _pick),
+            child: switch ((_section, _catalog, _failure)) {
+              (Section.player, _, _) => PlayPage(playback: widget.playback, highlighted: _drag != null, onPick: _pick),
               (_, _, final failure?) => Center(child: Text(errorText(l10n, failure))),
-              (Tool.device, _, _) => DevicePage(devices: widget.devices),
-              (Tool.settings, _, _) => SettingsPage(
+              (Section.device, _, _) => DevicePage(devices: widget.devices),
+              (Section.settings, _, _) => SettingsPage(
                 models: widget.models,
                 preferences: widget.preferences,
                 demo: widget.playback.demo != null,
@@ -201,42 +212,44 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  /// The tools that make files, with their queue.
+  Widget _rail(List<Section> sections) {
+    final index = sections.indexOf(_section);
+    return NavigationRail(
+      labelType: NavigationRailLabelType.all,
+      scrollable: true,
+      backgroundColor: Colors.transparent,
+      selectedIndex: index < 0 ? null : index,
+      onDestinationSelected: (i) => _select(sections[i]),
+      destinations: [
+        for (final section in sections)
+          NavigationRailDestination(
+            icon: section == Section.tools ? _withJobs(Icon(section.icon)) : Icon(section.icon),
+            label: Text(section.label(L10n.of(context))),
+          ),
+      ],
+    );
+  }
+
+  /// [icon] with the number of jobs that are not finished.
+  Widget _withJobs(Widget icon) => ListenableBuilder(
+    listenable: widget.queue,
+    builder: (context, _) =>
+        Badge.count(count: widget.queue.unfinished, isLabelVisible: widget.queue.unfinished > 0, child: icon),
+  );
+
+  /// The tools with their queue.
   Widget _workshop(L10n l10n, Catalog catalog) => LayoutBuilder(
     builder: (context, constraints) => Column(
       children: [
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: switch (_tool) {
-              Tool.device || Tool.play || Tool.settings => throw StateError('has a page of its own'),
-              Tool.interpolate || Tool.slowMotion => CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: OptionsForm(key: ValueKey(_tool), options: _options[_tool]!),
-                  ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 24)),
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: DropArea(
-                      label: l10n.dropVideos,
-                      button: l10n.chooseFiles,
-                      highlighted: _dragging,
-                      onPick: () => _pick(multiple: true),
-                    ),
-                  ),
-                ],
-              ),
-              Tool.compare => ComparePage(
-                rife: widget.rife,
-                comparison: _comparison,
-                highlighted: _dragging,
-                onPickOriginal: () => _pickFor(_comparison.withOriginal),
-                onPickResult: () => _pickFor(_comparison.withResult),
-                onClose: () => setState(() => _comparison = const Comparison()),
-              ),
-            },
-          ),
+          child: switch (_tool) {
+            null => ToolsPage(
+              devices: widget.devices,
+              target: _drag == null ? null : _toolAt(_drag),
+              onOpen: (tool) => setState(() => _tool = tool),
+            ),
+            final tool => _toolPage(l10n, tool),
+          },
         ),
         ConstrainedBox(
           constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.4),
@@ -249,5 +262,56 @@ class _HomePageState extends State<HomePage> {
         ),
       ],
     ),
+  );
+
+  Widget _toolPage(L10n l10n, Tool tool) => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 24, 0), // the arrow in line with what is below
+        child: Row(
+          spacing: 4,
+          children: [
+            IconButton(
+              tooltip: l10n.back,
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => setState(() => _tool = null),
+            ),
+            Text(tool.label(l10n), style: Theme.of(context).textTheme.titleLarge),
+          ],
+        ),
+      ),
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+          child: switch (tool) {
+            Tool.interpolate || Tool.slowMotion => CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: OptionsForm(key: ValueKey(tool), options: _options[tool]!),
+                ),
+                const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: DropArea(
+                    label: l10n.dropVideos,
+                    button: l10n.chooseFiles,
+                    highlighted: _drag != null,
+                    onPick: () => _pick(multiple: true),
+                  ),
+                ),
+              ],
+            ),
+            Tool.compare => ComparePage(
+              rife: widget.rife,
+              comparison: _comparison,
+              highlighted: _drag != null,
+              onPickOriginal: () => _pickFor(_comparison.withOriginal),
+              onPickResult: () => _pickFor(_comparison.withResult),
+              onClose: () => setState(() => _comparison = const Comparison()),
+            ),
+          },
+        ),
+      ),
+    ],
   );
 }

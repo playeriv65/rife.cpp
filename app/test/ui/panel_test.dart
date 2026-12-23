@@ -98,6 +98,20 @@ void main() {
     expect(find.text('message of ffmpeg_failed'), findsOneWidget);
   });
 
+  testWidgets('the running jobs are counted beside every page', (tester) async {
+    await open(tester);
+    files.next = ['/v/a.mp4', '/v/b.mp4'];
+    await tap(tester, 'Choose files');
+    await tap(tester, 'Settings');
+    expect(find.descendant(of: find.byType(Badge), matching: find.text('2')), findsOneWidget);
+    rife.runs.first.finish('/v/a_60fps.mp4');
+    await settle(tester);
+    expect(find.descendant(of: find.byType(Badge), matching: find.text('1')), findsOneWidget);
+    rife.runs.last.finish('/v/b_60fps.mp4');
+    await settle(tester);
+    expect(find.descendant(of: find.byType(Badge), matching: find.byType(Text)), findsNothing);
+  });
+
   testWidgets('closing the window cancels the running job', (tester) async {
     await open(tester);
     files.next = ['/v/a.mp4', '/v/b.mp4'];
@@ -123,7 +137,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.play_circle_outline));
     await tester.pumpAndSettle();
     expect(find.text('Drop a video here'), findsOneWidget); // playing needs no rife
-    await tester.tap(find.byIcon(Icons.animation));
+    await tester.tap(find.text('Tools'));
     await tester.pumpAndSettle();
     expect(find.text('The program rife is not beside this one.'), findsOneWidget);
   });
@@ -133,11 +147,19 @@ void main() {
       testWidgets('every page fits $size in $language', (tester) async {
         await open(tester, language: language, size: size);
         files.next = ['/v/${'a long name ' * 10}.mp4', '/v/b.mp4'];
+        await tester.ensureVisible(find.byType(FilledButton));
+        await tester.pump();
         await tester.tap(find.byType(FilledButton));
         await tester.pump();
         rife.runs.last.onProgress!((fraction: 0.3, remaining: const Duration(minutes: 3)));
         for (final icon in [Icons.slow_motion_video, Icons.compare]) {
-          await tester.tap(find.byIcon(icon).first);
+          await tester.tap(find.byIcon(Icons.arrow_back));
+          await settle(tester);
+          expect(find.byType(LinearProgressIndicator), findsWidgets); // the queue stays
+          expect(tester.takeException(), isNull);
+          await tester.ensureVisible(find.byIcon(icon));
+          await tester.pump();
+          await tester.tap(find.byIcon(icon));
           await settle(tester);
           if (icon == Icons.compare) {
             final buttons = find.byType(FilledButton);

@@ -92,11 +92,29 @@ abstract class L10n {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('zh')];
 
+  /// No description provided for @tools.
+  ///
+  /// In en, this message translates to:
+  /// **'Tools'**
+  String get tools;
+
+  /// No description provided for @back.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get back;
+
   /// No description provided for @interpolate.
   ///
   /// In en, this message translates to:
-  /// **'Raise fps'**
+  /// **'Frame interpolation'**
   String get interpolate;
+
+  /// No description provided for @interpolateAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'Turns 24 or 30 fps video into 60 fps or more'**
+  String get interpolateAbout;
 
   /// No description provided for @slowMotion.
   ///
@@ -104,11 +122,23 @@ abstract class L10n {
   /// **'Slow motion'**
   String get slowMotion;
 
+  /// No description provided for @slowMotionAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'Slows a video down 2, 4 or 8 times and fills it with new frames'**
+  String get slowMotionAbout;
+
   /// No description provided for @compare.
   ///
   /// In en, this message translates to:
   /// **'Compare'**
   String get compare;
+
+  /// No description provided for @compareAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows a video and its result together, frame by frame'**
+  String get compareAbout;
 
   /// No description provided for @dropVideos.
   ///
@@ -835,6 +865,12 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Measure'**
   String get measure;
+
+  /// No description provided for @notMeasured.
+  ///
+  /// In en, this message translates to:
+  /// **'This device is not measured yet'**
+  String get notMeasured;
 
   /// No description provided for @measureAgain.
   ///

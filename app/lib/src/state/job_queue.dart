@@ -65,6 +65,9 @@ class JobQueue extends ChangeNotifier {
 
   List<Job> get jobs => List.unmodifiable(_jobs);
 
+  /// How many run or wait.
+  int get unfinished => _jobs.where((job) => job.state is Waiting || job.state is Running).length;
+
   void add(Job job) {
     _jobs.add(job);
     _start();

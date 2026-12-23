@@ -110,7 +110,7 @@ class _PanelAppState extends State<PanelApp> {
         queue: _queue,
         playback: _playback,
         devices: _devices,
-        start: widget.video == null ? Tool.device : Tool.play,
+        start: widget.video == null ? Section.tools : Section.player,
         models: _models,
       ),
     ),

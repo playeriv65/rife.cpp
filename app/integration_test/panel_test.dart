@@ -84,14 +84,16 @@ void main() {
     );
     await _pumpUntil(tester, find.byIcon(Icons.animation));
     await tester.tap(find.byIcon(Icons.animation));
-    await tester.pump(); // the page before has a button with the same text
     await _pumpUntil(tester, find.text('选择文件'));
   }
 
   List<String> written() => [for (final file in folder.listSync()) p.basename(file.path)]..sort();
 
-  testWidgets('the program begins with the device and its speed', (tester) async {
+  testWidgets('the tools, the device and the settings', (tester) async {
     await open(tester, await fakeRife());
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pump(const Duration(milliseconds: 300));
+    await _shot(tester, 'tools');
     await tester.tap(find.byIcon(Icons.memory));
     await _pumpUntil(tester, find.text('4K'));
     await _shot(tester, 'device');
@@ -140,7 +142,11 @@ void main() {
     await _pumpUntil(tester, find.textContaining('显存不足'));
     expect(written(), ['clip.mp4', 'clip_60fps.mp4', 'slow.mp4']);
 
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pump(const Duration(milliseconds: 300));
+    await _shot(tester, 'tools_queue');
     await tester.tap(find.text('慢动作'));
+    await tester.pump(const Duration(milliseconds: 300));
     await _shot(tester, 'slow_motion');
     await close(tester);
   });

@@ -10,13 +10,28 @@ class L10nZh extends L10n {
   L10nZh([String locale = 'zh']) : super(locale);
 
   @override
-  String get interpolate => '提高帧率';
+  String get tools => '工具';
+
+  @override
+  String get back => '返回';
+
+  @override
+  String get interpolate => '补帧';
+
+  @override
+  String get interpolateAbout => '把 24、30 帧的视频变成 60 帧或更高';
 
   @override
   String get slowMotion => '慢动作';
 
   @override
+  String get slowMotionAbout => '把视频放慢 2、4、8 倍，补上中间的画面';
+
+  @override
   String get compare => '对比';
+
+  @override
+  String get compareAbout => '原视频和结果放在一起，逐帧比较';
 
   @override
   String get dropVideos => '把视频拖到这里';
@@ -418,6 +433,9 @@ class L10nZh extends L10n {
 
   @override
   String get measure => '测速';
+
+  @override
+  String get notMeasured => '本机还没有测速';
 
   @override
   String get measureAgain => '重新测速';

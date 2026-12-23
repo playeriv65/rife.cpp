@@ -23,11 +23,11 @@ class QueueList extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: queue,
-    builder: (context, _) => ListView.separated(
+    builder: (context, _) => ListView(
       shrinkWrap: true,
-      itemCount: queue.jobs.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
-      itemBuilder: (context, i) => _row(context, queue.jobs[i]),
+      children: [
+        for (final job in queue.jobs) ...[const Divider(height: 1), _row(context, job)],
+      ],
     ),
   );
 

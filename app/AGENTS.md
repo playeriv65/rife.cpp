@@ -1,6 +1,6 @@
 # The panel
 
-RIFE Kit is a set of tools around rife.cpp: the page about this device, tools that make files, a player that shows what is possible in real time, and settings. It is a window for the program `rife`. It has no knowledge of ffmpeg, codecs or models: options, their values and defaults come from `rife actions` and the `*.list` actions (`docs/cli.md`), so a new
+RIFE Kit is a set of tools around rife.cpp: tools (new frames for files, slow motion, comparison), a player that shows what is possible in real time, the page about this device, and settings; everything has to do with making new frames. It is a window for the program `rife`. It has no knowledge of ffmpeg, codecs or models: options, their values and defaults come from `rife actions` and the `*.list` actions (`docs/cli.md`), so a new
 parameter of the program appears here by itself; `lib/src/ui/labels.dart` has its Chinese and English name, and until it has one the program's description is shown.
 
 | folder of `lib/src` | |

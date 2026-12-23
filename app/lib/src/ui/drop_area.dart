@@ -26,6 +26,7 @@ class DropArea extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 16),
         child: Column(
           spacing: 16,
           children: [

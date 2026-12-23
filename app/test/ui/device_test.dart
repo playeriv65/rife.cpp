@@ -45,6 +45,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    if (video == null) {
+      await tester.tap(find.byIcon(Icons.memory));
+      await tester.pumpAndSettle();
+    }
   }
 
   Future<void> tap(WidgetTester tester, String text) async {
@@ -60,7 +64,7 @@ void main() {
     }
   }
 
-  testWidgets('the program begins with the device, and measures it once', (tester) async {
+  testWidgets('the device is measured once', (tester) async {
     await open(tester);
     expect(find.text('AMD Radeon 780M'), findsWidgets);
     expect(find.text('Computes on the matrix units (16x16x16), the fastest way.'), findsOneWidget);
@@ -123,7 +127,7 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 
-  testWidgets('a video that is dropped on the first page plays, and one from the start has the player', (tester) async {
+  testWidgets('a video that is dropped on this page plays, and one from the start has the player', (tester) async {
     await open(tester);
     tester.widget<DropTarget>(find.byType(DropTarget)).onDragDone!(
       DropDoneDetails(files: [DropItemFile('/v/a.mkv')], localPosition: Offset.zero, globalPosition: Offset.zero),

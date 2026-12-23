@@ -10,13 +10,28 @@ class L10nEn extends L10n {
   L10nEn([String locale = 'en']) : super(locale);
 
   @override
-  String get interpolate => 'Raise fps';
+  String get tools => 'Tools';
+
+  @override
+  String get back => 'Back';
+
+  @override
+  String get interpolate => 'Frame interpolation';
+
+  @override
+  String get interpolateAbout => 'Turns 24 or 30 fps video into 60 fps or more';
 
   @override
   String get slowMotion => 'Slow motion';
 
   @override
+  String get slowMotionAbout => 'Slows a video down 2, 4 or 8 times and fills it with new frames';
+
+  @override
   String get compare => 'Compare';
+
+  @override
+  String get compareAbout => 'Shows a video and its result together, frame by frame';
 
   @override
   String get dropVideos => 'Drop videos here';
@@ -418,6 +433,9 @@ class L10nEn extends L10n {
 
   @override
   String get measure => 'Measure';
+
+  @override
+  String get notMeasured => 'This device is not measured yet';
 
   @override
   String get measureAgain => 'Measure again';

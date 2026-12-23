@@ -120,7 +120,7 @@ void main() {
     expect(window.title, 'a film – RIFE Kit');
     expect(window.dark, isTrue);
 
-    await tap(tester, find.text('Slow motion'));
+    await tap(tester, find.text('Tools'));
     expect(window.dark, isFalse);
     expect(window.shownAt, isNull);
     expect(player.paused, isTrue);
