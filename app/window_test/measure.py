@@ -109,6 +109,8 @@ def drag(corner, seconds, speed=600):
     )
     hand.position = at
     time.sleep(0.2)
+    if hasattr(desktop, 'is_ours') and not desktop.is_ours(at):
+        raise RuntimeError('another window is in front')
     hand.press(mouse.Button.left)
     seen, running = [], True
 
@@ -201,6 +203,8 @@ def measure(program, video, seconds, only, rate, out):
             time.sleep(1)
             switch(panel, True)
         if 'drag' in only:
+            if hasattr(desktop, 'place'):
+                desktop.place(desktop.frame())  # full screen may have left it behind others
             for state in ('new frames', 'no new frames', 'paused'):
                 if state != 'new frames':
                     switch(panel, False)

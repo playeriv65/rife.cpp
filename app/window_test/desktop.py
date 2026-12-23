@@ -71,6 +71,7 @@ if WINDOWS:
         return found
 
     def panel():
+        user32.FindWindowW.restype = wintypes.HWND
         return user32.FindWindowW('FLUTTER_RUNNER_WIN32_WINDOW', None)
 
     def inside():
@@ -113,7 +114,16 @@ if WINDOWS:
         return found
 
     def place(box):
-        user32.SetWindowPos(panel(), None, box.x, box.y, box.width, box.height, 0x0004)
+        """In front of all others, which stay as they are"""
+        for order in (-1, -2):  # above everything, and back among the normal ones: on top of them
+            user32.SetWindowPos(
+                panel(), wintypes.HWND(order), box.x, box.y, box.width, box.height, 0x0010
+            )  # not activated
+
+    def is_ours(point):
+        """Whether a click there reaches the panel and no window of somebody else"""
+        user32.WindowFromPoint.restype = user32.GetAncestor.restype = wintypes.HWND
+        return user32.GetAncestor(wintypes.HWND(user32.WindowFromPoint(wintypes.POINT(*point))), 2) == panel()
 
     def drags_contents(on):
         """Whether a dragged window moves itself, and not a frame of lines until the button is released; returns what it was"""

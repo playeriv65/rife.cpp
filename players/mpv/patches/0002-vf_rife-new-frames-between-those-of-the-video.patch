@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: playeriv65 <playeriv65@gmail.com>
-Date: Wed, 23 Dec 2026 08:13:28 -0600
+Date: Wed, 23 Dec 2026 08:58:30 -0600
 Subject: [PATCH 2/3] vf_rife: new frames between those of the video
 
 Computes them with librife (https://github.com/playeriv65/rife.cpp,
@@ -16,8 +16,8 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  meson.options                     |    1 +
  video/filter/rife_frames.h        |   86 ++
  video/filter/rife_frames_memory.c |  148 ++++
- video/filter/vf_rife.c            | 1248 +++++++++++++++++++++++++++++
- 7 files changed, 1496 insertions(+)
+ video/filter/vf_rife.c            | 1250 +++++++++++++++++++++++++++++
+ 7 files changed, 1498 insertions(+)
  create mode 100644 video/filter/rife_frames.h
  create mode 100644 video/filter/rife_frames_memory.c
  create mode 100644 video/filter/vf_rife.c
@@ -328,10 +328,10 @@ index 0000000000..b179ba675e
 +};
 diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
 new file mode 100644
-index 0000000000..c96b04f3cd
+index 0000000000..1de916cada
 --- /dev/null
 +++ b/video/filter/vf_rife.c
-@@ -0,0 +1,1248 @@
+@@ -0,0 +1,1250 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -381,7 +381,6 @@ index 0000000000..c96b04f3cd
 +#define CUT 0.7      // rife_change.cut above it: another scene
 +#define SAME 1.0     // rife_change.brightest below it: the same picture
 +#define GAP 0.5      // seconds without a frame: not a motion
-+#define SHARE 0.7    // of the time between output frames that the GPU may take
 +#define CREDIT 100   // ms: a rest of the GPU makes up for no longer work later
 +#define WORTH 1.08   // times as many frames as before: less is not worth it
 +
@@ -404,6 +403,7 @@ index 0000000000..c96b04f3cd
 +    int max_width;
 +    int max_height;
 +    int gpu_mhz;
++    double share; // of the time between output frames that the GPU may take
 +};
 +
 +struct source {
@@ -1022,7 +1022,7 @@ index 0000000000..c96b04f3cd
 +        p->lib.set_gap(p->r, p->gap = gap);
 +
 +    double step = 1 / p->fps, length = b->pts - a->pts;
-+    double step_ms = 1e3 * SHARE * step / speed;
++    double step_ms = 1e3 * p->opts->share * step / speed;
 +    double frame_ms = step_ms / share_of_new(length, step);
 +    bool motion = length < GAP, compared = false;
 +    int made = 0;
@@ -1565,6 +1565,7 @@ index 0000000000..c96b04f3cd
 +    {"max-width", OPT_INT(max_width), M_RANGE(0, 16384)},
 +    {"max-height", OPT_INT(max_height), M_RANGE(0, 16384)},
 +    {"gpu-mhz", OPT_INT(gpu_mhz), M_RANGE(0, 10000)},
++    {"share", OPT_DOUBLE(share), M_RANGE(0.01, 1)},
 +    {0}
 +};
 +
@@ -1575,6 +1576,7 @@ index 0000000000..c96b04f3cd
 +        .priv_size = sizeof(OPT_BASE_STRUCT),
 +        .priv_defaults = &(const OPT_BASE_STRUCT) {
 +            .library = LIBRARY,
++            .share = 0.7,
 +        },
 +        .options = vf_opts_fields,
 +    },

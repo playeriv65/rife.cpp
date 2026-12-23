@@ -156,16 +156,17 @@ def test_a_wrong_frame_rate_in_the_file_is_measured(play, film):
 
 
 @pytest.mark.parametrize(
-    'source, ms, fits',
+    'source, share, ms, fits',
     [
-        ('24', 19, False),  # 4 of 5 frames are new: 0.7 x 16.7 ms / 0.8 = 14.6 ms for each
-        ('25', 18, False),  # 11 of 12: 12.7 ms
-        ('30', 22, True),  # every other one: 23.3 ms
+        ('24', 0.7, 19, False),  # 4 of 5 frames are new: 0.7 x 16.7 ms / 0.8 = 14.6 ms for each
+        ('25', 0.7, 18, False),  # 11 of 12: 12.7 ms
+        ('30', 0.7, 22, True),  # every other one: 23.3 ms
+        ('24', 0.95, 19, True),  # 19.8 ms
     ],
 )
-def test_a_quality_has_the_time_of_the_frames_that_are_not_new(play, film, monkeypatch, source, ms, fits):
+def test_a_quality_has_the_time_of_the_frames_that_are_not_new(play, film, monkeypatch, source, share, ms, fits):
     monkeypatch.setenv('RIFE_STUB_MS', str(ms))  # of the best quality
-    mpv = play(film(source), display=60)
+    mpv = play(film(source), display=60, share=share)
     assert mpv.until(lambda: int(mpv.said.get('made', 0)) > 60)
     assert (mpv.said['quality'] == 'best') == fits, mpv.said
 
