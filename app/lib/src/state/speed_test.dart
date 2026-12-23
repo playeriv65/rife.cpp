@@ -72,9 +72,14 @@ class SpeedTest extends ChangeNotifier {
     final lines = _sizes.keys.firstWhere((l) => width * height <= l * _sizes[l]!, orElse: () => _sizes.keys.last);
     final times = _results['$lines'] as Json?;
     if (times == null) return null;
-    return {
-      for (final MapEntry(:key, :value) in times.entries) Quality.values.byName(key): Speed.fromJson(value! as Json),
-    };
+    // A better quality is never less work. Where its time is a little shorter, something disturbed the other one
+    final speeds = <Quality, Speed>{};
+    for (final quality in Quality.values) {
+      if (times[quality.name] case final Json time) {
+        speeds[quality] = Speed.fromJson(time).atLeast(speeds.values.lastOrNull);
+      }
+    }
+    return speeds;
   }
 
   /// The best quality that leaves the GPU enough rest at [fps], or null before the test. The test plays 60: at 120 a new

@@ -1,4 +1,4 @@
-# The packages of a release: started by hand, or by a tag, which also makes a draft of the release with them.
+# The packages of a release, started by hand; with `draft` also a draft of the release with them.
 #   rife.cpp-<version>-windows-x64-portable  the program with everything it needs: player, tools, models. Keeps its settings in its own folder
 #   rife.cpp-<version>-windows-x64-setup  the same as an installer
 #   rife.cpp-<version>-linux-x64         the program, tools, models; mpv and ffmpeg are those of the system
@@ -9,9 +9,12 @@
 # The two for Windows contain an mpv under the GPL: docs/windows.md says what publishing them needs.
 name: release
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      draft:
+        description: Make a draft of the release with the packages. Its tag comes into being when a person publishes it
+        type: boolean
+        default: false
 permissions:
   contents: read
 env:
@@ -19,7 +22,7 @@ env:
   GH_TOKEN: ${{ github.token }}
   # Signing by SignPath Foundation, docs/release.md. Until the secret exists the two steps are left out and everything goes on unsigned; also in
   # runs that are not for a release, as a person has to confirm every request
-  SIGNPATH_API_TOKEN: ${{ github.ref_type == 'tag' && secrets.SIGNPATH_API_TOKEN || '' }}
+  SIGNPATH_API_TOKEN: ${{ inputs.draft && secrets.SIGNPATH_API_TOKEN || '' }}
 
 jobs:
   panel:
@@ -199,7 +202,7 @@ jobs:
           path: out/*-setup.exe
 
   draft:
-    if: github.ref_type == 'tag'
+    if: inputs.draft
     needs: [packages, installer]
     runs-on: ubuntu-24.04
     permissions:
@@ -211,4 +214,11 @@ jobs:
           pattern: '{packages,installer}'
           merge-multiple: true
           path: files
-      - run: gh release create "$GITHUB_REF_NAME" files/* --draft --title "rife.cpp ${GITHUB_REF_NAME#v}" --notes-file docs/release_notes.md
+      - name: The draft, in place of an earlier one
+        run: |
+          version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' app/pubspec.yaml)
+          case $(gh release view "v$version" --json isDraft --jq .isDraft 2> /dev/null) in
+            true) gh release delete "v$version" --yes ;;
+            false) echo "v$version is published already: raise the version" >&2; exit 1 ;;
+          esac
+          gh release create "v$version" files/* --draft --target "$GITHUB_SHA" --title "rife.cpp $version" --notes-file docs/release_notes.md

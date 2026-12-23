@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'action.dart';
 
 /// How much of the network makes the new frames, by the names of the program and the plugin, the fastest first.
@@ -30,6 +32,10 @@ class Speed {
       );
 
   Json toJson() => {'gpu_mean_ms': gpuMs, 'gpu_p95_ms': gpuP95Ms, 'cpu_mean_ms': cpuMs};
+
+  Speed atLeast(Speed? other) => other == null
+      ? this
+      : Speed(gpuMs: math.max(gpuMs, other.gpuMs), gpuP95Ms: math.max(gpuP95Ms, other.gpuP95Ms), cpuMs: cpuMs);
 }
 
 /// What making new frames has cost in the last [seconds].

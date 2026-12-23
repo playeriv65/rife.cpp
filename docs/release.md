@@ -10,7 +10,8 @@ What the owner of the repository has to do is marked **you**. Nothing here has b
 
 ## 2. The first release, unsigned
 
-- Set the version in `include/rife.h` and `app/pubspec.yaml`, commit, `git tag v0.1.0`, push the tag. The workflow `release` builds everything, tests both packages on Windows and makes a draft.
+- Set the version in `include/rife.h` and `app/pubspec.yaml`, commit, and start the workflow `release` on GitHub (Actions) with `draft`. It builds everything, tests the packages and makes a draft. Nobody else sees
+  that; the tag comes into being when it is published.
 - **you**: read the draft (Releases) and publish it.
 
 ## 3. Apply to SignPath Foundation
@@ -29,5 +30,5 @@ What the owner of the repository has to do is marked **you**. Nothing here has b
 
 ## 5. Every release after that
 
-Push the tag. The workflow asks SignPath twice, first for the programs and then for the installer made from them; **you** confirm both in SignPath within three hours, or the run fails and can be started again. Then publish
+Start the workflow with `draft`. It asks SignPath twice, first for the programs and then for the installer made from them; **you** confirm both in SignPath within three hours, or the run fails and can be started again. Then publish
 the draft. The portable zip is made from the signed programs. The configurations in `.signpath` follow SignPath's documentation and could not be tried without an account.

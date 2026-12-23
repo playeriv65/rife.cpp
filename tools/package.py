@@ -22,7 +22,7 @@ import player
 ROOT = Path(__file__).resolve().parents[1]
 PAPERS = ['README.md', 'LICENSE', 'NOTICE']
 OURS = ['rife-player.exe', 'rife.exe', 'rifecpp.dll', 'rife.dll']
-PLAYER_MODEL = 'rife-4.25.lite-exits.gguf'
+DEFAULT_MODEL = 'rife-4.25.lite-exits.gguf'
 
 
 def pack(folder, out):
@@ -57,9 +57,10 @@ def build(parts, models, work):
             shutil.rmtree(work / 'panel', ignore_errors=True)
             # One program to start; what it starts itself is in the folders `tools` and `player`
             shutil.copytree(native / 'program', whole / 'tools', dirs_exist_ok=True)
-            shutil.copytree(models, whole / 'tools/models')
+            (whole / 'tools/models').mkdir()
+            shutil.copy(models / DEFAULT_MODEL, whole / 'tools/models')
             if system == 'windows-x64':
-                player.add(whole, native / 'plugin/rifecpp.dll', models / PLAYER_MODEL, Path(downloads))
+                player.add(whole, native / 'plugin/rifecpp.dll', models / DEFAULT_MODEL, Path(downloads))
                 (whole / 'user').mkdir()  # app/lib/src/desktop/folders.dart: all that is written stays in there
                 whole = whole.rename(whole.with_name(f'{whole.name}-portable'))
 
@@ -72,7 +73,8 @@ def build(parts, models, work):
             shutil.copytree(ROOT / 'example', library / 'example')
             shutil.rmtree(native)
             for folder in (plugin, library):
-                shutil.copytree(models, folder / 'models')
+                (folder / 'models').mkdir()
+                shutil.copy(models / DEFAULT_MODEL, folder / 'models')
             for folder in (whole, plugin, library):
                 for paper in PAPERS:
                     shutil.copy(ROOT / paper, folder)
