@@ -32,7 +32,7 @@ class LevelChoice {
     if (known == pairs.end())
       pairs.push_back({a, b, now, ms, 1});
     else
-      known->ms += ms, ++known->frames;
+      known->at = now, known->ms += ms, ++known->frames;  // now: after a pause it may be the only one that is not too old
     while (now - pairs.front().at > kWindow) pairs.pop_front();
   }
 

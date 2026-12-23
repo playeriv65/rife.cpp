@@ -91,6 +91,17 @@ def test_another_program_uses_the_gpu(play):
     assert share(used, 3, 150, 200) > 0.95
 
 
+def test_a_pause_between_the_frames_of_a_pair(core):
+    """Longer than times are kept: a player was paused, and goes on with the second new frame between the same two"""
+    choice = core.choice_new((c.c_double * 2)(5, 10), 2)
+    for pair in range(30):
+        core.choice_add(choice, 0, pair, 5, pair / 24)
+    for pause in (0, 60, 120):
+        core.choice_add(choice, 0, 29, 5, 2 + pause)
+        assert core.choice_pick(choice, BUDGET, 1, 2 + pause) in (0, 1)
+    core.choice_delete(choice)
+
+
 def test_limits(play):
     assert share(play(Gpu([1, 2, 3, 4, 5]), 60, best=2), 2) == 1
     assert share(play(Gpu([40, 50, 60, 70, 80]), 60), 0) == 1

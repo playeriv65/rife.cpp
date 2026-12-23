@@ -82,17 +82,22 @@ mpv --vf=vapoursynth=script.vpy video.mkv
 
 For [mpv-lazy](https://github.com/hooke007/mpv_PlayKit) there is a script that chooses the rate by the display: [players/mpv-lazy](players/mpv-lazy). All arguments: [vapoursynth/README.md](vapoursynth/README.md).
 
-**Files.** Needs ffmpeg. All actions: [docs/cli.md](docs/cli.md).
+**Files.** The program `rife` takes the arguments of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan) and can stand in its place; videos work too, with ffmpeg. All of it: [docs/cli.md](docs/cli.md).
 
 ```
-rife video.interpolate input=clip.mp4 fps=60
+rife -i clip.mp4 -o out.mp4 -r 60      a video
+rife -i frames/ -o out/                a folder of png, jpg or webp files
 ```
 
-**In a program.** [include/rife.h](include/rife.h) is the whole C interface: open a model for one kind of video, ask for the frame at any time between any two frames.
+**In a program.** Three ways, each with a package of its own per release:
+
+- C: [include/rife.h](include/rife.h) is the whole interface; CMake finds the library as `rife::rife`, pkg-config as `rife`. [An example](example)
+- Python: `rife.Interpolator()(first, second)` takes and returns numpy arrays, without PyTorch or CUDA. [python](python)
+- ComfyUI: a node that gives a video more frames. [comfyui](comfyui)
 
 ## Build
 
-CMake 3.20 and a C++17 compiler. The compiler for the kernels and the Vulkan headers are downloaded and checked by their hashes.
+CMake 3.21 and a C++17 compiler. The compiler for the kernels and the Vulkan headers are downloaded and checked by their hashes.
 
 ```
 cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<folder of VapourSynth4.h>

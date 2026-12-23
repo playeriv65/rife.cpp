@@ -76,6 +76,7 @@ class Player:
             for line in self.answers:
                 answer = json.loads(line)
                 if 'error' in answer:
+                    assert command[0] == 'get_property' or answer['error'] == 'success', (command, answer)
                     return answer.get('data')
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -148,6 +149,20 @@ def test_a_slow_gpu_gets_the_fast_level(clips, small_model, tmp_path, monkeypatc
     seen = player.watch()
     assert set(re.findall(r'level (\d)', player.log.read_text())) == {'0'}
     assert seen[-1][2:4] == [0, 0]
+
+
+def test_goes_on_after_a_pause(clips, small_model, tmp_path):
+    """Longer than the engine keeps times, between any two frames"""
+    player = play(clips / 'film.mkv', small_model, tmp_path, {}, '--loop-file=inf')
+    time.sleep(1)
+    for i in range(3):
+        player.command('set_property', 'pause', True)
+        time.sleep(3.5)
+        player.command('set_property', 'pause', False)
+        time.sleep(0.5 + 0.11 * i)
+        assert player.command('get_property', 'time-pos') is not None, player.process.communicate()[0]
+    player.command('quit')
+    player.process.communicate()
 
 
 def test_options_from_the_program_that_starts_mpv(clips, small_model, tmp_path):
