@@ -1,51 +1,60 @@
 # rife.cpp
 
-New frames between the frames of a video, computed by the neural network [RIFE](https://github.com/hzwer/Practical-RIFE) on any GPU with Vulkan. A small C++ library without dependencies, made for playback: a
-plugin for VapourSynth, so that mpv plays 24 fps films with 60 frames per second; and a program with a panel for whole files.
+[中文](README.zh.md)
 
-**State: in development, no release yet.** Everything works on Linux with NVIDIA; Windows and AMD come next.
+Video frame interpolation in real time: films with 24 or 30 frames per second play with 60, on any GPU with Vulkan, the one inside a laptop's processor included. The new frames come from the neural network
+[RIFE](https://github.com/hzwer/Practical-RIFE). rife.cpp is a C++ library without dependencies, a plugin for mpv and other players with VapourSynth, and a command line program.
 
-Needed: a GPU and driver with Vulkan 1.3 and 16-bit floating point. Fastest where the driver has matrix units (`VK_KHR_cooperative_matrix`): NVIDIA from RTX 20 on, AMD from Radeon RX 7000 and 780M on. Other
-GPUs, Intel's among them, use kernels in plain arithmetic, 1.4 to 2 times slower. `rife device.list` says which.
+![A new frame between two frames of a film, made in three ways, and the real one](docs/images/comparison.jpg)
 
-## What is different
+*The frame between two frames of a film at 30 fps. "rife.cpp" is the level `high`. Film: Chimera, Netflix Open Content, CC BY 4.0.*
 
-- One file for all resolutions: no engine to build for every video size, no Python, no CUDA or TensorRT. A model is 11 MB.
-- The player's own picture goes in and comes out: YUV 4:2:0, 4:2:2, 4:4:4 or RGB, 8 to 16 bit. No conversion filters around it.
-- Any factor and any target rate. The durations of the source frames are followed exactly, so videos with a variable frame rate stay in time with their sound.
-- Cuts are found and not interpolated; repeated frames cost nothing.
-- 4K: the network looks at a smaller picture while the output is still sampled from the 4K frames. That is faster and looks the same.
-- Seeking does not load the network again.
+**In development.** There is no release yet; interfaces and model files still change.
 
-## Picture and sound
+## Speed
 
-| what makes them drift apart elsewhere | here |
+Milliseconds for one new frame at 1920 x 1080. At 60 fps there are 16.7 ms for each frame.
+
+| level | Radeon 780M (laptop, integrated) | Quadro RTX 6000 (2018) |
+|---|---:|---:|
+| `fastest` | 2.7 | 0.7 |
+| `fast` | 3.2 | 0.7 |
+| `balanced` | 4.7 | 1.0 |
+| `high` | 9.1 | 1.8 |
+| `best` | 17.8 | 3.4 |
+
+From 24 to 60 fps two new frames share one run of the network: on the 780M both together take 3.5 ms (`fastest`) to 10.5 ms (`high`), of 41.7 between two frames of the film. A phone with a Snapdragon 8 Elite
+Gen 5 plays a 1080p film that way at `high` with 2.1 W for the whole phone, screen included ([docs/android.md](docs/android.md)).
+
+The levels, with scores of their pictures: [docs/levels.md](docs/levels.md).
+
+## What it does
+
+- **One model file of 11 MB for every video size.** No engine to build for each resolution, no Python, no CUDA, no TensorRT.
+- **Stays in time with the sound.** Every new frame belongs to a time and the lengths of the source frames are followed one by one, so videos with a variable frame rate do not drift.
+- **Any factor, any target rate.**
+- **Takes the player's picture as it is**: YUV 4:2:0, 4:2:2, 4:4:4 or RGB, 8 to 16 bit.
+- **Cuts are not interpolated**, repeated frames cost nothing, seeking does not load the network again.
+- **Keeps up.** When the GPU is too slow for a level, the plugin takes a faster one and the picture does not wait.
+
+## Where it runs
+
+Needed: Vulkan 1.3 with 16-bit floating point. It is fastest where the driver has matrix units (`VK_KHR_cooperative_matrix`): NVIDIA from RTX 20 on, AMD from Radeon RX 7000 and 780M on. Other GPUs use plain
+arithmetic, 1.4 to 2 times slower. `rife device.list` says which way yours takes.
+
+| | |
 |---|---|
-| frames are counted, and the rate of the file is wrong or changes | every new frame belongs to a time; the lengths of the source frames are followed one by one |
-| mpv hands lengths over in microseconds, rounded: 58 ms in two hours of film | the exact length is restored, and sums are made of integers |
-| a seek starts the script anew | times start from the first frame after the seek; the network stays loaded |
-| the GPU is too slow | a faster level, then fewer new frames; the picture never waits for them |
-| files: streams that do not start together | their distance is kept, to half a new frame; the sound is copied |
+| Linux, NVIDIA | tested |
+| Windows, AMD | tested on a Radeon 780M |
+| Android, Snapdragon | tested on one phone, as a library |
+| Windows, NVIDIA; Intel; other phones | should work, not tested yet |
+| macOS | planned |
 
-Measured with a stand-in for the network in a real mpv: no change of the difference between picture and time from the first to the last minute, none after 100 seeks and pauses, less than 1 ms between picture and sound.
+If you try it on something else, [tell us how it went](https://github.com/playeriv65/rife.cpp/issues/new/choose).
 
-## Models
+## Use
 
-| name | |
-|---|---|
-| `4.25.lite-exits` | the default: fine-tuned from the official weights of Practical-RIFE 4.25.lite (MIT) so that the network can also stop early |
-| `nightly` | our own network, trained from scratch, in its current state. **It is unfinished, still in training, and changes without notice.** `description` in the file names its date, scores and weak points; at the moment large motion in 4K is its weakest |
-
-Both have several speeds. The plugin can choose one per frame to keep up with playback, the program offers them as `fastest`, `fast`, `balanced`, `high` and
-`best`. The faster ones show the network a smaller picture and stop it earlier ([docs/levels.md](docs/levels.md), with scores); the output is always sampled from the full frames, with a cubic B-spline (the original uses a bilinear filter, which is softer), and the
-motion is corrected on the full frames before that. The networks see the luma of the video only and move the
-colours along with it.
-
-Pictures are therefore not identical to those of Practical-RIFE. `tools/convert.py` makes a model file from a `flownet.pkl` of RIFE 4.25 or 4.25.lite if you want its own weights.
-
-## mpv
-
-Needs an mpv with [VapourSynth](https://www.vapoursynth.com). Put `rifecpp.dll` / `rifecpp.so` and the folder `models` into VapourSynth's plugin folder, then in a script:
+**mpv.** Needs an mpv with [VapourSynth](https://www.vapoursynth.com). Put `rifecpp.dll` or `rifecpp.so` and the folder `models` into VapourSynth's plugin folder and write a script:
 
 ```python
 from vapoursynth import core
@@ -53,23 +62,43 @@ from vapoursynth import core
 core.rifecpp.RIFE(video_in, factor_num=2).set_output()
 ```
 
-and `mpv --vf=vapoursynth=script.vpy video.mkv`. A script that chooses the rate by the display, for mpv-lazy: [players/mpv-lazy](players/mpv-lazy). All arguments: [vapoursynth/README.md](vapoursynth/README.md).
+```
+mpv --vf=vapoursynth=script.vpy video.mkv
+```
+
+For [mpv-lazy](https://github.com/hooke007/mpv_PlayKit) there is a script that chooses the rate by the display: [players/mpv-lazy](players/mpv-lazy). All arguments: [vapoursynth/README.md](vapoursynth/README.md).
+
+**Files.** Needs ffmpeg.
+
+```
+rife video.interpolate input=clip.mp4 fps=60
+```
+
+Every action and its parameters: [docs/cli.md](docs/cli.md).
+
+**In a program.** [include/rife.h](include/rife.h) is the whole C interface: open a model for one kind of video, ask for the frame at any time between any two frames.
 
 ## Build
 
-CMake 3.20 and a C++17 compiler. The compiler for the kernels (Slang) and the Vulkan headers are downloaded, checked by their hashes.
+CMake 3.20 and a C++17 compiler. The compiler for the kernels and the Vulkan headers are downloaded and checked by their hashes.
 
 ```
 cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<folder of VapourSynth4.h>
 cmake --build build --config Release --parallel 8
 ```
 
-How the kernels work and what they cost: [docs/vulkan.md](docs/vulkan.md); measuring programs: [bench](bench).
+The model files are in the release [models-20261222](https://github.com/playeriv65/rife.cpp/releases/tag/models-20261222); they belong into `models/`. How the kernels work: [docs/vulkan.md](docs/vulkan.md).
 
-## C interface
+## Models
 
-[include/rife.h](include/rife.h): open a model for one kind of video, ask for the frame at any time between any two frames.
+| name | |
+|---|---|
+| `4.25.lite-exits` | the default, fine-tuned from the weights of Practical-RIFE 4.25.lite so that the network can also stop early |
+| `nightly` | our own network, trained from scratch and still in training. It changes without notice; large motion is its weak point |
+
+Pictures are not identical to those of Practical-RIFE: the network sees the brightness only and moves the colours along, frames are sampled with a cubic B-spline, which is sharper than the original's bilinear
+filter, and the motion is corrected on the full frames. `tools/convert.py` makes a model file from a `flownet.pkl` of RIFE 4.25 or 4.25.lite.
 
 ## License
 
-Apache-2.0. The weights `4.25.lite-exits` are MIT, from weights with copyright by hzwer ([NOTICE](NOTICE)).
+Apache-2.0. The weights `4.25.lite-exits` are MIT, from weights with copyright by hzwer. Parts and ideas of others: [NOTICE](NOTICE).
