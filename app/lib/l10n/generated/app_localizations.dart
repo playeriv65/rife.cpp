@@ -841,6 +841,300 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Downloads need the program curl.'**
   String get errorCurlMissing;
+
+  /// No description provided for @thisDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'This device'**
+  String get thisDevice;
+
+  /// No description provided for @player.
+  ///
+  /// In en, this message translates to:
+  /// **'Player'**
+  String get player;
+
+  /// No description provided for @settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settings;
+
+  /// No description provided for @language.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get language;
+
+  /// No description provided for @runsHere.
+  ///
+  /// In en, this message translates to:
+  /// **'RIFE runs here'**
+  String get runsHere;
+
+  /// No description provided for @cannotRun.
+  ///
+  /// In en, this message translates to:
+  /// **'RIFE cannot run here: {reason}'**
+  String cannotRun(String reason);
+
+  /// No description provided for @recommendedLevels.
+  ///
+  /// In en, this message translates to:
+  /// **'Recommended: {hd} at 1080p, {uhd} at 4K'**
+  String recommendedLevels(String hd, String uhd);
+
+  /// No description provided for @measuring.
+  ///
+  /// In en, this message translates to:
+  /// **'Measuring, about 20 seconds'**
+  String get measuring;
+
+  /// No description provided for @measure.
+  ///
+  /// In en, this message translates to:
+  /// **'Measure'**
+  String get measure;
+
+  /// No description provided for @measureAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Measure again'**
+  String get measureAgain;
+
+  /// No description provided for @busyWhenMeasured.
+  ///
+  /// In en, this message translates to:
+  /// **'The computer was busy while it was measured.'**
+  String get busyWhenMeasured;
+
+  /// No description provided for @copyForIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy as text'**
+  String get copyForIssue;
+
+  /// No description provided for @copied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get copied;
+
+  /// No description provided for @meanMs.
+  ///
+  /// In en, this message translates to:
+  /// **'Mean ms'**
+  String get meanMs;
+
+  /// No description provided for @newFramesPerSecond.
+  ///
+  /// In en, this message translates to:
+  /// **'New fps'**
+  String get newFramesPerSecond;
+
+  /// No description provided for @yes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get yes;
+
+  /// No description provided for @no.
+  ///
+  /// In en, this message translates to:
+  /// **'No'**
+  String get no;
+
+  /// No description provided for @basicRates.
+  ///
+  /// In en, this message translates to:
+  /// **'Measured'**
+  String get basicRates;
+
+  /// No description provided for @memoryRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory, read'**
+  String get memoryRead;
+
+  /// No description provided for @memoryWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory, write'**
+  String get memoryWrite;
+
+  /// No description provided for @memoryCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory, copy'**
+  String get memoryCopy;
+
+  /// No description provided for @arithmetic.
+  ///
+  /// In en, this message translates to:
+  /// **'Arithmetic, {type}'**
+  String arithmetic(String type);
+
+  /// No description provided for @matrixArithmetic.
+  ///
+  /// In en, this message translates to:
+  /// **'Matrix units, {type}'**
+  String matrixArithmetic(String type);
+
+  /// No description provided for @imageSamples.
+  ///
+  /// In en, this message translates to:
+  /// **'Image samples'**
+  String get imageSamples;
+
+  /// No description provided for @kind.
+  ///
+  /// In en, this message translates to:
+  /// **'Kind'**
+  String get kind;
+
+  /// No description provided for @memory.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory'**
+  String get memory;
+
+  /// No description provided for @shared.
+  ///
+  /// In en, this message translates to:
+  /// **', shared'**
+  String get shared;
+
+  /// No description provided for @driver.
+  ///
+  /// In en, this message translates to:
+  /// **'Driver'**
+  String get driver;
+
+  /// No description provided for @discrete.
+  ///
+  /// In en, this message translates to:
+  /// **'Graphics card'**
+  String get discrete;
+
+  /// No description provided for @integrated.
+  ///
+  /// In en, this message translates to:
+  /// **'In the processor'**
+  String get integrated;
+
+  /// No description provided for @virtualGpu.
+  ///
+  /// In en, this message translates to:
+  /// **'Virtual'**
+  String get virtualGpu;
+
+  /// No description provided for @cpuKind.
+  ///
+  /// In en, this message translates to:
+  /// **'Processor, no GPU'**
+  String get cpuKind;
+
+  /// No description provided for @whatIsUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'What the engine uses'**
+  String get whatIsUsed;
+
+  /// No description provided for @pathMatrix.
+  ///
+  /// In en, this message translates to:
+  /// **'Computes on the matrix units ({shape}), the fastest way.'**
+  String pathMatrix(String shape);
+
+  /// No description provided for @pathPlainUnused.
+  ///
+  /// In en, this message translates to:
+  /// **'Computes in plain arithmetic, 1.4 to 2 times slower. The engine cannot use these matrix units yet.'**
+  String get pathPlainUnused;
+
+  /// No description provided for @pathPlain.
+  ///
+  /// In en, this message translates to:
+  /// **'Computes in plain arithmetic, 1.4 to 2 times slower than with matrix units.'**
+  String get pathPlain;
+
+  /// No description provided for @featureFp16.
+  ///
+  /// In en, this message translates to:
+  /// **'16-bit arithmetic'**
+  String get featureFp16;
+
+  /// No description provided for @featureMatrix.
+  ///
+  /// In en, this message translates to:
+  /// **'Matrix units'**
+  String get featureMatrix;
+
+  /// No description provided for @featureMatrixInt8.
+  ///
+  /// In en, this message translates to:
+  /// **'8-bit matrix units'**
+  String get featureMatrixInt8;
+
+  /// No description provided for @featureCubic.
+  ///
+  /// In en, this message translates to:
+  /// **'Cubic sampler'**
+  String get featureCubic;
+
+  /// No description provided for @featureOnChip.
+  ///
+  /// In en, this message translates to:
+  /// **'On-chip memory'**
+  String get featureOnChip;
+
+  /// No description provided for @featureSubgroups.
+  ///
+  /// In en, this message translates to:
+  /// **'SIMD width'**
+  String get featureSubgroups;
+
+  /// No description provided for @featureTimestamps.
+  ///
+  /// In en, this message translates to:
+  /// **'GPU timer'**
+  String get featureTimestamps;
+
+  /// No description provided for @featureDsp.
+  ///
+  /// In en, this message translates to:
+  /// **'DSP with matrix units'**
+  String get featureDsp;
+
+  /// No description provided for @useYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Used'**
+  String get useYes;
+
+  /// No description provided for @useOnRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional'**
+  String get useOnRequest;
+
+  /// No description provided for @useNo.
+  ///
+  /// In en, this message translates to:
+  /// **'Not used'**
+  String get useNo;
+
+  /// No description provided for @useMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing'**
+  String get useMissing;
+
+  /// No description provided for @useAbsent.
+  ///
+  /// In en, this message translates to:
+  /// **'Not present'**
+  String get useAbsent;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

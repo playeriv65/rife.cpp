@@ -1,0 +1,73 @@
+import 'package:flutter/foundation.dart';
+
+import '../model/action.dart';
+import '../model/device.dart';
+import '../ports/rife.dart';
+import 'models.dart';
+import 'preferences.dart';
+import 'speed_test.dart';
+
+/// The GPUs of this computer, what they have and how fast they are.
+class Devices extends ChangeNotifier {
+  final Rife _rife;
+  final Preferences _preferences;
+  final Models _models;
+
+  /// That of the first GPU, which the tools and the player use.
+  final SpeedTest speedTest;
+  final Map<Device, SpeedTest> _others = {};
+
+  Devices(this._rife, this._preferences, this._models) : speedTest = SpeedTest(_rife, _preferences, _models) {
+    _load();
+  }
+
+  /// The best one first.
+  List<Device> get all => _all;
+  List<Device> _all = const [];
+
+  /// Why there is none.
+  RifeException? get failure => _failure;
+  RifeException? _failure;
+
+  /// The one that is looked at.
+  Device? get chosen => _chosen;
+  Device? _chosen;
+  set chosen(Device? device) {
+    _chosen = device;
+    notifyListeners();
+  }
+
+  SpeedTest testOf(Device device) => device == _all.first
+      ? speedTest
+      : _others.putIfAbsent(device, () => SpeedTest(_rife, _preferences, _models, device: device.id));
+
+  /// Ends the tests of the GPUs that the player does not use; it ends the other one itself.
+  void endOthers() {
+    for (final test in _others.values) {
+      test.end();
+    }
+  }
+
+  Future<void> _load() async {
+    try {
+      final items = ((await _rife.run('device.list', const {}))['items']! as List).cast<Json>();
+      _all = [
+        for (final item in items)
+          Device.fromJson(await _rife.run('device.describe', {'device': item['id']! as String})),
+      ];
+      _chosen = _all.firstOrNull;
+      if (_all.isEmpty) _failure = const RifeException('no_device', '');
+    } on RifeException catch (e) {
+      _failure = e;
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    for (final test in [speedTest, ..._others.values]) {
+      test.dispose();
+    }
+    super.dispose();
+  }
+}

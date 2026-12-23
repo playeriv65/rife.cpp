@@ -1,17 +1,19 @@
 # The panel
 
-A window for the program `rife`. It has no knowledge of ffmpeg, codecs or models: options, their values and defaults come from `rife actions` and the `*.list` actions (`docs/cli.md`), so a new
+RIFE Kit is a set of tools around rife.cpp: the page about this device, tools that make files, a player that shows what is possible in real time, and settings. It is a window for the program `rife`. It has no knowledge of ffmpeg, codecs or models: options, their values and defaults come from `rife actions` and the `*.list` actions (`docs/cli.md`), so a new
 parameter of the program appears here by itself; `lib/src/ui/labels.dart` has its Chinese and English name, and until it has one the program's description is shown.
 
 | folder of `lib/src` | |
 |---|---|
 | `model` | plain data |
 | `ports` | what the platform has to bring: `Rife` runs actions, `Files` chooses and shows files, `Player` plays a video in a `AppWindow` of our window, `Store` keeps settings |
-| `state` | catalog, chosen options, queue, pictures to show, playback, speed test; `ChangeNotifier`, no widgets |
+| `state` | devices, catalog, chosen options, queue, pictures to show, playback, speed test; `ChangeNotifier`, no widgets |
 | `ui` | widgets |
 | `desktop` | the ports with processes and dialogs; the only place for `dart:io`. `Folders` says where everything is and where it may write |
 
-`test/architecture/layer_boundaries_test.dart` keeps the direction. A web page needs two other adapters and a `main.dart`, nothing else (compiled once on 2026-12-22).
+`test/architecture/layer_boundaries_test.dart` keeps the direction. The page "This device" (`ui/device_page.dart`) shall also become a web page: the same test holds that nothing it
+imports needs the desktop, only `Rife` with `device.list`, `device.describe`, `device.rates` and `device.benchmark`. To look at it in a browser, in a copy of this folder: `flutter create --platforms web . &&
+flutter build web -t test/support/device_page_alone.dart`.
 
 ```
 flutter test                                                            # with stand-ins, no ffmpeg needed
@@ -24,7 +26,7 @@ uv run icon/make.py                                                     # the ic
 ```
 
 - Built with Flutter 3.47.7; on Linux the headers of GTK 3 are needed. On a shared server set `CUDA_VISIBLE_DEVICES=`: `codec.list` tries NVENC on a GPU.
-- People who watch films get RIFE Kit: `RIFE-Kit.exe`, on Linux `rife-kit`. What is for developers is called rife.cpp, and the command line program `rife`. The version is that of `CMakeLists.txt` (`test/version_test.dart`).
+- People who do not program get RIFE Kit: `RIFE-Kit.exe`, on Linux `rife-kit`. What is for developers is called rife.cpp, and the command line program `rife`. The version is that of `CMakeLists.txt` (`test/version_test.dart`).
 - To run the program itself under xvfb on a server without a session bus, set `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent`: GTK waits 25 s for the session bus there before it opens a window.
 - `test/support/fake_rife.dart` follows the contract; change both together.
 - `test/support/playback_bench.dart` lets things happen to the playback by name (opened, late, jump, pause, minutes pass) without a player or waiting: the place for a new case about its states.
@@ -45,8 +47,8 @@ state: the panel shows what mpv reports and keeps none of its own, so keys, cont
 - Linux needs X11 (or XWayland) and mpv 0.40 or newer with Lua; an mpv without X11, like that of conda-forge, opens no window.
 - New frames (`desktop/new_frames.dart`): our mpv (`players/mpv`) has the filter `rife`, which takes commands and says how it does as metadata. An mpv of the system on Linux uses the filter `vapoursynth`
   with the script of mpv-lazy (`players/mpv-lazy`) and two files. Without VapourSynth, plugin or GPU the video plays as it is and the panel says why; mpv tells that only in its log (`user_filter_wrapper`, `vf`).
-- `Models` (page "Models") asks `model.list` for the models and their files, and GitHub only when the page is opened. The chosen one goes to the player with `Player.smooth`.
-- `SpeedTest` runs `device.benchmark` for 1080p and 4K while nothing plays, once per GPU, driver, model and version. It recommends the best quality whose P95 stays below 60% of the time; before the test
+- `Models` (page "Settings") asks `model.list` for the models and their files, and GitHub only when the page is opened. The chosen one goes to the player with `Player.smooth`.
+- `SpeedTest` runs `device.rates`, and `device.benchmark` for 1080p and 4K, while nothing plays, once per GPU, driver, model and version. It recommends the best quality whose P95 stays below 60% of the time; before the test
   playback begins fast and rises (`QualityLimit.climbing`).
 - Settings of the panel: `panel.json` in `%APPDATA%/rife.cpp`, on Linux in `~/.config/rife.cpp`, and in the folder `user` beside the program where there is one (portable).
 - `rife` is expected in `tools`, mpv in `player`: a person sees one program. Packages for Windows: `docs/windows.md`.

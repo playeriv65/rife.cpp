@@ -421,4 +421,162 @@ class L10nEn extends L10n {
 
   @override
   String get errorCurlMissing => 'Downloads need the program curl.';
+
+  @override
+  String get thisDevice => 'This device';
+
+  @override
+  String get player => 'Player';
+
+  @override
+  String get settings => 'Settings';
+
+  @override
+  String get language => 'Language';
+
+  @override
+  String get runsHere => 'RIFE runs here';
+
+  @override
+  String cannotRun(String reason) {
+    return 'RIFE cannot run here: $reason';
+  }
+
+  @override
+  String recommendedLevels(String hd, String uhd) {
+    return 'Recommended: $hd at 1080p, $uhd at 4K';
+  }
+
+  @override
+  String get measuring => 'Measuring, about 20 seconds';
+
+  @override
+  String get measure => 'Measure';
+
+  @override
+  String get measureAgain => 'Measure again';
+
+  @override
+  String get busyWhenMeasured => 'The computer was busy while it was measured.';
+
+  @override
+  String get copyForIssue => 'Copy as text';
+
+  @override
+  String get copied => 'Copied';
+
+  @override
+  String get meanMs => 'Mean ms';
+
+  @override
+  String get newFramesPerSecond => 'New fps';
+
+  @override
+  String get yes => 'Yes';
+
+  @override
+  String get no => 'No';
+
+  @override
+  String get basicRates => 'Measured';
+
+  @override
+  String get memoryRead => 'Memory, read';
+
+  @override
+  String get memoryWrite => 'Memory, write';
+
+  @override
+  String get memoryCopy => 'Memory, copy';
+
+  @override
+  String arithmetic(String type) {
+    return 'Arithmetic, $type';
+  }
+
+  @override
+  String matrixArithmetic(String type) {
+    return 'Matrix units, $type';
+  }
+
+  @override
+  String get imageSamples => 'Image samples';
+
+  @override
+  String get kind => 'Kind';
+
+  @override
+  String get memory => 'Memory';
+
+  @override
+  String get shared => ', shared';
+
+  @override
+  String get driver => 'Driver';
+
+  @override
+  String get discrete => 'Graphics card';
+
+  @override
+  String get integrated => 'In the processor';
+
+  @override
+  String get virtualGpu => 'Virtual';
+
+  @override
+  String get cpuKind => 'Processor, no GPU';
+
+  @override
+  String get whatIsUsed => 'What the engine uses';
+
+  @override
+  String pathMatrix(String shape) {
+    return 'Computes on the matrix units ($shape), the fastest way.';
+  }
+
+  @override
+  String get pathPlainUnused =>
+      'Computes in plain arithmetic, 1.4 to 2 times slower. The engine cannot use these matrix units yet.';
+
+  @override
+  String get pathPlain => 'Computes in plain arithmetic, 1.4 to 2 times slower than with matrix units.';
+
+  @override
+  String get featureFp16 => '16-bit arithmetic';
+
+  @override
+  String get featureMatrix => 'Matrix units';
+
+  @override
+  String get featureMatrixInt8 => '8-bit matrix units';
+
+  @override
+  String get featureCubic => 'Cubic sampler';
+
+  @override
+  String get featureOnChip => 'On-chip memory';
+
+  @override
+  String get featureSubgroups => 'SIMD width';
+
+  @override
+  String get featureTimestamps => 'GPU timer';
+
+  @override
+  String get featureDsp => 'DSP with matrix units';
+
+  @override
+  String get useYes => 'Used';
+
+  @override
+  String get useOnRequest => 'Optional';
+
+  @override
+  String get useNo => 'Not used';
+
+  @override
+  String get useMissing => 'Missing';
+
+  @override
+  String get useAbsent => 'Not present';
 }

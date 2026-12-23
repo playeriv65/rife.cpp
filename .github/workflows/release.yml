@@ -1,6 +1,6 @@
 # The packages of a release, started by hand; with `draft` also a draft of the release with them.
-# For people who watch films:
-#   RIFE-Kit-<version>-windows-x64-setup     player, mpv, engine, model and demo, as an installer
+# For people who do not program:
+#   RIFE-Kit-<version>-windows-x64-setup     the tools with mpv, engine, model and demo, as an installer
 #   RIFE-Kit-<version>-windows-x64-portable  the same as a folder that keeps its settings
 #   RIFE-Kit-<version>-linux-x64             the same without mpv and ffmpeg, which are those of the system
 # For people who build software:

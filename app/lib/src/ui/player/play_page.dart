@@ -5,7 +5,6 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../model/smoothing.dart';
 import '../../ports/player.dart';
 import '../../state/playback.dart';
-import '../../state/preferences.dart';
 import '../labels.dart';
 import 'play_bar.dart';
 import 'smoothing_panel.dart';
@@ -16,18 +15,11 @@ import 'welcome.dart';
 /// frames.
 class PlayPage extends StatefulWidget {
   final Playback playback;
-  final Preferences preferences;
 
   /// Whether a file is being dragged over the window.
   final bool highlighted;
   final VoidCallback onPick;
-  const PlayPage({
-    super.key,
-    required this.playback,
-    required this.preferences,
-    required this.highlighted,
-    required this.onPick,
-  });
+  const PlayPage({super.key, required this.playback, required this.highlighted, required this.onPick});
 
   @override
   State<PlayPage> createState() => _PlayPageState();
@@ -82,12 +74,7 @@ class _PlayPageState extends State<PlayPage> {
     listenable: _playback,
     builder: (context, _) {
       if (_playback.status.address == null && _playback.error == null) {
-        return Welcome(
-          playback: _playback,
-          preferences: widget.preferences,
-          highlighted: widget.highlighted,
-          onPick: widget.onPick,
-        );
+        return Welcome(playback: _playback, highlighted: widget.highlighted, onPick: widget.onPick);
       }
       final alone = _playback.status.fullScreen;
       return Column(

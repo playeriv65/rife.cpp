@@ -93,6 +93,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    if (video == null) {
+      await tester.tap(find.byIcon(Icons.play_circle_outline));
+      await tester.pumpAndSettle();
+    }
   }
 
   Future<void> report(WidgetTester tester, PlayerStatus status) async {
@@ -124,7 +128,9 @@ void main() {
 
   testWidgets('the language can be another one than that of the system', (tester) async {
     await open(tester);
+    await tap(tester, find.text('Settings'));
     await tap(tester, find.text('中文'));
+    await tap(tester, find.text('播放器'));
     expect(find.text('打开文件'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await open(tester, video: _film);
@@ -223,6 +229,9 @@ void main() {
 
   testWidgets('says what it is made of, and whose film the demo is', (tester) async {
     await open(tester, demo: _film);
+    await tap(tester, find.text('Settings'));
+    await tester.drag(find.byType(ListView), const Offset(0, -2000));
+    await tester.pumpAndSettle();
     await tap(tester, find.text('About'));
     expect(find.text('RIFE Kit'), findsOneWidget);
     expect(find.textContaining('(CC) Blender Foundation | mango.blender.org'), findsOneWidget);
@@ -417,7 +426,7 @@ void main() {
   });
 
   group('the models', () {
-    Future<void> show(WidgetTester tester) => tap(tester, find.text('Models'));
+    Future<void> show(WidgetTester tester) => tap(tester, find.text('Settings'));
     Finder button(String model, String text) => find.descendant(
       of: find.ancestor(of: find.text(model), matching: find.byType(Card)),
       matching: find.text(text),
@@ -501,7 +510,7 @@ void main() {
       await tester.pumpAndSettle();
       expect((store.values['speed']! as Json).keys.last, 'a AMD 26.10.1 nightly 2026-12-22 0.1.0');
 
-      await tap(tester, find.text('Play'));
+      await tap(tester, find.text('Player'));
       files.next = [_film];
       await tap(tester, find.text('Open file'));
       await report(tester, _playing());

@@ -2,6 +2,7 @@
 
 import '../../l10n/generated/app_localizations.dart';
 import '../model/action.dart';
+import '../model/device.dart';
 import '../model/player_status.dart';
 import '../model/smoothing.dart';
 import '../model/video_info.dart';
@@ -51,6 +52,40 @@ String qualityLabel(L10n l10n, Quality quality) => switch (quality) {
   Quality.balanced => l10n.balanced,
   Quality.high => l10n.high,
   Quality.best => l10n.best,
+};
+
+String kindLabel(L10n l10n, String kind) => switch (kind) {
+  'discrete' => l10n.discrete,
+  'integrated' => l10n.integrated,
+  'virtual' => l10n.virtualGpu,
+  'cpu' => l10n.cpuKind,
+  _ => kind,
+};
+
+String featureLabel(L10n l10n, Feature feature) => switch (feature.id) {
+  'fp16' => l10n.featureFp16,
+  'matrix' => l10n.featureMatrix,
+  'matrix_int8' => l10n.featureMatrixInt8,
+  'cubic' => l10n.featureCubic,
+  'on_chip' => l10n.featureOnChip,
+  'subgroups' => l10n.featureSubgroups,
+  'timestamps' => l10n.featureTimestamps,
+  'dsp' => l10n.featureDsp,
+  _ => feature.name,
+};
+
+String useLabel(L10n l10n, Feature feature) => switch (feature.use) {
+  Use.needed when !feature.present => l10n.useMissing,
+  _ when !feature.present => l10n.useAbsent,
+  Use.needed || Use.used => l10n.useYes,
+  Use.onRequest => l10n.useOnRequest,
+  Use.notUsed => l10n.useNo,
+};
+
+/// Which kernels the engine runs on [device], and why.
+String pathText(L10n l10n, Device device) => switch (device.kernels.split(' ')) {
+  ['matrix', final shape] => l10n.pathMatrix(shape),
+  _ => device.has('matrix') ? l10n.pathPlainUnused : l10n.pathPlain,
 };
 
 /// Frames per second of the video, and with new frames those that the viewer sees: `24 → 60 fps`.

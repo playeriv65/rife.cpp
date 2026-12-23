@@ -10,8 +10,9 @@ const _network = {
     'enum': ['fastest', 'fast', 'balanced', 'high', 'best'],
     'description': 'how much of the network is computed',
   },
-  'device': {'type': 'string', 'default': '0', 'values_from': 'device.list', 'description': 'GPU'},
+  'device': _device,
 };
+const _device = {'type': 'string', 'default': '0', 'values_from': 'device.list', 'description': 'GPU'};
 
 Map<String, Object> _action(String id, String description, Map<String, Object> properties, {bool writes = true}) => {
   'id': id,
@@ -26,6 +27,8 @@ Map<String, Object> _action(String id, String description, Map<String, Object> p
 
 final actions = [
   _action('device.list', 'Lists the GPUs.', const {}, writes: false),
+  _action('device.describe', 'Describes a GPU.', const {'device': _device}, writes: false),
+  _action('device.rates', 'Measures a GPU.', const {'device': _device}, writes: false),
   _action('model.list', 'Lists the models.', const {
     'which': {
       'type': 'string',
@@ -117,8 +120,8 @@ final actions = [
 
 const lists = {
   'device.list': [
-    {'id': '0', 'name': 'AMD Radeon 780M', 'uuid': 'a', 'driver': 'AMD 26.10.1'},
-    {'id': '1', 'name': 'NVIDIA GeForce RTX 4060', 'uuid': 'b', 'driver': 'NVIDIA 590.44'},
+    {'id': '0', 'name': 'AMD Radeon 780M', 'uuid': 'a', 'driver': 'AMD 26.10.1', 'kernels': 'matrix 16x16x16'},
+    {'id': '1', 'name': 'NVIDIA GeForce GTX 750', 'uuid': 'b', 'driver': 'NVIDIA 590.44', 'kernels': 'plain'},
   ],
   'model.list': [
     {
@@ -193,3 +196,55 @@ const offered = [
     'size_mb': 30.0,
   },
 ];
+
+Map<String, Object> _feature(String id, String technical, String use, {String value = '', bool present = true}) => {
+  'id': id,
+  'name': id,
+  'technical': technical,
+  'value': value,
+  'present': present,
+  'use': use,
+};
+
+/// `device.describe`: a GPU with matrix units, and an old one that the engine refuses.
+Map<String, Object> describe(String device) => {
+  ...lists['device.list']![int.parse(device)],
+  if (device == '0') ...{
+    'kind': 'integrated',
+    'vulkan': '1.4.335',
+    'memory_gb': 7.93,
+    'runs': true,
+    'features': [
+      _feature('fp16', 'shaderFloat16, storageBuffer16BitAccess', 'needed'),
+      _feature('matrix', 'VK_KHR_cooperative_matrix, fp16', 'used', value: '16x16x16'),
+      _feature('matrix_int8', 'VK_KHR_cooperative_matrix, int8', 'on_request', value: '16x16x16'),
+      _feature('cubic', 'VK_EXT_filter_cubic', 'not_used', present: false),
+      _feature('on_chip', 'VK_QCOM_tile_memory_heap', 'not_used', present: false),
+      _feature('subgroups', 'subgroup size', 'used', value: '32 to 64'),
+      _feature('timestamps', 'timestampPeriod', 'needed', value: '10 ns'),
+    ],
+  } else ...{
+    'kind': 'discrete',
+    'vulkan': '1.4.303',
+    'memory_gb': 2,
+    'runs': false,
+    'missing': 'the driver has no shaderFloat16',
+    'features': [
+      _feature('fp16', 'shaderFloat16, storageBuffer16BitAccess', 'needed', present: false),
+      _feature('matrix', 'VK_KHR_cooperative_matrix, fp16', 'not_used', present: false),
+    ],
+  },
+};
+
+/// `device.rates` of the first GPU, as measured on one.
+const rates = {
+  'read_gb_s': 86.0,
+  'write_gb_s': 64.3,
+  'copy_gb_s': 63.4,
+  'fp16_tflops': 4.79,
+  'fp32_tflops': 2.45,
+  'matrix_tflops': 12.8,
+  'matrix_int8_tops': 12.2,
+  'gsamples_s': 74.5,
+  'megahertz': 2252,
+};

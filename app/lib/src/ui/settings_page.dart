@@ -3,18 +3,26 @@ import 'package:flutter/material.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../model/network.dart';
 import '../state/models.dart';
+import '../state/preferences.dart';
+import 'about.dart';
 import 'labels.dart';
 
-/// The networks that make new frames: which one the player uses, and more of them to download.
-class ModelsPage extends StatefulWidget {
+/// The language, and the networks that make new frames: which one the player uses, and more of them to download.
+class SettingsPage extends StatefulWidget {
   final Models models;
-  const ModelsPage({super.key, required this.models});
+  final Preferences preferences;
+
+  /// Whether the demo film is there.
+  final bool demo;
+  const SettingsPage({super.key, required this.models, required this.preferences, required this.demo});
 
   @override
-  State<ModelsPage> createState() => _ModelsPageState();
+  State<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _ModelsPageState extends State<ModelsPage> {
+class _SettingsPageState extends State<SettingsPage> {
+  static const _languages = {'en': 'English', 'zh': '中文'};
+
   @override
   void initState() {
     super.initState();
@@ -25,17 +33,42 @@ class _ModelsPageState extends State<ModelsPage> {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
     final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    final titles = Theme.of(context).textTheme.titleMedium;
     return ListenableBuilder(
       listenable: widget.models,
       builder: (context, _) => ListView(
         padding: const EdgeInsets.all(24),
         children: [
+          Text(l10n.language, style: titles),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final MapEntry(key: code, value: name) in _languages.entries)
+                ChoiceChip(
+                  label: Text(name),
+                  selected: code == l10n.localeName,
+                  onSelected: (_) => widget.preferences.chosenLanguage = code,
+                ),
+            ],
+          ),
+          const SizedBox(height: 28),
+          Text(l10n.models, style: titles),
+          const SizedBox(height: 8),
           if (widget.models.offline)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(l10n.modelsOffline, style: muted),
             ),
           for (final model in widget.models.all) _Row(models: widget.models, model: model),
+          const SizedBox(height: 28),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton(
+              onPressed: () => showAbout(context, demo: widget.demo),
+              child: Text(l10n.about),
+            ),
+          ),
         ],
       ),
     );

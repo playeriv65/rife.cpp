@@ -121,3 +121,12 @@ convolutions and the encoder with matrix steps: WGSL has none, Metal has 8 x 8 x
   barrier (it has to come from `workgroupUniformLoad`).
 - Firefox's (naga) does not know `bitcast` between `u32` and `vec2<f16>`, which most kernels use to store pairs.
 - Apple's compiler has not seen the Metal source yet.
+
+### The page "This device" on the web
+
+The page of RIFE Kit compiles for the web with Flutter as it is (`app/AGENTS.md`); it gets everything through the port `Rife`. What it needs next, in this order:
+1. An adapter of that port with `dart:js_interop`: `device.list` and `device.describe` from `GPUAdapter.info`, `features` and `limits`. The ids of the facts stay the same where the thing is the same: `fp16`
+   (`shader-f16`), `subgroups` (`subgroups`, with `subgroupMinSize` and `subgroupMaxSize`), `timestamps` (`timestamp-query`). New ones: storage buffers and storage textures per kernel, group memory. Browsers hide the driver, and matrix units do not exist there.
+2. `device.rates`: a read of 64 MB and multiply-adds in fp16 and fp32. The kernels are those of `src/engine/shaders/measure`, turned into WGSL by Slang. Times come from `timestamp-query`, which browsers round to 100 us unless the page is
+   isolated, so a launch has to take 10 ms and more; without the feature from `onSubmittedWorkDone`.
+3. `device.benchmark` when the engine runs on WebGPU. Until then the page has no levels: it leaves out what it does not know.
