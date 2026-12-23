@@ -114,6 +114,20 @@ struct Outcome {
   int level;
 };
 
+// The right half of a new frame: made as the left one, the last frame of the clip, or what another method makes. The last two only with RIFE_OPPONENTS
+enum class Side { kNew, kFilm, kDis, kMemc };
+Side side_named(const std::string& name) {
+  static const std::map<std::string, Side> sides = {
+      {"film", Side::kFilm},
+#ifdef RIFE_OPPONENTS
+      {"dis", Side::kDis},
+      {"memc", Side::kMemc},
+#endif
+  };
+  const auto side = sides.find(name);
+  return side == sides.end() ? Side::kNew : side->second;
+}
+
 struct Filter {
   VSNode* node = nullptr;
   VSNode* scaled = nullptr;         // the clip in the size of the output, made on the CPU, for when the GPU fails
@@ -139,7 +153,7 @@ struct Filter {
   std::chrono::steady_clock::time_point next_look;
   std::atomic<int> allowed{INT_MAX};  // the best level, below 0: no new frames
   std::atomic<float> gap{0};          // rife_set_gap
-  std::atomic<bool> compare{false};   // the right half of new frames shows the clip without them
+  std::atomic<Side> right{Side::kNew};  // half of the new frames
   std::mutex seen_mutex;
   Times seen;                // of the new frames; late: the GPU took longer than the frame is shown
   std::vector<int> levels;   // how many frames each has made
@@ -215,7 +229,7 @@ struct FreeFrame {
 using Frame = std::unique_ptr<const VSFrame, FreeFrame>;
 
 // The player and its window know what the plugin does not: that pictures come late to the screen, or that somebody drags the window. The file holds the name of
-// the best quality for now, or "none" for no new frames, maybe a number for rife_set_gap, "high 0.4", and maybe the word "film" to compare. A look takes less
+// the best quality for now, or "none" for no new frames, maybe a number for rife_set_gap, "high 0.4", and maybe a word for the right half, see Side. A look takes less
 // time than a frame by far
 void heed(Filter& d, VSCore* core, const VSAPI* api) {
   if (d.limit.empty()) return;
@@ -242,7 +256,8 @@ void heed(Filter& d, VSCore* core, const VSAPI* api) {
   }
   d.allowed = level >= 0 || quality == "none" ? level : INT_MAX;
   d.gap = gap;
-  d.compare = std::string(rest).find("film") != std::string::npos;
+  while (*rest == ' ') ++rest;
+  d.right = side_named(rest);
 }
 
 // shown: how long the output frame is seen; source: the frame before it, if known; gap: see rife_set_gap, that time is lost for other frames too
@@ -354,6 +369,15 @@ bool show_plain_half(Filter& d, const rife_frame& a, const VSFrame* like, const 
   return made;
 }
 
+rife_status interpolate(const Filter& d, [[maybe_unused]] Side right, const rife_frame& a, const rife_frame& b, float t, int level, rife_output& out) {
+#ifdef RIFE_OPPONENTS
+  const rife_area half = {middle(d.video), 0, d.video.width - middle(d.video), d.video.height};
+  if (right == Side::kDis || right == Side::kMemc)
+    return rife_interpolate_beside(d.network->get(), &a, &b, t, level, right == Side::kDis ? RIFE_DIS : RIFE_MEMC, half, &out);
+#endif
+  return rife_interpolate(d.network->get(), &a, &b, t, level, &out);
+}
+
 // Nothing when it had to ask for another frame
 const VSFrame* make(Filter& d, const Position& at, Request& r, VSFrameContext* ctx, VSCore* core, const VSAPI* api) {
   const auto get = [&](int64_t n) { return Frame(api->getFrameFilter(static_cast<int>(n), d.node, ctx), FreeFrame{api}); };
@@ -392,7 +416,8 @@ const VSFrame* make(Filter& d, const Position& at, Request& r, VSFrameContext* c
       if (affordable(d, level, expected)) {
         out = api->newVideoFrame(&d.out.format, d.out.width, d.out.height, a.get(), core);
         rife_output po = output_of(out, api);
-        if (rife_interpolate(d.network->get(), &pa, &pb, static_cast<float>(at.t), level, &po)) {
+        const Side right = d.right;
+        if (interpolate(d, right, pa, pb, static_cast<float>(at.t), level, po)) {
           api->freeFrame(out), out = nullptr;
           give_up(d, core, api);
         } else {
@@ -403,7 +428,7 @@ const VSFrame* make(Filter& d, const Position& at, Request& r, VSFrameContext* c
           ++d.levels[level];
           d.credit += expected - took;
         }
-        if (out && d.compare && !show_plain_half(d, pa, a.get(), po, core, api)) {
+        if (out && right == Side::kFilm && !show_plain_half(d, pa, a.get(), po, core, api)) {
           api->freeFrame(out), out = nullptr;
           give_up(d, core, api);
         }

@@ -224,8 +224,10 @@ void main() {
     final button = find.byIcon(Icons.vertical_split);
     await tap(tester, button);
     expect(player.compared, [RightHalf.film]);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-    expect(player.compared, [RightHalf.film, null]);
+    for (var i = 0; i < RightHalf.values.length; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    }
+    expect(player.compared, [...RightHalf.values, null]);
     expect(player.keys, isEmpty);
 
     await openSmooth(tester);
@@ -244,21 +246,16 @@ void main() {
     expect(find.text('New frames on the left, original on the right'), findsOneWidget);
   });
 
-  testWidgets('the demo is also compared with other methods, and no other video', (tester) async {
-    await open(tester, demo: _film);
-    await tap(tester, find.text('Play the demo'));
+  testWidgets('every video is compared with other methods', (tester) async {
+    await open(tester, video: _film);
     await report(tester, _playing());
     await openSmooth(tester);
     await tap(tester, find.text('MEMC'));
-    expect(player.compared, [RightHalf.film, RightHalf.memc]);
-    expect(player.smoothed.last?.fps, 60); // as the others were made
+    expect(player.compared, [RightHalf.memc]);
     for (final next in [null, RightHalf.film, RightHalf.dis, RightHalf.memc]) {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
       expect(player.compared.last, next);
     }
-    await report(tester, _playing(address: '/v/b.mkv'));
-    expect(player.compared.last, RightHalf.film);
-    expect(find.text('MEMC'), findsNothing);
   });
 
   testWidgets('says what it is made of, and whose film the demo is', (tester) async {

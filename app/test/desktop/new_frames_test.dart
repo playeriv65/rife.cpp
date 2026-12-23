@@ -89,6 +89,9 @@ void main() {
       expect(await told(() => filter.compare(mpv, RightHalf.film)), [
         ['compare', 'film'],
       ]);
+      expect(await told(() => filter.compare(mpv, RightHalf.memc)), [
+        ['compare', 'memc'],
+      ]);
       expect(await told(() => filter.compare(mpv, null)), [
         ['compare', 'no'],
       ]);

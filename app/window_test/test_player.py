@@ -250,7 +250,7 @@ def compares(program, shot, name, seconds):
         for method in (None, 'dis', 'memc'):
             if method:
                 keys.tap('c')
-                assert eventually(lambda file=f'/{method}.mp4': file in str(p['vf'])), p['vf']
+                assert eventually(lambda by=method: p['vf-metadata/rife']['compare'] == by), p['vf-metadata/rife']
             p.command('seek', 5, 'absolute+exact')
             eventually(lambda: False, 5)
             shot(f'{name}_{method or "film"}')
@@ -260,9 +260,8 @@ def compares(program, shot, name, seconds):
             right = (film.width // 2 + 4, film.height // 4, film.width, film.height)
             assert max(ImageStat.Stat(ImageChops.difference(film.crop(right), picture.crop(right))).mean) < 6, method
         p.command('set_property', 'pause', False)
-        assert p['vf-metadata/rife']['compare'] == 'no'
         keys.tap('c')
-        assert eventually(lambda: 'movie=' not in str(p['vf'])), p['vf']
+        assert eventually(lambda: p['vf-metadata/rife']['compare'] == 'no'), p['vf-metadata/rife']
     finally:
         p.stop()
 

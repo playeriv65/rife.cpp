@@ -352,9 +352,6 @@ class L10nEn extends L10n {
   String get memc => 'MEMC (built from published papers)';
 
   @override
-  String get computedBefore => 'DIS and MEMC were computed before, for the demo only';
-
-  @override
   String get models => 'Models';
 
   @override

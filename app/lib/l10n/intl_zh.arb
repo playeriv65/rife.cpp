@@ -104,7 +104,6 @@
   "madeWith": "用 rife.cpp 补帧，用 mpv 播放。",
   "aboutDemo": "演示片段选自 Tears of Steel，有剪裁、缩小，没有声音。",
   "memc": "MEMC（按公开论文实现）",
-  "computedBefore": "DIS 和 MEMC 事先算好，只有演示能选",
   "models": "模型",
   "modelsOffline": "连不上 GitHub，下面是程序自带的列表。",
   "builtIn": "自带",

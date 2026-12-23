@@ -111,13 +111,9 @@ class Playback extends ChangeNotifier {
     _changed();
   }
 
-  /// What [right] can be: methods that were computed before are there for the demo only.
-  List<RightHalf> get halves => _playsDemo ? RightHalf.values : const [RightHalf.film];
-  bool get _playsDemo => demo != null && _status.address == demo;
-
-  /// The next one of [halves], and none after the last.
+  /// The next one of [RightHalf], and none after the last.
   void compareNext() {
-    final all = [null, ...halves];
+    const all = [null, ...RightHalf.values];
     right = all[(all.indexOf(_right) + 1) % all.length];
   }
 
@@ -271,7 +267,6 @@ class Playback extends ChangeNotifier {
           _notSmooth = null;
           times.clear();
         }
-        if (status.address != demo && (_right?.prepared ?? false)) _right = RightHalf.film;
         final second = status.position != _status.position;
         final before = status.address == _status.address ? _status.smoothing : null;
         _silent = status.smoothing != null ? 0 : _silent + (second ? 1 : 0);
@@ -382,7 +377,7 @@ class Playback extends ChangeNotifier {
     final wants = model != null && smooth && speedTest.wrong == null && _notSmooth == null && _status.width > 0;
     final rate = _limit.exhausted && _status.suits(48) ? 48 : fps;
     // The other methods made 60 of the demo
-    final wanted = wants ? (_status.screen, model, _playsDemo ? 60 : (rate == 60 ? null : rate)) : null;
+    final wanted = wants ? (_status.screen, model, rate == 60 ? null : rate) : null;
     if (wanted == _told) return;
     _told = wanted;
     wanted == null ? player.unsmooth() : player.smooth(wanted.$1, model: wanted.$2, fps: wanted.$3);

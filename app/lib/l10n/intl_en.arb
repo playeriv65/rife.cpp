@@ -119,7 +119,6 @@
   "madeWith": "New frames by rife.cpp, playback by mpv.",
   "aboutDemo": "The demo is an excerpt of Tears of Steel, cropped, smaller and without sound.",
   "memc": "MEMC (built from published papers)",
-  "computedBefore": "DIS and MEMC were computed before, for the demo only",
   "models": "Models",
   "modelsOffline": "GitHub cannot be reached: this is the list that came with the program.",
   "builtIn": "Built in",

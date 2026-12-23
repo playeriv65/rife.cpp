@@ -116,7 +116,7 @@ class PanelCard extends StatelessWidget {
   };
 
   List<Widget> _smooth(L10n l10n) {
-    final Playback(:status, :speeds, :speedTest, :chosen, :recommended, :right, :halves) = _playback;
+    final Playback(:status, :speeds, :speedTest, :chosen, :recommended, :right) = _playback;
     final smoothing = status.smoothing;
     // A size of video with fewer speeds than names has the best ones
     final offered = Quality.values.where((quality) => speeds?.containsKey(quality) ?? true);
@@ -125,9 +125,7 @@ class PanelCard extends StatelessWidget {
     return [
       Toggle(l10n.smooth, on: _playback.smooth, onChanged: (_) => controls.act(Act.smooth)),
       Text(
-        _playback.motion == Motion.smooth && (right?.prepared ?? false)
-            ? l10n.computedBefore
-            : motionText(l10n, _playback),
+        motionText(l10n, _playback),
         style: TextStyle(color: _playback.motion == Motion.failed ? const Color(0xFFFFB4AB) : Look.soft),
       ),
       if (_playback.motion == Motion.failed)
@@ -175,7 +173,7 @@ class PanelCard extends StatelessWidget {
       Pills(
         choices: {
           null: l10n.off,
-          for (final half in halves) half: half == RightHalf.film ? l10n.filmAsItIs : half.name.toUpperCase(),
+          for (final half in RightHalf.values) half: half == RightHalf.film ? l10n.filmAsItIs : half.name.toUpperCase(),
         },
         selected: right,
         onChosen: (half) => _playback.right = half,

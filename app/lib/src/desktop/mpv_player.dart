@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
@@ -57,7 +56,6 @@ class MpvPlayer implements Player {
   ];
   static const _frequent = ['time-pos', 'estimated-vf-fps', 'frame-drop-count', 'demuxer-cache-time'];
 
-  static const _halfLabel = 'half';
   static int _starts = 0;
   MpvConnection? _connection;
   MpvGlance? _glance;
@@ -76,16 +74,12 @@ class MpvPlayer implements Player {
   /// The space of the picture, and whether new frames are made in it.
   Map<String, Object?> _space = const {};
   bool _works = false;
-
-  /// The size of the frames that reach the screen.
-  (int, int)? _size;
-  String? _half;
   ({String drawing, int width, int height})? _drawn;
 
   @override
   Future<Stream<PlayerStatus>> start(int picture, String language) async {
     _quitting = _works = false;
-    _right = _drawn = _half = _size = null;
+    _right = _drawn = null;
     final locale = Locale(language);
     _texts = lookupL10n(L10n.delegate.isSupported(locale) ? locale : const Locale('en'));
     final name = 'rife-kit-$pid-${_starts++}';
@@ -165,13 +159,6 @@ class MpvPlayer implements Player {
             values[name] = event['data'];
             if (name == 'osd-dimensions') {
               _space = event['data'] as Map<String, Object?>? ?? const {};
-              unawaited(_draw());
-            }
-            if (name == 'video-out-params') {
-              _size = switch (event['data']) {
-                {'w': final int w, 'h': final int h} => (w, h),
-                _ => null,
-              };
               unawaited(_draw());
             }
             if (name == 'speed') unawaited(_frames.speed(connection, (event['data'] as num? ?? 1).toDouble()));
@@ -307,7 +294,6 @@ class MpvPlayer implements Player {
   Future<void> smooth(Screen screen, {required String model, int? fps}) async {
     final connection = _connection;
     if (connection == null) return;
-    _half = null; // the filters are set anew
     if (await _frames.start(connection, screen, model: model, fps: fps)) return;
     if (_connection == null) return;
     _reports.addError(PlayerException('not_smooth', 'This mpv is built without the filter ${_frames.logs}.'));
@@ -326,7 +312,7 @@ class MpvPlayer implements Player {
   @override
   Future<void> compare(RightHalf? right) async {
     _right = right;
-    if (_connection case final connection?) await _frames.compare(connection, right == RightHalf.film ? right : null);
+    if (_connection case final connection?) await _frames.compare(connection, right);
     await _draw();
   }
 
@@ -340,15 +326,6 @@ class MpvPlayer implements Player {
       }),
       _ => null,
     };
-    final half = switch ((_right, _size)) {
-      (final right?, (final w, final h)) when _works && right.prepared => halfFrom(_folders.demoBy(right.name), w, h),
-      _ => null,
-    };
-    if (half != _half) {
-      _half = half;
-      await _command(['vf', 'remove', '@$_halfLabel']);
-      if (half != null) await _command(['vf', 'add', '@$_halfLabel:lavfi=graph=%${utf8.encode(half).length}%$half']);
-    }
     if (wanted == _drawn) return;
     _drawn = wanted;
     final (:drawing, :width, :height) = wanted ?? (drawing: '', width: 0, height: 0);

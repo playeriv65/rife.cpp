@@ -716,12 +716,6 @@ abstract class L10n {
   /// **'MEMC (built from published papers)'**
   String get memc;
 
-  /// No description provided for @computedBefore.
-  ///
-  /// In en, this message translates to:
-  /// **'DIS and MEMC were computed before, for the demo only'**
-  String get computedBefore;
-
   /// No description provided for @models.
   ///
   /// In en, this message translates to:

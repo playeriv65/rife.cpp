@@ -270,10 +270,13 @@ def test_the_right_half_shows_something_else(play, film, pixels, turned, smaller
     wrong = [
         time for time, frame, _ in beats if shown['plain'][time] not in (sums(frame, plain), sums(frame, plain, 1))
     ]
-    farther = [
-        time for time, frame, way in beats if 0.02 < way < 0.45 and shown['plain'][time] == sums(frame + 1, plain)
-    ]
-    assert not wrong if other == 'film' else wrong == farther and len(farther) > 80
+    if other == 'film':
+        assert not wrong
+    else:  # a moment before a frame of the film the farther one is that before it
+        farther = [
+            time for time, frame, way in beats if way < 0.45 and shown['plain'][time] == sums(frame + 1, plain)
+        ]
+        assert set(wrong) <= {*farther, *(time for time, _, way in beats if way > 0.98)} and len(farther) > 80
     ahead = [time for time, frame, way in beats if way > 0.55 and shown['new'][time] == sums(frame + 1, new)]
     assert len(ahead) > 80
 

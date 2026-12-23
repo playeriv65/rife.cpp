@@ -330,9 +330,11 @@ def test_a_limit_from_outside(rife, log, tmp_path, realtime):
 
 @pytest.mark.parametrize('format', [vs.YUV420P8, vs.YUV420P10])
 @pytest.mark.parametrize('box', [None, (160, 120)])
-def test_the_right_half_can_show_the_film_as_it_is(rife, tmp_path, format, box):
+@pytest.mark.parametrize('side', ['film', 'dis', 'memc'])
+def test_the_right_half_can_show_something_else(rife, tmp_path, format, box, side):
+    """The film as it is, or what another method makes: the stand-in shows the farther one of the two frames for that"""
     limit = tmp_path / 'limit'
-    limit.write_text('best 0 film')
+    limit.write_text(f'best 0 {side}')
     size = {'max_width': box[0], 'max_height': box[1]} if box else {}
     film = video(range(6), format=format)
     clip = rife(film, factor_num=4, limit=str(limit), **size)
@@ -342,7 +344,8 @@ def test_the_right_half_can_show_the_film_as_it_is(rife, tmp_path, format, box):
         a, t = divmod(n, 4)
         made = planes(clip.get_frame(n))
         now, after = (planes(small.get_frame((a + k) * (1000 if box else 1))) for k in range(2))
-        for x, plain, new in zip(made, now, after if t >= 2 else now, strict=True):
+        other = now if side == 'film' or t == 0 or t >= 2 else after
+        for x, plain, new in zip(made, other, after if t >= 2 else now, strict=True):
             w = x.shape[1] // 2
             np.testing.assert_array_equal(x[:, w:], plain[:, w:])
             np.testing.assert_array_equal(x[:, :w], new[:, :w])

@@ -352,9 +352,6 @@ class L10nZh extends L10n {
   String get memc => 'MEMC（按公开论文实现）';
 
   @override
-  String get computedBefore => 'DIS 和 MEMC 事先算好，只有演示能选';
-
-  @override
   String get models => '模型';
 
   @override
