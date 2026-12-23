@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 334" width="860" height="334" font-family="-apple-system,Segoe UI,Noto Sans,PingFang SC,Microsoft YaHei,Helvetica,Arial,sans-serif" role="img" aria-label="Milliseconds for one new frame, 1920 × 1080, Radeon 780M (laptop, integrated)">
+<text x="0" y="22" font-size="16" font-weight="600" fill="#1f2328">Milliseconds for one new frame, 1920 × 1080, Radeon 780M (laptop, integrated)</text>
+<line x1="190" y1="54" x2="190" y2="300" stroke="#d1d9e0"/>
+<text x="0" y="76" font-size="14" fill="#1f2328">ncnn</text><text x="110" y="76" font-size="14" fill="#59636e">Vulkan</text>
+<path d="M190 62h571.5a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-571.5z" fill="#a8b0b9"/>
+<text x="773.5" y="76" font-size="14" fill="#1f2328">105.5</text>
+<text x="0" y="110" font-size="14" fill="#1f2328">ONNX Runtime</text><text x="110" y="110" font-size="14" fill="#59636e">DirectML</text>
+<path d="M190 96h418.2a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-418.2z" fill="#a8b0b9"/>
+<text x="620.2" y="110" font-size="14" fill="#1f2328">77.4</text>
+<text x="0" y="144" font-size="14" fill="#1f2328">rife.cpp</text><text x="110" y="144" font-size="14" fill="#59636e">best</text>
+<path d="M190 130h93.1a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-93.1z" fill="#2a78d6"/>
+<text x="295.1" y="144" font-size="14" fill="#1f2328">17.8</text>
+<text x="0" y="178" font-size="14" fill="#1f2328">rife.cpp</text><text x="110" y="178" font-size="14" fill="#59636e">high</text>
+<path d="M190 164h45.6a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-45.6z" fill="#2a78d6"/>
+<text x="247.6" y="178" font-size="14" fill="#1f2328">9.1</text>
+<text x="0" y="212" font-size="14" fill="#1f2328">rife.cpp</text><text x="110" y="212" font-size="14" fill="#59636e">balanced</text>
+<path d="M190 198h21.6a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-21.6z" fill="#2a78d6"/>
+<text x="223.6" y="212" font-size="14" fill="#1f2328">4.7</text>
+<text x="0" y="246" font-size="14" fill="#1f2328">rife.cpp</text><text x="110" y="246" font-size="14" fill="#59636e">fast</text>
+<path d="M190 232h13.5a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-13.5z" fill="#2a78d6"/>
+<text x="215.5" y="246" font-size="14" fill="#1f2328">3.2</text>
+<text x="0" y="280" font-size="14" fill="#1f2328">rife.cpp</text><text x="110" y="280" font-size="14" fill="#59636e">fastest</text>
+<path d="M190 266h10.7a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-10.7z" fill="#2a78d6"/>
+<text x="212.7" y="280" font-size="14" fill="#1f2328">2.7</text>
+<line x1="371.8" y1="54" x2="371.8" y2="304" stroke="#1f2328" stroke-width="1.5" stroke-dasharray="4 4"/><text x="371.8" y="322" font-size="13" fill="#59636e">33.3 ms: limit for playing 30 fps as 60</text></svg>
