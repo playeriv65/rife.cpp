@@ -180,6 +180,9 @@ FILM_60, FILM_48 = Fraction(60000, 1001), Fraction(48000, 1001)
         (1 / FILM, 143.98, {}, 3 / FILM),
         (1 / FILM, 165, {}, 55),
         (1 / FILM, 60, {'Display': 100}, 50),
+        (1 / FILM, 0, {}, FILM_60),  # nobody knows the screen
+        (1 / FILM, float('nan'), {}, FILM_60),  # nor does mpv
+        (1 / FILM, 30, {}, 30),  # slower than any rate that is wanted
         (Fraction(24), 75, {}, 75),
         (Fraction(24), 47, {}, 47),
         (1 / FILM, 240, {}, FILM_60),
@@ -323,6 +326,33 @@ def test_a_limit_from_outside(rife, log, tmp_path, realtime):
     assert [line for line in log().splitlines() if line.startswith('gap')][
         -1
     ] == 'gap 0.00'  # the next filter may take over the network
+
+
+def test_too_slow_a_gpu_makes_as_many_frames_as_it_can(rife, log, tmp_path, monkeypatch):
+    """Even the fastest level takes 100 ms. Every shown frame earns 70% of its 21 ms, so of 48 new frames 14 are made; the others show the nearer one of the film"""
+    monkeypatch.setenv('RIFE_STUB_MS', '200')
+    status = tmp_path / 'status'
+    clip = rife(video(range(49), size=(240, 520)), realtime=0.7, status=str(status))
+    for n in range(1, 97, 2):
+        clip.get_frame(n - 1)
+        np.testing.assert_array_equal(
+            np.asarray(clip.get_frame(n)[0])[0, 0], picture(n // 2, 240, 520).astype(np.uint8)[0, 0]
+        )
+    made = sum(line.startswith('frame') for line in log().splitlines())
+    assert made == pytest.approx(96 * 0.7 * 1e3 * float(FILM) / 2 / 100, abs=1.5)
+    now = json.loads(status.read_text())
+    assert now['left_out'] > 10 and now['quality'] == 'high' and now['frames'] <= made
+
+
+def test_source_frames_leave_their_time_to_the_new_ones(rife, log, monkeypatch):
+    """24 to 60 with every frame of the film: two of five are shown as they are, and 18 ms fit into the time of the others, 19, though not into that of one, 12"""
+    monkeypatch.setenv('RIFE_STUB_MS', '18')
+    list(rife(video(range(40)), fps_num=60000, fps_den=1001, keep_source=1, realtime=0.7).frames())
+    assert {line.split()[6] for line in log().splitlines() if line.startswith('frame')} == {'1'}
+
+
+def test_devices(rife):
+    assert core.rifecpp.Devices() == 'stub'
 
 
 @pytest.mark.parametrize('gap, faster', [('', 0), (' 1', 1)])
