@@ -192,6 +192,105 @@ class Reference:
         return torch.stack(self.planes(a[0], b[0], t, level, lines, rgb=True, **options))[None]
 
 
+class Integers(Reference):
+    """The arithmetic int8 (docs/model_file.md), exact: layers in whole numbers, carried in fp64. Only what a block reads is sampled in floating point and then
+    rounded to codes."""
+
+    LUMA, TIME = 255, 120  # largest codes
+    WIDE = 32767
+
+    def __init__(self, path, device='cpu'):
+        super().__init__(path, device)
+        types = {
+            t.name.removeprefix('int8.'): t.data for t in gguf.GGUFReader(path).tensors if t.name.startswith('int8.')
+        }
+        self.i = {n: self.w[f'int8.{n}'].double() for n in types}
+        self.fine = {n for n, v in types.items() if v.dtype == np.int16 and n.endswith('weight')}
+        self.wide = self.wide_maps([len(d) for d in self.dilations])
+
+    @staticmethod
+    def wide_maps(resconvs):
+        """Maps with 16 bits, for blocks with so many ResConvs"""
+        maps = {f'block.{k}.res.{n - 1}' for k, n in enumerate(resconvs)} | {'block.2.entry.0', 'block.3.entry.0'}
+        return maps | {
+            f'block.{k}.{x}'
+            for k, n in enumerate(resconvs[:2])
+            for x in ('entry.0', 'entry.1', *(f'res.{j}' for j in range(n)))
+        }
+
+    def layer(self, name, x, source, top, leaky=True, **options):
+        """Codes of the map `source` -> codes of the next one, whose largest are `top`"""
+        column = lambda v: v.view(1, -1, 1, 1)
+        w = lambda kind: self.i[f'{name}.{kind}']
+        if options.pop('transposed', False):
+            total = F.conv_transpose2d(x, w('weight'), w('bias'), stride=2, padding=1)
+        else:
+            total = F.conv2d(x, w('weight'), w('bias'), **options)
+        if name + '.residual' in self.i:
+            total = total + x * column(w('residual'))
+        if name + '.weight' in self.fine or source in self.wide:
+            total = ((total + 128) / 256).floor()
+        factor = column(w('factor'))
+        if leaky:
+            factor = torch.where(total < 0, factor / 5, factor)
+        code = (total * factor * 2.0 ** -column(w('shift')) + 0.5).floor()
+        return torch.maximum(torch.minimum(code, top), -top)
+
+    def top(self, name):
+        return torch.tensor(
+            float(self.WIDE if name in self.wide else 127), dtype=torch.float64, device=self.i['picture.step'].device
+        )
+
+    def encode(self, x):
+        source = 'picture'
+        for i in range(3):
+            x = self.layer(f'encoder.{i}', x, source, self.top(''), stride=1 if i else 2, padding=1)
+            source = f'encoder.{i}'
+        return self.layer('encoder.3', x, source, self.top(''), leaky=False, transposed=True)
+
+    def block(self, k, x):
+        """Codes of what it reads -> codes of the level"""
+        at, source = f'block.{k}.', ''
+        for i in range(2):
+            x = self.layer(at + f'entry.{i}', x, source, self.top(at + f'entry.{i}'), stride=2, padding=1)
+            source = at + f'entry.{i}'
+        for j, d in enumerate(self.dilations[k]):
+            x = self.layer(at + f'res.{j}', x, source, self.top(at + f'res.{j}'), padding=d, dilation=d)
+            source = at + f'res.{j}'
+        top = torch.tensor([float(self.WIDE)] * 20 + [127.0] * 32, dtype=torch.float64, device=x.device).view(
+            1, -1, 1, 1
+        )
+        return F.pixel_shuffle(self.layer(at + 'last', x, source, top, leaky=False, transposed=True), 2)
+
+    def maps(self, x, y, t, last):
+        """Codes are sampled, and rounded once before a block reads them; what the blocks return is in values, as in the other class"""
+        x, y = ((v.double() * self.LUMA + 0.5).floor() for v in (x, y))
+        read = [v.float() for v in (x, y, self.encode(x), self.encode(y))]
+        time = torch.full_like(read[0], t)
+        top = [self.LUMA] * 2 + [127] * 8 + [self.TIME] + [127] * 9 + [self.WIDE] * 4
+        out, flow, codes = [], None, None
+        for k in range(last + 1):
+            s, step = self.scales[k], self.i[f'block.{k}.input.step'].float().view(1, -1, 1, 1)
+            z = [*read, time * self.TIME]
+            if k:
+                large = resize(codes, self.scales[k - 1])
+                unit = self.i[f'block.{k - 1}.level.step'].float().view(1, -1, 1, 1)
+                move = large[:, :4] * unit[:, :4] * self.scales[k - 1]
+                flow = move if flow is None else flow + move
+                f, g = flow[:, :2], flow[:, 2:]
+                warped = [warp(p, d) for p, d in zip(read, (f, g, f, g), strict=True)]
+                z = [*warped, z[-1], large[:, 4:5] * (unit[:, 4:5] / step[:, 11:12]), large[:, 5:]]
+            z = torch.cat(z, 1)
+            z = resize(z, 1 / s)
+            if k:
+                z = torch.cat((z, resize(flow, 1 / s) / (step[:, 20:] * s)), 1)
+            most = torch.tensor(top[: z.shape[1]], dtype=torch.float64, device=z.device).view(1, -1, 1, 1)
+            z = (z.double() + 0.5).floor()
+            codes = self.block(k, torch.maximum(torch.minimum(z, most), -most)).float()
+            out.append(codes * self.i[f'block.{k}.level.step'].float().view(1, -1, 1, 1))
+        return out
+
+
 class Flow:
     """The flow of the output at any place of the frame, in its pixels: the sum of what the blocks return. `correct` adds what makes the two frames fit
     each other better: one step of least squares (Lucas and Kanade) per level of resolution. A step looks for one u per 4 x 4 pixels, in windows of 8 x 8, that

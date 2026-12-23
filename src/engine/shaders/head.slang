@@ -5,6 +5,7 @@
 // group's first row and column only serve their neighbours.
 //
 // CONV_MAP: for matrix kernels behind it, a conv map split by parity in a buffer instead of a plane map.
+// EIGHT: with CONV_MAP, a map of 16 codes of 8 bits per pixel; the filter makes codes of values.
 // ROWS: 16 values per pixel in rows of a buffer (../vulkan/hexagon).
 #define CONSTANT_FILTER
 #include "common.slang"
@@ -29,6 +30,12 @@ BIND(10) Map flow1;
 BIND(11) Map flow2;
 BIND(12) Map flow3;
 
+#ifdef EIGHT
+uint codes(half4 v) {
+  const uint4 c = uint4(int4(clamp(floor(float4(v) + 0.5), -127.0, 127.0))) & 255u;
+  return c.x | c.y << 8 | c.z << 16 | c.w << 24;
+}
+#endif
 groupshared half4 part[SIDE * SIDE][9];  // right, below, diagonal: 12 channels each
 
 [shader("compute")]
@@ -73,9 +80,13 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV
   half4 v[3];
   UNROLL for (int j = 0; j < 3; ++j) v[j] = half4(lrelu(s[0][j] + Sum4(part[at - 1][j]) + Sum4(part[at - SIDE][3 + j]) + Sum4(part[at - SIDE - 1][6 + j]) + BIAS_AT(j)));
 #ifdef CONV_MAP
-  const int out = (((c.y & 1) * 2 + (c.x & 1)) * a.plane + a.base + (c.y >> 1) * a.opitch + (c.x >> 1)) * 2;
-  o[out] = pack8(v[0], v[1]);
-  o[out + 1] = pack8(v[2], half4(0));
+  const int out = ((c.y & 1) * 2 + (c.x & 1)) * a.plane + a.base + (c.y >> 1) * a.opitch + (c.x >> 1);
+#ifdef EIGHT
+  o[out] = uint4(codes(v[0]), codes(v[1]), codes(v[2]), 0);
+#else
+  o[2 * out] = pack8(v[0], v[1]);
+  o[2 * out + 1] = pack8(v[2], half4(0));
+#endif
 #elif defined(ROWS)
   const int out = (c.y * a.opitch + c.x) * 2;
   o[out] = pack8(v[0], v[1]);

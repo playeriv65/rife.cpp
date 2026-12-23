@@ -31,13 +31,29 @@ float half_to_float(uint16_t h) {
 
 Layer::Layer(const Model& m, const std::string& name, int values) {
   const Tensor &weight = m[name + ".weight"], &bias = m[name + ".bias"];
+  const size_t end = name.rfind("entry.0");
+  const bool head = m.int8 && end != std::string::npos && m.blocks[std::stoi(name.substr(6))].scale == 1;
+  if (m.int8 && !head) {
+    integers(m, name, values);
+    return;
+  }
   const auto add_bias = [&](int channel) { b.push_back(half_to_float(bias.data[channel])); };
   if (weight.shape[3] == 3) {  // [n, k, 3, 3]
     n = weight.shape[0], k = weight.shape[1], taps = 9;
+    std::vector<float> in(k, 1), out(n, 1);
+    if (head) {  // head.slang computes with values and makes codes; of the features it reads codes / 127
+      const auto *step = m["int8." + name.substr(0, end) + "input.step"].as<float>(), *made = m["int8." + name + ".step"].as<float>();
+      for (int i = 2; i < k; ++i)
+        if (i < 10 || (i >= 12 && i < 20)) in[i] = 127 * step[i];
+      for (int o = 0; o < n; ++o) out[o] = 1 / made[o];
+    }
     for (int o = 0; o < n; ++o) {
       for (int t = 0; t < taps; ++t)
-        for (int i = 0; i < k; ++i) w.push_back(weight.data[(static_cast<size_t>(o) * k + i) * 9 + t]);
-      add_bias(o);
+        for (int i = 0; i < k; ++i) {
+          const uint16_t v = weight.data[(static_cast<size_t>(o) * k + i) * 9 + t];
+          w.push_back(head ? float_to_half(half_to_float(v) * in[i] * out[o]) : v);
+        }
+      add_bias(o), b.back() *= out[o];
     }
     return;
   }
@@ -54,6 +70,73 @@ Layer::Layer(const Model& m, const std::string& name, int values) {
           for (int i = 0; i < k; ++i)
             w.push_back(weight.data[(static_cast<size_t>(i) * channels + channel) * 16 + (3 - 2 * (t >> 1) - py) * 4 + 3 - 2 * (t & 1) - px]);
         add_bias(channel);
+      }
+}
+
+void Layer::integers(const Model& m, const std::string& name, int values) {
+  const Tensor& weight = m["int8." + name + ".weight"];
+  const std::string at = name.substr(0, name.rfind('.') + 1);  // block.K.
+  const bool encoder = at == "encoder.", transposed = weight.shape[3] == 4,
+             first = !encoder && name.size() > 7 && name.compare(name.size() - 7, 7, "entry.0") == 0,
+             wide = !encoder && (transposed || first);  // filters of 16 bits
+  const auto step = [&](const std::string& map) { return m["int8." + map + ".step"].as<float>(); };
+  const int channels = weight.shape[transposed ? 1 : 0], inputs = weight.shape[transposed ? 0 : 1];
+  std::vector<float> in(inputs, 1), out(channels, 1);  // values of a code of the input map; what the output gets for a code
+  std::vector<int> order(inputs);                      // of the input channels
+  for (int i = 0; i < inputs; ++i) order[i] = i;
+  if (encoder) {
+    const char* maps[] = {"picture", "encoder.0", "encoder.1", "encoder.2"};
+    const int i = name.back() - '0';
+    std::copy_n(step(maps[i]), inputs, in.begin());
+    if (!transposed) std::copy_n(step(name), channels, out.begin());
+  } else if (first) {  // input8.slang: the features of both frames and of the previous block as codes; then luma, time, mask, flow as values
+    const float* s = step(at.substr(0, at.size() - 6) + "input");
+    order.clear();
+    for (int i = 2; i < 10; ++i) order.push_back(i);
+    for (int i = 12; i < 20; ++i) order.push_back(inputs > 11 ? i : -1);
+    for (const int i : {0, 1, 10, 11, 20, 21, 22, 23}) order.push_back(i < inputs ? i : -1), in[std::min(i, inputs - 1)] = i < inputs ? s[i] : in[inputs - 1];
+  } else if (transposed) {
+    const float* s = step(at + "level");
+    for (int c = 0; c < channels; ++c) out[c] = c / 4 < 5 ? s[c / 4] : 1;  // flow and mask as values
+  }
+  const float unit = wide ? 1.f / 256 : 1.f;
+  const auto code = [&](size_t i) { return static_cast<float>(wide ? weight.as<int16_t>()[i] : weight.as<int8_t>()[i]) * unit; };
+  const auto* bias = m["int8." + name + ".bias"].as<int32_t>();
+  const auto* factor = m["int8." + name + ".factor"].as<int16_t>();
+  const auto* shift = m["int8." + name + ".shift"].as<int8_t>();
+  // a layer that reads a map of 16 bits shifts its sums by 8 bits: such maps hold their codes in fp16 here, the shift is part of the scale
+  const bool resconv = name.find(".res.") != std::string::npos;
+  const bool shifted = wide || at.rfind("block.0.", 0) == 0 || at.rfind("block.1.", 0) == 0 || name == "block.2.entry.1" || name == "block.3.entry.1";
+  const auto add = [&](int c) {
+    const float f = std::ldexp(static_cast<float>(factor[c]), -shift[c]) * out[c], s = shifted ? f / 256 : f;
+    scale.push_back(encoder ? 1 : s / unit);
+    b.push_back(static_cast<float>(bias[c]) * s);
+    residual.push_back(resconv ? static_cast<float>(m["int8." + name + ".residual"].as<int16_t>()[c]) * s : 0);
+  };
+  k = static_cast<int>(order.size());
+  const auto put = [&](size_t i, int c, int from) {  // element i of the filter
+    const float f = std::ldexp(static_cast<float>(factor[c]), -shift[c]) * out[c];
+    w.push_back(from < 0 ? 0 : float_to_half(code(i) / in[from] * (encoder ? f : 1)));
+  };
+  if (!transposed) {
+    n = channels, taps = 9;
+    for (int o = 0; o < n; ++o) {
+      for (int t = 0; t < taps; ++t)
+        for (const int i : order) put((static_cast<size_t>(o) * inputs + std::max(i, 0)) * 9 + t, o, i);
+      add(o);
+    }
+    return;
+  }
+  const int pixels = values ? 4 : 1;
+  if (!values) values = channels;
+  taps = 4, n = 4 * pixels * values;
+  for (int parity = 0; parity < 4; ++parity)
+    for (int j = 0; j < pixels; ++j)
+      for (int v = 0; v < values; ++v) {
+        const int c = v * pixels + j, py = parity >> 1, px = parity & 1;
+        for (int t = 0; t < taps; ++t)
+          for (int i = 0; i < k; ++i) put((static_cast<size_t>(i) * channels + c) * 16 + (3 - 2 * (t >> 1) - py) * 4 + 3 - 2 * (t & 1) - px, c, i);
+        add(c);
       }
 }
 
@@ -92,6 +175,19 @@ std::vector<uint16_t> fragments(const Layer& l, const Rows& r, int N) {
         for (int n = j * N; n < (j + 1) * N; ++n)
           for (int k = 0; k < 16; ++k) f.push_back(n < count ? l.at(r[n], t, c * 16 + k) : 0);
   return f;
+}
+
+std::vector<int8_t> fragments8(const Layer& l, const Rows& r, int N) {
+  std::vector<int8_t> f;
+  for (const uint16_t w : fragments(l, r, N)) f.push_back(static_cast<int8_t>(std::lrint(half_to_float(w))));
+  return f;
+}
+
+std::vector<float> scales(const Layer& l, const Rows& r, int N) {
+  std::vector<float> v(static_cast<size_t>(tiles(static_cast<int>(r.size()), N)) * N * 4, 0);
+  for (size_t i = 0; i < r.size(); ++i)
+    if (r[i] >= 0) v[4 * i] = l.scale[r[i]], v[4 * i + 1] = l.b[r[i]], v[4 * i + 2] = l.residual[r[i]];
+  return v;
 }
 
 std::vector<uint16_t> plain_filter(const Layer& l, const Rows& r, int CO) {

@@ -42,6 +42,7 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --plain               the kernels for GPUs without a matrix step
   --off <parts>         without these parts of the engine (rife_part): shared_run, local_correction, correction; or all. With commas between them
   --filter <name>       of the output, instead of the model file's: bspline9, catmull_rom, bilinear
+  --arithmetic <name>   fp16 (default) or int8, if the model file holds both
   --levels <s>          only this: 100 frames of every level that the network can have for this clip, until so many seconds are over
   --cache <directory>   of the compiled kernels, the current one
 )";
@@ -99,13 +100,14 @@ double uptime() { return std::atof(read_word("/proc/uptime").c_str()); }  // s
 double cpu_ms() { return static_cast<double>(std::clock()) * 1e3 / CLOCKS_PER_SEC; }
 
 struct Options {
-  std::string model, clip, gpu, code, filter, without, cache = ".";
+  std::string model, clip, gpu, code, filter, arithmetic, without, cache = ".";
   int off = 0;
   double seconds = 2, sustained = 0, period = 0, levels = 0, play = 0, corner = -1, block = -1, gpu_mhz = 0;
   bool gpu_only = false, untested_dsp = false, kernels = false, tune = false, statistics = false, plain = false;
 
   Options(int argc, char** argv) {
-    std::map<std::string, std::string*> texts = {{"--gpu", &gpu}, {"--code", &code}, {"--cache", &cache}, {"--off", &without}, {"--filter", &filter}};
+    std::map<std::string, std::string*> texts = {{"--gpu", &gpu},     {"--code", &code},     {"--cache", &cache},
+                                                 {"--off", &without}, {"--filter", &filter}, {"--arithmetic", &arithmetic}};
     std::map<std::string, double*> numbers = {{"--seconds", &seconds}, {"--sustained", &sustained}, {"--period", &period}, {"--levels", &levels},
                                               {"--play", &play},       {"--corner", &corner},       {"--block", &block},   {"--gpu-mhz", &gpu_mhz}};
     std::map<std::string, bool*> switches = {{"--kernels", &kernels}, {"--tune", &tune},         {"--statistics", &statistics},
@@ -583,6 +585,7 @@ int run(const Options& o) {
   if (o.block >= 0) clip.keep(static_cast<int>(o.block));
   Model model(o.model);
   if (!o.filter.empty()) model.filter = Model::filter_named(o.filter);
+  if (!o.arithmetic.empty()) model.choose_arithmetic(o.arithmetic);
   Vulkan vk(find_gpu(o.gpu), o.cache, true);
   vk.d.plain |= o.plain;
 #ifdef __ANDROID__
@@ -595,7 +598,8 @@ int run(const Options& o) {
               d.cubic ? "true" : "false");
   std::printf("\"frame\": \"%dx%d\", \"bits\": %d, \"network_lines\": %d, %s}\n", clip.video.width, clip.video.height, clip.video.bits,
               picture_size(clip.video, clip.lines, 0, model.padding()).h, temperatures().c_str());
-  std::printf("{\"off\": [%s], \"output_filter\": \"%s\"}\n", parts(o.off).c_str(), kFilters[model.filter]);
+  std::printf("{\"off\": [%s], \"output_filter\": \"%s\", \"arithmetic\": \"%s\"}\n", parts(o.off).c_str(), kFilters[model.filter],
+              model.int8 ? "int8" : "fp16");
   std::fflush(stdout);
   if (o.levels > 0) {
     time_levels(vk, model, clip, o.levels, o.off);
