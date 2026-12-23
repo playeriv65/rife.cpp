@@ -282,13 +282,13 @@ class PanelCard extends StatelessWidget {
     ),
     Amount(
       label: l10n.height,
-      text: (value) => '${(100 - value).round()}%',
-      value: controls.subtitlePlace,
+      text: (value) => '${value.round()}%',
+      value: 100 - controls.subtitlePlace, // mpv counts from the top
       min: 0,
       max: 100,
       step: 1,
-      normal: 100,
-      onChanged: (value) => controls.set(Setting.subtitlePlace, value),
+      normal: 0,
+      onChanged: (value) => controls.set(Setting.subtitlePlace, 100 - value),
     ),
   ];
 

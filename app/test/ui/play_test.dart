@@ -696,6 +696,15 @@ void main() {
     expect(player.opened.single, (address: '/v/seen.mkv', start: null)); // mpv knows where
   });
 
+  testWidgets('higher subtitles move the slider to the right', (tester) async {
+    await open(tester, video: _film);
+    await report(tester, _playing());
+    await tap(tester, find.byIcon(Icons.subtitles_outlined));
+    expect(find.text('0%'), findsOneWidget);
+    await tap(tester, find.byIcon(Icons.add).last);
+    expect(find.text('1%'), findsOneWidget);
+  });
+
   testWidgets('a panel sets the player and leaves the film running', (tester) async {
     await open(tester, video: _film);
     await report(tester, _playing(media: everything));
