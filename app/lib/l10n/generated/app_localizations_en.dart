@@ -269,7 +269,7 @@ class L10nEn extends L10n {
   String get notReady => 'New frames took too long to begin, playing without them';
 
   @override
-  String get preparing => 'Preparing new frames…';
+  String get preparing => 'Preparing new frames, the first time takes longer…';
 
   @override
   String get automatic => 'Automatic';

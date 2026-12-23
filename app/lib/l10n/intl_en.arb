@@ -90,7 +90,7 @@
   "enough": "The film already has {fps} fps, nothing to add",
   "notReady": "New frames took too long to begin, playing without them",
   "@enough": {"placeholders": {"fps": {"type": "String"}}},
-  "preparing": "Preparing new frames…",
+  "preparing": "Preparing new frames, the first time takes longer…",
   "automatic": "Automatic",
   "recommended": "Recommended",
   "loweredTo": "Now {quality}, to keep up",

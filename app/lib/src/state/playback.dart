@@ -28,9 +28,9 @@ class Playback extends ChangeNotifier {
   PlayerException? _error;
   PlayerException? _notSmooth;
 
-  /// Runs while the first new frames are awaited.
+  /// Runs while the first new frames are awaited. A computer without a GPU needs one and a half minutes for the first ones.
   Timer? _patience;
-  static const _longest = Duration(seconds: 60);
+  static const _longest = Duration(minutes: 3);
   QualityLimit _limit = QualityLimit();
   late final Timer _idle;
 

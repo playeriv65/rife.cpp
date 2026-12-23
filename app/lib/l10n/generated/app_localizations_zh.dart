@@ -269,7 +269,7 @@ class L10nZh extends L10n {
   String get notReady => '补帧准备太久，先按原样播放';
 
   @override
-  String get preparing => '正在准备补帧…';
+  String get preparing => '正在准备补帧，第一次要久一些…';
 
   @override
   String get automatic => '自动';

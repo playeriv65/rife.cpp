@@ -264,7 +264,7 @@ void main() {
     await open(tester, video: _film);
     expect(find.text('Opening…'), findsOneWidget);
     await report(tester, _playing());
-    expect(find.text('Preparing new frames…'), findsOneWidget);
+    expect(find.text('Preparing new frames, the first time takes longer…'), findsOneWidget);
     await report(tester, _playing(smoothing: _made(Quality.high), shown: 59.6));
     expect(find.text('24 → 60 fps  ·  High quality'), findsOneWidget);
     await report(tester, _playing(smoothing: _made(Quality.high), shown: 43.2));
@@ -280,11 +280,14 @@ void main() {
 
     await report(tester, _playing());
     await report(tester, _playing(paused: true));
-    await tester.pump(const Duration(minutes: 2));
-    expect(find.text('Preparing new frames…'), findsOneWidget); // nothing is made for a paused video
+    await tester.pump(const Duration(minutes: 5));
+    expect(
+      find.text('Preparing new frames, the first time takes longer…'),
+      findsOneWidget,
+    ); // nothing is made for a paused video
     await report(tester, _playing());
     expect(player.smoothed.last, isNotNull);
-    await tester.pump(const Duration(minutes: 1));
+    await tester.pump(const Duration(minutes: 3));
     expect(find.text('New frames took too long to begin, playing without them'), findsOneWidget);
     expect(player.smoothed.last, isNull);
   });
