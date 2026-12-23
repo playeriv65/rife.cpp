@@ -40,8 +40,14 @@ struct Bind {  // one binding of a kernel, in the order of the binding numbers
   VkDescriptorType type;
   VkDescriptorBufferInfo buffer = {};
   VkDescriptorImageInfo image = {};
+  bool is_fixed = false;
   Bind(const Buf& b) : type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER), buffer{b.b, 0, VK_WHOLE_SIZE} {}
   Bind(const Img& i, VkSampler s) : type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER), image{s, i.v, VK_IMAGE_LAYOUT_GENERAL} {}
+  static Bind fixed(const Img& i, VkSampler s) {  // a sampler that belongs to the kernel, as those that convert between layouts must
+    Bind f(i, s);
+    f.is_fixed = true;
+    return f;
+  }
   Bind(const Img& i) : type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE), image{VK_NULL_HANDLE, i.v, VK_IMAGE_LAYOUT_GENERAL} {}
   static Bind part(const Buf& b, size_t from) {
     Bind p(b);
@@ -100,8 +106,9 @@ class Vulkan {
   };
   // Images in rows of texels in one piece of memory that `whole` covers as a buffer: kernels sample them and write single values
   std::vector<Img> images(int w, int h, const std::vector<Texel>& texels, Buf* whole);
-  // Memory of another unit of the chip (a dma-buf). From now on `images` and `shared_buffer` are in it, one behind the other
+  // Memory of another unit of the chip (a dma-buf). `shared_buffer` and, while `sharing`, `images` are in it, one behind the other
   void share(int dma_buf, size_t size);
+  bool sharing = false;
   Buf shared_buffer(size_t size);
   Buf shared_view(size_t at, size_t size);  // a buffer over a part of it
   // In the on-chip memory from `at` on, which moves behind it. The content lives inside one command buffer
@@ -119,6 +126,7 @@ class Vulkan {
   // --------------------------------------------------------------------------------------------------------- kernels
   Launch launch(const Kernel& kernel, const std::string& role, const std::vector<Bind>& binds, const std::vector<char>& args, uint32_t gx, uint32_t gy = 1,
                 uint32_t gz = 1);
+  void bind(const Launch& l, const std::vector<Bind>& binds) const;  // others for a launch that the GPU is not working on
   template <class A>
   Launch launch(const Kernel& kernel, const std::string& role, const std::vector<Bind>& binds, const A& args, uint32_t gx, uint32_t gy = 1, uint32_t gz = 1) {
     const char* bytes = reinterpret_cast<const char*>(&args);
@@ -142,6 +150,9 @@ class Vulkan {
   void run(const Program& p, const std::function<void()>& meanwhile = {});
 
   static void check(VkResult r, const std::string& what);
+
+  bool system_buffers() const { return system_buffers_; }  // whether it can use those of Android (android.h)
+  uint32_t family() const { return family_; }              // of the queue
 
   Device d;
   std::map<std::string, Spirv> kernels = embedded_kernels();  // by name
@@ -198,6 +209,7 @@ class Vulkan {
   VkPhysicalDevice phys_ = VK_NULL_HANDLE;
   VkQueue queue_ = VK_NULL_HANDLE;
   uint32_t family_ = 0;
+  bool system_buffers_ = false;
   VkPhysicalDeviceMemoryProperties mem_{};
   std::vector<VkExtensionProperties> extensions_;
   int tile_type_ = -1;

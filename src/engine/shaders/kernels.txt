@@ -21,6 +21,12 @@ correct                correct
 motion                 motion
 output                 output
 
+# Android
+system_frame           system_frame
+system_frame_16        system_frame BITS16=1
+system_output          system_output
+system_output_16       system_output BITS16=1
+
 # matrix step 64 x 64 x 16 (Adreno)
 conv_partial_64x64     conv         M=64 STAGE=1 MODE=0 AHEAD=2
 conv_lrelu_64x64       conv         M=64 STAGE=0 MODE=0 AHEAD=1

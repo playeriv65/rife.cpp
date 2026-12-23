@@ -15,6 +15,9 @@
 #include "../../core/choice.h"
 #include "../../core/failure.h"
 #include "network.h"
+#ifdef __ANDROID__
+#include "android.h"
+#endif
 #ifdef RIFE_HEXAGON
 #include "hexagon/network.h"
 #endif
@@ -40,6 +43,7 @@ struct Engine::State {
     VkFence done;
     VkQueryPool times;
     bool busy = false;
+    int number = 0;
   };
   static constexpr int kJobs = 3;
   using Turn = std::pair<uint64_t, float>;  // number of the first frame, time
@@ -48,15 +52,24 @@ struct Engine::State {
   Job& take(Turn turn);
   void give_back(Job& job);
   int slot_of(uint64_t id, int keep, bool& is_new);
-  double compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, float& ran_at);
+  double compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, float& ran_at, AHardwareBuffer* out);
 
   std::unique_ptr<Network> make_network(Size picture);
 
   Vulkan vk;
   Frames frames;
   PackedWeights weights;
+#ifdef __ANDROID__
+  SystemBuffers& system_buffers() {
+    static_assert(SystemBuffers::kJobs == kJobs);
+    if (!system) system = std::make_unique<SystemBuffers>(vk, frames);
+    return *system;
+  }
+  std::unique_ptr<SystemBuffers> system;  // made when a frame comes in one
+#endif
 #ifdef RIFE_HEXAGON
   std::unique_ptr<Hexagon> dsp;
+  std::vector<Size> on_dsp;  // the pictures that it has room for; the GPU does the others alone
 #endif
   struct Sized {  // the network for one size of its picture, made when a level first needs it
     Size size;
@@ -104,17 +117,20 @@ struct Engine::State {
 Engine::State::State(const Model& model, const rife_options& options, const rife_video& v)
     : vk(options.gpu, options.cache ? options.cache : ""), frames(vk, v, model.filter), weights(vk, model), realtime(options.realtime) {
   std::fill(std::begin(held), std::end(held), kNone);
+#ifdef __ANDROID__
+  if (options.gpu_megahertz > 0) limit_clock(options.gpu_megahertz);
+#endif
   const std::vector<Level> levels = model.levels_for(v.width, v.height, options.realtime);
 #ifdef RIFE_HEXAGON
-  std::vector<Size> sizes;
-  size_t bytes = 0;
-  for (const Level& l : levels) {
-    const Size size = picture_size(v, l.lines, options.network_height, model.padding());
-    if (std::find(sizes.begin(), sizes.end(), size) == sizes.end()) sizes.push_back(size), bytes += HexagonNetwork::memory(model, size);
-  }
   if (Hexagon::usable()) {
-    dsp = std::make_unique<Hexagon>(bytes);
-    vk.share(dsp->dma_buf, dsp->size);
+    dsp = std::make_unique<Hexagon>();
+    size_t bytes = 0;
+    for (const Level& l : levels) {
+      const Size size = picture_size(v, l.lines, options.network_height, model.padding());
+      if (std::find(on_dsp.begin(), on_dsp.end(), size) == on_dsp.end() && HexagonNetwork::fits(*dsp, model, size))
+        on_dsp.push_back(size), bytes += HexagonNetwork::memory(model, size);
+    }
+    if (bytes) dsp->allocate(bytes), vk.share(dsp->dma_buf, dsp->size);
   }
 #endif
   for (const Level& l : levels) {
@@ -126,7 +142,9 @@ Engine::State::State(const Model& model, const rife_options& options, const rife
     }
     speeds.push_back({it->get(), l.block});
   }
-  for (Job& j : jobs) {
+  for (int i = 0; i < kJobs; ++i) {
+    Job& j = jobs[i];
+    j.number = i;
     for (Buf& b : j.in) b = vk.buffer(frames.bytes, true);
     j.out = vk.buffer(frames.words * 4, true), j.motion = vk.buffer(frames.motion.size, true);
     j.commands = vk.commands(), j.done = vk.fence(), j.times = vk.timestamps(2);
@@ -135,7 +153,14 @@ Engine::State::State(const Model& model, const rife_options& options, const rife
 
 std::unique_ptr<Network> Engine::State::make_network(Size picture) {
 #ifdef RIFE_HEXAGON
-  if (dsp) return std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture);
+  if (std::find(on_dsp.begin(), on_dsp.end(), picture) != on_dsp.end()) {
+    struct Sharing {
+      Vulkan& vk;
+      explicit Sharing(Vulkan& v) : vk(v) { vk.sharing = true; }
+      ~Sharing() { vk.sharing = false; }
+    } const sharing(vk);
+    return std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture);
+  }
 #endif
   return std::make_unique<Network>(vk, weights, frames, picture);
 }
@@ -228,8 +253,8 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
 
 Engine::~Engine() = default;
 
-// `ran_at`: for which time the network has run
-double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, float& ran_at) {
+// `ran_at`: for which time the network has run. out: where the frame goes instead of the job's own memory, or none
+double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, float& ran_at, AHardwareBuffer* out) {
   const Speed& speed = speeds[level];
   {
     const std::lock_guard<std::mutex> lock(order);
@@ -251,7 +276,10 @@ double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b
       const int slot = slots[i] = slot_of(f.id, slots[1 - i], is_new);
       if (is_new) {
         size_t at = 0;
-        for (int p = 0; p < 3; ++p) {
+#ifdef __ANDROID__
+        if (f.buffer) system_buffers().read(c, job.number, i, f.buffer, slot);
+#endif
+        for (int p = 0; p < 3 && !f.buffer; ++p) {
           const Frames::Plane& plane = frames.plane[p];
           const size_t row = static_cast<size_t>(plane.size.w) * plane.bytes;
           copy_rows(job.in[i].host + at, static_cast<ptrdiff_t>(row), static_cast<const char*>(f.plane[p]), f.stride[p], row, plane.size.h);
@@ -277,8 +305,11 @@ double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b
     run = wanted;
     for (const Launch& l : network.output(slots[0], slots[1], t, ran_at, speed.block, a.chroma_location)) vk.record(c, l);
     vk.barrier(c);
+#ifdef __ANDROID__
+    if (out) system_buffers().write(c, job.number, out, a.chroma_location);
+#endif
     const VkBufferCopy all = {0, 0, frames.words * 4};
-    vk.CmdCopyBuffer(c, frames.output.b, job.out.b, 1, &all);
+    if (!out) vk.CmdCopyBuffer(c, frames.output.b, job.out.b, 1, &all);
     const VkBufferCopy lengths = {0, 0, frames.motion.size};
     vk.CmdCopyBuffer(c, frames.motion.b, job.motion.b, 1, &lengths);
     vk.barrier(c);
@@ -320,7 +351,7 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
     ~GiveBack() { s.give_back(job); }
   } const give_back{s, job};
   float ran_at = 0;
-  double ms = s.compute(job, a, b, t, level, ran_at);
+  double ms = s.compute(job, a, b, t, level, ran_at, out.buffer);
   if (!s.realtime && ran_at != t) {
     bool again = false;
     {
@@ -329,9 +360,9 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
       again = now.motion > Network::kFast;
       now.alone |= again;
     }
-    if (again) ms += s.compute(job, a, b, t, level, ran_at);
+    if (again) ms += s.compute(job, a, b, t, level, ran_at, out.buffer);
   }
-  for (int p = 0; p < 3; ++p) {
+  for (int p = 0; p < 3 && !out.buffer; ++p) {
     const Frames::Plane& plane = s.frames.plane[p];
     copy_rows(static_cast<char*>(out.plane[p]), out.stride[p], job.out.host + static_cast<size_t>(plane.at) * 4, static_cast<ptrdiff_t>(plane.row_words) * 4,
               static_cast<size_t>(plane.size.w) * plane.bytes, plane.size.h);

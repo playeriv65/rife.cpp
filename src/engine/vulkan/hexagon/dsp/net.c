@@ -61,7 +61,8 @@ typedef struct {            // a DMA transfer
 } Move;
 
 enum { SCRATCH = 16 << 10 };  // a full-resolution block needs 8 bytes per column of the picture, the encoder 2 and two vectors
-enum { MAX_TASKS = 12000, MAX_WORK = 24000, MAX_MOVES = 6000, MAX_CONVS = 80, MAX_MAPS = 120, MAX_FLAGS = 80000, QUEUE = 32 };
+enum { MAX_CONVS = 80, MAX_MAPS = 120, QUEUE = 32 };
+enum { TASKS = 11, WORKS = 21, MOVES = 6, FLAGS = 70 };  // at most, per row of the picture
 typedef struct {
   Task* task;
   Work* work;
@@ -75,10 +76,11 @@ typedef struct {
   NetDesc d;
   Conv conv[MAX_CONVS];
   Map map[MAX_MAPS];
-  Flag flag[MAX_FLAGS];
-  Task task[MAX_TASKS];
-  Work work[MAX_WORK];
-  Move move[3][MAX_MOVES];
+  Flag* flag;  // these four with the room that `rows` need
+  Task* task;
+  Work* work;
+  Move* move[3];
+  int rows;
   Stage stage[MAX_BLOCKS + 1];  // encoder, blocks
   uint16_t gen;                 // number of the last run
   int convs, maps, flags, tasks, works, moves[3];
@@ -561,9 +563,9 @@ static void role(void* arg, int me, int n) {
 // ------------------------------------------------------------------------------------------------------------------ building the lists
 static bool full;
 #define TAKE(what, count, max) (net->count < (max) ? &net->what[net->count++] : (full = true, &net->what[0]))
-static Move* new_move(int list) { return net->moves[list] < MAX_MOVES ? &net->move[list][net->moves[list]++] : (full = true, &net->move[list][0]); }
+static Move* new_move(int list) { return net->moves[list] < MOVES * net->rows ? &net->move[list][net->moves[list]++] : (full = true, &net->move[list][0]); }
 static Flag* flags(int n) {
-  if (net->flags + n > MAX_FLAGS) return full = true, net->flag;
+  if (net->flags + n > FLAGS * net->rows) return full = true, net->flag;
   return net->flag + (net->flags += n) - n;
 }
 // Memory for the maps of a stage, from the start of the arena or from its end
@@ -623,7 +625,7 @@ static Conv* new_conv(Map* in, Map* out, Conv shape) {
   return k;
 }
 static void new_task(const Conv* k, int y, int rows, int convs, int used0, int used1) {
-  Task* t = TAKE(task, tasks, MAX_TASKS);
+  Task* t = TAKE(task, tasks, TASKS * net->rows);
   *t = (Task){k, {0}, y, convs, used0, used1, y == rows - 1};
   Flag* need[8];
   int n = 0;
@@ -638,7 +640,7 @@ static void new_task(const Conv* k, int y, int rows, int convs, int used0, int u
   for (int i = 0; i < n && i < 6; ++i) t->need[i] = need[i];
 }
 static Work* new_work(void (*f)(const Work*, uint8_t*), Map* in, Map* out, const HVX_Vector* bias, int y) {
-  Work* j = TAKE(work, works, MAX_WORK);
+  Work* j = TAKE(work, works, WORKS * net->rows);
   *j = (Work){f, in, out, bias, y};
   return j;
 }
@@ -927,10 +929,22 @@ static void constants(void) {
   memset(net->zero, 0, ZEROS + TILE);
   for (int i = 0; i < 32; ++i) ((uint32_t*)net->scale)[i] = 0x3c00;  // scale 1, bias 0 per output channel
 }
-int net_load(uint8_t* shared, const NetDesc* d) {
-  int index = 0;
-  while (index < MAX_NETS && all[index]) ++index;
-  if (index == MAX_NETS || !(net = calloc(1, sizeof(Net)))) return -1;
+static Net* release(Net* n) {
+  if (!n) return NULL;
+  free((void*)n->flag), free(n->task), free(n->work);
+  for (int i = 0; i < 3; ++i) free(n->move[i]);
+  free(n);
+  return NULL;
+}
+// Makes the lists of a network; NULL: it does not fit
+static Net* build(uint8_t* shared, const NetDesc* d) {
+  enum { LEAST = 256 };  // rows: what a small picture needs beside that per row
+  if (!(net = calloc(1, sizeof(Net)))) return NULL;
+  net->rows = d->H + LEAST;
+  net->flag = calloc(FLAGS * net->rows, sizeof(Flag)), net->task = calloc(TASKS * net->rows, sizeof(Task)), net->work = calloc(WORKS * net->rows, sizeof(Work));
+  bool there = net->flag && net->task && net->work;
+  for (int i = 0; i < 3; ++i) there &= (net->move[i] = calloc(MOVES * net->rows, sizeof(Move))) != NULL;
+  if (!there) return release(net);
   net->shared = shared, net->words = (uint8_t*)d, net->d = *d;
   full = false;
   // Zero rows above and below every map, one place that is never written
@@ -945,19 +959,31 @@ int net_load(uint8_t* shared, const NetDesc* d) {
   if (full)
     FARF(ERROR, "too large: %d tasks %d works %d %d moves %d flags, vtcm %u of %u", net->tasks, net->works, net->moves[IN], net->moves[OUT], net->flags,
          net->arena_most, net->arena_size);
-  if (net->weight_at != d->weight_bytes) FARF(ERROR, "weights: %u bytes, expected %u", d->weight_bytes, net->weight_at);
-  if (full || net->weight_at != d->weight_bytes) return free(net), -1;
+  if (full) return release(net);
   asm_sync();
-  all[index] = net;
-  return index;
+  return net;
+}
+bool net_fits(const NetDesc* d) {
+  Net* n = build(NULL, d);
+  release(n);
+  return n != NULL;
+}
+int net_load(uint8_t* shared, const NetDesc* d) {
+  int index = 0;
+  while (index < MAX_NETS && all[index]) ++index;
+  if (index == MAX_NETS || !(all[index] = build(shared, d))) return -1;
+  if (net->weight_at == d->weight_bytes) return index;
+  FARF(ERROR, "weights: %u bytes, expected %u", d->weight_bytes, net->weight_at);
+  all[index] = release(net);
+  return -1;
 }
 void net_free(void) {
-  for (int i = 0; i < MAX_NETS; ++i) free(all[i]), all[i] = 0;
+  for (int i = 0; i < MAX_NETS; ++i) all[i] = release(all[i]);
 }
 int net_run(int index, int first, int last, int slot, double* us) {
   if (index < 0 || index >= MAX_NETS || !(net = all[index]) || first < 0 || first > last || last > net->d.blocks || slot < 0 || slot >= SLOTS)
     return AEE_EBADPARM;
-  if (!++net->gen) memset((void*)net->flag, 0, sizeof(net->flag)), net->gen = 1;
+  if (!++net->gen) memset((void*)net->flag, 0, FLAGS * net->rows * sizeof(Flag)), net->gen = 1;
   gen = net->gen;
   job.first = first, job.last = last, job.slot = slot;
   for (int i = first; i <= last; ++i) atomic_store(&job.next[i], 0);

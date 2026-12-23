@@ -9,6 +9,7 @@
 #include <string>
 
 #include "../../../core/failure.h"
+#include "dsp/net.h"
 #include "remote.h"
 #include "rife_dsp.h"
 
@@ -82,11 +83,7 @@ bool Hexagon::usable(bool untested) {
   return u.open && u.on_chip >= kOnChip && (among(kTested) || (untested && among(kUntested)));
 }
 
-Hexagon::Hexagon(size_t bytes, int corner) : size((bytes + 4095) / 4096 * 4096) {
-  constexpr int kSystemHeap = 25, kCached = 1;
-  memory = static_cast<char*>(needed<void* (*)(int, uint32_t, size_t)>("rpcmem_alloc2")(kSystemHeap, kCached, size));
-  if (!memory) throw Failure(RIFE_FAILED, std::to_string(size >> 20) + " MB of shared memory");
-  dma_buf = needed<int (*)(void*)>("rpcmem_to_fd")(memory);
+Hexagon::Hexagon(int corner) {
   find_program();
   remote_rpc_control_unsigned_module own = {CDSP_DOMAIN_ID, 1};
   check(needed<decltype(&remote_session_control)>("remote_session_control")(DSPRPC_CONTROL_UNSIGNED_MODULE, &own, sizeof(own)),
@@ -94,9 +91,28 @@ Hexagon::Hexagon(size_t bytes, int corner) : size((bytes + 4095) / 4096 * 4096) 
   const std::string program = "librife_dsp_v" + std::to_string(unit().generation) + ".so";
   check(rife_dsp_open(("file:///" + program + "?rife_dsp_skel_handle_invoke&_modver=1.0&_dom=cdsp").c_str(), &session_),
         (program + " does not start; it belongs into the folder of this library, or into one that ADSP_LIBRARY_PATH names").c_str());
-  remote_rpc_control_latency latency = {RPC_ADAPTIVE_QOS, 100};
-  check(needed<decltype(&remote_handle64_control)>("remote_handle64_control")(session_, DSPRPC_CONTROL_LATENCY, &latency, sizeof(latency)), "latency");
-  check(rife_dsp_start(session_, static_cast<uint32_t>(corner)), "its units do not start, or another program has them");
+  try {
+    remote_rpc_control_latency latency = {RPC_ADAPTIVE_QOS, 100};
+    check(needed<decltype(&remote_handle64_control)>("remote_handle64_control")(session_, DSPRPC_CONTROL_LATENCY, &latency, sizeof(latency)), "latency");
+    check(rife_dsp_start(session_, static_cast<uint32_t>(corner)), "its units do not start, or another program has them");
+  } catch (...) {
+    rife_dsp_close(session_);
+    throw;
+  }
+}
+
+bool Hexagon::fits(const NetDesc& network) const {
+  int yes = 0;
+  check(rife_dsp_fits(session_, reinterpret_cast<const unsigned char*>(&network), sizeof(network), &yes), "the size of the network");
+  return yes != 0;
+}
+
+void Hexagon::allocate(size_t bytes) {
+  constexpr int kSystemHeap = 25, kCached = 1;
+  size = (bytes + 4095) / 4096 * 4096;
+  memory = static_cast<char*>(needed<void* (*)(int, uint32_t, size_t)>("rpcmem_alloc2")(kSystemHeap, kCached, size));
+  if (!memory) throw Failure(RIFE_FAILED, std::to_string(size >> 20) + " MB of shared memory");
+  dma_buf = needed<int (*)(void*)>("rpcmem_to_fd")(memory);
   check(needed<int (*)(int, int, void*, int, size_t, int)>("fastrpc_mmap")(CDSP_DOMAIN_ID, dma_buf, memory, 0, size, FASTRPC_MAP_FD), "shared memory");
   check(rife_dsp_map(session_, static_cast<uint32_t>(dma_buf), static_cast<uint32_t>(size)), "shared memory");
 }

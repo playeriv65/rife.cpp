@@ -119,6 +119,11 @@ Frames::Frames(Vulkan& vk, const rife_video& v, Model::Filter f) : video(v), fil
   motion = vk.buffer(static_cast<size_t>(kMotions[0]) * kMotions[1] * 4);
 }
 
+// Where a sample sits: H.273 counts left (0), centre (1), top left (2), top (3), bottom left (4), bottom (5), relative to the 2 x 2 frame pixels that share it
+kernel_arguments::float2 Frames::chroma_shift(int c) const {
+  return {plane[1].sub_x && (c == 0 || c == 2 || c == 4) ? -0.5f : 0, !plane[1].sub_y ? 0 : c == 2 || c == 3 ? -0.5f : c == 4 || c == 5 ? 0.5f : 0};
+}
+
 Program Frames::prepare(int s) {
   Program& p = prepared_[s];
   if (!p.empty()) return p;
@@ -630,11 +635,8 @@ void Network::output(Program& p, int last, int slot0, int slot1, Shown shown) {
       }
     std::vector<int> constants = flow_sources(last, shown.corrected, shown.corrected ? 0 : -1, binds, a.flow);
     constants.insert(constants.end(), {filter, 4 / plane.bytes, count, shown.moved});
-    // Where a sample of the plane sits: H.273 counts left (0), centre (1), top left (2), top (3), bottom left (4), bottom (5), relative to the 2 x 2 frame
-    // pixels that share it
-    const int c = shown.chroma_location;
     a.sub = {static_cast<float>(1 << plane.sub_x), static_cast<float>(1 << plane.sub_y)};
-    a.shift = {plane.sub_x && (c == 0 || c == 2 || c == 4) ? -0.5f : 0, !plane.sub_y ? 0 : c == 2 || c == 3 ? -0.5f : c == 4 || c == 5 ? 0.5f : 0};
+    if (first) a.shift = frames.chroma_shift(shown.chroma_location);
     a.inv = {1.f / static_cast<float>(plane.size.w), 1.f / static_cast<float>(plane.size.h)};
     a.size = {static_cast<float>(frames.plane[0].size.w), static_cast<float>(frames.plane[0].size.h)};
     a.h = plane.size.h, a.w = plane.size.w, a.pitch = plane.row_words, a.gain = frames.gain, a.codes = frames.codes;
