@@ -134,7 +134,6 @@ struct SystemFrameArgs {
   float2 inv;              // 1 / size of the frame
   int h, w;
   float gain;              // of a sample from 0 to 1 for the planes, whose 16 bits hold smaller codes
-  int smaller;             // than the buffer
 };
 struct SystemOutputArgs {
   int4 at, pitch;          // of the planes: first 32-bit word and words per row
