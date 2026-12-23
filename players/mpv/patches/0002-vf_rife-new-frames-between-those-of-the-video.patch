@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: playeriv65 <playeriv65@gmail.com>
-Date: Wed, 23 Dec 2026 00:24:24 -0600
+Date: Wed, 23 Dec 2026 00:30:59 -0600
 Subject: [PATCH 2/3] vf_rife: new frames between those of the video
 
 Computes them with librife (https://github.com/playeriv65/rife.cpp,
@@ -16,8 +16,8 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  meson.options                     |    1 +
  video/filter/rife_frames.h        |   86 +++
  video/filter/rife_frames_memory.c |  148 ++++
- video/filter/vf_rife.c            | 1049 +++++++++++++++++++++++++++++
- 7 files changed, 1297 insertions(+)
+ video/filter/vf_rife.c            | 1052 +++++++++++++++++++++++++++++
+ 7 files changed, 1300 insertions(+)
  create mode 100644 video/filter/rife_frames.h
  create mode 100644 video/filter/rife_frames_memory.c
  create mode 100644 video/filter/vf_rife.c
@@ -328,10 +328,10 @@ index 0000000000..b179ba675e
 +};
 diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
 new file mode 100644
-index 0000000000..7e8a8f8cb7
+index 0000000000..078256b0d8
 --- /dev/null
 +++ b/video/filter/vf_rife.c
-@@ -0,0 +1,1049 @@
+@@ -0,0 +1,1052 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -384,7 +384,9 @@ index 0000000000..7e8a8f8cb7
 +#define CREDIT 100   // ms: a rest of the GPU makes up for no longer work later
 +#define WORTH 1.08   // times as many frames as before: less is not worth it
 +
-+enum { MAX_IN = 2, MAX_OUT = 5, WINDOW = 512 };
++// In front of the player there are some frames, for the moments in which one
++// takes longer. Buffers of a decoder are few: 1 and 5 there
++enum { MAX_IN = 2, MAX_OUT = 8, WINDOW = 512 };
 +enum { AHEAD = 3, LONGEST_START = 12 }; // frames, see `starting`
 +enum { STEPS = 4000 }; // of 1/20 ms, for the times of all source frames
 +
@@ -428,6 +430,7 @@ index 0000000000..7e8a8f8cb7
 +    struct rife_lib lib;
 +    struct rife_frames frames;
 +    struct mp_pin *in_pin;
++    int max_in, max_out;
 +    const char *model, *cache; // full paths
 +
 +    // worker only
@@ -692,7 +695,7 @@ index 0000000000..7e8a8f8cb7
 +static void put(struct priv *p, int generation, struct mp_frame frame)
 +{
 +    mp_mutex_lock(&p->lock);
-+    while (!p->terminate && p->generation == generation && p->num_out == MAX_OUT)
++    while (!p->terminate && p->generation == generation && p->num_out == p->max_out)
 +        mp_cond_wait(&p->wakeup, &p->lock);
 +    if (p->terminate || p->generation != generation) {
 +        mp_frame_unref(&frame);
@@ -1089,10 +1092,8 @@ index 0000000000..7e8a8f8cb7
 +static void process(struct mp_filter *f)
 +{
 +    struct priv *p = f->priv;
-+    // Of the buffers of a decoder never more than one that is not looked at
-+    int max_in = p->frames.fns->of_decoder ? 1 : MAX_IN;
 +    mp_mutex_lock(&p->lock);
-+    while (!p->failed && p->num_in < max_in && mp_pin_out_request_data(p->in_pin)) {
++    while (!p->failed && p->num_in < p->max_in && mp_pin_out_request_data(p->in_pin)) {
 +        struct mp_frame frame = mp_pin_out_read(p->in_pin);
 +        if (frame.type == MP_FRAME_VIDEO &&
 +            !p->frames.fns->accepts(&p->frames, frame.data))
@@ -1320,6 +1321,8 @@ index 0000000000..7e8a8f8cb7
 +        .f = f,
 +        .lib = &p->lib,
 +    };
++    p->max_in = p->frames.fns->of_decoder ? 1 : MAX_IN;
++    p->max_out = p->frames.fns->of_decoder ? 5 : MAX_OUT;
 +    p->frames.priv = talloc_zero_size(p, p->frames.fns->priv_size);
 +    p->in_pin = p->frames.fns->init(&p->frames);
 +    if (!p->in_pin) { // the video must not go away with the new frames

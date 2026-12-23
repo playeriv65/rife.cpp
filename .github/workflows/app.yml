@@ -57,7 +57,7 @@ jobs:
         id: cache
         with:
           path: mpv
-          key: mpv-windows-${{ hashFiles('players/mpv/**', 'include/rife.h') }}
+          key: mpv-windows-${{ hashFiles('players/mpv/patches/*', 'players/mpv/*.sh', 'players/mpv/*.txt', 'players/mpv/*.yml', 'include/rife.h') }}
       - if: steps.cache.outputs.cache-hit != 'true'
         uses: mamba-org/setup-micromamba@v3
         with:

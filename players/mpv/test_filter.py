@@ -1,0 +1,188 @@
+"""The filter `rife` in mpv, without a GPU: the library is the stand-in of the tests, which makes frames out of nothing.
+
+uv run pytest players/mpv --mpv=<mpv with the patches> --library=build/librife_stub_shared.so --model=<file>"""
+
+import json
+import socket
+import subprocess
+import time
+
+import pytest
+
+
+class Mpv:
+    def __init__(self, program, folder, film, **options):
+        path = folder / 'socket'
+        filter = ':'.join(f'{k}={v}' for k, v in options.items())
+        self.process = subprocess.Popen(
+            [program, '--no-config', '--vo=null', '--ao=null', '--keep-open=yes', '--msg-level=all=error', f'--input-ipc-server={path}',
+             f'--vf=@rife:rife:{filter}', film]
+        )  # fmt: skip
+        self.socket = socket.socket(socket.AF_UNIX)
+        assert self.until(lambda: self.connect(path))
+        self.lines = self.socket.makefile()
+
+    def connect(self, path):
+        try:
+            self.socket.connect(str(path))
+            return True
+        except OSError:
+            return False
+
+    def command(self, *command):
+        self.socket.sendall(json.dumps({'command': command}).encode() + b'\n')
+        while 'error' not in (answer := json.loads(self.lines.readline())):
+            pass
+        return answer.get('data')
+
+    def __getitem__(self, name):
+        return self.command('get_property', name)
+
+    @property
+    def said(self):
+        return self['vf-metadata/rife'] or {'state': None}
+
+    def until(self, value, seconds=20):
+        end = time.monotonic() + seconds
+        while not (v := value()) and time.monotonic() < end:
+            time.sleep(0.02)
+        return v
+
+    def reaches(self, state):
+        return self.until(lambda: self.said['state'] == state) or pytest.fail(f'{self.said} and not {state}')
+
+    def shows(self, fps):
+        """Frames in a second of the film, once they have settled"""
+        close = lambda: abs((self['estimated-vf-fps'] or 0) - fps) < 0.02 * fps
+        return self.until(close) or pytest.fail(f'{self["estimated-vf-fps"]} frames per second and not {fps}')
+
+
+@pytest.fixture(scope='session')
+def film(tmp_path_factory):
+    folder = tmp_path_factory.mktemp('films')
+
+    def make(rate, seconds=60, extra=()):
+        file = folder / f'{rate}-{seconds}-{len(extra)}.mkv'.replace('/', '_')
+        if not file.exists():
+            source = f'testsrc2=size=320x180:rate={rate}:duration={seconds}'
+            subprocess.run(
+                [
+                    'ffmpeg',
+                    '-v',
+                    'error',
+                    '-f',
+                    'lavfi',
+                    '-i',
+                    source,
+                    *extra,
+                    '-c:v',
+                    'libx264',
+                    '-g',
+                    '48',
+                    '-preset',
+                    'ultrafast',
+                    file,
+                ],
+                check=True,
+            )
+        return file
+
+    return make
+
+
+@pytest.fixture
+def play(request, tmp_path):
+    started = []
+
+    def start(film, **options):
+        if not request.config.getoption('mpv'):
+            pytest.skip('needs --mpv and --library')
+        files = {name: request.config.getoption(name) for name in ('library', 'model')}
+        started.append(Mpv(request.config.getoption('mpv'), tmp_path, film, **files, **options))
+        return started[-1]
+
+    yield start
+    for mpv in started:
+        mpv.process.kill()
+        mpv.process.wait()
+
+
+@pytest.mark.parametrize(
+    'source, display, shown',
+    [
+        # Every frame equally long: a whole number of refreshes, near 60
+        ('24', 60, 60),
+        ('24', 100, 50),
+        ('24', 120, 60),
+        ('24', 144, 72),
+        ('24', 165, 55),
+        ('24', 75, 75),
+        ('24', 240, 60),
+        ('24', 0, 60),  # a screen that says nothing
+        ('25', 60, 60),
+        ('30', 60, 60),
+        ('24', 30, 30),  # slower than 48: what it has
+        ('24000/1001', 60, 59.94),  # in step with the film
+        ('24000/1001', 143.9, 71.928),
+        # Enough of its own
+        ('60', 60, 60),
+        ('50', 50, 50),
+        ('60', 100, 60),
+    ],
+)
+def test_the_rate_suits_the_screen(play, film, source, display, shown):
+    mpv = play(film(source), display=display)
+    mpv.reaches('enough' if eval(source) >= 0.99 * shown or source == '60' else 'working')
+    mpv.shows(shown)
+
+
+def test_the_speed_of_the_playback_leaves_no_frame_unseen(play, film):
+    mpv = play(film('24'), display=60)
+    mpv.reaches('working')
+    for speed, shown in ((1.5, 40), (2, 30), (3, 24), (0.5, 120), (1, 60)):
+        mpv.command('set_property', 'speed', speed)
+        mpv.command('vf-command', 'rife', 'speed', str(speed))
+        mpv.reaches('working' if shown > 24 else 'enough')
+        mpv.shows(shown)
+
+
+def test_a_wrong_frame_rate_in_the_file_is_measured(play, film):
+    # Says 60 and has 20
+    mpv = play(film('60', extra=['-vf', 'select=not(mod(n\\,3))', '-fps_mode', 'vfr']), display=60)
+    mpv.reaches('working')
+    mpv.shows(60)
+
+
+def test_changes_while_it_plays(play, film):
+    mpv = play(film('24'), display=60)
+    mpv.reaches('working')
+    for quality in ('fastest', 'best'):
+        mpv.command('vf-command', 'rife', 'quality', quality)
+        assert mpv.until(lambda quality=quality: mpv.said['quality'] == quality), mpv.said
+    mpv.command('vf-command', 'rife', 'enabled', 'no')
+    mpv.reaches('off')
+    mpv.shows(24)
+    mpv.command('vf-command', 'rife', 'enabled', 'yes')
+    mpv.reaches('working')
+    mpv.command('vf-command', 'rife', 'display', '100')
+    mpv.shows(50)
+
+
+def test_jumps_and_the_end(play, film):
+    mpv = play(film('24'), display=60)
+    mpv.reaches('working')
+    for to in (30, 5.3, 41):
+        mpv.command('seek', to, 'absolute+exact')
+        assert mpv.until(lambda to=to: abs(mpv['time-pos'] - to) < 0.5, 3), (to, mpv['time-pos'])
+        assert mpv.said['state'] == 'working'  # the network stays
+    mpv.command('seek', 59, 'absolute+exact')
+    assert mpv.until(lambda: mpv['eof-reached'])
+    assert mpv['time-pos'] > 59.9
+    # Behind the end mpv shows the last frame, although it lies before the target
+    mpv.command('seek', 10, 'absolute+exact')
+    assert mpv.until(lambda: mpv['time-pos'] < 11)
+    mpv.command('seek', 100, 'absolute+exact')
+    assert mpv.until(lambda: mpv['time-pos'] > 59.9)
+    mpv.command('set_property', 'pause', False)
+    mpv.command('seek', 10, 'absolute')
+    mpv.shows(60)

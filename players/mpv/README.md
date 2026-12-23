@@ -28,3 +28,5 @@ For another system: put `include/rife.h` into `video/filter` of mpv 0.42.0, appl
 While it plays: `vf-command <label> <command> <value>` with `quality`, `enabled` (`yes`, `no`), `gap` (`rife_set_gap`), `speed` (of the playback) and `display`. The property `vf-metadata/<label>` says how it does: `state` (`opening`, `working`, `enough`, `off`, `failed`), `quality`, `source-fps`, `frame-mean-ms`, `frame-p95-ms`, `made`, `left-out` and more.
 
 After a change of the filter: change it in a clone of mpv with these patches as commits, then `git format-patch --no-signature --zero-commit -o <here>/patches v0.42.0`.
+
+`test_filter.py` tests the filter without a GPU, with the stand-in of the network from a build with `RIFE_TESTS`: rates, speeds, changes while it plays, jumps, the end. It needs an mpv for Linux with the patches.

@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: playeriv65 <playeriv65@gmail.com>
-Date: Wed, 23 Dec 2026 00:24:24 -0600
+Date: Wed, 23 Dec 2026 00:30:59 -0600
 Subject: [PATCH 3/3] vf_rife: hardware buffers on Android
 
 The pictures stay in the memory of the GPU from the decoder to the video
@@ -291,10 +291,10 @@ index 0000000000..6e9f548828
 +    .compare = compare,
 +};
 diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
-index 7e8a8f8cb7..b5a3e20cc5 100644
+index 078256b0d8..d4acc6a871 100644
 --- a/video/filter/vf_rife.c
 +++ b/video/filter/vf_rife.c
-@@ -981,7 +981,11 @@ static struct mp_filter *vf_rife_create(struct mp_filter *parent, void *options)
+@@ -982,7 +982,11 @@ static struct mp_filter *vf_rife_create(struct mp_filter *parent, void *options)
      mp_cond_init(&p->wakeup);
  
      p->frames = (struct rife_frames){
