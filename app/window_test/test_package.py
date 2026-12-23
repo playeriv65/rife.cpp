@@ -94,21 +94,27 @@ def clip(tmp_path_factory):
     return make_clip(tmp_path_factory.mktemp('video') / '一部 film.mkv', '320x180', 60)
 
 
+def statuses(program):
+    """What the plugin writes while it makes new frames"""
+    return [f for folder in (program.parent / 'user', LOCAL / 'rife.cpp') for f in folder.rglob('rife-player-*.json')]
+
+
 def plays(program, clip, shot, name):
     """Opens a video as Explorer does when it is dropped on the program: new frames appear, Tab turns them off, nothing else opens."""
     with Windows() as others:
         p = Panel(program, clip)
         try:
-            assert eventually(lambda: p.fills() and p['time-pos'], 60), (desktop.inside(), p.shown(), p['path'])
-            assert Path(p['path']) == clip
-            source = p['container-fps']
-            smooth = eventually(lambda: (p['estimated-vf-fps'] or 0) > 1.5 * source, 90)
+            # The network is loaded and timed first, on the CPU of this test in a minute or more
+            begin = time.monotonic()
+            moves = eventually(lambda: p.fills() and (p['time-pos'] or 0) > 1, 300)
+            print(name, 'plays after', round(time.monotonic() - begin), 's')
             shot(f'{name}_plays')
-            status = [json.loads(f.read_text()) for f in program.parent.rglob('rife-player-*.json')]
-            status += [json.loads(f.read_text()) for f in (LOCAL / 'rife.cpp').glob('rife-player-*.json')]
-            assert smooth and status and status[0]['frames'], (p['estimated-vf-fps'], p['vf'], status)
-            before = p['time-pos']
-            assert eventually(lambda: p['time-pos'] > before + 1)
+            source, status = p['container-fps'], [json.loads(f.read_text()) for f in statuses(program)]
+            print(p['vf'], p['estimated-vf-fps'], status)
+            assert moves, (desktop.inside(), p.shown(), p['time-pos'])
+            assert Path(p['path']) == clip
+            assert eventually(lambda: (p['estimated-vf-fps'] or 0) > 1.5 * source, 60), p['estimated-vf-fps']
+            assert status and status[0]['frames']
             keys.tap(keyboard.Key.tab)
             assert eventually(lambda: abs((p['estimated-vf-fps'] or 0) - source) < 1, 30), p['estimated-vf-fps']
             desktop.close()
