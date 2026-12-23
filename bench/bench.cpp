@@ -163,7 +163,8 @@ void upload(Vulkan& vk, const Clip& c, Frames& frames) {  // both frames, into t
 
 // Every level at the size of the clip, a line each. The most wanted ones come first
 void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double seconds, int off) {
-  const double end = now_ms() + seconds * 1e3, warm = now_ms() + 1500;  // the clock rises under load
+  const double end = now_ms() + seconds * 1e3;
+  double warm = 0;  // until then nothing counts: the clock rises under load, on some GPUs for seconds
   Clock clock(vk);
   PackedWeights weights(vk, model);
   std::map<bool, std::unique_ptr<Frames>> frames;                           // by the filter of the output: B-spline or Catmull-Rom
@@ -185,6 +186,7 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
     }
     constexpr int kTogether = 20, kTimes = 5;
     Sampled many(clock, p, kTogether);
+    if (warm == 0) warm = now_ms() + 3000;
     do many.run();
     while (now_ms() < warm);
     std::vector<double> ms, mhz;

@@ -129,6 +129,22 @@ at most 5% above; the clip needs the last step of the correction in half of the 
 
 4K frames on the 780M, one new frame: 7.4 ms at 480 lines and block 3, 9.1 at 720, 12.9 at 1080, 69 for the whole network at all lines.
 
+### With features at half resolution
+
+A network whose features have half the width and height of the picture and whose block 4 computes on a quarter of it (`rife.feature_stride` 2, `rife.block.image_stem`, `rife.block.output_stride` 4 in
+[model_file.md](model_file.md)) moves less memory. `bench --levels` on both structures in turn, 2026-12-23, ms with P95 in brackets, old -> new. MB: through memory for one new frame, from `bench/budget.py`
+for the 780M's cache.
+
+| level | MB | Quadro RTX 6000, one new frame | 24 to 60 | Radeon 780M, one new frame | 24 to 60 |
+|---|---:|---:|---:|---:|---:|
+| 360 lines, block 3 | 78 -> 71 | 0.59 (0.60) -> 0.58 (0.58) | 0.73 -> 0.72 | 2.4 (2.6) -> 2.4 (3.1) | 3.4 -> 3.4 |
+| 480 lines, block 3 | 91 -> 80 | 0.68 (0.69) -> 0.66 (0.67) | 0.82 -> 0.80 | 3.2 (3.4) -> 3.0 (3.7) | 4.1 -> 4.0 |
+| 720 lines, block 3 | 123 -> 100 | 0.90 (0.91) -> 0.86 (0.87) | 1.05 -> 1.01 | 4.8 (5.2) -> 4.6 (4.9) | 5.8 -> 5.5 |
+| 720 lines, block 4 | 250 -> 181 | 1.68 (1.69) -> 1.38 (1.40) | 1.94 -> 1.53 | 9.0 (9.6) -> 7.4 (8.7) | 10.0 -> 8.4 |
+| all lines, block 4 | 503 -> 348 | 3.19 (3.24) -> 2.50 (2.57) | | 18.2 (18.8) -> 14.4 (14.9) | |
+
+With 4 instead of 8 ResConvs in block 4, 720 lines take 1.19 ms on the Quadro and 6.4 on the 780M (157 MB), all lines 2.07 and 11.8 (294 MB).
+
 ## While other programs draw
 
 The engine computes on a queue of its own, for GPUs that have one, so nothing waits for a whole frame of it. But both share the processors, and nothing gives the picture of a player or of the desktop the
