@@ -243,9 +243,9 @@ void fetch(const Offered& o, const std::string& address, const fs::path& output,
 }  // namespace
 
 std::string file_of_model(const std::string& model) {
-  const std::string own = model_file(own_models().u8string(), model);
+  std::string own = model_file(own_models().u8string(), model);
   if (own == model) return own;
-  const std::string of_user = file_of_user(model).u8string();
+  std::string of_user = file_of_user(model).u8string();
   std::error_code none;
   if (!fs::exists(fs::u8path(of_user), none)) return own;
   return fs::exists(fs::u8path(own), none) && Model(own).date >= Model(of_user).date ? own : of_user;
