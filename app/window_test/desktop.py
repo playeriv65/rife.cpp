@@ -53,6 +53,22 @@ if sys.platform == 'win32':
         user32.EnumChildWindows(parent, call(look), 0)
         return found
 
+    def top_windows():
+        """All that can be seen: handle -> class and title"""
+        found = {}
+        call = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def look(window, _):
+            if user32.IsWindowVisible(window):
+                name, title = ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(256)
+                user32.GetClassNameW(window, name, 256)
+                user32.GetWindowTextW(window, title, 256)
+                found[window] = name.value, title.value
+            return True
+
+        user32.EnumWindows(call(look), 0)
+        return found
+
     def panel():
         return user32.FindWindowW('FLUTTER_RUNNER_WIN32_WINDOW', None)
 

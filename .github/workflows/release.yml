@@ -1,10 +1,12 @@
 # The packages of a release: started by hand, or by a tag, which also makes a draft of the release with them.
-#   rife.cpp-<version>-<system>          panel, program, models; for Windows with ffmpeg
+#   rife.cpp-<version>-windows-x64-portable  the program with everything it needs: player, tools, models. Keeps its settings in its own folder
+#   rife.cpp-<version>-windows-x64-setup  the same as an installer
+#   rife.cpp-<version>-linux-x64         the program, tools, models; mpv and ffmpeg are those of the system
 #   rife.cpp-<version>-mpv-<system>      VapourSynth plugin, models, script for mpv-lazy
 #   rife.cpp-<version>-library-<system>  the C interface for other programs: header, shared library, CMake package, rife.pc, an example, models
 #   rife_cpp-<version>-py3-none-<system>.whl  Python package with library and model
 #   rife.cpp-<version>-comfyui           node for ComfyUI, which needs the Python package
-# And one that is not for others (tools/portable.py): everything with an mpv for Windows in one folder, tried on Mesa's Vulkan for the CPU.
+# The two for Windows contain an mpv under the GPL: docs/windows.md says what publishing them needs.
 name: release
 on:
   push:
@@ -104,25 +106,9 @@ jobs:
       - if: github.ref_type == 'tag'
         run: gh release create "$GITHUB_REF_NAME" packages/* --draft --title "rife.cpp ${GITHUB_REF_NAME#v}" --notes ""
 
-  trial:
+  # The installer from the files of the portable folder, then both of them as a person uses them, on Mesa's Vulkan for the CPU
+  installer:
     needs: packages
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: packages
-          path: packages
-      - run: python3 tools/portable.py packages out | tee -a "$GITHUB_STEP_SUMMARY"
-        shell: bash
-      - uses: actions/upload-artifact@v7
-        with:
-          path: out/rife.cpp-trial-windows-x64.zip
-          archive: false
-          if-no-files-found: error
-
-  trial-runs:
-    needs: trial
     runs-on: windows-2025
     timeout-minutes: 40
     defaults:
@@ -132,12 +118,23 @@ jobs:
       MESA: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2/mesa3d-26.3.2-release-msvc.7z
       LOADER: https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-runtime-components.zip
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: rife.cpp-trial-windows-x64.zip
-          path: trial
-      - run: ls trial; find trial -maxdepth 3 | head -30
-      - run: choco install ffmpeg -y --no-progress
+          name: packages
+          path: packages
+      - name: The installer
+        run: |
+          mkdir work out && 7z x -y -owork packages/*-windows-x64-portable.zip > /dev/null
+          folder=$(ls work) version=$(echo "$folder" | sed -E 's/rife.cpp-([0-9.]+)-.*/\1/')
+          MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "/DVersion=$version" "/DFiles=$(cygpath -w "$PWD/work/$folder")" "/O$(cygpath -w "$PWD/out")" packaging/windows.iss
+          du -m packages/*-portable.zip out/*.exe | tee -a "$GITHUB_STEP_SUMMARY"; du -sm work/*
+          rm -r work
+      - uses: actions/upload-artifact@v7
+        with:
+          path: out/*-setup.exe
+          archive: false
+          if-no-files-found: error
       - name: Vulkan on the CPU
         run: |
           mkdir vulkan && cd vulkan
@@ -147,32 +144,13 @@ jobs:
           cygpath -w "$PWD/$(dirname "$dll")" >> "$GITHUB_PATH"
           # Jobs run as administrator, and for those the loader ignores VK_ICD_FILENAMES
           MSYS_NO_PATHCONV=1 reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$(cygpath -w "$PWD/$icd")" /t REG_DWORD /d 0 /f
-      - name: The program
+      - run: choco install ffmpeg -y --no-progress > /dev/null && pip install -q pytest psutil pynput pillow
+      - name: Install, start, play, uninstall
         run: |
-          cd trial/rife.cpp
-          ffmpeg -v error -f lavfi -i testsrc2=size=320x180:rate=24:duration=3 -f lavfi -i sine=duration=3 -c:v libx264 ../clip.mkv
-          ./rife.exe device.list && ./rife.exe model.list
-          RIFE_FFMPEG=$(cygpath -w "$(which ffmpeg)") ./rife.exe video.interpolate input=../clip.mkv output=../clip60.mkv
-      - uses: actions/download-artifact@v8
+          mkdir shots
+          pytest -v app/window_test/test_package.py --portable="$(ls packages/*-portable.zip)" --setup="$(ls out/*-setup.exe)" --shots=shots
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
-          name: packages
-          path: packages
-      - name: The Python package
-        run: |
-          python -m pip install --no-warn-script-location packages/*win*.whl
-          python -c "
-          import numpy as np, rife
-          y, x = np.mgrid[:180, :320]
-          p = lambda i: np.stack([120 + 80 * np.sin((x - 4 * i) / 9 + c) * np.cos(y / 11) for c in range(3)], -1).astype(np.uint8)
-          error = rife.Interpolator()(p(0), p(1)) - p(0.5).astype(float)
-          print(rife.devices(), abs(error).max())
-          assert abs(error).max() < 8"
-      - uses: actions/checkout@v7
-        with:
-          path: source
-      - name: The player and its keys
-        run: |
-          cd trial/rife.cpp
-          ffmpeg -v error -stream_loop 30 -i ../clip.mkv -c copy ../long.mkv
-          player/python/python.exe ../../source/tools/try_portable.py . ../long.mkv || { grep -iE "vapoursynth|rife|error|fail" player/data/mpv.log | head -60; exit 1; }
-          cat player/data/rife-times.log
+          name: pages-packages
+          path: shots

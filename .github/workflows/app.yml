@@ -69,7 +69,7 @@ jobs:
       - name: The player in the window, with real mouse and keys
         shell: bash
         run: |
-          python -c "import pathlib, sys; sys.path.insert(0, '../tools'); import portable; portable.fetch(pathlib.Path('build/parts'))"
+          python -c "import pathlib, sys; sys.path.insert(0, '../tools'); import player; player.fetch(pathlib.Path('build/parts'))"
           cp -r build/windows/x64/runner/Release build/window
           7z x -y -obuild/window/player build/parts/mpv.7z > /dev/null
           printf 'gpu-sw=yes\nao=null\n' >> build/window/player/settings/mpv.conf  # no GPU and no sound card here
@@ -85,7 +85,7 @@ jobs:
       - shell: bash
         run: |
           version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
-          cp build/ffmpeg/* build/windows/x64/runner/Release/
+          mkdir build/windows/x64/runner/Release/tools && cp build/ffmpeg/* build/windows/x64/runner/Release/tools/
           cd build/windows/x64/runner/Release && 7z a "$GITHUB_WORKSPACE/rife.cpp-$version-windows-x64.zip" . > /dev/null
       - uses: actions/upload-artifact@v7
         with:

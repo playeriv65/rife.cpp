@@ -14,7 +14,6 @@ import desktop
 import psutil
 import pytest
 from desktop import eventually
-from PIL import ImageGrab
 from pynput import keyboard, mouse
 
 SECONDS = 20
@@ -22,16 +21,21 @@ WINDOWS = sys.platform == 'win32'
 hand, keys = mouse.Controller(), keyboard.Controller()
 
 
+def make_clip(file, size='1280x720', seconds=SECONDS):
+    """A video on which a counter shows the number of the frame"""
+    subprocess.run(
+        [os.environ.get('RIFE_FFMPEG', 'ffmpeg'), '-v', 'error', '-f', 'lavfi', '-i', f'testsrc2=size={size}:rate=24:duration={seconds}',
+         '-f', 'lavfi', '-i', f'sine=duration={seconds}', '-c:v', 'libx264', '-g', '48', file],
+        check=True,
+    )  # fmt: skip
+    return file
+
+
 @pytest.fixture(scope='session')
 def clips(tmp_path_factory):
-    """Two videos of a folder; a counter shows the number of the frame"""
     folder = tmp_path_factory.mktemp('clips')
     for name in ('a.mkv', 'b.mkv'):
-        subprocess.run(
-            [os.environ.get('RIFE_FFMPEG', 'ffmpeg'), '-v', 'error', '-f', 'lavfi', '-i', f'testsrc2=size=1280x720:rate=24:duration={SECONDS}',
-             '-f', 'lavfi', '-i', f'sine=duration={SECONDS}', '-c:v', 'libx264', '-g', '48', folder / name],
-            check=True,
-        )  # fmt: skip
+        make_clip(folder / name)
     return folder
 
 
@@ -78,6 +82,12 @@ class Panel:
     def __getitem__(self, name):
         return self.command('get_property', name)
 
+    def stop(self):
+        for process in (self.process, self.player):
+            if process.is_running():
+                process.kill()
+        psutil.wait_procs([self.process, self.player], 5)
+
     def shown(self):
         """The size at which mpv draws"""
         d = self['osd-dimensions']
@@ -102,19 +112,7 @@ def panel(request, clips, shot):
         shot('not_ready')
         pytest.fail(f'{desktop.inside()} {desktop.picture()} {p.shown()} {p["path"]}')
     yield p
-    for process in (p.process, p.player):
-        if process.is_running():
-            process.kill()
-    psutil.wait_procs([p.process, p.player], 5)
-
-
-@pytest.fixture
-def shot(request):
-    def take(name):
-        if folder := request.config.getoption('shots'):
-            ImageGrab.grab(xdisplay=None if WINDOWS else os.environ['DISPLAY']).save(f'{folder}/{name}.png')
-
-    return take
+    p.stop()
 
 
 def point(at):
