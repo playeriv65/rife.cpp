@@ -1367,19 +1367,19 @@ abstract class L10n {
   /// No description provided for @sectionFrom.
   ///
   /// In en, this message translates to:
-  /// **'From here'**
+  /// **'Repeat from here'**
   String get sectionFrom;
 
   /// No description provided for @sectionTo.
   ///
   /// In en, this message translates to:
-  /// **'To here'**
+  /// **'Repeat up to here'**
   String get sectionTo;
 
   /// No description provided for @sectionOff.
   ///
   /// In en, this message translates to:
-  /// **'Section off'**
+  /// **'End the section'**
   String get sectionOff;
 
   /// No description provided for @aspect.
@@ -1543,6 +1543,102 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Close the panel, leave full screen'**
   String get leave;
+
+  /// No description provided for @bottom.
+  ///
+  /// In en, this message translates to:
+  /// **'Bottom'**
+  String get bottom;
+
+  /// No description provided for @top.
+  ///
+  /// In en, this message translates to:
+  /// **'Top'**
+  String get top;
+
+  /// No description provided for @copyPicture.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy the picture'**
+  String get copyPicture;
+
+  /// No description provided for @pictureCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Picture copied'**
+  String get pictureCopied;
+
+  /// No description provided for @notCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'The picture could not be copied'**
+  String get notCopied;
+
+  /// No description provided for @windowOnTop.
+  ///
+  /// In en, this message translates to:
+  /// **'Window on top'**
+  String get windowOnTop;
+
+  /// No description provided for @showInFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Show in folder'**
+  String get showInFolder;
+
+  /// No description provided for @fileDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'File details'**
+  String get fileDetails;
+
+  /// No description provided for @adjust.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust…'**
+  String get adjust;
+
+  /// No description provided for @fileName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get fileName;
+
+  /// No description provided for @folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder'**
+  String get folder;
+
+  /// No description provided for @length.
+  ///
+  /// In en, this message translates to:
+  /// **'Length'**
+  String get length;
+
+  /// No description provided for @container.
+  ///
+  /// In en, this message translates to:
+  /// **'Container'**
+  String get container;
+
+  /// No description provided for @bitrate.
+  ///
+  /// In en, this message translates to:
+  /// **'Bit rate'**
+  String get bitrate;
+
+  /// No description provided for @channels.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} channels'**
+  String channels(int count);
+
+  /// No description provided for @gigabytes.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} GB'**
+  String gigabytes(String size);
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

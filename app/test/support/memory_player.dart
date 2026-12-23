@@ -23,6 +23,12 @@ class MemoryPlayer implements Player {
   /// What a command is answered with, by its name.
   final Map<String, Object?> answers = {};
 
+  /// What `get_property` is answered with.
+  Map<String, Object?> properties = {};
+
+  /// The picture that is shown, as a file.
+  Uint8List? still;
+
   /// What lies on the picture now.
   final Map<int, Drawing> laid = {};
 
@@ -73,12 +79,15 @@ class MemoryPlayer implements Player {
   Future<void> compare(RightHalf? right) async => compared.add(right);
   @override
   Future<Object?> command(List<Object?> command) async {
+    if (command case ['get_property', final String name]) return properties[name];
     commands.add(command);
     return answers[command.first];
   }
 
   @override
   Future<void> lay(int layer, Drawing? drawing) async => drawing == null ? laid.remove(layer) : laid[layer] = drawing;
+  @override
+  Future<Uint8List?> picture() async => still;
   @override
   Future<Uint8List?> glance(Duration at) async {
     glances.add(at);
@@ -107,6 +116,8 @@ class MemoryWindow implements AppWindow {
 
   /// Width over height of the small window that it is.
   double? small;
+  bool onTop = false;
+  Uint8List? copied;
   final dragged = StreamController<Drag>.broadcast(sync: true);
 
   @override
@@ -119,6 +130,14 @@ class MemoryWindow implements AppWindow {
   Future<void> setFullScreen(bool on) async => fullScreen = on;
   @override
   Future<void> setSmall(double? ratio) async => small = ratio;
+  @override
+  Future<void> setOnTop(bool on) async => onTop = on;
+  @override
+  Future<bool> copyPicture(Uint8List picture) async {
+    copied = picture;
+    return true;
+  }
+
   @override
   Future<void> drag() async {}
   @override

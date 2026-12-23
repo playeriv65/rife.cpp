@@ -120,6 +120,31 @@ void main() {
     expect(bench.player.commands.last, ['set_property', 'fullscreen', false]);
   });
 
+  bench('the menu goes before the panel, and one of them is open', (time, bench, controls) {
+    controls.toggle(Panel.sound);
+    controls.openMenu(const Offset(10, 20));
+    expect((controls.panel, controls.menu), (null, const Offset(10, 20)));
+    time.elapse(second * 9);
+    expect(controls.shown, isTrue);
+    controls.key('ESC');
+    expect(controls.menu, isNull);
+    controls.openMenu(Offset.zero);
+    controls.key('SPACE');
+    expect(controls.menu, isNull);
+  });
+
+  bench('the window stays on top after it was small, and not after the film', (time, bench, controls) {
+    controls.key('T');
+    expect(bench.window.onTop, isTrue);
+    bench.playback.small = true;
+    bench.window.onTop = false; // as the system leaves it
+    bench.playback.small = false;
+    expect(bench.window.onTop, isTrue);
+    controls.key('q');
+    time.flushMicrotasks();
+    expect(bench.window.onTop, isFalse);
+  });
+
   bench('subtitles stand above the bar while it shows', media: const Media(subtitles: [Track(id: 1, selected: true)]), (
     time,
     bench,
@@ -199,6 +224,19 @@ void main() {
         expect(bench.playback.recent.all.single.position, Duration.zero);
       });
     }
+
+    bench('is kept once for a file, however it is written', (time, bench, controls) {
+      void add(String address) =>
+          bench.playback.recent.add(address, title: address, position: second, duration: second * 60);
+      ['/v/a.mkv', '/v/b.mkv', '/v/x/../a.mkv', 'file:///v/b.mkv', 'https://a.b/c?d'].forEach(add);
+      expect(bench.playback.recent.all.map((seen) => seen.title), [
+        'https://a.b/c?d',
+        'file:///v/b.mkv',
+        '/v/x/../a.mkv',
+      ]);
+      bench.playback.forget('/v/a.mkv');
+      expect(bench.playback.recent.all, hasLength(2));
+    });
 
     bench('is also kept while it plays, for a crash', (time, bench, controls) {
       bench.player.position.value = second * 40;

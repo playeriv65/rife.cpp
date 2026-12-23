@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <vector>
 
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
@@ -90,6 +91,19 @@ void AppWindow::Respond(const Call& call, std::unique_ptr<Result> result) {
   if (call.method_name() == "setSmall") {
     SetSmall(std::get_if<double>(call.arguments()));
     return result->Success();
+  }
+  if (call.method_name() == "setOnTop") {
+    SetWindowPos(window_,
+                 std::get<bool>(*call.arguments()) ? HWND_TOPMOST
+                                                   : HWND_NOTOPMOST,
+                 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    return result->Success();
+  }
+  if (call.method_name() == "copyPicture") {
+    const auto& picture = std::get<flutter::EncodableList>(*call.arguments());
+    return result->Success(flutter::EncodableValue(
+        CopyPicture(std::get<int32_t>(picture[0]), std::get<int32_t>(picture[1]),
+                    std::get<std::vector<uint8_t>>(picture[2]))));
   }
   if (call.method_name() == "drag") {
     result->Success();
@@ -195,6 +209,36 @@ void AppWindow::Create() {
   // that window from the one under the mouse outwards.
   area_ = CreateWindow(kClass, nullptr, WS_CHILD | WS_CLIPCHILDREN, 0, 0, 1, 1,
                        view_, nullptr, window_class.hInstance, nullptr);
+}
+
+// Red, green, blue and alpha of every pixel, from the top; the clipboard wants
+// blue first and the lowest row first.
+bool AppWindow::CopyPicture(int width, int height,
+                            const std::vector<uint8_t>& pixels) {
+  const HGLOBAL memory =
+      GlobalAlloc(GMEM_MOVEABLE, sizeof(BITMAPINFOHEADER) + pixels.size());
+  if (!memory) return false;
+  auto* header = static_cast<BITMAPINFOHEADER*>(GlobalLock(memory));
+  *header = {sizeof(BITMAPINFOHEADER), width, height, 1, 32, BI_RGB};
+  auto* to = reinterpret_cast<uint8_t*>(header + 1);
+  for (int y = height - 1; y >= 0; y--) {
+    const uint8_t* from = pixels.data() + 4 * static_cast<size_t>(width) * y;
+    for (int x = 0; x < width; x++, from += 4, to += 4) {
+      to[0] = from[2];
+      to[1] = from[1];
+      to[2] = from[0];
+      to[3] = 255;
+    }
+  }
+  GlobalUnlock(memory);
+  if (OpenClipboard(window_)) {
+    // From here on the memory belongs to the clipboard
+    const bool taken = EmptyClipboard() && SetClipboardData(CF_DIB, memory);
+    CloseClipboard();
+    if (taken) return true;
+  }
+  GlobalFree(memory);
+  return false;
 }
 
 void AppWindow::SetFullScreen(bool on) {

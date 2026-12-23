@@ -283,6 +283,15 @@ class MpvPlayer implements Player {
   }
 
   @override
+  Future<Uint8List?> picture() async {
+    final file = File('$_overlays.jpg');
+    if (await _connection?.command(['screenshot-to-file', file.path, 'subtitles']) != true) return null;
+    final bytes = await file.readAsBytes();
+    await file.delete();
+    return bytes;
+  }
+
+  @override
   Future<Uint8List?> glance(Duration at) async {
     final path = await _connection?.property('path');
     if (path is! String || path.contains('://')) return null; // a link would be opened a second time

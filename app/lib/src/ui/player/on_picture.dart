@@ -9,7 +9,7 @@ import 'package:flutter/scheduler.dart';
 import '../../ports/player.dart';
 
 /// What can lie on the picture at the same moment, from the lowest to the highest.
-enum Layer { performance, bottomBar, topBar, middle, panel, glance, tooltip }
+enum Layer { performance, bottomBar, topBar, middle, panel, glance, menu, submenu, tooltip }
 
 /// The layers on the picture of [player], whose place is that of the render object of [picture].
 class PictureLayers {

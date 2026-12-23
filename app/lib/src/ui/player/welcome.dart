@@ -5,6 +5,7 @@ import '../../state/playback.dart';
 import '../../state/recent.dart';
 import '../labels.dart';
 import 'link_field.dart';
+import 'path_text.dart';
 
 /// The page before a video is open.
 class Welcome extends StatefulWidget {
@@ -144,11 +145,22 @@ class _Recent extends StatelessWidget {
             onTap: () => playback.open(address),
             borderRadius: BorderRadius.circular(8),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 2, 2, 2),
+              padding: const EdgeInsets.fromLTRB(12, 5, 2, 5),
               child: Row(
                 spacing: 12,
                 children: [
-                  Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        PathText(
+                          placeText(address, title),
+                          style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
                   if (position > Duration.zero) ...[
                     SizedBox(
                       width: 72,
@@ -172,7 +184,8 @@ class _Recent extends StatelessWidget {
                   ],
                   IconButton(
                     onPressed: () => playback.forget(address),
-                    icon: Icon(Icons.close, size: 16, semanticLabel: l10n.remove),
+                    tooltip: l10n.remove,
+                    icon: const Icon(Icons.close, size: 16),
                   ),
                 ],
               ),

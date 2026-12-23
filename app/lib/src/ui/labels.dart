@@ -1,5 +1,7 @@
 // The texts for what the program names: parameters, values, errors. What is not known here is shown as the program says it.
 
+import 'package:path/path.dart' as p;
+
 import '../../l10n/generated/app_localizations.dart';
 import '../model/action.dart';
 import '../model/device.dart';
@@ -176,4 +178,28 @@ String? languageName(String? code) => switch (code?.toLowerCase().split('-').fir
   'vi' || 'vie' => 'Tiếng Việt',
   'id' || 'ind' => 'Bahasa Indonesia',
   _ => code,
+};
+
+/// The folder of a file, with either system's separators; the site of a link.
+String folderOf(String address) =>
+    address.contains('://') ? Uri.tryParse(address)?.host ?? '' : p.windows.dirname(address);
+
+/// Where a video is, to tell it from another one with the same [title]: its folder, and its name where the title is another one.
+String placeText(String address, String title) {
+  final named = [p.windows.basename(address), p.windows.basenameWithoutExtension(address)].contains(title);
+  return named || address.contains('://') ? folderOf(address) : address;
+}
+
+String bytesText(L10n l10n, int bytes) {
+  final megabytes = bytes / (1 << 20);
+  return megabytes < 1024
+      ? l10n.megabytes(shortNumber(megabytes, digits: megabytes < 10 ? 1 : 0))
+      : l10n.gigabytes((megabytes / 1024).toStringAsFixed(2));
+}
+
+/// How high the subtitles are: 0 is where they normally are.
+String heightText(L10n l10n, double percent) => switch (percent.round()) {
+  0 => l10n.bottom,
+  100 => l10n.top,
+  final height => '$height%',
 };

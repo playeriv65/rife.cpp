@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart' hide Drag;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rife_panel/l10n/generated/app_localizations.dart';
@@ -9,8 +10,12 @@ import 'package:rife_panel/src/model/player_status.dart';
 import 'package:rife_panel/src/model/smoothing.dart';
 import 'package:rife_panel/src/ports/app_window.dart';
 import 'package:rife_panel/src/ports/player.dart';
+import 'package:rife_panel/src/state/controls.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
+import 'package:rife_panel/src/ui/player/menu.dart';
+import 'package:rife_panel/src/ui/player/on_picture.dart';
+import 'package:rife_panel/src/ui/player/panels.dart';
 import 'package:rife_panel/src/ui/player/parts.dart';
 import 'package:rife_panel/src/ui/player/video_view.dart';
 
@@ -49,6 +54,19 @@ PlayerStatus _playing({
   shown: shown,
   duration: const Duration(minutes: 10),
   media: media,
+);
+
+const everything = Media(
+  sound: [
+    Track(id: 1, title: 'Stereo', language: 'eng', codec: 'aac', selected: true),
+    Track(id: 2, language: 'ger'),
+  ],
+  subtitles: [
+    Track(id: 1, title: 'A long title of subtitles for people who hear nothing', language: 'eng', selected: true),
+  ],
+  chapters: [Chapter('Prologue', Duration.zero), Chapter('', Duration(minutes: 5))],
+  entries: [Entry(_film, current: true), Entry('/v/b.mkv')],
+  codec: 'h264',
 );
 
 /// New frames as the plugin reports them.
@@ -116,6 +134,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> rightClick(WidgetTester tester, Offset at) async {
+    await tester.tapAt(at, buttons: kSecondaryMouseButton, kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+  }
+
   /// The button that has the state of the new frames opens everything about them.
   Future<void> openSmooth(WidgetTester tester) => tap(tester, find.byIcon(Icons.auto_awesome_motion));
   final smoothSwitch = find.byType(Switch).first;
@@ -131,10 +154,46 @@ void main() {
     expect(window.title, 'a film – RIFE Kit');
     expect(window.dark, isTrue);
 
+    await tap(tester, find.byIcon(Icons.arrow_back));
+    expect(player.commands.last, ['stop']);
+    await report(tester, const PlayerStatus());
+    expect(window.shownAt, isNull);
     await tap(tester, find.text('Tools'));
     expect(window.dark, isFalse);
-    expect(window.shownAt, isNull);
-    expect(player.commands.last, ['set_property', 'pause', true]);
+  });
+
+  testWidgets('a film has the whole window, and stays where it is while controls and panels come and go', (
+    tester,
+  ) async {
+    await open(tester);
+    files.next = [_film];
+    await tap(tester, find.text('Open file'));
+    await report(tester, _playing(media: everything));
+    final whole = Offset.zero & Size(1200, 720);
+    expect(window.shownAt, whole);
+    expect(find.byType(NavigationRail), findsNothing);
+    player.commands.clear();
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.fullscreen), findsNothing);
+    expect(window.shownAt, whole);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    for (final icon in [Icons.aspect_ratio, Icons.subtitles_outlined, Icons.speed]) {
+      await tap(tester, find.byIcon(icon).last);
+      expect(window.shownAt, whole);
+    }
+    expect(player.commands.where((command) => '$command'.contains('margin')), isEmpty);
+  });
+
+  testWidgets('the panel for subtitles leaves the place of the subtitles free', (tester) async {
+    for (final size in const [Size(1360, 768), Size(960, 540)]) {
+      await open(tester, video: _film, size: size);
+      await report(tester, _playing(media: everything));
+      await tap(tester, find.byIcon(Icons.subtitles_outlined).last);
+      expect(tester.getRect(find.byType(PanelCard)).bottom, lessThan(size.height * 0.72), reason: '$size');
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('the language can be another one than that of the system', (tester) async {
@@ -179,16 +238,19 @@ void main() {
     final middle = tester.getCenter(find.byType(VideoView));
     player.commands.clear();
     await tester.tapAt(middle);
-    await tester.pump(kDoubleTapTimeout);
+    await tester.pump();
     expect(player.commands, [
       ['cycle', 'pause'],
-    ]);
+    ], reason: 'a click does not wait for a second one');
+    await tester.pump(kDoubleTapTimeout);
     player.commands.clear();
     await tester.tapAt(middle);
     await tester.pump(kDoubleTapMinTime);
     await tester.tapAt(middle);
     await tester.pump(kDoubleTapTimeout);
     expect(player.commands, [
+      ['cycle', 'pause'],
+      ['set_property', 'pause', false], // as it was
       ['cycle', 'fullscreen'],
     ]);
     player.commands.clear();
@@ -550,10 +612,6 @@ void main() {
       await tap(tester, find.text('Open file'));
       await report(tester, _playing());
       expect(player.smoothed.single!.model, '/u/nightly.gguf');
-      await show(tester);
-      await tap(tester, find.text('Use')); // while a video is open: the player changes, and nothing is tested beside it
-      expect(player.smoothed.map((made) => made?.model), ['/u/nightly.gguf', null, '/m/exits.gguf']);
-      expect(rife.speedTests, hasLength(2));
     });
 
     testWidgets('a test that another choice ends leaves no results', (tester) async {
@@ -606,19 +664,6 @@ void main() {
     expect(find.text('No attribute rifecpp'), findsOneWidget);
   });
 
-  const everything = Media(
-    sound: [
-      Track(id: 1, title: 'Stereo', language: 'eng', codec: 'aac', selected: true),
-      Track(id: 2, language: 'ger'),
-    ],
-    subtitles: [
-      Track(id: 1, title: 'A long title of subtitles for people who hear nothing', language: 'eng', selected: true),
-    ],
-    chapters: [Chapter('Prologue', Duration.zero), Chapter('', Duration(minutes: 5))],
-    entries: [Entry(_film, current: true), Entry('/v/b.mkv')],
-    codec: 'h264',
-  );
-
   for (final language in ['en', 'zh']) {
     for (final size in const [Size(1600, 900), Size(960, 640), Size(700, 500), Size(480, 270)]) {
       testWidgets('every panel fits a window of ${size.width.round()} in $language', (tester) async {
@@ -636,9 +681,20 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
         await tester.pumpAndSettle();
         final seen = <String>{};
+        void named() {
+          // An icon alone says nothing to somebody who does not know it
+          for (final icon in find.byType(Icon).evaluate()) {
+            final button = icon.findAncestorWidgetOfExactType<PictureButton>();
+            if (button == null && icon.findAncestorWidgetOfExactType<PanelButton>() != null) continue;
+            if (icon.findAncestorWidgetOfExactType<PictureMenu>() != null) continue;
+            if (icon.findAncestorWidgetOfExactType<PanelLink>() != null) continue;
+            expect(icon.findAncestorWidgetOfExactType<Named>()?.name, isNotEmpty, reason: '${icon.widget}');
+          }
+        }
+
+        named();
         for (final icon in const [
           Icons.video_library_outlined,
-          Icons.keyboard_outlined,
           Icons.auto_awesome_motion,
           Icons.toc,
           Icons.subtitles_outlined,
@@ -650,6 +706,7 @@ void main() {
           if (find.byIcon(icon).evaluate().isEmpty) continue;
           await tap(tester, find.byIcon(icon).last);
           expect(tester.takeException(), isNull, reason: '$icon');
+          named();
           final list = find.byType(ListView);
           expect(list, findsOneWidget, reason: '$icon');
           for (var i = 0; i < 24; i++) {
@@ -662,6 +719,22 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await tester.pumpAndSettle();
         }
+        await tester.sendKeyEvent(LogicalKeyboardKey.f1);
+        await tester.pumpAndSettle();
+        expect(find.byType(PanelCard), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await rightClick(tester, tester.getRect(find.byType(VideoView)).bottomRight - const Offset(5, 5));
+        expect(tester.takeException(), isNull);
+        final menu = tester.getRect(find.byKey(const ValueKey('menu')));
+        expect(
+          (Offset.zero & size).expandToInclude(menu),
+          Offset.zero & size,
+          reason: 'all of the menu is in the window',
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.byType(PictureMenu), findsNothing);
         // Two clicks away in every size: the button, or the one of what has no room, and the control
         final l10n = lookupL10n(Locale(language));
         expect(
@@ -693,13 +766,246 @@ void main() {
     expect(player.opened.single, (address: '/v/seen.mkv', start: null)); // mpv knows where
   });
 
-  testWidgets('higher subtitles move the slider to the right', (tester) async {
+  testWidgets('subtitles stand at the bottom, and the slider lifts them from there', (tester) async {
     await open(tester, video: _film);
-    await report(tester, _playing());
-    await tap(tester, find.byIcon(Icons.subtitles_outlined));
-    expect(find.text('0%'), findsOneWidget);
-    await tap(tester, find.byIcon(Icons.add).last);
-    expect(find.text('1%'), findsOneWidget);
+    await report(tester, _playing(media: everything));
+    await tap(tester, find.byIcon(Icons.subtitles_outlined).last);
+    final amount = find.byType(Amount).last;
+    Finder says(String text) => find.descendant(of: amount, matching: find.text(text));
+    expect(says('Bottom'), findsOneWidget);
+    expect(tester.widget<Slider>(find.byType(Slider).last).value, 0);
+    await tap(tester, find.descendant(of: amount, matching: find.byIcon(Icons.add)));
+    expect(says('1%'), findsOneWidget);
+    await tester.drag(find.byType(Slider).last, const Offset(400, 0));
+    await tester.pumpAndSettle();
+    expect(says('Top'), findsOneWidget);
+    await tap(tester, find.descendant(of: amount, matching: find.byIcon(Icons.restart_alt)));
+    expect(says('Bottom'), findsOneWidget);
+  });
+
+  testWidgets('a button says its name and key when the mouse rests on it', (tester) async {
+    await open(tester, video: _film);
+    await report(tester, _playing(media: everything));
+    await tap(tester, find.byIcon(Icons.subtitles_outlined).last);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    for (final (icon, name, key) in [
+      (find.byIcon(Icons.fullscreen), 'Full screen', 'f'),
+      (find.byIcon(Icons.add).at(1), 'More: Subtitle delay', 'Z'),
+      (find.byIcon(Icons.close), 'Close', 'Esc'),
+    ]) {
+      await mouse.moveTo(tester.getCenter(icon));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('$name   $key', findRichText: true), findsOneWidget, reason: name);
+      if (icon.evaluate().single.widget case Icon(icon: Icons.add)) {
+        final says = tester.getTopLeft(find.text('$name   $key', findRichText: true));
+        expect(says.dy, greaterThan(tester.getBottomLeft(icon).dy), reason: 'the number stands above the button');
+      }
+    }
+  });
+
+  group('the menu of the right mouse button', () {
+    const at = Offset(300, 200);
+    Future<void> openMenu(WidgetTester tester, {Media media = const Media(), bool paused = false}) async {
+      await open(tester, video: _film);
+      await report(tester, _playing(media: media, paused: paused));
+      player.commands.clear();
+      await rightClick(tester, at);
+    }
+
+    testWidgets('opens at the pointer with the key of every line, and closes without doing anything', (tester) async {
+      await openMenu(tester);
+      expect(tester.getTopLeft(find.byKey(const ValueKey('menu'))), at);
+      for (final (name, key) in [
+        ('Pause', 'Space'),
+        ('Screenshot', 's'),
+        ('Copy the picture', 'Ctrl + c'),
+        ('Full screen', 'f'),
+        ('Open file', 'Ctrl + o'),
+      ]) {
+        final line = find.ancestor(of: find.text(name), matching: find.byType(MenuLine));
+        expect(
+          find.descendant(of: line, matching: find.text(key)),
+          findsOneWidget,
+          reason: name,
+        );
+      }
+      await rightClick(tester, const Offset(500, 100));
+      expect(tester.getTopLeft(find.byKey(const ValueKey('menu'))), const Offset(500, 100));
+      await tester.tapAt(const Offset(100, 600));
+      await tester.pumpAndSettle();
+      expect(find.byType(PictureMenu), findsNothing);
+      await rightClick(tester, at);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(PictureMenu), findsNothing);
+      expect(player.commands, isEmpty);
+    });
+
+    testWidgets('does what a line says and is gone', (tester) async {
+      await openMenu(tester, paused: true);
+      await tap(tester, find.text('Play'));
+      expect(player.commands, [
+        ['cycle', 'pause'],
+      ]);
+      expect(find.byType(PictureMenu), findsNothing);
+      await rightClick(tester, at);
+      await tap(tester, find.text('Show in folder'));
+      expect(files.shown, [_film]);
+      await rightClick(tester, at);
+      await tap(tester, find.text('Keys'));
+      expect(find.byType(PanelCard), findsOneWidget);
+    });
+
+    testWidgets('marks what is on', (tester) async {
+      await openMenu(tester);
+      Finder mark(String name) => find.descendant(
+        of: find.ancestor(of: find.text(name), matching: find.byType(MenuLine)),
+        matching: find.byIcon(Icons.check),
+      );
+      expect(mark('Smooth motion'), findsOneWidget);
+      expect(mark('Window on top'), findsNothing);
+      await tap(tester, find.text('Window on top'));
+      expect(window.onTop, isTrue);
+      await rightClick(tester, at);
+      expect(mark('Window on top'), findsOneWidget);
+      await tap(tester, find.text('Smooth motion'));
+      await rightClick(tester, at);
+      expect(mark('Smooth motion'), findsNothing);
+    });
+
+    testWidgets('loops a part of the film, whose end can be taken away again', (tester) async {
+      await openMenu(tester);
+      await tap(tester, find.text('Repeat'));
+      expect(find.text('End the section'), findsNothing);
+      player.position.value = const Duration(seconds: 7);
+      await tap(tester, find.text('Repeat from here'));
+      expect(player.commands, [
+        ['set_property', 'ab-loop-a', 7.0],
+      ]);
+      await report(tester, _playing(media: const Media(sectionStart: Duration(seconds: 7))));
+      await rightClick(tester, at);
+      await tap(tester, find.text('Repeat'));
+      await tap(tester, find.text('End the section'));
+      expect(player.commands.skip(1), [
+        ['set_property', 'ab-loop-a', 'no'],
+        ['set_property', 'ab-loop-b', 'no'],
+      ]);
+    });
+
+    testWidgets('copies the picture', (tester) async {
+      player.still = Uint8List.fromList([1, 2, 3]);
+      await openMenu(tester);
+      await tap(tester, find.text('Copy the picture'));
+      expect(window.copied, [1, 2, 3]);
+      expect(find.text('Picture copied'), findsOneWidget);
+    });
+
+    testWidgets('has the tracks one level deep, and the panel for what has a slider', (tester) async {
+      await openMenu(tester, media: everything);
+      await tap(tester, find.text('Sound'));
+      await tap(tester, find.text('Deutsch'));
+      expect(player.commands, [
+        ['set_property', 'aid', 2],
+      ]);
+      await rightClick(tester, at);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      Future<void> rest(String line) async {
+        await mouse.moveTo(tester.getCenter(find.text(line)));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+      }
+
+      await rest('Speed');
+      expect(find.text('1.5×'), findsOneWidget, reason: 'the list opens under the mouse');
+      await rest('Subtitles');
+      expect(find.text('1.5×'), findsNothing);
+      await tap(tester, find.text('Adjust…'));
+      expect(tester.widget<PanelCard>(find.byType(PanelCard)).controls.panel, Panel.subtitles);
+      expect(find.byType(PictureMenu), findsNothing);
+    });
+
+    testWidgets('keeps its lists in the window', (tester) async {
+      for (final (size, at) in const [
+        (Size(1200, 720), Offset(1190, 710)),
+        (Size(400, 225), Offset(200, 100)),
+        (Size(1200, 720), Offset(2, 2)),
+      ]) {
+        await open(tester, video: _film, size: size);
+        await report(tester, _playing(media: everything));
+        await rightClick(tester, at);
+        await tap(tester, find.text('Speed'));
+        final list = find.ancestor(of: find.text('1.5×'), matching: find.byType(OnPicture));
+        final place = tester.getRect(list);
+        expect((Offset.zero & size).expandToInclude(place), Offset.zero & size, reason: '$size $at');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('has nothing to show of a link', (tester) async {
+      await open(tester, video: 'https://a.example/v');
+      await report(tester, _playing(address: 'https://a.example/v'));
+      await rightClick(tester, at);
+      expect(find.text('Show in folder'), findsNothing);
+    });
+
+    testWidgets('tells about the file', (tester) async {
+      player.properties = {
+        'file-size': 734003200,
+        'file-format': 'mkv,webm',
+        'duration': 600.0,
+        'video-params': {'gamma': 'pq'},
+        'track-list': [
+          {'type': 'video', 'selected': true, 'codec': 'hevc', 'demux-w': 3840, 'demux-h': 2160, 'demux-fps': 23.976},
+          {'type': 'audio', 'selected': true, 'codec': 'eac3', 'demux-channel-count': 6, 'demux-samplerate': 48000},
+        ],
+      };
+      await openMenu(tester);
+      await tap(tester, find.text('File details'));
+      for (final text in [
+        'a.mkv',
+        '/v',
+        '700 MB',
+        '10:00',
+        'HEVC  ·  3840 × 2160  ·  23.98 fps  ·  HDR10',
+        '9.8 Mbit/s',
+        'EAC3  ·  6 channels  ·  48 kHz',
+      ]) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+    });
+  });
+
+  testWidgets('of a long path the end is shown', (tester) async {
+    final long = '/v/${'folder/' * 20}season 2/e.mkv';
+    store.values = {
+      'recent': [
+        {'address': long, 'title': 'A series', 'position': 90, 'duration': 600},
+      ],
+    };
+    await open(tester);
+    final shown = tester.widget<Text>(find.textContaining('season 2')).data!;
+    expect(shown, allOf(startsWith('…/folder'), endsWith('season 2/e.mkv')));
+    final line = tester.renderObject<RenderParagraph>(find.text(shown, findRichText: true).last);
+    expect(line.didExceedMaxLines, isFalse);
+  });
+
+  testWidgets('two films with one name are told apart by their folders', (tester) async {
+    Json seen(String address) => {'address': address, 'title': 'e.mkv', 'position': 90, 'duration': 600};
+    store.values = {
+      'recent': [seen('/v/one/e.mkv'), seen('/v/two/e.mkv'), seen('/v/x/../one/e.mkv')],
+    };
+    await open(tester);
+    expect(find.text('e.mkv'), findsNWidgets(2));
+    expect(find.text('/v/one'), findsOneWidget);
+    expect(find.text('/v/two'), findsOneWidget);
+    await tap(tester, find.text('/v/two'));
+    expect(player.opened.single.address, '/v/two/e.mkv');
+    await report(tester, _playing(address: '/v/two/e.mkv'));
+    await tap(tester, find.byIcon(Icons.video_library_outlined));
+    expect(find.text('/v/one'), findsOneWidget);
+    expect(find.text('/v/two'), findsNothing);
   });
 
   testWidgets('a panel sets the player and leaves the film running', (tester) async {

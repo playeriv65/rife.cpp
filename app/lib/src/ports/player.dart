@@ -44,6 +44,9 @@ abstract interface class Player {
   /// Lays [drawing] over the picture, or takes away the one there with this [layer]; higher ones cover lower ones. Up to 63.
   Future<void> lay(int layer, Drawing? drawing);
 
+  /// The picture that is shown now with its subtitles, in the size of the video, as the bytes of a JPEG; null if there is none.
+  Future<Uint8List?> picture();
+
   /// The picture of the open file nearest to [at] that is quick to get, as the bytes of a small JPEG; null where there is none.
   Future<Uint8List?> glance(Duration at);
 

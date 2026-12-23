@@ -1,5 +1,5 @@
-/// What can be done to the video that plays with a key. The keys have mpv's names and, where mpv has the function, its own keys; every
-/// function is on the screen as well.
+/// What can be done to the video that plays. The keys have mpv's names and, where mpv has the function, its own keys; every function
+/// is on the screen as well, on the bars, in a panel, or in the menu of the right mouse button.
 enum Act {
   playPause(['SPACE', 'p', 'PLAYPAUSE'], command: ['cycle', 'pause']),
   back(['LEFT'], command: ['seek', -5], held: true, shows: Shows.controls),
@@ -21,6 +21,9 @@ enum Act {
   normalSpeed(['BS'], command: ['set_property', 'speed', 1], shows: Shows.speed),
   repeat(['L'], command: ['cycle-values', 'loop-file', 'inf', 'no'], shows: Shows.repeat),
   section(['l'], command: ['ab-loop'], shows: Shows.section),
+  sectionStart([], shows: Shows.section),
+  sectionEnd([], shows: Shows.section),
+  sectionOff([], shows: Shows.section),
   quieter(['9', '/'], command: ['add', 'volume', -2], held: true, shows: Shows.volume),
   louder(['0', '*'], command: ['add', 'volume', 2], held: true, shows: Shows.volume),
   mute(['m'], command: ['cycle', 'mute'], shows: Shows.volume),
@@ -45,17 +48,21 @@ enum Act {
   fill(['w'], command: ['cycle-values', 'panscan', '1', '0'], shows: Shows.fill),
   screenshot(['s']),
   screenshotFilm(['S']),
+  copyPicture(['Ctrl+c']),
   fullScreen(['f', 'ENTER'], command: ['cycle', 'fullscreen']),
 
-  /// Closes what is open over the picture, then leaves full screen or the small window.
+  /// Closes what is open over the picture, one thing after the other, then leaves full screen or the small window.
   leave(['ESC']),
-  smallWindow(['T']),
+  smallWindow(['Ctrl+p']),
+  onTop(['T'], shows: Shows.onTop),
   smooth(['TAB']),
   compare(['c']),
   performance(['i']),
   showKeys(['?', 'F1']),
+  details(['I']),
   open(['Ctrl+o']),
   paste(['Ctrl+v']),
+  showFile(['Ctrl+Shift+o']),
   close(['q', 'Q', 'STOP', 'Ctrl+w']);
 
   final List<String> keys;
@@ -94,7 +101,11 @@ enum Shows {
   fill,
   smooth,
   compare,
+  onTop,
 
   /// The file of a picture that was saved.
   saved,
+
+  /// Whether the picture went to the clipboard.
+  copied,
 }

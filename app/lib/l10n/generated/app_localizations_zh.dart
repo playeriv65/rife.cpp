@@ -574,12 +574,12 @@ class L10nZh extends L10n {
 
   @override
   String less(String name) {
-    return '减小$name';
+    return '$name −';
   }
 
   @override
   String more(String name) {
-    return '增大$name';
+    return '$name +';
   }
 
   @override
@@ -644,7 +644,7 @@ class L10nZh extends L10n {
 
   @override
   String track(int number) {
-    return '音轨或字幕 $number';
+    return '第 $number 条';
   }
 
   @override
@@ -704,13 +704,13 @@ class L10nZh extends L10n {
   String get repeatSection => '循环一段：起点、终点、关';
 
   @override
-  String get sectionFrom => '从这里';
+  String get sectionFrom => '从这里开始循环';
 
   @override
-  String get sectionTo => '到这里';
+  String get sectionTo => '循环到这里';
 
   @override
-  String get sectionOff => '取消这一段';
+  String get sectionOff => '结束这一段循环';
 
   @override
   String get aspect => '宽高比';
@@ -796,4 +796,56 @@ class L10nZh extends L10n {
 
   @override
   String get leave => '关闭面板、退出全屏';
+
+  @override
+  String get bottom => '底部';
+
+  @override
+  String get top => '顶部';
+
+  @override
+  String get copyPicture => '复制画面';
+
+  @override
+  String get pictureCopied => '画面已复制';
+
+  @override
+  String get notCopied => '画面没能复制';
+
+  @override
+  String get windowOnTop => '窗口置顶';
+
+  @override
+  String get showInFolder => '在文件夹中显示';
+
+  @override
+  String get fileDetails => '文件信息';
+
+  @override
+  String get adjust => '调整…';
+
+  @override
+  String get fileName => '文件名';
+
+  @override
+  String get folder => '文件夹';
+
+  @override
+  String get length => '时长';
+
+  @override
+  String get container => '封装格式';
+
+  @override
+  String get bitrate => '码率';
+
+  @override
+  String channels(int count) {
+    return '$count 声道';
+  }
+
+  @override
+  String gigabytes(String size) {
+    return '$size GB';
+  }
 }

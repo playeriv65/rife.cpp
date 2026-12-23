@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui';
 
 /// What the user does to the window with the mouse.
@@ -22,6 +23,12 @@ abstract interface class AppWindow {
   /// Makes the window a small one without a frame in the corner of the screen, above all others, for a picture whose width over height is
   /// [ratio]; null: as it was before.
   Future<void> setSmall(double? ratio);
+
+  /// Keeps the window above all others, in the size that it has. A window that was small has to be told again.
+  Future<void> setOnTop(bool on);
+
+  /// Puts the picture of a JPEG on the clipboard; false if the system did not take it.
+  Future<bool> copyPicture(Uint8List picture);
 
   /// The mouse button is down: from now on the window follows the mouse until it is up.
   Future<void> drag();

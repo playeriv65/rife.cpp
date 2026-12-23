@@ -88,6 +88,19 @@ FlMethodResponse* respond(FlView* view, GdkWindow*& area, FlMethodCall* call) {
   } else if (!strcmp(method, "setSmall")) {
     const gboolean on = fl_value_get_type(arguments) == FL_VALUE_TYPE_FLOAT;
     set_small(window, on, on ? fl_value_get_float(arguments) : 0);
+  } else if (!strcmp(method, "setOnTop")) {
+    gtk_window_set_keep_above(window, fl_value_get_bool(arguments));
+  } else if (!strcmp(method, "copyPicture")) {
+    const int width = fl_value_get_int(fl_value_get_list_value(arguments, 0));
+    const int height = fl_value_get_int(fl_value_get_list_value(arguments, 1));
+    FlValue* pixels = fl_value_get_list_value(arguments, 2);
+    g_autoptr(GBytes) bytes = g_bytes_new(fl_value_get_uint8_list(pixels),
+                                          fl_value_get_length(pixels));
+    g_autoptr(GdkPixbuf) picture = gdk_pixbuf_new_from_bytes(
+        bytes, GDK_COLORSPACE_RGB, TRUE, 8, width, height, 4 * width);
+    gtk_clipboard_set_image(
+        gtk_widget_get_clipboard(widget, GDK_SELECTION_CLIPBOARD), picture);
+    result = fl_value_new_bool(TRUE);
   } else if (!strcmp(method, "drag")) {
     GdkDevice* mouse = gdk_seat_get_pointer(
         gdk_display_get_default_seat(gtk_widget_get_display(widget)));

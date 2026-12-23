@@ -20,6 +20,7 @@ class DesktopFiles implements Files {
 
   @override
   Future<void> show(String path) async {
+    path = p.normalize(path); // Explorer takes no slashes, which a list of mpv can have
     if (Platform.isWindows) {
       await Process.start('explorer.exe', ['/select,', path]);
     } else {

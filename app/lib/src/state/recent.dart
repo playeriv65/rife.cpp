@@ -1,3 +1,5 @@
+import 'package:path/path.dart' as p;
+
 import '../model/action.dart';
 import 'preferences.dart';
 
@@ -10,10 +12,23 @@ class Recent {
   final Preferences _preferences;
   Recent(this._preferences);
 
-  List<Json> get _entries => [
-    for (final entry in _preferences['recent'] as List<Object?>? ?? const [])
-      if (entry case {'address': String(), 'title': String(), 'position': int(), 'duration': int()}) entry as Json,
-  ];
+  /// The same for one file in every way to write it.
+  static String _place(String address) => switch (Uri.tryParse(address)) {
+    Uri(scheme: 'file') && final file => p.canonicalize(file.toFilePath()),
+    _ when address.contains('://') => address,
+    _ => p.canonicalize(address),
+  };
+  static bool same(String one, String other) => _place(one) == _place(other);
+
+  List<Json> get _entries {
+    final places = <String>{};
+    return [
+      for (final entry in _preferences['recent'] as List<Object?>? ?? const [])
+        if (entry case {'address': final String address, 'title': String(), 'position': int(), 'duration': int()}
+            when places.add(_place(address)))
+          entry as Json,
+    ];
+  }
 
   List<Seen> get all => [
     for (final entry in _entries)
@@ -28,9 +43,9 @@ class Recent {
   void add(String address, {required String title, required Duration position, required Duration duration}) =>
       _preferences['recent'] = [
         {'address': address, 'title': title, 'position': position.inSeconds, 'duration': duration.inSeconds},
-        ..._entries.where((entry) => entry['address'] != address),
+        ..._entries.where((entry) => !same(entry['address']! as String, address)),
       ].take(_longest).toList();
 
   void remove(String address) =>
-      _preferences['recent'] = _entries.where((entry) => entry['address'] != address).toList();
+      _preferences['recent'] = _entries.where((entry) => !same(entry['address']! as String, address)).toList();
 }

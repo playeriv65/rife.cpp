@@ -3,12 +3,14 @@ import 'package:path/path.dart' as p;
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../model/act.dart';
+import '../../model/file_facts.dart';
 import '../../model/media.dart';
 import '../../model/player_status.dart';
 import '../../model/smoothing.dart';
 import '../../ports/files.dart';
 import '../../state/controls.dart';
 import '../../state/playback.dart';
+import '../../state/recent.dart';
 import '../../state/speed_test.dart';
 import '../labels.dart';
 import 'key_names.dart';
@@ -27,8 +29,17 @@ String panelLabel(L10n l10n, Panel panel) => switch (panel) {
   Panel.picture => l10n.picture,
   Panel.files => l10n.videos,
   Panel.keys => l10n.keys,
+  Panel.details => l10n.fileDetails,
   Panel.more => l10n.moreControls,
 };
+
+String trackText(L10n l10n, Track track, int number) {
+  final names = [?track.title, ?languageName(track.language)];
+  return names.isEmpty ? l10n.track(number) : names.join('  ·  ');
+}
+
+/// The speeds that are chosen with one click.
+const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
 /// The open panel: everything about one subject at once, beside the film that goes on.
 class PanelCard extends StatelessWidget {
@@ -69,7 +80,12 @@ class PanelCard extends StatelessWidget {
                         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                       ),
                     ),
-                    PictureButton(icon: Icons.close, name: l10n.close, onTap: () => controls.toggle(null)),
+                    PictureButton(
+                      icon: Icons.close,
+                      name: l10n.close,
+                      keys: Act.leave.keys.first,
+                      onTap: () => controls.toggle(null),
+                    ),
                   ],
                 ),
               ),
@@ -112,6 +128,7 @@ class PanelCard extends StatelessWidget {
     Panel.picture => _picture(l10n),
     Panel.files => _files(l10n),
     Panel.keys => _keys(l10n),
+    Panel.details => [_Details(playback: _playback)],
     Panel.more => const [],
   };
 
@@ -183,15 +200,10 @@ class PanelCard extends StatelessWidget {
     ];
   }
 
-  String _trackText(L10n l10n, Track track, int number) {
-    final names = [?track.title, ?languageName(track.language)];
-    return names.isEmpty ? l10n.track(number) : names.join('  ·  ');
-  }
-
   List<Widget> _sound(L10n l10n) => [
     for (final (i, track) in _media.sound.indexed)
       Choice(
-        label: _trackText(l10n, track, i + 1),
+        label: trackText(l10n, track, i + 1),
         note: track.codec?.toUpperCase(),
         selected: track.selected,
         onTap: () => controls.set(Setting.soundTrack, track.id),
@@ -214,6 +226,7 @@ class PanelCard extends StatelessWidget {
       max: _media.loudest,
       step: 5,
       normal: 100,
+      keys: (Act.quieter, Act.louder),
       onChanged: (value) => controls.set(Setting.volume, value),
     ),
     Toggle(l10n.muted, on: _media.muted, onChanged: (on) => controls.set(Setting.muted, on)),
@@ -226,6 +239,7 @@ class PanelCard extends StatelessWidget {
       max: 5,
       step: 0.05,
       normal: 0,
+      keys: (Act.soundEarlier, Act.soundLater),
       onChanged: (value) => controls.set(Setting.soundDelay, value),
     ),
   ];
@@ -241,7 +255,7 @@ class PanelCard extends StatelessWidget {
     ),
     for (final (i, track) in _media.subtitles.indexed)
       Choice(
-        label: _trackText(l10n, track, i + 1),
+        label: trackText(l10n, track, i + 1),
         selected: track.selected,
         onTap: () {
           controls
@@ -266,6 +280,7 @@ class PanelCard extends StatelessWidget {
       max: 10,
       step: 0.1,
       normal: 0,
+      keys: (Act.subtitlesEarlier, Act.subtitlesLater),
       onChanged: (value) => controls.set(Setting.subtitleDelay, value),
     ),
     Amount(
@@ -276,21 +291,21 @@ class PanelCard extends StatelessWidget {
       max: 2.5,
       step: 0.05,
       normal: 1,
+      keys: (Act.subtitlesSmaller, Act.subtitlesLarger),
       onChanged: (value) => controls.set(Setting.subtitleSize, value),
     ),
     Amount(
       label: l10n.height,
-      text: (value) => '${value.round()}%',
+      text: (value) => heightText(l10n, value),
       value: 100 - controls.subtitlePlace, // mpv counts from the top
       min: 0,
       max: 100,
       step: 1,
       normal: 0,
+      keys: (Act.subtitlesLower, Act.subtitlesHigher),
       onChanged: (value) => controls.set(Setting.subtitlePlace, 100 - value),
     ),
   ];
-
-  static const _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
   List<Widget> _speed(L10n l10n) => [
     Amount(
@@ -301,12 +316,14 @@ class PanelCard extends StatelessWidget {
       max: 4,
       step: 0.05,
       normal: 1,
+      keys: (Act.slower, Act.faster),
+      normalKey: Act.normalSpeed,
       onChanged: (value) => controls.set(Setting.speed, value),
     ),
     const SizedBox(height: 4),
     Pills(
-      choices: {for (final speed in _speeds) speed: shortNumber(speed)},
-      selected: _speeds.where((speed) => (speed - _media.speed).abs() < 0.001).firstOrNull,
+      choices: {for (final speed in speeds) speed: shortNumber(speed)},
+      selected: speeds.where((speed) => (speed - _media.speed).abs() < 0.001).firstOrNull,
       onChosen: (speed) => controls.set(Setting.speed, speed),
     ),
     Heading(l10n.oneFrame),
@@ -324,31 +341,6 @@ class PanelCard extends StatelessWidget {
     ),
     Heading(l10n.repeat),
     Toggle(l10n.repeatVideo, on: _media.repeats, onChanged: (_) => controls.act(Act.repeat)),
-    const SizedBox(height: 4),
-    Row(
-      spacing: 6,
-      children: [
-        for (final (setting, name, time) in [
-          (Setting.sectionStart, l10n.sectionFrom, _media.sectionStart),
-          (Setting.sectionEnd, l10n.sectionTo, _media.sectionEnd),
-        ])
-          Expanded(
-            child: PanelButton(
-              icon: Icons.flag_outlined,
-              label: time == null ? name : timeText(time),
-              onTap: () => controls.set(setting, _playback.player.position.value.inMilliseconds / 1000),
-            ),
-          ),
-        if (_media.sectionStart != null || _media.sectionEnd != null)
-          PictureButton(
-            icon: Icons.close,
-            name: l10n.sectionOff,
-            onTap: () => controls
-              ..set(Setting.sectionStart, 'no')
-              ..set(Setting.sectionEnd, 'no'),
-          ),
-      ],
-    ),
   ];
 
   List<Widget> _chapters(L10n l10n) => [
@@ -435,12 +427,13 @@ class PanelCard extends StatelessWidget {
       for (final (i, entry) in _media.entries.indexed)
         Choice(label: p.windows.basename(entry.address), selected: entry.current, onTap: () => _playback.playEntry(i)),
     ],
-    if (_playback.recent.all.where((seen) => seen.address != _playback.status.address).toList() case final all
-        when all.isNotEmpty) ...[
+    if (_playback.recent.all.where((seen) => !Recent.same(seen.address, _playback.status.address!)).toList()
+        case final all when all.isNotEmpty) ...[
       Heading(l10n.recentlyOpened),
       for (final seen in all.take(10))
         Choice(
           label: seen.title,
+          below: placeText(seen.address, seen.title),
           note: seen.position > Duration.zero ? timeText(seen.position) : null,
           selected: false,
           onTap: () => _playback.open(seen.address),
@@ -517,10 +510,12 @@ List<(String, List<(String, List<Act>)>)> keyGroups(L10n l10n) => [
     [
       (l10n.fullScreen, [Act.fullScreen]),
       (l10n.smallWindow, [Act.smallWindow]),
+      (l10n.windowOnTop, [Act.onTop]),
       (l10n.aspect, [Act.aspect]),
       (l10n.fillWindow, [Act.fill]),
       (l10n.screenshot, [Act.screenshot]),
       (l10n.screenshotFilm, [Act.screenshotFilm]),
+      (l10n.copyPicture, [Act.copyPicture]),
     ],
   ),
   (
@@ -528,6 +523,8 @@ List<(String, List<(String, List<Act>)>)> keyGroups(L10n l10n) => [
     [
       (l10n.openFile, [Act.open]),
       (l10n.openCopied, [Act.paste]),
+      (l10n.showInFolder, [Act.showFile]),
+      (l10n.fileDetails, [Act.details]),
       (l10n.closeVideo, [Act.close]),
       (l10n.keys, [Act.showKeys]),
       (l10n.leave, [Act.leave]),
@@ -557,4 +554,69 @@ class PanelLink extends StatelessWidget {
       if (link.trim() case final address when address.isNotEmpty) onOpen(address);
     },
   );
+}
+
+/// What the file is. The film is asked once, when this opens or another one begins.
+class _Details extends StatefulWidget {
+  final Playback playback;
+  const _Details({required this.playback});
+
+  @override
+  State<_Details> createState() => _DetailsState();
+}
+
+class _DetailsState extends State<_Details> {
+  String? _address;
+  FileFacts _facts = const FileFacts();
+
+  Future<void> _ask(String address) async {
+    final values = {
+      for (final name in FileFacts.properties) name: await widget.playback.player.command(['get_property', name]),
+    };
+    if (mounted && address == _address) setState(() => _facts = FileFacts.of(values));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
+    final address = widget.playback.status.address!;
+    if (address != _address) _ask(_address = address);
+    final FileFacts(:size, :duration, :container, :bitrate, :video, :sound) = _facts;
+    final rows = [
+      (l10n.fileName, p.windows.basename(address)),
+      (l10n.folder, folderOf(address)),
+      if (size != null) (l10n.size, bytesText(l10n, size)),
+      if (duration != null) (l10n.length, timeText(duration)),
+      if (container != null) (l10n.container, container.toUpperCase()),
+      if (video != null)
+        (
+          l10n.video,
+          [
+            video.codec,
+            '${video.width} × ${video.height}',
+            if (video.fps > 0) l10n.fps(shortNumber(video.fps)),
+            ?video.hdr,
+          ].join('  ·  '),
+        ),
+      if (sound != null)
+        (l10n.sound, '${sound.codec}  ·  ${l10n.channels(sound.channels)}  ·  ${shortNumber(sound.rate / 1000)} kHz'),
+      if (bitrate != null) (l10n.bitrate, '${(bitrate / 1e6).toStringAsFixed(1)} Mbit/s'),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (name, text) in rows)
+          Padding(
+            padding: const EdgeInsets.only(top: 9),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: const TextStyle(color: Look.soft, fontSize: 12)),
+                Text(text, style: const TextStyle(fontFeatures: Look.figures)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 }

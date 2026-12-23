@@ -125,11 +125,24 @@ class Playback extends ChangeNotifier {
     _small = on;
     if (on && _status.fullScreen) player.command(['set_property', 'fullscreen', false]);
     window.setSmall(on ? (_status.width > 0 ? _status.width / _status.height : 16 / 9) : null);
+    if (!on && _onTop) window.setOnTop(true);
     notifyListeners();
   }
 
-  /// Whether nothing but the picture shall be in the window.
-  bool get alone => _status.address != null && (_status.fullScreen || _small);
+  /// Whether the window stays above all others in the size that it has, until the film is closed.
+  bool get onTop => _onTop;
+  bool _onTop = false;
+  set onTop(bool on) {
+    if (on == _onTop) return;
+    window.setOnTop(_onTop = on);
+    notifyListeners();
+  }
+
+  /// Whether a film has the window to itself.
+  bool get alone => _status.address != null && _error == null;
+
+  /// Whether what plays is a file of this computer and not a link.
+  bool get isFile => _status.address?.contains('://') == false;
 
   /// Whether the volume may go beyond 100%.
   set boost(bool on) => _preferences['boost'] = on;
@@ -221,7 +234,7 @@ class Playback extends ChangeNotifier {
   /// Closes the video and goes back to the first page.
   Future<void> close() async {
     await _remember();
-    small = false;
+    small = onTop = false;
     _asked = null;
     await player.command(['set_property', 'fullscreen', false]);
     await player.command(['stop']);
@@ -293,7 +306,7 @@ class Playback extends ChangeNotifier {
         _started = _told = _toldLimit = _toldRight = null;
         _patience?.cancel();
         if (_status.fullScreen) window.setFullScreen(false);
-        small = false;
+        small = onTop = false;
         ended.complete();
       },
     );

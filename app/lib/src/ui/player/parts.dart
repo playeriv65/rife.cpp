@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../model/act.dart';
 import 'key_names.dart';
 import 'on_picture.dart';
+import 'path_text.dart';
 
 /// The looks of everything on the picture: always dark, whatever is around it.
 abstract final class Look {
@@ -16,6 +18,62 @@ abstract final class Look {
   static const radius = 14.0;
   static const button = 40.0;
   static const figures = [FontFeature.tabularFigures()];
+}
+
+/// Says [name] and the key for it when the mouse rests on [child].
+class Named extends StatelessWidget {
+  final String name;
+
+  /// As mpv calls it.
+  final String? keys;
+
+  /// Always under the child, because what the child changes stands above it.
+  final bool below;
+  final Widget child;
+  const Named({super.key, required this.name, this.keys, this.below = false, required this.child});
+
+  @override
+  Widget build(BuildContext context) => RawTooltip(
+    semanticsTooltip: name,
+    hoverDelay: const Duration(milliseconds: 400),
+    dismissDelay: Duration.zero,
+    triggerMode: TooltipTriggerMode.manual,
+    ignorePointer: true,
+    positionDelegate: (place) {
+      const gap = 8.0;
+      final TooltipPositionContext(:target, :targetSize, :tooltipSize, :overlaySize) = place;
+      final above = target.dy - targetSize.height / 2 - tooltipSize.height - gap;
+      return Offset(
+        (target.dx - tooltipSize.width / 2).clamp(gap, overlaySize.width - tooltipSize.width - gap),
+        !below && above > gap && target.dy > overlaySize.height / 2 ? above : target.dy + targetSize.height / 2 + gap,
+      );
+    },
+    tooltipBuilder: (context, _) => OnPicture(
+      layer: Layer.tooltip,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: Look.card,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Look.edge),
+        ),
+        child: Text.rich(
+          TextSpan(
+            text: name,
+            children: [
+              if (keys case final keys?)
+                TextSpan(
+                  text: '   ${keyText(keys)}',
+                  style: const TextStyle(color: Look.soft),
+                ),
+            ],
+          ),
+          style: const TextStyle(color: Look.text, fontSize: 12.5),
+        ),
+      ),
+    ),
+    child: child,
+  );
 }
 
 /// A round button on the picture with its name and [keys] as a tooltip.
@@ -55,45 +113,9 @@ class _PictureButtonState extends State<PictureButton> {
         : selected
         ? Look.accent
         : widget.color ?? Look.text;
-    return RawTooltip(
-      semanticsTooltip: name,
-      hoverDelay: const Duration(milliseconds: 400),
-      dismissDelay: Duration.zero,
-      triggerMode: TooltipTriggerMode.manual,
-      ignorePointer: true,
-      positionDelegate: (place) {
-        const gap = 8.0;
-        final TooltipPositionContext(:target, :targetSize, :tooltipSize, :overlaySize) = place;
-        final above = target.dy - targetSize.height / 2 - tooltipSize.height - gap;
-        return Offset(
-          (target.dx - tooltipSize.width / 2).clamp(gap, overlaySize.width - tooltipSize.width - gap),
-          above > gap && target.dy > overlaySize.height / 2 ? above : target.dy + targetSize.height / 2 + gap,
-        );
-      },
-      tooltipBuilder: (context, _) => OnPicture(
-        layer: Layer.tooltip,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: Look.card,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: Look.edge),
-          ),
-          child: Text.rich(
-            TextSpan(
-              text: name,
-              children: [
-                if (keys != null)
-                  TextSpan(
-                    text: '   ${keyText(keys)}',
-                    style: const TextStyle(color: Look.soft),
-                  ),
-              ],
-            ),
-            style: const TextStyle(color: Look.text, fontSize: 12.5),
-          ),
-        ),
-      ),
+    return Named(
+      name: name,
+      keys: keys,
       child: Semantics(
         button: true,
         selected: selected,
@@ -178,6 +200,9 @@ class Heading extends StatelessWidget {
 /// One of several things, of which one is selected.
 class Choice extends StatelessWidget {
   final String label;
+
+  /// Where it is, in small letters under the label.
+  final String? below;
   final String? tag;
   final String? note;
   final bool selected;
@@ -186,6 +211,7 @@ class Choice extends StatelessWidget {
   const Choice({
     super.key,
     required this.label,
+    this.below,
     this.tag,
     this.note,
     required this.selected,
@@ -211,20 +237,26 @@ class Choice extends StatelessWidget {
           spacing: 8,
           children: [
             Expanded(
-              child: Text.rich(
-                TextSpan(
-                  text: label,
-                  children: [
-                    if (tag != null)
-                      TextSpan(
-                        text: '   $tag',
-                        style: const TextStyle(color: Look.accent, fontSize: 11.5),
-                      ),
-                  ],
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: selected ? Look.accent : Look.text),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      text: label,
+                      children: [
+                        if (tag != null)
+                          TextSpan(
+                            text: '   $tag',
+                            style: const TextStyle(color: Look.accent, fontSize: 11.5),
+                          ),
+                      ],
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: selected ? Look.accent : Look.text),
+                  ),
+                  if (below != null) PathText(below!, style: const TextStyle(color: Look.soft, fontSize: 11.5)),
+                ],
               ),
             ),
             if (note != null)
@@ -324,6 +356,10 @@ class Amount extends StatelessWidget {
   final double max;
   final double step;
   final double normal;
+
+  /// The keys that make it less and more, and [normal].
+  final (Act, Act)? keys;
+  final Act? normalKey;
   final ValueChanged<double> onChanged;
   const Amount({
     super.key,
@@ -334,6 +370,8 @@ class Amount extends StatelessWidget {
     required this.max,
     required this.step,
     required this.normal,
+    this.keys,
+    this.normalKey,
     required this.onChanged,
   });
 
@@ -353,7 +391,7 @@ class Amount extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(child: Text(label)),
-                if (changed) _Small(Icons.restart_alt, l10n.reset, () => onChanged(normal)),
+                if (changed) _Small(Icons.restart_alt, l10n.reset, normalKey, () => onChanged(normal)),
                 const SizedBox(width: 6),
                 Text(
                   text(value),
@@ -365,11 +403,11 @@ class Amount extends StatelessWidget {
         ),
         Row(
           children: [
-            _Small(Icons.remove, l10n.less(label), () => _to(value - step)),
+            _Small(Icons.remove, l10n.less(label), keys?.$1, () => _to(value - step)),
             Expanded(
               child: ThinSlider(value: value, min: min, max: max, label: label, filled: min >= 0, onChanged: _to),
             ),
-            _Small(Icons.add, l10n.more(label), () => _to(value + step)),
+            _Small(Icons.add, l10n.more(label), keys?.$2, () => _to(value + step)),
           ],
         ),
       ],
@@ -380,17 +418,23 @@ class Amount extends StatelessWidget {
 class _Small extends StatelessWidget {
   final IconData icon;
   final String name;
+  final Act? act;
   final VoidCallback onTap;
-  const _Small(this.icon, this.name, this.onTap);
+  const _Small(this.icon, this.name, this.act, this.onTap);
 
   @override
-  Widget build(BuildContext context) => InkResponse(
-    canRequestFocus: false,
-    radius: 16,
-    onTap: onTap,
-    child: Padding(
-      padding: const EdgeInsets.all(5),
-      child: Icon(icon, size: 18, color: Look.soft, semanticLabel: name),
+  Widget build(BuildContext context) => Named(
+    name: name,
+    keys: act?.keys.first,
+    below: true,
+    child: InkResponse(
+      canRequestFocus: false,
+      radius: 16,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(5),
+        child: Icon(icon, size: 18, color: Look.soft, semanticLabel: name),
+      ),
     ),
   );
 }

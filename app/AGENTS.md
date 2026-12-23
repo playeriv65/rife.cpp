@@ -41,8 +41,12 @@ reports (`model/media.dart`) and keep none of their own, so that keys and button
 - **Widgets on the picture** (`ui/player/on_picture.dart`): mpv's window covers what Flutter draws. `OnPicture` gives the pixels of its child to mpv (`Player.lay`, the command `overlay-add`), which lays them over the film, also in
   full screen and in HDR. Mouse, keys and focus reach the widgets where they are, as everywhere in Flutter. Whatever shall be seen there needs an `OnPicture` around it: a `Tooltip` or `PopupMenuButton` of
   Flutter stays invisible. Every change sends the whole child again, so an animation that never ends costs all the time; there is none.
-- **The interface** follows mpvEx: every function that a person uses while watching has a button on the bars, and a button opens one panel with sliders, lists and switches beside the film, which goes on. No menus; nothing is more than two clicks
-  away or reachable by a key alone. A window without room folds buttons into one panel, "More" (`_foldedAt`), whose content is that of the others. `test/ui/play_test.dart` opens every panel in four sizes and both languages.
+- **The interface** has the look of mpvEx and the order of the classic players. What one sets while watching has a button on the bars, which opens one panel with sliders, lists and switches; nothing is more than two
+  clicks away or reachable by a key alone. The film has the whole window, and nothing that comes or goes on it moves or shrinks it: a panel lies over its right side, that for subtitles above the place of
+  the subtitles. A window without room folds buttons into one panel, "More" (`_foldedAt`). `test/ui/play_test.dart` opens every panel in four sizes and both languages, and wants a name on every icon (`Named`).
+- **The right mouse button** opens a menu (`ui/player/menu.dart`) as in VLC, MPC-HC and mpv: single actions, and the common lists once more, one level deep. Rare actions are only there: copy the picture, window on top, a repeated
+  section, the folder and details of the file, the page of keys.
+- **A click acts when it comes.** The first click of a double click pauses, the second one takes it back: waiting for it would make every pause 0.3 s late.
 - **Keys**: one table, `model/act.dart`, with mpv's names of keys and, where mpv has the function, its keys. The page of keys and the tooltips read it. Any other key goes to mpv.
 - The pictures at the seek bar come from a second mpv without a window (`desktop/mpv_glance.dart`), which ends by itself (`player/glance.lua`). Links have none.
 - Where a video goes on is mpv's `watch-later`; the list on the first page is `state/recent.dart`.

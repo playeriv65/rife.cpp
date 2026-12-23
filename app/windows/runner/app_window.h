@@ -7,6 +7,7 @@
 #include <windows.h>
 
 #include <memory>
+#include <vector>
 
 // Lets Flutter control its window, and leave a part of it to another program
 // that shows a video there; mouse, keys and dropped files go through that to
@@ -31,6 +32,7 @@ class AppWindow {
   static LRESULT CALLBACK ViewProcedure(HWND window, UINT message,
                                         WPARAM wparam, LPARAM lparam,
                                         UINT_PTR id, DWORD_PTR self);
+  bool CopyPicture(int width, int height, const std::vector<uint8_t>& pixels);
   void SetFullScreen(bool on);
   void SetSmall(const double* ratio);
 

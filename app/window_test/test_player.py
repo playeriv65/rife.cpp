@@ -152,26 +152,58 @@ def test_keys_work_wherever_the_mouse_is(panel):
     assert eventually(lambda: panel['mute'])
 
 
-def test_a_panel_stands_beside_the_film_that_goes_on(panel, shot):
+def test_the_film_has_the_whole_window_and_stays_where_it_is(panel, shot):
+    """The bars go, a panel opens and closes, and neither moves the picture or stops the film"""
     desktop.resize(1100, 700)
     assert eventually(panel.fills)
-    picture, scale = desktop.picture(), desktop.scale()
+    picture = desktop.picture()
+    assert picture == desktop.inside()
+    space = panel['osd-dimensions']
     point(picture.at(0.5, 0.5))
     shifted('/')
-    if scale == 1:  # the keys lie beside the film
-        assert eventually(lambda: panel['osd-dimensions']['mr'] > 300), panel['osd-dimensions']
     before = panel['time-pos']
     assert eventually(lambda: panel['time-pos'] > before)
-    eventually(lambda: False, 1)  # drawn in the new size
+    eventually(lambda: False, 1)
     shot('keys')
+    assert (desktop.picture(), panel['osd-dimensions']) == (picture, space)
     click(picture.at(0.2, 0.5))  # beside the panel: closes it and does not pause
-    assert eventually(lambda: panel['osd-dimensions']['mr'] < 300)
+    eventually(lambda: False, 4)
+    shot('bars_gone')
+    assert (desktop.picture(), panel['osd-dimensions']) == (picture, space)
     assert not panel['pause']
+
+
+def test_a_click_pauses_at_once_and_two_leave_it_as_it_was(panel):
+    middle = desktop.picture().at(0.5, 0.4)
+    point(middle)
+    hand.click(mouse.Button.left)
+    assert eventually(lambda: panel['pause'])
+    eventually(lambda: False, 0.5)
+    click(middle)
+    assert eventually(lambda: not panel['pause'])
+    eventually(lambda: False, 0.5)
+    click(middle, 2)
+    assert eventually(lambda: panel['fullscreen'] and not panel['pause'])
+    keys.tap(keyboard.Key.esc)
+    assert eventually(lambda: not panel['fullscreen'])
+
+
+def test_the_menu_of_the_right_button(panel, shot):
+    scale = desktop.scale()
+    at = desktop.picture().at(0.3, 0.2)
+    point(at)
+    hand.click(mouse.Button.right)
+    eventually(lambda: False, 1)
+    shot('menu')
+    assert not panel['pause']
+    click((at[0] + round(60 * scale), at[1] + round(20 * scale)))  # its first line
+    assert eventually(lambda: panel['pause'])
 
 
 def test_a_small_window(panel, shot):
     window = desktop.inside()
-    shifted('t')
+    with keys.pressed(keyboard.Key.ctrl):
+        keys.tap('p')
     assert eventually(lambda: desktop.inside().width < window.width and panel.fills()), desktop.inside()
     eventually(lambda: False, 1)  # drawn in the new size
     shot('small')

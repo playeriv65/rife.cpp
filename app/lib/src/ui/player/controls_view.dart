@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -15,6 +16,7 @@ import '../../state/controls.dart';
 import '../../state/playback.dart';
 import '../labels.dart';
 import 'key_names.dart';
+import 'menu.dart';
 import 'on_picture.dart';
 import 'panels.dart';
 import 'parts.dart';
@@ -22,7 +24,7 @@ import 'performance.dart';
 import 'seek_bar.dart';
 import 'video_view.dart';
 
-/// The picture with its controls: the file and the window above, playback below, one panel at the right. What a small window has no room for is
+/// The picture with its controls: the file and the window above, playback below, one panel over the right side of the film. What a small window has no room for is
 /// in one panel, [Panel.more].
 class ControlsView extends StatefulWidget {
   final Playback playback;
@@ -50,6 +52,7 @@ class _ControlsViewState extends State<ControlsView> {
 
   @override
   void dispose() {
+    _single?.cancel();
     _controls.leave();
     _focus.dispose();
     super.dispose();
@@ -59,8 +62,33 @@ class _ControlsViewState extends State<ControlsView> {
     if (await widget.files.pick(multiple: false, kind: kind) case [final file]) use(file.path);
   }
 
+  /// The place of a click, for as long as a second one makes it a double click, and whether the film was paused before.
+  (Offset, bool?)? _clicked;
+  Timer? _single;
+
+  /// Pauses at once and not only when no second click has come: that would be a third of a second later. The second one takes it back.
+  void _click(Offset at) {
+    if (_clicked case (final first, final paused) when (first - at).distance < kDoubleTapSlop) {
+      _clicked = null;
+      if (paused != null) widget.playback.player.command(['set_property', 'pause', paused]);
+      _controls.act(Act.fullScreen);
+      return;
+    }
+    final open = _controls.menu != null || _controls.panel != null;
+    _clicked = (at, open ? null : widget.playback.status.paused);
+    _single?.cancel();
+    _single = Timer(kDoubleTapTimeout, () => _clicked = null);
+    if (_controls.menu != null) {
+      _controls.closeMenu();
+    } else {
+      open ? _controls.toggle(null) : _controls.act(Act.playPause);
+    }
+  }
+
   Future<void> _outside(Act act) async {
     switch (act) {
+      case Act.showFile when widget.playback.isFile:
+        await widget.files.show(widget.playback.status.address!);
       case Act.open:
         await _pick(widget.playback.open);
       case Act.paste:
@@ -101,89 +129,97 @@ class _ControlsViewState extends State<ControlsView> {
     final shown = _controls.shown;
     final folded = _foldedAt(size.width);
     _controls.covered = math.min(0.4, _barHeight / math.max(1, size.height));
-    // A wide window shows the whole film beside the panel, so that a change is seen
-    _controls.aside = _controls.panel != null && size.width >= 900 ? (PanelCard.width + 24) / size.width : 0;
-    final alone = widget.playback.alone;
+    final small = size.height < 420;
+    // The panel lies over the film, which stays as it is. That for subtitles is above them
+    final low = small
+        ? 8.0
+        : _controls.panel == Panel.subtitles
+        ? size.height * 0.3
+        : _barHeight + 4;
     return MouseRegion(
       cursor: shown ? SystemMouseCursors.basic : SystemMouseCursors.none,
       onHover: (event) => event.delta == Offset.zero ? null : _controls.wake(),
       onExit: (_) => _controls.sleep(),
-      child: Stack(
-        key: _layers.picture,
-        fit: StackFit.expand,
-        children: [
-          Listener(
-            onPointerDown: (event) {
-              _focus.requestFocus();
-              final act = switch (event.buttons) {
-                kBackMouseButton => Act.previousFile,
-                kForwardMouseButton => Act.nextFile,
-                _ => null,
-              };
-              if (act != null) _controls.act(act);
-            },
-            onPointerSignal: (event) {
-              if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
-              GestureBinding.instance.pointerSignalResolver.register(
-                event,
-                (_) => _controls.wheel(event.scrollDelta.dy < 0),
-              );
-            },
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _controls.panel == null ? _controls.act(Act.playPause) : _controls.toggle(null),
-              onDoubleTap: () => _controls.act(Act.fullScreen),
-              onPanStart: (_) => widget.playback.status.fullScreen ? null : widget.playback.window.drag(),
-              child: VideoView(window: widget.playback.window),
-            ),
-          ),
-          if (_controls.performance)
-            Positioned(
-              top: 60,
-              left: 12,
-              child: IgnorePointer(
-                child: OnPicture(
-                  layer: Layer.performance,
-                  child: Performance(playback: widget.playback),
-                ),
+      child: GestureDetector(
+        // Also on the bars, as in other players
+        onSecondaryTapUp: (event) => _controls.openMenu(event.localPosition),
+        child: Stack(
+          key: _layers.picture,
+          fit: StackFit.expand,
+          children: [
+            Listener(
+              onPointerDown: (event) {
+                _focus.requestFocus();
+                final act = switch (event.buttons) {
+                  kBackMouseButton => Act.previousFile,
+                  kForwardMouseButton => Act.nextFile,
+                  _ => null,
+                };
+                if (act != null) _controls.act(act);
+              },
+              onPointerSignal: (event) {
+                if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
+                GestureBinding.instance.pointerSignalResolver.register(
+                  event,
+                  (_) => _controls.wheel(event.scrollDelta.dy < 0),
+                );
+              },
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: (event) => _click(event.localPosition),
+                onPanStart: (_) => widget.playback.status.fullScreen ? null : widget.playback.window.drag(),
+                child: VideoView(window: widget.playback.window),
               ),
             ),
-          _bar(
-            shown: shown,
-            layer: Layer.topBar,
-            alignment: Alignment.topCenter,
-            child: _TopBar(controls: _controls, alone: alone),
-          ),
-          _bar(
-            shown: shown,
-            layer: Layer.bottomBar,
-            alignment: Alignment.bottomCenter,
-            child: _BottomBar(controls: _controls, folded: folded, width: size.width),
-          ),
-          if (_controls.panel case final panel?)
-            Positioned(
-              right: 12,
-              bottom: size.height < 420 ? 8 : _barHeight + 4,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: math.max(120, size.height - (size.height < 420 ? 16 : _barHeight + 4 + 60)),
-                  maxWidth: size.width - 24,
-                ),
-                child: OnPicture(
-                  key: ValueKey(panel),
-                  layer: Layer.panel,
-                  child: PanelCard(controls: _controls, pick: _pick, folded: folded),
+            if (_controls.performance)
+              Positioned(
+                top: 60,
+                left: 12,
+                child: IgnorePointer(
+                  child: OnPicture(
+                    layer: Layer.performance,
+                    child: Performance(playback: widget.playback),
+                  ),
                 ),
               ),
+            _bar(
+              shown: shown,
+              layer: Layer.topBar,
+              alignment: Alignment.topCenter,
+              child: _TopBar(controls: _controls),
             ),
-          if (_middle(context) case final middle?)
-            Align(
-              alignment: const Alignment(0, -0.55),
-              child: IgnorePointer(
-                child: OnPicture(layer: Layer.middle, child: middle),
+            _bar(
+              shown: shown,
+              layer: Layer.bottomBar,
+              alignment: Alignment.bottomCenter,
+              child: _BottomBar(controls: _controls, folded: folded, width: size.width),
+            ),
+            if (_controls.panel case final panel?)
+              Positioned(
+                right: 12,
+                bottom: low,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: math.max(120, size.height - low - (small ? 8 : 60)),
+                    maxWidth: size.width - 24,
+                  ),
+                  child: OnPicture(
+                    key: ValueKey(panel),
+                    layer: Layer.panel,
+                    child: PanelCard(controls: _controls, pick: _pick, folded: folded),
+                  ),
+                ),
               ),
-            ),
-        ],
+            if (_middle(context) case final middle?)
+              Align(
+                alignment: const Alignment(0, -0.55),
+                child: IgnorePointer(
+                  child: OnPicture(layer: Layer.middle, child: middle),
+                ),
+              ),
+            if (_controls.menu case final at?) PictureMenu(key: ValueKey(at), controls: _controls, at: at, pick: _pick),
+          ],
+        ),
       ),
     );
   }
@@ -251,7 +287,7 @@ class _ControlsViewState extends State<ControlsView> {
       Shows.subtitleSize => _Notice(icon: Icons.format_size, text: '${(100 * media.subtitleSize).round()}%'),
       Shows.subtitlePlace => _Notice(
         icon: Icons.subtitles_outlined,
-        text: '${l10n.height}  ${(100 - _controls.subtitlePlace).round()}%',
+        text: '${l10n.height}  ${heightText(l10n, 100 - _controls.subtitlePlace)}',
       ),
       Shows.aspect => _Notice(icon: Icons.aspect_ratio, text: media.aspect ?? l10n.original),
       Shows.fill => _Notice(icon: Icons.aspect_ratio, text: '${l10n.fillWindow}  ${onOff(media.fills)}'),
@@ -264,6 +300,11 @@ class _ControlsViewState extends State<ControlsView> {
           final half => half.name.toUpperCase(),
         },
       ),
+      Shows.onTop => _Notice(
+        icon: Icons.push_pin_outlined,
+        text: '${l10n.windowOnTop}  ${onOff(widget.playback.onTop)}',
+      ),
+      Shows.copied => _Notice(icon: Icons.copy, text: _controls.copied ? l10n.pictureCopied : l10n.notCopied),
       Shows.saved => _Notice(
         icon: Icons.photo_camera_outlined,
         text: switch (_controls.saved) {
@@ -356,8 +397,7 @@ class _Notice extends StatelessWidget {
 
 class _TopBar extends StatelessWidget {
   final Controls controls;
-  final bool alone;
-  const _TopBar({required this.controls, required this.alone});
+  const _TopBar({required this.controls});
 
   @override
   Widget build(BuildContext context) {
@@ -410,13 +450,6 @@ class _TopBar extends StatelessWidget {
                 name: l10n.videos,
                 selected: controls.panel == Panel.files,
                 onTap: () => controls.toggle(Panel.files),
-              ),
-              PictureButton(
-                icon: Icons.keyboard_outlined,
-                name: l10n.keys,
-                keys: Act.showKeys.keys.first,
-                selected: controls.panel == Panel.keys,
-                onTap: () => controls.toggle(Panel.keys),
               ),
               PictureButton(
                 icon: small ? Icons.open_in_full : Icons.picture_in_picture_alt,
@@ -581,7 +614,6 @@ class _BottomBar extends StatelessWidget {
                 selected: media.speed != 1,
               ),
             if (has(Panel.picture)) open(Panel.picture, Icons.aspect_ratio),
-            if (width >= 1000) act(Act.screenshot, Icons.photo_camera_outlined, l10n.screenshot),
             if (folded.isNotEmpty) open(Panel.more, Icons.more_horiz),
           ],
         ),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
@@ -10,7 +11,7 @@ import '../ports/player.dart';
 import 'playback.dart';
 
 /// What can be open beside the picture, one at a time.
-enum Panel { smooth, sound, subtitles, speed, chapters, picture, files, keys, more }
+enum Panel { smooth, sound, subtitles, speed, chapters, picture, files, keys, details, more }
 
 /// The controls on the picture: when they show, what is open, and what they and the keys do.
 class Controls extends ChangeNotifier {
@@ -29,8 +30,9 @@ class Controls extends ChangeNotifier {
   bool _held = false;
   Timer? _sleep;
 
-  /// Whether the bars show: after a movement of the mouse, and as long as it is on them or a panel is open; always where there is only sound.
-  bool get shown => playback.motion == Motion.noPicture || _awake || _held || _panel != null || _dragged != null;
+  /// Whether the bars show: after a movement of the mouse, and as long as it is on them or something is open; always where there is only sound.
+  bool get shown =>
+      playback.motion == Motion.noPicture || _awake || _held || _panel != null || _menu != null || _dragged != null;
 
   void wake() {
     _sleep?.cancel();
@@ -55,8 +57,8 @@ class Controls extends ChangeNotifier {
   /// Another page takes the place of the picture.
   void leave() {
     outside = null;
-    aside = 0;
     _panel = null;
+    _menu = null;
     sleep();
   }
 
@@ -75,8 +77,26 @@ class Controls extends ChangeNotifier {
   /// Opens [panel], or closes it if it is open; null closes any.
   void toggle(Panel? panel) {
     _panel = panel == _panel ? null : panel;
+    _menu = null;
     wake();
     _place();
+    notifyListeners();
+  }
+
+  /// Where on the picture the menu of the right mouse button was opened; null: it is not.
+  Offset? _menu;
+  Offset? get menu => _menu;
+
+  void openMenu(Offset at) {
+    toggle(null);
+    _menu = at;
+    _place();
+    notifyListeners();
+  }
+
+  void closeMenu() {
+    _menu = null;
+    wake();
     notifyListeners();
   }
 
@@ -96,6 +116,9 @@ class Controls extends ChangeNotifier {
 
   /// The name of the picture that was saved last; null: it could not be saved.
   String? saved;
+
+  /// Whether the last picture reached the clipboard.
+  bool copied = false;
 
   void show(Shows what) {
     _over?.cancel();
@@ -138,21 +161,9 @@ class Controls extends ChangeNotifier {
     _place();
   }
 
-  /// The share of the width beside the picture that an open panel has for itself.
-  double _aside = 0;
-  set aside(double share) {
-    if (share == _aside) return;
-    _aside = share;
-    _player.command(['set_property', 'video-margin-ratio-right', share]);
-    // Else the subtitles are in the middle of the whole window, half behind the panel
-    _player.command(['set_property', 'sub-use-margins', share == 0]);
-    _place();
-  }
-
   void _place() {
     if (playback.status.address == null) return;
-    // Beside a panel the picture is smaller, and its lower edge is above the bar
-    final covered = shown && _aside == 0 && media.subtitles.any((track) => track.selected);
+    final covered = shown && media.subtitles.any((track) => track.selected);
     final free = covered ? 100 * (1 - _covered) : 100.0;
     final place = _subtitlePlace < free ? _subtitlePlace : free;
     if (place == (_placed ?? 100)) return;
@@ -219,7 +230,11 @@ class Controls extends ChangeNotifier {
   void Function(Act act)? outside;
 
   Future<void> act(Act act) async {
+    final menu = _menu != null;
+    if (menu) closeMenu();
     switch (act) {
+      case Act.leave when menu:
+        break; // that was it
       case Act.playPause when playback.status.ended:
         await jump(Duration.zero);
         await _player.command(['set_property', 'pause', false]);
@@ -231,6 +246,15 @@ class Controls extends ChangeNotifier {
         await set(Setting.subtitlePlace, _subtitlePlace - 1);
       case Act.subtitlesLower:
         await set(Setting.subtitlePlace, _subtitlePlace + 1);
+      case Act.sectionStart || Act.sectionEnd:
+        final at = _player.position.value.inMilliseconds / 1000;
+        await set(act == Act.sectionStart ? Setting.sectionStart : Setting.sectionEnd, at);
+      case Act.sectionOff:
+        await (set(Setting.sectionStart, 'no'), set(Setting.sectionEnd, 'no')).wait;
+      case Act.copyPicture:
+        final picture = await _player.picture();
+        copied = picture != null && await playback.window.copyPicture(picture);
+        show(Shows.copied);
       case Act.screenshot || Act.screenshotFilm:
         final answer = await _player.command(['screenshot', act == Act.screenshot ? 'subtitles' : 'video']);
         saved = answer is Map ? answer['filename'] as String? : null;
@@ -248,6 +272,10 @@ class Controls extends ChangeNotifier {
         await _player.command(act.command!);
       case Act.smallWindow:
         playback.small = !playback.small;
+      case Act.onTop:
+        playback.onTop = !playback.onTop;
+      case Act.details:
+        toggle(Panel.details);
       case Act.smooth:
         playback.smooth = !playback.smooth;
         show(Shows.smooth);
@@ -261,7 +289,7 @@ class Controls extends ChangeNotifier {
       case Act.close:
         toggle(null);
         await playback.close();
-      case Act.open || Act.paste:
+      case Act.open || Act.paste || Act.showFile:
         outside?.call(act);
       case Act(:final command?):
         await _player.command(command);

@@ -705,13 +705,13 @@ class L10nEn extends L10n {
   String get repeatSection => 'Repeat a section: start, end, off';
 
   @override
-  String get sectionFrom => 'From here';
+  String get sectionFrom => 'Repeat from here';
 
   @override
-  String get sectionTo => 'To here';
+  String get sectionTo => 'Repeat up to here';
 
   @override
-  String get sectionOff => 'Section off';
+  String get sectionOff => 'End the section';
 
   @override
   String get aspect => 'Aspect ratio';
@@ -797,4 +797,56 @@ class L10nEn extends L10n {
 
   @override
   String get leave => 'Close the panel, leave full screen';
+
+  @override
+  String get bottom => 'Bottom';
+
+  @override
+  String get top => 'Top';
+
+  @override
+  String get copyPicture => 'Copy the picture';
+
+  @override
+  String get pictureCopied => 'Picture copied';
+
+  @override
+  String get notCopied => 'The picture could not be copied';
+
+  @override
+  String get windowOnTop => 'Window on top';
+
+  @override
+  String get showInFolder => 'Show in folder';
+
+  @override
+  String get fileDetails => 'File details';
+
+  @override
+  String get adjust => 'Adjust…';
+
+  @override
+  String get fileName => 'Name';
+
+  @override
+  String get folder => 'Folder';
+
+  @override
+  String get length => 'Length';
+
+  @override
+  String get container => 'Container';
+
+  @override
+  String get bitrate => 'Bit rate';
+
+  @override
+  String channels(int count) {
+    return '$count channels';
+  }
+
+  @override
+  String gigabytes(String size) {
+    return '$size GB';
+  }
 }

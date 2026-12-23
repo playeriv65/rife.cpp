@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 
@@ -35,6 +36,20 @@ class NativeWindow implements AppWindow {
   Future<void> setFullScreen(bool on) => _channel.invokeMethod('setFullScreen', on);
   @override
   Future<void> setSmall(double? ratio) => _channel.invokeMethod('setSmall', ratio);
+  @override
+  Future<void> setOnTop(bool on) => _channel.invokeMethod('setOnTop', on);
+
+  @override
+  Future<bool> copyPicture(Uint8List picture) async {
+    final codec = await ui.instantiateImageCodec(picture);
+    final image = (await codec.getNextFrame()).image;
+    final ui.Image(:width, :height) = image;
+    final pixels = await image.toByteData();
+    image.dispose();
+    codec.dispose();
+    return await _channel.invokeMethod<bool>('copyPicture', [width, height, pixels!.buffer.asUint8List()]) ?? false;
+  }
+
   @override
   Future<void> drag() => _channel.invokeMethod('drag');
   @override
