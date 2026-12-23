@@ -19,10 +19,7 @@ class SmoothingPanel extends StatelessWidget {
     final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
     final Playback(:status, :speedTest) = playback;
     final smoothing = status.smoothing;
-    // New frames per second: all that are shown but one in every two of the video, at 24 to 60
-    final busy = smoothing == null || status.fps <= 0
-        ? 0.0
-        : smoothing.meanMs / 1000 * math.max(0, status.fps - status.sourceFps / 2);
+    final busy = (smoothing?.meanMs ?? 0) / 1000 * status.newFps; // share of the time of the GPU
     return Material(
       color: colorScheme.surfaceContainerLow,
       child: ListView(
@@ -45,9 +42,7 @@ class SmoothingPanel extends StatelessWidget {
               style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 16),
-            _Row(l10n.lateFrames, '${shortNumber(100 * smoothing.late, digits: 1)}%'),
-            _Row(l10n.leftOutFrames, '${smoothing.leftOut}'),
-            _Row(l10n.droppedFrames, '${status.dropped}'),
+            _Row(l10n.missedFrames, '${(100 * status.missed).round()}%'),
           ],
           if (playback.notSmooth case final error?) ...[
             const SizedBox(height: 16),
@@ -65,7 +60,10 @@ class SmoothingPanel extends StatelessWidget {
           ],
           if (speedTest.gpu case final gpu? when _speeds != null) ...[
             const SizedBox(height: 12),
-            Text(l10n.measuredOn(gpu), style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant)),
+            Text(
+              speedTest.busy ? l10n.measuredBusy(gpu) : l10n.measuredOn(gpu),
+              style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+            ),
           ],
         ],
       ),
@@ -82,16 +80,21 @@ class SmoothingPanel extends StatelessWidget {
     final lowered = smoothing != null && smoothing.quality.index < playback.quality.index;
     return Column(
       children: [
-        for (final quality in [null, ...offered])
+        _Choice(
+          label: l10n.automatic,
+          note: qualityLabel(l10n, smoothing?.quality ?? playback.quality),
+          selected: playback.chosen == null,
+          onTap: () => playback.chosen = null,
+        ),
+        for (final quality in offered)
           _Choice(
-            label: quality == null ? l10n.automatic : qualityLabel(l10n, quality),
-            note: quality == null
-                ? (playback.recommended == null ? '' : qualityLabel(l10n, playback.recommended!))
-                : speeds == null
-                ? ''
-                : SpeedTest.keepsUp(speeds, quality)
-                ? l10n.milliseconds(speeds[quality]!.gpuMs.toStringAsFixed(1))
-                : l10n.tooSlow,
+            label: qualityLabel(l10n, quality),
+            tag: quality == playback.recommended ? l10n.recommended : null,
+            note: switch (speeds?[quality]) {
+              null => '',
+              final speed when SpeedTest.keepsUp(speed) => l10n.milliseconds(speed.gpuMs.toStringAsFixed(1)),
+              _ => l10n.tooSlow,
+            },
             selected: playback.chosen == quality,
             onTap: () => playback.chosen = quality,
           ),
@@ -147,10 +150,11 @@ class _Row extends StatelessWidget {
 
 class _Choice extends StatelessWidget {
   final String label;
+  final String? tag;
   final String note;
   final bool selected;
   final VoidCallback onTap;
-  const _Choice({required this.label, required this.note, required this.selected, required this.onTap});
+  const _Choice({required this.label, this.tag, required this.note, required this.selected, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -168,7 +172,11 @@ class _Choice extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Expanded(child: Text(label)),
+              Text(label),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(tag ?? '', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colors.primary)),
+              ),
               Text(
                 note,
                 style: TextStyle(color: colors.onSurfaceVariant, fontFeatures: const [FontFeature.tabularFigures()]),

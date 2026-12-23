@@ -13,21 +13,29 @@ enum Quality {
 
 /// What the speed test found about a quality, in milliseconds per new frame.
 class Speed {
-  /// How long the GPU works on it, on average; what [Smoothing.meanMs] is while a video plays.
+  /// Of the GPU alone when it works without a pause: at the few frames of a video it lowers its clock and would look slower
+  /// than it is.
   final double gpuMs;
+  final double gpuP95Ms;
 
-  /// With everything around the GPU, for 19 of 20 frames.
-  final double p95Ms;
-  const Speed({required this.gpuMs, required this.p95Ms});
+  /// Copying and waiting around the GPU, which is the same for every quality and overlaps with its work.
+  final double cpuMs;
+  const Speed({required this.gpuMs, required this.gpuP95Ms, required this.cpuMs});
 
   Speed.fromJson(Json json)
-    : this(gpuMs: (json['gpu_mean_ms']! as num).toDouble(), p95Ms: (json['p95_ms']! as num).toDouble());
+    : this(
+        gpuMs: (json['gpu_mean_ms']! as num).toDouble(),
+        gpuP95Ms: (json['gpu_p95_ms']! as num).toDouble(),
+        cpuMs: (json['cpu_mean_ms']! as num).toDouble(),
+      );
 
-  Json toJson() => {'gpu_mean_ms': gpuMs, 'p95_ms': p95Ms};
+  Json toJson() => {'gpu_mean_ms': gpuMs, 'gpu_p95_ms': gpuP95Ms, 'cpu_mean_ms': cpuMs};
 }
 
-/// What making new frames has cost in the last seconds.
+/// What making new frames has cost in the last [seconds].
 class Smoothing {
+  static const seconds = 2;
+
   /// In use now: at most the chosen one, a faster one where that is too slow.
   final Quality quality;
 

@@ -42,10 +42,24 @@ class SpeedTest extends ChangeNotifier {
   /// 0 to 1 while the test runs.
   double? get progress => _progress;
 
-  Json get _results => (_preferences['speed'] as Json?)?[_key] as Json? ?? {};
+  /// Results of a busy computer: used until the test has run again, and forgotten with the program.
+  final Map<String, ({Json times, DateTime at})> _doubtful = {};
+  static const _doubtfulFor = Duration(minutes: 10);
+
+  /// Whether the computer had other work while it was tested.
+  bool get busy => _doubtful.isNotEmpty;
+
+  Json get _kept => (_preferences['speed'] as Json?)?[_key] as Json? ?? {};
+  Json get _results => {for (final MapEntry(:key, :value) in _doubtful.entries) key: value.times, ..._kept};
+
+  bool _missing(int lines) => switch (_doubtful['$lines']) {
+    _ when _kept.containsKey('$lines') => false,
+    final result? => DateTime.now().difference(result.at) > _doubtfulFor,
+    null => true,
+  };
 
   /// Whether nothing is left to test, nothing can be tested on this computer, or the user does not want to wait.
-  bool get done => _over || _sizes.keys.every((lines) => _results.containsKey('$lines'));
+  bool get done => _over || !_sizes.keys.any(_missing);
   bool _over = false;
 
   /// The times for a video of this size, or null before the test.
@@ -62,14 +76,12 @@ class SpeedTest extends ChangeNotifier {
   Quality? recommended(int width, int height) {
     final speeds = this.speeds(width, height);
     if (speeds == null) return null;
-    final fits = speeds.keys.where((quality) => speeds[quality]!.p95Ms <= _share * _msPerNewFrame);
+    final fits = speeds.keys.where((quality) => speeds[quality]!.gpuP95Ms <= _share * _msPerNewFrame);
     return Quality.values.lastWhere(fits.contains, orElse: () => Quality.values.firstWhere(speeds.containsKey));
   }
 
-  /// Whether new frames of this quality are ready in time. They are if those of a better one are, whatever disturbed the
-  /// test.
-  static bool keepsUp(Speeds speeds, Quality quality) =>
-      speeds.keys.any((better) => better.index >= quality.index && speeds[better]!.p95Ms <= _msPerNewFrame);
+  /// Whether the GPU has the time for new frames of this quality.
+  static bool keepsUp(Speed speed) => speed.gpuP95Ms <= _msPerNewFrame;
 
   /// Runs what is left of the test.
   Future<void> run() async {
@@ -78,7 +90,7 @@ class SpeedTest extends ChangeNotifier {
     final abort = _abort = Completer();
     _show(0);
     try {
-      final missing = [..._sizes.keys.where((lines) => !_results.containsKey('$lines'))];
+      final missing = [..._sizes.keys.where(_missing)];
       for (final (i, lines) in missing.indexed) {
         if (abort.isCompleted) break;
         final result = await _rife.run(
@@ -87,22 +99,28 @@ class SpeedTest extends ChangeNotifier {
           onProgress: (progress) => _show((i + progress.fraction) / missing.length),
           abort: abort.future,
         );
-        _preferences['speed'] = {
-          ...?_preferences['speed'] as Json?,
-          _key!: {
-            ..._results,
-            '$lines': {
-              for (final item in (result['items']! as List).cast<Json>())
-                item['quality']! as String: Speed.fromJson(item).toJson(),
-            },
-          },
-        };
+        _keep(lines, {
+          for (final item in (result['items']! as List).cast<Json>()) item['quality']! as String: Speed.fromJson(item),
+        });
       }
     } on RifeException catch (e) {
       _over |= e.code != 'cancelled';
     }
     _abort = null;
     _show(null);
+  }
+
+  void _keep(int lines, Map<String, Speed> speeds) {
+    final times = {for (final MapEntry(:key, :value) in speeds.entries) key: value.toJson()};
+    if (speeds.values.any((speed) => speed.cpuMs > _msPerNewFrame / 4)) {
+      _doubtful['$lines'] = (times: times, at: DateTime.now());
+      return;
+    }
+    _doubtful.remove('$lines');
+    _preferences['speed'] = {
+      ...?_preferences['speed'] as Json?,
+      _key!: {..._kept, '$lines': times},
+    };
   }
 
   /// Stops the test; the sizes that are finished stay known, and [run] goes on with the others.

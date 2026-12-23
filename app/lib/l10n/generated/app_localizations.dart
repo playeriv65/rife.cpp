@@ -536,24 +536,6 @@ abstract class L10n {
   /// **'Last minute. In time below {ms} ms'**
   String lastMinute(String ms);
 
-  /// No description provided for @lateFrames.
-  ///
-  /// In en, this message translates to:
-  /// **'New frames that came late'**
-  String get lateFrames;
-
-  /// No description provided for @leftOutFrames.
-  ///
-  /// In en, this message translates to:
-  /// **'New frames left out'**
-  String get leftOutFrames;
-
-  /// No description provided for @droppedFrames.
-  ///
-  /// In en, this message translates to:
-  /// **'Dropped frames'**
-  String get droppedFrames;
-
   /// No description provided for @preparing.
   ///
   /// In en, this message translates to:
@@ -601,6 +583,18 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Best for this computer: {hd} at 1080p, {uhd} at 4K'**
   String suits(String hd, String uhd);
+
+  /// No description provided for @missedFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'New frames not ready in time'**
+  String get missedFrames;
+
+  /// No description provided for @measuredBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Time per new frame on {gpu}. The computer was busy, so this will be measured again.'**
+  String measuredBusy(String gpu);
 
   /// No description provided for @speedTest.
   ///

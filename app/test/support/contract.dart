@@ -119,10 +119,17 @@ const lists = {
 };
 
 /// What `device.benchmark` finds: 4K has fewer qualities.
-List<Map<String, Object>> speeds(int height) => [
+List<Map<String, Object>> speeds(int height, {double cpuMs = 0.8}) => [
   for (final (quality, ms)
       in height > 1080
           ? const [('balanced', 8.4), ('high', 11.9), ('best', 21.5)]
           : const [('fastest', 2.6), ('fast', 3.4), ('balanced', 5.2), ('high', 7.9), ('best', 13.8)])
-    {'quality': quality, 'mean_ms': ms * 0.9, 'p95_ms': ms, 'gpu_mean_ms': ms * 0.7},
+    {
+      'quality': quality,
+      'mean_ms': ms * 0.9,
+      'p95_ms': ms,
+      'gpu_mean_ms': ms * 0.7,
+      'gpu_p95_ms': ms,
+      'cpu_mean_ms': cpuMs,
+    },
 ];

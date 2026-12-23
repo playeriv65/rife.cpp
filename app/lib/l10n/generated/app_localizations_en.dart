@@ -254,15 +254,6 @@ class L10nEn extends L10n {
   }
 
   @override
-  String get lateFrames => 'New frames that came late';
-
-  @override
-  String get leftOutFrames => 'New frames left out';
-
-  @override
-  String get droppedFrames => 'Dropped frames';
-
-  @override
   String get preparing => 'Getting ready…';
 
   @override
@@ -292,6 +283,14 @@ class L10nEn extends L10n {
   @override
   String suits(String hd, String uhd) {
     return 'Best for this computer: $hd at 1080p, $uhd at 4K';
+  }
+
+  @override
+  String get missedFrames => 'New frames not ready in time';
+
+  @override
+  String measuredBusy(String gpu) {
+    return 'Time per new frame on $gpu. The computer was busy, so this will be measured again.';
   }
 
   @override

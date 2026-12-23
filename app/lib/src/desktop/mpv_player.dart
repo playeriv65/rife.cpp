@@ -45,7 +45,7 @@ class MpvPlayer implements Player {
     'height',
     'container-fps',
   ];
-  static const _frequent = ['time-pos', 'estimated-vf-fps', 'frame-drop-count', 'vo-delayed-frame-count'];
+  static const _frequent = ['time-pos', 'estimated-vf-fps'];
 
   static int _starts = 0;
   MpvConnection? _connection;
@@ -164,8 +164,6 @@ class MpvPlayer implements Player {
       height: number('height').toInt(),
       sourceFps: number('container-fps').toDouble(),
       fps: number('estimated-vf-fps').toDouble(),
-      dropped: number('frame-drop-count').toInt(),
-      delayed: number('vo-delayed-frame-count').toInt(),
       smoothing: smoothing,
     );
   }

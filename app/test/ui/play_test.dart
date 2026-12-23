@@ -174,6 +174,20 @@ void main() {
     expect(rife.speedTests, hasLength(tests));
   });
 
+  testWidgets('results of a busy computer are used and not kept', (tester) async {
+    await open(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    rife.speedTests.last.finishTest(cpuMs: 9);
+    await tester.pumpAndSettle();
+    rife.speedTests.last.finishTest(cpuMs: 9);
+    await tester.pumpAndSettle();
+    expect(find.text('Best for this computer: High quality at 1080p, High quality at 4K'), findsOneWidget);
+    await tap(tester, find.byIcon(Icons.insights));
+    expect(find.textContaining('The computer was busy'), findsOneWidget);
+    expect(store.values['speed'], isNull);
+  });
+
   testWidgets('the details show the times and choose the quality', (tester) async {
     await open(tester, video: _film);
     for (var second = 1; second < 4; second++) {
@@ -181,13 +195,14 @@ void main() {
         tester,
         _playing(
           second: second,
-          smoothing: const Smoothing(quality: Quality.balanced, meanMs: 4.2, p95Ms: 5),
+          smoothing: const Smoothing(quality: Quality.balanced, meanMs: 4.2, p95Ms: 5, leftOut: 24),
         ),
       );
     }
     expect(find.text('24 → 60 fps  ·  Balanced'), findsOneWidget);
     await tap(tester, find.byIcon(Icons.insights));
     expect(find.text('4.2 ms'), findsOneWidget);
+    expect(find.text('25%'), findsOneWidget); // 24 of the 96 new frames of two seconds
     expect(find.text('Now Balanced, to keep up'), findsOneWidget);
     expect(area.shownAt, tester.getRect(find.byType(VideoView)));
     await tap(tester, find.text('Fast'));

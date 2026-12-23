@@ -19,7 +19,8 @@ class PendingRun {
   PendingRun(this.action, this.arguments, this.replace, this.onProgress);
 
   void finish(String output) => _result.complete({'ok': true, 'output': output, 'duration_s': 6, 'size_mb': 12.5});
-  void finishTest() => _result.complete({'ok': true, 'items': contract.speeds(arguments['height']! as int)});
+  void finishTest({double cpuMs = 0.8}) =>
+      _result.complete({'ok': true, 'items': contract.speeds(arguments['height']! as int, cpuMs: cpuMs)});
   void fail(String code) => _result.completeError(RifeException(code, 'message of $code'));
 }
 

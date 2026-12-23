@@ -254,15 +254,6 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get lateFrames => '迟到的新画面';
-
-  @override
-  String get leftOutFrames => '没有做的新画面';
-
-  @override
-  String get droppedFrames => '丢掉的画面';
-
-  @override
   String get preparing => '正在准备…';
 
   @override
@@ -292,6 +283,14 @@ class L10nZh extends L10n {
   @override
   String suits(String hd, String uhd) {
     return '适合这台电脑：1080p $hd，4K $uhd';
+  }
+
+  @override
+  String get missedFrames => '来不及补的画面';
+
+  @override
+  String measuredBusy(String gpu) {
+    return '$gpu 做一个新画面的时间。测的时候电脑很忙，之后会再测一次。';
   }
 
   @override
