@@ -34,6 +34,7 @@ uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang
 
 - Paths of this machine (released weights, mpv, ffmpeg) come from `.env`, see `.env.example`; tests without them are skipped.
 - clang-tidy may need `--extra-arg=-resource-dir=$(clang++ -print-resource-dir)`. With a CUDA build of torch: `uv sync --no-group cpu --group cu130`.
+- Tests that play in real time are skipped when other programs kept the processors busy meanwhile; `pytest -rs` says so. Run them on a quiet machine after changes of the plugin.
 - The picture of the network is checked against `tests/reference.py`, which is checked against the released PyTorch code.
 
 ## Traps
