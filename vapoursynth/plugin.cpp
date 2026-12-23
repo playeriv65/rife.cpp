@@ -383,8 +383,8 @@ const VSFrame* VS_CC get_frame(int n, int reason, void* instance, void** frame_d
       if (!r->at) {
         const Frame f(api->getFrameFilter(static_cast<int>(r->reading), d.node, ctx), FreeFrame{api});
         const std::optional<Duration> t = duration(f.get(), d.in, api);
-        const Duration known = t ? *t : d.starts.before(r->reading);
-        if (known.num <= 0) throw std::runtime_error("RIFE: a frame has no duration and the clip no frame rate");
+        Duration known = t ? *t : d.starts.before(r->reading);
+        if (known.num <= 0) known = {d.out.fpsDen, d.out.fpsNum};  // the only frame, such as the cover of an album
         d.starts.add(r->reading, known);
         request(d, *r, n, ctx, api);
         return nullptr;

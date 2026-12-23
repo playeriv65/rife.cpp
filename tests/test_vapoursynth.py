@@ -240,6 +240,14 @@ def test_the_last_frame_of_a_player_has_no_duration(rife):
     assert duration(rife(clip, fps_num=60).get_frame(11)) == Fraction(1, 60)  # inside the frame of unknown length
 
 
+def test_a_film_of_one_frame(rife):
+    """Such as the cover of an album: a player does not know how long it lasts"""
+    clip = video(range(1), [Fraction(-999999, 1000000)], length=ENDLESS)
+    frame = rife(clip, fps_num=60).get_frame(0)
+    np.testing.assert_array_equal(np.asarray(frame[0]), picture(0, 240, 320))
+    assert duration(frame) == Fraction(1, 60)
+
+
 def test_a_line_about_the_times_at_the_end(rife, tmp_path, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '4')
     clip = rife(video(range(9)), log=str(tmp_path / 'times.log'), realtime=0.7)
