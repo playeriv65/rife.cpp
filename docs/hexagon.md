@@ -15,7 +15,8 @@ matrix unit, the DMA and the clocks differ between generations. To try one takes
 ```
 
 It prints the generation, whether the output frames are right, and the times of a video with 24 frames per second at 60, on the DSP and on the GPU alone. If they are right, the generation goes from
-`kUntested` to `kTested` in `hexagon.cpp`. On v81 the programs for v73, v75 and v79 compute the right frames too (@OLD@).
+`kUntested` to `kTested` in `hexagon.cpp`. On v81 the programs for v73, v75 and v79 compute the right frames too, in 7.9, 6.5 and 6.5 ms
+per new frame and output instead of 6.5 (1080p, network 720 lines, block 4).
 
 | Hexagon | chips, on-chip memory [1] | fp16 matrix unit for a process without root | here |
 |---|---|---|---|
@@ -49,7 +50,8 @@ passes in opposite order):
 | 4K, 1080 lines, block 4 | 25.8 ms, 6.90 W | 14.6 ms, 4.67 W |
 | the GPU alone: 4K, 1080 lines, block 3 | 23.2 ms, 5.51 W | |
 
-@LONG@
+Ten minutes of 4K, 1080 lines, block 4, 24 to 60: every 10 s mean 25.7 ms, no late frame; the whole phone took 8.0 W after a minute and 8.3 W after ten, the glass had 45.8 C and was still getting
+warmer. That is too much for a film. 30 s later the phone had lowered the clock of the GPU: 36.4 ms, P95 39.7 ms, 32 of 3600 frames late, but 5.7 W.
 
 - The output frame has the same distance to PyTorch as that of the GPU alone (luma 63-72 dB).
 - Catmull-Rom instead of B-spline: 0.2 W less at 1080p, 0.6 to 1.2 W at 4K.

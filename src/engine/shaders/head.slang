@@ -36,9 +36,9 @@ groupshared half4 part[SIDE * SIDE][9];  // right, below, diagonal: 12 channels 
 void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV_GroupIndex) {
   const int2 l = int2(local.xy), c = int2(group.xy) * (SIDE - 1) + l - 1 + int2(0, a.y0);
   const bool own = c.x >= 0 && c.y >= 0 && c.x < a.w && c.y < a.h;  // else zero padding
-  half4 s[4][3];
+  Sum4 s[4][3];
   UNROLL for (int q = 0; q < 4; ++q)
-    UNROLL for (int j = 0; j < 3; ++j) s[q][j] = half4(0);
+    UNROLL for (int j = 0; j < 3; ++j) s[q][j] = Sum4(0);
   if (own) {
     float4 d[4], p[4], q[4];
     UNROLL for (int e = 0; e < 4; ++e) {
@@ -67,11 +67,11 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV
     }
   }
   UNROLL for (int n = 0; n < 3; ++n)
-    UNROLL for (int j = 0; j < 3; ++j) part[at][n * 3 + j] = s[n + 1][j];
+    UNROLL for (int j = 0; j < 3; ++j) part[at][n * 3 + j] = half4(s[n + 1][j]);
   GroupMemoryBarrierWithGroupSync();
   if (l.x == 0 || l.y == 0 || !own) return;
   half4 v[3];
-  UNROLL for (int j = 0; j < 3; ++j) v[j] = lrelu(s[0][j] + part[at - 1][j] + part[at - SIDE][3 + j] + part[at - SIDE - 1][6 + j] + BIAS_AT(j));
+  UNROLL for (int j = 0; j < 3; ++j) v[j] = half4(lrelu(s[0][j] + Sum4(part[at - 1][j]) + Sum4(part[at - SIDE][3 + j]) + Sum4(part[at - SIDE - 1][6 + j]) + BIAS_AT(j)));
 #ifdef CONV_MAP
   const int out = (((c.y & 1) * 2 + (c.x & 1)) * a.plane + a.base + (c.y >> 1) * a.opitch + (c.x >> 1)) * 2;
   o[out] = pack8(v[0], v[1]);

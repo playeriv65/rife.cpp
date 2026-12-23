@@ -19,13 +19,13 @@ class HexagonNetwork : public Network {
   ~HexagonNetwork() override;
 
   Program encode(int slot, bool full_range) override;
-  Program interpolate(int i, int j, float t, int last, int chroma_location) override;
+  Program flow_at(int i, int j, float run, int last) override;
   void meanwhile() override;
 
  protected:
   void features(Program& p, int slot) override;
-  void coarse_block(Program& p, int k, bool last, Pair pair) override;
-  void full_resolution_block(Program& p, int k, Pair pair) override;
+  void coarse_block(Program& p, int k, bool last, int slot0, int slot1) override;
+  void full_resolution_block(Program& p, int k, int slot0, int slot1) override;
 
  private:
   void wait(Program& p, std::vector<VkEvent> events) const;
@@ -39,7 +39,7 @@ class HexagonNetwork : public Network {
   Buf rows;                  // input of the full-resolution block
   int index;                 // of the network on the DSP
   std::vector<int> encodes;  // slots whose frames are new since the last call of `meanwhile`
-  int last_ = -1;            // block after which the output frame of the same time comes; -1: none
+  int last_ = -1;            // last block of the run that has begun; -1: none
   struct Events;
   std::unique_ptr<Events> events;
 };

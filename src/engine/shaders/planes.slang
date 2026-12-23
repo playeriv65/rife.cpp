@@ -34,14 +34,14 @@ void main(uint3 id : SV_DispatchThreadID) {
   const int2 c = int2(id.xy) + int2(0, a.y0);
   if (c.x >= a.w || c.y >= a.h) return;
 #if KIND == ENC0
-  half4 s[4] = {BIAS_AT(0), BIAS_AT(1), BIAS_AT(2), BIAS_AT(3)};
+  Sum4 s[4] = {BIAS_AT(0), BIAS_AT(1), BIAS_AT(2), BIAS_AT(3)};
   UNROLL for (int t = 0; t < 9; ++t) {
-    const half4 v = half4(half(x.SampleLevel(float2(2 * c + int2(t % 3, t / 3)) - 0.5, 0).x));
+    const Sum4 v = Sum4(x.SampleLevel(float2(2 * c + int2(t % 3, t / 3)) - 0.5, 0).x);
     UNROLL for (int j = 0; j < 4; ++j) s[j] = fma(v, column(k.f[t], j), s[j]);
   }
-  UNROLL for (int j = 0; j < 2; ++j) o[uint2(j * a.opitch + c.x + 1, c.y + 1)] = pack8(lrelu(s[2 * j]), lrelu(s[2 * j + 1]));
+  UNROLL for (int j = 0; j < 2; ++j) o[uint2(j * a.opitch + c.x + 1, c.y + 1)] = pack8(half4(lrelu(s[2 * j])), half4(lrelu(s[2 * j + 1])));
 #elif KIND == ENC3
-  half4 s[4] = {BIAS_AT(0), BIAS_AT(0), BIAS_AT(0), BIAS_AT(0)};
+  Sum4 s[4] = {BIAS_AT(0), BIAS_AT(0), BIAS_AT(0), BIAS_AT(0)};
   UNROLL for (int t = 0; t < 9; ++t) {
     const int2 q = int2(t % 3, t / 3);
     UNROLL for (int i = 0; i < 4; i += 2) {
@@ -57,13 +57,13 @@ void main(uint3 id : SV_DispatchThreadID) {
   }
   UNROLL for (int p = 0; p < 4; ++p) o[uint2(2 * c + int2(p & 1, p >> 1))] = float4(s[p]);
 #else
-  half4 s[CO];
+  Sum4 s[CO];
   UNROLL for (int j = 0; j < CO; ++j) s[j] = BIAS_AT(j);
 #ifdef RESIDUAL
   UNROLL for (int j = 0; j < CO; j += 2) {
     const uint4 r = x.Load(int3(int2((a.ogroup + j / 2) * a.ipitch, 0) + c + 1, 0));
-    s[j] += unpack4(r.xy);
-    s[j + 1] += unpack4(r.zw);
+    s[j] += Sum4(unpack4(r.xy));
+    s[j + 1] += Sum4(unpack4(r.zw));
   }
 #endif
   UNROLL for (int t = 0; t < 9; ++t)
@@ -72,6 +72,6 @@ void main(uint3 id : SV_DispatchThreadID) {
       UNROLL for (int j = 0; j < CO; ++j) mad4(s[j], unpack4(r.xy), k.f[t][i][j]);
       if (i + 1 < CI) UNROLL for (int j = 0; j < CO; ++j) mad4(s[j], unpack4(r.zw), k.f[t][min(i + 1, CI - 1)][j]);
     }
-  UNROLL for (int j = 0; j < CO; j += 2) o[uint2((a.ogroup + j / 2) * a.opitch + c.x + 1, c.y + 1)] = pack8(lrelu(s[j]), lrelu(s[j + 1]));
+  UNROLL for (int j = 0; j < CO; j += 2) o[uint2((a.ogroup + j / 2) * a.opitch + c.x + 1, c.y + 1)] = pack8(half4(lrelu(s[j])), half4(lrelu(s[j + 1])));
 #endif
 }

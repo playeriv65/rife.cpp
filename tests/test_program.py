@@ -11,7 +11,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from conftest import ROOT, built, run
+from conftest import ABOUT, ROOT, built, random_state, run
+from convert import layers, write
 
 FFMPEG = os.environ.get('RIFE_FFMPEG') or shutil.which('ffmpeg')
 pytestmark = pytest.mark.skipif(not FFMPEG, reason='needs ffmpeg')
@@ -112,6 +113,56 @@ def test_every_output_frame_shows_its_time(rife, clips, tmp_path, clip, fps, rat
     assert duration == pytest.approx(source_duration, abs=0.05)
 
 
+def spans(path):
+    """First and last time of picture and sound, from the packets, with the length of the last one"""
+    probe = (
+        str(FFMPEG).replace('ffmpeg', 'ffprobe')
+        if Path(str(FFMPEG).replace('ffmpeg', 'ffprobe')).exists()
+        else 'ffprobe'
+    )
+    out = {}
+    for kind in 'va':
+        lines = (
+            run(
+                probe,
+                '-v',
+                'error',
+                '-select_streams',
+                kind,
+                '-show_entries',
+                'packet=pts_time,duration_time',
+                '-of',
+                'csv=p=0',
+                path,
+            )
+            .decode()
+            .split()
+        )
+        packets = sorted(
+            (float(t), float(d) if d not in ('', 'N/A') else 0) for t, d, *_ in (line.split(',') for line in lines)
+        )
+        out[kind] = packets[0][0], sum(packets[-1])
+    return out
+
+
+@pytest.mark.parametrize('late', ['picture', 'sound'])
+@pytest.mark.parametrize('end', ['mkv', 'mp4'])
+def test_picture_and_sound_keep_their_distance(rife, tmp_path, late, end):
+    """Streams that do not start at 0 nor together: a recording that was cut out of a longer one"""
+    offsets = ['-itsoffset', '0.7'] if late == 'picture' else [], ['-itsoffset', '0.7'] if late == 'sound' else []
+    clip = tmp_path / f'clip.{end}'
+    run(FFMPEG, '-v', 'error', *offsets[0], '-f', 'lavfi', '-i', NUMBERED.format(rate='24000/1001'), *offsets[1], '-f', 'lavfi', '-i', 'sine', '-t', 4, '-c:v', 'libx264',
+        '-preset', 'ultrafast', '-bf', 0, '-output_ts_offset', 5, '-movflags', '+use_metadata_tags', clip)  # fmt: skip
+    distance = lambda s: s['v'][0] - s['a'][0]
+    before = spans(clip)
+    if abs(distance(before)) < 0.1:
+        pytest.skip('this ffmpeg starts the picture and the sound of an mp4 together (6.1 does)')
+    assert abs(distance(before)) == pytest.approx(0.7, abs=0.06)
+    after = spans(rife('video.interpolate', input=clip, output=tmp_path / f'out.{end}')['output'])
+    assert distance(after) == pytest.approx(distance(before), abs=1 / 119)  # the grid of the new frames
+    assert after['v'][1] - after['a'][1] == pytest.approx(before['v'][1] - before['a'][1], abs=1 / 23)
+
+
 def test_slow_motion(rife, clips, tmp_path):
     result = rife('video.slow_motion', input=clips / 'film.mkv', output=tmp_path / 'slow.mkv', slowdown=4)
     assert result['duration_s'] == pytest.approx(12, abs=0.1) and result['fps'] == pytest.approx(23.976, abs=1e-3)
@@ -174,6 +225,29 @@ def test_pictures_come_without_examining_the_video(program, clips, tmp_path, mon
     assert json.loads(broken.stderr or broken.stdout)['error']['code'] == 'input_missing'
 
 
+def test_quality(rife, clips, program, tmp_path):
+    """Four speeds for this size of video: the best one is still `best`, and the name below them all means the fastest one"""
+    path = program.parent / 'models/rife-four.gguf'
+    speeds = [(1080, 0, k, 0) for k in (0, 0, 1, 1)]
+    write(path, layers(random_state((32, 16), 2)), 'four', [4, 2], levels=[*speeds, (0, 0, 1, 0)], **ABOUT)
+    try:
+        offered = {m['id']: m['quality'] for m in rife('model.list')['items']}
+        names, used = ['fastest', 'fast', 'balanced', 'high', 'best'], []
+        for quality in names:
+            rife(
+                'video.interpolate',
+                input=clips / 'film.mkv',
+                output=tmp_path / f'{quality}.mkv',
+                model='four',
+                quality=quality,
+            )
+            used += re.findall(r'level (\d)', (tmp_path / 'log').read_text())[-1:]
+    finally:
+        path.unlink()
+    assert offered == {'4.25.lite-exits': names[-2:], 'four': names[-4:]}
+    assert used == ['0', '0', '1', '2', '3']
+
+
 def test_benchmark(rife, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '20')
     fast, best = rife('device.benchmark', width=W, height=H, seconds=0.5)['items']
@@ -202,7 +276,7 @@ def test_errors(rife, clips, tmp_path):
         ('bad_argument', 2, 'video.interpolate', {'input': film, 'speed': 2}),
         ('bad_argument', 2, 'video.interpolate', {'input': film, 'fps': 'fast'}),
         ('rate_reached', 1, 'video.interpolate', {'input': film, 'fps': 24}),
-        ('bad_argument', 2, 'video.interpolate', {'input': film, 'quality': 'balanced'}),
+        ('bad_argument', 2, 'video.interpolate', {'input': film, 'quality': 'low'}),
         ('bad_argument', 2, 'video.slow_motion', {'input': film, 'slowdown': 0.5}),
         ('model_missing', 2, 'video.interpolate', {'input': film, 'model': 'other', 'output': tmp_path / 'x.mkv'}),
         ('no_device', 2, 'video.interpolate', {'input': film, 'device': 3, 'output': tmp_path / 'x.mkv'}),

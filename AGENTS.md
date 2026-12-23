@@ -28,11 +28,13 @@ The core is in the middle and knows nothing of the outside; everything else is a
 ```
 uv sync                                   # Python 3.12, for converter and tests
 cmake -S . -B build -G Ninja -DRIFE_TESTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=$(uv run vapoursynth get-include)
-cmake --build build && uv run pytest -q   # the kernels run on Mesa's Vulkan for the CPU; RIFE_GPU=<UUID> takes a real GPU
+cmake --build build && uv run pytest -q   # the kernels run on Mesa's Vulkan for the CPU; no test opens a graphics card unless RIFE_GPU=<UUID> names one
 uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang-format 20
 ```
 
 - Paths of this machine (released weights, mpv, ffmpeg) come from `.env`, see `.env.example`; tests without them are skipped.
+- pro6000: NVIDIA's Vulkan and OpenGL drivers open every card, also those that others have booked. Start everything that may load them (bench, mpv, ffmpeg, rife, tests with RIFE_GPU) through
+  `research_pro/_tools/one_gpu.sh INDEX COMMAND...` with the index of a card that we have booked; it shows the process only this one.
 - pro6000: `uv sync --no-group cpu --group cu130` (the frozen torch is shared by hard links); mpv with VapourSynth and ffmpeg are in `research_pro/_toolchains/mpv-env`; clang-tidy there needs
   `--extra-arg=-resource-dir=$(clang++ -print-resource-dir)`.
 - The picture of the network is checked against `tests/reference.py`, which is checked against the released PyTorch code.
@@ -44,8 +46,10 @@ uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang
   only when it is used.
 - `rifecpp` is the plugin's namespace; `rife` belongs to the ncnn plugin.
 - Networks see luma only. There are no kernels for RGB input; the user decided this on 2026-12-22.
-- Catmull-Rom samples are clipped to 0 to 1 before the blend, as in training.
+- Samples of the output filter are clipped to 0 to 1 before the blend, as in training.
 
+- NVIDIA's Vulkan driver opens every card of the computer and leaves a context on the first one, whatever `CUDA_VISIBLE_DEVICES` says. On a shared server run everything that touches Vulkan, NVENC or
+  OpenGL (tests, mpv, ffmpeg, `rife`) on lavapipe (`VK_ICD_FILENAMES`), or with only the booked card visible: on pro6000 `research_pro/_tools/one_gpu.sh INDEX COMMAND`.
 - Mesa 25.2 (Ubuntu 24.04) crashes in kernels whose first lane is idle; 23.2 and 26.2 run them.
 - Slang declares UniformAndStorageBuffer16BitAccess for every storage buffer of fp16; `cmake/narrow_capability.cmake` corrects it, because Adreno lacks the feature.
 - A new field in a structure of `include/rife.h` must also go into `tests/librife.py`: else the library writes behind the object of the test.

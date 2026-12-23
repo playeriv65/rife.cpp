@@ -85,8 +85,11 @@ class Network {
   // Launches are prepared once per slot, pair, exit and colour property: a new time needs no new pipeline, buffer or descriptor set.
   // The frame in `slot` is new: its luma picture and features
   virtual Program encode(int slot, bool full_range);
-  // The frame at time t (0: slot i, 1: slot j) after block `last`
-  virtual Program interpolate(int i, int j, float t, int last, int chroma_location);
+  // The frame at time t (0: slot i, 1: slot j) after block `last`: a run of the network, which leaves flow and mask, and the output from them. Outputs of the
+  // same pair, block and time_of_run can follow one run, until the next one or that of another network
+  float time_of_run(float t) const;
+  virtual Program flow_at(int i, int j, float run, int last);
+  Program output(int i, int j, float t, float run, int last, int chroma_location);
   // Call it when the GPU has the launches of the calls above: does what another unit computes of them, and returns when that is done
   virtual void meanwhile() {}
 
@@ -94,6 +97,7 @@ class Network {
   // a matrix step: output channels per lane. One that is not named, or cannot be cut so, is cut by its size
   using Tilings = std::map<std::string, std::pair<int, int>>;
   void cut(Tilings t) { tilings = std::move(t), parts.clear(); }
+  bool correction = true;  // false, for measurements: the flow of the network as it is
 
  protected:
   static constexpr int kMaxBlocks = 5;
@@ -114,17 +118,19 @@ class Network {
     Img luma, features;
     Buf luma_memory, features_memory;
   };
-  struct Pair {
-    int i, j, chroma_location;
-    bool corrected;
+  struct Shown {
+    bool corrected, moved;  // moved: the run was for another time
+    int chroma_location;
   };
   using ConvArgs = kernel_arguments::ConvArgs;
   using FlowArgs = kernel_arguments::FlowArgs;
 
   void ask_places();
   bool corrects(float t) const;
-  std::string pairs() const { return vk.d.lane_is_row() ? "" : "_pairs"; }  // PAIRS in common.slang
+  std::string arithmetic() const { return vk.d.lane_is_row() ? "" : vk.d.fp32 ? "_fp32" : "_pairs"; }  // common.slang
   const Program& part(const std::string& key, const std::function<void(Program&)>& make);
+  const Program& pair_part(int i, int j, const std::string& key, const std::function<void(Program&)>& make);
+  static Program at_time(Program p, float t);
   Bind tex(const Img& i, Vulkan::SamplerKind kind = Vulkan::LINEAR) { return Bind(i, vk.sampler(kind)); }
   ConvMap shape(int hh, int ww, int channels, int margin, bool parity, bool chip) const;  // without its memory
   PlaneMap plane_map(int hh, int ww, int groups);
@@ -138,15 +144,14 @@ class Network {
              ConvArgs a, int k);
   void conv(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
             const std::vector<int>& off, int k = 0, int next_dilation = 1);
-  virtual void coarse_block(Program& p, int k, bool last, Pair pair);
-  virtual void full_resolution_block(Program& p, int k, Pair pair);
-  void input(Program& p, int k, Pair pair, const ConvMap& cat);
-  void head(Program& p, int k, Pair pair, const std::string& kernel, const Bind& out, const Bind& filter, int pitch, int plane, int base, int y0 = 0,
-            int rows = 0);
-  void full_resolution_matrix(Program& p, int k, Pair pair);
+  virtual void coarse_block(Program& p, int k, bool last, int slot0, int slot1);
+  virtual void full_resolution_block(Program& p, int k, int slot0, int slot1);
+  void input(Program& p, int k, int slot0, int slot1, const ConvMap& cat);
+  void head(Program& p, int k, int slot0, int slot1, const std::string& kernel, const Bind& out, int pitch, int plane, int base, int y0 = 0, int count = 0);
+  void full_resolution_matrix(Program& p, int k, int slot0, int slot1);
   std::vector<int> flow_sources(int last, bool stored, int level, std::vector<Bind>& binds, FlowArgs& a);
-  void correct(Program& p, int last, Pair pair);
-  void output(Program& p, int last, Pair pair);
+  void correct(Program& p, int last, int slot0, int slot1);
+  void output(Program& p, int last, int slot0, int slot1, Shown shown);
 
   Vulkan& vk;
   PackedWeights& weights;

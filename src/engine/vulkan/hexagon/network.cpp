@@ -129,28 +129,27 @@ Program HexagonNetwork::encode(int slot, bool full_range) {
 }
 void HexagonNetwork::features(Program& p, int slot) { tell(p, WORD_LUMA + slot * WORD_STEP, 1); }
 
-Program HexagonNetwork::interpolate(int i, int j, float t, int last, int chroma_location) {
+Program HexagonNetwork::flow_at(int i, int j, float run, int last) {
   last_ = last;
   for (const int w : {static_cast<int>(WORD_INPUT), static_cast<int>(WORD_OUTPUT), kWordSeen}) __atomic_store_n(word(w), 0, __ATOMIC_RELEASE);
   for (const VkEvent e : events->blocks) events->reset(vk.dev, e);
-  return Network::interpolate(i, j, t, last, chroma_location);
+  return Network::flow_at(i, j, run, last);
 }
 
-void HexagonNetwork::coarse_block(Program& p, int k, bool last, Pair pair) {
+void HexagonNetwork::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {
   if (k)
     wait(p, {events->blocks[k - 1]});
   else
-    wait(p, {events->features[pair.i], events->features[pair.j]});
-  input(p, k, pair, cat[k]);
+    wait(p, {events->features[slot0], events->features[slot1]});
+  input(p, k, slot0, slot1, cat[k]);
   tell(p, WORD_INPUT, input_word(d, k, 0));
   if (last) wait(p, {events->blocks[k]}), tell(p, kWordSeen, 1);
 }
 
-void HexagonNetwork::full_resolution_block(Program& p, int k, Pair pair) {
+void HexagonNetwork::full_resolution_block(Program& p, int k, int slot0, int slot1) {
   wait(p, {events->blocks[k - 1]});
-  const Bind filter = weights.constants("block." + std::to_string(k) + ".entry.0", "", [](const Layer& l) { return uniform(l, ::rows(0, 12)); });
   for (int y = 0; y < H / 2; y += HEAD_ROWS) {
-    head(p, k, pair, "b4_head_rows" + pairs(), rows, filter, W / 2, 0, 0, y, HEAD_ROWS);
+    head(p, k, slot0, slot1, "b4_head_rows", rows, W / 2, 0, 0, y, HEAD_ROWS);
     tell(p, WORD_INPUT, input_word(d, k, y));
   }
   wait(p, {events->blocks[k]}), tell(p, kWordSeen, 1);
@@ -160,6 +159,7 @@ void HexagonNetwork::meanwhile() {
   const std::vector<int> slots_now = std::move(encodes);
   const int last = last_;
   encodes.clear(), last_ = -1;
+  if (slots_now.empty() && last < 0) return;
   std::exception_ptr failed;
   std::thread work([&] {
     try {

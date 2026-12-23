@@ -98,7 +98,7 @@ the time the work will take.
 | action | parameter | default | |
 |---|---|---|---|
 | `video.interpolate` | `fps` | `60` | frames per second (`60`, `24000/1001`) or a multiple (`2x`) |
-| | `model`, `quality`, `device` | `4.25.lite-exits`, `best`, first | `quality`: a speed of the model: `fast`, `balanced`, `best`; one that the model does not have is refused |
+| | `model`, `quality`, `device` | `4.25.lite-exits`, `best`, first | `quality`: `fastest`, `fast`, `balanced`, `high` or `best`. Where a model has fewer speeds for the size of the video, the best ones keep their names and the names below them mean the fastest one |
 | `video.slow_motion` | `slowdown` | `2` | the video takes this many times as long; examples 2, 4, 8 |
 | | `sound` | `slow` | `slow` (same pitch), `keep` (plays at its own speed and ends early), `none` |
 | | `fps` | that of the input | as above |

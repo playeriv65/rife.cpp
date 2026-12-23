@@ -9,19 +9,22 @@
 
 struct Device {
   std::string name, driver;
+  // Groups of 64 lanes that a launch needs to keep the whole GPU busy: measured, 144 on a Radeon 780M and about 1000 on an RTX PRO 6000 with 188 processors.
+  // A layer that has fewer is cut into more and shorter waves
+  int busy = 140;
   // Matrix step C[M][N] += A[M][16] B[16][N] on fp16, held by one wave of `lanes`
   int M = 0, N = 0, lanes = 0;
   bool fp32_sums = false;   // the sums are fp32, else fp16
   bool matrix = false;      // the driver has the step; false in tests: it is written out in the kernels (EMULATE)
   bool plain = false;       // no matrix step: plain.slang and planes.slang
   int pixel_lanes = 0;      // wave of the kernels that work per pixel; 0: as the driver likes (Intel's decides by the registers a kernel needs)
-  int busy = 140;           // groups of 64 lanes that a launch of plain.slang needs to keep the whole GPU busy; measured: 144 on a Radeon 780M, about 1000 on
-                            // an RTX PRO 6000 with 188 processors
+  bool fp32 = false;        // the kernels that work per pixel sum up in fp32 (FP32 in common.slang)
   bool cubic = false;       // the sampler has a Catmull-Rom filter, for some formats (Vulkan::filters)
   size_t group_memory = 0;  // bytes per work-group
   size_t chip_memory = 0;   // on-chip memory that buffers and images can be placed in (Adreno)
   float tick_ns = 0;
-  uint32_t places = 0x76543210;                                                          // which sums a lane holds (matrix.slang)
+  uint32_t places = 0x76543210;  // which sums a lane holds (matrix.slang)
+
   std::string shape() const { return std::to_string(M) + "x" + std::to_string(N); }      // in the names of the kernels
   std::string kernels() const { return plain ? "plain" : "matrix " + shape() + "x16"; }  // for people
   // Every lane of a square 64-wide step holds one row of C, so that it can write a whole pixel; else a lane finds out which values it holds

@@ -35,8 +35,10 @@ conv_res_16x16         conv         M=16 STAGE=0 MODE=1
 conv_last_16x16        conv         M=16 STAGE=0 MODE=2
 conv_flow_16x16        conv         M=16 STAGE=0 MODE=3
 places_16x16           places
-encoder                encoder
-b4_head_conv           head         CONV_MAP=1 PAIRS=1
+encoder_pairs          encoder
+encoder_fp32           encoder      FP32=1
+b4_head_conv_pairs     head         CONV_MAP=1 PAIRS=1
+b4_head_conv_fp32      head         CONV_MAP=1 FP32=1
 
 # matrix steps of Intel: 8 x 8 x 16 (Arc A), 8 x 16 x 16 (Xe2, Xe3)
 conv_lrelu_8x8         conv         M=8 N=8 STAGE=0 MODE=0
@@ -79,6 +81,14 @@ b4_head_pairs          head         PAIRS=1
 b4_conv1_24_pairs      planes       KIND=2 CI=3 CO=6 STRIDE=2 PAIRS=1
 b4_res_24_pairs        planes       KIND=2 CI=6 CO=6 STRIDE=1 RESIDUAL=1 PAIRS=1
 b4_last_pairs          last         PAIRS=1
+# the same for NVIDIA
+enc0_fp32              planes       KIND=0 FP32=1
+enc3_fp32              planes       KIND=1 FP32=1
+enc_conv_16_fp32       planes       KIND=2 CI=4 CO=4 STRIDE=1 FP32=1
+b4_head_fp32           head         FP32=1
+b4_conv1_24_fp32       planes       KIND=2 CI=3 CO=6 STRIDE=2 FP32=1
+b4_res_24_fp32         planes       KIND=2 CI=6 CO=6 STRIDE=1 RESIDUAL=1 FP32=1
+b4_last_fp32           last         FP32=1
 
 # before the DSP of a Snapdragon, with and without a matrix step
 b4_head_rows           head         ROWS=1

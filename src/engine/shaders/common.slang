@@ -52,6 +52,7 @@ float4 bilinear(Map t, float2 u) {
 }
 
 half4 lrelu(half4 v) { return max(v, v * half(0.2)); }
+float4 lrelu(float4 v) { return max(v, v * 0.2); }
 half4 unpack4(uint2 v) { return half4(bit_cast<half2>(v.x), bit_cast<half2>(v.y)); }
 uint4 pack8(half4 p, half4 q) { return uint4(bit_cast<uint>(p.xy), bit_cast<uint>(p.zw), bit_cast<uint>(q.xy), bit_cast<uint>(q.zw)); }
 
@@ -59,6 +60,12 @@ uint4 pack8(half4 p, half4 q) { return uint4(bit_cast<uint>(p.xy), bit_cast<uint
 //   fp32 on Adreno: there they sit in the constant registers for the whole launch, about 450 vec4 of them. (Its driver reads uniform buffers with fp16 members
 //   wrongly and does not list them, and unpacking pairs costs as much as the arithmetic.)
 //   PAIRS of fp16 on all others, which use them as they are; converting fp32 values would cost every lane more than the arithmetic
+//   FP32: on NVIDIA, sums in fp32 too, which are as fast there. Its driver 550.120 multiplies fp16 pairs from uniform buffers wrongly on a Quadro RTX 6000
+#ifdef FP32
+typedef float4 Sum4;
+#else
+typedef half4 Sum4;
+#endif
 #ifdef PAIRS
 typealias Quad = uint4[2];
 #define BIAS(n) uint4 b[((n) + 1) / 2]
@@ -67,12 +74,13 @@ typealias Quad = uint4[2];
 #else
 typealias Quad = float4[4];
 #define BIAS(n) float4 b[n]
-#define BIAS_AT(j) half4(k.b[j])
-[ForceInline] half4 column(Quad m, int i) { return half4(m[i]); }
+#define BIAS_AT(j) Sum4(k.b[j])
+[ForceInline] Sum4 column(Quad m, int i) { return Sum4(m[i]); }
 #endif
-[ForceInline] void mad4(inout half4 s, half4 v, Quad m) {  // s += v * m
-  s = fma(half4(v.x), column(m, 0), s);
-  s = fma(half4(v.y), column(m, 1), s);
-  s = fma(half4(v.z), column(m, 2), s);
-  s = fma(half4(v.w), column(m, 3), s);
+[ForceInline] void mad4(inout Sum4 s, half4 v, Quad m) {  // s += v * m
+  const Sum4 x = Sum4(v);
+  s = fma(Sum4(x.x), column(m, 0), s);
+  s = fma(Sum4(x.y), column(m, 1), s);
+  s = fma(Sum4(x.z), column(m, 2), s);
+  s = fma(Sum4(x.w), column(m, 3), s);
 }

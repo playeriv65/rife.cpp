@@ -206,6 +206,12 @@ abstract class L10n {
   /// **'Quality'**
   String get quality;
 
+  /// No description provided for @fastest.
+  ///
+  /// In en, this message translates to:
+  /// **'Fastest'**
+  String get fastest;
+
   /// No description provided for @fast.
   ///
   /// In en, this message translates to:
@@ -218,17 +224,17 @@ abstract class L10n {
   /// **'Balanced'**
   String get balanced;
 
-  /// No description provided for @best.
-  ///
-  /// In en, this message translates to:
-  /// **'Best'**
-  String get best;
-
   /// No description provided for @high.
   ///
   /// In en, this message translates to:
   /// **'High'**
   String get high;
+
+  /// No description provided for @best.
+  ///
+  /// In en, this message translates to:
+  /// **'Best'**
+  String get best;
 
   /// No description provided for @medium.
   ///

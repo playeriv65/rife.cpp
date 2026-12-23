@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstring>
 #include <deque>
@@ -67,6 +68,13 @@ struct Engine::State {
     double alone = 0;  // ms of a call when the model was opened
   };
   std::vector<Speed> speeds;  // of the levels
+  struct Run {                // of a network, whose flow and mask are still there
+    const Sized* sized = nullptr;
+    int block = 0;
+    uint64_t a = kNone, b = kNone;
+    float t = 0;
+    bool operator==(const Run& o) const { return sized == o.sized && block == o.block && a == o.a && b == o.b && t == o.t; }
+  } run;
 
   std::mutex order;  // of the submissions: the frames in the slots change with them
   uint64_t held[Frames::kSlots];
@@ -90,10 +98,11 @@ struct Engine::State {
 Engine::State::State(const Model& model, const rife_options& options, const rife_video& v)
     : vk(options.gpu, options.cache ? options.cache : ""), frames(vk, v, model.filter), weights(vk, model) {
   std::fill(std::begin(held), std::end(held), kNone);
+  const std::vector<Level> levels = model.levels_for(v.width, v.height, options.realtime);
 #ifdef RIFE_HEXAGON
   std::vector<Size> sizes;
   size_t bytes = 0;
-  for (const Level& l : model.levels) {
+  for (const Level& l : levels) {
     const Size size = picture_size(v, l.lines, options.network_height, model.padding());
     if (std::find(sizes.begin(), sizes.end(), size) == sizes.end()) sizes.push_back(size), bytes += HexagonNetwork::memory(model, size);
   }
@@ -102,7 +111,7 @@ Engine::State::State(const Model& model, const rife_options& options, const rife
     vk.share(dsp->dma_buf, dsp->size);
   }
 #endif
-  for (const Level& l : model.levels) {
+  for (const Level& l : levels) {
     const Size size = picture_size(v, l.lines, options.network_height, model.padding());
     auto it = std::find_if(networks.begin(), networks.end(), [&](const auto& n) { return n->size == size; });
     if (it == networks.end()) {
@@ -163,8 +172,8 @@ void Engine::State::give_back(Job& job) {
 
 Engine::Engine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State(model, options, video)) {
   if (!options.realtime) return;
-  // Every level three times: a time between the frames and the middle, which may take different kernels (Network::corrects), are compiled and wake the GPU
-  // up; the last one measures it
+  // First with a time between the frames and with the middle, which may take different kernels (Network::corrects): that compiles them and wakes the GPU up. Of
+  // the next three the shortest counts, as other programs may be using the GPU
   State& s = *state_;
   std::vector<char> grey(s.frames.bytes, 64), out(s.frames.bytes);
   rife_frame a{}, b{};
@@ -174,12 +183,15 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
     a.stride[i] = b.stride[i] = o.stride[i] = static_cast<ptrdiff_t>(s.frames.plane[i].size.w) * s.frames.plane[i].bytes;
   }
   uint64_t id = kNone;
-  for (const float t : {0.25f, 0.5f, 0.5f})
+  const float times[] = {0.25f, 0.5f, 0.5f, 0.5f, 0.5f};
+  constexpr int kFirst = 2;
+  for (int run = 0; run < 5; ++run)
     for (int l = 0; l < static_cast<int>(s.speeds.size()); ++l) {
       a.id = --id, b.id = --id;
-      s.speeds[l].alone = 0;
-      interpolate(a, b, t, l, o);
+      const double before = run > kFirst ? s.speeds[l].alone : INFINITY, ms = interpolate(a, b, times[run], l, o);
+      s.speeds[l].alone = std::min(before, ms);
     }
+  s.loads.clear();
 }
 
 Engine::~Engine() = default;
@@ -230,7 +242,12 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
         speed.sized->encoded[slot] = f.id;
       }
     }
-    for (const Launch& l : speed.sized->network->interpolate(slots[0], slots[1], t, speed.block, a.chroma_location)) vk.record(c, l);
+    Network& network = *speed.sized->network;
+    const State::Run run = {speed.sized, speed.block, a.id, b.id, network.time_of_run(t)};
+    if (!(run == s.run))
+      for (const Launch& l : network.flow_at(slots[0], slots[1], run.t, speed.block)) vk.record(c, l);
+    s.run = run;
+    for (const Launch& l : network.output(slots[0], slots[1], t, run.t, speed.block, a.chroma_location)) vk.record(c, l);
     vk.barrier(c);
     const VkBufferCopy all = {0, 0, s.frames.words * 4};
     vk.CmdCopyBuffer(c, s.frames.output.b, job.out.b, 1, &all);

@@ -20,8 +20,10 @@ struct Block {
 std::string model_file(const std::string& folder, const std::string& model);
 
 struct Level {
-  int lines;  // most pixels on the shorter side of the network's picture, 0: all
-  int block;  // the last one that runs
+  int frame;     // for frames with at most so many pixels on the shorter side, 0: any
+  int lines;     // most pixels on the shorter side of the network's picture, 0: all
+  int block;     // the last one that runs
+  bool offline;  // only for files: in playback the level before it looks the same for less work
 };
 
 struct Model {
@@ -34,7 +36,8 @@ struct Model {
   bool unfinished;                                        // weights that are still in training
   enum Filter { BILINEAR, CATMULL_ROM, BSPLINE } filter;  // with which the output samples the frames
   std::vector<Block> blocks;
-  std::vector<Level> levels;  // fastest first
+  std::vector<Level> levels;  // of every size of frames; for one size fastest first
+  std::vector<Level> levels_for(int width, int height, bool realtime) const;
 
   int padding() const;  // width and height of the network's picture are multiples of this
   const Tensor& operator[](const std::string& tensor) const { return tensors_.at(tensor); }

@@ -97,6 +97,7 @@ struct OutputArgs {
   int4 at;                 // first 32-bit word of each plane in the output buffer
   float2 sub, shift;       // frame pixels per pixel of these planes, and where their samples sit relative to its centre: x, y
   float2 inv;              // 1 / size of the planes
+  float2 size;             // of the frame
   int h, w, pitch;         // of the planes; words per row
   float gain, codes;       // sample * gain is 1 for the largest code, which is `codes`: 255, 1023, ...
 };

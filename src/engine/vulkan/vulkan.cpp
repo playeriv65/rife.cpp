@@ -105,11 +105,13 @@ std::string cache_folder(const std::string& given) {
 }
 
 #ifdef RIFE_EMULATED
-// For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16, 8x8, 8x16 or plain
+// For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16, 8x8, 8x16 or plain, and
+// "16 fp32" or "plain fp32" with the kernels per pixel as on NVIDIA
 Device emulated() {
   Device d;
   const char* const given = std::getenv("RIFE_STEP");
-  const std::string step = given ? given : "16";
+  std::string step = given ? given : "16";
+  if (const size_t n = step.find(" fp32"); n != std::string::npos) step.resize(n), d.fp32 = true;
   d.M = step == "64" ? 64 : step.compare(0, 2, "8x") == 0 ? 8 : 16;
   d.N = step == "8x8" ? 8 : step == "8x16" ? 16 : d.M;
   d.lanes = d.M == 64 ? 64 : d.M == 16 ? 32 : d.N;
@@ -203,6 +205,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p) {
   if (const uint32_t n = amd.shaderEngineCount * amd.shaderArraysPerEngineCount * amd.computeUnitsPerShaderArray * amd.simdPerComputeUnit)
     d.busy = static_cast<int>(6 * n);
   if (nv.shaderSMCount) d.busy = static_cast<int>(5 * nv.shaderSMCount);
+  d.fp32 = prop.properties.vendorID == 0x10de;
   d.name = prop.properties.deviceName;
   d.tick_ns = prop.properties.limits.timestampPeriod, d.group_memory = prop.properties.limits.maxComputeSharedMemorySize;
   return d;
@@ -242,6 +245,7 @@ Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments) {
     VkPhysicalDeviceProperties2 prop = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &p11};
     GetPhysicalDeviceProperties2(phys_, &prop);
     d.driver = std::string(p12.driverName) + " " + p12.driverInfo;
+    granularity_ = static_cast<size_t>(prop.properties.limits.bufferImageGranularity);
     if (prop.properties.apiVersion < VK_API_VERSION_1_3) refuse("it needs Vulkan 1.3; a newer driver may have it");
     create_device();
     open_cache(cache_folder(cache), p11.deviceUUID);
@@ -429,6 +433,22 @@ VkDeviceMemory Vulkan::allocate(size_t size, uint32_t type) {
   return m;
 }
 
+Vulkan::Place Vulkan::on_gpu(const VkMemoryRequirements& r) {
+  constexpr size_t kPiece = size_t{32} << 20;
+  const uint32_t type = static_cast<uint32_t>(memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT));
+  if (r.size > kPiece / 4) return {allocate(r.size, type), 0};
+  auto& [free, left] = pieces_[type];
+  const size_t alignment = std::max(static_cast<size_t>(r.alignment), granularity_), skip = (alignment - free.at % alignment) % alignment;
+  if (left < skip + r.size) {
+    free = {allocate(kPiece, type), 0}, left = kPiece;
+  } else {
+    free.at += skip, left -= skip;
+  }
+  const Place p = free;
+  free.at += r.size, left -= r.size;
+  return p;
+}
+
 VkBuffer Vulkan::make_buffer(size_t size, VkBufferUsageFlags usage, bool shared) {
   const VkExternalMemoryBufferCreateInfo dma_buf = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO, nullptr,
                                                     VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
@@ -446,18 +466,20 @@ Buf Vulkan::buffer(size_t size, bool host) {
   b.b = make_buffer(b.size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | kCopies);
   VkMemoryRequirements r;
   GetBufferMemoryRequirements(dev, b.b, &r);
-  constexpr VkMemoryPropertyFlags kMapped = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
-  const int type =
-      host ? memory_type(r.memoryTypeBits, kMapped) : memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT);
-  b.m = allocate(r.size, static_cast<uint32_t>(type));
-  check(BindBufferMemory(dev, b.b, b.m, 0), "buffer");
-  if (host) {
-    void* p = nullptr;
-    check(MapMemory(dev, b.m, 0, VK_WHOLE_SIZE, 0, &p), "buffer");
-    b.host = static_cast<char*>(p);
-  } else {
-    run([&](VkCommandBuffer c) { CmdFillBuffer(c, b.b, 0, VK_WHOLE_SIZE, 0); });
+  if (!host) {
+    const Place p = on_gpu(r);
+    check(BindBufferMemory(dev, b.b, p.memory, p.at), "buffer");
+    const VkCommandBuffer c = setup();
+    CmdFillBuffer(c, b.b, 0, VK_WHOLE_SIZE, 0);
+    barrier(c);
+    return b;
   }
+  constexpr VkMemoryPropertyFlags kMapped = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+  const VkDeviceMemory m = allocate(r.size, static_cast<uint32_t>(memory_type(r.memoryTypeBits, kMapped)));
+  check(BindBufferMemory(dev, b.b, m, 0), "buffer");
+  void* p = nullptr;
+  check(MapMemory(dev, m, 0, VK_WHOLE_SIZE, 0, &p), "buffer");
+  b.host = static_cast<char*>(p);
   return b;
 }
 
@@ -477,13 +499,13 @@ size_t Vulkan::place(const VkTileMemoryRequirementsQCOM& t, size_t& at) const {
 
 Buf Vulkan::tile_buffer(size_t size, size_t& at) {
   Buf b;
-  b.size = size, b.m = tile_block();
+  b.size = size;
   b.b = make_buffer(size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TILE_MEMORY_BIT_QCOM);
   VkTileMemoryRequirementsQCOM t = {VK_STRUCTURE_TYPE_TILE_MEMORY_REQUIREMENTS_QCOM};
   VkMemoryRequirements2 r = {VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2, &t};
   const VkBufferMemoryRequirementsInfo2 of = {VK_STRUCTURE_TYPE_BUFFER_MEMORY_REQUIREMENTS_INFO_2, nullptr, b.b};
   GetBufferMemoryRequirements2(dev, &of, &r);
-  check(BindBufferMemory(dev, b.b, b.m, place(t, at)), "on-chip buffer");
+  check(BindBufferMemory(dev, b.b, tile_block(), place(t, at)), "on-chip buffer");
   return b;
 }
 
@@ -524,11 +546,8 @@ Img Vulkan::image(int w, int h, VkFormat format, int texel, bool linear, size_t*
   } else {
     VkMemoryRequirements r;
     GetImageMemoryRequirements(dev, im.i, &r);
-    check(BindImageMemory(
-              dev, im.i,
-              allocate(r.size, static_cast<uint32_t>(memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))),
-              0),
-          "image");
+    const Place p = on_gpu(r);
+    check(BindImageMemory(dev, im.i, p.memory, p.at), "image");
   }
   im.v = view(im.i, format);
   ready(im.i, !chip);
@@ -539,6 +558,7 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
   std::vector<Img> v;
   std::vector<size_t> start;  // of an image in the memory; its first texel may come later
   uint32_t types = ~0u;
+  VkDeviceSize alignment = 1;
   size_t end = 0;
   for (const Texel& t : texels) {
     Img im;
@@ -549,24 +569,27 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
     GetImageSubresourceLayout(dev, im.i, &sub, &l);
     VkMemoryRequirements r;
     GetImageMemoryRequirements(dev, im.i, &r);
+    alignment = std::max(alignment, r.alignment);
     start.push_back((end + r.alignment - 1) / r.alignment * r.alignment);
     im.at = start.back() + l.offset, im.pitch = l.rowPitch, end = start.back() + r.size, types &= r.memoryTypeBits;
     if (im.pitch % t.bytes) refuse("its images do not have whole texels per row");
     v.push_back(im);
   }
   whole->size = (end + 255) & ~size_t{255};
+  Place place{};
   if (shared_.m) {
-    *whole = shared_buffer(whole->size);
+    *whole = shared_buffer(whole->size), place = {shared_.m, whole->at};
   } else {
     whole->b = make_buffer(whole->size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
     VkMemoryRequirements r;
     GetBufferMemoryRequirements(dev, whole->b, &r);
-    whole->m = allocate(std::max(end, static_cast<size_t>(r.size)),
-                        memory_type(types & r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT));
-    check(BindBufferMemory(dev, whole->b, whole->m, 0), "buffer of images");
+    r.size = std::max(static_cast<VkDeviceSize>(end), r.size), r.memoryTypeBits &= types;
+    r.alignment = std::max(r.alignment, alignment);
+    place = on_gpu(r);
+    check(BindBufferMemory(dev, whole->b, place.memory, place.at), "buffer of images");
   }
   for (size_t i = 0; i < v.size(); ++i) {
-    check(BindImageMemory(dev, v[i].i, whole->m, whole->at + start[i]), "image");
+    check(BindImageMemory(dev, v[i].i, place.memory, place.at + start[i]), "image");
     v[i].v = view(v[i].i, texels[i].format);
     ready(v[i].i, true);
   }
@@ -600,9 +623,9 @@ size_t Vulkan::take_shared(size_t size, size_t alignment) {
 
 Buf Vulkan::shared_view(size_t at, size_t size) {
   Buf b;
-  b.size = size, b.m = shared_.m, b.at = at;
+  b.size = size, b.at = at;
   b.b = make_buffer(size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
-  check(BindBufferMemory(dev, b.b, b.m, at), "shared buffer");
+  check(BindBufferMemory(dev, b.b, shared_.m, at), "shared buffer");
   return b;
 }
 Buf Vulkan::shared_buffer(size_t size) {
@@ -620,21 +643,21 @@ VkImageView Vulkan::view(VkImage i, VkFormat format) {
 }
 
 void Vulkan::ready(VkImage i, bool clear) {  // brings it to the layout of the kernels
-  run([&](VkCommandBuffer c) {
-    const VkImageMemoryBarrier b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-                                    nullptr,
-                                    0,
-                                    VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
-                                    VK_IMAGE_LAYOUT_UNDEFINED,
-                                    VK_IMAGE_LAYOUT_GENERAL,
-                                    VK_QUEUE_FAMILY_IGNORED,
-                                    VK_QUEUE_FAMILY_IGNORED,
-                                    i,
-                                    kWhole};
-    CmdPipelineBarrier(c, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
-    const VkClearColorValue zero = {};
-    if (clear) CmdClearColorImage(c, i, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &kWhole);
-  });
+  const VkCommandBuffer c = setup();
+  const VkImageMemoryBarrier b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                                  nullptr,
+                                  0,
+                                  VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
+                                  VK_IMAGE_LAYOUT_UNDEFINED,
+                                  VK_IMAGE_LAYOUT_GENERAL,
+                                  VK_QUEUE_FAMILY_IGNORED,
+                                  VK_QUEUE_FAMILY_IGNORED,
+                                  i,
+                                  kWhole};
+  CmdPipelineBarrier(c, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
+  const VkClearColorValue zero = {};
+  if (clear) CmdClearColorImage(c, i, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &kWhole);
+  barrier(c);
 }
 
 bool Vulkan::filters(VkFormat format, SamplerKind kind) const {
@@ -659,32 +682,33 @@ VkSampler Vulkan::sampler(SamplerKind kind) {
   return s;
 }
 
-const Buf& Vulkan::staging(size_t bytes) {
-  if (stage_.size < bytes) stage_ = buffer(std::max(bytes, size_t{8} << 20), true);  // larger than any set of weights
-  return stage_;
-}
-
 void Vulkan::copy(VkCommandBuffer c, const Buf& from, size_t at, const Img& to) const {
   const VkBufferImageCopy all = {at, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {static_cast<uint32_t>(to.w), static_cast<uint32_t>(to.h), 1}};
   CmdCopyBufferToImage(c, from.b, to.i, VK_IMAGE_LAYOUT_GENERAL, 1, &all);
 }
 
 void Vulkan::upload(const Buf& b, const void* data, size_t bytes) {
-  const Buf& s = staging(bytes);
-  std::memcpy(s.host, data, bytes);
-  run([&](VkCommandBuffer c) {
-    const VkBufferCopy r = {0, 0, bytes};
-    CmdCopyBuffer(c, s.b, b.b, 1, &r);
-  });
+  setup();
+  if (staged_ + bytes > stage_.size) {
+    send_setup();
+    setup();  // waits until the memory has been read
+    if (bytes > stage_.size) stage_ = buffer(std::max(bytes, size_t{16} << 20), true);
+  }
+  const VkCommandBuffer c = setup();
+  std::memcpy(stage_.host + staged_, data, bytes);
+  const VkBufferCopy r = {staged_, 0, bytes};
+  CmdCopyBuffer(c, stage_.b, b.b, 1, &r);
+  barrier(c);
+  staged_ += (bytes + 255) & ~size_t{255};
 }
 
 void Vulkan::download(const Buf& b, void* data, size_t bytes) {
-  const Buf& s = staging(bytes);
+  const Buf to = buffer(bytes, true);
   run([&](VkCommandBuffer c) {
     const VkBufferCopy r = {0, 0, bytes};
-    CmdCopyBuffer(c, b.b, s.b, 1, &r);
+    CmdCopyBuffer(c, b.b, to.b, 1, &r);
   });
-  std::memcpy(data, s.host, bytes);
+  std::memcpy(data, to.host, bytes);
 }
 
 // ------------------------------------------------------------------------------------------------------------ kernels
@@ -766,8 +790,8 @@ Vulkan::Pipe Vulkan::build(const Kernel& kernel, const std::vector<Bind>& binds,
 // ------------------------------------------------------------------------------------------------------------ running
 
 void Vulkan::barrier(VkCommandBuffer c) const {
-  constexpr VkAccessFlags kAll = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT |
-                                 VK_ACCESS_HOST_READ_BIT | VK_ACCESS_HOST_WRITE_BIT;
+  constexpr VkAccessFlags kAll = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_UNIFORM_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT |
+                                 VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_HOST_READ_BIT | VK_ACCESS_HOST_WRITE_BIT;
   constexpr VkPipelineStageFlags kStages = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_HOST_BIT;
   const VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, kAll, kAll};
   CmdPipelineBarrier(c, kStages, kStages, 0, 1, &b, 0, nullptr, 0, nullptr);
@@ -831,9 +855,32 @@ VkQueryPool Vulkan::timestamps(uint32_t n) {
 
 void Vulkan::end(VkCommandBuffer c) const { check(EndCommandBuffer(c), "command buffer"); }
 
-void Vulkan::submit(VkCommandBuffer c, VkFence done) const {
+void Vulkan::enqueue(VkCommandBuffer c, VkFence done) const {
   const VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, 0, nullptr, nullptr, 1, &c, 0, nullptr};
   check(QueueSubmit(queue_, 1, &si, done), "starting work on the GPU");
+}
+
+void Vulkan::submit(VkCommandBuffer c, VkFence done) {
+  send_setup();
+  enqueue(c, done);
+}
+
+VkCommandBuffer Vulkan::setup() {
+  if (setup_state_ == kRecording) return setup_;
+  if (!setup_) setup_ = commands(), setup_done_ = fence();
+  if (setup_state_ == kSent) wait(setup_done_);
+  setup_state_ = kIdle;
+  begin(setup_);
+  setup_state_ = kRecording, staged_ = 0;
+  return setup_;
+}
+
+void Vulkan::send_setup() {
+  if (setup_state_ != kRecording) return;
+  setup_state_ = kIdle;
+  end(setup_);
+  enqueue(setup_, setup_done_);
+  setup_state_ = kSent;
 }
 
 void Vulkan::wait(VkFence done) const {

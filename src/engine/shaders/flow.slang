@@ -31,5 +31,5 @@ struct Flow {
   if (CORRECTED == 1) f.u = bilinear(correction, at * a.flow.cells).xy;
   return f;
 }
-// A correction moves both frames against each other, each by its share: the closer frame less
-float4 shared(float2 u) { return float4(2.0 * a.flow.t * u, (2.0 * a.flow.t - 2.0) * u); }
+// A correction for time t moves both frames against each other, each by its share: the closer frame less
+float4 shared(float2 u, float t) { return float4(2.0 * t * u, (2.0 * t - 2.0) * u); }

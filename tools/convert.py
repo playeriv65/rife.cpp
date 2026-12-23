@@ -63,12 +63,13 @@ def write(
     unfinished=False,
 ):
     """`dilations`: a list per block, default 1 everywhere. `levels`: (lines, last block) of every
-    speed, fastest first; default only the whole network. `date`: of the weights,
+    speed, fastest first, or (most lines of the frame, lines, last block, only for files) for models with speeds of their own for every size of frames;
+    default only the whole network. `date`: of the weights,
     2026-12-22."""
     blocks = range(1 + max(int(n.split('.')[1]) for n in tensors if n.startswith('block.')))
     res = [sum(re.fullmatch(rf'block\.{k}\.res\.\d+\.weight', n) is not None for n in tensors) for k in blocks]
     dilations = dilations or [[1] * n for n in res]
-    levels = levels or [(0, len(blocks) - 1)]
+    levels = [v if len(v) == 4 else (0, *v, 0) for v in levels or [(0, len(blocks) - 1)]]
     if len(scales) != len(blocks) or [len(d) for d in dilations] != res:
         raise ValueError(f'the weights have {len(blocks)} blocks with {res} ResConvs')
     f = gguf.GGUFWriter(path, 'rife')
@@ -85,8 +86,10 @@ def write(
         'rife.block.width': [tensors[f'block.{k}.entry.1.weight'].shape[0] for k in blocks],
         'rife.block.resconvs': res,
         'rife.dilation': [d for block in dilations for d in block],
-        'rife.level.lines': [lines for lines, _ in levels],
-        'rife.level.block': [block for _, block in levels],
+        **{
+            f'rife.level.{key}': list(v)
+            for key, v in zip(('frame', 'lines', 'block', 'offline'), zip(*levels, strict=True), strict=True)
+        },
     }
     for key, values in lists.items():
         f.add_key_value(key, [int(v) for v in values], gguf.GGUFValueType.ARRAY, gguf.GGUFValueType.UINT32)

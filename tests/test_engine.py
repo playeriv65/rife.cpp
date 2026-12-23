@@ -3,18 +3,15 @@ of the step that GPUs have is tested without one. A real GPU: RIFE_GPU=<UUID as 
 
 import os
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import numpy as np
 import pytest
 import torch
-from conftest import ABOUT, built, random_state
+from conftest import ABOUT, GPU, LAVAPIPE, built, random_state
 from convert import layers, write
 from librife import Library, Video, frame
 from reference import Reference
 
-LAVAPIPE = os.environ.get('VK_ICD_FILENAMES') or next(Path('/usr/share/vulkan/icd.d').glob('lvp_icd*.json'), None)
-GPU = os.environ.get('RIFE_GPU')
 pytestmark = pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU")
 
 
@@ -22,11 +19,10 @@ pytestmark = pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulk
 one_step = pytest.mark.parametrize('engine', [None if GPU else '16'], indirect=True)
 
 
-@pytest.fixture(scope='module', params=[None] if GPU else ['16', '64', 'plain'])
+@pytest.fixture(scope='module', params=[None] if GPU else ['16', '16 fp32', '64', 'plain', 'plain fp32'])
 def engine(request):
-    """The library, for one shape of the matrix step"""
+    """The library, for one shape of the matrix step, and with the kernels per pixel of NVIDIA (fp32)"""
     if not GPU:
-        os.environ['VK_ICD_FILENAMES'] = str(LAVAPIPE)
         os.environ['RIFE_STEP'] = request.param
     return Library(built('rife_shared' if GPU else 'rife_emulated'))
 
@@ -35,7 +31,7 @@ def untrained(path, output_filter='bspline9'):
     """The architecture of 4.25.lite, with fewer and dilated ResConvs"""
     dilations = [[1, 2, 3]] * 4 + [[1, 1, 1]]
     tensors = layers(random_state((192, 128, 96, 64, 24), 3))
-    levels = [(0, 2), (0, 3), (0, 4)]
+    levels = [(0, 3), (0, 4)]
     write(path, tensors, 'untrained', [32, 16, 8, 4, 1], dilations, output_filter, levels, **ABOUT)
     return path
 
@@ -88,7 +84,6 @@ def test_every_level_computes_the_network(opened, model, h, w, lines):
 @pytest.mark.skipif(bool(GPU), reason='a GPU has its own shape')
 @pytest.mark.parametrize('step', ['8x8', '8x16'])
 def test_matrix_steps_of_intel(model, tmp_path, monkeypatch, step):
-    monkeypatch.setenv('VK_ICD_FILENAMES', str(LAVAPIPE))
     monkeypatch.setenv('RIFE_STEP', step)
     a, b = pictures(2, 101, 203)
     with Library(built('rife_emulated')).open(model, Video(203, 101, 8, 0, 0, 1), cache=tmp_path) as network:
@@ -138,6 +133,28 @@ def test_planes_of_a_video(opened, model, bits, x, y, full_range, location, line
             made = network.interpolate(*(frame(f, i, **options) for i, f in enumerate(frames)), t, level)
             expected = Reference(model).planes(a, b, t, level, lines, bits=bits, **options)
             assert psnr(made, expected, most) > 52, level
+
+
+@one_step
+def test_large_pictures_have_a_run_for_every_time(opened, model):
+    """All other tests have small ones, whose outputs at any time come from one run in the middle."""
+    a, b = pictures(2, 600, 640)
+    with opened(Video(640, 600, 8, 0, 0, 1)) as network:
+        made = network.interpolate(rgb(a, 1), rgb(b, 2), 0.3, 0)
+    expected = Reference(model).planes(*(torch.from_numpy(x) / 255 for x in (a, b)), 0.3, 0, rgb=True)
+    assert psnr(made, expected, 255) > 55
+
+
+@one_step
+def test_outputs_share_a_run(opened):
+    """Whatever was computed before, and also when another pair or level came in between"""
+    a, b, c = pictures(3, 128, 256)
+    with opened(Video(256, 128, 8, 0, 0, 1)) as network:
+        show = lambda x, y, t, level: np.stack(network.interpolate(rgb(x, id(x)), rgb(y, id(y)), t, level))
+        calls = [(a, b, 0.4, 1), (a, b, 0.8, 1), (b, c, 0.2, 1), (b, c, 0.5, 1), (a, b, 0.8, 0), (b, a, 0.2, 0)]
+        after = [show(*call) for call in calls]
+        for call, made in reversed(list(zip(calls, after, strict=True))):
+            np.testing.assert_array_equal(show(*call), made)
 
 
 @one_step

@@ -14,8 +14,20 @@ GPUs, Intel's among them, use kernels in plain arithmetic, 1.4 to 2 times slower
 - The player's own picture goes in and comes out: YUV 4:2:0, 4:2:2, 4:4:4 or RGB, 8 to 16 bit. No conversion filters around it.
 - Any factor and any target rate. The durations of the source frames are followed exactly, so videos with a variable frame rate stay in time with their sound.
 - Cuts are found and not interpolated; repeated frames cost nothing.
-- 4K: the network looks at 1080 lines while the output is still sampled from the 4K frames. That is faster and, for large motion, better.
+- 4K: the network looks at a smaller picture while the output is still sampled from the 4K frames. That is faster and looks the same.
 - Seeking does not load the network again.
+
+## Picture and sound
+
+| what makes them drift apart elsewhere | here |
+|---|---|
+| frames are counted, and the rate of the file is wrong or changes | every new frame belongs to a time; the lengths of the source frames are followed one by one |
+| mpv hands lengths over in microseconds, rounded: 58 ms in two hours of film | the exact length is restored, and sums are made of integers |
+| a seek starts the script anew | times start from the first frame after the seek; the network stays loaded |
+| the GPU is too slow | a faster level, then fewer new frames; the picture never waits for them |
+| files: streams that do not start together | their distance is kept, to half a new frame; the sound is copied |
+
+Measured with a stand-in for the network in a real mpv: no change of the difference between picture and time from the first to the last minute, none after 100 seeks and pauses, less than 1 ms between picture and sound.
 
 ## Models
 
@@ -24,8 +36,9 @@ GPUs, Intel's among them, use kernels in plain arithmetic, 1.4 to 2 times slower
 | `4.25.lite-exits` | the default: fine-tuned from the official weights of Practical-RIFE 4.25.lite (MIT) so that the network can also stop early |
 | `nightly` | our own network, trained from scratch, in its current state. **It is unfinished, still in training, and changes without notice.** `description` in the file names its date, scores and weak points; at the moment large motion in 4K is its weakest |
 
-Both have several speeds. The plugin can choose one per frame to keep up with playback, the program offers them as `fast`, `balanced` and `best`. A speed is the size of the picture that the network sees together with the
-block after which it stops; the output is always sampled from the full frames, with a Catmull-Rom filter (the original uses a bilinear one, which is softer). The networks see the luma of the video only and move the
+Both have several speeds. The plugin can choose one per frame to keep up with playback, the program offers them as `fastest`, `fast`, `balanced`, `high` and
+`best`. The faster ones show the network a smaller picture and stop it earlier ([docs/levels.md](docs/levels.md), with scores); the output is always sampled from the full frames, with a cubic B-spline (the original uses a bilinear filter, which is softer), and the
+motion is corrected on the full frames before that. The networks see the luma of the video only and move the
 colours along with it.
 
 Pictures are therefore not identical to those of Practical-RIFE. `tools/convert.py` makes a model file from a `flownet.pkl` of RIFE 4.25 or 4.25.lite if you want its own weights.

@@ -93,14 +93,16 @@ static int run(int gpu) {
            rate("probe_mm", {64}), rate("probe_mm_b", {64, 288}), rate("probe_mm_ab", {64, 288, 16384}));
   }
   const auto memory = [&](const char* what, size_t kb, const std::vector<Bind>& x) {
-    const int items = (int)(kb * 64), rounds = 4, groups = 2048;
-    const double r = groups * 256.0 * 32 * rounds * 16 / best(vk, {vk.launch("probe_read", "", x, Args{items, rounds}, groups)}, 1) / 1e6;
-    const double bytes = 4096.0 * 256 * 16, w = bytes / best(vk, {vk.launch("probe_write", "", x, Args{items}, 4096)}, 4) / 1e6;
+    // A range larger than the caches is read and written once per launch: launches of a few rounds would find a part of it in the cache
+    const bool once = kb > 8192;
+    const int items = (int)(kb * 64), rounds = once ? 1 : 4, groups = once ? (int)(kb / 128) : 2048, written = once ? (int)(kb / 4) : 4096;
+    const double r = groups * 256.0 * 32 * rounds * 16 / best(vk, {vk.launch("probe_read", "", x, Args{items, rounds}, groups)}, 4) / 1e6;
+    const double bytes = written * 256.0 * 16, w = bytes / best(vk, {vk.launch("probe_write", "", x, Args{items}, written)}, 4) / 1e6;
     printf("{\"probe\": \"%s\", \"kb\": %zu, \"read_gb_s\": %.0f, \"write_gb_s\": %.0f, \"copy_gb_s\": %.0f}\n", what, kb, r, w,
-           2 * bytes / best(vk, {vk.launch("probe_copy", "", x, Args{items}, 4096)}, 4) / 1e6);
+           2 * bytes / best(vk, {vk.launch("probe_copy", "", x, Args{items}, written)}, 4) / 1e6);
     fflush(stdout);
   };
-  for (const size_t kb : {64, 256, 512, 1024, 2048, 8192, 65536}) memory("buffer", kb, ab);
+  for (const size_t kb : {65536, 8192, 2048, 1024, 512, 256, 64}) memory("buffer", kb, ab);
   if (vk.tile_heap()) {
     size_t at = 0;
     const Buf x = vk.tile_buffer(4 << 20, at), y = vk.tile_buffer(4 << 20, at);

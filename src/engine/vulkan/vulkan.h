@@ -26,7 +26,6 @@
 
 struct Buf {
   VkBuffer b = VK_NULL_HANDLE;
-  VkDeviceMemory m = VK_NULL_HANDLE;
   size_t size = 0;
   char* host = nullptr;
   size_t at = 0;  // first byte in shared memory (Vulkan::share)
@@ -114,7 +113,7 @@ class Vulkan {
   bool filters(VkFormat format, SamplerKind kind) const;  // whether images of this format can be sampled with LINEAR or CUBIC
 
   void copy(VkCommandBuffer c, const Buf& from, size_t at, const Img& to) const;  // a whole image, its rows without gaps
-  void upload(const Buf& b, const void* data, size_t bytes);
+  void upload(const Buf& b, const void* data, size_t bytes);                      // done before the next work
   void download(const Buf& b, void* data, size_t bytes);
 
   // --------------------------------------------------------------------------------------------------------- kernels
@@ -136,8 +135,8 @@ class Vulkan {
   VkFence fence();                                        // a new one, not signalled
   VkQueryPool timestamps(uint32_t n);
   void end(VkCommandBuffer c) const;
-  void submit(VkCommandBuffer c, VkFence done) const;  // one thread at a time
-  void wait(VkFence done) const;                       // and resets it
+  void submit(VkCommandBuffer c, VkFence done);  // one thread at a time
+  void wait(VkFence done) const;                 // and resets it
   // Records, submits, waits. meanwhile: called when the GPU has it
   void run(const std::function<void(VkCommandBuffer)>& f, const std::function<void()>& meanwhile = {});
   void run(const Program& p, const std::function<void()>& meanwhile = {});
@@ -177,7 +176,16 @@ class Vulkan {
   Pipe build(const Kernel& kernel, const std::vector<Bind>& binds, size_t args);
   void open_cache(const std::string& folder, const uint8_t* uuid);
   int memory_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid = 0) const;
+  struct Place {
+    VkDeviceMemory memory;
+    size_t at;
+  };
   VkDeviceMemory allocate(size_t size, uint32_t type);
+  Place on_gpu(const VkMemoryRequirements& r);  // a part of a larger piece: hundreds of small ones would take longer than everything else
+  // What new things need once: recorded now, submitted together before the next work
+  VkCommandBuffer setup();
+  void send_setup();
+  void enqueue(VkCommandBuffer c, VkFence done) const;
   VkBuffer make_buffer(size_t size, VkBufferUsageFlags usage, bool shared = false);
   VkImage make_image(int w, int h, VkFormat format, bool linear, VkImageUsageFlags usage, bool shared = false);
   size_t take_shared(size_t size, size_t alignment);
@@ -185,7 +193,6 @@ class Vulkan {
   void ready(VkImage i, bool clear);
   VkDeviceMemory tile_block();
   size_t place(const VkTileMemoryRequirementsQCOM& t, size_t& at) const;
-  const Buf& staging(size_t bytes);
 
   VkInstance instance_ = VK_NULL_HANDLE;
   VkPhysicalDevice phys_ = VK_NULL_HANDLE;
@@ -205,7 +212,13 @@ class Vulkan {
   VkPipelineCache cache_ = VK_NULL_HANDLE;
   std::string cache_file_;
   size_t cached_ = 0;
-  Buf stage_;                             // for upload and download
+  size_t granularity_ = 1;                               // of memory between a buffer and an image
+  std::map<uint32_t, std::pair<Place, size_t>> pieces_;  // per type of memory: free from here, bytes left
+  Buf stage_;                                            // for upload and download
+  size_t staged_ = 0;                                    // bytes of it that `setup_` reads
+  VkCommandBuffer setup_ = VK_NULL_HANDLE;
+  VkFence setup_done_ = VK_NULL_HANDLE;
+  enum { kIdle, kRecording, kSent } setup_state_ = kIdle;
   VkCommandBuffer own_ = VK_NULL_HANDLE;  // for run
   VkFence own_done_ = VK_NULL_HANDLE;
   // To be released

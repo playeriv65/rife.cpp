@@ -2,6 +2,8 @@
 
 Graph and warping follow Practical-RIFE 4.25 (https://github.com/hzwer/Practical-RIFE, MIT License, Copyright (c) 2021 hzwer; see NOTICE)."""
 
+import math
+
 import gguf
 import numpy as np
 import torch
@@ -63,6 +65,7 @@ class Reference:
         self.filter = value('rife.output_filter')
         self.scales = value('rife.block.scale')
         self.levels = list(zip(value('rife.level.lines'), value('rife.level.block'), strict=True))
+        self.frames = value('rife.level.frame')  # sizes that they are for
         dilations = iter(value('rife.dilation'))
         self.dilations = [[next(dilations) for _ in range(n)] for n in value('rife.block.resconvs')]
         self.padding = 4 * max(self.scales)
@@ -107,10 +110,21 @@ class Reference:
 
     @torch.inference_mode()
     def planes(
-        self, a, b, t=0.5, level=-1, lines=0, rgb=False, full_range=False, bits=8, chroma_location=0, correct=None
+        self,
+        a,
+        b,
+        t=0.5,
+        level=-1,
+        lines=0,
+        rgb=False,
+        full_range=False,
+        bits=8,
+        chroma_location=0,
+        correct=None,
+        shared=None,
     ):
         """a, b: the planes [H, W] of two frames, 0 to 1 for the smallest and largest code. Returns the planes between them. `lines`: as network_height.
-        `correct`: whether the flow is corrected (`Flow`), default: as the engine decides."""
+        `correct`: whether the flow is corrected (`Flow`); `shared`: whether flow and mask are those of the middle, moved to t; default: as the engine decides."""
         h, w = a[0].shape
         most, last = self.levels[level]
         most = min(n for n in (most, lines, h, w) if n)  # of the shorter side
@@ -122,13 +136,16 @@ class Reference:
                 x = (x * (2**bits - 1) / 2 ** (bits - 8) - 16) / 219
             return (triangle(h, nh).to(x) @ x @ triangle(w, nw).to(x).T).clamp(0, 1)[None, None]
 
-        maps = self.maps(picture(luma[0]), picture(luma[1]), t, last)
-        flow = Flow(maps, self.scales, (nh, nw), (h, w), t)
+        if shared is None:
+            shared = min(nh, nw) <= 512
+        run = 0.5 if shared else t
+        maps = self.maps(picture(luma[0]), picture(luma[1]), run, last)
+        flow = Flow(maps, self.scales, (nh, nw), (h, w), run)
         reduced = nh * nw < h * w
         if correct is None:
-            correct = t == 0.5 or reduced
+            correct = run == 0.5 or reduced
         if correct:
-            flow.correct(*luma, quarter=min(nh, nw) <= 512)
+            flow.correct(*luma, quarter=5 * h >= 9 * nh)
         out = []
         for p, q in zip(a, b, strict=True):
             ph, pw = p.shape
@@ -136,11 +153,21 @@ class Reference:
             left, up = sx > 1 and chroma_location in (0, 2, 4), sy > 1 and chroma_location in (2, 3)
             down = sy > 1 and chroma_location in (4, 5)
             # where the plane's samples sit in the frame
-            x = (torch.arange(pw).to(p) + 0.5) * sx - 0.5 * left
-            y = (torch.arange(ph).to(p) + 0.5) * sy + 0.5 * (down - up)
-            f = flow(y, x) / p.new_tensor([sx, sy] * 2).view(1, 4, 1, 1)
+            x = ((torch.arange(pw).to(p) + 0.5) * sx - 0.5 * left)[None]
+            y = ((torch.arange(ph).to(p) + 0.5) * sy + 0.5 * (down - up))[:, None]
+            f = flow(y, x)
+            odds = 0
+            if run != t:
+                # Along a straight motion the point seen at (y, x) in the middle is at (y, x) + (1 - t) f0 + t f1 at t: one step to find it for a pixel
+                x = (x - (1 - t) * f[0, 0] - t * f[0, 2]).clamp(0.5, w - 0.5)
+                y = (y - (1 - t) * f[0, 1] - t * f[0, 3]).clamp(0.5, h - 0.5)
+                f = flow(y, x)
+                motion = f[:, 2:] - f[:, :2]
+                f = torch.cat((-t * motion, (1 - t) * motion), 1)
+                odds = 3 * math.log((1 - t) / t)
+            f = f / p.new_tensor([sx, sy] * 2).view(1, 4, 1, 1)
             s = self.scales[last]
-            mask = sample(maps[-1][:, 4:5], y * nh / h / s, x * nw / w / s).sigmoid()
+            mask = (sample(maps[-1][:, 4:5], y * nh / h / s, x * nw / w / s) + odds).sigmoid()
             p, q = p[None, None], q[None, None]
             kernel = {'bilinear': None, 'catmull_rom': catmull_rom, 'bspline9': bspline}[self.filter]
             if kernel is bspline:
@@ -149,9 +176,9 @@ class Reference:
             out.append((p * mask + q * (1 - mask))[0, 0])
         return out
 
-    def __call__(self, a, b, t=0.5, level=-1, lines=0, correct=None):
+    def __call__(self, a, b, t=0.5, level=-1, lines=0, **options):
         """The same for pictures [1, 3, H, W], RGB"""
-        return torch.stack(self.planes(a[0], b[0], t, level, lines, rgb=True, correct=correct))[None]
+        return torch.stack(self.planes(a[0], b[0], t, level, lines, rgb=True, **options))[None]
 
 
 class Flow:
@@ -199,20 +226,21 @@ class Flow:
             y, x = ((torch.arange(n).to(p) + 0.5) * s for n in p.shape[2:])
             if s == 1:  # 2 x 2 pixels share the flow of the place where they meet
                 y, x = pairs(y), pairs(x)
+            y, x = y[:, None], x[None]
             flow = self(y, x)
-            u, v = x + flow[:, ::2], y[:, None] + flow[:, 1::2]
+            u, v = x + flow[:, ::2], y + flow[:, 1::2]
             inside = ((u >= 0.5) & (u <= w - 0.5) & (v >= 0.5) & (v <= h - 0.5)).all(1, keepdim=True)
             p, q = warp(p, flow[:, :2] / s), warp(q, flow[:, 2:] / s)
             # where a frame is sampled outside of its edges they need not show the same: there is no difference to remove
             u = self.step(2 * (self.t * p + (1 - self.t) * q), (p - q) * inside, self.LIMIT[s] / s) * s
             if (
                 s == 2
-            ):  # from here on the flow so far comes from a map of half resolution, but for the block of full resolution
+            ):  # from here on the flow so far comes from a map of half resolution, but for the full-resolution block's
                 stored = flow - self.fine(y, x)
                 self.coarse = lambda y, x, stored=stored: sample(stored, y / 2, x / 2)
             if s == 1:
                 y, x = ((torch.arange(n).to(u) + 0.5) * 4 for n in u.shape[2:])
-                u = u + self.correction(y, x)
+                u = u + self.correction(y[:, None], x[None])
             self.u = u, 4 * s
 
     def step(self, seen, difference, limit):
@@ -245,9 +273,9 @@ def resize(x, scale):
 
 
 def sample(x, v, u):
-    """x at the grid of rows v and columns u, in pixels with centres at + 0.5, border clamped"""
+    """x at rows v and columns u (their shapes together are [H, W]), in pixels with centres at + 0.5, border clamped"""
     h, w = x.shape[2:]
-    grid = torch.stack(torch.broadcast_tensors(2 * u[None] / w - 1, 2 * v[:, None] / h - 1), -1)
+    grid = torch.stack(torch.broadcast_tensors(2 * u / w - 1, 2 * v / h - 1), -1)
     return F.grid_sample(x, grid[None], 'bilinear', 'border', align_corners=False)
 
 
