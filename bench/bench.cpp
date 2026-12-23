@@ -362,7 +362,8 @@ class Bench {
     }
     for (const auto& way : cuts) {
       Network::Tilings all;
-      for (const Launch& l : baseline) all[l.role] = way;
+      for (const Launch& l : baseline)
+        if (l.kernel.name.rfind(vk.d.plain ? "plain_" : "conv_", 0) == 0) all[l.role] = way;
       net->cut(all);
       std::map<std::string, Program> cut;
       for (const Launch& l : interpolate(clip.time, clip.blocks.front())) {

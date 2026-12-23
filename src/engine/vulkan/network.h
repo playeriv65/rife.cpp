@@ -130,7 +130,7 @@ class Network {
   struct ConvMap {  // args.h
     Buf buf;
     int h = 0, w = 0, channels = 0, margin = 0, pitch = 0, base = 0, plane = 0, ps = 0, cs = 0, ps1 = 0, next = 8;  // plane: pixels per parity
-    bool parity = false, on_chip = false, copies = false;
+    bool parity = false, on_chip = false, copies = false, plain = false;                                            // plain: for plain.slang
     size_t bytes = 0;
     int size = 2;  // bytes per value
     Buf rest;      // 8 more channels in fp16: what a block of a network in 8 bit reads
@@ -162,9 +162,9 @@ class Network {
   const Program& pair_part(int i, int j, const std::string& key, const std::function<void(Program&)>& make);
   static Program at_time(Program p, float t);
   Bind tex(const Img& i, Vulkan::SamplerKind kind = Vulkan::LINEAR) { return Bind(i, vk.sampler(kind)); }
-  ConvMap shape(int hh, int ww, int channels, int margin, bool parity, bool chip, int size = 2) const;  // without its memory
+  ConvMap shape(int hh, int ww, int channels, int margin, bool parity, bool chip, int size = 2, bool plain = false) const;  // without its memory
   PlaneMap plane_map(int hh, int ww, int groups);
-  const ConvMap& map(const std::string& n, int hh, int ww, int channels, int margin, bool parity, size_t* chip, int size = 2);
+  const ConvMap& map(const std::string& n, int hh, int ww, int channels, int margin, bool parity, size_t* chip, int size = 2, bool plain = false);
 
   void reduce(Program& p, int slot, bool full_range);
   virtual void features(Program& p, int slot);

@@ -403,20 +403,20 @@ Bind PackedWeights::bias(const std::string& name, const Rows& r) {
   return get<float>(name + ".b" + std::to_string(r.size()), make);
 }
 
-Network::ConvMap Network::shape(int hh, int ww, int channels, int margin, bool parity, bool chip, int size) const {
+Network::ConvMap Network::shape(int hh, int ww, int channels, int margin, bool parity, bool chip, int size, bool plain) const {
   ConvMap m;
-  m.size = size;
+  m.size = size, m.plain = plain || vk.d.plain;
   const int M = vk.d.M;
   if (parity) hh /= 2, ww /= 2;
   m.h = hh, m.w = ww, m.channels = ::tiles(channels, 16) * 16, m.margin = margin, m.parity = parity;
-  m.copies = !vk.d.plain && !parity && !chip && ::tiles(hh * ww, M) * 4 < ::tiles(hh * (ww + margin) - margin, M) * 3;
+  m.copies = !m.plain && !parity && !chip && ::tiles(hh * ww, M) * 4 < ::tiles(hh * (ww + margin) - margin, M) * 3;
   m.pitch = ww + (m.copies ? 0 : margin), m.base = margin * m.pitch + margin;
   m.plane = ::tiles(hh * m.pitch + 2 * m.base + 2 * M, 64) * 64;  // the last matrix load may start anywhere before the last pixel
   const int planes = parity ? 4 : m.copies ? 3 : 1;
   // a lane that holds a whole pixel writes its channels in one piece; else the 16 x 16 values of a step lie together
   m.ps = vk.d.lane_is_row() ? channels : 16, m.cs = vk.d.lane_is_row() ? 16 : m.plane * planes * 16;
   m.ps1 = vk.d.lane_is_row() ? channels : channels == 24 ? 8 : 16;
-  if (vk.d.plain) {  // chunks of 8 channels, what a load of 16 bytes holds
+  if (m.plain) {  // chunks of 8 channels, what a load of 16 bytes holds
     m.channels = ::tiles(channels, 8) * 8, m.ps = m.ps1 = 8, m.next = m.plane * planes * 8, m.cs = 2 * m.next;
   }
   m.bytes = static_cast<size_t>(m.plane) * planes * m.channels * size, m.on_chip = chip;
@@ -426,10 +426,10 @@ Network::PlaneMap Network::plane_map(int hh, int ww, int channel_groups) {
   return {vk.image((ww + 2) * channel_groups, hh + 2, VK_FORMAT_R32G32B32A32_UINT, 16, ROWS), hh, ww, ww + 2};
 }
 // chip: where in the on-chip memory
-const Network::ConvMap& Network::map(const std::string& n, int hh, int ww, int channels, int margin, bool parity, size_t* chip, int size) {
+const Network::ConvMap& Network::map(const std::string& n, int hh, int ww, int channels, int margin, bool parity, size_t* chip, int size, bool plain) {
   const auto it = maps.find(n);
   if (it != maps.end()) return it->second;
-  ConvMap m = shape(hh, ww, channels, margin, parity, chip, size);
+  ConvMap m = shape(hh, ww, channels, margin, parity, chip, size, plain);
   m.buf = chip ? vk.tile_buffer(m.bytes, *chip) : vk.buffer(m.bytes);
   return maps.emplace(n, m).first->second;
 }
@@ -486,7 +486,8 @@ void Network::features(Program& p, int slot) {
     return;
   }
   if (!vk.d.constant_registers) {
-    const ConvMap* m[2] = {&map("encoder a", H / 2, W / 2, 16, 1, false, nullptr), &map("encoder b", H / 2, W / 2, 16, 1, false, nullptr)};
+    const auto half_map = [&](const char* n) { return &map(n, H / 2, W / 2, 16, 1, false, nullptr, 2, true); };
+    const ConvMap* m[2] = {half_map("encoder a"), half_map("encoder b")};
     const PlaneArgs a = {H / 2, W / 2, 0, 0, m[0]->pitch, 0, m[0]->base, m[0]->next / 8};
     const Bind first = weights.constants("encoder.0", "", [](const Layer& x) { return uniform(x, rows(0, 16)); });
     p.push_back(vk.launch("enc0_conv" + arithmetic(), "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), m[0]->buf, first}, a, groups(W / 2, 16),
@@ -557,7 +558,7 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
   a.mtiles = in.tiles(d.M), a.ntiles = ::tiles(a.cout, d.N);
   const int steps = a.taps * a.chunks, waves = a.mtiles * a.ntiles;
   a.parts = d.lane_is_row() ? std::min(steps, (WAVES + waves - 1) / waves) : 1;
-  if (d.plain) return plain(p, mode, role, name, in, out, r, a, k);
+  if (in.plain) return plain(p, mode, role, name, in, out, r, a, k);
   int nt = 1, split = 1, across = 1;  // Tilings
   if (!d.lane_is_row()) {
     // A layer that is too small to keep the GPU busy has the steps of its tiles spread over up to 8 waves
