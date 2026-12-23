@@ -89,7 +89,7 @@
   "suits": "适合这台电脑：1080p {hd}，4K {uhd}",
   "missedFrames": "没赶上的画面",
   "measuredBusy": "{gpu} 做一个新画面的时间。测的时候电脑很忙，下次启动会再测一次。",
-  "speedTest": "正在为这台电脑选画质，约 15 秒，风扇可能会响",
+  "speedTest": "正在为这台电脑选画质，约 20 秒，风扇可能会响",
   "skip": "跳过",
   "notSmooth": "补帧出错了，按原样播放",
   "smoothOn": "补帧：开",

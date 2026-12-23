@@ -14,9 +14,10 @@
 class AppWindow {
  public:
   AppWindow(HWND window, flutter::FlutterViewController* controller);
+  ~AppWindow();
 
-  // Of the top-level window: tells Flutter when the user drags it or its edge.
-  void Watch(UINT message);
+  // Messages of the top-level window: what the user drags.
+  void Watch(UINT message, WPARAM wparam);
 
  private:
   using Call = flutter::MethodCall<flutter::EncodableValue>;
@@ -24,6 +25,12 @@ class AppWindow {
 
   void Respond(const Call& call, std::unique_ptr<Result> result);
   void Create();
+  void PlaceArea(const RECT& place);
+  void Stretch(int width, int height);
+  void LayOut();
+  static LRESULT CALLBACK ViewProcedure(HWND window, UINT message,
+                                        WPARAM wparam, LPARAM lparam,
+                                        UINT_PTR id, DWORD_PTR self);
   void SetFullScreen(bool on);
 
   HWND window_;  // the top-level one
@@ -31,6 +38,12 @@ class AppWindow {
   HWND area_ = nullptr;
   bool full_screen_ = false;
   bool dragged_ = false;
+  // While an edge is dragged Flutter keeps the size `laid_out_`: it makes its
+  // surface anew for every other one, and the window would wait for that at
+  // every step. Windows stretches its last frame meanwhile.
+  bool sizing_ = false;
+  SIZE laid_out_ = {};
+  RECT place_ = {};  // of the picture in that size
   WINDOWPLACEMENT placement_ = {sizeof(placement_)};  // before full screen
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
 };

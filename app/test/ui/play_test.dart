@@ -172,7 +172,7 @@ void main() {
     await open(tester);
     await wait(tester);
     expect(rife.speedTests.single.arguments['height'], 1080);
-    expect(find.textContaining('about 15 seconds'), findsOneWidget);
+    expect(find.textContaining('about 20 seconds'), findsOneWidget);
     rife.speedTests.last.finishTest();
     await tester.pumpAndSettle();
     expect(rife.speedTests.last.arguments['height'], 2160);

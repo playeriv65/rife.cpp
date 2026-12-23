@@ -57,6 +57,35 @@ def test_the_picture_follows_the_window(panel, shot):
     shot('resized')
 
 
+@pytest.mark.skipif(not desktop.WINDOWS, reason='the frame belongs to the window manager')
+def test_the_picture_follows_a_dragged_edge(panel):
+    """Also before the button is released, when the page is not laid out again yet"""
+    window = desktop.frame()
+    corner = window.x + window.width - 3, window.y + window.height - 3
+    hand.position = corner
+    eventually(lambda: False, 0.3)
+    hand.press(mouse.Button.left)
+    try:
+        for step in range(1, 13):
+            hand.position = corner[0] - 10 * step, corner[1] - 6 * step
+            eventually(lambda: False, 0.03)
+
+        def together():
+            inside, picture = desktop.inside(), desktop.picture()
+            right, bottom = inside.at(1, 1)
+            return (
+                picture
+                and abs(picture.at(1, 0)[0] - right) <= 3
+                and 0 < bottom - picture.at(0, 1)[1] < 80 * desktop.scale()
+            )
+
+        assert eventually(together, 3), (desktop.inside(), desktop.picture())
+    finally:
+        hand.release(mouse.Button.left)
+    assert eventually(panel.fills), (desktop.inside(), desktop.picture(), panel.shown())
+    assert abs(desktop.frame().width - (window.width - 120)) <= 2
+
+
 def test_the_mouse_reaches_the_controls(panel, shot):
     picture = desktop.picture()
     middle = picture.at(0.5, 0.5)

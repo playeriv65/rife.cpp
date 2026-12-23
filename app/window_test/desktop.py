@@ -25,7 +25,8 @@ class Box:
         return round(self.x + x), round(self.y + y)
 
 
-if sys.platform == 'win32':
+WINDOWS = sys.platform == 'win32'
+if WINDOWS:
     import ctypes
     from ctypes import wintypes
 
@@ -84,6 +85,43 @@ if sys.platform == 'win32':
         r = wintypes.RECT()
         user32.GetWindowRect(panel(), ctypes.byref(r))
         return Box(r.left, r.top, r.right - r.left, r.bottom - r.top)
+
+    def beat():
+        """Waits for the next picture of the desktop"""
+        ctypes.windll.dwmapi.DwmFlush()
+
+    def screens():
+        """Every screen and how often it shows a picture in a second"""
+        found = []
+        call = ctypes.WINFUNCTYPE(
+            wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM
+        )
+
+        def look(monitor, _, r, __):
+            info = ctypes.create_string_buffer(104)  # MONITORINFOEXW: the name of the device is at its end
+            ctypes.cast(info, ctypes.POINTER(wintypes.DWORD))[0] = 104
+            user32.GetMonitorInfoW(monitor, info)
+            mode = ctypes.create_string_buffer(220)  # DEVMODEW: size at byte 68, rate at byte 184
+            ctypes.memmove(ctypes.addressof(mode) + 68, ctypes.byref(wintypes.WORD(220)), 2)
+            user32.EnumDisplaySettingsW(ctypes.c_wchar_p(info.raw[40:].decode('utf-16le').split('\0')[0]), -1, mode)
+            rate = int.from_bytes(mode.raw[184:188], 'little')
+            r = r.contents
+            found.append((Box(r.left, r.top, r.right - r.left, r.bottom - r.top), rate))
+            return True
+
+        user32.EnumDisplayMonitors(None, None, call(look), 0)
+        return found
+
+    def place(box):
+        user32.SetWindowPos(panel(), None, box.x, box.y, box.width, box.height, 0x0004)
+
+    def foreground():
+        """Class of the window that the user works with, and where it is"""
+        window = user32.GetForegroundWindow()
+        name, r = ctypes.create_unicode_buffer(256), wintypes.RECT()
+        user32.GetClassNameW(window, name, 256)
+        user32.GetWindowRect(window, ctypes.byref(r))
+        return name.value, Box(r.left, r.top, r.right - r.left, r.bottom - r.top)
 
     def resize(width, height):
         user32.SetWindowPos(panel(), None, 0, 0, width, height, 0x0002 | 0x0004)  # not moved, same order
