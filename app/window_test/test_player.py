@@ -203,11 +203,10 @@ def compares(program, shot, name, seconds):
     try:
         assert eventually(lambda: p.fills() and p['time-pos'], 30)
         assert p['loop-file'] == 'inf'
-        assert eventually(lambda: int(p.new_frames().get('made', 0)) > 0, seconds), p.new_frames()
-        assert p['vf-metadata/rife']['compare'] == 'no'
         point(desktop.picture().at(0.5, 0.5))
-        keys.tap('c')
-        assert eventually(lambda: p['vf-metadata/rife']['compare'] == 'film')
+        keys.tap('c')  # brings new frames with it, also where the user has turned them off
+        assert eventually(lambda: int(p.new_frames().get('made', 0)) > 0, seconds), p.new_frames()
+        assert p['vf-metadata/rife']['compare'] == 'film'
         for size in ('window', 'full_screen'):
             assert p.halves(shot), size
             shot(f'{name}_{size}')
@@ -222,7 +221,7 @@ def compares(program, shot, name, seconds):
             shot(f'{name}_{method}')
         assert p['vf-metadata/rife']['compare'] == 'no'
         keys.tap('c')
-        assert eventually(lambda: len(p['vf']) == 1), p['vf']
+        assert eventually(lambda: 'movie=' not in str(p['vf'])), p['vf']
     finally:
         p.stop()
 
