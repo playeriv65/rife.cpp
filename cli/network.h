@@ -19,6 +19,7 @@ struct Computing {
   std::string quality;
   int off = 0;                // rife_options
   std::string output_filter;  // empty: that of the model file
+  std::string arithmetic;     // empty: fp16
 };
 
 class Network {

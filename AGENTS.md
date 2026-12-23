@@ -47,6 +47,8 @@ uv build --wheel python                   # the Python package; takes the defaul
 - mpv destroys the script, the VapourSynth core and the plugin library at every seek. The plugin stays in memory (`nodelete`, `GET_MODULE_HANDLE_EX_FLAG_PIN`) and keeps the network for 10 s.
 - mpv's clip has a length of INT_MAX / 16, no frame rate, and a duration per frame. At the end of a file, asking for a frame that does not exist also loses the frame that asked: request the next frame
   only when it is used.
+- mpv asks a VapourSynth filter for as many frames ahead as the processor has threads. When the filter changes they are lost, and on a computer with 128 threads the rest of a short clip with them: set
+  `concurrent-frames`.
 - `rifecpp` is the plugin's namespace; `rife` belongs to the ncnn plugin.
 - A GPU with little to do lowers its clock until every frame seems slow (Radeon 780M). Times from playback do not say how much more it could do: `src/core/choice.h`, `gpu_p95_ms` of `device.benchmark`.
 - mpv over ssh on Windows has no visible desktop: with real drawing it stops at the first frame and still reports no dropped frames. Look at `time-pos`.

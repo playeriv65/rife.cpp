@@ -26,10 +26,20 @@ struct Constants { uint4 f[9][2]; uint4 b0[2]; float4 b[3][4]; };
 #define FOUR(v, j) unpack4((j) % 2 == 0 ? v[(j) / 2].xy : v[(j) / 2].zw)
 #endif
 BIND(0) Map I;
-BIND(1) RWStructuredBuffer<half> o;    // the memory of the feature image
+#ifdef EIGHT
+typedef int8_t Stored;  // the last layer returns codes
+#else
+typedef half Stored;
+#endif
+BIND(1) RWStructuredBuffer<Stored> o;    // the memory of the feature image
 BIND(2) StructuredBuffer<half> f;      // cnn1, cnn2, cnn3: [tap][output channel][input channel]
 BIND(3) UNIFORM(Constants) k;
 
+#ifdef EIGHT
+#define EIGHT_BITS(v) int8_t(clamp(floor((v) + 0.5), -127.0, 127.0))
+#else
+#define EIGHT_BITS(v) half(v)
+#endif
 static const int GROUP = WAVES * LANES;
 static const int H0 = TILE_H + 6, W0 = TILE_W + 6, H1 = TILE_H + 4, W1 = TILE_W + 4, H2 = TILE_H + 2, W2 = TILE_W + 2;
 // Tiles of 16 pixels per layer, and the pixels of the maps including what the last tile reads behind them
@@ -72,7 +82,7 @@ groupshared half map[(PA + P1 + SPARE) * 16];  // [pixel][channel]: the outputs 
       if (EDGE) inside = y0 + y >= 0 && x0 + x >= 0 && y0 + y < a.h && x0 + x < a.w;
       const float v = c[e] + bias[e];
       if (LAYER == 3) {
-        if (wanted && inside) o[(2 * (y0 + y) + (ch >> 3)) * a.pitch + (2 * (x0 + x) + (ch >> 2 & 1)) * 4 + (ch & 3)] = half(v);
+        if (wanted && inside) o[(2 * (y0 + y) + (ch >> 3)) * a.pitch + (2 * (x0 + x) + (ch >> 2 & 1)) * 4 + (ch & 3)] = EIGHT_BITS(v);
       } else {
         const int cell = to + ty * W + i - (next ? WIDE - W : 0);
         map[(wanted ? cell : PA + P1) * 16 + ch] = inside ? half(max(v, 0.2 * v)) : half(0);

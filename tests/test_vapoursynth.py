@@ -346,6 +346,8 @@ def test_parts_of_the_engine_can_be_turned_off(rife, log):
     assert ', off 2, filter catmull_rom' in log()
     with pytest.raises(vs.Error, match='no part sound'):
         rife(video(range(3)), off='sound')
+    with pytest.raises(vs.Error, match='does not hold the network in 8 bit'):
+        rife(video(range(3)), arithmetic='int8')
 
 
 def test_a_new_filter_takes_over_the_network_of_the_last_one(rife, log):
@@ -356,7 +358,7 @@ def test_a_new_filter_takes_over_the_network_of_the_last_one(rife, log):
     assert log().count('open 170x130') == 1
     rife(video(range(4), size=(120, 160))).get_frame(1)
     assert log().endswith(
-        'close\nopen 160x120 8 bit, network 0 rows, off 0, filter of the model\n' + log().splitlines()[-1] + '\n'
+        'close\nopen 160x120 8 bit, network 0 rows, off 0, filter of the model, fp16\n' + log().splitlines()[-1] + '\n'
     )  # never two at once
 
 

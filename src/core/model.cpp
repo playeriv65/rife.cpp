@@ -38,7 +38,8 @@ class Reader {
   size_t at_;
 };
 
-enum : uint32_t { kUint32 = 4, kString = 8, kArray = 9, kFloat16 = 1 };
+enum : uint32_t { kUint32 = 4, kString = 8, kArray = 9 };                // of values
+enum : uint32_t { kF32 = 0, kF16 = 1, kI8 = 24, kI16 = 25, kI32 = 26 };  // of tensors
 
 struct Values {
   std::map<std::string, std::string> strings;
@@ -94,31 +95,45 @@ std::string text(const std::vector<int>& shape) {
   return s;
 }
 
+struct Expected {
+  std::vector<int> shape;
+  uint32_t type;
+};
+size_t size_of(uint32_t type) { return type == kI8 ? 1 : type == kF16 || type == kI16 ? 2 : 4; }
+
 // Every tensor of the network, with its shape: [outputs, inputs, height, width], transposed convolutions (`last`, `encoder.3`) as in PyTorch
-// [inputs, outputs, 4, 4]
-std::map<std::string, std::vector<int>> network(const Model& m) {
-  std::map<std::string, std::vector<int>> all;
-  const auto conv = [&](const std::string& name, int in, int out) {
-    all[name + ".weight"] = {out, in, 3, 3};
-    all[name + ".bias"] = {out};
+// [inputs, outputs, 4, 4]. Those in 8 bit start with `int8.`
+std::map<std::string, Expected> network(const Model& m) {
+  std::map<std::string, Expected> all;
+  const auto layer = [&](const std::string& name, const std::vector<int>& filter, int out, bool wide) {
+    all[name + ".weight"] = {filter, kF16}, all[name + ".bias"] = {{out}, kF16};
+    if (!m.has_int8) return;
+    const std::string codes = "int8." + name;
+    all[codes + ".weight"] = {filter, wide ? kI16 : kI8}, all[codes + ".bias"] = {{out}, kI32};
+    all[codes + ".factor"] = {{out}, kI16}, all[codes + ".shift"] = {{out}, kI8};
+    if (name.find(".res.") != std::string::npos) all[codes + ".residual"] = {{out}, kI16};
   };
-  const auto transposed = [&](const std::string& name, int in, int out) {
-    all[name + ".weight"] = {in, out, 4, 4};
-    all[name + ".bias"] = {out};
+  const auto step = [&](const std::string& map, int channels) {
+    if (m.has_int8) all["int8." + map + ".step"] = {{channels}, kF32};
   };
+  const auto conv = [&](const std::string& name, int in, int out, bool wide = false) { layer(name, {out, in, 3, 3}, out, wide), step(name, out); };
+  const auto transposed = [&](const std::string& name, int in, int out, bool wide = false) { layer(name, {in, out, 4, 4}, out, wide); };
   constexpr int kEncoder = 16, kFeatures = 4, kCarried = 8;  // channels: of the encoder, of its output, handed from block to block
   conv("encoder.0", 1, kEncoder);                            // of the luma
   conv("encoder.1", kEncoder, kEncoder);
   conv("encoder.2", kEncoder, kEncoder);
   transposed("encoder.3", kEncoder, kFeatures);
+  step("picture", 1), step("features", kFeatures);
   for (size_t k = 0; k < m.blocks.size(); ++k) {
     const Block& b = m.blocks[k];
     const std::string at = "block." + std::to_string(k) + ".";
     // luma and features of both pictures, t; from the second block on also mask, carried channels and flow
-    conv(at + "entry.0", 2 * (1 + kFeatures) + 1 + (k ? 1 + kCarried + 4 : 0), b.entry);
+    const int inputs = 2 * (1 + kFeatures) + 1 + (k ? 1 + kCarried + 4 : 0);
+    conv(at + "entry.0", inputs, b.entry, true);
     conv(at + "entry.1", b.entry, b.width);
     for (size_t j = 0; j < b.dilations.size(); ++j) conv(at + "res." + std::to_string(j), b.width, b.width);
-    transposed(at + "last", b.width, 4 * (4 + 1 + kCarried));  // flow, mask, carried channels of 2 x 2 pixels
+    transposed(at + "last", b.width, 4 * (4 + 1 + kCarried), true);  // flow, mask, carried channels of 2 x 2 pixels
+    step(at + "input", inputs), step(at + "level", 4 + 1 + kCarried);
   }
   return all;
 }
@@ -139,6 +154,12 @@ Model::Filter Model::filter_named(const std::string& name) {
   return known->second;
 }
 
+void Model::choose_arithmetic(const std::string& name) {
+  if (name != "fp16" && name != "int8") throw std::runtime_error("unknown arithmetic " + name);
+  int8 = name == "int8";
+  if (int8 && !has_int8) throw std::runtime_error("the model file does not hold the network in 8 bit");
+}
+
 Model::Model(const std::string& path) try : file_(read_file(path)) {
   if (file_.size() < 4 || std::memcmp(file_.data(), "GGUF", 4) != 0) throw std::runtime_error("it is not a GGUF file");
   Reader r(file_, 4);
@@ -147,6 +168,7 @@ Model::Model(const std::string& path) try : file_(read_file(path)) {
   const Values v = read_values(r, keys);
   if (v.string("general.architecture") != "rife") throw std::runtime_error("it holds another network than RIFE");
   if (v.number("rife.version") != 1) throw std::runtime_error("it was made for another version of rife.cpp");
+  has_int8 = v.numbers.count("rife.int8");
   name = v.string("general.name"), description = v.string("general.description"), license = v.string("general.license"), date = v.string("rife.date");
   unfinished = v.number("rife.unfinished");
   filter = filter_named(v.string("rife.output_filter"));
@@ -175,8 +197,13 @@ Model::Model(const std::string& path) try : file_(read_file(path)) {
   if (levels_for(1 << 20, 1 << 20, true).empty()) throw std::runtime_error("it has no levels for large frames");
   if (const auto it = v.numbers.find("rife.check"); it != v.numbers.end()) check = it->second, check_parts = v.number("rife.check_parts");
 
-  std::map<std::string, std::vector<int>> missing = network(*this);
-  std::vector<std::pair<Tensor*, uint64_t>> places;
+  std::map<std::string, Expected> missing = network(*this);
+  struct Place {
+    Tensor* tensor;
+    uint64_t offset;
+    size_t bytes;
+  };
+  std::vector<Place> places;
   for (uint64_t i = 0; i < tensors; ++i) {
     const std::string tensor = r.string();
     std::vector<int> shape(r.number<uint32_t>() & 7);
@@ -186,19 +213,19 @@ Model::Model(const std::string& path) try : file_(read_file(path)) {
     const uint64_t offset = r.number<uint64_t>();
     const auto it = missing.find(tensor);
     if (it == missing.end()) throw std::runtime_error("the network has no place for the tensor " + tensor);
-    if (type != kFloat16) throw std::runtime_error(tensor + " is not fp16");
-    if (shape != it->second) throw std::runtime_error(tensor + " is " + text(shape) + ", the network needs " + text(it->second));
+    if (type != it->second.type) throw std::runtime_error(tensor + (it->second.type == kF16 ? " is not fp16" : " has the wrong type"));
+    if (shape != it->second.shape) throw std::runtime_error(tensor + " is " + text(shape) + ", the network needs " + text(it->second.shape));
     missing.erase(it);
     tensors_[tensor].shape = shape;
-    places.push_back({&tensors_[tensor], offset});
+    size_t bytes = size_of(type);
+    for (const int n : shape) bytes *= n;
+    places.push_back({&tensors_[tensor], offset, bytes});
   }
   if (!missing.empty()) throw std::runtime_error("the tensor " + missing.begin()->first + " is missing");
 
   constexpr size_t kAlign = 32;
   const size_t data = (r.at() + kAlign - 1) / kAlign * kAlign;
-  for (const auto& [tensor, offset] : places) {
-    size_t bytes = 2;
-    for (const int n : tensor->shape) bytes *= n;
+  for (const auto& [tensor, offset, bytes] : places) {
     if (offset % kAlign || data > file_.size() || offset > file_.size() - data) throw std::runtime_error("it is cut off");
     tensor->data = reinterpret_cast<const uint16_t*>(Reader(file_, data + offset).bytes(bytes));
   }

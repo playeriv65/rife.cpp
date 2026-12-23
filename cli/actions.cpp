@@ -142,7 +142,8 @@ Computing computing_of(const Arguments& a) {
   } catch (const Failure& e) {
     throw Error("bad_argument", e.what(), kNotRun);
   }
-  return {model_of(a), gpu_of(a), a.has("quality") ? a.text("quality") : kQualities[kBest], off, a.has("output_filter") ? a.text("output_filter") : ""};
+  const auto given = [&](const char* name) { return a.has(name) ? a.text(name) : std::string(); };
+  return {model_of(a), gpu_of(a), a.has("quality") ? a.text("quality") : kQualities[kBest], off, given("output_filter"), given("arithmetic")};
 }
 
 Json benchmark_device(const Arguments& a, const Run& run) {
@@ -412,6 +413,17 @@ const Parameter kFilter{"output_filter",
                         0,
                         0,
                         true};
+const Parameter kArithmetic{"arithmetic",
+                            Parameter::kString,
+                            "of the network: int8 is faster on some GPUs and needs a model that holds it (docs/levels.md)",
+                            "fp16",
+                            false,
+                            {"fp16", "int8"},
+                            {},
+                            "",
+                            0,
+                            0,
+                            true};
 const Parameter kWebp{"webp_quality", Parameter::kNumber, "of WebP files; 100: without loss", 100, false, {}, {}, "", 0, 100};
 
 }  // namespace
@@ -428,7 +440,8 @@ const std::vector<Action>& actions() {
         kQuality,
         kDevice,
         kOff,
-        kFilter},
+        kFilter,
+        kArithmetic},
        interpolate_video},
       {"video.slow_motion",
        "Makes a video last longer and fills it with new frames.",
@@ -449,7 +462,8 @@ const std::vector<Action>& actions() {
         kQuality,
         kDevice,
         kOff,
-        kFilter},
+        kFilter,
+        kArithmetic},
        slow_video},
       {"images.interpolate",
        "Makes more pictures of a folder of them, in the order of their names, with new ones in between.",
@@ -463,7 +477,8 @@ const std::vector<Action>& actions() {
         kQuality,
         kDevice,
         kOff,
-        kFilter},
+        kFilter,
+        kArithmetic},
        interpolate_pictures},
       {"images.between",
        "Makes the picture between two others.",
@@ -477,7 +492,8 @@ const std::vector<Action>& actions() {
         kQuality,
         kDevice,
         kOff,
-        kFilter},
+        kFilter,
+        kArithmetic},
        picture_between},
       {"video.compress",
        "Makes the file of a video smaller.",
@@ -518,7 +534,8 @@ const std::vector<Action>& actions() {
         {"fps", Parameter::kNumber, "frames per second on the screen; the film has 24", 60, false, {}, {}, "", 24.5, 1000},
         {"seconds", Parameter::kNumber, "of playback per speed", 5, false, {}, {}, "", 0.1, 600},
         kOff,
-        kFilter},
+        kFilter,
+        kArithmetic},
        benchmark_device},
       {"model.list", "Networks that are installed.", false, {}, list_models},
       {"codec.list", "Codecs that this computer can encode.", false, {}, list_codecs},

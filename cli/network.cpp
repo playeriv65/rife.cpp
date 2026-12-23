@@ -3,12 +3,14 @@
 #include "action.h"
 
 rife* Network::open(const Computing& c, const rife_video& video, bool realtime) {
-  const rife_options options{c.model.c_str(), c.gpu, 0, realtime, nullptr, 0, c.off, c.output_filter.empty() ? nullptr : c.output_filter.c_str()};
+  const auto given = [](const std::string& s) { return s.empty() ? nullptr : s.c_str(); };
+  const rife_options options{c.model.c_str(), c.gpu, 0, realtime, nullptr, 0, c.off, given(c.output_filter), given(c.arithmetic)};
   if (rife* const r = rife_open(&options, &video)) return r;
   const int why = rife_error_code();
-  throw Error(why == RIFE_BAD_MODEL   ? "model_missing"
-              : why == RIFE_NO_DEVICE ? "no_device"
-                                      : "device_failed",
+  throw Error(why == RIFE_BAD_ARGUMENT ? "bad_argument"
+              : why == RIFE_BAD_MODEL  ? "model_missing"
+              : why == RIFE_NO_DEVICE  ? "no_device"
+                                       : "device_failed",
               rife_error(), why == RIFE_FAILED ? kFailed : kNotRun);
 }
 

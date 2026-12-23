@@ -18,6 +18,10 @@
 //             maps by the parity of row and column: its taps are consecutive pixels of one of them. A map whose zero columns would cost a tile
 //             of pixels has none, but three copies: the last columns are zero in the first one (read by taps to the left), the first columns in
 //             the third (taps to the right).
+//
+// A network in 8 bit (input8.slang, conv8.slang) keeps luma as R8, features and those of the level as RGBA8 with signs, whose value 1 is the code 127. A conv map
+// holds codes: with 8 bits in blocks 2 and 3 behind `entry.1`, in fp16 elsewhere. What a block reads is in two maps: 16 features, and in fp16 luma, time,
+// mask and flow.
 #ifdef __cplusplus
 #pragma once
 template <class T, int N>
@@ -70,6 +74,7 @@ struct ConvArgs {
   int obase, opitch, oplane;  // the same for the output map; oplane: pixels per parity or per copy
   int ops, ocs;
   int ocopies;             // columns that are zero in a copy: the dilation of the layer that reads the map
+  int feature_pitch;       // conv8.slang: values per row of the feature maps; level_at.yz counts from the start of the memory in values of 8 bits
 };
 struct EncoderArgs {
   int h, w;                // half-resolution grid
