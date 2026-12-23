@@ -16,5 +16,6 @@
 "test_library.py::test_only_names_of_the_interface" = "reads a table of Linux libraries"
 "test_program.py::test_pictures_come_without_examining_the_video" = "a shell script stands in for ffmpeg"
 "test_release.py::test_only_the_c_library" = "belongs to Linux"
+"test_targets.py::test_kernels_for_other_apis" = "the compiler does the same on Linux"
 
 [playback]
