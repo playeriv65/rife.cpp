@@ -52,6 +52,7 @@ class MpvPlayer implements Player {
     'display-height',
     'speed',
     'osd-dimensions',
+    'video-out-params',
   ];
   static const _frequent = ['time-pos', 'estimated-vf-fps', 'frame-drop-count'];
 
@@ -70,13 +71,16 @@ class MpvPlayer implements Player {
   /// The space of the picture, and whether new frames are made in it.
   Map<String, Object?> _space = const {};
   bool _works = false;
+
+  /// The size of the frames that reach the screen.
+  (int, int)? _size;
   String? _half;
   ({String drawing, int width, int height})? _drawn;
 
   @override
   Future<Stream<PlayerStatus>> start(int picture, String language) async {
     _quitting = _works = false;
-    _right = _drawn = _half = null;
+    _right = _drawn = _half = _size = null;
     final locale = Locale(language);
     _texts = lookupL10n(L10n.delegate.isSupported(locale) ? locale : const Locale('en'));
     final name = 'rife-kit-$pid-${_starts++}';
@@ -148,6 +152,13 @@ class MpvPlayer implements Player {
             values[name] = event['data'];
             if (name == 'osd-dimensions') {
               _space = event['data'] as Map<String, Object?>? ?? const {};
+              unawaited(_draw());
+            }
+            if (name == 'video-out-params') {
+              _size = switch (event['data']) {
+                {'w': final int w, 'h': final int h} => (w, h),
+                _ => null,
+              };
               unawaited(_draw());
             }
             if (name == 'speed') unawaited(_frames.speed(connection, (event['data'] as num? ?? 1).toDouble()));
@@ -270,8 +281,8 @@ class MpvPlayer implements Player {
       }),
       _ => null,
     };
-    final half = switch (_right) {
-      final right? when _works && right.prepared => halfFrom(_folders.demoBy(right.name)),
+    final half = switch ((_right, _size)) {
+      (final right?, (final w, final h)) when _works && right.prepared => halfFrom(_folders.demoBy(right.name), w, h),
       _ => null,
     };
     if (half != _half) {

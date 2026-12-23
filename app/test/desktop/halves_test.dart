@@ -32,8 +32,13 @@ void main() {
   });
 
   test('the file of the right half may lie anywhere', () {
-    final file = RegExp('movie=(.*?)\\[half').firstMatch(halfFrom(r"C:\it's [a], b\dis.mp4"))![1];
+    final file = RegExp('movie=(.*?),scale').firstMatch(halfFrom(r"C:\it's [a], b\dis.mp4", 1024, 456))![1];
     expect(file, r"C\\:/it\\\'s \[a\]\, b/dis.mp4");
+  });
+
+  test('the right half has the size of the picture, which a small screen makes smaller than the film', () {
+    expect(halfFrom('a', 1024, 456), allOf(contains('scale=512:456['), contains('overlay=x=512:')));
+    expect(halfFrom('a', 1366, 609), allOf(contains('scale=684:609['), contains('overlay=x=682:')));
   });
 
   test('the names stand on both sides of it', () {

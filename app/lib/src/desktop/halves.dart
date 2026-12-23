@@ -1,14 +1,16 @@
 import 'dart:math' as math;
 
-/// A filter graph of FFmpeg that lays the video [file], which is half as wide, over the right half of the picture.
+/// A filter graph of FFmpeg that lays the video [file] over the right half of a picture of [width] x [height], which is no larger
+/// than the screen and so can be smaller than the film.
 /// `nearest`: the times of both come from different clocks and differ by less than a millisecond.
-String halfFrom(String file) {
+String halfFrom(String file, int width, int height) {
+  final left = width ~/ 4 * 2; // as for the filter that shows the film there
   String escaped(String text, String special) => text.replaceAllMapped(RegExp('[$special]'), (m) => '\\${m[0]}');
   final name = escaped(
     escaped(file.replaceAll('\\', '/'), r"\\':"),
     r"\\'\[\],;",
   ); // for the filter, then for the graph
-  return '[in]null[film];movie=$name[half];[film][half]overlay=x=W/2:format=yuv420p10:ts_sync_mode=nearest[out]';
+  return '[in]null[film];movie=$name,scale=${width - left}:$height[half];[film][half]overlay=x=$left:format=yuv420p10:ts_sync_mode=nearest[out]';
 }
 
 /// The line between the halves of a picture that compares, and what they show, as a drawing for mpv's command `osd-overlay`
