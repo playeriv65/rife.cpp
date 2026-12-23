@@ -190,7 +190,7 @@ def test_a_click_pauses_at_once_and_two_leave_it_as_it_was(panel):
 
 def test_the_menu_of_the_right_button(panel, shot):
     scale = desktop.scale()
-    at = desktop.picture().at(0.3, 0.2)
+    at = desktop.picture().at(0.3, 0.12)  # with room below: else the menu moves up
     point(at)
     hand.click(mouse.Button.right)
     eventually(lambda: False, 1)
