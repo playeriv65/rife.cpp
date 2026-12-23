@@ -18,11 +18,15 @@ struct Device {
   bool bytes = false;      // kernels can read and write buffers of 8-bit integers
   bool integers = false;   // there is the same step on 8-bit integers with signs, sums in 32 bits (AMD; NVIDIA's has 32 input channels)
   bool matrix = false;     // the driver has the step; false in tests: it is written out in the kernels (EMULATE)
-  bool plain = false;      // no matrix step: plain.slang and planes.slang
+  bool plain = false;      // no matrix step: plain.slang
   int pixel_lanes = 0;     // wave of the kernels that work per pixel; 0: as the driver likes (Intel's decides by the registers a kernel needs)
   bool fp32 = false;       // the kernels that work per pixel sum up in fp32 (FP32 in common.slang)
-  // Bytes of a filter in a uniform buffer. On an Adreno 732 with the driver 762.36 the four kernels with more than 8192 write nothing, and nothing reports it
-  size_t constants = SIZE_MAX;
+  // Adreno's hold a part of a filter: large maps (Encoder, full-resolution block) are images, and their layers launches of 8 or 16 output channels
+  // (planes.slang)
+  bool constant_registers = false;
+  // plain.slang reads its buffers through pointers: NVIDIA's driver puts the checks of the bounds into the code of a kernel, 8% of a frame on a V100. On AMD
+  // and Adreno the loads from buffers that are bound are the faster ones, by up to 25% of a layer
+  bool addresses = false;
   bool cubic = false;       // the sampler has a Catmull-Rom filter, for some formats (Vulkan::filters)
   size_t group_memory = 0;  // bytes per work-group
   size_t chip_memory = 0;   // on-chip memory that buffers and images can be placed in (Adreno)
@@ -38,9 +42,8 @@ struct Device {
   std::string shape() const { return std::to_string(M) + "x" + std::to_string(N); }      // in the names of the kernels
   std::string kernels() const { return plain ? "plain" : "matrix " + shape() + "x16"; }  // for people
   // Every lane of a square 64-wide step holds one row of C, so that it can write a whole pixel; else a lane finds out which values it holds
-  bool lane_is_row() const { return M == 64; }
-  bool fused_encoder() const { return M == 16 && !plain; }      // encoder.slang is written for that step
-  bool whole_pixels() const { return lane_is_row() || plain; }  // the lanes of the convolutions write all channels of a pixel
+  bool lane_is_row() const { return M == 64 && !plain; }
+  bool fused_encoder() const { return M == 16 && !plain; }  // encoder.slang is written for that step
 };
 
 // The steps with fp16 inputs and 16 input channels that the kernels are written for: the largest one, with fp32 sums where it has them, and its waves. Intel's

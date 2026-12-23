@@ -189,7 +189,7 @@ std::vector<uint16_t> plain_filter(const Layer& l, const Rows& r, int CO) {
   std::vector<uint16_t> f;
   for (size_t n = 0; n < r.size(); n += CO)
     for (int t = 0; t < l.taps; ++t)
-      for (int i = 0; i < tiles(l.k, 16) * 16; i += 4)
+      for (int i = 0; i < tiles(l.k, 8) * 8; i += 4)
         for (int j = 0; j < CO; j += 4)
           for (int k = 0; k < 4; ++k)
             for (int o = 0; o < 4; ++o) f.push_back(n + j + o < r.size() ? l.at(r[n + j + o], t, i + k) : 0);

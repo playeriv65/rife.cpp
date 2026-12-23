@@ -23,14 +23,15 @@
   X(DestroyCommandPool) X(AllocateCommandBuffers) X(FreeCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer) X(CmdPipelineBarrier) \
   X(CmdBindPipeline) X(CmdBindDescriptorSets) X(CmdPushConstants) X(CmdDispatch) X(CmdCopyBuffer) X(CmdCopyBufferToImage) X(CmdCopyImageToBuffer) \
   X(CmdFillBuffer) X(CmdClearColorImage) X(CreateQueryPool) X(DestroyQueryPool) X(GetQueryPoolResults) X(CmdResetQueryPool) X(CmdWriteTimestamp) \
-  X(QueueSubmit) X(CmdWaitEvents) X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences)
+  X(QueueSubmit) X(CmdWaitEvents) X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences) X(GetBufferDeviceAddress)
 // clang-format on
 
 struct Buf {
   VkBuffer b = VK_NULL_HANDLE;
   size_t size = 0;
   char* host = nullptr;
-  size_t at = 0;  // first byte in shared memory (Vulkan::share)
+  size_t at = 0;         // first byte in shared memory (Vulkan::share)
+  uint64_t address = 0;  // for pointers in kernels; none in on-chip and in shared memory
 };
 struct Img {
   VkImage i = VK_NULL_HANDLE;

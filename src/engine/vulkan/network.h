@@ -119,7 +119,8 @@ class Network {
   virtual bool only_gpu() const { return true; }  // else its launches wait for that unit, and belong into one submission
 
   // How a layer is cut, by its role. For the 16-wide matrix step: tiles of output channels per wave, and waves per group: 2 or 4 read the same filters, 3 share
-  // the taps of a tile. Without a matrix step: output channels per lane. One that is not named, or cannot be cut so, is cut by its size
+  // the taps of a tile. Without a matrix step: pixels in a row per group, and lanes that share a sum. One that is not named, or cannot be cut so, is cut by its
+  // size
   using Tilings = std::map<std::string, std::pair<int, int>>;
   void cut(Tilings t) { tilings = std::move(t), parts.clear(); }
   const int off;  // parts of the engine that are turned off, rife_part
@@ -128,7 +129,7 @@ class Network {
   static constexpr int kMaxBlocks = 5;
   struct ConvMap {  // args.h
     Buf buf;
-    int h = 0, w = 0, channels = 0, margin = 0, pitch = 0, base = 0, plane = 0, ps = 0, cs = 0, ps1 = 0;  // plane: pixels per parity
+    int h = 0, w = 0, channels = 0, margin = 0, pitch = 0, base = 0, plane = 0, ps = 0, cs = 0, ps1 = 0, next = 8;  // plane: pixels per parity
     bool parity = false, on_chip = false, copies = false;
     size_t bytes = 0;
     int size = 2;  // bytes per value
@@ -155,8 +156,8 @@ class Network {
   void ask_places();
   bool coarse() const;
   bool corrects(float run) const;
-  bool eight() const { return weights.model.int8; }                                                    // luma, features and maps with 8 bit
-  std::string arithmetic() const { return vk.d.lane_is_row() ? "" : vk.d.fp32 ? "_fp32" : "_pairs"; }  // common.slang
+  bool eight() const { return weights.model.int8; }                                                         // luma, features and maps with 8 bit
+  std::string arithmetic() const { return vk.d.constant_registers ? "" : vk.d.fp32 ? "_fp32" : "_pairs"; }  // common.slang
   const Program& part(const std::string& key, const std::function<void(Program&)>& make);
   const Program& pair_part(int i, int j, const std::string& key, const std::function<void(Program&)>& make);
   static Program at_time(Program p, float t);
@@ -168,7 +169,7 @@ class Network {
   void reduce(Program& p, int slot, bool full_range);
   virtual void features(Program& p, int slot);
   void plane_conv(Program& p, const std::string& kernel, const std::string& role, const std::string& name, const PlaneMap& in, const PlaneMap& out,
-                  std::vector<int> parts, int strip);
+                  const std::vector<int>& parts, int strip);
   void plain(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
              ConvArgs a, int k);
   void conv(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
@@ -176,7 +177,8 @@ class Network {
   virtual void coarse_block(Program& p, int k, bool last, int slot0, int slot1);
   virtual void full_resolution_block(Program& p, int k, int slot0, int slot1);
   void input(Program& p, int k, int slot0, int slot1, const ConvMap& cat);
-  void head(Program& p, int k, int slot0, int slot1, const std::string& kernel, const Bind& out, int pitch, int plane, int base, int y0 = 0, int count = 0);
+  void head(Program& p, int k, int slot0, int slot1, const std::string& kernel, const Bind& out, int pitch, int plane, int base, int y0 = 0, int count = 0,
+            int next = 8);
   void full_resolution_matrix(Program& p, int k, int slot0, int slot1);
   std::vector<int> flow_sources(int last, bool stored, int level, std::vector<Bind>& binds, FlowArgs& a);
   void measure(Program& p, int last);

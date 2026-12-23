@@ -76,7 +76,7 @@ Windows 有免安装的文件夹和安装包，Linux 使用系统里的 mpv：[d
 | RIFE Kit：Windows、Linux | 开发中；在虚拟机上测试过，试过的真实电脑还不多 |
 
 所有平台共用一套引擎，不需要 CUDA、TensorRT 或 Python，也不用为每种分辨率单独编译。需要 Vulkan 1.3 和 16 位浮点。驱动支持 `VK_KHR_cooperative_matrix` 时最快（NVIDIA 从 RTX 20 系起，AMD 从 Radeon RX 7000 系和
-780M 起），其他显卡使用普通运算，慢 1.4 到 2 倍。在别的设备上试过的话，欢迎[告诉我们结果](https://github.com/playeriv65/rife.cpp/issues/new/choose)。
+780M 起），其他显卡使用普通运算，耗时最多为 1.3 倍。在别的设备上试过的话，欢迎[告诉我们结果](https://github.com/playeriv65/rife.cpp/issues/new/choose)。
 
 ## 为播放而做
 

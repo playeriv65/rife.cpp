@@ -107,18 +107,18 @@ std::string cache_folder(const std::string& given) {
 
 #ifdef RIFE_EMULATED
 // For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16, 8x8, 8x16 or plain, and
-// "16 fp32" or "plain fp32" with the kernels per pixel as on NVIDIA, "plain cut" with filters of at most 8 KB as on an Adreno 732
+// "16 fp32" or "plain fp32" with the kernels per pixel as on NVIDIA, "plain registers" as an Adreno without matrix steps
 Device emulated() {
   Device d;
   const char* const given = std::getenv("RIFE_STEP");
   std::string step = given ? given : "16";
   if (const size_t n = step.find(" fp32"); n != std::string::npos) step.resize(n), d.fp32 = true;
-  if (const size_t n = step.find(" cut"); n != std::string::npos) step.resize(n), d.constants = 8192;
+  if (const size_t n = step.find(" registers"); n != std::string::npos) step.resize(n), d.constant_registers = true;
   d.M = step == "64" ? 64 : step.compare(0, 2, "8x") == 0 ? 8 : 16;
   d.N = step == "8x8" ? 8 : step == "8x16" ? 16 : d.M;
   d.lanes = d.M == 64 ? 64 : d.M == 16 ? 32 : d.N;
   d.fp32_sums = step != "64";
-  d.plain = step == "plain";
+  d.plain = step == "plain", d.addresses = !d.constant_registers, d.constant_registers |= d.lane_is_row();
   d.busy = 40;  // the small pictures of the tests then have layers of every cut
   return d;
 }
@@ -228,9 +228,9 @@ std::string missing(const Device& d, const Features& have, const std::vector<VkQ
   return "";
 }
 
-// Which kernels it runs: those with matrix steps, if its driver has a step that they are written for, else those in plain arithmetic, which take 1.4 to 2 times
-// as long. Intel gets the latter unless RIFE_MATRIX is set in the environment: there are reports of drivers that hang with matrices, and nobody has run ours
-// there
+// Which kernels it runs: those with matrix steps, if its driver has a step that they are written for, else those in plain arithmetic, which take up
+// to 1.3 times as long. Intel gets the latter unless RIFE_MATRIX is set in the environment: there are reports of drivers that hang with matrices, and nobody
+// has run ours there
 Device describe(VkInstance instance_, VkPhysicalDevice p) {
   INSTANCE(GetPhysicalDeviceProperties2);
   VkPhysicalDeviceVulkan13Properties p13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES};
@@ -265,12 +265,13 @@ Device describe(VkInstance instance_, VkPhysicalDevice p) {
                   !s.saturatingAccumulation;
   if (!choose_matrix(usable, intel, d) || d.lanes < least || d.lanes > most) d = Device(), d.plain = true, d.M = d.N = 16, d.lanes = 32;
   if (!intel) d.pixel_lanes = std::min(64, most);
+  d.constant_registers = prop.properties.vendorID == 0x5143;
+  d.addresses = prop.properties.vendorID == 0x10de;
 #endif
   if (const uint32_t n = amd.shaderEngineCount * amd.shaderArraysPerEngineCount * amd.computeUnitsPerShaderArray * amd.simdPerComputeUnit)
     d.busy = static_cast<int>(6 * n);
   if (nv.shaderSMCount) d.busy = static_cast<int>(5 * nv.shaderSMCount);
   d.fp32 = prop.properties.vendorID == 0x10de;
-  if (prop.properties.vendorID == 0x5143) d.constants = 8192;
   d.name = prop.properties.deviceName;
   d.tick_ns = prop.properties.limits.timestampPeriod, d.group_memory = prop.properties.limits.maxComputeSharedMemorySize;
   d.cubic = d.matrix && has("VK_EXT_filter_cubic");
@@ -429,6 +430,7 @@ void Vulkan::create_device() {
     NEEDED_FOR_MATRICES(X)
   }
 #undef X
+  f12.bufferDeviceAddress = d.addresses;
   if (have.f12.shaderInt8 && have.f12.storageBuffer8BitAccess) f12.shaderInt8 = f12.storageBuffer8BitAccess = VK_TRUE, d.bytes = true;  // for models in 8 bit
   VkPhysicalDeviceCooperativeMatrixFeaturesKHR fm = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR, nullptr, VK_TRUE, VK_FALSE};
   VkPhysicalDeviceTileMemoryHeapFeaturesQCOM ft = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TILE_MEMORY_HEAP_FEATURES_QCOM, nullptr, VK_TRUE};
@@ -547,7 +549,8 @@ int Vulkan::memory_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPrope
 }
 
 VkDeviceMemory Vulkan::allocate(size_t size, uint32_t type) {
-  const VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, size, type};
+  const VkMemoryAllocateFlagsInfo flags = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO, nullptr, VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT, 0};
+  const VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, d.addresses ? &flags : nullptr, size, type};
   VkDeviceMemory m = VK_NULL_HANDLE;
   check(AllocateMemory(dev, &ai, nullptr, &m), std::to_string(size >> 20) + " MB of memory");
   memory_.push_back(m);
@@ -584,12 +587,15 @@ Buf Vulkan::buffer(size_t size, bool host) {
   constexpr VkBufferUsageFlags kCopies = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
   Buf b;
   b.size = (size + 255) & ~size_t{255};
-  b.b = make_buffer(b.size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | kCopies);
+  const VkBufferUsageFlags pointers = d.addresses ? VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT : 0;
+  b.b = make_buffer(b.size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | pointers | kCopies);
   VkMemoryRequirements r;
   GetBufferMemoryRequirements(dev, b.b, &r);
   if (!host) {
     const Place p = on_gpu(r);
     check(BindBufferMemory(dev, b.b, p.memory, p.at), "buffer");
+    const VkBufferDeviceAddressInfo ai = {VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, nullptr, b.b};
+    if (d.addresses) b.address = GetBufferDeviceAddress(dev, &ai);
     const VkCommandBuffer c = setup();
     CmdFillBuffer(c, b.b, 0, VK_WHOLE_SIZE, 0);
     barrier(c);

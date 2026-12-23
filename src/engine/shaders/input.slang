@@ -77,12 +77,12 @@ void main(uint3 id : SV_DispatchThreadID) {
 #else
   o[out0] = pack8(half4(float4(lum, f0.xy) * 0.25), half4(float4(f0.zw, f1.xy) * 0.25));
 #if NLEV == 0
-  o[out0 + 1] = pack8(half4(float4(f1.zw * 0.25, a.tstep, 0)), half4(0));
+  o[out0 + a.next / 8] = pack8(half4(float4(f1.zw * 0.25, a.tstep, 0)), half4(0));
 #else
   const float2 v = corner / a.sj[NLEV - 1];
   const float4 p = bilinear(g0, v), q = bilinear(g1, v);
   const int out1 = out * (a.ps1 / 8) + a.cs / 8;
-  o[out0 + 1] = pack8(half4(float4(f1.zw * 0.25, a.tstep, bilinear(mask_map, v).x)), half4(p));
+  o[out0 + a.next / 8] = pack8(half4(float4(f1.zw * 0.25, a.tstep, bilinear(mask_map, v).x)), half4(p));
   o[out1] = pack8(half4(q), half4(fc * (0.25 / float(a.s))));
   if (a.ps1 != 8) o[out1 + 1] = uint4(0);
 #endif

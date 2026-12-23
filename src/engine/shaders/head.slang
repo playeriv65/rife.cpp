@@ -138,8 +138,9 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV
 #ifdef EIGHT
   o[out] = uint4(codes(v[0]), codes(v[1]), codes(v[2]), 0);
 #else
-  o[2 * out] = pack8(v[0], v[1]);
-  o[2 * out + 1] = pack8(v[2], half4(0));
+  const int at_out = a.next == 8 ? 2 * out : out;  // chunks of 16 channels, or of 8 (plain.slang)
+  o[at_out] = pack8(v[0], v[1]);
+  o[at_out + a.next / 8] = pack8(v[2], half4(0));
 #endif
 #elif defined(ROWS)
   const int out = (c.y * a.opitch + c.x) * 2;

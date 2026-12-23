@@ -69,10 +69,14 @@ Tried without gain: sleeping instead of waiting for the DSP with a stopped core 
 
 ## An Adreno without matrix instructions
 
-Adreno 732 (Snapdragon 7+ Gen 3), driver 762.36, measured on a Xiaomi Pad 7 on 2026-12-23. It has no `VK_KHR_cooperative_matrix`, so `plain.slang` and `planes.slang` compute the convolutions.
+Adreno 732 (Snapdragon 7+ Gen 3), driver 762.36, measured on a Xiaomi Pad 7 on 2026-12-23. It has no `VK_KHR_cooperative_matrix`, so `plain.slang` computes the
+convolutions of blocks 0 to 3, `planes.slang` the others. The numbers here are of the kernels before `plain.slang` was written anew; nobody has run the new ones on this GPU. An Adreno 840 without its matrix
+instructions went from 12.5 to 5.5 ms at 720 lines and block 3.
 
 - The kernels with more than 8 KB of filter in a uniform buffer wrote nothing there, without an error: the ResConvs of block 4, whose picture was wrong (34.5 dB), and with fp32 filters also the
-  encoder's. A layer now takes two launches where its filter is larger; block 4 has 57.5 dB. A small kernel that reads 16 KB computes rightly, so the size alone is not the cause.
+  encoder's. So these layers take launches of 8 or 16 output channels, as with matrix instructions. A small kernel that reads 16 KB computes rightly, so the size alone is not the cause.
+- Two things that an Adreno 840 computes wrongly and NVIDIA, AMD and lavapipe rightly: arguments (push constants) indexed with a number that differs between the lanes of a wave, which Vulkan does not allow;
+  and an array in group memory whose length is computed from specialization constants, for which the driver reserves too little. Its length has to be a constant of its own.
 - **fp16 is the slow arithmetic**: `fma` on fp16 reaches 0.31 TFLOPS, on fp32 1.45. An Adreno 840 has it the other way round, 7.2 and 3.7. The ResConvs run at 0.24 TFLOPS and the encoder at 0.23, close to
   that limit.
 
@@ -81,7 +85,7 @@ What was tried for the ResConvs, 1080p with 480 lines, block 3, ms per new frame
 
 | maps, filters | lane | block 0 | block 1 | block 2 | block 3 | whole frame |
 |---|---|---:|---:|---:|---:|---:|
-| today: buffers, 8 bytes at a time | 4 to 32 x 1 | 2.5 | 2.6 | 5.2 | 5.1 | 28.7 |
+| before: buffers, 8 bytes at a time | 4 to 32 x 1 | 2.5 | 2.6 | 5.2 | 5.1 | 28.7 |
 | buffers | 4 x 1 | 1.98 | 2.02 | 3.84 | 6.12 | 26.7 |
 | | 8 x 1 | 4.03 | 3.13 | 3.97 | 6.50 | 30.4 |
 | | 8 x 2 | 3.75 | 2.87 | 3.09 | 4.52 | 26.5 |
@@ -95,5 +99,5 @@ What was tried for the ResConvs, 1080p with 480 lines, block 3, ms per new frame
 | buffers, 8 bytes at a time | 8 x 2 | 3.63 | 2.72 | 2.96 | 4.34 | 26.6 |
 | filters in constant registers, a layer in many launches | 8 x 1 | 37.4 | 21.5 | 10.9 | 9.0 | 96.7 |
 
-None of these is in the engine yet. Next: multiply and add apart instead of `fma`, which may be what the driver has to imitate in fp16, and sums in fp32. On an Adreno 840 without its matrix instructions
+The engine has 8 x 4 from buffers now, with the sums split over several lanes, which none of these had. Next: multiply and add apart instead of `fma`, which may be what the driver has to imitate in fp16, and sums in fp32. On an Adreno 840 without its matrix instructions
 the first changes nothing, and the second takes 5% longer.

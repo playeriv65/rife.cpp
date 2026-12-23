@@ -25,7 +25,9 @@ struct Filter { Quad f[9][CI][CO]; BIAS(CO); };  // [tap][input group][output gr
 #endif
 BIND(0) Packed x;
 #endif
-#if KIND == ENC3 || KIND == FEATURES
+#ifdef CONV_MAP
+BIND(1) RWStructuredBuffer<uint4> o;
+#elif KIND == ENC3 || KIND == FEATURES
 BIND(1) [format("rgba16f")] WTexture2D<float4> o;
 #else
 BIND(1) [format("rgba32ui")] WTexture2D<uint4> o;
@@ -43,7 +45,11 @@ void main(uint3 id : SV_DispatchThreadID) {
     const Sum4 v = Sum4(texel_or_zero(x, 2 * c + int2(t % 3, t / 3) - 1));
     UNROLL for (int j = 0; j < 4; ++j) s[j] = fma(v, column(k.f[t], j), s[j]);
   }
+#ifdef CONV_MAP  // of plain.slang: the pixels of 8 channels, then those of the others
+  UNROLL for (int j = 0; j < 2; ++j) o[a.obase + c.y * a.opitch + c.x + j * a.next] = pack8(half4(lrelu(s[2 * j])), half4(lrelu(s[2 * j + 1])));
+#else
   UNROLL for (int j = 0; j < 2; ++j) o.Store(uint2(j * a.opitch + c.x + 1, c.y + 1), pack8(half4(lrelu(s[2 * j])), half4(lrelu(s[2 * j + 1]))));
+#endif
 #elif KIND == ENC3
   Sum4 s[4] = {BIAS_AT(0), BIAS_AT(0), BIAS_AT(0), BIAS_AT(0)};
   UNROLL for (int t = 0; t < 9; ++t) {

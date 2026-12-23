@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <numeric>
 
@@ -259,7 +261,7 @@ Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture
     s.luma = vk.images(W, H, {luma}, &s.luma_memory)[0];
     s.features = vk.images(W / model.feature_stride, H / model.feature_stride, {feature}, &s.features_memory)[0];
   }
-  if (!vk.d.fused_encoder())
+  if (vk.d.constant_registers)
     for (PlaneMap& m : half) m = plane_map(H / 2, W / 2, 2);
   for (size_t k = 0; k < scales.size(); ++k) {
     const int hk = H / scales[k], wk = W / scales[k];
@@ -268,7 +270,7 @@ Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture
       flow[k] = m[0], g[k][0] = m[1], g[k][1] = m[2], mask[k] = m[3];
       continue;
     }
-    if (vk.d.whole_pixels())
+    if (vk.d.constant_registers)
       for (PlaneMap& m : quarter) m = plane_map(H / 4, W / 4, 3);
     const int grid = model.blocks[k].output_grid();
     const std::vector<Img> m = vk.images(W / grid, H / grid, {{f4, 8}, {f1, 2}}, &level[k]);
@@ -375,7 +377,7 @@ Layer PackedWeights::layer(const std::string& name) const {
   return Layer(model, name, model.blocks[std::stoi(name.substr(6))].scale == 1 ? 5 : 13);
 }
 Bind PackedWeights::constants(const std::string& name, const std::string& part, const std::function<std::vector<float>(const Layer&)>& make) {
-  if (vk_.d.lane_is_row() || vk_.d.fp32) return Bind::uniform(get<float>(name + part, [&] { return make(layer(name)); }));
+  if (vk_.d.constant_registers || vk_.d.fp32) return Bind::uniform(get<float>(name + part, [&] { return make(layer(name)); }));
   return Bind::uniform(get<uint16_t>(name + part, [&] {
     std::vector<uint16_t> v = halves(make(layer(name)));
     v.resize(static_cast<size_t>(tiles(static_cast<int>(v.size()), 8)) * 8);
@@ -412,8 +414,11 @@ Network::ConvMap Network::shape(int hh, int ww, int channels, int margin, bool p
   m.plane = ::tiles(hh * m.pitch + 2 * m.base + 2 * M, 64) * 64;  // the last matrix load may start anywhere before the last pixel
   const int planes = parity ? 4 : m.copies ? 3 : 1;
   // a lane that holds a whole pixel writes its channels in one piece; else the 16 x 16 values of a step lie together
-  m.ps = vk.d.whole_pixels() ? channels : 16, m.cs = vk.d.whole_pixels() ? 16 : m.plane * planes * 16;
-  m.ps1 = vk.d.whole_pixels() ? channels : channels == 24 ? 8 : 16;
+  m.ps = vk.d.lane_is_row() ? channels : 16, m.cs = vk.d.lane_is_row() ? 16 : m.plane * planes * 16;
+  m.ps1 = vk.d.lane_is_row() ? channels : channels == 24 ? 8 : 16;
+  if (vk.d.plain) {  // chunks of 8 channels, what a load of 16 bytes holds
+    m.channels = ::tiles(channels, 8) * 8, m.ps = m.ps1 = 8, m.next = m.plane * planes * 8, m.cs = 2 * m.next;
+  }
   m.bytes = static_cast<size_t>(m.plane) * planes * m.channels * size, m.on_chip = chip;
   return m;
 }
@@ -433,20 +438,13 @@ const Network::ConvMap& Network::map(const std::string& n, int hh, int ww, int c
 
 // One 3x3 layer of planes.slang: on Adreno, whose constant registers hold a part of the filter, launches of parts[i] output channels
 void Network::plane_conv(Program& p, const std::string& kernel, const std::string& role, const std::string& name, const PlaneMap& in, const PlaneMap& out,
-                         std::vector<int> parts, int strip) {
-  if (!vk.d.lane_is_row()) {  // in one launch, or in two if the driver cannot take the filter whole
-    const Layer l = weights.layer(name);
-    const int all = std::accumulate(parts.begin(), parts.end(), 0);
-    parts = {all}, strip = out.h;
-    if (static_cast<size_t>(l.k) * l.taps * all * 2 > vk.d.constants) parts = {16, all - 16};
-  }
+                         const std::vector<int>& parts, int strip) {
   strips(p, out.h, strip, static_cast<int>(parts.size()), [&](int l, int y, int rows) {
     int first = 0;
     for (int i = 0; i < l; ++i) first += parts[i];
     const PlaneArgs a = {out.h, out.w, y, in.pitch, out.pitch, first / 8};
     const Bind f = weights.constants(name, "." + std::to_string(first), [&](const Layer& x) { return uniform(x, ::rows(first, parts[l])); });
-    return vk.launch(kernel + "_" + std::to_string(parts[l]) + arithmetic(), role, {tex(in.im, Vulkan::NEAREST), out.im, f}, a, groups(out.w, 16),
-                     groups(rows, 8));
+    return vk.launch(kernel + "_" + std::to_string(parts[l]), role, {tex(in.im, Vulkan::NEAREST), out.im, f}, a, groups(out.w, 16), groups(rows, 8));
   });
 }
 
@@ -487,40 +485,64 @@ void Network::features(Program& p, int slot) {
                           groups(H / 2, kEncoderTileH)));
     return;
   }
+  if (!vk.d.constant_registers) {
+    const ConvMap* m[2] = {&map("encoder a", H / 2, W / 2, 16, 1, false, nullptr), &map("encoder b", H / 2, W / 2, 16, 1, false, nullptr)};
+    const PlaneArgs a = {H / 2, W / 2, 0, 0, m[0]->pitch, 0, m[0]->base, m[0]->next / 8};
+    const Bind first = weights.constants("encoder.0", "", [](const Layer& x) { return uniform(x, rows(0, 16)); });
+    p.push_back(vk.launch("enc0_conv" + arithmetic(), "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), m[0]->buf, first}, a, groups(W / 2, 16),
+                          groups(H / 2, 8)));
+    for (int i = 0; i < 2; ++i) conv(p, "lrelu", "encoder", "encoder." + std::to_string(i + 1), *m[i], m[1 - i], rows(0, 16), taps(*m[i], 1));
+    conv(p, "features", "encoder", "encoder.3", *m[0], nullptr, rows(0, stride == 1 ? 16 : 4), stride == 1 ? parity_taps(*m[0]) : taps(*m[0], 1), slot);
+    return;
+  }
   const PlaneArgs a = {H / 2, W / 2, 0, half[0].pitch, half[0].pitch, 0};
   const uint32_t gx = groups(W / 2, 16), gy = groups(H / 2, 8);
   const Bind first = weights.constants("encoder.0", "", [](const Layer& x) { return uniform(x, rows(0, 16)); });
-  p.push_back(vk.launch("enc0" + arithmetic(), "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), half[0].im, first}, a, gx, gy));
+  p.push_back(vk.launch("enc0", "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), half[0].im, first}, a, gx, gy));
   for (int i = 0; i < 2; ++i) plane_conv(p, "enc_conv", "encoder", "encoder." + std::to_string(i + 1), half[i], half[1 - i], {8, 8}, STRIP_ENC);
   const Bind last = weights.constants("encoder.3", "", [&](const Layer& x) { return stride == 1 ? uniform_transposed(x) : uniform(x, rows(0, 4)); });
-  p.push_back(
-      vk.launch((stride == 1 ? "enc3" : "enc3_half") + arithmetic(), "encoder", {tex(half[0].im, Vulkan::NEAREST), slots[slot].features, last}, a, gx, gy));
+  p.push_back(vk.launch(stride == 1 ? "enc3" : "enc3_half", "encoder", {tex(half[0].im, Vulkan::NEAREST), slots[slot].features, last}, a, gx, gy));
 }
 
 // A layer without matrix steps (plain.slang)
 void Network::plain(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
                     ConvArgs a, int k) {
-  // As many output channels per lane as leave enough waves for the whole GPU
-  int CO = 16;
-  const auto given = tilings.find(role);
-  if (out && given != tilings.end())
-    CO = given->second.first;
-  else if (out)
-    for (CO = 32; CO > 4 && in.tiles(64) * ::tiles(a.cout, CO) < vk.d.busy;) CO /= 2;
-  const std::string part = std::to_string(CO);
-  const Buf& f = weights.get<uint16_t>(name + ".w" + part, [&] { return plain_filter(weights.layer(name), r, CO); });
-  const Buf& b = weights.get<float>(name + ".b" + part, [&] { return biases(weights.layer(name), r, CO); });
+  const int CO = mode == "features" ? 4 : 8;
+  constexpr int kRows = 4;  // P in plain.slang
+  a.chunks = in.channels / 8, a.cs = in.next / 8;
+  const auto off = [&a](int i) { return a.off[i / 4][i % 4]; };
+  a.off[0] = a.taps == 9 ? kernel_arguments::int4{off(3), off(5), off(1), off(7)} : kernel_arguments::int4{off(2), off(13), off(1), off(14)};
+  // Lanes share a sum, so that none has more than about 9 steps in a row, each of which waits for the one before, and small layers get more lanes still. Where
+  // the taps are neighbours and the map keeps the whole GPU busy, a lane walks the filter alone: the pixels of a column share what they load
+  const int steps = a.taps * a.chunks, tiles = ::tiles(a.cout, CO), lanes = ::tiles(a.h, kRows) * a.w * tiles, enough = vk.d.busy * 64;
+  const bool dense = a.taps == 9 && a.off[0][0] == -1 && a.off[0][1] == 1 && a.off[0][2] == -a.pitch && a.off[0][3] == a.pitch;
+  int parts = 1;
+  while (!(dense && lanes >= enough) && parts < 32 && (steps >= parts * 12 || lanes * parts * 5 < enough * 2)) parts *= 2;
+  int across = parts == 1 ? 32 : a.w <= 16 ? a.w : 8, outs = 1;
+  if (const auto given = tilings.find(role); given != tilings.end()) across = given->second.first, parts = given->second.second;
+  while (parts > 1 && static_cast<size_t>(across) * parts * kRows * CO * 2 > vk.d.group_memory) parts /= 2;
+  // Tiles of outputs that read the same pixels. AMD's waves load a filter once for all lanes, if the group has only one tile and the lanes do not share it
+  for (int i = 2; (parts > 1 || vk.d.addresses) && across * parts * i <= 128; ++i)
+    if (tiles % i == 0) outs = i;
+  const Buf& f = weights.get<uint16_t>(name + ".w" + std::to_string(r.size()), [&] { return plain_filter(weights.layer(name), r, CO); });
+  const Buf& b = weights.get<float>(name + ".b" + std::to_string(r.size()), [&] { return biases(weights.layer(name), r, CO); });
+  a.x_at = in.buf.address, a.f_at = f.address;
   std::vector<Bind> binds = {in.buf, f, b};
   if (out) {
-    a.obase = out->base, a.opitch = out->pitch, a.oplane = out->parity ? out->plane : 0, a.ops = out->ps, a.ocs = out->cs;
+    a.obase = out->base, a.opitch = out->pitch, a.oplane = out->parity ? out->plane : 0, a.ocs = out->next / 8;
     binds.emplace_back(out->buf);
+  } else if (mode == "features") {
+    a.level_pitch[0] = half_at(slots[k].features.pitch);
+    for (int i = 0; i < 3; ++i) binds.emplace_back(slots[k].features_memory);
   } else {
     const Img* to[] = {&flow[k], &g[k][0], &g[k][1]};
     for (int i = 0; i < 3; ++i) a.level_at[i] = half_at(to[i]->at);
     a.level_pitch[0] = half_at(flow[k].pitch), a.level_pitch[1] = half_at(mask[k].pitch);
-    binds.emplace_back(level[k]), binds.push_back(Bind::part(level[k], mask[k].at));
+    binds.emplace_back(level[k]), binds.emplace_back(level[k]), binds.push_back(Bind::part(level[k], mask[k].at));
   }
-  p.push_back(vk.launch(Kernel("plain_" + mode + "_" + part, {a.chunks}), role, binds, a, in.tiles(64), ::tiles(a.cout, CO)));
+  p.push_back(vk.launch(Kernel("plain_" + mode + (in.buf.address ? "_pointers" : ""), {a.chunks, across * parts * outs, across, parts, outs, dense && parts == 1,
+                                                                                    parts == 1 ? 1 : across * parts * outs * kRows * CO / 4}),
+                        role, binds, a, ::tiles(a.w, across), ::tiles(a.h, kRows), tiles / outs));
 }
 
 // One layer. rows: the output channels in the order of the kernel. out: nullptr for a `last`, which writes the maps of block k
@@ -530,8 +552,8 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
   ConvArgs a = {};
   for (size_t i = 0; i < off.size(); ++i) a.off[i / 4][static_cast<int>(i % 4)] = off[i];
   a.h = in.h, a.w = in.w, a.pitch = in.pitch, a.inv_pitch = 1.f / static_cast<float>(in.pitch), a.base = in.base, a.ps = in.ps, a.cs = in.cs, a.ps1 = in.ps1;
-  a.cout = static_cast<int>(r.size()), a.taps = out || mode == "cell" ? 9 : 4, a.chunks = in.channels / 16 + (in.rest.b ? 1 : 0), a.mtiles = in.tiles(d.M),
-  a.ntiles = ::tiles(a.cout, d.N);
+  a.cout = static_cast<int>(r.size()), a.taps = static_cast<int>(off.size()) == 9 ? 9 : 4, a.chunks = in.channels / 16 + (in.rest.b ? 1 : 0),
+  a.mtiles = in.tiles(d.M), a.ntiles = ::tiles(a.cout, d.N);
   const int steps = a.taps * a.chunks, waves = a.mtiles * a.ntiles;
   a.parts = d.lane_is_row() ? std::min(steps, (WAVES + waves - 1) / waves) : 1;
   if (d.plain) return plain(p, mode, role, name, in, out, r, a, k);
@@ -595,7 +617,7 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
 void Network::input(Program& p, int k, int slot0, int slot1, const ConvMap& cat) {
   const Slot &s0 = slots[slot0], &s1 = slots[slot1];
   const int s = scales[k], hk = H / s, wk = W / s;
-  InputArgs a = {{}, s, hk, wk, cat.pitch, cat.plane, cat.base, cat.ps, cat.cs, cat.ps1, 0};
+  InputArgs a = {{}, s, hk, wk, cat.pitch, cat.plane, cat.base, cat.ps, cat.cs, cat.ps1, cat.next, 0};
   std::vector<Bind> binds = {tex(s0.luma), tex(s1.luma), tex(s0.features), tex(s1.features), eight() ? cat.rest : cat.buf};
   if (k)
     for (const Img* i : {&mask[k - 1], &g[k - 1][0], &g[k - 1][1]}) binds.push_back(tex(*i));
@@ -607,9 +629,10 @@ void Network::input(Program& p, int k, int slot0, int slot1, const ConvMap& cat)
 }
 
 // Input and entry.0 of the full-resolution block, or `count` rows of its output from y0. pitch, plane, base: HeadArgs
-void Network::head(Program& p, int k, int slot0, int slot1, const std::string& kernel, const Bind& out, int pitch, int plane, int base, int y0, int count) {
+void Network::head(Program& p, int k, int slot0, int slot1, const std::string& kernel, const Bind& out, int pitch, int plane, int base, int y0, int count,
+                   int next) {
   const Slot &s0 = slots[slot0], &s1 = slots[slot1];
-  HeadArgs a = {{}, H / 2, W / 2, pitch, 0, plane, base, y0};
+  HeadArgs a = {{}, H / 2, W / 2, pitch, 0, plane, base, next, y0};
   const Bind filter = weights.constants(at(k) + "entry.0", "", [&](const Layer& l) {
     std::vector<float> f;
     uniform_filter(f, l, rows(0, 12));
@@ -636,9 +659,9 @@ void Network::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {
     bool parity;
     int size;
   } const wanted[] = {{at(k) + "cat", hk, wk,
-                       !k || eight()         ? 16
-                       : vk.d.whole_pixels() ? 32
-                                             : 24,
+                       !k || eight()        ? 16
+                       : vk.d.lane_is_row() ? 32
+                                            : 24,
                        1, true, eight() ? 1 : 2},
                       {at(k) + "mid", hk / 2, wk / 2, mid, 1, true, 2},
                       {at(k) + "x", hk / 4, wk / 4, c, margin, false, layers},
@@ -656,7 +679,7 @@ void Network::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {
   const ConvMap &cat = *made[0], &m = *made[1], *const x[2] = {made[2], made[3]}, &end = count == 5 ? *made[4] : *x[n & 1];
   for (const ConvMap* i : {&cat, &m, x[0], x[1]})
     if (i->on_chip) {
-      const MarginArgs a = {i->h, i->w, i->pitch, i->base, i->plane, i->parity ? 4 : 1, i->channels};
+      const MarginArgs a = {i->h, i->w, i->pitch, i->base, i->plane, i->parity ? 4 : 1, i->channels, i->ps, i->next};
       p.push_back(vk.launch("margins", block(k, "margins"), {i->buf}, a, groups(a.plane * a.planes, 256)));
       p.back().parallel = i != x[1];
     }
@@ -667,12 +690,12 @@ void Network::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {
     conv(p, "res", block(k, "resconv"), at(k) + "res." + std::to_string(j), *x[j & 1], j + 1 == n ? &end : x[~j & 1], rows(0, c), taps(*x[0], b.dilations[j]),
          k, j + 1 < n ? b.dilations[j + 1] : 1);
   }
-  const bool flow_only = last && !vk.d.whole_pixels();
+  const bool flow_only = last && !vk.d.lane_is_row();
   conv(p, flow_only ? "flow" : "last", block(k, "last"), at(k) + "last", end, nullptr, flow_only ? flow_rows(13) : level_rows(), parity_taps(*x[0]), k);
 }
 
 void Network::full_resolution_block(Program& p, int k, int slot0, int slot1) {
-  if (!vk.d.whole_pixels()) return full_resolution_matrix(p, k, slot0, slot1);
+  if (!vk.d.constant_registers) return full_resolution_matrix(p, k, slot0, slot1);
   const PlaneMap &m = half[0], *x = quarter;
   const Block& b = weights.model.blocks[k];
   head(p, k, slot0, slot1, b.image_stem ? "b4_stem" : "b4_head", m.im, m.pitch, 0, 0);
@@ -683,20 +706,20 @@ void Network::full_resolution_block(Program& p, int k, int slot0, int slot1) {
   const bool cell = b.output_stride == 4;  // one place of the output per place of the map, not 4 x 4 in four launches
   for (int par = 0; par < (cell ? 1 : 4); ++par) {
     const Bind f = weights.constants(at(k) + "last", std::to_string(par), [&](const Layer& l) { return uniform(l, cell ? cell_rows() : frame_rows(par)); });
-    p.push_back(vk.launch((cell ? "b4_last_cell" : "b4_last") + arithmetic(), block(k, "last"), {tex(last.im, Vulkan::NEAREST), f, flow[k], mask[k]},
+    p.push_back(vk.launch(cell ? "b4_last_cell" : "b4_last", block(k, "last"), {tex(last.im, Vulkan::NEAREST), f, flow[k], mask[k]},
                           LastArgs{H / 4, W / 4, last.pitch, par}, groups(W / 4, 16), groups(H / 4, 8)));
     p.back().parallel = !cell && par < 3;
   }
 }
 
-// The same on 16-wide matrix steps: maps of 24 channels, and flow and mask per frame pixel in images
+// The same on 16-wide matrix steps and in plain arithmetic: maps of 24 channels, and flow and mask per frame pixel in images
 void Network::full_resolution_matrix(Program& p, int k, int slot0, int slot1) {
   const Block& b = weights.model.blocks[k];
   const int hk = H / 4, wk = W / 4, n = static_cast<int>(b.dilations.size()), size = eight() ? 1 : 2;
   const auto quarter_map = [&](const char* name, int bytes) { return &map(at(k) + name, hk, wk, 24, 1, false, nullptr, bytes); };
   const ConvMap &m = map(at(k) + "mid", H / 2, W / 2, 16, 1, true, nullptr, size), *x[2] = {quarter_map("x", size), quarter_map("y", size)},
                 &end = eight() && n ? *quarter_map("z", 2) : *x[n & 1];  // what `last` reads has 16 bits
-  head(p, k, slot0, slot1, b.image_stem ? "b4_stem_conv" : eight() ? "b4_head8_conv" : "b4_head_conv", m.buf, m.pitch, m.plane, m.base);
+  head(p, k, slot0, slot1, b.image_stem ? "b4_stem_conv" : eight() ? "b4_head8_conv" : "b4_head_conv", m.buf, m.pitch, m.plane, m.base, 0, 0, m.next);
   conv(p, "lrelu", block(k, "entry.1"), at(k) + "entry.1", m, x[0], rows(0, 24), stride2(m));
   const std::vector<int> taps3 = taps(*x[0], 1);
   for (int j = 0; j < n; ++j)
@@ -792,7 +815,7 @@ void Network::output(Program& p, int last, int slot0, int slot1, Shown shown) {
     whole.back().first.time_at = offsetof(OutputArgs, flow) + offsetof(FlowArgs, t);
   }
   constexpr int kRows = 64;
-  const int all = frames.plane[0].size.h, step = vk.d.lane_is_row() ? all + 1 : kRows;
+  const int all = frames.plane[0].size.h, step = vk.d.constant_registers ? all + 1 : kRows;
   for (int y = 0; y < all; y += step)
     for (const auto& [launch, plane] : whole) {
       const int y0 = y >> plane->sub_y;

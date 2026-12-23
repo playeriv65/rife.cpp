@@ -10,5 +10,5 @@ void main(uint3 id : SV_DispatchThreadID) {
   if (i >= cells) return;
   const int p = i % a.plane - a.base, y = p / a.pitch, x = p - y * a.pitch;
   if (p >= 0 && y < a.h && x < a.w) return;
-  [loop] for (int c = 0; c < a.channels / 8; ++c) o[i * (a.channels / 8) + c] = uint4(0);
+  [loop] for (int c = 0; c < a.channels / 8; ++c) o[(i * a.ps + c * a.next) / 8] = uint4(0);
 }

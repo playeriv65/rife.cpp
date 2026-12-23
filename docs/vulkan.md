@@ -16,7 +16,8 @@
   in the median.
 - Launches are prepared once per slot, pair of slots and exit. A new time changes 4 bytes of the arguments.
 - Needed: Vulkan 1.3, fp16 in arithmetic and storage buffers, scalar block layout, extended formats of storage images. Used where the driver has them: `VK_KHR_cooperative_matrix` with a fp16 step of
-  16 x 16 x 16 or 64 x 64 x 16, the cubic filter and the on-chip memory of Qualcomm. Without the matrix step, and on Intel, `plain.slang` and `planes.slang` compute the convolutions.
+  16 x 16 x 16 or 64 x 64 x 16, the cubic filter and the on-chip memory of Qualcomm. Without the matrix step, and on Intel, `plain.slang` computes the convolutions. On Adreno, with
+  it or without, the encoder and the full-resolution block are in `planes.slang`.
 - Intel's matrix steps (8 x 8 x 16 on Arc A, 8 x 16 x 16 on Xe2 and Xe3) have kernels too, tested in emulation only. `RIFE_MATRIX=1` in the environment turns them on.
 
 # Measured
@@ -144,6 +145,31 @@ for the 780M's cache.
 | all lines, block 4 | 503 -> 348 | 3.19 (3.24) -> 2.50 (2.57) | | 18.2 (18.8) -> 14.4 (14.9) | |
 
 With 4 instead of 8 ResConvs in block 4, 720 lines take 1.19 ms on the Quadro and 6.4 on the 780M (157 MB), all lines 2.07 and 11.8 (294 MB).
+
+## Without a matrix unit
+
+Older NVIDIA and AMD GPUs, Intel, later browsers and Metal: `plain.slang`. Tesla V100 (Volta, 2017, driver 580.196.11), 1080p, `bench --levels` with the half-size features of above, 1200 frames per level, ms:
+
+| one new frame | before | mean | P90 | P95 | P99 | max | memory | arithmetic |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 360 lines, block 3 | 3.84 | 0.90 | 0.91 | 0.91 | 0.92 | 0.92 | | |
+| 480 lines, block 3 | 4.06 | 1.00 | 1.00 | 1.01 | 1.01 | 1.04 | 9% | 18% |
+| 720 lines, block 3 | 4.71 | 1.19 | 1.21 | 1.21 | 1.22 | 1.22 | 10% | 32% |
+| 720 lines, block 4 | 5.55 | 1.65 | 1.70 | 1.70 | 1.71 | 1.72 | 10% | 46% |
+| all lines, block 4 | 8.50 | 2.74 | 2.80 | 2.80 | 2.81 | 2.82 | 15% | 63% |
+
+Shares: of 900 GB/s and of the 28.3 TFLOPS that its 80 processors have in fp16. With its matrix steps left out (`bench --plain`), 720 lines, block 3 / 4: Radeon 780M 6.4 / 8.7 -> 5.9 / 8.4 (with them 4.5 / 7.4),
+Adreno 840 12.5 / 14.5 -> 5.5 / 7.6 (4.2 / 6.2), NVIDIA A40 2.48 / 3.05 -> 0.94 / 1.32
+(0.88 / 1.26).
+
+- **What was slow.** A lane computed all outputs of one pixel: block 0 had 60 lanes for a GPU that holds 160,000, each with 108 loads one after the other, and every value of a filter was loaded for a single
+  multiply-add. Now a lane computes 4 pixels times 8 channels, so a value of the map serves 8 sums and one of the filter 4 (the register tiles of [CLBlast](https://github.com/CNugteren/CLBlast)'s matrix
+  product); up to 32 lanes share a sum and add up in group memory; and a load takes 16 bytes. The ResConvs of block 0 take 135 instead of 1140 us at 720 lines, those of block 3 180 instead of 811.
+- **Pointers.** NVIDIA's driver checks the bounds of a bound buffer in the code of the kernel, ten instructions per load. Through buffer addresses there are none: 8% of a frame. On AMD and Adreno pointers are
+  the slower way.
+- **How near it is.** Block 4 multiplies at 27 of 28.3 TFLOPS. The ResConvs of block 0 need 17 us each and would need 2 for the arithmetic: a launch with its barrier takes 1.6, the rest is waiting for loads and
+  for the sums of others. Small kernels in CUDA on the same card end at 10. Reading the filter of the next layer ahead saves 2.5% of a frame, which is not in.
+- **GPUs that have no fp16 arithmetic** (GeForce GTX 10 and older) are refused. Half-size values in memory and fp32 in the registers would run there; the arithmetic in the kernels has one type for both today.
 
 ## While other programs draw
 

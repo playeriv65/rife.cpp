@@ -228,6 +228,9 @@ def rates(path, mhz):
                 r['cache'] = d['read_gb_s'] * 1e9 * clock
             elif d.get('probe') == 'multiply-add':
                 r['mads'] = d['fp32_tflops'] * 1e12 / 2 * clock
+                r['steps'] = (
+                    d['fp16_tflops'] * 1e12 / 2 / 4096 * clock
+                )  # without matrix units; with them their own rate follows
             elif 'matrix steps' in d.get('probe', ''):
                 r['steps'] = d['on_registers_tflops'] * 1e12 / 2 / 4096 * clock
             elif d.get('format') == 'rgba16f' and 'bilinear' in d:
@@ -246,7 +249,10 @@ def measured(path):
             if 'device' in d:
                 head = d
             elif 'role' in d:
-                roles.setdefault(d['block'], {})[d['role'].split(',')[0]] = d
+                role, of_block = d['role'].split(',')[0], roles.setdefault(d['block'], {})
+                if role in of_block:  # another kernel of it
+                    d['us'] += of_block[role]['us']
+                of_block[role] = d
             elif d.get('frame') == 'new frame + output':
                 ms[d['block']] = d['gpu_ms'], d['mhz']
     return head, roles, ms

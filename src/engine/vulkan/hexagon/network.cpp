@@ -95,7 +95,7 @@ HexagonNetwork::HexagonNetwork(Vulkan& vulkan, Hexagon& unit, PackedWeights& w, 
     : Network(vulkan, w, f, picture, off), dsp(unit), events(new Events(vulkan)) {
   static_assert(SLOTS == Frames::kSlots && MAX_BLOCKS == kMaxBlocks, "dsp/net.h does not fit the engine");
   static_assert(sizeof(NetDesc) <= WORDS && kWordSeen + 4 <= SHARED_START, "the description runs into the words");
-  if (!vk.d.whole_pixels()) vk.refuse("the DSP works beside the kernels for pixels only");
+  if (!vk.d.constant_registers) vk.refuse("the DSP works beside the kernels for pixels only");
   const Model& model = weights.model;
   const Buf page = vk.shared_buffer(SHARED_START);
   d = reinterpret_cast<NetDesc*>(dsp.memory + page.at);

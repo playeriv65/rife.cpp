@@ -9,8 +9,8 @@
 //   features  RGBA16F image [H, W], or [H / 2, W / 2] with FEATURE_STRIDE 2: the Encoder's output
 //   level     three RGBA16F images [H / s, W / s] a block hands on: flow 0-3 in units of the block's pixels; features 0-3 and 4-7. And one R16F: mask. Of the
 //             full-resolution block only flow and mask, [H, W] or, if they come on the grid of its layers, [H / 4, W / 4]
-//   plane map RGBA32UI image: a texel holds 8 channels as fp16 pairs; groups of 8 channels side by side, each [h + 2, w + 2] with a zero border (plain
-//             arithmetic kernels)
+//   plane map RGBA32UI image: a texel holds 8 channels as fp16 pairs; groups of 8 channels side by side, each [h + 2, w + 2] with a zero border
+//             (planes.slang, on Adreno)
 //   conv map  buffer of fp16: channels in chunks of 16, `ps` values from pixel to pixel and `cs` from chunk to chunk. Either the chunks of a pixel follow
 //             each other (ps = channels, cs = 16; a lane that holds a whole output pixel writes it in one piece), or every chunk is a map of its own (ps = 16; the
 //             16 x 16 values of a matrix step are consecutive; the second chunk of a 24-channel map has 8, and what a step reads behind them meets zero
@@ -18,7 +18,8 @@
 //             consecutive pixels is one matrix load with a constant stride (matrix kernels). The input of a stride-2 convolution is split into four such
 //             maps by the parity of row and column: its taps are consecutive pixels of one of them. A map whose zero columns would cost a tile
 //             of pixels has none, but three copies: the last columns are zero in the first one (read by taps to the left), the first columns in
-//             the third (taps to the right).
+//             the third (taps to the right). Plain arithmetic (plain.slang) has chunks of 8 channels, every one a map of its own; `next`: values from the first
+//             8 of a pixel to the next 8.
 //
 // A network in 8 bit (input8.slang, conv8.slang) keeps luma as R8, features and those of the level as RGBA8 with signs, whose value 1 is the code 127. A conv map
 // holds codes: with 8 bits in blocks 2 and 3 behind `entry.1`, in fp16 elsewhere. What a block reads is in two maps: 16 features, and in fp16 luma, time,
@@ -34,6 +35,11 @@ typedef Vec<int, 4> int4;
 typedef Vec<int, 2> int2;
 typedef Vec<float, 4> float4;
 typedef Vec<float, 2> float2;
+typedef uint64_t Address;  // of a buffer
+#elif defined(POINTERS)
+typedef Ptr<uint4, Access.Read> Address;
+#else
+typedef uint2 Address;  // the type of a pointer alone makes a kernel ask for the feature
 #endif
 
 struct ReduceArgs {
@@ -57,11 +63,11 @@ struct InputArgs {
   int s;                   // scale of the block
   int h, w;                // its grid
   int pitch, plane, base;  // conv map per parity: pixels per row, per parity, before the first one
-  int ps, cs, ps1;
+  int ps, cs, ps1, next;
   float tstep;
 };
 struct ConvArgs {
-  int4 off[4];             // offsets of the taps in pixels; lastconv: [parity][2 x 2 taps]
+  int4 off[4];             // offsets of the taps in pixels; lastconv: [parity][2 x 2 taps]. plain.slang: one column left and right, one row up and down
   int4 level_at;           // lastconv into a buffer: first fp16 value of the flow, both feature maps and the mask
   int2 level_pitch;        // values per row of the first three, of the mask
   int h, w;                // grid of the output
@@ -76,6 +82,7 @@ struct ConvArgs {
   int ops, ocs;
   int ocopies;             // columns that are zero in a copy: the dilation of the layer that reads the map
   int feature_pitch;       // conv8.slang: values per row of the feature maps; level_at.yz counts from the start of the memory in values of 8 bits
+  Address x_at, f_at;      // plain.slang: the input map and the filter
 };
 struct EncoderArgs {
   int h, w;                // half-resolution grid
@@ -144,12 +151,14 @@ struct SystemOutputArgs {
 struct PlaneArgs {
   int h, w, y0;            // grid of the output; first row of this launch
   int ipitch, opitch, ogroup;  // columns per channel group of both plane maps, first channel group written
+  int obase, next;         // a conv map as output: its first pixel, and from the first 8 channels of a pixel to the others
 };
 struct HeadArgs {
   float4 sj;
   int h, w, opitch;        // half-resolution grid
   float tstep;
   int plane, base;         // a conv map per parity instead of a plane map: pixels per parity, before the first one
+  int next;                // the same: from the first 8 values of a pixel to the others
   int y0;                  // first row of this launch, a multiple of 15
 };
 struct LastArgs {
@@ -158,5 +167,5 @@ struct LastArgs {
   int parity;
 };
 struct MarginArgs {
-  int h, w, pitch, base, plane, planes, channels;  // a conv map; planes: 4 when it is split by parity
+  int h, w, pitch, base, plane, planes, channels, ps, next;  // a conv map; planes: 4 when it is split by parity
 };
