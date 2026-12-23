@@ -127,32 +127,19 @@ result lies beside its source as on the desktop, and the gallery is told about i
 
 ## WebGPU and WebAssembly
 
-First use: a web page that takes an mp4 and returns it with 60 fps, computed in the browser (WebCodecs decodes and encodes), nothing to install. Later a browser extension and a JavaScript package.
+State on 2026-12-23: the network runs in Chrome and is right on NVIDIA under Linux and on the processor; page and extension play videos there (`web/README.md`: structure, speed, traps). Open, in this order:
+- Radeon 780M and OnePlus 15: right pictures, speed beside Vulkan, the canvas on a real screen, sound. Aim: 1080p from 24 to 60 at 720 lines with block 4 on the 780M;
+- the picture appears after about 5 s, most of them compiling every level: start with the first one and compile the others while it plays;
+- Firefox (naga knows no `bitcast` between `u32` and `vec2<f16>`; the kernels for fp32 do without) and Safari;
+- video with 10 bits, HDR, and files: a page that takes an mp4 and returns it with 60 fps (WebCodecs).
 
-Library: `src/engine.h` is the only border to a GPU API. Model file, packing of the weights, cuts, time stamps and the choice of the exit stay free of Vulkan types and compile to WebAssembly; WebGPU is a second
-implementation of that one class, chosen at build time. No registry of backends.
-
-C interface: nothing may block in a browser, so results come later. Changes, all of them additions:
-- `rife_submit(r, a, b, t, exit, out, done, user)` returns at once and calls `done(user, error)`; the frames' memory must stay until then. `rife_interpolate` stays for native programs as submit and wait. In the
-  browser `rife_open` has the same twin, because devices and pipelines are created asynchronously there.
-- the model from memory (`model_data`, `model_size`) beside the path;
-- frames that are already on the GPU: the same function as for Vulkan images, with WebGPU textures, so that a `VideoFrame` comes in and goes to canvas or encoder without a copy through WebAssembly memory.
-
-What the kernels need for it: one source for SPIR-V and WGSL; a path in plain arithmetic, without cooperative matrices (it also serves Vulkan devices that lack them); at most 8 storage buffers and 4 storage textures per
-kernel; arguments in a uniform buffer where push constants do not exist; 16 KB of group memory; Catmull-Rom from bilinear samples, not from a filter extension; results of the 8 and 16 bit planes written to buffers, as WebGPU
-has no storage textures of those formats; `shader-f16` as a requirement, refused with a message otherwise.
-
-State of the kernels (`tests/test_targets.py`, in CI): Slang turns 63 of 103 into WGSL and 65 into Metal source, all that do without matrix steps, so the whole network in plain arithmetic. The others are the
-convolutions and the encoder with matrix steps: WGSL has none, Metal has 8 x 8 x 8 only and no way to reach the sums that a lane holds. Before a browser runs them:
-- Chrome's compiler (tint, Dawn 3cc310e) takes all but the 3 x 3 convolutions of block 4 and of the encoder, whose unrolled sums nest too deep for its parser, and `correct`, whose early exit stands before a
-  barrier (it has to come from `workgroupUniformLoad`).
-- Firefox's (naga) does not know `bitcast` between `u32` and `vec2<f16>`, which most kernels use to store pairs.
-- Apple's compiler has not seen the Metal source yet.
+**Why the plan is compiled and not written again.** Which maps a launch reads, tilings, packing of the weights and the shared run between two frames are 1100 lines of C++ that change every week. A second set in
+TypeScript would have to follow each change; as WebAssembly it is the same code, for 130 KB. The C interface stays blocking: the browser does not use it.
 
 ### The page "This device" on the web
 
 The page of RIFE Kit compiles for the web with Flutter as it is (`app/AGENTS.md`); it gets everything through the port `Rife`. What it needs next, in this order:
-1. An adapter of that port with `dart:js_interop`: `device.list` and `device.describe` from `GPUAdapter.info`, `features` and `limits`. The ids of the facts stay the same where the thing is the same: `fp16`
+1. An adapter of that port with `dart:js_interop`. `web/src/device.ts` has the functions for it, `describe` and `rates`: `device.list` and `device.describe` from `GPUAdapter.info`, `features` and `limits`. The ids of the facts stay the same where the thing is the same: `fp16`
    (`shader-f16`), `subgroups` (`subgroups`, with `subgroupMinSize` and `subgroupMaxSize`), `timestamps` (`timestamp-query`). New ones: storage buffers and storage textures per kernel, group memory. Browsers hide the driver, and matrix units do not exist there.
 2. `device.rates`: a read of 64 MB and multiply-adds in fp16 and fp32. The kernels are those of `src/engine/shaders/measure`, turned into WGSL by Slang. Times come from `timestamp-query`, which browsers round to 100 us unless the page is
    isolated, so a launch has to take 10 ms and more; without the feature from `onSubmittedWorkDone`.

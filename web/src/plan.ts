@@ -188,7 +188,9 @@ export class Plan {
     const v = new Uint32Array(memory, new Uint32Array(memory, this.cell, 1)[0], 6 * n);
     const steps: Step[] = [];
     for (let i = 0; i < v.length; i += 6)
-      steps.push(v[i] ? { launch: v[i], args: new Uint8Array(memory, v[i + 1], v[i + 2]), groups: [v[i + 3], v[i + 4], v[i + 5]] } : { which: v[i + 1], slot: v[i + 2] });
+      steps.push(
+        v[i] ? { launch: v[i], args: new Uint8Array(memory, v[i + 1], v[i + 2]), groups: [v[i + 3], v[i + 4], v[i + 5]] } : { which: v[i + 1], slot: v[i + 2] },
+      );
     return steps;
   }
 

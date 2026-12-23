@@ -83,6 +83,7 @@ export class Rife {
   private readonly half: boolean;
   private readonly wide: boolean; // r32float for r16float
   private fullRange = false;
+  private measured = 0; // levels
   private readonly held: number[] = []; // frames, by slot
   private args: Uint8Array<ArrayBuffer>;
   private argsBuffer: GPUBuffer;
@@ -174,18 +175,19 @@ export class Rife {
 
   // Which level the next frame takes: the best one up to `best` that has kept to `most` milliseconds per new frame. It needs to know what a frame takes alone (`measure`)
   // and what those that were shown took
-  pick(most: number, best = this.levels.length - 1): number {
+  pick(most: number, best = this.measured - 1): number {
     return this.plan.pick(most, best, performance.now());
   }
   took(level: number, a: number, b: number, ms: number): void {
     this.plan.took(level, a, b, ms, performance.now());
   }
-  // Makes the levels ready and times each alone, with grey pictures. ms per new frame
-  async measure(): Promise<number[]> {
+  // Makes the levels ready, from the first one on, and times each alone, with grey pictures. ms per new frame; it ends with the first that takes more than `most`, and
+  // `pick` chooses among these
+  async measure(most = Infinity): Promise<number[]> {
     const grey: Source = () => {};
     const alone: number[] = [];
     let id = 0;
-    for (let level = 0; level < this.levels.length; ++level) {
+    for (let level = 0; level < this.levels.length && !(alone[level - 1] > most); ++level) {
       await this.prepare(level);
       let least = Infinity;
       for (let i = 0; i < 6; ++i, id += 2) {
@@ -197,6 +199,7 @@ export class Rife {
     }
     this.forget();
     this.plan.choose(alone);
+    this.measured = alone.length;
     return alone;
   }
 

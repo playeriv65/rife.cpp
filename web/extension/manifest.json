@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "RIFE for videos on web pages",
+  "version": "0.1.0",
+  "description": "Adds frames to videos on web pages, on your own GPU.",
+  "minimum_chrome_version": "134",
+  "permissions": ["activeTab", "scripting"],
+  "action": { "default_title": "More frames for the video on this page" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "web_accessible_resources": [{ "resources": ["content.js", "dist/*", "model.gguf"], "matches": ["<all_urls>"] }]
+}

@@ -10,7 +10,8 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | folder | role | may include |
 |---|---|---|
 | `src/core` | model file, cuts and repeated frames, time stamps, planning | standard library |
-| `src/engine` | port `engine.h`: the network on a GPU; `vulkan/` implements it, WebGPU will | core |
+| `src/engine` | port `engine.h`: the network on a GPU; `vulkan/` implements it | core |
+| `src/engine/webgpu` | the plan of the Vulkan engine as WebAssembly for `web/`: it writes down buffers and launches instead of making them | engine, core |
 | `src/engine/vulkan/hexagon` | convolutions on a Snapdragon's DSP, for Android builds with its SDK (docs/hexagon.md); `dsp/` is a program of its own for that processor | engine, FastRPC |
 | `src/rife.cpp` | the C interface: checks, exceptions to return values | core, `engine.h` |
 | `vapoursynth` | plugin | C interface, core |
@@ -18,11 +19,13 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `python` | Python package: `rife/library.py` is the C interface through ctypes, also for the tests; `rife/__init__.py` takes pictures | the shared library |
 | `comfyui` | node for ComfyUI | the Python package |
 | `example` | a program of somebody else, built outside of this repository | installed library |
+| `web` | WebGPU: TypeScript library, page and browser extension (`web/README.md`) | `src/engine/webgpu` and the kernels, at build time |
 | `app` | panel; runs the program, has no logic of its own | - |
 
 - What the engine needs or uses of a GPU is decided and named in one place, `vulkan.cpp` (`describe`, `missing`, `features_of`); `rife_describe_gpu`, `device.describe` and the page "This device" only pass it on.
   With `RIFE_OPPONENTS` (CMake) `opponents.cpp` makes the two methods that RIFE Kit shows beside the network, DIS and MEMC (shaders/opponents, docs/vulkan.md). The library `rife` never has them.
   `rates.cpp` measures for `rife_measure_gpu` and for `bench/probe`.
+- A change of `network.cpp` or of a kernel without matrix steps also changes the browser: build `web/` and run `tests/test_web.py`.
 - The build links one engine. There is no registry of engines and no fallback: a device without a needed feature is refused with a message. Two sets of convolution kernels, with matrix steps and in plain arithmetic (GPUs without usable
   matrices, and Intel), are chosen when the device is opened, and `device.list` names the choice.
 - An operation is defined once, in the table of actions of the program (id, sentence, typed parameters, risk, function). Command line, panel and agents use that table.

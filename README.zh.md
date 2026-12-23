@@ -72,7 +72,8 @@ Windows 有免安装的文件夹和安装包，Linux 使用系统里的 mpv：[d
 | Windows，AMD | 已在 Radeon 780M 上测试 |
 | Android，骁龙 | 已在一部手机上测试，目前只有库 |
 | Windows，NVIDIA；Intel；其他手机 | 应该可以用，还没测试 |
-| macOS、浏览器 | 计划中 |
+| 浏览器（WebGPU） | 已能在 Chrome 里运行，未发布：[web](web/README.md) |
+| macOS | 计划中 |
 | RIFE Kit：Windows、Linux | 开发中；在虚拟机上测试过，试过的真实电脑还不多 |
 
 所有平台共用一套引擎，不需要 CUDA、TensorRT 或 Python，也不用为每种分辨率单独编译。需要 Vulkan 1.3 和 16 位浮点。驱动支持 `VK_KHR_cooperative_matrix` 时最快（NVIDIA 从 RTX 20 系起，AMD 从 Radeon RX 7000 系和

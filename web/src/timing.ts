@@ -58,17 +58,22 @@ export function shownAt(frames: Seen[], time: number): Shown | undefined {
   return { a, b, t };
 }
 
-// How long after its time a frame is shown: the next one has to be there and encoded. It grows at once and never shrinks while the video plays, since every change is
-// a jump of the picture
+// How far the picture is behind the latest frame at the moment when that one arrives. The network holds three frames. The picture is between two of them, so one gap is the
+// least, until the next frame is there, and two are the most, since then the first of the three is needed: in the middle frames may come half a gap too soon or too late.
+// It follows the usual gap between frames, because every change is a jump of the picture
 export class Delay {
-  private static readonly LONGEST = 0.12; // s between two frames; slower videos are not worth a longer wait
   private last?: number;
+  private gaps: number[] = [];
   seconds = 0;
 
-  arrived(time: number, step: number): void {
+  arrived(time: number): void {
     const gap = time - (this.last ?? time);
     this.last = time;
-    if (gap > 0 && gap <= Delay.LONGEST) this.seconds = Math.max(this.seconds, gap + 1.5 * step);
+    if (gap <= 0) return;
+    this.gaps.push(gap);
+    if (this.gaps.length > 9) this.gaps.shift();
+    const wanted = 1.5 * [...this.gaps].sort((x, y) => x - y)[this.gaps.length >> 1];
+    if (Math.abs(wanted - this.seconds) > 0.1 * this.seconds) this.seconds = wanted;
   }
   reset(): void {
     this.last = undefined;

@@ -17,6 +17,8 @@ const run = promisify(execFile);
 // The kernels that the plan can ask for: those without matrix units, for 8 bits per sample
 const WANTED = /^(input_n\d|reduce_\w+|pyramid_\w+|coefficients_\d|correct|cells|motion|output|plain_[a-z]+|enc0_conv_\w+|b4_(head|stem)_conv_\w+)$/;
 
+const RATES = /^probe_(read|write|copy|mad16_256|mad32_256)$/; // for src/device.ts
+
 function kinds(wgsl) {
   const found = {};
   for (const [, at, space, type] of wgsl.matchAll(/@binding\((\d+)\) @group\(0\) var(?:<([^>]+)>)? \w+ : ([^;]+);/g))
@@ -28,7 +30,7 @@ async function kernel(name, file, defines) {
   const { stdout } = await run(
     tool('RIFE_SLANGC'),
     [
-      join(shaders, `${file}.slang`),
+      existsSync(join(shaders, `${file}.slang`)) ? join(shaders, `${file}.slang`) : join(shaders, 'measure', `${file}.slang`),
       '-target',
       'wgsl',
       '-entry',
@@ -58,14 +60,17 @@ async function kernel(name, file, defines) {
   const constants = [...sizes].map((id) => `@id(${id}) override SIZE_${id} : i32;\n`);
   for (const b of textures) constants.push(`override WIDTH_${b} : u32;\noverride HEIGHT_${b} : u32;\n`);
   const wgsl = code.replace(/^(enable [^\n]*\n)?/, (first) => first + constants.join(''));
-  return [name, { wgsl, constants: [...wgsl.matchAll(/@id\((\d+)\) override/g)].map((m) => Number(m[1])), textures: [...textures].map(Number), bindings: kinds(wgsl) }];
+  return [
+    name,
+    { wgsl, constants: [...wgsl.matchAll(/@id\((\d+)\) override/g)].map((m) => Number(m[1])), textures: [...textures].map(Number), bindings: kinds(wgsl) },
+  ];
 }
 
-async function kernels() {
-  const lines = readFileSync(join(shaders, 'kernels.txt'), 'utf8')
+async function kernels(list, wanted, to) {
+  const lines = readFileSync(join(shaders, list), 'utf8')
     .split('\n')
     .map((l) => l.replace(/#.*/, '').trim().split(/\s+/))
-    .filter(([name, file]) => file && WANTED.test(name) && !name.endsWith('_pointers'))
+    .filter(([name, file]) => file && wanted.test(name) && !name.endsWith('_pointers'))
     .flatMap(([name, file, ...defines]) => [
       [name, file, defines],
       [`${name}_fp32_only`, file, [...defines, 'NO_FP16']],
@@ -76,7 +81,7 @@ async function kernels() {
   };
   await Promise.all(Array.from({ length: Math.min(8, availableParallelism()) }, next));
   made.sort();
-  writeFileSync(join(dist, 'kernels.js'), `export const kernels = ${JSON.stringify(Object.fromEntries(made))};\n`);
+  writeFileSync(join(dist, to), `export const kernels = ${JSON.stringify(Object.fromEntries(made))};\n`);
 }
 
 function plan() {
@@ -109,5 +114,5 @@ function plan() {
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist);
-await Promise.all([kernels(), Promise.resolve().then(plan)]);
+await Promise.all([kernels('kernels.txt', WANTED, 'kernels.js'), kernels('measure/kernels.txt', RATES, 'rates.js'), Promise.resolve().then(plan)]);
 execFileSync(process.execPath, [join(web, 'node_modules/typescript/bin/tsc'), '-p', web], { stdio: 'inherit' });

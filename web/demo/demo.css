@@ -1,6 +1,8 @@
 :root {
   color-scheme: dark;
-  font: 15px/1.4 system-ui, sans-serif;
+  font:
+    15px/1.4 system-ui,
+    sans-serif;
   background: #111;
   color: #eee;
 }
@@ -57,9 +59,12 @@ canvas {
 main[data-view='beside'] {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
-main[data-view='beside'] canvas {
+main[data-view='beside'] #canvas {
   grid-column: 2;
 }
-main[data-view='off'] canvas {
+main:not([data-view='beside']) #original {
+  display: none;
+}
+main[data-view='off'] #canvas {
   display: none;
 }

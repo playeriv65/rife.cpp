@@ -157,7 +157,7 @@ class Player {
     steps_.clear(), launches_.clear();
     ++calls_;
     Sized& sized = *speeds[level].sized;
-    const int slot = place(id, -1, 0);
+    const int slot = place(id, -1, 0, came_);  // instead of the oldest: a player that runs behind has not used the latest ones yet
     encode(sized, slot, id, full_range);
     add(frames.shrink(slot, 0));
     return finished();
@@ -186,7 +186,7 @@ class Player {
     int slots[] = {-1, -1};
     const int first = std::find(std::begin(held_), std::end(held_), b) != std::end(held_) ? 1 : 0;
     for (const int i : {first, 1 - first}) {
-      slots[i] = place(pair[i], slots[1 - i], i);
+      slots[i] = place(pair[i], slots[1 - i], i, used_);
       encode(*speed.sized, slots[i], pair[i], full_range);
     }
     Network& network = *speed.sized->network;
@@ -260,13 +260,13 @@ class Player {
     }
   }
 
-  int place(uint64_t id, int keep, int which) {
+  int place(uint64_t id, int keep, int which, const uint64_t* order) {
     int slot = static_cast<int>(std::find(std::begin(held_), std::end(held_), id) - std::begin(held_));
     if (slot < Frames::kSlots) return used_[slot] = calls_, slot;
     slot = -1;
     for (int s = 0; s < Frames::kSlots; ++s)
-      if (s != keep && (slot < 0 || used_[s] < used_[slot])) slot = s;
-    held_[slot] = id, used_[slot] = calls_;
+      if (s != keep && (slot < 0 || order[s] < order[slot])) slot = s;
+    held_[slot] = id, used_[slot] = came_[slot] = calls_;
     steps_.push_back({0, static_cast<uint32_t>(which), static_cast<uint32_t>(slot), {}});
     add(frames.prepare(slot));
     for (const auto& n : networks_) n->encoded[slot] = kNone;
@@ -294,7 +294,7 @@ class Player {
 
   std::vector<std::unique_ptr<Sized>> networks_;
   const int off_;
-  uint64_t held_[Frames::kSlots], used_[Frames::kSlots] = {}, calls_ = 0;
+  uint64_t held_[Frames::kSlots], used_[Frames::kSlots] = {}, came_[Frames::kSlots] = {}, calls_ = 0;
   Run run_;
   std::deque<Interval> intervals_;
   std::deque<std::pair<uint64_t, Cells>> cells_;

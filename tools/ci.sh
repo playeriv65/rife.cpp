@@ -53,6 +53,7 @@ case ${1:?part} in
     npm ci
     npx prettier --check .
     npm run build
+    npm test
     ;;
   *)
     echo "ci.sh: no part $1" >&2

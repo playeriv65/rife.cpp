@@ -76,7 +76,8 @@ Frames go from the video decoder to the screen without a copy through the CPU. O
 | Windows, AMD | tested on a Radeon 780M |
 | Android, Snapdragon | tested on one phone, as a library |
 | Windows, NVIDIA; Intel; other phones | should work, not tested yet |
-| macOS, browser | planned |
+| browser (WebGPU) | runs in Chrome, not released: [web](web/README.md) |
+| macOS | planned |
 | RIFE Kit for Windows, Linux | in development; tested on virtual machines, on few real computers so far |
 
 One engine for all of them: no CUDA, no TensorRT, no Python, nothing to build for each video size. Needed is Vulkan 1.3 with 16-bit floating point. Drivers with `VK_KHR_cooperative_matrix` (NVIDIA from RTX 20 on, AMD

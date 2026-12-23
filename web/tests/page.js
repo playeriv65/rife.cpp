@@ -1,4 +1,5 @@
 // What the tests and measurements do inside of the browser
+import { describe, rates } from '../dist/device.js';
 import { kernels } from '../dist/kernels.js';
 import { play } from '../dist/player.js';
 import { needs, Rife, texels } from '../dist/rife.js';
@@ -92,9 +93,9 @@ export async function frames(folder) {
   return calls.length;
 }
 
-export async function adapter() {
-  const a = await navigator.gpu.requestAdapter();
-  return a && { vendor: a.info.vendor, architecture: a.info.architecture, description: a.info.description, features: [...a.features].sort().join(' ') };
+export async function facts() {
+  const adapter = await navigator.gpu.requestAdapter();
+  return { ...describe(adapter), rates: await rates(await navigator.gpu.requestAdapter()) };
 }
 
 const tail = (v) => {
@@ -197,11 +198,14 @@ export async function host(folder, { level = 1, count = 100 } = {}) {
   const small = rife.device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   for (let i = 0; i < count; ++i) {
     let upload = 0;
-    const frame = (id) => ({ id, source: (...all) => {
-      const start = performance.now();
-      data[id & 1](...all);
-      upload += performance.now() - start;
-    } });
+    const frame = (id) => ({
+      id,
+      source: (...all) => {
+        const start = performance.now();
+        data[id & 1](...all);
+        upload += performance.now() - start;
+      },
+    });
     const start = performance.now();
     const call = rife.interpolate(frame(i), frame(i + 1), 0.5, level);
     const recorded = performance.now();
@@ -220,53 +224,89 @@ export async function host(folder, { level = 1, count = 100 } = {}) {
   return Object.fromEntries(Object.entries(made).map(([k, v]) => [k, tail(v)]));
 }
 
-// Plays video.webm of the folder, in which a white disc moves by `speed` pixels a second over something darker, and looks where it is in every picture of the screen:
-// how far from its place at that time, and how evenly it moves
-export async function playback(folder, { file = 'video.webm', seconds = 6, speed = 240, disc = true } = {}) {
-  const video = Object.assign(document.createElement('video'), { src: `${folder}/${file}`, muted: true, loop: false });
+// What a program draws into canvases, one row in the middle, read on the GPU: Chrome without a window shows no WebGPU canvas on Linux and reads none back
+function drawn() {
+  const { configure, getCurrentTexture } = GPUCanvasContext.prototype;
+  let gpu;
+  let texture;
+  GPUCanvasContext.prototype.configure = function (c) {
+    gpu = c.device;
+    return configure.call(this, { ...c, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+  };
+  GPUCanvasContext.prototype.getCurrentTexture = function () {
+    return (texture = getCurrentTexture.call(this));
+  };
+  return async () => {
+    if (!texture) return undefined;
+    const { width, height } = texture;
+    const row = Math.ceil((4 * width) / 256) * 256;
+    const host = gpu.createBuffer({ size: row, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const encoder = gpu.createCommandEncoder();
+    encoder.copyTextureToBuffer({ texture, origin: [0, height >> 1] }, { buffer: host, bytesPerRow: row }, [width, 1]);
+    texture = undefined;
+    gpu.queue.submit([encoder.finish()]);
+    await host.mapAsync(GPUMapMode.READ);
+    const data = new Uint8Array(host.getMappedRange()).slice(0, 4 * width);
+    host.destroy();
+    return data;
+  };
+}
+
+// Plays a video of the folder in which a white disc moves by `speed` pixels a second over something darker, and looks where it is in every picture that is drawn: how
+// evenly it moves, and how far (s) it is behind the time of the video
+export async function playback(folder, { file = 'video.webm', seconds = 6, speed = 200 } = {}) {
+  const row = drawn();
+  const video = Object.assign(document.createElement('video'), { src: `${folder}/${file}`, muted: true });
   const canvas = document.createElement('canvas');
+  // Over the video, as in use: Chrome draws a whole page only 30 times a second while it shows a video with 30 frames
+  for (const e of [video, canvas]) e.style = 'position:absolute;left:0;top:0;width:640px';
   document.body.append(video, canvas);
   await new Promise((done, failed) => ((video.onloadedmetadata = done), (video.onerror = () => failed(new Error(video.error.message)))));
   const [model, plan] = await Promise.all([bytes(`${folder}/model.gguf`), WebAssembly.compileStreaming(fetch('/dist/plan.wasm'))]);
   const start = performance.now();
   const player = await play({ video, canvas, model, plan });
-  const prepared = performance.now() - start;
+  const prepared = Math.round(performance.now() - start);
   const errors = [];
-  player.onerror = (e) => errors.push(`${e.stack}`);
-  const { videoWidth: w, videoHeight: h } = video;
-  const small = new OffscreenCanvas(w, 1).getContext('2d', { willReadFrequently: true });
-  const seen = [];
-  const statuses = [];
+  player.onerror = (e) => errors.push(e.stack ?? e.message);
+  const reads = [];
+  let ticks = 0;
+  let status;
   await video.play();
   await new Promise((done) => {
     const look = (now) => {
       if (video.ended || video.currentTime > seconds || errors.length) return done();
       requestAnimationFrame(look);
-      if (canvas.style.visibility !== 'visible' || !disc) return;
-      small.drawImage(canvas, 0, h / 2, w, 1, 0, 0, w, 1);
-      const { data } = small.getImageData(0, 0, w, 1);
-      let [sum, at] = [0, 0];
-      for (let x = 0; x < w; ++x) {
-        const light = Math.max(0, data[4 * x] - 160);
-        [sum, at] = [sum + light, at + light * x];
-      }
-      if (sum) seen.push({ now, time: video.currentTime, x: at / sum });
+      ++ticks;
+      const time = video.currentTime;
+      reads.push(row().then((data) => data && { now, time, data }));
+      if (ticks % 60 === 0) status = player.status();
     };
     requestAnimationFrame(look);
-    const timer = setInterval(() => (video.paused ? clearInterval(timer) : statuses.push(player.status())), 1000);
+  });
+  const seen = (await Promise.all(reads)).filter(Boolean).map(({ now, time, data }) => {
+    let [sum, at] = [0, 0];
+    for (let x = 0; x < data.length / 4; ++x) {
+      const light = Math.max(0, data[4 * x + 1] - 160);
+      [sum, at] = [sum + light, at + light * x];
+    }
+    return { now, time, x: at / sum, light: Math.max(...data.filter((_, i) => i % 4 === 1)) };
   });
   player.stop();
-  const steady = seen.slice(60);
-  const moved = steady.slice(1).map((s, i) => s.x - steady[i].x);
+  const steady = seen.filter((s, i) => i > 30 && s.x > video.videoHeight / 5); // all of the disc has come in, its radius is a sixth
+  // The place of the disc against the clock of the screen, less its mean: what the eye sees of uneven motion
+  const off = steady.map((s) => s.x - (speed * s.now) / 1000);
+  const mean = off.reduce((x, y) => x + y, 0) / off.length;
+  const gaps = steady.slice(1).map((s, i) => s.now - steady[i].now);
   return {
     prepared,
     errors,
-    status: statuses.slice(-3),
+    status,
+    ticks,
     pictures: seen.length,
-    still: moved.filter((d) => Math.abs(d) < 0.3).length,
-    back: moved.filter((d) => d < -0.3).length,
-    moved: moved.length ? tail(moved) : undefined,
-    behind: steady.length ? tail(steady.map((s) => s.time - s.x / speed)) : undefined,
-    log: moved.slice(0, 40).map((d) => +d.toFixed(1)),
+    light: seen.at(-1)?.light,
+    uneven: off.length && tail(off.map((x) => Math.abs(x - mean))), // pixels
+    behind: steady.length && tail(steady.map((s) => s.time - s.x / speed)),
+    gap: gaps.length && tail(gaps), // ms between pictures
+    steps: steady.slice(1, 25).map((s, i) => +(s.x - steady[i].x).toFixed(1)),
   };
 }

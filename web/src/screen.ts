@@ -89,7 +89,11 @@ export class Screen {
     );
     const pipeline = (code: string, entryPoint: string, formats: GPUTextureFormat[]) => {
       const module = device.createShaderModule({ code });
-      return device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, entryPoint, targets: formats.map((f) => ({ format: f })) } });
+      return device.createRenderPipeline({
+        layout: 'auto',
+        vertex: { module },
+        fragment: { module, entryPoint, targets: formats.map((f) => ({ format: f })) },
+      });
     };
     this.luma = pipeline(PLANES, 'luma', ['r8unorm']);
     this.colour = pipeline(PLANES, 'colour', ['r8unorm', 'r8unorm']);

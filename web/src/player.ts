@@ -2,6 +2,7 @@
 // the canvas runs a little behind it, because a new frame needs the next one too, and the sound is held back by as much.
 import { needs, Rife, type Options } from './rife.js';
 import { Screen } from './screen.js';
+import { delaySound } from './sound.js';
 import { Delay, every, MediaClock, refreshRate, shownAt, type Seen } from './timing.js';
 
 export interface Status {
@@ -25,8 +26,11 @@ export async function play(given: Pick<Options, 'model' | 'plan'> & { video: HTM
   const [width, height] = [video.videoWidth, video.videoHeight];
   try {
     const rife = await Rife.open(device, { model, plan, video: { width, height, rgb: false }, fullRange: true });
-    await rife.measure();
+    const most = 2 * SHARE * (1000 / 60); // twice what a frame may take: a GPU that has been idle is slow at first
+    const [fastest] = await rife.measure(most);
+    if (fastest > most) throw new Error(`This GPU is too slow for this video: ${Math.round(fastest)} ms per frame`);
     const player = new Player(rife, video, canvas);
+    device.onuncapturederror = ({ error }) => player.fail(error);
     void device.lost.then(({ reason, message }) => reason === 'destroyed' || player.fail(new Error(message)));
     return player;
   } catch (e) {
@@ -45,11 +49,12 @@ export class Player {
   private tick = 0;
   private step = 1; // pictures of the screen per picture of ours
   private level = 0;
+  private early = 0; // s
+  private soundLate = 0; // s
   private busy = 0;
   private last = '';
   private pending = 0; // ms of the frames that were taken since the last new one
   private running = true;
-  private sound?: { context: AudioContext; delay: DelayNode };
   private readonly counts: { at: number; kind: 'new' | 'given' | 'late'; ms: number }[] = [];
   onerror: (e: unknown) => void = (e) => console.error(e);
 
@@ -64,17 +69,6 @@ export class Player {
     for (const event of ['seeking', 'pause', 'emptied', 'ended']) video.addEventListener(event, this.interrupted);
     video.requestVideoFrameCallback(this.arrived);
     requestAnimationFrame(this.drawn);
-  }
-
-  // Holds the sound back as long as the picture. Only on a click or key, browsers want that; the element's sound goes through here from then on
-  delaySound(): void {
-    if (this.sound) return;
-    const context = new AudioContext({ latencyHint: 'playback' });
-    const delay = context.createDelay(1);
-    context.createMediaElementSource(this.video).connect(delay).connect(context.destination);
-    this.sound = { context, delay };
-    this.video.addEventListener('play', () => void context.resume());
-    void context.resume();
   }
 
   status(): Status {
@@ -103,7 +97,7 @@ export class Player {
     this.running = false;
     this.show(false);
     for (const event of ['seeking', 'pause', 'emptied', 'ended']) this.video.removeEventListener(event, this.interrupted);
-    if (this.sound) this.sound.delay.delayTime.value = 0;
+    delaySound(this.video, 0);
     this.rife.destroy();
     this.rife.device.destroy();
   }
@@ -125,9 +119,12 @@ export class Player {
     this.video.requestVideoFrameCallback(this.arrived);
     if (this.video.paused || this.video.seeking) return;
     if (this.frames.length && mediaTime <= this.frames[this.frames.length - 1].time) this.interrupted();
-    this.clock.told(mediaTime, Math.max(now, expectedDisplayTime), this.video.playbackRate);
-    this.delay.arrived(mediaTime, (this.step / this.refresh()) * this.video.playbackRate);
-    if (this.sound) this.sound.delay.delayTime.value = this.delay.seconds / this.video.playbackRate;
+    this.clock.told(mediaTime, now, this.video.playbackRate);
+    this.delay.arrived(mediaTime);
+    // The sound belongs to the moment when the element itself shows the frame, a little after it has handed it over
+    this.early += ((expectedDisplayTime - now) / 1000 - this.early) * 0.05;
+    const late = Math.max(0, this.delay.seconds / this.video.playbackRate - this.early);
+    if (Math.abs(late - this.soundLate) > 0.01) delaySound(this.video, (this.soundLate = late));
     const frame: Seen = { id: this.next++, time: mediaTime };
     const before = this.frames[this.frames.length - 1];
     this.frames.push(frame);
@@ -169,23 +166,17 @@ export class Player {
       this.show(true);
       return;
     }
-    if (this.busy >= AHEAD) {
+    if (this.busy >= AHEAD || !this.rife.planesOf(what.a.id) || !this.rife.planesOf(what.b.id)) {
       this.counts.push({ at: now, kind: 'late', ms: 0 });
       return;
     }
     const { a, b, t } = what;
-    const step = (1000 / this.refresh()) * this.step;
-    const others = ((b.time - a.time) * 1000) / this.video.playbackRate / step; // pictures from one frame to the next, of which one may be the frame itself
-    this.level = this.rife.pick(step * SHARE * (others > 1.5 ? others / (others - 1) : 1));
+    // Within one picture of ours, also where every second one is a frame of the video: the browser's own drawing waits for the same GPU
+    this.level = this.rife.pick((1000 / this.refresh()) * this.step * SHARE);
     this.last = '';
     ++this.busy;
     const level = this.level;
-    const held = (id: number) => ({
-      id,
-      source: () => {
-        throw new Error('a frame is gone');
-      },
-    });
+    const held = (id: number) => ({ id, source: () => {} }); // `take` has read it
     this.rife
       .interpolate(held(a.id), held(b.id), t, level, (encoder) => this.screen.showOutput(encoder))
       .then((ms) => {

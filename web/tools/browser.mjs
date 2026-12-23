@@ -1,4 +1,9 @@
 // Drives a Chrome that listens on a debugging port: opens a page, passes on what it writes to the console, returns what an expression in it evaluates to.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function endpoint(port, seconds) {
@@ -12,15 +17,54 @@ async function endpoint(port, seconds) {
   throw new Error(`no browser on port ${port}`);
 }
 
+export const free = () => 20000 + Math.floor(Math.random() * 20000);
+
+// The browser RIFE_CHROME without a window, with a profile of its own and the flags of RIFE_CHROME_FLAGS; without those WebGPU runs on the processor
+export async function start(more = []) {
+  const port = free();
+  const profile = mkdtempSync(join(tmpdir(), 'rife-chrome-'));
+  const software = '--enable-unsafe-webgpu --enable-unsafe-swiftshader --use-webgpu-adapter=swiftshader --use-gl=angle --use-angle=swiftshader';
+  const flags = (process.env.RIFE_CHROME_FLAGS ?? software).split(' ').filter(Boolean);
+  const own = ['--headless=new', '--no-sandbox', '--mute-audio', '--no-first-run', `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`];
+  const chrome = spawn(process.env.RIFE_CHROME ?? 'google-chrome', [...own, ...flags, ...more, 'about:blank'], {
+    stdio: process.env.RIFE_CHROME_LOG ? 'inherit' : 'ignore',
+  });
+  // Nobody else ends it when this program is stopped
+  const end = () => (chrome.kill(), process.exit(1));
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, end);
+  const stop = async () => {
+    const gone = new Promise((done) => chrome.once('exit', done));
+    chrome.kill();
+    await gone;
+    rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+  };
+  return { port, stop };
+}
+
 export class Page {
-  static async open(port, url, { seconds = 90, log = console.log } = {}) {
+  // A page or worker that is there already; `matches` gets what the browser says of each
+  static async find(port, matches, { seconds = 90, log = console.log } = {}) {
     await endpoint(port, seconds);
-    const target = await (await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent('about:blank')}`, { method: 'PUT' })).json();
+    for (let i = 0; i < seconds * 4; ++i) {
+      const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(matches);
+      if (target) return Page.attach(port, target, log);
+      await sleep(250);
+    }
+    throw new Error('no such page');
+  }
+  static async attach(port, target, log) {
     const socket = new WebSocket(`ws://127.0.0.1:${port}/devtools/page/${target.id}`);
     await new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed)));
     const page = new Page(socket, port, target.id);
     page.log = log;
     await page.send('Runtime.enable');
+    return page;
+  }
+
+  static async open(port, url, { seconds = 90, log = console.log } = {}) {
+    await endpoint(port, seconds);
+    const target = await (await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent('about:blank')}`, { method: 'PUT' })).json();
+    const page = await Page.attach(port, target, log);
     await page.send('Log.enable');
     await page.send('Page.enable');
     const loaded = new Promise((done) => (page.loaded = done));

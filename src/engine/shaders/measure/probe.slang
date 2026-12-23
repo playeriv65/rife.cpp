@@ -27,7 +27,7 @@ BIND(0) StructuredBuffer<uint4> x;
 BIND(1) RWStructuredBuffer<uint4> o;
 #if PROBE == MAD16 || PROBE == MAD32
 struct Constants { float4 k[32]; };
-BIND(2) ConstantBuffer<Constants, Std140DataLayout> c;
+BIND(2) UNIFORM(Constants) c;
 #elif PROBE == SHARED
 groupshared uint4 g[1024];
 #elif PROBE >= MM
