@@ -1,0 +1,765 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: playeriv65 <playeriv65@gmail.com>
+Date: Wed, 23 Dec 2026 00:24:24 -0600
+Subject: [PATCH 3/3] vf_rife: hardware buffers on Android
+
+The pictures stay in the memory of the GPU from the decoder to the video
+output (vo=gpu with OpenGL, hwdec=mediacodec).
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ meson.build                          |   6 +-
+ video/filter/rife_frames.h           |   1 +
+ video/filter/rife_frames_android.c   | 241 ++++++++++++++++++++++
+ video/filter/vf_rife.c               |   4 +
+ video/hwdec.h                        |   7 +
+ video/out/hwdec/hwdec_aimagereader.c | 286 ++++++++++++++++-----------
+ 6 files changed, 430 insertions(+), 115 deletions(-)
+ create mode 100644 video/filter/rife_frames_android.c
+
+diff --git a/meson.build b/meson.build
+index f934d84fe1..52ab6b3409 100644
+--- a/meson.build
++++ b/meson.build
+@@ -1435,7 +1435,11 @@ features += {'rife': rife.allowed()}
+ if features['rife']
+     # header only, the library is loaded by the filter
+     sources += files('video/filter/vf_rife.c')
+-    sources += files('video/filter/rife_frames_memory.c')
++    if features['android-media-ndk']
++        sources += files('video/filter/rife_frames_android.c')
++    else
++        sources += files('video/filter/rife_frames_memory.c')
++    endif
+ endif
+ 
+ d3d_hwaccel = get_option('d3d-hwaccel').require(
+diff --git a/video/filter/rife_frames.h b/video/filter/rife_frames.h
+index d1c225fd43..3c1785e642 100644
+--- a/video/filter/rife_frames.h
++++ b/video/filter/rife_frames.h
+@@ -84,3 +84,4 @@ struct rife_frames_fns {
+ };
+ 
+ extern const struct rife_frames_fns rife_frames_memory;
++extern const struct rife_frames_fns rife_frames_android;
+diff --git a/video/filter/rife_frames_android.c b/video/filter/rife_frames_android.c
+new file mode 100644
+index 0000000000..6e9f548828
+--- /dev/null
++++ b/video/filter/rife_frames_android.c
+@@ -0,0 +1,241 @@
++/*
++ * This file is part of mpv.
++ *
++ * mpv is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * mpv is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with mpv.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++// Android: hardware buffers all the way from the decoder to the video output.
++
++#include <dlfcn.h>
++#include <stdatomic.h>
++
++#include <android/hardware_buffer.h>
++
++#include "common/common.h"
++#include "common/msg.h"
++#include "filters/filter_internal.h"
++#include "osdep/threads.h"
++#include "video/hwdec.h"
++#include "video/img_format.h"
++#include "video/mp_image.h"
++
++#include "rife_frames.h"
++
++enum { POOL = 12 };
++
++// Android 8 and later
++struct buffers {
++    int (*AHardwareBuffer_allocate)(const AHardwareBuffer_Desc *, AHardwareBuffer **);
++    void (*AHardwareBuffer_release)(AHardwareBuffer *);
++    void (*AHardwareBuffer_describe)(const AHardwareBuffer *, AHardwareBuffer_Desc *);
++};
++
++// Output buffers; they outlive the filter while the player shows them
++struct pool {
++    atomic_int refs;
++    void (*release)(AHardwareBuffer *);
++    mp_mutex lock;
++    mp_cond cond;
++    AHardwareBuffer *buffer[POOL];
++    bool used[POOL];
++};
++
++struct lease {
++    struct pool *pool;
++    int n;
++};
++
++struct priv {
++    struct buffers fn;
++    struct mp_hwdec_ctx *hwctx;
++    struct pool *pool;
++};
++
++static void pool_unref(struct pool *p)
++{
++    if (!p || atomic_fetch_sub(&p->refs, 1) != 1)
++        return;
++    for (int n = 0; n < POOL; n++) {
++        if (p->buffer[n])
++            p->release(p->buffer[n]);
++    }
++    mp_mutex_destroy(&p->lock);
++    mp_cond_destroy(&p->cond);
++    talloc_free(p);
++}
++
++static struct pool *pool_create(const struct buffers *fn, int w, int h, int bits)
++{
++    struct pool *p = talloc_zero(NULL, struct pool);
++    atomic_init(&p->refs, 1);
++    p->release = fn->AHardwareBuffer_release;
++    mp_mutex_init(&p->lock);
++    mp_cond_init(&p->cond);
++    AHardwareBuffer_Desc desc = {
++        .width = w,
++        .height = h,
++        .layers = 1,
++        .format = bits > 8 ? AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM
++                           : AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
++        .usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
++                 AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER,
++    };
++    for (int n = 0; n < POOL; n++) {
++        if (fn->AHardwareBuffer_allocate(&desc, &p->buffer[n])) {
++            pool_unref(p);
++            return NULL;
++        }
++    }
++    return p;
++}
++
++static void lease_end(void *arg)
++{
++    struct lease *l = arg;
++    mp_mutex_lock(&l->pool->lock);
++    l->pool->used[l->n] = false;
++    mp_cond_signal(&l->pool->cond);
++    mp_mutex_unlock(&l->pool->lock);
++    pool_unref(l->pool);
++    talloc_free(l);
++}
++
++static struct mp_pin *init(struct rife_frames *r)
++{
++    struct priv *p = r->priv;
++#define LOAD(name) \
++    if (!(p->fn.name = dlsym(RTLD_DEFAULT, #name))) { \
++        MP_ERR(r, "this Android has no " #name "\n"); \
++        return NULL; \
++    }
++    LOAD(AHardwareBuffer_allocate)
++    LOAD(AHardwareBuffer_release)
++    LOAD(AHardwareBuffer_describe)
++#undef LOAD
++    p->hwctx = mp_filter_load_hwdec_device(r->f, IMGFMT_MEDIACODEC,
++                                           AV_HWDEVICE_TYPE_MEDIACODEC);
++    if (!p->hwctx || !p->hwctx->to_hardware_buffer) {
++        // Also without a window: a player in the background has vo=null, and
++        // makes its filters anew when it has one again
++        MP_WARN(r, "the video output does not take hardware buffers (vo=gpu "
++                   "with OpenGL does)\n");
++        return NULL;
++    }
++    return r->f->ppins[0];
++}
++
++static void uninit(struct rife_frames *r)
++{
++    struct priv *p = r->priv;
++    pool_unref(p->pool);
++    p->pool = NULL;
++}
++
++static bool accepts(struct rife_frames *r, struct mp_image *img)
++{
++    if (img->imgfmt == IMGFMT_MEDIACODEC)
++        return true;
++    MP_ERR(r, "needs frames of the hardware decoder (hwdec=mediacodec)\n");
++    return false;
++}
++
++static struct mp_image *import(struct rife_frames *r, struct mp_image *img)
++{
++    struct priv *p = r->priv;
++    struct mp_image *res = p->hwctx->to_hardware_buffer(p->hwctx, img);
++    talloc_free(img);
++    return res;
++}
++
++static void describe(struct rife_frames *r, struct mp_image *img, rife_video *v)
++{
++    struct priv *p = r->priv;
++    AHardwareBuffer_Desc d;
++    p->fn.AHardwareBuffer_describe((void *)img->planes[3], &d);
++    v->subsample_x = v->subsample_y = 1;
++    v->bits = pl_color_space_is_hdr(&img->params.color) ? 10 : 8;
++    switch (d.format) {
++    case AHARDWAREBUFFER_FORMAT_YCbCr_P010:
++    case 0x7fa30c09: // the compressed formats with 10 bits of Snapdragons
++    case 0x7fa30c0a:
++        v->bits = 10;
++    }
++}
++
++static bool configure(struct rife_frames *r, struct mp_image *img, const rife_video *v)
++{
++    struct priv *p = r->priv;
++    uninit(r);
++    p->pool = pool_create(&p->fn, v->width, v->height, v->bits);
++    if (!p->pool)
++        MP_ERR(r, "no buffers for the output\n");
++    return p->pool;
++}
++
++static struct mp_image *new_output(struct rife_frames *r, struct mp_image *like)
++{
++    struct pool *pool = ((struct priv *)r->priv)->pool;
++    int n = 0;
++    mp_mutex_lock(&pool->lock);
++    while (1) {
++        for (n = 0; n < POOL && pool->used[n]; n++) {}
++        if (n < POOL)
++            break;
++        mp_cond_wait(&pool->cond, &pool->lock);
++    }
++    pool->used[n] = true;
++    mp_mutex_unlock(&pool->lock);
++
++    struct lease *l = talloc_ptrtype(NULL, l);
++    *l = (struct lease){pool, n};
++    atomic_fetch_add(&pool->refs, 1);
++    struct mp_image *img = mp_image_new_custom_ref(like, l, lease_end);
++    if (!img) {
++        lease_end(l);
++        return NULL;
++    }
++    img->planes[3] = (void *)pool->buffer[n];
++    return img;
++}
++
++static void as_input(struct mp_image *img, rife_frame *frame)
++{
++    frame->buffer = (void *)img->planes[3];
++}
++
++static void as_output(struct mp_image *img, rife_output *out)
++{
++    out->buffer = (void *)img->planes[3];
++}
++
++static bool compare(struct rife_frames *r, rife *net, const rife_video *v,
++                    const rife_frame *a, const rife_frame *b, rife_change *change)
++{
++    return !r->lib->compare_on_gpu(net, a, b, change);
++}
++
++const struct rife_frames_fns rife_frames_android = {
++    .priv_size = sizeof(struct priv),
++    .of_decoder = true,
++    .init = init,
++    .uninit = uninit,
++    .accepts = accepts,
++    .import = import,
++    .describe = describe,
++    .configure = configure,
++    .new_output = new_output,
++    .as_input = as_input,
++    .as_output = as_output,
++    .compare = compare,
++};
+diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
+index 7e8a8f8cb7..b5a3e20cc5 100644
+--- a/video/filter/vf_rife.c
++++ b/video/filter/vf_rife.c
+@@ -981,7 +981,11 @@ static struct mp_filter *vf_rife_create(struct mp_filter *parent, void *options)
+     mp_cond_init(&p->wakeup);
+ 
+     p->frames = (struct rife_frames){
++#if HAVE_ANDROID_MEDIA_NDK
++        .fns = &rife_frames_android,
++#else
+         .fns = &rife_frames_memory,
++#endif
+         .log = f->log,
+         .f = f,
+         .lib = &p->lib,
+diff --git a/video/hwdec.h b/video/hwdec.h
+index 6b62eb81af..cb539367c2 100644
+--- a/video/hwdec.h
++++ b/video/hwdec.h
+@@ -43,6 +43,13 @@ struct mp_hwdec_ctx {
+     // The libavutil hwconfig to be used when querying constraints for the
+     // conversion filter. Can be NULL if no special config is required.
+     void *conversion_config;
++
++    // Android: the picture of an IMGFMT_MEDIACODEC frame as an image of the
++    // same format whose planes[3] is an AHardwareBuffer instead, marked by the
++    // hw_subfmt IMGFMT_RGB0 (what GL samples from it). The frame of the decoder
++    // is used up. NULL on failure. Can be called from any thread.
++    struct mp_image *(*to_hardware_buffer)(struct mp_hwdec_ctx *ctx,
++                                           struct mp_image *src);
+ };
+ 
+ // Used to communicate hardware decoder device handles from VO to video decoder.
+diff --git a/video/out/hwdec/hwdec_aimagereader.c b/video/out/hwdec/hwdec_aimagereader.c
+index 55883c0be6..3a3daf7011 100644
+--- a/video/out/hwdec/hwdec_aimagereader.c
++++ b/video/out/hwdec/hwdec_aimagereader.c
+@@ -18,6 +18,7 @@
+  */
+ 
+ #include <assert.h>
++#include <stdatomic.h>
+ #include <dlfcn.h>
+ #include <EGL/egl.h>
+ #include <media/NdkImageReader.h>
+@@ -36,19 +37,25 @@ typedef void *GLeglImageOES;
+ typedef void *EGLImageKHR;
+ #define EGL_NATIVE_BUFFER_ANDROID 0x3140
+ 
+-struct priv_owner {
+-    struct mp_hwdec_ctx hwctx;
++// What frames in hardware buffers need of the interop, which may be gone before
++// they are.
++struct reader {
++    atomic_int refs;
+     AImageReader *reader;
+-    jobject surface;
+     void *lib_handle;
+ 
++    mp_mutex use_lock; // one frame at a time goes from the decoder to the reader
++    mp_mutex lock;
++    mp_cond cond;
++    bool image_available;
++
+     media_status_t (*AImageReader_newWithUsage)(
+         int32_t, int32_t, int32_t, uint64_t, int32_t, AImageReader **);
+     media_status_t (*AImageReader_getWindow)(
+         AImageReader *, ANativeWindow **);
+     media_status_t (*AImageReader_setImageListener)(
+         AImageReader *, AImageReader_ImageListener *);
+-    media_status_t (*AImageReader_acquireLatestImage)(AImageReader *, AImage **);
++    media_status_t (*AImageReader_acquireNextImage)(AImageReader *, AImage **);
+     void (*AImageReader_delete)(AImageReader *);
+     media_status_t (*AImage_getHardwareBuffer)(const AImage *, AHardwareBuffer **);
+     void (*AImage_delete)(AImage *);
+@@ -56,17 +63,20 @@ struct priv_owner {
+     jobject (*ANativeWindow_toSurface)(JNIEnv *, ANativeWindow *);
+ };
+ 
++struct priv_owner {
++    struct mp_hwdec_ctx hwctx; // first
++    struct mp_log *log;
++    struct reader *reader;
++    jobject surface;
++};
++
+ struct priv {
+     struct mp_log *log;
+ 
+     GLuint gl_texture;
+-    AImage *image;
++    struct mp_image *image; // with a hardware buffer
+     EGLImageKHR egl_image;
+ 
+-    mp_mutex lock;
+-    mp_cond cond;
+-    bool image_available;
+-
+     EGLImageKHR (EGLAPIENTRY *CreateImageKHR)(
+         EGLDisplay, EGLContext, EGLenum, EGLClientBuffer, const EGLint *);
+     EGLBoolean (EGLAPIENTRY *DestroyImageKHR)(EGLDisplay, EGLImageKHR);
+@@ -76,18 +86,122 @@ struct priv {
+ };
+ 
+ static const struct { const char *symbol; int offset; } lib_functions[] = {
+-    { "AImageReader_newWithUsage", offsetof(struct priv_owner, AImageReader_newWithUsage) },
+-    { "AImageReader_getWindow", offsetof(struct priv_owner, AImageReader_getWindow) },
+-    { "AImageReader_setImageListener", offsetof(struct priv_owner, AImageReader_setImageListener) },
+-    { "AImageReader_acquireLatestImage", offsetof(struct priv_owner, AImageReader_acquireLatestImage) },
+-    { "AImageReader_delete", offsetof(struct priv_owner, AImageReader_delete) },
+-    { "AImage_getHardwareBuffer", offsetof(struct priv_owner, AImage_getHardwareBuffer) },
+-    { "AImage_delete", offsetof(struct priv_owner, AImage_delete) },
+-    { "AHardwareBuffer_describe", offsetof(struct priv_owner, AHardwareBuffer_describe) },
+-    { "ANativeWindow_toSurface", offsetof(struct priv_owner, ANativeWindow_toSurface) },
++    { "AImageReader_newWithUsage", offsetof(struct reader, AImageReader_newWithUsage) },
++    { "AImageReader_getWindow", offsetof(struct reader, AImageReader_getWindow) },
++    { "AImageReader_setImageListener", offsetof(struct reader, AImageReader_setImageListener) },
++    { "AImageReader_acquireNextImage", offsetof(struct reader, AImageReader_acquireNextImage) },
++    { "AImageReader_delete", offsetof(struct reader, AImageReader_delete) },
++    { "AImage_getHardwareBuffer", offsetof(struct reader, AImage_getHardwareBuffer) },
++    { "AImage_delete", offsetof(struct reader, AImage_delete) },
++    { "AHardwareBuffer_describe", offsetof(struct reader, AHardwareBuffer_describe) },
++    { "ANativeWindow_toSurface", offsetof(struct reader, ANativeWindow_toSurface) },
+     { NULL, 0 },
+ };
+ 
++static void reader_unref(struct reader *r)
++{
++    if (!r || atomic_fetch_sub(&r->refs, 1) != 1)
++        return;
++    if (r->reader)
++        r->AImageReader_delete(r->reader);
++    if (r->lib_handle)
++        dlclose(r->lib_handle);
++    mp_mutex_destroy(&r->use_lock);
++    mp_mutex_destroy(&r->lock);
++    mp_cond_destroy(&r->cond);
++    talloc_free(r);
++}
++
++static void image_callback(void *context, AImageReader *reader)
++{
++    struct reader *r = context;
++
++    mp_mutex_lock(&r->lock);
++    r->image_available = true;
++    mp_cond_signal(&r->cond);
++    mp_mutex_unlock(&r->lock);
++}
++
++struct held_image {
++    struct reader *reader;
++    AImage *image;
++};
++
++static void free_held_image(void *arg)
++{
++    struct held_image *h = arg;
++    h->reader->AImage_delete(h->image);
++    reader_unref(h->reader);
++    talloc_free(h);
++}
++
++static struct mp_image *to_hardware_buffer(struct mp_hwdec_ctx *ctx,
++                                           struct mp_image *src)
++{
++    struct priv_owner *p = (struct priv_owner *)ctx;
++    struct reader *r = p->reader;
++    AImage *image = NULL;
++
++    mp_mutex_lock(&r->use_lock);
++
++    // A picture that came too late the last time
++    while (r->AImageReader_acquireNextImage(r->reader, &image) == AMEDIA_OK) {
++        MP_WARN(p, "Dropping a late frame\n");
++        r->AImage_delete(image);
++        image = NULL;
++    }
++    mp_mutex_lock(&r->lock);
++    r->image_available = false;
++    mp_mutex_unlock(&r->lock);
++
++    AVMediaCodecBuffer *buffer = (AVMediaCodecBuffer *)src->planes[3];
++    int err = av_mediacodec_release_buffer(buffer, 1);
++    if (err != 0) {
++        char errstr[80];
++        av_strerror(err, errstr, sizeof(errstr));
++        MP_ERR(p, "Failed to render buffer: %s\n", errstr);
++        goto done;
++    }
++
++    mp_mutex_lock(&r->lock);
++    int64_t until = mp_time_ns_add(mp_time_ns(), 0.1);
++    while (!r->image_available) {
++        if (mp_cond_timedwait_until(&r->cond, &r->lock, until))
++            break;
++    }
++    mp_mutex_unlock(&r->lock);
++
++    media_status_t ret = r->AImageReader_acquireNextImage(r->reader, &image);
++    if (ret != AMEDIA_OK) {
++        MP_ERR(p, "acquireNextImage failed: %d\n", ret);
++        image = NULL;
++    }
++
++done:
++    mp_mutex_unlock(&r->use_lock);
++    if (!image)
++        return NULL;
++
++    AHardwareBuffer *hwbuf = NULL;
++    ret = r->AImage_getHardwareBuffer(image, &hwbuf);
++    if (ret != AMEDIA_OK) {
++        MP_ERR(p, "getHardwareBuffer failed: %d\n", ret);
++        r->AImage_delete(image);
++        return NULL;
++    }
++
++    struct held_image *h = talloc_ptrtype(NULL, h);
++    *h = (struct held_image){r, image};
++    atomic_fetch_add(&r->refs, 1);
++    struct mp_image *res = mp_image_new_custom_ref(src, h, free_held_image);
++    if (!res) {
++        free_held_image(h);
++        return NULL;
++    }
++    res->planes[3] = (void *)hwbuf;
++    res->params.hw_subfmt = IMGFMT_RGB0;
++    return res;
++}
+ 
+ static AVBufferRef *create_mediacodec_device_ref(jobject surface)
+ {
+@@ -105,7 +219,7 @@ static AVBufferRef *create_mediacodec_device_ref(jobject surface)
+     return device_ref;
+ }
+ 
+-static bool load_lib_functions(struct priv_owner *p, struct mp_log *log)
++static bool load_lib_functions(struct reader *p, struct mp_log *log)
+ {
+     p->lib_handle = dlopen("libmediandk.so", RTLD_NOW | RTLD_GLOBAL);
+     if (!p->lib_handle)
+@@ -142,7 +256,13 @@ static int init(struct ra_hwdec *hw)
+     if (!env)
+         return -1;
+ 
+-    if (!load_lib_functions(p, hw->log))
++    p->log = hw->log;
++    struct reader *r = p->reader = talloc_zero(NULL, struct reader);
++    atomic_init(&r->refs, 1);
++    mp_mutex_init(&r->use_lock);
++    mp_mutex_init(&r->lock);
++    mp_cond_init(&r->cond);
++    if (!load_lib_functions(r, hw->log))
+         return -1;
+ 
+     static const char *es2_exts[] = {"GL_OES_EGL_image_external", 0};
+@@ -154,29 +274,34 @@ static int init(struct ra_hwdec *hw)
+         hw->glsl_extensions = es2_exts;
+ 
+     // This sets the upper bound for AImages we can acquire from this reader
+-    // (incl. ones currently queued) at the same time.
+-    // The documentation recommends a margin of 2 for acquireLatestImage to
+-    // work correctly.
+-    const int max_images = 3;
++    // (incl. ones currently queued) at the same time: the one on the screen, the
++    // next one, and two that a filter works on.
++    const int max_images = 5;
+     // dummy dimensions, AImageReader only transports hardware buffers
+-    media_status_t ret = p->AImageReader_newWithUsage(16, 16,
++    media_status_t ret = r->AImageReader_newWithUsage(16, 16,
+         AIMAGE_FORMAT_PRIVATE, AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE,
+-        max_images, &p->reader);
++        max_images, &r->reader);
+     if (ret != AMEDIA_OK) {
+         MP_ERR(hw, "newWithUsage failed: %d\n", ret);
+         return -1;
+     }
+-    mp_assert(p->reader);
++    mp_assert(r->reader);
++
++    AImageReader_ImageListener listener = {
++        .context = r,
++        .onImageAvailable = image_callback,
++    };
++    r->AImageReader_setImageListener(r->reader, &listener);
+ 
+     ANativeWindow *window = NULL;
+-    ret = p->AImageReader_getWindow(p->reader, &window);
++    ret = r->AImageReader_getWindow(r->reader, &window);
+     if (ret != AMEDIA_OK) {
+         MP_ERR(hw, "getWindow failed: %d\n", ret);
+         return -1;
+     }
+     mp_assert(window);
+ 
+-    jobject surface = p->ANativeWindow_toSurface(env, window);
++    jobject surface = r->ANativeWindow_toSurface(env, window);
+     if (!surface) {
+         MP_ERR(hw, "toSurface returned null\n");
+         return -1;
+@@ -188,6 +313,7 @@ static int init(struct ra_hwdec *hw)
+         .driver_name = hw->driver->name,
+         .av_device_ref = create_mediacodec_device_ref(p->surface),
+         .hw_imgfmt = IMGFMT_MEDIACODEC,
++        .to_hardware_buffer = to_hardware_buffer,
+     };
+ 
+     if (!p->hwctx.av_device_ref) {
+@@ -211,39 +337,21 @@ static void uninit(struct ra_hwdec *hw)
+         p->surface = NULL;
+     }
+ 
+-    if (p->reader) {
+-        p->AImageReader_delete(p->reader);
+-        p->reader = NULL;
+-    }
+-
+     hwdec_devices_remove(hw->devs, &p->hwctx);
+     av_buffer_unref(&p->hwctx.av_device_ref);
+ 
+-    if (p->lib_handle) {
+-        dlclose(p->lib_handle);
+-        p->lib_handle = NULL;
+-    }
+-}
+-
+-static void image_callback(void *context, AImageReader *reader)
+-{
+-    struct priv *p = context;
+-
+-    mp_mutex_lock(&p->lock);
+-    p->image_available = true;
+-    mp_cond_signal(&p->cond);
+-    mp_mutex_unlock(&p->lock);
++    if (p->reader && p->reader->reader)
++        p->reader->AImageReader_setImageListener(p->reader->reader, NULL);
++    reader_unref(p->reader);
++    p->reader = NULL;
+ }
+ 
+ static int mapper_init(struct ra_hwdec_mapper *mapper)
+ {
+     struct priv *p = mapper->priv;
+-    struct priv_owner *o = mapper->owner->priv;
+     GL *gl = ra_gl_get(mapper->ra);
+ 
+     p->log = mapper->log;
+-    mp_mutex_init(&p->lock);
+-    mp_cond_init(&p->cond);
+ 
+     p->CreateImageKHR = (void *)eglGetProcAddress("eglCreateImageKHR");
+     p->DestroyImageKHR = (void *)eglGetProcAddress("eglDestroyImageKHR");
+@@ -256,12 +364,6 @@ static int mapper_init(struct ra_hwdec_mapper *mapper)
+         !p->GetNativeClientBufferANDROID || !p->EGLImageTargetTexture2DOES)
+         return -1;
+ 
+-    AImageReader_ImageListener listener = {
+-        .context = p,
+-        .onImageAvailable = image_callback,
+-    };
+-    o->AImageReader_setImageListener(o->reader, &listener);
+-
+     mapper->dst_params = mapper->src_params;
+     mapper->dst_params.imgfmt = IMGFMT_RGB0;
+     mapper->dst_params.hw_subfmt = 0;
+@@ -299,34 +401,24 @@ static int mapper_init(struct ra_hwdec_mapper *mapper)
+ static void mapper_uninit(struct ra_hwdec_mapper *mapper)
+ {
+     struct priv *p = mapper->priv;
+-    struct priv_owner *o = mapper->owner->priv;
+     GL *gl = ra_gl_get(mapper->ra);
+ 
+-    o->AImageReader_setImageListener(o->reader, NULL);
+-
+     gl->DeleteTextures(1, &p->gl_texture);
+     p->gl_texture = 0;
+ 
+     ra_tex_free(mapper->ra, &mapper->tex[0]);
+-
+-    mp_mutex_destroy(&p->lock);
+-    mp_cond_destroy(&p->cond);
+ }
+ 
+ static void mapper_unmap(struct ra_hwdec_mapper *mapper)
+ {
+     struct priv *p = mapper->priv;
+-    struct priv_owner *o = mapper->owner->priv;
+ 
+     if (p->egl_image) {
+         p->DestroyImageKHR(eglGetCurrentDisplay(), p->egl_image);
+         p->egl_image = 0;
+     }
+ 
+-    if (p->image) {
+-        o->AImage_delete(p->image);
+-        p->image = NULL;
+-    }
++    mp_image_unrefp(&p->image);
+ }
+ 
+ static int mapper_map(struct ra_hwdec_mapper *mapper)
+@@ -335,57 +427,23 @@ static int mapper_map(struct ra_hwdec_mapper *mapper)
+     struct priv_owner *o = mapper->owner->priv;
+     GL *gl = ra_gl_get(mapper->ra);
+ 
+-    mp_mutex_lock(&p->lock);
+-    p->image_available = false;
+-    mp_mutex_unlock(&p->lock);
+-
+-    {
+-        if (mapper->src->imgfmt != IMGFMT_MEDIACODEC)
+-            return -1;
+-        AVMediaCodecBuffer *buffer = (AVMediaCodecBuffer *)mapper->src->planes[3];
+-        int err = av_mediacodec_release_buffer(buffer, 1);
+-        if (err != 0) {
+-            char errstr[80];
+-            av_strerror(err, errstr, sizeof(errstr));
+-            MP_ERR(p, "Failed to render buffer: %s\n", errstr);
+-            // HACK: If the buffer has been released already, return fake
+-            // success to avoid flashing frames of render errors.
+-            // The VOs need to be fixed to handle this gracefully.
+-            return err == AVERROR(ENOENT) ? 0 : -1;
+-        }
+-    }
+-
+-    bool image_available = false;
+-    mp_mutex_lock(&p->lock);
+-    if (!p->image_available) {
+-        mp_cond_timedwait(&p->cond, &p->lock, MP_TIME_MS_TO_NS(100));
+-    }
+-    image_available = p->image_available;
+-    mp_mutex_unlock(&p->lock);
+-    if (!image_available)
+-        MP_WARN(p, "Waiting for frame timed out!\n");
+-
+-    // Note that this will clear all queued images and only return the latest one
+-    media_status_t ret = o->AImageReader_acquireLatestImage(o->reader, &p->image);
+-    if (ret != AMEDIA_OK) {
+-        MP_ERR(p, "acquireLatestImage failed: %d\n", ret);
+-        // (same hack as above)
+-        return (ret == AMEDIA_IMGREADER_NO_BUFFER_AVAILABLE && !image_available)
+-            ? 0 : -1;
+-    }
+-    mp_assert(p->image);
+-
+-    AHardwareBuffer *hwbuf = NULL;
+-    ret = o->AImage_getHardwareBuffer(p->image, &hwbuf);
+-    if (ret != AMEDIA_OK) {
+-        MP_ERR(p, "getHardwareBuffer failed: %d\n", ret);
++    if (mapper->src->imgfmt != IMGFMT_MEDIACODEC)
+         return -1;
++    if (mapper->src->params.hw_subfmt) {
++        p->image = mp_image_new_ref(mapper->src);
++    } else {
++        p->image = to_hardware_buffer(&o->hwctx, mapper->src);
++        // HACK: If the buffer has been released already, return fake
++        // success to avoid flashing frames of render errors.
++        // The VOs need to be fixed to handle this gracefully.
++        if (!p->image)
++            return 0;
+     }
+-    mp_assert(hwbuf);
++    AHardwareBuffer *hwbuf = (void *)p->image->planes[3];
+ 
+     // Update texture size since it may differ
+     AHardwareBuffer_Desc d;
+-    o->AHardwareBuffer_describe(hwbuf, &d);
++    o->reader->AHardwareBuffer_describe(hwbuf, &d);
+     if (mapper->tex[0]->params.w != d.width || mapper->tex[0]->params.h != d.height) {
+         MP_VERBOSE(p, "Texture dimensions changed to %dx%d\n", d.width, d.height);
+         mapper->tex[0]->params.w = d.width;

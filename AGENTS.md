@@ -68,7 +68,7 @@ uv build --wheel python                   # the Python package; takes the defaul
 
 `.github/workflows/release.yml`, by hand; with `draft` also a draft of the release. Linux files are built with zig against glibc 2.28, Windows files with MSVC and its runtime linked in;
 `tests/test_release.py` checks both. A filter or encoder of ffmpeg that the program starts to use must also go into `app/tool/build_ffmpeg.sh`.
-The two packages for Windows, signing, and what mpv's license asks before anything is published: `docs/windows.md`.
+The two packages for Windows, signing, and what mpv's license asks: `docs/windows.md`. Our mpv: `players/mpv`, under the LGPL and not the license of the rest; nothing else may include its code.
 
 ## Models
 

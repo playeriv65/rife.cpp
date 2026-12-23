@@ -5,7 +5,6 @@ What the owner of the repository has to do is marked **you**. Nothing here has b
 ## 1. Before the first release
 
 - **you**: two-factor authentication on GitHub (Settings, Password and authentication). SignPath requires it of everybody in the team.
-- **you**: decide how mpv's sources are offered (`docs/windows.md`, "Before it is published").
 - Try both packages on a real computer: graphics card, high DPI, HDR, dropping a file.
 
 ## 2. The first release, unsigned

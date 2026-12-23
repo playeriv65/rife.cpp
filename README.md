@@ -91,7 +91,7 @@ core.rifecpp.RIFE(video_in, factor_num=2).set_output()
 mpv --vf=vapoursynth=script.vpy video.mkv
 ```
 
-For [mpv-lazy](https://github.com/hooke007/mpv_PlayKit) there is a script that chooses the rate by the display: [players/mpv-lazy](players/mpv-lazy). All arguments: [vapoursynth/README.md](vapoursynth/README.md).
+An mpv with rife.cpp built in, without VapourSynth, is in [players/mpv](players/mpv) (LGPL 2.1 or later, as mpv): the player for Windows brings it along. For [mpv-lazy](https://github.com/hooke007/mpv_PlayKit) there is a script that chooses the rate by the display: [players/mpv-lazy](players/mpv-lazy). All arguments: [vapoursynth/README.md](vapoursynth/README.md).
 
 **Files.** The program `rife` takes the arguments of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan) and can stand in its place; videos work too, with ffmpeg. All of it: [docs/cli.md](docs/cli.md).
 

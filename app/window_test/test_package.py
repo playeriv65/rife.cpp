@@ -92,12 +92,7 @@ class Windows:
 
 @pytest.fixture(scope='module')
 def clip(tmp_path_factory):
-    return make_clip(tmp_path_factory.mktemp('video') / '一部 film.mkv', '320x180', 60)
-
-
-def statuses(program):
-    """What the plugin writes while it makes new frames"""
-    return [f for folder in (program.parent / 'user', LOCAL / 'rife.cpp') for f in folder.rglob('rife-player-*.json')]
+    return make_clip(tmp_path_factory.mktemp('video') / '一部 film.mkv', '320x180', 400)
 
 
 def plays(program, clip, shot, name):
@@ -105,17 +100,16 @@ def plays(program, clip, shot, name):
     with Windows() as others:
         p = Panel(program, clip)
         try:
-            # The network is loaded and timed first, on the CPU of this test in a minute or more
             begin = time.monotonic()
-            moves = eventually(lambda: p.fills() and (p['time-pos'] or 0) > 1, 300)
-            print(name, 'plays after', round(time.monotonic() - begin), 's')
-            shot(f'{name}_plays')
-            source, status = p['container-fps'], [json.loads(f.read_text()) for f in statuses(program)]
-            print(p['vf'], p['estimated-vf-fps'], status)
-            assert moves, (desktop.inside(), p.shown(), p['time-pos'])
+            # At once, while the network is made ready beside it: on the CPU of this test that takes a minute or more
+            assert eventually(lambda: p.fills() and (p['time-pos'] or 0) > 1, 30), (p.shown(), p['time-pos'])
             assert Path(p['path']) == clip
+            source = p['container-fps']
+            works = eventually(lambda: p.new_frames()['state'] == 'working', 170)
+            print(name, 'makes new frames after', round(time.monotonic() - begin), 's', p.new_frames())
+            shot(f'{name}_plays')
+            assert works
             assert eventually(lambda: (p['estimated-vf-fps'] or 0) > 1.5 * source, 60), p['estimated-vf-fps']
-            assert status and status[0]['frames']
             keys.tap(keyboard.Key.tab)
             assert eventually(lambda: abs((p['estimated-vf-fps'] or 0) - source) < 1, 30), p['estimated-vf-fps']
             desktop.close()
@@ -137,12 +131,14 @@ def test_our_files_say_what_they_are_and_nothing_is_non_free(request, tmp_path):
     (folder,) = tmp_path.iterdir()
     setup = Path(request.config.getoption('setup'))
     version = setup.name.split('-')[1]
-    ours = [next(folder.rglob(name)) for name in ('rife-player.exe', 'rife.exe', 'rifecpp.dll')]
+    ours = [next(folder.rglob(name)) for name in ('rife-player.exe', 'rife.exe', 'rife.dll')]
     assert {names_of(p) for p in [*ours, setup]} == {('rife.cpp', version, 'playeriv65')}
     built = subprocess.run([folder / 'tools/ffmpeg.exe', '-hide_banner', '-buildconf'], capture_output=True, text=True)
     assert '--enable-libdav1d' in built.stdout and 'nonfree' not in built.stdout and 'gpl' not in built.stdout
     assert not list(folder.rglob('d3dcompiler*'))
-    assert {'GPL-3.0.txt', 'ModernZ-LICENSE.txt', 'README.txt'} <= {p.name for p in (folder / 'licenses').iterdir()}
+    papers = {p.name for p in (folder / 'licenses').iterdir()}
+    assert {'mpv-LICENSE.LGPL.txt', 'ffmpeg-COPYING.LGPLv2.1.txt', 'ModernZ-LICENSE.txt', 'README.txt'} <= papers
+    assert not [p.name for p in folder.rglob('*') if 'python' in p.name.lower() or 'vapoursynth' in p.name.lower()]
 
 
 def test_portable(request, clip, tmp_path, shot):

@@ -1,0 +1,1383 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: playeriv65 <playeriv65@gmail.com>
+Date: Wed, 23 Dec 2026 00:24:24 -0600
+Subject: [PATCH 2/3] vf_rife: new frames between those of the video
+
+Computes them with librife (https://github.com/playeriv65/rife.cpp,
+Apache-2.0) on any GPU with Vulkan, as many as the display shows evenly. The
+library is loaded when the filter is used; its header rife.h is copied to
+video/filter before the build.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ filters/user_filters.c            |    3 +
+ filters/user_filters.h            |    1 +
+ meson.build                       |    9 +
+ meson.options                     |    1 +
+ video/filter/rife_frames.h        |   86 +++
+ video/filter/rife_frames_memory.c |  148 ++++
+ video/filter/vf_rife.c            | 1049 +++++++++++++++++++++++++++++
+ 7 files changed, 1297 insertions(+)
+ create mode 100644 video/filter/rife_frames.h
+ create mode 100644 video/filter/rife_frames_memory.c
+ create mode 100644 video/filter/vf_rife.c
+
+diff --git a/filters/user_filters.c b/filters/user_filters.c
+index ea7b69c990..514e10dfaf 100644
+--- a/filters/user_filters.c
++++ b/filters/user_filters.c
+@@ -92,6 +92,9 @@ const struct mp_user_filter_entry *vf_list[] = {
+ #if HAVE_VAPOURSYNTH
+     &vf_vapoursynth,
+ #endif
++#if HAVE_RIFE
++    &vf_rife,
++#endif
+ #if HAVE_VDPAU
+     &vf_vdpaupp,
+ #endif
+diff --git a/filters/user_filters.h b/filters/user_filters.h
+index f2c31ef66b..86ce7df480 100644
+--- a/filters/user_filters.h
++++ b/filters/user_filters.h
+@@ -32,6 +32,7 @@ extern const struct mp_user_filter_entry vf_lavfi;
+ extern const struct mp_user_filter_entry vf_lavfi_bridge;
+ extern const struct mp_user_filter_entry vf_sub;
+ extern const struct mp_user_filter_entry vf_vapoursynth;
++extern const struct mp_user_filter_entry vf_rife;
+ extern const struct mp_user_filter_entry vf_format;
+ extern const struct mp_user_filter_entry vf_vdpaupp;
+ extern const struct mp_user_filter_entry vf_vavpp;
+diff --git a/meson.build b/meson.build
+index b15f310306..f934d84fe1 100644
+--- a/meson.build
++++ b/meson.build
+@@ -1429,6 +1429,15 @@ if features['android-media-ndk']
+     sources += files('video/out/hwdec/hwdec_aimagereader.c')
+ endif
+ 
++rife = get_option('rife').disable_auto_if(not cc.has_header(
++    meson.current_source_dir() / 'video/filter/rife.h'))
++features += {'rife': rife.allowed()}
++if features['rife']
++    # header only, the library is loaded by the filter
++    sources += files('video/filter/vf_rife.c')
++    sources += files('video/filter/rife_frames_memory.c')
++endif
++
+ d3d_hwaccel = get_option('d3d-hwaccel').require(
+     win32,
+     error_message: 'the os is not win32!',
+diff --git a/meson.options b/meson.options
+index 32110828fe..5ea868aedb 100644
+--- a/meson.options
++++ b/meson.options
+@@ -34,6 +34,7 @@ option('sdl2-gamepad', type: 'feature', value: 'disabled', description: 'SDL2 ga
+ option('subrandr', type: 'feature', value: 'auto', description: 'subrandr support (SRV3 and WebVTT subtitle renderer)')
+ option('uchardet', type: 'feature', value: 'auto', description: 'uchardet support')
+ option('uwp', type: 'feature', value: 'disabled', description: 'Universal Windows Platform')
++option('rife', type: 'feature', value: 'auto', description: 'New frames in between with rife.cpp, whose rife.h is in video/filter')
+ option('vapoursynth', type: 'feature', value: 'auto', description: 'VapourSynth filter bridge')
+ option('vector', type: 'feature', value: 'auto', description: 'GCC vector instructions')
+ option('win32-threads', type: 'feature', value: 'auto', description: 'win32 native threading')
+diff --git a/video/filter/rife_frames.h b/video/filter/rife_frames.h
+new file mode 100644
+index 0000000000..d1c225fd43
+--- /dev/null
++++ b/video/filter/rife_frames.h
+@@ -0,0 +1,86 @@
++/*
++ * This file is part of mpv.
++ *
++ * mpv is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * mpv is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with mpv.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#pragma once
++
++#include <stdbool.h>
++
++#include "rife.h" // of rife.cpp, Apache-2.0
++
++struct mp_filter;
++struct mp_image;
++struct mp_log;
++struct mp_pin;
++
++// The functions of librife that vf_rife uses. It is loaded when the filter is
++// created, so that mpv runs without it.
++struct rife_lib {
++    rife *(*create)(const rife_options *, const rife_video *); // rife_open
++    void (*destroy)(rife *); // rife_close
++    rife_status (*interpolate)(rife *, const rife_frame *, const rife_frame *,
++                               float, int, rife_output *);
++    rife_status (*pass)(rife *, const rife_frame *, rife_output *);
++    rife_change (*compare)(const rife_video *, const rife_frame *, const rife_frame *);
++    rife_status (*compare_on_gpu)(rife *, const rife_frame *, const rife_frame *,
++                                  rife_change *);
++    int (*levels)(const rife *);
++    int (*pick_level)(rife *, double, int);
++    double (*level_milliseconds)(const rife *, int);
++    rife_status (*set_gap)(rife *, float);
++    const char *(*error)(void);
++};
++
++// Where the pictures are that librife reads and writes
++struct rife_frames {
++    const struct rife_frames_fns *fns;
++    struct mp_log *log;
++    struct mp_filter *f;
++    const struct rife_lib *lib;
++    void *priv;
++};
++
++struct rife_frames_fns {
++    size_t priv_size;
++
++    // The pictures are buffers of the decoder, which has few of them: none is
++    // kept longer than needed, a reset waits until all are back, and none is
++    // shown as it is.
++    bool of_decoder;
++
++    // Returns the pin that the pictures come from, NULL if this way is closed.
++    struct mp_pin *(*init)(struct rife_frames *r);
++    void (*uninit)(struct rife_frames *r);
++
++    bool (*accepts)(struct rife_frames *r, struct mp_image *img);
++    // Takes img and returns the picture that librife can read, NULL if the
++    // decoder has it back already.
++    struct mp_image *(*import)(struct rife_frames *r, struct mp_image *img);
++
++    // Bits and subsampling.
++    void (*describe)(struct rife_frames *r, struct mp_image *img, rife_video *v);
++    // From now on new_output returns pictures like v->width x v->height.
++    bool (*configure)(struct rife_frames *r, struct mp_image *img, const rife_video *v);
++    // With the attributes of `like`. NULL on failure.
++    struct mp_image *(*new_output)(struct rife_frames *r, struct mp_image *like);
++
++    void (*as_input)(struct mp_image *img, rife_frame *frame);
++    void (*as_output)(struct mp_image *img, rife_output *out);
++    bool (*compare)(struct rife_frames *r, rife *net, const rife_video *v,
++                    const rife_frame *a, const rife_frame *b, rife_change *change);
++};
++
++extern const struct rife_frames_fns rife_frames_memory;
+diff --git a/video/filter/rife_frames_memory.c b/video/filter/rife_frames_memory.c
+new file mode 100644
+index 0000000000..b179ba675e
+--- /dev/null
++++ b/video/filter/rife_frames_memory.c
+@@ -0,0 +1,148 @@
++/*
++ * This file is part of mpv.
++ *
++ * mpv is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * mpv is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with mpv.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++// Pictures in main memory, with three planes. Other formats are converted.
++
++#include "common/common.h"
++#include "filters/f_autoconvert.h"
++#include "filters/filter_internal.h"
++#include "video/img_format.h"
++#include "video/mp_image.h"
++#include "video/mp_image_pool.h"
++
++#include "rife_frames.h"
++
++struct priv {
++    struct mp_image_pool *pool;
++    int w, h;
++};
++
++// Three planes of Y, U and V with 8 to 16 bits per sample
++static bool planar(struct mp_regular_imgfmt *fmt, int imgfmt)
++{
++    if (!mp_get_regular_imgfmt(fmt, imgfmt) || fmt->num_planes != 3 ||
++        fmt->component_type != MP_COMPONENT_TYPE_UINT || fmt->component_pad > 0 ||
++        fmt->component_size > 2 || fmt->chroma_xs > 1 || fmt->chroma_ys > 1 ||
++        fmt->forced_csp != PL_COLOR_SYSTEM_UNKNOWN)
++        return false;
++    for (int n = 0; n < 3; n++) {
++        if (fmt->planes[n].num_components != 1 || fmt->planes[n].components[0] != n + 1)
++            return false;
++    }
++    return true;
++}
++
++static struct mp_pin *init(struct rife_frames *r)
++{
++    struct priv *p = r->priv;
++    p->pool = mp_image_pool_new(p);
++    struct mp_autoconvert *conv = mp_autoconvert_create(r->f);
++    if (!conv)
++        return NULL;
++    struct mp_regular_imgfmt fmt;
++    for (int n = IMGFMT_START + 1; n < IMGFMT_END; n++) {
++        if (planar(&fmt, n))
++            mp_autoconvert_add_imgfmt(conv, n, 0);
++    }
++    mp_pin_connect(conv->f->pins[0], r->f->ppins[0]);
++    return conv->f->pins[1];
++}
++
++static void uninit(struct rife_frames *r)
++{
++}
++
++static bool accepts(struct rife_frames *r, struct mp_image *img)
++{
++    struct mp_regular_imgfmt fmt;
++    return planar(&fmt, img->imgfmt);
++}
++
++static struct mp_image *import(struct rife_frames *r, struct mp_image *img)
++{
++    return img;
++}
++
++static void describe(struct rife_frames *r, struct mp_image *img, rife_video *v)
++{
++    struct mp_regular_imgfmt fmt;
++    planar(&fmt, img->imgfmt);
++    v->bits = fmt.component_size * 8 + fmt.component_pad;
++    v->subsample_x = fmt.chroma_xs;
++    v->subsample_y = fmt.chroma_ys;
++}
++
++static bool configure(struct rife_frames *r, struct mp_image *img, const rife_video *v)
++{
++    struct priv *p = r->priv;
++    p->w = v->width;
++    p->h = v->height;
++    return true;
++}
++
++static struct mp_image *new_output(struct rife_frames *r, struct mp_image *like)
++{
++    struct priv *p = r->priv;
++    struct mp_image *img = mp_image_pool_get(p->pool, like->imgfmt, p->w, p->h);
++    if (img)
++        mp_image_copy_attributes(img, like);
++    return img;
++}
++
++static void as_input(struct mp_image *img, rife_frame *frame)
++{
++    for (int n = 0; n < 3; n++) {
++        frame->plane[n] = img->planes[n];
++        frame->stride[n] = img->stride[n];
++    }
++    // The order is that of H.273, after "unknown"
++    frame->chroma_location = MPMAX(img->params.chroma_location - PL_CHROMA_LEFT, 0);
++}
++
++static void as_output(struct mp_image *img, rife_output *out)
++{
++    for (int n = 0; n < 3; n++) {
++        out->plane[n] = img->planes[n];
++        out->stride[n] = img->stride[n];
++    }
++}
++
++static bool compare(struct rife_frames *r, rife *net, const rife_video *v,
++                    const rife_frame *a, const rife_frame *b, rife_change *change)
++{
++    rife_video given = *v;
++    if (v->given_width) {
++        given.width = v->given_width;
++        given.height = v->given_height;
++    }
++    *change = r->lib->compare(&given, a, b);
++    return true;
++}
++
++const struct rife_frames_fns rife_frames_memory = {
++    .priv_size = sizeof(struct priv),
++    .init = init,
++    .uninit = uninit,
++    .accepts = accepts,
++    .import = import,
++    .describe = describe,
++    .configure = configure,
++    .new_output = new_output,
++    .as_input = as_input,
++    .as_output = as_output,
++    .compare = compare,
++};
+diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
+new file mode 100644
+index 0000000000..7e8a8f8cb7
+--- /dev/null
++++ b/video/filter/vf_rife.c
+@@ -0,0 +1,1049 @@
++/*
++ * This file is part of mpv.
++ *
++ * mpv is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * mpv is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with mpv.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++// New frames between those of the video, computed by librife (rife.cpp).
++//
++// A thread of its own computes ahead of the player. Output frames lie on a
++// grid from the first frame on; one that meets a source frame is that frame.
++// Between two scenes, and where the picture does not change, there is nothing
++// to compute: the last frame stays.
++//
++// The filter keeps its network through seeks. After one the frames of the video
++// go out as they come, until there are some more than the player needs at once;
++// then new ones follow, and none of them comes late.
++
++#include <float.h>
++#include <math.h>
++
++#include "common/common.h"
++#include "common/tags.h"
++#include "filters/filter.h"
++#include "filters/filter_internal.h"
++#include "filters/user_filters.h"
++#include "options/m_option.h"
++#include "options/path.h"
++#include "osdep/io.h"
++#include "osdep/threads.h"
++#include "osdep/timer.h"
++#include "video/mp_image.h"
++
++#include "rife_frames.h"
++
++#define CUT 0.7      // rife_change.cut above it: another scene
++#define SAME 1.0     // rife_change.brightest below it: the same picture
++#define GAP 0.5      // seconds without a frame: not a motion
++#define SHARE 0.7    // of the time between output frames that the GPU may take
++#define CREDIT 100   // ms: a rest of the GPU makes up for no longer work later
++#define WORTH 1.08   // times as many frames as before: less is not worth it
++
++enum { MAX_IN = 2, MAX_OUT = 5, WINDOW = 512 };
++enum { AHEAD = 3, LONGEST_START = 12 }; // frames, see `starting`
++enum { STEPS = 4000 }; // of 1/20 ms, for the times of all source frames
++
++struct opts {
++    char *library;
++    char *model;
++    char *cache;
++    int gpu;
++    double fps;
++    double display;
++    int quality;
++    int network_lines;
++    int max_width;
++    int max_height;
++    int gpu_mhz;
++};
++
++struct source {
++    struct mp_image *img;
++    double pts; // evened out
++    uint64_t id;
++};
++
++// A network is made ready beside the playback, which goes on without
++struct opening {
++    struct priv *p;
++    rife_video video;
++    rife *r;
++    char *error;
++};
++
++enum state { WAITING, OPENING, WORKING, ENOUGH, OFF, FAILED };
++static const char *const states[] = {
++    "waiting", "opening", "working", "enough", "off", "failed"
++};
++
++struct priv {
++    struct mp_log *log;
++    struct mp_filter *f;
++    struct opts *opts;
++    struct rife_lib lib;
++    struct rife_frames frames;
++    struct mp_pin *in_pin;
++    const char *model, *cache; // full paths
++
++    // worker only
++    rife *r;
++    rife_video video;    // that `r` and the output buffers were made for
++    struct source last;
++    double fps;          // output frames per second of the video; 0: no new ones
++    double origin;       // time of the output frame 0
++    int64_t next;        // output frame
++    uint64_t ids;
++    int starting;        // source frames since a seek, 0 when new ones are made
++    double beat_start;   // to measure the frame rate of the source
++    int beats;
++    double credit;       // ms that the GPU has not used
++    float gap;           // that `r` has
++    int64_t spent;       // ns in the library since the last source frame
++    double report[WINDOW]; // ms of the source frames since the last report
++    int num_report, late;
++    int all[STEPS], num_all, late_all; // source frames by their time
++    double sum_all, max_all;
++    struct mp_image *shown; // last source picture that was put out as it is
++
++    mp_thread thread;
++    bool has_thread;
++    mp_mutex lock;
++    mp_cond wakeup;
++    // protected by lock
++    bool terminate, failed;
++    enum state state;
++    int generation;               // counts resets
++    struct mp_frame in[MAX_IN];
++    int num_in;
++    struct mp_frame out[MAX_OUT];
++    int num_out;
++    bool busy;
++    struct opening *opening;      // while its thread runs, and until it is used
++    bool opened;                  // its thread is done
++    mp_thread opener;
++    // asked for by the user, also protected by lock
++    bool off;                     // only the frames of the video
++    int quality;
++    double display, speed, wanted_gap;
++    bool new_rate;
++    // of the last seconds, for the user
++    double ms[WINDOW], frame_ms[WINDOW];
++    int num_ms, at_ms, num_frame_ms, at_frame_ms;
++    int64_t made, passed, left_out;
++    int level, num_levels;
++    double source_fps, interval_ms;
++};
++
++static void set_state(struct priv *p, enum state state)
++{
++    mp_mutex_lock(&p->lock);
++    p->state = state;
++    mp_mutex_unlock(&p->lock);
++}
++
++// ------------------------------------------------------------------------- rate
++
++// The refresh rate of the display divided by a whole number, so that every
++// frame is shown equally long: the one nearest to 60, not under 48
++static double even_rate(double display)
++{
++    if (!(display > 0)) // also NAN
++        return 60;
++    double best = display;
++    for (int n = 2; display / n >= 47.5; n++) {
++        if (fabs(display / n - 60) < fabs(best - 60) - 0.05)
++            best = display / n;
++    }
++    return best;
++}
++
++// Film counts 24000/1001 frames per second. With 60000/1001 the five steps of
++// 24 to 60 stay the same through the whole film
++static double ntsc_rate(double rate, double source)
++{
++    bool ntsc = fabs(source * 1.001 - round(source * 1.001)) < 1e-3;
++    double times = rate * 2 / source;
++    return ntsc && fabs(times - round(times)) < 0.01 ? round(rate) / 1.001 : rate;
++}
++
++// Decides how many frames the output has in a second of the video
++static void choose_rate(struct priv *p, double source)
++{
++    mp_mutex_lock(&p->lock);
++    double display = p->display, speed = p->speed;
++    p->new_rate = false;
++    mp_mutex_unlock(&p->lock);
++    if (!(display > 0)) {
++        struct mp_stream_info *info = mp_filter_find_stream_info(p->f);
++        if (info && info->get_display_fps)
++            display = info->get_display_fps(info);
++    }
++    double rate = p->opts->fps ? p->opts->fps : even_rate(display);
++    if (source > 0)
++        rate = ntsc_rate(rate, source);
++    rate /= speed;
++    double fps = rate > source * WORTH ? rate : 0;
++    if (fps != p->fps) {
++        MP_VERBOSE(p, "%.3f frames per second to %.3f\n", source, fps ? fps : source);
++        p->fps = fps;
++        if (p->last.img) {
++            p->origin = p->last.pts;
++            p->next = 0;
++        }
++    }
++}
++
++// ------------------------------------------------------------------------ worker
++
++static rife_frame frame_of(struct priv *p, const struct source *s)
++{
++    rife_frame frame = {
++        .id = s->id,
++        .full_range = s->img->params.repr.levels == PL_COLOR_LEVELS_FULL,
++    };
++    p->frames.fns->as_input(s->img, &frame);
++    return frame;
++}
++
++static rife_output output_of(struct priv *p, struct mp_image *img)
++{
++    rife_output out = {0};
++    p->frames.fns->as_output(img, &out);
++    return out;
++}
++
++static MP_THREAD_VOID opener(void *arg)
++{
++    struct opening *o = arg;
++    struct priv *p = o->p;
++    mp_thread_set_name("vf/rife/open");
++    o->r = p->lib.create(&(rife_options){
++        .model = p->model,
++        .gpu = p->opts->gpu,
++        .network_height = p->opts->network_lines,
++        .realtime = 1,
++        .gpu_megahertz = p->opts->gpu_mhz,
++        .cache = p->cache,
++    }, &o->video);
++    if (!o->r)
++        o->error = talloc_strdup(o, p->lib.error());
++    mp_mutex_lock(&p->lock);
++    p->opened = true;
++    mp_cond_broadcast(&p->wakeup);
++    mp_mutex_unlock(&p->lock);
++    MP_THREAD_RETURN();
++}
++
++// Waits for the thread that opens a network and returns what it made
++static struct opening *end_opening(struct priv *p)
++{
++    struct opening *o = p->opening;
++    if (!o)
++        return NULL;
++    mp_thread_join(p->opener);
++    mp_mutex_lock(&p->lock);
++    p->opening = NULL;
++    p->opened = false;
++    mp_mutex_unlock(&p->lock);
++    return o;
++}
++
++static void close_network(struct priv *p)
++{
++    struct opening *o = end_opening(p);
++    if (o && o->r)
++        p->lib.destroy(o->r);
++    talloc_free(o);
++    mp_image_unrefp(&p->last.img);
++    p->shown = NULL;
++    if (p->r)
++        p->lib.destroy(p->r);
++    p->r = NULL;
++    p->video = (rife_video){0};
++}
++
++// The video that librife gets for pictures like img
++static rife_video video_of(struct priv *p, struct mp_image *img)
++{
++    rife_video v = {.given_width = img->w, .given_height = img->h};
++    p->frames.fns->describe(&p->frames, img, &v);
++    double scale = 1;
++    int w = p->opts->max_width, h = p->opts->max_height;
++    if (h && !w) { // of a screen that can be turned
++        scale = h / (double)MPMIN(img->w, img->h);
++    } else {
++        if (w)
++            scale = w / (double)img->w;
++        if (h)
++            scale = MPMIN(scale, h / (double)img->h);
++    }
++    v.width = scale < 1 ? (int)(img->w * scale) / 2 * 2 : img->w;
++    v.height = scale < 1 ? (int)(img->h * scale) / 2 * 2 : img->h;
++    if (v.width == img->w && v.height == img->h)
++        v.given_width = v.given_height = 0;
++    return v;
++}
++
++static bool same_video(const rife_video *a, const rife_video *b)
++{
++    return a->width == b->width && a->height == b->height && a->bits == b->bits &&
++           a->subsample_x == b->subsample_x && a->subsample_y == b->subsample_y &&
++           a->given_width == b->given_width && a->given_height == b->given_height;
++}
++
++// Makes a network for pictures like img ready. While that takes time the
++// result is true and p->r is NULL
++static bool ready_network(struct priv *p, struct mp_image *img)
++{
++    rife_video v = video_of(p, img);
++    if (p->r && same_video(&p->video, &v))
++        return true;
++    if (!p->opening || !same_video(&p->opening->video, &v)) {
++        close_network(p);
++        struct opening *o = talloc_zero(NULL, struct opening);
++        o->p = p;
++        o->video = v;
++        if (mp_thread_create(&p->opener, opener, o)) {
++            talloc_free(o);
++            return false;
++        }
++        mp_mutex_lock(&p->lock);
++        p->opening = o;
++        p->state = OPENING;
++        mp_mutex_unlock(&p->lock);
++    }
++    if (!p->frames.fns->of_decoder) {
++        mp_mutex_lock(&p->lock);
++        bool opened = p->opened;
++        mp_mutex_unlock(&p->lock);
++        if (!opened)
++            return true;
++    }
++    struct opening *o = end_opening(p);
++    p->r = o->r;
++    p->video = o->video;
++    if (!o->r)
++        MP_ERR(p, "%s\n", o->error);
++    talloc_free(o);
++    if (!p->r || !p->frames.fns->configure(&p->frames, img, &p->video))
++        return false;
++    p->gap = p->credit = 0;
++    MP_VERBOSE(p, "%dx%d, output %dx%d with %d bits\n", img->w, img->h,
++               p->video.width, p->video.height, p->video.bits);
++    mp_mutex_lock(&p->lock);
++    p->num_levels = p->lib.levels(p->r);
++    mp_mutex_unlock(&p->lock);
++    return true;
++}
++
++static bool stale(struct priv *p, int generation)
++{
++    mp_mutex_lock(&p->lock);
++    bool r = p->terminate || p->generation != generation;
++    mp_mutex_unlock(&p->lock);
++    return r;
++}
++
++static void put(struct priv *p, int generation, struct mp_frame frame)
++{
++    mp_mutex_lock(&p->lock);
++    while (!p->terminate && p->generation == generation && p->num_out == MAX_OUT)
++        mp_cond_wait(&p->wakeup, &p->lock);
++    if (p->terminate || p->generation != generation) {
++        mp_frame_unref(&frame);
++    } else {
++        p->out[p->num_out++] = frame;
++    }
++    mp_mutex_unlock(&p->lock);
++    mp_filter_wakeup(p->f);
++}
++
++static void put_image(struct priv *p, int generation, struct mp_image *img,
++                      double pts)
++{
++    img->pts = pts;
++    img->dts = MP_NOPTS_VALUE;
++    if (p->fps) {
++        img->pkt_duration = 1 / p->fps;
++        img->nominal_fps = p->fps;
++    }
++    put(p, generation, MAKE_FRAME(MP_FRAME_VIDEO, img));
++}
++
++// A picture for librife to write, with the attributes of the source
++static struct mp_image *new_output(struct priv *p, const struct source *like)
++{
++    struct mp_image *img = p->frames.fns->new_output(&p->frames, like->img);
++    if (!img) {
++        MP_ERR(p, "no buffer for the output\n");
++        return NULL;
++    }
++    int w = p->video.width, h = p->video.height;
++    double sx = w / (double)like->img->w, sy = h / (double)like->img->h;
++    struct mp_rect c = like->img->params.crop;
++    img->params.crop = (struct mp_rect){lrint(c.x0 * sx), lrint(c.y0 * sy),
++                                        lrint(c.x1 * sx), lrint(c.y1 * sy)};
++    img->w = img->params.w = w;
++    img->h = img->params.h = h;
++    return img;
++}
++
++static int compare_doubles(const void *a, const void *b)
++{
++    double x = *(const double *)a, y = *(const double *)b;
++    return (x > y) - (x < y);
++}
++
++// Sorts them and returns their mean
++static double sort_times(double *ms, int num)
++{
++    double sum = 0;
++    for (int n = 0; n < num; n++)
++        sum += ms[n];
++    qsort(ms, num, sizeof(ms[0]), compare_doubles);
++    return num ? sum / num : 0;
++}
++
++static double at_share(const double *ms, int num, double share)
++{
++    return num ? ms[MPMAX((int)ceil(share * num), 1) - 1] : 0;
++}
++
++static void report(struct priv *p)
++{
++    double *ms = p->report;
++    int num = p->num_report;
++    double mean = sort_times(ms, num);
++    MP_VERBOSE(p, "%d source frames, level %d: mean %.2f, P90 %.2f, P95 %.2f, P99 "
++               "%.2f, max %.2f ms, %d late; new %lld, as they are %lld, left out %lld\n",
++               num, p->level, mean, at_share(ms, num, 0.9), at_share(ms, num, 0.95),
++               at_share(ms, num, 0.99), at_share(ms, num, 1), p->late,
++               (long long)p->made, (long long)p->passed, (long long)p->left_out);
++    p->num_report = p->late = 0;
++
++    double at[] = {0.9, 0.95, 0.99};
++    for (int n = 0, i = 0, below = 0; n < STEPS && i < 3; n++) {
++        below += p->all[n];
++        for (; i < 3 && below >= ceil(at[i] * p->num_all); i++)
++            at[i] = (n + 1) / 20.0;
++    }
++    MP_VERBOSE(p, "since the start: %d source frames, mean %.2f, P90 %.2f, P95 "
++               "%.2f, P99 %.2f, max %.2f ms, %d late\n", p->num_all,
++               p->sum_all / p->num_all, at[0], at[1], at[2], p->max_all, p->late_all);
++}
++
++// The source picture as it is, unless it is on the screen already. A buffer of
++// the decoder is copied, so that it gets it back
++static bool put_source(struct priv *p, int generation, struct source *s, double pts)
++{
++    if (p->shown == s->img)
++        return true;
++    struct mp_image *img;
++    if (p->video.given_width || p->frames.fns->of_decoder) {
++        img = new_output(p, s);
++        if (!img)
++            return false;
++        rife_frame a = frame_of(p, s);
++        rife_output out = output_of(p, img);
++        int64_t start = mp_time_ns();
++        bool failed = p->lib.pass(p->r, &a, &out);
++        p->spent += mp_time_ns() - start;
++        if (failed) {
++            MP_ERR(p, "%s\n", p->lib.error());
++            talloc_free(img);
++            return false;
++        }
++        p->credit -= out.milliseconds * (1 + p->gap);
++    } else {
++        img = mp_image_new_ref(s->img);
++        if (!img)
++            return false;
++    }
++    p->shown = s->img;
++    put_image(p, generation, img, pts);
++    mp_mutex_lock(&p->lock);
++    p->passed++;
++    mp_mutex_unlock(&p->lock);
++    return true;
++}
++
++static void note_source_frame(struct priv *p, double length)
++{
++    double ms = MP_TIME_NS_TO_MS(p->spent);
++    bool late = p->spent > MP_TIME_S_TO_NS(length);
++    p->report[p->num_report++] = ms;
++    p->late += late;
++    p->all[MPMIN((int)(ms * 20), STEPS - 1)]++;
++    p->num_all++;
++    p->late_all += late;
++    p->sum_all += ms;
++    p->max_all = MPMAX(p->max_all, ms);
++    if (p->num_report * length >= 10 || p->num_report == WINDOW)
++        report(p);
++    mp_mutex_lock(&p->lock);
++    p->ms[p->at_ms] = ms;
++    p->at_ms = (p->at_ms + 1) % WINDOW;
++    p->num_ms = MPMIN(p->num_ms + 1, WINDOW);
++    p->source_fps = 1 / length;
++    p->interval_ms = 1e3 * length;
++    mp_mutex_unlock(&p->lock);
++}
++
++// Whether the picture moves from a to b without a cut
++static bool moves(struct priv *p, const rife_frame *a, const rife_frame *b, bool *res)
++{
++    rife_change c;
++    int64_t start = mp_time_ns();
++    bool ok = p->frames.fns->compare(&p->frames, p->r, &p->video, a, b, &c);
++    p->spent += mp_time_ns() - start;
++    if (!ok)
++        MP_ERR(p, "%s\n", p->lib.error());
++    *res = ok && c.cut <= CUT && c.brightest >= SAME;
++    return ok;
++}
++
++// The output frames from the last source frame on up to b
++static bool advance(struct priv *p, int generation, struct source *b)
++{
++    struct source *a = &p->last;
++    mp_mutex_lock(&p->lock);
++    double speed = p->speed;
++    float gap = p->wanted_gap;
++    int quality = p->quality;
++    mp_mutex_unlock(&p->lock);
++    if (gap != p->gap)
++        p->lib.set_gap(p->r, p->gap = gap);
++
++    double step = 1 / p->fps, length = b->pts - a->pts;
++    double step_ms = 1e3 * SHARE * step / speed;
++    bool motion = length < GAP, compared = false;
++    int made = 0;
++    p->spent = 0;
++    for (; p->origin + p->next * step < b->pts - step * 0.01; p->next++) {
++        if (stale(p, generation))
++            return true;
++        double pts = p->origin + p->next * step, t = (pts - a->pts) / length;
++        p->credit = MPMIN(p->credit + step_ms, CREDIT);
++        if (t < 0.01) {
++            if (!put_source(p, generation, a, pts))
++                return false;
++            continue;
++        }
++        rife_frame fa = frame_of(p, a), fb = frame_of(p, b);
++        if (motion && !compared && !moves(p, &fa, &fb, &motion))
++            return false;
++        compared = true;
++        // Output frames that are source frames leave their time to the others
++        double alone = length > step ? 1 - step / length : 1;
++        int best = MPMAX(p->num_levels - 1 - quality, 0);
++        int level = MPMAX(p->lib.pick_level(p->r, step_ms / alone / (1 + gap), best), 0);
++        // Where also the fastest level is too slow some frames are left out
++        bool affordable = level || p->credit > 0;
++        if (!motion || !affordable) {
++            if (!put_source(p, generation, a, pts))
++                return false;
++            if (motion) {
++                mp_mutex_lock(&p->lock);
++                p->left_out++;
++                mp_mutex_unlock(&p->lock);
++            }
++            continue;
++        }
++        struct mp_image *img = new_output(p, a);
++        if (!img)
++            return false;
++        rife_output out = output_of(p, img);
++        int64_t start = mp_time_ns();
++        bool failed = p->lib.interpolate(p->r, &fa, &fb, t, level, &out);
++        p->spent += mp_time_ns() - start;
++        if (failed) {
++            MP_ERR(p, "%s\n", p->lib.error());
++            talloc_free(img);
++            return false;
++        }
++        p->credit -= out.milliseconds * (1 + gap);
++        p->shown = NULL;
++        put_image(p, generation, img, pts);
++        made++;
++        mp_mutex_lock(&p->lock);
++        p->made++;
++        p->level = level;
++        p->frame_ms[p->at_frame_ms] = out.milliseconds;
++        p->at_frame_ms = (p->at_frame_ms + 1) % WINDOW;
++        p->num_frame_ms = MPMIN(p->num_frame_ms + 1, WINDOW);
++        mp_mutex_unlock(&p->lock);
++    }
++    if (made)
++        note_source_frame(p, length);
++    return true;
++}
++
++// Containers round times to milliseconds. Frames that come within 2 ms of an
++// even beat are put on it, and the beat follows them slowly
++static double evened(struct priv *p, const struct mp_image *img)
++{
++    double pts = img->pts;
++    if (!p->last.img || img->nominal_fps < 1)
++        return pts;
++    double beat = p->last.pts + 1 / img->nominal_fps, off = pts - beat;
++    return fabs(off) < 0.002 ? beat + off * 0.05 : pts;
++}
++
++// Frames per second of the source. What a container says can be wrong by far:
++// it is measured over some frames
++static double source_rate(struct priv *p, const struct mp_image *img)
++{
++    enum { ENOUGH_BEATS = 24 };
++    double nominal = img->nominal_fps;
++    if (!p->beats++)
++        p->beat_start = img->pts;
++    if (p->beats <= ENOUGH_BEATS)
++        return p->source_fps > 0 ? p->source_fps : nominal;
++    double seen = (p->beats - 1) / (img->pts - p->beat_start);
++    p->beats = 0;
++    return nominal > 0 && fabs(seen / nominal - 1) < 0.2 ? nominal : seen;
++}
++
++// Whether b is shown as it is, because the player still waits for frames
++static bool starts(struct priv *p, const struct source *b)
++{
++    if (!p->last.img || b->pts <= p->last.pts) {
++        p->starting = 1;
++        return true;
++    }
++    mp_mutex_lock(&p->lock);
++    bool ahead = p->num_out >= AHEAD;
++    mp_mutex_unlock(&p->lock);
++    if (p->starting && (ahead || p->starting++ == LONGEST_START))
++        p->starting = 0;
++    return p->starting;
++}
++
++// The frame goes on as it came
++static bool put_unchanged(struct priv *p, int generation, struct mp_image *img)
++{
++    mp_image_unrefp(&p->last.img);
++    p->shown = NULL;
++    put(p, generation, MAKE_FRAME(MP_FRAME_VIDEO, img));
++    return true;
++}
++
++static bool take(struct priv *p, int generation, struct mp_frame frame)
++{
++    if (frame.type == MP_FRAME_EOF) {
++        bool ok = true;
++        if (p->last.img && p->fps) // no motion towards a frame that is not there
++            ok = put_source(p, generation, &p->last,
++                            MPMAX(p->last.pts, p->origin + p->next / p->fps));
++        mp_image_unrefp(&p->last.img);
++        p->shown = NULL;
++        put(p, generation, frame);
++        return ok;
++    }
++    struct mp_image *img = p->frames.fns->import(&p->frames, frame.data);
++    if (!img) // it was taken back by a seek
++        return true;
++
++    mp_mutex_lock(&p->lock);
++    bool off = p->off, new_rate = p->new_rate;
++    double known = p->source_fps;
++    mp_mutex_unlock(&p->lock);
++    double source = source_rate(p, img);
++    if (new_rate || source != known) {
++        mp_mutex_lock(&p->lock);
++        p->source_fps = source;
++        mp_mutex_unlock(&p->lock);
++        choose_rate(p, source);
++    }
++    bool leaves = off || !p->fps;
++    if (leaves && !p->frames.fns->of_decoder) {
++        set_state(p, off ? OFF : ENOUGH);
++        return put_unchanged(p, generation, img);
++    }
++    if (!ready_network(p, img)) {
++        talloc_free(img);
++        return false;
++    }
++    if (!p->r)
++        return put_unchanged(p, generation, img);
++    set_state(p, off ? OFF : p->fps ? WORKING : ENOUGH);
++
++    struct source b = {img, evened(p, img), ++p->ids};
++    bool ok = true;
++    if (leaves) {
++        p->shown = NULL;
++        ok = put_source(p, generation, &b, b.pts);
++    } else if (!starts(p, &b)) {
++        ok = advance(p, generation, &b);
++    } else {
++        p->origin = b.pts;
++        p->next = 1;
++        p->shown = NULL;
++        ok = put_source(p, generation, &b, b.pts);
++    }
++    if (p->shown && p->shown == p->last.img)
++        p->shown = NULL;
++    mp_image_unrefp(&p->last.img);
++    p->last = b;
++    if (leaves) {
++        p->origin = b.pts;
++        p->next = 1;
++    }
++    return ok;
++}
++
++static MP_THREAD_VOID worker(void *arg)
++{
++    struct priv *p = arg;
++    mp_thread_set_name("vf/rife");
++    int generation = 0;
++    mp_mutex_lock(&p->lock);
++    while (!p->terminate) {
++        if (p->generation != generation) {
++            generation = p->generation;
++            mp_image_unrefp(&p->last.img);
++            p->shown = NULL;
++            p->beats = 0;
++        }
++        if (!p->num_in || p->failed) {
++            mp_cond_wait(&p->wakeup, &p->lock);
++            continue;
++        }
++        struct mp_frame frame = p->in[0];
++        MP_TARRAY_REMOVE_AT(p->in, p->num_in, 0);
++        p->busy = true;
++        mp_mutex_unlock(&p->lock);
++        mp_filter_wakeup(p->f);
++        bool ok = take(p, generation, frame);
++        mp_mutex_lock(&p->lock);
++        p->busy = false;
++        mp_cond_broadcast(&p->wakeup);
++        if (!ok) {
++            p->failed = true;
++            p->state = FAILED;
++            MP_ERR(p, "the video goes on without new frames\n");
++            mp_filter_wakeup(p->f);
++        }
++    }
++    mp_mutex_unlock(&p->lock);
++    close_network(p);
++    MP_THREAD_RETURN();
++}
++
++// ------------------------------------------------------------------------ filter
++
++static void drop_queues(struct priv *p)
++{
++    for (int n = 0; n < p->num_in; n++)
++        mp_frame_unref(&p->in[n]);
++    for (int n = 0; n < p->num_out; n++)
++        mp_frame_unref(&p->out[n]);
++    p->num_in = p->num_out = 0;
++}
++
++static void process(struct mp_filter *f)
++{
++    struct priv *p = f->priv;
++    // Of the buffers of a decoder never more than one that is not looked at
++    int max_in = p->frames.fns->of_decoder ? 1 : MAX_IN;
++    mp_mutex_lock(&p->lock);
++    while (!p->failed && p->num_in < max_in && mp_pin_out_request_data(p->in_pin)) {
++        struct mp_frame frame = mp_pin_out_read(p->in_pin);
++        if (frame.type == MP_FRAME_VIDEO &&
++            !p->frames.fns->accepts(&p->frames, frame.data))
++        {
++            mp_pin_out_unread(p->in_pin, frame);
++            p->failed = true;
++            p->state = FAILED;
++            break;
++        }
++        if (frame.type != MP_FRAME_VIDEO && frame.type != MP_FRAME_EOF) {
++            mp_frame_unref(&frame);
++            continue;
++        }
++        p->in[p->num_in++] = frame;
++        mp_cond_broadcast(&p->wakeup);
++    }
++    if (p->num_out && mp_pin_in_needs_data(f->ppins[1])) {
++        struct mp_frame frame = p->out[0];
++        MP_TARRAY_REMOVE_AT(p->out, p->num_out, 0);
++        mp_cond_broadcast(&p->wakeup);
++        mp_pin_in_write(f->ppins[1], frame);
++    } else if (p->failed && !p->busy && !p->num_out) { // on without new frames
++        if (p->num_in && mp_pin_in_needs_data(f->ppins[1])) {
++            struct mp_frame frame = p->in[0];
++            MP_TARRAY_REMOVE_AT(p->in, p->num_in, 0);
++            mp_pin_in_write(f->ppins[1], frame);
++        } else if (!p->num_in) {
++            mp_pin_transfer_data(f->ppins[1], p->in_pin);
++        }
++    }
++    mp_mutex_unlock(&p->lock);
++}
++
++static void reset(struct mp_filter *f)
++{
++    struct priv *p = f->priv;
++    mp_mutex_lock(&p->lock);
++    p->generation++;
++    drop_queues(p);
++    mp_cond_broadcast(&p->wakeup);
++    // The decoder takes its frames back next: none may be on its way out of it
++    while (p->frames.fns->of_decoder && p->busy)
++        mp_cond_wait(&p->wakeup, &p->lock);
++    drop_queues(p);
++    mp_mutex_unlock(&p->lock);
++}
++
++static const struct m_opt_choice_alternatives qualities[] = {
++    // at most; a lower one while this one does not keep up
++    {"best", 0}, {"high", 1}, {"balanced", 2}, {"fast", 3}, {"fastest", 4},
++    {0}
++};
++
++// Takes a number from `low` to `high`
++static bool number(const char *text, double low, double high, double *res)
++{
++    char *end;
++    double x = strtod(text, &end);
++    if (end == text || *end || !(x >= low && x <= high))
++        return false;
++    *res = x;
++    return true;
++}
++
++static bool change(struct priv *p, const char *what, const char *to)
++{
++    if (!strcmp(what, "enabled")) {
++        p->off = !strcmp(to, "no");
++        return p->off || !strcmp(to, "yes");
++    }
++    if (!strcmp(what, "quality")) {
++        for (int n = 0; qualities[n].name; n++) {
++            if (!strcmp(to, qualities[n].name)) {
++                p->quality = qualities[n].value;
++                return true;
++            }
++        }
++        return false;
++    }
++    if (!strcmp(what, "gap"))
++        return number(to, 0, 10, &p->wanted_gap);
++    p->new_rate = true;
++    if (!strcmp(what, "speed"))
++        return number(to, 0.01, 100, &p->speed);
++    if (!strcmp(what, "display"))
++        return number(to, 0, 1000, &p->display);
++    return false;
++}
++
++static struct mp_tags *metadata(struct priv *p)
++{
++    struct mp_tags *t = talloc_zero(NULL, struct mp_tags);
++#define NUMBER(name, format, value) \
++    mp_tags_set_str(t, name, mp_tprintf(40, format, value))
++    double ms[WINDOW];
++    mp_mutex_lock(&p->lock);
++    mp_tags_set_str(t, "state", states[p->state]);
++    NUMBER("source-fps", "%.3f", p->source_fps);
++    int below = MPCLAMP(p->num_levels - 1 - p->level, 0, 4);
++    mp_tags_set_str(t, "quality", m_opt_choice_str(qualities, below));
++    // For all new frames between two of the video, copies included
++    memcpy(ms, p->ms, sizeof(ms));
++    double mean = sort_times(ms, p->num_ms);
++    NUMBER("interval-ms", "%.1f", p->interval_ms);
++    NUMBER("mean-ms", "%.1f", mean);
++    NUMBER("p95-ms", "%.1f", at_share(ms, p->num_ms, 0.95));
++    NUMBER("p99-ms", "%.1f", at_share(ms, p->num_ms, 0.99));
++    NUMBER("max-ms", "%.1f", at_share(ms, p->num_ms, 1));
++    // For one new frame, the work of the GPU
++    memcpy(ms, p->frame_ms, sizeof(ms));
++    mean = sort_times(ms, p->num_frame_ms);
++    NUMBER("frame-mean-ms", "%.2f", mean);
++    NUMBER("frame-p95-ms", "%.2f", at_share(ms, p->num_frame_ms, 0.95));
++    NUMBER("made", "%lld", (long long)p->made);
++    NUMBER("passed", "%lld", (long long)p->passed);
++    NUMBER("left-out", "%lld", (long long)p->left_out);
++    mp_mutex_unlock(&p->lock);
++#undef NUMBER
++    return t;
++}
++
++static bool command(struct mp_filter *f, struct mp_filter_command *cmd)
++{
++    struct priv *p = f->priv;
++    if (cmd->type == MP_FILTER_COMMAND_GET_META) {
++        *(struct mp_tags **)cmd->res = metadata(p);
++        return true;
++    }
++    if (cmd->type != MP_FILTER_COMMAND_TEXT)
++        return false;
++    mp_mutex_lock(&p->lock);
++    bool ok = change(p, cmd->cmd, cmd->arg);
++    mp_mutex_unlock(&p->lock);
++    return ok;
++}
++
++static void destroy(struct mp_filter *f)
++{
++    struct priv *p = f->priv;
++    // The library stays loaded: the GPU's driver keeps references to it
++    if (p->has_thread) {
++        mp_mutex_lock(&p->lock);
++        p->terminate = true;
++        drop_queues(p);
++        mp_cond_broadcast(&p->wakeup);
++        mp_mutex_unlock(&p->lock);
++        mp_thread_join(p->thread);
++    }
++    drop_queues(p);
++    p->frames.fns->uninit(&p->frames);
++    mp_mutex_destroy(&p->lock);
++    mp_cond_destroy(&p->wakeup);
++    mp_filter_free_children(f);
++}
++
++static const struct mp_filter_info vf_rife_filter = {
++    .name = "rife",
++    .process = process,
++    .command = command,
++    .reset = reset,
++    .destroy = destroy,
++    .priv_size = sizeof(struct priv),
++};
++
++static bool load_library(struct priv *p)
++{
++    void *h = dlopen(p->opts->library, RTLD_NOW | RTLD_LOCAL);
++    if (!h) {
++        MP_ERR(p, "%s\n", dlerror());
++        return false;
++    }
++    struct rife_lib l;
++#define LOAD(field, name) \
++    if (!(l.field = (void *)dlsym(h, name))) { \
++        MP_ERR(p, "%s has no " name "\n", p->opts->library); \
++        return false; \
++    }
++    LOAD(create, "rife_open")
++    LOAD(destroy, "rife_close")
++    LOAD(interpolate, "rife_interpolate")
++    LOAD(pass, "rife_pass")
++    LOAD(compare, "rife_compare")
++    LOAD(compare_on_gpu, "rife_compare_on_gpu")
++    LOAD(levels, "rife_levels")
++    LOAD(pick_level, "rife_pick_level")
++    LOAD(level_milliseconds, "rife_level_milliseconds")
++    LOAD(set_gap, "rife_set_gap")
++    LOAD(error, "rife_error")
++#undef LOAD
++    p->lib = l;
++    return true;
++}
++
++static const char *path(struct priv *p, const char *option)
++{
++    return option && option[0] ? mp_get_user_path(p, p->f->global, option) : NULL;
++}
++
++static struct mp_filter *vf_rife_create(struct mp_filter *parent, void *options)
++{
++    struct mp_filter *f = mp_filter_create(parent, &vf_rife_filter);
++    if (!f) {
++        talloc_free(options);
++        return NULL;
++    }
++    mp_filter_add_pin(f, MP_PIN_IN, "in");
++    mp_filter_add_pin(f, MP_PIN_OUT, "out");
++
++    struct priv *p = f->priv;
++    p->opts = talloc_steal(p, options);
++    p->log = f->log;
++    p->f = f;
++    p->model = path(p, p->opts->model);
++    p->cache = path(p, p->opts->cache);
++    p->quality = p->opts->quality;
++    p->display = p->opts->display;
++    p->speed = 1;
++    p->new_rate = true;
++    mp_mutex_init(&p->lock);
++    mp_cond_init(&p->wakeup);
++
++    p->frames = (struct rife_frames){
++        .fns = &rife_frames_memory,
++        .log = f->log,
++        .f = f,
++        .lib = &p->lib,
++    };
++    p->frames.priv = talloc_zero_size(p, p->frames.fns->priv_size);
++    p->in_pin = p->frames.fns->init(&p->frames);
++    if (!p->in_pin) { // the video must not go away with the new frames
++        MP_WARN(p, "no new frames\n");
++        p->in_pin = f->ppins[0];
++        p->failed = true;
++        p->state = FAILED;
++        return f;
++    }
++    if (!p->model) {
++        MP_ERR(p, "no model file is given\n");
++        goto fail;
++    }
++    if (!load_library(p))
++        goto fail;
++    if (mp_thread_create(&p->thread, worker, p))
++        goto fail;
++    p->has_thread = true;
++    return f;
++
++fail:
++    talloc_free(f);
++    return NULL;
++}
++
++#if defined(_WIN32)
++#define LIBRARY "rife.dll"
++#elif defined(__APPLE__)
++#define LIBRARY "librife.dylib"
++#else
++#define LIBRARY "librife.so"
++#endif
++
++#define OPT_BASE_STRUCT struct opts
++static const m_option_t vf_opts_fields[] = {
++    {"library", OPT_STRING(library)},
++    {"model", OPT_STRING(model), .flags = M_OPT_FILE},
++    {"cache", OPT_STRING(cache), .flags = M_OPT_FILE},
++    {"gpu", OPT_INT(gpu), M_RANGE(0, 99)},
++    {"fps", OPT_DOUBLE(fps), M_RANGE(0, 1000)},
++    {"display", OPT_DOUBLE(display), M_RANGE(0, 1000)},
++    {"quality", OPT_CHOICE_C(quality, qualities)},
++    {"network-lines", OPT_INT(network_lines), M_RANGE(0, 16384)},
++    {"max-width", OPT_INT(max_width), M_RANGE(0, 16384)},
++    {"max-height", OPT_INT(max_height), M_RANGE(0, 16384)},
++    {"gpu-mhz", OPT_INT(gpu_mhz), M_RANGE(0, 10000)},
++    {0}
++};
++
++const struct mp_user_filter_entry vf_rife = {
++    .desc = {
++        .description = "New frames in between (RIFE)",
++        .name = "rife",
++        .priv_size = sizeof(OPT_BASE_STRUCT),
++        .priv_defaults = &(const OPT_BASE_STRUCT) {
++            .library = LIBRARY,
++        },
++        .options = vf_opts_fields,
++    },
++    .create = vf_rife_create,
++};

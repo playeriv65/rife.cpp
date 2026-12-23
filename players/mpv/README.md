@@ -1,0 +1,30 @@
+# mpv with new frames
+
+The player for Windows brings its own [mpv](https://mpv.io): version 0.42.0, built from source, with a filter that makes new frames with rife.cpp. No Python and no VapourSynth.
+
+Everything here is under the **LGPL 2.1 or later** (`LICENSE`), as mpv itself, and not under the Apache License of the rest of rife.cpp. Nothing in `src` uses it.
+
+| | |
+|---|---|
+| `patches/0001` | A precise seek decodes from the key frame before its target. mpv throws these frames away behind the filters; now it does so before them, so that nothing is computed for a frame that nobody sees |
+| `patches/0002` | the filter `rife`: `vf_rife.c` decides when to show and to compute what, `rife_frames_memory.c` is the way through main memory |
+| `patches/0003` | Android: `rife_frames_android.c` and a change to `hwdec_aimagereader.c`, buffers that decoder, network and video output share |
+| `sources.txt` | everything in `mpv.exe`: version, license, address |
+| `build_windows.sh`, `environment.yml` | build it on Linux, in about 20 minutes: `mamba env create -f environment.yml && mamba run -n mpv-windows ./build_windows.sh <work> <output>` |
+
+For another system: put `include/rife.h` into `video/filter` of mpv 0.42.0, apply the patches, and build mpv as usual. The filter finds the library as `librife.so`, `librife.dylib` or `rife.dll`, or where `library` says:
+
+    mpv --hwdec=auto-copy --vf=rife:model=rife-4.25.lite-exits.gguf film.mkv
+
+| option | |
+|---|---|
+| `library`, `model`, `cache` | files, and the folder for compiled kernels |
+| `fps` | frames in a second; 0, the default: the refresh rate of the display divided by a whole number, nearest to 60 and not under 48 |
+| `display` | the refresh rate, if mpv does not know it |
+| `quality` | at most `best`, `high`, `balanced`, `fast` or `fastest`; lower by itself where the GPU is too slow |
+| `max-width`, `max-height` | larger pictures are made smaller first |
+| `gpu`, `network-lines` | as in `include/rife.h` |
+
+While it plays: `vf-command <label> <command> <value>` with `quality`, `enabled` (`yes`, `no`), `gap` (`rife_set_gap`), `speed` (of the playback) and `display`. The property `vf-metadata/<label>` says how it does: `state` (`opening`, `working`, `enough`, `off`, `failed`), `quality`, `source-fps`, `frame-mean-ms`, `frame-p95-ms`, `made`, `left-out` and more.
+
+After a change of the filter: change it in a clone of mpv with these patches as commits, then `git format-patch --no-signature --zero-commit -o <here>/patches v0.42.0`.
