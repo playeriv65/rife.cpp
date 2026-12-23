@@ -4,7 +4,9 @@
 // MOVED: flow and mask are those of the middle between the frames, for an output at another time t. With linear motion the point seen at y in the middle is at
 // x = y + (1 - t) F0(y) + t F1(y) at time t. One step finds y for a pixel x; its motion w = F1(y) - F0(y) gives the flows - t w and (1 - t) w. The mask comes from y
 // too, and leans to the closer frame: the error of a flow moves that one's picture less.
+#ifndef WEB  // Slang takes minutes to unroll its loops
 #define CONSTANT_FILTER
+#endif
 #include "common.slang"
 ARGS(OutputArgs, 14);
 #define FLOW_AT 8
@@ -29,7 +31,7 @@ BIND(7) Map b2;
 // The two middle taps of a Catmull-Rom filter, and both pairs of a B-spline, have weights of one sign: they are one bilinear sample between them
 float3 sampled(Map t, float2 u) {
   if (FILTER == BILINEAR) return bilinear(t, u).xyz * a.gain;
-#ifndef EXACT
+#if !defined(EXACT) && !defined(WEB)
   if (FILTER == CATMULL_ROM_SAMPLER) return t.SampleLevel(u * a.inv, 0).xyz * a.gain;
 #endif
   const float2 p = clamp(u, float2(0.5), 1.0 / a.inv - 0.5) - 0.5, c = floor(p), f = p - c, g = 1.0 - f;

@@ -15,6 +15,8 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `src/rife.cpp` | the C interface: checks, exceptions to return values | core, `engine.h` |
 | `vapoursynth` | plugin | C interface, core |
 | `cli` | the program: one table of actions, one dispatcher; ffmpeg as source and sink of frames; `letters.cpp` is the short form in the letters of rife-ncnn-vulkan | C interface, core |
+| `python` | Python package: `rife/library.py` is the C interface through ctypes, also for the tests; `rife/__init__.py` takes pictures | the shared library |
+| `comfyui` | node for ComfyUI | the Python package |
 | `example` | a program of somebody else, built outside of this repository | installed library |
 | `app` | panel; runs the program, has no logic of its own | - |
 
@@ -55,7 +57,7 @@ uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang
 - Mesa 25.2 (Ubuntu 24.04) crashes in kernels whose first lane is idle; 23.2 and 26.2 run them.
 - A shared library shows only the names in `cmake/names.map`: pieces of its own C++ runtime would mix with those of the program that loads it (numbers vanished from streams beside PyTorch).
 - Slang declares UniformAndStorageBuffer16BitAccess for every storage buffer of fp16; `cmake/narrow_capability.cmake` corrects it, because Adreno lacks the feature.
-- A new field in a structure of `include/rife.h` must also go into `tests/librife.py`: else the library writes behind the object of the test.
+- A new field in a structure of `include/rife.h` must also go into `python/rife/library.py`: else the library writes behind the object of Python.
 
 ## Release
 
@@ -66,4 +68,5 @@ uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang
 
 `tools/trained.py` for weights of the research repository (`nightly` from a run folder, the default model from a weights file); it compares with the training network and writes nothing if they
 differ. `tools/convert.py` for released weights, folded from RGB to luma. Files go to `models/` (not in
-git) and to the release of the repository.
+git) and to the release of the repository. A file holds a picture that `device.benchmark` checks a GPU with; when the engine is meant to compute something else than before, `python tools/check.py
+models/rife-*.gguf` renews it.

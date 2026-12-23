@@ -218,6 +218,9 @@ class L10nEn extends L10n {
   String get errorDeviceFailed => 'The GPU ran out of memory or its driver stopped.';
 
   @override
+  String get errorWrongPicture => 'This GPU computes wrong pictures. Update the graphics driver.';
+
+  @override
   String get smooth => 'Smooth motion';
 
   @override

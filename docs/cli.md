@@ -45,6 +45,7 @@ Exit status: 0 done; 1 the action failed; 2 not run (wrong arguments, a program,
 | `output_unwritable` | 1 | |
 | `disk_full` | 1 | |
 | `device_failed` | 1 | out of memory, or the driver stopped |
+| `wrong_picture` | 1 | `device.benchmark`: this GPU with this driver computes wrong pictures |
 | `ffmpeg_failed` | 1 | the message has ffmpeg's own reason |
 | `cancelled` | 1 | |
 | `internal` | 1 | |
@@ -88,8 +89,22 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 | `codec.list` | codecs this computer can encode, tried with a short encode: `encoder`, `hardware` |
 
 `device.benchmark` plays film with 24 frames per second at `fps` (60) in the size `width` x `height` (1920 x 1080) for `seconds` (5) at every speed of `model` on `device`, frame after frame at its
-time, without a video or a player. Its items, the fastest speed first: `frames` (new ones), `mean_ms`, `p90_ms`, `p95_ms`, `p99_ms` and `max_ms` per new frame with the copies to and from the GPU, `late` (0 to 1: the share of
-new frames that took longer than a frame is shown), `gpu_mean_ms` (the part of the GPU).
+time, without a video or a player. Its items, the fastest speed first:
+
+| | |
+|---|---|
+| `quality` | the name of the speed |
+| `frames` | new ones |
+| `mean_ms`, `p90_ms`, `p95_ms`, `p99_ms`, `max_ms` | per new frame, with the copies to and from the GPU |
+| `late` | 0 to 1: the share of new frames that took longer than a frame is shown |
+| `cpu_mean_ms` | the part of these times that is not work of the GPU: copies and waiting. Large on a busy computer |
+| `gpu_mean_ms`, `gpu_p95_ms` | work of the GPU for a new frame when it never waits, measured by itself for up to half of `seconds` before. It is the mean over the new frames between the same two source frames, because the first of them pays for what the others share |
+
+A speed keeps up if `gpu_p95_ms` is well below the time per new frame, 20.8 ms for the 48 new ones per second of 24 to 60. The other times do not tell that: a GPU that rests between frames lowers its clock, and
+then even the fastest speed takes long.
+
+Before that it computes one picture whose right values are in the model file. `check_db` says how close this GPU comes, 60 and more are usual; under 50 the action fails with `wrong_picture`. A model
+file without these values is not checked, and `check_db` is left out.
 
 `video.probe input` returns `width`, `height` (as shown: rotated, square pixels), `fps`, `duration_s`, `frames`, `codec`, `bits`, `size_mb`, `sound`.
 

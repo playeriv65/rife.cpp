@@ -140,7 +140,7 @@ class Reference:
             shared = min(nh, nw) <= 512
         run = 0.5 if shared else t
         maps = self.maps(picture(luma[0]), picture(luma[1]), run, last)
-        flow = Flow(maps, self.scales, (nh, nw), (h, w), run)
+        flow = Flow(maps, self.scales, (nh, nw), (h, w), run, Flow.ENOUGH * (1 if rgb else 219 / 255))
         reduced = nh * nw < h * w
         if correct is None:
             correct = run == 0.5 or reduced
@@ -186,11 +186,14 @@ class Flow:
     each other better: one step of least squares (Lucas and Kanade) per level of resolution. A step looks for one u per 4 x 4 pixels, in windows of 8 x 8, that
     makes frame a at + 2 t u and frame b at - 2 (1 - t) u equal, up to a constant."""
 
+    # The step at full resolution is left out in places of 60 x 28 pixels where the one before it leaves less difference than this: the root of its variance in
+    # a window, in the mean of the place
+    ENOUGH = 2 / 255
     DAMPING = 4 / 255**2
     LIMIT = {4: 3.0, 2: 1.5, 1: 1.5}  # pixels of the frame
 
-    def __init__(self, maps, scales, net, size, t):
-        self.size, self.t = size, t
+    def __init__(self, maps, scales, net, size, t, enough=ENOUGH):
+        self.size, self.t, self.enough = size, t, enough
         (h, w), (nh, nw) = size, net
 
         def sums(blocks):
@@ -232,13 +235,18 @@ class Flow:
             inside = ((u >= 0.5) & (u <= w - 0.5) & (v >= 0.5) & (v <= h - 0.5)).all(1, keepdim=True)
             p, q = warp(p, flow[:, :2] / s), warp(q, flow[:, 2:] / s)
             # where a frame is sampled outside of its edges they need not show the same: there is no difference to remove
-            u = self.step(2 * (self.t * p + (1 - self.t) * q), (p - q) * inside, self.LIMIT[s] / s) * s
+            u, left = self.step(2 * (self.t * p + (1 - self.t) * q), (p - q) * inside, self.LIMIT[s] / s)
+            u = u * s
             if (
                 s == 2
             ):  # from here on the flow so far comes from a map of half resolution, but for the full-resolution block's
                 stored = flow - self.fine(y, x)
                 self.coarse = lambda y, x, stored=stored: sample(stored, y / 2, x / 2)
+            if s == 2:
+                worth = self.places(left)
             if s == 1:
+                rows, columns = (torch.arange(n) for n in u.shape[2:])
+                u = u * worth[rows // 7][:, columns // 15]
                 y, x = ((torch.arange(n).to(u) + 0.5) * 4 for n in u.shape[2:])
                 u = u + self.correction(y[:, None], x[None])
             self.u = u, 4 * s
@@ -253,7 +261,23 @@ class Flow:
         xx, xy, yy = covariance(gx, gx) + self.DAMPING, covariance(gx, gy), covariance(gy, gy) + self.DAMPING
         xr, yr = covariance(gx, r), covariance(gy, r)
         u = torch.cat((xy * yr - yy * xr, xy * xr - xx * yr), 1) / (xx * yy - xy * xy)
-        return u * (limit / u.norm(dim=1, keepdim=True).clamp_min(1e-6)).clamp_max(1)
+        u = u * (limit / u.norm(dim=1, keepdim=True).clamp_min(1e-6)).clamp_max(1)
+        v, w = u[:, :1], u[:, 1:]
+        xx, yy = xx - self.DAMPING, yy - self.DAMPING
+        left = covariance(r, r) + 2 * (v * xr + w * yr) + v * v * xx + 2 * v * w * xy + w * w * yy
+        return u, left.clamp_min(0).sqrt()[0, 0]
+
+    def places(self, left):
+        """Per place of 15 x 7 windows of the full-resolution step whether it is worth it. 15 x 7 windows of the step at 1 / 2, `left` of each, cover 2 x 2 of them;
+        those in the middle count for both sides"""
+        h, w = left.shape
+        out = left.new_zeros(-(-h // 7) * 2, -(-w // 15) * 2)
+        for i in range(out.shape[0]):
+            for j in range(out.shape[1]):
+                y, x = i // 2 * 7 + i % 2 * 3, j // 2 * 15 + j % 2 * 7
+                group = left[y : min(y + 4, i // 2 * 7 + 7), x : min(x + 8, j // 2 * 15 + 15)]
+                out[i, j] = group.mean() > self.enough if group.numel() else 0
+        return out
 
 
 def pairs(x):

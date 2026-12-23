@@ -64,6 +64,7 @@
   "errorOutputUnwritable": "这个文件夹不能写入。",
   "errorDiskFull": "磁盘已满。",
   "errorDeviceFailed": "显存不足，或显卡驱动停止响应。",
+  "errorWrongPicture": "这块显卡算出的画面不对，请更新显卡驱动。",
   "smooth": "补帧",
   "openFile": "打开文件",
   "openLink": "打开链接",

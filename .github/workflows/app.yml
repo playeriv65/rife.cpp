@@ -76,7 +76,7 @@ jobs:
           choco install ffmpeg -y --no-progress > /dev/null
           pip install -q pytest psutil pynput pillow
           export RIFE_PROGRAM="$(cygpath -w "$PWD/build/test/rife.exe")"
-          pytest -q window_test --panel=build/window/rife-panel.exe --shots=build/pages
+          pytest -q window_test --panel=build/window/rife-player.exe --shots=build/pages
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

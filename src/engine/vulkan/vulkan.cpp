@@ -117,6 +117,7 @@ Device emulated() {
   d.lanes = d.M == 64 ? 64 : d.M == 16 ? 32 : d.N;
   d.fp32_sums = step != "64";
   d.plain = step == "plain";
+  d.busy = 40;  // the small pictures of the tests then have layers of every cut
   return d;
 }
 #endif

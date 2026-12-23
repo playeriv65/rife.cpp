@@ -184,12 +184,17 @@ using Frame = std::unique_ptr<const VSFrame, FreeFrame>;
 int pick_level(const Filter& d, const std::optional<Duration>& shown, const std::optional<Duration>& source) {
   if (!d.realtime || !shown) return d.best;
   double ms = 1e3 * d.realtime * shown->seconds();
-  // Output frames that are source frames leave their time to the others
-  if (d.keep && source && source->seconds() > shown->seconds())
-    ms /= 1 - shown->seconds() / source->seconds();
-  else if (!d.by_time)
-    ms *= static_cast<double>(d.step.den) / static_cast<double>(d.step.den - 1);
-  return std::min(d.best, rife_pick_level(d.network->get(), ms));
+  // Output frames that are source frames leave their time to the others: with keep_source one per source frame, else one of `every`, 5 for 24 to 60
+  if (source && source->seconds() > shown->seconds()) {
+    if (d.keep) {
+      ms /= 1 - shown->seconds() / source->seconds();
+    } else {
+      int64_t part = shown->num, every = shown->den;
+      vsh::muldivRational(&part, &every, source->den, source->num);
+      ms *= static_cast<double>(every) / static_cast<double>(every - 1);
+    }
+  }
+  return rife_pick_level(d.network->get(), ms, d.best);
 }
 
 std::string status_of(const Filter& d) {

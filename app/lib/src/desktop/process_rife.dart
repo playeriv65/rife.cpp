@@ -3,23 +3,20 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:path/path.dart' as p;
-
 import '../model/action.dart';
 import '../model/video_info.dart';
 import '../ports/rife.dart';
+import 'folders.dart';
 
 /// `rife` as a process per action, spoken to as docs/cli.md says.
 class ProcessRife implements Rife {
   final String program;
-  const ProcessRife(this.program);
+  final Map<String, String> environment;
+  const ProcessRife(this.program, {this.environment = const {}});
 
-  /// The program beside this one, or the one `RIFE_PROGRAM` names.
-  factory ProcessRife.find() {
-    final folder = File(Platform.resolvedExecutable).parent.path;
-    final name = Platform.isWindows ? 'rife.exe' : 'rife';
-    return ProcessRife(Platform.environment['RIFE_PROGRAM'] ?? p.join(folder, name));
-  }
+  /// The program that `RIFE_PROGRAM` names, or the one in the folder `tools` beside this one.
+  ProcessRife.of(Folders folders)
+    : this(Platform.environment['RIFE_PROGRAM'] ?? folders.tool('rife', 'tools'), environment: folders.environment);
 
   Future<Process> _start(String action, Map<String, Object> arguments, [List<String> options = const []]) async {
     try {
@@ -29,7 +26,7 @@ class ProcessRife implements Rife {
         for (final MapEntry(:key, :value) in arguments.entries) '$key=$value',
         '--watch-stdin',
         ...options,
-      ]);
+      ], environment: environment);
     } on ProcessException catch (e) {
       throw RifeException('program_missing', '$program: ${e.message}');
     }

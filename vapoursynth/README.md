@@ -12,7 +12,7 @@
 | `network_height` | most lines of the picture that the network sees; 0: as the levels of the model say (1080). Less is faster; the output is always sampled from the full frames |
 | `cut` | above this difference (0 to 1) two frames are different scenes and the first one is shown until the second; 1 turns it off |
 | `same` | below this change (in 8-bit steps, of a small area) two frames are the same picture, and nothing is computed; 0 turns it off |
-| `realtime` | share of the playing time that the GPU may use, for example 0.7: the best level of the model that keeps to it in nine of ten frames of the last seconds, chosen for every frame. If even the fastest one takes longer, some new frames are left out and the nearer source frame is shown, so that the picture keeps up with the sound. 0: always the best level |
+| `realtime` | share of the playing time that the GPU may use, for example 0.7: the best level of the model whose new frames kept to it for nine in ten of the source frames of the last seconds. A better level is tried now and then. If even the fastest one takes longer, some new frames are left out and the nearer source frame is shown, so that the picture keeps up with the sound. 0: always the best level |
 | `quality` | `fastest`, `fast`, `balanced`, `high` or `best`, as of the program: the best level that `realtime` may choose, and the one that is used without it |
 | `gpu_id` | index into `core.rifecpp.Devices()["name"]` |
 | `log` | file that gets a line when the filter ends (players end it at every seek too): GPU time per new frame as mean, P90, P95, P99 and maximum, the share of late frames (longer in the GPU than on the screen), new frames that were left out, frames per level |

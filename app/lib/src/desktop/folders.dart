@@ -1,0 +1,44 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+/// Where this program is, and where it and the programs that it starts may write.
+class Folders {
+  /// The folder of this program.
+  final String program;
+  final String settings;
+  final String cache;
+
+  /// For the programs that it starts.
+  final Map<String, String> environment;
+  const Folders({required this.program, required this.settings, required this.cache, this.environment = const {}});
+
+  /// The folders that the system has for this. If there is a folder `user` beside the program, as in the packed one for
+  /// Windows, everything stays in that: a copy of the program takes its settings along and leaves nothing behind.
+  factory Folders.find() {
+    final program = File(Platform.resolvedExecutable).parent.path;
+    final user = p.join(program, 'user');
+    if (Directory(user).existsSync()) {
+      return Folders(
+        program: program,
+        settings: user,
+        cache: p.join(user, 'cache'),
+        environment: {
+          for (final name in Platform.isWindows ? const ['APPDATA', 'LOCALAPPDATA'] : const ['XDG_CACHE_HOME'])
+            name: p.join(user, 'cache'),
+        },
+      );
+    }
+    final system = Platform.environment;
+    String folder(String windows, String linux, String home) =>
+        p.join(Platform.isWindows ? system[windows]! : system[linux] ?? p.join(system['HOME']!, home), 'rife.cpp');
+    return Folders(
+      program: program,
+      settings: folder('APPDATA', 'XDG_CONFIG_HOME', '.config'),
+      cache: folder('LOCALAPPDATA', 'XDG_CACHE_HOME', '.cache'),
+    );
+  }
+
+  /// The program [name] in a [folder] beside this one, which stays the only one that a person sees.
+  String tool(String name, String folder) => p.join(program, folder, Platform.isWindows ? '$name.exe' : name);
+}

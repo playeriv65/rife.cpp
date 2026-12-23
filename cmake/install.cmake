@@ -18,7 +18,7 @@ install(EXPORT rife FILE rifeConfig.cmake NAMESPACE rife:: DESTINATION ${package
 write_basic_package_version_file(rifeConfigVersion.cmake COMPATIBILITY ${compatible})
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/rifeConfigVersion.cmake DESTINATION ${package} COMPONENT library)
 
-file(RELATIVE_PATH up /${CMAKE_INSTALL_LIBDIR}/pkgconfig /)
+file(RELATIVE_PATH up ${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_LIBDIR}/pkgconfig ${CMAKE_BINARY_DIR})
 file(CONFIGURE OUTPUT rife.pc @ONLY CONTENT [[
 prefix=${pcfiledir}/@up@
 Name: rife

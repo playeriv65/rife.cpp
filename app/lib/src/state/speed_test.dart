@@ -58,6 +58,10 @@ class SpeedTest extends ChangeNotifier {
     null => true,
   };
 
+  /// Says that the GPU with its present driver computes wrong pictures.
+  RifeException? get wrong => _wrong;
+  RifeException? _wrong;
+
   /// Whether nothing is left to test, nothing can be tested on this computer, or the user does not want to wait.
   bool get done => _over || !_sizes.keys.any(_missing);
   bool _over = false;
@@ -105,6 +109,7 @@ class SpeedTest extends ChangeNotifier {
       }
     } on RifeException catch (e) {
       _over |= e.code != 'cancelled';
+      if (e.code == 'wrong_picture') _wrong = e;
     }
     _abort = null;
     _show(null);

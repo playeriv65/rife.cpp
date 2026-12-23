@@ -50,6 +50,8 @@ class _PlayBarState extends State<PlayBar> {
         ],
       );
     }
+    if (_playback.speedTest.wrong case final wrong?)
+      return Text(errorText(l10n, wrong), overflow: TextOverflow.ellipsis);
     if (status.address == null || _playback.error != null) {
       final [hd, uhd] = [_playback.speedTest.recommended(1920, 1080), _playback.speedTest.recommended(3840, 2160)];
       if (hd == null || uhd == null) return const SizedBox.shrink();

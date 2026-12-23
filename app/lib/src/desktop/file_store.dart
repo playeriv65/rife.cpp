@@ -5,19 +5,14 @@ import 'package:path/path.dart' as p;
 
 import '../model/action.dart';
 import '../ports/store.dart';
+import 'folders.dart';
 
-/// A JSON file in the user's folder for settings.
+/// A JSON file.
 class FileStore implements Store {
   final File _file;
   FileStore(this._file);
 
-  factory FileStore.find() {
-    final environment = Platform.environment;
-    final folder = Platform.isWindows
-        ? environment['APPDATA']!
-        : environment['XDG_CONFIG_HOME'] ?? p.join(environment['HOME']!, '.config');
-    return FileStore(File(p.join(folder, 'rife.cpp', 'panel.json')));
-  }
+  FileStore.of(Folders folders) : this(File(p.join(folders.settings, 'panel.json')));
 
   @override
   Future<Json> read() async {

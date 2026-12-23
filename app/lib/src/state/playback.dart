@@ -135,7 +135,7 @@ class Playback extends ChangeNotifier {
 
   void _changed() {
     // The size of the video decides about the quality, so it is known first
-    final wanted = smooth && _status.width > 0 ? quality : null;
+    final wanted = smooth && speedTest.wrong == null && _status.width > 0 ? quality : null;
     if (wanted != _told && _started != null && _error == null) player.smooth(_told = wanted);
     _share();
     notifyListeners();

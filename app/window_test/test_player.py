@@ -1,6 +1,6 @@
 """The player as a person uses it: the panel itself, a real mpv in its window, real mouse and keys. Needs a screen that nobody is using.
 
-  uvx --with psutil,pynput,pillow pytest app/window_test --panel=<rife-panel> [--shots=<folder>]
+  uvx --with psutil,pynput,pillow pytest app/window_test --panel=<rife-player> [--shots=<folder>]
 
 RIFE_MPV and RIFE_PROGRAM name the programs as for the panel, RIFE_FFMPEG the one that makes the videos. mpv is asked for its state over its own connection."""
 

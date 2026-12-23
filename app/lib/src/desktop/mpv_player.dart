@@ -11,27 +11,25 @@ import '../model/player_status.dart';
 import '../model/smoothing.dart';
 import '../model/video_info.dart';
 import '../ports/player.dart';
+import 'folders.dart';
 import 'mpv_connection.dart';
 import 'mpv_input.dart';
 
 /// mpv as a process that shows its picture in our window, spoken to over its JSON IPC.
 class MpvPlayer implements Player {
   final String program;
-
-  /// Folder with the settings, scripts and fonts that mpv uses instead of the user's own.
-  final String settings;
-  MpvPlayer(this.program, this.settings);
+  final Folders _folders;
 
   /// The mpv that `RIFE_MPV` names, else the one in the folder `player` beside this program, else on Linux that of the
   /// system. The settings are always ours.
-  factory MpvPlayer.find() {
-    final player = p.join(File(Platform.resolvedExecutable).parent.path, 'player');
-    final own = p.join(player, Platform.isWindows ? 'mpv.exe' : 'mpv');
-    return MpvPlayer(
+  factory MpvPlayer(Folders folders) {
+    final own = folders.tool('mpv', 'player');
+    return MpvPlayer._(
       Platform.environment['RIFE_MPV'] ?? (Platform.isWindows || File(own).existsSync() ? own : 'mpv'),
-      p.join(player, 'settings'),
+      folders,
     );
   }
+  MpvPlayer._(this.program, this._folders);
 
   /// Properties whose changes mpv tells, and those that change all the time and are asked for once a second.
   static const _rare = [
@@ -47,6 +45,10 @@ class MpvPlayer implements Player {
   ];
   static const _frequent = ['time-pos', 'estimated-vf-fps'];
 
+  /// Of the VapourSynth in the folder `player`; without it mpv looks for an installed one.
+  String get _vapourSynth =>
+      p.join(_folders.program, 'player', 'python', 'Lib', 'site-packages', 'vapoursynth', 'vsscript.dll');
+
   static int _starts = 0;
   MpvConnection? _connection;
   MpvInput? _input;
@@ -59,21 +61,28 @@ class MpvPlayer implements Player {
   @override
   Future<Stream<PlayerStatus>> start(int window) async {
     _quitting = false;
-    final name = 'rife-panel-$pid-${_starts++}';
+    final name = 'rife-player-$pid-${_starts++}';
     final address = Platform.isWindows ? '\\\\.\\pipe\\$name' : p.join(Directory.systemTemp.path, name);
-    _smoothing = File(p.join(Directory.systemTemp.path, '$name.json'));
+    await Directory(_folders.cache).create(recursive: true);
+    _smoothing = File(p.join(_folders.cache, '$name.json'));
     final Process process;
     try {
-      process = await Process.start(program, [
-        '--config-dir=$settings',
-        '--input-ipc-server=$address',
-        '--wid=$window',
-        '--idle=yes',
-        // With a window from the start mpv ends when ours is gone, also after a crash of this program
-        '--force-window=immediate',
-        '--script-opts-append=modernz-language=${PlatformDispatcher.instance.locale.languageCode}',
-        '--msg-level=all=warn',
-      ]);
+      process = await Process.start(
+        program,
+        [
+          '--config-dir=${p.join(_folders.program, 'player', 'settings')}',
+          for (final kept in ['gpu-shader-cache-dir', 'icc-cache-dir', 'watch-later-dir'])
+            '--$kept=${p.join(_folders.cache, 'mpv')}',
+          '--input-ipc-server=$address',
+          '--wid=$window',
+          '--idle=yes',
+          // With a window from the start mpv ends when ours is gone, also after a crash of this program
+          '--force-window=immediate',
+          '--script-opts-append=modernz-language=${PlatformDispatcher.instance.locale.languageCode}',
+          '--msg-level=all=warn',
+        ],
+        environment: {..._folders.environment, if (File(_vapourSynth).existsSync()) 'VSSCRIPT_PATH': _vapourSynth},
+      );
     } on ProcessException catch (e) {
       throw PlayerException('program_missing', '$program: ${e.message}');
     }

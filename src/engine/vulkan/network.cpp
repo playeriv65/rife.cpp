@@ -33,6 +33,7 @@ constexpr int kCoefficientsW = 56, kCoefficientsH = 32;  // pixels of a group of
 constexpr int kCorrectW = 60, kCorrectH = 28;            // and of correct.slang
 constexpr float kDamping = 4.f / (255 * 255);            // added to the mean squares of the differences between neighbouring pixels, whose codes go from 0 to 1
 constexpr int kShared = 512;                             // lines of a small picture, Network::time_of_run
+constexpr float kEnough = 2.f / 255;                     // the correction at 1 / 1 is left out where the one before leaves less difference than this
 constexpr float kFarthest[] = {1.5f, 1.5f, 3.f};         // steps of the correction at 1 / 1, 1 / 2, 1 / 4, in pixels of the frame
 
 uint32_t groups(int n, int size) { return static_cast<uint32_t>((n + size - 1) / size); }
@@ -112,6 +113,8 @@ Frames::Frames(Vulkan& vk, const rife_video& v, Model::Filter f) : video(v), fil
         s.luma[l] = s.plane[0];
     }
   }
+  const auto groups_at_half = [](int n, int size) { return static_cast<int>(groups(::tiles(::tiles(n, 2), 4) * 4, size)); };
+  across = 2 * groups_at_half(v.width, kCorrectW), left = vk.buffer(static_cast<size_t>(across) * 2 * groups_at_half(v.height, kCorrectH) * 4);
   output = vk.buffer(words * 4);
 }
 
@@ -428,7 +431,7 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
     const int tiles = it == tilings.end() ? 0 : it->second.first;
     const bool fits = tiles && a.ntiles % tiles == 0 && (out || tiles != 3) && (mode != "flow" || tiles != 4);
     nt = fits ? tiles : a.ntiles % 2 == 0 && waves * 3 >= d.busy * 2 ? 2 : 1;
-    group = fits ? it->second.second : waves / nt * 3 >= d.busy * 8 ? 4 : 1;
+    group = fits ? it->second.second : waves / nt * 3 >= d.busy * 8 ? 4 : waves / nt < d.busy ? 3 : 1;
   }
   const int target = !out ? 0 : out->parity ? 1 : out->copies ? 2 : out->pitch == in.pitch && !in.copies && !d.lane_is_row() ? 3 : 0;
   // constants that the 64-wide kernels do not use stay the same: every other set of values is one more pipeline, 3 s of compiling on a phone
@@ -456,7 +459,8 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
     a.level_pitch[0] = half_at(flow[k].pitch), a.level_pitch[1] = half_at(mask[k].pitch);
     binds.emplace_back(level[k]);
   }
-  p.push_back(vk.launch(Kernel((a.parts > 1 ? "sum_" : "conv_") + mode + step, shape, d.lanes), role, binds, a, ::tiles(a.mtiles, group), a.ntiles / nt,
+  p.push_back(vk.launch(Kernel((a.parts > 1 ? "sum_" : "conv_") + mode + step, shape, d.lanes), role, binds, a,
+                        group == 3 ? a.mtiles : ::tiles(a.mtiles, group), a.ntiles / nt,
                         a.parts == 1     ? 1
                         : mode == "last" ? 4
                                          : 8));
@@ -585,6 +589,8 @@ void Network::correct(Program& p, int last, int slot0, int slot1) {
     std::vector<Bind> binds = {tex(x), tex(y), frames.correction_memory[l], frames.flow};
     std::vector<int> constants = flow_sources(last, l == 0, l < first ? l + 1 : -1, binds, a.flow);
     constants.insert(constants.end(), {l, l ? 128 : 256});
+    binds.emplace_back(frames.left);
+    a.across = frames.across, a.enough = kEnough * (frames.video.rgb ? 1 : 219.f / 255);  // codes of video: black is 16 and white 235
     a.size = {static_cast<float>(shown.w), static_cast<float>(shown.h)}, a.h = x.h, a.w = x.w;
     a.pitch = static_cast<int>(frames.correction[l].pitch / 4);
     a.s = static_cast<float>(1 << l), a.per_pixel = 1 / a.s, a.gain = l || frames.video.rgb ? 1 : frames.gain;  // the planes hold codes

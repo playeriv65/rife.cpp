@@ -15,7 +15,7 @@ parameter of the program appears here by itself; `lib/src/ui/labels.dart` has it
 
 ```
 flutter test                                                            # with stand-ins, no ffmpeg needed
-uvx --with psutil,pynput,pillow,python-xlib pytest window_test --panel=<rife-panel>   # the built panel with a real mpv, mouse and keys; takes over the screen
+uvx --with psutil,pynput,pillow,python-xlib pytest window_test --panel=<rife-player>   # the built panel with a real mpv, mouse and keys; takes over the screen
 RIFE_FFMPEG=<ffmpeg> xvfb-run flutter test integration_test -d linux    # window, processes and videos are real
   RIFE_PROGRAM=<rife>                                                   # the real program instead of the stand-in
   PANEL_SHOTS=<folder> PANEL_CLIP=<video>                               # screenshots of every page
@@ -24,7 +24,7 @@ uv run icon/make.py                                                     # the ic
 ```
 
 - pro6000: `. /mnt/data/zelin4593/research_pro/_toolchains/gtk3-dev/env.sh` first (Flutter 3.47.7, GTK headers). Set `CUDA_VISIBLE_DEVICES=`: `codec.list` tries NVENC on a GPU.
-- A person sees the name `rife.cpp`. The file is `rife-panel`: `rife` is the command line program, `rife.cpp.exe` looks like a disguised source file to people and virus scanners, and Linux desktops
+- A person sees the name `rife.cpp`. The file is `rife-player`: `rife` is the command line program, `rife.cpp.exe` looks like a disguised source file to people and virus scanners, and Linux desktops
   open `rife.cpp` in an editor. The version is that of `CMakeLists.txt` (`test/version_test.dart`).
 - To run the program itself under xvfb on pro6000, set `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent`: GTK waits 25 s for the session bus there before it opens a window.
 - `test/support/fake_rife.dart` follows the contract; change both together.

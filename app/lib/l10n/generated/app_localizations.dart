@@ -476,6 +476,12 @@ abstract class L10n {
   /// **'The GPU ran out of memory or its driver stopped.'**
   String get errorDeviceFailed;
 
+  /// No description provided for @errorWrongPicture.
+  ///
+  /// In en, this message translates to:
+  /// **'This GPU computes wrong pictures. Update the graphics driver.'**
+  String get errorWrongPicture;
+
   /// No description provided for @smooth.
   ///
   /// In en, this message translates to:

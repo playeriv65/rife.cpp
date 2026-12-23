@@ -8,6 +8,8 @@ The library feeds networks with luma only. Weights for RGB are folded: the filte
 
 import argparse
 import re
+import tempfile
+from pathlib import Path
 
 import gguf
 import numpy as np
@@ -61,11 +63,12 @@ def write(
     description,
     license,
     unfinished=False,
+    check=None,
 ):
     """`dilations`: a list per block, default 1 everywhere. `levels`: (lines, last block) of every
     speed, fastest first, or (most lines of the frame, lines, last block, only for files) for models with speeds of their own for every size of frames;
     default only the whole network. `date`: of the weights,
-    2026-12-22."""
+    2026-12-22. `check`: the numbers that a GPU is checked with, `checked`."""
     blocks = range(1 + max(int(n.split('.')[1]) for n in tensors if n.startswith('block.')))
     res = [sum(re.fullmatch(rf'block\.{k}\.res\.\d+\.weight', n) is not None for n in tensors) for k in blocks]
     dilations = dilations or [[1] * n for n in res]
@@ -91,6 +94,8 @@ def write(
             for key, v in zip(('frame', 'lines', 'block', 'offline'), zip(*levels, strict=True), strict=True)
         },
     }
+    if check is not None:
+        lists['rife.check'] = check
     for key, values in lists.items():
         f.add_key_value(key, [int(v) for v in values], gguf.GGUFValueType.ARRAY, gguf.GGUFValueType.UINT32)
     for tensor, v in tensors.items():
@@ -102,6 +107,16 @@ def write(
     f.write_kv_data_to_file()
     f.write_tensors_to_file()
     f.close()
+
+
+def checked(path, *args, **options):
+    """`write`, with the picture that a GPU has to compute (check.py)"""
+    from check import expected, packed
+
+    with tempfile.TemporaryDirectory() as folder:
+        plain = Path(folder) / 'model.gguf'
+        write(plain, *args, **options)
+        write(path, *args, **options, check=packed(expected(plain)))
 
 
 def main():
@@ -137,7 +152,7 @@ def main():
     a = ap.parse_args()
     state = torch.load(a.weights, map_location='cpu', weights_only=True)
     about = {'date': a.date, 'description': a.description, 'license': a.license}
-    write(a.out, layers(state), a.name, a.scales, a.dilations, a.output_filter, a.levels, **about)
+    checked(a.out, layers(state), a.name, a.scales, a.dilations, a.output_filter, a.levels, **about)
 
 
 if __name__ == '__main__':

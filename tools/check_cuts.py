@@ -19,9 +19,9 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.append(str(Path(__file__).resolve().parents[1] / 'tests'))
+sys.path.append(str(Path(__file__).resolve().parents[1] / 'python'))
 
-from librife import Library, Video, frame
+from rife.library import Library, Video, frame
 
 FFMPEG = os.environ.get('RIFE_FFMPEG', 'ffmpeg')
 

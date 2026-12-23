@@ -19,7 +19,7 @@ import torch.nn.functional as F
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / 'tests'))
 
-from convert import layers, write
+from convert import checked, layers, write
 from reference import Reference
 
 # (most lines of the frame, lines of the network's picture, last block, only for files), measured on 2026-12-22 (docs/levels.md)
@@ -112,7 +112,7 @@ def main():
     if arch != {'luma_input': True}:
         raise ValueError(f'the model file has no field for {arch}')
 
-    def file(path, output_filter, levels):
+    def file(path, output_filter, levels, write=write):
         about = {'date': a.date, 'unfinished': run, 'description': note, 'license': a.license}
         scales = recipe['student_scale']['default']
         write(path, layers(state), name, scales, dilations, output_filter, levels, **about)
@@ -129,7 +129,7 @@ def main():
         raise SystemExit(
             f'the file computes another picture than the training network: difference {worst:.4f}, limit {LIMIT}'
         )
-    file(a.out, a.output_filter or output_filter, LEVELS)
+    file(a.out, a.output_filter or output_filter, LEVELS, checked)
     print(f'{a.out}: {name}, {weights}, difference to the training network {worst:.5f}')
 
 

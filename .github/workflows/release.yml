@@ -2,6 +2,8 @@
 #   rife.cpp-<version>-<system>          panel, program, models; for Windows with ffmpeg
 #   rife.cpp-<version>-mpv-<system>      VapourSynth plugin, models, script for mpv-lazy
 #   rife.cpp-<version>-library-<system>  the C interface for other programs: header, shared library, CMake package, rife.pc, an example, models
+#   rife_cpp-<version>-py3-none-<system>.whl  Python package with library and model
+#   rife.cpp-<version>-comfyui           node for ComfyUI, which needs the Python package
 # And one that is not for others (tools/portable.py): everything with an mpv for Windows in one folder, tried on Mesa's Vulkan for the CPU.
 name: release
 on:
@@ -12,6 +14,7 @@ permissions:
   contents: read
 env:
   MODELS: models-20261222 # release of this repository with the model files
+  GH_TOKEN: ${{ github.token }}
 
 jobs:
   panel:
@@ -37,6 +40,17 @@ jobs:
           name: native-linux-x64
           path: native.tar  # keeps links, and which files are programs
           if-no-files-found: error
+      - name: Python package
+        run: |
+          gh release download "$MODELS" --pattern 'rife-4.25.lite-exits.gguf' --dir models
+          uv build --wheel python -o wheels -C cmake.define.CMAKE_TOOLCHAIN_FILE="$PWD/cmake/zig.cmake" -C cmake.define.RIFE_TARGET=x86_64-linux-gnu.$RIFE_GLIBC
+          uvx wheel tags --remove --platform-tag manylinux_${RIFE_GLIBC/./_}_x86_64 wheels/*.whl
+          for v in 3.10 3.14; do uv run --isolated --no-project --python $v --with wheels/*.whl python -c 'import rife; print(rife.loaded().version())'; done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheel-linux-x64
+          path: wheels/*.whl
+          if-no-files-found: error
 
   windows:
     runs-on: windows-2025
@@ -57,14 +71,21 @@ jobs:
           name: native-windows-x64
           path: native.tar
           if-no-files-found: error
+      - name: Python package
+        run: |
+          gh release download "$MODELS" --pattern 'rife-4.25.lite-exits.gguf' --dir models
+          uv build --wheel python -o wheels
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheel-windows-x64
+          path: wheels/*.whl
+          if-no-files-found: error
 
   packages:
     needs: [panel, linux, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write # for the draft
-    env:
-      GH_TOKEN: ${{ github.token }}
     defaults:
       run:
         shell: bash # with pipefail
@@ -132,6 +153,20 @@ jobs:
           ffmpeg -v error -f lavfi -i testsrc2=size=320x180:rate=24:duration=3 -f lavfi -i sine=duration=3 -c:v libx264 ../clip.mkv
           ./rife.exe device.list && ./rife.exe model.list
           RIFE_FFMPEG=$(cygpath -w "$(which ffmpeg)") ./rife.exe video.interpolate input=../clip.mkv output=../clip60.mkv
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+      - name: The Python package
+        run: |
+          python -m pip install --no-warn-script-location packages/*win*.whl
+          python -c "
+          import numpy as np, rife
+          y, x = np.mgrid[:180, :320]
+          p = lambda i: np.stack([120 + 80 * np.sin((x - 4 * i) / 9 + c) * np.cos(y / 11) for c in range(3)], -1).astype(np.uint8)
+          error = rife.Interpolator()(p(0), p(1)) - p(0.5).astype(float)
+          print(rife.devices(), abs(error).max())
+          assert abs(error).max() < 8"
       - uses: actions/checkout@v7
         with:
           path: source

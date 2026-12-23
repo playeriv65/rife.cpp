@@ -77,6 +77,7 @@ String errorText(L10n l10n, RifeException error) => switch (error.code) {
   'output_unwritable' => l10n.errorOutputUnwritable,
   'disk_full' => l10n.errorDiskFull,
   'device_failed' => l10n.errorDeviceFailed,
+  'wrong_picture' => l10n.errorWrongPicture,
   _ => error.message,
 };
 

@@ -87,6 +87,17 @@ target_link_libraries(player PRIVATE rife::rife)
 
 or `cc player.c $(pkg-config --cflags --libs rife)`. A program runs with every later version that has the same first two numbers, from 1.0 on the same first number.
 
+**Python.** `pip install rife_cpp-<version>-py3-none-<system>.whl`: takes and returns numpy arrays, needs neither PyTorch nor CUDA, and has the model inside ([python/README.md](python/README.md)).
+
+```python
+between = rife.Interpolator()
+middle = between(first, second)  # [height, width, 3], RGB
+for picture in between.frames(pictures, factor=2.5):  # 24 to 60 frames per second
+    ...
+```
+
+**ComfyUI.** [comfyui](comfyui) is a node on top of it.
+
 ## License
 
 Apache-2.0. The weights `4.25.lite-exits` are MIT, from weights with copyright by hzwer. The program contains libwebp (BSD) and stb ([NOTICE](NOTICE)).

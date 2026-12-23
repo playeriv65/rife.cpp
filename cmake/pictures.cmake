@@ -8,6 +8,12 @@ foreach(part ANIM_UTILS CWEBP DWEBP GIF2WEBP IMG2WEBP VWEBP WEBPINFO LIBWEBPMUX 
   set(WEBP_BUILD_${part} OFF CACHE BOOL "" FORCE)
 endforeach()
 add_subdirectory(${webp}/libwebp-${RIFE_WEBP} ${CMAKE_BINARY_DIR}/libwebp EXCLUDE_FROM_ALL)
-add_library(rife_pictures INTERFACE)
-target_include_directories(rife_pictures SYSTEM INTERFACE ${stb}/stb-${RIFE_STB} ${webp}/libwebp-${RIFE_WEBP}/src)
-target_link_libraries(rife_pictures INTERFACE webp)
+file(CONFIGURE OUTPUT stb.c CONTENT "#define STB_IMAGE_IMPLEMENTATION
+#include <stb_image.h>
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
+")
+add_library(rife_pictures STATIC ${CMAKE_CURRENT_BINARY_DIR}/stb.c)
+target_include_directories(rife_pictures SYSTEM PUBLIC ${stb}/stb-${RIFE_STB} ${webp}/libwebp-${RIFE_WEBP}/src)
+target_compile_definitions(rife_pictures PUBLIC STBI_NO_STDIO STBI_WRITE_NO_STDIO)
+target_link_libraries(rife_pictures PUBLIC webp)
