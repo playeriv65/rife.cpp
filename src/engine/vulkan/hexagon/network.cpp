@@ -47,6 +47,10 @@ void describe(NetDesc& d, const Model& model, Size picture) {
 }  // namespace
 
 bool HexagonNetwork::fits(const Hexagon& dsp, const Model& model, Size picture) {
+  // Its programs read features of full resolution, and write flow and mask of the last block so
+  if (model.feature_stride != 1) return false;
+  for (const Block& b : model.blocks)
+    if (b.image_stem || b.output_stride != 1) return false;
   NetDesc d = {};
   describe(d, model, picture);
   return dsp.fits(d);

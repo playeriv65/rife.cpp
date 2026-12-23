@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <functional>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -607,6 +608,15 @@ int run(const Options& o) {
   std::printf("{\"device\": \"%s\", \"driver\": \"%s\", \"matrix_step\": \"%d x %d x 16%s\", \"lanes\": %d, \"on_chip_mb\": %.1f, \"cubic_sampler\": %s, ",
               d.name.c_str(), d.driver.c_str(), d.M, d.N, d.plain ? ", not used" : "", d.lanes, static_cast<double>(d.chip_memory) / 1e6,
               d.cubic ? "true" : "false");
+  const auto of_blocks = [&](const std::function<int(const Block&)>& value) {
+    std::string s;
+    for (const Block& b : model.blocks) s += (s.empty() ? "" : ", ") + std::to_string(value(b));
+    return s;
+  };
+  std::printf("\"structure\": {\"feature_stride\": %d, \"image_stem\": [%s], \"output_stride\": [%s], \"resconvs\": [%s]}, ", model.feature_stride,
+              of_blocks([](const Block& b) { return static_cast<int>(b.image_stem); }).c_str(),
+              of_blocks([](const Block& b) { return b.output_stride; }).c_str(),
+              of_blocks([](const Block& b) { return static_cast<int>(b.dilations.size()); }).c_str());
   std::printf("\"frame\": \"%dx%d\", \"bits\": %d, \"network_lines\": %d, %s}\n", clip.video.width, clip.video.height, clip.video.bits,
               picture_size(clip.video, clip.lines, 0, model.padding()).h, temperatures().c_str());
   std::printf("{\"off\": [%s], \"output_filter\": \"%s\", \"arithmetic\": \"%s\"}\n", parts(o.off).c_str(), kFilters[model.filter],

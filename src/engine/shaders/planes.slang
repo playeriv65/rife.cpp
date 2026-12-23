@@ -3,6 +3,7 @@
 // constant registers; the launches of a layer write different channels and run at the same time. KIND:
 //   ENC0   luma picture -> 16 channels, stride 2 (one launch)
 //   ENC3   16 channels -> features: transposed 4x4 stride 2, the four pixels of a cell from the 2 x 2 taps of their parity (one launch)
+//   FEATURES  the same with a plain 3x3 convolution: features on the grid of the 16 channels (one launch)
 //   CONV   4 CI -> 4 CO channels (CO even), STRIDE 1 or 2, bias, leaky ReLU; RESIDUAL adds the input pixel (ResConv)
 #define CONSTANT_FILTER
 #include "common.slang"
@@ -10,18 +11,21 @@ ARGS(PlaneArgs, 3);
 #define ENC0 0
 #define ENC3 1
 #define CONV 2
+#define FEATURES 3
 #if KIND == ENC0
 struct Filter { Quad f[9]; BIAS(4); };  // the one input channel, output channels in place of the four input channels
 BIND(0) Map x;  // the picture, zero outside
 #else
 #if KIND == ENC3
 struct Filter { Quad f[4][4][4]; BIAS(1); };  // [parity][tap][input group]
+#elif KIND == FEATURES
+struct Filter { Quad f[9][4]; BIAS(1); };  // [tap][input group]
 #else
 struct Filter { Quad f[9][CI][CO]; BIAS(CO); };  // [tap][input group][output group]
 #endif
 BIND(0) Packed x;
 #endif
-#if KIND == ENC3
+#if KIND == ENC3 || KIND == FEATURES
 BIND(1) [format("rgba16f")] WTexture2D<float4> o;
 #else
 BIND(1) [format("rgba32ui")] WTexture2D<uint4> o;
@@ -56,6 +60,15 @@ void main(uint3 id : SV_DispatchThreadID) {
     }
   }
   UNROLL for (int p = 0; p < 4; ++p) o.Store(uint2(2 * c + int2(p & 1, p >> 1)), float4(s[p]));
+#elif KIND == FEATURES
+  Sum4 s = BIAS_AT(0);
+  UNROLL for (int t = 0; t < 9; ++t)
+    UNROLL for (int i = 0; i < 4; i += 2) {
+      const uint4 r = x.Load(int3(int2(i / 2 * a.ipitch, 0) + c + int2(t % 3, t / 3), 0));
+      mad4(s, unpack4(r.xy), k.f[t][i]);
+      mad4(s, unpack4(r.zw), k.f[t][i + 1]);
+    }
+  o.Store(uint2(c), float4(s));
 #else
   Sum4 s[CO];
   UNROLL for (int j = 0; j < CO; ++j) s[j] = BIAS_AT(j);

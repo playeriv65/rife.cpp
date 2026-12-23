@@ -30,17 +30,18 @@ float half_to_float(uint16_t h) {
 }
 
 Layer::Layer(const Model& m, const std::string& name, int values) {
-  const Tensor &weight = m[name + ".weight"], &bias = m[name + ".bias"];
+  const Tensor& weight = m[name + ".weight"];
   if (m.int8) {
     integers(m, name, values);
     return;
   }
-  const auto add_bias = [&](int channel) { b.push_back(half_to_float(bias.data[channel])); };
-  if (weight.shape[3] == 3) {  // [n, k, 3, 3]
-    n = weight.shape[0], k = weight.shape[1], taps = 9;
+  const uint16_t* const bias = m.has(name + ".bias") ? m[name + ".bias"].data : nullptr;
+  const auto add_bias = [&](int channel) { b.push_back(bias ? half_to_float(bias[channel]) : 0); };
+  if (weight.shape[3] != 4) {  // [n, k, 3, 3]
+    n = weight.shape[0], k = weight.shape[1], taps = weight.shape[2] * weight.shape[3];
     for (int o = 0; o < n; ++o) {
       for (int t = 0; t < taps; ++t)
-        for (int i = 0; i < k; ++i) w.push_back(weight.data[(static_cast<size_t>(o) * k + i) * 9 + t]);
+        for (int i = 0; i < k; ++i) w.push_back(weight.data[(static_cast<size_t>(o) * k + i) * taps + t]);
       add_bias(o);
     }
     return;
@@ -157,6 +158,8 @@ Rows frame_rows(int parity) {
   return r;
 }
 
+Rows cell_rows() { return {0, 1, 2, 3, 4, -1, -1, -1}; }
+
 std::vector<uint16_t> fragments(const Layer& l, const Rows& r, int N) {
   const int count = static_cast<int>(r.size()), nt = tiles(count, N), chunks = tiles(l.k, 16);
   std::vector<uint16_t> f;
@@ -197,6 +200,11 @@ std::vector<uint16_t> encoder_filters(const Layer& conv1, const Layer& conv2, co
   std::vector<uint16_t> f = fragments(conv1, rows(0, 16), 16);
   const std::vector<uint16_t> g = fragments(conv2, rows(0, 16), 16);
   f.insert(f.end(), g.begin(), g.end());
+  if (conv3.taps == 9) {
+    const std::vector<uint16_t> h = fragments(conv3, rows(0, 4), 16);
+    f.insert(f.end(), h.begin(), h.end());
+    return f;
+  }
   for (int t = 0; t < 9; ++t)
     for (int n = 0; n < 16; ++n) {
       const int parity = n >> 2, y = t / 3 - (parity >> 1), x = t % 3 - (parity & 1);

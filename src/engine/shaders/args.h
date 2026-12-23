@@ -6,8 +6,9 @@
 //   coefficients  R16F, RG16F and RGBA16F images of the frame's planes, those of the same size together: what a cubic B-spline has to be put on to pass
 //             through the pixels, less 0.5
 //   luma      R16F image [H, W]: the network's picture, the frame's luma resized to H, W, multiples of 128
-//   features  RGBA16F image [H, W]: the Encoder's output
-//   level     three RGBA16F images [H / s, W / s] a block hands on: flow 0-3 in units of the block's pixels; features 0-3 and 4-7. And one R16F: mask
+//   features  RGBA16F image [H, W], or [H / 2, W / 2] with FEATURE_STRIDE 2: the Encoder's output
+//   level     three RGBA16F images [H / s, W / s] a block hands on: flow 0-3 in units of the block's pixels; features 0-3 and 4-7. And one R16F: mask. Of the
+//             full-resolution block only flow and mask, [H, W] or, if they come on the grid of its layers, [H / 4, W / 4]
 //   plane map RGBA32UI image: a texel holds 8 channels as fp16 pairs; groups of 8 channels side by side, each [h + 2, w + 2] with a zero border (plain
 //             arithmetic kernels)
 //   conv map  buffer of fp16: channels in chunks of 16, `ps` values from pixel to pixel and `cs` from chunk to chunk. Either the chunks of a pixel follow
@@ -85,7 +86,7 @@ struct FlowArgs {          // flow.slang
   float2 to_net, from_net;  // network pixels per frame pixel: x, y; and the reverse
   float t;                 // of the output frame
   float cells;             // values of the correction per frame pixel
-  float last;              // scale of the block that the mask comes from
+  float last;              // network pixels per value of the mask
   float unused;
 };
 struct CorrectArgs {
