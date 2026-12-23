@@ -8,6 +8,7 @@
 #include <thread>
 
 #include "../src/core/compare.h"
+#include "../src/core/halves.h"
 #include "../src/core/quality.h"
 #include "network.h"
 #include "pictures.h"
@@ -23,6 +24,29 @@ int chroma_location_of(const Video& v) {
 }
 
 constexpr double kNear = 1e-3;  // of the time between two frames: the frame itself is shown
+
+// White on paper: in HDR as bright as ITU-R BT.2408 has it, 203 cd/m2
+int white_of(const Video& v) {
+  const double signal = v.transfer == "smpte2084" ? 0.58 : v.transfer == "arib-std-b67" ? 0.75 : 1;
+  return static_cast<int>(v.range == "pc" ? signal * ((1 << v.bits) - 1) : (16 + 219 * signal) * (1 << (v.bits - 8)));
+}
+
+// A line two pixels wide between the halves
+void draw_line(const rife_video& v, int white, uint8_t* picture) {
+  rife_output o{};
+  planes(v, picture, o);
+  for (int i = 0; i < 3; ++i) {
+    const int sub_x = i ? v.subsample_x : 0, sub_y = i ? v.subsample_y : 0, h = (v.height + sub_y) >> sub_y, value = i ? 1 << (v.bits - 1) : white;
+    for (int y = 0; y < h; ++y)
+      for (int x = middle(v) >> sub_x; x < (middle(v) + 2) >> sub_x; ++x) {
+        uint8_t* const at = static_cast<uint8_t*>(o.plane[i]) + y * o.stride[i];
+        if (v.bits > 8)
+          reinterpret_cast<uint16_t*>(at)[x] = static_cast<uint16_t>(value);
+        else
+          at[x] = static_cast<uint8_t>(value);
+      }
+  }
+}
 
 // The network for the frames of one job
 class Between {
@@ -42,6 +66,16 @@ class Between {
     rife_output o{};
     planes(kind_, out->data.data(), o);
     network_.interpolate(frame(a), frame(b), t, level_, o);
+    return out;
+  }
+  // `made` with the right half of `plain` and a line before it
+  std::shared_ptr<const Picture> beside(const Picture& made, const Picture& plain, int white) const {
+    auto out = std::make_shared<Picture>(made);
+    rife_output o{};
+    planes(kind_, out->data.data(), o);
+    const rife_frame from = frame(plain);
+    take_right_half(kind_, from.plane, from.stride, o);
+    draw_line(kind_, white, out->data.data());
     return out;
   }
 
@@ -147,6 +181,7 @@ Json interpolate(const Job& job, const Run& run) {
     const double done = std::min(1., static_cast<double>(++written) / static_cast<double>(std::max<int64_t>(frames, 1)));
     run.progress(done, written < 10 ? -1 : seconds_since(begin) * (1 - done) / done);
   };
+  const int white = white_of(v);
   bool compared = false, moves = false;  // a and b
   int64_t n = 0;
   for (; !cancelled(); ++n) {
@@ -157,8 +192,11 @@ Json interpolate(const Job& job, const Run& run) {
     if (t > kNear && !compared) moves = between.moves(*a, *b), compared = true;
     const bool compute = t > kNear && t < 1 - kNear && moves;
     std::shared_ptr<const Picture> shown = t >= 1 - kNear && moves ? b : a;
-    made.push_back(compute ? std::async(std::launch::async, [&between, a, b, t] { return between.at(*a, *b, t); })
-                           : std::async(std::launch::deferred, [shown = std::move(shown)] { return shown; }));
+    made.push_back(
+        std::async(compute ? std::launch::async : std::launch::deferred, [&, a, b, t, compute, shown = std::move(shown), plain = t >= 1 - kNear ? b : a] {
+          const std::shared_ptr<const Picture> frame = compute ? between.at(*a, *b, t) : shown;
+          return job.compare ? between.beside(*frame, *plain, white) : frame;
+        }));
     if (made.size() > 3) write_oldest();
   }
   while (!made.empty() && !cancelled()) write_oldest();

@@ -191,15 +191,18 @@ std::string short_text(double v) {
   return s;
 }
 
-Json interpolate_video(const Arguments& a, const Run& run) {
+Json raise_rate(const Arguments& a, const Run& run, bool compare) {
   Job job = job_of(a);
+  job.compare = compare;
   job.fps = rate_of(a.text("fps"), job.video.fps);
   if (job.fps.value() <= job.video.fps.value() * 1.001) {
     throw Error("rate_reached", "the video has " + short_text(job.video.fps.value()) + " frames per second already");
   }
-  job.output = output_of(a, run, "_" + short_text(job.fps.value()) + "fps");
+  job.output = output_of(a, run, "_" + short_text(job.fps.value()) + (compare ? "fps_compare" : "fps"));
   return interpolate(job, run);
 }
+Json interpolate_video(const Arguments& a, const Run& run) { return raise_rate(a, run, false); }
+Json compare_video(const Arguments& a, const Run& run) { return raise_rate(a, run, true); }
 
 Json slow_video(const Arguments& a, const Run& run) {
   Job job = job_of(a);
@@ -424,6 +427,8 @@ const Parameter kArithmetic{"arithmetic",
                             0,
                             0,
                             true};
+const Parameter kFps{"fps", Parameter::kString, "frames per second of the result, or a multiple of the present rate", "60", false, {}, {"60", "2x", "4x"}, ""};
+const Parameter kRight{"right", Parameter::kString, "what the right half shows; film: the last frame of the video", "film", false, {"film"}, {}, ""};
 const Parameter kWebp{"webp_quality", Parameter::kNumber, "of WebP files; 100: without loss", 100, false, {}, {}, "", 0, 100};
 
 }  // namespace
@@ -433,16 +438,13 @@ const std::vector<Action>& actions() {
       {"video.interpolate",
        "Raises the frame rate of a video with new frames.",
        true,
-       {kInput,
-        kOutput,
-        {"fps", Parameter::kString, "frames per second of the result, or a multiple of the present rate", "60", false, {}, {"60", "2x", "4x"}, ""},
-        kModel,
-        kQuality,
-        kDevice,
-        kOff,
-        kFilter,
-        kArithmetic},
+       {kInput, kOutput, kFps, kModel, kQuality, kDevice, kOff, kFilter, kArithmetic},
        interpolate_video},
+      {"video.compare",
+       "Raises the frame rate in the left half of a video only; the right half shows it as it is.",
+       true,
+       {kInput, kOutput, kFps, kRight, kModel, kQuality, kDevice, kOff, kFilter, kArithmetic},
+       compare_video},
       {"video.slow_motion",
        "Makes a video last longer and fills it with new frames.",
        true,

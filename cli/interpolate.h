@@ -11,9 +11,10 @@ struct Job {
   std::string input, output;
   Video video;
   Computing computing;
-  Fraction fps;         // of the output
-  double slowdown = 1;  // the output lasts this many times as long
-  std::string sound;    // slow, keep or none; ignored without slowdown
+  Fraction fps;          // of the output
+  double slowdown = 1;   // the output lasts this many times as long
+  std::string sound;     // slow, keep or none; ignored without slowdown
+  bool compare = false;  // the right half shows the film without new frames
 };
 Json interpolate(const Job& job, const Run& run);
 

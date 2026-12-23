@@ -328,6 +328,26 @@ def test_a_limit_from_outside(rife, log, tmp_path, realtime):
     ] == 'gap 0.00'  # the next filter may take over the network
 
 
+@pytest.mark.parametrize('format', [vs.YUV420P8, vs.YUV420P10])
+@pytest.mark.parametrize('box', [None, (160, 120)])
+def test_the_right_half_can_show_the_film_as_it_is(rife, tmp_path, format, box):
+    limit = tmp_path / 'limit'
+    limit.write_text('best 0 film')
+    size = {'max_width': box[0], 'max_height': box[1]} if box else {}
+    film = video(range(6), format=format)
+    clip = rife(film, factor_num=4, limit=str(limit), **size)
+    small = rife(film, factor_num=1000, limit='', **size) if box else film  # every thousandth is a frame of the film
+    planes = lambda f: [np.asarray(f[p]) for p in range(3)]
+    for n in range(4 * 5):
+        a, t = divmod(n, 4)
+        made = planes(clip.get_frame(n))
+        now, after = (planes(small.get_frame((a + k) * (1000 if box else 1))) for k in range(2))
+        for x, plain, new in zip(made, now, after if t >= 2 else now, strict=True):
+            w = x.shape[1] // 2
+            np.testing.assert_array_equal(x[:, w:], plain[:, w:])
+            np.testing.assert_array_equal(x[:, :w], new[:, :w])
+
+
 def test_too_slow_a_gpu_makes_as_many_frames_as_it_can(rife, log, tmp_path, monkeypatch):
     """Even the fastest level takes 100 ms. Every shown frame earns 70% of its 21 ms, so of 48 new frames 14 are made; the others show the nearer one of the film"""
     monkeypatch.setenv('RIFE_STUB_MS', '200')

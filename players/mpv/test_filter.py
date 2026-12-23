@@ -7,17 +7,19 @@ import re
 import socket
 import subprocess
 import time
+import zlib
 
+import numpy as np
 import pytest
 
 
 class Mpv:
-    def __init__(self, program, folder, film, after='', **options):
+    def __init__(self, program, folder, film, before='', after='', **options):
         path, self.log = folder / 'socket', folder / 'log'
         filter = ':'.join(f'{k}={v}' for k, v in options.items())
         self.process = subprocess.Popen(
             [program, '--no-config', '--vo=null', '--ao=null', '--keep-open=yes', '--msg-level=all=error', f'--input-ipc-server={path}',
-             f'--vf=@rife:rife:{filter}{after}', f'--log-file={self.log}', film]
+             f'--vf={before}@rife:rife:{filter}{after}', f'--log-file={self.log}', film]
         )  # fmt: skip
         self.socket = socket.socket(socket.AF_UNIX)
         assert self.until(lambda: self.connect(path))
@@ -63,7 +65,7 @@ def film(tmp_path_factory):
     folder = tmp_path_factory.mktemp('films')
 
     def make(rate, seconds=60, extra=()):
-        file = folder / f'{rate}-{seconds}-{len(extra)}.mkv'.replace('/', '_')
+        file = folder / (re.sub(r'\W', '_', f'{rate}-{seconds}-{extra}') + '.mkv')
         if not file.exists():
             source = f'testsrc2=size=320x180:rate={rate}:duration={seconds}'
             subprocess.run(
@@ -205,6 +207,67 @@ def test_the_film_goes_on_when_the_gpu_fails(play, film, monkeypatch, smaller):
     assert len(times) > 100 and max(b - a for a, b in zip(times, times[1:], strict=False)) < 0.05
 
 
+TOP, BOTTOM, LEFT, RIGHT = 'iw:ih/2:0:0', 'iw:ih/2:0:ih/2', 'iw/2:ih:0:0', 'iw/2:ih:iw/2:0'
+
+
+@pytest.mark.parametrize(
+    'pixels, turned, smaller, new, plain',
+    [
+        ('yuv420p', 0, 1, LEFT, RIGHT),
+        ('yuv420p10le', 0, 1, LEFT, RIGHT),
+        ('yuv420p', 0, 2, LEFT, RIGHT),
+        # What the person sees on the left and on the right
+        ('yuv420p', 90, 1, BOTTOM, TOP),
+        ('yuv420p', 180, 1, RIGHT, LEFT),
+        ('yuv420p', 270, 1, TOP, BOTTOM),
+    ],
+)
+def test_the_other_half_is_the_film_without_new_frames(play, film, pixels, turned, smaller, new, plain):
+    """The stand-in for the network shows the nearer one of two frames, so half of the new frames differ from the frame before them"""
+    source = film('24', seconds=6, extra=['-pix_fmt', pixels])
+    # The checksums of the planes of every frame that comes out, and of what the film has
+    graph = f'split[a][b];[a]crop={new},showinfo@new[a];[b]crop={plain},showinfo@plain,nullsink;[a]null'
+    options = {'max-width': 160, 'max-height': 90} if smaller == 2 else {}
+    before = f'format:rotate={turned},' if turned else ''
+    mpv = play(
+        source, before=before, after=f',lavfi=graph=%{len(graph)}%{graph}', display=60, compare='film', **options
+    )
+    assert mpv.until(lambda: mpv['eof-reached'])
+    assert mpv.said['compare'] == 'film'
+    shown = {'new': {}, 'plain': {}}
+    for half, at, sums in re.findall(
+        r'showinfo@(new|plain).*pts_time:([0-9.]+).*plane_checksum:\[([^]]+)\]', mpv.log.read_text()
+    ):
+        shown[half][float(at)] = [int(x, 16) for x in sums.split()]
+    raw = subprocess.run(
+        ['ffmpeg', '-v', 'error', '-i', source, '-f', 'rawvideo', '-'], capture_output=True, check=True
+    )
+    samples = np.frombuffer(raw.stdout, '<u2' if '10' in pixels else 'u1').reshape(-1, 320 * 180 * 3 // 2)
+
+    def sums(frame, crop, smaller=smaller):
+        planes = np.split(samples[min(frame, len(samples) - 1)], [320 * 180, 320 * 180 * 5 // 4])
+        res = []
+        for plane, width in zip(planes, (320, 160, 160), strict=True):
+            plane = plane.reshape(-1, width)[::smaller, ::smaller]
+            h, w = plane.shape
+            part = {TOP: np.s_[: h // 2], BOTTOM: np.s_[h // 2 :], LEFT: np.s_[:, : w // 2], RIGHT: np.s_[:, w // 2 :]}[
+                crop
+            ]
+            res.append(zlib.adler32(plane[part].tobytes(), 0))
+        return res
+
+    # Matroska rounds times to milliseconds
+    beats = [(time, int(time * 24 + 0.02), time * 24 % 1) for time in sorted(shown['new'])]
+    assert len(beats) > 300 and len(shown['plain']) == len(beats)
+    # In its own size until the network is ready
+    wrong = [
+        time for time, frame, _ in beats if shown['plain'][time] not in (sums(frame, plain), sums(frame, plain, 1))
+    ]
+    assert not wrong
+    ahead = [time for time, frame, way in beats if way > 0.55 and shown['new'][time] == sums(frame + 1, new)]
+    assert len(ahead) > 80
+
+
 def test_a_single_picture_is_shown(play, film):
     mpv = play(film('1', seconds=1), display=60)
     assert mpv.until(lambda: mpv['eof-reached'] and mpv['video-out-params/w'] == 320), mpv['eof-reached']
@@ -224,6 +287,9 @@ def test_changes_while_it_plays(play, film):
     mpv.reaches('working')
     mpv.command('vf-command', 'rife', 'display', '100')
     mpv.shows(50)
+    for compare in ('film', 'no'):
+        mpv.command('vf-command', 'rife', 'compare', compare)
+        assert mpv.said['compare'] == compare
 
 
 def test_jumps_and_the_end(play, film):

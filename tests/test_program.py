@@ -39,10 +39,10 @@ def clips(tmp_path_factory):
         run(FFMPEG, '-v', 'error', '-f', 'lavfi', '-i', source, '-f', 'lavfi', '-i', 'sine=duration=3', '-i', folder / 'text.srt', '-map', 0, '-map', 1, '-map', 2,
             '-t', 3, *lossless, *options, folder / name)  # fmt: skip
 
-    tags = ['-color_range', 'tv', '-colorspace', 'bt2020nc', '-color_primaries', 'bt2020', '-color_trc', 'smpte2084']
+    hdr = ',setparams=range=tv:colorspace=bt2020nc:color_primaries=bt2020:color_trc=smpte2084'
     make('film.mkv', NUMBERED.format(rate='24000/1001'), '-pix_fmt', 'yuv420p')
     make('film ü.mp4', NUMBERED.format(rate='24000/1001'), '-pix_fmt', 'yuv420p', '-c:s', 'mov_text')
-    make('hdr.mkv', NUMBERED.format(rate='24'), '-pix_fmt', 'yuv420p10le', *tags)
+    make('hdr.mkv', NUMBERED.format(rate='24') + hdr, '-pix_fmt', 'yuv420p10le')
     make(
         'varying.mkv',
         NUMBERED.format(rate='30') + ",select='gt(t,1.5)+mod(n,5)'",
@@ -112,6 +112,44 @@ def test_every_output_frame_shows_its_time(rife, clips, tmp_path, clip, fps, rat
     for key in ('codec_name', 'pix_fmt', 'color_range', 'color_space', 'color_primaries', 'color_transfer'):
         assert streams['video'].get(key) == source['video'].get(key), key
     assert duration == pytest.approx(source_duration, abs=0.05)
+
+
+@pytest.mark.parametrize('clip, bits, white', [('film.mkv', 8, 235), ('hdr.mkv', 10, 572)])  # 203 cd/m2, BT.2408
+def test_a_comparison_has_the_film_in_its_right_half(rife, clips, tmp_path, clip, bits, white):
+    def luma(path):
+        format = 'gray' if bits == 8 else 'gray10le'
+        raw = run(
+            FFMPEG,
+            '-v',
+            'error',
+            '-i',
+            path,
+            '-fps_mode',
+            'passthrough',
+            '-vf',
+            'extractplanes=y',
+            '-pix_fmt',
+            format,
+            '-f',
+            'rawvideo',
+            '-',
+        )
+        return np.frombuffer(raw, 'u1' if bits == 8 else '<u2').reshape(-1, H, W).astype(float)
+
+    film = luma(clips / clip)
+    result = rife('video.compare', input=clips / clip, output=tmp_path / 'out.mkv')
+    made = luma(result['output'])
+    assert len(made) == result['frames'] and result['fps'] == 60
+    middle, step = W // 2, 2 ** (bits - 8)
+    numbers = {}
+    for name, half in (('left', np.s_[:, :, : middle - 8]), ('right', np.s_[:, :, middle + 8 :])):
+        numbers[name] = (made[half].mean((1, 2)) - film[0][half[1:]].mean()) / step
+    source = np.arange(len(made)) / 60 * (24 if bits == 10 else 24000 / 1001)
+    # Not the last frames: they stand still, and the encoder leaves a change of one step out
+    np.testing.assert_allclose(numbers['right'][:-3], np.floor(source + 1e-3)[:-3], atol=0.6)
+    assert (numbers['left'] - numbers['right'] > 0.6).sum() > 40  # the stand-in shows the nearer frame
+    line = made[:, :, middle : middle + 2]
+    assert abs(line.mean() - white) < 12 * step and line.std() < 12 * step
 
 
 def spans(path):

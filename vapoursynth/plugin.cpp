@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "../src/core/compare.h"
+#include "../src/core/halves.h"
 #include "../src/core/model.h"
 #include "../src/core/parts.h"
 #include "../src/core/quality.h"
@@ -138,6 +139,7 @@ struct Filter {
   std::chrono::steady_clock::time_point next_look;
   std::atomic<int> allowed{INT_MAX};  // the best level, below 0: no new frames
   std::atomic<float> gap{0};          // rife_set_gap
+  std::atomic<bool> compare{false};   // the right half of new frames shows the clip without them
   std::mutex seen_mutex;
   Times seen;                // of the new frames; late: the GPU took longer than the frame is shown
   std::vector<int> levels;   // how many frames each has made
@@ -213,7 +215,8 @@ struct FreeFrame {
 using Frame = std::unique_ptr<const VSFrame, FreeFrame>;
 
 // The player and its window know what the plugin does not: that pictures come late to the screen, or that somebody drags the window. The file holds the name of
-// the best quality for now, or "none" for no new frames, and maybe a number for rife_set_gap: "high 0.4". A look takes less time than a frame by far
+// the best quality for now, or "none" for no new frames, maybe a number for rife_set_gap, "high 0.4", and maybe the word "film" to compare. A look takes less
+// time than a frame by far
 void heed(Filter& d, VSCore* core, const VSAPI* api) {
   if (d.limit.empty()) return;
   const std::lock_guard<std::mutex> lock(d.limit_mutex);
@@ -230,7 +233,8 @@ void heed(Filter& d, VSCore* core, const VSAPI* api) {
   const size_t end = std::min(line.find_first_of(" \r"), line.size());
   const std::string quality = line.substr(0, end);
   const int level = level_of(quality, static_cast<int>(d.levels.size()));
-  const float gap = std::strtof(line.c_str() + end, nullptr);
+  char* rest = nullptr;
+  const float gap = std::strtof(line.c_str() + end, &rest);
   const bool known = level >= 0 || quality == "none" || line.empty();
   if (!known || (gap != d.gap && rife_set_gap(d.network->get(), gap))) {
     api->logMessage(mtWarning, ("RIFE: " + d.limit + " says \"" + line + "\", which is not a quality and a gap from 0 to 10").c_str(), core);
@@ -238,6 +242,7 @@ void heed(Filter& d, VSCore* core, const VSAPI* api) {
   }
   d.allowed = level >= 0 || quality == "none" ? level : INT_MAX;
   d.gap = gap;
+  d.compare = std::string(rest).find("film") != std::string::npos;
 }
 
 // shown: how long the output frame is seen; source: the frame before it, if known; gap: see rife_set_gap, that time is lost for other frames too
@@ -331,6 +336,24 @@ const VSFrame* lasting(VSFrame* f, const std::optional<Duration>& shown, const V
   return f;
 }
 
+// The right half of a new frame becomes that of `a`, the last frame of the clip, in the size of the output. False if the GPU failed
+bool show_plain_half(Filter& d, const rife_frame& a, const VSFrame* like, const rife_output& to, VSCore* core, const VSAPI* api) {
+  if (!d.video.given_width) {
+    take_right_half(d.video, a.plane, a.stride, to);
+    return true;
+  }
+  VSFrame* const small = api->newVideoFrame(&d.out.format, d.out.width, d.out.height, like, core);
+  rife_output o = output_of(small, api);
+  const bool made = !rife_pass(d.network->get(), &a, &o);
+  if (made) {
+    take_right_half(d.video, o.plane, o.stride, to);
+    const std::lock_guard<std::mutex> lock(d.seen_mutex);
+    d.credit -= o.milliseconds * (1 + d.gap);
+  }
+  api->freeFrame(small);
+  return made;
+}
+
 // Nothing when it had to ask for another frame
 const VSFrame* make(Filter& d, const Position& at, Request& r, VSFrameContext* ctx, VSCore* core, const VSAPI* api) {
   const auto get = [&](int64_t n) { return Frame(api->getFrameFilter(static_cast<int>(n), d.node, ctx), FreeFrame{api}); };
@@ -379,6 +402,10 @@ const VSFrame* make(Filter& d, const Position& at, Request& r, VSFrameContext* c
           note(d, {std::chrono::steady_clock::now(), po.milliseconds, took > limit, level});
           ++d.levels[level];
           d.credit += expected - took;
+        }
+        if (out && d.compare && !show_plain_half(d, pa, a.get(), po, core, api)) {
+          api->freeFrame(out), out = nullptr;
+          give_up(d, core, api);
         }
       }
       if (!out && at.t > 0.5) nearer = b.get();

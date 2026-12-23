@@ -109,7 +109,7 @@ file without these values is not checked, and `check_db` is left out.
 
 `video.probe input` returns `width`, `height` (as shown: rotated, square pixels), `fps`, `duration_s`, `frames`, `codec`, `bits`, `size_mb`, `sound`.
 
-The four writing actions take `input` and `output`. Without `output` the file goes beside the input under the input's name with an addition that says what was done. The container is that of the
+The writing actions take `input` and `output`. Without `output` the file goes beside the input under the input's name with an addition that says what was done. The container is that of the
 input where it can hold the result (mp4, mov, m4v), else mkv. All return `output`, `frames`, `fps`, `duration_s`, `codec`, `size_mb`; a dry run returns the same as estimates and `expected_s`,
 the time the work will take.
 
@@ -117,6 +117,7 @@ the time the work will take.
 |---|---|---|---|
 | `video.interpolate` | `fps` | `60` | frames per second (`60`, `24000/1001`) or a multiple (`2x`) |
 | | `model`, `quality`, `device` | `4.25.lite-exits`, `best`, first | `quality`: `fastest`, `fast`, `balanced`, `high` or `best`. Where a model has fewer speeds for the size of the video, the best ones keep their names and the names below them mean the fastest one |
+| `video.compare` | as above, and `right` | `film` | the left half as `video.interpolate` makes it, a line, and in the right half at every moment the last frame of the video |
 | `video.slow_motion` | `slowdown` | `2` | the video takes this many times as long; examples 2, 4, 8 |
 | | `sound` | `slow` | `slow` (same pitch), `keep` (plays at its own speed and ends early), `none` |
 | | `fps` | that of the input | as above |
