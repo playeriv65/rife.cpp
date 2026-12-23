@@ -332,9 +332,8 @@ const VSFrame* lasting(VSFrame* f, const std::optional<Duration>& shown, const V
 }
 
 // Nothing when it had to ask for another frame
-const VSFrame* make(Filter& d, Request& r, VSFrameContext* ctx, VSCore* core, const VSAPI* api) {
+const VSFrame* make(Filter& d, const Position& at, Request& r, VSFrameContext* ctx, VSCore* core, const VSAPI* api) {
   const auto get = [&](int64_t n) { return Frame(api->getFrameFilter(static_cast<int>(n), d.node, ctx), FreeFrame{api}); };
-  const Position at = *r.at;
   const Frame a = get(at.frame), b = at.t > 0 ? get(at.frame + 1) : Frame(nullptr, FreeFrame{api});
 
   const std::optional<Duration> source = duration(a.get(), d.in, api);
@@ -427,7 +426,7 @@ const VSFrame* VS_CC get_frame(int n, int reason, void* instance, void** frame_d
       if (r->plain) {
         const Frame f(api->getFrameFilter(*r->plain, d.scaled, ctx), FreeFrame{api});
         out = lasting(api->copyFrame(f.get(), core), r->shown, api);
-      } else if (out = make(d, *r, ctx, core, api); !out) {
+      } else if (out = make(d, *r->at, *r, ctx, core, api); !out) {
         return nullptr;
       }
     }
