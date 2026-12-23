@@ -98,6 +98,8 @@ const SystemBuffers::Imported& SystemBuffers::import(AHardwareBuffer* buffer, bo
   if (output && format.format != wanted) throw Failure(RIFE_BAD_ARGUMENT, "the output buffer is not R8G8B8A8, or R10G10B10A2 for more than 8 bits");
   const Size n = frames_.plane[0].size;
   if (output && !(b->size == n) && !(b->size == Size{n.w, n.h})) throw Failure(RIFE_BAD_ARGUMENT, "the output buffer does not have the size of the video");
+  if (!output && !(b->size == frames_.plane[0].given))
+    throw Failure(RIFE_BAD_ARGUMENT, "the decoder's buffer does not have the size of the frames that are given");
   const VkExternalFormatANDROID external = {VK_STRUCTURE_TYPE_EXTERNAL_FORMAT_ANDROID, nullptr, output ? 0 : format.externalFormat};
   const VkExternalMemoryImageCreateInfo memory = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO, &external, kKind};
   const VkImageCreateInfo image = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
@@ -179,15 +181,14 @@ void SystemBuffers::own(VkCommandBuffer c, const Imported& b, bool acquire, bool
 
 void SystemBuffers::read(VkCommandBuffer c, int job, int which, AHardwareBuffer* from, int slot) {
   const Imported& b = import(from, false);
-  const Frames::Slot& s = frames_.slot[slot];
-  const Size n = frames_.plane[0].size;
+  const Img* planes = frames_.scaled() ? frames_.whole : frames_.slot[slot].plane;
+  const Size n = frames_.plane[0].given;
   Img image;
   image.i = b.image, image.v = b.view;
-  const std::vector<Bind> binds = {Bind::fixed(image, sampler_), s.plane[0], s.plane[1], s.plane[2]};
+  const std::vector<Bind> binds = {Bind::fixed(image, sampler_), planes[0], planes[1], planes[2]};
   Launch& l = read_[job][which];
   kernel_arguments::SystemFrameArgs a = {};
   a.inv = {1.f / static_cast<float>(n.w), 1.f / static_cast<float>(n.h)}, a.h = n.h, a.w = n.w, a.gain = 1 / frames_.gain;
-  a.smaller = b.size.h > n.h || b.size.w > n.w;
   if (l.pipe) {
     vk_.bind(l, binds);
     std::memcpy(l.args.data(), &a, sizeof(a));
@@ -217,7 +218,7 @@ void SystemBuffers::write(VkCommandBuffer c, int job, AHardwareBuffer* to, int c
     const bool wide = matrix_ == VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_2020, old = matrix_ == VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_601;
     const int red = wide ? 2627 : old ? 2990 : 2126, blue = wide ? 593 : old ? 1140 : 722;
     l = vk_.launch(Kernel(frames_.video.bits > 8 ? "system_output_16" : "system_output", {red, blue, full_range_, frames_.video.bits, turned}),
-                   "output for the system", binds, a, static_cast<uint32_t>(tiles(n.w, 16)), static_cast<uint32_t>(tiles(n.h, 16)));
+                   "output for the system", binds, a, static_cast<uint32_t>(tiles(b.size.w, 16)), static_cast<uint32_t>(tiles(b.size.h, 16)));
   }
   own(c, b, true, true);
   vk_.record(c, l);

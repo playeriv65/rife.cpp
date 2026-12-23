@@ -60,4 +60,4 @@ jobs:
       - run: |
           cmake -S . -B build -DRIFE_TESTS=ON -DRIFE_BENCH=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include)"
           # these need the SDKs of Android and of a Snapdragon's DSP
-          git ls-files 'src/*.cpp' 'cli/*.cpp' 'vapoursynth/*.cpp' 'tests/*.cpp' 'bench/*.cpp' | grep -vE 'bench/app/|hexagon/(hexagon|network).cpp|vulkan/android.cpp|bench/screen/' | xargs -P 4 -n 2 clang-tidy -p build --quiet
+          git ls-files 'src/*.cpp' 'cli/*.cpp' 'vapoursynth/*.cpp' 'tests/*.cpp' 'bench/*.cpp' | grep -vE 'bench/app/|hexagon/(hexagon|network).cpp|vulkan/android.cpp|bench/screen/|bench/buffers.cpp' | xargs -P 4 -n 2 clang-tidy -p build --quiet

@@ -14,7 +14,7 @@ class SystemBuffers {
   // Of a video with 4:2:0; `frames` belong to `vk`
   SystemBuffers(Vulkan& vk, const Frames& frames);
   ~SystemBuffers();
-  // Records: the planes of the frame in `slot`, from a buffer of any size. which: 0 or 1, a job may need two
+  // Records: the planes of the frame in `slot`, or those in Frames::whole if it is scaled down after this. which: 0 or 1, a job may need two
   void read(VkCommandBuffer c, int job, int which, AHardwareBuffer* from, int slot);
   // Records: the output frame as RGB, by the matrix and the range of the frames that were read. A buffer with width and height exchanged gets it turned by 90
   // degrees clockwise: a phone that is held sideways can show it as it is
