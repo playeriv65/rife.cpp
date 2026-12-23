@@ -295,7 +295,8 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
   rife_output o{};
   for (int i = 0; i < 3; ++i) {
     a.plane[i] = b.plane[i] = grey.data(), o.plane[i] = out.data();
-    a.stride[i] = b.stride[i] = o.stride[i] = static_cast<ptrdiff_t>(s.frames.plane[i].given.w) * s.frames.plane[i].bytes * std::max(1, s.frames.samples);
+    a.stride[i] = b.stride[i] = o.stride[i] =
+        static_cast<ptrdiff_t>(s.frames.plane[i].given.w) * (s.frames.samples ? s.frames.samples * s.frames.packed_bytes : s.frames.plane[i].bytes);
   }
   uint64_t id = kNone;
   const float times[] = {0.25f, 0.25f, 0.5f, 0.5f, 0.5f, 0.5f};
@@ -459,7 +460,7 @@ int Engine::State::place(Recording& work, int i, const rife_frame& f, int keep) 
   if (frames.samples && !f.buffer) {
     const Frames::Plane& plane = frames.plane[0];
     copy_rows(job.in[i].host, static_cast<ptrdiff_t>(frames.packed_pitch) * 4, static_cast<const char*>(f.plane[0]), f.stride[0],
-              static_cast<size_t>(plane.given.w) * frames.samples * plane.bytes, plane.given.h);
+              static_cast<size_t>(plane.given.w) * frames.samples * frames.packed_bytes, plane.given.h);
     const VkBufferCopy all = {0, 0, frames.bytes};
     vk.CmdCopyBuffer(c, job.in[i].b, frames.packed.b, 1, &all);
     vk.barrier(c);
@@ -501,7 +502,7 @@ void Engine::State::hand_over(const Job& job, const rife_output& out) const {
   if (frames.samples && !out.buffer) {
     const Frames::Plane& plane = frames.plane[0];
     copy_rows(static_cast<char*>(out.plane[0]), out.stride[0], job.out.host, static_cast<ptrdiff_t>(frames.packed_output_pitch) * 4,
-              static_cast<size_t>(plane.size.w) * frames.samples * plane.bytes, plane.size.h);
+              static_cast<size_t>(plane.size.w) * frames.samples * frames.packed_bytes, plane.size.h);
     return;
   }
   for (int p = 0; p < 3 && !out.buffer; ++p) {

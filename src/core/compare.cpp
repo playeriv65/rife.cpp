@@ -19,26 +19,26 @@ namespace {
 
 constexpr int kBlock = 4, kReach = 4;
 
-template <class Sample>
+template <class Sample, class Sum = uint32_t>
 Cells shrink(const rife_video& v, const rife_frame& f) {
   const int size = Cells::size(v);
   Cells s{v.height / size, v.width / size, {}};
   s.means.reserve(static_cast<size_t>(s.h) * s.w);
   const int step = size < 8 ? 1 : 2;  // every second row is enough of a large cell
-  const float unit = 1.f / static_cast<float>((size + step - 1) / step * size << (v.bits - 8));
-  std::vector<uint32_t> sums(s.w);
+  const float unit = (v.bits == 32 ? 255.f : 1.f / static_cast<float>(1 << (v.bits - 8))) / static_cast<float>((size + step - 1) / step * size);
+  std::vector<Sum> sums(s.w);
   const int samples = Samples(v).of_a_pixel, red = Samples(v).blue_first ? 2 : 0;  // of three planes the first one is looked at
   for (int y = 0; y < s.h; ++y) {
     std::fill(sums.begin(), sums.end(), 0);
     for (int i = 0; i < size; i += step) {
       const Sample* row = reinterpret_cast<const Sample*>(static_cast<const char*>(f.plane[0]) + (y * size + i) * f.stride[0]);
       for (int x = 0; x < s.w; ++x) {
-        uint32_t sum = 0;
+        Sum sum = 0;
         for (int j = 0; j < size; ++j) sum += row[(x * size + j) * samples + red];
         sums[x] += sum;
       }
     }
-    for (const uint32_t sum : sums) s.means.push_back(static_cast<float>(sum) * unit);
+    for (const Sum sum : sums) s.means.push_back(static_cast<float>(sum) * unit);
   }
   return s;
 }
@@ -74,6 +74,6 @@ rife_change compare(const Cells& a, const Cells& b) {
 rife_change rife_compare(const rife_video* video, const rife_frame* a, const rife_frame* b) {
   rife_video given = *video;
   if (given.given_width) given.width = given.given_width, given.height = given.given_height;
-  const auto shrunk = given.bits == 8 ? shrink<uint8_t> : shrink<uint16_t>;
+  const auto shrunk = given.bits == 8 ? shrink<uint8_t> : given.bits == 32 ? shrink<float, float> : shrink<uint16_t>;
   return compare(shrunk(given, *a), shrunk(given, *b));
 }

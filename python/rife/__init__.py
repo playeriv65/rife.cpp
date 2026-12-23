@@ -68,10 +68,8 @@ class Picture:
             raise ValueError(
                 f'a picture is [height, width, 3] with uint8, uint16 or floating point, not {list(array.shape)} with {array.dtype}'
             )
-        if self.floating:
-            array = np.rint(np.clip(array, 0, 1) * np.float32(65535)).astype(np.uint16)
-        self.array = np.array(array, order='C')
-        self.kind = (array.shape[1], array.shape[0], 8 * array.itemsize, 0, 0, 1, 0, 0, BGR if bgr else RGB)
+        self.array = np.array(array, np.float32 if self.floating else None, order='C')
+        self.kind = (array.shape[1], array.shape[0], 8 * self.array.itemsize, 0, 0, 1, 0, 0, BGR if bgr else RGB)
         self.frame = frame([self.array], next(IDS), full_range=1)
 
     def filled(self, compute, out=None):
@@ -81,13 +79,15 @@ class Picture:
             made.dtype == self.dtype and made.shape == self.array.shape and made.flags.c_contiguous
         ):
             raise ValueError(f'out is not in one piece with {list(self.array.shape)} of {self.dtype}')
-        if self.floating:
-            samples = np.empty(self.array.shape, np.uint16)
-            compute(samples)
-            made = np.divide(samples, np.float32(65535), out=made).astype(self.dtype, copy=False)
-        else:
-            made = np.empty(self.array.shape, self.dtype) if made is None else made
+        if self.dtype == self.array.dtype and made is not None:
             compute(made)
+        else:
+            samples = np.empty_like(self.array)
+            compute(samples)
+            if made is None:
+                made = samples.astype(self.dtype, copy=False)
+            else:
+                made[...] = samples
         if out is not None:
             return out
         return self.torch.from_numpy(made).to(self.source.device) if self.torch else made

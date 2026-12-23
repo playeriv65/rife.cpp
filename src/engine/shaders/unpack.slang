@@ -12,7 +12,9 @@ BIND(2) TEXEL RWTexture2D<float> green;
 BIND(3) TEXEL RWTexture2D<float> blue;
 
 float sample(int row, int n) {
-#ifdef BITS16
+#if defined(FLOAT32)
+  return saturate(bit_cast<float>(packed[row + n]));
+#elif defined(BITS16)
   return float(packed[row + (n >> 1)] >> 16 * (n & 1) & 0xffff) / 65535.0;
 #else
   return float(packed[row + (n >> 2)] >> 8 * (n & 3) & 0xff) / 255.0;

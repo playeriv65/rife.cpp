@@ -81,7 +81,17 @@ int half_at(size_t bytes) { return static_cast<int>(bytes / 2); }  // in fp16 va
 
 // ------------------------------------------------------------------------------------------------------------ frames
 
-Frames::Frames(Vulkan& vk, const rife_video& v, Model::Filter f) : video(v), filter(f), words(0), bytes(0), vk_(vk) {
+namespace {
+
+rife_video computed(rife_video v) {
+  v.bits = std::min(v.bits, 16);  // floating point: 16 bits hold it as well as anybody can see
+  return v;
+}
+
+}  // namespace
+
+Frames::Frames(Vulkan& vk, const rife_video& given, Model::Filter f) : video(computed(given)), filter(f), words(0), bytes(0), vk_(vk) {
+  const rife_video& v = video;
   const int sample = v.bits > 8 ? 2 : 1;
   const VkFormat format = sample == 1 ? VK_FORMAT_R8_UNORM : VK_FORMAT_R16_UNORM, half = VK_FORMAT_R16_SFLOAT;
   codes = static_cast<float>((1 << v.bits) - 1), gain = static_cast<float>((1 << 8 * sample) - 1) / codes;
@@ -119,7 +129,8 @@ Frames::Frames(Vulkan& vk, const rife_video& v, Model::Filter f) : video(v), fil
   }
   if (v.order) {
     const Plane& p = plane[0];
-    samples = Samples(v).of_a_pixel, packed_pitch = ::tiles(p.given.w * samples * sample, 4), packed_output_pitch = p.row_words * samples;
+    samples = Samples(v).of_a_pixel, packed_bytes = given.bits / 8 > 2 ? 4 : sample;
+    packed_pitch = ::tiles(p.given.w * samples * packed_bytes, 4), packed_output_pitch = p.row_words * samples * (packed_bytes / sample);
     bytes = static_cast<size_t>(packed_pitch) * p.given.h * 4;
     packed = vk.buffer(bytes), packed_output = vk.buffer(static_cast<size_t>(packed_output_pitch) * p.size.h * 4);
   }
@@ -145,13 +156,15 @@ Program Frames::shrink(int s, int which) {
   return p;
 }
 
+static std::string suffix(int bytes) { return bytes == 1 ? "" : "_" + std::to_string(8 * bytes); }
+
 const Program& Frames::unpack(int s) {
   Program& p = unpack_[s];
   if (!p.empty()) return p;
   const Size n = plane[0].given;
   const kernel_arguments::PackArgs a = {{}, n.h, n.w, 0, packed_pitch, samples, Samples(video).blue_first ? 2 : 0, 0};
   const Img* const to = scaled() ? whole : slot[s].plane;
-  p.push_back(vk_.launch(plane[0].bytes > 1 ? "unpack_16" : "unpack", "unpack", {packed, to[0], to[1], to[2]}, a, groups(n.w, 16), groups(n.h, 8)));
+  p.push_back(vk_.launch("unpack" + suffix(packed_bytes), "unpack", {packed, to[0], to[1], to[2]}, a, groups(n.w, 16), groups(n.h, 8)));
   return p;
 }
 
@@ -165,8 +178,8 @@ const Program& Frames::pack() {
                                         packed_output_pitch,
                                         samples,
                                         Samples(video).blue_first ? 2 : 0,
-                                        static_cast<int>(codes)};
-  pack_.push_back(vk_.launch(n.bytes > 1 ? "pack_16" : "pack", "pack", {output, packed_output}, a, groups(n.row_words, 16), groups(n.size.h, 8)));
+                                        static_cast<int>(static_cast<uint32_t>(codes) * (n.bytes == 1 ? 0x01010101u : 0x00010001u))};
+  pack_.push_back(vk_.launch("pack" + suffix(packed_bytes), "pack", {output, packed_output}, a, groups(n.row_words, 16), groups(n.size.h, 8)));
   return pack_;
 }
 

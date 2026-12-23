@@ -31,7 +31,7 @@ class Video(c.Structure):
 
     @property
     def dtype(self):
-        return np.uint8 if self.bits == 8 else np.uint16
+        return {8: np.uint8, 32: np.float32}.get(self.bits, np.uint16)
 
 
 class Frame(c.Structure):

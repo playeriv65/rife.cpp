@@ -29,7 +29,7 @@ struct Engine::State {
   void show(const rife_frame& from, const rife_output& out) const {
     const rife_video& v = video;
     const int given_w = v.given_width ? v.given_width : v.width, given_h = v.given_width ? v.given_height : v.height,
-              bytes = (v.bits > 8 ? 2 : 1) * Samples(v).of_a_pixel;
+              bytes = (v.bits + 7) / 8 * Samples(v).of_a_pixel;
     for (int i = 0; i < (v.order ? 1 : 3); ++i) {
       const int sub_x = i ? v.subsample_x : 0, sub_y = i ? v.subsample_y : 0, w = (v.width + sub_x) >> sub_x, h = (v.height + sub_y) >> sub_y;
       for (int y = 0; y < h; ++y) {

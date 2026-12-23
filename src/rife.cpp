@@ -79,7 +79,8 @@ rife* rife_open(const rife_options* options, const rife_video* video) {
       [&] {
         require(options && options->model, "no model file is given");
         require(video && video->width > 0 && video->height > 0, "the video has no size");
-        require(video->bits >= 8 && video->bits <= 16, "the video has " + std::to_string(video->bits) + " bits per sample, 8 to 16 are supported");
+        require((video->bits >= 8 && video->bits <= 16) || (video->bits == 32 && video->order),
+                "the video has " + std::to_string(video->bits) + " bits per sample; there are 8 to 16, and 32 with an order");
         require((video->subsample_x | video->subsample_y | 1) == 1, "the chroma planes may have full or half size only");
         require(video->given_width || video->given_height ? video->given_width >= video->width && video->given_height >= video->height : true,
                 "the frames that are given are smaller than those that come back");

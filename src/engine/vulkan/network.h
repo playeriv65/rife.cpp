@@ -69,8 +69,8 @@ class Frames {
   Plane plane[3];
   size_t words;  // of the output
   size_t bytes;  // of a frame in the host's memory, planes and rows without gaps
-  // With the samples of a pixel side by side (rife_order), else 0: samples of a pixel, words per row of a given frame and of the output
-  int samples = 0, packed_pitch = 0, packed_output_pitch = 0;
+  // With the samples of a pixel side by side (rife_order), else 0: bytes of a sample, samples of a pixel, words per row of a given frame and of the output
+  int packed_bytes = 0, samples = 0, packed_pitch = 0, packed_output_pitch = 0;
   Buf packed, packed_output;
   struct Slot {
     Img plane[3], coefficients[3];  // args.h; the latter for a B-spline, by the first plane of an image
