@@ -58,17 +58,21 @@ def test_the_picture_follows_the_window(panel, shot):
 
 
 @pytest.mark.skipif(not desktop.WINDOWS, reason='the frame belongs to the window manager')
-def test_the_picture_follows_a_dragged_edge(panel):
+def test_the_picture_follows_a_dragged_edge(panel, shot):
     """Also before the button is released, when the page is not laid out again yet"""
     window = desktop.frame()
     edge = window.x + window.width - 3, window.y + window.height // 2  # its corner is behind the taskbar in CI
     hand.position = edge
     eventually(lambda: False, 0.3)
+    seen = [desktop.under(edge)]
     hand.press(mouse.Button.left)
     try:
         for step in range(1, 13):
             hand.position = edge[0] - 10 * step, edge[1]
             eventually(lambda: False, 0.03)
+            seen.append((desktop.frame().width, hand.position))
+        shot('dragged')
+        assert desktop.frame().width < window.width - 60, seen
 
         def together():
             inside, picture = desktop.inside(), desktop.picture()

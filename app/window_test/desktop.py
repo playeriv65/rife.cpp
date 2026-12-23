@@ -115,6 +115,14 @@ if WINDOWS:
     def place(box):
         user32.SetWindowPos(panel(), None, box.x, box.y, box.width, box.height, 0x0004)
 
+    def under(point):
+        """Class of the window that gets the mouse there, and which part of it that is"""
+        window = user32.WindowFromPoint(wintypes.POINT(*point))
+        name = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(window, name, 256)
+        part = user32.SendMessageW(window, 0x0084, 0, (point[1] & 0xFFFF) << 16 | point[0] & 0xFFFF)  # WM_NCHITTEST
+        return name.value, part
+
     def foreground():
         """Class of the window that the user works with, and where it is"""
         window = user32.GetForegroundWindow()

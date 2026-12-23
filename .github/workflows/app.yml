@@ -113,11 +113,13 @@ jobs:
           name: pages-windows
           path: app/build/pages
       - shell: bash
+        if: ${{ !cancelled() }} # to look at where a test fails
         run: |
           version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
           mkdir build/windows/x64/runner/Release/tools && cp build/ffmpeg/* build/windows/x64/runner/Release/tools/
           cd build/windows/x64/runner/Release && 7z a "$GITHUB_WORKSPACE/rife.cpp-$version-windows-x64.zip" . > /dev/null
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
           path: rife.cpp-*.zip
           archive: false
