@@ -51,6 +51,12 @@ def click(at, times=1):
         time.sleep(0.1)  # as fast as a hand
 
 
+def shifted(key):
+    """As a keyboard makes a >"""
+    with keys.pressed(keyboard.Key.shift):
+        keys.tap(key)
+
+
 def test_the_picture_follows_the_window(panel, shot):
     sizes = {panel.shown()}
     for width, height in ((1300, 860), (820, 600), (1100, 700)):
@@ -80,11 +86,7 @@ def test_the_picture_follows_a_dragged_edge(panel, shot):
         def together():
             inside, picture = desktop.inside(), desktop.picture()
             right, bottom = inside.at(1, 1)
-            return (
-                picture
-                and abs(picture.at(1, 0)[0] - right) <= 3
-                and 0 < bottom - picture.at(0, 1)[1] < 80 * desktop.scale()
-            )
+            return picture and abs(picture.at(1, 0)[0] - right) <= 3 and abs(picture.at(0, 1)[1] - bottom) <= 3
 
         assert eventually(together, 3), (desktop.inside(), desktop.picture())
     finally:
@@ -155,7 +157,7 @@ def test_a_panel_stands_beside_the_film_that_goes_on(panel, shot):
     assert eventually(panel.fills)
     picture, scale = desktop.picture(), desktop.scale()
     point(picture.at(0.5, 0.5))
-    keys.tap('?')
+    shifted('/')
     if scale == 1:  # the keys lie beside the film
         assert eventually(lambda: panel['osd-dimensions']['mr'] > 300), panel['osd-dimensions']
     before = panel['time-pos']
@@ -168,7 +170,7 @@ def test_a_panel_stands_beside_the_film_that_goes_on(panel, shot):
 
 def test_a_small_window(panel, shot):
     window = desktop.inside()
-    keys.tap('T')
+    shifted('t')
     assert eventually(lambda: desktop.inside().width < window.width and panel.fills()), desktop.inside()
     shot('small')
     keys.tap(keyboard.Key.esc)
@@ -274,8 +276,7 @@ def test_the_end_of_a_video(panel, shot):
     assert eventually(lambda: panel['eof-reached'])
     assert panel['path'].endswith('a.mkv') and panel.fills()
     shot('end')
-    with keys.pressed(keyboard.Key.shift):  # as a keyboard makes a >
-        keys.tap('.')
+    shifted('.')
     assert eventually(lambda: (panel['path'] or '').endswith('b.mkv') and panel['time-pos'])
     assert not panel['pause']
 
