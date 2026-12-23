@@ -72,27 +72,36 @@ def release():
 ABOUT = {'description': 'untrained', 'license': 'none', 'date': '2026-12-22'}
 
 
-def random_state(widths, resconvs, seed=0):
-    """Weights of a small untrained network, with the names of flownet.pkl."""
+def random_state(widths, resconvs, seed=0, feature_stride=1, image_stem=False, output_stride=1):
+    """Weights of a small untrained network, with the names of flownet.pkl. The last three: features at 1 / 2; of the last block a first convolution that reads
+    only the two pictures at full resolution, and flow and mask on the grid of its ResConvs (4)"""
     g = torch.Generator().manual_seed(seed)
     out = {}
 
     def layer(name, *shape, gain=1.0):
-        fan = shape[1] * 9 if shape[2] == 3 else shape[0] * 4
+        fan = shape[1] * shape[2] ** 2 if shape[2] < 4 else shape[0] * 4
         out[f'module.{name}.weight'] = torch.randn(shape, generator=g) * gain / fan**0.5
-        out[f'module.{name}.bias'] = torch.randn(shape[0] if shape[2] == 3 else shape[1], generator=g) * 0.02
+        out[f'module.{name}.bias'] = torch.randn(shape[0] if shape[2] < 4 else shape[1], generator=g) * 0.02
 
     layer('encode.cnn0', 16, 1, 3, 3)
     layer('encode.cnn1', 16, 16, 3, 3)
     layer('encode.cnn2', 16, 16, 3, 3)
-    layer('encode.cnn3', 16, 4, 4, 4)
+    layer('encode.cnn3', *((16, 4, 4, 4) if feature_stride == 1 else (4, 16, 3, 3)))
     for k, width in enumerate(widths):
-        layer(f'block{k}.conv0.0.0', width // 2, 24 if k else 11, 3, 3)
+        last = k + 1 == len(widths)
+        if last and image_stem:
+            layer(f'block{k}.conv0.0.images', width // 2, 2, 3, 3)
+            layer(f'block{k}.conv0.0.maps', width // 2, 22, 1, 1)
+            del out[f'module.block{k}.conv0.0.maps.bias']
+        else:
+            layer(f'block{k}.conv0.0.0', width // 2, 24 if k else 11, 3, 3)
         layer(f'block{k}.conv0.1.0', width, width // 2, 3, 3)
         for j in range(resconvs):
             layer(f'block{k}.convblock.{j}.conv', width, width, 3, 3, gain=0.5)
             out[f'module.block{k}.convblock.{j}.beta'] = 1 + 0.1 * torch.randn((1, width, 1, 1), generator=g)
-        layer(f'block{k}.lastconv.0', width, 52, 4, 4, gain=0.5)
+        layer(
+            f'block{k}.lastconv.0', *((13, width, 3, 3) if last and output_stride == 4 else (width, 52, 4, 4)), gain=0.5
+        )
     return out
 
 

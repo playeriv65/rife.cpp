@@ -67,6 +67,10 @@ class Reference:
         value = lambda key: f.fields[key].contents()
         self.filter = value('rife.output_filter')
         self.scales = value('rife.block.scale')
+        blocks = [1] * len(self.scales)
+        self.feature_stride = value('rife.feature_stride') if 'rife.feature_stride' in f.fields else 1
+        strides = value('rife.block.output_stride') if 'rife.block.output_stride' in f.fields else blocks
+        self.grids = [s * o for s, o in zip(self.scales, strides, strict=True)]  # of what the blocks return
         self.levels = list(zip(value('rife.level.lines'), value('rife.level.block'), strict=True))
         self.frames = value('rife.level.frame')  # sizes that they are for
         dilations = iter(value('rife.dilation'))
@@ -82,7 +86,7 @@ class Reference:
     def encode(self, x):
         for i in range(3):
             x = F.leaky_relu(self.conv(f'encoder.{i}', x, stride=1 if i else 2, padding=1), 0.2)
-        return self.transposed('encoder.3', x)
+        return self.transposed('encoder.3', x) if self.feature_stride == 1 else self.conv('encoder.3', x, padding=1)
 
     def block(self, k, x, flow):
         """Its step of the flow (in pixels of the block), mask and features, on the block's own grid"""
@@ -90,24 +94,33 @@ class Reference:
         x = resize(x, 1 / s)
         if flow is not None:
             x = torch.cat((x, resize(flow, 1 / s) / s), 1)
-        for i in range(2):
-            x = F.leaky_relu(self.conv(f'block.{k}.entry.{i}', x, stride=2, padding=1), 0.2)
+        maps = 0
+        if (w := self.w.get(f'block.{k}.maps.weight')) is not None:  # only the pictures at full resolution
+            x, maps = x[:, :2], F.conv2d(x[:, 2:, ::2, ::2], w)
+        x = F.leaky_relu(self.conv(f'block.{k}.entry.0', x, stride=2, padding=1) + maps, 0.2)
+        x = F.leaky_relu(self.conv(f'block.{k}.entry.1', x, stride=2, padding=1), 0.2)
         for j, d in enumerate(self.dilations[k]):
             x = F.leaky_relu(self.conv(f'block.{k}.res.{j}', x, padding=d, dilation=d) + x, 0.2)
+        if self.grids[k] == 4 * s:
+            return self.conv(f'block.{k}.last', x, padding=1)
         return F.pixel_shuffle(self.transposed(f'block.{k}.last', x), 2)
 
     def maps(self, x, y, t, last):
         """x, y: the network's pictures [1, 1, H, W], padded. What the blocks 0 to `last` return"""
         fx, fy = self.encode(x), self.encode(y)
         time = torch.full_like(x, t)
-        out = [self.block(0, torch.cat((x, y, fx, fy, time), 1), None)]
+        n = self.feature_stride
+        rows, columns = (torch.arange(size, device=x.device) + 0.5 for size in x.shape[2:])
+        # features at the places of the full picture, moved by a flow
+        moved = lambda p, d: warp(p, d) if n == 1 else sample(p, (rows[:, None] + d[0, 1]) / n, (columns + d[0, 0]) / n)
+        out = [self.block(0, torch.cat((x, y, *(p if n == 1 else resize(p, n) for p in (fx, fy)), time), 1), None)]
         flow = 0
         for k in range(1, last + 1):
             s = self.scales[k - 1]
-            large = resize(out[-1], s)
+            large = resize(out[-1], self.grids[k - 1])
             flow, mask, carried = flow + large[:, :4] * s, large[:, 4:5], large[:, 5:]
             f, g = flow[:, :2], flow[:, 2:]
-            warped = [warp(p, d) for p, d in ((x, f), (y, g), (fx, f), (fy, g))]
+            warped = [warp(x, f), warp(y, g), moved(fx, f), moved(fy, g)]
             out.append(self.block(k, torch.cat((*warped, time, mask, carried), 1), flow))
         return out
 
@@ -144,7 +157,7 @@ class Reference:
         def network(run):
             maps = self.maps(picture(luma[0]), picture(luma[1]), run, last)
             enough = -1 if off & LOCAL_CORRECTION else Flow.ENOUGH * (1 if rgb else 219 / 255)
-            return maps, Flow(maps, self.scales, (nh, nw), (h, w), run, enough)
+            return maps, Flow(maps, self.scales, self.grids, (nh, nw), (h, w), run, enough)
 
         if off & SHARED_RUN:
             shared = False
@@ -177,7 +190,7 @@ class Reference:
                 f = torch.cat((-t * motion, (1 - t) * motion), 1)
                 odds = 3 * math.log((1 - t) / t)
             f = f / p.new_tensor([sx, sy] * 2).view(1, 4, 1, 1)
-            s = self.scales[last]
+            s = self.grids[last]
             mask = (sample(maps[-1][:, 4:5], y * nh / h / s, x * nw / w / s) + odds).sigmoid()
             p, q = p[None, None], q[None, None]
             kernel = {'bilinear': None, 'catmull_rom': catmull_rom, 'bspline9': bspline}[output_filter or self.filter]
@@ -302,22 +315,22 @@ class Flow:
     DAMPING = 4 / 255**2
     LIMIT = {4: 3.0, 2: 1.5, 1: 1.5}  # pixels of the frame
 
-    def __init__(self, maps, scales, net, size, t, enough=ENOUGH):
+    def __init__(self, maps, scales, grids, net, size, t, enough=ENOUGH):
         self.size, self.t, self.enough = size, t, enough
         (h, w), (nh, nw) = size, net
 
         def sums(blocks):
             def f(y, x):
                 f = sum(
-                    sample(maps[k][:, :4], y * nh / h / scales[k], x * nw / w / scales[k]) * scales[k] for k in blocks
+                    sample(maps[k][:, :4], y * nh / h / grids[k], x * nw / w / grids[k]) * scales[k] for k in blocks
                 )
                 return f * f.new_tensor([w / nw, h / nh] * 2).view(1, 4, 1, 1)
 
             return f
 
         blocks = range(len(maps))
-        self.coarse = sums([k for k in blocks if scales[k] > 1])
-        fine = [k for k in blocks if scales[k] == 1]
+        self.coarse = sums([k for k in blocks if grids[k] > 1])
+        fine = [k for k in blocks if grids[k] == 1]
         self.fine = sums(fine) if fine else lambda y, x: 0
         self.u = None  # and frame pixels per value
 

@@ -110,6 +110,9 @@ def main():
     arch = {k: v for k, v in recipe['arch'].items() if k not in ('widths', 'teacher_width')}
     dilations = arch.pop('dilations', None)
     output_filter = arch.pop('output_kernel', 'catmull_rom')
+    # these are in the shapes of the weights
+    for key in ('depths', 'feature_stride', 'block4_image_stem', 'block4_output_stride'):
+        arch.pop(key, None)
     if arch != {'luma_input': True}:
         raise ValueError(f'the model file has no field for {arch}')
 

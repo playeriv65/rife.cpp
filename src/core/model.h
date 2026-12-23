@@ -18,6 +18,9 @@ struct Block {
   int scale;                   // it works on a grid of 1 / scale of the picture, its layers on a quarter of that
   int entry, width;            // channels after its first convolution and from the second one on
   std::vector<int> dilations;  // of its ResConvs
+  bool image_stem = false;     // its first convolution reads only the two pictures on the whole grid, and the other inputs at every second place
+  int output_stride = 1;       // 4: flow and mask come on the grid of its layers
+  int output_grid() const { return scale * output_stride; }
 };
 
 // The file of a model: rife-<name>.gguf in `folder` for a name like 4.25.lite, or the path itself (it has a slash or ends in .gguf)
@@ -42,6 +45,7 @@ struct Model {
   static Filter filter_named(const std::string& name);    // as in the file
   bool has_int8 = false, int8 = false;                    // the file holds the network in 8 bit too; it computes with that one
   void choose_arithmetic(const std::string& name);        // "fp16" or "int8"
+  int feature_stride = 1;                                 // 2: the encoder's features have half the width and height of the picture
   std::vector<Block> blocks;
   std::vector<Level> levels;  // of every size of frames; for one size fastest first
   std::vector<int> check;     // samples of the picture that a GPU is checked with (check.h), may be empty
@@ -50,6 +54,7 @@ struct Model {
 
   int padding() const;  // width and height of the network's picture are multiples of this
   const Tensor& operator[](const std::string& tensor) const { return tensors_.at(tensor); }
+  bool has(const std::string& tensor) const { return tensors_.count(tensor) != 0; }
 
  private:
   std::vector<char> file_;

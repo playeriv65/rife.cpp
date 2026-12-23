@@ -2,6 +2,8 @@
 // network's bilinear resize by 1 / s of the warped planes); every read is a filtered sample. No warped or enlarged map is ever stored.
 #include "common.slang"
 ARGS(InputArgs, 14);
+[[vk::constant_id(0)]] const int FEATURE_STRIDE = 1;  // 2: features have half the width and height
+float4 feature(Map t, float2 u) { return bilinear(t, FEATURE_STRIDE == 2 ? u * 0.5 : u); }  // at a place of the picture
 BIND(0) Map I0;  // luma
 BIND(1) Map I1;
 BIND(2) Map F0;
@@ -55,10 +57,10 @@ void main(uint3 id : SV_DispatchThreadID) {
     at[k] = u.xyxy + f;
   }
   // The taps of one image follow each other: they share texels, which are gone from the cache when the other images come in between
-  float4 f0 = bilinear(F0, at[0].xy), f1 = bilinear(F1, at[0].zw);
+  float4 f0 = feature(F0, at[0].xy), f1 = feature(F1, at[0].zw);
   float2 lum = float2(bilinear(I0, at[0].xy).x, bilinear(I1, at[0].zw).x);
-  UNROLL for (int k = 1; k < 4; ++k) f0 += bilinear(F0, at[k].xy);
-  UNROLL for (int k = 1; k < 4; ++k) f1 += bilinear(F1, at[k].zw);
+  UNROLL for (int k = 1; k < 4; ++k) f0 += feature(F0, at[k].xy);
+  UNROLL for (int k = 1; k < 4; ++k) f1 += feature(F1, at[k].zw);
   UNROLL for (int k = 1; k < 4; ++k) lum.x += bilinear(I0, at[k].xy).x;
   UNROLL for (int k = 1; k < 4; ++k) lum.y += bilinear(I1, at[k].zw).x;
   // channels: luma of both frames 0-1, their features 2-5 and 6-9, timestep 10, mask 11, features of the previous block 12-19, flow 20-23

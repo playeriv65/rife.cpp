@@ -247,6 +247,8 @@ Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture
     const Block& b = model.blocks[k];
     if (scales[k] == 1 && (k != 4 || b.entry != 12 || b.width != 24 || std::any_of(b.dilations.begin(), b.dilations.end(), [](int d) { return d != 1; })))
       throw Failure(RIFE_BAD_MODEL, "a block at full resolution has kernels as the fifth one, with 24 channels and no dilation");
+    if (scales[k] > 1 && (b.image_stem || b.output_stride != 1))
+      throw Failure(RIFE_BAD_MODEL, "only a block at full resolution has kernels for an image stem and for outputs on the grid of its layers");
   }
   if (eight() && (vk.d.M != 16 || vk.d.N != 16 || vk.d.plain || !vk.d.bytes)) vk.refuse("the arithmetic int8 needs the matrix step 16 x 16 x 16");
   if (vk.d.matrix && !vk.d.lane_is_row() && !vk.d.plain) ask_places();
@@ -255,7 +257,7 @@ Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture
                       feature = eight() ? Vulkan::Texel{VK_FORMAT_R8G8B8A8_SNORM, 4} : Vulkan::Texel{f4, 8};
   for (Slot& s : slots) {
     s.luma = vk.images(W, H, {luma}, &s.luma_memory)[0];
-    s.features = vk.images(W, H, {feature}, &s.features_memory)[0];
+    s.features = vk.images(W / model.feature_stride, H / model.feature_stride, {feature}, &s.features_memory)[0];
   }
   if (!vk.d.fused_encoder())
     for (PlaneMap& m : half) m = plane_map(H / 2, W / 2, 2);
@@ -268,7 +270,8 @@ Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture
     }
     if (vk.d.whole_pixels())
       for (PlaneMap& m : quarter) m = plane_map(H / 4, W / 4, 3);
-    const std::vector<Img> m = vk.images(W, H, {{f4, 8}, {f1, 2}}, &level[k]);
+    const int grid = model.blocks[k].output_grid();
+    const std::vector<Img> m = vk.images(W / grid, H / grid, {{f4, 8}, {f1, 2}}, &level[k]);
     flow[k] = m[0], mask[k] = m[1];
   }
 }
@@ -458,6 +461,7 @@ void Network::reduce(Program& p, int slot, bool full_range) {
 }
 
 void Network::features(Program& p, int slot) {
+  const int stride = weights.model.feature_stride;
   if (vk.d.fused_encoder()) {
     const EncoderArgs a = {H / 2, W / 2, static_cast<int>(slots[slot].features.pitch / (eight() ? 1 : 2))};
     const Buf& f =
@@ -473,7 +477,7 @@ void Network::features(Program& p, int slot) {
       }
       return v;
     });
-    p.push_back(vk.launch(Kernel((eight() ? "encoder8" : "encoder") + arithmetic(), {static_cast<int>(vk.d.places)}, vk.d.lanes), "encoder",
+    p.push_back(vk.launch(Kernel((eight() ? "encoder8" : "encoder") + arithmetic(), {static_cast<int>(vk.d.places), stride}, vk.d.lanes), "encoder",
                           {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), slots[slot].features_memory, f, Bind::uniform(k)}, a, groups(W / 2, kEncoderTileW),
                           groups(H / 2, kEncoderTileH)));
     return;
@@ -483,8 +487,9 @@ void Network::features(Program& p, int slot) {
   const Bind first = weights.constants("encoder.0", "", [](const Layer& x) { return uniform(x, rows(0, 16)); });
   p.push_back(vk.launch("enc0" + arithmetic(), "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), half[0].im, first}, a, gx, gy));
   for (int i = 0; i < 2; ++i) plane_conv(p, "enc_conv", "encoder", "encoder." + std::to_string(i + 1), half[i], half[1 - i], {8, 8}, STRIP_ENC);
-  p.push_back(vk.launch("enc3" + arithmetic(), "encoder",
-                        {tex(half[0].im, Vulkan::NEAREST), slots[slot].features, weights.constants("encoder.3", "", uniform_transposed)}, a, gx, gy));
+  const Bind last = weights.constants("encoder.3", "", [&](const Layer& x) { return stride == 1 ? uniform_transposed(x) : uniform(x, rows(0, 4)); });
+  p.push_back(
+      vk.launch((stride == 1 ? "enc3" : "enc3_half") + arithmetic(), "encoder", {tex(half[0].im, Vulkan::NEAREST), slots[slot].features, last}, a, gx, gy));
 }
 
 // A layer without matrix steps (plain.slang)
@@ -520,7 +525,7 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
   ConvArgs a = {};
   for (size_t i = 0; i < off.size(); ++i) a.off[i / 4][static_cast<int>(i % 4)] = off[i];
   a.h = in.h, a.w = in.w, a.pitch = in.pitch, a.inv_pitch = 1.f / static_cast<float>(in.pitch), a.base = in.base, a.ps = in.ps, a.cs = in.cs, a.ps1 = in.ps1;
-  a.cout = static_cast<int>(r.size()), a.taps = out ? 9 : 4, a.chunks = in.channels / 16 + (in.rest.b ? 1 : 0), a.mtiles = in.tiles(d.M),
+  a.cout = static_cast<int>(r.size()), a.taps = out || mode == "cell" ? 9 : 4, a.chunks = in.channels / 16 + (in.rest.b ? 1 : 0), a.mtiles = in.tiles(d.M),
   a.ntiles = ::tiles(a.cout, d.N);
   const int steps = a.taps * a.chunks, waves = a.mtiles * a.ntiles;
   a.parts = d.lane_is_row() ? std::min(steps, (WAVES + waves - 1) / waves) : 1;
@@ -591,7 +596,8 @@ void Network::input(Program& p, int k, int slot0, int slot1, const ConvMap& cat)
     for (const Img* i : {&mask[k - 1], &g[k - 1][0], &g[k - 1][1]}) binds.push_back(tex(*i));
   for (int j = 0; j < k; ++j) binds.push_back(tex(flow[j])), a.sj[j] = static_cast<float>(scales[j]);
   if (eight()) binds.emplace_back(cat.buf);
-  p.push_back(vk.launch((eight() ? "input8_n" : "input_n") + std::to_string(k), block(k, "input"), binds, a, groups(wk, 16), groups(hk, 8)));
+  const Kernel kernel((eight() ? "input8_n" : "input_n") + std::to_string(k), {weights.model.feature_stride});
+  p.push_back(vk.launch(kernel, block(k, "input"), binds, a, groups(wk, 16), groups(hk, 8)));
   p.back().time_at = offsetof(InputArgs, tstep);
 }
 
@@ -599,10 +605,17 @@ void Network::input(Program& p, int k, int slot0, int slot1, const ConvMap& cat)
 void Network::head(Program& p, int k, int slot0, int slot1, const std::string& kernel, const Bind& out, int pitch, int plane, int base, int y0, int count) {
   const Slot &s0 = slots[slot0], &s1 = slots[slot1];
   HeadArgs a = {{}, H / 2, W / 2, pitch, 0, plane, base, y0};
-  const Bind filter = weights.constants(at(k) + "entry.0", "", [](const Layer& l) { return uniform(l, rows(0, 12)); });
+  const Bind filter = weights.constants(at(k) + "entry.0", "", [&](const Layer& l) {
+    std::vector<float> f;
+    uniform_filter(f, l, rows(0, 12));
+    if (weights.model.blocks[k].image_stem) uniform_filter(f, weights.layer(at(k) + "maps"), rows(0, 12));
+    for (int i = 0; i < 12; ++i) f.push_back(l.bias(i));
+    return f;
+  });
   std::vector<Bind> binds = {tex(s0.luma), tex(s1.luma), tex(s0.features), tex(s1.features), out, filter, tex(mask[k - 1]), tex(g[k - 1][0]), tex(g[k - 1][1])};
   for (int j = 0; j < k; ++j) binds.push_back(tex(flow[j])), a.sj[j] = static_cast<float>(scales[j]);
-  p.push_back(vk.launch(kernel + arithmetic(), block(k, "input + entry.0"), binds, a, groups(W / 2, 15), groups(count ? count : H / 2, 15)));
+  p.push_back(vk.launch(Kernel(kernel + arithmetic(), {weights.model.feature_stride}), block(k, "input + entry.0"), binds, a, groups(W / 2, 15),
+                        groups(count ? count : H / 2, 15)));
   p.back().time_at = offsetof(HeadArgs, tstep);
 }
 
@@ -656,31 +669,37 @@ void Network::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {
 void Network::full_resolution_block(Program& p, int k, int slot0, int slot1) {
   if (!vk.d.whole_pixels()) return full_resolution_matrix(p, k, slot0, slot1);
   const PlaneMap &m = half[0], *x = quarter;
-  head(p, k, slot0, slot1, "b4_head", m.im, m.pitch, 0, 0);
+  const Block& b = weights.model.blocks[k];
+  head(p, k, slot0, slot1, b.image_stem ? "b4_stem" : "b4_head", m.im, m.pitch, 0, 0);
   plane_conv(p, "b4_conv1", block(k, "entry.1"), at(k) + "entry.1", m, x[0], {16, 8}, STRIP_CONV1);
-  const int n = static_cast<int>(weights.model.blocks[k].dilations.size());
+  const int n = static_cast<int>(b.dilations.size());
   for (int j = 0; j < n; ++j) plane_conv(p, "b4_res", block(k, "resconv"), at(k) + "res." + std::to_string(j), x[j & 1], x[~j & 1], {8, 8, 8}, STRIP_RES);
   const PlaneMap& last = x[n & 1];
-  for (int par = 0; par < 4; ++par) {
-    const Bind f = weights.constants(at(k) + "last", std::to_string(par), [&](const Layer& l) { return uniform(l, frame_rows(par)); });
-    p.push_back(vk.launch("b4_last" + arithmetic(), block(k, "last"), {tex(last.im, Vulkan::NEAREST), f, flow[k], mask[k]},
+  const bool cell = b.output_stride == 4;  // one place of the output per place of the map, not 4 x 4 in four launches
+  for (int par = 0; par < (cell ? 1 : 4); ++par) {
+    const Bind f = weights.constants(at(k) + "last", std::to_string(par), [&](const Layer& l) { return uniform(l, cell ? cell_rows() : frame_rows(par)); });
+    p.push_back(vk.launch((cell ? "b4_last_cell" : "b4_last") + arithmetic(), block(k, "last"), {tex(last.im, Vulkan::NEAREST), f, flow[k], mask[k]},
                           LastArgs{H / 4, W / 4, last.pitch, par}, groups(W / 4, 16), groups(H / 4, 8)));
-    p.back().parallel = par < 3;
+    p.back().parallel = !cell && par < 3;
   }
 }
 
 // The same on 16-wide matrix steps: maps of 24 channels, and flow and mask per frame pixel in images
 void Network::full_resolution_matrix(Program& p, int k, int slot0, int slot1) {
-  const int hk = H / 4, wk = W / 4, n = static_cast<int>(weights.model.blocks[k].dilations.size()), size = eight() ? 1 : 2;
+  const Block& b = weights.model.blocks[k];
+  const int hk = H / 4, wk = W / 4, n = static_cast<int>(b.dilations.size()), size = eight() ? 1 : 2;
   const auto quarter_map = [&](const char* name, int bytes) { return &map(at(k) + name, hk, wk, 24, 1, false, nullptr, bytes); };
   const ConvMap &m = map(at(k) + "mid", H / 2, W / 2, 16, 1, true, nullptr, size), *x[2] = {quarter_map("x", size), quarter_map("y", size)},
                 &end = eight() && n ? *quarter_map("z", 2) : *x[n & 1];  // what `last` reads has 16 bits
-  head(p, k, slot0, slot1, eight() ? "b4_head8_conv" : "b4_head_conv", m.buf, m.pitch, m.plane, m.base);
+  head(p, k, slot0, slot1, b.image_stem ? "b4_stem_conv" : eight() ? "b4_head8_conv" : "b4_head_conv", m.buf, m.pitch, m.plane, m.base);
   conv(p, "lrelu", block(k, "entry.1"), at(k) + "entry.1", m, x[0], rows(0, 24), stride2(m));
   const std::vector<int> taps3 = taps(*x[0], 1);
   for (int j = 0; j < n; ++j)
     conv(p, "res", block(k, "resconv"), at(k) + "res." + std::to_string(j), *x[j & 1], j + 1 == n ? &end : x[~j & 1], rows(0, 24), taps3);
-  conv(p, "flow", block(k, "last"), at(k) + "last", end, nullptr, flow_rows(5), parity_taps(*x[0]), k);
+  if (b.output_stride == 4)
+    conv(p, "cell", block(k, "last"), at(k) + "last", end, nullptr, rows(0, 5), taps3, k);
+  else
+    conv(p, "flow", block(k, "last"), at(k) + "last", end, nullptr, flow_rows(5), parity_taps(*x[0]), k);
 }
 
 // ------------------------------------------------------------------------------------------------------------ output
@@ -689,16 +708,17 @@ void Network::full_resolution_matrix(Program& p, int k, int slot0, int slot1) {
 // correction of level `level` (0, 1, 2: at 1 / 1, 1 / 2, 1 / 4) or without (-1). Returns its constants
 std::vector<int> Network::flow_sources(int last, bool stored, int level, std::vector<Bind>& binds, FlowArgs& a) {
   const Size shown = frames.plane[0].size;
-  const bool fine = scales[last] == 1;
-  const int coarse = fine ? last : last + 1;
+  // The full-resolution block has a place of its own. If its flow comes on the grid of its layers, what is stored has it too, else what is stored does not
+  const int grid = weights.model.blocks[last].output_grid(), fine = scales[last] > 1 || (stored && grid > 1) ? 0 : grid;
+  const int coarse = scales[last] == 1 ? last : last + 1;
   for (int j = 0; j < 4; ++j) {
     binds.push_back(tex(stored ? frames.flow : flow[j < coarse ? j : 0]));  // the kernel does not touch those that it does not need
     if (j < coarse) a.sj[j] = static_cast<float>(scales[j]);
   }
-  binds.push_back(tex(flow[fine ? last : 0]));
+  binds.push_back(tex(flow[scales[last] == 1 ? last : 0]));
   binds.push_back(tex(frames.correction[std::max(level, 0)]));
   a.to_net = {static_cast<float>(W) / static_cast<float>(shown.w), static_cast<float>(H) / static_cast<float>(shown.h)};
-  a.from_net = {1 / a.to_net[0], 1 / a.to_net[1]}, a.last = static_cast<float>(scales[last]);
+  a.from_net = {1 / a.to_net[0], 1 / a.to_net[1]}, a.last = static_cast<float>(grid);
   if (level >= 0) a.cells = 1.f / static_cast<float>(4 << level);
   return {stored ? 0 : coarse, fine, level >= 0};
 }

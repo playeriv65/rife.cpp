@@ -14,6 +14,9 @@
 | `rife.block.entry`, `rife.block.width` | [uint32] | per block: channels after its first convolution and from the second one on |
 | `rife.block.resconvs` | [uint32] | per block: number of ResConvs |
 | `rife.dilation` | [uint32] | of all ResConvs, block after block |
+| `rife.feature_stride` | uint32 | 2: the features of a picture have half its width and height. May be missing: 1 |
+| `rife.block.image_stem` | [uint32] | per block, 1: its first convolution reads only the two pictures on the whole grid, and everything else at every second place of both directions. May be missing: 0. The kernels want it for a block at full resolution only, like the next one |
+| `rife.block.output_stride` | [uint32] | per block, 4: what it returns comes on the grid of its ResConvs and is enlarged from there. May be missing: 1 |
 | `rife.level.frame` | [uint32] | the speeds of the model, one entry each. A speed belongs to frames with at most this many lines (on the shorter side; 0: any). A video uses the entries with the smallest number that it fits into, fastest first |
 | `rife.level.lines`, `rife.level.block` | [uint32] | of a speed: most lines of the network's picture (on its shorter side; 0: all; width and height are rounded up to multiples of 4 times the largest scale) and the last block that runs |
 | `rife.check` | [uint32] | may be missing: the picture at time 0.4 between two made-up frames of 640 x 360 pixels (`src/core/check.h`, `tools/check.py`) at the best level, computed with PyTorch: every 37th sample of its planes Y, U and V, four of 8 bits in a number. `device.benchmark` tells a GPU that computes wrongly by it |
@@ -24,14 +27,15 @@ Tensors are fp16, `[outputs, inputs, height, width]`, transposed convolutions `[
 
 | name | |
 |---|---|
-| `encoder.0` to `encoder.3` | 3x3 with stride 2, 3x3, 3x3, transposed: 4 features per pixel |
-| `block.K.entry.0`, `block.K.entry.1` | 3x3 with stride 2 each |
+| `encoder.0` to `encoder.3` | 3x3 with stride 2, 3x3, 3x3, transposed: 4 features per pixel. With `rife.feature_stride` 2 the last one is 3x3 |
+| `block.K.entry.0`, `block.K.entry.1` | 3x3 with stride 2 each. With `rife.block.image_stem` the first one has 2 inputs |
+| `block.K.maps.weight` | only with `rife.block.image_stem`: 1x1, without a bias, for the other 22 inputs; added before the leaky ReLU |
 | `block.K.res.J` | 3x3; the training weight `beta` is multiplied into filter and bias: `leaky_relu(conv(x) + x)` |
-| `block.K.last` | transposed, 4 x 13 channels: for 2 x 2 pixels the flow (4), mask (1) and channels for the next block (8) |
+| `block.K.last` | transposed, 4 x 13 channels: for 2 x 2 pixels the flow (4), mask (1) and channels for the next block (8). With `rife.block.output_stride` 4 it is 3x3 with 13 channels |
 
 ## In 8 bit
 
-A file may hold the same network in 8 bit too (`rife.int8` 1), for the option `arithmetic` "int8". Maps between the layers then hold codes. The tensors, all with `int8.` in front:
+A file may hold the same network in 8 bit too (`rife.int8` 1), for the option `arithmetic` "int8"; not one with other values than 1, 0 and 1 in the three keys that may be missing. Maps between the layers then hold codes. The tensors, all with `int8.` in front:
 
 | name | type | |
 |---|---|---|

@@ -122,18 +122,26 @@ std::map<std::string, Expected> network(const Model& m) {
   conv("encoder.0", 1, kEncoder);                            // of the luma
   conv("encoder.1", kEncoder, kEncoder);
   conv("encoder.2", kEncoder, kEncoder);
-  transposed("encoder.3", kEncoder, kFeatures);
+  if (m.feature_stride == 1)
+    transposed("encoder.3", kEncoder, kFeatures);
+  else
+    conv("encoder.3", kEncoder, kFeatures);
   step("picture", 1), step("features", kFeatures);
   for (size_t k = 0; k < m.blocks.size(); ++k) {
     const Block& b = m.blocks[k];
     const std::string at = "block." + std::to_string(k) + ".";
     // luma and features of both pictures, t; from the second block on also mask, carried channels and flow
-    const int inputs = 2 * (1 + kFeatures) + 1 + (k ? 1 + kCarried + 4 : 0);
-    conv(at + "entry.0", inputs, b.entry, true);
+    constexpr int kPictures = 2, kLevel = 4 + 1 + kCarried;  // flow, mask, carried channels
+    const int inputs = kPictures + 2 * kFeatures + 1 + (k ? 1 + kCarried + 4 : 0);
+    conv(at + "entry.0", b.image_stem ? kPictures : inputs, b.entry, true);
+    if (b.image_stem) all[at + "maps.weight"] = {{b.entry, inputs - kPictures, 1, 1}, kF16};
     conv(at + "entry.1", b.entry, b.width);
     for (size_t j = 0; j < b.dilations.size(); ++j) conv(at + "res." + std::to_string(j), b.width, b.width);
-    transposed(at + "last", b.width, 4 * (4 + 1 + kCarried), true);  // flow, mask, carried channels of 2 x 2 pixels
-    step(at + "input", inputs), step(at + "level", 4 + 1 + kCarried);
+    if (b.output_stride == 1)
+      transposed(at + "last", b.width, 4 * kLevel, true);  // for 2 x 2 pixels
+    else
+      conv(at + "last", b.width, kLevel, true);
+    step(at + "input", inputs), step(at + "level", kLevel);
   }
   return all;
 }
@@ -177,14 +185,27 @@ Model::Model(const std::string& path) try : file_(read_file(path)) {
         &res = v.list("rife.block.resconvs"), &dilation = v.list("rife.dilation");
   if (scale.empty() || entry.size() != scale.size() || width.size() != scale.size() || res.size() != scale.size())
     throw std::runtime_error("the lists rife.block.* have different lengths");
+  // not in older files
+  const auto of_blocks = [&](const std::string& key, int otherwise) {
+    std::vector<int> list = v.numbers.count(key) ? v.list(key) : std::vector<int>(scale.size(), otherwise);
+    if (list.size() != scale.size()) throw std::runtime_error("the lists rife.block.* have different lengths");
+    return list;
+  };
+  const std::vector<int> stem = of_blocks("rife.block.image_stem", 0), stride = of_blocks("rife.block.output_stride", 1);
+  if (v.numbers.count("rife.feature_stride")) feature_stride = v.number("rife.feature_stride");
+  if (feature_stride != 1 && feature_stride != 2)
+    throw std::runtime_error("rife.feature_stride is " + std::to_string(feature_stride) + ", this version reads 1 and 2");
   size_t next = 0;
   for (size_t k = 0; k < scale.size(); ++k) {
-    if (scale[k] < 1 || entry[k] < 1 || width[k] < 1 || res[k] < 0 || dilation.size() - next < static_cast<size_t>(res[k]))
+    if (scale[k] < 1 || entry[k] < 1 || width[k] < 1 || res[k] < 0 || dilation.size() - next < static_cast<size_t>(res[k]) || stem[k] < 0 || stem[k] > 1 ||
+        (stride[k] != 1 && stride[k] != 4))
       throw std::runtime_error("block " + std::to_string(k) + " has impossible numbers");
-    blocks.push_back({scale[k], entry[k], width[k], {dilation.begin() + next, dilation.begin() + next + res[k]}});
+    blocks.push_back({scale[k], entry[k], width[k], {dilation.begin() + next, dilation.begin() + next + res[k]}, stem[k] == 1, stride[k]});
     next += res[k];
   }
   if (next != dilation.size()) throw std::runtime_error("rife.dilation has more values than there are ResConvs");
+  if (has_int8 && (feature_stride != 1 || std::any_of(blocks.begin(), blocks.end(), [](const Block& b) { return b.image_stem || b.output_stride != 1; })))
+    throw std::runtime_error("this version reads 8 bit only of networks whose features and outputs have full resolution");
   const std::vector<int>&frame = v.list("rife.level.frame"), &lines = v.list("rife.level.lines"), &last = v.list("rife.level.block"),
         &offline = v.list("rife.level.offline");
   if (lines.empty() || frame.size() != lines.size() || last.size() != lines.size() || offline.size() != lines.size())
