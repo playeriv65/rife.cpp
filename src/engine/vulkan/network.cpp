@@ -736,7 +736,7 @@ void Network::correct(Program& p, int last, int slot0, int slot1) {
 }
 
 // The planes of the output frame, those of the same size in one launch. Those of another size take turns with them, kRows of the frame at a time: flow and mask
-// are then still in the cache (1 to 2% of the whole frame on a 780M). Not tried on Adreno
+// are then still in the cache (docs/vulkan.md). Not tried on Adreno
 void Network::output(Program& p, int last, int slot0, int slot1, Shown shown) {
   enum { kBilinear, kCatmullRom, kCatmullRomSampler, kBspline };  // output.slang
   const int filter = frames.filter == Model::BSPLINE    ? kBspline

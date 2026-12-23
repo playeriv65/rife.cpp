@@ -13,7 +13,7 @@ ARGS(EncoderArgs, 5);
 #define TILE_W 22
 #endif
 #ifndef WAVES
-#define WAVES 4  // with more, the filters of a layer do not fit in the registers that a wave may have (780M)
+#define WAVES 4  // with more, the filters of a layer do not fit in the registers that a wave may have (780M); 8 are 8% slower on a Quadro RTX 6000
 #endif
 [[vk::constant_id(0)]] const int PLACES = 0;
 #include "matrix.slang"
