@@ -76,7 +76,8 @@ An output file is written under another name in the same folder and renamed when
 
 `parameters` is a JSON Schema (`type`, `enum`, `default`, `minimum`, `maximum`, `examples`, `required`), as MCP takes it. `risk` is `read` or `write`; a write creates a file
 and replaces one only with `--yes`. `values_from` names the action whose items are the allowed values. The panel draws its options from this: `enum`, `values_from` and `examples` become buttons, a
-number without them a field. A new parameter appears in the panel without a change there.
+number without them a field. A new parameter appears in the panel without a change there, unless it is
+`"advanced": true`: `off` and `output_filter` of the actions that make frames, for people who study the engine ([levels.md](levels.md)).
 
 ## Actions
 

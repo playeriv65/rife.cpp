@@ -5,12 +5,7 @@
 
 #include "action.h"
 #include "media.h"
-
-struct Computing {
-  std::string model;  // file
-  int gpu = 0;
-  std::string quality;
-};
+#include "network.h"
 
 struct Job {
   std::string input, output;

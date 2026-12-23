@@ -158,7 +158,8 @@ Size picture_size(const rife_video& v, int level_lines, int limit, int multiple)
 
 // ------------------------------------------------------------------------------------------------------------ network
 
-Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture) : vk(vulkan), weights(w), frames(f), H(picture.h), W(picture.w) {
+Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture, int off)
+    : off(off), vk(vulkan), weights(w), frames(f), H(picture.h), W(picture.w) {
   const Model& model = weights.model;
   if (model.blocks.size() > kMaxBlocks) throw Failure(RIFE_BAD_MODEL, "the kernels are written for networks of up to 5 blocks");
   for (const Block& b : model.blocks) scales.push_back(b.scale);
@@ -195,7 +196,7 @@ bool Network::coarse() const { return frames.plane[0].size.h * 5 >= H * 9; }
 
 // The correction finds how far the frames are apart where the output samples them, and shares that out by the time. In the middle this always helps; at other
 // times only what it adds to the flow of a much smaller picture outweighs the error of the sharing
-bool Network::corrects(float run) const { return correction && (run == kMiddle || coarse()); }
+bool Network::corrects(float run) const { return !(off & RIFE_CORRECTION) && (run == kMiddle || coarse()); }
 
 const Program& Network::part(const std::string& key, const std::function<void(Program&)>& make) {
   auto it = parts.find(key);
@@ -603,7 +604,8 @@ void Network::correct(Program& p, int last, int slot0, int slot1) {
     std::vector<int> constants = flow_sources(last, l == 0, l < first ? l + 1 : -1, binds, a.flow);
     constants.insert(constants.end(), {l, l ? 128 : 256});
     binds.emplace_back(frames.left);
-    a.across = frames.across, a.enough = kEnough * (frames.video.rgb ? 1 : 219.f / 255);  // codes of video: black is 16 and white 235
+    a.across = frames.across,
+    a.enough = off & RIFE_LOCAL_CORRECTION ? -1 : kEnough * (frames.video.rgb ? 1 : 219.f / 255);  // codes of video: black is 16 and white 235
     a.size = {static_cast<float>(shown.w), static_cast<float>(shown.h)}, a.h = x.h, a.w = x.w;
     a.pitch = static_cast<int>(frames.correction[l].pitch / 4);
     a.s = static_cast<float>(1 << l), a.per_pixel = 1 / a.s, a.gain = l || frames.video.rgb ? 1 : frames.gain;  // the planes hold codes

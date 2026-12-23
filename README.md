@@ -8,7 +8,7 @@ rife.cpp runs the neural network [RIFE](https://github.com/hzwer/Practical-RIFE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.svg">
-  <img alt="Milliseconds for one new frame at 1080p on a Radeon 780M: ncnn 105.5, ONNX Runtime with DirectML 77.4, rife.cpp 17.8 to 2.7" src="docs/images/speed-light.svg">
+  <img alt="Milliseconds for one new frame at 1080p on a Radeon 780M: ncnn 105.5, ONNX Runtime with DirectML 77.4, rife.cpp 18.2 to 2.5" src="docs/images/speed-light.svg">
 </picture>
 
 All bars are RIFE 4.25 lite on the same laptop. The models for ncnn and ONNX Runtime are our own conversions; `best` runs the whole network at full resolution, as they do.
@@ -36,13 +36,13 @@ One model file of 11 MB has five levels. The plugin measures how long frames tak
 
 | level | Radeon 780M | Quadro RTX 6000 (2018) |
 |---|---:|---:|
-| `fastest` | 2.7 ms | 0.7 ms |
+| `fastest` | 2.5 ms | 0.6 ms |
 | `fast` | 3.2 ms | 0.7 ms |
-| `balanced` | 4.7 ms | 1.0 ms |
-| `high` | 9.1 ms | 1.8 ms |
-| `best` | 17.8 ms | 3.4 ms |
+| `balanced` | 4.9 ms | 0.9 ms |
+| `high` | 9.2 ms | 1.8 ms |
+| `best` | 18.2 ms | 3.4 ms |
 
-One new frame at 1080p. From 24 to 60 fps, where two new frames lie between two source frames, the 780M needs 3.5 ms (`fastest`) to 10.5 ms (`high`) for both, of 41.7. Scores of the pictures:
+One new frame at 1080p. From 24 to 60 fps, where two new frames lie between two source frames, the 780M needs 3.4 ms (`fastest`) to 10.6 ms (`high`) for both, of 41.7. Scores of the pictures:
 [docs/levels.md](docs/levels.md).
 
 ## On a phone

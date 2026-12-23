@@ -1,6 +1,6 @@
 # VapourSynth plugin
 
-`core.rifecpp.RIFE(clip, model="4.25.lite-exits", factor_num=2, factor_den=1, fps_num=0, fps_den=1, keep_source=0, network_height=0, cut=0.7, same=1, realtime=0, quality="best", gpu_id=0, log=None, status=None)`
+`core.rifecpp.RIFE(clip, model="4.25.lite-exits", factor_num=2, factor_den=1, fps_num=0, fps_den=1, keep_source=0, network_height=0, cut=0.7, same=1, realtime=0, quality="best", gpu_id=0, log=None, status=None, off="", output_filter=None)`
 
 | | |
 |---|---|
@@ -17,6 +17,9 @@
 | `gpu_id` | index into `core.rifecpp.Devices()["name"]` |
 | `log` | file that gets a line when the filter ends (players end it at every seek too): GPU time per new frame as mean, P90, P95, P99 and maximum, the share of late frames (longer in the GPU than on the screen), new frames that were left out, frames per level |
 | `status` | file with one line of JSON about the last two seconds, written anew every second and deleted when the filter ends: `quality` (now in use), `mean_ms`, `p95_ms`, `late` (0 to 1), `left_out`; and `frames`, the new ones since the start |
+
+`off` and `output_filter` are for studying the engine: parts to leave out (`shared_run`, `local_correction`, `correction`, with commas between them, or `all`) and the filter that samples the frames (`bspline9`,
+`catmull_rom`, `bilinear`). [docs/levels.md](../docs/levels.md) says what each is worth.
 
 The minimum is VapourSynth R55. Its header `VapourSynth4.h` is LGPL-2.1 and not part of this repository; a program that uses only declarations and short inline functions of a header is free of that license
 (section 5).

@@ -35,9 +35,11 @@ std::vector<char> picture(int w, int h, int n) {
 }
 
 // How close a picture of this GPU is to the one that the model file says; the best level
-double check(const Benchmark& b, const std::vector<int>& expected) {
+double check(const Benchmark& b, const Model& model) {
   const rife_video video{Check::kWidth, Check::kHeight, 8, 1, 1, 0};
-  const Network network(b.model, b.gpu, video, false);
+  Computing as_the_file = b.computing;  // whatever else is asked for
+  as_the_file.off = RIFE_ALL_PARTS & ~model.check_parts, as_the_file.output_filter.clear();
+  const Network network(as_the_file, video, false);
   std::vector<uint8_t> frames[2], out;
   rife_frame f[2] = {};
   for (int n = 0; n < 2; ++n)
@@ -46,22 +48,22 @@ double check(const Benchmark& b, const std::vector<int>& expected) {
   rife_output o{};
   planes(video, out.data(), o);
   network.interpolate(f[0], f[1], Check::kTime, network.levels() - 1, o);
-  return Check::psnr(out, expected);
+  return Check::psnr(out, model.check);
 }
 
 }  // namespace
 
 Json benchmark(const Benchmark& b, const Run& run) {
-  Json result = Json().add("device", rife_gpu_name(b.gpu)).add("kernels", rife_gpu_kernels(b.gpu));
-  if (const Model model(b.model); !model.check.empty()) {
-    const double db = check(b, model.check);
+  Json result = Json().add("device", rife_gpu_name(b.computing.gpu)).add("kernels", rife_gpu_kernels(b.computing.gpu));
+  if (const Model model(b.computing.model); !model.check.empty()) {
+    const double db = check(b, model);
     if (db < Check::kRight)
-      throw Error("wrong_picture", std::string(rife_gpu_name(b.gpu)) + " computes wrong pictures, " + std::to_string(std::lround(db)) +
+      throw Error("wrong_picture", std::string(rife_gpu_name(b.computing.gpu)) + " computes wrong pictures, " + std::to_string(std::lround(db)) +
                                        " dB from the right ones instead of " + std::to_string(std::lround(Check::kRight)) + " and more: update its driver");
     result.add("check_db", db);
   }
   const rife_video video{b.width, b.height, 8, 1, 1, 0};
-  const Network network(b.model, b.gpu, video, true);
+  const Network network(b.computing, video, true);
   constexpr int kPictures = 12;
   std::vector<std::vector<char>> pictures;
   for (int n = 0; n < kPictures; ++n) pictures.push_back(picture(b.width, b.height, n));

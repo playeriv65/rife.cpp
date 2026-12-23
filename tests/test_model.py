@@ -8,7 +8,7 @@ import pytest
 import torch
 from conftest import ABOUT, random_state
 from convert import layers, write
-from reference import Reference
+from reference import ALL_PARTS, Reference
 from rife.library import Video
 
 VIDEO = Video(64, 48, 8, 1, 1)
@@ -34,7 +34,7 @@ def broken(path, tmp_path, change):
         (lambda d: b'', 'not a GGUF file'),
         (lambda d: d.replace(b'rife.output_filter', b'rife.output_fi1ter'), 'no rife.output_filter'),
         (lambda d: d.replace(b'encoder.1.bias', b'encoder.7.bias'), 'no place for the tensor encoder.7.bias'),
-        (lambda d: d.replace(b'catmull_rom', b'catmull_rum'), 'unknown rife.output_filter'),
+        (lambda d: d.replace(b'catmull_rom', b'catmull_rum'), 'unknown output filter catmull_rum'),
     ],
 )
 def test_refuses_a_broken_file(library, small_model, tmp_path, change, message):
@@ -101,5 +101,5 @@ def test_reference_equals_the_release(release, tmp_path, monkeypatch):
     a, b = base, base.roll((3, 5), (2, 3))
     with torch.inference_mode():
         expected = net(torch.cat((a, b), 1), 0.4, [32, 16, 8, 4, 1])[2][-1]
-    difference = (Reference(path)(a, b, 0.4, correct=False, shared=False) - expected).abs().max().item()
+    difference = (Reference(path)(a, b, 0.4, off=ALL_PARTS) - expected).abs().max().item()
     assert difference < 2e-3  # half a step of 8 bits; fp16 weights and beta folded into them

@@ -60,6 +60,15 @@ typedef struct rife_output {
   struct AHardwareBuffer* buffer;  // Android, instead of `plane`: Y8Cb8Cr8_420, or YCbCr_P010 for more than 8 bits, in the size of the video
 } rife_output;
 
+// What the engine does to be faster or better than the network alone, each part on its own (docs/levels.md says what each is worth). With all of them off it
+// computes what PyTorch computes from the same weights
+typedef enum rife_part {
+  RIFE_SHARED_RUN = 1,        // outputs between the same two frames share a run of the network, except in fast motion; off: every output has a run for its time
+  RIFE_LOCAL_CORRECTION = 2,  // the last step of the correction only where the step before leaves a difference; off: everywhere
+  RIFE_CORRECTION = 4,        // the flow is corrected on the full frames
+  RIFE_ALL_PARTS = 7
+} rife_part;
+
 typedef struct rife_options {
   const char* model;   // file made by tools/convert.py
   int gpu;             // 0 to rife_gpu_count() - 1
@@ -72,6 +81,8 @@ typedef struct rife_options {
   // lower one saves up to 40% of the power (docs/hexagon.md). The system takes it once: the first value of a process counts until its end. 0: as the driver
   // wants
   int gpu_megahertz;
+  int off;                    // sum of the parts (rife_part) that are turned off
+  const char* output_filter;  // with which the output samples the frames: "bspline9", "catmull_rom" or "bilinear"; NULL: that of the model file
 } rife_options;
 
 // One network on one GPU for one kind of video

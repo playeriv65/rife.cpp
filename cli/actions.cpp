@@ -5,6 +5,7 @@
 #include <regex>
 
 #include "../src/core/model.h"
+#include "../src/core/parts.h"
 #include "../src/core/quality.h"
 #include "action.h"
 #include "benchmark.h"
@@ -134,8 +135,18 @@ int gpu_of(const Arguments& a) {
 
 std::string model_of(const Arguments& a) { return model_file((fs::u8path(own_folder()) / "models").u8string(), a.text("model")); }
 
+Computing computing_of(const Arguments& a) {
+  int off = 0;
+  try {
+    off = parts_of(a.text("off"));
+  } catch (const Failure& e) {
+    throw Error("bad_argument", e.what(), kNotRun);
+  }
+  return {model_of(a), gpu_of(a), a.has("quality") ? a.text("quality") : kQualities[kBest], off, a.has("output_filter") ? a.text("output_filter") : ""};
+}
+
 Json benchmark_device(const Arguments& a, const Run& run) {
-  const Benchmark b{model_of(a), gpu_of(a), a.integer("width"), a.integer("height"), a.number("fps"), a.number("seconds")};
+  const Benchmark b{computing_of(a), a.integer("width"), a.integer("height"), a.number("fps"), a.number("seconds")};
   return run.dry_run ? Json().add("items", Json::Array()) : benchmark(b, run);
 }
 
@@ -154,8 +165,6 @@ Json probe_video(const Arguments& a, const Run&) {
 }
 
 // ------------------------------------------------------------------------------------------------------------ new frames
-
-Computing computing_of(const Arguments& a) { return {model_of(a), gpu_of(a), a.text("quality")}; }
 
 Job job_of(const Arguments& a) {
   Job job;
@@ -380,6 +389,29 @@ const Parameter kQuality{"quality",
                          {},
                          ""};
 const Parameter kDevice{"device", Parameter::kString, "GPU", "0", false, {}, {}, "device.list"};
+const Parameter kOff{"off",
+                     Parameter::kString,
+                     "parts of the engine to leave out, with commas between them: shared_run, local_correction, correction; or all, "
+                     "which computes what PyTorch computes (docs/levels.md)",
+                     "",
+                     false,
+                     {},
+                     {"all"},
+                     "",
+                     0,
+                     0,
+                     true};
+const Parameter kFilter{"output_filter",
+                        Parameter::kString,
+                        "that samples the frames; default: that of the model",
+                        {},
+                        false,
+                        {"bspline9", "catmull_rom", "bilinear"},
+                        {},
+                        "",
+                        0,
+                        0,
+                        true};
 const Parameter kWebp{"webp_quality", Parameter::kNumber, "of WebP files; 100: without loss", 100, false, {}, {}, "", 0, 100};
 
 }  // namespace
@@ -394,7 +426,9 @@ const std::vector<Action>& actions() {
         {"fps", Parameter::kString, "frames per second of the result, or a multiple of the present rate", "60", false, {}, {"60", "2x", "4x"}, ""},
         kModel,
         kQuality,
-        kDevice},
+        kDevice,
+        kOff,
+        kFilter},
        interpolate_video},
       {"video.slow_motion",
        "Makes a video last longer and fills it with new frames.",
@@ -413,7 +447,9 @@ const std::vector<Action>& actions() {
          ""},
         kModel,
         kQuality,
-        kDevice},
+        kDevice,
+        kOff,
+        kFilter},
        slow_video},
       {"images.interpolate",
        "Makes more pictures of a folder of them, in the order of their names, with new ones in between.",
@@ -425,7 +461,9 @@ const std::vector<Action>& actions() {
         kWebp,
         kModel,
         kQuality,
-        kDevice},
+        kDevice,
+        kOff,
+        kFilter},
        interpolate_pictures},
       {"images.between",
        "Makes the picture between two others.",
@@ -437,7 +475,9 @@ const std::vector<Action>& actions() {
         kWebp,
         kModel,
         kQuality,
-        kDevice},
+        kDevice,
+        kOff,
+        kFilter},
        picture_between},
       {"video.compress",
        "Makes the file of a video smaller.",
@@ -476,7 +516,9 @@ const std::vector<Action>& actions() {
         {"width", Parameter::kInteger, "of the picture", 1920, false, {}, {"1920", "3840"}, "", 16, 16384},
         {"height", Parameter::kInteger, "of the picture", 1080, false, {}, {"1080", "2160"}, "", 16, 16384},
         {"fps", Parameter::kNumber, "frames per second on the screen; the film has 24", 60, false, {}, {}, "", 24.5, 1000},
-        {"seconds", Parameter::kNumber, "of playback per speed", 5, false, {}, {}, "", 0.1, 600}},
+        {"seconds", Parameter::kNumber, "of playback per speed", 5, false, {}, {}, "", 0.1, 600},
+        kOff,
+        kFilter},
        benchmark_device},
       {"model.list", "Networks that are installed.", false, {}, list_models},
       {"codec.list", "Codecs that this computer can encode.", false, {}, list_codecs},

@@ -56,7 +56,8 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
   std::vector<double> alone;
   for (int l = 0; l < state_->levels; ++l) alone.push_back(state_->takes(l));
   state_->choice = std::make_unique<LevelChoice>(alone);
-  log("open %dx%d %d bit, network %d rows\n", video.width, video.height, video.bits, options.network_height);
+  log("open %dx%d %d bit, network %d rows, off %d, filter %s\n", video.width, video.height, video.bits, options.network_height, options.off,
+      options.output_filter ? options.output_filter : "of the model");
 }
 
 Engine::~Engine() { log("close%s\n", ""); }

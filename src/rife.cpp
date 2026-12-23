@@ -53,8 +53,17 @@ struct rife {
   Model model;
   Engine engine;
   int levels;
+  static Model read(const rife_options& o) {
+    Model m(o.model);
+    try {
+      if (o.output_filter) m.filter = Model::filter_named(o.output_filter);
+    } catch (const std::exception& e) {
+      throw Failure(RIFE_BAD_ARGUMENT, e.what());
+    }
+    return m;
+  }
   rife(const rife_options& o, const rife_video& v)
-      : model(o.model), engine(model, o, v), levels(static_cast<int>(model.levels_for(v.width, v.height, o.realtime).size())) {}
+      : model(read(o)), engine(model, o, v), levels(static_cast<int>(model.levels_for(v.width, v.height, o.realtime).size())) {}
 };
 
 rife* rife_open(const rife_options* options, const rife_video* video) {
@@ -66,6 +75,7 @@ rife* rife_open(const rife_options* options, const rife_video* video) {
         require((video->subsample_x | video->subsample_y | 1) == 1, "the chroma planes may have full or half size only");
         require(!video->rgb || !(video->subsample_x | video->subsample_y), "RGB planes have the same size");
         require(options->network_height >= 0 && options->network_height <= 16384, "network_height is not a number of lines");
+        require((options->off & ~RIFE_ALL_PARTS) == 0, "off names a part that does not exist");
         const int n = static_cast<int>(gpus().size());
         if (options->gpu < 0 || options->gpu >= n) {
           throw Failure(RIFE_NO_DEVICE, "GPU " + std::to_string(options->gpu) + " does not exist, there are " + std::to_string(n));

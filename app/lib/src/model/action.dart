@@ -11,7 +11,8 @@ class RifeAction {
   factory RifeAction.fromJson(Json json) {
     final schema = json['parameters'] as Json;
     return RifeAction(json['id'] as String, [
-      for (final MapEntry(:key, :value) in (schema['properties'] as Json).entries) Param.fromJson(key, value as Json),
+      for (final MapEntry(:key, :value) in (schema['properties'] as Json).entries)
+        if ((value as Json)['advanced'] != true) Param.fromJson(key, value),
     ]);
   }
 

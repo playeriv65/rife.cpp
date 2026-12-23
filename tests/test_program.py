@@ -249,6 +249,20 @@ def test_quality(rife, clips, program, tmp_path):
     assert used == ['0', '0', '1', '2', '3']
 
 
+def test_parts_of_the_engine_can_be_turned_off(rife, clips, tmp_path):
+    film, log = {'input': clips / 'film.mkv', 'output': tmp_path / 'x.mkv'}, tmp_path / 'log'
+    rife('video.interpolate', **film, off='shared_run,correction', output_filter='bilinear')
+    assert ', off 5, filter bilinear' in log.read_text()
+    rife('video.interpolate', '--yes', **film)
+    assert ', off 0, filter of the model' in log.read_text()
+    assert rife('video.interpolate', '--yes', **film, off='sound', status=2)['code'] == 'bad_argument'
+    # The panel leaves them out
+    hidden = {
+        n for a in rife('actions')['actions'] for n, p in a['parameters']['properties'].items() if p.get('advanced')
+    }
+    assert hidden == {'off', 'output_filter'}
+
+
 def test_benchmark(rife, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '20')
     fast, best = rife('device.benchmark', width=W, height=H, seconds=0.5)['items']

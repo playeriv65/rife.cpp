@@ -8,7 +8,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.zh.svg">
-  <img alt="Radeon 780M 上 1080p 补一帧的毫秒数：ncnn 105.5，ONNX Runtime（DirectML）77.4，rife.cpp 17.8 到 2.7" src="docs/images/speed-light.zh.svg">
+  <img alt="Radeon 780M 上 1080p 补一帧的毫秒数：ncnn 105.5，ONNX Runtime（DirectML）77.4，rife.cpp 18.2 到 2.5" src="docs/images/speed-light.zh.svg">
 </picture>
 
 同一台笔记本，都是 RIFE 4.25 lite。ncnn 和 ONNX Runtime 用的模型由我们转换；`best` 档和它们一样，在原尺寸上跑完整个网络。
@@ -35,13 +35,13 @@ Windows 有免安装的文件夹和安装包，Linux 使用系统里的 mpv：[d
 
 | 档位 | Radeon 780M | Quadro RTX 6000（2018 年） |
 |---|---:|---:|
-| `fastest` 最快 | 2.7 ms | 0.7 ms |
+| `fastest` 最快 | 2.5 ms | 0.6 ms |
 | `fast` 较快 | 3.2 ms | 0.7 ms |
-| `balanced` 均衡 | 4.7 ms | 1.0 ms |
-| `high` 高画质 | 9.1 ms | 1.8 ms |
-| `best` 最高画质 | 17.8 ms | 3.4 ms |
+| `balanced` 均衡 | 4.9 ms | 0.9 ms |
+| `high` 高画质 | 9.2 ms | 1.8 ms |
+| `best` 最高画质 | 18.2 ms | 3.4 ms |
 
-以上是 1080p 补一帧的时间。24 帧补到 60 帧时，两帧原片之间要补两帧，780M 一共用 3.5 ms（`fastest`）到 10.5 ms（`high`），可用时间是 41.7 ms。各档画质评分见 [docs/levels.md](docs/levels.md)。
+以上是 1080p 补一帧的时间。24 帧补到 60 帧时，两帧原片之间要补两帧，780M 一共用 3.4 ms（`fastest`）到 10.6 ms（`high`），可用时间是 41.7 ms。各档画质评分见 [docs/levels.md](docs/levels.md)。
 
 ## 手机上也能跑
 

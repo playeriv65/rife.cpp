@@ -47,6 +47,7 @@ Json schema(const Action& a) {
       v.add("examples", examples);
     }
     if (!p.values_from.empty()) v.add("values_from", p.values_from);
+    if (p.advanced) v.add("advanced", true);
     if (p.type != Parameter::kString) v.add("minimum", p.minimum).add("maximum", p.maximum);
     properties.add(p.name, v);
     if (p.required) names.emplace_back(p.name);
