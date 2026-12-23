@@ -6,6 +6,7 @@
 #include <cstring>
 #include <numeric>
 
+#include "../../core/compare.h"
 #include "../../core/failure.h"
 
 using kernel_arguments::CoefficientArgs;
@@ -122,6 +123,17 @@ Frames::Frames(Vulkan& vk, const rife_video& v, Model::Filter f) : video(v), fil
 // Where a sample sits: H.273 counts left (0), centre (1), top left (2), top (3), bottom left (4), bottom (5), relative to the 2 x 2 frame pixels that share it
 kernel_arguments::float2 Frames::chroma_shift(int c) const {
   return {plane[1].sub_x && (c == 0 || c == 2 || c == 4) ? -0.5f : 0, !plane[1].sub_y ? 0 : c == 2 || c == 3 ? -0.5f : c == 4 || c == 5 ? 0.5f : 0};
+}
+
+Program Frames::shrink(int s, int which) {
+  Program& p = shrink_[s][which];
+  if (!p.empty()) return p;
+  const int size = Cells::size(video), h = video.height / size, w = video.width / size;
+  if (!cells.b) cells = vk_.buffer(size_t{2} * h * w * sizeof(float));
+  const float unit = static_cast<float>((1 << 8 * plane[0].bytes) - 1) / static_cast<float>(1 << (video.bits - 8));
+  p.push_back(vk_.launch("cells", "cells to compare", {{slot[s].plane[0], vk_.sampler(Vulkan::LINEAR)}, cells},
+                         kernel_arguments::CellsArgs{h, w, size, which * h * w, unit}, groups(w, 16), groups(h, 4)));
+  return p;
 }
 
 Program Frames::prepare(int s) {

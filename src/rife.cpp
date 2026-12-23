@@ -31,6 +31,13 @@ R guarded(F f, R failed) noexcept {
 void require(bool ok, const std::string& what) {
   if (!ok) throw Failure(RIFE_BAD_ARGUMENT, what);
 }
+void require_buffers_exist(bool given) {
+#ifdef __ANDROID__
+  (void)given;
+#else
+  require(!given, "only Android has such buffers");
+#endif
+}
 
 const std::vector<Engine::Gpu>& gpus() {
   static const std::vector<Engine::Gpu> all = Engine::gpus();
@@ -90,12 +97,34 @@ rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, 
   const bool done = guarded(
       [&] {
         require(r && a && b && out, "an argument is NULL");
-#ifndef __ANDROID__
-        require(!a->buffer && !b->buffer && !out->buffer, "only Android has such buffers");
-#endif
+        require_buffers_exist(a->buffer || b->buffer || out->buffer);
         require(t >= 0 && t <= 1, "t is not between 0 and 1");
         require(level >= 0 && level < r->levels, "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels));
         out->milliseconds = r->engine.interpolate(*a, *b, t, level, *out);
+        return true;
+      },
+      false);
+  return done ? RIFE_OK : last_code;
+}
+
+rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out) {
+  const bool done = guarded(
+      [&] {
+        require(r && a && out, "an argument is NULL");
+        require_buffers_exist(a->buffer || out->buffer);
+        r->engine.pass(*a, *out);
+        return true;
+      },
+      false);
+  return done ? RIFE_OK : last_code;
+}
+
+rife_status rife_compare_on_gpu(rife* r, const rife_frame* a, const rife_frame* b, rife_change* change) {
+  const bool done = guarded(
+      [&] {
+        require(r && a && b && change, "an argument is NULL");
+        require_buffers_exist(a->buffer || b->buffer);
+        *change = r->engine.compare(*a, *b);
         return true;
       },
       false);

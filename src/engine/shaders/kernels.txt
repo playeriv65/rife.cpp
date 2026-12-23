@@ -18,6 +18,7 @@ coefficients_2         coefficients PLANES=2
 coefficients_3         coefficients PLANES=3
 
 correct                correct
+cells                  cells
 motion                 motion
 output                 output
 

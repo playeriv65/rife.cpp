@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="rifecpp.bench" android:versionCode="1" android:versionName="1">
+  <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="36" />
+  <!-- The driver of the DSP reads its program from a file, so the libraries must be unpacked -->
+  <application android:label="rife test" android:debuggable="true" android:extractNativeLibs="true" android:hasCode="true">
+    <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+    <activity android:name=".Bench" android:exported="true" android:launchMode="singleTop" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

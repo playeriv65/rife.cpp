@@ -73,6 +73,8 @@ class Library:
             c.c_char_p
         )
         lib.rife_compare.restype = Change
+        lib.rife_compare_on_gpu.argtypes = [c.c_void_p, c.POINTER(Frame), c.POINTER(Frame), c.POINTER(Change)]
+        lib.rife_pass.argtypes = [c.c_void_p, c.POINTER(Frame), c.POINTER(Output)]
         lib.rife_pick_level.argtypes = [c.c_void_p, c.c_double]
         lib.rife_level_milliseconds.argtypes = [c.c_void_p, c.c_int]
         lib.rife_level_milliseconds.restype = c.c_double
@@ -121,17 +123,32 @@ class Network:
         self.lib.rife_close(self.handle)
         self.handle = None
 
+    def compare(self, a, b):
+        change = Change()
+        if self.lib.rife_compare_on_gpu(self.handle, c.byref(a), c.byref(b), c.byref(change)):
+            raise RuntimeError(self.library.error())
+        return change
+
     def levels(self):
         return self.lib.rife_levels(self.handle)
 
     def pick_level(self, milliseconds):
         return self.lib.rife_pick_level(self.handle, milliseconds)
 
-    def interpolate(self, a, b, t=0.5, level=None):
+    def output(self):
         out = [np.zeros(s, self.video.dtype) for s in self.video.shapes()]
-        target = Output(
+        return out, Output(
             (c.c_void_p * 3)(*(p.ctypes.data for p in out)), (c.c_ssize_t * 3)(*(p.strides[0] for p in out))
         )
+
+    def passed(self, a):
+        out, target = self.output()
+        if self.lib.rife_pass(self.handle, c.byref(a), c.byref(target)):
+            raise RuntimeError(self.library.error())
+        return out
+
+    def interpolate(self, a, b, t=0.5, level=None):
+        out, target = self.output()
         level = self.levels() - 1 if level is None else level
         if self.lib.rife_interpolate(self.handle, c.byref(a), c.byref(b), t, level, c.byref(target)):
             raise RuntimeError(self.library.error())

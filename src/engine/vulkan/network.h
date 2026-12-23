@@ -51,8 +51,9 @@ class Frames {
     int row_words, at;  // in the output: 32-bit words per row, first word
   };
   Frames(Vulkan& vk, const rife_video& video, Model::Filter filter);
-  Program prepare(int s);                                                                            // the frame in slot `s` is new: what is made of it
-  kernel_arguments::float2 chroma_shift(int location) const;                                         // OutputArgs, for planes 1 and 2
+  Program shrink(int s, int which);                           // the frame in slot `s` as `cells` (../../core/compare.h), of which there are two
+  Program prepare(int s);                                     // the frame in slot `s` is new: what is made of it
+  kernel_arguments::float2 chroma_shift(int location) const;  // OutputArgs, for planes 1 and 2
   int together(int first) const { return first || plane[1].size == plane[0].size ? 3 - first : 1; }  // planes from `first` on that have its size
 
   const rife_video video;
@@ -66,6 +67,7 @@ class Frames {
     Buf luma_memory[3], coefficients_memory[3];
   } slot[kSlots];
   Buf output;
+  Buf cells;
   static constexpr int kMotions[2] = {64, 36};
   Buf motion;  // of the last run: lengths at so many places (motion.slang)
   // The correction of the flow (correct.slang) at these three resolutions, and the flow before the last step, at 1 / 2
@@ -78,7 +80,7 @@ class Frames {
 
  private:
   Vulkan& vk_;
-  Program prepared_[kSlots];
+  Program prepared_[kSlots], shrink_[kSlots][2];
 };
 
 // The network for one size of its picture

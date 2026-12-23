@@ -692,6 +692,12 @@ void Vulkan::copy(VkCommandBuffer c, const Buf& from, size_t at, const Img& to) 
   CmdCopyBufferToImage(c, from.b, to.i, VK_IMAGE_LAYOUT_GENERAL, 1, &all);
 }
 
+void Vulkan::copy(VkCommandBuffer c, const Img& from, const Buf& to, size_t at, int row) const {
+  const VkBufferImageCopy r = {
+      at, static_cast<uint32_t>(row), 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {}, {static_cast<uint32_t>(from.w), static_cast<uint32_t>(from.h), 1}};
+  CmdCopyImageToBuffer(c, from.i, VK_IMAGE_LAYOUT_GENERAL, to.b, 1, &r);
+}
+
 void Vulkan::upload(const Buf& b, const void* data, size_t bytes) {
   setup();
   if (staged_ + bytes > stage_.size) {

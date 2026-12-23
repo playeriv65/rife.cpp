@@ -12,6 +12,7 @@
 #include <numeric>
 #include <set>
 
+#include "../../core/compare.h"
 #include "../../core/failure.h"
 #include "../../core/times.h"
 #include "network.h"
@@ -38,7 +39,7 @@ constexpr uint64_t kNone = ~uint64_t{0};
 
 struct Engine::State {
   struct Job {  // what one call needs of its own, so that a call can copy while another one computes
-    Buf in[2], out, motion;
+    Buf in[2], out, motion, cells;
     VkCommandBuffer commands;
     VkFence done;
     VkQueryPool times;
@@ -51,7 +52,19 @@ struct Engine::State {
   State(const Model& model, const rife_options& options, const rife_video& v);
   Job& take(Turn turn);
   void give_back(Job& job);
+  struct GiveBack {
+    State& s;
+    Job& job;
+    ~GiveBack() { s.give_back(job); }
+  };
   int slot_of(uint64_t id, int keep, bool& is_new);
+  int place(Job& job, int i, const rife_frame& f, int keep);
+  void deliver(Job& job, AHardwareBuffer* out, int chroma_location);
+  void hand_over(const Job& job, const rife_output& out) const;
+  // Of a pair the one that is kept goes first, so that the other one does not push it out
+  int first_of(const rife_frame& a, const rife_frame& b) const {
+    return a.id != b.id && std::find(std::begin(held), std::end(held), b.id) != std::end(held) ? 1 : 0;
+  }
   double compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, float& ran_at, AHardwareBuffer* out);
 
   std::unique_ptr<Network> make_network(Size picture);
@@ -105,6 +118,8 @@ struct Engine::State {
   std::mutex order;  // of the submissions: the frames in the slots change with them
   uint64_t held[Frames::kSlots];
   uint64_t used[Frames::kSlots] = {};  // when, in calls
+  Cells cells[Frames::kSlots];         // of the frames `cells_of`
+  uint64_t cells_of[Frames::kSlots];
   uint64_t calls = 0;
 
   std::mutex jobs_mutex;
@@ -123,7 +138,7 @@ struct Engine::State {
 
 Engine::State::State(const Model& model, const rife_options& options, const rife_video& v)
     : vk(options.gpu, options.cache ? options.cache : ""), frames(vk, v, model.filter), weights(vk, model), realtime(options.realtime), off(options.off) {
-  std::fill(std::begin(held), std::end(held), kNone);
+  std::fill(std::begin(held), std::end(held), kNone), std::fill(std::begin(cells_of), std::end(cells_of), kNone);
 #ifdef __ANDROID__
   if (options.gpu_megahertz > 0) limit_clock(options.gpu_megahertz);
 #endif
@@ -258,6 +273,49 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
 
 Engine::~Engine() = default;
 
+// Records: the frame into a slot, if none has it. `i`: 0 or 1, a job takes two; keep: the slot of the other one
+int Engine::State::place(Job& job, int i, const rife_frame& f, int keep) {
+  bool is_new = false;
+  const int slot = slot_of(f.id, keep, is_new);
+  if (!is_new) return slot;
+  const VkCommandBuffer c = job.commands;
+#ifdef __ANDROID__
+  if (f.buffer) system_buffers().read(c, job.number, i, f.buffer, slot);
+#endif
+  size_t at = 0;
+  for (int p = 0; p < 3 && !f.buffer; ++p) {
+    const Frames::Plane& plane = frames.plane[p];
+    const size_t row = static_cast<size_t>(plane.size.w) * plane.bytes;
+    copy_rows(job.in[i].host + at, static_cast<ptrdiff_t>(row), static_cast<const char*>(f.plane[p]), f.stride[p], row, plane.size.h);
+    vk.copy(c, job.in[i], at, frames.slot[slot].plane[p]);
+    at += row * plane.size.h;
+  }
+  vk.barrier(c);
+  for (const Launch& l : frames.prepare(slot)) vk.record(c, l);
+  for (const auto& n : networks) n->encoded[slot] = kNone;
+  return slot;
+}
+
+// Records: the planes in frames.output to where the frame goes: out, or the job's own memory without one
+void Engine::State::deliver(Job& job, AHardwareBuffer* out, int chroma_location) {
+#ifdef __ANDROID__
+  if (out) system_buffers().write(job.commands, job.number, out, chroma_location);
+#else
+  (void)chroma_location;
+#endif
+  const VkBufferCopy all = {0, 0, frames.words * 4};
+  if (!out) vk.CmdCopyBuffer(job.commands, frames.output.b, job.out.b, 1, &all);
+}
+
+// The planes that `deliver` has left in the job's memory, when it is done
+void Engine::State::hand_over(const Job& job, const rife_output& out) const {
+  for (int p = 0; p < 3 && !out.buffer; ++p) {
+    const Frames::Plane& plane = frames.plane[p];
+    copy_rows(static_cast<char*>(out.plane[p]), out.stride[p], job.out.host + static_cast<size_t>(plane.at) * 4, static_cast<ptrdiff_t>(plane.row_words) * 4,
+              static_cast<size_t>(plane.size.w) * plane.bytes, plane.size.h);
+  }
+}
+
 // `ran_at`: for which time the network has run. out: where the frame goes instead of the job's own memory, or none
 double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, float& ran_at, AHardwareBuffer* out) {
   Speed& speed = speeds[level];
@@ -273,28 +331,10 @@ double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b
     vk.CmdWriteTimestamp(c, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, job.times, 0);
     int slots[2] = {-1, -1};
     const rife_frame* const pair[2] = {&a, &b};
-    // the one that is kept first, so that the other one does not push it out
-    const int first = std::find(std::begin(held), std::end(held), b.id) != std::end(held) ? 1 : 0;
+    const int first = first_of(a, b);
     for (const int i : {first, 1 - first}) {
       const rife_frame& f = *pair[i];
-      bool is_new = false;
-      const int slot = slots[i] = slot_of(f.id, slots[1 - i], is_new);
-      if (is_new) {
-        size_t at = 0;
-#ifdef __ANDROID__
-        if (f.buffer) system_buffers().read(c, job.number, i, f.buffer, slot);
-#endif
-        for (int p = 0; p < 3 && !f.buffer; ++p) {
-          const Frames::Plane& plane = frames.plane[p];
-          const size_t row = static_cast<size_t>(plane.size.w) * plane.bytes;
-          copy_rows(job.in[i].host + at, static_cast<ptrdiff_t>(row), static_cast<const char*>(f.plane[p]), f.stride[p], row, plane.size.h);
-          vk.copy(c, job.in[i], at, frames.slot[slot].plane[p]);
-          at += row * plane.size.h;
-        }
-        vk.barrier(c);
-        for (const Launch& l : frames.prepare(slot)) vk.record(c, l);
-        for (const auto& n : networks) n->encoded[slot] = kNone;
-      }
+      const int slot = slots[i] = place(job, i, f, slots[1 - i]);
       if (speed.sized->encoded[slot] != f.id) {
         for (const Launch& l : speed.sized->network->encode(slot, f.full_range != 0)) vk.record(c, l);
         speed.sized->encoded[slot] = f.id;
@@ -310,11 +350,7 @@ double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b
     run = wanted;
     for (const Launch& l : network.output(slots[0], slots[1], t, ran_at, speed.block, a.chroma_location)) vk.record(c, l);
     vk.barrier(c);
-#ifdef __ANDROID__
-    if (out) system_buffers().write(c, job.number, out, a.chroma_location);
-#endif
-    const VkBufferCopy all = {0, 0, frames.words * 4};
-    if (!out) vk.CmdCopyBuffer(c, frames.output.b, job.out.b, 1, &all);
+    deliver(job, out, a.chroma_location);
     const VkBufferCopy lengths = {0, 0, frames.motion.size};
     vk.CmdCopyBuffer(c, frames.motion.b, job.motion.b, 1, &lengths);
     vk.barrier(c);
@@ -353,11 +389,7 @@ double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b
 double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out) {
   State& s = *state_;
   State::Job& job = s.take({a.id, t});
-  struct GiveBack {
-    State& s;
-    State::Job& job;
-    ~GiveBack() { s.give_back(job); }
-  } const give_back{s, job};
+  const State::GiveBack give_back{s, job};
   float ran_at = 0;
   double ms = s.compute(job, a, b, t, level, ran_at, out.buffer);
   if (!s.realtime && ran_at != t) {
@@ -370,12 +402,73 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
     }
     if (again) ms += s.compute(job, a, b, t, level, ran_at, out.buffer);
   }
-  for (int p = 0; p < 3 && !out.buffer; ++p) {
-    const Frames::Plane& plane = s.frames.plane[p];
-    copy_rows(static_cast<char*>(out.plane[p]), out.stride[p], job.out.host + static_cast<size_t>(plane.at) * 4, static_cast<ptrdiff_t>(plane.row_words) * 4,
-              static_cast<size_t>(plane.size.w) * plane.bytes, plane.size.h);
-  }
+  s.hand_over(job, out);
   return ms;
+}
+
+void Engine::pass(const rife_frame& a, const rife_output& out) {
+  State& s = *state_;
+  Vulkan& vk = s.vk;
+  State::Job& job = s.take({a.id, 0.f});
+  const State::GiveBack give_back{s, job};
+  {
+    const std::lock_guard<std::mutex> lock(s.order);
+    ++s.calls;
+    vk.begin(job.commands);
+    vk.barrier(job.commands);
+    const int slot = s.place(job, 0, a, -1);
+    for (int p = 0; p < 3; ++p) {
+      const Frames::Plane& plane = s.frames.plane[p];
+      vk.copy(job.commands, s.frames.slot[slot].plane[p], s.frames.output, static_cast<size_t>(plane.at) * 4, plane.row_words * 4 / plane.bytes);
+    }
+    vk.barrier(job.commands);
+    s.deliver(job, out.buffer, a.chroma_location);
+    vk.barrier(job.commands);
+    vk.end(job.commands);
+    vk.submit(job.commands, job.done);
+  }
+  vk.wait(job.done);
+  s.hand_over(job, out);
+}
+
+rife_change Engine::compare(const rife_frame& a, const rife_frame& b) {
+  State& s = *state_;
+  Vulkan& vk = s.vk;
+  State::Job& job = s.take({a.id, 0.f});
+  const State::GiveBack give_back{s, job};
+  const std::lock_guard<std::mutex> lock(s.order);
+  ++s.calls;
+  const VkCommandBuffer c = job.commands;
+  vk.begin(c);
+  vk.barrier(c);
+  int slots[2] = {-1, -1};
+  bool measured[2] = {};
+  const rife_frame* const pair[2] = {&a, &b};
+  for (const int i : {s.first_of(a, b), 1 - s.first_of(a, b)}) {
+    const int slot = slots[i] = s.place(job, i, *pair[i], slots[1 - i]);
+    if (s.cells_of[slot] == pair[i]->id) continue;
+    for (const Launch& l : s.frames.shrink(slot, i)) vk.record(c, l);
+    measured[i] = true;
+  }
+  if (measured[0] || measured[1]) {
+    if (!job.cells.b) job.cells = vk.buffer(s.frames.cells.size, true);
+    const VkBufferCopy all = {0, 0, s.frames.cells.size};
+    vk.barrier(c);
+    vk.CmdCopyBuffer(c, s.frames.cells.b, job.cells.b, 1, &all);
+    vk.barrier(c);
+    vk.end(c);
+    vk.submit(c, job.done);
+    vk.wait(job.done);
+  } else {
+    vk.end(c);
+  }
+  const int size = Cells::size(s.frames.video), h = s.frames.video.height / size, w = s.frames.video.width / size;
+  for (int i = 0; i < 2; ++i)
+    if (measured[i]) {
+      const float* const from = reinterpret_cast<const float*>(job.cells.host) + static_cast<size_t>(i) * h * w;
+      s.cells[slots[i]] = {h, w, std::vector<float>(from, from + static_cast<size_t>(h) * w)}, s.cells_of[slots[i]] = pair[i]->id;
+    }
+  return ::compare(s.cells[slots[0]], s.cells[slots[1]]);
 }
 
 double Engine::milliseconds(int level) const {

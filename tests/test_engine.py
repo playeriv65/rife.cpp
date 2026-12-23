@@ -149,6 +149,7 @@ def test_planes_of_a_video(opened, model, bits, x, y, full_range, location, line
             made = network.interpolate(*(frame(f, i, **options) for i, f in enumerate(frames)), t, level)
             expected = Reference(model).planes(a, b, t, level, lines, bits=bits, **options)
             assert psnr(made, expected, most) > 52, level
+        assert all((p == q).all() for p, q in zip(network.passed(frame(frames[0], 0)), frames[0], strict=True))
 
 
 @one_step
@@ -233,6 +234,21 @@ def test_frames_are_told_apart_by_their_numbers(opened):
     for i, made in enumerate(together):
         np.testing.assert_array_equal(made, alone[i % len(pairs)])
     assert len({x.tobytes() for x in alone}) == len(pairs)
+
+
+@one_step
+@pytest.mark.parametrize(('h', 'w', 'bits'), [(128, 256, 8), (720, 1000, 8), (396, 700, 10)])
+def test_cuts_are_found_on_the_gpu_too(engine, opened, h, w, bits):
+    a, b, _, _, c = (
+        np.stack([x[0].astype(np.uint16 if bits > 8 else np.uint8) << (bits - 8)] * 3) for x in pictures(5, h, w)
+    )
+    cut = c[:, ::-1, ::-1].copy()
+    video = Video(w, h, bits, 0, 0)
+    with opened(video) as network:
+        network.interpolate(rgb(a, 0), rgb(b, 1))
+        for i, (x, y) in enumerate([(a, b), (b, c), (c, cut), (cut, cut)]):
+            there, here = network.compare(rgb(x, i), rgb(y, i + 1)), engine.compare(video, rgb(x, i), rgb(y, i + 1))
+            assert abs(there.cut - here.cut) < 0.01 and abs(there.brightest - here.brightest) < 0.1
 
 
 @one_step

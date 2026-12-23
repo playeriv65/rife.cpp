@@ -107,6 +107,11 @@ struct OutputArgs {
   int h, w, pitch;         // of the planes; words per row
   float gain, codes;       // sample * gain is 1 for the largest code, which is `codes`: 255, 1023, ...
 };
+struct CellsArgs {
+  int h, w, size;          // cells, pixels per side of one
+  int at;                  // first value in the output
+  float unit;              // 8-bit steps per sample of 1
+};
 struct SystemFrameArgs {
   float2 inv;              // 1 / size of the frame
   int h, w;

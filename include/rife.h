@@ -54,7 +54,7 @@ typedef struct rife_output {
   void* plane[3];
   ptrdiff_t stride[3];
   double milliseconds;             // set by the call: how long the GPU worked for it, copies included
-  struct AHardwareBuffer* buffer;  // Android, instead of `plane`: Y8Cb8Cr8_420, or YCbCr_P010 for more than 8 bits, in the size of the video
+  struct AHardwareBuffer* buffer;  // Android, instead of `plane`: R8G8B8A8, or R10G10B10A2 for more than 8 bits; docs/android.md
 } rife_output;
 
 // What the engine does to be faster or better than the network alone, each part on its own (docs/levels.md says what each is worth). With all of them off it
@@ -95,6 +95,9 @@ RIFE_API void rife_close(rife* r);
 // May be called from several threads at once; the calls then overlap their copying and computing.
 RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out);
 
+// The frame as it is, in the size and the format of the others: a player that mixes both has them look alike
+RIFE_API rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out);
+
 RIFE_API int rife_levels(const rife* r);
 // How long nine calls in ten of a level take at most on the GPU, copies included, judged by the calls of the last seconds. Needs `realtime`
 RIFE_API double rife_level_milliseconds(const rife* r, int level);
@@ -107,6 +110,8 @@ typedef struct rife_change {
   float brightest;  // largest change of the mean brightness of a small area, in 8-bit steps. Below about 1 they are the same picture
 } rife_change;
 RIFE_API rife_change rife_compare(const rife_video* video, const rife_frame* a, const rife_frame* b);
+// The same on the GPU, for frames that are in its buffers already (AHardwareBuffer). They stay there for the calls of rife_interpolate
+RIFE_API rife_status rife_compare_on_gpu(rife* r, const rife_frame* a, const rife_frame* b, rife_change* change);
 
 RIFE_API int rife_gpu_count(void);  // negative: no Vulkan, see rife_error()
 RIFE_API const char* rife_gpu_name(int gpu);

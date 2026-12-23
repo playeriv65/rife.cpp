@@ -13,23 +13,17 @@
 #include <cstdint>
 #include <vector>
 
-#include "rife.h"
+#include "compare.h"
 
 namespace {
 
-constexpr int kRows = 36, kBlock = 4, kReach = 4;
-
-struct Small {
-  int h, w;
-  std::vector<float> cells;  // mean, in 8-bit steps
-  float at(int y, int x) const { return cells[static_cast<size_t>(y) * w + x]; }
-};
+constexpr int kBlock = 4, kReach = 4;
 
 template <class Sample>
-Small shrink(const rife_video& v, const rife_frame& f) {
-  const int size = std::max(1, (std::min(v.width, v.height) + kRows / 2) / kRows);
-  Small s{v.height / size, v.width / size, {}};
-  s.cells.reserve(static_cast<size_t>(s.h) * s.w);
+Cells shrink(const rife_video& v, const rife_frame& f) {
+  const int size = Cells::size(v);
+  Cells s{v.height / size, v.width / size, {}};
+  s.means.reserve(static_cast<size_t>(s.h) * s.w);
   const int step = size < 8 ? 1 : 2;  // every second row is enough of a large cell
   const float unit = 1.f / static_cast<float>((size + step - 1) / step * size << (v.bits - 8));
   std::vector<uint32_t> sums(s.w);
@@ -43,13 +37,13 @@ Small shrink(const rife_video& v, const rife_frame& f) {
         sums[x] += sum;
       }
     }
-    for (const uint32_t sum : sums) s.cells.push_back(static_cast<float>(sum) * unit);
+    for (const uint32_t sum : sums) s.means.push_back(static_cast<float>(sum) * unit);
   }
   return s;
 }
 
 // How badly `from` predicts `to`
-float unpredicted(const Small& from, const Small& to) {
+float unpredicted(const Cells& from, const Cells& to) {
   float remains = 0, plain = 0;
   for (int y = 0; y + kBlock <= to.h; y += kBlock)
     for (int x = 0; x + kBlock <= to.w; x += kBlock) {
@@ -70,10 +64,13 @@ float unpredicted(const Small& from, const Small& to) {
 
 }  // namespace
 
+rife_change compare(const Cells& a, const Cells& b) {
+  rife_change c{std::min({unpredicted(a, b), unpredicted(b, a), 1.f}), 0};
+  for (size_t i = 0; i < a.means.size(); ++i) c.brightest = std::max(c.brightest, std::abs(a.means[i] - b.means[i]));
+  return c;
+}
+
 rife_change rife_compare(const rife_video* video, const rife_frame* a, const rife_frame* b) {
   const auto shrunk = video->bits == 8 ? shrink<uint8_t> : shrink<uint16_t>;
-  const Small x = shrunk(*video, *a), y = shrunk(*video, *b);
-  rife_change c{std::min({unpredicted(x, y), unpredicted(y, x), 1.f}), 0};
-  for (size_t i = 0; i < x.cells.size(); ++i) c.brightest = std::max(c.brightest, std::abs(x.cells[i] - y.cells[i]));
-  return c;
+  return compare(shrunk(*video, *a), shrunk(*video, *b));
 }

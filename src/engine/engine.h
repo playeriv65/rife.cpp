@@ -13,6 +13,8 @@ class Engine {
   ~Engine();
   // See rife_interpolate; returns the GPU time in milliseconds, copies included
   double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out);
+  void pass(const rife_frame& a, const rife_output& out);         // the frame as it is
+  rife_change compare(const rife_frame& a, const rife_frame& b);  // rife_compare on the GPU
   double milliseconds(int level) const;  // that nine calls in ten of this level keep to at the present load; only with options.realtime
 
   struct Gpu {
