@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: playeriv65 <playeriv65@gmail.com>
-Date: Wed, 23 Dec 2026 01:53:24 -0600
+Date: Wed, 23 Dec 2026 08:13:28 -0600
 Subject: [PATCH 2/3] vf_rife: new frames between those of the video
 
 Computes them with librife (https://github.com/playeriv65/rife.cpp,
@@ -16,8 +16,8 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  meson.options                     |    1 +
  video/filter/rife_frames.h        |   86 ++
  video/filter/rife_frames_memory.c |  148 ++++
- video/filter/vf_rife.c            | 1237 +++++++++++++++++++++++++++++
- 7 files changed, 1485 insertions(+)
+ video/filter/vf_rife.c            | 1248 +++++++++++++++++++++++++++++
+ 7 files changed, 1496 insertions(+)
  create mode 100644 video/filter/rife_frames.h
  create mode 100644 video/filter/rife_frames_memory.c
  create mode 100644 video/filter/vf_rife.c
@@ -328,10 +328,10 @@ index 0000000000..b179ba675e
 +};
 diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
 new file mode 100644
-index 0000000000..d6d3fa1a22
+index 0000000000..c96b04f3cd
 --- /dev/null
 +++ b/video/filter/vf_rife.c
-@@ -0,0 +1,1237 @@
+@@ -0,0 +1,1248 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -997,6 +997,18 @@ index 0000000000..d6d3fa1a22
 +    return ok;
 +}
 +
++// Share of the output frames that are new. With 24 to 60 the two rates meet at
++// every fifth, which is a source frame: the others have its time as well
++static double share_of_new(double length, double step)
++{
++    for (int q = 1; q <= 12; q++) {
++        double p = q * length / step;
++        if (fabs(p - round(p)) < 0.01 * q && round(p) > 1)
++            return 1 - 1 / round(p);
++    }
++    return 1;
++}
++
 +// The output frames from the last source frame on up to b
 +static bool advance(struct priv *p, int generation, struct source *b)
 +{
@@ -1011,6 +1023,7 @@ index 0000000000..d6d3fa1a22
 +
 +    double step = 1 / p->fps, length = b->pts - a->pts;
 +    double step_ms = 1e3 * SHARE * step / speed;
++    double frame_ms = step_ms / share_of_new(length, step);
 +    bool motion = length < GAP, compared = false;
 +    int made = 0;
 +    p->spent = 0;
@@ -1031,10 +1044,8 @@ index 0000000000..d6d3fa1a22
 +        if (motion && !compared && !moves(p, &fa, &fb, &motion))
 +            return false;
 +        compared = true;
-+        // Output frames that are source frames leave their time to the others
-+        double alone = length > step ? 1 - step / length : 1;
 +        int best = MPMAX(p->num_levels - 1 - quality, 0);
-+        int level = MPMAX(p->lib.pick_level(p->r, step_ms / alone / (1 + gap), best), 0);
++        int level = MPMAX(p->lib.pick_level(p->r, frame_ms / (1 + gap), best), 0);
 +        // Where also the fastest level is too slow some frames are left out
 +        bool affordable = level || credit > 0;
 +        if (!motion || !affordable) {
