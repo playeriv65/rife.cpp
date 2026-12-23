@@ -24,6 +24,14 @@ def rife(small_model):
     return lambda clip, **options: core.rifecpp.RIFE(clip, model=str(small_model), **options)
 
 
+@pytest.fixture(autouse=True)
+def own_network(rife):
+    """The plugin keeps the last network for a while: not one of the test before"""
+    gc.collect()
+    rife(video([0], size=(16, 16)))
+    gc.collect()
+
+
 @pytest.fixture
 def log(tmp_path, monkeypatch):
     path = tmp_path / 'log'
@@ -312,7 +320,9 @@ def test_a_limit_from_outside(rife, log, tmp_path, realtime):
             np.testing.assert_array_equal(*(np.asarray(f[0]) for f in frames[-1]))
     clip = frames = None
     gc.collect()
-    assert log().splitlines()[-1] == 'gap 0.00'  # the next filter may take over the network
+    assert [line for line in log().splitlines() if line.startswith('gap')][
+        -1
+    ] == 'gap 0.00'  # the next filter may take over the network
 
 
 @pytest.mark.parametrize('gap, faster', [('', 0), (' 1', 1)])

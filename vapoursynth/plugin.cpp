@@ -469,7 +469,7 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     if (!vsh::isConstantVideoFormat(&d->in)) throw std::runtime_error("the format of the clip must not change");
     if ((f.colorFamily != cfYUV && f.colorFamily != cfRGB) || f.sampleType != stInteger || f.bitsPerSample > 16 || f.subSamplingW > 1 || f.subSamplingH > 1)
       throw std::runtime_error("the clip must be YUV 4:2:0, 4:2:2, 4:4:4 or RGB with 8 to 16 bit integers");
-    d->video = {d->in.width, d->in.height, f.bitsPerSample, f.subSamplingW, f.subSamplingH, f.colorFamily == cfRGB, 0, 0};
+    d->video = {d->in.width, d->in.height, f.bitsPerSample, f.subSamplingW, f.subSamplingH, f.colorFamily == cfRGB, 0, 0, 0};
     fit(d->video, integer("max_width", 0), integer("max_height", 0));
     d->out.width = d->video.width, d->out.height = d->video.height;
 

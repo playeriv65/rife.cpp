@@ -5,6 +5,13 @@
 
 #include "rife.h"
 
+// How the samples of a pixel lie in plane 0
+struct Samples {
+  int of_a_pixel;
+  bool blue_first;
+  explicit Samples(const rife_video& v) : of_a_pixel(!v.order ? 1 : v.order == RIFE_RGB || v.order == RIFE_BGR ? 3 : 4), blue_first(v.order >= RIFE_BGR) {}
+};
+
 // The small copy of a frame's first plane that frames are compared by
 struct Cells {
   int h, w;

@@ -93,7 +93,7 @@ struct Engine::State {
   int slot_of(uint64_t id, int keep, bool& is_new);
   class Recording;
   int place(Recording& work, int i, const rife_frame& f, int keep);
-  void deliver(const Recording& work, AHardwareBuffer* out, int chroma_location);
+  void deliver(Recording& work, AHardwareBuffer* out, int chroma_location);
   void submit(const Recording& work);
   void submit_pieces(const Recording& work, std::unique_lock<std::mutex>& lock);
   double run_and_wait(Recording& work, std::unique_lock<std::mutex>& lock, const std::function<void()>& meanwhile = {});
@@ -207,7 +207,7 @@ Engine::State::State(const Model& model, const rife_options& options, const rife
     Job& j = jobs[i];
     j.number = i;
     for (Buf& b : j.in) b = vk.buffer(frames.bytes, true);
-    j.out = vk.buffer(frames.words * 4, true), j.motion = vk.buffer(frames.motion.size, true);
+    j.out = vk.buffer(frames.samples ? frames.packed_output.size : frames.words * 4, true), j.motion = vk.buffer(frames.motion.size, true);
     j.done = vk.fence(), j.times = vk.timestamps(kStamps);
   }
 }
@@ -295,7 +295,7 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
   rife_output o{};
   for (int i = 0; i < 3; ++i) {
     a.plane[i] = b.plane[i] = grey.data(), o.plane[i] = out.data();
-    a.stride[i] = b.stride[i] = o.stride[i] = static_cast<ptrdiff_t>(s.frames.plane[i].given.w) * s.frames.plane[i].bytes;
+    a.stride[i] = b.stride[i] = o.stride[i] = static_cast<ptrdiff_t>(s.frames.plane[i].given.w) * s.frames.plane[i].bytes * std::max(1, s.frames.samples);
   }
   uint64_t id = kNone;
   const float times[] = {0.25f, 0.25f, 0.5f, 0.5f, 0.5f, 0.5f};
@@ -456,7 +456,16 @@ int Engine::State::place(Recording& work, int i, const rife_frame& f, int keep) 
   if (f.buffer) system_buffers().read(c, job.number, i, f.buffer, slot);
 #endif
   size_t at = 0;
-  for (int p = 0; p < 3 && !f.buffer; ++p) {
+  if (frames.samples && !f.buffer) {
+    const Frames::Plane& plane = frames.plane[0];
+    copy_rows(job.in[i].host, static_cast<ptrdiff_t>(frames.packed_pitch) * 4, static_cast<const char*>(f.plane[0]), f.stride[0],
+              static_cast<size_t>(plane.given.w) * frames.samples * plane.bytes, plane.given.h);
+    const VkBufferCopy all = {0, 0, frames.bytes};
+    vk.CmdCopyBuffer(c, job.in[i].b, frames.packed.b, 1, &all);
+    vk.barrier(c);
+    for (const Launch& l : frames.unpack(slot)) work.add(l);
+  }
+  for (int p = 0; p < 3 && !frames.samples && !f.buffer; ++p) {
     const Frames::Plane& plane = frames.plane[p];
     const size_t row = static_cast<size_t>(plane.given.w) * plane.bytes;
     copy_rows(job.in[i].host + at, static_cast<ptrdiff_t>(row), static_cast<const char*>(f.plane[p]), f.stride[p], row, plane.given.h);
@@ -472,18 +481,29 @@ int Engine::State::place(Recording& work, int i, const rife_frame& f, int keep) 
 }
 
 // Records: the planes in frames.output to where the frame goes: out, or the job's own memory without one
-void Engine::State::deliver(const Recording& work, AHardwareBuffer* out, int chroma_location) {
+void Engine::State::deliver(Recording& work, AHardwareBuffer* out, int chroma_location) {
 #ifdef __ANDROID__
   if (out) system_buffers().write(work.commands(), work.job.number, out, chroma_location);
 #else
   (void)chroma_location;
 #endif
-  const VkBufferCopy all = {0, 0, frames.words * 4};
-  if (!out) vk.CmdCopyBuffer(work.commands(), frames.output.b, work.job.out.b, 1, &all);
+  if (out) return;
+  if (frames.samples)
+    for (const Launch& l : frames.pack()) work.add(l);
+  const Buf& from = frames.samples ? frames.packed_output : frames.output;
+  vk.barrier(work.commands());
+  const VkBufferCopy all = {0, 0, work.job.out.size};
+  vk.CmdCopyBuffer(work.commands(), from.b, work.job.out.b, 1, &all);
 }
 
 // The planes that `deliver` has left in the job's memory, when it is done
 void Engine::State::hand_over(const Job& job, const rife_output& out) const {
+  if (frames.samples && !out.buffer) {
+    const Frames::Plane& plane = frames.plane[0];
+    copy_rows(static_cast<char*>(out.plane[0]), out.stride[0], job.out.host, static_cast<ptrdiff_t>(frames.packed_output_pitch) * 4,
+              static_cast<size_t>(plane.size.w) * frames.samples * plane.bytes, plane.size.h);
+    return;
+  }
   for (int p = 0; p < 3 && !out.buffer; ++p) {
     const Frames::Plane& plane = frames.plane[p];
     copy_rows(static_cast<char*>(out.plane[p]), out.stride[p], job.out.host + static_cast<size_t>(plane.at) * 4, static_cast<ptrdiff_t>(plane.row_words) * 4,

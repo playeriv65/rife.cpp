@@ -27,13 +27,14 @@ Cells shrink(const rife_video& v, const rife_frame& f) {
   const int step = size < 8 ? 1 : 2;  // every second row is enough of a large cell
   const float unit = 1.f / static_cast<float>((size + step - 1) / step * size << (v.bits - 8));
   std::vector<uint32_t> sums(s.w);
+  const int samples = Samples(v).of_a_pixel, red = Samples(v).blue_first ? 2 : 0;  // of three planes the first one is looked at
   for (int y = 0; y < s.h; ++y) {
     std::fill(sums.begin(), sums.end(), 0);
     for (int i = 0; i < size; i += step) {
       const Sample* row = reinterpret_cast<const Sample*>(static_cast<const char*>(f.plane[0]) + (y * size + i) * f.stride[0]);
       for (int x = 0; x < s.w; ++x) {
         uint32_t sum = 0;
-        for (int j = 0; j < size; ++j) sum += row[x * size + j];
+        for (int j = 0; j < size; ++j) sum += row[(x * size + j) * samples + red];
         sums[x] += sum;
       }
     }

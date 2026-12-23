@@ -22,7 +22,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .library import PARTS, Error, Library, Video, frame
+from .library import BGR, PARTS, RGB, Error, Library, Video, frame
 
 __all__ = ['PARTS', 'QUALITIES', 'Error', 'Interpolator', 'Picture', 'count', 'devices']
 
@@ -58,7 +58,7 @@ class Picture:
     """A copy of a picture for an Interpolator, which takes it to the GPU once, however often it is used. `bgr`: blue comes first, as in OpenCV"""
 
     def __init__(self, source, bgr=False):
-        self.source, self.bgr = source, bgr
+        self.source = source
         torch = sys.modules.get('torch')
         self.torch = torch if torch and isinstance(source, torch.Tensor) else None
         array = source.detach().cpu().numpy() if self.torch else np.asarray(source)
@@ -70,19 +70,24 @@ class Picture:
             )
         if self.floating:
             array = np.rint(np.clip(array, 0, 1) * np.float32(65535)).astype(np.uint16)
-        self.planes = np.array(np.moveaxis(array, 2, 0), order='C')[:: -1 if bgr else 1]
-        self.kind = (array.shape[1], array.shape[0], 8 * array.itemsize)
-        self.frame = frame(list(self.planes), next(IDS), full_range=1)
+        self.array = np.array(array, order='C')
+        self.kind = (array.shape[1], array.shape[0], 8 * array.itemsize, 0, 0, 1, 0, 0, BGR if bgr else RGB)
+        self.frame = frame([self.array], next(IDS), full_range=1)
 
-    def like(self, planes, out=None):
-        """New planes as a picture like this one, in the memory of `out` if that is given"""
+    def filled(self, compute, out=None):
+        """A picture like this one, in the memory of `out` if that is given. `compute` gets an array for its samples"""
         made = out.numpy() if out is not None and self.torch else out
-        if self.bgr:
-            planes = planes[::-1]
+        if made is not None and not (
+            made.dtype == self.dtype and made.shape == self.array.shape and made.flags.c_contiguous
+        ):
+            raise ValueError(f'out is not in one piece with {list(self.array.shape)} of {self.dtype}')
         if self.floating:
-            made = np.divide(np.stack(planes, -1), np.float32(65535), out=made).astype(self.dtype, copy=False)
+            samples = np.empty(self.array.shape, np.uint16)
+            compute(samples)
+            made = np.divide(samples, np.float32(65535), out=made).astype(self.dtype, copy=False)
         else:
-            made = np.stack(planes, -1, out=made)
+            made = np.empty(self.array.shape, self.dtype) if made is None else made
+            compute(made)
         if out is not None:
             return out
         return self.torch.from_numpy(made).to(self.source.device) if self.torch else made
@@ -138,7 +143,7 @@ class Interpolator:
         if t < NEAR:
             return a.source
         if a.kind == b.kind:
-            change = loaded().compare(Video(*a.kind, 0, 0, 1), a.frame, b.frame)
+            change = loaded().compare(Video(*a.kind), a.frame, b.frame)
             if change.brightest < SAME or (cuts and change.cut > CUT):
                 return a.source
         return self._between(a, b, t)
@@ -149,6 +154,7 @@ class Interpolator:
         with self.lock:
             if self.kind != a.kind:
                 self.network = None  # frees the memory of the last one first
-                self.network, self.kind = loaded().open(self.model, Video(*a.kind, 0, 0, 1), **self.options), a.kind
+                self.network, self.kind = loaded().open(self.model, Video(*a.kind), **self.options), a.kind
             network = self.network
-        return a.like(network.interpolate(a.frame, b.frame, time, max(0, network.levels() - 1 - self.below_best)), out)
+        level = max(0, network.levels() - 1 - self.below_best)
+        return a.filled(lambda made: network.interpolate(a.frame, b.frame, time, level, [made]), out)

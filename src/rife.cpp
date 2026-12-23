@@ -83,6 +83,7 @@ rife* rife_open(const rife_options* options, const rife_video* video) {
         require((video->subsample_x | video->subsample_y | 1) == 1, "the chroma planes may have full or half size only");
         require(video->given_width || video->given_height ? video->given_width >= video->width && video->given_height >= video->height : true,
                 "the frames that are given are smaller than those that come back");
+        require(video->order >= RIFE_PLANES && video->order <= RIFE_BGRA && (!video->order || video->rgb), "order is none of rife_order, or without rgb");
         require(!video->rgb || !(video->subsample_x | video->subsample_y), "RGB planes have the same size");
         require(options->network_height >= 0 && options->network_height <= 16384, "network_height is not a number of lines");
         require((options->off & ~RIFE_ALL_PARTS) == 0, "off names a part that does not exist");

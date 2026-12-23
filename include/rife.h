@@ -33,6 +33,14 @@ typedef enum rife_status {
   RIFE_FAILED = 4,     // out of memory, device lost
 } rife_status;
 
+typedef enum rife_order {
+  RIFE_PLANES = 0,
+  RIFE_RGB = 1,
+  RIFE_RGBA = 2,  // the fourth sample is not read, and comes back as the largest
+  RIFE_BGR = 3,
+  RIFE_BGRA = 4,
+} rife_order;
+
 // What all frames of a video have in common. They have three planes.
 typedef struct rife_video {
   int width, height;              // of the first plane, any size
@@ -41,6 +49,7 @@ typedef struct rife_video {
   int rgb;                        // the planes are R, G, B; else Y, U, V. The network sees the luma; the other planes move along with it
   int given_width, given_height;  // of the frames that are given, where they are larger than those that come back: they are scaled down to width x height, and
                                   // everything is computed from that. 0: the same size
+  int order;                      // with rgb: of the samples of a pixel, if they lie side by side in plane 0 (rife_order); planes 1 and 2 stay NULL
 } rife_video;
 
 struct AHardwareBuffer;  // of Android

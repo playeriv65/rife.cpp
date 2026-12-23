@@ -70,9 +70,7 @@ def test_pictures_of_a_stream(library, small_model, monkeypatch, tmp_path):
         held = now
     frames = [line.split()[1:3] for line in (tmp_path / 'log').read_text().splitlines() if line.startswith('frame')]
     first = int(frames[0][0])
-    np.testing.assert_array_equal(
-        np.stack(now.planes, -1), picture(2)[..., ::-1]
-    )  # the network sees the brightness: red is red
+    assert now.kind[-1] == 3  # RIFE_BGR: the network sees the brightness, so red has to be red
     assert frames == [[str(first + a), str(first + a + 1)] for a in (0, 0, 1, 1)]
 
 
@@ -107,6 +105,13 @@ def test_refused(between, small_model):
     ):
         with pytest.raises(ValueError, match=message):
             between(first, second)
+    for out in (
+        np.empty((H, W, 3), np.uint16),
+        np.empty((H, W + 1, 3), np.uint8),
+        np.empty((H, W, 6), np.uint8)[..., ::2],
+    ):
+        with pytest.raises(ValueError, match='out'):
+            between(a, a, out=out)
     with pytest.raises(ValueError, match='quality is one of'):
         rife.Interpolator(small_model, 'medium')
     with pytest.raises(ValueError, match='less than 1'):

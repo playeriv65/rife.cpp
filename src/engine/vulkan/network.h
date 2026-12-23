@@ -55,10 +55,12 @@ class Frames {
   };
   Frames(Vulkan& vk, const rife_video& video, Model::Filter filter);
   Program shrink(int s, int which);  // the frame in slot `s` as `cells` (../../core/compare.h), of which there are two
-  // The frame in slot `s` is new. `scale` first, if its planes are in `whole`
+  // The frame in slot `s` is new. `unpack` first, if it is in `packed`, then `scale`, if its planes are in `whole`
+  const Program& unpack(int s);
   bool scaled() const { return !(plane[0].given == plane[0].size); }
   Program scale(int s, int chroma_location);
   Program prepare(int s);
+  const Program& pack();                                                                             // `output` to `packed_output`
   kernel_arguments::float2 chroma_shift(int location) const;                                         // OutputArgs, for planes 1 and 2
   int together(int first) const { return first || plane[1].size == plane[0].size ? 3 - first : 1; }  // planes from `first` on that have its size
 
@@ -67,6 +69,9 @@ class Frames {
   Plane plane[3];
   size_t words;  // of the output
   size_t bytes;  // of a frame in the host's memory, planes and rows without gaps
+  // With the samples of a pixel side by side (rife_order), else 0: samples of a pixel, words per row of a given frame and of the output
+  int samples = 0, packed_pitch = 0, packed_output_pitch = 0;
+  Buf packed, packed_output;
   struct Slot {
     Img plane[3], coefficients[3];  // args.h; the latter for a B-spline, by the first plane of an image
     Img luma[3];                    // at 1 / 1, 1 / 2, 1 / 4 of the size
@@ -89,6 +94,7 @@ class Frames {
   Vulkan& vk_;
   Program prepared_[kSlots], shrink_[kSlots][2];
   std::map<std::pair<int, int>, Program> scale_;
+  Program unpack_[kSlots], pack_;
 };
 
 // The network for one size of its picture

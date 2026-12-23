@@ -117,6 +117,12 @@ Frames::Frames(Vulkan& vk, const rife_video& v, Model::Filter f) : video(v), fil
         s.luma[l] = s.plane[0];
     }
   }
+  if (v.order) {
+    const Plane& p = plane[0];
+    samples = Samples(v).of_a_pixel, packed_pitch = ::tiles(p.given.w * samples * sample, 4), packed_output_pitch = p.row_words * samples;
+    bytes = static_cast<size_t>(packed_pitch) * p.given.h * 4;
+    packed = vk.buffer(bytes), packed_output = vk.buffer(static_cast<size_t>(packed_output_pitch) * p.size.h * 4);
+  }
   const auto groups_at_half = [](int n, int size) { return static_cast<int>(groups(::tiles(::tiles(n, 2), 4) * 4, size)); };
   across = 2 * groups_at_half(v.width, kCorrectW), left = vk.buffer(static_cast<size_t>(across) * 2 * groups_at_half(v.height, kCorrectH) * 4);
   output = vk.buffer(words * 4);
@@ -137,6 +143,31 @@ Program Frames::shrink(int s, int which) {
   p.push_back(vk_.launch("cells", "cells to compare", {{slot[s].plane[0], vk_.sampler(Vulkan::LINEAR)}, cells},
                          kernel_arguments::CellsArgs{h, w, size, which * h * w, unit}, groups(w, 16), groups(h, 4)));
   return p;
+}
+
+const Program& Frames::unpack(int s) {
+  Program& p = unpack_[s];
+  if (!p.empty()) return p;
+  const Size n = plane[0].given;
+  const kernel_arguments::PackArgs a = {{}, n.h, n.w, 0, packed_pitch, samples, Samples(video).blue_first ? 2 : 0, 0};
+  const Img* const to = scaled() ? whole : slot[s].plane;
+  p.push_back(vk_.launch(plane[0].bytes > 1 ? "unpack_16" : "unpack", "unpack", {packed, to[0], to[1], to[2]}, a, groups(n.w, 16), groups(n.h, 8)));
+  return p;
+}
+
+const Program& Frames::pack() {
+  if (!pack_.empty()) return pack_;
+  const Plane& n = plane[0];
+  const kernel_arguments::PackArgs a = {{n.at, plane[1].at, plane[2].at, 0},
+                                        n.size.h,
+                                        n.size.w,
+                                        n.row_words,
+                                        packed_output_pitch,
+                                        samples,
+                                        Samples(video).blue_first ? 2 : 0,
+                                        static_cast<int>(codes)};
+  pack_.push_back(vk_.launch(n.bytes > 1 ? "pack_16" : "pack", "pack", {output, packed_output}, a, groups(n.row_words, 16), groups(n.size.h, 8)));
+  return pack_;
 }
 
 Program Frames::scale(int s, int chroma_location) {
