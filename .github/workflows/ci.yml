@@ -39,7 +39,7 @@ jobs:
       - run: cmake --build build --config Release --parallel 4 ${{ matrix.name == 'playback' && '--target rifecpp_stub' || '' }}
       - if: matrix.name != 'playback'
         run: |
-          uv run pytest -q -ra -n 4 -m "not playback and not alone" --durations=12
+          uv run pytest -q -ra -n 4 -m "not playback and not alone and not screen" --durations=12
           uv run pytest -q -ra -m alone
         timeout-minutes: 15
       - if: matrix.name == 'playback'

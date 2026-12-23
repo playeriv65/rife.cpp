@@ -34,7 +34,8 @@ if not GPU:
 
 if (ROOT / '.env').exists():
     for name, value in re.findall(r'^(\w+)=(.+)$', (ROOT / '.env').read_text(), re.M):
-        os.environ.setdefault(name, value)
+        if not (GPU and name.startswith('VK_')):  # that is for the tests without a GPU
+            os.environ.setdefault(name, value)
 if mpv := os.environ.get(
     'RIFE_MPV'
 ):  # VapourSynth in it takes the first Python on the PATH for its own, not that of the tests

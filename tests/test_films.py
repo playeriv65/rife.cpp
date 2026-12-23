@@ -1,5 +1,5 @@
 """Films of every kind that people have, seconds long and made here, in a real mpv with the script for mpv-lazy: does it open, does the status say the right thing,
-has every frame its time, and does it go on after a jump, after a pause and with the next film? The stand-in computes the new frames."""
+has every frame its time, and does it go on after a jump, after a pause and with the next film? The stand-in computes the new frames, or with RIFE_GPU the real engine."""
 
 import json
 import shutil
@@ -10,7 +10,7 @@ from fractions import Fraction
 
 import numpy as np
 import pytest
-from conftest import run
+from conftest import GPU, ROOT, run
 from test_mpv import FFMPEG, Player, pytestmark, script, times  # noqa: F401
 
 NTSC = Fraction(1000, 1001)
@@ -89,12 +89,18 @@ def make(tmp_path_factory):
     return film
 
 
+def filter_with(small_model, folder, options):
+    if GPU:
+        return script(ROOT / 'models/rife-4.25.lite-exits.gguf', folder, options, 'rifecpp')
+    return script(small_model, folder, options)
+
+
 @pytest.mark.parametrize('name', FILMS)
 def test_every_frame_has_its_time(make, small_model, tmp_path, name):
     film, file = FILMS[name], make(name)
     source = times(file)
     options = {'Display': film.screen, **film.options}
-    made = times(file, f'--vf=vapoursynth={script(small_model, tmp_path, options)}')
+    made = times(file, f'--vf=vapoursynth={filter_with(small_model, tmp_path, options)}')
     if film.new_frames:
         wanted = np.arange(int(source[-1] * film.wanted + 1e-6) + 1) / float(film.wanted)
         assert len(made) - len(wanted) in (0, 1)  # the last frame of the film may be shown once more
@@ -104,7 +110,7 @@ def test_every_frame_has_its_time(make, small_model, tmp_path, name):
     assert made == pytest.approx(wanted, abs=1.1e-3)
 
 
-def eventually(value, seconds=20):
+def eventually(value, seconds=90 if GPU else 20):  # a GPU that others use opens the network slowly
     """The first true value, or a failure that says what came instead"""
     end = time.monotonic() + seconds
     while not (v := value()):
@@ -120,7 +126,7 @@ def test_an_evening(make, small_model, tmp_path, name):
     after = (
         'sport of America' if film.new_frames else 'film of a disc'
     )  # one film needs new frames, the other one does not
-    file = script(small_model, tmp_path, {**film.options, 'Status': str(status)})
+    file = filter_with(small_model, tmp_path, {**film.options, 'Status': str(status)})
     player = Player(
         make(after),
         tmp_path,

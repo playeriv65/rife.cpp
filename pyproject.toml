@@ -31,7 +31,7 @@ explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["playback: a real mpv plays, in real time", "alone: measures time, so nothing may run beside it"]
+markers = ["playback: a real mpv plays, in real time", "alone: measures time, so nothing may run beside it", "screen: a real GPU draws on a screen with a beat"]
 
 [tool.ruff]
 line-length = 120
