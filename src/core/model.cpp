@@ -80,12 +80,14 @@ Values read_values(Reader& r, uint64_t count) {
   return values;
 }
 
+[[noreturn]] void fail(const std::string& file, const std::string& why) { throw Failure(RIFE_BAD_MODEL, "model file " + file + ": " + why); }
+
 std::vector<char> read_file(const std::string& path) {
   std::ifstream f(std::filesystem::u8path(path), std::ios::binary | std::ios::ate);
-  if (!f) throw std::runtime_error("cannot open it");
+  if (!f) fail(path, "cannot open it");
   std::vector<char> file(static_cast<size_t>(f.tellg()));
   f.seekg(0);
-  if (!f.read(file.data(), static_cast<std::streamsize>(file.size()))) throw std::runtime_error("cannot read it");
+  if (!f.read(file.data(), static_cast<std::streamsize>(file.size()))) fail(path, "cannot read it");
   return file;
 }
 
@@ -168,7 +170,9 @@ void Model::choose_arithmetic(const std::string& name) {
   if (int8 && !has_int8) throw std::runtime_error("the model file does not hold the network in 8 bit");
 }
 
-Model::Model(const std::string& path) try : file_(read_file(path)) {
+Model::Model(const std::string& path) : Model(read_file(path), path) {}
+
+Model::Model(std::vector<char> file, const std::string& name_for_errors) try : file_(std::move(file)) {
   if (file_.size() < 4 || std::memcmp(file_.data(), "GGUF", 4) != 0) throw std::runtime_error("it is not a GGUF file");
   Reader r(file_, 4);
   if (r.number<uint32_t>() != 3) throw std::runtime_error("only version 3 of GGUF is read");
@@ -251,7 +255,7 @@ Model::Model(const std::string& path) try : file_(read_file(path)) {
     tensor->data = reinterpret_cast<const uint16_t*>(Reader(file_, data + offset).bytes(bytes));
   }
 } catch (const std::exception& e) {
-  throw Failure(RIFE_BAD_MODEL, "model file " + path + ": " + e.what());
+  fail(name_for_errors, e.what());
 }
 
 std::vector<Level> Model::levels_for(int width, int height, bool realtime) const {

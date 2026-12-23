@@ -5,9 +5,9 @@ ARGS(PyramidArgs, 6);
 BIND(0) Map plane0;
 BIND(1) Map plane1;
 BIND(2) Map plane2;
-BIND(3) RWStructuredBuffer<half> full;  // RGB
-BIND(4) RWStructuredBuffer<half> half_;
-BIND(5) RWStructuredBuffer<half> quarter;
+PICTURE(3, half, float, "r32f", full);  // RGB
+PICTURE(4, half, float, "r32f", at_half);
+PICTURE(5, half, float, "r32f", at_quarter);
 
 float luma(float2 at) {
 #ifdef RGB
@@ -27,13 +27,13 @@ void main(uint3 id : SV_DispatchThreadID) {
     const int2 p = 2 * c + int2(i & 1, i >> 1);
     const float v = luma(float2(2 * p + 1)) * a.gain;  // where four pixels meet; beyond the edge the last ones count twice
     sum += v;
-    if (2 * p.x < a.w && 2 * p.y < a.h) half_[p.y * a.pitch[1] + p.x] = half(v);
+    if (2 * p.x < a.w && 2 * p.y < a.h) PUT(at_half, p, a.pitch[1], half(v));
   }
-  quarter[c.y * a.pitch[2] + c.x] = half(sum * 0.25);
+  PUT(at_quarter, c, a.pitch[2], half(sum * 0.25));
 #ifdef RGB
   UNROLL for (int i = 0; i < 16; ++i) {
     const int2 p = 4 * c + int2(i & 3, i >> 2);
-    if (p.x < a.w && p.y < a.h) full[p.y * a.pitch[0] + p.x] = half(luma(float2(p) + 0.5) * a.gain);
+    if (p.x < a.w && p.y < a.h) PUT(full, p, a.pitch[0], half(luma(float2(p) + 0.5) * a.gain));
   }
 #endif
 }

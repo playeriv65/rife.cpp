@@ -35,6 +35,7 @@ struct Level {
 
 struct Model {
   explicit Model(const std::string& path);
+  Model(std::vector<char> file, const std::string& name_for_errors);
   Model(Model&&) = default;
   Model& operator=(Model&&) = default;
 

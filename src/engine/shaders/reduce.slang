@@ -8,7 +8,7 @@ BIND(2) Map plane2;
 #ifdef EIGHT
 BIND(3) RWStructuredBuffer<uint8_t> o;
 #else
-BIND(3) RWStructuredBuffer<half> o;  // the memory of the luma picture
+PICTURE(3, half, float, "r32f", o);  // the luma picture
 #endif
 
 // Weights of the texels with these centres; none outside of the frame
@@ -47,6 +47,6 @@ void main(uint3 id : SV_DispatchThreadID) {
 #ifdef EIGHT
   o[c.y * a.pitch + c.x] = uint8_t(v * 255.0 + 0.5);
 #else
-  o[c.y * a.pitch + c.x] = half(v);
+  PUT(o, c, a.pitch, half(v));
 #endif
 }

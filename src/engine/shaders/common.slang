@@ -3,6 +3,12 @@
 //
 // EXACT: filtered samples computed from single texels in fp32 instead of the sampler's (8 fraction bits); tells filter error from mistakes.
 // EMULATE: the matrix step written out per lane, for GPUs without it (tests on the server). Implies EXACT.
+#ifdef NO_FP16  // for browsers without `shader-f16`: arithmetic in fp32; what is stored are pairs of fp16 all the same
+#define half float
+#define half2 float2
+#define half3 float3
+#define half4 float4
+#endif
 #include "args.h"
 #ifdef EMULATE
 #define EXACT
@@ -29,7 +35,11 @@
 #define BIND(slot) [[vk::binding(slot)]]
 #if defined(WEB) || defined(METAL)
 #define UNIFORM(T) ConstantBuffer<T>  // of vectors of 16 bytes only: they lie the same way everywhere
+#ifdef WEB
+#define GROUP_CONSTANT(id, name, value) static const int name = 770000 + id  // Slang has no such constant for the size of a group: web/build.mjs puts it in
+#else
 #define GROUP_CONSTANT(id, name, value) static const int name = value  // the size of a group cannot be chosen when the pipeline is made
+#endif
 #else
 #define UNIFORM(T) ConstantBuffer<T, Std140DataLayout>
 #define GROUP_CONSTANT(id, name, value) [[vk::constant_id(id)]] const int name = value
@@ -72,10 +82,28 @@ float texel_or_zero(Map t, int2 c) {
 #endif
 }
 
+// The memory of an image, for a kernel that writes it. Vulkan: a buffer over rows of texels, `pitch` values each. WebGPU has no memory for both, but writes images.
+// Slang knows no images of one and two fp16 there: they are called r32f and rg32f here, and the host of WebGPU puts r16float in where the device has it
+#ifdef WEB
+#define PICTURE(slot, T, texel, kind, name) BIND(slot) [format(kind)] WTexture2D<texel> name
+#define PUT(name, at, pitch, v) name.Store(uint2(at), v)
+#else
+#define PICTURE(slot, T, texel, kind, name) BIND(slot) RWStructuredBuffer<T> name
+#define PUT(name, at, pitch, v) name[(at).y * (pitch) + (at).x] = v
+#endif
+
+#ifdef NO_FP16
+float4 lrelu(float4 v) { return max(v, v * 0.2); }
+float2 halves(uint v) { return unpackHalf2x16ToFloat(v); }
+uint bits(float2 v) { return packHalf2x16(v); }
+#else
 half4 lrelu(half4 v) { return max(v, v * half(0.2)); }
 float4 lrelu(float4 v) { return max(v, v * 0.2); }
-half4 unpack4(uint2 v) { return half4(bit_cast<half2>(v.x), bit_cast<half2>(v.y)); }
-uint4 pack8(half4 p, half4 q) { return uint4(bit_cast<uint>(p.xy), bit_cast<uint>(p.zw), bit_cast<uint>(q.xy), bit_cast<uint>(q.zw)); }
+half2 halves(uint v) { return bit_cast<half2>(v); }
+uint bits(half2 v) { return bit_cast<uint>(v); }
+#endif
+half4 unpack4(uint2 v) { return half4(halves(v.x), halves(v.y)); }
+uint4 pack8(half4 p, half4 q) { return uint4(bits(p.xy), bits(p.zw), bits(q.xy), bits(q.zw)); }
 
 // Filters of the kernels that work per pixel are uniform buffers: values for 4 x 4 channels, [input channel][output channel], and the bias for 4 channels.
 //   fp32 on Adreno: there they sit in the constant registers for the whole launch, about 450 vec4 of them. (Its driver reads uniform buffers with fp16 members

@@ -16,7 +16,7 @@ ARGS(CorrectArgs, 11);
 GROUP_CONSTANT(4, LANES, 128);  // of a group: more waves of 32 or 64 share its memory, but only 128 have a sum to make
 BIND(0) Map I0;                               // luma of the frames at this resolution
 BIND(1) Map I1;
-BIND(2) RWStructuredBuffer<uint> u;           // the memory of the correction: a pair of fp16
+PICTURE(2, uint, float2, "rg32f", u);          // the correction
 BIND(3) [format("rgba16f")] WTexture2D<float4> stored;
 BIND(10) RWStructuredBuffer<float> left;      // per group of the full-resolution step: the root of the variance of the difference after the step at 1 / 2
 
@@ -28,6 +28,27 @@ groupshared uint2 seen[TX / 2 * TY];  // two pixels each, a pair of halves: the 
 groupshared float4 sums[BX * BY][2];
 groupshared float squares[BX * BY], remains[NX * NY];  // LEVEL 1: sums of the squared difference; what the windows leave, -1 outside of the frame
 
+#ifdef WEB  // WGSL lets a group stop before a barrier only when it is certain that all its lanes do
+groupshared float for_all;
+#endif
+float left_here(uint3 group, uint index) {
+  const int at = int(group.y) * a.across + int(group.x);
+#ifdef WEB
+  if (index == 0) for_all = left[at];
+  return workgroupUniformLoad(for_all);
+#else
+  return left[at];
+#endif
+}
+
+void put(int2 at, float2 v) {
+#ifdef WEB
+  u.Store(uint2(at), v);
+#else
+  u[at.y * a.pitch + at.x] = bits(half2(v));
+#endif
+}
+
 [shader("compute")]
 [numthreads(LANES, 1, 1)]
 void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
@@ -35,8 +56,8 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   const float t = a.flow.t;
   const int2 n = int2(int(index) % NX, int(index) / NX), to = corner / 4 + n;
   const bool mine = n.y < NY && 4 * to.x < a.w && 4 * to.y < a.h;  // the window that this lane solves
-  if (LEVEL == 0 && left[int(group.y) * a.across + int(group.x)] <= a.enough) {
-    if (mine) u[to.y * a.pitch + to.x] = bit_cast<uint>(half2(bilinear(correction, (float2(4 * to) + 2.0) * a.flow.cells).xy));
+  if (LEVEL == 0 && left_here(group, index) <= a.enough) {
+    if (mine) put(to, bilinear(correction, (float2(4 * to) + 2.0) * a.flow.cells).xy);
     return;
   }
   [loop] for (int i = int(index); i < TX / 2 * (TY / 2); i += LANES) {  // 2 x 2 pixels
@@ -67,7 +88,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
       const float2 place = LEVEL == 0 ? middle : at[k];
       const float4 off = abs(place.xyxy + to[k] - 0.5 * a.size.xyxy);
       const bool inside = (max(off.x, off.z) <= 0.5 * a.size.x - 0.5) & (max(off.y, off.w) <= 0.5 * a.size.y - 0.5);
-      pair[k] = bit_cast<uint>(half2(float2(t * (x - y) + y - 0.5, select(inside, x - y, 0.0))));
+      pair[k] = bits(half2(float2(t * (x - y) + y - 0.5, select(inside, x - y, 0.0))));
       const int2 q = l + int2(k & 1, k >> 1), c = corner + q;
       if (LEVEL == 1 && all(q >= 0) && q.x < 4 * NX && q.y < 4 * NY && all(c <= last)) stored.Store(uint2(c), f[k].coarse);
     }
@@ -82,8 +103,8 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
     UNROLL for (int y = 0; y < 6; ++y)
       UNROLL for (int x = 0; x < 6; x += 2) {
         const uint2 two = seen[(4 * b.y + y) * (TX / 2) + 2 * b.x + x / 2];
-        v[y][x] = bit_cast<half2>(two.x);
-        v[y][x + 1] = bit_cast<half2>(two.y);
+        v[y][x] = halves(two.x);
+        v[y][x + 1] = halves(two.y);
       }
     float4 p = 0, q = 0;
     float square = 0;
@@ -103,7 +124,6 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
     if (LEVEL == 1) squares[index] = square;
   }
   GroupMemoryBarrierWithGroupSync();
-  if (LEVEL != 1 && !mine) return;
   const int b = min(n.y, NY - 1) * BX + n.x;
   const float4 p = (sums[b][0] + sums[b + 1][0] + sums[b + BX][0] + sums[b + BX + 1][0]) * (1.0 / 64.0);
   const float4 q = (sums[b][1] + sums[b + 1][1] + sums[b + BX][1] + sums[b + BX + 1][1]) * (1.0 / 64.0);
@@ -112,7 +132,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   const float2 made = v * min(a.limit / max(length(v), 1e-6), 1.0);
   float2 found = made * a.s;
   if (LEVEL == 0) found += bilinear(correction, (float2(4 * to) + 2.0) * a.flow.cells).xy;
-  if (mine) u[to.y * a.pitch + to.x] = bit_cast<uint>(half2(found));
+  if (mine) put(to, found);
   if (LEVEL != 1) return;
   const float all = (squares[b] + squares[b + 1] + squares[b + BX] + squares[b + BX + 1]) * (1.0 / 64.0) - p.z * p.z;
   const float after = all + 2.0 * (made.x * xr + made.y * yr) + made.x * made.x * (xx - a.damping) + 2.0 * made.x * made.y * xy + made.y * made.y * (yy - a.damping);

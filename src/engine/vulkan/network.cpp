@@ -534,12 +534,12 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
     binds.emplace_back(out->buf);
   } else if (mode == "features") {
     a.level_pitch[0] = half_at(slots[k].features.pitch);
-    for (int i = 0; i < 3; ++i) binds.emplace_back(slots[k].features_memory);
+    binds.emplace_back(slots[k].features_memory);
   } else {
-    const Img* to[] = {&flow[k], &g[k][0], &g[k][1]};
-    for (int i = 0; i < 3; ++i) a.level_at[i] = half_at(to[i]->at);
     a.level_pitch[0] = half_at(flow[k].pitch), a.level_pitch[1] = half_at(mask[k].pitch);
-    binds.emplace_back(level[k]), binds.emplace_back(level[k]), binds.push_back(Bind::part(level[k], mask[k].at));
+    for (const Img* to : {&flow[k], &mask[k]}) binds.push_back(Bind::part(level[k], to->at));
+    if (mode == "last")
+      for (const Img& to : g[k]) binds.push_back(Bind::part(level[k], to.at));
   }
   p.push_back(
       vk.launch(Kernel("plain_" + mode + (in.buf.address ? "_pointers" : ""),

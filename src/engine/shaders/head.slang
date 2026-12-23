@@ -55,7 +55,13 @@ uint codes(half4 v) {
 #ifdef IMAGE_STEM
 groupshared half4 seen[SIDE * SIDE][2];  // rows of two pixels: luma of both frames for the left one, for the right one
 #else
+#ifdef NO_FP16  // group memory has no room for fp32
+groupshared uint2 part[SIDE * SIDE][9];
+#define PART(at, j) unpack4(part[at][j])
+#else
 groupshared half4 part[SIDE * SIDE][9];  // right, below, diagonal: 12 channels each
+#define PART(at, j) part[at][j]
+#endif
 #endif
 
 float4 flow_at(float2 u) {
@@ -127,11 +133,17 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV
     }
   }
   UNROLL for (int n = 0; n < 3; ++n)
-    UNROLL for (int j = 0; j < 3; ++j) part[at][n * 3 + j] = half4(s[n + 1][j]);
+    UNROLL for (int j = 0; j < 3; ++j) {
+#ifdef NO_FP16
+      part[at][n * 3 + j] = uint2(bits(s[n + 1][j].xy), bits(s[n + 1][j].zw));
+#else
+      part[at][n * 3 + j] = half4(s[n + 1][j]);
+#endif
+    }
   GroupMemoryBarrierWithGroupSync();
   if (l.x == 0 || l.y == 0 || !own) return;
   half4 v[3];
-  UNROLL for (int j = 0; j < 3; ++j) v[j] = half4(lrelu(s[0][j] + Sum4(part[at - 1][j]) + Sum4(part[at - SIDE][3 + j]) + Sum4(part[at - SIDE - 1][6 + j]) + BIAS_AT(j)));
+  UNROLL for (int j = 0; j < 3; ++j) v[j] = half4(lrelu(s[0][j] + Sum4(PART(at - 1, j)) + Sum4(PART(at - SIDE, 3 + j)) + Sum4(PART(at - SIDE - 1, 6 + j)) + BIAS_AT(j)));
 #endif
 #ifdef CONV_MAP
   const int out = ((c.y & 1) * 2 + (c.x & 1)) * a.plane + a.base + (c.y >> 1) * a.opitch + (c.x >> 1);

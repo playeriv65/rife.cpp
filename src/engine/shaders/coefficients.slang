@@ -11,11 +11,12 @@ BIND(1) Map x1;
 BIND(2) Map x2;
 // The memory of the image, whose rows are texels side by side: four of them in one or two pieces
 #if PLANES == 1
-typedef uint2 Piece;
+PICTURE(3, uint2, float, "r32f", o);
+#elif PLANES == 2
+PICTURE(3, uint4, float2, "rg32f", o);
 #else
-typedef uint4 Piece;
+PICTURE(3, uint4, float4, "rgba16f", o);
 #endif
-BIND(3) RWStructuredBuffer<Piece> o;
 
 static const int LANES = 128;
 static const int CW = 7, CH = 32;  // output of a group: columns of eight pixels, rows
@@ -112,8 +113,18 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
       const int2 to = corner + int2(i % CW * 8 + 4 * k, i / CW);
       if (to.x >= a.w || to.y >= a.h) continue;
       const half4 x = made[0][j][k];
+#ifdef WEB
+      UNROLL for (int q = 0; q < 4; ++q) {
 #if PLANES == 1
-      o[to.y * a.pitch + to.x / 4] = uint2(bit_cast<uint>(x.xy), bit_cast<uint>(x.zw));
+        o.Store(uint2(to + int2(q, 0)), float(x[q]));
+#elif PLANES == 2
+        o.Store(uint2(to + int2(q, 0)), float2(x[q], made[1][j][k][q]));
+#else
+        o.Store(uint2(to + int2(q, 0)), float4(x[q], made[1][j][k][q], made[2][j][k][q], 0));
+#endif
+      }
+#elif PLANES == 1
+      o[to.y * a.pitch + to.x / 4] = uint2(bits(x.xy), bits(x.zw));
 #elif PLANES == 2
       const half4 y = made[1][j][k];
       o[to.y * a.pitch + to.x / 4] = pack8(half4(x.x, y.x, x.y, y.y), half4(x.z, y.z, x.w, y.w));

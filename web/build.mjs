@@ -1,0 +1,78 @@
+// Builds dist/: the kernels of src/engine/shaders as WGSL, the plan of the network (src/engine/webgpu) as WebAssembly, and the TypeScript of src/.
+// Needs in the environment or in ../.env: RIFE_SLANGC (Slang, the version of cmake/shaders.cmake), RIFE_VULKAN_HEADERS (its include directory), RIFE_EMCC (em++).
+import { execFile, execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+const web = import.meta.dirname;
+const root = join(web, '..');
+const shaders = join(root, 'src/engine/shaders');
+const dist = join(web, 'dist');
+if (existsSync(join(root, '.env'))) process.loadEnvFile(join(root, '.env'));
+const tool = (name) => process.env[name] ?? `${name} is not set`;
+const run = promisify(execFile);
+
+// The kernels that the plan can ask for: those without matrix units, for 8 bits per sample
+const WANTED = /^(input_n\d|reduce_\w+|pyramid_\w+|coefficients_\d|correct|motion|output|plain_[a-z]+|enc0_conv_\w+|b4_(head|stem)_conv_\w+)$/;
+
+function kinds(wgsl) {
+  const found = {};
+  for (const [, at, space, type] of wgsl.matchAll(/@binding\((\d+)\) @group\(0\) var(?:<([^>]+)>)? \w+ : ([^;]+);/g))
+    found[at] = space?.replace('storage, ', '') ?? type;
+  return found;
+}
+
+async function kernel(name, file, defines) {
+  const { stdout } = await run(
+    tool('RIFE_SLANGC'),
+    [join(shaders, `${file}.slang`), '-target', 'wgsl', '-entry', 'main', '-stage', 'compute', '-I', shaders, '-Wno-41012', ...[...defines, 'WEB'].map((d) => `-D${d}`)],
+    { maxBuffer: 1 << 26 },
+  );
+  const sizes = new Set();
+  const code = stdout
+    .replace(/(?:i32\()?\b77000(\d)\b\)?/g, (_, id) => (sizes.add(id), `SIZE_${id}`)) // GROUP_CONSTANT in common.slang
+    .replace(/\n\s*\n/g, '\n')
+    .replace(/^ +/gm, '');
+  const wgsl = code.replace(/^(enable [^\n]*\n)?/, (first) => first + [...sizes].map((id) => `@id(${id}) override SIZE_${id} : i32;\n`).join(''));
+  const constants = [...wgsl.matchAll(/@id\((\d+)\) override/g)].map((m) => Number(m[1]));
+  return [name, { wgsl, constants, bindings: kinds(wgsl) }];
+}
+
+async function kernels() {
+  const lines = readFileSync(join(shaders, 'kernels.txt'), 'utf8')
+    .split('\n')
+    .map((l) => l.replace(/#.*/, '').trim().split(/\s+/))
+    .filter(([name, file]) => file && WANTED.test(name) && !name.endsWith('_pointers'))
+    .flatMap(([name, file, ...defines]) => [
+      [name, file, defines],
+      [`${name}_fp32_only`, file, [...defines, 'NO_FP16']],
+    ]);
+  const made = [];
+  const next = async () => {
+    while (lines.length) made.push(await kernel(...lines.shift()));
+  };
+  await Promise.all(Array.from({ length: Math.min(8, availableParallelism()) }, next));
+  made.sort();
+  writeFileSync(join(dist, 'kernels.js'), `export const kernels = ${JSON.stringify(Object.fromEntries(made))};\n`);
+}
+
+function plan() {
+  const engine = join(root, 'src/engine');
+  const sources = ['webgpu/plan.cpp', 'vulkan/network.cpp', 'vulkan/weights.cpp', '../core/model.cpp', '../core/compare.cpp'].map((f) => join(engine, f));
+  execFileSync(
+    tool('RIFE_EMCC'),
+    [
+      ...sources, '-std=c++17', '-Oz', '-flto', '-fwasm-exceptions', '-DVK_USE_64_BIT_PTR_DEFINES=1', '-Wno-int-to-pointer-cast',
+      `-I${join(root, 'include')}`, `-I${tool('RIFE_VULKAN_HEADERS')}`, '--no-entry', '-sSTANDALONE_WASM', '-sALLOW_MEMORY_GROWTH', '-sERROR_ON_UNDEFINED_SYMBOLS=0',
+      '-sMALLOC=emmalloc', '-sWASM_LEGACY_EXCEPTIONS=0', '-o', join(dist, 'plan.wasm'),
+    ],
+    { stdio: 'inherit' },
+  );
+}
+
+rmSync(dist, { recursive: true, force: true });
+mkdirSync(dist);
+await Promise.all([kernels(), Promise.resolve().then(plan)]);
+execFileSync(process.execPath, [join(web, 'node_modules/typescript/bin/tsc'), '-p', web], { stdio: 'inherit' });

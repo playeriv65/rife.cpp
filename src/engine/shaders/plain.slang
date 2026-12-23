@@ -5,8 +5,11 @@
 //   LRELU, RES  3x3, bias, leaky ReLU, residual      LAST  the 16 values of a level pixel in two tiles      FLOW  only flow and mask, one tile
 //   CELL  flow and mask from a plain 3x3 convolution, on the grid of the map
 //   FEATURES  the Encoder's output, 4 channels: 3x3 (taps = 9), or transposed 4x4 stride 2, a tile for each of the four pixels of a cell from its 2 x 2 taps
+#ifdef WEB
+#define CONSTANT_FILTER  // no loops for the driver to unroll: NVIDIA's gets the sums of arrays in nested loops wrong
+#endif
 #include "common.slang"
-ARGS(ConvArgs, 5);
+ARGS(ConvArgs, 7);
 #define LRELU 0
 #define RES 1
 #define LAST 2
@@ -29,10 +32,17 @@ GROUP_CONSTANT(1, GROUP, 128);                // TILES * PARTS * OUTS
 BIND(0) StructuredBuffer<uint4> x;
 BIND(1) StructuredBuffer<uint4> f;  // [CO output channels][tap][chunk][4 input channels][4 output channels][input channel][output channel] fp16
 BIND(2) StructuredBuffer<float4> b;
+#if MODE < LAST
 BIND(3) RWStructuredBuffer<uint4> o;
-#if MODE >= LAST
-BIND(4) RWStructuredBuffer<half4> level;  // the memory of the images: flow and features
-BIND(5) RWStructuredBuffer<half> mask_map;
+#else
+PICTURE(3, half4, float4, "rgba16f", flow);  // FEATURES: the Encoder's output
+#endif
+#if MODE >= LAST && MODE != FEATURES
+PICTURE(4, half, float, "r32f", mask_map);
+#endif
+#if MODE == LAST
+PICTURE(5, half4, float4, "rgba16f", g0);
+PICTURE(6, half4, float4, "rgba16f", g1);
 #endif
 static const int P = 4, G = CO / 4;
 // Its length comes from outside and is not computed here from the others: Adreno's driver 114a4db556 then reserves too little, and the sums of the lanes mix
@@ -81,22 +91,22 @@ void store(int px, int py, int tile, float4 v[2]) {
 #else
   const int g = tile;
 #endif
-  const int y4 = 4 * py + 2 * (g >> 3) + (g >> 1 & 1), x4 = 4 * px + 2 * (g >> 2 & 1) + (g & 1), q = y4 * (a.level_pitch.x >> 2) + x4;
-  if (MODE == LAST && (tile & 1) != 0) {
-    level[(a.level_at.y >> 2) + q] = half4(v[0]);
-    level[(a.level_at.z >> 2) + q] = half4(v[1]);
-  } else {
-    level[(a.level_at.x >> 2) + q] = half4(v[0]);
-    mask_map[y4 * a.level_pitch.y + x4] = half(v[1].x);
+  const int2 to = int2(4 * px + 2 * (g >> 2 & 1) + (g & 1), 4 * py + 2 * (g >> 3) + (g >> 1 & 1));
+#if MODE == LAST
+  if ((tile & 1) != 0) {
+    PUT(g0, to, a.level_pitch.x >> 2, half4(v[0]));
+    PUT(g1, to, a.level_pitch.x >> 2, half4(v[1]));
+    return;
   }
+#endif
+  PUT(flow, to, a.level_pitch.x >> 2, half4(v[0]));
+  PUT(mask_map, to, a.level_pitch.y, half(v[1].x));
 #elif MODE == CELL
-  level[(a.level_at.x >> 2) + py * (a.level_pitch.x >> 2) + px] = half4(v[0]);
-  mask_map[py * a.level_pitch.y + px] = half(v[1].x);
+  PUT(flow, int2(px, py), a.level_pitch.x >> 2, half4(v[0]));
+  PUT(mask_map, int2(px, py), a.level_pitch.y, half(v[1].x));
 #elif MODE == FEATURES
-  if (WHOLE)
-    level[py * (a.level_pitch.x >> 2) + px] = half4(v[0]);
-  else
-    level[(2 * py + (tile >> 1)) * (a.level_pitch.x >> 2) + 2 * px + (tile & 1)] = half4(v[0]);
+  const int2 to = WHOLE ? int2(px, py) : int2(2 * px + (tile & 1), 2 * py + (tile >> 1));
+  PUT(flow, to, a.level_pitch.x >> 2, half4(v[0]));
 #else
 #if MODE == RES
   const uint4 r = X_AT(a.base + py * a.pitch + px + tile * a.cs);

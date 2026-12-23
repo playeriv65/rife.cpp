@@ -1,0 +1,17 @@
+{
+  "name": "rife-web",
+  "version": "0.1.0",
+  "description": "RIFE frame interpolation in the browser on WebGPU",
+  "license": "Apache-2.0",
+  "type": "module",
+  "private": true,
+  "exports": "./dist/rife.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests"
+  },
+  "devDependencies": {
+    "@webgpu/types": "^0.1.66",
+    "typescript": "^5.9.3"
+  }
+}
