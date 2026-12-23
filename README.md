@@ -51,8 +51,8 @@ On a Snapdragon 8 Elite Gen 5 the GPU samples pictures and the NPU computes the 
 
 | | without new frames | with |
 |---|---:|---:|
-| 1080p, `high` | 0.5 W | 2.1 W |
-| 4K | 0.7 W | 2.3 W |
+| 1080p, `high` | 0.6 W | 2.1 W |
+| 4K, `high` | 0.6 W | 2.3 W |
 
 Frames go from the video decoder to the screen without a copy through the CPU. Other phones run on the GPU alone. [docs/android.md](docs/android.md)
 

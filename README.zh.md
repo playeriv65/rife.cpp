@@ -49,8 +49,8 @@ Windows 有免安装的文件夹和安装包，Linux 使用系统里的 mpv：[d
 
 | | 不补帧 | 补帧 |
 |---|---:|---:|
-| 1080p，`high` | 0.5 W | 2.1 W |
-| 4K | 0.7 W | 2.3 W |
+| 1080p，`high` | 0.6 W | 2.1 W |
+| 4K，`high` | 0.6 W | 2.3 W |
 
 画面从视频解码器直接到屏幕，不经过 CPU 拷贝。其他手机只用 GPU。[docs/android.md](docs/android.md)
 
