@@ -172,6 +172,27 @@ Quadro RTX 6000 3.58 / 4.36 -> 1.08 / 1.52 (0.88 / 1.42).
   for the sums of others. Small kernels in CUDA on the same card end at 10. Reading the filter of the next layer ahead saves 2.5% of a frame, which is not in.
 - **GPUs that have no fp16 arithmetic** (GeForce GTX 10 and older) are refused. Half-size values in memory and fp32 in the registers would run there; the arithmetic in the kernels has one type for both today.
 
+## Two other methods beside the network
+
+RIFE Kit shows the same new frames made by the network on the left and by another method on the right, while the film plays. `RIFE_OPPONENTS` builds them, `rife_interpolate_beside` runs them
+(`opponents.cpp`, `shaders/opponents`). They read the pictures, the pyramid and the B-spline coefficients that the engine has anyway, and only the wanted part and 128 pixels around it are computed.
+
+- **DIS**: optical flow of [Kroeger et al. 2016](https://arxiv.org/abs/1603.03590) in both directions with the patches of OpenCV's preset "medium" (8 x 8, one every 3 pixels, finest at half size), followed back
+  from the pixel of the new frame, blended by how well both flows agree. OpenCV walks through the patches, each takes the vector of the one before; here all patches take a step at once and look at neighbours
+  4, 2 and 1 patches away. Three long steps of the descent instead of twice 12 short ones. The variational refinement runs in tiles of 40 x 40 pixels with 4 around them, inside a group's memory, 3 x 3
+  sweeps instead of 5 x 5.
+- **MEMC**: motion compensation in blocks of 8 x 8 as papers and patents about TV chips describe it; the kernels name them. Every vector is tried at 1 / 8 of the size, then a recursive search at 1 / 4 and
+  1 / 2 whose blocks take their steps at once; covered blocks get the background; overlapping blocks, median against mistakes. No TV maker's product.
+
+LPIPS (AlexNet), lower is better, beside the same methods on the processor (DIS: OpenCV; MEMC: our own program), which need 550 to 700 ms per new frame at 1080p:
+
+@LPIPS@
+Time between two frames of a 24 fps film at 1080p, for two new frames at 60 fps, right half, 1000 intervals (`bench --beside`), ms:
+
+@TIMES@
+Counted, for DIS / MEMC: 30 / 25 MB through memory and 2.0 / 1.5 GFLOP with 75 / 150 M samples, so 4 / 2% of the bandwidth and 10 / 6% of the arithmetic of the Quadro. What limits them is waiting: samples and
+group memory inside a kernel, and the many short launches one after the other at the coarse sizes, a quarter of the time of DIS.
+
 ## How small layers fill a large GPU
 
 A wave loads for a step, waits, and multiplies. Blocks 0 to 3 have 60 to 4000 tiles where an A40 has room for 2688 waves, so most of the card waits with them. Three things make the work of

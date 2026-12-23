@@ -114,7 +114,7 @@ RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_f
 #ifdef RIFE_OPPONENTS
 // Only in the library of RIFE Kit, for its picture in two halves: an area of the new frame comes from another method, made on the GPU at the same time
 typedef enum rife_method {
-  RIFE_DIS = 1,   // optical flow of Kroeger et al. 2016 with the settings of OpenCV's preset "medium", in both directions
+  RIFE_DIS = 1,   // optical flow of Kroeger et al. 2016 with the patches of OpenCV's preset "medium", in both directions
   RIFE_MEMC = 2,  // motion compensation in blocks, from published papers about TV chips
 } rife_method;
 typedef struct rife_area {

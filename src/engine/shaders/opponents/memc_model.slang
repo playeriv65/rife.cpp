@@ -6,6 +6,7 @@ ARGS(MemcArgs, 2);
 BIND(0) StructuredBuffer<uint> field;
 BIND(1) RWStructuredBuffer<float4> model;
 #include "vectors.slang"
+#include "blocks.slang"
 
 static const int LANES = 128, BINS = 1056;
 groupshared uint count[2][BINS];
@@ -15,11 +16,11 @@ groupshared float4 fit;
 [shader("compute")]
 [numthreads(LANES, 1, 1)]
 void main(uint index : SV_GroupIndex) {
-  const int across = (a.columns + 1) / 2, blocks = across * ((a.rows + 1) / 2);
+  const int across = (a.end.x - a.begin.x + 1) / 2, blocks = across * ((a.end.y - a.begin.y + 1) / 2);
   [loop] for (int i = int(index); i < BINS; i += LANES) count[0][i] = count[1][i] = 0;
   GroupMemoryBarrierWithGroupSync();
   [loop] for (int i = int(index); i < blocks; i += LANES) {
-    const int2 v = int2(vector(field[i / across * 2 * a.columns + i % across * 2]) * 4.0) + BINS / 2;
+    const int2 v = int2(vector(field[number(a.begin + 2 * int2(i % across, i / across))]) * 4.0) + BINS / 2;
     InterlockedAdd(count[0][v.x], 1);
     InterlockedAdd(count[1][v.y], 1);
   }
@@ -41,8 +42,8 @@ void main(uint index : SV_GroupIndex) {
   [loop] for (int k = 0; k < 4; ++k) {
     float2 s[5] = {float2(0), float2(0), float2(0), float2(0), float2(0)};
     [loop] for (int i = int(index); i < blocks; i += LANES) {
-      const int2 b = 2 * int2(i % across, i / across);
-      const float2 v = vector(field[b.y * a.columns + b.x]), c = float2(b) - 0.5 * float2(a.columns, a.rows);
+      const int2 b = a.begin + 2 * int2(i % across, i / across);
+      const float2 v = vector(field[number(b)]), c = float2(b) - 0.5 * float2(a.columns, a.rows);
       const float2 counts = select(abs(v - fit.xy - fit.zw * c) <= 8.0 / float(k + 1) + 2.0, float2(1), float2(0));
       s[0] += counts;
       s[1] += counts * c;

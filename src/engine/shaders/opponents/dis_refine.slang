@@ -23,7 +23,7 @@ float2 pair(uint v) { return float2(bit_cast<half2>(v)); }
 [shader("compute")]
 [numthreads(LANES, 1, 1)]
 void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
-  const int2 corner = int2(group.xy) * CORE - BORDER, size = int2(a.w, a.h);
+  const int2 corner = int2(group.xy) * CORE + a.begin - BORDER, size = int2(a.w, a.h);
   UNROLL for (int j = 0; j < OWN; ++j) {
     const int i = int(index) + j * LANES;
     const int2 p = clamp(corner + int2(i % T, i / T), int2(0), size - 1);
@@ -111,6 +111,6 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   UNROLL for (int j = 0; j < OWN; ++j) {
     const int i = int(index) + j * LANES;
     const int2 q = int2(i % T, i / T), p = corner + q;
-    if (all(q >= BORDER) && all(q < T - BORDER) && all(p < size)) flow[p.y * a.pitch + p.x] = bit_cast<uint>(half2(pair(start[i]) + pair(change[i])));
+    if (all(q >= BORDER) && all(q < T - BORDER) && all(p < a.end)) flow[p.y * a.pitch + p.x] = bit_cast<uint>(half2(pair(start[i]) + pair(change[i])));
   }
 }

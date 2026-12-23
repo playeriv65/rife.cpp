@@ -4,6 +4,7 @@
 ARGS(MemcArgs, 1);
 BIND(0) RWStructuredBuffer<uint> field;
 #include "vectors.slang"
+#include "blocks.slang"
 
 static const int LANES = 128, R = 16, S = 2 * R + 1;
 groupshared uint count[S * S];
@@ -12,12 +13,12 @@ groupshared uint most[3];  // how often, and which
 [shader("compute")]
 [numthreads(LANES, 1, 1)]
 void main(uint index : SV_GroupIndex) {
-  const int blocks = a.coarse_rows * a.coarse_columns;
+  const int across = a.end.x - a.begin.x, blocks = across * (a.end.y - a.begin.y);
   [loop] for (int i = int(index); i < S * S; i += LANES) count[i] = 0;
   if (index < 3) most[index] = 0;
   GroupMemoryBarrierWithGroupSync();
   [loop] for (int i = int(index); i < blocks; i += LANES) {
-    const int2 v = int2(vector(field[i])) / 8 + R;
+    const int2 v = int2(vector(field[number(a.begin + int2(i % across, i / across))])) / 8 + R;
     InterlockedAdd(count[v.y * S + v.x], 1);
   }
   GroupMemoryBarrierWithGroupSync();
@@ -28,5 +29,5 @@ void main(uint index : SV_GroupIndex) {
   }
   if (index >= 3) return;
   const int i = int(most[index] & 2047);
-  field[blocks + int(index)] = packed(float2(int2(i % S, i / S) - R) * 8.0);
+  field[a.rows * a.columns + int(index)] = packed(float2(int2(i % S, i / S) - R) * 8.0);
 }

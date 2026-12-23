@@ -15,6 +15,7 @@ BIND(3) StructuredBuffer<uint> before;  // the last step; FINE 0, step 0: the fi
 BIND(4) StructuredBuffer<uint> other;   // FINE 0: the last step of the other direction
 BIND(5) RWStructuredBuffer<uint> field;
 #include "vectors.slang"
+#include "blocks.slang"
 #include "window.slang"
 
 static const int W = 8, H = 6, SIDE = 4, N = 8, SCALE = FINE ? 2 : 4, FOURS = (N * SIDE + W - SIDE) / 4, ROWS = N * SIDE + H - SIDE;
@@ -59,15 +60,23 @@ void consider(inout Search s, float2 v) {
   if (cost < s.least) s.least = cost, s.best = v;
 }
 
-int number(int2 block, int2 grid) {
-  const int2 c = clamp(block, int2(0), grid - 1);
+// The nearest block that was computed in a field whose blocks have another size
+int elsewhere(int2 block, int2 begin, int2 end, int2 grid) {
+  const int2 c = clamp(block, begin, min(end, grid) - 1);
   return c.y * grid.x + c.x;
 }
+int in_coarse(int2 block) {
+  static const int PER = FINE ? 2 : 4;  // blocks of this field per block of the coarse one, which has 16 or 64 pixels of the frame
+  return elsewhere(block, a.begin / PER, (a.end + PER - 1) / PER, int2(a.coarse_columns, a.coarse_rows));
+}
+#if !FINE
+int in_fine(int2 block) { return elsewhere(block, 2 * a.begin, 2 * a.end, (int2(a.w, a.h) + B - 1) / B); }
+#endif
 
 [shader("compute")]
 [numthreads(N * N, 1, 1)]
 void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
-  const int2 corner = int2(group.xy) * (N * SIDE) - int2(W - SIDE, H - SIDE) / 2;
+  const int2 corner = (int2(group.xy) * N + a.begin) * SIDE - int2(W - SIDE, H - SIDE) / 2;
   [loop] for (int i = int(index); i < ROWS / 2 * FOURS; i += N * N) {
     const int2 q = int2(i % FOURS, i / FOURS);
     const half4 l = four(I0, corner + int2(4 * q.x, 2 * q.y)), r = four(I0, corner + int2(4 * q.x + 2, 2 * q.y));
@@ -76,8 +85,8 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
     pixels[(2 * q.y + 1) * FOURS + q.x] = v.x | v.y << 8 | v.z << 16 | v.w << 24;
   }
   GroupMemoryBarrierWithGroupSync();
-  const int2 n = int2(int(index) % N, int(index) / N), me = int2(group.xy) * N + n, grid = int2(a.columns, a.rows), below = int2(a.coarse_columns, a.coarse_rows);
-  if (any(me >= grid)) return;
+  const int2 n = int2(int(index) % N, int(index) / N), me = int2(group.xy) * N + n + a.begin;
+  if (beyond(me)) return;
   Search s;
   s.at = n.y * SIDE * FOURS + n.x * SIDE / 4;
   s.place = float2(corner + n * SIDE);
@@ -86,13 +95,13 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   // Blocks of this field per block of the coarse one, which has 64 or 16 pixels of the frame
   static const int PER = FINE ? 2 : 4;
   UNROLL for (int i = 0; i < 4; ++i)
-    s.near[i] = vector(a.round > 0 ? before[number(me + AROUND[i], grid)] : coarse[number((me + AROUND[i]) / PER, below)]);
+    s.near[i] = vector(a.round > 0 ? before[nearest(me + AROUND[i])] : coarse[in_coarse((me + AROUND[i]) / PER)]);
   if (a.round > 0) {
-    consider(s, vector(before[number(me, grid)]));
+    consider(s, vector(before[number(me)]));
     [loop] for (int i = 0; i < 4; ++i) consider(s, s.near[i]);
   }
 #if FINE
-  if (a.round == 0) [loop] for (int i = 0; i < 9; ++i) consider(s, vector(coarse[number(me / PER + int2(i % 3, i / 3) - 1, below)]));
+  if (a.round == 0) [loop] for (int i = 0; i < 9; ++i) consider(s, vector(coarse[in_coarse(me / PER + int2(i % 3, i / 3) - 1)]));
   static const float STEPS[4] = {1, 1, 0.5, 0.25};
   [loop] for (int k = a.round > 0 ? 2 : 0; k < 4; ++k) {
     const float2 from = s.best;
@@ -102,18 +111,18 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   if (a.round > 0) {
     static const int2 FAR[4] = {int2(-4, -1), int2(4, 1), int2(-1, -4), int2(1, 4)};
     static const int2 CROSS[4] = {int2(0, 0), int2(0, 1), int2(1, 0), int2(4, 2)};
-    [loop] for (int i = 0; i < 4; ++i) consider(s, vector(before[number(me + FAR[i], grid)]));
-    [loop] for (int i = 0; i < 4; ++i) consider(s, -vector(other[number(me + CROSS[i], grid)]));
+    [loop] for (int i = 0; i < 4; ++i) consider(s, vector(before[nearest(me + FAR[i])]));
+    [loop] for (int i = 0; i < 4; ++i) consider(s, -vector(other[nearest(me + CROSS[i])]));
   } else {
     // What the block did between the two frames before
-    if (a.before) [loop] for (int i = 0; i < 4; ++i) consider(s, -vector(before[number(2 * me + 1 + 2 * AROUND[i], (int2(a.w, a.h) + B - 1) / B)]));
-    [loop] for (int i = 0; i < 4; ++i) consider(s, vector(coarse[number(int2(floor((float2(me) + 0.5 + 3.0 * float2(AROUND[i])) / float(PER))), below)]));
-    consider(s, vector(coarse[number(me / PER, below)]));
-    [loop] for (int i = 0; i < 3; ++i) consider(s, vector(coarse[below.x * below.y + i]));
+    if (a.before) [loop] for (int i = 0; i < 4; ++i) consider(s, -vector(before[in_fine(2 * me + 1 + 2 * AROUND[i])]));
+    [loop] for (int i = 0; i < 4; ++i) consider(s, vector(coarse[in_coarse(int2(floor((float2(me) + 0.5 + 3.0 * float2(AROUND[i])) / float(PER))))]));
+    consider(s, vector(coarse[in_coarse(me / PER)]));
+    [loop] for (int i = 0; i < 3; ++i) consider(s, vector(coarse[a.coarse_columns * a.coarse_rows + i]));
     consider(s, float2(0));
   }
   const float2 from = s.best;
-  uint random = uint(number(me, grid)) * 2654435761u + uint(a.round) * 40503u + 12345u;
+  uint random = uint(number(me)) * 2654435761u + uint(a.round) * 40503u + 12345u;
   [loop] for (int i = 0; i < 3; ++i) {
     random = random * 1664525u + 1013904223u;
     const uint r = random >> 12;
@@ -121,5 +130,5 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
     consider(s, from + 2.0 * float2(int(r % uint(wide)) - most, int(r / 64 % uint(wide)) - most));
   }
 #endif
-  field[number(me, grid)] = packed(s.best);
+  field[number(me)] = packed(s.best);
 }

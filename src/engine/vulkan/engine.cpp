@@ -14,6 +14,7 @@
 #include <numeric>
 #include <set>
 #include <thread>
+#include <tuple>
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -112,6 +113,7 @@ struct Engine::State {
   struct Motion {                        // the last one that they have found
     rife_method method = {};
     uint64_t a = kNone, b = kNone;
+    rife_area area = {};
   } motion;
   uint64_t ready[Frames::kSlots] = {kNone, kNone, kNone};  // the frames that they have prepared
 #endif
@@ -534,9 +536,12 @@ void Engine::State::compute_beside(Recording& work, const int slots[2], const ri
     ready[slot] = held[slot];
   }
   const bool full_range = a.full_range != 0;
-  if (motion.method != beside.method || motion.a != a.id || motion.b != b.id) {
-    for (const Launch& l : opponents->motion(beside.method, slots[0], slots[1], full_range, motion.method == beside.method && motion.b == a.id)) work.add(l);
-    motion = {beside.method, a.id, b.id};
+  const rife_area &area = beside.area, &known = motion.area;
+  const bool same =
+      motion.method == beside.method && std::tie(area.x, area.y, area.width, area.height) == std::tie(known.x, known.y, known.width, known.height);
+  if (!same || motion.a != a.id || motion.b != b.id) {
+    for (const Launch& l : opponents->motion(beside.method, slots[0], slots[1], full_range, same && motion.b == a.id, area)) work.add(l);
+    motion = {beside.method, a.id, b.id, area};
   }
   for (const Launch& l : opponents->output(beside.method, slots[0], slots[1], t, full_range, a.chroma_location, beside.area)) work.add(l);
 }

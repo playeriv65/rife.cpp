@@ -30,6 +30,7 @@ template <class T, int N>
 struct alignas(sizeof(T) * N) Vec {
   T v[N];
   T& operator[](int i) { return v[i]; }
+  const T& operator[](int i) const { return v[i]; }
 };
 typedef Vec<int, 4> int4;
 typedef Vec<int, 2> int2;

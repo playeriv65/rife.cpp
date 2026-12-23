@@ -18,9 +18,10 @@ class Opponents {
   Program prepare(int slot) {
     return part("prepare " + std::to_string(slot), [&](Program& p) { smaller(p, slot); });
   }
-  // The motion between the frames in the slots i and j. follows: the last call was for the two frames before, of which the second is i
-  Program motion(rife_method method, int i, int j, bool full_range, bool follows);
-  // An area of the output at time t, from the last motion
+  // The motion between the frames in the slots i and j, in an area and around it. follows: the last call was for the same area in the two frames before, of
+  // which the second is i
+  Program motion(rife_method method, int i, int j, bool full_range, bool follows, const rife_area& area);
+  // The area of the output at time t, from the last motion
   Program output(rife_method method, int i, int j, float t, bool full_range, int chroma_location, const rife_area& area);
 
  private:
@@ -41,9 +42,19 @@ class Opponents {
   template <class F>
   void both(Program& p, int i, int j, F make);
   void smaller(Program& p, int slot);
-  void dis(Program& p, int i, int j, bool full_range);
-  void memc(Program& p, int i, int j, bool full_range, bool follows);
-  void between(Program& p, int i, int j, bool full_range);
+  struct Part {  // of a map, from its pixel or block `begin` to that before `end`
+    kernel_arguments::int2 begin, end;
+    uint32_t across(int size) const { return static_cast<uint32_t>(::tiles(end[0] - begin[0], size)); }
+    uint32_t down(int size) const { return static_cast<uint32_t>(::tiles(end[1] - begin[1], size)); }
+  };
+  struct LevelParts {
+    Part patches, dense, flow;
+  };
+  Part around(const rife_area& area, int pixels, int step) const;
+  std::vector<LevelParts> parts_of_levels(const rife_area& area) const;
+  void dis(Program& p, int i, int j, bool full_range, const rife_area& area);
+  void memc(Program& p, int i, int j, bool full_range, bool follows, const rife_area& area);
+  void between(Program& p, int i, int j, bool full_range, const rife_area& area);
   void write(Program& p, rife_method method, int i, int j, int chroma_location, const rife_area& area);
 
   Vulkan& vk_;

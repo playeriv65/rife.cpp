@@ -8,12 +8,13 @@ BIND(1) StructuredBuffer<uint> covered;
 BIND(2) StructuredBuffer<float4> model;
 BIND(3) RWStructuredBuffer<uint> to;
 #include "vectors.slang"
+#include "blocks.slang"
 
-bool is_covered(int2 b) { return all(b >= 0) && b.x < a.columns && b.y < a.rows && covered[b.y * a.columns + b.x] > 0; }
+bool is_covered(int2 b) { return !beyond(b) && covered[number(b)] > 0; }
 
 // Whether it stays covered: single ones are mistakes
 bool counts(int2 b) {
-  const uint c = covered[b.y * a.columns + b.x];
+  const uint c = covered[number(b)];
   if (c != 1) return c == 2;
   int n = 0;
   UNROLL for (int i = 0; i < 9; ++i)
@@ -24,9 +25,9 @@ bool counts(int2 b) {
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
-  const int2 me = int2(id.xy);
-  if (me.x >= a.columns || me.y >= a.rows) return;
-  const int at = me.y * a.columns + me.x;
+  const int2 me = int2(id.xy) + a.begin;
+  if (beyond(me)) return;
+  const int at = number(me);
   float2 v = vector(field[at]);
   bool hidden = counts(me);
   if (hidden && covered[at] == 1) {
@@ -37,9 +38,9 @@ void main(uint3 id : SV_DispatchThreadID) {
       if (i == 4) continue;
       [loop] for (int s = 1; s <= REACH; ++s) {
         const int2 b = me + s * (int2(i % 3, i / 3) - 1);
-        if (any(b < 0) || b.x >= a.columns || b.y >= a.rows) break;
+        if (beyond(b)) break;
         if (counts(b)) continue;
-        c[n++] = vector(field[b.y * a.columns + b.x]);
+        c[n++] = vector(field[number(b)]);
         break;
       }
     }

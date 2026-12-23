@@ -51,7 +51,7 @@ float3 measured(Patch p, float2 u) {
 [shader("compute")]
 [numthreads(N * N, 1, 1)]
 void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
-  const int2 corner = int2(group.xy) * (N * STRIDE), size = int2(a.w, a.h);
+  const int2 corner = (int2(group.xy) * N + a.begin) * STRIDE;
   [loop] for (int i = int(index); i < G * G / 4; i += N * N) {
     const int2 q = 2 * int2(i % (G / 2), i / (G / 2));
     const half4 v = four(I0, corner + q - 1);
@@ -67,8 +67,8 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
     pixels[i] = uint2(bit_cast<uint>(h.xy), bit_cast<uint>(h.zw));
   }
   GroupMemoryBarrierWithGroupSync();
-  const int2 n = int2(int(index) % N, int(index) / N), me = int2(group.xy) * N + n;
-  if (me.x >= a.columns || me.y >= a.rows) return;
+  const int2 n = int2(int(index) % N, int(index) / N), me = int2(group.xy) * N + n + a.begin;
+  if (any(me >= a.end)) return;
   Patch p = {(n.y * T + n.x) * STRIDE, float2(me * STRIDE), float2(0)};
   float3 squares = 0;
   UNROLL for (int y = 0; y < P; ++y) UNROLL for (int x = 0; x < P; ++x) {
@@ -84,7 +84,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
     static const int2 AROUND[4] = {int2(-1, 0), int2(1, 0), int2(0, -1), int2(0, 1)};
     [loop] for (int i = 0; i < 4; ++i) {
       const int2 o = me + a.reach * AROUND[i];
-      if (any(o < 0) || o.x >= a.columns || o.y >= a.rows) continue;
+      if (any(o < a.begin) || any(o >= a.end)) continue;
       const float2 u = from[o.y * a.columns + o.x];
       const float s = measured(p, u).x;
       if (s < least) best = u, least = s;

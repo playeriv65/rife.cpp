@@ -6,6 +6,7 @@ struct HalfArgs {
   int h, w, pitch;         // of the result; fp16 values per row
 };
 struct DisArgs {
+  int2 begin, end;         // what is computed, in the units of a kernel: patches or pixels. The rest is of other frames, so nobody reads it
   float2 range;
   int h, w;                // of the level
   int rows, columns;       // patches
@@ -16,10 +17,11 @@ struct DisArgs {
   float stride;
 };
 struct MemcArgs {
+  int2 begin, end;         // blocks of the field that are computed, the first ones a multiple of 8
   float2 range;
   float t;
   int h, w;                // of the frame
-  int rows, columns;       // blocks of the field
+  int rows, columns;       // blocks of the whole field
   int coarse_rows, coarse_columns;  // of the field before
   int round;               // of the search
   int before;              // whether there is a field of the frames before
@@ -28,6 +30,7 @@ struct MemcArgs {
 struct BesideArgs {
   int4 at;                 // as in OutputArgs
   int4 area;               // pixels of the planes that are written: first and last column, first and last row, the last ones not included
+  float4 known;            // the part of the flows that is computed: places of its first and last pixels
   float2 range;            // of the flows: pixels of the frame per value, places of the map per pixel
   float2 sub, shift, inv, size;
   float t;

@@ -6,22 +6,20 @@ BIND(0) StructuredBuffer<uint> field;
 BIND(1) StructuredBuffer<uint> other;
 BIND(2) RWStructuredBuffer<uint> covered;
 #include "vectors.slang"
+#include "blocks.slang"
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
-  const int2 me = int2(id.xy), grid = int2(a.columns, a.rows);
-  if (any(me >= grid)) return;
-  const int at = me.y * grid.x + me.x;
+  const int2 me = int2(id.xy) + a.begin;
+  if (beyond(me)) return;
+  const int at = number(me);
   const float2 v = vector(field[at]), to = (float2(me) + 0.5) * float(B) + v;
   if (any(to < 0.0) || to.x >= float(a.w) || to.y >= float(a.h)) {
     covered[at] = 2;
     return;
   }
   float least = 1e30;
-  UNROLL for (int i = 0; i < 4; ++i) {
-    const int2 c = clamp(int2(floor(to / float(B) + float2(float(i & 1), float(i >> 1)) - 0.5)), int2(0), grid - 1);
-    least = min(least, l1(v + vector(other[c.y * grid.x + c.x])));
-  }
+  UNROLL for (int i = 0; i < 4; ++i) least = min(least, l1(v + vector(other[nearest(int2(floor(to / float(B) + float2(float(i & 1), float(i >> 1)) - 0.5)))])));
   covered[at] = least > 4.0 + 0.05 * l1(v) ? 1 : 0;
 }

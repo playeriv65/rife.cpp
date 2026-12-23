@@ -452,7 +452,7 @@ class Bench {
     Opponents opponents(vk, frames);
     run(opponents.prepare(0));
     Program p = opponents.prepare(1);
-    append(p, opponents.motion(method, 0, 1, false, true));
+    append(p, opponents.motion(method, 0, 1, false, true, right));
     for (const float t : {0.4f, 0.8f}) append(p, opponents.output(method, 0, 1, t, false, 0, right));
     time_kernels(p, 0);
     Sampled many(clock, p, 10);

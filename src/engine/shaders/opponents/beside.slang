@@ -38,25 +38,32 @@ float3 made(float2 u, float2 at) {
   const float2 block = at / float(B), begin = floor(block - 0.5);  // the first of the 2 x 2 blocks whose windows, twice as wide, reach here
   float4 l = 0, r = 0;  // sums of what the frames show, and of the weights
   float one = 0;        // the share of blocks that one frame shows: 1 the first, -1 the second
+  uint p[4];
+  float w[4];
   UNROLL for (int i = 0; i < 4; ++i) {
     const int2 b = int2(begin) + int2(i & 1, i >> 1), c = clamp(b, int2(0), int2(a.columns, a.rows) - 1);
     const int n = c.y * a.columns + c.x;
-    const uint p = field[n];
-    const float2 v = vector(p) / a.sub, s = sin(0.5 * 3.14159265 * (block - float2(b) + 0.5));
+    p[i] = field[n];
+    const float2 s = sin(0.5 * 3.14159265 * (block - float2(b) + 0.5));
     const int2 beside = int2(floor(block)) - b + 1;
     const int j = beside.y * 3 + beside.x;
-    float w = all(b == c) ? s.x * s.x * s.y * s.y + 1e-6 : 0.0;  // beyond the edge there is no block
+    w[i] = all(b == c) ? s.x * s.x * s.y * s.y + 1e-6 : 0.0;  // beyond the edge there is no block
     if (j != 4) {
       const int k = j < 4 ? j : j - 1;
-      w *= float(weights[n][k / 4] >> 8 * (k % 4) & 255) / 255.0;
+      w[i] *= float(weights[n][k / 4] >> 8 * (k % 4) & 255) / 255.0;
     }
-    l += w * float4(first(u - v * a.t), 1.0);
-    r.xyz += w * second(u + v * (1.0 - a.t));
-    one += w * (kind(p) == 1 ? 1.0 : kind(p) == 2 ? -1.0 : 0.0);
   }
-  const float3 x = l.xyz / l.w, y = r.xyz / l.w, p = first(u), q = second(u), mean = lerp(x, y, a.t);
+  if (p[1] == p[0] && p[2] == p[0] && p[3] == p[0]) w[0] += w[1] + w[2] + w[3], w[1] = w[2] = w[3] = 0;  // most of the picture
+  [loop] for (int i = 0; i < 4; ++i) {
+    if (w[i] == 0.0) continue;
+    const float2 v = vector(p[i]) / a.sub;
+    l += w[i] * float4(first(u - v * a.t), 1.0);
+    r.xyz += w[i] * second(u + v * (1.0 - a.t));
+    one += w[i] * (kind(p[i]) == 1 ? 1.0 : kind(p[i]) == 2 ? -1.0 : 0.0);
+  }
+  const float3 x = l.xyz / l.w, y = r.xyz / l.w, f = first(u), g = second(u), mean = lerp(x, y, a.t);
   one /= l.w;
-  const float3 made = median(mean, median(p, mean, q), median(x, lerp(p, q, a.t), y));
+  const float3 made = median(mean, median(f, mean, g), median(x, lerp(f, g, a.t), y));
   return lerp(made, one > 0.0 ? x : y, abs(one));
 }
 #else
@@ -64,7 +71,7 @@ BIND(7) Map there;  // the flow of the first frame to the second one
 BIND(8) Map back;
 
 bool inside(float2 p) { return all(p >= 0.5) && all(p <= a.size - 0.5); }
-float2 flow_of(Map m, float2 at) { return bilinear(m, at * a.range.y).xy * a.range.x; }
+float2 flow_of(Map m, float2 at) { return bilinear(m, clamp(at * a.range.y, a.known.xy, a.known.zw)).xy * a.range.x; }
 
 // Where the pixel comes from in a frame that is s of the way before it, and how much to trust it
 float3 source(Map flow, Map reverse, float2 at, float s) {

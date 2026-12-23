@@ -12,7 +12,7 @@ BIND(3) RWStructuredBuffer<uint> flow;  // the memory of the image: pairs of fp1
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
   static const int P = 8, STRIDE = 3;
-  const int2 c = int2(id.xy), size = int2(a.w, a.h);
+  const int2 c = int2(id.xy) + a.begin, size = int2(a.w, a.h);
   if (any(c >= size)) return;
   const int2 last = min(c / STRIDE, int2(a.columns, a.rows) - 1), first = min(max(c - P + STRIDE, int2(0)) / STRIDE, last);
   const float shade = I0.Load(int3(c, 0)).x;
