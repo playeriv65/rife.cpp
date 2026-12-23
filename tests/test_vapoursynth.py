@@ -3,6 +3,7 @@
 import gc
 import json
 import re
+import time
 from bisect import bisect_right
 from fractions import Fraction
 from itertools import accumulate
@@ -167,17 +168,22 @@ FILM_60, FILM_48 = Fraction(60000, 1001), Fraction(48000, 1001)
         (1 / FILM, None, {}, FILM_60),
         (1 / FILM, 48, {}, FILM_48),
         (1 / FILM, 95.9, {}, FILM_48),
-        (1 / FILM, 143.98, {}, FILM_48),
-        (1 / FILM, 165, {}, FILM_60),
+        (1 / FILM, 100, {}, 50),
+        (1 / FILM, 143.98, {}, 3 / FILM),
+        (1 / FILM, 165, {}, 55),
+        (1 / FILM, 60, {'Display': 100}, 50),
+        (Fraction(24), 75, {}, 75),
+        (Fraction(24), 47, {}, 47),
         (1 / FILM, 240, {}, FILM_60),
-        (Fraction(24), 144, {}, 48),
+        (Fraction(24), 144, {}, 72),
         (Fraction(24), 60, {}, 60),
         (Fraction(25), 50, {}, 50),
         (Fraction(25), 60, {}, 60),
-        (Fraction(30000, 1001), 144, {}, FILM_60),
+        (Fraction(30000, 1001), 144, {}, 72),
         (Fraction(30), 240, {}, 60),
         (Fraction(60000, 1001), 120, {}, FILM_60),  # nothing to add
-        (Fraction(60), 144, {}, 60),
+        (Fraction(60), 144, {}, 72),
+        (Fraction(60), 120, {}, 60),  # nothing to add
         (1 / FILM, 60, {'Fps_Out': '2x'}, FILM_48),
         (1 / FILM, 165, {'Fps_Out': 'display'}, 165),
         (1 / FILM, 60, {'Fps_Out': 120}, 2 * FILM_60),
@@ -196,6 +202,30 @@ def test_script_for_mpv_lazy_chooses_the_rate(rife, small_model, source, display
     variables = {'video_in': clip, 'container_fps': float(source), 'display_fps': display}
     exec(compile(script, 'MEMC_RIFE_VK.vpy', 'exec'), variables)
     assert variables['clip'].fps == rate
+
+
+def test_the_script_says_that_nothing_is_to_do(rife, small_model, tmp_path):
+    """And what the filter before leaves behind does not take that back"""
+    script, status = (ROOT / 'players/mpv-lazy/MEMC_RIFE_VK.vpy').read_text(encoding='utf-8'), tmp_path / 'status'
+
+    def run(fps):
+        clip = video(range(9)).std.AssumeFPS(fpsnum=fps, fpsden=1)
+        options = json.dumps({'Model': str(small_model), 'Status': str(status)})
+        variables = {'video_in': clip, 'container_fps': float(fps), 'display_fps': 60, 'user_data': options}
+        exec(compile(script, 'MEMC_RIFE_VK.vpy', 'exec'), variables)
+        return variables.pop('clip')
+
+    film = run(24)
+    assert not status.exists()
+    film.get_frame(1)
+    assert json.loads(status.read_text())['new_frames']
+    plain = run(60)
+    assert json.loads(status.read_text()) == {'new_frames': False}
+    del film
+    gc.collect()
+    assert json.loads(status.read_text()) == {'new_frames': False} and plain.fps == 60
+    run(24)
+    assert not status.exists()
 
 
 def test_the_last_frame_of_a_player_has_no_duration(rife):
@@ -231,10 +261,36 @@ def test_the_quality_that_may_be_used(rife, tmp_path, monkeypatch):
             clip = rife(video(range(9)), realtime=realtime, status=str(status), **options)
             assert len(list(clip.frames())) == 18
             now = json.loads(status.read_text())  # written with the first new frame, and then once per second
-            assert now == {'quality': used, 'mean_ms': ms, 'p95_ms': ms, 'late': 0, 'left_out': 0, 'frames': 1}
+            assert now == {
+                'new_frames': True,
+                'quality': used,
+                'mean_ms': ms,
+                'p95_ms': ms,
+                'late': 0,
+                'left_out': 0,
+                'frames': 1,
+            }
             del clip
             gc.collect()
             assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize('realtime', [0, 0.7])
+def test_a_limit_from_outside(rife, log, tmp_path, realtime):
+    """A player lowers the quality for now, and lifts the limit again"""
+    limit, used = tmp_path / 'limit', lambda: log().splitlines()[-1].split()[6]
+    clip = rife(video(range(40)), limit=str(limit), realtime=realtime)
+    frames = []
+    for text, level in (
+        ('fastest\n', '0'),
+        (None, '0' if realtime else '1'),
+        ('high', '0'),
+        ('best', '0' if realtime else '1'),
+    ):
+        limit.unlink(missing_ok=True) if text is None else limit.write_text(text)
+        time.sleep(1.05)  # it looks every second, after a frame
+        frames += [clip.get_frame(2 * len(frames) + k) for k in (1, 3)]
+        assert used() == level, text  # up again only after a while
 
 
 def test_cuts_and_repeated_frames_are_not_computed(rife, log):

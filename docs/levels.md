@@ -10,7 +10,7 @@ correction of the flow and the B-spline output, on 13 sets of videos. A level is
 | more | 480 B3, 720 B3, 1080 B3 | all B4 |
 
 - 4K in playback ends at 1080 lines, block 3: the whole network on the whole picture looks the same within the error of the measurement and moves five times the memory.
-- The level is chosen by time only (`src/core/choice.h`): the mean of the new frames between two source frames, nine in ten of the last 3 seconds. A better one is tried after 2 seconds, because a GPU with
+- The level is chosen by time only (`src/core/choice.h`): the mean of the new frames between two source frames, nine in ten of the last 3 seconds. A better one is tried after 10 seconds, because a GPU with
   little to do lowers its clock and makes every level look slow. Choosing by the motion in the picture gained nothing.
 - The parameter `quality` of the program counts from the best level down: `best`, `high`, `balanced`, `fast`, `fastest`.
 
