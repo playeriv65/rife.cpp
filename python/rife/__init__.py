@@ -11,17 +11,19 @@ well and give tensors; this package does not need PyTorch."""
 
 import functools
 import itertools
+import math
 import sys
 import threading
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
 from .library import Error, Library, Video, frame
 
-__all__ = ['QUALITIES', 'Error', 'Interpolator', 'devices']
+__all__ = ['QUALITIES', 'Error', 'Interpolator', 'count', 'devices']
 
 HERE = Path(__file__).parent
 MODEL = HERE / 'rife-4.25.lite-exits.gguf'
@@ -31,13 +33,23 @@ CUT, SAME = 0.7, 1  # limits for rife_compare, src/core/compare.h
 
 
 @functools.cache
-def library():
+def loaded():
     return Library(HERE / {'win32': 'rife.dll', 'darwin': 'librife.dylib'}.get(sys.platform, 'librife.so'))
 
 
+class Device(NamedTuple):
+    name: str
+    uuid: str
+
+
 def devices():
-    """Names of the GPUs; their places in the list are what `Interpolator(device=...)` takes"""
-    return library().gpus()
+    """The GPUs, the best one first; their places in the list are what `Interpolator(device=...)` takes"""
+    return [Device(*gpu) for gpu in loaded().gpus()]
+
+
+def count(pictures, factor):
+    """How many pictures `Interpolator.frames` makes of so many"""
+    return max(0, math.ceil((pictures - 1 + NEAR) * factor))
 
 
 class Picture:
@@ -113,7 +125,7 @@ class Interpolator:
         if t < NEAR:
             return a.source
         if a.kind == b.kind:
-            change = library().compare(Video(*a.kind, 0, 0, 1), a.frame, b.frame)
+            change = loaded().compare(Video(*a.kind, 0, 0, 1), a.frame, b.frame)
             if change.brightest < SAME or (cuts and change.cut > CUT):
                 return a.source
         return self._between(a, b, t)
@@ -124,6 +136,6 @@ class Interpolator:
         with self.lock:
             if self.kind != a.kind:
                 self.network = None  # frees the memory of the last one first
-                self.network, self.kind = library().open(self.model, Video(*a.kind, 0, 0, 1), self.device), a.kind
+                self.network, self.kind = loaded().open(self.model, Video(*a.kind, 0, 0, 1), self.device), a.kind
             network = self.network
         return a.like(network.interpolate(a.frame, b.frame, time, max(0, network.levels() - 1 - self.below_best)))

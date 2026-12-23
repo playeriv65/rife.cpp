@@ -1,7 +1,7 @@
 """Puts the packages of a release together: python tools/package.py <parts> <models> <output folder>
 
 <parts> has what the jobs of .github/workflows/release.yml made: the packed panel, and native-<system>/native.tar with `program`, `plugin` and `library`. Prints a
-table of the packages with their sizes."""
+table of the packages with their sizes. The Python packages (*.whl) go there as they are."""
 
 import re
 import shutil
@@ -16,7 +16,7 @@ PAPERS = ['README.md', 'LICENSE', 'NOTICE']
 
 def pack(folder, out):
     """An archive with the folder in it; those for Linux keep which files are programs"""
-    name = f'{folder.name}.zip' if 'windows' in folder.name else f'{folder.name}.tar.gz'
+    name = f'{folder.name}.zip' if 'linux' not in folder.name else f'{folder.name}.tar.gz'
     if name.endswith('.zip'):
         with zipfile.ZipFile(out / name, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             for p in sorted(folder.rglob('*')):
@@ -61,6 +61,13 @@ def main():
             for paper in PAPERS:
                 shutil.copy(ROOT / paper, folder)
             pack(folder, out)
+    node = work / f'rife.cpp-{version}-comfyui'
+    shutil.copytree(ROOT / 'comfyui', node / 'rife-cpp')
+    shutil.copy(ROOT / 'LICENSE', node / 'rife-cpp')
+    pack(node, out)
+    for wheel in sorted(parts.rglob('*.whl')):
+        shutil.copy(wheel, out)
+        print(f'| {wheel.name} | {wheel.stat().st_size / 1e6:.1f} |')
     shutil.rmtree(work)
 
 

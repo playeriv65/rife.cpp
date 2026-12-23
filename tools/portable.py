@@ -76,11 +76,10 @@ def fetch(folder):
 def main():
     packages, out = map(Path, sys.argv[1:])
     parts, trial = fetch(out / 'parts'), out / 'rife.cpp'
-    for package in ('[0-9]*-windows-x64', '[0-9]*-mpv-windows-x64'):
-        (archive,) = (p for p in packages.glob(f'rife.cpp-{package}.zip') if ('mpv' in p.name) == ('mpv' in package))
-        zipfile.ZipFile(archive).extractall(out / 'unpacked')
-    whole = next(p for p in (out / 'unpacked').iterdir() if 'mpv' not in p.name)
-    plugin = next(p for p in (out / 'unpacked').iterdir() if 'mpv' in p.name)
+    for package in packages.glob('rife.cpp-*-windows-x64.zip'):
+        zipfile.ZipFile(package).extractall(out / 'unpacked')
+    whole = next(p for p in (out / 'unpacked').iterdir() if (p / 'rife-panel.exe').exists())
+    plugin = next(p for p in (out / 'unpacked').iterdir() if (p / 'rifecpp.dll').exists())
     shutil.move(whole, trial)
     for model in (trial / 'models').iterdir():
         if model.name != DEFAULT_MODEL:

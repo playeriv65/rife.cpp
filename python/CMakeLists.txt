@@ -6,7 +6,8 @@ if(NOT EXISTS ${RIFE_MODEL})
   message(FATAL_ERROR "There is no ${RIFE_MODEL}: download it from the releases, or set RIFE_MODEL")
 endif()
 add_subdirectory(.. rife)
-set_target_properties(rife PROPERTIES VERSION "" SOVERSION "") # one file, no links to it
+set_property(TARGET rife PROPERTY VERSION) # one file, no links to it
+set_property(TARGET rife PROPERTY SOVERSION)
 install(TARGETS rife LIBRARY DESTINATION . COMPONENT python RUNTIME DESTINATION . COMPONENT python)
 install(FILES ${RIFE_MODEL} DESTINATION . RENAME rife-4.25.lite-exits.gguf COMPONENT python)
 install(FILES ../LICENSE ../NOTICE DESTINATION . COMPONENT python)

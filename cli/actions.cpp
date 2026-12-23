@@ -220,7 +220,7 @@ Json interpolate_pictures(const Arguments& a, const Run& run) {
     std::string number = std::to_string(n);
     const size_t width = name[3].length() ? std::stoul(name[3]) : 0;
     if (number.size() < width) number.insert(0, width - number.size(), name[2].length() ? '0' : ' ');
-    return output + '/' + name[1].str() + number + name[4].str();
+    return std::string(output).append("/").append(name[1].str()).append(number).append(name[4].str());
   };
 
   PictureJob job;

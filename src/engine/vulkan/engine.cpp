@@ -6,13 +6,13 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
-#include <deque>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 
+#include "../../core/choice.h"
 #include "../../core/failure.h"
-#include "../../core/times.h"
 #include "network.h"
 #ifdef RIFE_HEXAGON
 #include "hexagon/network.h"
@@ -65,7 +65,6 @@ struct Engine::State {
   struct Speed {
     Sized* sized;
     int block;
-    double alone = 0;  // ms of a call when the model was opened
   };
   std::vector<Speed> speeds;  // of the levels
   struct Run {                // of a network, whose flow and mask are still there
@@ -86,13 +85,8 @@ struct Engine::State {
   std::multiset<Turn> waiting;
   Job jobs[kJobs];
 
-  // How much longer than alone the calls of the last seconds took: a new frame to encode, the clock of the GPU, other programs on it
-  struct Load {
-    std::chrono::steady_clock::time_point at;
-    double factor;
-  };
-  mutable std::mutex time_mutex;
-  std::deque<Load> loads;
+  std::mutex choice_mutex;
+  std::optional<LevelChoice> choice;  // with options.realtime
 };
 
 Engine::State::State(const Model& model, const rife_options& options, const rife_video& v)
@@ -185,13 +179,14 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
   uint64_t id = kNone;
   const float times[] = {0.25f, 0.5f, 0.5f, 0.5f, 0.5f};
   constexpr int kFirst = 2;
+  std::vector<double> alone(s.speeds.size());
   for (int run = 0; run < 5; ++run)
     for (int l = 0; l < static_cast<int>(s.speeds.size()); ++l) {
       a.id = --id, b.id = --id;
-      const double before = run > kFirst ? s.speeds[l].alone : INFINITY, ms = interpolate(a, b, times[run], l, o);
-      s.speeds[l].alone = std::min(before, ms);
+      const double ms = interpolate(a, b, times[run], l, o);
+      alone[l] = run > kFirst ? std::min(alone[l], ms) : ms;
     }
-  s.loads.clear();
+  s.choice.emplace(alone);
 }
 
 Engine::~Engine() = default;
@@ -267,12 +262,9 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
   uint64_t ticks[2] = {};
   Vulkan::check(vk.GetQueryPoolResults(vk.dev, job.times, 0, 2, sizeof(ticks), ticks, 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT), "timestamps");
   const double ms = static_cast<double>(ticks[1] - ticks[0]) * vk.d.tick_ns / 1e6;
-  {
-    const std::lock_guard<std::mutex> lock(s.time_mutex);
-    if (speed.alone == 0) speed.alone = ms;
-    const auto now = std::chrono::steady_clock::now();
-    s.loads.push_back({now, ms / speed.alone});
-    while (now - s.loads.front().at > std::chrono::seconds(3)) s.loads.pop_front();
+  if (s.choice) {
+    const std::lock_guard<std::mutex> lock(s.choice_mutex);
+    s.choice->add(level, a.id, b.id, ms, std::chrono::steady_clock::now());
   }
   for (int p = 0; p < 3; ++p) {
     const Frames::Plane& plane = s.frames.plane[p];
@@ -283,10 +275,13 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
 }
 
 double Engine::milliseconds(int level) const {
-  const std::lock_guard<std::mutex> lock(state_->time_mutex);
-  std::vector<double> factors;
-  for (const State::Load& l : state_->loads) factors.push_back(l.factor);
-  return state_->speeds[level].alone * (factors.empty() ? 1 : at_share(std::move(factors), 0.9));
+  const std::lock_guard<std::mutex> lock(state_->choice_mutex);
+  return state_->choice ? state_->choice->milliseconds(level) : 0;
+}
+
+int Engine::pick(double most, int best) const {
+  const std::lock_guard<std::mutex> lock(state_->choice_mutex);
+  return state_->choice ? state_->choice->pick(most, best, std::chrono::steady_clock::now()) : best;
 }
 
 std::vector<Engine::Gpu> Engine::gpus() { return Vulkan::gpus(); }

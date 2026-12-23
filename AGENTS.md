@@ -15,6 +15,8 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `src/rife.cpp` | the C interface: checks, exceptions to return values | core, `engine.h` |
 | `vapoursynth` | plugin | C interface, core |
 | `cli` | the program: one table of actions, one dispatcher; ffmpeg as source and sink of frames; `letters.cpp` is the short form in the letters of rife-ncnn-vulkan | C interface, core |
+| `python` | Python package: `rife/library.py` is the C interface through ctypes, also for the tests; `rife/__init__.py` takes pictures | the shared library |
+| `comfyui` | node for ComfyUI | the Python package |
 | `example` | a program of somebody else, built outside of this repository | installed library |
 | `app` | panel; runs the program, has no logic of its own | - |
 

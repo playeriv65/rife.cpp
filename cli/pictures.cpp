@@ -1,5 +1,7 @@
 #include "pictures.h"
 
+#include <stb_image.h>
+#include <stb_image_write.h>
 #include <webp/decode.h>
 #include <webp/encode.h>
 
@@ -11,15 +13,6 @@
 #include <memory>
 
 #include "action.h"
-
-#define STB_IMAGE_IMPLEMENTATION
-#define STB_IMAGE_STATIC
-#define STBI_NO_STDIO
-#include <stb_image.h>
-#define STB_IMAGE_WRITE_IMPLEMENTATION
-#define STB_IMAGE_WRITE_STATIC
-#define STBI_WRITE_NO_STDIO
-#include <stb_image_write.h>
 
 namespace fs = std::filesystem;
 

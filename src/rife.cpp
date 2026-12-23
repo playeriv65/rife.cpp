@@ -1,6 +1,7 @@
 // The C interface: checks arguments, turns exceptions into return values.
 #include "rife.h"
 
+#include <algorithm>
 #include <cstring>
 #include <exception>
 #include <string>
@@ -93,11 +94,7 @@ int rife_levels(const rife* r) { return r->levels; }
 
 double rife_level_milliseconds(const rife* r, int level) { return level < 0 || level >= r->levels ? 0 : r->engine.milliseconds(level); }
 
-int rife_pick_level(const rife* r, double milliseconds) {
-  int level = r->levels - 1;
-  while (level && r->engine.milliseconds(level) > milliseconds) --level;
-  return level;
-}
+int rife_pick_level(rife* r, double milliseconds, int best) { return r->engine.pick(milliseconds, std::clamp(best, 0, r->levels - 1)); }
 
 int rife_gpu_count(void) {
   return guarded([] { return static_cast<int>(gpus().size()); }, -1);

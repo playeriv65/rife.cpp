@@ -70,7 +70,7 @@ class Library:
         lib.rife_compare.restype = Change
         lib.rife_level_milliseconds.restype = c.c_double
         lib.rife_levels.argtypes = lib.rife_close.argtypes = [c.c_void_p]
-        lib.rife_pick_level.argtypes = [c.c_void_p, c.c_double]
+        lib.rife_pick_level.argtypes = [c.c_void_p, c.c_double, c.c_int]
         lib.rife_level_milliseconds.argtypes = [c.c_void_p, c.c_int]
         pictures = [c.POINTER(Frame), c.POINTER(Frame)]
         lib.rife_interpolate.argtypes = [c.c_void_p, *pictures, c.c_float, c.c_int, c.POINTER(Output)]
@@ -82,16 +82,15 @@ class Library:
         return Error(self.lib.rife_error().decode())
 
     def gpus(self):
-        """Names, the best one first"""
+        """Names and UUIDs, the best one first"""
         count = self.lib.rife_gpu_count()
         if count < 0:
             raise self.error()
-        return [self.lib.rife_gpu_name(i).decode() for i in range(count)]
+        return [(self.lib.rife_gpu_name(i).decode(), self.lib.rife_gpu_id(i).decode()) for i in range(count)]
 
     def gpu(self, uuid):
         """Index of the GPU with this UUID, written as by nvidia-smi"""
-        ids = [self.lib.rife_gpu_id(i).decode() for i in range(len(self.gpus()))]
-        return ids.index(uuid.removeprefix('GPU-'))
+        return [id for _, id in self.gpus()].index(uuid.removeprefix('GPU-'))
 
     def compare(self, video, a, b):
         return self.lib.rife_compare(c.byref(video), c.byref(a), c.byref(b))
@@ -120,8 +119,8 @@ class Network:
     def levels(self):
         return self.lib.rife_levels(self.handle)
 
-    def pick_level(self, milliseconds):
-        return self.lib.rife_pick_level(self.handle, milliseconds)
+    def pick_level(self, milliseconds, best):
+        return self.lib.rife_pick_level(self.handle, milliseconds, best)
 
     def interpolate(self, a, b, t=0.5, level=None):
         out = [np.empty(s, self.video.dtype) for s in self.video.shapes()]

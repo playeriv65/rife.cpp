@@ -80,10 +80,12 @@ RIFE_API void rife_close(rife* r);
 RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out);
 
 RIFE_API int rife_levels(const rife* r);
-// How long nine calls in ten of a level take at most on the GPU, copies included, judged by the calls of the last seconds. Needs `realtime`
+// For playback, both with `realtime` only. How long a new frame of a level takes on the GPU, copies included: the mean over the new frames between the same two
+// frames, which nine in ten of the last seconds kept to
 RIFE_API double rife_level_milliseconds(const rife* r, int level);
-// The best level that takes at most so long; 0 if none does
-RIFE_API int rife_pick_level(const rife* r, double milliseconds);
+// The level for the next frame: the best one up to `best` that takes at most so long, 0 if none does. Ask for every frame. When there is time to spare it tries
+// a better level, and goes back if that takes too long
+RIFE_API int rife_pick_level(rife* r, double milliseconds, int best);
 
 // How different two frames are, from their first plane; takes a fraction of a millisecond.
 typedef struct rife_change {
