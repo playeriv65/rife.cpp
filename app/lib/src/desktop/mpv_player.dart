@@ -114,13 +114,13 @@ class MpvPlayer implements Player {
 
     final status = _reports = StreamController<PlayerStatus>();
     final values = <String, Object?>{};
-    Said frames = (smoothing: null, enough: false, failed: false, fps: null);
+    Said frames = (smoothing: null, enough: false, error: null, fps: null);
     _Second? last;
     double? shown;
     final complaint = StringBuffer(); // of the filter that makes the new frames
     void tell() => status.add(_status(values, frames, shown));
-    void fail() {
-      status.addError(PlayerException('not_smooth', complaint.toString().trim()));
+    void fail([String? why]) {
+      status.addError(PlayerException('not_smooth', why ?? complaint.toString().trim()));
       complaint.clear();
     }
 
@@ -159,9 +159,9 @@ class MpvPlayer implements Player {
       for (final name in _frequent) {
         values[name] = await connection.property(name);
       }
-      final failed = frames.failed;
+      final before = frames.error;
       frames = await _frames.read(connection);
-      if (frames.failed && !failed) fail();
+      if (frames.error case final error? when before == null) fail(error);
       values['estimated-vf-fps'] = frames.fps ?? values['estimated-vf-fps'];
       final second = _Second(values);
       shown = last?.framesUntil(second);
