@@ -7,9 +7,9 @@ import os
 import time
 
 import pytest
-from conftest import GPU, ROOT
+from conftest import GPU, ROOT, run
 from test_films import FILMS, eventually, make  # noqa: F401
-from test_mpv import Player, script
+from test_mpv import FFMPEG, Player, script
 
 pytestmark = [
     pytest.mark.screen,
@@ -21,10 +21,11 @@ SECONDS = 10
 
 @pytest.mark.parametrize('name', ['film of a disc', '4K, HDR10, smaller screen'])
 def test_every_frame_arrives(make, tmp_path, name):  # noqa: F811
-    status = tmp_path / 'status'
+    status, film = tmp_path / 'status', tmp_path / 'film.mkv'
+    run(FFMPEG, '-v', 'error', '-stream_loop', 60 // FILMS[name].seconds, '-i', make(name), '-c', 'copy', film)
     size = {'Screen_W': 2560, 'Screen_H': 1440} if FILMS[name].seen else {}
     file = script(ROOT / 'models/rife-4.25.lite-exits.gguf', tmp_path, {**size, 'Status': str(status)}, 'rifecpp')
-    player = Player(make(name), tmp_path, '--no-config', '--vo=gpu-next', '--gpu-context=x11vk', '--fullscreen', '--loop-file=inf', f'--vf=vapoursynth={file}:concurrent-frames=6')  # fmt: skip
+    player = Player(film, tmp_path, '--no-config', '--vo=gpu-next', '--gpu-context=x11vk', '--fullscreen', f'--vf=vapoursynth={file}:concurrent-frames=6')  # fmt: skip
     get = lambda name: player.command('get_property', name)
     eventually(lambda: status.exists() and json.loads(status.read_text()).get('new_frames'), 90)
     time.sleep(4)
@@ -37,6 +38,7 @@ def test_every_frame_arrives(make, tmp_path, name):  # noqa: F811
     player.command('quit')
     player.process.communicate(timeout=20)
     print(f'{rate:.2f} Hz, {name}: {fps:.2f} frames per second, in {SECONDS} s {dropped} dropped, {delayed} late, {mistimed} at another refresh than meant; sound {1e3 * offset:.0f} ms; {now}')  # fmt: skip
-    player.needs_a_quiet_machine()
-    assert fps == pytest.approx(wanted, rel=0.01)
-    assert dropped + delayed <= 0.01 * SECONDS * wanted and abs(offset) < 0.04 and now['left_out'] == 0
+    arrived = dropped + delayed <= 0.01 * SECONDS * wanted and abs(offset) < 0.04 and now['left_out'] == 0
+    if not arrived:  # where others keep the processors busy, only a good result says something
+        player.needs_a_quiet_machine()
+    assert arrived and fps == pytest.approx(wanted, rel=0.01)

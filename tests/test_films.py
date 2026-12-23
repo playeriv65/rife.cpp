@@ -35,6 +35,10 @@ class Film:
     varying: bool = False
 
     @property
+    def seconds(self):
+        return 6 if self.size[0] < 3840 else 2
+
+    @property
     def new_frames(self):
         return self.wanted != self.fps
 
@@ -61,7 +65,6 @@ FILMS = {
     'two frames': Film(Fraction(24), 60, Fraction(60), (640, 360), frames=2),
     'half a second': Film(Fraction(24), 60, Fraction(60), (640, 360), frames=12),
 }  # fmt: skip
-SECONDS = 6
 
 
 @pytest.fixture(scope='module')
@@ -76,7 +79,7 @@ def make(tmp_path_factory):
         w, h = f.size
         # Every fifth of 30 frames is left out: 24 per second at uneven times, as phones record them
         source = f'testsrc2=size={w}x{h}:rate=' + ("30,select='mod(n,5)'" if f.varying else f'{f.fps}')
-        length = ('-frames:v', f.frames) if f.frames else ('-t', SECONDS if w < 3840 else 2)
+        length = ('-frames:v', f.frames) if f.frames else ('-t', f.seconds)
         sound = ('-f', 'lavfi', '-i', 'sine') if f.sound else ()
         run(FFMPEG, '-v', 'error', '-f', 'lavfi', '-i', source, *sound, *length, *(('-shortest',) if f.sound else ()), '-fps_mode', 'vfr', *f.code, '-g', 48, path)  # fmt: skip
         if f.subtitles:
