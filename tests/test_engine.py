@@ -142,9 +142,10 @@ def test_the_picture_that_a_gpu_is_checked_with(engine, tmp_path):
     """What `device.benchmark` computes, against what the converter writes into a model file"""
     path = tmp_path / 'net.gguf'
     checked(path, layers(random_state((32, 16), 2)), 'checked', [4, 2], None, 'bspline9', [(0, 0), (0, 1)], **ABOUT)
+    frames = [check.frame(n) for n in (0, 1)]
     right = np.array(gguf.GGUFReader(path).fields['rife.check'].contents(), np.uint32)
     with engine.open(path, Video(check.W, check.H, 8, 1, 1, 0)) as network:
-        made = network.interpolate(*(frame(check.frame(n), n, full_range=0) for n in (0, 1)), check.TIME)
+        made = network.interpolate(*(frame(f, n, full_range=0) for n, f in enumerate(frames)), check.TIME)
     unpack = lambda v: (v[:, None] >> np.arange(0, 32, 8, dtype=np.uint32) & 255).astype(float)
     error = unpack(check.packed(made)) - unpack(right)
     assert 20 * np.log10(255) - 10 * np.log10((error**2).mean() + 1e-9) > 55
