@@ -185,7 +185,8 @@ def test_the_end_of_a_video(panel, shot):
     assert eventually(lambda: panel['eof-reached'])
     assert panel['path'].endswith('a.mkv') and panel.fills()
     shot('end')
-    keys.tap('>')
+    with keys.pressed(keyboard.Key.shift):  # as a keyboard makes a >
+        keys.tap('.')
     assert eventually(lambda: (panel['path'] or '').endswith('b.mkv') and panel['time-pos'])
     assert not panel['pause']
 

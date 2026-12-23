@@ -48,6 +48,14 @@ def installed():
     return found
 
 
+def user_path():
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment') as key:
+        try:
+            return [p for p in winreg.QueryValueEx(key, 'Path')[0].split(';') if p]
+        except FileNotFoundError:
+            return []
+
+
 def traces():
     """Everything of ours outside of the program's folder"""
     folders = [
@@ -110,6 +118,26 @@ def plays(program, clip, shot, name):
     assert not others.new, others.new
 
 
+def names_of(file):
+    """Product, version and company in the properties of a file"""
+    ask = f"(Get-Item -LiteralPath '{file}').VersionInfo | Select ProductName, ProductVersion, CompanyName | ConvertTo-Json"
+    answer = subprocess.run(['powershell', '-NoProfile', '-Command', ask], capture_output=True, text=True, check=True)
+    return tuple((v or '').strip() for v in json.loads(answer.stdout).values())
+
+
+def test_our_files_say_what_they_are_and_nothing_is_non_free(request, tmp_path):
+    zipfile.ZipFile(request.config.getoption('portable')).extractall(tmp_path)
+    (folder,) = tmp_path.iterdir()
+    setup = Path(request.config.getoption('setup'))
+    version = setup.name.split('-')[1]
+    ours = [next(folder.rglob(name)) for name in ('rife-player.exe', 'rife.exe', 'rifecpp.dll')]
+    assert {names_of(p) for p in [*ours, setup]} == {('rife.cpp', version, 'playeriv65')}
+    built = subprocess.run([folder / 'tools/ffmpeg.exe', '-hide_banner', '-buildconf'], capture_output=True, text=True)
+    assert '--enable-libdav1d' in built.stdout and 'nonfree' not in built.stdout and 'gpl' not in built.stdout
+    assert not list(folder.rglob('d3dcompiler*'))
+    assert {'GPL-3.0.txt', 'ModernZ-LICENSE.txt', 'README.txt'} <= {p.name for p in (folder / 'licenses').iterdir()}
+
+
 def test_portable(request, clip, tmp_path, shot):
     clean = traces()
     zipfile.ZipFile(request.config.getoption('portable')).extractall(tmp_path)
@@ -125,13 +153,20 @@ def test_portable(request, clip, tmp_path, shot):
 def test_installer(request, clip, tmp_path, shot):
     setup, clean, folder = request.config.getoption('setup'), traces(), tmp_path / 'chosen place'
     silent = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART']
-    install = [setup, *silent, f'/DIR={folder}', '/TASKS=desktop,openwith', f'/LOG={tmp_path / "setup.log"}']
+    install = [
+        setup,
+        *silent,
+        f'/DIR={folder}',
+        '/TASKS=desktopicon,openwith,addtopath',
+        f'/LOG={tmp_path / "setup.log"}',
+    ]
     subprocess.run(install, check=True, timeout=300)
     program = folder / 'rife-player.exe'
     assert program.exists() and START_MENU.exists() and DESKTOP.exists() and key_exists(OPEN_WITH)
     ((version, location),) = installed()
     assert version in Path(setup).name and Path(location) == folder
     assert not (folder / 'user').exists()
+    assert user_path()[-1] == str(folder / 'tools')
 
     plays(program, clip, shot, 'installed')
     assert json.loads((ROAMING / 'rife.cpp/panel.json').read_text())['smooth'] is False

@@ -176,4 +176,4 @@ It is another way to write the actions `video.interpolate`, `images.interpolate`
 
 ## Programs and files
 
-`rife` looks for `ffmpeg` in `RIFE_FFMPEG` (path of the program; `ffprobe` is expected beside it), then beside itself, then in the folders of `PATH`; for models in the folder `models` beside itself. The panel looks for `rife` in `RIFE_PROGRAM`, then beside itself.
+`rife` looks for `ffmpeg` in `RIFE_FFMPEG` (path of the program; `ffprobe` is expected beside it), then beside itself, then in the folders of `PATH`; for models in the folder `models` beside itself. The panel looks for `rife` in `RIFE_PROGRAM`, then in the folder `tools` beside itself.

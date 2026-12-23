@@ -29,6 +29,10 @@ GPUs, Intel's among them, use kernels in plain arithmetic, 1.4 to 2 times slower
 
 Measured with a stand-in for the network in a real mpv: no change of the difference between picture and time from the first to the last minute, none after 100 seeks and pauses, less than 1 ms between picture and sound.
 
+## Windows
+
+A portable folder or an installer without administrator rights, with everything inside: [docs/windows.md](docs/windows.md). [Code signing policy](docs/code_signing.md), with what the program sends (nothing by itself).
+
 ## Models
 
 | name | |

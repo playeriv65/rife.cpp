@@ -1,12 +1,19 @@
-"""Puts the packages of a release together: python tools/package.py <parts> <models> <output folder>
+"""Puts the packages of a release together, in steps, so that our files can be signed between them:
+
+  python tools/package.py build <parts> <models> <work>   the folder of every package
+  python tools/package.py take <work> <unsigned>          copies of our own files for Windows, those that may be signed
+  python tools/package.py put <signed> <work>             puts them back, signed
+  python tools/package.py pack <parts> <work> <output>    the archives
 
 <parts> has what the jobs of .github/workflows/release.yml made: the packed panel, and native-<system>/native.tar with `program`, `plugin` and `library`. Prints a
 table of the packages with their sizes. The Python packages (*.whl) go there as they are."""
 
+import hashlib
 import re
 import shutil
 import sys
 import tarfile
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -14,6 +21,7 @@ import player
 
 ROOT = Path(__file__).resolve().parents[1]
 PAPERS = ['README.md', 'LICENSE', 'NOTICE']
+OURS = ['rife-player.exe', 'rife.exe', 'rifecpp.dll', 'rife.dll']
 PLAYER_MODEL = 'rife-4.25.lite-exits.gguf'
 
 
@@ -30,56 +38,80 @@ def pack(folder, out):
     print(f'| {name} | {(out / name).stat().st_size / 1e6:.1f} |')
 
 
-def main():
-    parts, models, out = map(Path, sys.argv[1:])
+def build(parts, models, work):
     version = '.'.join(re.findall(r'^#define RIFE_VERSION_[A-Z]+ (\d+)$', (ROOT / 'include/rife.h').read_text(), re.M))
-    work = out / 'work'
-    print('| package | MB |\n|---|---:|')
-    for system in ('windows-x64', 'linux-x64'):
-        shutil.unpack_archive(parts / f'native-{system}/native.tar', work, filter='data')
-        native = work / 'native'
+    with tempfile.TemporaryDirectory() as downloads:
+        for system in ('windows-x64', 'linux-x64'):
+            shutil.unpack_archive(parts / f'native-{system}/native.tar', work, filter='data')
+            native = work / 'native'
 
-        whole = work / f'rife.cpp-{version}-{system}'
-        # The jobs hand their archives over as they are; a zip arrives unpacked in a folder of its name
-        panel = next(p for p in parts.rglob(f'rife.cpp-*-{system}.*') if p.is_file() or not list(p.glob(p.name)))
-        if panel.is_file():
-            shutil.unpack_archive(panel, work / 'panel')
-        else:
-            shutil.copytree(panel, work / 'panel')
-        inside = work / 'panel' / whole.name  # packed with or without its folder
-        shutil.move(inside if inside.is_dir() else work / 'panel', whole)
-        shutil.rmtree(work / 'panel', ignore_errors=True)
-        # One program to start; what it starts itself is in the folders `tools` and `player`
-        shutil.copytree(native / 'program', whole / 'tools', dirs_exist_ok=True)
-        shutil.copytree(models, whole / 'tools/models')
-        if system == 'windows-x64':
-            player.add(whole, native / 'plugin/rifecpp.dll', models / PLAYER_MODEL, work / 'downloads')
-            (whole / 'user').mkdir()  # app/lib/src/desktop/folders.dart: everything that is written stays in there
-            whole = whole.rename(whole.with_name(f'{whole.name}-portable'))
+            whole = work / f'rife.cpp-{version}-{system}'
+            # The jobs hand their archives over as they are; a zip arrives unpacked in a folder of its name
+            panel = next(p for p in parts.rglob(f'rife.cpp-*-{system}.*') if p.is_file() or not list(p.glob(p.name)))
+            if panel.is_file():
+                shutil.unpack_archive(panel, work / 'panel')
+            else:
+                shutil.copytree(panel, work / 'panel')
+            inside = work / 'panel' / whole.name  # packed with or without its folder
+            shutil.move(inside if inside.is_dir() else work / 'panel', whole)
+            shutil.rmtree(work / 'panel', ignore_errors=True)
+            # One program to start; what it starts itself is in the folders `tools` and `player`
+            shutil.copytree(native / 'program', whole / 'tools', dirs_exist_ok=True)
+            shutil.copytree(models, whole / 'tools/models')
+            if system == 'windows-x64':
+                player.add(whole, native / 'plugin/rifecpp.dll', models / PLAYER_MODEL, Path(downloads))
+                (whole / 'user').mkdir()  # app/lib/src/desktop/folders.dart: all that is written stays in there
+                whole = whole.rename(whole.with_name(f'{whole.name}-portable'))
 
-        plugin = work / f'rife.cpp-{version}-mpv-{system}'
-        shutil.copytree(native / 'plugin', plugin)
-        shutil.copytree(ROOT / 'players/mpv-lazy', plugin / 'mpv-lazy')
+            plugin = work / f'rife.cpp-{version}-mpv-{system}'
+            shutil.copytree(native / 'plugin', plugin)
+            shutil.copytree(ROOT / 'players/mpv-lazy', plugin / 'mpv-lazy')
 
-        library = work / f'rife.cpp-{version}-library-{system}'
-        shutil.copytree(native / 'library', library, symlinks=True)
-        shutil.copytree(ROOT / 'example', library / 'example')
-        shutil.rmtree(native)
-        for folder in (whole, plugin, library):
-            if folder != whole:
+            library = work / f'rife.cpp-{version}-library-{system}'
+            shutil.copytree(native / 'library', library, symlinks=True)
+            shutil.copytree(ROOT / 'example', library / 'example')
+            shutil.rmtree(native)
+            for folder in (plugin, library):
                 shutil.copytree(models, folder / 'models')
-            for paper in PAPERS:
-                shutil.copy(ROOT / paper, folder)
-            pack(folder, out)
+            for folder in (whole, plugin, library):
+                for paper in PAPERS:
+                    shutil.copy(ROOT / paper, folder)
     node = work / f'rife.cpp-{version}-comfyui'
     shutil.copytree(ROOT / 'comfyui', node / 'rife-cpp')
     shutil.copy(ROOT / 'LICENSE', node / 'rife-cpp')
-    pack(node, out)
+
+
+def ours(work):
+    """Every place of the files for Windows that are built from our own source. SignPath signs no others: not mpv, ffmpeg, Flutter or VapourSynth"""
+    return {name: found for name in OURS if (found := sorted(work.rglob(name)))}
+
+
+def take(work, unsigned):
+    unsigned.mkdir(parents=True)
+    for name, places in ours(work).items():
+        if len({hashlib.sha256(p.read_bytes()).hexdigest() for p in places}) != 1:
+            raise SystemExit(f'the copies of {name} differ: {places}')
+        shutil.copy(places[0], unsigned)
+    if missing := set(OURS) - {p.name for p in unsigned.iterdir()}:
+        raise SystemExit(f'not found: {missing}')
+
+
+def put(signed, work):
+    for name, places in ours(work).items():
+        for place in places:
+            shutil.copy(signed / name, place)
+
+
+def pack_all(parts, work, out):
+    out.mkdir(parents=True, exist_ok=True)
+    print('| package | MB |\n|---|---:|')
+    for folder in sorted(work.iterdir()):
+        pack(folder, out)
     for wheel in sorted(parts.rglob('*.whl')):
         shutil.copy(wheel, out)
         print(f'| {wheel.name} | {wheel.stat().st_size / 1e6:.1f} |')
-    shutil.rmtree(work)
 
 
 if __name__ == '__main__':
-    main()
+    step, *folders = sys.argv[1:]
+    {'build': build, 'take': take, 'put': put, 'pack': pack_all}[step](*map(Path, folders))

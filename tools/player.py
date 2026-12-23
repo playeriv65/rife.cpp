@@ -61,10 +61,9 @@ def add(program, plugin, model, downloads):
     fetch(downloads)
     player, licenses = program / 'player', program / 'licenses'
     licenses.mkdir()
+    # Without its d3dcompiler_43.dll, which is Microsoft's and not open source: mpv takes the newer one of Windows
     subprocess.run(
-        ['7z', 'x', '-y', f'-o{player}', downloads / 'mpv.7z', 'mpv.exe', 'd3dcompiler_43.dll'],
-        check=True,
-        stdout=subprocess.DEVNULL,
+        ['7z', 'x', '-y', f'-o{player}', downloads / 'mpv.7z', 'mpv.exe'], check=True, stdout=subprocess.DEVNULL
     )
     python = player / 'python'
     with zipfile.ZipFile(downloads / 'python.zip') as z:

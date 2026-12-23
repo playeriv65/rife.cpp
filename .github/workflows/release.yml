@@ -17,6 +17,9 @@ permissions:
 env:
   MODELS: models-20261222 # release of this repository with the model files
   GH_TOKEN: ${{ github.token }}
+  # Signing by SignPath Foundation, docs/release.md. Until the secret exists the two steps are left out and everything goes on unsigned; also in
+  # runs that are not for a release, as a person has to confirm every request
+  SIGNPATH_API_TOKEN: ${{ github.ref_type == 'tag' && secrets.SIGNPATH_API_TOKEN || '' }}
 
 jobs:
   panel:
@@ -86,8 +89,6 @@ jobs:
   packages:
     needs: [panel, linux, windows]
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write # for the draft
     defaults:
       run:
         shell: bash # with pipefail
@@ -97,20 +98,43 @@ jobs:
         with:
           path: parts
       - run: gh release download "$MODELS" --pattern '*.gguf' --dir models
-      - run: python3 tools/package.py parts models packages | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python3 tools/package.py build parts models work
+      - run: python3 tools/package.py take work unsigned
+      - run: echo "VERSION=$(sed -n 's/^version: *\([^+]*\).*/\1/p' app/pubspec.yaml)" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        id: unsigned
+        with:
+          name: unsigned-programs
+          path: unsigned
+          if-no-files-found: error
+      - name: Sign our programs
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ env.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: rife.cpp
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: programs
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(env.VERSION) }}
+          wait-for-completion-timeout-in-seconds: 10800 # a person confirms it
+          output-artifact-directory: signed
+      - if: env.SIGNPATH_API_TOKEN != ''
+        run: python3 tools/package.py put signed work
+      - run: python3 tools/package.py pack parts work packages | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: packages
           path: packages
           if-no-files-found: error
-      - if: github.ref_type == 'tag'
-        run: gh release create "$GITHUB_REF_NAME" packages/* --draft --title "rife.cpp ${GITHUB_REF_NAME#v}" --notes ""
 
   # The installer from the files of the portable folder, then both of them as a person uses them, on Mesa's Vulkan for the CPU
   installer:
     needs: packages
     runs-on: windows-2025
-    timeout-minutes: 40
+    timeout-minutes: 240 # with the time that a person takes to confirm the signing
     defaults:
       run:
         shell: bash
@@ -127,14 +151,28 @@ jobs:
         run: |
           mkdir work out && 7z x -y -owork packages/*-windows-x64-portable.zip > /dev/null
           folder=$(ls work) version=$(echo "$folder" | sed -E 's/rife.cpp-([0-9.]+)-.*/\1/')
-          MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "/DVersion=$version" "/DFiles=$(cygpath -w "$PWD/work/$folder")" "/O$(cygpath -w "$PWD/out")" packaging/windows.iss
+          MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "/DVersion=$version" "/DFiles=$(cygpath -w "$PWD/work/$folder")" "/O$(cygpath -w "$PWD/out")" app/windows/installer/rife_cpp.iss
           du -m packages/*-portable.zip out/*.exe | tee -a "$GITHUB_STEP_SUMMARY"; du -sm work/*
           rm -r work
       - uses: actions/upload-artifact@v7
+        id: unsigned
         with:
           path: out/*-setup.exe
           archive: false
           if-no-files-found: error
+      - name: Sign the installer
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ env.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: rife.cpp
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          skip-decompress: true
+          wait-for-completion-timeout-in-seconds: 10800
+          output-artifact-directory: out
       - name: Vulkan on the CPU
         run: |
           mkdir vulkan && cd vulkan
@@ -154,3 +192,22 @@ jobs:
         with:
           name: pages-packages
           path: shots
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: out/*-setup.exe
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: [packages, installer]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '{packages,installer}'
+          merge-multiple: true
+          path: files
+      - run: gh release create "$GITHUB_REF_NAME" files/* --draft --title "rife.cpp ${GITHUB_REF_NAME#v}" --notes-file docs/release_notes.md

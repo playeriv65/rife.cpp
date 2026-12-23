@@ -9,7 +9,7 @@ parameter of the program appears here by itself; `lib/src/ui/labels.dart` has it
 | `ports` | what the platform has to bring: `Rife` runs actions, `Files` chooses and shows files, `Player` plays a video in a `VideoArea` of our window, `Store` keeps settings |
 | `state` | catalog, chosen options, queue, pictures to show, playback, speed test; `ChangeNotifier`, no widgets |
 | `ui` | widgets |
-| `desktop` | the ports with processes and dialogs; the only place for `dart:io` |
+| `desktop` | the ports with processes and dialogs; the only place for `dart:io`. `Folders` says where everything is and where it may write |
 
 `test/architecture/layer_boundaries_test.dart` keeps the direction. A web page needs two other adapters and a `main.dart`, nothing else (compiled once on 2026-12-22).
 
@@ -44,5 +44,6 @@ state: the panel shows what mpv reports and keeps none of its own, so keys, cont
   the video plays as it is and the panel says why; mpv tells that only in its log (`user_filter_wrapper`, `vf`).
 - `SpeedTest` runs `device.benchmark` for 1080p and 4K while nothing plays, once per GPU, driver, model and version. It recommends the best quality whose P95 stays below 60% of the time; before the test the
   quality is not limited, because the filter times itself.
-- Settings of the panel: `%APPDATA%/rife.cpp/panel.json`, on Linux `~/.config/rife.cpp/panel.json`.
+- Settings of the panel: `panel.json` in `%APPDATA%/rife.cpp`, on Linux in `~/.config/rife.cpp`, and in the folder `user` beside the program where there is one (portable).
+- `rife` is expected in `tools`, mpv in `player`: a person sees one program. Packages for Windows: `docs/windows.md`.
 - pro6000: mpv finds the Python of VapourSynth through the PATH; start it with `/usr/bin:/bin` first when `uv` or conda is on it.
