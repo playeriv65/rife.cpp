@@ -59,3 +59,4 @@ llama.cpp / ggml, https://github.com/ggml-org/llama.cpp, MIT License, Copyright 
 MNN, https://github.com/alibaba/MNN, Apache License 2.0, Copyright (c) Alibaba Group Holding Limited
 
 The picture docs/images/comparison.jpg shows a frame of Chimera, Netflix Open Content, https://opencontent.netflix.com, CC BY 4.0, cropped, with new frames computed from its neighbours.
+The pictures docs/images/player.jpg and player.zh.jpg show a frame of Meridian, Netflix Open Content, https://opencontent.netflix.com, CC BY 4.0, reduced to 1080p and 24 frames per second.
