@@ -77,13 +77,12 @@ Hexagon::Unit Hexagon::unit() {
 }
 
 bool Hexagon::usable(bool untested) {
-  constexpr uint32_t kOnChip = 8 << 20;
   const Unit u = unit();
   const auto among = [&](const auto& list) { return std::find(std::begin(list), std::end(list), u.generation) != std::end(list); };
-  return u.open && u.on_chip >= kOnChip && (among(kTested) || (untested && among(kUntested)));
+  return u.open && (among(kTested) || (untested && among(kUntested)));
 }
 
-Hexagon::Hexagon(int corner) {
+Hexagon::Hexagon(int corner, uint32_t on_chip) {
   find_program();
   remote_rpc_control_unsigned_module own = {CDSP_DOMAIN_ID, 1};
   check(needed<decltype(&remote_session_control)>("remote_session_control")(DSPRPC_CONTROL_UNSIGNED_MODULE, &own, sizeof(own)),
@@ -94,7 +93,9 @@ Hexagon::Hexagon(int corner) {
   try {
     remote_rpc_control_latency latency = {RPC_ADAPTIVE_QOS, 100};
     check(needed<decltype(&remote_handle64_control)>("remote_handle64_control")(session_, DSPRPC_CONTROL_LATENCY, &latency, sizeof(latency)), "latency");
-    check(rife_dsp_start(session_, static_cast<uint32_t>(corner)), "its units do not start, or another program has them");
+    check(rife_dsp_start(session_, static_cast<uint32_t>(corner), on_chip), "its units do not start, or another program has them");
+    int works = 0;
+    if (rife_dsp_matrix(session_, &works) || !works) throw Failure(RIFE_NO_DEVICE, "the DSP has no matrix unit for fp16");
   } catch (...) {
     rife_dsp_close(session_);
     throw;

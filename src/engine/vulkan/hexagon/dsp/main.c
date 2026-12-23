@@ -16,7 +16,11 @@ AEEResult rife_dsp_close(remote_handle64 h) {
   free((void*)h);
   return 0;
 }
-AEEResult rife_dsp_start(remote_handle64 h, uint32 corner) { return rt_start(corner); }
+AEEResult rife_dsp_start(remote_handle64 h, uint32 corner, uint32 most) { return rt_start(corner, most); }
+AEEResult rife_dsp_matrix(remote_handle64 h, int32* works) {
+  *works = rt_matrix_works();
+  return 0;
+}
 AEEResult rife_dsp_map(remote_handle64 h, uint32 fd, uint32 size) { return rt_map(fd, size); }
 AEEResult rife_dsp_fits(remote_handle64 h, const unsigned char* desc, int bytes, int32* yes) {
   NetDesc d;

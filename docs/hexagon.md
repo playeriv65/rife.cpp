@@ -7,15 +7,16 @@ the DSP library runs in an unsigned process, no root. First version, probes and 
 
 ## Which devices
 
-It is used on Hexagon v81 with 8 MB of on-chip memory, and nowhere else. The build also makes the programs for v73, v75 and v79; they stay off until somebody has tried them on such a phone, because the
-matrix unit, the DMA and the clocks differ between generations. To try one takes a phone with USB debugging, adb, and one command in the folder that `bench/test_dsp.sh pack` makes:
+It is used on Hexagon v81, and nowhere else. The build also makes the programs for v73, v75 and v79; they stay off until somebody has tried them on such a phone, because the matrix unit, the DMA and the
+clocks differ between generations. To try one takes a phone or tablet with USB debugging, adb, and one command in the folder that `bench/test_device.sh pack` makes:
 
 ```
-./test_dsp.sh
+./test_device.sh
 ```
 
-It prints the generation, whether the output frames are right, and the times of a video with 24 frames per second at 60, on the DSP and on the GPU alone. If they are right, the generation goes from
-`kUntested` to `kTested` in `hexagon.cpp`. On v81 the programs for v73, v75 and v79 compute the right frames too, in 7.9, 6.5 and 6.5 ms
+It says whether the DSP can be used (generation, on-chip memory, a product of the matrix unit in fp16, which some chips lack) and whether the output frames are right. Then the cable is unplugged, and it
+measures videos with 24 frames per second at 60: time, late frames, power and temperature of the GPU alone at all levels of 1080p and 4K, and of the DSP. If its frames are right, the generation goes
+from `kUntested` to `kTested` in `hexagon.cpp`. On v81 the programs for v73, v75 and v79 compute the right frames too, in 7.9, 6.5 and 6.5 ms
 per new frame and output instead of 6.5 (1080p, network 720 lines, block 4).
 
 | Hexagon | chips, on-chip memory [1] | fp16 matrix unit for a process without root | here |
@@ -24,7 +25,7 @@ per new frame and output instead of 6.5 (1080p, network 720 lines, block 4).
 | v79 | 8 Elite (SM8750), 8 MB | llama.cpp [2], with a log of a phone [3]; MNN [4] | off, wants a test |
 | v75 | 8 Gen 3 (SM8650), 8 MB | llama.cpp [2], MNN [4] | off, wants a test |
 | v73 | 8 Gen 2 (SM8550), 8 MB | llama.cpp [2], MNN [4]: "8 Gen 2 or higher" | off, wants a test |
-| v73 | 8s Gen 3 (SM8635), 7+ Gen 3 (SM7675), 4 MB | the same; MNN warns that some mid-range chips lack it [4] | memory too small |
+| v73 | 8s Gen 3 (SM8635), 7+ Gen 3 (SM7675), 4 MB | the same; MNN warns that some mid-range chips lack it [4] | off, wants a test; room for 360 and 480 lines |
 | v69, v68 | 8 Gen 1 and 8+ Gen 1 (SM8450, SM8475), 888 (SM8350) | neither supports them | no |
 
 The table [1] does not have the 8s Gen 4 (SM8735). Phones with a chip of another maker have no such DSP. The GPU of the older chips has not been tried with the kernels that are left for it either.
@@ -59,6 +60,8 @@ warmer. That is too much for a film; `docs/android.md` says what helps. 30 s lat
 - Catmull-Rom instead of B-spline: 0.2 W less at 1080p, 0.6 to 1.2 W at 4K.
 - **Voltage level of the DSP**, 1080p, network 1080 lines, block 4, 30 to 60 (first version, no correction, Catmull-Rom): level 0, the highest, 4.45 W, 9.8 ms; 4 3.42 W, 10.5 ms; 2 (SVS) **2.96 W**,
   11.7 ms; 1 3.18 W, 14.8 ms. At 4K, 24 to 60: 4 5.34 W, 2 5.08 W, 1 4.99 W. So level 2 is the default.
+- **Luma, features and what goes from block to block with 8 bits** (the arithmetic int8, the DSP in fp16), so that the GPU samples half the bytes: 1080p, 24 to 60, 720 lines, block 4 9.45 ms per source frame
+  instead of 9.64, 480 lines, block 3 4.81 instead of 4.88. Not worth its code; it was taken out again.
 - Switching off the units between two frames costs 0.7 ms (clock votes) or 2.1 ms (matrix unit, whose memory is then empty) per frame and made the chip no cooler.
 
 ## How it works
@@ -78,14 +81,15 @@ warmer. That is too much for a film; `docs/android.md` says what helps. 30 s lat
   3x3 filter are aligned tiles, the three of a row lie behind each other and are one product. Only at the segments' ends a lane has to move by one; HVX writes these columns next to the row.
 - Layers with 16 channels fill half a tile: two neighbouring pixels are one of 32 channels. Stored shifted by a pixel, a 3x3 filter needs 6 products instead of 9. The first layer has 7 filters for the 7
   positions of its window in a tile of 32 columns. The residual of a ResConv is a 1 on the filter's diagonal. `filters.h`; `tests/test_hexagon_filters.py` checks them without a phone.
-- Encoder, full-resolution block and coarse blocks with 48 rows or more advance all layers together, a few rows apart, so a map needs the memory of 9 to 16 rows. The filters stream through 2.5 MB in the
-  order of the layers.
+- Encoder, full-resolution block and coarse blocks with 48 rows or more advance all layers together, a few rows apart, so a map needs the memory of 9 to 16 rows. The filters stream through what the maps
+  leave over, in the order of the layers.
 - One thread drives HMX, eight run HVX (bias, leaky ReLU, layout), three DMA. Each has its own list, made once at load; a row has flags that say what is done, there are no barriers.
 - What cost the most time until it was found: scalar code between two products counts in full; the load that confirms a finished row stops the thread for 0.2 us, so it is done every 8 rows; HVX
   work listed too early makes all threads sit in front of a row that is not there yet; HVX loops over two maps need four vectors from load to store by hand, else the compiler fills no latency.
 
-A picture must be 512 to about 2000 columns wide with its padding, and everything must fit the on-chip memory. `Hexagon::fits` asks the DSP; pictures without room are computed by the GPU alone: of 1080p
-video none, of 4K films in wide format (3840 x 1600) the ones with 1080 lines.
+A picture must be 512 to about 2000 columns wide with its padding, and its maps and the largest layer must fit the on-chip memory. `Hexagon::fits` asks the DSP; pictures without room are computed by the
+GPU alone: of 1080p video none, of 4K films in wide format (3840 x 1600) the ones with 1080 lines. That is with 8 MB. In 4 MB there is room for 360 and 480 lines (block 3), at the same speed: on the OnePlus
+15 with `bench --on-chip 4`, 1080p, 24 to 60, 480 lines 4.89 ms per source frame instead of 4.85, P99 6.11 instead of 6.12; 360 lines 4.50 and 4.49. 720 lines need about 6 MB: 6.57 ms per frame instead of 6.41.
 
 ## Where the instructions are documented
 

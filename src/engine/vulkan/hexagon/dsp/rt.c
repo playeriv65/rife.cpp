@@ -91,7 +91,7 @@ static int power(int corner) {
   return err | HAP_power_set(&rt, &r);
 }
 
-int rt_start(int corner) {
+int rt_start(int corner, unsigned most) {
   const int err = power(corner);
   if (err) {
     FARF(ERROR, "power votes: %x", err);
@@ -100,6 +100,7 @@ int rt_start(int corner) {
   const int units = (qurt_hvx_get_units() >> 8) & 255;
   unsigned size = 8 << 20;
   HAP_compute_res_query_VTCM(0, &size, 0, 0, 0);
+  if (most && size > most) size = most;
   compute_res_attr_t a;
   HAP_compute_res_attr_init(&a);
   HAP_compute_res_attr_set_serialize(&a, 0);
@@ -177,3 +178,27 @@ void rt_stop(void) {
 }
 bool rt_hmx_lock(void) { return !HAP_compute_res_hmx_lock(rt.ctx); }
 void rt_hmx_unlock(void) { HAP_compute_res_hmx_unlock(rt.ctx); }
+
+// 32 pixels x 32 channels by twice the unit matrix. The values are 1 to 1024
+static uint16_t fp16_of(int n) {
+  const int e = 31 - __builtin_clz(n);
+  return (15 + e) << 10 | ((n << 10 >> e) & 1023);
+}
+bool rt_matrix_works(void) {
+  uint16_t *const pixels = (uint16_t*)rt.vtcm, *const filter = pixels + TILE / 2, *const out = filter + TILE / 2;
+  uint32_t* const scale = (uint32_t*)(out + TILE / 2);
+  for (int i = 0; i < TILE / 2; ++i) pixels[i] = fp16_of(i + 1), filter[i] = i / 64 * 2 + i % 2 == i / 2 % 32 ? 0x4000 : 0, out[i] = 0;
+  for (int i = 0; i < TILE / 4; ++i) scale[i] = i < 32 ? 0x3c00 : 0;
+  asm_sync();
+  if (!rt_hmx_lock()) return false;
+  hmx_clear(), hmx_clear(), hmx_bias(scale), hmx_bias(scale);
+  hmx_mul(pixels, filter, TILE - 1);
+  hmx_store(out);
+  *(volatile uint16_t*)(out + TILE / 2 - 1);
+  asm_sync();
+  rt_hmx_unlock();
+  int wrong = 0;
+  for (int i = 0; i < TILE / 2; ++i) wrong += out[i] != fp16_of(2 * (i + 1));
+  if (wrong) FARF(ERROR, "the matrix unit: %d of %d values are wrong", wrong, TILE / 2);
+  return !wrong;
+}
