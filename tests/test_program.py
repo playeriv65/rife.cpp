@@ -265,6 +265,7 @@ def test_parts_of_the_engine_can_be_turned_off(rife, clips, tmp_path):
     assert hidden == {'off', 'output_filter', 'arithmetic'}
 
 
+@pytest.mark.alone
 def test_benchmark(rife, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '20')
     fast, best = rife('device.benchmark', width=W, height=H, seconds=0.5)['items']

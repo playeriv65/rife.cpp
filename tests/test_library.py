@@ -55,7 +55,8 @@ def test_the_example(installed, compiled, small_model, tmp_path):
         write_ppm(tmp_path / name, picture)
     path = os.pathsep.join((str(installed / 'bin'), os.environ['PATH']))
     env = {**os.environ, 'PATH': path, 'LD_LIBRARY_PATH': str(installed / 'lib')}
-    command = [program, small_model, *(tmp_path / f'{n}.ppm' for n in ('a', 'b', 'out'))]
+    model = shutil.copy(small_model, tmp_path / 'small.gguf')  # main() of C gets no UTF-8 on Windows
+    command = [program, model, *(tmp_path / f'{n}.ppm' for n in ('a', 'b', 'out'))]
     if not LAVAPIPE:  # it runs, and says what is missing
         r = subprocess.run(command, capture_output=True, text=True, env=env)
         assert r.returncode == 1 and r.stderr.startswith('rife_open: ')

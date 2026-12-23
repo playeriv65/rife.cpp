@@ -38,7 +38,9 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRIFE_TESTS=ON -DRIFE_BENCH=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include | tr '\\' '/')"
       - run: cmake --build build --config Release --parallel 4 ${{ matrix.name == 'playback' && '--target rifecpp_stub' || '' }}
       - if: matrix.name != 'playback'
-        run: uv run pytest -q -ra -n 4 -m "not playback" --durations=12
+        run: |
+          uv run pytest -q -ra -n 4 -m "not playback and not alone" --durations=12
+          uv run pytest -q -ra -m alone
         timeout-minutes: 15
       - if: matrix.name == 'playback'
         run: |
