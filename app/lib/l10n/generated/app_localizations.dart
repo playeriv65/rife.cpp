@@ -629,7 +629,7 @@ abstract class L10n {
   /// No description provided for @speedTest.
   ///
   /// In en, this message translates to:
-  /// **'Finding the best quality for this computer: about 15 seconds, the fan may be heard'**
+  /// **'Finding the best quality for this computer: about 20 seconds, the fan may be heard'**
   String get speedTest;
 
   /// No description provided for @skip.

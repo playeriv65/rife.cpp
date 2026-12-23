@@ -309,7 +309,7 @@ class L10nEn extends L10n {
   }
 
   @override
-  String get speedTest => 'Finding the best quality for this computer: about 15 seconds, the fan may be heard';
+  String get speedTest => 'Finding the best quality for this computer: about 20 seconds, the fan may be heard';
 
   @override
   String get skip => 'Skip';

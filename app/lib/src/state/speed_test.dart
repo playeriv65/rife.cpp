@@ -92,7 +92,7 @@ class SpeedTest extends ChangeNotifier {
   /// Whether the GPU has the time for new frames of this quality.
   static bool keepsUp(Speed speed, {int fps = 60}) => speed.gpuP95Ms <= _msFor(fps);
 
-  /// Tests what is not known yet, about 15 seconds of work.
+  /// Tests what is not known yet, about 20 seconds of work.
   Future<void> run() async {
     await _known;
     final missing = [

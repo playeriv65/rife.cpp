@@ -54,7 +54,7 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
-  if (app_window_) app_window_->Watch(message);
+  if (app_window_) app_window_->Watch(message, wparam);
 
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
