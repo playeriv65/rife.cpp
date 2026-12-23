@@ -186,12 +186,22 @@ RIFE Kit shows the same new frames made by the network on the left and by anothe
 
 LPIPS (AlexNet), lower is better, beside the same methods on the processor (DIS: OpenCV; MEMC: our own program), which need 550 to 700 ms per new frame at 1080p:
 
-@LPIPS@
+| | 432 pairs of films, 1080p | 852 pairs of 24 to 60 fps |
+|---|---:|---:|
+| DIS here / OpenCV | 0.0722 / 0.0757 | 0.0430 / 0.0439 |
+| MEMC here / processor | 0.0936 / 0.0972 | 0.0511 / 0.0514 |
+
+The vectors are not the same as there: half of those of DIS lie within a pixel of OpenCV's.
+
 Time between two frames of a 24 fps film at 1080p, for two new frames at 60 fps, right half, 1000 intervals (`bench --beside`), ms:
 
-@TIMES@
-Counted, for DIS / MEMC: 30 / 25 MB through memory and 2.0 / 1.5 GFLOP with 75 / 150 M samples, so 4 / 2% of the bandwidth and 10 / 6% of the arithmetic of the Quadro. What limits them is waiting: samples and
-group memory inside a kernel, and the many short launches one after the other at the coarse sizes, a quarter of the time of DIS.
+| Quadro RTX 6000 | mean | P90 | P95 | P99 | max |
+|---|---:|---:|---:|---:|---:|
+| DIS | 1.31 | 1.32 | 1.32 | 1.32 | 1.32 |
+| MEMC | 1.79 | 1.81 | 1.82 | 1.83 | 1.83 |
+
+Counted by hand, roughly, for DIS / MEMC: 30 / 25 MB through memory and 2.0 / 1.5 GFLOP with 75 / 150 M samples, so 4 / 2% of the bandwidth that `probe` reaches
+and 10 / 6% of the arithmetic of the Quadro. What limits them is waiting: samples and group memory inside a kernel, and the many short launches one after the other at the coarse sizes, a quarter of the time of DIS.
 
 ## How small layers fill a large GPU
 
