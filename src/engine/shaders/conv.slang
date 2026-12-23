@@ -6,7 +6,8 @@
 //          pixels of one parity share their 2 x 2 taps.
 //   FLOW   lastconv of the last block (not M = 64): only flow and mask. 8 output channels are a level pixel: flow 0-3, mask 4.
 // A small map has fewer waves than the GPU has compute units, and one wave has up to 108 steps. Then the steps are split over `parts` waves (STAGE
-// PARTIAL), which store their sums, and a second launch (STAGE SUM) adds them up. STAGE WHOLE does everything in one launch.
+// PARTIAL), which store their sums, and a second launch (STAGE SUM) adds them up. STAGE WHOLE does everything in one launch. Not with M = 64: a group of three
+// waves shares the taps of one tile, and the first wave adds up the sums from group memory.
 #include "common.slang"
 ARGS(ConvArgs, 6);
 #define LRELU 0
@@ -58,6 +59,11 @@ BIND(5) StructuredBuffer<half> r;
 #endif
 #endif
 
+#if M != 64
+static const int SPLIT = GROUP == 3 * LANES ? 3 : 1;  // waves that share the taps of a tile
+groupshared float shared_sums[SPLIT > 1 ? SPLIT * NT * M * N : 1];
+#endif
+
 int off(int t) { return a.off[t >> 2][t & 3]; }
 int row_of(int p) { return int((float(p) + 0.5) * a.inv_pitch); }  // p / pitch, exact for p < 2^20
 
@@ -105,14 +111,21 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   const int lane = int(index), mt = int(group.x), nt = int(group.y);  // one wave per group
 #elif defined(EMULATE)
 void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
-  const int lane = int(index) % LANES, mt = int(group.x) * (GROUP / LANES) + int(index) / LANES, nt = int(group.y) * NT;
+  const int lane = int(index) % LANES, wave = int(index) / LANES;
 #else
 void main(uint3 group : SV_GroupID) {
-  const int lane = int(WaveGetLaneIndex()), mt = int(group.x) * (GROUP / LANES) + int(WaveGetWaveIndex()), nt = int(group.y) * NT;
+  const int lane = int(WaveGetLaneIndex()), wave = int(WaveGetWaveIndex());
+#endif
+#if M != 64
+  const int part = wave % SPLIT, mt = int(group.x) * (GROUP / LANES / SPLIT) + wave / SPLIT, nt = int(group.y) * NT;
 #endif
   const int first = mt * M;
 #if STAGE != SUM
+#if M == 64
   if (mt >= a.mtiles) return;
+#else
+  if (SPLIT == 1 && mt >= a.mtiles) return;  // groups that split a tile have only one
+#endif
 #if MODE == FLOW
   const int tap0 = nt * N / 32 * 4;
 #else
@@ -151,7 +164,7 @@ void main(uint3 group : SV_GroupID) {
   UNROLL for (int j = 0; j < NT; ++j) acc[j] = no_sums();
 #define PER_PIXEL(c) ((c) == 1 && CHUNKS == 2 ? a.ps1 : 16)
 #define IN_CHUNK(c) (pixel * PER_PIXEL(c) + (c) * a.cs)
-  [loop] for (int t = 0; t < a.taps; ++t) {
+  [loop] for (int t = part * a.taps / SPLIT; t < (part + 1) * a.taps / SPLIT; ++t) {
     const int pixel = a.base + first + off(tap0 + t), filter_at = (nt * a.taps + t) * CHUNKS * N * 16;
 #ifdef EMULATE
     [loop] for (int c = 0; c < CHUNKS; ++c)
@@ -189,6 +202,18 @@ void main(uint3 group : SV_GroupID) {
 #endif
 
 #elif STAGE == WHOLE
+  float sum[4][HELD];
+  if (SPLIT > 1) {
+    UNROLL for (int j = 0; j < NT; ++j)
+      UNROLL for (int e = 0; e < HELD; ++e) shared_sums[((part * NT + j) * LANES + lane) * HELD + e] = acc[j][e];
+    GroupMemoryBarrierWithGroupSync();
+    if (part > 0) return;
+  }
+  UNROLL for (int j = 0; j < NT; ++j)
+    UNROLL for (int e = 0; e < HELD; ++e) {
+      sum[j][e] = acc[j][e];
+      UNROLL for (int q = 1; q < SPLIT; ++q) sum[j][e] += shared_sums[((q * NT + j) * LANES + lane) * HELD + e];
+    }
   // The lane's sum e belongs to channel ch0 + CH(e) of pixel first + row0 + ROW(e): bits of `place` that come from the lane and from e do not overlap, and
   // what comes from e is known to the compiler. Maps have 16 values per pixel and chunk.
   const int q0 = place(lane, 0), row0 = q0 / N, ch0 = q0 % N;
@@ -218,7 +243,7 @@ void main(uint3 group : SV_GroupID) {
     UNROLL for (int e = 0; e < HELD; ++e) {
       const int ch = ch0 + CH(e), k = IN_IT(tile) + ch;
       const bool inside = px[e] < a.w && py[e] < a.h;
-      float v = acc[j][e] + b[tile * N + ch];
+      float v = sum[j][e] + b[tile * N + ch];
 #if MODE == LAST || MODE == FLOW
 #if MODE == LAST
       const int value = k, g = CHUNK(tile);  // [parity][pixel of the 2 x 2]; flow 0-3, mask 4, features 8-15
