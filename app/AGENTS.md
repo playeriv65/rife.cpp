@@ -6,7 +6,7 @@ parameter of the program appears here by itself; `lib/src/ui/labels.dart` has it
 | folder of `lib/src` | |
 |---|---|
 | `model` | plain data |
-| `ports` | what the platform has to bring: `Rife` runs actions, `Files` chooses and shows files, `Player` plays a video in a `VideoArea` of our window, `Store` keeps settings |
+| `ports` | what the platform has to bring: `Rife` runs actions, `Files` chooses and shows files, `Player` plays a video in a `AppWindow` of our window, `Store` keeps settings |
 | `state` | catalog, chosen options, queue, pictures to show, playback, speed test; `ChangeNotifier`, no widgets |
 | `ui` | widgets |
 | `desktop` | the ports with processes and dialogs; the only place for `dart:io`. `Folders` says where everything is and where it may write |
@@ -36,9 +36,9 @@ uv run icon/make.py                                                     # the ic
 The real mpv runs inside our window (`--wid`), with its own settings in `player/` and commands over its JSON IPC; its picture never passes through Flutter. ModernZ draws the controls on it. mpv holds the
 state: the panel shows what mpv reports and keeps none of its own, so keys, controls and our buttons cannot disagree.
 
-- `video_area.*` in linux/runner and windows/runner makes the native window for the picture. It lets all input through to Flutter, and `MpvInput` hands it on. On Windows there is no other way, as mpv
+- `app_window.*` in linux/runner and windows/runner makes the native window for the picture. It lets all input through to Flutter, and `MpvInput` hands it on. On Windows there is no other way, as mpv
   disables a window that it embeds; on Linux it would otherwise take the keys only while the mouse is over the picture.
-- Nothing of Flutter can be drawn over the picture: no menu, tooltip or dialog there. Hide the area first (`VideoArea.place(null)`).
+- Nothing of Flutter can be drawn over the picture: no menu, tooltip or dialog there. Hide the area first (`AppWindow.place(null)`).
 - Linux needs X11 (or XWayland) and mpv 0.40 or newer with Lua; an mpv without X11, like that of conda-forge, opens no window.
 - New frames: the filter `vapoursynth` with the label `rife` and the script of mpv-lazy (`players/mpv-lazy`), which takes quality and status file as JSON in `user-data`. Without VapourSynth, plugin or GPU
   the video plays as it is and the panel says why; mpv tells that only in its log (`user_filter_wrapper`, `vf`).

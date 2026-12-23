@@ -30,16 +30,20 @@ class SmoothingPanel extends StatelessWidget {
           _Number(l10n.perNewFrame, smoothing == null ? '–' : l10n.milliseconds(smoothing.meanMs.toStringAsFixed(1))),
           if (smoothing != null) ...[
             const SizedBox(height: 20),
+            Text(l10n.lastMinute, style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant)),
+            const SizedBox(height: 6),
             SizedBox(
               height: 72,
               child: CustomPaint(
-                painter: _Times(playback.times, 1000 / status.fps, colorScheme.primary, colorScheme.outlineVariant),
+                painter: _Times(
+                  playback.times,
+                  1000 / status.fps,
+                  label: l10n.milliseconds((1000 / status.fps).toStringAsFixed(1)),
+                  style: textTheme.labelSmall!.copyWith(color: colorScheme.onSurfaceVariant),
+                  line: colorScheme.primary,
+                  grid: colorScheme.outlineVariant,
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              l10n.lastMinute((1000 / status.fps).toStringAsFixed(1)),
-              style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 16),
             _Row(l10n.missedFrames, '${(100 * status.missed).round()}%'),
@@ -49,6 +53,22 @@ class SmoothingPanel extends StatelessWidget {
             Text(l10n.notSmooth, style: TextStyle(color: colorScheme.error)),
             const SizedBox(height: 4),
             SelectableText(error.message, style: textTheme.bodySmall, maxLines: 6),
+          ],
+          if (status.suits120) ...[
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(child: Text(l10n.motion, style: textTheme.titleSmall)),
+                SegmentedButton(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final fps in const [60, 120]) ButtonSegment(value: fps, label: Text('$fps')),
+                  ],
+                  selected: {playback.fps},
+                  onSelectionChanged: (chosen) => playback.fps = chosen.single,
+                ),
+              ],
+            ),
           ],
           const SizedBox(height: 24),
           Text(l10n.quality, style: textTheme.titleSmall),
@@ -92,7 +112,9 @@ class SmoothingPanel extends StatelessWidget {
             tag: quality == playback.recommended ? l10n.recommended : null,
             note: switch (speeds?[quality]) {
               null => '',
-              final speed when SpeedTest.keepsUp(speed) => l10n.milliseconds(speed.gpuMs.toStringAsFixed(1)),
+              final speed when SpeedTest.keepsUp(speed, fps: playback.fps) => l10n.milliseconds(
+                speed.gpuMs.toStringAsFixed(1),
+              ),
               _ => l10n.tooSlow,
             },
             selected: playback.chosen == quality,
@@ -193,18 +215,32 @@ class _Choice extends StatelessWidget {
 class _Times extends CustomPainter {
   final List<double> times;
   final double limit;
+  final String label;
+  final TextStyle style;
   final Color line;
   final Color grid;
-  _Times(List<double> times, this.limit, this.line, this.grid) : times = List.of(times);
+  _Times(
+    List<double> times,
+    this.limit, {
+    required this.label,
+    required this.style,
+    required this.line,
+    required this.grid,
+  }) : times = List.of(times);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final top = 1.15 * times.fold(limit, math.max);
+    final text = TextPainter(
+      text: TextSpan(text: label, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final top = 1.25 * times.fold(limit, math.max);
     double y(double ms) => size.height * (1 - ms / top);
     canvas.drawLine(Offset(0, size.height), Offset(size.width, size.height), Paint()..color = grid);
-    for (var x = 0.0; x < size.width; x += 8) {
+    for (var x = 0.0; x < size.width - text.width - 8; x += 8) {
       canvas.drawLine(Offset(x, y(limit)), Offset(x + 4, y(limit)), Paint()..color = grid);
     }
+    text.paint(canvas, Offset(size.width - text.width, y(limit) - text.height / 2));
     if (times.length < 2) return;
     final step = size.width / 59;
     final start = size.width - step * (times.length - 1); // the newest at the right edge

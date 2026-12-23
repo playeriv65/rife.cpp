@@ -8,6 +8,7 @@ import '../labels.dart';
 import 'play_bar.dart';
 import 'smoothing_panel.dart';
 import 'video_view.dart';
+import 'welcome.dart';
 
 /// Plays a video. The controls on the picture belong to the player; here is what they do not have: opening, and the new
 /// frames.
@@ -37,10 +38,9 @@ class _PlayPageState extends State<PlayPage> {
 
   Widget _picture() {
     if (_playback.error case final error?) return _Trouble(playback: _playback, error: error, onPick: widget.onPick);
-    if (_playback.status.address == null) return _Welcome(highlighted: widget.highlighted, onPick: widget.onPick);
     return VideoView(
       player: _playback.player,
-      area: _playback.area,
+      window: _playback.window,
       shortcuts: {const SingleActivator(LogicalKeyboardKey.tab): _switch},
     );
   }
@@ -49,6 +49,9 @@ class _PlayPageState extends State<PlayPage> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _playback,
     builder: (context, _) {
+      if (_playback.status.address == null && _playback.error == null) {
+        return Welcome(playback: _playback, highlighted: widget.highlighted, onPick: widget.onPick);
+      }
       final alone = _playback.status.fullScreen;
       return Column(
         children: [
@@ -72,36 +75,6 @@ class _PlayPageState extends State<PlayPage> {
       );
     },
   );
-}
-
-class _Welcome extends StatelessWidget {
-  final bool highlighted;
-  final VoidCallback onPick;
-  const _Welcome({required this.highlighted, required this.onPick});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context);
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 150),
-      color: highlighted ? colorScheme.primaryContainer : Colors.black,
-      alignment: Alignment.center,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 24,
-        children: [
-          Text(l10n.dropVideo, style: textTheme.headlineSmall?.copyWith(color: colorScheme.onSurface)),
-          FilledButton.icon(
-            onPressed: onPick,
-            icon: const Icon(Icons.folder_open),
-            label: Text(l10n.openFile),
-            style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18)),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 /// Says why no video plays, and what can be done.

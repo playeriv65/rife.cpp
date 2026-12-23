@@ -5,7 +5,7 @@ import '../model/smoothing.dart';
 
 /// Why a player ended or did not play: a stable code and what the program said.
 class PlayerException implements Exception {
-  /// `program_missing`, `no_window` (see [VideoArea.create]), `ended` (the program stopped by itself), `unplayable`, or
+  /// `program_missing`, `no_window` (see [AppWindow.createPicture]), `ended` (the program stopped by itself), `unplayable`, or
   /// `not_smooth` (the video plays, but nothing makes new frames).
   final String code;
   final String message;
@@ -15,18 +15,19 @@ class PlayerException implements Exception {
   String toString() => '$code: $message';
 }
 
-/// A program that plays videos in a [VideoArea]. Its controls are part of its picture, so it gets the mouse and the keys.
+/// A program that plays videos in a part of our window. Its controls are part of its picture, so it gets the mouse and the keys.
 abstract interface class Player {
-  /// Starts the program with the picture in the area [window]. When it takes commands this returns a stream with its status
+  /// Starts the program with its picture in [picture], a part of our window. When it takes commands this returns a stream with its status
   /// after every change. The stream reports `unplayable` and `not_smooth` as errors and goes on; it ends with the program,
   /// after the error `ended` if the program stopped by itself.
-  Future<Stream<PlayerStatus>> start(int window);
+  Future<Stream<PlayerStatus>> start(int picture);
 
   /// Plays a file or a link.
   Future<void> open(String address, {Duration start = Duration.zero});
 
-  /// Puts new frames between those of the video, at most in the quality [best]; null shows the video as it is.
-  Future<void> smooth(Quality? best);
+  /// Puts new frames between those of the video until [fps] are shown in a second, at most in the quality [best]; null shows
+  /// the video as it is.
+  Future<void> smooth(Quality? best, {int fps});
 
   /// Shows a text on the picture for a moment.
   Future<void> say(String text);

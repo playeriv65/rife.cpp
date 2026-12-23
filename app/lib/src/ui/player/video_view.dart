@@ -3,17 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../ports/player.dart';
-import '../../ports/video_area.dart';
+import '../../ports/app_window.dart';
 
-/// Keeps the [area] where this widget is, and gives the mouse and the keys over it to the [player]. Nothing that Flutter
-/// draws here can be seen while the area is shown.
+/// Keeps the player's picture in the [window] where this widget is, and gives the mouse and the keys over it to the [player]. Nothing that Flutter
+/// draws here can be seen while the picture is shown.
 class VideoView extends StatefulWidget {
   final Player player;
-  final VideoArea area;
+  final AppWindow window;
 
   /// Keys that the player does not get.
   final Map<ShortcutActivator, VoidCallback> shortcuts;
-  const VideoView({super.key, required this.player, required this.area, this.shortcuts = const {}});
+  const VideoView({super.key, required this.player, required this.window, this.shortcuts = const {}});
 
   @override
   State<VideoView> createState() => _VideoViewState();
@@ -44,12 +44,12 @@ class _VideoViewState extends State<VideoView> {
     final box = context.findRenderObject()! as RenderBox;
     final place = box.localToGlobal(Offset.zero) & box.size;
     if (place == _placed) return;
-    widget.area.place(_placed = place);
+    widget.window.placePicture(_placed = place);
   }
 
   @override
   void dispose() {
-    widget.area.place(null);
+    widget.window.placePicture(null);
     _focus.dispose();
     super.dispose();
   }

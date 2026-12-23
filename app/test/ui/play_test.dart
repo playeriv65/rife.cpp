@@ -21,9 +21,12 @@ PlayerStatus _playing({
   bool fullScreen = false,
   bool paused = false,
   int second = 1,
+  double screenRate = 60,
   Smoothing? smoothing,
 }) => PlayerStatus(
   address: _film,
+  title: 'a film',
+  screenRate: screenRate,
   width: height * 16 ~/ 9,
   height: height,
   position: Duration(seconds: second),
@@ -37,14 +40,14 @@ PlayerStatus _playing({
 void main() {
   late PinnedFiles files;
   late MemoryPlayer player;
-  late MemoryVideoArea area;
+  late MemoryWindow window;
   late MemoryRife rife;
   late MemoryStore store;
   setUpAll(loadRoboto);
   setUp(() {
     files = PinnedFiles();
     player = MemoryPlayer();
-    area = MemoryVideoArea();
+    window = MemoryWindow();
     rife = MemoryRife();
     store = MemoryStore();
   });
@@ -59,7 +62,7 @@ void main() {
         rife: rife,
         files: files,
         player: player,
-        area: area,
+        window: window,
         preferences: await Preferences.load(store),
         video: video,
       ),
@@ -84,10 +87,13 @@ void main() {
     await tap(tester, find.text('Open file'));
     expect(player.opened.single.address, _film);
     await report(tester, _playing());
-    expect(area.shownAt, tester.getRect(find.byType(VideoView)));
+    expect(window.shownAt, tester.getRect(find.byType(VideoView)));
+    expect(window.title, 'a film – rife.cpp');
+    expect(window.dark, isTrue);
 
     await tap(tester, find.text('Cut'));
-    expect(area.shownAt, isNull);
+    expect(window.dark, isFalse);
+    expect(window.shownAt, isNull);
     expect(player.paused, isTrue);
   });
 
@@ -106,8 +112,8 @@ void main() {
   testWidgets('full screen leaves nothing but the picture', (tester) async {
     await open(tester, video: _film);
     await report(tester, _playing(fullScreen: true));
-    expect(area.fullScreen, isTrue);
-    expect(area.shownAt, Offset.zero & const Size(960, 720));
+    expect(window.fullScreen, isTrue);
+    expect(window.shownAt, Offset.zero & const Size(960, 720));
     expect(find.byType(NavigationRail), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     expect(player.said, ['Smooth motion off']);
@@ -127,8 +133,8 @@ void main() {
     await report(tester, _playing(fullScreen: true, second: 90));
     player.crash();
     await tester.pumpAndSettle();
-    expect(area.shownAt, isNull);
-    expect(area.fullScreen, isFalse);
+    expect(window.shownAt, isNull);
+    expect(window.fullScreen, isFalse);
     await tap(tester, find.text('Continue from 1:30'));
     expect(player.starts, 2);
     expect(player.opened.last, (address: _film, start: const Duration(seconds: 90)));
@@ -183,6 +189,9 @@ void main() {
     rife.speedTests.last.finishTest(cpuMs: 9);
     await tester.pumpAndSettle();
     expect(find.text('Best for this computer: High quality at 1080p, High quality at 4K'), findsOneWidget);
+    files.next = [_film];
+    await tap(tester, find.text('Open file'));
+    await report(tester, _playing());
     await tap(tester, find.byIcon(Icons.insights));
     expect(find.textContaining('The computer was busy'), findsOneWidget);
     expect(store.values['speed'], isNull);
@@ -204,13 +213,37 @@ void main() {
     expect(find.text('4.2 ms'), findsOneWidget);
     expect(find.text('25%'), findsOneWidget); // 24 of the 96 new frames of two seconds
     expect(find.text('Now Balanced, to keep up'), findsOneWidget);
-    expect(area.shownAt, tester.getRect(find.byType(VideoView)));
+    expect(window.shownAt, tester.getRect(find.byType(VideoView)));
     await tap(tester, find.text('Fast'));
     expect(player.smoothed.last, Quality.fast);
     expect(store.values['quality'], 'fast');
     await tap(tester, find.byType(Switch));
     expect(player.smoothed.last, isNull);
     expect(store.values['smooth'], isFalse);
+  });
+
+  testWidgets('a screen that shows 120 evenly may have it', (tester) async {
+    store.values = {
+      'speed': {
+        'a AMD 26.10.1 4.25.lite-exits 2026-12-22 0.1.0': {
+          for (final lines in ['1080', '2160'])
+            lines: {
+              'balanced': {'gpu_mean_ms': 2, 'gpu_p95_ms': 3, 'cpu_mean_ms': 1},
+              'best': {'gpu_mean_ms': 8, 'gpu_p95_ms': 9, 'cpu_mean_ms': 1},
+            },
+        },
+      },
+    };
+    await open(tester, video: _film);
+    await tap(tester, find.byIcon(Icons.insights));
+    await report(tester, _playing(screenRate: 144));
+    expect(find.text('120'), findsNothing);
+    await report(tester, _playing(screenRate: 119.98));
+    expect((player.smoothed.last, player.fps), (Quality.best, 60));
+    await tap(tester, find.text('120'));
+    expect((player.smoothed.last, player.fps), (Quality.balanced, 120)); // a new frame has half the time
+    await report(tester, _playing());
+    expect(player.fps, 60);
   });
 
   testWidgets('without the filter the video plays as it is, and the reason is shown', (tester) async {

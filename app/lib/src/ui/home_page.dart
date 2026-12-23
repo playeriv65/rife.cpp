@@ -73,6 +73,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _load();
+    widget.playback.window.setDark(true);
   }
 
   /// Everything but the player needs what the program offers.
@@ -94,6 +95,7 @@ class _HomePageState extends State<HomePage> {
 
   void _select(Tool tool) {
     if (tool != Tool.play) widget.playback.pause();
+    widget.playback.window.setDark(tool == Tool.play);
     setState(() => _tool = tool);
   }
 
@@ -136,9 +138,9 @@ class _HomePageState extends State<HomePage> {
   });
 
   @override
-  Widget build(BuildContext context) => Theme(
+  Widget build(BuildContext context) => AnimatedTheme(
     // Around a picture everything is dark
-    data: _tool == Tool.play ? panelTheme(Brightness.dark) : Theme.of(context),
+    data: panelTheme(_tool == Tool.play ? Brightness.dark : MediaQuery.platformBrightnessOf(context)),
     child: Builder(builder: (context) => Material(child: _page(context))),
   );
 

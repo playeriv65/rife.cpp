@@ -539,8 +539,8 @@ abstract class L10n {
   /// No description provided for @lastMinute.
   ///
   /// In en, this message translates to:
-  /// **'Last minute. In time below {ms} ms'**
-  String lastMinute(String ms);
+  /// **'Last minute. Below the line nothing is late'**
+  String get lastMinute;
 
   /// No description provided for @preparing.
   ///

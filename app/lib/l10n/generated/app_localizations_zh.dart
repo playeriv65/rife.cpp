@@ -47,12 +47,12 @@ class L10nZh extends L10n {
 
   @override
   String fps(String fps) {
-    return '$fps fps';
+    return '$fps 帧/秒';
   }
 
   @override
   String screenFps(int fps) {
-    return '屏幕 $fps fps';
+    return '屏幕 $fps 帧/秒';
   }
 
   @override
@@ -252,9 +252,7 @@ class L10nZh extends L10n {
   String get motion => '帧率';
 
   @override
-  String lastMinute(String ms) {
-    return '最近一分钟，低于 $ms 毫秒就不迟到';
-  }
+  String get lastMinute => '最近一分钟，虚线以下不会迟到';
 
   @override
   String get preparing => '正在准备…';

@@ -42,6 +42,7 @@ class MpvPlayer implements Player {
     'width',
     'height',
     'container-fps',
+    'display-fps',
   ];
   static const _frequent = ['time-pos', 'estimated-vf-fps'];
 
@@ -59,7 +60,7 @@ class MpvPlayer implements Player {
   late File _smoothing;
 
   @override
-  Future<Stream<PlayerStatus>> start(int window) async {
+  Future<Stream<PlayerStatus>> start(int picture) async {
     _quitting = false;
     final name = 'rife-player-$pid-${_starts++}';
     final address = Platform.isWindows ? '\\\\.\\pipe\\$name' : p.join(Directory.systemTemp.path, name);
@@ -74,7 +75,7 @@ class MpvPlayer implements Player {
           for (final kept in ['gpu-shader-cache-dir', 'icc-cache-dir', 'watch-later-dir'])
             '--$kept=${p.join(_folders.cache, 'mpv')}',
           '--input-ipc-server=$address',
-          '--wid=$window',
+          '--wid=$picture',
           '--idle=yes',
           // With a window from the start mpv ends when ours is gone, also after a crash of this program
           '--force-window=immediate',
@@ -173,6 +174,7 @@ class MpvPlayer implements Player {
       height: number('height').toInt(),
       sourceFps: number('container-fps').toDouble(),
       fps: number('estimated-vf-fps').toDouble(),
+      screenRate: number('display-fps').toDouble(),
       smoothing: smoothing,
     );
   }
@@ -184,7 +186,7 @@ class MpvPlayer implements Player {
       _command(['loadfile', address, 'replace', -1, 'pause=no,start=${start.asSeconds}']);
 
   @override
-  Future<void> smooth(Quality? best) async {
+  Future<void> smooth(Quality? best, {int fps = 60}) async {
     final taken = await _command([
       'set_property',
       'vf',
@@ -195,7 +197,12 @@ class MpvPlayer implements Player {
             'label': 'rife',
             'params': {
               'file': '~~/rife.vpy',
-              'user-data': jsonEncode({'Quality': best.name, 'Status': _smoothing.path}),
+              'user-data': jsonEncode({
+                'Quality': best.name,
+                'Status': _smoothing.path,
+                // For 60 the script looks at the screen: it takes twice the rate of a film where that is shown more evenly
+                'Fps_Out': fps == 60 ? 'auto' : fps,
+              }),
             },
           },
       ],

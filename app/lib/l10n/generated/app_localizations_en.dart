@@ -252,9 +252,7 @@ class L10nEn extends L10n {
   String get motion => 'Frame rate';
 
   @override
-  String lastMinute(String ms) {
-    return 'Last minute. In time below $ms ms';
-  }
+  String get lastMinute => 'Last minute. Below the line nothing is late';
 
   @override
   String get preparing => 'Getting ready…';

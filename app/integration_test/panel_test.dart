@@ -79,7 +79,7 @@ void main() {
         rife: ProcessRife(program),
         files: files,
         player: MemoryPlayer(),
-        area: MemoryVideoArea(),
+        window: MemoryWindow(),
         preferences: preferences,
       ),
     );

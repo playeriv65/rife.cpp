@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../state/playback.dart';
 import '../labels.dart';
+import 'link_field.dart';
 
 /// Below the picture: the switch for new frames with what it does now, and ways to open a video.
 class PlayBar extends StatefulWidget {
@@ -29,35 +30,13 @@ class _PlayBarState extends State<PlayBar> {
 
   Playback get _playback => widget.playback;
 
-  void _openLink(String link) {
-    setState(() => _linking = false);
-    if (link.trim() case final address when address.isNotEmpty) _playback.open(address);
-  }
-
   /// What the player does with the frame rate now.
   Widget _summary(L10n l10n) {
     final status = _playback.status;
-    if (_playback.speedTest.progress case final progress?) {
-      return Row(
-        spacing: 12,
-        children: [
-          Flexible(child: Text(l10n.speedTest, overflow: TextOverflow.ellipsis)),
-          SizedBox(
-            width: 96,
-            child: LinearProgressIndicator(value: progress, borderRadius: BorderRadius.circular(2)),
-          ),
-          TextButton(onPressed: _playback.speedTest.skip, child: Text(l10n.skip)),
-        ],
-      );
-    }
     if (_playback.speedTest.wrong case final wrong?) {
       return Text(errorText(l10n, wrong), overflow: TextOverflow.ellipsis);
     }
-    if (status.address == null || _playback.error != null) {
-      final [hd, uhd] = [_playback.speedTest.recommended(1920, 1080), _playback.speedTest.recommended(3840, 2160)];
-      if (hd == null || uhd == null) return const SizedBox.shrink();
-      return Text(l10n.suits(qualityLabel(l10n, hd), qualityLabel(l10n, uhd)), overflow: TextOverflow.ellipsis);
-    }
+    if (_playback.error != null) return const SizedBox.shrink();
     final text = switch (status.smoothing) {
       final smoothing? => '${rateText(l10n, status)}  ·  ${qualityLabel(l10n, smoothing.quality)}',
       null when _playback.notSmooth != null => l10n.notSmooth,
@@ -95,27 +74,7 @@ class _PlayBarState extends State<PlayBar> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: _linking
-              ? Row(
-                  spacing: 8,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        autofocus: true,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          border: const OutlineInputBorder(),
-                          hintText: l10n.linkHint,
-                        ),
-                        onSubmitted: _openLink,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: l10n.close,
-                      onPressed: () => setState(() => _linking = false),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
-                )
+              ? LinkField(onOpen: _playback.open, onClose: () => setState(() => _linking = false))
               : Row(
                   spacing: 8,
                   children: [

@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../model/player_status.dart';
 import '../model/smoothing.dart';
 import '../ports/player.dart';
-import '../ports/video_area.dart';
+import '../ports/app_window.dart';
 import 'preferences.dart';
 import 'speed_test.dart';
 
@@ -13,9 +13,11 @@ import 'speed_test.dart';
 /// a crash.
 class Playback extends ChangeNotifier {
   final Player player;
-  final VideoArea area;
+  final AppWindow window;
   final Preferences _preferences;
   final SpeedTest speedTest;
+
+  static const _name = 'rife.cpp';
 
   Future<void>? _started;
   Future<void>? _ended;
@@ -26,9 +28,9 @@ class Playback extends ChangeNotifier {
   Timer? _idle;
 
   /// What the player was last told.
-  Quality? _told;
+  (Quality, int)? _told;
 
-  Playback(this.player, this.area, this._preferences, this.speedTest) {
+  Playback(this.player, this.window, this._preferences, this.speedTest) {
     speedTest.addListener(_changed);
     _share();
   }
@@ -62,7 +64,14 @@ class Playback extends ChangeNotifier {
     _changed();
   }
 
-  Quality? get recommended => speedTest.recommended(_status.width, _status.height);
+  /// Frames per second with new frames: 60, or 120 if the user chose that and the screen shows it evenly.
+  int get fps => _preferences['fps'] == 120 && _status.suits120 ? 120 : 60;
+  set fps(int fps) {
+    _preferences['fps'] = fps;
+    _changed();
+  }
+
+  Quality? get recommended => speedTest.recommended(_status.width, _status.height, fps: fps);
 
   /// The best quality that may be used. Before the speed test it is not limited: the filter times itself and takes a faster one
   /// where it has to.
@@ -98,13 +107,14 @@ class Playback extends ChangeNotifier {
   }
 
   Future<void> _start() async {
-    final window = await area.create();
-    if (window == null) throw const PlayerException('no_window', '');
+    final picture = await window.createPicture();
+    if (picture == null) throw const PlayerException('no_window', '');
     final ended = Completer<void>();
     _ended = ended.future;
-    (await player.start(window)).listen(
+    (await player.start(picture)).listen(
       (status) {
-        if (status.fullScreen != _status.fullScreen) area.setFullScreen(status.fullScreen);
+        if (status.fullScreen != _status.fullScreen) window.setFullScreen(status.fullScreen);
+        if (status.title != _status.title) window.setTitle(status.title.isEmpty ? _name : '${status.title} – $_name');
         if (status.address != _status.address) {
           _notSmooth = null;
           times.clear();
@@ -127,7 +137,7 @@ class Playback extends ChangeNotifier {
       },
       onDone: () {
         _started = _told = null;
-        if (_status.fullScreen) area.setFullScreen(false);
+        if (_status.fullScreen) window.setFullScreen(false);
         ended.complete();
       },
     );
@@ -135,8 +145,11 @@ class Playback extends ChangeNotifier {
 
   void _changed() {
     // The size of the video decides about the quality, so it is known first
-    final wanted = smooth && speedTest.wrong == null && _status.width > 0 ? quality : null;
-    if (wanted != _told && _started != null && _error == null) player.smooth(_told = wanted);
+    final wanted = smooth && speedTest.wrong == null && _status.width > 0 ? (quality, fps) : null;
+    if (wanted != _told && _started != null && _error == null) {
+      _told = wanted;
+      player.smooth(wanted?.$1, fps: fps);
+    }
     _share();
     notifyListeners();
   }

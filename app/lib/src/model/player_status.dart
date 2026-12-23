@@ -21,6 +21,9 @@ class PlayerStatus {
   final double sourceFps;
   final double fps;
 
+  /// How often the screen shows a picture in a second; 0 if unknown.
+  final double screenRate;
+
   /// While new frames are made.
   final Smoothing? smoothing;
 
@@ -34,6 +37,12 @@ class PlayerStatus {
       return ((late * (wanted - leftOut) + leftOut) / wanted).clamp(0, 1);
     }
     return 0;
+  }
+
+  /// Whether 120 frames per second would each be shown equally long on this screen, and every frame of the video among them.
+  bool get suits120 {
+    bool whole(double times) => times > 0.99 && (times - times.round()).abs() < 0.01;
+    return sourceFps > 0 && whole(screenRate / 120) && whole(120 / sourceFps);
   }
 
   bool get playing => address != null && !paused && !ended;
@@ -50,6 +59,7 @@ class PlayerStatus {
     this.height = 0,
     this.sourceFps = 0,
     this.fps = 0,
+    this.screenRate = 0,
     this.smoothing,
   });
 }

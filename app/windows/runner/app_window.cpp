@@ -1,12 +1,18 @@
-#include "video_area.h"
+#include "app_window.h"
 
+#include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
 
 #include <cmath>
+#include <string>
+
+#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
+#define DWMWA_USE_IMMERSIVE_DARK_MODE 20
+#endif
 
 namespace {
 
-constexpr wchar_t kClass[] = L"RIFE_VIDEO_AREA";
+constexpr wchar_t kClass[] = L"RIFE_PICTURE";
 
 // mpv disables its window in ours, so that the mouse finds this one; it lets
 // the mouse through to the window behind, Flutter's.
@@ -18,11 +24,11 @@ LRESULT CALLBACK Procedure(HWND window, UINT message, WPARAM wparam,
 
 }  // namespace
 
-VideoArea::VideoArea(HWND window, flutter::FlutterViewController* controller)
+AppWindow::AppWindow(HWND window, flutter::FlutterViewController* controller)
     : window_(window),
       view_(controller->view()->GetNativeWindow()),
       channel_(std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-          controller->engine()->messenger(), "video_area",
+          controller->engine()->messenger(), "app_window",
           &flutter::StandardMethodCodec::GetInstance())) {
   channel_->SetMethodCallHandler(
       [this](const Call& call, std::unique_ptr<Result> result) {
@@ -30,14 +36,14 @@ VideoArea::VideoArea(HWND window, flutter::FlutterViewController* controller)
       });
 }
 
-void VideoArea::Respond(const Call& call, std::unique_ptr<Result> result) {
-  if (call.method_name() == "create") {
+void AppWindow::Respond(const Call& call, std::unique_ptr<Result> result) {
+  if (call.method_name() == "createPicture") {
     if (!area_) Create();
     // All handles fit into 32 bits, and mpv takes no negative number
     const auto handle = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(area_));
     return result->Success(flutter::EncodableValue(static_cast<int64_t>(handle)));
   }
-  if (call.method_name() == "place") {
+  if (call.method_name() == "placePicture") {
     const auto& place = std::get<flutter::EncodableList>(*call.arguments());
     const auto logical = [&](size_t i) { return std::get<int32_t>(place[i]); };
     const double scale = GetDpiForWindow(view_) / 96.0;
@@ -51,7 +57,7 @@ void VideoArea::Respond(const Call& call, std::unique_ptr<Result> result) {
                  SWP_NOACTIVATE | SWP_SHOWWINDOW);
     return result->Success();
   }
-  if (call.method_name() == "hide") {
+  if (call.method_name() == "hidePicture") {
     ShowWindow(area_, SW_HIDE);
     return result->Success();
   }
@@ -59,10 +65,30 @@ void VideoArea::Respond(const Call& call, std::unique_ptr<Result> result) {
     SetFullScreen(std::get<bool>(*call.arguments()));
     return result->Success();
   }
+  if (call.method_name() == "setTitle") {
+    const std::string& title = std::get<std::string>(*call.arguments());
+    const int length = static_cast<int>(title.size());
+    std::wstring wide(
+        MultiByteToWideChar(CP_UTF8, 0, title.data(), length, nullptr, 0), 0);
+    MultiByteToWideChar(CP_UTF8, 0, title.data(), length, wide.data(),
+                        static_cast<int>(wide.size()));
+    SetWindowText(window_, wide.c_str());
+    return result->Success();
+  }
+  if (call.method_name() == "setDark") {
+    if (std::get<bool>(*call.arguments())) {
+      const BOOL dark = TRUE;
+      DwmSetWindowAttribute(window_, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark,
+                            sizeof(dark));
+    } else {
+      SendMessage(window_, WM_DWMCOLORIZATIONCOLORCHANGED, 0, 0);
+    }
+    return result->Success();
+  }
   result->NotImplemented();
 }
 
-void VideoArea::Create() {
+void AppWindow::Create() {
   WNDCLASS window_class = {};
   window_class.lpszClassName = kClass;
   window_class.lpfnWndProc = Procedure;
@@ -75,7 +101,7 @@ void VideoArea::Create() {
                        view_, nullptr, window_class.hInstance, nullptr);
 }
 
-void VideoArea::SetFullScreen(bool on) {
+void AppWindow::SetFullScreen(bool on) {
   if (on == full_screen_) return;
   full_screen_ = on;
   const LONG_PTR style = GetWindowLongPtr(window_, GWL_STYLE);

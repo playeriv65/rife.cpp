@@ -6,7 +6,7 @@ import 'package:rife_panel/src/model/player_status.dart';
 import 'package:rife_panel/src/model/smoothing.dart';
 import 'package:rife_panel/src/ports/player.dart';
 import 'package:rife_panel/src/ports/store.dart';
-import 'package:rife_panel/src/ports/video_area.dart';
+import 'package:rife_panel/src/ports/app_window.dart';
 
 /// A player without a program. The test says what it reports, with [status].
 class MemoryPlayer implements Player {
@@ -17,6 +17,7 @@ class MemoryPlayer implements Player {
 
   /// What it was told about new frames, and the texts it was to show.
   final List<Quality?> smoothed = [];
+  int fps = 0;
   final List<String> said = [];
   bool paused = false;
 
@@ -25,7 +26,7 @@ class MemoryPlayer implements Player {
   StreamController<PlayerStatus>? status;
 
   @override
-  Future<Stream<PlayerStatus>> start(int window) async {
+  Future<Stream<PlayerStatus>> start(int picture) async {
     if (broken case final broken?) throw broken;
     starts++;
     return (status = StreamController(sync: true)).stream;
@@ -38,7 +39,11 @@ class MemoryPlayer implements Player {
   }
 
   @override
-  Future<void> smooth(Quality? best) async => smoothed.add(best);
+  Future<void> smooth(Quality? best, {int fps = 60}) async {
+    smoothed.add(best);
+    this.fps = fps;
+  }
+
   @override
   Future<void> say(String text) async => said.add(text);
   @override
@@ -57,18 +62,24 @@ class MemoryPlayer implements Player {
   void key(KeyEvent event) => keys.add(event);
 }
 
-/// Keeps where the picture would be.
-class MemoryVideoArea implements VideoArea {
-  int? window = 1;
+/// Keeps what was asked of the window.
+class MemoryWindow implements AppWindow {
+  int? picture = 1;
   Rect? shownAt;
   bool fullScreen = false;
+  bool dark = false;
+  String title = '';
 
   @override
-  Future<int?> create() async => window;
+  Future<int?> createPicture() async => picture;
   @override
-  Future<void> place(Rect? place) async => shownAt = place;
+  Future<void> placePicture(Rect? place) async => shownAt = place;
   @override
   Future<void> setFullScreen(bool on) async => fullScreen = on;
+  @override
+  Future<void> setTitle(String title) async => this.title = title;
+  @override
+  Future<void> setDark(bool on) async => dark = on;
 }
 
 class MemoryStore implements Store {

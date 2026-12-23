@@ -1,4 +1,4 @@
-#include "video_area.h"
+#include "app_window.h"
 
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
@@ -28,10 +28,11 @@ GdkWindow* create(GtkWidget* view) {
 
 FlMethodResponse* respond(FlView* view, GdkWindow*& area, FlMethodCall* call) {
   GtkWidget* widget = GTK_WIDGET(view);
+  GtkWindow* window = GTK_WINDOW(gtk_widget_get_toplevel(widget));
   const gchar* method = fl_method_call_get_name(call);
   FlValue* arguments = fl_method_call_get_args(call);
   g_autoptr(FlValue) result = nullptr;
-  if (!strcmp(method, "create")) {
+  if (!strcmp(method, "createPicture")) {
 #ifdef GDK_WINDOWING_X11
     if (GDK_IS_X11_DISPLAY(gtk_widget_get_display(widget))) {
       if (!area) area = create(widget);
@@ -40,7 +41,7 @@ FlMethodResponse* respond(FlView* view, GdkWindow*& area, FlMethodCall* call) {
 #endif
     // Without a result: a system on which a program cannot show its picture in
     // the window of another one.
-  } else if (!strcmp(method, "place")) {
+  } else if (!strcmp(method, "placePicture")) {
     gint x, y;
     gtk_widget_translate_coordinates(
         widget, gtk_widget_get_toplevel(widget),
@@ -50,14 +51,25 @@ FlMethodResponse* respond(FlView* view, GdkWindow*& area, FlMethodCall* call) {
         area, x, y, fl_value_get_int(fl_value_get_list_value(arguments, 2)),
         fl_value_get_int(fl_value_get_list_value(arguments, 3)));
     gdk_window_show(area);  // and above the others
-  } else if (!strcmp(method, "hide")) {
+  } else if (!strcmp(method, "hidePicture")) {
     gdk_window_hide(area);
   } else if (!strcmp(method, "setFullScreen")) {
-    GtkWindow* window = GTK_WINDOW(gtk_widget_get_toplevel(widget));
     if (fl_value_get_bool(arguments)) {
       gtk_window_fullscreen(window);
     } else {
       gtk_window_unfullscreen(window);
+    }
+  } else if (!strcmp(method, "setTitle")) {
+    GtkWidget* bar = gtk_window_get_titlebar(window);
+    const gchar* title = fl_value_get_string(arguments);
+    gtk_window_set_title(window, title);
+    if (bar) gtk_header_bar_set_title(GTK_HEADER_BAR(bar), title);
+  } else if (!strcmp(method, "setDark")) {
+    GtkSettings* settings = gtk_widget_get_settings(widget);
+    if (fl_value_get_bool(arguments)) {
+      g_object_set(settings, "gtk-application-prefer-dark-theme", TRUE, nullptr);
+    } else {
+      gtk_settings_reset_property(settings, "gtk-application-prefer-dark-theme");
     }
   } else {
     return FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
@@ -74,12 +86,12 @@ void method_call_cb(FlMethodChannel* channel, FlMethodCall* call,
 
 }  // namespace
 
-void video_area_register(FlView* view) {
+void app_window_register(FlView* view) {
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   FlMethodChannel* channel = fl_method_channel_new(
-      fl_engine_get_binary_messenger(fl_view_get_engine(view)), "video_area",
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)), "app_window",
       FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(channel, method_call_cb, view,
                                             nullptr);
-  g_object_set_data_full(G_OBJECT(view), "video_area", channel, g_object_unref);
+  g_object_set_data_full(G_OBJECT(view), "app_window", channel, g_object_unref);
 }

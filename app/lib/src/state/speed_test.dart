@@ -25,8 +25,9 @@ class SpeedTest extends ChangeNotifier {
   /// The sizes that are tested, by their number of lines. A video uses the results of the next larger one.
   static const _sizes = {1080: 1920, 2160: 3840};
 
-  /// The test plays film at 60 frames per second: every second of its 24 frames is shown, the other 48 are new.
-  static const _msPerNewFrame = 1000 / 48;
+  /// The time for a new frame of film: at 60 every second one of its 24 frames is shown and 48 are new, at 120 all are shown
+  /// and 96 are new.
+  static double _msFor(int fps) => 1000 / (fps == 60 ? 48 : fps - 24);
 
   /// Of the time; the rest is for the player, other programs and a GPU that gets warm.
   static const _share = 0.6;
@@ -76,16 +77,17 @@ class SpeedTest extends ChangeNotifier {
     };
   }
 
-  /// The best quality that leaves the GPU enough rest, or null before the test.
-  Quality? recommended(int width, int height) {
+  /// The best quality that leaves the GPU enough rest at [fps], or null before the test. The test plays 60: at 120 a new
+  /// frame costs a little less, as more of them share the work of the network.
+  Quality? recommended(int width, int height, {int fps = 60}) {
     final speeds = this.speeds(width, height);
     if (speeds == null) return null;
-    final fits = speeds.keys.where((quality) => speeds[quality]!.gpuP95Ms <= _share * _msPerNewFrame);
+    final fits = speeds.keys.where((quality) => speeds[quality]!.gpuP95Ms <= _share * _msFor(fps));
     return Quality.values.lastWhere(fits.contains, orElse: () => Quality.values.firstWhere(speeds.containsKey));
   }
 
   /// Whether the GPU has the time for new frames of this quality.
-  static bool keepsUp(Speed speed) => speed.gpuP95Ms <= _msPerNewFrame;
+  static bool keepsUp(Speed speed, {int fps = 60}) => speed.gpuP95Ms <= _msFor(fps);
 
   /// Runs what is left of the test.
   Future<void> run() async {
@@ -117,7 +119,7 @@ class SpeedTest extends ChangeNotifier {
 
   void _keep(int lines, Map<String, Speed> speeds) {
     final times = {for (final MapEntry(:key, :value) in speeds.entries) key: value.toJson()};
-    if (speeds.values.any((speed) => speed.cpuMs > _msPerNewFrame / 4)) {
+    if (speeds.values.any((speed) => speed.cpuMs > _msFor(60) / 4)) {
       _doubtful['$lines'] = (times: times, at: DateTime.now());
       return;
     }

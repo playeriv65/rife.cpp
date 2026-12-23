@@ -1,5 +1,5 @@
-#ifndef RUNNER_VIDEO_AREA_H_
-#define RUNNER_VIDEO_AREA_H_
+#ifndef RUNNER_APP_WINDOW_H_
+#define RUNNER_APP_WINDOW_H_
 
 #include <flutter/encodable_value.h>
 #include <flutter/flutter_view_controller.h>
@@ -8,12 +8,12 @@
 
 #include <memory>
 
-// A native window over a part of the Flutter view, in which another program
-// shows a video. Mouse, keys and dropped files go through it to Flutter. The
-// channel "video_area" controls it: lib/src/desktop/window_video_area.dart.
-class VideoArea {
+// Lets Flutter control its window, and leave a part of it to another program
+// that shows a video there; mouse, keys and dropped files go through that to
+// Flutter. The channel "app_window": lib/src/desktop/native_window.dart.
+class AppWindow {
  public:
-  VideoArea(HWND window, flutter::FlutterViewController* controller);
+  AppWindow(HWND window, flutter::FlutterViewController* controller);
 
  private:
   using Call = flutter::MethodCall<flutter::EncodableValue>;
@@ -31,4 +31,4 @@ class VideoArea {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
 };
 
-#endif  // RUNNER_VIDEO_AREA_H_
+#endif  // RUNNER_APP_WINDOW_H_
