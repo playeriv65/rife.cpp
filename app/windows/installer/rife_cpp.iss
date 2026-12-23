@@ -44,7 +44,8 @@ RestartApplications=no
 
 [Languages]
 Name: en; MessagesFile: compiler:Default.isl
-Name: zh; MessagesFile: compiler:Languages\ChineseSimplified.isl
+; Inno Setup 6 does not come with this one; from its repository, tag is-6_7_1, Files/Languages/Unofficial
+Name: zh; MessagesFile: ChineseSimplified.isl
 
 [CustomMessages]
 en.OpenWith=Offer rife.cpp under "Open with" for videos

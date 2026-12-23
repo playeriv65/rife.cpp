@@ -91,7 +91,7 @@ class Windows:
 
 @pytest.fixture(scope='module')
 def clip(tmp_path_factory):
-    return make_clip(tmp_path_factory.mktemp('video') / 'a film.mkv', '320x180', 60)
+    return make_clip(tmp_path_factory.mktemp('video') / '一部 film.mkv', '320x180', 60)
 
 
 def plays(program, clip, shot, name):
@@ -139,9 +139,9 @@ def test_our_files_say_what_they_are_and_nothing_is_non_free(request, tmp_path):
 
 
 def test_portable(request, clip, tmp_path, shot):
-    clean = traces()
-    zipfile.ZipFile(request.config.getoption('portable')).extractall(tmp_path)
-    (folder,) = tmp_path.iterdir()
+    clean, place = traces(), tmp_path / '解压 here'
+    zipfile.ZipFile(request.config.getoption('portable')).extractall(place)
+    (folder,) = place.iterdir()
     assert [p.name for p in folder.iterdir() if p.suffix in ('.exe', '.bat', '.cmd')] == ['rife-player.exe']
     assert not list(folder.rglob('*.bat')) and not list(folder.rglob('*.cmd'))
     plays(folder / 'rife-player.exe', clip, shot, 'portable')
@@ -151,7 +151,7 @@ def test_portable(request, clip, tmp_path, shot):
 
 
 def test_installer(request, clip, tmp_path, shot):
-    setup, clean, folder = request.config.getoption('setup'), traces(), tmp_path / 'chosen place'
+    setup, clean, folder = request.config.getoption('setup'), traces(), tmp_path / '选的 place'
     silent = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART']
     install = [
         setup,
