@@ -35,6 +35,10 @@ if not GPU:
 if (ROOT / '.env').exists():
     for name, value in re.findall(r'^(\w+)=(.+)$', (ROOT / '.env').read_text(), re.M):
         os.environ.setdefault(name, value)
+if mpv := os.environ.get(
+    'RIFE_MPV'
+):  # VapourSynth in it takes the first Python on the PATH for its own, not that of the tests
+    os.environ['PATH'] = os.pathsep.join((str(Path(mpv).parent), os.environ['PATH']))
 
 
 BUILD = Path(os.environ.get('RIFE_BUILD', ROOT / 'build'))

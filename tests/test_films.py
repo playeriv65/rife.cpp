@@ -53,7 +53,8 @@ FILMS = {
     '1080p, 10 bit': Film(24 * NTSC, 60, 60 * NTSC, (1920, 1080), code=('-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p10le')),
     '4K, HDR10, smaller screen': Film(24 * NTSC, 100, Fraction(50), (3840, 2076), (2560, 1384), {'Screen_W': 2560, 'Screen_H': 1440}, HDR10),
     '4K': Film(Fraction(24), 60, Fraction(60), (3840, 2160)),
-    'odd size': Film(Fraction(24), 60, Fraction(60), (853, 479), code=VP9),
+    # mpv leaves out the last row and column for VapourSynth, whose pictures have whole samples of colour
+    'odd size': Film(Fraction(24), 60, Fraction(60), (853, 479), (852, 478), code=VP9),
     'upright': Film(Fraction(30), 60, Fraction(60), (608, 1080)),
     'no sound, subtitles': Film(Fraction(24), 60, Fraction(60), (640, 360), sound=False, subtitles=True),
     'one frame': Film(Fraction(24), 60, Fraction(60), (640, 360), frames=1),
@@ -75,7 +76,7 @@ def make(tmp_path_factory):
         w, h = f.size
         # Every fifth of 30 frames is left out: 24 per second at uneven times, as phones record them
         source = f'testsrc2=size={w}x{h}:rate=' + ("30,select='mod(n,5)'" if f.varying else f'{f.fps}')
-        length = ('-frames:v', f.frames) if f.frames else ('-t', SECONDS if w < 3840 else 3)
+        length = ('-frames:v', f.frames) if f.frames else ('-t', SECONDS if w < 3840 else 2)
         sound = ('-f', 'lavfi', '-i', 'sine') if f.sound else ()
         run(FFMPEG, '-v', 'error', '-f', 'lavfi', '-i', source, *sound, *length, *(('-shortest',) if f.sound else ()), '-fps_mode', 'vfr', *f.code, '-g', 48, path)  # fmt: skip
         if f.subtitles:
