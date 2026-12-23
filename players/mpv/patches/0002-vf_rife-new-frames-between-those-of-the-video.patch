@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: playeriv65 <playeriv65@gmail.com>
-Date: Wed, 23 Dec 2026 01:30:05 -0600
+Date: Wed, 23 Dec 2026 01:53:24 -0600
 Subject: [PATCH 2/3] vf_rife: new frames between those of the video
 
 Computes them with librife (https://github.com/playeriv65/rife.cpp,
@@ -16,8 +16,8 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  meson.options                     |    1 +
  video/filter/rife_frames.h        |   86 ++
  video/filter/rife_frames_memory.c |  148 ++++
- video/filter/vf_rife.c            | 1206 +++++++++++++++++++++++++++++
- 7 files changed, 1454 insertions(+)
+ video/filter/vf_rife.c            | 1237 +++++++++++++++++++++++++++++
+ 7 files changed, 1485 insertions(+)
  create mode 100644 video/filter/rife_frames.h
  create mode 100644 video/filter/rife_frames_memory.c
  create mode 100644 video/filter/vf_rife.c
@@ -328,10 +328,10 @@ index 0000000000..b179ba675e
 +};
 diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
 new file mode 100644
-index 0000000000..4567c17756
+index 0000000000..d6d3fa1a22
 --- /dev/null
 +++ b/video/filter/vf_rife.c
-@@ -0,0 +1,1206 @@
+@@ -0,0 +1,1237 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -478,7 +478,10 @@ index 0000000000..4567c17756
 +    mp_mutex lock;
 +    mp_cond wakeup;
 +    // protected by lock
-+    bool terminate, failed;
++    bool terminate;
++    bool failed;                  // no new frames any more
++    bool direct;                  // and the worker has nothing left to put out
++    char *error;                  // why
 +    enum state state;
 +    int generation;               // counts resets
 +    struct mp_frame in[MAX_IN];
@@ -510,6 +513,21 @@ index 0000000000..4567c17756
 +    mp_mutex_lock(&p->lock);
 +    p->state = state;
 +    mp_mutex_unlock(&p->lock);
++}
++
++// The video goes on without new frames
++static void fail(struct priv *p, const char *why)
++{
++    mp_mutex_lock(&p->lock);
++    if (!p->failed) {
++        p->failed = true;
++        p->state = FAILED;
++        p->error = talloc_strdup(p, why);
++        MP_ERR(p, "%s\n", why);
++    }
++    mp_cond_broadcast(&p->wakeup);
++    mp_mutex_unlock(&p->lock);
++    mp_filter_wakeup(p->f);
 +}
 +
 +// ------------------------------------------------------------------------- rate
@@ -711,7 +729,7 @@ index 0000000000..4567c17756
 +    p->r = o->r;
 +    p->video = o->video;
 +    if (!o->r)
-+        MP_ERR(p, "%s\n", o->error);
++        fail(p, o->error);
 +    talloc_free(o);
 +    if (!p->r || !p->frames.fns->configure(&p->frames, img, &p->video))
 +        return false;
@@ -751,7 +769,7 @@ index 0000000000..4567c17756
 +                     : p->lib.pass(p->r, &j->fa, &out);
 +    j->spent = mp_time_ns() - start;
 +    if (j->failed)
-+        MP_ERR(p, "%s\n", p->lib.error());
++        fail(p, p->lib.error());
 +    mp_mutex_lock(&p->lock);
 +    p->credit += j->expected - out.milliseconds * (1 + p->wanted_gap);
 +    if (j->b && !j->failed) {
@@ -791,11 +809,6 @@ index 0000000000..4567c17756
 +        mp_mutex_lock(&p->lock);
 +        p->running--;
 +        j->done = true;
-+        if (j->failed && !j->dropped) {
-+            p->failed = true;
-+            p->state = FAILED;
-+            MP_ERR(p, "the video goes on without new frames\n");
-+        }
 +        if (j->dropped)
 +            free_job(j);
 +        mp_cond_broadcast(&p->wakeup);
@@ -852,7 +865,7 @@ index 0000000000..4567c17756
 +{
 +    struct mp_image *img = p->frames.fns->new_output(&p->frames, like->img);
 +    if (!img) {
-+        MP_ERR(p, "no buffer for the output\n");
++        fail(p, "no buffer for the output");
 +        return NULL;
 +    }
 +    int w = p->video.width, h = p->video.height;
@@ -979,7 +992,7 @@ index 0000000000..4567c17756
 +    bool ok = p->frames.fns->compare(&p->frames, p->r, &p->video, a, b, &c);
 +    p->spent += mp_time_ns() - start;
 +    if (!ok)
-+        MP_ERR(p, "%s\n", p->lib.error());
++        fail(p, p->lib.error());
 +    *res = ok && c.cut <= CUT && c.brightest >= SAME;
 +    return ok;
 +}
@@ -1136,8 +1149,8 @@ index 0000000000..4567c17756
 +        return put_unchanged(p, generation, img);
 +    }
 +    if (!ready_network(p, img)) {
-+        talloc_free(img);
-+        return false;
++        fail(p, "the network could not be opened");
++        return put_unchanged(p, generation, img);
 +    }
 +    if (!p->r)
 +        return put_unchanged(p, generation, img);
@@ -1180,6 +1193,22 @@ index 0000000000..4567c17756
 +            p->shown = NULL;
 +            p->beats = 0;
 +        }
++        if (p->failed && !p->direct) {
++            // The last frame waits for the next one to have others in between
++            struct mp_image *last = p->last.img;
++            bool waits = last && p->shown != last && !p->frames.fns->of_decoder;
++            p->last.img = NULL;
++            mp_mutex_unlock(&p->lock);
++            if (waits) {
++                put(p, generation, MAKE_FRAME(MP_FRAME_VIDEO, last), NULL);
++            } else {
++                talloc_free(last);
++            }
++            mp_mutex_lock(&p->lock);
++            p->direct = true;
++            mp_filter_wakeup(p->f);
++            continue;
++        }
 +        if (!p->num_in || p->failed) {
 +            mp_cond_wait(&p->wakeup, &p->lock);
 +            continue;
@@ -1193,12 +1222,7 @@ index 0000000000..4567c17756
 +        mp_mutex_lock(&p->lock);
 +        p->busy = false;
 +        mp_cond_broadcast(&p->wakeup);
-+        if (!ok) {
-+            p->failed = true;
-+            p->state = FAILED;
-+            MP_ERR(p, "the video goes on without new frames\n");
-+            mp_filter_wakeup(p->f);
-+        }
++        mp_assert(ok || p->failed);
 +    }
 +    mp_mutex_unlock(&p->lock);
 +    close_network(p);
@@ -1233,6 +1257,7 @@ index 0000000000..4567c17756
 +static void process(struct mp_filter *f)
 +{
 +    struct priv *p = f->priv;
++    bool wrong = false;
 +    mp_mutex_lock(&p->lock);
 +    while (!p->failed && p->num_in < p->max_in && mp_pin_out_request_data(p->in_pin)) {
 +        struct mp_frame frame = mp_pin_out_read(p->in_pin);
@@ -1240,8 +1265,7 @@ index 0000000000..4567c17756
 +            !p->frames.fns->accepts(&p->frames, frame.data))
 +        {
 +            mp_pin_out_unread(p->in_pin, frame);
-+            p->failed = true;
-+            p->state = FAILED;
++            wrong = true;
 +            break;
 +        }
 +        if (frame.type != MP_FRAME_VIDEO && frame.type != MP_FRAME_EOF) {
@@ -1251,19 +1275,22 @@ index 0000000000..4567c17756
 +        p->in[p->num_in++] = frame;
 +        mp_cond_broadcast(&p->wakeup);
 +    }
-+    while (p->num_out && p->out[0].job && p->out[0].job->failed)
-+        remove_output(p);
 +    if (p->num_out && (!p->out[0].job || p->out[0].job->done) &&
 +        mp_pin_in_needs_data(f->ppins[1]))
 +    {
 +        struct mp_frame frame = p->out[0].frame;
-+        if (p->out[0].job) {
-+            frame = MAKE_FRAME(MP_FRAME_VIDEO, p->out[0].job->out);
-+            p->out[0].job->out = NULL;
++        struct job *j = p->out[0].job;
++        if (j && j->failed) { // the frame before it once more
++            frame = MAKE_FRAME(MP_FRAME_VIDEO, j->a);
++            j->a->pts = j->out->pts;
++            j->a = NULL;
++        } else if (j) {
++            frame = MAKE_FRAME(MP_FRAME_VIDEO, j->out);
++            j->out = NULL;
 +        }
 +        remove_output(p);
 +        mp_pin_in_write(f->ppins[1], frame);
-+    } else if (p->failed && !p->busy && !p->num_out) { // on without new frames
++    } else if (p->direct && !p->num_out) { // on without new frames
 +        if (p->num_in && mp_pin_in_needs_data(f->ppins[1])) {
 +            struct mp_frame frame = p->in[0];
 +            MP_TARRAY_REMOVE_AT(p->in, p->num_in, 0);
@@ -1273,6 +1300,8 @@ index 0000000000..4567c17756
 +        }
 +    }
 +    mp_mutex_unlock(&p->lock);
++    if (wrong)
++        fail(p, "no pictures that the library can read");
 +}
 +
 +static void reset(struct mp_filter *f)
@@ -1339,6 +1368,8 @@ index 0000000000..4567c17756
 +    double ms[WINDOW];
 +    mp_mutex_lock(&p->lock);
 +    mp_tags_set_str(t, "state", states[p->state]);
++    if (p->error)
++        mp_tags_set_str(t, "error", p->error);
 +    NUMBER("source-fps", "%.3f", p->source_fps);
 +    // In a second of the video. Those that show nothing new are not put out
 +    NUMBER("fps", "%.3f", p->output_fps);
@@ -1479,7 +1510,7 @@ index 0000000000..4567c17756
 +    if (!p->in_pin) { // the video must not go away with the new frames
 +        MP_WARN(p, "no new frames\n");
 +        p->in_pin = f->ppins[0];
-+        p->failed = true;
++        p->failed = p->direct = true;
 +        p->state = FAILED;
 +        return f;
 +    }

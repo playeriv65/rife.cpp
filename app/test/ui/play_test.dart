@@ -351,7 +351,7 @@ void main() {
     await report(tester, _playing());
     player.status!.addError(const PlayerException('not_smooth', 'No attribute rifecpp'));
     await tester.pumpAndSettle();
-    expect(find.text('New frames could not start, playing without them'), findsOneWidget);
+    expect(find.text('New frames failed, playing without them'), findsOneWidget);
     expect(player.smoothed.last, isNull);
     expect(find.byType(VideoView), findsOneWidget);
     await tap(tester, find.byIcon(Icons.insights));

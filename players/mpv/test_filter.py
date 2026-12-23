@@ -3,6 +3,7 @@
 uv run pytest players/mpv --mpv=<mpv with the patches> --library=build/librife_stub_shared.so --model=<file>"""
 
 import json
+import re
 import socket
 import subprocess
 import time
@@ -11,12 +12,12 @@ import pytest
 
 
 class Mpv:
-    def __init__(self, program, folder, film, **options):
-        path = folder / 'socket'
+    def __init__(self, program, folder, film, after='', **options):
+        path, self.log = folder / 'socket', folder / 'log'
         filter = ':'.join(f'{k}={v}' for k, v in options.items())
         self.process = subprocess.Popen(
             [program, '--no-config', '--vo=null', '--ao=null', '--keep-open=yes', '--msg-level=all=error', f'--input-ipc-server={path}',
-             f'--vf=@rife:rife:{filter}', film]
+             f'--vf=@rife:rife:{filter}{after}', f'--log-file={self.log}', film]
         )  # fmt: skip
         self.socket = socket.socket(socket.AF_UNIX)
         assert self.until(lambda: self.connect(path))
@@ -169,6 +170,23 @@ def test_a_slow_gpu_leaves_frames_out(play, film, monkeypatch):
     time.sleep(4)
     assert mpv['time-pos'] - began > 3.6  # and the film keeps its speed
     assert int(mpv.said['left-out']) > 50 and int(mpv.said['made']) > 5
+
+
+@pytest.mark.parametrize('smaller', [False, True])
+def test_the_film_goes_on_when_the_gpu_fails(play, film, monkeypatch, smaller):
+    """A driver that starts anew while a film plays: no frame of the film is missing, and the reason can be read"""
+    monkeypatch.setenv('RIFE_STUB_FAIL', '60')
+    mpv = play(
+        film('24'), after=',lavfi=[showinfo]', display=60, **({'max-width': 160, 'max-height': 90} if smaller else {})
+    )
+    mpv.reaches('failed')
+    assert mpv.said['error']
+    at, began = mpv['time-pos'], time.monotonic()
+    time.sleep(3)
+    assert abs(mpv['time-pos'] - at - (time.monotonic() - began)) < 0.2
+    assert mpv['video-out-params/w'] == 320  # not made smaller, as that is work of the GPU too
+    times = [float(t) for t in re.findall(r'pts_time:([0-9.]+)', mpv.log.read_text())]
+    assert len(times) > 100 and max(b - a for a, b in zip(times, times[1:], strict=False)) < 0.05
 
 
 def test_a_single_picture_is_shown(play, film):

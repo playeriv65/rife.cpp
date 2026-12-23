@@ -107,7 +107,7 @@
   "@measuredBusy": {"placeholders": {"gpu": {"type": "String"}}},
   "speedTest": "Finding the best quality for this computer: about 15 seconds, the fan may be heard",
   "skip": "Skip",
-  "notSmooth": "New frames could not start, playing without them",
+  "notSmooth": "New frames failed, playing without them",
   "smoothOn": "Smooth motion on",
   "smoothOff": "Smooth motion off",
   "playerEnded": "The player stopped unexpectedly.",

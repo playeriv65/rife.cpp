@@ -315,7 +315,7 @@ class L10nZh extends L10n {
   String get skip => '跳过';
 
   @override
-  String get notSmooth => '补帧没能启动，按原样播放';
+  String get notSmooth => '补帧出错了，按原样播放';
 
   @override
   String get smoothOn => '补帧：开';
