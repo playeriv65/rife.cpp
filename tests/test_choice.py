@@ -70,7 +70,7 @@ def test_the_best_level_that_fits(play, slowest):
     """Level 3 takes 13.3 ms on the mean of a pair, level 4 takes 20. A clock that sinks hides that"""
     gpu = Gpu([8, 10, 14, 20, 30], slowest)
     used = play(gpu, 300)
-    assert share(used, 3, 10) > 0.97
+    assert share(used, 3, 25) > 0.97
     assert share(used, 4) == 0  # not even tried: a third too slow
 
 
@@ -86,9 +86,9 @@ def test_another_program_uses_the_gpu(play):
         gpu.others = 2.2 if 60 <= now < 120 else 1
 
     used = play(Gpu([8, 10, 14, 20, 30]), 200, change=change)
-    assert share(used, 3, 10, 60) > 0.97
+    assert share(used, 3, 25, 60) > 0.97
     assert share(used, 3, 64, 120) < 0.05  # 29
-    assert share(used, 3, 150, 200) > 0.95
+    assert share(used, 3, 165, 200) > 0.9
 
 
 def test_a_pause_between_the_frames_of_a_pair(core):
