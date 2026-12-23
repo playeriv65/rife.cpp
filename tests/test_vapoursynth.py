@@ -367,6 +367,26 @@ def test_a_gap_leaves_less_time_for_a_frame(rife, log, tmp_path, monkeypatch, ga
     assert levels[-1] == str(1 - faster)
 
 
+@pytest.mark.parametrize('scaled', [False, True])
+def test_the_film_goes_on_when_the_gpu_fails(rife, log, tmp_path, monkeypatch, scaled):
+    """While a film plays: without new frames, and the status says why. Who converts a video wants the error"""
+    monkeypatch.setenv('RIFE_STUB_FAIL', '6')  # calls of the engine work before it
+    status, size = tmp_path / 'status', {'max_width': 160} if scaled else {}
+    clip = rife(video(range(20)), realtime=0.7, status=str(status), **size)
+    for n, f in enumerate(clip.frames()):
+        want = picture(n // 2, 240, 320).astype(np.uint8)
+        assert (f.width, f.height) == ((160, 120) if scaled else (320, 240)) and duration(f) == FILM / 2
+        if n > 12:
+            got = np.asarray(f[0]).astype(float)
+            assert abs(got - want.reshape(120, 2, 160, 2).mean((1, 3)) if scaled else got - want).mean() < 3
+    assert json.loads(status.read_text()) == {'new_frames': False, 'error': 'the "GPU" is gone'}
+    del clip, f
+    gc.collect()
+    assert not status.exists() and log().splitlines()[-1] == 'close'  # nobody takes over a broken network
+    with pytest.raises(vs.Error, match='is gone'):
+        list(rife(video(range(20)), **size).frames())
+
+
 def test_cuts_and_repeated_frames_are_not_computed(rife, log):
     """Only steps between different pictures of one scene go to the network."""
     out = rife(video([0, 0, 1, 1, 2, 2, 100, 101]))
