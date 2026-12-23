@@ -6,6 +6,7 @@
 #include <cstring>
 #include <numeric>
 
+#include "../../core/compare.h"
 #include "../../core/failure.h"
 
 using kernel_arguments::CoefficientArgs;
@@ -90,8 +91,11 @@ Frames::Frames(Vulkan& vk, const rife_video& v, Model::Filter f) : video(v), fil
     Plane& p = plane[i];
     p.sub_x = i ? v.subsample_x : 0, p.sub_y = i ? v.subsample_y : 0;
     p.size = {(v.height + p.sub_y) >> p.sub_y, (v.width + p.sub_x) >> p.sub_x};
+    const int given_h = v.given_width ? v.given_height : v.height, given_w = v.given_width ? v.given_width : v.width;
+    p.given = {(given_h + p.sub_y) >> p.sub_y, (given_w + p.sub_x) >> p.sub_x};
+    if (!(p.given == p.size)) whole[i] = vk.image(p.given.w, p.given.h, format, sample);
     p.bytes = sample, p.row_words = ::tiles(p.size.w * sample, 4), p.at = static_cast<int>(words);
-    words += static_cast<size_t>(p.row_words) * p.size.h, bytes += static_cast<size_t>(p.size.w) * p.size.h * sample;
+    words += static_cast<size_t>(p.row_words) * p.size.h, bytes += static_cast<size_t>(p.given.w) * p.given.h * sample;
     for (Slot& s : slot) s.plane[i] = vk.image(p.size.w, p.size.h, format, sample);
   }
   for (int i = 0; i < 3 && filter == Model::BSPLINE; i += together(i))
@@ -122,6 +126,38 @@ Frames::Frames(Vulkan& vk, const rife_video& v, Model::Filter f) : video(v), fil
 // Where a sample sits: H.273 counts left (0), centre (1), top left (2), top (3), bottom left (4), bottom (5), relative to the 2 x 2 frame pixels that share it
 kernel_arguments::float2 Frames::chroma_shift(int c) const {
   return {plane[1].sub_x && (c == 0 || c == 2 || c == 4) ? -0.5f : 0, !plane[1].sub_y ? 0 : c == 2 || c == 3 ? -0.5f : c == 4 || c == 5 ? 0.5f : 0};
+}
+
+Program Frames::shrink(int s, int which) {
+  Program& p = shrink_[s][which];
+  if (!p.empty()) return p;
+  const int size = Cells::size(video), h = video.height / size, w = video.width / size;
+  if (!cells.b) cells = vk_.buffer(size_t{2} * h * w * sizeof(float));
+  const float unit = static_cast<float>((1 << 8 * plane[0].bytes) - 1) / static_cast<float>(1 << (video.bits - 8));
+  p.push_back(vk_.launch("cells", "cells to compare", {{slot[s].plane[0], vk_.sampler(Vulkan::LINEAR)}, cells},
+                         kernel_arguments::CellsArgs{h, w, size, which * h * w, unit}, groups(w, 16), groups(h, 4)));
+  return p;
+}
+
+Program Frames::scale(int s, int chroma_location) {
+  Program& p = scale_[{s, chroma_location}];
+  if (!p.empty()) return p;
+  const float step[2] = {static_cast<float>(plane[0].given.w) / static_cast<float>(plane[0].size.w),
+                         static_cast<float>(plane[0].given.h) / static_cast<float>(plane[0].size.h)};
+  for (int i = 0; i < 3; ++i) {
+    const Plane& n = plane[i];
+    kernel_arguments::ScaleArgs a = {};
+    // Samples of colour sit `shift` pixels of the luma beside the centres of their own: in the result that is a longer way of the picture than before
+    float2 shift = i ? chroma_shift(chroma_location) : float2{0, 0};
+    a.step = {step[0], step[1]};
+    a.shift = {shift[0] * (step[0] - 1) / static_cast<float>(1 << n.sub_x), shift[1] * (step[1] - 1) / static_cast<float>(1 << n.sub_y)};
+    a.h = n.size.h, a.w = n.size.w, a.taps = static_cast<int>(std::floor(2 * std::max(step[0], step[1]))) + 1;
+    a.last_x = n.given.w - 1, a.last_y = n.given.h - 1;
+    p.push_back(vk_.launch(n.bytes > 1 ? "scale_16" : "scale", "scale down", {{whole[i], vk_.sampler(Vulkan::NEAREST)}, slot[s].plane[i]}, a,
+                           groups(n.size.w, 16), groups(n.size.h, 8)));
+    p.back().parallel = i < 2;
+  }
+  return p;
 }
 
 Program Frames::prepare(int s) {

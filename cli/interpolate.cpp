@@ -104,7 +104,7 @@ Json interpolate(const Job& job, const Run& run) {
   const double duration = v.duration_s * job.slowdown, rate = job.fps.value();
   int64_t frames = std::llround(duration * rate);
   const Choice choice = choose_encoder(v.codec, v, true);
-  const Between between(job.computing, {v.width, v.height, v.bits, v.subsample_x, v.subsample_y, 0}, v.range == "pc", chroma_location_of(v));
+  const Between between(job.computing, {v.width, v.height, v.bits, v.subsample_x, v.subsample_y, 0, 0, 0}, v.range == "pc", chroma_location_of(v));
 
   Json result;
   const auto report = [&](double size_mb) {
@@ -172,7 +172,7 @@ Json interpolate(const Job& job, const Run& run) {
 
 void interpolate(const PictureJob& job, const Run& run) {
   const Image one = read_picture(job.inputs[0]);
-  const Between between(job.computing, {one.width, one.height, 8, 0, 0, 1}, 1, 0);
+  const Between between(job.computing, {one.width, one.height, 8, 0, 0, 1, 0, 0}, 1, 0);
 
   using Reading = std::shared_future<std::shared_ptr<const Picture>>;
   std::map<size_t, Reading> pictures;  // each is read once

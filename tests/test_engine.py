@@ -149,6 +149,7 @@ def test_planes_of_a_video(opened, model, bits, x, y, full_range, location, line
             made = network.interpolate(*(frame(f, i, **options) for i, f in enumerate(frames)), t, level)
             expected = Reference(model).planes(a, b, t, level, lines, bits=bits, **options)
             assert psnr(made, expected, most) > 52, level
+        assert all((p == q).all() for p, q in zip(network.passed(frame(frames[0], 0)), frames[0], strict=True))
 
 
 @one_step
@@ -203,6 +204,58 @@ def test_fast_motion_has_a_run_for_every_output(engine, tmp_path):
                 assert [psnr(made, way, 255) > 50 for way in ways(i, t)] == [not alone, alone], (realtime, i, t)
 
 
+def hermite(plane, size, step, shift):
+    """Scaled down to `size` rows and columns, by axis: `step` pixels per pixel of the result, whose grid begins at `shift`"""
+    for axis in (0, 1):
+        at = (np.arange(size[axis]) + 0.5) * step[axis] + shift[axis]
+        d = np.minimum(abs(np.arange(-8, plane.shape[axis] + 8)[None] + 0.5 - at[:, None]) / step[axis], 1)
+        weights = (2 * d - 3) * d * d + 1
+        weights /= weights.sum(1, keepdims=True)
+        padded = np.pad(plane.astype(float), [(8, 8) if i == axis else (0, 0) for i in (0, 1)], 'edge')
+        plane = np.moveaxis(np.tensordot(weights, padded, (1, axis)), 0, axis)
+    return plane
+
+
+@one_step
+@pytest.mark.parametrize(
+    'bits, half, rgb_planes, location',
+    [(8, 1, 0, 0), (10, 1, 0, 2), (10, 1, 0, 1), (16, 0, 0, 0), (8, 0, 1, 0)],
+)
+def test_frames_are_scaled_down_to_the_output(opened, bits, half, rgb_planes, location):
+    """By 1.5 and a little less, as a film in 4K on a screen of 1440 lines. Colour stays where it belongs beside the luma"""
+    h, w, given_h, given_w = 128, 240, 190, 360
+    most = (1 << bits) - 1
+    small = Video(w, h, bits, half, half, rgb_planes)
+    large = Video(w, h, bits, half, half, rgb_planes, given_w, given_h)
+    noise = np.random.default_rng(0).integers(-most // 12, most // 12, (3, given_h, given_w))
+    given, expected = [], []
+    offset = {0: (0, -0.5), 1: (0, 0), 2: (-0.5, -0.5)}[
+        location
+    ]  # of a sample of colour from the centre of its pixels, rows and columns
+    for p in pictures(2, given_h, given_w):
+        full = np.clip(p / 255 * most + noise, 0, most)
+        planes = [full[0], *(x[:: 1 + half, :: 1 + half] for x in full[1:])]
+        given.append([np.ascontiguousarray(x.round().astype(large.dtype)) for x in planes])
+        step = given_h / h, given_w / w
+        shift = [offset[i] * (step[i] - 1) / 2 if half else 0 for i in (0, 1)]
+        expected.append(
+            [
+                np.ascontiguousarray(hermite(x, shape, step, shift if i else (0, 0)).round().astype(small.dtype))
+                for i, (x, shape) in enumerate(zip(given[-1], small.shapes(), strict=True))
+            ]
+        )
+    info = {'full_range': 1, 'chroma_location': location}
+    with opened(large) as network:
+        passed = [network.passed(frame(f, i, **info)) for i, f in enumerate(given)]
+        made = network.interpolate(frame(given[0], 0, **info), frame(given[1], 1, **info), 0.4)
+    for x, y in zip(sum(passed, []), sum(expected, []), strict=True):
+        assert abs(x.astype(int) - y.astype(int)).max() <= 1 + (most >> 12)
+    with opened(small) as network:
+        alike = network.interpolate(frame(expected[0], 0, **info), frame(expected[1], 1, **info), 0.4)
+    error = np.concatenate([(x.astype(float) - y).ravel() for x, y in zip(made, alike, strict=True)])
+    assert 20 * np.log10(most) - 10 * np.log10((error**2).mean() + 1e-9) > 50
+
+
 @one_step
 def test_a_single_output_has_a_run_of_its_own(opened, model):
     """50 to 60 frames per second: one output between two frames; the second interval knows from the first"""
@@ -233,6 +286,21 @@ def test_frames_are_told_apart_by_their_numbers(opened):
     for i, made in enumerate(together):
         np.testing.assert_array_equal(made, alone[i % len(pairs)])
     assert len({x.tobytes() for x in alone}) == len(pairs)
+
+
+@one_step
+@pytest.mark.parametrize(('h', 'w', 'bits'), [(128, 256, 8), (720, 1000, 8), (396, 700, 10)])
+def test_cuts_are_found_on_the_gpu_too(engine, opened, h, w, bits):
+    a, b, _, _, c = (
+        np.stack([x[0].astype(np.uint16 if bits > 8 else np.uint8) << (bits - 8)] * 3) for x in pictures(5, h, w)
+    )
+    cut = c[:, ::-1, ::-1].copy()
+    video = Video(w, h, bits, 0, 0)
+    with opened(video) as network:
+        network.interpolate(rgb(a, 0), rgb(b, 1))
+        for i, (x, y) in enumerate([(a, b), (b, c), (c, cut), (cut, cut)]):
+            there, here = network.compare(rgb(x, i), rgb(y, i + 1)), engine.compare(video, rgb(x, i), rgb(y, i + 1))
+            assert abs(there.cut - here.cut) < 0.01 and abs(there.brightest - here.brightest) < 0.1
 
 
 @one_step

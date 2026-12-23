@@ -7,7 +7,10 @@ import numpy as np
 
 
 class Video(c.Structure):
-    _fields_ = [(n, c.c_int) for n in ('width', 'height', 'bits', 'subsample_x', 'subsample_y', 'rgb')]
+    _fields_ = [
+        (n, c.c_int)
+        for n in ('width', 'height', 'bits', 'subsample_x', 'subsample_y', 'rgb', 'given_width', 'given_height')
+    ]
 
     def shapes(self):
         """Rows and columns of the planes."""
@@ -80,6 +83,8 @@ class Library:
             getattr(lib, f'rife_{name}').restype = c.c_char_p
         lib.rife_open.restype = c.c_void_p
         lib.rife_compare.restype = Change
+        lib.rife_compare_on_gpu.argtypes = [c.c_void_p, c.POINTER(Frame), c.POINTER(Frame), c.POINTER(Change)]
+        lib.rife_pass.argtypes = [c.c_void_p, c.POINTER(Frame), c.POINTER(Output)]
         lib.rife_level_milliseconds.restype = c.c_double
         lib.rife_levels.argtypes = lib.rife_close.argtypes = [c.c_void_p]
         lib.rife_pick_level.argtypes = [c.c_void_p, c.c_double, c.c_int]
@@ -129,17 +134,32 @@ class Network:
     def __exit__(self, *_):
         self.close()
 
+    def compare(self, a, b):
+        change = Change()
+        if self.lib.rife_compare_on_gpu(self.handle, c.byref(a), c.byref(b), c.byref(change)):
+            raise self.library.error()
+        return change
+
     def levels(self):
         return self.lib.rife_levels(self.handle)
 
     def pick_level(self, milliseconds, best):
         return self.lib.rife_pick_level(self.handle, milliseconds, best)
 
-    def interpolate(self, a, b, t=0.5, level=None):
+    def output(self):
         out = [np.empty(s, self.video.dtype) for s in self.video.shapes()]
-        target = Output(
+        return out, Output(
             (c.c_void_p * 3)(*(p.ctypes.data for p in out)), (c.c_ssize_t * 3)(*(p.strides[0] for p in out))
         )
+
+    def passed(self, a):
+        out, target = self.output()
+        if self.lib.rife_pass(self.handle, c.byref(a), c.byref(target)):
+            raise self.library.error()
+        return out
+
+    def interpolate(self, a, b, t=0.5, level=None):
+        out, target = self.output()
         level = self.levels() - 1 if level is None else level
         if self.lib.rife_interpolate(self.handle, c.byref(a), c.byref(b), t, level, c.byref(target)):
             raise self.library.error()

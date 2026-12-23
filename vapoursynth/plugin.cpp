@@ -37,11 +37,12 @@ namespace {
 // handed to the next one, if that asks for the same.
 class Network {
  public:
-  using Key = std::tuple<std::string, int, int, int, int, std::string, int, int, int, int, int, int>;
+  using Key = std::tuple<std::string, int, int, int, int, std::string, int, int, int, int, int, int, int, int>;
 
   static std::unique_ptr<Network> open(const rife_options& o, const rife_video& v) {
-    const Key key{o.model, o.gpu,    o.network_height, o.realtime,    o.off,         o.output_filter ? o.output_filter : "",
-                  v.width, v.height, v.bits,           v.subsample_x, v.subsample_y, v.rgb};
+    const Key key{o.model,       o.gpu,         o.network_height, o.realtime,    o.off,         o.output_filter ? o.output_filter : "",
+                  v.width,       v.height,      v.bits,           v.subsample_x, v.subsample_y, v.rgb,
+                  v.given_width, v.given_height};
     Kept& kept = Network::kept();
     const std::lock_guard<std::mutex> lock(kept.mutex);
     if (kept.network && kept.network->key_ == key) return std::move(kept.network);
@@ -159,6 +160,12 @@ rife_frame picture(const VSFrame* f, uint64_t id, const VSAPI* api) {
   return p;
 }
 
+rife_output output_of(VSFrame* f, const VSAPI* api) {
+  rife_output o{};
+  for (int i = 0; i < 3; ++i) o.plane[i] = api->getWritePtr(f, i), o.stride[i] = api->getStride(f, i);
+  return o;
+}
+
 void request(const Filter& d, Request& r, int n, VSFrameContext* ctx, const VSAPI* api) {
   const Duration step{d.out.fpsDen, d.out.fpsNum};
   if (d.by_time)
@@ -272,8 +279,7 @@ const VSFrame* make(Filter& d, const Position& at, VSFrameContext* ctx, VSCore* 
       const double expected = rife_level_milliseconds(d.network->get(), level);
       if (affordable(d, level, expected)) {
         out = api->newVideoFrame(&d.out.format, d.out.width, d.out.height, a.get(), core);
-        rife_output po{};
-        for (int i = 0; i < 3; ++i) po.plane[i] = api->getWritePtr(out, i), po.stride[i] = api->getStride(out, i);
+        rife_output po = output_of(out, api);
         if (rife_interpolate(d.network->get(), &pa, &pb, static_cast<float>(at.t), level, &po)) {
           api->freeFrame(out);
           throw std::runtime_error(std::string("RIFE: ") + rife_error());
@@ -288,6 +294,16 @@ const VSFrame* make(Filter& d, const Position& at, VSFrameContext* ctx, VSCore* 
         nearer = b.get();
       }
     }
+  }
+  if (!out && d.video.given_width) {
+    const rife_frame shown_as_it_is = picture(nearer, d.ids + at.frame + (nearer == b.get()), api);
+    rife_output po = output_of(out = api->newVideoFrame(&d.out.format, d.out.width, d.out.height, nearer, core), api);
+    if (rife_pass(d.network->get(), &shown_as_it_is, &po)) {
+      api->freeFrame(out);
+      throw std::runtime_error(std::string("RIFE: ") + rife_error());
+    }
+    const std::lock_guard<std::mutex> lock(d.seen_mutex);
+    d.credit -= po.milliseconds;
   }
   if (!out) out = api->copyFrame(nearer, core);
   VSMap* props = api->getFramePropertiesRW(out);
@@ -338,6 +354,7 @@ std::string summary(const Filter& d) {
       "%dx%d: %zu new frames, GPU ms per frame: mean %.2f, P90 %.2f, P95 %.2f, P99 %.2f, maximum %.2f; %.2f%% late, %d left out; frames per level:", d.in.width,
       d.in.height, t.ms.size(), t.mean(), at_share(t.ms, 0.9), at_share(t.ms, 0.95), at_share(t.ms, 0.99), at_share(t.ms, 1), 100 * t.late_share(), d.left_out);
   std::string s = line;
+  if (d.video.given_width) s.insert(s.find(':'), " to " + std::to_string(d.out.width) + 'x' + std::to_string(d.out.height));
   for (const int n : d.levels) s += ' ' + std::to_string(n);
   return s;
 }
@@ -356,6 +373,18 @@ void VS_CC free_filter(void* instance, VSCore* core, const VSAPI* api) {
   Network::keep(std::move(d->network));
   api->freeNode(d->node);
   delete d;
+}
+
+// The size of the output: as large as fits into so many pixels, 0 for any number, in the shape of the clip and with even sides
+void fit(rife_video& v, int64_t most_w, int64_t most_h) {
+  if (most_w < 0 || most_h < 0) throw std::runtime_error("max_width and max_height are numbers of pixels");
+  double scale = 1;
+  if (most_w) scale = std::min(scale, static_cast<double>(most_w) / v.width);
+  if (most_h) scale = std::min(scale, static_cast<double>(most_h) / v.height);
+  if (scale == 1) return;
+  v.given_width = v.width, v.given_height = v.height;
+  v.width = std::max(16, static_cast<int>(std::lround(v.given_width * scale / 2)) * 2),
+  v.height = std::max(16, static_cast<int>(std::lround(v.given_height * scale / 2)) * 2);
 }
 
 std::string models_beside_plugin(VSCore* core, const VSAPI* api) {
@@ -382,7 +411,9 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     if (!vsh::isConstantVideoFormat(&d->in)) throw std::runtime_error("the format of the clip must not change");
     if ((f.colorFamily != cfYUV && f.colorFamily != cfRGB) || f.sampleType != stInteger || f.bitsPerSample > 16 || f.subSamplingW > 1 || f.subSamplingH > 1)
       throw std::runtime_error("the clip must be YUV 4:2:0, 4:2:2, 4:4:4 or RGB with 8 to 16 bit integers");
-    d->video = {d->in.width, d->in.height, f.bitsPerSample, f.subSamplingW, f.subSamplingH, f.colorFamily == cfRGB};
+    d->video = {d->in.width, d->in.height, f.bitsPerSample, f.subSamplingW, f.subSamplingH, f.colorFamily == cfRGB, 0, 0};
+    fit(d->video, integer("max_width", 0), integer("max_height", 0));
+    d->out.width = d->video.width, d->out.height = d->video.height;
 
     const int64_t factor_num = integer("factor_num", 2), factor_den = integer("factor_den", 1), fps_num = integer("fps_num", 0),
                   fps_den = integer("fps_den", 1);
@@ -457,9 +488,9 @@ VS_EXTERNAL_API(void) VapourSynthPluginInit2(VSPlugin* plugin, const VSPLUGINAPI
   api->configPlugin("com.github.playeriv65.rifecpp", "rifecpp", "RIFE frame interpolation with Vulkan", VS_MAKE_VERSION(0, 1), VAPOURSYNTH_API_VERSION, 0,
                     plugin);
   api->registerFunction("RIFE",
-                        "clip:vnode;model:data:opt;factor_num:int:opt;factor_den:int:opt;fps_num:int:opt;fps_den:int:opt;network_height:int:opt;"
-                        "keep_source:int:opt;cut:float:opt;same:float:opt;realtime:float:opt;gpu_id:int:opt;log:data:opt;quality:data:opt;status:data:opt;off:"
-                        "data:opt;output_filter:data:opt;",
+                        "clip:vnode;model:data:opt;factor_num:int:opt;factor_den:int:opt;fps_num:int:opt;fps_den:int:opt;network_height:int:opt;keep_source:"
+                        "int:opt;cut:float:opt;same:float:opt;realtime:float:opt;gpu_id:int:opt;log:data:opt;quality:data:opt;status:data:opt;off:data:opt;"
+                        "output_filter:data:opt;max_width:int:opt;max_height:int:opt;",
                         "clip:vnode;", create, nullptr, plugin);
   api->registerFunction("Devices", "", "name:data[]:opt;", devices, nullptr, plugin);
 }
