@@ -114,3 +114,10 @@ C interface: nothing may block in a browser, so results come later. Changes, all
 What the kernels need for it: one source for SPIR-V and WGSL; a path in plain arithmetic, without cooperative matrices (it also serves Vulkan devices that lack them); at most 8 storage buffers and 4 storage textures per
 kernel; arguments in a uniform buffer where push constants do not exist; 16 KB of group memory; Catmull-Rom from bilinear samples, not from a filter extension; results of the 8 and 16 bit planes written to buffers, as WebGPU
 has no storage textures of those formats; `shader-f16` as a requirement, refused with a message otherwise.
+
+State of the kernels (`tests/test_targets.py`, in CI): Slang turns 50 of 71 into WGSL and into Metal source, all that do without matrix steps, so the whole network in plain arithmetic. The other 21 are the
+convolutions and the encoder with matrix steps: WGSL has none, Metal has 8 x 8 x 8 only and no way to reach the sums that a lane holds. Before a browser runs the 50:
+- Chrome's compiler (tint, Dawn 3cc310e) takes all but the 3 x 3 convolutions of block 4 and of the encoder, whose unrolled sums nest too deep for its parser, and `correct`, whose early exit stands before a
+  barrier (it has to come from `workgroupUniformLoad`).
+- Firefox's (naga) does not know `bitcast` between `u32` and `vec2<f16>`, which most kernels use to store pairs.
+- Apple's compiler has not seen the Metal source yet.

@@ -18,9 +18,9 @@ BIND(3) Map F1;
 #if defined(CONV_MAP) || defined(ROWS)
 BIND(4) RWStructuredBuffer<uint4> o;
 #else
-BIND(4) [format("rgba32ui")] RWTexture2D<uint4> o;
+BIND(4) [format("rgba32ui")] WTexture2D<uint4> o;
 #endif
-BIND(5) ConstantBuffer<Filter, Std140DataLayout> k;
+BIND(5) UNIFORM(Filter) k;
 BIND(6) Map mask_map;
 BIND(7) Map g0;
 BIND(8) Map g1;
@@ -81,7 +81,7 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV
   o[out] = pack8(v[0], v[1]);
   o[out + 1] = pack8(v[2], half4(0));
 #else
-  o[uint2(c + 1)] = pack8(v[0], v[1]);
-  o[uint2(c + 1 + int2(a.opitch, 0))] = pack8(v[2], half4(0));
+  o.Store(uint2(c + 1), pack8(v[0], v[1]));
+  o.Store(uint2(c + 1 + int2(a.opitch, 0)), pack8(v[2], half4(0)));
 #endif
 }

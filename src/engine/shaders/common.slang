@@ -1,4 +1,5 @@
-// Shared by the kernels. One source for Vulkan (SPIR-V) and WebGPU (WGSL, -DWEB); kernels.txt lists the kernels with their defines.
+// Shared by the kernels. One source for Vulkan (SPIR-V), WebGPU (WGSL, -DWEB) and Metal (-DMETAL); kernels.txt lists the kernels with their defines,
+// tests/test_targets.py those that WebGPU and Metal do not get yet.
 //
 // EXACT: filtered samples computed from single texels in fp32 instead of the sampler's (8 fraction bits); tells filter error from mistakes.
 // EMULATE: the matrix step written out per lane, for GPUs without it (tests on the server). Implies EXACT.
@@ -9,7 +10,11 @@
 
 #if defined(WEB)
 #define ARGS(T, slot) [[vk::binding(slot)]] ConstantBuffer<T> a
-#define UNROLL [ForceUnroll]  // WGSL has no such hint for the compiler behind it
+#ifdef CONSTANT_FILTER
+#define UNROLL [ForceUnroll]
+#else
+#define UNROLL [loop]  // WGSL has no hint for the compiler behind it
+#endif
 #elif defined(EMULATE)
 #define ARGS(T, slot) [[vk::push_constant]] ConstantBuffer<T, ScalarDataLayout> a
 #define UNROLL [loop]  // lavapipe compiles loops in seconds and unrolled kernels in minutes
@@ -22,6 +27,13 @@
 #endif
 #endif
 #define BIND(slot) [[vk::binding(slot)]]
+#if defined(WEB) || defined(METAL)
+#define UNIFORM(T) ConstantBuffer<T>  // of vectors of 16 bytes only: they lie the same way everywhere
+#define GROUP_CONSTANT(id, name, value) static const int name = value  // the size of a group cannot be chosen when the pipeline is made
+#else
+#define UNIFORM(T) ConstantBuffer<T, Std140DataLayout>
+#define GROUP_CONSTANT(id, name, value) [[vk::constant_id(id)]] const int name = value
+#endif
 
 // Images are sampled with coordinates in texels (texel i has its centre at i + 0.5), border clamped
 #ifdef WEB
@@ -48,6 +60,15 @@ float4 bilinear(Map t, float2 u) {
   return t.SampleLevel(linear_clamp, u / float2(size_of(t)), 0);
 #else
   return t.SampleLevel(u, 0);
+#endif
+}
+
+// The value of texel c, zero outside of the image. `t` comes with a sampler that does that
+float texel_or_zero(Map t, int2 c) {
+#ifdef WEB
+  return all(c >= 0) && all(c < size_of(t)) ? t.Load(int3(c, 0)).x : 0.0;
+#else
+  return t.SampleLevel(float2(c) + 0.5, 0).x;
 #endif
 }
 

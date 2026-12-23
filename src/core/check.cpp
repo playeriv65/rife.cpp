@@ -1,0 +1,51 @@
+#include "check.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+
+constexpr size_t kStep = 37;  // every so many samples of the picture is in the model file, four in a number
+
+// Integers only, so that tools/check.py makes the same frames
+int corner(int x, int y, uint32_t seed) {
+  uint32_t h = static_cast<uint32_t>(x) * 374761393u + static_cast<uint32_t>(y) * 668265263u + seed * 2246822519u;
+  h = (h ^ h >> 13) * 1274126177u;
+  return static_cast<int>(h >> 24);
+}
+int noise(int x, int y, int cell, uint32_t seed) {  // random values at the corners of cells, between them bilinear; 0 to 255
+  x += 1 << 14, y += 1 << 14;
+  const int i = x / cell, j = y / cell, u = x % cell, v = y % cell;
+  const int upper = corner(i, j, seed) * (cell - u) + corner(i + 1, j, seed) * u, lower = corner(i, j + 1, seed) * (cell - u) + corner(i + 1, j + 1, seed) * u;
+  return (upper * (cell - v) + lower * v) / (cell * cell);
+}
+
+}  // namespace
+
+std::vector<uint8_t> Check::frame(int n) {
+  std::vector<uint8_t> out;
+  out.reserve(static_cast<size_t>(kWidth) * kHeight * 3 / 2);
+  for (int plane = 0; plane < 3; ++plane) {
+    const int s = plane ? 2 : 1;
+    const auto seed = static_cast<uint32_t>(10 * plane);
+    for (int y = 0; y < kHeight; y += s)
+      for (int x = 0; x < kWidth; x += s) {
+        const bool front = std::abs(x - 320 + 14 * n) < 120 && std::abs(y - 180 - 6 * n) < 80;
+        const int p = front ? x + 14 * n : x - 9 * n, q = front ? y - 6 * n : y + 5 * n;
+        const uint32_t which = seed + (front ? 3 : 0);
+        const int v = (2 * noise(p, q, 48, which) + noise(p, q, 11, which + 1) + noise(p, q, 4, which + 2)) / 4;
+        out.push_back(static_cast<uint8_t>(plane ? 64 + v / 2 : 16 + v * 219 / 255));
+      }
+  }
+  return out;
+}
+
+double Check::psnr(const std::vector<uint8_t>& picture, const std::vector<int>& expected) {
+  double sum = 0;
+  size_t n = 0;
+  for (size_t i = 0; i < picture.size(); i += kStep, ++n) {
+    const int d = picture[i] - (static_cast<uint32_t>(expected.at(n / 4)) >> 8 * (n % 4) & 255);
+    sum += static_cast<double>(d) * d;
+  }
+  return std::min(99.0, 20 * std::log10(255.0) - 10 * std::log10(std::max(sum / static_cast<double>(n), 1e-9)));
+}

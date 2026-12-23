@@ -4,17 +4,21 @@
 // resolution adds what the ones before have found.
 //
 // A group has 15 x 7 windows. Three phases, with group memory in between: the samples of all its pixels, sums over 4 x 4 pixels, and the 2 x 2 systems.
+//
+// The full-resolution step reads the most and is worth it in a third of the picture. The step before it knows where: its sums also say how much difference it
+// leaves. For every group of the full-resolution step it writes the mean of that over the group's place, and there the group looks before it reads anything else.
 #define CONSTANT_FILTER
 #include "common.slang"
-ARGS(CorrectArgs, 10);
+ARGS(CorrectArgs, 11);
 #define FLOW_AT 4
 #include "flow.slang"
 [[vk::constant_id(3)]] const int LEVEL = 0;  // of resolution: 1 / 2^LEVEL. The step at 1 / 2 keeps the flow, without the full-resolution block's
-[[vk::constant_id(4)]] const int LANES = 128;  // of a group: more waves of 32 or 64 share its memory, but only 128 have a sum to make
+GROUP_CONSTANT(4, LANES, 128);  // of a group: more waves of 32 or 64 share its memory, but only 128 have a sum to make
 BIND(0) Map I0;                               // luma of the frames at this resolution
 BIND(1) Map I1;
 BIND(2) RWStructuredBuffer<uint> u;           // the memory of the correction: a pair of fp16
-BIND(3) [format("rgba16f")] RWTexture2D<float4> stored;
+BIND(3) [format("rgba16f")] WTexture2D<float4> stored;
+BIND(10) RWStructuredBuffer<float> left;      // per group of the full-resolution step: the root of the variance of the difference after the step at 1 / 2
 
 static const int BX = 16, BY = 8, NX = BX - 1, NY = BY - 1;  // sums and windows of a group
 static const int TX = 4 * BX + 2, TY = 4 * BY + 2;           // pixels: those of the sums, and one more on every side for the differences
@@ -22,12 +26,19 @@ static const int TX = 4 * BX + 2, TY = 4 * BY + 2;           // pixels: those of
 // In vectors: Adreno loads four values as fast as one
 groupshared uint2 seen[TX / 2 * TY];  // two pixels each, a pair of halves: the mean of both frames at time t, less 0.5, and their difference
 groupshared float4 sums[BX * BY][2];
+groupshared float squares[BX * BY], remains[NX * NY];  // LEVEL 1: sums of the squared difference; what the windows leave, -1 outside of the frame
 
 [shader("compute")]
 [numthreads(LANES, 1, 1)]
 void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   const int2 corner = 4 * int2(group.xy) * int2(NX, NY);  // the first pixel that belongs to this group
   const float t = a.flow.t;
+  const int2 n = int2(int(index) % NX, int(index) / NX), to = corner / 4 + n;
+  const bool mine = n.y < NY && 4 * to.x < a.w && 4 * to.y < a.h;  // the window that this lane solves
+  if (LEVEL == 0 && left[int(group.y) * a.across + int(group.x)] <= a.enough) {
+    if (mine) u[to.y * a.pitch + to.x] = bit_cast<uint>(half2(bilinear(correction, (float2(4 * to) + 2.0) * a.flow.cells).xy));
+    return;
+  }
   [loop] for (int i = int(index); i < TX / 2 * (TY / 2); i += LANES) {  // 2 x 2 pixels
     const int2 l = 2 * int2(i % (TX / 2), i / (TX / 2)) - 3, p = corner + l, last = int2(a.w, a.h) - 1;
     const float per_pixel = LEVEL == 0 ? 1.0 : a.per_pixel;
@@ -58,7 +69,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
       const bool inside = (max(off.x, off.z) <= 0.5 * a.size.x - 0.5) & (max(off.y, off.w) <= 0.5 * a.size.y - 0.5);
       pair[k] = bit_cast<uint>(half2(float2(t * (x - y) + y - 0.5, select(inside, x - y, 0.0))));
       const int2 q = l + int2(k & 1, k >> 1), c = corner + q;
-      if (LEVEL == 1 && all(q >= 0) && q.x < 4 * NX && q.y < 4 * NY && all(c <= last)) stored[uint2(c)] = f[k].coarse;
+      if (LEVEL == 1 && all(q >= 0) && q.x < 4 * NX && q.y < 4 * NY && all(c <= last)) stored.Store(uint2(c), f[k].coarse);
     }
     const int row = i / (TX / 2) * TX, column = i % (TX / 2);  // the first of two rows
     seen[row + column] = uint2(pair[0], pair[1]);
@@ -75,6 +86,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
         v[y][x + 1] = bit_cast<half2>(two.y);
       }
     float4 p = 0, q = 0;
+    float square = 0;
     UNROLL for (int y = 1; y < 5; ++y)
       UNROLL for (int x = 1; x < 5; ++x) {
         const float gx = float(v[y][x + 1].x - v[y][x - 1].x), gy = float(v[y + 1][x].x - v[y - 1][x].x), r = float(v[y][x].y);
@@ -84,19 +96,36 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
         q.y = fma(gy, gy, q.y);
         q.z = fma(gx, r, q.z);
         q.w = fma(gy, r, q.w);
+        if (LEVEL == 1) square = fma(r, r, square);
       }
     sums[index][0] = p;
     sums[index][1] = q;
+    if (LEVEL == 1) squares[index] = square;
   }
   GroupMemoryBarrierWithGroupSync();
-  const int2 n = int2(int(index) % NX, int(index) / NX), to = corner / 4 + n;
-  if (n.y >= NY || 4 * to.x >= a.w || 4 * to.y >= a.h) return;
-  const int b = n.y * BX + n.x;
+  if (LEVEL != 1 && !mine) return;
+  const int b = min(n.y, NY - 1) * BX + n.x;
   const float4 p = (sums[b][0] + sums[b + 1][0] + sums[b + BX][0] + sums[b + BX + 1][0]) * (1.0 / 64.0);
   const float4 q = (sums[b][1] + sums[b + 1][1] + sums[b + BX][1] + sums[b + BX + 1][1]) * (1.0 / 64.0);
   const float xx = p.w - p.x * p.x + a.damping, xy = q.x - p.x * p.y, yy = q.y - p.y * p.y + a.damping, xr = q.z - p.x * p.z, yr = q.w - p.y * p.z;
   const float2 v = float2(xy * yr - yy * xr, xy * xr - xx * yr) / (xx * yy - xy * xy);
-  float2 found = v * (a.s * min(a.limit / max(length(v), 1e-6), 1.0));
+  const float2 made = v * min(a.limit / max(length(v), 1e-6), 1.0);
+  float2 found = made * a.s;
   if (LEVEL == 0) found += bilinear(correction, (float2(4 * to) + 2.0) * a.flow.cells).xy;
-  u[to.y * a.pitch + to.x] = bit_cast<uint>(half2(found));
+  if (mine) u[to.y * a.pitch + to.x] = bit_cast<uint>(half2(found));
+  if (LEVEL != 1) return;
+  const float all = (squares[b] + squares[b + 1] + squares[b + BX] + squares[b + BX + 1]) * (1.0 / 64.0) - p.z * p.z;
+  const float after = all + 2.0 * (made.x * xr + made.y * yr) + made.x * made.x * (xx - a.damping) + 2.0 * made.x * made.y * xy + made.y * made.y * (yy - a.damping);
+  if (int(index) < NX * NY) remains[index] = mine ? sqrt(max(after, 0.0)) : -1.0;
+  GroupMemoryBarrierWithGroupSync();
+  if (index >= 4) return;
+  const int2 half_ = int2(int(index) & 1, int(index) >> 1);  // of this group's windows, those in its middle count for both sides: a group of the next step
+  float sum = 0, count = 0;
+  [loop] for (int y = 0; y < (NY + 1) / 2; ++y)
+    [loop] for (int x = 0; x < (NX + 1) / 2; ++x) {
+      const float r = remains[(half_.y * (NY / 2) + y) * NX + half_.x * (NX / 2) + x];
+      if (r >= 0) sum += r, count += 1;
+    }
+  const int2 next = 2 * int2(group.xy) + half_;
+  left[next.y * a.across + next.x] = sum / max(count, 1.0);
 }

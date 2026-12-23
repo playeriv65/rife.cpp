@@ -137,6 +137,7 @@ void upload(Vulkan& vk, const Clip& c, Frames& frames) {  // both frames, into t
 // Every level at the size of the clip, a line each with the fields of docs/pareto/levels.csv in the repository vfi-bench. The most wanted ones come first
 void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double seconds) {
   const double end = now_ms() + seconds * 1e3, warm = now_ms() + 1500;  // the clock rises under load
+  Clock clock(vk);
   PackedWeights weights(vk, model);
   std::map<bool, std::unique_ptr<Frames>> frames;                     // by the filter of the output: B-spline or Catmull-Rom
   std::map<std::pair<bool, int>, std::unique_ptr<Network>> networks;  // and the lines of the picture
@@ -155,30 +156,29 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
       append(p, net->output(0, 1, t, run, last, 0));
     }
     constexpr int kTogether = 20, kTimes = 5;
-    std::vector<char> mark;
-    for (int i = 0; i < kTogether; ++i)
-      for (size_t l = 0; l < p.size(); ++l) mark.push_back(l + 1 == p.size());
-    Stamped many(vk, Timed::repeated(p, kTogether), mark);
+    Sampled many(clock, p, kTogether);
     do many.run();
     while (now_ms() < warm);
-    std::vector<double> ms;
+    std::vector<double> ms, mhz;
     for (int i = 0; i < kTimes; ++i)
-      for (const double v : many.run())
-        if (v > 0) ms.push_back(v);
-    double sum = 0;
-    for (const double v : ms) sum += v;
+      for (const auto& f : many.run()) {
+        ms.push_back(f.ms);
+        if (f.mhz > 0) mhz.push_back(f.mhz);
+      }
+    const double average = mean(ms);
     std::sort(ms.begin(), ms.end());
     const auto share = [&](double q) { return ms[static_cast<size_t>(std::ceil(q * static_cast<double>(ms.size()))) - 1]; };
     std::printf("{\"case\": \"%s\", \"lines\": \"%s\", \"exit\": \"B%d\", \"runs\": %d, \"correction\": %d, \"bspline\": %d, ", interval ? "24to60" : "30to60",
                 lines ? std::to_string(lines).c_str() : "full", last, runs, correction, bspline);
-    std::printf("\"frames\": %zu, \"mean_ms\": %.4f, \"p90\": %.4f, \"p95\": %.4f, \"p99\": %.4f, \"max\": %.4f}\n", ms.size(),
-                sum / static_cast<double>(ms.size()), share(0.9), share(0.95), share(0.99), ms.back());
+    std::printf("\"frames\": %zu, \"mean_ms\": %.4f, \"p90\": %.4f, \"p95\": %.4f, \"p99\": %.4f, \"max\": %.4f, \"mhz\": %.0f}\n", ms.size(), average,
+                share(0.9), share(0.95), share(0.99), ms.back(), mean(mhz));
     std::fflush(stdout);
   };
   const std::vector<std::pair<int, int>> shared = {{360, 3}, {480, 3}, {720, 3}, {720, 4}};
   const auto single = [&](bool correction, bool bspline) {
-    for (const int lines : {360, 480, 540, 720, 864, 0})
-      for (const int last : {3, 4}) time(lines, last, 1, false, correction, bspline);
+    for (const int lines : {360, 480, 540, 720, 864, 1080, 0})
+      for (const int last : {3, 4})
+        if (lines < std::min(clip.video.width, clip.video.height)) time(lines, last, 1, false, correction, bspline);
   };
   single(true, true);
   for (const auto& [lines, last] : shared)
@@ -314,7 +314,7 @@ class Bench {
     std::map<std::string, Layer> layers;
     const std::vector<int> plain = {4, 8, 16, 32}, matrix = {1, 2, 3, 4};
     for (const int tiles : vk.d.plain ? plain : matrix)
-      for (const int waves : vk.d.plain ? std::vector<int>{1} : std::vector<int>{1, 2, 4}) {
+      for (const int waves : vk.d.plain ? std::vector<int>{1} : std::vector<int>{1, 2, 3, 4}) {
         Network::Tilings all;
         for (const Launch& l : new_frame_and_output(clip.blocks.front())) all[l.role] = {tiles, waves};
         net->cut(all);

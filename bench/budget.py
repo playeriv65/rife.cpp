@@ -200,30 +200,31 @@ def traffic(launches, cache):
     return moved
 
 
-def rates(path):
+def rates(path, mhz):
     """Per second, what `probe` reached: bytes read from and written to the memory, bytes read from the cache, matrix steps,
-    multiply-adds without them, samples, samples of four fp16 values"""
+    multiply-adds without them, samples, samples of four fp16 values; all but the memory at a clock of `mhz`, where both are known"""
     r = {}
     with open(path) as f:
         for line in f:
             d = json.loads(line) if line.startswith('{"probe"') else {}
+            clock = mhz / d['mhz'] if mhz and d.get('mhz') else 1
             if d.get('probe') == 'buffer' and d['kb'] == 65536:
                 r['read'], r['write'] = d['read_gb_s'] * 1e9, d['write_gb_s'] * 1e9
             elif d.get('probe') == 'buffer' and d['kb'] == 1024:
-                r['cache'] = d['read_gb_s'] * 1e9
+                r['cache'] = d['read_gb_s'] * 1e9 * clock
             elif d.get('probe') == 'multiply-add':
-                r['mads'] = d['fp32_tflops'] * 1e12 / 2
+                r['mads'] = d['fp32_tflops'] * 1e12 / 2 * clock
             elif 'matrix steps' in d.get('probe', ''):
-                r['steps'] = d['on_registers_tflops'] * 1e12 / 2 / 4096
+                r['steps'] = d['on_registers_tflops'] * 1e12 / 2 / 4096 * clock
             elif d.get('format') == 'rgba16f' and 'bilinear' in d:
-                r['wide'] = d['bilinear'] * 1e9
+                r['wide'] = d['bilinear'] * 1e9 * clock
             elif d.get('format') == 'rgba8' and 'bilinear' in d:
-                r['samples'] = d['bilinear'] * 1e9
+                r['samples'] = d['bilinear'] * 1e9 * clock
     return r
 
 
 def measured(path):
-    """(head of the log, {block: {role: line}}, {block: ms of a frame})"""
+    """(head of the log, {block: {role: line}}, {block: (ms of a frame, MHz)})"""
     head, roles, ms = None, {}, {}
     with open(path) as f:
         for line in f:
@@ -233,7 +234,7 @@ def measured(path):
             elif 'role' in d:
                 roles.setdefault(d['block'], {})[d['role'].split(',')[0]] = d
             elif d.get('frame') == 'new frame + output':
-                ms[d['block']] = d['gpu_ms']
+                ms[d['block']] = d['gpu_ms'], d['mhz']
     return head, roles, ms
 
 
@@ -307,7 +308,7 @@ def main():
         head, roles, ms = measured(path)
         for block in sorted(roles):
             if block >= 3:
-                report(head, block, roles[block], ms[block], rates(a.probe), a.cache, a.time)
+                report(head, block, roles[block], ms[block][0], rates(a.probe, ms[block][1]), a.cache, a.time)
 
 
 if __name__ == '__main__':

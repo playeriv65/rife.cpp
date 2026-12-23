@@ -170,6 +170,7 @@ Model::Model(const std::string& path) try : file_(read_file(path)) {
     levels.push_back({frame[i], lines[i], last[i], offline[i] != 0});
   }
   if (levels_for(1 << 20, 1 << 20, true).empty()) throw std::runtime_error("it has no levels for large frames");
+  if (const auto it = v.numbers.find("rife.check"); it != v.numbers.end()) check = it->second;
 
   std::map<std::string, std::vector<int>> missing = network(*this);
   std::vector<std::pair<Tensor*, uint64_t>> places;

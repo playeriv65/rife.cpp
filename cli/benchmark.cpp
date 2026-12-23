@@ -3,10 +3,16 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <deque>
+#include <functional>
+#include <future>
+#include <map>
 #include <memory>
 #include <thread>
 #include <vector>
 
+#include "../src/core/check.h"
+#include "../src/core/model.h"
 #include "../src/core/quality.h"
 #include "../src/core/timeline.h"
 #include "../src/core/times.h"
@@ -28,9 +34,32 @@ std::vector<char> picture(int w, int h, int n) {
   return data;
 }
 
+// How close a picture of this GPU is to the one that the model file says; the best level
+double check(const Benchmark& b, const std::vector<int>& expected) {
+  const rife_video video{Check::kWidth, Check::kHeight, 8, 1, 1, 0};
+  const Network network(b.model, b.gpu, video, false);
+  std::vector<uint8_t> frames[2], out;
+  rife_frame f[2] = {};
+  for (int n = 0; n < 2; ++n)
+    frames[n] = Check::frame(n), f[n].id = static_cast<uint64_t>(n), planes(video, static_cast<const uint8_t*>(frames[n].data()), f[n]);
+  out.resize(frames[0].size());
+  rife_output o{};
+  planes(video, out.data(), o);
+  network.interpolate(f[0], f[1], Check::kTime, network.levels() - 1, o);
+  return Check::psnr(out, expected);
+}
+
 }  // namespace
 
 Json benchmark(const Benchmark& b, const Run& run) {
+  Json result = Json().add("device", rife_gpu_name(b.gpu)).add("kernels", rife_gpu_kernels(b.gpu));
+  if (const Model model(b.model); !model.check.empty()) {
+    const double db = check(b, model.check);
+    if (db < Check::kRight)
+      throw Error("wrong_picture", std::string(rife_gpu_name(b.gpu)) + " computes wrong pictures, " + std::to_string(std::lround(db)) +
+                                       " dB from the right ones instead of " + std::to_string(std::lround(Check::kRight)) + " and more: update its driver");
+    result.add("check_db", db);
+  }
   const rife_video video{b.width, b.height, 8, 1, 1, 0};
   const Network network(b.model, b.gpu, video, true);
   constexpr int kPictures = 12;
@@ -48,25 +77,55 @@ Json benchmark(const Benchmark& b, const Run& run) {
   using Clock = std::chrono::steady_clock;
   const auto ms_since = [](Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); };
   const Step step(24000, std::llround(b.fps * 1000));
-  std::vector<char> out(pictures[0].size());
-  rife_output o{};
-  planes(video, out.data(), o);
-  Json::Array items;
-  int64_t shown = 0;  // source frames before this level's
-  for (int level = 0; level < network.levels(); ++level) {
-    Times calls, gpu;
-    const auto count = static_cast<int64_t>(b.seconds * b.fps);
+  const auto count = static_cast<int64_t>(b.seconds * b.fps);
+  int64_t shown = 0;  // source frames before those of this part
+  const auto make = [&](int level, const Position& at, std::vector<char>& out) {
+    rife_output o{};
+    planes(video, out.data(), o);
+    network.interpolate(frame(shown + at.frame), frame(shown + at.frame + 1), at.t, level, o);
+    return o.milliseconds;
+  };
+
+  // How long the GPU works for a new frame when it never waits and keeps its highest clock: the mean over the new frames between the same two source frames, of
+  // which the first pays for what the others share
+  const auto without_pause = [&](int level) {
+    std::map<int64_t, Times> pairs;
+    std::vector<char> out[3];  // one call copies in, one computes, one copies out
+    for (auto& o : out) o.resize(pictures[0].size());
+    std::deque<std::pair<int64_t, std::future<double>>> made;
+    const auto finish_oldest = [&] { pairs[made.front().first].add(made.front().second.get(), 0), made.pop_front(); };
     const Clock::time_point begin = Clock::now();
+    for (int64_t n = 0, call = 0; n < count && ms_since(begin) < 500 * b.seconds && !cancelled(); ++n) {
+      const Position at = step.at(n);
+      if (at.t == 0) continue;
+      if (made.size() == std::size(out)) finish_oldest();
+      made.emplace_back(at.frame, std::async(std::launch::async, make, level, at, std::ref(out[call++ % std::size(out)])));
+    }
+    while (!made.empty()) finish_oldest();
+    shown += step.at(count).frame + 2;
+    Times means;
+    for (const auto& [first, times] : pairs) means.add(times.mean(), 0);
+    return means;
+  };
+
+  std::vector<char> out(pictures[0].size());
+  Json::Array items;
+  const double seconds = 1.5 * b.seconds;  // of a level
+  const Clock::time_point begin = Clock::now();
+  for (int level = 0; level < network.levels(); ++level) {
+    const Times gpu = without_pause(level);
+    Times calls, rest;  // rest: what is not the work of the GPU
+    const Clock::time_point first = Clock::now();
     for (int64_t n = 0; n < count && !cancelled(); ++n) {
       const Position at = step.at(n);
       if (at.t == 0) continue;  // shown as it is
       // At its time, as a player asks: between frames the GPU rests and lowers its clock
-      std::this_thread::sleep_until(begin + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(static_cast<double>(n) / b.fps)));
+      std::this_thread::sleep_until(first + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(static_cast<double>(n) / b.fps)));
       const Clock::time_point from = Clock::now();
-      network.interpolate(frame(shown + at.frame), frame(shown + at.frame + 1), at.t, level, o);
-      calls.add(ms_since(from), 1e3 / b.fps), gpu.add(o.milliseconds, 0);
-      run.progress((level + static_cast<double>(n) / static_cast<double>(count)) / network.levels(),
-                   (network.levels() - level) * b.seconds - ms_since(begin) / 1e3);
+      const double on_gpu = make(level, at, out), whole = ms_since(from);
+      calls.add(whole, 1e3 / b.fps), rest.add(whole - on_gpu, 0);
+      run.progress((level + (1 + 2 * static_cast<double>(n) / static_cast<double>(count)) / 3) / network.levels(),
+                   std::max(0., network.levels() * seconds - ms_since(begin) / 1e3));
     }
     if (cancelled()) break;
     shown += step.at(count).frame + 2;
@@ -80,8 +139,10 @@ Json benchmark(const Benchmark& b, const Run& run) {
                         .add("p99_ms", at_share(calls.ms, 0.99))
                         .add("max_ms", at_share(calls.ms, 1))
                         .add("late", calls.late_share())
-                        .add("gpu_mean_ms", gpu.mean()));
+                        .add("gpu_mean_ms", gpu.mean())
+                        .add("gpu_p95_ms", at_share(gpu.ms, 0.95))
+                        .add("cpu_mean_ms", rest.mean()));
   }
   run.progress(1, 0);
-  return Json().add("device", rife_gpu_name(b.gpu)).add("kernels", rife_gpu_kernels(b.gpu)).add("items", items);
+  return result.add("items", items);
 }

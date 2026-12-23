@@ -91,6 +91,8 @@ struct CorrectArgs {
   float s, per_pixel;      // frame pixels per pixel of this resolution, and the reverse
   float gain;              // sample * gain is 1 for the largest code
   float damping, limit;    // of the least squares: added to the squares; largest step in pixels of this resolution
+  int across;              // groups of the full-resolution step per row, in `left`
+  float enough;            // a group of that step does nothing where no more than this is left
 };
 struct OutputArgs {
   FlowArgs flow;

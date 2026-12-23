@@ -68,4 +68,5 @@ uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang
 
 `tools/trained.py` for weights of the research repository (`nightly` from a run folder, the default model from a weights file); it compares with the training network and writes nothing if they
 differ. `tools/convert.py` for released weights, folded from RGB to luma. Files go to `models/` (not in
-git) and to the release of the repository.
+git) and to the release of the repository. A file holds a picture that `device.benchmark` checks a GPU with; when the engine is meant to compute something else than before, `python tools/check.py
+models/rife-*.gguf` renews it.

@@ -216,4 +216,7 @@ class L10nZh extends L10n {
 
   @override
   String get errorDeviceFailed => '显存不足，或显卡驱动停止响应。';
+
+  @override
+  String get errorWrongPicture => '这块显卡算出的画面不对，请更新显卡驱动。';
 }
