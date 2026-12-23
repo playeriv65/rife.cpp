@@ -562,14 +562,15 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
   int nt = 1, split = 1, across = 1;  // Tilings
   if (!d.lane_is_row()) {
     // A layer that is too small to keep the GPU busy has the steps of its tiles spread over up to 8 waves
+    const bool large = d.busy > 300;  // the shapes of smaller GPUs are measured on a Radeon 780M (busy 144)
     nt = a.ntiles % 2 == 0 && waves * 3 >= d.busy * 2 ? 2 : 1;
     if (waves * 3 < d.busy)
       split = 8;
     else if (waves * 3 < d.busy * 2)
       split = 6;
-    else if (waves / nt < d.busy * 3)
+    else if (waves / nt * 4 < d.busy * (large ? 5 : 12))
       split = 3, across = 2;
-    else
+    else if (!large)
       across = 2;
     const int same_taps = mode == "last" ? 64 / d.N : mode == "flow" ? 32 / d.N : a.ntiles;  // tiles of channels
     const auto given = tilings.find(role);

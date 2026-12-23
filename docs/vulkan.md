@@ -160,7 +160,8 @@ Older NVIDIA and AMD GPUs, Intel, later browsers and Metal: `plain.slang`. Tesla
 
 Shares: of 900 GB/s and of the 28.3 TFLOPS that its 80 processors have in fp16. With its matrix steps left out (`bench --plain`), 720 lines, block 3 / 4: Radeon 780M 6.4 / 8.7 -> 5.9 / 8.4 (with them 4.5 / 7.4),
 Adreno 840 12.5 / 14.5 -> 5.5 / 7.6 (4.2 / 6.2), NVIDIA A40 2.48 / 3.05 -> 0.94 / 1.32
-(0.75 / 1.09).
+(0.74 / 1.10),
+Quadro RTX 6000 3.58 / 4.36 -> 1.08 / 1.52 (0.88 / 1.42).
 
 - **What was slow.** A lane computed all outputs of one pixel: block 0 had 60 lanes for a GPU that holds 160,000, each with 108 loads one after the other, and every value of a filter was loaded for a single
   multiply-add. Now a lane computes 4 pixels times 8 channels, so a value of the map serves 8 sums and one of the filter 4 (the register tiles of [CLBlast](https://github.com/CNugteren/CLBlast)'s matrix
@@ -183,12 +184,12 @@ NVIDIA A40, 1080p, one new frame and one output frame, 1200 frames each, ms:
 |---|---:|---:|---:|---:|---:|---:|
 | 360 lines, block 3 | 0.71 | 0.55 | 0.55 | 0.56 | 0.56 | 0.56 |
 | 480 lines, block 3 | 0.77 | 0.61 | 0.62 | 0.62 | 0.62 | 0.62 |
-| 720 lines, block 3 | 0.88 | 0.75 | 0.75 | 0.75 | 0.75 | 0.75 |
-| 720 lines, block 4 | 1.26 | 1.09 | 1.09 | 1.09 | 1.10 | 1.10 |
-| all lines, block 4 | 1.99 | 1.85 | 1.86 | 1.87 | 1.88 | 1.89 |
+| 720 lines, block 3 | 0.88 | 0.74 | 0.75 | 0.75 | 0.75 | 0.76 |
+| 720 lines, block 4 | 1.26 | 1.10 | 1.10 | 1.10 | 1.11 | 1.11 |
+| all lines, block 4 | 2.00 | 1.85 | 1.86 | 1.86 | 1.87 | 1.87 |
 
-The eight ResConvs of blocks 0 to 4 at 720 lines: 134 / 108 / 112 / 118 / 282 -> 78 / 71 / 98 / 101 / 251 us. A Radeon 780M has a sixth of the waves and is as fast as before; the 64-wide
-kernels of Adreno are not concerned.
+A Quadro RTX 6000 (Turing) gains 5% at 360 lines, 1% at 480 and nothing above: there, layers that already have 1.25 waves per `Device::busy` get slower when waves share tiles, so
+only smaller ones share on GPUs of that size. The 64-wide kernels of Adreno are not concerned.
 
 ## While other programs draw
 
