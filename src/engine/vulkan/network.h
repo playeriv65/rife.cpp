@@ -31,6 +31,8 @@ class PackedWeights {
   Bind constants(const std::string& layer_name, const std::string& part, const std::function<std::vector<float>(const Layer&)>& make);
   Bind fragment(const std::string& layer_name, const Rows& r);
   Bind bias(const std::string& layer_name, const Rows& r);
+  Bind scale(const std::string& layer_name, const Rows& r);  // of a model in 8 bit, with the bias
+  bool small(const std::string& layer_name) const;           // of a model in 8 bit: whether the kernels take its filter with 8 bits
 
   const Model& model;
 
@@ -115,6 +117,8 @@ class Network {
     int h = 0, w = 0, channels = 0, margin = 0, pitch = 0, base = 0, plane = 0, ps = 0, cs = 0, ps1 = 0;  // plane: pixels per parity
     bool parity = false, on_chip = false, copies = false;
     size_t bytes = 0;
+    int size = 2;  // bytes per value
+    Buf rest;      // 8 more channels in fp16: what a block of a network in 8 bit reads
     // Pixel offset of the tap (dy, dx) of a 3x3 or 2x2 filter from the output pixel, for an output of the same grid
     int tap(int dy, int dx) const { return dy * pitch + dx + (copies ? (dx < 0 ? 0 : dx > 0 ? 2 : 1) * plane : 0); }
     int tiles(int size) const { return ::tiles(h * pitch - (copies ? 0 : margin), size); }  // of consecutive pixels
@@ -137,14 +141,15 @@ class Network {
   void ask_places();
   bool coarse() const;
   bool corrects(float run) const;
+  bool eight() const { return weights.model.int8; }                                                    // luma, features and maps with 8 bit
   std::string arithmetic() const { return vk.d.lane_is_row() ? "" : vk.d.fp32 ? "_fp32" : "_pairs"; }  // common.slang
   const Program& part(const std::string& key, const std::function<void(Program&)>& make);
   const Program& pair_part(int i, int j, const std::string& key, const std::function<void(Program&)>& make);
   static Program at_time(Program p, float t);
   Bind tex(const Img& i, Vulkan::SamplerKind kind = Vulkan::LINEAR) { return Bind(i, vk.sampler(kind)); }
-  ConvMap shape(int hh, int ww, int channels, int margin, bool parity, bool chip) const;  // without its memory
+  ConvMap shape(int hh, int ww, int channels, int margin, bool parity, bool chip, int size = 2) const;  // without its memory
   PlaneMap plane_map(int hh, int ww, int groups);
-  const ConvMap& map(const std::string& n, int hh, int ww, int channels, int margin, bool parity, size_t* chip);
+  const ConvMap& map(const std::string& n, int hh, int ww, int channels, int margin, bool parity, size_t* chip, int size = 2);
 
   void reduce(Program& p, int slot, bool full_range);
   virtual void features(Program& p, int slot);

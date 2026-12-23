@@ -85,13 +85,17 @@ class Interpolator:
     """`model`: a GGUF file for rife.cpp. `quality`: one of QUALITIES. `device`: a place in devices(). The network is loaded for the size and type of the first pictures, and
     again when they change. Several threads may use one Interpolator.
 
-    `off` and `output_filter` are for studying the engine, docs/levels.md: names of PARTS to leave out, and the filter that samples the pictures."""
+    `off`, `output_filter` and `arithmetic` are for studying the engine, docs/levels.md: names of PARTS to leave out, the filter that samples the pictures,
+    and "int8" for a network in 8 bit, if the model holds one."""
 
-    def __init__(self, model=MODEL, quality='best', device=0, off=(), output_filter=None):
+    def __init__(self, model=MODEL, quality='best', device=0, off=(), output_filter=None, arithmetic=None):
         if quality not in QUALITIES:
             raise ValueError(f'quality is one of {", ".join(QUALITIES)}, not {quality}')
         parts = functools.reduce(operator.or_, (PARTS[name] for name in off), 0)
-        self.model, self.options = model, {'gpu': device, 'off': parts, 'output_filter': output_filter}
+        self.model, self.options = (
+            model,
+            {'gpu': device, 'off': parts, 'output_filter': output_filter, 'arithmetic': arithmetic},
+        )
         self.below_best = len(QUALITIES) - 1 - QUALITIES.index(quality)
         self.network, self.kind, self.lock = None, None, threading.Lock()
         self.ids = itertools.count()

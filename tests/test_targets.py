@@ -12,9 +12,10 @@ from conftest import ROOT
 
 SHADERS = ROOT / 'src/engine/shaders'
 DEFINE = {'wgsl': 'WEB', 'metal': 'METAL'}
-MATRIX = re.compile(r'(conv|places)_.*\d+x\d+|encoder_.*')  # what computes with matrix steps
+MATRIX = r'(conv|places)_.*\d+x\d+|conv8_.*|encoder8?_.*'  # what computes with matrix steps
+LEFT_OUT = {'wgsl': re.compile(MATRIX + '|reduce8_.*'), 'metal': re.compile(MATRIX)}
 WHY = {
-    'wgsl': 'WGSL has no matrix steps',
+    'wgsl': 'WGSL has neither matrix steps nor buffers of 8-bit values',
     'metal': 'Metal has steps of 8 x 8 x 8 only, and no way to reach the sums that a lane holds',
 }
 
@@ -56,4 +57,4 @@ def test_kernels_for_other_apis(target, tmp_path):
     with ThreadPoolExecutor(os.cpu_count()) as pool:
         failed = {n: e for n, e in zip(kernels, pool.map(compiled, kernels), strict=True) if e}
     print(f'{target}: {len(kernels) - len(failed)} of {len(kernels)} kernels. {WHY[target]}:', *failed)
-    assert failed.keys() == {n for n in kernels if MATRIX.fullmatch(n)}, failed
+    assert failed.keys() == {n for n in kernels if LEFT_OUT[target].fullmatch(n)}, failed

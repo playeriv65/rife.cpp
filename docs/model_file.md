@@ -20,7 +20,7 @@
 | `rife.check_parts` | uint32 | sum of the parts of the engine (`rife_part` in `include/rife.h`) that this picture was computed with; a GPU is checked with the same ones |
 | `rife.level.offline` | [uint32] | of a speed: 1 if it is only for files, because in playback the one before it looks the same for less work |
 
-Tensors are fp16, `[outputs, inputs, height, width]`, transposed convolutions `[inputs, outputs, 4, 4]` as in PyTorch, each with `.weight` and `.bias`. The set must be complete, without further ones.
+Tensors are fp16, `[outputs, inputs, height, width]`, transposed convolutions `[inputs, outputs, 4, 4]` as in PyTorch, each with `.weight` and `.bias`. The set must be complete, without further ones but those of the next section.
 
 | name | |
 |---|---|
@@ -28,5 +28,20 @@ Tensors are fp16, `[outputs, inputs, height, width]`, transposed convolutions `[
 | `block.K.entry.0`, `block.K.entry.1` | 3x3 with stride 2 each |
 | `block.K.res.J` | 3x3; the training weight `beta` is multiplied into filter and bias: `leaky_relu(conv(x) + x)` |
 | `block.K.last` | transposed, 4 x 13 channels: for 2 x 2 pixels the flow (4), mask (1) and channels for the next block (8) |
+
+## In 8 bit
+
+A file may hold the same network in 8 bit too (`rife.int8` 1), for the option `arithmetic` "int8". Maps between the layers then hold codes. The tensors, all with `int8.` in front:
+
+| name | type | |
+|---|---|---|
+| `NAME.weight` | int8; int16 for `block.K.entry.0` and `block.K.last` | |
+| `NAME.bias` | int32 | |
+| `NAME.factor`, `NAME.shift` | int16, int8 | per output channel: code = (sum * factor + (1 << shift - 1)) >> shift; a negative sum in front of a leaky ReLU takes a fifth of the factor. Where the filter or the map that it reads has 16 bits, the sum is first shifted right by 8 bits, rounded |
+| `NAME.residual` | int16 | of ResConvs: the sum also gets residual * code of the same channel in the input |
+| `MAP.step` | fp32 | per channel: value of code 1. Maps: `picture`, `encoder.0` to `encoder.2`, `features`, `block.K.input`, `block.K.entry.0`, `block.K.entry.1`, `block.K.res.J`, `block.K.level` |
+
+Codes go to +-127, those of luma from 0 to 255. Up to +-32767: all maps of blocks 0 and 1, `block.2.entry.0`, `block.3.entry.0`, of every block the last `res` and flow and mask of its level, and the flow that it reads.
+`Integers` in `tests/reference.py` computes this exactly. The kernels are those of `conv8.slang`, for the matrix step 16 x 16 x 16.
 
 How these are put together is written down in `tests/reference.py`, 100 lines of PyTorch that read the same file.

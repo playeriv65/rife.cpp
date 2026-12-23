@@ -200,6 +200,10 @@ Device describe(VkInstance instance_, VkPhysicalDevice p) {
     GetPhysicalDeviceCooperativeMatrixPropertiesKHR(p, &n, steps.data());
   }
   const int least = static_cast<int>(p13.minSubgroupSize), most = static_cast<int>(p13.maxSubgroupSize);
+  for (const auto& s : steps)
+    d.integers |= s.MSize == 16 && s.NSize == 16 && s.KSize == 16 && s.AType == VK_COMPONENT_TYPE_SINT8_KHR && s.BType == VK_COMPONENT_TYPE_SINT8_KHR &&
+                  s.CType == VK_COMPONENT_TYPE_SINT32_KHR && s.ResultType == VK_COMPONENT_TYPE_SINT32_KHR && s.scope == VK_SCOPE_SUBGROUP_KHR &&
+                  !s.saturatingAccumulation;
   if (!choose_matrix(steps, intel, d) || d.lanes < least || d.lanes > most) d = Device(), d.plain = true, d.M = d.N = 16, d.lanes = 32;
   if (!intel) d.pixel_lanes = std::min(64, most);
 #endif
@@ -300,6 +304,7 @@ void Vulkan::create_device() {
   NEED(f11, h11, storageBuffer16BitAccess)
   NEED(f12, h12, shaderFloat16)
   NEED(f12, h12, scalarBlockLayout)
+  if (h12.shaderInt8 && h12.storageBuffer8BitAccess) f12.shaderInt8 = f12.storageBuffer8BitAccess = VK_TRUE, d.bytes = true;  // for models in 8 bit
   NEED(f13, h13, maintenance4)
   NEED(f.features, h.features, shaderStorageImageExtendedFormats)
   if (d.matrix) {

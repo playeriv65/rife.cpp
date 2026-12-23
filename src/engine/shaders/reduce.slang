@@ -5,7 +5,11 @@ ARGS(ReduceArgs, 4);
 BIND(0) Map plane0;                  // luma; RGB: red, with green and blue in the other two
 BIND(1) Map plane1;
 BIND(2) Map plane2;
+#ifdef EIGHT
+BIND(3) RWStructuredBuffer<uint8_t> o;
+#else
 BIND(3) RWStructuredBuffer<half> o;  // the memory of the luma picture
+#endif
 
 // Weights of the texels with these centres; none outside of the frame
 float2 weight(float2 texel, float2 centre, float2 reach) {
@@ -39,5 +43,10 @@ void main(uint3 id : SV_DispatchThreadID) {
       all += w;
     }
   }
-  o[c.y * a.pitch + c.x] = half(clamp(s / all * a.range.x + a.range.y, 0.0, 1.0));
+  const float v = clamp(s / all * a.range.x + a.range.y, 0.0, 1.0);
+#ifdef EIGHT
+  o[c.y * a.pitch + c.x] = uint8_t(v * 255.0 + 0.5);
+#else
+  o[c.y * a.pitch + c.x] = half(v);
+#endif
 }

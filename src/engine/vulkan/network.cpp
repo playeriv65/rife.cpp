@@ -168,18 +168,21 @@ Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture
     if (scales[k] == 1 && (k != 4 || b.entry != 12 || b.width != 24 || std::any_of(b.dilations.begin(), b.dilations.end(), [](int d) { return d != 1; })))
       throw Failure(RIFE_BAD_MODEL, "a block at full resolution has kernels as the fifth one, with 24 channels and no dilation");
   }
+  if (eight() && (vk.d.M != 16 || vk.d.N != 16 || vk.d.plain || !vk.d.bytes)) vk.refuse("the arithmetic int8 needs the matrix step 16 x 16 x 16");
   if (vk.d.matrix && !vk.d.lane_is_row() && !vk.d.plain) ask_places();
   const VkFormat f4 = VK_FORMAT_R16G16B16A16_SFLOAT, f1 = VK_FORMAT_R16_SFLOAT;
+  const Vulkan::Texel luma = eight() ? Vulkan::Texel{VK_FORMAT_R8_UNORM, 1} : Vulkan::Texel{f1, 2},
+                      feature = eight() ? Vulkan::Texel{VK_FORMAT_R8G8B8A8_SNORM, 4} : Vulkan::Texel{f4, 8};
   for (Slot& s : slots) {
-    s.luma = vk.images(W, H, {{f1, 2}}, &s.luma_memory)[0];
-    s.features = vk.images(W, H, {{f4, 8}}, &s.features_memory)[0];
+    s.luma = vk.images(W, H, {luma}, &s.luma_memory)[0];
+    s.features = vk.images(W, H, {feature}, &s.features_memory)[0];
   }
   if (!vk.d.fused_encoder())
     for (PlaneMap& m : half) m = plane_map(H / 2, W / 2, 2);
   for (size_t k = 0; k < scales.size(); ++k) {
     const int hk = H / scales[k], wk = W / scales[k];
     if (scales[k] > 1) {
-      const std::vector<Img> m = vk.images(wk, hk, {{f4, 8}, {f4, 8}, {f4, 8}, {f1, 2}}, &level[k]);
+      const std::vector<Img> m = vk.images(wk, hk, {{f4, 8}, feature, feature, {f1, 2}}, &level[k]);
       flow[k] = m[0], g[k][0] = m[1], g[k][1] = m[2], mask[k] = m[3];
       continue;
     }
@@ -297,7 +300,17 @@ Bind PackedWeights::constants(const std::string& name, const std::string& part, 
   }));
 }
 Bind PackedWeights::fragment(const std::string& name, const Rows& r) {
+  if (small(name)) return get<int8_t>(name + ".w" + std::to_string(r.size()), [&] { return fragments8(layer(name), r, vk_.d.N); });
   return get<uint16_t>(name + ".w" + std::to_string(r.size()), [&] { return fragments(layer(name), r, vk_.d.N); });
+}
+// Where the map that the layer reads has 8 bits too. With maps in fp16 the step takes the filter as fp16, and converting it cost up to half of the kernel's
+// time (780M)
+bool PackedWeights::small(const std::string& name) const {
+  if (!model.int8 || name.compare(0, 6, "block.") != 0) return false;
+  return name == "block.4.entry.1" || (name[6] > '1' && name.find(".res.") != std::string::npos);
+}
+Bind PackedWeights::scale(const std::string& name, const Rows& r) {
+  return get<float>(name + ".s" + std::to_string(r.size()), [&] { return scales(layer(name), r, vk_.d.N); });
 }
 Bind PackedWeights::bias(const std::string& name, const Rows& r) {
   const auto make = [&] { return biases(layer(name), r, vk_.d.N); };
@@ -305,8 +318,9 @@ Bind PackedWeights::bias(const std::string& name, const Rows& r) {
   return get<float>(name + ".b" + std::to_string(r.size()), make);
 }
 
-Network::ConvMap Network::shape(int hh, int ww, int channels, int margin, bool parity, bool chip) const {
+Network::ConvMap Network::shape(int hh, int ww, int channels, int margin, bool parity, bool chip, int size) const {
   ConvMap m;
+  m.size = size;
   const int M = vk.d.M;
   if (parity) hh /= 2, ww /= 2;
   m.h = hh, m.w = ww, m.channels = ::tiles(channels, 16) * 16, m.margin = margin, m.parity = parity;
@@ -317,17 +331,17 @@ Network::ConvMap Network::shape(int hh, int ww, int channels, int margin, bool p
   // a lane that holds a whole pixel writes its channels in one piece; else the 16 x 16 values of a step lie together
   m.ps = vk.d.whole_pixels() ? channels : 16, m.cs = vk.d.whole_pixels() ? 16 : m.plane * planes * 16;
   m.ps1 = vk.d.whole_pixels() ? channels : channels == 24 ? 8 : 16;
-  m.bytes = static_cast<size_t>(m.plane) * planes * m.channels * 2, m.on_chip = chip;
+  m.bytes = static_cast<size_t>(m.plane) * planes * m.channels * size, m.on_chip = chip;
   return m;
 }
 Network::PlaneMap Network::plane_map(int hh, int ww, int channel_groups) {
   return {vk.image((ww + 2) * channel_groups, hh + 2, VK_FORMAT_R32G32B32A32_UINT, 16, ROWS), hh, ww, ww + 2};
 }
 // chip: where in the on-chip memory
-const Network::ConvMap& Network::map(const std::string& n, int hh, int ww, int channels, int margin, bool parity, size_t* chip) {
+const Network::ConvMap& Network::map(const std::string& n, int hh, int ww, int channels, int margin, bool parity, size_t* chip, int size) {
   const auto it = maps.find(n);
   if (it != maps.end()) return it->second;
-  ConvMap m = shape(hh, ww, channels, margin, parity, chip);
+  ConvMap m = shape(hh, ww, channels, margin, parity, chip, size);
   m.buf = chip ? vk.tile_buffer(m.bytes, *chip) : vk.buffer(m.bytes);
   return maps.emplace(n, m).first->second;
 }
@@ -356,16 +370,16 @@ void Network::reduce(Program& p, int slot, bool full_range) {
   a.step = {ratio(shown.w, W), ratio(shown.h, H)}, a.size = {static_cast<float>(shown.w), static_cast<float>(shown.h)};
   // limited range: black is 16 and white 235 of 255
   a.range = full_range ? float2{frames.gain, 0} : float2{frames.gain * frames.codes / static_cast<float>(219 << (frames.video.bits - 8)), -16.f / 219};
-  a.h = H, a.w = W, a.pitch = half_at(slots[slot].luma.pitch);
+  a.h = H, a.w = W, a.pitch = static_cast<int>(slots[slot].luma.pitch / slots[slot].luma.texel);
   a.pairs = static_cast<int>(std::ceil(std::max({a.step[0], a.step[1], 1.f})));  // the triangle covers at most ceil(2 x its reach) centres of texels
   const Img* planes = frames.slot[slot].plane;
-  p.push_back(vk.launch(frames.video.rgb ? "reduce_rgb" : "reduce_y", "luma picture", {tex(planes[0]), tex(planes[1]), tex(planes[2]), slots[slot].luma_memory},
-                        a, groups(W, 16), groups(H, 8)));
+  p.push_back(vk.launch(std::string(eight() ? "reduce8" : "reduce") + (frames.video.rgb ? "_rgb" : "_y"), "luma picture",
+                        {tex(planes[0]), tex(planes[1]), tex(planes[2]), slots[slot].luma_memory}, a, groups(W, 16), groups(H, 8)));
 }
 
 void Network::features(Program& p, int slot) {
   if (vk.d.fused_encoder()) {
-    const EncoderArgs a = {H / 2, W / 2, half_at(slots[slot].features.pitch)};
+    const EncoderArgs a = {H / 2, W / 2, static_cast<int>(slots[slot].features.pitch / (eight() ? 1 : 2))};
     const Buf& f =
         weights.get<uint16_t>("encoder.w", [&] { return encoder_filters(weights.layer("encoder.1"), weights.layer("encoder.2"), weights.layer("encoder.3")); });
     const Buf& k = weights.get<uint32_t>("encoder.b", [&] {
@@ -379,7 +393,7 @@ void Network::features(Program& p, int slot) {
       }
       return v;
     });
-    p.push_back(vk.launch(Kernel("encoder" + arithmetic(), {static_cast<int>(vk.d.places)}, vk.d.lanes), "encoder",
+    p.push_back(vk.launch(Kernel((eight() ? "encoder8" : "encoder") + arithmetic(), {static_cast<int>(vk.d.places)}, vk.d.lanes), "encoder",
                           {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), slots[slot].features_memory, f, Bind::uniform(k)}, a, groups(W / 2, kEncoderTileW),
                           groups(H / 2, kEncoderTileH)));
     return;
@@ -426,7 +440,8 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
   ConvArgs a = {};
   for (size_t i = 0; i < off.size(); ++i) a.off[i / 4][static_cast<int>(i % 4)] = off[i];
   a.h = in.h, a.w = in.w, a.pitch = in.pitch, a.inv_pitch = 1.f / static_cast<float>(in.pitch), a.base = in.base, a.ps = in.ps, a.cs = in.cs, a.ps1 = in.ps1;
-  a.cout = static_cast<int>(r.size()), a.taps = out ? 9 : 4, a.chunks = in.channels / 16, a.mtiles = in.tiles(d.M), a.ntiles = ::tiles(a.cout, d.N);
+  a.cout = static_cast<int>(r.size()), a.taps = out ? 9 : 4, a.chunks = in.channels / 16 + (in.rest.b ? 1 : 0), a.mtiles = in.tiles(d.M),
+  a.ntiles = ::tiles(a.cout, d.N);
   const int steps = a.taps * a.chunks, waves = a.mtiles * a.ntiles;
   a.parts = d.lane_is_row() ? std::min(steps, (WAVES + waves - 1) / waves) : 1;
   if (d.plain) return plain(p, mode, role, name, in, out, r, a, k);
@@ -443,14 +458,14 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
   const std::vector<int> shape = d.lane_is_row() ? std::vector<int>{d.lanes, 1, 1, 0, target, 0}
                                                  : std::vector<int>{group * d.lanes, nt, a.chunks, static_cast<int>(d.places), target, out && out->ps1 == 8};
   const std::string step = "_" + d.shape();
-  const Bind f = weights.fragment(name, r), b = weights.bias(name, r);
+  const Bind f = weights.fragment(name, r), b = eight() ? weights.scale(name, r) : weights.bias(name, r);
   if (d.lane_is_row() && !sums.b) {
     const size_t bytes = size_t{4} * WAVES * 8192;
     size_t from = vk.tile_heap() - bytes - (1 << 16);
     sums = vk.tile_heap() ? vk.tile_buffer(bytes, from) : vk.buffer(bytes);  // behind the maps of the blocks
   }
   if (a.parts > 1) p.push_back(vk.launch(Kernel("conv_partial" + step, shape, d.lanes), role, {in.buf, f, sums}, a, a.mtiles, a.ntiles, a.parts));
-  std::vector<Bind> binds = {in.buf, f, b, d.lane_is_row() ? Bind(sums) : b};
+  std::vector<Bind> binds = {in.buf, f, b, d.lane_is_row() ? Bind(sums) : in.rest.b ? Bind(in.rest) : b};
   if (out) {
     a.obase = out->base, a.opitch = out->pitch, a.oplane = out->parity || out->copies ? out->plane : 0, a.ocopies = out->copies ? next_dilation : 0,
     a.ops = out->ps, a.ocs = out->cs;
@@ -463,9 +478,23 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
     for (int i = 0; i < 4; ++i) a.level_at[i] = half_at(to[i]->at);
     a.level_pitch[0] = half_at(flow[k].pitch), a.level_pitch[1] = half_at(mask[k].pitch);
     binds.emplace_back(level[k]);
+    if (eight()) {
+      a.level_at[1] = static_cast<int>(g[k][0].at), a.level_at[2] = static_cast<int>(g[k][1].at), a.feature_pitch = static_cast<int>(g[k][0].pitch);
+      binds.emplace_back(level[k]);
+    }
   }
-  p.push_back(vk.launch(Kernel((a.parts > 1 ? "sum_" : "conv_") + mode + step, shape, d.lanes), role, binds, a,
-                        group == 3 ? a.mtiles : ::tiles(a.mtiles, group), a.ntiles / nt,
+  std::string kernel = (a.parts > 1 ? "sum_" : "conv_") + mode + step;
+  if (eight())  // conv8.slang: bits of the map, the filter, the output
+    kernel = "conv8_" + mode + "_" +
+             (in.rest.b      ? "24"
+              : in.size == 1 ? "8"
+                             : "16") +
+             "_" + (weights.small(name) ? "8" : "16") + "_" +
+             (out              ? out->size == 1 ? "8" : "16"
+              : mode == "last" ? "8"
+                               : "16") +
+             (out && in.size == 1 && !in.rest.b && d.integers ? "_integers" : "");
+  p.push_back(vk.launch(Kernel(kernel, shape, d.lanes), role, binds, a, group == 3 ? a.mtiles : ::tiles(a.mtiles, group), a.ntiles / nt,
                         a.parts == 1     ? 1
                         : mode == "last" ? 4
                                          : 8));
@@ -477,11 +506,12 @@ void Network::input(Program& p, int k, int slot0, int slot1, const ConvMap& cat)
   const Slot &s0 = slots[slot0], &s1 = slots[slot1];
   const int s = scales[k], hk = H / s, wk = W / s;
   InputArgs a = {{}, s, hk, wk, cat.pitch, cat.plane, cat.base, cat.ps, cat.cs, cat.ps1, 0};
-  std::vector<Bind> binds = {tex(s0.luma), tex(s1.luma), tex(s0.features), tex(s1.features), cat.buf};
+  std::vector<Bind> binds = {tex(s0.luma), tex(s1.luma), tex(s0.features), tex(s1.features), eight() ? cat.rest : cat.buf};
   if (k)
     for (const Img* i : {&mask[k - 1], &g[k - 1][0], &g[k - 1][1]}) binds.push_back(tex(*i));
   for (int j = 0; j < k; ++j) binds.push_back(tex(flow[j])), a.sj[j] = static_cast<float>(scales[j]);
-  p.push_back(vk.launch("input_n" + std::to_string(k), block(k, "input"), binds, a, groups(wk, 16), groups(hk, 8)));
+  if (eight()) binds.emplace_back(cat.buf);
+  p.push_back(vk.launch((eight() ? "input8_n" : "input_n") + std::to_string(k), block(k, "input"), binds, a, groups(wk, 16), groups(hk, 8)));
   p.back().time_at = offsetof(InputArgs, tstep);
 }
 
@@ -501,24 +531,31 @@ void Network::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {
   const int s = scales[k], hk = H / s, wk = W / s, mid = ::tiles(b.entry, 16) * 16, c = b.width, n = static_cast<int>(b.dilations.size());
   const int margin = n ? *std::max_element(b.dilations.begin(), b.dilations.end()) : 1;
   // Maps larger than the 1 MB cache go to the on-chip memory if they fit, where a frame overwrites them block by block
+  const int layers = eight() && k > 1 ? 1 : 2;  // bytes per value: blocks 0 and 1 keep fp16, their maps are small and need the precision
   struct {
     std::string name;
     int h, w, channels, margin;
     bool parity;
+    int size;
   } const wanted[] = {{at(k) + "cat", hk, wk,
-                       !k                    ? 16
+                       !k || eight()         ? 16
                        : vk.d.whole_pixels() ? 32
                                              : 24,
-                       1, true},
-                      {at(k) + "mid", hk / 2, wk / 2, mid, 1, true},
-                      {at(k) + "x", hk / 4, wk / 4, c, margin, false},
-                      {at(k) + "y", hk / 4, wk / 4, c, margin, false}};
+                       1, true, eight() ? 1 : 2},
+                      {at(k) + "mid", hk / 2, wk / 2, mid, 1, true, 2},
+                      {at(k) + "x", hk / 4, wk / 4, c, margin, false, layers},
+                      {at(k) + "y", hk / 4, wk / 4, c, margin, false, layers},
+                      {at(k) + "z", hk / 4, wk / 4, c, margin, false, 2}};
+  const int count = layers == 1 && n ? 5 : 4;  // z: what `last` reads has 16 bits in every block
   size_t bytes = 0, from = 0;
-  for (const auto& i : wanted) bytes += shape(i.h, i.w, i.channels, i.margin, i.parity, true).bytes + kChipAlignment;
+  for (int i = 0; i < count; ++i)
+    bytes += shape(wanted[i].h, wanted[i].w, wanted[i].channels, wanted[i].margin, wanted[i].parity, true, wanted[i].size).bytes + kChipAlignment;
   size_t* const chip = static_cast<size_t>(hk) * wk * 64 > (2 << 20) && bytes <= vk.tile_heap() ? &from : nullptr;
-  const ConvMap* made[4];
-  for (int i = 0; i < 4; ++i) made[i] = &map(wanted[i].name, wanted[i].h, wanted[i].w, wanted[i].channels, wanted[i].margin, wanted[i].parity, chip);
-  const ConvMap &cat = *made[0], &m = *made[1], *const x[2] = {made[2], made[3]};
+  const ConvMap* made[5];
+  for (int i = 0; i < count; ++i)
+    made[i] = &map(wanted[i].name, wanted[i].h, wanted[i].w, wanted[i].channels, wanted[i].margin, wanted[i].parity, chip, wanted[i].size);
+  if (eight() && !made[0]->rest.b) maps.at(wanted[0].name).rest = vk.buffer(static_cast<size_t>(made[0]->plane) * 4 * 16);
+  const ConvMap &cat = *made[0], &m = *made[1], *const x[2] = {made[2], made[3]}, &end = count == 5 ? *made[4] : *x[n & 1];
   for (const ConvMap* i : {&cat, &m, x[0], x[1]})
     if (i->on_chip) {
       const MarginArgs a = {i->h, i->w, i->pitch, i->base, i->plane, i->parity ? 4 : 1, i->channels};
@@ -529,11 +566,11 @@ void Network::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {
   conv(p, "lrelu", block(k, "entry.0"), at(k) + "entry.0", cat, &m, rows(0, mid), stride2(cat));
   conv(p, "lrelu", block(k, "entry.1"), at(k) + "entry.1", m, x[0], rows(0, c), stride2(m), k, n ? b.dilations[0] : 1);
   for (int j = 0; j < n; ++j) {
-    conv(p, "res", block(k, "resconv"), at(k) + "res." + std::to_string(j), *x[j & 1], x[~j & 1], rows(0, c), taps(*x[0], b.dilations[j]), k,
-         j + 1 < n ? b.dilations[j + 1] : 1);
+    conv(p, "res", block(k, "resconv"), at(k) + "res." + std::to_string(j), *x[j & 1], j + 1 == n ? &end : x[~j & 1], rows(0, c), taps(*x[0], b.dilations[j]),
+         k, j + 1 < n ? b.dilations[j + 1] : 1);
   }
   const bool flow_only = last && !vk.d.whole_pixels();
-  conv(p, flow_only ? "flow" : "last", block(k, "last"), at(k) + "last", *x[n & 1], nullptr, flow_only ? flow_rows(13) : level_rows(), parity_taps(*x[0]), k);
+  conv(p, flow_only ? "flow" : "last", block(k, "last"), at(k) + "last", end, nullptr, flow_only ? flow_rows(13) : level_rows(), parity_taps(*x[0]), k);
 }
 
 void Network::full_resolution_block(Program& p, int k, int slot0, int slot1) {
@@ -554,14 +591,16 @@ void Network::full_resolution_block(Program& p, int k, int slot0, int slot1) {
 
 // The same on 16-wide matrix steps: maps of 24 channels, and flow and mask per frame pixel in images
 void Network::full_resolution_matrix(Program& p, int k, int slot0, int slot1) {
-  const int hk = H / 4, wk = W / 4, n = static_cast<int>(weights.model.blocks[k].dilations.size());
-  const ConvMap &m = map(at(k) + "mid", H / 2, W / 2, 16, 1, true, nullptr),
-                *x[2] = {&map(at(k) + "x", hk, wk, 24, 1, false, nullptr), &map(at(k) + "y", hk, wk, 24, 1, false, nullptr)};
-  head(p, k, slot0, slot1, "b4_head_conv", m.buf, m.pitch, m.plane, m.base);
+  const int hk = H / 4, wk = W / 4, n = static_cast<int>(weights.model.blocks[k].dilations.size()), size = eight() ? 1 : 2;
+  const auto quarter_map = [&](const char* name, int bytes) { return &map(at(k) + name, hk, wk, 24, 1, false, nullptr, bytes); };
+  const ConvMap &m = map(at(k) + "mid", H / 2, W / 2, 16, 1, true, nullptr, size), *x[2] = {quarter_map("x", size), quarter_map("y", size)},
+                &end = eight() && n ? *quarter_map("z", 2) : *x[n & 1];  // what `last` reads has 16 bits
+  head(p, k, slot0, slot1, eight() ? "b4_head8_conv" : "b4_head_conv", m.buf, m.pitch, m.plane, m.base);
   conv(p, "lrelu", block(k, "entry.1"), at(k) + "entry.1", m, x[0], rows(0, 24), stride2(m));
   const std::vector<int> taps3 = taps(*x[0], 1);
-  for (int j = 0; j < n; ++j) conv(p, "res", block(k, "resconv"), at(k) + "res." + std::to_string(j), *x[j & 1], x[~j & 1], rows(0, 24), taps3);
-  conv(p, "flow", block(k, "last"), at(k) + "last", *x[n & 1], nullptr, flow_rows(5), parity_taps(*x[0]), k);
+  for (int j = 0; j < n; ++j)
+    conv(p, "res", block(k, "resconv"), at(k) + "res." + std::to_string(j), *x[j & 1], j + 1 == n ? &end : x[~j & 1], rows(0, 24), taps3);
+  conv(p, "flow", block(k, "last"), at(k) + "last", end, nullptr, flow_rows(5), parity_taps(*x[0]), k);
 }
 
 // ------------------------------------------------------------------------------------------------------------ output

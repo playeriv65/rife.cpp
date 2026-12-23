@@ -10,9 +10,10 @@ import gguf
 import numpy as np
 import pytest
 import torch
+from codes import write_codes
 from conftest import ABOUT, GPU, LAVAPIPE, built, random_state
 from convert import checked, layers, write
-from reference import ALL_PARTS, CORRECTION, LOCAL_CORRECTION, SHARED_RUN, Reference
+from reference import ALL_PARTS, CORRECTION, LOCAL_CORRECTION, SHARED_RUN, Integers, Reference
 from rife.library import Error, Library, Video, frame
 
 pytestmark = pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU")
@@ -30,7 +31,7 @@ def engine(request):
     return Library(built('rife' if GPU else 'rife_emulated'))
 
 
-def untrained(path, push=0):
+def untrained(path, push=0, **options):
     """The architecture of 4.25.lite, with fewer and dilated ResConvs. `push`: a motion along x that it always adds, in 1 / 32 pixels"""
     dilations = [[1, 2, 3]] * 4 + [[1, 1, 1]]
     tensors = layers(random_state((192, 128, 96, 64, 24), 3))
@@ -38,7 +39,7 @@ def untrained(path, push=0):
     flow[0] -= push / 2
     flow[2] += push / 2
     levels = [(0, 3), (0, 4)]
-    write(path, tensors, 'untrained', [32, 16, 8, 4, 1], dilations, 'bspline9', levels, **ABOUT)
+    write(path, tensors, 'untrained', [32, 16, 8, 4, 1], dilations, 'bspline9', levels, **ABOUT, **options)
     return path
 
 
@@ -273,3 +274,22 @@ def test_opens_and_closes_again_and_again(opened, tmp_path):
                 assert network.pick_level(1e9, best) == best and network.pick_level(1e9, 0) == 0
     assert all((m == made[0]).all() for m in made)
     assert list(tmp_path.glob('pipelines-*.bin'))
+
+
+@pytest.mark.parametrize('engine', [None] if GPU else ['16', '16 fp32'], indirect=True)
+@pytest.mark.parametrize('h, w, lines', [(256, 384, 0), (513, 300, 256)])
+def test_int8(engine, model, tmp_path, h, w, lines):
+    """Against the same network in exact integers. Means that lie near a half fall to one side or the other, so the frames are not equal: as close to each other as the
+    integer network is to the one in fp32"""
+    a, b = pictures(2, h, w)
+    write_codes(model, tmp_path / 'codes.gguf', *(torch.from_numpy(x[None, 1:2, :256, :256]) / 255 for x in (a, b)))
+    path = untrained(tmp_path / 'both.gguf', int8=tmp_path / 'codes.gguf')
+    options = dict(gpu=engine.gpu(GPU) if GPU else 0, cache=tmp_path, network_height=lines, off=ALL_PARTS)
+    exact = Integers(path)
+    with engine.open(path, Video(w, h, 8, 0, 0, 1), arithmetic='int8', **options) as network:
+        for level in range(network.levels()):
+            for t in (0.5, 0.4):
+                made = network.interpolate(rgb(a, 1), rgb(b, 2), t, level)
+                planes = (torch.from_numpy(x) / 255 for x in (a, b))
+                expected = exact.planes(*planes, t, level, lines, rgb=True, off=ALL_PARTS)
+                assert psnr(made, expected, 255) > 45, (level, t)
