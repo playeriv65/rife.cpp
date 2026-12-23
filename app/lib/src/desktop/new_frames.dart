@@ -11,8 +11,9 @@ abstract interface class MpvCommands {
   Future<Object?> property(String name);
 }
 
-/// What a filter says about itself, once a second.
-typedef Said = ({Smoothing? smoothing, bool enough, bool failed});
+/// What a filter says about itself, once a second. [fps]: how many frames there should be in a second of the video, if it does not
+/// put out one for each of them.
+typedef Said = ({Smoothing? smoothing, bool enough, bool failed, double? fps});
 
 /// The filter of mpv that makes new frames.
 abstract interface class NewFrames {
@@ -137,7 +138,7 @@ class RifeFilter implements NewFrames {
   @override
   Future<Said> read(MpvCommands mpv) async {
     final said = await mpv.property('vf-metadata/${NewFrames.label}');
-    if (said is! Map) return (smoothing: null, enough: false, failed: false);
+    if (said is! Map) return (smoothing: null, enough: false, failed: false, fps: null);
     double number(String name) => double.tryParse('${said[name]}') ?? 0;
     final state = said['state'];
     _leftOut.add(number('left-out').toInt());
@@ -153,6 +154,7 @@ class RifeFilter implements NewFrames {
           : null,
       enough: state == 'enough',
       failed: state == 'failed',
+      fps: state == 'working' ? number('fps') : null,
     );
   }
 
@@ -229,9 +231,9 @@ class VapourSynthFilter implements NewFrames {
   Future<Said> read(MpvCommands mpv) async {
     try {
       final said = jsonDecode(await _status.readAsString()) as Json;
-      return (smoothing: Smoothing.fromJson(said), enough: said['new_frames'] == false, failed: false);
+      return (smoothing: Smoothing.fromJson(said), enough: said['new_frames'] == false, failed: false, fps: null);
     } on FileSystemException {
-      return (smoothing: null, enough: false, failed: false); // off, or the first new frame is still to come
+      return (smoothing: null, enough: false, failed: false, fps: null); // off, or the first new frame is still to come
     }
   }
 

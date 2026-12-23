@@ -25,7 +25,7 @@ For another system: put `include/rife.h` into `video/filter` of mpv 0.42.0, appl
 | `max-width`, `max-height` | larger pictures are made smaller first |
 | `gpu`, `network-lines` | as in `include/rife.h` |
 
-While it plays: `vf-command <label> <command> <value>` with `quality`, `enabled` (`yes`, `no`), `gap` (`rife_set_gap`), `speed` (of the playback) and `display`. The property `vf-metadata/<label>` says how it does: `state` (`opening`, `working`, `enough`, `off`, `failed`), `quality`, `source-fps`, `frame-mean-ms`, `frame-p95-ms`, `made`, `left-out` and more.
+While it plays: `vf-command <label> <command> <value>` with `quality`, `enabled` (`yes`, `no`), `gap` (`rife_set_gap`), `speed` (of the playback) and `display`. The property `vf-metadata/<label>` says how it does: `state` (`opening`, `working`, `enough`, `off`, `failed`), `quality`, `source-fps`, `fps` (how many there should be; those that show nothing new are not put out), `frame-mean-ms`, `frame-p95-ms`, `made`, `left-out` and more.
 
 After a change of the filter: change it in a clone of mpv with these patches as commits, then `git format-patch --no-signature --zero-commit -o <here>/patches v0.42.0`.
 

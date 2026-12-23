@@ -134,6 +134,7 @@ def test_the_rate_suits_the_screen(play, film, source, display, shown):
     mpv = play(film(source), display=display)
     mpv.reaches('enough' if eval(source) >= 0.99 * shown or source == '60' else 'working')
     mpv.shows(shown)
+    assert abs(float(mpv.said['source-fps']) - eval(source)) < 0.001
 
 
 def test_the_speed_of_the_playback_leaves_no_frame_unseen(play, film):
@@ -153,12 +154,30 @@ def test_a_wrong_frame_rate_in_the_file_is_measured(play, film):
     mpv.shows(60)
 
 
+def test_nothing_is_made_where_nothing_moves(play, film):
+    mpv = play(film('24', extra=['-vf', 'drawbox=color=gray:t=fill']), display=60)
+    mpv.reaches('working')
+    time.sleep(2)
+    assert (mpv.said['made'], mpv.said['left-out'], float(mpv.said['fps'])) == ('0', '0', 60)
+
+
+def test_a_slow_gpu_leaves_frames_out(play, film, monkeypatch):
+    monkeypatch.setenv('RIFE_STUB_MS', '400')
+    mpv = play(film('24'), display=60)
+    mpv.reaches('working')
+    began = mpv['time-pos']
+    time.sleep(4)
+    assert mpv['time-pos'] - began > 3.6  # and the film keeps its speed
+    assert int(mpv.said['left-out']) > 50 and int(mpv.said['made']) > 5
+
+
 def test_changes_while_it_plays(play, film):
     mpv = play(film('24'), display=60)
     mpv.reaches('working')
-    for quality in ('fastest', 'best'):
-        mpv.command('vf-command', 'rife', 'quality', quality)
-        assert mpv.until(lambda quality=quality: mpv.said['quality'] == quality), mpv.said
+    mpv.command('vf-command', 'rife', 'quality', 'fastest')
+    assert mpv.until(lambda: mpv.said['quality'] == 'fastest'), mpv.said
+    mpv.command('vf-command', 'rife', 'quality', 'best')  # step by step, ten seconds each
+    assert mpv.until(lambda: mpv.said['quality'] != 'fastest'), mpv.said
     mpv.command('vf-command', 'rife', 'enabled', 'no')
     mpv.reaches('off')
     mpv.shows(24)

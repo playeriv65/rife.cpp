@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: playeriv65 <playeriv65@gmail.com>
-Date: Wed, 23 Dec 2026 00:30:59 -0600
+Date: Wed, 23 Dec 2026 01:02:37 -0600
 Subject: [PATCH 2/3] vf_rife: new frames between those of the video
 
 Computes them with librife (https://github.com/playeriv65/rife.cpp,
@@ -16,8 +16,8 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  meson.options                     |    1 +
  video/filter/rife_frames.h        |   86 +++
  video/filter/rife_frames_memory.c |  148 ++++
- video/filter/vf_rife.c            | 1052 +++++++++++++++++++++++++++++
- 7 files changed, 1300 insertions(+)
+ video/filter/vf_rife.c            | 1056 +++++++++++++++++++++++++++++
+ 7 files changed, 1304 insertions(+)
  create mode 100644 video/filter/rife_frames.h
  create mode 100644 video/filter/rife_frames_memory.c
  create mode 100644 video/filter/vf_rife.c
@@ -328,10 +328,10 @@ index 0000000000..b179ba675e
 +};
 diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
 new file mode 100644
-index 0000000000..078256b0d8
+index 0000000000..a634acc6d5
 --- /dev/null
 +++ b/video/filter/vf_rife.c
-@@ -0,0 +1,1052 @@
+@@ -0,0 +1,1056 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -479,7 +479,7 @@ index 0000000000..078256b0d8
 +    int num_ms, at_ms, num_frame_ms, at_frame_ms;
 +    int64_t made, passed, left_out;
 +    int level, num_levels;
-+    double source_fps, interval_ms;
++    double source_fps, output_fps, interval_ms;
 +};
 +
 +static void set_state(struct priv *p, enum state state)
@@ -534,6 +534,9 @@ index 0000000000..078256b0d8
 +    if (fps != p->fps) {
 +        MP_VERBOSE(p, "%.3f frames per second to %.3f\n", source, fps ? fps : source);
 +        p->fps = fps;
++        mp_mutex_lock(&p->lock);
++        p->output_fps = fps;
++        mp_mutex_unlock(&p->lock);
 +        if (p->last.img) {
 +            p->origin = p->last.pts;
 +            p->next = 0;
@@ -832,7 +835,6 @@ index 0000000000..078256b0d8
 +    p->ms[p->at_ms] = ms;
 +    p->at_ms = (p->at_ms + 1) % WINDOW;
 +    p->num_ms = MPMIN(p->num_ms + 1, WINDOW);
-+    p->source_fps = 1 / length;
 +    p->interval_ms = 1e3 * length;
 +    mp_mutex_unlock(&p->lock);
 +}
@@ -1192,6 +1194,8 @@ index 0000000000..078256b0d8
 +    mp_mutex_lock(&p->lock);
 +    mp_tags_set_str(t, "state", states[p->state]);
 +    NUMBER("source-fps", "%.3f", p->source_fps);
++    // In a second of the video. Those that show nothing new are not put out
++    NUMBER("fps", "%.3f", p->output_fps);
 +    int below = MPCLAMP(p->num_levels - 1 - p->level, 0, 4);
 +    mp_tags_set_str(t, "quality", m_opt_choice_str(qualities, below));
 +    // For all new frames between two of the video, copies included

@@ -101,15 +101,15 @@ def plays(program, clip, shot, name):
         p = Panel(program, clip)
         try:
             begin = time.monotonic()
-            # At once, while the network is made ready beside it: on the CPU of this test that takes a minute or more
+            # At once, while the network is made ready beside it: on the CPU of this test that takes some minutes
             assert eventually(lambda: p.fills() and (p['time-pos'] or 0) > 1, 30), (p.shown(), p['time-pos'])
             assert Path(p['path']) == clip
             source = p['container-fps']
-            works = eventually(lambda: p.new_frames()['state'] == 'working', 170)
+            works = eventually(lambda: int(p.new_frames().get('made', 0)) > 0, 280)
             print(name, 'makes new frames after', round(time.monotonic() - begin), 's', p.new_frames())
             shot(f'{name}_plays')
             assert works
-            assert eventually(lambda: (p['estimated-vf-fps'] or 0) > 1.5 * source, 60), p['estimated-vf-fps']
+            assert float(p.new_frames()['fps']) > 1.9 * source
             keys.tap(keyboard.Key.tab)
             assert eventually(lambda: abs((p['estimated-vf-fps'] or 0) - source) < 1, 30), p['estimated-vf-fps']
             desktop.close()

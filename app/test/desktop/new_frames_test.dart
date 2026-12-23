@@ -20,7 +20,13 @@ class _Mpv implements MpvCommands {
 
 void main() {
   const screen = Screen(width: 2560, height: 1440, rate: 100);
-  const working = {'state': 'working', 'quality': 'high', 'frame-mean-ms': '5.10', 'frame-p95-ms': '6.25'};
+  const working = {
+    'state': 'working',
+    'fps': '59.940',
+    'quality': 'high',
+    'frame-mean-ms': '5.10',
+    'frame-p95-ms': '6.25',
+  };
 
   group('the filter in our mpv', () {
     late _Mpv mpv;
@@ -116,6 +122,13 @@ void main() {
       mpv.metadata = working;
       final smoothing = (await filter.read(mpv)).smoothing!;
       expect((smoothing.meanMs, smoothing.p95Ms, smoothing.leftOut), (5.1, 6.25, 0));
+    });
+
+    test('says how many frames there should be, as mpv counts only those that differ from the one before', () async {
+      mpv.metadata = working;
+      expect((await filter.read(mpv)).fps, 59.94);
+      mpv.metadata = {...working, 'state': 'enough'};
+      expect((await filter.read(mpv)).fps, isNull);
     });
 
     test('counts the frames that were left out in the last two seconds', () async {

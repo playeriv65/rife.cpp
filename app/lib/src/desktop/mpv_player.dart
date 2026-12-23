@@ -114,7 +114,7 @@ class MpvPlayer implements Player {
 
     final status = _reports = StreamController<PlayerStatus>();
     final values = <String, Object?>{};
-    Said frames = (smoothing: null, enough: false, failed: false);
+    Said frames = (smoothing: null, enough: false, failed: false, fps: null);
     _Second? last;
     double? shown;
     final complaint = StringBuffer(); // of the filter that makes the new frames
@@ -162,6 +162,7 @@ class MpvPlayer implements Player {
       final failed = frames.failed;
       frames = await _frames.read(connection);
       if (frames.failed && !failed) fail();
+      values['estimated-vf-fps'] = frames.fps ?? values['estimated-vf-fps'];
       final second = _Second(values);
       shown = last?.framesUntil(second);
       last = second;
