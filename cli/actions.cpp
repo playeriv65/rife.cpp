@@ -226,7 +226,8 @@ Json interpolate_pictures(const Arguments& a, const Run& run) {
   PictureJob job;
   job.computing = computing_of(a);
   job.cuts = true, job.webp_quality = static_cast<float>(a.number("webp_quality"));
-  for (const std::string& f : files) job.inputs.push_back(input + '/' + f);
+  const std::string folder = input + '/';
+  for (const std::string& f : files) job.inputs.push_back(folder + f);
   // Output i of n is at i * N / n between the N inputs, and the last input stays from its time on: the same numbers, in the same float, as rife-ncnn-vulkan
   const size_t count = a.has("count") ? static_cast<size_t>(a.integer("count")) : files.size() * 2;
   for (size_t i = 0; i < count; ++i) {

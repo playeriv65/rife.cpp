@@ -8,7 +8,6 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
-#include <optional>
 #include <set>
 
 #include "../../core/choice.h"
@@ -86,7 +85,7 @@ struct Engine::State {
   Job jobs[kJobs];
 
   std::mutex choice_mutex;
-  std::optional<LevelChoice> choice;  // with options.realtime
+  std::unique_ptr<LevelChoice> choice;  // with options.realtime
 };
 
 Engine::State::State(const Model& model, const rife_options& options, const rife_video& v)
@@ -186,7 +185,7 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
       const double ms = interpolate(a, b, times[run], l, o);
       alone[l] = run > kFirst ? std::min(alone[l], ms) : ms;
     }
-  s.choice.emplace(alone);
+  s.choice = std::make_unique<LevelChoice>(alone);
 }
 
 Engine::~Engine() = default;
@@ -200,7 +199,7 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
     State::Job& job;
     ~GiveBack() { s.give_back(job); }
   } const give_back{s, job};
-  State::Speed& speed = s.speeds[level];
+  const State::Speed& speed = s.speeds[level];
   {
     const std::lock_guard<std::mutex> lock(s.order);
     if (!speed.sized->network) speed.sized->network = s.make_network(speed.sized->size);
