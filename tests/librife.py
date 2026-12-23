@@ -77,6 +77,9 @@ class Library:
             c.POINTER(Output),
         ]
 
+    def version(self):
+        return self.lib.rife_version().decode()
+
     def error(self):
         return self.lib.rife_error().decode()
 

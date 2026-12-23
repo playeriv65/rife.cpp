@@ -1,0 +1,73 @@
+"""The library as another program gets it: installed into a folder that then moves, found by CMake and by pkg-config, used by the example in C."""
+
+import os
+import shutil
+import subprocess
+import sys
+
+import numpy as np
+import pytest
+from conftest import BUILD, LAVAPIPE, ROOT, built, run
+from librife import Library, Video, frame
+
+WINDOWS = sys.platform == 'win32'
+
+
+@pytest.fixture(scope='module')
+def installed(tmp_path_factory):
+    folder = tmp_path_factory.mktemp('library')
+    run('cmake', '--install', BUILD, '--config', 'Release', '--component', 'library', '--prefix', folder / 'first')
+    return (folder / 'first').rename(folder / 'moved')
+
+
+def with_cmake(installed, folder):
+    run('cmake', '-S', ROOT / 'example', '-B', folder, f'-DCMAKE_PREFIX_PATH={installed}', '-DCMAKE_BUILD_TYPE=Release')
+    run('cmake', '--build', folder, '--config', 'Release')
+    return next(p for p in folder.rglob('between*') if p.name in ('between', 'between.exe') and p.is_file())
+
+
+def with_pkg_config(installed, folder):
+    env = {**os.environ, 'PKG_CONFIG_PATH': str(installed / 'lib/pkgconfig')}
+    flags = run('pkg-config', '--cflags', '--libs', 'rife', env=env).decode().split()
+    folder.mkdir()
+    run('cc', '-Wall', '-Wextra', '-Werror', ROOT / 'example/between.c', '-o', folder / 'between', *flags)
+    assert run('pkg-config', '--modversion', 'rife', env=env).decode().strip() == Library(built('rife')).version()
+    return folder / 'between'
+
+
+def write_ppm(path, planes):
+    h, w = planes[0].shape
+    path.write_bytes(b'P6\n%d %d\n255\n' % (w, h) + np.stack(planes, -1).tobytes())
+
+
+@pytest.mark.parametrize(
+    'compiled',
+    [
+        with_cmake,
+        pytest.param(with_pkg_config, marks=pytest.mark.skipif(WINDOWS or not shutil.which('pkg-config'), reason='needs pkg-config')),
+    ],
+)  # fmt: skip
+def test_the_example(installed, compiled, small_model, tmp_path):
+    program = compiled(installed, tmp_path / 'program')
+    generator = np.random.default_rng(0)
+    planes = [[generator.integers(0, 256, (90, 160), np.uint8) for _ in range(3)] for _ in range(2)]
+    for name, picture in zip(('a.ppm', 'b.ppm'), planes, strict=True):
+        write_ppm(tmp_path / name, picture)
+    path = os.pathsep.join((str(installed / 'bin'), os.environ['PATH']))
+    env = {**os.environ, 'PATH': path, 'LD_LIBRARY_PATH': str(installed / 'lib')}
+    command = [program, small_model, *(tmp_path / f'{n}.ppm' for n in ('a', 'b', 'out'))]
+    if not LAVAPIPE:  # it runs, and says what is missing
+        r = subprocess.run(command, capture_output=True, text=True, env=env)
+        assert r.returncode == 1 and r.stderr.startswith('rife_open: ')
+        return
+    run(*command, env=env)
+    with Library(built('rife')).open(small_model, Video(160, 90, 8, 0, 0, 1)) as network:
+        expected = network.interpolate(*(frame(p, i + 1, full_range=1) for i, p in enumerate(planes)))
+    write_ppm(tmp_path / 'expected.ppm', expected)
+    assert (tmp_path / 'out.ppm').read_bytes() == (tmp_path / 'expected.ppm').read_bytes()
+
+
+@pytest.mark.skipif(WINDOWS, reason='reads a table of ELF')
+def test_only_names_of_the_interface(installed):
+    names = run('nm', '-D', '--defined-only', installed / 'lib/librife.so').decode().split()[2::3]
+    assert names and all(n.startswith('rife_') for n in names)

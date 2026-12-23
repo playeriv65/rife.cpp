@@ -25,7 +25,7 @@ def program(tmp_path_factory, small_model):
     folder = tmp_path_factory.mktemp('program')
     (folder / 'models').mkdir()
     shutil.copy(small_model, folder / 'models/rife-4.25.lite-exits.gguf')
-    return Path(shutil.copy(built('rife_program_stub'), folder))
+    return Path(shutil.copy(built('rife_program_stub', program=True), folder))
 
 
 @pytest.fixture(scope='module')

@@ -1,0 +1,5 @@
+/* What a shared library shows to the program that loads it. Without this it also shows pieces of its runtime of C++, which mix with those of the program */
+{
+  global: rife_*; VapourSynthPluginInit2;
+  local: *;
+};

@@ -1,7 +1,7 @@
 """Puts the packages of a release together: python tools/package.py <parts> <models> <output folder>
 
-<parts> has what the jobs of .github/workflows/release.yml made: the packed panel, and the folders native-<system> with `program` and `plugin`. Prints a table of the
-packages with their sizes."""
+<parts> has what the jobs of .github/workflows/release.yml made: the packed panel, and native-<system>/native.tar with `program`, `plugin` and `library`. Prints a
+table of the packages with their sizes."""
 
 import re
 import shutil
@@ -29,13 +29,12 @@ def pack(folder, out):
 
 def main():
     parts, models, out = map(Path, sys.argv[1:])
-    version = re.search(r'project\(rife VERSION ([\d.]+)', (ROOT / 'CMakeLists.txt').read_text())[1]
+    version = '.'.join(re.findall(r'^#define RIFE_VERSION_[A-Z]+ (\d+)$', (ROOT / 'include/rife.h').read_text(), re.M))
     work = out / 'work'
     print('| package | MB |\n|---|---:|')
     for system in ('windows-x64', 'linux-x64'):
-        native = parts / f'native-{system}'
-        for program in native.glob('*/rife*'):
-            program.chmod(0o755)  # the storage between the jobs forgets it
+        shutil.unpack_archive(parts / f'native-{system}/native.tar', work, filter='data')
+        native = work / 'native'
 
         whole = work / f'rife.cpp-{version}-{system}'
         # The jobs hand their archives over as they are; a zip arrives unpacked in a folder of its name
@@ -52,7 +51,12 @@ def main():
         plugin = work / f'rife.cpp-{version}-mpv-{system}'
         shutil.copytree(native / 'plugin', plugin)
         shutil.copytree(ROOT / 'players/mpv-lazy', plugin / 'mpv-lazy')
-        for folder in (whole, plugin):
+
+        library = work / f'rife.cpp-{version}-library-{system}'
+        shutil.copytree(native / 'library', library, symlinks=True)
+        shutil.copytree(ROOT / 'example', library / 'example')
+        shutil.rmtree(native)
+        for folder in (whole, plugin, library):
             shutil.copytree(models, folder / 'models')
             for paper in PAPERS:
                 shutil.copy(ROOT / paper, folder)

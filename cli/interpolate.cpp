@@ -1,11 +1,15 @@
 #include "interpolate.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <future>
+#include <map>
+#include <thread>
 
 #include "../src/core/compare.h"
 #include "network.h"
+#include "pictures.h"
 #include "rife.h"
 
 namespace {
@@ -17,14 +21,17 @@ int chroma_location_of(const Video& v) {
   return 0;
 }
 
-// The network for the frames of one video
+constexpr double kNear = 1e-3;  // of the time between two frames: the frame itself is shown
+
+// The network for the frames of one job
 class Between {
  public:
-  explicit Between(const Job& job)
-      : video_(job.video),
-        kind_{job.video.width, job.video.height, job.video.bits, job.video.subsample_x, job.video.subsample_y, 0},
-        network_(job.model, job.gpu, kind_, false),
-        level_(job.level) {}
+  Between(const Computing& c, const rife_video& kind, int full_range, int chroma_location)
+      : kind_(kind),
+        full_range_(full_range),
+        chroma_location_(chroma_location),
+        network_(c.model, c.gpu, kind_, false),
+        level_(std::max(0, network_.levels() - 1 - c.below_best)) {}
 
   // Whether there is anything to compute between them
   bool moves(const Picture& a, const Picture& b) const {
@@ -46,11 +53,11 @@ class Between {
     rife_frame f{};
     f.id = p.number;
     planes(kind_, p.data.data(), f);
-    f.full_range = video_.range == "pc", f.chroma_location = chroma_location_of(video_);
+    f.full_range = full_range_, f.chroma_location = chroma_location_;
     return f;
   }
-  const Video& video_;
   rife_video kind_;
+  int full_range_, chroma_location_;
   Network network_;
   int level_;
 };
@@ -100,7 +107,7 @@ Json interpolate(const Job& job, const Run& run) {
   const double duration = v.duration_s * job.slowdown, rate = job.fps.value();
   int64_t frames = std::llround(duration * rate);
   const Choice choice = choose_encoder(v.codec, v, true);
-  const Between between(job);
+  const Between between(job.computing, {v.width, v.height, v.bits, v.subsample_x, v.subsample_y, 0}, v.range == "pc", chroma_location_of(v));
 
   Json result;
   const auto report = [&](double size_mb) {
@@ -149,7 +156,6 @@ Json interpolate(const Job& job, const Run& run) {
     const double time = start + static_cast<double>(n) / rate / job.slowdown;
     while (b && b->time <= time + 1e-6) a = b, b = source.next(), compared = false;
     if (!b && time >= a->time + 1 / v.fps.value() - 1e-6) break;
-    constexpr double kNear = 1e-3;
     const double t = b ? (time - a->time) / (b->time - a->time) : 0;
     if (t > kNear && !compared) moves = between.moves(*a, *b), compared = true;
     const bool compute = t > kNear && t < 1 - kNear && moves;
@@ -165,4 +171,48 @@ Json interpolate(const Job& job, const Run& run) {
   frames = n;
   report(probe(job.output).size_mb);
   return result;
+}
+
+void interpolate(const PictureJob& job, const Run& run) {
+  const Image one = read_picture(job.inputs[0]);
+  const Between between(job.computing, {one.width, one.height, 8, 0, 0, 1}, 1, 0);
+
+  using Reading = std::shared_future<std::shared_ptr<const Picture>>;
+  std::map<size_t, Reading> pictures;  // each is read once
+  const auto picture = [&](size_t i) {
+    Reading& r = pictures[i];
+    if (!r.valid())
+      r = std::async(std::launch::async, [&, i] {
+        Image image = read_picture(job.inputs[i]);
+        if (image.width != one.width || image.height != one.height) throw Error("input_unreadable", job.inputs[i] + " has another size than " + job.inputs[0]);
+        return std::make_shared<const Picture>(Picture{i, 0, std::move(image.planes)});
+      });
+    return r;
+  };
+
+  // One thread per output: most of the time goes into reading and writing files. The library lets the earliest one compute first
+  const size_t threads = std::clamp(std::thread::hardware_concurrency(), 2U, 16U);
+  std::deque<std::future<void>> working;
+  const Clock::time_point begin = Clock::now();
+  size_t n = 0;
+  const auto finish_oldest = [&] {
+    working.front().get();
+    const PictureJob::Output& o = job.outputs[n - working.size()];
+    working.pop_front();
+    if (run.finished) run.finished(job.inputs[o.first] + ' ' + job.inputs[o.first + 1] + ' ' + std::to_string(o.t) + " -> " + o.file);
+    const double done = static_cast<double>(n - working.size()) / static_cast<double>(job.outputs.size());
+    run.progress(done, seconds_since(begin) * (1 - done) / done);
+  };
+  while (n < job.outputs.size() && !cancelled()) {
+    const PictureJob::Output& o = job.outputs[n++];
+    pictures.erase(pictures.begin(), pictures.lower_bound(o.first));
+    working.push_back(std::async(std::launch::async, [&, a = picture(o.first), b = picture(o.first + 1)] {
+      const std::shared_ptr<const Picture>&x = a.get(), &y = b.get();
+      const bool kept = o.t < kNear || (job.cuts && !between.moves(*x, *y));
+      const std::shared_ptr<const Picture> shown = o.t > 1 - kNear ? y : kept ? x : between.at(*x, *y, o.t);
+      write_picture(o.file, {one.width, one.height, shown->data}, job.webp_quality);
+    }));
+    if (working.size() == threads) finish_oldest();
+  }
+  while (!working.empty()) finish_oldest();
 }

@@ -16,6 +16,8 @@ rife guide                                   the same for agents, as Markdown
 | `--yes` | an existing output may be replaced |
 | `--watch-stdin` | cancels when standard input ends; for programs that start `rife` |
 
+People have a [short form](#short-form) for the plain cases.
+
 A value is everything after the first `=`, in UTF-8. The program never asks a question and keeps nothing between calls except caches.
 
 ## Result
@@ -112,12 +114,50 @@ the time the work will take.
 frame durations is followed by its time stamps; the result has a constant rate. Sound, subtitles and chapters are copied; slow motion drops subtitles and chapters, whose times would be wrong.
 Cuts are not interpolated, and repeated frames are not computed again.
 
+| action | parameter | default | |
+|---|---|---|---|
+| `images.interpolate` | `input`, `output` | | folders. Of the input the files that end in png, jpg, jpeg or webp count, in the order of their names; the output is made if it does not exist |
+| | `count` | twice as many | pictures to write. Picture i, from 0 on, is the one at i * N / count between the N of the input; from the last one on it stays the same |
+| | `names` | `%08d.png` | the number starts at 1; the end says the format |
+| | `webp_quality` | `100` | of WebP files; 100 is without loss |
+| `images.between` | `first`, `second`, `output` | | files of the same size |
+| | `time` | `0.5` | |
+
+They take `webp_quality`, `model`, `quality` and `device` too, return `output` (and `frames`), and need no ffmpeg. Pictures are RGB with 8 bits. In a folder nothing is computed across a cut.
+
 `video.cut` copies without encoding when the first frame is a key frame. Otherwise the picture is encoded again; the result has the encoded length as `encoded_s`, 0 for a plain copy. It also returns `key_frame_s`, the
 last key frame at or before `start_s`: starting there needs no encoding.
 
 `video.frames input start_s fps width height output` gives pictures of a video. Picture n is the one shown at `start_s + n / fps`, so a rate above that of the video repeats pictures, and two videos read
 at the same rate stay in step. `fps` defaults to that of the video, `width` and `height` to its size; with all three given the first picture comes sooner, because the video is not examined first. `output` is a folder for PNG files, or `-`: raw RGBA, `width * height * 4` bytes per picture,
 on stdout until the video ends or the reader closes; the result is then written to stderr. The panel uses it for the comparison and for the preview of a cut.
+
+## Short form
+
+```
+rife -i clip.mp4 -o out.mp4            twice the frames per second; -r 60: 60 frames per second
+rife -i frames/ -o out/                twice the pictures
+rife -0 a.png -1 b.png -o middle.png   the picture between two
+```
+
+The letters are those of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan) with the same meaning, so that a program that starts that one can start this one: the same file names, numbers, times, lines
+(`-v`: `a b time -> c done` on stderr) and exit status, 0 or 255. `tests/test_letters.py` compares both on the same folder. `rife -h` lists them.
+
+| | rife-ncnn-vulkan | here |
+|---|---|---|
+| `-i` with a video, `-r rate` | - | new |
+| `-m` | folder with files for ncnn | a name from `model.list` or a GGUF file. `rife-v4.25-lite` means `4.25.lite-exits`; any other name too, with a line on stderr |
+| `-n`, `-s` | only with models of version 4 | always |
+| `-g` | `-1` is the CPU, `0,1` are two GPUs | `-1` is refused; of several the first one is used, with a line on stderr |
+| `-j` | threads | no effect |
+| `-u` | motion at half the size | `quality=high`: a smaller picture for the network where the model has one for this size |
+| `-x`, `-z` | averages of several runs | no effect, with a line on stderr |
+| `-q`, `-l` | in TNTwise's fork: quality of WebP, list of GPUs | the same |
+| `-o` with a folder that does not exist | 255 | the folder is made |
+| other files in the folder, damaged pictures | crash | left out; 255 |
+| cuts in a folder | mixed | the picture before the cut stays |
+
+It is another way to write the actions `video.interpolate`, `images.interpolate` and `images.between`, with one difference: it replaces files that exist.
 
 ## Programs and files
 

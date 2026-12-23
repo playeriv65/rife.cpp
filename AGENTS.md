@@ -13,13 +13,15 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `src/engine` | port `engine.h`: the network on a GPU; `vulkan/` implements it, WebGPU will | core |
 | `src/rife.cpp` | the C interface: checks, exceptions to return values | core, `engine.h` |
 | `vapoursynth` | plugin | C interface, core |
-| `cli` | the program: one table of actions, one dispatcher; ffmpeg as source and sink of frames | C interface, core |
+| `cli` | the program: one table of actions, one dispatcher; ffmpeg as source and sink of frames; `letters.cpp` is the short form in the letters of rife-ncnn-vulkan | C interface, core |
+| `example` | a program of somebody else, built outside of this repository | installed library |
 | `app` | panel; runs the program, has no logic of its own | - |
 
 - The build links one engine. There is no registry of engines and no fallback: a device without a needed feature is refused with a message. Two sets of convolution kernels, with matrix steps and in plain arithmetic (GPUs without usable
   matrices, and Intel), are chosen when the device is opened, and `device.list` names the choice.
 - An operation is defined once, in the table of actions of the program (id, sentence, typed parameters, risk, function). Command line, panel and agents use that table.
 - `tests/stub_engine.cpp` replaces the network in tests about everything around it. It is never shipped.
+- `include/rife.h` is a promise to other programs. Its version is the only one of the project; a change of a function or structure raises the second number (from 1.0 on the first).
 - No option that nobody asked for, no code from GPL or AGPL projects (TheAnimeScripter, vs-mlrt, SVP, k7sfunc); MIT, BSD and Apache with their notice in `NOTICE`.
 
 ## Build and test
@@ -50,6 +52,7 @@ uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang
 - NVIDIA's Vulkan driver opens every card of the computer and leaves a context on the first one, whatever `CUDA_VISIBLE_DEVICES` says. On a shared server run everything that touches Vulkan, NVENC or
   OpenGL (tests, mpv, ffmpeg, `rife`) on lavapipe (`VK_ICD_FILENAMES`), or with only the booked card visible: on pro6000 `research_pro/_tools/one_gpu.sh INDEX COMMAND`.
 - Mesa 25.2 (Ubuntu 24.04) crashes in kernels whose first lane is idle; 23.2 and 26.2 run them.
+- A shared library shows only the names in `cmake/names.map`: pieces of its own C++ runtime would mix with those of the program that loads it (numbers vanished from streams beside PyTorch).
 - Slang declares UniformAndStorageBuffer16BitAccess for every storage buffer of fp16; `cmake/narrow_capability.cmake` corrects it, because Adreno lacks the feature.
 - A new field in a structure of `include/rife.h` must also go into `tests/librife.py`: else the library writes behind the object of the test.
 

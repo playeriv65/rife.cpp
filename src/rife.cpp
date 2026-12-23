@@ -122,4 +122,6 @@ rife_status rife_error_code(void) { return last_code; }
 
 const char* rife_error(void) { return last_error.c_str(); }
 
-const char* rife_version(void) { return RIFE_VERSION; }
+#define RIFE_TEXT(number) #number
+#define RIFE_DOTTED(major, minor, patch) RIFE_TEXT(major) "." RIFE_TEXT(minor) "." RIFE_TEXT(patch)
+const char* rife_version(void) { return RIFE_DOTTED(RIFE_VERSION_MAJOR, RIFE_VERSION_MINOR, RIFE_VERSION_PATCH); }
