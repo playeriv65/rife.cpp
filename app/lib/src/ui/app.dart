@@ -9,6 +9,7 @@ import '../ports/rife.dart';
 import '../ports/app_window.dart';
 import '../state/catalog.dart';
 import '../state/job_queue.dart';
+import '../state/models.dart';
 import '../state/playback.dart';
 import '../state/preferences.dart';
 import '../state/speed_test.dart';
@@ -45,8 +46,20 @@ class PanelApp extends StatefulWidget {
 class _PanelAppState extends State<PanelApp> {
   late final _catalog = Catalog.load(widget.rife);
   late final _queue = JobQueue(widget.rife);
-  late final _speedTest = SpeedTest(widget.rife, widget.preferences);
-  late final _playback = Playback(widget.player, widget.window, widget.preferences, _speedTest, demo: widget.demo);
+  late final _models = Models(
+    widget.rife,
+    widget.preferences,
+    () async => (await _catalog).reload(widget.rife, 'model.list'),
+  );
+  late final _speedTest = SpeedTest(widget.rife, widget.preferences, _models);
+  late final _playback = Playback(
+    widget.player,
+    widget.window,
+    widget.preferences,
+    _speedTest,
+    _models,
+    demo: widget.demo,
+  );
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -55,6 +68,7 @@ class _PanelAppState extends State<PanelApp> {
     if (widget.video case final video?) _playback.open(video);
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async {
+        _models.cancelAll();
         await (_queue.cancelAll(), _playback.quit()).wait;
         return AppExitResponse.exit;
       },
@@ -67,6 +81,7 @@ class _PanelAppState extends State<PanelApp> {
     _queue.dispose();
     _playback.dispose();
     _speedTest.dispose();
+    _models.dispose();
     super.dispose();
   }
 
@@ -94,6 +109,7 @@ class _PanelAppState extends State<PanelApp> {
         catalog: _catalog,
         queue: _queue,
         playback: _playback,
+        models: _models,
       ),
     ),
   );

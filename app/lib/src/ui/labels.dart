@@ -78,6 +78,7 @@ String motionText(L10n l10n, Playback playback) {
     Motion.failed => switch (playback) {
       Playback(speedTest: SpeedTest(:final wrong?)) => errorText(l10n, wrong),
       Playback(notSmooth: PlayerException(code: 'not_ready')) => l10n.notReady,
+      Playback(notSmooth: PlayerException(code: 'no_model')) => l10n.errorModelMissing,
       _ => l10n.notSmooth,
     },
   };
@@ -105,6 +106,10 @@ String errorText(L10n l10n, RifeException error) => switch (error.code) {
   'disk_full' => l10n.errorDiskFull,
   'device_failed' => l10n.errorDeviceFailed,
   'wrong_picture' => l10n.errorWrongPicture,
+  'no_connection' => l10n.errorNoConnection,
+  'download_damaged' => l10n.errorDownloadDamaged,
+  'program_too_old' => l10n.errorProgramTooOld,
+  'curl_missing' => l10n.errorCurlMissing,
   _ => error.message,
 };
 

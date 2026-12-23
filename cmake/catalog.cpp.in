@@ -1,0 +1,2 @@
+extern const char* const kCatalog;
+const char* const kCatalog = R"json(@catalog@)json";

@@ -5,19 +5,22 @@ import 'package:flutter/foundation.dart';
 import '../model/action.dart';
 import '../model/smoothing.dart';
 import '../ports/rife.dart';
+import 'models.dart';
 import 'preferences.dart';
 
 /// For every quality that a size of video has.
 typedef Speeds = Map<Quality, Speed>;
 
-/// Finds out once per computer how fast it makes new frames, and which quality suits it. The results count for one GPU with its
+/// Finds out once per computer and model how fast it makes new frames, and which quality suits it. The results count for one GPU with its
 /// driver, one model and one version of the program; when any of them changes the test runs again. It keeps the GPU busy, so it
 /// never runs beside a video: what one interrupts waits for the next start of the program.
 class SpeedTest extends ChangeNotifier {
   final Rife _rife;
   final Preferences _preferences;
-  SpeedTest(this._rife, this._preferences) {
+  final Models _models;
+  SpeedTest(this._rife, this._preferences, this._models) {
     _known = _identify();
+    _models.addListener(_modelChanged);
   }
 
   /// Done when it is clear which results are those of this computer.
@@ -33,12 +36,16 @@ class SpeedTest extends ChangeNotifier {
   /// Of the time; the rest is for the player, other programs and a GPU that gets warm.
   static const _share = 0.6;
 
-  String? _key;
+  /// The GPU with its driver, and the version of the program.
+  String? _computer, _version;
+  String? _model;
+  String? get _key => _computer == null || _model == null ? null : '$_computer $_model $_version';
   String? _gpu;
 
   /// The name of the tested GPU.
   String? get gpu => _gpu;
   Completer<void>? _abort;
+  Future<void>? _running;
   double? _progress;
 
   /// 0 to 1 while the test runs.
@@ -95,11 +102,17 @@ class SpeedTest extends ChangeNotifier {
   /// Tests what is not known yet, about 20 seconds of work.
   Future<void> run() async {
     await _known;
+    await _running; // that of the model before, which ends
+    await (_running = _run());
+  }
+
+  Future<void> _run() async {
     final missing = [
       for (final lines in _sizes.keys)
         if (!_results.containsKey('$lines')) lines,
     ];
-    if (_over || missing.isEmpty) return;
+    final model = _models.current;
+    if (_over || _key == null || model == null || missing.isEmpty) return;
     _over = true;
     final abort = _abort = Completer();
     _show(0);
@@ -108,10 +121,11 @@ class SpeedTest extends ChangeNotifier {
         if (abort.isCompleted) break;
         final result = await _rife.run(
           'device.benchmark',
-          {'width': _sizes[lines]!, 'height': lines, 'seconds': 1},
+          {'model': model.id, 'width': _sizes[lines]!, 'height': lines, 'seconds': 1},
           onProgress: (progress) => _show((i + progress.fraction) / missing.length),
           abort: abort.future,
         );
+        if (abort.isCompleted) break; // the results may be those of another model
         _keep(lines, {
           for (final item in (result['items']! as List).cast<Json>()) item['quality']! as String: Speed.fromJson(item),
         });
@@ -138,7 +152,26 @@ class SpeedTest extends ChangeNotifier {
   /// Ends the test until the next start of the program; the sizes that are finished stay known.
   void end() {
     _over = true;
+    _stop();
+  }
+
+  void _stop() {
     if (_abort case final abort? when !abort.isCompleted) abort.complete();
+  }
+
+  /// Another model has results of its own.
+  void _modelChanged() {
+    final model = _models.current;
+    final now = model == null ? null : '${model.id} ${model.date}';
+    if (now == _model) return;
+    if (_model != null) {
+      _stop();
+      _doubtful.clear();
+      _wrong = null;
+      _over = _computer == null;
+    }
+    _model = now;
+    notifyListeners();
   }
 
   void _show(double? progress) {
@@ -151,17 +184,21 @@ class SpeedTest extends ChangeNotifier {
       final program = await _rife.run('actions', const {});
       final test = [for (final action in program['actions']! as List) RifeAction.fromJson(action as Json)]
           .firstWhere((action) => action.id == 'device.benchmark');
-      Future<Json> chosen(String parameter) async {
-        final items = ((await _rife.run('$parameter.list', const {}))['items']! as List).cast<Json>();
-        return items.firstWhere((item) => item['id'] == test[parameter]!.defaultValue);
-      }
-
-      final gpu = await chosen('device'), model = await chosen('model');
+      final gpus = ((await _rife.run('device.list', const {}))['items']! as List).cast<Json>();
+      final gpu = gpus.firstWhere((gpu) => gpu['id'] == test['device']!.defaultValue);
       _gpu = gpu['name'] as String?;
-      _key = [gpu['uuid'], gpu['driver'], model['id'], model['date'], program['version']].join(' ');
+      _computer = '${gpu['uuid']} ${gpu['driver']}';
+      _version = program['version'] as String?;
+      await _models.ready;
     } on RifeException {
       _over = true; // the same will be said about the first video that should get new frames
     }
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _models.removeListener(_modelChanged);
+    super.dispose();
   }
 }

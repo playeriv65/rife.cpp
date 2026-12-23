@@ -65,10 +65,10 @@ run of ffmpeg.
 
 | name | | |
 |---|---|---|
-| `4.25.lite-exits` | default | fine-tuned from the author's 4.25.lite so that block 3 also gives good frames, folded to luma input |
-| `nightly` | unfinished | our own network from scratch, still in training. Changes without notice; its metadata names run, epoch, date, scores and weak points |
+| `4.25.lite-exits` | default | fine-tuned from the author's 4.25.lite so that block 3 also gives good frames; luma input, features at half resolution, a lighter block 4 |
+| `nightly` | unfinished | our own network from scratch, still in training. Changes without notice; its metadata names epoch, date, scores and weak points |
 
-`tools/trained.py` makes both in one step from the research repository and writes nothing if the file computes another picture than the training network.
+More of them can be downloaded (`docs/release.md`). `tools/trained.py` makes both in one step from the research repository and writes nothing if the file computes another picture than the training network.
 
 ## Players
 

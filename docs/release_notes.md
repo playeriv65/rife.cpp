@@ -8,7 +8,7 @@
 
 The first release of rife.cpp: video frame interpolation with [RIFE](https://github.com/hzwer/Practical-RIFE) in real time, on any GPU with Vulkan 1.3 and 16-bit floating point.
 
-The model is in every package. Linux files need glibc 2.28 (Debian 10, Ubuntu 20.04) or later. The program `rife` for the command line is in RIFE Kit; it takes the arguments of rife-ncnn-vulkan.
+The model is in every package. More and newer ones: the page "Models" of RIFE Kit, or `rife model.list which=all` and `rife model.download`. Linux files need glibc 2.28 (Debian 10, Ubuntu 20.04) or later. The program `rife` for the command line is in RIFE Kit; it takes the arguments of rife-ncnn-vulkan.
 `sha256sum.txt` has the checksums of all files.
 
 RIFE Kit brings a short demo, an excerpt of Tears of Steel, (CC) Blender Foundation | mango.blender.org, CC BY 3.0. It shows new frames on the left and the film as it is on the right; the key C does that with any film. In the demo the right half can also show new frames by optical flow (DIS) and by motion compensation as TV chips do it (MEMC, written from published papers); these two were computed before.
@@ -33,7 +33,7 @@ RIFE Kit brings a short demo, an excerpt of Tears of Steel, (CC) Blender Foundat
 
 rife.cpp 的第一个版本：用 [RIFE](https://github.com/hzwer/Practical-RIFE) 实时补帧，支持 Vulkan 1.3 和 16 位浮点的显卡都能用。
 
-每个包都带模型。Linux 需要 glibc 2.28（Debian 10、Ubuntu 20.04）或更新。命令行程序 `rife` 在 RIFE Kit 里，参数和 rife-ncnn-vulkan 相同。所有文件的校验值在 `sha256sum.txt`。
+每个包都带模型。更多、更新的模型在 RIFE Kit 的“模型”页，或者用 `rife model.list which=all` 和 `rife model.download`。Linux 需要 glibc 2.28（Debian 10、Ubuntu 20.04）或更新。命令行程序 `rife` 在 RIFE Kit 里，参数和 rife-ncnn-vulkan 相同。所有文件的校验值在 `sha256sum.txt`。
 
 RIFE Kit 带一小段演示，选自 Tears of Steel，(CC) Blender Foundation | mango.blender.org，CC BY 3.0：左边补帧，右边原片。放别的影片时按 C 键也能这样对比。演示的右半边还可以换成光流法（DIS）和电视芯片那类运动补偿（MEMC，按公开论文实现），这两种是事先算好的。
 

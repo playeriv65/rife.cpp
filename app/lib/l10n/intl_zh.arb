@@ -109,5 +109,20 @@
   "madeWith": "用 rife.cpp 补帧，用 mpv 播放。",
   "aboutDemo": "演示片段选自 Tears of Steel，有剪裁、缩小，没有声音。",
   "memc": "MEMC（按公开论文实现）",
-  "computedBefore": "DIS 和 MEMC 事先算好，只有演示能选"
+  "computedBefore": "DIS 和 MEMC 事先算好，只有演示能选",
+  "models": "模型",
+  "modelsOffline": "连不上 GitHub，下面是程序自带的列表。",
+  "builtIn": "自带",
+  "installed": "已下载",
+  "notDownloaded": "未下载",
+  "updateOf": "有 {date} 的更新",
+  "needsVersion": "需要 RIFE Kit {version}",
+  "use": "使用",
+  "inUse": "使用中",
+  "download": "下载",
+  "update": "更新",
+  "errorNoConnection": "下载失败，请检查网络和代理。",
+  "errorDownloadDamaged": "下载的文件有损坏，已删除，请重试。",
+  "errorProgramTooOld": "这个模型需要更新版本的 RIFE Kit。",
+  "errorCurlMissing": "下载需要 curl 程序。"
 }

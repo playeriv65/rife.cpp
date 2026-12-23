@@ -7,6 +7,7 @@ import '../ports/files.dart';
 import '../ports/rife.dart';
 import '../state/catalog.dart';
 import '../state/job_queue.dart';
+import '../state/models.dart';
 import '../state/options.dart';
 import '../state/playback.dart';
 import '../state/preferences.dart';
@@ -14,6 +15,7 @@ import 'compare_page.dart';
 import 'cut_page.dart';
 import 'drop_area.dart';
 import 'labels.dart';
+import 'models_page.dart';
 import 'options_form.dart';
 import 'player/play_page.dart';
 import 'queue_list.dart';
@@ -25,9 +27,10 @@ enum Tool {
   slowMotion('video.slow_motion', Icons.slow_motion_video),
   compress('video.compress', Icons.compress),
   cut('video.cut', Icons.content_cut),
-  compare(null, Icons.compare);
+  compare(null, Icons.compare),
+  models(null, Icons.layers_outlined);
 
-  /// The action whose options the tool shows; playing and comparing have none.
+  /// The action whose options the tool shows; the others have none.
   final String? action;
   final IconData icon;
   const Tool(this.action, this.icon);
@@ -39,6 +42,7 @@ enum Tool {
     compress => l10n.compress,
     cut => l10n.cut,
     compare => l10n.compare,
+    models => l10n.models,
   };
 }
 
@@ -49,6 +53,7 @@ class HomePage extends StatefulWidget {
   final Future<Catalog> catalog;
   final JobQueue queue;
   final Playback playback;
+  final Models models;
   const HomePage({
     super.key,
     required this.rife,
@@ -57,6 +62,7 @@ class HomePage extends StatefulWidget {
     required this.catalog,
     required this.queue,
     required this.playback,
+    required this.models,
   });
 
   @override
@@ -105,6 +111,8 @@ class _HomePageState extends State<HomePage> {
   void _open(List<XFile> files) {
     if (files.isEmpty || _tool != Tool.play && _catalog == null) return;
     switch (_tool) {
+      case Tool.models:
+        break;
       case Tool.play:
         widget.playback.open(files.first.path);
       case Tool.interpolate || Tool.slowMotion || Tool.compress:
@@ -172,18 +180,18 @@ class _HomePageState extends State<HomePage> {
                   ),
           ),
           Expanded(
-            child: _tool == Tool.play
-                ? PlayPage(
-                    playback: widget.playback,
-                    preferences: widget.preferences,
-                    highlighted: _dragging,
-                    onPick: _pick,
-                  )
-                : switch ((_catalog, _failure)) {
-                    (final catalog?, _) => _workshop(l10n, catalog),
-                    (_, final failure?) => Center(child: Text(errorText(l10n, failure))),
-                    _ => const SizedBox.shrink(),
-                  },
+            child: switch ((_tool, _catalog, _failure)) {
+              (Tool.play, _, _) => PlayPage(
+                playback: widget.playback,
+                preferences: widget.preferences,
+                highlighted: _dragging,
+                onPick: _pick,
+              ),
+              (_, _, final failure?) => Center(child: Text(errorText(l10n, failure))),
+              (Tool.models, _, _) => ModelsPage(models: widget.models),
+              (_, final catalog?, _) => _workshop(l10n, catalog),
+              _ => const SizedBox.shrink(),
+            },
           ),
         ],
       ),
@@ -198,7 +206,7 @@ class _HomePageState extends State<HomePage> {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: switch (_tool) {
-              Tool.play => throw StateError('has a page of its own'),
+              Tool.play || Tool.models => throw StateError('has a page of its own'),
               Tool.interpolate || Tool.slowMotion || Tool.compress => CustomScrollView(
                 slivers: [
                   SliverToBoxAdapter(

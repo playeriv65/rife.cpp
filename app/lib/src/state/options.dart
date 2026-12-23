@@ -12,7 +12,13 @@ class Options {
 
   Options(this.action, this.catalog);
 
-  Object? operator [](String name) => _chosen.containsKey(name) ? _chosen[name] : action[name]?.defaultValue;
+  Object? operator [](String name) {
+    final param = action[name], list = catalog.lists[param?.valuesFrom];
+    // What was chosen may have been removed since
+    final gone = list != null && list.isNotEmpty && item(param!, _chosen[name]) == null;
+    return _chosen.containsKey(name) && !gone ? _chosen[name] : param?.defaultValue;
+  }
+
   void operator []=(String name, Object? value) => _chosen[name] = value;
 
   /// The listed GPU, model or codec that a value stands for.

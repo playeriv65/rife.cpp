@@ -11,7 +11,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
   <img alt="Radeon 780M 上 1080p 补一帧的毫秒数：ncnn 105.5，ONNX Runtime（DirectML）77.4，rife.cpp 18.2 到 2.5" src="docs/images/speed-light.zh.svg">
 </picture>
 
-同一台笔记本，都是 RIFE 4.25 lite。ncnn 和 ONNX Runtime 用的模型由我们转换；`best` 档和它们一样，在原尺寸上跑完整个网络。
+同一台笔记本，都是 RIFE 4.25 lite。ncnn 和 ONNX Runtime 用的模型由我们转换；`best` 档和它们一样，在原尺寸上跑完整个网络。现在自带的模型更轻，用时见下面的表。
 
 **开发中。** 还没有正式版本，接口和模型文件仍会变化。
 
@@ -38,13 +38,13 @@ Windows 有免安装的文件夹和安装包，Linux 使用系统里的 mpv：[d
 
 | 档位 | Radeon 780M | Quadro RTX 6000（2018 年） |
 |---|---:|---:|
-| `fastest` 最快 | 2.5 ms | 0.6 ms |
-| `fast` 较快 | 3.2 ms | 0.7 ms |
-| `balanced` 均衡 | 4.9 ms | 0.9 ms |
-| `high` 高画质 | 9.2 ms | 1.8 ms |
-| `best` 最高画质 | 18.2 ms | 3.4 ms |
+| `fast` 较快 | 2.4 ms | 0.6 ms |
+| `balanced` 均衡 | 3.0 ms | 0.7 ms |
+| `high` 高画质 | 4.6 ms | 0.9 ms |
+| `best` 最高画质 | 7.4 ms | 1.4 ms |
+| `best`，处理文件时 | 14.4 ms | 2.5 ms |
 
-以上是 1080p 补一帧的时间。24 帧补到 60 帧时，两帧原片之间要补两帧，780M 一共用 3.4 ms（`fastest`）到 10.6 ms（`high`），可用时间是 41.7 ms。各档画质评分见 [docs/levels.md](docs/levels.md)。
+以上是 1080p 补一帧的时间。24 帧补到 60 帧时，每帧有 20.8 ms 可用。各档画质评分见 [docs/levels.md](docs/levels.md)。
 
 ## 手机上也能跑
 
@@ -52,8 +52,8 @@ Windows 有免安装的文件夹和安装包，Linux 使用系统里的 mpv：[d
 
 | | 不补帧 | 补帧 |
 |---|---:|---:|
-| 1080p，`high` | 0.6 W | 2.1 W |
-| 4K，`high` | 0.6 W | 2.3 W |
+| 1080p，`best` | 0.6 W | 2.1 W |
+| 4K，`best` | 0.6 W | 2.3 W |
 
 画面从视频解码器直接到屏幕，不经过 CPU 拷贝。其他手机只用 GPU。[docs/android.md](docs/android.md)
 
@@ -115,14 +115,23 @@ cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<VapourSynt
 cmake --build build --config Release --parallel 8
 ```
 
-模型文件在 [models-20261222](https://github.com/playeriv65/rife.cpp/releases/tag/models-20261222) 里，下载后放进 `models/`。
+默认模型用 `rife model.download model=4.25.lite-exits` 下载。
 
 ## 模型和画面
 
 | 名称 | |
 |---|---|
-| `4.25.lite-exits` | 默认模型，从 Practical-RIFE 4.25.lite 的权重微调而来，网络可以提前结束 |
-| `nightly` | 我们从头训练的网络，还在训练，随时会变 |
+| `4.25.lite-exits` | 自带的模型：Practical-RIFE 4.25.lite，由我们微调 10 轮，更快，也能提前结束。实验性质 |
+| `nightly` | 我们从头训练的网络，还没练完 |
+
+更多、更新的模型在 RIFE Kit 的“模型”页，或者用命令：
+
+```
+rife model.list which=all
+rife model.download model=nightly
+```
+
+列表在 [models/models.json](models/models.json)。下载的模型在程序更新后还在。
 
 <img alt="两帧之间的新画面，三种做法和真实画面的对比" src="docs/images/comparison.jpg" width="560">
 

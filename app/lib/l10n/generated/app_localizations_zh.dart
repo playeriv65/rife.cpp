@@ -372,4 +372,53 @@ class L10nZh extends L10n {
 
   @override
   String get computedBefore => 'DIS 和 MEMC 事先算好，只有演示能选';
+
+  @override
+  String get models => '模型';
+
+  @override
+  String get modelsOffline => '连不上 GitHub，下面是程序自带的列表。';
+
+  @override
+  String get builtIn => '自带';
+
+  @override
+  String get installed => '已下载';
+
+  @override
+  String get notDownloaded => '未下载';
+
+  @override
+  String updateOf(String date) {
+    return '有 $date 的更新';
+  }
+
+  @override
+  String needsVersion(String version) {
+    return '需要 RIFE Kit $version';
+  }
+
+  @override
+  String get use => '使用';
+
+  @override
+  String get inUse => '使用中';
+
+  @override
+  String get download => '下载';
+
+  @override
+  String get update => '更新';
+
+  @override
+  String get errorNoConnection => '下载失败，请检查网络和代理。';
+
+  @override
+  String get errorDownloadDamaged => '下载的文件有损坏，已删除，请重试。';
+
+  @override
+  String get errorProgramTooOld => '这个模型需要更新版本的 RIFE Kit。';
+
+  @override
+  String get errorCurlMissing => '下载需要 curl 程序。';
 }

@@ -12,7 +12,7 @@ with a player around them it is RIFE Kit.
   <img alt="Milliseconds for one new frame at 1080p on a Radeon 780M: ncnn 105.5, ONNX Runtime with DirectML 77.4, rife.cpp 18.2 to 2.5" src="docs/images/speed-light.svg">
 </picture>
 
-All bars are RIFE 4.25 lite on the same laptop. The models for ncnn and ONNX Runtime are our own conversions; `best` runs the whole network at full resolution, as they do.
+All bars are RIFE 4.25 lite on the same laptop. The models for ncnn and ONNX Runtime are our own conversions; `best` runs the whole network at full resolution, as they do. The model that comes along now is lighter; its times are below.
 
 **In development.** There is no release yet; interfaces and model files still change.
 
@@ -42,13 +42,13 @@ One model file of 11 MB has five levels. The plugin measures how long frames tak
 
 | level | Radeon 780M | Quadro RTX 6000 (2018) |
 |---|---:|---:|
-| `fastest` | 2.5 ms | 0.6 ms |
-| `fast` | 3.2 ms | 0.7 ms |
-| `balanced` | 4.9 ms | 0.9 ms |
-| `high` | 9.2 ms | 1.8 ms |
-| `best` | 18.2 ms | 3.4 ms |
+| `fast` | 2.4 ms | 0.6 ms |
+| `balanced` | 3.0 ms | 0.7 ms |
+| `high` | 4.6 ms | 0.9 ms |
+| `best` | 7.4 ms | 1.4 ms |
+| `best` for files | 14.4 ms | 2.5 ms |
 
-One new frame at 1080p. From 24 to 60 fps, where two new frames lie between two source frames, the 780M needs 3.4 ms (`fastest`) to 10.6 ms (`high`) for both, of 41.7. Scores of the pictures:
+One new frame at 1080p; from 24 to 60 fps there are 20.8 ms for each. Scores of the pictures:
 [docs/levels.md](docs/levels.md).
 
 ## On a phone
@@ -57,8 +57,8 @@ On a Snapdragon 8 Elite Gen 5 the GPU samples pictures and the NPU computes the 
 
 | | without new frames | with |
 |---|---:|---:|
-| 1080p, `high` | 0.6 W | 2.1 W |
-| 4K, `high` | 0.6 W | 2.3 W |
+| 1080p, `best` | 0.6 W | 2.1 W |
+| 4K, `best` | 0.6 W | 2.3 W |
 
 Frames go from the video decoder to the screen without a copy through the CPU. Other phones run on the GPU alone. [docs/android.md](docs/android.md)
 
@@ -121,14 +121,23 @@ cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<folder of 
 cmake --build build --config Release --parallel 8
 ```
 
-The model files are in the release [models-20261222](https://github.com/playeriv65/rife.cpp/releases/tag/models-20261222); they belong into `models/`.
+`rife model.download model=4.25.lite-exits` downloads the default model.
 
 ## Models and pictures
 
 | name | |
 |---|---|
-| `4.25.lite-exits` | the default, fine-tuned from the weights of Practical-RIFE 4.25.lite so that the network can also stop early |
-| `nightly` | our own network, trained from scratch and still in training; it changes without notice |
+| `4.25.lite-exits` | comes along; Practical-RIFE 4.25.lite, fine-tuned by us for 10 epochs so that it is faster and can stop early. Experimental |
+| `nightly` | our own network, trained from scratch and still in training |
+
+More and newer models: the page "Models" of RIFE Kit, or
+
+```
+rife model.list which=all
+rife model.download model=nightly
+```
+
+The list is [models/models.json](models/models.json). A downloaded model stays when the program is updated.
 
 <img alt="A new frame between two frames of a film, made in three ways, and the real one" src="docs/images/comparison.jpg" width="560">
 

@@ -15,6 +15,7 @@
 "test_library.py::test_the_example[with_pkg_config]" = "belongs to Linux"
 "test_library.py::test_beside_another_library_with_a_rife_h" = "belongs to Linux"
 "test_library.py::test_only_names_of_the_interface" = "reads a table of Linux libraries"
+"test_models.py::test_without_curl" = "Windows always has it"
 "test_program.py::test_pictures_come_without_examining_the_video" = "a shell script stands in for ffmpeg"
 "test_release.py::test_only_the_c_library" = "belongs to Linux"
 "test_targets.py::test_kernels_for_other_apis" = "the compiler does the same on Linux"
