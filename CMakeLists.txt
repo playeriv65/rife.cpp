@@ -33,7 +33,7 @@ endif()
 
 # rife_library(<name> <STATIC or SHARED> <sources of the engine>)
 function(rife_library name kind)
-  add_library(${name} ${kind} src/rife.cpp src/core/model.cpp src/core/compare.cpp ${ARGN})
+  add_library(${name} ${kind} src/rife.cpp src/core/model.cpp src/core/compare.cpp src/core/check.cpp ${ARGN})
   if(kind STREQUAL "SHARED")
     target_compile_definitions(${name} PUBLIC RIFE_SHARED PRIVATE RIFE_BUILD)
   endif()

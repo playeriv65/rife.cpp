@@ -7,6 +7,8 @@
 #include <thread>
 #include <vector>
 
+#include "../src/core/check.h"
+#include "../src/core/model.h"
 #include "../src/core/timeline.h"
 #include "../src/core/times.h"
 #include "network.h"
@@ -27,9 +29,32 @@ std::vector<char> picture(int w, int h, int n) {
   return data;
 }
 
+// How close a picture of this GPU is to the one that the model file says; the best level
+double check(const Benchmark& b, const std::vector<int>& expected) {
+  const rife_video video{Check::kWidth, Check::kHeight, 8, 1, 1, 0};
+  const Network network(b.model, b.gpu, video, false);
+  std::vector<uint8_t> frames[2], out;
+  rife_frame f[2] = {};
+  for (int n = 0; n < 2; ++n)
+    frames[n] = Check::frame(n), f[n].id = static_cast<uint64_t>(n), planes(video, static_cast<const uint8_t*>(frames[n].data()), f[n]);
+  out.resize(frames[0].size());
+  rife_output o{};
+  planes(video, out.data(), o);
+  network.interpolate(f[0], f[1], Check::kTime, network.levels() - 1, o);
+  return Check::psnr(out, expected);
+}
+
 }  // namespace
 
 Json benchmark(const Benchmark& b, const Run& run) {
+  Json result = Json().add("device", rife_gpu_name(b.gpu)).add("kernels", rife_gpu_kernels(b.gpu));
+  if (const Model model(b.model); !model.check.empty()) {
+    const double db = check(b, model.check);
+    if (db < Check::kRight)
+      throw Error("wrong_picture", std::string(rife_gpu_name(b.gpu)) + " computes wrong pictures, " + std::to_string(std::lround(db)) +
+                                       " dB from the right ones instead of " + std::to_string(std::lround(Check::kRight)) + " and more: update its driver");
+    result.add("check_db", db);
+  }
   const rife_video video{b.width, b.height, 8, 1, 1, 0};
   const Network network(b.model, b.gpu, video, true);
   constexpr int kPictures = 12;
@@ -81,5 +106,5 @@ Json benchmark(const Benchmark& b, const Run& run) {
                         .add("gpu_mean_ms", gpu.mean()));
   }
   run.progress(1, 0);
-  return Json().add("device", rife_gpu_name(b.gpu)).add("kernels", rife_gpu_kernels(b.gpu)).add("items", items);
+  return result.add("items", items);
 }

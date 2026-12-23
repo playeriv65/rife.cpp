@@ -9,6 +9,7 @@ import subprocess
 import time
 from pathlib import Path
 
+import check
 import numpy as np
 import pytest
 from conftest import ABOUT, ROOT, built, random_state, run
@@ -256,6 +257,19 @@ def test_benchmark(rife, monkeypatch):
     for item in fast, best:
         assert 0 < item['mean_ms'] <= item['p90_ms'] <= item['p95_ms'] <= item['p99_ms'] <= item['max_ms']
     assert fast['late'] < 0.5 and best['late'] == 1  # a frame is shown for 16.7 ms
+
+
+def test_benchmark_tells_a_wrong_picture(rife, program):
+    """The stand-in for the network returns the nearer frame, so the one at time 0 is right for it"""
+    path = program.parent / 'models/rife-checked.gguf'
+    first, second = check.frame(0), check.frame(1)
+    try:
+        for right, status in ((first, 0), (second, 1)):
+            write(path, layers(random_state((32, 16), 2)), 'checked', [4, 2], check=check.packed(right), **ABOUT)
+            result = rife('device.benchmark', model='checked', width=W, height=H, seconds=0.1, status=status)
+            assert result.get('check_db') == 99 if status == 0 else result['code'] == 'wrong_picture'
+    finally:
+        path.unlink()
 
 
 def test_a_dry_run_writes_nothing(rife, clips, tmp_path):

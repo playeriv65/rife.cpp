@@ -16,6 +16,7 @@
 | `rife.dilation` | [uint32] | of all ResConvs, block after block |
 | `rife.level.frame` | [uint32] | the speeds of the model, one entry each. A speed belongs to frames with at most this many lines (on the shorter side; 0: any). A video uses the entries with the smallest number that it fits into, fastest first |
 | `rife.level.lines`, `rife.level.block` | [uint32] | of a speed: most lines of the network's picture (on its shorter side; 0: all; width and height are rounded up to multiples of 4 times the largest scale) and the last block that runs |
+| `rife.check` | [uint32] | may be missing: the picture at time 0.4 between two made-up frames of 640 x 360 pixels (`src/core/check.h`, `tools/check.py`) at the best level, computed with PyTorch: every 37th sample of its planes Y, U and V, four of 8 bits in a number. `device.benchmark` tells a GPU that computes wrongly by it |
 | `rife.level.offline` | [uint32] | of a speed: 1 if it is only for files, because in playback the one before it looks the same for less work |
 
 Tensors are fp16, `[outputs, inputs, height, width]`, transposed convolutions `[inputs, outputs, 4, 4]` as in PyTorch, each with `.weight` and `.bias`. The set must be complete, without further ones.

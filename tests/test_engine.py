@@ -4,11 +4,13 @@ of the step that GPUs have is tested without one. A real GPU: RIFE_GPU=<UUID as 
 import os
 from concurrent.futures import ThreadPoolExecutor
 
+import check
+import gguf
 import numpy as np
 import pytest
 import torch
 from conftest import ABOUT, GPU, LAVAPIPE, built, random_state
-from convert import layers, write
+from convert import checked, layers, write
 from librife import Library, Video, frame
 from reference import Reference
 
@@ -133,6 +135,19 @@ def test_planes_of_a_video(opened, model, bits, x, y, full_range, location, line
             made = network.interpolate(*(frame(f, i, **options) for i, f in enumerate(frames)), t, level)
             expected = Reference(model).planes(a, b, t, level, lines, bits=bits, **options)
             assert psnr(made, expected, most) > 52, level
+
+
+@one_step
+def test_the_picture_that_a_gpu_is_checked_with(engine, tmp_path):
+    """What `device.benchmark` computes, against what the converter writes into a model file"""
+    path = tmp_path / 'net.gguf'
+    checked(path, layers(random_state((32, 16), 2)), 'checked', [4, 2], None, 'bspline9', [(0, 0), (0, 1)], **ABOUT)
+    right = np.array(gguf.GGUFReader(path).fields['rife.check'].contents(), np.uint32)
+    with engine.open(path, Video(check.W, check.H, 8, 1, 1, 0)) as network:
+        made = network.interpolate(*(frame(check.frame(n), n, full_range=0) for n in (0, 1)), check.TIME)
+    unpack = lambda v: (v[:, None] >> np.arange(0, 32, 8, dtype=np.uint32) & 255).astype(float)
+    error = unpack(check.packed(made)) - unpack(right)
+    assert 20 * np.log10(255) - 10 * np.log10((error**2).mean() + 1e-9) > 55
 
 
 @one_step
