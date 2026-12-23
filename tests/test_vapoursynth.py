@@ -266,6 +266,25 @@ def test_formats(rife, format):
         np.testing.assert_array_equal(np.asarray(out[p]), np.asarray(clip.get_frame(1)[p]))
 
 
+@pytest.mark.parametrize(
+    ('box', 'size'), [((160, 0), (160, 120)), ((200, 100), (134, 100)), ((0, 90), (120, 90)), ((640, 480), (320, 240)), ((320, 0), (320, 240))]
+)  # fmt: skip
+def test_the_output_fits_the_screen(rife, log, box, size):
+    """New frames and those of the clip alike; the stand-in scales by leaving out pixels"""
+    source = video(range(4))
+    clip = rife(source, max_width=box[0], max_height=box[1])
+    assert (clip.width, clip.height) == size
+    frames = list(clip.frames())
+    x, y = (np.arange(n) * whole // n for n, whole in zip(size, (320, 240), strict=True))
+    for n, f in enumerate(frames):
+        assert (f.width, f.height) == size and duration(f) == FILM / 2
+        np.testing.assert_array_equal(
+            np.asarray(f[0]), picture((n + 1) // 2 if n < 7 else 3, 240, 320).astype(np.uint8)[y][:, x]
+        )
+    scaled = size != (320, 240)
+    assert (f'open {size[0]}x{size[1]} ' in log()) and ('pass' in log()) == scaled
+
+
 def test_parts_of_the_engine_can_be_turned_off(rife, log):
     rife(video(range(3)), off='local_correction', output_filter='catmull_rom').get_frame(1)
     assert ', off 2, filter catmull_rom' in log()

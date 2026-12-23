@@ -1,6 +1,6 @@
 # VapourSynth plugin
 
-`core.rifecpp.RIFE(clip, model="4.25.lite-exits", factor_num=2, factor_den=1, fps_num=0, fps_den=1, keep_source=0, network_height=0, cut=0.7, same=1, realtime=0, quality="best", gpu_id=0, log=None, status=None, off="", output_filter=None)`
+`core.rifecpp.RIFE(clip, model="4.25.lite-exits", factor_num=2, factor_den=1, fps_num=0, fps_den=1, keep_source=0, network_height=0, max_width=0, max_height=0, cut=0.7, same=1, realtime=0, quality="best", gpu_id=0, log=None, status=None, off="", output_filter=None)`
 
 | | |
 |---|---|
@@ -10,6 +10,7 @@
 | `fps_num`, `fps_den` | output frame rate instead of a factor |
 | `keep_source` | 1: with `fps_num` every source frame is shown once, by the output frame nearest to its time, and new frames divide the gaps evenly. 24 to 60 fps then alternates between 3 and 2 output frames per source frame: fewer new frames, slightly uneven steps. 0: all steps have the same length, and most source frames are replaced |
 | `network_height` | most lines of the picture that the network sees; 0: as the levels of the model say (1080). Less is faster; the output is always sampled from the full frames |
+| `max_width`, `max_height` | the output is scaled down until it fits, with a Hermite filter against flicker; 0: no limit. With the size of the screen a film in 4K costs less everywhere: in the GPU, in the copies, in the player |
 | `cut` | above this difference (0 to 1) two frames are different scenes and the first one is shown until the second; 1 turns it off |
 | `same` | below this change (in 8-bit steps, of a small area) two frames are the same picture, and nothing is computed; 0 turns it off |
 | `realtime` | share of the playing time that the GPU may use, for example 0.7: the best level of the model whose new frames kept to it for nine in ten of the source frames of the last seconds. A better level is tried now and then. If even the fastest one takes longer, some new frames are left out and the nearer source frame is shown, so that the picture keeps up with the sound. 0: always the best level |

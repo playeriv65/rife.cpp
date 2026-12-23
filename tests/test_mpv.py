@@ -180,10 +180,22 @@ def test_options_from_the_program_that_starts_mpv(clips, small_model, tmp_path):
                 break
         else:
             pytest.fail(f'{used} is not in use after 10 s')
+    options = json.dumps({'Screen_W': 800, 'Screen_H': 300})
+    player.command('set_property', 'vf', [{'name': 'vapoursynth', 'params': {'file': str(file), 'user-data': options}}])
+    for _ in range(100):
+        time.sleep(0.1)
+        shown = player.command('get_property', 'video-out-params')
+        if shown and (shown['w'], shown['h']) == (534, 300):  # 1280 x 720 in even numbers
+            break
+    else:
+        pytest.fail(f'mpv shows {shown}')
+    assert (shown.get('crop-w', 534), shown.get('crop-h', 300)) == (534, 300) and shown['aspect'] == pytest.approx(
+        16 / 9, rel=0.002
+    )
     player.command('set_property', 'vf', [])
     time.sleep(0.5)
     assert not status.exists()
     player.command('quit')
     output = player.process.communicate()[0]
     assert not re.search('error|fail|warn', output, re.I), output
-    assert player.log.read_text().count('open') == 1
+    assert player.log.read_text().count('open') == 2  # another size
