@@ -38,6 +38,8 @@ frame (its encoder) + one output frame, ms on the GPU, the exits measured in tur
 - `tests/test_engine.py` runs the kernels on lavapipe (Mesa's Vulkan on the CPU) with the matrix step and the filters written out. No phone or GPU.
 - Other clips on the phone, output frame at B4 / B3 in dB: parkour 1080p 57.9 / 58.4, frame step 4 48.2 / 48.4, bmx-bumps step 4 48.6 / 47.4,
   720p t = 0.2 61.1 / 61.0, E1 with random weights 55.2 / 57.6. The CUDA and HIP kernels lose the same 10 dB on the clips with large motion.
+- Run `bench` once on every new GPU and driver: 60 dB and more are right. On a Quadro RTX 6000 driver 550.120 multiplied fp16 pairs from uniform buffers wrongly, 40 dB, which looks
+  right at first sight. The kernels per pixel sum up in fp32 on NVIDIA since then (`FP32` in `common.slang`).
 - What remains are fp16 sums (this matrix step has no fp32 ones) and the 8-bit weights of the sampler: computed samples (define `EXACT`) give 63-66 dB.
 - The first start compiles for 40 s, 3 s per matrix kernel; the cache of pipelines makes later ones immediate.
 
@@ -108,12 +110,42 @@ Next steps, in the order of expected gain (estimates from the budget, not measur
 1. E1 weights (4 instead of 8 ResConvs in blocks 0-3): B4 6.05, B3 3.11 ms at 720p, measured with random weights.
 2. Block 4 input: its filter does not fit the constant registers; a variant that does was 0.27 ms faster at 720p (wrong numbers, only a timing).
 
-## The network's picture smaller than the frame, 1080p frames, ms at B4 / B3 (2026-12-22)
+## The levels, 1080p frames, ms (2026-12-22)
 
-| lines of the picture | Radeon 780M | OnePlus 15 |
-|---:|---:|---:|
-| 1080 | 17.1 / 8.7 | 14.1 / 7.3 |
-| 720 | 8.7 / 4.7 | |
-| 480 | 4.9 / 3.0 | 4.0 / 2.5 |
+One new frame and one output frame, with the correction of the flow and the B-spline output. Quadro: `bench --levels`, mean of 100 frames, P99 at most 2% above; the last
+number of its second column and the other two GPUs: medians of `bench --seconds`.
 
-RTX PRO 6000 Blackwell (Server), one new frame and one output frame, 1080 lines, on a card that also trained: 1080p 8 bit 1.5 / 0.8 ms, 4K 10 bit 1.8 / 1.2 ms.
+| level | Quadro RTX 6000 | 24 shown at 60: one new frame, two output frames | Radeon 780M, 1.4 GHz | OnePlus 15, 1.2 GHz |
+|---|---:|---:|---:|---:|
+| 360 lines, block 3 | 0.68 | 0.81 | | |
+| 480 lines, block 3 | 0.74 | 0.87 | 3.5 | 3.1 |
+| 720 lines, block 3 | 0.96 | 1.71 | 5.3 | 4.6 |
+| 720 lines, block 4 | 1.78 | 3.35 | 9.5 | |
+| all lines, block 4 | 3.42 | 6.14 | 18 | 17.5 |
+
+## How busy the Quadro RTX 6000 is
+
+Kernels of one new frame and one output frame, from `bench --kernels` and `bench/budget.py --cache 6`. Shares of what `probe` reached on this card at the same clock: memory 639 GB/s
+read and 612 written, 2.33 TB/s from the cache, 167 TFLOPS of matrix steps on registers and 15.7 of plain arithmetic, 466 and 251 billion samples per second (up to 4 bytes, 8 bytes).
+Limit: the longest of the four, summed over the kernels.
+
+| | 480 lines, block 3: us | memory | cache | sums | sampler | limit | all lines, block 4: us | memory | cache | sums | sampler | limit |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| lumas, coefficients | 50 | 37% | | | 24% | 20 | 58 | 37% | | | 14% | 22 |
+| encoder | 84 | 4% | | 21% | 5% | 17 | 346 | 10% | | 24% | 6% | 83 |
+| inputs of blocks 0-3 | 50 | 58% | | | 8% | 29 | 148 | 99% | | | 12% | 146 |
+| block 0, convolutions | 118 | 15% | 9% | 1% | | 17 | 133 | 11% | 36% | 4% | | 47 |
+| block 1, convolutions | 97 | 5% | 18% | 2% | | 18 | 197 | 2% | 32% | 5% | | 64 |
+| block 2, convolutions | 106 | 3% | 37% | 4% | | 40 | 238 | 2% | 64% | 9% | | 152 |
+| block 3, convolutions | 135 | 2% | 41% | 6% | | 55 | 379 | 5% | 76% | 11% | | 289 |
+| block 4, input + entry.0 | | | | | | | 401 | 28% | | 52% | 23% | 208 |
+| block 4, other convolutions | | | | | | | 1185 | 21% | 89% | 14% | | 1052 |
+| correction of the flow | 70 | 40% | | | 49% | 38 | 125 | 72% | | | 27% | 90 |
+| output frame | 93 | 42% | | | 68% | 63 | 220 | 49% | | | 33% | 108 |
+| **frame** | **745** | 19% | 17% | 4% | 16% | 298 | **3463** | 23% | 46% | 15% | 7% | 2260 |
+
+- **Large convolutions wait for their operands.** Every matrix step loads 512 bytes of filter, and 512 of the map per two steps, from the cache: with both loaded this card does 18.5 of its 167 TFLOPS.
+  A loaded tile of the map serves two steps, one of the filter a single one.
+- **Small convolutions wait for themselves.** Block 0 at 480 lines has 24 waves for 72 processors with room for 2304, and each loads 27 times, one load after the other. A launch with its barrier alone
+  takes 1.0 us of the 12 that such a layer takes.
+- If whole kernels could overlap, the frames would take 0.14 and 1.60 ms; if nothing overlapped, 0.42 and 3.18 ms.

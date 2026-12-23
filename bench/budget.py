@@ -1,11 +1,13 @@
-"""How busy a frame keeps the memory, the matrix units and the sampler, kernel by kernel: what the design has to move and to compute, divided by the measured time
-and by what `probe` reached on the same GPU.
+"""How busy a frame keeps the memory, the cache, the arithmetic units and the sampler, kernel by kernel: what the design has to move and to compute, divided by the
+measured time and by what `probe` reached on the same GPU at the same clock.
 
   python bench/budget.py LOG... --probe PROBE --cache MB     (outputs of bench --kernels and of probe; MB: the last cache before the memory)
 
-Bytes: what a kernel reads and writes once, less what is still in a least recently used cache of that size. Work: matrix steps and samples as the kernels are
-cut, with padding and borders that are computed twice. The limit of a kernel is the longest of its three times on units that are always busy. Counted for frames of
-YUV 4:2:0 with 8 bits, the B-spline output and the network of 4.25.lite. Rates and times need the same clock."""
+Memory: what a kernel reads and writes once, less what is still in a least recently used cache of that size. Cache: what the matrix steps load, 512 bytes of
+filter each, and 512 of the map for every group of steps that share it. Sums: matrix steps, and the plain arithmetic of the encoder and of the input of block 4.
+Padding, and borders that are computed twice, count. The limit of a kernel is the longest of its four times on units that are always busy: they can overlap inside
+a kernel, but kernels wait for each other, so that of a frame is the sum. Counted for frames of YUV 4:2:0 with 8 bits, the B-spline output and the network of
+4.25.lite."""
 
 import argparse
 import json
@@ -13,12 +15,8 @@ import math
 from collections import OrderedDict
 
 SCALES, WIDTHS, MIDS = (32, 16, 8, 4, 1), (192, 128, 96, 64, 24), (96, 64, 48, 32, 16)
-TOUCHED = {
-    32: 0.05,
-    16: 0.16,
-    8: 0.55,
-    4: 1,
-}  # share of a picture that the 2 x 2 taps of a block touch, in rows of 64 bytes
+# share of a picture that the 2 x 2 taps of a block touch, in rows of 64 bytes
+TOUCHED = {32: 0.05, 16: 0.16, 8: 0.55, 4: 1}
 PIECE = 1 << 14  # bytes, of the cache
 
 
@@ -48,17 +46,20 @@ class Frame:
         flow = {'stored flow': 2 * px, 'correction 1/1': px / 4} if corrected else maps
         if corrected and last == 4:
             flow['flow4'] = maps['flow4']
+        looks, fields = 2 if run != time else 1, sum('correction' not in f for f in flow)
         for n, c, out in ((px, 'coefficients', px), (px / 4, 'coefficients uv', px / 2)):
             reads = {**flow, f'mask{last}': 2 * net / SCALES[last] ** 2, c + ' 0': 2 * out, c + ' 1': 2 * out}
             self.add(
                 'output frame',
                 reads,
                 {'output ' + c: out},
-                samples=n * (8 + (len(flow) + 1) * (2 if run != time else 1)),
+                samples=n * (9 + looks * (len(flow) - fields)),
+                wide=n * looks * fields,
             )
 
-    def add(self, role, reads, writes, steps=0, samples=0):
-        self.launches.append((role, reads, writes, steps, samples))
+    def add(self, role, reads, writes, steps=0, samples=0, wide=0, mads=0):
+        """wide: samples of four fp16 values; mads: multiply-adds without the matrix units"""
+        self.launches.append((role, reads, writes, steps, samples, wide, mads))
 
     def new_frame(self, step):
         px, net = self.px, self.net
@@ -73,6 +74,7 @@ class Frame:
             {'features 1': 8 * net},
             groups * 9 * (28 + 23 + 18),
             groups * 18 * 28 * 9,
+            mads=groups * 18 * 28 * 144,
         )
 
     def layer(self, role, name, reads, writes, pixels, cin, cout, taps=9):
@@ -91,7 +93,13 @@ class Frame:
                 f'mask{k - 1}': 2 * self.net / SCALES[k - 1] ** 2,
                 f'g{k - 1}': 16 * self.net / SCALES[k - 1] ** 2,
             }
-        self.add(at + 'input', reads, {at + 'cat': 2 * cin * n}, samples=n * (4 * (k + 4) + 3 * (k > 0)))
+        self.add(
+            at + 'input',
+            reads,
+            {at + 'cat': 2 * cin * n},
+            samples=n * (8 + (k > 0)),
+            wide=n * (4 * (k + 2) + 2 * (k > 0)),
+        )
         self.layer(at + 'entry.0', at + 'f0', {at + 'cat': 2 * cin * n}, {at + 'mid': n / 2 * mid}, n // 4, cin, mid)
         self.layer(at + 'entry.1', at + 'f1', {at + 'mid': n / 2 * mid}, {at + 'x0': n / 8 * c}, n // 16, mid, c)
         self.res(at, n // 16, c)
@@ -115,7 +123,14 @@ class Frame:
         reads = {f'{x} {i}': b * net for i in (0, 1) for x, b in (('picture', 2), ('features', 8))}
         reads |= {f'flow{k}': 8 * net / SCALES[k] ** 2 for k in range(4)} | {'mask3': net / 8, 'g3': net}
         head = net / 4 * 256 / 225
-        self.add('block 4 input + entry.0', reads, {'block 4 mid': 8 * net}, samples=head * 44)
+        self.add(
+            'block 4 input + entry.0',
+            reads,
+            {'block 4 mid': 8 * net},
+            samples=head * 12,
+            wide=head * 32,
+            mads=head * 9 * 24 * 12,
+        )
         self.layer(
             'block 4 entry.1', 'block 4 f1', {'block 4 mid': 8 * net}, {'block 4 x0': 3 * net}, net // 16, 16, 24
         )
@@ -149,7 +164,8 @@ class Frame:
             f'correction 1/{1 << level}',
             reads,
             writes,
-            samples=n * around * (2 + flow + corrected / (1 if level else 4)),
+            samples=n * around * (2 + corrected / (1 if level else 4)),
+            wide=n * around * flow,
         )
 
 
@@ -167,7 +183,7 @@ def traffic(launches, cache):
 
     for _ in range(2):
         moved = []
-        for _, reads, writes, _, _ in launches:
+        for _, reads, writes, *_ in launches:
             count = [0, 0]
             maps = [
                 (name, size, write) for part, write in ((reads, False), (writes, True)) for name, size in part.items()
@@ -185,7 +201,8 @@ def traffic(launches, cache):
 
 
 def rates(path):
-    """Per second, what `probe` reached: bytes read from and written to the memory, bytes read from the cache, matrix steps, samples"""
+    """Per second, what `probe` reached: bytes read from and written to the memory, bytes read from the cache, matrix steps,
+    multiply-adds without them, samples, samples of four fp16 values"""
     r = {}
     with open(path) as f:
         for line in f:
@@ -194,9 +211,13 @@ def rates(path):
                 r['read'], r['write'] = d['read_gb_s'] * 1e9, d['write_gb_s'] * 1e9
             elif d.get('probe') == 'buffer' and d['kb'] == 1024:
                 r['cache'] = d['read_gb_s'] * 1e9
+            elif d.get('probe') == 'multiply-add':
+                r['mads'] = d['fp32_tflops'] * 1e12 / 2
             elif 'matrix steps' in d.get('probe', ''):
                 r['steps'] = d['on_registers_tflops'] * 1e12 / 2 / 4096
             elif d.get('format') == 'rgba16f' and 'bilinear' in d:
+                r['wide'] = d['bilinear'] * 1e9
+            elif d.get('format') == 'rgba8' and 'bilinear' in d:
                 r['samples'] = d['bilinear'] * 1e9
     return r
 
@@ -221,7 +242,7 @@ def layer_cut(role):
     return role.get('constants') if ', conv_' in role['role'] else None
 
 
-SHARES = ('memory', 'cache', 'matrix', 'sampler')
+SHARES = ('memory', 'cache', 'sums', 'sampler')
 
 
 def report(head, block, roles, ms, rate, cache, time):
@@ -235,7 +256,9 @@ def report(head, block, roles, ms, rate, cache, time):
         + '  limit us'
     )
     rows = OrderedDict()
-    for (role, _, _, steps, samples), (read, write) in zip(frame.launches, traffic(frame.launches, cache), strict=True):
+    for (role, _, _, steps, samples, wide, mads), (read, write) in zip(
+        frame.launches, traffic(frame.launches, cache), strict=True
+    ):
         cut = layer_cut(roles[role]) if role in roles else None
         loads = (
             512 * steps * (1 + 1 / cut[1]) if cut else 0
@@ -243,11 +266,11 @@ def report(head, block, roles, ms, rate, cache, time):
         busy = (
             read / rate['read'] + write / rate['write'],
             loads / rate['cache'],
-            steps / rate['steps'],
-            samples / rate['samples'],
+            steps / rate['steps'] + mads / rate['mads'],
+            samples / rate['samples'] + wide / rate['wide'],
         )
         r = rows.setdefault(role, [0] * 8)
-        for i, v in enumerate((1, read + write, steps * 4096, samples, *busy)):
+        for i, v in enumerate((1, read + write, steps * 4096 + mads, samples + wide, *busy)):
             r[i] += v
     total, limit = [0] * 8, 0
     before = [0] * 8
@@ -261,7 +284,8 @@ def report(head, block, roles, ms, rate, cache, time):
         line(role, r, waves, us, max(r[4:]))
         total, limit = [x + y for x, y in zip(total, r, strict=True)], limit + max(r[4:])
     line('frame', total, '', ms * 1e3, limit)
-    print(f'times of the kernels add up to {sum(d["us"] for d in roles.values()) / 1e3:.3f} ms')
+    whole, apart = max(total[4:]) * 1e3, sum(total[4:]) * 1e3
+    print(f'if whole kernels could overlap {whole:.3f} ms, if nothing did {apart:.3f} ms')
 
 
 def line(role, r, waves, us, limit):
