@@ -315,7 +315,7 @@ class L10nEn extends L10n {
   String get skip => 'Skip';
 
   @override
-  String get notSmooth => 'New frames could not start, playing without them';
+  String get notSmooth => 'New frames failed, playing without them';
 
   @override
   String get smoothOn => 'Smooth motion on';

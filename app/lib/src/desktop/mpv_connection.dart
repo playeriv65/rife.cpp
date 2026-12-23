@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:async/async.dart';
 
 import '../model/action.dart';
+import 'new_frames.dart';
 
 /// A connection to a socket (Linux) or a named pipe (Windows) that carries one JSON object per line.
 ///
@@ -73,7 +74,7 @@ class _Pipe extends _Lines {
 
 /// mpv's JSON IPC (https://mpv.io/manual/master/#json-ipc): one connection for commands and their answers, one that only
 /// listens.
-class MpvConnection {
+class MpvConnection implements MpvCommands {
   final _Lines _commands;
   final _Lines _events;
   Future<void> _last = Future.value();
@@ -113,9 +114,11 @@ class MpvConnection {
   }
 
   /// Sends a command when all earlier ones are answered; false if mpv refused it or is gone.
+  @override
   Future<bool> command(List<Object?> command) async => (await _ask(command))?['error'] == 'success';
 
   /// The value of a property; null while it has none.
+  @override
   Future<Object?> property(String name) async => (await _ask(['get_property', name]))?['data'];
 
   Future<Json?> _ask(List<Object?> command) {

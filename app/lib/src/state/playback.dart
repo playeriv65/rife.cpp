@@ -28,9 +28,9 @@ class Playback extends ChangeNotifier {
   PlayerException? _error;
   PlayerException? _notSmooth;
 
-  /// Runs while the video or the first new frames are awaited. A computer without a GPU needs one and a half minutes for the first ones.
+  /// Runs while the video or the first new frames are awaited. A computer without a GPU needs three minutes for the first ones.
   Timer? _patience;
-  static const _longest = Duration(minutes: 3);
+  static const _longest = Duration(minutes: 5);
   QualityLimit _limit = QualityLimit();
 
   /// Seconds for which the plugin has not said how it does. A jump ends it and starts another one, which is no news.

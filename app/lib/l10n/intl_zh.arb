@@ -91,7 +91,7 @@
   "measuredBusy": "{gpu} 做一个新画面的时间。测的时候电脑很忙，下次启动会再测一次。",
   "speedTest": "正在为这台电脑选画质，约 15 秒，风扇可能会响",
   "skip": "跳过",
-  "notSmooth": "补帧没能启动，按原样播放",
+  "notSmooth": "补帧出错了，按原样播放",
   "smoothOn": "补帧：开",
   "smoothOff": "补帧：关",
   "playerEnded": "播放器意外退出了。",

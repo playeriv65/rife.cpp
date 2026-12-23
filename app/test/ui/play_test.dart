@@ -280,14 +280,14 @@ void main() {
 
     await report(tester, _playing());
     await report(tester, _playing(paused: true));
-    await tester.pump(const Duration(minutes: 5));
+    await tester.pump(const Duration(minutes: 9));
     expect(
       find.text('Preparing new frames, the first time takes longer…'),
       findsOneWidget,
     ); // nothing is made for a paused video
     await report(tester, _playing());
     expect(player.smoothed.last, isNotNull);
-    await tester.pump(const Duration(minutes: 3));
+    await tester.pump(const Duration(minutes: 5));
     expect(find.text('New frames took too long to begin, playing without them'), findsOneWidget);
     expect(player.smoothed.last, isNull);
   });
@@ -351,7 +351,7 @@ void main() {
     await report(tester, _playing());
     player.status!.addError(const PlayerException('not_smooth', 'No attribute rifecpp'));
     await tester.pumpAndSettle();
-    expect(find.text('New frames could not start, playing without them'), findsOneWidget);
+    expect(find.text('New frames failed, playing without them'), findsOneWidget);
     expect(player.smoothed.last, isNull);
     expect(find.byType(VideoView), findsOneWidget);
     await tap(tester, find.byIcon(Icons.insights));

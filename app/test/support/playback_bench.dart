@@ -68,7 +68,7 @@ class PlaybackBench {
   ///
   /// open: another video is opened. found: its pictures are known. made, late: new frames are made, and all or too few of them
   /// reach the screen. enough: it has enough frames. sound: it has no pictures. lost: the plugin says nothing for a moment.
-  /// wait: four minutes pass. fails: the filter stops. ended: mpv is gone.
+  /// wait: six minutes pass. fails: the filter stops. ended: mpv is gone.
   void happens(String event) {
     if (event != 'open' && (_status.address != null || event != 'pause')) _second++;
     const made = Smoothing(quality: Quality.high, meanMs: 5, p95Ms: 6);
@@ -100,7 +100,7 @@ class PlaybackBench {
       case 'switch':
         playback.smooth = !playback.smooth;
       case 'wait':
-        time.elapse(const Duration(minutes: 4));
+        time.elapse(const Duration(minutes: 6));
       case 'fails':
         player.status!.addError(const PlayerException('not_smooth', ''));
       case 'ended':

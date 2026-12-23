@@ -3,7 +3,7 @@ name: panel
 
 on:
   push:
-    paths: ["app/**", ".github/workflows/app.yml"]
+    paths: ["app/**", "players/mpv/**", ".github/workflows/app.yml"]
   workflow_dispatch:
   workflow_call:
 
@@ -43,8 +43,35 @@ jobs:
           path: app/build/ffmpeg
           if-no-files-found: error
 
+  # The mpv of the player for Windows, 20 minutes without the cache
+  mpv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash -el {0} # with the environment
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: mpv
+          key: mpv-windows-${{ hashFiles('players/mpv/patches/*', 'players/mpv/*.sh', 'players/mpv/*.txt', 'players/mpv/*.yml', 'include/rife.h') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-file: players/mpv/environment.yml
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: players/mpv/build_windows.sh "$RUNNER_TEMP/mpv" mpv
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mpv-windows-x64
+          path: mpv
+          if-no-files-found: error
+
   windows:
-    needs: ffmpeg
+    needs: [ffmpeg, mpv]
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -58,6 +85,10 @@ jobs:
         with:
           name: ffmpeg-windows
           path: app/build/ffmpeg
+      - uses: actions/download-artifact@v8
+        with:
+          name: mpv-windows-x64
+          path: app/build/mpv
       - run: flutter test
       - name: The panel with real videos and the ffmpeg that ships
         shell: bash
@@ -69,9 +100,8 @@ jobs:
       - name: The player in the window, with real mouse and keys
         shell: bash
         run: |
-          python -c "import pathlib, sys; sys.path.insert(0, '../tools'); import player; player.fetch(pathlib.Path('build/parts'))"
           cp -r build/windows/x64/runner/Release build/window
-          7z x -y -obuild/window/player build/parts/mpv.7z > /dev/null
+          cp build/mpv/mpv.exe build/window/player/
           printf 'gpu-sw=yes\nao=null\n' >> build/window/player/settings/mpv.conf  # no GPU and no sound card here
           choco install ffmpeg -y --no-progress > /dev/null
           pip install -q pytest psutil pynput pillow

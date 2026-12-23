@@ -21,6 +21,9 @@ The controls on the picture of the player: app/player/scripts/modernz.lua and ap
 do is changed, at the comments with "rife.cpp".
 ModernZ, https://github.com/Samillion/ModernZ, commit 579897e8c974c380caa5017dc7b27a69123c1333, LGPL-2.1 (app/player/ModernZ-LICENSE.txt)
 
+The folder players/mpv, a filter for mpv and changes to mpv, is under the LGPL-2.1 or later (players/mpv/LICENSE) and not under the license of rife.cpp.
+Contains code of mpv, https://github.com/mpv-player/mpv, Copyright (c) the mpv developers; video/out/hwdec/hwdec_aimagereader.c: Copyright (c) 2021 sfan5
+
 The program `rife` contains libwebp, https://github.com/webmproject/libwebp, BSD License
 
   Copyright (c) 2010, Google Inc. All rights reserved.

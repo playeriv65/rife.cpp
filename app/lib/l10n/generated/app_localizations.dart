@@ -641,7 +641,7 @@ abstract class L10n {
   /// No description provided for @notSmooth.
   ///
   /// In en, this message translates to:
-  /// **'New frames could not start, playing without them'**
+  /// **'New frames failed, playing without them'**
   String get notSmooth;
 
   /// No description provided for @smoothOn.

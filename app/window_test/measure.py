@@ -1,8 +1,8 @@
 """What a person sees and feels, in numbers: frames that reach the screen, a window that follows the mouse, jumps. For a real screen with nobody at the mouse.
 
-  python measure.py <rife-player> <video>... [--seconds 8] [--only play,drag,jump]
+  python measure.py <rife-player> <video>... [--seconds 8] [--only play,drag,jump] [--out <file>]
 
-Prints one line of JSON per result. The panel must not play sound: put `mute=yes` into its player/settings/mpv.conf."""
+Prints one line of JSON per result, and adds it to the file. The panel must not play sound: put `mute=yes` into its player/settings/mpv.conf."""
 
 import argparse
 import json
@@ -16,6 +16,19 @@ from panel import Panel
 from pynput import mouse
 
 hand = mouse.Controller()
+KEPT = [
+    'quality',
+    'mean_ms',
+    'p95_ms',
+    'left_out',
+    'frame-mean-ms',
+    'frame-p95-ms',
+    'mean-ms',
+    'p95-ms',
+    'p99-ms',
+    'max-ms',
+    'left-out',
+]
 
 
 def spread(values, digits=1):
@@ -24,21 +37,11 @@ def spread(values, digits=1):
     return {'mean': round(sum(values) / len(values), digits), 'p95': at(0.95), 'p99': at(0.99), 'max': at(1)}
 
 
-def new_frames(panel):
-    """What the plugin says about itself"""
-    options = json.loads(panel['vf'][0]['params']['user-data']) if panel['vf'] else {}
-    try:
-        with open(options['Status']) as f:
-            return json.load(f)
-    except (KeyError, OSError, ValueError):
-        return {}
-
-
 def switch(panel, on):
     """New frames as the panel wants them, or none"""
     panel.command('set_property', 'vf', panel.filters if on else [])
     if on:
-        eventually(lambda: new_frames(panel).get('new_frames'), 60)
+        eventually(lambda: panel.new_frames()['state'] == 'working', 60)
     eventually(lambda: False, 2)
 
 
@@ -61,7 +64,7 @@ def play(panel, seconds):
         'draw_ms': spread(drawn, 2) if drawn else None,
         'size': [panel['video-out-params/w'], panel['video-out-params/h']],
         'screen': panel['display-fps'],
-        **{k: v for k, v in new_frames(panel).items() if k in ('quality', 'mean_ms', 'p95_ms', 'left_out')},
+        **{k: v for k, v in panel.new_frames().items() if k in KEPT},
     }
 
 
@@ -125,13 +128,17 @@ def jump(panel, how, times=6):
     return {'first_picture_ms': [round(w) for w in waits], 'lost_in_the_next_second': lost}
 
 
-def measure(program, video, seconds, only):
+def measure(program, video, seconds, only, out):
     def tell(what, result):
-        print(json.dumps({'video': video.replace('\\', '/').rsplit('/', 1)[-1], 'what': what, **result}), flush=True)
+        line = json.dumps({'video': video.replace('\\', '/').rsplit('/', 1)[-1], 'what': what, **result})
+        print(line, flush=True)
+        if out:
+            with open(out, 'a') as f:
+                f.write(line + '\n')
 
     panel = Panel(program, video)
     try:
-        eventually(lambda: panel['vf'] and new_frames(panel).get('new_frames'), 60)
+        eventually(lambda: panel.new_frames()['state'] == 'working', 60)
         panel.filters = panel['vf']
         desktop.resize(1500, 950)
         time.sleep(4)
@@ -170,6 +177,7 @@ if __name__ == '__main__':
     parser.add_argument('videos', nargs='+')
     parser.add_argument('--seconds', type=int, default=8)
     parser.add_argument('--only', default='play,drag,jump')
+    parser.add_argument('--out')
     args = parser.parse_args()
     for video in args.videos:
-        measure(args.panel, video, args.seconds, args.only.split(','))
+        measure(args.panel, video, args.seconds, args.only.split(','), args.out)
