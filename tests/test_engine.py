@@ -31,10 +31,10 @@ def engine(request):
     return Library(built('rife' if GPU else 'rife_emulated'))
 
 
-def untrained(path, push=0, **options):
+def untrained(path, push=0, seed=0, **options):
     """The architecture of 4.25.lite, with fewer and dilated ResConvs. `push`: a motion along x that it always adds, in 1 / 32 pixels"""
     dilations = [[1, 2, 3]] * 4 + [[1, 1, 1]]
-    tensors = layers(random_state((192, 128, 96, 64, 24), 3))
+    tensors = layers(random_state((192, 128, 96, 64, 24), 3, seed))
     flow = tensors['block.0.last.bias'].view(13, 4)
     flow[0] -= push / 2
     flow[2] += push / 2
@@ -388,11 +388,12 @@ def test_opens_and_closes_again_and_again(opened, tmp_path):
 
 @pytest.mark.parametrize('engine', [None] if GPU else ['16', '16 fp32'], indirect=True)
 @pytest.mark.parametrize('h, w, lines', [(256, 384, 0), (513, 300, 256)])
-def test_int8(engine, model, tmp_path, h, w, lines):
+def test_int8(engine, tmp_path, h, w, lines):
     """Against the same network in exact integers. Means that lie near a half fall to one side or the other, so the frames are not equal: as close to each other as the
-    integer network is to the one in fp32"""
+    integer network is to the one in fp32. The weights in 8 bit are others than those in fp16, as after a training with rounding"""
     a, b = pictures(2, h, w)
-    write_codes(model, tmp_path / 'codes.gguf', *(torch.from_numpy(x[None, 1:2, :256, :256]) / 255 for x in (a, b)))
+    other = untrained(tmp_path / 'other.gguf', seed=1)
+    write_codes(other, tmp_path / 'codes.gguf', *(torch.from_numpy(x[None, 1:2, :256, :256]) / 255 for x in (a, b)))
     path = untrained(tmp_path / 'both.gguf', int8=tmp_path / 'codes.gguf')
     options = dict(gpu=engine.gpu(GPU) if GPU else 0, cache=tmp_path, network_height=lines, off=ALL_PARTS)
     exact = Integers(path)

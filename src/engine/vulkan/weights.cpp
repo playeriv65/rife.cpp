@@ -31,29 +31,17 @@ float half_to_float(uint16_t h) {
 
 Layer::Layer(const Model& m, const std::string& name, int values) {
   const Tensor &weight = m[name + ".weight"], &bias = m[name + ".bias"];
-  const size_t end = name.rfind("entry.0");
-  const bool head = m.int8 && end != std::string::npos && m.blocks[std::stoi(name.substr(6))].scale == 1;
-  if (m.int8 && !head) {
+  if (m.int8) {
     integers(m, name, values);
     return;
   }
   const auto add_bias = [&](int channel) { b.push_back(half_to_float(bias.data[channel])); };
   if (weight.shape[3] == 3) {  // [n, k, 3, 3]
     n = weight.shape[0], k = weight.shape[1], taps = 9;
-    std::vector<float> in(k, 1), out(n, 1);
-    if (head) {  // head.slang computes with values and makes codes; of the features it reads codes / 127
-      const auto *step = m["int8." + name.substr(0, end) + "input.step"].as<float>(), *made = m["int8." + name + ".step"].as<float>();
-      for (int i = 2; i < k; ++i)
-        if (i < 10 || (i >= 12 && i < 20)) in[i] = 127 * step[i];
-      for (int o = 0; o < n; ++o) out[o] = 1 / made[o];
-    }
     for (int o = 0; o < n; ++o) {
       for (int t = 0; t < taps; ++t)
-        for (int i = 0; i < k; ++i) {
-          const uint16_t v = weight.data[(static_cast<size_t>(o) * k + i) * 9 + t];
-          w.push_back(head ? float_to_half(half_to_float(v) * in[i] * out[o]) : v);
-        }
-      add_bias(o), b.back() *= out[o];
+        for (int i = 0; i < k; ++i) w.push_back(weight.data[(static_cast<size_t>(o) * k + i) * 9 + t]);
+      add_bias(o);
     }
     return;
   }
@@ -78,7 +66,8 @@ void Layer::integers(const Model& m, const std::string& name, int values) {
   const std::string at = name.substr(0, name.rfind('.') + 1);  // block.K.
   const bool encoder = at == "encoder.", transposed = weight.shape[3] == 4,
              first = !encoder && name.size() > 7 && name.compare(name.size() - 7, 7, "entry.0") == 0,
-             wide = !encoder && (transposed || first);  // filters of 16 bits
+             wide = !encoder && (transposed || first),  // filters of 16 bits
+      head = first && m.blocks[std::stoi(name.substr(6))].scale == 1;
   const auto step = [&](const std::string& map) { return m["int8." + map + ".step"].as<float>(); };
   const int channels = weight.shape[transposed ? 1 : 0], inputs = weight.shape[transposed ? 0 : 1];
   std::vector<float> in(inputs, 1), out(channels, 1);  // values of a code of the input map; what the output gets for a code
@@ -89,6 +78,9 @@ void Layer::integers(const Model& m, const std::string& name, int values) {
     const int i = name.back() - '0';
     std::copy_n(step(maps[i]), inputs, in.begin());
     if (!transposed) std::copy_n(step(name), channels, out.begin());
+  } else if (head) {  // head.slang computes with values and makes codes; of the features it reads codes / 127
+    const float* s = step(at.substr(0, at.size() - 6) + "input");
+    for (int i = 0; i < inputs; ++i) in[i] = (i > 1 && i < 10) || (i > 11 && i < 20) ? 1.f / 127 : s[i];
   } else if (first) {  // input8.slang: the features of both frames and of the previous block as codes; then luma, time, mask, flow as values
     const float* s = step(at.substr(0, at.size() - 6) + "input");
     order.clear();
@@ -116,7 +108,7 @@ void Layer::integers(const Model& m, const std::string& name, int values) {
   k = static_cast<int>(order.size());
   const auto put = [&](size_t i, int c, int from) {  // element i of the filter
     const float f = std::ldexp(static_cast<float>(factor[c]), -shift[c]) * out[c];
-    w.push_back(from < 0 ? 0 : float_to_half(code(i) / in[from] * (encoder ? f : 1)));
+    w.push_back(from < 0 ? 0 : float_to_half(code(i) / in[from] * (encoder || head ? f : 1)));
   };
   if (!transposed) {
     n = channels, taps = 9;
