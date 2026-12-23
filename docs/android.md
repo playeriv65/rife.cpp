@@ -6,12 +6,25 @@ Build: `bench/README.md`; with the DSP of a Snapdragon: `docs/hexagon.md`. Measu
 
 `rife_frame.buffer` takes the `AHardwareBuffer` that a video decoder has filled, `rife_output.buffer` one to show or to draw from. No copy passes through the CPU. `src/engine/vulkan/android.cpp`.
 
-- **In**: any 4:2:0 format that the GPU can sample, 8 or 10 bits, the decoder's own compressed ones too; matrix and range come with it. A buffer that is larger than the video (`rife_video`) is scaled down
-  to it. That is how a 4K film should play on a phone: its screen has 1272 lines, so frames of 2160 lines cost 1.8 W more and nobody sees them.
+- **In**: any 4:2:0 format that the GPU can sample, 8 or 10 bits, the decoder's own compressed ones too; matrix and range come with it. The buffer has the size of the frames that are given (`rife_video`);
+  if those that come back are smaller, it is scaled down first. That is how a 4K film should play on a phone: its screen has 1272 lines, so frames of 2160 lines cost 1.8 W more and nobody sees them.
 - **Out**: `R8G8B8A8_UNORM`, or `R10G10B10A2_UNORM` for more than 8 bits, with the usage `GPU_DATA_BUFFER`. This phone gives nothing with two planes that a kernel can write to. If width and height are
   exchanged, the frame is turned by 90 degrees clockwise: held sideways, the screen can show it as it is. If it is not, the display controller cannot turn it and the system draws every picture with the GPU:
   0.2 W more, and the GPU's clock goes up.
-- Checked with frames of a 1080p and a 4K film on all levels, turned or not: against the way through the CPU, converted to RGB, no value is off by a whole code.
+  A kernel writes whole blocks of 16 x 16 pixels of that buffer: the GPU keeps it compressed, and with blocks that two groups share the turned output of 1272 lines took 1.3 ms at 1200 MHz instead of 0.3.
+- Checked by `bench/buffers.cpp`, and with frames of a 1080p and a 4K film on all levels, turned or not: against the way through the CPU, converted to RGB, no value is off by a whole code.
+
+## In an app
+
+An ordinary app may use both the DSP and the limit for the GPU's clock: tried with `bench` as an app (`bench/app`, target 36, no permission) on 2026-12-22. 1080p, 720 lines, block 4, 24 to 60: 9.5 ms per source
+frame, 15.9 at 700 MHz, the same pictures as from the shell. SELinux refuses it the device files of the DSP (`/dev/fastrpc-cdsp`); Qualcomm's library then gets them from a service of the system,
+`vendor.qti.hardware.dsp.IDspService`. On a phone without that service, or whose `/vendor/etc/public.libraries.txt` lacks `libcdsprpc.so`, the GPU works alone. The app needs
+
+- `<uses-native-library android:name="libcdsprpc.so" android:required="false" />` in its manifest,
+- its libraries unpacked (`extractNativeLibs`), because the DSP's program is read from a file, with `librife_dsp_v81.so` among them.
+
+For players: `rife_compare_on_gpu` tells cuts and repeated pictures from frames in buffers, `rife_pass` puts out a frame as it is in the size and format of the new ones. A decoder has few buffers: give a frame's buffer
+back soon and show the copy of `rife_pass`, else the decoder stops when the player is paused.
 
 ## Power
 

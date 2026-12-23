@@ -1,0 +1,92 @@
+// Whether a frame in a buffer of Android (rife_output.buffer) is the frame that the same call puts into memory, upright and turned: buffers <model.gguf>
+#include <android/hardware_buffer.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+#include "rife.h"
+
+#define NEED(x)                                                                                  \
+  do {                                                                                           \
+    if (!(x)) std::printf("error: line %d: " #x ": %s\n", __LINE__, rife_error()), std::exit(1); \
+  } while (0)
+
+struct Planes {  // 4:2:0, 8 bits
+  int w, h;
+  std::vector<uint8_t> y, u, v;
+  Planes(int width, int height) : w(width), h(height), y(size_t{1} * w * h), u(y.size() / 4), v(y.size() / 4) {}
+};
+Planes picture(int w, int h, int moved) {  // smooth, with all colours
+  Planes p(w, h);
+  for (int y = 0; y < h; ++y)
+    for (int x = 0; x < w; ++x) p.y[y * w + x] = static_cast<uint8_t>(126 + 100 * std::sin((x - moved) * 0.031) * std::cos(y * 0.043));
+  for (int y = 0; y < h / 2; ++y)
+    for (int x = 0; x < w / 2; ++x)
+      p.u[y * w / 2 + x] = static_cast<uint8_t>(16 + 224 * x / (w / 2)), p.v[y * w / 2 + x] = static_cast<uint8_t>(16 + 224 * y / (h / 2));
+  return p;
+}
+rife_frame frame(const Planes& p, uint64_t id) {
+  rife_frame f = {};
+  f.id = id, f.plane[0] = p.y.data(), f.plane[1] = p.u.data(), f.plane[2] = p.v.data(), f.stride[0] = p.w, f.stride[1] = f.stride[2] = p.w / 2;
+  f.chroma_location = 1;  // in the middle of its pixels
+  return f;
+}
+float at(const std::vector<uint8_t>& plane, int w, int h, float x, float y) {  // bilinear
+  const float cx = std::clamp(x - 0.5f, 0.f, w - 1.f), cy = std::clamp(y - 0.5f, 0.f, h - 1.f), fx = cx - std::floor(cx), fy = cy - std::floor(cy);
+  const int x0 = static_cast<int>(cx), y0 = static_cast<int>(cy), x1 = std::min(x0 + 1, w - 1), y1 = std::min(y0 + 1, h - 1);
+  return (plane[y0 * w + x0] * (1 - fx) + plane[y0 * w + x1] * fx) * (1 - fy) + (plane[y1 * w + x0] * (1 - fx) + plane[y1 * w + x1] * fx) * fy;
+}
+
+int main(int argc, char** argv) {
+  NEED(argc == 2);
+  bool right = true;
+  const int sizes[][4] = {{1920, 1080, 1920, 1080}, {3840, 2160, 2260, 1272}, {1280, 718, 1280, 718}};  // of the frames, of the output
+  for (const auto& [from_w, from_h, w, h] : sizes) {
+    const rife_video video = {w, h, 8, 1, 1, 0, from_w, from_h, 0};
+    rife_options options = {};
+    options.model = argv[1], options.cache = ".";
+    rife* const r = rife_open(&options, &video);
+    NEED(r);
+    const Planes first = picture(from_w, from_h, 0), second = picture(from_w, from_h, 12);
+    const rife_frame a = frame(first, 1), b = frame(second, 2);
+    Planes made(w, h);
+    rife_output memory = {};
+    memory.plane[0] = made.y.data(), memory.plane[1] = made.u.data(), memory.plane[2] = made.v.data(), memory.stride[0] = w,
+    memory.stride[1] = memory.stride[2] = w / 2;
+    NEED(!rife_interpolate(r, &a, &b, 0.4f, 0, &memory));
+    for (const bool turned : {false, true}) {
+      AHardwareBuffer_Desc d = {};
+      d.width = static_cast<uint32_t>(turned ? h : w), d.height = static_cast<uint32_t>(turned ? w : h), d.layers = 1,
+      d.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+      d.usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER | AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN;
+      AHardwareBuffer* buffer = nullptr;
+      NEED(!AHardwareBuffer_allocate(&d, &buffer));
+      rife_output out = {};
+      out.buffer = buffer;
+      NEED(!rife_interpolate(r, &a, &b, 0.4f, 0, &out));
+      AHardwareBuffer_describe(buffer, &d);
+      void* pixels = nullptr;
+      NEED(!AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, nullptr, &pixels));
+      float most = 0;
+      for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+          const float luma = (made.y[y * w + x] - 16) / 219.f, cb = (at(made.u, w / 2, h / 2, (x + 0.5f) / 2, (y + 0.5f) / 2) - 128) / 224,
+                      cr = (at(made.v, w / 2, h / 2, (x + 0.5f) / 2, (y + 0.5f) / 2) - 128) / 224;
+          const float red = luma + 1.5748f * cr, blue = luma + 1.8556f * cb, green = (luma - 0.2126f * red - 0.0722f * blue) / 0.7152f;  // BT.709
+          const size_t place = turned ? size_t{1} * x * d.stride + (h - 1 - y) : size_t{1} * y * d.stride + x;
+          const uint8_t* const p = static_cast<const uint8_t*>(pixels) + 4 * place;
+          const float wanted[] = {red, green, blue};
+          for (int i = 0; i < 3; ++i) most = std::max(most, std::abs(p[i] - 255 * std::clamp(wanted[i], 0.f, 1.f)));
+        }
+      AHardwareBuffer_unlock(buffer, nullptr), AHardwareBuffer_release(buffer);
+      std::printf("{\"buffer\": \"%dx%d%s\", \"largest_difference\": %.2f}\n", w, h, turned ? ", turned" : "", most);
+      right &= most < 1;
+    }
+    rife_close(r);
+  }
+  return right ? 0 : 1;
+}

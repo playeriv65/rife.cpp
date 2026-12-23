@@ -37,10 +37,11 @@ namespace {
 
 const char* const kUsage = R"(show.sh <video.mp4> <seconds> <frames per second> [options]     without a model: the video as it is, frame by frame
   --model <file>     new frames so that there are 60 per second
-  --level <n>        speed of the model, 0 is the fastest; default: the best one
+  --level <n>        speed of the model for playback, 0 is the fastest; default: the best one
   --network <lines>  rife_options.network_height
   --height <lines>   the frames are scaled down to this many; a phone's screen has fewer than a 4K video
   --mhz <n>          rife_options.gpu_megahertz
+  --jumps <n>        then so many jumps in the video, each until the first new frame after it is there, and the library closed and opened again
   --unturned         the display controller cannot turn the new frames: the system's GPU does it, as a player would that draws them itself
 Per source frame: ms from its turn until the new frames after it are there; late: more than its time. screen: ms from one picture to the next one there)";
 
@@ -77,6 +78,7 @@ class Decoder {  // the video from the start again and again
     const char* kind = nullptr;
     NEED(AMediaFormat_getString(f, AMEDIAFORMAT_KEY_MIME, &kind) && AMediaFormat_getInt32(f, AMEDIAFORMAT_KEY_WIDTH, &width) &&
          AMediaFormat_getInt32(f, AMEDIAFORMAT_KEY_HEIGHT, &height));
+    AMediaFormat_getInt64(f, AMEDIAFORMAT_KEY_DURATION, &length_);
     AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_OPERATING_RATE, fps);
     constexpr uint64_t kUse = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY;
     NEED(!AImageReader_newWithUsage(width, height, AIMAGE_FORMAT_PRIVATE, kUse, 14, &reader_));
@@ -98,24 +100,45 @@ class Decoder {  // the video from the start again and again
   }
   Shared next() {
     std::unique_lock<std::mutex> lock(mutex_);
-    change_.wait(lock, [&] { return !ready_.empty(); });
+    change_.wait(lock, [&] { return jump_ < 0 && !ready_.empty(); });
     Shared f = ready_.front();
     ready_.pop_front(), change_.notify_all();
     return f;
   }
+  void jump(double to) {  // 0 to 1: a place of the video
+    const std::lock_guard<std::mutex> lock(mutex_);
+    jump_ = static_cast<int64_t>(to * static_cast<double>(length_)), change_.notify_all();
+  }
   int width = 0, height = 0;
 
  private:
+  // What is on its way out of the decoder is thrown away
+  void jump_now(int& coming) {
+    AMediaCodec_flush(codec_);
+    for (int tries = 0; coming && tries < 200; ++tries) {
+      AImage* old = nullptr;
+      if (AImageReader_acquireNextImage(reader_, &old))
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      else
+        AImage_delete(old), --coming;
+    }
+    const std::lock_guard<std::mutex> lock(mutex_);
+    AMediaExtractor_seekTo(video_, jump_, AMEDIAEXTRACTOR_SEEK_CLOSEST_SYNC);
+    ready_.clear(), jump_ = -1;
+  }
   void run() {
     constexpr size_t kAhead = 4;
     uint64_t id = 0;
     int64_t begin = 0, last = 0;  // us
+    bool jumps = false;
     for (int coming = 0;;) {
       {
         std::unique_lock<std::mutex> lock(mutex_);
-        change_.wait(lock, [&] { return stop_ || ready_.size() < kAhead; });
+        change_.wait(lock, [&] { return stop_ || jump_ >= 0 || ready_.size() < kAhead; });
         if (stop_) return;
+        jumps = jump_ >= 0;
       }
+      if (jumps) jump_now(coming);
       const ssize_t in = AMediaCodec_dequeueInputBuffer(codec_, 0);
       if (in >= 0) {
         size_t room = 0;
@@ -150,6 +173,7 @@ class Decoder {  // the video from the start again and again
   std::condition_variable change_;
   std::deque<Shared> ready_;
   bool stop_ = false;
+  int64_t length_ = 0, jump_ = -1;  // us; where to, or not at all
   std::thread thread_;
 };
 
@@ -242,7 +266,7 @@ std::string text(const Times& t) {
 struct Options {
   std::string video, model;
   double seconds = 0;
-  int fps = 0, level = -1, network = 0, height = 0, mhz = 0;
+  int fps = 0, level = -1, network = 0, height = 0, mhz = 0, jumps = 0;
   bool turned = true;
 
   explicit Options(const std::vector<std::string>& a) {
@@ -259,7 +283,12 @@ struct Options {
         model = v;
         continue;
       }
-      int* const to = o == "--level" ? &level : o == "--network" ? &network : o == "--height" ? &height : o == "--mhz" ? &mhz : nullptr;
+      int* const to = o == "--level"     ? &level
+                      : o == "--network" ? &network
+                      : o == "--height"  ? &height
+                      : o == "--mhz"     ? &mhz
+                      : o == "--jumps"   ? &jumps
+                                         : nullptr;
       if (!to) std::printf("error: what is %s?\n%s\n", o.c_str(), kUsage), _exit(1);
       *to = std::stoi(v);
     }
@@ -272,12 +301,15 @@ int play(ASurfaceControl* layer, int screen_w, int screen_h, const Options& o) {
   rife* r = nullptr;
   std::vector<AHardwareBuffer*> buffers(12);
   const int level = o.level;
-  if (!o.model.empty()) {
-    const rife_video v = {w, h, 8, 1, 1, 0, 0, 0, 0};
+  const auto open_library = [&] {
+    const rife_video v = {w, h, 8, 1, 1, 0, decoder.width, decoder.height, 0};
     rife_options ro = {};
-    ro.model = o.model.c_str(), ro.network_height = o.network, ro.gpu_megahertz = o.mhz, ro.cache = ".";
+    ro.model = o.model.c_str(), ro.network_height = o.network, ro.gpu_megahertz = o.mhz, ro.realtime = 1, ro.cache = ".";
     r = rife_open(&ro, &v);
-    if (!r) return std::printf("error: %s\n", rife_error()), 1;
+    if (!r) std::printf("error: %s\n", rife_error()), _exit(1);
+  };
+  if (!o.model.empty()) {
+    open_library();
     for (AHardwareBuffer*& b : buffers) {
       const auto across = static_cast<uint32_t>(o.turned ? h : w), down = static_cast<uint32_t>(o.turned ? w : h);
       constexpr uint64_t kUse = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY;
@@ -323,6 +355,20 @@ int play(ASurfaceControl* layer, int screen_w, int screen_h, const Options& o) {
                 static_cast<int>((n + 1) / o.fps), text(work).c_str(), static_cast<double>(std::clock() - cpu) * 1e3 / CLOCKS_PER_SEC / s,
                 text(screen.gaps(r ? 25 : 1500. / o.fps)).c_str(), up - s, up);
     work = Times(), cpu = std::clock(), line = now();
+  }
+  for (int i = 0; r && i < o.jumps; ++i) {
+    const int64_t begin = now();
+    decoder.jump((i * 7 % 10 + 0.5) / 10);  // forwards and back
+    frame = decoder.next(), next = decoder.next();
+    between(0.5F, buffers[i % 2]);
+    std::printf("{\"jump_ms\": %.1f}\n", static_cast<double>(now() - begin) / 1e6);
+    screen.show(buffers[i % 2], nullptr, now());
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  }
+  if (r && o.jumps) {
+    const int64_t begin = now();
+    rife_close(r), open_library(), between(0.5F, buffers[0]);
+    std::printf("{\"opened_again_ms\": %.1f}\n", static_cast<double>(now() - begin) / 1e6);
   }
   std::this_thread::sleep_for(std::chrono::milliseconds(200));
   frame = next = nullptr;

@@ -27,6 +27,12 @@ bench/screen/build.sh build-phone out && cp build-phone/librife_dsp_v81.so model
 adb shell sh /data/local/tmp/screen/show.sh film.mp4 40 24 --model model.gguf --level 3 --mhz 700
 ```
 
+`./buffers model.gguf` on the phone: is a frame in a buffer of the system the one that the library puts into memory, upright and turned.
+
+The list before a release, on the phone's battery: `python bench/check_phone.py build-phone out model.gguf clip.bin film.mp4 film4k.mp4`.
+
+As an ordinary app, to see what a phone allows one (docs/android.md): `bench/app/build.sh build-phone model.gguf clip.bin bench.apk`; how to start it is in that file.
+
 `bench` without arguments lists its options. `phone.sh` and `pc.sh` copy the programs to a phone or a Windows computer, run them there and bring the log back; their settings
 are in `.env.example`.
 
