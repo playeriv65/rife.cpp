@@ -160,7 +160,7 @@ void upload(Vulkan& vk, const Clip& c, Frames& frames) {  // both frames, into t
   }
 }
 
-// Every level at the size of the clip, a line each with the fields of docs/pareto/levels.csv in the repository vfi-bench. The most wanted ones come first
+// Every level at the size of the clip, a line each. The most wanted ones come first
 void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double seconds, int off) {
   const double end = now_ms() + seconds * 1e3, warm = now_ms() + 1500;  // the clock rises under load
   Clock clock(vk);

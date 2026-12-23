@@ -1,7 +1,7 @@
 # Levels: the speeds of a model
 
 A level is the size of the picture that the network sees together with the block after which it stops. Which ones are worth having was measured on 2026-12-22 with the weights of `4.25.lite-exits`, the
-correction of the flow and the B-spline output, on 13 sets of videos (research repository, `network_height_20261222/ladder.txt`). A level is in the list if no other one is as good for less work.
+correction of the flow and the B-spline output, on 13 sets of videos. A level is in the list if no other one is as good for less work.
 
 | frames | levels, fastest first (lines of the network's picture, last block) | only for files |
 |---|---|---|
@@ -12,6 +12,26 @@ correction of the flow and the B-spline output, on 13 sets of videos (research r
 - 4K in playback ends at 1080 lines, block 3: the whole network on the whole picture looks the same within the error of the measurement and moves five times the memory.
 - The level is chosen by time only. Choosing by the motion in the picture gained nothing.
 - The parameter `quality` of the program counts from the best level down: `best`, `high`, `balanced`, `fast`, `fastest`.
+
+## What each part of the engine is worth
+
+The engine does more than the network alone. Every part can be turned off on its own (`rife_options.off` and `output_filter` in `include/rife.h`, `--off` and `--filter` of bench); with all of them
+off it computes what PyTorch does from the same weights. The table says what changes when a part is off, at 1080p. ms: for one new frame / for the two between two source frames, 24 to 60 fps. LPIPS:
+over 115 pairs of X4K1000FPS, Inter4K and UVG, at 480 / 720 lines, block 3; + is worse.
+
+| off | Radeon 780M, 480 lines, block 3 | 780M, 720 lines, block 4 | Quadro RTX 6000, 480 lines, block 3 | Quadro, 720 lines, block 4 | LPIPS |
+|---|---:|---:|---:|---:|---:|
+| nothing: the time itself, ms | 3.2 / 4.2 | 9.2 / 10.6 | 0.71 / 0.84 | 1.76 / 2.01 | |
+| `shared_run` | 0 / +1.34 | 0 / +5.18 | 0 / +0.44 | 0 / +1.14 | +0.1 / -0.2% |
+| `local_correction` | +0.09 / +0.13 | +0.10 / +0.10 | +0.01 / +0.01 | +0.02 / +0.02 | -0.6 / -0.4% |
+| `correction` | -0.24 / -0.04 | -0.78 / -0.43 | -0.07 / -0.07 | -0.08 / -0.09 | +22 / +12% |
+| filter `catmull_rom` | +0.61 / +1.41 | +0.26 / +1.11 | +0.02 / +0.07 | +0.02 / +0.06 | +8.5 / +8.5% |
+| filter `bilinear`, as the original | -0.39 / -0.93 | -0.62 / -1.06 | -0.08 / -0.14 | -0.10 / -0.19 | +38 / +38% |
+| all three parts | -0.23 / +0.89 | -0.66 / +5.14 | -0.07 / +0.31 | -0.08 / +1.14 | +22 / +12% |
+
+- `shared_run`: LPIPS over 1911 other pairs, 1/24 s apart, where the engine finds the motion of 14% too fast and gives every output its own run.
+- `local_correction`: in the clip of the table half of the picture gets the last step. Over the 115 pairs it is 35% (P95 75%); the step then takes 0.10 instead of 0.21 ms on the 780M, and in full motion as long
+  as before.
 
 ## What the engine delivers
 
