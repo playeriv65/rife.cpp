@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:rife_panel/src/desktop/process_rife.dart';
+import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
 
 import '../test/support/memory_player.dart';
@@ -53,8 +54,10 @@ void main() {
   late Directory folder;
   late String clip;
   late PinnedFiles files;
+  late Preferences preferences;
 
-  setUp(() {
+  setUp(() async {
+    preferences = await Preferences.load(MemoryStore());
     folder = Directory.systemTemp.createTempSync('panel');
     clip = p.join(folder.path, 'clip.mp4');
     // three seconds at 24 fps with sound, a key frame every two seconds
@@ -72,7 +75,13 @@ void main() {
   Future<void> open(WidgetTester tester, String program) async {
     tester.platformDispatcher.localesTestValue = const [Locale('zh')];
     await tester.pumpWidget(
-      PanelApp(rife: ProcessRife(program), files: files, player: MemoryPlayer(), area: MemoryVideoArea()),
+      PanelApp(
+        rife: ProcessRife(program),
+        files: files,
+        player: MemoryPlayer(),
+        area: MemoryVideoArea(),
+        preferences: preferences,
+      ),
     );
     await _pumpUntil(tester, find.byIcon(Icons.animation));
     await tester.tap(find.byIcon(Icons.animation));

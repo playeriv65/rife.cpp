@@ -10,7 +10,7 @@ class L10nZh extends L10n {
   L10nZh([String locale = 'zh']) : super(locale);
 
   @override
-  String get interpolate => '补帧';
+  String get interpolate => '提高帧率';
 
   @override
   String get slowMotion => '慢动作';
@@ -72,28 +72,28 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get quality => '质量';
+  String get quality => '画质';
 
   @override
   String get fastest => '最快';
 
   @override
-  String get fast => '快';
+  String get fast => '较快';
 
   @override
   String get balanced => '均衡';
 
   @override
-  String get high => '高';
+  String get high => '高画质';
 
   @override
-  String get best => '最好';
+  String get best => '最高画质';
 
   @override
-  String get medium => '中';
+  String get medium => '中等画质';
 
   @override
-  String get low => '低';
+  String get low => '低画质';
 
   @override
   String get gpu => '显卡';
@@ -216,4 +216,116 @@ class L10nZh extends L10n {
 
   @override
   String get errorDeviceFailed => '显存不足，或显卡驱动停止响应。';
+
+  @override
+  String get smooth => '补帧';
+
+  @override
+  String get openFile => '打开文件';
+
+  @override
+  String get openLink => '打开链接';
+
+  @override
+  String get linkHint => '视频的链接';
+
+  @override
+  String get details => '详情';
+
+  @override
+  String rateChange(String source, String shown) {
+    return '$source → $shown 帧/秒';
+  }
+
+  @override
+  String get perNewFrame => '每个新画面';
+
+  @override
+  String milliseconds(String ms) {
+    return '$ms 毫秒';
+  }
+
+  @override
+  String get motion => '帧率';
+
+  @override
+  String lastMinute(String ms) {
+    return '最近一分钟，低于 $ms 毫秒就不迟到';
+  }
+
+  @override
+  String get lateFrames => '迟到的新画面';
+
+  @override
+  String get leftOutFrames => '没有做的新画面';
+
+  @override
+  String get droppedFrames => '丢掉的画面';
+
+  @override
+  String get preparing => '正在准备…';
+
+  @override
+  String get automatic => '自动';
+
+  @override
+  String get recommended => '推荐';
+
+  @override
+  String loweredTo(String quality) {
+    return '为了跟上，现在用$quality';
+  }
+
+  @override
+  String measuredOn(String gpu) {
+    return '$gpu 做一个新画面的时间';
+  }
+
+  @override
+  String heavy(int percent) {
+    return '补帧占了显卡 $percent% 的时间。换低一档更省电。';
+  }
+
+  @override
+  String get tooSlow => '跟不上';
+
+  @override
+  String suits(String hd, String uhd) {
+    return '适合这台电脑：1080p $hd，4K $uhd';
+  }
+
+  @override
+  String get speedTest => '正在找适合这台电脑的画质';
+
+  @override
+  String get skip => '跳过';
+
+  @override
+  String get notSmooth => '没有补帧';
+
+  @override
+  String get smoothOn => '补帧：开';
+
+  @override
+  String get smoothOff => '补帧：关';
+
+  @override
+  String get playerEnded => '播放器意外退出了。';
+
+  @override
+  String resume(String time) {
+    return '从 $time 继续';
+  }
+
+  @override
+  String get errorPlayerMissing => '播放器 mpv 不在本程序旁边。';
+
+  @override
+  String get errorNoWindow => '这个桌面不能把播放器放进窗口，需要 X11 或 XWayland。';
+
+  @override
+  String get errorUnplayable => '这个文件或链接放不了。';
+
+  @override
+  String get errorUnplayableLink => '这个链接放不了。视频网站的页面需要程序 yt-dlp。';
 }

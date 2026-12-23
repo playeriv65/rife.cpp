@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:rife_panel/src/model/action.dart';
 import 'package:rife_panel/src/model/player_status.dart';
+import 'package:rife_panel/src/model/smoothing.dart';
 import 'package:rife_panel/src/ports/player.dart';
+import 'package:rife_panel/src/ports/store.dart';
 import 'package:rife_panel/src/ports/video_area.dart';
 
 /// A player without a program. The test says what it reports, with [status].
@@ -11,6 +14,11 @@ class MemoryPlayer implements Player {
   final List<KeyEvent> keys = [];
   final List<PointerEvent> pointers = [];
   int starts = 0;
+
+  /// What it was told about new frames, and the texts it was to show.
+  final List<Quality?> smoothed = [];
+  final List<String> said = [];
+  bool paused = false;
 
   /// Why it does not start.
   PlayerException? broken;
@@ -29,6 +37,12 @@ class MemoryPlayer implements Player {
     status!.add(PlayerStatus(address: address, position: start));
   }
 
+  @override
+  Future<void> smooth(Quality? best) async => smoothed.add(best);
+  @override
+  Future<void> say(String text) async => said.add(text);
+  @override
+  Future<void> pause() async => paused = true;
   @override
   Future<void> quit() async => unawaited(status?.close());
 
@@ -55,4 +69,14 @@ class MemoryVideoArea implements VideoArea {
   Future<void> place(Rect? place) async => shownAt = place;
   @override
   Future<void> setFullScreen(bool on) async => fullScreen = on;
+}
+
+class MemoryStore implements Store {
+  Json values;
+  MemoryStore([this.values = const {}]);
+
+  @override
+  Future<Json> read() async => {...values};
+  @override
+  Future<void> write(Json values) async => this.values = values;
 }

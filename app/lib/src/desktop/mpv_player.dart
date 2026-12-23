@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import '../model/action.dart';
 import '../model/player_status.dart';
+import '../model/smoothing.dart';
 import '../model/video_info.dart';
 import '../ports/player.dart';
 import 'mpv_connection.dart';
@@ -46,13 +50,18 @@ class MpvPlayer implements Player {
   static int _starts = 0;
   MpvConnection? _connection;
   MpvInput? _input;
+  late StreamController<PlayerStatus> _reports;
   bool _quitting = false;
+
+  /// The plugin writes here how it does, as long as it works.
+  late File _smoothing;
 
   @override
   Future<Stream<PlayerStatus>> start(int window) async {
     _quitting = false;
     final name = 'rife-panel-$pid-${_starts++}';
     final address = Platform.isWindows ? '\\\\.\\pipe\\$name' : p.join(Directory.systemTemp.path, name);
+    _smoothing = File(p.join(Directory.systemTemp.path, '$name.json'));
     final Process process;
     try {
       process = await Process.start(program, [
@@ -62,6 +71,7 @@ class MpvPlayer implements Player {
         '--idle=yes',
         // With a window from the start mpv ends when ours is gone, also after a crash of this program
         '--force-window=immediate',
+        '--script-opts-append=modernz-language=${PlatformDispatcher.instance.locale.languageCode}',
         '--msg-level=all=warn',
       ]);
     } on ProcessException catch (e) {
@@ -77,7 +87,9 @@ class MpvPlayer implements Player {
     var running = true;
     final ended = process.exitCode.then((code) {
       running = false;
-      if (!Platform.isWindows && File(address).existsSync()) File(address).deleteSync();
+      for (final file in [if (!Platform.isWindows) File(address), _smoothing]) {
+        if (file.existsSync()) file.deleteSync();
+      }
       return PlayerException('ended', 'exit status $code\n${said.join('\n')}');
     });
     final MpvConnection connection;
@@ -89,9 +101,11 @@ class MpvPlayer implements Player {
     _connection = connection;
     _input = MpvInput(connection);
 
-    final status = StreamController<PlayerStatus>();
+    final status = _reports = StreamController<PlayerStatus>();
     final values = <String, Object?>{};
-    void tell() => status.add(_status(values));
+    Smoothing? smoothing;
+    final complaint = StringBuffer(); // of the filter that makes the new frames
+    void tell() => status.add(_status(values, smoothing));
     Future<void> follow() async {
       await for (final event in connection.events) {
         switch (event) {
@@ -100,6 +114,12 @@ class MpvPlayer implements Player {
             tell();
           case {'event': 'end-file', 'reason': 'error'}:
             status.addError(PlayerException('unplayable', event['file_error'] as String? ?? ''));
+          case {'event': 'log-message', 'prefix': 'vapoursynth', 'text': final String text}:
+            complaint.write(text);
+          // The filter could not start, or stopped
+          case {'event': 'log-message', 'prefix': 'user_filter_wrapper' || 'vf'}:
+            status.addError(PlayerException('not_smooth', complaint.toString().trim()));
+            complaint.clear();
         }
       }
       _connection = _input = null;
@@ -114,14 +134,23 @@ class MpvPlayer implements Player {
       if (_connection != connection) return clock.cancel();
       if (values['path'] == null) return;
       for (final name in _frequent) {
-        values[name] = await connection.command(['get_property', name]);
+        values[name] = await connection.property(name);
       }
+      smoothing = await _readSmoothing();
       if (_connection == connection) tell();
     });
     return status.stream;
   }
 
-  static PlayerStatus _status(Map<String, Object?> values) {
+  Future<Smoothing?> _readSmoothing() async {
+    try {
+      return Smoothing.fromJson(jsonDecode(await _smoothing.readAsString()) as Json);
+    } on FileSystemException {
+      return null; // off, or the first new frame is still to come
+    }
+  }
+
+  static PlayerStatus _status(Map<String, Object?> values, Smoothing? smoothing) {
     num number(String name) => values[name] as num? ?? 0;
     return PlayerStatus(
       address: values['path'] as String?,
@@ -137,17 +166,48 @@ class MpvPlayer implements Player {
       fps: number('estimated-vf-fps').toDouble(),
       dropped: number('frame-drop-count').toInt(),
       delayed: number('vo-delayed-frame-count').toInt(),
+      smoothing: smoothing,
     );
   }
 
-  @override
-  Future<void> open(String address, {Duration start = Duration.zero}) async =>
-      _connection?.command(['loadfile', address, 'replace', -1, 'pause=no,start=${start.asSeconds}']);
+  Future<bool> _command(List<Object?> command) async => await _connection?.command(command) ?? false;
 
   @override
-  Future<void> quit() async {
+  Future<void> open(String address, {Duration start = Duration.zero}) =>
+      _command(['loadfile', address, 'replace', -1, 'pause=no,start=${start.asSeconds}']);
+
+  @override
+  Future<void> smooth(Quality? best) async {
+    final taken = await _command([
+      'set_property',
+      'vf',
+      [
+        if (best != null)
+          {
+            'name': 'vapoursynth',
+            'label': 'rife',
+            'params': {
+              'file': '~~/rife.vpy',
+              'user-data': jsonEncode({'Quality': best.name, 'Status': _smoothing.path}),
+            },
+          },
+      ],
+    ]);
+    if (!taken && _connection != null) {
+      _reports.addError(const PlayerException('not_smooth', 'This mpv is built without VapourSynth.'));
+    }
+  }
+
+  @override
+  Future<void> say(String text) => _command(['show-text', text, 2000]);
+
+  @override
+  Future<void> pause() => _command(['set_property', 'pause', true]);
+
+  @override
+  Future<void> quit() {
     _quitting = true;
-    await _connection?.command(['quit']);
+    return _command(['quit']);
   }
 
   @override

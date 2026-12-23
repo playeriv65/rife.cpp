@@ -12,9 +12,11 @@ import '../state/playback.dart';
 import 'compare_page.dart';
 import 'cut_page.dart';
 import 'drop_area.dart';
+import 'labels.dart';
 import 'options_form.dart';
 import 'player/play_page.dart';
 import 'queue_list.dart';
+import 'theme.dart';
 
 enum Tool {
   play(null, Icons.play_circle_outline),
@@ -42,7 +44,7 @@ enum Tool {
 class HomePage extends StatefulWidget {
   final Rife rife;
   final Files files;
-  final Catalog catalog;
+  final Future<Catalog> catalog;
   final JobQueue queue;
   final Playback playback;
   const HomePage({
@@ -59,17 +61,44 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  late final _options = {
-    for (final tool in Tool.values)
-      if (widget.catalog.actions[tool.action] case final action?) tool: Options(action, widget.catalog),
-  };
+  Catalog? _catalog;
+  RifeException? _failure;
+  Map<Tool, Options> _options = const {};
   Tool _tool = Tool.play;
   bool _dragging = false;
   XFile? _cutInput;
   Comparison _comparison = const Comparison();
 
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  /// Everything but the player needs what the program offers.
+  Future<void> _load() async {
+    try {
+      final catalog = await widget.catalog;
+      if (!mounted) return;
+      setState(() {
+        _catalog = catalog;
+        _options = {
+          for (final tool in Tool.values)
+            if (catalog.actions[tool.action] case final action?) tool: Options(action, catalog),
+        };
+      });
+    } on RifeException catch (e) {
+      if (mounted) setState(() => _failure = e);
+    }
+  }
+
+  void _select(Tool tool) {
+    if (tool != Tool.play) widget.playback.pause();
+    setState(() => _tool = tool);
+  }
+
   void _open(List<XFile> files) {
-    if (files.isEmpty) return;
+    if (files.isEmpty || _tool != Tool.play && _catalog == null) return;
     switch (_tool) {
       case Tool.play:
         widget.playback.open(files.first.path);
@@ -107,7 +136,13 @@ class _HomePageState extends State<HomePage> {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    // Around a picture everything is dark
+    data: _tool == Tool.play ? panelTheme(Brightness.dark) : Theme.of(context),
+    child: Builder(builder: (context) => Material(child: _page(context))),
+  );
+
+  Widget _page(BuildContext context) {
     final l10n = L10n.of(context);
     return DropTarget(
       onDragEntered: (_) => setState(() => _dragging = true),
@@ -124,7 +159,7 @@ class _HomePageState extends State<HomePage> {
                     scrollable: true,
                     backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
                     selectedIndex: _tool.index,
-                    onDestinationSelected: (i) => setState(() => _tool = Tool.values[i]),
+                    onDestinationSelected: (i) => _select(Tool.values[i]),
                     destinations: [
                       for (final tool in Tool.values)
                         NavigationRailDestination(icon: Icon(tool.icon), label: Text(tool.label(l10n))),
@@ -134,7 +169,11 @@ class _HomePageState extends State<HomePage> {
           Expanded(
             child: _tool == Tool.play
                 ? PlayPage(playback: widget.playback, highlighted: _dragging, onPick: _pick)
-                : _workshop(l10n),
+                : switch ((_catalog, _failure)) {
+                    (final catalog?, _) => _workshop(l10n, catalog),
+                    (_, final failure?) => Center(child: Text(errorText(l10n, failure))),
+                    _ => const SizedBox.shrink(),
+                  },
           ),
         ],
       ),
@@ -142,7 +181,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   /// The tools that make files, with their queue.
-  Widget _workshop(L10n l10n) => LayoutBuilder(
+  Widget _workshop(L10n l10n, Catalog catalog) => LayoutBuilder(
     builder: (context, constraints) => Column(
       children: [
         Expanded(
@@ -193,7 +232,7 @@ class _HomePageState extends State<HomePage> {
           constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.4),
           child: QueueList(
             queue: widget.queue,
-            catalog: widget.catalog,
+            catalog: catalog,
             onCompare: _compare,
             onShow: (output) => widget.files.show(output.path),
           ),

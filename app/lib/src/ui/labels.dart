@@ -2,7 +2,10 @@
 
 import '../../l10n/generated/app_localizations.dart';
 import '../model/action.dart';
+import '../model/player_status.dart';
+import '../model/smoothing.dart';
 import '../model/video_info.dart';
+import '../ports/player.dart';
 import '../ports/rife.dart';
 import '../state/options.dart';
 
@@ -30,11 +33,7 @@ String valueLabel(L10n l10n, Options options, Param param, Object? value) {
     ('slowdown', _) => l10n.times('$value'),
     ('start_s' || 'end_s', final num time) => timeText(seconds(time), fraction: true),
     ('size_mb', _) => l10n.megabytes('$value'),
-    ('quality', 'fastest') => l10n.fastest,
-    ('quality', 'fast') => l10n.fast,
-    ('quality', 'balanced') => l10n.balanced,
-    ('quality', 'high') => l10n.high,
-    ('quality', 'best') => l10n.best,
+    ('quality', _) when Quality.of(value) != null => qualityLabel(l10n, Quality.of(value)!),
     ('quality', 'medium') => l10n.medium,
     ('quality', 'low') => l10n.low,
     ('sound', 'slow') => l10n.soundSlow,
@@ -43,6 +42,27 @@ String valueLabel(L10n l10n, Options options, Param param, Object? value) {
     _ => '$value',
   };
 }
+
+String qualityLabel(L10n l10n, Quality quality) => switch (quality) {
+  Quality.fastest => l10n.fastest,
+  Quality.fast => l10n.fast,
+  Quality.balanced => l10n.balanced,
+  Quality.high => l10n.high,
+  Quality.best => l10n.best,
+};
+
+/// Frames per second of the video, and what is shown if that is more: `24 → 60 fps`.
+String rateText(L10n l10n, PlayerStatus status) => status.smoothing == null
+    ? l10n.fps(shortNumber(status.sourceFps))
+    : l10n.rateChange(shortNumber(status.sourceFps), shortNumber(status.fps));
+
+/// [asked]: what should be played.
+String playerErrorText(L10n l10n, PlayerException error, String? asked) => switch (error.code) {
+  'program_missing' => l10n.errorPlayerMissing,
+  'no_window' => l10n.errorNoWindow,
+  'unplayable' => asked?.contains('://') ?? false ? l10n.errorUnplayableLink : l10n.errorUnplayable,
+  _ => l10n.playerEnded,
+};
 
 String errorText(L10n l10n, RifeException error) => switch (error.code) {
   'program_missing' => l10n.errorProgramMissing,

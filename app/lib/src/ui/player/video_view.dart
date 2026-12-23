@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../ports/player.dart';
 import '../../ports/video_area.dart';
@@ -9,16 +10,34 @@ import '../../ports/video_area.dart';
 class VideoView extends StatefulWidget {
   final Player player;
   final VideoArea area;
-  const VideoView({super.key, required this.player, required this.area});
+
+  /// Keys that the player does not get.
+  final Map<ShortcutActivator, VoidCallback> shortcuts;
+  const VideoView({super.key, required this.player, required this.area, this.shortcuts = const {}});
 
   @override
   State<VideoView> createState() => _VideoViewState();
 }
 
 class _VideoViewState extends State<VideoView> {
+  final _focus = FocusNode();
   Rect? _placed;
 
-  void _pointer(PointerEvent event) => widget.player.pointer(event, View.of(context).devicePixelRatio);
+  void _pointer(PointerEvent event) {
+    if (event is PointerDownEvent) _focus.requestFocus();
+    widget.player.pointer(event, View.of(context).devicePixelRatio);
+  }
+
+  KeyEventResult _key(FocusNode _, KeyEvent event) {
+    for (final MapEntry(key: keys, value: act) in widget.shortcuts.entries) {
+      if (keys.accepts(event, HardwareKeyboard.instance)) {
+        act();
+        return KeyEventResult.handled;
+      }
+    }
+    widget.player.key(event);
+    return KeyEventResult.handled;
+  }
 
   void _place(Duration _) {
     if (!mounted) return;
@@ -31,16 +50,15 @@ class _VideoViewState extends State<VideoView> {
   @override
   void dispose() {
     widget.area.place(null);
+    _focus.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => Focus(
     autofocus: true,
-    onKeyEvent: (_, event) {
-      widget.player.key(event);
-      return KeyEventResult.handled;
-    },
+    focusNode: _focus,
+    onKeyEvent: _key,
     child: MouseRegion(
       onExit: _pointer,
       child: Listener(

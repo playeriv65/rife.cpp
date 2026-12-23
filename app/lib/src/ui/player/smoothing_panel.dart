@@ -1,0 +1,224 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../../l10n/generated/app_localizations.dart';
+import '../../model/smoothing.dart';
+import '../../state/playback.dart';
+import '../../state/speed_test.dart';
+import '../labels.dart';
+
+/// Beside the picture: how the new frames do, and the choice of their quality.
+class SmoothingPanel extends StatelessWidget {
+  final Playback playback;
+  const SmoothingPanel({super.key, required this.playback});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
+    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final Playback(:status, :speedTest) = playback;
+    final smoothing = status.smoothing;
+    // New frames per second: all that are shown but one in every two of the video, at 24 to 60
+    final busy = smoothing == null || status.fps <= 0
+        ? 0.0
+        : smoothing.meanMs / 1000 * math.max(0, status.fps - status.sourceFps / 2);
+    return Material(
+      color: colorScheme.surfaceContainerLow,
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          _Number(l10n.motion, status.address == null ? '–' : rateText(l10n, status)),
+          const SizedBox(height: 12),
+          _Number(l10n.perNewFrame, smoothing == null ? '–' : l10n.milliseconds(smoothing.meanMs.toStringAsFixed(1))),
+          if (smoothing != null) ...[
+            const SizedBox(height: 20),
+            SizedBox(
+              height: 72,
+              child: CustomPaint(
+                painter: _Times(playback.times, 1000 / status.fps, colorScheme.primary, colorScheme.outlineVariant),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              l10n.lastMinute((1000 / status.fps).toStringAsFixed(1)),
+              style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 16),
+            _Row(l10n.lateFrames, '${shortNumber(100 * smoothing.late, digits: 1)}%'),
+            _Row(l10n.leftOutFrames, '${smoothing.leftOut}'),
+            _Row(l10n.droppedFrames, '${status.dropped}'),
+          ],
+          if (playback.notSmooth case final error?) ...[
+            const SizedBox(height: 16),
+            Text(l10n.notSmooth, style: TextStyle(color: colorScheme.error)),
+            const SizedBox(height: 4),
+            SelectableText(error.message, style: textTheme.bodySmall, maxLines: 6),
+          ],
+          const SizedBox(height: 24),
+          Text(l10n.quality, style: textTheme.titleSmall),
+          const SizedBox(height: 4),
+          _choices(l10n),
+          if (busy > 0.5) ...[
+            const SizedBox(height: 12),
+            Text(l10n.heavy((100 * busy).round().clamp(0, 100)), style: textTheme.bodySmall),
+          ],
+          if (speedTest.gpu case final gpu? when _speeds != null) ...[
+            const SizedBox(height: 12),
+            Text(l10n.measuredOn(gpu), style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Speeds? get _speeds => playback.speedTest.speeds(playback.status.width, playback.status.height);
+
+  Widget _choices(L10n l10n) {
+    final smoothing = playback.status.smoothing;
+    final speeds = _speeds;
+    // A size of video with fewer speeds than names has the best ones
+    final offered = Quality.values.where((quality) => speeds?.containsKey(quality) ?? true);
+    final lowered = smoothing != null && smoothing.quality.index < playback.quality.index;
+    return Column(
+      children: [
+        for (final quality in [null, ...offered])
+          _Choice(
+            label: quality == null ? l10n.automatic : qualityLabel(l10n, quality),
+            note: quality == null
+                ? (playback.recommended == null ? '' : qualityLabel(l10n, playback.recommended!))
+                : speeds == null
+                ? ''
+                : SpeedTest.keepsUp(speeds, quality)
+                ? l10n.milliseconds(speeds[quality]!.gpuMs.toStringAsFixed(1))
+                : l10n.tooSlow,
+            selected: playback.chosen == quality,
+            onTap: () => playback.chosen = quality,
+          ),
+        if (lowered)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(l10n.loweredTo(qualityLabel(l10n, smoothing.quality))),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _Number extends StatelessWidget {
+  final String label;
+  final String value;
+  const _Number(this.label, this.value);
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant)),
+        Text(value, style: textTheme.titleLarge?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+      ],
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  final String label;
+  final String value;
+  const _Row(this.label, this.value);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        ),
+        Text(value, style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()])),
+      ],
+    ),
+  );
+}
+
+class _Choice extends StatelessWidget {
+  final String label;
+  final String note;
+  final bool selected;
+  final VoidCallback onTap;
+  const _Choice({required this.label, required this.note, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(
+            color: selected ? colors.secondaryContainer : null,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            children: [
+              Expanded(child: Text(label)),
+              Text(
+                note,
+                style: TextStyle(color: colors.onSurfaceVariant, fontFeatures: const [FontFeature.tabularFigures()]),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The times per new frame of the last minute, a value per second, below the time that a frame is shown.
+class _Times extends CustomPainter {
+  final List<double> times;
+  final double limit;
+  final Color line;
+  final Color grid;
+  _Times(List<double> times, this.limit, this.line, this.grid) : times = List.of(times);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final top = 1.15 * times.fold(limit, math.max);
+    double y(double ms) => size.height * (1 - ms / top);
+    canvas.drawLine(Offset(0, size.height), Offset(size.width, size.height), Paint()..color = grid);
+    for (var x = 0.0; x < size.width; x += 8) {
+      canvas.drawLine(Offset(x, y(limit)), Offset(x + 4, y(limit)), Paint()..color = grid);
+    }
+    if (times.length < 2) return;
+    final step = size.width / 59;
+    final start = size.width - step * (times.length - 1); // the newest at the right edge
+    final path = Path()..moveTo(start, y(times.first));
+    for (final (i, ms) in times.indexed.skip(1)) {
+      path.lineTo(start + i * step, y(ms));
+    }
+    final below = Path.from(path)
+      ..lineTo(size.width, size.height)
+      ..lineTo(start, size.height)
+      ..close();
+    canvas.drawPath(below, Paint()..color = line.withValues(alpha: 0.18));
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = line
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Times old) => true; // built again once a second, when there is a new value
+}

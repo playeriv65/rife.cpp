@@ -98,7 +98,7 @@ class Panel:
 def panel(request, clips, shot):
     """Plays the first video; ends with everything closed"""
     p = Panel(request.config.getoption('panel'), clips / 'a.mkv')
-    if not eventually(p.fills, 30):
+    if not eventually(lambda: p.fills() and p['time-pos'], 30):
         shot('not_ready')
         pytest.fail(f'{desktop.inside()} {desktop.picture()} {p.shown()} {p["path"]}')
     yield p
@@ -144,10 +144,11 @@ def test_the_mouse_reaches_the_controls(panel, shot):
     assert eventually(lambda: panel['mouse-pos']['hover'])
     where = panel['mouse-pos']
     assert abs(where['x'] - picture.width / 2) <= 1 and abs(where['y'] - picture.height / 2) <= 1
-    point(picture.at(0.5, -30 * desktop.scale()))
+    play = picture.x + 38 * desktop.scale(), picture.at(0, -32 * desktop.scale())[1]
+    point(play)
     eventually(lambda: False, 1)
     shot('controls')
-    click(picture.at(0.5, -30 * desktop.scale()))
+    click(play)
     assert eventually(lambda: panel['pause'])
     volume = panel['volume']
     point(middle)

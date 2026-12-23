@@ -95,7 +95,7 @@ abstract class L10n {
   /// No description provided for @interpolate.
   ///
   /// In en, this message translates to:
-  /// **'Interpolate'**
+  /// **'Raise fps'**
   String get interpolate;
 
   /// No description provided for @slowMotion.
@@ -227,25 +227,25 @@ abstract class L10n {
   /// No description provided for @high.
   ///
   /// In en, this message translates to:
-  /// **'High'**
+  /// **'High quality'**
   String get high;
 
   /// No description provided for @best.
   ///
   /// In en, this message translates to:
-  /// **'Best'**
+  /// **'Best quality'**
   String get best;
 
   /// No description provided for @medium.
   ///
   /// In en, this message translates to:
-  /// **'Medium'**
+  /// **'Medium quality'**
   String get medium;
 
   /// No description provided for @low.
   ///
   /// In en, this message translates to:
-  /// **'Low'**
+  /// **'Low quality'**
   String get low;
 
   /// No description provided for @gpu.
@@ -475,6 +475,198 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'The GPU ran out of memory or its driver stopped.'**
   String get errorDeviceFailed;
+
+  /// No description provided for @smooth.
+  ///
+  /// In en, this message translates to:
+  /// **'Smooth motion'**
+  String get smooth;
+
+  /// No description provided for @openFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Open file'**
+  String get openFile;
+
+  /// No description provided for @openLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Open link'**
+  String get openLink;
+
+  /// No description provided for @linkHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Link to a video'**
+  String get linkHint;
+
+  /// No description provided for @details.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get details;
+
+  /// No description provided for @rateChange.
+  ///
+  /// In en, this message translates to:
+  /// **'{source} → {shown} fps'**
+  String rateChange(String source, String shown);
+
+  /// No description provided for @perNewFrame.
+  ///
+  /// In en, this message translates to:
+  /// **'Per new frame'**
+  String get perNewFrame;
+
+  /// No description provided for @milliseconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{ms} ms'**
+  String milliseconds(String ms);
+
+  /// No description provided for @motion.
+  ///
+  /// In en, this message translates to:
+  /// **'Frame rate'**
+  String get motion;
+
+  /// No description provided for @lastMinute.
+  ///
+  /// In en, this message translates to:
+  /// **'Last minute. In time below {ms} ms'**
+  String lastMinute(String ms);
+
+  /// No description provided for @lateFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'New frames that came late'**
+  String get lateFrames;
+
+  /// No description provided for @leftOutFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'New frames left out'**
+  String get leftOutFrames;
+
+  /// No description provided for @droppedFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'Dropped frames'**
+  String get droppedFrames;
+
+  /// No description provided for @preparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting ready…'**
+  String get preparing;
+
+  /// No description provided for @automatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get automatic;
+
+  /// No description provided for @recommended.
+  ///
+  /// In en, this message translates to:
+  /// **'Recommended'**
+  String get recommended;
+
+  /// No description provided for @loweredTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Now {quality}, to keep up'**
+  String loweredTo(String quality);
+
+  /// No description provided for @measuredOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Time per new frame on {gpu}'**
+  String measuredOn(String gpu);
+
+  /// No description provided for @heavy.
+  ///
+  /// In en, this message translates to:
+  /// **'New frames keep the GPU busy for {percent}% of the time. A lower quality draws less power.'**
+  String heavy(int percent);
+
+  /// No description provided for @tooSlow.
+  ///
+  /// In en, this message translates to:
+  /// **'Too slow'**
+  String get tooSlow;
+
+  /// No description provided for @suits.
+  ///
+  /// In en, this message translates to:
+  /// **'Best for this computer: {hd} at 1080p, {uhd} at 4K'**
+  String suits(String hd, String uhd);
+
+  /// No description provided for @speedTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Finding the best quality for this computer'**
+  String get speedTest;
+
+  /// No description provided for @skip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get skip;
+
+  /// No description provided for @notSmooth.
+  ///
+  /// In en, this message translates to:
+  /// **'No new frames are made'**
+  String get notSmooth;
+
+  /// No description provided for @smoothOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Smooth motion on'**
+  String get smoothOn;
+
+  /// No description provided for @smoothOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Smooth motion off'**
+  String get smoothOff;
+
+  /// No description provided for @playerEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'The player stopped unexpectedly.'**
+  String get playerEnded;
+
+  /// No description provided for @resume.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue from {time}'**
+  String resume(String time);
+
+  /// No description provided for @errorPlayerMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The player mpv is not beside this program.'**
+  String get errorPlayerMissing;
+
+  /// No description provided for @errorNoWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'This desktop cannot show the player in the window. X11 or XWayland is needed.'**
+  String get errorNoWindow;
+
+  /// No description provided for @errorUnplayable.
+  ///
+  /// In en, this message translates to:
+  /// **'This file or link cannot be played.'**
+  String get errorUnplayable;
+
+  /// No description provided for @errorUnplayableLink.
+  ///
+  /// In en, this message translates to:
+  /// **'This link cannot be played. Pages of video sites need the program yt-dlp.'**
+  String get errorUnplayableLink;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

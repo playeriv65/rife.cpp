@@ -10,8 +10,9 @@ import '../ports/video_area.dart';
 import '../state/catalog.dart';
 import '../state/job_queue.dart';
 import '../state/playback.dart';
+import '../state/preferences.dart';
+import '../state/speed_test.dart';
 import 'home_page.dart';
-import 'labels.dart';
 import 'theme.dart';
 
 class PanelApp extends StatefulWidget {
@@ -19,6 +20,7 @@ class PanelApp extends StatefulWidget {
   final Files files;
   final Player player;
   final VideoArea area;
+  final Preferences preferences;
 
   /// A video to play at once.
   final String? video;
@@ -28,6 +30,7 @@ class PanelApp extends StatefulWidget {
     required this.files,
     required this.player,
     required this.area,
+    required this.preferences,
     this.video,
   });
 
@@ -38,7 +41,8 @@ class PanelApp extends StatefulWidget {
 class _PanelAppState extends State<PanelApp> {
   late final _catalog = Catalog.load(widget.rife);
   late final _queue = JobQueue(widget.rife);
-  late final _playback = Playback(widget.player, widget.area);
+  late final _speedTest = SpeedTest(widget.rife, widget.preferences);
+  late final _playback = Playback(widget.player, widget.area, widget.preferences, _speedTest);
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -58,6 +62,7 @@ class _PanelAppState extends State<PanelApp> {
     _lifecycle.dispose();
     _queue.dispose();
     _playback.dispose();
+    _speedTest.dispose();
     super.dispose();
   }
 
@@ -70,20 +75,7 @@ class _PanelAppState extends State<PanelApp> {
     localizationsDelegates: L10n.localizationsDelegates,
     supportedLocales: L10n.supportedLocales,
     home: Scaffold(
-      body: FutureBuilder(
-        future: _catalog,
-        builder: (context, snapshot) => switch (snapshot) {
-          AsyncSnapshot(:final data?) => HomePage(
-            rife: widget.rife,
-            files: widget.files,
-            catalog: data,
-            queue: _queue,
-            playback: _playback,
-          ),
-          AsyncSnapshot(error: final RifeException error) => Center(child: Text(errorText(L10n.of(context), error))),
-          _ => const SizedBox.shrink(),
-        },
-      ),
+      body: HomePage(rife: widget.rife, files: widget.files, catalog: _catalog, queue: _queue, playback: _playback),
     ),
   );
 }

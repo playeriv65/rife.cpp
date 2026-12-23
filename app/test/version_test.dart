@@ -4,11 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('the panel has the version of the program', () {
-    String version(String file, String pattern) =>
-        RegExp(pattern, multiLine: true).firstMatch(File(file).readAsStringSync())![1]!;
+    Iterable<String> found(String file, String pattern) =>
+        RegExp(pattern, multiLine: true).allMatches(File(file).readAsStringSync()).map((match) => match[1]!);
     expect(
-      version('pubspec.yaml', r'^version: ([\d.]+)'),
-      version('../CMakeLists.txt', r'^project\(rife VERSION ([\d.]+)'),
+      found('pubspec.yaml', r'^version: ([\d.]+)').single,
+      found('../include/rife.h', r'^#define RIFE_VERSION_[A-Z]+ (\d+)$').join('.'),
     );
   });
 }

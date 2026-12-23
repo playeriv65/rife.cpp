@@ -1,3 +1,5 @@
+import 'smoothing.dart';
+
 /// What a player says about itself.
 class PlayerStatus {
   /// File or link that is open.
@@ -21,6 +23,11 @@ class PlayerStatus {
   final int dropped;
   final int delayed;
 
+  /// While new frames are made.
+  final Smoothing? smoothing;
+
+  bool get playing => address != null && !paused && !ended;
+
   const PlayerStatus({
     this.address,
     this.title = '',
@@ -35,5 +42,6 @@ class PlayerStatus {
     this.fps = 0,
     this.dropped = 0,
     this.delayed = 0,
+    this.smoothing,
   });
 }

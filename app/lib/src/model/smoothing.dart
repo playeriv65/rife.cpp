@@ -1,0 +1,64 @@
+import 'action.dart';
+
+/// How much of the network makes the new frames, by the names of the program and the plugin, the fastest first.
+enum Quality {
+  fastest,
+  fast,
+  balanced,
+  high,
+  best;
+
+  static Quality? of(Object? name) => values.asNameMap()[name];
+}
+
+/// What the speed test found about a quality, in milliseconds per new frame.
+class Speed {
+  /// How long the GPU works on it, on average; what [Smoothing.meanMs] is while a video plays.
+  final double gpuMs;
+
+  /// With everything around the GPU, for 19 of 20 frames.
+  final double p95Ms;
+  const Speed({required this.gpuMs, required this.p95Ms});
+
+  Speed.fromJson(Json json)
+    : this(gpuMs: (json['gpu_mean_ms']! as num).toDouble(), p95Ms: (json['p95_ms']! as num).toDouble());
+
+  Json toJson() => {'gpu_mean_ms': gpuMs, 'p95_ms': p95Ms};
+}
+
+/// What making new frames has cost in the last seconds.
+class Smoothing {
+  /// In use now: at most the chosen one, a faster one where that is too slow.
+  final Quality quality;
+
+  /// Per new frame.
+  final double meanMs;
+  final double p95Ms;
+
+  /// Share of new frames that took longer than a frame is shown.
+  final double late;
+
+  /// New frames that were not made, because even the fastest quality was too slow.
+  final int leftOut;
+
+  const Smoothing({required this.quality, required this.meanMs, required this.p95Ms, this.late = 0, this.leftOut = 0});
+
+  /// From the file that the plugin writes; null for anything else.
+  static Smoothing? fromJson(Json json) => switch (json) {
+    {
+      'quality': final String quality,
+      'mean_ms': final num mean,
+      'p95_ms': final num p95,
+      'late': final num late,
+      'left_out': final int leftOut,
+    } =>
+      Smoothing(
+        quality: Quality.values.byName(quality),
+        meanMs: mean.toDouble(),
+        p95Ms: p95.toDouble(),
+        late: late.toDouble(),
+        leftOut: leftOut,
+      ),
+    _ => null,
+  };
+}

@@ -1,0 +1,142 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../model/action.dart';
+import '../model/smoothing.dart';
+import '../ports/rife.dart';
+import 'preferences.dart';
+
+/// For every quality that a size of video has.
+typedef Speeds = Map<Quality, Speed>;
+
+/// Finds out once per computer how fast it makes new frames, and which quality suits it. The results count for one GPU with its
+/// driver, one model and one version of the program; when any of them changes the test runs again.
+class SpeedTest extends ChangeNotifier {
+  final Rife _rife;
+  final Preferences _preferences;
+  SpeedTest(this._rife, this._preferences) {
+    _known = _identify();
+  }
+
+  /// Done when it is clear which results are those of this computer.
+  late final Future<void> _known;
+
+  /// The sizes that are tested, by their number of lines. A video uses the results of the next larger one.
+  static const _sizes = {1080: 1920, 2160: 3840};
+
+  /// The test plays film at 60 frames per second: every second of its 24 frames is shown, the other 48 are new.
+  static const _msPerNewFrame = 1000 / 48;
+
+  /// Of the time; the rest is for the player, other programs and a GPU that gets warm.
+  static const _share = 0.6;
+
+  String? _key;
+  String? _gpu;
+
+  /// The name of the tested GPU.
+  String? get gpu => _gpu;
+  Completer<void>? _abort;
+  double? _progress;
+
+  /// 0 to 1 while the test runs.
+  double? get progress => _progress;
+
+  Json get _results => (_preferences['speed'] as Json?)?[_key] as Json? ?? {};
+
+  /// Whether nothing is left to test, nothing can be tested on this computer, or the user does not want to wait.
+  bool get done => _over || _sizes.keys.every((lines) => _results.containsKey('$lines'));
+  bool _over = false;
+
+  /// The times for a video of this size, or null before the test.
+  Speeds? speeds(int width, int height) {
+    final lines = _sizes.keys.firstWhere((l) => width * height <= l * _sizes[l]!, orElse: () => _sizes.keys.last);
+    final times = _results['$lines'] as Json?;
+    if (times == null) return null;
+    return {
+      for (final MapEntry(:key, :value) in times.entries) Quality.values.byName(key): Speed.fromJson(value! as Json),
+    };
+  }
+
+  /// The best quality that leaves the GPU enough rest, or null before the test.
+  Quality? recommended(int width, int height) {
+    final speeds = this.speeds(width, height);
+    if (speeds == null) return null;
+    final fits = speeds.keys.where((quality) => speeds[quality]!.p95Ms <= _share * _msPerNewFrame);
+    return Quality.values.lastWhere(fits.contains, orElse: () => Quality.values.firstWhere(speeds.containsKey));
+  }
+
+  /// Whether new frames of this quality are ready in time. They are if those of a better one are, whatever disturbed the
+  /// test.
+  static bool keepsUp(Speeds speeds, Quality quality) =>
+      speeds.keys.any((better) => better.index >= quality.index && speeds[better]!.p95Ms <= _msPerNewFrame);
+
+  /// Runs what is left of the test.
+  Future<void> run() async {
+    await _known;
+    if (_abort != null || done) return;
+    final abort = _abort = Completer();
+    _show(0);
+    try {
+      final missing = [..._sizes.keys.where((lines) => !_results.containsKey('$lines'))];
+      for (final (i, lines) in missing.indexed) {
+        if (abort.isCompleted) break;
+        final result = await _rife.run(
+          'device.benchmark',
+          {'width': _sizes[lines]!, 'height': lines, 'seconds': 3},
+          onProgress: (progress) => _show((i + progress.fraction) / missing.length),
+          abort: abort.future,
+        );
+        _preferences['speed'] = {
+          ...?_preferences['speed'] as Json?,
+          _key!: {
+            ..._results,
+            '$lines': {
+              for (final item in (result['items']! as List).cast<Json>())
+                item['quality']! as String: Speed.fromJson(item).toJson(),
+            },
+          },
+        };
+      }
+    } on RifeException catch (e) {
+      _over |= e.code != 'cancelled';
+    }
+    _abort = null;
+    _show(null);
+  }
+
+  /// Stops the test; the sizes that are finished stay known, and [run] goes on with the others.
+  void stop() {
+    if (_abort case final abort? when !abort.isCompleted) abort.complete();
+  }
+
+  /// Stops it until the next start of the program.
+  void skip() {
+    _over = true;
+    stop();
+  }
+
+  void _show(double? progress) {
+    _progress = progress;
+    notifyListeners();
+  }
+
+  Future<void> _identify() async {
+    try {
+      final program = await _rife.run('actions', const {});
+      final test = [for (final action in program['actions']! as List) RifeAction.fromJson(action as Json)]
+          .firstWhere((action) => action.id == 'device.benchmark');
+      Future<Json> chosen(String parameter) async {
+        final items = ((await _rife.run('$parameter.list', const {}))['items']! as List).cast<Json>();
+        return items.firstWhere((item) => item['id'] == test[parameter]!.defaultValue);
+      }
+
+      final gpu = await chosen('device'), model = await chosen('model');
+      _gpu = gpu['name'] as String?;
+      _key = [gpu['uuid'], gpu['driver'], model['id'], model['date'], program['version']].join(' ');
+    } on RifeException {
+      _over = true; // the same will be said about the first video that should get new frames
+    }
+    notifyListeners();
+  }
+}

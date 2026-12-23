@@ -79,7 +79,7 @@ class MpvConnection {
   Future<void> _last = Future.value();
   MpvConnection._(this._commands, this._events);
 
-  /// Connects as soon as mpv listens at [address], and is told about changes of [observed] properties.
+  /// Connects as soon as mpv listens at [address], and is told about errors and changes of [observed] properties.
   static Future<MpvConnection> open(String address, List<String> observed, {required bool Function() running}) async {
     Future<_Lines> connect() async {
       while (true) {
@@ -94,6 +94,9 @@ class MpvConnection {
 
     final connection = MpvConnection._(await connect(), await connect());
     await connection.command(['disable_event', 'all']);
+    await connection._events.send({
+      'command': ['request_log_messages', 'error'],
+    });
     for (final (i, name) in observed.indexed) {
       await connection._events.send({
         'command': ['observe_property', i + 1, name],
@@ -109,22 +112,23 @@ class MpvConnection {
     }
   }
 
-  /// Sends a command after all earlier ones were answered, and returns its data; null as well if mpv refused it or is gone.
-  Future<Object?> command(List<Object?> command) {
+  /// Sends a command when all earlier ones are answered; false if mpv refused it or is gone.
+  Future<bool> command(List<Object?> command) async => (await _ask(command))?['error'] == 'success';
+
+  /// The value of a property; null while it has none.
+  Future<Object?> property(String name) async => (await _ask(['get_property', name]))?['data'];
+
+  Future<Json?> _ask(List<Object?> command) {
     final answer = _last.then((_) => _send(command));
     _last = answer.then((_) {});
     return answer;
   }
 
-  Future<Object?> _send(List<Object?> command) async {
+  Future<Json?> _send(List<Object?> command) async {
     try {
       await _commands.send({'command': command});
       for (var message = await _commands.next(); message != null; message = await _commands.next()) {
-        if (message case {'error': final String error}) {
-          // What a property may well be is unavailable; anything else that mpv refuses is a mistake of ours
-          assert(error == 'success' || command.first == 'get_property', '$command: $error');
-          return message['data'];
-        }
+        if (message.containsKey('error')) return message;
       }
     } on IOException {
       // mpv is gone, which the end of [events] tells

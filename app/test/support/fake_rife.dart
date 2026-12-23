@@ -65,6 +65,13 @@ Future<Map<String, Object?>> _run(String id, Map<String, String> values) async {
   if (values.keys.toSet().difference(known) case Set(isEmpty: false, :final first)) {
     throw Failure('bad_argument', 'unknown parameter $first');
   }
+  if (id == 'device.benchmark') {
+    for (var i = 0; i <= 10; i++) {
+      if (_options.contains('--progress')) stderr.writeln(jsonEncode({'progress': i / 10}));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    return {'items': contract.speeds(int.parse(values['height'] ?? '1080'))};
+  }
   final input = values['input'] ?? (throw const Failure('bad_argument', 'input is missing'));
   final name = p.basenameWithoutExtension(input);
   if (name.startsWith('fail-')) throw Failure(name.substring(5), 'as the name of the input asks');
