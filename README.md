@@ -25,7 +25,8 @@ All bars are RIFE 4.25 lite on the same laptop. The models for ncnn and ONNX Run
 Open a video and it plays with 60 frames per second; nothing to set up. The first start measures the GPU and recommends a level. The picture is that of [mpv](https://mpv.io), so it plays what mpv plays. Further pages
 raise the frame rate of files, make slow motion, compress, cut and compare.
 
-The key C splits the picture: new frames on the left, the film as it is on the right. A short demo to try it on comes along.
+The key C splits the picture: new frames on the left, the film as it is on the right. A short demo to try it on comes along; there the right half can also be optical flow (DIS) or
+motion compensation as in TV chips (MEMC, built from published papers), both computed before.
 
 For Windows as a folder without installation or as an installer, for Linux with the mpv of the system:
 [docs/windows.md](docs/windows.md), [code signing policy](docs/code_signing.md).

@@ -1,5 +1,16 @@
 import 'dart:math' as math;
 
+/// A filter graph of FFmpeg that lays the video [file], which is half as wide, over the right half of the picture.
+/// `nearest`: the times of both come from different clocks and differ by less than a millisecond.
+String halfFrom(String file) {
+  String escaped(String text, String special) => text.replaceAllMapped(RegExp('[$special]'), (m) => '\\${m[0]}');
+  final name = escaped(
+    escaped(file.replaceAll('\\', '/'), r"\\':"),
+    r"\\'\[\],;",
+  ); // for the filter, then for the graph
+  return '[in]null[film];movie=$name[half];[film][half]overlay=x=W/2:format=yuv420p10:ts_sync_mode=nearest[out]';
+}
+
 /// The line between the halves of a picture that compares, and what they show, as a drawing for mpv's command `osd-overlay`
 /// (the format of ASS subtitles). It lies over the picture of the video, so it is as bright as subtitles are, also in HDR.
 /// [space] is mpv's property `osd-dimensions`; null without a picture.

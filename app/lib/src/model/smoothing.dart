@@ -17,6 +17,15 @@ enum Quality {
 enum RightHalf {
   /// The last frame of the film, as a player without new frames has it.
   film,
+
+  /// New frames by other methods, which take a CPU longer than the film lasts: computed before, for the demo alone.
+  /// Optical flow of OpenCV
+  dis,
+
+  /// Motion compensation in blocks, as papers and patents about TV chips describe it
+  memc;
+
+  bool get prepared => this != film;
 }
 
 /// What the speed test found about a quality, in milliseconds per new frame.

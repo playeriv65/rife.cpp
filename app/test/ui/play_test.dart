@@ -18,6 +18,7 @@ import '../support/roboto.dart';
 const _film = '/v/a.mkv';
 
 PlayerStatus _playing({
+  String address = _film,
   int height = 1080,
   bool fullScreen = false,
   bool paused = false,
@@ -28,7 +29,7 @@ PlayerStatus _playing({
   bool enough = false,
   double? shown,
 }) => PlayerStatus(
-  address: _film,
+  address: address,
   title: 'a film',
   screen: screen,
   width: height * 16 ~/ 9,
@@ -189,6 +190,22 @@ void main() {
     await report(tester, _playing(fullScreen: true));
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
     expect(player.said.last, 'New frames on the left, original on the right');
+  });
+
+  testWidgets('the demo is also compared with other methods, and no other video', (tester) async {
+    await open(tester, demo: _film);
+    await tap(tester, find.text('Play the demo'));
+    await report(tester, _playing());
+    await tap(tester, find.text('MEMC'));
+    expect(player.compared, [RightHalf.film, RightHalf.memc]);
+    expect(player.smoothed.last?.fps, 60); // as the others were made
+    for (final next in [null, RightHalf.film, RightHalf.dis, RightHalf.memc]) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      expect(player.compared.last, next);
+    }
+    await report(tester, _playing(address: '/v/b.mkv'));
+    expect(player.compared.last, RightHalf.film);
+    expect(find.text('MEMC'), findsNothing);
   });
 
   testWidgets('says what it is made of, and whose film the demo is', (tester) async {

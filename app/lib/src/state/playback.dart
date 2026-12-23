@@ -92,6 +92,10 @@ class Playback extends ChangeNotifier {
     _changed();
   }
 
+  /// What [right] can be: methods that were computed before are there for the demo only.
+  List<RightHalf> get halves => _playsDemo ? RightHalf.values : const [RightHalf.film];
+  bool get _playsDemo => demo != null && _status.address == demo;
+
   /// The quality that the user chose; null: the recommended one.
   Quality? get chosen => Quality.of(_preferences['quality']);
   set chosen(Quality? quality) {
@@ -172,6 +176,7 @@ class Playback extends ChangeNotifier {
           _limit = QualityLimit();
           times.clear();
         }
+        if (status.address != demo && (_right?.prepared ?? false)) _right = RightHalf.film;
         final second = status.position != _status.position;
         final before = status.address == _status.address ? _status.smoothing : null;
         _silent = status.smoothing != null ? 0 : _silent + (second ? 1 : 0);
@@ -258,7 +263,8 @@ class Playback extends ChangeNotifier {
     // The size of the video decides about the quality, so it is known first
     final wants = smooth && speedTest.wrong == null && _notSmooth == null && _status.width > 0;
     final rate = _limit.exhausted && _status.suits(48) ? 48 : fps;
-    final wanted = wants ? (_status.screen, rate == 60 ? null : rate) : null;
+    // The other methods made 60 of the demo
+    final wanted = wants ? (_status.screen, _playsDemo ? 60 : (rate == 60 ? null : rate)) : null;
     if (wanted == _told) return;
     _told = wanted;
     wanted == null ? player.unsmooth() : player.smooth(wanted.$1, fps: wanted.$2);

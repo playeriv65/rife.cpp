@@ -213,8 +213,16 @@ def compares(program, shot, name, seconds):
             shot(f'{name}_{size}')
             keys.tap('f')
             eventually(lambda: False, 2)
+        for method in ('dis', 'memc'):
+            keys.tap('c')
+            assert eventually(lambda file=f'/{method}.mp4': file in str(p['vf'])), p['vf']
+            p.command('seek', 5, 'absolute+exact')
+            eventually(lambda: False, 3)
+            assert p.halves(shot)
+            shot(f'{name}_{method}')
+        assert p['vf-metadata/rife']['compare'] == 'no'
         keys.tap('c')
-        assert eventually(lambda: p['vf-metadata/rife']['compare'] == 'no')
+        assert eventually(lambda: len(p['vf']) == 1), p['vf']
     finally:
         p.stop()
 

@@ -739,6 +739,18 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'The demo is an excerpt of Tears of Steel, cropped, smaller and without sound.'**
   String get aboutDemo;
+
+  /// No description provided for @memc.
+  ///
+  /// In en, this message translates to:
+  /// **'MEMC (built from published papers)'**
+  String get memc;
+
+  /// No description provided for @computedBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'DIS and MEMC were computed before, for the demo only'**
+  String get computedBefore;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

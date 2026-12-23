@@ -366,4 +366,10 @@ class L10nZh extends L10n {
 
   @override
   String get aboutDemo => '演示片段选自 Tears of Steel，有剪裁、缩小，没有声音。';
+
+  @override
+  String get memc => 'MEMC（按公开论文实现）';
+
+  @override
+  String get computedBefore => 'DIS 和 MEMC 事先算好，只有演示能选';
 }

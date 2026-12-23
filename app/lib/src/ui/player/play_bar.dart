@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../state/playback.dart';
+import '../../model/player_status.dart';
+import '../../model/smoothing.dart';
 import '../labels.dart';
 import 'link_field.dart';
 
@@ -73,12 +75,31 @@ class _PlayBarState extends State<PlayBar> {
                           Expanded(
                             child: DefaultTextStyle.merge(
                               style: TextStyle(color: colors.onSurfaceVariant),
-                              child: Text(motionText(l10n, _playback), overflow: TextOverflow.ellipsis),
+                              child: Text(
+                                _playback.motion == Motion.smooth && (_playback.right?.prepared ?? false)
+                                    ? l10n.computedBefore
+                                    : motionText(l10n, _playback),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ),
+                    if (_playback.right case final right? when _playback.halves.length > 1)
+                      SegmentedButton(
+                        showSelectedIcon: false,
+                        style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                        segments: [
+                          for (final half in _playback.halves)
+                            ButtonSegment(
+                              value: half,
+                              label: Text(half == RightHalf.film ? l10n.filmAsItIs : half.name.toUpperCase()),
+                            ),
+                        ],
+                        selected: {right},
+                        onSelectionChanged: (chosen) => _playback.right = chosen.single,
+                      ),
                     _button(
                       wide,
                       Icons.vertical_split,

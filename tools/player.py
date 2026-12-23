@@ -26,6 +26,11 @@ DEMO = """demo/tears-of-steel.mp4, 17 seconds of the film Tears of Steel
     (CC) Blender Foundation | mango.blender.org
     Creative Commons Attribution 3.0: https://creativecommons.org/licenses/by/3.0/
     Changed: an excerpt, cut at the sides, half as large as the original in 4K, encoded again, without sound
+
+demo/methods, the right half of it with new frames by other methods, computed before
+    dis.mp4: optical flow DIS of OpenCV (preset medium) in both directions, blended where both agree
+    memc.mp4: motion compensation in blocks as papers and patents about TV chips describe it, written from them for rife.cpp; no product of a TV maker
+    Both got the same frames, the same times and the same cuts as rife.cpp gets. They are under the license of the film.
 """
 
 

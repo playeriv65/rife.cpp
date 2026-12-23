@@ -40,6 +40,12 @@ class Folders {
     );
   }
 
+  /// A short film that shows what new frames do.
+  String get demo => p.join(program, 'demo', 'tears-of-steel.mp4');
+
+  /// The right half of the demo as another method makes it, with 60 frames per second.
+  String demoBy(String method) => p.join(program, 'demo', 'methods', '$method.mp4');
+
   /// The program [name] in a [folder] beside this one, which stays the only one that a person sees.
   String tool(String name, String folder) => p.join(program, folder, Platform.isWindows ? '$name.exe' : name);
 }

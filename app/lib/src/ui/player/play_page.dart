@@ -45,10 +45,24 @@ class _PlayPageState extends State<PlayPage> {
     if (_playback.status.fullScreen) _playback.player.say(_playback.smooth ? l10n.smoothOn : l10n.smoothOff);
   }
 
-  void _compare() {
+  void _compare() => _showRight(_playback.right == null ? RightHalf.film : null);
+
+  /// The key goes through all that there is to compare with, as full screen has no buttons for it.
+  void _compareNext() {
+    final halves = [null, ..._playback.halves];
+    _showRight(halves[(halves.indexOf(_playback.right) + 1) % halves.length]);
+  }
+
+  void _showRight(RightHalf? right) {
     final l10n = L10n.of(context);
-    _playback.right = _playback.right == null ? RightHalf.film : null;
-    if (_playback.status.fullScreen) _playback.player.say(_playback.right == null ? l10n.halvesOff : l10n.halvesOn);
+    _playback.right = right;
+    // The names of the others are on the picture
+    final text = switch (right) {
+      null => l10n.halvesOff,
+      RightHalf.film => l10n.halvesOn,
+      _ => null,
+    };
+    if (_playback.status.fullScreen && text != null) _playback.player.say(text);
   }
 
   Widget _picture() {
@@ -58,7 +72,7 @@ class _PlayPageState extends State<PlayPage> {
       window: _playback.window,
       shortcuts: {
         const SingleActivator(LogicalKeyboardKey.tab): _switch,
-        const SingleActivator(LogicalKeyboardKey.keyC): _compare,
+        const SingleActivator(LogicalKeyboardKey.keyC): _compareNext,
       },
     );
   }

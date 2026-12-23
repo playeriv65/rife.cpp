@@ -31,6 +31,11 @@ void main() {
     expect(line({'w': 0, 'h': 0}), isNull);
   });
 
+  test('the file of the right half may lie anywhere', () {
+    final file = RegExp('movie=(.*?)\\[half').firstMatch(halfFrom(r"C:\it's [a], b\dis.mp4"))![1];
+    expect(file, r"C\\:/it\\\'s \[a\]\, b/dis.mp4");
+  });
+
   test('the names stand on both sides of it', () {
     final drawing = halvesDrawing({'w': 1920, 'h': 1080, 'ml': 0, 'mr': 0, 'mt': 0, 'mb': 0}, '补帧', '原片')!.drawing;
     expect(drawing, matches(r'\\an9\\pos\(9[0-5]\d,.*补帧\n'));

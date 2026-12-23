@@ -366,4 +366,10 @@ class L10nEn extends L10n {
 
   @override
   String get aboutDemo => 'The demo is an excerpt of Tears of Steel, cropped, smaller and without sound.';
+
+  @override
+  String get memc => 'MEMC (built from published papers)';
+
+  @override
+  String get computedBefore => 'DIS and MEMC were computed before, for the demo only';
 }

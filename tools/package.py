@@ -22,7 +22,12 @@ ROOT = Path(__file__).resolve().parents[1]
 PAPERS = ['README.md', 'LICENSE', 'NOTICE']
 OURS = ['RIFE-Kit.exe', 'rife.exe', 'rifecpp.dll', 'rife.dll']
 DEFAULT_MODEL = 'rife-4.25.lite-exits.gguf'
-DEMO, DEMO_SHA256 = 'tears-of-steel.mp4', 'fe6eed2eb85936b752279ec8c5b5a6c20ce5e2868f77b5ae40f3ec3260210f1b'
+# The demo and its right half by other methods: the name in the release with the models and in the folder `demo`, SHA-256
+DEMO = [
+    ('tears-of-steel.mp4', 'tears-of-steel.mp4', 'fe6eed2eb85936b752279ec8c5b5a6c20ce5e2868f77b5ae40f3ec3260210f1b'),
+    ('tears-of-steel-dis.mp4', 'methods/dis.mp4', '1d58244984454aadf631ca20e20d8c7c573133d15c55d4b8dede37258f15640d'),
+    ('tears-of-steel-memc.mp4', 'methods/memc.mp4', '2b3eb032191977476be629bb27813eb6af09db5c9ee4766134a1e826e0e5832f'),
+]
 
 
 def pack(folder, out):
@@ -40,11 +45,12 @@ def pack(folder, out):
 
 
 def add_demo(program, assets):
-    clip = (assets / DEMO).read_bytes()
-    if (found := hashlib.sha256(clip).hexdigest()) != DEMO_SHA256:
-        raise SystemExit(f'{DEMO} is another file: {found}')
-    (program / 'demo').mkdir()
-    (program / 'demo' / DEMO).write_bytes(clip)
+    (program / 'demo/methods').mkdir(parents=True)
+    for asset, name, checksum in DEMO:
+        clip = (assets / asset).read_bytes()
+        if (found := hashlib.sha256(clip).hexdigest()) != checksum:
+            raise SystemExit(f'{asset} is another file: {found}')
+        (program / 'demo' / name).write_bytes(clip)
     (program / 'demo/LICENSE.txt').write_text(player.DEMO, encoding='utf-8', newline='\r\n')
 
 

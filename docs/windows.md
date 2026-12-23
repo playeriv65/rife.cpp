@@ -17,7 +17,7 @@ Without questions: `setup.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=<folder> /TASKS
 | `RIFE-Kit.exe`, `data`, DLLs | the panel (Flutter) |
 | `tools` | `rife`, ffmpeg, models |
 | `player` | our mpv (`players/mpv`) with its settings, and `rife.dll`, which it loads |
-| `demo` | the film behind "Play the demo", with its license |
+| `demo` | the film behind "Play the demo" with its license; in `methods` its right half as DIS and MEMC make it, computed before |
 | `licenses` | what is in the package, with versions and licenses |
 
 There is no batch file: the panel sets the folders for the programs that it starts, and starts them without a console window. `app/window_test/test_package.py`

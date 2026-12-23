@@ -103,7 +103,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: parts
-      - run: gh release download "$MODELS" --pattern 'rife-4.25.lite-exits.gguf' --pattern 'tears-of-steel.mp4' --dir models
+      - run: gh release download "$MODELS" --pattern 'rife-4.25.lite-exits.gguf' --pattern 'tears-of-steel*.mp4' --dir models
       - run: python3 tools/package.py build parts models work
       - run: python3 tools/package.py take work unsigned
       - run: |
