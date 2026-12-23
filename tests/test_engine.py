@@ -2,6 +2,7 @@
 of the step that GPUs have is tested without one. A real GPU: RIFE_GPU=<UUID as nvidia-smi shows it>."""
 
 import os
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import check
@@ -12,7 +13,7 @@ import torch
 from conftest import ABOUT, GPU, LAVAPIPE, built, random_state
 from convert import checked, layers, write
 from reference import ALL_PARTS, CORRECTION, LOCAL_CORRECTION, SHARED_RUN, Reference
-from rife.library import Library, Video, frame
+from rife.library import Error, Library, Video, frame
 
 pytestmark = pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU")
 
@@ -185,6 +186,31 @@ def test_outputs_share_a_run(opened):
         after = [show(*call) for call in calls]
         for call, made in reversed(list(zip(calls, after, strict=True))):
             np.testing.assert_array_equal(show(*call), made)
+
+
+@one_step
+def test_a_gap_changes_only_the_time(opened):
+    frames = pictures(5, 128, 256)
+    calls = [(i, t) for i in range(4) for t in (0.4, 0.8)]
+    with opened(Video(256, 128, 8, 0, 0, 1)) as network, ThreadPoolExecutor(3) as threads:
+        show = lambda i, t: np.stack(network.interpolate(rgb(frames[i], i), rgb(frames[i + 1], i + 1), t))
+        alone = [show(*call) for call in calls]
+        for gaps in ((0.4,), (0.2, 0, 1)):  # the same one all the time, and changed while three calls are under way
+            made = []
+            for n, call in enumerate(calls * 3):
+                network.set_gap(gaps[n % len(gaps)])
+                made.append(threads.submit(show, *call))
+            for n, m in enumerate(made):
+                np.testing.assert_array_equal(m.result(), alone[n % len(calls)])
+        network.set_gap(5)
+        show(0, 0.4)  # from now on every launch has a time
+        begin, busy = time.monotonic(), 0
+        for call in calls:
+            show(*call)
+            busy += network.milliseconds
+        assert (time.monotonic() - begin) * 1e3 > 4 * busy
+        with pytest.raises(Error, match='gap'):
+            network.set_gap(-1)
 
 
 @one_step

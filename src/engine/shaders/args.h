@@ -105,6 +105,7 @@ struct OutputArgs {
   float2 inv;              // 1 / size of the planes
   float2 size;             // of the frame
   int h, w, pitch;         // of the planes; words per row
+  int y0;                  // first row of this launch
   float gain, codes;       // sample * gain is 1 for the largest code, which is `codes`: 255, 1023, ...
 };
 struct SystemFrameArgs {

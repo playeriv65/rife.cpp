@@ -616,13 +616,15 @@ void Network::correct(Program& p, int last, int slot0, int slot1) {
   }
 }
 
-// The planes of the output frame, those of the same size in one launch
+// The planes of the output frame, those of the same size in one launch. Those of another size take turns with them, kRows of the frame at a time: flow and mask
+// are then still in the cache (1 to 2% of the whole frame on a 780M). Not tried on Adreno
 void Network::output(Program& p, int last, int slot0, int slot1, Shown shown) {
   enum { kBilinear, kCatmullRom, kCatmullRomSampler, kBspline };  // output.slang
   const int filter = frames.filter == Model::BSPLINE    ? kBspline
                      : frames.filter == Model::BILINEAR ? kBilinear
                      : frames.cubic                     ? kCatmullRomSampler
                                                         : kCatmullRom;
+  std::vector<std::pair<Launch, const Frames::Plane*>> whole;
   for (int first = 0, count; first < 3; first += count) {
     const Frames::Plane& plane = frames.plane[first];
     count = frames.together(first);
@@ -642,8 +644,18 @@ void Network::output(Program& p, int last, int slot0, int slot1, Shown shown) {
     a.inv = {1.f / static_cast<float>(plane.size.w), 1.f / static_cast<float>(plane.size.h)};
     a.size = {static_cast<float>(frames.plane[0].size.w), static_cast<float>(frames.plane[0].size.h)};
     a.h = plane.size.h, a.w = plane.size.w, a.pitch = plane.row_words, a.gain = frames.gain, a.codes = frames.codes;
-    p.push_back(vk.launch(Kernel("output", constants), "output frame", binds, a, groups(plane.row_words, 16), groups(plane.size.h, 8)));
-    p.back().time_at = offsetof(OutputArgs, flow) + offsetof(FlowArgs, t);
-    p.back().parallel = first + count < 3;
+    whole.emplace_back(vk.launch(Kernel("output", constants), "output frame", binds, a, groups(plane.row_words, 16)), &plane);
+    whole.back().first.time_at = offsetof(OutputArgs, flow) + offsetof(FlowArgs, t);
   }
+  constexpr int kRows = 64;
+  const int all = frames.plane[0].size.h, step = vk.d.lane_is_row() ? all + 1 : kRows;
+  for (int y = 0; y < all; y += step)
+    for (const auto& [launch, plane] : whole) {
+      const int y0 = y >> plane->sub_y;
+      p.push_back(launch);
+      std::memcpy(p.back().args.data() + offsetof(OutputArgs, y0), &y0, sizeof(y0));
+      p.back().groups[1] = groups(std::min(step >> plane->sub_y, plane->size.h - y0), 8);
+      p.back().parallel = true;
+    }
+  p.back().parallel = false;
 }

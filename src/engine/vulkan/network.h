@@ -100,6 +100,7 @@ class Network {
   Program output(int i, int j, float t, float run, int last, int chroma_location);
   // Call it when the GPU has the launches of the calls above: does what another unit computes of them, and returns when that is done
   virtual void meanwhile() {}
+  virtual bool only_gpu() const { return true; }  // else its launches wait for that unit, and belong into one submission
 
   // How a layer is cut, by its role. For the 16-wide matrix step: tiles of output channels per wave, and waves per group: 2 or 4 read the same filters, 3 share
   // the taps of a tile. Without a matrix step: output channels per lane. One that is not named, or cannot be cut so, is cut by its size

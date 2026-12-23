@@ -109,6 +109,18 @@ double rife_level_milliseconds(const rife* r, int level) { return level < 0 || l
 
 int rife_pick_level(rife* r, double milliseconds, int best) { return r->engine.pick(milliseconds, std::clamp(best, 0, r->levels - 1)); }
 
+rife_status rife_set_gap(rife* r, float gap) {
+  const bool done = guarded(
+      [&] {
+        require(r, "an argument is NULL");
+        require(gap >= 0 && gap <= 10, "the gap is a share of the work, 0 to 10");
+        r->engine.set_gap(gap);
+        return true;
+      },
+      false);
+  return done ? RIFE_OK : last_code;
+}
+
 int rife_gpu_count(void) {
   return guarded([] { return static_cast<int>(gpus().size()); }, -1);
 }

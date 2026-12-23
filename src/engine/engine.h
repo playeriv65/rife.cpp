@@ -16,6 +16,7 @@ class Engine {
   // Both only with options.realtime, see LevelChoice
   double milliseconds(int level) const;
   int pick(double most, int best) const;
+  void set_gap(float gap);  // rife_set_gap
 
   struct Gpu {
     std::string name, id, driver, kernels;

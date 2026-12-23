@@ -81,6 +81,8 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
   return state_->takes(level);
 }
 
+void Engine::set_gap(float gap) { log("gap %.2f\n", gap); }
+
 int Engine::pick(double most, int best) const {
   const std::lock_guard<std::mutex> lock(state_->choice_mutex);
   return state_->choice->pick(most, best, std::chrono::steady_clock::now());

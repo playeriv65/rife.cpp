@@ -3,6 +3,8 @@
 #pragma once
 #include <functional>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -76,8 +78,9 @@ struct Launch {
   VkDescriptorSet set = VK_NULL_HANDLE;
   std::vector<char> args;
   uint32_t groups[3] = {};
-  bool parallel = false;  // the next launch does not depend on this one: no barrier between them
-  int time_at = -1;       // byte in `args` of the time of the output frame, if the kernel uses it
+  bool parallel = false;                                       // the next launch does not depend on this one: no barrier between them
+  std::shared_ptr<float> took = std::make_shared<float>(0.f);  // ms, when any copy of this launch was timed last
+  int time_at = -1;                                            // byte in `args` of the time of the output frame, if the kernel uses it
   // Where another unit of the chip works between the launches of a program (hexagon/)
   std::vector<VkEvent> after;  // the host sets them when that unit is done; waited for before the launch
   Buf word;                    // behind the launch this value goes into the word at the start of the buffer, for that unit to see
@@ -144,7 +147,10 @@ class Vulkan {
   VkQueryPool timestamps(uint32_t n);
   void end(VkCommandBuffer c) const;
   void submit(VkCommandBuffer c, VkFence done);  // one thread at a time
-  void wait(VkFence done) const;                 // and resets it
+  // The same in two parts: what new things need, by the thread that makes them; and the work, by any thread
+  void send_setup();
+  void enqueue(VkCommandBuffer c, VkFence done);
+  void wait(VkFence done) const;  // and resets it
   // Records, submits, waits. meanwhile: called when the GPU has it
   void run(const std::function<void(VkCommandBuffer)>& f, const std::function<void()>& meanwhile = {});
   void run(const Program& p, const std::function<void()>& meanwhile = {});
@@ -195,8 +201,7 @@ class Vulkan {
   Place on_gpu(const VkMemoryRequirements& r);  // a part of a larger piece: hundreds of small ones would take longer than everything else
   // What new things need once: recorded now, submitted together before the next work
   VkCommandBuffer setup();
-  void send_setup();
-  void enqueue(VkCommandBuffer c, VkFence done) const;
+  std::mutex queue_mutex_;
   VkBuffer make_buffer(size_t size, VkBufferUsageFlags usage, bool shared = false);
   VkImage make_image(int w, int h, VkFormat format, bool linear, VkImageUsageFlags usage, bool shared = false);
   size_t take_shared(size_t size, size_t alignment);
