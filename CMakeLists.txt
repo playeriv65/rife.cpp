@@ -149,4 +149,8 @@ if(RIFE_TESTS)
   if(RIFE_CLI)
     rife_program(rife_program_stub rife_stub)
   endif()
+  # Reading past a container ends the test always, not now and then
+  foreach(name IN ITEMS rife_core rife_stub rife_stub_shared rife_emulated)
+    target_compile_definitions(${name} PRIVATE _GLIBCXX_ASSERTIONS)
+  endforeach()
 endif()

@@ -1,13 +1,16 @@
 // Stands in for the network where the tests are about everything around it: the output is the nearer of the two frames. RIFE_STUB_LOG names a file that gets a
 // line per engine and per computed frame; RIFE_STUB_MS is the time a computation takes, one after the other as on a GPU, at the best level and
 // proportionally less at the others.
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <thread>
 
+#include "../src/core/choice.h"
 #include "../src/engine/engine.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -17,7 +20,10 @@ struct Engine::State {
   rife_video video;
   int levels;
   double ms;
-  std::mutex gpu;
+  std::mutex gpu, choice_mutex;
+  std::unique_ptr<LevelChoice> choice;
+
+  double takes(int level) const { return ms * (level + 1) / levels; }
 };
 
 namespace {
@@ -46,7 +52,10 @@ void log(const char* format, Args... args) {
 
 Engine::Engine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State) {
   state_->video = video, state_->levels = static_cast<int>(model.levels_for(video.width, video.height, options.realtime).size()),
-  state_->ms = std::atof(environment("RIFE_STUB_MS").c_str());
+  state_->ms = std::max(1e-3, std::atof(environment("RIFE_STUB_MS").c_str()));
+  std::vector<double> alone;
+  for (int l = 0; l < state_->levels; ++l) alone.push_back(state_->takes(l));
+  state_->choice = std::make_unique<LevelChoice>(alone);
   log("open %dx%d %d bit, network %d rows\n", video.width, video.height, video.bits, options.network_height);
 }
 
@@ -55,7 +64,7 @@ Engine::~Engine() { log("close%s\n", ""); }
 double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out) {
   {
     const std::lock_guard<std::mutex> lock(state_->gpu);
-    std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(milliseconds(level)));
+    std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(state_->takes(level)));
   }
   const rife_frame& from = t < 0.5f ? a : b;
   const rife_video& v = state_->video;
@@ -66,14 +75,19 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
                   static_cast<size_t>(w) * (v.bits > 8 ? 2 : 1));
   }
   log("frame %u %u t %.4f level %d full %d chroma %d\n", static_cast<unsigned>(a.id), static_cast<unsigned>(b.id), t, level, a.full_range, a.chroma_location);
-  return milliseconds(level);
+  const std::lock_guard<std::mutex> lock(state_->choice_mutex);
+  state_->choice->add(level, a.id, b.id, state_->takes(level), std::chrono::steady_clock::now());
+  return state_->takes(level);
 }
 
 int Engine::pick(double most, int best) const {
-  while (best && milliseconds(best) > most) --best;
-  return best;
+  const std::lock_guard<std::mutex> lock(state_->choice_mutex);
+  return state_->choice->pick(most, best, std::chrono::steady_clock::now());
 }
 
-double Engine::milliseconds(int level) const { return state_->ms * (level + 1) / state_->levels; }
+double Engine::milliseconds(int level) const {
+  const std::lock_guard<std::mutex> lock(state_->choice_mutex);
+  return state_->choice->milliseconds(level);
+}
 
 std::vector<Engine::Gpu> Engine::gpus() { return {{"stub", "0", "none 1", "none"}}; }
