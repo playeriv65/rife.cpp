@@ -23,6 +23,7 @@ permissions:
 env:
   DEMO: models-20261223 # release of this repository with the demo
   GH_TOKEN: ${{ github.token }}
+  VK_ICD_FILENAMES: none # the network is not computed here but on computers with a GPU, docs/release.md
   # Signing by SignPath Foundation, docs/release.md. Until the secret exists the two steps are left out and everything goes on unsigned; also in
   # runs that are not for a release, as a person has to confirm every request
   SIGNPATH_API_TOKEN: ${{ inputs.draft && secrets.SIGNPATH_API_TOKEN || '' }}
@@ -44,7 +45,7 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=cmake/zig.cmake -DRIFE_TARGET=x86_64-linux-gnu.$RIFE_GLIBC
           -DRIFE_TESTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include)"
       - run: cmake --build build
-      - run: uv run pytest -q -ra
+      - run: tools/ci.sh test
       - run: for c in program plugin library; do cmake --install build --component $c --strip --prefix native/$c; done; tar -cf native.tar native
       - uses: actions/upload-artifact@v7
         with:
@@ -75,7 +76,7 @@ jobs:
       - run: choco install ffmpeg -y --no-progress
       - run: cmake -S . -B build -DRIFE_TESTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include | tr '\\' '/')"
       - run: cmake --build build --config Release --parallel 4
-      - run: uv run pytest -q -ra
+      - run: tools/ci.sh test
       - run: for c in program plugin library; do cmake --install build --config Release --component $c --prefix native/$c; done; tar -cf native.tar native
       - uses: actions/upload-artifact@v7
         with:
@@ -137,7 +138,7 @@ jobs:
           path: packages
           if-no-files-found: error
 
-  # The installer from the files of the portable folder, then both of them as a person uses them, on Mesa's Vulkan for the CPU
+  # The installer from the files of the portable folder, then both of them as a person uses them, on a computer without a GPU: they start and play
   installer:
     needs: packages
     runs-on: windows-2025
@@ -177,12 +178,11 @@ jobs:
           skip-decompress: true
           wait-for-completion-timeout-in-seconds: 10800
           output-artifact-directory: out
-      - uses: ./.github/actions/vulkan-on-the-cpu
       - run: choco install ffmpeg -y --no-progress > /dev/null && pip install -q pytest psutil pynput pillow
       - name: Install, start, play, uninstall
         run: |
           mkdir shots
-          pytest -v app/window_test/test_package.py --portable="$(ls packages/*-portable.zip)" --setup="$(ls out/*-setup.exe)" --shots=shots
+          pytest -v app/window_test/test_package.py --no-gpu --portable="$(ls packages/*-portable.zip)" --setup="$(ls out/*-setup.exe)" --shots=shots
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -193,13 +193,13 @@ jobs:
           name: installer
           path: out/*-setup.exe
 
-  # The packages for Linux on a system that has nothing but them, Mesa's Vulkan for the CPU, a compiler and Python
+  # The packages for Linux on a system that has nothing but them, the loader of Vulkan, a compiler and Python
   linux-clean:
     needs: packages
     runs-on: ubuntu-24.04
     container: rockylinux/rockylinux:9
     steps:
-      - run: dnf install -yq mesa-vulkan-drivers vulkan-loader gcc pkgconf-pkg-config python3.12 python3.12-pip diffutils findutils tar gzip
+      - run: dnf install -yq vulkan-loader gcc pkgconf-pkg-config python3.12 python3.12-pip diffutils findutils tar gzip
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:

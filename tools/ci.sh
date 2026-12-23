@@ -1,0 +1,55 @@
+#!/bin/bash
+# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target] | test | engine | windows | playback | lint | panel
+# RIFE_JOBS: processes at a time. RIFE_BUILD: the build folder, which the tests read too. The caller brings the tools, as the workflows do.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+jobs=${RIFE_JOBS:-4} build=${RIFE_BUILD:-build}
+
+configure() {
+  cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DRIFE_TESTS=ON -DRIFE_BENCH=ON -DRIFE_VAPOURSYNTH=ON \
+    -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include | tr '\\' '/')"
+}
+
+case ${1:?part} in
+  build)
+    configure
+    cmake --build "$build" --config Release --parallel "$jobs" ${2:+--target "$2"}
+    ;;
+  test)
+    uv run pytest -q -ra -n "$jobs" -m "not engine and not playback and not alone and not screen" --durations=12
+    uv run pytest -q -ra -m alone
+    ;;
+  engine) # every kernel set and size: on a GPU (RIFE_GPU), or on Mesa's Vulkan for the CPU with many processors. Not on GitHub
+    LP_NUM_THREADS=${LP_NUM_THREADS:-1} OMP_NUM_THREADS=1 uv run pytest -q -ra -n "$jobs" -m engine --durations=12
+    ;;
+  windows) # the engine, the program and the plugin for Windows, compiled with zig on Linux: what MSVC would refuse shows here mostly
+    cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/zig.cmake" -DRIFE_TARGET=x86_64-windows-gnu -DRIFE_TESTS=ON \
+      -DRIFE_BENCH=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include)"
+    cmake --build "$build" --parallel "$jobs"
+    ;;
+  playback) # real time: nothing else should keep the processors busy
+    uv run pytest -q -ra -n "$jobs" --durations=6 tests/test_films.py
+    uv run pytest -q -ra --durations=6 tests/test_mpv.py tests/test_sync.py # need the time to themselves
+    ;;
+  lint)
+    uv run ruff check . && uv run ruff format --check .
+    uvx clang-format==20.1.8 --dry-run --Werror $(git ls-files '*.c' '*.cpp' '*.h')
+    configure
+    # these need the SDKs of Android and of a Snapdragon's DSP
+    git ls-files 'src/*.cpp' 'cli/*.cpp' 'vapoursynth/*.cpp' 'tests/*.cpp' 'bench/*.cpp' |
+      grep -vE 'bench/app/|hexagon/(hexagon|network).cpp|vulkan/android.cpp|bench/screen/|bench/buffers.cpp' | xargs -P "$jobs" -n 2 clang-tidy -p "$build" --quiet
+    ;;
+  panel) # Linux: needs Flutter, GTK 3 and xvfb
+    cd app
+    flutter pub get
+    dart format --output=none --set-exit-if-changed lib/src lib/main.dart test integration_test
+    flutter analyze --fatal-infos
+    flutter test
+    xvfb-run -a flutter test integration_test -d linux
+    flutter build linux --release
+    ;;
+  *)
+    echo "ci.sh: no part $1" >&2
+    exit 2
+    ;;
+esac

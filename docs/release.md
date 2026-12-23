@@ -24,7 +24,14 @@ What the owner of the repository has to do is marked **you**. Nothing here has b
 
 ## What to look at before every release
 
-CI plays films through mpv and computes with Mesa's Vulkan for the CPU. What it cannot show takes real devices:
+CI computes no network: there the stand-in for it takes its place, and the packages only have to start and play. Everything with the network runs on computers of one's own, and all of it must have passed for the
+commit that is released:
+
+- `RIFE_GPU=<UUID> tools/ci.sh engine` on a computer with an NVIDIA card; while none is free, the same on Mesa's Vulkan for the CPU.
+- `bench` with its check of every output frame (`bench/README.md`) on a Windows computer with another maker's GPU, built there or cross compiled with `tools/ci.sh windows`, and on an Android phone: `y_db` above 55.
+- The installer test with a GPU, which also wants new frames: `app/window_test/test_package.py` without `--no-gpu`.
+
+What no test shows:
 
 - A GPU in a computer of one's own: `tools/nightly.py` runs the engine's tests and the films on it, and shows them on screens of 60 to 144 Hz. Its last table must be of the commit that is released, without failures.
 - The speed of every quality, for every device that the README has numbers of: `rife device.benchmark` twice, the first time only wakes the GPU up, and `tools/compare_runs.py`, which puts the numbers beside the best ones

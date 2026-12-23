@@ -3,7 +3,8 @@ name: panel
 
 on:
   push:
-    paths: ["app/**", "players/mpv/**", ".github/workflows/app.yml"]
+    branches: [main]
+    paths: ["app/**", "players/mpv/**", "tools/ci.sh", ".github/workflows/app.yml"]
   workflow_dispatch:
   workflow_call:
 
@@ -136,12 +137,7 @@ jobs:
           channel: stable
           cache: true
       - run: sudo apt-get update && sudo apt-get install -y clang cmake ffmpeg libgtk-3-dev ninja-build pkg-config xvfb
-      - run: flutter pub get
-      - run: dart format --output=none --set-exit-if-changed lib/src lib/main.dart test integration_test
-      - run: flutter analyze --fatal-infos
-      - run: flutter test
-      - run: xvfb-run flutter test integration_test -d linux
-      - run: flutter build linux --release
+      - run: ../tools/ci.sh panel
       - run: |
           name=RIFE-Kit-$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)-linux-x64
           mv build/linux/x64/release/bundle "$name"

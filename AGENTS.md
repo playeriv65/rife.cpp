@@ -39,6 +39,9 @@ uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang
 uv build --wheel python                   # the Python package; takes the default model from models/
 ```
 
+- `tools/ci.sh` holds the checks of the workflows; run them on a computer of your own while working. GitHub runs on main, pull requests and by hand, and computes no network: the tests marked `engine` run only with
+  `tools/ci.sh engine`, on a computer with many processors or a GPU (`docs/release.md`).
+
 - Logic (states of playback, status line, speed test, choice of quality and rate, queue, times, command line) begins with a table of cases that fails, and every
   bug with a test that shows it; the clock is passed in, so that no test waits. One case per behaviour. Shaders, looks and speed are tried first.
 - Paths of this machine (released weights, mpv, ffmpeg) come from `.env`, see `.env.example`; tests without them are skipped.

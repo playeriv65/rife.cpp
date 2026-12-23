@@ -8,7 +8,7 @@ import sys
 import pytest
 from conftest import GPU, LAVAPIPE, ROOT, built
 
-pytestmark = pytest.mark.skipif(not (GPU or LAVAPIPE), reason='needs a Vulkan driver')
+pytestmark = [pytest.mark.engine, pytest.mark.skipif(not (GPU or LAVAPIPE), reason='needs a Vulkan driver')]
 
 
 def ask(action, status=0, **environment):

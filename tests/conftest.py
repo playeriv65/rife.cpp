@@ -21,8 +21,8 @@ from rife.library import Library  # noqa: E402
 GPU = os.environ.get('RIFE_GPU')
 LAVAPIPE = None  # Mesa's Vulkan for the CPU
 if not GPU:
-    given = Path(os.environ.get('VK_ICD_FILENAMES', ''))
-    found = [given, *Path('/usr/share/vulkan/icd.d').glob('lvp_icd*.json')]
+    given = os.environ.get('VK_ICD_FILENAMES', '')  # 'none': as on a computer without it
+    found = [] if given == 'none' else [Path(given), *Path('/usr/share/vulkan/icd.d').glob('lvp_icd*.json')]
     LAVAPIPE = next((str(p) for p in found if p.name.startswith('lvp_icd') and p.is_file()), None)
     os.environ['VK_ICD_FILENAMES'] = os.environ['VK_DRIVER_FILES'] = LAVAPIPE or 'none'
     os.environ['CUDA_VISIBLE_DEVICES'] = ''

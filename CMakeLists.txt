@@ -113,14 +113,14 @@ function(rife_program name library)
   endif()
 endfunction()
 
-# Name and version in the properties of a file for Windows, as SignPath asks for (docs/code_signing.md)
+# Name and version in the properties of a file for Windows, as SignPath asks for (docs/code_signing.md). Of the released files, which MSVC builds
 function(rife_describe target file type description)
-  if(WIN32)
+  if(MSVC)
     configure_file(cmake/version.rc.in ${target}.rc @ONLY)
     target_sources(${target} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/${target}.rc)
   endif()
 endfunction()
-if(WIN32)
+if(MSVC)
   enable_language(RC)
 endif()
 

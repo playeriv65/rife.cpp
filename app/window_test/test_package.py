@@ -1,6 +1,6 @@
 """The packages for Windows as a person uses them: unpack or install, open a video, see new frames, remove. On the machine of CI, or another one without RIFE Kit:
 
-pytest app/window_test/test_package.py --portable=<zip> --setup=<installer>"""
+pytest app/window_test/test_package.py --portable=<zip> --setup=<installer> [--no-gpu]"""
 
 import json
 import os
@@ -95,8 +95,8 @@ def clip(tmp_path_factory):
     return make_clip(tmp_path_factory.mktemp('video') / '一部 film.mkv', '320x180', 400)
 
 
-def plays(program, clip, shot, name):
-    """Opens a video as Explorer does when it is dropped on the program: new frames appear, Tab turns them off, nothing else opens."""
+def plays(program, clip, shot, name, gpu):
+    """Opens a video as Explorer does when it is dropped on the program: it plays, with a GPU new frames appear and Tab turns them off, nothing else opens."""
     with Windows() as others:
         p = Panel(program, clip)
         try:
@@ -105,12 +105,13 @@ def plays(program, clip, shot, name):
             assert eventually(lambda: p.fills() and (p['time-pos'] or 0) > 1, 30), (p.shown(), p['time-pos'])
             assert Path(p['path']) == clip
             source = p['container-fps']
-            works = eventually(lambda: int(p.new_frames().get('made', 0)) > 0, 280)
-            print(name, 'makes new frames after', round(time.monotonic() - begin), 's', p.new_frames())
+            if gpu:
+                works = eventually(lambda: int(p.new_frames().get('made', 0)) > 0, 280)
+                print(name, 'makes new frames after', round(time.monotonic() - begin), 's', p.new_frames())
+                assert works
+                assert float(p.new_frames()['fps']) > 1.9 * source
             shot(f'{name}_plays')
-            assert works
-            assert float(p.new_frames()['fps']) > 1.9 * source
-            keys.tap(keyboard.Key.tab)
+            keys.tap(keyboard.Key.tab)  # no new frames: kept among the settings
             assert eventually(lambda: abs((p['estimated-vf-fps'] or 0) - source) < 1, 30), p['estimated-vf-fps']
             desktop.close()
             assert psutil.wait_procs([p.process, p.player], 20)[1] == []
@@ -149,9 +150,10 @@ def test_portable(request, clip, tmp_path, shot):
     (folder,) = place.iterdir()
     assert [p.name for p in folder.iterdir() if p.suffix in ('.exe', '.bat', '.cmd')] == ['RIFE-Kit.exe']
     assert not list(folder.rglob('*.bat')) and not list(folder.rglob('*.cmd'))
-    plays(folder / 'RIFE-Kit.exe', clip, shot, 'portable')
-    # On the CPU of this test the first new frames of a film take minutes
-    compares(folder / 'RIFE-Kit.exe', shot, 'demo', 400)
+    gpu = not request.config.getoption('no_gpu')
+    plays(folder / 'RIFE-Kit.exe', clip, shot, 'portable', gpu)
+    if gpu:
+        compares(folder / 'RIFE-Kit.exe', shot, 'demo', 400)
     # The choice of the user is kept, in the folder
     assert json.loads((folder / 'user/panel.json').read_text())['smooth'] is False
     assert traces() == clean
@@ -176,7 +178,7 @@ def test_installer(request, clip, tmp_path, shot):
     assert (folder / 'demo/tears-of-steel.mp4').exists()
     assert user_path()[-1] == str(folder / 'tools')
 
-    plays(program, clip, shot, 'installed')
+    plays(program, clip, shot, 'installed', not request.config.getoption('no_gpu'))
     assert json.loads((ROAMING / 'RIFE Kit/panel.json').read_text())['smooth'] is False
 
     # Over an older version: its files go, the settings stay, there is one entry

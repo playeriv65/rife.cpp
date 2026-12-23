@@ -16,7 +16,10 @@ from convert import checked, layers, write
 from reference import ALL_PARTS, CORRECTION, LOCAL_CORRECTION, SHARED_RUN, Integers, Reference
 from rife.library import Error, Library, Video, frame
 
-pytestmark = pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU")
+pytestmark = [
+    pytest.mark.engine,
+    pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU"),
+]
 
 
 # For what does not depend on the shape of the matrix step
