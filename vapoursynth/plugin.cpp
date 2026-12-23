@@ -8,6 +8,7 @@
 #include <climits>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <filesystem>
 #include <fstream>
@@ -70,7 +71,19 @@ class Network {
     const std::lock_guard<std::mutex> lock(kept.mutex);
     kept.network = std::move(network);
     kept.until = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+#ifndef _WIN32  // there a process ends its threads, also those of the driver, before any library cleans up
+    // The driver of NVIDIA unloads its libraries at the exit of the process, and crashes if its threads still work for a device. Exit handlers run in reverse
+    // order: this one comes after the driver's, which is loaded by now
+    static const int closed_at_exit = std::atexit([] { Network::drop(); });
+    (void)closed_at_exit;
+#endif
     if (!kept.watched) kept.watched = true, std::thread(watch).detach();
+  }
+
+  static void drop() {
+    Kept& kept = Network::kept();
+    const std::lock_guard<std::mutex> lock(kept.mutex);
+    kept.network.reset();
   }
 
   ~Network() { rife_close(r_); }
@@ -83,7 +96,7 @@ class Network {
     std::chrono::steady_clock::time_point until;
     bool watched = false;
   };
-  // Never destroyed: the driver may be gone when a process destroys its static objects
+  // Never destroyed: `watch` may still look at it when a process destroys its static objects
   static Kept& kept() {
     static Kept* k = new Kept;
     return *k;

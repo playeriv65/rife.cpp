@@ -18,6 +18,7 @@
 "test_models.py::test_without_curl" = "Windows always has it"
 "test_program.py::test_pictures_come_without_examining_the_video" = "a shell script stands in for ffmpeg"
 "test_release.py::test_only_the_c_library" = "belongs to Linux"
+"test_vapoursynth.py::test_a_player_that_ends_closes_the_network_first" = "Windows ends the threads of a process before its libraries clean up"
 "test_targets.py::test_kernels_for_other_apis" = "the compiler does the same on Linux"
 
 [playback]

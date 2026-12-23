@@ -171,4 +171,4 @@ def test_an_evening(make, small_model, tmp_path, name):
     except subprocess.TimeoutExpired:
         player.process.kill()
         raise
-    assert 'error' not in output.lower(), output
+    assert player.process.returncode == 0 and 'error' not in output.lower(), output

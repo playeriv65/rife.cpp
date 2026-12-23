@@ -2,7 +2,10 @@
 
 import gc
 import json
+import os
 import re
+import subprocess
+import sys
 import time
 from bisect import bisect_right
 from fractions import Fraction
@@ -465,6 +468,21 @@ def test_parts_of_the_engine_can_be_turned_off(rife, log):
         rife(video(range(3)), off='sound')
     with pytest.raises(vs.Error, match='does not hold the network in 8 bit'):
         rife(video(range(3)), arithmetic='int8')
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='a process of Windows ends its threads first')
+def test_a_player_that_ends_closes_the_network_first(small_model, tmp_path):
+    """The one that is kept too: else NVIDIA's driver unloads its libraries at the exit while its threads still work for the device, and the player crashes"""
+    script = f"""if True:
+        import gc
+        import vapoursynth as vs
+        vs.core.std.LoadPlugin({str(built('rifecpp_stub'))!r})
+        vs.core.rifecpp.RIFE(vs.core.std.BlankClip(format=vs.YUV420P8, length=9), model={str(small_model)!r}).get_frame(1)
+        gc.collect()"""
+    log = tmp_path / 'log'
+    subprocess.run([sys.executable, '-c', script], check=True, env={**os.environ, 'RIFE_STUB_LOG': str(log)})
+    lines = [line.split()[0] for line in log.read_text(encoding='utf-8').splitlines()]
+    assert lines[0] == 'open' and lines.count('close') == 1
 
 
 def test_a_new_filter_takes_over_the_network_of_the_last_one(rife, log):
