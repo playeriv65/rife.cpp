@@ -1,6 +1,7 @@
 #include "vulkan.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -171,6 +172,62 @@ std::vector<VkExtensionProperties> extensions_of(VkInstance instance_, VkPhysica
   return all;
 }
 
+// Features as a driver has them, or as they are asked for
+struct Features {
+  VkPhysicalDeviceVulkan13Features f13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+  VkPhysicalDeviceVulkan12Features f12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &f13};
+  VkPhysicalDeviceVulkan11Features f11 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, &f12};
+  VkPhysicalDeviceFeatures2 f = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &f11};
+  Features() = default;
+  Features(const Features&) = delete;
+  Features& operator=(const Features&) = delete;
+};
+// Every feature that the kernels need is asked for; a GPU without one of them is refused
+#define NEEDED(X) \
+  X(f11, storageBuffer16BitAccess) X(f12, shaderFloat16) X(f12, scalarBlockLayout) X(f13, maintenance4) X(f.features, shaderStorageImageExtendedFormats)
+#define NEEDED_FOR_MATRICES(X) X(f12, vulkanMemoryModel) X(f12, vulkanMemoryModelDeviceScope) X(f13, subgroupSizeControl) X(f13, computeFullSubgroups)
+
+void ask_for_features(VkInstance instance_, VkPhysicalDevice p, Features& have) {
+  INSTANCE(GetPhysicalDeviceFeatures2);
+  GetPhysicalDeviceFeatures2(p, &have.f);
+#ifdef RIFE_EMULATED
+  if (const char* const lacks = std::getenv("RIFE_LACKS")) {  // names of features, for tests
+#define X(where, feature) \
+  if (std::strstr(lacks, #feature)) have.where.feature = VK_FALSE;
+    NEEDED(X)
+#undef X
+  }
+#endif
+}
+
+std::vector<VkQueueFamilyProperties> families_of(VkInstance instance_, VkPhysicalDevice p) {
+  INSTANCE(GetPhysicalDeviceQueueFamilyProperties);
+  uint32_t n = 0;
+  GetPhysicalDeviceQueueFamilyProperties(p, &n, nullptr);
+  std::vector<VkQueueFamilyProperties> all(n);
+  GetPhysicalDeviceQueueFamilyProperties(p, &n, all.data());
+  return all;
+}
+
+// Why the engine cannot run there; empty if it can
+std::string missing(const Device& d, const Features& have, const std::vector<VkQueueFamilyProperties>& families) {
+  if (d.version < VK_API_VERSION_1_3) return "it needs Vulkan 1.3; a newer driver may have it";
+  std::string names;
+#define X(where, feature) \
+  if (!have.where.feature) names += names.empty() ? #feature : ", " #feature;
+  NEEDED(X)
+  if (d.matrix) {
+    NEEDED_FOR_MATRICES(X)
+  }
+#undef X
+  if (!names.empty()) return "the driver has no " + names;
+  const auto computes = [](const VkQueueFamilyProperties& q) { return (q.queueFlags & VK_QUEUE_COMPUTE_BIT) != 0; };
+  if (std::none_of(families.begin(), families.end(), computes)) return "it has no queue for computing";
+  if (std::none_of(families.begin(), families.end(), [&](const auto& q) { return computes(q) && q.timestampValidBits; }))
+    return "its queue for computing has no timestamps";
+  return "";
+}
+
 // Which kernels it runs: those with matrix steps, if its driver has a step that they are written for, else those in plain arithmetic, which take 1.4 to 2 times
 // as long. Intel gets the latter unless RIFE_MATRIX is set in the environment: there are reports of drivers that hang with matrices, and nobody has run ours
 // there
@@ -187,13 +244,8 @@ Device describe(VkInstance instance_, VkPhysicalDevice p) {
   if (has("VK_AMD_shader_core_properties")) p13.pNext = &amd;
   if (has("VK_NV_shader_sm_builtins")) p13.pNext = &nv;
   GetPhysicalDeviceProperties2(p, &prop);
-  Device d;
-#ifdef RIFE_EMULATED
-  d = emulated();
-#else
-  const bool intel = prop.properties.vendorID == 0x8086;
   std::vector<VkCooperativeMatrixPropertiesKHR> steps;
-  if ((!intel || std::getenv("RIFE_MATRIX")) && has("VK_KHR_cooperative_matrix")) {
+  if (has("VK_KHR_cooperative_matrix")) {
     INSTANCE(GetPhysicalDeviceCooperativeMatrixPropertiesKHR);
     uint32_t n = 0;
     GetPhysicalDeviceCooperativeMatrixPropertiesKHR(p, &n, nullptr);
@@ -201,11 +253,17 @@ Device describe(VkInstance instance_, VkPhysicalDevice p) {
     GetPhysicalDeviceCooperativeMatrixPropertiesKHR(p, &n, steps.data());
   }
   const int least = static_cast<int>(p13.minSubgroupSize), most = static_cast<int>(p13.maxSubgroupSize);
-  for (const auto& s : steps)
+  Device d;
+#ifdef RIFE_EMULATED
+  d = emulated();
+#else
+  const bool intel = prop.properties.vendorID == 0x8086;
+  const std::vector<VkCooperativeMatrixPropertiesKHR> usable = intel && !std::getenv("RIFE_MATRIX") ? decltype(steps)() : steps;
+  for (const auto& s : usable)
     d.integers |= s.MSize == 16 && s.NSize == 16 && s.KSize == 16 && s.AType == VK_COMPONENT_TYPE_SINT8_KHR && s.BType == VK_COMPONENT_TYPE_SINT8_KHR &&
                   s.CType == VK_COMPONENT_TYPE_SINT32_KHR && s.ResultType == VK_COMPONENT_TYPE_SINT32_KHR && s.scope == VK_SCOPE_SUBGROUP_KHR &&
                   !s.saturatingAccumulation;
-  if (!choose_matrix(steps, intel, d) || d.lanes < least || d.lanes > most) d = Device(), d.plain = true, d.M = d.N = 16, d.lanes = 32;
+  if (!choose_matrix(usable, intel, d) || d.lanes < least || d.lanes > most) d = Device(), d.plain = true, d.M = d.N = 16, d.lanes = 32;
   if (!intel) d.pixel_lanes = std::min(64, most);
 #endif
   if (const uint32_t n = amd.shaderEngineCount * amd.shaderArraysPerEngineCount * amd.computeUnitsPerShaderArray * amd.simdPerComputeUnit)
@@ -215,7 +273,69 @@ Device describe(VkInstance instance_, VkPhysicalDevice p) {
   if (prop.properties.vendorID == 0x5143) d.constants = 8192;
   d.name = prop.properties.deviceName;
   d.tick_ns = prop.properties.limits.timestampPeriod, d.group_memory = prop.properties.limits.maxComputeSharedMemorySize;
+  d.cubic = d.matrix && has("VK_EXT_filter_cubic");
+  INSTANCE(GetPhysicalDeviceMemoryProperties);
+  VkPhysicalDeviceMemoryProperties memory;
+  GetPhysicalDeviceMemoryProperties(p, &memory);
+  for (uint32_t i = 0; i < memory.memoryHeapCount; ++i) {
+    const VkMemoryHeap& h = memory.memoryHeaps[i];
+    if (h.flags & VK_MEMORY_HEAP_TILE_MEMORY_BIT_QCOM) {
+      d.chip_memory = has("VK_QCOM_tile_memory_heap") ? static_cast<size_t>(h.size) : 0;
+    } else if (h.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) {
+      d.memory = std::max(d.memory, static_cast<size_t>(h.size));
+    }
+  }
+  d.steps = std::move(steps), d.least_lanes = least, d.most_lanes = most;
+  d.kind = prop.properties.deviceType, d.version = prop.properties.apiVersion;
   return d;
+}
+
+const char* name_of(VkPhysicalDeviceType kind) {
+  switch (kind) {
+    case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU:
+      return "discrete";
+    case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU:
+      return "integrated";
+    case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU:
+      return "virtual";
+    case VK_PHYSICAL_DEVICE_TYPE_CPU:
+      return "cpu";
+    default:
+      return "other";
+  }
+}
+
+// Shapes M x N x K of the matrix steps on inputs of this type
+std::string shapes(const Device& d, VkComponentTypeKHR input) {
+  std::string all;
+  for (const auto& s : d.steps) {
+    if (s.AType != input || s.BType != input) continue;
+    const std::string shape = std::to_string(s.MSize) + 'x' + std::to_string(s.NSize) + 'x' + std::to_string(s.KSize);
+    if ((", " + all + ',').find(", " + shape + ',') == std::string::npos) all += (all.empty() ? "" : ", ") + shape;
+  }
+  return all;
+}
+
+std::vector<Engine::Feature> features_of(const Device& d, const Features& have, const std::vector<VkQueueFamilyProperties>& families, bool filters_cubic) {
+  const std::string fp16 = shapes(d, VK_COMPONENT_TYPE_FLOAT16_KHR), int8 = shapes(d, VK_COMPONENT_TYPE_SINT8_KHR);
+  const bool stamps =
+      std::any_of(families.begin(), families.end(), [](const auto& q) { return (q.queueFlags & VK_QUEUE_COMPUTE_BIT) && q.timestampValidBits; });
+  const auto number = [](double v) {
+    std::array<char, 32> s{};
+    std::snprintf(s.data(), s.size(), "%.3g", v);
+    return std::string(s.data());
+  };
+  const std::string lanes = std::to_string(d.least_lanes) + (d.most_lanes > d.least_lanes ? " to " + std::to_string(d.most_lanes) : "");
+  return {
+      {"fp16", "16-bit arithmetic", "shaderFloat16, storageBuffer16BitAccess", "", have.f12.shaderFloat16 && have.f11.storageBuffer16BitAccess, RIFE_NEEDED},
+      {"matrix", "matrix units", "VK_KHR_cooperative_matrix, fp16", fp16, !fp16.empty(), d.plain ? RIFE_NOT_USED : RIFE_USED},
+      {"matrix_int8", "8-bit matrix units", "VK_KHR_cooperative_matrix, int8", int8, !int8.empty(), d.integers ? RIFE_ON_REQUEST : RIFE_NOT_USED},
+      {"cubic", "cubic sampler", "VK_EXT_filter_cubic", "", filters_cubic, d.cubic ? RIFE_ON_REQUEST : RIFE_NOT_USED},
+      {"on_chip", "on-chip memory", "VK_QCOM_tile_memory_heap", d.chip_memory ? number(static_cast<double>(d.chip_memory) / 1e6) + " MB" : "",
+       d.chip_memory > 0, d.chip_memory ? RIFE_USED : RIFE_NOT_USED},
+      {"subgroups", "SIMD width", "subgroup size", lanes, d.most_lanes > 0, RIFE_USED},
+      {"timestamps", "timer of the GPU", "timestampPeriod", stamps ? number(d.tick_ns) + " ns" : "", stamps, RIFE_NEEDED},
+  };
 }
 
 }  // namespace
@@ -230,7 +350,15 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
     VkPhysicalDeviceProperties2 prop = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &id};
     GetPhysicalDeviceProperties2(p, &prop);
     const Device d = describe(instance_, p);
-    all.push_back({d.name, uuid(id.deviceUUID), std::string(driver.driverName) + ' ' + driver.driverInfo, d.kernels()});
+    Features have;
+    ask_for_features(instance_, p, have);
+    const std::vector<VkQueueFamilyProperties> families = families_of(instance_, p);
+    const std::vector<VkExtensionProperties> extensions = extensions_of(instance_, p);
+    const bool cubic = std::any_of(extensions.begin(), extensions.end(), [](const auto& e) { return !std::strcmp(e.extensionName, "VK_EXT_filter_cubic"); });
+    const std::string version = std::to_string(VK_API_VERSION_MAJOR(d.version)) + '.' + std::to_string(VK_API_VERSION_MINOR(d.version)) + '.' +
+                                std::to_string(VK_API_VERSION_PATCH(d.version));
+    all.push_back({d.name, uuid(id.deviceUUID), std::string(driver.driverName) + ' ' + driver.driverInfo, d.kernels(), name_of(d.kind), version, d.memory,
+                   missing(d, have, families), features_of(d, have, families, cubic)});
   }
   return all;
 }
@@ -254,7 +382,6 @@ Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments) {
     GetPhysicalDeviceProperties2(phys_, &prop);
     d.driver = std::string(p12.driverName) + " " + p12.driverInfo;
     granularity_ = static_cast<size_t>(prop.properties.limits.bufferImageGranularity);
-    if (prop.properties.apiVersion < VK_API_VERSION_1_3) refuse("it needs Vulkan 1.3; a newer driver may have it");
     create_device();
     open_cache(cache_folder(cache), p11.deviceUUID);
   } catch (...) {
@@ -270,8 +397,6 @@ bool Vulkan::has(const char* extension) const {
 }
 
 void Vulkan::create_device() {
-  INSTANCE(GetPhysicalDeviceFeatures2);
-  INSTANCE(GetPhysicalDeviceQueueFamilyProperties);
   INSTANCE(CreateDevice);
   INSTANCE(GetDeviceProcAddr);
   std::vector<const char*> use;
@@ -280,42 +405,31 @@ void Vulkan::create_device() {
     return has(e);
   };
   if (d.matrix) use.push_back("VK_KHR_cooperative_matrix");
-  d.cubic = d.matrix && want("VK_EXT_filter_cubic");
+  if (d.cubic) use.push_back("VK_EXT_filter_cubic");
   const bool tile = want("VK_QCOM_tile_memory_heap");
   want("VK_KHR_external_memory_fd"), want("VK_EXT_external_memory_dma_buf");  // share
 
-  // Every feature that the kernels need is asked for; a GPU without one of them is refused
-  VkPhysicalDeviceVulkan13Features f13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES}, h13 = f13;
-  VkPhysicalDeviceVulkan12Features f12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &f13},
-                                   h12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &h13};
-  VkPhysicalDeviceVulkan11Features f11 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, &f12},
-                                   h11 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, &h12};
-  VkPhysicalDeviceFeatures2 f = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &f11}, h = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &h11};
+  Features have, wanted;
+  auto& f13 = wanted.f13;
+  auto& f12 = wanted.f12;
+  auto& f11 = wanted.f11;
+  auto& f = wanted.f;
   VkPhysicalDeviceShaderClockFeaturesKHR clocks = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CLOCK_FEATURES_KHR};
   if (instruments.wanted) {
     instruments.statistics = want("VK_KHR_pipeline_executable_properties");
-    if (has("VK_KHR_shader_clock")) h13.pNext = &clocks;
+    if (has("VK_KHR_shader_clock")) have.f13.pNext = &clocks;
   }
-  GetPhysicalDeviceFeatures2(phys_, &h);
+  ask_for_features(instance_, phys_, have);
+  const std::vector<VkQueueFamilyProperties> families = families_of(instance_, phys_);
+  if (const std::string why = missing(d, have, families); !why.empty()) refuse(why);
   instruments.cycles = clocks.shaderSubgroupClock && clocks.shaderDeviceClock && want("VK_KHR_shader_clock");
-#define NEED(want, have, feature)                             \
-  {                                                           \
-    if (!have.feature) refuse("the driver has no " #feature); \
-    want.feature = VK_TRUE;                                   \
-  }
-  NEED(f11, h11, storageBuffer16BitAccess)
-  NEED(f12, h12, shaderFloat16)
-  NEED(f12, h12, scalarBlockLayout)
-  if (h12.shaderInt8 && h12.storageBuffer8BitAccess) f12.shaderInt8 = f12.storageBuffer8BitAccess = VK_TRUE, d.bytes = true;  // for models in 8 bit
-  NEED(f13, h13, maintenance4)
-  NEED(f.features, h.features, shaderStorageImageExtendedFormats)
+#define X(where, feature) where.feature = VK_TRUE;
+  NEEDED(X)
   if (d.matrix) {
-    NEED(f12, h12, vulkanMemoryModel)
-    NEED(f12, h12, vulkanMemoryModelDeviceScope)
-    NEED(f13, h13, subgroupSizeControl)
-    NEED(f13, h13, computeFullSubgroups)
+    NEEDED_FOR_MATRICES(X)
   }
-#undef NEED
+#undef X
+  if (have.f12.shaderInt8 && have.f12.storageBuffer8BitAccess) f12.shaderInt8 = f12.storageBuffer8BitAccess = VK_TRUE, d.bytes = true;  // for models in 8 bit
   VkPhysicalDeviceCooperativeMatrixFeaturesKHR fm = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR, nullptr, VK_TRUE, VK_FALSE};
   VkPhysicalDeviceTileMemoryHeapFeaturesQCOM ft = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TILE_MEMORY_HEAP_FEATURES_QCOM, nullptr, VK_TRUE};
   VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR fe = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR, nullptr,
@@ -326,25 +440,20 @@ void Vulkan::create_device() {
   };
   // android.h
   const bool foreign = want("VK_EXT_queue_family_foreign");
-  f11.samplerYcbcrConversion = h11.samplerYcbcrConversion;
-  system_buffers_ = foreign && h11.samplerYcbcrConversion && want("VK_ANDROID_external_memory_android_hardware_buffer");
+  f11.samplerYcbcrConversion = have.f11.samplerYcbcrConversion;
+  system_buffers_ = foreign && have.f11.samplerYcbcrConversion && want("VK_ANDROID_external_memory_android_hardware_buffer");
   add(d.matrix, fm);
   add(tile, ft);
   add(instruments.statistics, fe);
   add(instruments.cycles, fc);
 
   // A family that only computes runs beside the one that draws the desktop and the player's window
-  uint32_t n = 0;
-  GetPhysicalDeviceQueueFamilyProperties(phys_, &n, nullptr);
-  std::vector<VkQueueFamilyProperties> families(n);
-  GetPhysicalDeviceQueueFamilyProperties(phys_, &n, families.data());
   int computes = -1, computes_only = -1;
-  for (int i = static_cast<int>(n) - 1; i >= 0; --i) {
+  for (int i = static_cast<int>(families.size()) - 1; i >= 0; --i) {
     if (!(families[i].queueFlags & VK_QUEUE_COMPUTE_BIT) || !families[i].timestampValidBits) continue;
     computes = i;
     if (!(families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT)) computes_only = i;
   }
-  if (computes < 0) refuse("it has no queue for computing");
   family_ = static_cast<uint32_t>(computes_only >= 0 ? computes_only : computes);
 
   const float priority = 1;
@@ -368,7 +477,6 @@ void Vulkan::create_device() {
   check(CreateCommandPool(dev, &pi, nullptr, &pool_), "command pool");
   for (uint32_t i = 0; tile && i < mem_.memoryTypeCount; ++i)
     if (mem_.memoryHeaps[mem_.memoryTypes[i].heapIndex].flags & VK_MEMORY_HEAP_TILE_MEMORY_BIT_QCOM) tile_type_ = static_cast<int>(i);
-  d.chip_memory = tile_heap();
 }
 
 PFN_vkVoidFunction Vulkan::function(const char* name) const {

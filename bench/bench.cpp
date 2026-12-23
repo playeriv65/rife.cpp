@@ -13,6 +13,7 @@
 #include <tuple>
 
 #include "../src/core/parts.h"
+#include "../src/engine/vulkan/measure.h"
 #include "../src/engine/vulkan/network.h"
 #ifdef __ANDROID__
 #include "../src/engine/vulkan/android.h"
@@ -21,7 +22,6 @@
 #include "../src/engine/vulkan/hexagon/network.h"
 #endif
 #include "clip.h"
-#include "measure.h"
 
 namespace {
 

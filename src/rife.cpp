@@ -54,6 +54,19 @@ const Engine::Gpu* gpu_at(int gpu) {
       static_cast<const Engine::Gpu*>(nullptr));
 }
 
+struct Description {
+  std::vector<rife_feature> features;
+  rife_gpu gpu;
+  explicit Description(const Engine::Gpu& g) {
+    for (const Engine::Feature& f : g.features) features.push_back({f.id.c_str(), f.name.c_str(), f.technical.c_str(), f.value.c_str(), f.present, f.use});
+    gpu = {g.name.c_str(),   g.id.c_str(),
+           g.driver.c_str(), g.kernels.c_str(),
+           g.kind.c_str(),   g.vulkan.c_str(),
+           g.memory,         g.missing.empty() ? nullptr : g.missing.c_str(),
+           features.data(),  static_cast<int>(features.size())};
+  }
+};
+
 }  // namespace
 
 struct rife {
@@ -177,6 +190,29 @@ const char* rife_gpu_driver(int gpu) {
 const char* rife_gpu_kernels(int gpu) {
   const Engine::Gpu* const g = gpu_at(gpu);
   return g ? g->kernels.c_str() : nullptr;
+}
+
+const rife_gpu* rife_describe_gpu(int gpu) {
+  const Engine::Gpu* const g = gpu_at(gpu);
+  if (!g) return nullptr;
+  static const std::vector<Description> all = [] {
+    std::vector<Description> v;
+    v.reserve(gpus().size());
+    for (const Engine::Gpu& each : gpus()) v.emplace_back(each);
+    return v;
+  }();
+  return &all[gpu].gpu;
+}
+
+rife_status rife_measure_gpu(int gpu, rife_rates* rates) {
+  const bool done = guarded(
+      [&] {
+        require(rates, "an argument is NULL");
+        *rates = Engine::measure(gpu);
+        return true;
+      },
+      false);
+  return done ? RIFE_OK : last_code;
 }
 
 rife_status rife_error_code(void) { return last_code; }

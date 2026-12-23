@@ -642,4 +642,13 @@ int Engine::pick(double most, int best) const {
   return state_->choice ? state_->choice->pick(most, best, std::chrono::steady_clock::now()) : best;
 }
 
-std::vector<Engine::Gpu> Engine::gpus() { return Vulkan::gpus(); }
+std::vector<Engine::Gpu> Engine::gpus() {
+  std::vector<Gpu> all = Vulkan::gpus();
+#ifdef RIFE_HEXAGON
+  const Hexagon::Unit unit = Hexagon::unit();
+  const std::string what = unit.generation ? "v" + std::to_string(unit.generation) + ", " + std::to_string(unit.on_chip >> 20) + " MB" : "";
+  for (Gpu& g : all)
+    g.features.push_back({"dsp", "signal processor with matrix units", "Hexagon", what, unit.generation > 0, Hexagon::usable() ? RIFE_USED : RIFE_NOT_USED});
+#endif
+  return all;
+}

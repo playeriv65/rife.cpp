@@ -372,7 +372,7 @@ def test_source_frames_leave_their_time_to_the_new_ones(rife, log, monkeypatch):
 
 
 def test_devices(rife):
-    assert core.rifecpp.Devices() == 'stub'
+    assert core.rifecpp.Devices() == ['stub', 'old']
 
 
 @pytest.mark.parametrize('gap, faster', [('', 0), (' 1', 1)])
