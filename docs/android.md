@@ -7,7 +7,7 @@ Build: `bench/README.md`; with the DSP of a Snapdragon: `docs/hexagon.md`. Measu
 `rife_frame.buffer` takes the `AHardwareBuffer` that a video decoder has filled, `rife_output.buffer` one to show or to draw from. No copy passes through the CPU. `src/engine/vulkan/android.cpp`.
 
 - **In**: any 4:2:0 format that the GPU can sample, 8 or 10 bits, the decoder's own compressed ones too; matrix and range come with it. A buffer that is larger than the video (`rife_video`) is scaled down
-  to it. That is how a 4K film should play on a phone: its screen has 1272 lines, so frames of 2160 lines cost 1.9 W more and nobody sees them.
+  to it. That is how a 4K film should play on a phone: its screen has 1272 lines, so frames of 2160 lines cost 1.8 W more and nobody sees them.
 - **Out**: `R8G8B8A8_UNORM`, or `R10G10B10A2_UNORM` for more than 8 bits, with the usage `GPU_DATA_BUFFER`. This phone gives nothing with two planes that a kernel can write to. If width and height are
   exchanged, the frame is turned by 90 degrees clockwise: held sideways, the screen can show it as it is. If it is not, the display controller cannot turn it and the system draws every picture with the GPU:
   0.2 W more, and the GPU's clock goes up.
@@ -21,24 +21,23 @@ driver, without root: `rife_options.gpu_megahertz`. A process can do it once.
 
 The whole phone, on its battery, with a film of 24 frames per second from its decoder, shown at 60 Hz (`bench/screen`); 40 s, two passes in opposite order; screen at 96 nits, a dark film:
 
-| | GPU at most | ms per source frame, of 41.7: mean, P99 | W |
-|---|---:|---:|---:|
-| 1080p as it is | | | 0.5 |
-| 1080p, second best level | 1200 MHz | 14.2, 15.5 | 3.6 |
-| | 700 MHz | 24.2, 25.5 | **2.6** |
-| | 500 MHz | 25.5, 26.6 | 2.6 |
-| 1080p, best level | 900 MHz | 26.9, 28.1 | 3.9 |
-| 4K as it is | | | 0.7 |
-| 4K, best level for playback, output with 2160 lines | 1200 MHz | 21.5, 23.8 | 5.8 |
-| the same, output with the 1272 lines of the screen | 1200 MHz | 15.7, 17.2 | 3.9 |
-| | 700 MHz | 26.2, 28.3 | **2.8** |
-| | 500 MHz | 26.9, 28.8 | 2.7 |
-| the same with block 4 | 900 MHz | 33.9, 36.4 | 4.6 |
+| | GPU at most | ms per source frame, of 41.7: mean, P90, P95, P99, max | late, of 1920 | W |
+|---|---:|---|---:|---:|
+| 1080p as it is | | | | 0.5 |
+| 1080p, second best level (720 lines, block 4) | 1200 MHz | 11.1, 11.4, 11.6, 12.2, 21 | 0 | 2.8 |
+| | 700 MHz | 18.6, 19.1, 19.2, 19.7, 21 | 0 | **2.1** |
+| 1080p, best level (all lines, block 4) | 1200 MHz | 17.1, 17.4, 17.5, 18.2, 33 | 0 | 4.2 |
+| | 700 MHz | 30.8, 31.5, 31.6, 32.3, 59 | 4 | **3.0** |
+| 4K as it is | | | | 0.7 |
+| 4K, best level for playback (1080 lines, block 3), output with 2160 lines | 1200 MHz | 16.8, 17.0, 17.2, 17.8, 32 | 0 | 4.8 |
+| the same, output with the 1272 lines of the screen | 1200 MHz | 12.3, 12.6, 12.7, 13.3, 25 | 0 | 3.0 |
+| | 700 MHz | 20.3, 20.8, 20.9, 21.3, 38 | 0 | **2.3** |
+| 4K, 1080 lines, block 4, output with 1272 lines | 1200 MHz | 19.9, 20.2, 20.4, 20.9, 37 | 0 | 4.8 |
+| | 700 MHz | 32.5, 37.0, 37.1, 37.7, 64 | 4 | 3.4 |
 
-No source frame was late in any of these cases (1920 each).
-With the screen at 465 nits the same film took 0.6 W as it is, 2.7 W on the second best level (700 MHz), 4.1 W on the best one (900 MHz), and in 4K 2.8 W and 4.7 W.
-@WHITE@
+Below 700 MHz little is left to save (500 MHz: 0 to 0.1 W). What the screen can add: all white it takes the phone to 0.7 W at 96 nits and to 1.6 W at 465 nits.
 
-GPU alone, black screen, 1080p, 720 lines, block 4: 4.6 W, 22.3 ms at 1200 MHz; at 700 MHz it falls behind. With the DSP: 3.0 W, 12.6 ms; 2.3 W, 21.1 ms.
+GPU alone, black screen, 1080p, 720 lines, block 4, a run of the network for every output: 4.6 W, 22.3 ms at 1200 MHz; at 700 MHz 344 of 1920 frames were late. With the DSP: 3.0 W, 12.6 ms and 2.3 W,
+21.1 ms.
 
 Tried without gain: sleeping instead of waiting for the DSP with a stopped core takes 0.1 s of CPU time per second instead of 0.2 to 0.3, but no less power, and P99 gets 2 ms longer.

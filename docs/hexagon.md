@@ -39,6 +39,8 @@ unsigned process as an option.
 
 ## Playback and power
 
+Measured before the outputs of an interval shared a run of the network, at the highest clock of the GPU and with a black screen. The state of today, with a real film on the screen: `docs/android.md`.
+
 `bench --play 24` or `30`: a video with that many frames per second at 60, everything between two frames computed when the later one is there; `rife-4.25.lite-exits` with the correction of the flow and
 B-spline output, DSP at voltage level 2. ms per source frame, of which there are 41.7 or 33.3; W above the 0.5 W that the phone takes with the black screen alone (`bench/energy.sh`, on the battery, two
 passes in opposite order):
