@@ -14,6 +14,7 @@ import 'package:path/path.dart' as p;
 import 'package:rife_panel/src/desktop/process_rife.dart';
 import 'package:rife_panel/src/ui/app.dart';
 
+import '../test/support/memory_player.dart';
 import '../test/support/pinned_files.dart';
 import '../test/support/programs.dart';
 
@@ -70,7 +71,11 @@ void main() {
 
   Future<void> open(WidgetTester tester, String program) async {
     tester.platformDispatcher.localesTestValue = const [Locale('zh')];
-    await tester.pumpWidget(PanelApp(rife: ProcessRife(program), files: files));
+    await tester.pumpWidget(
+      PanelApp(rife: ProcessRife(program), files: files, player: MemoryPlayer(), area: MemoryVideoArea()),
+    );
+    await _pumpUntil(tester, find.byIcon(Icons.animation));
+    await tester.tap(find.byIcon(Icons.animation));
     await _pumpUntil(tester, find.text('选择文件'));
   }
 

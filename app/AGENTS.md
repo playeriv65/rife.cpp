@@ -6,7 +6,7 @@ parameter of the program appears here by itself; `lib/src/ui/labels.dart` has it
 | folder of `lib/src` | |
 |---|---|
 | `model` | plain data |
-| `ports` | what the platform has to bring: `Rife` runs actions, `Files` chooses and shows files |
+| `ports` | what the platform has to bring: `Rife` runs actions, `Files` chooses and shows files, `Player` plays a video in a `VideoArea` of our window |
 | `state` | catalog, chosen options, queue, pictures to show; `ChangeNotifier`, no widgets |
 | `ui` | widgets |
 | `desktop` | the ports with processes and dialogs; the only place for `dart:io` |
@@ -15,6 +15,7 @@ parameter of the program appears here by itself; `lib/src/ui/labels.dart` has it
 
 ```
 flutter test                                                            # with stand-ins, no ffmpeg needed
+uvx --with psutil,pynput,pillow,python-xlib pytest window_test --panel=<rife-panel>   # the built panel with a real mpv, mouse and keys; takes over the screen
 RIFE_FFMPEG=<ffmpeg> xvfb-run flutter test integration_test -d linux    # window, processes and videos are real
   RIFE_PROGRAM=<rife>                                                   # the real program instead of the stand-in
   PANEL_SHOTS=<folder> PANEL_CLIP=<video>                               # screenshots of every page
@@ -29,3 +30,13 @@ uv run icon/make.py                                                     # the ic
 - `test/support/fake_rife.dart` follows the contract; change both together.
 - A filter, encoder or muxer that the program starts to use has to be added to `tool/build_ffmpeg.sh`; CI runs the panel with that build on Windows.
 - Closing standard input is the only way to cancel that works on Windows and after a crash of the panel; never `kill` the program, its ffmpeg would go on.
+
+## The player
+
+The real mpv runs inside our window (`--wid`), with its own settings in `player/` and commands over its JSON IPC; its picture never passes through Flutter. ModernZ draws the controls on it. mpv holds the
+state: the panel shows what mpv reports and keeps none of its own, so keys, controls and our buttons cannot disagree.
+
+- `video_area.*` in linux/runner and windows/runner makes the native window for the picture. It lets all input through to Flutter, and `MpvInput` hands it on. On Windows there is no other way, as mpv
+  disables a window that it embeds; on Linux it would otherwise take the keys only while the mouse is over the picture.
+- Nothing of Flutter can be drawn over the picture: no menu, tooltip or dialog there. Hide the area first (`VideoArea.place(null)`).
+- Linux needs X11 (or XWayland) and mpv 0.40 or newer with Lua; an mpv without X11, like that of conda-forge, opens no window. pro6000: `_toolchains/mpv-x11`.

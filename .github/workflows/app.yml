@@ -65,11 +65,23 @@ jobs:
           mkdir build/pages
           export RIFE_FFMPEG="$(cygpath -w "$PWD/build/ffmpeg/ffmpeg.exe")" PANEL_SHOTS="$(cygpath -w "$PWD/build/pages")"
           flutter test integration_test -d windows
+      - run: flutter build windows --release
+      - name: The player in the window, with real mouse and keys
+        shell: bash
+        run: |
+          python -c "import pathlib, sys; sys.path.insert(0, '../tools'); import portable; portable.fetch(pathlib.Path('build/parts'))"
+          cp -r build/windows/x64/runner/Release build/window
+          7z x -y -obuild/window/player build/parts/mpv.7z > /dev/null
+          printf 'gpu-sw=yes\nao=null\n' >> build/window/player/settings/mpv.conf  # no GPU and no sound card here
+          choco install ffmpeg -y --no-progress > /dev/null
+          pip install -q pytest psutil pynput pillow
+          export RIFE_PROGRAM="$(cygpath -w "$PWD/build/test/rife.exe")"
+          pytest -q window_test --panel=build/window/rife-panel.exe --shots=build/pages
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
           name: pages-windows
           path: app/build/pages
-      - run: flutter build windows --release
       - shell: bash
         run: |
           version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)

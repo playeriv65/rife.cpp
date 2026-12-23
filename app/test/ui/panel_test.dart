@@ -9,6 +9,7 @@ import 'package:rife_panel/src/model/action.dart';
 import 'package:rife_panel/src/ports/rife.dart';
 import 'package:rife_panel/src/ui/app.dart';
 
+import '../support/memory_player.dart';
 import '../support/memory_rife.dart';
 import '../support/pinned_files.dart';
 
@@ -35,7 +36,9 @@ void main() {
     addTearDown(tester.view.reset);
     tester.platformDispatcher.localesTestValue = [Locale(language)];
     addTearDown(tester.platformDispatcher.clearAllTestValues);
-    await tester.pumpWidget(PanelApp(rife: rife, files: files));
+    await tester.pumpWidget(PanelApp(rife: rife, files: files, player: MemoryPlayer(), area: MemoryVideoArea()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.animation));
     await tester.pumpAndSettle();
   }
 
@@ -148,7 +151,9 @@ void main() {
   testWidgets('a program that is missing is named', (tester) async {
     tester.platformDispatcher.localesTestValue = const [Locale('en')];
     addTearDown(tester.platformDispatcher.clearAllTestValues);
-    await tester.pumpWidget(PanelApp(rife: _NoProgram(), files: files));
+    await tester.pumpWidget(
+      PanelApp(rife: _NoProgram(), files: files, player: MemoryPlayer(), area: MemoryVideoArea()),
+    );
     await tester.pumpAndSettle();
     expect(find.text('The program rife is not beside this one.'), findsOneWidget);
   });

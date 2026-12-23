@@ -16,3 +16,6 @@ Practical-RIFE, https://github.com/hzwer/Practical-RIFE, MIT License
   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
   THE SOFTWARE.
+
+The controls on the picture of the player, unchanged: app/player/scripts/modernz.lua and app/player/fonts/modernz-icons.ttf.
+ModernZ, https://github.com/Samillion/ModernZ, commit 579897e8c974c380caa5017dc7b27a69123c1333, LGPL-2.1 (app/player/ModernZ-LICENSE.txt)
