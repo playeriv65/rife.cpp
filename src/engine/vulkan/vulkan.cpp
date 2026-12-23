@@ -876,8 +876,9 @@ VkQueryPool Vulkan::timestamps(uint32_t n) {
 
 void Vulkan::end(VkCommandBuffer c) const { check(EndCommandBuffer(c), "command buffer"); }
 
-void Vulkan::enqueue(VkCommandBuffer c, VkFence done) const {
+void Vulkan::enqueue(VkCommandBuffer c, VkFence done) {
   const VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, 0, nullptr, nullptr, 1, &c, 0, nullptr};
+  const std::lock_guard<std::mutex> lock(queue_mutex_);
   check(QueueSubmit(queue_, 1, &si, done), "starting work on the GPU");
 }
 

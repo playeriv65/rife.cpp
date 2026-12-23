@@ -129,6 +129,24 @@ at most 5% above; the clip needs the last step of the correction in half of the 
 
 4K frames on the 780M, one new frame: 7.4 ms at 480 lines and block 3, 9.1 at 720, 12.9 at 1080, 69 for the whole network at all lines.
 
+## While other programs draw
+
+The engine computes on a queue of its own, for GPUs that have one, so nothing waits for a whole frame of it. But both share the processors, and nothing gives the picture of a player or of the desktop the
+first turn. `rife_set_gap` makes room: the work goes to the GPU in pieces of 1.5 ms, each when the one before is done and a pause is over, `gap` times as long as the piece. Radeon 780M on Windows, a
+film of 4K and 10 bit from 24 to 60 fps at 720 lines, block 3. Beside it another program draws a 4K picture with tone mapping (3.7 ms when it is alone) or a panel of 1200 x 800 (0.6 ms), one of them
+every 8 ms; ms from its call to the end, mean / P95 / P99 / largest of two rounds:
+
+| | 4K picture | panel | new frames of an interval of 41.7 ms, mean / P95 |
+|---|---:|---:|---:|
+| no gap | 8.0 / 18.4 / 19.3 / 20.9 | 2.2 / 6.9 / 8.3 / 11.0 | 31.0 / 37.9 |
+| pieces, gap 0.001 | 6.0 / 11.2 / 13.5 / 17.2 | 1.3 / 3.9 / 5.5 / 7.9 | 33.9 / 38.4 |
+| gap 0.4 | 4.4 / 6.9 / 8.0 / 9.6 | 1.0 / 2.7 / 3.8 / 5.0 | 43.9 / 49.1 |
+| engine on the queue that draws, full load | 12.3 / 13.0 / 13.2 / 13.2 | 11.3 / 11.8 / 12.1 / 13.9 | |
+
+- Pieces alone cost 9% at the pace of a film and 16% under full load, a gap of 0.4 costs 42% and 137%. So it is for the moments when something else needs the GPU, a window that is resized for example.
+- Tried without effect: `VK_KHR_global_priority` with LOW, which the driver accepts; pieces that are submitted one behind the other without waiting. The driver tells Windows that it can stop computing at
+  the end of a submission only.
+
 ## How busy the Quadro RTX 6000 is
 
 Kernels of one new frame and one output frame, from `bench --kernels` and `bench/budget.py --cache 6`. Shares of what `probe` reached on this card at the same clock: memory 639 GB/s

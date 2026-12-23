@@ -21,6 +21,7 @@ class HexagonNetwork : public Network {
 
   Program encode(int slot, bool full_range) override;
   Program flow_at(int i, int j, float run, int last) override;
+  bool only_gpu() const override { return false; }
   void meanwhile() override;
 
  protected:
