@@ -450,7 +450,7 @@ int Engine::State::place(Recording& work, int i, const rife_frame& f, int keep) 
   bool is_new = false;
   const int slot = slot_of(f.id, keep, is_new);
   if (!is_new) return slot;
-  Job& job = work.job;
+  const Job& job = work.job;
   const VkCommandBuffer c = work.commands();
 #ifdef __ANDROID__
   if (f.buffer) system_buffers().read(c, job.number, i, f.buffer, slot);
