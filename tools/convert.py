@@ -32,8 +32,10 @@ def layers(state):
             continue
         if block == 'encode':
             name = 'encoder.' + layer.removeprefix('cnn')
-        elif m := re.fullmatch(r'conv0\.(\d)\.0', layer):
+        elif m := re.fullmatch(r'conv0\.(\d)\.(0|images)', layer):
             name = f'block.{block[5:]}.entry.{m[1]}'
+        elif layer == 'conv0.0.maps':
+            name = f'block.{block[5:]}.maps'
         elif m := re.fullmatch(r'convblock\.(\d+)\.conv', layer):
             name = f'block.{block[5:]}.res.{m[1]}'
             beta = state[f'{block}.convblock.{m[1]}.beta'].flatten()  # leaky_relu(conv(x) * beta + x)
@@ -74,6 +76,7 @@ def write(
     the parts `check_parts` of the engine (rife_part). `int8`: file with the tensors of the same network in 8 bit
     (scripts/int8/export.py of the research repository)."""
     blocks = range(1 + max(int(n.split('.')[1]) for n in tensors if n.startswith('block.')))
+    kernel = lambda n: tensors[n + '.weight'].shape[-1]  # the transposed layers have 4, those that take their place 3
     res = [sum(re.fullmatch(rf'block\.{k}\.res\.\d+\.weight', n) is not None for n in tensors) for k in blocks]
     dilations = dilations or [[1] * n for n in res]
     levels = [v if len(v) == 4 else (0, *v, 0) for v in levels or [(0, len(blocks) - 1)]]
@@ -87,11 +90,14 @@ def write(
     f.add_string('rife.date', date)
     f.add_uint32('rife.unfinished', int(unfinished))
     f.add_string('rife.output_filter', output_filter)
+    f.add_uint32('rife.feature_stride', 1 if kernel('encoder.3') == 4 else 2)
     lists = {
         'rife.block.scale': scales,
         'rife.block.entry': [tensors[f'block.{k}.entry.0.weight'].shape[0] for k in blocks],
         'rife.block.width': [tensors[f'block.{k}.entry.1.weight'].shape[0] for k in blocks],
         'rife.block.resconvs': res,
+        'rife.block.image_stem': [f'block.{k}.maps.weight' in tensors for k in blocks],
+        'rife.block.output_stride': [1 if kernel(f'block.{k}.last') == 4 else 4 for k in blocks],
         'rife.dilation': [d for block in dilations for d in block],
         **{
             f'rife.level.{key}': list(v)

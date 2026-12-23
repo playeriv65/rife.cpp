@@ -5,6 +5,7 @@
 //   LAST   lastconv: transposed 4x4 stride 2 + PixelShuffle 2 = 4 x 4 level pixels per cell, 16 values each: flow 0-3, mask 4, features 8-15. The 2 x 2
 //          pixels of one parity share their 2 x 2 taps.
 //   FLOW   lastconv of the last block (not M = 64): only flow and mask. 8 output channels are a level pixel: flow 0-3, mask 4.
+//   CELL   the same from a plain 3x3 convolution: one level pixel per pixel, flow 0-3 and mask 4
 // A small map has fewer waves than the GPU has compute units, and one wave has up to 108 steps. Then the steps are split over `parts` waves (STAGE
 // PARTIAL), which store their sums, and a second launch (STAGE SUM) adds them up. STAGE WHOLE does everything in one launch. Not with M = 64: a group of three
 // waves shares the taps of one tile, and the first wave adds up the sums from group memory.
@@ -14,6 +15,7 @@ ARGS(ConvArgs, 6);
 #define RES 1
 #define LAST 2
 #define FLOW 3
+#define CELL 4
 #define WHOLE 0
 #define PARTIAL 1
 #define SUM 2
@@ -68,7 +70,7 @@ int off(int t) { return a.off[t >> 2][t & 3]; }
 int row_of(int p) { return int((float(p) + 0.5) * a.inv_pitch); }  // p / pitch, exact for p < 2^20
 
 #if STAGE != PARTIAL
-#if MODE != LAST && MODE != FLOW
+#if MODE != LAST && MODE != FLOW && MODE != CELL
 int output_pixel(int px, int py) {
   if (TARGET == 1) return a.obase + ((py & 1) * 2 + (px & 1)) * a.oplane + (py >> 1) * a.opitch + (px >> 1);
   return a.obase + py * a.opitch + px;
@@ -244,7 +246,9 @@ void main(uint3 group : SV_GroupID) {
       const int ch = ch0 + CH(e), k = IN_IT(tile) + ch;
       const bool inside = px[e] < a.w && py[e] < a.h;
       float v = sum[j][e] + b[tile * N + ch];
-#if MODE == LAST || MODE == FLOW
+#if MODE == CELL
+      if (inside && k < 5) o[k == 4 ? a.level_at.w + py[e] * a.level_pitch.y + px[e] : a.level_at.x + py[e] * a.level_pitch.x + px[e] * 4 + k] = half(v);
+#elif MODE == LAST || MODE == FLOW
 #if MODE == LAST
       const int value = k, g = CHUNK(tile);  // [parity][pixel of the 2 x 2]; flow 0-3, mask 4, features 8-15
 #else

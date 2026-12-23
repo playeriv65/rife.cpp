@@ -31,10 +31,11 @@ def engine(request):
     return Library(built('rife' if GPU else 'rife_emulated'))
 
 
-def untrained(path, push=0, seed=0, **options):
-    """The architecture of 4.25.lite, with fewer and dilated ResConvs. `push`: a motion along x that it always adds, in 1 / 32 pixels"""
-    dilations = [[1, 2, 3]] * 4 + [[1, 1, 1]]
-    tensors = layers(random_state((192, 128, 96, 64, 24), 3, seed))
+def untrained(path, push=0, seed=0, structure=None, **options):
+    """The architecture of 4.25.lite, with fewer and dilated ResConvs. `push`: a motion along x that it always adds, in 1 / 32 pixels. `structure`: random_state"""
+    structure = {'resconvs': 3, **(structure or {})}  # of the last block
+    dilations = [[1, 2, 3]] * 4 + [[1] * structure.pop('resconvs')]
+    tensors = layers(random_state((192, 128, 96, 64, 24), [len(d) for d in dilations], seed, **structure))
     flow = tensors['block.0.last.bias'].view(13, 4)
     flow[0] -= push / 2
     flow[2] += push / 2
@@ -48,12 +49,13 @@ def model(tmp_path_factory):
     return untrained(tmp_path_factory.mktemp('model') / 'net.gguf')
 
 
-def pictures(n, h, w):
-    """Smooth pictures that move by (3, -5) pixels, uint8 [3, h, w]"""
+def pictures(n, h, w, grain=0.0):
+    """Smooth pictures that move by (3, -5) pixels, uint8 [3, h, w]. grain: with this much noise, which moves with them: then every tap of a filter counts"""
     g = torch.Generator().manual_seed(1)
     big = torch.nn.functional.interpolate(
         torch.rand(1, 3, h // 16 + 8, w // 16 + 8, generator=g), size=(h + 64, w + 64), mode='bicubic'
     )
+    big = big + grain * (torch.rand(big.shape, generator=g) - 0.5)
     big = (big.clamp(0, 1) * 255).round().byte()[0].numpy()
     return [np.ascontiguousarray(big[:, 3 * i : 3 * i + h, 60 - 5 * i : 60 - 5 * i + w]) for i in range(n)]
 
@@ -91,9 +93,70 @@ def test_every_level_computes_the_network(opened, model, h, w, lines):
                 assert psnr(made, expected, 255) > 55, (level, t)
 
 
+LUMA_ONLY = {'feature_stride': 2, 'image_stem': True, 'output_stride': 4}
+
+
+@pytest.fixture(scope='module')
+def luma_only(tmp_path_factory):
+    """Of what the network reads only the luma has full resolution"""
+    return untrained(tmp_path_factory.mktemp('model') / 'luma_only.gguf', structure=LUMA_ONLY)
+
+
+@pytest.mark.parametrize('h, w, lines', [(101, 203, 0), (513, 300, 120)])
+def test_a_network_with_only_luma_at_full_resolution(engine, luma_only, tmp_path, h, w, lines):
+    """Alone, and with all parts of the engine"""
+    a, b = pictures(2, h, w)
+    reference = Reference(luma_only)
+    for off in (ALL_PARTS, 0):
+        with engine.open(
+            luma_only,
+            Video(w, h, 8, 0, 0, 1),
+            network_height=lines,
+            off=off,
+            gpu=engine.gpu(GPU) if GPU else 0,
+            cache=tmp_path,
+        ) as network:
+            for level in range(network.levels()):
+                for t in (0.5, 0.2):
+                    made = network.interpolate(rgb(a, 1), rgb(b, 2), t, level)
+                    expected = reference.planes(
+                        *(torch.from_numpy(x) / 255 for x in (a, b)), t, level, lines, rgb=True, off=off
+                    )
+                    assert psnr(made, expected, 255) > 55, (off, level, t)
+
+
+@pytest.mark.parametrize(
+    'engine', [None] if GPU else ['16', '64'], indirect=True
+)  # these keep the grain more exact than plain fp16
+@pytest.mark.parametrize('one', [*LUMA_ONLY, 'resconvs'])
+def test_every_part_of_that_structure_alone(engine, tmp_path, one):
+    path = untrained(tmp_path / 'net.gguf', structure={one: {**LUMA_ONLY, 'resconvs': 4}[one]})
+    a, b = pictures(2, 128, 256, 0.7)
+    options = {
+        'gpu': engine.gpu(GPU) if GPU else 0,
+        'cache': tmp_path,
+        'off': ALL_PARTS,
+    }  # the correction would hide mistakes in the flow
+    with engine.open(path, Video(256, 128, 8, 0, 0, 1), **options) as network:
+        for level in range(network.levels()):
+            made = network.interpolate(rgb(a, 1), rgb(b, 2), 0.4, level)
+            expected = Reference(path).planes(
+                *(torch.from_numpy(x) / 255 for x in (a, b)), 0.4, level, rgb=True, off=ALL_PARTS
+            )
+            assert psnr(made, expected, 255) > 55, level
+
+
+@one_step
+def test_a_network_with_only_luma_at_full_resolution_has_no_8_bit(engine, luma_only, tmp_path):
+    with pytest.raises(Error, match='8 bit'):
+        engine.open(luma_only, Video(256, 128, 8, 0, 0, 1), cache=tmp_path, arithmetic='int8')
+
+
 @pytest.mark.skipif(bool(GPU), reason='a GPU has its own shape')
 @pytest.mark.parametrize('step', ['8x8', '8x16'])
-def test_matrix_steps_of_intel(model, tmp_path, monkeypatch, step):
+@pytest.mark.parametrize('structure', [None, LUMA_ONLY], ids=['lite', 'luma_only'])
+def test_matrix_steps_of_intel(tmp_path, monkeypatch, step, structure):
+    model = untrained(tmp_path / 'net.gguf', structure=structure)
     monkeypatch.setenv('RIFE_STEP', step)
     a, b = pictures(2, 101, 203)
     with Library(built('rife_emulated')).open(

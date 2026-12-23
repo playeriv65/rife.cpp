@@ -19,6 +19,39 @@ def test_opens_a_converted_model(library, small_model):
         assert network.levels() == 2
 
 
+@pytest.mark.parametrize('resconvs', [2, 1])
+def test_opens_a_network_with_only_luma_at_full_resolution(library, tmp_path, resconvs):
+    """The converter reads the structure from the weights, the library from the file"""
+    path = tmp_path / 'm.gguf'
+    state = random_state((32, 16), 2, feature_stride=2, image_stem=True, output_stride=4)
+    state = {k: v for k, v in state.items() if resconvs == 2 or not k.startswith('module.block1.convblock.1')}
+    write(path, layers(state), 'luma only', [4, 1], **ABOUT)
+    with library.open(path, VIDEO) as network:
+        assert network.levels() == 1
+    value = lambda key: gguf.GGUFReader(path).fields[key].contents()
+    assert value('rife.feature_stride') == 2 and value('rife.block.resconvs') == [2, resconvs]
+    assert value('rife.block.image_stem') == [0, 1] and value('rife.block.output_stride') == [1, 4]
+
+
+@pytest.mark.parametrize(
+    'key, value, message',
+    [
+        ('rife.feature_stride', 3, 'rife.feature_stride is 3'),
+        ('rife.block.output_stride', [1, 2], 'block 1 has impossible numbers'),
+        ('rife.block.image_stem', [0], 'different lengths'),
+        ('rife.feature_stride', 1, 'encoder.3.weight is 4 x 16 x 3 x 3, the network needs 16 x 4 x 4 x 4'),
+    ],
+)
+def test_refuses_an_impossible_structure(library, tmp_path, monkeypatch, key, value, message):
+    add, add_uint32 = gguf.GGUFWriter.add_key_value, gguf.GGUFWriter.add_uint32
+    monkeypatch.setattr(gguf.GGUFWriter, 'add_key_value', lambda f, k, v, *a: add(f, k, value if k == key else v, *a))
+    monkeypatch.setattr(gguf.GGUFWriter, 'add_uint32', lambda f, k, v: add_uint32(f, k, value if k == key else v))
+    state = random_state((32, 16), 2, feature_stride=2, image_stem=True, output_stride=4)
+    write(tmp_path / 'm.gguf', layers(state), 'wrong', [4, 1], **ABOUT)
+    with pytest.raises(RuntimeError, match=message):
+        library.open(tmp_path / 'm.gguf', VIDEO)
+
+
 def broken(path, tmp_path, change):
     data = bytearray(path.read_bytes())
     out = tmp_path / 'broken.gguf'
