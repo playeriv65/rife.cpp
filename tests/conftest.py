@@ -73,8 +73,8 @@ ABOUT = {'description': 'untrained', 'license': 'none', 'date': '2026-12-22'}
 
 
 def random_state(widths, resconvs, seed=0, feature_stride=1, image_stem=False, output_stride=1):
-    """Weights of a small untrained network, with the names of flownet.pkl. The last three: features at 1 / 2; of the last block a first convolution that reads
-    only the two pictures at full resolution, and flow and mask on the grid of its ResConvs (4)"""
+    """Weights of a small untrained network, with the names of flownet.pkl. resconvs: of every block, or a list. The last three: features at 1 / 2; of the last
+    block a first convolution that reads only the two pictures at full resolution, and flow and mask on the grid of its ResConvs (4)"""
     g = torch.Generator().manual_seed(seed)
     out = {}
 
@@ -96,7 +96,7 @@ def random_state(widths, resconvs, seed=0, feature_stride=1, image_stem=False, o
         else:
             layer(f'block{k}.conv0.0.0', width // 2, 24 if k else 11, 3, 3)
         layer(f'block{k}.conv0.1.0', width, width // 2, 3, 3)
-        for j in range(resconvs):
+        for j in range(resconvs if isinstance(resconvs, int) else resconvs[k]):
             layer(f'block{k}.convblock.{j}.conv', width, width, 3, 3, gain=0.5)
             out[f'module.block{k}.convblock.{j}.beta'] = 1 + 0.1 * torch.randn((1, width, 1, 1), generator=g)
         layer(
