@@ -17,7 +17,9 @@ local function apply()
     end
     if on then
         local options = utils.format_json({Quality = quality, Status = status, Fps_Out = target == 60 and 'auto' or target})
-        filters[#filters + 1] = {name = 'vapoursynth', label = 'rife', params = {file = script, ['user-data'] = options}}
+        -- mpv asks for as many frames ahead as the processor has threads, and those are lost when the filter changes
+        local params = {file = script, ['user-data'] = options, ['concurrent-frames'] = '6'}
+        filters[#filters + 1] = {name = 'vapoursynth', label = 'rife', params = params}
     end
     mp.set_property_native('vf', filters)
 end
