@@ -244,7 +244,7 @@ def test_a_film_of_one_frame(rife):
     """Such as the cover of an album: a player does not know how long it lasts"""
     clip = video(range(1), [Fraction(-999999, 1000000)], length=ENDLESS)
     frame = rife(clip, fps_num=60).get_frame(0)
-    np.testing.assert_array_equal(np.asarray(frame[0]), picture(0, 240, 320))
+    np.testing.assert_array_equal(np.asarray(frame[0]), picture(0, 240, 320).astype(np.uint8))
     assert duration(frame) == Fraction(1, 60)
 
 

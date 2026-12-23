@@ -142,9 +142,6 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      MESA: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2/mesa3d-26.3.2-release-msvc.7z
-      LOADER: https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-runtime-components.zip
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -177,15 +174,7 @@ jobs:
           skip-decompress: true
           wait-for-completion-timeout-in-seconds: 10800
           output-artifact-directory: out
-      - name: Vulkan on the CPU
-        run: |
-          mkdir vulkan && cd vulkan
-          curl -sSfLo mesa.7z "$MESA" && 7z x -y mesa.7z > /dev/null
-          curl -sSfLo loader.zip "$LOADER" && 7z x -y loader.zip > /dev/null
-          dll=$(find . -path '*x64*' -name vulkan-1.dll | head -1) icd=$(find . -path '*x64*' -name 'lvp_icd*.json' | head -1)
-          cygpath -w "$PWD/$(dirname "$dll")" >> "$GITHUB_PATH"
-          # Jobs run as administrator, and for those the loader ignores VK_ICD_FILENAMES
-          MSYS_NO_PATHCONV=1 reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$(cygpath -w "$PWD/$icd")" /t REG_DWORD /d 0 /f
+      - uses: ./.github/actions/vulkan-on-the-cpu
       - run: choco install ffmpeg -y --no-progress > /dev/null && pip install -q pytest psutil pynput pillow
       - name: Install, start, play, uninstall
         run: |
