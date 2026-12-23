@@ -57,6 +57,7 @@ def output_rate(display):
 
 clip = video_in  # noqa: F821
 source, display = container_fps, Display or display_fps or 0  # noqa: F821
+display = display if display > 0 else 0  # mpv says NaN where a screen has no refresh rate
 rate = output_rate(display) if Fps_Out == "auto" else display if Fps_Out == "display" else Fps_Out
 if rate == "2x":
     options = {"factor_num": 2}

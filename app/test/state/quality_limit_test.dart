@@ -41,5 +41,12 @@ void main() {
       ..second(1, Quality.fastest)
       ..second(1, Quality.fastest);
     expect(limit.exhausted, isTrue);
+
+    // Of a size that has no faster one than the third
+    final fewer = QualityLimit();
+    for (var i = 0; i < 10; i++) {
+      fewer.second(1, Quality.balanced);
+    }
+    expect((fewer.best, fewer.exhausted), (Quality.fast, true));
   });
 }

@@ -34,7 +34,8 @@ class QualityLimit {
     if (++_badSeconds < 2) return;
     // Soon after a step up it was that step
     if (_quietSeconds < _firstQuiet && _quietNeeded < _longestQuiet && _raised) _quietNeeded *= 2;
-    if (used == Quality.fastest) {
+    // Not lower than this for a size of video that has fewer qualities
+    if (used == Quality.fastest || used.index > _best.index) {
       _exhausted = true;
       _badSeconds = 0;
     } else {

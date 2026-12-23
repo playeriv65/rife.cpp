@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -172,6 +173,8 @@ class MpvPlayer implements Player {
 
   static PlayerStatus _status(Map<String, Object?> values, Json? smoothing, double? shown) {
     num number(String name) => values[name] as num? ?? 0;
+    // On X11 an mpv in the window of another program does not know the size of the screen
+    final display = PlatformDispatcher.instance.displays.firstOrNull;
     final moves = values['current-tracks/video/image'] != true; // not the cover of a song
     return PlayerStatus(
       address: values['path'] as String?,
@@ -186,8 +189,8 @@ class MpvPlayer implements Player {
       sourceFps: number('container-fps').toDouble(),
       fps: number('estimated-vf-fps').toDouble(),
       screen: Screen(
-        width: number('display-width').toInt(),
-        height: number('display-height').toInt(),
+        width: (values['display-width'] as num? ?? display?.size.width ?? 0).toInt(),
+        height: (values['display-height'] as num? ?? display?.size.height ?? 0).toInt(),
         rate: number('display-fps').toDouble(),
       ),
       smoothing: smoothing == null ? null : Smoothing.fromJson(smoothing),
@@ -213,6 +216,8 @@ class MpvPlayer implements Player {
           'label': 'rife',
           'params': {
             'file': '~~/rife.vpy',
+            // By default as many as the CPU has threads. A change of the filter throws them away, and [limit] has to wait for them
+            'concurrent-frames': '6',
             'user-data': jsonEncode({
               'Status': _smoothing.path,
               'Limit': _limit.path,

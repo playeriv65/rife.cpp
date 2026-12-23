@@ -9,6 +9,7 @@ import os
 import socket
 import subprocess
 import sys
+import time
 
 import desktop
 import psutil
@@ -179,6 +180,39 @@ def test_full_screen(panel, shot):
         shot('full_screen')
         keys.tap(keyboard.Key.esc)
         assert eventually(lambda: desktop.inside() == window and panel.fills()), (window, desktop.inside())
+
+
+SLOW = """//!HOOK MAIN
+//!BIND HOOKED
+vec4 hook() {
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < ROUNDS; i++) sum += HOOKED_tex(HOOKED_pos + vec2(i % 7, i % 5) * HOOKED_pt * 1e-3 + sum.xy * 1e-9);
+    return HOOKED_tex(HOOKED_pos) + sum * 1e-9;
+}
+"""
+
+
+def test_a_slow_gpu_loses_frames_and_not_the_beat(panel, tmp_path):
+    """Where the GPU cannot draw at every refresh of the screen, the film still plays at its speed and with its sound"""
+    keys.tap(keyboard.Key.tab)  # no new frames: here the drawing is slow
+    assert eventually(lambda: not panel['vf'])
+    panel.command('set', 'display-fps-override', '100')
+
+    def play(seconds):
+        """Seconds of film and lost frames in so many seconds"""
+        before = panel['time-pos'], panel['frame-drop-count'], time.monotonic()
+        eventually(lambda: False, seconds)
+        return (panel['time-pos'] - before[0]) / (time.monotonic() - before[2]), panel['frame-drop-count'] - before[1]
+
+    for rounds in (4, 16, 64, 256, 1024):
+        shader = tmp_path / f'slow{rounds}.glsl'
+        shader.write_text(SLOW.replace('ROUNDS', str(rounds)))
+        panel.command('set', 'glsl-shaders', str(shader))
+        if play(1.5)[1] >= 5:
+            break
+    speed, lost = play(5)
+    assert lost >= 10, 'the drawing was not slow enough'
+    assert speed > 0.95 and abs(panel['avsync']) < 0.1, (rounds, speed, lost, panel['avsync'])
 
 
 def test_the_end_of_a_video(panel, shot):
