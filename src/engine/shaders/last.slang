@@ -5,9 +5,9 @@
 ARGS(LastArgs, 4);
 struct Filter { Quad f[4][6][5]; BIAS(5); };  // [tap][input group][output group]: flow of pixel 0-3, the four masks
 BIND(0) Packed x;
-BIND(1) ConstantBuffer<Filter, Std140DataLayout> k;
-BIND(2) [format("rgba16f")] RWTexture2D<float4> flow;
-BIND(3) [format("r16f")] RWTexture2D<float> mask_map;
+BIND(1) UNIFORM(Filter) k;
+BIND(2) [format("rgba16f")] WTexture2D<float4> flow;
+BIND(3) [format("r16f")] WTexture2D<float> mask_map;
 
 [shader("compute")]
 [numthreads(16, 8, 1)]
@@ -26,7 +26,7 @@ void main(uint3 id : SV_DispatchThreadID) {
     }
   UNROLL for (int j = 0; j < 4; ++j) {
     const uint2 q = uint2(4 * c + 2 * par + int2(j & 1, j >> 1));
-    flow[q] = float4(s[j]);
-    mask_map[q] = float(s[4][j]);
+    flow.Store(q, float4(s[j]));
+    mask_map.Store(q, float(s[4][j]));
   }
 }

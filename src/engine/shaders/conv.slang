@@ -20,7 +20,7 @@ ARGS(ConvArgs, 6);
 #ifndef AHEAD
 #define AHEAD 1
 #endif
-[[vk::constant_id(0)]] const int GROUP = 64;   // lanes of a group
+GROUP_CONSTANT(0, GROUP, 64);   // lanes of a group
 [[vk::constant_id(1)]] const int NT = 1;
 [[vk::constant_id(2)]] const int CHUNKS = 1;   // 16 input channels each
 [[vk::constant_id(3)]] const int PLACES = 0;
@@ -41,10 +41,10 @@ BIND(2) StructuredBuffer<float> b;
 BIND(3) StructuredBuffer<vector<Sum, 4>> sums;
 #endif
 #if MODE == LAST && M == 64
-BIND(4) [format("rgba16f")] RWTexture2D<float4> flow;
-BIND(5) [format("r16f")] RWTexture2D<float> mask_map;
-BIND(6) [format("rgba16f")] RWTexture2D<float4> g0;
-BIND(7) [format("rgba16f")] RWTexture2D<float4> g1;
+BIND(4) [format("rgba16f")] WTexture2D<float4> flow;
+BIND(5) [format("r16f")] WTexture2D<float> mask_map;
+BIND(6) [format("rgba16f")] WTexture2D<float4> g0;
+BIND(7) [format("rgba16f")] WTexture2D<float4> g1;
 #elif M == 64
 BIND(4) RWStructuredBuffer<uint4> o;
 #else
@@ -78,10 +78,10 @@ int output_pixel(int px, int py) {
 #if MODE == LAST
 void level_pixel(int px, int py, int parity, int j, float4 fl, float4 ma, float4 ga, float4 gb) {
   const uint2 q = uint2(4 * px + 2 * (parity & 1) + (j & 1), 4 * py + 2 * (parity >> 1) + (j >> 1));
-  flow[q] = fl;
-  mask_map[q] = ma.x;
-  g0[q] = ga;
-  g1[q] = gb;
+  flow.Store(q, fl);
+  mask_map.Store(q, ma.x);
+  g0.Store(q, ga);
+  g1.Store(q, gb);
 }
 #else
 void store8(int at, int px, int p, int n, float4 u, float4 v) {  // channels n .. n + 7 of an output pixel; p: the pixel in the input map

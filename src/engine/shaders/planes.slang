@@ -22,11 +22,11 @@ struct Filter { Quad f[9][CI][CO]; BIAS(CO); };  // [tap][input group][output gr
 BIND(0) Packed x;
 #endif
 #if KIND == ENC3
-BIND(1) [format("rgba16f")] RWTexture2D<float4> o;
+BIND(1) [format("rgba16f")] WTexture2D<float4> o;
 #else
-BIND(1) [format("rgba32ui")] RWTexture2D<uint4> o;
+BIND(1) [format("rgba32ui")] WTexture2D<uint4> o;
 #endif
-BIND(2) ConstantBuffer<Filter, Std140DataLayout> k;
+BIND(2) UNIFORM(Filter) k;
 
 [shader("compute")]
 [numthreads(16, 8, 1)]
@@ -36,10 +36,10 @@ void main(uint3 id : SV_DispatchThreadID) {
 #if KIND == ENC0
   Sum4 s[4] = {BIAS_AT(0), BIAS_AT(1), BIAS_AT(2), BIAS_AT(3)};
   UNROLL for (int t = 0; t < 9; ++t) {
-    const Sum4 v = Sum4(x.SampleLevel(float2(2 * c + int2(t % 3, t / 3)) - 0.5, 0).x);
+    const Sum4 v = Sum4(texel_or_zero(x, 2 * c + int2(t % 3, t / 3) - 1));
     UNROLL for (int j = 0; j < 4; ++j) s[j] = fma(v, column(k.f[t], j), s[j]);
   }
-  UNROLL for (int j = 0; j < 2; ++j) o[uint2(j * a.opitch + c.x + 1, c.y + 1)] = pack8(half4(lrelu(s[2 * j])), half4(lrelu(s[2 * j + 1])));
+  UNROLL for (int j = 0; j < 2; ++j) o.Store(uint2(j * a.opitch + c.x + 1, c.y + 1), pack8(half4(lrelu(s[2 * j])), half4(lrelu(s[2 * j + 1]))));
 #elif KIND == ENC3
   Sum4 s[4] = {BIAS_AT(0), BIAS_AT(0), BIAS_AT(0), BIAS_AT(0)};
   UNROLL for (int t = 0; t < 9; ++t) {
@@ -55,7 +55,7 @@ void main(uint3 id : SV_DispatchThreadID) {
       }
     }
   }
-  UNROLL for (int p = 0; p < 4; ++p) o[uint2(2 * c + int2(p & 1, p >> 1))] = float4(s[p]);
+  UNROLL for (int p = 0; p < 4; ++p) o.Store(uint2(2 * c + int2(p & 1, p >> 1)), float4(s[p]));
 #else
   Sum4 s[CO];
   UNROLL for (int j = 0; j < CO; ++j) s[j] = BIAS_AT(j);
@@ -72,6 +72,6 @@ void main(uint3 id : SV_DispatchThreadID) {
       UNROLL for (int j = 0; j < CO; ++j) mad4(s[j], unpack4(r.xy), k.f[t][i][j]);
       if (i + 1 < CI) UNROLL for (int j = 0; j < CO; ++j) mad4(s[j], unpack4(r.zw), k.f[t][min(i + 1, CI - 1)][j]);
     }
-  UNROLL for (int j = 0; j < CO; j += 2) o[uint2((a.ogroup + j / 2) * a.opitch + c.x + 1, c.y + 1)] = pack8(half4(lrelu(s[j])), half4(lrelu(s[j + 1])));
+  UNROLL for (int j = 0; j < CO; j += 2) o.Store(uint2((a.ogroup + j / 2) * a.opitch + c.x + 1, c.y + 1), pack8(half4(lrelu(s[j])), half4(lrelu(s[j + 1]))));
 #endif
 }

@@ -13,11 +13,11 @@ ARGS(CorrectArgs, 11);
 #define FLOW_AT 4
 #include "flow.slang"
 [[vk::constant_id(3)]] const int LEVEL = 0;  // of resolution: 1 / 2^LEVEL. The step at 1 / 2 keeps the flow, without the full-resolution block's
-[[vk::constant_id(4)]] const int LANES = 128;  // of a group: more waves of 32 or 64 share its memory, but only 128 have a sum to make
+GROUP_CONSTANT(4, LANES, 128);  // of a group: more waves of 32 or 64 share its memory, but only 128 have a sum to make
 BIND(0) Map I0;                               // luma of the frames at this resolution
 BIND(1) Map I1;
 BIND(2) RWStructuredBuffer<uint> u;           // the memory of the correction: a pair of fp16
-BIND(3) [format("rgba16f")] RWTexture2D<float4> stored;
+BIND(3) [format("rgba16f")] WTexture2D<float4> stored;
 BIND(10) RWStructuredBuffer<float> left;      // per group of the full-resolution step: the root of the variance of the difference after the step at 1 / 2
 
 static const int BX = 16, BY = 8, NX = BX - 1, NY = BY - 1;  // sums and windows of a group
@@ -26,7 +26,7 @@ static const int TX = 4 * BX + 2, TY = 4 * BY + 2;           // pixels: those of
 // In vectors: Adreno loads four values as fast as one
 groupshared uint2 seen[TX / 2 * TY];  // two pixels each, a pair of halves: the mean of both frames at time t, less 0.5, and their difference
 groupshared float4 sums[BX * BY][2];
-groupshared float squares[LEVEL == 1 ? BX * BY : 1], remains[LEVEL == 1 ? NX * NY : 1];  // sums of the squared difference; what the windows leave, -1 outside of the frame
+groupshared float squares[BX * BY], remains[NX * NY];  // LEVEL 1: sums of the squared difference; what the windows leave, -1 outside of the frame
 
 [shader("compute")]
 [numthreads(LANES, 1, 1)]
@@ -69,7 +69,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
       const bool inside = (max(off.x, off.z) <= 0.5 * a.size.x - 0.5) & (max(off.y, off.w) <= 0.5 * a.size.y - 0.5);
       pair[k] = bit_cast<uint>(half2(float2(t * (x - y) + y - 0.5, select(inside, x - y, 0.0))));
       const int2 q = l + int2(k & 1, k >> 1), c = corner + q;
-      if (LEVEL == 1 && all(q >= 0) && q.x < 4 * NX && q.y < 4 * NY && all(c <= last)) stored[uint2(c)] = f[k].coarse;
+      if (LEVEL == 1 && all(q >= 0) && q.x < 4 * NX && q.y < 4 * NY && all(c <= last)) stored.Store(uint2(c), f[k].coarse);
     }
     const int row = i / (TX / 2) * TX, column = i % (TX / 2);  // the first of two rows
     seen[row + column] = uint2(pair[0], pair[1]);

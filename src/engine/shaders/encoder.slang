@@ -28,7 +28,7 @@ struct Constants { uint4 f[9][2]; uint4 b0[2]; float4 b[3][4]; };
 BIND(0) Map I;
 BIND(1) RWStructuredBuffer<half> o;    // the memory of the feature image
 BIND(2) StructuredBuffer<half> f;      // cnn1, cnn2, cnn3: [tap][output channel][input channel]
-BIND(3) ConstantBuffer<Constants, Std140DataLayout> k;
+BIND(3) UNIFORM(Constants) k;
 
 static const int GROUP = WAVES * LANES;
 static const int H0 = TILE_H + 6, W0 = TILE_W + 6, H1 = TILE_H + 4, W1 = TILE_W + 4, H2 = TILE_H + 2, W2 = TILE_W + 2;
@@ -88,7 +88,7 @@ groupshared half map[(PA + P1 + SPARE) * 16];  // [pixel][channel]: the outputs 
     if (!EDGE || (gy >= 0 && gx >= 0 && gy < a.h && gx < a.w)) {
       UNROLL for (int j = 0; j < 4; ++j) s[j] = FOUR(k.b0, j);
       UNROLL for (int t = 0; t < 9; ++t) {
-        const Sum4 v = Sum4(I.SampleLevel(float2(2 * int2(gx, gy) + int2(t % 3, t / 3)) - 0.5, 0).x);  // zero outside the picture
+        const Sum4 v = Sum4(texel_or_zero(I, 2 * int2(gx, gy) + int2(t % 3, t / 3) - 1));
         UNROLL for (int j = 0; j < 4; ++j) s[j] = fma(v, FOUR(k.f[t], j), s[j]);
       }
       UNROLL for (int j = 0; j < 4; ++j) s[j] = lrelu(s[j]);
