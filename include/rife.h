@@ -111,6 +111,19 @@ RIFE_API void rife_close(rife* r);
 // May be called from several threads at once; the calls then overlap their copying and computing.
 RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out);
 
+#ifdef RIFE_OPPONENTS
+// Only in the library of RIFE Kit, for its picture in two halves: an area of the new frame comes from another method, made on the GPU at the same time
+typedef enum rife_method {
+  RIFE_DIS = 1,   // optical flow of Kroeger et al. 2016 with the settings of OpenCV's preset "medium", in both directions
+  RIFE_MEMC = 2,  // motion compensation in blocks, from published papers about TV chips
+} rife_method;
+typedef struct rife_area {
+  int x, y, width, height;  // in the first plane of the output
+} rife_area;
+RIFE_API rife_status rife_interpolate_beside(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_method method, rife_area area,
+                                             rife_output* out);
+#endif
+
 // A frame that is given, in the size and the format of those that come back: a player that shows both has them look alike
 RIFE_API rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out);
 

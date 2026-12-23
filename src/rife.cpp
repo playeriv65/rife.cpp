@@ -112,19 +112,37 @@ rife* rife_open(const rife_options* options, const rife_video* video) {
 
 void rife_close(rife* r) { delete r; }
 
-rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out) {
+// make(engine): the frame, and how long it took
+template <class F>
+static rife_status interpolated(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out, F make) {
   const bool done = guarded(
       [&] {
         require(r && a && b && out, "an argument is NULL");
         require_buffers_exist(a->buffer || b->buffer || out->buffer);
         require(t >= 0 && t <= 1, "t is not between 0 and 1");
         require(level >= 0 && level < r->levels, "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels));
-        out->milliseconds = r->engine.interpolate(*a, *b, t, level, *out);
+        out->milliseconds = make(r->engine);
         return true;
       },
       false);
   return done ? RIFE_OK : last_code;
 }
+
+rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out) {
+  return interpolated(r, a, b, t, level, out, [&](Engine& e) { return e.interpolate(*a, *b, t, level, *out); });
+}
+
+#ifdef RIFE_OPPONENTS
+rife_status rife_interpolate_beside(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_method method, rife_area area,
+                                    rife_output* out) {
+  return interpolated(r, a, b, t, level, out, [&](Engine& e) {
+    require(method == RIFE_DIS || method == RIFE_MEMC, "there is no such method");
+    require(area.x >= 0 && area.y >= 0 && area.width > 0 && area.height > 0, "the area is empty or begins outside of the picture");
+    const Engine::Beside beside = {method, area};
+    return e.interpolate(*a, *b, t, level, *out, &beside);
+  });
+}
+#endif
 
 rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out) {
   const bool done = guarded(

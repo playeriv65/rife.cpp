@@ -11,8 +11,9 @@ class Engine {
  public:
   Engine(const Model& model, const rife_options& options, const rife_video& video);
   ~Engine();
+  struct Beside;  // rife_interpolate_beside: method and area
   // See rife_interpolate; returns the GPU time in milliseconds, copies included
-  double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out);
+  double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside = nullptr);
   double pass(const rife_frame& a, const rife_output& out);       // rife_pass; also the time
   rife_change compare(const rife_frame& a, const rife_frame& b);  // rife_compare on the GPU
   // Both only with options.realtime, see LevelChoice
@@ -38,3 +39,10 @@ class Engine {
   struct State;
   std::unique_ptr<State> state_;
 };
+
+#ifdef RIFE_OPPONENTS
+struct Engine::Beside {
+  rife_method method;
+  rife_area area;
+};
+#endif

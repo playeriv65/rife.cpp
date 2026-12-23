@@ -1,0 +1,20 @@
+# Kernels of the methods that RIFE Kit shows beside the network (../../vulkan/opponents.h): name, file, defines, as in ../kernels.txt
+
+luma_half              luma_half
+dis_search             dis_search
+dis_dense              dis_dense
+dis_refine             dis_refine
+memc_top               memc_top
+memc_common            memc_common
+memc_search_half       memc_search  FINE=0
+memc_search            memc_search  FINE=1
+memc_median            memc_median  BETWEEN=0
+memc_model             memc_model
+memc_covered           memc_covered
+memc_background        memc_background
+memc_land              memc_land
+memc_choose            memc_choose
+memc_median_between    memc_median  BETWEEN=1
+memc_weigh             memc_weigh
+beside_dis             beside       MEMC=0
+beside_memc            beside       MEMC=1

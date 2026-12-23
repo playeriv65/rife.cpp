@@ -211,29 +211,36 @@ TOP, BOTTOM, LEFT, RIGHT = 'iw:ih/2:0:0', 'iw:ih/2:0:ih/2', 'iw/2:ih:0:0', 'iw/2
 
 
 @pytest.mark.parametrize(
-    'pixels, turned, smaller, new, plain',
+    'pixels, turned, smaller, new, plain, other',
     [
-        ('yuv420p', 0, 1, LEFT, RIGHT),
-        ('yuv420p10le', 0, 1, LEFT, RIGHT),
-        ('yuv420p', 0, 2, LEFT, RIGHT),
+        ('yuv420p', 0, 1, LEFT, RIGHT, 'film'),
+        ('yuv420p', 0, 1, LEFT, RIGHT, 'dis'),
+        ('yuv420p10le', 0, 1, LEFT, RIGHT, 'film'),
+        ('yuv420p10le', 0, 1, LEFT, RIGHT, 'memc'),
+        ('yuv420p', 0, 2, LEFT, RIGHT, 'film'),
+        ('yuv420p', 0, 2, LEFT, RIGHT, 'memc'),
         # What the person sees on the left and on the right
-        ('yuv420p', 90, 1, BOTTOM, TOP),
-        ('yuv420p', 180, 1, RIGHT, LEFT),
-        ('yuv420p', 270, 1, TOP, BOTTOM),
+        ('yuv420p', 90, 1, BOTTOM, TOP, 'film'),
+        ('yuv420p', 90, 1, BOTTOM, TOP, 'memc'),
+        ('yuv420p', 180, 1, RIGHT, LEFT, 'film'),
+        ('yuv420p', 180, 1, RIGHT, LEFT, 'dis'),
+        ('yuv420p', 270, 1, TOP, BOTTOM, 'film'),
+        ('yuv420p', 270, 1, TOP, BOTTOM, 'memc'),
     ],
 )
-def test_the_other_half_is_the_film_without_new_frames(play, film, pixels, turned, smaller, new, plain):
-    """The stand-in for the network shows the nearer one of two frames, so half of the new frames differ from the frame before them"""
+def test_the_right_half_shows_something_else(play, film, pixels, turned, smaller, new, plain, other):
+    """The film without new frames, or what another method makes. The stand-in for the network shows the nearer one of two frames, so half of the new frames
+    differ from the frame before them; for the other methods it shows the farther one"""
     source = film('24', seconds=6, extra=['-pix_fmt', pixels])
     # The checksums of the planes of every frame that comes out, and of what the film has
     graph = f'split[a][b];[a]crop={new},showinfo@new[a];[b]crop={plain},showinfo@plain,nullsink;[a]null'
     options = {'max-width': 160, 'max-height': 90} if smaller == 2 else {}
     before = f'format:rotate={turned},' if turned else ''
     mpv = play(
-        source, before=before, after=f',lavfi=graph=%{len(graph)}%{graph}', display=60, compare='film', **options
+        source, before=before, after=f',lavfi=graph=%{len(graph)}%{graph}', display=60, compare=other, **options
     )
     assert mpv.until(lambda: mpv['eof-reached'])
-    assert mpv.said['compare'] == 'film'
+    assert mpv.said['compare'] == other
     shown = {'new': {}, 'plain': {}}
     for half, at, sums in re.findall(
         r'showinfo@(new|plain).*pts_time:([0-9.]+).*plane_checksum:\[([^]]+)\]', mpv.log.read_text()
@@ -263,7 +270,10 @@ def test_the_other_half_is_the_film_without_new_frames(play, film, pixels, turne
     wrong = [
         time for time, frame, _ in beats if shown['plain'][time] not in (sums(frame, plain), sums(frame, plain, 1))
     ]
-    assert not wrong
+    farther = [
+        time for time, frame, way in beats if 0.02 < way < 0.45 and shown['plain'][time] == sums(frame + 1, plain)
+    ]
+    assert not wrong if other == 'film' else wrong == farther and len(farther) > 80
     ahead = [time for time, frame, way in beats if way > 0.55 and shown['new'][time] == sums(frame + 1, new)]
     assert len(ahead) > 80
 
@@ -287,7 +297,7 @@ def test_changes_while_it_plays(play, film):
     mpv.reaches('working')
     mpv.command('vf-command', 'rife', 'display', '100')
     mpv.shows(50)
-    for compare in ('film', 'no'):
+    for compare in ('film', 'dis', 'memc', 'no'):
         mpv.command('vf-command', 'rife', 'compare', compare)
         assert mpv.said['compare'] == compare
 

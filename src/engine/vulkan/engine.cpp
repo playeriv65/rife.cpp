@@ -22,6 +22,9 @@
 #include "../../core/compare.h"
 #include "../../core/failure.h"
 #include "network.h"
+#ifdef RIFE_OPPONENTS
+#include "opponents.h"
+#endif
 #ifdef __ANDROID__
 #include "android.h"
 #endif
@@ -102,7 +105,16 @@ struct Engine::State {
   int first_of(const rife_frame& a, const rife_frame& b) const {
     return a.id != b.id && std::find(std::begin(held), std::end(held), b.id) != std::end(held) ? 1 : 0;
   }
-  double compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, float& ran_at, AHardwareBuffer* out);
+  double compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, float& ran_at, AHardwareBuffer* out, const Beside* beside);
+#ifdef RIFE_OPPONENTS
+  void compute_beside(Recording& work, const int slots[2], const rife_frame& a, const rife_frame& b, float t, const Beside& beside);
+  std::unique_ptr<Opponents> opponents;  // made when a picture first has two halves
+  struct Motion {                        // the last one that they have found
+    rife_method method = {};
+    uint64_t a = kNone, b = kNone;
+  } motion;
+  uint64_t ready[Frames::kSlots] = {kNone, kNone, kNone};  // the frames that they have prepared
+#endif
 
   std::unique_ptr<Network> make_network(Size picture);
 
@@ -512,8 +524,27 @@ void Engine::State::hand_over(const Job& job, const rife_output& out) const {
   }
 }
 
+#ifdef RIFE_OPPONENTS
+// Records: an area of the planes in frames.output by another method
+void Engine::State::compute_beside(Recording& work, const int slots[2], const rife_frame& a, const rife_frame& b, float t, const Beside& beside) {
+  if (!opponents) opponents = std::make_unique<Opponents>(vk, frames);
+  for (const int slot : {slots[0], slots[1]}) {
+    if (ready[slot] == held[slot]) continue;
+    for (const Launch& l : opponents->prepare(slot)) work.add(l);
+    ready[slot] = held[slot];
+  }
+  const bool full_range = a.full_range != 0;
+  if (motion.method != beside.method || motion.a != a.id || motion.b != b.id) {
+    for (const Launch& l : opponents->motion(beside.method, slots[0], slots[1], full_range, motion.method == beside.method && motion.b == a.id)) work.add(l);
+    motion = {beside.method, a.id, b.id};
+  }
+  for (const Launch& l : opponents->output(beside.method, slots[0], slots[1], t, full_range, a.chroma_location, beside.area)) work.add(l);
+}
+#endif
+
 // `ran_at`: for which time the network has run. out: where the frame goes instead of the job's own memory, or none
-double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, float& ran_at, AHardwareBuffer* out) {
+double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, float& ran_at, AHardwareBuffer* out,
+                              const Beside* beside) {
   const Speed& speed = speeds[level];
   std::unique_lock<std::mutex> lock(order);
   if (!speed.sized->network) speed.sized->network = make_network(speed.sized->size);
@@ -539,6 +570,11 @@ double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b
     for (const Launch& l : network.flow_at(slots[0], slots[1], ran_at, speed.block)) work.add(l);
   run = wanted;
   for (const Launch& l : network.output(slots[0], slots[1], t, ran_at, speed.block, a.chroma_location)) work.add(l);
+#ifdef RIFE_OPPONENTS
+  if (beside) compute_beside(work, slots, a, b, t, *beside);
+#else
+  (void)beside;
+#endif
   vk.barrier(work.commands());
   deliver(work, out, a.chroma_location);
   const VkBufferCopy lengths = {0, 0, frames.motion.size};
@@ -556,12 +592,12 @@ double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b
   return ms;
 }
 
-double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out) {
+double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) {
   State& s = *state_;
   State::Job& job = s.take({a.id, t});
   const State::GiveBack give_back{s, job};
   float ran_at = 0;
-  double ms = s.compute(job, a, b, t, level, ran_at, out.buffer);
+  double ms = s.compute(job, a, b, t, level, ran_at, out.buffer, beside);
   if (!s.realtime && ran_at != t) {
     bool again = false;
     {
@@ -570,7 +606,7 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
       again = now.motion > Network::kFast;
       now.alone |= again;
     }
-    if (again) ms += s.compute(job, a, b, t, level, ran_at, out.buffer);
+    if (again) ms += s.compute(job, a, b, t, level, ran_at, out.buffer, beside);
   }
   s.hand_over(job, out);
   return ms;

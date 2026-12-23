@@ -32,17 +32,19 @@ struct Engine::State {
   void work() {
     if (--left < 0) throw Failure(RIFE_FAILED, "the \"GPU\" is gone");
   }
-  // Scaled down by leaving out pixels
-  void show(const rife_frame& from, const rife_output& out) const {
+  // Scaled down by leaving out pixels. area: only this part, else everything
+  void show(const rife_frame& from, const rife_output& out, const int* area = nullptr) const {
     const rife_video& v = video;
     const int given_w = v.given_width ? v.given_width : v.width, given_h = v.given_width ? v.given_height : v.height,
               bytes = (v.bits + 7) / 8 * Samples(v).of_a_pixel;
     for (int i = 0; i < (v.order ? 1 : 3); ++i) {
       const int sub_x = i ? v.subsample_x : 0, sub_y = i ? v.subsample_y : 0, w = (v.width + sub_x) >> sub_x, h = (v.height + sub_y) >> sub_y;
-      for (int y = 0; y < h; ++y) {
+      const int x0 = area ? area[0] >> sub_x : 0, x1 = area ? (area[0] + area[2]) >> sub_x : w, y0 = area ? area[1] >> sub_y : 0,
+                y1 = area ? (area[1] + area[3]) >> sub_y : h;
+      for (int y = y0; y < y1; ++y) {
         const char* const row = static_cast<const char*>(from.plane[i]) + static_cast<int64_t>(y) * given_h / v.height * from.stride[i];
         char* const to = static_cast<char*>(out.plane[i]) + y * out.stride[i];
-        for (int x = 0; x < w; ++x) std::memcpy(to + static_cast<ptrdiff_t>(x) * bytes, row + static_cast<int64_t>(x) * given_w / v.width * bytes, bytes);
+        for (int x = x0; x < x1; ++x) std::memcpy(to + static_cast<ptrdiff_t>(x) * bytes, row + static_cast<int64_t>(x) * given_w / v.width * bytes, bytes);
       }
     }
   }
@@ -85,13 +87,18 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
 
 Engine::~Engine() { log("close%s\n", ""); }
 
-double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out) {
+double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) {
   state_->work();
   {
     const std::lock_guard<std::mutex> lock(state_->gpu);
     std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(state_->takes(level)));
   }
   state_->show(t < 0.5f ? a : b, out);
+#ifdef RIFE_OPPONENTS
+  if (beside) state_->show(t < 0.5f ? b : a, out, &beside->area.x);  // the other one of the two
+#else
+  (void)beside;
+#endif
   log("frame %u %u t %.4f level %d full %d chroma %d\n", static_cast<unsigned>(a.id), static_cast<unsigned>(b.id), t, level, a.full_range, a.chroma_location);
   const std::lock_guard<std::mutex> lock(state_->choice_mutex);
   state_->choice->add(level, a.id, b.id, state_->takes(level), std::chrono::steady_clock::now());

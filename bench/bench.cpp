@@ -15,6 +15,9 @@
 #include "../src/core/parts.h"
 #include "../src/engine/vulkan/measure.h"
 #include "../src/engine/vulkan/network.h"
+#ifdef RIFE_OPPONENTS
+#include "../src/engine/vulkan/opponents.h"
+#endif
 #ifdef __ANDROID__
 #include "../src/engine/vulkan/android.h"
 #endif
@@ -48,6 +51,7 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --arithmetic <name>   fp16 (default) or int8, if the model file holds both
   --levels <s>          only this: 100 frames of every level that the network can have for this clip, until so many seconds are over
   --cache <directory>   of the compiled kernels, the current one
+  --beside <name>       only this, in builds with RIFE_OPPONENTS: 1000 intervals of 24 to 60 frames per second in which dis or memc makes the right half
 )";
 
 const char* const kFilters[] = {"bilinear", "catmull_rom", "bspline9"};  // Model::Filter
@@ -103,14 +107,15 @@ double uptime() { return std::atof(read_word("/proc/uptime").c_str()); }  // s
 double cpu_ms() { return static_cast<double>(std::clock()) * 1e3 / CLOCKS_PER_SEC; }
 
 struct Options {
-  std::string model, clip, gpu, code, filter, arithmetic, without, cache = ".";
+  std::string model, clip, gpu, code, filter, arithmetic, without, beside, cache = ".";
   int off = 0;
   double seconds = 2, sustained = 0, period = 0, levels = 0, play = 0, corner = -1, block = -1, lines = -1, gpu_mhz = 0, on_chip = 0;
   bool gpu_only = false, untested_dsp = false, kernels = false, tune = false, statistics = false, plain = false;
 
   Options(int argc, char** argv) {
     std::map<std::string, std::string*> texts = {{"--gpu", &gpu},     {"--code", &code},     {"--cache", &cache},
-                                                 {"--off", &without}, {"--filter", &filter}, {"--arithmetic", &arithmetic}};
+                                                 {"--off", &without}, {"--filter", &filter}, {"--arithmetic", &arithmetic},
+                                                 {"--beside", &beside}};
     std::map<std::string, double*> numbers = {{"--seconds", &seconds}, {"--sustained", &sustained}, {"--period", &period}, {"--levels", &levels},
                                               {"--play", &play},       {"--corner", &corner},       {"--block", &block},   {"--gpu-mhz", &gpu_mhz},
                                               {"--on-chip", &on_chip}, {"--lines", &lines}};
@@ -438,8 +443,29 @@ class Bench {
     std::fflush(stdout);
   }
 
-  void time_kernels(int last) {  // timestamps behind the launches of a frame; a layer that is repeated alone would run on maps it has overwritten
-    const Program p = new_frame_and_output(last);
+#ifdef RIFE_OPPONENTS
+  // Another method alone, between two frames of 24 per second: the motion, and the right half of the outputs at two times
+  void beside(const std::string& name) {
+    const rife_method method = name == "dis" ? RIFE_DIS : RIFE_MEMC;
+    const Size s = frames.plane[0].size;
+    const rife_area right = {s.w / 2, 0, s.w - s.w / 2, s.h};
+    Opponents opponents(vk, frames);
+    run(opponents.prepare(0));
+    Program p = opponents.prepare(1);
+    append(p, opponents.motion(method, 0, 1, false, true));
+    for (const float t : {0.4f, 0.8f}) append(p, opponents.output(method, 0, 1, t, false, 0, right));
+    time_kernels(p, 0);
+    Sampled many(clock, p, 10);
+    many.run();
+    std::vector<double> ms, mhz;
+    while (ms.size() < 1000)
+      for (const auto& one : many.run()) ms.push_back(one.ms), mhz.push_back(one.mhz);
+    std::printf("{\"beside\": \"%s\", \"launches\": %zu, \"mhz\": %.0f, %s}\n", name.c_str(), p.size(), mean(mhz), mean_and_tail(ms).c_str());
+  }
+#endif
+
+  void time_kernels(int last) { time_kernels(new_frame_and_output(last), last); }
+  void time_kernels(const Program& p, int last) {  // timestamps behind the launches; a layer that is repeated alone would run on maps it has overwritten
     const auto key = [](const Launch& l) { return l.role + ", " + l.kernel.name.substr(0, l.kernel.name.find_last_not_of("0123456789_") + 1); };
     std::vector<std::string> order;
     std::map<std::string, int> launches;
@@ -637,6 +663,9 @@ int run(const Options& o) {
     return 0;
   }
   Bench bench(vk, model, clip, o.off, !o.gpu_only, o.untested_dsp, static_cast<int>(o.corner), o.on_chip);
+#ifdef RIFE_OPPONENTS
+  if (!o.beside.empty()) return bench.beside(o.beside), bench.statistics(o.code), 0;
+#endif
   const bool as_clip = !o.off && o.filter.empty() && o.lines < 0;  // else the clip has other pictures
   if (as_clip) bench.check();
   if (o.play > 0) {
