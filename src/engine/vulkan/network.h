@@ -68,6 +68,8 @@ class Frames {
   // The correction of the flow (correct.slang) at these three resolutions, and the flow before the last step, at 1 / 2
   Img correction[3], flow;
   Buf correction_memory[3];
+  Buf left;           // what the step at 1 / 2 leaves, per group of the last step
+  int across;         // of them
   float gain, codes;  // args.h
   bool cubic;         // the sampler has the output's filter for these images
 

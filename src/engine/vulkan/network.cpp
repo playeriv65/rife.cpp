@@ -33,7 +33,9 @@ constexpr int kCoefficientsW = 56, kCoefficientsH = 32;  // pixels of a group of
 constexpr int kCorrectW = 60, kCorrectH = 28;            // and of correct.slang
 constexpr float kDamping = 4.f / (255 * 255);            // added to the mean squares of the differences between neighbouring pixels, whose codes go from 0 to 1
 constexpr int kShared = 512;                             // lines of a small picture, Network::time_of_run
-constexpr float kFarthest[] = {1.5f, 1.5f, 3.f};         // steps of the correction at 1 / 1, 1 / 2, 1 / 4, in pixels of the frame
+constexpr float kEnough =
+    2.f / 255;  // difference between the frames that is not worth the step at 1 / 1: less than this in two thirds of the picture, 0.5% LPIPS
+constexpr float kFarthest[] = {1.5f, 1.5f, 3.f};  // steps of the correction at 1 / 1, 1 / 2, 1 / 4, in pixels of the frame
 
 uint32_t groups(int n, int size) { return static_cast<uint32_t>((n + size - 1) / size); }
 std::string at(int k) { return "block." + std::to_string(k) + "."; }
@@ -112,6 +114,8 @@ Frames::Frames(Vulkan& vk, const rife_video& v, Model::Filter f) : video(v), fil
         s.luma[l] = s.plane[0];
     }
   }
+  const auto groups_at_half = [](int n, int size) { return static_cast<int>(groups(::tiles(::tiles(n, 2), 4) * 4, size)); };
+  across = 2 * groups_at_half(v.width, kCorrectW), left = vk.buffer(static_cast<size_t>(across) * 2 * groups_at_half(v.height, kCorrectH) * 4);
   output = vk.buffer(words * 4);
 }
 
@@ -586,6 +590,8 @@ void Network::correct(Program& p, int last, int slot0, int slot1) {
     std::vector<Bind> binds = {tex(x), tex(y), frames.correction_memory[l], frames.flow};
     std::vector<int> constants = flow_sources(last, l == 0, l < first ? l + 1 : -1, binds, a.flow);
     constants.insert(constants.end(), {l, l ? 128 : 256});
+    binds.emplace_back(frames.left);
+    a.across = frames.across, a.enough = kEnough * (frames.video.rgb ? 1 : 219.f / 255);  // codes of video: black is 16 and white 235
     a.size = {static_cast<float>(shown.w), static_cast<float>(shown.h)}, a.h = x.h, a.w = x.w;
     a.pitch = static_cast<int>(frames.correction[l].pitch / 4);
     a.s = static_cast<float>(1 << l), a.per_pixel = 1 / a.s, a.gain = l || frames.video.rgb ? 1 : frames.gain;  // the planes hold codes
