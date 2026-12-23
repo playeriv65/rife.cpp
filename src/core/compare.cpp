@@ -25,7 +25,8 @@ Cells shrink(const rife_video& v, const rife_frame& f) {
   Cells s{v.height / size, v.width / size, {}};
   s.means.reserve(static_cast<size_t>(s.h) * s.w);
   const int step = size < 8 ? 1 : 2;  // every second row is enough of a large cell
-  const float unit = (v.bits == 32 ? 255.f : 1.f / static_cast<float>(1 << (v.bits - 8))) / static_cast<float>((size + step - 1) / step * size);
+  const int counted = (size + step - 1) / step * size;
+  const float unit = (v.bits == 32 ? 255.f : 1.f / static_cast<float>(1 << (v.bits - 8))) / static_cast<float>(counted);
   std::vector<Sum> sums(s.w);
   const int samples = Samples(v).of_a_pixel, red = Samples(v).blue_first ? 2 : 0;  // of three planes the first one is looked at
   for (int y = 0; y < s.h; ++y) {
