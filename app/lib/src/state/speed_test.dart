@@ -72,6 +72,8 @@ class SpeedTest extends ChangeNotifier {
   RifeException? get wrong => _wrong;
   RifeException? _wrong;
 
+  bool _disposed = false;
+
   /// Nothing more is tested before the next start of the program.
   bool _over = false;
 
@@ -210,6 +212,12 @@ class SpeedTest extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The program may still answer after [dispose].
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   void _show(double? progress) {
     _progress = progress;
     notifyListeners();
@@ -236,6 +244,8 @@ class SpeedTest extends ChangeNotifier {
   @override
   void dispose() {
     _models.removeListener(_modelChanged);
+    end();
+    _disposed = true;
     super.dispose();
   }
 }

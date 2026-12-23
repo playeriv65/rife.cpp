@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,16 +53,20 @@ void main() {
     await tester.pump();
   }
 
-  /// GTK says that the drag has left before it says what was dropped.
+  /// The messages differ between the systems: GTK says that the drag has left before it says what was dropped.
   Future<void> drop(WidgetTester tester, Offset at) async {
     await drag(tester, 'entered', [at.dx, at.dy]);
     await drag(tester, 'updated', [at.dx, at.dy]);
     expect(tester.widgetList<Card>(find.byType(Card)).where((card) => card.color != null), hasLength(1));
-    await drag(tester, 'exited', const <double>[]);
-    await drag(tester, 'performOperation_linux', [
-      'file:///v/a.mp4',
-      [at.dx, at.dy],
-    ]);
+    if (Platform.isLinux) {
+      await drag(tester, 'exited', const <double>[]);
+      await drag(tester, 'performOperation_linux', [
+        'file:///v/a.mp4',
+        [at.dx, at.dy],
+      ]);
+    } else {
+      await drag(tester, 'performOperation', ['/v/a.mp4']);
+    }
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100)); // a progress bar moves
     }
@@ -118,6 +124,17 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.textContaining('easur'), findsNothing);
+  });
+
+  testWidgets('a window that closes ends the measurement', (tester) async {
+    await open(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    final test = rife.speedTests.single;
+    await tester.pumpWidget(const SizedBox());
+    test.onProgress!((fraction: 0.5, remaining: null)); // was under way
+    await tester.pump();
+    expect(test.aborted, isTrue);
   });
 
   testWidgets('says that there is no GPU', (tester) async {
