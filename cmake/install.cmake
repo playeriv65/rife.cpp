@@ -11,7 +11,8 @@ else()
 endif()
 add_library(rife::rife ALIAS rife)
 set_target_properties(rife PROPERTIES VERSION ${PROJECT_VERSION} SOVERSION ${soversion} PUBLIC_HEADER include/rife.h)
-install(TARGETS rife EXPORT rife COMPONENT library)
+# <rife.h>, or <rife/rife.h> beside another library with a rife.h, as rife-ncnn-vulkan is
+install(TARGETS rife EXPORT rife COMPONENT library PUBLIC_HEADER DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/rife)
 
 set(package ${CMAKE_INSTALL_LIBDIR}/cmake/rife)
 install(EXPORT rife FILE rifeConfig.cmake NAMESPACE rife:: DESTINATION ${package} COMPONENT library)
@@ -25,7 +26,7 @@ Name: rife
 Description: The frames between two video frames, computed by the network RIFE on a GPU
 URL: https://github.com/playeriv65/rife.cpp
 Version: @PROJECT_VERSION@
-Cflags: -I${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
+Cflags: -I${prefix}/@CMAKE_INSTALL_INCLUDEDIR@/rife -I${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
 Libs: -L${prefix}/@CMAKE_INSTALL_LIBDIR@ -lrife
 ]])
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/rife.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig COMPONENT library)

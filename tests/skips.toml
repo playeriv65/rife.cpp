@@ -13,6 +13,7 @@
 "test_model.py::test_reference_equals_the_release" = "as on Linux"
 "test_letters.py::test_against_the_released_program" = "as on Linux"
 "test_library.py::test_the_example[with_pkg_config]" = "belongs to Linux"
+"test_library.py::test_beside_another_library_with_a_rife_h" = "belongs to Linux"
 "test_library.py::test_only_names_of_the_interface" = "reads a table of Linux libraries"
 "test_program.py::test_pictures_come_without_examining_the_video" = "a shell script stands in for ffmpeg"
 "test_release.py::test_only_the_c_library" = "belongs to Linux"

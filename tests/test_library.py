@@ -68,6 +68,16 @@ def test_the_example(installed, compiled, small_model, tmp_path):
     assert (tmp_path / 'out.ppm').read_bytes() == (tmp_path / 'expected.ppm').read_bytes()
 
 
+@pytest.mark.skipif(WINDOWS or not shutil.which('pkg-config'), reason='needs pkg-config')
+def test_beside_another_library_with_a_rife_h(installed, tmp_path):
+    """Such as rife-ncnn-vulkan"""
+    env = {**os.environ, 'PKG_CONFIG_PATH': str(installed / 'lib/pkgconfig')}
+    flags = run('pkg-config', '--cflags', 'rife', env=env).decode().split()
+    (tmp_path / 'rife.h').write_text('typedef int another;\n')
+    (tmp_path / 'both.c').write_text('#include <rife.h>\n#include <rife/rife.h>\nanother n = RIFE_OK;\n')
+    run('cc', '-c', f'-I{tmp_path}', *flags, tmp_path / 'both.c', '-o', tmp_path / 'both.o')
+
+
 @pytest.mark.skipif(WINDOWS, reason='reads a table of ELF')
 def test_only_names_of_the_interface(installed):
     names = run('nm', '-D', '--defined-only', installed / 'lib/librife.so').decode().split()[2::3]
