@@ -65,9 +65,8 @@ void Layer::integers(const Model& m, const std::string& name, int values) {
   const Tensor& weight = m["int8." + name + ".weight"];
   const std::string at = name.substr(0, name.rfind('.') + 1);  // block.K.
   const bool encoder = at == "encoder.", transposed = weight.shape[3] == 4,
-             first = !encoder && name.size() > 7 && name.compare(name.size() - 7, 7, "entry.0") == 0,
-             wide = !encoder && (transposed || first),  // filters of 16 bits
-      head = first && m.blocks[std::stoi(name.substr(6))].scale == 1;
+             first = !encoder && name.size() > 7 && name.compare(name.size() - 7, 7, "entry.0") == 0, fine = fine_filter(name),
+             head = first && m.blocks[std::stoi(name.substr(6))].scale == 1;
   const auto step = [&](const std::string& map) { return m["int8." + map + ".step"].as<float>(); };
   const int channels = weight.shape[transposed ? 1 : 0], inputs = weight.shape[transposed ? 0 : 1];
   std::vector<float> in(inputs, 1), out(channels, 1);  // values of a code of the input map; what the output gets for a code
@@ -91,17 +90,16 @@ void Layer::integers(const Model& m, const std::string& name, int values) {
     const float* s = step(at + "level");
     for (int c = 0; c < channels; ++c) out[c] = c / 4 < 5 ? s[c / 4] : 1;  // flow and mask as values
   }
-  const float unit = wide ? 1.f / 256 : 1.f;
-  const auto code = [&](size_t i) { return static_cast<float>(wide ? weight.as<int16_t>()[i] : weight.as<int8_t>()[i]) * unit; };
+  // sums of filters with 16 bits are shifted right by 8 bits: here that is part of the filter and of the bias
+  const float unit = fine ? 1.f / 256 : 1.f;
+  const auto code = [&](size_t i) { return static_cast<float>(fine ? weight.as<int16_t>()[i] : weight.as<int8_t>()[i]) * unit; };
   const auto* bias = m["int8." + name + ".bias"].as<int32_t>();
   const auto* factor = m["int8." + name + ".factor"].as<int16_t>();
   const auto* shift = m["int8." + name + ".shift"].as<int8_t>();
-  // a layer that reads a map of 16 bits shifts its sums by 8 bits: such maps hold their codes in fp16 here, the shift is part of the scale
   const bool resconv = name.find(".res.") != std::string::npos;
-  const bool shifted = wide || at.rfind("block.0.", 0) == 0 || at.rfind("block.1.", 0) == 0 || name == "block.2.entry.1" || name == "block.3.entry.1";
   const auto add = [&](int c) {
-    const float f = std::ldexp(static_cast<float>(factor[c]), -shift[c]) * out[c], s = shifted ? f / 256 : f;
-    scale.push_back(encoder ? 1 : s / unit);
+    const float f = std::ldexp(static_cast<float>(factor[c]), -shift[c]) * out[c], s = f * unit;
+    scale.push_back(encoder ? 1 : f);
     b.push_back(static_cast<float>(bias[c]) * s);
     residual.push_back(resconv ? static_cast<float>(m["int8." + name + ".residual"].as<int16_t>()[c]) * s : 0);
   };

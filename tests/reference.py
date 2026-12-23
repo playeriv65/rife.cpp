@@ -209,9 +209,16 @@ class Integers(Reference):
         self.wide = self.wide_maps([len(d) for d in self.dilations])
 
     @staticmethod
+    def fine_filter(name):
+        """Whether the filter of the layer has 16 bits"""
+        small = '.res.' in name and int(name.split('.')[1]) > 1
+        return not small and name != 'block.4.entry.1'
+
+    @staticmethod
     def wide_maps(resconvs):
         """Maps with 16 bits, for blocks with so many ResConvs"""
-        maps = {f'block.{k}.res.{n - 1}' for k, n in enumerate(resconvs)} | {'block.2.entry.0', 'block.3.entry.0'}
+        maps = {f'encoder.{i}' for i in range(3)} | {'block.2.entry.0', 'block.3.entry.0'}
+        maps |= {f'block.{k}.res.{n - 1}' for k, n in enumerate(resconvs)}
         return maps | {
             f'block.{k}.{x}'
             for k, n in enumerate(resconvs[:2])
@@ -244,7 +251,7 @@ class Integers(Reference):
     def encode(self, x):
         source = 'picture'
         for i in range(3):
-            x = self.layer(f'encoder.{i}', x, source, self.top(''), stride=1 if i else 2, padding=1)
+            x = self.layer(f'encoder.{i}', x, source, self.top(f'encoder.{i}'), stride=1 if i else 2, padding=1)
             source = f'encoder.{i}'
         return self.layer('encoder.3', x, source, self.top(''), leaky=False, transposed=True)
 

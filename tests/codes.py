@@ -39,7 +39,7 @@ def write_codes(model, path, a, b):
         """`target`: map whose codes the layer makes; `step`: per output channel, if not that of the map"""
         w, bias = net.w[f'{name}.weight'].double(), net.w[f'{name}.bias'].double()
         s_in, s_out = steps[source], steps[target] if step is None else step
-        fine = name.endswith(('entry.0', 'last'))
+        fine = Integers.fine_filter(name)
         before = 8 if fine or source in wide else 0
         real = w * s_in.view((-1, 1, 1, 1) if transposed else (1, -1, 1, 1))
         dims = (0, 2, 3) if transposed else (1, 2, 3)

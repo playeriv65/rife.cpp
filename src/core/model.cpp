@@ -105,19 +105,19 @@ size_t size_of(uint32_t type) { return type == kI8 ? 1 : type == kF16 || type ==
 // [inputs, outputs, 4, 4]. Those in 8 bit start with `int8.`
 std::map<std::string, Expected> network(const Model& m) {
   std::map<std::string, Expected> all;
-  const auto layer = [&](const std::string& name, const std::vector<int>& filter, int out, bool wide) {
+  const auto layer = [&](const std::string& name, const std::vector<int>& filter, int out) {
     all[name + ".weight"] = {filter, kF16}, all[name + ".bias"] = {{out}, kF16};
     if (!m.has_int8) return;
     const std::string codes = "int8." + name;
-    all[codes + ".weight"] = {filter, wide ? kI16 : kI8}, all[codes + ".bias"] = {{out}, kI32};
+    all[codes + ".weight"] = {filter, fine_filter(name) ? kI16 : kI8}, all[codes + ".bias"] = {{out}, kI32};
     all[codes + ".factor"] = {{out}, kI16}, all[codes + ".shift"] = {{out}, kI8};
     if (name.find(".res.") != std::string::npos) all[codes + ".residual"] = {{out}, kI16};
   };
   const auto step = [&](const std::string& map, int channels) {
     if (m.has_int8) all["int8." + map + ".step"] = {{channels}, kF32};
   };
-  const auto conv = [&](const std::string& name, int in, int out, bool wide = false) { layer(name, {out, in, 3, 3}, out, wide), step(name, out); };
-  const auto transposed = [&](const std::string& name, int in, int out, bool wide = false) { layer(name, {in, out, 4, 4}, out, wide); };
+  const auto conv = [&](const std::string& name, int in, int out) { layer(name, {out, in, 3, 3}, out), step(name, out); };
+  const auto transposed = [&](const std::string& name, int in, int out) { layer(name, {in, out, 4, 4}, out); };
   constexpr int kEncoder = 16, kFeatures = 4, kCarried = 8;  // channels: of the encoder, of its output, handed from block to block
   conv("encoder.0", 1, kEncoder);                            // of the luma
   conv("encoder.1", kEncoder, kEncoder);
@@ -129,16 +129,21 @@ std::map<std::string, Expected> network(const Model& m) {
     const std::string at = "block." + std::to_string(k) + ".";
     // luma and features of both pictures, t; from the second block on also mask, carried channels and flow
     const int inputs = 2 * (1 + kFeatures) + 1 + (k ? 1 + kCarried + 4 : 0);
-    conv(at + "entry.0", inputs, b.entry, true);
+    conv(at + "entry.0", inputs, b.entry);
     conv(at + "entry.1", b.entry, b.width);
     for (size_t j = 0; j < b.dilations.size(); ++j) conv(at + "res." + std::to_string(j), b.width, b.width);
-    transposed(at + "last", b.width, 4 * (4 + 1 + kCarried), true);  // flow, mask, carried channels of 2 x 2 pixels
+    transposed(at + "last", b.width, 4 * (4 + 1 + kCarried));  // flow, mask, carried channels of 2 x 2 pixels
     step(at + "input", inputs), step(at + "level", 4 + 1 + kCarried);
   }
   return all;
 }
 
 }  // namespace
+
+bool fine_filter(const std::string& layer) {
+  const bool res = layer.find(".res.") != std::string::npos && layer[6] > '1';
+  return !res && layer != "block.4.entry.1";
+}
 
 std::string model_file(const std::string& folder, const std::string& model) {
   constexpr char kEnd[] = ".gguf";

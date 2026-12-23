@@ -30,6 +30,9 @@ struct Level {
   bool offline;  // only for files: in playback the level before it looks the same for less work
 };
 
+// Of a network in 8 bit: whether the filter of a layer has 16 (docs/model_file.md). The kernels hold these in fp16
+bool fine_filter(const std::string& layer);
+
 struct Model {
   explicit Model(const std::string& path);
   Model(Model&&) = default;

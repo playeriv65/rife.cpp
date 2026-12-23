@@ -35,13 +35,13 @@ A file may hold the same network in 8 bit too (`rife.int8` 1), for the option `a
 
 | name | type | |
 |---|---|---|
-| `NAME.weight` | int8; int16 for `block.K.entry.0` and `block.K.last` | |
+| `NAME.weight` | int8 for `res` of blocks 2 to 4 and `block.4.entry.1`, else int16 | |
 | `NAME.bias` | int32 | |
-| `NAME.factor`, `NAME.shift` | int16, int8 | per output channel: code = (sum * factor + (1 << shift - 1)) >> shift; a negative sum in front of a leaky ReLU takes a fifth of the factor. Where the filter or the map that it reads has 16 bits, the sum is first shifted right by 8 bits, rounded |
+| `NAME.factor`, `NAME.shift` | int16, int8 | per output channel: code = (sum * factor + (1 << shift - 1)) >> shift; a negative sum in front of a leaky ReLU takes a fifth of the factor. With a filter of 16 bits the sum is first shifted right by 8 bits, rounded |
 | `NAME.residual` | int16 | of ResConvs: the sum also gets residual * code of the same channel in the input |
 | `MAP.step` | fp32 | per channel: value of code 1. Maps: `picture`, `encoder.0` to `encoder.2`, `features`, `block.K.input`, `block.K.entry.0`, `block.K.entry.1`, `block.K.res.J`, `block.K.level` |
 
-Codes go to +-127, those of luma from 0 to 255. Up to +-32767: all maps of blocks 0 and 1, `block.2.entry.0`, `block.3.entry.0`, of every block the last `res` and flow and mask of its level, and the flow that it reads.
+Codes go to +-127, those of luma from 0 to 255. Up to +-32767: `encoder.0` to `encoder.2`, all maps of blocks 0 and 1, `block.2.entry.0`, `block.3.entry.0`, of every block the last `res` and flow and mask of its level, and the flow that it reads.
 `Integers` in `tests/reference.py` computes this exactly. The kernels are those of `conv8.slang`, for the matrix step 16 x 16 x 16.
 
 How these are put together is written down in `tests/reference.py`, 100 lines of PyTorch that read the same file.

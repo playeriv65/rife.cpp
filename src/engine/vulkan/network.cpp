@@ -383,12 +383,8 @@ Bind PackedWeights::fragment(const std::string& name, const Rows& r) {
   if (small(name)) return get<int8_t>(name + ".w" + std::to_string(r.size()), [&] { return fragments8(layer(name), r, vk_.d.N); });
   return get<uint16_t>(name + ".w" + std::to_string(r.size()), [&] { return fragments(layer(name), r, vk_.d.N); });
 }
-// Where the map that the layer reads has 8 bits too. With maps in fp16 the step takes the filter as fp16, and converting it cost up to half of the kernel's
-// time (780M)
-bool PackedWeights::small(const std::string& name) const {
-  if (!model.int8 || name.compare(0, 6, "block.") != 0) return false;
-  return name == "block.4.entry.1" || (name[6] > '1' && name.find(".res.") != std::string::npos);
-}
+// With maps in fp16 the step takes the filter as fp16, and converting one of 8 bits cost up to half of the kernel's time (780M)
+bool PackedWeights::small(const std::string& name) const { return model.int8 && !fine_filter(name); }
 Bind PackedWeights::scale(const std::string& name, const Rows& r) {
   return get<float>(name + ".s" + std::to_string(r.size()), [&] { return scales(layer(name), r, vk_.d.N); });
 }
