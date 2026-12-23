@@ -16,6 +16,7 @@ using kernel_arguments::HeadArgs;
 using kernel_arguments::InputArgs;
 using kernel_arguments::LastArgs;
 using kernel_arguments::MarginArgs;
+using kernel_arguments::MotionArgs;
 using kernel_arguments::OutputArgs;
 using kernel_arguments::PlaneArgs;
 using kernel_arguments::PyramidArgs;
@@ -32,7 +33,6 @@ constexpr int kEncoderTileH = 12, kEncoderTileW = 22;    // of encoder.slang
 constexpr int kCoefficientsW = 56, kCoefficientsH = 32;  // pixels of a group of coefficients.slang
 constexpr int kCorrectW = 60, kCorrectH = 28;            // and of correct.slang
 constexpr float kDamping = 4.f / (255 * 255);            // added to the mean squares of the differences between neighbouring pixels, whose codes go from 0 to 1
-constexpr int kShared = 512;                             // lines of a small picture, Network::time_of_run
 constexpr float kEnough = 2.f / 255;                     // the correction at 1 / 1 is left out where the one before leaves less difference than this
 constexpr float kFarthest[] = {1.5f, 1.5f, 3.f};         // steps of the correction at 1 / 1, 1 / 2, 1 / 4, in pixels of the frame
 
@@ -116,6 +116,7 @@ Frames::Frames(Vulkan& vk, const rife_video& v, Model::Filter f) : video(v), fil
   const auto groups_at_half = [](int n, int size) { return static_cast<int>(groups(::tiles(::tiles(n, 2), 4) * 4, size)); };
   across = 2 * groups_at_half(v.width, kCorrectW), left = vk.buffer(static_cast<size_t>(across) * 2 * groups_at_half(v.height, kCorrectH) * 4);
   output = vk.buffer(words * 4);
+  motion = vk.buffer(static_cast<size_t>(kMotions[0]) * kMotions[1] * 4);
 }
 
 Program Frames::prepare(int s) {
@@ -183,12 +184,13 @@ Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture
   }
 }
 
+// Whether the frame has so many more lines than the network's picture that the correction starts at 1 / 4 of the frame: 1.3% less LPIPS for 1440 lines from a
+// picture of 512, 2.7% for 2160; no gain for 1080 from 768
+bool Network::coarse() const { return frames.plane[0].size.h * 5 >= H * 9; }
+
 // The correction finds how far the frames are apart where the output samples them, and shares that out by the time. In the middle this always helps; at other
-// times only what it adds to the flow of a reduced picture outweighs the error of the sharing
-bool Network::corrects(float t) const {
-  const Size n = frames.plane[0].size;
-  return correction && (t == 0.5f || static_cast<int64_t>(H) * W < static_cast<int64_t>(n.h) * n.w);
-}
+// times only what it adds to the flow of a much smaller picture outweighs the error of the sharing
+bool Network::corrects(float run) const { return correction && (run == kMiddle || coarse()); }
 
 const Program& Network::part(const std::string& key, const std::function<void(Program&)>& make) {
   auto it = parts.find(key);
@@ -209,10 +211,6 @@ const Program& Network::pair_part(int i, int j, const std::string& key, const st
   return part(std::to_string(i) + "-" + std::to_string(j) + " " + key, make);
 }
 
-// 24 frames per second shown at 60 need two outputs between two frames. For a small picture they share a run of the network in the middle: LPIPS is the same as
-// that of two runs. Of larger pictures some with fast motion got visibly worse
-float Network::time_of_run(float t) const { return std::min(H, W) <= kShared ? 0.5f : t; }
-
 Program Network::flow_at(int i, int j, float run, int last) {
   Program p;
   const auto add = [&](const std::string& key, const std::function<void(Program&)>& make) {
@@ -225,6 +223,7 @@ Program Network::flow_at(int i, int j, float run, int last) {
     else
       add(at(k) + (k == last ? "last" : ""), [&](Program& q) { coarse_block(q, k, k == last, i, j); });
   }
+  add("motion " + std::to_string(last), [&](Program& q) { measure(q, last); });
   if (corrects(run)) add("correction " + std::to_string(last), [&](Program& q) { correct(q, last, i, j); });
   return at_time(p, run);
 }
@@ -579,10 +578,19 @@ std::vector<int> Network::flow_sources(int last, bool stored, int level, std::ve
   return {stored ? 0 : coarse, fine, level >= 0};
 }
 
+void Network::measure(Program& p, int last) {
+  const Size shown = frames.plane[0].size;
+  MotionArgs a = {};
+  std::vector<Bind> binds = {frames.motion};
+  const std::vector<int> constants = flow_sources(last, false, -1, binds, a.flow);
+  a.size = {static_cast<float>(shown.w), static_cast<float>(shown.h)};
+  p.push_back(vk.launch(Kernel("motion", constants), "motion", binds, a, Frames::kMotions[0] / 16, Frames::kMotions[1] / 4));
+  p.back().parallel = true;  // only the host reads it
+}
+
 void Network::correct(Program& p, int last, int slot0, int slot1) {
   const Size shown = frames.plane[0].size;
-  // From 1 / 4 of the frame on where the flow is coarse: 1.3% less LPIPS for 1440 lines from a picture of 512, 2.7% for 2160; no gain for 1080 from 768
-  const int first = shown.h * 5 >= H * 9 ? 2 : 1;
+  const int first = coarse() ? 2 : 1;
   for (int l = first; l >= 0; --l) {
     const Img &x = frames.slot[slot0].luma[l], &y = frames.slot[slot1].luma[l];
     CorrectArgs a = {};

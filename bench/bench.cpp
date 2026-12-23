@@ -279,12 +279,11 @@ class Bench {
         const int older = (n + 1) & 1;  // the new frame is in the other slot
         // 24 frames per second: outputs at 0, 0.4, 0.8, 1.2, 1.6 source frames
         const std::vector<float> times = fps == 30 ? std::vector<float>{0.5f} : n & 1 ? std::vector<float>{0.4f, 0.8f} : std::vector<float>{0.2f, 0.6f};
-        float shared = -1;  // time of the network's run
         for (const float t : times) {
           Program p;
           if (t == times.front()) p = frames.prepare(1 - older), append(p, net->encode(1 - older, false));
-          if (net->time_of_run(t) != shared) append(p, net->flow_at(older, 1 - older, shared = net->time_of_run(t), last));
-          append(p, net->output(older, 1 - older, t, shared, last, 0));
+          if (t == times.front()) append(p, net->flow_at(older, 1 - older, Network::kMiddle, last));
+          append(p, net->output(older, 1 - older, t, Network::kMiddle, last, 0));
           run(p);
         }
         work.push_back(now_ms() - due), late += work.back() > period;
@@ -511,11 +510,8 @@ class Bench {
   // What a player needs from one frame of 24 per second to the next one to show 60: that frame, and the outputs at two times
   Program interval(int last) {
     Program p = new_frame();
-    float run = -1;
-    for (const float t : {0.4f, 0.8f}) {
-      if (net->time_of_run(t) != run) append(p, net->flow_at(0, 1, run = net->time_of_run(t), last));
-      append(p, net->output(0, 1, t, run, last, 0));
-    }
+    append(p, net->flow_at(0, 1, Network::kMiddle, last));
+    for (const float t : {0.4f, 0.8f}) append(p, net->output(0, 1, t, Network::kMiddle, last, 0));
     return p;
   }
   Program new_frame() {
@@ -524,8 +520,8 @@ class Bench {
     return p;
   }
   Program interpolate(float t, int last) {
-    Program p = net->flow_at(0, 1, net->time_of_run(t), last);
-    append(p, net->output(0, 1, t, net->time_of_run(t), last, 0));
+    Program p = net->flow_at(0, 1, Network::kMiddle, last);
+    append(p, net->output(0, 1, t, Network::kMiddle, last, 0));
     return p;
   }
   // What an output frame costs the CPU: its commands are recorded anew for every time and exit
