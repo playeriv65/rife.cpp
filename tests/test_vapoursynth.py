@@ -281,7 +281,7 @@ def test_a_new_filter_takes_over_the_network_of_the_last_one(rife, log):
     assert log().count('open 170x130') == 1
     rife(video(range(4), size=(120, 160))).get_frame(1)
     assert log().endswith(
-        'close\nopen 160x120 8 bit, network 0 rows\n' + log().splitlines()[-1] + '\n'
+        'close\nopen 160x120 8 bit, network 0 rows, off 0, filter of the model\n' + log().splitlines()[-1] + '\n'
     )  # never two at once
 
 
