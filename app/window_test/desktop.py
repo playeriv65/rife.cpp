@@ -115,13 +115,12 @@ if WINDOWS:
     def place(box):
         user32.SetWindowPos(panel(), None, box.x, box.y, box.width, box.height, 0x0004)
 
-    def under(point):
-        """Class of the window that gets the mouse there, and which part of it that is"""
-        window = user32.WindowFromPoint(wintypes.POINT(*point))
-        name = ctypes.create_unicode_buffer(256)
-        user32.GetClassNameW(window, name, 256)
-        part = user32.SendMessageW(window, 0x0084, 0, (point[1] & 0xFFFF) << 16 | point[0] & 0xFFFF)  # WM_NCHITTEST
-        return name.value, part
+    def drags_contents(on):
+        """Whether a dragged window moves itself, and not a frame of lines until the button is released; returns what it was"""
+        before = wintypes.BOOL()
+        user32.SystemParametersInfoW(0x0026, 0, ctypes.byref(before), 0)
+        user32.SystemParametersInfoW(0x0025, on, None, 0)
+        return before.value
 
     def foreground():
         """Class of the window that the user works with, and where it is"""
