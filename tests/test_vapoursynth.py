@@ -1,6 +1,7 @@
 """The plugin around a stand-in for the network, which writes down what it was asked for."""
 
 import gc
+import json
 import re
 from bisect import bisect_right
 from fractions import Fraction
@@ -179,7 +180,10 @@ FILM_60, FILM_48 = Fraction(60000, 1001), Fraction(48000, 1001)
         (Fraction(60), 144, {}, 60),
         (1 / FILM, 60, {'Fps_Out': '2x'}, FILM_48),
         (1 / FILM, 165, {'Fps_Out': 'display'}, 165),
-        (1 / FILM, 60, {'Fps_Out': 120}, 120),
+        (1 / FILM, 60, {'Fps_Out': 120}, 2 * FILM_60),
+        (1 / FILM, 119.98, {'Fps_Out': 'display'}, 2 * FILM_60),
+        (Fraction(24), 119.98, {'Fps_Out': 120}, 120),
+        (Fraction(25), 60, {'Fps_Out': 120}, 120),
         (1 / FILM, 60, {'Keep_Source': 1}, FILM_60),
     ],
 )
@@ -219,6 +223,20 @@ def test_a_line_about_the_times_at_the_end(rife, tmp_path, monkeypatch):
     )
 
 
+def test_the_quality_that_may_be_used(rife, tmp_path, monkeypatch):
+    monkeypatch.setenv('RIFE_STUB_MS', '4')  # 2 at the faster level
+    status = tmp_path / 'status.json'
+    for options, used, ms in (({'quality': 'high'}, 'high', 2), ({'quality': 'fast'}, 'high', 2), ({}, 'best', 4)):
+        for realtime in (0, 0.7):
+            clip = rife(video(range(9)), realtime=realtime, status=str(status), **options)
+            assert len(list(clip.frames())) == 18
+            now = json.loads(status.read_text())  # written with the first new frame, and then once per second
+            assert now == {'quality': used, 'mean_ms': ms, 'p95_ms': ms, 'late': 0, 'left_out': 0, 'frames': 1}
+            del clip
+            gc.collect()
+            assert not list(tmp_path.iterdir())
+
+
 def test_cuts_and_repeated_frames_are_not_computed(rife, log):
     """Only steps between different pictures of one scene go to the network."""
     out = rife(video([0, 0, 1, 1, 2, 2, 100, 101]))
@@ -248,6 +266,13 @@ def test_formats(rife, format):
         np.testing.assert_array_equal(np.asarray(out[p]), np.asarray(clip.get_frame(1)[p]))
 
 
+def test_parts_of_the_engine_can_be_turned_off(rife, log):
+    rife(video(range(3)), off='local_correction', output_filter='catmull_rom').get_frame(1)
+    assert ', off 2, filter catmull_rom' in log()
+    with pytest.raises(vs.Error, match='no part sound'):
+        rife(video(range(3)), off='sound')
+
+
 def test_a_new_filter_takes_over_the_network_of_the_last_one(rife, log):
     """What a seek in mpv does."""
     clip = video(range(4), size=(130, 170))
@@ -256,7 +281,7 @@ def test_a_new_filter_takes_over_the_network_of_the_last_one(rife, log):
     assert log().count('open 170x130') == 1
     rife(video(range(4), size=(120, 160))).get_frame(1)
     assert log().endswith(
-        'close\nopen 160x120 8 bit, network 0 rows\n' + log().splitlines()[-1] + '\n'
+        'close\nopen 160x120 8 bit, network 0 rows, off 0, filter of the model\n' + log().splitlines()[-1] + '\n'
     )  # never two at once
 
 

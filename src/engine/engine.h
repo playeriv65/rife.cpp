@@ -13,10 +13,12 @@ class Engine {
   ~Engine();
   // See rife_interpolate; returns the GPU time in milliseconds, copies included
   double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out);
-  double milliseconds(int level) const;  // that nine calls in ten of this level keep to at the present load; only with options.realtime
+  // Both only with options.realtime, see LevelChoice
+  double milliseconds(int level) const;
+  int pick(double most, int best) const;
 
   struct Gpu {
-    std::string name, id, kernels;
+    std::string name, id, driver, kernels;
   };
   static std::vector<Gpu> gpus();
 

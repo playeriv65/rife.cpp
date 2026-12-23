@@ -1,6 +1,7 @@
 // The C interface: checks arguments, turns exceptions into return values.
 #include "rife.h"
 
+#include <algorithm>
 #include <cstring>
 #include <exception>
 #include <string>
@@ -106,11 +107,7 @@ int rife_levels(const rife* r) { return r->levels; }
 
 double rife_level_milliseconds(const rife* r, int level) { return level < 0 || level >= r->levels ? 0 : r->engine.milliseconds(level); }
 
-int rife_pick_level(const rife* r, double milliseconds) {
-  int level = r->levels - 1;
-  while (level && r->engine.milliseconds(level) > milliseconds) --level;
-  return level;
-}
+int rife_pick_level(rife* r, double milliseconds, int best) { return r->engine.pick(milliseconds, std::clamp(best, 0, r->levels - 1)); }
 
 int rife_gpu_count(void) {
   return guarded([] { return static_cast<int>(gpus().size()); }, -1);
@@ -126,6 +123,11 @@ const char* rife_gpu_id(int gpu) {
   return g ? g->id.c_str() : nullptr;
 }
 
+const char* rife_gpu_driver(int gpu) {
+  const Engine::Gpu* const g = gpu_at(gpu);
+  return g ? g->driver.c_str() : nullptr;
+}
+
 const char* rife_gpu_kernels(int gpu) {
   const Engine::Gpu* const g = gpu_at(gpu);
   return g ? g->kernels.c_str() : nullptr;
@@ -135,4 +137,6 @@ rife_status rife_error_code(void) { return last_code; }
 
 const char* rife_error(void) { return last_error.c_str(); }
 
-const char* rife_version(void) { return RIFE_VERSION; }
+#define RIFE_TEXT(number) #number
+#define RIFE_DOTTED(major, minor, patch) RIFE_TEXT(major) "." RIFE_TEXT(minor) "." RIFE_TEXT(patch)
+const char* rife_version(void) { return RIFE_DOTTED(RIFE_VERSION_MAJOR, RIFE_VERSION_MINOR, RIFE_VERSION_PATCH); }

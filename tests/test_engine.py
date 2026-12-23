@@ -11,8 +11,8 @@ import pytest
 import torch
 from conftest import ABOUT, GPU, LAVAPIPE, built, random_state
 from convert import checked, layers, write
-from librife import Library, Video, frame
 from reference import ALL_PARTS, CORRECTION, LOCAL_CORRECTION, SHARED_RUN, Reference
+from rife.library import Library, Video, frame
 
 pytestmark = pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU")
 
@@ -26,7 +26,7 @@ def engine(request):
     """The library, for one shape of the matrix step, and with the kernels per pixel of NVIDIA (fp32)"""
     if not GPU:
         os.environ['RIFE_STEP'] = request.param
-    return Library(built('rife_shared' if GPU else 'rife_emulated'))
+    return Library(built('rife' if GPU else 'rife_emulated'))
 
 
 def untrained(path, push=0):
@@ -243,6 +243,7 @@ def test_opens_and_closes_again_and_again(opened, tmp_path):
         with opened(Video(128, 128, 8, 0, 0, 1), realtime=realtime) as network:
             made.append(np.stack(network.interpolate(rgb(a, 1), rgb(b, 2))))
             if realtime:
-                assert 0 == network.pick_level(0) < network.pick_level(1e9) == network.levels() - 1
+                best = network.levels() - 1
+                assert network.pick_level(1e9, best) == best and network.pick_level(1e9, 0) == 0
     assert all((m == made[0]).all() for m in made)
     assert list(tmp_path.glob('pipelines-*.bin'))

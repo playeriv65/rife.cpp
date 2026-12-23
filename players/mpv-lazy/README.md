@@ -8,4 +8,13 @@
 Ctrl+Shift+r         vf toggle vapoursynth="~~/vs/MEMC_RIFE_VK.vpy"      #! 滤镜 > 开/关 RIFE 补帧 (Vulkan)
 ```
 
+想边看边换档、看当前状态，用 `rife.lua` 代替第 3 步：放进 `portable_config/scripts/`，播放时自动开启补帧，按键写在 `input.conf`：
+
+```
+TAB                  script-binding rife/switch                #! 滤镜 > 开/关 RIFE 补帧
+Shift+TAB            script-binding rife/status                #! 滤镜 > RIFE 状态文字
+Ctrl+6               script-binding rife/rate                  #! 滤镜 > RIFE 补到 60 / 120 帧
+Ctrl+1               script-message-to rife quality fastest    # 还有 fast、balanced、high、best
+```
+
 硬件解码要用带拷回的模式：`hwdec=auto-copy`（默认的软解不用改）。软解 4K 时开头掉帧，可在 `mpv.conf` 加 `vd-queue-enable=yes`，让解码先行几帧。

@@ -11,6 +11,7 @@
 #include <thread>
 #include <tuple>
 
+#include "../src/core/parts.h"
 #include "../src/engine/vulkan/network.h"
 #ifdef __ANDROID__
 #include "../src/engine/vulkan/android.h"
@@ -45,8 +46,6 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --cache <directory>   of the compiled kernels, the current one
 )";
 
-const std::vector<std::pair<int, std::string>> kParts = {
-    {RIFE_SHARED_RUN, "shared_run"}, {RIFE_LOCAL_CORRECTION, "local_correction"}, {RIFE_CORRECTION, "correction"}, {RIFE_ALL_PARTS, "all"}};
 const char* const kFilters[] = {"bilinear", "catmull_rom", "bspline9"};  // Model::Filter
 
 std::string parts(int some) {  // their names, in quotes
@@ -129,12 +128,7 @@ struct Options {
         throw std::runtime_error("what is " + o + "?\n" + kUsage);
     }
     if (clip.empty()) throw std::runtime_error(kUsage);
-    std::istringstream list(without);
-    for (std::string part; std::getline(list, part, ',');) {
-      const auto it = std::find_if(kParts.begin(), kParts.end(), [&](const auto& p) { return p.second == part; });
-      if (it == kParts.end()) throw std::runtime_error("there is no part " + part + "\n" + kUsage);
-      off |= it->first;
-    }
+    off = parts_of(without);
   }
 };
 

@@ -14,13 +14,17 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `src/engine/vulkan/hexagon` | convolutions on a Snapdragon's DSP, for Android builds with its SDK (docs/hexagon.md); `dsp/` is a program of its own for that processor | engine, FastRPC |
 | `src/rife.cpp` | the C interface: checks, exceptions to return values | core, `engine.h` |
 | `vapoursynth` | plugin | C interface, core |
-| `cli` | the program: one table of actions, one dispatcher; ffmpeg as source and sink of frames | C interface, core |
+| `cli` | the program: one table of actions, one dispatcher; ffmpeg as source and sink of frames; `letters.cpp` is the short form in the letters of rife-ncnn-vulkan | C interface, core |
+| `python` | Python package: `rife/library.py` is the C interface through ctypes, also for the tests; `rife/__init__.py` takes pictures | the shared library |
+| `comfyui` | node for ComfyUI | the Python package |
+| `example` | a program of somebody else, built outside of this repository | installed library |
 | `app` | panel; runs the program, has no logic of its own | - |
 
 - The build links one engine. There is no registry of engines and no fallback: a device without a needed feature is refused with a message. Two sets of convolution kernels, with matrix steps and in plain arithmetic (GPUs without usable
   matrices, and Intel), are chosen when the device is opened, and `device.list` names the choice.
 - An operation is defined once, in the table of actions of the program (id, sentence, typed parameters, risk, function). Command line, panel and agents use that table.
 - `tests/stub_engine.cpp` replaces the network in tests about everything around it. It is never shipped.
+- `include/rife.h` is a promise to other programs. Its version is the only one of the project; a change of a function or structure raises the second number (from 1.0 on the first).
 - No option that nobody asked for, no code from GPL or AGPL projects (TheAnimeScripter, vs-mlrt, SVP, k7sfunc); MIT, BSD and Apache with their notice in `NOTICE`.
 
 ## Build and test
@@ -30,6 +34,7 @@ uv sync                                   # Python 3.12, for converter and tests
 cmake -S . -B build -G Ninja -DRIFE_TESTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=$(uv run vapoursynth get-include)
 cmake --build build && uv run pytest -q   # the kernels run on Mesa's Vulkan for the CPU; no test opens a graphics card unless RIFE_GPU=<UUID> names one
 uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang-format 20
+uv build --wheel python                   # the Python package; takes the default model from models/
 ```
 
 - Paths of this machine (released weights, mpv, ffmpeg) come from `.env`, see `.env.example`; tests without them are skipped.
@@ -43,14 +48,17 @@ uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang
 - mpv's clip has a length of INT_MAX / 16, no frame rate, and a duration per frame. At the end of a file, asking for a frame that does not exist also loses the frame that asked: request the next frame
   only when it is used.
 - `rifecpp` is the plugin's namespace; `rife` belongs to the ncnn plugin.
+- A GPU with little to do lowers its clock until every frame seems slow (Radeon 780M). Times from playback do not say how much more it could do: `src/core/choice.h`, `gpu_p95_ms` of `device.benchmark`.
+- mpv over ssh on Windows has no visible desktop: with real drawing it stops at the first frame and still reports no dropped frames. Look at `time-pos`.
 - Networks see luma only. There are no kernels for RGB input, by decision (2026-12-22).
 - Samples of the output filter are clipped to 0 to 1 before the blend, as in training.
 
 - NVIDIA's Vulkan driver opens every card of the computer and leaves a context on the first one, whatever `CUDA_VISIBLE_DEVICES` says. On a shared server run everything that touches Vulkan, NVENC or
   OpenGL (tests, mpv, ffmpeg, `rife`) on lavapipe (`VK_ICD_FILENAMES`), or in a sandbox that shows only the device file of the card in use.
 - Mesa 25.2 (Ubuntu 24.04) crashes in kernels whose first lane is idle; 23.2 and 26.2 run them.
+- A shared library shows only the names in `cmake/names.map`: pieces of its own C++ runtime would mix with those of the program that loads it (numbers vanished from streams beside PyTorch).
 - Slang declares UniformAndStorageBuffer16BitAccess for every storage buffer of fp16; `cmake/narrow_capability.cmake` corrects it, because Adreno lacks the feature.
-- A new field in a structure of `include/rife.h` must also go into `tests/librife.py`: else the library writes behind the object of the test.
+- A new field in a structure of `include/rife.h` must also go into `python/rife/library.py`: else the library writes behind the object of Python.
 
 ## Release
 

@@ -29,6 +29,7 @@ struct Parameter {
   std::string values_from;  // the action that lists the values
   double minimum = 0;       // of a number
   double maximum = 1e9;
+  bool advanced = false;  // for people who study the engine; the panel does not show it
 };
 
 // The values given for the parameters of an action, checked against its table entry
@@ -47,6 +48,7 @@ class Arguments {
 struct Run {
   bool dry_run = false, replace = false;                          // --dry-run, --yes
   std::function<void(double done, double remaining_s)> progress;  // done from 0 to 1; remaining_s negative: unknown
+  std::function<void(const std::string&)> finished;               // a picture: "first second time -> file". May be empty
 };
 
 struct Action {
@@ -57,5 +59,6 @@ struct Action {
 };
 
 const std::vector<Action>& actions();
+Json perform(const std::string& id, const std::vector<std::string>& values, const Run& run);  // an action; values: name=value
 
 bool cancelled();  // by Ctrl+C, SIGTERM or the end of standard input

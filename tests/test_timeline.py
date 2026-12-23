@@ -15,7 +15,7 @@ STEPS = {'60': Fraction(1, 60), '59.94': Fraction(1001, 60000), '59.94 as a numb
 
 @pytest.fixture(scope='module')
 def timeline():
-    return c.CDLL(str(built('rife_timeline')))
+    return c.CDLL(str(built('rife_core')))
 
 
 def array(values, type=np.int64):

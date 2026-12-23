@@ -1,0 +1,120 @@
+"""The Python package around a stand-in for the network, which shows the nearer of the two pictures; test_library.py has the real one."""
+
+import importlib.util
+import sys
+import types
+
+import numpy as np
+import pytest
+import rife
+import torch
+from conftest import ROOT
+
+H, W = 90, 160
+FILM_TO_60 = 60 / (24000 / 1001)
+
+
+@pytest.fixture
+def between(library, small_model, monkeypatch):
+    monkeypatch.setattr(rife, 'loaded', lambda: library)
+    return rife.Interpolator(small_model)
+
+
+def picture(i, dtype=np.uint8):
+    """Stripes that move by 3 pixels"""
+    y, x = np.mgrid[:H, :W]
+    p = np.stack([0.5 + 0.3 * np.sin((x - 3 * i) / 9 + c) * np.cos(y / 7) for c in range(3)], -1)
+    return p.astype(dtype) if np.issubdtype(dtype, np.floating) else (p * np.iinfo(dtype).max).astype(dtype)
+
+
+@pytest.mark.parametrize('dtype', [np.uint8, np.uint16, np.float16, np.float32, np.float64])
+def test_the_result_has_the_type_of_the_pictures(between, dtype):
+    a, b = picture(0, dtype), picture(1, dtype)
+    for time, expected in ((0.2, a), (0.7, b)):
+        made = between(a, b, time)
+        assert made.dtype == dtype and made.shape == (H, W, 3)
+        assert abs(made.astype(float) - expected).max() <= (1e-3 if np.issubdtype(dtype, np.floating) else 0)
+    made = between(torch.from_numpy(a), torch.from_numpy(b), 0.7)
+    assert made.dtype == torch.from_numpy(a).dtype and abs(made.double() - torch.from_numpy(b).double()).max() <= 1e-3
+
+
+@pytest.mark.parametrize('factor, count', [(1, 5), (2, 9), (3, 13), (2.5, 11), (FILM_TO_60, 11), (1.75, 8)])
+def test_frames_of_a_video(between, factor, count):
+    pictures = [picture(i) for i in range(5)]
+    made = list(between.frames(iter(pictures), factor))
+    assert len(made) == count == rife.count(5, factor)
+    for n, p in enumerate(made):
+        np.testing.assert_array_equal(p, pictures[int(n / factor + 0.5)])
+    assert list(between.frames([])) == [] and len(list(between.frames(pictures[:1], factor))) == 1
+
+
+def test_cuts_are_kept(between):
+    pictures = [picture(0), np.random.default_rng(0).integers(0, 255, (H, W, 3), np.uint8), picture(2)]
+    for cuts, source in ((True, 0), (False, 1)):  # at 0.75
+        np.testing.assert_array_equal(list(between.frames(pictures, 4, cuts))[3], pictures[source])
+
+
+def test_the_size_may_change(between):
+    a, b = picture(0), picture(1)
+    for size in (90, 64, 90):
+        assert between(a[:size], b[:size]).shape == (size, W, 3)
+
+
+def test_quality(library, small_model, monkeypatch, tmp_path):
+    monkeypatch.setattr(rife, 'loaded', lambda: library)
+    monkeypatch.setenv('RIFE_STUB_LOG', str(tmp_path / 'log'))
+    for quality in rife.QUALITIES:
+        rife.Interpolator(small_model, quality)(picture(0), picture(1))
+    levels = [line.split()[6] for line in (tmp_path / 'log').read_text().splitlines() if line.startswith('frame')]
+    assert levels == ['0', '0', '0', '0', '1']
+
+
+def test_parts_of_the_engine_can_be_turned_off(library, small_model, monkeypatch, tmp_path):
+    monkeypatch.setattr(rife, 'loaded', lambda: library)
+    monkeypatch.setenv('RIFE_STUB_LOG', str(tmp_path / 'log'))
+    rife.Interpolator(small_model, off=['all', 'correction'], output_filter='bilinear')(picture(0), picture(1))
+    assert ', off 7, filter bilinear' in (tmp_path / 'log').read_text()
+
+
+def test_refused(between, small_model):
+    a = picture(0)
+    for first, second, message in (
+        (a, a[:50], 'differ in size'),
+        (a[..., 0], a, r'not \[90, 160\]'),
+        (a.astype(int), a, 'int64'),
+    ):
+        with pytest.raises(ValueError, match=message):
+            between(first, second)
+    with pytest.raises(ValueError, match='quality is one of'):
+        rife.Interpolator(small_model, 'medium')
+    with pytest.raises(ValueError, match='less than 1'):
+        list(between.frames([a], 0.5))
+    with pytest.raises(rife.Error, match='cannot open it'):
+        rife.Interpolator('none.gguf')(a, a)
+
+
+def test_the_node_for_comfyui(library, small_model, monkeypatch):
+    """With as much of ComfyUI as it uses"""
+    monkeypatch.setattr(rife, 'loaded', lambda: library)
+    monkeypatch.setattr(rife.Interpolator.__init__, '__defaults__', (small_model, 'best', 0, (), None))
+    seen = []
+    management = types.ModuleType('comfy.model_management')
+    management.get_torch_device = lambda: torch.device('cpu')
+    management.free_memory = lambda bytes, device: seen.append(device)
+    management.soft_empty_cache = management.throw_exception_if_processing_interrupted = lambda: None
+    utils = types.ModuleType('comfy.utils')
+    utils.ProgressBar = lambda total: types.SimpleNamespace(update=seen.append)
+    comfy = types.ModuleType('comfy')
+    comfy.model_management, comfy.utils = management, utils
+    for module in (comfy, management, utils):
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+    spec = importlib.util.spec_from_file_location('rife_node', ROOT / 'comfyui/__init__.py')
+    node = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(node)
+    cls = node.NODE_CLASS_MAPPINGS['RifeCpp']
+    images = torch.stack([torch.from_numpy(picture(i, np.float32)) for i in range(4)])
+    values = {k: v[1]['default'] for k, v in cls.INPUT_TYPES()['required'].items() if k != 'images'}
+    (out,) = cls().run(images, **{**values, 'factor': 2.5})
+    assert out.shape == (8, H, W, 3) and out.dtype == torch.float32
+    assert abs(out[4] - images[2]).max() < 1e-4  # at 1.6
+    assert len(seen) == 1 + 8

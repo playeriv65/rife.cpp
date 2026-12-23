@@ -10,12 +10,13 @@ correction of the flow and the B-spline output, on 13 sets of videos. A level is
 | more | 480 B3, 720 B3, 1080 B3 | all B4 |
 
 - 4K in playback ends at 1080 lines, block 3: the whole network on the whole picture looks the same within the error of the measurement and moves five times the memory.
-- The level is chosen by time only. Choosing by the motion in the picture gained nothing.
+- The level is chosen by time only (`src/core/choice.h`): the mean of the new frames between two source frames, nine in ten of the last 3 seconds. A better one is tried after 2 seconds, because a GPU with
+  little to do lowers its clock and makes every level look slow. Choosing by the motion in the picture gained nothing.
 - The parameter `quality` of the program counts from the best level down: `best`, `high`, `balanced`, `fast`, `fastest`.
 
 ## What each part of the engine is worth
 
-The engine does more than the network alone. Every part can be turned off on its own (`rife_options.off` and `output_filter` in `include/rife.h`, `--off` and `--filter` of bench); with all of them
+The engine does more than the network alone. Every part can be turned off on its own (`rife_options.off` and `output_filter` in `include/rife.h`, `off` and `output_filter` of the program, the plugin and the Python package, `--off` and `--filter` of bench); with all of them
 off it computes what PyTorch does from the same weights. The table says what changes when a part is off, at 1080p. ms: for one new frame / for the two between two source frames, 24 to 60 fps. LPIPS:
 over 115 pairs of X4K1000FPS, Inter4K and UVG, at 480 / 720 lines, block 3; + is worse.
 
@@ -41,11 +42,13 @@ PyTorch in fp32 on the same pairs. Frames were RGB with 8 bits.
 | level | mean | P90 | P95 | P99 | maximum | PSNR, mean | against PyTorch |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **1080p: DAVIS** (90 pairs) | | | | | | | |
+| 360 lines, block 3 | 0.1146 | 0.2161 | 0.2499 | 0.3409 | 0.4482 | 25.11 | -0.2% |
 | 480 lines, block 3 | 0.1139 | 0.2175 | 0.2568 | 0.3534 | 0.4593 | 25.26 | -0.1% |
 | 720 lines, block 3 | 0.1133 | 0.2183 | 0.2485 | 0.3724 | 0.4608 | 25.44 | -0.2% |
 | 720 lines, block 4 | 0.1114 | 0.2175 | 0.2445 | 0.3685 | 0.4528 | 25.54 | -0.2% |
 | all lines, block 4 | 0.1163 | 0.2208 | 0.2694 | 0.3948 | 0.5063 | 25.42 | -0.2% |
 | **1080p: UVG, 30 to 60 fps** (112 pairs) | | | | | | | |
+| 360 lines, block 3 | 0.0761 | 0.1285 | 0.1774 | 0.2163 | 0.2280 | 30.83 | -0.1% |
 | 480 lines, block 3 | 0.0738 | 0.1268 | 0.1727 | 0.1984 | 0.2091 | 31.13 | -0.1% |
 | 720 lines, block 3 | 0.0713 | 0.1251 | 0.1720 | 0.1949 | 0.2056 | 31.42 | -0.7% |
 | 720 lines, block 4 | 0.0696 | 0.1231 | 0.1742 | 0.1959 | 0.2099 | 31.53 | -0.9% |

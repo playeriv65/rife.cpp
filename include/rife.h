@@ -1,19 +1,22 @@
 // rife.cpp: the frames between two video frames, computed by the network RIFE on a GPU with Vulkan.
 //
-// A function that fails returns NULL or one of these; rife_error() has the reason as text. Strings are UTF-8.
+// A function that fails returns NULL or a status; rife_error() has the reason as text. Strings are UTF-8. Set a structure to zero before you fill it
+// (`= {0}`): zero is what a field that you do not know should have, also one that a later version adds.
+//
+// A program that was compiled with one version runs with the library of every later one that has the same first two numbers; from 1.0 on the first is enough.
 #ifndef RIFE_H
 #define RIFE_H
 #include <stddef.h>
 #include <stdint.h>
 
-#if !defined(RIFE_SHARED)
+#define RIFE_VERSION_MAJOR 0
+#define RIFE_VERSION_MINOR 1
+#define RIFE_VERSION_PATCH 0
+
+#if !defined(RIFE_BUILD)  // by the build of the shared library only
 #define RIFE_API
 #elif defined(_WIN32)
-#ifdef RIFE_BUILD
 #define RIFE_API __declspec(dllexport)
-#else
-#define RIFE_API __declspec(dllimport)
-#endif
 #else
 #define RIFE_API __attribute__((visibility("default")))
 #endif
@@ -96,10 +99,12 @@ RIFE_API void rife_close(rife* r);
 RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out);
 
 RIFE_API int rife_levels(const rife* r);
-// How long nine calls in ten of a level take at most on the GPU, copies included, judged by the calls of the last seconds. Needs `realtime`
+// For playback, both with `realtime` only. How long a new frame of a level takes on the GPU, copies included: the mean over the new frames between the same two
+// frames, which nine in ten of the last seconds kept to
 RIFE_API double rife_level_milliseconds(const rife* r, int level);
-// The best level that takes at most so long; 0 if none does
-RIFE_API int rife_pick_level(const rife* r, double milliseconds);
+// The level for the next frame: the best one up to `best` that takes at most so long, 0 if none does. Ask for every frame. When there is time to spare it tries
+// a better level, and goes back if that takes too long
+RIFE_API int rife_pick_level(rife* r, double milliseconds, int best);
 
 // How different two frames are, from their first plane; takes a fraction of a millisecond.
 typedef struct rife_change {
@@ -111,12 +116,13 @@ RIFE_API rife_change rife_compare(const rife_video* video, const rife_frame* a, 
 RIFE_API int rife_gpu_count(void);  // negative: no Vulkan, see rife_error()
 RIFE_API const char* rife_gpu_name(int gpu);
 RIFE_API const char* rife_gpu_kernels(int gpu);  // "matrix 16x16x16": those for the matrix units of its driver; "plain": the slower ones for GPUs without
+RIFE_API const char* rife_gpu_driver(int gpu);   // name and version: "NVIDIA 590.44.01"
 RIFE_API const char* rife_gpu_id(int gpu);       // stays the same when the order of the GPUs changes; the UUID that also nvidia-smi shows
 
 // Of the last call that failed in this thread
 RIFE_API rife_status rife_error_code(void);
 RIFE_API const char* rife_error(void);
-RIFE_API const char* rife_version(void);
+RIFE_API const char* rife_version(void);  // of the library that runs: "0.1.0"
 
 #ifdef __cplusplus
 }

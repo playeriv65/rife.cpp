@@ -14,9 +14,9 @@ import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.append(str(ROOT / 'tests'))
-from librife import Video  # noqa: E402
+sys.path += [str(ROOT / 'tests'), str(ROOT / 'python')]
 from reference import Reference  # noqa: E402
+from rife.library import Video  # noqa: E402
 
 FORMATS = {'yuv420p': (8, 1, 1), 'yuv420p10le': (10, 1, 1), 'yuv444p': (8, 0, 0)}
 

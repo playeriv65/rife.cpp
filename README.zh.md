@@ -80,17 +80,22 @@ mpv --vf=vapoursynth=script.vpy video.mkv
 
 [mpv-lazy](https://github.com/hooke007/mpv_PlayKit) 有现成的脚本，会按屏幕刷新率选择帧率：[players/mpv-lazy](players/mpv-lazy)。全部参数见 [vapoursynth/README.md](vapoursynth/README.md)。
 
-**视频文件。** 需要 ffmpeg。全部操作见 [docs/cli.md](docs/cli.md)。
+**文件。** 程序 `rife` 的参数和 [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan) 相同，可以直接替换；也能处理视频，需要 ffmpeg。全部用法见 [docs/cli.md](docs/cli.md)。
 
 ```
-rife video.interpolate input=clip.mp4 fps=60
+rife -i clip.mp4 -o out.mp4 -r 60      一段视频
+rife -i frames/ -o out/                一个文件夹的 png、jpg 或 webp
 ```
 
-**在程序里调用。** C 接口都在 [include/rife.h](include/rife.h)：为一种视频格式打开模型，然后取任意两帧之间任意时刻的画面。
+**在程序里调用。** 三种方式，每次发布各有一个包：
+
+- C：接口都在 [include/rife.h](include/rife.h)；CMake 用 `rife::rife`，pkg-config 用 `rife`。[例子](example)
+- Python：`rife.Interpolator()(first, second)`，输入输出是 numpy 数组，不需要 PyTorch 和 CUDA。[python](python)
+- ComfyUI：给视频补帧的节点。[comfyui](comfyui)
 
 ## 编译
 
-需要 CMake 3.20 和支持 C++17 的编译器。着色器编译器和 Vulkan 头文件会自动下载，并核对哈希值。
+需要 CMake 3.21 和支持 C++17 的编译器。着色器编译器和 Vulkan 头文件会自动下载，并核对哈希值。
 
 ```
 cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<VapourSynth4.h 所在的文件夹>

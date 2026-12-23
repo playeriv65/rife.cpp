@@ -11,9 +11,9 @@ import pytest
 import torch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path += [str(ROOT / 'tools'), str(ROOT / 'tests')]
+sys.path += [str(ROOT / 'tools'), str(ROOT / 'tests'), str(ROOT / 'python')]
 
-from librife import Library  # noqa: E402
+from rife.library import Library  # noqa: E402
 
 # Without RIFE_GPU no test opens a graphics card, and neither does an mpv or ffmpeg that a test starts: NVIDIA's Vulkan driver opens every card of the computer,
 # also those that somebody else works on, whatever CUDA_VISIBLE_DEVICES says
@@ -36,11 +36,15 @@ if (ROOT / '.env').exists():
         os.environ.setdefault(name, value)
 
 
-def built(name):
-    build = Path(os.environ.get('RIFE_BUILD', ROOT / 'build'))
-    found = [p for p in build.rglob('*') if re.fullmatch(rf'(lib)?{name}(\.so|\.dll|\.exe|)', p.name) and p.is_file()]
+BUILD = Path(os.environ.get('RIFE_BUILD', ROOT / 'build'))
+
+
+def built(name, program=False):
+    """A program, or a library or plugin"""
+    pattern = rf'{name}(\.exe)?' if program else rf'(lib)?{name}\.(so|dll)'
+    found = [p for p in BUILD.rglob('*') if re.fullmatch(pattern, p.name) and p.is_file()]
     if not found:
-        pytest.fail(f'{name} is not built in {build}')
+        pytest.fail(f'{name} is not built in {BUILD}')
     return found[0]
 
 

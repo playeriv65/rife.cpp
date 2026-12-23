@@ -31,12 +31,13 @@ PARTS = {
 DEFAULT_MODEL = 'rife-4.25.lite-exits.gguf'
 
 PLAY = r"""@echo off
-rem Drop a video onto this file. Ctrl+Shift+R switches RIFE off and on, i shows what the player does. Everything that is written stays in this folder.
+rem Opens the player: drop a video into its window, or onto this file. Tab turns the new frames off and on, Shift+Tab shows what happens, 1 to 5 set the
+rem quality. Everything that is written stays in this folder.
 set "DATA=%~dp0player\data"
 if not exist "%DATA%" mkdir "%DATA%"
 set "APPDATA=%DATA%" & set "LOCALAPPDATA=%DATA%" & set "TEMP=%DATA%" & set "TMP=%DATA%"
 set "VSSCRIPT_PATH=%~dp0player\python\Lib\site-packages\vapoursynth\vsscript.dll"
-"%~dp0player\mpv.exe" %*
+start "" "%~dp0player\mpv.exe" --player-operation-mode=pseudo-gui %*
 """
 PANEL = r"""@echo off
 rem The panel for whole files. Everything that is written stays in this folder.
@@ -49,10 +50,18 @@ MPV = """# The times of every part that was played: player/data/rife-times.log
 vo=gpu-next
 hwdec=auto-copy
 vd-queue-enable=yes
+video-sync=display-resample
 keep-open=yes
-vf=vapoursynth="~~/vs/MEMC_RIFE_VK.vpy"
 """
-KEYS = 'Ctrl+Shift+r vf toggle vapoursynth="~~/vs/MEMC_RIFE_VK.vpy"\n'
+KEYS = """TAB script-binding rife/switch
+Shift+TAB script-binding rife/status
+1 script-message-to rife quality fastest
+2 script-message-to rife quality fast
+3 script-message-to rife quality balanced
+4 script-message-to rife quality high
+5 script-message-to rife quality best
+6 script-binding rife/rate
+"""
 
 
 def fetch(folder):
@@ -69,11 +78,10 @@ def fetch(folder):
 def main():
     packages, out = map(Path, sys.argv[1:])
     parts, trial = fetch(out / 'parts'), out / 'rife.cpp'
-    for package in ('[0-9]*-windows-x64', '[0-9]*-mpv-windows-x64'):
-        (archive,) = (p for p in packages.glob(f'rife.cpp-{package}.zip') if ('mpv' in p.name) == ('mpv' in package))
-        zipfile.ZipFile(archive).extractall(out / 'unpacked')
-    whole = next(p for p in (out / 'unpacked').iterdir() if 'mpv' not in p.name)
-    plugin = next(p for p in (out / 'unpacked').iterdir() if 'mpv' in p.name)
+    for package in packages.glob('rife.cpp-*-windows-x64.zip'):
+        zipfile.ZipFile(package).extractall(out / 'unpacked')
+    whole = next(p for p in (out / 'unpacked').iterdir() if (p / 'rife-panel.exe').exists())
+    plugin = next(p for p in (out / 'unpacked').iterdir() if (p / 'rifecpp.dll').exists())
     shutil.move(whole, trial)
     for model in (trial / 'models').iterdir():
         if model.name != DEFAULT_MODEL:
@@ -112,6 +120,8 @@ def main():
     settings = player / 'portable_config'
     (settings / 'vs').mkdir(parents=True)
     (settings / 'vs/MEMC_RIFE_VK.vpy').write_text(script, encoding='utf-8')
+    (settings / 'scripts').mkdir()
+    shutil.copy(plugin / 'mpv-lazy/rife.lua', settings / 'scripts')
     (settings / 'mpv.conf').write_text(MPV)
     (settings / 'input.conf').write_text(KEYS)
     (trial / 'play.bat').write_text(PLAY, newline='\r\n')

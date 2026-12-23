@@ -1,6 +1,7 @@
 ### https://github.com/playeriv65/rife.cpp
 ### RIFE 补帧，N卡 / A卡 / I卡通用（Vulkan），换分辨率不用重新生成引擎
 
+import json
 from fractions import Fraction
 
 from vapoursynth import core
@@ -13,19 +14,29 @@ Fps_Out = "auto"
 Keep_Source = 0
 H_Pre = 0
 Model = "4.25.lite-exits"
+Quality = "best"
 Sc_Mode = 1
 Load = 0.7
 Gpu = 0
 Log = ""
+Status = ""
 ## <"auto"|"2x"|"display"|帧率> 输出帧率。"auto" 为 60 帧；显示器刷新率是两倍片源帧率的整数倍而不是 60 的整数倍时（如 24 帧片源配 48、96、144 Hz）改为两倍，画质最好也最省显卡
 ##   显示器开着可变刷新率（G-Sync / FreeSync / VRR）时脚本看不出来，24、25 帧的片源建议手动选 "2x"。"display" 为补到显示器的刷新率
 ## <0|1> 只对 60 这样的固定帧率有效。0 为每一步间隔相等，24 帧补到 60 帧时每两帧原始画面只显示一帧；1 为每帧原始画面都显示一次，新画面更少，间隔略有不均，适合介意补帧瑕疵的人
 ## 整数，网络分析运动时画面的最大高度，越小越快，0 为按模型自带的速度档。输出始终是片源的分辨率
 ## <"4.25.lite-exits"|"nightly"> 使用的模型。前者由官方 4.25.lite 微调而来；nightly 是本项目还在训练的网络，随时会变
+## <"fastest"|"fast"|"balanced"|"high"|"best"> 允许用的最高画质，跟不上时仍会自动降档
 ## <0|1> 场景切换检测，0 为禁用
 ## 浮点，补帧最多占用显卡的时间比例。模型有多个速度档，据此逐帧选档，跟不上时降档而不丢帧
 ## 使用的显卡序号，0 为排序一号，名称列表见 core.rifecpp.Devices()
 ## 文件路径，每段播放结束时写一行：每个新画面耗时的平均值、P90、P95、P99、最大值和超时比例。"" 为不写
+## 文件路径，播放时每秒重写一次最近两秒的状态（JSON），结束时删除。"" 为不写
+
+# A program that starts mpv may give options as JSON, and mpv hands them on: vf=vapoursynth=file=...:user-data={"Quality": "fast"}
+for name, value in json.loads(globals().get("user_data") or "{}").items():
+    if name not in globals():
+        raise ValueError(f"MEMC_RIFE_VK.vpy has no option {name}")
+    globals()[name] = value
 
 
 def output_rate(source, display):
@@ -40,15 +51,19 @@ rate = output_rate(source, display) if Fps_Out == "auto" else display if Fps_Out
 if rate == "2x":
     options = {"factor_num": 2}
 else:
-    # Film counts 24000/1001 frames per second: with 60000/1001 the five steps of 24 to 60 stay the same through the whole film
+    # Film counts 24000/1001 frames per second: with 60000/1001 the five steps of 24 to 60 stay the same through the whole film, and 120000/1001 shows every frame
+    # of it. A display says 119.98 or so
     ntsc = abs(source * 1.001 - round(source * 1.001)) < 1e-3
-    rate = Fraction(60000, 1001) if rate == 60 and ntsc else Fraction(rate).limit_denominator(1001)
+    even = abs(rate * 2 / source - round(rate * 2 / source)) < 0.01
+    rate = Fraction(round(rate) * 1000, 1001) if ntsc and even else Fraction(rate).limit_denominator(1001)
     options = {"fps_num": rate.numerator, "fps_den": rate.denominator, "keep_source": Keep_Source}
 
 if not Sc_Mode:
     options["cut"] = 1
 if Log:
     options["log"] = Log
+if Status:
+    options["status"] = Status
 
 if rate == "2x" or rate > source * 1.01:
     clip = core.rifecpp.RIFE(
@@ -56,6 +71,7 @@ if rate == "2x" or rate > source * 1.01:
         model=Model,
         network_height=H_Pre,
         realtime=Load,
+        quality=Quality,
         gpu_id=Gpu,
         **options,
     )

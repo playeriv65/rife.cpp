@@ -1,0 +1,61 @@
+"""ComfyUI node: more frames for a video, with rife.cpp."""
+
+import comfy.model_management as management
+import comfy.utils
+import rife
+import torch
+
+
+def device():
+    """The GPU that ComfyUI uses, among those of Vulkan"""
+    used = management.get_torch_device()
+    uuid = str(torch.cuda.get_device_properties(used).uuid) if used.type == 'cuda' else None
+    return next((i for i, d in enumerate(rife.devices()) if d.uuid == uuid), 0)
+
+
+class RifeCpp:
+    DESCRIPTION = 'More frames for a video, computed by the network RIFE with Vulkan.'
+    CATEGORY = 'video'
+    RETURN_TYPES = ('IMAGE',)
+    FUNCTION = 'run'
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            'required': {
+                'images': ('IMAGE',),
+                'factor': (
+                    'FLOAT',
+                    {
+                        'default': 2,
+                        'min': 1,
+                        'max': 60,
+                        'step': 0.001,
+                        'tooltip': 'Times as many frames: 3.75 makes 60 frames per second of 16. Multiply the frame rate of the video by it.',
+                    },
+                ),
+                'quality': (list(rife.QUALITIES), {'default': 'best', 'tooltip': 'The lower ones are faster.'}),
+                'keep_cuts': (
+                    'BOOLEAN',
+                    {'default': True, 'tooltip': 'No frames that mix two scenes: the one before a cut is repeated.'},
+                ),
+            }
+        }
+
+    def run(self, images, factor, quality, keep_cuts):
+        images = images[..., :3]
+        count = rife.count(len(images), factor)
+        management.free_memory(2 * 1024**3, management.get_torch_device())
+        management.soft_empty_cache()  # Vulkan cannot use what PyTorch keeps for later
+        out = torch.empty((count, *images.shape[1:]))
+        bar = comfy.utils.ProgressBar(count)
+        between = rife.Interpolator(quality=quality, device=device())
+        for n, picture in enumerate(between.frames(images, factor, keep_cuts)):
+            out[n] = picture
+            bar.update(1)
+            management.throw_exception_if_processing_interrupted()
+        return (out,)
+
+
+NODE_CLASS_MAPPINGS = {'RifeCpp': RifeCpp}
+NODE_DISPLAY_NAME_MAPPINGS = {'RifeCpp': 'RIFE frame interpolation (rife.cpp)'}
