@@ -218,7 +218,7 @@ void SystemBuffers::write(VkCommandBuffer c, int job, AHardwareBuffer* to, int c
     const bool wide = matrix_ == VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_2020, old = matrix_ == VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_601;
     const int red = wide ? 2627 : old ? 2990 : 2126, blue = wide ? 593 : old ? 1140 : 722;
     l = vk_.launch(Kernel(frames_.video.bits > 8 ? "system_output_16" : "system_output", {red, blue, full_range_, frames_.video.bits, turned}),
-                   "output for the system", binds, a, static_cast<uint32_t>(tiles(n.w, 16)), static_cast<uint32_t>(tiles(n.h, 16)));
+                   "output for the system", binds, a, static_cast<uint32_t>(tiles(b.size.w, 16)), static_cast<uint32_t>(tiles(b.size.h, 16)));
   }
   own(c, b, true, true);
   vk_.record(c, l);

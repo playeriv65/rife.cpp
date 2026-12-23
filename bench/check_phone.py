@@ -1,11 +1,11 @@
 """The fixed list for an Android phone before a release: speed, late frames, power, pictures, jumps. Takes about 7 minutes; prints a line of JSON per value,
-{"what", "value", "unit", "better"}, for tools/check_device.py.
+{"what", "value", "unit", "better"}, for tools/compare_runs.py.
 
   python bench/check_phone.py BUILD SCREEN MODEL CLIP FILM [FILM_4K]
 
 BUILD: build directory for the phone with `bench`. SCREEN: the folder that bench/screen/build.sh wrote. CLIP: bench/clip.py at 1920x1080. FILM, FILM_4K:
 videos with 24 frames per second. The films play on the lit screen without sound. The phone must be unlocked and off the charger: power is that of the whole
-phone, from its battery. Settings: ADB, ANDROID_SERIAL, BENCH_BLACK_SCREEN as for bench/phone.sh. Losing the window and a screen that is turned off are for a
+phone, from its battery. Settings: ADB, ANDROID_SERIAL, BENCH_BLACK_SCREEN, PHONE_DIR as for bench/phone.sh. Losing the window and a screen that is turned off are for a
 hand and the player; here the library is closed and opened again."""
 
 import argparse
@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 from statistics import mean
 
-FOLDER = '/data/local/tmp/rife_check'
+FOLDER = os.environ.get('PHONE_DIR') or '/data/local/tmp/rife_check'
 SAMPLER = """while true; do now=$(cmd battery get -f current_now)
 set -- $(dumpsys battery | sed -n 's/^  Charge counter: //p; s/^  voltage: //p; s/^  temperature: //p')
 echo "$(cut -d' ' -f1 /proc/uptime) $now $1 $2 $3"; sleep 0.9; done"""
@@ -92,10 +92,20 @@ def main():
     phone = Phone()
     phone.ready()
     films = [f for f in (a.film, a.film_4k) if f]
-    phone.push([a.build / 'bench', *a.build.glob('librife_dsp_v*.so'), *a.screen.iterdir(), a.model, a.clip, *films])
+    phone.push(
+        [
+            a.build / 'bench',
+            a.build / 'buffers',
+            *a.build.glob('librife_dsp_v*.so'),
+            *a.screen.iterdir(),
+            a.model,
+            a.clip,
+            *films,
+        ]
+    )
 
-    def put(what, value, unit, better='lower'):
-        print(json.dumps({'what': what, 'value': round(value, 2), 'unit': unit, 'better': better}), flush=True)
+    def put(what, value, unit, better='lower', **rest):
+        print(json.dumps({'what': what, 'value': round(value, 2), 'unit': unit, 'better': better, **rest}), flush=True)
 
     def play(film, seconds, *options):
         words = [film.name, str(seconds), '24', *map(str, options)]
@@ -112,7 +122,7 @@ def main():
         frames = sum(x['count'] for x in plays)
         put(f'{name}, mean', sum(x['mean_ms'] * x['count'] for x in plays) / frames, 'ms')
         put(f'{name}, P95', mean(x['p95_ms'] for x in plays), 'ms')
-        put(f'{name}, late', 1000 * sum(x['late'] for x in plays) / frames, 'per 1000')
+        put(f'{name}, in time', 100 - 100 * sum(x['late'] for x in plays) / frames, '%', 'higher', limit=0.5)
 
     before = phone.sh('settings get system screen_brightness_mode; settings get system screen_brightness').split()
     battery = Battery(phone)
@@ -121,7 +131,10 @@ def main():
         phone.black()
         out = phone.sh(f'cd {FOLDER} && ./bench {a.model.name} {a.clip.name} --seconds 1')
         for x in map(json.loads, re.findall(r'^\{"check".*\}$', out, re.M)):
-            put(f'picture 1080p, block {x["block"]}', x['y_db'], 'dB', 'higher')
+            put(f'picture 1080p, block {x["block"]}', x['y_db'], 'dB', 'higher', least=45)
+        out = phone.sh(f'cd {FOLDER} && ./buffers {a.model.name}')
+        worst = max(json.loads(x)['largest_difference'] for x in out.splitlines() if x.startswith('{'))
+        put('frame in a buffer against the one in memory, largest difference', worst, 'codes', 'none')
         put('battery at the start', battery.degrees(), 'C', 'none')
         phone.sh(f'settings put system screen_brightness_mode 0; settings put system screen_brightness {a.brightness}')
         powers['1080p film alone'], _ = play(a.film, 60)

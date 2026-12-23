@@ -37,7 +37,7 @@ namespace {
 
 const char* const kUsage = R"(show.sh <video.mp4> <seconds> <frames per second> [options]     without a model: the video as it is, frame by frame
   --model <file>     new frames so that there are 60 per second
-  --level <n>        speed of the model, 0 is the fastest; default: the best one
+  --level <n>        speed of the model for playback, 0 is the fastest; default: the best one
   --network <lines>  rife_options.network_height
   --height <lines>   the frames are scaled down to this many; a phone's screen has fewer than a 4K video
   --mhz <n>          rife_options.gpu_megahertz
@@ -304,7 +304,7 @@ int play(ASurfaceControl* layer, int screen_w, int screen_h, const Options& o) {
   const auto open_library = [&] {
     const rife_video v = {w, h, 8, 1, 1, 0, decoder.width, decoder.height, 0};
     rife_options ro = {};
-    ro.model = o.model.c_str(), ro.network_height = o.network, ro.gpu_megahertz = o.mhz, ro.cache = ".";
+    ro.model = o.model.c_str(), ro.network_height = o.network, ro.gpu_megahertz = o.mhz, ro.realtime = 1, ro.cache = ".";
     r = rife_open(&ro, &v);
     if (!r) std::printf("error: %s\n", rife_error()), _exit(1);
   };

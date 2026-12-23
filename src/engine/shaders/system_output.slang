@@ -1,4 +1,6 @@
-// The output frame, whose planes output.slang has written, as RGB in a buffer of the system (../vulkan/android.h). Such buffers can hold RGB only.
+// The output frame, whose planes output.slang has written, as RGB in a buffer of the system (../vulkan/android.h). Such buffers can hold RGB only. A group writes
+// 16 x 16 pixels of that buffer from a multiple of 16 on, also when it is turned: the GPU stores it compressed in blocks, and a block that two groups write is
+// read again first. With 1272 lines, no multiple of 16, that took five times as long.
 #include "common.slang"
 ARGS(SystemOutputArgs, 2);
 [[vk::constant_id(0)]] const int KR = 2126;  // luma of red and of blue, times 10000
@@ -21,8 +23,8 @@ float code(int plane, int2 p) {
 [shader("compute")]
 [numthreads(16, 16, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
-  const int2 p = int2(id.xy), half_ = int2((a.w + 1) >> 1, (a.h + 1) >> 1);
-  if (p.x >= a.w || p.y >= a.h) return;
+  const int2 to = int2(id.xy), p = TURNED == 1 ? int2(to.y, a.h - 1 - to.x) : to, half_ = int2((a.w + 1) >> 1, (a.h + 1) >> 1);
+  if (any(p < 0) || p.x >= a.w || p.y >= a.h) return;
   const float2 at = (float2(p) + 0.5 - a.shift) * 0.5 - 0.5, c = floor(at), f = at - c;
   float2 colour = 0;
   UNROLL for (int i = 0; i < 4; ++i) {
@@ -34,5 +36,5 @@ void main(uint3 id : SV_DispatchThreadID) {
   const float y = FULL == 1 ? code(0, p) / most : (code(0, p) / one - 16) / 219;
   const float2 uv = (colour / one - 128) / (FULL == 1 ? most / one : 224.0);
   const float r = KR * 1e-4, b = KB * 1e-4, red = y + 2 * (1 - r) * uv.y, blue = y + 2 * (1 - b) * uv.x;
-  image[TURNED == 1 ? int2(a.h - 1 - p.y, p.x) : p] = float4(red, (y - r * red - b * blue) / (1 - r - b), blue, 1);
+  image[to] = float4(red, (y - r * red - b * blue) / (1 - r - b), blue, 1);
 }

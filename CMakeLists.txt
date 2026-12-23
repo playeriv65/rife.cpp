@@ -146,7 +146,11 @@ if(RIFE_BENCH)
       target_link_options(${name} PRIVATE -static-libstdc++ -s)
     endif()
   endforeach()
-  if(ANDROID) # bench as an app, bench/app
+  if(ANDROID)
+    add_executable(buffers bench/buffers.cpp)
+    target_link_libraries(buffers PRIVATE rife_static nativewindow)
+    target_link_options(buffers PRIVATE -static-libstdc++ -s)
+    # bench as an app, bench/app
     add_library(rifetest SHARED bench/bench.cpp bench/app/run.cpp $<TARGET_OBJECTS:bench_kernels>)
     target_compile_definitions(rifetest PRIVATE main=bench)
     target_link_libraries(rifetest PRIVATE rife_static log)
