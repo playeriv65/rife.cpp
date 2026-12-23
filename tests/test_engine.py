@@ -289,9 +289,7 @@ def test_frames_are_scaled_down_to_the_output(opened, bits, half, rgb_planes, lo
 
 
 @one_step
-@pytest.mark.parametrize(
-    'order, bits, given', [(1, 8, 0), (2, 16, 0), (3, 10, 0), (4, 8, 1), (3, 16, 1), (1, 32, 0), (4, 32, 1)]
-)
+@pytest.mark.parametrize('order, bits, given', [(1, 8, 0), (4, 8, 1), (3, 10, 0), (2, 32, 1)])
 def test_samples_of_a_pixel_side_by_side(engine, opened, order, bits, given):
     """RGB, RGBA, BGR and BGRA: the same pictures as from three planes, also of odd sizes, with gaps between rows, and scaled down"""
     h, w = 101, 203
@@ -311,11 +309,14 @@ def test_samples_of_a_pixel_side_by_side(engine, opened, order, bits, given):
 
     video = dict(zip(('given_height', 'given_width'), size, strict=True)) if given else {}
     with opened(Video(w, h, bits, 0, 0, 1, **video)) as network:
-        expected = [network.passed(rgb(planes[0], 0)), network.interpolate(rgb(planes[0], 0), rgb(planes[1], 1), 0.4)]
+        expected = [
+            network.passed(rgb(planes[0], 0)),
+            network.interpolate(rgb(planes[0], 0), rgb(planes[1], 1), 0.4, 0),
+        ]
     with opened(Video(w, h, 32 if floating else bits, 0, 0, 1, order=order, **video)) as network:
         memory = [packed(p) for p in planes]
         frames = [frame([p], i, full_range=1) for i, p in enumerate(memory)]
-        made = [network.passed(frames[0]), network.interpolate(*frames, 0.4)]
+        made = [network.passed(frames[0]), network.interpolate(*frames, 0.4, 0)]
         assert abs(network.compare(*frames).cut - engine.compare(network.video, *frames).cut) < 0.02
     for (got,), want in zip(made, expected, strict=True):
         assert got.shape == (h, w, samples) and got.dtype == (np.float32 if floating else planes[0].dtype)

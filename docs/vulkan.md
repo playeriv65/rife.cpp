@@ -144,6 +144,8 @@ every 8 ms; ms from its call to the end, mean / P95 / P99 / largest of two round
 | engine on the queue that draws, full load | 12.3 / 13.0 / 13.2 / 13.2 | 11.3 / 11.8 / 12.1 / 13.9 | |
 
 - Pieces alone cost 9% at the pace of a film and 16% under full load, a gap of 0.4 costs 42% and 137%. So it is for the moments when something else needs the GPU, a window that is resized for example.
+- On a Quadro RTX 6000 with Linux there is less to win. All lines and block 4, a 4K picture that takes 2.8 ms alone: 3.8 / 5.1 / 5.3 / 5.4 ms without a gap, 3.4 / 4.4 / 5.0 / 5.2 with 0.4, and new frames
+  take 34% longer.
 - Tried without effect: `VK_KHR_global_priority` with LOW, which the driver accepts; pieces that are submitted one behind the other without waiting. The driver tells Windows that it can stop computing at
   the end of a submission only.
 
@@ -152,7 +154,8 @@ every 8 ms; ms from its call to the end, mean / P95 / P99 / largest of two round
 Kernels of one new frame and one output frame, from `bench --kernels` and `bench/budget.py --cache 6`. Shares of what `probe` reached on this card at the same clock: memory 639 GB/s
 read and 612 written, 2.33 TB/s from the cache, 167 TFLOPS of matrix steps on registers and 15.7 of plain arithmetic, 466 and 251 billion samples per second (up to 4 bytes, 8 bytes).
 Limit: the longest of the four, summed over the kernels.
-Measured before the small layers shared their tiles among three waves, which takes 0.05 ms off the first frame and off the second, and before the local correction.
+Measured before the small layers shared their tiles among three waves, which takes 0.05 ms off the first frame and off the second, before the local correction, and before the
+planes of the output frame took turns.
 
 | | 480 lines, block 3: us | memory | cache | sums | sampler | limit | all lines, block 4: us | memory | cache | sums | sampler | limit |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -174,4 +177,8 @@ Measured before the small layers shared their tiles among three waves, which tak
 - **Small convolutions wait for themselves.** Block 0 at 480 lines had 24 waves for 72 processors with room for 2304, and each loaded 27 times, one load after the other; three waves per tile now
   load 9 times each. A launch with its barrier alone
   takes 1.0 us of the 12 that such a layer takes.
+- **The planes of the output frame take turns**, 64 rows at a time, so that the second one finds flow and mask in the cache: 20 instead of 25 MB with block 3, 30 instead of 45 with block 4, by the count
+  of `budget.py`. Here the kernel then keeps the memory busy for 34 and 37% of its time instead of 42 and 52, and is as fast as before and 5% faster; on a Radeon 780M whole frames are 0.3 to 2.1% faster.
+- Tried without gain: more waves in a group of the encoder (8 instead of 4: 7 to 9% slower, 16: 40%); the coefficients of the output's filter in strips beside the small convolutions, which leave most
+  of the card idle (at most 0.7% of a frame, on the 780M nothing).
 - If whole kernels could overlap, the frames would take 0.14 and 1.60 ms; if nothing overlapped, 0.42 and 3.18 ms.
