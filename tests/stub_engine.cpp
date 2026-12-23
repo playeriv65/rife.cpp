@@ -1,8 +1,10 @@
 // Stands in for the network where the tests are about everything around it: the output is the nearer of the two frames. RIFE_STUB_LOG names a file that gets a
-// line per engine and per computed frame; RIFE_STUB_MS is the time a computation takes, one after the other as on a GPU, at the best level and
-// proportionally less at the others.
+// line per engine and per computed frame; RIFE_STUB_FAIL is the number of calls after which every one fails; RIFE_STUB_MS is the time a computation takes, one
+// after the other as on a GPU, at the best level and proportionally less at the others.
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -11,6 +13,8 @@
 #include <thread>
 
 #include "../src/core/choice.h"
+#include "../src/core/compare.h"
+#include "../src/core/failure.h"
 #include "../src/engine/engine.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -24,11 +28,16 @@ struct Engine::State {
   std::unique_ptr<LevelChoice> choice;
 
   double takes(int level) const { return ms * (level + 1) / levels; }
+  std::atomic<int> left{INT_MAX};  // calls until the GPU is gone
+  void work() {
+    if (--left < 0) throw Failure(RIFE_FAILED, "the \"GPU\" is gone");
+  }
   // Scaled down by leaving out pixels
   void show(const rife_frame& from, const rife_output& out) const {
     const rife_video& v = video;
-    const int given_w = v.given_width ? v.given_width : v.width, given_h = v.given_width ? v.given_height : v.height, bytes = v.bits > 8 ? 2 : 1;
-    for (int i = 0; i < 3; ++i) {
+    const int given_w = v.given_width ? v.given_width : v.width, given_h = v.given_width ? v.given_height : v.height,
+              bytes = (v.bits + 7) / 8 * Samples(v).of_a_pixel;
+    for (int i = 0; i < (v.order ? 1 : 3); ++i) {
       const int sub_x = i ? v.subsample_x : 0, sub_y = i ? v.subsample_y : 0, w = (v.width + sub_x) >> sub_x, h = (v.height + sub_y) >> sub_y;
       for (int y = 0; y < h; ++y) {
         const char* const row = static_cast<const char*>(from.plane[i]) + static_cast<int64_t>(y) * given_h / v.height * from.stride[i];
@@ -66,6 +75,7 @@ void log(const char* format, Args... args) {
 Engine::Engine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State) {
   state_->video = video, state_->levels = static_cast<int>(model.levels_for(video.width, video.height, options.realtime).size()),
   state_->ms = std::max(1e-3, std::atof(environment("RIFE_STUB_MS").c_str()));
+  if (const std::string fail = environment("RIFE_STUB_FAIL"); !fail.empty()) state_->left = std::atoi(fail.c_str());
   std::vector<double> alone;
   for (int l = 0; l < state_->levels; ++l) alone.push_back(state_->takes(l));
   state_->choice = std::make_unique<LevelChoice>(alone);
@@ -76,6 +86,7 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
 Engine::~Engine() { log("close%s\n", ""); }
 
 double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out) {
+  state_->work();
   {
     const std::lock_guard<std::mutex> lock(state_->gpu);
     std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(state_->takes(level)));
@@ -95,6 +106,7 @@ int Engine::pick(double most, int best) const {
 }
 
 double Engine::pass(const rife_frame& a, const rife_output& out) {
+  state_->work();
   state_->show(a, out);
   log("pass %u\n", static_cast<unsigned>(a.id));
   return state_->takes(0) / 4;

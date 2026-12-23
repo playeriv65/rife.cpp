@@ -118,6 +118,13 @@ struct CellsArgs {
   int at;                  // first value in the output
   float unit;              // 8-bit steps per sample of 1
 };
+struct PackArgs {
+  int4 at;                 // first 32-bit word of each plane
+  int h, w, plane_pitch;   // pixels; words per row of a plane
+  int pitch, samples;      // of the packed ones: words per row, samples per pixel
+  int red;                 // which of them is red: 0 or 2
+  int full;                // codes of the fourth one, a 32-bit word of them
+};
 struct ScaleArgs {
   float2 step, shift;      // pixels of the whole plane per pixel of the result, x and y; where that one's grid begins
   int h, w, taps;          // of the result; per axis

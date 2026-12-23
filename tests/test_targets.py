@@ -26,6 +26,7 @@ def compiler():
     return given[1] if given else next((build / '_downloads').glob('slang-*/bin/slangc*'))
 
 
+@pytest.mark.skipif(os.name == 'nt', reason='the compiler does the same on Linux')
 @pytest.mark.parametrize('target', DEFINE)
 def test_kernels_for_other_apis(target, tmp_path):
     lines = [line.split('#')[0].split() for line in (SHADERS / 'kernels.txt').read_text().splitlines()]

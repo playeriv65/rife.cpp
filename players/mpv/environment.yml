@@ -1,0 +1,21 @@
+# Compiler and tools for build_windows.sh
+name: mpv-windows
+channels: [conda-forge, nodefaults]
+dependencies:
+  - gxx_win-64=16.2.0
+  - binutils_win-64=2.46.1
+  - mingw-w64-ucrt-x86_64-headers-git=12.0.0.r4.gg4f2fc60ca
+  - mingw-w64-ucrt-x86_64-crt-git=12.0.0.r4.gg4f2fc60ca
+  - mingw-w64-ucrt-x86_64-winpthreads-git=12.0.0.r4.gg4f2fc60ca
+  - autoconf=2.72
+  - automake=1.17
+  - cmake=4.4.2
+  - git
+  - libtool=2.5.4
+  - make=4.4.1
+  - meson=1.12.0
+  - nasm=2.16.03
+  - ninja=1.13.2
+  - patch
+  - pkg-config=0.29.2
+  - python=3.14

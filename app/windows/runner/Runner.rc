@@ -92,9 +92,9 @@ BEGIN
             VALUE "CompanyName", "playeriv65" "\0"
             VALUE "FileDescription", "rife.cpp" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "rife-panel" "\0"
+            VALUE "InternalName", "rife-player" "\0"
             VALUE "LegalCopyright", "Copyright 2026 playeriv65" "\0"
-            VALUE "OriginalFilename", "rife-panel.exe" "\0"
+            VALUE "OriginalFilename", "rife-player.exe" "\0"
             VALUE "ProductName", "rife.cpp" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END

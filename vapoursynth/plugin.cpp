@@ -115,6 +115,8 @@ struct Outcome {
 
 struct Filter {
   VSNode* node = nullptr;
+  VSNode* scaled = nullptr;         // the clip in the size of the output, made on the CPU, for when the GPU fails
+  std::atomic<bool> failed{false};  // it has: from then on the clip is shown as it is
   VSVideoInfo in, out;
   rife_video video;
   std::unique_ptr<Network> network;
@@ -147,7 +149,9 @@ struct Filter {
 
 struct Request {
   std::optional<Position> at;
-  int64_t reading = 0;  // the source frame whose duration is awaited
+  int64_t reading = 0;            // the source frame whose duration is awaited
+  std::optional<int> plain;       // the frame of `Filter::scaled` that is awaited
+  std::optional<Duration> shown;  // and how long it is seen
 };
 
 // Players do not know how long the last frame of a file is shown
@@ -269,12 +273,32 @@ std::string status_of(const Filter& d) {
   return line;
 }
 
+std::string quoted(const std::string& text) {  // for JSON
+  std::string s = "\"";
+  for (const char c : text) {
+    if (c == '"' || c == '\\') s += '\\';
+    s += static_cast<unsigned char>(c) < ' ' ? ' ' : c;
+  }
+  return s + '"';
+}
+
 // Once per second, by way of another file, so that a reader never sees half of it
-void write_status(Filter& d) {
+void write_status(Filter& d, const std::string& status) {
   const std::filesystem::path file = std::filesystem::u8path(d.status), part = std::filesystem::u8path(d.status + ".part");
-  std::ofstream(part) << (d.written = status_of(d)) << '\n';
+  std::ofstream(part) << (d.written = status) << '\n';
   std::error_code busy;  // a reader has it open on Windows: the next second brings another one
   std::filesystem::rename(part, file, busy);
+}
+
+// Somebody who watches a film wants to see the rest of it, and to know why it has no new frames any more; who converts one wants the error
+void give_up(Filter& d, VSCore* core, const VSAPI* api) {
+  const std::string why = rife_error();
+  if (!d.realtime) throw std::runtime_error("RIFE: " + why);
+  if (d.failed.exchange(true)) return;
+  api->logMessage(mtWarning, ("RIFE: no new frames any more: " + why).c_str(), core);
+  if (d.status.empty()) return;
+  const std::lock_guard<std::mutex> lock(d.seen_mutex);
+  write_status(d, R"({"new_frames": false, "error": )" + quoted(why) + '}');
 }
 
 void note(Filter& d, const Outcome& o) {
@@ -282,7 +306,7 @@ void note(Filter& d, const Outcome& o) {
   while (o.at - d.last.front().at > std::chrono::seconds(2)) d.last.pop_front();
   if (d.status.empty() || o.at < d.next_status) return;
   d.next_status = o.at + std::chrono::seconds(1);
-  write_status(d);
+  if (!d.failed) write_status(d, status_of(d));
 }
 
 // Whether there is time for a new frame; takes `expected` ms from the credit. The fastest level may still be too slow: then as many frames are left out as it
@@ -298,7 +322,17 @@ bool affordable(Filter& d, int level, double expected) {
   return true;
 }
 
-const VSFrame* make(Filter& d, const Position& at, VSFrameContext* ctx, VSCore* core, const VSAPI* api) {
+const VSFrame* lasting(VSFrame* f, const std::optional<Duration>& shown, const VSAPI* api) {
+  VSMap* props = api->getFramePropertiesRW(f);
+  if (shown) {
+    api->mapSetInt(props, "_DurationNum", shown->num, maReplace);
+    api->mapSetInt(props, "_DurationDen", shown->den, maReplace);
+  }
+  return f;
+}
+
+// Nothing when it had to ask for another frame
+const VSFrame* make(Filter& d, const Position& at, Request& r, VSFrameContext* ctx, VSCore* core, const VSAPI* api) {
   const auto get = [&](int64_t n) { return Frame(api->getFrameFilter(static_cast<int>(n), d.node, ctx), FreeFrame{api}); };
   const Frame a = get(at.frame), b = at.t > 0 ? get(at.frame + 1) : Frame(nullptr, FreeFrame{api});
 
@@ -323,7 +357,7 @@ const VSFrame* make(Filter& d, const Position& at, VSFrameContext* ctx, VSCore* 
     d.credit = std::min(d.credit + 1e3 * d.realtime * shown->seconds(), kMost);
   }
   if (b) heed(d, core, api);
-  if (b && d.allowed < 0) {
+  if (b && (d.allowed < 0 || d.failed)) {
     if (at.t > 0.5) nearer = b.get();
   } else if (b) {
     const rife_frame pa = picture(a.get(), d.ids + at.frame, api), pb = picture(b.get(), d.ids + at.frame + 1, api);
@@ -336,37 +370,37 @@ const VSFrame* make(Filter& d, const Position& at, VSFrameContext* ctx, VSCore* 
         out = api->newVideoFrame(&d.out.format, d.out.width, d.out.height, a.get(), core);
         rife_output po = output_of(out, api);
         if (rife_interpolate(d.network->get(), &pa, &pb, static_cast<float>(at.t), level, &po)) {
-          api->freeFrame(out);
-          throw std::runtime_error(std::string("RIFE: ") + rife_error());
+          api->freeFrame(out), out = nullptr;
+          give_up(d, core, api);
+        } else {
+          const std::lock_guard<std::mutex> lock(d.seen_mutex);
+          const double limit = shown ? 1e3 * shown->seconds() : INFINITY, took = po.milliseconds * (1 + gap);
+          d.seen.add(po.milliseconds, limit);
+          note(d, {std::chrono::steady_clock::now(), po.milliseconds, took > limit, level});
+          ++d.levels[level];
+          d.credit += expected - took;
         }
-        const std::lock_guard<std::mutex> lock(d.seen_mutex);
-        const double limit = shown ? 1e3 * shown->seconds() : INFINITY, took = po.milliseconds * (1 + gap);
-        d.seen.add(po.milliseconds, limit);
-        note(d, {std::chrono::steady_clock::now(), po.milliseconds, took > limit, level});
-        ++d.levels[level];
-        d.credit += expected - took;
-      } else if (at.t > 0.5) {
-        nearer = b.get();
       }
+      if (!out && at.t > 0.5) nearer = b.get();
     }
   }
-  if (!out && d.video.given_width) {
+  if (!out && d.video.given_width && !d.failed) {
     const rife_frame shown_as_it_is = picture(nearer, d.ids + at.frame + (nearer == b.get()), api);
     rife_output po = output_of(out = api->newVideoFrame(&d.out.format, d.out.width, d.out.height, nearer, core), api);
     if (rife_pass(d.network->get(), &shown_as_it_is, &po)) {
-      api->freeFrame(out);
-      throw std::runtime_error(std::string("RIFE: ") + rife_error());
+      api->freeFrame(out), out = nullptr;
+      give_up(d, core, api);
+    } else {
+      const std::lock_guard<std::mutex> lock(d.seen_mutex);
+      d.credit -= po.milliseconds * (1 + d.gap);
     }
-    const std::lock_guard<std::mutex> lock(d.seen_mutex);
-    d.credit -= po.milliseconds * (1 + d.gap);
   }
-  if (!out) out = api->copyFrame(nearer, core);
-  VSMap* props = api->getFramePropertiesRW(out);
-  if (shown) {
-    api->mapSetInt(props, "_DurationNum", shown->num, maReplace);
-    api->mapSetInt(props, "_DurationDen", shown->den, maReplace);
+  if (!out && d.scaled) {
+    r.plain = static_cast<int>(at.frame) + (nearer == b.get()), r.shown = shown;
+    api->requestFrameFilter(*r.plain, d.scaled, ctx);
+    return nullptr;
   }
-  return out;
+  return lasting(out ? out : api->copyFrame(nearer, core), shown, api);
 }
 
 const VSFrame* VS_CC get_frame(int n, int reason, void* instance, void** frame_data, VSFrameContext* ctx, VSCore* core, const VSAPI* api) {
@@ -383,13 +417,18 @@ const VSFrame* VS_CC get_frame(int n, int reason, void* instance, void** frame_d
       if (!r->at) {
         const Frame f(api->getFrameFilter(static_cast<int>(r->reading), d.node, ctx), FreeFrame{api});
         const std::optional<Duration> t = duration(f.get(), d.in, api);
-        const Duration known = t ? *t : d.starts.before(r->reading);
-        if (known.num <= 0) throw std::runtime_error("RIFE: a frame has no duration and the clip no frame rate");
+        Duration known = t ? *t : d.starts.before(r->reading);
+        if (known.num <= 0) known = {d.out.fpsDen, d.out.fpsNum};  // the only frame, such as the cover of an album
         d.starts.add(r->reading, known);
         request(d, *r, n, ctx, api);
         return nullptr;
       }
-      out = make(d, *r->at, ctx, core, api);
+      if (r->plain) {
+        const Frame f(api->getFrameFilter(*r->plain, d.scaled, ctx), FreeFrame{api});
+        out = lasting(api->copyFrame(f.get(), core), r->shown, api);
+      } else if (out = make(d, *r->at, *r, ctx, core, api); !out) {
+        return nullptr;
+      }
     }
   } catch (const std::exception& e) {
     api->setFilterError(e.what(), ctx);
@@ -428,8 +467,8 @@ void VS_CC free_filter(void* instance, VSCore* core, const VSAPI* api) {
     if (now == d->written) std::filesystem::remove(std::filesystem::u8path(d->status), none);
   }
   if (d->gap != 0) rife_set_gap(d->network->get(), 0);
-  Network::keep(std::move(d->network));
-  api->freeNode(d->node);
+  if (!d->failed) Network::keep(std::move(d->network));
+  api->freeNode(d->node), api->freeNode(d->scaled);
   delete d;
 }
 
@@ -443,6 +482,18 @@ void fit(rife_video& v, int64_t most_w, int64_t most_h) {
   v.given_width = v.width, v.given_height = v.height;
   v.width = std::max(16, static_cast<int>(std::lround(v.given_width * scale / 2)) * 2),
   v.height = std::max(16, static_cast<int>(std::lround(v.given_height * scale / 2)) * 2);
+}
+
+VSNode* resized(VSNode* node, int width, int height, VSCore* core, const VSAPI* api) {
+  VSMap* const args = api->createMap();
+  api->mapSetNode(args, "clip", node, maReplace), api->mapSetInt(args, "width", width, maReplace), api->mapSetInt(args, "height", height, maReplace);
+  VSMap* const made = api->invoke(api->getPluginByID("com.vapoursynth.resize", core), "Bilinear", args);
+  const char* const wrong = api->mapGetError(made);
+  const std::string why = wrong ? wrong : "";
+  VSNode* const out = wrong ? nullptr : api->mapGetNode(made, "clip", 0, nullptr);
+  api->freeMap(args), api->freeMap(made);
+  if (!out) throw std::runtime_error(why);
+  return out;
 }
 
 std::string models_beside_plugin(VSCore* core, const VSAPI* api) {
@@ -469,7 +520,7 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     if (!vsh::isConstantVideoFormat(&d->in)) throw std::runtime_error("the format of the clip must not change");
     if ((f.colorFamily != cfYUV && f.colorFamily != cfRGB) || f.sampleType != stInteger || f.bitsPerSample > 16 || f.subSamplingW > 1 || f.subSamplingH > 1)
       throw std::runtime_error("the clip must be YUV 4:2:0, 4:2:2, 4:4:4 or RGB with 8 to 16 bit integers");
-    d->video = {d->in.width, d->in.height, f.bitsPerSample, f.subSamplingW, f.subSamplingH, f.colorFamily == cfRGB, 0, 0};
+    d->video = {d->in.width, d->in.height, f.bitsPerSample, f.subSamplingW, f.subSamplingH, f.colorFamily == cfRGB, 0, 0, 0};
     fit(d->video, integer("max_width", 0), integer("max_height", 0));
     d->out.width = d->video.width, d->out.height = d->video.height;
 
@@ -517,14 +568,16 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     d->log = text("log", ""), d->status = text("status", ""), d->limit = text("limit", "");
     d->best = level_of(text("quality", "best"), rife_levels(d->network->get()));
     if (d->best < 0) throw std::runtime_error("quality is one of fastest, fast, balanced, high and best");
+    if (d->realtime && d->video.given_width) d->scaled = resized(d->node, d->out.width, d->out.height, core, api);
   } catch (const std::exception& e) {
     api->mapSetError(result, (std::string("RIFE: ") + e.what()).c_str());
     api->freeNode(d->node);
     return;
   }
-  const VSFilterDependency from[] = {{d->node, rpGeneral}};
+  const VSFilterDependency from[] = {{d->node, rpGeneral}, {d->scaled, rpGeneral}};
+  const int sources = d->scaled ? 2 : 1;
   Filter* filter = d.release();
-  api->createVideoFilter(result, "RIFE", &filter->out, get_frame, free_filter, fmParallel, from, 1, filter, core);
+  api->createVideoFilter(result, "RIFE", &filter->out, get_frame, free_filter, fmParallel, from, sources, filter, core);
 }
 
 void VS_CC devices(const VSMap*, VSMap* result, void*, VSCore*, const VSAPI* api) {

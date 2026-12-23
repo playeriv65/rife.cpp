@@ -31,10 +31,10 @@ def engine(request):
     return Library(built('rife' if GPU else 'rife_emulated'))
 
 
-def untrained(path, push=0, **options):
+def untrained(path, push=0, seed=0, **options):
     """The architecture of 4.25.lite, with fewer and dilated ResConvs. `push`: a motion along x that it always adds, in 1 / 32 pixels"""
     dilations = [[1, 2, 3]] * 4 + [[1, 1, 1]]
-    tensors = layers(random_state((192, 128, 96, 64, 24), 3))
+    tensors = layers(random_state((192, 128, 96, 64, 24), 3, seed))
     flow = tensors['block.0.last.bias'].view(13, 4)
     flow[0] -= push / 2
     flow[2] += push / 2
@@ -289,6 +289,43 @@ def test_frames_are_scaled_down_to_the_output(opened, bits, half, rgb_planes, lo
 
 
 @one_step
+@pytest.mark.parametrize('order, bits, given', [(1, 8, 0), (4, 8, 1), (3, 10, 0), (2, 32, 1)])
+def test_samples_of_a_pixel_side_by_side(engine, opened, order, bits, given):
+    """RGB, RGBA, BGR and BGRA: the same pictures as from three planes, also of odd sizes, with gaps between rows, and scaled down"""
+    h, w = 101, 203
+    size = (150, 300) if given else (h, w)
+    floating, bits = bits == 32, min(bits, 16)  # from 0 to 1, and computed as 16 bits
+    most = (1 << bits) - 1
+    samples, blue_first = 4 if order in (2, 4) else 3, order > 2
+    planes = [
+        (p.astype(np.uint32) * most // 255).astype(np.uint8 if bits == 8 else np.uint16) for p in pictures(2, *size)
+    ]
+
+    def packed(p):
+        colours = [*(p[::-1] if blue_first else p), np.zeros_like(p[0])][:samples]
+        memory = np.full((size[0], size[1] + 5, samples), 77, p.dtype)
+        memory[:, : size[1]] = np.stack(colours, -1)
+        return (memory / most).astype(np.float32) if floating else memory
+
+    video = dict(zip(('given_height', 'given_width'), size, strict=True)) if given else {}
+    with opened(Video(w, h, bits, 0, 0, 1, **video)) as network:
+        expected = [
+            network.passed(rgb(planes[0], 0)),
+            network.interpolate(rgb(planes[0], 0), rgb(planes[1], 1), 0.4, 0),
+        ]
+    with opened(Video(w, h, 32 if floating else bits, 0, 0, 1, order=order, **video)) as network:
+        memory = [packed(p) for p in planes]
+        frames = [frame([p], i, full_range=1) for i, p in enumerate(memory)]
+        made = [network.passed(frames[0]), network.interpolate(*frames, 0.4, 0)]
+        assert abs(network.compare(*frames).cut - engine.compare(network.video, *frames).cut) < 0.02
+    for (got,), want in zip(made, expected, strict=True):
+        assert got.shape == (h, w, samples) and got.dtype == (np.float32 if floating else planes[0].dtype)
+        got = np.rint(got * most) if floating else got
+        np.testing.assert_array_equal(np.moveaxis(got[..., :3], -1, 0)[:: -1 if blue_first else 1], np.stack(want))
+        assert samples == 3 or (got[..., 3] == most).all()
+
+
+@one_step
 def test_a_single_output_has_a_run_of_its_own(opened, model):
     """50 to 60 frames per second: one output between two frames; the second interval knows from the first"""
     frames = pictures(3, 128, 256)
@@ -351,11 +388,12 @@ def test_opens_and_closes_again_and_again(opened, tmp_path):
 
 @pytest.mark.parametrize('engine', [None] if GPU else ['16', '16 fp32'], indirect=True)
 @pytest.mark.parametrize('h, w, lines', [(256, 384, 0), (513, 300, 256)])
-def test_int8(engine, model, tmp_path, h, w, lines):
+def test_int8(engine, tmp_path, h, w, lines):
     """Against the same network in exact integers. Means that lie near a half fall to one side or the other, so the frames are not equal: as close to each other as the
-    integer network is to the one in fp32"""
+    integer network is to the one in fp32. The weights in 8 bit are others than those in fp16, as after a training with rounding"""
     a, b = pictures(2, h, w)
-    write_codes(model, tmp_path / 'codes.gguf', *(torch.from_numpy(x[None, 1:2, :256, :256]) / 255 for x in (a, b)))
+    other = untrained(tmp_path / 'other.gguf', seed=1)
+    write_codes(other, tmp_path / 'codes.gguf', *(torch.from_numpy(x[None, 1:2, :256, :256]) / 255 for x in (a, b)))
     path = untrained(tmp_path / 'both.gguf', int8=tmp_path / 'codes.gguf')
     options = dict(gpu=engine.gpu(GPU) if GPU else 0, cache=tmp_path, network_height=lines, off=ALL_PARTS)
     exact = Integers(path)

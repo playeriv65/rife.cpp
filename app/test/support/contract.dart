@@ -27,6 +27,13 @@ Map<String, Object> _action(String id, String description, Map<String, Object> p
 final actions = [
   _action('device.list', 'Lists the GPUs.', const {}, writes: false),
   _action('model.list', 'Lists the models.', const {}, writes: false),
+  _action('device.benchmark', 'Times the qualities of a model.', const {
+    'model': {'type': 'string', 'default': '4.25.lite-exits', 'values_from': 'model.list', 'description': 'network'},
+    'device': {'type': 'string', 'default': '0', 'values_from': 'device.list', 'description': 'GPU'},
+    'width': {'type': 'integer', 'default': 1920, 'description': 'of the picture'},
+    'height': {'type': 'integer', 'default': 1080, 'description': 'of the picture'},
+    'seconds': {'type': 'number', 'default': 5, 'description': 'per quality'},
+  }, writes: false),
   _action('codec.list', 'Lists the codecs this computer encodes.', const {}, writes: false),
   _action('video.probe', 'Describes a video.', const {'input': _input}, writes: false),
   _action('video.interpolate', 'Raises the frame rate of a video with new frames.', const {
@@ -97,8 +104,8 @@ final actions = [
 
 const lists = {
   'device.list': [
-    {'id': '0', 'name': 'AMD Radeon 780M'},
-    {'id': '1', 'name': 'NVIDIA GeForce RTX 4060'},
+    {'id': '0', 'name': 'AMD Radeon 780M', 'uuid': 'a', 'driver': 'AMD 26.10.1'},
+    {'id': '1', 'name': 'NVIDIA GeForce RTX 4060', 'uuid': 'b', 'driver': 'NVIDIA 590.44'},
   ],
   'model.list': [
     {'id': '4.25.lite-exits', 'name': '4.25.lite with early exits', 'date': '2026-12-22', 'unfinished': false},
@@ -110,3 +117,19 @@ const lists = {
     {'id': 'av1', 'name': 'AV1', 'encoder': 'av1_amf', 'hardware': true},
   ],
 };
+
+/// What `device.benchmark` finds: 4K has fewer qualities.
+List<Map<String, Object>> speeds(int height, {double cpuMs = 0.8}) => [
+  for (final (quality, ms)
+      in height > 1080
+          ? const [('balanced', 8.4), ('high', 11.9), ('best', 21.5)]
+          : const [('fastest', 2.6), ('fast', 3.4), ('balanced', 5.2), ('high', 7.9), ('best', 13.8)])
+    {
+      'quality': quality,
+      'mean_ms': ms * 0.9,
+      'p95_ms': ms,
+      'gpu_mean_ms': ms * 0.7,
+      'gpu_p95_ms': ms,
+      'cpu_mean_ms': cpuMs,
+    },
+];

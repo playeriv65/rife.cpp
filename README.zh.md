@@ -4,7 +4,7 @@
 
 用你手上的显卡实时补帧：笔记本核显、手机、台式机显卡都可以。24 帧、30 帧的影片，按 60 帧或 120 帧播放。
 
-rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://github.com/hzwer/Practical-RIFE)。它包含一个没有外部依赖的 C++ 库、一个 mpv 插件，和一个命令行程序。
+rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://github.com/hzwer/Practical-RIFE)。它包含一个视频播放器、一个没有外部依赖的 C++ 库、一个 mpv 插件，和一个命令行程序。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.zh.svg">
@@ -14,6 +14,15 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 同一台笔记本，都是 RIFE 4.25 lite。ncnn 和 ONNX Runtime 用的模型由我们转换；`best` 档和它们一样，在原尺寸上跑完整个网络。
 
 **开发中。** 还没有正式版本，接口和模型文件仍会变化。
+
+## 播放器
+
+<img alt="播放器正在播放一部电影，帧率从 24 补到 60" src="docs/images/player.zh.jpg" width="800">
+
+*影片：Meridian，Netflix Open Content，CC BY 4.0。*
+
+打开视频就按 60 帧播放，不用设置。第一次启动时会测一下显卡，推荐合适的档位。画面由 [mpv](https://mpv.io) 播放，mpv 能放的它都能放。其他页面可以提高文件的帧率、做慢动作、压缩、剪切和对比。
+Windows 有免安装的文件夹和安装包，Linux 使用系统里的 mpv：[docs/windows.md](docs/windows.md)，[代码签名政策](docs/code_signing.md)。
 
 ## 快
 
@@ -54,6 +63,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 | Android，骁龙 | 已在一部手机上测试，目前只有库 |
 | Windows，NVIDIA；Intel；其他手机 | 应该可以用，还没测试 |
 | macOS、浏览器 | 计划中 |
+| 播放器：Windows、Linux | 开发中；在虚拟机上测试过，试过的真实电脑还不多 |
 
 所有平台共用一套引擎，不需要 CUDA、TensorRT 或 Python，也不用为每种分辨率单独编译。需要 Vulkan 1.3 和 16 位浮点。驱动支持 `VK_KHR_cooperative_matrix` 时最快（NVIDIA 从 RTX 20 系起，AMD 从 Radeon RX 7000 系和
 780M 起），其他显卡使用普通运算，慢 1.4 到 2 倍。在别的设备上试过的话，欢迎[告诉我们结果](https://github.com/playeriv65/rife.cpp/issues/new/choose)。
@@ -78,7 +88,7 @@ core.rifecpp.RIFE(video_in, factor_num=2).set_output()
 mpv --vf=vapoursynth=script.vpy video.mkv
 ```
 
-[mpv-lazy](https://github.com/hooke007/mpv_PlayKit) 有现成的脚本，会按屏幕刷新率选择帧率：[players/mpv-lazy](players/mpv-lazy)。全部参数见 [vapoursynth/README.md](vapoursynth/README.md)。
+内置 rife.cpp、不需要 VapourSynth 的 mpv 在 [players/mpv](players/mpv)（许可证和 mpv 一样，是 LGPL 2.1 或更新），Windows 版播放器带的就是它。[mpv-lazy](https://github.com/hooke007/mpv_PlayKit) 有现成的脚本，会按屏幕刷新率选择帧率：[players/mpv-lazy](players/mpv-lazy)。全部参数见 [vapoursynth/README.md](vapoursynth/README.md)。
 
 **文件。** 程序 `rife` 的参数和 [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan) 相同，可以直接替换；也能处理视频，需要 ffmpeg。全部用法见 [docs/cli.md](docs/cli.md)。
 

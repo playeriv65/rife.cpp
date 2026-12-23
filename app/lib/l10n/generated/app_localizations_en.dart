@@ -10,7 +10,7 @@ class L10nEn extends L10n {
   L10nEn([String locale = 'en']) : super(locale);
 
   @override
-  String get interpolate => 'Interpolate';
+  String get interpolate => 'Raise fps';
 
   @override
   String get slowMotion => 'Slow motion';
@@ -84,16 +84,16 @@ class L10nEn extends L10n {
   String get balanced => 'Balanced';
 
   @override
-  String get high => 'High';
+  String get high => 'High quality';
 
   @override
-  String get best => 'Best';
+  String get best => 'Best quality';
 
   @override
-  String get medium => 'Medium';
+  String get medium => 'Medium quality';
 
   @override
-  String get low => 'Low';
+  String get low => 'Low quality';
 
   @override
   String get gpu => 'GPU';
@@ -219,4 +219,127 @@ class L10nEn extends L10n {
 
   @override
   String get errorWrongPicture => 'This GPU computes wrong pictures. Update the graphics driver.';
+
+  @override
+  String get smooth => 'Smooth motion';
+
+  @override
+  String get openFile => 'Open file';
+
+  @override
+  String get openLink => 'Open link';
+
+  @override
+  String get linkHint => 'Link to a video';
+
+  @override
+  String get details => 'Details';
+
+  @override
+  String rateChange(String source, String shown) {
+    return '$source → $shown fps';
+  }
+
+  @override
+  String get perNewFrame => 'Per new frame';
+
+  @override
+  String milliseconds(String ms) {
+    return '$ms ms';
+  }
+
+  @override
+  String get motion => 'Frame rate';
+
+  @override
+  String get lastMinute => 'Last minute. Below the line nothing is late';
+
+  @override
+  String get opening => 'Opening…';
+
+  @override
+  String get noPicture => 'Sound only, no picture';
+
+  @override
+  String enough(String fps) {
+    return 'The film already has $fps fps, nothing to add';
+  }
+
+  @override
+  String get notReady => 'New frames took too long to begin, playing without them';
+
+  @override
+  String get preparing => 'Preparing new frames, the first time takes longer…';
+
+  @override
+  String get automatic => 'Automatic';
+
+  @override
+  String get recommended => 'Recommended';
+
+  @override
+  String loweredTo(String quality) {
+    return 'Now $quality, to keep up';
+  }
+
+  @override
+  String measuredOn(String gpu) {
+    return 'Time per new frame on $gpu';
+  }
+
+  @override
+  String heavy(int percent) {
+    return 'New frames keep the GPU busy for $percent% of the time. A lower quality draws less power.';
+  }
+
+  @override
+  String get tooSlow => 'Too slow';
+
+  @override
+  String suits(String hd, String uhd) {
+    return 'Best for this computer: $hd at 1080p, $uhd at 4K';
+  }
+
+  @override
+  String get missedFrames => 'Frames that came too late';
+
+  @override
+  String measuredBusy(String gpu) {
+    return 'Time per new frame on $gpu. The computer was busy, so this is measured again at the next start.';
+  }
+
+  @override
+  String get speedTest => 'Finding the best quality for this computer: about 15 seconds, the fan may be heard';
+
+  @override
+  String get skip => 'Skip';
+
+  @override
+  String get notSmooth => 'New frames failed, playing without them';
+
+  @override
+  String get smoothOn => 'Smooth motion on';
+
+  @override
+  String get smoothOff => 'Smooth motion off';
+
+  @override
+  String get playerEnded => 'The player stopped unexpectedly.';
+
+  @override
+  String resume(String time) {
+    return 'Continue from $time';
+  }
+
+  @override
+  String get errorPlayerMissing => 'The player mpv is not beside this program.';
+
+  @override
+  String get errorNoWindow => 'This desktop cannot show the player in the window. X11 or XWayland is needed.';
+
+  @override
+  String get errorUnplayable => 'This file or link cannot be played.';
+
+  @override
+  String get errorUnplayableLink => 'This link cannot be played. Pages of video sites need the program yt-dlp.';
 }

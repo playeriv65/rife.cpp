@@ -19,12 +19,17 @@ class PendingRun {
   PendingRun(this.action, this.arguments, this.replace, this.onProgress);
 
   void finish(String output) => _result.complete({'ok': true, 'output': output, 'duration_s': 6, 'size_mb': 12.5});
+  void finishTest({double cpuMs = 0.8}) =>
+      _result.complete({'ok': true, 'items': contract.speeds(arguments['height']! as int, cpuMs: cpuMs)});
   void fail(String code) => _result.completeError(RifeException(code, 'message of $code'));
 }
 
 /// `rife` without a process: lists and probes answer at once, writing actions wait in [runs] for the test.
 class MemoryRife implements Rife {
   final List<PendingRun> runs = [];
+
+  /// The speed tests, which wait as well.
+  final List<PendingRun> speedTests = [];
 
   /// The requests for pictures, and how to answer them.
   final List<({String input, Duration start, double fps, int width, int height})> frameRequests = [];
@@ -45,13 +50,13 @@ class MemoryRife implements Rife {
     void Function(RunProgress)? onProgress,
     Future<void>? abort,
   }) async {
-    if (action == 'actions') return _json({'actions': contract.actions});
+    if (action == 'actions') return _json({'version': '0.1.0', 'actions': contract.actions});
     if (failing.contains(action)) throw RifeException('no_device', action);
     if (contract.lists[action] case final items?) return _json({'items': items});
     if (action == 'video.probe') return probe;
     if (dryRun) return cutPlan;
     final run = PendingRun(action, arguments, replace, onProgress);
-    runs.add(run);
+    (action == 'device.benchmark' ? speedTests : runs).add(run);
     abort?.then((_) {
       run.aborted = true;
       if (!run._result.isCompleted) run.fail('cancelled');

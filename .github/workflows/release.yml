@@ -1,20 +1,28 @@
-# The packages of a release: started by hand, or by a tag, which also makes a draft of the release with them.
-#   rife.cpp-<version>-<system>          panel, program, models; for Windows with ffmpeg
+# The packages of a release, started by hand; with `draft` also a draft of the release with them.
+#   rife.cpp-<version>-windows-x64-portable  the program with everything it needs: player, tools, models. Keeps its settings in its own folder
+#   rife.cpp-<version>-windows-x64-setup  the same as an installer
+#   rife.cpp-<version>-linux-x64         the program, tools, models; mpv and ffmpeg are those of the system
 #   rife.cpp-<version>-mpv-<system>      VapourSynth plugin, models, script for mpv-lazy
 #   rife.cpp-<version>-library-<system>  the C interface for other programs: header, shared library, CMake package, rife.pc, an example, models
 #   rife_cpp-<version>-py3-none-<system>.whl  Python package with library and model
 #   rife.cpp-<version>-comfyui           node for ComfyUI, which needs the Python package
-# And one that is not for others (tools/portable.py): everything with an mpv for Windows in one folder, tried on Mesa's Vulkan for the CPU.
+# The two for Windows contain an mpv under the GPL: docs/windows.md says what publishing them needs.
 name: release
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      draft:
+        description: Make a draft of the release with the packages. Its tag comes into being when a person publishes it
+        type: boolean
+        default: false
 permissions:
   contents: read
 env:
   MODELS: models-20261222 # release of this repository with the model files
   GH_TOKEN: ${{ github.token }}
+  # Signing by SignPath Foundation, docs/release.md. Until the secret exists the two steps are left out and everything goes on unsigned; also in
+  # runs that are not for a release, as a person has to confirm every request
+  SIGNPATH_API_TOKEN: ${{ inputs.draft && secrets.SIGNPATH_API_TOKEN || '' }}
 
 jobs:
   panel:
@@ -84,8 +92,6 @@ jobs:
   packages:
     needs: [panel, linux, windows]
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write # for the draft
     defaults:
       run:
         shell: bash # with pipefail
@@ -94,85 +100,128 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: parts
-      - run: gh release download "$MODELS" --pattern '*.gguf' --dir models
-      - run: python3 tools/package.py parts models packages | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: gh release download "$MODELS" --pattern 'rife-4.25.lite-exits.gguf' --dir models
+      - run: python3 tools/package.py build parts models work
+      - run: python3 tools/package.py take work unsigned
+      - run: |
+          echo "VERSION=$(sed -n 's/^version: *\([^+]*\).*/\1/p' app/pubspec.yaml)" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        id: unsigned
+        with:
+          name: unsigned-programs
+          path: unsigned
+          if-no-files-found: error
+      - name: Sign our programs
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ env.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: rife.cpp
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: programs
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(env.VERSION) }}
+          wait-for-completion-timeout-in-seconds: 10800 # a person confirms it
+          output-artifact-directory: signed
+      - if: env.SIGNPATH_API_TOKEN != ''
+        run: python3 tools/package.py put signed work
+      - run: python3 tools/package.py pack parts work packages | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: packages
           path: packages
           if-no-files-found: error
-      - if: github.ref_type == 'tag'
-        run: gh release create "$GITHUB_REF_NAME" packages/* --draft --title "rife.cpp ${GITHUB_REF_NAME#v}" --notes ""
 
-  trial:
+  # The installer from the files of the portable folder, then both of them as a person uses them, on Mesa's Vulkan for the CPU
+  installer:
     needs: packages
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: packages
-          path: packages
-      - run: python3 tools/portable.py packages out | tee -a "$GITHUB_STEP_SUMMARY"
-        shell: bash
-      - uses: actions/upload-artifact@v7
-        with:
-          path: out/rife.cpp-trial-windows-x64.zip
-          archive: false
-          if-no-files-found: error
-
-  trial-runs:
-    needs: trial
     runs-on: windows-2025
-    timeout-minutes: 40
+    timeout-minutes: 240 # with the time that a person takes to confirm the signing
     defaults:
       run:
         shell: bash
-    env:
-      MESA: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2/mesa3d-26.3.2-release-msvc.7z
-      LOADER: https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-runtime-components.zip
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: rife.cpp-trial-windows-x64.zip
-          path: trial
-      - run: ls trial; find trial -maxdepth 3 | head -30
-      - run: choco install ffmpeg -y --no-progress
-      - name: Vulkan on the CPU
-        run: |
-          mkdir vulkan && cd vulkan
-          curl -sSfLo mesa.7z "$MESA" && 7z x -y mesa.7z > /dev/null
-          curl -sSfLo loader.zip "$LOADER" && 7z x -y loader.zip > /dev/null
-          dll=$(find . -path '*x64*' -name vulkan-1.dll | head -1) icd=$(find . -path '*x64*' -name 'lvp_icd*.json' | head -1)
-          cygpath -w "$PWD/$(dirname "$dll")" >> "$GITHUB_PATH"
-          # Jobs run as administrator, and for those the loader ignores VK_ICD_FILENAMES
-          MSYS_NO_PATHCONV=1 reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$(cygpath -w "$PWD/$icd")" /t REG_DWORD /d 0 /f
-      - name: The program
-        run: |
-          cd trial/rife.cpp
-          ffmpeg -v error -f lavfi -i testsrc2=size=320x180:rate=24:duration=3 -f lavfi -i sine=duration=3 -c:v libx264 ../clip.mkv
-          ./rife.exe device.list && ./rife.exe model.list
-          RIFE_FFMPEG=$(cygpath -w "$(which ffmpeg)") ./rife.exe video.interpolate input=../clip.mkv output=../clip60.mkv
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: packages
           path: packages
-      - name: The Python package
+      - name: The installer
         run: |
-          python -m pip install --no-warn-script-location packages/*win*.whl
-          python -c "
-          import numpy as np, rife
-          y, x = np.mgrid[:180, :320]
-          p = lambda i: np.stack([120 + 80 * np.sin((x - 4 * i) / 9 + c) * np.cos(y / 11) for c in range(3)], -1).astype(np.uint8)
-          error = rife.Interpolator()(p(0), p(1)) - p(0.5).astype(float)
-          print(rife.devices(), abs(error).max())
-          assert abs(error).max() < 8"
-      - uses: actions/checkout@v7
+          mkdir work out && 7z x -y -owork packages/*-windows-x64-portable.zip > /dev/null
+          folder=$(ls work) version=$(echo "$folder" | sed -E 's/rife.cpp-([0-9.]+)-.*/\1/')
+          MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "/DVersion=$version" "/DFiles=$(cygpath -w "$PWD/work/$folder")" "/O$(cygpath -w "$PWD/out")" app/windows/installer/rife_cpp.iss
+          du -m packages/*-portable.zip out/*.exe | tee -a "$GITHUB_STEP_SUMMARY"; du -sm work/*
+          rm -r work
+      - uses: actions/upload-artifact@v7
+        id: unsigned
         with:
-          path: source
-      - name: The player and its keys
+          path: out/*-setup.exe
+          archive: false
+          if-no-files-found: error
+      - name: Sign the installer
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ env.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: rife.cpp
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          skip-decompress: true
+          wait-for-completion-timeout-in-seconds: 10800
+          output-artifact-directory: out
+      - uses: ./.github/actions/vulkan-on-the-cpu
+      - run: choco install ffmpeg -y --no-progress > /dev/null && pip install -q pytest psutil pynput pillow
+      - name: Install, start, play, uninstall
         run: |
-          cd trial/rife.cpp
-          ffmpeg -v error -stream_loop 30 -i ../clip.mkv -c copy ../long.mkv
-          player/python/python.exe ../../source/tools/try_portable.py . ../long.mkv || { grep -iE "vapoursynth|rife|error|fail" player/data/mpv.log | head -60; exit 1; }
-          cat player/data/rife-times.log
+          mkdir shots
+          pytest -v app/window_test/test_package.py --portable="$(ls packages/*-portable.zip)" --setup="$(ls out/*-setup.exe)" --shots=shots
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: pages-packages
+          path: shots
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: out/*-setup.exe
+
+  # The packages for Linux on a system that has nothing but them, Mesa's Vulkan for the CPU, a compiler and Python
+  linux-clean:
+    needs: packages
+    runs-on: ubuntu-24.04
+    container: rockylinux/rockylinux:9
+    steps:
+      - run: dnf install -yq mesa-vulkan-drivers vulkan-loader gcc pkgconf-pkg-config python3.12 python3.12-pip diffutils findutils tar gzip
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+      - run: tools/try_linux.sh packages
+
+  draft:
+    if: inputs.draft
+    needs: [packages, installer, linux-clean]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '{packages,installer}'
+          merge-multiple: true
+          path: files
+      - name: The draft, in place of an earlier one
+        run: |
+          version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' app/pubspec.yaml)
+          case $(gh release view "v$version" --json isDraft --jq .isDraft 2> /dev/null) in
+            true) gh release delete "v$version" --yes ;;
+            false) echo "v$version is published already: raise the version" >&2; exit 1 ;;
+          esac
+          gh release create "v$version" files/* --draft --target "$GITHUB_SHA" --title "rife.cpp $version" --notes-file docs/release_notes.md

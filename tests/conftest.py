@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -33,7 +34,12 @@ if not GPU:
 
 if (ROOT / '.env').exists():
     for name, value in re.findall(r'^(\w+)=(.+)$', (ROOT / '.env').read_text(), re.M):
-        os.environ.setdefault(name, value)
+        if not (GPU and name.startswith('VK_')):  # that is for the tests without a GPU
+            os.environ.setdefault(name, value)
+if mpv := os.environ.get(
+    'RIFE_MPV'
+):  # VapourSynth in it takes the first Python on the PATH for its own, not that of the tests
+    os.environ['PATH'] = os.pathsep.join((str(Path(mpv).parent), os.environ['PATH']))
 
 
 BUILD = Path(os.environ.get('RIFE_BUILD', ROOT / 'build'))
@@ -104,3 +110,18 @@ def run(*command, **options):
     r = subprocess.run([str(c) for c in command], capture_output=True, check=False, **options)
     assert r.returncode == 0, r.stderr.decode(errors='replace')
     return r.stdout
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item):
+    """In CI a test is skipped only if skips.toml says so"""
+    report = yield
+    if report.skipped and (part := os.environ.get('RIFE_SKIPS')):
+        may = tomllib.loads((ROOT / 'tests/skips.toml').read_text())[part]
+        name = item.nodeid.rpartition('/')[2]
+        if not {name, name.partition('[')[0]} & may.keys():
+            report.outcome, report.longrepr = (
+                'failed',
+                f'skipped, which tests/skips.toml does not allow: {report.longrepr[2]}',
+            )
+    return report

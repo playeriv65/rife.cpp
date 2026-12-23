@@ -13,6 +13,14 @@ for picture in between.frames(pictures, factor=2.5):  # a whole video, 24 to 60 
     ...
 ```
 
+In a stream every picture is used twice or more. As a `rife.Picture` it goes to the GPU once; `bgr=True` is for those of OpenCV, and `out` for memory that is there already:
+
+```python
+now = rife.Picture(array, bgr=True)
+between(before, now, 1 / 3, out=first)
+between(before, now, 2 / 3, out=second)
+```
+
 Tensors of PyTorch work as well and give tensors. `rife.devices()` lists the GPUs.
 
 Apache-2.0; the weights are MIT, from [Practical-RIFE](https://github.com/hzwer/Practical-RIFE) with copyright by hzwer.
