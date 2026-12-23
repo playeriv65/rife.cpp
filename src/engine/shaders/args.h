@@ -131,7 +131,7 @@ struct ScaleArgs {
   int last_x, last_y;      // pixel of the whole plane
 };
 struct SystemFrameArgs {
-  float2 inv;              // 1 / size of the frame
+  float2 inv;              // 1 / size of the buffer
   int h, w;
   float gain;              // of a sample from 0 to 1 for the planes, whose 16 bits hold smaller codes
 };

@@ -1,5 +1,6 @@
 // The planes of a frame from a buffer of the system (../vulkan/android.h). Its sampler knows the layout that the decoder wrote and returns V, Y, U from 0 to 1,
-// colour at the centres of its own pixels. A lane has the 2 x 2 pixels that share one pixel of colour.
+// colour at the centres of its own pixels. The frame lies in the top left
+// corner of the buffer. A lane has the 2 x 2 pixels that share one pixel of colour.
 #include "common.slang"
 ARGS(SystemFrameArgs, 4);
 BIND(0) Map buffer;
