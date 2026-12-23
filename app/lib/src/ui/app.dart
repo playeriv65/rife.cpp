@@ -76,7 +76,10 @@ class _PanelAppState extends State<PanelApp> {
       darkTheme: panelTheme(Brightness.dark),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
-      locale: Locale(widget.preferences.language),
+      locale: switch (widget.preferences.chosenLanguage) {
+        final code? => Locale(code),
+        null => null,
+      },
       home: home,
     ),
     child: Scaffold(

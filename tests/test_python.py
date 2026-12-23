@@ -96,7 +96,7 @@ def test_refused(between, small_model):
 def test_the_node_for_comfyui(library, small_model, monkeypatch):
     """With as much of ComfyUI as it uses"""
     monkeypatch.setattr(rife, 'loaded', lambda: library)
-    monkeypatch.setattr(rife.Interpolator.__init__, '__defaults__', (small_model, 'best', 0, (), None))
+    monkeypatch.setattr(rife.Interpolator.__init__, '__defaults__', (small_model, 'best', 0, (), None, None))
     seen = []
     management = types.ModuleType('comfy.model_management')
     management.get_torch_device = lambda: torch.device('cpu')

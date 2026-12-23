@@ -38,7 +38,7 @@ std::vector<char> picture(int w, int h, int n) {
 double check(const Benchmark& b, const Model& model) {
   const rife_video video{Check::kWidth, Check::kHeight, 8, 1, 1, 0, 0, 0};
   Computing as_the_file = b.computing;  // whatever else is asked for
-  as_the_file.off = RIFE_ALL_PARTS & ~model.check_parts, as_the_file.output_filter.clear();
+  as_the_file.off = RIFE_ALL_PARTS & ~model.check_parts, as_the_file.output_filter.clear(), as_the_file.arithmetic.clear();
   const Network network(as_the_file, video, false);
   std::vector<uint8_t> frames[2], out;
   rife_frame f[2] = {};

@@ -64,6 +64,7 @@ struct rife {
     Model m(o.model);
     try {
       if (o.output_filter) m.filter = Model::filter_named(o.output_filter);
+      if (o.arithmetic) m.choose_arithmetic(o.arithmetic);
     } catch (const std::exception& e) {
       throw Failure(RIFE_BAD_ARGUMENT, e.what());
     }

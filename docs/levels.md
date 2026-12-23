@@ -34,6 +34,20 @@ over 115 pairs of X4K1000FPS, Inter4K and UVG, at 480 / 720 lines, block 3; + is
 - `local_correction`: in the clip of the table half of the picture gets the last step. Over the 115 pairs it is 35% (P95 75%); the step then takes 0.10 instead of 0.21 ms on the 780M, and in full motion as long
   as before.
 
+### In 8 bit
+
+`rife_options.arithmetic` "int8" (`--arithmetic int8` of bench) computes the network with maps and most filters in 8 bits ([model_file.md](model_file.md)). It is off by default and needs a model file that holds both; the published ones do
+not yet. GPUs with the matrix step 16 x 16 x 16 have kernels for it; the Radeon 780M also has this step on integers. ms, both kinds in turn at 1.4 GHz, 1080p, all parts on:
+
+| Radeon 780M | one new frame, fp16 | int8 | 24 to 60, fp16 | int8 |
+|---|---:|---:|---:|---:|
+| 480 lines, block 3 | 3.17 | 2.96 (-6%) | 4.14 | 3.90 (-6%) |
+| 720 lines, block 3 | 4.88 | 4.37 (-10%) | 5.84 | 5.34 (-9%) |
+| 720 lines, block 4 | 9.04 | 7.98 (-12%) | 10.36 | 9.27 (-11%) |
+| all lines, block 4 | | | 19.62 | 17.06 (-13%) |
+
+The ResConvs of blocks 2 to 4 gain most (-18 to -41%), then the inputs of the blocks (-40 to -50%). The Encoder, the correction and the output frame stay as they are.
+
 ## What the engine delivers
 
 The model file through rife.cpp (NVIDIA, 16x16x16 matrix step) on the pairs of the study. LPIPS (AlexNet), lower is better, over the pairs of a set; the last column compares the mean with that of

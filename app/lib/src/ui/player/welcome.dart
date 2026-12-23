@@ -93,7 +93,7 @@ class _WelcomeState extends State<Welcome> {
                 ),
                 for (final MapEntry(key: code, value: name) in _languages.entries)
                   if (code != l10n.localeName)
-                    TextButton(onPressed: () => widget.preferences['language'] = code, child: Text(name)),
+                    TextButton(onPressed: () => widget.preferences.chosenLanguage = code, child: Text(name)),
               ],
             ),
           ),

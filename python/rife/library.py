@@ -52,6 +52,7 @@ class Options(c.Structure):
         ('gpu_megahertz', c.c_int),
         ('off', c.c_int),
         ('output_filter', c.c_char_p),
+        ('arithmetic', c.c_char_p),
     ]
 
 
@@ -112,9 +113,20 @@ class Library:
     def compare(self, video, a, b):
         return self.lib.rife_compare(c.byref(video), c.byref(a), c.byref(b))
 
-    def open(self, model, video, gpu=0, network_height=0, realtime=False, cache=None, off=0, output_filter=None):
-        cache, output_filter = cache and str(cache).encode(), output_filter and output_filter.encode()
-        options = Options(str(model).encode(), gpu, network_height, realtime, cache, 0, off, output_filter)
+    def open(
+        self,
+        model,
+        video,
+        gpu=0,
+        network_height=0,
+        realtime=False,
+        cache=None,
+        off=0,
+        output_filter=None,
+        arithmetic=None,
+    ):
+        cache, output_filter, arithmetic = (s and str(s).encode() for s in (cache, output_filter, arithmetic))
+        options = Options(str(model).encode(), gpu, network_height, realtime, cache, 0, off, output_filter, arithmetic)
         return Network(self, options, video)
 
 

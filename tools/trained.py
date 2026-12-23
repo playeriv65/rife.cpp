@@ -89,6 +89,7 @@ def main():
     ap.add_argument('--name', help='of a weights file')
     ap.add_argument('--license', default='Apache-2.0')
     ap.add_argument('--output-filter', choices=('bspline9', 'catmull_rom'), help='default: that of the training')
+    ap.add_argument('--int8', help='file with the same network in 8 bit (scripts/int8/export.py there)')
     ap.add_argument('--date', default=datetime.date.today().isoformat())
     a = ap.parse_args()
     run = a.source.is_dir()
@@ -113,7 +114,7 @@ def main():
         raise ValueError(f'the model file has no field for {arch}')
 
     def file(path, output_filter, levels, write=write):
-        about = {'date': a.date, 'unfinished': run, 'description': note, 'license': a.license}
+        about = {'date': a.date, 'unfinished': run, 'description': note, 'license': a.license, 'int8': a.int8}
         scales = recipe['student_scale']['default']
         write(path, layers(state), name, scales, dilations, output_filter, levels, **about)
 

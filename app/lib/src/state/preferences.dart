@@ -14,8 +14,10 @@ class Preferences extends ChangeNotifier {
 
   Object? operator [](String name) => _values[name];
 
-  /// The language of the texts, a code like `en`: that of the system until another one is chosen.
-  String get language => _values['language'] as String? ?? PlatformDispatcher.instance.locale.languageCode;
+  /// The language of the texts, a code like `en`; null: that of the system.
+  String? get chosenLanguage => _values['language'] as String?;
+  set chosenLanguage(String? code) => this['language'] = code;
+  String get language => chosenLanguage ?? PlatformDispatcher.instance.locale.languageCode;
 
   void operator []=(String name, Object? value) {
     _values[name] = value;

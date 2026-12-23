@@ -8,7 +8,10 @@ import socket
 import subprocess
 import sys
 import time
+from fractions import Fraction
+from pathlib import Path
 
+import numpy as np
 import pytest
 from conftest import ROOT, built, run
 
@@ -18,6 +21,12 @@ pytestmark = [
     pytest.mark.skipif(sys.platform == 'win32', reason='talks to mpv through a Unix socket'),
 ]
 SECONDS = 8
+
+
+def processors():
+    """Ticks of all processors since the machine started: idle, all"""
+    ticks = [int(x) for x in Path('/proc/stat').read_text().splitlines()[0].split()[1:9]]
+    return ticks[3] + ticks[4], sum(ticks)
 
 
 @pytest.fixture(scope='module')
@@ -57,6 +66,7 @@ class Player:
 
     def __init__(self, clip, folder, *options):
         self.log, self.times, pipe = folder / 'stub.log', folder / 'times.log', folder / 'mpv'
+        self.start = processors()
         self.process = subprocess.Popen(
             [MPV, '--vo=null', '--ao=null', '--terminal=yes', '--msg-level=all=warn', f'--input-ipc-server={pipe}', *options, clip],
             env={**os.environ, 'RIFE_STUB_LOG': str(self.log)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -96,6 +106,12 @@ class Player:
         assert not re.search('error|fail|warn', output, re.I), output
         return seen
 
+    def needs_a_quiet_machine(self):
+        """What happens in real time says nothing about the plugin where others kept the processors busy meanwhile: the test is skipped"""
+        idle, all_ = (now - then for now, then in zip(processors(), self.start, strict=True))
+        if idle < all_ / 2:
+            pytest.skip(f'needs a quiet machine: the processors were busy for {100 - 100 * idle // all_}% of the time')
+
 
 def play(clip, model, folder, options, *more):
     """With the script for mpv-lazy and these options of it"""
@@ -113,17 +129,40 @@ def report(player):
     }
 
 
-@pytest.mark.parametrize(
-    'clip, options, rate',
-    [('film', {}, 60), ('film10', {'Keep_Source': 1}, 60), ('varying', {}, 60), ('varying', {'Fps_Out': '2x'}, 60)],
-)
-def test_plays_in_time(clips, small_model, tmp_path, clip, options, rate):
+def times(clip, *options):
+    """When mpv shows the frames of a clip [s], as fast as it can compute them"""
+    out = subprocess.run([MPV, '--no-config', '--no-audio', *options, '--o=-', '--of=framecrc', '--ovc=rawvideo', '--msg-level=all=error', clip], check=True, capture_output=True, text=True).stdout  # fmt: skip
+    base = Fraction(re.search(r'#tb 0: (\S+)', out)[1])
+    return np.array([int(line.split(',')[2]) * base for line in out.splitlines() if line[0] != '#'], float)
+
+
+CASES = [('film', {}), ('film10', {'Keep_Source': 1}), ('varying', {}), ('varying', {'Fps_Out': '2x'})]
+
+
+@pytest.mark.parametrize('clip, options', CASES)
+def test_every_frame_has_its_time(clips, small_model, tmp_path, clip, options):
+    """Up to the last source frame, which may be shown once more"""
+    file = clips / f'{clip}.mkv'
+    source = times(file)
+    made = times(file, f'--vf=vapoursynth={script(small_model, tmp_path, options)}')
+    if options.get('Fps_Out') == '2x':
+        expected = np.interp(np.arange(2 * len(source) - 1) / 2, np.arange(len(source)), source)
+    else:
+        step = 1 / 60 if clip == 'varying' else 1001 / 60000
+        expected = np.arange(int(source[-1] / step + 0.01) + 1) * step
+    assert len(made) - len(expected) in (0, 1)
+    assert made[: len(expected)] == pytest.approx(expected, abs=1e-3)
+
+
+@pytest.mark.parametrize('clip, options', CASES)
+def test_plays_in_time(clips, small_model, tmp_path, clip, options):
     player = play(clips / f'{clip}.mkv', small_model, tmp_path, options)
     seen = player.watch()
+    player.needs_a_quiet_machine()
     position, offset, dropped, late, fps = zip(*seen, strict=True)
     assert max(map(abs, offset)) < 0.02
     assert dropped[-1] == 0 and late[-1] == 0
-    assert fps[-1] == pytest.approx(rate, rel=0.01)
+    assert fps[-1] == pytest.approx(60, rel=0.01)
     assert report(player)['late'] == 0
     # Without a filter mpv ends at 7.93. Durations as from a constant rate would end the varying clip 0.8 seconds early
     assert position[-1] == pytest.approx(SECONDS, abs=0.15)
@@ -147,6 +186,7 @@ def test_a_slow_gpu_gets_the_fast_level(clips, small_model, tmp_path, monkeypatc
     monkeypatch.setenv('RIFE_STUB_MS', '40')
     player = play(clips / 'film.mkv', small_model, tmp_path, {'Fps_Out': '2x'})
     seen = player.watch()
+    player.needs_a_quiet_machine()
     assert set(re.findall(r'level (\d)', player.log.read_text())) == {'0'}
     assert seen[-1][2:4] == [0, 0]
 
