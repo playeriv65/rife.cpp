@@ -2,7 +2,8 @@
 // half-resolution grid and computes them with their halo (3, 2, 1 pixels after cnn0, cnn1, cnn2); the maps in between stay in group memory, so that only
 // the picture is read and only the features are written.
 //   cnn0  nine pixels of the picture -> 16 channels, stride 2, plain arithmetic: every lane a pixel
-//   cnn1, cnn2, cnn3  3x3 with 16 channels on matrix steps; cnn3 (transposed 4x4, stride 2) as 4 parities x 4 features
+//   cnn1, cnn2, cnn3  3x3 with 16 channels on matrix steps; cnn3 (transposed 4x4, stride 2) as 4 parities x 4 features. With FEATURE_STRIDE 2 it is a plain 3x3
+//         convolution, whose 4 features stay on the half-resolution grid
 // A map in group memory has rows of its own width; a wave takes 16 consecutive pixels of the map that it reads, so that every tap is one load with a
 // constant stride. The two pixels per row that have no output are computed for nothing.
 #include "common.slang"
@@ -16,6 +17,7 @@ ARGS(EncoderArgs, 5);
 #define WAVES 4  // with more, the filters of a layer do not fit in the registers that a wave may have (780M); 8 are 8% slower on a Quadro RTX 6000
 #endif
 [[vk::constant_id(0)]] const int PLACES = 0;
+[[vk::constant_id(1)]] const int FEATURE_STRIDE = 1;
 #include "matrix.slang"
 // cnn0: filter [tap][16 channels], bias; biases of the other three
 #ifdef FP32
@@ -82,7 +84,9 @@ groupshared half map[(PA + P1 + SPARE) * 16];  // [pixel][channel]: the outputs 
       if (EDGE) inside = y0 + y >= 0 && x0 + x >= 0 && y0 + y < a.h && x0 + x < a.w;
       const float v = c[e] + bias[e];
       if (LAYER == 3) {
-        if (wanted && inside) o[(2 * (y0 + y) + (ch >> 3)) * a.pitch + (2 * (x0 + x) + (ch >> 2 & 1)) * 4 + (ch & 3)] = EIGHT_BITS(v);
+        if (FEATURE_STRIDE == 2) {
+          if (wanted && inside && ch < 4) o[(y0 + y) * a.pitch + (x0 + x) * 4 + ch] = EIGHT_BITS(v);
+        } else if (wanted && inside) o[(2 * (y0 + y) + (ch >> 3)) * a.pitch + (2 * (x0 + x) + (ch >> 2 & 1)) * 4 + (ch & 3)] = EIGHT_BITS(v);
       } else {
         const int cell = to + ty * W + i - (next ? WIDE - W : 0);
         map[(wanted ? cell : PA + P1) * 16 + ch] = inside ? half(max(v, 0.2 * v)) : half(0);

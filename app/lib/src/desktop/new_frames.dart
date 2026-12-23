@@ -47,6 +47,11 @@ class RifeFilter implements NewFrames {
   final String cache;
   RifeFilter({required this.library, required this.model, required this.cache});
 
+  /// Of the time between two frames on the screen, for the new ones. That is much, but the panel lowers the quality when too
+  /// little is left for decoding and drawing (model/quality_limit.dart). On a Radeon 780M a 4K film in high quality needs it and
+  /// loses no frame.
+  static const _share = 0.95;
+
   /// What the filter has; null while there is none.
   (Screen, int?)? _made;
   Map<String, String> _told = {};
@@ -85,6 +90,7 @@ class RifeFilter implements NewFrames {
             'display': _wanted['display'],
             'max-width': '${screen.width}',
             'max-height': '${screen.height}',
+            'share': '$_share',
             if (fps != null) 'fps': '$fps',
           },
         },

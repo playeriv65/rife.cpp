@@ -23,6 +23,7 @@ For another system: put `include/rife.h` into `video/filter` of mpv 0.42.0, appl
 | `display` | the refresh rate, if mpv does not know it |
 | `quality` | at most `best`, `high`, `balanced`, `fast` or `fastest`; lower by itself where the GPU is too slow |
 | `max-width`, `max-height` | larger pictures are made smaller first |
+| `share` | of the time between two frames that the GPU may work for the new ones, 0.7 |
 | `gpu`, `network-lines` | as in `include/rife.h` |
 
 While it plays: `vf-command <label> <command> <value>` with `quality`, `enabled` (`yes`, `no`), `gap` (`rife_set_gap`), `speed` (of the playback) and `display`. The property `vf-metadata/<label>` says how it does: `state` (`opening`, `working`, `enough`, `off`, `failed`), `error`, `quality`, `source-fps`, `fps` (how many there should be; those that show nothing new are not put out), `frame-mean-ms`, `frame-p95-ms`, `made`, `left-out` and more.

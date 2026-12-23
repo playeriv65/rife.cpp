@@ -105,7 +105,7 @@
   "missedFrames": "Frames that came too late",
   "measuredBusy": "Time per new frame on {gpu}. The computer was busy, so this is measured again at the next start.",
   "@measuredBusy": {"placeholders": {"gpu": {"type": "String"}}},
-  "speedTest": "Finding the best quality for this computer: about 15 seconds, the fan may be heard",
+  "speedTest": "Finding the best quality for this computer: about 20 seconds, the fan may be heard",
   "skip": "Skip",
   "notSmooth": "New frames failed, playing without them",
   "smoothOn": "Smooth motion on",

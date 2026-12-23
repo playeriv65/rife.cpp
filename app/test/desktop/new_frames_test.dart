@@ -57,6 +57,7 @@ void main() {
               'display': '100.0',
               'max-width': '2560',
               'max-height': '1440',
+              'share': '0.95',
             },
           },
         ],

@@ -12,7 +12,7 @@ struct Layer {  // [output channel][tap][input channel], bias [output channel]
   int n, taps, k;
   std::vector<uint16_t> w;
   std::vector<float> b, scale, residual;  // the latter two of a model in 8 bit
-  // A 3x3 convolution of the model file. The transposed ones (encoder.3, block.K.last) become four convolutions with 2 x 2 taps, one per parity of the
+  // A 3x3 or 1x1 convolution of the model file. The transposed ones (encoder.3, block.K.last) become four convolutions with 2 x 2 taps, one per parity of the
   // output pixel; their output channels are [parity][channel], and [parity][pixel of the 2 x 2 of PixelShuffle][the first `values` of flow, mask, features]
   Layer(const Model& m, const std::string& name, int values = 0);
   uint16_t at(int row, int tap, int in) const { return row < 0 || row >= n || in >= k ? 0 : w[(static_cast<size_t>(row) * taps + tap) * k + in]; }
@@ -32,6 +32,8 @@ Rows level_rows();
 Rows flow_rows(int values);
 // lastconv of the full-resolution block, one parity: the flow of the four pixels, then their masks
 Rows frame_rows(int parity);
+// The same block's last layer as a plain convolution: flow, mask, three unused
+Rows cell_rows();
 
 // Matrix kernels: [N output channels][tap][16 input channels][output channel][input channel] fp16
 std::vector<uint16_t> fragments(const Layer& l, const Rows& r, int N);

@@ -309,7 +309,7 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get speedTest => '正在为这台电脑选画质，约 15 秒，风扇可能会响';
+  String get speedTest => '正在为这台电脑选画质，约 20 秒，风扇可能会响';
 
   @override
   String get skip => '跳过';

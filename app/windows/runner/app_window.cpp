@@ -1,5 +1,6 @@
 #include "app_window.h"
 
+#include <commctrl.h>
 #include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
 
@@ -13,6 +14,8 @@
 namespace {
 
 constexpr wchar_t kClass[] = L"RIFE_PICTURE";
+constexpr UINT_PTR kRest = 1;     // timer: the mouse stands still
+constexpr UINT kRestTime = 250;  // ms
 
 // mpv disables its window in ours, so that the mouse finds this one; it lets
 // the mouse through to the window behind, Flutter's.
@@ -34,6 +37,20 @@ AppWindow::AppWindow(HWND window, flutter::FlutterViewController* controller)
       [this](const Call& call, std::unique_ptr<Result> result) {
         Respond(call, std::move(result));
       });
+  SetWindowSubclass(view_, ViewProcedure, 0, reinterpret_cast<DWORD_PTR>(this));
+}
+
+AppWindow::~AppWindow() { RemoveWindowSubclass(view_, ViewProcedure, 0); }
+
+LRESULT CALLBACK AppWindow::ViewProcedure(HWND window, UINT message,
+                                          WPARAM wparam, LPARAM lparam,
+                                          UINT_PTR, DWORD_PTR self) {
+  auto* app = reinterpret_cast<AppWindow*>(self);
+  if (message == WM_SIZE && app->sizing_) {
+    app->Stretch(LOWORD(lparam), HIWORD(lparam));
+    return 0;
+  }
+  return DefSubclassProc(window, message, wparam, lparam);
 }
 
 void AppWindow::Respond(const Call& call, std::unique_ptr<Result> result) {
@@ -50,11 +67,15 @@ void AppWindow::Respond(const Call& call, std::unique_ptr<Result> result) {
     const auto pixels = [&](int32_t edge) {
       return static_cast<int>(std::lround(edge * scale));
     };
-    const int left = pixels(logical(0)), top = pixels(logical(1));
-    SetWindowPos(area_, HWND_TOP, left, top,
-                 pixels(logical(0) + logical(2)) - left,
-                 pixels(logical(1) + logical(3)) - top,
-                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    place_ = {pixels(logical(0)), pixels(logical(1)),
+              pixels(logical(0) + logical(2)), pixels(logical(1) + logical(3))};
+    RECT view;
+    GetClientRect(view_, &view);
+    if (sizing_) {
+      Stretch(view.right, view.bottom);
+    } else {
+      PlaceArea(place_);
+    }
     return result->Success();
   }
   if (call.method_name() == "hidePicture") {
@@ -88,7 +109,24 @@ void AppWindow::Respond(const Call& call, std::unique_ptr<Result> result) {
   result->NotImplemented();
 }
 
-void AppWindow::Watch(UINT message) {
+void AppWindow::Watch(UINT message, WPARAM wparam) {
+  if (message == WM_SIZING && !sizing_) {
+    RECT view;
+    GetClientRect(view_, &view);
+    laid_out_ = {view.right, view.bottom};
+    sizing_ = view.right > 0 && view.bottom > 0;
+  }
+  if (message == WM_SIZING) SetTimer(window_, kRest, kRestTime, nullptr);
+  if (message == WM_TIMER && wparam == kRest) {
+    KillTimer(window_, kRest);
+    if (sizing_) LayOut();
+  }
+  if (message == WM_EXITSIZEMOVE && sizing_) {
+    KillTimer(window_, kRest);
+    LayOut();
+    sizing_ = false;
+  }
+
   const char* drag = nullptr;
   if (message == WM_EXITSIZEMOVE) drag = "none";
   if (message == WM_MOVING && !dragged_) drag = "move";
@@ -97,6 +135,32 @@ void AppWindow::Watch(UINT message) {
   dragged_ = message != WM_EXITSIZEMOVE;
   channel_->InvokeMethod("dragged",
                          std::make_unique<flutter::EncodableValue>(drag));
+}
+
+void AppWindow::PlaceArea(const RECT& place) {
+  SetWindowPos(area_, HWND_TOP, place.left, place.top,
+               place.right - place.left, place.bottom - place.top,
+               SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+
+// The picture goes where the stretched frame of Flutter leaves room for it.
+void AppWindow::Stretch(int width, int height) {
+  if (!area_ || !IsWindowVisible(area_)) return;
+  PlaceArea({MulDiv(place_.left, width, laid_out_.cx),
+             MulDiv(place_.top, height, laid_out_.cy),
+             MulDiv(place_.right, width, laid_out_.cx),
+             MulDiv(place_.bottom, height, laid_out_.cy)});
+}
+
+// Gives Flutter the size that the window has now.
+void AppWindow::LayOut() {
+  RECT view;
+  GetClientRect(view_, &view);
+  laid_out_ = {view.right, view.bottom};
+  sizing_ = false;
+  SendMessage(view_, WM_SIZE, SIZE_RESTORED,
+              MAKELPARAM(view.right, view.bottom));
+  sizing_ = true;
 }
 
 void AppWindow::Create() {
