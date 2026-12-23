@@ -587,7 +587,7 @@ abstract class L10n {
   /// No description provided for @missedFrames.
   ///
   /// In en, this message translates to:
-  /// **'Frames that came too late'**
+  /// **'Came too late'**
   String get missedFrames;
 
   /// No description provided for @measuredBusy.

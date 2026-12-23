@@ -282,7 +282,7 @@ class L10nEn extends L10n {
   }
 
   @override
-  String get missedFrames => 'Frames that came too late';
+  String get missedFrames => 'Came too late';
 
   @override
   String measuredBusy(String gpu) {

@@ -95,7 +95,7 @@
   "tooSlow": "Too slow",
   "suits": "Best for this computer: {hd} at 1080p, {uhd} at 4K",
   "@suits": {"placeholders": {"hd": {"type": "String"}, "uhd": {"type": "String"}}},
-  "missedFrames": "Frames that came too late",
+  "missedFrames": "Came too late",
   "measuredBusy": "Time per new frame on {gpu}. The computer was busy, so this is measured again at the next start.",
   "@measuredBusy": {"placeholders": {"gpu": {"type": "String"}}},
   "speedTest": "Finding the best quality for this computer: about 20 seconds, the fan may be heard",

@@ -27,9 +27,9 @@ Tools around rife.cpp in one window:
 
 <img alt="The player with a film, its frame rate raised from 24 to 60" src="docs/images/player.jpg" width="800">
 
-*Film: Meridian, Netflix Open Content, CC BY 4.0.*
+*Film: Tears of Steel, (CC) Blender Foundation | mango.blender.org, CC BY 3.0.*
 
-In the player a video plays with 60 frames per second; nothing to set up. The first start measures the GPU and recommends a level. The picture is that of [mpv](https://mpv.io), so it plays what mpv plays.
+In the player a video plays with 60 frames per second; nothing to set up. The first start measures the GPU and recommends a level. The picture is that of [mpv](https://mpv.io), so it plays what mpv plays, and knows mpv's keys. Subtitles, sound, speed and picture have a button each that opens their settings beside the film; a video goes on where you left it.
 
 The key C splits the picture: new frames on the left, the film as it is on the right. A short demo to try it on comes along; there the right half can also be optical flow (DIS) or
 motion compensation as in TV chips (MEMC, built from published papers), both computed before.

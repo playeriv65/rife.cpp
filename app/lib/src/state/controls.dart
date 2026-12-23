@@ -146,11 +146,14 @@ class Controls extends ChangeNotifier {
     _player.command(['set_property', 'video-margin-ratio-right', share]);
     // Else the subtitles are in the middle of the whole window, half behind the panel
     _player.command(['set_property', 'sub-use-margins', share == 0]);
+    _place();
   }
 
   void _place() {
     if (playback.status.address == null) return;
-    final free = shown && media.subtitles.any((track) => track.selected) ? 100 * (1 - _covered) : 100.0;
+    // Beside a panel the picture is smaller, and its lower edge is above the bar
+    final covered = shown && _aside == 0 && media.subtitles.any((track) => track.selected);
+    final free = covered ? 100 * (1 - _covered) : 100.0;
     final place = _subtitlePlace < free ? _subtitlePlace : free;
     if (place == (_placed ?? 100)) return;
     _placed = place;
