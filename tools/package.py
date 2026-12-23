@@ -34,7 +34,8 @@ def pack(folder, out):
                 z.write(p, p.relative_to(folder.parent))
     else:
         with tarfile.open(out / name, 'w:gz') as t:
-            t.add(folder, folder.name)
+            # Not of the user who packed it, whom the reader's computer does not know
+            t.add(folder, folder.name, filter=lambda f: f.replace(uid=0, gid=0, uname='root', gname='root'))
     print(f'| {name} | {(out / name).stat().st_size / 1e6:.1f} |')
 
 
