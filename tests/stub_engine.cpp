@@ -24,6 +24,19 @@ struct Engine::State {
   std::unique_ptr<LevelChoice> choice;
 
   double takes(int level) const { return ms * (level + 1) / levels; }
+  // Scaled down by leaving out pixels
+  void show(const rife_frame& from, const rife_output& out) const {
+    const rife_video& v = video;
+    const int given_w = v.given_width ? v.given_width : v.width, given_h = v.given_width ? v.given_height : v.height, bytes = v.bits > 8 ? 2 : 1;
+    for (int i = 0; i < 3; ++i) {
+      const int sub_x = i ? v.subsample_x : 0, sub_y = i ? v.subsample_y : 0, w = (v.width + sub_x) >> sub_x, h = (v.height + sub_y) >> sub_y;
+      for (int y = 0; y < h; ++y) {
+        const char* const row = static_cast<const char*>(from.plane[i]) + static_cast<int64_t>(y) * given_h / v.height * from.stride[i];
+        char* const to = static_cast<char*>(out.plane[i]) + y * out.stride[i];
+        for (int x = 0; x < w; ++x) std::memcpy(to + static_cast<ptrdiff_t>(x) * bytes, row + static_cast<int64_t>(x) * given_w / v.width * bytes, bytes);
+      }
+    }
+  }
 };
 
 namespace {
@@ -67,14 +80,7 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
     const std::lock_guard<std::mutex> lock(state_->gpu);
     std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(state_->takes(level)));
   }
-  const rife_frame& from = t < 0.5f ? a : b;
-  const rife_video& v = state_->video;
-  for (int i = 0; i < 3; ++i) {
-    const int w = i ? (v.width + v.subsample_x) >> v.subsample_x : v.width, h = i ? (v.height + v.subsample_y) >> v.subsample_y : v.height;
-    for (int y = 0; y < h; ++y)
-      std::memcpy(static_cast<char*>(out.plane[i]) + y * out.stride[i], static_cast<const char*>(from.plane[i]) + y * from.stride[i],
-                  static_cast<size_t>(w) * (v.bits > 8 ? 2 : 1));
-  }
+  state_->show(t < 0.5f ? a : b, out);
   log("frame %u %u t %.4f level %d full %d chroma %d\n", static_cast<unsigned>(a.id), static_cast<unsigned>(b.id), t, level, a.full_range, a.chroma_location);
   const std::lock_guard<std::mutex> lock(state_->choice_mutex);
   state_->choice->add(level, a.id, b.id, state_->takes(level), std::chrono::steady_clock::now());
@@ -87,6 +93,14 @@ int Engine::pick(double most, int best) const {
   const std::lock_guard<std::mutex> lock(state_->choice_mutex);
   return state_->choice->pick(most, best, std::chrono::steady_clock::now());
 }
+
+double Engine::pass(const rife_frame& a, const rife_output& out) {
+  state_->show(a, out);
+  log("pass %u\n", static_cast<unsigned>(a.id));
+  return state_->takes(0) / 4;
+}
+
+rife_change Engine::compare(const rife_frame& a, const rife_frame& b) { return rife_compare(&state_->video, &a, &b); }
 
 double Engine::milliseconds(int level) const {
   const std::lock_guard<std::mutex> lock(state_->choice_mutex);

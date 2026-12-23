@@ -35,10 +35,12 @@ typedef enum rife_status {
 
 // What all frames of a video have in common. They have three planes.
 typedef struct rife_video {
-  int width, height;             // of the first plane, any size
-  int bits;                      // 8: one byte per sample; 9 to 16: the low bits of two bytes
-  int subsample_x, subsample_y;  // planes 1 and 2 have width >> subsample_x and height >> subsample_y, rounded up; 0 or 1
-  int rgb;                       // the planes are R, G, B; else Y, U, V. The network sees the luma; the other planes move along with it
+  int width, height;              // of the first plane, any size
+  int bits;                       // 8: one byte per sample; 9 to 16: the low bits of two bytes
+  int subsample_x, subsample_y;   // planes 1 and 2 have width >> subsample_x and height >> subsample_y, rounded up; 0 or 1
+  int rgb;                        // the planes are R, G, B; else Y, U, V. The network sees the luma; the other planes move along with it
+  int given_width, given_height;  // of the frames that are given, where they are larger than those that come back: they are scaled down to width x height, and
+                                  // everything is computed from that. 0: the same size
 } rife_video;
 
 struct AHardwareBuffer;  // of Android
@@ -57,7 +59,7 @@ typedef struct rife_output {
   void* plane[3];
   ptrdiff_t stride[3];
   double milliseconds;             // set by the call: how long the GPU worked for it, copies included
-  struct AHardwareBuffer* buffer;  // Android, instead of `plane`: Y8Cb8Cr8_420, or YCbCr_P010 for more than 8 bits, in the size of the video
+  struct AHardwareBuffer* buffer;  // Android, instead of `plane`: R8G8B8A8, or R10G10B10A2 for more than 8 bits; docs/android.md
 } rife_output;
 
 // What the engine does to be faster or better than the network alone, each part on its own (docs/levels.md says what each is worth). With all of them off it
@@ -100,6 +102,9 @@ RIFE_API void rife_close(rife* r);
 // May be called from several threads at once; the calls then overlap their copying and computing.
 RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out);
 
+// A frame that is given, in the size and the format of those that come back: a player that shows both has them look alike
+RIFE_API rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out);
+
 RIFE_API int rife_levels(const rife* r);
 // For playback, both with `realtime` only. How long a new frame of a level takes on the GPU, copies included: the mean over the new frames between the same two
 // frames, which nine in ten of the last seconds kept to
@@ -120,6 +125,8 @@ typedef struct rife_change {
   float brightest;  // largest change of the mean brightness of a small area, in 8-bit steps. Below about 1 they are the same picture
 } rife_change;
 RIFE_API rife_change rife_compare(const rife_video* video, const rife_frame* a, const rife_frame* b);
+// The same on the GPU, for frames that are in its buffers already (AHardwareBuffer). They stay there for the calls of rife_interpolate
+RIFE_API rife_status rife_compare_on_gpu(rife* r, const rife_frame* a, const rife_frame* b, rife_change* change);
 
 RIFE_API int rife_gpu_count(void);  // negative: no Vulkan, see rife_error()
 RIFE_API const char* rife_gpu_name(int gpu);

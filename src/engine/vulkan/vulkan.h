@@ -122,8 +122,9 @@ class Vulkan {
   VkSampler sampler(SamplerKind kind);
   bool filters(VkFormat format, SamplerKind kind) const;  // whether images of this format can be sampled with LINEAR or CUBIC
 
-  void copy(VkCommandBuffer c, const Buf& from, size_t at, const Img& to) const;  // a whole image, its rows without gaps
-  void upload(const Buf& b, const void* data, size_t bytes);                      // done before the next work
+  void copy(VkCommandBuffer c, const Buf& from, size_t at, const Img& to) const;           // a whole image, its rows without gaps
+  void copy(VkCommandBuffer c, const Img& from, const Buf& to, size_t at, int row) const;  // row: texels from row to row
+  void upload(const Buf& b, const void* data, size_t bytes);                               // done before the next work
   void download(const Buf& b, void* data, size_t bytes);
 
   // --------------------------------------------------------------------------------------------------------- kernels

@@ -36,7 +36,7 @@ std::vector<char> picture(int w, int h, int n) {
 
 // How close a picture of this GPU is to the one that the model file says; the best level
 double check(const Benchmark& b, const Model& model) {
-  const rife_video video{Check::kWidth, Check::kHeight, 8, 1, 1, 0};
+  const rife_video video{Check::kWidth, Check::kHeight, 8, 1, 1, 0, 0, 0};
   Computing as_the_file = b.computing;  // whatever else is asked for
   as_the_file.off = RIFE_ALL_PARTS & ~model.check_parts, as_the_file.output_filter.clear(), as_the_file.arithmetic.clear();
   const Network network(as_the_file, video, false);
@@ -62,7 +62,7 @@ Json benchmark(const Benchmark& b, const Run& run) {
                                        " dB from the right ones instead of " + std::to_string(std::lround(Check::kRight)) + " and more: update its driver");
     result.add("check_db", db);
   }
-  const rife_video video{b.width, b.height, 8, 1, 1, 0};
+  const rife_video video{b.width, b.height, 8, 1, 1, 0, 0, 0};
   const Network network(b.computing, video, true);
   constexpr int kPictures = 12;
   std::vector<std::vector<char>> pictures;

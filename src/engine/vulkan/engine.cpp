@@ -8,6 +8,7 @@
 #include <condition_variable>
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <numeric>
@@ -18,6 +19,7 @@
 #endif
 
 #include "../../core/choice.h"
+#include "../../core/compare.h"
 #include "../../core/failure.h"
 #include "network.h"
 #ifdef __ANDROID__
@@ -69,8 +71,8 @@ class Sleeper {
 
 struct Engine::State {
   struct Job {  // what one call needs of its own, so that a call can copy while another one computes
-    Buf in[2], out, motion;
-    std::vector<VkCommandBuffer> pieces;  // of the commands for a frame; one without a gap
+    Buf in[2], out, motion, cells;
+    std::vector<VkCommandBuffer> pieces;  // of the commands of a call; one without a gap
     VkFence done;
     VkQueryPool times;
     bool busy = false;
@@ -83,12 +85,26 @@ struct Engine::State {
   State(const Model& model, const rife_options& options, const rife_video& v);
   Job& take(Turn turn);
   void give_back(Job& job);
+  struct GiveBack {
+    State& s;
+    Job& job;
+    ~GiveBack() { s.give_back(job); }
+  };
   int slot_of(uint64_t id, int keep, bool& is_new);
+  class Recording;
+  int place(Recording& work, int i, const rife_frame& f, int keep);
+  void deliver(const Recording& work, AHardwareBuffer* out, int chroma_location);
+  void submit(const Recording& work);
+  void submit_pieces(const Recording& work, std::unique_lock<std::mutex>& lock);
+  double run_and_wait(Recording& work, std::unique_lock<std::mutex>& lock, const std::function<void()>& meanwhile = {});
+  void hand_over(const Job& job, const rife_output& out) const;
+  // Of a pair the one that is kept goes first, so that the other one does not push it out
+  int first_of(const rife_frame& a, const rife_frame& b) const {
+    return a.id != b.id && std::find(std::begin(held), std::end(held), b.id) != std::end(held) ? 1 : 0;
+  }
   double compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, float& ran_at, AHardwareBuffer* out);
 
   std::unique_ptr<Network> make_network(Size picture);
-  class Recording;
-  void submit_pieces(Job& job, size_t pieces);
 
   Vulkan vk;
   Frames frames;
@@ -138,14 +154,16 @@ struct Engine::State {
   std::mutex order;  // of the submissions: the frames in the slots change with them
   uint64_t held[Frames::kSlots];
   uint64_t used[Frames::kSlots] = {};  // when, in calls
+  Cells cells[Frames::kSlots];         // of the frames `cells_of`
+  uint64_t cells_of[Frames::kSlots];
   uint64_t calls = 0;
 
-  // The pieces of a frame are submitted without `order`, but the frames keep it: each has a turn, and one without a gap goes when no other has pieces left
+  // The pieces of a call are submitted without `order`, but the calls keep it: each has a turn, and one without a gap goes when no other has pieces left
   std::atomic<float> gap{0};  // rife_set_gap
   std::mutex turn_mutex;
   std::condition_variable turn_change;
-  uint64_t turn = 0, next_turn = 0;  // of frames in pieces: whose pieces are submitted now, and the first one that nobody has yet
-  Clock::time_point quiet_until;     // the end of the last gap. Belongs to the frame whose turn it is, like the sleeper
+  uint64_t turn = 0, next_turn = 0;  // of calls in pieces: whose pieces are submitted now, and the first one that nobody has yet
+  Clock::time_point quiet_until;     // the end of the last gap. Belongs to the call whose turn it is, like the sleeper
   Sleeper sleeper;
 
   std::mutex jobs_mutex;
@@ -159,7 +177,7 @@ struct Engine::State {
 
 Engine::State::State(const Model& model, const rife_options& options, const rife_video& v)
     : vk(options.gpu, options.cache ? options.cache : ""), frames(vk, v, model.filter), weights(vk, model), realtime(options.realtime), off(options.off) {
-  std::fill(std::begin(held), std::end(held), kNone);
+  std::fill(std::begin(held), std::end(held), kNone), std::fill(std::begin(cells_of), std::end(cells_of), kNone);
 #ifdef __ANDROID__
   if (options.gpu_megahertz > 0) limit_clock(options.gpu_megahertz);
 #endif
@@ -277,7 +295,7 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
   rife_output o{};
   for (int i = 0; i < 3; ++i) {
     a.plane[i] = b.plane[i] = grey.data(), o.plane[i] = out.data();
-    a.stride[i] = b.stride[i] = o.stride[i] = static_cast<ptrdiff_t>(s.frames.plane[i].size.w) * s.frames.plane[i].bytes;
+    a.stride[i] = b.stride[i] = o.stride[i] = static_cast<ptrdiff_t>(s.frames.plane[i].given.w) * s.frames.plane[i].bytes;
   }
   uint64_t id = kNone;
   const float times[] = {0.25f, 0.25f, 0.5f, 0.5f, 0.5f, 0.5f};
@@ -296,12 +314,12 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
 
 Engine::~Engine() = default;
 
-// The commands for a frame: one submission, or pieces of about kPiece ms. How long a launch takes changes with the clock of the GPU and with what else it
-// does, so frames in pieces are timed launch by launch, for the next one
+// The commands of a call: one submission, or pieces of about kPiece ms. How long a launch takes changes with the clock of the GPU and with what else it does,
+// so calls in pieces are timed launch by launch, for the next one. All of it with `order`
 class Engine::State::Recording {
  public:
-  Recording(Vulkan& vulkan, Job& j, bool in_pieces) : vk(vulkan), job(j), cut(in_pieces) { begin(); }
-  VkCommandBuffer commands() const { return job.pieces[pieces - 1]; }
+  Recording(Vulkan& vulkan, Job& j, bool in_pieces) : job(j), cut(in_pieces), kernels(vulkan.pipelines().size()), vk(vulkan) { begin(); }
+  VkCommandBuffer commands() const { return job.pieces[pieces - 1]; }  // for copies: the next launch may be in another piece
 
   void add(const Launch& l) {
     constexpr float kPiece = 1.5f;
@@ -313,6 +331,7 @@ class Engine::State::Recording {
     if (!l.parallel && room) stamp();
   }
   void end() {
+    vk.barrier(commands());
     stamp();
     vk.end(commands());
   }
@@ -329,6 +348,9 @@ class Engine::State::Recording {
     }
     return all;
   }
+  Job& job;
+  const bool cut;
+  const size_t kernels;  // that there were before
   size_t pieces = 0;
 
  private:
@@ -351,23 +373,121 @@ class Engine::State::Recording {
   }
 
   Vulkan& vk;
-  Job& job;
-  const bool cut;
   float length = 0;  // of the piece so far, ms
   uint32_t stamps = 0;
   std::vector<std::shared_ptr<float>> since;  // the launches since the last timestamp
   std::vector<Part> parts;
 };
 
-// In the turn of the frame. A piece starts when the one before is done and the gap behind it is over
-void Engine::State::submit_pieces(Job& job, size_t pieces) {
-  for (size_t i = 0; i < pieces; ++i) {
+// In one, behind the pieces of the calls before
+void Engine::State::submit(const Recording& work) {
+  {
+    std::unique_lock<std::mutex> l(turn_mutex);
+    turn_change.wait(l, [&] { return turn == next_turn; });
+  }
+  vk.submit(work.job.pieces.front(), work.job.done);
+}
+
+// Opens `lock`, of `order`, waits for the turn of the call and then for the GPU: a piece starts when the one before is done and the gap behind it is over
+void Engine::State::submit_pieces(const Recording& work, std::unique_lock<std::mutex>& lock) {
+  uint64_t mine = 0;
+  vk.send_setup();
+  {
+    const std::lock_guard<std::mutex> l(turn_mutex);
+    mine = next_turn++;
+  }
+  lock.unlock();
+  struct Turn {
+    State& s;
+    Turn(State& state, uint64_t mine) : s(state) {
+      std::unique_lock<std::mutex> l(s.turn_mutex);
+      s.turn_change.wait(l, [&] { return s.turn == mine; });
+    }
+    ~Turn() {
+      {
+        const std::lock_guard<std::mutex> l(s.turn_mutex);
+        ++s.turn;
+      }
+      s.turn_change.notify_all();
+    }
+  } const its_turn(*this, mine);
+  for (size_t i = 0; i < work.pieces; ++i) {
     sleeper.until(quiet_until);
     const Clock::time_point start = Clock::now();
-    vk.enqueue(job.pieces[i], job.done);
-    vk.wait(job.done);
+    vk.enqueue(work.job.pieces[i], work.job.done);
+    vk.wait(work.job.done);
     const Clock::time_point now = Clock::now();
     quiet_until = now + std::chrono::duration_cast<Clock::duration>((now - start) * gap.load());
+  }
+}
+
+// What was recorded with `lock`, of `order`: open while the GPU works, closed again at the end. meanwhile: when the GPU has all of it. Returns the ms that it
+// worked
+double Engine::State::run_and_wait(Recording& work, std::unique_lock<std::mutex>& lock, const std::function<void()>& meanwhile) {
+  work.end();
+  const bool compiled = vk.pipelines().size() > work.kernels;
+  if (work.cut) {
+    if (compiled) vk.save_cache();
+    submit_pieces(work, lock);
+  } else {
+    submit(work);
+    try {
+      if (meanwhile) meanwhile();
+    } catch (...) {
+      vk.wait(work.job.done);  // the job may be used again
+      throw;
+    }
+    if (compiled) vk.save_cache();
+    lock.unlock();
+    vk.wait(work.job.done);
+  }
+  lock.lock();
+  return work.finish();
+}
+
+// Records: the frame into a slot, if none has it. `i`: 0 or 1, a job takes two; keep: the slot of the other one
+int Engine::State::place(Recording& work, int i, const rife_frame& f, int keep) {
+  bool is_new = false;
+  const int slot = slot_of(f.id, keep, is_new);
+  if (!is_new) return slot;
+  Job& job = work.job;
+  const VkCommandBuffer c = work.commands();
+#ifdef __ANDROID__
+  if (f.buffer) system_buffers().read(c, job.number, i, f.buffer, slot);
+#endif
+  size_t at = 0;
+  for (int p = 0; p < 3 && !f.buffer; ++p) {
+    const Frames::Plane& plane = frames.plane[p];
+    const size_t row = static_cast<size_t>(plane.given.w) * plane.bytes;
+    copy_rows(job.in[i].host + at, static_cast<ptrdiff_t>(row), static_cast<const char*>(f.plane[p]), f.stride[p], row, plane.given.h);
+    vk.copy(c, job.in[i], at, frames.scaled() ? frames.whole[p] : frames.slot[slot].plane[p]);
+    at += row * plane.given.h;
+  }
+  vk.barrier(c);
+  if (frames.scaled() && !f.buffer)
+    for (const Launch& l : frames.scale(slot, f.chroma_location)) work.add(l);
+  for (const Launch& l : frames.prepare(slot)) work.add(l);
+  for (const auto& n : networks) n->encoded[slot] = kNone;
+  return slot;
+}
+
+// Records: the planes in frames.output to where the frame goes: out, or the job's own memory without one
+void Engine::State::deliver(const Recording& work, AHardwareBuffer* out, int chroma_location) {
+#ifdef __ANDROID__
+  if (out) system_buffers().write(work.commands(), work.job.number, out, chroma_location);
+#else
+  (void)chroma_location;
+#endif
+  const VkBufferCopy all = {0, 0, frames.words * 4};
+  if (!out) vk.CmdCopyBuffer(work.commands(), frames.output.b, work.job.out.b, 1, &all);
+}
+
+// The planes that `deliver` has left in the job's memory, when it is done
+void Engine::State::hand_over(const Job& job, const rife_output& out) const {
+  for (int p = 0; p < 3 && !out.buffer; ++p) {
+    const Frames::Plane& plane = frames.plane[p];
+    copy_rows(static_cast<char*>(out.plane[p]), out.stride[p], job.out.host + static_cast<size_t>(plane.at) * 4, static_cast<ptrdiff_t>(plane.row_words) * 4,
+              static_cast<size_t>(plane.size.w) * plane.bytes, plane.size.h);
   }
 }
 
@@ -376,41 +496,20 @@ double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b
   const Speed& speed = speeds[level];
   std::unique_lock<std::mutex> lock(order);
   if (!speed.sized->network) speed.sized->network = make_network(speed.sized->size);
+  Network& network = *speed.sized->network;
   ++calls;
-  const size_t kernels = vk.pipelines().size();
-  const bool in_pieces = gap > 0 && speed.sized->network->only_gpu();
-  Recording work(vk, job, in_pieces);
+  Recording work(vk, job, gap > 0 && network.only_gpu());
   int slots[2] = {-1, -1};
   const rife_frame* const pair[2] = {&a, &b};
-  // the one that is kept first, so that the other one does not push it out
-  const int first = std::find(std::begin(held), std::end(held), b.id) != std::end(held) ? 1 : 0;
+  const int first = first_of(a, b);
   for (const int i : {first, 1 - first}) {
     const rife_frame& f = *pair[i];
-    bool is_new = false;
-    const int slot = slots[i] = slot_of(f.id, slots[1 - i], is_new);
-    if (is_new) {
-      const VkCommandBuffer c = work.commands();
-      size_t at = 0;
-#ifdef __ANDROID__
-      if (f.buffer) system_buffers().read(c, job.number, i, f.buffer, slot);
-#endif
-      for (int p = 0; p < 3 && !f.buffer; ++p) {
-        const Frames::Plane& plane = frames.plane[p];
-        const size_t row = static_cast<size_t>(plane.size.w) * plane.bytes;
-        copy_rows(job.in[i].host + at, static_cast<ptrdiff_t>(row), static_cast<const char*>(f.plane[p]), f.stride[p], row, plane.size.h);
-        vk.copy(c, job.in[i], at, frames.slot[slot].plane[p]);
-        at += row * plane.size.h;
-      }
-      vk.barrier(c);
-      for (const Launch& l : frames.prepare(slot)) work.add(l);
-      for (const auto& n : networks) n->encoded[slot] = kNone;
-    }
+    const int slot = slots[i] = place(work, i, f, slots[1 - i]);
     if (speed.sized->encoded[slot] != f.id) {
-      for (const Launch& l : speed.sized->network->encode(slot, f.full_range != 0)) work.add(l);
+      for (const Launch& l : network.encode(slot, f.full_range != 0)) work.add(l);
       speed.sized->encoded[slot] = f.id;
     }
   }
-  Network& network = *speed.sized->network;
   Interval& now = interval(a.id, b.id);
   if (std::find(now.times.begin(), now.times.end(), t) == now.times.end()) now.times.push_back(t);
   ran_at = now.alone ? t : Network::kMiddle;
@@ -419,60 +518,11 @@ double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b
     for (const Launch& l : network.flow_at(slots[0], slots[1], ran_at, speed.block)) work.add(l);
   run = wanted;
   for (const Launch& l : network.output(slots[0], slots[1], t, ran_at, speed.block, a.chroma_location)) work.add(l);
-  const VkCommandBuffer c = work.commands();
-  vk.barrier(c);
-#ifdef __ANDROID__
-  if (out) system_buffers().write(c, job.number, out, a.chroma_location);
-#endif
-  const VkBufferCopy all = {0, 0, frames.words * 4};
-  if (!out) vk.CmdCopyBuffer(c, frames.output.b, job.out.b, 1, &all);
+  vk.barrier(work.commands());
+  deliver(work, out, a.chroma_location);
   const VkBufferCopy lengths = {0, 0, frames.motion.size};
-  vk.CmdCopyBuffer(c, frames.motion.b, job.motion.b, 1, &lengths);
-  vk.barrier(c);
-  work.end();
-  const bool compiled = vk.pipelines().size() > kernels;
-  if (in_pieces) {
-    vk.send_setup();
-    if (compiled) vk.save_cache();
-    uint64_t mine = 0;
-    {
-      const std::lock_guard<std::mutex> l(turn_mutex);
-      mine = next_turn++;
-    }
-    lock.unlock();
-    struct Turn {
-      State& s;
-      Turn(State& state, uint64_t mine) : s(state) {
-        std::unique_lock<std::mutex> l(s.turn_mutex);
-        s.turn_change.wait(l, [&] { return s.turn == mine; });
-      }
-      ~Turn() {
-        {
-          const std::lock_guard<std::mutex> l(s.turn_mutex);
-          ++s.turn;
-        }
-        s.turn_change.notify_all();
-      }
-    } const its_turn(*this, mine);
-    submit_pieces(job, work.pieces);
-  } else {
-    {
-      std::unique_lock<std::mutex> l(turn_mutex);
-      turn_change.wait(l, [&] { return turn == next_turn; });
-    }
-    vk.submit(job.pieces.front(), job.done);
-    try {
-      network.meanwhile();
-    } catch (...) {
-      vk.wait(job.done);  // the job may be used again
-      throw;
-    }
-    if (compiled) vk.save_cache();
-    lock.unlock();
-    vk.wait(job.done);
-  }
-  lock.lock();
-  const double ms = work.finish();
+  vk.CmdCopyBuffer(work.commands(), frames.motion.b, job.motion.b, 1, &lengths);
+  const double ms = run_and_wait(work, lock, [&] { network.meanwhile(); });
   const float* const motions = reinterpret_cast<const float*>(job.motion.host);
   constexpr int kPlaces = Frames::kMotions[0] * Frames::kMotions[1];
   const Size shown = frames.plane[0].size;
@@ -488,11 +538,7 @@ double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b
 double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out) {
   State& s = *state_;
   State::Job& job = s.take({a.id, t});
-  struct GiveBack {
-    State& s;
-    State::Job& job;
-    ~GiveBack() { s.give_back(job); }
-  } const give_back{s, job};
+  const State::GiveBack give_back{s, job};
   float ran_at = 0;
   double ms = s.compute(job, a, b, t, level, ran_at, out.buffer);
   if (!s.realtime && ran_at != t) {
@@ -505,12 +551,62 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
     }
     if (again) ms += s.compute(job, a, b, t, level, ran_at, out.buffer);
   }
-  for (int p = 0; p < 3 && !out.buffer; ++p) {
-    const Frames::Plane& plane = s.frames.plane[p];
-    copy_rows(static_cast<char*>(out.plane[p]), out.stride[p], job.out.host + static_cast<size_t>(plane.at) * 4, static_cast<ptrdiff_t>(plane.row_words) * 4,
-              static_cast<size_t>(plane.size.w) * plane.bytes, plane.size.h);
-  }
+  s.hand_over(job, out);
   return ms;
+}
+
+double Engine::pass(const rife_frame& a, const rife_output& out) {
+  State& s = *state_;
+  State::Job& job = s.take({a.id, 0.f});
+  const State::GiveBack give_back{s, job};
+  std::unique_lock<std::mutex> lock(s.order);
+  ++s.calls;
+  State::Recording work(s.vk, job, s.gap > 0);
+  const int slot = s.place(work, 0, a, -1);
+  for (int p = 0; p < 3; ++p) {
+    const Frames::Plane& plane = s.frames.plane[p];
+    s.vk.copy(work.commands(), s.frames.slot[slot].plane[p], s.frames.output, static_cast<size_t>(plane.at) * 4, plane.row_words * 4 / plane.bytes);
+  }
+  s.vk.barrier(work.commands());
+  s.deliver(work, out.buffer, a.chroma_location);
+  const double ms = s.run_and_wait(work, lock);
+  lock.unlock();
+  s.hand_over(job, out);
+  return ms;
+}
+
+rife_change Engine::compare(const rife_frame& a, const rife_frame& b) {
+  State& s = *state_;
+  Vulkan& vk = s.vk;
+  State::Job& job = s.take({a.id, 0.f});
+  const State::GiveBack give_back{s, job};
+  const std::lock_guard<std::mutex> lock(s.order);
+  ++s.calls;
+  State::Recording work(vk, job, false);
+  int slots[2] = {-1, -1};
+  bool measured[2] = {};
+  const rife_frame* const pair[2] = {&a, &b};
+  for (const int i : {s.first_of(a, b), 1 - s.first_of(a, b)}) {
+    const int slot = slots[i] = s.place(work, i, *pair[i], slots[1 - i]);
+    if (s.cells_of[slot] == pair[i]->id) continue;
+    for (const Launch& l : s.frames.shrink(slot, i)) work.add(l);
+    measured[i] = true;
+  }
+  if (measured[0] || measured[1]) {
+    if (!job.cells.b) job.cells = vk.buffer(s.frames.cells.size, true);
+    const VkBufferCopy all = {0, 0, s.frames.cells.size};
+    vk.barrier(work.commands());
+    vk.CmdCopyBuffer(work.commands(), s.frames.cells.b, job.cells.b, 1, &all);
+  }
+  work.end();
+  if (measured[0] || measured[1]) s.submit(work), vk.wait(job.done);
+  const int size = Cells::size(s.frames.video), h = s.frames.video.height / size, w = s.frames.video.width / size;
+  for (int i = 0; i < 2; ++i)
+    if (measured[i]) {
+      const float* const from = reinterpret_cast<const float*>(job.cells.host) + static_cast<size_t>(i) * h * w;
+      s.cells[slots[i]] = {h, w, std::vector<float>(from, from + static_cast<size_t>(h) * w)}, s.cells_of[slots[i]] = pair[i]->id;
+    }
+  return ::compare(s.cells[slots[0]], s.cells[slots[1]]);
 }
 
 double Engine::milliseconds(int level) const {

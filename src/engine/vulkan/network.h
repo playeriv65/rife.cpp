@@ -51,9 +51,14 @@ class Frames {
     int sub_x, sub_y;   // log2 of its pixels' size
     int bytes;          // per sample
     int row_words, at;  // in the output: 32-bit words per row, first word
+    Size given;         // in the host's memory: larger if the frames are scaled down
   };
   Frames(Vulkan& vk, const rife_video& video, Model::Filter filter);
-  Program prepare(int s);                                                                            // the frame in slot `s` is new: what is made of it
+  Program shrink(int s, int which);  // the frame in slot `s` as `cells` (../../core/compare.h), of which there are two
+  // The frame in slot `s` is new. `scale` first, if its planes are in `whole`
+  bool scaled() const { return !(plane[0].given == plane[0].size); }
+  Program scale(int s, int chroma_location);
+  Program prepare(int s);
   kernel_arguments::float2 chroma_shift(int location) const;                                         // OutputArgs, for planes 1 and 2
   int together(int first) const { return first || plane[1].size == plane[0].size ? 3 - first : 1; }  // planes from `first` on that have its size
 
@@ -67,7 +72,9 @@ class Frames {
     Img luma[3];                    // at 1 / 1, 1 / 2, 1 / 4 of the size
     Buf luma_memory[3], coefficients_memory[3];
   } slot[kSlots];
+  Img whole[3];  // a frame as it was given, before it is scaled down
   Buf output;
+  Buf cells;
   static constexpr int kMotions[2] = {64, 36};
   Buf motion;  // of the last run: lengths at so many places (motion.slang)
   // The correction of the flow (correct.slang) at these three resolutions, and the flow before the last step, at 1 / 2
@@ -80,7 +87,8 @@ class Frames {
 
  private:
   Vulkan& vk_;
-  Program prepared_[kSlots];
+  Program prepared_[kSlots], shrink_[kSlots][2];
+  std::map<std::pair<int, int>, Program> scale_;
 };
 
 // The network for one size of its picture

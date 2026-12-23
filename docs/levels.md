@@ -10,7 +10,7 @@ correction of the flow and the B-spline output, on 13 sets of videos. A level is
 | more | 480 B3, 720 B3, 1080 B3 | all B4 |
 
 - 4K in playback ends at 1080 lines, block 3: the whole network on the whole picture looks the same within the error of the measurement and moves five times the memory.
-- The level is chosen by time only (`src/core/choice.h`): the mean of the new frames between two source frames, nine in ten of the last 3 seconds. A better one is tried after 2 seconds, because a GPU with
+- The level is chosen by time only (`src/core/choice.h`): the mean of the new frames between two source frames, nine in ten of the last 3 seconds. A better one is tried after 10 seconds, because a GPU with
   little to do lowers its clock and makes every level look slow. Choosing by the motion in the picture gained nothing.
 - Times of a benchmark are those of full load. At the pace of a film a GPU lowers its clock: what takes a Radeon 780M 11.4 ms in a benchmark (4K, 720 lines, block 3, 24 to 60 fps) keeps it busy for 24 to
   28 of every 41.7 ms. So the choice uses only times that were measured while the film plays.
