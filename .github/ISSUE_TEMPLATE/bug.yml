@@ -1,0 +1,19 @@
+name: Something is wrong / 问题反馈
+description: A crash, a wrong picture, sound and picture apart / 崩溃、画面错误、音画不同步
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and how to see it again / 发生了什么，怎样重现
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: GPU, system, driver / 显卡、系统、驱动
+    validations:
+      required: true
+  - type: textarea
+    id: video
+    attributes:
+      label: The video (size, frame rate, format) and the player's log / 视频的尺寸、帧率、格式，和播放器日志

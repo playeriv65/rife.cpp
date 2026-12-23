@@ -1,19 +1,15 @@
 # From here to signed releases
 
-What a person has to do is marked **you**. Nothing here has been done yet.
+What the owner of the repository has to do is marked **you**. Nothing here has been done yet.
 
-## 1. Before the repository is public
+## 1. Before the first release
 
 - **you**: two-factor authentication on GitHub (Settings, Password and authentication). SignPath requires it of everybody in the team.
-- `AGENTS.md` and `app/AGENTS.md` name paths and machines of our servers (`pro6000`, `_toolchains`, `/mnt/data`); move those lines to a file that is not in git. The history keeps them: it holds no password or token
-  (searched on 2026-12-22), only these paths and the address of the commits.
 - **you**: decide how mpv's sources are offered (`docs/windows.md`, "Before it is published").
-- The release with the model files (`models-20261222`) becomes public with the repository. `nightly` is among them.
 - Try both packages on a real computer: graphics card, high DPI, HDR, dropping a file.
 
 ## 2. The first release, unsigned
 
-- **you**: make the repository public (Settings, General, Danger Zone, Change visibility).
 - Set the version in `include/rife.h` and `app/pubspec.yaml`, commit, `git tag v0.1.0`, push the tag. The workflow `release` builds everything, tests both packages on Windows and makes a draft.
 - **you**: read the draft (Releases) and publish it.
 

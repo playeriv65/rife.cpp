@@ -23,10 +23,10 @@ tool/build_ffmpeg.sh <work folder> <output folder>                      # the ff
 uv run icon/make.py                                                     # the icons, after a change of icon/icon.svg
 ```
 
-- pro6000: `. /mnt/data/zelin4593/research_pro/_toolchains/gtk3-dev/env.sh` first (Flutter 3.47.7, GTK headers). Set `CUDA_VISIBLE_DEVICES=`: `codec.list` tries NVENC on a GPU.
+- Built with Flutter 3.47.7; on Linux the headers of GTK 3 are needed. On a shared server set `CUDA_VISIBLE_DEVICES=`: `codec.list` tries NVENC on a GPU.
 - A person sees the name `rife.cpp`. The file is `rife-player`: `rife` is the command line program, `rife.cpp.exe` looks like a disguised source file to people and virus scanners, and Linux desktops
   open `rife.cpp` in an editor. The version is that of `CMakeLists.txt` (`test/version_test.dart`).
-- To run the program itself under xvfb on pro6000, set `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent`: GTK waits 25 s for the session bus there before it opens a window.
+- To run the program itself under xvfb on a server without a session bus, set `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent`: GTK waits 25 s for the session bus there before it opens a window.
 - `test/support/fake_rife.dart` follows the contract; change both together.
 - A filter, encoder or muxer that the program starts to use has to be added to `tool/build_ffmpeg.sh`; CI runs the panel with that build on Windows.
 - Closing standard input is the only way to cancel that works on Windows and after a crash of the panel; never `kill` the program, its ffmpeg would go on.
@@ -39,11 +39,11 @@ state: the panel shows what mpv reports and keeps none of its own, so keys, cont
 - `video_area.*` in linux/runner and windows/runner makes the native window for the picture. It lets all input through to Flutter, and `MpvInput` hands it on. On Windows there is no other way, as mpv
   disables a window that it embeds; on Linux it would otherwise take the keys only while the mouse is over the picture.
 - Nothing of Flutter can be drawn over the picture: no menu, tooltip or dialog there. Hide the area first (`VideoArea.place(null)`).
-- Linux needs X11 (or XWayland) and mpv 0.40 or newer with Lua; an mpv without X11, like that of conda-forge, opens no window. pro6000: `_toolchains/mpv-x11`.
+- Linux needs X11 (or XWayland) and mpv 0.40 or newer with Lua; an mpv without X11, like that of conda-forge, opens no window.
 - New frames: the filter `vapoursynth` with the label `rife` and the script of mpv-lazy (`players/mpv-lazy`), which takes quality and status file as JSON in `user-data`. Without VapourSynth, plugin or GPU
   the video plays as it is and the panel says why; mpv tells that only in its log (`user_filter_wrapper`, `vf`).
 - `SpeedTest` runs `device.benchmark` for 1080p and 4K while nothing plays, once per GPU, driver, model and version. It recommends the best quality whose P95 stays below 60% of the time; before the test the
   quality is not limited, because the filter times itself.
 - Settings of the panel: `panel.json` in `%APPDATA%/rife.cpp`, on Linux in `~/.config/rife.cpp`, and in the folder `user` beside the program where there is one (portable).
 - `rife` is expected in `tools`, mpv in `player`: a person sees one program. Packages for Windows: `docs/windows.md`.
-- pro6000: mpv finds the Python of VapourSynth through the PATH; start it with `/usr/bin:/bin` first when `uv` or conda is on it.
+- mpv finds the Python of VapourSynth through the PATH: started from an environment of `uv` or conda it can find the wrong one, and no new frames are made.

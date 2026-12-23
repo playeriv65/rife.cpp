@@ -39,7 +39,7 @@ Read in Microsoft's documentation on 2026-12-22:
 | EV certificate | $400 a year and more | organisations | the same as OV since 2024 |
 | Microsoft Store, as MSIX | free | everybody | none |
 
-The user chose SignPath Foundation on 2026-12-22. It signs `rife-player.exe`, `rife.exe`, `rifecpp.dll`, `rife.dll` and the installer, which are built from our source; the uninstaller that Inno Setup puts into the
+Planned is SignPath Foundation. It signs `rife-player.exe`, `rife.exe`, `rifecpp.dll`, `rife.dll` and the installer, which are built from our source; the uninstaller that Inno Setup puts into the
 folder and the parts of others stay as they are. Steps: `docs/release.md`, policy: `docs/code_signing.md`.
 
 ## Programs of others in the packages
