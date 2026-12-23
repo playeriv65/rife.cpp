@@ -97,7 +97,7 @@ class _WelcomeState extends State<Welcome> {
             width: 120,
             child: LinearProgressIndicator(value: progress, borderRadius: BorderRadius.circular(2)),
           ),
-          TextButton(onPressed: test.skip, child: Text(l10n.skip)),
+          TextButton(onPressed: test.end, child: Text(l10n.skip)),
         ],
       );
     }

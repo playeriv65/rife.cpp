@@ -11,7 +11,8 @@ import 'preferences.dart';
 typedef Speeds = Map<Quality, Speed>;
 
 /// Finds out once per computer how fast it makes new frames, and which quality suits it. The results count for one GPU with its
-/// driver, one model and one version of the program; when any of them changes the test runs again.
+/// driver, one model and one version of the program; when any of them changes the test runs again. It keeps the GPU busy, so it
+/// never runs beside a video: what one interrupts waits for the next start of the program.
 class SpeedTest extends ChangeNotifier {
   final Rife _rife;
   final Preferences _preferences;
@@ -43,28 +44,20 @@ class SpeedTest extends ChangeNotifier {
   /// 0 to 1 while the test runs.
   double? get progress => _progress;
 
-  /// Results of a busy computer: used until the test has run again, and forgotten with the program.
-  final Map<String, ({Json times, DateTime at})> _doubtful = {};
-  static const _doubtfulFor = Duration(minutes: 10);
+  /// Results of a busy computer: forgotten with the program, and the test runs again at its next start.
+  final Json _doubtful = {};
 
   /// Whether the computer had other work while it was tested.
   bool get busy => _doubtful.isNotEmpty;
 
   Json get _kept => (_preferences['speed'] as Json?)?[_key] as Json? ?? {};
-  Json get _results => {for (final MapEntry(:key, :value) in _doubtful.entries) key: value.times, ..._kept};
-
-  bool _missing(int lines) => switch (_doubtful['$lines']) {
-    _ when _kept.containsKey('$lines') => false,
-    final result? => DateTime.now().difference(result.at) > _doubtfulFor,
-    null => true,
-  };
+  Json get _results => {..._doubtful, ..._kept};
 
   /// Says that the GPU with its present driver computes wrong pictures.
   RifeException? get wrong => _wrong;
   RifeException? _wrong;
 
-  /// Whether nothing is left to test, nothing can be tested on this computer, or the user does not want to wait.
-  bool get done => _over || !_sizes.keys.any(_missing);
+  /// Nothing more is tested before the next start of the program.
   bool _over = false;
 
   /// The times for a video of this size, or null before the test.
@@ -94,19 +87,23 @@ class SpeedTest extends ChangeNotifier {
   /// Whether the GPU has the time for new frames of this quality.
   static bool keepsUp(Speed speed, {int fps = 60}) => speed.gpuP95Ms <= _msFor(fps);
 
-  /// Runs what is left of the test.
+  /// Tests what is not known yet, about 15 seconds of work.
   Future<void> run() async {
     await _known;
-    if (_abort != null || done) return;
+    final missing = [
+      for (final lines in _sizes.keys)
+        if (!_results.containsKey('$lines')) lines,
+    ];
+    if (_over || missing.isEmpty) return;
+    _over = true;
     final abort = _abort = Completer();
     _show(0);
     try {
-      final missing = [..._sizes.keys.where(_missing)];
       for (final (i, lines) in missing.indexed) {
         if (abort.isCompleted) break;
         final result = await _rife.run(
           'device.benchmark',
-          {'width': _sizes[lines]!, 'height': lines, 'seconds': 3},
+          {'width': _sizes[lines]!, 'height': lines, 'seconds': 1},
           onProgress: (progress) => _show((i + progress.fraction) / missing.length),
           abort: abort.future,
         );
@@ -115,7 +112,6 @@ class SpeedTest extends ChangeNotifier {
         });
       }
     } on RifeException catch (e) {
-      _over |= e.code != 'cancelled';
       if (e.code == 'wrong_picture') _wrong = e;
     }
     _abort = null;
@@ -125,25 +121,19 @@ class SpeedTest extends ChangeNotifier {
   void _keep(int lines, Map<String, Speed> speeds) {
     final times = {for (final MapEntry(:key, :value) in speeds.entries) key: value.toJson()};
     if (speeds.values.any((speed) => speed.cpuMs > _msFor(60) / 4)) {
-      _doubtful['$lines'] = (times: times, at: DateTime.now());
+      _doubtful['$lines'] = times;
       return;
     }
-    _doubtful.remove('$lines');
     _preferences['speed'] = {
       ...?_preferences['speed'] as Json?,
       _key!: {..._kept, '$lines': times},
     };
   }
 
-  /// Stops the test; the sizes that are finished stay known, and [run] goes on with the others.
-  void stop() {
-    if (_abort case final abort? when !abort.isCompleted) abort.complete();
-  }
-
-  /// Stops it until the next start of the program.
-  void skip() {
+  /// Ends the test until the next start of the program; the sizes that are finished stay known.
+  void end() {
     _over = true;
-    stop();
+    if (_abort case final abort? when !abort.isCompleted) abort.complete();
   }
 
   void _show(double? progress) {

@@ -142,29 +142,26 @@ void main() {
     expect(player.smoothed, [Quality.best, Quality.best]);
   });
 
-  testWidgets('the speed test runs once, waits for a video, and its result is used', (tester) async {
-    await open(tester);
+  Future<void> wait(WidgetTester tester) async {
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
-    expect(rife.speedTests.single.arguments['height'], 1080);
-    expect(find.text('Finding the best quality for this computer'), findsOneWidget);
-    rife.speedTests.single.finishTest();
-    await tester.pumpAndSettle();
+  }
 
-    // The part for 4K is interrupted by a video and starts again when that is paused
-    files.next = [_film];
-    await tap(tester, find.text('Open file'));
-    await report(tester, _playing());
-    expect(rife.speedTests.last.aborted, isTrue);
-    expect(player.smoothed.last, Quality.high); // 7.9 ms of the 12.5 that it may take
-    await report(tester, _playing(paused: true));
-    await tester.pump(const Duration(seconds: 3));
+  testWidgets('the speed test runs at the first start, and its result is used', (tester) async {
+    await open(tester);
+    await wait(tester);
+    expect(rife.speedTests.single.arguments['height'], 1080);
+    expect(find.textContaining('about 15 seconds'), findsOneWidget);
+    rife.speedTests.last.finishTest();
     await tester.pumpAndSettle();
     expect(rife.speedTests.last.arguments['height'], 2160);
     rife.speedTests.last.finishTest();
     await tester.pumpAndSettle();
+    expect(find.text('Best for this computer: High quality at 1080p, High quality at 4K'), findsOneWidget);
+    files.next = [_film];
+    await tap(tester, find.text('Open file'));
     await report(tester, _playing(height: 1440));
-    expect(player.smoothed.last, Quality.high);
+    expect(player.smoothed.last, Quality.high); // 7.9 ms of the 12.5 that it may take
 
     // The next start of the program knows it
     final speed = (store.values['speed']! as Json).entries.single;
@@ -172,18 +169,42 @@ void main() {
     expect((speed.value! as Json).keys, ['1080', '2160']);
     await tap(tester, find.byIcon(Icons.insights));
     expect(find.text('Too slow'), findsOneWidget); // the best one at 4K: 21.5 ms of 20.8
-    final tests = rife.speedTests.length;
     await tester.pumpWidget(const SizedBox());
     await open(tester);
-    await tester.pump(const Duration(seconds: 3));
+    await wait(tester);
+    expect(rife.speedTests, hasLength(2));
+  });
+
+  testWidgets('a video ends the speed test until the next start', (tester) async {
+    await open(tester);
+    await wait(tester);
+    rife.speedTests.last.finishTest();
     await tester.pumpAndSettle();
-    expect(rife.speedTests, hasLength(tests));
+    files.next = [_film];
+    await tap(tester, find.text('Open file'));
+    expect(rife.speedTests.last.aborted, isTrue);
+    await report(tester, _playing(paused: true));
+    await wait(tester);
+    expect(rife.speedTests, hasLength(2));
+
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, video: _film);
+    await report(tester, _playing());
+    await wait(tester);
+    expect(rife.speedTests, hasLength(2)); // it was started with a video
+    await tester.pumpWidget(const SizedBox());
+    await open(tester);
+    await wait(tester);
+    expect(rife.speedTests.last.arguments['height'], 2160); // what was missing
+    await tap(tester, find.text('Skip'));
+    expect(rife.speedTests.last.aborted, isTrue);
+    await wait(tester);
+    expect(rife.speedTests, hasLength(3));
   });
 
   testWidgets('results of a busy computer are used and not kept', (tester) async {
     await open(tester);
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pumpAndSettle();
+    await wait(tester);
     rife.speedTests.last.finishTest(cpuMs: 9);
     await tester.pumpAndSettle();
     rife.speedTests.last.finishTest(cpuMs: 9);

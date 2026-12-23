@@ -291,11 +291,11 @@ class L10nEn extends L10n {
 
   @override
   String measuredBusy(String gpu) {
-    return 'Time per new frame on $gpu. The computer was busy, so this will be measured again.';
+    return 'Time per new frame on $gpu. The computer was busy, so this is measured again at the next start.';
   }
 
   @override
-  String get speedTest => 'Finding the best quality for this computer';
+  String get speedTest => 'Finding the best quality for this computer: about 15 seconds, the fan may be heard';
 
   @override
   String get skip => 'Skip';

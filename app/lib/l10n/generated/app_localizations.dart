@@ -599,13 +599,13 @@ abstract class L10n {
   /// No description provided for @measuredBusy.
   ///
   /// In en, this message translates to:
-  /// **'Time per new frame on {gpu}. The computer was busy, so this will be measured again.'**
+  /// **'Time per new frame on {gpu}. The computer was busy, so this is measured again at the next start.'**
   String measuredBusy(String gpu);
 
   /// No description provided for @speedTest.
   ///
   /// In en, this message translates to:
-  /// **'Finding the best quality for this computer'**
+  /// **'Finding the best quality for this computer: about 15 seconds, the fan may be heard'**
   String get speedTest;
 
   /// No description provided for @skip.

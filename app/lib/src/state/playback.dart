@@ -25,14 +25,15 @@ class Playback extends ChangeNotifier {
   String? _asked;
   PlayerException? _error;
   PlayerException? _notSmooth;
-  Timer? _idle;
+  late final Timer _idle;
 
   /// What the player was last told.
   (Quality, int)? _told;
 
   Playback(this.player, this.window, this._preferences, this.speedTest) {
     speedTest.addListener(_changed);
-    _share();
+    // Not at once: a video that the program was started with comes first
+    _idle = Timer(const Duration(seconds: 3), speedTest.run);
   }
 
   PlayerStatus get status => _status;
@@ -81,6 +82,7 @@ class Playback extends ChangeNotifier {
   Future<void> open(String address, {Duration start = Duration.zero}) async {
     _error = null;
     _asked = address;
+    _endTest();
     try {
       await (_started ??= _start());
       await player.open(address, start: start);
@@ -100,8 +102,7 @@ class Playback extends ChangeNotifier {
   }
 
   Future<void> quit() async {
-    speedTest.stop();
-    _idle?.cancel();
+    _endTest();
     await player.quit();
     await _ended;
   }
@@ -150,24 +151,18 @@ class Playback extends ChangeNotifier {
       _told = wanted;
       player.smooth(wanted?.$1, fps: fps);
     }
-    _share();
     notifyListeners();
   }
 
-  /// The speed test and a video would slow each other down: the test waits until nothing plays.
-  void _share() {
-    if (_status.playing && _error == null) {
-      speedTest.stop();
-      _idle?.cancel();
-      _idle = null;
-    } else {
-      _idle ??= Timer(const Duration(seconds: 3), speedTest.run);
-    }
+  /// The speed test and a video would slow each other down.
+  void _endTest() {
+    _idle.cancel();
+    speedTest.end();
   }
 
   @override
   void dispose() {
-    _idle?.cancel();
+    _idle.cancel();
     speedTest.removeListener(_changed);
     super.dispose();
   }
