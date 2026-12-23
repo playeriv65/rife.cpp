@@ -106,17 +106,20 @@ struct Filter {
   VSVideoInfo in, out;
   rife_video video;
   std::unique_ptr<Network> network;
-  uint64_t ids;          // of the first source frame
-  Step step{1, 2};       // source frames per output frame, unless by_time
-  bool target = false;   // the output rate is given, not the factor
-  bool by_time = false;  // and the source rate is not constant
-  bool keep = false;     // every source frame is shown once (Step::at_keeping)
-  Starts starts;         // for by_time
-  double cut, same;      // limits for rife_compare
-  double realtime;       // share of the playing time that the GPU may use, 0: always the best level
-  int best;              // the best level that may be chosen
-  std::string log;       // file for `summary`
-  std::string status;    // and for `status_of`
+  uint64_t ids;                       // of the first source frame
+  Step step{1, 2};                    // source frames per output frame, unless by_time
+  bool target = false;                // the output rate is given, not the factor
+  bool by_time = false;               // and the source rate is not constant
+  bool keep = false;                  // every source frame is shown once (Step::at_keeping)
+  Starts starts;                      // for by_time
+  double cut, same;                   // limits for rife_compare
+  double realtime;                    // share of the playing time that the GPU may use, 0: always the best level
+  int best;                           // the best level that may be chosen
+  std::string log;                    // file for `summary`
+  std::string status;                 // and for `status_of`
+  std::string written;                // to `status`, the last time
+  std::string limit;                  // file with the name of a quality, the best one that may be used for now
+  std::atomic<int> allowed{INT_MAX};  // the level that it names
   std::mutex seen_mutex;
   Times seen;                // of the new frames; late: the GPU took longer than the frame is shown
   std::vector<int> levels;   // how many frames each has made
@@ -191,7 +194,8 @@ using Frame = std::unique_ptr<const VSFrame, FreeFrame>;
 
 // shown: how long the output frame is seen; source: the frame before it, if known
 int pick_level(const Filter& d, const std::optional<Duration>& shown, const std::optional<Duration>& source) {
-  if (!d.realtime || !shown) return d.best;
+  const int best = std::min(d.best, d.allowed.load());
+  if (!d.realtime || !shown) return best;
   double ms = 1e3 * d.realtime * shown->seconds();
   // Output frames that are source frames leave their time to the others: with keep_source one per source frame, else one of `every`, 5 for 24 to 60
   if (source && source->seconds() > shown->seconds()) {
@@ -203,7 +207,7 @@ int pick_level(const Filter& d, const std::optional<Duration>& shown, const std:
       ms *= static_cast<double>(every) / static_cast<double>(every - 1);
     }
   }
-  return rife_pick_level(d.network->get(), ms, d.best);
+  return rife_pick_level(d.network->get(), ms, best);
 }
 
 std::string status_of(const Filter& d) {
@@ -216,22 +220,33 @@ std::string status_of(const Filter& d) {
       t.ms.push_back(o.ms), t.late += o.late, level = o.level;
   }
   char line[256];
-  std::snprintf(line, sizeof(line), R"({"quality": "%s", "mean_ms": %.2f, "p95_ms": %.2f, "late": %.4f, "left_out": %d, "frames": %zu})",
+  std::snprintf(line, sizeof(line), R"({"new_frames": true, "quality": "%s", "mean_ms": %.2f, "p95_ms": %.2f, "late": %.4f, "left_out": %d, "frames": %zu})",
                 quality_of(level, static_cast<int>(d.levels.size())), t.mean(), at_share(t.ms, 0.95), t.late_share(), left_out, d.seen.ms.size());
   return line;
 }
 
-// Once per second the whole file, by way of another one, so that a reader never sees half of it
-void note(Filter& d, const Outcome& o) {
+// Once per second what others want to know and what they ask for: a player sees that its pictures come late to the screen, the plugin does not
+void exchange(Filter& d) {
+  if (!d.limit.empty()) {
+    std::string quality;
+    std::ifstream(std::filesystem::u8path(d.limit)) >> quality;
+    const int level = level_of(quality, static_cast<int>(d.levels.size()));
+    d.allowed = level < 0 ? INT_MAX : level;
+  }
   if (d.status.empty()) return;
+  // By way of another file, so that a reader never sees half of it
+  const std::filesystem::path file = std::filesystem::u8path(d.status), part = std::filesystem::u8path(d.status + ".part");
+  std::ofstream(part) << (d.written = status_of(d)) << '\n';
+  std::error_code busy;  // a reader has it open on Windows: the next second brings another one
+  std::filesystem::rename(part, file, busy);
+}
+
+void note(Filter& d, const Outcome& o) {
   d.last.push_back(o);
   while (o.at - d.last.front().at > std::chrono::seconds(2)) d.last.pop_front();
   if (o.at < d.next_status) return;
   d.next_status = o.at + std::chrono::seconds(1);
-  const std::filesystem::path file = std::filesystem::u8path(d.status), part = std::filesystem::u8path(d.status + ".part");
-  std::ofstream(part) << status_of(d) << '\n';
-  std::error_code busy;  // a reader has it open on Windows: the next second brings another one
-  std::filesystem::rename(part, file, busy);
+  exchange(d);
 }
 
 // Whether there is time for a new frame; takes `expected` ms from the credit. The fastest level may still be too slow: then as many frames are left out as it
@@ -366,9 +381,11 @@ void VS_CC free_filter(void* instance, VSCore* core, const VSAPI* api) {
     api->logMessage(mtInformation, ("RIFE " + line).c_str(), core);
     if (!d->log.empty()) std::ofstream(std::filesystem::u8path(d->log), std::ios::app) << line << '\n';
   }
-  if (!d->status.empty()) {
+  if (!d->written.empty()) {  // unless the file is that of the next filter already: a player may start it before it ends this one
+    std::string now;
+    std::getline(std::ifstream(std::filesystem::u8path(d->status)), now);
     std::error_code none;
-    std::filesystem::remove(std::filesystem::u8path(d->status), none);
+    if (now == d->written) std::filesystem::remove(std::filesystem::u8path(d->status), none);
   }
   Network::keep(std::move(d->network));
   api->freeNode(d->node);
@@ -454,7 +471,7 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
       const char* const v = api->mapGetData(args, key, 0, &none);
       return std::string(none ? otherwise : v);
     };
-    d->log = text("log", ""), d->status = text("status", "");
+    d->log = text("log", ""), d->status = text("status", ""), d->limit = text("limit", "");
     d->best = level_of(text("quality", "best"), rife_levels(d->network->get()));
     if (d->best < 0) throw std::runtime_error("quality is one of fastest, fast, balanced, high and best");
   } catch (const std::exception& e) {
@@ -490,7 +507,7 @@ VS_EXTERNAL_API(void) VapourSynthPluginInit2(VSPlugin* plugin, const VSPLUGINAPI
   api->registerFunction("RIFE",
                         "clip:vnode;model:data:opt;factor_num:int:opt;factor_den:int:opt;fps_num:int:opt;fps_den:int:opt;network_height:int:opt;keep_source:"
                         "int:opt;cut:float:opt;same:float:opt;realtime:float:opt;gpu_id:int:opt;log:data:opt;quality:data:opt;status:data:opt;off:data:opt;"
-                        "output_filter:data:opt;max_width:int:opt;max_height:int:opt;",
+                        "output_filter:data:opt;max_width:int:opt;max_height:int:opt;limit:data:opt;",
                         "clip:vnode;", create, nullptr, plugin);
   api->registerFunction("Devices", "", "name:data[]:opt;", devices, nullptr, plugin);
 }

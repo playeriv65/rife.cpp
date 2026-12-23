@@ -1,6 +1,6 @@
 # VapourSynth plugin
 
-`core.rifecpp.RIFE(clip, model="4.25.lite-exits", factor_num=2, factor_den=1, fps_num=0, fps_den=1, keep_source=0, network_height=0, max_width=0, max_height=0, cut=0.7, same=1, realtime=0, quality="best", gpu_id=0, log=None, status=None, off="", output_filter=None)`
+`core.rifecpp.RIFE(clip, model="4.25.lite-exits", factor_num=2, factor_den=1, fps_num=0, fps_den=1, keep_source=0, network_height=0, max_width=0, max_height=0, cut=0.7, same=1, realtime=0, quality="best", gpu_id=0, log=None, status=None, limit=None, off="", output_filter=None)`
 
 | | |
 |---|---|
@@ -17,7 +17,8 @@
 | `quality` | `fastest`, `fast`, `balanced`, `high` or `best`, as of the program: the best level that `realtime` may choose, and the one that is used without it |
 | `gpu_id` | index into `core.rifecpp.Devices()["name"]` |
 | `log` | file that gets a line when the filter ends (players end it at every seek too): GPU time per new frame as mean, P90, P95, P99 and maximum, the share of late frames (longer in the GPU than on the screen), new frames that were left out, frames per level |
-| `status` | file with one line of JSON about the last two seconds, written anew every second and deleted when the filter ends: `quality` (now in use), `mean_ms`, `p95_ms`, `late` (0 to 1), `left_out`; and `frames`, the new ones since the start |
+| `status` | file with one line of JSON about the last two seconds, written anew every second and deleted when the filter ends: `new_frames` (true), `quality` (now in use), `mean_ms`, `p95_ms`, `late` (0 to 1), `left_out`; and `frames`, the new ones since the start |
+| `limit` | file with the name of a quality: the best one that may be used for now, below `quality`. It is read every second, so that a player can lower the quality when its pictures come late to the screen; without the file there is no limit |
 
 `off` and `output_filter` are for studying the engine: parts to leave out (`shared_run`, `local_correction`, `correction`, with commas between them, or `all`) and the filter that samples the frames (`bspline9`,
 `catmull_rom`, `bilinear`). [docs/levels.md](../docs/levels.md) says what each is worth.

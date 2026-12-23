@@ -98,6 +98,7 @@ def test_no_offset_after_seeks_and_pauses(small_model, tmp_path):
             offsets.append(1e3 * player.command('get_property', 'avsync'))
     player.command('quit')
     player.process.communicate()
+    player.needs_a_quiet_machine()
     print('picture against its time [ms]:', *(f'{d:.1f}' for d in differences))
     print('sound against picture [ms]:', *(f'{o:.1f}' for o in offsets))
     assert max(map(abs, differences)) < 1e3 * float(FILM) / 2 + 1.1
@@ -111,6 +112,7 @@ def test_too_slow_a_gpu_costs_frames_and_not_time(small_model, tmp_path, monkeyp
     begin = time.time()
     seen = player.watch()
     took = time.time() - begin
+    player.needs_a_quiet_machine()
     position, offset, dropped, *_ = zip(*seen, strict=True)
     quarters = [max(map(abs, offset[i * len(seen) // 4 : (i + 1) * len(seen) // 4])) for i in range(4)]
     line = report(player)

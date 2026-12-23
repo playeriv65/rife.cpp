@@ -3,6 +3,7 @@
 
 import json
 from fractions import Fraction
+from pathlib import Path
 
 from vapoursynth import core
 
@@ -11,6 +12,7 @@ from vapoursynth import core
 ############
 
 Fps_Out = "auto"
+Display = 0
 Keep_Source = 0
 H_Pre = 0
 Screen_W = 0
@@ -22,10 +24,12 @@ Load = 0.7
 Gpu = 0
 Log = ""
 Status = ""
-## <"auto"|"2x"|"display"|帧率> 输出帧率。"auto" 为 60 帧；显示器刷新率是两倍片源帧率的整数倍而不是 60 的整数倍时（如 24 帧片源配 48、96、144 Hz）改为两倍，画质最好也最省显卡
+Limit = ""
+## <"auto"|"2x"|"display"|帧率> 输出帧率。"auto" 为显示器刷新率除以整数，取最接近 60 且不低于 48 的，每帧显示的时间一样长：60、120、240 Hz 为 60，144 Hz 为 72，100 Hz 为 50，165 Hz 为 55
 ##   显示器开着可变刷新率（G-Sync / FreeSync / VRR）时脚本看不出来，24、25 帧的片源建议手动选 "2x"。"display" 为补到显示器的刷新率
+## 数字，显示器的刷新率，0 为用 mpv 报告的
 ## <0|1> 只对 60 这样的固定帧率有效。0 为每一步间隔相等，24 帧补到 60 帧时每两帧原始画面只显示一帧；1 为每帧原始画面都显示一次，新画面更少，间隔略有不均，适合介意补帧瑕疵的人
-## 整数，网络分析运动时画面的最大高度，越小越快，0 为按模型自带的速度档。输出始终是片源的分辨率
+## 整数，网络分析运动时画面的最大高度，越小越快，0 为按模型自带的速度档。不影响输出的分辨率
 ## 整数，屏幕的宽和高（像素）。片源更大时输出直接缩到放得进屏幕的大小，4K 片源省很多；0 为不限
 ## <"4.25.lite-exits"|"nightly"> 使用的模型。前者由官方 4.25.lite 微调而来；nightly 是本项目还在训练的网络，随时会变
 ## <"fastest"|"fast"|"balanced"|"high"|"best"> 允许用的最高画质，跟不上时仍会自动降档
@@ -33,7 +37,8 @@ Status = ""
 ## 浮点，补帧最多占用显卡的时间比例。模型有多个速度档，据此逐帧选档，跟不上时降档而不丢帧
 ## 使用的显卡序号，0 为排序一号，名称列表见 core.rifecpp.Devices()
 ## 文件路径，每段播放结束时写一行：每个新画面耗时的平均值、P90、P95、P99、最大值和超时比例。"" 为不写
-## 文件路径，播放时每秒重写一次最近两秒的状态（JSON），结束时删除。"" 为不写
+## 文件路径，播放时每秒重写一次最近两秒的状态（JSON），结束时删除；不需要补帧时内容是 {"new_frames": false}。"" 为不写
+## 文件路径，每秒读一次，里面写一个画质名，作为当时允许的最高画质；没有文件则不限。给播放器用：画面来不及显示时可以临时降档。"" 为不读
 
 # A program that starts mpv may give options as JSON, and mpv hands them on: vf=vapoursynth=file=...:user-data={"Quality": "fast"}
 for name, value in json.loads(globals().get("user_data") or "{}").items():
@@ -42,15 +47,17 @@ for name, value in json.loads(globals().get("user_data") or "{}").items():
     globals()[name] = value
 
 
-def output_rate(source, display):
-    """For "auto": twice the source where the display shows each of those frames equally long but not those of 60 fps"""
-    fits = lambda rate: display > 0.99 * rate and abs(display / rate - round(display / rate)) < 0.01
-    return "2x" if source < 29 and fits(2 * source) and not fits(60) else 60
+def output_rate(display):
+    """For "auto": the refresh rate of the display divided by a whole number, so that every frame is shown equally long. The one nearest to 60, not under 48"""
+    if not display:
+        return 60
+    rates = [display / n for n in range(1, int(display / 47.5) + 1)] or [display]
+    return min(rates, key=lambda rate: (round(abs(rate - 60), 1), -rate))
 
 
 clip = video_in  # noqa: F821
-source, display = container_fps, display_fps or 0  # noqa: F821
-rate = output_rate(source, display) if Fps_Out == "auto" else display if Fps_Out == "display" else Fps_Out
+source, display = container_fps, Display or display_fps or 0  # noqa: F821
+rate = output_rate(display) if Fps_Out == "auto" else display if Fps_Out == "display" else Fps_Out
 if rate == "2x":
     options = {"factor_num": 2}
 else:
@@ -67,8 +74,13 @@ if Log:
     options["log"] = Log
 if Status:
     options["status"] = Status
+if Limit:
+    options["limit"] = Limit
 
-if rate == "2x" or rate > source * 1.01:
+makes_frames = rate == "2x" or rate > source * 1.01
+if Status:  # else nobody could tell a video that needs no new frames from one that is not ready yet
+    Path(Status).unlink(missing_ok=True) if makes_frames else Path(Status).write_text('{"new_frames": false}\n')
+if makes_frames:
     clip = core.rifecpp.RIFE(
         clip,
         model=Model,

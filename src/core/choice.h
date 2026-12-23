@@ -67,8 +67,9 @@ class LevelChoice {
 
  private:
   using Duration = std::chrono::steady_clock::duration;
-  static constexpr Duration kWindow = std::chrono::seconds(3), kRamp = std::chrono::milliseconds(500), kSettled = std::chrono::seconds(2),
-                            kProven = std::chrono::seconds(10), kFirstWait = std::chrono::seconds(5), kLongestWait = std::chrono::minutes(5);
+  // A change of the picture may be seen: seldom up, at once down
+  static constexpr Duration kWindow = std::chrono::seconds(3), kRamp = std::chrono::milliseconds(500), kSettled = std::chrono::seconds(10),
+                            kProven = std::chrono::seconds(30), kFirstWait = std::chrono::seconds(20), kLongestWait = std::chrono::minutes(5);
   static constexpr size_t kEnough = 24;  // pairs, a second of film
   static constexpr double kMore = 1.25;
 
