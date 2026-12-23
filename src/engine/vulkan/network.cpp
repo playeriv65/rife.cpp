@@ -281,7 +281,7 @@ Layer PackedWeights::layer(const std::string& name) const {
   return Layer(model, name, model.blocks[std::stoi(name.substr(6))].scale == 1 ? 5 : 13);
 }
 Bind PackedWeights::constants(const std::string& name, const std::string& part, const std::function<std::vector<float>(const Layer&)>& make) {
-  if (vk_.d.lane_is_row()) return Bind::uniform(get<float>(name + part, [&] { return make(layer(name)); }));
+  if (vk_.d.lane_is_row() || vk_.d.fp32) return Bind::uniform(get<float>(name + part, [&] { return make(layer(name)); }));
   return Bind::uniform(get<uint16_t>(name + part, [&] {
     std::vector<uint16_t> v = halves(make(layer(name)));
     v.resize(static_cast<size_t>(tiles(static_cast<int>(v.size()), 8)) * 8);
@@ -335,7 +335,8 @@ void Network::plane_conv(Program& p, const std::string& kernel, const std::strin
     for (int i = 0; i < l; ++i) first += parts[i];
     const PlaneArgs a = {out.h, out.w, y, in.pitch, out.pitch, first / 8};
     const Bind f = weights.constants(name, "." + std::to_string(first), [&](const Layer& x) { return uniform(x, ::rows(first, parts[l])); });
-    return vk.launch(kernel + "_" + std::to_string(parts[l]) + pairs(), role, {tex(in.im, Vulkan::NEAREST), out.im, f}, a, groups(out.w, 16), groups(rows, 8));
+    return vk.launch(kernel + "_" + std::to_string(parts[l]) + arithmetic(), role, {tex(in.im, Vulkan::NEAREST), out.im, f}, a, groups(out.w, 16),
+                     groups(rows, 8));
   });
 }
 
@@ -359,21 +360,18 @@ void Network::features(Program& p, int slot) {
     const EncoderArgs a = {H / 2, W / 2, half_at(slots[slot].features.pitch)};
     const Buf& f =
         weights.get<uint16_t>("encoder.w", [&] { return encoder_filters(weights.layer("encoder.1"), weights.layer("encoder.2"), weights.layer("encoder.3")); });
-    const Buf& k = weights.get<uint16_t>("encoder.b", [&] {
-      const Layer first = weights.layer("encoder.0");
-      std::vector<uint16_t> v;  // the first layer and its bias in fp16, the other biases in fp32
-      for (int t = 0; t < 9; ++t)
-        for (int n = 0; n < 16; ++n) v.push_back(first.at(n, t, 0));
-      for (const uint16_t x : halves(biases(first, rows(0, 16), 16))) v.push_back(x);
+    const Buf& k = weights.get<uint32_t>("encoder.b", [&] {
+      const std::vector<float> cnn0 = uniform(weights.layer("encoder.0"), rows(0, 16));
+      std::vector<uint32_t> v(cnn0.size() / (vk.d.fp32 ? 1 : 2));
+      std::memcpy(v.data(), vk.d.fp32 ? static_cast<const void*>(cnn0.data()) : halves(cnn0).data(), v.size() * 4);
       for (const char* n : {"encoder.1", "encoder.2", "encoder.3"}) {
         const std::vector<float> b = biases(weights.layer(n), rows(0, 16), 16);
-        const size_t end = v.size();
-        v.resize(end + 32);
-        std::memcpy(&v[end], b.data(), 64);
+        v.resize(v.size() + 16);
+        std::memcpy(&v[v.size() - 16], b.data(), 64);
       }
       return v;
     });
-    p.push_back(vk.launch(Kernel("encoder", {static_cast<int>(vk.d.places)}, vk.d.lanes), "encoder",
+    p.push_back(vk.launch(Kernel("encoder" + arithmetic(), {static_cast<int>(vk.d.places)}, vk.d.lanes), "encoder",
                           {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), slots[slot].features_memory, f, Bind::uniform(k)}, a, groups(W / 2, kEncoderTileW),
                           groups(H / 2, kEncoderTileH)));
     return;
@@ -381,9 +379,9 @@ void Network::features(Program& p, int slot) {
   const PlaneArgs a = {H / 2, W / 2, 0, half[0].pitch, half[0].pitch, 0};
   const uint32_t gx = groups(W / 2, 16), gy = groups(H / 2, 8);
   const Bind first = weights.constants("encoder.0", "", [](const Layer& x) { return uniform(x, rows(0, 16)); });
-  p.push_back(vk.launch("enc0" + pairs(), "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), half[0].im, first}, a, gx, gy));
+  p.push_back(vk.launch("enc0" + arithmetic(), "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), half[0].im, first}, a, gx, gy));
   for (int i = 0; i < 2; ++i) plane_conv(p, "enc_conv", "encoder", "encoder." + std::to_string(i + 1), half[i], half[1 - i], {8, 8}, STRIP_ENC);
-  p.push_back(vk.launch("enc3" + pairs(), "encoder",
+  p.push_back(vk.launch("enc3" + arithmetic(), "encoder",
                         {tex(half[0].im, Vulkan::NEAREST), slots[slot].features, weights.constants("encoder.3", "", uniform_transposed)}, a, gx, gy));
 }
 
@@ -521,7 +519,7 @@ void Network::full_resolution_block(Program& p, int k, int slot0, int slot1) {
   const Bind first = weights.constants(at(k) + "entry.0", "", [](const Layer& l) { return uniform(l, rows(0, 12)); });
   std::vector<Bind> binds = {tex(s0.luma), tex(s1.luma), tex(s0.features), tex(s1.features), m.im, first, tex(mask[k - 1]), tex(g[k - 1][0]), tex(g[k - 1][1])};
   for (int j = 0; j < k; ++j) binds.push_back(tex(flow[j])), a.sj[j] = static_cast<float>(scales[j]);
-  p.push_back(vk.launch("b4_head" + pairs(), block(k, "input + entry.0"), binds, a, groups(W / 2, 15), groups(H / 2, 15)));
+  p.push_back(vk.launch("b4_head" + arithmetic(), block(k, "input + entry.0"), binds, a, groups(W / 2, 15), groups(H / 2, 15)));
   p.back().time_at = offsetof(HeadArgs, tstep);
   plane_conv(p, "b4_conv1", block(k, "entry.1"), at(k) + "entry.1", m, x[0], {16, 8}, STRIP_CONV1);
   const int n = static_cast<int>(weights.model.blocks[k].dilations.size());
@@ -529,8 +527,8 @@ void Network::full_resolution_block(Program& p, int k, int slot0, int slot1) {
   const PlaneMap& last = x[n & 1];
   for (int par = 0; par < 4; ++par) {
     const Bind f = weights.constants(at(k) + "last", std::to_string(par), [&](const Layer& l) { return uniform(l, frame_rows(par)); });
-    p.push_back(vk.launch("b4_last" + pairs(), block(k, "last"), {tex(last.im, Vulkan::NEAREST), f, flow[k], mask[k]}, LastArgs{H / 4, W / 4, last.pitch, par},
-                          groups(W / 4, 16), groups(H / 4, 8)));
+    p.push_back(vk.launch("b4_last" + arithmetic(), block(k, "last"), {tex(last.im, Vulkan::NEAREST), f, flow[k], mask[k]},
+                          LastArgs{H / 4, W / 4, last.pitch, par}, groups(W / 4, 16), groups(H / 4, 8)));
     p.back().parallel = par < 3;
   }
 }
@@ -546,7 +544,7 @@ void Network::full_resolution_matrix(Program& p, int k, int slot0, int slot1) {
   std::vector<Bind> binds = {tex(s0.luma), tex(s1.luma),     tex(s0.features), tex(s1.features), m.buf,
                              first,        tex(mask[k - 1]), tex(g[k - 1][0]), tex(g[k - 1][1])};
   for (int j = 0; j < k; ++j) binds.push_back(tex(flow[j])), a.sj[j] = static_cast<float>(scales[j]);
-  p.push_back(vk.launch("b4_head_conv", block(k, "input + entry.0"), binds, a, groups(W / 2, 15), groups(H / 2, 15)));
+  p.push_back(vk.launch("b4_head_conv" + arithmetic(), block(k, "input + entry.0"), binds, a, groups(W / 2, 15), groups(H / 2, 15)));
   p.back().time_at = offsetof(HeadArgs, tstep);
   conv(p, "lrelu", block(k, "entry.1"), at(k) + "entry.1", m, x[0], rows(0, 24), stride2(m));
   const std::vector<int> taps3 = taps(*x[0], 1);

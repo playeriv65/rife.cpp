@@ -17,7 +17,14 @@ ARGS(EncoderArgs, 5);
 #endif
 [[vk::constant_id(0)]] const int PLACES = 0;
 #include "matrix.slang"
-struct Constants { uint4 f[9][2]; uint4 b0[2]; float4 b[3][4]; };  // cnn0 as fp16 pairs: filter [tap][16 channels], bias; biases of the other three
+// cnn0: filter [tap][16 channels], bias; biases of the other three
+#ifdef FP32
+struct Constants { float4 f[9][4]; float4 b0[4]; float4 b[3][4]; };
+#define FOUR(v, j) v[j]
+#else
+struct Constants { uint4 f[9][2]; uint4 b0[2]; float4 b[3][4]; };
+#define FOUR(v, j) unpack4((j) % 2 == 0 ? v[(j) / 2].xy : v[(j) / 2].zw)
+#endif
 BIND(0) Map I;
 BIND(1) RWStructuredBuffer<half> o;    // the memory of the feature image
 BIND(2) StructuredBuffer<half> f;      // cnn1, cnn2, cnn3: [tap][output channel][input channel]
@@ -30,8 +37,6 @@ static const int T1 = ((H1 - 1) * W0 + W1 + 15) / 16, T2 = ((H2 - 1) * W1 + W2 +
 static const int SPARE = 1;  // pixel behind the maps for what the tiles compute between two rows
 static const int P0 = T1 * 16 + 2 * W0 + 2, P1 = T2 * 16 + 2 * W1 + 2, P2 = T3 * 16 + 2 * W2 + 2, PA = P0 > P2 ? P0 : P2;
 groupshared half map[(PA + P1 + SPARE) * 16];  // [pixel][channel]: the outputs of cnn0 and cnn2 in turn, that of cnn1 behind them
-
-half4 pairs(uint4 v[2], int j) { return unpack4(j % 2 == 0 ? v[j / 2].xy : v[j / 2].zw); }  // four of 16 channels
 
 // 3x3 convolution from the map at `from` (rows of `WIDE` pixels) to `to`: H x W = WIDE - 2 pixels, whose first one is pixel (y0, x0) of the half-resolution
 // grid. EDGE: some of them may lie outside the image and are zero.
@@ -79,16 +84,16 @@ half4 pairs(uint4 v[2], int j) { return unpack4(j % 2 == 0 ? v[j / 2].xy : v[j /
 [ForceInline] void encode<let EDGE : bool>(int wave, int lane, int index, int y0, int x0) {
   [loop] for (int i = index; i < H0 * W0; i += GROUP) {
     const int y = int(uint(i) / uint(W0)), gy = y0 - 3 + y, gx = x0 - 3 + i - y * W0;
-    half4 s[4] = {half4(0), half4(0), half4(0), half4(0)};
+    Sum4 s[4] = {Sum4(0), Sum4(0), Sum4(0), Sum4(0)};
     if (!EDGE || (gy >= 0 && gx >= 0 && gy < a.h && gx < a.w)) {
-      UNROLL for (int j = 0; j < 4; ++j) s[j] = pairs(k.b0, j);
+      UNROLL for (int j = 0; j < 4; ++j) s[j] = FOUR(k.b0, j);
       UNROLL for (int t = 0; t < 9; ++t) {
-        const half v = half(I.SampleLevel(float2(2 * int2(gx, gy) + int2(t % 3, t / 3)) - 0.5, 0).x);  // zero outside the picture
-        UNROLL for (int j = 0; j < 4; ++j) s[j] = fma(half4(v), pairs(k.f[t], j), s[j]);
+        const Sum4 v = Sum4(I.SampleLevel(float2(2 * int2(gx, gy) + int2(t % 3, t / 3)) - 0.5, 0).x);  // zero outside the picture
+        UNROLL for (int j = 0; j < 4; ++j) s[j] = fma(v, FOUR(k.f[t], j), s[j]);
       }
       UNROLL for (int j = 0; j < 4; ++j) s[j] = lrelu(s[j]);
     }
-    UNROLL for (int c = 0; c < 16; ++c) map[i * 16 + c] = s[c >> 2][c & 3];
+    UNROLL for (int c = 0; c < 16; ++c) map[i * 16 + c] = half(s[c >> 2][c & 3]);
   }
   GroupMemoryBarrierWithGroupSync();
   layer<1, EDGE, H1, W0, T1>(wave, lane, 0, PA, y0 - 2, x0 - 2);

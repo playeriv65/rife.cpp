@@ -108,7 +108,7 @@ void upload(Vulkan& vk, const Clip& c, Frames& frames) {  // both frames, into t
 
 // Every level at the size of the clip, a line each with the fields of docs/pareto/levels.csv in the repository vfi-bench. The most wanted ones come first
 void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double seconds) {
-  const double end = now_ms() + seconds * 1e3;
+  const double end = now_ms() + seconds * 1e3, warm = now_ms() + 1500;  // the clock rises under load
   PackedWeights weights(vk, model);
   std::map<bool, std::unique_ptr<Frames>> frames;                     // by the filter of the output: B-spline or Catmull-Rom
   std::map<std::pair<bool, int>, std::unique_ptr<Network>> networks;  // and the lines of the picture
@@ -131,7 +131,8 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
     for (int i = 0; i < kTogether; ++i)
       for (size_t l = 0; l < p.size(); ++l) mark.push_back(l + 1 == p.size());
     Stamped many(vk, Timed::repeated(p, kTogether), mark);
-    many.run();
+    do many.run();
+    while (now_ms() < warm);
     std::vector<double> ms;
     for (int i = 0; i < kTimes; ++i)
       for (const double v : many.run())

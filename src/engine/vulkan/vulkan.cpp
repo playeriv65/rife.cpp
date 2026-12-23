@@ -104,11 +104,13 @@ std::string cache_folder(const std::string& given) {
 }
 
 #ifdef RIFE_EMULATED
-// For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16, 8x8, 8x16 or plain
+// For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16, 8x8, 8x16 or plain, and
+// "16 fp32" or "plain fp32" with the kernels per pixel as on NVIDIA
 Device emulated() {
   Device d;
   const char* const given = std::getenv("RIFE_STEP");
-  const std::string step = given ? given : "16";
+  std::string step = given ? given : "16";
+  if (const size_t n = step.find(" fp32"); n != std::string::npos) step.resize(n), d.fp32 = true;
   d.M = step == "64" ? 64 : step.compare(0, 2, "8x") == 0 ? 8 : 16;
   d.N = step == "8x8" ? 8 : step == "8x16" ? 16 : d.M;
   d.lanes = d.M == 64 ? 64 : d.M == 16 ? 32 : d.N;
@@ -202,6 +204,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p) {
   if (const uint32_t n = amd.shaderEngineCount * amd.shaderArraysPerEngineCount * amd.computeUnitsPerShaderArray * amd.simdPerComputeUnit)
     d.busy = static_cast<int>(6 * n);
   if (nv.shaderSMCount) d.busy = static_cast<int>(5 * nv.shaderSMCount);
+  d.fp32 = prop.properties.vendorID == 0x10de;
   d.name = prop.properties.deviceName;
   d.tick_ns = prop.properties.limits.timestampPeriod, d.group_memory = prop.properties.limits.maxComputeSharedMemorySize;
   return d;
@@ -738,8 +741,8 @@ Vulkan::Pipe Vulkan::build(const Kernel& kernel, const std::vector<Bind>& binds,
 // ------------------------------------------------------------------------------------------------------------ running
 
 void Vulkan::barrier(VkCommandBuffer c) const {
-  constexpr VkAccessFlags kAll = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT |
-                                 VK_ACCESS_HOST_READ_BIT | VK_ACCESS_HOST_WRITE_BIT;
+  constexpr VkAccessFlags kAll = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_UNIFORM_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT |
+                                 VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_HOST_READ_BIT | VK_ACCESS_HOST_WRITE_BIT;
   constexpr VkPipelineStageFlags kStages = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_HOST_BIT;
   const VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, kAll, kAll};
   CmdPipelineBarrier(c, kStages, kStages, 0, 1, &b, 0, nullptr, 0, nullptr);

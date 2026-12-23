@@ -14,7 +14,7 @@ BIND(3) [format("r16f")] RWTexture2D<float> mask_map;
 void main(uint3 id : SV_DispatchThreadID) {
   const int2 c = int2(id.xy), par = int2(a.parity & 1, a.parity >> 1);
   if (c.x >= a.w || c.y >= a.h) return;
-  half4 s[5];
+  Sum4 s[5];
   UNROLL for (int j = 0; j < 5; ++j) s[j] = BIAS_AT(j);
   UNROLL for (int t = 0; t < 4; ++t)
     UNROLL for (int i = 0; i < 6; i += 2) {

@@ -124,7 +124,7 @@ class Network {
 
   void ask_places();
   bool corrects(float t) const;
-  std::string pairs() const { return vk.d.lane_is_row() ? "" : "_pairs"; }  // PAIRS in common.slang
+  std::string arithmetic() const { return vk.d.lane_is_row() ? "" : vk.d.fp32 ? "_fp32" : "_pairs"; }  // common.slang
   const Program& part(const std::string& key, const std::function<void(Program&)>& make);
   const Program& pair_part(int i, int j, const std::string& key, const std::function<void(Program&)>& make);
   static Program at_time(Program p, float t);
