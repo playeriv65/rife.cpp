@@ -218,11 +218,12 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
   std::vector<Engine::Gpu> all;
   INSTANCE(GetPhysicalDeviceProperties2);
   for (const VkPhysicalDevice p : sorted_devices(instance_)) {
-    VkPhysicalDeviceIDProperties id = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
+    VkPhysicalDeviceDriverProperties driver = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+    VkPhysicalDeviceIDProperties id = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES, &driver};
     VkPhysicalDeviceProperties2 prop = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &id};
     GetPhysicalDeviceProperties2(p, &prop);
     const Device d = describe(instance_, p);
-    all.push_back({d.name, uuid(id.deviceUUID), d.kernels()});
+    all.push_back({d.name, uuid(id.deviceUUID), std::string(driver.driverName) + ' ' + driver.driverInfo, d.kernels()});
   }
   return all;
 }

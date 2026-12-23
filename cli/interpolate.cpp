@@ -8,6 +8,7 @@
 #include <thread>
 
 #include "../src/core/compare.h"
+#include "../src/core/quality.h"
 #include "network.h"
 #include "pictures.h"
 #include "rife.h"
@@ -31,7 +32,7 @@ class Between {
         full_range_(full_range),
         chroma_location_(chroma_location),
         network_(c.model, c.gpu, kind_, false),
-        level_(std::max(0, network_.levels() - 1 - c.below_best)) {}
+        level_(level_of(c.quality, network_.levels())) {}
 
   // Whether there is anything to compute between them
   bool moves(const Picture& a, const Picture& b) const {

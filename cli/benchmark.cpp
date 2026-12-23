@@ -7,6 +7,7 @@
 #include <thread>
 #include <vector>
 
+#include "../src/core/quality.h"
 #include "../src/core/timeline.h"
 #include "../src/core/times.h"
 #include "network.h"
@@ -71,6 +72,7 @@ Json benchmark(const Benchmark& b, const Run& run) {
     shown += step.at(count).frame + 2;
     items.push_back(Json()
                         .add("id", std::to_string(level))
+                        .add("quality", quality_of(level, network.levels()))
                         .add("frames", static_cast<int64_t>(calls.ms.size()))
                         .add("mean_ms", calls.mean())
                         .add("p90_ms", at_share(calls.ms, 0.9))

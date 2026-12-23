@@ -132,11 +132,12 @@ jobs:
           ffmpeg -v error -f lavfi -i testsrc2=size=320x180:rate=24:duration=3 -f lavfi -i sine=duration=3 -c:v libx264 ../clip.mkv
           ./rife.exe device.list && ./rife.exe model.list
           RIFE_FFMPEG=$(cygpath -w "$(which ffmpeg)") ./rife.exe video.interpolate input=../clip.mkv output=../clip60.mkv
-      - name: The player
+      - uses: actions/checkout@v7
+        with:
+          path: source
+      - name: The player and its keys
         run: |
           cd trial/rife.cpp
-          cmd //c "play.bat ..\\clip.mkv --vo=null --ao=null --keep-open=no --log-file=..\\mpv.log" || true
-          grep -iE "vapoursynth|error|fail" ../mpv.log | head -40
+          ffmpeg -v error -stream_loop 30 -i ../clip.mkv -c copy ../long.mkv
+          player/python/python.exe ../../source/tools/try_portable.py . ../long.mkv || { grep -iE "vapoursynth|rife|error|fail" player/data/mpv.log | head -60; exit 1; }
           cat player/data/rife-times.log
-          grep -q "new frames" player/data/rife-times.log
-          find player/data -type f | head

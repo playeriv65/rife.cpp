@@ -9,7 +9,7 @@
 struct Computing {
   std::string model;  // file
   int gpu = 0;
-  int below_best = 0;  // levels
+  std::string quality;
 };
 
 struct Job {

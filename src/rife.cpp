@@ -113,6 +113,11 @@ const char* rife_gpu_id(int gpu) {
   return g ? g->id.c_str() : nullptr;
 }
 
+const char* rife_gpu_driver(int gpu) {
+  const Engine::Gpu* const g = gpu_at(gpu);
+  return g ? g->driver.c_str() : nullptr;
+}
+
 const char* rife_gpu_kernels(int gpu) {
   const Engine::Gpu* const g = gpu_at(gpu);
   return g ? g->kernels.c_str() : nullptr;

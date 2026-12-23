@@ -251,6 +251,7 @@ def test_quality(rife, clips, program, tmp_path):
 def test_benchmark(rife, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '20')
     fast, best = rife('device.benchmark', width=W, height=H, seconds=0.5)['items']
+    assert (fast['quality'], best['quality']) == ('high', 'best')
     assert fast['frames'] == best['frames'] == 24  # of 30 every fifth is one of the film
     assert (fast['gpu_mean_ms'], best['gpu_mean_ms']) == (10, 20)
     for item in fast, best:

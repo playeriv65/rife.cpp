@@ -5,6 +5,7 @@
 #include <regex>
 
 #include "../src/core/model.h"
+#include "../src/core/quality.h"
 #include "action.h"
 #include "benchmark.h"
 #include "interpolate.h"
@@ -17,9 +18,6 @@ namespace fs = std::filesystem;
 namespace {
 
 // ------------------------------------------------------------------------------------------------------------ lists
-
-// The speeds of a model for one size of video, fastest first. Where there are fewer of them than names, the best ones keep theirs
-const std::vector<std::string> kQualities = {"fastest", "fast", "balanced", "high", "best"};
 
 Json list_models(const Arguments&, const Run&) {
   std::vector<std::pair<std::string, Model>> found;
@@ -38,8 +36,9 @@ Json list_models(const Arguments&, const Run&) {
             [](const auto& a, const auto& b) { return std::pair(a.second.unfinished, a.first) < std::pair(b.second.unfinished, b.first); });
   Json::Array items;
   for (const auto& [name, m] : found) {
-    const size_t levels = m.levels_for(1920, 1080, false).size();
-    const auto first = levels > 1 ? kQualities.end() - static_cast<ptrdiff_t>(std::min(levels, kQualities.size())) : kQualities.end();
+    const auto levels = static_cast<int>(m.levels_for(1920, 1080, false).size());
+    Json::Array qualities;
+    for (int l = std::max(0, levels - 1 - kBest); levels > 1 && l < levels; ++l) qualities.emplace_back(quality_of(l, levels));
     items.push_back(Json()
                         .add("id", name)
                         .add("name", m.name)
@@ -47,7 +46,7 @@ Json list_models(const Arguments&, const Run&) {
                         .add("license", m.license)
                         .add("date", m.date)
                         .add("unfinished", m.unfinished)
-                        .add("quality", Json::Array(first, kQualities.end())));
+                        .add("quality", qualities));
   }
   return Json().add("items", items).add("unreadable", unreadable);
 }
@@ -57,7 +56,12 @@ Json list_devices(const Arguments&, const Run&) {
   if (n < 0) throw Error("no_device", rife_error(), kNotRun);
   Json::Array items;
   for (int i = 0; i < n; ++i)
-    items.push_back(Json().add("id", std::to_string(i)).add("name", rife_gpu_name(i)).add("uuid", rife_gpu_id(i)).add("kernels", rife_gpu_kernels(i)));
+    items.push_back(Json()
+                        .add("id", std::to_string(i))
+                        .add("name", rife_gpu_name(i))
+                        .add("uuid", rife_gpu_id(i))
+                        .add("driver", rife_gpu_driver(i))
+                        .add("kernels", rife_gpu_kernels(i)));
   return Json().add("items", items);
 }
 
@@ -151,10 +155,7 @@ Json probe_video(const Arguments& a, const Run&) {
 
 // ------------------------------------------------------------------------------------------------------------ new frames
 
-Computing computing_of(const Arguments& a) {
-  const auto below_best = static_cast<int>(kQualities.end() - std::find(kQualities.begin(), kQualities.end(), a.text("quality"))) - 1;
-  return {model_of(a), gpu_of(a), below_best};
-}
+Computing computing_of(const Arguments& a) { return {model_of(a), gpu_of(a), a.text("quality")}; }
 
 Job job_of(const Arguments& a) {
   Job job;
@@ -369,9 +370,14 @@ Json video_frames(const Arguments& a, const Run& run) {
 const Parameter kInput{"input", Parameter::kString, "video file", {}, true, {}, {}, ""};
 const Parameter kOutput{"output", Parameter::kString, "file to write; default: beside the input, with an addition to its name", {}, false, {}, {}, ""};
 const Parameter kModel{"model", Parameter::kString, "network that makes the frames", "4.25.lite-exits", false, {}, {}, "model.list"};
-const Parameter kQuality{
-    "quality", Parameter::kString, "speed or quality; where a model has fewer speeds, the names below them mean its fastest", "best", false, kQualities, {},
-    ""};
+const Parameter kQuality{"quality",
+                         Parameter::kString,
+                         "speed or quality; where a model has fewer speeds, the names below them mean its fastest",
+                         "best",
+                         false,
+                         {std::begin(kQualities), std::end(kQualities)},
+                         {},
+                         ""};
 const Parameter kDevice{"device", Parameter::kString, "GPU", "0", false, {}, {}, "device.list"};
 const Parameter kWebp{"webp_quality", Parameter::kNumber, "of WebP files; 100: without loss", 100, false, {}, {}, "", 0, 100};
 
