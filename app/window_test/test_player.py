@@ -108,6 +108,7 @@ class Panel:
 def panel(request, clips, shot):
     """Plays the first video; ends with everything closed"""
     p = Panel(request.config.getoption('panel'), clips / 'a.mkv')
+    desktop.resize(960, 720)  # the screen of CI is small
     if not eventually(lambda: p.fills() and p['time-pos'], 30):
         shot('not_ready')
         pytest.fail(f'{desktop.inside()} {desktop.picture()} {p.shown()} {p["path"]}')
