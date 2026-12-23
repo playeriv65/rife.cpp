@@ -4,9 +4,7 @@
 // MOVED: flow and mask are those of the middle between the frames, for an output at another time t. With linear motion the point seen at y in the middle is at
 // x = y + (1 - t) F0(y) + t F1(y) at time t. One step finds y for a pixel x; its motion w = F1(y) - F0(y) gives the flows - t w and (1 - t) w. The mask comes from y
 // too, and leans to the closer frame: the error of a flow moves that one's picture less.
-#ifndef WEB  // Slang takes minutes to unroll its loops
 #define CONSTANT_FILTER
-#endif
 #include "common.slang"
 ARGS(OutputArgs, 14);
 #define FLOW_AT 8
@@ -24,7 +22,7 @@ BIND(6) Map b1;
 BIND(7) Map b2;
 
 #include "sampling.slang"
-uint3 blended(Map p, Map q, float2 u, float4 f, float mask) {
+OF_IMAGE uint3 blended(Map p, Map q, float2 u, float4 f, float mask) {
   return uint3(lerp(clamp(sampled(q, u + f.zw), 0.0, 1.0), clamp(sampled(p, u + f.xy), 0.0, 1.0), mask) * a.codes + 0.5);
 }
 
@@ -34,7 +32,12 @@ void main(uint3 id : SV_DispatchThreadID) {
   const int2 c = int2(int(id.x) * PIXELS, a.y0 + int(id.y));
   if (c.x >= a.w || c.y >= a.h) return;
   uint3 word = uint3(0);
-  UNROLL for (int first = 0; first < 4; first += 2) {  // two pixels at once: their samples do not wait for each other
+#ifdef WEB
+  [loop]  // Slang takes minutes to unroll this one too
+#else
+  UNROLL
+#endif
+  for (int first = 0; first < 4; first += 2) {  // two pixels at once: their samples do not wait for each other
     if (first >= PIXELS) break;
     float2 u[2], at[2];  // in the planes, in the frame
     Flow f[2];

@@ -23,7 +23,16 @@ if (!port) {
   const flags = (process.env.RIFE_CHROME_FLAGS ?? software).split(' ').filter(Boolean);
   chrome = spawn(
     process.env.RIFE_CHROME ?? 'google-chrome',
-    ['--headless=new', '--no-sandbox', '--mute-audio', '--no-first-run', `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, ...flags, 'about:blank'],
+    [
+      '--headless=new',
+      '--no-sandbox',
+      '--mute-audio',
+      '--no-first-run',
+      `--user-data-dir=${profile}`,
+      `--remote-debugging-port=${port}`,
+      ...flags,
+      'about:blank',
+    ],
     { stdio: process.env.RIFE_CHROME_LOG ? 'inherit' : 'ignore' },
   );
 }
@@ -42,7 +51,7 @@ if (chrome) {
   const gone = new Promise((done) => chrome.once('exit', done));
   chrome.kill();
   await gone;
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
 }
 server.closeAllConnections();
 server.close();

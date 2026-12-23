@@ -5,9 +5,6 @@
 //   LRELU, RES  3x3, bias, leaky ReLU, residual      LAST  the 16 values of a level pixel in two tiles      FLOW  only flow and mask, one tile
 //   CELL  flow and mask from a plain 3x3 convolution, on the grid of the map
 //   FEATURES  the Encoder's output, 4 channels: 3x3 (taps = 9), or transposed 4x4 stride 2, a tile for each of the four pixels of a cell from its 2 x 2 taps
-#ifdef WEB
-#define CONSTANT_FILTER  // no loops for the driver to unroll: NVIDIA's gets the sums of arrays in nested loops wrong
-#endif
 #include "common.slang"
 ARGS(ConvArgs, 7);
 #define LRELU 0

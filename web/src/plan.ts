@@ -20,7 +20,7 @@ export interface Settings {
   realtime: boolean; // for playback: without the levels that only files use
   networkHeight: number; // rife_options: the network sees at most so many lines; 0: as the levels say
   off: number; // rife_part of include/rife.h
-  fp32: boolean; // the kernels per pixel sum up in fp32
+  nvidia: boolean; // the kernels per pixel sum up in fp32, and tiles of outputs share a group
   busy: number; // groups of 64 lanes that keep the GPU busy
   groupMemory: number;
 }
@@ -39,9 +39,12 @@ export interface Layout {
   slots: number[][]; // images of the planes of every frame that is kept
   output: number;
   motion: number;
+  cells: number;
+  cellBytes: number;
   planes: Plane[];
   levels: Level[];
 }
+export type Change = 'follows' | 'cut' | 'same'; // from a frame to the next one: by motion, another scene, the same picture again
 export type Step = { slot: number; which: number } | { launch: number; args: Uint8Array; groups: [number, number, number] };
 
 interface Exports {
@@ -56,6 +59,12 @@ interface Exports {
   rife_web_prepare(level: number): number;
   rife_web_forget(): void;
   rife_web_interpolate(a: number, b: number, t: number, level: number, fullRange: number, steps: number): number;
+  rife_web_take(id: number, level: number, fullRange: number, steps: number): number;
+  rife_web_seen(id: number, cells: number): void;
+  rife_web_change(a: number, b: number): number;
+  rife_web_choose(ms: number, levels: number): void;
+  rife_web_took(level: number, a: number, b: number, ms: number, now: number): void;
+  rife_web_pick(most: number, best: number, now: number): number;
   rife_web_moved(a: number, b: number, pixels: number): void;
 }
 
@@ -90,8 +99,21 @@ export class Plan {
     new Uint8Array(wasm.memory.buffer, at, model.byteLength).set(new Uint8Array(model));
     const sub = video.rgb ? 0 : 1;
     const values = [
-      video.width, video.height, 8, sub, sub, Number(video.rgb), 0, 0, 0, Number(settings.realtime),
-      settings.networkHeight, settings.off, Number(settings.fp32), settings.busy, settings.groupMemory,
+      video.width,
+      video.height,
+      8,
+      sub,
+      sub,
+      Number(video.rgb),
+      0,
+      0,
+      0,
+      Number(settings.realtime),
+      settings.networkHeight,
+      settings.off,
+      Number(settings.nvidia),
+      settings.busy,
+      settings.groupMemory,
     ];
     const list = wasm.rife_web_memory(4 * values.length);
     ints(list, values.length).set(values);
@@ -104,11 +126,11 @@ export class Plan {
 
   layout(): Layout {
     const from = this.wasm.rife_web_list(this.wasm.rife_web_layout());
-    const v = new Uint32Array(this.wasm.memory.buffer, from, 24 + 3 * new Uint32Array(this.wasm.memory.buffer, from, 1)[0]);
-    const planes = [0, 1, 2].map((i) => ({ width: v[12 + 4 * i], height: v[13 + 4 * i], at: v[14 + 4 * i], words: v[15 + 4 * i] }));
+    const v = new Uint32Array(this.wasm.memory.buffer, from, 26 + 3 * new Uint32Array(this.wasm.memory.buffer, from, 1)[0]);
+    const planes = [0, 1, 2].map((i) => ({ width: v[14 + 4 * i], height: v[15 + 4 * i], at: v[16 + 4 * i], words: v[17 + 4 * i] }));
     const levels: Level[] = [];
-    for (let i = 24; i < v.length; i += 3) levels.push({ height: v[i], width: v[i + 1], block: v[i + 2] });
-    return { slots: [0, 1, 2].map((s) => [...v.slice(1 + 3 * s, 4 + 3 * s)]), output: v[10], motion: v[11], planes, levels };
+    for (let i = 26; i < v.length; i += 3) levels.push({ height: v[i], width: v[i + 1], block: v[i + 2] });
+    return { slots: [0, 1, 2].map((s) => [...v.slice(1 + 3 * s, 4 + 3 * s)]), output: v[10], motion: v[11], cells: v[12], cellBytes: v[13], planes, levels };
   }
 
   prepare(level: number): void {
@@ -121,7 +143,46 @@ export class Plan {
 
   // The arguments of the launches are only there until the next call of the plan
   interpolate(a: number, b: number, t: number, level: number, fullRange: boolean): Step[] {
-    const n = this.wasm.rife_web_interpolate(a, b, t, level, Number(fullRange), this.cell);
+    return this.steps(this.wasm.rife_web_interpolate(a, b, t, level, Number(fullRange), this.cell));
+  }
+  take(id: number, level: number, fullRange: boolean): Step[] {
+    return this.steps(this.wasm.rife_web_take(id, level, Number(fullRange), this.cell));
+  }
+
+  seen(id: number, cells: Float32Array): void {
+    const at = this.copied(cells);
+    this.wasm.rife_web_seen(id, at);
+    this.wasm.rife_web_release(at);
+  }
+  change(a: number, b: number): Change {
+    const kind = this.wasm.rife_web_change(a, b);
+    if (kind < 0) throw this.error();
+    return (['follows', 'cut', 'same'] as const)[kind];
+  }
+
+  choose(ms: number[]): void {
+    const at = this.copied(new Float64Array(ms));
+    this.wasm.rife_web_choose(at, ms.length);
+    this.wasm.rife_web_release(at);
+  }
+  took(level: number, a: number, b: number, ms: number, now: number): void {
+    this.wasm.rife_web_took(level, a, b, ms, now);
+  }
+  pick(most: number, best: number, now: number): number {
+    return this.wasm.rife_web_pick(most, best, now);
+  }
+
+  moved(a: number, b: number, pixels: number): void {
+    this.wasm.rife_web_moved(a, b, pixels);
+  }
+
+  private copied(data: Float32Array | Float64Array): number {
+    const at = this.wasm.rife_web_memory(data.byteLength);
+    new Uint8Array(this.wasm.memory.buffer, at, data.byteLength).set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+    return at;
+  }
+
+  private steps(n: number): Step[] {
     if (n < 0) throw this.error();
     const memory = this.wasm.memory.buffer;
     const v = new Uint32Array(memory, new Uint32Array(memory, this.cell, 1)[0], 6 * n);
@@ -129,10 +190,6 @@ export class Plan {
     for (let i = 0; i < v.length; i += 6)
       steps.push(v[i] ? { launch: v[i], args: new Uint8Array(memory, v[i + 1], v[i + 2]), groups: [v[i + 3], v[i + 4], v[i + 5]] } : { which: v[i + 1], slot: v[i + 2] });
     return steps;
-  }
-
-  moved(a: number, b: number, pixels: number): void {
-    this.wasm.rife_web_moved(a, b, pixels);
   }
 
   private error(): Error {

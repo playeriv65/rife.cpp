@@ -6,7 +6,7 @@
 #define BSPLINE 3              // from four bilinear samples of the coefficients (coefficients.slang)
 
 // The two middle taps of a Catmull-Rom filter, and both pairs of a B-spline, have weights of one sign: they are one bilinear sample between them
-float3 sampled(Map t, float2 u) {
+OF_IMAGE float3 sampled(Map t, float2 u) {
   if (FILTER == BILINEAR) return bilinear(t, u).xyz * a.gain;
 #if !defined(EXACT) && !defined(WEB)
   if (FILTER == CATMULL_ROM_SAMPLER) return t.SampleLevel(u * a.inv, 0).xyz * a.gain;

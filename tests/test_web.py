@@ -13,9 +13,12 @@ from reference import ALL_PARTS, Reference
 from test_engine import LUMA_ONLY, pictures, psnr, untrained
 
 WEB = ROOT / 'web'
-pytestmark = pytest.mark.skipif(
-    not (os.environ.get('RIFE_CHROME') and (WEB / 'dist/rife.js').exists()), reason='needs RIFE_CHROME and web/dist'
-)
+pytestmark = [
+    pytest.mark.engine,
+    pytest.mark.skipif(
+        not (os.environ.get('RIFE_CHROME') and (WEB / 'dist/rife.js').exists()), reason='needs RIFE_CHROME and web/dist'
+    ),
+]
 
 
 def browser(function, folder, *arguments):

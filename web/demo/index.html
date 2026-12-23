@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RIFE in the browser</title>
+    <link rel="stylesheet" href="demo.css" />
+    <script type="module" src="demo.js"></script>
+  </head>
+  <body>
+    <header>
+      <label class="button">Video<input id="file" type="file" accept="video/*" hidden /></label>
+      <label class="button">Model<input id="model" type="file" accept=".gguf" hidden /></label>
+      <fieldset>
+        <label><input type="radio" name="view" value="over" checked />New frames</label>
+        <label><input type="radio" name="view" value="beside" />Side by side</label>
+        <label><input type="radio" name="view" value="off" />Original</label>
+      </fieldset>
+      <output id="status"></output>
+    </header>
+    <main id="stage" data-view="over">
+      <video id="video" controls loop playsinline></video>
+      <canvas id="canvas"></canvas>
+    </main>
+  </body>
+</html>

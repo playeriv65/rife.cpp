@@ -1,0 +1,134 @@
+// Frames of a <video> into the planes of the network, and planes onto a canvas. Planes are Y, U, V of BT.709 in full range, colour in the middle of 2 x 2 pixels.
+import type { Rife } from './rife.js';
+
+const VERTEX = /* wgsl */ `
+@vertex fn whole(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {
+  return vec4f(vec2f(f32(i & 1u), f32(i >> 1u)) * 4.0 - 1.0, 0.0, 1.0);
+}`;
+const PLANES = /* wgsl */ `${VERTEX}
+@group(0) @binding(0) var video : texture_external;
+@group(0) @binding(1) var linear : sampler;
+@group(0) @binding(2) var<uniform> size : vec4f;  // of the frame
+fn yuv(at : vec2f) -> vec3f {
+  let c = textureSampleBaseClampToEdge(video, linear, at / size.xy).rgb;
+  let y = dot(c, vec3f(0.2126, 0.7152, 0.0722));
+  return vec3f(y, (c.b - y) / 1.8556 + 128.0 / 255.0, (c.r - y) / 1.5748 + 128.0 / 255.0);
+}
+@fragment fn luma(@builtin(position) p : vec4f) -> @location(0) f32 { return yuv(p.xy).x; }
+struct Colour { @location(0) u : f32, @location(1) v : f32 }
+@fragment fn colour(@builtin(position) p : vec4f) -> Colour {
+  let c = yuv(p.xy * 2.0);
+  return Colour(c.y, c.z);
+}`;
+const SHOW = /* wgsl */ `${VERTEX}
+struct Plane { width : u32, height : u32, at : u32, words : u32 }
+@group(0) @binding(0) var<uniform> planes : array<Plane, 3>;
+fn rgb(y : f32, uv : vec2f) -> vec4f {
+  let c = uv - 128.0 / 255.0;
+  let r = y + 1.5748 * c.y;
+  let b = y + 1.8556 * c.x;
+  return vec4f(r, (y - 0.2126 * r - 0.0722 * b) / 0.7152, b, 1.0);
+}
+@group(0) @binding(1) var<storage, read> made : array<u32>;
+fn code(i : u32, p : vec2i) -> f32 {
+  let q = vec2u(clamp(p, vec2i(0), vec2i(i32(planes[i].width), i32(planes[i].height)) - 1));
+  return f32((made[planes[i].at + q.y * planes[i].words + q.x / 4u] >> (q.x % 4u * 8u)) & 255u) / 255.0;
+}
+@fragment fn new_frame(@builtin(position) p : vec4f) -> @location(0) vec4f {
+  let at = p.xy * 0.5 - 0.5;
+  let c = vec2i(floor(at));
+  let f = at - floor(at);
+  var uv = vec2f(0.0);
+  for (var i = 0; i < 4; i++) {
+    let o = vec2i(i & 1, i >> 1u);
+    let w = mix(1.0 - f, f, vec2f(o));
+    uv += w.x * w.y * vec2f(code(1u, c + o), code(2u, c + o));
+  }
+  return rgb(code(0u, vec2i(p.xy)), uv);
+}
+@group(0) @binding(2) var linear : sampler;
+@group(0) @binding(3) var y_plane : texture_2d<f32>;
+@group(0) @binding(4) var u_plane : texture_2d<f32>;
+@group(0) @binding(5) var v_plane : texture_2d<f32>;
+@fragment fn frame(@builtin(position) p : vec4f) -> @location(0) vec4f {
+  let at = p.xy / vec2f(textureDimensions(y_plane));
+  return rgb(textureLoad(y_plane, vec2i(p.xy), 0).x, vec2f(textureSampleLevel(u_plane, linear, at, 0.0).x, textureSampleLevel(v_plane, linear, at, 0.0).x));
+}`;
+
+const OVER = { loadOp: 'clear', storeOp: 'store' } as const;
+
+export class Screen {
+  private readonly linear: GPUSampler;
+  private readonly size: GPUBuffer;
+  private readonly context: GPUCanvasContext;
+  private readonly luma: GPURenderPipeline;
+  private readonly colour: GPURenderPipeline;
+  private readonly made: GPURenderPipeline;
+  private readonly given: GPURenderPipeline;
+  private readonly fromOutput: GPUBindGroup;
+
+  constructor(
+    private readonly rife: Rife,
+    canvas: HTMLCanvasElement | OffscreenCanvas,
+  ) {
+    const { device, planes } = rife;
+    [canvas.width, canvas.height] = [planes[0].width, planes[0].height];
+    this.context = canvas.getContext('webgpu') as GPUCanvasContext;
+    const format = navigator.gpu.getPreferredCanvasFormat();
+    this.context.configure({ device, format, alphaMode: 'opaque' });
+    this.linear = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    const uniform = (values: number[], T: typeof Float32Array | typeof Uint32Array) => {
+      const buffer = device.createBuffer({ size: 4 * values.length, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(buffer, 0, new T(values));
+      return buffer;
+    };
+    this.size = uniform([planes[0].width, planes[0].height, 0, 0], Float32Array);
+    const layout = uniform(
+      planes.flatMap((p) => [p.width, p.height, p.at, p.words]),
+      Uint32Array,
+    );
+    const pipeline = (code: string, entryPoint: string, formats: GPUTextureFormat[]) => {
+      const module = device.createShaderModule({ code });
+      return device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, entryPoint, targets: formats.map((f) => ({ format: f })) } });
+    };
+    this.luma = pipeline(PLANES, 'luma', ['r8unorm']);
+    this.colour = pipeline(PLANES, 'colour', ['r8unorm', 'r8unorm']);
+    this.made = pipeline(SHOW, 'new_frame', [format]);
+    this.given = pipeline(SHOW, 'frame', [format]);
+    const entries = [layout, rife.output].map((buffer, binding) => ({ binding, resource: { buffer } }));
+    this.fromOutput = device.createBindGroup({ layout: this.made.getBindGroupLayout(0), entries });
+  }
+
+  // A Source for Rife.take. The video's frame is read when the commands run, so it may be closed after they are submitted
+  read(encoder: GPUCommandEncoder, frame: VideoFrame | HTMLVideoElement, planes: GPUTexture[]): void {
+    const { device } = this.rife;
+    const video = device.importExternalTexture({ source: frame });
+    const draw = (pipeline: GPURenderPipeline, targets: GPUTexture[]) => {
+      const entries = [video, this.linear, { buffer: this.size }].map((resource, binding) => ({ binding, resource }));
+      this.draw(encoder, pipeline, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries }), targets);
+    };
+    draw(this.luma, planes.slice(0, 1));
+    draw(this.colour, planes.slice(1));
+  }
+
+  // What the last call of `interpolate` has made
+  showOutput(encoder: GPUCommandEncoder): void {
+    this.draw(encoder, this.made, this.fromOutput, [this.context.getCurrentTexture()]);
+  }
+  // A frame that the network still holds
+  showFrame(planes: GPUTexture[]): void {
+    const { device } = this.rife;
+    const encoder = device.createCommandEncoder();
+    const entries = [this.linear, ...planes.map((p) => p.createView())].map((resource, i) => ({ binding: 2 + i, resource }));
+    this.draw(encoder, this.given, device.createBindGroup({ layout: this.given.getBindGroupLayout(0), entries }), [this.context.getCurrentTexture()]);
+    device.queue.submit([encoder.finish()]);
+  }
+
+  private draw(encoder: GPUCommandEncoder, pipeline: GPURenderPipeline, group: GPUBindGroup, targets: GPUTexture[]): void {
+    const pass = encoder.beginRenderPass({ colorAttachments: targets.map((t) => ({ view: t.createView(), ...OVER })) });
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, group);
+    pass.draw(3);
+    pass.end();
+  }
+}

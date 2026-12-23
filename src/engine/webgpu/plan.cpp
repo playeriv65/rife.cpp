@@ -1,7 +1,8 @@
-// The network for WebGPU, as data. ../vulkan/network.cpp decides which buffers, images and launches there are; here the class Vulkan that it talks to has another
-// body, which only passes them on to a host outside of WebAssembly (web/src/engine.ts). That one makes the WebGPU objects and records the launches of a call,
-// whose list `rife_web_interpolate` returns. Nothing in here waits for a GPU.
+// The network for WebGPU, as data. ../vulkan/network.cpp decides which buffers, images and launches there are; here the class Vulkan that it talks to has
+// another body, which only passes them on to a host outside of WebAssembly (web/src/engine.ts). That one makes the WebGPU objects and records the launches of a
+// call, whose list `rife_web_interpolate` returns. Nothing in here waits for a GPU.
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <deque>
@@ -9,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "../../core/choice.h"
+#include "../../core/compare.h"
 #include "../../core/failure.h"
 #include "../vulkan/network.h"
 
@@ -16,8 +19,8 @@
 #define EXPORT(name) extern "C" __attribute__((export_name(#name)))
 
 HOST(buffer)(uint32_t id, uint32_t bytes);
-// memory, at: how a launch names the image when it writes it: as a buffer with this number, from this byte on. No such buffer is made, the kernels for WebGPU write
-// images; memory 0: only the image itself is named
+// memory, at: how a launch names the image when it writes it: as a buffer with this number, from this byte on. No such buffer is made, the kernels for WebGPU
+// write images; memory 0: only the image itself is named
 HOST(image)(uint32_t id, int w, int h, int format, uint32_t memory, uint32_t at);
 HOST(write)(uint32_t buffer, const void* data, uint32_t bytes);
 struct Binding {
@@ -40,7 +43,7 @@ uint32_t made = 0;  // objects so far: their numbers begin with 1
 }  // namespace
 
 Vulkan::Vulkan(int, const std::string&, bool) {
-  d.plain = true, d.M = d.N = 16, d.lanes = 32;  // as Vulkan does for a GPU without matrix units
+  d.plain = d.in_order = true, d.M = d.N = 16, d.lanes = 32;  // as Vulkan does for a GPU without matrix units
 }
 Vulkan::~Vulkan() = default;
 
@@ -89,7 +92,8 @@ Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::
     const bool image = x.type == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER || x.type == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
     b.push_back({static_cast<uint32_t>(x.type), image ? number(x.image.imageView) : number(x.buffer.buffer), static_cast<uint32_t>(x.buffer.offset)});
   }
-  host_launch(++made, kernel.name.c_str(), kernel.constants.data(), static_cast<int>(kernel.constants.size()), b.data(), static_cast<int>(b.size()), role.c_str());
+  host_launch(++made, kernel.name.c_str(), kernel.constants.data(), static_cast<int>(kernel.constants.size()), b.data(), static_cast<int>(b.size()),
+              role.c_str());
   Launch l{kernel, role, VK_NULL_HANDLE, VK_NULL_HANDLE, handle<VkDescriptorSet>(made), args, {gx, gy, gz}};
   return l;
 }
@@ -109,7 +113,7 @@ constexpr uint64_t kNone = ~uint64_t{0};
 
 // One step of a call for the host: a frame of the caller goes into the planes of a slot, or a launch
 struct Step {
-  uint32_t launch;    // 0: a frame
+  uint32_t launch;                  // 0: a frame
   uint32_t args, bytes, groups[3];  // of a frame: `args` is which of the two, `bytes` its slot
 };
 
@@ -129,7 +133,7 @@ class Player {
   void forget() {
     std::fill(std::begin(held_), std::end(held_), kNone);
     for (const auto& n : networks_) std::fill(std::begin(n->encoded), std::end(n->encoded), kNone);
-    run_ = {}, intervals_.clear();
+    run_ = {}, intervals_.clear(), cells_.clear();
   }
 
   // Every kernel that a level may need is known to the host after this
@@ -139,6 +143,7 @@ class Player {
       bool alone;
     } kinds[] = {{0.25f, false}, {0.25f, true}, {0.5f, false}};
     uint64_t id = 0;
+    for (int i = 0; i < Frames::kSlots; ++i) take(--id, level, true);
     for (const auto& kind : kinds) {
       intervals_ = {{id, id + 1, kind.alone}};
       interpolate(id, id + 1, kind.t, level, true);
@@ -147,31 +152,50 @@ class Player {
     forget();
   }
 
+  // A frame that has just arrived: what can be computed of it alone, for the next call of `interpolate`, and its cells (../../core/compare.h)
+  const std::vector<Step>& take(uint64_t id, int level, bool full_range) {
+    steps_.clear(), launches_.clear();
+    ++calls_;
+    Sized& sized = *speeds[level].sized;
+    const int slot = place(id, -1, 0);
+    encode(sized, slot, id, full_range);
+    add(frames.shrink(slot, 0));
+    return finished();
+  }
+
+  void seen(uint64_t id, const float* cells) {
+    const int size = Cells::size(frames.video), h = frames.video.height / size, w = frames.video.width / size;
+    if (cells_.size() == 4) cells_.pop_front();
+    cells_.push_back({id, {h, w, std::vector<float>(cells, cells + static_cast<size_t>(h) * w)}});
+  }
+  rife_change change(uint64_t a, uint64_t b) const {
+    const Cells* found[2] = {};
+    for (const auto& [id, cells] : cells_)
+      for (const int i : {0, 1})
+        if (id == (i ? b : a)) found[i] = &cells;
+    if (!found[0] || !found[1]) throw Failure(RIFE_BAD_ARGUMENT, "only frames that have just been taken can be compared");
+    return compare(*found[0], *found[1]);
+  }
+
   // As State::compute of ../vulkan/engine.cpp
   const std::vector<Step>& interpolate(uint64_t a, uint64_t b, float t, int level, bool full_range) {
     steps_.clear(), launches_.clear();
     const Speed& speed = speeds[level];
-    if (!speed.sized->network) speed.sized->network = std::make_unique<Network>(vk, weights, frames, speed.sized->size, off_);
-    Network& network = *speed.sized->network;
     ++calls_;
     const uint64_t pair[] = {a, b};
     int slots[] = {-1, -1};
     const int first = std::find(std::begin(held_), std::end(held_), b) != std::end(held_) ? 1 : 0;
     for (const int i : {first, 1 - first}) {
-      const int slot = slots[i] = place(pair[i], slots[1 - i], i);
-      if (speed.sized->encoded[slot] == pair[i]) continue;
-      add(network.encode(slot, full_range));
-      speed.sized->encoded[slot] = pair[i];
+      slots[i] = place(pair[i], slots[1 - i], i);
+      encode(*speed.sized, slots[i], pair[i], full_range);
     }
+    Network& network = *speed.sized->network;
     const float ran_at = interval(a, b, t).alone ? t : Network::kMiddle;
     const Run wanted = {speed.sized, speed.block, a, b, ran_at};
     if (!(wanted == run_)) add(network.flow_at(slots[0], slots[1], ran_at, speed.block));
     run_ = wanted;
     add(network.output(slots[0], slots[1], t, ran_at, speed.block, 1));
-    size_t n = 0;
-    for (Step& s : steps_)
-      if (s.launch) s.args = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(launches_[n++].args.data()));
-    return steps_;
+    return finished();
   }
 
   // The mean length of the motion that the last run between two frames has measured (motion.slang), in pixels of the frame
@@ -212,8 +236,21 @@ class Player {
   };
 
   static Vulkan& set(Vulkan& vk, const Device& d) {
-    vk.d.fp32 = d.fp32, vk.d.busy = d.busy, vk.d.group_memory = d.group_memory;
+    vk.d.fp32 = d.fp32, vk.d.addresses = d.addresses, vk.d.busy = d.busy, vk.d.group_memory = d.group_memory;
     return vk;
+  }
+
+  void encode(Sized& sized, int slot, uint64_t id, bool full_range) {
+    if (!sized.network) sized.network = std::make_unique<Network>(vk, weights, frames, sized.size, off_);
+    if (sized.encoded[slot] == id) return;
+    add(sized.network->encode(slot, full_range));
+    sized.encoded[slot] = id;
+  }
+  const std::vector<Step>& finished() {  // the arguments stay where they are from now on
+    size_t n = 0;
+    for (Step& s : steps_)
+      if (s.launch) s.args = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(launches_[n++].args.data()));
+    return steps_;
   }
 
   void add(const Program& p) {
@@ -260,11 +297,13 @@ class Player {
   uint64_t held_[Frames::kSlots], used_[Frames::kSlots] = {}, calls_ = 0;
   Run run_;
   std::deque<Interval> intervals_;
+  std::deque<std::pair<uint64_t, Cells>> cells_;
   std::vector<Step> steps_;
   std::vector<Launch> launches_;
 };
 
 std::unique_ptr<Player> player;
+std::unique_ptr<LevelChoice> choice;
 std::string failure;
 
 template <class F>
@@ -288,7 +327,7 @@ EXPORT(rife_web_release) void rife_web_release(char* memory) { delete[] memory; 
 struct Settings {
   rife_video video;
   int realtime, network_height, off;  // rife_options
-  int fp32;           // Device
+  int nvidia;                         // Device: fp32, addresses
   int busy, group_memory;
 };
 EXPORT(rife_web_open) int rife_web_open(const char* model, uint32_t bytes, const int* values) {
@@ -297,19 +336,22 @@ EXPORT(rife_web_open) int rife_web_open(const char* model, uint32_t bytes, const
     static_assert(sizeof(Settings) == 15 * sizeof(int));
     std::memcpy(&s, values, sizeof(s));
     Device d;
-    d.fp32 = s.fp32, d.busy = s.busy, d.group_memory = s.group_memory;
+    d.fp32 = d.addresses = s.nvidia, d.busy = s.busy, d.group_memory = s.group_memory;
     player = std::make_unique<Player>(Model(std::vector<char>(model, model + bytes), "given"), s.video, d, s.realtime, s.network_height, s.off);
   });
 }
 
-// Numbers for the host: the images of the planes per slot, the buffers of the output and of the motion, per plane of the output its first word and words per row, and
-// per level the picture's lines and columns and the last block
+// Numbers for the host: the images of the planes per slot, the buffers of the output, of the motion and of the cells with the
+// bytes of a frame's cells, per plane of the output its first word and words per
+// row, and per level the picture's lines and columns and the last block
 EXPORT(rife_web_layout) const std::vector<uint32_t>* rife_web_layout() {
   static std::vector<uint32_t> v;
+  player->frames.shrink(0, 0);  // makes the buffer of the cells
   v = {static_cast<uint32_t>(player->speeds.size())};
   for (const auto& s : player->frames.slot)
     for (const Img& i : s.plane) v.push_back(number(i.i));
-  v.insert(v.end(), {number(player->frames.output.b), number(player->frames.motion.b)});
+  v.insert(v.end(), {number(player->frames.output.b), number(player->frames.motion.b), number(player->frames.cells.b),
+                     static_cast<uint32_t>(player->frames.cells.size / 2)});
   for (const auto& p : player->frames.plane)
     for (const int n : {p.size.w, p.size.h, p.at, p.row_words}) v.push_back(n);
   for (const auto& s : player->speeds)
@@ -323,13 +365,38 @@ EXPORT(rife_web_prepare) int rife_web_prepare(int level) {
 EXPORT(rife_web_forget) void rife_web_forget() { player->forget(); }
 
 // The steps of a call, `count` of them (Step); negative: failed. They stay until the next call
-EXPORT(rife_web_interpolate) int rife_web_interpolate(uint32_t a, uint32_t b, float t, int level, int full_range, const Step** steps) {
+template <class F>
+int steps_of(const Step** steps, F f) {
   int count = -1;
-  if (failed([&] {
-    const std::vector<Step>& all = player->interpolate(a, b, t, level, full_range);
+  failed([&] {
+    const std::vector<Step>& all = f();
     *steps = all.data(), count = static_cast<int>(all.size());
-      }))
-    return -1;
+  });
   return count;
 }
+EXPORT(rife_web_interpolate) int rife_web_interpolate(uint32_t a, uint32_t b, float t, int level, int full_range, const Step** steps) {
+  return steps_of(steps, [&]() -> auto& { return player->interpolate(a, b, t, level, full_range); });
+}
 EXPORT(rife_web_moved) void rife_web_moved(uint32_t a, uint32_t b, double pixels) { player->moved(a, b, pixels); }
+
+EXPORT(rife_web_take) int rife_web_take(uint32_t id, int level, int full_range, const Step** steps) {
+  return steps_of(steps, [&]() -> auto& { return player->take(id, level, full_range); });
+}
+EXPORT(rife_web_seen) void rife_web_seen(uint32_t id, const float* cells) { player->seen(id, cells); }
+// 0: b follows a, 1: it is another scene, 2: the same picture again; -1: failed
+EXPORT(rife_web_change) int rife_web_change(uint32_t a, uint32_t b) {
+  int kind = -1;
+  failed([&] {
+    const rife_change c = player->change(a, b);
+    kind = c.cut > kCut ? 1 : c.brightest < kSame ? 2 : 0;
+  });
+  return kind;
+}
+
+// The choice of the level while a video plays, ../../core/choice.h. ms: of one new frame per level when nothing else runs; now: ms of any clock
+EXPORT(rife_web_choose) void rife_web_choose(const double* ms, int levels) { choice = std::make_unique<LevelChoice>(std::vector<double>(ms, ms + levels)); }
+LevelChoice::Time at(double now) {
+  return LevelChoice::Time(std::chrono::duration_cast<LevelChoice::Time::duration>(std::chrono::duration<double, std::milli>(now)));
+}
+EXPORT(rife_web_took) void rife_web_took(int level, uint32_t a, uint32_t b, double ms, double now) { choice->add(level, a, b, ms, at(now)); }
+EXPORT(rife_web_pick) int rife_web_pick(double most, int best, double now) { return choice->pick(most, best, at(now)); }

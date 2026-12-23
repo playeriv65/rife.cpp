@@ -89,10 +89,11 @@ def test_includes_point_inwards():
 
 
 def test_only_the_vulkan_engine_speaks_vulkan():
+    """And src/engine/webgpu, which has another body for its class Vulkan"""
     outside = [
         p
         for p in CODE
-        if 'src/engine/vulkan' not in p.as_posix()
+        if not re.search('src/engine/(vulkan|webgpu)', p.as_posix())
         and re.search(r'\bVk[A-Z]|\bvk[A-Z]\w+\(', p.read_text(encoding='utf-8'))
     ]
     assert not outside

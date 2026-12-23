@@ -1,5 +1,5 @@
-"""The kernels as WGSL for WebGPU and as Metal source, by the compiler that makes the SPIR-V. There is no engine for either yet; this keeps the way open and says which
-kernels do not go."""
+"""The kernels as WGSL for WebGPU and as Metal source, by the compiler that makes the SPIR-V. web/ runs those
+that go on WebGPU (test_web.py); there is no engine for Metal yet, this keeps the way open."""
 
 import os
 import re

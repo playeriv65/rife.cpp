@@ -1,5 +1,5 @@
 #!/bin/bash
-# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target] | test | engine | windows | playback | lint | panel
+# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target] | test | engine | windows | playback | lint | panel | web
 # RIFE_JOBS: processes at a time. RIFE_BUILD: the build folder, which the tests read too. The caller brings the tools, as the workflows do.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -35,9 +35,9 @@ case ${1:?part} in
     uv run ruff check . && uv run ruff format --check .
     uvx clang-format==20.1.8 --dry-run --Werror $(git ls-files '*.c' '*.cpp' '*.h')
     configure
-    # these need the SDKs of Android and of a Snapdragon's DSP
+    # these need the SDKs of Android and of a Snapdragon's DSP, and Emscripten
     git ls-files 'src/*.cpp' 'cli/*.cpp' 'vapoursynth/*.cpp' 'tests/*.cpp' 'bench/*.cpp' |
-      grep -vE 'bench/app/|hexagon/(hexagon|network).cpp|vulkan/android.cpp|bench/screen/|bench/buffers.cpp' | xargs -P "$jobs" -n 2 clang-tidy -p "$build" --quiet
+      grep -vE 'bench/app/|hexagon/(hexagon|network).cpp|vulkan/android.cpp|bench/screen/|bench/buffers.cpp|engine/webgpu/' | xargs -P "$jobs" -n 2 clang-tidy -p "$build" --quiet
     ;;
   panel) # Linux: needs Flutter, GTK 3 and xvfb
     cd app
@@ -47,6 +47,12 @@ case ${1:?part} in
     flutter test
     xvfb-run -a flutter test integration_test -d linux
     flutter build linux --release
+    ;;
+  web) # needs Node 22 and what web/README.md names; the tests of the network are part of `engine`
+    cd web
+    npm ci
+    npx prettier --check .
+    npm run build
     ;;
   *)
     echo "ci.sh: no part $1" >&2

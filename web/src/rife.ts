@@ -1,8 +1,8 @@
 // RIFE frame interpolation on WebGPU. One object is the network on one device for one size of video.
 import { kernels } from './kernels.js';
-import { Plan, type Binding, type Layout, type Level, type Settings, type Step, type Video } from './plan.js';
+import { Plan, type Binding, type Change, type Layout, type Level, type Settings, type Step, type Video } from './plan.js';
 
-export type { Level, Plane, Video } from './plan.js';
+export type { Change, Level, Plane, Video } from './plan.js';
 
 // How a frame gets into the planes of the network, textures of the format r8unorm: commands for `encoder`, or writes to the queue
 export type Source = (encoder: GPUCommandEncoder, planes: GPUTexture[]) => void;
@@ -18,9 +18,11 @@ export interface Options {
   networkHeight?: number;
   off?: number;
   busy?: number;
+  fullRange?: boolean; // of the planes: black is 0 and white 255, not 16 and 235
 }
 
-const enum Kind { // VkDescriptorType
+const enum Kind {
+  // VkDescriptorType
   Sampled = 1,
   StorageImage = 3,
 }
@@ -52,9 +54,12 @@ export function texels(code: string, wide: boolean): string {
 // What the network asks a device for. Without 16-bit arithmetic it computes in fp32, without images of one and two fp16 that kernels can write they have fp32
 export function needs(adapter: GPUAdapter): GPUDeviceDescriptor {
   if (!adapter.features.has('texture-formats-tier1') && !adapter.features.has('float32-filterable'))
-    throw new Error('this browser can neither write images of one 16-bit value on this GPU (texture-formats-tier1) nor filter those of 32 bits (float32-filterable)');
+    throw new Error(
+      'this browser can neither write images of one 16-bit value on this GPU (texture-formats-tier1) nor filter those of 32 bits (float32-filterable)',
+    );
   const wanted: GPUFeatureName[] = ['shader-f16', 'texture-formats-tier1', 'float32-filterable', 'timestamp-query'];
-  const { maxComputeInvocationsPerWorkgroup, maxComputeWorkgroupSizeX, maxComputeWorkgroupStorageSize, maxStorageBufferBindingSize, maxBufferSize } = adapter.limits;
+  const { maxComputeInvocationsPerWorkgroup, maxComputeWorkgroupSizeX, maxComputeWorkgroupStorageSize, maxStorageBufferBindingSize, maxBufferSize } =
+    adapter.limits;
   return {
     requiredFeatures: wanted.filter((f) => adapter.features.has(f)),
     requiredLimits: {
@@ -77,6 +82,8 @@ export class Rife {
   private readonly nothing: GPUTexture;
   private readonly half: boolean;
   private readonly wide: boolean; // r32float for r16float
+  private fullRange = false;
+  private readonly held: number[] = []; // frames, by slot
   private args: Uint8Array<ArrayBuffer>;
   private argsBuffer: GPUBuffer;
   private readonly jobs: Job[] = []; // that no call uses
@@ -95,11 +102,12 @@ export class Rife {
 
   static async open(device: GPUDevice, options: Options): Promise<Rife> {
     const rife = new Rife(device);
+    rife.fullRange = options.fullRange ?? false;
     const settings: Settings = {
       realtime: options.realtime ?? true,
       networkHeight: options.networkHeight ?? 0,
       off: options.off ?? 0,
-      fp32: device.adapterInfo?.vendor === 'nvidia',
+      nvidia: device.adapterInfo?.vendor === 'nvidia',
       busy: options.busy ?? 140,
       groupMemory: (rife.half ? 1 : 0.5) * Math.min(device.limits.maxComputeWorkgroupStorageSize, 64 * device.limits.maxComputeInvocationsPerWorkgroup),
     };
@@ -131,27 +139,78 @@ export class Rife {
     return this.buffers.get(this.layout.output)!;
   }
 
+  // A frame that has just arrived: copied and encoded at once, for the calls of `interpolate` that follow. Returns, when the GPU is done, the milliseconds that it took;
+  // from then on `change` knows the frame
+  async take(frame: Frame, level: number): Promise<number> {
+    const encoder = this.device.createCommandEncoder();
+    const job = this.job();
+    this.record(encoder, this.plan.take(frame.id, level, this.fullRange), [frame], job);
+    const { cells, cellBytes } = this.layout;
+    const { ms, data } = await this.submit(encoder, job, this.buffers.get(cells)!, cellBytes);
+    this.plan.seen(frame.id, data);
+    return ms;
+  }
+
+  change(a: number, b: number): Change {
+    return this.plan.change(a, b);
+  }
+
   // Records what makes the frame at time t between a (0) and b (1) into `output`, and submits it. `record` adds what is to be done with the frame. Returns, when the GPU
   // is done, the milliseconds that it took from the first launch to the last one, 0 where the browser does not tell. With `timings` every launch is timed on its own,
   // and all of them together take longer
   async interpolate(a: Frame, b: Frame, t: number, level: number, record?: (encoder: GPUCommandEncoder) => void, timings?: Timing[]): Promise<number> {
-    const steps = this.plan.interpolate(a.id, b.id, t, level, false);
+    const steps = this.plan.interpolate(a.id, b.id, t, level, this.fullRange);
     const encoder = this.device.createCommandEncoder();
-    const job = this.jobs.pop() ?? new Job(this.device);
+    const job = this.job();
     const stamps = timings && new Stamps(this.device, steps.length);
     this.record(encoder, steps, [a, b], stamps ?? job);
     record?.(encoder);
     stamps?.end(encoder);
-    job.end(encoder, this.buffers.get(this.layout.motion)!);
-    this.device.queue.submit([encoder.finish()]);
-    const { ms, motion } = await job.read();
-    this.jobs.push(job);
-    this.plan.moved(a.id, b.id, motion);
+    const { ms, data } = await this.submit(encoder, job, this.buffers.get(this.layout.motion)!);
+    this.plan.moved(a.id, b.id, data.reduce((x, y) => x + y, 0) / data.length);
     if (stamps) timings.push(...(await stamps.read()));
     return ms;
   }
 
+  // Which level the next frame takes: the best one up to `best` that has kept to `most` milliseconds per new frame. It needs to know what a frame takes alone (`measure`)
+  // and what those that were shown took
+  pick(most: number, best = this.levels.length - 1): number {
+    return this.plan.pick(most, best, performance.now());
+  }
+  took(level: number, a: number, b: number, ms: number): void {
+    this.plan.took(level, a, b, ms, performance.now());
+  }
+  // Makes the levels ready and times each alone, with grey pictures. ms per new frame
+  async measure(): Promise<number[]> {
+    const grey: Source = () => {};
+    const alone: number[] = [];
+    let id = 0;
+    for (let level = 0; level < this.levels.length; ++level) {
+      await this.prepare(level);
+      let least = Infinity;
+      for (let i = 0; i < 6; ++i, id += 2) {
+        const start = performance.now();
+        const ms = await this.interpolate({ id, source: grey }, { id: id + 1, source: grey }, 0.5, level);
+        if (i > 1) least = Math.min(least, ms || performance.now() - start);
+      }
+      alone.push(least);
+    }
+    this.forget();
+    this.plan.choose(alone);
+    return alone;
+  }
+
+  // The planes of a frame that one of the last calls was given; of three frames at most
+  planesOf(id: number): GPUTexture[] | undefined {
+    const slot = this.held.indexOf(id);
+    return slot < 0 ? undefined : this.slot(slot);
+  }
+  private slot(s: number): GPUTexture[] {
+    return this.layout.slots[s].map((i) => this.images.get(i)!);
+  }
+
   forget(): void {
+    this.held.length = 0;
     this.plan.forget();
   }
 
@@ -159,6 +218,17 @@ export class Rife {
     for (const b of [...this.buffers.values(), ...this.jobs, this.argsBuffer]) b.destroy();
     for (const i of this.images.values()) i.destroy();
     this.nothing.destroy();
+  }
+
+  private job(): Job {
+    return this.jobs.pop() ?? new Job(this.device, Math.max(64 * 36 * 4, this.layout.cellBytes));
+  }
+  private async submit(encoder: GPUCommandEncoder, job: Job, results: GPUBuffer, bytes = results.size): Promise<{ ms: number; data: Float32Array }> {
+    job.end(encoder, results, bytes);
+    this.device.queue.submit([encoder.finish()]);
+    const made = await job.read();
+    this.jobs.push(job);
+    return made;
   }
 
   private record(encoder: GPUCommandEncoder, steps: Step[], frames: Frame[], stamps: Stamps | Job): void {
@@ -169,7 +239,8 @@ export class Rife {
     for (const s of steps) {
       if ('slot' in s) {
         end();
-        frames[s.which].source(encoder, this.layout.slots[s.slot].map((i) => this.images.get(i)!));
+        this.held[s.slot] = frames[s.which].id;
+        frames[s.which].source(encoder, this.slot(s.slot));
         continue;
       }
       const l = this.launches.get(s.launch)!;
@@ -188,7 +259,8 @@ export class Rife {
   private image(id: number, width: number, height: number, vkFormat: number, memory: number, at: number): void {
     const format = this.format(FORMATS[vkFormat]);
     if (!format) throw new Error(`no texture format for ${vkFormat}`);
-    const usage = GPUTextureUsage.TEXTURE_BINDING | (format === 'r8unorm' ? GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST : GPUTextureUsage.STORAGE_BINDING);
+    const usage =
+      GPUTextureUsage.TEXTURE_BINDING | (format === 'r8unorm' ? GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST : GPUTextureUsage.STORAGE_BINDING);
     const texture = this.device.createTexture({ size: [width, height], format, usage });
     this.images.set(id, texture);
     if (memory) this.images.set(`${memory}:${at}`, texture);
@@ -200,8 +272,13 @@ export class Rife {
   private launch(id: number, name: string, constants: number[], binds: Binding[], role: string): void {
     const source = this.source(name);
     if (!source) throw new Error(`there is no kernel ${name}`);
-    const key = `${name} ${constants.join(' ')}`;
-    if (!this.compiled.has(key)) this.compiled.set(key, this.compile(key, source, constants, binds.length));
+    const values: Record<string, number> = Object.fromEntries(source.constants.map((c) => [c, constants[c]]));
+    for (const t of source.textures) {
+      const { width, height } = this.images.get(binds[t].id)!;
+      [values[`WIDTH_${t}`], values[`HEIGHT_${t}`]] = [width, height];
+    }
+    const key = `${name} ${constants.join(' ')}${source.textures.map((t) => ` ${values[`WIDTH_${t}`]}x${values[`HEIGHT_${t}`]}`).join('')}`;
+    if (!this.compiled.has(key)) this.compiled.set(key, this.compile(key, source, values, binds.length));
     const kernel = this.compiled.get(key)!;
     const entries: GPUBindGroupEntry[] = [];
     for (const [slot, kind] of Object.entries(source.bindings)) {
@@ -223,7 +300,7 @@ export class Rife {
     return kernels[this.half ? name : `${name}_fp32_only`];
   }
 
-  private compile(key: string, { wgsl, constants, bindings }: (typeof kernels)[string], values: number[], binds: number): Kernel {
+  private compile(key: string, { wgsl, bindings }: (typeof kernels)[string], constants: Record<string, number>, binds: number): Kernel {
     const visibility = GPUShaderStage.COMPUTE;
     const entries = Object.entries(bindings).map(([slot, kind]): GPUBindGroupLayoutEntry => {
       const binding = Number(slot);
@@ -239,24 +316,29 @@ export class Rife {
     const pipeline = this.device.createComputePipelineAsync({
       label: key,
       layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
-      compute: { module: this.device.createShaderModule({ label: key, code: texels(wgsl, this.wide) }), constants: Object.fromEntries(constants.map((c) => [c, values[c]])) },
+      compute: {
+        module: this.device.createShaderModule({ label: key, code: texels(wgsl, this.wide) }),
+        constants,
+      },
     });
     const made: Kernel = { key, layout, compiled: pipeline.then((p) => void (made.pipeline = p)) };
     return made;
   }
 }
 
-// What comes back to the host from one call: how far things move, and when the passes began and ended
+// What comes back to the host from one call: some numbers, and when the passes began and ended
 class Job {
   private static readonly PASSES = 8;
-  private static readonly MOTION = 64 * 36 * 4;
   private readonly host: GPUBuffer;
   private readonly set?: GPUQuerySet;
   private readonly memory?: GPUBuffer;
+  private readonly stampsAt: number;
   private passes = 0;
+  private bytes = 0;
 
-  constructor(device: GPUDevice) {
-    this.host = device.createBuffer({ size: Job.MOTION + 16 * Job.PASSES, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  constructor(device: GPUDevice, most: number) {
+    this.stampsAt = Math.ceil(most / 8) * 8;
+    this.host = device.createBuffer({ size: this.stampsAt + 16 * Job.PASSES, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     if (!device.features.has('timestamp-query')) return;
     this.set = device.createQuerySet({ type: 'timestamp', count: 2 * Job.PASSES });
     this.memory = device.createBuffer({ size: 16 * Job.PASSES, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
@@ -266,22 +348,22 @@ class Job {
     const at = 2 * this.passes++;
     return { timestampWrites: { querySet: this.set, beginningOfPassWriteIndex: at, endOfPassWriteIndex: at + 1 } };
   }
-  end(encoder: GPUCommandEncoder, motion: GPUBuffer): void {
-    encoder.copyBufferToBuffer(motion, 0, this.host, 0, Job.MOTION);
+  end(encoder: GPUCommandEncoder, results: GPUBuffer, bytes: number): void {
+    this.bytes = bytes;
+    encoder.copyBufferToBuffer(results, 0, this.host, 0, bytes);
     if (!this.set || !this.passes) return;
     encoder.resolveQuerySet(this.set, 0, 2 * this.passes, this.memory!, 0);
-    encoder.copyBufferToBuffer(this.memory!, 0, this.host, Job.MOTION, 16 * this.passes);
+    encoder.copyBufferToBuffer(this.memory!, 0, this.host, this.stampsAt, 16 * this.passes);
   }
-  async read(): Promise<{ ms: number; motion: number }> {
+  async read(): Promise<{ ms: number; data: Float32Array }> {
     await this.host.mapAsync(GPUMapMode.READ);
     const all = this.host.getMappedRange();
-    const motions = new Float32Array(all, 0, Job.MOTION / 4);
-    const motion = motions.reduce((x, y) => x + y, 0) / motions.length;
-    const ns = new BigUint64Array(all, Job.MOTION, 2 * this.passes);
+    const data = new Float32Array(all.slice(0, this.bytes));
+    const ns = new BigUint64Array(all, this.stampsAt, 2 * this.passes);
     const ms = this.passes ? Number(ns[ns.length - 1] - ns[0]) / 1e6 : 0;
     this.host.unmap();
     this.passes = 0;
-    return { ms, motion };
+    return { ms, data };
   }
   destroy(): void {
     for (const b of [this.host, this.set, this.memory]) b?.destroy();

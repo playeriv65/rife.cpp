@@ -1,5 +1,6 @@
 // What the tests and measurements do inside of the browser
 import { kernels } from '../dist/kernels.js';
+import { play } from '../dist/player.js';
 import { needs, Rife, texels } from '../dist/rife.js';
 
 const bytes = async (url) => (await fetch(url)).arrayBuffer();
@@ -26,12 +27,13 @@ export async function compile() {
   const took = {};
   const half = gpu.features.has('shader-f16');
   const wide = !gpu.features.has('texture-formats-tier1');
-  for (const [name, { wgsl: source, constants }] of Object.entries(kernels)) {
+  for (const [name, { wgsl: source, constants, textures }] of Object.entries(kernels)) {
     if (!half && !name.endsWith('_fp32_only')) continue;
     const wgsl = texels(source, wide);
     const start = performance.now();
     const module = gpu.createShaderModule({ code: wgsl });
     const sizes = Object.fromEntries(constants.filter((c) => wgsl.includes(`SIZE_${c}`)).map((c) => [c, c === 6 ? 1024 : 128]));
+    for (const t of textures) sizes[`WIDTH_${t}`] = sizes[`HEIGHT_${t}`] = 64;
     await gpu.createComputePipelineAsync({ layout: 'auto', compute: { module, constants: sizes } }).catch((e) => (failed[name] = e.message));
     const { messages } = await module.getCompilationInfo();
     if (messages.length) failed[name] = messages.map((m) => `${m.lineNum}: ${m.message}`).join('\n');
@@ -48,6 +50,15 @@ export function planes(rife, data) {
       const { width, height } = rife.planes[i];
       rife.device.queue.writeTexture({ texture }, parts[i], { bytesPerRow: width }, [width, height]);
     });
+}
+
+// The same from textures on the GPU, as a video's frames come: an upload takes longer than the network
+function stored(rife, data) {
+  const textures = rife.planes.map(({ width, height }) =>
+    rife.device.createTexture({ size: [width, height], format: 'r8unorm', usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC }),
+  );
+  planes(rife, data)(undefined, textures);
+  return (encoder, to) => textures.forEach((texture, i) => encoder.copyTextureToTexture({ texture }, { texture: to[i] }, [texture.width, texture.height]));
 }
 
 async function read(rife, call) {
@@ -89,15 +100,21 @@ export async function adapter() {
 const tail = (v) => {
   const s = [...v].sort((x, y) => x - y);
   const at = (q) => s[Math.min(s.length - 1, Math.floor(q * s.length))];
-  return Object.fromEntries(Object.entries({ mean: v.reduce((x, y) => x + y, 0) / v.length, p90: at(0.9), p95: at(0.95), p99: at(0.99), max: at(1) }).map(([k, x]) => [k, +x.toFixed(3)]));
+  return Object.fromEntries(
+    Object.entries({ mean: v.reduce((x, y) => x + y, 0) / v.length, p90: at(0.9), p95: at(0.95), p99: at(0.99), max: at(1) }).map(([k, x]) => [
+      k,
+      +x.toFixed(3),
+    ]),
+  );
 };
 
 // The two first frames of a case in turn, every one of them new to the engine: `one`, a new frame and one output in the middle; `film`, 24 to 60 fps, the mean of the
-// GPU's time per interval with two or one outputs. ms on the GPU; `wall`: per output, with two calls on their way
-export async function bench(folder, { levels, count = 200, kernels: profile = false, warm = 60, ...more }) {
+// GPU's time per interval with two or one outputs. ms on the GPU; `wall`: per interval, with `ahead`
+// of them on their way: with few the GPU waits for the browser and lowers its clock
+export async function bench(folder, { levels, count = 200, kernels: profile = false, warm = 60, ahead = 2, ...more }) {
   const { options } = await (await fetch(`${folder}/case.json`)).json();
   const rife = await open(folder, { ...options, ...more });
-  const data = [0, 1].map(async (i) => planes(rife, new Uint8Array(await bytes(`${folder}/${i}.bin`))));
+  const data = [0, 1].map(async (i) => stored(rife, new Uint8Array(await bytes(`${folder}/${i}.bin`))));
   const sources = await Promise.all(data);
   const made = {};
   for (const level of levels) {
@@ -111,7 +128,7 @@ export async function bench(folder, { levels, count = 200, kernels: profile = fa
       for (let i = 0; i < n; ++i, ++id) {
         const all = times(i).map((t) => rife.interpolate(frame(id), frame(id + 1), t, level));
         waiting.push(Promise.all(all).then((v) => ms.push(v.reduce((x, y) => x + y, 0))));
-        if (waiting.length > 1) await waiting.shift();
+        if (waiting.length >= ahead) await waiting.shift();
       }
       await Promise.all(waiting);
       id += 2;
@@ -127,6 +144,7 @@ export async function bench(folder, { levels, count = 200, kernels: profile = fa
     await series(10, film);
     result.film = tail(await series(count, film));
     if (!profile) continue;
+    console.log(`${height} lines, block ${block}: ${JSON.stringify(result)}`);
     const sums = new Map();
     for (let i = 0; i < 30; ++i, ++id) {
       const timings = [];
@@ -151,7 +169,7 @@ export async function textures(folder, level = 0) {
   const { options } = await (await fetch(`${folder}/case.json`)).json();
   const rife = await open(folder, options);
   await rife.prepare(level);
-  const [a, b] = await Promise.all([0, 1].map(async (id) => ({ id, source: planes(rife, new Uint8Array(await bytes(`${folder}/${id}.bin`))) })));
+  const [a, b] = await Promise.all([0, 1].map(async (id) => ({ id, source: stored(rife, new Uint8Array(await bytes(`${folder}/${id}.bin`))) })));
   await rife.interpolate(a, b, 0.5, level);
   for (const [i, texture] of all.entries()) {
     const { width, height, format } = texture;
@@ -167,4 +185,88 @@ export async function textures(folder, level = 0) {
     buffer.destroy();
   }
   return all.length;
+}
+
+// Where the host's time goes, ms per call: recording and submitting, until the GPU is done, and the same for a submission of nothing
+export async function host(folder, { level = 1, count = 100 } = {}) {
+  const { options } = await (await fetch(`${folder}/case.json`)).json();
+  const rife = await open(folder, options);
+  const data = await Promise.all([0, 1].map(async (i) => stored(rife, new Uint8Array(await bytes(`${folder}/${i}.bin`)))));
+  await rife.prepare(level);
+  const made = { record: [], done: [], gpu: [], uploads: [], nothing: [], map: [] };
+  const small = rife.device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  for (let i = 0; i < count; ++i) {
+    let upload = 0;
+    const frame = (id) => ({ id, source: (...all) => {
+      const start = performance.now();
+      data[id & 1](...all);
+      upload += performance.now() - start;
+    } });
+    const start = performance.now();
+    const call = rife.interpolate(frame(i), frame(i + 1), 0.5, level);
+    const recorded = performance.now();
+    const gpu = await call;
+    const end = performance.now();
+    rife.device.queue.submit([]);
+    await rife.device.queue.onSubmittedWorkDone();
+    const empty = performance.now();
+    rife.device.queue.writeBuffer(small, 0, new Uint32Array(4));
+    await small.mapAsync(GPUMapMode.READ);
+    small.unmap();
+    const mapped = performance.now();
+    const all = { record: recorded - start, done: end - start, gpu, uploads: upload, nothing: empty - end, map: mapped - empty };
+    if (i > 20) for (const k in all) made[k].push(all[k]);
+  }
+  return Object.fromEntries(Object.entries(made).map(([k, v]) => [k, tail(v)]));
+}
+
+// Plays video.webm of the folder, in which a white disc moves by `speed` pixels a second over something darker, and looks where it is in every picture of the screen:
+// how far from its place at that time, and how evenly it moves
+export async function playback(folder, { file = 'video.webm', seconds = 6, speed = 240, disc = true } = {}) {
+  const video = Object.assign(document.createElement('video'), { src: `${folder}/${file}`, muted: true, loop: false });
+  const canvas = document.createElement('canvas');
+  document.body.append(video, canvas);
+  await new Promise((done, failed) => ((video.onloadedmetadata = done), (video.onerror = () => failed(new Error(video.error.message)))));
+  const [model, plan] = await Promise.all([bytes(`${folder}/model.gguf`), WebAssembly.compileStreaming(fetch('/dist/plan.wasm'))]);
+  const start = performance.now();
+  const player = await play({ video, canvas, model, plan });
+  const prepared = performance.now() - start;
+  const errors = [];
+  player.onerror = (e) => errors.push(`${e.stack}`);
+  const { videoWidth: w, videoHeight: h } = video;
+  const small = new OffscreenCanvas(w, 1).getContext('2d', { willReadFrequently: true });
+  const seen = [];
+  const statuses = [];
+  await video.play();
+  await new Promise((done) => {
+    const look = (now) => {
+      if (video.ended || video.currentTime > seconds || errors.length) return done();
+      requestAnimationFrame(look);
+      if (canvas.style.visibility !== 'visible' || !disc) return;
+      small.drawImage(canvas, 0, h / 2, w, 1, 0, 0, w, 1);
+      const { data } = small.getImageData(0, 0, w, 1);
+      let [sum, at] = [0, 0];
+      for (let x = 0; x < w; ++x) {
+        const light = Math.max(0, data[4 * x] - 160);
+        [sum, at] = [sum + light, at + light * x];
+      }
+      if (sum) seen.push({ now, time: video.currentTime, x: at / sum });
+    };
+    requestAnimationFrame(look);
+    const timer = setInterval(() => (video.paused ? clearInterval(timer) : statuses.push(player.status())), 1000);
+  });
+  player.stop();
+  const steady = seen.slice(60);
+  const moved = steady.slice(1).map((s, i) => s.x - steady[i].x);
+  return {
+    prepared,
+    errors,
+    status: statuses.slice(-3),
+    pictures: seen.length,
+    still: moved.filter((d) => Math.abs(d) < 0.3).length,
+    back: moved.filter((d) => d < -0.3).length,
+    moved: moved.length ? tail(moved) : undefined,
+    behind: steady.length ? tail(steady.map((s) => s.time - s.x / speed)) : undefined,
+    log: moved.slice(0, 40).map((d) => +d.toFixed(1)),
+  };
 }

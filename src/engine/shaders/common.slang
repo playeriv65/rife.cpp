@@ -16,11 +16,7 @@
 
 #if defined(WEB)
 #define ARGS(T, slot) [[vk::binding(slot)]] ConstantBuffer<T> a
-#ifdef CONSTANT_FILTER
-#define UNROLL [ForceUnroll]
-#else
-#define UNROLL [loop]  // WGSL has no hint for the compiler behind it
-#endif
+#define UNROLL [ForceUnroll]  // WGSL has no hint for the compiler behind it, and NVIDIA's gets sums in arrays wrong in nested loops
 #elif defined(EMULATE)
 #define ARGS(T, slot) [[vk::push_constant]] ConstantBuffer<T, ScalarDataLayout> a
 #define UNROLL [loop]  // lavapipe compiles loops in seconds and unrolled kernels in minutes
@@ -50,16 +46,18 @@
 typedef Texture2D<float4> Map;
 typedef Texture2D<uint4> Packed;  // fp16 pairs, read texel by texel
 BIND(15) SamplerState linear_clamp;
+#define OF_IMAGE [ForceInline]  // a function that gets an image: web/build.mjs has to see which one, to put its size in as a constant
 #else
 typedef Sampler2D<float4> Map;
 typedef Sampler2D<uint4> Packed;
+#define OF_IMAGE
 #endif
-int2 size_of(Map t) {
+OF_IMAGE int2 size_of(Map t) {
   uint W, H;
   t.GetDimensions(W, H);
   return int2(int(W), int(H));
 }
-float4 bilinear(Map t, float2 u) {
+OF_IMAGE float4 bilinear(Map t, float2 u) {
 #if defined(EXACT)
   const int2 n = size_of(t);
   u = clamp(u - 0.5, float2(0), float2(n - 1));
@@ -74,7 +72,7 @@ float4 bilinear(Map t, float2 u) {
 }
 
 // The value of texel c, zero outside of the image. `t` comes with a sampler that does that
-float texel_or_zero(Map t, int2 c) {
+OF_IMAGE float texel_or_zero(Map t, int2 c) {
 #ifdef WEB
   return all(c >= 0) && all(c < size_of(t)) ? t.Load(int3(c, 0)).x : 0.0;
 #else

@@ -3,7 +3,7 @@
 #include "common.slang"
 ARGS(InputArgs, 14);
 [[vk::constant_id(0)]] const int FEATURE_STRIDE = 1;  // 2: features have half the width and height
-float4 feature(Map t, float2 u) { return bilinear(t, FEATURE_STRIDE == 2 ? u * 0.5 : u); }  // at a place of the picture
+OF_IMAGE float4 feature(Map t, float2 u) { return bilinear(t, FEATURE_STRIDE == 2 ? u * 0.5 : u); }  // at a place of the picture
 BIND(0) Map I0;  // luma
 BIND(1) Map I1;
 BIND(2) Map F0;

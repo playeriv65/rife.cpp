@@ -28,7 +28,7 @@ groupshared uint4 texels[TH * TW];
 groupshared uint4 columns[CH * TW];  // filtered along the columns
 
 // Four texels in a row, from the two rows y and y + 1. Between four texels a gather reads all of them
-void read(Map x, int2 c, out half4 upper, out half4 lower) {
+OF_IMAGE void read(Map x, int2 c, out half4 upper, out half4 lower) {
   float4 p, q;
 #if defined(EXACT)
   const int2 n = size_of(x) - 1;

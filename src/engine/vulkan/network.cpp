@@ -830,7 +830,7 @@ void Network::output(Program& p, int last, int slot0, int slot1, Shown shown) {
     whole.back().first.time_at = offsetof(OutputArgs, flow) + offsetof(FlowArgs, t);
   }
   constexpr int kRows = 64;
-  const int all = frames.plane[0].size.h, step = vk.d.constant_registers ? all + 1 : kRows;
+  const int all = frames.plane[0].size.h, step = vk.d.constant_registers || vk.d.in_order ? all + 1 : kRows;
   for (int y = 0; y < all; y += step)
     for (const auto& [launch, plane] : whole) {
       const int y0 = y >> plane->sub_y;

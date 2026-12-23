@@ -15,7 +15,7 @@ const tool = (name) => process.env[name] ?? `${name} is not set`;
 const run = promisify(execFile);
 
 // The kernels that the plan can ask for: those without matrix units, for 8 bits per sample
-const WANTED = /^(input_n\d|reduce_\w+|pyramid_\w+|coefficients_\d|correct|motion|output|plain_[a-z]+|enc0_conv_\w+|b4_(head|stem)_conv_\w+)$/;
+const WANTED = /^(input_n\d|reduce_\w+|pyramid_\w+|coefficients_\d|correct|cells|motion|output|plain_[a-z]+|enc0_conv_\w+|b4_(head|stem)_conv_\w+)$/;
 
 function kinds(wgsl) {
   const found = {};
@@ -27,17 +27,38 @@ function kinds(wgsl) {
 async function kernel(name, file, defines) {
   const { stdout } = await run(
     tool('RIFE_SLANGC'),
-    [join(shaders, `${file}.slang`), '-target', 'wgsl', '-entry', 'main', '-stage', 'compute', '-I', shaders, '-Wno-41012', ...[...defines, 'WEB'].map((d) => `-D${d}`)],
+    [
+      join(shaders, `${file}.slang`),
+      '-target',
+      'wgsl',
+      '-entry',
+      'main',
+      '-stage',
+      'compute',
+      '-I',
+      shaders,
+      '-Wno-41012',
+      ...[...defines, 'WEB'].map((d) => `-D${d}`),
+    ],
     { maxBuffer: 1 << 26 },
   );
   const sizes = new Set();
+  // Asking a texture for its size is an instruction of its own for every sample, and WebGPU's samplers want coordinates from 0 to 1. The host knows the sizes
+  const textures = new Set();
+  const binding = Object.fromEntries([...stdout.matchAll(/@binding\((\d+)\) @group\(0\) var (\w+) : texture_2d/g)].map((m) => [m[2], m[1]]));
   const code = stdout
+    .replace(/textureDimensions\(\((\w+)\)\)/g, (_, texture) => {
+      if (!(texture in binding)) throw new Error(`${name}: a function that gets a texture is not inlined`);
+      textures.add(binding[texture]);
+      return `vec2<u32>(WIDTH_${binding[texture]}, HEIGHT_${binding[texture]})`;
+    })
     .replace(/(?:i32\()?\b77000(\d)\b\)?/g, (_, id) => (sizes.add(id), `SIZE_${id}`)) // GROUP_CONSTANT in common.slang
     .replace(/\n\s*\n/g, '\n')
     .replace(/^ +/gm, '');
-  const wgsl = code.replace(/^(enable [^\n]*\n)?/, (first) => first + [...sizes].map((id) => `@id(${id}) override SIZE_${id} : i32;\n`).join(''));
-  const constants = [...wgsl.matchAll(/@id\((\d+)\) override/g)].map((m) => Number(m[1]));
-  return [name, { wgsl, constants, bindings: kinds(wgsl) }];
+  const constants = [...sizes].map((id) => `@id(${id}) override SIZE_${id} : i32;\n`);
+  for (const b of textures) constants.push(`override WIDTH_${b} : u32;\noverride HEIGHT_${b} : u32;\n`);
+  const wgsl = code.replace(/^(enable [^\n]*\n)?/, (first) => first + constants.join(''));
+  return [name, { wgsl, constants: [...wgsl.matchAll(/@id\((\d+)\) override/g)].map((m) => Number(m[1])), textures: [...textures].map(Number), bindings: kinds(wgsl) }];
 }
 
 async function kernels() {
@@ -64,9 +85,23 @@ function plan() {
   execFileSync(
     tool('RIFE_EMCC'),
     [
-      ...sources, '-std=c++17', '-Oz', '-flto', '-fwasm-exceptions', '-DVK_USE_64_BIT_PTR_DEFINES=1', '-Wno-int-to-pointer-cast',
-      `-I${join(root, 'include')}`, `-I${tool('RIFE_VULKAN_HEADERS')}`, '--no-entry', '-sSTANDALONE_WASM', '-sALLOW_MEMORY_GROWTH', '-sERROR_ON_UNDEFINED_SYMBOLS=0',
-      '-sMALLOC=emmalloc', '-sWASM_LEGACY_EXCEPTIONS=0', '-o', join(dist, 'plan.wasm'),
+      ...sources,
+      '-std=c++17',
+      '-Oz',
+      '-flto',
+      '-fwasm-exceptions',
+      '-DVK_USE_64_BIT_PTR_DEFINES=1',
+      '-Wno-int-to-pointer-cast',
+      `-I${join(root, 'include')}`,
+      `-I${tool('RIFE_VULKAN_HEADERS')}`,
+      '--no-entry',
+      '-sSTANDALONE_WASM',
+      '-sALLOW_MEMORY_GROWTH',
+      '-sERROR_ON_UNDEFINED_SYMBOLS=0',
+      '-sMALLOC=emmalloc',
+      '-sWASM_LEGACY_EXCEPTIONS=0',
+      '-o',
+      join(dist, 'plan.wasm'),
     ],
     { stdio: 'inherit' },
   );
