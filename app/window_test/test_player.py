@@ -56,7 +56,7 @@ class Panel:
         def attempt():
             try:
                 if WINDOWS:
-                    self.write = self.read = open(address, 'r+b', buffering=0)
+                    self.write = self.read = open(address, 'r+b', buffering=0)  # noqa: SIM115
                 else:
                     s = socket.socket(socket.AF_UNIX)
                     s.connect(address)
@@ -95,10 +95,12 @@ class Panel:
 
 
 @pytest.fixture
-def panel(request, clips):
+def panel(request, clips, shot):
     """Plays the first video; ends with everything closed"""
     p = Panel(request.config.getoption('panel'), clips / 'a.mkv')
-    assert eventually(p.fills), (desktop.inside(), desktop.picture(), p.shown())
+    if not eventually(p.fills, 30):
+        shot('not_ready')
+        pytest.fail(f'{desktop.inside()} {desktop.picture()} {p.shown()} {p["path"]}')
     yield p
     for process in (p.process, p.player):
         if process.is_running():
@@ -126,15 +128,11 @@ def click(at, times=1):
 
 
 def test_the_picture_follows_the_window(panel, shot):
-    before = panel.shown()
+    sizes = {panel.shown()}
     for width, height in ((1300, 860), (820, 600), (1100, 700)):
         desktop.resize(width, height)
-        assert eventually(lambda: panel.shown() != before and panel.fills()), (
-            desktop.inside(),
-            desktop.picture(),
-            panel.shown(),
-        )
-        before = panel.shown()
+        assert eventually(lambda: panel.shown() not in sizes and panel.fills()), (desktop.inside(), panel.shown())
+        sizes.add(panel.shown())
     assert panel['display-hidpi-scale'] == desktop.scale()
     shot('resized')
 

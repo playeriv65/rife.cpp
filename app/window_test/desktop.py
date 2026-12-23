@@ -99,9 +99,9 @@ else:
     def _of_class(name):
         try:
             for window in _tree(root):
-                if (window.get_wm_class() or ('', ''))[1] == name and window.get_attributes().map_state == X.IsViewable:
-                    if window.get_geometry().width > 10:
-                        return window
+                named = (window.get_wm_class() or ('', ''))[1] == name
+                if named and window.get_attributes().map_state == X.IsViewable and window.get_geometry().width > 10:
+                    return window
         except error.BadWindow:  # gone since it was listed
             return _of_class(name)
         return None

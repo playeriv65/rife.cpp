@@ -76,6 +76,7 @@ void main() {
     );
     await _pumpUntil(tester, find.byIcon(Icons.animation));
     await tester.tap(find.byIcon(Icons.animation));
+    await tester.pump(); // the page before has a button with the same text
     await _pumpUntil(tester, find.text('选择文件'));
   }
 

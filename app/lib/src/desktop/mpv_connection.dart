@@ -15,8 +15,9 @@ abstract class _Lines {
   final _received = BytesBuilder(copy: false);
   final _lines = Queue<String>();
 
+  // Dart takes the name behind `\\.\` for that of a computer; `\\?\` means the same pipe
   static Future<_Lines> open(String address) async => Platform.isWindows
-      ? _Pipe(await File(address).open(mode: FileMode.write))
+      ? _Pipe(await File(address.replaceFirst(r'\\.\', r'\\?\')).open(mode: FileMode.write))
       : _Socket(await Socket.connect(InternetAddress(address, type: InternetAddressType.unix), 0));
 
   Future<void> write(List<int> bytes);
