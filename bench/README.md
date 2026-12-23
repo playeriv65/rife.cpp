@@ -31,6 +31,8 @@ adb shell sh /data/local/tmp/screen/show.sh film.mp4 40 24 --model model.gguf --
 
 The list before a release, on the phone's battery: `python bench/check_phone.py build-phone out model.gguf clip.bin film.mp4 film4k.mp4`.
 
+A phone or tablet that nobody has tried: `bench/test_device.sh pack` makes a folder with one command for its owner (docs/hexagon.md).
+
 As an ordinary app, to see what a phone allows one (docs/android.md): `bench/app/build.sh build-phone model.gguf clip.bin bench.apk`; how to start it is in that file.
 
 `bench` without arguments lists its options. `phone.sh` and `pc.sh` copy the programs to a phone or a Windows computer, run them there and bring the log back; their settings

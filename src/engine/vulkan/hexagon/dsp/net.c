@@ -84,8 +84,8 @@ typedef struct {
   Stage stage[MAX_BLOCKS + 1];  // encoder, blocks
   uint16_t gen;                 // number of the last run
   int convs, maps, flags, tasks, works, moves[3];
-  uint8_t *zero, *scale, *scratch, *ring, *arena;
-  uint32_t ring_size, arena_size, arena_at, arena_most, ring_at;
+  uint8_t *zero, *scale, *scratch, *ring, *arena;                          // ring: of filters; arena: of maps
+  uint32_t ring_size, arena_size, arena_at, arena_most, ring_at, largest;  // largest: filter of a layer
   bool from_end;
   uint32_t first_part;  // of the memory of the block before: what its first and last phases use
   uint32_t weight_at;
@@ -568,12 +568,14 @@ static Flag* flags(int n) {
   if (net->flags + n > FLAGS * net->rows) return full = true, net->flag;
   return net->flag + (net->flags += n) - n;
 }
+static void claim(uint32_t bytes) {  // of the arena at a time
+  if (bytes > net->arena_most) net->arena_most = bytes;
+  if (bytes > net->arena_size) full = true;
+}
 // Memory for the maps of a stage, from the start of the arena or from its end
 static uint8_t* chip(uint32_t bytes) {
   bytes = (bytes + TILE - 1) / TILE * TILE;
-  if (net->arena_at + bytes > net->arena_size) return full = true, net->arena;
-  net->arena_at += bytes;
-  if (net->arena_at > net->arena_most) net->arena_most = net->arena_at;
+  claim(net->arena_at += bytes);
   return net->from_end ? net->arena + net->arena_size - net->arena_at : net->arena + net->arena_at - bytes;
 }
 enum { ZEROS = 96 << 10 };  // a row outside of the frame, for the widest map: 6 tiles of channels, 1 column and 3 more on each side
@@ -609,6 +611,7 @@ static Conv* new_conv(Map* in, Map* out, Conv shape) {
   k->loaded = flags(1), k->done = flags(1);
   if (net->ring_at + bytes > net->ring_size) net->ring_at = 0;
   if (bytes > net->ring_size) full = true;
+  if (bytes > net->largest) net->largest = bytes;
   k->w = net->ring + net->ring_at;
   Move* m = new_move(WEIGHTS);
   *m = (Move){(void*)k->w, net->shared + net->d.weights + net->weight_at, TILE, bytes / TILE, TILE, TILE, 0, 0, 0, 0, {0}, {k->loaded}};
@@ -698,7 +701,7 @@ static void build_block(int k) {
     net->first_part = net->arena_size;
   } else {
     x[0] = new_map(G, C, c, G, halo, w / 4);
-    if (k && net->arena_at + net->first_part > net->arena_size) full = true;
+    if (k) claim(net->arena_at + net->first_part);
     net->first_part = net->arena_at;
     x[1] = new_map(G, C, c, G, halo, w / 4);  // two in turn for the ResConvs
     for (int j = 2; j <= n; ++j) x[j] = again(x[j - 2]);
@@ -936,6 +939,16 @@ static Net* release(Net* n) {
   free(n);
   return NULL;
 }
+static void make_lists(uint32_t ring_size, uint32_t arena_size) {
+  const NetDesc* d = &net->d;
+  net->convs = net->maps = net->flags = net->tasks = net->works = 0;
+  for (int i = 0; i < 3; ++i) net->moves[i] = 0;
+  net->ring_at = net->weight_at = net->arena_most = net->first_part = net->largest = 0;
+  net->ring_size = ring_size, net->arena = net->ring + ring_size, net->arena_size = arena_size;
+  full = false;
+  build_encoder();
+  for (int k = 0; k < d->blocks; ++k) d->scale[k] > 1 ? build_block(k) : build_full_resolution(k);
+}
 // Makes the lists of a network; NULL: it does not fit
 static Net* build(uint8_t* shared, const NetDesc* d) {
   enum { LEAST = 256 };  // rows: what a small picture needs beside that per row
@@ -946,20 +959,23 @@ static Net* build(uint8_t* shared, const NetDesc* d) {
   for (int i = 0; i < 3; ++i) there &= (net->move[i] = calloc(MOVES * net->rows, sizeof(Move))) != NULL;
   if (!there) return release(net);
   net->shared = shared, net->words = (uint8_t*)d, net->d = *d;
-  full = false;
   // Zero rows above and below every map, one place that is never written
   net->zero = rt.vtcm;
   net->scale = net->zero + ZEROS;
   net->scratch = net->scale + TILE;
-  net->ring = net->scratch + MAX_HVX * SCRATCH, net->ring_size = 5 << 19;
-  net->arena = net->ring + net->ring_size, net->arena_size = rt.vtcm_size - (net->arena - rt.vtcm);
+  net->ring = net->scratch + MAX_HVX * SCRATCH;
   constants();
-  build_encoder();
-  for (int k = 0; k < d->blocks; ++k) d->scale[k] > 1 ? build_block(k) : build_full_resolution(k);
-  if (full)
-    FARF(ERROR, "too large: %d tasks %d works %d %d moves %d flags, vtcm %u of %u", net->tasks, net->works, net->moves[IN], net->moves[OUT], net->flags,
-         net->arena_most, net->arena_size);
-  if (full) return release(net);
+  // The first time only tells how much the maps need. The filters get the rest: the more of them are there, the less the HMX unit waits for them
+  const uint32_t room = rt.vtcm_size - (net->ring - rt.vtcm) - TILE;  // a vector is read whole, also where only its first half is in the last map
+  make_lists(room, room);
+  const uint32_t maps = net->arena_most;
+  if (maps + net->largest > room) full = true;
+  if (!full) make_lists(room - maps, maps);
+  if (full) {
+    FARF(ERROR, "too large: %d tasks %d works %d %d moves %d flags, maps %u and a filter of %u in %u", net->tasks, net->works, net->moves[IN], net->moves[OUT],
+         net->flags, maps, net->largest, room);
+    return release(net);
+  }
   asm_sync();
   return net;
 }

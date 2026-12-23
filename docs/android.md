@@ -6,7 +6,8 @@ Build: `bench/README.md`; with the DSP of a Snapdragon: `docs/hexagon.md`. Measu
 
 `rife_frame.buffer` takes the `AHardwareBuffer` that a video decoder has filled, `rife_output.buffer` one to show or to draw from. No copy passes through the CPU. `src/engine/vulkan/android.cpp`.
 
-- **In**: any 4:2:0 format that the GPU can sample, 8 or 10 bits, the decoder's own compressed ones too; matrix and range come with it. The buffer has the size of the frames that are given (`rife_video`);
+- **In**: any 4:2:0 format that the GPU can sample, 8 or 10 bits, the decoder's own compressed ones too; matrix and range come with it. The buffer may be larger than the frames that are given (`rife_video`), decoders
+  round its size up; the frame lies in its top left corner;
   if those that come back are smaller, it is scaled down first. That is how a 4K film should play on a phone: its screen has 1272 lines, so frames of 2160 lines cost 1.8 W more and nobody sees them.
 - **Out**: `R8G8B8A8_UNORM`, or `R10G10B10A2_UNORM` for more than 8 bits, with the usage `GPU_DATA_BUFFER`. This phone gives nothing with two planes that a kernel can write to. If width and height are
   exchanged, the frame is turned by 90 degrees clockwise: held sideways, the screen can show it as it is. If it is not, the display controller cannot turn it and the system draws every picture with the GPU:
@@ -32,21 +33,32 @@ A player has 41.7 ms per source frame of a film, so the GPU need not run at 1200
 Android's performance hints do not change that: a session with a target of 31 ms that prefers efficiency took 3.66 W, without it 3.64 W. What works is a profile that a process may register with the kernel
 driver, without root: `rife_options.gpu_megahertz`. A process can do it once.
 
-The whole phone, on its battery, with a film of 24 frames per second from its decoder, shown at 60 Hz (`bench/screen`); 40 s, two passes in opposite order; screen at 96 nits, a dark film:
+The whole phone, on its battery, with a film of 24 frames per second from its decoder, shown at 60 Hz (`bench/screen`, 2026-12-23); 40 s, two passes in opposite order; screen at 96 nits, a dark film. No
+frame of 1920 was late in any row:
 
-| | GPU at most | ms per source frame, of 41.7: mean, P90, P95, P99, max | late, of 1920 | W |
-|---|---:|---|---:|---:|
-| 1080p as it is | | | | 0.5 |
-| 1080p, second best level (720 lines, block 4) | 1200 MHz | 11.1, 11.4, 11.6, 12.2, 21 | 0 | 2.8 |
-| | 700 MHz | 18.6, 19.1, 19.2, 19.7, 21 | 0 | **2.1** |
-| 1080p, best level (all lines, block 4) | 1200 MHz | 17.1, 17.4, 17.5, 18.2, 33 | 0 | 4.2 |
-| | 700 MHz | 30.8, 31.5, 31.6, 32.3, 59 | 4 | **3.0** |
-| 4K as it is | | | | 0.7 |
-| 4K, best level for playback (1080 lines, block 3), output with 2160 lines | 1200 MHz | 16.8, 17.0, 17.2, 17.8, 32 | 0 | 4.8 |
-| the same, output with the 1272 lines of the screen | 1200 MHz | 12.3, 12.6, 12.7, 13.3, 25 | 0 | 3.0 |
-| | 700 MHz | 20.3, 20.8, 20.9, 21.3, 38 | 0 | **2.3** |
-| 4K, 1080 lines, block 4, output with 1272 lines | 1200 MHz | 19.9, 20.2, 20.4, 20.9, 37 | 0 | 4.8 |
-| | 700 MHz | 32.5, 37.0, 37.1, 37.7, 64 | 4 | 3.4 |
+| quality | GPU at most | ms per source frame, of 41.7: mean, P90, P95, P99, max | W |
+|---|---:|---|---:|
+| 1080p as it is | | | 0.6 |
+| 1080p, `high` (720 lines, block 4) | 1200 MHz | 10.8, 11.2, 11.3, 12.0, 19 | 2.8 |
+| | 700 MHz | 17.9, 18.4, 18.5, 18.9, 21 | **2.1** |
+| 1080p, `best` (all lines, block 4) | 1200 MHz | 16.8, 17.1, 17.3, 17.9, 23 | 4.2 |
+| | 700 MHz | 29.9, 30.6, 30.7, 31.3, 35 | **3.0** |
+| 4K as it is | | | 0.6 |
+| 4K, `high` (1080 lines, block 3), output with the 1272 lines of the screen | 1200 MHz | 11.1, 11.4, 11.6, 12.0, 20 | 3.3 |
+| | 700 MHz | 18.3, 18.6, 18.8, 19.2, 22 | **2.3** |
+| 4K, `best` (1080 lines, block 4), output with 1272 lines | 1200 MHz | 19.1, 19.4, 19.5, 20.0, 23 | 5.0 |
+| | 700 MHz | 32.3, 35.0, 35.1, 35.5, 39 | **3.5** |
+
+In a player (mpvEx with `players/mpv`'s filter, which also draws the picture with the GPU), 12 minutes each at `best`, one behind the other, without a pause to cool:
+
+| | GPU at most | ms per source frame: mean, P90, P95, P99, max | late | W | glass at the end |
+|---|---:|---|---:|---:|---:|
+| 1080p (1920 x 800) | 700 MHz | 25.7, 27.2, 27.8, 30.2, 35 | 0 of 16835 | 2.9 | 32 C |
+| 4K, output with 1272 lines | 700 MHz | 33.5, 37.4, 38.3, 39.9, 52 | 48 of 17078 | 3.9 | 36 C |
+| 1080p (1920 x 800) | 1200 MHz | 14.6, 15.5, 16.0, 18.0, 24 | 0 of 16835 | 4.1 | 39 C |
+
+The film alone takes 0.9 W there. The 4K row is the best level itself, not a lower one that the player had gone down to: at 700 MHz it needs four fifths of the time. Its 48 late frames were not seen, because the filter
+keeps some frames ahead: the screen dropped none.
 
 Below 700 MHz little is left to save (500 MHz: 0 to 0.1 W). What the screen can add: all white it takes the phone to 0.7 W at 96 nits and to 1.6 W at 465 nits.
 
@@ -54,3 +66,34 @@ GPU alone, black screen, 1080p, 720 lines, block 4, a run of the network for eve
 21.1 ms.
 
 Tried without gain: sleeping instead of waiting for the DSP with a stopped core takes 0.1 s of CPU time per second instead of 0.2 to 0.3, but no less power, and P99 gets 2 ms longer.
+
+## An Adreno without matrix instructions
+
+Adreno 732 (Snapdragon 7+ Gen 3), driver 762.36, measured on a Xiaomi Pad 7 on 2026-12-23. It has no `VK_KHR_cooperative_matrix`, so `plain.slang` and `planes.slang` compute the convolutions.
+
+- The kernels with more than 8 KB of filter in a uniform buffer wrote nothing there, without an error: the ResConvs of block 4, whose picture was wrong (34.5 dB), and with fp32 filters also the
+  encoder's. A layer now takes two launches where its filter is larger; block 4 has 57.5 dB. A small kernel that reads 16 KB computes rightly, so the size alone is not the cause.
+- **fp16 is the slow arithmetic**: `fma` on fp16 reaches 0.31 TFLOPS, on fp32 1.45. An Adreno 840 has it the other way round, 7.2 and 3.7. The ResConvs run at 0.24 TFLOPS and the encoder at 0.23, close to
+  that limit.
+
+What was tried for the ResConvs, 1080p with 480 lines, block 3, ms per new frame with all pictures right (64.7 to 65.1 dB). "4 x 1": a lane computes 4 output channels of 1 pixel; maps and filters are read
+16 bytes at a time:
+
+| maps, filters | lane | block 0 | block 1 | block 2 | block 3 | whole frame |
+|---|---|---:|---:|---:|---:|---:|
+| today: buffers, 8 bytes at a time | 4 to 32 x 1 | 2.5 | 2.6 | 5.2 | 5.1 | 28.7 |
+| buffers | 4 x 1 | 1.98 | 2.02 | 3.84 | 6.12 | 26.7 |
+| | 8 x 1 | 4.03 | 3.13 | 3.97 | 6.50 | 30.4 |
+| | 8 x 2 | 3.75 | 2.87 | 3.09 | 4.52 | 26.5 |
+| | 4 x 4 | 2.48 | 2.18 | 2.68 | 4.07 | 25.6 |
+| | 8 x 4 | 5.58 | 3.59 | 3.45 | 4.96 | 31.3 |
+| | 16 x 4 | 9.53 | 6.41 | 4.79 | 7.85 | 43.0 |
+| maps as an image, filters in a buffer | 8 x 2 | 3.39 | 2.80 | 3.10 | 4.96 | 26.5 |
+| | 4 x 4 | 2.26 | 2.02 | 2.61 | 3.95 | 25.2 |
+| | 8 x 4 | 5.15 | 3.31 | 3.53 | 4.83 | 30.4 |
+| both as images | 8 x 4 | 6.95 | 4.50 | 4.74 | 6.79 | 39.2 |
+| buffers, 8 bytes at a time | 8 x 2 | 3.63 | 2.72 | 2.96 | 4.34 | 26.6 |
+| filters in constant registers, a layer in many launches | 8 x 1 | 37.4 | 21.5 | 10.9 | 9.0 | 96.7 |
+
+None of these is in the engine yet. Next: multiply and add apart instead of `fma`, which may be what the driver has to imitate in fp16, and sums in fp32. On an Adreno 840 without its matrix instructions
+the first changes nothing, and the second takes 5% longer.

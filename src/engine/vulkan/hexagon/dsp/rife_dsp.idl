@@ -3,8 +3,10 @@
 #include "remote.idl"
 
 interface rife_dsp : remote_handle64 {
-  // Clocks, on-chip memory, threads. corner: voltage level (HAP_dcvs_voltage_corner_t: 2 SVS, 4 nominal, 6 turbo), 0: the highest
-  AEEResult start(in uint32 corner);
+  // Clocks, on-chip memory, threads. corner: voltage level (HAP_dcvs_voltage_corner_t: 2 SVS, 4 nominal, 6 turbo), 0: the highest. most: bytes of the memory
+  // that it takes, 0: all
+  AEEResult start(in uint32 corner, in uint32 most);
+  AEEResult matrix(rout int32 works);  // a product with the matrix unit in fp16, which some chips lack: then the call fails
   AEEResult map(in uint32 fd, in uint32 size);  // a buffer of rpcmem
   AEEResult fits(in sequence<octet> desc, rout int32 yes);  // a NetDesc (net.h) without addresses
   AEEResult load(in uint32 fd, in uint32 desc, rout int32 index);  // NetDesc at this offset of a mapped buffer (net.h): the number of the network

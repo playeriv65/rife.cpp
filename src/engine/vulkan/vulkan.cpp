@@ -106,12 +106,13 @@ std::string cache_folder(const std::string& given) {
 
 #ifdef RIFE_EMULATED
 // For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16, 8x8, 8x16 or plain, and
-// "16 fp32" or "plain fp32" with the kernels per pixel as on NVIDIA
+// "16 fp32" or "plain fp32" with the kernels per pixel as on NVIDIA, "plain cut" with filters of at most 8 KB as on an Adreno 732
 Device emulated() {
   Device d;
   const char* const given = std::getenv("RIFE_STEP");
   std::string step = given ? given : "16";
   if (const size_t n = step.find(" fp32"); n != std::string::npos) step.resize(n), d.fp32 = true;
+  if (const size_t n = step.find(" cut"); n != std::string::npos) step.resize(n), d.constants = 8192;
   d.M = step == "64" ? 64 : step.compare(0, 2, "8x") == 0 ? 8 : 16;
   d.N = step == "8x8" ? 8 : step == "8x16" ? 16 : d.M;
   d.lanes = d.M == 64 ? 64 : d.M == 16 ? 32 : d.N;
@@ -211,6 +212,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p) {
     d.busy = static_cast<int>(6 * n);
   if (nv.shaderSMCount) d.busy = static_cast<int>(5 * nv.shaderSMCount);
   d.fp32 = prop.properties.vendorID == 0x10de;
+  if (prop.properties.vendorID == 0x5143) d.constants = 8192;
   d.name = prop.properties.deviceName;
   d.tick_ns = prop.properties.limits.timestampPeriod, d.group_memory = prop.properties.limits.maxComputeSharedMemorySize;
   return d;

@@ -1,4 +1,4 @@
-"""Reads the output of energy.sh: power of every case above the black screen, from battery current and voltage.
+"""Reads the output of energy.sh: power of every case above that of the screen alone, from battery current and voltage.
 
   python bench/energy.py LOG [--skip 8]
 
@@ -37,7 +37,7 @@ def main():
             spans.append((name, float(start), end, plays))
         elif line.startswith(('error', 'start', 'done', 'unplugged')):
             print(line.strip())
-    t, ma, counter, mv, _, level = np.array(samples).T
+    t, ma, counter, mv, warm, level = np.array(samples).T
     hours = np.diff(t, append=t[-1]) / 3600
     lost, summed = (counter[0] - counter[-1]) / 1000, (ma * hours).sum()
     scale = a.scale or lost / summed
@@ -49,28 +49,31 @@ def main():
     def watts(start, end):
         use = (t >= start + a.skip) & (t <= end)
         w = scale * ma[use] * mv[use] / 1e6
-        return w.mean() if len(w) else float('nan'), len(np.unique(ma[use]))
+        return w.mean() if len(w) else float('nan')
 
-    idles = [((s + e) / 2, watts(s, e)[0]) for n, s, e, _ in spans if n == 'idle']
-    print('black screen alone:', '  '.join(f'{w:.2f} W' for _, w in idles))
+    idles = [((s + e) / 2, watts(s, e)) for n, s, e, _ in spans if n == 'idle']
+    print('screen alone:', '  '.join(f'{w:.2f} W' for _, w in idles))
     rows = defaultdict(list)
     for n, s, e, plays in spans:
         if n != 'idle':
-            w, distinct = watts(s, e)
+            w = watts(s, e)
             rest = np.interp((s + e) / 2, *zip(*idles, strict=True))
-            rows[n].append((w - rest, distinct, plays, level[t <= e][-1]))
+            rows[n].append((w - rest, plays, warm[t <= e][-1] / 10, level[t <= e][-1]))
     print(
-        f'{"case":28s} W above idle, both passes | mean | ms per source frame: mean, P99; late frames | shell C at the end | battery %'
+        f'{"case":22s} W above the screen | ms per source frame: mean, P90, P95, P99, max | late | C at the end: battery, GPU, shell | battery %'
     )
     for n, passes in rows.items():
-        last = [p[2][-1] for p in passes if p[2]]
-        each = '  '.join(f'{p[0]:5.2f}' for p in passes)
-        late = sum(q['late'] for p in passes for q in p[2])
-        work = np.mean([q['mean_ms'] for p in passes for q in p[2]])
-        tail = max((q['p99_ms'] for p in passes for q in p[2]), default=float('nan'))
-        shell = '  '.join(f'{x["shell_front_c"]:.1f}' for x in last)
+        lines = [q for p in passes for q in p[1]]
+        frames = sum(q['count'] for q in lines)
+        ms = [sum(q[k] * q['count'] for q in lines) / max(frames, 1) for k in ('mean_ms', 'p90_ms', 'p95_ms', 'p99_ms')]
+        last = lines[-1] if lines else {}
+        watts_ = ' '.join(f'{p[0]:5.2f}' for p in passes) + (
+            f' = {np.mean([p[0] for p in passes]):5.2f}' if len(passes) > 1 else ''
+        )
         print(
-            f'{n:28s} {each} | {np.mean([p[0] for p in passes]):5.2f} | {work:5.1f}, {tail:5.1f}; {late} | {shell} | {" ".join(f"{p[3]:.0f}" for p in passes)}'
+            f'{n:22s} {watts_} | {", ".join(f"{x:.1f}" for x in (*ms, max((q["max_ms"] for q in lines), default=0)))} | '
+            f'{sum(q["late"] for q in lines)} of {frames} | {passes[-1][2]:.1f}, {last.get("gpu_c", 0):.0f}, {last.get("shell_front_c", 0):.1f} | '
+            f'{passes[-1][3]:.0f}'
         )
 
 

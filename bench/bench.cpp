@@ -28,6 +28,7 @@ namespace {
 const char* const kUsage = R"(bench <model.gguf> <clip.bin> [options]     (clip.bin: bench/clip.py)
 Every measurement is a line of JSON. Times are those of the GPU for one new frame (its luma picture and features) and one output frame.
   --block <k>           only the output after this block, of those in the clip
+  --lines <n>           of the network's picture, 0: those of the frames. Instead of what the clip was made for: with --block <k>, and nothing is compared
   --gpu <text>          the first GPU with this in its name or UUID
   --seconds <s>         of measuring per exit, 2
   --kernels             the time of every layer
@@ -35,6 +36,7 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --sustained <s>       frame after frame, a line every 10 s; with --period <ms> one frame every so many ms, as in playback
   --play <24|30>        for --seconds: such a video at 60 frames per second. What lies between two frames is computed at once when the later one is there
   --corner <0-6>        voltage level of the DSP, where the device has one that the engine uses (src/engine/vulkan/hexagon/hexagon.h)
+  --on-chip <MB>        of the DSP's memory, as if it had no more
   --gpu-only            without it
   --gpu-mhz <n>         Android with an Adreno: not above this clock
   --untested-dsp        also on a generation of the DSP that nobody has tried yet (docs/hexagon.md)
@@ -103,14 +105,15 @@ double cpu_ms() { return static_cast<double>(std::clock()) * 1e3 / CLOCKS_PER_SE
 struct Options {
   std::string model, clip, gpu, code, filter, arithmetic, without, cache = ".";
   int off = 0;
-  double seconds = 2, sustained = 0, period = 0, levels = 0, play = 0, corner = -1, block = -1, gpu_mhz = 0;
+  double seconds = 2, sustained = 0, period = 0, levels = 0, play = 0, corner = -1, block = -1, lines = -1, gpu_mhz = 0, on_chip = 0;
   bool gpu_only = false, untested_dsp = false, kernels = false, tune = false, statistics = false, plain = false;
 
   Options(int argc, char** argv) {
     std::map<std::string, std::string*> texts = {{"--gpu", &gpu},     {"--code", &code},     {"--cache", &cache},
                                                  {"--off", &without}, {"--filter", &filter}, {"--arithmetic", &arithmetic}};
     std::map<std::string, double*> numbers = {{"--seconds", &seconds}, {"--sustained", &sustained}, {"--period", &period}, {"--levels", &levels},
-                                              {"--play", &play},       {"--corner", &corner},       {"--block", &block},   {"--gpu-mhz", &gpu_mhz}};
+                                              {"--play", &play},       {"--corner", &corner},       {"--block", &block},   {"--gpu-mhz", &gpu_mhz},
+                                              {"--on-chip", &on_chip}, {"--lines", &lines}};
     std::map<std::string, bool*> switches = {{"--kernels", &kernels}, {"--tune", &tune},         {"--statistics", &statistics},
                                              {"--plain", &plain},     {"--gpu-only", &gpu_only}, {"--untested-dsp", &untested_dsp}};
     const std::vector<std::string> words(argv + 1, argv + argc);
@@ -131,6 +134,7 @@ struct Options {
         throw std::runtime_error("what is " + o + "?\n" + kUsage);
     }
     if (clip.empty()) throw std::runtime_error(kUsage);
+    if (lines >= 0 && block < 0) throw std::runtime_error("--lines needs --block");
     off = parts_of(without);
   }
 };
@@ -217,7 +221,7 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
 
 class Bench {
  public:
-  Bench(Vulkan& vulkan, const Model& model, const Clip& c, int off, bool use_dsp, bool untested, int corner)
+  Bench(Vulkan& vulkan, const Model& model, const Clip& c, int off, bool use_dsp, bool untested, int corner, double on_chip)
       : vk(vulkan), clip(c), off(off), frames(vulkan, c.video, model.filter), weights(vulkan, model), clock(vulkan) {
     const Size picture = picture_size(c.video, c.lines, 0, model.padding());
 #ifdef RIFE_HEXAGON
@@ -226,7 +230,7 @@ class Bench {
     std::printf("{\"dsp\": \"v%d\", \"on_chip_mb\": %.1f, \"open\": %s, \"used\": %s}\n", u.generation, u.on_chip / 1048576., u.open ? "true" : "false",
                 used ? "true" : "false");
     if (used) {
-      dsp = std::make_unique<Hexagon>(corner < 0 ? Hexagon::kEconomical : corner);
+      dsp = std::make_unique<Hexagon>(corner < 0 ? Hexagon::kEconomical : corner, static_cast<uint32_t>(on_chip * (1 << 20)));
       if (!HexagonNetwork::fits(*dsp, model, picture)) throw std::runtime_error("the DSP has no room for this picture: --gpu-only");
       dsp->allocate(HexagonNetwork::memory(model, picture));
       vk.share(dsp->dma_buf, dsp->size);
@@ -234,7 +238,7 @@ class Bench {
       net = std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture, off);
     }
 #else
-    (void)use_dsp, (void)untested, (void)corner;
+    (void)use_dsp, (void)untested, (void)corner, (void)on_chip;
 #endif
     if (!net) net = std::make_unique<Network>(vk, weights, frames, picture, off);
     upload(vk, c, frames);
@@ -295,6 +299,19 @@ class Bench {
 
   // Playback of a video with `fps` frames per second at 60. A line every 10 s; ms: from the arrival of a frame to the end of the last output before it
   void play(int last, int fps, double seconds) {
+    const auto source_frame = [&](int n) {
+      const int older = (n + 1) & 1;  // the new frame is in the other slot
+      // 24 frames per second: outputs at 0, 0.4, 0.8, 1.2, 1.6 source frames
+      const std::vector<float> times = fps == 30 ? std::vector<float>{0.5f} : n & 1 ? std::vector<float>{0.4f, 0.8f} : std::vector<float>{0.2f, 0.6f};
+      for (const float t : times) {
+        Program p;
+        if (t == times.front()) p = frames.prepare(1 - older), append(p, net->encode(1 - older, false));
+        if (t == times.front() || off & RIFE_SHARED_RUN) append(p, net->flow_at(older, 1 - older, run_for(t), last));
+        append(p, net->output(older, 1 - older, t, run_for(t), last, 0));
+        run(p);
+      }
+    };
+    source_frame(1), source_frame(2);  // compiles the kernels
     const double period = 1e3 / fps, start = now_ms() + period;
     for (int n = 1, line = 10; n <= seconds * fps; line += 10) {
       std::vector<double> work;
@@ -304,16 +321,7 @@ class Bench {
       for (; n <= std::min<double>(line, seconds) * fps; ++n) {
         const double due = start + n * period;
         std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(due - now_ms()));
-        const int older = (n + 1) & 1;  // the new frame is in the other slot
-        // 24 frames per second: outputs at 0, 0.4, 0.8, 1.2, 1.6 source frames
-        const std::vector<float> times = fps == 30 ? std::vector<float>{0.5f} : n & 1 ? std::vector<float>{0.4f, 0.8f} : std::vector<float>{0.2f, 0.6f};
-        for (const float t : times) {
-          Program p;
-          if (t == times.front()) p = frames.prepare(1 - older), append(p, net->encode(1 - older, false));
-          if (t == times.front() || off & RIFE_SHARED_RUN) append(p, net->flow_at(older, 1 - older, run_for(t), last));
-          append(p, net->output(older, 1 - older, t, run_for(t), last, 0));
-          run(p);
-        }
+        source_frame(n);
         work.push_back(now_ms() - due), late += work.back() > period;
         if (n % fps == 0) {  // the kernel driver of the phone: us that the GPU worked in its last window, and the length of that
           std::ifstream f("/sys/class/kgsl/kgsl-3d0/gpubusy");
@@ -583,7 +591,10 @@ class Bench {
 
 int run(const Options& o) {
   Clip clip(o.clip);
-  if (o.block >= 0) clip.keep(static_cast<int>(o.block));
+  if (o.lines >= 0)
+    clip.lines = static_cast<int>(o.lines), clip.blocks = {static_cast<int>(o.block)};
+  else if (o.block >= 0)
+    clip.keep(static_cast<int>(o.block));
   Model model(o.model);
   if (!o.filter.empty()) model.filter = Model::filter_named(o.filter);
   if (!o.arithmetic.empty()) model.choose_arithmetic(o.arithmetic);
@@ -615,8 +626,8 @@ int run(const Options& o) {
     time_levels(vk, model, clip, o.levels, o.off);
     return 0;
   }
-  Bench bench(vk, model, clip, o.off, !o.gpu_only, o.untested_dsp, static_cast<int>(o.corner));
-  const bool as_clip = !o.off && o.filter.empty();  // else the clip has other pictures
+  Bench bench(vk, model, clip, o.off, !o.gpu_only, o.untested_dsp, static_cast<int>(o.corner), o.on_chip);
+  const bool as_clip = !o.off && o.filter.empty() && o.lines < 0;  // else the clip has other pictures
   if (as_clip) bench.check();
   if (o.play > 0) {
     for (const int last : clip.blocks) bench.play(last, static_cast<int>(o.play), o.seconds);

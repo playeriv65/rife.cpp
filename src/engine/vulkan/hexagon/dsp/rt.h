@@ -26,8 +26,8 @@ typedef struct {
 } Runtime;
 extern Runtime rt;
 
-int rt_start(int corner);
-void rt_stop(void);  // also ends the mappings
+int rt_start(int corner, unsigned most);  // bytes of on-chip memory, 0: all
+void rt_stop(void);                       // also ends the mappings
 // Starts job(arg, i, n) on the first n threads; the caller goes on. Threads poll for 100 us after their last job, then they sleep.
 void rt_start_job(Job job, void* arg, int n);
 void rt_wait(void);                 // until all are done
@@ -35,6 +35,8 @@ int rt_map(int fd, uint32_t size);  // a buffer of rpcmem
 void* rt_ptr(int fd);               // cached mapping; 0 if there is none
 bool rt_hmx_lock(void);             // for the calling thread
 void rt_hmx_unlock(void);
+bool rt_matrix_works(
+    void);  // whether there is one, for fp16, and it computes right; without it the instructions end this process. Writes to the on-chip memory
 
 static inline uint64_t cycles(void) {
   uint64_t c;

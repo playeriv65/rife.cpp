@@ -19,8 +19,8 @@ class Hexagon {
   static bool usable(bool untested = false);
   static constexpr int kEconomical = 2;
 
-  // corner: voltage level (dsp/rife_dsp.idl), 0 is the fastest
-  explicit Hexagon(int corner = kEconomical);
+  // corner: voltage level (dsp/rife_dsp.idl), 0 is the fastest. on_chip: bytes of its memory, as if it had no more, for bench; 0: all
+  explicit Hexagon(int corner = kEconomical, uint32_t on_chip = 0);
   ~Hexagon();
   Hexagon(const Hexagon&) = delete;
   Hexagon& operator=(const Hexagon&) = delete;

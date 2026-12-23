@@ -1,4 +1,5 @@
-// Whether a frame in a buffer of Android (rife_output.buffer) is the frame that the same call puts into memory, upright and turned: buffers <model.gguf>
+// Whether frames in buffers of Android (AHardwareBuffer) are those in memory: buffers <model.gguf>. What comes back, upright and turned; what is given, in a
+// buffer that is larger than the frame, as decoders make them.
 #include <android/hardware_buffer.h>
 
 #include <algorithm>
@@ -41,9 +42,55 @@ float at(const std::vector<uint8_t>& plane, int w, int h, float x, float y) {  /
   return (plane[y0 * w + x0] * (1 - fx) + plane[y0 * w + x1] * fx) * (1 - fy) + (plane[y1 * w + x0] * (1 - fx) + plane[y1 * w + x1] * fx) * fy;
 }
 
+AHardwareBuffer* decoded(const Planes& p, int w, int h) {  // with something else around the frame
+  AHardwareBuffer_Desc d = {};
+  d.width = static_cast<uint32_t>(w), d.height = static_cast<uint32_t>(h), d.layers = 1, d.format = AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420;
+  d.usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN;
+  AHardwareBuffer* buffer = nullptr;
+  NEED(!AHardwareBuffer_allocate(&d, &buffer));
+  AHardwareBuffer_Planes to = {};
+  NEED(!AHardwareBuffer_lockPlanes(buffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, nullptr, &to) && to.planeCount == 3);
+  const std::vector<uint8_t>* const from[] = {&p.y, &p.u, &p.v};
+  for (int i = 0; i < 3; ++i) {
+    const int s = i ? 1 : 0;
+    const AHardwareBuffer_Plane& plane = to.planes[i];
+    for (int y = 0; y < h >> s; ++y)
+      for (int x = 0; x < w >> s; ++x)
+        static_cast<uint8_t*>(plane.data)[size_t{1} * y * plane.rowStride + size_t{1} * x * plane.pixelStride] =
+            x < p.w >> s && y < p.h >> s ? (*from[i])[size_t{1} * y * (p.w >> s) + x] : 255;
+  }
+  AHardwareBuffer_unlock(buffer, nullptr);
+  return buffer;
+}
+// The frame itself (rife_pass), from memory and from a buffer
+bool given(const char* model, int w, int h, int buffer_w, int buffer_h) {
+  const rife_video video = {w, h, 8, 1, 1, 0, 0, 0, 0};
+  rife_options options = {};
+  options.model = model, options.cache = ".";
+  rife* const r = rife_open(&options, &video);
+  NEED(r);
+  const Planes p = picture(w, h, 0);
+  AHardwareBuffer* const buffer = decoded(p, buffer_w, buffer_h);
+  Planes back(w, h);
+  rife_output out = {};
+  out.plane[0] = back.y.data(), out.plane[1] = back.u.data(), out.plane[2] = back.v.data(), out.stride[0] = w, out.stride[1] = out.stride[2] = w / 2;
+  rife_frame f = {};
+  f.id = 1, f.buffer = buffer;
+  NEED(!rife_pass(r, &f, &out));
+  int most = 0;
+  const std::vector<uint8_t>* const planes[][2] = {{&p.y, &back.y}, {&p.u, &back.u}, {&p.v, &back.v}};
+  for (const auto& [x, y] : planes)
+    for (size_t i = 0; i < x->size(); ++i) most = std::max(most, std::abs((*x)[i] - (*y)[i]));
+  std::printf("{\"given\": \"%dx%d in %dx%d\", \"largest_difference\": %d}\n", w, h, buffer_w, buffer_h, most);
+  AHardwareBuffer_release(buffer), rife_close(r);
+  return !most;
+}
+
 int main(int argc, char** argv) {
   NEED(argc == 2);
   bool right = true;
+  const int inputs[][4] = {{1920, 1080, 1920, 1080}, {1920, 1012, 1920, 1024}, {1916, 800, 1920, 816}};  // frame, buffer
+  for (const auto& [w, h, buffer_w, buffer_h] : inputs) right &= given(argv[1], w, h, buffer_w, buffer_h);
   const int sizes[][4] = {{1920, 1080, 1920, 1080}, {3840, 2160, 2260, 1272}, {1280, 718, 1280, 718}};  // of the frames, of the output
   for (const auto& [from_w, from_h, w, h] : sizes) {
     const rife_video video = {w, h, 8, 1, 1, 0, from_w, from_h, 0};
