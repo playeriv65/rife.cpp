@@ -43,3 +43,4 @@ std::vector<float> uniform(const Layer& l, const Rows& r);  // the bias behind t
 std::vector<float> uniform_transposed(const Layer& l);      // the Encoder's last layer: the filters of the four parities, one bias
 
 std::vector<uint16_t> halves(const std::vector<float>& v);  // fp32 to fp16, to nearest, ties to even
+float half_to_float(uint16_t h);

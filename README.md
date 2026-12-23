@@ -66,10 +66,27 @@ cmake --build build --config Release --parallel 8
 
 How the kernels work and what they cost: [docs/vulkan.md](docs/vulkan.md); measuring programs: [bench](bench).
 
-## C interface
+## In your own program
 
-[include/rife.h](include/rife.h): open a model for one kind of video, ask for the frame at any time between any two frames.
+**Command line.** `rife` takes the arguments of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan), writes the same files and lines and returns the same exit status, so it can stand in its place. It also takes
+videos. Other programs and agents get JSON from `rife <action> name=value ...` ([docs/cli.md](docs/cli.md)).
+
+```
+rife -i clip.mp4 -o out.mp4            twice the frames per second; -r 60: 60 frames per second
+rife -i frames/ -o out/                twice the pictures (png, jpg, webp)
+rife -0 a.png -1 b.png -o middle.png   the picture between two
+```
+
+**C.** [include/rife.h](include/rife.h) is the whole interface: open a model for one kind of video, ask for the frame at any time between any two frames. The package `rife.cpp-<version>-library-<system>` has the header,
+the shared library, which needs nothing but the C library and a Vulkan driver, and [an example](example). `cmake --install build --prefix <folder>` makes the same.
+
+```cmake
+find_package(rife 0.1 REQUIRED)
+target_link_libraries(player PRIVATE rife::rife)
+```
+
+or `cc player.c $(pkg-config --cflags --libs rife)`. A program runs with every later version that has the same first two numbers, from 1.0 on the same first number.
 
 ## License
 
-Apache-2.0. The weights `4.25.lite-exits` are MIT, from weights with copyright by hzwer ([NOTICE](NOTICE)).
+Apache-2.0. The weights `4.25.lite-exits` are MIT, from weights with copyright by hzwer. The program contains libwebp (BSD) and stb ([NOTICE](NOTICE)).

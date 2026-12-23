@@ -71,4 +71,4 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
 
 double Engine::milliseconds(int level) const { return state_->ms * (level + 1) / state_->levels; }
 
-std::vector<Engine::Gpu> Engine::gpus() { return {{"stub", "0", "none"}}; }
+std::vector<Engine::Gpu> Engine::gpus() { return {{"stub", "0", "none 1", "none"}}; }

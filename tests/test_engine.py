@@ -24,7 +24,7 @@ def engine(request):
     """The library, for one shape of the matrix step, and with the kernels per pixel of NVIDIA (fp32)"""
     if not GPU:
         os.environ['RIFE_STEP'] = request.param
-    return Library(built('rife_shared' if GPU else 'rife_emulated'))
+    return Library(built('rife' if GPU else 'rife_emulated'))
 
 
 def untrained(path, output_filter='bspline9'):

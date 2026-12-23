@@ -1,6 +1,7 @@
 """The plugin around a stand-in for the network, which writes down what it was asked for."""
 
 import gc
+import json
 import re
 from bisect import bisect_right
 from fractions import Fraction
@@ -217,6 +218,20 @@ def test_a_line_about_the_times_at_the_end(rife, tmp_path, monkeypatch):
         '320x240: 8 new frames, GPU ms per frame: mean 4.00, P90 4.00, P95 4.00, P99 4.00, maximum 4.00; 0.00% late, 0 left out; '
         'frames per level: 0 8\n'
     )
+
+
+def test_the_quality_that_may_be_used(rife, tmp_path, monkeypatch):
+    monkeypatch.setenv('RIFE_STUB_MS', '4')  # 2 at the faster level
+    status = tmp_path / 'status.json'
+    for options, used, ms in (({'quality': 'high'}, 'high', 2), ({'quality': 'fast'}, 'high', 2), ({}, 'best', 4)):
+        for realtime in (0, 0.7):
+            clip = rife(video(range(9)), realtime=realtime, status=str(status), **options)
+            assert len(list(clip.frames())) == 18
+            now = json.loads(status.read_text())  # written with the first new frame, and then once per second
+            assert now == {'quality': used, 'mean_ms': ms, 'p95_ms': ms, 'late': 0, 'left_out': 0, 'frames': 1}
+            del clip
+            gc.collect()
+            assert not list(tmp_path.iterdir())
 
 
 def test_cuts_and_repeated_frames_are_not_computed(rife, log):

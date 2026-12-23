@@ -89,3 +89,7 @@ b4_head_fp32           head         FP32=1
 b4_conv1_24_fp32       planes       KIND=2 CI=3 CO=6 STRIDE=2 FP32=1
 b4_res_24_fp32         planes       KIND=2 CI=6 CO=6 STRIDE=1 RESIDUAL=1 FP32=1
 b4_last_fp32           last         FP32=1
+
+# before the DSP of a Snapdragon, with and without a matrix step
+b4_head_rows           head         ROWS=1
+b4_head_rows_pairs     head         ROWS=1 PAIRS=1

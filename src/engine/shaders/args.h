@@ -110,6 +110,7 @@ struct HeadArgs {
   int h, w, opitch;        // half-resolution grid
   float tstep;
   int plane, base;         // a conv map per parity instead of a plane map: pixels per parity, before the first one
+  int y0;                  // first row of this launch, a multiple of 15
 };
 struct LastArgs {
   int h, w;                // cells

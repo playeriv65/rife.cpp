@@ -36,11 +36,15 @@ if (ROOT / '.env').exists():
         os.environ.setdefault(name, value)
 
 
-def built(name):
-    build = Path(os.environ.get('RIFE_BUILD', ROOT / 'build'))
-    found = [p for p in build.rglob('*') if re.fullmatch(rf'(lib)?{name}(\.so|\.dll|\.exe|)', p.name) and p.is_file()]
+BUILD = Path(os.environ.get('RIFE_BUILD', ROOT / 'build'))
+
+
+def built(name, program=False):
+    """A program, or a library or plugin"""
+    pattern = rf'{name}(\.exe)?' if program else rf'(lib)?{name}\.(so|dll)'
+    found = [p for p in BUILD.rglob('*') if re.fullmatch(pattern, p.name) and p.is_file()]
     if not found:
-        pytest.fail(f'{name} is not built in {build}')
+        pytest.fail(f'{name} is not built in {BUILD}')
     return found[0]
 
 

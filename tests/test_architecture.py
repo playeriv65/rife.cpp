@@ -8,14 +8,23 @@ CODE = [
     p
     for d in ('include', 'src', 'cli', 'vapoursynth', 'tests')
     for p in (ROOT / d).rglob('*')
-    if p.suffix in ('.h', '.cpp')
+    if p.suffix in ('.h', '.cpp') and p.parent.name != 'dsp'  # that is a program for another processor
 ]
 
 RULES = [  # folder, what its files may include beside the standard library and their own folder, why
     ('src/core', ['include/rife.h'], 'the core knows no GPU, no file format of videos and no program'),
     (
         'src/engine',
-        ['include/rife.h', 'src/core/', 'vulkan/vulkan.h', 'dlfcn.h', 'windows.h'],
+        [
+            'include/rife.h',
+            'src/core/',
+            'vulkan/vulkan.h',
+            'dlfcn.h',
+            'unistd.h',
+            'windows.h',
+            'remote.h',
+            'rife_dsp.h',
+        ],
         'an engine computes, it does not know who asks',
     ),
     (
@@ -28,7 +37,11 @@ RULES = [  # folder, what its files may include beside the standard library and 
         ['include/rife.h', 'src/core/', 'VapourSynth4.h', 'VSHelper4.h', 'windows.h'],
         'a player gets frames through the C interface',
     ),
-    ('cli', ['include/rife.h', 'src/core/', 'windows.h'], 'the program computes through the C interface'),
+    (
+        'cli',
+        ['include/rife.h', 'src/core/', 'windows.h', 'stb_image', 'webp/'],
+        'the program computes through the C interface',
+    ),
 ]
 SYSTEM = {
     'windows.h',

@@ -2,12 +2,15 @@
 #include <cmath>
 #include <filesystem>
 #include <future>
+#include <regex>
 
 #include "../src/core/model.h"
+#include "../src/core/quality.h"
 #include "action.h"
 #include "benchmark.h"
 #include "interpolate.h"
 #include "media.h"
+#include "pictures.h"
 #include "rife.h"
 
 namespace fs = std::filesystem;
@@ -15,9 +18,6 @@ namespace fs = std::filesystem;
 namespace {
 
 // ------------------------------------------------------------------------------------------------------------ lists
-
-// The speeds of a model for one size of video, fastest first. Where there are fewer of them than names, the best ones keep theirs
-const std::vector<std::string> kQualities = {"fastest", "fast", "balanced", "high", "best"};
 
 Json list_models(const Arguments&, const Run&) {
   std::vector<std::pair<std::string, Model>> found;
@@ -36,8 +36,9 @@ Json list_models(const Arguments&, const Run&) {
             [](const auto& a, const auto& b) { return std::pair(a.second.unfinished, a.first) < std::pair(b.second.unfinished, b.first); });
   Json::Array items;
   for (const auto& [name, m] : found) {
-    const size_t levels = m.levels_for(1920, 1080, false).size();
-    const auto first = levels > 1 ? kQualities.end() - static_cast<ptrdiff_t>(std::min(levels, kQualities.size())) : kQualities.end();
+    const auto levels = static_cast<int>(m.levels_for(1920, 1080, false).size());
+    Json::Array qualities;
+    for (int l = std::max(0, levels - 1 - kBest); levels > 1 && l < levels; ++l) qualities.emplace_back(quality_of(l, levels));
     items.push_back(Json()
                         .add("id", name)
                         .add("name", m.name)
@@ -45,7 +46,7 @@ Json list_models(const Arguments&, const Run&) {
                         .add("license", m.license)
                         .add("date", m.date)
                         .add("unfinished", m.unfinished)
-                        .add("quality", Json::Array(first, kQualities.end())));
+                        .add("quality", qualities));
   }
   return Json().add("items", items).add("unreadable", unreadable);
 }
@@ -55,7 +56,12 @@ Json list_devices(const Arguments&, const Run&) {
   if (n < 0) throw Error("no_device", rife_error(), kNotRun);
   Json::Array items;
   for (int i = 0; i < n; ++i)
-    items.push_back(Json().add("id", std::to_string(i)).add("name", rife_gpu_name(i)).add("uuid", rife_gpu_id(i)).add("kernels", rife_gpu_kernels(i)));
+    items.push_back(Json()
+                        .add("id", std::to_string(i))
+                        .add("name", rife_gpu_name(i))
+                        .add("uuid", rife_gpu_id(i))
+                        .add("driver", rife_gpu_driver(i))
+                        .add("kernels", rife_gpu_kernels(i)));
   return Json().add("items", items);
 }
 
@@ -149,18 +155,13 @@ Json probe_video(const Arguments& a, const Run&) {
 
 // ------------------------------------------------------------------------------------------------------------ new frames
 
+Computing computing_of(const Arguments& a) { return {model_of(a), gpu_of(a), a.text("quality")}; }
+
 Job job_of(const Arguments& a) {
   Job job;
   job.input = a.text("input");
   job.video = probe(job.input);
-  job.model = model_of(a), job.gpu = gpu_of(a);
-  const auto below_best = static_cast<int>(kQualities.end() - std::find(kQualities.begin(), kQualities.end(), a.text("quality"))) - 1;
-  try {
-    const auto levels = static_cast<int>(Model(job.model).levels_for(job.video.width, job.video.height, false).size());
-    job.level = std::max(0, levels - 1 - below_best);
-  } catch (const std::exception& e) {
-    throw Error("model_missing", e.what(), kNotRun);
-  }
+  job.computing = computing_of(a);
   return job;
 }
 
@@ -197,6 +198,62 @@ Json slow_video(const Arguments& a, const Run& run) {
   job.fps = a.has("fps") ? rate_of(a.text("fps"), job.video.fps) : job.video.fps;
   job.output = output_of(a, run, "_slow" + short_text(job.slowdown) + "x");
   return interpolate(job, run);
+}
+
+// ------------------------------------------------------------------------------------------------------------ picture files
+
+Json interpolate_pictures(const Arguments& a, const Run& run) {
+  const std::string &input = a.text("input"), &output = a.text("output"), &names = a.text("names");
+  std::error_code wrong;
+  std::vector<std::string> files;
+  for (const fs::directory_entry& e : fs::directory_iterator(fs::u8path(input), wrong))
+    if (e.is_regular_file() && is_picture(e.path().filename().u8string())) files.push_back(e.path().filename().u8string());
+  if (wrong) throw Error("input_missing", "there is no folder " + input);
+  if (files.size() < 2) throw Error("input_unreadable", input + " has fewer than two pictures (png, jpg, jpeg, webp)");
+  std::sort(files.begin(), files.end());
+
+  std::smatch name;
+  if (!std::regex_match(names, name, std::regex("([^%]*)%(0?)(\\d{0,2})d([^%]*)")) || !is_picture(names)) {
+    throw Error("bad_argument", "names=" + names + " is not like %08d.png, with one number and the end png, jpg, jpeg or webp", kNotRun);
+  }
+  const auto file = [&](size_t n) {
+    std::string number = std::to_string(n);
+    const size_t width = name[3].length() ? std::stoul(name[3]) : 0;
+    if (number.size() < width) number.insert(0, width - number.size(), name[2].length() ? '0' : ' ');
+    return output + '/' + name[1].str() + number + name[4].str();
+  };
+
+  PictureJob job;
+  job.computing = computing_of(a);
+  job.cuts = true, job.webp_quality = static_cast<float>(a.number("webp_quality"));
+  for (const std::string& f : files) job.inputs.push_back(input + '/' + f);
+  // Output i of n is at i * N / n between the N inputs, and the last input stays from its time on: the same numbers, in the same float, as rife-ncnn-vulkan
+  const size_t count = a.has("count") ? static_cast<size_t>(a.integer("count")) : files.size() * 2;
+  for (size_t i = 0; i < count; ++i) {
+    const auto at = static_cast<float>(static_cast<double>(i) * (static_cast<double>(files.size()) / static_cast<double>(count)));
+    const auto first = static_cast<size_t>(at);
+    const bool last = first >= files.size() - 1;
+    job.outputs.push_back({last ? files.size() - 2 : first, last ? 1.F : at - static_cast<float>(first), file(i + 1)});
+  }
+  const Json result = Json().add("output", output).add("frames", static_cast<int64_t>(count));
+  if (run.dry_run) return result;
+  fs::create_directories(fs::u8path(output), wrong);
+  if (wrong) throw Error("output_unwritable", "cannot make the folder " + output + ": " + wrong.message());
+  if (!fs::is_empty(fs::u8path(output)) && !run.replace) throw Error("output_exists", output + " is not empty; use --yes to write into it");
+  interpolate(job, run);
+  return result;
+}
+
+Json picture_between(const Arguments& a, const Run& run) {
+  const std::string output = output_of(a, run, "");
+  if (!is_picture(output)) throw Error("bad_argument", "output=" + output + " does not end in png, jpg, jpeg or webp", kNotRun);
+  PictureJob job;
+  job.computing = computing_of(a);
+  job.inputs = {a.text("first"), a.text("second")};
+  job.outputs = {{0, static_cast<float>(a.number("time")), output}};
+  job.webp_quality = static_cast<float>(a.number("webp_quality"));
+  if (!run.dry_run) interpolate(job, run);
+  return Json().add("output", output);
 }
 
 // ------------------------------------------------------------------------------------------------------------ compress, cut, frames
@@ -313,10 +370,16 @@ Json video_frames(const Arguments& a, const Run& run) {
 const Parameter kInput{"input", Parameter::kString, "video file", {}, true, {}, {}, ""};
 const Parameter kOutput{"output", Parameter::kString, "file to write; default: beside the input, with an addition to its name", {}, false, {}, {}, ""};
 const Parameter kModel{"model", Parameter::kString, "network that makes the frames", "4.25.lite-exits", false, {}, {}, "model.list"};
-const Parameter kQuality{
-    "quality", Parameter::kString, "speed or quality; where a model has fewer speeds, the names below them mean its fastest", "best", false, kQualities, {},
-    ""};
+const Parameter kQuality{"quality",
+                         Parameter::kString,
+                         "speed or quality; where a model has fewer speeds, the names below them mean its fastest",
+                         "best",
+                         false,
+                         {std::begin(kQualities), std::end(kQualities)},
+                         {},
+                         ""};
 const Parameter kDevice{"device", Parameter::kString, "GPU", "0", false, {}, {}, "device.list"};
+const Parameter kWebp{"webp_quality", Parameter::kNumber, "of WebP files; 100: without loss", 100, false, {}, {}, "", 0, 100};
 
 }  // namespace
 
@@ -351,6 +414,30 @@ const std::vector<Action>& actions() {
         kQuality,
         kDevice},
        slow_video},
+      {"images.interpolate",
+       "Makes more pictures of a folder of them, in the order of their names, with new ones in between.",
+       true,
+       {{"input", Parameter::kString, "folder with png, jpg or webp files", {}, true, {}, {}, ""},
+        {"output", Parameter::kString, "folder to write to", {}, true, {}, {}, ""},
+        {"count", Parameter::kInteger, "pictures to write; default: twice as many", {}, false, {}, {}, "", 1, 1e8},
+        {"names", Parameter::kString, "of the files, which are counted from 1", "%08d.png", false, {}, {"%08d.png", "%08d.jpg", "%08d.webp"}, ""},
+        kWebp,
+        kModel,
+        kQuality,
+        kDevice},
+       interpolate_pictures},
+      {"images.between",
+       "Makes the picture between two others.",
+       true,
+       {{"first", Parameter::kString, "png, jpg or webp file", {}, true, {}, {}, ""},
+        {"second", Parameter::kString, "png, jpg or webp file of the same size", {}, true, {}, {}, ""},
+        {"output", Parameter::kString, "png, jpg or webp file to write", {}, true, {}, {}, ""},
+        {"time", Parameter::kNumber, "0: as the first one, 1: as the second one", 0.5, false, {}, {}, "", 0.001, 0.999},
+        kWebp,
+        kModel,
+        kQuality,
+        kDevice},
+       picture_between},
       {"video.compress",
        "Makes the file of a video smaller.",
        true,
@@ -394,4 +481,13 @@ const std::vector<Action>& actions() {
       {"codec.list", "Codecs that this computer can encode.", false, {}, list_codecs},
   };
   return all;
+}
+
+Json perform(const std::string& id, const std::vector<std::string>& values, const Run& run) {
+  const std::vector<Action>& all = actions();
+  const auto action = std::find_if(all.begin(), all.end(), [&](const Action& a) { return a.id == id; });
+  if (action == all.end()) throw Error("bad_argument", "there is no action " + id + "; `rife actions` lists them", kNotRun);
+  const Json result = action->run(Arguments(action->parameters, values), run);
+  if (cancelled()) throw Error("cancelled", "cancelled");
+  return result;
 }

@@ -1,6 +1,7 @@
 # The packages of a release: started by hand, or by a tag, which also makes a draft of the release with them.
 #   rife.cpp-<version>-<system>          panel, program, models; for Windows with ffmpeg
 #   rife.cpp-<version>-mpv-<system>      VapourSynth plugin, models, script for mpv-lazy
+#   rife.cpp-<version>-library-<system>  the C interface for other programs: header, shared library, CMake package, rife.pc, an example, models
 # And one that is not for others (tools/portable.py): everything with an mpv for Windows in one folder, tried on Mesa's Vulkan for the CPU.
 name: release
 on:
@@ -30,11 +31,11 @@ jobs:
           -DRIFE_TESTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include)"
       - run: cmake --build build
       - run: uv run pytest -q -ra
-      - run: for c in program plugin; do cmake --install build --component $c --strip --prefix native/$c; done
+      - run: for c in program plugin library; do cmake --install build --component $c --strip --prefix native/$c; done; tar -cf native.tar native
       - uses: actions/upload-artifact@v7
         with:
           name: native-linux-x64
-          path: native
+          path: native.tar  # keeps links, and which files are programs
           if-no-files-found: error
 
   windows:
@@ -50,11 +51,11 @@ jobs:
       - run: cmake -S . -B build -DRIFE_TESTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include | tr '\\' '/')"
       - run: cmake --build build --config Release --parallel 4
       - run: uv run pytest -q -ra
-      - run: for c in program plugin; do cmake --install build --config Release --component $c --prefix native/$c; done
+      - run: for c in program plugin library; do cmake --install build --config Release --component $c --prefix native/$c; done; tar -cf native.tar native
       - uses: actions/upload-artifact@v7
         with:
           name: native-windows-x64
-          path: native
+          path: native.tar
           if-no-files-found: error
 
   packages:
@@ -131,11 +132,12 @@ jobs:
           ffmpeg -v error -f lavfi -i testsrc2=size=320x180:rate=24:duration=3 -f lavfi -i sine=duration=3 -c:v libx264 ../clip.mkv
           ./rife.exe device.list && ./rife.exe model.list
           RIFE_FFMPEG=$(cygpath -w "$(which ffmpeg)") ./rife.exe video.interpolate input=../clip.mkv output=../clip60.mkv
-      - name: The player
+      - uses: actions/checkout@v7
+        with:
+          path: source
+      - name: The player and its keys
         run: |
           cd trial/rife.cpp
-          cmd //c "play.bat ..\\clip.mkv --vo=null --ao=null --keep-open=no --log-file=..\\mpv.log" || true
-          grep -iE "vapoursynth|error|fail" ../mpv.log | head -40
+          ffmpeg -v error -stream_loop 30 -i ../clip.mkv -c copy ../long.mkv
+          player/python/python.exe ../../source/tools/try_portable.py . ../long.mkv || { grep -iE "vapoursynth|rife|error|fail" player/data/mpv.log | head -60; exit 1; }
           cat player/data/rife-times.log
-          grep -q "new frames" player/data/rife-times.log
-          find player/data -type f | head

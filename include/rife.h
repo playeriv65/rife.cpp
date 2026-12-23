@@ -1,19 +1,22 @@
 // rife.cpp: the frames between two video frames, computed by the network RIFE on a GPU with Vulkan.
 //
-// A function that fails returns NULL or one of these; rife_error() has the reason as text. Strings are UTF-8.
+// A function that fails returns NULL or a status; rife_error() has the reason as text. Strings are UTF-8. Set a structure to zero before you fill it
+// (`= {0}`): zero is what a field that you do not know should have, also one that a later version adds.
+//
+// A program that was compiled with one version runs with the library of every later one that has the same first two numbers; from 1.0 on the first is enough.
 #ifndef RIFE_H
 #define RIFE_H
 #include <stddef.h>
 #include <stdint.h>
 
-#if !defined(RIFE_SHARED)
+#define RIFE_VERSION_MAJOR 0
+#define RIFE_VERSION_MINOR 1
+#define RIFE_VERSION_PATCH 0
+
+#if !defined(RIFE_BUILD)  // by the build of the shared library only
 #define RIFE_API
 #elif defined(_WIN32)
-#ifdef RIFE_BUILD
 #define RIFE_API __declspec(dllexport)
-#else
-#define RIFE_API __declspec(dllimport)
-#endif
 #else
 #define RIFE_API __attribute__((visibility("default")))
 #endif
@@ -92,12 +95,13 @@ RIFE_API rife_change rife_compare(const rife_video* video, const rife_frame* a, 
 RIFE_API int rife_gpu_count(void);  // negative: no Vulkan, see rife_error()
 RIFE_API const char* rife_gpu_name(int gpu);
 RIFE_API const char* rife_gpu_kernels(int gpu);  // "matrix 16x16x16": those for the matrix units of its driver; "plain": the slower ones for GPUs without
+RIFE_API const char* rife_gpu_driver(int gpu);   // name and version: "NVIDIA 590.44.01"
 RIFE_API const char* rife_gpu_id(int gpu);       // stays the same when the order of the GPUs changes; the UUID that also nvidia-smi shows
 
 // Of the last call that failed in this thread
 RIFE_API rife_status rife_error_code(void);
 RIFE_API const char* rife_error(void);
-RIFE_API const char* rife_version(void);
+RIFE_API const char* rife_version(void);  // of the library that runs: "0.1.0"
 
 #ifdef __cplusplus
 }

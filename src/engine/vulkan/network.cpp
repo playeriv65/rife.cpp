@@ -464,9 +464,31 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
 
 // ------------------------------------------------------------------------------------------------------------ blocks
 
+void Network::input(Program& p, int k, int slot0, int slot1, const ConvMap& cat) {
+  const Slot &s0 = slots[slot0], &s1 = slots[slot1];
+  const int s = scales[k], hk = H / s, wk = W / s;
+  InputArgs a = {{}, s, hk, wk, cat.pitch, cat.plane, cat.base, cat.ps, cat.cs, cat.ps1, 0};
+  std::vector<Bind> binds = {tex(s0.luma), tex(s1.luma), tex(s0.features), tex(s1.features), cat.buf};
+  if (k)
+    for (const Img* i : {&mask[k - 1], &g[k - 1][0], &g[k - 1][1]}) binds.push_back(tex(*i));
+  for (int j = 0; j < k; ++j) binds.push_back(tex(flow[j])), a.sj[j] = static_cast<float>(scales[j]);
+  p.push_back(vk.launch("input_n" + std::to_string(k), block(k, "input"), binds, a, groups(wk, 16), groups(hk, 8)));
+  p.back().time_at = offsetof(InputArgs, tstep);
+}
+
+// Input and entry.0 of the full-resolution block, or `count` rows of its output from y0. pitch, plane, base: HeadArgs
+void Network::head(Program& p, int k, int slot0, int slot1, const std::string& kernel, const Bind& out, int pitch, int plane, int base, int y0, int count) {
+  const Slot &s0 = slots[slot0], &s1 = slots[slot1];
+  HeadArgs a = {{}, H / 2, W / 2, pitch, 0, plane, base, y0};
+  const Bind filter = weights.constants(at(k) + "entry.0", "", [](const Layer& l) { return uniform(l, rows(0, 12)); });
+  std::vector<Bind> binds = {tex(s0.luma), tex(s1.luma), tex(s0.features), tex(s1.features), out, filter, tex(mask[k - 1]), tex(g[k - 1][0]), tex(g[k - 1][1])};
+  for (int j = 0; j < k; ++j) binds.push_back(tex(flow[j])), a.sj[j] = static_cast<float>(scales[j]);
+  p.push_back(vk.launch(kernel + arithmetic(), block(k, "input + entry.0"), binds, a, groups(W / 2, 15), groups(count ? count : H / 2, 15)));
+  p.back().time_at = offsetof(HeadArgs, tstep);
+}
+
 void Network::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {  // last: only its flow and mask are read
   const Block& b = weights.model.blocks[k];
-  const Slot &s0 = slots[slot0], &s1 = slots[slot1];
   const int s = scales[k], hk = H / s, wk = W / s, mid = ::tiles(b.entry, 16) * 16, c = b.width, n = static_cast<int>(b.dilations.size());
   const int margin = n ? *std::max_element(b.dilations.begin(), b.dilations.end()) : 1;
   // Maps larger than the 1 MB cache go to the on-chip memory if they fit, where a frame overwrites them block by block
@@ -494,13 +516,7 @@ void Network::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {
       p.push_back(vk.launch("margins", block(k, "margins"), {i->buf}, a, groups(a.plane * a.planes, 256)));
       p.back().parallel = i != x[1];
     }
-  InputArgs a = {{}, s, hk, wk, cat.pitch, cat.plane, cat.base, cat.ps, cat.cs, cat.ps1, 0};
-  std::vector<Bind> binds = {tex(s0.luma), tex(s1.luma), tex(s0.features), tex(s1.features), cat.buf};
-  if (k)
-    for (const Img* i : {&mask[k - 1], &g[k - 1][0], &g[k - 1][1]}) binds.push_back(tex(*i));
-  for (int j = 0; j < k; ++j) binds.push_back(tex(flow[j])), a.sj[j] = static_cast<float>(scales[j]);
-  p.push_back(vk.launch("input_n" + std::to_string(k), block(k, "input"), binds, a, groups(wk, 16), groups(hk, 8)));
-  p.back().time_at = offsetof(InputArgs, tstep);
+  input(p, k, slot0, slot1, cat);
   conv(p, "lrelu", block(k, "entry.0"), at(k) + "entry.0", cat, &m, rows(0, mid), stride2(cat));
   conv(p, "lrelu", block(k, "entry.1"), at(k) + "entry.1", m, x[0], rows(0, c), stride2(m), k, n ? b.dilations[0] : 1);
   for (int j = 0; j < n; ++j) {
@@ -513,14 +529,8 @@ void Network::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {
 
 void Network::full_resolution_block(Program& p, int k, int slot0, int slot1) {
   if (!vk.d.whole_pixels()) return full_resolution_matrix(p, k, slot0, slot1);
-  const Slot &s0 = slots[slot0], &s1 = slots[slot1];
   const PlaneMap &m = half[0], *x = quarter;
-  HeadArgs a = {{}, H / 2, W / 2, m.pitch, 0, 0, 0};
-  const Bind first = weights.constants(at(k) + "entry.0", "", [](const Layer& l) { return uniform(l, rows(0, 12)); });
-  std::vector<Bind> binds = {tex(s0.luma), tex(s1.luma), tex(s0.features), tex(s1.features), m.im, first, tex(mask[k - 1]), tex(g[k - 1][0]), tex(g[k - 1][1])};
-  for (int j = 0; j < k; ++j) binds.push_back(tex(flow[j])), a.sj[j] = static_cast<float>(scales[j]);
-  p.push_back(vk.launch("b4_head" + arithmetic(), block(k, "input + entry.0"), binds, a, groups(W / 2, 15), groups(H / 2, 15)));
-  p.back().time_at = offsetof(HeadArgs, tstep);
+  head(p, k, slot0, slot1, "b4_head", m.im, m.pitch, 0, 0);
   plane_conv(p, "b4_conv1", block(k, "entry.1"), at(k) + "entry.1", m, x[0], {16, 8}, STRIP_CONV1);
   const int n = static_cast<int>(weights.model.blocks[k].dilations.size());
   for (int j = 0; j < n; ++j) plane_conv(p, "b4_res", block(k, "resconv"), at(k) + "res." + std::to_string(j), x[j & 1], x[~j & 1], {8, 8, 8}, STRIP_RES);
@@ -535,17 +545,10 @@ void Network::full_resolution_block(Program& p, int k, int slot0, int slot1) {
 
 // The same on 16-wide matrix steps: maps of 24 channels, and flow and mask per frame pixel in images
 void Network::full_resolution_matrix(Program& p, int k, int slot0, int slot1) {
-  const Slot &s0 = slots[slot0], &s1 = slots[slot1];
   const int hk = H / 4, wk = W / 4, n = static_cast<int>(weights.model.blocks[k].dilations.size());
   const ConvMap &m = map(at(k) + "mid", H / 2, W / 2, 16, 1, true, nullptr),
                 *x[2] = {&map(at(k) + "x", hk, wk, 24, 1, false, nullptr), &map(at(k) + "y", hk, wk, 24, 1, false, nullptr)};
-  HeadArgs a = {{}, H / 2, W / 2, m.pitch, 0, m.plane, m.base};
-  const Bind first = weights.constants(at(k) + "entry.0", "", [](const Layer& l) { return uniform(l, rows(0, 12)); });
-  std::vector<Bind> binds = {tex(s0.luma), tex(s1.luma),     tex(s0.features), tex(s1.features), m.buf,
-                             first,        tex(mask[k - 1]), tex(g[k - 1][0]), tex(g[k - 1][1])};
-  for (int j = 0; j < k; ++j) binds.push_back(tex(flow[j])), a.sj[j] = static_cast<float>(scales[j]);
-  p.push_back(vk.launch("b4_head_conv" + arithmetic(), block(k, "input + entry.0"), binds, a, groups(W / 2, 15), groups(H / 2, 15)));
-  p.back().time_at = offsetof(HeadArgs, tstep);
+  head(p, k, slot0, slot1, "b4_head_conv", m.buf, m.pitch, m.plane, m.base);
   conv(p, "lrelu", block(k, "entry.1"), at(k) + "entry.1", m, x[0], rows(0, 24), stride2(m));
   const std::vector<int> taps3 = taps(*x[0], 1);
   for (int j = 0; j < n; ++j) conv(p, "res", block(k, "resconv"), at(k) + "res." + std::to_string(j), *x[j & 1], x[~j & 1], rows(0, 24), taps3);
