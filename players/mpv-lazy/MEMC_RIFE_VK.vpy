@@ -38,7 +38,7 @@ Limit = ""
 ## 使用的显卡序号，0 为排序一号，名称列表见 core.rifecpp.Devices()
 ## 文件路径，每段播放结束时写一行：每个新画面耗时的平均值、P90、P95、P99、最大值和超时比例。"" 为不写
 ## 文件路径，播放时每秒重写一次最近两秒的状态（JSON），结束时删除；不需要补帧时内容是 {"new_frames": false}。"" 为不写
-## 文件路径，每秒读一次，里面写一个画质名，作为当时允许的最高画质；没有文件则不限。给播放器用：画面来不及显示时可以临时降档。"" 为不读
+## 文件路径，给播放器等程序随时调整用，每 0.1 秒看一次。里面写一个画质名，作为当时允许的最高画质；"none" 为暂停做新画面；后面可以再写一个数，如 "high 0.4"，让显卡在每段计算之后空出 0.4 倍的时间给别的程序画图。没有文件则不限。"" 为不看
 
 # A program that starts mpv may give options as JSON, and mpv hands them on: vf=vapoursynth=file=...:user-data={"Quality": "fast"}
 for name, value in json.loads(globals().get("user_data") or "{}").items():

@@ -118,20 +118,24 @@ struct Filter {
   VSVideoInfo in, out;
   rife_video video;
   std::unique_ptr<Network> network;
-  uint64_t ids;                       // of the first source frame
-  Step step{1, 2};                    // source frames per output frame, unless by_time
-  bool target = false;                // the output rate is given, not the factor
-  bool by_time = false;               // and the source rate is not constant
-  bool keep = false;                  // every source frame is shown once (Step::at_keeping)
-  Starts starts;                      // for by_time
-  double cut, same;                   // limits for rife_compare
-  double realtime;                    // share of the playing time that the GPU may use, 0: always the best level
-  int best;                           // the best level that may be chosen
-  std::string log;                    // file for `summary`
-  std::string status;                 // and for `status_of`
-  std::string written;                // to `status`, the last time
-  std::string limit;                  // file with the name of a quality, the best one that may be used for now
-  std::atomic<int> allowed{INT_MAX};  // the level that it names
+  uint64_t ids;            // of the first source frame
+  Step step{1, 2};         // source frames per output frame, unless by_time
+  bool target = false;     // the output rate is given, not the factor
+  bool by_time = false;    // and the source rate is not constant
+  bool keep = false;       // every source frame is shown once (Step::at_keeping)
+  Starts starts;           // for by_time
+  double cut, same;        // limits for rife_compare
+  double realtime;         // share of the playing time that the GPU may use, 0: always the best level
+  int best;                // the best level that may be chosen
+  std::string log;         // file for `summary`
+  std::string status;      // and for `status_of`
+  std::string written;     // to `status`, the last time
+  std::string limit;       // file in which another program says what it wants for now, see `heed`
+  std::string wanted;      // its content
+  std::mutex limit_mutex;  // for `wanted` and
+  std::chrono::steady_clock::time_point next_look;
+  std::atomic<int> allowed{INT_MAX};  // the best level, below 0: no new frames
+  std::atomic<float> gap{0};          // rife_set_gap
   std::mutex seen_mutex;
   Times seen;                // of the new frames; late: the GPU took longer than the frame is shown
   std::vector<int> levels;   // how many frames each has made
@@ -204,11 +208,39 @@ struct FreeFrame {
 };
 using Frame = std::unique_ptr<const VSFrame, FreeFrame>;
 
-// shown: how long the output frame is seen; source: the frame before it, if known
-int pick_level(const Filter& d, const std::optional<Duration>& shown, const std::optional<Duration>& source) {
+// The player and its window know what the plugin does not: that pictures come late to the screen, or that somebody drags the window. The file holds the name of
+// the best quality for now, or "none" for no new frames, and maybe a number for rife_set_gap: "high 0.4". A look takes less time than a frame by far
+void heed(Filter& d, VSCore* core, const VSAPI* api) {
+  if (d.limit.empty()) return;
+  const std::lock_guard<std::mutex> lock(d.limit_mutex);
+  const auto now = std::chrono::steady_clock::now();
+  if (now < d.next_look) return;
+  d.next_look = now + std::chrono::milliseconds(100);
+  const std::filesystem::path path = std::filesystem::u8path(d.limit);
+  std::ifstream file(path);
+  std::string line;
+  std::error_code none;
+  if (!std::getline(file, line) && std::filesystem::exists(path, none)) return;  // somebody is writing it
+  if (line == d.wanted) return;
+  d.wanted = line;
+  const size_t end = std::min(line.find_first_of(" \r"), line.size());
+  const std::string quality = line.substr(0, end);
+  const int level = level_of(quality, static_cast<int>(d.levels.size()));
+  const float gap = std::strtof(line.c_str() + end, nullptr);
+  const bool known = level >= 0 || quality == "none" || line.empty();
+  if (!known || (gap != d.gap && rife_set_gap(d.network->get(), gap))) {
+    api->logMessage(mtWarning, ("RIFE: " + d.limit + " says \"" + line + "\", which is not a quality and a gap from 0 to 10").c_str(), core);
+    return;
+  }
+  d.allowed = level >= 0 || quality == "none" ? level : INT_MAX;
+  d.gap = gap;
+}
+
+// shown: how long the output frame is seen; source: the frame before it, if known; gap: see rife_set_gap, that time is lost for other frames too
+int pick_level(const Filter& d, const std::optional<Duration>& shown, const std::optional<Duration>& source, float gap) {
   const int best = std::min(d.best, d.allowed.load());
   if (!d.realtime || !shown) return best;
-  double ms = 1e3 * d.realtime * shown->seconds();
+  double ms = 1e3 * d.realtime * shown->seconds() / (1 + gap);
   // Output frames that are source frames leave their time to the others: with keep_source one per source frame, else one of `every`, 5 for 24 to 60
   if (source && source->seconds() > shown->seconds()) {
     if (d.keep) {
@@ -237,16 +269,8 @@ std::string status_of(const Filter& d) {
   return line;
 }
 
-// Once per second what others want to know and what they ask for: a player sees that its pictures come late to the screen, the plugin does not
-void exchange(Filter& d) {
-  if (!d.limit.empty()) {
-    std::string quality;
-    std::ifstream(std::filesystem::u8path(d.limit)) >> quality;
-    const int level = level_of(quality, static_cast<int>(d.levels.size()));
-    d.allowed = level < 0 ? INT_MAX : level;
-  }
-  if (d.status.empty()) return;
-  // By way of another file, so that a reader never sees half of it
+// Once per second, by way of another file, so that a reader never sees half of it
+void write_status(Filter& d) {
   const std::filesystem::path file = std::filesystem::u8path(d.status), part = std::filesystem::u8path(d.status + ".part");
   std::ofstream(part) << (d.written = status_of(d)) << '\n';
   std::error_code busy;  // a reader has it open on Windows: the next second brings another one
@@ -256,9 +280,9 @@ void exchange(Filter& d) {
 void note(Filter& d, const Outcome& o) {
   d.last.push_back(o);
   while (o.at - d.last.front().at > std::chrono::seconds(2)) d.last.pop_front();
-  if (o.at < d.next_status) return;
+  if (d.status.empty() || o.at < d.next_status) return;
   d.next_status = o.at + std::chrono::seconds(1);
-  exchange(d);
+  write_status(d);
 }
 
 // Whether there is time for a new frame; takes `expected` ms from the credit. The fastest level may still be too slow: then as many frames are left out as it
@@ -298,12 +322,16 @@ const VSFrame* make(Filter& d, const Position& at, VSFrameContext* ctx, VSCore* 
     const std::lock_guard<std::mutex> lock(d.seen_mutex);
     d.credit = std::min(d.credit + 1e3 * d.realtime * shown->seconds(), kMost);
   }
-  if (b) {
+  if (b) heed(d, core, api);
+  if (b && d.allowed < 0) {
+    if (at.t > 0.5) nearer = b.get();
+  } else if (b) {
     const rife_frame pa = picture(a.get(), d.ids + at.frame, api), pb = picture(b.get(), d.ids + at.frame + 1, api);
     const rife_change change = rife_compare(&d.video, &pa, &pb);
     if (change.cut <= d.cut && change.brightest >= d.same) {
-      const int level = pick_level(d, shown, source);
-      const double expected = rife_level_milliseconds(d.network->get(), level);
+      const float gap = d.gap;
+      const int level = std::max(0, pick_level(d, shown, source, gap));
+      const double expected = rife_level_milliseconds(d.network->get(), level) * (1 + gap);
       if (affordable(d, level, expected)) {
         out = api->newVideoFrame(&d.out.format, d.out.width, d.out.height, a.get(), core);
         rife_output po = output_of(out, api);
@@ -312,11 +340,11 @@ const VSFrame* make(Filter& d, const Position& at, VSFrameContext* ctx, VSCore* 
           throw std::runtime_error(std::string("RIFE: ") + rife_error());
         }
         const std::lock_guard<std::mutex> lock(d.seen_mutex);
-        const double limit = shown ? 1e3 * shown->seconds() : INFINITY;
+        const double limit = shown ? 1e3 * shown->seconds() : INFINITY, took = po.milliseconds * (1 + gap);
         d.seen.add(po.milliseconds, limit);
-        note(d, {std::chrono::steady_clock::now(), po.milliseconds, po.milliseconds > limit, level});
+        note(d, {std::chrono::steady_clock::now(), po.milliseconds, took > limit, level});
         ++d.levels[level];
-        d.credit += expected - po.milliseconds;
+        d.credit += expected - took;
       } else if (at.t > 0.5) {
         nearer = b.get();
       }
@@ -330,7 +358,7 @@ const VSFrame* make(Filter& d, const Position& at, VSFrameContext* ctx, VSCore* 
       throw std::runtime_error(std::string("RIFE: ") + rife_error());
     }
     const std::lock_guard<std::mutex> lock(d.seen_mutex);
-    d.credit -= po.milliseconds;
+    d.credit -= po.milliseconds * (1 + d.gap);
   }
   if (!out) out = api->copyFrame(nearer, core);
   VSMap* props = api->getFramePropertiesRW(out);
@@ -399,6 +427,7 @@ void VS_CC free_filter(void* instance, VSCore* core, const VSAPI* api) {
     std::error_code none;
     if (now == d->written) std::filesystem::remove(std::filesystem::u8path(d->status), none);
   }
+  if (d->gap != 0) rife_set_gap(d->network->get(), 0);
   Network::keep(std::move(d->network));
   api->freeNode(d->node);
   delete d;
