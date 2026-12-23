@@ -162,6 +162,7 @@ def test_a_panel_stands_beside_the_film_that_goes_on(panel, shot):
         assert eventually(lambda: panel['osd-dimensions']['mr'] > 300), panel['osd-dimensions']
     before = panel['time-pos']
     assert eventually(lambda: panel['time-pos'] > before)
+    eventually(lambda: False, 1)  # drawn in the new size
     shot('keys')
     click(picture.at(0.2, 0.5))  # beside the panel: closes it and does not pause
     assert eventually(lambda: panel['osd-dimensions']['mr'] < 300)
@@ -172,6 +173,7 @@ def test_a_small_window(panel, shot):
     window = desktop.inside()
     shifted('t')
     assert eventually(lambda: desktop.inside().width < window.width and panel.fills()), desktop.inside()
+    eventually(lambda: False, 1)  # drawn in the new size
     shot('small')
     keys.tap(keyboard.Key.esc)
     assert eventually(lambda: desktop.inside().size == window.size and panel.fills()), (window, desktop.inside())
@@ -184,6 +186,7 @@ def test_full_screen(panel, shot):
         assert eventually(lambda: desktop.picture() == desktop.screen() and panel.shown() == desktop.screen().size), (
             desktop.picture()
         )
+        eventually(lambda: False, 1)  # drawn in the new size
         shot('full_screen')
         keys.tap(keyboard.Key.esc)
         assert eventually(lambda: desktop.inside() == window and panel.fills()), (window, desktop.inside())
