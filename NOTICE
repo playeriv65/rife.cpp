@@ -50,3 +50,9 @@ The program `rife` contains libwebp, https://github.com/webmproject/libwebp, BSD
   OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 and stb_image and stb_image_write by Sean Barrett, https://github.com/nothings/stb, public domain
+
+The program for the Hexagon DSP (src/engine/vulkan/hexagon) is our own code. How that processor's matrix unit and its DMA are used was learnt from two open projects, as docs/hexagon.md lists point by point:
+llama.cpp / ggml, https://github.com/ggml-org/llama.cpp, MIT License, Copyright (c) 2023-2026 The ggml authors
+MNN, https://github.com/alibaba/MNN, Apache License 2.0, Copyright (c) Alibaba Group Holding Limited
+
+The picture docs/images/comparison.jpg shows a frame of Chimera, Netflix Open Content, https://opencontent.netflix.com, CC BY 4.0, cropped, with new frames computed from its neighbours.

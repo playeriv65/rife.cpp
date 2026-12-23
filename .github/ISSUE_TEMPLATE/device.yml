@@ -1,0 +1,18 @@
+name: How it runs on a device / 设备反馈
+description: Speed or problems on your GPU or phone / 在你的显卡或手机上的速度或问题
+body:
+  - type: input
+    id: device
+    attributes:
+      label: GPU or phone, system, driver / 显卡或手机、系统、驱动
+    validations:
+      required: true
+  - type: textarea
+    id: list
+    attributes:
+      label: Output of `rife device.list` and `rife device.benchmark` / 这两条命令的输出
+      render: json
+  - type: textarea
+    id: notes
+    attributes:
+      label: What you saw / 看到了什么
