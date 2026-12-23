@@ -3,7 +3,7 @@
 #include "action.h"
 
 rife* Network::open(const std::string& model, int gpu, const rife_video& video, bool realtime, int off) {
-  const rife_options options{model.c_str(), gpu, 0, realtime, nullptr, off, nullptr};
+  const rife_options options{model.c_str(), gpu, 0, realtime, nullptr, 0, off, nullptr};
   if (rife* const r = rife_open(&options, &video)) return r;
   const int why = rife_error_code();
   throw Error(why == RIFE_BAD_MODEL   ? "model_missing"

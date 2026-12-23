@@ -38,19 +38,23 @@ typedef struct rife_video {
   int rgb;                       // the planes are R, G, B; else Y, U, V. The network sees the luma; the other planes move along with it
 } rife_video;
 
+struct AHardwareBuffer;  // of Android
+
 // A frame in the caller's memory, which must stay unchanged during the call it is given to.
 typedef struct rife_frame {
   uint64_t id;  // the same number means the same picture: it is copied and encoded once and kept for the next calls
   const void* plane[3];
   ptrdiff_t stride[3];  // bytes from row to row
   int full_range;
-  int chroma_location;  // of smaller planes, ITU-T H.273: 0 left, 1 centre, 2 top left, 3 top, 4 bottom left, 5 bottom
+  int chroma_location;             // of smaller planes, ITU-T H.273: 0 left, 1 centre, 2 top left, 3 top, 4 bottom left, 5 bottom
+  struct AHardwareBuffer* buffer;  // Android: the frame as the decoder has left it, instead of `plane`. Of any size: it is scaled to that of the video
 } rife_frame;
 
 typedef struct rife_output {
   void* plane[3];
   ptrdiff_t stride[3];
-  double milliseconds;  // set by the call: how long the GPU worked for it, copies included
+  double milliseconds;             // set by the call: how long the GPU worked for it, copies included
+  struct AHardwareBuffer* buffer;  // Android, instead of `plane`: Y8Cb8Cr8_420, or YCbCr_P010 for more than 8 bits, in the size of the video
 } rife_output;
 
 // What the engine does to be faster or better than the network alone, each part on its own (docs/levels.md says what each is worth). With all of them off it
@@ -69,7 +73,11 @@ typedef struct rife_options {
                        // model say. The output is always sampled from the full frames
   int realtime;  // 1: for playback. Every level is made ready and timed at once, which takes a few seconds; those are left out that look like the one before
                  // for more work. 0: for files. All levels, each made ready by its first call
-  const char* cache;          // directory for the compiled kernels, which makes the next start fast; NULL: the user's cache directory
+  const char* cache;  // directory for the compiled kernels, which makes the next start fast; NULL: the user's cache directory
+  // Android with an Adreno GPU: it stays at or below this clock while it works for this process. Its driver asks for the highest one whenever it computes; a
+  // lower one saves up to 40% of the power (docs/hexagon.md). The system takes it once: the first value of a process counts until its end. 0: as the driver
+  // wants
+  int gpu_megahertz;
   int off;                    // sum of the parts (rife_part) that are turned off
   const char* output_filter;  // with which the output samples the frames: "bspline9", "catmull_rom" or "bilinear"; NULL: that of the model file
 } rife_options;

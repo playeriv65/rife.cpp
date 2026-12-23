@@ -90,6 +90,9 @@ rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, 
   const bool done = guarded(
       [&] {
         require(r && a && b && out, "an argument is NULL");
+#ifndef __ANDROID__
+        require(!a->buffer && !b->buffer && !out->buffer, "only Android has such buffers");
+#endif
         require(t >= 0 && t <= 1, "t is not between 0 and 1");
         require(level >= 0 && level < r->levels, "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels));
         out->milliseconds = r->engine.interpolate(*a, *b, t, level, *out);

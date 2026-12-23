@@ -49,5 +49,5 @@ jobs:
       - run: uvx clang-format==20.1.8 --dry-run --Werror $(git ls-files '*.cpp' '*.h')
       - run: |
           cmake -S . -B build -DRIFE_TESTS=ON -DRIFE_BENCH=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include)"
-          # the two files beside the driver of a Snapdragon's DSP need its SDK
-          clang-tidy -p build --quiet $(git ls-files 'src/*.cpp' 'cli/*.cpp' 'vapoursynth/*.cpp' 'tests/*.cpp' 'bench/*.cpp' | grep -vE 'hexagon/(hexagon|network).cpp')
+          # these need the SDKs of Android and of a Snapdragon's DSP
+          clang-tidy -p build --quiet $(git ls-files 'src/*.cpp' 'cli/*.cpp' 'vapoursynth/*.cpp' 'tests/*.cpp' 'bench/*.cpp' | grep -vE 'hexagon/(hexagon|network).cpp|vulkan/android.cpp|bench/screen/')

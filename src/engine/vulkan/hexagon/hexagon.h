@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <vector>
 
+struct NetDesc;
+
 class Hexagon {
  public:
   struct Unit {            // what the driver says about it
@@ -17,18 +19,20 @@ class Hexagon {
   static bool usable(bool untested = false);
   static constexpr int kEconomical = 2;
 
-  // bytes: of the shared memory. corner: voltage level (dsp/rife_dsp.idl), 0 is the fastest
-  explicit Hexagon(size_t bytes, int corner = kEconomical);
+  // corner: voltage level (dsp/rife_dsp.idl), 0 is the fastest
+  explicit Hexagon(int corner = kEconomical);
   ~Hexagon();
   Hexagon(const Hexagon&) = delete;
   Hexagon& operator=(const Hexagon&) = delete;
 
-  int load(size_t description);  // a NetDesc (dsp/net.h) at this byte of the memory: the number of the network
+  bool fits(const NetDesc& network) const;  // whether it has room for it; the description (dsp/net.h) needs no addresses for that
+  void allocate(size_t bytes);              // the shared memory, once
+  int load(size_t description);             // a NetDesc at this byte of the memory: the number of the network
   // Stages first .. last of it: 0 is the encoder for the frame in `slot`, k + 1 block k. Returns when they are done; us: dsp/net.h
   std::vector<double> run(int network, int first, int last, int slot) const;
 
   char* memory = nullptr;
-  size_t size;
+  size_t size = 0;
   int dma_buf = -1;
 
  private:

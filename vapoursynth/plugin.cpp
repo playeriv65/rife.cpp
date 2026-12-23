@@ -352,7 +352,7 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     const char* name = api->mapGetData(args, "model", 0, &none);
     const std::string model = model_file(models_beside_plugin(core, api), none ? "4.25.lite-exits" : name);
     const rife_options options{
-        model.c_str(), static_cast<int>(integer("gpu_id", 0)), static_cast<int>(integer("network_height", 0)), d->realtime > 0, nullptr, 0, nullptr};
+        model.c_str(), static_cast<int>(integer("gpu_id", 0)), static_cast<int>(integer("network_height", 0)), d->realtime > 0, nullptr, 0, 0, nullptr};
     static std::atomic<uint64_t> filters{0};
     d->ids = filters++ << 32;
     d->network = Network::open(options, d->video);

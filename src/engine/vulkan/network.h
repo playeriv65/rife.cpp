@@ -52,6 +52,7 @@ class Frames {
   };
   Frames(Vulkan& vk, const rife_video& video, Model::Filter filter);
   Program prepare(int s);                                                                            // the frame in slot `s` is new: what is made of it
+  kernel_arguments::float2 chroma_shift(int location) const;                                         // OutputArgs, for planes 1 and 2
   int together(int first) const { return first || plane[1].size == plane[0].size ? 3 - first : 1; }  // planes from `first` on that have its size
 
   const rife_video video;

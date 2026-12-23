@@ -316,6 +316,10 @@ void Vulkan::create_device() {
   const auto add = [&](bool have, auto& features) {
     if (have) features.pNext = f13.pNext, f13.pNext = &features;
   };
+  // android.h
+  const bool foreign = want("VK_EXT_queue_family_foreign");
+  f11.samplerYcbcrConversion = h11.samplerYcbcrConversion;
+  system_buffers_ = foreign && h11.samplerYcbcrConversion && want("VK_ANDROID_external_memory_android_hardware_buffer");
   add(d.matrix, fm);
   add(tile, ft);
   add(instruments.statistics, fe);
@@ -564,7 +568,7 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
   for (const Texel& t : texels) {
     Img im;
     im.w = w, im.h = h, im.texel = t.bytes;
-    im.i = make_image(w, h, t.format, true, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, shared_.m);
+    im.i = make_image(w, h, t.format, true, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, sharing);
     const VkImageSubresource sub = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0};
     VkSubresourceLayout l;
     GetImageSubresourceLayout(dev, im.i, &sub, &l);
@@ -578,7 +582,7 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
   }
   whole->size = (end + 255) & ~size_t{255};
   Place place{};
-  if (shared_.m) {
+  if (sharing) {
     *whole = shared_buffer(whole->size), place = {shared_.m, whole->at};
   } else {
     whole->b = make_buffer(whole->size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
@@ -738,11 +742,15 @@ Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::
     done = AllocateDescriptorSets(dev, &ai, &l.set);
   }
   check(done, "descriptor set");
+  bind(l, binds);
+  return l;
+}
+
+void Vulkan::bind(const Launch& l, const std::vector<Bind>& binds) const {
   std::vector<VkWriteDescriptorSet> w;
   for (const Bind& b : binds)
     w.push_back({VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, l.set, static_cast<uint32_t>(w.size()), 0, 1, b.type, &b.image, &b.buffer, nullptr});
   UpdateDescriptorSets(dev, static_cast<uint32_t>(w.size()), w.data(), 0, nullptr);
-  return l;
 }
 
 Vulkan::Pipe Vulkan::build(const Kernel& kernel, const std::vector<Bind>& binds, size_t args) {
@@ -750,7 +758,7 @@ Vulkan::Pipe Vulkan::build(const Kernel& kernel, const std::vector<Bind>& binds,
   if (code == kernels.end()) throw Failure(RIFE_FAILED, "there is no kernel " + kernel.name);
   Pipe p{};
   std::vector<VkDescriptorSetLayoutBinding> b;
-  for (const Bind& x : binds) b.push_back({static_cast<uint32_t>(b.size()), x.type, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr});
+  for (const Bind& x : binds) b.push_back({static_cast<uint32_t>(b.size()), x.type, 1, VK_SHADER_STAGE_COMPUTE_BIT, x.is_fixed ? &x.image.sampler : nullptr});
   const VkDescriptorSetLayoutCreateInfo si = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, static_cast<uint32_t>(b.size()), b.data()};
   check(CreateDescriptorSetLayout(dev, &si, nullptr, &p.set), kernel.name);
   const VkPushConstantRange r = {VK_SHADER_STAGE_COMPUTE_BIT, 0, static_cast<uint32_t>(args)};

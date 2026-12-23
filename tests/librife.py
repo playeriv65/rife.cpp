@@ -25,11 +25,17 @@ class Frame(c.Structure):
         ('stride', c.c_ssize_t * 3),
         ('full_range', c.c_int),
         ('chroma_location', c.c_int),
+        ('buffer', c.c_void_p),
     ]
 
 
 class Output(c.Structure):
-    _fields_ = [('plane', c.c_void_p * 3), ('stride', c.c_ssize_t * 3), ('milliseconds', c.c_double)]
+    _fields_ = [
+        ('plane', c.c_void_p * 3),
+        ('stride', c.c_ssize_t * 3),
+        ('milliseconds', c.c_double),
+        ('buffer', c.c_void_p),
+    ]
 
 
 class Options(c.Structure):
@@ -39,6 +45,7 @@ class Options(c.Structure):
         ('network_height', c.c_int),
         ('realtime', c.c_int),
         ('cache', c.c_char_p),
+        ('gpu_megahertz', c.c_int),
         ('off', c.c_int),
         ('output_filter', c.c_char_p),
     ]
@@ -96,7 +103,7 @@ class Library:
 
     def open(self, model, video, gpu=0, network_height=0, realtime=False, cache=None, off=0, output_filter=None):
         cache, output_filter = cache and str(cache).encode(), output_filter and output_filter.encode()
-        options = Options(str(model).encode(), gpu, network_height, realtime, cache, off, output_filter)
+        options = Options(str(model).encode(), gpu, network_height, realtime, cache, 0, off, output_filter)
         return Network(self, options, video)
 
 
