@@ -8,7 +8,7 @@ import sys
 import numpy as np
 import pytest
 from conftest import BUILD, LAVAPIPE, ROOT, built, run
-from librife import Library, Video, frame
+from rife.library import Library, Video, frame
 
 WINDOWS = sys.platform == 'win32'
 

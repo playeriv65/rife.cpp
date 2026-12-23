@@ -55,7 +55,7 @@ uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang
 - Mesa 25.2 (Ubuntu 24.04) crashes in kernels whose first lane is idle; 23.2 and 26.2 run them.
 - A shared library shows only the names in `cmake/names.map`: pieces of its own C++ runtime would mix with those of the program that loads it (numbers vanished from streams beside PyTorch).
 - Slang declares UniformAndStorageBuffer16BitAccess for every storage buffer of fp16; `cmake/narrow_capability.cmake` corrects it, because Adreno lacks the feature.
-- A new field in a structure of `include/rife.h` must also go into `tests/librife.py`: else the library writes behind the object of the test.
+- A new field in a structure of `include/rife.h` must also go into `python/rife/library.py`: else the library writes behind the object of Python.
 
 ## Release
 

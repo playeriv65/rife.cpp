@@ -9,8 +9,8 @@ import pytest
 import torch
 from conftest import ABOUT, GPU, LAVAPIPE, built, random_state
 from convert import layers, write
-from librife import Library, Video, frame
 from reference import Reference
+from rife.library import Library, Video, frame
 
 pytestmark = pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU")
 
