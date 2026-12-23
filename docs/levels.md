@@ -39,7 +39,8 @@ over 115 pairs of X4K1000FPS, Inter4K and UVG, at 480 / 720 lines, block 3; + is
 ### In 8 bit
 
 `rife_options.arithmetic` "int8" (`--arithmetic int8` of bench) computes the network with maps and most filters in 8 bits ([model_file.md](model_file.md)). It is off by default and needs a model file that holds both; the published ones do
-not yet. GPUs with the matrix step 16 x 16 x 16 have kernels for it; the Radeon 780M also has this step on integers. ms, both kinds in turn at 1.4 GHz, 1080p, all parts on:
+not yet. GPUs with the matrix step 16 x 16 x 16 have kernels for it; the Radeon 780M also has this step on integers. The compiler of NVIDIA's driver 550 for Linux fails on them ("NVVM compilation failed"),
+that of 595 does not. ms, both kinds in turn at 1.4 GHz, 1080p, all parts on:
 
 | Radeon 780M | one new frame, fp16 | int8 | 24 to 60, fp16 | int8 |
 |---|---:|---:|---:|---:|
