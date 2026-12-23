@@ -171,6 +171,11 @@ def test_a_slow_gpu_leaves_frames_out(play, film, monkeypatch):
     assert int(mpv.said['left-out']) > 50 and int(mpv.said['made']) > 5
 
 
+def test_a_single_picture_is_shown(play, film):
+    mpv = play(film('1', seconds=1), display=60)
+    assert mpv.until(lambda: mpv['eof-reached'] and mpv['video-out-params/w'] == 320), mpv['eof-reached']
+
+
 def test_changes_while_it_plays(play, film):
     mpv = play(film('24'), display=60)
     mpv.reaches('working')

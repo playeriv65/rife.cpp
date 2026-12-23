@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: playeriv65 <playeriv65@gmail.com>
-Date: Wed, 23 Dec 2026 01:02:37 -0600
+Date: Wed, 23 Dec 2026 01:30:05 -0600
 Subject: [PATCH 2/3] vf_rife: new frames between those of the video
 
 Computes them with librife (https://github.com/playeriv65/rife.cpp,
@@ -14,10 +14,10 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  filters/user_filters.h            |    1 +
  meson.build                       |    9 +
  meson.options                     |    1 +
- video/filter/rife_frames.h        |   86 +++
+ video/filter/rife_frames.h        |   86 ++
  video/filter/rife_frames_memory.c |  148 ++++
- video/filter/vf_rife.c            | 1056 +++++++++++++++++++++++++++++
- 7 files changed, 1304 insertions(+)
+ video/filter/vf_rife.c            | 1206 +++++++++++++++++++++++++++++
+ 7 files changed, 1454 insertions(+)
  create mode 100644 video/filter/rife_frames.h
  create mode 100644 video/filter/rife_frames_memory.c
  create mode 100644 video/filter/vf_rife.c
@@ -328,10 +328,10 @@ index 0000000000..b179ba675e
 +};
 diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
 new file mode 100644
-index 0000000000..a634acc6d5
+index 0000000000..4567c17756
 --- /dev/null
 +++ b/video/filter/vf_rife.c
-@@ -0,0 +1,1056 @@
+@@ -0,0 +1,1206 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -351,7 +351,8 @@ index 0000000000..a634acc6d5
 +
 +// New frames between those of the video, computed by librife (rife.cpp).
 +//
-+// A thread of its own computes ahead of the player. Output frames lie on a
++// A thread of its own decides ahead of the player what to show, and others let
++// librife work for it: one copies in, one computes, one copies out. Output frames lie on a
 +// grid from the first frame on; one that meets a source frame is that frame.
 +// Between two scenes, and where the picture does not change, there is nothing
 +// to compute: the last frame stays.
@@ -387,6 +388,7 @@ index 0000000000..a634acc6d5
 +// In front of the player there are some frames, for the moments in which one
 +// takes longer. Buffers of a decoder are few: 1 and 5 there
 +enum { MAX_IN = 2, MAX_OUT = 8, WINDOW = 512 };
++enum { THREADS = 3 };
 +enum { AHEAD = 3, LONGEST_START = 12 }; // frames, see `starting`
 +enum { STEPS = 4000 }; // of 1/20 ms, for the times of all source frames
 +
@@ -408,6 +410,25 @@ index 0000000000..a634acc6d5
 +    struct mp_image *img;
 +    double pts; // evened out
 +    uint64_t id;
++};
++
++// A picture for librife to write. It has its place among the output frames
++// before it is ready
++struct job {
++    struct mp_image *a, *b; // without b: a as it is
++    rife_frame fa, fb;
++    float t;
++    int level;
++    double expected;        // ms, which the credit has lost already
++    struct mp_image *out;
++    int64_t spent;          // ns
++    bool taken, done, failed;
++    bool dropped;           // nobody waits for it, the thread frees it
++};
++
++struct output {
++    struct mp_frame frame;
++    struct job *job; // that still makes the frame
 +};
 +
 +// A network is made ready beside the playback, which goes on without
@@ -444,7 +465,6 @@ index 0000000000..a634acc6d5
 +    int starting;        // source frames since a seek, 0 when new ones are made
 +    double beat_start;   // to measure the frame rate of the source
 +    int beats;
-+    double credit;       // ms that the GPU has not used
 +    float gap;           // that `r` has
 +    int64_t spent;       // ns in the library since the last source frame
 +    double report[WINDOW]; // ms of the source frames since the last report
@@ -463,9 +483,12 @@ index 0000000000..a634acc6d5
 +    int generation;               // counts resets
 +    struct mp_frame in[MAX_IN];
 +    int num_in;
-+    struct mp_frame out[MAX_OUT];
++    struct output out[MAX_OUT];
 +    int num_out;
 +    bool busy;
++    mp_thread threads[THREADS];
++    int num_threads, running;     // without threads the worker computes itself
++    double credit;                // ms that the GPU has not used
 +    struct opening *opening;      // while its thread runs, and until it is used
 +    bool opened;                  // its thread is done
 +    mp_thread opener;
@@ -599,6 +622,16 @@ index 0000000000..a634acc6d5
 +    return o;
 +}
 +
++// Whether an output frame still needs the network
++static bool unfinished(struct priv *p)
++{
++    for (int n = 0; n < p->num_out; n++) {
++        if (p->out[n].job && !p->out[n].job->done)
++            return true;
++    }
++    return false;
++}
++
 +static void close_network(struct priv *p)
 +{
 +    struct opening *o = end_opening(p);
@@ -607,6 +640,10 @@ index 0000000000..a634acc6d5
 +    talloc_free(o);
 +    mp_image_unrefp(&p->last.img);
 +    p->shown = NULL;
++    mp_mutex_lock(&p->lock);
++    while (unfinished(p) || p->running)
++        mp_cond_wait(&p->wakeup, &p->lock);
++    mp_mutex_unlock(&p->lock);
 +    if (p->r)
 +        p->lib.destroy(p->r);
 +    p->r = NULL;
@@ -678,11 +715,12 @@ index 0000000000..a634acc6d5
 +    talloc_free(o);
 +    if (!p->r || !p->frames.fns->configure(&p->frames, img, &p->video))
 +        return false;
-+    p->gap = p->credit = 0;
++    p->gap = 0;
 +    MP_VERBOSE(p, "%dx%d, output %dx%d with %d bits\n", img->w, img->h,
 +               p->video.width, p->video.height, p->video.bits);
 +    mp_mutex_lock(&p->lock);
 +    p->num_levels = p->lib.levels(p->r);
++    p->credit = 0;
 +    mp_mutex_unlock(&p->lock);
 +    return true;
 +}
@@ -695,30 +733,118 @@ index 0000000000..a634acc6d5
 +    return r;
 +}
 +
-+static void put(struct priv *p, int generation, struct mp_frame frame)
++static void free_job(struct job *j)
++{
++    if (!j)
++        return;
++    talloc_free(j->a);
++    talloc_free(j->b);
++    talloc_free(j->out);
++    talloc_free(j);
++}
++
++static void compute(struct priv *p, struct job *j)
++{
++    rife_output out = output_of(p, j->out);
++    int64_t start = mp_time_ns();
++    j->failed = j->b ? p->lib.interpolate(p->r, &j->fa, &j->fb, j->t, j->level, &out)
++                     : p->lib.pass(p->r, &j->fa, &out);
++    j->spent = mp_time_ns() - start;
++    if (j->failed)
++        MP_ERR(p, "%s\n", p->lib.error());
++    mp_mutex_lock(&p->lock);
++    p->credit += j->expected - out.milliseconds * (1 + p->wanted_gap);
++    if (j->b && !j->failed) {
++        p->made++;
++        p->level = j->level;
++        p->frame_ms[p->at_frame_ms] = out.milliseconds;
++        p->at_frame_ms = (p->at_frame_ms + 1) % WINDOW;
++        p->num_frame_ms = MPMIN(p->num_frame_ms + 1, WINDOW);
++    }
++    mp_mutex_unlock(&p->lock);
++}
++
++static struct job *next_job(struct priv *p)
++{
++    for (int n = 0; n < p->num_out; n++) {
++        if (p->out[n].job && !p->out[n].job->taken)
++            return p->out[n].job;
++    }
++    return NULL;
++}
++
++static MP_THREAD_VOID computer(void *arg)
++{
++    struct priv *p = arg;
++    mp_thread_set_name("vf/rife/gpu");
++    mp_mutex_lock(&p->lock);
++    while (!p->terminate) {
++        struct job *j = next_job(p);
++        if (!j) {
++            mp_cond_wait(&p->wakeup, &p->lock);
++            continue;
++        }
++        j->taken = true;
++        p->running++;
++        mp_mutex_unlock(&p->lock);
++        compute(p, j);
++        mp_mutex_lock(&p->lock);
++        p->running--;
++        j->done = true;
++        if (j->failed && !j->dropped) {
++            p->failed = true;
++            p->state = FAILED;
++            MP_ERR(p, "the video goes on without new frames\n");
++        }
++        if (j->dropped)
++            free_job(j);
++        mp_cond_broadcast(&p->wakeup);
++        mp_filter_wakeup(p->f);
++    }
++    mp_mutex_unlock(&p->lock);
++    MP_THREAD_RETURN();
++}
++
++// Takes the frame and the job, which are released if a seek made them useless
++static void put(struct priv *p, int generation, struct mp_frame frame, struct job *j)
 +{
 +    mp_mutex_lock(&p->lock);
 +    while (!p->terminate && p->generation == generation && p->num_out == p->max_out)
 +        mp_cond_wait(&p->wakeup, &p->lock);
 +    if (p->terminate || p->generation != generation) {
 +        mp_frame_unref(&frame);
++        free_job(j);
 +    } else {
-+        p->out[p->num_out++] = frame;
++        p->out[p->num_out++] = (struct output){frame, j};
++        mp_cond_broadcast(&p->wakeup);
 +    }
 +    mp_mutex_unlock(&p->lock);
 +    mp_filter_wakeup(p->f);
 +}
 +
-+static void put_image(struct priv *p, int generation, struct mp_image *img,
-+                      double pts)
++// Puts out a or what lies between a and b. False if that failed
++static bool put_job(struct priv *p, int generation, struct job *j, double pts)
 +{
++    struct mp_image *img = j->out;
 +    img->pts = pts;
 +    img->dts = MP_NOPTS_VALUE;
 +    if (p->fps) {
 +        img->pkt_duration = 1 / p->fps;
 +        img->nominal_fps = p->fps;
 +    }
-+    put(p, generation, MAKE_FRAME(MP_FRAME_VIDEO, img));
++    if (p->num_threads) {
++        put(p, generation, MP_NO_FRAME, j);
++        return true;
++    }
++    compute(p, j);
++    p->spent += j->spent;
++    bool ok = !j->failed;
++    if (ok) {
++        put(p, generation, MAKE_FRAME(MP_FRAME_VIDEO, img), NULL);
++        j->out = NULL;
++    }
++    free_job(j);
++    return ok;
 +}
 +
 +// A picture for librife to write, with the attributes of the source
@@ -783,38 +909,44 @@ index 0000000000..a634acc6d5
 +               p->sum_all / p->num_all, at[0], at[1], at[2], p->max_all, p->late_all);
 +}
 +
++static struct job *new_job(struct priv *p, const struct source *a, const struct source *b)
++{
++    struct mp_image *out = new_output(p, a);
++    if (!out)
++        return NULL;
++    struct job *j = talloc_zero(NULL, struct job);
++    j->out = out;
++    j->a = mp_image_new_ref(a->img);
++    j->fa = frame_of(p, a);
++    if (b) {
++        j->b = mp_image_new_ref(b->img);
++        j->fb = frame_of(p, b);
++    }
++    return j;
++}
++
 +// The source picture as it is, unless it is on the screen already. A buffer of
 +// the decoder is copied, so that it gets it back
 +static bool put_source(struct priv *p, int generation, struct source *s, double pts)
 +{
 +    if (p->shown == s->img)
 +        return true;
-+    struct mp_image *img;
-+    if (p->video.given_width || p->frames.fns->of_decoder) {
-+        img = new_output(p, s);
-+        if (!img)
-+            return false;
-+        rife_frame a = frame_of(p, s);
-+        rife_output out = output_of(p, img);
-+        int64_t start = mp_time_ns();
-+        bool failed = p->lib.pass(p->r, &a, &out);
-+        p->spent += mp_time_ns() - start;
-+        if (failed) {
-+            MP_ERR(p, "%s\n", p->lib.error());
-+            talloc_free(img);
-+            return false;
-+        }
-+        p->credit -= out.milliseconds * (1 + p->gap);
-+    } else {
-+        img = mp_image_new_ref(s->img);
-+        if (!img)
-+            return false;
-+    }
 +    p->shown = s->img;
-+    put_image(p, generation, img, pts);
 +    mp_mutex_lock(&p->lock);
 +    p->passed++;
 +    mp_mutex_unlock(&p->lock);
++    if (p->video.given_width || p->frames.fns->of_decoder) {
++        struct job *j = new_job(p, s, NULL);
++        return j && put_job(p, generation, j, pts);
++    }
++    struct mp_image *img = mp_image_new_ref(s->img);
++    img->pts = pts;
++    img->dts = MP_NOPTS_VALUE;
++    if (p->fps) {
++        img->pkt_duration = 1 / p->fps;
++        img->nominal_fps = p->fps;
++    }
++    put(p, generation, MAKE_FRAME(MP_FRAME_VIDEO, img), NULL);
 +    return true;
 +}
 +
@@ -873,7 +1005,10 @@ index 0000000000..a634acc6d5
 +        if (stale(p, generation))
 +            return true;
 +        double pts = p->origin + p->next * step, t = (pts - a->pts) / length;
++        mp_mutex_lock(&p->lock);
 +        p->credit = MPMIN(p->credit + step_ms, CREDIT);
++        double credit = p->credit;
++        mp_mutex_unlock(&p->lock);
 +        if (t < 0.01) {
 +            if (!put_source(p, generation, a, pts))
 +                return false;
@@ -888,7 +1023,7 @@ index 0000000000..a634acc6d5
 +        int best = MPMAX(p->num_levels - 1 - quality, 0);
 +        int level = MPMAX(p->lib.pick_level(p->r, step_ms / alone / (1 + gap), best), 0);
 +        // Where also the fastest level is too slow some frames are left out
-+        bool affordable = level || p->credit > 0;
++        bool affordable = level || credit > 0;
 +        if (!motion || !affordable) {
 +            if (!put_source(p, generation, a, pts))
 +                return false;
@@ -899,31 +1034,21 @@ index 0000000000..a634acc6d5
 +            }
 +            continue;
 +        }
-+        struct mp_image *img = new_output(p, a);
-+        if (!img)
++        struct job *j = new_job(p, a, b);
++        if (!j)
 +            return false;
-+        rife_output out = output_of(p, img);
-+        int64_t start = mp_time_ns();
-+        bool failed = p->lib.interpolate(p->r, &fa, &fb, t, level, &out);
-+        p->spent += mp_time_ns() - start;
-+        if (failed) {
-+            MP_ERR(p, "%s\n", p->lib.error());
-+            talloc_free(img);
-+            return false;
-+        }
-+        p->credit -= out.milliseconds * (1 + gap);
-+        p->shown = NULL;
-+        put_image(p, generation, img, pts);
-+        made++;
++        j->t = t;
++        j->level = level;
++        j->expected = p->lib.level_milliseconds(p->r, level) * (1 + gap);
 +        mp_mutex_lock(&p->lock);
-+        p->made++;
-+        p->level = level;
-+        p->frame_ms[p->at_frame_ms] = out.milliseconds;
-+        p->at_frame_ms = (p->at_frame_ms + 1) % WINDOW;
-+        p->num_frame_ms = MPMIN(p->num_frame_ms + 1, WINDOW);
++        p->credit -= j->expected;
 +        mp_mutex_unlock(&p->lock);
++        p->shown = NULL;
++        if (!put_job(p, generation, j, pts))
++            return false;
++        made++;
 +    }
-+    if (made)
++    if (made && !p->num_threads) // else they are not all ready yet
 +        note_source_frame(p, length);
 +    return true;
 +}
@@ -974,7 +1099,7 @@ index 0000000000..a634acc6d5
 +{
 +    mp_image_unrefp(&p->last.img);
 +    p->shown = NULL;
-+    put(p, generation, MAKE_FRAME(MP_FRAME_VIDEO, img));
++    put(p, generation, MAKE_FRAME(MP_FRAME_VIDEO, img), NULL);
 +    return true;
 +}
 +
@@ -987,7 +1112,7 @@ index 0000000000..a634acc6d5
 +                            MPMAX(p->last.pts, p->origin + p->next / p->fps));
 +        mp_image_unrefp(&p->last.img);
 +        p->shown = NULL;
-+        put(p, generation, frame);
++        put(p, generation, frame, NULL);
 +        return ok;
 +    }
 +    struct mp_image *img = p->frames.fns->import(&p->frames, frame.data);
@@ -1086,9 +1211,23 @@ index 0000000000..a634acc6d5
 +{
 +    for (int n = 0; n < p->num_in; n++)
 +        mp_frame_unref(&p->in[n]);
-+    for (int n = 0; n < p->num_out; n++)
-+        mp_frame_unref(&p->out[n]);
++    for (int n = 0; n < p->num_out; n++) {
++        mp_frame_unref(&p->out[n].frame);
++        struct job *j = p->out[n].job;
++        if (j && j->taken && !j->done) {
++            j->dropped = true;
++        } else {
++            free_job(j);
++        }
++    }
 +    p->num_in = p->num_out = 0;
++}
++
++static void remove_output(struct priv *p)
++{
++    free_job(p->out[0].job);
++    MP_TARRAY_REMOVE_AT(p->out, p->num_out, 0);
++    mp_cond_broadcast(&p->wakeup);
 +}
 +
 +static void process(struct mp_filter *f)
@@ -1112,10 +1251,17 @@ index 0000000000..a634acc6d5
 +        p->in[p->num_in++] = frame;
 +        mp_cond_broadcast(&p->wakeup);
 +    }
-+    if (p->num_out && mp_pin_in_needs_data(f->ppins[1])) {
-+        struct mp_frame frame = p->out[0];
-+        MP_TARRAY_REMOVE_AT(p->out, p->num_out, 0);
-+        mp_cond_broadcast(&p->wakeup);
++    while (p->num_out && p->out[0].job && p->out[0].job->failed)
++        remove_output(p);
++    if (p->num_out && (!p->out[0].job || p->out[0].job->done) &&
++        mp_pin_in_needs_data(f->ppins[1]))
++    {
++        struct mp_frame frame = p->out[0].frame;
++        if (p->out[0].job) {
++            frame = MAKE_FRAME(MP_FRAME_VIDEO, p->out[0].job->out);
++            p->out[0].job->out = NULL;
++        }
++        remove_output(p);
 +        mp_pin_in_write(f->ppins[1], frame);
 +    } else if (p->failed && !p->busy && !p->num_out) { // on without new frames
 +        if (p->num_in && mp_pin_in_needs_data(f->ppins[1])) {
@@ -1238,14 +1384,15 @@ index 0000000000..a634acc6d5
 +{
 +    struct priv *p = f->priv;
 +    // The library stays loaded: the GPU's driver keeps references to it
-+    if (p->has_thread) {
-+        mp_mutex_lock(&p->lock);
-+        p->terminate = true;
-+        drop_queues(p);
-+        mp_cond_broadcast(&p->wakeup);
-+        mp_mutex_unlock(&p->lock);
++    mp_mutex_lock(&p->lock);
++    p->terminate = true;
++    drop_queues(p);
++    mp_cond_broadcast(&p->wakeup);
++    mp_mutex_unlock(&p->lock);
++    if (p->has_thread) // it waits for the others before it closes the network
 +        mp_thread_join(p->thread);
-+    }
++    for (int n = 0; n < p->num_threads; n++)
++        mp_thread_join(p->threads[n]);
 +    drop_queues(p);
 +    p->frames.fns->uninit(&p->frames);
 +    mp_mutex_destroy(&p->lock);
@@ -1342,6 +1489,9 @@ index 0000000000..a634acc6d5
 +    }
 +    if (!load_library(p))
 +        goto fail;
++    while (!p->frames.fns->of_decoder && p->num_threads < THREADS &&
++           !mp_thread_create(&p->threads[p->num_threads], computer, p))
++        p->num_threads++;
 +    if (mp_thread_create(&p->thread, worker, p))
 +        goto fail;
 +    p->has_thread = true;
