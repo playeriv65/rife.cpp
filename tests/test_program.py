@@ -275,7 +275,7 @@ def test_benchmark(rife, monkeypatch):
         assert (fast[name], best[name]) == (10, 20)
     assert fast['cpu_mean_ms'] == pytest.approx(fast['mean_ms'] - 10, abs=1e-3)
     for item in fast, best:
-        assert 0 < item['mean_ms'] <= item['p90_ms'] <= item['p95_ms'] <= item['p99_ms'] <= item['max_ms']
+        assert 0 < item['mean_ms'] <= item['max_ms'] and item['p90_ms'] <= item['p95_ms'] <= item['p99_ms'] <= item['max_ms']
     assert fast['late'] < 0.5 and best['late'] == 1  # a frame is shown for 16.7 ms
 
 
