@@ -177,7 +177,7 @@ Json item(const Offered& o) {
   return j;
 }
 
-fs::path file_of_user(const std::string& id) { return fs::u8path(model_file(user_models().u8string(), id)); }
+fs::path file_of_user(const std::string& id) { return fs::u8path(model_file(user_models().u8string(), id)).make_preferred(); }
 
 // A file under another name until it is complete, else it goes
 class Part {
@@ -248,7 +248,8 @@ std::string file_of_model(const std::string& model) {
   std::string of_user = file_of_user(model).u8string();
   std::error_code none;
   if (!fs::exists(fs::u8path(of_user), none)) return own;
-  return fs::exists(fs::u8path(own), none) && Model(own).date >= Model(of_user).date ? own : of_user;
+  if (fs::exists(fs::u8path(own), none) && Model(own).date >= Model(of_user).date) return own;
+  return of_user;
 }
 
 Json list_models(const Arguments& a, const Run&) {
