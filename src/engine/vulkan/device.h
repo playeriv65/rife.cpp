@@ -10,7 +10,7 @@
 struct Device {
   std::string name, driver;
   // Groups of 64 lanes that a launch needs to keep the whole GPU busy: measured, 144 on a Radeon 780M and about 1000 on an RTX PRO 6000 with 188 processors.
-  // A layer that has fewer is cut into more and shorter waves: three share the taps of a tile, so that each waits for the memory a third as often
+  // A layer that has fewer is cut into more and shorter waves: 3 to 8 share the steps of a tile, so that each waits for the memory less often
   int busy = 140;
   // Matrix step C[M][N] += A[M][16] B[16][N] on fp16, held by one wave of `lanes`
   int M = 0, N = 0, lanes = 0;

@@ -7,8 +7,8 @@
 //   FLOW   lastconv of the last block (not M = 64): only flow and mask. 8 output channels are a level pixel: flow 0-3, mask 4.
 //   CELL   the same from a plain 3x3 convolution: one level pixel per pixel, flow 0-3 and mask 4
 // A small map has fewer waves than the GPU has compute units, and one wave has up to 108 steps. Then the steps are split over `parts` waves (STAGE
-// PARTIAL), which store their sums, and a second launch (STAGE SUM) adds them up. STAGE WHOLE does everything in one launch. Not with M = 64: a group of three
-// waves shares the taps of one tile, and the first wave adds up the sums from group memory.
+// PARTIAL), which store their sums, and a second launch (STAGE SUM) adds them up. STAGE WHOLE does everything in one launch. Not with M = 64: SPLIT waves
+// of a group share the steps of a tile, each takes every SPLIT-th, and the first one adds up the sums from group memory.
 #include "common.slang"
 ARGS(ConvArgs, 6);
 #define LRELU 0
@@ -28,6 +28,8 @@ GROUP_CONSTANT(0, GROUP, 64);   // lanes of a group
 [[vk::constant_id(3)]] const int PLACES = 0;
 [[vk::constant_id(4)]] const int TARGET = 0;   // the output map: 0 one map, 1 split by parity, 2 three copies, 3 one map with the rows of the input map
 [[vk::constant_id(5)]] const int OUT24 = 0;    // 1: the output has 24 channels (and in MODE RES the input too), its second chunk 8 values per pixel
+[[vk::constant_id(6)]] const int SPLIT = 1;    // waves that share the steps of a tile
+GROUP_CONSTANT(7, SUMS, 1);                    // SPLIT > 1: the sums of a group
 #include "matrix.slang"
 BIND(0) StructuredBuffer<half> x;
 BIND(1) StructuredBuffer<half> f;  // [N output channels][tap][16 input channels][output channel][input channel]
@@ -62,8 +64,7 @@ BIND(5) StructuredBuffer<half> r;
 #endif
 
 #if M != 64
-static const int SPLIT = GROUP == 3 * LANES ? 3 : 1;  // waves that share the taps of a tile
-groupshared float shared_sums[SPLIT > 1 ? SPLIT * NT * M * N : 1];
+groupshared float shared_sums[SUMS];  // [tile of pixels][wave][tile of channels][lane][of those that it holds]
 #endif
 
 int off(int t) { return a.off[t >> 2][t & 3]; }
@@ -126,7 +127,7 @@ void main(uint3 group : SV_GroupID) {
 #if M == 64
   if (mt >= a.mtiles) return;
 #else
-  if (SPLIT == 1 && mt >= a.mtiles) return;  // groups that split a tile have only one
+  if (SPLIT == 1 && mt >= a.mtiles) return;
 #endif
 #if MODE == FLOW
   const int tap0 = nt * N / 32 * 4;
@@ -166,28 +167,47 @@ void main(uint3 group : SV_GroupID) {
   UNROLL for (int j = 0; j < NT; ++j) acc[j] = no_sums();
 #define PER_PIXEL(c) ((c) == 1 && CHUNKS == 2 ? a.ps1 : 16)
 #define IN_CHUNK(c) (pixel * PER_PIXEL(c) + (c) * a.cs)
-  [loop] for (int t = part * a.taps / SPLIT; t < (part + 1) * a.taps / SPLIT; ++t) {
-    const int pixel = a.base + first + off(tap0 + t), filter_at = (nt * a.taps + t) * CHUNKS * N * 16;
+  const int steps = a.taps * CHUNKS;
 #ifdef EMULATE
-    [loop] for (int c = 0; c < CHUNKS; ++c)
-      [loop] for (int j = 0; j < NT; ++j) STEP(acc[j], x, IN_CHUNK(c), PER_PIXEL(c), f, filter_at + (j * a.taps * CHUNKS + c) * N * 16)
-#else
-    // The loads of up to four steps are issued together: a wave waits for memory once, not at every step
-    static const int BATCH = 4;
-    UNROLL for (int c0 = 0; c0 < CHUNKS; c0 += BATCH) {
-      FactorA A[BATCH];
-      FactorB B[BATCH * 4];
-      UNROLL for (int c = 0; c < BATCH; ++c)
-        if (c0 + c < CHUNKS) {
-          A[c] = LOAD_A(x, IN_CHUNK(c0 + c), PER_PIXEL(c0 + c));
-          UNROLL for (int j = 0; j < NT; ++j) B[c * 4 + j] = LOAD_B(f, filter_at + (j * a.taps * CHUNKS + c0 + c) * N * 16);
-        }
-      UNROLL for (int c = 0; c < BATCH; ++c)
-        if (c0 + c < CHUNKS)
-          UNROLL for (int j = 0; j < NT; ++j) acc[j] = MULTIPLY_ADD(A[c], B[c * 4 + j], acc[j]);
+  [loop] for (int s = part; s < steps; s += SPLIT)
+    [loop] for (int j = 0; j < NT; ++j) {
+      const int c = s % CHUNKS, pixel = a.base + first + off(tap0 + s / CHUNKS);
+      STEP(acc[j], x, IN_CHUNK(c), PER_PIXEL(c), f, ((nt + j) * steps + s) * N * 16)
     }
-#endif
+#else
+  // The loads of up to four steps are issued together, of two where waves share a tile: a wave waits for memory once, not at every step
+  if (SPLIT == 1) {
+    static const int BATCH = 4;
+    [loop] for (int t = 0; t < a.taps; ++t) {
+      const int pixel = a.base + first + off(tap0 + t), filter_at = (nt * a.taps + t) * CHUNKS * N * 16;
+      UNROLL for (int c0 = 0; c0 < CHUNKS; c0 += BATCH) {
+        FactorA A[BATCH];
+        FactorB B[BATCH * 4];
+        UNROLL for (int c = 0; c < BATCH; ++c)
+          if (c0 + c < CHUNKS) {
+            A[c] = LOAD_A(x, IN_CHUNK(c0 + c), PER_PIXEL(c0 + c));
+            UNROLL for (int j = 0; j < NT; ++j) B[c * 4 + j] = LOAD_B(f, filter_at + (j * a.taps * CHUNKS + c0 + c) * N * 16);
+          }
+        UNROLL for (int c = 0; c < BATCH; ++c)
+          if (c0 + c < CHUNKS)
+            UNROLL for (int j = 0; j < NT; ++j) acc[j] = MULTIPLY_ADD(A[c], B[c * 4 + j], acc[j]);
+      }
+    }
+  } else {
+    [loop] for (int s = part; s < steps; s += SPLIT * 2) {
+      FactorA A[2];
+      FactorB B[8];
+      UNROLL for (int b = 0; b < 2; ++b) {
+        const int i = min(s + b * SPLIT, steps - 1), c = i % CHUNKS, pixel = a.base + first + off(tap0 + i / CHUNKS);
+        A[b] = LOAD_A(x, IN_CHUNK(c), PER_PIXEL(c));
+        UNROLL for (int j = 0; j < NT; ++j) B[b * 4 + j] = LOAD_B(f, ((nt + j) * steps + i) * N * 16);
+      }
+      UNROLL for (int j = 0; j < NT; ++j) acc[j] = MULTIPLY_ADD(A[0], B[j], acc[j]);
+      if (s + SPLIT < steps)
+        UNROLL for (int j = 0; j < NT; ++j) acc[j] = MULTIPLY_ADD(A[1], B[4 + j], acc[j]);
+    }
   }
+#endif
 #endif
 #endif
 
@@ -205,16 +225,17 @@ void main(uint3 group : SV_GroupID) {
 
 #elif STAGE == WHOLE
   float sum[4][HELD];
+  const int own = wave / SPLIT * SPLIT;
   if (SPLIT > 1) {
     UNROLL for (int j = 0; j < NT; ++j)
-      UNROLL for (int e = 0; e < HELD; ++e) shared_sums[((part * NT + j) * LANES + lane) * HELD + e] = acc[j][e];
+      UNROLL for (int e = 0; e < HELD; ++e) shared_sums[((wave * NT + j) * LANES + lane) * HELD + e] = acc[j][e];
     GroupMemoryBarrierWithGroupSync();
-    if (part > 0) return;
+    if (part > 0 || mt >= a.mtiles) return;
   }
   UNROLL for (int j = 0; j < NT; ++j)
     UNROLL for (int e = 0; e < HELD; ++e) {
       sum[j][e] = acc[j][e];
-      UNROLL for (int q = 1; q < SPLIT; ++q) sum[j][e] += shared_sums[((q * NT + j) * LANES + lane) * HELD + e];
+      UNROLL for (int q = 1; q < SPLIT; ++q) sum[j][e] += shared_sums[(((own + q) * NT + j) * LANES + lane) * HELD + e];
     }
   // The lane's sum e belongs to channel ch0 + CH(e) of pixel first + row0 + ROW(e): bits of `place` that come from the lane and from e do not overlap, and
   // what comes from e is known to the compiler. Maps have 16 values per pixel and chunk.

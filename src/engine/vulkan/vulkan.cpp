@@ -432,6 +432,7 @@ void Vulkan::create_device() {
 #undef X
   f12.bufferDeviceAddress = d.addresses;
   if (have.f12.shaderInt8 && have.f12.storageBuffer8BitAccess) f12.shaderInt8 = f12.storageBuffer8BitAccess = VK_TRUE, d.bytes = true;  // for models in 8 bit
+  f12.uniformAndStorageBuffer8BitAccess = d.bytes && have.f12.uniformAndStorageBuffer8BitAccess;  // the capability that slangc declares for them
   VkPhysicalDeviceCooperativeMatrixFeaturesKHR fm = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR, nullptr, VK_TRUE, VK_FALSE};
   VkPhysicalDeviceTileMemoryHeapFeaturesQCOM ft = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TILE_MEMORY_HEAP_FEATURES_QCOM, nullptr, VK_TRUE};
   VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR fe = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR, nullptr,

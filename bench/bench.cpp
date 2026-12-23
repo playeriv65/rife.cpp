@@ -346,40 +346,46 @@ class Bench {
     struct Layer {
       std::string tried;
       double least = 1e9;
-      std::pair<int, int> best;
+      std::array<int, 3> best;
     };
     std::map<std::string, Layer> layers;
     const Program baseline = new_frame_and_output(clip.blocks.front());
-    const std::vector<int> plain = {8, 16, 32}, matrix = {1, 2, 3, 4};
-    for (const int tiles : vk.d.plain ? plain : matrix)
-      for (const int waves : vk.d.plain ? std::vector<int>{1, 2, 4, 8, 16, 32} : std::vector<int>{1, 2, 3, 4}) {
-        Network::Tilings all;
-        for (const Launch& l : baseline) all[l.role] = {tiles, waves};
-        net->cut(all);
-        std::map<std::string, Program> cut;
-        for (const Launch& l : interpolate(clip.time, clip.blocks.front())) {
-          const std::string& n = l.kernel.name;
-          if (vk.d.plain ? n.rfind("plain_", 0) == 0
-                         : n.rfind("conv_", 0) == 0 && l.kernel.constants[0] == waves * vk.d.lanes && l.kernel.constants[1] == tiles)
-            cut[l.role].push_back(l);
-        }
-        for (const auto& [role, p] : cut) {
-          // Between short submissions a laptop's GPU sleeps and wakes at a low clock: time what follows a few ms of the same work
-          const auto samples = Sampled(clock, Timed::repeated(p, 10), 12).run();
-          std::vector<double> ms, mhz;
-          for (size_t i = 6; i < samples.size(); ++i) ms.push_back(samples[i].ms), mhz.push_back(samples[i].mhz);
-          const double us = median(ms) * 1e2;
-          Layer& l = layers[role];
-          char s[80];
-          std::snprintf(s, sizeof(s), "%s\"n%d w%d\": [%.1f, %.0f]", l.tried.empty() ? "" : ", ", tiles, waves, us, median(mhz));
-          l.tried += s;
-          if (us < l.least) l.least = us, l.best = {tiles, waves};
-        }
+    std::vector<std::array<int, 3>> cuts;
+    if (vk.d.plain) {
+      for (const int across : {8, 16, 32})
+        for (const int parts : {1, 2, 4, 8, 16, 32}) cuts.push_back({across, parts});
+    } else {
+      for (const int tiles : {1, 2, 3, 4})
+        for (const int split : {1, 2, 3, 4, 6, 8})
+          for (const int across : {1, 2, 4})
+            if (split * across <= 8) cuts.push_back({tiles, split, across});
+    }
+    for (const auto& way : cuts) {
+      Network::Tilings all;
+      for (const Launch& l : baseline) all[l.role] = way;
+      net->cut(all);
+      std::map<std::string, Program> cut;
+      for (const Launch& l : interpolate(clip.time, clip.blocks.front())) {
+        const std::string& n = l.kernel.name;
+        if (vk.d.plain ? n.rfind("plain_", 0) == 0 : n.rfind("conv_", 0) == 0 && l.kernel.constants[1] == way[0]) cut[l.role].push_back(l);
       }
+      for (const auto& [role, p] : cut) {
+        // Between short submissions a laptop's GPU sleeps and wakes at a low clock: time what follows a few ms of the same work
+        const auto samples = Sampled(clock, Timed::repeated(p, 10), 12).run();
+        std::vector<double> ms, mhz;
+        for (size_t i = 6; i < samples.size(); ++i) ms.push_back(samples[i].ms), mhz.push_back(samples[i].mhz);
+        const double us = median(ms) * 1e2;
+        Layer& l = layers[role];
+        char s[80];
+        std::snprintf(s, sizeof(s), "%s\"%d %d %d\": [%.1f, %.0f]", l.tried.empty() ? "" : ", ", way[0], way[1], way[2], us, median(mhz));
+        l.tried += s;
+        if (us < l.least) l.least = us, l.best = way;
+      }
+    }
     Network::Tilings best;
     for (const auto& [role, l] : layers) {
       best[role] = l.best;
-      std::printf("{\"tune\": \"%s\", \"best\": \"n%d w%d\", \"us_mhz\": {%s}}\n", role.c_str(), l.best.first, l.best.second, l.tried.c_str());
+      std::printf("{\"tune\": \"%s\", \"best\": \"%d %d %d\", \"us_mhz\": {%s}}\n", role.c_str(), l.best[0], l.best[1], l.best[2], l.tried.c_str());
     }
     std::fflush(stdout);
     net->cut(best);

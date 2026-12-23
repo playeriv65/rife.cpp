@@ -1,5 +1,6 @@
 // The network as launches of the kernels in src/engine/shaders.
 #pragma once
+#include <array>
 #include <functional>
 #include <map>
 #include <string>
@@ -118,10 +119,9 @@ class Network {
   virtual void meanwhile() {}
   virtual bool only_gpu() const { return true; }  // else its launches wait for that unit, and belong into one submission
 
-  // How a layer is cut, by its role. For the 16-wide matrix step: tiles of output channels per wave, and waves per group: 2 or 4 read the same filters, 3 share
-  // the taps of a tile. Without a matrix step: pixels in a row per group, and lanes that share a sum. One that is not named, or cannot be cut so, is cut by its
-  // size
-  using Tilings = std::map<std::string, std::pair<int, int>>;
+  // How a layer is cut, by its role. For the 16-wide matrix step: tiles of output channels per wave, waves that share a sum, tiles of pixels per group.
+  // Without a matrix step: pixels in a row per group, and lanes that share a sum. One that is not named is cut by its size
+  using Tilings = std::map<std::string, std::array<int, 3>>;
   void cut(Tilings t) { tilings = std::move(t), parts.clear(); }
   const int off;  // parts of the engine that are turned off, rife_part
 

@@ -160,7 +160,7 @@ Older NVIDIA and AMD GPUs, Intel, later browsers and Metal: `plain.slang`. Tesla
 
 Shares: of 900 GB/s and of the 28.3 TFLOPS that its 80 processors have in fp16. With its matrix steps left out (`bench --plain`), 720 lines, block 3 / 4: Radeon 780M 6.4 / 8.7 -> 5.9 / 8.4 (with them 4.5 / 7.4),
 Adreno 840 12.5 / 14.5 -> 5.5 / 7.6 (4.2 / 6.2), NVIDIA A40 2.48 / 3.05 -> 0.94 / 1.32
-(0.88 / 1.26).
+(0.75 / 1.09).
 
 - **What was slow.** A lane computed all outputs of one pixel: block 0 had 60 lanes for a GPU that holds 160,000, each with 108 loads one after the other, and every value of a filter was loaded for a single
   multiply-add. Now a lane computes 4 pixels times 8 channels, so a value of the map serves 8 sums and one of the filter 4 (the register tiles of [CLBlast](https://github.com/CNugteren/CLBlast)'s matrix
@@ -170,6 +170,25 @@ Adreno 840 12.5 / 14.5 -> 5.5 / 7.6 (4.2 / 6.2), NVIDIA A40 2.48 / 3.05 -> 0.94 
 - **How near it is.** Block 4 multiplies at 27 of 28.3 TFLOPS. The ResConvs of block 0 need 17 us each and would need 2 for the arithmetic: a launch with its barrier takes 1.6, the rest is waiting for loads and
   for the sums of others. Small kernels in CUDA on the same card end at 10. Reading the filter of the next layer ahead saves 2.5% of a frame, which is not in.
 - **GPUs that have no fp16 arithmetic** (GeForce GTX 10 and older) are refused. Half-size values in memory and fp32 in the registers would run there; the arithmetic in the kernels has one type for both today.
+
+## How small layers fill a large GPU
+
+A wave loads for a step, waits, and multiplies. Blocks 0 to 3 have 60 to 4000 tiles where an A40 has room for 2688 waves, so most of the card waits with them. Three things make the work of
+a tile shorter: up to 8 waves of a group share its steps and add up in group memory; each takes every 8th step, so that they load different parts of the map at the same moment; a wave
+issues the loads of two steps together. How many waves share a tile follows from the tiles of a layer and the size of the GPU (`Network::conv`); `bench --tune` measures every other cut.
+
+NVIDIA A40, 1080p, one new frame and one output frame, 1200 frames each, ms:
+
+| level | before | mean | P90 | P95 | P99 | max |
+|---|---:|---:|---:|---:|---:|---:|
+| 360 lines, block 3 | 0.71 | 0.55 | 0.55 | 0.56 | 0.56 | 0.56 |
+| 480 lines, block 3 | 0.77 | 0.61 | 0.62 | 0.62 | 0.62 | 0.62 |
+| 720 lines, block 3 | 0.88 | 0.75 | 0.75 | 0.75 | 0.75 | 0.75 |
+| 720 lines, block 4 | 1.26 | 1.09 | 1.09 | 1.09 | 1.10 | 1.10 |
+| all lines, block 4 | 1.99 | 1.85 | 1.86 | 1.87 | 1.88 | 1.89 |
+
+The eight ResConvs of blocks 0 to 4 at 720 lines: 134 / 108 / 112 / 118 / 282 -> 78 / 71 / 98 / 101 / 251 us. A Radeon 780M has a sixth of the waves and is as fast as before; the 64-wide
+kernels of Adreno are not concerned.
 
 ## While other programs draw
 
@@ -217,7 +236,7 @@ planes of the output frame took turns.
 - **Large convolutions wait for their operands.** Every matrix step loads 512 bytes of filter, and 512 of the map per two steps, from the cache: with both loaded this card does 18.5 of its 167 TFLOPS.
   A loaded tile of the map serves two steps, one of the filter a single one.
 - **Small convolutions wait for themselves.** Block 0 at 480 lines had 24 waves for 72 processors with room for 2304, and each loaded 27 times, one load after the other; three waves per tile now
-  load 9 times each. A launch with its barrier alone
+  load 9 times each, up to eight since then (below). A launch with its barrier alone
   takes 1.0 us of the 12 that such a layer takes.
 - **The planes of the output frame take turns**, 64 rows at a time, so that the second one finds flow and mask in the cache: 20 instead of 25 MB with block 3, 30 instead of 45 with block 4, by the count
   of `budget.py`. Here the kernel then keeps the memory busy for 34 and 37% of its time instead of 42 and 52, and is as fast as before and 5% faster; on a Radeon 780M whole frames are 0.3 to 2.1% faster.

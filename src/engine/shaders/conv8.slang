@@ -17,6 +17,8 @@ GROUP_CONSTANT(0, GROUP, 64);   // lanes of a group
 [[vk::constant_id(3)]] const int PLACES = 0;
 [[vk::constant_id(4)]] const int TARGET = 0;   // the output map: 0 one map, 1 split by parity, 2 three copies, 3 one map with the rows of the input map
 [[vk::constant_id(5)]] const int OUT24 = 0;    // 1: the output has 24 channels (and in MODE RES the input too), its second chunk 8 values per pixel
+[[vk::constant_id(6)]] const int SPLIT = 1;    // waves that share the steps of a tile
+GROUP_CONSTANT(7, SUMS, 1);
 #include "matrix.slang"
 #if X == 16
 typedef half In;
@@ -47,7 +49,6 @@ BIND(5) StructuredBuffer<In> r;        // the same buffer as x
 #endif
 #endif
 
-static const int SPLIT = GROUP == 3 * LANES ? 3 : 1;  // waves that share the taps of a tile, as in conv.slang
 #ifdef INTEGERS
 #ifdef EMULATE
 #undef INTEGERS
@@ -58,7 +59,7 @@ typedef int Total;
 #else
 typedef Sum Total;
 #endif
-groupshared Total shared_sums[SPLIT > 1 ? SPLIT * NT * M * N : 1];
+groupshared Total shared_sums[SUMS];
 
 #define PER_PIXEL(c) ((c) == 1 && CHUNKS == 2 ? a.ps1 : 16)  // in the second chunk of 24 channels a load takes values of the next pixel too: times zero
 #define IN_CHUNK(c) (pixel * PER_PIXEL(c) + (c) * a.cs)
@@ -124,7 +125,7 @@ void main(uint3 group : SV_GroupID) {
   const int lane = int(WaveGetLaneIndex()), wave = int(WaveGetWaveIndex());
 #endif
   const int part = wave % SPLIT, mt = int(group.x) * (GROUP / LANES / SPLIT) + wave / SPLIT, nt = int(group.y) * NT;
-  if (SPLIT == 1 && mt >= a.mtiles) return;  // groups that split a tile have only one
+  if (SPLIT == 1 && mt >= a.mtiles) return;
   const int first = mt * M;
 #if MODE == FLOW
   const int tap0 = nt * N / 32 * 4;
@@ -133,49 +134,65 @@ void main(uint3 group : SV_GroupID) {
 #endif
   Totals acc[4];  // NT of them
   UNROLL for (int j = 0; j < NT; ++j) acc[j] = no_totals();
-  [loop] for (int t = part * a.taps / SPLIT; t < (part + 1) * a.taps / SPLIT; ++t) {
-    const int pixel = a.base + first + off(tap0 + t), filter_at = (nt * a.taps + t) * CHUNKS * N * 16;
-#define FILTER(j, c) (filter_at + ((j) * a.taps * CHUNKS + (c)) * N * 16)
+  const int steps = a.taps * CHUNKS;
 #ifdef EMULATE
-    [loop] for (int c = 0; c < CHUNKS; ++c)
-      [loop] for (int j = 0; j < NT; ++j) {
+  [loop] for (int s = part; s < steps; s += SPLIT)
+    [loop] for (int j = 0; j < NT; ++j) {
+      const int c = s % CHUNKS, pixel = a.base + first + off(tap0 + s / CHUNKS), filter_at = ((nt + j) * steps + s) * N * 16;
 #if X == 24
-        if (c == 1) {
-          STEP(acc[j], x16, pixel * 8, 8, f, FILTER(j, c))
-          continue;
-        }
-#endif
-        STEP(acc[j], x, IN_CHUNK(c), PER_PIXEL(c), f, FILTER(j, c))
+      if (c == 1) {
+        STEP(acc[j], x16, pixel * 8, 8, f, filter_at)
+        continue;
       }
-#else
-    // The loads of up to four steps are issued together: a wave waits for memory once, not at every step
-    static const int BATCH = 4;
-    UNROLL for (int c0 = 0; c0 < CHUNKS; c0 += BATCH) {
-      Left A[BATCH];
-      Right B[BATCH * 4];
-      UNROLL for (int c = 0; c < BATCH; ++c)
-        if (c0 + c < CHUNKS) {
-          A[c] = map_tile(pixel, c0 + c);
-          UNROLL for (int j = 0; j < NT; ++j) B[c * 4 + j] = filter_tile(FILTER(j, c0 + c));
-        }
-      UNROLL for (int c = 0; c < BATCH; ++c)
-        if (c0 + c < CHUNKS)
-          UNROLL for (int j = 0; j < NT; ++j) acc[j] = TIMES(A[c], B[c * 4 + j], acc[j]);
-    }
 #endif
+      STEP(acc[j], x, IN_CHUNK(c), PER_PIXEL(c), f, filter_at)
+    }
+#else
+  // As in conv.slang: the loads of several steps are issued together
+  if (SPLIT == 1) {
+    static const int BATCH = 4;
+    [loop] for (int t = 0; t < a.taps; ++t) {
+      const int pixel = a.base + first + off(tap0 + t), filter_at = (nt * a.taps + t) * CHUNKS * N * 16;
+      UNROLL for (int c0 = 0; c0 < CHUNKS; c0 += BATCH) {
+        Left A[BATCH];
+        Right B[BATCH * 4];
+        UNROLL for (int c = 0; c < BATCH; ++c)
+          if (c0 + c < CHUNKS) {
+            A[c] = map_tile(pixel, c0 + c);
+            UNROLL for (int j = 0; j < NT; ++j) B[c * 4 + j] = filter_tile(filter_at + (j * steps + c0 + c) * N * 16);
+          }
+        UNROLL for (int c = 0; c < BATCH; ++c)
+          if (c0 + c < CHUNKS)
+            UNROLL for (int j = 0; j < NT; ++j) acc[j] = TIMES(A[c], B[c * 4 + j], acc[j]);
+      }
+    }
+  } else {
+    [loop] for (int s = part; s < steps; s += SPLIT * 2) {
+      Left A[2];
+      Right B[8];
+      UNROLL for (int b = 0; b < 2; ++b) {
+        const int i = min(s + b * SPLIT, steps - 1);
+        A[b] = map_tile(a.base + first + off(tap0 + i / CHUNKS), i % CHUNKS);
+        UNROLL for (int j = 0; j < NT; ++j) B[b * 4 + j] = filter_tile(((nt + j) * steps + i) * N * 16);
+      }
+      UNROLL for (int j = 0; j < NT; ++j) acc[j] = TIMES(A[0], B[j], acc[j]);
+      if (s + SPLIT < steps)
+        UNROLL for (int j = 0; j < NT; ++j) acc[j] = TIMES(A[1], B[4 + j], acc[j]);
+    }
   }
+#endif
 
   Total sum[4][HELD];
   if (SPLIT > 1) {
     UNROLL for (int j = 0; j < NT; ++j)
-      UNROLL for (int e = 0; e < HELD; ++e) shared_sums[((part * NT + j) * LANES + lane) * HELD + e] = acc[j][e];
+      UNROLL for (int e = 0; e < HELD; ++e) shared_sums[((wave * NT + j) * LANES + lane) * HELD + e] = acc[j][e];
     GroupMemoryBarrierWithGroupSync();
-    if (part > 0) return;
+    if (part > 0 || mt >= a.mtiles) return;
   }
   UNROLL for (int j = 0; j < NT; ++j)
     UNROLL for (int e = 0; e < HELD; ++e) {
       sum[j][e] = acc[j][e];
-      UNROLL for (int q = 1; q < SPLIT; ++q) sum[j][e] += shared_sums[((q * NT + j) * LANES + lane) * HELD + e];
+      UNROLL for (int q = 1; q < SPLIT; ++q) sum[j][e] += shared_sums[(((wave / SPLIT * SPLIT + q) * NT + j) * LANES + lane) * HELD + e];
     }
   // As in conv.slang: which sums the lane holds
   const int q0 = place(lane, 0), row0 = q0 / N, ch0 = q0 % N;

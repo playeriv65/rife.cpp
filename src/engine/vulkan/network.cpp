@@ -519,7 +519,7 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
   int parts = 1;
   while (!(dense && lanes >= enough) && parts < 32 && (steps >= parts * 12 || lanes * parts * 5 < enough * 2)) parts *= 2;
   int across = parts == 1 ? 32 : a.w <= 16 ? a.w : 8, outs = 1;
-  if (const auto given = tilings.find(role); given != tilings.end()) across = given->second.first, parts = given->second.second;
+  if (const auto given = tilings.find(role); given != tilings.end()) across = given->second[0], parts = given->second[1];
   while (parts > 1 && static_cast<size_t>(across) * parts * kRows * CO * 2 > vk.d.group_memory) parts /= 2;
   // Tiles of outputs that read the same pixels. AMD's waves load a filter once for all lanes, if the group has only one tile and the lanes do not share it
   for (int i = 2; (parts > 1 || vk.d.addresses) && across * parts * i <= 128; ++i)
@@ -540,9 +540,10 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
     a.level_pitch[0] = half_at(flow[k].pitch), a.level_pitch[1] = half_at(mask[k].pitch);
     binds.emplace_back(level[k]), binds.emplace_back(level[k]), binds.push_back(Bind::part(level[k], mask[k].at));
   }
-  p.push_back(vk.launch(Kernel("plain_" + mode + (in.buf.address ? "_pointers" : ""), {a.chunks, across * parts * outs, across, parts, outs, dense && parts == 1,
-                                                                                    parts == 1 ? 1 : across * parts * outs * kRows * CO / 4}),
-                        role, binds, a, ::tiles(a.w, across), ::tiles(a.h, kRows), tiles / outs));
+  p.push_back(
+      vk.launch(Kernel("plain_" + mode + (in.buf.address ? "_pointers" : ""),
+                       {a.chunks, across * parts * outs, across, parts, outs, dense && parts == 1, parts == 1 ? 1 : across * parts * outs * kRows * CO / 4}),
+                role, binds, a, ::tiles(a.w, across), ::tiles(a.h, kRows), tiles / outs));
 }
 
 // One layer. rows: the output channels in the order of the kernel. out: nullptr for a `last`, which writes the maps of block k
@@ -557,18 +558,33 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
   const int steps = a.taps * a.chunks, waves = a.mtiles * a.ntiles;
   a.parts = d.lane_is_row() ? std::min(steps, (WAVES + waves - 1) / waves) : 1;
   if (d.plain) return plain(p, mode, role, name, in, out, r, a, k);
-  int nt = 1, group = 1;  // Tilings
+  int nt = 1, split = 1, across = 1;  // Tilings
   if (!d.lane_is_row()) {
-    const auto it = tilings.find(role);
-    const int tiles = it == tilings.end() ? 0 : it->second.first;
-    const bool fits = tiles && a.ntiles % tiles == 0 && (out || tiles != 3) && (mode != "flow" || tiles != 4);
-    nt = fits ? tiles : a.ntiles % 2 == 0 && waves * 3 >= d.busy * 2 ? 2 : 1;
-    group = fits ? it->second.second : waves / nt * 3 >= d.busy * 8 ? 4 : waves / nt < d.busy ? 3 : 1;
+    // A layer that is too small to keep the GPU busy has the steps of its tiles spread over up to 8 waves
+    nt = a.ntiles % 2 == 0 && waves * 3 >= d.busy * 2 ? 2 : 1;
+    if (waves * 3 < d.busy)
+      split = 8;
+    else if (waves * 3 < d.busy * 2)
+      split = 6;
+    else if (waves / nt < d.busy * 3)
+      split = 3, across = 2;
+    else
+      across = 2;
+    const int same_taps = mode == "last" ? 64 / d.N : mode == "flow" ? 32 / d.N : a.ntiles;  // tiles of channels
+    const auto given = tilings.find(role);
+    if (given != tilings.end() && same_taps % given->second[0] == 0) nt = given->second[0], split = given->second[1], across = given->second[2];
   }
   const int target = !out ? 0 : out->parity ? 1 : out->copies ? 2 : out->pitch == in.pitch && !in.copies && !d.lane_is_row() ? 3 : 0;
   // constants that the 64-wide kernels do not use stay the same: every other set of values is one more pipeline, 3 s of compiling on a phone
-  const std::vector<int> shape = d.lane_is_row() ? std::vector<int>{d.lanes, 1, 1, 0, target, 0}
-                                                 : std::vector<int>{group * d.lanes, nt, a.chunks, static_cast<int>(d.places), target, out && out->ps1 == 8};
+  const std::vector<int> shape =
+      d.lane_is_row() ? std::vector<int>{d.lanes, 1, 1, 0, target, 0, 1, 1} : std::vector<int>{split * across * d.lanes,
+                                                                                               nt,
+                                                                                               a.chunks,
+                                                                                               static_cast<int>(d.places),
+                                                                                               target,
+                                                                                               out && out->ps1 == 8,
+                                                                                               split,
+                                                                                               split > 1 ? split * across * nt * d.M * d.N : 1};
   const std::string step = "_" + d.shape();
   const Bind f = weights.fragment(name, r), b = eight() ? weights.scale(name, r) : weights.bias(name, r);
   if (d.lane_is_row() && !sums.b) {
@@ -606,10 +622,7 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
               : mode == "last" ? "8"
                                : "16") +
              (out && in.size == 1 && !in.rest.b && d.integers ? "_integers" : "");
-  p.push_back(vk.launch(Kernel(kernel, shape, d.lanes), role, binds, a, group == 3 ? a.mtiles : ::tiles(a.mtiles, group), a.ntiles / nt,
-                        a.parts == 1     ? 1
-                        : mode == "last" ? 4
-                                         : 8));
+  p.push_back(vk.launch(Kernel(kernel, shape, d.lanes), role, binds, a, ::tiles(a.mtiles, across), a.ntiles / nt, a.parts == 1 ? 1 : mode == "last" ? 4 : 8));
 }
 
 // ------------------------------------------------------------------------------------------------------------ blocks
