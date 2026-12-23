@@ -64,11 +64,13 @@ def write(
     license,
     unfinished=False,
     check=None,
+    check_parts=7,
 ):
     """`dilations`: a list per block, default 1 everywhere. `levels`: (lines, last block) of every
     speed, fastest first, or (most lines of the frame, lines, last block, only for files) for models with speeds of their own for every size of frames;
     default only the whole network. `date`: of the weights,
-    2026-12-22. `check`: the numbers that a GPU is checked with, `checked`."""
+    2026-12-22. `check`: the numbers that a GPU is checked with (`checked`), computed with
+    the parts `check_parts` of the engine (rife_part)."""
     blocks = range(1 + max(int(n.split('.')[1]) for n in tensors if n.startswith('block.')))
     res = [sum(re.fullmatch(rf'block\.{k}\.res\.\d+\.weight', n) is not None for n in tensors) for k in blocks]
     dilations = dilations or [[1] * n for n in res]
@@ -96,6 +98,7 @@ def write(
     }
     if check is not None:
         lists['rife.check'] = check
+        f.add_uint32('rife.check_parts', check_parts)
     for key, values in lists.items():
         f.add_key_value(key, [int(v) for v in values], gguf.GGUFValueType.ARRAY, gguf.GGUFValueType.UINT32)
     for tensor, v in tensors.items():

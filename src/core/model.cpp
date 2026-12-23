@@ -132,6 +132,13 @@ std::string model_file(const std::string& folder, const std::string& model) {
   return path ? model : folder + "/rife-" + model + kEnd;
 }
 
+Model::Filter Model::filter_named(const std::string& name) {
+  static const std::map<std::string, Filter> filters = {{"bilinear", BILINEAR}, {"catmull_rom", CATMULL_ROM}, {"bspline9", BSPLINE}};
+  const auto known = filters.find(name);
+  if (known == filters.end()) throw std::runtime_error("unknown output filter " + name);
+  return known->second;
+}
+
 Model::Model(const std::string& path) try : file_(read_file(path)) {
   if (file_.size() < 4 || std::memcmp(file_.data(), "GGUF", 4) != 0) throw std::runtime_error("it is not a GGUF file");
   Reader r(file_, 4);
@@ -142,11 +149,7 @@ Model::Model(const std::string& path) try : file_(read_file(path)) {
   if (v.number("rife.version") != 1) throw std::runtime_error("it was made for another version of rife.cpp");
   name = v.string("general.name"), description = v.string("general.description"), license = v.string("general.license"), date = v.string("rife.date");
   unfinished = v.number("rife.unfinished");
-  static const std::map<std::string, Filter> filters = {{"bilinear", BILINEAR}, {"catmull_rom", CATMULL_ROM}, {"bspline9", BSPLINE}};
-  const std::string& output_filter = v.string("rife.output_filter");
-  const auto known = filters.find(output_filter);
-  if (known == filters.end()) throw std::runtime_error("unknown rife.output_filter " + output_filter);
-  filter = known->second;
+  filter = filter_named(v.string("rife.output_filter"));
 
   const std::vector<int>&scale = v.list("rife.block.scale"), &entry = v.list("rife.block.entry"), &width = v.list("rife.block.width"),
         &res = v.list("rife.block.resconvs"), &dilation = v.list("rife.dilation");
@@ -170,7 +173,7 @@ Model::Model(const std::string& path) try : file_(read_file(path)) {
     levels.push_back({frame[i], lines[i], last[i], offline[i] != 0});
   }
   if (levels_for(1 << 20, 1 << 20, true).empty()) throw std::runtime_error("it has no levels for large frames");
-  if (const auto it = v.numbers.find("rife.check"); it != v.numbers.end()) check = it->second;
+  if (const auto it = v.numbers.find("rife.check"); it != v.numbers.end()) check = it->second, check_parts = v.number("rife.check_parts");
 
   std::map<std::string, std::vector<int>> missing = network(*this);
   std::vector<std::pair<Tensor*, uint64_t>> places;

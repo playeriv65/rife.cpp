@@ -35,9 +35,11 @@ struct Model {
   std::string date;                                       // of the weights, 2026-12-22
   bool unfinished;                                        // weights that are still in training
   enum Filter { BILINEAR, CATMULL_ROM, BSPLINE } filter;  // with which the output samples the frames
+  static Filter filter_named(const std::string& name);    // as in the file
   std::vector<Block> blocks;
   std::vector<Level> levels;  // of every size of frames; for one size fastest first
   std::vector<int> check;     // samples of the picture that a GPU is checked with (check.h), may be empty
+  int check_parts = 0;        // that it was computed with (rife_part)
   std::vector<Level> levels_for(int width, int height, bool realtime) const;
 
   int padding() const;  // width and height of the network's picture are multiples of this

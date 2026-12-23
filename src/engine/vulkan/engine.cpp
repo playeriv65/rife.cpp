@@ -87,6 +87,7 @@ struct Engine::State {
   Interval& interval(uint64_t a, uint64_t b);
   const Interval* before(const Interval& i) const;
   const bool realtime;
+  const int off;
 
   std::mutex order;  // of the submissions: the frames in the slots change with them
   uint64_t held[Frames::kSlots];
@@ -108,7 +109,7 @@ struct Engine::State {
 };
 
 Engine::State::State(const Model& model, const rife_options& options, const rife_video& v)
-    : vk(options.gpu, options.cache ? options.cache : ""), frames(vk, v, model.filter), weights(vk, model), realtime(options.realtime) {
+    : vk(options.gpu, options.cache ? options.cache : ""), frames(vk, v, model.filter), weights(vk, model), realtime(options.realtime), off(options.off) {
   std::fill(std::begin(held), std::end(held), kNone);
   const std::vector<Level> levels = model.levels_for(v.width, v.height, options.realtime);
 #ifdef RIFE_HEXAGON
@@ -141,9 +142,9 @@ Engine::State::State(const Model& model, const rife_options& options, const rife
 
 std::unique_ptr<Network> Engine::State::make_network(Size picture) {
 #ifdef RIFE_HEXAGON
-  if (dsp) return std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture);
+  if (dsp) return std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture, off);
 #endif
-  return std::make_unique<Network>(vk, weights, frames, picture);
+  return std::make_unique<Network>(vk, weights, frames, picture, off);
 }
 
 const Engine::State::Interval* Engine::State::before(const Interval& i) const {  // the one that ends where it begins; none after a cut or a jump
@@ -162,7 +163,7 @@ Engine::State::Interval& Engine::State::interval(uint64_t a, uint64_t b) {
   intervals.push_back({a, b, false});
   Interval& now = intervals.back();
   const Interval* last = before(now);
-  now.alone = last && last->times.size() == 1;
+  now.alone = off & RIFE_SHARED_RUN || (last && last->times.size() == 1);
   if (!realtime) return now;
   while (last && last->motion < 0) last = before(*last);
   now.alone |= last && last->motion > Network::kFast;

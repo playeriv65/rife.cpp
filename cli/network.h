@@ -14,7 +14,7 @@ void planes(const rife_video& v, Byte* data, Out& out) {
 
 class Network {
  public:
-  Network(const std::string& model, int gpu, const rife_video& video, bool realtime) : r_(open(model, gpu, video, realtime)) {}
+  Network(const std::string& model, int gpu, const rife_video& video, bool realtime, int off = 0) : r_(open(model, gpu, video, realtime, off)) {}
   ~Network() { rife_close(r_); }
   Network(const Network&) = delete;
   Network& operator=(const Network&) = delete;
@@ -23,6 +23,6 @@ class Network {
   void interpolate(const rife_frame& a, const rife_frame& b, double t, int level, rife_output& out) const;
 
  private:
-  static rife* open(const std::string& model, int gpu, const rife_video& video, bool realtime);
+  static rife* open(const std::string& model, int gpu, const rife_video& video, bool realtime, int off);
   rife* r_;
 };

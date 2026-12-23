@@ -13,7 +13,7 @@ import torch
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / 'tests'))
 
-from reference import Reference
+from reference import ALL_PARTS, Reference
 
 W, H, TIME, STEP = 640, 360, 0.4, 37
 
@@ -61,7 +61,7 @@ def packed(planes):
 
 
 def expected(model):
-    """The planes at the best level that the model has for frames of this size"""
+    """The planes at the best level that the model has for frames of this size, with every part of the engine"""
     r = Reference(model)
     size = min((n for n in r.frames if n >= H), default=0)
     level = max(i for i, n in enumerate(r.frames) if n == size)
@@ -75,10 +75,11 @@ def renew(path):
         new = f'{folder}/model.gguf'
         f = gguf.GGUFWriter(new, 'rife')
         for name, v in old.fields.items():
-            if not name.startswith('GGUF.') and name not in ('general.architecture', 'rife.check'):
+            if not name.startswith('GGUF.') and name not in ('general.architecture', 'rife.check', 'rife.check_parts'):
                 f.add_key_value(name, v.contents(), v.types[0], v.types[1] if len(v.types) > 1 else None)
         values = [int(v) for v in packed(expected(path))]
         f.add_key_value('rife.check', values, gguf.GGUFValueType.ARRAY, gguf.GGUFValueType.UINT32)
+        f.add_uint32('rife.check_parts', ALL_PARTS)
         for t in old.tensors:
             f.add_tensor(t.name, t.data)
         f.write_header_to_file()
