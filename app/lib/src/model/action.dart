@@ -50,8 +50,15 @@ class ListItem {
   /// For models: whether it is still in training.
   final bool unfinished;
 
-  const ListItem(this.id, this.name, {this.unfinished = false});
+  /// For models: that of the weights.
+  final String? date;
 
-  factory ListItem.fromJson(Json json) =>
-      ListItem(json['id'] as String, json['name'] as String, unfinished: json['unfinished'] as bool? ?? false);
+  const ListItem(this.id, this.name, {this.unfinished = false, this.date});
+
+  factory ListItem.fromJson(Json json) => ListItem(
+    json['id'] as String,
+    json['name'] as String,
+    unfinished: json['unfinished'] as bool? ?? false,
+    date: json['date'] as String?,
+  );
 }

@@ -152,11 +152,11 @@ Json item(const std::string& id, const std::string& name, const std::string& des
   return Json().add("id", id).add("name", name).add("description", description).add("license", license).add("date", date).add("unfinished", unfinished);
 }
 
-Json item(const std::string& id, const Installed& m, const Offered* later) {
+Json item(const std::string& id, const std::string& name, const Installed& m, const Offered* later) {
   const auto levels = static_cast<int>(m.model.levels_for(1920, 1080, false).size());
   Json::Array qualities;
   for (int l = std::max(0, levels - 1 - kBest); levels > 1 && l < levels; ++l) qualities.emplace_back(quality_of(l, levels));
-  Json j = item(id, m.model.name, m.model.description, m.model.license, m.model.date, m.model.unfinished);
+  Json j = item(id, name, m.model.description, m.model.license, m.model.date, m.model.unfinished);
   std::error_code none;
   j.add("quality", qualities)
       .add("state", later && later->runs ? "update"
@@ -261,13 +261,19 @@ Json list_models(const Arguments& a, const Run&) {
     const auto o = std::find_if(there.models.begin(), there.models.end(), [&](const Offered& x) { return x.id == id; });
     return o == there.models.end() ? nullptr : &*o;
   };
+  // Its name for people may change after the file was made
+  const std::vector<Offered> named = everything ? there.models : read_catalog(kCatalog);
+  const auto name_of = [&](const std::string& id, const Model& m) {
+    const auto o = std::find_if(named.begin(), named.end(), [&](const Offered& x) { return x.id == id; });
+    return o == named.end() ? m.name : o->name;
+  };
   // What the catalog says about a model, whether it is here or not
   const auto add = [&](Json j, const Offered* o) { items.push_back(o ? j.add("descriptions", o->description).add("tags", o->tags) : j); };
   for (const bool unfinished : {false, true}) {
     for (const auto& [id, m] : here) {
       if (m.model.unfinished != unfinished) continue;
       const Offered* const o = known(id);
-      add(item(id, m, o && o->date > m.model.date ? o : nullptr), o);
+      add(item(id, name_of(id, m.model), m, o && o->date > m.model.date ? o : nullptr), o);
     }
   }
   for (const Offered& o : there.models)

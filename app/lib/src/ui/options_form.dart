@@ -29,6 +29,8 @@ class _OptionsFormState extends State<OptionsForm> {
         for (final (value, label) in [
           if (param.defaultValue == null) (null, valueLabel(l10n, _options, param, null)),
           for (final value in values) (value, valueLabel(l10n, _options, param, value)),
+          if (param.name == 'fps' && screen > 120 && !values.contains('120'))
+            ('120', valueLabel(l10n, _options, param, '120')),
           if (param.name == 'fps' && screen > 0 && !values.contains('$screen')) ('$screen', l10n.screenFps(screen)),
         ])
           ChoiceChip(

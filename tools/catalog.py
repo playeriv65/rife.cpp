@@ -3,7 +3,7 @@
 python tools/catalog.py models-20261223 models/rife-x.gguf ...     the release of this repository that has the files
   --program 0.2.0     the oldest version of rife.cpp that can run them; default: the present one
 
-What the file says goes into the entry. Tags, publisher, mirrors and descriptions are written by hand and stay as they are."""
+What the file says goes into the entry. Name, tags, publisher, mirrors and descriptions are written by hand and stay as they are."""
 
 import argparse
 import hashlib
@@ -47,7 +47,7 @@ def main():
         id = re.fullmatch(r'rife-(.+)\.gguf', file.name)[1]
         url = f'https://github.com/playeriv65/rife.cpp/releases/download/{a.release}/{file.name}'
         old = models.get(id, {})
-        by_hand = {key: old[key] for key in ('tags', 'publisher', 'mirrors', 'description') if key in old}
+        by_hand = {key: old[key] for key in ('name', 'tags', 'publisher', 'mirrors', 'description') if key in old}
         models[id] = facts(file, id, url, a.program or present) | by_hand
     catalog['models'] = list(models.values())
     CATALOG.write_text(json.dumps(catalog, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')

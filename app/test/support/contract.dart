@@ -103,7 +103,7 @@ const lists = {
   'model.list': [
     {
       'id': '4.25.lite-exits',
-      'name': '4.25.lite with early exits',
+      'name': 'RIFE 4.25 lite',
       'description': 'The usual one.',
       'descriptions': {'en-US': 'The usual one.', 'zh-CN': '常用的。'},
       'tags': ['recommended'],
@@ -116,7 +116,7 @@ const lists = {
     },
     {
       'id': 'nightly',
-      'name': 'nightly-20261222',
+      'name': 'RIFE nightly',
       'description': 'In training.',
       'date': '2026-12-22',
       'unfinished': true,

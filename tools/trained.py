@@ -100,7 +100,7 @@ def main():
         )[-1]
         epoch = int(weights.stem.split('_')[1])
         recipe = json.loads((a.source / 'run_config.json').read_text())['recipe']
-        name = f'nightly-{a.date.replace("-", "")}'
+        name = 'RIFE nightly'
         note = f'Unfinished network of rife.cpp, still in training; it changes without notice. Epoch {epoch}. {a.note}'
     else:
         weights, recipe, name, note = a.source, str(Path(a.recipe).resolve()), a.name, a.note

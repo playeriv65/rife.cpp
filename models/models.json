@@ -3,7 +3,7 @@
   "models": [
     {
       "id": "4.25.lite-exits",
-      "name": "4.25.lite, fine-tuned",
+      "name": "RIFE 4.25 lite",
       "date": "2026-12-23",
       "tags": [
         "recommended"
@@ -24,7 +24,7 @@
     },
     {
       "id": "nightly",
-      "name": "nightly-20261222",
+      "name": "RIFE nightly",
       "date": "2026-12-22",
       "tags": [
         "unfinished"

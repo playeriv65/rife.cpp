@@ -53,7 +53,7 @@ void main() {
   testWidgets('chosen files run with the chosen options', (tester) async {
     await open(tester);
     await tap(tester, '4×');
-    await tap(tester, 'nightly-20261222, unfinished');
+    await tap(tester, 'RIFE nightly 2026-12-22, unfinished');
     await tap(tester, 'Fast');
     files.next = ['/v/a.mp4', '/v/b.mp4'];
     await tap(tester, 'Choose files');
@@ -74,10 +74,22 @@ void main() {
     expect(files.shown, ['/v/a_96fps.mp4']);
   });
 
-  testWidgets('the rate of the screen is offered', (tester) async {
-    tester.view.display.refreshRate = 165;
+  testWidgets('a fast screen offers its rate, and 120', (tester) async {
     addTearDown(tester.view.display.reset);
-    await open(tester);
+    for (final (rate, offered) in [
+      (60.0, <String>[]),
+      (119.88, ['Screen, 120 fps']),
+      (165.0, ['120 fps', 'Screen, 165 fps']),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      tester.view.display.refreshRate = rate;
+      await open(tester);
+      for (final label in ['120 fps', 'Screen, 120 fps', 'Screen, 165 fps']) {
+        expect(find.text(label), offered.contains(label) ? findsOneWidget : findsNothing);
+      }
+    }
+    await tap(tester, '120 fps');
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '120 fps')).selected, isTrue);
     await tap(tester, 'Screen, 165 fps');
     files.next = ['/v/a.mp4'];
     await tap(tester, 'Choose files');

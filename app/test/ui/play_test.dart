@@ -441,7 +441,7 @@ void main() {
       expect(find.text('2027-01-01  ·  12 MB  ·  Not downloaded'), findsOneWidget);
       expect(find.text('2027-02-01  ·  30 MB  ·  Needs RIFE Kit 0.2.0'), findsOneWidget);
       expect(find.text('Sharper.'), findsOneWidget);
-      const exits = '4.25.lite with early exits', nightly = 'nightly-20261222, unfinished';
+      const exits = 'RIFE 4.25 lite', nightly = 'RIFE nightly, unfinished';
       expect(button(exits, 'In use'), findsOneWidget);
       expect(button(exits, 'Remove'), findsNothing);
       expect(button(nightly, 'Use'), findsOneWidget);
@@ -493,7 +493,7 @@ void main() {
       rife.models.removeLast();
       rife.runs.last.done();
       await tester.pumpAndSettle();
-      expect(button('4.25.lite with early exits', 'In use'), findsOneWidget);
+      expect(button('RIFE 4.25 lite', 'In use'), findsOneWidget);
     });
 
     testWidgets('the chosen one goes to the player and is tested', (tester) async {

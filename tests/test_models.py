@@ -117,6 +117,15 @@ def test_nothing_is_asked_of_the_network_without_need(rife):
     assert not Server.asked and not rife.data.exists()
 
 
+def test_the_catalog_names_the_models_that_are_here(rife):
+    """That of the program without the network, else that on GitHub; the file keeps the name it was made with"""
+    rife.model(rife.program / 'models/rife-4.25.lite-exits.gguf', 'old name', FIRST)
+    names = lambda **values: {m['id']: m['name'] for m in rife('model.list', **values)['items']}
+    assert names() == {'first': 'First', '4.25.lite-exits': 'RIFE 4.25 lite'} and not Server.asked
+    rife.offer(rife.entry('first', name='Renamed'))
+    assert names(which='all') == {'first': 'Renamed', '4.25.lite-exits': 'old name'}
+
+
 def test_a_model_is_downloaded_used_and_removed(rife):
     assert rife.states(which='all') == {'first': 'built_in', 'extra': 'available'}
     offered = rife('model.list', which='all')['items'][1]

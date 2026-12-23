@@ -23,7 +23,7 @@ String paramLabel(L10n l10n, Param param) => switch (param.name) {
 
 String valueLabel(L10n l10n, Options options, Param param, Object? value) {
   if (options.item(param, value) case final item?) {
-    return item.unfinished ? l10n.unfinishedModel(item.name) : item.name;
+    return item.unfinished ? l10n.unfinishedModel('${item.name} ${item.date}') : item.name;
   }
   return switch ((param.name, value)) {
     (_, null) => l10n.unchanged,

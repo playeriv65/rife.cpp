@@ -140,6 +140,7 @@ copy in the program and says why in `not_refreshed`. Nothing else goes on the ne
 | `file`, `quality` | of models on this computer |
 | `removable` | the user downloaded it |
 | `size_mb`, `tags` | tags as in the catalog: `recommended`, `unfinished` |
+| `name` | as the catalog has it, else as in the file |
 | `descriptions` | by language, `en-US` and `zh-CN` |
 | `available_date` | of the later one |
 | `needs_version` | of this program, for what it cannot run |
