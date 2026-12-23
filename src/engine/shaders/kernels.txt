@@ -18,6 +18,7 @@ coefficients_2         coefficients PLANES=2
 coefficients_3         coefficients PLANES=3
 
 correct                correct
+motion                 motion
 output                 output
 
 # matrix step 64 x 64 x 16 (Adreno)

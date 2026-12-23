@@ -19,7 +19,6 @@ class LevelChoice {
  public:
   using Time = std::chrono::steady_clock::time_point;
 
-  LevelChoice() = default;
   // alone: milliseconds of a new frame at every level when the GPU does nothing else, without anything shared
   explicit LevelChoice(const std::vector<double>& alone) {
     for (const double ms : alone) levels_.push_back({ms, {}, {}, kFirstWait});

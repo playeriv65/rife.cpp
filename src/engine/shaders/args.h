@@ -94,6 +94,10 @@ struct CorrectArgs {
   int across;              // groups of the full-resolution step per row, in `left`
   float enough;            // a group of that step does nothing where no more than this is left
 };
+struct MotionArgs {
+  FlowArgs flow;
+  float2 size;             // of the frame
+};
 struct OutputArgs {
   FlowArgs flow;
   int4 at;                 // first 32-bit word of each plane in the output buffer

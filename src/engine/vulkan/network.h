@@ -65,6 +65,8 @@ class Frames {
     Buf luma_memory[3], coefficients_memory[3];
   } slot[kSlots];
   Buf output;
+  static constexpr int kMotions[2] = {64, 36};
+  Buf motion;  // of the last run: lengths at so many places (motion.slang)
   // The correction of the flow (correct.slang) at these three resolutions, and the flow before the last step, at 1 / 2
   Img correction[3], flow;
   Buf correction_memory[3];
@@ -87,9 +89,12 @@ class Network {
   // Launches are prepared once per slot, pair, exit and colour property: a new time needs no new pipeline, buffer or descriptor set.
   // The frame in `slot` is new: its luma picture and features
   virtual Program encode(int slot, bool full_range);
-  // The frame at time t (0: slot i, 1: slot j) after block `last`: a run of the network, which leaves flow and mask, and the output from them. Outputs of the
-  // same pair, block and time_of_run can follow one run, until the next one or that of another network
-  float time_of_run(float t) const;
+  // The frame at time t (0: slot i, 1: slot j) after block `last`: a run of the network for the time `run`, which leaves flow and mask, and the output from
+  // them. Outputs at several times can follow one run in the middle, until the next one or that of another network. It costs 1 to 3% LPIPS, all of it in fast
+  // motion
+  static constexpr float kMiddle = 0.5f;
+  // Length of the motion between the frames in pixels of a picture with 1080 lines, mean over the picture, from which on a run for every time is worth it
+  static constexpr float kFast = 64;
   virtual Program flow_at(int i, int j, float run, int last);
   Program output(int i, int j, float t, float run, int last, int chroma_location);
   // Call it when the GPU has the launches of the calls above: does what another unit computes of them, and returns when that is done
@@ -128,7 +133,8 @@ class Network {
   using FlowArgs = kernel_arguments::FlowArgs;
 
   void ask_places();
-  bool corrects(float t) const;
+  bool coarse() const;
+  bool corrects(float run) const;
   std::string arithmetic() const { return vk.d.lane_is_row() ? "" : vk.d.fp32 ? "_fp32" : "_pairs"; }  // common.slang
   const Program& part(const std::string& key, const std::function<void(Program&)>& make);
   const Program& pair_part(int i, int j, const std::string& key, const std::function<void(Program&)>& make);
@@ -152,6 +158,7 @@ class Network {
   void head(Program& p, int k, int slot0, int slot1, const std::string& kernel, const Bind& out, int pitch, int plane, int base, int y0 = 0, int count = 0);
   void full_resolution_matrix(Program& p, int k, int slot0, int slot1);
   std::vector<int> flow_sources(int last, bool stored, int level, std::vector<Bind>& binds, FlowArgs& a);
+  void measure(Program& p, int last);
   void correct(Program& p, int last, int slot0, int slot1);
   void output(Program& p, int last, int slot0, int slot1, Shown shown);
 
