@@ -58,8 +58,7 @@ multiplied into filter and bias. Every key and shape is checked. The packing for
 Ports and adapters, as in the author's katrain-neo and AID: the core (model file, cuts, time stamps, planning) knows no GPU, no video file and no program. Ports: the engine (Vulkan, later WebGPU), and source and sink
 of frames (ffmpeg, y4m; a player pulls frames itself through the plugin; WebCodecs later). Table of folders and rules: `AGENTS.md`; `tests/test_architecture.py` enforces them.
 
-The program `rife` holds the only list of operations (`docs/cli.md`): the command line, the panel in `app/` and agents use the same table of actions. Compressing and cutting are actions too; they only plan a
-run of ffmpeg.
+The program `rife` holds the only list of operations (`docs/cli.md`): the command line, the panel in `app/` and agents use the same table of actions.
 
 ## Models
 

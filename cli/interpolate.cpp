@@ -122,7 +122,7 @@ std::vector<std::string> encode_command(const Job& job, const Choice& choice, do
     }
   }
   add({"-map_metadata", "1"});
-  add(choice.encoder.options("high", v));
+  add(choice.encoder.options(v));
   add({"-pix_fmt", choice.pixels});
   tags();
   return c;
@@ -137,7 +137,7 @@ Json interpolate(const Job& job, const Run& run) {
   const Video& v = job.video;
   const double duration = v.duration_s * job.slowdown, rate = job.fps.value();
   int64_t frames = std::llround(duration * rate);
-  const Choice choice = choose_encoder(v.codec, v, true);
+  const Choice choice = choose_encoder(v.codec, v);
   const Between between(job.computing, {v.width, v.height, v.bits, v.subsample_x, v.subsample_y, 0, 0, 0, 0}, v.range == "pc", chroma_location_of(v));
 
   Json result;
@@ -169,7 +169,7 @@ Json interpolate(const Job& job, const Run& run) {
   std::shared_ptr<const Picture> a = source.next(), b = source.next();
   if (!a) throw Error("input_unreadable", job.input + " has no frame that ffmpeg can decode");
   const double start = a->time;
-  Sink sink(encode_command(job, choice, start), job.output, true);
+  Sink sink(encode_command(job, choice, start), job.output);
 
   // Output frames in their order, computed by up to three threads: one copies in, one computes, one copies out
   std::deque<std::future<std::shared_ptr<const Picture>>> made;

@@ -46,13 +46,11 @@ class MemoryRife implements Rife {
   bool offline = false;
 
   Json probe = {'width': 320, 'height': 180, 'fps': 24.0, 'duration_s': 3.0};
-  Json cutPlan = {'encoded_s': 0, 'key_frame_s': 0};
 
   @override
   Future<Json> run(
     String action,
     Map<String, Object> arguments, {
-    bool dryRun = false,
     bool replace = false,
     void Function(RunProgress)? onProgress,
     Future<void>? abort,
@@ -70,7 +68,6 @@ class MemoryRife implements Rife {
     if (action == 'device.describe') return _json(contract.describe(arguments['device']! as String));
     if (action == 'device.rates') return _json({'ok': true, ...contract.rates});
     if (action == 'video.probe') return probe;
-    if (dryRun) return cutPlan;
     final run = PendingRun(action, arguments, replace, onProgress);
     (action == 'device.benchmark' ? speedTests : runs).add(run);
     abort?.then((_) {

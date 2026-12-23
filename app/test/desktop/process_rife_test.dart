@@ -26,19 +26,12 @@ void main() {
     final catalog = await Catalog.load(rife);
     expect(
       catalog.actions.keys,
-      containsAll([
-        'video.interpolate',
-        'video.slow_motion',
-        'video.compress',
-        'video.cut',
-        'video.probe',
-        'video.frames',
-      ]),
+      containsAll(['video.interpolate', 'video.slow_motion', 'video.probe', 'video.frames']),
     );
-    while (catalog.lists.length < 3) {
+    while (catalog.lists.length < 2) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
-    expect(catalog.lists.keys, unorderedEquals(['device.list', 'model.list', 'codec.list']));
+    expect(catalog.lists.keys, unorderedEquals(['device.list', 'model.list']));
   });
 
   test('a failure has its code and message', () async {
@@ -50,7 +43,10 @@ void main() {
   });
 
   test('a program that crashes or is not there', () async {
-    await expectLater(rife.run('video.cut', {'input': 'crash.mp4'}), failsWith('internal', 'Segmentation fault'));
+    await expectLater(
+      rife.run('video.slow_motion', {'input': 'crash.mp4'}),
+      failsWith('internal', 'Segmentation fault'),
+    );
     await expectLater(ProcessRife(file('rife')).run('actions', const {}), failsWith('program_missing'));
     await expectLater(
       rife.frames('fail-input_unreadable.mp4', start: Duration.zero, fps: 24, width: 32, height: 18),
@@ -64,7 +60,7 @@ void main() {
     final abort = Completer<void>();
     final progress = <RunProgress>[];
     final run = rife.run(
-      'video.compress',
+      'video.interpolate',
       {'input': input},
       abort: abort.future,
       onProgress: (p) {

@@ -135,7 +135,7 @@ Video probe(const std::string& input) {
   require_file(input);
   const std::string stream =
       "codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate,time_base,duration,nb_frames,color_range,color_space,color_transfer,"
-      "color_primaries,chroma_location,sample_aspect_ratio,bit_rate";
+      "color_primaries,chroma_location,sample_aspect_ratio";
   const std::string entries = "stream=" + stream + ":stream_disposition=attached_pic:stream_side_data=rotation:format=duration,size";
   const Finished f = run({program("ffprobe"), "-v", "error", "-of", "flat", "-show_entries", entries, input});
   const std::map<std::string, std::string> all = fields(f.out);
@@ -143,7 +143,7 @@ Video probe(const std::string& input) {
   std::string at;
   for (int i = 0; all.count("streams.stream." + std::to_string(i) + ".codec_type"); ++i) {
     const std::string s = "streams.stream." + std::to_string(i) + '.', type = text(all, s + "codec_type");
-    if (type == "audio" && !v.sound) v.sound = true, v.sound_kbps = number(all, s + "bit_rate") / 1e3;
+    if (type == "audio" && !v.sound) v.sound = true;
     if (type == "video" && at.empty() && !number(all, s + "disposition.attached_pic")) at = s;
   }
   if (f.status || at.empty()) throw Error("input_unreadable", input + " is not a video that ffmpeg reads: " + last_lines(f.err));
@@ -291,60 +291,65 @@ std::shared_ptr<const Picture> Source::next() {
 
 // ------------------------------------------------------------------------------------------------------------ encoders
 
+namespace {
+
+// The known ones, the preferred one of every codec first
 const std::vector<Encoder>& encoders() {
   static const std::vector<Encoder> all = {
-      {"h264", "h264_nvenc", true},
-      {"h264", "h264_amf", true},
-      {"h264", "h264_qsv", true},
-      {"h264", "h264_videotoolbox", true},
-      {"h264", "libx264", false},
-      {"h264", "h264_mf", true},
-      {"h264", "libopenh264", false},
-      {"hevc", "hevc_nvenc", true},
-      {"hevc", "hevc_amf", true},
-      {"hevc", "hevc_qsv", true},
-      {"hevc", "hevc_videotoolbox", true},
-      {"hevc", "libx265", false},
-      {"hevc", "hevc_mf", true},
-      {"av1", "av1_nvenc", true},
-      {"av1", "av1_amf", true},
-      {"av1", "av1_qsv", true},
-      {"av1", "libsvtav1", false},
-      {"av1", "libaom-av1", false},
-      {"vp9", "libvpx-vp9", false},
+      {"h264", "h264_nvenc"},
+      {"h264", "h264_amf"},
+      {"h264", "h264_qsv"},
+      {"h264", "h264_videotoolbox"},
+      {"h264", "libx264"},
+      {"h264", "h264_mf"},
+      {"h264", "libopenh264"},
+      {"hevc", "hevc_nvenc"},
+      {"hevc", "hevc_amf"},
+      {"hevc", "hevc_qsv"},
+      {"hevc", "hevc_videotoolbox"},
+      {"hevc", "libx265"},
+      {"hevc", "hevc_mf"},
+      {"av1", "av1_nvenc"},
+      {"av1", "av1_amf"},
+      {"av1", "av1_qsv"},
+      {"av1", "libsvtav1"},
+      {"av1", "libaom-av1"},
+      {"vp9", "libvpx-vp9"},
   };
   return all;
 }
 
-std::vector<std::string> Encoder::options(const std::string& quality, const Video& video) const {
-  const int step = quality == "high" ? 0 : quality == "medium" ? 1 : 2;
-  const auto pick = [&](int high, int medium, int low) { return std::to_string(step == 0 ? high : step == 1 ? medium : low); };
+}  // namespace
+
+std::vector<std::string> Encoder::options(const Video& video) const {
   const auto ends = [&](const char* s) { return name.size() > std::strlen(s) && name.compare(name.size() - std::strlen(s), std::string::npos, s) == 0; };
   std::vector<std::string> o = {"-c:v", name};
   const auto add = [&](std::vector<std::string> more) { o.insert(o.end(), more.begin(), more.end()); };
   if (name == "libx264")
-    add({"-preset", "medium", "-crf", pick(16, 21, 27)});
+    add({"-preset", "medium", "-crf", "16"});
   else if (name == "libx265")
-    add({"-preset", "fast", "-crf", pick(17, 23, 29), "-x265-params", "log-level=error"});
+    add({"-preset", "fast", "-crf", "17", "-x265-params", "log-level=error"});
   else if (name == "libsvtav1")
-    add({"-preset", "8", "-crf", pick(20, 30, 42)});
+    add({"-preset", "8", "-crf", "20"});
   else if (name == "libaom-av1")
-    add({"-cpu-used", "6", "-row-mt", "1", "-b:v", "0", "-crf", pick(20, 30, 42)});
+    add({"-cpu-used", "6", "-row-mt", "1", "-b:v", "0", "-crf", "20"});
   else if (name == "libvpx-vp9")
-    add({"-row-mt", "1", "-b:v", "0", "-crf", pick(20, 31, 42)});
+    add({"-row-mt", "1", "-b:v", "0", "-crf", "20"});
   else if (ends("_nvenc"))
-    add({"-preset", "p5", "-rc", "vbr", "-b:v", "0", "-cq", pick(19, 26, 33)});
+    add({"-preset", "p5", "-rc", "vbr", "-b:v", "0", "-cq", "19"});
   else if (ends("_amf"))
-    add({"-quality", "quality", "-rc", "cqp", "-qp_i", pick(18, 24, 30), "-qp_p", pick(18, 24, 30)});
+    add({"-quality", "quality", "-rc", "cqp", "-qp_i", "18", "-qp_p", "18"});
   else if (ends("_qsv"))
-    add({"-global_quality", pick(18, 25, 32)});
+    add({"-global_quality", "18"});
   else if (ends("_videotoolbox"))
-    add({"-q:v", pick(75, 58, 40)});
+    add({"-q:v", "75"});
   else  // knows bit rates only
-    add({"-b:v", std::to_string(std::llround(video.width * video.height * std::min(video.fps.value(), 60.) * (step == 0 ? 0.16 : step == 1 ? 0.08 : 0.04)))});
+    add({"-b:v", std::to_string(std::llround(video.width * video.height * std::min(video.fps.value(), 60.) * 0.16))});
   if (codec == "hevc") add({"-tag:v", "hvc1"});  // Apple's players want it; ignored in Matroska
   return o;
 }
+
+namespace {
 
 bool works(const Encoder& e, const std::string& pixels, int width, int height) {
   Video v{};
@@ -352,7 +357,7 @@ bool works(const Encoder& e, const std::string& pixels, int width, int height) {
   std::vector<std::string> c = {
       program("ffmpeg"), "-v",  "warning", "-f", "lavfi", "-i", "color=gray:s=" + std::to_string(width) + 'x' + std::to_string(height) + ":r=30:d=0.1",
       "-pix_fmt",        pixels};
-  const std::vector<std::string> o = e.options("medium", v);
+  const std::vector<std::string> o = e.options(v);
   c.insert(c.end(), o.begin(), o.end());
   c.insert(c.end(), {"-f", "null", "-"});
   const Finished f = run(c);
@@ -360,9 +365,10 @@ bool works(const Encoder& e, const std::string& pixels, int width, int height) {
   return f.status == 0 && f.err.find("ncompatible pixel format") == std::string::npos;
 }
 
-Choice choose_encoder(const std::string& codec, const Video& video, bool other) {
-  std::vector<std::string> codecs = {codec};
-  if (other) codecs.insert(codecs.end(), {"h264", "hevc", "av1", "vp9"});
+}  // namespace
+
+Choice choose_encoder(const std::string& codec, const Video& video) {
+  const std::vector<std::string> codecs = {codec, "h264", "hevc", "av1", "vp9"};
   std::vector<std::string> formats = {video.pixels()};
   if (video.bits > 8 && video.subsample_y) formats.insert(formats.begin(), "p010le");  // what hardware takes
   if (video.pixels() != "yuv420p") formats.emplace_back("yuv420p");
@@ -382,21 +388,16 @@ std::string part_of(const std::string& output) {
   return (p.parent_path() / path_of(p.stem().u8string() + ".part" + p.extension().u8string())).u8string();
 }
 
-std::vector<std::string> write_command(std::vector<std::string> arguments, const std::string& part, bool raw) {
+std::vector<std::string> write_command(std::vector<std::string> arguments, const std::string& part) {
   arguments.insert(arguments.begin(), {program("ffmpeg"), "-hide_banner", "-nostats", "-loglevel", "error", "-y"});
-  if (!raw) arguments.insert(arguments.end(), {"-progress", "pipe:1"});
   arguments.push_back(part);
   return arguments;
 }
 
 }  // namespace
 
-Sink::Sink(std::vector<std::string> arguments, const std::string& output, bool raw)
-    : output_(output),
-      part_(part_of(output)),
-      ffmpeg_(write_command(std::move(arguments), part_, raw), raw ? Process::kPipe : Process::kClosed, raw ? Process::kClosed : Process::kPipe,
-              Process::kPipe),
-      raw_(raw) {
+Sink::Sink(std::vector<std::string> arguments, const std::string& output)
+    : output_(output), part_(part_of(output)), ffmpeg_(write_command(std::move(arguments), part_), Process::kPipe, Process::kClosed, Process::kPipe) {
   errors_thread_ = std::thread([this] { drain(ffmpeg_, errors_); });
 }
 
@@ -421,26 +422,8 @@ void Sink::write(const std::vector<uint8_t>& frame) {
   if (!ffmpeg_.write(frame.data(), frame.size())) fail();
 }
 
-bool Sink::position(double& seconds) {
-  std::string line;
-  for (char c = 0; ffmpeg_.read(&c, 1);) {
-    if (c != '\n') {
-      line += c;
-      continue;
-    }
-    if (line.rfind("out_time_us=", 0) == 0) {
-      seconds = std::atof(line.c_str() + 12) / 1e6;
-      return true;
-    }
-    line.clear();
-  }
-  return false;
-}
-
 void Sink::finish() {
   ffmpeg_.close_input();
-  for (double seconds = 0; !raw_ && position(seconds);) {
-  }
   if (ffmpeg_.wait() || cancelled()) fail();
   errors_thread_.join();
   std::error_code wrong;

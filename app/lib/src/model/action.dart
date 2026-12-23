@@ -23,38 +23,26 @@ class RifeAction {
 class Param {
   final String name;
   final String description;
-  final bool isNumber;
   final Object? defaultValue;
 
   /// The values to offer.
   final List<Object> values;
 
-  /// Whether any number can be given; a default means that one of [values] is meant.
-  bool get isFree => isNumber && defaultValue == null;
-
   /// The action that lists the values, such as `device.list`.
   final String? valuesFrom;
 
-  const Param(
-    this.name, {
-    this.description = '',
-    this.isNumber = false,
-    this.defaultValue,
-    this.values = const [],
-    this.valuesFrom,
-  });
+  const Param(this.name, {this.description = '', this.defaultValue, this.values = const [], this.valuesFrom});
 
   factory Param.fromJson(String name, Json schema) => Param(
     name,
     description: schema['description'] as String? ?? '',
-    isNumber: const ['number', 'integer'].contains(schema['type']),
     defaultValue: schema['default'],
     values: ((schema['enum'] ?? schema['examples'] ?? const []) as List).cast(),
     valuesFrom: schema['values_from'] as String?,
   );
 }
 
-/// An entry of a `*.list` action: a GPU, a model, a codec.
+/// An entry of a `*.list` action: a GPU, a model.
 class ListItem {
   final String id;
   final String name;

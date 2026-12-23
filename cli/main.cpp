@@ -66,7 +66,7 @@ Json list() {
 std::string guide() {
   std::string s =
       "# rife " + std::string(rife_version()) +
-      "\n\nInterpolates, slows down, compresses and cuts videos; interpolates pictures. Call `rife <action> name=value ...`.\n\n"
+      "\n\nInterpolates and slows down videos; interpolates pictures. Call `rife <action> name=value ...`.\n\n"
       "- The result is one JSON object on stdout: `{\"ok\": true, ...}` or `{\"ok\": false, \"error\": {\"code\": ..., \"message\": ...}}`. Codes are stable.\n"
       "- Exit status: 0 done, 1 the action failed, 2 not run (wrong arguments; a program, model or device is missing).\n"
       "- `--dry-run` returns the plan and writes nothing. An existing file is replaced only with `--yes`. No question is ever asked.\n"

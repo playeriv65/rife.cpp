@@ -5,9 +5,8 @@ import 'package:flutter/foundation.dart';
 import '../model/action.dart';
 import '../ports/rife.dart';
 
-/// What the program offers on this computer: its actions, and the GPUs, models and codecs they take. The lists arrive one
-/// after the other, as trying every encoder takes seconds. One that fails is empty, and the actions that need it say why when
-/// they run: without a GPU a video can still be cut.
+/// What the program offers on this computer: its actions, and the GPUs and models they take. The lists arrive one
+/// after the other. One that fails is empty, and the actions that need it say why when they run.
 class Catalog extends ChangeNotifier {
   final Map<String, RifeAction> actions;
   final Map<String, List<ListItem>> lists = {};

@@ -80,8 +80,8 @@ An output file is written under another name in the same folder and renamed when
 ```
 
 `parameters` is a JSON Schema (`type`, `enum`, `default`, `minimum`, `maximum`, `examples`, `required`), as MCP takes it. `risk` is `read` or `write`; a write creates a file
-and replaces one only with `--yes`. `values_from` names the action whose items are the allowed values. The panel draws its options from this: `enum`, `values_from` and `examples` become buttons, a
-number without them a field. A new parameter appears in the panel without a change there, unless it is
+and replaces one only with `--yes`. `values_from` names the action whose items are the allowed values. The panel draws its options from this: `enum`, `values_from` and `examples` become buttons.
+A new parameter with such values appears in the panel without a change there, unless it is
 `"advanced": true`: `off`, `output_filter` and `arithmetic` of the actions that make frames, for people who study the engine ([levels.md](levels.md)).
 
 ## Actions
@@ -92,7 +92,6 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 |---|---|
 | `device.list` | GPUs with Vulkan, the best one first; `uuid` stays the same when the order changes; `kernels`: `matrix 16x16x16` (or `64x64x16`) where the driver has matrix units that the kernels are written for, else `plain`, 1.4 to 2 times slower |
 | `model.list` | `date` (`2026-12-20`), `unfinished`, `description`, `license`, `quality`: the values of the parameter `quality` for this model, empty if it has one speed; more [below](#models). Beside `items`: `unreadable`, messages about files that this version does not read |
-| `codec.list` | codecs this computer can encode, tried with a short encode: `encoder`, `hardware` |
 
 `device.describe device=0` says what a GPU is and how the engine runs there: the fields of its item in `device.list` and
 
@@ -167,10 +166,6 @@ the time the work will take.
 | | `sound` | `slow` | `slow` (same pitch), `keep` (plays at its own speed and ends early), `none` |
 | | `fps` | that of the input | as above |
 | | `model`, `quality`, `device` | | as above |
-| `video.compress` | `codec` | `h264` | values from `codec.list` |
-| | `quality` | `medium` | `high`, `medium`, `low` |
-| | `size_mb` | | the file is at most this large; decides instead of `quality` |
-| `video.cut` | `start_s`, `end_s` | whole video | |
 
 `video.interpolate` and `video.slow_motion` keep the codec, the bit depth and the colour tags where this computer can encode them; else 8 bits, else another codec, which the result names. A source with changing
 frame durations is followed by its time stamps; the result has a constant rate. Sound, subtitles and chapters are copied; slow motion drops subtitles and chapters, whose times would be wrong.
@@ -187,12 +182,9 @@ Cuts are not interpolated, and repeated frames are not computed again.
 
 They take `webp_quality`, `model`, `quality` and `device` too, return `output` (and `frames`), and need no ffmpeg. Pictures are RGB with 8 bits. In a folder nothing is computed across a cut.
 
-`video.cut` copies without encoding when the first frame is a key frame. Otherwise the picture is encoded again; the result has the encoded length as `encoded_s`, 0 for a plain copy. It also returns `key_frame_s`, the
-last key frame at or before `start_s`: starting there needs no encoding.
-
 `video.frames input start_s fps width height output` gives pictures of a video. Picture n is the one shown at `start_s + n / fps`, so a rate above that of the video repeats pictures, and two videos read
 at the same rate stay in step. `fps` defaults to that of the video, `width` and `height` to its size; with all three given the first picture comes sooner, because the video is not examined first. `output` is a folder for PNG files, or `-`: raw RGBA, `width * height * 4` bytes per picture,
-on stdout until the video ends or the reader closes; the result is then written to stderr. The panel uses it for the comparison and for the preview of a cut.
+on stdout until the video ends or the reader closes; the result is then written to stderr. The panel uses it for the comparison.
 
 ## Short form
 

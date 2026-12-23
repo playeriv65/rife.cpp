@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../state/frame_player.dart';
 
-/// The pictures of a [FramePlayer]: one, or two side by side or on both sides of a divider that can be dragged.
+/// The pictures of a [FramePlayer]: two, side by side or on both sides of a divider that can be dragged.
 class FrameView extends StatefulWidget {
   final FramePlayer player;
   final bool sideBySide;
 
   /// A text for each picture.
   final List<String> captions;
-  const FrameView({super.key, required this.player, this.sideBySide = false, this.captions = const []});
+  const FrameView({super.key, required this.player, required this.sideBySide, required this.captions});
 
   @override
   State<FrameView> createState() => _FrameViewState();
@@ -30,7 +30,7 @@ class _FrameViewState extends State<FrameView> {
           filterQuality: FilterQuality.medium,
         ),
       ),
-      if (widget.captions.elementAtOrNull(i) case final caption?) Align(alignment: corner, child: _Caption(caption)),
+      Align(alignment: corner, child: _Caption(widget.captions[i])),
     ],
   );
 
@@ -73,14 +73,8 @@ class _FrameViewState extends State<FrameView> {
       ),
     );
 
-    return switch (player.clips.length) {
-      1 => fitted((_) => _picture(0)),
-      _ when sideBySide => Row(
-        spacing: 8,
-        children: [for (var i = 0; i < 2; i++) Expanded(child: fitted((_) => _picture(i)))],
-      ),
-      _ => fitted(_divided),
-    };
+    if (!sideBySide) return fitted(_divided);
+    return Row(spacing: 8, children: [for (var i = 0; i < 2; i++) Expanded(child: fitted((_) => _picture(i)))]);
   }
 }
 

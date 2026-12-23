@@ -19,11 +19,10 @@ class RifeException implements Exception {
 /// The program `rife`: runs actions by id. A process on the desktop; in a browser it would be a WebAssembly module.
 abstract interface class Rife {
   /// Runs [action] and returns its result, or throws a [RifeException]. Completing [abort] cancels it. An existing output is
-  /// replaced only with [replace]; [dryRun] returns the plan and writes nothing.
+  /// replaced only with [replace].
   Future<Json> run(
     String action,
     Map<String, Object> arguments, {
-    bool dryRun = false,
     bool replace = false,
     void Function(RunProgress)? onProgress,
     Future<void>? abort,

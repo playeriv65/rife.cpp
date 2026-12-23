@@ -104,18 +104,6 @@ abstract class L10n {
   /// **'Slow motion'**
   String get slowMotion;
 
-  /// No description provided for @compress.
-  ///
-  /// In en, this message translates to:
-  /// **'Compress'**
-  String get compress;
-
-  /// No description provided for @cut.
-  ///
-  /// In en, this message translates to:
-  /// **'Cut'**
-  String get cut;
-
   /// No description provided for @compare.
   ///
   /// In en, this message translates to:
@@ -236,18 +224,6 @@ abstract class L10n {
   /// **'Best quality'**
   String get best;
 
-  /// No description provided for @medium.
-  ///
-  /// In en, this message translates to:
-  /// **'Medium quality'**
-  String get medium;
-
-  /// No description provided for @low.
-  ///
-  /// In en, this message translates to:
-  /// **'Low quality'**
-  String get low;
-
   /// No description provided for @gpu.
   ///
   /// In en, this message translates to:
@@ -283,24 +259,6 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Removed'**
   String get soundNone;
-
-  /// No description provided for @codec.
-  ///
-  /// In en, this message translates to:
-  /// **'Codec'**
-  String get codec;
-
-  /// No description provided for @sizeLimit.
-  ///
-  /// In en, this message translates to:
-  /// **'Size limit'**
-  String get sizeLimit;
-
-  /// No description provided for @unlimited.
-  ///
-  /// In en, this message translates to:
-  /// **'None'**
-  String get unlimited;
 
   /// No description provided for @megabytes.
   ///
@@ -343,24 +301,6 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Remove'**
   String get remove;
-
-  /// No description provided for @cutLossless.
-  ///
-  /// In en, this message translates to:
-  /// **'Copied without loss'**
-  String get cutLossless;
-
-  /// No description provided for @cutEncodes.
-  ///
-  /// In en, this message translates to:
-  /// **'{seconds} s will be encoded again'**
-  String cutEncodes(String seconds);
-
-  /// No description provided for @cutFromKeyFrame.
-  ///
-  /// In en, this message translates to:
-  /// **'Start at {time} for a copy without loss'**
-  String cutFromKeyFrame(String time);
 
   /// No description provided for @previousFrame.
   ///

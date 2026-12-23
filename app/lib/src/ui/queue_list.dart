@@ -71,8 +71,7 @@ class QueueList extends StatelessWidget {
             ],
             Running() => const [],
             Done(:final output) => [
-              if (job.action.id != 'video.cut')
-                TextButton(onPressed: () => onCompare(job, output), child: Text(l10n.compare)),
+              TextButton(onPressed: () => onCompare(job, output), child: Text(l10n.compare)),
               TextButton(onPressed: () => onShow(output), child: Text(l10n.openFolder)),
             ],
             Failed(:final error) => [

@@ -7,7 +7,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as p;
@@ -105,7 +104,7 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('a clip becomes a 60 fps file beside it, is compared and cut', (tester) async {
+  testWidgets('a clip becomes a 60 fps file beside it, and is compared', (tester) async {
     await open(tester, Platform.environment['RIFE_PROGRAM'] ?? await fakeRife());
     files.next = [clip];
     await tester.tap(find.text('选择文件'));
@@ -124,21 +123,6 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await _shot(tester, 'compare_side_by_side');
 
-    await tester.tap(find.text('剪切'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('选择文件'));
-    await _pumpUntil(tester, find.text('无损复制'));
-    for (var i = 0; i < 12; i++) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    }
-    await _pumpUntil(tester, find.textContaining('会重新编码'));
-    await tester.pump(const Duration(seconds: 1));
-    await _shot(tester, 'cut');
-    await tester.tap(find.textContaining('则无损'));
-    await _pumpUntil(tester, find.text('无损复制'));
-    await tester.tap(find.widgetWithText(FilledButton, '剪切'));
-    await _pumpUntil(tester, find.text('clip_cut.mp4'));
-    expect(written(), ['clip.mp4', 'clip_60fps.mp4', 'clip_cut.mp4']);
     await close(tester);
   });
 
@@ -158,8 +142,6 @@ void main() {
 
     await tester.tap(find.text('慢动作'));
     await _shot(tester, 'slow_motion');
-    await tester.tap(find.text('压缩'));
-    await _shot(tester, 'compress');
     await close(tester);
   });
 }

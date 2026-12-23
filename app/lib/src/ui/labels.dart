@@ -5,7 +5,6 @@ import '../model/action.dart';
 import '../model/device.dart';
 import '../model/player_status.dart';
 import '../model/smoothing.dart';
-import '../model/video_info.dart';
 import '../ports/player.dart';
 import '../ports/rife.dart';
 import '../state/options.dart';
@@ -19,8 +18,6 @@ String paramLabel(L10n l10n, Param param) => switch (param.name) {
   'device' => l10n.gpu,
   'slowdown' => l10n.slowdown,
   'sound' => l10n.sound,
-  'codec' => l10n.codec,
-  'size_mb' => l10n.sizeLimit,
   _ => param.description,
 };
 
@@ -29,16 +26,11 @@ String valueLabel(L10n l10n, Options options, Param param, Object? value) {
     return item.unfinished ? l10n.unfinishedModel(item.name) : item.name;
   }
   return switch ((param.name, value)) {
-    ('size_mb', null) => l10n.unlimited,
     (_, null) => l10n.unchanged,
     ('fps', final String fps) when fps.endsWith('x') => l10n.times(fps.substring(0, fps.length - 1)),
     ('fps', _) => l10n.fps('$value'),
     ('slowdown', _) => l10n.times('$value'),
-    ('start_s' || 'end_s', final num time) => timeText(seconds(time), fraction: true),
-    ('size_mb', _) => l10n.megabytes('$value'),
     ('quality', _) when Quality.of(value) != null => qualityLabel(l10n, Quality.of(value)!),
-    ('quality', 'medium') => l10n.medium,
-    ('quality', 'low') => l10n.low,
     ('sound', 'slow') => l10n.soundSlow,
     ('sound', 'keep') => l10n.soundKeep,
     ('sound', 'none') => l10n.soundNone,

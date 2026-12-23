@@ -136,50 +136,19 @@ Future<Map<String, Object?>> _write(String id, String input, Map<String, String>
   };
   String short(num n) => n.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
 
-  final start = number('start_s', 0);
-  final end = number('end_s', duration);
-  const keyFrames = 2.0; // seconds between key frames, as in the clips of the tests
-  final keyFrame = ((start + 1e-3) / keyFrames).floor() * keyFrames;
-  final copies = (start - keyFrame).abs() < 1e-3;
-
-  List<String> encode({num mbps = 8}) => ['-c:v', _encoder, '-b:v', '${mbps}M', '-pix_fmt', 'yuv420p'];
-  final (addition, length, before, after) = switch (id) {
-    'video.interpolate' => (
-      '${short(rate)}fps',
-      duration,
-      const <String>[],
-      ['-vf', '$_newFrames=fps=$rate', ...encode(), '-c:a', 'copy'],
-    ),
-    'video.slow_motion' => (
+  final encode = ['-c:v', _encoder, '-b:v', '8M', '-pix_fmt', 'yuv420p'];
+  final (addition, length, options) = switch (id) {
+    'video.interpolate' => ('${short(rate)}fps', duration, ['-vf', '$_newFrames=fps=$rate', ...encode, '-c:a', 'copy']),
+    _ => (
       'slow${short(slowdown)}x',
       duration * slowdown,
-      const <String>[],
       [
-        ...['-vf', 'setpts=$slowdown*PTS,$_newFrames=fps=$rate', ...encode()],
+        ...['-vf', 'setpts=$slowdown*PTS,$_newFrames=fps=$rate', ...encode],
         ...switch (values['sound'] ?? 'slow') {
           'none' => const ['-an'],
           'keep' => const ['-c:a', 'copy'],
           _ => ['-af', List.filled((math.log(slowdown) / math.ln2).round(), 'atempo=0.5').join(',')],
         },
-      ],
-    ),
-    'video.compress' => (
-      values['codec'] ?? 'h264',
-      duration,
-      const <String>[],
-      encode(
-        mbps: values['size_mb'] == null
-            ? const {'high': 8, 'low': 2}[values['quality']] ?? 4
-            : number('size_mb', 0) * 8 / duration,
-      ),
-    ),
-    _ => (
-      'cut',
-      end - start,
-      ['-ss', '$start'],
-      [
-        ...['-t', '${end - start}'],
-        ...copies ? const ['-c', 'copy'] : [...encode(), '-c:a', 'copy'],
       ],
     ),
   };
@@ -190,10 +159,8 @@ Future<Map<String, Object?>> _write(String id, String input, Map<String, String>
     'frames': (length * rate).round(),
     'fps': rate,
     'duration_s': length,
-    'codec': values['codec'] ?? 'h264',
-    if (id == 'video.cut') ...{'encoded_s': copies ? 0 : length, 'key_frame_s': keyFrame},
+    'codec': 'h264',
   };
-  if (_options.contains('--dry-run')) return {...result, 'size_mb': info['size_mb'], 'expected_s': length};
   if (File(output).existsSync() && !_options.contains('--yes')) {
     throw Failure('output_exists', '$output exists; use --yes to replace it');
   }
@@ -218,7 +185,7 @@ Future<Map<String, Object?>> _write(String id, String input, Map<String, String>
       }
     } else {
       process = await _start([
-        ...['-y', '-v', 'error', '-progress', 'pipe:1', ...before, '-i', input, ...after, '-f', 'mp4', part.path],
+        ...['-y', '-v', 'error', '-progress', 'pipe:1', '-i', input, ...options, '-f', 'mp4', part.path],
       ]);
       final errors = process.stderr.transform(utf8.decoder).join();
       final lines = process.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {

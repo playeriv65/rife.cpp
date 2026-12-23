@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../model/action.dart';
 import '../state/options.dart';
 import 'labels.dart';
 
-/// The parameters of an action: buttons for the values the program names, a field where any number will do.
+/// The parameters of an action, with buttons for the values the program names.
 class OptionsForm extends StatefulWidget {
   final Options options;
   const OptionsForm({super.key, required this.options});
@@ -17,9 +16,6 @@ class OptionsForm extends StatefulWidget {
 
 class _OptionsFormState extends State<OptionsForm> {
   Options get _options => widget.options;
-
-  /// Counts the buttons that were pressed; each empties the field.
-  int _presses = 0;
 
   Widget _choices(Param param) {
     final l10n = L10n.of(context);
@@ -38,31 +34,9 @@ class _OptionsFormState extends State<OptionsForm> {
           ChoiceChip(
             label: Text(label),
             selected: _options[param.name] == value,
-            onSelected: (_) => setState(() {
-              _options[param.name] = value;
-              _presses++;
-            }),
+            onSelected: (_) => setState(() => _options[param.name] = value),
           ),
-        if (param.isFree) _field(param),
       ],
-    );
-  }
-
-  Widget _field(Param param) {
-    final unit = param.name.endsWith('_mb') ? 'MB' : null;
-    return SizedBox(
-      width: 96,
-      child: TextField(
-        key: ValueKey(_presses),
-        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))],
-        decoration: InputDecoration(
-          isDense: true,
-          border: const OutlineInputBorder(),
-          hintText: unit,
-          suffixText: unit,
-        ),
-        onChanged: (text) => setState(() => _options[param.name] = num.tryParse(text)),
-      ),
     );
   }
 

@@ -25,7 +25,7 @@ tool/build_ffmpeg.sh <work folder> <output folder>                      # the ff
 uv run icon/make.py                                                     # the icons, after a change of icon/icon.svg
 ```
 
-- Built with Flutter 3.47.7; on Linux the headers of GTK 3 are needed. On a shared server set `CUDA_VISIBLE_DEVICES=`: `codec.list` tries NVENC on a GPU.
+- Built with Flutter 3.47.7; on Linux the headers of GTK 3 are needed.
 - People who do not program get RIFE Kit: `RIFE-Kit.exe`, on Linux `rife-kit`. What is for developers is called rife.cpp, and the command line program `rife`. The version is that of `CMakeLists.txt` (`test/version_test.dart`).
 - To run the program itself under xvfb on a server without a session bus, set `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent`: GTK waits 25 s for the session bus there before it opens a window.
 - `test/support/fake_rife.dart` follows the contract; change both together.

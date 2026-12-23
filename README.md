@@ -21,7 +21,7 @@ All bars are RIFE 4.25 lite on the same laptop. The models for ncnn and ONNX Run
 Tools around rife.cpp in one window:
 
 - **This device**: what your GPU has, which of it the engine uses, how fast every level is at 1080p and 4K, and the one to take.
-- **Raise fps, slow motion, compress, cut, compare**: drop videos in, get files out.
+- **Raise fps, slow motion, compare**: drop videos in, get files out.
 - **Player**: plays a film with new frames, as a demonstration of what your GPU can do in real time.
 - **Settings**: language and models.
 

@@ -16,12 +16,6 @@ class L10nZh extends L10n {
   String get slowMotion => '慢动作';
 
   @override
-  String get compress => '压缩';
-
-  @override
-  String get cut => '剪切';
-
-  @override
   String get compare => '对比';
 
   @override
@@ -90,12 +84,6 @@ class L10nZh extends L10n {
   String get best => '最高画质';
 
   @override
-  String get medium => '中等画质';
-
-  @override
-  String get low => '低画质';
-
-  @override
   String get gpu => '显卡';
 
   @override
@@ -112,15 +100,6 @@ class L10nZh extends L10n {
 
   @override
   String get soundNone => '去掉';
-
-  @override
-  String get codec => '编码';
-
-  @override
-  String get sizeLimit => '大小上限';
-
-  @override
-  String get unlimited => '不限';
 
   @override
   String megabytes(String size) {
@@ -146,19 +125,6 @@ class L10nZh extends L10n {
 
   @override
   String get remove => '移除';
-
-  @override
-  String get cutLossless => '无损复制';
-
-  @override
-  String cutEncodes(String seconds) {
-    return '$seconds 秒会重新编码';
-  }
-
-  @override
-  String cutFromKeyFrame(String time) {
-    return '从 $time 开始则无损';
-  }
 
   @override
   String get previousFrame => '上一帧';

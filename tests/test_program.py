@@ -214,28 +214,6 @@ def test_slow_motion(rife, clips, tmp_path):
     )[0].keys() == {'video'}
 
 
-def test_compress(rife, clips, tmp_path):
-    before = rife('video.probe', input=clips / 'film.mkv')
-    small = rife('video.compress', input=clips / 'film.mkv', output=tmp_path / 'a.mkv', codec='hevc', quality='low')
-    assert (
-        small['size_mb'] < before['size_mb'] / 4
-        and abs(small['frames'] - before['frames']) <= 1
-        and small['codec'] == 'hevc'
-    )
-    assert rife('video.compress', input=clips / 'film.mkv', output=tmp_path / 'b.mkv', size_mb=0.1)['size_mb'] <= 0.1
-
-
-def test_cut(rife, clips, tmp_path):
-    """There is a key frame every 24 frames."""
-    copied = rife('video.cut', input=clips / 'film.mkv', output=tmp_path / 'a.mkv', start_s=1.001, end_s=2.5)
-    assert copied['encoded_s'] == 0 and copied['key_frame_s'] == pytest.approx(1.001, abs=0.01)
-    assert shown(copied['output'])[0][0] == pytest.approx(24, abs=0.5)
-    encoded = rife('video.cut', input=clips / 'film.mkv', output=tmp_path / 'b.mkv', start_s=1.5, end_s=2.5)
-    assert encoded['encoded_s'] == pytest.approx(1) and encoded['key_frame_s'] == pytest.approx(1.001, abs=0.01)
-    numbers, times = shown(encoded['output'])
-    assert numbers[0] == pytest.approx(36, abs=0.7) and len(numbers) == 24 and times[0] < 0.05
-
-
 def test_frames(rife, clips, program, tmp_path):
     """Picture n is the one that a player shows at start_s + n / fps."""
     r = subprocess.run([program, 'video.frames', f'input={clips / "film.mkv"}', 'output=-', 'start_s=1.02', 'fps=60', f'width={W}', f'height={H}'], capture_output=True, check=True)  # fmt: skip
@@ -350,9 +328,12 @@ def test_benchmark_tells_a_wrong_picture(rife, program):
 
 def test_a_dry_run_writes_nothing(rife, clips, tmp_path):
     plan = rife('video.interpolate', '--dry-run', input=clips / 'film.mkv', output=tmp_path / 'x.mkv')
-    assert plan['frames'] == pytest.approx(180, abs=1) and plan['fps'] == 60 and plan['expected_s'] >= 0
-    for action, values in {'video.compress': {}, 'video.cut': {'start_s': 1}}.items():
-        assert rife(action, '--dry-run', input=clips / 'film.mkv', output=tmp_path / 'x.mkv', **values)['size_mb'] > 0
+    assert (
+        plan['frames'] == pytest.approx(180, abs=1)
+        and plan['fps'] == 60
+        and plan['expected_s'] >= 0
+        and plan['size_mb'] > 0
+    )
     assert [p.name for p in tmp_path.iterdir()] == ['log']
 
 
@@ -385,11 +366,11 @@ def test_errors(rife, clips, tmp_path):
         ),
         ('input_unreadable', 1, 'video.probe', {'input': tmp_path / 'text.mp4'}),
         ('output_exists', 1, 'video.interpolate', {'input': film, 'output': tmp_path / 'there.mkv'}),
-        ('output_unwritable', 1, 'video.cut', {'input': film, 'output': tmp_path / 'no folder/x.mkv'}),
+        ('output_unwritable', 1, 'video.interpolate', {'input': film, 'output': tmp_path / 'no folder/x.mkv'}),
     ]:
         assert rife(action, status=status, **values)['code'] == expected, (action, values)
     assert (tmp_path / 'there.mkv').read_text() == 'keep me'
-    rife('video.cut', '--yes', input=film, output=tmp_path / 'there.mkv')
+    rife('video.interpolate', '--yes', input=film, output=tmp_path / 'there.mkv')
     assert (tmp_path / 'there.mkv').stat().st_size > 1000
 
 

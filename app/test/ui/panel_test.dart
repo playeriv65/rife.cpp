@@ -1,7 +1,6 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rife_panel/src/model/action.dart';
 import 'package:rife_panel/src/ports/rife.dart';
@@ -99,44 +98,6 @@ void main() {
     expect(find.text('message of ffmpeg_failed'), findsOneWidget);
   });
 
-  testWidgets('a size limit replaces the quality', (tester) async {
-    await open(tester);
-    await tap(tester, 'Compress');
-    expect(find.text('Quality'), findsOneWidget);
-    await tap(tester, '25 MB');
-    expect(find.text('Quality'), findsNothing);
-    await tap(tester, 'None');
-    expect(find.text('Quality'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '40');
-    await tap(tester, '100 MB');
-    expect(find.text('40'), findsNothing);
-    await tester.enterText(find.byType(TextField), '19.5');
-    files.next = ['/v/a.mp4'];
-    await tap(tester, 'Choose files');
-    expect(rife.runs.single.arguments, {'input': '/v/a.mp4', 'codec': 'h264', 'size_mb': 19.5});
-  });
-
-  testWidgets('a cut says what is encoded and offers the key frame', (tester) async {
-    await open(tester);
-    await tap(tester, 'Cut');
-    files.next = ['/v/a.mp4'];
-    await tap(tester, 'Choose file');
-    expect(find.text('Copied without loss'), findsOneWidget);
-
-    rife.cutPlan = {'encoded_s': 1.5, 'key_frame_s': 0};
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await settle(tester);
-    expect(find.text('1.5 s will be encoded again'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Cut'));
-    await tester.pump();
-    expect(rife.runs.single.arguments['start_s'], closeTo(1 / 24, 1e-6));
-    expect(rife.runs.single.arguments['end_s'], 3);
-
-    rife.cutPlan = {'encoded_s': 0, 'key_frame_s': 0};
-    await tap(tester, 'Start at 0:00.00 for a copy without loss');
-    expect(find.text('Copied without loss'), findsOneWidget);
-  });
-
   testWidgets('closing the window cancels the running job', (tester) async {
     await open(tester);
     files.next = ['/v/a.mp4', '/v/b.mp4'];
@@ -175,10 +136,10 @@ void main() {
         await tester.tap(find.byType(FilledButton));
         await tester.pump();
         rife.runs.last.onProgress!((fraction: 0.3, remaining: const Duration(minutes: 3)));
-        for (final icon in [Icons.slow_motion_video, Icons.compress, Icons.content_cut, Icons.compare]) {
+        for (final icon in [Icons.slow_motion_video, Icons.compare]) {
           await tester.tap(find.byIcon(icon).first);
           await settle(tester);
-          if (icon == Icons.content_cut || icon == Icons.compare) {
+          if (icon == Icons.compare) {
             final buttons = find.byType(FilledButton);
             for (var i = 0, n = buttons.evaluate().length; i < n; i++) {
               await tester.tap(buttons.at(i));
@@ -201,7 +162,6 @@ class _NoProgram extends MemoryRife {
   Future<Json> run(
     String action,
     Map<String, Object> arguments, {
-    bool dryRun = false,
     bool replace = false,
     void Function(RunProgress)? onProgress,
     Future<void>? abort,

@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
-#include <future>
 #include <regex>
 
 #include "../src/core/parts.h"
@@ -75,22 +74,6 @@ Json measure_device(const Arguments& a, const Run& run) {
   return result;
 }
 
-Json list_codecs(const Arguments&, const Run&) {
-  std::vector<std::future<bool>> tried;
-  for (const Encoder& e : encoders()) tried.push_back(std::async(std::launch::async, [&e] { return works(e, "yuv420p", 640, 360); }));
-  Json::Array items;
-  for (const auto& [id, name] : {std::pair("h264", "H.264"), std::pair("hevc", "H.265 (HEVC)"), std::pair("av1", "AV1"), std::pair("vp9", "VP9")}) {
-    bool found = false;
-    for (size_t i = 0; i < encoders().size(); ++i) {
-      const Encoder& e = encoders()[i];
-      if (found || e.codec != id || !tried[i].get()) continue;
-      found = true;
-      items.push_back(Json().add("id", id).add("name", name).add("encoder", e.name).add("hardware", e.hardware));
-    }
-  }
-  return Json().add("items", items);
-}
-
 // ------------------------------------------------------------------------------------------------------------ files
 
 // `output`, or the input's name with an addition; an error if it exists and must not be replaced
@@ -110,28 +93,6 @@ std::string output_of(const Arguments& a, const Run& run, const std::string& add
   const fs::path folder = fs::u8path(out).parent_path();
   if (!folder.empty() && !fs::is_directory(folder, none)) throw Error("output_unwritable", "there is no folder " + folder.u8string());
   return out;
-}
-
-Json video_result(const std::string& output, const Video& v) {
-  return Json()
-      .add("output", output)
-      .add("frames", v.frames)
-      .add("fps", v.fps.value())
-      .add("duration_s", v.duration_s)
-      .add("codec", v.codec)
-      .add("size_mb", v.size_mb);
-}
-
-// Lets ffmpeg write the file, with progress
-void encode(const std::vector<std::string>& arguments, const std::string& output, double duration, const Run& run) {
-  Sink sink(arguments, output, false);
-  const auto begin = std::chrono::steady_clock::now();
-  for (double at = 0; sink.position(at);) {
-    const double done = std::clamp(at / duration, 0., 1.), passed = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
-    run.progress(done, done > 0.02 ? passed * (1 - done) / done : -1);
-  }
-  sink.finish();
-  run.progress(1, 0);
 }
 
 Computing computing_of(const Arguments& a) {
@@ -270,78 +231,7 @@ Json picture_between(const Arguments& a, const Run& run) {
   return Json().add("output", output);
 }
 
-// ------------------------------------------------------------------------------------------------------------ compress, cut, frames
-
-Json compress_video(const Arguments& a, const Run& run) {
-  const std::string &input = a.text("input"), &codec = a.text("codec");
-  const Video v = probe(input);
-  const std::string output = output_of(a, run, "_" + codec);
-  const Choice choice = choose_encoder(codec, v, false);
-  std::vector<std::string> c = {"-i", input, "-map", "0:V:0", "-map", "0:a?", "-map", "0:s?", "-c", "copy"};
-  const auto add = [&](std::vector<std::string> more) { c.insert(c.end(), more.begin(), more.end()); };
-  double video_kbps = 0;
-  if (a.has("size_mb")) {
-    const double total = a.number("size_mb") * 8e3 / v.duration_s * 0.96;  // the rest for the container
-    double sound = v.sound ? (v.sound_kbps > 0 ? v.sound_kbps : 192) : 0;
-    if (sound > total / 4) sound = std::clamp(total / 5, 24., 128.), add({"-c:a", "aac", "-b:a", std::to_string(std::lround(sound)) + "k"});
-    video_kbps = total - sound;
-    if (video_kbps < 20) throw Error("bad_argument", "size_mb=" + a.text("size_mb") + " is too small for " + short_text(v.duration_s) + " seconds", kNotRun);
-    add({"-c:v", choice.encoder.name, "-b:v", std::to_string(std::lround(video_kbps)) + "k", "-maxrate", std::to_string(std::lround(video_kbps * 1.4)) + "k",
-         "-bufsize", std::to_string(std::lround(video_kbps * 2)) + "k"});
-  } else {
-    add(choice.encoder.options(a.text("quality"), v));
-  }
-  add({"-pix_fmt", choice.pixels});
-  if (run.dry_run) {
-    Video plan = v;
-    plan.codec = codec;
-    const std::string& q = a.text("quality");
-    plan.size_mb = a.has("size_mb") ? a.number("size_mb")
-                                    : std::min(v.size_mb, v.width * v.height * v.fps.value() * v.duration_s *
-                                                              (q == "high"     ? 0.12
-                                                               : q == "medium" ? 0.06
-                                                                               : 0.025) /
-                                                              8e6);
-    return video_result(output, plan).add("expected_s", v.duration_s * v.width * v.height / 2e6 / (choice.encoder.hardware ? 8 : 2));
-  }
-  encode(c, output, v.duration_s, run);
-  return video_result(output, probe(output));
-}
-
-// The last key frame that is not after `at`
-double key_frame_before(const std::string& input, double at) {
-  const Finished f = run({program("ffprobe"), "-v", "error", "-select_streams", "V:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0", "-read_intervals",
-                          Json(at).text() + "%+#1", input});
-  return std::max(0., std::atof(f.out.c_str()));
-}
-
-Json cut_video(const Arguments& a, const Run& run) {
-  const std::string& input = a.text("input");
-  const Video v = probe(input);
-  const double start = a.number("start_s"), end = std::min(a.has("end_s") ? a.number("end_s") : v.duration_s, v.duration_s);
-  if (start >= end) throw Error("bad_argument", "start_s is not before end_s or the end of the video", kNotRun);
-  const std::string output = output_of(a, run, "_cut");
-  const double half = 0.5 / v.fps.value();  // of a frame: nobody aims better, and files round their times
-  const double key = key_frame_before(input, start + half), length = end - start;
-  const bool copy = start - key < half;
-  std::vector<std::string> c = {
-      "-ss", Json(copy ? key + half : start).text(), "-i", input, "-t", Json(length).text(), "-map", "0:V:0", "-map", "0:a?", "-map", "0:s?", "-c", "copy"};
-  Video plan = v;
-  plan.duration_s = length, plan.frames = std::llround(length * v.fps.value()), plan.size_mb = v.size_mb * length / v.duration_s;
-  if (!copy) {
-    const Choice choice = choose_encoder(v.codec, v, true);
-    const std::vector<std::string> o = choice.encoder.options("high", v);
-    c.insert(c.end(), o.begin(), o.end());
-    c.insert(c.end(), {"-pix_fmt", choice.pixels, "-copypriorss", "0"});  // else copied sound starts at the key frame before
-    plan.codec = choice.encoder.codec;
-  } else {
-    c.insert(c.end(), {"-avoid_negative_ts", "make_zero"});
-  }
-  const auto more = [&](Json result) { return result.add("encoded_s", copy ? 0. : length).add("key_frame_s", key); };
-  if (run.dry_run) return more(video_result(output, plan)).add("expected_s", copy ? 0.5 : length * v.width * v.height / 4e6);
-  encode(c, output, length, run);
-  return more(video_result(output, probe(output)));
-}
+// ------------------------------------------------------------------------------------------------------------ pictures of a video
 
 Json video_frames(const Arguments& a, const Run& run) {
   const std::string &input = a.text("input"), &output = a.text("output");
@@ -497,23 +387,6 @@ const std::vector<Action>& actions() {
         kFilter,
         kArithmetic},
        picture_between},
-      {"video.compress",
-       "Makes the file of a video smaller.",
-       true,
-       {kInput,
-        kOutput,
-        {"codec", Parameter::kString, "how the picture is encoded", "h264", false, {}, {}, "codec.list"},
-        {"quality", Parameter::kString, "of the picture", "medium", false, {"high", "medium", "low"}, {}, ""},
-        {"size_mb", Parameter::kNumber, "the file is at most this large; decides instead of the quality", {}, false, {}, {"10", "25", "100"}, "", 0.01, 1e6}},
-       compress_video},
-      {"video.cut",
-       "Keeps the part of a video between two times.",
-       true,
-       {kInput,
-        kOutput,
-        {"start_s", Parameter::kNumber, "first second of the part", 0, false, {}, {}, ""},
-        {"end_s", Parameter::kNumber, "last second of the part; default: the end of the video", {}, false, {}, {}, ""}},
-       cut_video},
       {"video.probe", "Describes a video.", false, {kInput}, probe_video},
       {"video.frames",
        "Pictures of a video at a constant rate, as PNG files or as raw RGBA on stdout.",
@@ -556,7 +429,6 @@ const std::vector<Action>& actions() {
        true,
        {{"model", Parameter::kString, "network to delete", {}, true, {}, {}, "model.list"}},
        remove_model},
-      {"codec.list", "Codecs that this computer can encode.", false, {}, list_codecs},
   };
   return all;
 }

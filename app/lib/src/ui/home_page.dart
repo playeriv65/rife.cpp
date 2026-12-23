@@ -13,7 +13,6 @@ import '../state/options.dart';
 import '../state/playback.dart';
 import '../state/preferences.dart';
 import 'compare_page.dart';
-import 'cut_page.dart';
 import 'device_page.dart';
 import 'drop_area.dart';
 import 'labels.dart';
@@ -27,8 +26,6 @@ enum Tool {
   device(null, Icons.memory),
   interpolate('video.interpolate', Icons.animation),
   slowMotion('video.slow_motion', Icons.slow_motion_video),
-  compress('video.compress', Icons.compress),
-  cut('video.cut', Icons.content_cut),
   compare(null, Icons.compare),
   play(null, Icons.play_circle_outline),
   settings(null, Icons.settings_outlined);
@@ -42,8 +39,6 @@ enum Tool {
     device => l10n.thisDevice,
     interpolate => l10n.interpolate,
     slowMotion => l10n.slowMotion,
-    compress => l10n.compress,
-    cut => l10n.cut,
     compare => l10n.compare,
     play => l10n.player,
     settings => l10n.settings,
@@ -85,7 +80,6 @@ class _HomePageState extends State<HomePage> {
   Map<Tool, Options> _options = const {};
   late Tool _tool = widget.start;
   bool _dragging = false;
-  XFile? _cutInput;
   Comparison _comparison = const Comparison();
 
   @override
@@ -124,15 +118,13 @@ class _HomePageState extends State<HomePage> {
       case Tool.device || Tool.play || Tool.settings:
         _select(Tool.play);
         widget.playback.open(files.first.path);
-      case Tool.interpolate || Tool.slowMotion || Tool.compress:
+      case Tool.interpolate || Tool.slowMotion:
         final options = _options[_tool];
         if (options == null) return;
         final Options(:action, :arguments) = options;
         for (final file in files) {
           widget.queue.add(Job(action, file, arguments));
         }
-      case Tool.cut:
-        setState(() => _cutInput = files.first);
       case Tool.compare:
         setState(
           () => _comparison = switch ((files, _comparison)) {
@@ -218,7 +210,7 @@ class _HomePageState extends State<HomePage> {
             padding: const EdgeInsets.all(24),
             child: switch (_tool) {
               Tool.device || Tool.play || Tool.settings => throw StateError('has a page of its own'),
-              Tool.interpolate || Tool.slowMotion || Tool.compress => CustomScrollView(
+              Tool.interpolate || Tool.slowMotion => CustomScrollView(
                 slivers: [
                   SliverToBoxAdapter(
                     child: OptionsForm(key: ValueKey(_tool), options: _options[_tool]!),
@@ -235,17 +227,6 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ],
               ),
-              Tool.cut => switch (_cutInput) {
-                null => DropArea(label: l10n.dropVideo, button: l10n.chooseFile, highlighted: _dragging, onPick: _pick),
-                final input => CutPage(
-                  key: ObjectKey(input),
-                  rife: widget.rife,
-                  action: _options[_tool]!.action,
-                  input: input,
-                  onClose: () => setState(() => _cutInput = null),
-                  onCut: widget.queue.add,
-                ),
-              },
               Tool.compare => ComparePage(
                 rife: widget.rife,
                 comparison: _comparison,

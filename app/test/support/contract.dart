@@ -50,7 +50,6 @@ final actions = [
     'height': {'type': 'integer', 'default': 1080, 'description': 'of the picture'},
     'seconds': {'type': 'number', 'default': 5, 'description': 'per quality'},
   }, writes: false),
-  _action('codec.list', 'Lists the codecs this computer encodes.', const {}, writes: false),
   _action('video.probe', 'Describes a video.', const {'input': _input}, writes: false),
   _action('video.interpolate', 'Raises the frame rate of a video with new frames.', const {
     'input': _input,
@@ -85,28 +84,6 @@ final actions = [
       'description': 'what happens to the sound',
     },
     ..._network,
-  }),
-  _action('video.compress', 'Encodes a video again.', const {
-    'input': _input,
-    'output': _output,
-    'codec': {'type': 'string', 'default': 'h264', 'values_from': 'codec.list', 'description': 'codec'},
-    'quality': {
-      'type': 'string',
-      'default': 'medium',
-      'enum': ['high', 'medium', 'low'],
-      'description': 'quality of the picture',
-    },
-    'size_mb': {
-      'type': 'number',
-      'examples': [10, 25, 100],
-      'description': 'largest size of the file',
-    },
-  }),
-  _action('video.cut', 'Keeps a part of a video.', const {
-    'input': _input,
-    'output': _output,
-    'start_s': {'type': 'number', 'default': 0, 'description': 'first moment that is kept'},
-    'end_s': {'type': 'number', 'description': 'first moment after the part'},
   }),
   _action('video.frames', 'Gives pictures of a video.', const {
     'input': _input,
@@ -148,11 +125,6 @@ const lists = {
       'file': '/u/nightly.gguf',
       'size_mb': 11.2,
     },
-  ],
-  'codec.list': [
-    {'id': 'h264', 'name': 'H.264', 'encoder': 'h264_amf', 'hardware': true},
-    {'id': 'hevc', 'name': 'HEVC', 'encoder': 'hevc_amf', 'hardware': true},
-    {'id': 'av1', 'name': 'AV1', 'encoder': 'av1_amf', 'hardware': true},
   ],
 };
 

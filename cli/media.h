@@ -32,7 +32,6 @@ struct Video {  // the first video stream of a file
   double duration_s, size_mb;
   int64_t frames;  // counted from duration and rate where the file does not say
   bool sound;
-  double sound_kbps;
   std::string range, matrix, primaries, transfer, chroma_location;  // as ffmpeg names them, empty: not said
   std::string pixels() const;                                       // ffmpeg's name of its planar format
 };
@@ -67,34 +66,29 @@ class Source {
 
 struct Encoder {
   std::string codec, name;
-  bool hardware;
-  std::vector<std::string> options(const std::string& quality, const Video& video) const;  // quality: high, medium, low
+  std::vector<std::string> options(const Video& video) const;
 };
-const std::vector<Encoder>& encoders();  // the known ones, the preferred one of every codec first
-bool works(const Encoder& e, const std::string& pixels, int width, int height);
 
 struct Choice {
   Encoder encoder;
   std::string pixels;
 };
-// The first encoder on this computer for the codec and pixel format; else with 8 bits, 4:2:0; else, if `other` is allowed, for another codec. Throws no_encoder
-Choice choose_encoder(const std::string& codec, const Video& video, bool other);
+// The first encoder on this computer for the codec and pixel format; else with 8 bits, 4:2:0; else for another codec. Throws no_encoder
+Choice choose_encoder(const std::string& codec, const Video& video);
 
 // A run of ffmpeg that writes a file: under another name until it is complete
 class Sink {
  public:
-  // `arguments` between `ffmpeg` and the output file; takes frames if `raw`
-  Sink(std::vector<std::string> arguments, const std::string& output, bool raw);
+  // `arguments` between `ffmpeg` and the output file
+  Sink(std::vector<std::string> arguments, const std::string& output);
   ~Sink();  // removes the unfinished file
   void write(const std::vector<uint8_t>& frame);
-  void finish();                   // throws ffmpeg_failed, disk_full, output_unwritable
-  bool position(double& seconds);  // not raw: how far the run is; waits for the next report, false at the end
+  void finish();  // throws ffmpeg_failed, disk_full, output_unwritable
 
  private:
   [[noreturn]] void fail();
   std::string output_, part_;
   Process ffmpeg_;
-  bool raw_;
   std::string errors_;
   std::thread errors_thread_;
   bool finished_ = false;

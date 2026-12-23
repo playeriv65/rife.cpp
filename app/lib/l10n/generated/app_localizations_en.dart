@@ -16,12 +16,6 @@ class L10nEn extends L10n {
   String get slowMotion => 'Slow motion';
 
   @override
-  String get compress => 'Compress';
-
-  @override
-  String get cut => 'Cut';
-
-  @override
   String get compare => 'Compare';
 
   @override
@@ -90,12 +84,6 @@ class L10nEn extends L10n {
   String get best => 'Best quality';
 
   @override
-  String get medium => 'Medium quality';
-
-  @override
-  String get low => 'Low quality';
-
-  @override
   String get gpu => 'GPU';
 
   @override
@@ -112,15 +100,6 @@ class L10nEn extends L10n {
 
   @override
   String get soundNone => 'Removed';
-
-  @override
-  String get codec => 'Codec';
-
-  @override
-  String get sizeLimit => 'Size limit';
-
-  @override
-  String get unlimited => 'None';
 
   @override
   String megabytes(String size) {
@@ -146,19 +125,6 @@ class L10nEn extends L10n {
 
   @override
   String get remove => 'Remove';
-
-  @override
-  String get cutLossless => 'Copied without loss';
-
-  @override
-  String cutEncodes(String seconds) {
-    return '$seconds s will be encoded again';
-  }
-
-  @override
-  String cutFromKeyFrame(String time) {
-    return 'Start at $time for a copy without loss';
-  }
 
   @override
   String get previousFrame => 'Previous frame';
