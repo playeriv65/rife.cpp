@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rife_panel/src/model/action.dart';
 import 'package:rife_panel/src/model/player_status.dart';
 import 'package:rife_panel/src/model/smoothing.dart';
+import 'package:rife_panel/src/ports/app_window.dart';
 import 'package:rife_panel/src/ports/player.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
@@ -305,6 +306,17 @@ void main() {
     expect(player.smoothed.last!.fps, isNull);
     await play(5, shown: 40, quality: Quality.fastest);
     expect(player.smoothed.last!.fps, 48);
+  });
+
+  testWidgets('while the window is dragged the GPU draws it first', (tester) async {
+    await open(tester, video: _film);
+    await report(tester, _playing());
+    window.dragged.add(Drag.size);
+    expect(player.limits, [Quality.best, null]);
+    window.dragged.add(Drag.none);
+    expect((player.limits.last, player.gap), (Quality.best, 0));
+    window.dragged.add(Drag.move);
+    expect((player.limits.last, player.gap), (Quality.best, 0.4));
   });
 
   testWidgets('a screen that shows 120 evenly may have it', (tester) async {

@@ -36,10 +36,17 @@ class Playback extends ChangeNotifier {
 
   /// What the player was last told: how to make new frames, and how good.
   (Screen, int?)? _told;
-  Quality? _toldBest;
+  (Quality?, double)? _toldLimit;
+
+  Drag _drag = Drag.none;
+  late final StreamSubscription<Drag> _drags;
 
   Playback(this.player, this.window, this._preferences, this.speedTest) {
     speedTest.addListener(_changed);
+    _drags = window.drags.listen((drag) {
+      _drag = drag;
+      _changed();
+    });
     // Not at once: a video that the program was started with comes first
     _idle = Timer(const Duration(seconds: 3), speedTest.run);
   }
@@ -157,7 +164,7 @@ class Playback extends ChangeNotifier {
         notifyListeners();
       },
       onDone: () {
-        _started = _told = _toldBest = null;
+        _started = _told = _toldLimit = null;
         _patience?.cancel();
         if (_status.fullScreen) window.setFullScreen(false);
         ended.complete();
@@ -171,7 +178,7 @@ class Playback extends ChangeNotifier {
     if (smoothing == null) return;
     times.add(smoothing.meanMs);
     if (times.length > 60) times.removeAt(0);
-    if (shown != null) _limit.second(late, smoothing.quality);
+    if (shown != null && _drag == Drag.none) _limit.second(late, smoothing.quality);
   }
 
   void _changed() {
@@ -190,7 +197,16 @@ class Playback extends ChangeNotifier {
 
   void _tell() {
     final best = Quality.values[math.min(quality.index, _limit.best.index)];
-    if (best != _toldBest) player.limit(_toldBest = best);
+    // The window follows the mouse as fast as the GPU draws it, for which new frames make room
+    final limit = switch (_drag) {
+      Drag.none => (best, 0.0),
+      Drag.move => (best, 0.4),
+      Drag.size => (null, 0.0),
+    };
+    if (limit != _toldLimit) {
+      _toldLimit = limit;
+      player.limit(limit.$1, gap: limit.$2);
+    }
     // The size of the video decides about the quality, so it is known first
     final wants = smooth && speedTest.wrong == null && _notSmooth == null && _status.width > 0;
     final rate = _limit.exhausted && _status.suits(48) ? 48 : fps;
@@ -210,6 +226,7 @@ class Playback extends ChangeNotifier {
   void dispose() {
     _idle.cancel();
     _patience?.cancel();
+    _drags.cancel();
     speedTest.removeListener(_changed);
     super.dispose();
   }

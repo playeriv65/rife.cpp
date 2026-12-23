@@ -18,7 +18,8 @@ class MemoryPlayer implements Player {
 
   /// What it was told about new frames; null: to make none.
   final List<({Screen screen, int? fps})?> smoothed = [];
-  final List<Quality> limits = [];
+  final List<Quality?> limits = [];
+  double gap = 0;
 
   /// The texts it was to show.
   final List<String> said = [];
@@ -47,7 +48,10 @@ class MemoryPlayer implements Player {
   @override
   Future<void> unsmooth() async => smoothed.add(null);
   @override
-  Future<void> limit(Quality best) async => limits.add(best);
+  Future<void> limit(Quality? best, {double gap = 0}) async {
+    limits.add(best);
+    this.gap = gap;
+  }
 
   @override
   Future<void> say(String text) async => said.add(text);
@@ -74,7 +78,10 @@ class MemoryWindow implements AppWindow {
   bool fullScreen = false;
   bool dark = false;
   String title = '';
+  final dragged = StreamController<Drag>.broadcast(sync: true);
 
+  @override
+  Stream<Drag> get drags => dragged.stream;
   @override
   Future<int?> createPicture() async => picture;
   @override

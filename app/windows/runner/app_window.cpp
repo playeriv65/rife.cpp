@@ -88,6 +88,17 @@ void AppWindow::Respond(const Call& call, std::unique_ptr<Result> result) {
   result->NotImplemented();
 }
 
+void AppWindow::Watch(UINT message) {
+  const char* drag = nullptr;
+  if (message == WM_EXITSIZEMOVE) drag = "none";
+  if (message == WM_MOVING && !dragged_) drag = "move";
+  if (message == WM_SIZING && !dragged_) drag = "size";
+  if (!drag) return;
+  dragged_ = message != WM_EXITSIZEMOVE;
+  channel_->InvokeMethod("dragged",
+                         std::make_unique<flutter::EncodableValue>(drag));
+}
+
 void AppWindow::Create() {
   WNDCLASS window_class = {};
   window_class.lpszClassName = kClass;

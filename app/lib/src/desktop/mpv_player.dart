@@ -130,6 +130,14 @@ class MpvPlayer implements Player {
           case {'event': 'property-change', 'name': final String name}:
             values[name] = event['data'];
             tell();
+          // On its way to an exact place mpv decodes from the last key frame before it. All these frames go through the filter and
+          // nobody sees them, so none are added; and the first picture comes sooner without
+          case {'event': 'seek' || 'start-file'}:
+            _jumping = true;
+            _writeLimit();
+          case {'event': 'playback-restart'}:
+            _jumping = false;
+            _writeLimit();
           case {'event': 'end-file', 'reason': 'error'}:
             status.addError(PlayerException('unplayable', event['file_error'] as String? ?? ''));
           case {'event': 'log-message', 'prefix': 'vapoursynth', 'text': final String text}:
@@ -243,7 +251,15 @@ class MpvPlayer implements Player {
   }
 
   @override
-  Future<void> limit(Quality best) => _limit.writeAsString(best.name);
+  Future<void> limit(Quality? best, {double gap = 0}) async {
+    _wantedLimit = '${best?.name ?? 'none'} $gap';
+    _writeLimit();
+  }
+
+  String _wantedLimit = Quality.best.name;
+  bool _jumping = false;
+
+  void _writeLimit() => _limit.writeAsStringSync(_jumping ? 'none' : _wantedLimit);
 
   @override
   Future<void> say(String text) => _command(['show-text', text, 2000]);

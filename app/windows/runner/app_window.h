@@ -15,6 +15,9 @@ class AppWindow {
  public:
   AppWindow(HWND window, flutter::FlutterViewController* controller);
 
+  // Of the top-level window: tells Flutter when the user drags it or its edge.
+  void Watch(UINT message);
+
  private:
   using Call = flutter::MethodCall<flutter::EncodableValue>;
   using Result = flutter::MethodResult<flutter::EncodableValue>;
@@ -27,6 +30,7 @@ class AppWindow {
   HWND view_;    // Flutter's
   HWND area_ = nullptr;
   bool full_screen_ = false;
+  bool dragged_ = false;
   WINDOWPLACEMENT placement_ = {sizeof(placement_)};  // before full screen
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
 };

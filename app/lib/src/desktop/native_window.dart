@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 import '../ports/app_window.dart';
@@ -5,6 +7,16 @@ import '../ports/app_window.dart';
 /// The window of the runner: `app_window.*` in linux/runner and windows/runner.
 class NativeWindow implements AppWindow {
   static const _channel = MethodChannel('app_window');
+  final _drags = StreamController<Drag>.broadcast();
+
+  NativeWindow() {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'dragged') _drags.add(Drag.values.byName(call.arguments as String));
+    });
+  }
+
+  @override
+  Stream<Drag> get drags => _drags.stream;
 
   @override
   Future<int?> createPicture() => _channel.invokeMethod('createPicture');

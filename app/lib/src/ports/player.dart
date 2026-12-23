@@ -33,8 +33,9 @@ abstract interface class Player {
   /// Shows the video as it is.
   Future<void> unsmooth();
 
-  /// The best quality that the new frames may have from now on.
-  Future<void> limit(Quality best);
+  /// The best quality that the new frames may have from now on; null makes none, and the frames of the video are repeated. [gap] is the rest that the GPU gets
+  /// after every 1.5 ms of work for them, as a share of that time: others draw sooner, new frames take longer.
+  Future<void> limit(Quality? best, {double gap});
 
   /// Shows a text on the picture for a moment.
   Future<void> say(String text);

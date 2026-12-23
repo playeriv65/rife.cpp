@@ -1,5 +1,8 @@
 import 'dart:ui';
 
+/// What the user does to the window with the mouse.
+enum Drag { none, move, size }
+
 /// Our window. A part of it can be left to another program, which shows its picture there: that covers what Flutter draws,
 /// while mouse, keys and dropped files go through it to Flutter.
 abstract interface class AppWindow {
@@ -9,6 +12,9 @@ abstract interface class AppWindow {
 
   /// Shows it at [place], in logical pixels, or hides it.
   Future<void> placePicture(Rect? place);
+
+  /// Every change of what the user drags; nothing where the system does not say it.
+  Stream<Drag> get drags;
 
   /// Whether the window covers the whole screen.
   Future<void> setFullScreen(bool on);
