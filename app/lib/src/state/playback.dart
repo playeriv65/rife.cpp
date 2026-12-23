@@ -28,10 +28,14 @@ class Playback extends ChangeNotifier {
   PlayerException? _error;
   PlayerException? _notSmooth;
 
-  /// Runs while the first new frames are awaited. A computer without a GPU needs one and a half minutes for the first ones.
+  /// Runs while the video or the first new frames are awaited. A computer without a GPU needs one and a half minutes for the first ones.
   Timer? _patience;
   static const _longest = Duration(minutes: 3);
   QualityLimit _limit = QualityLimit();
+
+  /// Seconds for which the plugin has not said how it does. A jump ends it and starts another one, which is no news.
+  int _silent = 0;
+  static const _longestSilence = 5;
   late final Timer _idle;
 
   /// What the player was last told: how to make new frames, and how good.
@@ -97,11 +101,12 @@ class Playback extends ChangeNotifier {
   Quality get quality => chosen ?? recommended ?? Quality.best;
 
   Motion get motion {
+    if (_asked == null || _error != null) return Motion.nothing;
     if (_status.width == 0) return _status.position > Duration.zero ? Motion.noPicture : Motion.opening;
     if (speedTest.wrong != null || _notSmooth != null) return Motion.failed;
     if (!smooth) return Motion.off;
     if (_status.enough) return Motion.enough;
-    if (_status.smoothing == null) return Motion.preparing;
+    if (_status.smoothing == null) return _status.ended ? Motion.off : Motion.preparing;
     return _status.seen < 0.95 * _status.fps ? Motion.slow : Motion.smooth;
   }
 
@@ -149,7 +154,13 @@ class Playback extends ChangeNotifier {
           times.clear();
         }
         final second = status.position != _status.position;
-        _status = status;
+        final before = status.address == _status.address ? _status.smoothing : null;
+        _silent = status.smoothing != null ? 0 : _silent + (second ? 1 : 0);
+        _status = switch (status.smoothing) {
+          _ when !smooth => status.withSmoothing(null),
+          null when _silent <= _longestSilence => status.withSmoothing(before),
+          _ => status,
+        };
         if (second) _second();
         _changed();
       },
@@ -178,21 +189,38 @@ class Playback extends ChangeNotifier {
     if (smoothing == null) return;
     times.add(smoothing.meanMs);
     if (times.length > 60) times.removeAt(0);
-    if (shown != null && _drag == Drag.none) _limit.second(late, smoothing.quality);
+    if (shown == null || _drag != Drag.none) {
+      _limit.disturbed();
+    } else {
+      _limit.second(late, smoothing.quality);
+    }
   }
 
   void _changed() {
     if (_started != null && _error == null) _tell();
-    if (motion == Motion.preparing && _told != null && _status.playing) {
-      _patience ??= Timer(_longest, () {
-        _notSmooth = const PlayerException('not_ready', '');
-        _changed();
-      });
+    final waits = switch (motion) {
+      Motion.opening => true,
+      Motion.preparing => _status.playing,
+      _ => false,
+    };
+    if (waits) {
+      _patience ??= Timer(_longest, _giveUp);
     } else {
       _patience?.cancel();
       _patience = null;
     }
     notifyListeners();
+  }
+
+  void _giveUp() {
+    _patience = null;
+    if (motion == Motion.opening) {
+      _error = const PlayerException('unplayable', '');
+      player.quit(); // it would go on trying
+    } else {
+      _notSmooth = const PlayerException('not_ready', '');
+    }
+    _changed();
   }
 
   void _tell() {

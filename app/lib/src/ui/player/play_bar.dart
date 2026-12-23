@@ -71,9 +71,7 @@ class _PlayBarState extends State<PlayBar> {
                           Expanded(
                             child: DefaultTextStyle.merge(
                               style: TextStyle(color: colors.onSurfaceVariant),
-                              child: _playback.error == null
-                                  ? Text(motionText(l10n, _playback), overflow: TextOverflow.ellipsis)
-                                  : const SizedBox.shrink(),
+                              child: Text(motionText(l10n, _playback), overflow: TextOverflow.ellipsis),
                             ),
                           ),
                         ],

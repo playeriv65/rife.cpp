@@ -21,6 +21,9 @@ class QualityLimit {
 
   int _badSeconds = 0, _quietSeconds = 0, _sinceChange = _settle, _quietNeeded = _firstQuiet;
 
+  /// Something else than the GPU decided about the last frames: a jump, a pause, a window that is dragged.
+  void disturbed() => _badSeconds = _sinceChange = 0;
+
   /// A second of undisturbed playback with new frames of the quality [used], of whose frames the share [lost] did not reach
   /// the screen.
   void second(double lost, Quality used) {

@@ -28,6 +28,9 @@ class Screen {
 
 /// What happens to the frame rate of the video that plays.
 enum Motion {
+  /// No video is open, or it ended with an error.
+  nothing,
+
   /// The video is not open yet.
   opening,
 
@@ -103,6 +106,25 @@ class PlayerStatus {
   }
 
   bool get playing => address != null && !paused && !ended;
+
+  /// The same, with what the plugin said before.
+  PlayerStatus withSmoothing(Smoothing? smoothing) => PlayerStatus(
+    address: address,
+    title: title,
+    paused: paused,
+    ended: ended,
+    fullScreen: fullScreen,
+    position: position,
+    duration: duration,
+    width: width,
+    height: height,
+    sourceFps: sourceFps,
+    fps: fps,
+    screen: screen,
+    smoothing: smoothing,
+    enough: enough,
+    shown: shown,
+  );
 
   const PlayerStatus({
     this.address,

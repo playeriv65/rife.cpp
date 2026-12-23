@@ -37,6 +37,9 @@ uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang
 uv build --wheel python                   # the Python package; takes the default model from models/
 ```
 
+- Logic (states of playback, status line, speed test, choice of quality and rate, queue, times, command line) begins with a table of cases that fails, and every
+  bug with a test that shows it; the clock is passed in, so that no test waits. Somebody else than the author of the code writes the cases, from the view of a
+  viewer. Shaders, looks and speed are tried first. One case per behaviour.
 - Paths of this machine (released weights, mpv, ffmpeg) come from `.env`, see `.env.example`; tests without them are skipped.
 - clang-tidy may need `--extra-arg=-resource-dir=$(clang++ -print-resource-dir)`. With a CUDA build of torch: `uv sync --no-group cpu --group cu130`.
 - Tests that play in real time are skipped when other programs kept the processors busy meanwhile; `pytest -rs` says so. Run them on a quiet machine after changes of the plugin.

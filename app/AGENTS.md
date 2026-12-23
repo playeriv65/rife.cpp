@@ -28,6 +28,7 @@ uv run icon/make.py                                                     # the ic
   open `rife.cpp` in an editor. The version is that of `CMakeLists.txt` (`test/version_test.dart`).
 - To run the program itself under xvfb on a server without a session bus, set `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent`: GTK waits 25 s for the session bus there before it opens a window.
 - `test/support/fake_rife.dart` follows the contract; change both together.
+- `test/support/playback_bench.dart` lets things happen to the playback by name (opened, late, jump, pause, minutes pass) without a player or waiting: the place for a new case about its states.
 - A filter, encoder or muxer that the program starts to use has to be added to `tool/build_ffmpeg.sh`; CI runs the panel with that build on Windows.
 - Closing standard input is the only way to cancel that works on Windows and after a crash of the panel; never `kill` the program, its ffmpeg would go on.
 

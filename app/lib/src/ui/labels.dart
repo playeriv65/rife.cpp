@@ -67,6 +67,7 @@ String motionText(L10n l10n, Playback playback) {
   final Playback(:status) = playback;
   final rate = rateText(l10n, status);
   return switch (playback.motion) {
+    Motion.nothing => '',
     Motion.opening => l10n.opening,
     Motion.noPicture => l10n.noPicture,
     Motion.off => rate,
