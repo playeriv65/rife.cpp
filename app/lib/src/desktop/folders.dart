@@ -40,6 +40,13 @@ class Folders {
     );
   }
 
+  /// Where pictures of the video are saved: the system's folder for pictures, where a person looks for them.
+  String get pictures {
+    final home = Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'] ?? program;
+    final pictures = p.join(home, 'Pictures');
+    return Directory(pictures).existsSync() ? pictures : home;
+  }
+
   /// A short film that shows what new frames do.
   String get demo => p.join(program, 'demo', 'tears-of-steel.mp4');
 

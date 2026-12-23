@@ -563,4 +563,241 @@ class L10nEn extends L10n {
 
   @override
   String get useAbsent => 'Not present';
+
+  @override
+  String get off => 'Off';
+
+  @override
+  String get on => 'On';
+
+  @override
+  String get onOff => 'On and off';
+
+  @override
+  String get reset => 'Reset';
+
+  @override
+  String less(String name) {
+    return 'Less: $name';
+  }
+
+  @override
+  String more(String name) {
+    return 'More: $name';
+  }
+
+  @override
+  String get position => 'Position';
+
+  @override
+  String get newFrames => 'New frames';
+
+  @override
+  String perSecond(String count) {
+    return '$count per second';
+  }
+
+  @override
+  String get framesPerSecond => 'fps';
+
+  @override
+  String ofMilliseconds(String ms, String allowed) {
+    return '$ms of $allowed ms';
+  }
+
+  @override
+  String get droppedFrames => 'Dropped in total';
+
+  @override
+  String get video => 'Video';
+
+  @override
+  String get decoder => 'Decoding';
+
+  @override
+  String get cpuKindShort => 'Processor';
+
+  @override
+  String get subtitles => 'Subtitles';
+
+  @override
+  String get playback => 'Playback';
+
+  @override
+  String get chapters => 'Chapters';
+
+  @override
+  String chapter(int number) {
+    return 'Chapter $number';
+  }
+
+  @override
+  String get picture => 'Picture';
+
+  @override
+  String get videos => 'Videos';
+
+  @override
+  String get keys => 'Keys';
+
+  @override
+  String get moreControls => 'More';
+
+  @override
+  String get performance => 'Performance';
+
+  @override
+  String track(int number) {
+    return 'Track $number';
+  }
+
+  @override
+  String get noSound => 'The video has no sound';
+
+  @override
+  String get addSound => 'Add a sound file';
+
+  @override
+  String get addSubtitles => 'Add a subtitle file';
+
+  @override
+  String get volume => 'Volume';
+
+  @override
+  String get mute => 'Mute';
+
+  @override
+  String get muted => 'Muted';
+
+  @override
+  String get soundOn => 'Sound on';
+
+  @override
+  String get boost => 'Volume beyond 100%';
+
+  @override
+  String get soundDelay => 'Sound delay';
+
+  @override
+  String get subtitleDelay => 'Subtitle delay';
+
+  @override
+  String secondsText(String seconds) {
+    return '$seconds s';
+  }
+
+  @override
+  String get size => 'Size';
+
+  @override
+  String get height => 'Height';
+
+  @override
+  String get speed => 'Speed';
+
+  @override
+  String get oneFrame => 'One frame';
+
+  @override
+  String get repeat => 'Repeat';
+
+  @override
+  String get repeatVideo => 'Repeat the video';
+
+  @override
+  String get repeatSection => 'Repeat a section: start, end, off';
+
+  @override
+  String get sectionFrom => 'From here';
+
+  @override
+  String get sectionTo => 'To here';
+
+  @override
+  String get sectionOff => 'Section off';
+
+  @override
+  String get aspect => 'Aspect ratio';
+
+  @override
+  String get cropBars => 'Cut off black bars, picture in';
+
+  @override
+  String get fillWindow => 'Fill the window';
+
+  @override
+  String get rotation => 'Rotation';
+
+  @override
+  String get screenshot => 'Screenshot';
+
+  @override
+  String get screenshotFilm => 'Screenshot without subtitles';
+
+  @override
+  String get withSubtitles => 'With subtitles';
+
+  @override
+  String get filmOnly => 'Without';
+
+  @override
+  String savedAs(String name) {
+    return 'Saved in Pictures: $name';
+  }
+
+  @override
+  String get notSaved => 'The screenshot could not be saved';
+
+  @override
+  String get inFolder => 'In this folder';
+
+  @override
+  String get recentlyOpened => 'Recently opened';
+
+  @override
+  String get previousVideo => 'Previous video';
+
+  @override
+  String get nextVideo => 'Next video';
+
+  @override
+  String get previousNextVideo => 'Previous, next video';
+
+  @override
+  String get playPause => 'Play, pause';
+
+  @override
+  String jumpBy(int seconds) {
+    return 'Jump $seconds s';
+  }
+
+  @override
+  String get speedTwofold => 'Half, double speed';
+
+  @override
+  String get speedNormal => 'Normal speed';
+
+  @override
+  String get nextTrack => 'Next track';
+
+  @override
+  String get fullScreen => 'Full screen';
+
+  @override
+  String get leaveFullScreen => 'Leave full screen';
+
+  @override
+  String get smallWindow => 'Small window on top';
+
+  @override
+  String get normalWindow => 'Normal window';
+
+  @override
+  String get openCopied => 'Open a copied link';
+
+  @override
+  String get closeVideo => 'Close the video';
+
+  @override
+  String get leave => 'Close the panel, leave full screen';
 }

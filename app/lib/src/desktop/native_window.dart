@@ -34,6 +34,10 @@ class NativeWindow implements AppWindow {
   @override
   Future<void> setFullScreen(bool on) => _channel.invokeMethod('setFullScreen', on);
   @override
+  Future<void> setSmall(double? ratio) => _channel.invokeMethod('setSmall', ratio);
+  @override
+  Future<void> drag() => _channel.invokeMethod('drag');
+  @override
   Future<void> setTitle(String title) => _channel.invokeMethod('setTitle', title);
   @override
   Future<void> setDark(bool on) => _channel.invokeMethod('setDark', on);

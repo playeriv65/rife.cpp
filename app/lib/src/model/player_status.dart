@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'media.dart';
 import 'smoothing.dart';
 
 /// A screen, in physical pixels. What is 0 is not known.
@@ -85,6 +86,11 @@ class PlayerStatus {
   /// Frames that reached the screen in the last second of playback; null after a jump or a pause.
   final double? shown;
 
+  final Media media;
+
+  /// Milliseconds that a new frame may take so that all of them are made.
+  double? get allowedMs => newFps > 0 ? 1000 / newFps : null;
+
   /// How many frames are new in a second: from 24 to 60 all that are shown but one of every two of the video.
   double get newFps => smoothing == null ? 0 : math.max(0, fps - sourceFps / 2);
 
@@ -124,6 +130,7 @@ class PlayerStatus {
     smoothing: smoothing,
     enough: enough,
     shown: shown,
+    media: media,
   );
 
   const PlayerStatus({
@@ -142,5 +149,6 @@ class PlayerStatus {
     this.smoothing,
     this.enough = false,
     this.shown,
+    this.media = const Media(),
   });
 }

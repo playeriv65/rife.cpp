@@ -140,7 +140,7 @@ def test_our_files_say_what_they_are_and_nothing_is_non_free(request, tmp_path):
     assert not list(folder.rglob('d3dcompiler*'))
     papers = {p.name for p in (folder / 'licenses').iterdir()}
     assert 'Blender Foundation' in (folder / 'licenses/README.txt').read_text(encoding='utf-8')
-    assert {'mpv-LICENSE.LGPL.txt', 'ffmpeg-COPYING.LGPLv2.1.txt', 'ModernZ-LICENSE.txt', 'README.txt'} <= papers
+    assert {'mpv-LICENSE.LGPL.txt', 'ffmpeg-COPYING.LGPLv2.1.txt', 'README.txt'} <= papers
     assert not [p.name for p in folder.rglob('*') if 'python' in p.name.lower() or 'vapoursynth' in p.name.lower()]
 
 

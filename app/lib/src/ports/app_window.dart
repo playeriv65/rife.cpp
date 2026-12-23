@@ -19,6 +19,13 @@ abstract interface class AppWindow {
   /// Whether the window covers the whole screen.
   Future<void> setFullScreen(bool on);
 
+  /// Makes the window a small one without a frame in the corner of the screen, above all others, for a picture whose width over height is
+  /// [ratio]; null: as it was before.
+  Future<void> setSmall(double? ratio);
+
+  /// The mouse button is down: from now on the window follows the mouse until it is up.
+  Future<void> drag();
+
   Future<void> setTitle(String title);
 
   /// Whether its title bar is dark; otherwise it is as the system has it.

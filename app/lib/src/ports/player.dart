@@ -1,4 +1,6 @@
-import 'package:flutter/services.dart';
+import 'dart:ui';
+
+import 'package:flutter/foundation.dart';
 
 import '../model/player_status.dart';
 import '../model/smoothing.dart';
@@ -15,16 +17,35 @@ class PlayerException implements Exception {
   String toString() => '$code: $message';
 }
 
-/// A program that plays videos in a part of our window. Its controls are part of its picture, so it gets the mouse and the
-/// keys.
+/// A picture to lay over that of the video: its corner and size in physical pixels, and its rows of blue, green, red and alpha, the colours
+/// multiplied with alpha.
+typedef Drawing = ({Offset at, int width, int height, Uint8List pixels});
+
+/// A program that plays videos in a part of our window: mpv, whose commands and properties are the way to everything that it can do.
 abstract interface class Player {
   /// Starts the program with its picture in [picture], a part of our window, and its texts in [language], a code like `en`. When it takes commands this returns a stream
   /// with its status after every change. The stream reports `unplayable` and `not_smooth` as errors and goes on; it ends with
   /// the program, after the error `ended` if the program stopped by itself.
   Future<Stream<PlayerStatus>> start(int picture, String language);
 
-  /// Plays a file or a link, again and again with [loop].
-  Future<void> open(String address, {Duration start = Duration.zero, bool loop = false});
+  /// Where it plays now, several times a second and at once after a jump.
+  ValueListenable<Duration> get position;
+
+  /// Plays a file or a link, again and again with [loop]. Without a [start] it goes on where the file was left.
+  Future<void> open(String address, {Duration? start, bool loop = false});
+
+  /// Runs a command of mpv (https://mpv.io/manual/stable/#list-of-input-commands) without a message of its own on the picture; returns its
+  /// answer, which most do not have.
+  Future<Object?> command(List<Object?> command);
+
+  /// What mpv does for one of its keys, by the names of its input.conf: `Ctrl+LEFT`.
+  Future<void> key(String name);
+
+  /// Lays [drawing] over the picture, or takes away the one there with this [layer]; higher ones cover lower ones. Up to 63.
+  Future<void> lay(int layer, Drawing? drawing);
+
+  /// The picture of the open file nearest to [at] that is quick to get, as the bytes of a small JPEG; null where there is none.
+  Future<Uint8List?> glance(Duration at);
 
   /// Puts new frames between those of the video, so that every one is shown equally long on [screen] and nothing is made
   /// larger than it. [model] is the file of the network. [fps] is how many are shown in a second, by default the number near 60 that suits the screen.
@@ -40,14 +61,5 @@ abstract interface class Player {
   /// Shows new frames in the left half only and [right] in the other one, with a line between them; null: new frames everywhere.
   Future<void> compare(RightHalf? right);
 
-  /// Shows a text on the picture for a moment.
-  Future<void> say(String text);
-
-  Future<void> pause();
-
   Future<void> quit();
-
-  /// A mouse event over the picture; [pixelRatio] is the number of physical pixels in one of its pixels.
-  void pointer(PointerEvent event, double pixelRatio);
-  void key(KeyEvent event);
 }

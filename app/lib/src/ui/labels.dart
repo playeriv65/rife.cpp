@@ -141,11 +141,39 @@ String errorText(L10n l10n, RifeException error) => switch (error.code) {
 };
 
 /// [value] with at most [digits] decimals: `60`, `23.98`.
-String shortNumber(num value, {int digits = 2}) => value.toStringAsFixed(digits).replaceFirst(RegExp(r'\.?0+$'), '');
+String shortNumber(num value, {int digits = 2}) =>
+    value.toStringAsFixed(digits).replaceFirst(RegExp(r'\.0+$|(?<=\.\d+)0+$'), '');
 
-/// `1:05`, or with [fraction] `1:05.32`.
+/// `1:05`, `1:02:05`, or with [fraction] `1:05.32`.
 String timeText(Duration time, {bool fraction = false}) {
   String two(int n) => n.toString().padLeft(2, '0');
-  final minutes = '${time.inMinutes}:${two(time.inSeconds % 60)}';
+  final hours = time.inHours;
+  final minutes = '${hours > 0 ? '$hours:${two(time.inMinutes % 60)}' : time.inMinutes}:${two(time.inSeconds % 60)}';
   return fraction ? '$minutes.${two(time.inMilliseconds % 1000 ~/ 10)}' : minutes;
 }
+
+/// The name of a language in itself, from the codes that files have; the code of any other one.
+String? languageName(String? code) => switch (code?.toLowerCase().split('-').first) {
+  null || '' || 'und' => null,
+  'en' || 'eng' => 'English',
+  'zh' || 'chi' || 'zho' || 'cmn' => '中文',
+  'yue' => '粵語',
+  'ja' || 'jpn' => '日本語',
+  'ko' || 'kor' => '한국어',
+  'de' || 'ger' || 'deu' => 'Deutsch',
+  'fr' || 'fre' || 'fra' => 'Français',
+  'es' || 'spa' => 'Español',
+  'pt' || 'por' => 'Português',
+  'it' || 'ita' => 'Italiano',
+  'nl' || 'dut' || 'nld' => 'Nederlands',
+  'pl' || 'pol' => 'Polski',
+  'ru' || 'rus' => 'Русский',
+  'uk' || 'ukr' => 'Українська',
+  'tr' || 'tur' => 'Türkçe',
+  'ar' || 'ara' => 'العربية',
+  'hi' || 'hin' => 'हिन्दी',
+  'th' || 'tha' => 'ไทย',
+  'vi' || 'vie' => 'Tiếng Việt',
+  'id' || 'ind' => 'Bahasa Indonesia',
+  _ => code,
+};

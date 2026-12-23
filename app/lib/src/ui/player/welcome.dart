@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../state/playback.dart';
+import '../../state/recent.dart';
 import '../labels.dart';
 import 'link_field.dart';
 
@@ -73,6 +74,13 @@ class _WelcomeState extends State<Welcome> {
                             ),
                         ],
                       ),
+                    if (widget.playback.recent.all case final all when all.isNotEmpty) ...[
+                      const SizedBox(height: 40),
+                      SizedBox(
+                        width: 560,
+                        child: _Recent(playback: widget.playback, seen: all.take(5).toList()),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -111,6 +119,67 @@ class _WelcomeState extends State<Welcome> {
     final [hd, uhd] = [test.recommended(1920 * 1080), test.recommended(3840 * 2160)];
     if (hd == null || uhd == null) return const SizedBox.shrink();
     return Text(l10n.suits(qualityLabel(l10n, hd), qualityLabel(l10n, uhd)), textAlign: TextAlign.center);
+  }
+}
+
+/// The videos that were played last, each with how far.
+class _Recent extends StatelessWidget {
+  final Playback playback;
+  final List<Seen> seen;
+  const _Recent({required this.playback, required this.seen});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
+    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 12, bottom: 6),
+          child: Text(l10n.recentlyOpened, style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant)),
+        ),
+        for (final (:address, :title, :position, :duration) in seen)
+          InkWell(
+            onTap: () => playback.open(address),
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 2, 2, 2),
+              child: Row(
+                spacing: 12,
+                children: [
+                  Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  if (position > Duration.zero) ...[
+                    SizedBox(
+                      width: 72,
+                      child: LinearProgressIndicator(
+                        value: position.inSeconds / duration.inSeconds,
+                        minHeight: 3,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 56,
+                      child: Text(
+                        timeText(position),
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          color: colorScheme.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
+                  IconButton(
+                    onPressed: () => playback.forget(address),
+                    icon: Icon(Icons.close, size: 16, semanticLabel: l10n.remove),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
   }
 }
 

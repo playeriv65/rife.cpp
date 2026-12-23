@@ -4,6 +4,7 @@
 #include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -85,6 +86,26 @@ void AppWindow::Respond(const Call& call, std::unique_ptr<Result> result) {
   if (call.method_name() == "setFullScreen") {
     SetFullScreen(std::get<bool>(*call.arguments()));
     return result->Success();
+  }
+  if (call.method_name() == "setSmall") {
+    SetSmall(std::get_if<double>(call.arguments()));
+    return result->Success();
+  }
+  if (call.method_name() == "drag") {
+    result->Success();
+    // As if the title bar were pressed; returns when the button is up. Flutter
+    // has seen the button go down and has to see it go up again.
+    if (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON
+                                                         : VK_LBUTTON) >= 0) {
+      return;
+    }
+    ReleaseCapture();
+    SendMessage(window_, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+    POINT at;
+    GetCursorPos(&at);
+    ScreenToClient(view_, &at);
+    PostMessage(view_, WM_LBUTTONUP, 0, MAKELPARAM(at.x, at.y));
+    return;
   }
   if (call.method_name() == "setTitle") {
     const std::string& title = std::get<std::string>(*call.arguments());
@@ -195,5 +216,37 @@ void AppWindow::SetFullScreen(bool on) {
     SetWindowPos(window_, nullptr, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
                      SWP_FRAMECHANGED);
+  }
+}
+
+// A small window without a title in the corner of the screen, above all others,
+// or without a ratio the one from before. Its edges can still be dragged.
+void AppWindow::SetSmall(const double* ratio) {
+  if ((ratio != nullptr) == small_) return;
+  small_ = ratio != nullptr;
+  const LONG_PTR style = GetWindowLongPtr(window_, GWL_STYLE);
+  constexpr LONG_PTR kTitle =
+      WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+  if (small_) {
+    GetWindowPlacement(window_, &before_small_);
+    if (IsZoomed(window_)) ShowWindow(window_, SW_RESTORE);
+    MONITORINFO monitor = {sizeof(monitor)};
+    GetMonitorInfo(MonitorFromWindow(window_, MONITOR_DEFAULTTONEAREST),
+                   &monitor);
+    const double scale = GetDpiForWindow(window_) / 96.0;
+    const RECT& r = monitor.rcWork;
+    const int gap = static_cast<int>(16 * scale);
+    const int width =
+        (std::max)(static_cast<int>(400 * scale),
+                 static_cast<int>((r.right - r.left) / 4));
+    const int height = static_cast<int>(width / *ratio);
+    SetWindowLongPtr(window_, GWL_STYLE, style & ~kTitle);
+    SetWindowPos(window_, HWND_TOPMOST, r.right - width - gap,
+                 r.bottom - height - gap, width, height, SWP_FRAMECHANGED);
+  } else {
+    SetWindowLongPtr(window_, GWL_STYLE, style | kTitle);
+    SetWindowPlacement(window_, &before_small_);
+    SetWindowPos(window_, HWND_NOTOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
   }
 }

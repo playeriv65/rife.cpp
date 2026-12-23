@@ -11,8 +11,6 @@ mpv.exe, built from source for RIFE Kit under the LGPL 2.1 or later, with small 
 with the changes and the recipe, is in rife.cpp-{version}-mpv-sources.tar.xz beside this package:
     https://github.com/playeriv65/rife.cpp/releases
 {mpv}
-ModernZ, the controls on the picture (LGPL 2.1)
-    https://github.com/Samillion/ModernZ
 FFmpeg, for the tools in the folder tools (LGPL 2.1), with dav1d (BSD) and libvpl (MIT)
     https://github.com/FFmpeg/FFmpeg
 Flutter and packages of Dart (BSD, MIT, Apache 2.0)
@@ -48,7 +46,6 @@ def add(program, mpv, library, version):
     shutil.copy(library, player)
     # Only for an mpv of the system, which needs VapourSynth
     (player / 'settings/rife.vpy').unlink()
-    shutil.move(player / 'settings/ModernZ-LICENSE.txt', licenses)
     for text in (program / 'tools').glob('*-license.txt'):
         shutil.move(text, licenses)
     listed = '\n'.join(f'    {name} {number}, {license}: {address}' for name, number, license, address in sources())

@@ -1,6 +1,7 @@
 import 'dart:async';
+import 'dart:ui';
 
-import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:rife_panel/src/model/action.dart';
 import 'package:rife_panel/src/model/player_status.dart';
 import 'package:rife_panel/src/model/smoothing.dart';
@@ -10,12 +11,25 @@ import 'package:rife_panel/src/ports/app_window.dart';
 
 /// A player without a program. The test says what it reports, with [status].
 class MemoryPlayer implements Player {
-  final List<({String address, Duration start})> opened = [];
+  final List<({String address, Duration? start})> opened = [];
 
   /// Whether the last one plays again and again.
   bool loops = false;
-  final List<KeyEvent> keys = [];
-  final List<PointerEvent> pointers = [];
+  final List<String> keys = [];
+
+  /// The commands of mpv, in their order.
+  final List<List<Object?>> commands = [];
+
+  /// What a command is answered with, by its name.
+  final Map<String, Object?> answers = {};
+
+  /// What lies on the picture now.
+  final Map<int, Drawing> laid = {};
+
+  /// Where pictures of the video were asked for.
+  final List<Duration> glances = [];
+  @override
+  final ValueNotifier<Duration> position = ValueNotifier(Duration.zero);
   int starts = 0;
   String? language;
 
@@ -24,10 +38,6 @@ class MemoryPlayer implements Player {
   final List<Quality?> limits = [];
   final List<RightHalf?> compared = [];
   double gap = 0;
-
-  /// The texts it was to show.
-  final List<String> said = [];
-  bool paused = false;
 
   /// Why it does not start.
   PlayerException? broken;
@@ -42,10 +52,10 @@ class MemoryPlayer implements Player {
   }
 
   @override
-  Future<void> open(String address, {Duration start = Duration.zero, bool loop = false}) async {
+  Future<void> open(String address, {Duration? start, bool loop = false}) async {
     loops = loop;
     opened.add((address: address, start: start));
-    status!.add(PlayerStatus(address: address, position: start));
+    status!.add(PlayerStatus(address: address, position: start ?? Duration.zero));
   }
 
   @override
@@ -62,9 +72,19 @@ class MemoryPlayer implements Player {
   @override
   Future<void> compare(RightHalf? right) async => compared.add(right);
   @override
-  Future<void> say(String text) async => said.add(text);
+  Future<Object?> command(List<Object?> command) async {
+    commands.add(command);
+    return answers[command.first];
+  }
+
   @override
-  Future<void> pause() async => paused = true;
+  Future<void> lay(int layer, Drawing? drawing) async => drawing == null ? laid.remove(layer) : laid[layer] = drawing;
+  @override
+  Future<Uint8List?> glance(Duration at) async {
+    glances.add(at);
+    return null;
+  }
+
   @override
   Future<void> quit() async => unawaited(status?.close());
 
@@ -74,9 +94,7 @@ class MemoryPlayer implements Player {
   }
 
   @override
-  void pointer(PointerEvent event, double pixelRatio) => pointers.add(event);
-  @override
-  void key(KeyEvent event) => keys.add(event);
+  Future<void> key(String name) async => keys.add(name);
 }
 
 /// Keeps what was asked of the window.
@@ -86,6 +104,9 @@ class MemoryWindow implements AppWindow {
   bool fullScreen = false;
   bool dark = false;
   String title = '';
+
+  /// Width over height of the small window that it is.
+  double? small;
   final dragged = StreamController<Drag>.broadcast(sync: true);
 
   @override
@@ -96,6 +117,10 @@ class MemoryWindow implements AppWindow {
   Future<void> placePicture(Rect? place) async => shownAt = place;
   @override
   Future<void> setFullScreen(bool on) async => fullScreen = on;
+  @override
+  Future<void> setSmall(double? ratio) async => small = ratio;
+  @override
+  Future<void> drag() async {}
   @override
   Future<void> setTitle(String title) async => this.title = title;
   @override

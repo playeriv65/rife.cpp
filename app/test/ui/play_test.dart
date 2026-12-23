@@ -1,13 +1,17 @@
+import 'package:flutter/gestures.dart' hide Drag;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rife_panel/l10n/generated/app_localizations.dart';
 import 'package:rife_panel/src/model/action.dart';
+import 'package:rife_panel/src/model/media.dart';
 import 'package:rife_panel/src/model/player_status.dart';
 import 'package:rife_panel/src/model/smoothing.dart';
 import 'package:rife_panel/src/ports/app_window.dart';
 import 'package:rife_panel/src/ports/player.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
+import 'package:rife_panel/src/ui/player/parts.dart';
 import 'package:rife_panel/src/ui/player/video_view.dart';
 
 import '../support/memory_player.dart';
@@ -28,6 +32,7 @@ PlayerStatus _playing({
   Smoothing? smoothing,
   bool enough = false,
   double? shown,
+  Media media = const Media(),
 }) => PlayerStatus(
   address: address,
   title: 'a film',
@@ -42,6 +47,8 @@ PlayerStatus _playing({
   smoothing: smoothing,
   enough: enough,
   shown: shown,
+  duration: const Duration(minutes: 10),
+  media: media,
 );
 
 /// New frames as the plugin reports them.
@@ -76,7 +83,7 @@ void main() {
     store = MemoryStore();
   });
 
-  Future<void> open(WidgetTester tester, {String? video, String? demo, Size size = const Size(960, 720)}) async {
+  Future<void> open(WidgetTester tester, {String? video, String? demo, Size size = const Size(1200, 720)}) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
@@ -109,6 +116,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// The button that has the state of the new frames opens everything about them.
+  Future<void> openSmooth(WidgetTester tester) => tap(tester, find.byIcon(Icons.auto_awesome_motion));
+  final smoothSwitch = find.byType(Switch).first;
+
   testWidgets('a chosen file plays, and the picture is where the page has room', (tester) async {
     await open(tester);
     expect(player.starts, 0);
@@ -123,7 +134,7 @@ void main() {
     await tap(tester, find.text('Tools'));
     expect(window.dark, isFalse);
     expect(window.shownAt, isNull);
-    expect(player.paused, isTrue);
+    expect(player.commands.last, ['set_property', 'pause', true]);
   });
 
   testWidgets('the language can be another one than that of the system', (tester) async {
@@ -154,19 +165,38 @@ void main() {
     await open(tester, video: _film);
     await report(tester, _playing(fullScreen: true));
     expect(window.fullScreen, isTrue);
-    expect(window.shownAt, Offset.zero & const Size(960, 720));
+    expect(window.shownAt, Offset.zero & const Size(1200, 720));
     expect(find.byType(NavigationRail), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    expect(player.said, ['Smooth motion off']);
+    await tester.pumpAndSettle(const Duration(milliseconds: 20));
+    expect(find.text('Smooth motion off'), findsOneWidget);
     expect(player.smoothed.last, isNull);
   });
 
-  testWidgets('mouse and keys go to the player', (tester) async {
+  testWidgets('a click pauses, two make full screen, the wheel is the volume', (tester) async {
     await open(tester, video: _film);
-    await tester.sendKeyEvent(LogicalKeyboardKey.space);
-    expect(player.keys.first.logicalKey, LogicalKeyboardKey.space);
-    await tester.tapAt(tester.getCenter(find.byType(VideoView)));
-    expect(player.pointers.whereType<PointerDownEvent>(), hasLength(1));
+    await report(tester, _playing());
+    final middle = tester.getCenter(find.byType(VideoView));
+    player.commands.clear();
+    await tester.tapAt(middle);
+    await tester.pump(kDoubleTapTimeout);
+    expect(player.commands, [
+      ['cycle', 'pause'],
+    ]);
+    player.commands.clear();
+    await tester.tapAt(middle);
+    await tester.pump(kDoubleTapMinTime);
+    await tester.tapAt(middle);
+    await tester.pump(kDoubleTapTimeout);
+    expect(player.commands, [
+      ['cycle', 'fullscreen'],
+    ]);
+    player.commands.clear();
+    await tester.sendEventToBinding(PointerScrollEvent(position: middle, scrollDelta: const Offset(0, -50)));
+    await tester.pumpAndSettle();
+    expect(player.commands, [
+      ['add', 'volume', 2],
+    ]);
   });
 
   testWidgets('the demo plays again and again with the film as it is in the right half', (tester) async {
@@ -181,7 +211,8 @@ void main() {
     expect(player.compared, [RightHalf.film]);
     // The next video begins without
     files.next = ['/v/b.mkv'];
-    await tap(tester, find.byIcon(Icons.folder_open));
+    await tap(tester, find.byIcon(Icons.video_library_outlined));
+    await tap(tester, find.text('Open file'));
     await report(tester, _playing());
     expect(player.compared.last, isNull);
     expect(player.loops, isFalse);
@@ -195,26 +226,29 @@ void main() {
     expect(player.compared, [RightHalf.film]);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
     expect(player.compared, [RightHalf.film, null]);
-    expect(player.keys.whereType<KeyDownEvent>(), isEmpty);
+    expect(player.keys, isEmpty);
 
-    await tap(tester, find.byType(Switch));
+    await openSmooth(tester);
+    await tap(tester, smoothSwitch);
     expect(player.smoothed.last, isNull);
     await tap(tester, button);
     expect(player.smoothed.last, isNotNull);
     expect(store.values['smooth'], isFalse); // as the user wants it for other videos
-    await tap(tester, find.byType(Switch));
+    await tap(tester, smoothSwitch);
     expect(player.compared.last, isNull);
     expect(player.smoothed.last, isNull);
 
     await report(tester, _playing(fullScreen: true));
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-    expect(player.said.last, 'New frames on the left, original on the right');
+    await tester.pump();
+    expect(find.text('New frames on the left, original on the right'), findsOneWidget);
   });
 
   testWidgets('the demo is also compared with other methods, and no other video', (tester) async {
     await open(tester, demo: _film);
     await tap(tester, find.text('Play the demo'));
     await report(tester, _playing());
+    await openSmooth(tester);
     await tap(tester, find.text('MEMC'));
     expect(player.compared, [RightHalf.film, RightHalf.memc]);
     expect(player.smoothed.last?.fps, 60); // as the others were made
@@ -278,7 +312,7 @@ void main() {
     expect(speed.key, 'a AMD 26.10.1 4.25.lite-exits 2026-12-22 0.1.0');
     expect((speed.value! as Json).keys, ['1080', '2160']);
     await report(tester, _playing(height: 2160));
-    await tap(tester, find.byIcon(Icons.insights));
+    await openSmooth(tester);
     expect(find.text('Too slow'), findsOneWidget); // the best one at 4K: 21.5 ms of 20.8
     await tester.pumpWidget(const SizedBox());
     await open(tester);
@@ -324,7 +358,7 @@ void main() {
     files.next = [_film];
     await tap(tester, find.text('Open file'));
     await report(tester, _playing());
-    await tap(tester, find.byIcon(Icons.insights));
+    await openSmooth(tester);
     expect(find.textContaining('The computer was busy'), findsOneWidget);
     expect(store.values['speed'], isNull);
   });
@@ -334,10 +368,13 @@ void main() {
     for (var second = 1; second < 4; second++) {
       await report(tester, _playing(second: second, smoothing: _made(Quality.balanced, leftOut: 24)));
     }
-    expect(find.text('24 → 48 fps  ·  Too slow'), findsOneWidget);
+    expect(find.text('24 → 48'), findsOneWidget);
     await tap(tester, find.byIcon(Icons.insights));
-    expect(find.text('4.2 ms'), findsOneWidget);
-    expect(find.text('20%'), findsOneWidget); // 24 of the 120 frames of two seconds
+    expect(find.text('4.2 of 20.8 ms'), findsOneWidget);
+    await report(tester, _playing(second: 4, smoothing: _made(Quality.balanced, leftOut: 24), shown: 60));
+    expect(find.text('12 per second'), findsOneWidget); // 24 were left out in two seconds
+    await openSmooth(tester);
+    expect(find.text('24 → 48 fps  ·  Too slow'), findsOneWidget);
     expect(window.shownAt, tester.getRect(find.byType(VideoView)));
     await tap(tester, find.text('Best quality'));
     expect(find.text('Now Balanced, to keep up'), findsOneWidget);
@@ -346,24 +383,25 @@ void main() {
     expect(player.limits.last, Quality.fast);
     expect(player.smoothed, hasLength(1)); // the filter goes on
     expect(store.values['quality'], 'fast');
-    await tap(tester, find.byType(Switch));
+    await tap(tester, smoothSwitch);
     expect(player.smoothed.last, isNull);
     expect(store.values['smooth'], isFalse);
   });
 
-  testWidgets('the line under the picture says what happens, and never waits for ever', (tester) async {
+  testWidgets('the panel says what happens, and never waits for ever', (tester) async {
     await open(tester, video: _film);
     expect(find.text('Opening…'), findsOneWidget);
+    await openSmooth(tester);
     await report(tester, _playing());
     expect(find.text('Preparing new frames, the first time takes longer…'), findsOneWidget);
     await report(tester, _playing(smoothing: _made(Quality.high), shown: 59.6));
     expect(find.text('24 → 60 fps  ·  High quality'), findsOneWidget);
     await report(tester, _playing(smoothing: _made(Quality.high), shown: 43.2));
     expect(find.text('24 → 43 fps  ·  Too slow'), findsOneWidget);
-    await tap(tester, find.byType(Switch));
+    await tap(tester, smoothSwitch);
     await report(tester, _playing());
     expect(find.text('24 fps'), findsOneWidget);
-    await tap(tester, find.byType(Switch));
+    await tap(tester, smoothSwitch);
     await report(tester, _playing(sourceFps: 60, enough: true));
     expect(find.text('The film already has 60 fps, nothing to add'), findsOneWidget);
     await report(tester, const PlayerStatus(address: '/v/a.mp3', position: Duration(seconds: 1)));
@@ -549,7 +587,7 @@ void main() {
   testWidgets('a screen that shows 120 evenly may have it', (tester) async {
     store.values = _known();
     await open(tester, video: _film);
-    await tap(tester, find.byIcon(Icons.insights));
+    await openSmooth(tester);
     await report(tester, _playing(screen: const Screen(rate: 144)));
     expect(find.text('120'), findsNothing);
     await report(tester, _playing(screen: const Screen(rate: 119.98)));
@@ -564,22 +602,111 @@ void main() {
     await open(tester, video: _film);
     await report(tester, _playing());
     player.status!.addError(const PlayerException('not_smooth', 'No attribute rifecpp'));
-    await tester.pumpAndSettle();
+    await openSmooth(tester);
     expect(find.text('New frames failed, playing without them'), findsOneWidget);
     expect(player.smoothed.last, isNull);
     expect(find.byType(VideoView), findsOneWidget);
-    await tap(tester, find.byIcon(Icons.insights));
     expect(find.text('No attribute rifecpp'), findsOneWidget);
   });
 
+  const everything = Media(
+    sound: [
+      Track(id: 1, title: 'Stereo', language: 'eng', codec: 'aac', selected: true),
+      Track(id: 2, language: 'ger'),
+    ],
+    subtitles: [
+      Track(id: 1, title: 'A long title of subtitles for people who hear nothing', language: 'eng', selected: true),
+    ],
+    chapters: [Chapter('Prologue', Duration.zero), Chapter('', Duration(minutes: 5))],
+    entries: [Entry(_film, current: true), Entry('/v/b.mkv')],
+    codec: 'h264',
+  );
+
   for (final language in ['en', 'zh']) {
-    testWidgets('the player fits a small window in $language', (tester) async {
-      tester.platformDispatcher.localesTestValue = [Locale(language)];
-      addTearDown(tester.platformDispatcher.clearAllTestValues);
-      await open(tester, video: _film, size: const Size(600, 480));
-      await tap(tester, find.byIcon(Icons.insights));
-      await report(tester, _playing(smoothing: const Smoothing(quality: Quality.balanced, meanMs: 14.2, p95Ms: 15)));
-      expect(tester.takeException(), isNull);
-    });
+    for (final size in const [Size(1600, 900), Size(960, 640), Size(700, 500), Size(480, 270)]) {
+      testWidgets('every panel fits a window of ${size.width.round()} in $language', (tester) async {
+        tester.platformDispatcher.localesTestValue = [Locale(language)];
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        await open(tester, video: _film, size: size);
+        await report(
+          tester,
+          _playing(
+            fullScreen: size.width == 480,
+            smoothing: const Smoothing(quality: Quality.balanced, meanMs: 14.2, p95Ms: 15),
+            media: everything,
+          ),
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+        await tester.pumpAndSettle();
+        final seen = <String>{};
+        for (final icon in const [
+          Icons.video_library_outlined,
+          Icons.keyboard_outlined,
+          Icons.auto_awesome_motion,
+          Icons.toc,
+          Icons.subtitles_outlined,
+          Icons.music_note_outlined,
+          Icons.speed,
+          Icons.aspect_ratio,
+          Icons.more_horiz,
+        ]) {
+          if (find.byIcon(icon).evaluate().isEmpty) continue;
+          await tap(tester, find.byIcon(icon).last);
+          expect(tester.takeException(), isNull, reason: '$icon');
+          final list = find.byType(ListView);
+          expect(list, findsOneWidget, reason: '$icon');
+          for (var i = 0; i < 24; i++) {
+            seen.addAll(tester.widgetList<Heading>(find.byType(Heading)).map((heading) => heading.text));
+            seen.addAll(tester.widgetList<Amount>(find.byType(Amount)).map((amount) => amount.label));
+            await tester.drag(list, const Offset(0, -150), warnIfMissed: false);
+            await tester.pumpAndSettle();
+          }
+          expect(tester.takeException(), isNull, reason: '$icon');
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pumpAndSettle();
+        }
+        // Two clicks away in every size: the button, or the one of what has no room, and the control
+        final l10n = lookupL10n(Locale(language));
+        expect(
+          seen,
+          containsAll([
+            l10n.quality,
+            l10n.halves,
+            l10n.speed,
+            l10n.repeat,
+            l10n.soundDelay,
+            l10n.subtitleDelay,
+            l10n.aspect,
+            l10n.rotation,
+            l10n.screenshot,
+          ]),
+        );
+      });
+    }
   }
+
+  testWidgets('what was played is on the first page and goes on', (tester) async {
+    store.values = {
+      'recent': [
+        {'address': '/v/seen.mkv', 'title': 'Seen before', 'position': 90, 'duration': 600},
+      ],
+    };
+    await open(tester);
+    await tap(tester, find.text('Seen before'));
+    expect(player.opened.single, (address: '/v/seen.mkv', start: null)); // mpv knows where
+  });
+
+  testWidgets('a panel sets the player and leaves the film running', (tester) async {
+    await open(tester, video: _film);
+    await report(tester, _playing(media: everything));
+    player.commands.clear();
+    await tap(tester, find.byIcon(Icons.music_note_outlined));
+    await tap(tester, find.text('Deutsch'));
+    await tap(tester, find.byIcon(Icons.subtitles_outlined).last);
+    await tap(tester, find.text('Off'));
+    expect(player.commands.where((command) => const ['aid', 'sid', 'pause'].contains(command[1])), [
+      ['set_property', 'aid', 2],
+      ['set_property', 'sid', 'no'],
+    ]);
+  });
 }

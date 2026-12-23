@@ -117,6 +117,9 @@ class MpvConnection implements MpvCommands {
   @override
   Future<bool> command(List<Object?> command) async => (await _ask(command))?['error'] == 'success';
 
+  /// The same, with what mpv answers; null if it refused or has nothing to say.
+  Future<Object?> ask(List<Object?> command) async => (await _ask(command))?['data'];
+
   /// The value of a property; null while it has none.
   @override
   Future<Object?> property(String name) async => (await _ask(['get_property', name]))?['data'];

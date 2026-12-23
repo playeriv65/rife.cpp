@@ -1111,6 +1111,444 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Not present'**
   String get useAbsent;
+
+  /// No description provided for @off.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get off;
+
+  /// No description provided for @on.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get on;
+
+  /// No description provided for @onOff.
+  ///
+  /// In en, this message translates to:
+  /// **'On and off'**
+  String get onOff;
+
+  /// No description provided for @reset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get reset;
+
+  /// No description provided for @less.
+  ///
+  /// In en, this message translates to:
+  /// **'Less: {name}'**
+  String less(String name);
+
+  /// No description provided for @more.
+  ///
+  /// In en, this message translates to:
+  /// **'More: {name}'**
+  String more(String name);
+
+  /// No description provided for @position.
+  ///
+  /// In en, this message translates to:
+  /// **'Position'**
+  String get position;
+
+  /// No description provided for @newFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'New frames'**
+  String get newFrames;
+
+  /// No description provided for @perSecond.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} per second'**
+  String perSecond(String count);
+
+  /// No description provided for @framesPerSecond.
+  ///
+  /// In en, this message translates to:
+  /// **'fps'**
+  String get framesPerSecond;
+
+  /// No description provided for @ofMilliseconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{ms} of {allowed} ms'**
+  String ofMilliseconds(String ms, String allowed);
+
+  /// No description provided for @droppedFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'Dropped in total'**
+  String get droppedFrames;
+
+  /// No description provided for @video.
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get video;
+
+  /// No description provided for @decoder.
+  ///
+  /// In en, this message translates to:
+  /// **'Decoding'**
+  String get decoder;
+
+  /// No description provided for @cpuKindShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Processor'**
+  String get cpuKindShort;
+
+  /// No description provided for @subtitles.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtitles'**
+  String get subtitles;
+
+  /// No description provided for @playback.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback'**
+  String get playback;
+
+  /// No description provided for @chapters.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapters'**
+  String get chapters;
+
+  /// No description provided for @chapter.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapter {number}'**
+  String chapter(int number);
+
+  /// No description provided for @picture.
+  ///
+  /// In en, this message translates to:
+  /// **'Picture'**
+  String get picture;
+
+  /// No description provided for @videos.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos'**
+  String get videos;
+
+  /// No description provided for @keys.
+  ///
+  /// In en, this message translates to:
+  /// **'Keys'**
+  String get keys;
+
+  /// No description provided for @moreControls.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get moreControls;
+
+  /// No description provided for @performance.
+  ///
+  /// In en, this message translates to:
+  /// **'Performance'**
+  String get performance;
+
+  /// No description provided for @track.
+  ///
+  /// In en, this message translates to:
+  /// **'Track {number}'**
+  String track(int number);
+
+  /// No description provided for @noSound.
+  ///
+  /// In en, this message translates to:
+  /// **'The video has no sound'**
+  String get noSound;
+
+  /// No description provided for @addSound.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a sound file'**
+  String get addSound;
+
+  /// No description provided for @addSubtitles.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a subtitle file'**
+  String get addSubtitles;
+
+  /// No description provided for @volume.
+  ///
+  /// In en, this message translates to:
+  /// **'Volume'**
+  String get volume;
+
+  /// No description provided for @mute.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute'**
+  String get mute;
+
+  /// No description provided for @muted.
+  ///
+  /// In en, this message translates to:
+  /// **'Muted'**
+  String get muted;
+
+  /// No description provided for @soundOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound on'**
+  String get soundOn;
+
+  /// No description provided for @boost.
+  ///
+  /// In en, this message translates to:
+  /// **'Volume beyond 100%'**
+  String get boost;
+
+  /// No description provided for @soundDelay.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound delay'**
+  String get soundDelay;
+
+  /// No description provided for @subtitleDelay.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtitle delay'**
+  String get subtitleDelay;
+
+  /// No description provided for @secondsText.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s'**
+  String secondsText(String seconds);
+
+  /// No description provided for @size.
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get size;
+
+  /// No description provided for @height.
+  ///
+  /// In en, this message translates to:
+  /// **'Height'**
+  String get height;
+
+  /// No description provided for @speed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed'**
+  String get speed;
+
+  /// No description provided for @oneFrame.
+  ///
+  /// In en, this message translates to:
+  /// **'One frame'**
+  String get oneFrame;
+
+  /// No description provided for @repeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat'**
+  String get repeat;
+
+  /// No description provided for @repeatVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat the video'**
+  String get repeatVideo;
+
+  /// No description provided for @repeatSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat a section: start, end, off'**
+  String get repeatSection;
+
+  /// No description provided for @sectionFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From here'**
+  String get sectionFrom;
+
+  /// No description provided for @sectionTo.
+  ///
+  /// In en, this message translates to:
+  /// **'To here'**
+  String get sectionTo;
+
+  /// No description provided for @sectionOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Section off'**
+  String get sectionOff;
+
+  /// No description provided for @aspect.
+  ///
+  /// In en, this message translates to:
+  /// **'Aspect ratio'**
+  String get aspect;
+
+  /// No description provided for @cropBars.
+  ///
+  /// In en, this message translates to:
+  /// **'Cut off black bars, picture in'**
+  String get cropBars;
+
+  /// No description provided for @fillWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill the window'**
+  String get fillWindow;
+
+  /// No description provided for @rotation.
+  ///
+  /// In en, this message translates to:
+  /// **'Rotation'**
+  String get rotation;
+
+  /// No description provided for @screenshot.
+  ///
+  /// In en, this message translates to:
+  /// **'Screenshot'**
+  String get screenshot;
+
+  /// No description provided for @screenshotFilm.
+  ///
+  /// In en, this message translates to:
+  /// **'Screenshot without subtitles'**
+  String get screenshotFilm;
+
+  /// No description provided for @withSubtitles.
+  ///
+  /// In en, this message translates to:
+  /// **'With subtitles'**
+  String get withSubtitles;
+
+  /// No description provided for @filmOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Without'**
+  String get filmOnly;
+
+  /// No description provided for @savedAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved in Pictures: {name}'**
+  String savedAs(String name);
+
+  /// No description provided for @notSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'The screenshot could not be saved'**
+  String get notSaved;
+
+  /// No description provided for @inFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'In this folder'**
+  String get inFolder;
+
+  /// No description provided for @recentlyOpened.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently opened'**
+  String get recentlyOpened;
+
+  /// No description provided for @previousVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous video'**
+  String get previousVideo;
+
+  /// No description provided for @nextVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Next video'**
+  String get nextVideo;
+
+  /// No description provided for @previousNextVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous, next video'**
+  String get previousNextVideo;
+
+  /// No description provided for @playPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Play, pause'**
+  String get playPause;
+
+  /// No description provided for @jumpBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Jump {seconds} s'**
+  String jumpBy(int seconds);
+
+  /// No description provided for @speedTwofold.
+  ///
+  /// In en, this message translates to:
+  /// **'Half, double speed'**
+  String get speedTwofold;
+
+  /// No description provided for @speedNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal speed'**
+  String get speedNormal;
+
+  /// No description provided for @nextTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Next track'**
+  String get nextTrack;
+
+  /// No description provided for @fullScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get fullScreen;
+
+  /// No description provided for @leaveFullScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave full screen'**
+  String get leaveFullScreen;
+
+  /// No description provided for @smallWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Small window on top'**
+  String get smallWindow;
+
+  /// No description provided for @normalWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal window'**
+  String get normalWindow;
+
+  /// No description provided for @openCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a copied link'**
+  String get openCopied;
+
+  /// No description provided for @closeVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Close the video'**
+  String get closeVideo;
+
+  /// No description provided for @leave.
+  ///
+  /// In en, this message translates to:
+  /// **'Close the panel, leave full screen'**
+  String get leave;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

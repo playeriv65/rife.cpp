@@ -181,7 +181,7 @@ class _HomePageState extends State<HomePage> {
         children: [
           ListenableBuilder(
             listenable: widget.playback,
-            builder: (context, _) => _section == Section.player && widget.playback.status.fullScreen
+            builder: (context, _) => _section == Section.player && widget.playback.alone
                 ? const SizedBox.shrink()
                 : ColoredBox(
                     color: Theme.of(context).colorScheme.surfaceContainer, // the two may differ in width
@@ -195,7 +195,12 @@ class _HomePageState extends State<HomePage> {
           ),
           Expanded(
             child: switch ((_section, _catalog, _failure)) {
-              (Section.player, _, _) => PlayPage(playback: widget.playback, highlighted: _drag != null, onPick: _pick),
+              (Section.player, _, _) => PlayPage(
+                playback: widget.playback,
+                files: widget.files,
+                highlighted: _drag != null,
+                onPick: _pick,
+              ),
               (_, _, final failure?) => Center(child: Text(errorText(l10n, failure))),
               (Section.device, _, _) => DevicePage(devices: widget.devices),
               (Section.settings, _, _) => SettingsPage(

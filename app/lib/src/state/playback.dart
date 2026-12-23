@@ -3,13 +3,16 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../model/media.dart';
 import '../model/player_status.dart';
 import '../model/quality_limit.dart';
 import '../model/smoothing.dart';
 import '../ports/player.dart';
 import '../ports/app_window.dart';
+import 'controls.dart';
 import 'models.dart';
 import 'preferences.dart';
+import 'recent.dart';
 import 'speed_test.dart';
 
 /// The video that plays, and whether new frames are put into it. The player starts with the first video and starts again after
@@ -20,6 +23,12 @@ class Playback extends ChangeNotifier {
   final Preferences _preferences;
   final SpeedTest speedTest;
   final Models models;
+
+  /// What is on its picture.
+  late final Controls controls;
+
+  /// What was played before.
+  final Recent recent;
 
   /// A short film that comes with the program; null where it is missing.
   final String? demo;
@@ -38,6 +47,8 @@ class Playback extends ChangeNotifier {
   static const _longest = Duration(minutes: 5);
   QualityLimit _limit = QualityLimit();
 
+  int _played = 0;
+
   /// Seconds for which the plugin has not said how it does. A jump ends it and starts another one, which is no news.
   int _silent = 0;
   static const _longestSilence = 5;
@@ -54,7 +65,9 @@ class Playback extends ChangeNotifier {
   Drag _drag = Drag.none;
   late final StreamSubscription<Drag> _drags;
 
-  Playback(this.player, this.window, this._preferences, this.speedTest, this.models, {this.demo}) {
+  Playback(this.player, this.window, this._preferences, this.speedTest, this.models, {this.demo})
+    : recent = Recent(_preferences) {
+    controls = Controls(this);
     speedTest.addListener(_changed);
     models.addListener(_changed);
     _drags = window.drags.listen((drag) {
@@ -102,6 +115,29 @@ class Playback extends ChangeNotifier {
   List<RightHalf> get halves => _playsDemo ? RightHalf.values : const [RightHalf.film];
   bool get _playsDemo => demo != null && _status.address == demo;
 
+  /// The next one of [halves], and none after the last.
+  void compareNext() {
+    final all = [null, ...halves];
+    right = all[(all.indexOf(_right) + 1) % all.length];
+  }
+
+  /// Whether the window is a small one above all others.
+  bool get small => _small;
+  bool _small = false;
+  set small(bool on) {
+    if (on == _small) return;
+    _small = on;
+    if (on && _status.fullScreen) player.command(['set_property', 'fullscreen', false]);
+    window.setSmall(on ? (_status.width > 0 ? _status.width / _status.height : 16 / 9) : null);
+    notifyListeners();
+  }
+
+  /// Whether nothing but the picture shall be in the window.
+  bool get alone => _status.address != null && (_status.fullScreen || _small);
+
+  /// Whether the volume may go beyond 100%.
+  set boost(bool on) => _preferences['boost'] = on;
+
   /// The quality that the user chose; null: the recommended one.
   Quality? get chosen => Quality.of(_preferences['quality']);
   set chosen(Quality? quality) {
@@ -139,8 +175,12 @@ class Playback extends ChangeNotifier {
     return _status.seen < 0.95 * _status.fps ? Motion.slow : Motion.smooth;
   }
 
-  /// Plays a file or a link.
-  Future<void> open(String address, {Duration start = Duration.zero, RightHalf? right}) async {
+  static const _subtitles = ['.srt', '.ass', '.ssa', '.vtt', '.sub', '.sup', '.idx'];
+
+  /// Plays a file or a link, on from where it was left; subtitles are added to the video that plays.
+  Future<void> open(String address, {Duration? start, RightHalf? right}) async {
+    if (_status.address != null && _subtitles.any(address.toLowerCase().endsWith)) return addSubtitles(address);
+    await _remember();
     _error = null;
     _right = right;
     _asked = address;
@@ -155,19 +195,63 @@ class Playback extends ChangeNotifier {
     }
   }
 
+  Future<void> addSubtitles(String file) => player.command(['sub-add', file, 'select']);
+  Future<void> addSound(String file) => player.command(['audio-add', file, 'select']);
+
   /// Plays the video on that the player crashed with.
   Future<void> resume() => open(_status.address!, start: _status.position, right: _right);
 
   /// Shows what new frames do.
-  Future<void> openDemo() => open(demo!, right: RightHalf.film);
+  Future<void> openDemo() => open(demo!, start: Duration.zero, right: RightHalf.film);
+
+  /// Plays the file [by] places further in the list; nothing at its ends.
+  Future<void> step(int by) async {
+    final entries = _status.media.entries;
+    final next = entries.indexWhere((entry) => entry.current) + by;
+    if (next >= 0 && next < entries.length) await playEntry(next);
+  }
+
+  Future<void> playEntry(int index) async {
+    await _remember();
+    await player.command(['playlist-play-index', index]);
+    await player.command(['set_property', 'pause', false]);
+  }
+
+  void forget(String address) {
+    recent.remove(address);
+    notifyListeners();
+  }
+
+  /// Closes the video and goes back to the first page.
+  Future<void> close() async {
+    await _remember();
+    small = false;
+    _asked = null;
+    await player.command(['set_property', 'fullscreen', false]);
+    await player.command(['stop']);
+  }
+
+  /// Lets mpv note where the video is, and which sound and subtitles it has, unless it has just begun or is over.
+  Future<void> _remember() async {
+    final PlayerStatus(:address, :title, :duration, :ended, media: Media(:volume)) = _status;
+    if (address != null && volume != _preferences['volume']) _preferences['volume'] = volume;
+    if (address == null || address == demo || _error != null || duration <= Duration.zero) return;
+    final at = player.position.value;
+    final left = duration - at;
+    final within =
+        !ended && at > const Duration(seconds: 10) && left > const Duration(seconds: 10) && left > duration * 0.03;
+    recent.add(address, title: title, position: within ? at : Duration.zero, duration: duration);
+    await player.command([within ? 'write-watch-later-config' : 'delete-watch-later-config']);
+  }
 
   /// For the time in which something else takes the place of the picture.
   Future<void> pause() async {
-    if (_status.playing) await player.pause();
+    if (_status.playing) await player.command(['set_property', 'pause', true]);
   }
 
   Future<void> quit() async {
     _endTest();
+    await _remember();
     await player.quit();
     await _ended;
   }
@@ -214,14 +298,18 @@ class Playback extends ChangeNotifier {
         _started = _told = _toldLimit = _toldRight = null;
         _patience?.cancel();
         if (_status.fullScreen) window.setFullScreen(false);
+        small = false;
         ended.complete();
       },
     );
+    if (_preferences['boost'] == true) await player.command(['set_property', 'volume-max', 150]);
+    if (_preferences['volume'] case final num volume) await player.command(['set_property', 'volume', volume]);
   }
 
   /// A second of the video was played.
   void _second() {
     final PlayerStatus(:smoothing, :shown, :late) = _status;
+    if (++_played % 30 == 0) _remember(); // a crash or the end of the system asks for nothing
     if (smoothing == null) return;
     times.add(smoothing.meanMs);
     if (times.length > 60) times.removeAt(0);
@@ -313,6 +401,7 @@ class Playback extends ChangeNotifier {
     _drags.cancel();
     speedTest.removeListener(_changed);
     models.removeListener(_changed);
+    controls.dispose();
     super.dispose();
   }
 }

@@ -562,4 +562,241 @@ class L10nZh extends L10n {
 
   @override
   String get useAbsent => '没有';
+
+  @override
+  String get off => '关';
+
+  @override
+  String get on => '开';
+
+  @override
+  String get onOff => '开关';
+
+  @override
+  String get reset => '还原';
+
+  @override
+  String less(String name) {
+    return '减小$name';
+  }
+
+  @override
+  String more(String name) {
+    return '增大$name';
+  }
+
+  @override
+  String get position => '播放位置';
+
+  @override
+  String get newFrames => '新画面';
+
+  @override
+  String perSecond(String count) {
+    return '每秒 $count 个';
+  }
+
+  @override
+  String get framesPerSecond => '帧/秒';
+
+  @override
+  String ofMilliseconds(String ms, String allowed) {
+    return '$ms / $allowed 毫秒';
+  }
+
+  @override
+  String get droppedFrames => '累计丢帧';
+
+  @override
+  String get video => '视频';
+
+  @override
+  String get decoder => '解码';
+
+  @override
+  String get cpuKindShort => '处理器';
+
+  @override
+  String get subtitles => '字幕';
+
+  @override
+  String get playback => '播放';
+
+  @override
+  String get chapters => '章节';
+
+  @override
+  String chapter(int number) {
+    return '第 $number 章';
+  }
+
+  @override
+  String get picture => '画面';
+
+  @override
+  String get videos => '视频列表';
+
+  @override
+  String get keys => '快捷键';
+
+  @override
+  String get moreControls => '更多';
+
+  @override
+  String get performance => '性能';
+
+  @override
+  String track(int number) {
+    return '音轨或字幕 $number';
+  }
+
+  @override
+  String get noSound => '视频没有声音';
+
+  @override
+  String get addSound => '添加音频文件';
+
+  @override
+  String get addSubtitles => '添加字幕文件';
+
+  @override
+  String get volume => '音量';
+
+  @override
+  String get mute => '静音';
+
+  @override
+  String get muted => '静音';
+
+  @override
+  String get soundOn => '打开声音';
+
+  @override
+  String get boost => '音量可超过 100%';
+
+  @override
+  String get soundDelay => '声音延迟';
+
+  @override
+  String get subtitleDelay => '字幕延迟';
+
+  @override
+  String secondsText(String seconds) {
+    return '$seconds 秒';
+  }
+
+  @override
+  String get size => '大小';
+
+  @override
+  String get height => '高度';
+
+  @override
+  String get speed => '速度';
+
+  @override
+  String get oneFrame => '逐帧';
+
+  @override
+  String get repeat => '循环';
+
+  @override
+  String get repeatVideo => '循环播放';
+
+  @override
+  String get repeatSection => '循环一段：起点、终点、关';
+
+  @override
+  String get sectionFrom => '从这里';
+
+  @override
+  String get sectionTo => '到这里';
+
+  @override
+  String get sectionOff => '取消这一段';
+
+  @override
+  String get aspect => '宽高比';
+
+  @override
+  String get cropBars => '切掉黑边，画面比例';
+
+  @override
+  String get fillWindow => '铺满窗口';
+
+  @override
+  String get rotation => '旋转';
+
+  @override
+  String get screenshot => '截图';
+
+  @override
+  String get screenshotFilm => '截图，不带字幕';
+
+  @override
+  String get withSubtitles => '带字幕';
+
+  @override
+  String get filmOnly => '不带字幕';
+
+  @override
+  String savedAs(String name) {
+    return '已存到“图片”：$name';
+  }
+
+  @override
+  String get notSaved => '截图保存失败';
+
+  @override
+  String get inFolder => '这个文件夹里';
+
+  @override
+  String get recentlyOpened => '最近打开';
+
+  @override
+  String get previousVideo => '上一个视频';
+
+  @override
+  String get nextVideo => '下一个视频';
+
+  @override
+  String get previousNextVideo => '上一个、下一个视频';
+
+  @override
+  String get playPause => '播放、暂停';
+
+  @override
+  String jumpBy(int seconds) {
+    return '跳 $seconds 秒';
+  }
+
+  @override
+  String get speedTwofold => '速度减半、加倍';
+
+  @override
+  String get speedNormal => '恢复原速';
+
+  @override
+  String get nextTrack => '下一条';
+
+  @override
+  String get fullScreen => '全屏';
+
+  @override
+  String get leaveFullScreen => '退出全屏';
+
+  @override
+  String get smallWindow => '小窗置顶';
+
+  @override
+  String get normalWindow => '恢复窗口';
+
+  @override
+  String get openCopied => '打开复制的链接';
+
+  @override
+  String get closeVideo => '关闭视频';
+
+  @override
+  String get leave => '关闭面板、退出全屏';
 }

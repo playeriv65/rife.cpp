@@ -26,6 +26,32 @@ GdkWindow* create(GtkWidget* view) {
   return area;
 }
 
+// A small window without a frame in the corner of the screen, above all others,
+// and back.
+void set_small(GtkWindow* window, gboolean on, double ratio) {
+  static gint x, y, width, height;
+  if (on) {
+    gtk_window_unmaximize(window);
+    gtk_window_get_position(window, &x, &y);
+    gtk_window_get_size(window, &width, &height);
+    GdkRectangle area;
+    GdkWindow* own = gtk_widget_get_window(GTK_WIDGET(window));
+    gdk_monitor_get_workarea(
+        gdk_display_get_monitor_at_window(gdk_window_get_display(own), own),
+        &area);
+    const gint wide = MAX(400, area.width / 4), high = (gint)(wide / ratio);
+    gtk_window_set_decorated(window, FALSE);
+    gtk_window_resize(window, wide, high);
+    gtk_window_move(window, area.x + area.width - wide - 24,
+                    area.y + area.height - high - 24);
+  } else {
+    gtk_window_set_decorated(window, TRUE);
+    gtk_window_resize(window, width, height);
+    gtk_window_move(window, x, y);
+  }
+  gtk_window_set_keep_above(window, on);
+}
+
 FlMethodResponse* respond(FlView* view, GdkWindow*& area, FlMethodCall* call) {
   GtkWidget* widget = GTK_WIDGET(view);
   GtkWindow* window = GTK_WINDOW(gtk_widget_get_toplevel(widget));
@@ -59,6 +85,15 @@ FlMethodResponse* respond(FlView* view, GdkWindow*& area, FlMethodCall* call) {
     } else {
       gtk_window_unfullscreen(window);
     }
+  } else if (!strcmp(method, "setSmall")) {
+    const gboolean on = fl_value_get_type(arguments) == FL_VALUE_TYPE_FLOAT;
+    set_small(window, on, on ? fl_value_get_float(arguments) : 0);
+  } else if (!strcmp(method, "drag")) {
+    GdkDevice* mouse = gdk_seat_get_pointer(
+        gdk_display_get_default_seat(gtk_widget_get_display(widget)));
+    gint x, y;
+    gdk_device_get_position(mouse, nullptr, &x, &y);
+    gtk_window_begin_move_drag(window, 1, x, y, GDK_CURRENT_TIME);
   } else if (!strcmp(method, "setTitle")) {
     GtkWidget* bar = gtk_window_get_titlebar(window);
     const gchar* title = fl_value_get_string(arguments);

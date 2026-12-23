@@ -1,4 +1,5 @@
 import 'package:fake_async/fake_async.dart';
+import 'package:rife_panel/src/model/media.dart';
 import 'package:rife_panel/src/model/player_status.dart';
 import 'package:rife_panel/src/model/smoothing.dart';
 import 'package:rife_panel/src/ports/player.dart';
@@ -20,6 +21,7 @@ class PlaybackBench {
   int _videos = 0;
   int _second = 0;
   var _status = const PlayerStatus();
+  var _media = const Media();
 
   PlaybackBench(this.time) {
     late Preferences preferences;
@@ -52,6 +54,8 @@ class PlaybackBench {
       shown: shown,
       paused: paused,
       ended: ended,
+      duration: const Duration(minutes: 10),
+      media: _media,
     );
     player.status!.add(_status);
   }
@@ -65,6 +69,14 @@ class PlaybackBench {
     paused: paused,
     ended: ended,
   );
+
+  /// The video plays, and the player says this about it.
+  void plays(Media media) {
+    _media = media;
+    _second++;
+    _report();
+    time.flushMicrotasks();
+  }
 
   /// What can come from outside, by name.
   ///

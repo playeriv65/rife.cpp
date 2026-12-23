@@ -1,0 +1,562 @@
+import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+
+import '../../../l10n/generated/app_localizations.dart';
+import '../../model/act.dart';
+import '../../model/media.dart';
+import '../../model/player_status.dart';
+import '../../model/smoothing.dart';
+import '../../ports/files.dart';
+import '../../state/controls.dart';
+import '../../state/playback.dart';
+import '../../state/speed_test.dart';
+import '../labels.dart';
+import 'key_names.dart';
+import 'parts.dart';
+import 'seek_bar.dart';
+
+/// Chooses a file and does something with it.
+typedef Pick = Future<void> Function(void Function(String file) use, {FileKind kind});
+
+String panelLabel(L10n l10n, Panel panel) => switch (panel) {
+  Panel.smooth => l10n.smooth,
+  Panel.sound => l10n.sound,
+  Panel.subtitles => l10n.subtitles,
+  Panel.speed => l10n.playback,
+  Panel.chapters => l10n.chapters,
+  Panel.picture => l10n.picture,
+  Panel.files => l10n.videos,
+  Panel.keys => l10n.keys,
+  Panel.more => l10n.moreControls,
+};
+
+/// The open panel: everything about one subject at once, beside the film that goes on.
+class PanelCard extends StatelessWidget {
+  final Controls controls;
+  final Pick pick;
+
+  /// What [Panel.more] holds: the panels whose buttons have no room.
+  final List<Panel> folded;
+  static const width = 320.0;
+  const PanelCard({super.key, required this.controls, required this.pick, required this.folded});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
+    final panel = controls.panel!;
+    return Container(
+      width: width,
+      decoration: BoxDecoration(
+        color: Look.card,
+        borderRadius: BorderRadius.circular(Look.radius),
+        border: Border.all(color: Look.edge),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        type: MaterialType.transparency,
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(color: Look.text, fontSize: 13.5),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 8, 8, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        panelLabel(l10n, panel),
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    PictureButton(icon: Icons.close, name: l10n.close, onTap: () => controls.toggle(null)),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: ListView(
+                  key: ValueKey(panel),
+                  shrinkWrap: true,
+                  primary: false,
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+                  children: panel == Panel.more
+                      ? [
+                          for (final (i, one) in folded.indexed) ...[
+                            if (i > 0) const Divider(height: 29, color: Look.edge),
+                            Text(
+                              panelLabel(l10n, one),
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                            ),
+                            ..._content(context, l10n, one),
+                          ],
+                        ]
+                      : _content(context, l10n, panel),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Playback get _playback => controls.playback;
+  Media get _media => controls.media;
+
+  List<Widget> _content(BuildContext context, L10n l10n, Panel panel) => switch (panel) {
+    Panel.smooth => _smooth(l10n),
+    Panel.sound => _sound(l10n),
+    Panel.subtitles => _subtitles(l10n),
+    Panel.speed => _speed(l10n),
+    Panel.chapters => _chapters(l10n),
+    Panel.picture => _picture(l10n),
+    Panel.files => _files(l10n),
+    Panel.keys => _keys(l10n),
+    Panel.more => const [],
+  };
+
+  List<Widget> _smooth(L10n l10n) {
+    final Playback(:status, :speeds, :speedTest, :chosen, :recommended, :right, :halves) = _playback;
+    final smoothing = status.smoothing;
+    // A size of video with fewer speeds than names has the best ones
+    final offered = Quality.values.where((quality) => speeds?.containsKey(quality) ?? true);
+    final lowered = smoothing != null && smoothing.quality.index < _playback.quality.index;
+    final busy = (smoothing?.meanMs ?? 0) / 1000 * status.newFps; // share of the time of the GPU
+    return [
+      Toggle(l10n.smooth, on: _playback.smooth, onChanged: (_) => controls.act(Act.smooth)),
+      Text(
+        _playback.motion == Motion.smooth && (right?.prepared ?? false)
+            ? l10n.computedBefore
+            : motionText(l10n, _playback),
+        style: TextStyle(color: _playback.motion == Motion.failed ? const Color(0xFFFFB4AB) : Look.soft),
+      ),
+      if (_playback.motion == Motion.failed)
+        if (_playback.notSmooth?.message case final why? when why.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(why, maxLines: 6, style: const TextStyle(fontSize: 12, color: Look.soft)),
+          ),
+      if (status.suits(120)) ...[
+        Heading(l10n.frameRate),
+        Pills(choices: const {60: '60', 120: '120'}, selected: _playback.fps, onChosen: (fps) => _playback.fps = fps),
+      ],
+      Heading(l10n.quality),
+      Choice(
+        label: l10n.automatic,
+        note: qualityLabel(l10n, smoothing?.quality ?? _playback.quality),
+        selected: chosen == null,
+        onTap: () => _playback.chosen = null,
+      ),
+      for (final quality in offered)
+        Choice(
+          label: qualityLabel(l10n, quality),
+          tag: quality == recommended ? l10n.recommended : null,
+          note: switch (speeds?[quality]) {
+            null => null,
+            final speed when SpeedTest.keepsUp(speed, fps: _playback.fps) => l10n.milliseconds(
+              speed.gpuMs.toStringAsFixed(1),
+            ),
+            _ => l10n.tooSlow,
+          },
+          selected: chosen == quality,
+          onTap: () => _playback.chosen = quality,
+        ),
+      for (final note in [
+        if (lowered) l10n.loweredTo(qualityLabel(l10n, smoothing.quality)),
+        if (busy > 0.5) l10n.heavy((100 * busy).round().clamp(0, 100)),
+        if (speedTest.gpu case final gpu? when speeds != null)
+          speedTest.busy ? l10n.measuredBusy(gpu) : l10n.measuredOn(gpu),
+      ])
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(note, style: const TextStyle(color: Look.soft, fontSize: 12.5)),
+        ),
+      Heading(l10n.halves),
+      Pills(
+        choices: {
+          null: l10n.off,
+          for (final half in halves) half: half == RightHalf.film ? l10n.filmAsItIs : half.name.toUpperCase(),
+        },
+        selected: right,
+        onChosen: (half) => _playback.right = half,
+      ),
+      const SizedBox(height: 8),
+      Toggle(l10n.performance, on: controls.performance, onChanged: (_) => controls.togglePerformance()),
+    ];
+  }
+
+  String _trackText(L10n l10n, Track track, int number) {
+    final names = [?track.title, ?languageName(track.language)];
+    return names.isEmpty ? l10n.track(number) : names.join('  ·  ');
+  }
+
+  List<Widget> _sound(L10n l10n) => [
+    for (final (i, track) in _media.sound.indexed)
+      Choice(
+        label: _trackText(l10n, track, i + 1),
+        note: track.codec?.toUpperCase(),
+        selected: track.selected,
+        onTap: () => controls.set(Setting.soundTrack, track.id),
+      ),
+    if (_media.sound.isEmpty) Text(l10n.noSound, style: const TextStyle(color: Look.soft)),
+    const SizedBox(height: 8),
+    Align(
+      alignment: Alignment.centerLeft,
+      child: PanelButton(
+        icon: Icons.add,
+        label: l10n.addSound,
+        onTap: () => pick(_playback.addSound, kind: FileKind.sound),
+      ),
+    ),
+    Amount(
+      label: l10n.volume,
+      text: (value) => '${value.round()}%',
+      value: _media.volume,
+      min: 0,
+      max: _media.loudest,
+      step: 5,
+      normal: 100,
+      onChanged: (value) => controls.set(Setting.volume, value),
+    ),
+    Toggle(l10n.muted, on: _media.muted, onChanged: (on) => controls.set(Setting.muted, on)),
+    Toggle(l10n.boost, on: controls.boosts, onChanged: (on) => controls.boosts = on),
+    Amount(
+      label: l10n.soundDelay,
+      text: (value) => l10n.secondsText(_signed(value)),
+      value: _media.soundDelay,
+      min: -5,
+      max: 5,
+      step: 0.05,
+      normal: 0,
+      onChanged: (value) => controls.set(Setting.soundDelay, value),
+    ),
+  ];
+
+  static String _signed(double value) =>
+      value.abs() < 0.005 ? '0' : '${value > 0 ? '+' : '−'}${shortNumber(value.abs())}';
+
+  List<Widget> _subtitles(L10n l10n) => [
+    Choice(
+      label: l10n.off,
+      selected: !_media.subtitles.any((track) => track.selected),
+      onTap: () => controls.set(Setting.subtitles, 'no'),
+    ),
+    for (final (i, track) in _media.subtitles.indexed)
+      Choice(
+        label: _trackText(l10n, track, i + 1),
+        selected: track.selected,
+        onTap: () {
+          controls
+            ..set(Setting.subtitlesShown, true)
+            ..set(Setting.subtitles, track.id);
+        },
+      ),
+    const SizedBox(height: 8),
+    Align(
+      alignment: Alignment.centerLeft,
+      child: PanelButton(
+        icon: Icons.add,
+        label: l10n.addSubtitles,
+        onTap: () => pick(_playback.addSubtitles, kind: FileKind.subtitles),
+      ),
+    ),
+    Amount(
+      label: l10n.subtitleDelay,
+      text: (value) => l10n.secondsText(_signed(value)),
+      value: _media.subtitleDelay,
+      min: -10,
+      max: 10,
+      step: 0.1,
+      normal: 0,
+      onChanged: (value) => controls.set(Setting.subtitleDelay, value),
+    ),
+    Amount(
+      label: l10n.size,
+      text: (value) => '${(100 * value).round()}%',
+      value: _media.subtitleSize,
+      min: 0.5,
+      max: 2.5,
+      step: 0.05,
+      normal: 1,
+      onChanged: (value) => controls.set(Setting.subtitleSize, value),
+    ),
+    Amount(
+      label: l10n.height,
+      text: (value) => '${(100 - value).round()}%',
+      value: controls.subtitlePlace,
+      min: 0,
+      max: 100,
+      step: 1,
+      normal: 100,
+      onChanged: (value) => controls.set(Setting.subtitlePlace, value),
+    ),
+  ];
+
+  static const _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+
+  List<Widget> _speed(L10n l10n) => [
+    Amount(
+      label: l10n.speed,
+      text: (value) => l10n.times(shortNumber(value)),
+      value: _media.speed,
+      min: 0.25,
+      max: 4,
+      step: 0.05,
+      normal: 1,
+      onChanged: (value) => controls.set(Setting.speed, value),
+    ),
+    const SizedBox(height: 4),
+    Pills(
+      choices: {for (final speed in _speeds) speed: shortNumber(speed)},
+      selected: _speeds.where((speed) => (speed - _media.speed).abs() < 0.001).firstOrNull,
+      onChosen: (speed) => controls.set(Setting.speed, speed),
+    ),
+    Heading(l10n.oneFrame),
+    Row(
+      spacing: 6,
+      children: [
+        for (final (act, icon, name) in [
+          (Act.frameBack, Icons.keyboard_arrow_left, l10n.previousFrame),
+          (Act.frameForward, Icons.keyboard_arrow_right, l10n.nextFrame),
+        ])
+          Expanded(
+            child: PanelButton(icon: icon, label: name, onTap: () => controls.act(act)),
+          ),
+      ],
+    ),
+    Heading(l10n.repeat),
+    Toggle(l10n.repeatVideo, on: _media.repeats, onChanged: (_) => controls.act(Act.repeat)),
+    const SizedBox(height: 4),
+    Row(
+      spacing: 6,
+      children: [
+        for (final (setting, name, time) in [
+          (Setting.sectionStart, l10n.sectionFrom, _media.sectionStart),
+          (Setting.sectionEnd, l10n.sectionTo, _media.sectionEnd),
+        ])
+          Expanded(
+            child: PanelButton(
+              icon: Icons.flag_outlined,
+              label: time == null ? name : timeText(time),
+              onTap: () => controls.set(setting, _playback.player.position.value.inMilliseconds / 1000),
+            ),
+          ),
+        if (_media.sectionStart != null || _media.sectionEnd != null)
+          PictureButton(
+            icon: Icons.close,
+            name: l10n.sectionOff,
+            onTap: () => controls
+              ..set(Setting.sectionStart, 'no')
+              ..set(Setting.sectionEnd, 'no'),
+          ),
+      ],
+    ),
+  ];
+
+  List<Widget> _chapters(L10n l10n) => [
+    ListenableBuilder(
+      listenable: _playback.player.position,
+      builder: (context, _) {
+        final now = chapterAt(_media.chapters, _playback.player.position.value);
+        return Column(
+          children: [
+            for (final (i, chapter) in _media.chapters.indexed)
+              Choice(
+                label: chapter.title.isEmpty ? l10n.chapter(i + 1) : chapter.title,
+                note: timeText(chapter.start),
+                selected: chapter == now,
+                onTap: () => controls.jump(chapter.start),
+              ),
+          ],
+        );
+      },
+    ),
+  ];
+
+  static const _crops = {'16:9': 16 / 9, '1.85': 1.85, '2.35': 2.35, '4:3': 4 / 3};
+
+  List<Widget> _picture(L10n l10n) {
+    final PlayerStatus(:width, :height) = _playback.status;
+    return [
+      Heading(l10n.aspect),
+      Pills(
+        choices: {null: l10n.original, for (final name in Media.aspects.keys) name: name},
+        selected: _media.aspect,
+        onChosen: (name) => controls.set(Setting.aspect, name ?? 'no'),
+      ),
+      if (width > 0) ...[
+        Heading(l10n.cropBars),
+        Pills(
+          choices: {
+            '': l10n.off,
+            for (final MapEntry(key: name, value: ratio) in _crops.entries) cropTo(ratio, width, height): name,
+          },
+          selected: _media.crop,
+          onChosen: (crop) => controls.set(Setting.crop, crop),
+        ),
+      ],
+      const SizedBox(height: 6),
+      Toggle(l10n.fillWindow, on: _media.fills, onChanged: (on) => controls.set(Setting.fill, on ? 1 : 0)),
+      Heading(l10n.rotation),
+      Pills(
+        choices: const {0: '0°', 90: '90°', 180: '180°', 270: '270°'},
+        selected: _media.rotation,
+        onChosen: (angle) => controls.set(Setting.rotation, angle),
+      ),
+      Heading(l10n.screenshot),
+      Row(
+        spacing: 6,
+        children: [
+          for (final (act, name) in [(Act.screenshot, l10n.withSubtitles), (Act.screenshotFilm, l10n.filmOnly)])
+            Expanded(
+              child: PanelButton(icon: Icons.photo_camera_outlined, label: name, onTap: () => controls.act(act)),
+            ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _files(L10n l10n) => [
+    const SizedBox(height: 6),
+    PanelButton(icon: Icons.folder_open, label: l10n.openFile, onTap: () => pick(_playback.open)),
+    const SizedBox(height: 8),
+    PanelLink(onOpen: _playback.open),
+    if (_media.entries.length > 1) ...[
+      Heading(
+        l10n.inFolder,
+        end: Row(
+          children: [
+            for (final (act, icon, name) in [
+              (Act.previousFile, Icons.skip_previous, l10n.previousVideo),
+              (Act.nextFile, Icons.skip_next, l10n.nextVideo),
+            ])
+              PictureButton(icon: icon, name: name, keys: act.keys.first, onTap: () => controls.act(act)),
+          ],
+        ),
+      ),
+      for (final (i, entry) in _media.entries.indexed)
+        Choice(label: p.windows.basename(entry.address), selected: entry.current, onTap: () => _playback.playEntry(i)),
+    ],
+    if (_playback.recent.all.where((seen) => seen.address != _playback.status.address).toList() case final all
+        when all.isNotEmpty) ...[
+      Heading(l10n.recentlyOpened),
+      for (final seen in all.take(10))
+        Choice(
+          label: seen.title,
+          note: seen.position > Duration.zero ? timeText(seen.position) : null,
+          selected: false,
+          onTap: () => _playback.open(seen.address),
+        ),
+    ],
+  ];
+
+  List<Widget> _keys(L10n l10n) => [
+    for (final (name, acts) in keyGroups(l10n)) ...[
+      Heading(name),
+      for (final (label, keys) in acts)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3.5),
+          child: Row(
+            spacing: 12,
+            children: [
+              Expanded(child: Text(label)),
+              Text(keys.map((act) => keyText(act.keys.first)).join('   '), style: const TextStyle(color: Look.soft)),
+            ],
+          ),
+        ),
+    ],
+  ];
+}
+
+/// The keys by subject, two that belong together in one line.
+List<(String, List<(String, List<Act>)>)> keyGroups(L10n l10n) => [
+  (
+    l10n.playback,
+    [
+      (l10n.playPause, [Act.playPause]),
+      (l10n.jumpBy(5), [Act.back, Act.forward]),
+      (l10n.jumpBy(1), [Act.backLittle, Act.forwardLittle]),
+      (l10n.jumpBy(60), [Act.backFar, Act.forwardFar]),
+      (l10n.oneFrame, [Act.frameBack, Act.frameForward]),
+      (l10n.chapters, [Act.previousChapter, Act.nextChapter]),
+      (l10n.previousNextVideo, [Act.previousFile, Act.nextFile]),
+      (l10n.speed, [Act.slower, Act.faster]),
+      (l10n.speedTwofold, [Act.halfSpeed, Act.doubleSpeed]),
+      (l10n.speedNormal, [Act.normalSpeed]),
+      (l10n.repeatVideo, [Act.repeat]),
+      (l10n.repeatSection, [Act.section]),
+    ],
+  ),
+  (
+    l10n.smooth,
+    [
+      (l10n.onOff, [Act.smooth]),
+      (l10n.halves, [Act.compare]),
+      (l10n.performance, [Act.performance]),
+    ],
+  ),
+  (
+    l10n.sound,
+    [
+      (l10n.volume, [Act.quieter, Act.louder]),
+      (l10n.muted, [Act.mute]),
+      (l10n.nextTrack, [Act.soundTrack]),
+      (l10n.soundDelay, [Act.soundEarlier, Act.soundLater]),
+    ],
+  ),
+  (
+    l10n.subtitles,
+    [
+      (l10n.nextTrack, [Act.subtitles]),
+      (l10n.onOff, [Act.subtitlesShown]),
+      (l10n.subtitleDelay, [Act.subtitlesEarlier, Act.subtitlesLater]),
+      (l10n.size, [Act.subtitlesSmaller, Act.subtitlesLarger]),
+      (l10n.height, [Act.subtitlesHigher, Act.subtitlesLower]),
+    ],
+  ),
+  (
+    l10n.picture,
+    [
+      (l10n.fullScreen, [Act.fullScreen]),
+      (l10n.smallWindow, [Act.smallWindow]),
+      (l10n.aspect, [Act.aspect]),
+      (l10n.fillWindow, [Act.fill]),
+      (l10n.screenshot, [Act.screenshot]),
+      (l10n.screenshotFilm, [Act.screenshotFilm]),
+    ],
+  ),
+  (
+    l10n.videos,
+    [
+      (l10n.openFile, [Act.open]),
+      (l10n.openCopied, [Act.paste]),
+      (l10n.closeVideo, [Act.close]),
+      (l10n.keys, [Act.showKeys]),
+      (l10n.leave, [Act.leave]),
+    ],
+  ),
+];
+
+/// Takes the link to a video.
+class PanelLink extends StatelessWidget {
+  final ValueChanged<String> onOpen;
+  const PanelLink({super.key, required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    style: const TextStyle(fontSize: 13.5),
+    decoration: InputDecoration(
+      isDense: true,
+      border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(8))),
+      enabledBorder: const OutlineInputBorder(
+        borderRadius: BorderRadius.all(Radius.circular(8)),
+        borderSide: BorderSide(color: Look.edge),
+      ),
+      prefixIcon: const Icon(Icons.link, size: 18),
+      hintText: L10n.of(context).linkHint,
+    ),
+    onSubmitted: (link) {
+      if (link.trim() case final address when address.isNotEmpty) onOpen(address);
+    },
+  );
+}

@@ -46,7 +46,9 @@ def point(at):
 
 def click(at, times=1):
     point(at)
-    hand.click(mouse.Button.left, times)
+    for _ in range(times):
+        hand.click(mouse.Button.left)
+        time.sleep(0.1)  # as fast as a hand
 
 
 def test_the_picture_follows_the_window(panel, shot):
@@ -96,12 +98,10 @@ def test_the_mouse_reaches_the_controls(panel, shot):
     picture = desktop.picture()
     middle = picture.at(0.5, 0.5)
     point(middle)
-    assert eventually(lambda: panel['mouse-pos']['hover'])
-    where = panel['mouse-pos']
-    assert abs(where['x'] - picture.width / 2) <= 1 and abs(where['y'] - picture.height / 2) <= 1
-    play = picture.x + 38 * desktop.scale(), picture.at(0, -32 * desktop.scale())[1]
-    point(play)
-    eventually(lambda: False, 1)
+    scale = desktop.scale()
+    play = picture.x + round(74 * scale), picture.at(0, -30 * scale)[1]
+    white = lambda: max(shot().convert('L').crop((play[0] - 8, play[1] - 8, play[0] + 8, play[1] + 8)).tobytes()) > 200
+    assert eventually(white), 'the controls do not reach the picture'
     shot('controls')
     click(play)
     assert eventually(lambda: panel['pause'])
@@ -111,19 +111,20 @@ def test_the_mouse_reaches_the_controls(panel, shot):
     assert eventually(lambda: panel['volume'] < volume)
 
 
-def test_a_click_on_the_bar_is_quick_and_a_slow_drag_exact(panel):
+def test_a_click_on_the_bar_is_quick_and_a_slow_drag_exact(panel, shot):
     """A click goes to the key frame before it, here one every two seconds"""
     keys.tap(keyboard.Key.tab)  # the places of the film's own frames
     picture, scale = desktop.picture(), desktop.scale()
     panel.command('set_property', 'pause', True)
 
     def on_bar(second):
-        edge = 14 * scale
-        return round(picture.x + edge + (picture.width - 2 * edge) * second / SECONDS), picture.at(0, -55 * scale)[1]
+        edge = 18 * scale
+        return round(picture.x + edge + (picture.width - 2 * edge) * second / SECONDS), picture.at(0, -64 * scale)[1]
 
     point(picture.at(0.5, 0.5))
     point(on_bar(11))
-    eventually(lambda: False, 1)  # the controls appear, and with them the places that can be clicked
+    eventually(lambda: False, 1)
+    shot('glance')
     hand.press(mouse.Button.left)
     try:
         assert eventually(lambda: abs(panel['time-pos'] - 10) < 0.05), panel['time-pos']
@@ -147,6 +148,31 @@ def test_keys_work_wherever_the_mouse_is(panel):
     assert eventually(lambda: panel['time-pos'] > 6)
     keys.tap('m')
     assert eventually(lambda: panel['mute'])
+
+
+def test_a_panel_stands_beside_the_film_that_goes_on(panel, shot):
+    desktop.resize(1100, 700)
+    assert eventually(panel.fills)
+    picture, scale = desktop.picture(), desktop.scale()
+    point(picture.at(0.5, 0.5))
+    keys.tap('?')
+    if scale == 1:  # the keys lie beside the film
+        assert eventually(lambda: panel['osd-dimensions']['mr'] > 300), panel['osd-dimensions']
+    before = panel['time-pos']
+    assert eventually(lambda: panel['time-pos'] > before)
+    shot('keys')
+    click(picture.at(0.2, 0.5))  # beside the panel: closes it and does not pause
+    assert eventually(lambda: panel['osd-dimensions']['mr'] < 300)
+    assert not panel['pause']
+
+
+def test_a_small_window(panel, shot):
+    window = desktop.inside()
+    keys.tap('T')
+    assert eventually(lambda: desktop.inside().width < window.width and panel.fills()), desktop.inside()
+    shot('small')
+    keys.tap(keyboard.Key.esc)
+    assert eventually(lambda: desktop.inside().size == window.size and panel.fills()), (window, desktop.inside())
 
 
 def test_full_screen(panel, shot):

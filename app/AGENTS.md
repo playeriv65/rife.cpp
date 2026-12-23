@@ -35,15 +35,21 @@ uv run icon/make.py                                                     # the ic
 
 ## The player
 
-The real mpv runs inside our window (`--wid`), with its own settings in `player/` and commands over its JSON IPC; its picture never passes through Flutter. ModernZ draws the controls on it. mpv holds the
-state: the panel shows what mpv reports and keeps none of its own, so keys, controls and our buttons cannot disagree.
+The real mpv runs inside our window (`--wid`), with its own settings in `player/` and commands over its JSON IPC; its picture never passes through Flutter. mpv holds the state: the controls show what mpv
+reports (`model/media.dart`) and keep none of their own, so that keys and buttons cannot disagree. What mpv can do is asked of it by its properties and commands.
 
-- `app_window.*` in linux/runner and windows/runner makes the native window for the picture. It lets all input through to Flutter, and `MpvInput` hands it on. On Windows there is no other way, as mpv
-  disables a window that it embeds; on Linux it would otherwise take the keys only while the mouse is over the picture.
+- **Widgets on the picture** (`ui/player/on_picture.dart`): mpv's window covers what Flutter draws. `OnPicture` gives the pixels of its child to mpv (`Player.lay`, the command `overlay-add`), which lays them over the film, also in
+  full screen and in HDR. Mouse, keys and focus reach the widgets where they are, as everywhere in Flutter. Whatever shall be seen there needs an `OnPicture` around it: a `Tooltip` or `PopupMenuButton` of
+  Flutter stays invisible. Every change sends the whole child again, so an animation that never ends costs all the time; there is none.
+- **The interface** follows mpvEx: every function that a person uses while watching has a button on the bars, and a button opens one panel with sliders, lists and switches beside the film, which goes on. No menus; nothing is more than two clicks
+  away or reachable by a key alone. A window without room folds buttons into one panel, "More" (`_foldedAt`), whose content is that of the others. `test/ui/play_test.dart` opens every panel in four sizes and both languages.
+- **Keys**: one table, `model/act.dart`, with mpv's names of keys and, where mpv has the function, its keys. The page of keys and the tooltips read it. Any other key goes to mpv.
+- The pictures at the seek bar come from a second mpv without a window (`desktop/mpv_glance.dart`), which ends by itself (`player/glance.lua`). Links have none.
+- Where a video goes on is mpv's `watch-later`; the list on the first page is `state/recent.dart`.
+- `app_window.*` in linux/runner and windows/runner makes the native window for the picture. It lets all input through to Flutter.
 - The comparison (key C, `Player.compare`): the filter puts the film as it is into the right half of its frames; the line and the names are drawings for mpv's `osd-overlay` (`desktop/halves.dart`), and there are
   none while no new frames are made. The demo is `demo/tears-of-steel.mp4` beside the program; without it there is no button. The right halves by DIS and MEMC (`demo/methods`) are videos with 60 frames
   per second that a second filter of mpv lays over the picture: on a CPU these methods take 0.5 to 0.8 s per new frame at 1080p.
-- Nothing of Flutter can be drawn over the picture: no menu, tooltip or dialog there. Hide the area first (`AppWindow.place(null)`).
 - Linux needs X11 (or XWayland) and mpv 0.40 or newer with Lua; an mpv without X11, like that of conda-forge, opens no window.
 - New frames (`desktop/new_frames.dart`): our mpv (`players/mpv`) has the filter `rife`, which takes commands and says how it does as metadata. An mpv of the system on Linux uses the filter `vapoursynth`
   with the script of mpv-lazy (`players/mpv-lazy`) and two files. Without VapourSynth, plugin or GPU the video plays as it is and the panel says why; mpv tells that only in its log (`user_filter_wrapper`, `vf`).

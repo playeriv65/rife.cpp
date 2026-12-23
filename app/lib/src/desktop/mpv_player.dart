@@ -4,10 +4,11 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
 
-import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../../l10n/generated/app_localizations.dart';
+import '../model/media.dart';
 import '../model/player_status.dart';
 import '../model/smoothing.dart';
 import '../model/video_info.dart';
@@ -15,7 +16,7 @@ import '../ports/player.dart';
 import 'folders.dart';
 import 'halves.dart';
 import 'mpv_connection.dart';
-import 'mpv_input.dart';
+import 'mpv_glance.dart';
 import 'new_frames.dart';
 
 /// mpv as a process that shows its picture in our window, spoken to over its JSON IPC.
@@ -36,7 +37,8 @@ class MpvPlayer implements Player {
   MpvPlayer._(this.program, this._folders, this._own);
 
   /// Properties whose changes mpv tells, and those that change all the time and are asked for once a second.
-  static const _rare = [
+  static final _rare = [
+    ...Media.properties,
     'path',
     'media-title',
     'pause',
@@ -50,18 +52,21 @@ class MpvPlayer implements Player {
     'display-fps',
     'display-width',
     'display-height',
-    'speed',
     'osd-dimensions',
     'video-out-params',
   ];
-  static const _frequent = ['time-pos', 'estimated-vf-fps', 'frame-drop-count'];
+  static const _frequent = ['time-pos', 'estimated-vf-fps', 'frame-drop-count', 'demuxer-cache-time'];
 
   static const _halfLabel = 'half';
   static int _starts = 0;
   MpvConnection? _connection;
-  MpvInput? _input;
+  MpvGlance? _glance;
+  final _position = ValueNotifier(Duration.zero);
   late StreamController<PlayerStatus> _reports;
   bool _quitting = false;
+
+  /// The files through which overlays go, without their numbers.
+  late String _overlays;
 
   late NewFrames _frames;
 
@@ -86,6 +91,7 @@ class MpvPlayer implements Player {
     final name = 'rife-kit-$pid-${_starts++}';
     final address = Platform.isWindows ? '\\\\.\\pipe\\$name' : p.join(Directory.systemTemp.path, name);
     await Directory(_folders.cache).create(recursive: true);
+    _overlays = p.join(_folders.cache, name);
     _frames = _own
         ? RifeFilter(
             library: p.join(_folders.program, 'player', Platform.isWindows ? 'rife.dll' : 'librife.so'),
@@ -103,7 +109,7 @@ class MpvPlayer implements Player {
         '--idle=yes',
         // With a window from the start mpv ends when ours is gone, also after a crash of this program
         '--force-window=immediate',
-        '--script-opts-append=modernz-language=$language',
+        '--screenshot-dir=${_folders.pictures}',
         '--msg-level=all=warn',
       ], environment: _folders.environment);
     } on ProcessException catch (e) {
@@ -121,6 +127,10 @@ class MpvPlayer implements Player {
       running = false;
       if (!Platform.isWindows && File(address).existsSync()) File(address).deleteSync();
       _frames.dispose();
+      for (final layer in _laid) {
+        File('$_overlays.$layer').deleteSync();
+      }
+      _laid.clear();
       return PlayerException('ended', 'exit status $code\n${said.join('\n')}');
     });
     final MpvConnection connection;
@@ -130,7 +140,6 @@ class MpvPlayer implements Player {
       throw await ended;
     }
     _connection = connection;
-    _input = MpvInput(connection);
 
     final status = _reports = StreamController<PlayerStatus>();
     final values = <String, Object?>{};
@@ -139,6 +148,11 @@ class MpvPlayer implements Player {
     double? shown;
     final complaint = StringBuffer(); // of the filter that makes the new frames
     void tell() => status.add(_status(values, frames, shown));
+    Future<void> look() async {
+      final at = await connection.property('time-pos');
+      if (at is num) _position.value = seconds(at);
+    }
+
     void fail([String? why]) {
       status.addError(PlayerException('not_smooth', why ?? complaint.toString().trim()));
       complaint.clear();
@@ -166,6 +180,7 @@ class MpvPlayer implements Player {
             _frames.jumping(true);
           case {'event': 'playback-restart'}:
             _frames.jumping(false);
+            unawaited(look());
           case {'event': 'end-file', 'reason': 'error'}:
             status.addError(PlayerException('unplayable', event['file_error'] as String? ?? ''));
           case {'event': 'log-message', 'prefix': final String prefix, 'text': final String text}
@@ -176,7 +191,9 @@ class MpvPlayer implements Player {
             fail();
         }
       }
-      _connection = _input = null;
+      _connection = null;
+      unawaited(_glance?.close());
+      _glance = null;
       final why = await ended;
       await connection.close();
       if (!_quitting) status.addError(why);
@@ -184,9 +201,11 @@ class MpvPlayer implements Player {
     }
 
     unawaited(follow());
-    Timer.periodic(const Duration(seconds: 1), (clock) async {
+    Timer.periodic(const Duration(milliseconds: 250), (clock) async {
       if (_connection != connection) return clock.cancel();
       if (values['path'] == null) return;
+      await look();
+      if (clock.tick % 4 != 0) return;
       for (final name in _frequent) {
         values[name] = await connection.property(name);
       }
@@ -229,19 +248,60 @@ class MpvPlayer implements Player {
       smoothing: frames.smoothing,
       enough: frames.enough,
       shown: shown,
+      media: Media.of(values),
     );
   }
 
-  Future<bool> _command(List<Object?> command) async => await _connection?.command(command) ?? false;
+  Future<void> _command(List<Object?> command) async => _connection?.command(command);
 
   @override
-  Future<void> open(String address, {Duration start = Duration.zero, bool loop = false}) => _command([
-    'loadfile',
-    address,
-    'replace',
-    -1,
-    'pause=no,start=${start.asSeconds},loop-file=${loop ? 'inf' : 'no'}',
-  ]);
+  ValueListenable<Duration> get position => _position;
+
+  @override
+  Future<void> open(String address, {Duration? start, bool loop = false}) {
+    _position.value = start ?? Duration.zero;
+    return _command([
+      'loadfile',
+      address,
+      'replace',
+      -1,
+      [
+        'pause=no',
+        if (start != null) 'start=${start.asSeconds}',
+        // The answer to `resume-playback` is asked before `start` is looked at
+        if (start != null) 'resume-playback=no',
+        'loop-file=${loop ? 'inf' : 'no'}',
+      ].join(','),
+    ]);
+  }
+
+  @override
+  Future<Object?> command(List<Object?> command) async => _connection?.ask(command);
+
+  @override
+  Future<void> key(String name) => _command(['keypress', name]);
+
+  final Set<int> _laid = {};
+
+  @override
+  Future<void> lay(int layer, Drawing? drawing) async {
+    if (_connection == null) return;
+    if (drawing == null) return _command(['overlay-remove', layer]);
+    final file = '$_overlays.$layer';
+    _laid.add(layer);
+    // mpv copies it before it answers
+    await File(file).writeAsBytes(drawing.pixels);
+    final (:at, :width, :height, pixels: _) = drawing;
+    await _command(['overlay-add', layer, at.dx.round(), at.dy.round(), file, 0, 'bgra', width, height, width * 4]);
+  }
+
+  @override
+  Future<Uint8List?> glance(Duration at) async {
+    final path = await _connection?.property('path');
+    if (path is! String || path.contains('://')) return null; // a link would be opened a second time
+    final glance = _glance ??= MpvGlance(program, _folders);
+    return glance.at(path, at);
+  }
 
   @override
   Future<void> smooth(Screen screen, {required String model, int? fps}) async {
@@ -296,22 +356,10 @@ class MpvPlayer implements Player {
   }
 
   @override
-  Future<void> say(String text) => _command(['show-text', text, 2000]);
-
-  @override
-  Future<void> pause() => _command(['set_property', 'pause', true]);
-
-  @override
   Future<void> quit() {
     _quitting = true;
     return _command(['quit']);
   }
-
-  @override
-  void pointer(PointerEvent event, double pixelRatio) => _input?.pointer(event, pixelRatio);
-
-  @override
-  void key(KeyEvent event) => _input?.key(event);
 }
 
 /// Where the playback was at a moment, to count the frames that reached the screen since then.

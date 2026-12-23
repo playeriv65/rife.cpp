@@ -32,6 +32,7 @@ class AppWindow {
                                         WPARAM wparam, LPARAM lparam,
                                         UINT_PTR id, DWORD_PTR self);
   void SetFullScreen(bool on);
+  void SetSmall(const double* ratio);
 
   HWND window_;  // the top-level one
   HWND view_;    // Flutter's
@@ -45,6 +46,8 @@ class AppWindow {
   SIZE laid_out_ = {};
   RECT place_ = {};  // of the picture in that size
   WINDOWPLACEMENT placement_ = {sizeof(placement_)};  // before full screen
+  bool small_ = false;
+  WINDOWPLACEMENT before_small_ = {sizeof(before_small_)};
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
 };
 
