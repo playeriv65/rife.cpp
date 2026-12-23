@@ -255,7 +255,21 @@ class L10nEn extends L10n {
   String get lastMinute => 'Last minute. Below the line nothing is late';
 
   @override
-  String get preparing => 'Getting ready…';
+  String get opening => 'Opening…';
+
+  @override
+  String get noPicture => 'Sound only, no picture';
+
+  @override
+  String enough(String fps) {
+    return 'The film already has $fps fps, nothing to add';
+  }
+
+  @override
+  String get notReady => 'New frames took too long to begin, playing without them';
+
+  @override
+  String get preparing => 'Preparing new frames…';
 
   @override
   String get automatic => 'Automatic';
@@ -287,7 +301,7 @@ class L10nEn extends L10n {
   }
 
   @override
-  String get missedFrames => 'New frames not ready in time';
+  String get missedFrames => 'Frames that came too late';
 
   @override
   String measuredBusy(String gpu) {
@@ -301,7 +315,7 @@ class L10nEn extends L10n {
   String get skip => 'Skip';
 
   @override
-  String get notSmooth => 'No new frames are made';
+  String get notSmooth => 'New frames could not start, playing without them';
 
   @override
   String get smoothOn => 'Smooth motion on';

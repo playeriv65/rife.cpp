@@ -14,10 +14,13 @@ class MemoryPlayer implements Player {
   final List<KeyEvent> keys = [];
   final List<PointerEvent> pointers = [];
   int starts = 0;
+  String? language;
 
-  /// What it was told about new frames, and the texts it was to show.
-  final List<Quality?> smoothed = [];
-  int fps = 0;
+  /// What it was told about new frames; null: to make none.
+  final List<({Screen screen, int? fps})?> smoothed = [];
+  final List<Quality> limits = [];
+
+  /// The texts it was to show.
   final List<String> said = [];
   bool paused = false;
 
@@ -26,7 +29,8 @@ class MemoryPlayer implements Player {
   StreamController<PlayerStatus>? status;
 
   @override
-  Future<Stream<PlayerStatus>> start(int picture) async {
+  Future<Stream<PlayerStatus>> start(int picture, String language) async {
+    this.language = language;
     if (broken case final broken?) throw broken;
     starts++;
     return (status = StreamController(sync: true)).stream;
@@ -39,10 +43,11 @@ class MemoryPlayer implements Player {
   }
 
   @override
-  Future<void> smooth(Quality? best, {int fps = 60}) async {
-    smoothed.add(best);
-    this.fps = fps;
-  }
+  Future<void> smooth(Screen screen, {int? fps}) async => smoothed.add((screen: screen, fps: fps));
+  @override
+  Future<void> unsmooth() async => smoothed.add(null);
+  @override
+  Future<void> limit(Quality best) async => limits.add(best);
 
   @override
   Future<void> say(String text) async => said.add(text);

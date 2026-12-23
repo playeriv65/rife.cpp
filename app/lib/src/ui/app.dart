@@ -67,15 +67,27 @@ class _PanelAppState extends State<PanelApp> {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'rife.cpp',
-    debugShowCheckedModeBanner: false,
-    theme: panelTheme(Brightness.light),
-    darkTheme: panelTheme(Brightness.dark),
-    localizationsDelegates: L10n.localizationsDelegates,
-    supportedLocales: L10n.supportedLocales,
-    home: Scaffold(
-      body: HomePage(rife: widget.rife, files: widget.files, catalog: _catalog, queue: _queue, playback: _playback),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.preferences,
+    builder: (context, home) => MaterialApp(
+      title: 'rife.cpp',
+      debugShowCheckedModeBanner: false,
+      theme: panelTheme(Brightness.light),
+      darkTheme: panelTheme(Brightness.dark),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      locale: Locale(widget.preferences.language),
+      home: home,
+    ),
+    child: Scaffold(
+      body: HomePage(
+        rife: widget.rife,
+        files: widget.files,
+        preferences: widget.preferences,
+        catalog: _catalog,
+        queue: _queue,
+        playback: _playback,
+      ),
     ),
   );
 }

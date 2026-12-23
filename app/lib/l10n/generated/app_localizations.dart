@@ -542,10 +542,34 @@ abstract class L10n {
   /// **'Last minute. Below the line nothing is late'**
   String get lastMinute;
 
+  /// No description provided for @opening.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening…'**
+  String get opening;
+
+  /// No description provided for @noPicture.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound only, no picture'**
+  String get noPicture;
+
+  /// No description provided for @enough.
+  ///
+  /// In en, this message translates to:
+  /// **'The film already has {fps} fps, nothing to add'**
+  String enough(String fps);
+
+  /// No description provided for @notReady.
+  ///
+  /// In en, this message translates to:
+  /// **'New frames took too long to begin, playing without them'**
+  String get notReady;
+
   /// No description provided for @preparing.
   ///
   /// In en, this message translates to:
-  /// **'Getting ready…'**
+  /// **'Preparing new frames…'**
   String get preparing;
 
   /// No description provided for @automatic.
@@ -593,7 +617,7 @@ abstract class L10n {
   /// No description provided for @missedFrames.
   ///
   /// In en, this message translates to:
-  /// **'New frames not ready in time'**
+  /// **'Frames that came too late'**
   String get missedFrames;
 
   /// No description provided for @measuredBusy.
@@ -617,7 +641,7 @@ abstract class L10n {
   /// No description provided for @notSmooth.
   ///
   /// In en, this message translates to:
-  /// **'No new frames are made'**
+  /// **'New frames could not start, playing without them'**
   String get notSmooth;
 
   /// No description provided for @smoothOn.

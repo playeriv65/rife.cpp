@@ -255,7 +255,21 @@ class L10nZh extends L10n {
   String get lastMinute => '最近一分钟，虚线以下不会迟到';
 
   @override
-  String get preparing => '正在准备…';
+  String get opening => '正在打开…';
+
+  @override
+  String get noPicture => '只有声音，没有画面';
+
+  @override
+  String enough(String fps) {
+    return '影片本来就有 $fps 帧/秒，不用补帧';
+  }
+
+  @override
+  String get notReady => '补帧准备太久，先按原样播放';
+
+  @override
+  String get preparing => '正在准备补帧…';
 
   @override
   String get automatic => '自动';
@@ -287,7 +301,7 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get missedFrames => '来不及补的画面';
+  String get missedFrames => '没赶上的画面';
 
   @override
   String measuredBusy(String gpu) {
@@ -301,7 +315,7 @@ class L10nZh extends L10n {
   String get skip => '跳过';
 
   @override
-  String get notSmooth => '没有补帧';
+  String get notSmooth => '补帧没能启动，按原样播放';
 
   @override
   String get smoothOn => '补帧：开';

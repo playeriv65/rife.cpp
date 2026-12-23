@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,8 +7,8 @@ import 'package:flutter/services.dart';
 import '../../ports/player.dart';
 import '../../ports/app_window.dart';
 
-/// Keeps the player's picture in the [window] where this widget is, and gives the mouse and the keys over it to the [player]. Nothing that Flutter
-/// draws here can be seen while the picture is shown.
+/// Keeps the player's picture in the [window] where this widget is, and gives the mouse and the keys over it to the [player].
+/// Nothing that Flutter draws here can be seen while the picture is shown.
 class VideoView extends StatefulWidget {
   final Player player;
   final AppWindow window;
@@ -22,6 +24,10 @@ class VideoView extends StatefulWidget {
 class _VideoViewState extends State<VideoView> {
   final _focus = FocusNode();
   Rect? _placed;
+
+  /// While it runs the picture stays where it is. The player makes its buffers anew for every size and draws into them, which
+  /// takes longer than a step of a mouse that drags the edge of the window.
+  Timer? _still;
 
   void _pointer(PointerEvent event) {
     if (event is PointerDownEvent) _focus.requestFocus();
@@ -43,12 +49,17 @@ class _VideoViewState extends State<VideoView> {
     if (!mounted) return;
     final box = context.findRenderObject()! as RenderBox;
     final place = box.localToGlobal(Offset.zero) & box.size;
-    if (place == _placed) return;
+    if (place == _placed || _still != null) return;
     widget.window.placePicture(_placed = place);
+    _still = Timer(const Duration(milliseconds: 100), () {
+      _still = null;
+      _place(Duration.zero);
+    });
   }
 
   @override
   void dispose() {
+    _still?.cancel();
     widget.window.placePicture(null);
     _focus.dispose();
     super.dispose();

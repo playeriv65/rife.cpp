@@ -8,6 +8,8 @@ import '../model/video_info.dart';
 import '../ports/player.dart';
 import '../ports/rife.dart';
 import '../state/options.dart';
+import '../state/playback.dart';
+import '../state/speed_test.dart';
 
 String paramLabel(L10n l10n, Param param) => switch (param.name) {
   'fps' => l10n.frameRate,
@@ -51,10 +53,34 @@ String qualityLabel(L10n l10n, Quality quality) => switch (quality) {
   Quality.best => l10n.best,
 };
 
-/// Frames per second of the video, and what is shown if that is more: `24 → 60 fps`.
-String rateText(L10n l10n, PlayerStatus status) => status.smoothing == null
-    ? l10n.fps(shortNumber(status.sourceFps))
-    : l10n.rateChange(shortNumber(status.sourceFps), shortNumber(status.fps));
+/// Frames per second of the video, and with new frames those that the viewer sees: `24 → 60 fps`.
+String rateText(L10n l10n, PlayerStatus status) {
+  final source = shortNumber(status.sourceFps);
+  if (status.smoothing == null) return l10n.fps(source);
+  // A second is too short to count to the last frame
+  final seen = status.seen < 0.95 * status.fps ? '${status.seen.round()}' : shortNumber(status.fps);
+  return l10n.rateChange(source, seen);
+}
+
+/// What happens to the frame rate, in a line.
+String motionText(L10n l10n, Playback playback) {
+  final Playback(:status) = playback;
+  final rate = rateText(l10n, status);
+  return switch (playback.motion) {
+    Motion.opening => l10n.opening,
+    Motion.noPicture => l10n.noPicture,
+    Motion.off => rate,
+    Motion.preparing => l10n.preparing,
+    Motion.smooth => '$rate  ·  ${qualityLabel(l10n, status.smoothing!.quality)}',
+    Motion.slow => '$rate  ·  ${l10n.tooSlow}',
+    Motion.enough => l10n.enough(shortNumber(status.sourceFps)),
+    Motion.failed => switch (playback) {
+      Playback(speedTest: SpeedTest(:final wrong?)) => errorText(l10n, wrong),
+      Playback(notSmooth: PlayerException(code: 'not_ready')) => l10n.notReady,
+      _ => l10n.notSmooth,
+    },
+  };
+}
 
 /// [asked]: what should be played.
 String playerErrorText(L10n l10n, PlayerException error, String? asked) => switch (error.code) {

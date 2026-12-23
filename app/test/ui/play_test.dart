@@ -21,21 +21,30 @@ PlayerStatus _playing({
   bool fullScreen = false,
   bool paused = false,
   int second = 1,
-  double screenRate = 60,
+  double sourceFps = 24,
+  Screen screen = const Screen(width: 3840, height: 2160, rate: 60),
   Smoothing? smoothing,
+  bool enough = false,
+  double? shown,
 }) => PlayerStatus(
   address: _film,
   title: 'a film',
-  screenRate: screenRate,
+  screen: screen,
   width: height * 16 ~/ 9,
   height: height,
   position: Duration(seconds: second),
-  sourceFps: 24,
-  fps: smoothing == null ? 24 : 60,
+  sourceFps: sourceFps,
+  fps: smoothing == null ? sourceFps : 60,
   fullScreen: fullScreen,
   paused: paused,
   smoothing: smoothing,
+  enough: enough,
+  shown: shown,
 );
+
+/// New frames as the plugin reports them.
+Smoothing _made(Quality quality, {int leftOut = 0}) =>
+    Smoothing(quality: quality, meanMs: 4.2, p95Ms: 5, leftOut: leftOut);
 
 void main() {
   late PinnedFiles files;
@@ -97,6 +106,16 @@ void main() {
     expect(player.paused, isTrue);
   });
 
+  testWidgets('the language can be another one than that of the system', (tester) async {
+    await open(tester);
+    await tap(tester, find.text('中文'));
+    expect(find.text('打开文件'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, video: _film);
+    expect(player.language, 'zh');
+    expect(find.text('正在打开…'), findsOneWidget);
+  });
+
   testWidgets('a link is typed and plays', (tester) async {
     await open(tester);
     await tap(tester, find.byIcon(Icons.link));
@@ -139,7 +158,8 @@ void main() {
     expect(player.starts, 2);
     expect(player.opened.last, (address: _film, start: const Duration(seconds: 90)));
     await report(tester, _playing());
-    expect(player.smoothed, [Quality.best, Quality.best]);
+    expect(player.smoothed, hasLength(2));
+    expect(player.limits, [Quality.best, Quality.best]);
   });
 
   Future<void> wait(WidgetTester tester) async {
@@ -161,12 +181,13 @@ void main() {
     files.next = [_film];
     await tap(tester, find.text('Open file'));
     await report(tester, _playing(height: 1440));
-    expect(player.smoothed.last, Quality.high); // 7.9 ms of the 12.5 that it may take
+    expect(player.limits.last, Quality.high); // 7.9 ms at 1080p and 10.1 at 4K of the 12.5 that it may take
 
     // The next start of the program knows it
     final speed = (store.values['speed']! as Json).entries.single;
     expect(speed.key, 'a AMD 26.10.1 4.25.lite-exits 2026-12-22 0.1.0');
     expect((speed.value! as Json).keys, ['1080', '2160']);
+    await report(tester, _playing(height: 2160));
     await tap(tester, find.byIcon(Icons.insights));
     expect(find.text('Too slow'), findsOneWidget); // the best one at 4K: 21.5 ms of 20.8
     await tester.pumpWidget(const SizedBox());
@@ -221,26 +242,69 @@ void main() {
   testWidgets('the details show the times and choose the quality', (tester) async {
     await open(tester, video: _film);
     for (var second = 1; second < 4; second++) {
-      await report(
-        tester,
-        _playing(
-          second: second,
-          smoothing: const Smoothing(quality: Quality.balanced, meanMs: 4.2, p95Ms: 5, leftOut: 24),
-        ),
-      );
+      await report(tester, _playing(second: second, smoothing: _made(Quality.balanced, leftOut: 24)));
     }
-    expect(find.text('24 → 60 fps  ·  Balanced'), findsOneWidget);
+    expect(find.text('24 → 48 fps  ·  Too slow'), findsOneWidget);
     await tap(tester, find.byIcon(Icons.insights));
     expect(find.text('4.2 ms'), findsOneWidget);
-    expect(find.text('25%'), findsOneWidget); // 24 of the 96 new frames of two seconds
+    expect(find.text('20%'), findsOneWidget); // 24 of the 120 frames of two seconds
     expect(find.text('Now Balanced, to keep up'), findsOneWidget);
     expect(window.shownAt, tester.getRect(find.byType(VideoView)));
     await tap(tester, find.text('Fast'));
-    expect(player.smoothed.last, Quality.fast);
+    expect(player.limits.last, Quality.fast);
+    expect(player.smoothed, hasLength(1)); // the filter goes on
     expect(store.values['quality'], 'fast');
     await tap(tester, find.byType(Switch));
     expect(player.smoothed.last, isNull);
     expect(store.values['smooth'], isFalse);
+  });
+
+  testWidgets('the line under the picture says what happens, and never waits for ever', (tester) async {
+    await open(tester, video: _film);
+    expect(find.text('Opening…'), findsOneWidget);
+    await report(tester, _playing());
+    expect(find.text('Preparing new frames…'), findsOneWidget);
+    await report(tester, _playing(smoothing: _made(Quality.high), shown: 59.6));
+    expect(find.text('24 → 60 fps  ·  High quality'), findsOneWidget);
+    await report(tester, _playing(smoothing: _made(Quality.high), shown: 43.2));
+    expect(find.text('24 → 43 fps  ·  Too slow'), findsOneWidget);
+    await tap(tester, find.byType(Switch));
+    await report(tester, _playing());
+    expect(find.text('24 fps'), findsOneWidget);
+    await tap(tester, find.byType(Switch));
+    await report(tester, _playing(sourceFps: 60, enough: true));
+    expect(find.text('The film already has 60 fps, nothing to add'), findsOneWidget);
+    await report(tester, const PlayerStatus(address: '/v/a.mp3', position: Duration(seconds: 1)));
+    expect(find.text('Sound only, no picture'), findsOneWidget);
+
+    await report(tester, _playing());
+    await report(tester, _playing(paused: true));
+    await tester.pump(const Duration(minutes: 2));
+    expect(find.text('Preparing new frames…'), findsOneWidget); // nothing is made for a paused video
+    await report(tester, _playing());
+    expect(player.smoothed.last, isNotNull);
+    await tester.pump(const Duration(minutes: 1));
+    expect(find.text('New frames took too long to begin, playing without them'), findsOneWidget);
+    expect(player.smoothed.last, isNull);
+  });
+
+  testWidgets('frames that come late to the screen lower the quality, and at the end the rate', (tester) async {
+    const screen = Screen(rate: 144);
+    await open(tester, video: _film);
+    var second = 0;
+    Future<void> play(int seconds, {required double shown, required Quality quality}) async {
+      for (var i = 0; i < seconds; i++) {
+        await report(tester, _playing(second: ++second, screen: screen, smoothing: _made(quality), shown: shown));
+      }
+    }
+
+    await play(6, shown: 40, quality: Quality.best);
+    expect(player.limits, [Quality.best, Quality.high]);
+    await play(20, shown: 60, quality: Quality.high);
+    expect(player.limits.last, Quality.high);
+    expect(player.smoothed.last!.fps, isNull);
+    await play(5, shown: 40, quality: Quality.fastest);
+    expect(player.smoothed.last!.fps, 48);
   });
 
   testWidgets('a screen that shows 120 evenly may have it', (tester) async {
@@ -257,14 +321,14 @@ void main() {
     };
     await open(tester, video: _film);
     await tap(tester, find.byIcon(Icons.insights));
-    await report(tester, _playing(screenRate: 144));
+    await report(tester, _playing(screen: const Screen(rate: 144)));
     expect(find.text('120'), findsNothing);
-    await report(tester, _playing(screenRate: 119.98));
-    expect((player.smoothed.last, player.fps), (Quality.best, 60));
+    await report(tester, _playing(screen: const Screen(rate: 119.98)));
+    expect((player.limits.last, player.smoothed.last!.fps), (Quality.best, null));
     await tap(tester, find.text('120'));
-    expect((player.smoothed.last, player.fps), (Quality.balanced, 120)); // a new frame has half the time
+    expect((player.limits.last, player.smoothed.last!.fps), (Quality.balanced, 120)); // a new frame has half the time
     await report(tester, _playing());
-    expect(player.fps, 60);
+    expect(player.smoothed.last!.fps, isNull);
   });
 
   testWidgets('without the filter the video plays as it is, and the reason is shown', (tester) async {
@@ -272,7 +336,8 @@ void main() {
     await report(tester, _playing());
     player.status!.addError(const PlayerException('not_smooth', 'No attribute rifecpp'));
     await tester.pumpAndSettle();
-    expect(find.text('No new frames are made'), findsOneWidget);
+    expect(find.text('New frames could not start, playing without them'), findsOneWidget);
+    expect(player.smoothed.last, isNull);
     expect(find.byType(VideoView), findsOneWidget);
     await tap(tester, find.byIcon(Icons.insights));
     expect(find.text('No attribute rifecpp'), findsOneWidget);

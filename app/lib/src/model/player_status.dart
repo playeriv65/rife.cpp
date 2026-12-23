@@ -2,6 +2,53 @@ import 'dart:math' as math;
 
 import 'smoothing.dart';
 
+/// A screen, in physical pixels. What is 0 is not known.
+class Screen {
+  final int width;
+  final int height;
+
+  /// How often it shows a picture in a second.
+  final double rate;
+  const Screen({this.width = 0, this.height = 0, this.rate = 0});
+
+  /// Pixels of a video that is made smaller where the screen is smaller than it.
+  double pixelsOf(int videoWidth, int videoHeight) {
+    final scale = width > 0 && height > 0 && videoWidth > 0
+        ? math.min(1, math.min(width / videoWidth, height / videoHeight))
+        : 1;
+    return videoWidth * videoHeight * (scale * scale).toDouble();
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is Screen && width == other.width && height == other.height && rate == other.rate;
+  @override
+  int get hashCode => Object.hash(width, height, rate);
+}
+
+/// What happens to the frame rate of the video that plays.
+enum Motion {
+  /// The video is not open yet.
+  opening,
+
+  /// There is nothing but sound.
+  noPicture,
+  off,
+
+  /// The first new frames are still to come.
+  preparing,
+  smooth,
+
+  /// New frames are made, and too few of them reach the screen.
+  slow,
+
+  /// The video has enough frames of its own.
+  enough,
+
+  /// Nothing makes new frames.
+  failed,
+}
+
 /// What a player says about itself.
 class PlayerStatus {
   /// File or link that is open.
@@ -14,6 +61,8 @@ class PlayerStatus {
   final bool fullScreen;
   final Duration position;
   final Duration duration;
+
+  /// Of the pictures; 0 where there is only sound.
   final int width;
   final int height;
 
@@ -21,28 +70,36 @@ class PlayerStatus {
   final double sourceFps;
   final double fps;
 
-  /// How often the screen shows a picture in a second; 0 if unknown.
-  final double screenRate;
+  /// Where the player's window is.
+  final Screen screen;
 
   /// While new frames are made.
   final Smoothing? smoothing;
 
+  /// Whether the video has so many frames that none are added.
+  final bool enough;
+
+  /// Frames that reached the screen in the last second of playback; null after a jump or a pause.
+  final double? shown;
+
   /// How many frames are new in a second: from 24 to 60 all that are shown but one of every two of the video.
   double get newFps => smoothing == null ? 0 : math.max(0, fps - sourceFps / 2);
 
-  /// Share of the new frames that were not there in time, because they took too long or were left out for that reason.
-  double get missed {
-    final wanted = newFps * Smoothing.seconds;
-    if (smoothing case Smoothing(:final late, :final leftOut) when wanted > 0) {
-      return ((late * (wanted - leftOut) + leftOut) / wanted).clamp(0, 1);
-    }
-    return 0;
-  }
+  /// Share of the frames that did not reach the screen, for whatever reason: decoding, new frames or drawing too slow.
+  double get late => switch (shown) {
+    final shown? when fps > 0 => (1 - shown / fps).clamp(0, 1),
+    _ => 0,
+  };
 
-  /// Whether 120 frames per second would each be shown equally long on this screen, and every frame of the video among them.
-  bool get suits120 {
+  /// Frames in a second that differ from the one before, as the viewer sees them. A new frame that was left out repeats
+  /// another.
+  double get seen => math.max(0, (shown ?? fps) - (smoothing?.leftOut ?? 0) / Smoothing.seconds);
+
+  /// Whether so many frames per second would each be shown equally long on this screen, and every frame of the video among
+  /// them.
+  bool suits(int rate) {
     bool whole(double times) => times > 0.99 && (times - times.round()).abs() < 0.01;
-    return sourceFps > 0 && whole(screenRate / 120) && whole(120 / sourceFps);
+    return sourceFps > 0 && whole(screen.rate / rate) && whole(rate / sourceFps);
   }
 
   bool get playing => address != null && !paused && !ended;
@@ -59,7 +116,9 @@ class PlayerStatus {
     this.height = 0,
     this.sourceFps = 0,
     this.fps = 0,
-    this.screenRate = 0,
+    this.screen = const Screen(),
     this.smoothing,
+    this.enough = false,
+    this.shown,
   });
 }

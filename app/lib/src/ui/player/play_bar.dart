@@ -30,22 +30,6 @@ class _PlayBarState extends State<PlayBar> {
 
   Playback get _playback => widget.playback;
 
-  /// What the player does with the frame rate now.
-  Widget _summary(L10n l10n) {
-    final status = _playback.status;
-    if (_playback.speedTest.wrong case final wrong?) {
-      return Text(errorText(l10n, wrong), overflow: TextOverflow.ellipsis);
-    }
-    if (_playback.error != null) return const SizedBox.shrink();
-    final text = switch (status.smoothing) {
-      final smoothing? => '${rateText(l10n, status)}  ·  ${qualityLabel(l10n, smoothing.quality)}',
-      null when _playback.notSmooth != null => l10n.notSmooth,
-      null when _playback.smooth && status.playing => l10n.preparing,
-      null => l10n.fps(shortNumber(status.sourceFps)),
-    };
-    return Text(text, overflow: TextOverflow.ellipsis);
-  }
-
   /// With its name where there is room: a tooltip would be behind the picture.
   Widget _button(bool wide, IconData icon, String name, VoidCallback onPressed, {bool selected = false}) => wide
       ? TextButton.icon(
@@ -87,7 +71,9 @@ class _PlayBarState extends State<PlayBar> {
                           Expanded(
                             child: DefaultTextStyle.merge(
                               style: TextStyle(color: colors.onSurfaceVariant),
-                              child: _summary(l10n),
+                              child: _playback.error == null
+                                  ? Text(motionText(l10n, _playback), overflow: TextOverflow.ellipsis)
+                                  : const SizedBox.shrink(),
                             ),
                           ),
                         ],

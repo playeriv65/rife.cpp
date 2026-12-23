@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
 import '../model/player_status.dart';
+import '../model/quality_limit.dart';
 import '../model/smoothing.dart';
 import '../ports/player.dart';
 import '../ports/app_window.dart';
@@ -25,10 +27,16 @@ class Playback extends ChangeNotifier {
   String? _asked;
   PlayerException? _error;
   PlayerException? _notSmooth;
+
+  /// Runs while the first new frames are awaited.
+  Timer? _patience;
+  static const _longest = Duration(seconds: 60);
+  QualityLimit _limit = QualityLimit();
   late final Timer _idle;
 
-  /// What the player was last told.
-  (Quality, int)? _told;
+  /// What the player was last told: how to make new frames, and how good.
+  (Screen, int?)? _told;
+  Quality? _toldBest;
 
   Playback(this.player, this.window, this._preferences, this.speedTest) {
     speedTest.addListener(_changed);
@@ -66,17 +74,29 @@ class Playback extends ChangeNotifier {
   }
 
   /// Frames per second with new frames: 60, or 120 if the user chose that and the screen shows it evenly.
-  int get fps => _preferences['fps'] == 120 && _status.suits120 ? 120 : 60;
+  int get fps => _preferences['fps'] == 120 && _status.suits(120) ? 120 : 60;
   set fps(int fps) {
     _preferences['fps'] = fps;
     _changed();
   }
 
-  Quality? get recommended => speedTest.recommended(_status.width, _status.height, fps: fps);
+  /// Pixels of a frame as it is made: no more than the screen has.
+  double get _pixels => _status.screen.pixelsOf(_status.width, _status.height);
+  Speeds? get speeds => speedTest.speeds(_pixels);
+  Quality? get recommended => speedTest.recommended(_pixels, fps: fps);
 
-  /// The best quality that may be used. Before the speed test it is not limited: the filter times itself and takes a faster one
-  /// where it has to.
+  /// The quality that is wanted. Before the speed test that is the best one. The one in use can be faster: the plugin takes
+  /// it back by its own times, and [QualityLimit] by the frames that reach the screen.
   Quality get quality => chosen ?? recommended ?? Quality.best;
+
+  Motion get motion {
+    if (_status.width == 0) return _status.position > Duration.zero ? Motion.noPicture : Motion.opening;
+    if (speedTest.wrong != null || _notSmooth != null) return Motion.failed;
+    if (!smooth) return Motion.off;
+    if (_status.enough) return Motion.enough;
+    if (_status.smoothing == null) return Motion.preparing;
+    return _status.seen < 0.95 * _status.fps ? Motion.slow : Motion.smooth;
+  }
 
   /// Plays a file or a link.
   Future<void> open(String address, {Duration start = Duration.zero}) async {
@@ -112,46 +132,72 @@ class Playback extends ChangeNotifier {
     if (picture == null) throw const PlayerException('no_window', '');
     final ended = Completer<void>();
     _ended = ended.future;
-    (await player.start(picture)).listen(
+    (await player.start(picture, _preferences.language)).listen(
       (status) {
         if (status.fullScreen != _status.fullScreen) window.setFullScreen(status.fullScreen);
         if (status.title != _status.title) window.setTitle(status.title.isEmpty ? _name : '${status.title} – $_name');
         if (status.address != _status.address) {
           _notSmooth = null;
+          _limit = QualityLimit();
           times.clear();
         }
-        if (status.smoothing case final smoothing? when status.position != _status.position) {
-          times.add(smoothing.meanMs);
-          if (times.length > 60) times.removeAt(0);
-        }
+        final second = status.position != _status.position;
         _status = status;
+        if (second) _second();
         _changed();
       },
       onError: (Object error) {
         switch (error as PlayerException) {
           case PlayerException(code: 'not_smooth'):
             _notSmooth = error;
+            _changed();
           default:
             _error = error;
         }
         notifyListeners();
       },
       onDone: () {
-        _started = _told = null;
+        _started = _told = _toldBest = null;
+        _patience?.cancel();
         if (_status.fullScreen) window.setFullScreen(false);
         ended.complete();
       },
     );
   }
 
+  /// A second of the video was played.
+  void _second() {
+    final PlayerStatus(:smoothing, :shown, :late) = _status;
+    if (smoothing == null) return;
+    times.add(smoothing.meanMs);
+    if (times.length > 60) times.removeAt(0);
+    if (shown != null) _limit.second(late, smoothing.quality);
+  }
+
   void _changed() {
-    // The size of the video decides about the quality, so it is known first
-    final wanted = smooth && speedTest.wrong == null && _status.width > 0 ? (quality, fps) : null;
-    if (wanted != _told && _started != null && _error == null) {
-      _told = wanted;
-      player.smooth(wanted?.$1, fps: fps);
+    if (_started != null && _error == null) _tell();
+    if (motion == Motion.preparing && _told != null && _status.playing) {
+      _patience ??= Timer(_longest, () {
+        _notSmooth = const PlayerException('not_ready', '');
+        _changed();
+      });
+    } else {
+      _patience?.cancel();
+      _patience = null;
     }
     notifyListeners();
+  }
+
+  void _tell() {
+    final best = Quality.values[math.min(quality.index, _limit.best.index)];
+    if (best != _toldBest) player.limit(_toldBest = best);
+    // The size of the video decides about the quality, so it is known first
+    final wants = smooth && speedTest.wrong == null && _notSmooth == null && _status.width > 0;
+    final rate = _limit.exhausted && _status.suits(48) ? 48 : fps;
+    final wanted = wants ? (_status.screen, rate == 60 ? null : rate) : null;
+    if (wanted == _told) return;
+    _told = wanted;
+    wanted == null ? player.unsmooth() : player.smooth(wanted.$1, fps: wanted.$2);
   }
 
   /// The speed test and a video would slow each other down.
@@ -163,6 +209,7 @@ class Playback extends ChangeNotifier {
   @override
   void dispose() {
     _idle.cancel();
+    _patience?.cancel();
     speedTest.removeListener(_changed);
     super.dispose();
   }

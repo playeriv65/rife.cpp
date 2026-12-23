@@ -9,6 +9,7 @@ import '../state/catalog.dart';
 import '../state/job_queue.dart';
 import '../state/options.dart';
 import '../state/playback.dart';
+import '../state/preferences.dart';
 import 'compare_page.dart';
 import 'cut_page.dart';
 import 'drop_area.dart';
@@ -44,6 +45,7 @@ enum Tool {
 class HomePage extends StatefulWidget {
   final Rife rife;
   final Files files;
+  final Preferences preferences;
   final Future<Catalog> catalog;
   final JobQueue queue;
   final Playback playback;
@@ -51,6 +53,7 @@ class HomePage extends StatefulWidget {
     super.key,
     required this.rife,
     required this.files,
+    required this.preferences,
     required this.catalog,
     required this.queue,
     required this.playback,
@@ -170,7 +173,12 @@ class _HomePageState extends State<HomePage> {
           ),
           Expanded(
             child: _tool == Tool.play
-                ? PlayPage(playback: widget.playback, highlighted: _dragging, onPick: _pick)
+                ? PlayPage(
+                    playback: widget.playback,
+                    preferences: widget.preferences,
+                    highlighted: _dragging,
+                    onPick: _pick,
+                  )
                 : switch ((_catalog, _failure)) {
                     (final catalog?, _) => _workshop(l10n, catalog),
                     (_, final failure?) => Center(child: Text(errorText(l10n, failure))),

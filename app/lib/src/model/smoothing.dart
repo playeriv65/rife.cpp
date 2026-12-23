@@ -33,12 +33,22 @@ class Speed {
 
   Json toJson() => {'gpu_mean_ms': gpuMs, 'gpu_p95_ms': gpuP95Ms, 'cpu_mean_ms': cpuMs};
 
+  /// The speed on the [way] from this one, 0, to the [other], 1.
+  Speed towards(Speed other, double way) {
+    double between(double a, double b) => a + way * (b - a);
+    return Speed(
+      gpuMs: between(gpuMs, other.gpuMs),
+      gpuP95Ms: between(gpuP95Ms, other.gpuP95Ms),
+      cpuMs: between(cpuMs, other.cpuMs),
+    );
+  }
+
   Speed atLeast(Speed? other) => other == null
       ? this
       : Speed(gpuMs: math.max(gpuMs, other.gpuMs), gpuP95Ms: math.max(gpuP95Ms, other.gpuP95Ms), cpuMs: cpuMs);
 }
 
-/// What making new frames has cost in the last [seconds].
+/// What making new frames has cost in the last [seconds], as the plugin says.
 class Smoothing {
   static const seconds = 2;
 
@@ -49,13 +59,10 @@ class Smoothing {
   final double meanMs;
   final double p95Ms;
 
-  /// Share of new frames that took longer than a frame is shown.
-  final double late;
-
   /// New frames that were not made, because even the fastest quality was too slow.
   final int leftOut;
 
-  const Smoothing({required this.quality, required this.meanMs, required this.p95Ms, this.late = 0, this.leftOut = 0});
+  const Smoothing({required this.quality, required this.meanMs, required this.p95Ms, this.leftOut = 0});
 
   /// From the file that the plugin writes; null for anything else.
   static Smoothing? fromJson(Json json) => switch (json) {
@@ -63,14 +70,12 @@ class Smoothing {
       'quality': final String quality,
       'mean_ms': final num mean,
       'p95_ms': final num p95,
-      'late': final num late,
       'left_out': final int leftOut,
     } =>
       Smoothing(
         quality: Quality.values.byName(quality),
         meanMs: mean.toDouble(),
         p95Ms: p95.toDouble(),
-        late: late.toDouble(),
         leftOut: leftOut,
       ),
     _ => null,

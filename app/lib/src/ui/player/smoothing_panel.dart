@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../model/player_status.dart';
 import '../../model/smoothing.dart';
 import '../../state/playback.dart';
 import '../../state/speed_test.dart';
@@ -46,15 +47,15 @@ class SmoothingPanel extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            _Row(l10n.missedFrames, '${(100 * status.missed).round()}%'),
+            _Row(l10n.missedFrames, '${(100 * (1 - status.seen / status.fps).clamp(0, 1)).round()}%'),
           ],
-          if (playback.notSmooth case final error?) ...[
+          if (playback.motion == Motion.failed) ...[
             const SizedBox(height: 16),
-            Text(l10n.notSmooth, style: TextStyle(color: colorScheme.error)),
+            Text(motionText(l10n, playback), style: TextStyle(color: colorScheme.error)),
             const SizedBox(height: 4),
-            SelectableText(error.message, style: textTheme.bodySmall, maxLines: 6),
+            SelectableText(playback.notSmooth?.message ?? '', style: textTheme.bodySmall, maxLines: 6),
           ],
-          if (status.suits120) ...[
+          if (status.suits(120)) ...[
             const SizedBox(height: 24),
             Row(
               children: [
@@ -78,7 +79,7 @@ class SmoothingPanel extends StatelessWidget {
             const SizedBox(height: 12),
             Text(l10n.heavy((100 * busy).round().clamp(0, 100)), style: textTheme.bodySmall),
           ],
-          if (speedTest.gpu case final gpu? when _speeds != null) ...[
+          if (speedTest.gpu case final gpu? when playback.speeds != null) ...[
             const SizedBox(height: 12),
             Text(
               speedTest.busy ? l10n.measuredBusy(gpu) : l10n.measuredOn(gpu),
@@ -90,11 +91,9 @@ class SmoothingPanel extends StatelessWidget {
     );
   }
 
-  Speeds? get _speeds => playback.speedTest.speeds(playback.status.width, playback.status.height);
-
   Widget _choices(L10n l10n) {
     final smoothing = playback.status.smoothing;
-    final speeds = _speeds;
+    final Playback(:speeds) = playback;
     // A size of video with fewer speeds than names has the best ones
     final offered = Quality.values.where((quality) => speeds?.containsKey(quality) ?? true);
     final lowered = smoothing != null && smoothing.quality.index < playback.quality.index;

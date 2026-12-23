@@ -2,23 +2,33 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../state/playback.dart';
+import '../../state/preferences.dart';
 import '../labels.dart';
 import 'link_field.dart';
 
 /// The page before a video is open.
 class Welcome extends StatefulWidget {
   final Playback playback;
+  final Preferences preferences;
 
   /// Whether a file is being dragged over the window.
   final bool highlighted;
   final VoidCallback onPick;
-  const Welcome({super.key, required this.playback, required this.highlighted, required this.onPick});
+  const Welcome({
+    super.key,
+    required this.playback,
+    required this.preferences,
+    required this.highlighted,
+    required this.onPick,
+  });
 
   @override
   State<Welcome> createState() => _WelcomeState();
 }
 
 class _WelcomeState extends State<Welcome> {
+  static const _languages = {'en': 'English', 'zh': '中文'};
+
   bool _linking = false;
 
   @override
@@ -73,9 +83,18 @@ class _WelcomeState extends State<Welcome> {
           ),
           SizedBox(
             height: 40,
-            child: DefaultTextStyle.merge(
-              style: TextStyle(color: colorScheme.onSurfaceVariant),
-              child: Center(child: _speed(l10n)),
+            child: Row(
+              children: [
+                Expanded(
+                  child: DefaultTextStyle.merge(
+                    style: TextStyle(color: colorScheme.onSurfaceVariant),
+                    child: Center(child: _speed(l10n)),
+                  ),
+                ),
+                for (final MapEntry(key: code, value: name) in _languages.entries)
+                  if (code != l10n.localeName)
+                    TextButton(onPressed: () => widget.preferences['language'] = code, child: Text(name)),
+              ],
             ),
           ),
         ],
@@ -101,7 +120,7 @@ class _WelcomeState extends State<Welcome> {
         ],
       );
     }
-    final [hd, uhd] = [test.recommended(1920, 1080), test.recommended(3840, 2160)];
+    final [hd, uhd] = [test.recommended(1920 * 1080), test.recommended(3840 * 2160)];
     if (hd == null || uhd == null) return const SizedBox.shrink();
     return Text(l10n.suits(qualityLabel(l10n, hd), qualityLabel(l10n, uhd)), textAlign: TextAlign.center);
   }

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -42,9 +42,13 @@ class MpvPlayer implements Player {
     'width',
     'height',
     'container-fps',
+    'current-tracks/video/image',
     'display-fps',
+    'display-width',
+    'display-height',
+    'speed',
   ];
-  static const _frequent = ['time-pos', 'estimated-vf-fps'];
+  static const _frequent = ['time-pos', 'estimated-vf-fps', 'frame-drop-count'];
 
   /// Of the VapourSynth in the folder `player`; without it mpv looks for an installed one.
   String get _vapourSynth =>
@@ -56,16 +60,17 @@ class MpvPlayer implements Player {
   late StreamController<PlayerStatus> _reports;
   bool _quitting = false;
 
-  /// The plugin writes here how it does, as long as it works.
-  late File _smoothing;
+  /// The plugin writes into the first how it does, and reads from the second how good its frames may be.
+  late File _smoothing, _limit;
 
   @override
-  Future<Stream<PlayerStatus>> start(int picture) async {
+  Future<Stream<PlayerStatus>> start(int picture, String language) async {
     _quitting = false;
     final name = 'rife-player-$pid-${_starts++}';
     final address = Platform.isWindows ? '\\\\.\\pipe\\$name' : p.join(Directory.systemTemp.path, name);
     await Directory(_folders.cache).create(recursive: true);
     _smoothing = File(p.join(_folders.cache, '$name.json'));
+    _limit = File(p.join(_folders.cache, '$name.limit'));
     final Process process;
     try {
       process = await Process.start(
@@ -79,7 +84,7 @@ class MpvPlayer implements Player {
           '--idle=yes',
           // With a window from the start mpv ends when ours is gone, also after a crash of this program
           '--force-window=immediate',
-          '--script-opts-append=modernz-language=${PlatformDispatcher.instance.locale.languageCode}',
+          '--script-opts-append=modernz-language=$language',
           '--msg-level=all=warn',
         ],
         environment: {..._folders.environment, if (File(_vapourSynth).existsSync()) 'VSSCRIPT_PATH': _vapourSynth},
@@ -97,7 +102,7 @@ class MpvPlayer implements Player {
     var running = true;
     final ended = process.exitCode.then((code) {
       running = false;
-      for (final file in [if (!Platform.isWindows) File(address), _smoothing]) {
+      for (final file in [if (!Platform.isWindows) File(address), _smoothing, _limit]) {
         if (file.existsSync()) file.deleteSync();
       }
       return PlayerException('ended', 'exit status $code\n${said.join('\n')}');
@@ -113,9 +118,11 @@ class MpvPlayer implements Player {
 
     final status = _reports = StreamController<PlayerStatus>();
     final values = <String, Object?>{};
-    Smoothing? smoothing;
+    Json? smoothing;
+    _Second? last;
+    double? shown;
     final complaint = StringBuffer(); // of the filter that makes the new frames
-    void tell() => status.add(_status(values, smoothing));
+    void tell() => status.add(_status(values, smoothing, shown));
     Future<void> follow() async {
       await for (final event in connection.events) {
         switch (event) {
@@ -147,21 +154,25 @@ class MpvPlayer implements Player {
         values[name] = await connection.property(name);
       }
       smoothing = await _readSmoothing();
+      final second = _Second(values);
+      shown = last?.framesUntil(second);
+      last = second;
       if (_connection == connection) tell();
     });
     return status.stream;
   }
 
-  Future<Smoothing?> _readSmoothing() async {
+  Future<Json?> _readSmoothing() async {
     try {
-      return Smoothing.fromJson(jsonDecode(await _smoothing.readAsString()) as Json);
+      return jsonDecode(await _smoothing.readAsString()) as Json;
     } on FileSystemException {
       return null; // off, or the first new frame is still to come
     }
   }
 
-  static PlayerStatus _status(Map<String, Object?> values, Smoothing? smoothing) {
+  static PlayerStatus _status(Map<String, Object?> values, Json? smoothing, double? shown) {
     num number(String name) => values[name] as num? ?? 0;
+    final moves = values['current-tracks/video/image'] != true; // not the cover of a song
     return PlayerStatus(
       address: values['path'] as String?,
       title: values['media-title'] as String? ?? '',
@@ -170,12 +181,18 @@ class MpvPlayer implements Player {
       fullScreen: values['fullscreen'] == true,
       position: seconds(number('time-pos')),
       duration: seconds(number('duration')),
-      width: number('width').toInt(),
-      height: number('height').toInt(),
+      width: moves ? number('width').toInt() : 0,
+      height: moves ? number('height').toInt() : 0,
       sourceFps: number('container-fps').toDouble(),
       fps: number('estimated-vf-fps').toDouble(),
-      screenRate: number('display-fps').toDouble(),
-      smoothing: smoothing,
+      screen: Screen(
+        width: number('display-width').toInt(),
+        height: number('display-height').toInt(),
+        rate: number('display-fps').toDouble(),
+      ),
+      smoothing: smoothing == null ? null : Smoothing.fromJson(smoothing),
+      enough: smoothing?['new_frames'] == false,
+      shown: shown,
     );
   }
 
@@ -186,31 +203,42 @@ class MpvPlayer implements Player {
       _command(['loadfile', address, 'replace', -1, 'pause=no,start=${start.asSeconds}']);
 
   @override
-  Future<void> smooth(Quality? best, {int fps = 60}) async {
+  Future<void> smooth(Screen screen, {int? fps}) async {
     final taken = await _command([
       'set_property',
       'vf',
       [
-        if (best != null)
-          {
-            'name': 'vapoursynth',
-            'label': 'rife',
-            'params': {
-              'file': '~~/rife.vpy',
-              'user-data': jsonEncode({
-                'Quality': best.name,
-                'Status': _smoothing.path,
-                // For 60 the script looks at the screen: it takes twice the rate of a film where that is shown more evenly
-                'Fps_Out': fps == 60 ? 'auto' : fps,
-              }),
-            },
+        {
+          'name': 'vapoursynth',
+          'label': 'rife',
+          'params': {
+            'file': '~~/rife.vpy',
+            'user-data': jsonEncode({
+              'Status': _smoothing.path,
+              'Limit': _limit.path,
+              'Fps_Out': fps ?? 'auto',
+              'Display': screen.rate,
+              'Screen_W': screen.width,
+              'Screen_H': screen.height,
+            }),
           },
+        },
       ],
     ]);
     if (!taken && _connection != null) {
       _reports.addError(const PlayerException('not_smooth', 'This mpv is built without VapourSynth.'));
     }
   }
+
+  @override
+  Future<void> unsmooth() async {
+    await _command(['set_property', 'vf', <Object>[]]);
+    // Of a video that needed no new frames, for which nothing runs that would do it
+    if (_smoothing.existsSync()) _smoothing.deleteSync();
+  }
+
+  @override
+  Future<void> limit(Quality best) => _limit.writeAsString(best.name);
 
   @override
   Future<void> say(String text) => _command(['show-text', text, 2000]);
@@ -229,4 +257,28 @@ class MpvPlayer implements Player {
 
   @override
   void key(KeyEvent event) => _input?.key(event);
+}
+
+/// Where the playback was at a moment, to count the frames that reached the screen since then.
+class _Second {
+  final _at = DateTime.now();
+  final Object? _path;
+  final double _position, _fps, _speed;
+  final int _dropped;
+  final bool _runs;
+  _Second(Map<String, Object?> values)
+    : _path = values['path'],
+      _position = (values['time-pos'] as num? ?? 0).toDouble(),
+      _fps = (values['estimated-vf-fps'] as num? ?? 0).toDouble(),
+      _speed = (values['speed'] as num? ?? 1).toDouble(),
+      _dropped = (values['frame-drop-count'] as num? ?? 0).toInt(),
+      _runs = values['pause'] == false && values['eof-reached'] != true;
+
+  /// In a second; null if the playback was paused or jumped.
+  double? framesUntil(_Second next) {
+    final seconds = next._at.difference(_at).inMicroseconds / 1e6, played = next._position - _position;
+    if (!_runs || !next._runs || _path != next._path || _speed != next._speed) return null;
+    if (played <= 0 || played > 1.5 * seconds * _speed || next._dropped < _dropped) return null;
+    return math.max(0, (played * next._fps - (next._dropped - _dropped)) / seconds);
+  }
 }

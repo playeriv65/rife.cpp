@@ -60,25 +60,30 @@ class SpeedTest extends ChangeNotifier {
   /// Nothing more is tested before the next start of the program.
   bool _over = false;
 
-  /// The times for a video of this size, or null before the test.
-  Speeds? speeds(int width, int height) {
-    final lines = _sizes.keys.firstWhere((l) => width * height <= l * _sizes[l]!, orElse: () => _sizes.keys.last);
-    final times = _results['$lines'] as Json?;
-    if (times == null) return null;
+  /// The times for new frames of so many [pixels], or null before the test. Between the tested sizes they grow with the pixels.
+  Speeds? speeds(double pixels) {
+    final [hd, uhd] = [for (final MapEntry(:key, :value) in _sizes.entries) (key * value).toDouble()];
+    final [small, large] = [for (final lines in _sizes.keys) _results['$lines'] as Json?];
+    final way = ((pixels - hd) / (uhd - hd)).clamp(0.0, 1.0);
+    if (small == null || large == null && way > 0) return null;
     // A better quality is never less work. Where its time is a little shorter, something disturbed the other one
     final speeds = <Quality, Speed>{};
     for (final quality in Quality.values) {
-      if (times[quality.name] case final Json time) {
-        speeds[quality] = Speed.fromJson(time).atLeast(speeds.values.lastOrNull);
-      }
+      final speed = switch ((small[quality.name], large?[quality.name])) {
+        (final Json a, final Json b) => Speed.fromJson(a).towards(Speed.fromJson(b), way),
+        (final Json a, null) when way < 1 => Speed.fromJson(a),
+        (null, final Json b) when way > 0 => Speed.fromJson(b),
+        _ => null,
+      };
+      if (speed != null) speeds[quality] = speed.atLeast(speeds.values.lastOrNull);
     }
     return speeds;
   }
 
   /// The best quality that leaves the GPU enough rest at [fps], or null before the test. The test plays 60: at 120 a new
   /// frame costs a little less, as more of them share the work of the network.
-  Quality? recommended(int width, int height, {int fps = 60}) {
-    final speeds = this.speeds(width, height);
+  Quality? recommended(double pixels, {int fps = 60}) {
+    final speeds = this.speeds(pixels);
     if (speeds == null) return null;
     final fits = speeds.keys.where((quality) => speeds[quality]!.gpuP95Ms <= _share * _msFor(fps));
     return Quality.values.lastWhere(fits.contains, orElse: () => Quality.values.firstWhere(speeds.containsKey));
