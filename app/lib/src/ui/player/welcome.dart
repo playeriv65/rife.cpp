@@ -41,8 +41,10 @@ class _WelcomeState extends State<Welcome> {
                   children: [
                     const CustomPaint(size: Size.square(88), painter: _Mark()),
                     const SizedBox(height: 28),
-                    Text(l10n.dropVideo, style: textTheme.headlineSmall),
-                    const SizedBox(height: 28),
+                    if (widget.playback.handheld == null) ...[
+                      Text(l10n.dropVideo, style: textTheme.headlineSmall),
+                      const SizedBox(height: 28),
+                    ],
                     if (_linking)
                       SizedBox(
                         width: 480,
@@ -60,12 +62,13 @@ class _WelcomeState extends State<Welcome> {
                             icon: const Icon(Icons.folder_open),
                             label: Text(l10n.openFile),
                           ),
-                          OutlinedButton.icon(
-                            style: const ButtonStyle(padding: padding),
-                            onPressed: () => setState(() => _linking = true),
-                            icon: const Icon(Icons.link),
-                            label: Text(l10n.openLink),
-                          ),
+                          if (widget.playback.links)
+                            OutlinedButton.icon(
+                              style: const ButtonStyle(padding: padding),
+                              onPressed: () => setState(() => _linking = true),
+                              icon: const Icon(Icons.link),
+                              label: Text(l10n.openLink),
+                            ),
                           if (widget.playback.demo != null)
                             OutlinedButton.icon(
                               style: const ButtonStyle(padding: padding),

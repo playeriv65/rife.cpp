@@ -53,6 +53,7 @@ Future<Widget> _onPhone() async {
     player: MpvPlayer(mpv, folders),
     window: NativeWindow(),
     preferences: await Preferences.load(FileStore.of(folders)),
+    handheld: phone,
     video: await phone.opened,
     demo: _demo(folders),
   );

@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 /// Shows where to drop files, with a button that chooses them.
 class DropArea extends StatelessWidget {
-  final String label;
+  /// null where nothing can be dropped.
+  final String? label;
   final String button;
   final bool highlighted;
   final VoidCallback onPick;
@@ -30,7 +31,7 @@ class DropArea extends StatelessWidget {
         child: Column(
           spacing: 16,
           children: [
-            Text(label, style: textTheme.titleMedium),
+            if (label case final label?) Text(label, style: textTheme.titleMedium),
             FilledButton(onPressed: onPick, child: Text(button)),
           ],
         ),

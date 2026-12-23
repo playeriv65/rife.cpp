@@ -23,7 +23,7 @@ class SeekBar extends StatefulWidget {
 }
 
 class _SeekBarState extends State<SeekBar> {
-  static const _height = 24.0;
+  double get _height => PictureScope.onPhone(context) ? 36 : 24;
 
   /// The part of the width where the mouse is.
   double? _at;

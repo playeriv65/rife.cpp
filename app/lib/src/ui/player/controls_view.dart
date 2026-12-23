@@ -14,7 +14,9 @@ import '../../model/smoothing.dart';
 import '../../ports/files.dart';
 import '../../state/controls.dart';
 import '../../state/playback.dart';
+import '../../state/touch.dart';
 import '../labels.dart';
+import 'fingers.dart';
 import 'key_names.dart';
 import 'menu.dart';
 import 'on_picture.dart';
@@ -37,10 +39,14 @@ class ControlsView extends StatefulWidget {
 
 class _ControlsViewState extends State<ControlsView> {
   Controls get _controls => widget.playback.controls;
-  late final _layers = PictureLayers(widget.playback.player);
+  late final _layers = PictureLayers(widget.playback.handheld == null ? widget.playback.player : null);
+  late final _touch = switch (widget.playback.handheld) {
+    final phone? => Touch(_controls, phone),
+    null => null,
+  };
   final _focus = FocusNode();
   static const _fade = Duration(milliseconds: 140);
-  static const _barHeight = 86.0;
+  double get _barHeight => _touch == null ? 86 : 106 + MediaQuery.paddingOf(context).bottom;
 
   @override
   void initState() {
@@ -54,6 +60,7 @@ class _ControlsViewState extends State<ControlsView> {
   void dispose() {
     _single?.cancel();
     _controls.leave();
+    _touch?.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -119,7 +126,7 @@ class _ControlsViewState extends State<ControlsView> {
       focusNode: _focus,
       onKeyEvent: _key,
       child: ListenableBuilder(
-        listenable: _controls,
+        listenable: Listenable.merge([_controls, _touch]),
         builder: (context, _) => LayoutBuilder(builder: (context, constraints) => _view(context, constraints.biggest)),
       ),
     ),
@@ -127,7 +134,7 @@ class _ControlsViewState extends State<ControlsView> {
 
   Widget _view(BuildContext context, Size size) {
     final shown = _controls.shown;
-    final folded = _foldedAt(size.width);
+    final folded = _foldedAt(size.width, phone: _touch != null);
     _controls.covered = math.min(0.4, _barHeight / math.max(1, size.height));
     final small = size.height < 420;
     // The panel lies over the film, which stays as it is. That for subtitles is above them
@@ -164,12 +171,18 @@ class _ControlsViewState extends State<ControlsView> {
                   (_) => _controls.wheel(event.scrollDelta.dy < 0),
                 );
               },
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (event) => _click(event.localPosition),
-                onPanStart: (_) => widget.playback.status.fullScreen ? null : widget.playback.window.drag(),
-                child: VideoView(window: widget.playback.window),
-              ),
+              child: switch (_touch) {
+                final touch? => Fingers(
+                  touch: touch,
+                  child: VideoView(window: widget.playback.window, below: true),
+                ),
+                null => GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (event) => _click(event.localPosition),
+                  onPanStart: (_) => widget.playback.status.fullScreen ? null : widget.playback.window.drag(),
+                  child: VideoView(window: widget.playback.window, below: false),
+                ),
+              },
             ),
             if (_controls.performance)
               Positioned(
@@ -194,7 +207,8 @@ class _ControlsViewState extends State<ControlsView> {
               alignment: Alignment.bottomCenter,
               child: _BottomBar(controls: _controls, folded: folded, width: size.width),
             ),
-            if (_controls.panel case final panel?)
+            if (_controls.panel case final panel? when _touch != null) _sheet(panel, size, folded),
+            if (_controls.panel case final panel? when _touch == null)
               Positioned(
                 right: 12,
                 bottom: low,
@@ -224,29 +238,67 @@ class _ControlsViewState extends State<ControlsView> {
     );
   }
 
+  /// The panel of a phone: from below where it is held upright, else at the right side.
+  Widget _sheet(Panel panel, Size size, List<Panel> folded) {
+    final upright = size.width < 600, edges = MediaQuery.paddingOf(context);
+    final width = upright ? size.width : math.min(360 + edges.right, size.width);
+    return Align(
+      alignment: upright ? Alignment.bottomCenter : Alignment.centerRight,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: width, maxHeight: upright ? size.height * 0.62 : size.height),
+        child: PanelCard(key: ValueKey(panel), controls: _controls, pick: _pick, folded: folded, width: null),
+      ),
+    );
+  }
+
   Widget _bar({required bool shown, required Layer layer, required Alignment alignment, required Widget child}) =>
       Align(
         alignment: alignment,
         child: _Fading(
           shown: shown,
           duration: _fade,
-          builder: (animation) => MouseRegion(
-            onEnter: (_) => _controls.held = true,
-            onExit: (_) => _controls.held = false,
-            child: OnPicture(
-              layer: layer,
-              child: FadeTransition(opacity: animation, child: child),
+          builder: (animation) => Listener(
+            onPointerDown: (_) => _controls.wake(),
+            child: MouseRegion(
+              onEnter: (_) => _controls.held = true,
+              onExit: (_) => _controls.held = false,
+              child: OnPicture(
+                layer: layer,
+                child: FadeTransition(opacity: animation, child: child),
+              ),
             ),
           ),
         ),
       );
 
   /// The panels whose buttons a window of this width has no room for.
-  static List<Panel> _foldedAt(double width) => [
-    if (width < 560) ...[Panel.smooth, Panel.sound],
+  static List<Panel> _foldedAt(double width, {required bool phone}) => [
+    if (width < 560 && !phone) Panel.smooth, // a phone has no button for the volume
+    if (width < 560) Panel.sound,
     if (width < 640) Panel.speed,
     if (width < 860) ...[Panel.picture, Panel.chapters],
   ];
+
+  Widget? _ofFingers(L10n l10n, Touch touch) {
+    final (:what, :value) = touch.swiped ?? (what: null, value: 0.0);
+    return switch (what) {
+      Swipe.brightness => _Notice(icon: Icons.brightness_6, text: '${(100 * value).round()}%', share: value),
+      Swipe.volume => _Notice(
+        icon: value > 0 ? Icons.volume_up : Icons.volume_off,
+        text: '${(100 * value).round()}%',
+        share: value,
+      ),
+      null when touch.fast => _Notice(icon: Icons.fast_forward, text: l10n.times(shortNumber(Touch.fastSpeed))),
+      null when touch.skipped != 0 => _Notice(
+        icon: touch.skipped < 0 ? Icons.fast_rewind : Icons.fast_forward,
+        text: l10n.secondsText('${touch.skipped > 0 ? '+' : '−'}${touch.skipped.abs()}'),
+      ),
+      null => switch (_controls.dragged) {
+        final to? => _Notice(text: '${timeText(to)} / ${timeText(widget.playback.status.duration)}'),
+        null => null,
+      },
+    };
+  }
 
   /// What waits, or what a key has just done.
   Widget? _middle(BuildContext context) {
@@ -254,6 +306,9 @@ class _ControlsViewState extends State<ControlsView> {
     final Playback(:motion, :smooth, :right) = widget.playback;
     final media = _controls.media;
     if (motion == Motion.opening || media.waits) return _Notice(icon: Icons.hourglass_empty, text: l10n.opening);
+    if (_touch case final touch?) {
+      if (_ofFingers(l10n, touch) case final done?) return done;
+    }
     String selected(List<Track> tracks) {
       final at = tracks.indexWhere((track) => track.selected);
       if (at < 0) return l10n.off;
@@ -405,8 +460,9 @@ class _TopBar extends StatelessWidget {
     final Playback(:status, :small) = controls.playback;
     final entries = status.media.entries;
     final at = entries.indexWhere((entry) => entry.current) + 1;
+    final edges = MediaQuery.paddingOf(context); // of a phone
     final bar = Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 20),
+      padding: edges.copyWith(bottom: 0) + const EdgeInsets.fromLTRB(12, 10, 12, 20),
       child: Row(
         spacing: 8,
         children: [
@@ -495,7 +551,7 @@ class _BottomBar extends StatelessWidget {
   Widget build(BuildContext context) => _Shade(
     up: false,
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      padding: MediaQuery.paddingOf(context).copyWith(top: 0) + const EdgeInsets.fromLTRB(12, 10, 12, 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -538,7 +594,8 @@ class _BottomBar extends StatelessWidget {
             if (width >= 560 && media.entries.length > 1) act(Act.nextFile, Icons.skip_next, l10n.nextVideo),
           ],
         ),
-        if (width >= 400)
+        // A phone has its own keys for the volume
+        if (width >= 400 && !PictureScope.onPhone(context))
           ButtonGroup(
             children: [
               act(
@@ -589,14 +646,15 @@ class _BottomBar extends StatelessWidget {
             children: [
               PictureButton(
                 icon: Icons.auto_awesome_motion,
-                label: _rate(l10n),
+                label: width < 560 ? null : _rate(l10n),
                 name: '${l10n.smooth}  ·  ${motionText(l10n, controls.playback)}',
                 color: controls.playback.motion == Motion.failed ? const Color(0xFFFFB4AB) : null,
                 selected: controls.panel == Panel.smooth || status.smoothing != null,
                 onTap: () => controls.toggle(Panel.smooth),
               ),
               if (width >= 1000) ...[
-                act(Act.compare, Icons.vertical_split, l10n.halves, selected: right != null),
+                if (controls.playback.halves.isNotEmpty)
+                  act(Act.compare, Icons.vertical_split, l10n.halves, selected: right != null),
                 act(Act.performance, Icons.insights, l10n.performance, selected: controls.performance),
               ],
             ],

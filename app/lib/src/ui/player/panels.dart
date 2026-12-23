@@ -48,8 +48,10 @@ class PanelCard extends StatelessWidget {
 
   /// What [Panel.more] holds: the panels whose buttons have no room.
   final List<Panel> folded;
-  static const width = 320.0;
-  const PanelCard({super.key, required this.controls, required this.pick, required this.folded});
+
+  /// null: as wide as there is room, a sheet at the edge of a phone.
+  final double? width;
+  const PanelCard({super.key, required this.controls, required this.pick, required this.folded, this.width = 320});
 
   @override
   Widget build(BuildContext context) {
@@ -186,15 +188,18 @@ class PanelCard extends StatelessWidget {
           padding: const EdgeInsets.only(top: 8),
           child: Text(note, style: const TextStyle(color: Look.soft, fontSize: 12.5)),
         ),
-      Heading(l10n.halves),
-      Pills(
-        choices: {
-          null: l10n.off,
-          for (final half in RightHalf.values) half: half == RightHalf.film ? l10n.filmAsItIs : half.name.toUpperCase(),
-        },
-        selected: right,
-        onChosen: (half) => _playback.right = half,
-      ),
+      if (_playback.halves.isNotEmpty) ...[
+        Heading(l10n.halves),
+        Pills(
+          choices: {
+            null: l10n.off,
+            for (final half in _playback.halves)
+              half: half == RightHalf.film ? l10n.filmAsItIs : half.name.toUpperCase(),
+          },
+          selected: right,
+          onChosen: (half) => _playback.right = half,
+        ),
+      ],
       const SizedBox(height: 8),
       Toggle(l10n.performance, on: controls.performance, onChanged: (_) => controls.togglePerformance()),
     ];
@@ -409,8 +414,7 @@ class PanelCard extends StatelessWidget {
   List<Widget> _files(L10n l10n) => [
     const SizedBox(height: 6),
     PanelButton(icon: Icons.folder_open, label: l10n.openFile, onTap: () => pick(_playback.open)),
-    const SizedBox(height: 8),
-    PanelLink(onOpen: _playback.open),
+    if (_playback.links) ...[const SizedBox(height: 8), PanelLink(onOpen: _playback.open)],
     if (_media.entries.length > 1) ...[
       Heading(
         l10n.inFolder,

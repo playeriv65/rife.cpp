@@ -11,20 +11,29 @@ import '../../ports/player.dart';
 /// What can lie on the picture at the same moment, from the lowest to the highest.
 enum Layer { performance, bottomBar, topBar, middle, panel, glance, menu, submenu, tooltip }
 
-/// The layers on the picture of [player], whose place is that of the render object of [picture].
+/// The layers on the picture of [player], null where it lies below what Flutter draws. Its place is that of the render object of [picture].
 class PictureLayers {
-  final Player player;
+  final Player? player;
   final picture = GlobalKey();
   final _senders = <Layer, _Sender>{};
   PictureLayers(this.player);
 
-  _Sender _sender(Layer layer) => _senders[layer] ??= _Sender(player, layer, picture);
+  _Sender? _sender(Layer layer) => switch (player) {
+    final player? => _senders[layer] ??= _Sender(player, layer, picture),
+    null => null,
+  };
 }
 
 /// Tells the [OnPicture]s below it where to go.
 class PictureScope extends InheritedWidget {
   final PictureLayers layers;
   const PictureScope({super.key, required this.layers, required super.child});
+
+  /// Whether [context] is on the picture of a phone, where a finger is wider than the point of a mouse.
+  static bool onPhone(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<PictureScope>();
+    return scope != null && scope.layers.player == null;
+  }
 
   @override
   bool updateShouldNotify(PictureScope old) => layers != old.layers;
@@ -52,7 +61,7 @@ class _OnPictureState extends State<OnPicture> {
     final scope = context.dependOnInheritedWidgetOfExactType<PictureScope>()!;
     final sender = scope.layers._sender(widget.layer);
     if (sender != _sender) _sender?.release(this);
-    _sender = sender..take(this);
+    _sender = sender?..take(this);
   }
 
   @override
@@ -62,11 +71,13 @@ class _OnPictureState extends State<OnPicture> {
   }
 
   @override
-  Widget build(BuildContext context) => _Painted(
-    pixelRatio: MediaQuery.devicePixelRatioOf(context),
-    onPainted: () => _sender?.changed(),
-    child: widget.child,
-  );
+  Widget build(BuildContext context) => _sender == null
+      ? widget.child
+      : _Painted(
+          pixelRatio: MediaQuery.devicePixelRatioOf(context),
+          onPainted: () => _sender?.changed(),
+          child: widget.child,
+        );
 }
 
 /// Takes the pixels of one layer to the player: the latest ones, never two at a time.

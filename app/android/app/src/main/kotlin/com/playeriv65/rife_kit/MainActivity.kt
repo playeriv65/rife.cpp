@@ -108,7 +108,7 @@ class MainActivity : FlutterActivity() {
 
   override fun onPictureInPictureModeChanged(small: Boolean, configuration: Configuration) {
     super.onPictureInPictureModeChanged(small, configuration)
-    channel.invokeMethod("small", small)
+    if (!small) phone.enlarged()
   }
 
   /** While a film plays the screen stays on. */

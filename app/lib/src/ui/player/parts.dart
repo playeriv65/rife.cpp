@@ -16,7 +16,8 @@ abstract final class Look {
   static const accent = Color(0xFF86D2E9);
   static const onAccent = Color(0xFF00363F);
   static const radius = 14.0;
-  static const button = 40.0;
+  static const _button = 40.0, _finger = 46.0;
+  static double button(BuildContext context) => PictureScope.onPhone(context) ? _finger : _button;
   static const figures = [FontFeature.tabularFigures()];
 }
 
@@ -113,6 +114,7 @@ class _PictureButtonState extends State<PictureButton> {
         : selected
         ? Look.accent
         : widget.color ?? Look.text;
+    final size = Look.button(context);
     return Named(
       name: name,
       keys: keys,
@@ -128,7 +130,7 @@ class _PictureButtonState extends State<PictureButton> {
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
             child: Container(
-              constraints: const BoxConstraints(minWidth: Look.button, minHeight: Look.button),
+              constraints: BoxConstraints(minWidth: size, minHeight: size),
               padding: EdgeInsets.symmetric(horizontal: label == null ? 0 : 10),
               decoration: BoxDecoration(
                 color: _hovered && onTap != null
@@ -136,7 +138,7 @@ class _PictureButtonState extends State<PictureButton> {
                     : selected
                     ? Look.accent.withValues(alpha: 0.16)
                     : null,
-                borderRadius: BorderRadius.circular(Look.button / 2),
+                borderRadius: BorderRadius.circular(size / 2),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -172,7 +174,10 @@ class ButtonGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(2),
-    decoration: BoxDecoration(color: const Color(0x99121719), borderRadius: BorderRadius.circular(Look.button / 2 + 2)),
+    decoration: BoxDecoration(
+      color: const Color(0x99121719),
+      borderRadius: BorderRadius.circular(Look.button(context) / 2 + 2),
+    ),
     child: Row(mainAxisSize: MainAxisSize.min, children: children),
   );
 }

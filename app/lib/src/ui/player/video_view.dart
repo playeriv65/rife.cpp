@@ -4,11 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../../ports/app_window.dart';
 
-/// Keeps the player's picture in the [window] where this widget is. It covers what Flutter draws there; what shall be seen goes through
-/// `OnPicture`.
+/// Keeps the player's picture in the [window] where this widget is. On a computer it covers what Flutter draws there, and what shall be seen goes
+/// through `OnPicture`; on a phone it lies [below], and this widget is a hole.
 class VideoView extends StatefulWidget {
   final AppWindow window;
-  const VideoView({super.key, required this.window});
+  final bool below;
+  const VideoView({super.key, required this.window, required this.below});
 
   @override
   State<VideoView> createState() => _VideoViewState();
@@ -45,7 +46,19 @@ class _VideoViewState extends State<VideoView> {
     builder: (context, _) {
       // The place is known after the layout, which runs again whenever the size changes
       WidgetsBinding.instance.addPostFrameCallback(_place);
-      return const ColoredBox(color: Colors.black, child: SizedBox.expand());
+      return widget.below
+          ? const CustomPaint(painter: _Hole(), child: SizedBox.expand())
+          : const ColoredBox(color: Colors.black, child: SizedBox.expand());
     },
   );
+}
+
+class _Hole extends CustomPainter {
+  const _Hole();
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(Offset.zero & size, Paint()..blendMode = BlendMode.clear);
+
+  @override
+  bool shouldRepaint(_Hole old) => false;
 }

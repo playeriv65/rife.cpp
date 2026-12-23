@@ -74,6 +74,9 @@ class Controls extends ChangeNotifier {
   Panel? _panel;
   Panel? get panel => _panel;
 
+  /// The system's "back" on a phone: closes what is open on the film, then the film.
+  void back() => _panel == null ? act(Act.close) : toggle(null);
+
   /// Opens [panel], or closes it if it is open; null closes any.
   void toggle(Panel? panel) {
     _panel = panel == _panel ? null : panel;

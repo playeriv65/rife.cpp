@@ -8,6 +8,7 @@ import 'package:rife_panel/src/state/playback.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/state/speed_test.dart';
 
+import 'memory_handheld.dart';
 import 'memory_player.dart';
 import 'memory_rife.dart';
 
@@ -23,12 +24,12 @@ class PlaybackBench {
   var _status = const PlayerStatus();
   var _media = const Media();
 
-  PlaybackBench(this.time) {
+  PlaybackBench(this.time, {MemoryHandheld? handheld}) {
     late Preferences preferences;
     Preferences.load(MemoryStore()).then((p) => preferences = p);
     time.flushMicrotasks();
     final models = Models(rife, preferences, () {});
-    playback = Playback(player, window, preferences, SpeedTest(rife, preferences, models), models);
+    playback = Playback(player, window, preferences, SpeedTest(rife, preferences, models), models, handheld: handheld);
     time.flushMicrotasks();
   }
 

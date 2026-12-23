@@ -7,6 +7,7 @@ import '../model/media.dart';
 import '../model/player_status.dart';
 import '../model/quality_limit.dart';
 import '../model/smoothing.dart';
+import '../ports/handheld.dart';
 import '../ports/player.dart';
 import '../ports/app_window.dart';
 import 'controls.dart';
@@ -20,6 +21,9 @@ import 'speed_test.dart';
 class Playback extends ChangeNotifier {
   final Player player;
   final AppWindow window;
+
+  /// The phone or tablet; null on a computer.
+  final Handheld? handheld;
   final Preferences _preferences;
   final SpeedTest speedTest;
   final Models models;
@@ -64,8 +68,9 @@ class Playback extends ChangeNotifier {
 
   Drag _drag = Drag.none;
   late final StreamSubscription<Drag> _drags;
+  late final List<StreamSubscription<void>> _outside;
 
-  Playback(this.player, this.window, this._preferences, this.speedTest, this.models, {this.demo})
+  Playback(this.player, this.window, this._preferences, this.speedTest, this.models, {this.demo, this.handheld})
     : recent = Recent(_preferences) {
     controls = Controls(this);
     speedTest.addListener(_changed);
@@ -74,6 +79,7 @@ class Playback extends ChangeNotifier {
       _drag = drag;
       _changed();
     });
+    _outside = [?handheld?.interruptions.listen((_) => pause()), ?handheld?.enlarged.listen((_) => small = false)];
     // Not at once: a video that the program was started with comes first
     _idle = Timer(const Duration(seconds: 3), speedTest.run);
   }
@@ -123,7 +129,8 @@ class Playback extends ChangeNotifier {
   set small(bool on) {
     if (on == _small) return;
     _small = on;
-    if (on && _status.fullScreen) player.command(['set_property', 'fullscreen', false]);
+    // On a phone the system makes it small as it is
+    if (on && _status.fullScreen && handheld == null) player.command(['set_property', 'fullscreen', false]);
     window.setSmall(on ? (_status.width > 0 ? _status.width / _status.height : 16 / 9) : null);
     if (!on && _onTop) window.setOnTop(true);
     notifyListeners();
@@ -137,6 +144,12 @@ class Playback extends ChangeNotifier {
     window.setOnTop(_onTop = on);
     notifyListeners();
   }
+
+  /// Whether it plays links. The FFmpeg of the phone's mpv has no TLS yet.
+  bool get links => handheld == null;
+
+  /// What [right] can be. The filter of a phone's mpv cannot put another picture beside its own.
+  List<RightHalf> get halves => handheld == null ? RightHalf.values : const [];
 
   /// Whether a film has the window to itself.
   bool get alone => _status.address != null && _error == null;
@@ -197,6 +210,8 @@ class Playback extends ChangeNotifier {
     try {
       await (_started ??= _start());
       await player.open(address, start: start, loop: address == demo);
+      // A phone has no room for anything beside a film
+      if (handheld != null) await player.command(['set_property', 'fullscreen', true]);
     } on PlayerException catch (e) {
       _started = null;
       _error = e;
@@ -258,6 +273,11 @@ class Playback extends ChangeNotifier {
     if (_status.playing) await player.command(['set_property', 'pause', true]);
   }
 
+  /// Another app has taken the place of this one. A window on a computer plays on when it is covered, a phone does not.
+  Future<void> hide() async {
+    if (handheld != null && !_small) await pause();
+  }
+
   Future<void> quit() async {
     _endTest();
     await _remember();
@@ -275,6 +295,7 @@ class Playback extends ChangeNotifier {
         if (status.fullScreen != _status.fullScreen) window.setFullScreen(status.fullScreen);
         if (status.title != _status.title) window.setTitle(status.title.isEmpty ? _name : '${status.title} – $_name');
         final another = status.address != _status.address;
+        if (status.playing != _status.playing) handheld?.playing(status.playing);
         final resized = status.width > 0 && (status.width != _status.width || status.height != _status.height);
         if (another) {
           _notSmooth = null;
@@ -305,6 +326,7 @@ class Playback extends ChangeNotifier {
       onDone: () {
         _started = _told = _toldLimit = _toldRight = null;
         _patience?.cancel();
+        handheld?.playing(false);
         if (_status.fullScreen) window.setFullScreen(false);
         small = onTop = false;
         ended.complete();
@@ -407,6 +429,9 @@ class Playback extends ChangeNotifier {
     _idle.cancel();
     _patience?.cancel();
     _drags.cancel();
+    for (final one in _outside) {
+      one.cancel();
+    }
     speedTest.removeListener(_changed);
     models.removeListener(_changed);
     controls.dispose();

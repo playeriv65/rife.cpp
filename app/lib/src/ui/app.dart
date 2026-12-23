@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../ports/files.dart';
+import '../ports/handheld.dart';
 import '../ports/player.dart';
 import '../ports/rife.dart';
 import '../ports/app_window.dart';
@@ -23,6 +24,9 @@ class PanelApp extends StatefulWidget {
   final AppWindow window;
   final Preferences preferences;
 
+  /// The phone or tablet; null on a computer.
+  final Handheld? handheld;
+
   /// A video to play at once.
   final String? video;
 
@@ -35,6 +39,7 @@ class PanelApp extends StatefulWidget {
     required this.player,
     required this.window,
     required this.preferences,
+    this.handheld,
     this.video,
     this.demo,
   });
@@ -59,6 +64,7 @@ class _PanelAppState extends State<PanelApp> {
     _devices.speedTest,
     _models,
     demo: widget.demo,
+    handheld: widget.handheld,
   );
   late final AppLifecycleListener _lifecycle;
 
@@ -67,6 +73,7 @@ class _PanelAppState extends State<PanelApp> {
     super.initState();
     if (widget.video case final video?) _playback.open(video);
     _lifecycle = AppLifecycleListener(
+      onHide: _playback.hide,
       onExitRequested: () async {
         _models.cancelAll();
         await (_queue.cancelAll(), _playback.quit()).wait;

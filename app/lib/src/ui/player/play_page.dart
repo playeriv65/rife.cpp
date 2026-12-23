@@ -35,7 +35,11 @@ class PlayPage extends StatelessWidget {
         highlighted: highlighted,
         onPick: onPick,
       ),
-      _ => ControlsView(playback: playback, files: files),
+      _ => PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (_, _) => playback.controls.back(),
+        child: ControlsView(playback: playback, files: files),
+      ),
     },
   );
 }

@@ -17,6 +17,7 @@ import 'package:rife_panel/src/ui/player/menu.dart';
 import 'package:rife_panel/src/ui/player/on_picture.dart';
 import 'package:rife_panel/src/ui/player/panels.dart';
 import 'package:rife_panel/src/ui/player/parts.dart';
+import 'package:rife_panel/src/ui/player/play_page.dart';
 import 'package:rife_panel/src/ui/player/video_view.dart';
 
 import '../support/memory_player.dart';
@@ -218,6 +219,18 @@ void main() {
     player.status!.addError(const PlayerException('unplayable', ''));
     await tester.pumpAndSettle();
     expect(find.textContaining('yt-dlp'), findsOneWidget);
+  });
+
+  testWidgets('a narrow window keeps its sidebar, and the page stays when a film takes the window', (tester) async {
+    await open(tester, size: const Size(560, 720));
+    expect(find.byType(NavigationRail), findsWidgets);
+    expect(find.byType(NavigationBar), findsNothing);
+    final page = tester.element(find.byType(PlayPage));
+    files.next = [_film];
+    await tap(tester, find.text('Open file'));
+    await report(tester, _playing());
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(tester.element(find.byType(PlayPage)), same(page));
   });
 
   testWidgets('full screen leaves nothing but the picture', (tester) async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cross_file/cross_file.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
@@ -83,11 +85,23 @@ class _HomePageState extends State<HomePage> {
   Offset? _drag;
   Comparison _comparison = const Comparison();
 
+  StreamSubscription<String>? _handed;
+
   @override
   void initState() {
     super.initState();
     _load();
+    _handed = widget.playback.handheld?.handed.listen((film) {
+      _select(Section.player);
+      widget.playback.open(film);
+    });
     widget.playback.window.setDark(_section == Section.player);
+  }
+
+  @override
+  void dispose() {
+    _handed?.cancel();
+    super.dispose();
   }
 
   /// Everything but the player needs what the program offers.
@@ -177,45 +191,67 @@ class _HomePageState extends State<HomePage> {
       onDragUpdated: (details) => setState(() => _drag = details.globalPosition),
       onDragExited: (_) => setState(() => _drag = null),
       onDragDone: (details) => _open(details.files, at: details.globalPosition),
-      child: Row(
-        children: [
-          ListenableBuilder(
-            listenable: widget.playback,
-            builder: (context, _) => _section == Section.player && widget.playback.alone
-                ? const SizedBox.shrink()
-                : ColoredBox(
-                    color: Theme.of(context).colorScheme.surfaceContainer, // the two may differ in width
-                    child: Column(
-                      children: [
-                        Expanded(child: _rail(const [Section.tools, Section.player, Section.device])),
-                        IntrinsicHeight(child: _rail(const [Section.settings])),
-                      ],
-                    ),
-                  ),
-          ),
-          Expanded(
-            child: switch ((_section, _catalog, _failure)) {
-              (Section.player, _, _) => PlayPage(
-                playback: widget.playback,
-                files: widget.files,
-                highlighted: _drag != null,
-                onPick: _pick,
+      child: ListenableBuilder(
+        listenable: widget.playback,
+        builder: (context, content) {
+          final alone = _section == Section.player && widget.playback.alone;
+          final narrow = widget.playback.handheld != null && MediaQuery.sizeOf(context).width < 600;
+          return Flex(
+            direction: narrow ? Axis.vertical : Axis.horizontal,
+            verticalDirection: VerticalDirection.up, // the bar is the first, and below
+            children: [
+              if (!alone) narrow ? _bar(l10n) : _side(context),
+              Expanded(
+                child: SafeArea(left: false, top: !alone, right: !alone, bottom: false, child: content!),
               ),
-              (_, _, final failure?) => Center(child: Text(errorText(l10n, failure))),
-              (Section.device, _, _) => DevicePage(devices: widget.devices),
-              (Section.settings, _, _) => SettingsPage(
-                models: widget.models,
-                preferences: widget.preferences,
-                demo: widget.playback.demo != null,
-              ),
-              (_, final catalog?, _) => _workshop(l10n, catalog),
-              _ => const SizedBox.shrink(),
-            },
+            ],
+          );
+        },
+        child: switch ((_section, _catalog, _failure)) {
+          (Section.player, _, _) => PlayPage(
+            playback: widget.playback,
+            files: widget.files,
+            highlighted: _drag != null,
+            onPick: _pick,
           ),
-        ],
+          (_, _, final failure?) => Center(child: Text(errorText(l10n, failure))),
+          (Section.device, _, _) => DevicePage(devices: widget.devices),
+          (Section.settings, _, _) => SettingsPage(
+            models: widget.models,
+            preferences: widget.preferences,
+            demo: widget.playback.demo != null,
+          ),
+          (_, final catalog?, _) => _workshop(l10n, catalog),
+          _ => const SizedBox.shrink(),
+        },
       ),
     );
   }
+
+  /// The sections at the side.
+  Widget _side(BuildContext context) => ColoredBox(
+    color: Theme.of(context).colorScheme.surfaceContainer, // the two may differ in width
+    child: SafeArea(
+      right: false,
+      child: Column(
+        children: [
+          Expanded(child: _rail(const [Section.tools, Section.player, Section.device])),
+          IntrinsicHeight(child: _rail(const [Section.settings])),
+        ],
+      ),
+    ),
+  );
+
+  /// The same below, where the window is narrow.
+  Widget _bar(L10n l10n) => NavigationBar(
+    selectedIndex: _section.index,
+    onDestinationSelected: (i) => _select(Section.values[i]),
+    destinations: [
+      for (final section in Section.values) NavigationDestination(icon: _iconOf(section), label: section.label(l10n)),
+    ],
+  );
+
+  Widget _iconOf(Section section) => section == Section.tools ? _withJobs(Icon(section.icon)) : Icon(section.icon);
 
   Widget _rail(List<Section> sections) {
     final index = sections.indexOf(_section);
@@ -227,10 +263,7 @@ class _HomePageState extends State<HomePage> {
       onDestinationSelected: (i) => _select(sections[i]),
       destinations: [
         for (final section in sections)
-          NavigationRailDestination(
-            icon: section == Section.tools ? _withJobs(Icon(section.icon)) : Icon(section.icon),
-            label: Text(section.label(L10n.of(context))),
-          ),
+          NavigationRailDestination(icon: _iconOf(section), label: Text(section.label(L10n.of(context)))),
       ],
     );
   }
@@ -298,7 +331,7 @@ class _HomePageState extends State<HomePage> {
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: DropArea(
-                    label: l10n.dropVideos,
+                    label: widget.playback.handheld == null ? l10n.dropVideos : null,
                     button: l10n.chooseFiles,
                     highlighted: _drag != null,
                     onPick: () => _pick(multiple: true),

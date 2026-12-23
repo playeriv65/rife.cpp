@@ -13,6 +13,7 @@ import android.media.AudioManager
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.view.WindowManager
@@ -41,6 +42,7 @@ class Phone(private val activity: MainActivity, private val channel: MethodChann
           "program" to program.path,
           "files" to activity.filesDir.path,
           "cache" to activity.cacheDir.path,
+          "pictures" to Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES).path,
         )
         activity.runOnUiThread { result.success(folders) }
       }
@@ -66,9 +68,7 @@ class Phone(private val activity: MainActivity, private val channel: MethodChann
       }
       "screen" -> {
         val size = activity.windowManager.maximumWindowMetrics.bounds
-        // With the best refresh rate that it has, not the one of this moment
-        val rate = activity.display.supportedModes.maxOf { it.refreshRate }
-        result.success(listOf(maxOf(size.width(), size.height()), minOf(size.width(), size.height()), rate.toDouble()))
+        result.success(listOf(maxOf(size.width(), size.height()), minOf(size.width(), size.height())))
       }
       "playing" -> {
         setPlaying(call.arguments as Boolean)
@@ -90,6 +90,9 @@ class Phone(private val activity: MainActivity, private val channel: MethodChann
       else -> result.notImplemented()
     }
   }
+
+  /** The film has the whole screen again, or its small window was closed. */
+  fun enlarged() = channel.invokeMethod("enlarged", null)
 
   /** The settings of mpv and the model: mpv and `rife` read files, not parts of an APK. After an update they are written anew. */
   private fun unpack(): File {

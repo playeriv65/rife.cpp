@@ -6,19 +6,20 @@ import 'package:path/path.dart' as p;
 
 import '../desktop/folders.dart';
 import '../model/player_status.dart';
+import '../ports/handheld.dart';
 
 /// A film that another app gave to this one, or that was chosen: its address (`content://`) and its name.
 typedef Given = ({String address, String? name});
 
 /// What only the app's own part in Kotlin can ask of Android (android/app/src/main/kotlin/.../Phone.kt).
-class Phone {
+class Phone implements Handheld {
   static const _channel = MethodChannel('phone');
 
   /// Where Android keeps the programs and libraries of the app.
   final String libraries;
   final Folders folders;
 
-  /// Held sideways, with the best refresh rate that it has.
+  /// Held sideways. The surface of the film asks it for 60 Hz (FilmView.kt).
   final Screen screen;
   Phone._(this.libraries, this.folders, this.screen) {
     _channel.setMethodCallHandler((call) async {
@@ -27,6 +28,8 @@ class Phone {
           _handed.add(_given(call.arguments as Map<Object?, Object?>).address);
         case 'interrupted':
           _interruptions.add(null);
+        case 'enlarged':
+          _enlarged.add(null);
         case 'cancelled':
           _cancelled.add(null);
       }
@@ -34,16 +37,16 @@ class Phone {
   }
 
   static Future<Phone> find() async {
-    final {'libraries': libraries, 'program': program, 'files': files, 'cache': cache} = (await _channel
-        .invokeMapMethod<String, String>('folders'))!;
-    final [width as int, height as int, rate as double] = (await _channel.invokeListMethod<Object>('screen'))!;
+    final {'libraries': libraries, 'program': program, 'files': files, 'cache': cache, 'pictures': pictures} =
+        (await _channel.invokeMapMethod<String, String>('folders'))!;
+    final [width as int, height as int] = (await _channel.invokeListMethod<Object>('screen'))!;
     return Phone._(
       libraries,
       Folders(
         program: program,
         settings: p.join(files, 'settings'),
         cache: cache,
-        pictures: p.join(cache, 'pictures'),
+        pictures: p.join(pictures, 'RIFE Kit'), // where an app may add pictures without a permission
         // `rife` starts FFmpeg, whose libraries are beside it
         environment: {
           'LD_LIBRARY_PATH': libraries,
@@ -54,7 +57,7 @@ class Phone {
           'TMPDIR': cache,
         },
       ),
-      Screen(width: width, height: height, rate: rate),
+      Screen(width: width, height: height, rate: 60),
     );
   }
 
@@ -67,13 +70,17 @@ class Phone {
     null => null,
   };
 
-  /// Those that are handed over while it runs.
+  @override
   Stream<String> get handed => _handed.stream;
   final _handed = StreamController<String>.broadcast();
 
-  /// A call, another player, or headphones that were pulled out.
+  @override
   Stream<void> get interruptions => _interruptions.stream;
   final _interruptions = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get enlarged => _enlarged.stream;
+  final _enlarged = StreamController<void>.broadcast();
 
   Future<List<XFile>> pick(List<String> types, {required bool multiple}) async => [
     for (final film in await _channel.invokeListMethod<Object?>('pick', {'types': types, 'multiple': multiple}) ?? [])
@@ -101,14 +108,16 @@ class Phone {
   Stream<void> get cancelled => _cancelled.stream;
   final _cancelled = StreamController<void>.broadcast();
 
-  /// While a film plays the screen stays on, and other players are asked to be quiet.
+  @override
   Future<void> playing(bool on) => _channel.invokeMethod('playing', on);
 
-  /// Of the phone's music, 0 to 1.
+  @override
   Future<double> get volume async => (await _channel.invokeMethod<double>('volume'))!;
+  @override
   Future<void> setVolume(double volume) => _channel.invokeMethod('setVolume', volume);
 
-  /// Of this window, 0 to 1; null: that of the phone.
+  @override
   Future<double?> get brightness => _channel.invokeMethod('brightness');
+  @override
   Future<void> setBrightness(double? brightness) => _channel.invokeMethod('setBrightness', brightness);
 }

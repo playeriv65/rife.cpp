@@ -42,8 +42,14 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
       return switch (call.method) {
-        'folders' => {'libraries': '/lib', 'program': '/program', 'files': '/files', 'cache': '/cache'},
-        'screen' => [2772, 1272, 120.0],
+        'folders' => {
+          'libraries': '/lib',
+          'program': '/program',
+          'files': '/files',
+          'cache': '/cache',
+          'pictures': '/pictures',
+        },
+        'screen' => [2772, 1272],
         'file' => call.arguments == 'content://films/1' ? '/films/one.mp4' : null,
         _ => null,
       };
