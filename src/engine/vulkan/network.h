@@ -84,7 +84,7 @@ class Frames {
 // The network for one size of its picture
 class Network {
  public:
-  Network(Vulkan& vk, PackedWeights& weights, const Frames& frames, Size picture);  // of picture_size
+  Network(Vulkan& vk, PackedWeights& weights, const Frames& frames, Size picture, int off);  // of picture_size; rife_options.off
   virtual ~Network() = default;
 
   // Launches are prepared once per slot, pair, exit and colour property: a new time needs no new pipeline, buffer or descriptor set.
@@ -105,7 +105,7 @@ class Network {
   // the taps of a tile. Without a matrix step: output channels per lane. One that is not named, or cannot be cut so, is cut by its size
   using Tilings = std::map<std::string, std::pair<int, int>>;
   void cut(Tilings t) { tilings = std::move(t), parts.clear(); }
-  bool correction = true;  // false, for measurements: the flow of the network as it is
+  const int off;  // parts of the engine that are turned off, rife_part
 
  protected:
   static constexpr int kMaxBlocks = 5;

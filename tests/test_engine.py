@@ -11,7 +11,7 @@ import pytest
 import torch
 from conftest import ABOUT, GPU, LAVAPIPE, built, random_state
 from convert import checked, layers, write
-from reference import Reference
+from reference import ALL_PARTS, CORRECTION, LOCAL_CORRECTION, SHARED_RUN, Reference
 from rife.library import Library, Video, frame
 
 pytestmark = pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU")
@@ -29,7 +29,7 @@ def engine(request):
     return Library(built('rife' if GPU else 'rife_emulated'))
 
 
-def untrained(path, output_filter='bspline9', push=0):
+def untrained(path, push=0):
     """The architecture of 4.25.lite, with fewer and dilated ResConvs. `push`: a motion along x that it always adds, in 1 / 32 pixels"""
     dilations = [[1, 2, 3]] * 4 + [[1, 1, 1]]
     tensors = layers(random_state((192, 128, 96, 64, 24), 3))
@@ -37,7 +37,7 @@ def untrained(path, output_filter='bspline9', push=0):
     flow[0] -= push / 2
     flow[2] += push / 2
     levels = [(0, 3), (0, 4)]
-    write(path, tensors, 'untrained', [32, 16, 8, 4, 1], dilations, output_filter, levels, **ABOUT)
+    write(path, tensors, 'untrained', [32, 16, 8, 4, 1], dilations, 'bspline9', levels, **ABOUT)
     return path
 
 
@@ -76,13 +76,16 @@ def opened(engine, model, tmp_path):
 
 @pytest.mark.parametrize('h, w, lines', [(128, 256, 0), (101, 203, 0), (513, 300, 120)])
 def test_every_level_computes_the_network(opened, model, h, w, lines):
+    """Without the parts that the engine adds to it"""
     a, b = pictures(2, h, w)
     reference = Reference(model)
-    with opened(Video(w, h, 8, 0, 0, 1), network_height=lines) as network:
+    with opened(Video(w, h, 8, 0, 0, 1), network_height=lines, off=ALL_PARTS) as network:
         for level in range(network.levels()):
-            for t in (0.5, 0.4, 0.8, 0.2, 0.6):  # 24 to 48 and 24 to 60
+            for t in (0.5, 0.2):
                 made = network.interpolate(rgb(a, 1), rgb(b, 2), t, level)
-                expected = reference.planes(*(torch.from_numpy(x) / 255 for x in (a, b)), t, level, lines, rgb=True)
+                expected = reference.planes(
+                    *(torch.from_numpy(x) / 255 for x in (a, b)), t, level, lines, rgb=True, off=ALL_PARTS
+                )
                 assert psnr(made, expected, 255) > 55, (level, t)
 
 
@@ -91,22 +94,30 @@ def test_every_level_computes_the_network(opened, model, h, w, lines):
 def test_matrix_steps_of_intel(model, tmp_path, monkeypatch, step):
     monkeypatch.setenv('RIFE_STEP', step)
     a, b = pictures(2, 101, 203)
-    with Library(built('rife_emulated')).open(model, Video(203, 101, 8, 0, 0, 1), cache=tmp_path) as network:
+    with Library(built('rife_emulated')).open(
+        model, Video(203, 101, 8, 0, 0, 1), cache=tmp_path, off=ALL_PARTS
+    ) as network:
         for level in range(network.levels()):
             made = network.interpolate(rgb(a, 1), rgb(b, 2), 0.5, level)
-            expected = Reference(model).planes(*(torch.from_numpy(x) / 255 for x in (a, b)), 0.5, level, rgb=True)
+            expected = Reference(model).planes(
+                *(torch.from_numpy(x) / 255 for x in (a, b)), 0.5, level, rgb=True, off=ALL_PARTS
+            )
             assert psnr(made, expected, 255) > 55, level
 
 
 @one_step
-@pytest.mark.parametrize('output_filter', ['catmull_rom', 'bilinear'])
-def test_filters_of_the_output(engine, tmp_path, output_filter):
-    a, b = pictures(2, 101, 203)
-    path = untrained(tmp_path / 'net.gguf', output_filter)
-    with engine.open(path, Video(203, 101, 8, 0, 0, 1), gpu=engine.gpu(GPU) if GPU else 0, cache=tmp_path) as network:
-        made = network.interpolate(rgb(a, 1), rgb(b, 2), 0.5, 0)
-    expected = Reference(path).planes(*(torch.from_numpy(x) / 255 for x in (a, b)), 0.5, 0, rgb=True)
-    assert psnr(made, expected, 255) > 55
+@pytest.mark.parametrize(
+    'options',
+    [{'off': p} for p in (0, SHARED_RUN, LOCAL_CORRECTION, CORRECTION)]
+    + [{'output_filter': f} for f in ('catmull_rom', 'bilinear')],
+)
+def test_every_part_can_be_turned_off(opened, model, options):
+    a, b = pictures(2, 128, 256)
+    with opened(Video(256, 128, 8, 0, 0, 1), **options) as network:
+        for t in (0.5, 0.4, 0.8):
+            made = network.interpolate(rgb(a, 1), rgb(b, 2), t)
+            expected = Reference(model).planes(*(torch.from_numpy(x) / 255 for x in (a, b)), t, rgb=True, **options)
+            assert psnr(made, expected, 255) > 55, t
 
 
 @one_step

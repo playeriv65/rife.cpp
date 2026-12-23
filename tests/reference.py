@@ -10,6 +10,7 @@ import torch
 import torch.nn.functional as F
 
 LUMA = (0.2126, 0.7152, 0.0722)
+SHARED_RUN, LOCAL_CORRECTION, CORRECTION, ALL_PARTS = 1, 2, 4, 7  # rife_part
 
 
 def warp(x, flow, kernel=None):
@@ -122,12 +123,13 @@ class Reference:
         full_range=False,
         bits=8,
         chroma_location=0,
-        correct=None,
+        off=0,
+        output_filter=None,
         shared=None,
     ):
         """a, b: the planes [H, W] of two frames, 0 to 1 for the smallest and largest code. Returns the planes between them. `lines`: as network_height.
-        `correct`: whether the flow is corrected (`Flow`); `shared`: whether flow and mask are those of the middle, moved to t; default: as the engine decides for
-        a file, by the motion."""
+        `off`, `output_filter`: as in rife_options; with ALL_PARTS off this is what the training network computes. `shared`: whether flow and mask are those of
+        the middle, moved to t; default: as the engine decides for a file, by the motion."""
         h, w = a[0].shape
         most, last = self.levels[level]
         most = min(n for n in (most, lines, h, w) if n)  # of the shorter side
@@ -141,7 +143,11 @@ class Reference:
 
         def network(run):
             maps = self.maps(picture(luma[0]), picture(luma[1]), run, last)
-            return maps, Flow(maps, self.scales, (nh, nw), (h, w), run, Flow.ENOUGH * (1 if rgb else 219 / 255))
+            enough = -1 if off & LOCAL_CORRECTION else Flow.ENOUGH * (1 if rgb else 219 / 255)
+            return maps, Flow(maps, self.scales, (nh, nw), (h, w), run, enough)
+
+        if off & SHARED_RUN:
+            shared = False
 
         run = t if shared is False else 0.5
         maps, flow = network(run)
@@ -149,9 +155,7 @@ class Reference:
             run = t
             maps, flow = network(run)
         coarse = 5 * h >= 9 * nh
-        if correct is None:
-            correct = run == 0.5 or coarse
-        if correct:
+        if not off & CORRECTION and (run == 0.5 or coarse):
             flow.correct(*luma, quarter=coarse)
         out = []
         for p, q in zip(a, b, strict=True):
@@ -176,7 +180,7 @@ class Reference:
             s = self.scales[last]
             mask = (sample(maps[-1][:, 4:5], y * nh / h / s, x * nw / w / s) + odds).sigmoid()
             p, q = p[None, None], q[None, None]
-            kernel = {'bilinear': None, 'catmull_rom': catmull_rom, 'bspline9': bspline}[self.filter]
+            kernel = {'bilinear': None, 'catmull_rom': catmull_rom, 'bspline9': bspline}[output_filter or self.filter]
             if kernel is bspline:
                 p, q = bspline_coefficients(p), bspline_coefficients(q)
             p, q = warp(p, f[:, :2], kernel), warp(q, f[:, 2:], kernel)

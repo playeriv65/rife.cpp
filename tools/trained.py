@@ -20,7 +20,7 @@ import torch.nn.functional as F
 sys.path.append(str(Path(__file__).resolve().parents[1] / 'tests'))
 
 from convert import checked, layers, write
-from reference import Reference
+from reference import ALL_PARTS, Reference
 
 # (most lines of the frame, lines of the network's picture, last block, only for files), measured on 2026-12-22 (docs/levels.md)
 LEVELS = [
@@ -117,12 +117,12 @@ def main():
         scales = recipe['student_scale']['default']
         write(path, layers(state), name, scales, dilations, output_filter, levels, **about)
 
-    # Compared as it was trained: with the training's filter, the whole picture, without the correction of the flow
+    # Compared as it was trained: with the training's filter, the whole picture, without the engine's own parts
     part = a.out.with_suffix('.part')
     file(part, output_filter, [(0, k) for k in BLOCKS])
     ours = Reference(part)
     first, second = pictures()
-    made = [ours(first, second, t, level=i, correct=False, shared=False) for t in TIMES for i in range(len(BLOCKS))]
+    made = [ours(first, second, t, level=i, off=ALL_PARTS) for t in TIMES for i in range(len(BLOCKS))]
     worst = max((x - y).abs().max().item() for x, y in zip(made, expected, strict=True))
     part.unlink()
     if worst > LIMIT:

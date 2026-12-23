@@ -69,6 +69,13 @@ def test_quality(library, small_model, monkeypatch, tmp_path):
     assert levels == ['0', '0', '0', '0', '1']
 
 
+def test_parts_of_the_engine_can_be_turned_off(library, small_model, monkeypatch, tmp_path):
+    monkeypatch.setattr(rife, 'loaded', lambda: library)
+    monkeypatch.setenv('RIFE_STUB_LOG', str(tmp_path / 'log'))
+    rife.Interpolator(small_model, off=['all', 'correction'], output_filter='bilinear')(picture(0), picture(1))
+    assert ', off 7, filter bilinear' in (tmp_path / 'log').read_text()
+
+
 def test_refused(between, small_model):
     a = picture(0)
     for first, second, message in (
@@ -89,7 +96,7 @@ def test_refused(between, small_model):
 def test_the_node_for_comfyui(library, small_model, monkeypatch):
     """With as much of ComfyUI as it uses"""
     monkeypatch.setattr(rife, 'loaded', lambda: library)
-    monkeypatch.setattr(rife.Interpolator.__init__, '__defaults__', (small_model, 'best', 0))
+    monkeypatch.setattr(rife.Interpolator.__init__, '__defaults__', (small_model, 'best', 0, (), None))
     seen = []
     management = types.ModuleType('comfy.model_management')
     management.get_torch_device = lambda: torch.device('cpu')

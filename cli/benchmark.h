@@ -1,12 +1,11 @@
 // How long new frames take on this computer.
 #pragma once
-#include <string>
-
 #include "action.h"
+#include "network.h"
 
 struct Benchmark {
-  std::string model;  // file
-  int gpu, width, height;
+  Computing computing;  // at every quality
+  int width, height;
   double fps;      // of the result; the source is film with 24
   double seconds;  // of playback per level
 };

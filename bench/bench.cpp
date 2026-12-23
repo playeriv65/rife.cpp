@@ -7,8 +7,11 @@
 #include <ctime>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <thread>
+#include <tuple>
 
+#include "../src/core/parts.h"
 #include "../src/engine/vulkan/network.h"
 #ifdef __ANDROID__
 #include "../src/engine/vulkan/android.h"
@@ -37,9 +40,20 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --statistics          what the driver's compiler says about every kernel
   --code <directory>    also its machine code, one file per kernel
   --plain               the kernels for GPUs without a matrix step
+  --off <parts>         without these parts of the engine (rife_part): shared_run, local_correction, correction; or all. With commas between them
+  --filter <name>       of the output, instead of the model file's: bspline9, catmull_rom, bilinear
   --levels <s>          only this: 100 frames of every level that the network can have for this clip, until so many seconds are over
   --cache <directory>   of the compiled kernels, the current one
 )";
+
+const char* const kFilters[] = {"bilinear", "catmull_rom", "bspline9"};  // Model::Filter
+
+std::string parts(int some) {  // their names, in quotes
+  std::string s;
+  for (const auto& [part, name] : kParts)
+    if (some & part && part != RIFE_ALL_PARTS) s.append(s.empty() ? "\"" : ", \"").append(name).append("\"");
+  return s;
+}
 
 double now_ms() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -85,12 +99,13 @@ double uptime() { return std::atof(read_word("/proc/uptime").c_str()); }  // s
 double cpu_ms() { return static_cast<double>(std::clock()) * 1e3 / CLOCKS_PER_SEC; }
 
 struct Options {
-  std::string model, clip, gpu, code, cache = ".";
+  std::string model, clip, gpu, code, filter, without, cache = ".";
+  int off = 0;
   double seconds = 2, sustained = 0, period = 0, levels = 0, play = 0, corner = -1, block = -1, gpu_mhz = 0;
   bool gpu_only = false, untested_dsp = false, kernels = false, tune = false, statistics = false, plain = false;
 
   Options(int argc, char** argv) {
-    std::map<std::string, std::string*> texts = {{"--gpu", &gpu}, {"--code", &code}, {"--cache", &cache}};
+    std::map<std::string, std::string*> texts = {{"--gpu", &gpu}, {"--code", &code}, {"--cache", &cache}, {"--off", &without}, {"--filter", &filter}};
     std::map<std::string, double*> numbers = {{"--seconds", &seconds}, {"--sustained", &sustained}, {"--period", &period}, {"--levels", &levels},
                                               {"--play", &play},       {"--corner", &corner},       {"--block", &block},   {"--gpu-mhz", &gpu_mhz}};
     std::map<std::string, bool*> switches = {{"--kernels", &kernels}, {"--tune", &tune},         {"--statistics", &statistics},
@@ -113,6 +128,7 @@ struct Options {
         throw std::runtime_error("what is " + o + "?\n" + kUsage);
     }
     if (clip.empty()) throw std::runtime_error(kUsage);
+    off = parts_of(without);
   }
 };
 
@@ -138,20 +154,21 @@ void upload(Vulkan& vk, const Clip& c, Frames& frames) {  // both frames, into t
   }
 }
 
-// Every level at the size of the clip, a line each with the fields of docs/pareto/levels.csv in the repository vfi-bench. The most wanted ones come first
-void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double seconds) {
+// Every level at the size of the clip, a line each. The most wanted ones come first
+void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double seconds, int off) {
   const double end = now_ms() + seconds * 1e3, warm = now_ms() + 1500;  // the clock rises under load
   Clock clock(vk);
   PackedWeights weights(vk, model);
-  std::map<bool, std::unique_ptr<Frames>> frames;                     // by the filter of the output: B-spline or Catmull-Rom
-  std::map<std::pair<bool, int>, std::unique_ptr<Network>> networks;  // and the lines of the picture
+  std::map<bool, std::unique_ptr<Frames>> frames;                           // by the filter of the output: B-spline or Catmull-Rom
+  std::map<std::tuple<bool, int, int>, std::unique_ptr<Network>> networks;  // and the lines of the picture and what is off
   const auto time = [&](int lines, int last, int runs, bool interval, bool correction, bool bspline) {
     if (now_ms() > end) return;
     std::unique_ptr<Frames>& f = frames[bspline];
     if (!f) f = std::make_unique<Frames>(vk, clip.video, bspline ? Model::BSPLINE : Model::CATMULL_ROM), upload(vk, clip, *f);
-    std::unique_ptr<Network>& net = networks[{bspline, lines}];
-    if (!net) net = std::make_unique<Network>(vk, weights, *f, picture_size(clip.video, lines, 0, model.padding())), vk.run(net->encode(0, false));
-    net->correction = correction;
+    const int without = off | (correction ? 0 : RIFE_CORRECTION);
+    std::unique_ptr<Network>& net = networks[{bspline, lines, without}];
+    if (!net) net = std::make_unique<Network>(vk, weights, *f, picture_size(clip.video, lines, 0, model.padding()), without);
+    vk.run(net->encode(0, false));
     Program p = f->prepare(1);
     append(p, net->encode(1, false));
     for (const float t : interval ? std::vector<float>{0.4f, 0.8f} : std::vector<float>{0.5f}) {
@@ -172,8 +189,9 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
     const double average = mean(ms);
     std::sort(ms.begin(), ms.end());
     const auto share = [&](double q) { return ms[static_cast<size_t>(std::ceil(q * static_cast<double>(ms.size()))) - 1]; };
-    std::printf("{\"case\": \"%s\", \"lines\": \"%s\", \"exit\": \"B%d\", \"runs\": %d, \"correction\": %d, \"bspline\": %d, ", interval ? "24to60" : "30to60",
-                lines ? std::to_string(lines).c_str() : "full", last, runs, correction, bspline);
+    std::printf("{\"case\": \"%s\", \"lines\": \"%s\", \"exit\": \"B%d\", \"runs\": %d, \"correction\": %d, \"local\": %d, \"bspline\": %d, ",
+                interval ? "24to60" : "30to60", lines ? std::to_string(lines).c_str() : "full", last, runs, correction,
+                correction && !(off & RIFE_LOCAL_CORRECTION), bspline);
     std::printf("\"frames\": %zu, \"mean_ms\": %.4f, \"p90\": %.4f, \"p95\": %.4f, \"p99\": %.4f, \"max\": %.4f, \"mhz\": %.0f}\n", ms.size(), average,
                 share(0.9), share(0.95), share(0.99), ms.back(), mean(mhz));
     std::fflush(stdout);
@@ -196,8 +214,8 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
 
 class Bench {
  public:
-  Bench(Vulkan& vulkan, const Model& model, const Clip& c, bool use_dsp, bool untested, int corner)
-      : vk(vulkan), clip(c), frames(vulkan, c.video, model.filter), weights(vulkan, model), clock(vulkan) {
+  Bench(Vulkan& vulkan, const Model& model, const Clip& c, int off, bool use_dsp, bool untested, int corner)
+      : vk(vulkan), clip(c), off(off), frames(vulkan, c.video, model.filter), weights(vulkan, model), clock(vulkan) {
     const Size picture = picture_size(c.video, c.lines, 0, model.padding());
 #ifdef RIFE_HEXAGON
     const Hexagon::Unit u = Hexagon::unit();
@@ -210,12 +228,12 @@ class Bench {
       dsp->allocate(HexagonNetwork::memory(model, picture));
       vk.share(dsp->dma_buf, dsp->size);
       vk.sharing = true;
-      net = std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture);
+      net = std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture, off);
     }
 #else
     (void)use_dsp, (void)untested, (void)corner;
 #endif
-    if (!net) net = std::make_unique<Network>(vk, weights, frames, picture);
+    if (!net) net = std::make_unique<Network>(vk, weights, frames, picture, off);
     upload(vk, c, frames);
     run(net->encode(0, false));
   }
@@ -289,8 +307,8 @@ class Bench {
         for (const float t : times) {
           Program p;
           if (t == times.front()) p = frames.prepare(1 - older), append(p, net->encode(1 - older, false));
-          if (t == times.front()) append(p, net->flow_at(older, 1 - older, Network::kMiddle, last));
-          append(p, net->output(older, 1 - older, t, Network::kMiddle, last, 0));
+          if (t == times.front() || off & RIFE_SHARED_RUN) append(p, net->flow_at(older, 1 - older, run_for(t), last));
+          append(p, net->output(older, 1 - older, t, run_for(t), last, 0));
           run(p);
         }
         work.push_back(now_ms() - due), late += work.back() > period;
@@ -509,6 +527,7 @@ class Bench {
   void run(const Program& p) {
     vk.run(p, [&] { net->meanwhile(); });
   }
+  float run_for(float t) const { return off & RIFE_SHARED_RUN ? t : Network::kMiddle; }
   Program new_frame_and_output(int last) {
     Program p = new_frame();
     append(p, interpolate(clip.time, last));
@@ -517,8 +536,10 @@ class Bench {
   // What a player needs from one frame of 24 per second to the next one to show 60: that frame, and the outputs at two times
   Program interval(int last) {
     Program p = new_frame();
-    append(p, net->flow_at(0, 1, Network::kMiddle, last));
-    for (const float t : {0.4f, 0.8f}) append(p, net->output(0, 1, t, Network::kMiddle, last, 0));
+    for (const float t : {0.4f, 0.8f}) {
+      if (t < 0.8f || off & RIFE_SHARED_RUN) append(p, net->flow_at(0, 1, run_for(t), last));
+      append(p, net->output(0, 1, t, run_for(t), last, 0));
+    }
     return p;
   }
   Program new_frame() {
@@ -527,8 +548,8 @@ class Bench {
     return p;
   }
   Program interpolate(float t, int last) {
-    Program p = net->flow_at(0, 1, Network::kMiddle, last);
-    append(p, net->output(0, 1, t, Network::kMiddle, last, 0));
+    Program p = net->flow_at(0, 1, run_for(t), last);
+    append(p, net->output(0, 1, t, run_for(t), last, 0));
     return p;
   }
   // What an output frame costs the CPU: its commands are recorded anew for every time and exit
@@ -547,6 +568,7 @@ class Bench {
 
   Vulkan& vk;
   const Clip& clip;
+  const int off;
   Frames frames;
   PackedWeights weights;
   Clock clock;
@@ -559,7 +581,8 @@ class Bench {
 int run(const Options& o) {
   Clip clip(o.clip);
   if (o.block >= 0) clip.keep(static_cast<int>(o.block));
-  const Model model(o.model);
+  Model model(o.model);
+  if (!o.filter.empty()) model.filter = Model::filter_named(o.filter);
   Vulkan vk(find_gpu(o.gpu), o.cache, true);
   vk.d.plain |= o.plain;
 #ifdef __ANDROID__
@@ -572,16 +595,18 @@ int run(const Options& o) {
               d.cubic ? "true" : "false");
   std::printf("\"frame\": \"%dx%d\", \"bits\": %d, \"network_lines\": %d, %s}\n", clip.video.width, clip.video.height, clip.video.bits,
               picture_size(clip.video, clip.lines, 0, model.padding()).h, temperatures().c_str());
+  std::printf("{\"off\": [%s], \"output_filter\": \"%s\"}\n", parts(o.off).c_str(), kFilters[model.filter]);
   std::fflush(stdout);
   if (o.levels > 0) {
-    time_levels(vk, model, clip, o.levels);
+    time_levels(vk, model, clip, o.levels, o.off);
     return 0;
   }
-  Bench bench(vk, model, clip, !o.gpu_only, o.untested_dsp, static_cast<int>(o.corner));
-  bench.check();
+  Bench bench(vk, model, clip, o.off, !o.gpu_only, o.untested_dsp, static_cast<int>(o.corner));
+  const bool as_clip = !o.off && o.filter.empty();  // else the clip has other pictures
+  if (as_clip) bench.check();
   if (o.play > 0) {
     for (const int last : clip.blocks) bench.play(last, static_cast<int>(o.play), o.seconds);
-    bench.check();  // still right after all the pauses
+    if (as_clip) bench.check();  // still right after all the pauses
     return 0;
   }
   if (bench.with_dsp()) return bench.time_calls(o.seconds), 0;

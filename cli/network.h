@@ -12,9 +12,18 @@ void planes(const rife_video& v, Byte* data, Out& out) {
   out.plane[0] = data, out.plane[1] = data + out.stride[0] * v.height, out.plane[2] = static_cast<Byte*>(out.plane[1]) + out.stride[1] * half_h;
 }
 
+// Which network computes, and how
+struct Computing {
+  std::string model;  // file
+  int gpu = 0;
+  std::string quality;
+  int off = 0;                // rife_options
+  std::string output_filter;  // empty: that of the model file
+};
+
 class Network {
  public:
-  Network(const std::string& model, int gpu, const rife_video& video, bool realtime) : r_(open(model, gpu, video, realtime)) {}
+  Network(const Computing& c, const rife_video& video, bool realtime) : r_(open(c, video, realtime)) {}
   ~Network() { rife_close(r_); }
   Network(const Network&) = delete;
   Network& operator=(const Network&) = delete;
@@ -23,6 +32,6 @@ class Network {
   void interpolate(const rife_frame& a, const rife_frame& b, double t, int level, rife_output& out) const;
 
  private:
-  static rife* open(const std::string& model, int gpu, const rife_video& video, bool realtime);
+  static rife* open(const Computing& c, const rife_video& video, bool realtime);
   rife* r_;
 };

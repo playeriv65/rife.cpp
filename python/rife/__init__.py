@@ -12,6 +12,7 @@ well and give tensors; this package does not need PyTorch."""
 import functools
 import itertools
 import math
+import operator
 import sys
 import threading
 from collections import deque
@@ -21,9 +22,9 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .library import Error, Library, Video, frame
+from .library import PARTS, Error, Library, Video, frame
 
-__all__ = ['QUALITIES', 'Error', 'Interpolator', 'count', 'devices']
+__all__ = ['PARTS', 'QUALITIES', 'Error', 'Interpolator', 'count', 'devices']
 
 HERE = Path(__file__).parent
 MODEL = HERE / 'rife-4.25.lite-exits.gguf'
@@ -82,12 +83,15 @@ class Picture:
 
 class Interpolator:
     """`model`: a GGUF file for rife.cpp. `quality`: one of QUALITIES. `device`: a place in devices(). The network is loaded for the size and type of the first pictures, and
-    again when they change. Several threads may use one Interpolator."""
+    again when they change. Several threads may use one Interpolator.
 
-    def __init__(self, model=MODEL, quality='best', device=0):
+    `off` and `output_filter` are for studying the engine, docs/levels.md: names of PARTS to leave out, and the filter that samples the pictures."""
+
+    def __init__(self, model=MODEL, quality='best', device=0, off=(), output_filter=None):
         if quality not in QUALITIES:
             raise ValueError(f'quality is one of {", ".join(QUALITIES)}, not {quality}')
-        self.model, self.device = model, device
+        parts = functools.reduce(operator.or_, (PARTS[name] for name in off), 0)
+        self.model, self.options = model, {'gpu': device, 'off': parts, 'output_filter': output_filter}
         self.below_best = len(QUALITIES) - 1 - QUALITIES.index(quality)
         self.network, self.kind, self.lock = None, None, threading.Lock()
         self.ids = itertools.count()
@@ -136,6 +140,6 @@ class Interpolator:
         with self.lock:
             if self.kind != a.kind:
                 self.network = None  # frees the memory of the last one first
-                self.network, self.kind = loaded().open(self.model, Video(*a.kind, 0, 0, 1), self.device), a.kind
+                self.network, self.kind = loaded().open(self.model, Video(*a.kind, 0, 0, 1), **self.options), a.kind
             network = self.network
         return a.like(network.interpolate(a.frame, b.frame, time, max(0, network.levels() - 1 - self.below_best)))

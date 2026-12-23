@@ -266,6 +266,13 @@ def test_formats(rife, format):
         np.testing.assert_array_equal(np.asarray(out[p]), np.asarray(clip.get_frame(1)[p]))
 
 
+def test_parts_of_the_engine_can_be_turned_off(rife, log):
+    rife(video(range(3)), off='local_correction', output_filter='catmull_rom').get_frame(1)
+    assert ', off 2, filter catmull_rom' in log()
+    with pytest.raises(vs.Error, match='no part sound'):
+        rife(video(range(3)), off='sound')
+
+
 def test_a_new_filter_takes_over_the_network_of_the_last_one(rife, log):
     """What a seek in mpv does."""
     clip = video(range(4), size=(130, 170))

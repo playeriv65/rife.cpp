@@ -29,6 +29,7 @@ struct Parameter {
   std::string values_from;  // the action that lists the values
   double minimum = 0;       // of a number
   double maximum = 1e9;
+  bool advanced = false;  // for people who study the engine; the panel does not show it
 };
 
 // The values given for the parameters of an action, checked against its table entry

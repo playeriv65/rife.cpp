@@ -116,22 +116,25 @@ Next steps, in the order of expected gain (estimates from the budget, not measur
 
 ## The levels, 1080p frames, ms (2026-12-22)
 
-One new frame and one output frame, with the correction of the flow and the B-spline output. Quadro: `bench --levels`, mean of 100 frames, P99 at most 2% above; the last
-number of its second column and the other two GPUs: medians of `bench --seconds`.
+As they ship (`docs/levels.md` says what each part is worth). One new frame / the two between two source frames, 24 to 60 fps. Quadro and 780M: `bench --levels`, mean of 100 and of 200 frames, P95
+at most 5% above; the clip needs the last step of the correction in half of the picture. The phone's numbers are of the kernels before the local correction, on its GPU alone.
 
-| level | Quadro RTX 6000 | 24 shown at 60: one new frame, two output frames | Radeon 780M, 1.4 GHz | OnePlus 15, 1.2 GHz |
-|---|---:|---:|---:|---:|
-| 360 lines, block 3 | 0.68 | 0.81 | | |
-| 480 lines, block 3 | 0.74 | 0.87 | 3.5 | 3.1 |
-| 720 lines, block 3 | 0.96 | 1.71 | 5.3 | 4.6 |
-| 720 lines, block 4 | 1.78 | 3.35 | 9.5 | |
-| all lines, block 4 | 3.42 | 6.14 | 18 | 17.5 |
+| level | Quadro RTX 6000 | Radeon 780M, 1.4 to 1.5 GHz | OnePlus 15, 1.2 GHz |
+|---|---:|---:|---:|
+| 360 lines, block 3 | 0.62 / 0.75 | 2.5 / 3.4 | |
+| 480 lines, block 3 | 0.71 / 0.84 | 3.2 / 4.2 | 3.1 |
+| 720 lines, block 3 | 0.94 / 1.08 | 4.9 / 6.0 | 4.6 |
+| 720 lines, block 4 | 1.76 / 2.01 | 9.2 / 10.6 | |
+| all lines, block 4 | 3.36 | 18.2 | 17.5 |
+
+4K frames on the 780M, one new frame: 7.4 ms at 480 lines and block 3, 9.1 at 720, 12.9 at 1080, 69 for the whole network at all lines.
 
 ## How busy the Quadro RTX 6000 is
 
 Kernels of one new frame and one output frame, from `bench --kernels` and `bench/budget.py --cache 6`. Shares of what `probe` reached on this card at the same clock: memory 639 GB/s
 read and 612 written, 2.33 TB/s from the cache, 167 TFLOPS of matrix steps on registers and 15.7 of plain arithmetic, 466 and 251 billion samples per second (up to 4 bytes, 8 bytes).
 Limit: the longest of the four, summed over the kernels.
+Measured before the small layers shared their tiles among three waves, which takes 0.05 ms off the first frame and off the second, and before the local correction.
 
 | | 480 lines, block 3: us | memory | cache | sums | sampler | limit | all lines, block 4: us | memory | cache | sums | sampler | limit |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -150,6 +153,7 @@ Limit: the longest of the four, summed over the kernels.
 
 - **Large convolutions wait for their operands.** Every matrix step loads 512 bytes of filter, and 512 of the map per two steps, from the cache: with both loaded this card does 18.5 of its 167 TFLOPS.
   A loaded tile of the map serves two steps, one of the filter a single one.
-- **Small convolutions wait for themselves.** Block 0 at 480 lines has 24 waves for 72 processors with room for 2304, and each loads 27 times, one load after the other. A launch with its barrier alone
+- **Small convolutions wait for themselves.** Block 0 at 480 lines had 24 waves for 72 processors with room for 2304, and each loaded 27 times, one load after the other; three waves per tile now
+  load 9 times each. A launch with its barrier alone
   takes 1.0 us of the 12 that such a layer takes.
 - If whole kernels could overlap, the frames would take 0.14 and 1.60 ms; if nothing overlapped, 0.42 and 3.18 ms.

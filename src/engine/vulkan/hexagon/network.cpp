@@ -87,8 +87,8 @@ size_t HexagonNetwork::memory(const Model& model, Size picture) {
   return bytes + bytes / 16 + (1 << 20);  // rows and maps start at round addresses
 }
 
-HexagonNetwork::HexagonNetwork(Vulkan& vulkan, Hexagon& unit, PackedWeights& w, const Frames& f, Size picture)
-    : Network(vulkan, w, f, picture), dsp(unit), events(new Events(vulkan)) {
+HexagonNetwork::HexagonNetwork(Vulkan& vulkan, Hexagon& unit, PackedWeights& w, const Frames& f, Size picture, int off)
+    : Network(vulkan, w, f, picture, off), dsp(unit), events(new Events(vulkan)) {
   static_assert(SLOTS == Frames::kSlots && MAX_BLOCKS == kMaxBlocks, "dsp/net.h does not fit the engine");
   static_assert(sizeof(NetDesc) <= WORDS && kWordSeen + 4 <= SHARED_START, "the description runs into the words");
   if (!vk.d.whole_pixels()) vk.refuse("the DSP works beside the kernels for pixels only");
