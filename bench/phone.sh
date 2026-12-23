@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs programs on an Android phone over adb, only inside /data/local/tmp/rife_hand (at most 200 MB). Settings: .env.example
+# Runs programs on an Android phone over adb, only inside $PHONE_DIR, default /data/local/tmp/rife_hand (at most 200 MB). Settings: .env.example
 #   phone.sh push <dir>            copies new and changed files of <dir>
 #   phone.sh mode <default|performance|fixed>
 #   phone.sh run <log name> <command in the folder ...>     (log in $BENCH_LOGS, with mode, temperatures and focus before and after)
@@ -12,7 +12,7 @@
 # Every run starts an activity that keeps the whole screen black and the phone awake ($BENCH_BLACK_SCREEN), and stops with an error when another window has
 # the focus, the phone is locked, or the battery is above 48 degrees C.
 set -euo pipefail
-ADB=${ADB:-adb} SERIAL=${ANDROID_SERIAL:?serial of the phone} SCREEN=${BENCH_BLACK_SCREEN:?package/activity of a black screen} DIR=/data/local/tmp/rife_hand LIMIT_MB=200 HOT=480
+ADB=${ADB:-adb} SERIAL=${ANDROID_SERIAL:?serial of the phone} SCREEN=${BENCH_BLACK_SCREEN:?package/activity of a black screen} DIR=${PHONE_DIR:-/data/local/tmp/rife_hand} LIMIT_MB=200 HOT=480
 sh() { "$ADB" -s "$SERIAL" shell "$@"; }
 
 black() {

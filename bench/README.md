@@ -12,6 +12,14 @@ build/probe                                                           what the G
 python bench/budget.py log --probe probe.log --cache 6                how busy each kernel keeps memory, cache, matrix units and sampler (6: MB of the last cache)
 ```
 
+Playback on an Android phone, GPU alone or with the DSP (build with `-DRIFE_HEXAGON_SDK=...`, docs/hexagon.md):
+
+```
+./bench model.gguf clip.bin --play 24 --seconds 60            with librife_dsp_v81.so beside it; --gpu-only, --corner <0-6>
+SCREEN=<package/activity of a black screen> setsid nohup sh ./energy.sh cases.txt 28 > energy.log &         waits until the charger is unplugged, 13 cases of 28 s take 15 minutes
+python bench/energy.py energy.log
+```
+
 `bench` without arguments lists its options. `phone.sh` and `pc.sh` copy the programs to a phone or a Windows computer, run them there and bring the log back; their settings
 are in `.env.example`.
 

@@ -80,15 +80,18 @@ class Frames {
 class Network {
  public:
   Network(Vulkan& vk, PackedWeights& weights, const Frames& frames, Size picture);  // of picture_size
+  virtual ~Network() = default;
 
   // Launches are prepared once per slot, pair, exit and colour property: a new time needs no new pipeline, buffer or descriptor set.
   // The frame in `slot` is new: its luma picture and features
-  Program encode(int slot, bool full_range);
+  virtual Program encode(int slot, bool full_range);
   // The frame at time t (0: slot i, 1: slot j) after block `last`: a run of the network, which leaves flow and mask, and the output from them. Outputs of the
   // same pair, block and time_of_run can follow one run, until the next one or that of another network
   float time_of_run(float t) const;
-  Program flow_at(int i, int j, float run, int last);
+  virtual Program flow_at(int i, int j, float run, int last);
   Program output(int i, int j, float t, float run, int last, int chroma_location);
+  // Call it when the GPU has the launches of the calls above: does what another unit computes of them, and returns when that is done
+  virtual void meanwhile() {}
 
   // How a layer is cut, by its role. For the 16-wide matrix step: tiles of output channels per wave, and waves per group, which read the same filters; without
   // a matrix step: output channels per lane. One that is not named, or cannot be cut so, is cut by its size
@@ -96,7 +99,7 @@ class Network {
   void cut(Tilings t) { tilings = std::move(t), parts.clear(); }
   bool correction = true;  // false, for measurements: the flow of the network as it is
 
- private:
+ protected:
   static constexpr int kMaxBlocks = 5;
   struct ConvMap {  // args.h
     Buf buf;
@@ -134,15 +137,17 @@ class Network {
   const ConvMap& map(const std::string& n, int hh, int ww, int channels, int margin, bool parity, size_t* chip);
 
   void reduce(Program& p, int slot, bool full_range);
-  void features(Program& p, int slot);
+  virtual void features(Program& p, int slot);
   void plane_conv(Program& p, const std::string& kernel, const std::string& role, const std::string& name, const PlaneMap& in, const PlaneMap& out,
                   std::vector<int> parts, int strip);
   void plain(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
              ConvArgs a, int k);
   void conv(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
             const std::vector<int>& off, int k = 0, int next_dilation = 1);
-  void coarse_block(Program& p, int k, bool last, int slot0, int slot1);
-  void full_resolution_block(Program& p, int k, int slot0, int slot1);
+  virtual void coarse_block(Program& p, int k, bool last, int slot0, int slot1);
+  virtual void full_resolution_block(Program& p, int k, int slot0, int slot1);
+  void input(Program& p, int k, int slot0, int slot1, const ConvMap& cat);
+  void head(Program& p, int k, int slot0, int slot1, const std::string& kernel, const Bind& out, int pitch, int plane, int base, int y0 = 0, int count = 0);
   void full_resolution_matrix(Program& p, int k, int slot0, int slot1);
   std::vector<int> flow_sources(int last, bool stored, int level, std::vector<Bind>& binds, FlowArgs& a);
   void correct(Program& p, int last, int slot0, int slot1);

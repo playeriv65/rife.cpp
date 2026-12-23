@@ -5,6 +5,7 @@
 // group's first row and column only serve their neighbours.
 //
 // CONV_MAP: for matrix kernels behind it, a conv map split by parity in a buffer instead of a plane map.
+// ROWS: 16 values per pixel in rows of a buffer (../vulkan/hexagon).
 #define CONSTANT_FILTER
 #include "common.slang"
 ARGS(HeadArgs, 14);
@@ -14,7 +15,7 @@ BIND(0) Map I0;  // luma
 BIND(1) Map I1;
 BIND(2) Map F0;
 BIND(3) Map F1;
-#ifdef CONV_MAP
+#if defined(CONV_MAP) || defined(ROWS)
 BIND(4) RWStructuredBuffer<uint4> o;
 #else
 BIND(4) [format("rgba32ui")] RWTexture2D<uint4> o;
@@ -33,7 +34,7 @@ groupshared half4 part[SIDE * SIDE][9];  // right, below, diagonal: 12 channels 
 [shader("compute")]
 [numthreads(SIDE, SIDE, 1)]
 void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV_GroupIndex) {
-  const int2 l = int2(local.xy), c = int2(group.xy) * (SIDE - 1) + l - 1;
+  const int2 l = int2(local.xy), c = int2(group.xy) * (SIDE - 1) + l - 1 + int2(0, a.y0);
   const bool own = c.x >= 0 && c.y >= 0 && c.x < a.w && c.y < a.h;  // else zero padding
   Sum4 s[4][3];
   UNROLL for (int q = 0; q < 4; ++q)
@@ -73,6 +74,10 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV
   UNROLL for (int j = 0; j < 3; ++j) v[j] = half4(lrelu(s[0][j] + Sum4(part[at - 1][j]) + Sum4(part[at - SIDE][3 + j]) + Sum4(part[at - SIDE - 1][6 + j]) + BIAS_AT(j)));
 #ifdef CONV_MAP
   const int out = (((c.y & 1) * 2 + (c.x & 1)) * a.plane + a.base + (c.y >> 1) * a.opitch + (c.x >> 1)) * 2;
+  o[out] = pack8(v[0], v[1]);
+  o[out + 1] = pack8(v[2], half4(0));
+#elif defined(ROWS)
+  const int out = (c.y * a.opitch + c.x) * 2;
   o[out] = pack8(v[0], v[1]);
   o[out + 1] = pack8(v[2], half4(0));
 #else

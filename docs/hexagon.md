@@ -1,0 +1,102 @@
+# GPU and Hexagon DSP together (Snapdragon)
+
+An Android build with `-DRIFE_HEXAGON_SDK=<Hexagon SDK 6.6 with its tools>` computes the network's convolutions on the compute DSP and samples on the GPU: luma picture, inputs of the blocks, output
+frame. The library then uses it on every device that has this DSP and the GPU engine alone on all others (`Hexagon::usable`); without the option nothing of this is compiled. `librife_dsp_v81.so` from
+the build directory goes into the folder of the library, an app also needs `<uses-native-library android:name="libcdsprpc.so" android:required="false"/>`. Code: `src/engine/vulkan/hexagon`, the program for the DSP in `dsp/`. Written for and measured on the OnePlus 15 (SM8850, Hexagon v81, Adreno 840);
+the DSP library runs in an unsigned process, no root. First version, probes and the attempt to do everything on the DSP: repository RIFE, branch `task/hexagon`, docs/hexagon.md.
+
+## Which devices
+
+It is used on Hexagon v81 with 8 MB of on-chip memory, and nowhere else. The build also makes the programs for v73, v75 and v79; they stay off until somebody has tried them on such a phone, because the
+matrix unit, the DMA and the clocks differ between generations. To try one takes a phone with USB debugging, adb, and one command in the folder that `bench/test_dsp.sh pack` makes:
+
+```
+./test_dsp.sh
+```
+
+It prints the generation, whether the output frames are right, and the times of a video with 24 frames per second at 60, on the DSP and on the GPU alone. If they are right, the generation goes from
+`kUntested` to `kTested` in `hexagon.cpp`. On v81 the programs for v73, v75 and v79 compute the right frames too, in 7.9, 6.5 and 6.5 ms
+per new frame and output instead of 6.5 (1080p, network 720 lines, block 4).
+
+| Hexagon | chips, on-chip memory [1] | fp16 matrix unit for a process without root | here |
+|---|---|---|---|
+| v81 | Snapdragon 8 Elite Gen 5 (SM8850) and 8 Gen 5 (SM8845), 8 MB | llama.cpp [2]; measured here on SM8850 | used |
+| v79 | 8 Elite (SM8750), 8 MB | llama.cpp [2], with a log of a phone [3]; MNN [4] | off, wants a test |
+| v75 | 8 Gen 3 (SM8650), 8 MB | llama.cpp [2], MNN [4] | off, wants a test |
+| v73 | 8 Gen 2 (SM8550), 8 MB | llama.cpp [2], MNN [4]: "8 Gen 2 or higher" | off, wants a test |
+| v73 | 8s Gen 3 (SM8635), 7+ Gen 3 (SM7675), 4 MB | the same; MNN warns that some mid-range chips lack it [4] | memory too small |
+| v69, v68 | 8 Gen 1 and 8+ Gen 1 (SM8450, SM8475), 888 (SM8350) | neither supports them | no |
+
+The table [1] does not have the 8s Gen 4 (SM8735). Phones with a chip of another maker have no such DSP. The GPU of the older chips has not been tried with the kernels that are left for it either.
+
+[1] Generation and memory per chip: [ExecuTorch, qc_schema.py](https://github.com/pytorch/executorch/blob/main/backends/qualcomm/serialization/qc_schema.py). Names of the chips:
+[Wikipedia](https://en.wikipedia.org/wiki/List_of_Qualcomm_Snapdragon_systems_on_chips). Both read on 2026-12-22.
+[2] [llama.cpp dcd387a](https://github.com/ggml-org/llama.cpp/tree/dcd387a412ca54e172a8d60eb71ef6753850c8ca/ggml/src/ggml-hexagon): `CMakeLists.txt` builds v73, v75, v79, v81; `ggml-hexagon.cpp` turns on unsigned processes
+(`DSPRPC_CONTROL_UNSIGNED_MODULE`); `htp/hmx-utils.h` multiplies fp16 tiles.
+[3] The same, docs/backend/snapdragon/README.md.
+[4] [MNN b94c7d2](https://github.com/alibaba/MNN/tree/b94c7d2/source/backend/hexagon): `README.md` builds v73, v75, v79; `htp-ops-lib/README.md` on fp16; `htp-ops-lib/src/host/session.c` has the
+unsigned process as an option.
+
+## Playback and power
+
+`bench --play 24` or `30`: a video with that many frames per second at 60, everything between two frames computed when the later one is there; `rife-4.25.lite-exits` with the correction of the flow and
+B-spline output, DSP at voltage level 2. ms per source frame, of which there are 41.7 or 33.3; W above the 0.5 W that the phone takes with the black screen alone (`bench/energy.sh`, on the battery, two
+passes in opposite order):
+
+| level | 24 to 60 | 30 to 60 |
+|---|---:|---:|
+| 1080p, network 720 lines, block 4 | 12.7 ms, 2.78 W | 7.3 ms, 2.00 W |
+| 4K, 1080 lines, block 3 | 16.5 ms, 4.18 W | 9.9 ms, 3.23 W |
+| 4K, 1080 lines, block 4 | 25.8 ms, 6.90 W | 14.6 ms, 4.67 W |
+| the GPU alone: 4K, 1080 lines, block 3 | 23.2 ms, 5.51 W | |
+
+Ten minutes of 4K, 1080 lines, block 4, 24 to 60: every 10 s mean 25.7 ms, no late frame; the whole phone took 8.0 W after a minute and 8.3 W after ten, the glass had 45.8 C and was still getting
+warmer. That is too much for a film. 30 s later the phone had lowered the clock of the GPU: 36.4 ms, P95 39.7 ms, 32 of 3600 frames late, but 5.7 W.
+
+- The output frame has the same distance to PyTorch as that of the GPU alone (luma 63-72 dB).
+- Catmull-Rom instead of B-spline: 0.2 W less at 1080p, 0.6 to 1.2 W at 4K.
+- **Voltage level of the DSP**, 1080p, network 1080 lines, block 4, 30 to 60 (first version, no correction, Catmull-Rom): level 0, the highest, 4.45 W, 9.8 ms; 4 3.42 W, 10.5 ms; 2 (SVS) **2.96 W**,
+  11.7 ms; 1 3.18 W, 14.8 ms. At 4K, 24 to 60: 4 5.34 W, 2 5.08 W, 1 4.99 W. So level 2 is the default.
+- Switching off the units between two frames costs 0.7 ms (clock votes) or 2.1 ms (matrix unit, whose memory is then empty) per frame and made the chip no cooler.
+
+## How it works
+
+- One submission per output frame. The GPU writes a word with `vkCmdFillBuffer` when an input is there, the DSP polls it; the DSP writes a word when its output is there, a thread of the host sleeps
+  on it (WFE) and sets the `VkEvent` that the submission waits for. 3.5 us for the way there and back. A second submission would cost 0.3 ms.
+- The seam in the engine: `HexagonNetwork` overrides `features`, `coarse_block` and `full_resolution_block` of `Network`; what follows the blocks (correction of the flow, output) is the
+  engine's; `Vulkan::share` puts everything that `Vulkan::images` makes into memory
+  that the DSP sees; a `Launch` may wait for events and write a word; `Network::meanwhile` runs the DSP after the submission. All maps between blocks are the engine's own images.
+- The full-resolution block works in strips: the GPU writes its input 45 rows at a time while the DSP computes behind it. The other maps are handed over whole.
+
+## Convolutions on the matrix unit (HMX)
+
+12.5 T fp16 multiply-adds per second at 1786 MHz (the GPU has 3.6); 2.5 ns per product of 32 pixels x 32 x 32 channels, 7 ns more per output tile; 8 MB of on-chip memory; DMA 80 GB/s.
+
+- **Layout.** A row of a feature map is cut into 32 segments; a tile holds the same pixel of every segment, 32 channels each. So the neighbours of a tile's pixels are the tiles next to it: all taps of a
+  3x3 filter are aligned tiles, the three of a row lie behind each other and are one product. Only at the segments' ends a lane has to move by one; HVX writes these columns next to the row.
+- Layers with 16 channels fill half a tile: two neighbouring pixels are one of 32 channels. Stored shifted by a pixel, a 3x3 filter needs 6 products instead of 9. The first layer has 7 filters for the 7
+  positions of its window in a tile of 32 columns. The residual of a ResConv is a 1 on the filter's diagonal. `filters.h`; `tests/test_hexagon_filters.py` checks them without a phone.
+- Encoder, full-resolution block and coarse blocks with 48 rows or more advance all layers together, a few rows apart, so a map needs the memory of 9 to 16 rows. The filters stream through 2.5 MB in the
+  order of the layers.
+- One thread drives HMX, eight run HVX (bias, leaky ReLU, layout), three DMA. Each has its own list, made once at load; a row has flags that say what is done, there are no barriers.
+- What cost the most time until it was found: scalar code between two products counts in full; the load that confirms a finished row stops the thread for 0.2 us, so it is done every 8 rows; HVX
+  work listed too early makes all threads sit in front of a row that is not there yet; HVX loops over two maps need four vectors from load to store by hand, else the compiler fills no latency.
+
+Limits: the picture must be 512 to 2048 columns wide with its padding for a full-resolution block, and everything must fit the on-chip memory; else the network is refused at load.
+
+## Where the instructions are documented
+
+Qualcomm's HMX manual is not used: its terms exclude this use. Everything comes from code with an open license or from measurements.
+
+| use | source |
+|---|---|
+| all HMX instructions and their syntax | LLVM, clang/lib/Headers/hmx_hexagon_protos.h (Apache-2.0) |
+| tile layout of maps and filters, `:deep` products over several tiles, scale table with `mxmem2`, `mxmem(...):after.hf = acc` | ggml, src/ggml-hexagon/htp/hmx-utils.h (MIT) |
+| the store without `:retain` clears the sums | the two forms in LLVM's header; the results stay right |
+| after a pause clear twice and load the scales twice | MNN, im2col_convolution_fp16.cc (Apache-2.0) |
+| `syncht` between HVX stores and an HMX read or a DMA transfer | MNN, `hmx_store_fence`; without it before DMA rows went wrong |
+| descriptor of a 2D DMA transfer, `dmstart`, `dmlink`, `dmpoll` | ggml, dma-queue.h |
+| a load of the last tile returns when HMX has written all rows before it; HMX without power loses the on-chip memory; rates | own probes |
+
+HVX traps: a difference near zero that stays in the qf16 format becomes garbage two operations later, so every result goes back to fp16; `-fno-strict-aliasing`, because vectors and scalars share memory;
+a dma-buf is imported without a dedicated allocation (with one the driver refuses it).
