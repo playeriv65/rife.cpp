@@ -88,12 +88,15 @@ def test_a_click_on_the_bar_is_quick_and_a_slow_drag_exact(panel):
 
     point(picture.at(0.5, 0.5))
     point(on_bar(11))
+    eventually(lambda: False, 1)  # the controls appear, and with them the places that can be clicked
     hand.press(mouse.Button.left)
-    assert eventually(lambda: abs(panel['time-pos'] - 10) < 0.05), panel['time-pos']
-    for tenths in range(110, 131, 2):
-        hand.position = on_bar(tenths / 10)
-        eventually(lambda: False, 0.1)
-    hand.release(mouse.Button.left)
+    try:
+        assert eventually(lambda: abs(panel['time-pos'] - 10) < 0.05), panel['time-pos']
+        for tenths in range(110, 131, 2):
+            hand.position = on_bar(tenths / 10)
+            eventually(lambda: False, 0.1)
+    finally:
+        hand.release(mouse.Button.left)
     assert eventually(lambda: abs(panel['time-pos'] - 13) < 0.2), panel['time-pos']
 
 
