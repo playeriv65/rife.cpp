@@ -252,15 +252,17 @@ def test_quality(rife, clips, program, tmp_path):
 def test_parts_of_the_engine_can_be_turned_off(rife, clips, tmp_path):
     film, log = {'input': clips / 'film.mkv', 'output': tmp_path / 'x.mkv'}, tmp_path / 'log'
     rife('video.interpolate', **film, off='shared_run,correction', output_filter='bilinear')
-    assert ', off 5, filter bilinear' in log.read_text()
+    assert ', off 5, filter bilinear, fp16' in log.read_text()
     rife('video.interpolate', '--yes', **film)
     assert ', off 0, filter of the model' in log.read_text()
     assert rife('video.interpolate', '--yes', **film, off='sound', status=2)['code'] == 'bad_argument'
+    refused = rife('video.interpolate', '--yes', **film, arithmetic='int8', status=2)
+    assert refused['code'] == 'bad_argument' and 'does not hold the network in 8 bit' in refused['message']
     # The panel leaves them out
     hidden = {
         n for a in rife('actions')['actions'] for n, p in a['parameters']['properties'].items() if p.get('advanced')
     }
-    assert hidden == {'off', 'output_filter'}
+    assert hidden == {'off', 'output_filter', 'arithmetic'}
 
 
 def test_benchmark(rife, monkeypatch):

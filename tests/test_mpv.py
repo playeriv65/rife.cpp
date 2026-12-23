@@ -212,7 +212,9 @@ def test_options_from_the_program_that_starts_mpv(clips, small_model, tmp_path):
     for quality, used in (('best', 'best'), ('fastest', 'high')):  # two levels
         options = json.dumps({'Quality': quality, 'Status': str(status)})
         player.command(
-            'set_property', 'vf', [{'name': 'vapoursynth', 'params': {'file': str(file), 'user-data': options}}]
+            'set_property',
+            'vf',
+            [{'name': 'vapoursynth', 'params': {'file': str(file), 'user-data': options, 'concurrent-frames': '6'}}],
         )
         for _ in range(100):
             time.sleep(0.1)
@@ -221,7 +223,11 @@ def test_options_from_the_program_that_starts_mpv(clips, small_model, tmp_path):
         else:
             pytest.fail(f'{used} is not in use after 10 s')
     options = json.dumps({'Screen_W': 800, 'Screen_H': 300})
-    player.command('set_property', 'vf', [{'name': 'vapoursynth', 'params': {'file': str(file), 'user-data': options}}])
+    player.command(
+        'set_property',
+        'vf',
+        [{'name': 'vapoursynth', 'params': {'file': str(file), 'user-data': options, 'concurrent-frames': '6'}}],
+    )
     for _ in range(100):
         time.sleep(0.1)
         shown = player.command('get_property', 'video-out-params')

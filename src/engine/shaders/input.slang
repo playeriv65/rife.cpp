@@ -7,6 +7,18 @@ BIND(1) Map I1;
 BIND(2) Map F0;
 BIND(3) Map F1;
 BIND(4) RWStructuredBuffer<uint4> o;
+#ifdef EIGHT
+#if NLEV == 0
+#define LAST_BINDING 5
+#else
+#define LAST_BINDING (8 + NLEV)
+#endif
+BIND(LAST_BINDING) RWStructuredBuffer<uint4> o8;  // [pixel] codes of the features: both frames, 8 of the previous block; o: luma, time, mask, flow in fp16
+uint codes(float4 v) {  // of values from an image with signs
+  const uint4 c = uint4(int4(clamp(floor(v * 127.0 + 0.5), -127.0, 127.0))) & 255u;
+  return c.x | c.y << 8 | c.z << 16 | c.w << 24;
+}
+#endif
 #if NLEV > 0
 BIND(5) Map mask_map;
 BIND(6) Map g0;
@@ -51,6 +63,16 @@ void main(uint3 id : SV_DispatchThreadID) {
   UNROLL for (int k = 1; k < 4; ++k) lum.y += bilinear(I1, at[k].zw).x;
   // channels: luma of both frames 0-1, their features 2-5 and 6-9, timestep 10, mask 11, features of the previous block 12-19, flow 20-23
   const int out = ((c.y & 1) * 2 + (c.x & 1)) * a.plane + a.base + (c.y >> 1) * a.pitch + (c.x >> 1), out0 = out * (a.ps / 8);
+#ifdef EIGHT
+#if NLEV == 0
+  o8[out] = uint4(codes(f0 * 0.25), codes(f1 * 0.25), 0, 0);
+  o[out] = pack8(half4(float4(lum * 0.25, a.tstep, 0)), half4(0));
+#else
+  const float2 v = corner / a.sj[NLEV - 1];
+  o8[out] = uint4(codes(f0 * 0.25), codes(f1 * 0.25), codes(bilinear(g0, v)), codes(bilinear(g1, v)));
+  o[out] = pack8(half4(float4(lum * 0.25, a.tstep, bilinear(mask_map, v).x)), half4(fc * (0.25 / float(a.s))));
+#endif
+#else
   o[out0] = pack8(half4(float4(lum, f0.xy) * 0.25), half4(float4(f0.zw, f1.xy) * 0.25));
 #if NLEV == 0
   o[out0 + 1] = pack8(half4(float4(f1.zw * 0.25, a.tstep, 0)), half4(0));
@@ -61,5 +83,6 @@ void main(uint3 id : SV_DispatchThreadID) {
   o[out0 + 1] = pack8(half4(float4(f1.zw * 0.25, a.tstep, bilinear(mask_map, v).x)), half4(p));
   o[out1] = pack8(half4(q), half4(fc * (0.25 / float(a.s))));
   if (a.ps1 != 8) o[out1 + 1] = uint4(0);
+#endif
 #endif
 }

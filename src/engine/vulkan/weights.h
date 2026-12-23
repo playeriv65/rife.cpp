@@ -6,15 +6,20 @@
 
 #include "../../core/model.h"
 
+// Of a model in 8 bit the maps hold codes. Its layers compute sum * scale + bias (+ residual * code of the same channel) -> code, with filters of codes too. In
+// fp16: all layers of the encoder, which take and give values except for the features; of what a block reads, everything but the features
 struct Layer {  // [output channel][tap][input channel], bias [output channel]
   int n, taps, k;
   std::vector<uint16_t> w;
-  std::vector<float> b;
+  std::vector<float> b, scale, residual;  // the latter two of a model in 8 bit
   // A 3x3 convolution of the model file. The transposed ones (encoder.3, block.K.last) become four convolutions with 2 x 2 taps, one per parity of the
   // output pixel; their output channels are [parity][channel], and [parity][pixel of the 2 x 2 of PixelShuffle][the first `values` of flow, mask, features]
   Layer(const Model& m, const std::string& name, int values = 0);
   uint16_t at(int row, int tap, int in) const { return row < 0 || row >= n || in >= k ? 0 : w[(static_cast<size_t>(row) * taps + tap) * k + in]; }
   float bias(int row) const { return row < 0 || row >= n ? 0 : b[row]; }
+
+ private:
+  void integers(const Model& m, const std::string& name, int values);
 };
 inline int tiles(int n, int size) { return (n + size - 1) / size; }
 
@@ -30,6 +35,8 @@ Rows frame_rows(int parity);
 
 // Matrix kernels: [N output channels][tap][16 input channels][output channel][input channel] fp16
 std::vector<uint16_t> fragments(const Layer& l, const Rows& r, int N);
+std::vector<int8_t> fragments8(const Layer& l, const Rows& r, int N);  // of filters with 8 bit
+std::vector<float> scales(const Layer& l, const Rows& r, int N);       // [output channel] scale, bias, residual, 0
 // Plain arithmetic, the filter in a storage buffer: [CO output channels][tap][4 input channels, whole chunks of 16][4 output channels][input channel][output
 // channel] fp16
 std::vector<uint16_t> plain_filter(const Layer& l, const Rows& r, int CO);

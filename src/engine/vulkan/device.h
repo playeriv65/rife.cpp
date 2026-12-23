@@ -15,6 +15,8 @@ struct Device {
   // Matrix step C[M][N] += A[M][16] B[16][N] on fp16, held by one wave of `lanes`
   int M = 0, N = 0, lanes = 0;
   bool fp32_sums = false;   // the sums are fp32, else fp16
+  bool bytes = false;       // kernels can read and write buffers of 8-bit integers
+  bool integers = false;    // there is the same step on 8-bit integers with signs, sums in 32 bits (AMD; NVIDIA's has 32 input channels)
   bool matrix = false;      // the driver has the step; false in tests: it is written out in the kernels (EMULATE)
   bool plain = false;       // no matrix step: plain.slang and planes.slang
   int pixel_lanes = 0;      // wave of the kernels that work per pixel; 0: as the driver likes (Intel's decides by the registers a kernel needs)

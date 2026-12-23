@@ -65,12 +65,14 @@ def write(
     unfinished=False,
     check=None,
     check_parts=7,
+    int8=None,
 ):
     """`dilations`: a list per block, default 1 everywhere. `levels`: (lines, last block) of every
     speed, fastest first, or (most lines of the frame, lines, last block, only for files) for models with speeds of their own for every size of frames;
     default only the whole network. `date`: of the weights,
     2026-12-22. `check`: the numbers that a GPU is checked with (`checked`), computed with
-    the parts `check_parts` of the engine (rife_part)."""
+    the parts `check_parts` of the engine (rife_part). `int8`: file with the tensors of the same network in 8 bit
+    (scripts/int8/export.py of the research repository)."""
     blocks = range(1 + max(int(n.split('.')[1]) for n in tensors if n.startswith('block.')))
     res = [sum(re.fullmatch(rf'block\.{k}\.res\.\d+\.weight', n) is not None for n in tensors) for k in blocks]
     dilations = dilations or [[1] * n for n in res]
@@ -106,6 +108,10 @@ def write(
         if not half.isfinite().all():
             raise ValueError(f'{tensor} does not fit into fp16')
         f.add_tensor(tensor, np.ascontiguousarray(half.numpy()))
+    if int8:
+        f.add_uint32('rife.int8', 1)
+        for t in gguf.GGUFReader(int8).tensors:
+            f.add_tensor('int8.' + t.name, t.data.reshape(t.shape.tolist()[::-1]))
     f.write_header_to_file()
     f.write_kv_data_to_file()
     f.write_tensors_to_file()
@@ -149,12 +155,13 @@ def main():
         default='catmull_rom',
         help='bilinear: as the original',
     )
+    ap.add_argument('--int8', help='file with the same network in 8 bit')
     ap.add_argument('--date', required=True, help='of the weights: 2024-10-20')
     ap.add_argument('--description', default='Weights by the author of RIFE, https://github.com/hzwer/Practical-RIFE')
     ap.add_argument('--license', default='MIT')
     a = ap.parse_args()
     state = torch.load(a.weights, map_location='cpu', weights_only=True)
-    about = {'date': a.date, 'description': a.description, 'license': a.license}
+    about = {'date': a.date, 'description': a.description, 'license': a.license, 'int8': a.int8}
     checked(a.out, layers(state), a.name, a.scales, a.dilations, a.output_filter, a.levels, **about)
 
 

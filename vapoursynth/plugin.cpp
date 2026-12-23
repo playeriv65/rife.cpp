@@ -37,12 +37,24 @@ namespace {
 // handed to the next one, if that asks for the same.
 class Network {
  public:
-  using Key = std::tuple<std::string, int, int, int, int, std::string, int, int, int, int, int, int, int, int>;
+  using Key = std::tuple<std::string, int, int, int, int, std::string, std::string, int, int, int, int, int, int, int, int>;
 
   static std::unique_ptr<Network> open(const rife_options& o, const rife_video& v) {
-    const Key key{o.model,       o.gpu,         o.network_height, o.realtime,    o.off,         o.output_filter ? o.output_filter : "",
-                  v.width,       v.height,      v.bits,           v.subsample_x, v.subsample_y, v.rgb,
-                  v.given_width, v.given_height};
+    const Key key{o.model,
+                  o.gpu,
+                  o.network_height,
+                  o.realtime,
+                  o.off,
+                  o.output_filter ? o.output_filter : "",
+                  o.arithmetic ? o.arithmetic : "",
+                  v.width,
+                  v.height,
+                  v.bits,
+                  v.subsample_x,
+                  v.subsample_y,
+                  v.rgb,
+                  v.given_width,
+                  v.given_height};
     Kept& kept = Network::kept();
     const std::lock_guard<std::mutex> lock(kept.mutex);
     if (kept.network && kept.network->key_ == key) return std::move(kept.network);
@@ -461,8 +473,10 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     const char* const off = api->mapGetData(args, "off", 0, &none);
     const int parts = none ? 0 : parts_of(off);
     const char* const filter = api->mapGetData(args, "output_filter", 0, &none);  // null: that of the model
+    const char* const arithmetic = api->mapGetData(args, "arithmetic", 0, &none);
     const rife_options options{
-        model.c_str(), static_cast<int>(integer("gpu_id", 0)), static_cast<int>(integer("network_height", 0)), d->realtime > 0, nullptr, 0, parts, filter};
+        model.c_str(), static_cast<int>(integer("gpu_id", 0)), static_cast<int>(integer("network_height", 0)), d->realtime > 0, nullptr, 0, parts, filter,
+        arithmetic};
     static std::atomic<uint64_t> filters{0};
     d->ids = filters++ << 32;
     d->network = Network::open(options, d->video);
@@ -507,7 +521,7 @@ VS_EXTERNAL_API(void) VapourSynthPluginInit2(VSPlugin* plugin, const VSPLUGINAPI
   api->registerFunction("RIFE",
                         "clip:vnode;model:data:opt;factor_num:int:opt;factor_den:int:opt;fps_num:int:opt;fps_den:int:opt;network_height:int:opt;keep_source:"
                         "int:opt;cut:float:opt;same:float:opt;realtime:float:opt;gpu_id:int:opt;log:data:opt;quality:data:opt;status:data:opt;off:data:opt;"
-                        "output_filter:data:opt;max_width:int:opt;max_height:int:opt;limit:data:opt;",
+                        "output_filter:data:opt;max_width:int:opt;max_height:int:opt;limit:data:opt;arithmetic:data:opt;",
                         "clip:vnode;", create, nullptr, plugin);
   api->registerFunction("Devices", "", "name:data[]:opt;", devices, nullptr, plugin);
 }
