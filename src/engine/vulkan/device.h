@@ -27,6 +27,12 @@ struct Device {
   size_t group_memory = 0;  // bytes per work-group
   size_t chip_memory = 0;   // on-chip memory that buffers and images can be placed in (Adreno)
   float tick_ns = 0;
+  // For people who ask what the GPU has (Vulkan::gpus)
+  std::vector<VkCooperativeMatrixPropertiesKHR> steps;  // all that its driver has
+  int least_lanes = 0, most_lanes = 0;                  // of a wave
+  VkPhysicalDeviceType kind = VK_PHYSICAL_DEVICE_TYPE_OTHER;
+  uint32_t version = 0;          // of Vulkan
+  size_t memory = 0;             // bytes of its largest one
   uint32_t places = 0x76543210;  // which sums a lane holds (matrix.slang)
 
   std::string shape() const { return std::to_string(M) + "x" + std::to_string(N); }      // in the names of the kernels

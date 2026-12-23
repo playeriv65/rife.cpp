@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rife_panel/src/ui/player/about.dart';
+import 'package:rife_panel/src/ui/about.dart';
 
 void main() {
   test('the panel has the version of the program', () {

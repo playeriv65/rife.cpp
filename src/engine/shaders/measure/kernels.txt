@@ -17,3 +17,4 @@ probe_mm_b_64          probe     PROBE=21 M=64 LOCAL=64
 probe_mm_b_16          probe     PROBE=21 M=16 LOCAL=32
 probe_mm_ab_64         probe     PROBE=22 M=64 LOCAL=64
 probe_mm_ab_16         probe     PROBE=22 M=16 LOCAL=32
+probe_mm8_16           probe     PROBE=23 M=16 LOCAL=32

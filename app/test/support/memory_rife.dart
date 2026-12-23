@@ -67,6 +67,8 @@ class MemoryRife implements Rife {
       });
     }
     if (contract.lists[action] case final items?) return _json({'items': items});
+    if (action == 'device.describe') return _json(contract.describe(arguments['device']! as String));
+    if (action == 'device.rates') return _json({'ok': true, ...contract.rates});
     if (action == 'video.probe') return probe;
     if (dryRun) return cutPlan;
     final run = PendingRun(action, arguments, replace, onProgress);

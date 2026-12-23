@@ -20,6 +20,8 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `example` | a program of somebody else, built outside of this repository | installed library |
 | `app` | panel; runs the program, has no logic of its own | - |
 
+- What the engine needs or uses of a GPU is decided and named in one place, `vulkan.cpp` (`describe`, `missing`, `features_of`); `rife_describe_gpu`, `device.describe` and the page "This device" only pass it on.
+  `rates.cpp` measures for `rife_measure_gpu` and for `bench/probe`.
 - The build links one engine. There is no registry of engines and no fallback: a device without a needed feature is refused with a message. Two sets of convolution kernels, with matrix steps and in plain arithmetic (GPUs without usable
   matrices, and Intel), are chosen when the device is opened, and `device.list` names the choice.
 - An operation is defined once, in the table of actions of the program (id, sentence, typed parameters, risk, function). Command line, panel and agents use that table.

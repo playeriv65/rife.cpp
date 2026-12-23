@@ -20,18 +20,59 @@ namespace {
 
 // ------------------------------------------------------------------------------------------------------------ lists
 
+Json device_item(int gpu) {
+  return Json()
+      .add("id", std::to_string(gpu))
+      .add("name", rife_gpu_name(gpu))
+      .add("uuid", rife_gpu_id(gpu))
+      .add("driver", rife_gpu_driver(gpu))
+      .add("kernels", rife_gpu_kernels(gpu));
+}
+
+int gpu_of(const Arguments& a) {
+  const std::string& device = a.text("device");
+  if (device.empty() || device.size() > 2 || device.find_first_not_of("0123456789") != std::string::npos) {
+    throw Error("no_device", "there is no device " + device + "; `rife device.list` lists them", kNotRun);
+  }
+  return std::stoi(device);
+}
+
 Json list_devices(const Arguments&, const Run&) {
   const int n = rife_gpu_count();
   if (n < 0) throw Error("no_device", rife_error(), kNotRun);
   Json::Array items;
-  for (int i = 0; i < n; ++i)
-    items.push_back(Json()
-                        .add("id", std::to_string(i))
-                        .add("name", rife_gpu_name(i))
-                        .add("uuid", rife_gpu_id(i))
-                        .add("driver", rife_gpu_driver(i))
-                        .add("kernels", rife_gpu_kernels(i)));
+  for (int i = 0; i < n; ++i) items.push_back(device_item(i));
   return Json().add("items", items);
+}
+
+Json describe_device(const Arguments& a, const Run&) {
+  const int gpu = gpu_of(a);
+  const rife_gpu* const g = rife_describe_gpu(gpu);
+  if (!g) throw Error("no_device", rife_error(), kNotRun);
+  static const char* const kUses[] = {"not_used", "used", "needed", "on_request"};
+  Json::Array features;
+  for (int i = 0; i < g->feature_count; ++i) {
+    const rife_feature& f = g->features[i];
+    features.push_back(
+        Json().add("id", f.id).add("name", f.name).add("technical", f.technical).add("value", f.value).add("present", f.present != 0).add("use", kUses[f.use]));
+  }
+  Json result =
+      device_item(gpu).add("kind", g->kind).add("vulkan", g->vulkan).add("memory_gb", static_cast<double>(g->memory) / (1 << 30)).add("runs", !g->missing);
+  if (g->missing) result.add("missing", g->missing);
+  return result.add("features", features);
+}
+
+Json measure_device(const Arguments& a, const Run& run) {
+  rife_rates r{};
+  if (!run.dry_run && rife_measure_gpu(gpu_of(a), &r) != RIFE_OK)
+    throw Error(rife_error_code() == RIFE_NO_DEVICE ? "no_device" : "device_failed", rife_error(), rife_error_code() == RIFE_NO_DEVICE ? kNotRun : kFailed);
+  Json result;
+  for (const auto& [name, value] :
+       {std::pair("read_gb_s", r.read_gb_s), std::pair("write_gb_s", r.write_gb_s), std::pair("copy_gb_s", r.copy_gb_s),
+        std::pair("fp16_tflops", r.fp16_tflops), std::pair("fp32_tflops", r.fp32_tflops), std::pair("matrix_tflops", r.matrix_tflops),
+        std::pair("matrix_int8_tops", r.matrix_int8_tops), std::pair("gsamples_s", r.gsamples_s), std::pair("megahertz", r.megahertz)})
+    if (value > 0) result.add(name, value);
+  return result;
 }
 
 Json list_codecs(const Arguments&, const Run&) {
@@ -91,14 +132,6 @@ void encode(const std::vector<std::string>& arguments, const std::string& output
   }
   sink.finish();
   run.progress(1, 0);
-}
-
-int gpu_of(const Arguments& a) {
-  const std::string& device = a.text("device");
-  if (device.empty() || device.size() > 2 || device.find_first_not_of("0123456789") != std::string::npos) {
-    throw Error("no_device", "there is no device " + device + "; `rife device.list` lists them", kNotRun);
-  }
-  return std::stoi(device);
 }
 
 Computing computing_of(const Arguments& a) {
@@ -493,6 +526,8 @@ const std::vector<Action>& actions() {
         {"height", Parameter::kInteger, "of the pictures; default: that of the video", {}, false, {}, {}, "", 1, 16384}},
        video_frames},
       {"device.list", "GPUs that can make frames.", false, {}, list_devices},
+      {"device.describe", "What a GPU is, what of it the engine uses, and what it lacks.", false, {kDevice}, describe_device},
+      {"device.rates", "Measures memory, arithmetic and sampler of a GPU, a few seconds.", false, {kDevice}, measure_device},
       {"device.benchmark",
        "How long a new frame takes at every speed of the model, in playback of film.",
        false,

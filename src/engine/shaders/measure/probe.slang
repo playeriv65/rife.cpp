@@ -1,5 +1,5 @@
 // What the device can do: launch cost, memory bandwidth, arithmetic, matrix and sampler rates. One kernel per value of PROBE (kernels.txt), run by
-// bench/probe.cpp.
+// src/engine/vulkan/rates.cpp and bench/probe.cpp.
 #include "common.slang"
 struct ProbeArgs { int n, m, w, h; float dx, dy; };
 ARGS(ProbeArgs, 3);
@@ -15,6 +15,7 @@ ARGS(ProbeArgs, 3);
 #define MM 20
 #define MM_B 21
 #define MM_AB 22
+#define MM8 23
 #ifndef LOCAL
 #define LOCAL 256
 #endif
@@ -95,6 +96,17 @@ void main(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex, uint3 group
   [loop] for (int i = 0; i < a.n; ++i)
     UNROLL for (int r = 0; r < 16; ++r) s ^= g[(lane + r * 64 + i) & 1023];
   if (s.x == 0x12345678u) o[lane] = s;
+
+#elif PROBE == MM8  // as MM, on 8-bit integers with sums in 32 bits
+  typealias Factor = CoopMat<int8_t, MemoryScope.Subgroup, 16, 16, CoopMatMatrixUse.MatrixA>;
+  typealias Other = CoopMat<int8_t, MemoryScope.Subgroup, 16, 16, CoopMatMatrixUse.MatrixB>;
+  typealias Total = CoopMat<int, MemoryScope.Subgroup, 16, 16, CoopMatMatrixUse.MatrixAccumulator>;
+  const Factor p = Factor(FactorA(LOAD_A(f, 0, 16)) * half(100));
+  const Other q = Other(FactorB(LOAD_B(f, M * 16)) * half(100));
+  Total s = Total(int(0));
+  [loop] for (int i = 0; i < a.n; ++i)
+    UNROLL for (int r = 0; r < 4; ++r) s = coopMatMulAdd<int, false>(p, q, s);
+  if (s[0] == 1234) o[0] = uint4(1);
 
 #else  // matrix steps, one wave per group. MM: n x 4 steps on registers; MM_B: the B side (filters) is read for every step, m fragments round robin; MM_AB:
        // the A side too, every wave its own of w fragments

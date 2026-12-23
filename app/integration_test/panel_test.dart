@@ -91,6 +91,20 @@ void main() {
 
   List<String> written() => [for (final file in folder.listSync()) p.basename(file.path)]..sort();
 
+  testWidgets('the program begins with the device and its speed', (tester) async {
+    await open(tester, await fakeRife());
+    await tester.tap(find.byIcon(Icons.memory));
+    await _pumpUntil(tester, find.text('4K'));
+    await _shot(tester, 'device');
+    await tester.drag(find.byType(ListView), const Offset(0, -2000));
+    await tester.pump(const Duration(milliseconds: 300));
+    await _shot(tester, 'device_facts');
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pump(const Duration(milliseconds: 300));
+    await _shot(tester, 'settings');
+    await close(tester);
+  });
+
   testWidgets('a clip becomes a 60 fps file beside it, is compared and cut', (tester) async {
     await open(tester, Platform.environment['RIFE_PROGRAM'] ?? await fakeRife());
     files.next = [clip];

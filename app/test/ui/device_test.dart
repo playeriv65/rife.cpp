@@ -1,0 +1,152 @@
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rife_panel/src/state/preferences.dart';
+import 'package:rife_panel/src/ui/app.dart';
+import 'package:rife_panel/src/ui/device_page.dart';
+
+import '../support/memory_player.dart';
+import '../support/memory_rife.dart';
+import '../support/pinned_files.dart';
+import '../support/roboto.dart';
+
+void main() {
+  late MemoryRife rife;
+  late MemoryPlayer player;
+  late MemoryStore store;
+  setUpAll(loadRoboto);
+  setUp(() {
+    rife = MemoryRife();
+    player = MemoryPlayer();
+    store = MemoryStore();
+  });
+
+  Future<void> open(
+    WidgetTester tester, {
+    String language = 'en',
+    Size size = const Size(1200, 1500),
+    String? video,
+  }) async {
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.localesTestValue = [Locale(language)];
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await tester.pumpWidget(
+      PanelApp(
+        rife: rife,
+        files: PinnedFiles(),
+        player: player,
+        window: MemoryWindow(),
+        preferences: await Preferences.load(store),
+        video: video,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, String text) async {
+    await tester.tap(find.text(text));
+    await tester.pumpAndSettle();
+  }
+
+  /// Lets the speed test come to its end.
+  Future<void> measure(WidgetTester tester) async {
+    for (var i = 0; i < 2; i++) {
+      rife.speedTests.last.finishTest();
+      await tester.pumpAndSettle();
+    }
+  }
+
+  testWidgets('the program begins with the device, and measures it once', (tester) async {
+    await open(tester);
+    expect(find.text('AMD Radeon 780M'), findsWidgets);
+    expect(find.text('Computes on the matrix units (16x16x16), the fastest way.'), findsOneWidget);
+    expect(find.text('16x16x16  ·  Optional'), findsOneWidget);
+    expect(find.text('7.9 GB, shared'), findsOneWidget);
+    expect(find.text('1080p'), findsNothing);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Measuring, about 20 seconds'), findsOneWidget);
+    await measure(tester);
+    expect(find.text('Recommended: High quality at 1080p, High quality at 4K'), findsOneWidget);
+    expect(find.text('64.3 GB/s'), findsOneWidget);
+    expect(find.text('12.2 TOPS'), findsOneWidget);
+    expect(find.text('2252 MHz'), findsOneWidget);
+    expect(find.text('1.8'), findsOneWidget); // the mean of the fastest at 1080p
+    expect(find.text('549'), findsOneWidget); // that many in a second
+    // 20.8 ms for a new frame at 60, 10.4 at 120: all five levels and two of three, four and one
+    expect(find.byIcon(Icons.check), findsNWidgets(5 + 2 + 4 + 1));
+
+    // The next start knows it
+    await tester.pumpWidget(const SizedBox());
+    await open(tester);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('64.3 GB/s'), findsOneWidget);
+    expect(rife.speedTests, hasLength(2));
+    await tap(tester, 'Measure again');
+    expect(rife.speedTests, hasLength(3));
+    expect(find.text('549'), findsOneWidget); // until there is something new
+    await tap(tester, 'Cancel');
+    expect(rife.speedTests.last.aborted, isTrue);
+    await tap(tester, 'Measure again'); // as often as one likes
+    expect(rife.speedTests, hasLength(4));
+  });
+
+  testWidgets('another GPU says what it lacks', (tester) async {
+    await open(tester);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'NVIDIA GeForce GTX 750'));
+    await tester.pumpAndSettle();
+    expect(find.text('RIFE cannot run here: the driver has no shaderFloat16'), findsOneWidget);
+    expect(find.text('Missing'), findsOneWidget);
+    expect(find.text('Measure'), findsNothing);
+  });
+
+  testWidgets('the text for an issue has everything', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    await open(tester, language: 'zh');
+    await tester.pump(const Duration(seconds: 3));
+    await measure(tester);
+    await tap(tester, '复制为文本');
+    expect(copied, contains('**AMD Radeon 780M** (integrated, 7.9 GB)'));
+    expect(copied, contains('- driver AMD 26.10.1, Vulkan 1.4.335'));
+    expect(copied, contains('| matrix (VK_KHR_cooperative_matrix, fp16) | yes | 16x16x16 | used |'));
+    expect(copied, contains('| write_gb_s | 64.3 |'));
+    expect(copied, contains('| high (recommended) | 5.5 | 7.9 | 181 | yes | yes |'));
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+  });
+
+  testWidgets('a video that is dropped on the first page plays, and one from the start has the player', (tester) async {
+    await open(tester);
+    tester.widget<DropTarget>(find.byType(DropTarget)).onDragDone!(
+      DropDoneDetails(files: [DropItemFile('/v/a.mkv')], localPosition: Offset.zero, globalPosition: Offset.zero),
+    );
+    await tester.pumpAndSettle();
+    expect(player.opened.single.address, '/v/a.mkv');
+    expect(find.byType(DevicePage), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, video: '/v/b.mkv');
+    expect(player.opened.last.address, '/v/b.mkv');
+    expect(find.byType(DevicePage), findsNothing);
+  });
+
+  for (final language in ['en', 'zh']) {
+    testWidgets('fits a small window in $language', (tester) async {
+      await open(tester, language: language, size: const Size(600, 480));
+      await tester.pump(const Duration(seconds: 3));
+      await measure(tester);
+      expect(tester.takeException(), isNull);
+      await tester.drag(find.byType(ListView), const Offset(0, -3000));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+}

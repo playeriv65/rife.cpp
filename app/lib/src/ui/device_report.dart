@@ -1,0 +1,44 @@
+import '../model/device.dart';
+import '../state/speed_test.dart';
+import 'about.dart';
+import 'labels.dart';
+
+/// Three digits: `102`, `7.2`, `0.51`.
+String rateNumber(double value) => shortNumber(value, digits: value >= 100 ? 0 : (value >= 10 ? 1 : 2));
+
+/// What is known about a GPU, as Markdown for an issue. In English, whatever the language of the program.
+String deviceReport(Device device, SpeedTest test) {
+  final rates = test.rates?.json ?? const {};
+  return [
+    '**${device.name}** (${device.kind}, ${shortNumber(device.memoryGb, digits: 1)} GB)',
+    '',
+    '- RIFE Kit $version, model ${test.model ?? '-'}',
+    '- driver ${device.driver}, Vulkan ${device.vulkan}',
+    '- kernels: ${device.kernels}',
+    if (device.missing case final missing?) '- does not run: $missing',
+    if (test.wrong case final wrong?) '- ${wrong.message}',
+    if (test.busy) '- the computer was busy while it was measured',
+    '',
+    '| feature | | value | use |',
+    '|---|---|---|---|',
+    for (final f in device.features)
+      '| ${f.name} (${f.technical}) | ${f.present ? 'yes' : 'no'} | ${f.value} | ${f.use.code.replaceAll('_', ' ')} |',
+    if (rates.isNotEmpty) ...[
+      '',
+      '| rate | |',
+      '|---|---:|',
+      for (final MapEntry(:key, :value) in rates.entries) '| $key | ${rateNumber((value! as num).toDouble())} |',
+    ],
+    for (final lines in SpeedTest.sizes.keys)
+      if (test.speedsAt(lines) case final speeds?) ...[
+        '',
+        '| ${lines}p | mean ms | P95 ms | new frames/s | 60 fps | 120 fps |',
+        '|---|---:|---:|---:|---|---|',
+        for (final MapEntry(key: quality, value: speed) in speeds.entries)
+          '| ${quality.name}${quality == test.recommendedAt(lines) ? ' (recommended)' : ''} | ${speed.gpuMs.toStringAsFixed(1)} '
+              '| ${speed.gpuP95Ms.toStringAsFixed(1)} | ${speed.newFps.round()} '
+              '| ${SpeedTest.keepsUp(speed) ? 'yes' : 'no'} | ${SpeedTest.keepsUp(speed, fps: 120) ? 'yes' : 'no'} |',
+      ],
+    '',
+  ].join('\n');
+}

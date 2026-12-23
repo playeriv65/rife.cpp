@@ -4,7 +4,7 @@
 
 用你手上的显卡实时补帧：笔记本核显、手机、台式机显卡都可以。24 帧、30 帧的影片，按 60 帧或 120 帧播放。
 
-rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://github.com/hzwer/Practical-RIFE)。它包含一个没有外部依赖的 C++ 库、一个 mpv 插件和一个命令行程序；加上播放器，就是 RIFE Kit。
+rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://github.com/hzwer/Practical-RIFE)。它包含一个没有外部依赖的 C++ 库、一个 mpv 插件和一个命令行程序；加上图形界面，就是工具箱 RIFE Kit。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.zh.svg">
@@ -15,13 +15,20 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 **开发中。** 还没有正式版本，接口和模型文件仍会变化。
 
-## RIFE Kit 播放器
+## RIFE Kit
+
+围绕 rife.cpp 的一组工具，都在一个窗口里：
+
+- **本机**：显卡有哪些功能，引擎用到了哪些，1080p 和 4K 下每一档有多快，推荐用哪一档。
+- **提高帧率、慢动作、压缩、剪切、对比**：拖进视频，得到文件。
+- **播放器**：边放边补帧，演示你的显卡实时能做到什么。
+- **设置**：语言和模型。
 
 <img alt="播放器正在播放一部电影，帧率从 24 补到 60" src="docs/images/player.zh.jpg" width="800">
 
 *影片：Meridian，Netflix Open Content，CC BY 4.0。*
 
-打开视频就按 60 帧播放，不用设置。第一次启动时会测一下显卡，推荐合适的档位。画面由 [mpv](https://mpv.io) 播放，mpv 能放的它都能放。其他页面可以提高文件的帧率、做慢动作、压缩、剪切和对比。
+在播放器里打开视频就按 60 帧播放，不用设置。第一次启动时会测一下显卡，推荐合适的档位。画面由 [mpv](https://mpv.io) 播放，mpv 能放的它都能放。
 
 按 C 键，画面分成两半：左边补帧，右边原片。安装包里带了一小段演示影片，右边还可以换成光流法（DIS）或电视芯片那类运动补偿（MEMC，按公开论文实现），这两种是事先算好的。
 
@@ -124,7 +131,7 @@ cmake --build build --config Release --parallel 8
 | `4.25.lite-exits` | 自带的模型：Practical-RIFE 4.25.lite，由我们微调 10 轮，更快，也能提前结束。实验性质 |
 | `nightly` | 我们从头训练的网络，还没练完 |
 
-更多、更新的模型在 RIFE Kit 的“模型”页，或者用命令：
+更多、更新的模型在 RIFE Kit 的“设置”页，或者用命令：
 
 ```
 rife model.list which=all

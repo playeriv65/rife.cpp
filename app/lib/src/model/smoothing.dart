@@ -37,6 +37,9 @@ class Speed {
 
   /// Copying and waiting around the GPU, which is the same for every quality and overlaps with its work.
   final double cpuMs;
+
+  /// New frames in a second of nothing else.
+  double get newFps => 1000 / gpuMs;
   const Speed({required this.gpuMs, required this.gpuP95Ms, required this.cpuMs});
 
   Speed.fromJson(Json json)

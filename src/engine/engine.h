@@ -20,10 +20,19 @@ class Engine {
   int pick(double most, int best) const;
   void set_gap(float gap);  // rife_set_gap
 
+  struct Feature {
+    std::string id, name, technical, value;
+    bool present;
+    rife_use use;
+  };
   struct Gpu {
-    std::string name, id, driver, kernels;
+    std::string name, id, driver, kernels, kind, vulkan;
+    size_t memory;
+    std::string missing;  // empty: it runs the engine
+    std::vector<Feature> features;
   };
   static std::vector<Gpu> gpus();
+  static rife_rates measure(int gpu);  // see rife_measure_gpu
 
  private:
   struct State;

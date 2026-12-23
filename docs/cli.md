@@ -94,6 +94,24 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 | `model.list` | `date` (`2026-12-20`), `unfinished`, `description`, `license`, `quality`: the values of the parameter `quality` for this model, empty if it has one speed; more [below](#models). Beside `items`: `unreadable`, messages about files that this version does not read |
 | `codec.list` | codecs this computer can encode, tried with a short encode: `encoder`, `hardware` |
 
+`device.describe device=0` says what a GPU is and how the engine runs there: the fields of its item in `device.list` and
+
+| | |
+|---|---|
+| `kind`, `vulkan`, `memory_gb` | `discrete`, `integrated`, `virtual`, `cpu` or `other`; version; of a GPU in the processor what the system lets it have |
+| `runs`, `missing` | whether the engine runs there, and if not, the exact features that its driver lacks |
+| `features` | `id`, `name` in plain words, `technical` name, `value` (size or kind), `present`, and `use` by this version on this GPU: `needed` (does not run without), `used`, `on_request` (with an option such as `arithmetic=int8`), `not_used`. The ids: `fp16`, `matrix`, `matrix_int8`, `cubic`, `on_chip`, `subgroups`, `timestamps`; on Android also `dsp` |
+
+`device.rates device=0` measures for a few seconds what the GPU reaches in kernels that do one thing only (those of `bench/probe`); what it does not have is left out.
+
+| | |
+|---|---|
+| `read_gb_s`, `write_gb_s`, `copy_gb_s` | its memory, 64 MB; a copy counts both directions |
+| `fp16_tflops`, `fp32_tflops` | multiply-adds in plain arithmetic, two operations each |
+| `matrix_tflops`, `matrix_int8_tops` | the matrix step of the engine with its operands in registers |
+| `gsamples_s` | billion bilinear samples per second, RGBA with 8 bits |
+| `megahertz` | clock in the plain fp16 arithmetic, where the driver tells it |
+
 `device.benchmark` plays film with 24 frames per second at `fps` (60) in the size `width` x `height` (1920 x 1080) for `seconds` (5) at every speed of `model` on `device`, frame after frame at its
 time, without a video or a player. Its items, the fastest speed first:
 

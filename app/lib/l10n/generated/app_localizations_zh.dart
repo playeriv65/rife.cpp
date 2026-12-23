@@ -421,4 +421,161 @@ class L10nZh extends L10n {
 
   @override
   String get errorCurlMissing => '下载需要 curl 程序。';
+
+  @override
+  String get thisDevice => '本机';
+
+  @override
+  String get player => '播放器';
+
+  @override
+  String get settings => '设置';
+
+  @override
+  String get language => '语言';
+
+  @override
+  String get runsHere => '可以运行 RIFE';
+
+  @override
+  String cannotRun(String reason) {
+    return '不能运行 RIFE：$reason';
+  }
+
+  @override
+  String recommendedLevels(String hd, String uhd) {
+    return '推荐：1080p 用$hd，4K 用$uhd';
+  }
+
+  @override
+  String get measuring => '正在测速，约 20 秒';
+
+  @override
+  String get measure => '测速';
+
+  @override
+  String get measureAgain => '重新测速';
+
+  @override
+  String get busyWhenMeasured => '测速时电脑正忙，结果可能偏慢。';
+
+  @override
+  String get copyForIssue => '复制为文本';
+
+  @override
+  String get copied => '已复制';
+
+  @override
+  String get meanMs => '平均毫秒';
+
+  @override
+  String get newFramesPerSecond => '新画面/秒';
+
+  @override
+  String get yes => '能';
+
+  @override
+  String get no => '不能';
+
+  @override
+  String get basicRates => '实测速率';
+
+  @override
+  String get memoryRead => '显存读取';
+
+  @override
+  String get memoryWrite => '显存写入';
+
+  @override
+  String get memoryCopy => '显存复制';
+
+  @override
+  String arithmetic(String type) {
+    return '普通运算 $type';
+  }
+
+  @override
+  String matrixArithmetic(String type) {
+    return '矩阵单元 $type';
+  }
+
+  @override
+  String get imageSamples => '图像采样';
+
+  @override
+  String get kind => '类型';
+
+  @override
+  String get memory => '显存';
+
+  @override
+  String get shared => '，与内存共用';
+
+  @override
+  String get driver => '驱动';
+
+  @override
+  String get discrete => '独立显卡';
+
+  @override
+  String get integrated => '核显';
+
+  @override
+  String get virtualGpu => '虚拟显卡';
+
+  @override
+  String get cpuKind => '处理器，没有显卡';
+
+  @override
+  String get whatIsUsed => '引擎用到的功能';
+
+  @override
+  String pathMatrix(String shape) {
+    return '用矩阵单元（$shape）计算，最快。';
+  }
+
+  @override
+  String get pathPlainUnused => '用普通运算，慢 1.4 到 2 倍。引擎还不能用这种矩阵单元。';
+
+  @override
+  String get pathPlain => '用普通运算，比有矩阵单元时慢 1.4 到 2 倍。';
+
+  @override
+  String get featureFp16 => '16 位运算';
+
+  @override
+  String get featureMatrix => '矩阵单元';
+
+  @override
+  String get featureMatrixInt8 => '8 位矩阵单元';
+
+  @override
+  String get featureCubic => '三次插值采样';
+
+  @override
+  String get featureOnChip => '片上内存';
+
+  @override
+  String get featureSubgroups => 'SIMD 宽度';
+
+  @override
+  String get featureTimestamps => 'GPU 计时器';
+
+  @override
+  String get featureDsp => '带矩阵单元的 DSP';
+
+  @override
+  String get useYes => '已使用';
+
+  @override
+  String get useOnRequest => '可选';
+
+  @override
+  String get useNo => '未使用';
+
+  @override
+  String get useMissing => '缺少';
+
+  @override
+  String get useAbsent => '没有';
 }

@@ -65,6 +65,8 @@ Future<Map<String, Object?>> _run(String id, Map<String, String> values) async {
   if (values.keys.toSet().difference(known) case Set(isEmpty: false, :final first)) {
     throw Failure('bad_argument', 'unknown parameter $first');
   }
+  if (id == 'device.describe') return contract.describe(values['device'] ?? '0');
+  if (id == 'device.rates') return contract.rates;
   if (id == 'device.benchmark') {
     for (var i = 0; i <= 10; i++) {
       if (_options.contains('--progress')) stderr.writeln(jsonEncode({'progress': i / 10}));

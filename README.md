@@ -5,7 +5,7 @@
 Video frame interpolation in real time on the GPU you already have: a laptop's integrated one, a phone's, or a desktop card. Films with 24 or 30 frames per second play with 60 or 120.
 
 rife.cpp runs the neural network [RIFE](https://github.com/hzwer/Practical-RIFE) with its own Vulkan kernels. It is a C++ library without dependencies, a plugin for mpv and a command line program;
-with a player around them it is RIFE Kit.
+with a window around them they are RIFE Kit, a set of tools.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.svg">
@@ -16,14 +16,20 @@ All bars are RIFE 4.25 lite on the same laptop. The models for ncnn and ONNX Run
 
 **In development.** There is no release yet; interfaces and model files still change.
 
-## RIFE Kit, the player
+## RIFE Kit
+
+Tools around rife.cpp in one window:
+
+- **This device**: what your GPU has, which of it the engine uses, how fast every level is at 1080p and 4K, and the one to take.
+- **Raise fps, slow motion, compress, cut, compare**: drop videos in, get files out.
+- **Player**: plays a film with new frames, as a demonstration of what your GPU can do in real time.
+- **Settings**: language and models.
 
 <img alt="The player with a film, its frame rate raised from 24 to 60" src="docs/images/player.jpg" width="800">
 
 *Film: Meridian, Netflix Open Content, CC BY 4.0.*
 
-Open a video and it plays with 60 frames per second; nothing to set up. The first start measures the GPU and recommends a level. The picture is that of [mpv](https://mpv.io), so it plays what mpv plays. Further pages
-raise the frame rate of files, make slow motion, compress, cut and compare.
+In the player a video plays with 60 frames per second; nothing to set up. The first start measures the GPU and recommends a level. The picture is that of [mpv](https://mpv.io), so it plays what mpv plays.
 
 The key C splits the picture: new frames on the left, the film as it is on the right. A short demo to try it on comes along; there the right half can also be optical flow (DIS) or
 motion compensation as in TV chips (MEMC, built from published papers), both computed before.
@@ -130,7 +136,7 @@ cmake --build build --config Release --parallel 8
 | `4.25.lite-exits` | comes along; Practical-RIFE 4.25.lite, fine-tuned by us for 10 epochs so that it is faster and can stop early. Experimental |
 | `nightly` | our own network, trained from scratch and still in training |
 
-More and newer models: the page "Models" of RIFE Kit, or
+More and newer models: the page "Settings" of RIFE Kit, or
 
 ```
 rife model.list which=all

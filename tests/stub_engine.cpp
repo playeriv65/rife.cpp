@@ -119,4 +119,12 @@ double Engine::milliseconds(int level) const {
   return state_->choice->milliseconds(level);
 }
 
-std::vector<Engine::Gpu> Engine::gpus() { return {{"stub", "0", "none 1", "none"}}; }
+std::vector<Engine::Gpu> Engine::gpus() {
+  return {{"stub", "0", "none 1", "none", "other", "1.3.0", size_t{8} << 30, "", {{"matrix", "matrix units", "none", "16x16x16", true, RIFE_NOT_USED}}},
+          {"old", "1", "none 1", "plain", "other", "1.1.0", size_t{1} << 30, "it needs Vulkan 1.3", {}}};
+}
+
+rife_rates Engine::measure(int gpu) {
+  if (gpu) throw Failure(RIFE_NO_DEVICE, "it needs Vulkan 1.3");
+  return {100, 80, 90, 8, 4, 0, 0, 50, 0};
+}

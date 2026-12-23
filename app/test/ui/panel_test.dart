@@ -158,6 +158,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('The program rife is not beside this one.'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.play_circle_outline));
+    await tester.pumpAndSettle();
     expect(find.text('Drop a video here'), findsOneWidget); // playing needs no rife
     await tester.tap(find.byIcon(Icons.animation));
     await tester.pumpAndSettle();

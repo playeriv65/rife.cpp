@@ -143,6 +143,46 @@ RIFE_API const char* rife_gpu_kernels(int gpu);  // "matrix 16x16x16": those for
 RIFE_API const char* rife_gpu_driver(int gpu);   // name and version: "NVIDIA 590.44.01"
 RIFE_API const char* rife_gpu_id(int gpu);       // stays the same when the order of the GPUs changes; the UUID that also nvidia-smi shows
 
+// What the engine does with a feature of a GPU
+typedef enum rife_use {
+  RIFE_NOT_USED = 0,
+  RIFE_USED = 1,
+  RIFE_NEEDED = 2,      // it does not run without
+  RIFE_ON_REQUEST = 3,  // with an option of rife_options
+} rife_use;
+
+typedef struct rife_feature {
+  const char* id;         // stays the same between versions: "matrix"
+  const char* name;       // "matrix units"
+  const char* technical;  // what Vulkan or the maker calls it: "VK_KHR_cooperative_matrix"
+  const char* value;      // size or kind: "16x16x16"; may be empty
+  int present;
+  rife_use use;  // by this version on this GPU
+} rife_feature;
+
+// The four texts above and everything else that decides how the engine runs there
+typedef struct rife_gpu {
+  const char *name, *id, *driver, *kernels;
+  const char* kind;     // "discrete", "integrated", "virtual", "cpu" or "other"
+  const char* vulkan;   // version: "1.4.303"
+  uint64_t memory;      // bytes; of a GPU in the processor what the system lets it have
+  const char* missing;  // why the engine does not run there: the exact features; NULL if it does
+  const rife_feature* features;
+  int feature_count;
+} rife_gpu;
+RIFE_API const rife_gpu* rife_describe_gpu(int gpu);  // NULL: no such GPU
+
+// What a GPU reaches in small kernels that do one thing only, in a few seconds of full load. 0: it does not have that
+typedef struct rife_rates {
+  double read_gb_s, write_gb_s, copy_gb_s;  // of its memory; copy counts both directions
+  double fp16_tflops, fp32_tflops;          // multiply-adds in plain arithmetic, two operations each
+  double matrix_tflops;                     // the matrix step of the engine, fp16
+  double matrix_int8_tops;                  // the same step on 8-bit integers
+  double gsamples_s;                        // bilinear samples of RGBA with 8 bits
+  double megahertz;                         // of its cores in the plain fp16 arithmetic; 0: the driver does not tell
+} rife_rates;
+RIFE_API rife_status rife_measure_gpu(int gpu, rife_rates* rates);
+
 // Of the last call that failed in this thread
 RIFE_API rife_status rife_error_code(void);
 RIFE_API const char* rife_error(void);

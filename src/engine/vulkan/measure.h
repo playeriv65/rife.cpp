@@ -7,9 +7,9 @@
 #include <utility>
 #include <vector>
 
-#include "../src/engine/vulkan/vulkan.h"
+#include "vulkan.h"
 
-const std::map<std::string, Spirv>& measuring_kernels();  // of bench/shaders
+const std::map<std::string, Spirv>& measuring_kernels();  // of src/engine/shaders/measure
 
 inline double median(std::vector<double> v) {
   std::sort(v.begin(), v.end());

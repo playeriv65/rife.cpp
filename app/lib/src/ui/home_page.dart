@@ -6,6 +6,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../ports/files.dart';
 import '../ports/rife.dart';
 import '../state/catalog.dart';
+import '../state/devices.dart';
 import '../state/job_queue.dart';
 import '../state/models.dart';
 import '../state/options.dart';
@@ -13,22 +14,24 @@ import '../state/playback.dart';
 import '../state/preferences.dart';
 import 'compare_page.dart';
 import 'cut_page.dart';
+import 'device_page.dart';
 import 'drop_area.dart';
 import 'labels.dart';
-import 'models_page.dart';
 import 'options_form.dart';
 import 'player/play_page.dart';
 import 'queue_list.dart';
+import 'settings_page.dart';
 import 'theme.dart';
 
 enum Tool {
-  play(null, Icons.play_circle_outline),
+  device(null, Icons.memory),
   interpolate('video.interpolate', Icons.animation),
   slowMotion('video.slow_motion', Icons.slow_motion_video),
   compress('video.compress', Icons.compress),
   cut('video.cut', Icons.content_cut),
   compare(null, Icons.compare),
-  models(null, Icons.layers_outlined);
+  play(null, Icons.play_circle_outline),
+  settings(null, Icons.settings_outlined);
 
   /// The action whose options the tool shows; the others have none.
   final String? action;
@@ -36,13 +39,14 @@ enum Tool {
   const Tool(this.action, this.icon);
 
   String label(L10n l10n) => switch (this) {
-    play => l10n.play,
+    device => l10n.thisDevice,
     interpolate => l10n.interpolate,
     slowMotion => l10n.slowMotion,
     compress => l10n.compress,
     cut => l10n.cut,
     compare => l10n.compare,
-    models => l10n.models,
+    play => l10n.player,
+    settings => l10n.settings,
   };
 }
 
@@ -53,7 +57,11 @@ class HomePage extends StatefulWidget {
   final Future<Catalog> catalog;
   final JobQueue queue;
   final Playback playback;
+  final Devices devices;
   final Models models;
+
+  /// The first page.
+  final Tool start;
   const HomePage({
     super.key,
     required this.rife,
@@ -62,7 +70,9 @@ class HomePage extends StatefulWidget {
     required this.catalog,
     required this.queue,
     required this.playback,
+    required this.devices,
     required this.models,
+    required this.start,
   });
 
   @override
@@ -73,7 +83,7 @@ class _HomePageState extends State<HomePage> {
   Catalog? _catalog;
   RifeException? _failure;
   Map<Tool, Options> _options = const {};
-  Tool _tool = Tool.play;
+  late Tool _tool = widget.start;
   bool _dragging = false;
   XFile? _cutInput;
   Comparison _comparison = const Comparison();
@@ -82,7 +92,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _load();
-    widget.playback.window.setDark(true);
+    widget.playback.window.setDark(_tool == Tool.play);
   }
 
   /// Everything but the player needs what the program offers.
@@ -103,20 +113,21 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _select(Tool tool) {
-    if (tool != Tool.play) widget.playback.pause();
+    tool == Tool.play ? widget.devices.endOthers() : widget.playback.pause();
     widget.playback.window.setDark(tool == Tool.play);
     setState(() => _tool = tool);
   }
 
   void _open(List<XFile> files) {
-    if (files.isEmpty || _tool != Tool.play && _catalog == null) return;
+    if (files.isEmpty) return;
     switch (_tool) {
-      case Tool.models:
-        break;
-      case Tool.play:
+      case Tool.device || Tool.play || Tool.settings:
+        _select(Tool.play);
         widget.playback.open(files.first.path);
       case Tool.interpolate || Tool.slowMotion || Tool.compress:
-        final Options(:action, :arguments) = _options[_tool]!;
+        final options = _options[_tool];
+        if (options == null) return;
+        final Options(:action, :arguments) = options;
         for (final file in files) {
           widget.queue.add(Job(action, file, arguments));
         }
@@ -181,14 +192,14 @@ class _HomePageState extends State<HomePage> {
           ),
           Expanded(
             child: switch ((_tool, _catalog, _failure)) {
-              (Tool.play, _, _) => PlayPage(
-                playback: widget.playback,
-                preferences: widget.preferences,
-                highlighted: _dragging,
-                onPick: _pick,
-              ),
+              (Tool.play, _, _) => PlayPage(playback: widget.playback, highlighted: _dragging, onPick: _pick),
               (_, _, final failure?) => Center(child: Text(errorText(l10n, failure))),
-              (Tool.models, _, _) => ModelsPage(models: widget.models),
+              (Tool.device, _, _) => DevicePage(devices: widget.devices),
+              (Tool.settings, _, _) => SettingsPage(
+                models: widget.models,
+                preferences: widget.preferences,
+                demo: widget.playback.demo != null,
+              ),
               (_, final catalog?, _) => _workshop(l10n, catalog),
               _ => const SizedBox.shrink(),
             },
@@ -206,7 +217,7 @@ class _HomePageState extends State<HomePage> {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: switch (_tool) {
-              Tool.play || Tool.models => throw StateError('has a page of its own'),
+              Tool.device || Tool.play || Tool.settings => throw StateError('has a page of its own'),
               Tool.interpolate || Tool.slowMotion || Tool.compress => CustomScrollView(
                 slivers: [
                   SliverToBoxAdapter(

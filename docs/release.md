@@ -33,7 +33,7 @@ CI plays films through mpv and computes with Mesa's Vulkan for the CPU. What it 
 
 ## 2. The first release, unsigned
 
-- Set the version in `include/rife.h`, `app/pubspec.yaml`, `app/lib/src/ui/player/about.dart` and the links of `docs/release_notes.md`, commit, and start the workflow `release` on GitHub (Actions) with `draft`. It builds everything, tests the packages and makes a draft. Nobody else sees
+- Set the version in `include/rife.h`, `app/pubspec.yaml`, `app/lib/src/ui/about.dart` and the links of `docs/release_notes.md`, commit, and start the workflow `release` on GitHub (Actions) with `draft`. It builds everything, tests the packages and makes a draft. Nobody else sees
   that; the tag comes into being when it is published.
 - **you**: read the draft (Releases) and publish it.
 

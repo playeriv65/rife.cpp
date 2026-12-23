@@ -44,4 +44,29 @@ void main() {
     }
     expect(violations, isEmpty);
   });
+
+  test('the page about the device can become a web page', () {
+    // With the widgets and the port Rife alone, whatever its files import in turn
+    final seen = <String>{}, outside = <String>{};
+    void follow(String file) {
+      if (!seen.add(file)) return;
+      for (final line in File(p.join('lib', file)).readAsLinesSync()) {
+        final uri = _import.firstMatch(line)?[1];
+        if (uri == null) continue;
+        final layer = _layer(file, uri);
+        if (layer == 'desktop' || layer != null && !layer.startsWith('flutter') && uri.contains(':')) {
+          outside.add('$file imports $uri');
+        }
+        if (uri == 'dart:ffi') outside.add('$file imports $uri');
+        if (!uri.contains(':') && uri.startsWith(RegExp(r'\.|\w'))) {
+          final next = p.posix.normalize(p.posix.join(p.posix.dirname(file), uri));
+          if (next.startsWith('src/')) follow(next);
+        }
+      }
+    }
+
+    follow('src/ui/device_page.dart');
+    expect(seen, contains('src/state/speed_test.dart'));
+    expect(outside, isEmpty);
+  });
 }

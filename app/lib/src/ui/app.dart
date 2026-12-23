@@ -8,11 +8,11 @@ import '../ports/player.dart';
 import '../ports/rife.dart';
 import '../ports/app_window.dart';
 import '../state/catalog.dart';
+import '../state/devices.dart';
 import '../state/job_queue.dart';
 import '../state/models.dart';
 import '../state/playback.dart';
 import '../state/preferences.dart';
-import '../state/speed_test.dart';
 import 'home_page.dart';
 import 'theme.dart';
 
@@ -51,12 +51,12 @@ class _PanelAppState extends State<PanelApp> {
     widget.preferences,
     () async => (await _catalog).reload(widget.rife, 'model.list'),
   );
-  late final _speedTest = SpeedTest(widget.rife, widget.preferences, _models);
+  late final _devices = Devices(widget.rife, widget.preferences, _models);
   late final _playback = Playback(
     widget.player,
     widget.window,
     widget.preferences,
-    _speedTest,
+    _devices.speedTest,
     _models,
     demo: widget.demo,
   );
@@ -80,7 +80,7 @@ class _PanelAppState extends State<PanelApp> {
     _lifecycle.dispose();
     _queue.dispose();
     _playback.dispose();
-    _speedTest.dispose();
+    _devices.dispose();
     _models.dispose();
     super.dispose();
   }
@@ -109,6 +109,8 @@ class _PanelAppState extends State<PanelApp> {
         catalog: _catalog,
         queue: _queue,
         playback: _playback,
+        devices: _devices,
+        start: widget.video == null ? Tool.device : Tool.play,
         models: _models,
       ),
     ),

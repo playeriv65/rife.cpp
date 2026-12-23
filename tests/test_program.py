@@ -320,6 +320,21 @@ def test_benchmark(rife, monkeypatch):
     assert fast['late'] < 0.5 and best['late'] == 1  # a frame is shown for 16.7 ms
 
 
+def test_a_device_is_described_and_measured(rife):
+    device = rife('device.describe')
+    assert (device['name'], device['vulkan'], device['memory_gb'], device['runs']) == ('stub', '1.3.0', 8, True)
+    matrix = {'id': 'matrix', 'name': 'matrix units', 'technical': 'none', 'value': '16x16x16', 'present': True}
+    assert device['features'] == [{**matrix, 'use': 'not_used'}]
+    rates = rife('device.rates')
+    assert rates['read_gb_s'] == 100 and 'matrix_tflops' not in rates  # it has none
+
+    old = rife('device.describe', device=1)
+    assert (old['runs'], old['missing']) == (False, 'it needs Vulkan 1.3')
+    refused = rife('device.rates', device=1, status=2)
+    assert (refused['code'], refused['message']) == ('no_device', 'it needs Vulkan 1.3')
+    assert rife('device.describe', device=2, status=2)['code'] == 'no_device'
+
+
 def test_benchmark_tells_a_wrong_picture(rife, program):
     """The stand-in for the network returns the nearer frame, so the one at time 0 is right for it"""
     path = program.parent / 'models/rife-checked.gguf'
