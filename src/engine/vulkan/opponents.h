@@ -15,7 +15,9 @@ class Opponents {
  public:
   Opponents(Vulkan& vk, const Frames& frames);
   // The frame in `slot` is new
-  Program prepare(int slot) { return part("prepare " + std::to_string(slot), [&](Program& p) { smaller(p, slot); }); }
+  Program prepare(int slot) {
+    return part("prepare " + std::to_string(slot), [&](Program& p) { smaller(p, slot); });
+  }
   // The motion between the frames in the slots i and j. follows: the last call was for the two frames before, of which the second is i
   Program motion(rife_method method, int i, int j, bool full_range, bool follows);
   // An area of the output at time t, from the last motion
@@ -52,7 +54,7 @@ class Opponents {
   std::vector<Buf> small_memory_[Frames::kSlots];
   std::vector<Level> levels_;
   Buf patches_[2][2];  // direction, round
-  // MEMC, by direction: vectors at 1 / 8, 1 / 2 and full size; found: before the covered blocks get others
+  // MEMC, by direction: vectors of blocks of 64, 16 and 8 pixels; found: before the covered blocks get others
   Grid top_, half_grid_, grid_;
   Buf coarse_[2], half_[2][2], fine_[2][2], found_[2], covered_[2], field_[2], model_;
   Buf lists_, chosen_[2], shown_, weights_;  // at time t

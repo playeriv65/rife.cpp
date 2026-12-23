@@ -31,8 +31,8 @@ Tools around rife.cpp in one window:
 
 In the player a video plays with 60 frames per second; nothing to set up. The first start measures the GPU and recommends a level. The picture is that of [mpv](https://mpv.io), so it plays what mpv plays, and knows mpv's keys. Subtitles, sound, speed and picture have a button each that opens their settings beside the film; a video goes on where you left it.
 
-The key C splits the picture: new frames on the left, the film as it is on the right. A short demo to try it on comes along; there the right half can also be optical flow (DIS) or
-motion compensation as in TV chips (MEMC, built from published papers), both computed before.
+The key C splits the picture: new frames on the left, and on the right the film as it is, optical flow (DIS), or motion compensation as in TV chips (MEMC, from published papers).
+All of it is made while the film plays. A short demo to try it on comes along.
 
 For Windows as a folder without installation or as an installer, for Linux with the mpv of the system:
 [docs/windows.md](docs/windows.md), [code signing policy](docs/code_signing.md).

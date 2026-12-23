@@ -21,6 +21,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `app` | panel; runs the program, has no logic of its own | - |
 
 - What the engine needs or uses of a GPU is decided and named in one place, `vulkan.cpp` (`describe`, `missing`, `features_of`); `rife_describe_gpu`, `device.describe` and the page "This device" only pass it on.
+  With `RIFE_OPPONENTS` (CMake) `opponents.cpp` makes the two methods that RIFE Kit shows beside the network, DIS and MEMC (shaders/opponents, docs/vulkan.md). The library `rife` never has them.
   `rates.cpp` measures for `rife_measure_gpu` and for `bench/probe`.
 - The build links one engine. There is no registry of engines and no fallback: a device without a needed feature is refused with a message. Two sets of convolution kernels, with matrix steps and in plain arithmetic (GPUs without usable
   matrices, and Intel), are chosen when the device is opened, and `device.list` names the choice.
@@ -33,7 +34,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 
 ```
 uv sync                                   # Python 3.12, for converter and tests
-cmake -S . -B build -G Ninja -DRIFE_TESTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=$(uv run vapoursynth get-include)
+cmake -S . -B build -G Ninja -DRIFE_TESTS=ON -DRIFE_OPPONENTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=$(uv run vapoursynth get-include)
 cmake --build build && uv run pytest -q   # the kernels run on Mesa's Vulkan for the CPU; no test opens a graphics card unless RIFE_GPU=<UUID> names one
 uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang-format 20
 uv build --wheel python                   # the Python package; takes the default model from models/

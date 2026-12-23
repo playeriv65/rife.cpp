@@ -1,15 +1,16 @@
-// MEMC, the recursive search (de Haan et al. 1993; candidates, windows and blocks of Pohl et al. 2018): for blocks of 8 x 8 pixels, in windows of 16 x 12, the best
-// of a few vectors: those of blocks around, of the field in the other direction, of the coarse field, the most common ones, zero, and random steps from the best.
-// A TV chip walks through the blocks and has the vectors of those before; here all blocks take one step at once, a few times (`round`).
+// MEMC, the recursive search (de Haan et al. 1993; candidates of Pohl et al. 2018): for every block the best of a few vectors: those of blocks around, of the field in the
+// other direction, of the coarse field, the most common ones, zero, and random steps from the best. A TV chip walks through the blocks and has the vectors of those
+// before; here all blocks take one step at once, a few times (`round`). A block has 4 x 4 pixels of the map and is compared in a window of 8 x 6.
 //
-// FINE 0: at half size, whole pixels. FINE 1: at full size; around the vectors of the half size, then steps of 1, 1 / 2 and 1 / 4 pixel.
+// FINE 0: at 1 / 4 of the size, blocks of 16 pixels of the frame, even vectors. FINE 1: at half size, blocks of 8 pixels; around the vectors of FINE 0, then steps of 1,
+// 1 / 2 and 1 / 4 pixel.
 #define CONSTANT_FILTER
 #include "common.slang"
 #include "arguments.h"
 ARGS(MemcArgs, 6);
 BIND(0) Map I0;
 BIND(1) Map I1;
-BIND(2) StructuredBuffer<uint> coarse;  // the field one size below, and at half size the most common vectors behind it
+BIND(2) StructuredBuffer<uint> coarse;  // the field of larger blocks, for FINE 0 with the most common vectors behind it
 BIND(3) StructuredBuffer<uint> before;  // the last step; FINE 0, step 0: the field between the two frames before, backward and at full size
 BIND(4) StructuredBuffer<uint> other;   // FINE 0: the last step of the other direction
 BIND(5) RWStructuredBuffer<uint> field;
@@ -82,7 +83,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   s.place = float2(corner + n * SIDE);
   s.least = 1e30, s.best = float2(0), s.n = 0;
   static const int2 AROUND[4] = {int2(-1, 0), int2(1, 0), int2(0, -1), int2(0, 1)};
-  // Blocks of this field per block of the coarse one: 4 at half size, whose coarse blocks have 64 pixels of the frame, and 2 at full size
+  // Blocks of this field per block of the coarse one, which has 64 or 16 pixels of the frame
   static const int PER = FINE ? 2 : 4;
   UNROLL for (int i = 0; i < 4; ++i)
     s.near[i] = vector(a.round > 0 ? before[number(me + AROUND[i], grid)] : coarse[number((me + AROUND[i]) / PER, below)]);

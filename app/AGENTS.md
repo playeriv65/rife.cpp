@@ -47,9 +47,8 @@ reports (`model/media.dart`) and keep none of their own, so that keys and button
 - The pictures at the seek bar come from a second mpv without a window (`desktop/mpv_glance.dart`), which ends by itself (`player/glance.lua`). Links have none.
 - Where a video goes on is mpv's `watch-later`; the list on the first page is `state/recent.dart`.
 - `app_window.*` in linux/runner and windows/runner makes the native window for the picture. It lets all input through to Flutter.
-- The comparison (key C, `Player.compare`): the filter puts the film as it is into the right half of its frames; the line and the names are drawings for mpv's `osd-overlay` (`desktop/halves.dart`), and there are
-  none while no new frames are made. The demo is `demo/tears-of-steel.mp4` beside the program; without it there is no button. The right halves by DIS and MEMC (`demo/methods`) are videos with 60 frames
-  per second that a second filter of mpv lays over the picture: on a CPU these methods take 0.5 to 0.8 s per new frame at 1080p.
+- The comparison (key C, `Player.compare`): the filter puts the film as it is, or what DIS or MEMC make of the same two frames, into the right half of its frames; the line and the names are drawings for mpv's `osd-overlay` (`desktop/halves.dart`), and there are
+  none while no new frames are made. The demo is `demo/tears-of-steel.mp4` beside the program; without it there is no button.
 - Linux needs X11 (or XWayland) and mpv 0.40 or newer with Lua; an mpv without X11, like that of conda-forge, opens no window.
 - New frames (`desktop/new_frames.dart`): our mpv (`players/mpv`) has the filter `rife`, which takes commands and says how it does as metadata. An mpv of the system on Linux uses the filter `vapoursynth`
   with the script of mpv-lazy (`players/mpv-lazy`) and two files. Without VapourSynth, plugin or GPU the video plays as it is and the panel says why; mpv tells that only in its log (`user_filter_wrapper`, `vf`).

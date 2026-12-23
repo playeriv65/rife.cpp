@@ -113,8 +113,8 @@ struct Options {
   bool gpu_only = false, untested_dsp = false, kernels = false, tune = false, statistics = false, plain = false;
 
   Options(int argc, char** argv) {
-    std::map<std::string, std::string*> texts = {{"--gpu", &gpu},     {"--code", &code},     {"--cache", &cache},
-                                                 {"--off", &without}, {"--filter", &filter}, {"--arithmetic", &arithmetic},
+    std::map<std::string, std::string*> texts = {{"--gpu", &gpu},      {"--code", &code},     {"--cache", &cache},
+                                                 {"--off", &without},  {"--filter", &filter}, {"--arithmetic", &arithmetic},
                                                  {"--beside", &beside}};
     std::map<std::string, double*> numbers = {{"--seconds", &seconds}, {"--sustained", &sustained}, {"--period", &period}, {"--levels", &levels},
                                               {"--play", &play},       {"--corner", &corner},       {"--block", &block},   {"--gpu-mhz", &gpu_mhz},

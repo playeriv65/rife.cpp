@@ -88,7 +88,7 @@ class MpvPlayer implements Player {
     _overlays = p.join(_folders.cache, name);
     _frames = _own
         ? RifeFilter(
-            library: p.join(_folders.program, 'player', Platform.isWindows ? 'rife.dll' : 'librife.so'),
+            library: p.join(_folders.program, 'player', Platform.isWindows ? 'rife-kit.dll' : 'librife-kit.so'),
             cache: _folders.cache,
           )
         : VapourSynthFilter(p.join(_folders.cache, name));

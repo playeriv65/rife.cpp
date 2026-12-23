@@ -6,8 +6,8 @@
   python tools/package.py put <signed> <work>             puts them back, signed
   python tools/package.py pack <parts> <work> <output>    the archives
 
-<parts> has what the jobs of .github/workflows/release.yml made: the packed panel, native-<system>/native.tar with `program`, `plugin` and `library`, and
-mpv-windows-x64 with what players/mpv/build_windows.sh makes. <assets> has the model and the demo of RIFE Kit. Prints a table of the packages with their sizes. The Python packages (*.whl) go there as they are."""
+<parts> has what the jobs of .github/workflows/release.yml made: the packed panel, native-<system>/native.tar with `program`, `plugin` and `library` (and `kit`, the library of our
+player), and mpv-windows-x64 with what players/mpv/build_windows.sh makes. <assets> has the model and the demo of RIFE Kit. Prints a table of the packages with their sizes. The Python packages (*.whl) go there as they are."""
 
 import hashlib
 import json
@@ -23,14 +23,10 @@ import player
 
 ROOT = Path(__file__).resolve().parents[1]
 PAPERS = ['README.md', 'LICENSE', 'NOTICE']
-OURS = ['RIFE-Kit.exe', 'rife.exe', 'rifecpp.dll', 'rife.dll']
+OURS = ['RIFE-Kit.exe', 'rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-kit.dll']
 DEFAULT_MODEL = 'rife-4.25.lite-exits.gguf'
-# The demo and its right half by other methods: the name in the release with the models and in the folder `demo`, SHA-256
-DEMO = [
-    ('tears-of-steel.mp4', 'tears-of-steel.mp4', 'fe6eed2eb85936b752279ec8c5b5a6c20ce5e2868f77b5ae40f3ec3260210f1b'),
-    ('tears-of-steel-dis.mp4', 'methods/dis.mp4', '1d58244984454aadf631ca20e20d8c7c573133d15c55d4b8dede37258f15640d'),
-    ('tears-of-steel-memc.mp4', 'methods/memc.mp4', '2b3eb032191977476be629bb27813eb6af09db5c9ee4766134a1e826e0e5832f'),
-]
+# The demo: the name in the release with the models and in the folder `demo`, SHA-256
+DEMO = 'tears-of-steel.mp4', 'fe6eed2eb85936b752279ec8c5b5a6c20ce5e2868f77b5ae40f3ec3260210f1b'
 
 
 def model(folder):
@@ -58,12 +54,12 @@ def pack(folder, out):
 
 
 def add_demo(program, assets):
-    (program / 'demo/methods').mkdir(parents=True)
-    for asset, name, checksum in DEMO:
-        clip = (assets / asset).read_bytes()
-        if (found := hashlib.sha256(clip).hexdigest()) != checksum:
-            raise SystemExit(f'{asset} is another file: {found}')
-        (program / 'demo' / name).write_bytes(clip)
+    name, checksum = DEMO
+    clip = (assets / name).read_bytes()
+    if (found := hashlib.sha256(clip).hexdigest()) != checksum:
+        raise SystemExit(f'{name} is another file: {found}')
+    (program / 'demo').mkdir()
+    (program / 'demo' / name).write_bytes(clip)
     (program / 'demo/LICENSE.txt').write_text(player.DEMO, encoding='utf-8', newline='\r\n')
 
 
@@ -89,7 +85,7 @@ def build(parts, assets, work):
         shutil.copy(assets / DEFAULT_MODEL, whole / 'tools/models')
         add_demo(whole, assets)
         if system == 'windows-x64':
-            player.add(whole, parts / 'mpv-windows-x64', native / 'library/bin/rife.dll', version)
+            player.add(whole, parts / 'mpv-windows-x64', native / 'kit/rife-kit.dll', version)
             (whole / 'user').mkdir()  # app/lib/src/desktop/folders.dart: all that is written stays in there
             whole = whole.rename(whole.with_name(f'{whole.name}-portable'))
 

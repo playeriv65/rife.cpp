@@ -236,9 +236,7 @@ def test_the_right_half_shows_something_else(play, film, pixels, turned, smaller
     graph = f'split[a][b];[a]crop={new},showinfo@new[a];[b]crop={plain},showinfo@plain,nullsink;[a]null'
     options = {'max-width': 160, 'max-height': 90} if smaller == 2 else {}
     before = f'format:rotate={turned},' if turned else ''
-    mpv = play(
-        source, before=before, after=f',lavfi=graph=%{len(graph)}%{graph}', display=60, compare=other, **options
-    )
+    mpv = play(source, before=before, after=f',lavfi=graph=%{len(graph)}%{graph}', display=60, compare=other, **options)
     assert mpv.until(lambda: mpv['eof-reached'])
     assert mpv.said['compare'] == other
     shown = {'new': {}, 'plain': {}}
@@ -273,9 +271,7 @@ def test_the_right_half_shows_something_else(play, film, pixels, turned, smaller
     if other == 'film':
         assert not wrong
     else:  # a moment before a frame of the film the farther one is that before it
-        farther = [
-            time for time, frame, way in beats if way < 0.45 and shown['plain'][time] == sums(frame + 1, plain)
-        ]
+        farther = [time for time, frame, way in beats if way < 0.45 and shown['plain'][time] == sums(frame + 1, plain)]
         assert set(wrong) <= {*farther, *(time for time, _, way in beats if way > 0.98)} and len(farther) > 80
     ahead = [time for time, frame, way in beats if way > 0.55 and shown['new'][time] == sums(frame + 1, new)]
     assert len(ahead) > 80

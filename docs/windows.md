@@ -16,8 +16,8 @@ Without questions: `setup.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=<folder> /TASKS
 |---|---|
 | `RIFE-Kit.exe`, `data`, DLLs | the panel (Flutter) |
 | `tools` | `rife`, ffmpeg, the model that comes along |
-| `player` | our mpv (`players/mpv`) with its settings, and `rife.dll`, which it loads |
-| `demo` | the film behind "Play the demo" with its license; in `methods` its right half as DIS and MEMC make it, computed before |
+| `player` | our mpv (`players/mpv`) with its settings, and `rife-kit.dll`, which it loads: `rife.dll` with the two methods of the comparison (`RIFE_OPPONENTS`) |
+| `demo` | the film behind "Play the demo" with its license |
 | `licenses` | what is in the package, with versions and licenses |
 
 There is no batch file: the panel sets the folders for the programs that it starts, and starts them without a console window. `app/window_test/test_package.py`
@@ -40,7 +40,7 @@ Read in Microsoft's documentation on 2026-12-22:
 | EV certificate | $400 a year and more | organisations | the same as OV since 2024 |
 | Microsoft Store, as MSIX | free | everybody | none |
 
-Planned is SignPath Foundation. It signs `RIFE-Kit.exe`, `rife.exe`, `rifecpp.dll`, `rife.dll` and the installer, which are built from our source; the uninstaller that Inno Setup puts into the
+Planned is SignPath Foundation. It signs `RIFE-Kit.exe`, `rife.exe`, `rifecpp.dll`, `rife.dll`, `rife-kit.dll` and the installer, which are built from our source; the uninstaller that Inno Setup puts into the
 folder and the parts of others stay as they are. Steps: `docs/release.md`, policy: `docs/code_signing.md`.
 
 ## Programs of others in the packages
@@ -60,4 +60,4 @@ computer. The Visual C++ runtime is the only part that is not open source. SignP
 that lacks it.
 
 mpv and the libraries in it are under the LGPL or freer: whoever passes `mpv.exe` on has to offer the sources and the way to build it. Both are in `mpv-sources.tar.xz`, which every release has to have beside the
-packages (`tools/package.py` puts it there). rife.cpp stays under its own license: mpv is a separate program that is started and spoken to over a pipe, and it loads `rife.dll`, which anybody may exchange.
+packages (`tools/package.py` puts it there). rife.cpp stays under its own license: mpv is a separate program that is started and spoken to over a pipe, and it loads `rife-kit.dll`, which anybody may exchange.
