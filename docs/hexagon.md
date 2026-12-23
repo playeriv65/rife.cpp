@@ -25,10 +25,11 @@ per new frame and output instead of 6.5 (1080p, network 720 lines, block 4).
 | v79 | 8 Elite (SM8750), 8 MB | llama.cpp [2], with a log of a phone [3]; MNN [4] | off, wants a test |
 | v75 | 8 Gen 3 (SM8650), 8 MB | llama.cpp [2], MNN [4] | off, wants a test |
 | v73 | 8 Gen 2 (SM8550), 8 MB | llama.cpp [2], MNN [4]: "8 Gen 2 or higher" | off, wants a test |
-| v73 | 8s Gen 3 (SM8635), 7+ Gen 3 (SM7675), 4 MB | the same; MNN warns that some mid-range chips lack it [4] | off, wants a test; room for 360 and 480 lines |
+| v73 | 7+ Gen 3 (SM7675), 4 MB | none: products return zeros, and nothing reports it (measured on a Xiaomi Pad 7) | no: the first product is checked |
+| v73 | 8s Gen 3 (SM8635), 4 MB | reported wrong by users of llama.cpp [5], while its developers and those of ONNX Runtime [6] expect it to work | no, for the same reason |
 | v69, v68 | 8 Gen 1 and 8+ Gen 1 (SM8450, SM8475), 888 (SM8350) | neither supports them | no |
 
-The table [1] does not have the 8s Gen 4 (SM8735). Phones with a chip of another maker have no such DSP. The GPU of the older chips has not been tried with the kernels that are left for it either.
+The table [1] does not have the 8s Gen 4 (SM8735). Phones with a chip of another maker have no such DSP.
 
 [1] Generation and memory per chip: [ExecuTorch, qc_schema.py](https://github.com/pytorch/executorch/blob/main/backends/qualcomm/serialization/qc_schema.py). Names of the chips:
 [Wikipedia](https://en.wikipedia.org/wiki/List_of_Qualcomm_Snapdragon_systems_on_chips). Both read on 2026-12-22.
@@ -37,6 +38,24 @@ The table [1] does not have the 8s Gen 4 (SM8735). Phones with a chip of another
 [3] The same, docs/backend/snapdragon/README.md.
 [4] [MNN b94c7d2](https://github.com/alibaba/MNN/tree/b94c7d2/source/backend/hexagon): `README.md` builds v73, v75, v79; `htp-ops-lib/README.md` on fp16; `htp-ops-lib/src/host/session.c` has the
 unsigned process as an option.
+
+[5] [llama.cpp issue 31645](https://github.com/ggml-org/llama.cpp/issues/31645): wrong with the matrix unit, right with `GGML_HEXAGON_NHMX=0`.
+[6] [onnxruntime-qnn issue 1284](https://github.com/onnxruntime/onnxruntime-qnn/issues/1284): "The SocModel doesn't support FP16".
+
+## Not started: 8 bits for the chips without fp16
+
+The matrix unit of the 7+ Gen 3 multiplies 8-bit integers right, byte for byte what an SM8850 returns. Measured on the Xiaomi Pad 7 in a process without root, at voltage level 2 and at the highest one: 6.0 and
+10.4 T multiply-adds per second, DMA from memory 30 to 50 and 61 to 66 GB/s, 4 MB of on-chip memory, 4 HVX threads with together 81 and 144 G multiply-adds of fp16 per second.
+
+What the network would take with the arithmetic int8 (its format: branch `task/int8`), calculated and not tried: 1080p, 24 to 60, per source frame, whole tiles, voltage level 2, and two products for the 16-bit
+filters of the blocks 0 and 1.
+
+| | products | GPU: sampling and output, measured | with 0.5 to 1.5 ms for HVX and DMA | the GPU alone today |
+|---|---:|---:|---:|---:|
+| 480 lines, block 3 | 1.1 ms | 4.3 ms | 6 ms | 30 ms |
+| 720 lines, block 3 | 2.4 ms | about 5 ms | 9 ms | 56 ms |
+
+The blocks 0 and 1 in fp16 on HVX would take 3 ms at 480 lines instead of 0.1.
 
 ## Playback and power
 

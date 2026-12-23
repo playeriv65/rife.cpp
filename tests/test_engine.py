@@ -23,7 +23,7 @@ pytestmark = pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulk
 one_step = pytest.mark.parametrize('engine', [None if GPU else '16'], indirect=True)
 
 
-@pytest.fixture(scope='module', params=[None] if GPU else ['16', '16 fp32', '64', 'plain', 'plain fp32'])
+@pytest.fixture(scope='module', params=[None] if GPU else ['16', '16 fp32', '64', 'plain', 'plain fp32', 'plain cut'])
 def engine(request):
     """The library, for one shape of the matrix step, and with the kernels per pixel of NVIDIA (fp32)"""
     if not GPU:

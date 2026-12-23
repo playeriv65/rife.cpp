@@ -33,21 +33,32 @@ A player has 41.7 ms per source frame of a film, so the GPU need not run at 1200
 Android's performance hints do not change that: a session with a target of 31 ms that prefers efficiency took 3.66 W, without it 3.64 W. What works is a profile that a process may register with the kernel
 driver, without root: `rife_options.gpu_megahertz`. A process can do it once.
 
-The whole phone, on its battery, with a film of 24 frames per second from its decoder, shown at 60 Hz (`bench/screen`); 40 s, two passes in opposite order; screen at 96 nits, a dark film:
+The whole phone, on its battery, with a film of 24 frames per second from its decoder, shown at 60 Hz (`bench/screen`, 2026-12-23); 40 s, two passes in opposite order; screen at 96 nits, a dark film. No
+frame of 1920 was late in any row:
 
-| | GPU at most | ms per source frame, of 41.7: mean, P90, P95, P99, max | late, of 1920 | W |
-|---|---:|---|---:|---:|
-| 1080p as it is | | | | 0.5 |
-| 1080p, second best level (720 lines, block 4) | 1200 MHz | 11.1, 11.4, 11.6, 12.2, 21 | 0 | 2.8 |
-| | 700 MHz | 18.6, 19.1, 19.2, 19.7, 21 | 0 | **2.1** |
-| 1080p, best level (all lines, block 4) | 1200 MHz | 17.1, 17.4, 17.5, 18.2, 33 | 0 | 4.2 |
-| | 700 MHz | 30.8, 31.5, 31.6, 32.3, 59 | 4 | **3.0** |
-| 4K as it is | | | | 0.7 |
-| 4K, best level for playback (1080 lines, block 3), output with 2160 lines | 1200 MHz | 16.8, 17.0, 17.2, 17.8, 32 | 0 | 4.8 |
-| the same, output with the 1272 lines of the screen | 1200 MHz | 12.3, 12.6, 12.7, 13.3, 25 | 0 | 3.0 |
-| | 700 MHz | 20.3, 20.8, 20.9, 21.3, 38 | 0 | **2.3** |
-| 4K, 1080 lines, block 4, output with 1272 lines | 1200 MHz | 19.9, 20.2, 20.4, 20.9, 37 | 0 | 4.8 |
-| | 700 MHz | 32.5, 37.0, 37.1, 37.7, 64 | 4 | 3.4 |
+| quality | GPU at most | ms per source frame, of 41.7: mean, P90, P95, P99, max | W |
+|---|---:|---|---:|
+| 1080p as it is | | | 0.6 |
+| 1080p, `high` (720 lines, block 4) | 1200 MHz | 10.8, 11.2, 11.3, 12.0, 19 | 2.8 |
+| | 700 MHz | 17.9, 18.4, 18.5, 18.9, 21 | **2.1** |
+| 1080p, `best` (all lines, block 4) | 1200 MHz | 16.8, 17.1, 17.3, 17.9, 23 | 4.2 |
+| | 700 MHz | 29.9, 30.6, 30.7, 31.3, 35 | **3.0** |
+| 4K as it is | | | 0.6 |
+| 4K, `high` (1080 lines, block 3), output with the 1272 lines of the screen | 1200 MHz | 11.1, 11.4, 11.6, 12.0, 20 | 3.3 |
+| | 700 MHz | 18.3, 18.6, 18.8, 19.2, 22 | **2.3** |
+| 4K, `best` (1080 lines, block 4), output with 1272 lines | 1200 MHz | 19.1, 19.4, 19.5, 20.0, 23 | 5.0 |
+| | 700 MHz | 32.3, 35.0, 35.1, 35.5, 39 | **3.5** |
+
+In a player (mpvEx with `players/mpv`'s filter, which also draws the picture with the GPU), 12 minutes each at `best`, one behind the other, without a pause to cool:
+
+| | GPU at most | ms per source frame: mean, P90, P95, P99, max | late | W | glass at the end |
+|---|---:|---|---:|---:|---:|
+| 1080p (1920 x 800) | 700 MHz | 25.7, 27.2, 27.8, 30.2, 35 | 0 of 16835 | 2.9 | 32 C |
+| 4K, output with 1272 lines | 700 MHz | 33.5, 37.4, 38.3, 39.9, 52 | 48 of 17078 | 3.9 | 36 C |
+| 1080p (1920 x 800) | 1200 MHz | 14.6, 15.5, 16.0, 18.0, 24 | 0 of 16835 | 4.1 | 39 C |
+
+The film alone takes 0.9 W there. The 4K row is the best level itself, not a lower one that the player had gone down to: at 700 MHz it needs four fifths of the time. Its 48 late frames were not seen, because the filter
+keeps some frames ahead: the screen dropped none.
 
 Below 700 MHz little is left to save (500 MHz: 0 to 0.1 W). What the screen can add: all white it takes the phone to 0.7 W at 96 nits and to 1.6 W at 465 nits.
 

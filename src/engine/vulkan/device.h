@@ -14,13 +14,16 @@ struct Device {
   int busy = 140;
   // Matrix step C[M][N] += A[M][16] B[16][N] on fp16, held by one wave of `lanes`
   int M = 0, N = 0, lanes = 0;
-  bool fp32_sums = false;   // the sums are fp32, else fp16
-  bool bytes = false;       // kernels can read and write buffers of 8-bit integers
-  bool integers = false;    // there is the same step on 8-bit integers with signs, sums in 32 bits (AMD; NVIDIA's has 32 input channels)
-  bool matrix = false;      // the driver has the step; false in tests: it is written out in the kernels (EMULATE)
-  bool plain = false;       // no matrix step: plain.slang and planes.slang
-  int pixel_lanes = 0;      // wave of the kernels that work per pixel; 0: as the driver likes (Intel's decides by the registers a kernel needs)
-  bool fp32 = false;        // the kernels that work per pixel sum up in fp32 (FP32 in common.slang)
+  bool fp32_sums = false;  // the sums are fp32, else fp16
+  bool bytes = false;      // kernels can read and write buffers of 8-bit integers
+  bool integers = false;   // there is the same step on 8-bit integers with signs, sums in 32 bits (AMD; NVIDIA's has 32 input channels)
+  bool matrix = false;     // the driver has the step; false in tests: it is written out in the kernels (EMULATE)
+  bool plain = false;      // no matrix step: plain.slang and planes.slang
+  int pixel_lanes = 0;     // wave of the kernels that work per pixel; 0: as the driver likes (Intel's decides by the registers a kernel needs)
+  bool fp32 = false;       // the kernels that work per pixel sum up in fp32 (FP32 in common.slang)
+  // Bytes of a uniform buffer that a kernel may read. Adreno 732, driver 762.36: a kernel that reads more than 8192 writes nothing at all, and nothing reports
+  // it
+  size_t constants = SIZE_MAX;
   bool cubic = false;       // the sampler has a Catmull-Rom filter, for some formats (Vulkan::filters)
   size_t group_memory = 0;  // bytes per work-group
   size_t chip_memory = 0;   // on-chip memory that buffers and images can be placed in (Adreno)

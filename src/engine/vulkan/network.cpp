@@ -431,7 +431,12 @@ const Network::ConvMap& Network::map(const std::string& n, int hh, int ww, int c
 // One 3x3 layer of planes.slang: on Adreno, whose constant registers hold a part of the filter, launches of parts[i] output channels
 void Network::plane_conv(Program& p, const std::string& kernel, const std::string& role, const std::string& name, const PlaneMap& in, const PlaneMap& out,
                          std::vector<int> parts, int strip) {
-  if (!vk.d.lane_is_row()) parts = {std::accumulate(parts.begin(), parts.end(), 0)}, strip = out.h;
+  if (!vk.d.lane_is_row()) {  // in one launch, or in two if the driver cannot take the filter whole
+    const Layer l = weights.layer(name);
+    const int all = std::accumulate(parts.begin(), parts.end(), 0);
+    parts = {all}, strip = out.h;
+    if (static_cast<size_t>(l.k) * l.taps * all * 2 > vk.d.constants) parts = {16, all - 16};
+  }
   strips(p, out.h, strip, static_cast<int>(parts.size()), [&](int l, int y, int rows) {
     int first = 0;
     for (int i = 0; i < l; ++i) first += parts[i];
