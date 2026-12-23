@@ -13,6 +13,7 @@ Ctrl+Shift+r         vf toggle vapoursynth="~~/vs/MEMC_RIFE_VK.vpy"      #! 滤�
 ```
 TAB                  script-binding rife/switch                #! 滤镜 > 开/关 RIFE 补帧
 Shift+TAB            script-binding rife/status                #! 滤镜 > RIFE 状态文字
+Ctrl+6               script-binding rife/rate                  #! 滤镜 > RIFE 补到 60 / 120 帧
 Ctrl+1               script-message-to rife quality fastest    # 还有 fast、balanced、high、best
 ```
 

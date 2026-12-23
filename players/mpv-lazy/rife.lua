@@ -2,12 +2,13 @@
 --   TAB        script-binding rife/switch
 --   Shift+TAB  script-binding rife/status
 --   1          script-message-to rife quality fastest      (fast, balanced, high, best)
+--   6          script-binding rife/rate                    (60 or 120 frames per second)
 local utils = require 'mp.utils'
 
 local script = '~~/vs/MEMC_RIFE_VK.vpy'
 local status = mp.command_native({'expand-path', '~~/rife-status.json'})
 local names = {fastest = '最快', fast = '较快', balanced = '均衡', high = '高画质', best = '最高画质'}
-local on, quality = true, 'best'
+local on, quality, target = true, 'best', 60
 
 local function apply()
     local filters = {}
@@ -15,7 +16,7 @@ local function apply()
         if f.label ~= 'rife' then filters[#filters + 1] = f end
     end
     if on then
-        local options = utils.format_json({Quality = quality, Status = status})
+        local options = utils.format_json({Quality = quality, Status = status, Fps_Out = target == 60 and 'auto' or target})
         filters[#filters + 1] = {name = 'vapoursynth', label = 'rife', params = {file = script, ['user-data'] = options}}
     end
     mp.set_property_native('vf', filters)
@@ -24,8 +25,9 @@ end
 local function rate(name) return ('%.2f'):format(mp.get_property_number(name, 0)):gsub('%.?0+$', '') end
 
 local function describe()
-    if not on then return '补帧：关    原片 ' .. rate('container-fps') .. ' 帧/秒' end
-    local text = '补帧：开    ' .. rate('container-fps') .. ' → ' .. rate('estimated-vf-fps') .. ' 帧/秒'
+    local screen = '    屏幕 ' .. rate('display-fps') .. ' Hz'
+    if not on then return '补帧：关    原片 ' .. rate('container-fps') .. ' 帧/秒' .. screen end
+    local text = '补帧：开    ' .. rate('container-fps') .. ' → ' .. rate('estimated-vf-fps') .. ' 帧/秒' .. screen
     local file = io.open(status)
     local now = file and utils.parse_json(file:read('*a'))
     if file then file:close() end
@@ -54,6 +56,11 @@ mp.add_key_binding(nil, 'status', function()
     else
         timer:resume()
     end
+end)
+mp.add_key_binding(nil, 'rate', function()
+    target, on = target == 60 and 120 or 60, true
+    apply()
+    mp.osd_message('补帧到 ' .. target .. ' 帧/秒', 2)
 end)
 mp.register_script_message('quality', function(name)
     quality, on = name, true

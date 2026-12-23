@@ -50,6 +50,7 @@ MPV = """# The times of every part that was played: player/data/rife-times.log
 vo=gpu-next
 hwdec=auto-copy
 vd-queue-enable=yes
+video-sync=display-resample
 keep-open=yes
 """
 KEYS = """TAB script-binding rife/switch
@@ -59,6 +60,7 @@ Shift+TAB script-binding rife/status
 3 script-message-to rife quality balanced
 4 script-message-to rife quality high
 5 script-message-to rife quality best
+6 script-binding rife/rate
 """
 
 
