@@ -190,9 +190,23 @@ jobs:
           name: installer
           path: out/*-setup.exe
 
+  # The packages for Linux on a system that has nothing but them, Mesa's Vulkan for the CPU, a compiler and Python
+  linux-clean:
+    needs: packages
+    runs-on: ubuntu-24.04
+    container: rockylinux/rockylinux:9
+    steps:
+      - run: dnf install -yq mesa-vulkan-drivers vulkan-loader gcc pkgconf-pkg-config python3.12 python3.12-pip diffutils findutils tar gzip
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+      - run: tools/try_linux.sh packages
+
   draft:
     if: inputs.draft
-    needs: [packages, installer]
+    needs: [packages, installer, linux-clean]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
