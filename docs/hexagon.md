@@ -51,7 +51,7 @@ passes in opposite order):
 | the GPU alone: 4K, 1080 lines, block 3 | 23.2 ms, 5.51 W | |
 
 Ten minutes of 4K, 1080 lines, block 4, 24 to 60: every 10 s mean 25.7 ms, no late frame; the whole phone took 8.0 W after a minute and 8.3 W after ten, the glass had 45.8 C and was still getting
-warmer. That is too much for a film. 30 s later the phone had lowered the clock of the GPU: 36.4 ms, P95 39.7 ms, 32 of 3600 frames late, but 5.7 W.
+warmer. That is too much for a film; `docs/android.md` says what helps. 30 s later the phone had lowered the clock of the GPU: 36.4 ms, P95 39.7 ms, 32 of 3600 frames late, but 5.7 W.
 
 - The output frame has the same distance to PyTorch as that of the GPU alone (luma 63-72 dB).
 - Catmull-Rom instead of B-spline: 0.2 W less at 1080p, 0.6 to 1.2 W at 4K.
@@ -82,7 +82,8 @@ warmer. That is too much for a film. 30 s later the phone had lowered the clock 
 - What cost the most time until it was found: scalar code between two products counts in full; the load that confirms a finished row stops the thread for 0.2 us, so it is done every 8 rows; HVX
   work listed too early makes all threads sit in front of a row that is not there yet; HVX loops over two maps need four vectors from load to store by hand, else the compiler fills no latency.
 
-Limits: the picture must be 512 to 2048 columns wide with its padding for a full-resolution block, and everything must fit the on-chip memory; else the network is refused at load.
+A picture must be 512 to about 2000 columns wide with its padding, and everything must fit the on-chip memory. `Hexagon::fits` asks the DSP; pictures without room are computed by the GPU alone: of 1080p
+video none, of 4K films in wide format (3840 x 1600) the ones with 1080 lines.
 
 ## Where the instructions are documented
 

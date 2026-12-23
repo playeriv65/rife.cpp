@@ -10,6 +10,9 @@
 #include <thread>
 
 #include "../src/engine/vulkan/network.h"
+#ifdef __ANDROID__
+#include "../src/engine/vulkan/android.h"
+#endif
 #ifdef RIFE_HEXAGON
 #include "../src/engine/vulkan/hexagon/network.h"
 #endif
@@ -29,6 +32,7 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --play <24|30>        for --seconds: such a video at 60 frames per second. What lies between two frames is computed at once when the later one is there
   --corner <0-6>        voltage level of the DSP, where the device has one that the engine uses (src/engine/vulkan/hexagon/hexagon.h)
   --gpu-only            without it
+  --gpu-mhz <n>         Android with an Adreno: not above this clock
   --untested-dsp        also on a generation of the DSP that nobody has tried yet (docs/hexagon.md)
   --statistics          what the driver's compiler says about every kernel
   --code <directory>    also its machine code, one file per kernel
@@ -82,13 +86,13 @@ double cpu_ms() { return static_cast<double>(std::clock()) * 1e3 / CLOCKS_PER_SE
 
 struct Options {
   std::string model, clip, gpu, code, cache = ".";
-  double seconds = 2, sustained = 0, period = 0, levels = 0, play = 0, corner = -1, block = -1;
+  double seconds = 2, sustained = 0, period = 0, levels = 0, play = 0, corner = -1, block = -1, gpu_mhz = 0;
   bool gpu_only = false, untested_dsp = false, kernels = false, tune = false, statistics = false, plain = false;
 
   Options(int argc, char** argv) {
     std::map<std::string, std::string*> texts = {{"--gpu", &gpu}, {"--code", &code}, {"--cache", &cache}};
     std::map<std::string, double*> numbers = {{"--seconds", &seconds}, {"--sustained", &sustained}, {"--period", &period}, {"--levels", &levels},
-                                              {"--play", &play},       {"--corner", &corner},       {"--block", &block}};
+                                              {"--play", &play},       {"--corner", &corner},       {"--block", &block},   {"--gpu-mhz", &gpu_mhz}};
     std::map<std::string, bool*> switches = {{"--kernels", &kernels}, {"--tune", &tune},         {"--statistics", &statistics},
                                              {"--plain", &plain},     {"--gpu-only", &gpu_only}, {"--untested-dsp", &untested_dsp}};
     const std::vector<std::string> words(argv + 1, argv + argc);
@@ -201,8 +205,11 @@ class Bench {
     std::printf("{\"dsp\": \"v%d\", \"on_chip_mb\": %.1f, \"open\": %s, \"used\": %s}\n", u.generation, u.on_chip / 1048576., u.open ? "true" : "false",
                 used ? "true" : "false");
     if (used) {
-      dsp = std::make_unique<Hexagon>(HexagonNetwork::memory(model, picture), corner < 0 ? Hexagon::kEconomical : corner);
+      dsp = std::make_unique<Hexagon>(corner < 0 ? Hexagon::kEconomical : corner);
+      if (!HexagonNetwork::fits(*dsp, model, picture)) throw std::runtime_error("the DSP has no room for this picture: --gpu-only");
+      dsp->allocate(HexagonNetwork::memory(model, picture));
       vk.share(dsp->dma_buf, dsp->size);
+      vk.sharing = true;
       net = std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture);
     }
 #else
@@ -555,6 +562,9 @@ int run(const Options& o) {
   const Model model(o.model);
   Vulkan vk(find_gpu(o.gpu), o.cache, true);
   vk.d.plain |= o.plain;
+#ifdef __ANDROID__
+  if (o.gpu_mhz > 0) limit_clock(static_cast<int>(o.gpu_mhz));
+#endif
   vk.instruments.code = !o.code.empty();
   const Device& d = vk.d;
   std::printf("{\"device\": \"%s\", \"driver\": \"%s\", \"matrix_step\": \"%d x %d x 16%s\", \"lanes\": %d, \"on_chip_mb\": %.1f, \"cubic_sampler\": %s, ",

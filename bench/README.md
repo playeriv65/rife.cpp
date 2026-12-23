@@ -20,6 +20,13 @@ SCREEN=<package/activity of a black screen> setsid nohup sh ./energy.sh cases.tx
 python bench/energy.py energy.log
 ```
 
+On the phone's screen, with its decoder, nothing installed (docs/android.md):
+
+```
+bench/screen/build.sh build-phone out && cp build-phone/librife_dsp_v81.so model.gguf film.mp4 out/ && adb push out/. /data/local/tmp/screen/
+adb shell sh /data/local/tmp/screen/show.sh film.mp4 40 24 --model model.gguf --level 3 --mhz 700
+```
+
 `bench` without arguments lists its options. `phone.sh` and `pc.sh` copy the programs to a phone or a Windows computer, run them there and bring the log back; their settings
 are in `.env.example`.
 

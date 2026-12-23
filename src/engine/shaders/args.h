@@ -107,6 +107,17 @@ struct OutputArgs {
   int h, w, pitch;         // of the planes; words per row
   float gain, codes;       // sample * gain is 1 for the largest code, which is `codes`: 255, 1023, ...
 };
+struct SystemFrameArgs {
+  float2 inv;              // 1 / size of the frame
+  int h, w;
+  float gain;              // of a sample from 0 to 1 for the planes, whose 16 bits hold smaller codes
+  int smaller;             // than the buffer
+};
+struct SystemOutputArgs {
+  int4 at, pitch;          // of the planes: first 32-bit word and words per row
+  float2 shift;            // as in OutputArgs, of the colour planes
+  int h, w;
+};
 struct PlaneArgs {
   int h, w, y0;            // grid of the output; first row of this launch
   int ipitch, opitch, ogroup;  // columns per channel group of both plane maps, first channel group written
