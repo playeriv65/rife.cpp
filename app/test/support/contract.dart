@@ -26,7 +26,20 @@ Map<String, Object> _action(String id, String description, Map<String, Object> p
 
 final actions = [
   _action('device.list', 'Lists the GPUs.', const {}, writes: false),
-  _action('model.list', 'Lists the models.', const {}, writes: false),
+  _action('model.list', 'Lists the models.', const {
+    'which': {
+      'type': 'string',
+      'default': 'installed',
+      'enum': ['installed', 'all'],
+      'description': 'also those to download',
+    },
+  }, writes: false),
+  _action('model.download', 'Downloads a model.', const {
+    'model': {'type': 'string', 'description': 'network'},
+  }),
+  _action('model.remove', 'Deletes a model.', const {
+    'model': {'type': 'string', 'values_from': 'model.list', 'description': 'network'},
+  }),
   _action('device.benchmark', 'Times the qualities of a model.', const {
     'model': {'type': 'string', 'default': '4.25.lite-exits', 'values_from': 'model.list', 'description': 'network'},
     'device': {'type': 'string', 'default': '0', 'values_from': 'device.list', 'description': 'GPU'},
@@ -108,8 +121,30 @@ const lists = {
     {'id': '1', 'name': 'NVIDIA GeForce RTX 4060', 'uuid': 'b', 'driver': 'NVIDIA 590.44'},
   ],
   'model.list': [
-    {'id': '4.25.lite-exits', 'name': '4.25.lite with early exits', 'date': '2026-12-22', 'unfinished': false},
-    {'id': 'nightly', 'name': 'nightly-20261222', 'date': '2026-12-22', 'unfinished': true},
+    {
+      'id': '4.25.lite-exits',
+      'name': '4.25.lite with early exits',
+      'description': 'The usual one.',
+      'descriptions': {'en-US': 'The usual one.', 'zh-CN': '常用的。'},
+      'tags': ['recommended'],
+      'date': '2026-12-22',
+      'unfinished': false,
+      'state': 'built_in',
+      'removable': false,
+      'file': '/m/exits.gguf',
+      'size_mb': 11.2,
+    },
+    {
+      'id': 'nightly',
+      'name': 'nightly-20261222',
+      'description': 'In training.',
+      'date': '2026-12-22',
+      'unfinished': true,
+      'state': 'installed',
+      'removable': true,
+      'file': '/u/nightly.gguf',
+      'size_mb': 11.2,
+    },
   ],
   'codec.list': [
     {'id': 'h264', 'name': 'H.264', 'encoder': 'h264_amf', 'hardware': true},
@@ -132,4 +167,29 @@ List<Map<String, Object>> speeds(int height, {double cpuMs = 0.8}) => [
       'gpu_p95_ms': ms,
       'cpu_mean_ms': cpuMs,
     },
+];
+
+/// What `model.list which=all` adds: one that can be downloaded and one for a later program.
+const offered = [
+  {
+    'id': 'new',
+    'name': 'New',
+    'description': 'Sharper.',
+    'descriptions': {'en-US': 'Sharper.', 'zh-CN': '更清晰。'},
+    'tags': <String>[],
+    'date': '2027-01-01',
+    'unfinished': false,
+    'state': 'available',
+    'size_mb': 12.0,
+  },
+  {
+    'id': 'later',
+    'name': 'Later',
+    'description': 'Larger.',
+    'date': '2027-02-01',
+    'unfinished': false,
+    'state': 'needs_newer_program',
+    'needs_version': '0.2.0',
+    'size_mb': 30.0,
+  },
 ];

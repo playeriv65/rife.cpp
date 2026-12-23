@@ -1,4 +1,4 @@
-// A JSON value that can be written. The program never reads JSON.
+// A JSON value.
 #pragma once
 #include <cstdint>
 #include <string>
@@ -32,6 +32,11 @@ class Json {
   const std::string& string() const { return std::get<std::string>(value_); }
 
   std::string text() const;  // one line
+
+  static Json read(const std::string& text);      // throws, as all of these do when the value is something else
+  const Json& operator[](const char* key) const;  // of an object
+  bool has(const char* key) const;
+  int64_t integer() const { return std::get<int64_t>(value_); }
 
  private:
   std::variant<std::monostate, bool, int64_t, double, std::string, Array, Object> value_;

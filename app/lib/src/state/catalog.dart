@@ -19,12 +19,13 @@ class Catalog extends ChangeNotifier {
     final actions = [for (final action in result['actions'] as List) RifeAction.fromJson(action as Json)];
     final catalog = Catalog({for (final action in actions) action.id: action});
     for (final list in {for (final action in actions) ...action.params.map((p) => p.valuesFrom).nonNulls}) {
-      unawaited(catalog._add(rife, list));
+      unawaited(catalog.reload(rife, list));
     }
     return catalog;
   }
 
-  Future<void> _add(Rife rife, String list) async {
+  /// Asks for a list again, after something was added or removed.
+  Future<void> reload(Rife rife, String list) async {
     try {
       final result = await rife.run(list, const {});
       lists[list] = [for (final item in result['items'] as List) ListItem.fromJson(item as Json)];

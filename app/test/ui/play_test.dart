@@ -48,6 +48,19 @@ PlayerStatus _playing({
 Smoothing _made(Quality quality, {int leftOut = 0}) =>
     Smoothing(quality: quality, meanMs: 4.2, p95Ms: 5, leftOut: leftOut);
 
+/// What the speed test found earlier: the best quality fits at 60 frames per second.
+Json _known() => {
+  'speed': {
+    'a AMD 26.10.1 4.25.lite-exits 2026-12-22 0.1.0': {
+      for (final lines in ['1080', '2160'])
+        lines: {
+          'balanced': {'gpu_mean_ms': 2, 'gpu_p95_ms': 3, 'cpu_mean_ms': 1},
+          'best': {'gpu_mean_ms': 8, 'gpu_p95_ms': 9, 'cpu_mean_ms': 1},
+        },
+    },
+  },
+};
+
 void main() {
   late PinnedFiles files;
   late MemoryPlayer player;
@@ -227,7 +240,7 @@ void main() {
     expect(player.opened.last, (address: _film, start: const Duration(seconds: 90)));
     await report(tester, _playing());
     expect(player.smoothed, hasLength(2));
-    expect(player.limits, [Quality.best, Quality.best]);
+    expect(player.limits.last, Quality.fast);
   });
 
   Future<void> wait(WidgetTester tester) async {
@@ -316,8 +329,10 @@ void main() {
     await tap(tester, find.byIcon(Icons.insights));
     expect(find.text('4.2 ms'), findsOneWidget);
     expect(find.text('20%'), findsOneWidget); // 24 of the 120 frames of two seconds
-    expect(find.text('Now Balanced, to keep up'), findsOneWidget);
     expect(window.shownAt, tester.getRect(find.byType(VideoView)));
+    await tap(tester, find.text('Best quality'));
+    expect(find.text('Now Balanced, to keep up'), findsOneWidget);
+    expect(player.limits.last, Quality.best); // at once, not step by step
     await tap(tester, find.text('Fast'));
     expect(player.limits.last, Quality.fast);
     expect(player.smoothed, hasLength(1)); // the filter goes on
@@ -361,6 +376,7 @@ void main() {
 
   testWidgets('frames that come late to the screen lower the quality, and at the end the rate', (tester) async {
     const screen = Screen(rate: 144);
+    store.values = _known();
     await open(tester, video: _film);
     var second = 0;
     Future<void> play(int seconds, {required double shown, required Quality quality}) async {
@@ -378,7 +394,139 @@ void main() {
     expect(player.smoothed.last!.fps, 48);
   });
 
+  testWidgets('before the speed test playback begins fast, and rises while every frame comes in time', (tester) async {
+    await open(tester, video: _film);
+    var second = 0;
+    Future<void> play(int seconds, {double shown = 60}) async {
+      for (var i = 0; i < seconds; i++) {
+        final quality = player.limits.last!;
+        await report(tester, _playing(second: ++second, smoothing: _made(quality), shown: shown));
+      }
+    }
+
+    await play(1);
+    expect(player.limits.last, Quality.fast);
+    await play(12);
+    expect(player.limits.last, Quality.balanced);
+    await play(12);
+    expect(player.limits.last, Quality.high);
+    await play(5, shown: 40); // that was too much
+    expect(player.limits.last, Quality.balanced);
+    await play(60);
+    expect(player.limits.last, Quality.balanced);
+  });
+
+  group('the models', () {
+    Future<void> show(WidgetTester tester) => tap(tester, find.text('Models'));
+    Finder button(String model, String text) => find.descendant(
+      of: find.ancestor(of: find.text(model), matching: find.byType(Card)),
+      matching: find.text(text),
+    );
+
+    testWidgets('are listed with what can be done, and only their page asks GitHub', (tester) async {
+      await open(tester);
+      expect(rife.asked, 0);
+      await show(tester);
+      expect(rife.asked, 1);
+      expect(find.text('2026-12-22  ·  11 MB  ·  Built in'), findsOneWidget);
+      expect(find.text('2027-01-01  ·  12 MB  ·  Not downloaded'), findsOneWidget);
+      expect(find.text('2027-02-01  ·  30 MB  ·  Needs RIFE Kit 0.2.0'), findsOneWidget);
+      expect(find.text('Sharper.'), findsOneWidget);
+      const exits = '4.25.lite with early exits', nightly = 'nightly-20261222, unfinished';
+      expect(button(exits, 'In use'), findsOneWidget);
+      expect(button(exits, 'Remove'), findsNothing);
+      expect(button(nightly, 'Use'), findsOneWidget);
+      expect(button(nightly, 'Remove'), findsOneWidget);
+      expect(button('New', 'Download'), findsOneWidget);
+      expect(button('Later', 'Download'), findsNothing);
+    });
+
+    testWidgets('without a network those on this computer can be used', (tester) async {
+      rife
+        ..offline = true
+        ..offered = [];
+      await open(tester);
+      await show(tester);
+      expect(find.textContaining('GitHub cannot be reached'), findsOneWidget);
+      expect(find.text('Use'), findsOneWidget);
+    });
+
+    testWidgets('one is downloaded, stopped, and removed', (tester) async {
+      await open(tester);
+      await show(tester);
+      await tap(tester, button('New', 'Download'));
+      expect(rife.runs.last.action, 'model.download');
+      expect(rife.runs.last.arguments, {'model': 'new'});
+      rife.runs.last.onProgress!((fraction: 0.25, remaining: null));
+      await tester.pump();
+      expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 0.25);
+      await tap(tester, button('New', 'Cancel'));
+      expect(rife.runs.last.aborted, isTrue);
+
+      await tap(tester, button('New', 'Download'));
+      rife.runs.last.fail('no_connection');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Check the connection'), findsOneWidget);
+      await tap(tester, button('New', 'Download'));
+      rife.models = [
+        ...rife.models,
+        {...rife.offered.removeAt(0), 'state': 'installed', 'removable': true, 'file': '/u/new.gguf'},
+      ];
+      rife.runs.last.done();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Check the connection'), findsNothing);
+      await tap(tester, button('New', 'Use'));
+      expect(button('New', 'In use'), findsOneWidget);
+      expect(store.values['model'], 'new');
+
+      await tap(tester, button('New', 'Remove'));
+      expect(rife.runs.last.action, 'model.remove');
+      rife.models.removeLast();
+      rife.runs.last.done();
+      await tester.pumpAndSettle();
+      expect(button('4.25.lite with early exits', 'In use'), findsOneWidget);
+    });
+
+    testWidgets('the chosen one goes to the player and is tested', (tester) async {
+      store.values = _known();
+      await open(tester);
+      await wait(tester);
+      expect(rife.speedTests, isEmpty);
+      await show(tester);
+      await tap(tester, find.text('Use'));
+      expect(rife.speedTests.single.arguments['model'], 'nightly');
+      rife.speedTests.last.finishTest();
+      await tester.pumpAndSettle();
+      rife.speedTests.last.finishTest();
+      await tester.pumpAndSettle();
+      expect((store.values['speed']! as Json).keys.last, 'a AMD 26.10.1 nightly 2026-12-22 0.1.0');
+
+      await tap(tester, find.text('Play'));
+      files.next = [_film];
+      await tap(tester, find.text('Open file'));
+      await report(tester, _playing());
+      expect(player.smoothed.single!.model, '/u/nightly.gguf');
+      await show(tester);
+      await tap(tester, find.text('Use')); // while a video is open: the player changes, and nothing is tested beside it
+      expect(player.smoothed.map((made) => made?.model), ['/u/nightly.gguf', null, '/m/exits.gguf']);
+      expect(rife.speedTests, hasLength(2));
+    });
+
+    testWidgets('a test that another choice ends leaves no results', (tester) async {
+      await open(tester);
+      await wait(tester);
+      await show(tester);
+      await tap(tester, find.text('Use'));
+      expect(rife.speedTests.map((test) => (test.arguments['model'], test.aborted)), [
+        ('4.25.lite-exits', true),
+        ('nightly', false),
+      ]);
+      expect(store.values['speed'], isNull);
+    });
+  });
+
   testWidgets('while the window is dragged the GPU draws it first', (tester) async {
+    store.values = _known();
     await open(tester, video: _film);
     await report(tester, _playing());
     window.dragged.add(Drag.size);
@@ -390,17 +538,7 @@ void main() {
   });
 
   testWidgets('a screen that shows 120 evenly may have it', (tester) async {
-    store.values = {
-      'speed': {
-        'a AMD 26.10.1 4.25.lite-exits 2026-12-22 0.1.0': {
-          for (final lines in ['1080', '2160'])
-            lines: {
-              'balanced': {'gpu_mean_ms': 2, 'gpu_p95_ms': 3, 'cpu_mean_ms': 1},
-              'best': {'gpu_mean_ms': 8, 'gpu_p95_ms': 9, 'cpu_mean_ms': 1},
-            },
-        },
-      },
-    };
+    store.values = _known();
     await open(tester, video: _film);
     await tap(tester, find.byIcon(Icons.insights));
     await report(tester, _playing(screen: const Screen(rate: 144)));

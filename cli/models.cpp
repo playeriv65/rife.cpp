@@ -1,0 +1,318 @@
+#include "models.h"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <thread>
+
+#include "../src/core/model.h"
+#include "../src/core/quality.h"
+#include "../src/core/sha256.h"
+#include "download.h"
+#include "media.h"
+#include "rife.h"
+
+namespace fs = std::filesystem;
+
+extern const char* const kCatalog;  // models/models.json as it was when this program was built
+
+namespace {
+
+// On the main branch: programs that are installed see the models that came later
+const char* const kAddress = "https://raw.githubusercontent.com/playeriv65/rife.cpp/main/models/models.json";
+constexpr int kSchema = 1;  // of the catalog. More fields do not change it
+
+fs::path own_models() { return fs::u8path(own_folder()) / "models"; }
+
+// Of the user, where an update of the program leaves it alone
+fs::path user_models() {
+  std::error_code none;
+  // RIFE Kit as a portable folder: this program is in `tools`, and everything that is written goes into `user` (app/lib/src/desktop/folders.dart)
+  if (const fs::path portable = fs::u8path(own_folder()).parent_path() / "user"; fs::is_directory(portable, none)) return portable / "models";
+#ifdef _WIN32
+  const wchar_t* const local = _wgetenv(L"LOCALAPPDATA");
+  if (!local) throw Error("output_unwritable", "LOCALAPPDATA is not set");
+  return fs::path(local) / "RIFE Kit" / "models";
+#else
+  const char *const data = std::getenv("XDG_DATA_HOME"), *const home = std::getenv("HOME");
+  if (!data && !home) throw Error("output_unwritable", "neither XDG_DATA_HOME nor HOME is set");
+  return (data ? fs::path(data) : fs::path(home) / ".local/share") / "rife-kit" / "models";
+#endif
+}
+
+struct Installed {
+  std::string file;
+  Model model;
+  bool of_user;
+  bool removable;  // the user has one, also if that of the program is used
+};
+
+// By their names; of two with the same name the later one, and that of the program if they are the same
+std::map<std::string, Installed> installed(Json::Array& unreadable) {
+  std::map<std::string, Installed> all;
+  for (const bool of_user : {false, true}) {
+    std::error_code none;
+    for (const fs::directory_entry& e : fs::directory_iterator(of_user ? user_models() : own_models(), none)) {
+      const std::string name = e.path().filename().u8string();
+      if (name.rfind("rife-", 0) != 0 || e.path().extension() != ".gguf") continue;
+      try {
+        Installed found{e.path().u8string(), Model(e.path().u8string()), of_user, of_user};
+        const std::string id = name.substr(5, name.size() - 10);
+        const auto other = all.find(id);
+        if (other == all.end())
+          all.emplace(id, std::move(found));
+        else if (other->second.model.date < found.model.date)
+          other->second = std::move(found);
+        else
+          other->second.removable = true;
+      } catch (const std::exception& wrong) {
+        unreadable.emplace_back(wrong.what());
+      }
+    }
+  }
+  return all;
+}
+
+struct Offered {
+  std::string id, name, date, license, sha256, needs;  // the oldest version of the program that can run it
+  Json description;                                    // by language: en-US, zh-CN
+  Json::Array tags;
+  std::vector<std::string> addresses;  // of the same file, tried in turn
+  int64_t bytes;
+  bool runs;  // with this version of the program
+  bool tagged(const char* tag) const {
+    return std::any_of(tags.begin(), tags.end(), [&](const Json& t) { return t.string() == tag; });
+  }
+};
+
+std::array<int, 3> version(const std::string& text) {
+  std::array<int, 3> v{};
+  if (std::sscanf(text.c_str(), "%d.%d.%d", &v[0], &v[1], &v[2]) < 1) throw std::runtime_error(text + " is no version");
+  return v;
+}
+
+// Fields as in the catalog of Vibe (https://github.com/thewh1teagle/vibe), and the date, by which an update is known
+std::vector<Offered> read_catalog(const std::string& text) {
+  const Json catalog = Json::read(text);
+  if (catalog["schema"].integer() != kSchema) throw std::runtime_error("it was made for another version of this program");
+  std::vector<Offered> all;
+  for (const Json& m : catalog["models"].array()) {
+    Offered o{m["id"].string(),
+              m["name"].string(),
+              m["date"].string(),
+              m["license"].string(),
+              m["sha256"].string(),
+              m["minAppVersion"].string(),
+              m["description"],
+              m["tags"].array(),
+              {m["url"].string()},
+              m["size"].integer(),
+              false};
+    o.description["en-US"].string();
+    if (m.has("mirrors"))
+      for (const Json& mirror : m["mirrors"].array()) o.addresses.push_back(mirror.string());
+    // It becomes a part of the name of a file
+    if (o.id.empty() || o.id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != std::string::npos)
+      throw std::runtime_error("the id " + o.id + " has letters that it may not have");
+    o.runs = version(o.needs) <= version(rife_version());
+    all.push_back(std::move(o));
+  }
+  return all;
+}
+
+struct Catalog {
+  std::vector<Offered> models;
+  std::string not_refreshed;  // why it is the copy in this program
+};
+
+Catalog catalog() {
+  const char* const other = std::getenv("RIFE_CATALOG");
+  try {
+    std::string text;
+    download(other ? other : kAddress, [&](const char* data, size_t n) {
+      text.append(data, n);
+      if (text.size() > 1 << 20) throw std::runtime_error("it is too long");
+    });
+    return {read_catalog(text), ""};
+  } catch (const std::exception& e) {
+    if (cancelled()) throw Error("cancelled", "cancelled");
+    return {read_catalog(kCatalog), std::string("the catalog on GitHub: ") + e.what()};
+  }
+}
+
+double megabytes(int64_t bytes) { return static_cast<double>(bytes) / 1e6; }
+
+Json item(const std::string& id, const std::string& name, const std::string& description, const std::string& license, const std::string& date,
+          bool unfinished) {
+  return Json().add("id", id).add("name", name).add("description", description).add("license", license).add("date", date).add("unfinished", unfinished);
+}
+
+Json item(const std::string& id, const Installed& m, const Offered* later) {
+  const auto levels = static_cast<int>(m.model.levels_for(1920, 1080, false).size());
+  Json::Array qualities;
+  for (int l = std::max(0, levels - 1 - kBest); levels > 1 && l < levels; ++l) qualities.emplace_back(quality_of(l, levels));
+  Json j = item(id, m.model.name, m.model.description, m.model.license, m.model.date, m.model.unfinished);
+  std::error_code none;
+  j.add("quality", qualities)
+      .add("state", later && later->runs ? "update"
+                    : m.of_user          ? "installed"
+                                         : "built_in")
+      .add("removable", m.removable)
+      .add("file", m.file)
+      .add("size_mb", megabytes(static_cast<int64_t>(fs::file_size(fs::u8path(m.file), none))));
+  if (later) j.add("available_date", later->date);
+  if (later && !later->runs) j.add("needs_version", later->needs);
+  return j;
+}
+
+Json item(const Offered& o) {
+  Json j = item(o.id, o.name, o.description["en-US"].string(), o.license, o.date, o.tagged("unfinished"));
+  j.add("state", o.runs ? "available" : "needs_newer_program").add("size_mb", megabytes(o.bytes));
+  if (!o.runs) j.add("needs_version", o.needs);
+  return j;
+}
+
+fs::path file_of_user(const std::string& id) { return fs::u8path(model_file(user_models().u8string(), id)); }
+
+// A file under another name until it is complete, else it goes
+class Part {
+ public:
+  explicit Part(const fs::path& output) : output_(output), path_(output) {
+    // What a crash left behind
+    std::error_code none;
+    for (const fs::directory_entry& e : fs::directory_iterator(output.parent_path(), none))
+      if (e.path().extension() == ".part" && fs::file_time_type::clock::now() - e.last_write_time(none) > std::chrono::hours(24)) fs::remove(e.path(), none);
+    // Two programs may load the same model at the same time
+    path_ += "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".part";
+    file_.open(path_, std::ios::binary);
+    if (!file_) throw Error("output_unwritable", "cannot write " + path_.u8string());
+  }
+  ~Part() {
+    file_.close();
+    std::error_code none;
+    fs::remove(path_, none);  // after `finish` there is none
+  }
+  Part(const Part&) = delete;
+  Part& operator=(const Part&) = delete;
+
+  void write(const char* data, size_t n) {
+    if (!file_.write(data, static_cast<std::streamsize>(n))) full();
+  }
+  void finish() {
+    file_.close();
+    if (!file_) full();
+    std::error_code wrong;
+    for (int i = 0; i < 5; ++i) {  // on Windows a scanner may hold a new file for a moment
+      if (i) std::this_thread::sleep_for(std::chrono::milliseconds(200));
+      fs::rename(path_, output_, wrong);
+      if (!wrong) return;
+    }
+    throw Error("output_unwritable", "cannot write " + output_.u8string() + ": " + wrong.message());
+  }
+
+ private:
+  [[noreturn]] void full() const { throw Error("disk_full", "writing " + output_.u8string() + " failed"); }
+  fs::path output_, path_;
+  std::ofstream file_;
+};
+
+void fetch(const Offered& o, const std::string& address, const fs::path& output, const Run& run) {
+  Part part(output);
+  Sha256 sum;
+  int64_t got = 0;
+  const auto damaged = [&] { return Error("download_damaged", address + " is not the file that the catalog describes"); };
+  const auto begin = std::chrono::steady_clock::now();
+  download(address, [&](const char* data, size_t n) {
+    got += static_cast<int64_t>(n);
+    if (got > o.bytes) throw damaged();
+    sum.add(data, n);
+    part.write(data, n);
+    const double done = static_cast<double>(got) / static_cast<double>(o.bytes);
+    run.progress(done, std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count() * (1 - done) / done);
+  });
+  if (got != o.bytes || sum.text() != o.sha256) throw damaged();
+  if (cancelled()) throw Error("cancelled", "cancelled");
+  part.finish();
+}
+
+}  // namespace
+
+std::string file_of_model(const std::string& model) {
+  const std::string own = model_file(own_models().u8string(), model);
+  if (own == model) return own;
+  const std::string of_user = file_of_user(model).u8string();
+  std::error_code none;
+  if (!fs::exists(fs::u8path(of_user), none)) return own;
+  return fs::exists(fs::u8path(own), none) && Model(own).date >= Model(of_user).date ? own : of_user;
+}
+
+Json list_models(const Arguments& a, const Run&) {
+  Json::Array unreadable, items;
+  const std::map<std::string, Installed> here = installed(unreadable);
+  const bool everything = a.text("which") == "all";
+  const Catalog there = everything ? catalog() : Catalog();
+  const auto known = [&](const std::string& id) {
+    const auto o = std::find_if(there.models.begin(), there.models.end(), [&](const Offered& x) { return x.id == id; });
+    return o == there.models.end() ? nullptr : &*o;
+  };
+  // What the catalog says about a model, whether it is here or not
+  const auto add = [&](Json j, const Offered* o) { items.push_back(o ? j.add("descriptions", o->description).add("tags", o->tags) : j); };
+  for (const bool unfinished : {false, true}) {
+    for (const auto& [id, m] : here) {
+      if (m.model.unfinished != unfinished) continue;
+      const Offered* const o = known(id);
+      add(item(id, m, o && o->date > m.model.date ? o : nullptr), o);
+    }
+  }
+  for (const Offered& o : there.models)
+    if (!here.count(o.id)) add(item(o), &o);
+  Json result = Json().add("items", items).add("unreadable", unreadable);
+  if (!there.not_refreshed.empty()) result.add("not_refreshed", there.not_refreshed);
+  return result;
+}
+
+Json download_model(const Arguments& a, const Run& run) {
+  const std::string& id = a.text("model");
+  const std::vector<Offered> all = catalog().models;
+  const auto o = std::find_if(all.begin(), all.end(), [&](const Offered& x) { return x.id == id; });
+  if (o == all.end()) throw Error("model_missing", "there is no model " + id + " to download; `rife model.list which=all` lists them", kNotRun);
+  if (!o->runs) throw Error("program_too_old", id + " needs version " + o->needs + " of this program, which is " + rife_version());
+
+  const fs::path output = file_of_user(id);
+  const Json result = Json().add("output", output.u8string()).add("date", o->date).add("size_mb", megabytes(o->bytes));
+  if (run.dry_run) return result;
+  std::error_code wrong;
+  if (fs::exists(output, wrong) && !run.replace) throw Error("output_exists", output.u8string() + " exists; use --yes to replace it");
+  fs::create_directories(output.parent_path(), wrong);
+  if (wrong) throw Error("output_unwritable", "cannot make the folder " + output.parent_path().u8string() + ": " + wrong.message());
+  if (const fs::space_info space = fs::space(output.parent_path(), wrong); !wrong && space.available < static_cast<uint64_t>(o->bytes))
+    throw Error("disk_full", "there is no room for " + output.u8string());
+
+  for (size_t i = 0;; ++i) {
+    try {
+      fetch(*o, o->addresses[i], output, run);
+      return result;
+    } catch (const Error&) {  // the next mirror has the same file
+      if (cancelled() || i + 1 == o->addresses.size()) throw;
+    }
+  }
+}
+
+Json remove_model(const Arguments& a, const Run& run) {
+  const std::string& id = a.text("model");
+  Json::Array unreadable;
+  const std::map<std::string, Installed> here = installed(unreadable);
+  const auto m = here.find(id);
+  if (m == here.end()) throw Error("model_missing", "there is no model " + id, kNotRun);
+  if (!m->second.removable) throw Error("model_built_in", id + " belongs to the program");
+  const fs::path file = file_of_user(id);
+  std::error_code wrong;
+  if (!run.dry_run) fs::remove(file, wrong);
+  if (wrong) throw Error("output_unwritable", "cannot remove " + file.u8string() + ": " + wrong.message());
+  return Json().add("output", file.u8string());
+}

@@ -4,13 +4,13 @@
 #include <future>
 #include <regex>
 
-#include "../src/core/model.h"
 #include "../src/core/parts.h"
 #include "../src/core/quality.h"
 #include "action.h"
 #include "benchmark.h"
 #include "interpolate.h"
 #include "media.h"
+#include "models.h"
 #include "pictures.h"
 #include "rife.h"
 
@@ -19,38 +19,6 @@ namespace fs = std::filesystem;
 namespace {
 
 // ------------------------------------------------------------------------------------------------------------ lists
-
-Json list_models(const Arguments&, const Run&) {
-  std::vector<std::pair<std::string, Model>> found;
-  Json::Array unreadable;
-  std::error_code none;
-  for (const fs::directory_entry& e : fs::directory_iterator(fs::u8path(own_folder()) / "models", none)) {
-    const std::string file = e.path().filename().u8string();
-    if (file.rfind("rife-", 0) != 0 || e.path().extension() != ".gguf") continue;
-    try {
-      found.emplace_back(file.substr(5, file.size() - 10), Model(e.path().u8string()));
-    } catch (const std::exception& wrong) {
-      unreadable.emplace_back(wrong.what());
-    }
-  }
-  std::sort(found.begin(), found.end(),
-            [](const auto& a, const auto& b) { return std::pair(a.second.unfinished, a.first) < std::pair(b.second.unfinished, b.first); });
-  Json::Array items;
-  for (const auto& [name, m] : found) {
-    const auto levels = static_cast<int>(m.levels_for(1920, 1080, false).size());
-    Json::Array qualities;
-    for (int l = std::max(0, levels - 1 - kBest); levels > 1 && l < levels; ++l) qualities.emplace_back(quality_of(l, levels));
-    items.push_back(Json()
-                        .add("id", name)
-                        .add("name", m.name)
-                        .add("description", m.description)
-                        .add("license", m.license)
-                        .add("date", m.date)
-                        .add("unfinished", m.unfinished)
-                        .add("quality", qualities));
-  }
-  return Json().add("items", items).add("unreadable", unreadable);
-}
 
 Json list_devices(const Arguments&, const Run&) {
   const int n = rife_gpu_count();
@@ -133,8 +101,6 @@ int gpu_of(const Arguments& a) {
   return std::stoi(device);
 }
 
-std::string model_of(const Arguments& a) { return model_file((fs::u8path(own_folder()) / "models").u8string(), a.text("model")); }
-
 Computing computing_of(const Arguments& a) {
   int off = 0;
   try {
@@ -143,7 +109,8 @@ Computing computing_of(const Arguments& a) {
     throw Error("bad_argument", e.what(), kNotRun);
   }
   const auto given = [&](const char* name) { return a.has(name) ? a.text(name) : std::string(); };
-  return {model_of(a), gpu_of(a), a.has("quality") ? a.text("quality") : kQualities[kBest], off, given("output_filter"), given("arithmetic")};
+  return {file_of_model(a.text("model")), gpu_of(a),          a.has("quality") ? a.text("quality") : kQualities[kBest], off,
+          given("output_filter"),         given("arithmetic")};
 }
 
 Json benchmark_device(const Arguments& a, const Run& run) {
@@ -539,7 +506,21 @@ const std::vector<Action>& actions() {
         kFilter,
         kArithmetic},
        benchmark_device},
-      {"model.list", "Networks that are installed.", false, {}, list_models},
+      {"model.list",
+       "Networks on this computer, and if asked for those that can be downloaded.",
+       false,
+       {{"which", Parameter::kString, "all: also those that can be downloaded, for which it asks GitHub", "installed", false, {"installed", "all"}, {}, ""}},
+       list_models},
+      {"model.download",
+       "Downloads a network, or a later version of one, from GitHub into a folder of the user.",
+       true,
+       {{"model", Parameter::kString, "id of an item of model.list which=all", {}, true, {}, {}, ""}},
+       download_model},
+      {"model.remove",
+       "Deletes a network that was downloaded.",
+       true,
+       {{"model", Parameter::kString, "network to delete", {}, true, {}, {}, "model.list"}},
+       remove_model},
       {"codec.list", "Codecs that this computer can encode.", false, {}, list_codecs},
   };
   return all;

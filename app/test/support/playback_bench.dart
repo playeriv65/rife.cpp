@@ -2,6 +2,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:rife_panel/src/model/player_status.dart';
 import 'package:rife_panel/src/model/smoothing.dart';
 import 'package:rife_panel/src/ports/player.dart';
+import 'package:rife_panel/src/state/models.dart';
 import 'package:rife_panel/src/state/playback.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/state/speed_test.dart';
@@ -24,7 +25,8 @@ class PlaybackBench {
     late Preferences preferences;
     Preferences.load(MemoryStore()).then((p) => preferences = p);
     time.flushMicrotasks();
-    playback = Playback(player, window, preferences, SpeedTest(rife, preferences));
+    final models = Models(rife, preferences, () {});
+    playback = Playback(player, window, preferences, SpeedTest(rife, preferences, models), models);
     time.flushMicrotasks();
   }
 

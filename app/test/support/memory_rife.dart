@@ -19,6 +19,7 @@ class PendingRun {
   PendingRun(this.action, this.arguments, this.replace, this.onProgress);
 
   void finish(String output) => _result.complete({'ok': true, 'output': output, 'duration_s': 6, 'size_mb': 12.5});
+  void done() => _result.complete({'ok': true});
   void finishTest({double cpuMs = 0.8}) =>
       _result.complete({'ok': true, 'items': contract.speeds(arguments['height']! as int, cpuMs: cpuMs)});
   void fail(String code) => _result.completeError(RifeException(code, 'message of $code'));
@@ -38,6 +39,12 @@ class MemoryRife implements Rife {
   /// Actions that fail.
   final Set<String> failing = {};
 
+  /// What `model.list` answers, how often it asked GitHub, and whether that could not be reached.
+  List<Json> models = [...contract.lists['model.list']!];
+  List<Json> offered = [...contract.offered];
+  int asked = 0;
+  bool offline = false;
+
   Json probe = {'width': 320, 'height': 180, 'fps': 24.0, 'duration_s': 3.0};
   Json cutPlan = {'encoded_s': 0, 'key_frame_s': 0};
 
@@ -52,6 +59,13 @@ class MemoryRife implements Rife {
   }) async {
     if (action == 'actions') return _json({'version': '0.1.0', 'actions': contract.actions});
     if (failing.contains(action)) throw RifeException('no_device', action);
+    if (action == 'model.list') {
+      if (arguments['which'] == 'all') asked++;
+      return _json({
+        'items': [...models, if (arguments['which'] == 'all') ...offered],
+        if (offline) 'not_refreshed': 'x',
+      });
+    }
     if (contract.lists[action] case final items?) return _json({'items': items});
     if (action == 'video.probe') return probe;
     if (dryRun) return cutPlan;

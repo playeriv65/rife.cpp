@@ -1,18 +1,21 @@
 """Puts the packages of a release together, in steps, so that our files can be signed between them:
 
+  python tools/package.py model <folder>                  downloads the model that the packages bring, as models/models.json says
   python tools/package.py build <parts> <assets> <work>   the folder of every package
   python tools/package.py take <work> <unsigned>          copies of our own files for Windows, those that may be signed
   python tools/package.py put <signed> <work>             puts them back, signed
   python tools/package.py pack <parts> <work> <output>    the archives
 
 <parts> has what the jobs of .github/workflows/release.yml made: the packed panel, native-<system>/native.tar with `program`, `plugin` and `library`, and
-mpv-windows-x64 with what players/mpv/build_windows.sh makes. <assets> has the model and the demo of RIFE Kit, from the release with the models. Prints a table of the packages with their sizes. The Python packages (*.whl) go there as they are."""
+mpv-windows-x64 with what players/mpv/build_windows.sh makes. <assets> has the model and the demo of RIFE Kit. Prints a table of the packages with their sizes. The Python packages (*.whl) go there as they are."""
 
 import hashlib
+import json
 import re
 import shutil
 import sys
 import tarfile
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -28,6 +31,16 @@ DEMO = [
     ('tears-of-steel-dis.mp4', 'methods/dis.mp4', '1d58244984454aadf631ca20e20d8c7c573133d15c55d4b8dede37258f15640d'),
     ('tears-of-steel-memc.mp4', 'methods/memc.mp4', '2b3eb032191977476be629bb27813eb6af09db5c9ee4766134a1e826e0e5832f'),
 ]
+
+
+def model(folder):
+    catalog = json.loads((ROOT / 'models/models.json').read_text(encoding='utf-8'))
+    (entry,) = (m for m in catalog['models'] if f'rife-{m["id"]}.gguf' == DEFAULT_MODEL)
+    with urllib.request.urlopen(entry['url']) as r:
+        data = r.read()
+    if (found := hashlib.sha256(data).hexdigest()) != entry['sha256']:
+        raise SystemExit(f'{entry["url"]} is another file: {found}')
+    (folder / DEFAULT_MODEL).write_bytes(data)
 
 
 def pack(folder, out):
@@ -137,4 +150,4 @@ def pack_all(parts, work, out):
 
 if __name__ == '__main__':
     step, *folders = sys.argv[1:]
-    {'build': build, 'take': take, 'put': put, 'pack': pack_all}[step](*map(Path, folders))
+    {'model': model, 'build': build, 'take': take, 'put': put, 'pack': pack_all}[step](*map(Path, folders))

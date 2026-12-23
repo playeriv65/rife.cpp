@@ -85,7 +85,6 @@ class MpvPlayer implements Player {
     _frames = _own
         ? RifeFilter(
             library: p.join(_folders.program, 'player', Platform.isWindows ? 'rife.dll' : 'librife.so'),
-            model: p.join(_folders.program, 'tools', 'models', 'rife-4.25.lite-exits.gguf'),
             cache: _folders.cache,
           )
         : VapourSynthFilter(p.join(_folders.cache, name));
@@ -234,11 +233,11 @@ class MpvPlayer implements Player {
   ]);
 
   @override
-  Future<void> smooth(Screen screen, {int? fps}) async {
+  Future<void> smooth(Screen screen, {required String model, int? fps}) async {
     final connection = _connection;
     if (connection == null) return;
     _half = null; // the filters are set anew
-    if (await _frames.start(connection, screen, fps: fps)) return;
+    if (await _frames.start(connection, screen, model: model, fps: fps)) return;
     if (_connection == null) return;
     _reports.addError(PlayerException('not_smooth', 'This mpv is built without the filter ${_frames.logs}.'));
   }

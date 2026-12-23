@@ -93,7 +93,7 @@ void main() {
     bench.window.dragged.add(Drag.move);
     List.filled(20, 'late').forEach(bench.happens);
     bench.window.dragged.add(Drag.none);
-    expect(bench.player.limits.toSet(), {Quality.best});
+    expect(bench.player.limits.toSet(), {Quality.fast});
   });
 
   group('the speed test', () {

@@ -5,16 +5,18 @@ correction of the flow and the B-spline output, on 13 sets of videos. A level is
 
 | frames | levels, fastest first (lines of the network's picture, last block) | only for files |
 |---|---|---|
-| up to 1080 lines | 360 B3, 480 B3, 720 B3, 720 B4, all B4 | |
+| up to 1080 lines | 360 B3, 480 B3, 720 B3, 720 B4 | all B4 |
 | up to 1440 lines | 480 B3, 720 B3, 1080 B3, 1080 B4 | all B4 |
 | more | 480 B3, 720 B3, 1080 B3 | all B4 |
 
+- 1080p in playback ends at 720 lines, block 4, since the weights of 2026-12-23. With these the whole picture takes 14.4 instead of 7.4 ms on a Radeon 780M, and over 4237 pairs LPIPS has the same mean, 0.0399. It is the
+  better one in the slow films of UVG (-6.4%), the worse one in DAVIS (+3.3%), and within 1.6% in seven other sets.
 - 4K in playback ends at 1080 lines, block 3: the whole network on the whole picture looks the same within the error of the measurement and moves five times the memory.
 - The level is chosen by time only (`src/core/choice.h`): the mean of the new frames between two source frames, nine in ten of the last 3 seconds. A better one is tried after 10 seconds, because a GPU with
   little to do lowers its clock and makes every level look slow. Choosing by the motion in the picture gained nothing.
 - Times of a benchmark are those of full load. At the pace of a film a GPU lowers its clock: what takes a Radeon 780M 11.4 ms in a benchmark (4K, 720 lines, block 3, 24 to 60 fps) keeps it busy for 24 to
   28 of every 41.7 ms. So the choice uses only times that were measured while the film plays.
-- The parameter `quality` of the program counts from the best level down: `best`, `high`, `balanced`, `fast`, `fastest`.
+- The parameter `quality` of the program counts from the best level down: `best`, `high`, `balanced`, `fast`, `fastest`. In playback it leaves out those that are only for files.
 
 ## What each part of the engine is worth
 
@@ -53,7 +55,7 @@ The ResConvs of blocks 2 to 4 gain most (-18 to -41%), then the inputs of the bl
 
 ## What the engine delivers
 
-The model file through rife.cpp (NVIDIA, 16x16x16 matrix step) on the pairs of the study. LPIPS (AlexNet), lower is better, over the pairs of a set; the last column compares the mean with that of
+Weights of 2026-12-22. The model file through rife.cpp (NVIDIA, 16x16x16 matrix step) on the pairs of the study. LPIPS (AlexNet), lower is better, over the pairs of a set; the last column compares the mean with that of
 PyTorch in fp32 on the same pairs. Frames were RGB with 8 bits.
 
 | level | mean | P90 | P95 | P99 | maximum | PSNR, mean | against PyTorch |

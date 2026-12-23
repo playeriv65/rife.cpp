@@ -751,6 +751,96 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'DIS and MEMC were computed before, for the demo only'**
   String get computedBefore;
+
+  /// No description provided for @models.
+  ///
+  /// In en, this message translates to:
+  /// **'Models'**
+  String get models;
+
+  /// No description provided for @modelsOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub cannot be reached: this is the list that came with the program.'**
+  String get modelsOffline;
+
+  /// No description provided for @builtIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Built in'**
+  String get builtIn;
+
+  /// No description provided for @installed.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded'**
+  String get installed;
+
+  /// No description provided for @notDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Not downloaded'**
+  String get notDownloaded;
+
+  /// No description provided for @updateOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Update of {date}'**
+  String updateOf(String date);
+
+  /// No description provided for @needsVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs RIFE Kit {version}'**
+  String needsVersion(String version);
+
+  /// No description provided for @use.
+  ///
+  /// In en, this message translates to:
+  /// **'Use'**
+  String get use;
+
+  /// No description provided for @inUse.
+  ///
+  /// In en, this message translates to:
+  /// **'In use'**
+  String get inUse;
+
+  /// No description provided for @download.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get download;
+
+  /// No description provided for @update.
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get update;
+
+  /// No description provided for @errorNoConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'The download failed. Check the connection and the proxy.'**
+  String get errorNoConnection;
+
+  /// No description provided for @errorDownloadDamaged.
+  ///
+  /// In en, this message translates to:
+  /// **'The file arrived damaged and was deleted. Try again.'**
+  String get errorDownloadDamaged;
+
+  /// No description provided for @errorProgramTooOld.
+  ///
+  /// In en, this message translates to:
+  /// **'This model needs a newer RIFE Kit.'**
+  String get errorProgramTooOld;
+
+  /// No description provided for @errorCurlMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads need the program curl.'**
+  String get errorCurlMissing;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

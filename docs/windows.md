@@ -5,7 +5,7 @@ Two packages with the same files, made by `.github/workflows/release.yml`:
 | | portable (`-portable.zip`) | installer (`-setup.exe`, `app/windows/installer/rife_kit.iss`) |
 |---|---|---|
 | start | `RIFE-Kit.exe`, the only program in the folder | start menu; desktop, if wanted (off at first) |
-| settings and caches | in the folder `user` beside the program | `%APPDATA%\RIFE Kit`, `%LOCALAPPDATA%\RIFE Kit` |
+| settings, caches and downloaded models | in the folder `user` beside the program | `%APPDATA%\RIFE Kit`, `%LOCALAPPDATA%\RIFE Kit` |
 | registry | nothing | the entry for uninstalling; if wanted (off at first) "Open with" for videos, and `rife` on the PATH |
 | rights | none | none: for the present user, in any folder |
 | remove | delete the folder | uninstall; it asks about the settings and keeps them if in doubt |
@@ -15,7 +15,7 @@ Without questions: `setup.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=<folder> /TASKS
 | folder | |
 |---|---|
 | `RIFE-Kit.exe`, `data`, DLLs | the panel (Flutter) |
-| `tools` | `rife`, ffmpeg, models |
+| `tools` | `rife`, ffmpeg, the model that comes along |
 | `player` | our mpv (`players/mpv`) with its settings, and `rife.dll`, which it loads |
 | `demo` | the film behind "Play the demo" with its license; in `methods` its right half as DIS and MEMC make it, computed before |
 | `licenses` | what is in the package, with versions and licenses |

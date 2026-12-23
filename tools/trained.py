@@ -22,9 +22,10 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / 'tests'))
 from convert import checked, layers, write
 from reference import ALL_PARTS, Reference
 
-# (most lines of the frame, lines of the network's picture, last block, only for files), measured on 2026-12-22 (docs/levels.md)
+# (most lines of the frame, lines of the network's picture, last block, only for files), measured on 2026-12-22 and 23 (docs/levels.md)
 LEVELS = [
-    *((1080, *level, 0) for level in ((360, 3), (480, 3), (720, 3), (720, 4), (0, 4))),
+    *((1080, *level, 0) for level in ((360, 3), (480, 3), (720, 3), (720, 4))),
+    (1080, 0, 4, 1),
     *((1440, *level, 0) for level in ((480, 3), (720, 3), (1080, 3), (1080, 4))),
     (1440, 0, 4, 1),
     *((0, *level, 0) for level in ((480, 3), (720, 3), (1080, 3))),
@@ -97,10 +98,10 @@ def main():
         weights = sorted(
             a.source.glob(f'ema-archive/**/epoch_{a.epoch:04d}_*.pkl' if a.epoch else 'ema-archive/**/epoch_*.pkl')
         )[-1]
-        epoch, step = (int(n) for n in weights.stem.split('_')[1::2])
+        epoch = int(weights.stem.split('_')[1])
         recipe = json.loads((a.source / 'run_config.json').read_text())['recipe']
         name = f'nightly-{a.date.replace("-", "")}'
-        note = f'Unfinished network of rife.cpp, still in training; it changes without notice. Run {a.source.name}, epoch {epoch}, step {step}. {a.note}'
+        note = f'Unfinished network of rife.cpp, still in training; it changes without notice. Epoch {epoch}. {a.note}'
     else:
         weights, recipe, name, note = a.source, str(Path(a.recipe).resolve()), a.name, a.note
     state = {

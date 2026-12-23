@@ -126,5 +126,22 @@
   "madeWith": "New frames by rife.cpp, playback by mpv.",
   "aboutDemo": "The demo is an excerpt of Tears of Steel, cropped, smaller and without sound.",
   "memc": "MEMC (built from published papers)",
-  "computedBefore": "DIS and MEMC were computed before, for the demo only"
+  "computedBefore": "DIS and MEMC were computed before, for the demo only",
+  "models": "Models",
+  "modelsOffline": "GitHub cannot be reached: this is the list that came with the program.",
+  "builtIn": "Built in",
+  "installed": "Downloaded",
+  "notDownloaded": "Not downloaded",
+  "updateOf": "Update of {date}",
+  "@updateOf": {"placeholders": {"date": {"type": "String"}}},
+  "needsVersion": "Needs RIFE Kit {version}",
+  "@needsVersion": {"placeholders": {"version": {"type": "String"}}},
+  "use": "Use",
+  "inUse": "In use",
+  "download": "Download",
+  "update": "Update",
+  "errorNoConnection": "The download failed. Check the connection and the proxy.",
+  "errorDownloadDamaged": "The file arrived damaged and was deleted. Try again.",
+  "errorProgramTooOld": "This model needs a newer RIFE Kit.",
+  "errorCurlMissing": "Downloads need the program curl."
 }

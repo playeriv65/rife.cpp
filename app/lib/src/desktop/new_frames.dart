@@ -21,7 +21,7 @@ abstract interface class NewFrames {
   static const label = 'rife';
 
   /// Puts it into mpv, or changes the one that is there; false if this mpv has no such filter. For the rest see `Player.smooth`.
-  Future<bool> start(MpvCommands mpv, Screen screen, {int? fps});
+  Future<bool> start(MpvCommands mpv, Screen screen, {required String model, int? fps});
   Future<void> stop(MpvCommands mpv);
 
   /// See `Player.limit`.
@@ -46,9 +46,8 @@ abstract interface class NewFrames {
 /// The filter `rife` of our own mpv (players/mpv).
 class RifeFilter implements NewFrames {
   final String library;
-  final String model;
   final String cache;
-  RifeFilter({required this.library, required this.model, required this.cache});
+  RifeFilter({required this.library, required this.cache});
 
   /// Of the time between two frames on the screen, for the new ones. That is much, but the panel lowers the quality when too
   /// little is left for decoding and drawing (model/quality_limit.dart). On a Radeon 780M a 4K film in high quality needs it and
@@ -56,7 +55,7 @@ class RifeFilter implements NewFrames {
   static const _share = 0.95;
 
   /// What the filter has; null while there is none.
-  (Screen, int?)? _made;
+  (Screen, String, int?)? _made;
   Map<String, String> _told = {};
 
   /// What it should have.
@@ -75,10 +74,13 @@ class RifeFilter implements NewFrames {
   String get logs => 'rife';
 
   @override
-  Future<bool> start(MpvCommands mpv, Screen screen, {int? fps}) async {
-    if (_made case (final before, final beforeFps)?
-        when before.width == screen.width && before.height == screen.height && beforeFps == fps) {
-      _made = (screen, fps);
+  Future<bool> start(MpvCommands mpv, Screen screen, {required String model, int? fps}) async {
+    if (_made case (final before, final beforeModel, final beforeFps)?
+        when before.width == screen.width &&
+            before.height == screen.height &&
+            beforeModel == model &&
+            beforeFps == fps) {
+      _made = (screen, model, fps);
       _wanted['display'] = '${screen.rate}';
       await _tell(mpv);
       return true;
@@ -107,7 +109,7 @@ class RifeFilter implements NewFrames {
     ]);
     _leftOut.clear();
     if (!taken) return false;
-    _made = (screen, fps);
+    _made = (screen, model, fps);
     _told = {
       'enabled': 'yes',
       'gap': '0.0',
@@ -201,7 +203,7 @@ class VapourSynthFilter implements NewFrames {
   String get logs => 'vapoursynth';
 
   @override
-  Future<bool> start(MpvCommands mpv, Screen screen, {int? fps}) => mpv.command([
+  Future<bool> start(MpvCommands mpv, Screen screen, {required String model, int? fps}) => mpv.command([
     'set_property',
     'vf',
     [
@@ -215,6 +217,7 @@ class VapourSynthFilter implements NewFrames {
           'user-data': jsonEncode({
             'Status': _status.path,
             'Limit': _limit.path,
+            'Model': model,
             'Fps_Out': fps ?? 'auto',
             'Display': screen.rate,
             'Screen_W': screen.width,

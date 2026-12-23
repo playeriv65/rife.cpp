@@ -34,8 +34,9 @@ Exit status: 0 done; 1 the action failed; 2 not run (wrong arguments, a program,
 | code | status | |
 |---|---|---|
 | `bad_argument` | 2 | unknown action, unknown or missing parameter, value outside its range |
+| `curl_missing` | 2 | downloads need the program `curl` |
 | `ffmpeg_missing` | 2 | neither `ffmpeg` nor `ffprobe` may be missing |
-| `model_missing` | 2 | no model file, or not one this version reads |
+| `model_missing` | 2 | no model file, or not one this version reads; `model.download`: the catalog has no such model |
 | `no_device` | 2 | no GPU with Vulkan, or not the one asked for |
 | `no_encoder` | 2 | nothing on this computer encodes the codec |
 | `input_missing` | 1 | |
@@ -47,6 +48,10 @@ Exit status: 0 done; 1 the action failed; 2 not run (wrong arguments, a program,
 | `device_failed` | 1 | out of memory, or the driver stopped |
 | `wrong_picture` | 1 | `device.benchmark`: this GPU with this driver computes wrong pictures |
 | `ffmpeg_failed` | 1 | the message has ffmpeg's own reason |
+| `no_connection` | 1 | the server cannot be reached, refused, or stopped sending; the message has curl's own reason |
+| `download_damaged` | 1 | what arrived is not the file of the catalog; it is deleted |
+| `program_too_old` | 1 | the model needs a newer version of this program |
+| `model_built_in` | 1 | the model came with the program and cannot be removed |
 | `cancelled` | 1 | |
 | `internal` | 1 | |
 
@@ -86,7 +91,7 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 | action | further fields of an item |
 |---|---|
 | `device.list` | GPUs with Vulkan, the best one first; `uuid` stays the same when the order changes; `kernels`: `matrix 16x16x16` (or `64x64x16`) where the driver has matrix units that the kernels are written for, else `plain`, 1.4 to 2 times slower |
-| `model.list` | `date` (`2026-12-20`), `unfinished`, `description`, `license`, `quality`: the values of the parameter `quality` for this model, empty if it has one speed. Beside `items`: `unreadable`, messages about files that this version does not read |
+| `model.list` | `date` (`2026-12-20`), `unfinished`, `description`, `license`, `quality`: the values of the parameter `quality` for this model, empty if it has one speed; more [below](#models). Beside `items`: `unreadable`, messages about files that this version does not read |
 | `codec.list` | codecs this computer can encode, tried with a short encode: `encoder`, `hardware` |
 
 `device.benchmark` plays film with 24 frames per second at `fps` (60) in the size `width` x `height` (1920 x 1080) for `seconds` (5) at every speed of `model` on `device`, frame after frame at its
@@ -106,6 +111,28 @@ then even the fastest speed takes long.
 
 Before that it computes one picture whose right values are in the model file. `check_db` says how close this GPU comes, 60 and more are usual; under 50 the action fails with `wrong_picture`. A model
 file without these values is not checked, and `check_db` is left out.
+
+### Models
+
+`model.list` asks nobody and lists the models on this computer. With `which=all` it also has those of the catalog, [models/models.json](../models/models.json), which it reads from GitHub. Where that fails it takes the
+copy in the program and says why in `not_refreshed`. Nothing else goes on the network but `model.download`.
+
+| field of an item | |
+|---|---|
+| `state` | `built_in`: beside the program; `installed`: downloaded; `update`: on this computer, and there is a later one; `available`; `needs_newer_program`: can be downloaded by a later version of this program only |
+| `file`, `quality` | of models on this computer |
+| `removable` | the user downloaded it |
+| `size_mb`, `tags` | tags as in the catalog: `recommended`, `unfinished` |
+| `descriptions` | by language, `en-US` and `zh-CN` |
+| `available_date` | of the later one |
+| `needs_version` | of this program, for what it cannot run |
+
+`model.download model` takes an `id` and returns `output`, `date` and `size_mb`. The file is compared with size and SHA-256 of the catalog before it gets its name; mirrors are tried in turn. A later version of a model has the same
+id and a later date; the later one of two is used, so an update of the model that came with the program lies beside it. With `--yes` an older download is replaced.
+`model.remove model` deletes a download and returns its path as `output`; it needs no `--yes`.
+
+Downloads go to `user/models` in the portable folder of RIFE Kit, else to `%LOCALAPPDATA%\RIFE Kit\models` or `$XDG_DATA_HOME/rife-kit/models` (`~/.local/share`). `RIFE_CATALOG` is another address for the catalog. They use the
+program `curl`, on Windows that of the system with the proxy of the system settings (not a script for it); elsewhere `https_proxy` counts.
 
 `video.probe input` returns `width`, `height` (as shown: rotated, square pixels), `fps`, `duration_s`, `frames`, `codec`, `bits`, `size_mb`, `sound`.
 
@@ -178,4 +205,4 @@ It is another way to write the actions `video.interpolate`, `images.interpolate`
 
 ## Programs and files
 
-`rife` looks for `ffmpeg` in `RIFE_FFMPEG` (path of the program; `ffprobe` is expected beside it), then beside itself, then in the folders of `PATH`; for models in the folder `models` beside itself. The panel looks for `rife` in `RIFE_PROGRAM`, then in the folder `tools` beside itself.
+`rife` looks for `ffmpeg` in `RIFE_FFMPEG` (path of the program; `ffprobe` is expected beside it), then beside itself, then in the folders of `PATH`; for models in the folder `models` beside itself and in that of the user ([above](#models)). The panel looks for `rife` in `RIFE_PROGRAM`, then in the folder `tools` beside itself.

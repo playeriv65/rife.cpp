@@ -35,13 +35,13 @@ void main() {
     late RifeFilter filter;
     setUp(() {
       mpv = _Mpv();
-      filter = RifeFilter(library: '/p/rife.dll', model: '/m/a.gguf', cache: '/c');
+      filter = RifeFilter(library: '/p/rife.dll', cache: '/c');
     });
 
     test('gets what it needs when it starts, and nothing twice', () async {
       await filter.limit(mpv, Quality.high);
       expect(mpv.commands, isEmpty); // there is no filter yet
-      expect(await filter.start(mpv, screen), isTrue);
+      expect(await filter.start(mpv, screen, model: '/m/a.gguf'), isTrue);
       expect(mpv.commands.single, [
         'set_property',
         'vf',
@@ -65,7 +65,7 @@ void main() {
     });
 
     test('changes while it runs', () async {
-      await filter.start(mpv, screen);
+      await filter.start(mpv, screen, model: '/m/a.gguf');
       Future<List<Object?>> told(Future<void> Function() change) async {
         mpv.commands.clear();
         await change();
@@ -96,17 +96,20 @@ void main() {
         ['speed', '1.5'],
       ]);
       // Another screen of the same size needs no new network
-      expect(await told(() => filter.start(mpv, const Screen(width: 2560, height: 1440, rate: 60))), [
-        ['display', '60.0'],
-      ]);
-      await told(() => filter.start(mpv, const Screen(width: 1920, height: 1080, rate: 60)));
+      expect(
+        await told(() => filter.start(mpv, const Screen(width: 2560, height: 1440, rate: 60), model: '/m/a.gguf')),
+        [
+          ['display', '60.0'],
+        ],
+      );
+      await told(() => filter.start(mpv, const Screen(width: 1920, height: 1080, rate: 60), model: '/m/a.gguf'));
       expect(mpv.commands.first.take(2), ['set_property', 'vf']);
     });
 
     test('keeps the speed when it is made again', () async {
       await filter.speed(mpv, 2);
       expect(mpv.commands, isEmpty);
-      await filter.start(mpv, screen);
+      await filter.start(mpv, screen, model: '/m/a.gguf');
       expect(mpv.commands.last, ['vf-command', 'rife', 'speed', '2.0']);
     });
 

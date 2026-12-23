@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "models": [
+    {
+      "id": "4.25.lite-exits",
+      "name": "4.25.lite, fine-tuned",
+      "date": "2026-12-23",
+      "tags": [
+        "recommended"
+      ],
+      "license": "MIT",
+      "url": "https://github.com/playeriv65/rife.cpp/releases/download/models-20261223/rife-4.25.lite-exits.gguf",
+      "size": 11197952,
+      "sha256": "272865839c49405985e58851e9ffaf49024c0d9509e14db5138dbd6403c9befb",
+      "minAppVersion": "0.1.0",
+      "description": {
+        "en-US": "RIFE 4.25.lite by hzwer, fine-tuned by us for 10 epochs so that it is faster and can stop early. Experimental.",
+        "zh-CN": "hzwer 的 RIFE 4.25.lite，由我们微调 10 轮，更快，也能提前结束。实验性质。"
+      },
+      "publisher": {
+        "name": "rife.cpp, after hzwer",
+        "url": "https://github.com/hzwer/Practical-RIFE"
+      }
+    },
+    {
+      "id": "nightly",
+      "name": "nightly-20261222",
+      "date": "2026-12-22",
+      "tags": [
+        "unfinished"
+      ],
+      "license": "Apache-2.0",
+      "url": "https://github.com/playeriv65/rife.cpp/releases/download/models-20261223/rife-nightly.gguf",
+      "size": 11237408,
+      "sha256": "9b5bd2a54f4b8d275618b2742edecac9c795cc01f6eee2d4a1d18c1a0c988086",
+      "minAppVersion": "0.1.0",
+      "description": {
+        "en-US": "Our own network, trained from scratch and still in training. Weak at large motion in 4K.",
+        "zh-CN": "我们从零训练的网络，还没练完。4K 大幅运动偏弱。"
+      },
+      "publisher": {
+        "name": "rife.cpp",
+        "url": "https://github.com/playeriv65/rife.cpp"
+      }
+    }
+  ]
+}

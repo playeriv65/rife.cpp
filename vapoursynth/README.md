@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | `clip` | YUV 4:2:0, 4:2:2, 4:4:4 or RGB, 8 to 16 bit integers. The output has the same format. Colours follow the frame properties |
-| `model` | name of a file `models/rife-<name>.gguf` beside the plugin, or the path of a file |
+| `model` | name of a file `models/rife-<name>.gguf` beside the plugin, or the path of a file, as `rife model.download` returns it |
 | `factor_num`, `factor_den` | output frames per source frame; 5 and 2 make 60 fps of 24. Source frames of different duration are divided each by itself |
 | `fps_num`, `fps_den` | output frame rate instead of a factor |
 | `keep_source` | 1: with `fps_num` every source frame is shown once, by the output frame nearest to its time, and new frames divide the gaps evenly. 24 to 60 fps then alternates between 3 and 2 output frames per source frame: fewer new frames, slightly uneven steps. 0: all steps have the same length, and most source frames are replaced |

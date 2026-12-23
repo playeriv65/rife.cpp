@@ -21,7 +21,7 @@ on:
 permissions:
   contents: read
 env:
-  MODELS: models-20261222 # release of this repository with the model files and the demo
+  DEMO: models-20261223 # release of this repository with the demo
   GH_TOKEN: ${{ github.token }}
   # Signing by SignPath Foundation, docs/release.md. Until the secret exists the two steps are left out and everything goes on unsigned; also in
   # runs that are not for a release, as a person has to confirm every request
@@ -53,7 +53,7 @@ jobs:
           if-no-files-found: error
       - name: Python package
         run: |
-          gh release download "$MODELS" --pattern 'rife-4.25.lite-exits.gguf' --dir models
+          uv run python tools/package.py model models
           uv build --wheel python -o wheels -C cmake.define.CMAKE_TOOLCHAIN_FILE="$PWD/cmake/zig.cmake" -C cmake.define.RIFE_TARGET=x86_64-linux-gnu.$RIFE_GLIBC
           uvx wheel tags --remove --platform-tag manylinux_${RIFE_GLIBC/./_}_x86_64 wheels/*.whl
           for v in 3.10 3.14; do uv run --isolated --no-project --python $v --with wheels/*.whl python -c 'import rife; print(rife.loaded().version())'; done
@@ -84,7 +84,7 @@ jobs:
           if-no-files-found: error
       - name: Python package
         run: |
-          gh release download "$MODELS" --pattern 'rife-4.25.lite-exits.gguf' --dir models
+          uv run python tools/package.py model models
           uv build --wheel python -o wheels
       - uses: actions/upload-artifact@v7
         with:
@@ -103,7 +103,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: parts
-      - run: gh release download "$MODELS" --pattern 'rife-4.25.lite-exits.gguf' --pattern 'tears-of-steel*.mp4' --dir models
+      - run: python3 tools/package.py model models && gh release download "$DEMO" --pattern 'tears-of-steel*.mp4' --dir models
       - run: python3 tools/package.py build parts models work
       - run: python3 tools/package.py take work unsigned
       - run: |

@@ -372,4 +372,53 @@ class L10nEn extends L10n {
 
   @override
   String get computedBefore => 'DIS and MEMC were computed before, for the demo only';
+
+  @override
+  String get models => 'Models';
+
+  @override
+  String get modelsOffline => 'GitHub cannot be reached: this is the list that came with the program.';
+
+  @override
+  String get builtIn => 'Built in';
+
+  @override
+  String get installed => 'Downloaded';
+
+  @override
+  String get notDownloaded => 'Not downloaded';
+
+  @override
+  String updateOf(String date) {
+    return 'Update of $date';
+  }
+
+  @override
+  String needsVersion(String version) {
+    return 'Needs RIFE Kit $version';
+  }
+
+  @override
+  String get use => 'Use';
+
+  @override
+  String get inUse => 'In use';
+
+  @override
+  String get download => 'Download';
+
+  @override
+  String get update => 'Update';
+
+  @override
+  String get errorNoConnection => 'The download failed. Check the connection and the proxy.';
+
+  @override
+  String get errorDownloadDamaged => 'The file arrived damaged and was deleted. Try again.';
+
+  @override
+  String get errorProgramTooOld => 'This model needs a newer RIFE Kit.';
+
+  @override
+  String get errorCurlMissing => 'Downloads need the program curl.';
 }

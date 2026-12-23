@@ -6,7 +6,7 @@ import '../model/smoothing.dart';
 /// Why a player ended or did not play: a stable code and what the program said.
 class PlayerException implements Exception {
   /// `program_missing`, `no_window` (see [AppWindow.createPicture]), `ended` (the program stopped by itself), `unplayable`,
-  /// `not_smooth` (the video plays, but nothing makes new frames), or `not_ready` (they did not begin in time).
+  /// `not_smooth` (the video plays, but nothing makes new frames), `no_model` (the same, for want of a network), or `not_ready` (they did not begin in time).
   final String code;
   final String message;
   const PlayerException(this.code, this.message);
@@ -27,8 +27,8 @@ abstract interface class Player {
   Future<void> open(String address, {Duration start = Duration.zero, bool loop = false});
 
   /// Puts new frames between those of the video, so that every one is shown equally long on [screen] and nothing is made
-  /// larger than it. [fps] is how many are shown in a second, by default the number near 60 that suits the screen.
-  Future<void> smooth(Screen screen, {int? fps});
+  /// larger than it. [model] is the file of the network. [fps] is how many are shown in a second, by default the number near 60 that suits the screen.
+  Future<void> smooth(Screen screen, {required String model, int? fps});
 
   /// Shows the video as it is.
   Future<void> unsmooth();

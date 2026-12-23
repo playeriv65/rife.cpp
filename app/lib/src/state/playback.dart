@@ -8,6 +8,7 @@ import '../model/quality_limit.dart';
 import '../model/smoothing.dart';
 import '../ports/player.dart';
 import '../ports/app_window.dart';
+import 'models.dart';
 import 'preferences.dart';
 import 'speed_test.dart';
 
@@ -18,6 +19,7 @@ class Playback extends ChangeNotifier {
   final AppWindow window;
   final Preferences _preferences;
   final SpeedTest speedTest;
+  final Models models;
 
   /// A short film that comes with the program; null where it is missing.
   final String? demo;
@@ -42,15 +44,19 @@ class Playback extends ChangeNotifier {
   late final Timer _idle;
 
   /// What the player was last told: how to make new frames, and how good.
-  (Screen, int?)? _told;
+  (Screen, String, int?)? _told;
+
+  /// The network of the new frames, with its date: an update has the same file.
+  String? _network;
   (Quality?, double)? _toldLimit;
   RightHalf? _toldRight;
 
   Drag _drag = Drag.none;
   late final StreamSubscription<Drag> _drags;
 
-  Playback(this.player, this.window, this._preferences, this.speedTest, {this.demo}) {
+  Playback(this.player, this.window, this._preferences, this.speedTest, this.models, {this.demo}) {
     speedTest.addListener(_changed);
+    models.addListener(_changed);
     _drags = window.drags.listen((drag) {
       _drag = drag;
       _changed();
@@ -100,6 +106,7 @@ class Playback extends ChangeNotifier {
   Quality? get chosen => Quality.of(_preferences['quality']);
   set chosen(Quality? quality) {
     _preferences['quality'] = quality?.name;
+    if (_limit.climbing) _limit = _newLimit();
     _changed();
   }
 
@@ -115,9 +122,12 @@ class Playback extends ChangeNotifier {
   Speeds? get speeds => speedTest.speeds(_pixels);
   Quality? get recommended => speedTest.recommended(_pixels, fps: fps);
 
-  /// The quality that is wanted. Before the speed test that is the best one. The one in use can be faster: the plugin takes
-  /// it back by its own times, and [QualityLimit] by the frames that reach the screen.
-  Quality get quality => chosen ?? recommended ?? Quality.best;
+  /// The quality that is wanted. Before the speed test that is a fast one, and then better ones as long as all frames reach the
+  /// screen. The one in use can be faster: the plugin takes it back by its own times, and [QualityLimit] by the frames that reach
+  /// the screen.
+  Quality get quality => chosen ?? recommended ?? _limit.best;
+
+  QualityLimit _newLimit() => chosen == null && recommended == null ? QualityLimit.climbing() : QualityLimit();
 
   Motion get motion {
     if (_asked == null || _error != null) return Motion.nothing;
@@ -171,9 +181,10 @@ class Playback extends ChangeNotifier {
       (status) {
         if (status.fullScreen != _status.fullScreen) window.setFullScreen(status.fullScreen);
         if (status.title != _status.title) window.setTitle(status.title.isEmpty ? _name : '${status.title} – $_name');
-        if (status.address != _status.address) {
+        final another = status.address != _status.address;
+        final resized = status.width > 0 && (status.width != _status.width || status.height != _status.height);
+        if (another) {
           _notSmooth = null;
-          _limit = QualityLimit();
           times.clear();
         }
         if (status.address != demo && (_right?.prepared ?? false)) _right = RightHalf.film;
@@ -185,6 +196,7 @@ class Playback extends ChangeNotifier {
           null when _silent <= _longestSilence => status.withSmoothing(before),
           _ => status,
         };
+        if (another || resized) _limit = _newLimit(); // the size decides what is recommended
         if (second) _second();
         _changed();
       },
@@ -221,6 +233,8 @@ class Playback extends ChangeNotifier {
   }
 
   void _changed() {
+    _followModel();
+    if (models.loaded && models.current == null && smooth) _notSmooth = const PlayerException('no_model', '');
     if (_started != null && _error == null) _tell();
     final waits = switch (motion) {
       Motion.opening => true,
@@ -234,6 +248,21 @@ class Playback extends ChangeNotifier {
       _patience = null;
     }
     notifyListeners();
+  }
+
+  /// Another network begins anew.
+  void _followModel() {
+    final model = models.current;
+    final network = model == null ? null : '${model.id} ${model.date}';
+    if (network == _network) return;
+    final first = _network == null;
+    _network = network;
+    if (first) return;
+    // The player takes a filter with the same settings for the one that it has
+    if (_told != null) player.unsmooth();
+    _told = _notSmooth = null;
+    _limit = _newLimit();
+    if (_asked == null && !_idle.isActive) speedTest.run();
   }
 
   void _giveUp() {
@@ -260,14 +289,15 @@ class Playback extends ChangeNotifier {
       player.limit(limit.$1, gap: limit.$2);
     }
     if (_right != _toldRight) player.compare(_toldRight = _right);
+    final model = models.current?.file;
     // The size of the video decides about the quality, so it is known first
-    final wants = smooth && speedTest.wrong == null && _notSmooth == null && _status.width > 0;
+    final wants = model != null && smooth && speedTest.wrong == null && _notSmooth == null && _status.width > 0;
     final rate = _limit.exhausted && _status.suits(48) ? 48 : fps;
     // The other methods made 60 of the demo
-    final wanted = wants ? (_status.screen, _playsDemo ? 60 : (rate == 60 ? null : rate)) : null;
+    final wanted = wants ? (_status.screen, model, _playsDemo ? 60 : (rate == 60 ? null : rate)) : null;
     if (wanted == _told) return;
     _told = wanted;
-    wanted == null ? player.unsmooth() : player.smooth(wanted.$1, fps: wanted.$2);
+    wanted == null ? player.unsmooth() : player.smooth(wanted.$1, model: wanted.$2, fps: wanted.$3);
   }
 
   /// The speed test and a video would slow each other down.
@@ -282,6 +312,7 @@ class Playback extends ChangeNotifier {
     _patience?.cancel();
     _drags.cancel();
     speedTest.removeListener(_changed);
+    models.removeListener(_changed);
     super.dispose();
   }
 }
