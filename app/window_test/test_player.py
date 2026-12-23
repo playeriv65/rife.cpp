@@ -4,105 +4,25 @@
 
 RIFE_MPV and RIFE_PROGRAM name the programs as for the panel, RIFE_FFMPEG the one that makes the videos. mpv is asked for its state over its own connection."""
 
-import json
-import os
-import socket
-import subprocess
-import sys
 import time
 
 import desktop
 import psutil
 import pytest
 from desktop import eventually
+from panel import Panel, make_clip
 from pynput import keyboard, mouse
 
 SECONDS = 20
-WINDOWS = sys.platform == 'win32'
 hand, keys = mouse.Controller(), keyboard.Controller()
-
-
-def make_clip(file, size='1280x720', seconds=SECONDS):
-    """A video on which a counter shows the number of the frame"""
-    subprocess.run(
-        [os.environ.get('RIFE_FFMPEG', 'ffmpeg'), '-v', 'error', '-f', 'lavfi', '-i', f'testsrc2=size={size}:rate=24:duration={seconds}',
-         '-f', 'lavfi', '-i', f'sine=duration={seconds}', '-c:v', 'libx264', '-g', '48', file],
-        check=True,
-    )  # fmt: skip
-    return file
 
 
 @pytest.fixture(scope='session')
 def clips(tmp_path_factory):
     folder = tmp_path_factory.mktemp('clips')
     for name in ('a.mkv', 'b.mkv'):
-        make_clip(folder / name)
+        make_clip(folder / name, seconds=SECONDS)
     return folder
-
-
-class Panel:
-    def __init__(self, program, video):
-        self.process = psutil.Popen([program, str(video)])
-        self.player = eventually(self._player)
-        assert self.player, 'the panel did not start mpv'
-        address = next(a.split('=', 1)[1] for a in self.player.cmdline() if a.startswith('--input-ipc-server='))
-        self.connect(address)
-
-    def _player(self):
-        for p in self.process.children(recursive=True):
-            try:
-                if any(a.startswith('--input-ipc-server=') for a in p.cmdline()) and 'mpv' in p.name():
-                    return p
-            except psutil.NoSuchProcess:
-                pass
-        return None
-
-    def connect(self, address):
-        def attempt():
-            try:
-                if WINDOWS:
-                    self.write = self.read = open(address, 'r+b', buffering=0)  # noqa: SIM115
-                else:
-                    s = socket.socket(socket.AF_UNIX)
-                    s.connect(address)
-                    self.write, self.read = s.makefile('wb', buffering=0), s.makefile('rb')
-                return True
-            except OSError:
-                return False
-
-        assert eventually(attempt)
-        self.command('disable_event', 'all')
-
-    def command(self, *command):
-        self.write.write(json.dumps({'command': command}).encode() + b'\n')
-        while True:
-            answer = json.loads(self.read.readline())
-            if 'error' in answer:
-                return answer.get('data')
-
-    def __getitem__(self, name):
-        return self.command('get_property', name)
-
-    def stop(self):
-        for process in (self.process, self.player):
-            if process.is_running():
-                process.kill()
-        psutil.wait_procs([self.process, self.player], 5)
-
-    def shown(self):
-        """The size at which mpv draws"""
-        d = self['osd-dimensions']
-        return d['w'], d['h']
-
-    def fills(self):
-        """Whether mpv's window ends at the right and bottom edge of ours and mpv draws in its size"""
-        window, picture = desktop.inside(), desktop.picture()
-        return (
-            picture
-            and picture.at(1, 1)[0] == window.at(1, 1)[0]
-            and picture.y == window.y
-            and self.shown() == picture.size
-        )
 
 
 @pytest.fixture
@@ -154,6 +74,27 @@ def test_the_mouse_reaches_the_controls(panel, shot):
     point(middle)
     hand.scroll(0, -2)
     assert eventually(lambda: panel['volume'] < volume)
+
+
+def test_a_click_on_the_bar_is_quick_and_a_slow_drag_exact(panel):
+    """A click goes to the key frame before it, here one every two seconds"""
+    keys.tap(keyboard.Key.tab)  # the places of the film's own frames
+    picture, scale = desktop.picture(), desktop.scale()
+    panel.command('set_property', 'pause', True)
+
+    def on_bar(second):
+        edge = 14 * scale
+        return round(picture.x + edge + (picture.width - 2 * edge) * second / SECONDS), picture.at(0, -55 * scale)[1]
+
+    point(picture.at(0.5, 0.5))
+    point(on_bar(11))
+    hand.press(mouse.Button.left)
+    assert eventually(lambda: abs(panel['time-pos'] - 10) < 0.05), panel['time-pos']
+    for tenths in range(110, 131, 2):
+        hand.position = on_bar(tenths / 10)
+        eventually(lambda: False, 0.1)
+    hand.release(mouse.Button.left)
+    assert eventually(lambda: abs(panel['time-pos'] - 13) < 0.2), panel['time-pos']
 
 
 def test_keys_work_wherever_the_mouse_is(panel):

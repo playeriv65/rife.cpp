@@ -17,7 +17,8 @@ Practical-RIFE, https://github.com/hzwer/Practical-RIFE, MIT License
   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
   THE SOFTWARE.
 
-The controls on the picture of the player, unchanged: app/player/scripts/modernz.lua and app/player/fonts/modernz-icons.ttf.
+The controls on the picture of the player: app/player/scripts/modernz.lua and app/player/fonts/modernz-icons.ttf. What a click on the seek bar and a drag of it
+do is changed, at the comments with "rife.cpp".
 ModernZ, https://github.com/Samillion/ModernZ, commit 579897e8c974c380caa5017dc7b27a69123c1333, LGPL-2.1 (app/player/ModernZ-LICENSE.txt)
 
 The program `rife` contains libwebp, https://github.com/webmproject/libwebp, BSD License

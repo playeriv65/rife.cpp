@@ -14,8 +14,9 @@ import desktop
 import psutil
 import pytest
 from desktop import eventually
+from panel import Panel, make_clip
 from pynput import keyboard
-from test_player import Panel, keys, make_clip
+from test_player import keys
 
 winreg = pytest.importorskip('winreg', reason='packages for Windows')
 

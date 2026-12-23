@@ -79,6 +79,12 @@ if sys.platform == 'win32':
         """Where mpv's own window is, or None"""
         return next(map(_box, _windows(panel(), 'mpv')), None)
 
+    def frame():
+        """With title bar and edges"""
+        r = wintypes.RECT()
+        user32.GetWindowRect(panel(), ctypes.byref(r))
+        return Box(r.left, r.top, r.right - r.left, r.bottom - r.top)
+
     def resize(width, height):
         user32.SetWindowPos(panel(), None, 0, 0, width, height, 0x0002 | 0x0004)  # not moved, same order
 
@@ -132,6 +138,8 @@ else:
         """Where mpv's own window is, or None"""
         window = _of_class('mpv')
         return window and _box(window)
+
+    frame = inside
 
     def resize(width, height):
         panel().configure(width=width, height=height)

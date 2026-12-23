@@ -3512,6 +3512,9 @@ local function osc_init()
     ne.slider.seekRangesF = build_cache_seek_ranges
     ne.eventresponder["mouse_move"] = function (element)
         if not element.state.mbtnleft then return end -- allow drag for mbtnleft only!
+        -- rife.cpp: a hand that shakes while it clicks does not drag
+        if element.state.pressed_at and math.abs(get_virt_mouse_pos() - element.state.pressed_at) < 4 then return end
+        element.state.pressed_at = nil
         state.playing_and_seeking = true
         if not mp.get_property_bool("pause") and user_opts.mouse_seek_pause then
             mp.commandv("cycle", "pause")
@@ -3519,7 +3522,9 @@ local function osc_init()
         local seekto = get_slider_value(element)
         if element.state.lastseek == nil or element.state.lastseek ~= seekto then
             local flags = "absolute-percent"
-            if not user_opts.seekbarkeyframes then
+            -- rife.cpp: also where a long video is dragged slowly, by less than ten seconds at a time
+            local step = math.abs(seekto - (element.state.lastseek or seekto)) / 100 * (state.duration or 0)
+            if not user_opts.seekbarkeyframes or step < 10 then
                 flags = flags .. "+exact"
             end
             mp.commandv("seek", seekto, flags)
@@ -3530,7 +3535,10 @@ local function osc_init()
         element.state.mbtnleft = true
         element.state.was_paused = mp.get_property_bool("pause")
         state.playing_and_seeking = false
-        mp.commandv("seek", get_slider_value(element), "absolute-percent+exact")
+        -- rife.cpp: a click goes to the key frame before it, which is there at once; ModernZ goes to the exact place
+        element.state.pressed_at = get_virt_mouse_pos()
+        element.state.lastseek = get_slider_value(element)
+        mp.commandv("seek", element.state.lastseek, "absolute-percent+keyframes")
     end
     ne.eventresponder["shift+mbtn_left_down"] = function (element)
         element.state.mbtnleft = true
