@@ -119,6 +119,7 @@ Device emulated() {
   d.lanes = d.M == 64 ? 64 : d.M == 16 ? 32 : d.N;
   d.fp32_sums = step != "64";
   d.plain = step == "plain", d.addresses = !d.constant_registers, d.constant_registers |= d.lane_is_row();
+  d.integers = d.M == 16 && !d.plain;
   d.busy = 40;  // the small pictures of the tests then have layers of every cut
   return d;
 }
@@ -237,6 +238,8 @@ Device describe(VkInstance instance_, VkPhysicalDevice p) {
   VkPhysicalDeviceProperties2 prop = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &p13};
   VkPhysicalDeviceShaderCorePropertiesAMD amd = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CORE_PROPERTIES_AMD};
   VkPhysicalDeviceShaderSMBuiltinsPropertiesNV nv = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_SM_BUILTINS_PROPERTIES_NV};
+  VkPhysicalDeviceVulkan12Properties p12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES};
+  p12.pNext = &p13, prop.pNext = &p12;
   const std::vector<VkExtensionProperties> extensions = extensions_of(instance_, p);
   const auto has = [&](const char* name) {
     return std::any_of(extensions.begin(), extensions.end(), [&](const VkExtensionProperties& e) { return !std::strcmp(e.extensionName, name); });
@@ -267,6 +270,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p) {
   if (!intel) d.pixel_lanes = std::min(64, most);
   d.constant_registers = prop.properties.vendorID == 0x5143;
   d.addresses = prop.properties.vendorID == 0x10de;
+  d.asks_to_round = prop.properties.vendorID == 0x10de && p12.shaderRoundingModeRTEFloat16;
 #endif
   if (const uint32_t n = amd.shaderEngineCount * amd.shaderArraysPerEngineCount * amd.computeUnitsPerShaderArray * amd.simdPerComputeUnit)
     d.busy = static_cast<int>(6 * n);
@@ -882,6 +886,26 @@ void Vulkan::bind(const Launch& l, const std::vector<Bind>& binds) const {
   UpdateDescriptorSets(dev, static_cast<uint32_t>(w.size()), w.data(), 0, nullptr);
 }
 
+namespace {
+
+// The same kernel, which now says that values become fp16 by rounding to the nearest one. Slang has no word for it
+std::vector<uint32_t> rounding(const Spirv& kernel) {
+  constexpr uint32_t kHeader = 5, kEntryPoint = 15, kExecutionMode = 16, kCapability = 17, kRoundingModeRTE = 4467, kMode = 4462;
+  const uint32_t* const code = kernel.code;
+  const size_t words = kernel.bytes / 4;
+  size_t entry = kHeader;
+  while (entry < words && (code[entry] & 0xffff) != kEntryPoint) entry += code[entry] >> 16;
+  const size_t behind = entry + (code[entry] >> 16);
+  std::vector<uint32_t> out(code, code + kHeader);
+  out.insert(out.end(), {2 << 16 | kCapability, kRoundingModeRTE});
+  out.insert(out.end(), code + kHeader, code + behind);
+  out.insert(out.end(), {4 << 16 | kExecutionMode, code[entry + 2], kMode, 16});
+  out.insert(out.end(), code + behind, code + words);
+  return out;
+}
+
+}  // namespace
+
 Vulkan::Pipe Vulkan::build(const Kernel& kernel, const std::vector<Bind>& binds, size_t args) {
   const auto code = kernels.find(kernel.name);
   if (code == kernels.end()) throw Failure(RIFE_FAILED, "there is no kernel " + kernel.name);
@@ -893,7 +917,9 @@ Vulkan::Pipe Vulkan::build(const Kernel& kernel, const std::vector<Bind>& binds,
   const VkPushConstantRange r = {VK_SHADER_STAGE_COMPUTE_BIT, 0, static_cast<uint32_t>(args)};
   const VkPipelineLayoutCreateInfo li = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, nullptr, 0, 1, &p.set, args ? 1u : 0u, &r};
   VkResult done = CreatePipelineLayout(dev, &li, nullptr, &p.layout);
-  const VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, nullptr, 0, code->second.bytes, code->second.code};
+  const std::vector<uint32_t> rounds = d.asks_to_round ? rounding(code->second) : std::vector<uint32_t>();
+  const VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, nullptr, 0, rounds.empty() ? code->second.bytes : rounds.size() * 4,
+                                       rounds.empty() ? code->second.code : rounds.data()};
   VkShaderModule m = VK_NULL_HANDLE;
   if (done == VK_SUCCESS) done = CreateShaderModule(dev, &mi, nullptr, &m);
   if (done == VK_SUCCESS) {

@@ -95,7 +95,8 @@ typedef struct rife_options {
   int off;                    // sum of the parts (rife_part) that are turned off
   const char* output_filter;  // with which the output samples the frames: "bspline9", "catmull_rom" or "bilinear"; NULL: that of the model file
   const char* arithmetic;     // "fp16", or "int8": maps and most filters with 8 bits, which is faster on some GPUs and close to fp16 (docs/levels.md). Needs a
-                              // model file that holds both and the matrix step 16 x 16 x 16; NULL: fp16
+                              // model file that holds both and the matrix step 16 x 16 x 16 on fp16 and on 8-bit integers,
+                              // which GPUs of AMD have and those of NVIDIA do not; NULL: fp16
 } rife_options;
 
 // One network on one GPU for one kind of video

@@ -46,6 +46,6 @@ A file may hold the same network in 8 bit too (`rife.int8` 1), for the option `a
 | `MAP.step` | fp32 | per channel: value of code 1. Maps: `picture`, `encoder.0` to `encoder.2`, `features`, `block.K.input`, `block.K.entry.0`, `block.K.entry.1`, `block.K.res.J`, `block.K.level` |
 
 Codes go to +-127, those of luma from 0 to 255. Up to +-32767: all maps of blocks 0 and 1, `block.2.entry.0`, `block.3.entry.0`, of every block the last `res` and flow and mask of its level, and the flow that it reads.
-`Integers` in `tests/reference.py` computes this exactly. The kernels are those of `conv8.slang`, for the matrix step 16 x 16 x 16.
+`Integers` in `tests/reference.py` computes this exactly. The kernels are those of `conv8.slang`, for the matrix step 16 x 16 x 16 on fp16 and on 8-bit integers.
 
 How these are put together is written down in `tests/reference.py`, 100 lines of PyTorch that read the same file.

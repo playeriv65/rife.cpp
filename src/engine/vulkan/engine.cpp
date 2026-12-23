@@ -195,6 +195,8 @@ Engine::State::State(const Model& model, const rife_options& options, const rife
 #ifdef __ANDROID__
   if (options.gpu_megahertz > 0) limit_clock(options.gpu_megahertz);
 #endif
+  if (const Device& d = vk.d; model.int8 && !(d.bytes && d.integers && d.fused_encoder()))
+    vk.refuse("the arithmetic int8 needs the matrix step 16 x 16 x 16 on fp16 and on 8-bit integers");
   const std::vector<Level> levels = model.levels_for(v.width, v.height, options.realtime);
 #ifdef RIFE_HEXAGON
   if (Hexagon::usable()) {

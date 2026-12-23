@@ -16,7 +16,7 @@ struct Device {
   int M = 0, N = 0, lanes = 0;
   bool fp32_sums = false;  // the sums are fp32, else fp16
   bool bytes = false;      // kernels can read and write buffers of 8-bit integers
-  bool integers = false;   // there is the same step on 8-bit integers with signs, sums in 32 bits (AMD; NVIDIA's has 32 input channels)
+  bool integers = false;   // there is the same step on 8-bit integers with signs, sums in 32 bits (AMD; NVIDIA's has 32 input channels): needed for int8
   bool matrix = false;     // the driver has the step; false in tests: it is written out in the kernels (EMULATE)
   bool plain = false;      // no matrix step: plain.slang
   int pixel_lanes = 0;     // wave of the kernels that work per pixel; 0: as the driver likes (Intel's decides by the registers a kernel needs)
@@ -27,6 +27,8 @@ struct Device {
   // plain.slang reads its buffers through pointers: NVIDIA's driver puts the checks of the bounds into the code of a kernel, 8% of a frame on a V100. On AMD
   // and Adreno the loads from buffers that are bound are the faster ones, by up to 25% of a layer
   bool addresses = false;
+  // The driver cuts off what becomes fp16, unless a kernel asks it to round: NVIDIA's. That doubled the error of the flow
+  bool asks_to_round = false;
   bool cubic = false;       // the sampler has a Catmull-Rom filter, for some formats (Vulkan::filters)
   size_t group_memory = 0;  // bytes per work-group
   bool in_order = false;    // WebGPU: every launch waits for the one before it, also those that write other parts of a buffer

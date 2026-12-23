@@ -1,7 +1,9 @@
 """The network on the GPU against PyTorch, through the C interface. Mesa's Vulkan for the CPU runs the kernels here, with the matrix step written out; so every shape
 of the step that GPUs have is tested without one. A real GPU: RIFE_GPU=<UUID as nvidia-smi shows it>."""
 
+import json
 import os
+import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -9,6 +11,8 @@ import check
 import gguf
 import numpy as np
 import pytest
+import reference
+import sampler
 import torch
 from codes import write_codes
 from conftest import ABOUT, GPU, LAVAPIPE, built, random_state
@@ -134,7 +138,10 @@ def test_a_network_with_only_luma_at_full_resolution(engine, luma_only, tmp_path
     'engine', [None] if GPU else ['16', '64'], indirect=True
 )  # these keep the grain more exact than plain fp16
 @pytest.mark.parametrize('one', [*LUMA_ONLY, 'resconvs'])
-def test_every_part_of_that_structure_alone(engine, tmp_path, one):
+def test_every_part_of_that_structure_alone(engine, tmp_path, monkeypatch, one):
+    if GPU:  # the kernels for Mesa compute their samples exactly; with so much grain the weights of a sampler count
+        monkeypatch.setattr(reference, 'sample', sampler.sample)
+        monkeypatch.setattr(reference, 'warp', sampler.warp)
     path = untrained(tmp_path / 'net.gguf', structure={one: {**LUMA_ONLY, 'resconvs': 4}[one]})
     a, b = pictures(2, 128, 256, 0.7)
     options = {
@@ -454,6 +461,17 @@ def test_opens_and_closes_again_and_again(opened, tmp_path):
     assert list(tmp_path.glob('pipelines-*.bin'))
 
 
+def matrix_steps_on_integers(gpu):
+    """Their shapes, as the driver names them"""
+    said = subprocess.run(
+        [built('rife', program=True), 'device.describe', f'device={gpu}'],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return next(f['value'] for f in json.loads(said.stdout)['features'] if f['id'] == 'matrix_int8').split(', ')
+
+
 @pytest.mark.parametrize('engine', [None] if GPU else ['16', '16 fp32'], indirect=True)
 @pytest.mark.parametrize('h, w, lines', [(256, 384, 0), (513, 300, 256)])
 def test_int8(engine, tmp_path, h, w, lines):
@@ -465,6 +483,10 @@ def test_int8(engine, tmp_path, h, w, lines):
     path = untrained(tmp_path / 'both.gguf', int8=tmp_path / 'codes.gguf')
     options = dict(gpu=engine.gpu(GPU) if GPU else 0, cache=tmp_path, network_height=lines, off=ALL_PARTS)
     exact = Integers(path)
+    if GPU and '16x16x16' not in matrix_steps_on_integers(engine.gpu(GPU)):
+        with pytest.raises(Error, match='needs the matrix step 16 x 16 x 16 on fp16 and on 8-bit integers'):
+            engine.open(path, Video(w, h, 8, 0, 0, 1), arithmetic='int8', **options)
+        return
     with engine.open(path, Video(w, h, 8, 0, 0, 1), arithmetic='int8', **options) as network:
         for level in range(network.levels()):
             for t in (0.5, 0.4):

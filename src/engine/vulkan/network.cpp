@@ -252,7 +252,6 @@ Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture
     if (scales[k] > 1 && (b.image_stem || b.output_stride != 1))
       throw Failure(RIFE_BAD_MODEL, "only a block at full resolution has kernels for an image stem and for outputs on the grid of its layers");
   }
-  if (eight() && (vk.d.M != 16 || vk.d.N != 16 || vk.d.plain || !vk.d.bytes)) vk.refuse("the arithmetic int8 needs the matrix step 16 x 16 x 16");
   if (vk.d.matrix && !vk.d.lane_is_row() && !vk.d.plain) ask_places();
   const VkFormat f4 = VK_FORMAT_R16G16B16A16_SFLOAT, f1 = VK_FORMAT_R16_SFLOAT;
   const Vulkan::Texel luma = eight() ? Vulkan::Texel{VK_FORMAT_R8_UNORM, 1} : Vulkan::Texel{f1, 2},
@@ -622,8 +621,7 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
              "_" + (weights.small(name) ? "8" : "16") + "_" +
              (out              ? out->size == 1 ? "8" : "16"
               : mode == "last" ? "8"
-                               : "16") +
-             (out && in.size == 1 && !in.rest.b && d.integers ? "_integers" : "");
+                               : "16");
   p.push_back(vk.launch(Kernel(kernel, shape, d.lanes), role, binds, a, ::tiles(a.mtiles, across), a.ntiles / nt, a.parts == 1 ? 1 : mode == "last" ? 4 : 8));
 }
 

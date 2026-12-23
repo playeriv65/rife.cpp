@@ -4,7 +4,7 @@
 //   X   the input map: 8; 16: fp16; 24: what a block reads, 16 channels with 8 bits and 8 with fp16 in a buffer of their own (input8.slang)
 //   F   the filter: 8, or 16: fp16 (`entry.0`, `last`)
 //   O   the output map: 8 or 16. LAST: flow and mask as values in fp16, the features for the next block with 8 bits
-//   INTEGERS  map and filter both have 8 bits, and so has the matrix step (Device::integers); else it takes them as fp16. Its sums are exact in both cases
+// Where map and filter both have 8 bits, so has the matrix step (Device::integers); else it takes them as fp16. Its sums are exact in both cases
 #include "common.slang"
 ARGS(ConvArgs, 7);
 #define LRELU 0
@@ -49,10 +49,8 @@ BIND(5) StructuredBuffer<In> r;        // the same buffer as x
 #endif
 #endif
 
-#ifdef INTEGERS
-#ifdef EMULATE
-#undef INTEGERS
-#endif
+#if X == 8 && F == 8 && !defined(EMULATE)
+#define INTEGERS
 #endif
 #ifdef INTEGERS
 typedef int Total;

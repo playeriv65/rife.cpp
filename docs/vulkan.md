@@ -43,6 +43,9 @@ frame (its encoder) + one output frame, ms on the GPU, the exits measured in tur
 - `tests/test_engine.py` runs the kernels on lavapipe (Mesa's Vulkan on the CPU) with the matrix step and the filters written out. No phone or GPU.
 - Other clips on the phone, output frame at B4 / B3 in dB: parkour 1080p 57.9 / 58.4, frame step 4 48.2 / 48.4, bmx-bumps step 4 48.6 / 47.4,
   720p t = 0.2 61.1 / 61.0, E1 with random weights 55.2 / 57.6. The CUDA and HIP kernels lose the same 10 dB on the clips with large motion.
+- NVIDIA's driver cuts off values that become fp16 unless the kernel declares `RoundingModeRTE` (`rounding` in `vulkan.cpp`). On a Quadro RTX 6000 (550.120), pictures with much grain, computed samples: 56 dB
+  without, 62 dB with it, as on Mesa's Vulkan. The declaration costs less than 1% of a frame.
+- NVIDIA's sampler has 8 fraction bits in the place and in the weights of the four texels (`tests/sampler.py`).
 - Run `bench` once on every new GPU and driver: 60 dB and more are right. On a Quadro RTX 6000 driver 550.120 multiplied fp16 pairs from uniform buffers wrongly, 40 dB, which looks
   right at first sight. The kernels per pixel sum up in fp32 on NVIDIA since then (`FP32` in `common.slang`).
 - What remains are fp16 sums (this matrix step has no fp32 ones) and the 8-bit weights of the sampler: computed samples (define `EXACT`) give 63-66 dB.
