@@ -33,9 +33,8 @@ constexpr int kCoefficientsW = 56, kCoefficientsH = 32;  // pixels of a group of
 constexpr int kCorrectW = 60, kCorrectH = 28;            // and of correct.slang
 constexpr float kDamping = 4.f / (255 * 255);            // added to the mean squares of the differences between neighbouring pixels, whose codes go from 0 to 1
 constexpr int kShared = 512;                             // lines of a small picture, Network::time_of_run
-constexpr float kEnough =
-    2.f / 255;  // difference between the frames that is not worth the step at 1 / 1: less than this in two thirds of the picture, 0.5% LPIPS
-constexpr float kFarthest[] = {1.5f, 1.5f, 3.f};  // steps of the correction at 1 / 1, 1 / 2, 1 / 4, in pixels of the frame
+constexpr float kEnough = 2.f / 255;                     // the correction at 1 / 1 is left out where the one before leaves less difference than this
+constexpr float kFarthest[] = {1.5f, 1.5f, 3.f};         // steps of the correction at 1 / 1, 1 / 2, 1 / 4, in pixels of the frame
 
 uint32_t groups(int n, int size) { return static_cast<uint32_t>((n + size - 1) / size); }
 std::string at(int k) { return "block." + std::to_string(k) + "."; }
