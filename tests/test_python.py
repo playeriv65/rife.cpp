@@ -54,6 +54,15 @@ def test_cuts_are_kept(between):
         np.testing.assert_array_equal(list(between.frames(pictures, 4, cuts))[3], pictures[source])
 
 
+@pytest.mark.parametrize('shift', [(0, 19), (14, 14), (-10, 18)])
+def test_fast_motion_is_no_cut(between, shift):
+    """A camera that shakes by a fifth of the picture's height from one frame to the next"""
+    coarse = torch.rand((1, 3, 16, 24), generator=torch.Generator().manual_seed(1))
+    world = torch.nn.functional.interpolate(coarse, scale_factor=9, mode='bilinear')[0].permute(1, 2, 0).numpy()
+    pictures = [world[y : y + H, x : x + W] for y, x in ((24, 24), (24 + shift[0], 24 + shift[1]))]
+    np.testing.assert_array_equal(list(between.frames(pictures, 4))[3], pictures[1])
+
+
 def test_pictures_of_a_stream(library, small_model, monkeypatch, tmp_path):
     """One after the other in the same memory, in BGR as OpenCV has them: each goes to the GPU once, and the result into memory that is there already"""
     monkeypatch.setattr(rife, 'loaded', lambda: library)

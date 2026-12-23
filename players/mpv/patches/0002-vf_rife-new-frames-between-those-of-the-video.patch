@@ -378,7 +378,7 @@ index 0000000000..658dce01c1
 +
 +#include "rife_frames.h"
 +
-+#define CUT 0.7      // rife_change.cut above it: another scene
++#define CUT 0.8      // rife_change.cut above it: another scene
 +#define SAME 1.0     // rife_change.brightest below it: the same picture
 +#define GAP 0.5      // seconds without a frame: not a motion
 +#define CREDIT 100   // ms: a rest of the GPU makes up for no longer work later

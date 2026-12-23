@@ -84,7 +84,7 @@ An AviSynth+ plugin would add only old scripts; VapourSynth covers the same play
 ## Open for cuts
 
 - Effects that are redrawn in every frame (anime) give a cut at every frame; several cuts in a row are probably no cuts. Needs a test on such scenes.
-- A flash (the whole picture brighter for a frame) counts as a cut already and is shown without new frames.
+- Flashes, and fades from and to black, count as cuts and are shown without new frames.
 - On laptops the work of one frame should reach the GPU in pieces of a few milliseconds, or the desktop stutters.
 
 ## After 0.1: frames stay on the GPU

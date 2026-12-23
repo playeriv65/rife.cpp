@@ -130,7 +130,7 @@ RIFE_API rife_status rife_set_gap(rife* r, float gap);
 
 // How different two frames are, from their first plane; takes a fraction of a millisecond.
 typedef struct rife_change {
-  float cut;        // 0: b follows from a by small movements; 1: nothing of a helps to predict b. Above about 0.7 they are different scenes
+  float cut;        // 0: b follows from a by movement; 1: nothing of a helps to predict b. Above about 0.8 they are different scenes
   float brightest;  // largest change of the mean brightness of a small area, in 8-bit steps. Below about 1 they are the same picture
 } rife_change;
 RIFE_API rife_change rife_compare(const rife_video* video, const rife_frame* a, const rife_frame* b);

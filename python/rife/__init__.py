@@ -30,7 +30,7 @@ HERE = Path(__file__).parent
 MODEL = HERE / 'rife-4.25.lite-exits.gguf'
 QUALITIES = ('fastest', 'fast', 'balanced', 'high', 'best')
 NEAR = 1e-3  # of the time between two pictures: the picture itself is taken
-CUT, SAME = 0.7, 1  # limits for rife_compare, src/core/compare.h
+CUT, SAME = 0.8, 1  # limits for rife_compare, src/core/compare.h
 IDS = itertools.count()
 
 
