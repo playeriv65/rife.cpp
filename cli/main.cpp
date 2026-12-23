@@ -1,4 +1,5 @@
 // The program `rife`: arguments in, one JSON object out. docs/cli.md
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -7,6 +8,7 @@
 #include <thread>
 
 #include "action.h"
+#include "letters.h"
 #include "process.h"
 #include "rife.h"
 #ifdef _WIN32
@@ -45,6 +47,7 @@ Json schema(const Action& a) {
       v.add("examples", examples);
     }
     if (!p.values_from.empty()) v.add("values_from", p.values_from);
+    if (p.advanced) v.add("advanced", true);
     if (p.type != Parameter::kString) v.add("minimum", p.minimum).add("maximum", p.maximum);
     properties.add(p.name, v);
     if (p.required) names.emplace_back(p.name);
@@ -63,7 +66,7 @@ Json list() {
 std::string guide() {
   std::string s =
       "# rife " + std::string(rife_version()) +
-      "\n\nInterpolates, slows down, compresses and cuts videos. Call `rife <action> name=value ...`.\n\n"
+      "\n\nInterpolates, slows down, compresses and cuts videos; interpolates pictures. Call `rife <action> name=value ...`.\n\n"
       "- The result is one JSON object on stdout: `{\"ok\": true, ...}` or `{\"ok\": false, \"error\": {\"code\": ..., \"message\": ...}}`. Codes are stable.\n"
       "- Exit status: 0 done, 1 the action failed, 2 not run (wrong arguments; a program, model or device is missing).\n"
       "- `--dry-run` returns the plan and writes nothing. An existing file is replaced only with `--yes`. No question is ever asked.\n"
@@ -112,12 +115,11 @@ int finish(const Json& result, Status status, FILE* to) {
   return status;
 }
 
-int perform(const std::vector<std::string>& given) {
+int run_action(const std::vector<std::string>& given) {
   Run run;
   std::vector<std::string> values;
   bool watch = false, pictures_on_stdout = false;
   try {
-    if (given.empty()) throw Error("bad_argument", "no action; `rife guide` explains the program", kNotRun);
     for (size_t i = 1; i < given.size(); ++i) {
       const std::string& o = given[i];
       if (o == "--progress")
@@ -140,12 +142,7 @@ int perform(const std::vector<std::string>& given) {
       std::fflush(stdout);
       return kDone;
     }
-    const Action* action = nullptr;
-    for (const Action& a : actions())
-      if (a.id == given[0]) action = &a;
-    if (!action) throw Error("bad_argument", "there is no action " + given[0] + "; `rife actions` lists them", kNotRun);
-    const Arguments arguments(action->parameters, values);
-    pictures_on_stdout = arguments.has("output") && arguments.text("output") == "-";
+    pictures_on_stdout = std::find(values.begin(), values.end(), "output=-") != values.end();
     if (watch) {
       std::thread([] {
         while (std::fgetc(stdin) != EOF) {
@@ -154,8 +151,7 @@ int perform(const std::vector<std::string>& given) {
       }).detach();
     }
     Json result = Json().add("ok", true);
-    const Json fields = action->run(arguments, run);
-    if (cancelled()) throw Error("cancelled", "cancelled");
+    const Json fields = perform(given[0], values, run);
     for (const auto& [key, value] : fields.object()) result.add(key, value);
     return finish(result, kDone, pictures_on_stdout ? stderr : stdout);
   } catch (const std::exception& e) {
@@ -189,5 +185,5 @@ int main(int argc, char** argv) {
   given.assign(argv + 1, argv + argc);
 #endif
   // The thread that watches standard input may still wait, and holds the lock of `stdin`: nothing may flush or close all streams
-  std::_Exit(perform(given));
+  std::_Exit(given.empty() || given[0][0] == '-' ? run_letters(given) : run_action(given));
 }

@@ -16,6 +16,8 @@ rife guide                                   the same for agents, as Markdown
 | `--yes` | an existing output may be replaced |
 | `--watch-stdin` | cancels when standard input ends; for programs that start `rife` |
 
+People have a [short form](#short-form) for the plain cases.
+
 A value is everything after the first `=`, in UTF-8. The program never asks a question and keeps nothing between calls except caches.
 
 ## Result
@@ -74,7 +76,8 @@ An output file is written under another name in the same folder and renamed when
 
 `parameters` is a JSON Schema (`type`, `enum`, `default`, `minimum`, `maximum`, `examples`, `required`), as MCP takes it. `risk` is `read` or `write`; a write creates a file
 and replaces one only with `--yes`. `values_from` names the action whose items are the allowed values. The panel draws its options from this: `enum`, `values_from` and `examples` become buttons, a
-number without them a field. A new parameter appears in the panel without a change there.
+number without them a field. A new parameter appears in the panel without a change there, unless it is
+`"advanced": true`: `off` and `output_filter` of the actions that make frames, for people who study the engine ([levels.md](levels.md)).
 
 ## Actions
 
@@ -87,8 +90,20 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 | `codec.list` | codecs this computer can encode, tried with a short encode: `encoder`, `hardware` |
 
 `device.benchmark` plays film with 24 frames per second at `fps` (60) in the size `width` x `height` (1920 x 1080) for `seconds` (5) at every speed of `model` on `device`, frame after frame at its
-time, without a video or a player. Its items, the fastest speed first: `frames` (new ones), `mean_ms`, `p90_ms`, `p95_ms`, `p99_ms` and `max_ms` per new frame with the copies to and from the GPU, `late` (0 to 1: the share of
-new frames that took longer than a frame is shown), `gpu_mean_ms` (the part of the GPU).
+time, without a video or a player. Its items, the fastest speed first:
+
+| | |
+|---|---|
+| `quality` | the name of the speed |
+| `frames` | new ones |
+| `mean_ms`, `p90_ms`, `p95_ms`, `p99_ms`, `max_ms` | per new frame, with the copies to and from the GPU |
+| `late` | 0 to 1: the share of new frames that took longer than a frame is shown |
+| `cpu_mean_ms` | the part of these times that is not work of the GPU: copies and waiting. Large on a busy computer |
+| `gpu_mean_ms`, `gpu_p95_ms` | work of the GPU for a new frame when it never waits. Measured before the rest for half of `seconds`, in five rounds with the speeds in turn, so that a change of the clock meets all of them. It is the mean over the new frames between the same two source frames, because the first of them pays for what the others share |
+
+A speed keeps up if `gpu_p95_ms` is well below the time per new frame, 20.8 ms for the 48 new ones per second of 24 to 60. The other times do not tell that: a GPU that rests between frames lowers its clock, and
+then even the fastest speed takes long.
+
 Before that it computes one picture whose right values are in the model file. `check_db` says how close this GPU comes, 60 and more are usual; under 50 the action fails with `wrong_picture`. A model
 file without these values is not checked, and `check_db` is left out.
 
@@ -115,12 +130,50 @@ the time the work will take.
 frame durations is followed by its time stamps; the result has a constant rate. Sound, subtitles and chapters are copied; slow motion drops subtitles and chapters, whose times would be wrong.
 Cuts are not interpolated, and repeated frames are not computed again.
 
+| action | parameter | default | |
+|---|---|---|---|
+| `images.interpolate` | `input`, `output` | | folders. Of the input the files that end in png, jpg, jpeg or webp count, in the order of their names; the output is made if it does not exist |
+| | `count` | twice as many | pictures to write. Picture i, from 0 on, is the one at i * N / count between the N of the input; from the last one on it stays the same |
+| | `names` | `%08d.png` | the number starts at 1; the end says the format |
+| | `webp_quality` | `100` | of WebP files; 100 is without loss |
+| `images.between` | `first`, `second`, `output` | | files of the same size |
+| | `time` | `0.5` | |
+
+They take `webp_quality`, `model`, `quality` and `device` too, return `output` (and `frames`), and need no ffmpeg. Pictures are RGB with 8 bits. In a folder nothing is computed across a cut.
+
 `video.cut` copies without encoding when the first frame is a key frame. Otherwise the picture is encoded again; the result has the encoded length as `encoded_s`, 0 for a plain copy. It also returns `key_frame_s`, the
 last key frame at or before `start_s`: starting there needs no encoding.
 
 `video.frames input start_s fps width height output` gives pictures of a video. Picture n is the one shown at `start_s + n / fps`, so a rate above that of the video repeats pictures, and two videos read
 at the same rate stay in step. `fps` defaults to that of the video, `width` and `height` to its size; with all three given the first picture comes sooner, because the video is not examined first. `output` is a folder for PNG files, or `-`: raw RGBA, `width * height * 4` bytes per picture,
 on stdout until the video ends or the reader closes; the result is then written to stderr. The panel uses it for the comparison and for the preview of a cut.
+
+## Short form
+
+```
+rife -i clip.mp4 -o out.mp4            twice the frames per second; -r 60: 60 frames per second
+rife -i frames/ -o out/                twice the pictures
+rife -0 a.png -1 b.png -o middle.png   the picture between two
+```
+
+The letters are those of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan) with the same meaning, so that a program that starts that one can start this one: the same file names, numbers, times, lines
+(`-v`: `a b time -> c done` on stderr) and exit status, 0 or 255. `tests/test_letters.py` compares both on the same folder. `rife -h` lists them.
+
+| | rife-ncnn-vulkan | here |
+|---|---|---|
+| `-i` with a video, `-r rate` | - | new |
+| `-m` | folder with files for ncnn | a name from `model.list` or a GGUF file. `rife-v4.25-lite` means `4.25.lite-exits`; any other name too, with a line on stderr |
+| `-n`, `-s` | only with models of version 4 | always |
+| `-g` | `-1` is the CPU, `0,1` are two GPUs | `-1` is refused; of several the first one is used, with a line on stderr |
+| `-j` | threads | no effect |
+| `-u` | motion at half the size | `quality=high`: a smaller picture for the network where the model has one for this size |
+| `-x`, `-z` | averages of several runs | no effect, with a line on stderr |
+| `-q`, `-l` | in TNTwise's fork: quality of WebP, list of GPUs | the same |
+| `-o` with a folder that does not exist | 255 | the folder is made |
+| other files in the folder, damaged pictures | crash | left out; 255 |
+| cuts in a folder | mixed | the picture before the cut stays |
+
+It is another way to write the actions `video.interpolate`, `images.interpolate` and `images.between`, with one difference: it replaces files that exist.
 
 ## Programs and files
 

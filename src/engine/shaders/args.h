@@ -112,6 +112,11 @@ struct CellsArgs {
   int at;                  // first value in the output
   float unit;              // 8-bit steps per sample of 1
 };
+struct ScaleArgs {
+  float2 step, shift;      // pixels of the whole plane per pixel of the result, x and y; where that one's grid begins
+  int h, w, taps;          // of the result; per axis
+  int last_x, last_y;      // pixel of the whole plane
+};
 struct SystemFrameArgs {
   float2 inv;              // 1 / size of the frame
   int h, w;

@@ -8,7 +8,7 @@ from fractions import Fraction
 
 import numpy as np
 import pytest
-from test_mpv import FFMPEG, MPV, Player, pytestmark, report, script  # noqa: F401
+from test_mpv import FFMPEG, MPV, play, pytestmark, report, script  # noqa: F401
 
 W, H, BITS = 64, 36, 20
 FILM = Fraction(1001, 24000)
@@ -77,7 +77,7 @@ def test_a_film_through_mpv(small_model, tmp_path, options):
 
 def test_no_offset_after_seeks_and_pauses(small_model, tmp_path):
     clip, picture = film(tmp_path / 'film.mkv', 60), tmp_path / 'now.png'
-    player = Player(clip, small_model, tmp_path, {'Sc_Mode': 0}, extra=['--loop-file=inf', '--screenshot-sw=yes'])
+    player = play(clip, small_model, tmp_path, {'Sc_Mode': 0}, '--loop-file=inf', '--screenshot-sw=yes')
     while player.command('get_property', 'time-pos') is None:
         time.sleep(0.05)
     random.seed(1)
@@ -107,7 +107,7 @@ def test_no_offset_after_seeks_and_pauses(small_model, tmp_path):
 def test_too_slow_a_gpu_costs_frames_and_not_time(small_model, tmp_path, monkeypatch):
     """Even the fastest level takes 60 ms for a new frame, and 48 are wanted in a second: the others show the nearer source frame, and nothing waits"""
     monkeypatch.setenv('RIFE_STUB_MS', '120')
-    player = Player(film(tmp_path / 'film.mkv', 12), small_model, tmp_path, {'Sc_Mode': 0})
+    player = play(film(tmp_path / 'film.mkv', 12), small_model, tmp_path, {'Sc_Mode': 0})
     begin = time.time()
     seen = player.watch()
     took = time.time() - begin

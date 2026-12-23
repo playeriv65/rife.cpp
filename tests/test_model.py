@@ -8,8 +8,8 @@ import pytest
 import torch
 from conftest import ABOUT, random_state
 from convert import layers, write
-from librife import Video
 from reference import ALL_PARTS, Reference
+from rife.library import Video
 
 VIDEO = Video(64, 48, 8, 1, 1)
 

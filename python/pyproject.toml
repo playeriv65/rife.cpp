@@ -1,0 +1,25 @@
+[build-system]
+requires = ["scikit-build-core>=1.0"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "rife-cpp"
+dynamic = ["version"]
+description = "The pictures between two pictures: RIFE frame interpolation on any GPU with Vulkan"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+urls.Source = "https://github.com/playeriv65/rife.cpp"
+
+[tool.scikit-build]
+wheel.packages = ["rife"]
+wheel.install-dir = "rife"
+wheel.py-api = "py3" # ctypes: one package for every version of Python
+install.components = ["python"]
+
+[tool.scikit-build.metadata.version]
+provider = "scikit_build_core.metadata.regex"
+input = "../include/rife.h"
+regex = '(?s)VERSION_MAJOR (?P<major>\d+).*?VERSION_MINOR (?P<minor>\d+).*?VERSION_PATCH (?P<patch>\d+)'
+result = "{major}.{minor}.{patch}"

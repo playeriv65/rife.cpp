@@ -29,11 +29,11 @@ mpv destroys and rebuilds the whole VapourSynth script at every seek, so the plu
 
 ## Scope
 
-0.1: C interface, model file and converter, Vulkan engine (NVIDIA, AMD, Intel) for the official network and for ours, speed chosen per frame, VapourSynth plugin, script for mpv-lazy, the program `rife`,
-Linux and Windows.
+0.1: C interface as a library for other programs, model file and converter, Vulkan engine (NVIDIA, AMD, Intel) for the official network and for ours, speed chosen per frame, VapourSynth plugin, script for mpv-lazy,
+the program `rife` with the command line of rife-ncnn-vulkan for videos and picture files, a Python package with numpy arrays and a ComfyUI node on it, Linux and Windows.
 0.2: our finished network; zero-copy frames (below); Android.
 Then: WebGPU as the second backend, in the browser through WebAssembly (below).
-Left out: a CPU backend, training, scaling up, Python binding, image files (ffmpeg reads and writes them), a graphical program, smoothing over repeated frames in animation.
+Left out: a CPU backend, training, scaling up, smoothing over repeated frames in animation.
 
 ## C interface (`include/rife.h`)
 

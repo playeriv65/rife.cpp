@@ -26,7 +26,7 @@ def program(tmp_path_factory, small_model):
     folder = tmp_path_factory.mktemp('program')
     (folder / 'models').mkdir()
     shutil.copy(small_model, folder / 'models/rife-4.25.lite-exits.gguf')
-    return Path(shutil.copy(built('rife_program_stub'), folder))
+    return Path(shutil.copy(built('rife_program_stub', program=True), folder))
 
 
 @pytest.fixture(scope='module')
@@ -249,11 +249,28 @@ def test_quality(rife, clips, program, tmp_path):
     assert used == ['0', '0', '1', '2', '3']
 
 
+def test_parts_of_the_engine_can_be_turned_off(rife, clips, tmp_path):
+    film, log = {'input': clips / 'film.mkv', 'output': tmp_path / 'x.mkv'}, tmp_path / 'log'
+    rife('video.interpolate', **film, off='shared_run,correction', output_filter='bilinear')
+    assert ', off 5, filter bilinear' in log.read_text()
+    rife('video.interpolate', '--yes', **film)
+    assert ', off 0, filter of the model' in log.read_text()
+    assert rife('video.interpolate', '--yes', **film, off='sound', status=2)['code'] == 'bad_argument'
+    # The panel leaves them out
+    hidden = {
+        n for a in rife('actions')['actions'] for n, p in a['parameters']['properties'].items() if p.get('advanced')
+    }
+    assert hidden == {'off', 'output_filter'}
+
+
 def test_benchmark(rife, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '20')
     fast, best = rife('device.benchmark', width=W, height=H, seconds=0.5)['items']
+    assert (fast['quality'], best['quality']) == ('high', 'best')
     assert fast['frames'] == best['frames'] == 24  # of 30 every fifth is one of the film
-    assert (fast['gpu_mean_ms'], best['gpu_mean_ms']) == (10, 20)
+    for name in 'gpu_mean_ms', 'gpu_p95_ms':
+        assert (fast[name], best[name]) == (10, 20)
+    assert fast['cpu_mean_ms'] == pytest.approx(fast['mean_ms'] - 10, abs=1e-3)
     for item in fast, best:
         assert 0 < item['mean_ms'] <= item['p90_ms'] <= item['p95_ms'] <= item['p99_ms'] <= item['max_ms']
     assert fast['late'] < 0.5 and best['late'] == 1  # a frame is shown for 16.7 ms

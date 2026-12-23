@@ -9,6 +9,8 @@ input_n2               input        NLEV=2
 input_n3               input        NLEV=3
 
 # a new frame
+scale                  scale
+scale_16               scale        BITS16=1
 reduce_y               reduce
 reduce_rgb             reduce       RGB=1
 pyramid_y              pyramid

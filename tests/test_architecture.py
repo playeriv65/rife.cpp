@@ -40,7 +40,11 @@ RULES = [  # folder, what its files may include beside the standard library and 
         ['include/rife.h', 'src/core/', 'VapourSynth4.h', 'VSHelper4.h', 'windows.h'],
         'a player gets frames through the C interface',
     ),
-    ('cli', ['include/rife.h', 'src/core/', 'windows.h'], 'the program computes through the C interface'),
+    (
+        'cli',
+        ['include/rife.h', 'src/core/', 'windows.h', 'stb_image', 'webp/'],
+        'the program computes through the C interface',
+    ),
 ]
 SYSTEM = {
     'windows.h',

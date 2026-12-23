@@ -11,8 +11,8 @@ import pytest
 import torch
 from conftest import ABOUT, GPU, LAVAPIPE, built, random_state
 from convert import checked, layers, write
-from librife import Library, Video, frame
 from reference import ALL_PARTS, CORRECTION, LOCAL_CORRECTION, SHARED_RUN, Reference
+from rife.library import Library, Video, frame
 
 pytestmark = pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU")
 
@@ -26,7 +26,7 @@ def engine(request):
     """The library, for one shape of the matrix step, and with the kernels per pixel of NVIDIA (fp32)"""
     if not GPU:
         os.environ['RIFE_STEP'] = request.param
-    return Library(built('rife_shared' if GPU else 'rife_emulated'))
+    return Library(built('rife' if GPU else 'rife_emulated'))
 
 
 def untrained(path, push=0):
@@ -204,6 +204,58 @@ def test_fast_motion_has_a_run_for_every_output(engine, tmp_path):
                 assert [psnr(made, way, 255) > 50 for way in ways(i, t)] == [not alone, alone], (realtime, i, t)
 
 
+def hermite(plane, size, step, shift):
+    """Scaled down to `size` rows and columns, by axis: `step` pixels per pixel of the result, whose grid begins at `shift`"""
+    for axis in (0, 1):
+        at = (np.arange(size[axis]) + 0.5) * step[axis] + shift[axis]
+        d = np.minimum(abs(np.arange(-8, plane.shape[axis] + 8)[None] + 0.5 - at[:, None]) / step[axis], 1)
+        weights = (2 * d - 3) * d * d + 1
+        weights /= weights.sum(1, keepdims=True)
+        padded = np.pad(plane.astype(float), [(8, 8) if i == axis else (0, 0) for i in (0, 1)], 'edge')
+        plane = np.moveaxis(np.tensordot(weights, padded, (1, axis)), 0, axis)
+    return plane
+
+
+@one_step
+@pytest.mark.parametrize(
+    'bits, half, rgb_planes, location',
+    [(8, 1, 0, 0), (10, 1, 0, 2), (10, 1, 0, 1), (16, 0, 0, 0), (8, 0, 1, 0)],
+)
+def test_frames_are_scaled_down_to_the_output(opened, bits, half, rgb_planes, location):
+    """By 1.5 and a little less, as a film in 4K on a screen of 1440 lines. Colour stays where it belongs beside the luma"""
+    h, w, given_h, given_w = 128, 240, 190, 360
+    most = (1 << bits) - 1
+    small = Video(w, h, bits, half, half, rgb_planes)
+    large = Video(w, h, bits, half, half, rgb_planes, given_w, given_h)
+    noise = np.random.default_rng(0).integers(-most // 12, most // 12, (3, given_h, given_w))
+    given, expected = [], []
+    offset = {0: (0, -0.5), 1: (0, 0), 2: (-0.5, -0.5)}[
+        location
+    ]  # of a sample of colour from the centre of its pixels, rows and columns
+    for p in pictures(2, given_h, given_w):
+        full = np.clip(p / 255 * most + noise, 0, most)
+        planes = [full[0], *(x[:: 1 + half, :: 1 + half] for x in full[1:])]
+        given.append([np.ascontiguousarray(x.round().astype(large.dtype)) for x in planes])
+        step = given_h / h, given_w / w
+        shift = [offset[i] * (step[i] - 1) / 2 if half else 0 for i in (0, 1)]
+        expected.append(
+            [
+                np.ascontiguousarray(hermite(x, shape, step, shift if i else (0, 0)).round().astype(small.dtype))
+                for i, (x, shape) in enumerate(zip(given[-1], small.shapes(), strict=True))
+            ]
+        )
+    info = {'full_range': 1, 'chroma_location': location}
+    with opened(large) as network:
+        passed = [network.passed(frame(f, i, **info)) for i, f in enumerate(given)]
+        made = network.interpolate(frame(given[0], 0, **info), frame(given[1], 1, **info), 0.4)
+    for x, y in zip(sum(passed, []), sum(expected, []), strict=True):
+        assert abs(x.astype(int) - y.astype(int)).max() <= 1 + (most >> 12)
+    with opened(small) as network:
+        alike = network.interpolate(frame(expected[0], 0, **info), frame(expected[1], 1, **info), 0.4)
+    error = np.concatenate([(x.astype(float) - y).ravel() for x, y in zip(made, alike, strict=True)])
+    assert 20 * np.log10(most) - 10 * np.log10((error**2).mean() + 1e-9) > 50
+
+
 @one_step
 def test_a_single_output_has_a_run_of_its_own(opened, model):
     """50 to 60 frames per second: one output between two frames; the second interval knows from the first"""
@@ -259,6 +311,7 @@ def test_opens_and_closes_again_and_again(opened, tmp_path):
         with opened(Video(128, 128, 8, 0, 0, 1), realtime=realtime) as network:
             made.append(np.stack(network.interpolate(rgb(a, 1), rgb(b, 2))))
             if realtime:
-                assert 0 == network.pick_level(0) < network.pick_level(1e9) == network.levels() - 1
+                best = network.levels() - 1
+                assert network.pick_level(1e9, best) == best and network.pick_level(1e9, 0) == 0
     assert all((m == made[0]).all() for m in made)
     assert list(tmp_path.glob('pipelines-*.bin'))

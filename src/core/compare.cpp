@@ -71,6 +71,8 @@ rife_change compare(const Cells& a, const Cells& b) {
 }
 
 rife_change rife_compare(const rife_video* video, const rife_frame* a, const rife_frame* b) {
-  const auto shrunk = video->bits == 8 ? shrink<uint8_t> : shrink<uint16_t>;
-  return compare(shrunk(*video, *a), shrunk(*video, *b));
+  rife_video given = *video;
+  if (given.given_width) given.width = given.given_width, given.height = given.given_height;
+  const auto shrunk = given.bits == 8 ? shrink<uint8_t> : shrink<uint16_t>;
+  return compare(shrunk(given, *a), shrunk(given, *b));
 }

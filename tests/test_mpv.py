@@ -55,13 +55,10 @@ def script(model, folder, options, plugin='rifecpp_stub'):
 class Player:
     """mpv, asked for its properties while it plays"""
 
-    def __init__(self, clip, model, tmp_path, options, plugin='rifecpp_stub', extra=()):
-        file = script(model, tmp_path, options, plugin)
-        self.log = tmp_path / 'stub.log'
-        self.times = tmp_path / 'times.log'
-        pipe = tmp_path / 'mpv'
+    def __init__(self, clip, folder, *options):
+        self.log, self.times, pipe = folder / 'stub.log', folder / 'times.log', folder / 'mpv'
         self.process = subprocess.Popen(
-            [MPV, '--no-config', '--vo=null', '--ao=null', '--terminal=yes', '--msg-level=all=warn', f'--input-ipc-server={pipe}', f'--vf=vapoursynth={file}', *extra, clip],
+            [MPV, '--vo=null', '--ao=null', '--terminal=yes', '--msg-level=all=warn', f'--input-ipc-server={pipe}', *options, clip],
             env={**os.environ, 'RIFE_STUB_LOG': str(self.log)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         )  # fmt: skip
         self.socket = socket.socket(socket.AF_UNIX)
@@ -79,6 +76,7 @@ class Player:
             for line in self.answers:
                 answer = json.loads(line)
                 if 'error' in answer:
+                    assert command[0] == 'get_property' or answer['error'] == 'success', (command, answer)
                     return answer.get('data')
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -99,6 +97,11 @@ class Player:
         return seen
 
 
+def play(clip, model, folder, options, *more):
+    """With the script for mpv-lazy and these options of it"""
+    return Player(clip, folder, '--no-config', f'--vf=vapoursynth={script(model, folder, options)}', *more)
+
+
 def report(player):
     """The plugin's own numbers about the last part that was played, and into the output of the test"""
     line = player.times.read_text().splitlines()[-1]
@@ -115,7 +118,7 @@ def report(player):
     [('film', {}, 60), ('film10', {'Keep_Source': 1}, 60), ('varying', {}, 60), ('varying', {'Fps_Out': '2x'}, 60)],
 )
 def test_plays_in_time(clips, small_model, tmp_path, clip, options, rate):
-    player = Player(clips / f'{clip}.mkv', small_model, tmp_path, options)
+    player = play(clips / f'{clip}.mkv', small_model, tmp_path, options)
     seen = player.watch()
     position, offset, dropped, late, fps = zip(*seen, strict=True)
     assert max(map(abs, offset)) < 0.02
@@ -127,7 +130,7 @@ def test_plays_in_time(clips, small_model, tmp_path, clip, options, rate):
 
 
 def test_seeks_without_loading_the_network_again(clips, small_model, tmp_path):
-    player = Player(clips / 'film.mkv', small_model, tmp_path, {})
+    player = play(clips / 'film.mkv', small_model, tmp_path, {})
     for position in (5, 1, 6, 2, 3, 0, 7, 4) * 2:
         time.sleep(0.2)
         player.command('seek', position, 'absolute')
@@ -142,7 +145,57 @@ def test_seeks_without_loading_the_network_again(clips, small_model, tmp_path):
 def test_a_slow_gpu_gets_the_fast_level(clips, small_model, tmp_path, monkeypatch):
     """The best level takes 40 ms, a source frame lasts 42 ms, 70% of that may be used: only the level with half the time keeps up."""
     monkeypatch.setenv('RIFE_STUB_MS', '40')
-    player = Player(clips / 'film.mkv', small_model, tmp_path, {'Fps_Out': '2x'})
+    player = play(clips / 'film.mkv', small_model, tmp_path, {'Fps_Out': '2x'})
     seen = player.watch()
     assert set(re.findall(r'level (\d)', player.log.read_text())) == {'0'}
     assert seen[-1][2:4] == [0, 0]
+
+
+def test_goes_on_after_a_pause(clips, small_model, tmp_path):
+    """Longer than the engine keeps times, between any two frames"""
+    player = play(clips / 'film.mkv', small_model, tmp_path, {}, '--loop-file=inf')
+    time.sleep(1)
+    for i in range(3):
+        player.command('set_property', 'pause', True)
+        time.sleep(3.5)
+        player.command('set_property', 'pause', False)
+        time.sleep(0.5 + 0.11 * i)
+        assert player.command('get_property', 'time-pos') is not None, player.process.communicate()[0]
+    player.command('quit')
+    player.process.communicate()
+
+
+def test_options_from_the_program_that_starts_mpv(clips, small_model, tmp_path):
+    """user-data of mpv's filter; the panel and rife.lua use it"""
+    file, status = script(small_model, tmp_path, {}), tmp_path / 'status.json'
+    player = Player(clips / 'film.mkv', tmp_path, '--no-config', '--loop-file=inf')
+    for quality, used in (('best', 'best'), ('fastest', 'high')):  # two levels
+        options = json.dumps({'Quality': quality, 'Status': str(status)})
+        player.command(
+            'set_property', 'vf', [{'name': 'vapoursynth', 'params': {'file': str(file), 'user-data': options}}]
+        )
+        for _ in range(100):
+            time.sleep(0.1)
+            if status.exists() and json.loads(status.read_text())['quality'] == used:
+                break
+        else:
+            pytest.fail(f'{used} is not in use after 10 s')
+    options = json.dumps({'Screen_W': 800, 'Screen_H': 300})
+    player.command('set_property', 'vf', [{'name': 'vapoursynth', 'params': {'file': str(file), 'user-data': options}}])
+    for _ in range(100):
+        time.sleep(0.1)
+        shown = player.command('get_property', 'video-out-params')
+        if shown and (shown['w'], shown['h']) == (534, 300):  # 1280 x 720 in even numbers
+            break
+    else:
+        pytest.fail(f'mpv shows {shown}')
+    assert (shown.get('crop-w', 534), shown.get('crop-h', 300)) == (534, 300) and shown['aspect'] == pytest.approx(
+        16 / 9, rel=0.002
+    )
+    player.command('set_property', 'vf', [])
+    time.sleep(0.5)
+    assert not status.exists()
+    player.command('quit')
+    output = player.process.communicate()[0]
+    assert not re.search('error|fail|warn', output, re.I), output
+    assert player.log.read_text().count('open') == 2  # another size

@@ -1,12 +1,16 @@
-"""The C interface through ctypes, with numpy planes."""
+"""The C interface, include/rife.h, through ctypes, with numpy planes."""
 
 import ctypes as c
+import weakref
 
 import numpy as np
 
 
 class Video(c.Structure):
-    _fields_ = [(n, c.c_int) for n in ('width', 'height', 'bits', 'subsample_x', 'subsample_y', 'rgb')]
+    _fields_ = [
+        (n, c.c_int)
+        for n in ('width', 'height', 'bits', 'subsample_x', 'subsample_y', 'rgb', 'given_width', 'given_height')
+    ]
 
     def shapes(self):
         """Rows and columns of the planes."""
@@ -51,6 +55,9 @@ class Options(c.Structure):
     ]
 
 
+PARTS = {'shared_run': 1, 'local_correction': 2, 'correction': 4, 'all': 7}  # rife_part
+
+
 class Change(c.Structure):
     _fields_ = [('cut', c.c_float), ('brightest', c.c_float)]
 
@@ -65,40 +72,42 @@ def frame(planes, id=0, full_range=0, chroma_location=0):
     return Frame(id, pointers, strides, full_range, chroma_location)
 
 
+class Error(RuntimeError):
+    pass
+
+
 class Library:
     def __init__(self, path):
         lib = self.lib = c.CDLL(str(path))
+        for name in ('error', 'version', 'gpu_name', 'gpu_id', 'gpu_driver', 'gpu_kernels'):
+            getattr(lib, f'rife_{name}').restype = c.c_char_p
         lib.rife_open.restype = c.c_void_p
-        lib.rife_error.restype = lib.rife_gpu_id.restype = lib.rife_gpu_name.restype = lib.rife_version.restype = (
-            c.c_char_p
-        )
         lib.rife_compare.restype = Change
         lib.rife_compare_on_gpu.argtypes = [c.c_void_p, c.POINTER(Frame), c.POINTER(Frame), c.POINTER(Change)]
         lib.rife_pass.argtypes = [c.c_void_p, c.POINTER(Frame), c.POINTER(Output)]
-        lib.rife_pick_level.argtypes = [c.c_void_p, c.c_double]
-        lib.rife_level_milliseconds.argtypes = [c.c_void_p, c.c_int]
         lib.rife_level_milliseconds.restype = c.c_double
         lib.rife_levels.argtypes = lib.rife_close.argtypes = [c.c_void_p]
-        lib.rife_interpolate.argtypes = [
-            c.c_void_p,
-            c.POINTER(Frame),
-            c.POINTER(Frame),
-            c.c_float,
-            c.c_int,
-            c.POINTER(Output),
-        ]
+        lib.rife_pick_level.argtypes = [c.c_void_p, c.c_double, c.c_int]
+        lib.rife_level_milliseconds.argtypes = [c.c_void_p, c.c_int]
+        pictures = [c.POINTER(Frame), c.POINTER(Frame)]
+        lib.rife_interpolate.argtypes = [c.c_void_p, *pictures, c.c_float, c.c_int, c.POINTER(Output)]
+
+    def version(self):
+        return self.lib.rife_version().decode()
 
     def error(self):
-        return self.lib.rife_error().decode()
+        return Error(self.lib.rife_error().decode())
 
     def gpus(self):
-        return [self.lib.rife_gpu_name(i).decode() for i in range(self.lib.rife_gpu_count())]
+        """Names and UUIDs, the best one first"""
+        count = self.lib.rife_gpu_count()
+        if count < 0:
+            raise self.error()
+        return [(self.lib.rife_gpu_name(i).decode(), self.lib.rife_gpu_id(i).decode()) for i in range(count)]
 
     def gpu(self, uuid):
         """Index of the GPU with this UUID, written as by nvidia-smi"""
-        return [self.lib.rife_gpu_id(i).decode() for i in range(self.lib.rife_gpu_count())].index(
-            uuid.removeprefix('GPU-')
-        )
+        return [id for _, id in self.gpus()].index(uuid.removeprefix('GPU-'))
 
     def compare(self, video, a, b):
         return self.lib.rife_compare(c.byref(video), c.byref(a), c.byref(b))
@@ -110,33 +119,35 @@ class Library:
 
 
 class Network:
+    """One network on one GPU for one kind of video. Closed when nobody holds it any more"""
+
     def __init__(self, library, options, video):
         self.library, self.lib, self.video = library, library.lib, video
         self.handle = self.lib.rife_open(c.byref(options), c.byref(video))
         if not self.handle:
-            raise RuntimeError(library.error())
+            raise library.error()
+        self.close = weakref.finalize(self, self.lib.rife_close, self.handle)
 
     def __enter__(self):
         return self
 
     def __exit__(self, *_):
-        self.lib.rife_close(self.handle)
-        self.handle = None
+        self.close()
 
     def compare(self, a, b):
         change = Change()
         if self.lib.rife_compare_on_gpu(self.handle, c.byref(a), c.byref(b), c.byref(change)):
-            raise RuntimeError(self.library.error())
+            raise self.library.error()
         return change
 
     def levels(self):
         return self.lib.rife_levels(self.handle)
 
-    def pick_level(self, milliseconds):
-        return self.lib.rife_pick_level(self.handle, milliseconds)
+    def pick_level(self, milliseconds, best):
+        return self.lib.rife_pick_level(self.handle, milliseconds, best)
 
     def output(self):
-        out = [np.zeros(s, self.video.dtype) for s in self.video.shapes()]
+        out = [np.empty(s, self.video.dtype) for s in self.video.shapes()]
         return out, Output(
             (c.c_void_p * 3)(*(p.ctypes.data for p in out)), (c.c_ssize_t * 3)(*(p.strides[0] for p in out))
         )
@@ -144,12 +155,12 @@ class Network:
     def passed(self, a):
         out, target = self.output()
         if self.lib.rife_pass(self.handle, c.byref(a), c.byref(target)):
-            raise RuntimeError(self.library.error())
+            raise self.library.error()
         return out
 
     def interpolate(self, a, b, t=0.5, level=None):
         out, target = self.output()
         level = self.levels() - 1 if level is None else level
         if self.lib.rife_interpolate(self.handle, c.byref(a), c.byref(b), t, level, c.byref(target)):
-            raise RuntimeError(self.library.error())
+            raise self.library.error()
         return out

@@ -1,6 +1,7 @@
 // The C interface: checks arguments, turns exceptions into return values.
 #include "rife.h"
 
+#include <algorithm>
 #include <cstring>
 #include <exception>
 #include <string>
@@ -79,6 +80,8 @@ rife* rife_open(const rife_options* options, const rife_video* video) {
         require(video && video->width > 0 && video->height > 0, "the video has no size");
         require(video->bits >= 8 && video->bits <= 16, "the video has " + std::to_string(video->bits) + " bits per sample, 8 to 16 are supported");
         require((video->subsample_x | video->subsample_y | 1) == 1, "the chroma planes may have full or half size only");
+        require(video->given_width || video->given_height ? video->given_width >= video->width && video->given_height >= video->height : true,
+                "the frames that are given are smaller than those that come back");
         require(!video->rgb || !(video->subsample_x | video->subsample_y), "RGB planes have the same size");
         require(options->network_height >= 0 && options->network_height <= 16384, "network_height is not a number of lines");
         require((options->off & ~RIFE_ALL_PARTS) == 0, "off names a part that does not exist");
@@ -112,7 +115,7 @@ rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out) {
       [&] {
         require(r && a && out, "an argument is NULL");
         require_buffers_exist(a->buffer || out->buffer);
-        r->engine.pass(*a, *out);
+        out->milliseconds = r->engine.pass(*a, *out);
         return true;
       },
       false);
@@ -135,11 +138,7 @@ int rife_levels(const rife* r) { return r->levels; }
 
 double rife_level_milliseconds(const rife* r, int level) { return level < 0 || level >= r->levels ? 0 : r->engine.milliseconds(level); }
 
-int rife_pick_level(const rife* r, double milliseconds) {
-  int level = r->levels - 1;
-  while (level && r->engine.milliseconds(level) > milliseconds) --level;
-  return level;
-}
+int rife_pick_level(rife* r, double milliseconds, int best) { return r->engine.pick(milliseconds, std::clamp(best, 0, r->levels - 1)); }
 
 int rife_gpu_count(void) {
   return guarded([] { return static_cast<int>(gpus().size()); }, -1);
@@ -155,6 +154,11 @@ const char* rife_gpu_id(int gpu) {
   return g ? g->id.c_str() : nullptr;
 }
 
+const char* rife_gpu_driver(int gpu) {
+  const Engine::Gpu* const g = gpu_at(gpu);
+  return g ? g->driver.c_str() : nullptr;
+}
+
 const char* rife_gpu_kernels(int gpu) {
   const Engine::Gpu* const g = gpu_at(gpu);
   return g ? g->kernels.c_str() : nullptr;
@@ -164,4 +168,6 @@ rife_status rife_error_code(void) { return last_code; }
 
 const char* rife_error(void) { return last_error.c_str(); }
 
-const char* rife_version(void) { return RIFE_VERSION; }
+#define RIFE_TEXT(number) #number
+#define RIFE_DOTTED(major, minor, patch) RIFE_TEXT(major) "." RIFE_TEXT(minor) "." RIFE_TEXT(patch)
+const char* rife_version(void) { return RIFE_DOTTED(RIFE_VERSION_MAJOR, RIFE_VERSION_MINOR, RIFE_VERSION_PATCH); }
