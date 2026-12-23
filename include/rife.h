@@ -52,7 +52,7 @@ typedef struct rife_frame {
   ptrdiff_t stride[3];  // bytes from row to row
   int full_range;
   int chroma_location;             // of smaller planes, ITU-T H.273: 0 left, 1 centre, 2 top left, 3 top, 4 bottom left, 5 bottom
-  struct AHardwareBuffer* buffer;  // Android: the frame as the decoder has left it, instead of `plane`. Of any size: it is scaled to that of the video
+  struct AHardwareBuffer* buffer;  // Android: the frame as the decoder has left it, instead of `plane`
 } rife_frame;
 
 typedef struct rife_output {

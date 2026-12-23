@@ -309,7 +309,7 @@ int Engine::State::place(Job& job, int i, const rife_frame& f, int keep) {
     at += row * plane.given.h;
   }
   vk.barrier(c);
-  if (frames.scaled() && !f.buffer)
+  if (frames.scaled())
     for (const Launch& l : frames.scale(slot, f.chroma_location)) vk.record(c, l);
   for (const Launch& l : frames.prepare(slot)) vk.record(c, l);
   for (const auto& n : networks) n->encoded[slot] = kNone;

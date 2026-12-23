@@ -98,6 +98,8 @@ const SystemBuffers::Imported& SystemBuffers::import(AHardwareBuffer* buffer, bo
   if (output && format.format != wanted) throw Failure(RIFE_BAD_ARGUMENT, "the output buffer is not R8G8B8A8, or R10G10B10A2 for more than 8 bits");
   const Size n = frames_.plane[0].size;
   if (output && !(b->size == n) && !(b->size == Size{n.w, n.h})) throw Failure(RIFE_BAD_ARGUMENT, "the output buffer does not have the size of the video");
+  if (!output && !(b->size == frames_.plane[0].given))
+    throw Failure(RIFE_BAD_ARGUMENT, "the decoder's buffer does not have the size of the frames that are given");
   const VkExternalFormatANDROID external = {VK_STRUCTURE_TYPE_EXTERNAL_FORMAT_ANDROID, nullptr, output ? 0 : format.externalFormat};
   const VkExternalMemoryImageCreateInfo memory = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO, &external, kKind};
   const VkImageCreateInfo image = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
@@ -179,15 +181,14 @@ void SystemBuffers::own(VkCommandBuffer c, const Imported& b, bool acquire, bool
 
 void SystemBuffers::read(VkCommandBuffer c, int job, int which, AHardwareBuffer* from, int slot) {
   const Imported& b = import(from, false);
-  const Frames::Slot& s = frames_.slot[slot];
-  const Size n = frames_.plane[0].size;
+  const Img* planes = frames_.scaled() ? frames_.whole : frames_.slot[slot].plane;
+  const Size n = frames_.plane[0].given;
   Img image;
   image.i = b.image, image.v = b.view;
-  const std::vector<Bind> binds = {Bind::fixed(image, sampler_), s.plane[0], s.plane[1], s.plane[2]};
+  const std::vector<Bind> binds = {Bind::fixed(image, sampler_), planes[0], planes[1], planes[2]};
   Launch& l = read_[job][which];
   kernel_arguments::SystemFrameArgs a = {};
   a.inv = {1.f / static_cast<float>(n.w), 1.f / static_cast<float>(n.h)}, a.h = n.h, a.w = n.w, a.gain = 1 / frames_.gain;
-  a.smaller = b.size.h > n.h || b.size.w > n.w;
   if (l.pipe) {
     vk_.bind(l, binds);
     std::memcpy(l.args.data(), &a, sizeof(a));
