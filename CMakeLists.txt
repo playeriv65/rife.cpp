@@ -135,7 +135,7 @@ if(RIFE_BENCH)
   if(ANDROID) # bench as an app, bench/app
     add_library(rifetest SHARED bench/bench.cpp bench/app/run.cpp $<TARGET_OBJECTS:bench_kernels>)
     target_compile_definitions(rifetest PRIVATE main=bench)
-    target_link_libraries(rifetest PRIVATE rife log)
+    target_link_libraries(rifetest PRIVATE rife_static log)
     target_link_options(rifetest PRIVATE -static-libstdc++ -s)
     rife_uses_vulkan(rifetest)
   endif()

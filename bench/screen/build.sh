@@ -12,7 +12,7 @@ mkdir -p "$out"
 "$JAVA_HOME/bin/java" -cp "$d8" com.android.tools.r8.D8 --lib "$android" --min-api 34 --output "$classes" "$classes"/*.class
 cp "$classes/classes.dex" "$out/show.dex"
 "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android34-clang++ -std=c++17 -O2 -Wall -Wextra -fPIC -shared -static-libstdc++ -s -I"$here/../../include" \
-  "$here/play.cpp" -Wl,--whole-archive "$build/librife.a" -Wl,--no-whole-archive -lmediandk -lnativewindow -landroid -lsync -llog -ldl -o "$out/libshow.so"
+  "$here/play.cpp" -Wl,--whole-archive "$build/librife_static.a" -Wl,--no-whole-archive -lmediandk -lnativewindow -landroid -lsync -llog -ldl -o "$out/libshow.so"
 cat > "$out/show.sh" << 'END'
 cd "$(dirname "$0")" || exit
 export SHOW_DIR=$PWD CLASSPATH=$PWD/show.dex
