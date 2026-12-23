@@ -21,8 +21,7 @@ struct Device {
   bool plain = false;      // no matrix step: plain.slang and planes.slang
   int pixel_lanes = 0;     // wave of the kernels that work per pixel; 0: as the driver likes (Intel's decides by the registers a kernel needs)
   bool fp32 = false;       // the kernels that work per pixel sum up in fp32 (FP32 in common.slang)
-  // Bytes of a uniform buffer that a kernel may read. Adreno 732, driver 762.36: a kernel that reads more than 8192 writes nothing at all, and nothing reports
-  // it
+  // Bytes of a filter in a uniform buffer. On an Adreno 732 with the driver 762.36 the four kernels with more than 8192 write nothing, and nothing reports it
   size_t constants = SIZE_MAX;
   bool cubic = false;       // the sampler has a Catmull-Rom filter, for some formats (Vulkan::filters)
   size_t group_memory = 0;  // bytes per work-group

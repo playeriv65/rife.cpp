@@ -106,7 +106,7 @@ std::string cache_folder(const std::string& given) {
 
 #ifdef RIFE_EMULATED
 // For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16, 8x8, 8x16 or plain, and
-// "16 fp32" or "plain fp32" with the kernels per pixel as on NVIDIA, "plain cut" with filters of at most 8 KB as on Adreno
+// "16 fp32" or "plain fp32" with the kernels per pixel as on NVIDIA, "plain cut" with filters of at most 8 KB as on an Adreno 732
 Device emulated() {
   Device d;
   const char* const given = std::getenv("RIFE_STEP");

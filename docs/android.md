@@ -66,3 +66,34 @@ GPU alone, black screen, 1080p, 720 lines, block 4, a run of the network for eve
 21.1 ms.
 
 Tried without gain: sleeping instead of waiting for the DSP with a stopped core takes 0.1 s of CPU time per second instead of 0.2 to 0.3, but no less power, and P99 gets 2 ms longer.
+
+## An Adreno without matrix instructions
+
+Adreno 732 (Snapdragon 7+ Gen 3), driver 762.36, measured on a Xiaomi Pad 7 on 2026-12-23. It has no `VK_KHR_cooperative_matrix`, so `plain.slang` and `planes.slang` compute the convolutions.
+
+- The kernels with more than 8 KB of filter in a uniform buffer wrote nothing there, without an error: the ResConvs of block 4, whose picture was wrong (34.5 dB), and with fp32 filters also the
+  encoder's. A layer now takes two launches where its filter is larger; block 4 has 57.5 dB. A small kernel that reads 16 KB computes rightly, so the size alone is not the cause.
+- **fp16 is the slow arithmetic**: `fma` on fp16 reaches 0.31 TFLOPS, on fp32 1.45. An Adreno 840 has it the other way round, 7.2 and 3.7. The ResConvs run at 0.24 TFLOPS and the encoder at 0.23, close to
+  that limit.
+
+What was tried for the ResConvs, 1080p with 480 lines, block 3, ms per new frame with all pictures right (64.7 to 65.1 dB). "4 x 1": a lane computes 4 output channels of 1 pixel; maps and filters are read
+16 bytes at a time:
+
+| maps, filters | lane | block 0 | block 1 | block 2 | block 3 | whole frame |
+|---|---|---:|---:|---:|---:|---:|
+| today: buffers, 8 bytes at a time | 4 to 32 x 1 | 2.5 | 2.6 | 5.2 | 5.1 | 28.7 |
+| buffers | 4 x 1 | 1.98 | 2.02 | 3.84 | 6.12 | 26.7 |
+| | 8 x 1 | 4.03 | 3.13 | 3.97 | 6.50 | 30.4 |
+| | 8 x 2 | 3.75 | 2.87 | 3.09 | 4.52 | 26.5 |
+| | 4 x 4 | 2.48 | 2.18 | 2.68 | 4.07 | 25.6 |
+| | 8 x 4 | 5.58 | 3.59 | 3.45 | 4.96 | 31.3 |
+| | 16 x 4 | 9.53 | 6.41 | 4.79 | 7.85 | 43.0 |
+| maps as an image, filters in a buffer | 8 x 2 | 3.39 | 2.80 | 3.10 | 4.96 | 26.5 |
+| | 4 x 4 | 2.26 | 2.02 | 2.61 | 3.95 | 25.2 |
+| | 8 x 4 | 5.15 | 3.31 | 3.53 | 4.83 | 30.4 |
+| both as images | 8 x 4 | 6.95 | 4.50 | 4.74 | 6.79 | 39.2 |
+| buffers, 8 bytes at a time | 8 x 2 | 3.63 | 2.72 | 2.96 | 4.34 | 26.6 |
+| filters in constant registers, a layer in many launches | 8 x 1 | 37.4 | 21.5 | 10.9 | 9.0 | 96.7 |
+
+None of these is in the engine yet. Next: multiply and add apart instead of `fma`, which may be what the driver has to imitate in fp16, and sums in fp32. On an Adreno 840 without its matrix instructions
+the first changes nothing, and the second takes 5% longer.
