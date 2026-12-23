@@ -32,7 +32,25 @@ void wait_for(const uint32_t* word, uint32_t value) {
 
 Plane plane(const Buf& memory, const Img& image) { return {static_cast<uint32_t>(memory.at + image.at), static_cast<uint32_t>(image.pitch)}; }
 
+// The network for this size of its picture, without its addresses
+void describe(NetDesc& d, const Model& model, Size picture) {
+  d.H = picture.h, d.W = picture.w, d.blocks = static_cast<int>(model.blocks.size());
+  for (int k = 0; k < d.blocks; ++k) {
+    const Block& b = model.blocks[k];
+    const int n = static_cast<int>(b.dilations.size());
+    if (n > MAX_RES) throw Failure(RIFE_BAD_MODEL, "the DSP has room for " + std::to_string(MAX_RES) + " ResConvs per block");
+    d.scale[k] = b.scale, d.mid[k] = b.entry, d.width[k] = b.width, d.res[k] = n;
+    for (int j = 0; j < n; ++j) d.dilation[k][j] = b.dilations[j];
+  }
+}
+
 }  // namespace
+
+bool HexagonNetwork::fits(const Hexagon& dsp, const Model& model, Size picture) {
+  NetDesc d = {};
+  describe(d, model, picture);
+  return dsp.fits(d);
+}
 
 struct HexagonNetwork::Events {
   explicit Events(const Vulkan& vulkan) : vk(vulkan) {
@@ -79,19 +97,15 @@ HexagonNetwork::HexagonNetwork(Vulkan& vulkan, Hexagon& unit, PackedWeights& w, 
   d = reinterpret_cast<NetDesc*>(dsp.memory + page.at);
   std::memset(static_cast<void*>(d), 0, SHARED_START);
   for (int i = WORDS; i <= kWordSeen; i += WORD_STEP) words.push_back(vk.shared_view(page.at + i, WORD_STEP));
-  d->H = H, d->W = W, d->blocks = static_cast<int>(model.blocks.size());
+  describe(*d, model, picture);
   d->luma = plane(slots[0].luma_memory, slots[0].luma), d->features = plane(slots[0].features_memory, slots[0].features);
   d->luma_slot = plane(slots[1].luma_memory, slots[1].luma).at - d->luma.at;
   d->features_slot = plane(slots[1].features_memory, slots[1].features).at - d->features.at;
   if (plane(slots[2].luma_memory, slots[2].luma).at - d->luma.at != 2 * d->luma_slot) throw Failure(RIFE_FAILED, "the slots do not follow each other");
   for (int k = 0; k < d->blocks; ++k) {
-    const Block& b = model.blocks[k];
-    const int n = static_cast<int>(b.dilations.size()), hk = H / b.scale, wk = W / b.scale;
-    if (n > MAX_RES) throw Failure(RIFE_BAD_MODEL, "the DSP has room for " + std::to_string(MAX_RES) + " ResConvs per block");
-    d->scale[k] = b.scale, d->mid[k] = b.entry, d->width[k] = b.width, d->res[k] = n;
-    for (int j = 0; j < n; ++j) d->dilation[k][j] = b.dilations[j];
+    const int hk = H / d->scale[k], wk = W / d->scale[k];
     d->flow[k] = plane(level[k], flow[k]), d->mask[k] = plane(level[k], mask[k]);
-    if (b.scale == 1) {
+    if (d->scale[k] == 1) {
       rows = vk.shared_buffer(static_cast<size_t>(H) / 2 * (W / 2) * 32);
       d->half = {static_cast<uint32_t>(rows.at), static_cast<uint32_t>(W / 2 * 32)};
       continue;

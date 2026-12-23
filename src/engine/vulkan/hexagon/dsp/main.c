@@ -1,5 +1,6 @@
 // Entry points of the DSP library (rife_dsp.idl)
 #include <stdlib.h>
+#include <string.h>
 
 #include "net.h"
 #include "rife_dsp.h"
@@ -17,6 +18,13 @@ AEEResult rife_dsp_close(remote_handle64 h) {
 }
 AEEResult rife_dsp_start(remote_handle64 h, uint32 corner) { return rt_start(corner); }
 AEEResult rife_dsp_map(remote_handle64 h, uint32 fd, uint32 size) { return rt_map(fd, size); }
+AEEResult rife_dsp_fits(remote_handle64 h, const unsigned char* desc, int bytes, int32* yes) {
+  NetDesc d;
+  if (bytes != sizeof(d)) return AEE_EBADPARM;
+  memcpy(&d, desc, sizeof(d));
+  *yes = net_fits(&d);
+  return 0;
+}
 AEEResult rife_dsp_load(remote_handle64 h, uint32 fd, uint32 desc, int32* index) {
   uint8_t* p = rt_ptr(fd);
   *index = p ? net_load(p, (const NetDesc*)(p + desc)) : -1;

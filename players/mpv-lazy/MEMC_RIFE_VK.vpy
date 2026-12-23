@@ -51,9 +51,11 @@ rate = output_rate(source, display) if Fps_Out == "auto" else display if Fps_Out
 if rate == "2x":
     options = {"factor_num": 2}
 else:
-    # Film counts 24000/1001 frames per second: with 60000/1001 the five steps of 24 to 60 stay the same through the whole film
+    # Film counts 24000/1001 frames per second: with 60000/1001 the five steps of 24 to 60 stay the same through the whole film, and 120000/1001 shows every frame
+    # of it. A display says 119.98 or so
     ntsc = abs(source * 1.001 - round(source * 1.001)) < 1e-3
-    rate = Fraction(60000, 1001) if rate == 60 and ntsc else Fraction(rate).limit_denominator(1001)
+    even = abs(rate * 2 / source - round(rate * 2 / source)) < 0.01
+    rate = Fraction(round(rate) * 1000, 1001) if ntsc and even else Fraction(rate).limit_denominator(1001)
     options = {"fps_num": rate.numerator, "fps_den": rate.denominator, "keep_source": Keep_Source}
 
 if not Sc_Mode:

@@ -26,11 +26,17 @@ class Frame(c.Structure):
         ('stride', c.c_ssize_t * 3),
         ('full_range', c.c_int),
         ('chroma_location', c.c_int),
+        ('buffer', c.c_void_p),
     ]
 
 
 class Output(c.Structure):
-    _fields_ = [('plane', c.c_void_p * 3), ('stride', c.c_ssize_t * 3), ('milliseconds', c.c_double)]
+    _fields_ = [
+        ('plane', c.c_void_p * 3),
+        ('stride', c.c_ssize_t * 3),
+        ('milliseconds', c.c_double),
+        ('buffer', c.c_void_p),
+    ]
 
 
 class Options(c.Structure):
@@ -40,6 +46,7 @@ class Options(c.Structure):
         ('network_height', c.c_int),
         ('realtime', c.c_int),
         ('cache', c.c_char_p),
+        ('gpu_megahertz', c.c_int),
     ]
 
 

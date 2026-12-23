@@ -180,7 +180,10 @@ FILM_60, FILM_48 = Fraction(60000, 1001), Fraction(48000, 1001)
         (Fraction(60), 144, {}, 60),
         (1 / FILM, 60, {'Fps_Out': '2x'}, FILM_48),
         (1 / FILM, 165, {'Fps_Out': 'display'}, 165),
-        (1 / FILM, 60, {'Fps_Out': 120}, 120),
+        (1 / FILM, 60, {'Fps_Out': 120}, 2 * FILM_60),
+        (1 / FILM, 119.98, {'Fps_Out': 'display'}, 2 * FILM_60),
+        (Fraction(24), 119.98, {'Fps_Out': 120}, 120),
+        (Fraction(25), 60, {'Fps_Out': 120}, 120),
         (1 / FILM, 60, {'Keep_Source': 1}, FILM_60),
     ],
 )

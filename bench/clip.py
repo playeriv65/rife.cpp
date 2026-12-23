@@ -59,7 +59,7 @@ def main():
         f.write((' '.join(map(str, ('clip', w, h, bits, sx, sy, 0, a.lines, a.time, *a.blocks))) + '\n').encode())
         f.write(raw)
         for level in range(len(a.blocks)):
-            for p in reference.planes(pieces[:3], pieces[3:], a.time, level, a.lines, bits=bits):
+            for p in reference.planes(pieces[:3], pieces[3:], a.time, level, a.lines, bits=bits, shared=True):
                 f.write((p.clamp(0, 1) * (2**bits - 1)).round().cpu().numpy().astype(video.dtype).tobytes())
 
 

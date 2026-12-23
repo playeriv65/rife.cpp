@@ -6,14 +6,18 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
+#include <deque>
 #include <memory>
 #include <mutex>
-#include <optional>
+#include <numeric>
 #include <set>
 
 #include "../../core/choice.h"
 #include "../../core/failure.h"
 #include "network.h"
+#ifdef __ANDROID__
+#include "android.h"
+#endif
 #ifdef RIFE_HEXAGON
 #include "hexagon/network.h"
 #endif
@@ -34,11 +38,12 @@ constexpr uint64_t kNone = ~uint64_t{0};
 
 struct Engine::State {
   struct Job {  // what one call needs of its own, so that a call can copy while another one computes
-    Buf in[2], out;
+    Buf in[2], out, motion;
     VkCommandBuffer commands;
     VkFence done;
     VkQueryPool times;
     bool busy = false;
+    int number = 0;
   };
   static constexpr int kJobs = 3;
   using Turn = std::pair<uint64_t, float>;  // number of the first frame, time
@@ -47,14 +52,24 @@ struct Engine::State {
   Job& take(Turn turn);
   void give_back(Job& job);
   int slot_of(uint64_t id, int keep, bool& is_new);
+  double compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, float& ran_at, AHardwareBuffer* out);
 
   std::unique_ptr<Network> make_network(Size picture);
 
   Vulkan vk;
   Frames frames;
   PackedWeights weights;
+#ifdef __ANDROID__
+  SystemBuffers& system_buffers() {
+    static_assert(SystemBuffers::kJobs == kJobs);
+    if (!system) system = std::make_unique<SystemBuffers>(vk, frames);
+    return *system;
+  }
+  std::unique_ptr<SystemBuffers> system;  // made when a frame comes in one
+#endif
 #ifdef RIFE_HEXAGON
   std::unique_ptr<Hexagon> dsp;
+  std::vector<Size> on_dsp;  // the pictures that it has room for; the GPU does the others alone
 #endif
   struct Sized {  // the network for one size of its picture, made when a level first needs it
     Size size;
@@ -74,6 +89,16 @@ struct Engine::State {
     float t = 0;
     bool operator==(const Run& o) const { return sized == o.sized && block == o.block && a == o.a && b == o.b && t == o.t; }
   } run;
+  struct Interval {  // between two frames
+    uint64_t a, b;
+    bool alone;  // every output has a run of the network for its time; else they share one in the middle
+    std::vector<float> times = {};
+    double motion = -1;  // Network::kFast; not known yet
+  };
+  std::deque<Interval> intervals;  // the last ones
+  Interval& interval(uint64_t a, uint64_t b);
+  const Interval* before(const Interval& i) const;
+  const bool realtime;
 
   std::mutex order;  // of the submissions: the frames in the slots change with them
   uint64_t held[Frames::kSlots];
@@ -86,23 +111,26 @@ struct Engine::State {
   Job jobs[kJobs];
 
   std::mutex choice_mutex;
-  std::optional<LevelChoice> choice;  // with options.realtime
+  std::unique_ptr<LevelChoice> choice;  // with options.realtime
 };
 
 Engine::State::State(const Model& model, const rife_options& options, const rife_video& v)
-    : vk(options.gpu, options.cache ? options.cache : ""), frames(vk, v, model.filter), weights(vk, model) {
+    : vk(options.gpu, options.cache ? options.cache : ""), frames(vk, v, model.filter), weights(vk, model), realtime(options.realtime) {
   std::fill(std::begin(held), std::end(held), kNone);
+#ifdef __ANDROID__
+  if (options.gpu_megahertz > 0) limit_clock(options.gpu_megahertz);
+#endif
   const std::vector<Level> levels = model.levels_for(v.width, v.height, options.realtime);
 #ifdef RIFE_HEXAGON
-  std::vector<Size> sizes;
-  size_t bytes = 0;
-  for (const Level& l : levels) {
-    const Size size = picture_size(v, l.lines, options.network_height, model.padding());
-    if (std::find(sizes.begin(), sizes.end(), size) == sizes.end()) sizes.push_back(size), bytes += HexagonNetwork::memory(model, size);
-  }
   if (Hexagon::usable()) {
-    dsp = std::make_unique<Hexagon>(bytes);
-    vk.share(dsp->dma_buf, dsp->size);
+    dsp = std::make_unique<Hexagon>();
+    size_t bytes = 0;
+    for (const Level& l : levels) {
+      const Size size = picture_size(v, l.lines, options.network_height, model.padding());
+      if (std::find(on_dsp.begin(), on_dsp.end(), size) == on_dsp.end() && HexagonNetwork::fits(*dsp, model, size))
+        on_dsp.push_back(size), bytes += HexagonNetwork::memory(model, size);
+    }
+    if (bytes) dsp->allocate(bytes), vk.share(dsp->dma_buf, dsp->size);
   }
 #endif
   for (const Level& l : levels) {
@@ -114,18 +142,50 @@ Engine::State::State(const Model& model, const rife_options& options, const rife
     }
     speeds.push_back({it->get(), l.block});
   }
-  for (Job& j : jobs) {
+  for (int i = 0; i < kJobs; ++i) {
+    Job& j = jobs[i];
+    j.number = i;
     for (Buf& b : j.in) b = vk.buffer(frames.bytes, true);
-    j.out = vk.buffer(frames.words * 4, true);
+    j.out = vk.buffer(frames.words * 4, true), j.motion = vk.buffer(frames.motion.size, true);
     j.commands = vk.commands(), j.done = vk.fence(), j.times = vk.timestamps(2);
   }
 }
 
 std::unique_ptr<Network> Engine::State::make_network(Size picture) {
 #ifdef RIFE_HEXAGON
-  if (dsp) return std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture);
+  if (std::find(on_dsp.begin(), on_dsp.end(), picture) != on_dsp.end()) {
+    struct Sharing {
+      Vulkan& vk;
+      explicit Sharing(Vulkan& v) : vk(v) { vk.sharing = true; }
+      ~Sharing() { vk.sharing = false; }
+    } const sharing(vk);
+    return std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture);
+  }
 #endif
   return std::make_unique<Network>(vk, weights, frames, picture);
+}
+
+const Engine::State::Interval* Engine::State::before(const Interval& i) const {  // the one that ends where it begins; none after a cut or a jump
+  for (const Interval& o : intervals)
+    if (o.b == i.a && &o != &i) return &o;
+  return nullptr;
+}
+
+// What an interval costs is decided when its first output is wanted. One output only, as between 50 and 60 frames per second, is best computed at its own time.
+// In playback, fast motion between the last frames whose motion is known speaks for a run per output too; files look at the interval itself
+// (Engine::interpolate)
+Engine::State::Interval& Engine::State::interval(uint64_t a, uint64_t b) {
+  for (Interval& i : intervals)
+    if (i.a == a && i.b == b) return i;
+  if (intervals.size() == 8) intervals.pop_front();
+  intervals.push_back({a, b, false});
+  Interval& now = intervals.back();
+  const Interval* last = before(now);
+  now.alone = last && last->times.size() == 1;
+  if (!realtime) return now;
+  while (last && last->motion < 0) last = before(*last);
+  now.alone |= last && last->motion > Network::kFast;
+  return now;
 }
 
 // The slot that holds the frame, or the one that was not needed for the longest time
@@ -166,8 +226,8 @@ void Engine::State::give_back(Job& job) {
 
 Engine::Engine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State(model, options, video)) {
   if (!options.realtime) return;
-  // First with a time between the frames and with the middle, which may take different kernels (Network::corrects): that compiles them and wakes the GPU up. Of
-  // the next three the shortest counts, as other programs may be using the GPU
+  // First with a time between the frames, from a run in the middle and from one of its own, and with the middle, which all take different kernels: that
+  // compiles them and wakes the GPU up. Of the next three the shortest counts, as other programs may be using the GPU
   State& s = *state_;
   std::vector<char> grey(s.frames.bytes, 64), out(s.frames.bytes);
   rife_frame a{}, b{};
@@ -177,34 +237,29 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
     a.stride[i] = b.stride[i] = o.stride[i] = static_cast<ptrdiff_t>(s.frames.plane[i].size.w) * s.frames.plane[i].bytes;
   }
   uint64_t id = kNone;
-  const float times[] = {0.25f, 0.5f, 0.5f, 0.5f, 0.5f};
-  constexpr int kFirst = 2;
+  const float times[] = {0.25f, 0.25f, 0.5f, 0.5f, 0.5f, 0.5f};
+  constexpr int kFirst = 3;
   std::vector<double> alone(s.speeds.size());
-  for (int run = 0; run < 5; ++run)
+  for (int run = 0; run < 6; ++run)
     for (int l = 0; l < static_cast<int>(s.speeds.size()); ++l) {
       a.id = --id, b.id = --id;
+      s.intervals = {{a.id, b.id, run == 1}};
       const double ms = interpolate(a, b, times[run], l, o);
       alone[l] = run > kFirst ? std::min(alone[l], ms) : ms;
     }
-  s.choice.emplace(alone);
+  s.intervals.clear();
+  s.choice = std::make_unique<LevelChoice>(alone);
 }
 
 Engine::~Engine() = default;
 
-double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out) {
-  State& s = *state_;
-  Vulkan& vk = s.vk;
-  State::Job& job = s.take({a.id, t});
-  struct GiveBack {
-    State& s;
-    State::Job& job;
-    ~GiveBack() { s.give_back(job); }
-  } const give_back{s, job};
-  State::Speed& speed = s.speeds[level];
+// `ran_at`: for which time the network has run. out: where the frame goes instead of the job's own memory, or none
+double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, float& ran_at, AHardwareBuffer* out) {
+  const Speed& speed = speeds[level];
   {
-    const std::lock_guard<std::mutex> lock(s.order);
-    if (!speed.sized->network) speed.sized->network = s.make_network(speed.sized->size);
-    ++s.calls;
+    const std::lock_guard<std::mutex> lock(order);
+    if (!speed.sized->network) speed.sized->network = make_network(speed.sized->size);
+    ++calls;
     const size_t kernels = vk.pipelines().size();
     const VkCommandBuffer c = job.commands;
     vk.begin(c);
@@ -214,23 +269,26 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
     int slots[2] = {-1, -1};
     const rife_frame* const pair[2] = {&a, &b};
     // the one that is kept first, so that the other one does not push it out
-    const int first = std::find(std::begin(s.held), std::end(s.held), b.id) != std::end(s.held) ? 1 : 0;
+    const int first = std::find(std::begin(held), std::end(held), b.id) != std::end(held) ? 1 : 0;
     for (const int i : {first, 1 - first}) {
       const rife_frame& f = *pair[i];
       bool is_new = false;
-      const int slot = slots[i] = s.slot_of(f.id, slots[1 - i], is_new);
+      const int slot = slots[i] = slot_of(f.id, slots[1 - i], is_new);
       if (is_new) {
         size_t at = 0;
-        for (int p = 0; p < 3; ++p) {
-          const Frames::Plane& plane = s.frames.plane[p];
+#ifdef __ANDROID__
+        if (f.buffer) system_buffers().read(c, job.number, i, f.buffer, slot);
+#endif
+        for (int p = 0; p < 3 && !f.buffer; ++p) {
+          const Frames::Plane& plane = frames.plane[p];
           const size_t row = static_cast<size_t>(plane.size.w) * plane.bytes;
           copy_rows(job.in[i].host + at, static_cast<ptrdiff_t>(row), static_cast<const char*>(f.plane[p]), f.stride[p], row, plane.size.h);
-          vk.copy(c, job.in[i], at, s.frames.slot[slot].plane[p]);
+          vk.copy(c, job.in[i], at, frames.slot[slot].plane[p]);
           at += row * plane.size.h;
         }
         vk.barrier(c);
-        for (const Launch& l : s.frames.prepare(slot)) vk.record(c, l);
-        for (const auto& n : s.networks) n->encoded[slot] = kNone;
+        for (const Launch& l : frames.prepare(slot)) vk.record(c, l);
+        for (const auto& n : networks) n->encoded[slot] = kNone;
       }
       if (speed.sized->encoded[slot] != f.id) {
         for (const Launch& l : speed.sized->network->encode(slot, f.full_range != 0)) vk.record(c, l);
@@ -238,14 +296,22 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
       }
     }
     Network& network = *speed.sized->network;
-    const State::Run run = {speed.sized, speed.block, a.id, b.id, network.time_of_run(t)};
-    if (!(run == s.run))
-      for (const Launch& l : network.flow_at(slots[0], slots[1], run.t, speed.block)) vk.record(c, l);
-    s.run = run;
-    for (const Launch& l : network.output(slots[0], slots[1], t, run.t, speed.block, a.chroma_location)) vk.record(c, l);
+    Interval& now = interval(a.id, b.id);
+    if (std::find(now.times.begin(), now.times.end(), t) == now.times.end()) now.times.push_back(t);
+    ran_at = now.alone ? t : Network::kMiddle;
+    const Run wanted = {speed.sized, speed.block, a.id, b.id, ran_at};
+    if (!(wanted == run))
+      for (const Launch& l : network.flow_at(slots[0], slots[1], ran_at, speed.block)) vk.record(c, l);
+    run = wanted;
+    for (const Launch& l : network.output(slots[0], slots[1], t, ran_at, speed.block, a.chroma_location)) vk.record(c, l);
     vk.barrier(c);
-    const VkBufferCopy all = {0, 0, s.frames.words * 4};
-    vk.CmdCopyBuffer(c, s.frames.output.b, job.out.b, 1, &all);
+#ifdef __ANDROID__
+    if (out) system_buffers().write(c, job.number, out, a.chroma_location);
+#endif
+    const VkBufferCopy all = {0, 0, frames.words * 4};
+    if (!out) vk.CmdCopyBuffer(c, frames.output.b, job.out.b, 1, &all);
+    const VkBufferCopy lengths = {0, 0, frames.motion.size};
+    vk.CmdCopyBuffer(c, frames.motion.b, job.motion.b, 1, &lengths);
     vk.barrier(c);
     vk.CmdWriteTimestamp(c, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, job.times, 1);
     vk.end(c);
@@ -259,14 +325,44 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
     if (vk.pipelines().size() > kernels) vk.save_cache();
   }
   vk.wait(job.done);
+  {
+    const float* const lengths = reinterpret_cast<const float*>(job.motion.host);
+    constexpr int kPlaces = Frames::kMotions[0] * Frames::kMotions[1];
+    const Size shown = frames.plane[0].size;
+    const std::lock_guard<std::mutex> lock(order);
+    interval(a.id, b.id).motion = std::accumulate(lengths, lengths + kPlaces, 0.0) / kPlaces * 1080 / std::min(shown.h, shown.w);
+  }
   uint64_t ticks[2] = {};
   Vulkan::check(vk.GetQueryPoolResults(vk.dev, job.times, 0, 2, sizeof(ticks), ticks, 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT), "timestamps");
   const double ms = static_cast<double>(ticks[1] - ticks[0]) * vk.d.tick_ns / 1e6;
-  if (s.choice) {
-    const std::lock_guard<std::mutex> lock(s.choice_mutex);
-    s.choice->add(level, a.id, b.id, ms, std::chrono::steady_clock::now());
+  if (choice) {
+    const std::lock_guard<std::mutex> lock(choice_mutex);
+    choice->add(level, a.id, b.id, ms, std::chrono::steady_clock::now());
   }
-  for (int p = 0; p < 3; ++p) {
+  return ms;
+}
+
+double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out) {
+  State& s = *state_;
+  State::Job& job = s.take({a.id, t});
+  struct GiveBack {
+    State& s;
+    State::Job& job;
+    ~GiveBack() { s.give_back(job); }
+  } const give_back{s, job};
+  float ran_at = 0;
+  double ms = s.compute(job, a, b, t, level, ran_at, out.buffer);
+  if (!s.realtime && ran_at != t) {
+    bool again = false;
+    {
+      const std::lock_guard<std::mutex> lock(s.order);
+      State::Interval& now = s.interval(a.id, b.id);
+      again = now.motion > Network::kFast;
+      now.alone |= again;
+    }
+    if (again) ms += s.compute(job, a, b, t, level, ran_at, out.buffer);
+  }
+  for (int p = 0; p < 3 && !out.buffer; ++p) {
     const Frames::Plane& plane = s.frames.plane[p];
     copy_rows(static_cast<char*>(out.plane[p]), out.stride[p], job.out.host + static_cast<size_t>(plane.at) * 4, static_cast<ptrdiff_t>(plane.row_words) * 4,
               static_cast<size_t>(plane.size.w) * plane.bytes, plane.size.h);

@@ -34,6 +34,7 @@ uv sync                                   # Python 3.12, for converter and tests
 cmake -S . -B build -G Ninja -DRIFE_TESTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=$(uv run vapoursynth get-include)
 cmake --build build && uv run pytest -q   # the kernels run on Mesa's Vulkan for the CPU; no test opens a graphics card unless RIFE_GPU=<UUID> names one
 uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang-format 20
+uv build --wheel python                   # the Python package; takes the default model from models/
 ```
 
 - Paths of this machine (released weights, mpv, ffmpeg) come from `.env`, see `.env.example`; tests without them are skipped.
@@ -49,6 +50,8 @@ uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang
 - mpv's clip has a length of INT_MAX / 16, no frame rate, and a duration per frame. At the end of a file, asking for a frame that does not exist also loses the frame that asked: request the next frame
   only when it is used.
 - `rifecpp` is the plugin's namespace; `rife` belongs to the ncnn plugin.
+- A GPU with little to do lowers its clock until every frame seems slow (Radeon 780M). Times from playback do not say how much more it could do: `src/core/choice.h`, `gpu_p95_ms` of `device.benchmark`.
+- mpv over ssh on Windows has no visible desktop: with real drawing it stops at the first frame and still reports no dropped frames. Look at `time-pos`.
 - Networks see luma only. There are no kernels for RGB input; the user decided this on 2026-12-22.
 - Samples of the output filter are clipped to 0 to 1 before the blend, as in training.
 

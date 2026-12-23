@@ -7,9 +7,13 @@
 - The planes of the output are sampled from the planes of the frames, with flow and mask enlarged from the maps of the blocks to the pixels of each plane (`output.slang`, `flow.slang`); chroma planes keep
   their place relative to the luma. The model file names the filter. For the cubic B-spline `coefficients.slang` prepares every new frame, and four bilinear samples make one of its 16 taps.
 - Before that `correct.slang` makes the flow fit the two frames better, on their full-size luma: steps of least squares at 1/2 and 1/1 resolution, from 1/4 on if the frame has 1.8 times the
-  lines of the network's picture. At times other than 0.5 only if that picture has fewer pixels than the frame.
-- For a picture of up to 512 lines all outputs between two frames come from one run of the network and the correction, in the middle (`Network::time_of_run`); `output.slang` moves flow and mask to
-  the time of the output. The engine keeps the last run, so 24 frames per second shown at 60 need one run per frame, not two. LPIPS is that of two runs, FloLPIPS 5% higher (656 frames).
+  lines of the network's picture. At times other than 0.5 only for such frames. The step at 1/2 also says how much difference it leaves; the step at 1/1 looks only at places of 60 x 28 pixels where
+  that is more than 2 of 255. That is 35% of the picture (115 pairs; P95 75%), and costs 0.5% LPIPS.
+- The outputs between two frames come from one run of the network and the correction, in the middle; `output.slang` moves flow and mask to the time of the output. The engine keeps the last run.
+  24 frames per second shown at 60 then need one run per frame, not two. It costs LPIPS in fast motion only, so from a mean motion of 64 pixels (at 1080 lines) on every output has a run for its
+  own time, as has one that is alone in its interval (50 to 60). `motion.slang` measures it with every run. Files decide by the interval itself and throw a run away in fast motion. Playback decides
+  by the interval before, and shares after a cut: on the 90 videos of DAVIS (24 frames per second, 6118 intervals, 8% fast) that is wrong for 2%, half of them fast ones that share a run, with 73 pixels
+  in the median.
 - Launches are prepared once per slot, pair of slots and exit. A new time changes 4 bytes of the arguments.
 - Needed: Vulkan 1.3, fp16 in arithmetic and storage buffers, scalar block layout, extended formats of storage images. Used where the driver has them: `VK_KHR_cooperative_matrix` with a fp16 step of
   16 x 16 x 16 or 64 x 64 x 16, the cubic filter and the on-chip memory of Qualcomm. Without the matrix step, and on Intel, `plain.slang` and `planes.slang` compute the convolutions.

@@ -55,6 +55,8 @@ def bspline_coefficients(x):
 
 
 class Reference:
+    FAST = 64  # from this motion on the network runs for every time (Flow.motion)
+
     def __init__(self, path, device='cpu'):
         f = gguf.GGUFReader(path)
         self.w = {
@@ -124,7 +126,8 @@ class Reference:
         shared=None,
     ):
         """a, b: the planes [H, W] of two frames, 0 to 1 for the smallest and largest code. Returns the planes between them. `lines`: as network_height.
-        `correct`: whether the flow is corrected (`Flow`); `shared`: whether flow and mask are those of the middle, moved to t; default: as the engine decides."""
+        `correct`: whether the flow is corrected (`Flow`); `shared`: whether flow and mask are those of the middle, moved to t; default: as the engine decides for
+        a file, by the motion."""
         h, w = a[0].shape
         most, last = self.levels[level]
         most = min(n for n in (most, lines, h, w) if n)  # of the shorter side
@@ -136,16 +139,20 @@ class Reference:
                 x = (x * (2**bits - 1) / 2 ** (bits - 8) - 16) / 219
             return (triangle(h, nh).to(x) @ x @ triangle(w, nw).to(x).T).clamp(0, 1)[None, None]
 
-        if shared is None:
-            shared = min(nh, nw) <= 512
-        run = 0.5 if shared else t
-        maps = self.maps(picture(luma[0]), picture(luma[1]), run, last)
-        flow = Flow(maps, self.scales, (nh, nw), (h, w), run, Flow.ENOUGH * (1 if rgb else 219 / 255))
-        reduced = nh * nw < h * w
+        def network(run):
+            maps = self.maps(picture(luma[0]), picture(luma[1]), run, last)
+            return maps, Flow(maps, self.scales, (nh, nw), (h, w), run, Flow.ENOUGH * (1 if rgb else 219 / 255))
+
+        run = t if shared is False else 0.5
+        maps, flow = network(run)
+        if shared is None and run != t and flow.motion() > self.FAST:
+            run = t
+            maps, flow = network(run)
+        coarse = 5 * h >= 9 * nh
         if correct is None:
-            correct = run == 0.5 or reduced
+            correct = run == 0.5 or coarse
         if correct:
-            flow.correct(*luma, quarter=5 * h >= 9 * nh)
+            flow.correct(*luma, quarter=coarse)
         out = []
         for p, q in zip(a, b, strict=True):
             ph, pw = p.shape
@@ -214,6 +221,13 @@ class Flow:
     def __call__(self, y, x):
         flow = self.coarse(y, x) + self.fine(y, x)
         return flow if self.u is None else flow + self.shared(self.correction(y, x))
+
+    def motion(self):
+        """Length of the motion between the frames, in pixels of a picture with 1080 lines, mean of 64 x 36 places"""
+        h, w = self.size
+        y, x = ((torch.arange(n) + 0.5) / n * size for n, size in ((36, h), (64, w)))
+        flow = self(y[:, None], x[None])
+        return (flow[:, 2:] - flow[:, :2]).norm(dim=1).mean().item() * 1080 / min(h, w)
 
     def correction(self, y, x):
         u, cell = self.u

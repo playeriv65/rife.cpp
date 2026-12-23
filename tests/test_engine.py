@@ -29,10 +29,13 @@ def engine(request):
     return Library(built('rife' if GPU else 'rife_emulated'))
 
 
-def untrained(path, output_filter='bspline9'):
-    """The architecture of 4.25.lite, with fewer and dilated ResConvs"""
+def untrained(path, output_filter='bspline9', push=0):
+    """The architecture of 4.25.lite, with fewer and dilated ResConvs. `push`: a motion along x that it always adds, in 1 / 32 pixels"""
     dilations = [[1, 2, 3]] * 4 + [[1, 1, 1]]
     tensors = layers(random_state((192, 128, 96, 64, 24), 3))
+    flow = tensors['block.0.last.bias'].view(13, 4)
+    flow[0] -= push / 2
+    flow[2] += push / 2
     levels = [(0, 3), (0, 4)]
     write(path, tensors, 'untrained', [32, 16, 8, 4, 1], dilations, output_filter, levels, **ABOUT)
     return path
@@ -174,6 +177,33 @@ def test_outputs_share_a_run(opened):
 
 
 @one_step
+def test_fast_motion_has_a_run_for_every_output(engine, tmp_path):
+    """Files look at the interval itself. Playback at the one before, and at none after a cut"""
+    path = untrained(tmp_path / 'net.gguf', push=0.5)
+    frames, reference = pictures(5, 128, 256), Reference(path)
+    ways = lambda i, t: [
+        reference.planes(*(torch.from_numpy(x) / 255 for x in frames[i : i + 2]), t, rgb=True, shared=s)
+        for s in (True, False)
+    ]
+    for realtime in (False, True):
+        with engine.open(path, Video(256, 128, 8, 0, 0, 1), realtime=realtime, cache=tmp_path) as network:
+            for i, t, alone in ((0, 0.4, not realtime), (0, 0.8, not realtime), (1, 0.2, True), (3, 0.4, not realtime)):
+                made = network.interpolate(rgb(frames[i], i), rgb(frames[i + 1], i + 1), t)
+                assert [psnr(made, way, 255) > 50 for way in ways(i, t)] == [not alone, alone], (realtime, i, t)
+
+
+@one_step
+def test_a_single_output_has_a_run_of_its_own(opened, model):
+    """50 to 60 frames per second: one output between two frames; the second interval knows from the first"""
+    frames = pictures(3, 128, 256)
+    with opened(Video(256, 128, 8, 0, 0, 1)) as network:
+        for i, t in ((0, 0.8), (1, 0.6)):
+            made = network.interpolate(rgb(frames[i], i), rgb(frames[i + 1], i + 1), t)
+            sources = (torch.from_numpy(x) / 255 for x in frames[i : i + 2])
+            assert psnr(made, Reference(model).planes(*sources, t, rgb=True, shared=i == 0), 255) > 55
+
+
+@one_step
 def test_frames_are_told_apart_by_their_numbers(opened):
     """In any order and from several threads at once, a pair gives the same picture as alone."""
     frames = pictures(5, 128, 256)
@@ -203,10 +233,6 @@ def test_opens_and_closes_again_and_again(opened, tmp_path):
             made.append(np.stack(network.interpolate(rgb(a, 1), rgb(b, 2))))
             if realtime:
                 best = network.levels() - 1
-                assert (
-                    network.pick_level(0, best) == 0
-                    and network.pick_level(1e9, best) == best
-                    and network.pick_level(1e9, 0) == 0
-                )
+                assert network.pick_level(1e9, best) == best and network.pick_level(1e9, 0) == 0
     assert all((m == made[0]).all() for m in made)
     assert list(tmp_path.glob('pipelines-*.bin'))

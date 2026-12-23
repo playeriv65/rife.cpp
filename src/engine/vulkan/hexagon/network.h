@@ -12,9 +12,10 @@ struct NetDesc;
 
 class HexagonNetwork : public Network {
  public:
+  static bool fits(const Hexagon& dsp, const Model& model, Size picture);
   static size_t memory(const Model& model, Size picture);  // bytes that one takes of the shared memory
 
-  // `dsp.memory` is what `vk` shares (Vulkan::share)
+  // `dsp.memory` is what `vk` shares, and it is sharing (Vulkan::share)
   HexagonNetwork(Vulkan& vk, Hexagon& dsp, PackedWeights& weights, const Frames& frames, Size picture);
   ~HexagonNetwork() override;
 

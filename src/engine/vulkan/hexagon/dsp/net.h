@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum { MAX_BLOCKS = 5, MAX_RES = 8, SLOTS = 3, MAX_NETS = 4 };
+enum { MAX_BLOCKS = 5, MAX_RES = 8, SLOTS = 3, MAX_NETS = 6 };
 typedef struct {
   uint32_t at, pitch;  // byte offset in the shared buffer, bytes per row
 } Plane;
@@ -41,6 +41,7 @@ enum { HEAD_ROWS = 45 };
 static inline int input_word(const NetDesc* d, int k, int row) { return k + 1 + (d->scale[k] == 1 ? row / HEAD_ROWS : 0); }
 
 #ifdef __hexagon__
+bool net_fits(const NetDesc* d);                  // whether the picture (all fields up to `luma`) has room in the on-chip memory
 int net_load(uint8_t* shared, const NetDesc* d);  // its number, -1: it does not fit
 void net_free(void);                              // all of them
 // Stages first .. last: 0 is the encoder of the frame in `slot`, k + 1 block k. us, for every stage: when its first row went to the HMX unit, when its output
