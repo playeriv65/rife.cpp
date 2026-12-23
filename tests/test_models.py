@@ -252,7 +252,6 @@ def test_the_catalog_may_say_more_than_this_version_knows(rife):
     assert rife('model.download', model='other', status=2)['code'] == 'model_missing'
 
 
-@pytest.mark.skipif(sys.platform == 'win32', reason='Windows always has it')
 def test_the_models_of_the_program_may_be_elsewhere(rife, monkeypatch, tmp_path):
     (tmp_path / 'elsewhere').mkdir()
     rife.model(tmp_path / 'elsewhere' / 'rife-other.gguf', 'other', '2026-12-01')
@@ -260,6 +259,7 @@ def test_the_models_of_the_program_may_be_elsewhere(rife, monkeypatch, tmp_path)
     assert rife.states() == {'other': 'built_in'}
 
 
+@pytest.mark.skipif(sys.platform == 'win32', reason='Windows always has it')
 def test_without_curl(rife, monkeypatch, tmp_path):
     rife.offer()
     monkeypatch.setenv('PATH', str(tmp_path))
