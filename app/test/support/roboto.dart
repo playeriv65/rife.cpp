@@ -1,0 +1,11 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+
+/// The texts at the width they have in the app; the test font is much wider.
+Future<void> loadRoboto() async {
+  final fonts = p.join(Platform.environment['FLUTTER_ROOT']!, 'bin', 'cache', 'artifacts', 'material_fonts');
+  final font = File(p.join(fonts, 'Roboto-Regular.ttf')).readAsBytesSync();
+  await (FontLoader('Roboto')..addFont(Future.value(ByteData.sublistView(font)))).load();
+}

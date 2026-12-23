@@ -1,0 +1,261 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+
+import '../model/player_status.dart';
+import '../model/quality_limit.dart';
+import '../model/smoothing.dart';
+import '../ports/player.dart';
+import '../ports/app_window.dart';
+import 'preferences.dart';
+import 'speed_test.dart';
+
+/// The video that plays, and whether new frames are put into it. The player starts with the first video and starts again after
+/// a crash.
+class Playback extends ChangeNotifier {
+  final Player player;
+  final AppWindow window;
+  final Preferences _preferences;
+  final SpeedTest speedTest;
+
+  static const _name = 'rife.cpp';
+
+  Future<void>? _started;
+  Future<void>? _ended;
+  PlayerStatus _status = const PlayerStatus();
+  String? _asked;
+  PlayerException? _error;
+  PlayerException? _notSmooth;
+
+  /// Runs while the video or the first new frames are awaited. A computer without a GPU needs one and a half minutes for the first ones.
+  Timer? _patience;
+  static const _longest = Duration(minutes: 3);
+  QualityLimit _limit = QualityLimit();
+
+  /// Seconds for which the plugin has not said how it does. A jump ends it and starts another one, which is no news.
+  int _silent = 0;
+  static const _longestSilence = 5;
+  late final Timer _idle;
+
+  /// What the player was last told: how to make new frames, and how good.
+  (Screen, int?)? _told;
+  (Quality?, double)? _toldLimit;
+
+  Drag _drag = Drag.none;
+  late final StreamSubscription<Drag> _drags;
+
+  Playback(this.player, this.window, this._preferences, this.speedTest) {
+    speedTest.addListener(_changed);
+    _drags = window.drags.listen((drag) {
+      _drag = drag;
+      _changed();
+    });
+    // Not at once: a video that the program was started with comes first
+    _idle = Timer(const Duration(seconds: 3), speedTest.run);
+  }
+
+  PlayerStatus get status => _status;
+
+  /// The last file or link that should be played.
+  String? get asked => _asked;
+
+  /// Why no video plays.
+  PlayerException? get error => _error;
+
+  /// Why the video that plays gets no new frames although it should.
+  PlayerException? get notSmooth => _notSmooth;
+
+  /// Milliseconds per new frame, one value for every second of the last minute.
+  final List<double> times = [];
+
+  /// Whether new frames are wanted.
+  bool get smooth => _preferences['smooth'] != false;
+  set smooth(bool on) {
+    _preferences['smooth'] = on;
+    _notSmooth = null;
+    _changed();
+  }
+
+  /// The quality that the user chose; null: the recommended one.
+  Quality? get chosen => Quality.of(_preferences['quality']);
+  set chosen(Quality? quality) {
+    _preferences['quality'] = quality?.name;
+    _changed();
+  }
+
+  /// Frames per second with new frames: 60, or 120 if the user chose that and the screen shows it evenly.
+  int get fps => _preferences['fps'] == 120 && _status.suits(120) ? 120 : 60;
+  set fps(int fps) {
+    _preferences['fps'] = fps;
+    _changed();
+  }
+
+  /// Pixels of a frame as it is made: no more than the screen has.
+  double get _pixels => _status.screen.pixelsOf(_status.width, _status.height);
+  Speeds? get speeds => speedTest.speeds(_pixels);
+  Quality? get recommended => speedTest.recommended(_pixels, fps: fps);
+
+  /// The quality that is wanted. Before the speed test that is the best one. The one in use can be faster: the plugin takes
+  /// it back by its own times, and [QualityLimit] by the frames that reach the screen.
+  Quality get quality => chosen ?? recommended ?? Quality.best;
+
+  Motion get motion {
+    if (_asked == null || _error != null) return Motion.nothing;
+    if (_status.width == 0) return _status.position > Duration.zero ? Motion.noPicture : Motion.opening;
+    if (speedTest.wrong != null || _notSmooth != null) return Motion.failed;
+    if (!smooth) return Motion.off;
+    if (_status.enough) return Motion.enough;
+    if (_status.smoothing == null) return _status.ended ? Motion.off : Motion.preparing;
+    return _status.seen < 0.95 * _status.fps ? Motion.slow : Motion.smooth;
+  }
+
+  /// Plays a file or a link.
+  Future<void> open(String address, {Duration start = Duration.zero}) async {
+    _error = null;
+    _asked = address;
+    _endTest();
+    try {
+      await (_started ??= _start());
+      await player.open(address, start: start);
+    } on PlayerException catch (e) {
+      _started = null;
+      _error = e;
+      notifyListeners();
+    }
+  }
+
+  /// Plays the video on that the player crashed with.
+  Future<void> resume() => open(_status.address!, start: _status.position);
+
+  /// For the time in which something else takes the place of the picture.
+  Future<void> pause() async {
+    if (_status.playing) await player.pause();
+  }
+
+  Future<void> quit() async {
+    _endTest();
+    await player.quit();
+    await _ended;
+  }
+
+  Future<void> _start() async {
+    final picture = await window.createPicture();
+    if (picture == null) throw const PlayerException('no_window', '');
+    final ended = Completer<void>();
+    _ended = ended.future;
+    (await player.start(picture, _preferences.language)).listen(
+      (status) {
+        if (status.fullScreen != _status.fullScreen) window.setFullScreen(status.fullScreen);
+        if (status.title != _status.title) window.setTitle(status.title.isEmpty ? _name : '${status.title} – $_name');
+        if (status.address != _status.address) {
+          _notSmooth = null;
+          _limit = QualityLimit();
+          times.clear();
+        }
+        final second = status.position != _status.position;
+        final before = status.address == _status.address ? _status.smoothing : null;
+        _silent = status.smoothing != null ? 0 : _silent + (second ? 1 : 0);
+        _status = switch (status.smoothing) {
+          _ when !smooth => status.withSmoothing(null),
+          null when _silent <= _longestSilence => status.withSmoothing(before),
+          _ => status,
+        };
+        if (second) _second();
+        _changed();
+      },
+      onError: (Object error) {
+        switch (error as PlayerException) {
+          case PlayerException(code: 'not_smooth'):
+            _notSmooth = error;
+            _changed();
+          default:
+            _error = error;
+        }
+        notifyListeners();
+      },
+      onDone: () {
+        _started = _told = _toldLimit = null;
+        _patience?.cancel();
+        if (_status.fullScreen) window.setFullScreen(false);
+        ended.complete();
+      },
+    );
+  }
+
+  /// A second of the video was played.
+  void _second() {
+    final PlayerStatus(:smoothing, :shown, :late) = _status;
+    if (smoothing == null) return;
+    times.add(smoothing.meanMs);
+    if (times.length > 60) times.removeAt(0);
+    if (shown == null || _drag != Drag.none) {
+      _limit.disturbed();
+    } else {
+      _limit.second(late, smoothing.quality);
+    }
+  }
+
+  void _changed() {
+    if (_started != null && _error == null) _tell();
+    final waits = switch (motion) {
+      Motion.opening => true,
+      Motion.preparing => _status.playing,
+      _ => false,
+    };
+    if (waits) {
+      _patience ??= Timer(_longest, _giveUp);
+    } else {
+      _patience?.cancel();
+      _patience = null;
+    }
+    notifyListeners();
+  }
+
+  void _giveUp() {
+    _patience = null;
+    if (motion == Motion.opening) {
+      _error = const PlayerException('unplayable', '');
+      player.quit(); // it would go on trying
+    } else {
+      _notSmooth = const PlayerException('not_ready', '');
+    }
+    _changed();
+  }
+
+  void _tell() {
+    final best = Quality.values[math.min(quality.index, _limit.best.index)];
+    // The window follows the mouse as fast as the GPU draws it, for which new frames make room
+    final limit = switch (_drag) {
+      Drag.none => (best, 0.0),
+      Drag.move => (best, 0.4),
+      Drag.size => (null, 0.0),
+    };
+    if (limit != _toldLimit) {
+      _toldLimit = limit;
+      player.limit(limit.$1, gap: limit.$2);
+    }
+    // The size of the video decides about the quality, so it is known first
+    final wants = smooth && speedTest.wrong == null && _notSmooth == null && _status.width > 0;
+    final rate = _limit.exhausted && _status.suits(48) ? 48 : fps;
+    final wanted = wants ? (_status.screen, rate == 60 ? null : rate) : null;
+    if (wanted == _told) return;
+    _told = wanted;
+    wanted == null ? player.unsmooth() : player.smooth(wanted.$1, fps: wanted.$2);
+  }
+
+  /// The speed test and a video would slow each other down.
+  void _endTest() {
+    _idle.cancel();
+    speedTest.end();
+  }
+
+  @override
+  void dispose() {
+    _idle.cancel();
+    _patience?.cancel();
+    _drags.cancel();
+    speedTest.removeListener(_changed);
+    super.dispose();
+  }
+}

@@ -1,0 +1,50 @@
+import 'package:flutter/services.dart';
+
+import '../model/player_status.dart';
+import '../model/smoothing.dart';
+
+/// Why a player ended or did not play: a stable code and what the program said.
+class PlayerException implements Exception {
+  /// `program_missing`, `no_window` (see [AppWindow.createPicture]), `ended` (the program stopped by itself), `unplayable`,
+  /// `not_smooth` (the video plays, but nothing makes new frames), or `not_ready` (they did not begin in time).
+  final String code;
+  final String message;
+  const PlayerException(this.code, this.message);
+
+  @override
+  String toString() => '$code: $message';
+}
+
+/// A program that plays videos in a part of our window. Its controls are part of its picture, so it gets the mouse and the
+/// keys.
+abstract interface class Player {
+  /// Starts the program with its picture in [picture], a part of our window, and its texts in [language], a code like `en`. When it takes commands this returns a stream
+  /// with its status after every change. The stream reports `unplayable` and `not_smooth` as errors and goes on; it ends with
+  /// the program, after the error `ended` if the program stopped by itself.
+  Future<Stream<PlayerStatus>> start(int picture, String language);
+
+  /// Plays a file or a link.
+  Future<void> open(String address, {Duration start = Duration.zero});
+
+  /// Puts new frames between those of the video, so that every one is shown equally long on [screen] and nothing is made
+  /// larger than it. [fps] is how many are shown in a second, by default the number near 60 that suits the screen.
+  Future<void> smooth(Screen screen, {int? fps});
+
+  /// Shows the video as it is.
+  Future<void> unsmooth();
+
+  /// The best quality that the new frames may have from now on; null makes none, and the frames of the video are repeated. [gap] is the rest that the GPU gets
+  /// after every 1.5 ms of work for them, as a share of that time: others draw sooner, new frames take longer.
+  Future<void> limit(Quality? best, {double gap});
+
+  /// Shows a text on the picture for a moment.
+  Future<void> say(String text);
+
+  Future<void> pause();
+
+  Future<void> quit();
+
+  /// A mouse event over the picture; [pixelRatio] is the number of physical pixels in one of its pixels.
+  void pointer(PointerEvent event, double pixelRatio);
+  void key(KeyEvent event);
+}

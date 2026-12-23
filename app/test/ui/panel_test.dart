@@ -1,29 +1,25 @@
-import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
 import 'package:rife_panel/src/model/action.dart';
 import 'package:rife_panel/src/ports/rife.dart';
+import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
 
+import '../support/memory_player.dart';
 import '../support/memory_rife.dart';
 import '../support/pinned_files.dart';
-
-/// The texts at the width they have in the app; the test font is much wider.
-Future<void> _loadRoboto() async {
-  final fonts = p.join(Platform.environment['FLUTTER_ROOT']!, 'bin', 'cache', 'artifacts', 'material_fonts');
-  final font = File(p.join(fonts, 'Roboto-Regular.ttf')).readAsBytesSync();
-  await (FontLoader('Roboto')..addFont(Future.value(ByteData.sublistView(font)))).load();
-}
+import '../support/roboto.dart';
 
 void main() {
   late MemoryRife rife;
   late PinnedFiles files;
-  setUpAll(_loadRoboto);
-  setUp(() {
+  late Preferences preferences;
+  setUpAll(loadRoboto);
+  setUp(() async {
+    preferences = await Preferences.load(MemoryStore());
     rife = MemoryRife();
     files = PinnedFiles();
   });
@@ -35,7 +31,11 @@ void main() {
     addTearDown(tester.view.reset);
     tester.platformDispatcher.localesTestValue = [Locale(language)];
     addTearDown(tester.platformDispatcher.clearAllTestValues);
-    await tester.pumpWidget(PanelApp(rife: rife, files: files));
+    await tester.pumpWidget(
+      PanelApp(rife: rife, files: files, player: MemoryPlayer(), window: MemoryWindow(), preferences: preferences),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.animation));
     await tester.pumpAndSettle();
   }
 
@@ -148,7 +148,18 @@ void main() {
   testWidgets('a program that is missing is named', (tester) async {
     tester.platformDispatcher.localesTestValue = const [Locale('en')];
     addTearDown(tester.platformDispatcher.clearAllTestValues);
-    await tester.pumpWidget(PanelApp(rife: _NoProgram(), files: files));
+    await tester.pumpWidget(
+      PanelApp(
+        rife: _NoProgram(),
+        files: files,
+        player: MemoryPlayer(),
+        window: MemoryWindow(),
+        preferences: preferences,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Drop a video here'), findsOneWidget); // playing needs no rife
+    await tester.tap(find.byIcon(Icons.animation));
     await tester.pumpAndSettle();
     expect(find.text('The program rife is not beside this one.'), findsOneWidget);
   });
