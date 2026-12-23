@@ -9,17 +9,29 @@ import numpy as np
 class Video(c.Structure):
     _fields_ = [
         (n, c.c_int)
-        for n in ('width', 'height', 'bits', 'subsample_x', 'subsample_y', 'rgb', 'given_width', 'given_height')
+        for n in (
+            'width',
+            'height',
+            'bits',
+            'subsample_x',
+            'subsample_y',
+            'rgb',
+            'given_width',
+            'given_height',
+            'order',
+        )
     ]
 
     def shapes(self):
-        """Rows and columns of the planes."""
+        """Rows and columns of the planes, or of the one that has all samples."""
+        if self.order:
+            return ((self.height, self.width, 3 if self.order in (1, 3) else 4),)
         half = (self.height + self.subsample_y >> self.subsample_y, self.width + self.subsample_x >> self.subsample_x)
         return (self.height, self.width), half, half
 
     @property
     def dtype(self):
-        return np.uint8 if self.bits == 8 else np.uint16
+        return {8: np.uint8, 32: np.float32}.get(self.bits, np.uint16)
 
 
 class Frame(c.Structure):
@@ -56,6 +68,7 @@ class Options(c.Structure):
     ]
 
 
+RGB, BGR = 1, 3  # rife_order
 PARTS = {'shared_run': 1, 'local_correction': 2, 'correction': 4, 'all': 7}  # rife_part
 
 
@@ -163,8 +176,8 @@ class Network:
         if self.lib.rife_set_gap(self.handle, gap):
             raise self.library.error()
 
-    def output(self):
-        out = [np.empty(s, self.video.dtype) for s in self.video.shapes()]
+    def output(self, out=None):
+        out = out or [np.empty(s, self.video.dtype) for s in self.video.shapes()]
         return out, Output(
             (c.c_void_p * 3)(*(p.ctypes.data for p in out)), (c.c_ssize_t * 3)(*(p.strides[0] for p in out))
         )
@@ -175,8 +188,9 @@ class Network:
             raise self.library.error()
         return out
 
-    def interpolate(self, a, b, t=0.5, level=None):
-        out, target = self.output()
+    def interpolate(self, a, b, t=0.5, level=None, out=None):
+        """`out`: arrays for the planes, else new ones"""
+        out, target = self.output(out)
         level = self.levels() - 1 if level is None else level
         if self.lib.rife_interpolate(self.handle, c.byref(a), c.byref(b), t, level, c.byref(target)):
             raise self.library.error()

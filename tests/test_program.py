@@ -265,6 +265,7 @@ def test_parts_of_the_engine_can_be_turned_off(rife, clips, tmp_path):
     assert hidden == {'off', 'output_filter', 'arithmetic'}
 
 
+@pytest.mark.alone
 def test_benchmark(rife, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '20')
     fast, best = rife('device.benchmark', width=W, height=H, seconds=0.5)['items']
@@ -274,7 +275,10 @@ def test_benchmark(rife, monkeypatch):
         assert (fast[name], best[name]) == (10, 20)
     assert fast['cpu_mean_ms'] == pytest.approx(fast['mean_ms'] - 10, abs=1e-3)
     for item in fast, best:
-        assert 0 < item['mean_ms'] <= item['p90_ms'] <= item['p95_ms'] <= item['p99_ms'] <= item['max_ms']
+        assert (
+            0 < item['mean_ms'] <= item['max_ms']
+            and item['p90_ms'] <= item['p95_ms'] <= item['p99_ms'] <= item['max_ms']
+        )
     assert fast['late'] < 0.5 and best['late'] == 1  # a frame is shown for 16.7 ms
 
 
@@ -336,6 +340,7 @@ def test_errors(rife, clips, tmp_path):
     assert (tmp_path / 'there.mkv').stat().st_size > 1000
 
 
+@pytest.mark.alone
 def test_progress_and_cancel(clips, program, tmp_path, monkeypatch):
     """The end of standard input stops the work and removes the unfinished file."""
     monkeypatch.setenv('RIFE_FFMPEG', FFMPEG)

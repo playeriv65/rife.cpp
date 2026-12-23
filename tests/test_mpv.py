@@ -17,6 +17,7 @@ from conftest import ROOT, built, run
 
 MPV, FFMPEG = (os.environ.get(f'RIFE_{name}') or shutil.which(name.lower()) for name in ('MPV', 'FFMPEG'))
 pytestmark = [
+    pytest.mark.playback,
     pytest.mark.skipif(not (MPV and FFMPEG), reason='needs mpv and ffmpeg, see .env.example'),
     pytest.mark.skipif(sys.platform == 'win32', reason='talks to mpv through a Unix socket'),
 ]

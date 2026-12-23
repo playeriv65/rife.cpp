@@ -54,6 +54,26 @@ def test_cuts_are_kept(between):
         np.testing.assert_array_equal(list(between.frames(pictures, 4, cuts))[3], pictures[source])
 
 
+def test_pictures_of_a_stream(library, small_model, monkeypatch, tmp_path):
+    """One after the other in the same memory, in BGR as OpenCV has them: each goes to the GPU once, and the result into memory that is there already"""
+    monkeypatch.setattr(rife, 'loaded', lambda: library)
+    monkeypatch.setenv('RIFE_STUB_LOG', str(tmp_path / 'log'))
+    between, memory, out = rife.Interpolator(small_model), np.empty((H, W, 3), np.uint8), np.empty((H, W, 3), np.uint8)
+    held = None
+    for i in range(3):
+        memory[:] = picture(i)
+        now = rife.Picture(memory, bgr=True)
+        memory[:] = 0
+        for time, nearer in ((1 / 3, i - 1), (2 / 3, i)) if held else ():
+            assert between(held, now, time, out=out) is out
+            np.testing.assert_array_equal(out, picture(nearer))
+        held = now
+    frames = [line.split()[1:3] for line in (tmp_path / 'log').read_text().splitlines() if line.startswith('frame')]
+    first = int(frames[0][0])
+    assert now.kind[-1] == 3  # RIFE_BGR: the network sees the brightness, so red has to be red
+    assert frames == [[str(first + a), str(first + a + 1)] for a in (0, 0, 1, 1)]
+
+
 def test_the_size_may_change(between):
     a, b = picture(0), picture(1)
     for size in (90, 64, 90):
@@ -85,6 +105,13 @@ def test_refused(between, small_model):
     ):
         with pytest.raises(ValueError, match=message):
             between(first, second)
+    for out in (
+        np.empty((H, W, 3), np.uint16),
+        np.empty((H, W + 1, 3), np.uint8),
+        np.empty((H, W, 6), np.uint8)[..., ::2],
+    ):
+        with pytest.raises(ValueError, match='out'):
+            between(a, a, out=out)
     with pytest.raises(ValueError, match='quality is one of'):
         rife.Interpolator(small_model, 'medium')
     with pytest.raises(ValueError, match='less than 1'):

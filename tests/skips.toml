@@ -1,0 +1,20 @@
+# Tests that CI may skip, and why; any other test that is skipped there fails (conftest.py). RIFE_SKIPS in the workflow names the part of this file
+
+[linux]
+"test_model.py::test_holds_every_released_weight" = "needs files that the authors of RIFE give out on a page for people"
+"test_model.py::test_reference_equals_the_release" = "needs the same files"
+"test_letters.py::test_against_the_released_program" = "needs half a gigabyte of another project; the names and times have tests of their own"
+"test_program.py::test_picture_and_sound_keep_their_distance[mp4-sound]" = "needs an ffmpeg after 6.1, as Windows has"
+"test_program.py::test_picture_and_sound_keep_their_distance[mp4-picture]" = "the same"
+"test_release.py::test_no_runtime_of_visual_c" = "belongs to Windows"
+
+[windows]
+"test_model.py::test_holds_every_released_weight" = "as on Linux"
+"test_model.py::test_reference_equals_the_release" = "as on Linux"
+"test_letters.py::test_against_the_released_program" = "as on Linux"
+"test_library.py::test_the_example[with_pkg_config]" = "belongs to Linux"
+"test_library.py::test_only_names_of_the_interface" = "reads a table of Linux libraries"
+"test_program.py::test_pictures_come_without_examining_the_video" = "a shell script stands in for ffmpeg"
+"test_release.py::test_only_the_c_library" = "belongs to Linux"
+
+[playback]

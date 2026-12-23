@@ -273,7 +273,7 @@ int play(ASurfaceControl* layer, int screen_w, int screen_h, const Options& o) {
   std::vector<AHardwareBuffer*> buffers(12);
   const int level = o.level;
   if (!o.model.empty()) {
-    const rife_video v = {w, h, 8, 1, 1, 0, 0, 0};
+    const rife_video v = {w, h, 8, 1, 1, 0, 0, 0, 0};
     rife_options ro = {};
     ro.model = o.model.c_str(), ro.network_height = o.network, ro.gpu_megahertz = o.mhz, ro.cache = ".";
     r = rife_open(&ro, &v);

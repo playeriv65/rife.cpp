@@ -383,8 +383,8 @@ const VSFrame* VS_CC get_frame(int n, int reason, void* instance, void** frame_d
       if (!r->at) {
         const Frame f(api->getFrameFilter(static_cast<int>(r->reading), d.node, ctx), FreeFrame{api});
         const std::optional<Duration> t = duration(f.get(), d.in, api);
-        const Duration known = t ? *t : d.starts.before(r->reading);
-        if (known.num <= 0) throw std::runtime_error("RIFE: a frame has no duration and the clip no frame rate");
+        Duration known = t ? *t : d.starts.before(r->reading);
+        if (known.num <= 0) known = {d.out.fpsDen, d.out.fpsNum};  // the only frame, such as the cover of an album
         d.starts.add(r->reading, known);
         request(d, *r, n, ctx, api);
         return nullptr;
@@ -469,7 +469,7 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     if (!vsh::isConstantVideoFormat(&d->in)) throw std::runtime_error("the format of the clip must not change");
     if ((f.colorFamily != cfYUV && f.colorFamily != cfRGB) || f.sampleType != stInteger || f.bitsPerSample > 16 || f.subSamplingW > 1 || f.subSamplingH > 1)
       throw std::runtime_error("the clip must be YUV 4:2:0, 4:2:2, 4:4:4 or RGB with 8 to 16 bit integers");
-    d->video = {d->in.width, d->in.height, f.bitsPerSample, f.subSamplingW, f.subSamplingH, f.colorFamily == cfRGB, 0, 0};
+    d->video = {d->in.width, d->in.height, f.bitsPerSample, f.subSamplingW, f.subSamplingH, f.colorFamily == cfRGB, 0, 0, 0};
     fit(d->video, integer("max_width", 0), integer("max_height", 0));
     d->out.width = d->video.width, d->out.height = d->video.height;
 

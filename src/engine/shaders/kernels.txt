@@ -9,6 +9,12 @@ input_n2               input        NLEV=2
 input_n3               input        NLEV=3
 
 # a new frame
+unpack                 unpack
+unpack_16              unpack       BITS16=1
+unpack_32              unpack       BITS16=1 FLOAT32=1
+pack                   pack
+pack_32                pack         BITS16=1 FLOAT32=1
+pack_16                pack         BITS16=1
 scale                  scale
 scale_16               scale        BITS16=1
 reduce_y               reduce
