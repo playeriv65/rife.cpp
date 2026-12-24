@@ -172,8 +172,8 @@ not checked, and `check_db` is left out.
 
 ### Models
 
-`model.list` asks nobody and lists the models on this computer. With `which=all` it also has those of the catalog, [models/models.json](../models/models.json), which it reads from GitHub. Where that fails it takes the
-copy in the program and says why in `not_refreshed`. Nothing else goes on the network but `model.download`.
+`model.list` asks nobody and lists the models on this computer. With `which=all` it also has those of the catalog, [models/models.json](../models/models.json), which it reads from https://rifecpp.playeriv65.com, else from GitHub. Where both
+fail it takes the copy in the program and says why in `not_refreshed`. Nothing else goes on the network but `model.download`.
 
 | field of an item | |
 |---|---|
@@ -186,11 +186,11 @@ copy in the program and says why in `not_refreshed`. Nothing else goes on the ne
 | `available_date` | of the later one |
 | `needs_version` | of this program, for what it cannot run |
 
-`model.download model` takes an `id` and returns `output`, `date` and `size_mb`. The file is compared with size and SHA-256 of the catalog before it gets its name; mirrors are tried in turn. A later version of a model has the same
+`model.download model` takes an `id` and returns `output`, `date` and `size_mb`. The file is compared with size and SHA-256 of the catalog before it gets its name; the site, GitHub and the mirrors of the entry are tried in turn, each when the one before does not answer for 5 seconds or has another file. A later version of a model has the same
 id and a later date; the later one of two is used, so an update of the model that came with the program lies beside it. With `--yes` an older download is replaced.
 `model.remove model` deletes a download and returns its path as `output`; it needs no `--yes`.
 
-Downloads go to the folder of the user that all programs with rife.cpp share: `%LOCALAPPDATA%\RIFE Kit\models` or `$XDG_DATA_HOME/rife-kit/models` (`~/.local/share`); in the portable folder of RIFE Kit to `user/models`. `RIFE_CATALOG` is another address for the catalog. They use the
+Downloads go to the folder of the user that all programs with rife.cpp share: `%LOCALAPPDATA%\RIFE Kit\models` or `$XDG_DATA_HOME/rife-kit/models` (`~/.local/share`); in the portable folder of RIFE Kit to `user/models`. `RIFE_CATALOG` has other addresses for the catalog, separated by spaces; copies of the files of releases are looked for beside the first. They use the
 program `curl`, on Windows that of the system with the proxy of the system settings (not a script for it); elsewhere `https_proxy` counts.
 
 `video.probe input` returns `width`, `height` (as shown: rotated, square pixels), `fps`, `duration_s`, `frames`, `codec`, `bits` (per sample, as the file has it), `size_mb`, `sound`.

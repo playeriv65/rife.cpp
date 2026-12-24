@@ -7,7 +7,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
+#include <sstream>
 #include <thread>
 
 #include "../src/core/levels.h"
@@ -23,9 +25,11 @@ extern const char* const kCatalog;  // models/models.json as it was when this pr
 
 namespace {
 
-// On the main branch: programs that are installed see the models that came later
-const char* const kAddress = "https://raw.githubusercontent.com/playeriv65/rife.cpp/main/models/models.json";
-constexpr int kSchema = 1;  // of the catalog. More fields do not change it
+// Catalogs, asked in turn: the site, then the main branch. Programs that are installed see the models that came later. The entries name files of releases on
+// GitHub; the site has copies of them beside its catalog, in folders named like the releases (site/build.mjs)
+const char* const kAddresses = "https://rifecpp.playeriv65.com/files/models.json https://raw.githubusercontent.com/playeriv65/rife.cpp/main/models/models.json";
+constexpr int kPatience = 5, kLastPatience = 30;  // seconds without an answer, before the next address is asked and before it fails
+constexpr int kSchema = 1;                        // of the catalog. More fields do not change it
 
 fs::path own_models() {
   if (const char* const given = std::getenv("RIFE_MODELS")) return fs::u8path(given);
@@ -133,19 +137,38 @@ struct Catalog {
   std::string not_refreshed;  // why it is the copy in this program
 };
 
+std::vector<std::string> catalogs() {
+  const char* const others = std::getenv("RIFE_CATALOG");
+  std::istringstream text(others ? others : kAddresses);
+  return {std::istream_iterator<std::string>(text), {}};
+}
+
 Catalog catalog() {
-  const char* const other = std::getenv("RIFE_CATALOG");
-  try {
-    std::string text;
-    download(other ? other : kAddress, [&](const char* data, size_t n) {
-      text.append(data, n);
-      if (text.size() > 1 << 20) throw std::runtime_error("it is too long");
-    });
-    return {read_catalog(text), ""};
-  } catch (const std::exception& e) {
-    if (cancelled()) throw Error("cancelled", "cancelled");
-    return {read_catalog(kCatalog), std::string("the catalog on GitHub: ") + e.what()};
+  const std::vector<std::string> addresses = catalogs();
+  std::string wrong;
+  for (const std::string& address : addresses) {
+    try {
+      std::string text;
+      download(address, &address == &addresses.back() ? kLastPatience : kPatience, [&](const char* data, size_t n) {
+        text.append(data, n);
+        if (text.size() > 1 << 20) throw std::runtime_error("it is too long");
+      });
+      return {read_catalog(text), ""};
+    } catch (const std::exception& e) {
+      if (cancelled()) throw Error("cancelled", "cancelled");
+      wrong = "the catalog " + address + ": " + e.what();
+    }
   }
+  return {read_catalog(kCatalog), wrong};
+}
+
+// The copy on the site, the file on GitHub, its mirrors
+std::vector<std::string> addresses_of(const Offered& o) {
+  std::vector<std::string> all = o.addresses;
+  const std::string releases = "/releases/download/", first = catalogs().front();
+  if (const size_t at = all.front().find(releases); at != std::string::npos)
+    all.insert(all.begin(), first.substr(0, first.rfind('/') + 1) + all.front().substr(at + releases.size()));
+  return all;
 }
 
 double megabytes(int64_t bytes) { return static_cast<double>(bytes) / 1e6; }
@@ -231,13 +254,13 @@ class Part {
   std::ofstream file_;
 };
 
-void fetch(const Offered& o, const std::string& address, const fs::path& output, const Run& run) {
+void fetch(const Offered& o, const std::string& address, int patience, const fs::path& output, const Run& run) {
   Part part(output);
   Sha256 sum;
   int64_t got = 0;
   const auto damaged = [&] { return Error("download_damaged", address + " is not the file that the catalog describes"); };
   const auto begin = std::chrono::steady_clock::now();
-  download(address, [&](const char* data, size_t n) {
+  download(address, patience, [&](const char* data, size_t n) {
     got += static_cast<int64_t>(n);
     if (got > o.bytes) throw damaged();
     sum.add(data, n);
@@ -310,12 +333,14 @@ Json download_model(const Arguments& a, const Run& run) {
   if (const fs::space_info space = fs::space(output.parent_path(), wrong); !wrong && space.available < static_cast<uint64_t>(o->bytes))
     throw Error("disk_full", "there is no room for " + output.u8string());
 
+  const std::vector<std::string> addresses = addresses_of(*o);
   for (size_t i = 0;; ++i) {
+    const bool last = i + 1 == addresses.size();
     try {
-      fetch(*o, o->addresses[i], output, run);
+      fetch(*o, addresses[i], last ? kLastPatience : kPatience, output, run);
       return result;
-    } catch (const Error&) {  // the next mirror has the same file
-      if (cancelled() || i + 1 == o->addresses.size()) throw;
+    } catch (const Error&) {  // the next one has the same file
+      if (cancelled() || last) throw;
     }
   }
 }

@@ -42,11 +42,10 @@ std::vector<std::string> curl() {
 
 }  // namespace
 
-void download(const std::string& address, const std::function<void(const char*, size_t)>& take) {
+void download(const std::string& address, int patience, const std::function<void(const char*, size_t)>& take) {
   std::vector<std::string> command = curl();
-  // Gives up after half a minute in which nearly nothing arrives
-  command.insert(command.end(), {"--silent", "--show-error", "--fail", "--location", "--proto-redir", "=https", "--connect-timeout", "20", "--speed-limit",
-                                 "1000", "--speed-time", "30", "--url", address});
+  command.insert(command.end(), {"--silent", "--show-error", "--fail", "--location", "--proto-redir", "=https", "--connect-timeout", std::to_string(patience),
+                                 "--speed-limit", "1000", "--speed-time", std::to_string(patience), "--url", address});
   std::unique_ptr<Process> process;
   try {
     process = std::make_unique<Process>(command, Process::kClosed, Process::kPipe, Process::kPipe);

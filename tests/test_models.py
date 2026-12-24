@@ -1,13 +1,15 @@
-"""The list of models, downloads and their removal, against a server of the test in place of GitHub."""
+"""The list of models, downloads and their removal, against a server of the test in place of the site and GitHub."""
 
 import functools
 import hashlib
 import http.server
 import json
 import shutil
+import socket
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -118,7 +120,7 @@ def test_nothing_is_asked_of_the_network_without_need(rife):
 
 
 def test_the_catalog_names_the_models_that_are_here(rife):
-    """That of the program without the network, else that on GitHub; the file keeps the name it was made with"""
+    """That of the program without the network, else the present one; the file keeps the name it was made with"""
     rife.model(rife.program / 'models/rife-4.25.lite-exits.gguf', 'old name', FIRST)
     names = lambda **values: {m['id']: m['name'] for m in rife('model.list', **values)['items']}
     assert names() == {'first': 'First', '4.25.lite-exits': 'RIFE 4.25 lite'} and not Server.asked
@@ -222,6 +224,49 @@ def test_mirrors_are_tried_in_turn(rife):
     rife.offer(rife.entry('extra', url=f'{rife.address}/nothing', mirrors=[f'{rife.address}/{wrong}', good]))
     file = rife('model.download', model='extra')['output']
     assert Path(file).read_bytes() == (rife.site / 'extra.gguf').read_bytes() and len(rife.files()) == 1
+
+
+@pytest.fixture
+def two(rife, monkeypatch):
+    """The site with its copies, and GitHub, both of the test: catalogs in `site/files` and `site`, the file of the model under its release"""
+    release = 'releases/download/models-1'
+    (rife.site / release).mkdir(parents=True)
+    (rife.site / 'files/models-1').mkdir(parents=True)
+    for folder in (release, 'files/models-1'):
+        shutil.copy(rife.site / 'extra.gguf', rife.site / folder)
+    rife.offer(rife.entry('extra', url=f'{rife.address}/{release}/extra.gguf'))
+    shutil.copy(rife.site / 'models.json', rife.site / 'files')
+    monkeypatch.setenv('RIFE_CATALOG', f'{rife.address}/files/models.json {rife.address}/models.json')
+    return rife
+
+
+def test_the_site_is_asked_first(two):
+    assert two.states(which='all') == {'first': 'built_in', 'extra': 'available'}
+    two('model.download', model='extra')
+    assert Server.asked == ['/files/models.json', '/files/models.json', '/files/models-1/extra.gguf']
+
+
+@pytest.mark.parametrize('wrong', ['no site', 'no answer', 'no catalog', 'no file', 'another file'])
+def test_github_has_what_the_site_has_not(two, monkeypatch, wrong):
+    files = two.site / 'files'
+    silent = socket.create_server(('127.0.0.1', 0))  # takes connections and says nothing
+    port = {'no site': 1, 'no answer': silent.getsockname()[1]}.get(wrong)
+    if port:
+        monkeypatch.setenv('RIFE_CATALOG', f'http://127.0.0.1:{port}/files/models.json {two.address}/models.json')
+    elif wrong == 'no catalog':
+        (files / 'models.json').write_text('<html>')
+    elif wrong == 'no file':
+        (files / 'models-1/extra.gguf').unlink()
+    else:
+        two.model(files / 'models-1/extra.gguf', 'Wrong', FIRST, seed=2)
+    begin = time.monotonic()
+    assert 'not_refreshed' not in two('model.list', which='all')
+    file = two('model.download', model='extra')['output']
+    assert time.monotonic() - begin < 25  # three times the wait for a site that does not answer
+    assert Path(file).read_bytes() == (two.site / 'extra.gguf').read_bytes() and len(two.files()) == 1
+    of_site = wrong == 'no catalog'
+    assert Server.asked[-1] == ('/files' if of_site else '/releases/download') + '/models-1/extra.gguf'
+    silent.close()
 
 
 def test_the_program_brings_a_copy_of_the_catalog(rife, monkeypatch):

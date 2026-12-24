@@ -5,5 +5,6 @@
 #include <functional>
 #include <string>
 
-// Hands over the pieces of the file as they arrive. Throws curl_missing or no_connection, also when the file ends too early
-void download(const std::string& address, const std::function<void(const char*, size_t)>& take);
+// Hands over the pieces of the file as they arrive. Throws curl_missing or no_connection, also when the file ends too early and
+// when nearly nothing arrives for `patience` seconds
+void download(const std::string& address, int patience, const std::function<void(const char*, size_t)>& take);
