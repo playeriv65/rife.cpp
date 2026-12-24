@@ -181,8 +181,8 @@ export class Rife {
 
   // Which level the next frame takes: the best one up to `best` that has kept to `most` milliseconds per new frame. It needs to know what a frame takes alone (`choose`)
   // and what those that were shown took
-  pick(most: number, best = this.measured - 1): number {
-    return this.plan.pick(most, best, performance.now());
+  pick(most: number, best = Infinity): number {
+    return this.plan.pick(most, Math.min(best, this.measured - 1), performance.now());
   }
   took(level: number, a: number, b: number, ms: number): void {
     this.plan.took(level, a, b, ms, performance.now());

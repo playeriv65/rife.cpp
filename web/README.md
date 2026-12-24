@@ -11,6 +11,7 @@ The network on WebGPU: a TypeScript library without dependencies, a page that pl
 | `src/page.ts`   | which video of a page is meant, whether it can be read, where in the page something belongs that lies over it                                  |
 | `src/sound.ts`  | the sound waits for the picture                                                                                                                |
 | `src/timing.ts` | which frame is shown when; knows no browser                                                                                                    |
+| `src/kit.ts`    | what RIFE Kit calls (`app/lib/src/web`), with the timing of all levels; `src/store.ts` keeps the model files in the browser                    |
 | `demo/`         | the page: choose a video and a model file                                                                                                      |
 | `extension/`    | Manifest V3. A click on its button puts a canvas over the largest video of the page                                                            |
 
@@ -33,6 +34,7 @@ node -e "import('./tools/serve.mjs').then((m) => m.serve(8000, '.'))"     # http
 `tests/extension.mjs MODEL` clicks the extension's button on pages like those of others and looks at pictures of them. It needs a GPU, ffmpeg (`RIFE_FFMPEG`) and a screen, for which Xvfb will do: `RIFE_CHROME_WINDOW=1`, and with
 NVIDIA's driver the flags `--enable-features=Vulkan --use-angle=vulkan --disable-vulkan-surface`. With `RIFE_PLAYERS`, a folder with `npm install video.js@8 hls.js dplayer artplayer artplayer-plugin-danmuku plyr media-chrome`,
 also pages with these players.
+`tests/kit.mjs PAGE VIDEO` uses RIFE Kit as a web page (`app/tool/build_web.sh`) with mouse and files.
 
 ## The extension
 

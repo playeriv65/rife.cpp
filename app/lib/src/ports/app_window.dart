@@ -4,9 +4,11 @@ import 'dart:ui';
 /// What the user does to the window with the mouse.
 enum Drag { none, move, size }
 
-/// Our window. A part of it can be left to another program, which shows its picture there: that covers what Flutter draws,
-/// while mouse, keys and dropped files go through it to Flutter.
+/// Our window. A part of it can be left to another program, which shows its picture there: mouse, keys and dropped files go through it to Flutter.
 abstract interface class AppWindow {
+  /// Whether that part lies below what Flutter draws, which leaves a hole there, and not above it.
+  bool get pictureBelow;
+
   /// Makes that part and returns what the other program knows it by, or null where no program can show its picture in the
   /// window of another one.
   Future<int?> createPicture();

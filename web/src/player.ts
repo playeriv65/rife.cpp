@@ -3,7 +3,7 @@
 import { needs, Rife, type Options, type Source } from './rife.js';
 import { Screen } from './screen.js';
 import { Sound } from './sound.js';
-import { Delay, every, MediaClock, Phase, refreshRate, shownAt, worthwhile, type Seen } from './timing.js';
+import { Delay, every, MediaClock, NEARLY, Phase, refreshRate, shownAt, worthwhile, type Seen } from './timing.js';
 
 export interface Status {
   shown: number; // new frames per second of the last seconds, and frames of the video as they are
@@ -11,6 +11,10 @@ export interface Status {
   late: number; // pictures of the screen that came while the GPU still worked, share of 1
   level: number;
   ms: number; // of the GPU per new frame
+  p95: number;
+  rate: number; // pictures per second that are to come; 0 while no new frames are made
+  enough: boolean; // the video has so many frames that new ones would not be seen
+  settled: boolean; // all levels are ready: until then some pictures come late because of the compiler
   delay: number; // s
 }
 
@@ -20,6 +24,7 @@ const AHEAD = 2; // calls on their way; more would only wait
 const STILL = 250; // ms, or four gaps between frames: when nothing new has been drawn for so long, the element itself is shown
 const SLOWEST = 1 / 48; // s between two pictures of a screen: a page that is slow for a moment is no screen with 30 per second, which would need no new frames
 const SLOWLY = 0.02; // the picture runs at most by so much faster or slower than the video to get to its place
+const SPAN = 2000; // ms that `status` counts
 const EVENTS = ['seeking', 'pause', 'emptied', 'ended', 'waiting', 'enterpictureinpicture'];
 
 // Everything for a video whose size is known: a device, the network, the player. It begins with the lowest level; the better ones are compiled and measured while the video
@@ -39,7 +44,9 @@ export async function play(given: Pick<Options, 'model' | 'plan'> & { video: HTM
     const player = new Player(rife, video, canvas);
     device.onuncapturederror = ({ error }) => player.fail(error);
     void device.lost.then(({ reason, message }) => reason === 'destroyed' || player.fail(new Error(message)));
-    void better(rife, options, alone, most).catch((e) => player.stopped || console.warn(e)); // the levels that are there go on
+    void better(rife, options, alone, most)
+      .catch((e) => player.stopped || console.warn(e)) // the levels that are there go on
+      .finally(() => setTimeout(() => (player.settled = true), SPAN));
     return player;
   } catch (e) {
     device.destroy();
@@ -77,6 +84,10 @@ export class Player {
   private last = '';
   private drew = 0; // when the canvas last got what belongs there
   private helps = false; // new frames are wanted for this rate, and the video is on the page
+  private wanted = true;
+  settled = false;
+  best = Infinity; // the highest level that may be used
+  halves = false; // the right half shows the last frame of the video, as a player without new frames has it
   private pending = 0; // ms of the frames that were taken since the last new one
   private running = true;
   private readonly counts: { at: number; kind: 'new' | 'given' | 'late'; ms: number }[] = [];
@@ -97,18 +108,35 @@ export class Player {
   }
 
   status(): Status {
-    const since = performance.now() - 2000;
+    const since = performance.now() - SPAN;
     while (this.counts.length && this.counts[0].at < since) this.counts.shift();
     const of = (kind: string) => this.counts.filter((c) => c.kind === kind);
     const made = of('new');
+    const times = made.map((c) => c.ms).sort((x, y) => x - y);
     return {
-      shown: made.length / 2,
-      given: of('given').length / 2,
+      shown: (1000 * made.length) / SPAN,
+      given: (1000 * of('given').length) / SPAN,
       late: of('late').length / Math.max(1, this.counts.length),
       level: this.level,
       ms: made.reduce((x, c) => x + c.ms, 0) / Math.max(1, made.length),
+      p95: times[Math.floor(0.95 * times.length)] ?? 0,
+      rate: this.helps ? this.refresh / this.step : 0,
+      enough: this.gap > 0 && this.gap / this.video.playbackRate <= NEARLY * this.pace,
+      settled: this.settled,
       delay: this.delay.seconds,
     };
+  }
+  // For what `best` counts
+  get levels(): number {
+    return this.rife.levels.length;
+  }
+  // Without new frames everything stays ready
+  set on(on: boolean) {
+    this.wanted = on;
+    if (on || !this.helps) return;
+    this.helps = false;
+    this.interrupted();
+    this.hold = this.sound.follow(0);
   }
 
   get stopped(): boolean {
@@ -158,7 +186,7 @@ export class Player {
     this.clock.told(mediaTime, now, this.video.playbackRate);
     this.delay.arrived(mediaTime);
     const rate = this.video.playbackRate;
-    const helps = worthwhile(this.gap / rate, Math.min(this.step / this.refresh, SLOWEST)) && !this.video.matches(':picture-in-picture');
+    const helps = this.wanted && worthwhile(this.gap / rate, this.pace) && !this.video.matches(':picture-in-picture');
     if (this.helps && !helps) this.interrupted();
     this.helps = helps;
     this.hold = this.sound.follow(helps ? this.delay.seconds / rate : 0);
@@ -195,6 +223,10 @@ export class Player {
       .catch((e) => this.unread(e));
   }
 
+  // s between two pictures of ours
+  private get pace(): number {
+    return Math.min(this.step / this.refresh, SLOWEST);
+  }
   private get gap(): number {
     return this.delay.seconds / Delay.GAPS;
   }
@@ -243,13 +275,17 @@ export class Player {
     }
     const { a, b, t } = what;
     // Within one picture of ours, also where every second one is a frame of the video: the browser's own drawing waits for the same GPU
-    this.level = this.rife.pick((1000 / this.refresh) * this.step * SHARE);
+    this.level = this.rife.pick((1000 / this.refresh) * this.step * SHARE, this.best);
     this.last = '';
     ++this.busy;
     const level = this.level;
     const held = (id: number) => ({ id, source: () => {} }); // `take` has read it
     this.rife
-      .interpolate(held(a.id), held(b.id), t, level, (encoder) => this.screen.showOutput(encoder))
+      .interpolate(held(a.id), held(b.id), t, level, (encoder) => {
+        this.screen.showOutput(encoder);
+        const planes = this.halves && this.rife.planesOf(a.id);
+        if (planes) this.screen.showFrame(planes, encoder);
+      })
       .then((ms) => {
         const all = ms + this.pending;
         this.pending = 0;

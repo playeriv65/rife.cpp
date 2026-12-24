@@ -18,15 +18,18 @@ typedef Feature = ({String id, String name, String technical, String value, bool
 class Device {
   final String id;
   final String name;
-  final String driver;
+
+  /// null in a browser, which does not tell it, nor the memory; [browser] is there instead.
+  final String? driver;
+  final String? vulkan;
+  final double? memoryGb;
+  final String? browser;
 
   /// The convolutions it runs: `matrix 16x16x16` or `plain`.
   final String kernels;
 
-  /// `discrete`, `integrated`, `virtual`, `cpu` or `other`.
-  final String kind;
-  final String vulkan;
-  final double memoryGb;
+  /// `discrete`, `integrated`, `virtual`, `cpu` or `other`; null: a browser does not tell.
+  final String? kind;
 
   /// Why the engine does not run there; null if it does.
   final String? missing;
@@ -35,11 +38,12 @@ class Device {
   Device.fromJson(Json json)
     : id = json['id']! as String,
       name = json['name']! as String,
-      driver = json['driver']! as String,
+      driver = json['driver'] as String?,
       kernels = json['kernels']! as String,
-      kind = json['kind']! as String,
-      vulkan = json['vulkan']! as String,
-      memoryGb = (json['memory_gb']! as num).toDouble(),
+      kind = json['kind'] as String?,
+      vulkan = json['vulkan'] as String?,
+      memoryGb = (json['memory_gb'] as num?)?.toDouble(),
+      browser = json['browser'] as String?,
       missing = json['missing'] as String?,
       features = [
         for (final feature in (json['features']! as List).cast<Json>())

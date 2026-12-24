@@ -20,6 +20,9 @@ class PhoneFiles implements Files {
       _phone.pick(_types[kind]!, multiple: multiple);
 
   @override
+  String take(XFile file) => file.path;
+
+  @override
   Future<void> show(String path) async {
     if (await _phone.publish(path) case final address?) await _phone.open(address);
   }

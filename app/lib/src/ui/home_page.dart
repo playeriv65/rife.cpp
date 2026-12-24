@@ -53,8 +53,14 @@ class HomePage extends StatefulWidget {
   final Devices devices;
   final Models models;
 
+  final List<Section> sections;
+
   /// The first page.
   final Section start;
+
+  /// Whether the sections are below where the window is narrow.
+  final bool barBelow;
+  final bool browser;
   const HomePage({
     super.key,
     required this.rife,
@@ -65,7 +71,10 @@ class HomePage extends StatefulWidget {
     required this.playback,
     required this.devices,
     required this.models,
+    required this.sections,
     required this.start,
+    required this.barBelow,
+    required this.browser,
   });
 
   @override
@@ -135,7 +144,7 @@ class _HomePageState extends State<HomePage> {
     if (files.isEmpty) return;
     if (_section != Section.tools) {
       _select(Section.player);
-      widget.playback.open(files.first.path);
+      widget.playback.open(files.map(widget.files.take).toList().first);
       return;
     }
     final tool = _tool ?? _toolAt(at);
@@ -195,7 +204,7 @@ class _HomePageState extends State<HomePage> {
         listenable: widget.playback,
         builder: (context, content) {
           final alone = _section == Section.player && widget.playback.alone;
-          final narrow = widget.playback.handheld != null && MediaQuery.sizeOf(context).width < 600;
+          final narrow = widget.barBelow && MediaQuery.sizeOf(context).width < 600;
           return Flex(
             direction: narrow ? Axis.vertical : Axis.horizontal,
             verticalDirection: VerticalDirection.up, // the bar is the first, and below
@@ -212,6 +221,7 @@ class _HomePageState extends State<HomePage> {
             playback: widget.playback,
             files: widget.files,
             highlighted: _drag != null,
+            browser: widget.browser,
             onPick: _pick,
           ),
           (_, _, final failure?) => Center(child: Text(errorText(l10n, failure))),
@@ -220,6 +230,7 @@ class _HomePageState extends State<HomePage> {
             models: widget.models,
             preferences: widget.preferences,
             demo: widget.playback.demo != null,
+            browser: widget.browser,
           ),
           (_, final catalog?, _) => _workshop(l10n, catalog),
           _ => const SizedBox.shrink(),
@@ -235,7 +246,7 @@ class _HomePageState extends State<HomePage> {
       right: false,
       child: Column(
         children: [
-          Expanded(child: _rail(const [Section.tools, Section.player, Section.device])),
+          Expanded(child: _rail([...widget.sections.where((section) => section != Section.settings)])),
           IntrinsicHeight(child: _rail(const [Section.settings])),
         ],
       ),
@@ -244,10 +255,10 @@ class _HomePageState extends State<HomePage> {
 
   /// The same below, where the window is narrow.
   Widget _bar(L10n l10n) => NavigationBar(
-    selectedIndex: _section.index,
-    onDestinationSelected: (i) => _select(Section.values[i]),
+    selectedIndex: widget.sections.indexOf(_section),
+    onDestinationSelected: (i) => _select(widget.sections[i]),
     destinations: [
-      for (final section in Section.values) NavigationDestination(icon: _iconOf(section), label: section.label(l10n)),
+      for (final section in widget.sections) NavigationDestination(icon: _iconOf(section), label: section.label(l10n)),
     ],
   );
 

@@ -16,12 +16,16 @@ class PlayPage extends StatelessWidget {
 
   /// Whether a file is being dragged over the window.
   final bool highlighted;
+
+  /// See [PanelApp.browser].
+  final bool browser;
   final VoidCallback onPick;
   const PlayPage({
     super.key,
     required this.playback,
     required this.files,
     required this.highlighted,
+    required this.browser,
     required this.onPick,
   });
 
@@ -33,6 +37,7 @@ class PlayPage extends StatelessWidget {
       Playback(status: PlayerStatus(address: null)) => Welcome(
         playback: playback,
         highlighted: highlighted,
+        browser: browser,
         onPick: onPick,
       ),
       _ => PopScope(
@@ -62,14 +67,18 @@ class _Trouble extends StatelessWidget {
           child: Column(
             spacing: 24,
             children: [
-              Text(playerErrorText(l10n, error, playback), style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                playerErrorText(l10n, error, playback),
+                style: Theme.of(context).textTheme.titleMedium,
+                textAlign: TextAlign.center,
+              ),
               if (error.code == 'ended' && playback.status.address != null)
                 FilledButton(
                   autofocus: true,
                   onPressed: playback.resume,
                   child: Text(l10n.resume(timeText(playback.status.position))),
                 ),
-              if (error.code case 'unplayable' || 'untrusted')
+              if (error.code case 'unplayable' || 'untrusted' || 'unknown_format' || 'not_a_video')
                 FilledButton.tonal(onPressed: onPick, child: Text(l10n.openFile)),
               if (error.code == 'ended')
                 SelectableText(error.message, style: Theme.of(context).textTheme.bodySmall, maxLines: 8),

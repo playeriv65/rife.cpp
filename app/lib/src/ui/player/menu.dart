@@ -66,6 +66,8 @@ class _PictureMenuState extends State<PictureMenu> {
     _Line set(Setting setting, Object value, String name, {bool on = false}) =>
         _Line(name, on: on, onTap: () => controls.set(setting, value));
     _Line adjust(Panel panel) => _Line(l10n.adjust, onTap: () => controls.toggle(panel));
+    final can = controls.can;
+    final sounds = playback.player.settings.contains(Setting.soundTrack);
     // One key does the three steps of a section in turn
     final step = Act.section.keys.first;
     final (from, to) = (media.sectionStart != null, media.sectionEnd != null);
@@ -96,8 +98,9 @@ class _PictureMenuState extends State<PictureMenu> {
         _Line(
           l10n.sound,
           more: [
-            for (final (i, track) in media.sound.indexed)
-              set(Setting.soundTrack, track.id, trackText(l10n, track, i + 1), on: track.selected),
+            if (sounds)
+              for (final (i, track) in media.sound.indexed)
+                set(Setting.soundTrack, track.id, trackText(l10n, track, i + 1), on: track.selected),
             act(Act.mute, l10n.mute, on: media.muted),
             adjust(Panel.sound),
           ],
@@ -131,12 +134,12 @@ class _PictureMenuState extends State<PictureMenu> {
       [
         act(Act.fullScreen, playback.status.fullScreen ? l10n.leaveFullScreen : l10n.fullScreen),
         // The small one is there always
-        if (!playback.small) act(Act.onTop, l10n.windowOnTop, on: playback.onTop),
+        if (!playback.small && can(Act.onTop)) act(Act.onTop, l10n.windowOnTop, on: playback.onTop),
       ],
-      [act(Act.screenshot, l10n.screenshot), act(Act.copyPicture, l10n.copyPicture)],
+      [if (can(Act.screenshot)) act(Act.screenshot, l10n.screenshot), act(Act.copyPicture, l10n.copyPicture)],
       [
         act(Act.open, l10n.openFile),
-        if (playback.isFile) act(Act.showFile, l10n.showInFolder),
+        if (playback.isFile && can(Act.showFile)) act(Act.showFile, l10n.showInFolder),
         act(Act.details, l10n.fileDetails),
         act(Act.showKeys, l10n.keys),
         act(Act.close, l10n.closeVideo),

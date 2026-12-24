@@ -6,14 +6,14 @@ import '../../l10n/generated/app_localizations.dart';
 const version = '0.1.0';
 
 /// What this program is made of. The names and the credit of the [demo] stay as their owners write them.
-void showAbout(BuildContext context, {required bool demo}) {
+void showAbout(BuildContext context, {required bool demo, required bool browser}) {
   final l10n = L10n.of(context);
   showAboutDialog(
     context: context,
     applicationName: 'RIFE Kit',
     applicationVersion: version,
     children: [
-      Text(l10n.madeWith),
+      Text(browser ? l10n.madeWithBrowser : l10n.madeWith),
       const SelectableText('https://github.com/playeriv65/rife.cpp'),
       if (demo) ...[
         const SizedBox(height: 16),

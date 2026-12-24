@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../model/act.dart';
@@ -120,6 +119,7 @@ class PanelCard extends StatelessWidget {
 
   Playback get _playback => controls.playback;
   Media get _media => controls.media;
+  bool _has(Setting setting) => _playback.player.settings.contains(setting);
 
   List<Widget> _content(BuildContext context, L10n l10n, Panel panel) => switch (panel) {
     Panel.smooth => _smooth(l10n),
@@ -206,23 +206,25 @@ class PanelCard extends StatelessWidget {
   }
 
   List<Widget> _sound(L10n l10n) => [
-    for (final (i, track) in _media.sound.indexed)
-      Choice(
-        label: trackText(l10n, track, i + 1),
-        note: track.codec?.toUpperCase(),
-        selected: track.selected,
-        onTap: () => controls.set(Setting.soundTrack, track.id),
+    if (_has(Setting.soundTrack)) ...[
+      for (final (i, track) in _media.sound.indexed)
+        Choice(
+          label: trackText(l10n, track, i + 1),
+          note: track.codec?.toUpperCase(),
+          selected: track.selected,
+          onTap: () => controls.set(Setting.soundTrack, track.id),
+        ),
+      if (_media.sound.isEmpty) Text(l10n.noSound, style: const TextStyle(color: Look.soft)),
+      const SizedBox(height: 8),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: PanelButton(
+          icon: Icons.add,
+          label: l10n.addSound,
+          onTap: () => pick(_playback.addSound, kind: FileKind.sound),
+        ),
       ),
-    if (_media.sound.isEmpty) Text(l10n.noSound, style: const TextStyle(color: Look.soft)),
-    const SizedBox(height: 8),
-    Align(
-      alignment: Alignment.centerLeft,
-      child: PanelButton(
-        icon: Icons.add,
-        label: l10n.addSound,
-        onTap: () => pick(_playback.addSound, kind: FileKind.sound),
-      ),
-    ),
+    ],
     Amount(
       label: l10n.volume,
       text: (value) => '${value.round()}%',
@@ -235,18 +237,19 @@ class PanelCard extends StatelessWidget {
       onChanged: (value) => controls.set(Setting.volume, value),
     ),
     Toggle(l10n.muted, on: _media.muted, onChanged: (on) => controls.set(Setting.muted, on)),
-    Toggle(l10n.boost, on: controls.boosts, onChanged: (on) => controls.boosts = on),
-    Amount(
-      label: l10n.soundDelay,
-      text: (value) => l10n.secondsText(_signed(value)),
-      value: _media.soundDelay,
-      min: -5,
-      max: 5,
-      step: 0.05,
-      normal: 0,
-      keys: (Act.soundEarlier, Act.soundLater),
-      onChanged: (value) => controls.set(Setting.soundDelay, value),
-    ),
+    if (_has(Setting.loudest)) Toggle(l10n.boost, on: controls.boosts, onChanged: (on) => controls.boosts = on),
+    if (_has(Setting.soundDelay))
+      Amount(
+        label: l10n.soundDelay,
+        text: (value) => l10n.secondsText(_signed(value)),
+        value: _media.soundDelay,
+        min: -5,
+        max: 5,
+        step: 0.05,
+        normal: 0,
+        keys: (Act.soundEarlier, Act.soundLater),
+        onChanged: (value) => controls.set(Setting.soundDelay, value),
+      ),
   ];
 
   static String _signed(double value) =>
@@ -379,7 +382,7 @@ class PanelCard extends StatelessWidget {
         selected: _media.aspect,
         onChosen: (name) => controls.set(Setting.aspect, name ?? 'no'),
       ),
-      if (width > 0) ...[
+      if (width > 0 && _has(Setting.crop)) ...[
         Heading(l10n.cropBars),
         Pills(
           choices: {
@@ -392,22 +395,26 @@ class PanelCard extends StatelessWidget {
       ],
       const SizedBox(height: 6),
       Toggle(l10n.fillWindow, on: _media.fills, onChanged: (on) => controls.set(Setting.fill, on ? 1 : 0)),
-      Heading(l10n.rotation),
-      Pills(
-        choices: const {0: '0°', 90: '90°', 180: '180°', 270: '270°'},
-        selected: _media.rotation,
-        onChosen: (angle) => controls.set(Setting.rotation, angle),
-      ),
-      Heading(l10n.screenshot),
-      Row(
-        spacing: 6,
-        children: [
-          for (final (act, name) in [(Act.screenshot, l10n.withSubtitles), (Act.screenshotFilm, l10n.filmOnly)])
-            Expanded(
-              child: PanelButton(icon: Icons.photo_camera_outlined, label: name, onTap: () => controls.act(act)),
-            ),
-        ],
-      ),
+      if (_has(Setting.rotation)) ...[
+        Heading(l10n.rotation),
+        Pills(
+          choices: const {0: '0°', 90: '90°', 180: '180°', 270: '270°'},
+          selected: _media.rotation,
+          onChosen: (angle) => controls.set(Setting.rotation, angle),
+        ),
+      ],
+      if (controls.can(Act.screenshot)) ...[
+        Heading(l10n.screenshot),
+        Row(
+          spacing: 6,
+          children: [
+            for (final (act, name) in [(Act.screenshot, l10n.withSubtitles), (Act.screenshotFilm, l10n.filmOnly)])
+              Expanded(
+                child: PanelButton(icon: Icons.photo_camera_outlined, label: name, onTap: () => controls.act(act)),
+              ),
+          ],
+        ),
+      ],
     ];
   }
 
@@ -418,7 +425,7 @@ class PanelCard extends StatelessWidget {
     PanelLink(onOpen: _playback.open),
     if (_media.entries.length > 1) ...[
       Heading(
-        l10n.inFolder,
+        controls.can(Act.showFile) ? l10n.inFolder : l10n.opened,
         end: Row(
           children: [
             for (final (act, icon, name) in [
@@ -430,7 +437,7 @@ class PanelCard extends StatelessWidget {
         ),
       ),
       for (final (i, entry) in _media.entries.indexed)
-        Choice(label: p.windows.basename(entry.address), selected: entry.current, onTap: () => _playback.playEntry(i)),
+        Choice(label: fileName(entry.address), selected: entry.current, onTap: () => _playback.playEntry(i)),
     ],
     if (_playback.recent.all.where((seen) => !Recent.same(seen.address, _playback.status.address!)).toList()
         case final all when all.isNotEmpty) ...[
@@ -449,7 +456,7 @@ class PanelCard extends StatelessWidget {
   List<Widget> _keys(L10n l10n) => [
     for (final (name, acts) in keyGroups(l10n)) ...[
       Heading(name),
-      for (final (label, keys) in acts)
+      for (final (label, keys) in acts.where((line) => line.$2.every(controls.can)))
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 3.5),
           child: Row(
@@ -588,8 +595,8 @@ class _DetailsState extends State<_Details> {
     if (address != _address) _ask(_address = address);
     final FileFacts(:size, :duration, :container, :bitrate, :video, :sound) = _facts;
     final rows = [
-      (l10n.fileName, p.windows.basename(address)),
-      (l10n.folder, folderOf(address)),
+      (l10n.fileName, fileName(address)),
+      if (folderOf(address) case final folder when folder.isNotEmpty) (l10n.folder, folder),
       if (size != null) (l10n.size, bytesText(l10n, size)),
       if (duration != null) (l10n.length, timeText(duration)),
       if (container != null) (l10n.container, container.toUpperCase()),
@@ -597,7 +604,7 @@ class _DetailsState extends State<_Details> {
         (
           l10n.video,
           [
-            video.codec,
+            if (video.codec.isNotEmpty) video.codec,
             '${video.width} × ${video.height}',
             if (video.fps > 0) l10n.fps(shortNumber(video.fps)),
             ?video.hdr,

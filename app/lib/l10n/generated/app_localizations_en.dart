@@ -855,6 +855,39 @@ class L10nEn extends L10n {
   }
 
   @override
+  String get opened => 'Opened in this page';
+
+  @override
+  String get browser => 'Browser';
+
+  @override
+  String get staysHere => 'It plays on this device and is not uploaded';
+
+  @override
+  String get madeWithBrowser => 'New frames by rife.cpp in your browser. Videos are not uploaded.';
+
+  @override
+  String get errorUnknownFormat =>
+      'This browser does not know the format of this file. MP4 with H.264 and WebM usually play; HEVC depends on browser and GPU. RIFE Kit for computers plays nearly everything.';
+
+  @override
+  String get errorNoWebGpu =>
+      'This browser offers no WebGPU, which new frames need. Use a current Chrome or Edge and update the graphics driver.';
+
+  @override
+  String get errorNotReadable => 'The site does not let other pages read this video, playing without new frames';
+
+  @override
+  String get pathBrowser =>
+      'Computes in plain arithmetic. Browsers cannot use the matrix units of a GPU; RIFE Kit for computers is faster.';
+
+  @override
+  String get featureSmallImages => 'Writes 16-bit images';
+
+  @override
+  String get featureGroupMemory => 'Workgroup memory';
+
+  @override
   String gigabytes(String size) {
     return '$size GB';
   }

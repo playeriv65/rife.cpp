@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>RIFE Kit</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0f1416; }
+    /* until the first frame of the app */
+    #mark { position: fixed; inset: 0; margin: auto; width: 88px; opacity: .6; }
+    flutter-view ~ #mark, body:has(flutter-view) > #mark { display: none; }
+  </style>
+</head>
+<body>
+  <img id="mark" src="icon.svg" alt="">
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

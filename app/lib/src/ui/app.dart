@@ -27,6 +27,9 @@ class PanelApp extends StatefulWidget {
   /// The phone or tablet; null on a computer.
   final Handheld? handheld;
 
+  /// Whether this is a web page: without the tools, which need a program.
+  final bool browser;
+
   /// A video to play at once.
   final String? video;
 
@@ -40,6 +43,7 @@ class PanelApp extends StatefulWidget {
     required this.window,
     required this.preferences,
     this.handheld,
+    this.browser = false,
     this.video,
     this.demo,
   });
@@ -65,6 +69,7 @@ class _PanelAppState extends State<PanelApp> {
     _models,
     demo: widget.demo,
     handheld: widget.handheld,
+    testsItself: !widget.browser,
   );
   late final AppLifecycleListener _lifecycle;
 
@@ -117,7 +122,13 @@ class _PanelAppState extends State<PanelApp> {
         queue: _queue,
         playback: _playback,
         devices: _devices,
-        start: widget.video == null ? Section.tools : Section.player,
+        sections: [
+          for (final section in Section.values)
+            if (!widget.browser || section != Section.tools) section,
+        ],
+        start: widget.video == null && !widget.browser ? Section.tools : Section.player,
+        barBelow: widget.browser || widget.handheld != null,
+        browser: widget.browser,
         models: _models,
       ),
     ),

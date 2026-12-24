@@ -11,12 +11,13 @@ import '../../ports/player.dart';
 /// What can lie on the picture at the same moment, from the lowest to the highest.
 enum Layer { performance, bottomBar, topBar, middle, panel, glance, menu, submenu, tooltip }
 
-/// The layers on the picture of [player], null where it lies below what Flutter draws. Its place is that of the render object of [picture].
+/// The layers on the picture of [player], null where it lies below what Flutter draws. [phone]: fingers use it. Its place is that of the render object of [picture].
 class PictureLayers {
   final Player? player;
+  final bool phone;
   final picture = GlobalKey();
   final _senders = <Layer, _Sender>{};
-  PictureLayers(this.player);
+  PictureLayers(this.player, {this.phone = false});
 
   _Sender? _sender(Layer layer) => switch (player) {
     final player? => _senders[layer] ??= _Sender(player, layer, picture),
@@ -30,10 +31,8 @@ class PictureScope extends InheritedWidget {
   const PictureScope({super.key, required this.layers, required super.child});
 
   /// Whether [context] is on the picture of a phone, where a finger is wider than the point of a mouse.
-  static bool onPhone(BuildContext context) {
-    final scope = context.dependOnInheritedWidgetOfExactType<PictureScope>();
-    return scope != null && scope.layers.player == null;
-  }
+  static bool onPhone(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PictureScope>()?.layers.phone ?? false;
 
   @override
   bool updateShouldNotify(PictureScope old) => layers != old.layers;

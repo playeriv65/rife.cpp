@@ -292,6 +292,16 @@
   "bitrate": "Bit rate",
   "channels": "{count} channels",
   "@channels": {"placeholders": {"count": {"type": "int"}}},
+  "opened": "Opened in this page",
+  "browser": "Browser",
+  "staysHere": "It plays on this device and is not uploaded",
+  "madeWithBrowser": "New frames by rife.cpp in your browser. Videos are not uploaded.",
+  "errorUnknownFormat": "This browser does not know the format of this file. MP4 with H.264 and WebM usually play; HEVC depends on browser and GPU. RIFE Kit for computers plays nearly everything.",
+  "errorNoWebGpu": "This browser offers no WebGPU, which new frames need. Use a current Chrome or Edge and update the graphics driver.",
+  "errorNotReadable": "The site does not let other pages read this video, playing without new frames",
+  "pathBrowser": "Computes in plain arithmetic. Browsers cannot use the matrix units of a GPU; RIFE Kit for computers is faster.",
+  "featureSmallImages": "Writes 16-bit images",
+  "featureGroupMemory": "Workgroup memory",
   "gigabytes": "{size} GB",
   "@gigabytes": {"placeholders": {"size": {"type": "String"}}}
 }

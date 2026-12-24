@@ -10,10 +10,16 @@ String rateNumber(double value) => shortNumber(value, digits: value >= 100 ? 0 :
 String deviceReport(Device device, SpeedTest test) {
   final rates = test.rates?.json ?? const {};
   return [
-    '**${device.name}** (${device.kind}, ${shortNumber(device.memoryGb, digits: 1)} GB)',
+    [
+      '**${device.name}**',
+      if (device.memoryGb case final memory?) '(${device.kind}, ${shortNumber(memory, digits: 1)} GB)',
+    ].join(' '),
     '',
     '- RIFE Kit $version, model ${test.model ?? '-'}',
-    '- driver ${device.driver}, Vulkan ${device.vulkan}',
+    if (device.browser case final browser?)
+      '- $browser, WebGPU'
+    else
+      '- driver ${device.driver}, Vulkan ${device.vulkan}',
     '- kernels: ${device.kernels}',
     if (device.missing case final missing?) '- does not run: $missing',
     if (test.wrong case final wrong?) '- ${wrong.message}',

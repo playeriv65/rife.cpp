@@ -7,10 +7,12 @@ import '../ports/app_window.dart';
 
 /// The window of the runner: `app_window.*` in linux/runner and windows/runner.
 class NativeWindow implements AppWindow {
+  @override
+  final bool pictureBelow;
   static const _channel = MethodChannel('app_window');
   final _drags = StreamController<Drag>.broadcast();
 
-  NativeWindow() {
+  NativeWindow({this.pictureBelow = false}) {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'dragged') _drags.add(Drag.values.byName(call.arguments as String));
     });

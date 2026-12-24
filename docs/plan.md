@@ -131,16 +131,22 @@ State on 2026-12-23: the network runs in Chrome and is right on NVIDIA under Lin
 - Radeon 780M and OnePlus 15: right pictures, speed beside Vulkan, the canvas on a real screen, sound. Aim: 1080p from 24 to 60 at 720 lines with block 4 on the 780M;
 - the picture appears after about 5 s, most of them compiling every level: start with the first one and compile the others while it plays, as the Vulkan engine does (docs/vulkan.md, "The first start");
 - Firefox (naga knows no `bitcast` between `u32` and `vec2<f16>`; the kernels for fp32 do without) and Safari;
-- video with 10 bits, HDR, and files: a page that takes an mp4 and returns it with 60 fps (WebCodecs).
+- video with 10 bits and HDR;
+- the tools of RIFE Kit on the web, below.
 
 **Why the plan is compiled and not written again.** Which maps a launch reads, tilings, packing of the weights and the shared run between two frames are 1100 lines of C++ that change every week. A second set in
 TypeScript would have to follow each change; as WebAssembly it is the same code, for 130 KB. The C interface stays blocking: the browser does not use it.
 
-### The page "This device" on the web
+### RIFE Kit on the web
 
-The page of RIFE Kit compiles for the web with Flutter as it is (`app/AGENTS.md`); it gets everything through the port `Rife`. What it needs next, in this order:
-1. An adapter of that port with `dart:js_interop`. `web/src/device.ts` has the functions for it, `describe` and `rates`: `device.list` and `device.describe` from `GPUAdapter.info`, `features` and `limits`. The ids of the facts stay the same where the thing is the same: `fp16`
-   (`shader-f16`), `subgroups` (`subgroups`, with `subgroupMinSize` and `subgroupMaxSize`), `timestamps` (`timestamp-query`). New ones: storage buffers and storage textures per kernel, group memory. Browsers hide the driver, and matrix units do not exist there.
-2. `device.rates`: a read of 64 MB and multiply-adds in fp16 and fp32. The kernels are those of `src/engine/shaders/measure`, turned into WGSL by Slang. Times come from `timestamp-query`, which browsers round to 100 us unless the page is
-   isolated, so a launch has to take 10 ms and more; without the feature from `onSubmittedWorkDone`.
-3. `device.benchmark` when the engine runs on WebGPU. Until then the page has no levels: it leaves out what it does not know.
+The player, the comparison, "This device" and the models are there (`app/AGENTS.md`, "In a browser"); nothing is published. Where it is published has to hold the models itself (22 MB for both), since pages cannot read GitHub's releases.
+Open: how smooth it is on a real screen, Firefox and Safari, a phone's gestures (a finger only calls the bars so far), 120 per second, a check of the pictures in the speed test as `rife` does it.
+
+**The tools** (new frames for a file, slow motion) are the next step, of middle size. All parts exist in browsers, and the engine needs no change:
+1. Reading and writing files: Mediabunny (MPL-2.0, no dependencies) reads mp4, webm and mkv and writes mp4 in a stream; `mp4box.js` (BSD) knows mp4 only. Used as it is, its licence leaves ours alone. Sound packets are copied, not encoded.
+2. `web/src/convert.ts`, about 200 lines: `VideoDecoder`, `Screen.read` (it takes a `VideoFrame` already), `Rife` without `realtime` and at the best level, an `OffscreenCanvas` as the `VideoFrame` of the output,
+   `VideoEncoder` (H.264, else VP9 or AV1). Times and the number of new frames are those of `rife` (`src/core`), which has to be compiled into `plan.wasm` instead of being written again.
+3. `WebRife`: `video.probe`, `video.interpolate`, `video.slow_motion` with progress and cancelling; the queue and the options appear by themselves once the actions are there. `Files.show` becomes a download.
+   Chrome writes straight to a chosen file (`showSaveFilePicker`); others keep the result in the browser's own files first, up to its quota.
+4. The comparison of two files needs `Rife.frames`, from the same decoder.
+The risks: the encoder is slower than the network (1080p in hardware is fine, software encoding is not), a tab in the background may be slowed down (a worker is not), and variable frame rates. Compare one film with the output of `rife` frame by frame.

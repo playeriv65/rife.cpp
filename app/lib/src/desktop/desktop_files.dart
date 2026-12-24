@@ -19,6 +19,9 @@ class DesktopFiles implements Files {
   }
 
   @override
+  String take(XFile file) => file.path;
+
+  @override
   Future<void> show(String path) async {
     path = p.normalize(path); // Explorer takes no slashes, which a list of mpv can have
     if (Platform.isWindows) {

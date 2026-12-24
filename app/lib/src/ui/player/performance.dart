@@ -20,6 +20,8 @@ class Performance extends StatelessWidget {
     final PlayerStatus(:smoothing, :sourceFps, :allowedMs, :seen, :fps, :media, :width, :height, :shown) =
         playback.status;
     final made = smoothing != null;
+    final known =
+        media.codec != null; // a browser does not tell how it decodes, and counts frames as dropped that lie under ours
     final lost = shown == null ? 0 : math.max(0, (fps - seen).round());
     return Container(
       width: 268,
@@ -71,9 +73,9 @@ class Performance extends StatelessWidget {
               Text(motionText(l10n, playback), style: const TextStyle(color: Look.soft)),
               const SizedBox(height: 8),
             ],
-            _Row(l10n.droppedFrames, '${media.dropped}', warns: media.dropped > 0),
+            if (known) _Row(l10n.droppedFrames, '${media.dropped}', warns: media.dropped > 0),
             if (width > 0) _Row(l10n.video, ['$width × $height', ?media.codec?.toUpperCase()].join('  ')),
-            _Row(l10n.decoder, media.decoder == null ? l10n.cpuKindShort : l10n.gpu),
+            if (known) _Row(l10n.decoder, media.decoder == null ? l10n.cpuKindShort : l10n.gpu),
           ],
         ),
       ),

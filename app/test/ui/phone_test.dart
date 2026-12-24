@@ -92,7 +92,7 @@ void main() {
   setUp(() {
     player = MemoryPlayer();
     phone = MemoryHandheld();
-    window = MemoryWindow();
+    window = MemoryWindow()..pictureBelow = true;
     files = PinnedFiles();
   });
   tearDown(() => phone.close());

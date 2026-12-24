@@ -32,7 +32,8 @@ export class Sound {
     if (context.state !== 'running') void context.resume();
     // What the context works on now against what is heard now: closer than outputLatency, which is rounded and counts no buffer of the context
     const { contextTime = 0, performanceTime = 0 } = context.getOutputTimestamp();
-    const takes = contextTime ? context.currentTime - contextTime - (performance.now() - performanceTime) / 1000 : 0;
+    // Both are 0 until the device has begun, performanceTime for longer
+    const takes = contextTime && performanceTime ? context.currentTime - contextTime - (performance.now() - performanceTime) / 1000 : 0;
     if (Math.abs(takes - line.device) > NOTICED) line.device = takes;
     this.move(line, Math.max(0, picture - line.device));
     return Math.min(LONGEST, Math.max(0, line.device - picture));

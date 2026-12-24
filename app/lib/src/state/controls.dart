@@ -222,12 +222,15 @@ class Controls extends ChangeNotifier {
   /// The key of mpv that was pressed; [again]: because it is held.
   void key(String name, {bool again = false}) {
     final known = Act.of(name);
+    if (known != null && !can(known)) return;
     if (known == null) {
       _player.key(name);
     } else if (!again || known.held) {
       act(known);
     }
   }
+
+  bool can(Act act) => _player.acts.contains(act);
 
   /// What only the page can do: dialogs and the clipboard.
   void Function(Act act)? outside;

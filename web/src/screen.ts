@@ -55,8 +55,6 @@ fn code(i : u32, p : vec2i) -> f32 {
   return rgb(textureLoad(y_plane, vec2i(p.xy), 0).x, vec2f(textureSampleLevel(u_plane, linear, at, 0.0).x, textureSampleLevel(v_plane, linear, at, 0.0).x));
 }`;
 
-const OVER = { loadOp: 'clear', storeOp: 'store' } as const;
-
 export class Screen {
   private readonly linear: GPUSampler;
   private readonly size: GPUBuffer;
@@ -134,17 +132,21 @@ export class Screen {
   showOutput(encoder: GPUCommandEncoder): void {
     this.draw(encoder, this.made, this.fromOutput, [this.context.getCurrentTexture()]);
   }
-  // A frame that the network still holds
-  showFrame(planes: GPUTexture[]): void {
+  // A frame that the network still holds; with an encoder it goes over the right half of what that draws
+  showFrame(planes: GPUTexture[], over?: GPUCommandEncoder): void {
     const { device } = this.rife;
-    const encoder = device.createCommandEncoder();
+    const encoder = over ?? device.createCommandEncoder();
     const entries = [this.linear, ...planes.map((p) => p.createView())].map((resource, i) => ({ binding: 2 + i, resource }));
-    this.draw(encoder, this.given, device.createBindGroup({ layout: this.given.getBindGroupLayout(0), entries }), [this.context.getCurrentTexture()]);
-    device.queue.submit([encoder.finish()]);
+    this.draw(encoder, this.given, device.createBindGroup({ layout: this.given.getBindGroupLayout(0), entries }), [this.context.getCurrentTexture()], !!over);
+    if (!over) device.queue.submit([encoder.finish()]);
   }
 
-  private draw(encoder: GPUCommandEncoder, pipeline: GPURenderPipeline, group: GPUBindGroup, targets: GPUTexture[]): void {
-    const pass = encoder.beginRenderPass({ colorAttachments: targets.map((t) => ({ view: t.createView(), ...OVER })) });
+  private draw(encoder: GPUCommandEncoder, pipeline: GPURenderPipeline, group: GPUBindGroup, targets: GPUTexture[], right = false): void {
+    const pass = encoder.beginRenderPass({
+      colorAttachments: targets.map((t) => ({ view: t.createView(), storeOp: 'store', loadOp: right ? 'load' : 'clear' })),
+    });
+    const { width, height } = targets[0];
+    if (right) pass.setScissorRect(width >> 1, 0, width - (width >> 1), height);
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, group);
     pass.draw(3);

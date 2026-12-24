@@ -2,13 +2,17 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
+import '../model/act.dart';
+import '../model/media.dart';
 import '../model/player_status.dart';
 import '../model/smoothing.dart';
 
 /// Why a player ended or did not play: a stable code and what the program said.
 class PlayerException implements Exception {
   /// `program_missing`, `no_window` (see [AppWindow.createPicture]), `ended` (the program stopped by itself), `unplayable`, `untrusted` (the site of a link has a wrong certificate),
-  /// `not_smooth` (the video plays, but nothing makes new frames), `no_model` (the same, for want of a network), or `not_ready` (they did not begin in time).
+  /// `not_smooth` (the video plays, but nothing makes new frames), `no_model` (the same, for want of a network), `not_ready` (they did not begin in time);
+  /// in a browser also `unknown_format` (it does not know the file's format), `not_a_video` (a link to something else), and the video plays without new frames for
+  /// `no_webgpu` or `not_readable` (the site of a link does not let pages read it).
   final String code;
   final String message;
   const PlayerException(this.code, this.message);
@@ -23,8 +27,15 @@ typedef Drawing = ({Offset at, int width, int height, Uint8List pixels});
 
 /// A program that plays videos in a part of our window: mpv, whose commands and properties are the way to everything that it can do.
 abstract interface class Player {
+  /// What it can do and can be set to. The rest is not shown.
+  Set<Act> get acts;
+  Set<Setting> get settings;
+
+  /// What [compare] can show.
+  List<RightHalf> get halves;
+
   /// Starts the program with its picture in [picture], a part of our window, and its texts in [language], a code like `en`. When it takes commands this returns a stream
-  /// with its status after every change. The stream reports `unplayable`, `untrusted` and `not_smooth` as errors and goes on; it ends with
+  /// with its status after every change. The stream reports `unplayable`, `untrusted`, `not_smooth` and the like as errors and goes on; it ends with
   /// the program, after the error `ended` if the program stopped by itself.
   Future<Stream<PlayerStatus>> start(int picture, String language);
 

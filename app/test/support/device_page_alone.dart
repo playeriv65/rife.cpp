@@ -1,4 +1,4 @@
-// The page "This device" with a stand-in for the program and nothing else, as a web page would have it (docs/plan.md):
+// The page "This device" with a stand-in for the program and nothing else, to look at it with any GPU:
 //   flutter build web -t test/support/device_page_alone.dart
 
 import 'package:flutter/material.dart';

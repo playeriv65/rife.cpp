@@ -65,6 +65,8 @@ String featureLabel(L10n l10n, Feature feature) => switch (feature.id) {
   'subgroups' => l10n.featureSubgroups,
   'timestamps' => l10n.featureTimestamps,
   'dsp' => l10n.featureDsp,
+  'small_images' => l10n.featureSmallImages,
+  'group_memory' => l10n.featureGroupMemory,
   _ => feature.name,
 };
 
@@ -79,6 +81,7 @@ String useLabel(L10n l10n, Feature feature) => switch (feature.use) {
 /// Which kernels the engine runs on [device], and why.
 String pathText(L10n l10n, Device device) => switch (device.kernels.split(' ')) {
   ['matrix', final shape] => l10n.pathMatrix(shape),
+  _ when device.browser != null => l10n.pathBrowser,
   _ => device.has('matrix') ? l10n.pathPlainUnused : l10n.pathPlain,
 };
 
@@ -108,6 +111,8 @@ String motionText(L10n l10n, Playback playback) {
       Playback(speedTest: SpeedTest(:final wrong?)) => errorText(l10n, wrong),
       Playback(notSmooth: PlayerException(code: 'not_ready')) => l10n.notReady,
       Playback(notSmooth: PlayerException(code: 'no_model')) => l10n.errorModelMissing,
+      Playback(notSmooth: PlayerException(code: 'no_webgpu')) => l10n.errorNoWebGpu,
+      Playback(notSmooth: PlayerException(code: 'not_readable')) => l10n.errorNotReadable,
       _ => l10n.notSmooth,
     },
   };
@@ -116,6 +121,8 @@ String motionText(L10n l10n, Playback playback) {
 String playerErrorText(L10n l10n, PlayerException error, Playback playback) => switch (error.code) {
   'program_missing' => l10n.errorPlayerMissing,
   'no_window' => l10n.errorNoWindow,
+  'unknown_format' => l10n.errorUnknownFormat,
+  'not_a_video' => l10n.errorUnplayablePage,
   'unplayable' => switch (playback.asked) {
     final asked? when asked.contains('://') && !asked.startsWith('content:') =>
       playback.handheld == null ? l10n.errorUnplayableLink : l10n.errorUnplayablePage,
@@ -130,6 +137,7 @@ String errorText(L10n l10n, RifeException error) => switch (error.code) {
   'ffmpeg_missing' => l10n.errorFfmpegMissing,
   'model_missing' => l10n.errorModelMissing,
   'no_device' => l10n.errorNoDevice,
+  'no_webgpu' => l10n.errorNoWebGpu,
   'no_encoder' => l10n.errorNoEncoder,
   'input_missing' => l10n.errorInputMissing,
   'input_unreadable' => l10n.errorInputUnreadable,
@@ -183,6 +191,11 @@ String? languageName(String? code) => switch (code?.toLowerCase().split('-').fir
   'id' || 'ind' => 'Bahasa Indonesia',
   _ => code,
 };
+
+/// The name of a file. A web page knows the files that it was given only by numbers, and the name stands behind the `#`.
+String fileName(String address) => address.startsWith('blob:')
+    ? Uri.decodeComponent(address.substring(address.indexOf('#') + 1))
+    : p.windows.basename(address);
 
 /// The folder of a file, with either system's separators; the site of a link.
 String folderOf(String address) =>

@@ -6,7 +6,8 @@ import { Sound } from '../dist/sound.js';
 class Context {
   state = 'running';
   outputLatency = 0;
-  getOutputTimestamp = () => ({ contextTime: this.currentTime - this.outputLatency, performanceTime: 0 });
+  getOutputTimestamp = () => ({ contextTime: this.currentTime - this.outputLatency, performanceTime: this.begun ? performance.now() : 0 });
+  begun = true;
   currentTime = 0;
   events = [];
   constructor() {
@@ -27,7 +28,7 @@ class Context {
   createDelay = () => ({ delayTime: this.delayTime, connect: () => {} });
   createMediaElementSource = () => ({ connect: (to) => ({ ...to, connect: () => {} }) });
 }
-performance.now = () => 0; // the two clocks run alike
+performance.now = () => 9000; // the two clocks run alike
 Object.defineProperty(globalThis, 'navigator', { value: { userActivation: { hasBeenActive: true } }, configurable: true });
 
 const listen = (device) => {
@@ -69,6 +70,12 @@ test('sound and picture are as far apart as without us, also when the device rep
       const ours = wait + takes - (picture + hold);
       assert.ok(Math.abs(ours - (takes - reported)) < 0.001, `${reported} s reported, ${takes} s taken: ${ours}`);
     }
+});
+
+test('a device that has not begun yet takes nothing: the sound does not wait for the age of the page', () => {
+  const { context, play } = listen(0);
+  context.begun = false;
+  assert.equal(play(0.2).wait, 0.06);
 });
 
 test('headphones on and off again: the sound moves without a jump in pitch', () => {

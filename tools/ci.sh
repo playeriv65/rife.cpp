@@ -1,5 +1,5 @@
 #!/bin/bash
-# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target] | test | engine | windows | playback | lint | panel | web
+# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target] | test | engine | windows | playback | lint | panel | page | web
 # RIFE_JOBS: processes at a time. RIFE_BUILD: the build folder, which the tests read too. The caller brings the tools, as the workflows do.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -42,11 +42,17 @@ case ${1:?part} in
   panel) # Linux: needs Flutter, GTK 3 and xvfb
     cd app
     flutter pub get
-    dart format --output=none --set-exit-if-changed lib/src lib/main.dart test integration_test
+    dart format --output=none --set-exit-if-changed lib/src lib/*.dart test integration_test
     flutter analyze --fatal-infos
     flutter test
     xvfb-run -a flutter test integration_test -d linux
     flutter build linux --release
+    ;;
+  page) # RIFE Kit as a web page, without the engine: Flutter and Chrome
+    cd app
+    flutter pub get
+    flutter test --platform chrome test/web
+    flutter build web --release --wasm --no-web-resources-cdn
     ;;
   web) # needs Node 22 and what web/README.md names; the tests of the network are part of `engine`
     cd web

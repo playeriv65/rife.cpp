@@ -39,7 +39,10 @@ class ControlsView extends StatefulWidget {
 
 class _ControlsViewState extends State<ControlsView> {
   Controls get _controls => widget.playback.controls;
-  late final _layers = PictureLayers(widget.playback.handheld == null ? widget.playback.player : null);
+  late final _layers = PictureLayers(
+    widget.playback.window.pictureBelow ? null : widget.playback.player,
+    phone: widget.playback.handheld != null,
+  );
   late final _touch = switch (widget.playback.handheld) {
     final phone? => Touch(_controls, phone),
     null => null,
@@ -66,7 +69,7 @@ class _ControlsViewState extends State<ControlsView> {
   }
 
   Future<void> _pick(void Function(String file) use, {FileKind kind = FileKind.video}) async {
-    if (await widget.files.pick(multiple: false, kind: kind) case [final file]) use(file.path);
+    if (await widget.files.pick(multiple: false, kind: kind) case [final file]) use(widget.files.take(file));
   }
 
   /// The place of a click, for as long as a second one makes it a double click, and whether the film was paused before.
@@ -74,14 +77,18 @@ class _ControlsViewState extends State<ControlsView> {
   Timer? _single;
 
   /// Pauses at once and not only when no second click has come: that would be a third of a second later. The second one takes it back.
-  void _click(Offset at) {
+  /// A finger, which has nothing to wake the bars with, does that first.
+  void _click(Offset at, PointerDeviceKind kind) {
+    final open = _controls.menu != null || _controls.panel != null;
+    if (kind == PointerDeviceKind.touch && widget.playback.window.pictureBelow && !open) {
+      return _controls.shown ? _controls.sleep() : _controls.wake();
+    }
     if (_clicked case (final first, final paused) when (first - at).distance < kDoubleTapSlop) {
       _clicked = null;
       if (paused != null) widget.playback.player.command(['set_property', 'pause', paused]);
       _controls.act(Act.fullScreen);
       return;
     }
-    final open = _controls.menu != null || _controls.panel != null;
     _clicked = (at, open ? null : widget.playback.status.paused);
     _single?.cancel();
     _single = Timer(kDoubleTapTimeout, () => _clicked = null);
@@ -174,13 +181,13 @@ class _ControlsViewState extends State<ControlsView> {
               child: switch (_touch) {
                 final touch? => Fingers(
                   touch: touch,
-                  child: VideoView(window: widget.playback.window, below: true),
+                  child: VideoView(window: widget.playback.window),
                 ),
                 null => GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTapUp: (event) => _click(event.localPosition),
+                  onTapUp: (event) => _click(event.localPosition, event.kind),
                   onPanStart: (_) => widget.playback.status.fullScreen ? null : widget.playback.window.drag(),
-                  child: VideoView(window: widget.playback.window, below: false),
+                  child: VideoView(window: widget.playback.window),
                 ),
               },
             ),
@@ -507,12 +514,13 @@ class _TopBar extends StatelessWidget {
                 selected: controls.panel == Panel.files,
                 onTap: () => controls.toggle(Panel.files),
               ),
-              PictureButton(
-                icon: small ? Icons.open_in_full : Icons.picture_in_picture_alt,
-                name: small ? l10n.normalWindow : l10n.smallWindow,
-                keys: Act.smallWindow.keys.first,
-                onTap: () => controls.act(Act.smallWindow),
-              ),
+              if (controls.can(Act.smallWindow))
+                PictureButton(
+                  icon: small ? Icons.open_in_full : Icons.picture_in_picture_alt,
+                  name: small ? l10n.normalWindow : l10n.smallWindow,
+                  keys: Act.smallWindow.keys.first,
+                  onTap: () => controls.act(Act.smallWindow),
+                ),
             ],
           ),
         ],

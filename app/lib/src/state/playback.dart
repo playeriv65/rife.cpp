@@ -37,6 +37,9 @@ class Playback extends ChangeNotifier {
   /// A short film that comes with the program; null where it is missing.
   final String? demo;
 
+  /// Whether the speed test may run without being asked for. In a browser it would load a network that nobody has asked for yet.
+  final bool _testsItself;
+
   static const _name = 'RIFE Kit';
 
   Future<void>? _started;
@@ -70,8 +73,16 @@ class Playback extends ChangeNotifier {
   late final StreamSubscription<Drag> _drags;
   late final List<StreamSubscription<void>> _outside;
 
-  Playback(this.player, this.window, this._preferences, this.speedTest, this.models, {this.demo, this.handheld})
-    : recent = Recent(_preferences) {
+  Playback(
+    this.player,
+    this.window,
+    this._preferences,
+    this.speedTest,
+    this.models, {
+    this.demo,
+    this.handheld,
+    this._testsItself = true,
+  }) : recent = Recent(_preferences) {
     controls = Controls(this);
     speedTest.addListener(_changed);
     models.addListener(_changed);
@@ -81,8 +92,10 @@ class Playback extends ChangeNotifier {
     });
     _outside = [?handheld?.interruptions.listen((_) => pause()), ?handheld?.enlarged.listen((_) => small = false)];
     // Not at once: a video that the program was started with comes first
-    _idle = Timer(const Duration(seconds: 3), speedTest.run);
+    _idle = Timer(const Duration(seconds: 3), _test);
   }
+
+  void _test() => _testsItself ? speedTest.run() : null;
 
   PlayerStatus get status => _status;
 
@@ -119,7 +132,7 @@ class Playback extends ChangeNotifier {
 
   /// The next one of [RightHalf], and none after the last.
   void compareNext() {
-    const all = [null, ...RightHalf.values];
+    final all = [null, ...halves];
     right = all[(all.indexOf(_right) + 1) % all.length];
   }
 
@@ -146,7 +159,7 @@ class Playback extends ChangeNotifier {
   }
 
   /// What [right] can be. The filter of a phone's mpv cannot put another picture beside its own.
-  List<RightHalf> get halves => handheld == null ? RightHalf.values : const [];
+  List<RightHalf> get halves => handheld == null ? player.halves : const [];
 
   /// Whether a film has the window to itself.
   bool get alone => _status.address != null && _error == null;
@@ -261,7 +274,10 @@ class Playback extends ChangeNotifier {
     final left = duration - at;
     final within =
         !ended && at > const Duration(seconds: 10) && left > const Duration(seconds: 10) && left > duration * 0.03;
-    recent.add(address, title: title, position: within ? at : Duration.zero, duration: duration);
+    // A file that was given to a page is gone with the page
+    if (!address.startsWith('blob:')) {
+      recent.add(address, title: title, position: within ? at : Duration.zero, duration: duration);
+    }
     await player.command([within ? 'write-watch-later-config' : 'delete-watch-later-config']);
   }
 
@@ -312,7 +328,7 @@ class Playback extends ChangeNotifier {
       },
       onError: (Object error) {
         switch (error as PlayerException) {
-          case PlayerException(code: 'not_smooth'):
+          case PlayerException(code: 'not_smooth' || 'no_webgpu' || 'not_readable'):
             _notSmooth = error;
             _changed();
           default:
@@ -377,7 +393,7 @@ class Playback extends ChangeNotifier {
     if (_told != null) player.unsmooth();
     _told = _notSmooth = null;
     _limit = _newLimit();
-    if (_asked == null && !_idle.isActive) speedTest.run();
+    if (_asked == null && !_idle.isActive) _test();
   }
 
   void _giveUp() {

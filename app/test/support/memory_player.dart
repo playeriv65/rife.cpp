@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:rife_panel/src/model/act.dart';
 import 'package:rife_panel/src/model/action.dart';
+import 'package:rife_panel/src/model/media.dart';
 import 'package:rife_panel/src/model/player_status.dart';
 import 'package:rife_panel/src/model/smoothing.dart';
 import 'package:rife_panel/src/ports/player.dart';
@@ -11,6 +13,12 @@ import 'package:rife_panel/src/ports/app_window.dart';
 
 /// A player without a program. The test says what it reports, with [status].
 class MemoryPlayer implements Player {
+  @override
+  Set<Act> acts = Act.values.toSet();
+  @override
+  Set<Setting> settings = Setting.values.toSet();
+  @override
+  List<RightHalf> halves = RightHalf.values;
   final List<({String address, Duration? start})> opened = [];
 
   /// Whether the last one plays again and again.
@@ -108,6 +116,8 @@ class MemoryPlayer implements Player {
 
 /// Keeps what was asked of the window.
 class MemoryWindow implements AppWindow {
+  @override
+  bool pictureBelow = false;
   int? picture = 1;
   Rect? shownAt;
   bool fullScreen = false;

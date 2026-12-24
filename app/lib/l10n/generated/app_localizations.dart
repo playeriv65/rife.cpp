@@ -1646,6 +1646,66 @@ abstract class L10n {
   /// **'{count} channels'**
   String channels(int count);
 
+  /// No description provided for @opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Opened in this page'**
+  String get opened;
+
+  /// No description provided for @browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Browser'**
+  String get browser;
+
+  /// No description provided for @staysHere.
+  ///
+  /// In en, this message translates to:
+  /// **'It plays on this device and is not uploaded'**
+  String get staysHere;
+
+  /// No description provided for @madeWithBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'New frames by rife.cpp in your browser. Videos are not uploaded.'**
+  String get madeWithBrowser;
+
+  /// No description provided for @errorUnknownFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'This browser does not know the format of this file. MP4 with H.264 and WebM usually play; HEVC depends on browser and GPU. RIFE Kit for computers plays nearly everything.'**
+  String get errorUnknownFormat;
+
+  /// No description provided for @errorNoWebGpu.
+  ///
+  /// In en, this message translates to:
+  /// **'This browser offers no WebGPU, which new frames need. Use a current Chrome or Edge and update the graphics driver.'**
+  String get errorNoWebGpu;
+
+  /// No description provided for @errorNotReadable.
+  ///
+  /// In en, this message translates to:
+  /// **'The site does not let other pages read this video, playing without new frames'**
+  String get errorNotReadable;
+
+  /// No description provided for @pathBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Computes in plain arithmetic. Browsers cannot use the matrix units of a GPU; RIFE Kit for computers is faster.'**
+  String get pathBrowser;
+
+  /// No description provided for @featureSmallImages.
+  ///
+  /// In en, this message translates to:
+  /// **'Writes 16-bit images'**
+  String get featureSmallImages;
+
+  /// No description provided for @featureGroupMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'Workgroup memory'**
+  String get featureGroupMemory;
+
   /// No description provided for @gigabytes.
   ///
   /// In en, this message translates to:

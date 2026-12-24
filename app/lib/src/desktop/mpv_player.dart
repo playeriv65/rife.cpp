@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../../l10n/generated/app_localizations.dart';
+import '../model/act.dart';
 import '../model/media.dart';
 import '../model/player_status.dart';
 import '../model/smoothing.dart';
@@ -25,6 +26,13 @@ class MpvPlayer implements Player {
   final MpvHost _host;
   final Folders _folders;
   MpvPlayer(this._host, this._folders);
+
+  @override
+  final acts = Act.values.toSet();
+  @override
+  final settings = Setting.values.toSet();
+  @override
+  final halves = RightHalf.values;
 
   /// Properties whose changes mpv tells, and those that change all the time and are asked for once a second.
   static final _rare = [

@@ -14,7 +14,16 @@ class SettingsPage extends StatefulWidget {
 
   /// Whether the demo film is there.
   final bool demo;
-  const SettingsPage({super.key, required this.models, required this.preferences, required this.demo});
+
+  /// See [PanelApp.browser].
+  final bool browser;
+  const SettingsPage({
+    super.key,
+    required this.models,
+    required this.preferences,
+    required this.demo,
+    required this.browser,
+  });
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -65,7 +74,7 @@ class _SettingsPageState extends State<SettingsPage> {
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton(
-              onPressed: () => showAbout(context, demo: widget.demo),
+              onPressed: () => showAbout(context, demo: widget.demo, browser: widget.browser),
               child: Text(l10n.about),
             ),
           ),

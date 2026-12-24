@@ -13,8 +13,17 @@ class Welcome extends StatefulWidget {
 
   /// Whether a file is being dragged over the window.
   final bool highlighted;
+
+  /// See [PanelApp.browser].
+  final bool browser;
   final VoidCallback onPick;
-  const Welcome({super.key, required this.playback, required this.highlighted, required this.onPick});
+  const Welcome({
+    super.key,
+    required this.playback,
+    required this.highlighted,
+    required this.browser,
+    required this.onPick,
+  });
 
   @override
   State<Welcome> createState() => _WelcomeState();
@@ -43,6 +52,10 @@ class _WelcomeState extends State<Welcome> {
                     const SizedBox(height: 28),
                     if (widget.playback.handheld == null) ...[
                       Text(l10n.dropVideo, style: textTheme.headlineSmall),
+                      if (widget.browser) ...[
+                        const SizedBox(height: 8),
+                        Text(l10n.staysHere, style: TextStyle(color: colorScheme.onSurfaceVariant)),
+                      ],
                       const SizedBox(height: 28),
                     ],
                     if (_linking)

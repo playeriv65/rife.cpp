@@ -11,5 +11,8 @@ class PinnedFiles implements Files {
       next.take(multiple ? next.length : 1).map(XFile.new).toList();
 
   @override
+  String take(XFile file) => file.path;
+
+  @override
   Future<void> show(String path) async => shown.add(path);
 }

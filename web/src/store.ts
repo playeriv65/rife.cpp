@@ -1,0 +1,37 @@
+// Model files beside the page, kept in the browser (Cache API) once they were read: the next film needs no network. A file is known by its URL and hash, so an update is another one.
+export interface File {
+  url: string;
+  sha256: string;
+}
+const NAME = 'rife-models';
+const key = ({ url, sha256 }: File) => `${new URL(url, location.href).href}?${sha256}`;
+
+export const has = async (file: File): Promise<boolean> => 'caches' in globalThis && !!(await (await caches.open(NAME)).match(key(file)));
+
+export async function remove(file: File): Promise<void> {
+  await (await caches.open(NAME)).delete(key(file));
+}
+
+// From the browser, else from the network. progress: 0 to 1
+export async function load(file: File, progress?: (share: number) => void, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const cache = await caches.open(NAME);
+  const kept = await cache.match(key(file));
+  if (kept) return kept.arrayBuffer();
+  const answer = await fetch(file.url, { signal, cache: 'no-store' }); // it would be kept twice
+  if (!answer.ok || !answer.body) throw new Error(`${file.url}: ${answer.status}`);
+  const size = Number(answer.headers.get('content-length'));
+  let read = 0;
+  const count = new TransformStream<Uint8Array, Uint8Array>({
+    transform(part, out) {
+      read += part.length;
+      if (size) progress?.(Math.min(1, read / size));
+      out.enqueue(part);
+    },
+  });
+  const data = await new Response(answer.body.pipeThrough(count)).arrayBuffer();
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  if ([...digest].map((b) => b.toString(16).padStart(2, '0')).join('') !== file.sha256) throw new DOMException(file.url, 'DataError');
+  // A browser without room for it still has the file for this film
+  await cache.put(key(file), new Response(data)).catch(console.warn);
+  return data;
+}

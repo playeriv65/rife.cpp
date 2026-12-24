@@ -1,4 +1,4 @@
-// Keeps the direction of the layers: ui -> state -> ports -> model, with the platform behind the ports. Only main.dart puts
+// Keeps the direction of the layers: ui -> state -> ports -> model, with the platform behind the ports. Only main.dart and what it starts put
 // them together, so another platform brings its own adapters and nothing else.
 
 import 'dart:io';
@@ -14,6 +14,7 @@ const _allowed = {
   'ui': {'model', 'ports', 'state', 'flutter widgets', 'desktop_drop'},
   'desktop': {'model', 'ports', 'dart:io', 'file_selector'},
   'android': {'model', 'ports', 'desktop', 'dart:io'},
+  'web': {'model', 'ports', 'browser', 'file_selector'},
 };
 
 final _import = RegExp(r'''^(?:import|export)\s+['"]([^'"]+)['"]''');
@@ -21,6 +22,7 @@ final _import = RegExp(r'''^(?:import|export)\s+['"]([^'"]+)['"]''');
 /// The name in [_allowed] for what [uri] in [file] imports; null for what every layer may use.
 String? _layer(String file, String uri) {
   if (uri == 'dart:io') return uri;
+  if (RegExp(r'^dart:(js_interop|ui_web)|^package:web/').hasMatch(uri)) return 'browser';
   if (RegExp(r'^package:flutter/(material|widgets|cupertino)').hasMatch(uri)) return 'flutter widgets';
   if (RegExp(r'^package:(desktop_drop|file_selector)/').firstMatch(uri) case final match?) return match[1];
   if (uri.contains(':')) return null;
@@ -55,8 +57,7 @@ void main() {
         final uri = _import.firstMatch(line)?[1];
         if (uri == null) continue;
         final layer = _layer(file, uri);
-        if (layer == 'desktop' ||
-            layer == 'android' ||
+        if (const {'desktop', 'android', 'web'}.contains(layer) ||
             layer != null && !layer.startsWith('flutter') && uri.contains(':')) {
           outside.add('$file imports $uri');
         }

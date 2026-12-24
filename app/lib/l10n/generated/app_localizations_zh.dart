@@ -853,6 +853,36 @@ class L10nZh extends L10n {
   }
 
   @override
+  String get opened => '这次打开的';
+
+  @override
+  String get browser => '浏览器';
+
+  @override
+  String get staysHere => '视频在本机播放，不会上传';
+
+  @override
+  String get madeWithBrowser => '用 rife.cpp 在浏览器里补帧。视频不会上传。';
+
+  @override
+  String get errorUnknownFormat => '这个浏览器放不了这种格式。MP4（H.264）和 WebM 一般都能放，HEVC 要看浏览器和显卡。电脑版 RIFE Kit 能放几乎所有格式。';
+
+  @override
+  String get errorNoWebGpu => '这个浏览器用不了 WebGPU，不能补帧。请换新版 Chrome 或 Edge，并更新显卡驱动。';
+
+  @override
+  String get errorNotReadable => '这个网站不让别的网页读取它的视频，不能补帧，按原样播放';
+
+  @override
+  String get pathBrowser => '用普通运算。浏览器用不到显卡的矩阵单元，电脑版更快。';
+
+  @override
+  String get featureSmallImages => '写入 16 位图像';
+
+  @override
+  String get featureGroupMemory => '工作组内存';
+
+  @override
   String gigabytes(String size) {
     return '$size GB';
   }

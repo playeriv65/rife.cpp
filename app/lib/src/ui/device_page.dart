@@ -162,13 +162,15 @@ class _Facts extends StatelessWidget {
   Widget _about(L10n l10n) => _Section(
     title: l10n.gpu,
     rows: [
-      _Row(l10n.kind, value: kindLabel(l10n, device.kind)),
-      _Row(
-        l10n.memory,
-        value: '${shortNumber(device.memoryGb, digits: 1)} GB${device.kind == 'integrated' ? l10n.shared : ''}',
-      ),
-      _Row(l10n.driver, value: device.driver),
-      _Row('Vulkan', value: device.vulkan),
+      if (device.kind case final kind?) _Row(l10n.kind, value: kindLabel(l10n, kind)),
+      if (device.memoryGb case final memory?)
+        _Row(
+          l10n.memory,
+          value: '${shortNumber(memory, digits: 1)} GB${device.kind == 'integrated' ? l10n.shared : ''}',
+        ),
+      if (device.driver case final driver?) _Row(l10n.driver, value: driver),
+      if (device.vulkan case final vulkan?) _Row('Vulkan', value: vulkan),
+      if (device.browser case final browser?) _Row(l10n.browser, value: browser),
     ],
   );
 
