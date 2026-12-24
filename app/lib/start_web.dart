@@ -9,27 +9,31 @@ import 'src/state/preferences.dart';
 import 'src/ui/about.dart';
 import 'src/ui/app.dart';
 import 'src/web/picture.dart';
+import 'src/web/site.dart';
 import 'src/web/web_files.dart';
 import 'src/web/web_player.dart';
 import 'src/web/web_rife.dart';
 import 'src/web/web_store.dart';
 import 'src/web/web_window.dart';
 
-const _demo = 'demo/tears-of-steel.mp4';
+const _demo = 'models-20261223/tears-of-steel.mp4'; // the release of DEMO in release.yml
 
 Future<Widget> start(List<String> arguments) async {
   urlStrategy = null; // the app has no addresses of its own
   await BrowserContextMenu.disableContextMenu(); // the player has one
-  final picture = Picture(), files = WebFiles();
-  final (demo, _) = await (window.fetch(_demo.toJS, RequestInit(method: 'HEAD')).toDart, _loadLetters()).wait;
+  final picture = Picture(), files = WebFiles(), film = siteFile(_demo);
+  final (demo, _) = await (window.fetch(film.toJS, RequestInit(method: 'HEAD')).toDart, _loadLetters()).wait;
+  final preferences = await Preferences.load(const WebStore('rife-kit'));
   return PanelApp(
     browser: true,
     rife: WebRife(version),
     files: files,
     player: WebPlayer(picture, files),
     window: WebWindow(picture),
-    preferences: await Preferences.load(const WebStore('rife-kit')),
-    demo: demo.ok ? _demo : null,
+    preferences: preferences,
+    demo: demo.ok ? film : null,
+    // In a tab of its own: a film goes on here
+    onDownloads: () => window.open(downloads(preferences.language), '_blank'),
   );
 }
 

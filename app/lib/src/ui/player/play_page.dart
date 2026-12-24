@@ -4,6 +4,7 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../model/player_status.dart';
 import '../../ports/files.dart';
 import '../../ports/player.dart';
+import '../../state/devices.dart';
 import '../../state/playback.dart';
 import '../labels.dart';
 import 'controls_view.dart';
@@ -19,6 +20,10 @@ class PlayPage extends StatelessWidget {
 
   /// See [PanelApp.browser].
   final bool browser;
+  final Devices devices;
+
+  /// See [PanelApp.onDownloads].
+  final VoidCallback? onDownloads;
   final VoidCallback onPick;
   const PlayPage({
     super.key,
@@ -26,6 +31,8 @@ class PlayPage extends StatelessWidget {
     required this.files,
     required this.highlighted,
     required this.browser,
+    required this.devices,
+    required this.onDownloads,
     required this.onPick,
   });
 
@@ -38,6 +45,8 @@ class PlayPage extends StatelessWidget {
         playback: playback,
         highlighted: highlighted,
         browser: browser,
+        devices: devices,
+        onDownloads: onDownloads,
         onPick: onPick,
       ),
       _ => PopScope(

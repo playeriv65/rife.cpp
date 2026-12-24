@@ -1,4 +1,4 @@
-// RIFE Kit as a web page (app/tool/build_web.sh) in a real browser, with mouse and files: node tests/kit.mjs PAGE VIDEO [SHOTS]
+// RIFE Kit as a web page, the folder that app/tool/build_web.sh writes, in a real browser with mouse and files: node tests/kit.mjs FOLDER VIDEO [SHOTS]
 // With RIFE_CHROME_WINDOW and a GPU it also waits for new frames; without a window Chrome shows none (README.md).
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -34,7 +34,7 @@ class App {
     await page.evaluate(`localStorage.setItem('rife-kit', JSON.stringify({ language: '${language}' }))`);
     page.loaded = () => {};
     const began = Date.now();
-    await page.send('Page.navigate', { url: `http://localhost:${port}/data/index.html` });
+    await page.send('Page.navigate', { url: `http://localhost:${port}/data/kit/index.html` });
     await app.until(`document.querySelector('flt-semantics-placeholder')`, 'the first frame');
     app.took = Date.now() - began;
     // Flutter names what it draws once this is clicked, as a screen reader does
@@ -193,6 +193,7 @@ try {
       writeFileSync(srt, '1\n00:00:00,000 --> 00:01:00,000\n<i>One line</i>\n第二行字幕\n');
       await app.choose(words.open, video);
       await app.until(film('v.videoWidth && v.currentTime > 0.5'), 'the film');
+      await app.page.evaluate(film('(v.loop = true)')); // at the end of a film the space key plays it again, and a slow computer gets there before that key is tried
       if (plays) await app.until(`document.querySelector('canvas[style*="visible"]')`, 'a new frame', 90);
       if (size === SIZES.wide) {
         await app.wake();

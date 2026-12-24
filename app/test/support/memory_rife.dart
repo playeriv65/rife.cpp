@@ -36,8 +36,9 @@ class MemoryRife implements Rife {
   final List<({String input, Duration start, double fps, int width, int height})> frameRequests = [];
   Stream<Uint8List> Function(int width, int height) pictures = (_, _) => const Stream.empty();
 
-  /// Actions that fail.
+  /// Actions that fail, and why.
   final Set<String> failing = {};
+  String failure = 'no_device';
 
   /// What `model.list` answers, how often it asked GitHub, and whether that could not be reached.
   List<Json> models = [...contract.lists['model.list']!];
@@ -56,7 +57,7 @@ class MemoryRife implements Rife {
     Future<void>? abort,
   }) async {
     if (action == 'actions') return _json({'version': '0.1.0', 'actions': contract.actions});
-    if (failing.contains(action)) throw RifeException('no_device', action);
+    if (failing.contains(action)) throw RifeException(failure, action);
     if (action == 'model.list') {
       if (arguments['which'] == 'all') asked++;
       return _json({

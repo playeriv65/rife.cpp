@@ -4,7 +4,8 @@ import 'package:web/web.dart';
 
 /// The engine for browsers (web/src/kit.ts), read when it is asked for the first time.
 Future<Engine> get engine =>
-    _engine ??= importModule(Uri.base.resolve('engine/kit.js').toString().toJS).toDart.then(Engine._);
+    _engine ??= importModule(Uri.parse(document.baseURI).resolve('engine/kit.js').toString().toJS).toDart
+        .then(Engine._);
 Future<Engine>? _engine;
 
 extension type Engine._(JSObject _) implements JSObject {

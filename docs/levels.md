@@ -19,6 +19,17 @@ correction of the flow and the B-spline output, on 13 sets of videos. A level is
   28 of every 41.7 ms. So the choice uses only times that were measured while the film plays.
 - The parameter `quality` of the program counts from the best level down: `best`, `high`, `balanced`, `fast`, `fastest`. In playback it leaves out those that are only for files.
 
+## In a film, on three devices
+
+`best` in playback (720 lines, block 4) at 1080p, 24 to 60 fps: ms for the work between two frames of the film, for which there are 41.7. All measured, 2026-12-23; the Radeon and the Quadro with `bench --levels`, 100 pairs of
+frames at full load, the phone while it plays on its battery, 1920 frames of the film with the GPU at 700 MHz at most ([android.md](android.md)). The site reads this table.
+
+| device | mean | P99 |
+|---|---:|---:|
+| Quadro RTX 6000 (2018) | 1.5 | 1.6 |
+| Radeon 780M | 8.4 | 9.0 |
+| Snapdragon 8 Elite Gen 5 | 17.9 | 18.9 |
+
 ## What each part of the engine is worth
 
 The engine does more than the network alone. Every part can be turned off on its own (`rife_options.off` and `output_filter` in `include/rife.h`, `off` and `output_filter` of the program, the plugin and the Python package, `--off` and `--filter` of bench); with all of them

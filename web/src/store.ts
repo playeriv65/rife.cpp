@@ -1,4 +1,4 @@
-// Model files beside the page, kept in the browser (Cache API) once they were read: the next film needs no network. A file is known by its URL and hash, so an update is another one.
+// Model files of the site, kept in the browser (Cache API) once they were read: the next film needs no network. A file is known by its URL and hash, so an update is another one.
 export interface File {
   url: string;
   sha256: string;

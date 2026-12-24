@@ -26,9 +26,9 @@ RIFE_FFMPEG=<ffmpeg> xvfb-run flutter test integration_test -d linux    # window
   PANEL_SHOTS=<folder> PANEL_CLIP=<video>                               # screenshots of every page
 tool/build_ffmpeg.sh <work folder> <output folder>                      # the ffmpeg that ships for Windows
 tool/build_android.sh <player> <model.gguf>                               # the APK (docs/android.md)
-tool/build_web.sh <folder with models and demo> <output folder>            # the web page, after `npm run build` in ../web
+tool/build_web.sh <releases> <output folder>                            # the web page and its models, after `npm run build` in ../web
 CHROME_EXECUTABLE=<chrome> flutter test --platform chrome test/web        # its ports
-node ../web/tests/kit.mjs <page> <video> [folder for screenshots]         # the page in a real Chrome, with mouse and files
+node ../web/tests/kit.mjs <that folder> <video> [folder for screenshots]  # the page in a real Chrome, with mouse and files
 uv run icon/make.py                                                     # the icons, after a change of icon/icon.svg
 ```
 
@@ -48,7 +48,9 @@ uv run icon/make.py                                                     # the ic
   Subtitles and the names of the halves are text of the page, so they have the fonts of the system.
 - `WebPlayer` takes the commands and properties of mpv that the app uses and says the same back, so state and controls know no difference. What a `<video>` does not have it keeps itself.
 - A file is known as `blob:<number>#<name>`; it is gone with the page, so it does not go into `Recent`. Where a film goes on is kept by name and length.
-- `Rife` answers with the actions `device.*` and `model.*`. GitHub sends no CORS headers with the files of a release (seen 2026-12-23), so a page cannot read them: the models lie beside the page (`models/`), and once read they stay in the browser.
+- `Rife` answers with the actions `device.*` and `model.*`. GitHub sends no CORS headers with the files of a release (seen 2026-12-23), so a page cannot read them: the site has them in `files/`, in folders named
+  like the releases (`web/site.dart`), and once read they stay in the browser. Where the site is says `rel="home"` in `index.html`; `build_web.sh` writes it, so the page can also have a site of its own.
+- All but `index.html` lies in a folder named by its content, to which `<base>` leads, so browsers may keep it for good. `Uri.base` is the address of the page and not that folder: use `document.baseURI`.
 - Nothing comes from other sites while it runs, which `kit.mjs` checks: `build_web.sh` puts Flutter's renderer, the letters of all texts (76 KB, from the `.arb` files and the sources) and Noto's pieces for other letters beside it.
 - First page: 3.0 MB with gzip, 2.3 MB with brotli, of which the renderer is half and the app a third; the kernels are 160 KB. The first film brings the model, 11 MB. Browsers without WasmGC take the
   JavaScript build instead. A server has to send `.wasm` and `.mjs` with their types; no other headers are needed.

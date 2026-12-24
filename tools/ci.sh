@@ -1,5 +1,5 @@
 #!/bin/bash
-# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target] | test | engine | windows | playback | lint | panel | page | web
+# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target] | test | engine | windows | playback | lint | panel | page | web | site
 # RIFE_JOBS: processes at a time. RIFE_BUILD: the build folder, which the tests read too. The caller brings the tools, as the workflows do.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -60,6 +60,14 @@ case ${1:?part} in
     npx prettier --check .
     npm run build
     npm test
+    ;;
+  site) # the product page, with packages that are empty; Node 22.23 or later. All of the site: site/build.mjs
+    files=$(mktemp -d) && mkdir "$files/v0.0.0"
+    for end in setup.exe portable.zip; do echo > "$files/v0.0.0/RIFE-Kit-0.0.0-windows-x64-$end"; done
+    cd site
+    npm ci
+    npm run check
+    RIFE_FILES=$files npm run build
     ;;
   *)
     echo "ci.sh: no part $1" >&2

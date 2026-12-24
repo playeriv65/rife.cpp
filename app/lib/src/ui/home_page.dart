@@ -30,6 +30,9 @@ enum Section {
   tools(Icons.grid_view),
   player(Icons.play_circle_outline),
   device(Icons.memory),
+
+  /// Leads to another page.
+  downloads(Icons.download),
   settings(Icons.settings_outlined);
 
   final IconData icon;
@@ -39,6 +42,7 @@ enum Section {
     tools => l10n.tools,
     player => l10n.player,
     device => l10n.thisDevice,
+    downloads => l10n.download,
     settings => l10n.settings,
   };
 }
@@ -61,6 +65,9 @@ class HomePage extends StatefulWidget {
   /// Whether the sections are below where the window is narrow.
   final bool barBelow;
   final bool browser;
+
+  /// See [PanelApp.onDownloads].
+  final VoidCallback? onDownloads;
   const HomePage({
     super.key,
     required this.rife,
@@ -75,6 +82,7 @@ class HomePage extends StatefulWidget {
     required this.start,
     required this.barBelow,
     required this.browser,
+    required this.onDownloads,
   });
 
   @override
@@ -131,6 +139,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _select(Section section) {
+    if (section == Section.downloads) return widget.onDownloads!();
     section == Section.player ? widget.devices.endOthers() : widget.playback.pause();
     widget.playback.window.setDark(section == Section.player);
     setState(() {
@@ -222,6 +231,8 @@ class _HomePageState extends State<HomePage> {
             files: widget.files,
             highlighted: _drag != null,
             browser: widget.browser,
+            devices: widget.devices,
+            onDownloads: widget.onDownloads,
             onPick: _pick,
           ),
           (_, _, final failure?) => Center(child: Text(errorText(l10n, failure))),

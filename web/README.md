@@ -34,7 +34,7 @@ node -e "import('./tools/serve.mjs').then((m) => m.serve(8000, '.'))"     # http
 `tests/extension.mjs MODEL` clicks the extension's button on pages like those of others and looks at pictures of them. It needs a GPU, ffmpeg (`RIFE_FFMPEG`) and a screen, for which Xvfb will do: `RIFE_CHROME_WINDOW=1`, and with
 NVIDIA's driver the flags `--enable-features=Vulkan --use-angle=vulkan --disable-vulkan-surface`. With `RIFE_PLAYERS`, a folder with `npm install video.js@8 hls.js dplayer artplayer artplayer-plugin-danmuku plyr media-chrome`,
 also pages with these players.
-`tests/kit.mjs PAGE VIDEO` uses RIFE Kit as a web page (`app/tool/build_web.sh`) with mouse and files.
+`tests/kit.mjs FOLDER VIDEO` uses RIFE Kit as a web page (the folder that `app/tool/build_web.sh` wrote) with mouse and files.
 
 ## The extension
 

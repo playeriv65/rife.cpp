@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../ports/rife.dart';
+import '../../state/devices.dart';
 import '../../state/playback.dart';
 import '../../state/recent.dart';
 import '../labels.dart';
@@ -16,12 +18,18 @@ class Welcome extends StatefulWidget {
 
   /// See [PanelApp.browser].
   final bool browser;
+  final Devices devices;
+
+  /// See [PanelApp.onDownloads].
+  final VoidCallback? onDownloads;
   final VoidCallback onPick;
   const Welcome({
     super.key,
     required this.playback,
     required this.highlighted,
     required this.browser,
+    required this.devices,
+    required this.onDownloads,
     required this.onPick,
   });
 
@@ -102,6 +110,7 @@ class _WelcomeState extends State<Welcome> {
               ),
             ),
           ),
+          ListenableBuilder(listenable: widget.devices, builder: (context, _) => _noWebGpu(l10n)),
           SizedBox(
             height: 40,
             child: DefaultTextStyle.merge(
@@ -113,6 +122,20 @@ class _WelcomeState extends State<Welcome> {
       ),
     );
   }
+
+  /// Nothing to find out by a film: a browser without WebGPU never makes new frames, the program does.
+  Widget _noWebGpu(L10n l10n) => switch ((widget.devices.failure, widget.onDownloads)) {
+    (RifeException(code: 'no_webgpu'), final onDownloads?) => Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
+      children: [
+        Text(l10n.errorNoWebGpu, textAlign: TextAlign.center),
+        TextButton(onPressed: onDownloads, child: Text(l10n.download)),
+      ],
+    ),
+    _ => const SizedBox.shrink(),
+  };
 
   /// The speed test, and later what it found.
   Widget _speed(L10n l10n) {

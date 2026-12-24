@@ -1,0 +1,488 @@
+/* The colours of RIFE Kit (app/lib/src/ui/theme.dart) and of its icon */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#f5fafd, #0f1416);
+  --raised: light-dark(#e9eff1, #1b2022);
+  --text: light-dark(#171c1e, #dee3e6);
+  --quiet: light-dark(#40484b, #bfc8cb);
+  --line: light-dark(#bfc8cb, #40484b);
+  --accent: light-dark(#00687c, #85d1e8);
+  --on-accent: light-dark(#ffffff, #003641);
+  --soft: light-dark(#cee7ef, #344a51);
+  --new: #ffc145;
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-behavior: smooth;
+}
+body {
+  max-width: 1168px;
+  margin: 0 auto;
+  padding: 24px 24px 72px;
+  background: var(--ground);
+  color: var(--text);
+  font:
+    17px/1.65 system-ui,
+    'Microsoft YaHei UI',
+    'PingFang SC',
+    'Noto Sans CJK SC',
+    sans-serif;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+figure {
+  margin: 0;
+  padding: 0;
+}
+a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.quiet {
+  color: var(--quiet);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.text {
+  max-width: 760px;
+}
+
+/* Opening */
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header svg {
+  width: 36px;
+}
+header a {
+  margin-left: auto;
+}
+h1 {
+  font-size: 22px;
+  font-weight: 600;
+}
+.what {
+  margin-top: 40px;
+  font-size: clamp(24px, 3vw, 34px);
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin: 24px 0 32px;
+}
+.button {
+  padding: 10px 26px;
+  border-radius: 24px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.soft {
+  background: var(--soft);
+  color: var(--text);
+}
+.button:hover {
+  filter: brightness(0.94);
+}
+
+/* The film */
+rife-film {
+  --at: 50%;
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 2.4;
+  border-radius: 12px;
+  background: #000;
+  color: #fff;
+  font-size: 15px;
+}
+rife-film img,
+rife-film canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+rife-film span {
+  position: absolute;
+  top: 14px;
+  padding: 3px 12px;
+  border-radius: 14px;
+  background: #0f1416cc;
+  pointer-events: none;
+}
+rife-film .ours {
+  left: 14px;
+}
+rife-film .original {
+  right: 14px;
+}
+rife-film i {
+  position: absolute;
+  inset: 0 auto 0 var(--at);
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  pointer-events: none;
+}
+rife-film i::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #fff
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2300687c' d='M9 6v12l-6-6zM15 6v12l6-6z'/%3E%3C/svg%3E")
+    center / 24px no-repeat;
+  translate: -50% -50%;
+}
+rife-film input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+rife-film input:focus-visible ~ button {
+  outline: none;
+}
+rife-film:has(input:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+rife-film button {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border: 0;
+  border-radius: 50%;
+  background: #0f1416cc;
+  color: #fff;
+  cursor: pointer;
+}
+rife-film button svg {
+  display: block;
+  fill: currentColor;
+}
+figcaption {
+  margin-top: 8px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+figcaption a {
+  color: inherit;
+}
+
+/* The parts of the page */
+section {
+  margin-top: 104px;
+}
+h2 {
+  margin-bottom: 28px;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+h2 span {
+  color: var(--quiet);
+  font-weight: 400;
+}
+h3 {
+  font-size: 19px;
+  font-weight: 600;
+}
+.shown {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 760px);
+  gap: 40px;
+}
+.shown + .shown {
+  margin-top: 56px;
+}
+.shown p {
+  margin-top: 8px;
+}
+.shown img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+/* Speed */
+table {
+  width: 100%;
+  margin: 36px 0;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  padding: 12px 0;
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+tr > :nth-child(n + 3) {
+  width: 1%;
+  padding-left: 32px;
+  text-align: right;
+}
+thead {
+  color: var(--quiet);
+  font-size: 14px;
+}
+tbody th {
+  width: 1%;
+  padding-right: 32px;
+  font-weight: 600;
+}
+.scale span:last-child {
+  float: right;
+}
+.bar {
+  position: relative;
+  height: 26px;
+  border-radius: 5px;
+  background: var(--raised);
+}
+.bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 5px 0 0 5px;
+  background: var(--accent);
+}
+.bar b {
+  position: absolute;
+  inset: -4px auto;
+  width: 2px;
+  background: var(--text);
+}
+
+/* How it works */
+.how {
+  display: block;
+  width: 100%;
+  fill: none;
+}
+.how .film rect {
+  fill: var(--raised);
+  stroke: var(--line);
+}
+.how .new {
+  stroke: var(--new);
+  stroke-width: 3;
+}
+.how .was,
+.how .ball {
+  fill: var(--accent);
+}
+.how .ghost {
+  stroke: var(--accent);
+  stroke-dasharray: 4 5;
+}
+.how .path,
+.how .step {
+  stroke: var(--quiet);
+  stroke-width: 2;
+}
+.how path {
+  marker-end: url(#tip);
+}
+.how marker path {
+  fill: var(--quiet);
+  marker-end: none;
+}
+.how text {
+  fill: var(--quiet);
+  font-size: 17px;
+  text-anchor: middle;
+}
+ol {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px 80px;
+  margin: 16px 0 36px;
+  list-style: none;
+}
+ol p {
+  margin-top: 6px;
+}
+
+/* Download */
+ul {
+  list-style: none;
+}
+ul li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 24px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+ul .button {
+  min-width: 104px;
+}
+small {
+  margin-left: 8px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 400;
+}
+details {
+  padding: 14px 0;
+  border-block: 1px solid var(--line);
+}
+summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.sum {
+  margin-top: 12px;
+  font:
+    13px/1.5 ui-monospace,
+    Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+}
+details ~ p {
+  margin-top: 16px;
+}
+.part {
+  margin: 56px 0 10px;
+}
+.part + .text + ul {
+  margin-top: 16px;
+}
+
+.last {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 56px 80px;
+}
+.last h2 {
+  margin-bottom: 14px;
+  font-size: 20px;
+}
+.last p + p {
+  margin-top: 10px;
+}
+.links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 24px;
+}
+
+@media (max-width: 800px) {
+  body {
+    padding: 16px 20px 56px;
+    font-size: 16px;
+  }
+  .what {
+    margin-top: 28px;
+  }
+  rife-film {
+    margin: 0 -20px;
+    border-radius: 0;
+    font-size: 12px;
+  }
+  rife-film .ours,
+  rife-film .original {
+    top: 8px;
+    padding: 1px 8px;
+  }
+  rife-film .ours {
+    left: 8px;
+  }
+  rife-film .original {
+    right: 8px;
+  }
+  rife-film button {
+    right: 8px;
+    bottom: 8px;
+    width: 36px;
+    height: 36px;
+    padding: 8px;
+  }
+  rife-film i::after {
+    width: 32px;
+    height: 32px;
+  }
+  section {
+    margin-top: 72px;
+  }
+  h2 {
+    margin-bottom: 20px;
+    font-size: 24px;
+  }
+  .shown,
+  .last,
+  ol {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .last {
+    gap: 40px;
+  }
+  .how text {
+    font-size: 34px;
+  }
+  /* A row: the name, then the bar, then the numbers */
+  tr {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 0 20px;
+    margin-bottom: 20px;
+  }
+  tr > :nth-child(1) {
+    grid-area: 1 / 1;
+  }
+  tr > :nth-child(2) {
+    grid-area: 2 / 1 / 3 / 4;
+  }
+  tr > :nth-child(n) {
+    width: auto;
+    padding: 4px 0;
+    white-space: normal;
+  }
+  thead tr {
+    margin-bottom: 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

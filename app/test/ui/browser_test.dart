@@ -24,11 +24,13 @@ void main() {
   late MemoryPlayer player;
   late MemoryRife rife;
   late MemoryStore store;
+  late int downloads;
   setUpAll(loadRoboto);
   setUp(() {
     files = PinnedFiles();
     rife = MemoryRife();
     store = MemoryStore();
+    downloads = 0;
     player = MemoryPlayer()
       ..acts = Act.values.toSet().difference(const {
         Act.screenshot,
@@ -59,6 +61,7 @@ void main() {
         window: MemoryWindow()..pictureBelow = true,
         preferences: await Preferences.load(store),
         browser: true,
+        onDownloads: () => ++downloads,
       ),
     );
     await tester.pumpAndSettle();
@@ -95,6 +98,28 @@ void main() {
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('Models'), findsOneWidget);
+  });
+
+  testWidgets('an entry leads to the packages, and the page stays where it is', (tester) async {
+    await open(tester);
+    for (final size in const [Size(1200, 720), Size(400, 800)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Download'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open file'), findsOneWidget);
+    }
+    expect(downloads, 2);
+  });
+
+  testWidgets('a browser without WebGPU says so at once and leads to the packages', (tester) async {
+    rife
+      ..failing.add('device.list')
+      ..failure = 'no_webgpu';
+    await open(tester, size: const Size(400, 800));
+    expect(find.textContaining('offers no WebGPU'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Download'));
+    expect(downloads, 1);
   });
 
   testWidgets('no speed test runs before somebody asks for it', (tester) async {

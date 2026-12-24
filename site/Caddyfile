@@ -1,0 +1,40 @@
+# For /etc/caddy/Caddyfile. The folder is the one that site/publish.sh fills. Caddy gets the certificates itself
+# Browsers keep files whose names never get another content, and ask for the others every time
+(rife_kept) {
+	@kept {
+		path_regexp {args[0]}
+		file
+	}
+	@asked not {
+		path_regexp {args[0]}
+		file
+	}
+	header @kept Cache-Control "public, max-age=31536000, immutable"
+	header @asked Cache-Control no-cache
+}
+
+(rife_pages) {
+	import rife_kept ^/_astro/|^(/kit)?/[0-9a-f]{12}/
+	file_server {
+		precompressed br gzip
+	}
+}
+
+{$RIFE_SITE:rifecpp.playeriv65.com} {
+	handle /files/* {
+		root {$RIFE_FOLDER:/srv/rifecpp}
+		import rife_kept ^/files/models-
+		header Access-Control-Allow-Origin *
+		file_server
+	}
+	handle {
+		root {$RIFE_FOLDER:/srv/rifecpp}/current
+		import rife_pages
+	}
+}
+
+# RIFE Kit on a site of its own: node site/build.mjs <releases> <folder> https://rifekit.playeriv65.com/
+# rifekit.playeriv65.com {
+# 	root /srv/rifecpp/current/kit
+# 	import rife_pages
+# }

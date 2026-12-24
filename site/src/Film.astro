@@ -1,0 +1,86 @@
+---
+// The film beside itself with new frames. Both are one video, ours above the original, so they cannot get out of step; the script draws a part of each.
+import { Image } from 'astro:assets';
+import large from './assets/film_1296.mp4?url';
+import small from './assets/film_864.mp4?url';
+import poster from './assets/poster.webp';
+import { texts } from './texts';
+import type { Language } from './release';
+const t = texts[Astro.currentLocale as Language].film;
+---
+
+<figure>
+  <rife-film data-play={t.play} data-pause={t.pause}>
+    <Image src={poster} alt="" widths={[640, 1296]} sizes="(max-width: 1168px) 100vw, 1120px" loading="eager" fetchpriority="high" />
+    <video muted playsinline loop preload="none" hidden>
+      <source src={small} media="(max-width: 700px)" type="video/mp4" />
+      <source src={large} type="video/mp4" />
+    </video>
+    <canvas></canvas>
+    <span class="ours">{t.ours}</span>
+    <span class="original">{t.original}</span>
+    <i></i>
+    <input type="range" min="0" max="100" step="1" value="50" aria-label={t.divider} />
+    <button type="button" aria-label={t.play}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path></path>
+      </svg>
+    </button>
+  </rife-film>
+  <figcaption>
+    <a href="https://mango.blender.org">Tears of Steel</a>, (CC) Blender Foundation | mango.blender.org,{' '}
+    <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>
+  </figcaption>
+</figure>
+
+<script>
+  const PLAY = 'M8 5v14l11-7z';
+  const PAUSE = 'M6 5h4v14H6zM14 5h4v14h-4z';
+
+  class Film extends HTMLElement {
+    video = this.querySelector('video')!;
+    canvas = this.querySelector('canvas')!;
+    range = this.querySelector('input')!;
+    button = this.querySelector('button')!;
+    // By the visitor, or by the system's wish for less motion
+    paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    seen = false;
+
+    connectedCallback() {
+      const { video, range, button } = this;
+      range.oninput = () => this.draw();
+      button.onclick = () => ((this.paused = !video.paused), this.run());
+      video.onplay = video.onpause = () => this.name();
+      const drawn = () => {
+        this.draw();
+        video.requestVideoFrameCallback(drawn);
+      };
+      video.requestVideoFrameCallback(drawn);
+      new IntersectionObserver(([at]) => ((this.seen = at!.isIntersecting), this.run()), { threshold: 0.2 }).observe(this);
+      this.name();
+      this.draw();
+    }
+    run() {
+      if (this.seen && !this.paused)
+        void this.video.play().catch(() => {}); // a browser that saves power wants a click
+      else this.video.pause();
+    }
+    name() {
+      const { paused } = this.video;
+      this.button.setAttribute('aria-label', (paused ? this.dataset['play'] : this.dataset['pause'])!);
+      this.button.querySelector('path')!.setAttribute('d', paused ? PLAY : PAUSE);
+    }
+    draw() {
+      const { video, canvas, range } = this;
+      this.style.setProperty('--at', `${range.value}%`);
+      if (video.readyState < 2) return;
+      const [width, height] = [video.videoWidth, video.videoHeight / 2];
+      if (canvas.width !== width) [canvas.width, canvas.height] = [width, height];
+      const at = Math.round((width * Number(range.value)) / 100);
+      const context = canvas.getContext('2d', { alpha: false })!;
+      if (at > 0) context.drawImage(video, 0, 0, at, height, 0, 0, at, height);
+      if (at < width) context.drawImage(video, at, height, width - at, height, at, 0, width - at, height);
+    }
+  }
+  customElements.define('rife-film', Film);
+</script>

@@ -8,6 +8,7 @@ import '../model/action.dart';
 import '../model/smoothing.dart';
 import '../ports/rife.dart';
 import 'engine.dart';
+import 'site.dart';
 
 /// The actions about the GPU and the models (docs/cli.md), done by the engine for browsers. Files are not written yet.
 class WebRife implements Rife {
@@ -15,16 +16,15 @@ class WebRife implements Rife {
   final String version;
   WebRife(this.version);
 
-  /// The models beside the page, in the form of models/models.json. GitHub lets no page read the files of a release, so every one is a file of this site.
+  /// GitHub lets no page read the files of a release, so every model is a file of the site too.
   late final Future<List<Json>> _models = () async {
-    final answer = await window.fetch('models/models.json'.toJS).toDart;
-    if (!answer.ok) throw const RifeException('model_missing', 'models/models.json');
+    final answer = await window.fetch(siteFile('models.json').toJS).toDart;
+    if (!answer.ok) throw const RifeException('model_missing', 'models.json');
     return ((jsonDecode((await answer.text().toDart).toDart) as Json)['models']! as List).cast<Json>();
   }();
 
   static bool _recommended(Json model) => (model['tags'] as List?)?.contains('recommended') == true;
-  static String _file(Json model) =>
-      'models/${Uri.parse(model['url']! as String).pathSegments.last}#${model['sha256']}';
+  static String _file(Json model) => '${siteFile(model['url']! as String)}#${model['sha256']}';
   Future<ModelFile> _named(Object? id) async =>
       ModelFile.parse(_file((await _models).firstWhere((model) => model['id'] == id)));
 

@@ -139,7 +139,7 @@ TypeScript would have to follow each change; as WebAssembly it is the same code,
 
 ### RIFE Kit on the web
 
-The player, the comparison, "This device" and the models are there (`app/AGENTS.md`, "In a browser"); nothing is published. Where it is published has to hold the models itself (22 MB for both), since pages cannot read GitHub's releases.
+The player, the comparison, "This device" and the models are there (`app/AGENTS.md`, "In a browser"); nothing is published. The site for it (`site/`, docs/release.md) holds the models too, since pages cannot read GitHub's releases.
 Open: how smooth it is on a real screen, Firefox and Safari, a phone's gestures (a finger only calls the bars so far), 120 per second, a check of the pictures in the speed test as `rife` does it.
 
 **The tools** (new frames for a file, slow motion) are the next step, of middle size. All parts exist in browsers, and the engine needs no change:

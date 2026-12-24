@@ -30,6 +30,9 @@ class PanelApp extends StatefulWidget {
   /// Whether this is a web page: without the tools, which need a program.
   final bool browser;
 
+  /// Opens the page with the packages; null where the program is one of them.
+  final VoidCallback? onDownloads;
+
   /// A video to play at once.
   final String? video;
 
@@ -44,6 +47,7 @@ class PanelApp extends StatefulWidget {
     required this.preferences,
     this.handheld,
     this.browser = false,
+    this.onDownloads,
     this.video,
     this.demo,
   });
@@ -124,11 +128,17 @@ class _PanelAppState extends State<PanelApp> {
         devices: _devices,
         sections: [
           for (final section in Section.values)
-            if (!widget.browser || section != Section.tools) section,
+            if (switch (section) {
+              Section.tools => !widget.browser,
+              Section.downloads => widget.onDownloads != null,
+              _ => true,
+            })
+              section,
         ],
         start: widget.video == null && !widget.browser ? Section.tools : Section.player,
         barBelow: widget.browser || widget.handheld != null,
         browser: widget.browser,
+        onDownloads: widget.onDownloads,
         models: _models,
       ),
     ),

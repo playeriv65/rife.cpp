@@ -9,6 +9,7 @@ RIFE Kit and `rife` read the catalog [models/models.json](../models/models.json)
 3. `python tools/catalog.py models-<date> models/rife-<name>.gguf`. For a file that older versions cannot run add `--program <version>`: they show it as needing a newer one. In a new entry write name, tags, publisher and
    descriptions by hand; read those of an old one again.
 4. Commit and push to main. GitHub serves the new list within minutes. Try it: `rife model.list which=all`, `rife model.download model=<name>`.
+5. Start the workflow `site`, which copies file and list to the site.
 
 The packages bring the model `DEFAULT_MODEL` of `tools/package.py`, in the version of the catalog. Fields of the catalog may be added; `schema` rises only when older programs would read it wrongly, and those keep to the copy
 that they brought along.
@@ -47,6 +48,9 @@ What no test shows:
   that; the tag comes into being when it is published.
 - **you**: read the draft (Releases) and publish it.
 
+The product page shows the part "What changed" / "变化" of `docs/release_notes.md`, so it says only what is new in this version. An APK is made on a computer of one's own (`docs/android.md`): put it, with `rife.cpp-<version>-mpv-sources-android.tar.xz`, into the draft as `RIFE-Kit-<version>-android-arm64.apk`, both with
+their lines in `sha256sum.txt`.
+
 ## 3. Apply to SignPath Foundation
 
 - **you**: the form on https://signpath.org/apply. It wants the address of the repository, the download page, the license (Apache-2.0) and the policy (`docs/code_signing.md`).
@@ -59,9 +63,44 @@ What no test shows:
 - **you**, at SignPath: two-factor login; a project `rife.cpp` with this repository, linked to the trusted build system GitHub.com; the artifact configurations `programs` and `installer` from the folder
   `.signpath`; a signing policy `release-signing` with you as approver; a user for CI with the right to submit, and its token.
 - **you**, on GitHub (Settings, Secrets and variables, Actions): the secret `SIGNPATH_API_TOKEN` and the variable `SIGNPATH_ORGANIZATION_ID`.
-- Change the first paragraph of `docs/code_signing.md`.
+- Change the first paragraph of `docs/code_signing.md`, and take `unsigned` out of `site/src`.
 
 ## 5. Every release after that
 
 Start the workflow with `draft`. It asks SignPath twice, first for the programs and then for the installer made from them; **you** confirm both in SignPath within three hours, or the run fails and can be started again. Then publish
 the draft. The portable zip is made from the signed programs. The configurations in `.signpath` follow SignPath's documentation and could not be tried without an account.
+
+# The site
+
+https://rifecpp.playeriv65.com is static: `/` the product page, `/kit/` RIFE Kit in the browser, `/files/` packages and models under the names of their releases. The workflow `site` builds and copies it when a release is published, and by hand;
+without the secrets below it says so and does nothing. A file under `/files/` never changes and is never deleted; pages and catalog come after the files, and the pages change in one step.
+
+By hand, with Flutter, Node 24, uv, web/dist (`web/README.md`) and `npm ci` in `site`:
+
+```
+gh release download v0.1.0 --dir releases/v0.1.0 && gh release download models-20261223 --dir releases/models-20261223
+node site/build.mjs releases out                       # all of it; a server may give out this folder as it is
+site/publish.sh out server:/srv/rifecpp                # `server`: a name that ssh knows
+```
+
+Back to an earlier version, on the server: `ls /srv/rifecpp/versions`, then `ln -sfn versions/<time> /srv/rifecpp/current`. Five are kept.
+
+RIFE Kit on a site of its own: `node site/build.mjs releases out https://rifekit.playeriv65.com/`, and its part of `site/Caddyfile`; it takes its files from `/files/` of the first site, which allows that (CORS).
+
+## The server (**you**, once)
+
+1. A DNS record for the name, ports 80 and 443 open, rsync 3.2.3 or later (it brings `rrsync`; Debian 12: `/usr/bin/rrsync`), and Caddy or nginx.
+2. A user that owns only this folder and has no password. sshd starts a forced command with the user's shell, so it needs one, but no key opens it:
+
+   ```
+   sudo useradd --system --create-home --shell /bin/sh rifesite
+   sudo install -d -o rifesite -g rifesite -m 755 /srv/rifecpp
+   ```
+3. A key for GitHub, made on your computer: `ssh-keygen -t ed25519 -N '' -C site -f site_key`. Its public half goes into `/home/rifesite/.ssh/authorized_keys` (folder 700, file 600, both of rifesite), limited to rsync in this folder:
+
+   ```
+   restrict,command="/usr/bin/rrsync /srv/rifecpp" ssh-ed25519 AAAA... site
+   ```
+4. `site/Caddyfile` or `site/nginx.conf`, then reload the web server.
+5. On GitHub (Settings, Secrets and variables, Actions) the secrets `SITE_HOST`, `SITE_USER` (rifesite), `SITE_KEY` (the file `site_key`, then delete it), `SITE_HOST_KEY` (type and key, the first two words of `/etc/ssh/ssh_host_ed25519_key.pub` on the server) and, if it is not 22, `SITE_PORT`.
+6. Start the workflow `site`.

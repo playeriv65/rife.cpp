@@ -1,0 +1,78 @@
+# The site, https://rifecpp.playeriv65.com: the product page, RIFE Kit in the browser, and copies of the packages and models. Runs when a person publishes a release
+# (v0.1.0, models-20261223), and by hand: after a new entry in models/models.json, or a change of the page. How the server is set up: docs/release.md.
+name: site
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: site
+defaults:
+  run:
+    shell: bash # with pipefail
+
+jobs:
+  server:
+    if: github.repository == 'playeriv65/rife.cpp'
+    runs-on: ubuntu-24.04
+    outputs:
+      known: ${{ steps.server.outputs.known }}
+    steps:
+      - id: server
+        env:
+          ALL: ${{ secrets.SITE_HOST && secrets.SITE_USER && secrets.SITE_HOST_KEY && secrets.SITE_KEY && 'true' }}
+        run: |
+          echo "known=$ALL" >> "$GITHUB_OUTPUT"
+          [ "$ALL" ] || echo '::notice::Nothing is copied: the secrets SITE_HOST, SITE_USER, SITE_HOST_KEY and SITE_KEY are not set (docs/release.md)'
+
+  publish:
+    needs: server
+    if: needs.server.outputs.known
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DEMO: models-20261223 # release with the demo, as in release.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # what a release brought is announced by the present page and catalog
+          persist-credentials: false
+      - name: The files of the releases
+        run: |
+          version=$(gh release view --json tagName --jq .tagName) # the newest one that is no draft and no release of models
+          models=$(jq -r '.models[].url | split("/")[-2]' models/models.json)
+          for tag in $(printf '%s\n' "$version" "$DEMO" $models | sort -u); do gh release download "$tag" --dir "releases/$tag"; done
+          echo "FLUTTER_VERSION=$(sed -n 's/.*FLUTTER_VERSION: "\(.*\)"/\1/p' .github/workflows/app.yml)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: subosito/flutter-action@1508160852fb97248640997f7cfb38da241df0ba # v2.9.1
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - uses: mymindstorm/setup-emsdk@c0f39b967594b2b09f069eecfd219642f522b596 # v9
+        with:
+          version: 7.0.5
+      - name: The engine for browsers
+        run: |
+          cmake -S . -B build # downloads Slang and the headers of Vulkan
+          export RIFE_SLANGC=$(ls "$PWD"/build/_downloads/slang-*/bin/slangc) RIFE_VULKAN_HEADERS=$(ls -d "$PWD"/build/_downloads/vulkan-headers-*/*/include) RIFE_EMCC=em++
+          cd web && npm ci && npm run build
+      - name: The site
+        run: (cd site && npm ci) && node site/build.mjs releases out
+      - name: To the server
+        env:
+          HOST: ${{ secrets.SITE_HOST }}
+          PORT: ${{ secrets.SITE_PORT || '22' }}
+          NAME: ${{ secrets.SITE_USER }}
+          HOST_KEY: ${{ secrets.SITE_HOST_KEY }}
+          KEY: ${{ secrets.SITE_KEY }}
+        run: |
+          umask 077 && mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/site
+          printf 'site %s\n' "$HOST_KEY" > ~/.ssh/site_known
+          printf 'Host site\n  HostName %s\n  Port %s\n  User %s\n  HostKeyAlias site\n  IdentityFile ~/.ssh/site\n  IdentitiesOnly yes\n  UserKnownHostsFile ~/.ssh/site_known\n  StrictHostKeyChecking yes\n' "$HOST" "$PORT" "$NAME" >> ~/.ssh/config
+          site/publish.sh out site:
