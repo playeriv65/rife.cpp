@@ -48,13 +48,13 @@ Work of the GPU for one new frame at 1080p, in ms, mean. Reading and writing the
 
 | `quality` | Radeon 780M, laptop | Quadro RTX 6000 (2018) | Tesla V100 (2017), no matrix units used | L40S |
 |---|---:|---:|---:|---:|
-| `best`, the default | 14.4 | 2.5 | 2.74 | - |
-| `high` | 7.4 | 1.4 | 1.65 | 0.59 |
-| `balanced` | 4.6 | 0.9 | 1.19 | 0.40 |
-| `fast` | 3.0 | 0.7 | 1.00 | 0.33 |
-| `fastest` | 2.4 | 0.6 | 0.90 | - |
+| `best`, the default | 14.4 | 2.50 | 2.74 | - |
+| `high` | 7.4 | 1.36 | 1.65 | 0.59 |
+| `balanced` | 4.6 | 0.85 | 1.19 | 0.40 |
+| `fast` | 3.0 | 0.66 | 1.00 | 0.33 |
+| `fastest` | 2.4 | 0.56 | 0.90 | - |
 
-Measured with `bench --levels` at full load on 2026-12-23 and, for the L40S, 2026-12-24; the 780M under Windows, the others under Linux. The V100, 780M and Quadro have not been timed again since; [docs/vulkan.md](docs/vulkan.md) has the P95 and P99 and more cards.
+Measured with `bench --levels` at full load: the Quadro and the L40S on 2026-12-24, the 780M (Windows) and the V100 on 2026-12-23, with builds from before some of the last changes. [docs/vulkan.md](docs/vulkan.md) has the P95 and P99 and more cards.
 From 24 to 60 frames per second there are 20.8 ms for each new frame. In a player the slowest quality is left out and the names move down by one: `best` there takes what `high` takes here.
 
 <picture>

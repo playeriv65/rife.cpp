@@ -4,7 +4,7 @@
 set -euo pipefail
 packages=$(readlink -f "$1") vulkan=$(readlink -f "$2") tools=$(dirname "$(readlink -f "$0")")
 work=$(mktemp -d) && cd "$work" && trap 'cd / && rm -rf "$work"' EXIT
-unzip -q "$packages"/rife.cpp-*-program-windows-x64.zip
+7z x -y "$packages"/rife.cpp-*-program-windows-x64.zip > /dev/null
 rife=$(echo "$PWD"/rife.cpp-*/rife.exe)
 "$rife" actions > /dev/null && echo "rife: starts"
 

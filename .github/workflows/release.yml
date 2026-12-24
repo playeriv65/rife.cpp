@@ -17,6 +17,7 @@ permissions:
   contents: read
 env:
   GH_TOKEN: ${{ github.token }}
+  VK_ICD_FILENAMES: none # no network but where a step names Mesa's Vulkan for the CPU
   # Signing by SignPath Foundation, docs/release.md. Until the secret exists the steps for it are left out and everything goes on unsigned; also in
   # runs that are not for a release, as a person has to confirm every request
   SIGNPATH_API_TOKEN: ${{ inputs.draft && secrets.SIGNPATH_API_TOKEN || '' }}
@@ -70,19 +71,20 @@ jobs:
           path: packages
           if-no-files-found: error
 
-  # The packages for Linux on a system that has nothing but them, the loader of Vulkan, a compiler and Python
+  # The packages for Linux on a system that has nothing but them, the loader of Vulkan, a compiler and Python; then with Mesa's Vulkan for the processor
   linux-clean:
     needs: packages
     runs-on: ubuntu-24.04
     container: rockylinux/rockylinux:9
     steps:
-      - run: dnf install -yq vulkan-loader gcc pkgconf-pkg-config python3.12 python3.12-pip diffutils findutils tar gzip
+      - run: dnf install -yq vulkan-loader mesa-vulkan-drivers gcc pkgconf-pkg-config python3.12 python3.12-pip diffutils findutils tar gzip
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: packages
           path: packages
       - run: tools/try_linux.sh packages
+      - run: tools/try_linux.sh packages /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
 
   # Program and Python package for Windows on Mesa's Vulkan for the processor: they start and compute the right pictures
   windows-clean:
