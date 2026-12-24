@@ -66,7 +66,6 @@ The program for the Hexagon DSP (src/engine/vulkan/hexagon) is our own code. How
 llama.cpp / ggml, https://github.com/ggml-org/llama.cpp, MIT License, Copyright (c) 2023-2026 The ggml authors
 MNN, https://github.com/alibaba/MNN, Apache License 2.0, Copyright (c) Alibaba Group Holding Limited
 
-The picture docs/images/comparison.jpg shows a frame of Chimera, Netflix Open Content, https://opencontent.netflix.com, CC BY 4.0, cropped, with new frames computed from its neighbours.
 The demo of RIFE Kit, tears-of-steel.mp4, is an excerpt of Tears of Steel, (CC) Blender Foundation | mango.blender.org, https://creativecommons.org/licenses/by/3.0/, cut at the sides, reduced from 4K to 1920x856, encoded again, without sound.
 
 The film and the pictures of the product page (site/src/assets) show 8 seconds of Tears of Steel, (CC) Blender Foundation | mango.blender.org, https://creativecommons.org/licenses/by/3.0/, reduced to 1296x540 and 864x360, encoded again, without sound, once with frames made by RIFE Kit.

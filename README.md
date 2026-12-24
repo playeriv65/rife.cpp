@@ -2,122 +2,129 @@
 
 [中文](README.zh.md)
 
-Video frame interpolation in real time on the GPU you already have: a laptop's integrated one, a phone's, or a desktop card. Films with 24 or 30 frames per second play with 60 or 120.
+Puts new frames between the frames of a video, computed on your GPU: 24 frames per second become 60, or a clip turns into slow motion.
 
-rife.cpp runs the neural network [RIFE](https://github.com/hzwer/Practical-RIFE) with its own Vulkan kernels. It is a C++ library without dependencies, a plugin for mpv and a command line program;
-with a window around them they are RIFE Kit, a set of tools.
+rife.cpp runs the neural network [RIFE](https://github.com/hzwer/Practical-RIFE) with its own Vulkan kernels, on NVIDIA and AMD, integrated GPUs included; Intel should work and is not tested. No CUDA, no Python, nothing to build for each video size.
+It comes as a command line program, a C library, a Python package, a filter for mpv and a node for ComfyUI.
+
+## Download
+
+**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows and Linux (x64). The model is in every package.
+
+| file | |
+|---|---|
+| `rife.cpp-<version>-program-...` | the command line program `rife`: videos and folders of pictures |
+| `rife.cpp-<version>-library-...` | C and C++ library, for CMake and pkg-config |
+| `rife_cpp-<version>-....whl` | Python package, with numpy arrays |
+| `rife.cpp-<version>-mpv-...` | filter for an mpv with VapourSynth |
+| `rife.cpp-<version>-comfyui.zip` | node for ComfyUI, needs the Python package |
+
+The GPU needs Vulkan 1.3 and 16-bit floating point; on Linux also the package `libvulkan1` (Fedora: `vulkan-loader`).
+
+## First command
+
+Unpack the program and open a terminal in its folder. On Windows write `.\rife` in place of `./rife`.
+
+```
+./rife -0 a.png -1 b.png -o middle.png     the picture between two
+./rife -i frames/ -o out/                  a folder of png, jpg or webp files, twice as many
+./rife -i clip.mp4 -o out.mp4 -r 60        a video with 60 frames per second
+```
+
+Videos need [ffmpeg](https://ffmpeg.org/download.html), pictures do not. Windows: `winget install Gyan.FFmpeg`, then a new terminal. Debian and Ubuntu: `sudo apt install ffmpeg`. Or put `ffmpeg` and `ffprobe` beside `rife`.
+
+The arguments are those of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan), so `rife` can stand in its place; the few differences are in [docs/cli.md](docs/cli.md#short-form). There is a long form with more:
+
+```
+./rife device.list                                                     the GPUs
+./rife device.benchmark                                                how fast each quality is here, and whether the pictures are right
+./rife video.slow_motion input=clip.mp4 slowdown=4
+./rife video.interpolate input=clip.mov fps=23.976 format=editing      ProRes 422 HQ, for editing programs
+```
+
+## Speed
+
+Work of the GPU for one new frame at 1080p, in ms, mean. Reading and writing the video and copies to and from the GPU come on top.
+
+| `quality` | Radeon 780M, laptop | Quadro RTX 6000 (2018) | Tesla V100 (2017), no matrix units used | L40S |
+|---|---:|---:|---:|---:|
+| `best`, the default | 14.4 | 2.5 | 2.74 | - |
+| `high` | 7.4 | 1.4 | 1.65 | 0.59 |
+| `balanced` | 4.6 | 0.9 | 1.19 | 0.40 |
+| `fast` | 3.0 | 0.7 | 1.00 | 0.33 |
+| `fastest` | 2.4 | 0.6 | 0.90 | - |
+
+Measured with `bench --levels` at full load on 2026-12-23 and, for the L40S, 2026-12-24; the 780M under Windows, the others under Linux. The V100, 780M and Quadro have not been timed again since; [docs/vulkan.md](docs/vulkan.md) has the P95 and P99 and more cards.
+From 24 to 60 frames per second there are 20.8 ms for each new frame. In a player the slowest quality is left out and the names move down by one: `best` there takes what `high` takes here.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.svg">
   <img alt="Milliseconds for one new frame at 1080p on a Radeon 780M: ncnn 105.5, ONNX Runtime with DirectML 77.4, rife.cpp 18.2 to 2.5" src="docs/images/speed-light.svg">
 </picture>
 
-All bars are RIFE 4.25 lite on the same laptop. The models for ncnn and ONNX Runtime are our own conversions; `best` runs the whole network at full resolution, as they do. The model that comes along now is lighter; its times are below.
+The same frame on the same laptop, 2026-12-22, with RIFE 4.25 lite in all programs: the models for ncnn and ONNX Runtime are our own conversions, and `best` runs the whole network at full resolution, as they do. The model that comes along now is lighter; its times are in the table.
 
-**In development.** There is no release yet; interfaces and model files still change.
+## What is approximate
 
-## RIFE Kit
+The new frames are not bit for bit those of the original PyTorch code:
 
-Tools around rife.cpp in one window:
+- arithmetic in 16-bit floating point;
+- every quality but `best` lets the network see a smaller picture, and the lower ones stop it earlier. The output always has the full size;
+- frames are sampled with a cubic B-spline, the original samples bilinearly;
+- the motion is corrected once more on the full frames, in the parts of the picture that need it;
+- several new frames between the same two share one run of the network where the motion allows it.
 
-- **Tools**: frame interpolation and slow motion make new files from yours; compare shows a video and its result together.
-- **Player**: plays a film with new frames, as a demonstration of what your GPU can do in real time.
-- **This device**: what your GPU has, which of it the engine uses, how fast every level is at 1080p and 4K, and the one to take.
-- **Settings**: language and models.
+`off=all output_filter=bilinear` turns off what was added. [docs/levels.md](docs/levels.md) has the measurements for each part.
 
-<img alt="The player with a film, its frame rate raised from 24 to 60" src="docs/images/player.jpg" width="800">
+## Tested on
 
-*Film: Tears of Steel, (CC) Blender Foundation | mango.blender.org, CC BY 3.0.*
+| device | pictures compared with PyTorch | version |
+|---|---|---|
+| NVIDIA under Linux: Quadro RTX 6000, Tesla V100, A40, L40S | right | this one |
+| Mesa's Vulkan for the processor, Linux and Windows | right | this one |
+| NVIDIA H100 under Linux | right | a build of 2026-12-24 |
+| Radeon 780M under Windows | right | a build of 2026-12-23. Half of the kernels have changed since |
+| Snapdragon 8 Elite Gen 5, the library | right | a build of 2026-12-23, not in the release |
+| **not tested**: Intel; NVIDIA GeForce cards; NVIDIA under Windows; AMD under Linux | | |
 
-In the player a video plays with 60 frames per second; nothing to set up. The first start measures the GPU and recommends a level. The picture is that of [mpv](https://mpv.io), so it plays what mpv plays, and knows mpv's keys. Subtitles, sound, speed and picture have a button each that opens their settings over the film, and the right mouse button has the rest; a video goes on where you left it.
+[Tell us](https://github.com/playeriv65/rife.cpp/issues/new/choose) how it went on something else.
 
-The key C splits the picture: new frames on the left, and on the right the film as it is, optical flow (DIS), or motion compensation as in TV chips (MEMC, from published papers).
-All of it is made while the film plays. A short demo to try it on comes along.
+## Model
 
-For Windows as a folder without installation or as an installer, for Linux with the mpv of the system:
-[docs/windows.md](docs/windows.md), [code signing policy](docs/code_signing.md).
+`4.25.lite-exits` comes along: RIFE 4.25.lite, fine-tuned by us for 10 epochs so that it is faster and can stop early. It is an experimental prototype. A model trained from scratch comes later; `nightly` is an unfinished state of it.
 
-## Fast
+```
+./rife model.list which=all
+./rife model.download model=nightly
+```
 
-Kernels written by hand for the GPU's matrix units, in 16-bit floating point, with as few trips to memory as possible: on integrated GPUs memory is the limit, not arithmetic. Frames that lie between the same
-two source frames share one run of the network, and full-resolution work is done only where the picture needs it. [docs/vulkan.md](docs/vulkan.md)
+`tools/convert.py` makes a model file from a `flownet.pkl` of RIFE 4.25 or 4.25.lite.
 
-## A budget that fits
+## In programs and players
 
-One model file of 11 MB has five levels. The plugin measures how long frames take and changes the level while the film plays, so a slow GPU gets a simpler picture and not a late one.
+**C and C++**: [include/rife.h](include/rife.h) is the whole interface; CMake finds the library as `rife::rife`, pkg-config as `rife`. [An example](example)
 
-| level | Radeon 780M | Quadro RTX 6000 (2018) |
-|---|---:|---:|
-| `fast` | 2.4 ms | 0.6 ms |
-| `balanced` | 3.0 ms | 0.7 ms |
-| `high` | 4.6 ms | 0.9 ms |
-| `best` | 7.4 ms | 1.4 ms |
-| `best` for files | 14.4 ms | 2.5 ms |
+**Python**: install the wheel; `rife.Interpolator()(first, second)` takes and returns numpy arrays, without PyTorch or CUDA. [python](python/README.md)
 
-One new frame at 1080p; from 24 to 60 fps there are 20.8 ms for each. Scores of the pictures:
-[docs/levels.md](docs/levels.md).
+**ComfyUI**: a node that gives a video more frames. [comfyui](comfyui/README.md)
 
-## On a phone
-
-On a Snapdragon 8 Elite Gen 5 the GPU samples pictures and the NPU computes the network. A film plays from 24 to 60 fps at this power for the whole phone, screen (96 nits) included:
-
-| | without new frames | with |
-|---|---:|---:|
-| 1080p, `best` | 0.6 W | 2.1 W |
-| 4K, `best` | 0.6 W | 2.3 W |
-
-Frames go from the video decoder to the screen without a copy through the CPU. Other phones run on the GPU alone. [docs/android.md](docs/android.md)
-
-## Across platforms
-
-| | state |
-|---|---|
-| Linux, NVIDIA | tested |
-| Windows, AMD | tested on a Radeon 780M |
-| Android, Snapdragon | tested on one phone, as a library |
-| Windows, NVIDIA; Intel; other phones | should work, not tested yet |
-| browser (WebGPU) | runs in Chrome, also makes files; not released: [web](web/README.md) |
-| macOS | planned |
-| RIFE Kit for Windows, Linux | in development; tested on virtual machines, on few real computers so far |
-
-One engine for all of them: no CUDA, no TensorRT, no Python, nothing to build for each video size. Needed is Vulkan 1.3 with 16-bit floating point. Drivers with `VK_KHR_cooperative_matrix` (NVIDIA from RTX 20 on, AMD
-from Radeon RX 7000 and 780M on) are the fastest; the others use plain arithmetic, up to 1.3 times slower. If you try it on something else,
-[tell us how it went](https://github.com/playeriv65/rife.cpp/issues/new/choose).
-
-## Made for playback
-
-- Every new frame belongs to a time, and the lengths of the source frames are followed one by one: videos with a variable frame rate stay in time with their sound.
-- Any factor and any target rate; YUV 4:2:0, 4:2:2, 4:4:4 or RGB with 8 to 16 bit, as the player has it.
-- Cuts are not interpolated, repeated frames cost nothing, seeking does not load the network again.
-
-## Use
-
-**mpv.** Needs an mpv with [VapourSynth](https://www.vapoursynth.com). Put `rifecpp.dll` or `rifecpp.so` and the folder `models` into VapourSynth's plugin folder and write a script:
+**mpv** with [VapourSynth](https://www.vapoursynth.com): put `rifecpp.dll` or `rifecpp.so` and the folder `models` into VapourSynth's plugin folder and write a script `script.vpy`:
 
 ```python
 from vapoursynth import core
 
-core.rifecpp.RIFE(video_in, factor_num=2).set_output()
+core.rifecpp.RIFE(video_in, factor_num=2, realtime=0.7).set_output()
 ```
 
 ```
 mpv --vf=vapoursynth=script.vpy video.mkv
 ```
 
-An mpv with rife.cpp built in, without VapourSynth, is in [players/mpv](players/mpv) (LGPL 2.1 or later, as mpv): RIFE Kit for Windows brings it along. For [mpv-lazy](https://github.com/hooke007/mpv_PlayKit) there is a script that chooses the rate by the display: [players/mpv-lazy](players/mpv-lazy). All arguments: [vapoursynth/README.md](vapoursynth/README.md).
+With `realtime` it changes the quality while the film plays, so that no frame comes late. Any factor and any target rate, YUV or RGB with 8 to 16 bit, variable frame rates; cuts are not interpolated. All arguments: [vapoursynth/README.md](vapoursynth/README.md). For mpv-lazy there are scripts: [players/mpv-lazy](players/mpv-lazy).
 
-**Files.** The program `rife` takes the arguments of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan) and can stand in its place; videos work too, with ffmpeg. For a timeline in an editing program: `rife video.interpolate input=clip.mov fps=23.976 format=editing` gives any clip the rate of the others, as ProRes 422 HQ. All of it: [docs/cli.md](docs/cli.md).
+## Coming
 
-```
-rife -i clip.mp4 -o out.mp4 -r 60      a video
-rife -i frames/ -o out/                a folder of png, jpg or webp files
-```
-
-**In a program.** Three ways, each with a package of its own per release:
-
-- C: [include/rife.h](include/rife.h) is the whole interface; CMake finds the library as `rife::rife`, pkg-config as `rife`. [An example](example)
-- Python: `rife.Interpolator()(first, second)` takes and returns numpy arrays, without PyTorch or CUDA. [python](python)
-- ComfyUI: a node that gives a video more frames. [comfyui](comfyui)
+RIFE Kit, the same engine with a window around it: tools and a player. Android: the library runs on a phone ([docs/android.md](docs/android.md)), there is no download yet. The engine in the browser: [web](web/README.md). macOS is planned.
 
 ## Build
 
@@ -128,31 +135,8 @@ cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<folder of 
 cmake --build build --config Release --parallel 8
 ```
 
-`rife model.download model=4.25.lite-exits` downloads the default model.
-
-## Models and pictures
-
-| name | |
-|---|---|
-| `4.25.lite-exits` | comes along; Practical-RIFE 4.25.lite, fine-tuned by us for 10 epochs so that it is faster and can stop early. Experimental |
-| `nightly` | our own network, trained from scratch and still in training |
-
-More and newer models: the page "Settings" of RIFE Kit, or
-
-```
-rife model.list which=all
-rife model.download model=nightly
-```
-
-The list is [models/models.json](models/models.json). A downloaded model stays when the program is updated.
-
-<img alt="A new frame between two frames of a film, made in three ways, and the real one" src="docs/images/comparison.jpg" width="560">
-
-*Film: Chimera, Netflix Open Content, CC BY 4.0.*
-
-The pictures are those of RIFE with small differences: frames are sampled with a sharper filter (cubic B-spline), and the motion is corrected once more on the full frames. `tools/convert.py` makes a model file from a
-`flownet.pkl` of RIFE 4.25 or 4.25.lite.
+`rife model.download model=4.25.lite-exits` downloads the default model. The kernels: [docs/vulkan.md](docs/vulkan.md).
 
 ## License
 
-Apache-2.0. The demo of RIFE Kit is an excerpt of Tears of Steel, (CC) Blender Foundation | mango.blender.org, CC BY 3.0. The weights `4.25.lite-exits` are MIT, from weights with copyright by hzwer. Parts and ideas of others: [NOTICE](NOTICE).
+Apache-2.0. The weights `4.25.lite-exits` are MIT, from weights with copyright by hzwer. Parts and ideas of others: [NOTICE](NOTICE). The programs for Windows are not signed yet: [code signing policy](docs/code_signing.md).

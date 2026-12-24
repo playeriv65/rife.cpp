@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import catalog from '../../models/models.json';
 import levels from '../../docs/levels.md?raw';
-import notes from '../../docs/release_notes.md?raw';
+import notes from '../../docs/kit_release_notes.md?raw';
 
 export type Language = 'zh' | 'en';
 export interface File {
@@ -15,15 +15,15 @@ export interface File {
   sha256: string;
 }
 
-// The folder `files` of the site: v<version> with the packages, models-<date>
+// The folder `files` of the site: kit-v<version> with the packages of RIFE Kit, models-<date>
 const folder = resolve(process.env['RIFE_FILES'] ?? 'RIFE_FILES is not set');
 const newest = readdirSync(folder)
-  .filter((name) => /^v\d/.test(name))
+  .filter((name) => /^kit-v\d/.test(name))
   .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
   .at(-1);
-if (!newest) throw new Error(`no packages in ${folder}`);
+if (!newest) throw new Error(`no packages of RIFE Kit in ${folder}`);
 
-export const version = newest.slice(1);
+export const version = newest.slice('kit-v'.length);
 const packages: File[] = readdirSync(join(folder, newest)).map((name) => {
   const data = readFileSync(join(folder, newest, name));
   return { name, address: `/files/${newest}/${name}`, bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') };
@@ -39,11 +39,11 @@ export const models = catalog.models.map(({ url, size, sha256, ...about }) => {
   return { ...about, file: { name, address: `/files/${tag}/${name}`, bytes: size, sha256 } };
 });
 
-// The section of docs/release_notes.md, whose first half is English
+// The section of docs/kit_release_notes.md, whose first half is English
 const HEADINGS = { en: '## What changed\n', zh: '## 变化\n' };
 export async function changes(language: Language): Promise<string> {
   const text = notes.split(HEADINGS[language])[1]?.split(/^(?:## |---$)/m)[0];
-  if (!text) throw new Error(`docs/release_notes.md has no "${HEADINGS[language].trim()}"`);
+  if (!text) throw new Error(`docs/kit_release_notes.md has no "${HEADINGS[language].trim()}"`);
   return (await (await createMarkdownProcessor()).render(text)).code;
 }
 

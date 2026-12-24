@@ -14,6 +14,19 @@ RIFE Kit and `rife` read the catalog [models/models.json](../models/models.json)
 The packages bring the model `DEFAULT_MODEL` of `tools/package.py`, in the version of the catalog. Fields of the catalog may be added; `schema` rises only when older programs would read it wrongly, and those keep to the copy
 that they brought along.
 
+# Two kinds of releases
+
+| | tag | version | workflow | notes |
+|---|---|---|---|---|
+| the engine: program, library, Python, mpv filter, ComfyUI | `v0.1.0` | `include/rife.h` | `release` | `docs/release_notes.md` |
+| RIFE Kit: installer, portable folder, Linux folder, sources of its mpv | `kit-v0.1.0` | `app/pubspec.yaml`, `app/lib/src/ui/about.dart` | `kit` | `docs/kit_release_notes.md` |
+
+They come out independently; the Kit brings the engine of its commit. GitHub's "latest" is always the engine, which the README links to. `tests/test_package.py` checks that the notes link to exactly the files that are made.
+
+- Set the version and the links of the notes, commit, and start the workflow with `draft`: it builds and tests the packages and makes a draft in place of an earlier one. Nobody else sees that; the tag comes into being when it is published.
+- Publish the engine: `gh release edit v0.1.0 --draft=false --latest`. The Kit: `gh release edit kit-v0.1.0 --draft=false --latest=false`.
+- The workflow `site` runs when a release of the Kit or of models is published, not for the engine; its page shows the part "What changed" / "变化" of the Kit's notes.
+
 # From here to signed releases
 
 What the owner of the repository has to do is marked **you**. Nothing here has been done yet.
@@ -33,7 +46,7 @@ commit that is released:
 - The same on one card of every NVIDIA generation, rented where there is none at hand: Volta (V100), Ampere (A40 or A100), Ada (L40S or RTX 40), Hopper (H100); Turing and Blackwell likewise. Look at the
   pictures and not only at the times: H100 and L40S were fast and wrong. On each card, with a new `--cache` folder, for clips of 1080p with 480 and 720 lines and of 4K: `bench model.gguf clip.bin --seconds 0`
   twice (kernels compiled, kernels from the cache), and both again with `--plain`. A job that stops at the first error is right when it is completed.
-- The installer test with a GPU, which also wants new frames: `app/window_test/test_package.py` without `--no-gpu`.
+- For RIFE Kit: the installer test with a GPU, which also wants new frames: `app/window_test/test_package.py` without `--no-gpu`.
 
 What no test shows:
 
@@ -44,12 +57,10 @@ What no test shows:
 
 ## 2. The first release, unsigned
 
-- Set the version in `include/rife.h`, `app/pubspec.yaml`, `app/lib/src/ui/about.dart` and the links of `docs/release_notes.md`, commit, and start the workflow `release` on GitHub (Actions) with `draft`. It builds everything, tests the packages and makes a draft. Nobody else sees
-  that; the tag comes into being when it is published.
+- The engine first, with the workflow `release`. RIFE Kit follows with the workflow `kit` when it is ready.
 - **you**: read the draft (Releases) and publish it.
 
-The product page shows the part "What changed" / "变化" of `docs/release_notes.md`, so it says only what is new in this version. An APK is made on a computer of one's own (`docs/android.md`): put it, with `rife.cpp-<version>-mpv-sources-android.tar.xz`, into the draft as `RIFE-Kit-<version>-android-arm64.apk`, both with
-their lines in `sha256sum.txt`.
+An APK of the Kit is made on a computer of one's own (`docs/android.md`): put it, with `RIFE-Kit-<version>-mpv-sources-android.tar.xz`, into the draft as `RIFE-Kit-<version>-android-arm64.apk`, both with their lines in `sha256sum.txt`.
 
 ## 3. Apply to SignPath Foundation
 
@@ -60,25 +71,25 @@ their lines in `sha256sum.txt`.
 
 ## 4. When they accept
 
-- **you**, at SignPath: two-factor login; a project `rife.cpp` with this repository, linked to the trusted build system GitHub.com; the artifact configurations `programs` and `installer` from the folder
+- **you**, at SignPath: two-factor login; a project `rife.cpp` with this repository, linked to the trusted build system GitHub.com; the artifact configurations `engine`, `kit` and `installer` from the folder
   `.signpath`; a signing policy `release-signing` with you as approver; a user for CI with the right to submit, and its token.
 - **you**, on GitHub (Settings, Secrets and variables, Actions): the secret `SIGNPATH_API_TOKEN` and the variable `SIGNPATH_ORGANIZATION_ID`.
 - Change the first paragraph of `docs/code_signing.md`, and take `unsigned` out of `site/src`.
 
 ## 5. Every release after that
 
-Start the workflow with `draft`. It asks SignPath twice, first for the programs and then for the installer made from them; **you** confirm both in SignPath within three hours, or the run fails and can be started again. Then publish
+Start the workflow with `draft`. It asks SignPath for the programs, and in the workflow `kit` a second time for the installer made from them; **you** confirm in SignPath within three hours, or the run fails and can be started again. Then publish
 the draft. The portable zip is made from the signed programs. The configurations in `.signpath` follow SignPath's documentation and could not be tried without an account.
 
 # The site
 
-https://rifecpp.playeriv65.com is static: `/` the product page, `/kit/` RIFE Kit in the browser, `/files/` packages and models under the names of their releases. The workflow `site` builds and copies it when a release is published, and by hand;
+https://rifecpp.playeriv65.com is static: `/` the product page, `/kit/` RIFE Kit in the browser, `/files/` packages and models under the names of their releases. The workflow `site` builds and copies it when a release of RIFE Kit or of models is published, and by hand;
 without the secrets below it says so and does nothing. A file under `/files/` never changes and is never deleted; pages and catalog come after the files, and the pages change in one step.
 
 By hand, with Flutter, Node 24, uv, web/dist (`web/README.md`) and `npm ci` in `site`:
 
 ```
-gh release download v0.1.0 --dir releases/v0.1.0 && gh release download models-20261223 --dir releases/models-20261223
+gh release download kit-v0.1.0 --dir releases/kit-v0.1.0 && gh release download models-20261223 --dir releases/models-20261223
 node site/build.mjs releases out                       # all of it; a server may give out this folder as it is
 site/publish.sh out server:/srv/rifecpp                # `server`: a name that ssh knows
 ```

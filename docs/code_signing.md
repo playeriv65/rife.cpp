@@ -15,8 +15,8 @@ Changes by others come as pull requests and are reviewed by a committer. An appr
 
 ## What is signed
 
-`RIFE-Kit.exe`, `rife.exe`, `rifecpp.dll`, `rife.dll`, `rife-kit.dll` and the installer: files built from the source of this repository, by [one workflow](../.github/workflows/release.yml) on GitHub's own machines. `RIFE-Kit.exe`
-and the installer carry the product name RIFE Kit, the other files rife.cpp, and all of them the version of the release. Programs of others in the packages, such as mpv and FFmpeg, keep the signature that their makers gave them, or none:
+`RIFE-Kit.exe`, `rife.exe`, `rifecpp.dll`, `rife.dll`, `rife-kit.dll` and the installer: files built from the source of this repository, by the workflows for the [engine](../.github/workflows/release.yml) and [RIFE Kit](../.github/workflows/kit.yml) on GitHub's own machines. `RIFE-Kit.exe`
+and the installer carry the product name RIFE Kit, the other files rife.cpp, each with its own version: that of the engine or that of RIFE Kit. Programs of others in the packages, such as mpv and FFmpeg, keep the signature that their makers gave them, or none:
 [list with licenses and sources](windows.md#programs-of-others-in-the-packages).
 
 ## Privacy

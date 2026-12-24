@@ -62,8 +62,8 @@ case ${1:?part} in
     npm test
     ;;
   site) # the product page, with packages that are empty; Node 22.23 or later. All of the site: site/build.mjs
-    files=$(mktemp -d) && mkdir "$files/v0.0.0"
-    for end in setup.exe portable.zip; do echo > "$files/v0.0.0/RIFE-Kit-0.0.0-windows-x64-$end"; done
+    files=$(mktemp -d) && mkdir "$files/kit-v0.0.0"
+    for end in setup.exe portable.zip; do echo > "$files/kit-v0.0.0/RIFE-Kit-0.0.0-windows-x64-$end"; done
     cd site
     npm ci
     npm run check

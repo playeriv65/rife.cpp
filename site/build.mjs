@@ -1,5 +1,5 @@
 // The whole site: node site/build.mjs <releases> <folder to write> [address of RIFE Kit, if it gets a site of its own: https://.../]
-// <releases> has the files of the releases on GitHub in folders named like them: v0.1.0 with the packages and sha256sum.txt, models-20261223.
+// <releases> has the files of the releases on GitHub in folders named like them: kit-v0.1.0 with the packages of RIFE Kit and sha256sum.txt, models-20261223.
 //   index.html, en/   the release page       kit/   RIFE Kit in the browser       files/   packages, models and their catalog
 // Beside every file that gets smaller lie .gz and .br, which Caddy and nginx send as they are. Needs what app/tool/build_web.sh needs, and `npm ci` here.
 import { execFileSync } from 'node:child_process';
@@ -15,7 +15,7 @@ const run = (program, args, more) => execFileSync(program, args, { stdio: 'inher
 
 run(join(here, '../app/tool/build_web.sh'), [from, out, ...(kit ? [`${config.site}/`] : [])]);
 
-for (const release of readdirSync(from).filter((name) => /^v\d/.test(name))) {
+for (const release of readdirSync(from).filter((name) => /^kit-v\d/.test(name))) {
   const names = readdirSync(join(from, release));
   const sums = readFileSync(join(from, release, 'sha256sum.txt'), 'utf8');
   const unknown = names.filter((name) => name !== 'sha256sum.txt' && !sums.includes(` ${name}\n`));

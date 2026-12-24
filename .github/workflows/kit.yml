@@ -1,0 +1,157 @@
+# The release of RIFE Kit, tag kit-v<version>, started by hand; with `draft` also a draft of it. The engine alone: release.yml
+#   RIFE-Kit-<version>-windows-x64-setup     the tools with mpv, engine, model and demo, as an installer
+#   RIFE-Kit-<version>-windows-x64-portable  the same as a folder that keeps its settings
+#   RIFE-Kit-<version>-linux-x64             the same without mpv and ffmpeg, which are those of the system
+#   RIFE-Kit-<version>-mpv-sources           of the mpv in it, whose license asks for them (docs/windows.md)
+# and sha256sum.txt over all of them.
+name: kit
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Make a draft of the release with the packages. Its tag comes into being when a person publishes it
+        type: boolean
+        default: false
+permissions:
+  contents: read
+env:
+  DEMO: models-20261223 # release of this repository with the demo
+  GH_TOKEN: ${{ github.token }}
+  # Signing by SignPath Foundation, docs/release.md. Until the secret exists the steps for it are left out and everything goes on unsigned; also in
+  # runs that are not for a release, as a person has to confirm every request
+  SIGNPATH_API_TOKEN: ${{ inputs.draft && secrets.SIGNPATH_API_TOKEN || '' }}
+
+jobs:
+  panel:
+    uses: ./.github/workflows/app.yml
+
+  native:
+    uses: ./.github/workflows/native.yml
+
+  packages:
+    needs: [panel, native]
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash # with pipefail
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: parts
+      - run: python3 tools/package.py model models && gh release download "$DEMO" --pattern tears-of-steel.mp4 --dir models
+      - run: python3 tools/package.py build kit parts models work
+      - run: python3 tools/package.py take kit work unsigned
+      - run: |
+          echo "ENGINE=$(python3 tools/package.py tag engine | tr -d v)" >> "$GITHUB_ENV"
+          echo "KIT=$(python3 tools/package.py tag kit | sed s/kit-v//)" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        id: unsigned
+        with:
+          name: unsigned-programs
+          path: unsigned
+          if-no-files-found: error
+      - name: Sign our programs
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ env.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: rife.cpp
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: kit
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          parameters: |
+            engine: ${{ toJSON(env.ENGINE) }}
+            kit: ${{ toJSON(env.KIT) }}
+          wait-for-completion-timeout-in-seconds: 10800 # a person confirms it
+          output-artifact-directory: signed
+      - if: env.SIGNPATH_API_TOKEN != ''
+        run: python3 tools/package.py put kit signed work
+      - run: python3 tools/package.py pack kit parts work packages | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: packages
+          if-no-files-found: error
+
+  # The installer from the files of the portable folder, then both of them as a person uses them, on a computer without a GPU: they start and play
+  installer:
+    needs: packages
+    runs-on: windows-2025
+    timeout-minutes: 240 # with the time that a person takes to confirm the signing
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+      - name: The installer
+        run: |
+          mkdir work out && 7z x -y -owork packages/*-windows-x64-portable.zip > /dev/null
+          folder=$(ls work) version=$(echo "$folder" | sed -E 's/RIFE-Kit-([0-9.]+)-.*/\1/')
+          MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "/DVersion=$version" "/DFiles=$(cygpath -w "$PWD/work/$folder")" "/O$(cygpath -w "$PWD/out")" app/windows/installer/rife_kit.iss
+          du -m packages/*-portable.zip out/*.exe | tee -a "$GITHUB_STEP_SUMMARY"; du -sm work/*
+          rm -r work
+      - uses: actions/upload-artifact@v7
+        id: unsigned
+        with:
+          path: out/*-setup.exe
+          archive: false
+          if-no-files-found: error
+      - name: Sign the installer
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ env.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: rife.cpp
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          skip-decompress: true
+          wait-for-completion-timeout-in-seconds: 10800
+          output-artifact-directory: out
+      - run: choco install ffmpeg -y --no-progress > /dev/null && pip install -q pytest psutil pynput pillow
+      - name: Install, start, play, uninstall
+        run: |
+          mkdir shots
+          pytest -v app/window_test/test_package.py --no-gpu --portable="$(ls packages/*-portable.zip)" --setup="$(ls out/*-setup.exe)" --shots=shots
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: pages-packages
+          path: shots
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: out/*-setup.exe
+
+  draft:
+    if: inputs.draft
+    needs: [packages, installer]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '{packages,installer}'
+          merge-multiple: true
+          path: files
+      - name: The draft, in place of an earlier one
+        run: |
+          tag=$(python3 tools/package.py tag kit)
+          releases() { gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$tag\" and .draft == $1) | .id"; }
+          [ -z "$(releases false)" ] || { echo "$tag is published already: raise the version" >&2; exit 1; }
+          earlier=$(releases true)
+          # Every link of the notes has to lead to a file
+          grep -o "releases/download/[^)]*" docs/kit_release_notes.md | sort -u | while read -r link; do ls "files/${link#releases/download/$tag/}"; done
+          (cd files && sha256sum -- * > ../sha256sum.txt) && mv sha256sum.txt files/
+          gh release create "$tag" files/* --draft --target "$GITHUB_SHA" --title "RIFE Kit ${tag#*v}" --notes-file docs/kit_release_notes.md
+          # Only now, when the new one is complete
+          for id in $earlier; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done

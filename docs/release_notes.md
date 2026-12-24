@@ -1,55 +1,79 @@
-| | Windows | Linux |
+The first release of rife.cpp: it computes new frames between the frames of a video with [RIFE](https://github.com/hzwer/Practical-RIFE), on any GPU with Vulkan 1.3 and 16-bit floating point. [中文](#中文)
+
+| | Windows x64 | Linux x64 |
 |---|---|---|
-| **Use it on videos**: RIFE Kit, the tools in one window: frame interpolation, slow motion, comparison, a player, the speed of your GPU | [installer](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/RIFE-Kit-0.1.0-windows-x64-setup.exe), [folder without installation](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/RIFE-Kit-0.1.0-windows-x64-portable.zip) | [folder](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/RIFE-Kit-0.1.0-linux-x64.tar.gz), needs mpv 0.40 and ffmpeg |
-| **Build software**: C and C++ library | [library](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-library-windows-x64.zip) | [library](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-library-linux-x64.tar.gz) |
-| Python | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife_cpp-0.1.0-py3-none-win_amd64.whl) | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife_cpp-0.1.0-py3-none-manylinux_2_28_x86_64.whl) |
-| your own mpv with VapourSynth | [filter](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-mpv-windows-x64.zip) | [filter](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-mpv-linux-x64.tar.gz) |
-| ComfyUI | [node](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-comfyui.zip) and the wheel | the same |
+| **Command line program `rife`**: videos, folders of pictures; takes the arguments of rife-ncnn-vulkan | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-program-windows-x64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-program-linux-x64.tar.gz) |
+| C and C++ library | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-library-windows-x64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-library-linux-x64.tar.gz) |
+| Python 3.10 and later | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife_cpp-0.1.0-py3-none-win_amd64.whl) | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife_cpp-0.1.0-py3-none-manylinux_2_28_x86_64.whl) |
+| Filter for mpv with VapourSynth | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-mpv-windows-x64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-mpv-linux-x64.tar.gz) |
+| Node for ComfyUI, needs the wheel | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-comfyui.zip) | the same |
 
-## What changed
+Unpack, then in a terminal in that folder (Windows: `.\rife`):
 
-The first release of rife.cpp: video frame interpolation with [RIFE](https://github.com/hzwer/Practical-RIFE) in real time, on any GPU with Vulkan 1.3 and 16-bit floating point.
+```
+./rife -i frames/ -o out/                a folder of png, jpg or webp files, twice as many
+./rife -i clip.mp4 -o out.mp4 -r 60      a video, needs ffmpeg
+```
 
-## Good to know
+**ffmpeg** is not in the packages. Pictures work without it. Windows: `winget install Gyan.FFmpeg`, then a new terminal; Debian and Ubuntu: `sudo apt install ffmpeg`. Or put `ffmpeg` and `ffprobe` beside `rife`.
 
-The model is in every package. More and newer ones: the page "Settings" of RIFE Kit, or `rife model.list which=all` and `rife model.download`. Linux files need glibc 2.28 (Debian 10, Ubuntu 20.04) or later. The program `rife` for the command line is in RIFE Kit; it takes the arguments of rife-ncnn-vulkan.
-`sha256sum.txt` has the checksums of all files.
+**The model** is in every package: RIFE 4.25.lite, fine-tuned by us for 10 epochs. It is an experimental prototype. A model trained from scratch comes later; `rife model.list which=all` shows what there is.
 
-RIFE Kit brings a short demo, an excerpt of Tears of Steel, (CC) Blender Foundation | mango.blender.org, CC BY 3.0. It shows new frames on the left and the film as it is on the right; the key C does that with any film, and changes the right half to new frames by optical flow (DIS) and by motion compensation as TV chips do it (MEMC, from published papers), made while the film plays.
+**Linux** needs glibc 2.28 (Debian 10, Ubuntu 20.04) or later and the Vulkan loader (`libvulkan1`, on Fedora `vulkan-loader`).
 
-**Tested** on NVIDIA under Linux and on a Radeon 780M under Windows. **Not tested yet:** NVIDIA and Intel under Windows, Intel under Linux.
-[Tell us](https://github.com/playeriv65/rife.cpp/issues/new/choose) if a picture is wrong or a driver stops; `rife device.benchmark` checks both.
+**Tested on**
+
+| device | pictures compared with PyTorch | version |
+|---|---|---|
+| NVIDIA under Linux: Quadro RTX 6000, Tesla V100, A40, L40S | right | this one |
+| Mesa's Vulkan for the processor, Linux and Windows | right | this one |
+| NVIDIA H100 under Linux | right | a build of 2026-12-24 |
+| Radeon 780M under Windows | right | a build of 2026-12-23. Half of the kernels have changed since |
+| Snapdragon 8 Elite Gen 5, the library | right | a build of 2026-12-23, not in the release |
+| **not tested**: Intel; NVIDIA GeForce cards; NVIDIA under Windows; AMD under Linux | | |
 
 **Known limits**
-- The files for Windows are not signed yet, so SmartScreen may warn at the first start.
-- On a new GPU or after an update of its driver the kernels have to be compiled. A film plays with its own frames for these seconds, on phones up to half a minute, and then gets new ones.
-- 0.x: functions and files may still change between 0.1 and 0.2, not within 0.1.
+
+- The files for Windows are not signed, so SmartScreen may warn at the first start.
+- On a new GPU, or after an update of its driver, the first start compiles the kernels, which takes seconds.
+- 0.x: functions and files may change between 0.1 and 0.2, not within 0.1.
+
+Wrong pictures or a crash: [tell us](https://github.com/playeriv65/rife.cpp/issues/new/choose). `rife device.benchmark` checks whether a GPU computes right and how fast it is. `sha256sum.txt` has the checksums. License: Apache-2.0, the weights MIT, parts of others in `NOTICE`.
 
 ---
 
-| | Windows | Linux |
+## 中文
+
+rife.cpp 的第一个版本：用 [RIFE](https://github.com/hzwer/Practical-RIFE) 给视频补帧，支持 Vulkan 1.3 和 16 位浮点的显卡都能用。下载见上面的表：命令行程序 `rife`（参数和 rife-ncnn-vulkan 相同）、C/C++ 库、Python 包、mpv（VapourSynth）滤镜、ComfyUI 节点（还需要 Python 包）。
+
+解压后在该文件夹里打开终端（Windows 上写 `.\rife`）：
+
+```
+./rife -i frames/ -o out/                一个文件夹的 png、jpg 或 webp，张数翻倍
+./rife -i clip.mp4 -o out.mp4 -r 60      一段视频，需要 ffmpeg
+```
+
+**ffmpeg** 不在包里，处理图片用不到它。Windows 用 `winget install Gyan.FFmpeg` 安装，装完重开终端；Debian、Ubuntu 用 `sudo apt install ffmpeg`；也可以直接把 `ffmpeg` 和 `ffprobe` 放在 `rife` 旁边。
+
+**模型**每个包都带：RIFE 4.25.lite，由我们微调 10 轮，是实验性的原型。从头训练的模型以后发布，`rife model.list which=all` 可以看到现有的模型。
+
+**Linux** 需要 glibc 2.28（Debian 10、Ubuntu 20.04）或更新的版本，以及 Vulkan 加载器（`libvulkan1`，Fedora 上叫 `vulkan-loader`）。
+
+**在哪些设备上测过**
+
+| 设备 | 和 PyTorch 结果对比 | 测试的版本 |
 |---|---|---|
-| **处理视频**：RIFE Kit，一个窗口里的工具箱：补帧、慢动作、对比、播放器、显卡测速 | [安装包](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/RIFE-Kit-0.1.0-windows-x64-setup.exe)，[免安装的文件夹](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/RIFE-Kit-0.1.0-windows-x64-portable.zip) | [文件夹](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/RIFE-Kit-0.1.0-linux-x64.tar.gz)，需要系统里有 mpv 0.40 和 ffmpeg |
-| **做软件**：C 和 C++ 库 | [库](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-library-windows-x64.zip) | [库](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-library-linux-x64.tar.gz) |
-| Python | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife_cpp-0.1.0-py3-none-win_amd64.whl) | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife_cpp-0.1.0-py3-none-manylinux_2_28_x86_64.whl) |
-| 自己的 mpv（需要 VapourSynth） | [滤镜](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-mpv-windows-x64.zip) | [滤镜](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-mpv-linux-x64.tar.gz) |
-| ComfyUI | [节点](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-comfyui.zip)，加上 wheel | 同左 |
-
-## 变化
-
-rife.cpp 的第一个版本：用 [RIFE](https://github.com/hzwer/Practical-RIFE) 实时补帧，支持 Vulkan 1.3 和 16 位浮点的显卡都能用。
-
-## 说明
-
-每个包都带模型。更多、更新的模型在 RIFE Kit 的“设置”页，或者用 `rife model.list which=all` 和 `rife model.download`。Linux 需要 glibc 2.28（Debian 10、Ubuntu 20.04）或更新。命令行程序 `rife` 在 RIFE Kit 里，参数和 rife-ncnn-vulkan 相同。所有文件的校验值在 `sha256sum.txt`。
-
-RIFE Kit 带一小段演示，选自 Tears of Steel，(CC) Blender Foundation | mango.blender.org，CC BY 3.0：左边补帧，右边原片。放别的影片时按 C 键也能这样对比，再按还可以把右半边换成光流法（DIS）和电视芯片那类运动补偿（MEMC，按公开论文实现），都是边放边算。
-
-**测试过：** Linux 上的 NVIDIA，Windows 上的 Radeon 780M。**还没测过：** Windows 上的 NVIDIA 和 Intel，Linux 上的 Intel。画面不对或驱动停止响应请[告诉我们](https://github.com/playeriv65/rife.cpp/issues/new/choose)，`rife device.benchmark` 会检查这两点。
+| Linux 上的 NVIDIA：Quadro RTX 6000、Tesla V100、A40、L40S | 正确 | 本版本 |
+| Mesa 的 CPU 版 Vulkan，Linux 和 Windows | 正确 | 本版本 |
+| Linux 上的 NVIDIA H100 | 正确 | 2026-12-24 的版本 |
+| Windows 上的 Radeon 780M | 正确 | 2026-12-23 的版本，之后有一半的内核改过 |
+| 骁龙 8 Elite Gen 5，只测了库 | 正确 | 2026-12-23 的版本，不在这次发布里 |
+| **没有测过**：Intel；NVIDIA GeForce 显卡；Windows 上的 NVIDIA；Linux 上的 AMD | | |
 
 **已知限制**
-- Windows 的文件还没有签名，第一次打开时 SmartScreen 可能会提醒。
-- 换了显卡或更新了驱动之后要重新编译着色器。这几秒里（手机最多半分钟）影片按原来的帧播放，编译好就开始补帧。
+
+- Windows 的文件没有签名，第一次运行时 SmartScreen 可能会警告。
+- 换了显卡或更新驱动之后，第一次启动要编译着色器，需要几秒。
 - 0.x 阶段，0.1 到 0.2 之间接口和文件可能变化，0.1 之内不变。
 
-[Code signing policy](https://github.com/playeriv65/rife.cpp/blob/main/docs/code_signing.md)
+画面不对或者崩溃，请[告诉我们](https://github.com/playeriv65/rife.cpp/issues/new/choose)。`rife device.benchmark` 会检查显卡算得对不对、有多快。校验值在 `sha256sum.txt`。许可证 Apache-2.0，权重 MIT，用到的其他项目见 `NOTICE`。

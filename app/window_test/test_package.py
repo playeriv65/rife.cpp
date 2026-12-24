@@ -4,6 +4,7 @@ pytest app/window_test/test_package.py --portable=<zip> --setup=<installer> [--n
 
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -134,7 +135,9 @@ def test_our_files_say_what_they_are_and_nothing_is_non_free(request, tmp_path):
     version = setup.name.split('-')[2]
     find = lambda name: next(folder.rglob(name))
     assert {names_of(p) for p in (find('RIFE-Kit.exe'), setup)} == {('RIFE Kit', version, 'playeriv65')}
-    assert {names_of(find(name)) for name in ('rife.exe', 'rife-kit.dll')} == {('rife.cpp', version, 'playeriv65')}
+    header = (Path(__file__).parents[2] / 'include/rife.h').read_text(encoding='utf-8')
+    engine = '.'.join(re.findall(r'^#define RIFE_VERSION_[A-Z]+ (\d+)$', header, re.M))  # has versions of its own
+    assert {names_of(find(name)) for name in ('rife.exe', 'rife-kit.dll')} == {('rife.cpp', engine, 'playeriv65')}
     built = subprocess.run([folder / 'tools/ffmpeg.exe', '-hide_banner', '-buildconf'], capture_output=True, text=True)
     assert '--enable-libdav1d' in built.stdout and 'nonfree' not in built.stdout and 'gpl' not in built.stdout
     assert not list(folder.rglob('d3dcompiler*'))

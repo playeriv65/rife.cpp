@@ -1,7 +1,7 @@
 # Plan of rife.cpp 0.1
 
 One library that computes the frames between two video frames with RIFE, on any GPU with Vulkan. First use: real-time playback in mpv through VapourSynth, as mpv-lazy users do it. Default weights: Practical-RIFE
-4.25.lite, fine-tuned so that early blocks also give good frames. Claim: sharper than the original (cubic B-spline instead of bilinear sampling, motion corrected on the full frames) and several times faster than ncnn, a download of 11 MB per model instead
+4.25.lite, fine-tuned so that early blocks also give good frames. Aim: several times faster than ncnn, a download of 11 MB per model instead
 of the 2.7 GB TensorRT package, no engine build of 1 to 10 minutes for every new resolution.
 
 ## What the users of the existing tools ask for
@@ -64,7 +64,7 @@ The program `rife` holds the only list of operations (`docs/cli.md`): the comman
 
 | name | | |
 |---|---|---|
-| `4.25.lite-exits` | default | fine-tuned from the author's 4.25.lite so that block 3 also gives good frames; luma input, features at half resolution, a lighter block 4 |
+| `4.25.lite-exits` | default, an experimental prototype | fine-tuned from the author's 4.25.lite so that block 3 also gives good frames; luma input, features at half resolution, a lighter block 4 |
 | `nightly` | unfinished | our own network from scratch, still in training. Changes without notice; its metadata names epoch, date, scores and weak points |
 
 More of them can be downloaded (`docs/release.md`). `tools/trained.py` makes both in one step from the research repository and writes nothing if the file computes another picture than the training network.

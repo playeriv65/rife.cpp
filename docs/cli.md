@@ -96,7 +96,7 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 
 | action | further fields of an item |
 |---|---|
-| `device.list` | GPUs with Vulkan, the best one first; `uuid` stays the same when the order changes; `kernels`: `matrix 16x16x16` (or `64x64x16`) where the driver has matrix units that the kernels are written for, else `plain`, 1.4 to 2 times slower |
+| `device.list` | GPUs with Vulkan, the best one first; `uuid` stays the same when the order changes; `kernels`: `matrix 16x16x16` (or `64x64x16`) where the driver has matrix units that the kernels are written for, else `plain`, up to 1.3 times slower |
 | `model.list` | `date` (`2026-12-20`), `unfinished`, `description`, `license`, `quality`: the values of the parameter `quality` for this model, empty if it has one speed; more [below](#models). Beside `items`: `unreadable`, messages about files that this version does not read |
 
 `device.describe device=0` says what a GPU is and how the engine runs there: the fields of its item in `device.list` and
@@ -157,7 +157,7 @@ copy in the program and says why in `not_refreshed`. Nothing else goes on the ne
 id and a later date; the later one of two is used, so an update of the model that came with the program lies beside it. With `--yes` an older download is replaced.
 `model.remove model` deletes a download and returns its path as `output`; it needs no `--yes`.
 
-Downloads go to `user/models` in the portable folder of RIFE Kit, else to `%LOCALAPPDATA%\RIFE Kit\models` or `$XDG_DATA_HOME/rife-kit/models` (`~/.local/share`). `RIFE_CATALOG` is another address for the catalog. They use the
+Downloads go to the folder of the user that all programs with rife.cpp share: `%LOCALAPPDATA%\RIFE Kit\models` or `$XDG_DATA_HOME/rife-kit/models` (`~/.local/share`); in the portable folder of RIFE Kit to `user/models`. `RIFE_CATALOG` is another address for the catalog. They use the
 program `curl`, on Windows that of the system with the proxy of the system settings (not a script for it); elsewhere `https_proxy` counts.
 
 `video.probe input` returns `width`, `height` (as shown: rotated, square pixels), `fps`, `duration_s`, `frames`, `codec`, `bits` (per sample, as the file has it), `size_mb`, `sound`.

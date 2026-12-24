@@ -1,5 +1,5 @@
-# The site, https://rifecpp.playeriv65.com: the product page, RIFE Kit in the browser, and copies of the packages and models. Runs when a person publishes a release
-# (v0.1.0, models-20261223), and by hand: after a new entry in models/models.json, or a change of the page. How the server is set up: docs/release.md.
+# The site, https://rifecpp.playeriv65.com: the product page, RIFE Kit in the browser, and copies of its packages and the models. Runs when a person publishes a release
+# of RIFE Kit (kit-v0.1.0) or of models (models-20261223), not of the engine, and by hand: after a new entry in models/models.json, or a change of the page. How the server is set up: docs/release.md.
 name: site
 on:
   release:
@@ -15,10 +15,10 @@ defaults:
 
 jobs:
   server:
-    if: github.repository == 'playeriv65/rife.cpp'
+    if: github.repository == 'playeriv65/rife.cpp' && !startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-24.04
     outputs:
-      known: ${{ steps.server.outputs.known }}
+      kit: ${{ steps.server.outputs.known && steps.kit.outputs.tag }}
     steps:
       - id: server
         env:
@@ -26,15 +26,22 @@ jobs:
         run: |
           echo "known=$ALL" >> "$GITHUB_OUTPUT"
           [ "$ALL" ] || echo '::notice::Nothing is copied: the secrets SITE_HOST, SITE_USER, SITE_HOST_KEY and SITE_KEY are not set (docs/release.md)'
+      - id: kit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --exclude-drafts --json tagName --jq '[.[].tagName | select(startswith("kit-v"))][0] // ""')
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          [ "$tag" ] || echo '::notice::Nothing is copied: there is no release of RIFE Kit yet'
 
   publish:
     needs: server
-    if: needs.server.outputs.known
+    if: needs.server.outputs.kit
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
-      DEMO: models-20261223 # release with the demo, as in release.yml
+      DEMO: models-20261223 # release with the demo, as in kit.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,9 +49,8 @@ jobs:
           persist-credentials: false
       - name: The files of the releases
         run: |
-          version=$(gh release view --json tagName --jq .tagName) # the newest one that is no draft and no release of models
           models=$(jq -r '.models[].url | split("/")[-2]' models/models.json)
-          for tag in $(printf '%s\n' "$version" "$DEMO" $models | sort -u); do gh release download "$tag" --dir "releases/$tag"; done
+          for tag in $(printf '%s\n' "${{ needs.server.outputs.kit }}" "$DEMO" $models | sort -u); do gh release download "$tag" --dir "releases/$tag"; done
           echo "FLUTTER_VERSION=$(sed -n 's/.*FLUTTER_VERSION: "\(.*\)"/\1/p' .github/workflows/app.yml)" >> "$GITHUB_ENV"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

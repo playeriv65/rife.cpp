@@ -1,17 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Artifact configuration "programs" at SignPath: only our own files, and only with our name in them -->
+<!-- Artifact configuration "kit" at SignPath: only our own files in RIFE Kit, and only with our name in them -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <parameters>
-    <parameter name="version" required="true" />
+    <parameter name="engine" required="true" />
+    <parameter name="kit" required="true" />
   </parameters>
   <zip-file>
-    <pe-file path="RIFE-Kit.exe" product-name="RIFE Kit" product-version="${version}">
+    <pe-file path="RIFE-Kit.exe" product-name="RIFE Kit" product-version="${kit}">
       <authenticode-sign description="RIFE Kit" description-url="https://github.com/playeriv65/rife.cpp" />
     </pe-file>
-    <pe-file-set product-name="rife.cpp" product-version="${version}">
+    <pe-file-set product-name="rife.cpp" product-version="${engine}">
       <include path="rife.exe" />
-      <include path="rifecpp.dll" />
-      <include path="rife.dll" />
       <include path="rife-kit.dll" />
       <for-each>
         <authenticode-sign description="rife.cpp" description-url="https://github.com/playeriv65/rife.cpp" />

@@ -8,7 +8,7 @@ RECIPE = Path(__file__).resolve().parents[1] / 'players/mpv'
 PARTS = """RIFE Kit comes with these programs and libraries. Their licenses are in this folder.
 
 mpv.exe, built from source for RIFE Kit under the LGPL 2.1 or later, with small changes. Everything that it was built from,
-with the changes and the recipe, is in rife.cpp-{version}-mpv-sources.tar.xz beside this package:
+with the changes and the recipe, is in RIFE-Kit-{version}-mpv-sources.tar.xz beside this package:
     https://github.com/playeriv65/rife.cpp/releases
 {mpv}
 FFmpeg, for the tools in the folder tools (LGPL 2.1), with dav1d (BSD) and libvpl (MIT)
