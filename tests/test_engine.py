@@ -245,6 +245,26 @@ def test_the_picture_that_a_gpu_is_checked_with(engine, tmp_path):
 
 
 @one_step
+@pytest.mark.parametrize('wrong', [False, True])
+def test_bench_ends_with_an_error_at_a_wrong_picture(engine, small_model, tmp_path, wrong):
+    """So that a job that is completed on some GPU has shown right pictures there"""
+    if not GPU:
+        pytest.skip("bench has no kernels for Mesa's Vulkan")
+    frames = [check.frame(n) for n in (0, 1)]
+    with engine.open(small_model, Video(check.W, check.H, 8, 1, 1, 0)) as network:
+        made = network.interpolate(*(frame(f, n) for n, f in enumerate(frames)), 0.5, 1)
+    if wrong:
+        made[2][:] = 128
+    clip = tmp_path / 'clip.bin'
+    planes = b''.join(p.tobytes() for p in (*frames[0], *frames[1], *made))
+    clip.write_bytes(f'clip {check.W} {check.H} 8 1 1 0 0 0.5 1\n'.encode() + planes)
+    command = [built('bench', program=True), small_model, clip, '--gpu', GPU, '--seconds', '0', '--cache', tmp_path]
+    r = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert '"check"' in r.stdout, r.stderr
+    assert (r.returncode, 'wrong' in r.stderr) == (int(wrong), wrong), r.stdout + r.stderr
+
+
+@one_step
 def test_large_pictures_have_a_run_for_every_time(opened, model):
     """All other tests have small ones, whose outputs at any time come from one run in the middle."""
     a, b = pictures(2, 600, 640)

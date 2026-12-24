@@ -253,6 +253,8 @@ class Bench {
   }
 
   void check() {
+    constexpr double kRight = 55;  // dB. GPUs that compute the network right are at 62 and more
+    bool right = true;
     for (size_t e = 0; e < clip.blocks.size(); ++e) {
       run(net->encode(1, false));
       run(interpolate(1 - 0.7f * clip.time, clip.blocks[e]));  // another time first: the launches are the same ones
@@ -273,11 +275,14 @@ class Bench {
             sum += static_cast<double>(d) * d, most = std::max(most, d);
           }
         const double mean = sum / (static_cast<double>(plane.size.h) * plane.size.w);
-        std::printf(", \"%c_db\": %.1f, \"%c_largest\": %d", "yuv"[p], 20 * std::log10(frames.codes) - 10 * std::log10(std::max(mean, 1e-9)), "yuv"[p], most);
+        const double db = 20 * std::log10(frames.codes) - 10 * std::log10(std::max(mean, 1e-9));
+        right &= db >= kRight;
+        std::printf(", \"%c_db\": %.1f, \"%c_largest\": %d", "yuv"[p], db, "yuv"[p], most);
       }
       std::printf("}\n");
       std::fflush(stdout);
     }
+    if (!right) throw std::runtime_error("the picture is wrong: less than 55 dB");
   }
 
   bool with_dsp() const {

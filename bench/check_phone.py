@@ -131,7 +131,7 @@ def main():
         phone.black()
         out = phone.sh(f'cd {FOLDER} && ./bench {a.model.name} {a.clip.name} --seconds 1')
         for x in map(json.loads, re.findall(r'^\{"check".*\}$', out, re.M)):
-            put(f'picture 1080p, block {x["block"]}', x['y_db'], 'dB', 'higher', least=45)
+            put(f'picture 1080p, block {x["block"]}', x['y_db'], 'dB', 'higher', least=55)
         out = phone.sh(f'cd {FOLDER} && ./buffers {a.model.name}')
         worst = max(json.loads(x)['largest_difference'] for x in out.splitlines() if x.startswith('{'))
         put('frame in a buffer against the one in memory, largest difference', worst, 'codes', 'none')

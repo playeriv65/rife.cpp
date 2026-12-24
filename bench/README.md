@@ -36,6 +36,7 @@ A phone or tablet that nobody has tried: `bench/test_device.sh pack` makes a fol
 
 As an ordinary app, to see what a phone allows one (docs/android.md): `bench/app/build.sh build-phone model.gguf clip.bin bench.apk`; how to start it is in that file.
 
+`bench` compares its output frames with the clip first and ends with an error when one is wrong (below 55 dB), before it measures anything; `--levels` and `--beside` do not compare.
 `bench` without arguments lists its options. `phone.sh` and `pc.sh` copy the programs to a phone or a Windows computer, run them there and bring the log back; their settings
 are in `.env.example`.
 
