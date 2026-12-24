@@ -27,6 +27,7 @@ void main() {
     folders,
     library: library!,
     settings: settings,
+    certificates: Future.value('/no/file'),
     nameOf: (address) async => 'A film.mp4',
     screen: const Screen(width: 2772, height: 1272, rate: 120),
   );

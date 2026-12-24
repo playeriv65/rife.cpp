@@ -25,7 +25,17 @@ class MpvLibrary implements MpvHost {
   @override
   final Screen? screen;
   final Future<String?> Function(String address) _nameOf;
-  MpvLibrary(this._folders, {required this.library, required this.settings, required this._nameOf, this.screen});
+
+  /// The file with the certificate authorities that https is checked with.
+  final Future<String> certificates;
+  MpvLibrary(
+    this._folders, {
+    required this.library,
+    required this.settings,
+    required this.certificates,
+    required this._nameOf,
+    this.screen,
+  });
 
   /// Of a phone. The surface asks the screen for 60 Hz (FilmView.kt), so that is what the frames are timed for.
   static Map<String, String> settingsFor(Folders folders) => {
@@ -60,6 +70,15 @@ class MpvLibrary implements MpvHost {
   @override
   String address(String name) => p.join(_folders.cache, name);
 
+  /// Everything that mpv is started with, in this order.
+  Future<Map<String, String>> all(Map<String, String> options) async => {
+    'config-dir': p.join(_folders.program, 'player', 'settings'),
+    'include': p.join(_folders.program, 'player', 'settings', 'mpv.conf'),
+    'tls-ca-file': await certificates,
+    ...settings,
+    ...options,
+  };
+
   @override
   Future<({Future<String> ended})> start(Map<String, String> options, int picture) async {
     final host = DynamicLibrary.open(library);
@@ -68,13 +87,8 @@ class MpvLibrary implements MpvHost {
           Pointer<Utf8> Function(Pointer<Pointer<Utf8>>, Int, Pointer<NativeFunction<Void Function(Int)>>),
           _Start
         >('kit_mpv_start');
-    final all = [
-      for (final MapEntry(:key, :value) in {
-        'config-dir': p.join(_folders.program, 'player', 'settings'),
-        'include': p.join(_folders.program, 'player', 'settings', 'mpv.conf'),
-        ...settings,
-        ...options,
-      }.entries) ...[key, value],
+    final given = [
+      for (final MapEntry(:key, :value) in (await all(options)).entries) ...[key, value],
     ];
     final ended = Completer<String>();
     late final NativeCallable<Void Function(Int)> callback;
@@ -83,11 +97,11 @@ class MpvLibrary implements MpvHost {
       ended.complete('');
     });
     final wrong = using((arena) {
-      final strings = arena<Pointer<Utf8>>(all.length);
-      for (final (i, text) in all.indexed) {
+      final strings = arena<Pointer<Utf8>>(given.length);
+      for (final (i, text) in given.indexed) {
         strings[i] = text.toNativeUtf8(allocator: arena);
       }
-      final wrong = start(strings, all.length, callback.nativeFunction);
+      final wrong = start(strings, given.length, callback.nativeFunction);
       if (wrong == nullptr) return null;
       final text = wrong.toDartString();
       host.lookupFunction<Void Function(Pointer<Utf8>), void Function(Pointer<Utf8>)>('kit_free')(wrong);

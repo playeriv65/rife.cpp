@@ -325,6 +325,15 @@ class L10nEn extends L10n {
   String get errorUnplayableLink => 'This link cannot be played. Pages of video sites need the program yt-dlp.';
 
   @override
+  String get errorUnplayablePage =>
+      'This link cannot be played. It has to lead to the video itself, not to the page of a video site.';
+
+  @override
+  String errorUntrusted(String site) {
+    return 'The certificate of $site is not valid. The link was not opened: somebody else could answer in its place.';
+  }
+
+  @override
   String get filmAsItIs => 'Original';
 
   @override

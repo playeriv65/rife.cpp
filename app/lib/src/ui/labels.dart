@@ -113,11 +113,15 @@ String motionText(L10n l10n, Playback playback) {
   };
 }
 
-/// [asked]: what should be played.
-String playerErrorText(L10n l10n, PlayerException error, String? asked) => switch (error.code) {
+String playerErrorText(L10n l10n, PlayerException error, Playback playback) => switch (error.code) {
   'program_missing' => l10n.errorPlayerMissing,
   'no_window' => l10n.errorNoWindow,
-  'unplayable' => asked?.contains('://') ?? false ? l10n.errorUnplayableLink : l10n.errorUnplayable,
+  'unplayable' => switch (playback.asked) {
+    final asked? when asked.contains('://') && !asked.startsWith('content:') =>
+      playback.handheld == null ? l10n.errorUnplayableLink : l10n.errorUnplayablePage,
+    _ => l10n.errorUnplayable,
+  },
+  'untrusted' => l10n.errorUntrusted(folderOf(playback.asked!)),
   _ => l10n.playerEnded,
 };
 

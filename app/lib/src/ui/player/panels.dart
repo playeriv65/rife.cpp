@@ -414,7 +414,8 @@ class PanelCard extends StatelessWidget {
   List<Widget> _files(L10n l10n) => [
     const SizedBox(height: 6),
     PanelButton(icon: Icons.folder_open, label: l10n.openFile, onTap: () => pick(_playback.open)),
-    if (_playback.links) ...[const SizedBox(height: 8), PanelLink(onOpen: _playback.open)],
+    const SizedBox(height: 8),
+    PanelLink(onOpen: _playback.open),
     if (_media.entries.length > 1) ...[
       Heading(
         l10n.inFolder,

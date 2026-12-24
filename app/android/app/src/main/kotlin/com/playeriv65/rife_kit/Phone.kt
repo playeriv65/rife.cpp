@@ -16,10 +16,12 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.Base64
 import android.view.WindowManager
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.security.KeyStore
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
@@ -45,6 +47,10 @@ class Phone(private val activity: MainActivity, private val channel: MethodChann
           "pictures" to Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES).path,
         )
         activity.runOnUiThread { result.success(folders) }
+      }
+      "certificates" -> thread {
+        val file = certificates()
+        activity.runOnUiThread { result.success(file.path) }
       }
       "handed" -> result.success(handedOver(activity.intent))
       "pick" -> pick(call.argument<List<String>>("types")!!, call.argument<Boolean>("multiple")!!, result)
@@ -113,6 +119,23 @@ class Phone(private val activity: MainActivity, private val channel: MethodChann
     return folder
   }
 
+  /**
+   * The certificate authorities that Android trusts, in the one file that FFmpeg can read. Android keeps them in different folders, and leaves out those that
+   * the user has switched off.
+   */
+  private fun certificates(): File {
+    val trusted = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
+    val file = File(activity.filesDir, "certificates.pem")
+    file.bufferedWriter().use { to ->
+      // Not those that a user has added ("user:"): an app does not trust them unless it says so
+      for (name in trusted.aliases().toList().filter { it.startsWith("system:") }) {
+        val bytes = Base64.encodeToString(trusted.getCertificate(name).encoded, Base64.DEFAULT)
+        to.write("-----BEGIN CERTIFICATE-----\n$bytes-----END CERTIFICATE-----\n")
+      }
+    }
+    return file
+  }
+
   private fun nameOf(uri: Uri): String? =
     if (uri.scheme != "content") {
       uri.lastPathSegment
@@ -130,7 +153,9 @@ class Phone(private val activity: MainActivity, private val channel: MethodChann
 
   private fun handedOver(intent: Intent): Map<String, String?>? = when (intent.action) {
     Intent.ACTION_VIEW -> intent.data
+    // A film, or a text with a link in it
     Intent.ACTION_SEND -> intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+      ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.let { Regex("https?://\\S+").find(it) }?.let { Uri.parse(it.value) }
     else -> null
   }?.let(::described)
 

@@ -8,7 +8,7 @@ import '../desktop/folders.dart';
 import '../model/player_status.dart';
 import '../ports/handheld.dart';
 
-/// A film that another app gave to this one, or that was chosen: its address (`content://`) and its name.
+/// A film that another app gave to this one, or that was chosen: its address (`content://` or a link) and its name.
 typedef Given = ({String address, String? name});
 
 /// What only the app's own part in Kotlin can ask of Android (android/app/src/main/kotlin/.../Phone.kt).
@@ -63,6 +63,9 @@ class Phone implements Handheld {
 
   static Given _given(Map<Object?, Object?> film) =>
       (address: film['address']! as String, name: film['name'] as String?);
+
+  /// A file with the certificate authorities that this phone trusts; written anew whenever the app starts.
+  final Future<String> certificates = _channel.invokeMethod<String>('certificates').then((path) => path!);
 
   /// The film that the app was opened with.
   Future<String?> get opened async => switch (await _channel.invokeMapMethod<Object?, Object?>('handed')) {

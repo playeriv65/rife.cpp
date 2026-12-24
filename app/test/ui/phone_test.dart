@@ -13,6 +13,7 @@ import 'package:path/path.dart' as p;
 import 'package:rife_panel/src/model/media.dart';
 import 'package:rife_panel/src/model/player_status.dart';
 import 'package:rife_panel/src/model/smoothing.dart';
+import 'package:rife_panel/src/ports/player.dart';
 import 'package:rife_panel/src/state/controls.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
@@ -218,6 +219,29 @@ void main() {
     await finger.up();
     await tester.pumpAndSettle();
     expect(player.commands.last, ['set_property', 'speed', 1.0]);
+  });
+
+  testWidgets('a link is typed or comes from another app, and what is wrong with it is said', (tester) async {
+    await open(tester, const Size(412, 915));
+    await tester.tap(find.byIcon(Icons.play_circle_outline));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.link));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'https://a.example/v.mp4');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(player.opened.last.address, 'https://a.example/v.mp4');
+    player.status!.addError(const PlayerException('unplayable', ''));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('This link cannot be played'), findsOneWidget);
+    expect(find.textContaining('yt-dlp'), findsNothing); // which no phone has
+
+    phone.films.add('https://b.example/v.mp4');
+    await tester.pumpAndSettle();
+    expect(player.opened.last.address, 'https://b.example/v.mp4');
+    player.status!.addError(const PlayerException('untrusted', ''));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('certificate of b.example'), findsOneWidget);
   });
 
   testWidgets('"back" closes a panel, then the film', (tester) async {

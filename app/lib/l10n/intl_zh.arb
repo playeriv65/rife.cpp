@@ -95,6 +95,8 @@
   "errorNoWindow": "这个桌面不能把播放器放进窗口，需要 X11 或 XWayland。",
   "errorUnplayable": "这个文件或链接放不了。",
   "errorUnplayableLink": "这个链接放不了。视频网站的页面需要程序 yt-dlp。",
+  "errorUnplayablePage": "这个链接放不了。需要视频文件本身的链接，视频网站的页面打不开。",
+  "errorUntrusted": "{site} 的证书无效，可能有人冒充这个网站，链接没有打开。",
   "filmAsItIs": "原片",
   "halves": "左右对比",
   "halvesOn": "左边补帧，右边原片",

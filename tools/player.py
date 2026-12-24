@@ -29,7 +29,8 @@ DEMO = """demo/tears-of-steel.mp4, 17 seconds of the film Tears of Steel
 
 def sources():
     """Name, version, license and address of everything in mpv.exe"""
-    lines = (line for line in (RECIPE / 'sources.txt').read_text().splitlines() if not line.startswith('#'))
+    listed = (RECIPE / 'sources.txt').read_text().split('# Only for Android')[0]
+    lines = (line for line in listed.splitlines() if not line.startswith('#'))
     return [re.split(r' {2,}', line) for line in lines]
 
 

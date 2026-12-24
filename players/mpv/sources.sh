@@ -24,7 +24,7 @@ license() {
     ffmpeg) echo COPYING.LGPLv2.1 LICENSE.md ;;
     freetype) echo docs/FTL.TXT ;;
     luajit) echo COPYRIGHT ;;
-    libplacebo | lcms2 | spirv-cross | zlib) echo LICENSE ;;
+    libplacebo | lcms2 | mbedtls | spirv-cross | zlib) echo LICENSE ;;
     shaderc) echo LICENSE third_party/LICENSE.glslang third_party/LICENSE.spirv-tools ;;
     win-iconv) echo readme.txt ;;
     *) echo COPYING ;;

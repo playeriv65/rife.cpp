@@ -111,6 +111,7 @@ class MpvPlayer implements Player {
     _Second? last;
     double? shown;
     final complaint = StringBuffer(); // of the filter that makes the new frames
+    var untrusted = false;
     void tell() => status.add(_status(values, frames, shown, _host.screen));
     Future<void> look() async {
       final at = await connection.property('time-pos');
@@ -134,12 +135,18 @@ class MpvPlayer implements Player {
             if (name == 'speed') unawaited(_frames.speed(connection, (event['data'] as num? ?? 1).toDouble()));
             tell();
           case {'event': 'seek' || 'start-file'}:
+            if (event['event'] == 'start-file') untrusted = false;
             _frames.jumping(true);
           case {'event': 'playback-restart'}:
             _frames.jumping(false);
             unawaited(look());
           case {'event': 'end-file', 'reason': 'error'}:
-            status.addError(PlayerException('unplayable', event['file_error'] as String? ?? ''));
+            status.addError(
+              PlayerException(untrusted ? 'untrusted' : 'unplayable', event['file_error'] as String? ?? ''),
+            );
+          // Mbed TLS, which FFmpeg has on a phone
+          case {'event': 'log-message', 'text': final String text} when text.contains('certificate verification'):
+            untrusted = true;
           case {'event': 'log-message', 'prefix': final String prefix, 'text': final String text}
               when prefix == _frames.logs:
             complaint.write(text);

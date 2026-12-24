@@ -41,15 +41,30 @@ The SDK needs the platform 36, the build tools and the same NDK as `ndk/29.0.142
 | | version | license |
 |---|---|---|
 | mpv as `libmpv.so`, with libass, FreeType, FriBidi, HarfBuzz, Little CMS, libplacebo and uchardet in it | `players/mpv/sources.txt`, with our patches | LGPL 2.1 or later; the libraries LGPL, FTL, ISC and MIT |
-| FFmpeg: seven libraries `libav*.so`, `libsw*.so`, and the programs `libffmpeg.so`, `libffprobe.so`, with dav1d | the same | LGPL 2.1 or later, without GPL and version 3 parts; BSD |
+| FFmpeg: seven libraries `libav*.so`, `libsw*.so`, and the programs `libffmpeg.so`, `libffprobe.so`, with dav1d and Mbed TLS | the same | LGPL 3 or later, without GPL parts (version 3 because of Mbed TLS); BSD; Apache 2.0 |
 | Flutter and its packages | 3.47.7 and `app/pubspec.lock` | BSD, Apache 2.0 |
 
 Built with `-Dgpl=false`, mpv is under the LGPL on Android as on Windows. There it runs in the process of the app, which stays under the Apache License: `libmpv_host.so` and mpv's filter only load `libmpv.so` and `librife-kit.so` as shared
 libraries. So whoever passes the APK on
 
 - keeps mpv and FFmpeg as files of their own, which can be exchanged: replace them in the APK (`lib/arm64-v8a`), `zipalign`, sign it with a key of one's own and install it. Nothing in the app checks its signature;
-- gives the texts of the licenses with it: they are in the APK (`assets/program/licenses`), and the app has to show them (page "Settings");
+- gives the texts of the licenses with it: they are in the APK (`assets/program/licenses`), and the app shows them ("View licenses" in its "About");
 - offers the sources as they were compiled, with the patches and the script that builds them: `mpv-sources.tar.xz`, which `build_android.sh` makes, beside the APK in the release.
+
+### Links
+
+`https://` works in "Open link", from "Share" (a text with a link in it) and from "Open with" (a link to a video). FFmpeg checks the certificate against the authorities that Android trusts, and the app says when it is wrong. Android keeps
+these in a folder with one file each, `/system/etc/security/cacerts`, since Android 14 `/apex/com.android.conscrypt/cacerts`. FFmpeg gives Mbed TLS only a file, so the app writes one from Android's own list of them (`AndroidCAStore`)
+whenever it starts; authorities that the user has switched off are missing there, and those that the user has added are left out, as in other apps.
+After a break mpv connects again, for 11 seconds; it holds 64 MB of the film ahead and 16 MB behind (mpv-android: 64 and 64).
+
+`app/test/android/links_test.dart` opens links with the libraries of the APK without a phone: in QEMU, with the system's libraries from an [image of Android for its emulator](https://developer.android.com/studio/run/managing-avds) for arm64
+(`system.img` in it, unpacked with 7-Zip: `/system/lib64`, `/system/bin/linker64`, `/system/etc/security` and the parts in `/system/apex`, each to `/apex/<name>`; plus an `/system/etc/hosts` with `localhost`). `test/android/native/mpv_main.c`, linked
+with `libmpv_host.so`, is the program; `KIT_MPV_PROGRAM` is a script that starts it:
+
+```
+exec qemu-aarch64-static -L <image> -E ANDROID_DNS_MODE=local -E LD_LIBRARY_PATH=<libraries of the APK>:/apex/com.android.{art,i18n,os.statsd,neuralnetworks,media}/lib64 mpv_main "$@"    # one path for each
+```
 
 ## Power
 

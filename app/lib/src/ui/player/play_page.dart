@@ -62,14 +62,15 @@ class _Trouble extends StatelessWidget {
           child: Column(
             spacing: 24,
             children: [
-              Text(playerErrorText(l10n, error, playback.asked), style: Theme.of(context).textTheme.titleMedium),
+              Text(playerErrorText(l10n, error, playback), style: Theme.of(context).textTheme.titleMedium),
               if (error.code == 'ended' && playback.status.address != null)
                 FilledButton(
                   autofocus: true,
                   onPressed: playback.resume,
                   child: Text(l10n.resume(timeText(playback.status.position))),
                 ),
-              if (error.code == 'unplayable') FilledButton.tonal(onPressed: onPick, child: Text(l10n.openFile)),
+              if (error.code case 'unplayable' || 'untrusted')
+                FilledButton.tonal(onPressed: onPick, child: Text(l10n.openFile)),
               if (error.code == 'ended')
                 SelectableText(error.message, style: Theme.of(context).textTheme.bodySmall, maxLines: 8),
             ],

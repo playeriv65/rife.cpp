@@ -325,6 +325,14 @@ class L10nZh extends L10n {
   String get errorUnplayableLink => '这个链接放不了。视频网站的页面需要程序 yt-dlp。';
 
   @override
+  String get errorUnplayablePage => '这个链接放不了。需要视频文件本身的链接，视频网站的页面打不开。';
+
+  @override
+  String errorUntrusted(String site) {
+    return '$site 的证书无效，可能有人冒充这个网站，链接没有打开。';
+  }
+
+  @override
   String get filmAsItIs => '原片';
 
   @override

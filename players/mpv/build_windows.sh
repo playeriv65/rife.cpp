@@ -15,7 +15,7 @@ cd "$work"
 mkdir -p src build "$prefix/lib/pkgconfig"
 
 . "$here/sources.sh"
-all=$(awk '!/^#/ {print $1}' "$here/sources.txt")
+all=$(awk '/^# Only for Android/ {exit} !/^#/ {print $1}' "$here/sources.txt")
 for name in $all; do fetch "$name"; done
 [ -d src/shaderc/third_party/glslang ] || python3 src/shaderc/utils/git-sync-deps > /dev/null 2>&1  # in the versions that this shaderc names
 patch_mpv

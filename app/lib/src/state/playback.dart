@@ -145,9 +145,6 @@ class Playback extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether it plays links. The FFmpeg of the phone's mpv has no TLS yet.
-  bool get links => handheld == null;
-
   /// What [right] can be. The filter of a phone's mpv cannot put another picture beside its own.
   List<RightHalf> get halves => handheld == null ? RightHalf.values : const [];
 

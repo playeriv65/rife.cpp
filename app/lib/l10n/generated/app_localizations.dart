@@ -662,6 +662,18 @@ abstract class L10n {
   /// **'This link cannot be played. Pages of video sites need the program yt-dlp.'**
   String get errorUnplayableLink;
 
+  /// No description provided for @errorUnplayablePage.
+  ///
+  /// In en, this message translates to:
+  /// **'This link cannot be played. It has to lead to the video itself, not to the page of a video site.'**
+  String get errorUnplayablePage;
+
+  /// No description provided for @errorUntrusted.
+  ///
+  /// In en, this message translates to:
+  /// **'The certificate of {site} is not valid. The link was not opened: somebody else could answer in its place.'**
+  String errorUntrusted(String site);
+
   /// No description provided for @filmAsItIs.
   ///
   /// In en, this message translates to:

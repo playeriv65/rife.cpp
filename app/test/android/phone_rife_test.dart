@@ -50,6 +50,7 @@ void main() {
           'pictures': '/pictures',
         },
         'screen' => [2772, 1272],
+        'certificates' => '/certificates.pem',
         'file' => call.arguments == 'content://films/1' ? '/films/one.mp4' : null,
         _ => null,
       };

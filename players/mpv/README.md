@@ -3,13 +3,15 @@
 The player for Windows brings its own [mpv](https://mpv.io): version 0.42.0, built from source, with a filter that makes new frames with rife.cpp. No Python and no VapourSynth.
 
 Everything here is under the **LGPL 2.1 or later** (`LICENSE`), as mpv itself, and not under the Apache License of the rest of rife.cpp. Nothing in `src` uses it.
+The FFmpeg that `build_android.sh` makes is under the LGPL **3** or later: it opens https with Mbed TLS, for which its configure asks for `--enable-version3`. OpenSSL 3.5 would leave it at 2.1
+and is five times as large (3.2 MB of `libavformat.so` instead of 0.6). On Windows FFmpeg uses the system's TLS and stays at 2.1.
 
 | | |
 |---|---|
 | `patches/0001` | A precise seek decodes from the key frame before its target. mpv throws these frames away behind the filters; now it does so before them, so that nothing is computed for a frame that nobody sees |
 | `patches/0002` | the filter `rife`: `vf_rife.c` decides when to show and to compute what, `rife_frames_memory.c` is the way through main memory |
 | `patches/0003` | Android: `rife_frames_android.c` and a change to `hwdec_aimagereader.c`, buffers that decoder, network and video output share |
-| `sources.txt` | everything in our mpv for Windows, a part of which is in that for Android: version, license, address |
+| `sources.txt` | everything in our mpv for Windows and Android: version, license, address |
 | `build_android.sh` | the libmpv for RIFE Kit on Android with FFmpeg's libraries and programs, on Linux with the NDK, in about 5 minutes: `ANDROID_NDK=<r29> ./build_android.sh <work> <output>` |
 | `sources.sh` | what both have in common: fetching, patching, licenses, the archive of the sources |
 | `build_windows.sh`, `environment.yml` | build it on Linux, in about 20 minutes: `mamba env create -f environment.yml && mamba run -n mpv-windows ./build_windows.sh <work> <output>` |

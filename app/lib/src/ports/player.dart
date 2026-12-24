@@ -7,7 +7,7 @@ import '../model/smoothing.dart';
 
 /// Why a player ended or did not play: a stable code and what the program said.
 class PlayerException implements Exception {
-  /// `program_missing`, `no_window` (see [AppWindow.createPicture]), `ended` (the program stopped by itself), `unplayable`,
+  /// `program_missing`, `no_window` (see [AppWindow.createPicture]), `ended` (the program stopped by itself), `unplayable`, `untrusted` (the site of a link has a wrong certificate),
   /// `not_smooth` (the video plays, but nothing makes new frames), `no_model` (the same, for want of a network), or `not_ready` (they did not begin in time).
   final String code;
   final String message;
@@ -24,7 +24,7 @@ typedef Drawing = ({Offset at, int width, int height, Uint8List pixels});
 /// A program that plays videos in a part of our window: mpv, whose commands and properties are the way to everything that it can do.
 abstract interface class Player {
   /// Starts the program with its picture in [picture], a part of our window, and its texts in [language], a code like `en`. When it takes commands this returns a stream
-  /// with its status after every change. The stream reports `unplayable` and `not_smooth` as errors and goes on; it ends with
+  /// with its status after every change. The stream reports `unplayable`, `untrusted` and `not_smooth` as errors and goes on; it ends with
   /// the program, after the error `ended` if the program stopped by itself.
   Future<Stream<PlayerStatus>> start(int picture, String language);
 

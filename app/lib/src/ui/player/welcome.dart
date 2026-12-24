@@ -62,13 +62,12 @@ class _WelcomeState extends State<Welcome> {
                             icon: const Icon(Icons.folder_open),
                             label: Text(l10n.openFile),
                           ),
-                          if (widget.playback.links)
-                            OutlinedButton.icon(
-                              style: const ButtonStyle(padding: padding),
-                              onPressed: () => setState(() => _linking = true),
-                              icon: const Icon(Icons.link),
-                              label: Text(l10n.openLink),
-                            ),
+                          OutlinedButton.icon(
+                            style: const ButtonStyle(padding: padding),
+                            onPressed: () => setState(() => _linking = true),
+                            icon: const Icon(Icons.link),
+                            label: Text(l10n.openLink),
+                          ),
                           if (widget.playback.demo != null)
                             OutlinedButton.icon(
                               style: const ButtonStyle(padding: padding),

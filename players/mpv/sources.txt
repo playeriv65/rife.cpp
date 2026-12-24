@@ -1,4 +1,4 @@
-# What our mpv is made of: name, version, license, repository. build_windows.sh fetches exactly these, build_android.sh those that it names.
+# What our mpv is made of: name, version, license, repository. build_windows.sh fetches those before "Only for Android", build_android.sh those that it names.
 mpv            v0.42.0                                   LGPL-2.1-or-later   https://github.com/mpv-player/mpv
 ffmpeg         n9.1                                      LGPL-2.1-or-later   https://github.com/FFmpeg/FFmpeg
 libplacebo     v7.387.0                                  LGPL-2.1-or-later   https://code.videolan.org/videolan/libplacebo
@@ -15,3 +15,5 @@ uchardet       v0.0.8                                    LGPL-2.1-or-later   htt
 win-iconv      v0.0.11                                   public domain       https://github.com/win-iconv/win-iconv
 zimg           release-3.0.6                             WTFPL               https://github.com/sekrit-twc/zimg
 zlib           v1.3.2                                    Zlib                https://github.com/madler/zlib
+# Only for Android
+mbedtls        mbedtls-3.6.8                             Apache-2.0          https://github.com/Mbed-TLS/mbedtls
