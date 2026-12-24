@@ -80,6 +80,32 @@ OF_IMAGE float texel_or_zero(Map t, int2 c) {
 #endif
 }
 
+// Four texels around u, a corner of them, as GatherRed returns them
+OF_IMAGE float4 gathered(Map t, float2 u) {
+#ifdef WEB
+  return t.GatherRed(linear_clamp, u / float2(size_of(t)));
+#else
+  return t.GatherRed(u);
+#endif
+}
+
+// Numbers that lanes change together. In WGSL that is a type of its own, with functions for every access
+#ifdef WEB
+#define SHARED Atomic<uint>
+#define ADD(x, v) (x).add(v)
+#define MIN(x, v) (x).min(v)
+#define MAX(x, v) (x).max(v)
+#define READ(x) (x).load()
+#define WRITE(x, v) (x).store(v)
+#else
+#define SHARED uint
+#define ADD(x, v) InterlockedAdd(x, v)
+#define MIN(x, v) InterlockedMin(x, v)
+#define MAX(x, v) InterlockedMax(x, v)
+#define READ(x) (x)
+#define WRITE(x, v) (x) = v
+#endif
+
 // The memory of an image, for a kernel that writes it. Vulkan: a buffer over rows of texels, `pitch` values each. WebGPU has no memory for both, but writes images.
 // Slang knows no images of one and two fp16 there: they are called r32f and rg32f here, and the host of WebGPU puts r16float in where the device has it
 #ifdef WEB

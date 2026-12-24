@@ -1,8 +1,8 @@
 // RIFE frame interpolation on WebGPU. One object is the network on one device for one size of video.
 import { kernels } from './kernels.js';
-import { Plan, type Binding, type Change, type Layout, type Level, type Settings, type Step, type Video } from './plan.js';
+import { Plan, type Area, type Binding, type Change, type Layout, type Level, type Settings, type Step, type Video } from './plan.js';
 
-export type { Change, Level, Plane, Video } from './plan.js';
+export type { Area, Change, Level, Plane, Video } from './plan.js';
 
 // How a frame gets into the planes of the network, textures of the format r8unorm, or r16float with the codes of more bits: commands for `encoder`, or writes to the queue
 export type Source = (encoder: GPUCommandEncoder, planes: GPUTexture[]) => void;
@@ -83,6 +83,7 @@ export class Rife {
   private last?: Promise<unknown>; // calm: the kernel that was asked for before
   private readonly sampler: GPUSampler;
   private readonly nothing: GPUTexture;
+  private others?: typeof kernels; // of the methods beside the network
   private readonly half: boolean;
   private readonly wide: boolean; // r32float for r16float
   private fullRange = false;
@@ -138,6 +139,17 @@ export class Rife {
   async prepare(level: number): Promise<void> {
     this.plan.prepare(level);
     await Promise.all([...this.compiled.values()].map((k) => k.compiled));
+  }
+
+  // An area of every new frame is made by another method from now on, from the same two frames; without a method all of it is the network's. Takes a while the first time
+  async beside(method?: 'dis' | 'memc', area: Area = { x: 0, y: 0, width: this.planes[0].width, height: this.planes[0].height }): Promise<void> {
+    const number = method ? { dis: 1, memc: 2 }[method] : 0;
+    if (method) {
+      this.others ??= (await import('./opponents.js')).kernels;
+      this.plan.prepareBeside(number, area);
+      await Promise.all([...this.compiled.values()].map((k) => k.compiled));
+    }
+    this.plan.beside(number, area);
   }
 
   get planes() {
@@ -318,7 +330,8 @@ export class Rife {
   }
 
   private source(name: string) {
-    return kernels[this.half ? name : `${name}_fp32_only`];
+    const known = this.half ? name : `${name}_fp32_only`;
+    return kernels[known] ?? this.others?.[known];
   }
 
   private compile(key: string, { wgsl, bindings }: (typeof kernels)[string], constants: Record<string, number>, binds: number): Kernel {

@@ -14,7 +14,11 @@ namespace kernel_arguments {
 class Opponents {
  public:
   Opponents(Vulkan& vk, const Frames& frames);
-  // The frame in `slot` is new
+  // An area of the output at time t between the frames ids[] in slots[]: what is still missing for it. The motion is found once per pair
+  Program beside(rife_method method, const int slots[2], const uint64_t ids[2], float t, bool full_range, int chroma_location, const rife_area& area);
+  void forget();  // other frames have the same ids now
+
+  // Its steps. The frame in `slot` is new
   Program prepare(int slot) {
     return part("prepare " + std::to_string(slot), [&](Program& p) { smaller(p, slot); });
   }
@@ -57,6 +61,13 @@ class Opponents {
   void between(Program& p, int i, int j, bool full_range, const rife_area& area);
   void write(Program& p, rife_method method, int i, int j, int chroma_location, const rife_area& area);
 
+  static constexpr uint64_t kNone = ~uint64_t{0};
+  struct Motion {  // the last one that was found
+    rife_method method = {};
+    uint64_t a = kNone, b = kNone;
+    rife_area area = {};
+  } known_;
+  uint64_t ready_[Frames::kSlots] = {kNone, kNone, kNone};  // the frames that are prepared
   Vulkan& vk_;
   const Frames& frames_;
   std::map<std::string, Program> parts_;

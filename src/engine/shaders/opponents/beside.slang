@@ -6,7 +6,7 @@
 #define CONSTANT_FILTER
 #include "common.slang"
 #include "arguments.h"
-ARGS(BesideArgs, 15);
+ARGS(BesideArgs, 9);
 [[vk::constant_id(4)]] const int PIXELS = 4;  // of a word
 [[vk::constant_id(5)]] const int PLANES = 1;
 BIND(0) RWStructuredBuffer<uint> o;
@@ -18,7 +18,7 @@ BIND(5) Map b1;
 BIND(6) Map b2;
 #include "../sampling.slang"
 
-float3 planes(Map p0, Map p1, Map p2, float2 u) {
+OF_IMAGE float3 planes(Map p0, Map p1, Map p2, float2 u) {
   float3 v = sampled(p0, u);
   if (PLANES > 1 && FILTER != BSPLINE) v.y = sampled(p1, u).x;
   if (PLANES > 2 && FILTER != BSPLINE) v.z = sampled(p2, u).x;
@@ -71,10 +71,10 @@ BIND(7) Map there;  // the flow of the first frame to the second one
 BIND(8) Map back;
 
 bool inside(float2 p) { return all(p >= 0.5) && all(p <= a.size - 0.5); }
-float2 flow_of(Map m, float2 at) { return bilinear(m, clamp(at * a.range.y, a.known.xy, a.known.zw)).xy * a.range.x; }
+OF_IMAGE float2 flow_of(Map m, float2 at) { return bilinear(m, clamp(at * a.range.y, a.known.xy, a.known.zw)).xy * a.range.x; }
 
 // Where the pixel comes from in a frame that is s of the way before it, and how much to trust it
-float3 source(Map flow, Map reverse, float2 at, float s) {
+OF_IMAGE float3 source(Map flow, Map reverse, float2 at, float s) {
   float2 p = at - s * flow_of(flow, at);
   UNROLL for (int i = 0; i < 4; ++i) p = at - s * flow_of(flow, p);
   const float2 v = flow_of(flow, p), to = p + v;
@@ -98,7 +98,12 @@ void main(uint3 id : SV_DispatchThreadID) {
   if (c.x >= a.area.y || c.y >= a.area.w) return;
   uint3 word = 0;
   uint written = 0;
-  UNROLL for (int i = 0; i < 4; ++i) {
+#ifdef WEB
+  [loop]  // Slang runs out of memory when it unrolls this one too
+#else
+  UNROLL
+#endif
+  for (int i = 0; i < 4; ++i) {
     if (i < PIXELS && c.x + i >= a.area.x && c.x + i < a.area.y) {
       const float2 u = float2(c + int2(i, 0)) + 0.5;
       const int bits = 32 / PIXELS * i;

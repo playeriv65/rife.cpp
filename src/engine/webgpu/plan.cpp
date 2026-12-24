@@ -17,6 +17,7 @@
 #include "../../core/new_rate.h"
 #include "../../core/quality.h"
 #include "../vulkan/network.h"
+#include "../vulkan/opponents.h"
 
 #define HOST(name) __attribute__((import_module("host"), import_name(#name))) extern "C" void host_##name
 #define EXPORT(name) extern "C" __attribute__((export_name(#name)))
@@ -109,6 +110,7 @@ const std::map<std::string, Spirv>& embedded_kernels() {
   static const std::map<std::string, Spirv> none;
   return none;
 }
+const std::map<std::string, Spirv>& opponent_kernels() { return embedded_kernels(); }
 
 namespace {
 
@@ -143,6 +145,18 @@ class Player {
     std::fill(std::begin(held_), std::end(held_), kNone);
     for (const auto& n : networks_) std::fill(std::begin(n->encoded), std::end(n->encoded), kNone);
     run_ = {}, intervals_.clear(), cells_.clear();
+    if (opponents_) opponents_->forget();
+  }
+
+  // An area of the output is made by another method from now on, if it is one. After `prepare_beside`, which comes first, the host knows every kernel for that
+  void beside(rife_method method, const rife_area& area) { beside_ = {method, area}; }
+  void prepare_beside(rife_method method, const rife_area& area) {
+    if (!opponents_) opponents_ = std::make_unique<Opponents>(vk, frames);
+    const int slots[] = {0, 1}, next[] = {1, 0};
+    const uint64_t ids[] = {0, 1}, then[] = {1, 2};
+    opponents_->beside(method, slots, ids, 0.5f, true, chroma_location_, area);
+    opponents_->beside(method, next, then, 0.5f, true, chroma_location_, area);  // MEMC goes on from the motion before
+    opponents_->forget();
   }
 
   // Every kernel that a level may need is known to the host after this
@@ -207,6 +221,7 @@ class Player {
     if (!(wanted == run_)) add(network.flow_at(slots[0], slots[1], ran_at, speed.block));
     run_ = wanted;
     add(network.output(slots[0], slots[1], t, ran_at, speed.block, chroma_location_));
+    if (beside_.method) add(opponents_->beside(beside_.method, slots, pair, t, full_range, chroma_location_, beside_.area));
     return finished();
   }
 
@@ -312,6 +327,11 @@ class Player {
   }
 
   std::vector<std::unique_ptr<Sized>> networks_;
+  std::unique_ptr<Opponents> opponents_;  // made when a picture first has two halves
+  struct {
+    rife_method method = {};
+    rife_area area = {};
+  } beside_;
   const bool realtime_;
   const int off_, chroma_location_;
   uint64_t held_[Frames::kSlots], used_[Frames::kSlots] = {}, came_[Frames::kSlots] = {}, calls_ = 0;
@@ -398,6 +418,12 @@ int steps_of(const HostStep** steps, F f) {
 }
 EXPORT(rife_web_interpolate) int rife_web_interpolate(uint32_t a, uint32_t b, float t, int level, int full_range, const HostStep** steps) {
   return steps_of(steps, [&]() -> auto& { return player->interpolate(a, b, t, level, full_range); });
+}
+EXPORT(rife_web_beside) void rife_web_beside(int method, int x, int y, int width, int height) {
+  player->beside(static_cast<rife_method>(method), {x, y, width, height});
+}
+EXPORT(rife_web_prepare_beside) int rife_web_prepare_beside(int method, int x, int y, int width, int height) {
+  return failed([&] { player->prepare_beside(static_cast<rife_method>(method), {x, y, width, height}); });
 }
 EXPORT(rife_web_shared) int rife_web_shared(float t) { return player->shared(t); }
 EXPORT(rife_web_moved) int rife_web_moved(uint32_t a, uint32_t b, double pixels) { return player->moved(a, b, pixels); }

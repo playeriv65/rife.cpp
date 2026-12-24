@@ -81,7 +81,8 @@ extension type FramePlayer._(JSObject _) implements JSObject {
   external int get levels;
   external set on(bool on);
   external set best(num level);
-  external set halves(bool on);
+  external String? get halves;
+  external JSPromise<JSAny?> compare([String? right]);
   external set onerror(JSFunction callback);
   external void stop();
 }

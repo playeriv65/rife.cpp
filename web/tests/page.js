@@ -80,7 +80,7 @@ async function read(rife, call) {
   return made;
 }
 
-// case.json: { options: Options, frames: number, calls: [{ a, b, t, level }] }, frames in I.bin; the results go to out/N
+// case.json: { options: Options, frames: number, calls: [{ a, b, t, level, beside }] }, frames in I.bin; the results go to out/N
 export async function frames(folder) {
   const { options, frames: count, calls } = await (await fetch(`${folder}/case.json`)).json();
   const rife = await open(folder, options);
@@ -89,7 +89,8 @@ export async function frames(folder) {
   console.log(`compiled in ${Math.round(performance.now() - start)} ms; levels ${JSON.stringify(rife.levels)}`);
   const sources = [];
   for (let i = 0; i < count; ++i) sources.push({ id: i, source: planes(rife, new Uint8Array(await bytes(`${folder}/${i}.bin`))) });
-  for (const [i, { a, b, t, level }] of calls.entries()) {
+  for (const [i, { a, b, t, level, beside }] of calls.entries()) {
+    if (beside) await rife.beside(beside.method, beside.area);
     const made = await read(rife, (record) => rife.interpolate(sources[a], sources[b], t, level, record));
     await fetch(`${folder}/out/${i}`, { method: 'PUT', body: made });
   }

@@ -1,6 +1,7 @@
 """The network in a browser (web/) against PyTorch. RIFE_CHROME names a Chrome or Chromium; its WebGPU runs on the processor, which has no 16-bit arithmetic, or on the
 GPU that the flags in RIFE_CHROME_FLAGS open. web/dist has to be built (web/README.md)."""
 
+import ctypes
 import json
 import os
 import subprocess
@@ -8,9 +9,11 @@ import subprocess
 import numpy as np
 import pytest
 import torch
-from conftest import ROOT
+from conftest import ROOT, built
 from reference import ALL_PARTS, Reference
+from rife.library import Frame, Library, Output, Video, frame
 from test_engine import LUMA_ONLY, pictures, psnr, untrained
+from test_opponents import Area, H, W, beside, scene
 
 WEB = ROOT / 'web'
 pytestmark = [
@@ -84,3 +87,29 @@ def test_every_level_computes_the_network(tmp_path, structure, h, w, lines, off)
         made = np.split(np.fromfile(tmp_path / f'out/{i}', np.uint8), np.cumsum([p.size for p in frames[0]])[:-1])
         made = [m.reshape(p.shape) for m, p in zip(made, frames[0], strict=True)]
         assert psnr(made, expected, 255) > 52, call
+
+
+@pytest.mark.skipif('RIFE_GPU' not in os.environ, reason='needs RIFE_GPU, for the program too')
+@pytest.mark.parametrize('method', ['dis', 'memc'])
+def test_another_method_makes_a_half_as_in_the_program(tmp_path, method):
+    """After one frame more MEMC begins with the motion before"""
+    library = Library(built('rife-kit'))
+    library.lib.rife_interpolate_beside.argtypes = [ctypes.c_void_p, *[ctypes.POINTER(Frame)] * 2, ctypes.c_float, ctypes.c_int, ctypes.c_int, Area, ctypes.POINTER(Output)]  # fmt: skip
+    model = untrained(tmp_path / 'model.gguf')
+    films, half = [scene(at) for at in (0, 2, 4)], (W // 2, 0, W // 2, H)
+    for i, planes in enumerate(films):
+        (tmp_path / f'{i}.bin').write_bytes(b''.join(p.tobytes() for p in planes))
+    named = {'method': method, 'area': dict(zip(('x', 'y', 'width', 'height'), half, strict=True))}
+    calls = [{'a': i, 'b': i + 1, 't': t, 'level': 0} for i, t in ((0, 0.5), (0, 0.25), (1, 0.5))]
+    calls[0]['beside'] = named
+    options = {'video': {'width': W, 'height': H, 'rgb': False}, 'realtime': False, 'off': ALL_PARTS}
+    (tmp_path / 'case.json').write_text(json.dumps({'options': options, 'frames': 3, 'calls': calls}))
+    browser('frames', tmp_path)
+    with library.open(model, Video(W, H, 8, 1, 1), off=ALL_PARTS) as network:
+        for i, call in enumerate(calls):
+            a, b = (frame(films[call[k]], call[k] + 1) for k in ('a', 'b'))
+            expected = beside(network, method, a, b, call['t'], half)
+            made = np.split(np.fromfile(tmp_path / f'out/{i}', np.uint8), np.cumsum([p.size for p in films[0]])[:-1])
+            errors = [m.reshape(p.shape).astype(float) - p for m, p in zip(made, expected, strict=True)]
+            right = np.concatenate([e[:, e.shape[1] // 2 :].ravel() for e in errors])
+            assert 10 * np.log10(255**2 / max((right**2).mean(), 1e-9)) > 45, call

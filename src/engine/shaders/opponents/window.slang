@@ -4,13 +4,13 @@
 float grey(float sample) { return sample * a.range.x + a.range.y; }
 
 // The four texels whose upper left one is c: upper left, upper right, lower left, lower right
-half4 four(Map m, int2 c) {
+OF_IMAGE half4 four(Map m, int2 c) {
 #ifdef EXACT
   const int2 n = size_of(m) - 1;
   float4 v;
   UNROLL for (int i = 0; i < 4; ++i) v[i] = m.Load(int3(clamp(c + int2(i & 1, i >> 1), int2(0), n), 0)).x;
 #else
-  const float4 v = m.GatherRed(float2(c + 1)).wzxy;
+  const float4 v = gathered(m, float2(c + 1)).wzxy;
 #endif
   return half4(v * a.range.x + a.range.y);
 }

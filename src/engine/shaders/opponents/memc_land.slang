@@ -5,7 +5,7 @@
 ARGS(MemcArgs, 3);
 BIND(0) StructuredBuffer<uint> forward;
 BIND(1) StructuredBuffer<uint> backward;
-BIND(2) RWStructuredBuffer<uint> lists;
+BIND(2) RWStructuredBuffer<SHARED> lists;
 #include "vectors.slang"
 #include "blocks.slang"
 #include "lists.slang"
@@ -20,7 +20,11 @@ void land(int2 me, uint p, bool back) {
       uint entry = mine;
       [loop] for (int k = 0; k < LONGEST && entry != NONE; ++k) {  // the smaller one stays, the other one goes on
         uint old;
+#ifdef WEB
+        old = lists[list + k].min(entry);
+#else
         InterlockedMin(lists[list + k], entry, old);
+#endif
         entry = old == entry ? NONE : max(old, entry);
       }
     }
@@ -34,7 +38,7 @@ void main(uint3 id : SV_DispatchThreadID) {
   if (beyond(me)) return;
   const int at = number(me);
   if (a.round == 0) {
-    UNROLL for (int i = 0; i < LIST; ++i) lists[at * LIST + i] = NONE;
+    UNROLL for (int i = 0; i < LIST; ++i) WRITE(lists[at * LIST + i], NONE);
     return;
   }
   land(me, forward[at], false);

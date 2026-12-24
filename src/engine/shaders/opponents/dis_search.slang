@@ -64,7 +64,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
     const float x = 2.0 * (shade[c + 1] - shade[c - 1]) + shade[c + 1 - G] - shade[c - 1 - G] + shade[c + 1 + G] - shade[c - 1 + G];
     const float y = 2.0 * (shade[c + G] - shade[c - G]) + shade[c + G - 1] - shade[c - G - 1] + shade[c + G + 1] - shade[c - G + 1];
     const half4 h = half4(half(shade[c]), half(x), half(y), 0);
-    pixels[i] = uint2(bit_cast<uint>(h.xy), bit_cast<uint>(h.zw));
+    pixels[i] = uint2(bits(h.xy), bits(h.zw));
   }
   GroupMemoryBarrierWithGroupSync();
   const int2 n = int2(int(index) % N, int(index) / N), me = int2(group.xy) * N + n + a.begin;

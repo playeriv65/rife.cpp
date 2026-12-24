@@ -37,6 +37,11 @@ NVIDIA's driver the flags `--enable-features=Vulkan --use-angle=vulkan --disable
 also pages with these players.
 `tests/kit.mjs FOLDER VIDEO` uses RIFE Kit as a web page (the folder that `app/tool/build_web.sh` wrote) with mouse and files.
 
+## Other methods beside the network
+
+`Player.compare('film' | 'dis' | 'memc')` fills the right half of the picture with the film as it is, or with what DIS or MEMC make of the same two frames. Both are `src/engine/vulkan/opponents.cpp` and `src/engine/shaders/opponents`,
+as in the program: `plan.wasm` has the one, `opponents.js` the other in WGSL, loaded when a method is first chosen. WGSL has atomic access only to memory that is declared for it, hence `SHARED`, `ADD`, `MIN` and `READ` in `common.slang`.
+
 ## Files
 
 `tools.ts` does what `rife video.interpolate`, `video.slow_motion`, `video.probe` and `video.frames` do (docs/cli.md). [Mediabunny](https://github.com/Vanilagy/mediabunny) (MPL-2.0) reads and writes the containers; it is the only library here, stays
@@ -45,6 +50,7 @@ a file of its own as its makers publish it, and is loaded when the first file is
 - **Which frame is shown when** is one piece of code for both, `src/core/new_rate.h`, and so are cuts and repeated frames (`src/core/compare.h`): `plan.wasm` has them.
 - **Exact codes.** The planes of a decoded frame go to the GPU as the decoder has them, and the planes of the network's output to the encoder; no canvas is in between, so there is no way through RGB. Samples of more than 8 bits are in
   images of `r16float`, which hold codes of up to 11 bits exactly: WebGPU does not filter `r16unorm`. 10 bits stay 10 bits if the browser has an encoder for them (Chrome: VP9 and AV1), and HDR keeps its marks.
+- **Less exact than the program** where motion is fast: WGSL cannot ask for rounding to the nearest fp16, so NVIDIA's driver cuts off (docs/vulkan.md, "Right numbers"), and it has no matrix step.
 - **Streams.** The input is read in pieces, a few frames are on their way at a time, and the output is written into the page's own files (OPFS) by a worker.
 - **Kept:** sound (copied), rotation, the shape of the pixels, colour as the file names it, languages and tags. **Lost:** subtitles and chapters, which Mediabunny does not read. Where a file does not say what its colours
   mean, Chrome takes BT.709, and the result says so. Colour of 4:2:2 and 4:4:4 is reduced to 4:2:0. Browsers do not tell where the samples of colour lie: at the left is assumed, as H.264 and HEVC mean it if nothing is said.

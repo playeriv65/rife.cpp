@@ -13,7 +13,7 @@ BIND(2) RWStructuredBuffer<uint> field;
 static const int LANES = 128, W = 12, R = 16, S = 2 * R + 1, T = W + 2 * R;
 groupshared float here[W * W];
 groupshared float there[T * T];
-groupshared uint least;  // cost and number of the vector
+groupshared SHARED least;  // cost and number of the vector
 
 [shader("compute")]
 [numthreads(LANES, 1, 1)]
@@ -21,7 +21,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   const int2 block = int2(group.xy) + a.begin, corner = block * 8 + 4 - W / 2;
   [loop] for (int i = int(index); i < W * W; i += LANES) here[i] = bilinear(I0, float2(2 * (corner + int2(i % W, i / W)) + 1)).x * a.range.x;
   [loop] for (int i = int(index); i < T * T; i += LANES) there[i] = bilinear(I1, float2(2 * (corner - R + int2(i % T, i / T)) + 1)).x * a.range.x;
-  if (index == 0) least = 0xffffffffu;
+  if (index == 0) WRITE(least, 0xffffffffu);
   GroupMemoryBarrierWithGroupSync();
   uint mine = 0xffffffffu;
   [loop] for (int i = int(index); i < S * S; i += LANES) {
@@ -32,9 +32,9 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
     const float cost = sum / float(W * W) + 0.02 * float(abs(v.x) + abs(v.y));  // short ones first
     mine = min(mine, uint(cost * 4096.0) << 11 | uint(i));
   }
-  InterlockedMin(least, mine);
+  MIN(least, mine);
   GroupMemoryBarrierWithGroupSync();
   if (index > 0) return;
-  const int i = int(least & 2047);
+  const int i = int(READ(least) & 2047);
   field[number(block)] = packed(float2(int2(i % S, i / S) - R) * 8.0);
 }

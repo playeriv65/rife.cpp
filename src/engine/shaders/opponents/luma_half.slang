@@ -3,10 +3,10 @@
 #include "arguments.h"
 ARGS(HalfArgs, 2);
 BIND(0) Map from;
-BIND(1) RWStructuredBuffer<half> to;
+PICTURE(1, half, float, "r32f", to);
 
 [shader("compute")]
 [numthreads(16, 4, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
-  if (int(id.x) < a.w && int(id.y) < a.h) to[int(id.y) * a.pitch + int(id.x)] = half(bilinear(from, float2(2 * id.xy + 1)).x);
+  if (int(id.x) < a.w && int(id.y) < a.h) PUT(to, int2(id.xy), a.pitch, half(bilinear(from, float2(2 * id.xy + 1)).x));
 }

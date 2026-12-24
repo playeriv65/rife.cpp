@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <tuple>
 
 const std::map<std::string, Spirv>& opponent_kernels();  // of src/engine/shaders/opponents
 
@@ -65,6 +66,26 @@ Opponents::Opponents(Vulkan& vk, const Frames& frames) : vk_(vk), frames_(frames
     for (Buf* b : {&found_[d], &covered_[d], &field_[d], &chosen_[d]}) *b = vk.buffer(grid_.blocks() * 4);
   }
   model_ = vk.buffer(32), lists_ = vk.buffer(grid_.blocks() * kList * 4), shown_ = vk.buffer(grid_.blocks() * 4), weights_ = vk.buffer(grid_.blocks() * 8);
+}
+
+void Opponents::forget() { known_ = {}, std::fill(std::begin(ready_), std::end(ready_), kNone); }
+
+Program Opponents::beside(rife_method method, const int slots[2], const uint64_t ids[2], float t, bool full_range, int chroma_location, const rife_area& area) {
+  Program all;
+  const auto add = [&](const Program& p) { all.insert(all.end(), p.begin(), p.end()); };
+  for (const int k : {0, 1}) {
+    if (ready_[slots[k]] == ids[k]) continue;
+    add(prepare(slots[k]));
+    ready_[slots[k]] = ids[k];
+  }
+  const bool same = known_.method == method &&
+                    std::tie(area.x, area.y, area.width, area.height) == std::tie(known_.area.x, known_.area.y, known_.area.width, known_.area.height);
+  if (!same || known_.a != ids[0] || known_.b != ids[1]) {
+    add(motion(method, slots[0], slots[1], full_range, same && known_.b == ids[0], area));
+    known_ = {method, ids[0], ids[1], area};
+  }
+  add(output(method, slots[0], slots[1], t, full_range, chroma_location, area));
+  return all;
 }
 
 Program Opponents::part(const std::string& key, const std::function<void(Program&)>& make) {

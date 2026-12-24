@@ -30,7 +30,7 @@ async function kernel(name, file, defines) {
   const { stdout } = await run(
     tool('RIFE_SLANGC'),
     [
-      existsSync(join(shaders, `${file}.slang`)) ? join(shaders, `${file}.slang`) : join(shaders, 'measure', `${file}.slang`),
+      ['', 'measure', 'opponents'].map((folder) => join(shaders, folder, `${file}.slang`)).find(existsSync),
       '-target',
       'wgsl',
       '-entry',
@@ -86,7 +86,9 @@ async function kernels(list, wanted, to) {
 
 function plan() {
   const engine = join(root, 'src/engine');
-  const sources = ['webgpu/plan.cpp', 'vulkan/network.cpp', 'vulkan/weights.cpp', '../core/model.cpp', '../core/compare.cpp'].map((f) => join(engine, f));
+  const sources = ['webgpu/plan.cpp', 'vulkan/network.cpp', 'vulkan/weights.cpp', 'vulkan/opponents.cpp', '../core/model.cpp', '../core/compare.cpp'].map((f) =>
+    join(engine, f),
+  );
   execFileSync(
     tool('RIFE_EMCC'),
     [
@@ -96,6 +98,7 @@ function plan() {
       '-flto',
       '-fwasm-exceptions',
       '-DVK_USE_64_BIT_PTR_DEFINES=1',
+      '-DRIFE_OPPONENTS',
       '-Wno-int-to-pointer-cast',
       `-I${join(root, 'include')}`,
       `-I${tool('RIFE_VULKAN_HEADERS')}`,
@@ -117,5 +120,10 @@ mkdirSync(dist);
 // A library of others, as they publish it: license and source in NOTICE
 copyFileSync(join(web, 'node_modules/mediabunny/dist/bundles/mediabunny.min.mjs'), join(dist, 'mediabunny.js'));
 copyFileSync(join(web, 'node_modules/mediabunny/LICENSE'), join(dist, 'mediabunny-LICENSE.txt'));
-await Promise.all([kernels('kernels.txt', WANTED, 'kernels.js'), kernels('measure/kernels.txt', RATES, 'rates.js'), Promise.resolve().then(plan)]);
+await Promise.all([
+  kernels('kernels.txt', WANTED, 'kernels.js'),
+  kernels('measure/kernels.txt', RATES, 'rates.js'),
+  kernels('opponents/kernels.txt', /./, 'opponents.js'),
+  Promise.resolve().then(plan),
+]);
 execFileSync(process.execPath, [join(web, 'node_modules/typescript/bin/tsc'), '-p', web], { stdio: 'inherit' });

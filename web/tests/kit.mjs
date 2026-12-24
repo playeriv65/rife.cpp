@@ -271,6 +271,11 @@ try {
         await app.key('c', 'KeyC');
         await app.until(`document.querySelector('div[style*="display: block"] > div[style*="width: 2px"]')`, 'the line between the halves');
         await app.shot(`${name}_5_halves`);
+        for (const method of ['DIS', 'MEMC']) {
+          await app.key('c', 'KeyC');
+          await app.until(`[...document.querySelectorAll('div[style*="display: block"] > div')].some((e) => e.textContent.startsWith('${method}'))`, method);
+          await app.shot(`${name}_5_${method}`);
+        }
         await app.key('c', 'KeyC');
       }
       await app.wake();

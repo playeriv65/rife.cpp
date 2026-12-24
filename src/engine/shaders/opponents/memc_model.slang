@@ -9,7 +9,7 @@ BIND(1) RWStructuredBuffer<float4> model;
 #include "blocks.slang"
 
 static const int LANES = 128, BINS = 1056;
-groupshared uint count[2][BINS];
+groupshared SHARED count[2][BINS];
 groupshared float2 sums[LANES][5];
 groupshared float4 fit;
 
@@ -17,12 +17,12 @@ groupshared float4 fit;
 [numthreads(LANES, 1, 1)]
 void main(uint index : SV_GroupIndex) {
   const int across = (a.end.x - a.begin.x + 1) / 2, blocks = across * ((a.end.y - a.begin.y + 1) / 2);
-  [loop] for (int i = int(index); i < BINS; i += LANES) count[0][i] = count[1][i] = 0;
+  [loop] for (int i = int(index); i < BINS; i += LANES) { WRITE(count[0][i], 0); WRITE(count[1][i], 0); }
   GroupMemoryBarrierWithGroupSync();
   [loop] for (int i = int(index); i < blocks; i += LANES) {
     const int2 v = int2(vector(field[number(a.begin + 2 * int2(i % across, i / across))]) * 4.0) + BINS / 2;
-    InterlockedAdd(count[0][v.x], 1);
-    InterlockedAdd(count[1][v.y], 1);
+    ADD(count[0][v.x], 1);
+    ADD(count[1][v.y], 1);
   }
   GroupMemoryBarrierWithGroupSync();
   if (index == 0) {
@@ -30,7 +30,7 @@ void main(uint index : SV_GroupIndex) {
     [loop] for (int d = 0; d < 2; ++d) {
       uint below = 0;
       [loop] for (int i = 0; i < BINS; ++i) {
-        below += count[d][i];
+        below += READ(count[d][i]);
         if (below > uint(blocks / 2)) {
           fit[d] = float(i - BINS / 2) * 0.25;
           break;

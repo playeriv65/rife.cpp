@@ -6,7 +6,7 @@ ARGS(DisArgs, 4);
 BIND(0) Map I0;
 BIND(1) Map I1;
 BIND(2) StructuredBuffer<float2> patches;
-BIND(3) RWStructuredBuffer<uint> flow;  // the memory of the image: pairs of fp16
+PICTURE(3, half2, float2, "rg32f", flow);
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -25,5 +25,5 @@ void main(uint3 id : SV_DispatchThreadID) {
       sum += float3(u, 1.0) / max(1.0, abs(d));
     }
   }
-  flow[c.y * a.pitch + c.x] = bit_cast<uint>(half2(sum.xy / sum.z));
+  PUT(flow, c, a.pitch, half2(sum.xy / sum.z));
 }

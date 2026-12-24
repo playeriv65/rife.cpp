@@ -11,14 +11,14 @@ ARGS(DisArgs, 4);
 BIND(0) Map I0;
 BIND(1) Map I1;
 BIND(2) Map dense;
-BIND(3) RWStructuredBuffer<uint> flow;
+PICTURE(3, half2, float2, "rg32f", flow);
 
 static const int LANES = 256, BORDER = 4, CORE = 40, T = CORE + 2 * BORDER, OWN = T * T / LANES;  // pixels per lane
 static const float ALPHA = 20, DELTA = 5, GAMMA = 10, OMEGA = 1.6, ZETA = 0.1 * 0.1, EPSILON = 0.01 * 0.01;
 groupshared uint start[T * T];     // the flow as it comes, a pair of fp16
 groupshared uint change[T * T];    // what is added to it, likewise. Before: the mean of both frames, and their difference
 groupshared float weight[T * T];   // of the smoothness towards the pixels on the right and below
-float2 pair(uint v) { return float2(bit_cast<half2>(v)); }
+float2 pair(uint v) { return float2(halves(v)); }
 
 [shader("compute")]
 [numthreads(LANES, 1, 1)]
@@ -29,8 +29,8 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
     const int2 p = clamp(corner + int2(i % T, i / T), int2(0), size - 1);
     const float2 u = dense.Load(int3(p, 0)).xy;
     const float x = I0.Load(int3(p, 0)).x * a.range.x, y = bilinear(I1, float2(p) + 0.5 + u).x * a.range.x;
-    start[i] = bit_cast<uint>(half2(u));
-    change[i] = bit_cast<uint>(half2(half(0.5 * (x + y)), half(y - x)));
+    start[i] = bits(half2(u));
+    change[i] = bits(half2(half(0.5 * (x + y)), half(y - x)));
   }
   GroupMemoryBarrierWithGroupSync();
   half3 first[OWN];    // slopes along x and y, difference of the frames
@@ -102,7 +102,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
           float2 d = pair(change[i]);
           d.x += OMEGA * ((sum.x - d.y * A[j].y) / A[j].x - d.x);
           d.y += OMEGA * ((sum.y - d.x * A[j].y) / A[j].z - d.y);
-          change[i] = bit_cast<uint>(half2(d));
+          change[i] = bits(half2(d));
         }
       }
       GroupMemoryBarrierWithGroupSync();
@@ -111,6 +111,6 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   UNROLL for (int j = 0; j < OWN; ++j) {
     const int i = int(index) + j * LANES;
     const int2 q = int2(i % T, i / T), p = corner + q;
-    if (all(q >= BORDER) && all(q < T - BORDER) && all(p < a.end)) flow[p.y * a.pitch + p.x] = bit_cast<uint>(half2(pair(start[i]) + pair(change[i])));
+    if (all(q >= BORDER) && all(q < T - BORDER) && all(p < a.end)) PUT(flow, p, a.pitch, half2(pair(start[i]) + pair(change[i])));
   }
 }

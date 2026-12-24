@@ -5,6 +5,8 @@ import { Screen } from './screen.js';
 import { Sound } from './sound.js';
 import { Delay, every, MediaClock, NEARLY, Phase, refreshRate, shownAt, worthwhile, type Seen } from './timing.js';
 
+export type RightHalf = 'film' | 'dis' | 'memc';
+
 export interface Status {
   shown: number; // new frames per second of the last seconds, and frames of the video as they are
   given: number; // both together are the pictures per second
@@ -87,7 +89,27 @@ export class Player {
   private wanted = true;
   settled = false;
   best = Infinity; // the highest level that may be used
-  halves = false; // the right half shows the last frame of the video, as a player without new frames has it
+  private right?: RightHalf;
+  // What the right half shows beside the new frames: the last frame of the video, as a player without new frames has it, or new frames by another method. `halves` says
+  // what it is now: the kernels of a method take a moment the first time
+  get halves(): RightHalf | undefined {
+    return this.right;
+  }
+  async compare(right?: RightHalf): Promise<void> {
+    if (right === this.asked) return;
+    this.asked = right;
+    const [{ width, height }] = this.rife.planes;
+    const x = width >> 1;
+    const method = right === 'film' ? undefined : right;
+    this.switching = this.switching.then(async () => {
+      if (this.asked !== right || !this.running) return;
+      await this.rife.beside(method, { x, y: 0, width: width - x, height });
+      this.right = right;
+    });
+    return this.switching;
+  }
+  private asked?: RightHalf;
+  private switching: Promise<void> = Promise.resolve();
   private pending = 0; // ms of the frames that were taken since the last new one
   private running = true;
   private readonly counts: { at: number; kind: 'new' | 'given' | 'late'; ms: number }[] = [];
@@ -283,7 +305,7 @@ export class Player {
     this.rife
       .interpolate(held(a.id), held(b.id), t, level, (encoder) => {
         this.screen.showOutput(encoder);
-        const planes = this.halves && this.rife.planesOf(a.id);
+        const planes = this.right === 'film' && this.rife.planesOf(a.id);
         if (planes) this.screen.showFrame(planes, encoder);
       })
       .then((ms) => {

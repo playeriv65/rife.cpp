@@ -46,6 +46,12 @@ export interface Layout {
   planes: Plane[];
   levels: Level[];
 }
+export interface Area {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 export type Change = 'follows' | 'cut' | 'same'; // from a frame to the next one: by motion, another scene, the same picture again
 export type Step = { slot: number; which: number } | { launch: number; args: Uint8Array; groups: [number, number, number] };
 
@@ -67,6 +73,8 @@ export interface Exports {
   rife_web_choose(ms: number, levels: number): void;
   rife_web_took(level: number, a: number, b: number, ms: number, now: number): void;
   rife_web_pick(most: number, best: number, now: number): number;
+  rife_web_beside(method: number, x: number, y: number, width: number, height: number): void;
+  rife_web_prepare_beside(method: number, x: number, y: number, width: number, height: number): number;
   rife_web_shared(t: number): number;
   rife_web_moved(a: number, b: number, pixels: number): number;
   rife_web_look(id: number, luma: number): void;
@@ -197,6 +205,14 @@ export class Plan {
   }
   pick(most: number, best: number, now: number): number {
     return this.wasm.rife_web_pick(most, best, now);
+  }
+
+  // method: rife_method of include/rife.h, 0: none
+  beside(method: number, { x, y, width, height }: Area): void {
+    this.wasm.rife_web_beside(method, x, y, width, height);
+  }
+  prepareBeside(method: number, { x, y, width, height }: Area): void {
+    if (this.wasm.rife_web_prepare_beside(method, x, y, width, height)) throw this.error();
   }
 
   // Whether the output that was planned last, of the time t, shares a run in a file; it is made again when `moved` finds the motion fast

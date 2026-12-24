@@ -14,7 +14,6 @@
 #include <numeric>
 #include <set>
 #include <thread>
-#include <tuple>
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -111,12 +110,6 @@ struct Engine::State {
 #ifdef RIFE_OPPONENTS
   void compute_beside(Recording& work, const int slots[2], const rife_frame& a, const rife_frame& b, float t, const Beside& beside);
   std::unique_ptr<Opponents> opponents;  // made when a picture first has two halves
-  struct Motion {                        // the last one that they have found
-    rife_method method = {};
-    uint64_t a = kNone, b = kNone;
-    rife_area area = {};
-  } motion;
-  uint64_t ready[Frames::kSlots] = {kNone, kNone, kNone};  // the frames that they have prepared
 #endif
 
   std::unique_ptr<Network> make_network(Size picture);
@@ -684,20 +677,8 @@ void Engine::State::hand_over(const Job& job, const rife_output& out) const {
 // Records: an area of the planes in frames.output by another method
 void Engine::State::compute_beside(Recording& work, const int slots[2], const rife_frame& a, const rife_frame& b, float t, const Beside& beside) {
   if (!opponents) opponents = std::make_unique<Opponents>(vk, frames);
-  for (const int slot : {slots[0], slots[1]}) {
-    if (ready[slot] == held[slot]) continue;
-    for (const Launch& l : opponents->prepare(slot)) work.add(l);
-    ready[slot] = held[slot];
-  }
-  const bool full_range = a.full_range != 0;
-  const rife_area &area = beside.area, &known = motion.area;
-  const bool same =
-      motion.method == beside.method && std::tie(area.x, area.y, area.width, area.height) == std::tie(known.x, known.y, known.width, known.height);
-  if (!same || motion.a != a.id || motion.b != b.id) {
-    for (const Launch& l : opponents->motion(beside.method, slots[0], slots[1], full_range, same && motion.b == a.id, area)) work.add(l);
-    motion = {beside.method, a.id, b.id, area};
-  }
-  for (const Launch& l : opponents->output(beside.method, slots[0], slots[1], t, full_range, a.chroma_location, beside.area)) work.add(l);
+  const uint64_t ids[] = {a.id, b.id};
+  for (const Launch& l : opponents->beside(beside.method, slots, ids, t, a.full_range != 0, a.chroma_location, beside.area)) work.add(l);
 }
 #endif
 
