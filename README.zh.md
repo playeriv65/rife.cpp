@@ -9,7 +9,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 ## 下载
 
-**[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)**，支持 Windows 和 Linux（x64），每个包都带模型。
+**[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)**，支持 Windows 和 Linux（x64），已带模型。
 
 | 文件 | |
 |---|---|
@@ -82,7 +82,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 | 设备 | 和 PyTorch 结果对比 | 测试的版本 |
 |---|---|---|
-| Linux 上的 NVIDIA：Quadro RTX 6000、Tesla V100、A40、L40S | 正确 | 本版本 |
+| Linux 上的 NVIDIA：Quadro RTX 6000、Tesla V100、A40、L40S、RTX PRO 6000（Blackwell） | 正确 | 本版本 |
 | Mesa 的 CPU 版 Vulkan，Linux 和 Windows | 正确 | 本版本 |
 | Linux 上的 NVIDIA H100 | 正确 | 2026-12-24 的版本 |
 | Windows 上的 Radeon 780M | 正确 | 2026-12-23 的版本，之后有一半的内核改过 |

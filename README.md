@@ -9,7 +9,7 @@ It comes as a command line program, a C library, a Python package, a filter for 
 
 ## Download
 
-**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows and Linux (x64). The model is in every package.
+**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows and Linux (x64). The model comes along.
 
 | file | |
 |---|---|
@@ -82,7 +82,7 @@ The new frames are not bit for bit those of the original PyTorch code:
 
 | device | pictures compared with PyTorch | version |
 |---|---|---|
-| NVIDIA under Linux: Quadro RTX 6000, Tesla V100, A40, L40S | right | this one |
+| NVIDIA under Linux: Quadro RTX 6000, Tesla V100, A40, L40S, RTX PRO 6000 (Blackwell) | right | this one |
 | Mesa's Vulkan for the processor, Linux and Windows | right | this one |
 | NVIDIA H100 under Linux | right | a build of 2026-12-24 |
 | Radeon 780M under Windows | right | a build of 2026-12-23. Half of the kernels have changed since |

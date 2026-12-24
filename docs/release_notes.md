@@ -17,7 +17,7 @@ Unpack, then in a terminal in that folder (Windows: `.\rife`):
 
 **ffmpeg** is not in the packages. Pictures work without it. Windows: `winget install Gyan.FFmpeg`, then a new terminal; Debian and Ubuntu: `sudo apt install ffmpeg`. Or put `ffmpeg` and `ffprobe` beside `rife`.
 
-**The model** is in every package: RIFE 4.25.lite, fine-tuned by us for 10 epochs. It is an experimental prototype. A model trained from scratch comes later; `rife model.list which=all` shows what there is.
+**The model** comes along: RIFE 4.25.lite, fine-tuned by us for 10 epochs. It is an experimental prototype. A model trained from scratch comes later; `rife model.list which=all` shows what there is.
 
 **Linux** needs glibc 2.28 (Debian 10, Ubuntu 20.04) or later and the Vulkan loader (`libvulkan1`, on Fedora `vulkan-loader`).
 
@@ -25,7 +25,7 @@ Unpack, then in a terminal in that folder (Windows: `.\rife`):
 
 | device | pictures compared with PyTorch | version |
 |---|---|---|
-| NVIDIA under Linux: Quadro RTX 6000, Tesla V100, A40, L40S | right | this one |
+| NVIDIA under Linux: Quadro RTX 6000, Tesla V100, A40, L40S, RTX PRO 6000 (Blackwell) | right | this one |
 | Mesa's Vulkan for the processor, Linux and Windows | right | this one |
 | NVIDIA H100 under Linux | right | a build of 2026-12-24 |
 | Radeon 780M under Windows | right | a build of 2026-12-23. Half of the kernels have changed since |
@@ -55,7 +55,7 @@ rife.cpp 的第一个版本：用 [RIFE](https://github.com/hzwer/Practical-RIFE
 
 **ffmpeg** 不在包里，处理图片用不到它。Windows 用 `winget install Gyan.FFmpeg` 安装，装完重开终端；Debian、Ubuntu 用 `sudo apt install ffmpeg`；也可以直接把 `ffmpeg` 和 `ffprobe` 放在 `rife` 旁边。
 
-**模型**每个包都带：RIFE 4.25.lite，由我们微调 10 轮，是实验性的原型。从头训练的模型以后发布，`rife model.list which=all` 可以看到现有的模型。
+**模型**已包含在内：RIFE 4.25.lite，由我们微调 10 轮，是实验性的原型。从头训练的模型以后发布，`rife model.list which=all` 可以看到现有的模型。
 
 **Linux** 需要 glibc 2.28（Debian 10、Ubuntu 20.04）或更新的版本，以及 Vulkan 加载器（`libvulkan1`，Fedora 上叫 `vulkan-loader`）。
 
@@ -63,7 +63,7 @@ rife.cpp 的第一个版本：用 [RIFE](https://github.com/hzwer/Practical-RIFE
 
 | 设备 | 和 PyTorch 结果对比 | 测试的版本 |
 |---|---|---|
-| Linux 上的 NVIDIA：Quadro RTX 6000、Tesla V100、A40、L40S | 正确 | 本版本 |
+| Linux 上的 NVIDIA：Quadro RTX 6000、Tesla V100、A40、L40S、RTX PRO 6000（Blackwell） | 正确 | 本版本 |
 | Mesa 的 CPU 版 Vulkan，Linux 和 Windows | 正确 | 本版本 |
 | Linux 上的 NVIDIA H100 | 正确 | 2026-12-24 的版本 |
 | Windows 上的 Radeon 780M | 正确 | 2026-12-23 的版本，之后有一半的内核改过 |
