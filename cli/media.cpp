@@ -187,6 +187,7 @@ size_t frame_bytes(const Video& v) {
 // showinfo writes the time of every frame to the errors, before the frame leaves ffmpeg
 std::vector<std::string> read_command(const std::string& input, const Video& v) {
   std::string scale = "scale=" + std::to_string(v.width) + ':' + std::to_string(v.height) + ":flags=bicubic";
+  if (v.range == "pc") scale += ":out_range=pc";  // before version 7 ffmpeg changes yuvj420p to the usual range unasked
   if (v.converted) scale += std::string(":out_range=tv:out_color_matrix=") + (v.matrix == "bt709" ? "bt709" : "bt2020");
   return {program("ffmpeg"),
           "-hide_banner",

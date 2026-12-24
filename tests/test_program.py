@@ -140,7 +140,7 @@ def test_every_rate_becomes_every_other(rife, tmp_path, source, target):
 
 
 def ffmpeg_with(folder, encoders):
-    """An ffmpeg that has only these encoders for pictures"""
+    """An ffmpeg that has only these encoders for pictures; '8 bit': none of them takes more"""
     folder.mkdir()
     probe = Path(FFMPEG).with_name('ffprobe')
     (folder / 'ffprobe').symlink_to(probe if probe.exists() else shutil.which('ffprobe'))
@@ -148,6 +148,7 @@ def ffmpeg_with(folder, encoders):
 [[ " $* " != *" -encoders "* ]] || {{ {FFMPEG} "$@" | grep -E '^ [^V]|^ V.* ({'|'.join(encoders)}) '; exit; }}
 for ((i = 1; i < $#; ++i)); do
   j=$((i + 1))
+  [[ "{'8 bit' in encoders} $*" != "True "*lavfi*10*le* ]] || exit 1
   [[ ${{!i}} != -c:v || " {' '.join(encoders)} " == *" ${{!j}} "* ]] || exit 1
 done
 exec {FFMPEG} "$@"
@@ -175,7 +176,9 @@ ANY = ['libx264', 'libx265', 'libsvtav1', 'prores_ks']
         ('libx264 yuv422p10le mp4', ['libopenh264', 'libsvtav1', 'prores_ks'], {}, 'mp4', 'av1', 'yuv420p10le', ['4:2:2']),
         ('libx264 yuv420p10le mp4', ['libopenh264', 'prores_ks'], {}, 'mov', 'prores', 'yuv422p10le', []),
         ('libx264 yuv420p10le mkv', ['libopenh264', 'prores_ks'], {}, 'mkv', 'prores', 'yuv422p10le', []),
-        ('libx264 yuv420p10le mp4', ['libopenh264'], {}, 'mp4', 'h264', 'yuv420p', ['10 bit']),
+        ('libx264 yuv420p10le mp4', ['libx264', '8 bit'], {}, 'mp4', 'h264', 'yuv420p', ['10 bit']),
+        # the range stays, and what is not said in a ProRes file is the usual one
+        ('libx264 yuvj420p mp4', ANY, {}, 'mp4', 'h264', 'yuvj420p', []),
         # 16 bits per channel, and transparency
         ('ffv1 gbrp16le mkv', ANY, {}, 'mkv', 'h264', 'yuv444p10le', ['16 bit']),
         ('png rgb48be mov', ANY, {}, 'mov', 'h264', 'yuv444p10le', ['16 bit']),
@@ -215,7 +218,7 @@ def test_nothing_is_lost_in_silence(
                   '-f', 'rawvideo', '-')  # fmt: skip
         return np.frombuffer(raw, '<u2').astype(float) / 257
 
-    assert abs(luma(clip) - luma(result['output'])).mean() < 1.5  # of 255; libopenh264 is coarse
+    assert abs(luma(clip) - luma(result['output'])).mean() < 1.5  # of 255
     bits = 10 if '10' in pixels else 8
     if bits == 10 and format not in ('yuv420p', 'yuvj420p', 'yuv444p'):  # the steps of the ramp are really there
         row = luma(result['output']).reshape(-1, int(size.split('x')[0]))[H // 2]
