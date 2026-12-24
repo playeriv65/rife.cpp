@@ -169,6 +169,53 @@ for the 780M's cache.
 
 With 4 instead of 8 ResConvs in block 4, 720 lines take 1.19 ms on the Quadro and 6.4 on the 780M (157 MB), all lines 2.07 and 11.8 (294 MB).
 
+## Data-centre cards (2026-12-23)
+
+V100, A40, A100, H100 and L40S, driver 580.196.11, `bench --levels`, 1200 frames per level. The build is from before small layers shared tiles among up to 8 waves and before the present
+`plain.slang` (both above), so A40 and V100 are faster today.
+
+**The pictures on the H100 and the L40S were wrong**: 13.6 to 31 dB to the fp32 network where 60 and more are right, with matrix steps and with `--plain`, at every size checked. V100, A40 and
+A100 were right (62 dB and more). The cause is not known and the present build has not run on either card, so their times are of kernels that compute wrong numbers, and NVIDIA's Hopper and
+Ada (RTX 40) count as not working.
+
+One new frame, ms, mean / P95 / P99 / largest (V100 has no matrix steps):
+
+| 1080p | 480 lines, block 3 | 720 lines, block 3 | 720 lines, block 4 |
+|---|---:|---:|---:|
+| V100 | 4.08 / 4.09 / 4.09 / 4.10 | 4.73 / 4.74 / 4.75 / 4.76 | 5.58 / 5.59 / 5.71 / 5.73 |
+| A40 | 0.77 / 0.77 / 0.77 / 0.78 | 0.88 / 0.89 / 0.89 / 0.89 | 1.26 / 1.26 / 1.26 / 1.27 |
+| A100 | 1.12 / 1.13 / 1.13 / 1.13 | 1.15 / 1.16 / 1.16 / 1.16 | 1.48 / 1.50 / 1.51 / 1.51 |
+| H100 (wrong) | 0.68 / 0.68 / 0.68 / 0.69 | 0.72 / 0.72 / 0.72 / 0.73 | 0.96 / 0.96 / 0.96 / 0.96 |
+| L40S (wrong) | 0.39 / 0.39 / 0.39 / 0.41 | 0.45 / 0.45 / 0.45 / 0.47 | 0.64 / 0.64 / 0.64 / 0.66 |
+
+| 4K | 480 lines, block 3 | 720 lines, block 3 | 720 lines, block 4 |
+|---|---:|---:|---:|
+| V100 | 4.58 / 4.59 / 4.59 / 4.60 | 5.24 / 5.26 / 5.27 / 5.27 | 6.11 / 6.12 / 6.24 / 6.26 |
+| A40 | 1.13 / 1.13 / 1.13 / 1.14 | 1.26 / 1.26 / 1.26 / 1.27 | 1.64 / 1.64 / 1.64 / 1.64 |
+| A100 | 1.46 / 1.47 / 1.47 / 1.49 | 1.49 / 1.50 / 1.50 / 1.50 | 1.83 / 1.85 / 1.86 / 1.86 |
+| H100 (wrong) | 0.86 / 0.87 / 0.87 / 0.87 | 0.91 / 0.91 / 0.91 / 0.91 | 1.14 / 1.14 / 1.15 / 1.15 |
+| L40S (wrong) | 0.65 / 0.65 / 0.66 / 0.66 | 0.73 / 0.73 / 0.73 / 0.75 | 0.95 / 0.96 / 0.96 / 0.97 |
+
+Share of the time that the memory and the arithmetic would need at the rates of `probe` (`bench --kernels`, `bench/budget.py`; memory / arithmetic, 1080p but for the last column). `--plain` was
+measured at 720 lines (V100: the column of its only kernels).
+
+| | 480 lines, block 3 | 720 lines, block 3 | 720 lines, block 4 | `--plain`, 720 lines, block 3 / 4: ms in kernels | memory / arithmetic | 4K, 720 lines, block 3 |
+|---|---:|---:|---:|---:|---:|---:|
+| V100 | 2 / 7% | 3 / 13% | 3 / 22% | 4.51 / 5.39 | 3 / 13%, 3 / 22% | 6 / 12% |
+| A40 | 16 / 4% | 17 / 8% | 17 / 12% | 2.36 / 2.95 | 7 / 3%, 8 / 5% | 33 / 6% |
+| A100 | 5 / 2% | 6 / 5% | 6 / 8% | 4.38 / 5.05 | 2 / 1%, 2 / 3% | 12 / 4% |
+| H100 | 5 / 3% | 6 / 6% | 6 / 9% | 3.32 / 3.85 | 1 / 1%, 2 / 2% | 12 / 5% |
+| L40S | - / 4% | - / 8% | - / 12% | 1.68 / 1.95 | - / 2%, - / 4% | 8 / 6% |
+
+(`budget.py` had 6 MB of cache for A100 and H100; the 96 MB of the L40S hold everything at 1080p, so its count of memory there is zero.)
+
+- **The A100 is slow for its size**: behind the A40, and 480 lines take almost as long as 720 (1.12 and 1.15 ms). The ResConvs of blocks 0 to 3 take 248, 203, 144 and 174 us at 480 lines and
+  227, 203, 147 and 173 at 720, about two thirds of the kernels, with a bound of 7 us for those of block 0. So the time of these layers does not depend on their work: they wait. Most likely it is
+  the few waves per layer (above, "How small layers fill a large GPU"); the change for that came after this build and has not run on an A100. The H100 shows the same: 148 us for block 0 at
+  both sizes.
+- **The forecast for the L40S held.** From the A40's kernels, made before the L40S ran, the sum of the kernels was to be 0.33-0.66 (480 lines, block 3), 0.37-0.70 (720, block 3),
+  0.53-0.88 (720, block 4) and 0.98-1.34 ms (all lines, block 4); it is 0.43, 0.49, 0.69 and 1.02. Times only, given the pictures.
+
 ## Without a matrix unit
 
 Older NVIDIA and AMD GPUs, Intel, later browsers and Metal: `plain.slang`. Tesla V100 (Volta, 2017, driver 580.196.11), 1080p, `bench --levels` with the half-size features of above, 1200 frames per level, ms:
