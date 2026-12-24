@@ -151,6 +151,8 @@ String errorText(L10n l10n, RifeException error) => switch (error.code) {
   'download_damaged' => l10n.errorDownloadDamaged,
   'program_too_old' => l10n.errorProgramTooOld,
   'curl_missing' => l10n.errorCurlMissing,
+  'codec_unknown' => l10n.errorCodecUnknown,
+  'sound_unknown' => l10n.errorSoundUnknown,
   _ => error.message,
 };
 

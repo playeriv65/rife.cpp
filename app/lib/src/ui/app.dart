@@ -27,7 +27,7 @@ class PanelApp extends StatefulWidget {
   /// The phone or tablet; null on a computer.
   final Handheld? handheld;
 
-  /// Whether this is a web page: without the tools, which need a program.
+  /// Whether this is a web page: it begins with the player, and results are saved from the list of the tools.
   final bool browser;
 
   /// Opens the page with the packages; null where the program is one of them.
@@ -128,12 +128,7 @@ class _PanelAppState extends State<PanelApp> {
         devices: _devices,
         sections: [
           for (final section in Section.values)
-            if (switch (section) {
-              Section.tools => !widget.browser,
-              Section.downloads => widget.onDownloads != null,
-              _ => true,
-            })
-              section,
+            if (section != Section.downloads || widget.onDownloads != null) section,
         ],
         start: widget.video == null && !widget.browser ? Section.tools : Section.player,
         barBelow: widget.browser || widget.handheld != null,

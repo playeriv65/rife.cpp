@@ -28,11 +28,17 @@ class Done extends JobState {
 
   Done.fromJson(Json result)
     : this(
-        XFile(result['output'] as String),
+        _file(result['output'] as String),
         seconds(result['duration_s'] as num),
         (result['size_mb'] as num).toDouble(),
       );
 }
+
+/// A page knows its files by addresses that end in their names.
+XFile _file(String output) => switch (Uri.tryParse(output)) {
+  Uri(scheme: 'blob', :final fragment) => XFile(output, name: Uri.decodeComponent(fragment)),
+  _ => XFile(output),
+};
 
 class Failed extends JobState {
   final RifeException error;

@@ -19,6 +19,7 @@ struct Cells {
   float at(int y, int x) const { return means[static_cast<size_t>(y) * w + x]; }
   static int size(const rife_video& v) { return std::max(1, (std::min(v.width, v.height) + 18) / 36); }  // pixels per side, so that there are about 36 rows
 };
+Cells cells_of(const rife_video& v, const rife_frame& f);  // looks at plane 0
 rife_change compare(const Cells& a, const Cells& b);
 
 // Limits for the result of rife_compare that suit video (measured with tools/check_cuts.py, see compare.cpp)

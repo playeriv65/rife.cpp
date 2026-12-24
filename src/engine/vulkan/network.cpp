@@ -96,7 +96,8 @@ Frames::Frames(Vulkan& vk, const rife_video& given, Model::Filter f) : video(com
   const rife_video& v = video;
   const int sample = v.bits > 8 ? 2 : 1;
   const VkFormat format = sample == 1 ? VK_FORMAT_R8_UNORM : VK_FORMAT_R16_UNORM, half = VK_FORMAT_R16_SFLOAT;
-  codes = static_cast<float>((1 << v.bits) - 1), gain = static_cast<float>((1 << 8 * sample) - 1) / codes;
+  one = static_cast<float>(sample == 2 && vk.d.code_images ? 1 : (1 << 8 * sample) - 1);
+  codes = static_cast<float>((1 << v.bits) - 1), gain = one / codes;
   cubic = filter == Model::CATMULL_ROM && vk.filters(format, Vulkan::CUBIC);
   if (!vk.filters(format, Vulkan::LINEAR)) vk.refuse("it cannot filter pictures with " + std::to_string(8 * sample) + " bits per sample");
   for (int i = 0; i < 3; ++i) {
@@ -152,7 +153,7 @@ Program Frames::shrink(int s, int which) {
   if (!p.empty()) return p;
   const int size = Cells::size(video), h = video.height / size, w = video.width / size;
   if (!cells.b) cells = vk_.buffer(size_t{2} * h * w * sizeof(float));
-  const float unit = static_cast<float>((1 << 8 * plane[0].bytes) - 1) / static_cast<float>(1 << (video.bits - 8));
+  const float unit = one / static_cast<float>(1 << (video.bits - 8));
   p.push_back(vk_.launch("cells", "cells to compare", {{slot[s].plane[0], vk_.sampler(Vulkan::LINEAR)}, cells},
                          kernel_arguments::CellsArgs{h, w, size, which * h * w, unit}, groups(w, 16), groups(h, 4)));
   return p;

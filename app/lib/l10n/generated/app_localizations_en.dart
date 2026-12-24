@@ -133,6 +133,12 @@ class L10nEn extends L10n {
   String get openFolder => 'Open folder';
 
   @override
+  String get save => 'Save';
+
+  @override
+  String get whatIsCopied => 'Sound goes into the new file. Subtitles and chapters do not.';
+
+  @override
   String get replace => 'Replace';
 
   @override
@@ -869,6 +875,12 @@ class L10nEn extends L10n {
   @override
   String get errorUnknownFormat =>
       'This browser does not know the format of this file. MP4 with H.264 and WebM usually play; HEVC depends on browser and GPU. RIFE Kit for computers plays nearly everything.';
+
+  @override
+  String get errorCodecUnknown => 'This browser cannot decode this video. The program can.';
+
+  @override
+  String get errorSoundUnknown => 'This browser cannot take over the sound of this video. The program can.';
 
   @override
   String get errorNoWebGpu =>

@@ -87,10 +87,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('begins with the player, has no tools, and the sections lie below in a narrow window', (tester) async {
+  testWidgets('begins with the player, and the sections lie below in a narrow window', (tester) async {
     await open(tester);
     expect(find.text('Open file'), findsOneWidget);
-    expect(find.text('Tools'), findsNothing);
     expect(find.byType(NavigationRail), findsWidgets);
     tester.view.physicalSize = const Size(400, 800);
     await tester.pumpAndSettle();
@@ -120,6 +119,31 @@ void main() {
     expect(find.textContaining('offers no WebGPU'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, 'Download'));
     expect(downloads, 1);
+  });
+
+  testWidgets('a tool saves its result, and what was made is deleted with its line', (tester) async {
+    await open(tester);
+    await tester.tap(find.text('Tools'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Frame interpolation'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Subtitles and chapters'), findsOneWidget);
+    files.next = [_film];
+    await tester.tap(find.text('Choose files'));
+    await tester.pump();
+    final run = rife.runs.single;
+    expect(run.arguments['input'], _film);
+    const made = 'blob:http://localhost/7#film_60fps.mp4';
+    run.finish(made);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('film_60fps.mp4'), findsOneWidget);
+    expect(find.text('Open folder'), findsNothing);
+    await tester.tap(find.text('Save'));
+    expect(files.shown, [made]);
+    expect(files.released, isEmpty);
+    await tester.tap(find.byTooltip('Remove'));
+    await tester.pumpAndSettle();
+    expect(files.released, [made]);
   });
 
   testWidgets('no speed test runs before somebody asks for it', (tester) async {

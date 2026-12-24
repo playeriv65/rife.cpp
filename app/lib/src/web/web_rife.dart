@@ -6,11 +6,12 @@ import 'package:web/web.dart';
 
 import '../model/action.dart';
 import '../model/smoothing.dart';
+import '../model/video_info.dart';
 import '../ports/rife.dart';
 import 'engine.dart';
 import 'site.dart';
 
-/// The actions about the GPU and the models (docs/cli.md), done by the engine for browsers. Files are not written yet.
+/// The actions of docs/cli.md that the app uses, done by the engine for browsers.
 class WebRife implements Rife {
   /// Of this program.
   final String version;
@@ -23,6 +24,7 @@ class WebRife implements Rife {
     return ((jsonDecode((await answer.text().toDart).toDart) as Json)['models']! as List).cast<Json>();
   }();
 
+  Future<String> get _recommendedId async => (await _models).firstWhere(_recommended)['id']! as String;
   static bool _recommended(Json model) => (model['tags'] as List?)?.contains('recommended') == true;
   static String _file(Json model) => '${siteFile(model['url']! as String)}#${model['sha256']}';
   Future<ModelFile> _named(Object? id) async =>
@@ -42,10 +44,7 @@ class WebRife implements Rife {
     try {
       switch (action) {
         case 'actions':
-          return {
-            'version': version,
-            'actions': [_action('device.benchmark', (await _models).firstWhere(_recommended)['id']! as String)],
-          };
+          return {'version': version, 'actions': actions(await _recommendedId)};
         case 'device.list':
           return {
             'items': [await _describe()],
@@ -68,6 +67,12 @@ class WebRife implements Rife {
               )
               .toDart;
           return {'items': _items(times.toDart)};
+        case 'video.probe':
+          return ((await (await engine).probe(arguments['input']! as String).toDart).dartify()! as Map)
+              .cast<String, Object?>();
+        case 'video.interpolate' || 'video.slow_motion':
+          final all = withDefaults(action, arguments, await _recommendedId);
+          return await _interpolate(all, onProgress, aborter.signal, await _named(all['model']));
         case 'model.list':
           return {'items': await _list(all: arguments['which'] == 'all')};
         case 'model.download':
@@ -85,22 +90,101 @@ class WebRife implements Rife {
         'NotSupportedError' => 'no_webgpu',
         'AbortError' => 'cancelled',
         'DataError' => 'download_damaged',
-        _ when action.startsWith('model.') => 'no_connection',
-        _ => 'device_failed',
-      }, message);
+        'QuotaExceededError' => 'disk_full',
+        'NetworkError' => 'no_connection',
+        _ when _codes.hasMatch(name) => name,
+        _ when action.startsWith('device.') => 'device_failed',
+        _ => 'internal',
+      }, message.isEmpty ? name : message);
     }
     throw RifeException('unknown_action', action);
   }
 
-  static Json _action(String id, String model) => {
-    'id': id,
-    'parameters': {
-      'properties': {
-        'model': {'default': model, 'values_from': 'model.list'},
-        'device': {'default': '0'},
-      },
-    },
-  };
+  /// The engine names its own errors as docs/cli.md does.
+  static final _codes = RegExp(r'^[a-z_]+$');
+
+  /// Those with options, and the options that a page has: test/web/web_rife_test.dart compares them with the contract. One GPU is all that a browser shows.
+  static List<Json> actions(String model) {
+    final network = {
+      'model': {'type': 'string', 'default': model, 'values_from': 'model.list'},
+    };
+    const quality = {
+      'type': 'string',
+      'default': 'best',
+      'enum': ['fastest', 'fast', 'balanced', 'high', 'best'],
+    };
+    Json action(String id, Json properties) => {
+      'id': id,
+      'parameters': {'type': 'object', 'properties': properties},
+    };
+    return [
+      action('device.benchmark', {
+        ...network,
+        'device': {'type': 'string', 'default': '0'},
+      }),
+      action('video.interpolate', {
+        'input': {'type': 'string'},
+        'fps': {
+          'type': 'string',
+          'default': '60',
+          'examples': ['60', '2x', '4x'],
+        },
+        ...network,
+        'quality': quality,
+      }),
+      action('video.slow_motion', {
+        'input': {'type': 'string'},
+        'slowdown': {
+          'type': 'number',
+          'default': 2,
+          'examples': [2, 4, 8],
+        },
+        'sound': {
+          'type': 'string',
+          'default': 'slow',
+          'enum': ['slow', 'keep', 'none'],
+        },
+        'fps': {
+          'type': 'string',
+          'examples': ['60', '2x'],
+        },
+        ...network,
+        'quality': quality,
+      }),
+    ];
+  }
+
+  /// Options that are not said are the default ones, as `rife` has it.
+  static Json withDefaults(String action, Json arguments, String model) {
+    final parameters = actions(model).firstWhere((a) => a['id'] == action)['parameters']! as Json;
+    return {
+      for (final MapEntry(:key, :value) in (parameters['properties']! as Json).entries)
+        key: ?(value! as Json)['default'],
+      ...arguments,
+    };
+  }
+
+  static Future<Json> _interpolate(
+    Json arguments,
+    void Function(RunProgress)? onProgress,
+    AbortSignal signal,
+    ModelFile model,
+  ) async {
+    final input = arguments['input']! as String;
+    final job = Conversion(quality: arguments['quality']! as String);
+    if (arguments['fps'] case final String fps) job.fps = fps;
+    if (arguments['slowdown'] case final num times) {
+      job
+        ..slowdown = times
+        ..sound = arguments['sound']! as String;
+    }
+    void told(double fraction, [double? remaining]) =>
+        onProgress?.call((fraction: fraction, remaining: remaining == null ? null : seconds(remaining)));
+    final name = Uri.decodeComponent(Uri.parse(input).fragment);
+    final made = await (await engine).interpolate(input, name, model, job, told.toJS, signal).toDart;
+    final result = (made.dartify()! as Map).cast<String, Object?>();
+    return {...result, 'output': '${result['output']}#${Uri.encodeComponent(result['name']! as String)}'};
+  }
 
   /// The best level is the best quality; where there are fewer of them, the lower names are missing (src/core/quality.h).
   static List<Json> _items(List<LevelTime> times) => [
@@ -211,5 +295,20 @@ class WebRife implements Rife {
     required double fps,
     required int width,
     required int height,
-  }) => throw UnsupportedError('no tools in a page yet');
+  }) async* {
+    final all = (await engine).frames(
+      input,
+      FrameChoice(start: start.asSeconds, fps: fps, width: width, height: height),
+    );
+    try {
+      for (var picture = await all.next().toDart; picture != null; picture = await all.next().toDart) {
+        yield picture.toDart;
+      }
+    } on Object catch (error) {
+      final (name, message) = thrown(error);
+      throw RifeException(name, message);
+    } finally {
+      all.stop();
+    }
+  }
 }

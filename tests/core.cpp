@@ -4,6 +4,7 @@
 #include <string>
 
 #include "../src/core/choice.h"
+#include "../src/core/new_rate.h"
 #include "../src/core/timeline.h"
 #include "../src/engine/vulkan/compiler.h"
 
@@ -42,6 +43,35 @@ EXPORT void unround(int64_t* num, int64_t* den, int64_t frames) {
   for (int64_t k = 0; k < frames; ++k) {
     const Duration d = unrounded({num[k], den[k]});
     num[k] = d.num, den[k] = d.den;
+  }
+}
+
+// The same for a file that is written with another rate: numbers of the output frames' source frames and how far each is on the way to the next one; returns
+// how many
+EXPORT int64_t by_file(const double* times, int64_t frames, const int64_t* fps, const int64_t* grid, double tick, const int64_t* rate, double slowdown,
+                       int64_t* frame, double* t) {
+  NewRate output({fps[0], fps[1]}, {grid[0], grid[1]}, tick, {rate[0], rate[1]}, slowdown);
+  int64_t read = 0;
+  for (int64_t n = 0;; ++n) {
+    for (; output.wants(n); ++read) {
+      if (read < frames)
+        output.add(times[read]);
+      else
+        output.end();
+    }
+    const std::optional<Position> p = output.at(n);
+    if (!p) return n;
+    frame[n] = p->frame, t[n] = p->t;
+  }
+}
+EXPORT int shown_at(double t, int follows) { return static_cast<int>(shown_at(t, follows != 0)); }
+EXPORT int rate_from(const char* text, const int64_t* own, int64_t* rate) {
+  try {
+    const Fraction f = rate_of(text, {own[0], own[1]});
+    rate[0] = f.num, rate[1] = f.den;
+    return 1;
+  } catch (const Failure&) {
+    return 0;
   }
 }
 

@@ -23,8 +23,6 @@ int chroma_location_of(const Video& v) {
   return 0;
 }
 
-constexpr double kNear = 1e-3;  // of the time between two frames: the frame itself is shown
-
 // White on paper: in HDR as bright as ITU-R BT.2408 has it, 203 cd/m2
 int white_of(const Video& v) {
   const double signal = v.transfer == "smpte2084" ? 0.58 : v.transfer == "arib-std-b67" ? 0.75 : 1;
@@ -135,8 +133,9 @@ double seconds_since(Clock::time_point t) { return std::chrono::duration<double>
 
 Json interpolate(const Job& job, const Run& run) {
   const Video& v = job.video;
-  const double duration = v.duration_s * job.slowdown, rate = job.fps.value();
-  int64_t frames = std::llround(duration * rate);
+  const double rate = job.fps.value();
+  NewRate times(v.fps, v.grid, v.tick, job.fps, job.slowdown);
+  int64_t frames = times.expected(v.duration_s);
   const Choice choice = choose_encoder(v.codec, v);
   const Between between(job.computing, {v.width, v.height, v.bits, v.subsample_x, v.subsample_y, 0, 0, 0, 0}, v.range == "pc", chroma_location_of(v));
 
@@ -166,9 +165,14 @@ Json interpolate(const Job& job, const Run& run) {
   }
 
   Source source(job.input, v);
-  std::shared_ptr<const Picture> a = source.next(), b = source.next();
-  if (!a) throw Error("input_unreadable", job.input + " has no frame that ffmpeg can decode");
-  const double start = a->time;
+  std::shared_ptr<const Picture> a, b;
+  const auto read = [&] {
+    a = b, b = source.next();
+    b ? times.add(b->time) : times.end();
+  };
+  read();
+  if (!b) throw Error("input_unreadable", job.input + " has no frame that ffmpeg can decode");
+  const double start = b->time;
   Sink sink(encode_command(job, choice, start), job.output);
 
   // Output frames in their order, computed by up to three threads: one copies in, one computes, one copies out
@@ -185,13 +189,14 @@ Json interpolate(const Job& job, const Run& run) {
   bool compared = false, moves = false;  // a and b
   int64_t n = 0;
   for (; !cancelled(); ++n) {
-    const double time = start + static_cast<double>(n) / rate / job.slowdown;
-    while (b && b->time <= time + 1e-6) a = b, b = source.next(), compared = false;
-    if (!b && time >= a->time + 1 / v.fps.value() - 1e-6) break;
-    const double t = b ? (time - a->time) / (b->time - a->time) : 0;
+    for (; times.wants(n); compared = false) read();
+    const std::optional<Position> at = times.at(n);
+    if (!at) break;
+    const double t = at->t;
     if (t > kNear && !compared) moves = between.moves(*a, *b), compared = true;
-    const bool compute = t > kNear && t < 1 - kNear && moves;
-    std::shared_ptr<const Picture> shown = t >= 1 - kNear && moves ? b : a;
+    const Shown what = shown_at(t, moves);
+    const bool compute = what == Shown::kNew;
+    std::shared_ptr<const Picture> shown = what == Shown::kSecond ? b : a;
     made.push_back(
         std::async(compute ? std::launch::async : std::launch::deferred, [&, a, b, t, compute, shown = std::move(shown), plain = t >= 1 - kNear ? b : a] {
           const std::shared_ptr<const Picture> frame = compute ? between.at(*a, *b, t) : shown;

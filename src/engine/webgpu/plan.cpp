@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include <deque>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -13,6 +14,8 @@
 #include "../../core/choice.h"
 #include "../../core/compare.h"
 #include "../../core/failure.h"
+#include "../../core/new_rate.h"
+#include "../../core/quality.h"
 #include "../vulkan/network.h"
 
 #define HOST(name) __attribute__((import_module("host"), import_name(#name))) extern "C" void host_##name
@@ -112,15 +115,21 @@ namespace {
 constexpr uint64_t kNone = ~uint64_t{0};
 
 // One step of a call for the host: a frame of the caller goes into the planes of a slot, or a launch
-struct Step {
+struct HostStep {
   uint32_t launch;                  // 0: a frame
   uint32_t args, bytes, groups[3];  // of a frame: `args` is which of the two, `bytes` its slot
 };
 
 class Player {
  public:
-  Player(Model m, const rife_video& v, const Device& device, bool realtime, int lines, int off)
-      : model(std::move(m)), vk(0, ""), frames(set(vk, device), v, model.filter), weights(vk, model), off_(off) {
+  Player(Model m, const rife_video& v, const Device& device, bool realtime, int lines, int off, int chroma_location)
+      : model(std::move(m)),
+        vk(0, ""),
+        frames(set(vk, device), v, model.filter),
+        weights(vk, model),
+        realtime_(realtime),
+        off_(off),
+        chroma_location_(chroma_location) {
     for (const Level& l : model.levels_for(v.width, v.height, realtime)) {
       const Size size = picture_size(v, l.lines, lines, model.padding());
       auto it = std::find_if(networks_.begin(), networks_.end(), [&](const auto& n) { return n->size == size; });
@@ -153,7 +162,7 @@ class Player {
   }
 
   // A frame that has just arrived: what can be computed of it alone, for the next call of `interpolate`, and its cells (../../core/compare.h)
-  const std::vector<Step>& take(uint64_t id, int level, bool full_range) {
+  const std::vector<HostStep>& take(uint64_t id, int level, bool full_range) {
     steps_.clear(), launches_.clear();
     ++calls_;
     Sized& sized = *speeds[level].sized;
@@ -163,10 +172,13 @@ class Player {
     return finished();
   }
 
-  void seen(uint64_t id, const float* cells) {
-    const int size = Cells::size(frames.video), h = frames.video.height / size, w = frames.video.width / size;
+  void seen(uint64_t id, Cells cells) {
     if (cells_.size() == 4) cells_.pop_front();
-    cells_.push_back({id, {h, w, std::vector<float>(cells, cells + static_cast<size_t>(h) * w)}});
+    cells_.push_back({id, std::move(cells)});
+  }
+  void seen(uint64_t id, const float* cells) {  // as `take` has them made
+    const int size = Cells::size(frames.video), h = frames.video.height / size, w = frames.video.width / size;
+    seen(id, Cells{h, w, std::vector<float>(cells, cells + static_cast<size_t>(h) * w)});
   }
   rife_change change(uint64_t a, uint64_t b) const {
     const Cells* found[2] = {};
@@ -178,7 +190,7 @@ class Player {
   }
 
   // As State::compute of ../vulkan/engine.cpp
-  const std::vector<Step>& interpolate(uint64_t a, uint64_t b, float t, int level, bool full_range) {
+  const std::vector<HostStep>& interpolate(uint64_t a, uint64_t b, float t, int level, bool full_range) {
     steps_.clear(), launches_.clear();
     const Speed& speed = speeds[level];
     ++calls_;
@@ -194,15 +206,22 @@ class Player {
     const Run wanted = {speed.sized, speed.block, a, b, ran_at};
     if (!(wanted == run_)) add(network.flow_at(slots[0], slots[1], ran_at, speed.block));
     run_ = wanted;
-    add(network.output(slots[0], slots[1], t, ran_at, speed.block, 1));
+    add(network.output(slots[0], slots[1], t, ran_at, speed.block, chroma_location_));
     return finished();
   }
 
-  // The mean length of the motion that the last run between two frames has measured (motion.slang), in pixels of the frame
-  void moved(uint64_t a, uint64_t b, double pixels) {
+  // Whether the last output, of the time t, shares a run in a file: `moved` says whether that was right
+  bool shared(float t) const { return !realtime_ && run_.t != t; }
+
+  // pixels: the mean length of the motion that the last run between two frames has measured (motion.slang), in pixels of the frame. Whether it is fast: in a
+  // file every output has a run for its time then, as in Engine::interpolate
+  bool moved(uint64_t a, uint64_t b, double pixels) {
     const Size shown = frames.plane[0].size;
+    const double motion = pixels * 1080 / std::min(shown.h, shown.w);
+    const bool fast = motion > Network::kFast;
     for (Interval& i : intervals_)
-      if (i.a == a && i.b == b) i.motion = pixels * 1080 / std::min(shown.h, shown.w);
+      if (i.a == a && i.b == b) i.motion = motion, i.alone |= !realtime_ && fast;
+    return fast;
   }
 
   const Model model;
@@ -236,7 +255,7 @@ class Player {
   };
 
   static Vulkan& set(Vulkan& vk, const Device& d) {
-    vk.d.fp32 = d.fp32, vk.d.addresses = d.addresses, vk.d.busy = d.busy, vk.d.group_memory = d.group_memory;
+    vk.d.fp32 = d.fp32, vk.d.addresses = d.addresses, vk.d.busy = d.busy, vk.d.group_memory = d.group_memory, vk.d.code_images = true;
     return vk;
   }
 
@@ -246,9 +265,9 @@ class Player {
     add(sized.network->encode(slot, full_range));
     sized.encoded[slot] = id;
   }
-  const std::vector<Step>& finished() {  // the arguments stay where they are from now on
+  const std::vector<HostStep>& finished() {  // the arguments stay where they are from now on
     size_t n = 0;
-    for (Step& s : steps_)
+    for (HostStep& s : steps_)
       if (s.launch) s.args = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(launches_[n++].args.data()));
     return steps_;
   }
@@ -286,19 +305,20 @@ class Player {
       const Interval* last = before(*it);
       it->alone = (off_ & RIFE_SHARED_RUN) || (last && last->times.size() == 1);
       while (last && last->motion < 0) last = before(*last);
-      it->alone |= last && last->motion > Network::kFast;
+      it->alone |= realtime_ && last && last->motion > Network::kFast;
     }
     if (std::find(it->times.begin(), it->times.end(), t) == it->times.end()) it->times.push_back(t);
     return *it;
   }
 
   std::vector<std::unique_ptr<Sized>> networks_;
-  const int off_;
+  const bool realtime_;
+  const int off_, chroma_location_;
   uint64_t held_[Frames::kSlots], used_[Frames::kSlots] = {}, came_[Frames::kSlots] = {}, calls_ = 0;
   Run run_;
   std::deque<Interval> intervals_;
   std::deque<std::pair<uint64_t, Cells>> cells_;
-  std::vector<Step> steps_;
+  std::vector<HostStep> steps_;
   std::vector<Launch> launches_;
 };
 
@@ -329,15 +349,17 @@ struct Settings {
   int realtime, network_height, off;  // rife_options
   int nvidia;                         // Device: fp32, addresses
   int busy, group_memory;
+  int chroma_location;  // rife_frame
 };
 EXPORT(rife_web_open) int rife_web_open(const char* model, uint32_t bytes, const int* values) {
   return failed([&] {
     Settings s;
-    static_assert(sizeof(Settings) == 15 * sizeof(int));
+    static_assert(sizeof(Settings) == 16 * sizeof(int));
     std::memcpy(&s, values, sizeof(s));
     Device d;
     d.fp32 = d.addresses = s.nvidia, d.busy = s.busy, d.group_memory = s.group_memory;
-    player = std::make_unique<Player>(Model(std::vector<char>(model, model + bytes), "given"), s.video, d, s.realtime, s.network_height, s.off);
+    player =
+        std::make_unique<Player>(Model(std::vector<char>(model, model + bytes), "given"), s.video, d, s.realtime, s.network_height, s.off, s.chroma_location);
   });
 }
 
@@ -364,25 +386,33 @@ EXPORT(rife_web_prepare) int rife_web_prepare(int level) {
 }
 EXPORT(rife_web_forget) void rife_web_forget() { player->forget(); }
 
-// The steps of a call, `count` of them (Step); negative: failed. They stay until the next call
+// The steps of a call, `count` of them (HostStep); negative: failed. They stay until the next call
 template <class F>
-int steps_of(const Step** steps, F f) {
+int steps_of(const HostStep** steps, F f) {
   int count = -1;
   failed([&] {
-    const std::vector<Step>& all = f();
+    const std::vector<HostStep>& all = f();
     *steps = all.data(), count = static_cast<int>(all.size());
   });
   return count;
 }
-EXPORT(rife_web_interpolate) int rife_web_interpolate(uint32_t a, uint32_t b, float t, int level, int full_range, const Step** steps) {
+EXPORT(rife_web_interpolate) int rife_web_interpolate(uint32_t a, uint32_t b, float t, int level, int full_range, const HostStep** steps) {
   return steps_of(steps, [&]() -> auto& { return player->interpolate(a, b, t, level, full_range); });
 }
-EXPORT(rife_web_moved) void rife_web_moved(uint32_t a, uint32_t b, double pixels) { player->moved(a, b, pixels); }
+EXPORT(rife_web_shared) int rife_web_shared(float t) { return player->shared(t); }
+EXPORT(rife_web_moved) int rife_web_moved(uint32_t a, uint32_t b, double pixels) { return player->moved(a, b, pixels); }
 
-EXPORT(rife_web_take) int rife_web_take(uint32_t id, int level, int full_range, const Step** steps) {
+EXPORT(rife_web_take) int rife_web_take(uint32_t id, int level, int full_range, const HostStep** steps) {
   return steps_of(steps, [&]() -> auto& { return player->take(id, level, full_range); });
 }
 EXPORT(rife_web_seen) void rife_web_seen(uint32_t id, const float* cells) { player->seen(id, cells); }
+// Instead of `take`: the caller has the first plane, in rows without gaps
+EXPORT(rife_web_look) void rife_web_look(uint32_t id, const void* luma) {
+  const rife_video& v = player->frames.video;
+  rife_frame f{};
+  f.plane[0] = luma, f.stride[0] = static_cast<ptrdiff_t>(v.width) * (v.bits > 8 ? 2 : 1);
+  player->seen(id, cells_of(v, f));
+}
 // 0: b follows a, 1: it is another scene, 2: the same picture again; -1: failed
 EXPORT(rife_web_change) int rife_web_change(uint32_t a, uint32_t b) {
   int kind = -1;
@@ -400,3 +430,24 @@ LevelChoice::Time at(double now) {
 }
 EXPORT(rife_web_took) void rife_web_took(int level, uint32_t a, uint32_t b, double ms, double now) { choice->add(level, a, b, ms, at(now)); }
 EXPORT(rife_web_pick) int rife_web_pick(double most, int best, double now) { return choice->pick(most, best, at(now)); }
+
+// Files with a new frame rate, ../../core/new_rate.h; these need no network
+EXPORT(rife_web_level) int rife_web_level(const char* quality, int levels) { return level_of(quality, levels); }
+// `text` is a rate or a multiple of `own`. Returns 1 and `failure` if it is none, 2 if it is not higher
+EXPORT(rife_web_rate) int rife_web_rate(const char* text, const Fraction* own, Fraction* rate) {
+  if (failed([&] { *rate = rate_of(text, *own); })) return 1;
+  return raises(*rate, *own) ? 0 : 2;
+}
+std::unique_ptr<NewRate> file;
+EXPORT(rife_web_file) void rife_web_file(const Fraction* fps, const Fraction* grid, double tick, const Fraction* rate, double slowdown) {
+  file = std::make_unique<NewRate>(*fps, *grid, tick, *rate, slowdown);
+}
+EXPORT(rife_web_file_expected) double rife_web_file_expected(double seconds) { return static_cast<double>(file->expected(seconds)); }
+EXPORT(rife_web_file_add) void rife_web_file_add(double time) { file->add(time); }
+EXPORT(rife_web_file_end) void rife_web_file_end() { file->end(); }
+EXPORT(rife_web_file_wants) int rife_web_file_wants(int n) { return file->wants(n); }
+EXPORT(rife_web_file_at) double rife_web_file_at(int n) {  // NaN: the end
+  const std::optional<Position> at = file->at(n);
+  return at ? at->t : std::numeric_limits<double>::quiet_NaN();
+}
+EXPORT(rife_web_file_shown) int rife_web_file_shown(double t, int follows) { return static_cast<int>(shown_at(t, follows)); }

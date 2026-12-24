@@ -1,6 +1,7 @@
 import 'dart:js_interop';
 import 'dart:ui_web';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart';
@@ -21,6 +22,12 @@ const _demo = 'models-20261223/tears-of-steel.mp4'; // the release of DEMO in re
 Future<Widget> start(List<String> arguments) async {
   urlStrategy = null; // the app has no addresses of its own
   await BrowserContextMenu.disableContextMenu(); // the player has one
+  LicenseRegistry.addLicense(() async* {
+    final file = await window.fetch('engine/mediabunny-LICENSE.txt'.toJS).toDart;
+    yield LicenseEntryWithLineBreaks(const [
+      'mediabunny',
+    ], 'https://github.com/Vanilagy/mediabunny\n\n${(await file.text().toDart).toDart}');
+  });
   final picture = Picture(), files = WebFiles(), film = siteFile(_demo);
   final (demo, _) = await (window.fetch(film.toJS, RequestInit(method: 'HEAD')).toDart, _loadLetters()).wait;
   final preferences = await Preferences.load(const WebStore('rife-kit'));

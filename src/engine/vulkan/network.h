@@ -89,6 +89,7 @@ class Frames {
   Buf left;           // what the step at 1 / 2 leaves, per group of the last step
   int across;         // of them
   float gain, codes;  // args.h
+  float one;          // the code that a sample of 1 stands for
   bool cubic;         // the sampler has the output's filter for these images
 
  private:

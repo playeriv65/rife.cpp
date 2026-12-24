@@ -117,3 +117,71 @@ def test_a_clip_with_a_rate(timeline):
             )
             late = np.arange(count) * float(step) - (frame + t) * float(source)
             assert abs(late).max() < (float(step) / 2 + 1e-9 if keep else 1e-6)
+
+
+def by_file(timeline, times, fps, rate, grid=None, tick=1e-3, slowdown=1):
+    """Source frame and way to the next one [0, 1) of every output frame of a file"""
+    times = array(times, float)
+    count = int((times[-1] - times[0] + 1) * slowdown * float(rate)) + 2
+    frame, t = np.zeros(count, np.int64), np.zeros(count)
+    pair = lambda f: pointer(array([Fraction(f).numerator, Fraction(f).denominator]))  # noqa: E731
+    timeline.by_file.restype = c.c_int64
+    n = timeline.by_file(
+        pointer(times), c.c_int64(len(times)), pair(fps), pair(grid or fps), c.c_double(tick), pair(rate), c.c_double(slowdown), pointer(frame), pointer(t),
+    )  # fmt: skip
+    return frame[:n], t[:n]
+
+
+@pytest.mark.parametrize('start', [0, 1.4])
+@pytest.mark.parametrize('rate, slowdown', [(60, 1), (Fraction(48000, 1001), 1), (Fraction(24000, 1001), 4), (60, 2.5)])
+def test_a_file_of_constant_rate(timeline, start, rate, slowdown):
+    """Times that the file has rounded to milliseconds count as the exact ones"""
+    fps = 1 / FILM
+    frame, t = by_file(timeline, start + stamps([FILM] * 479, 1000), fps, rate, slowdown=slowdown)
+    exact = [n / Fraction(rate) / Fraction(slowdown) * fps for n in range(10000)]
+    exact = [e for e in exact if e < 480]
+    assert len(frame) == len(exact)
+    assert frame + t == pytest.approx([min(float(e), 479) for e in exact], abs=1e-4)
+
+
+def test_a_file_of_varying_rate(timeline):
+    times = [0, 0.1, 0.2, 1.2, 1.25]
+    frame, t = by_file(timeline, times, Fraction(4), 20, grid=1000)
+    assert len(frame) == 30  # the last frame lasts as long as one does in the mean
+    assert np.interp(frame + t, range(5), times)[:25] == pytest.approx(np.arange(25) / 20)
+    assert (frame[25:] == 4).all() and (t[25:] == 0).all()
+
+
+def test_a_file_of_one_frame(timeline):
+    frame, t = by_file(timeline, [3.0], Fraction(25), 50)
+    assert (list(frame), list(t)) == ([0, 0], [0, 0])
+
+
+def test_what_is_shown_between_two_frames(timeline):
+    first, new, second = range(3)
+    seen = {
+        (t, follows): timeline.shown_at(c.c_double(t), follows) for t in (0, 5e-4, 0.5, 0.9995) for follows in (0, 1)
+    }
+    assert seen == {
+        (0, 0): first, (0, 1): first, (5e-4, 0): first, (5e-4, 1): first, (0.5, 0): first, (0.5, 1): new, (0.9995, 0): first, (0.9995, 1): second,
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    'text, own, rate',
+    [
+        ('60', 25, 60),
+        ('59.94', 25, Fraction(60000, 1001)),
+        ('24000/1001', 25, 1 / FILM),
+        ('2x', 1 / FILM, 2 / FILM),
+        ('2.5x', 24, 60),
+        ('12.5', 25, 12.5),
+        ('fast', 25, None),
+        ('0', 25, None),
+        ('50x', 25, None),
+    ],
+)
+def test_a_rate_as_people_write_it(timeline, text, own, rate):
+    own, made = array([Fraction(own).numerator, Fraction(own).denominator]), array([0, 1])
+    assert timeline.rate_from(text.encode(), pointer(own), pointer(made)) == (rate is not None)
+    assert rate is None or Fraction(*map(int, made)) == Fraction(rate)

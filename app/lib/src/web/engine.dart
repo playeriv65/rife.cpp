@@ -1,4 +1,5 @@
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 
 import 'package:web/web.dart';
 
@@ -20,6 +21,20 @@ extension type Engine._(JSObject _) implements JSObject {
     JSFunction progress,
     AbortSignal signal,
   );
+  external JSPromise<JSObject> probe(String input);
+  external JSPromise<JSObject> interpolate(
+    String input,
+    String name,
+    ModelFile model,
+    Conversion job,
+    JSFunction progress,
+    AbortSignal signal,
+  );
+  external void save(String output, String name);
+  external JSPromise<JSAny?> release(String output);
+  @JS('Frames')
+  external JSFunction get _frames;
+  Frames frames(String input, FrameChoice choice) => _frames.callAsConstructor<Frames>(input.toJS, choice);
   external JSPromise<FramePlayer> play(HTMLVideoElement video, HTMLCanvasElement canvas, ModelFile model);
 }
 
@@ -35,6 +50,24 @@ extension type ModelFile._(JSObject _) implements JSObject {
 
 extension type BenchmarkSize._(JSObject _) implements JSObject {
   external factory BenchmarkSize({int width, int height, num seconds});
+}
+
+/// `Job` of web/src/convert.ts.
+extension type Conversion._(JSObject _) implements JSObject {
+  external factory Conversion({String quality});
+  external set fps(String fps);
+  external set slowdown(num times);
+  external set sound(String kind);
+}
+
+/// `Frames` of web/src/tools.ts: the pictures of a video one after the other, null at the end.
+extension type Frames._(JSObject _) implements JSObject {
+  external JSPromise<JSUint8Array?> next();
+  external void stop();
+}
+
+extension type FrameChoice._(JSObject _) implements JSObject {
+  external factory FrameChoice({num start, num fps, int width, int height});
 }
 
 extension type LevelTime._(JSObject _) implements JSObject {

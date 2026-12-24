@@ -73,6 +73,10 @@ float unpredicted(const Cells& from, const Cells& to) {
 
 }  // namespace
 
+Cells cells_of(const rife_video& v, const rife_frame& f) {
+  return v.bits == 8 ? shrink<uint8_t>(v, f) : v.bits == 32 ? shrink<float, float>(v, f) : shrink<uint16_t>(v, f);
+}
+
 rife_change compare(const Cells& a, const Cells& b) {
   rife_change c{std::min(unpredicted(a, b), 1.f), 0};
   if (c.cut > kClear) c.cut = std::min(c.cut, unpredicted(b, a));
@@ -83,6 +87,5 @@ rife_change compare(const Cells& a, const Cells& b) {
 rife_change rife_compare(const rife_video* video, const rife_frame* a, const rife_frame* b) {
   rife_video given = *video;
   if (given.given_width) given.width = given.given_width, given.height = given.given_height;
-  const auto shrunk = given.bits == 8 ? shrink<uint8_t> : given.bits == 32 ? shrink<float, float> : shrink<uint16_t>;
-  return compare(shrunk(given, *a), shrunk(given, *b));
+  return compare(cells_of(given, *a), cells_of(given, *b));
 }

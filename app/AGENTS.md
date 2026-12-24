@@ -42,18 +42,19 @@ uv run icon/make.py                                                     # the ic
 
 ## In a browser
 
-- The same interface: `PanelApp.browser` leaves out the tools, begins with the player and starts no speed test by itself, which would load 11 MB that nobody asked for. What the player cannot do is not in `Player.acts`,
+- The same interface: `PanelApp.browser` begins with the player, saves results instead of showing their folder, and starts no speed test by itself, which would load 11 MB that nobody asked for. What the player cannot do is not in `Player.acts`,
   `Player.settings` and `Player.halves`, and the interface shows nothing for it: ask there, not for the platform.
 - The picture (`web/picture.dart`) lies under Flutter's canvas, which has a hole there, as on a phone (`AppWindow.pictureBelow`). No `HtmlElementView`: that would cut every frame of the interface into canvases above and below.
   Subtitles and the names of the halves are text of the page, so they have the fonts of the system.
 - `WebPlayer` takes the commands and properties of mpv that the app uses and says the same back, so state and controls know no difference. What a `<video>` does not have it keeps itself.
 - A file is known as `blob:<number>#<name>`; it is gone with the page, so it does not go into `Recent`. Where a film goes on is kept by name and length.
-- `Rife` answers with the actions `device.*` and `model.*`. GitHub sends no CORS headers with the files of a release (seen 2026-12-23), so a page cannot read them: the site has them in `files/`, in folders named
+- `Rife` answers with the actions `device.*`, `model.*`, `video.probe`, `video.interpolate`, `video.slow_motion` and with `frames`; `test/web/web_rife_test.dart` holds their options against the contract of `rife`. GitHub sends no CORS headers with the files of a release (seen 2026-12-23), so a page cannot read them: the site has them in `files/`, in folders named
   like the releases (`web/site.dart`), and once read they stay in the browser. Where the site is says `rel="home"` in `index.html`; `build_web.sh` writes it, so the page can also have a site of its own.
 - All but `index.html` lies in a folder named by its content, to which `<base>` leads, so browsers may keep it for good. `Uri.base` is the address of the page and not that folder: use `document.baseURI`.
 - Nothing comes from other sites while it runs, which `kit.mjs` checks: `build_web.sh` puts Flutter's renderer, the letters of all texts (76 KB, from the `.arb` files and the sources) and Noto's pieces for other letters beside it.
 - First page: 3.0 MB with gzip, 2.3 MB with brotli, of which the renderer is half and the app a third; the kernels are 160 KB. The first film brings the model, 11 MB. Browsers without WasmGC take the
   JavaScript build instead. A server has to send `.wasm` and `.mjs` with their types; no other headers are needed.
+- What a tool makes lies in the browser's own files until its line in the queue is removed (`Files.release`) or the page is gone; `Files.show` saves it. Before that the browser asks when the page is closed (`web/src/tools.ts`).
 - A film with a codec that Chrome does not know loads as sound alone: `videoWidth` 0 means the wrong format, not a song.
 
 ## The player

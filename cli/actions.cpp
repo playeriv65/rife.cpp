@@ -141,15 +141,12 @@ Job job_of(const Arguments& a) {
   return job;
 }
 
-// 60, 24000/1001 or 2x of the video's own rate
-Fraction rate_of(const std::string& text, const Fraction& own) {
-  Fraction f;
-  const bool times = !text.empty() && text.back() == 'x';
-  if (!parse(times ? text.substr(0, text.size() - 1) : text, f))
-    throw Error("bad_argument", "fps=" + text + " is neither a frame rate nor a multiple like 2x", kNotRun);
-  if (times) f = {f.num * own.num, f.den * own.den};
-  if (f.value() > 1000) throw Error("bad_argument", "fps=" + text + " is more than 1000 frames per second", kNotRun);
-  return f;
+Fraction rate_given(const std::string& text, const Fraction& own) {
+  try {
+    return rate_of(text, own);
+  } catch (const Failure& e) {
+    throw Error("bad_argument", e.what(), kNotRun);
+  }
 }
 
 std::string short_text(double v) {
@@ -160,8 +157,8 @@ std::string short_text(double v) {
 Json raise_rate(const Arguments& a, const Run& run, bool compare) {
   Job job = job_of(a);
   job.compare = compare;
-  job.fps = rate_of(a.text("fps"), job.video.fps);
-  if (job.fps.value() <= job.video.fps.value() * 1.001) {
+  job.fps = rate_given(a.text("fps"), job.video.fps);
+  if (!raises(job.fps, job.video.fps)) {
     throw Error("rate_reached", "the video has " + short_text(job.video.fps.value()) + " frames per second already");
   }
   job.output = output_of(a, run, "_" + short_text(job.fps.value()) + (compare ? "fps_compare" : "fps"));
@@ -174,7 +171,7 @@ Json slow_video(const Arguments& a, const Run& run) {
   Job job = job_of(a);
   job.slowdown = a.number("slowdown");
   job.sound = a.text("sound");
-  job.fps = a.has("fps") ? rate_of(a.text("fps"), job.video.fps) : job.video.fps;
+  job.fps = a.has("fps") ? rate_given(a.text("fps"), job.video.fps) : job.video.fps;
   job.output = output_of(a, run, "_slow" + short_text(job.slowdown) + "x");
   return interpolate(job, run);
 }
@@ -244,7 +241,7 @@ Json video_frames(const Arguments& a, const Run& run) {
   const std::string rate = a.has("fps") ? a.text("fps") : "1x";
   Video v{};  // asking for it takes longer than the first picture, and the panel knows size and rate already
   if (rate.back() == 'x' || !a.has("width") || !a.has("height")) v = probe(input);
-  const Fraction fps = rate_of(rate, v.fps);
+  const Fraction fps = rate_given(rate, v.fps);
   const int width = a.has("width") ? a.integer("width") : v.width, height = a.has("height") ? a.integer("height") : v.height;
   // Picture n is the last one whose time is not after start + n / fps: the fps filter does that with round=up, if it also sees the frame before the start.
   // 2 ms of tolerance, because Matroska rounds the times to 1 ms

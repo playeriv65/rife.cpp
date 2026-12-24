@@ -4,6 +4,7 @@ export interface File {
   sha256: string;
 }
 const NAME = 'rife-models';
+export const RESULTS = 'rife-kit'; // the folder of tools.ts in the browser's own files
 const key = ({ url, sha256 }: File) => `${new URL(url, location.href).href}?${sha256}`;
 
 export const has = async (file: File): Promise<boolean> => 'caches' in globalThis && !!(await (await caches.open(NAME)).match(key(file)));
@@ -17,8 +18,12 @@ export async function load(file: File, progress?: (share: number) => void, signa
   const cache = await caches.open(NAME);
   const kept = await cache.match(key(file));
   if (kept) return kept.arrayBuffer();
-  const answer = await fetch(file.url, { signal, cache: 'no-store' }); // it would be kept twice
-  if (!answer.ok || !answer.body) throw new Error(`${file.url}: ${answer.status}`);
+  const failed = (why: unknown) => new DOMException(`${file.url}: ${why}`, 'NetworkError');
+  // The browser's own store would keep it a second time
+  const answer = await fetch(file.url, { signal, cache: 'no-store' }).catch((e: Error) => {
+    throw e.name === 'AbortError' ? e : failed(e.message);
+  });
+  if (!answer.ok || !answer.body) throw failed(answer.status);
   const size = Number(answer.headers.get('content-length'));
   let read = 0;
   const count = new TransformStream<Uint8Array, Uint8Array>({

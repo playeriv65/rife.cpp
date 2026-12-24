@@ -2,6 +2,10 @@
 import { describe, rates } from '../dist/device.js';
 import { kernels } from '../dist/kernels.js';
 import { play } from '../dist/player.js';
+import { convert as converted } from '../dist/convert.js';
+import { Film } from '../dist/film.js';
+import { NewRate } from '../dist/new_rate.js';
+import { Frames, interpolate, probe, release } from '../dist/tools.js';
 import { needs, Rife, texels } from '../dist/rife.js';
 
 const bytes = async (url) => (await fetch(url)).arrayBuffer();
@@ -313,4 +317,87 @@ export async function playback(folder, { file = 'video.webm', seconds = 6, speed
       .join(' '), // ms after the first picture, and how long
     steps: steady.slice(1, 25).map((s, i) => +(s.x - steady[i].x).toFixed(1)),
   };
+}
+
+// Converts FOLDER/NAME here in the page, for the frames as the encoder gets them: out/raw, planes behind each other, with their times. The file is thrown away
+export async function encoded(folder, name, job) {
+  const [model, plan] = await Promise.all([bytes(`${folder}/model.gguf`), WebAssembly.compileStreaming(fetch('/dist/plan.wasm'))]);
+  const rates = await NewRate.open(plan);
+  const film = await Film.open(`${folder}/${name}`, rates);
+  const given = [];
+  const encode = VideoEncoder.prototype.encode;
+  VideoEncoder.prototype.encode = function (frame, options) {
+    given.push({ time: frame.timestamp / 1e6, format: frame.format, frame: frame.clone() });
+    return encode.call(this, frame, options);
+  };
+  const seen = [];
+  const save = async () => {
+    for (let one; (one = given.shift());) {
+      const data = new Uint8Array(one.frame.allocationSize());
+      await one.frame.copyTo(data);
+      one.frame.close();
+      seen.push(one.time);
+      await fetch(`${folder}/out/${encodeURIComponent(name)}-${String(seen.length - 1).padStart(5, '0')}`, { method: 'PUT', body: data });
+    }
+  };
+  const made = await converted(film, job, { model, plan, rates }, name, new WritableStream({ write: save }), () => {}, new AbortController().signal);
+  await save();
+  VideoEncoder.prototype.encode = encode;
+  return { ...made, times: seen, facts: film.facts };
+}
+
+// The tool as RIFE Kit uses it; the result goes to out/NAME
+// Several calls of these functions in one page, which compiles the kernels once: [[FUNCTION, ...ARGUMENTS]...]
+export async function each(folder, calls) {
+  const made = [];
+  for (const [f, ...rest] of calls) made.push(await { encoded, tool, shots }[f](folder, ...rest));
+  return made;
+}
+export async function tool(folder, name, job, { cancelAt } = {}) {
+  const url = new URL(`${folder}/${name}`, location.href).href;
+  const model = await bytes(`${folder}/model.gguf`);
+  const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', model))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  // As a file that somebody has chosen
+  const input = URL.createObjectURL(await (await fetch(url)).blob());
+  const facts = await probe(input);
+  const cancel = new AbortController();
+  const told = [];
+  const start = performance.now();
+  let first;
+  const files = async () => {
+    const names = [];
+    const root = await navigator.storage.getDirectory();
+    for await (const [folder, handle] of (await root.getDirectoryHandle('rife-kit', { create: true })).entries())
+      for await (const file of handle.keys()) names.push(`${folder}/${file}`);
+    return names.length;
+  };
+  try {
+    const progress = (fraction, remaining) => {
+      first ??= performance.now();
+      told.push({ fraction, remaining });
+      if (fraction >= cancelAt) cancel.abort();
+    };
+    const made = await interpolate(input, name, { url: `${folder}/model.gguf`, sha256 }, job, progress, cancel.signal);
+    const end = performance.now();
+    await fetch(`${folder}/out/${encodeURIComponent(made.name)}`, { method: 'PUT', body: await (await fetch(made.output)).blob() });
+    const kept = await files();
+    await release(made.output);
+    return { ...made, facts, ready_s: (first - start) / 1000, seconds: (end - first) / 1000, told: told.length, last: told.at(-1), kept, left: await files() };
+  } catch (e) {
+    return { failed: e.name, message: e.message, facts, told: told.length, left: await files() };
+  }
+}
+
+// Pictures as the comparison of two files takes them: the mean of every one, and how long they took
+export async function shots(folder, name, { count = 1e9, ...more }) {
+  const frames = new Frames(new URL(`${folder}/${name}`, location.href).href, more);
+  const means = [];
+  const start = performance.now();
+  for (let one; means.length < count && (one = await frames.next());) {
+    let sum = 0;
+    for (let i = 1; i < one.length; i += 4) sum += one[i];
+    means.push((4 * sum) / one.length);
+  }
+  frames.stop();
+  return { means, ms: (performance.now() - start) / means.length };
 }

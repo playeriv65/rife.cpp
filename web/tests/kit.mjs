@@ -1,9 +1,9 @@
 // RIFE Kit as a web page, the folder that app/tool/build_web.sh writes, in a real browser with mouse and files: node tests/kit.mjs FOLDER VIDEO [SHOTS]
 // With RIFE_CHROME_WINDOW and a GPU it also waits for new frames; without a window Chrome shows none (README.md).
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { free, Page, start } from '../tools/browser.mjs';
 import { serve } from '../tools/serve.mjs';
 
@@ -121,6 +121,16 @@ const WORDS = {
     measure: 'Measure',
     again: 'Measure again',
     more: 'More',
+    tools: 'Tools',
+    interpolate: 'Frame interpolation',
+    slow: 'Slow motion',
+    choose: 'Choose files',
+    save: 'Save',
+    compare: 'Compare',
+    remove: 'Remove',
+    cancel: 'Cancel',
+    back: 'Back',
+    close_: 'Close',
   },
   zh: {
     open: '打开文件',
@@ -135,6 +145,16 @@ const WORDS = {
     measure: '测速',
     again: '重新测速',
     more: '更多',
+    tools: '工具',
+    interpolate: '补帧',
+    slow: '慢动作',
+    choose: '选择文件',
+    save: '保存',
+    compare: '对比',
+    remove: '移除',
+    cancel: '取消',
+    back: '返回',
+    close_: '关闭',
   },
 };
 const SIZES = { wide: { width: 1280, height: 800 }, narrow: { width: 420, height: 800 } };
@@ -172,6 +192,49 @@ async function more(app, words, name) {
   await app.shot(`${name}_11_models`);
   await app.click('移除');
   await app.sees('下载');
+  await app.click(words.player);
+}
+
+// A file with new frames, saved and beside the original; another one that is stopped
+async function tools(app, words, name) {
+  const into = join(files, name);
+  mkdirSync(into);
+  await app.page.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: into });
+  await app.click(words.tools);
+  await app.click(words.interpolate);
+  await app.shot(`${name}_12_tool`);
+  await app.choose(words.choose, video);
+  await app.sees(words.cancel);
+  await app.shot(`${name}_13_running`);
+  const began = Date.now();
+  await app.sees(words.save, 400);
+  console.log(`a file with new frames after ${((Date.now() - began) / 1000).toFixed(1)} s`);
+  await app.click(words.save);
+  const saved = join(into, `${basename(video, '.mp4')}_60fps.mp4`);
+  for (let i = 0; i < 40 && !existsSync(saved); ++i) await sleep(250);
+  assert(statSync(saved).size > statSync(video).size / 10);
+  await app.shot(`${name}_14_made`);
+  await app.click(words.compare);
+  await sleep(3000);
+  await app.shot(`${name}_15_compared`);
+  await app.click(words.close_);
+  await app.click(words.back);
+  await app.click(words.slow);
+  await app.choose(words.choose, video);
+  await app.click(words.cancel);
+  await app.mouse('mouseMoved', 640, 20); // else the name of the button that is there now lies over it
+  await sleep(2000);
+  assert(!(await app.page.evaluate(app.place(words.cancel))));
+  await app.click(words.remove);
+  await app.shot(`${name}_16_removed`);
+  const kept = `(async () => {
+    const names = [];
+    for await (const folder of (await (await navigator.storage.getDirectory()).getDirectoryHandle('rife-kit')).values())
+      for await (const [name, file] of folder.entries()) names.push([name, (await file.getFile()).size]);
+    return names;
+  })()`;
+  for (let i = 0; i < 40 && (await app.page.evaluate(kept)).length; ++i) await sleep(250); // kernels that are being compiled come first
+  assert.deepEqual(await app.page.evaluate(kept), []);
   await app.click(words.player);
 }
 
@@ -220,6 +283,7 @@ try {
       await app.key('q', 'KeyQ');
       await app.sees(words.open);
       if (language === 'zh' && size === SIZES.wide) await more(app, words, name);
+      if (size === SIZES.wide) await tools(app, words, name);
       if (plays && size === SIZES.wide) {
         await app.click(words.device);
         await app.click(words.measure);

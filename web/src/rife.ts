@@ -4,7 +4,7 @@ import { Plan, type Binding, type Change, type Layout, type Level, type Settings
 
 export type { Change, Level, Plane, Video } from './plan.js';
 
-// How a frame gets into the planes of the network, textures of the format r8unorm: commands for `encoder`, or writes to the queue
+// How a frame gets into the planes of the network, textures of the format r8unorm, or r16float with the codes of more bits: commands for `encoder`, or writes to the queue
 export type Source = (encoder: GPUCommandEncoder, planes: GPUTexture[]) => void;
 export interface Frame {
   id: number; // the same number means the same picture: it is read and encoded once, and kept for the next calls. Below 2^32
@@ -20,6 +20,7 @@ export interface Options {
   busy?: number;
   calm?: boolean; // compiles one kernel after the other, which leaves the GPU to a video that plays
   fullRange?: boolean; // of the planes: black is 0 and white 255, not 16 and 235
+  chromaLocation?: number; // where the samples of U and V lie, rife_frame of include/rife.h; 1 if not said, the middle of 2 x 2 pixels
 }
 
 const enum Kind {
@@ -27,7 +28,7 @@ const enum Kind {
   Sampled = 1,
   StorageImage = 3,
 }
-const FORMATS: Record<number, GPUTextureFormat> = { 9: 'r8unorm', 76: 'r16float', 83: 'rg16float', 97: 'rgba16float' }; // of VkFormat
+const FORMATS: Record<number, GPUTextureFormat> = { 9: 'r8unorm', 70: 'r16float', 76: 'r16float', 83: 'rg16float', 97: 'rgba16float' }; // of VkFormat; codes of 16 bits are in fp16, which is exact up to 11: WebGPU does not filter r16unorm
 const ROW = 256;
 
 interface Kernel {
@@ -117,6 +118,7 @@ export class Rife {
       nvidia: device.adapterInfo?.vendor === 'nvidia',
       busy: options.busy ?? 140,
       groupMemory: (rife.half ? 1 : 0.5) * Math.min(device.limits.maxComputeWorkgroupStorageSize, 64 * device.limits.maxComputeInvocationsPerWorkgroup),
+      chromaLocation: options.chromaLocation ?? 1,
     };
     rife.plan = await Plan.open(options.plan, options.model, options.video, settings, {
       buffer: (id, size) => {
@@ -141,7 +143,7 @@ export class Rife {
   get planes() {
     return this.layout.planes;
   }
-  // The planes of the last frame, codes of 8 bits in rows of whole words (`planes`)
+  // The planes of the last frame, codes of 8 or 16 bits in rows of whole words (`planes`)
   get output(): GPUBuffer {
     return this.buffers.get(this.layout.output)!;
   }
@@ -158,6 +160,10 @@ export class Rife {
     return ms;
   }
 
+  // Instead of `take`, where the first plane of a frame is at hand, in rows without gaps
+  look(id: number, luma: Uint8Array): void {
+    this.plan.look(id, luma);
+  }
   change(a: number, b: number): Change {
     return this.plan.change(a, b);
   }
@@ -167,6 +173,7 @@ export class Rife {
   // and all of them together take longer
   async interpolate(a: Frame, b: Frame, t: number, level: number, record?: (encoder: GPUCommandEncoder) => void, timings?: Timing[]): Promise<number> {
     const steps = this.plan.interpolate(a.id, b.id, t, level, this.fullRange);
+    const shared = this.plan.shared(t);
     const encoder = this.device.createCommandEncoder();
     const job = this.job();
     const stamps = timings && new Stamps(this.device, steps.length);
@@ -174,9 +181,9 @@ export class Rife {
     record?.(encoder);
     stamps?.end(encoder);
     const { ms, data } = await this.submit(encoder, job, this.buffers.get(this.layout.motion)!);
-    this.plan.moved(a.id, b.id, data.reduce((x, y) => x + y, 0) / data.length);
+    const fast = this.plan.moved(a.id, b.id, data.reduce((x, y) => x + y, 0) / data.length);
     if (stamps) timings.push(...(await stamps.read()));
-    return ms;
+    return shared && fast ? ms + (await this.interpolate(a, b, t, level, record, timings)) : ms;
   }
 
   // Which level the next frame takes: the best one up to `best` that has kept to `most` milliseconds per new frame. It needs to know what a frame takes alone (`choose`)
@@ -271,10 +278,10 @@ export class Rife {
   }
 
   private image(id: number, width: number, height: number, vkFormat: number, memory: number, at: number): void {
-    const format = this.format(FORMATS[vkFormat]);
-    if (!format) throw new Error(`no texture format for ${vkFormat}`);
-    const usage =
-      GPUTextureUsage.TEXTURE_BINDING | (format === 'r8unorm' ? GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST : GPUTextureUsage.STORAGE_BINDING);
+    if (!FORMATS[vkFormat]) throw new Error(`no texture format for ${vkFormat}`);
+    const given = vkFormat === 9 || vkFormat === 70; // a plane of a frame
+    const format = given ? FORMATS[vkFormat] : this.format(FORMATS[vkFormat]);
+    const usage = GPUTextureUsage.TEXTURE_BINDING | (given ? GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST : GPUTextureUsage.STORAGE_BINDING);
     const texture = this.device.createTexture({ size: [width, height], format, usage });
     this.images.set(id, texture);
     if (memory) this.images.set(`${memory}:${at}`, texture);

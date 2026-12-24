@@ -15,6 +15,7 @@ export interface Video {
   width: number;
   height: number;
   rgb: boolean; // the planes are R, G, B; else Y and, with half the width and height, U and V
+  bits?: number; // 8 if not said; more: samples of 16 bits, of which the lowest ones count
 }
 export interface Settings {
   realtime: boolean; // for playback: without the levels that only files use
@@ -23,6 +24,7 @@ export interface Settings {
   nvidia: boolean; // the kernels per pixel sum up in fp32, and tiles of outputs share a group
   busy: number; // groups of 64 lanes that keep the GPU busy
   groupMemory: number;
+  chromaLocation: number; // rife_frame of include/rife.h
 }
 export interface Plane {
   width: number;
@@ -47,7 +49,7 @@ export interface Layout {
 export type Change = 'follows' | 'cut' | 'same'; // from a frame to the next one: by motion, another scene, the same picture again
 export type Step = { slot: number; which: number } | { launch: number; args: Uint8Array; groups: [number, number, number] };
 
-interface Exports {
+export interface Exports {
   memory: WebAssembly.Memory;
   _initialize?(): void;
   rife_web_memory(bytes: number): number;
@@ -65,7 +67,42 @@ interface Exports {
   rife_web_choose(ms: number, levels: number): void;
   rife_web_took(level: number, a: number, b: number, ms: number, now: number): void;
   rife_web_pick(most: number, best: number, now: number): number;
-  rife_web_moved(a: number, b: number, pixels: number): void;
+  rife_web_shared(t: number): number;
+  rife_web_moved(a: number, b: number, pixels: number): number;
+  rife_web_look(id: number, luma: number): void;
+  rife_web_level(quality: number, levels: number): number;
+  rife_web_rate(text: number, own: number, rate: number): number;
+  rife_web_file(fps: number, grid: number, tick: number, rate: number, slowdown: number): void;
+  rife_web_file_expected(seconds: number): number;
+  rife_web_file_add(time: number): void;
+  rife_web_file_end(): void;
+  rife_web_file_wants(n: number): number;
+  rife_web_file_at(n: number): number;
+  rife_web_file_shown(t: number, follows: number): number;
+}
+
+// An instance of plan.wasm; without a host it makes no network
+export async function start(module: WebAssembly.Module, host?: Host): Promise<Exports> {
+  let wasm: Exports;
+  const ints = (at: number, n: number) => new Uint32Array(wasm.memory.buffer, at, n);
+  const calls: WebAssembly.ModuleImports = {
+    buffer: (id: number, bytes: number) => host!.buffer(id, bytes),
+    image: (...all: [number, number, number, number, number, number]) => host!.image(...all),
+    write: (id: number, at: number, bytes: number) => host!.write(id, new Uint8Array(wasm.memory.buffer, at, bytes)),
+    launch: (id: number, kernel: number, constants: number, constantCount: number, binds: number, bindCount: number, role: number) => {
+      const list: Binding[] = [];
+      const b = ints(binds, 3 * bindCount);
+      for (let i = 0; i < b.length; i += 3) list.push({ kind: b[i], id: b[i + 1], at: b[i + 2] });
+      const numbers = [...new Int32Array(wasm.memory.buffer, constants, constantCount)];
+      host!.launch(id, text(wasm.memory, kernel), numbers, list, text(wasm.memory, role));
+    },
+  };
+  // What the C library would ask an operating system for: nothing that is needed here
+  const imports: WebAssembly.Imports = { host: calls };
+  for (const i of WebAssembly.Module.imports(module)) if (i.module !== 'host') (imports[i.module] ??= {})[i.name] = () => 52;
+  wasm = (await WebAssembly.instantiate(module, imports)).exports as unknown as Exports;
+  wasm._initialize?.();
+  return wasm;
 }
 
 export class Plan {
@@ -75,25 +112,8 @@ export class Plan {
   ) {}
 
   static async open(module: WebAssembly.Module, model: ArrayBuffer, video: Video, settings: Settings, host: Host): Promise<Plan> {
-    let wasm: Exports;
+    const wasm = await start(module, host);
     const ints = (at: number, n: number) => new Uint32Array(wasm.memory.buffer, at, n);
-    const calls: WebAssembly.ModuleImports = {
-      buffer: (id: number, bytes: number) => host.buffer(id, bytes),
-      image: (...all: [number, number, number, number, number, number]) => host.image(...all),
-      write: (id: number, at: number, bytes: number) => host.write(id, new Uint8Array(wasm.memory.buffer, at, bytes)),
-      launch: (id: number, kernel: number, constants: number, constantCount: number, binds: number, bindCount: number, role: number) => {
-        const list: Binding[] = [];
-        const b = ints(binds, 3 * bindCount);
-        for (let i = 0; i < b.length; i += 3) list.push({ kind: b[i], id: b[i + 1], at: b[i + 2] });
-        const numbers = [...new Int32Array(wasm.memory.buffer, constants, constantCount)];
-        host.launch(id, text(wasm.memory, kernel), numbers, list, text(wasm.memory, role));
-      },
-    };
-    // What the C library would ask an operating system for: nothing that a plan needs
-    const imports: WebAssembly.Imports = { host: calls };
-    for (const i of WebAssembly.Module.imports(module)) if (i.module !== 'host') (imports[i.module] ??= {})[i.name] = () => 52;
-    wasm = (await WebAssembly.instantiate(module, imports)).exports as unknown as Exports;
-    wasm._initialize?.();
     const plan = new Plan(wasm, wasm.rife_web_memory(4));
     const at = wasm.rife_web_memory(model.byteLength);
     new Uint8Array(wasm.memory.buffer, at, model.byteLength).set(new Uint8Array(model));
@@ -101,7 +121,7 @@ export class Plan {
     const values = [
       video.width,
       video.height,
-      8,
+      video.bits ?? 8,
       sub,
       sub,
       Number(video.rgb),
@@ -114,6 +134,7 @@ export class Plan {
       Number(settings.nvidia),
       settings.busy,
       settings.groupMemory,
+      settings.chromaLocation,
     ];
     const list = wasm.rife_web_memory(4 * values.length);
     ints(list, values.length).set(values);
@@ -154,6 +175,12 @@ export class Plan {
     this.wasm.rife_web_seen(id, at);
     this.wasm.rife_web_release(at);
   }
+  // Instead of `take`, for `change`: the first plane of a frame, in rows without gaps
+  look(id: number, luma: Uint8Array): void {
+    const at = this.copied(luma);
+    this.wasm.rife_web_look(id, at);
+    this.wasm.rife_web_release(at);
+  }
   change(a: number, b: number): Change {
     const kind = this.wasm.rife_web_change(a, b);
     if (kind < 0) throw this.error();
@@ -172,11 +199,15 @@ export class Plan {
     return this.wasm.rife_web_pick(most, best, now);
   }
 
-  moved(a: number, b: number, pixels: number): void {
-    this.wasm.rife_web_moved(a, b, pixels);
+  // Whether the output that was planned last, of the time t, shares a run in a file; it is made again when `moved` finds the motion fast
+  shared(t: number): boolean {
+    return this.wasm.rife_web_shared(t) !== 0;
+  }
+  moved(a: number, b: number, pixels: number): boolean {
+    return this.wasm.rife_web_moved(a, b, pixels) !== 0;
   }
 
-  private copied(data: Float32Array | Float64Array): number {
+  private copied(data: Float32Array | Float64Array | Uint8Array): number {
     const at = this.wasm.rife_web_memory(data.byteLength);
     new Uint8Array(this.wasm.memory.buffer, at, data.byteLength).set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
     return at;
@@ -199,7 +230,7 @@ export class Plan {
   }
 }
 
-function text(memory: WebAssembly.Memory, at: number): string {
+export function text(memory: WebAssembly.Memory, at: number): string {
   const bytes = new Uint8Array(memory.buffer, at);
   return new TextDecoder().decode(bytes.slice(0, bytes.indexOf(0)));
 }

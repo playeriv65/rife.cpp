@@ -314,6 +314,18 @@ abstract class L10n {
   /// **'Open folder'**
   String get openFolder;
 
+  /// No description provided for @save.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get save;
+
+  /// No description provided for @whatIsCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound goes into the new file. Subtitles and chapters do not.'**
+  String get whatIsCopied;
+
   /// No description provided for @replace.
   ///
   /// In en, this message translates to:
@@ -1675,6 +1687,18 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'This browser does not know the format of this file. MP4 with H.264 and WebM usually play; HEVC depends on browser and GPU. RIFE Kit for computers plays nearly everything.'**
   String get errorUnknownFormat;
+
+  /// No description provided for @errorCodecUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'This browser cannot decode this video. The program can.'**
+  String get errorCodecUnknown;
+
+  /// No description provided for @errorSoundUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'This browser cannot take over the sound of this video. The program can.'**
+  String get errorSoundUnknown;
 
   /// No description provided for @errorNoWebGpu.
   ///

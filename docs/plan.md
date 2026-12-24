@@ -131,8 +131,7 @@ State on 2026-12-23: the network runs in Chrome and is right on NVIDIA under Lin
 - Radeon 780M and OnePlus 15: right pictures, speed beside Vulkan, the canvas on a real screen, sound. Aim: 1080p from 24 to 60 at 720 lines with block 4 on the 780M;
 - the picture appears after about 5 s, most of them compiling every level: start with the first one and compile the others while it plays, as the Vulkan engine does (docs/vulkan.md, "The first start");
 - Firefox (naga knows no `bitcast` between `u32` and `vec2<f16>`; the kernels for fp32 do without) and Safari;
-- video with 10 bits and HDR;
-- the tools of RIFE Kit on the web, below.
+- video with 10 bits and HDR in the player; files have it.
 
 **Why the plan is compiled and not written again.** Which maps a launch reads, tilings, packing of the weights and the shared run between two frames are 1100 lines of C++ that change every week. A second set in
 TypeScript would have to follow each change; as WebAssembly it is the same code, for 130 KB. The C interface stays blocking: the browser does not use it.
@@ -142,11 +141,4 @@ TypeScript would have to follow each change; as WebAssembly it is the same code,
 The player, the comparison, "This device" and the models are there (`app/AGENTS.md`, "In a browser"); nothing is published. The site for it (`site/`, docs/release.md) holds the models too, since pages cannot read GitHub's releases.
 Open: how smooth it is on a real screen, Firefox and Safari, a phone's gestures (a finger only calls the bars so far), 120 per second, a check of the pictures in the speed test as `rife` does it.
 
-**The tools** (new frames for a file, slow motion) are the next step, of middle size. All parts exist in browsers, and the engine needs no change:
-1. Reading and writing files: Mediabunny (MPL-2.0, no dependencies) reads mp4, webm and mkv and writes mp4 in a stream; `mp4box.js` (BSD) knows mp4 only. Used as it is, its licence leaves ours alone. Sound packets are copied, not encoded.
-2. `web/src/convert.ts`, about 200 lines: `VideoDecoder`, `Screen.read` (it takes a `VideoFrame` already), `Rife` without `realtime` and at the best level, an `OffscreenCanvas` as the `VideoFrame` of the output,
-   `VideoEncoder` (H.264, else VP9 or AV1). Times and the number of new frames are those of `rife` (`src/core`), which has to be compiled into `plan.wasm` instead of being written again.
-3. `WebRife`: `video.probe`, `video.interpolate`, `video.slow_motion` with progress and cancelling; the queue and the options appear by themselves once the actions are there. `Files.show` becomes a download.
-   Chrome writes straight to a chosen file (`showSaveFilePicker`); others keep the result in the browser's own files first, up to its quota.
-4. The comparison of two files needs `Rife.frames`, from the same decoder.
-The risks: the encoder is slower than the network (1080p in hardware is fine, software encoding is not), a tab in the background may be slowed down (a worker is not), and variable frame rates. Compare one film with the output of `rife` frame by frame.
+**The tools** make files as `rife` does (`web/README.md`, "Files"). Chrome could write straight to a chosen file (`showSaveFilePicker`); all browsers keep the result in the page's own files first, up to its quota, and save it from there.

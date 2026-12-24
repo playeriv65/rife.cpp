@@ -10,8 +10,8 @@ class VideoInfo {
   const VideoInfo({required this.width, required this.height, required this.fps, required this.duration});
 
   factory VideoInfo.fromJson(Json json) => VideoInfo(
-    width: json['width'] as int,
-    height: json['height'] as int,
+    width: (json['width'] as num).toInt(), // in a browser every number is a double
+    height: (json['height'] as num).toInt(),
     fps: (json['fps'] as num).toDouble(),
     duration: seconds(json['duration_s'] as num),
   );

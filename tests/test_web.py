@@ -41,6 +41,24 @@ def video(n, h, w):
         yield [16 + (r * (219 / 255)).astype(np.uint8), *(np.ascontiguousarray(x[::2, ::2]) for x in (g, b))]
 
 
+def test_fast_motion_in_a_file_has_a_run_for_every_output(tmp_path):
+    """As test_engine.py has it for the program: the interval itself decides, whatever came before"""
+    path = untrained(tmp_path / 'model.gguf', push=0.5)
+    frames, reference = list(video(5, 128, 256)), Reference(path)
+    for i, planes in enumerate(frames):
+        (tmp_path / f'{i}.bin').write_bytes(b''.join(p.tobytes() for p in planes))
+    calls = [{'a': i, 'b': i + 1, 't': t, 'level': 0} for i, t in ((0, 0.4), (0, 0.8), (1, 0.2))]
+    options = {'video': {'width': 256, 'height': 128, 'rgb': False}, 'realtime': False}
+    (tmp_path / 'case.json').write_text(json.dumps({'options': options, 'frames': 5, 'calls': calls}))
+    browser('frames', tmp_path)
+    for i, call in enumerate(calls):
+        made = np.split(np.fromfile(tmp_path / f'out/{i}', np.uint8), np.cumsum([p.size for p in frames[0]])[:-1])
+        made = [m.reshape(p.shape) for m, p in zip(made, frames[0], strict=True)]
+        pair = [[torch.from_numpy(p) / 255 for p in frames[call[k]]] for k in ('a', 'b')]
+        ways = [reference.planes(*pair, call['t'], 0, chroma_location=1, shared=shared) for shared in (True, False)]
+        assert [psnr(made, way, 255) > 50 for way in ways] == [False, True], call
+
+
 @pytest.mark.parametrize('structure', [{}, LUMA_ONLY], ids=['full', 'luma only'])
 @pytest.mark.parametrize('h, w, lines', [(102, 204, 0), (514, 300, 120)])
 @pytest.mark.parametrize('off', [ALL_PARTS, 0])

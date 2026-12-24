@@ -9,17 +9,11 @@
 #include <thread>
 #include <vector>
 
+#include "../src/core/new_rate.h"
 #include "process.h"
 
 std::string program(const char* name);  // ffmpeg or ffprobe: RIFE_FFMPEG and its folder, beside this program, in the folders of PATH; throws ffmpeg_missing
 std::string own_folder();
-
-struct Fraction {
-  int64_t num = 0, den = 1;
-  double value() const { return static_cast<double>(num) / static_cast<double>(den); }
-  std::string text() const { return std::to_string(num) + '/' + std::to_string(den); }
-};
-bool parse(const std::string& s, Fraction& f);  // 60, 59.94, 24000/1001
 
 struct Video {  // the first video stream of a file
   std::string codec;
@@ -40,7 +34,7 @@ Video probe(const std::string& input);
 
 struct Picture {
   uint64_t number;            // in the video
-  double time;                // seconds
+  double time;                // seconds, as the file has it
   std::vector<uint8_t> data;  // planes behind each other, rows without gaps
 };
 

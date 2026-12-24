@@ -30,4 +30,7 @@ class DesktopFiles implements Files {
       await Process.start('xdg-open', [p.dirname(path)]);
     }
   }
+
+  @override
+  Future<void> release(String path) async {}
 }

@@ -1,10 +1,11 @@
-// What RIFE Kit asks of the engine in a browser (app/lib/src/web/engine.dart), beside the player: the actions `device.*` of docs/cli.md
+// What RIFE Kit asks of the engine in a browser (app/lib/src/web/engine.dart), beside the player: the actions `device.*` of docs/cli.md, and from tools.ts those `video.*`
 import { describe as facts, rates as measured, type Facts, type Rates } from './device.js';
 import { play as start, type Player } from './player.js';
 import { needs, Rife, type Source } from './rife.js';
 import { load, type File } from './store.js';
 
 export { has, load, remove } from './store.js';
+export { Frames, interpolate, probe, release, save } from './tools.js';
 
 const plan = () => (compiled ??= WebAssembly.compileStreaming(fetch(new URL('plan.wasm', import.meta.url))));
 let compiled: Promise<WebAssembly.Module> | undefined;

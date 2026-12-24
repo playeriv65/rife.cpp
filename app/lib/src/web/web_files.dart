@@ -1,6 +1,9 @@
+import 'dart:js_interop';
+
 import 'package:file_selector/file_selector.dart';
 
 import '../ports/files.dart';
+import 'engine.dart';
 
 /// Files that the user gives to the page, by the browser's dialog or by dropping them. A page finds no other files of a folder, so what it was given is its list.
 class WebFiles implements Files {
@@ -33,7 +36,12 @@ class WebFiles implements Files {
     return address;
   }
 
-  /// Not offered: `Player.acts`.
   @override
-  Future<void> show(String path) => throw UnsupportedError('a page knows no folders');
+  Future<void> show(String path) async {
+    final [output, name] = path.split('#');
+    (await engine).save(output, Uri.decodeComponent(name));
+  }
+
+  @override
+  Future<void> release(String path) async => (await engine).release(path.split('#').first).toDart;
 }

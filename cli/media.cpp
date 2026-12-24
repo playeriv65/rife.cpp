@@ -6,7 +6,6 @@
 #include <cstring>
 #include <filesystem>
 #include <map>
-#include <numeric>
 #include <sstream>
 
 #include "action.h"
@@ -103,29 +102,6 @@ std::string program(const char* name) {
   for (const fs::path& f : folders)
     if (fs::is_regular_file(f / file, none)) return (f / file).u8string();
   throw Error("ffmpeg_missing", std::string("there is no ") + name + "; install FFmpeg, put it beside this program or name it in RIFE_FFMPEG", kNotRun);
-}
-
-bool parse(const std::string& s, Fraction& f) {
-  char* end = nullptr;
-  const double a = std::strtod(s.c_str(), &end);
-  double b = 1;
-  if (end == s.c_str()) return false;
-  if (*end == '/') {
-    const char* const from = end + 1;
-    b = std::strtod(from, &end);
-    if (end == from) return false;
-  }
-  if (*end || !(a > 0) || !(b > 0) || a > 1e9 || b > 1e9) return false;
-  if (a == std::floor(a) && b == std::floor(b)) {
-    f = {std::llround(a), std::llround(b)};
-  } else {  // 59.94 means 60000/1001
-    const double v = a / b, ntsc = v * 1.001;
-    f = std::abs(ntsc - std::round(ntsc)) < 0.002 && std::abs(v - std::round(v)) > 1e-6 ? Fraction{std::llround(ntsc) * 1000, 1001}
-                                                                                        : Fraction{std::llround(v * 1000), 1000};
-  }
-  const int64_t d = std::gcd(f.num, f.den);
-  f.num /= d, f.den /= d;
-  return f.num > 0;
 }
 
 std::string Video::pixels() const {
@@ -255,8 +231,6 @@ Source::~Source() {
 
 void Source::read() {
   const size_t bytes = frame_bytes(video_);
-  const double grid = video_.grid.value();
-  double first = 0;
   for (uint64_t n = 0;; ++n) {
     auto p = std::make_shared<Picture>();
     p->number = n;
@@ -267,10 +241,6 @@ void Source::read() {
     if (!whole || closing_ || times_.empty()) break;
     p->time = times_.front();
     times_.pop_front();
-    // Containers round the times, Matroska to milliseconds: back to the exact ones where the frames follow a rate
-    if (!n) first = p->time;
-    const double exact = first + std::round((p->time - first) * grid) / grid;
-    if (std::abs(exact - p->time) <= video_.tick) p->time = exact;
     change_.wait(lock, [&] { return ready_.size() < kAhead || closing_; });
     if (closing_) break;
     ready_.push_back(std::move(p));

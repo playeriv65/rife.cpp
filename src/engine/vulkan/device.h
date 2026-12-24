@@ -29,10 +29,11 @@ struct Device {
   bool addresses = false;
   // The driver cuts off what becomes fp16, unless a kernel asks it to round: NVIDIA's. That doubled the error of the flow
   bool asks_to_round = false;
-  bool cubic = false;       // the sampler has a Catmull-Rom filter, for some formats (Vulkan::filters)
-  size_t group_memory = 0;  // bytes per work-group
-  bool in_order = false;    // WebGPU: every launch waits for the one before it, also those that write other parts of a buffer
-  size_t chip_memory = 0;   // on-chip memory that buffers and images can be placed in (Adreno)
+  bool cubic = false;        // the sampler has a Catmull-Rom filter, for some formats (Vulkan::filters)
+  size_t group_memory = 0;   // bytes per work-group
+  bool code_images = false;  // images of frames with 16 bits per sample hold the codes in fp16, not in UNORM: WebGPU does not filter that
+  bool in_order = false;     // WebGPU: every launch waits for the one before it, also those that write other parts of a buffer
+  size_t chip_memory = 0;    // on-chip memory that buffers and images can be placed in (Adreno)
   float tick_ns = 0;
   // For people who ask what the GPU has (Vulkan::gpus)
   std::vector<VkCooperativeMatrixPropertiesKHR> steps;  // all that its driver has

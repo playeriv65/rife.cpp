@@ -9,6 +9,9 @@ abstract interface class Files {
   /// What the player opens [file] by, one that was chosen or dropped.
   String take(XFile file);
 
-  /// Opens the folder of [path] with the file selected.
+  /// Opens the folder of [path] with the file selected; a page saves it among the downloads.
   Future<void> show(String path);
+
+  /// [path] is a result that is no longer in the list. Files of the user stay; a page keeps its results only for this list.
+  Future<void> release(String path);
 }

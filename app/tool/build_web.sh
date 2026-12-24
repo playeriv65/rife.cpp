@@ -28,7 +28,7 @@ cp -r build/web/. "$to" && rm -f "$to/.last_build_id" "$to/flutter_service_worke
 find "$to/canvaskit" -name '*.symbols' -delete
 rm -rf "$to"/canvaskit/{wimp,skwasm_heavy}.* "$to/canvaskit/webparagraph" # Flutter's other ways to draw, which are off
 
-mkdir "$to/engine" && cp ../web/dist/{kit,player,rife,plan,kernels,rates,device,screen,sound,store,timing}.js ../web/dist/plan.wasm "$to/engine/"
+mkdir "$to/engine" && cp ../web/dist/{convert,device,film,kernels,kit,mediabunny,new_rate,plan,player,rates,rife,screen,sound,store,stretch,timing,tools,work}.js ../web/dist/{plan.wasm,mediabunny-LICENSE.txt} "$to/engine/"
 cp icon/icon.svg "$to/"
 # Flutter draws letters itself. Those of the texts of the app are in one small font, which is there before the first text (lib/start_web.dart)
 kept=build/web-fonts noto=https://raw.githubusercontent.com/notofonts/noto-cjk

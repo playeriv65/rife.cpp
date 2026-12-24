@@ -133,6 +133,12 @@ class L10nZh extends L10n {
   String get openFolder => '打开文件夹';
 
   @override
+  String get save => '保存';
+
+  @override
+  String get whatIsCopied => '声音会写进新文件，字幕和章节不会。';
+
+  @override
   String get replace => '替换';
 
   @override
@@ -866,6 +872,12 @@ class L10nZh extends L10n {
 
   @override
   String get errorUnknownFormat => '这个浏览器放不了这种格式。MP4（H.264）和 WebM 一般都能放，HEVC 要看浏览器和显卡。电脑版 RIFE Kit 能放几乎所有格式。';
+
+  @override
+  String get errorCodecUnknown => '这个浏览器解不了这个视频，桌面版可以。';
+
+  @override
+  String get errorSoundUnknown => '这个浏览器处理不了这个视频的声音，桌面版可以。';
 
   @override
   String get errorNoWebGpu => '这个浏览器用不了 WebGPU，不能补帧。请换新版 Chrome 或 Edge，并更新显卡驱动。';

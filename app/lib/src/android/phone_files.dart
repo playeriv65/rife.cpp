@@ -26,4 +26,7 @@ class PhoneFiles implements Files {
   Future<void> show(String path) async {
     if (await _phone.publish(path) case final address?) await _phone.open(address);
   }
+
+  @override
+  Future<void> release(String path) async {}
 }

@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "@webgpu/types": "^0.1.66",
+    "mediabunny": "1.66.8",
     "prettier": "^3.7.4",
     "typescript": "^5.9.3"
   }

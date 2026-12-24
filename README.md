@@ -76,7 +76,7 @@ Frames go from the video decoder to the screen without a copy through the CPU. O
 | Windows, AMD | tested on a Radeon 780M |
 | Android, Snapdragon | tested on one phone, as a library |
 | Windows, NVIDIA; Intel; other phones | should work, not tested yet |
-| browser (WebGPU) | runs in Chrome, not released: [web](web/README.md) |
+| browser (WebGPU) | runs in Chrome, also makes files; not released: [web](web/README.md) |
 | macOS | planned |
 | RIFE Kit for Windows, Linux | in development; tested on virtual machines, on few real computers so far |
 

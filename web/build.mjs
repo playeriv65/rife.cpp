@@ -1,7 +1,7 @@
 // Builds dist/: the kernels of src/engine/shaders as WGSL, the plan of the network (src/engine/webgpu) as WebAssembly, and the TypeScript of src/.
 // Needs in the environment or in ../.env: RIFE_SLANGC (Slang, the version of cmake/shaders.cmake), RIFE_VULKAN_HEADERS (its include directory), RIFE_EMCC (em++).
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -114,5 +114,8 @@ function plan() {
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist);
+// A library of others, as they publish it: license and source in NOTICE
+copyFileSync(join(web, 'node_modules/mediabunny/dist/bundles/mediabunny.min.mjs'), join(dist, 'mediabunny.js'));
+copyFileSync(join(web, 'node_modules/mediabunny/LICENSE'), join(dist, 'mediabunny-LICENSE.txt'));
 await Promise.all([kernels('kernels.txt', WANTED, 'kernels.js'), kernels('measure/kernels.txt', RATES, 'rates.js'), Promise.resolve().then(plan)]);
 execFileSync(process.execPath, [join(web, 'node_modules/typescript/bin/tsc'), '-p', web], { stdio: 'inherit' });

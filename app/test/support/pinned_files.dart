@@ -5,6 +5,7 @@ import 'package:rife_panel/src/ports/files.dart';
 class PinnedFiles implements Files {
   List<String> next = const [];
   final List<String> shown = [];
+  final List<String> released = [];
 
   @override
   Future<List<XFile>> pick({bool multiple = true, FileKind kind = FileKind.video}) async =>
@@ -15,4 +16,7 @@ class PinnedFiles implements Files {
 
   @override
   Future<void> show(String path) async => shown.add(path);
+
+  @override
+  Future<void> release(String path) async => released.add(path);
 }

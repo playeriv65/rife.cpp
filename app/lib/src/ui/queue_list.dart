@@ -12,12 +12,18 @@ class QueueList extends StatelessWidget {
   final Catalog catalog;
   final void Function(Job job, XFile output) onCompare;
   final void Function(XFile output) onShow;
+  final void Function(Job job) onRemove;
+
+  /// Whether results are saved from here and not files already ([PanelApp.browser]).
+  final bool browser;
   const QueueList({
     super.key,
     required this.queue,
     required this.catalog,
     required this.onCompare,
     required this.onShow,
+    required this.onRemove,
+    required this.browser,
   });
 
   @override
@@ -72,7 +78,7 @@ class QueueList extends StatelessWidget {
             Running() => const [],
             Done(:final output) => [
               TextButton(onPressed: () => onCompare(job, output), child: Text(l10n.compare)),
-              TextButton(onPressed: () => onShow(output), child: Text(l10n.openFolder)),
+              TextButton(onPressed: () => onShow(output), child: Text(browser ? l10n.save : l10n.openFolder)),
             ],
             Failed(:final error) => [
               if (error.code == 'output_exists')
@@ -82,7 +88,7 @@ class QueueList extends StatelessWidget {
           IconButton(
             tooltip: job.state is Running ? l10n.cancel : l10n.remove,
             icon: const Icon(Icons.close),
-            onPressed: () => queue.remove(job),
+            onPressed: () => onRemove(job),
           ),
         ],
       ),

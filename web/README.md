@@ -1,6 +1,6 @@
 # RIFE in the browser
 
-The network on WebGPU: a TypeScript library without dependencies, a page that plays a local video with new frames, and an extension for videos on other pages. Nothing is published yet.
+The network on WebGPU: a TypeScript library, a page that plays a local video with new frames, and an extension for videos on other pages. Nothing is published yet.
 
 |                 |                                                                                                                                                |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -12,6 +12,7 @@ The network on WebGPU: a TypeScript library without dependencies, a page that pl
 | `src/sound.ts`  | the sound waits for the picture                                                                                                                |
 | `src/timing.ts` | which frame is shown when; knows no browser                                                                                                    |
 | `src/kit.ts`    | what RIFE Kit calls (`app/lib/src/web`), with the timing of all levels; `src/store.ts` keeps the model files in the browser                    |
+| `src/tools.ts`  | new frames for a file, slow motion, what a file is, pictures for the comparison: each in a worker (`work.ts`, `convert.ts`, `film.ts`)         |
 | `demo/`         | the page: choose a video and a model file                                                                                                      |
 | `extension/`    | Manifest V3. A click on its button puts a canvas over the largest video of the page                                                            |
 
@@ -35,6 +36,21 @@ node -e "import('./tools/serve.mjs').then((m) => m.serve(8000, '.'))"     # http
 NVIDIA's driver the flags `--enable-features=Vulkan --use-angle=vulkan --disable-vulkan-surface`. With `RIFE_PLAYERS`, a folder with `npm install video.js@8 hls.js dplayer artplayer artplayer-plugin-danmuku plyr media-chrome`,
 also pages with these players.
 `tests/kit.mjs FOLDER VIDEO` uses RIFE Kit as a web page (the folder that `app/tool/build_web.sh` wrote) with mouse and files.
+
+## Files
+
+`tools.ts` does what `rife video.interpolate`, `video.slow_motion`, `video.probe` and `video.frames` do (docs/cli.md). [Mediabunny](https://github.com/Vanilagy/mediabunny) (MPL-2.0) reads and writes the containers; it is the only library here, stays
+a file of its own as its makers publish it, and is loaded when the first file is opened.
+
+- **Which frame is shown when** is one piece of code for both, `src/core/new_rate.h`, and so are cuts and repeated frames (`src/core/compare.h`): `plan.wasm` has them.
+- **Exact codes.** The planes of a decoded frame go to the GPU as the decoder has them, and the planes of the network's output to the encoder; no canvas is in between, so there is no way through RGB. Samples of more than 8 bits are in
+  images of `r16float`, which hold codes of up to 11 bits exactly: WebGPU does not filter `r16unorm`. 10 bits stay 10 bits if the browser has an encoder for them (Chrome: VP9 and AV1), and HDR keeps its marks.
+- **Streams.** The input is read in pieces, a few frames are on their way at a time, and the output is written into the page's own files (OPFS) by a worker.
+- **Kept:** sound (copied), rotation, the shape of the pixels, colour as the file names it, languages and tags. **Lost:** subtitles and chapters, which Mediabunny does not read. Where a file does not say what its colours
+  mean, Chrome takes BT.709, and the result says so. Colour of 4:2:2 and 4:4:4 is reduced to 4:2:0. Browsers do not tell where the samples of colour lie: at the left is assumed, as H.264 and HEVC mean it if nothing is said.
+- **Not possible:** codecs that the browser does not decode, among them HEVC without a decoder in hardware, and pictures of decoders in hardware that Chrome hands out in no known format.
+
+`uv run pytest -m engine tests/test_web_tools.py` compares times, frames, sound and colours with `rife`. It needs a GPU: every file compiles its kernels anew.
 
 ## The extension
 

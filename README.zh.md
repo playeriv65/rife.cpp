@@ -72,7 +72,7 @@ Windows 有免安装的文件夹和安装包，Linux 使用系统里的 mpv：[d
 | Windows，AMD | 已在 Radeon 780M 上测试 |
 | Android，骁龙 | 已在一部手机上测试，目前只有库 |
 | Windows，NVIDIA；Intel；其他手机 | 应该可以用，还没测试 |
-| 浏览器（WebGPU） | 已能在 Chrome 里运行，未发布：[web](web/README.md) |
+| 浏览器（WebGPU） | 已能在 Chrome 里播放和生成文件，未发布：[web](web/README.md) |
 | macOS | 计划中 |
 | RIFE Kit：Windows、Linux | 开发中；在虚拟机上测试过，试过的真实电脑还不多 |
 

@@ -156,6 +156,7 @@ class _HomePageState extends State<HomePage> {
       widget.playback.open(files.map(widget.files.take).toList().first);
       return;
     }
+    files = [for (final file in files) XFile(widget.files.take(file), name: file.name)];
     final tool = _tool ?? _toolAt(at);
     setState(() => _tool = tool);
     switch (tool) {
@@ -183,7 +184,14 @@ class _HomePageState extends State<HomePage> {
   Future<void> _pick({bool multiple = false}) async => _open(await widget.files.pick(multiple: multiple));
 
   Future<void> _pickFor(Comparison Function(XFile) place) async {
-    if (await widget.files.pick(multiple: false) case [final file]) setState(() => _comparison = place(file));
+    if (await widget.files.pick(multiple: false) case [final file]) {
+      setState(() => _comparison = place(XFile(widget.files.take(file), name: file.name)));
+    }
+  }
+
+  void _remove(Job job) {
+    widget.queue.remove(job);
+    if (job.state case Done(:final output)) widget.files.release(output.path);
   }
 
   void _compare(Job job, XFile output) => setState(() {
@@ -318,6 +326,8 @@ class _HomePageState extends State<HomePage> {
             catalog: catalog,
             onCompare: _compare,
             onShow: (output) => widget.files.show(output.path),
+            onRemove: _remove,
+            browser: widget.browser,
           ),
         ),
       ],
@@ -349,6 +359,10 @@ class _HomePageState extends State<HomePage> {
                 SliverToBoxAdapter(
                   child: OptionsForm(key: ValueKey(tool), options: _options[tool]!),
                 ),
+                if (widget.browser)
+                  SliverToBoxAdapter(
+                    child: Padding(padding: const EdgeInsets.only(top: 16), child: Text(l10n.whatIsCopied)),
+                  ),
                 const SliverToBoxAdapter(child: SizedBox(height: 24)),
                 SliverFillRemaining(
                   hasScrollBody: false,
