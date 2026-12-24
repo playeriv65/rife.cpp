@@ -117,6 +117,19 @@ def test_methods_and_times_do_not_disturb_each_other(kit, small_model):
                 np.testing.assert_array_equal(x, y)
 
 
+@pytest.mark.parametrize('method', METHODS)
+def test_vectors_in_disorder_do_not_change_the_picture(kit, small_model, method):
+    """In noise the vectors that land on a block of the new frame are many and all different, and arrive in another order every time"""
+    g = np.random.default_rng(0)
+    films = [[g.integers(16, 236, p.shape, np.uint8) for p in scene(0)] for _ in range(2)]
+    a, b = (frame(film, i + 1) for i, film in enumerate(films))
+    with kit.open(small_model, Video(W, H, 8, 1, 1)) as network:
+        want, _, *more = (beside(network, method, a, b, t) for t in (0.4, 0.8, 0.4, 0.4, 0.4))
+    for made in more:
+        for x, y in zip(made, want, strict=True):
+            np.testing.assert_array_equal(x, y)
+
+
 def test_a_field_of_the_frames_before_helps_no_less(kit, small_model):
     frames = [scene(t) for t in (0, 2, 4)]
     with kit.open(small_model, Video(W, H, 8, 1, 1)) as network:

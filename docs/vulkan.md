@@ -264,6 +264,10 @@ LPIPS (AlexNet), lower is better, beside the same methods on the processor (DIS:
 | DIS here / OpenCV | 0.0722 / 0.0757 | 0.0430 / 0.0439 |
 | MEMC here / processor | 0.0936 / 0.0972 | 0.0511 / 0.0514 |
 
+The vectors that land on a block of the new frame arrive in another order every time, so `memc_land.slang` keeps them sorted: until 2026-12-24 the choice depended on the order, and now and then a match that had
+not been measured yet was read from the frame before. Blocks of the picture changed from run to run, by up to 168 grey levels in a film. The sorted lists cost 0.03 ms on the Quadro, and the distance to the true frames is
+the same (26.88 and 26.86 dB, 41 frames of a film).
+
 The vectors are not the same as there: half of those of DIS lie within a pixel of OpenCV's.
 
 Time between two frames of a 24 fps film at 1080p, for two new frames at 60 fps, right half, 1000 intervals (`bench --beside`), ms:
