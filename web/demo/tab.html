@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>New frames for a film in another tab</title>
+    <link rel="stylesheet" href="demo.css" />
+    <link rel="stylesheet" href="tab.css" />
+    <script type="module" src="tab.js"></script>
+  </head>
+  <body>
+    <header>
+      <button id="share" class="button">Choose the tab with the film</button>
+      <button id="area" class="button" hidden>Area</button>
+      <button id="again" class="button" hidden>Find it again</button>
+      <button id="full" class="button" hidden>Full screen</button>
+      <output id="status"></output>
+    </header>
+    <main id="stage">
+      <video id="tab" muted autoplay playsinline></video>
+      <div id="frame"></div>
+    </main>
+  </body>
+</html>

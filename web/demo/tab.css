@@ -1,0 +1,30 @@
+button {
+  border: 0;
+  color: inherit;
+  font: inherit;
+}
+main {
+  position: relative;
+  background: #000;
+}
+#frame,
+main:not([data-view='tab']) #tab {
+  visibility: hidden;
+}
+main[data-view='tab'] > :not(#tab, #frame) {
+  visibility: hidden !important;
+}
+main[data-view='tab'] #frame {
+  visibility: visible;
+}
+#frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 3px solid #4af;
+  box-shadow: 0 0 0 9999px #0008;
+  clip-path: none;
+  touch-action: none;
+}
+main {
+  overflow: hidden;
+}
