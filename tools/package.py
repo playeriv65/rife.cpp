@@ -80,7 +80,7 @@ def add_demo(program, assets):
     (program / 'demo/LICENSE.txt').write_text(player.DEMO, encoding='utf-8', newline='\r\n')
 
 
-def add_paper(path, folder, what):
+def add_paper(path, to, what):
     """A text of the repository: its links lead to the same version there"""
     base = f'{REPOSITORY}/blob/{tag(what)}/'
 
@@ -98,7 +98,7 @@ def add_paper(path, folder, what):
     text = path.read_text(encoding='utf-8')
     for kind in (r'(\]\()(?!https?://|#)([^)\s]+)(\))', r'((?:src|srcset|href)=")(?!https?://|#)([^"]+)(")'):
         text = re.sub(kind, there, text)
-    (folder / path.name).write_text(text, encoding='utf-8', newline='\n')
+    to.write_text(text, encoding='utf-8', newline='\n')
 
 
 def finish(folder, models, assets, what):
@@ -106,7 +106,7 @@ def finish(folder, models, assets, what):
     models.mkdir()
     shutil.copy(assets / DEFAULT_MODEL, models)
     for paper in ('README.md', 'README.zh.md'):
-        add_paper(ROOT / paper, folder, what)
+        add_paper(ROOT / paper, folder / paper, what)
     for paper in ('LICENSE', 'NOTICE'):
         shutil.copy(ROOT / paper, folder)
 
@@ -115,9 +115,11 @@ def engine(native, system, assets, work):
     name = f'rife.cpp-{version("engine")}'
     program, plugin, library = (work / f'{name}-{kind}-{system}' for kind in ('program', 'mpv', 'library'))
     shutil.copytree(native / 'program', program)
-    add_paper(ROOT / 'docs/cli.md', program, 'engine')
+    add_paper(ROOT / 'docs/cli.md', program / 'cli.md', 'engine')
     shutil.copytree(native / 'plugin', plugin)
-    shutil.copytree(ROOT / 'players/mpv-lazy', plugin / 'mpv-lazy')
+    add_paper(ROOT / 'vapoursynth/README.md', plugin / 'vapoursynth.md', 'engine')
+    if system == 'windows-x64':  # mpv-lazy is an mpv for Windows
+        shutil.copytree(ROOT / 'players/mpv-lazy', plugin / 'mpv-lazy')
     shutil.copytree(native / 'library', library, symlinks=True)
     shutil.copytree(ROOT / 'example', library / 'example')
     for folder in (program, plugin, library):

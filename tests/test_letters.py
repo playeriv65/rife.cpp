@@ -120,6 +120,30 @@ def test_refused(rife, folder, arguments):
     assert not list((folder / 'out').iterdir())
 
 
+def test_never_over_its_own_source(rife, folder):
+    write(folder / 'clip.mkv', [picture(i) for i in range(N)])
+    before = {p: p.read_bytes() for p in folder.rglob('*') if p.is_file()}
+    for arguments in (
+        ('-i', 'clip.mkv', '-o', '../' + folder.name + '/clip.mkv'),
+        ('-i', 'in', '-o', 'in/'),
+        ('-0', 'in/f_001.png', '-1', 'in/f_002.png', '-o', 'in/f_002.png'),
+    ):
+        assert 'itself' in rife(*arguments, status=255)[0]
+    assert before == {p: p.read_bytes() for p in folder.rglob('*') if p.is_file()}
+
+
+def test_a_video_needs_an_ending(rife, folder):
+    write(folder / 'clip.mkv', [picture(i) for i in range(N)])
+    assert '.mp4' in rife('-i', 'clip.mkv', '-o', 'out', status=255)[0]
+
+
+def test_help_and_version(program):  # noqa: F811
+    def said(option):
+        return subprocess.run([program, option], capture_output=True, text=True, check=True).stdout
+
+    assert 'rife -i clip.mp4 -o out.mp4' in said('--help') and re.fullmatch(r'rife \d+\.\d+\.\d+\n', said('--version'))
+
+
 def test_what_only_the_other_program_can_do(rife, folder):
     assert '4.25.lite-exits' in rife('-i', 'in', '-o', 'a', '-m', 'models/rife-v4.6/')[0]
     assert rife('-i', 'in', '-o', 'b', '-m', 'models/rife-v4.25-lite', '-j', '1:2,2:2', '-u') == []

@@ -207,7 +207,7 @@ rife -0 a.png -1 b.png -o middle.png   the picture between two
 ```
 
 The letters are those of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan) with the same meaning, so that a program that starts that one can start this one: the same file names, numbers, times, lines
-(`-v`: `a b time -> c done` on stderr) and exit status, 0 or 255. `tests/test_letters.py` compares both on the same folder. `rife -h` lists them.
+(`-v`: `a b time -> c done` on stderr) and exit status, 0 or 255. `tests/test_letters.py` compares both on the same folder. `rife -h` lists them; `--help` does it on stdout with status 0, `--version` prints the version.
 
 | | rife-ncnn-vulkan | here |
 |---|---|---|
@@ -223,7 +223,7 @@ The letters are those of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-v
 | other files in the folder, damaged pictures | crash | left out; 255 |
 | cuts in a folder | mixed | the picture before the cut stays |
 
-It is another way to write the actions `video.interpolate`, `images.interpolate` and `images.between`, with one difference: it replaces files that exist.
+It is another way to write the actions `video.interpolate`, `images.interpolate` and `images.between`, with one difference: it replaces files that exist. The source itself is never replaced, also not with `--yes`.
 
 ## Programs and files
 

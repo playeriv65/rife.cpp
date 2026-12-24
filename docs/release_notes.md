@@ -1,8 +1,8 @@
-The first release of rife.cpp: it computes new frames between the frames of a video with [RIFE](https://github.com/hzwer/Practical-RIFE), on any GPU with Vulkan 1.3 and 16-bit floating point. [中文](#中文)
+The first release of rife.cpp: it computes new frames between the frames of a video with [RIFE](https://github.com/hzwer/Practical-RIFE), on GPUs with Vulkan 1.3 and 16-bit floating point. [中文](#中文)
 
 | | Windows x64 | Linux x64 |
 |---|---|---|
-| **Command line program `rife`**: videos, folders of pictures; takes the arguments of rife-ncnn-vulkan | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-program-windows-x64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-program-linux-x64.tar.gz) |
+| **Command line program `rife`**: videos, folders of pictures; takes the arguments of rife-ncnn-vulkan, with [few differences](https://github.com/playeriv65/rife.cpp/blob/v0.1.0/docs/cli.md#short-form) | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-program-windows-x64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-program-linux-x64.tar.gz) |
 | C and C++ library | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-library-windows-x64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-library-linux-x64.tar.gz) |
 | Python 3.10 and later | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife_cpp-0.1.0-py3-none-win_amd64.whl) | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife_cpp-0.1.0-py3-none-manylinux_2_28_x86_64.whl) |
 | Filter for mpv with VapourSynth | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-mpv-windows-x64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.1.0/rife.cpp-0.1.0-mpv-linux-x64.tar.gz) |
@@ -44,7 +44,7 @@ Wrong pictures or a crash: [tell us](https://github.com/playeriv65/rife.cpp/issu
 
 ## 中文
 
-rife.cpp 的第一个版本：用 [RIFE](https://github.com/hzwer/Practical-RIFE) 给视频补帧，支持 Vulkan 1.3 和 16 位浮点的显卡都能用。下载见上面的表：命令行程序 `rife`（参数和 rife-ncnn-vulkan 相同）、C/C++ 库、Python 包、mpv（VapourSynth）滤镜、ComfyUI 节点（还需要 Python 包）。
+rife.cpp 的第一个版本：用 [RIFE](https://github.com/hzwer/Practical-RIFE) 给视频补帧，需要支持 Vulkan 1.3 和 16 位浮点的显卡。下载见上面的表：命令行程序 `rife`（参数和 rife-ncnn-vulkan 相同，[少数不同之处](https://github.com/playeriv65/rife.cpp/blob/v0.1.0/docs/cli.md#short-form)）、C/C++ 库、Python 包、mpv（VapourSynth）滤镜、ComfyUI 节点（还需要 Python 包）。
 
 解压后在该文件夹里打开终端（Windows 上写 `.\rife`）：
 
@@ -73,7 +73,7 @@ rife.cpp 的第一个版本：用 [RIFE](https://github.com/hzwer/Practical-RIFE
 **已知限制**
 
 - Windows 的文件没有签名，第一次运行时 SmartScreen 可能会警告。
-- 换了显卡或更新驱动之后，第一次启动要编译着色器，需要几秒。
+- 换了显卡或更新驱动之后，第一次启动要编译内核，需要几秒。
 - 0.x 阶段，0.1 到 0.2 之间接口和文件可能变化，0.1 之内不变。
 
 画面不对或者崩溃，请[告诉我们](https://github.com/playeriv65/rife.cpp/issues/new/choose)。`rife device.benchmark` 会检查显卡算得对不对、有多快。校验值在 `sha256sum.txt`。许可证 Apache-2.0，权重 MIT，用到的其他项目见 `NOTICE`。

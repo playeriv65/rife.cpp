@@ -5,7 +5,7 @@ build-backend = "scikit_build_core.build"
 [project]
 name = "rife-cpp"
 dynamic = ["version"]
-description = "The pictures between two pictures: RIFE frame interpolation on any GPU with Vulkan"
+description = "The pictures between two pictures: RIFE frame interpolation on GPUs with Vulkan"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"

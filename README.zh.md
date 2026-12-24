@@ -33,7 +33,9 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 处理视频需要 [ffmpeg](https://ffmpeg.org/download.html)，处理图片不需要。Windows 用 `winget install Gyan.FFmpeg` 安装，装完重开终端；Debian、Ubuntu 用 `sudo apt install ffmpeg`；也可以把 `ffmpeg` 和 `ffprobe` 直接放在 `rife` 旁边。
 
-参数和 [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan) 相同，可以直接替换它，少数不同之处见 [docs/cli.md](docs/cli.md#short-form)。完整写法功能更多：
+参数和 [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan) 相同，可以直接替换它；已有的文件会被覆盖，少数不同之处见 [docs/cli.md](docs/cli.md#short-form)。`./rife --help` 列出全部参数。图片输出为 8 位 RGB，不保留透明度。
+
+完整写法功能更多：
 
 ```
 ./rife device.list                                                     列出显卡
@@ -54,15 +56,15 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 | `fast` | 3.0 | 0.66 | 1.00 | 0.33 |
 | `fastest` | 2.4 | 0.56 | 0.90 | - |
 
-用 `bench --levels` 在满载下测得：Quadro 和 L40S 是 2026-12-24，780M（Windows）和 V100 是 2026-12-23，当时的版本还没有最后几处改动。P95、P99 和更多显卡见 [docs/vulkan.md](docs/vulkan.md)。
+用源代码里的测速程序 `bench` 在满载下测得：Quadro 和 L40S 是 2026-12-24，780M（Windows）和 V100 是 2026-12-23，当时的版本还没有最后几处改动。P95、P99 和更多显卡见 [docs/vulkan.md](docs/vulkan.md)。
 24 帧补到 60 帧时，每个新画面有 20.8 ms 可用。在播放器里不使用最慢的一档，其余各档名称顺移一位：播放器的 `best` 相当于这里的 `high`。
+
+和其他程序的对比：同一台笔记本，2026-12-22 测得，都用原版 RIFE 4.25 lite。它比现在自带的模型重，自带模型的用时见上表。ncnn 和 ONNX Runtime 的模型由我们转换；`best` 和它们一样，在原尺寸上跑完整个网络。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.zh.svg">
   <img alt="Radeon 780M 上 1080p 补一帧的毫秒数：ncnn 105.5，ONNX Runtime（DirectML）77.4，rife.cpp 18.2 到 2.5" src="docs/images/speed-light.zh.svg">
 </picture>
-
-同一台笔记本，2026-12-22 测得，三个程序都用 RIFE 4.25 lite。ncnn 和 ONNX Runtime 的模型由我们转换；`best` 和它们一样，在原尺寸上跑完整个网络。现在自带的模型更轻，用时见上表。
 
 ## 哪些地方是近似的
 
@@ -98,7 +100,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 ./rife model.download model=nightly
 ```
 
-`tools/convert.py` 可以把 RIFE 4.25 或 4.25.lite 的 `flownet.pkl` 转成模型文件。
+源代码里的 `tools/convert.py` 可以把 RIFE 4.25 或 4.25.lite 的 `flownet.pkl` 转成模型文件。
 
 ## 在程序和播放器里使用
 
@@ -108,7 +110,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 **ComfyUI**：给视频补帧的节点。[comfyui](comfyui/README.md)
 
-**mpv**，需要带 [VapourSynth](https://www.vapoursynth.com)：把 `rifecpp.dll` 或 `rifecpp.so` 和 `models` 文件夹放进 VapourSynth 的插件文件夹，再写一个脚本 `script.vpy`：
+**mpv**，需要带 [VapourSynth](https://www.vapoursynth.com)：把 `rifecpp.dll` 或 `rifecpp.so` 和 `models` 文件夹放进 VapourSynth 的插件文件夹（[位置](vapoursynth/README.md)），再写一个脚本 `script.vpy`：
 
 ```python
 from vapoursynth import core
@@ -120,7 +122,7 @@ core.rifecpp.RIFE(video_in, factor_num=2, realtime=0.7).set_output()
 mpv --vf=vapoursynth=script.vpy video.mkv
 ```
 
-有了 `realtime`，播放时会自动换档，不让画面迟到。支持任意倍数和目标帧率、8 到 16 位的 YUV 和 RGB、可变帧率；切镜头处不补帧。全部参数见 [vapoursynth/README.md](vapoursynth/README.md)。mpv-lazy 有现成的脚本：[players/mpv-lazy](players/mpv-lazy)。
+有了 `realtime`，显卡来不及时会自动降档；最快的一档也来不及，就少补几帧。支持任意倍数和目标帧率、8 到 16 位的 YUV 和 RGB、可变帧率；切镜头处不补帧。全部参数见 [vapoursynth/README.md](vapoursynth/README.md)。mpv-lazy 有现成的脚本：[players/mpv-lazy](players/mpv-lazy)。
 
 ## 还没发布的
 
@@ -128,7 +130,7 @@ RIFE Kit：给同一个引擎加上窗口，有处理视频的工具和播放器
 
 ## 编译
 
-需要 CMake 3.21 和支持 C++17 的编译器。着色器编译器和 Vulkan 头文件会自动下载，并核对哈希值。
+需要 CMake 3.21 和支持 C++17 的编译器。内核的编译器和 Vulkan 头文件会自动下载，并核对哈希值。
 
 ```
 cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<VapourSynth4.h 所在的文件夹>
@@ -139,4 +141,4 @@ cmake --build build --config Release --parallel 8
 
 ## 许可证
 
-Apache-2.0。`4.25.lite-exits` 的权重是 MIT，源自 hzwer 的权重。使用和参考的其他项目见 [NOTICE](NOTICE)。Windows 的程序还没有签名：[代码签名政策](docs/code_signing.md)。
+Apache-2.0。`4.25.lite-exits` 的权重是 MIT，源自 hzwer 的权重，版权归 hzwer 所有。使用和参考的其他项目见 [NOTICE](NOTICE)。Windows 的程序还没有签名：[代码签名政策](docs/code_signing.md)。

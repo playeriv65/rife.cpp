@@ -81,6 +81,14 @@ const char* end_for(const std::string& input) {
   return end == ".mp4" ? ".mp4" : end == ".mov" ? ".mov" : end == ".m4v" ? ".m4v" : ".mkv";
 }
 
+// Also where files may be replaced, the source is not among them
+void spare_source(const Arguments& a, const std::string& output) {
+  std::error_code none;
+  for (const char* const source : {"input", "first", "second"})
+    if (a.has(source) && fs::equivalent(fs::u8path(a.text(source)), fs::u8path(output), none))
+      throw Error("bad_argument", "the output " + output + " is the source itself; give it another name", kNotRun);
+}
+
 // `output`, or the input's name with an addition; an error if it exists and must not be replaced
 std::string output_of(const Arguments& a, const Run& run, const std::string& addition, const std::string& end) {
   std::string out;
@@ -90,6 +98,7 @@ std::string output_of(const Arguments& a, const Run& run, const std::string& add
     const fs::path in = fs::u8path(a.text("input"));
     out = (in.parent_path() / fs::u8path(in.stem().u8string() + addition + end)).u8string();
   }
+  spare_source(a, out);
   std::error_code none;
   if (fs::exists(fs::u8path(out), none) && !run.replace && !run.dry_run) throw Error("output_exists", out + " exists; use --yes to replace it");
   const fs::path folder = fs::u8path(out).parent_path();
@@ -156,6 +165,8 @@ void choose_output(Job& job, const Arguments& a, const Run& run, const std::stri
   job.editing = a.has("format") && a.text("format") == "editing";
   const bool named = a.has("output");
   std::string end = named ? end_of(a.text("output")) : end_for(job.input);
+  if (named && end.empty())
+    throw Error("bad_argument", "output=" + a.text("output") + " needs an ending that says the kind of file, such as .mp4 or .mkv", kNotRun);
   if (job.editing && named && end != ".mov" && end != ".mkv") throw Error("bad_argument", "format=editing writes .mov or .mkv files", kNotRun);
   if (named) job.output = output_of(a, run, addition, end);  // tells what is wrong with it before encoders are tried
   job.choice = choose_encoder(job.video, job.editing, end, !named);
@@ -200,6 +211,7 @@ Json interpolate_pictures(const Arguments& a, const Run& run) {
   for (const fs::directory_entry& e : fs::directory_iterator(fs::u8path(input), wrong))
     if (e.is_regular_file() && is_picture(e.path().filename().u8string())) files.push_back(e.path().filename().u8string());
   if (wrong) throw Error("input_missing", "there is no folder " + input);
+  spare_source(a, output);
   if (files.size() < 2) throw Error("input_unreadable", input + " has fewer than two pictures (png, jpg, jpeg, webp)");
   std::sort(files.begin(), files.end());
 

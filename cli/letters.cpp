@@ -29,7 +29,7 @@ const char* const kUsage =
     "\n"
     "  -r rate     frames per second of the video: 60, 24000/1001, or a multiple like 2x (default)\n"
     "  -n count    frames or pictures to write (default: twice as many)\n"
-    "  -s time     of the picture between two, from 0 to 1 (default: 0.5)\n"
+    "  -s time     of the picture between two, more than 0 and less than 1 (default: 0.5)\n"
     "  -f names    of the pictures in the folder (default: %08d.png)\n"
     "  -q quality  of webp files (default: 100, without loss)\n"
     "  -m model    a name that `rife model.list` prints\n"
@@ -39,7 +39,7 @@ const char* const kUsage =
     "  -l          prints the GPUs\n"
     "  -h          prints this\n"
     "\n"
-    "Files that exist are replaced. For other programs and for agents: `rife guide`.\n";
+    "Files that exist are replaced, but never the source. For other programs and for agents: `rife guide`.\n";
 
 // The letters with their values; those without one have an empty one
 std::map<char, std::string> read(const std::vector<std::string>& given) {
@@ -146,6 +146,14 @@ void run(std::map<char, std::string> given) {
 }  // namespace
 
 int run_letters(const std::vector<std::string>& given) {
+  if (given == std::vector<std::string>{"--help"}) {  // -h is that of rife-ncnn-vulkan, on stderr and with its exit status
+    std::fputs(kUsage, stdout), std::fflush(stdout);
+    return kDone;
+  }
+  if (given == std::vector<std::string>{"--version"}) {
+    std::printf("rife %s\n", rife_version()), std::fflush(stdout);
+    return kDone;
+  }
   try {
     const std::map<char, std::string> letters = read(given);
     if (letters.count('h') || letters.empty()) {

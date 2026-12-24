@@ -23,5 +23,9 @@
 `off` and `output_filter` are for studying the engine: parts to leave out (`shared_run`, `local_correction`, `correction`, with commas between them, or `all`) and the filter that samples the frames (`bspline9`,
 `catmull_rom`, `bilinear`). [docs/levels.md](../docs/levels.md) says what each is worth.
 
+Install: `rifecpp.dll` or `rifecpp.so` and the folder `models` go together into a folder that VapourSynth loads plugins from: `<site-packages>/vapoursynth/plugins` in new versions, `vs-plugins` in the portable ones that mpv-lazy
+brings, or a folder of your own that the environment variable `VAPOURSYNTH_EXTRA_PLUGIN_PATH` names ([documentation](https://www.vapoursynth.com/doc/installation.html#plugin-autoloading)). Any version can also load the file in the
+script: `core.std.LoadPlugin('/path/to/rifecpp.so')`.
+
 The minimum is VapourSynth R55. Its header `VapourSynth4.h` is LGPL-2.1 and not part of this repository; a program that uses only declarations and short inline functions of a header is free of that license
 (section 5).

@@ -33,7 +33,9 @@ Unpack the program and open a terminal in its folder. On Windows write `.\rife` 
 
 Videos need [ffmpeg](https://ffmpeg.org/download.html), pictures do not. Windows: `winget install Gyan.FFmpeg`, then a new terminal. Debian and Ubuntu: `sudo apt install ffmpeg`. Or put `ffmpeg` and `ffprobe` beside `rife`.
 
-The arguments are those of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan), so `rife` can stand in its place; the few differences are in [docs/cli.md](docs/cli.md#short-form). There is a long form with more:
+The arguments are those of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan), so `rife` can stand in its place; existing files are replaced, and the few differences are in [docs/cli.md](docs/cli.md#short-form). `./rife --help` lists them. Pictures are written as RGB with 8 bits, without transparency.
+
+There is a long form with more:
 
 ```
 ./rife device.list                                                     the GPUs
@@ -44,7 +46,7 @@ The arguments are those of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn
 
 ## Speed
 
-Work of the GPU for one new frame at 1080p, in ms, mean. Reading and writing the video and copies to and from the GPU come on top.
+GPU time for one new frame at 1080p, in ms, mean. Reading and writing the video and copies to and from the GPU come on top.
 
 | `quality` | Radeon 780M, laptop | Quadro RTX 6000 (2018) | Tesla V100 (2017), no matrix units used | L40S |
 |---|---:|---:|---:|---:|
@@ -54,15 +56,15 @@ Work of the GPU for one new frame at 1080p, in ms, mean. Reading and writing the
 | `fast` | 3.0 | 0.66 | 1.00 | 0.33 |
 | `fastest` | 2.4 | 0.56 | 0.90 | - |
 
-Measured with `bench --levels` at full load: the Quadro and the L40S on 2026-12-24, the 780M (Windows) and the V100 on 2026-12-23, with builds from before some of the last changes. [docs/vulkan.md](docs/vulkan.md) has the P95 and P99 and more cards.
+Measured at full load with the program `bench` of the source code: the Quadro and the L40S on 2026-12-24, the 780M (Windows) and the V100 on 2026-12-23, with builds from before some of the last changes. [docs/vulkan.md](docs/vulkan.md) has the P95 and P99 and more cards.
 From 24 to 60 frames per second there are 20.8 ms for each new frame. In a player the slowest quality is left out and the names move down by one: `best` there takes what `high` takes here.
+
+Other programs on the same laptop, all with the original RIFE 4.25 lite, 2026-12-22. It is heavier than the bundled model, whose times are in the table above. The models for ncnn and ONNX Runtime are our own conversions; `best` runs the whole network at full resolution, as they do.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.svg">
   <img alt="Milliseconds for one new frame at 1080p on a Radeon 780M: ncnn 105.5, ONNX Runtime with DirectML 77.4, rife.cpp 18.2 to 2.5" src="docs/images/speed-light.svg">
 </picture>
-
-The same frame on the same laptop, 2026-12-22, with RIFE 4.25 lite in all programs: the models for ncnn and ONNX Runtime are our own conversions, and `best` runs the whole network at full resolution, as they do. The model that comes along now is lighter; its times are in the table.
 
 ## What is approximate
 
@@ -87,7 +89,7 @@ The new frames are not bit for bit those of the original PyTorch code:
 | Snapdragon 8 Elite Gen 5, the library | right | a build of 2026-12-23, not in the release |
 | **not tested**: Intel; NVIDIA GeForce cards; NVIDIA under Windows; AMD under Linux | | |
 
-[Tell us](https://github.com/playeriv65/rife.cpp/issues/new/choose) how it went on something else.
+[Tell us](https://github.com/playeriv65/rife.cpp/issues/new/choose) how it runs on other devices.
 
 ## Model
 
@@ -98,7 +100,7 @@ The new frames are not bit for bit those of the original PyTorch code:
 ./rife model.download model=nightly
 ```
 
-`tools/convert.py` makes a model file from a `flownet.pkl` of RIFE 4.25 or 4.25.lite.
+`tools/convert.py` in the source code makes a model file from a `flownet.pkl` of RIFE 4.25 or 4.25.lite.
 
 ## In programs and players
 
@@ -108,7 +110,7 @@ The new frames are not bit for bit those of the original PyTorch code:
 
 **ComfyUI**: a node that gives a video more frames. [comfyui](comfyui/README.md)
 
-**mpv** with [VapourSynth](https://www.vapoursynth.com): put `rifecpp.dll` or `rifecpp.so` and the folder `models` into VapourSynth's plugin folder and write a script `script.vpy`:
+**mpv** with [VapourSynth](https://www.vapoursynth.com): put `rifecpp.dll` or `rifecpp.so` and the folder `models` into VapourSynth's plugin folder ([where that is](vapoursynth/README.md)) and write a script `script.vpy`:
 
 ```python
 from vapoursynth import core
@@ -120,7 +122,7 @@ core.rifecpp.RIFE(video_in, factor_num=2, realtime=0.7).set_output()
 mpv --vf=vapoursynth=script.vpy video.mkv
 ```
 
-With `realtime` it changes the quality while the film plays, so that no frame comes late. Any factor and any target rate, YUV or RGB with 8 to 16 bit, variable frame rates; cuts are not interpolated. All arguments: [vapoursynth/README.md](vapoursynth/README.md). For mpv-lazy there are scripts: [players/mpv-lazy](players/mpv-lazy).
+With `realtime` it lowers the quality while the film plays when the GPU is too slow; if even the fastest one takes too long, some new frames are left out. Any factor and any target rate, YUV or RGB with 8 to 16 bit, variable frame rates; cuts are not interpolated. All arguments: [vapoursynth/README.md](vapoursynth/README.md). For mpv-lazy there are scripts: [players/mpv-lazy](players/mpv-lazy).
 
 ## Coming
 

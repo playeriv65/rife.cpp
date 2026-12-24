@@ -1,5 +1,5 @@
 ### https://github.com/playeriv65/rife.cpp
-### RIFE 补帧，N卡 / A卡 / I卡通用（Vulkan），换分辨率不用重新生成引擎
+### RIFE 补帧，N卡 / A卡通用（Vulkan，I卡没测过），换分辨率不用重新生成引擎
 
 import json
 from fractions import Fraction

@@ -78,6 +78,8 @@ def test_the_engine_comes_without_the_kit(made):
     papers = {'README.md', 'README.zh.md', 'LICENSE', 'NOTICE', f'models/{package.DEFAULT_MODEL}'}
     assert inside(files[f'rife.cpp-{ENGINE}-program-windows-x64.zip']) == papers | {'rife.exe', 'cli.md'}
     assert inside(files[f'rife.cpp-{ENGINE}-program-linux-x64.tar.gz']) == papers | {'rife', 'cli.md'}
+    assert inside(files[f'rife.cpp-{ENGINE}-mpv-linux-x64.tar.gz']) == papers | {'rifecpp.so', 'vapoursynth.md'}
+    assert 'mpv-lazy/rife.lua' in inside(files[f'rife.cpp-{ENGINE}-mpv-windows-x64.zip'])
 
 
 def test_the_kit_comes_without_the_packages_of_the_engine(made):

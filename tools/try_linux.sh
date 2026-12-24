@@ -12,7 +12,7 @@ echo "glibc $(ldd --version | sed -n '1s/.* //p')"
 python=$(command -v python3.14 python3.13 python3.12 python3.11 python3.10 | head -1)
 "$python" -m venv venv && venv/bin/pip install -q "$packages"/rife_cpp-*-manylinux*.whl pillow
 library=$(echo rife.cpp-*-library-linux-x64)
-cc "$library/example/between.c" -o between $(PKG_CONFIG_PATH=$library/lib/pkgconfig pkg-config --cflags --libs rife)
+cc "$library/example/between.c" -o between $(PKG_CONFIG_PATH=$library/lib/pkgconfig pkg-config --cflags --libs rife) -Wl,-rpath,"$PWD/$library/lib"
 rife=$(find . -name rife -type f -perm -u+x | head -1)
 plugin=$(find . -name rifecpp.so)
 if ldd "$plugin" | grep "not found"; then exit 1; fi
@@ -21,7 +21,7 @@ echo "plugin: nothing missing"
 if [ -z "$icd" ]; then
   venv/bin/python -c 'import rife; print("Python", rife.loaded().version())'
   { printf 'P6\n160 90\n255\n' && head -c $((160 * 90 * 3)) /dev/zero; } > a.ppm
-  if said=$(LD_LIBRARY_PATH=$library/lib ./between "$library/models/rife-4.25.lite-exits.gguf" a.ppm a.ppm c.ppm 2>&1); then exit 1; fi
+  if said=$(./between "$library/models/rife-4.25.lite-exits.gguf" a.ppm a.ppm c.ppm 2>&1); then exit 1; fi
   grep "^rife_open: " <<< "$said"
   "$rife" actions > /dev/null && echo "rife: starts"
   exit
@@ -29,7 +29,7 @@ fi
 
 venv/bin/python "$tools/try_python.py"
 
-LD_LIBRARY_PATH=$library/lib ./between "$library/models/rife-4.25.lite-exits.gguf" a.ppm b.ppm c.ppm
+./between "$library/models/rife-4.25.lite-exits.gguf" a.ppm b.ppm c.ppm
 cmp c.ppm middle.ppm && echo "C: the same picture"
 
 "$rife" device.list
