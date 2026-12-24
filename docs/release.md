@@ -28,6 +28,7 @@ CI computes no network: there the stand-in for it takes its place, and the packa
 commit that is released:
 
 - `RIFE_GPU=<UUID> tools/ci.sh engine` on a computer with an NVIDIA card; while none is free, the same on Mesa's Vulkan for the CPU.
+- NVIDIA Hopper (H100) is not proven: the release waits until `bench` has shown right pictures there (docs/vulkan.md, "Data-centre cards"). After a change of how images and buffers share memory, also on an Ada card (RTX 40, L40S).
 - `bench` with its check of every output frame (`bench/README.md`) on a Windows computer with another maker's GPU, built there or cross compiled with `tools/ci.sh windows`, and on an Android phone: `y_db` above 55.
 - The installer test with a GPU, which also wants new frames: `app/window_test/test_package.py` without `--no-gpu`.
 

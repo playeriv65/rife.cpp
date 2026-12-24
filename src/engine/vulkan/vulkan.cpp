@@ -757,8 +757,13 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
   for (size_t i = 0; i < v.size(); ++i) {
     check(BindImageMemory(dev, v[i].i, place.memory, place.at + start[i]), "image");
     v[i].v = view(v[i].i, texels[i].format);
-    ready(v[i].i, true);
+    ready(v[i].i, false);
   }
+  // Zeroed through the buffer, as the kernels write them. After CmdClearColorImage an L40S (Ada, driver 580.196.11) shows the images as cleared, whatever is
+  // written through the buffer
+  const VkCommandBuffer c = setup();
+  CmdFillBuffer(c, whole->b, 0, VK_WHOLE_SIZE, 0);
+  barrier(c);
   return v;
 }
 
