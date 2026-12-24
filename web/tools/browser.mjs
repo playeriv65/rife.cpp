@@ -19,16 +19,41 @@ async function endpoint(port, seconds) {
 
 export const free = () => 20000 + Math.floor(Math.random() * 20000);
 
-// The browser RIFE_CHROME without a window, with a profile of its own and the flags of RIFE_CHROME_FLAGS; without those WebGPU runs on the processor
+// The browser RIFE_CHROME with a profile of its own and the flags of RIFE_CHROME_FLAGS; without those WebGPU runs on the processor. It has a window if RIFE_CHROME_WINDOW is
+// set (then DISPLAY names the screen), else none
 export async function start(more = []) {
   const port = free();
   const profile = mkdtempSync(join(tmpdir(), 'rife-chrome-'));
   const software = '--enable-unsafe-webgpu --enable-unsafe-swiftshader --use-webgpu-adapter=swiftshader --use-gl=angle --use-angle=swiftshader';
   const flags = (process.env.RIFE_CHROME_FLAGS ?? software).split(' ').filter(Boolean);
-  const own = ['--headless=new', '--no-sandbox', '--mute-audio', '--no-first-run', `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`];
+  const own = [
+    ...(process.env.RIFE_CHROME_WINDOW ? ['--window-position=0,0'] : ['--headless=new', '--mute-audio']),
+    '--no-sandbox',
+    '--no-first-run',
+    `--user-data-dir=${profile}`,
+    `--remote-debugging-port=${port}`,
+    '--remote-debugging-pipe',
+  ];
   const chrome = spawn(process.env.RIFE_CHROME ?? 'google-chrome', [...own, ...flags, ...more, 'about:blank'], {
-    stdio: process.env.RIFE_CHROME_LOG ? 'inherit' : 'ignore',
+    stdio: [...Array(3).fill(process.env.RIFE_CHROME_LOG ? 'inherit' : 'ignore'), 'pipe', 'pipe'],
   });
+  // A second way in, for what the port does not offer: `call(method, params)`
+  let last = 0;
+  let rest = '';
+  const waiting = new Map();
+  chrome.stdio[4].on('data', (data) => {
+    const all = (rest + data).split('\0');
+    rest = all.pop();
+    for (const { id, result, error } of all.map((m) => JSON.parse(m))) {
+      const [done, failed] = waiting.get(id) ?? [];
+      if (error) failed?.(new Error(error.message));
+      else done?.(result);
+    }
+  });
+  const call = (method, params = {}) => {
+    chrome.stdio[3].write(`${JSON.stringify({ id: ++last, method, params })}\0`);
+    return new Promise((...both) => waiting.set(last, both));
+  };
   // Nobody else ends it when this program is stopped
   const end = () => (chrome.kill(), process.exit(1));
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, end);
@@ -38,7 +63,7 @@ export async function start(more = []) {
     await gone;
     rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
   };
-  return { port, stop };
+  return { port, stop, call };
 }
 
 export class Page {

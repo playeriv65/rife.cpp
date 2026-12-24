@@ -1,4 +1,4 @@
-// The files of web/ and of one more folder, as /data, for a browser on this machine or behind a tunnel. PUT writes into that folder.
+// The files of web/, of one more folder as /data and of a third as /players, for a browser on this machine or behind a tunnel. PUT writes into the second.
 import { createReadStream, mkdirSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -11,13 +11,19 @@ const TYPES = {
   '.json': 'application/json',
   '.mp4': 'video/mp4',
   '.css': 'text/css',
+  '.vtt': 'text/vtt',
+  '.m3u8': 'application/vnd.apple.mpegurl',
 };
 
-export function serve(port, data) {
+export function serve(port, data, players) {
   const web = join(import.meta.dirname, '..');
   const server = createServer(async (request, answer) => {
     const path = normalize(decodeURIComponent(new URL(request.url, 'http://localhost').pathname));
-    const file = path.startsWith('/data/') ? join(data, path.slice(6)) : join(web, path);
+    const file = path.startsWith('/data/')
+      ? join(data, path.slice(6))
+      : players && path.startsWith('/players/')
+        ? join(players, path.slice(9))
+        : join(web, path);
     if (request.method === 'PUT' && path.startsWith('/data/')) {
       const parts = [];
       for await (const p of request) parts.push(p);

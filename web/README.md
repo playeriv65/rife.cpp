@@ -5,8 +5,11 @@ The network on WebGPU: a TypeScript library without dependencies, a page that pl
 |                 |                                                                                                                                                |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/rife.ts`   | the network on a device, for one size of video: `Rife.open`, `prepare(level)`, `take(frame)`, `interpolate(a, b, t, level)`, `measure`, `pick` |
-| `src/player.ts` | `play({ video, canvas, model, plan })`: a `<video>` with new frames on a canvas over it, its sound held back by as much                        |
+| `src/player.ts` | `play({ video, canvas, model, plan })`: a `<video>` with new frames on a canvas over it, the sound in time with the picture                    |
 | `src/device.ts` | `describe(adapter)`, `rates(adapter)`: for the page "This device" of RIFE Kit, with the names of `device.describe` and `device.rates`          |
+| `src/cover.ts`  | `new Cover(files, told)`: new frames over the video of a page that knows nothing of them                                                       |
+| `src/page.ts`   | which video of a page is meant, whether it can be read, where in the page something belongs that lies over it                                  |
+| `src/sound.ts`  | the sound waits for the picture                                                                                                                |
 | `src/timing.ts` | which frame is shown when; knows no browser                                                                                                    |
 | `demo/`         | the page: choose a video and a model file                                                                                                      |
 | `extension/`    | Manifest V3. A click on its button puts a canvas over the largest video of the page                                                            |
@@ -25,8 +28,29 @@ node extension/build.mjs FOLDER MODEL.gguf     # then "Load unpacked" in chrome:
 node -e "import('./tools/serve.mjs').then((m) => m.serve(8000, '.'))"     # http://localhost:8000/demo/index.html
 ```
 
-`uv run pytest -m engine tests/test_web.py` compares the frames of a browser with PyTorch. `RIFE_CHROME` names the browser; without `RIFE_CHROME_FLAGS` WebGPU runs on the processor. `tests/extension.mjs MODEL VIDEO` clicks the
-extension's button on five kinds of pages; it needs a GPU.
+`uv run pytest -m engine tests/test_web.py` compares the frames of a browser with PyTorch. `RIFE_CHROME` names the browser; without `RIFE_CHROME_FLAGS` WebGPU runs on the processor.
+
+`tests/extension.mjs MODEL` clicks the extension's button on pages like those of others and looks at pictures of them. It needs a GPU, ffmpeg (`RIFE_FFMPEG`) and a screen, for which Xvfb will do: `RIFE_CHROME_WINDOW=1`, and with
+NVIDIA's driver the flags `--enable-features=Vulkan --use-angle=vulkan --disable-vulkan-surface`. With `RIFE_PLAYERS`, a folder with `npm install video.js@8 hls.js dplayer artplayer artplayer-plugin-danmuku plyr media-chrome`,
+also pages with these players.
+
+## The extension
+
+One way for all pages, nothing for single sites. A click on the button chooses the largest video that can be seen, in all frames of the page; from then on the extension follows the page: to another video, source or size, to the next one of a
+list that scrolls. If the page shows no video yet, it waits for one.
+
+- **Place.** An element `rife-frames` lies on the video, with its position, size and styles. Behind a positioned `<video>` in the document it is the next thing to be drawn, so controls, subtitles and bullet comments of the page stay above. A
+  `<video>` without a position is drawn before all that has one; then the element goes in front of the first positioned thing over the video (`place` in `src/page.ts`).
+- **Full screen.** Most players put a container on full screen, and nothing changes. When the `<video>` itself is on full screen, only the browser's top layer is seen: the element becomes a popover and gets into it.
+- **The browser's own controls and subtitles** are drawn inside of the video. While the mouse moves over a video with `controls` the lowest 96 pixels stay free; the text of a `<track>` is written again above our picture.
+- **Frames of other sites.** `activeTab` opens the page and its frames of the same site. For a video in a frame of another site the button shows `?`, and the next click asks for that one site (`optional_host_permissions`).
+- **When the original is shown:** until the first level is compiled, while the video pauses, seeks or waits for data, in picture in picture, below 10 frames per second, when it has as many as the screen, and whenever nothing new was
+  drawn for a quarter of a second or four frames.
+- **Left alone:** protected videos, videos from another site without CORS, pages without https (no WebGPU there).
+
+**Sound.** Sound and picture are as far apart as without the extension. The element lets its sound start early by what the sound device takes, and loses that when the sound goes through an `AudioContext`, the only way to delay it. So the sound
+waits for the delay of our picture less what the device takes (`getOutputTimestamp`); if the device takes longer, as wireless headphones do, frames are kept and the picture waits. Changes are followed at 1% (sound) and 2% (picture). Chrome
+does not give an element its own output back: after switching off, the sound stays late by what the device takes until the page is loaded again; the button's title then says so. If the page uses the sound itself, or nobody has clicked in it yet, the sound is not touched.
 
 ## What a browser needs
 
@@ -55,6 +79,17 @@ The memory reads 645 GB/s in Chrome and 639 in Vulkan, plain arithmetic does 15.
 Shares of what this card reaches (`bench/budget.py`, 6 MB of cache; 75, 93 and 132 MB per new frame at the three levels): memory 12 to 13% with f16 and 9 to 10% with fp32, arithmetic 37, 59 and 87% with f16 and 29, 45 and
 59% with fp32. Block 4 is held up by arithmetic, not by the memory.
 
+## Start and playback
+
+Same card and browser, fp32, 1080p. Until the first new frame could be made: 10.8 s at the very first start, when all five levels were compiled and measured before, 4.5 s now; 5.9 and 2.4 s when Chrome or the driver knew the kernels. The better
+levels follow while the video plays, one kernel after the other. Chrome keeps 3 MB of compiled kernels per site on the disk, but not with `--headless`. All kernels asked for at once take a third of the time that they take one after the other, not less.
+
+On a screen with 60 pictures per second a video with 24 frames gets 48 new and 12 of its own, one with 30 gets 30 and 30: `Phase` in `src/timing.ts` moves the picture by up to half a step so that frames of the video fall on pictures of the
+screen. Without it nearly every picture was a new one, at 30 frames twice the work. In 24 s without a window 1399 of 1430 pictures of the screen got a new one in time; after the levels were ready (8 s) all but two did.
+
+fp32 against fp16 at 720 lines, block 4: +0.66 ms, of which +0.34 in the residual layers of block 4 and +0.11 in the encoder, twice the time of fp16. They are the kernels that load P + 2 rows for the three taps of a column (`ROWS`), with the most
+values per lane. All other kernels take 1.0 to 1.3 times as long. It is not the memory, the checks of bounds, the conversion from fp16 (19 T/s against 6.5 T/s of multiply-adds) or the arithmetic (7.5 of 13 TFLOPS); without `ROWS` 2% faster.
+
 ## Traps
 
 - Slang writes images of one and two 16-bit values as `rgba32float`. The sources call them `r32f` and `rg32f`, `texels()` in `rife.ts` puts the real format in.
@@ -62,4 +97,5 @@ Shares of what this card reaches (`bench/budget.py`, 6 MB of cache; 75, 93 and 1
 - Times are only comparable with a busy GPU: with two frames on their way instead of six the Quadro lowered its clock, and the same work took 1.6 or 3.9 ms. Frames for measurements lie on the GPU, an upload takes longer than the network.
 - Chrome draws a whole page 30 times a second while it shows a video with 30 frames per second. Under a canvas the video does not count.
 - `requestVideoFrameCallback` hands a frame over about one picture of the screen before it is due.
+- An extension may ask for a site only at the very beginning of a click: after an `await` the click no longer counts.
 - Chrome without a window shows no WebGPU canvas on Linux and reads none back. `tests/page.js` copies the texture on the GPU.

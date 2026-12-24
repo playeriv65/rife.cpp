@@ -18,6 +18,7 @@ export interface Options {
   networkHeight?: number;
   off?: number;
   busy?: number;
+  calm?: boolean; // compiles one kernel after the other, which leaves the GPU to a video that plays
   fullRange?: boolean; // of the planes: black is 0 and white 255, not 16 and 235
 }
 
@@ -78,6 +79,7 @@ export class Rife {
   private readonly images = new Map<number | string, GPUTexture>(); // by number, or `memory:at` as a kernel names it that writes it
   private readonly launches = new Map<number, Launch>();
   private readonly compiled = new Map<string, Kernel>();
+  private last?: Promise<unknown>; // calm: the kernel that was asked for before
   private readonly sampler: GPUSampler;
   private readonly nothing: GPUTexture;
   private readonly half: boolean;
@@ -91,7 +93,11 @@ export class Rife {
   private layout!: Layout;
   private plan!: Plan;
 
-  private constructor(readonly device: GPUDevice) {
+  private constructor(
+    readonly device: GPUDevice,
+    calm = false,
+  ) {
+    if (calm) this.last = Promise.resolve();
     this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.nothing = device.createTexture({ size: [1, 1], format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING });
     this.args = new Uint8Array(1 << 17);
@@ -102,7 +108,7 @@ export class Rife {
   }
 
   static async open(device: GPUDevice, options: Options): Promise<Rife> {
-    const rife = new Rife(device);
+    const rife = new Rife(device, options.calm);
     rife.fullRange = options.fullRange ?? false;
     const settings: Settings = {
       realtime: options.realtime ?? true,
@@ -173,7 +179,7 @@ export class Rife {
     return ms;
   }
 
-  // Which level the next frame takes: the best one up to `best` that has kept to `most` milliseconds per new frame. It needs to know what a frame takes alone (`measure`)
+  // Which level the next frame takes: the best one up to `best` that has kept to `most` milliseconds per new frame. It needs to know what a frame takes alone (`choose`)
   // and what those that were shown took
   pick(most: number, best = this.measured - 1): number {
     return this.plan.pick(most, best, performance.now());
@@ -181,25 +187,30 @@ export class Rife {
   took(level: number, a: number, b: number, ms: number): void {
     this.plan.took(level, a, b, ms, performance.now());
   }
-  // Makes the levels ready, from the first one on, and times each alone, with grey pictures. ms per new frame; it ends with the first that takes more than `most`, and
-  // `pick` chooses among these
-  async measure(most = Infinity): Promise<number[]> {
+  // Makes a level ready and times it alone, with grey pictures: ms per new frame. The frames that were held are gone afterwards. rest: ms between two, for others
+  async time(level: number, rest = 0): Promise<number> {
+    await this.prepare(level);
     const grey: Source = () => {};
-    const alone: number[] = [];
-    let id = 0;
-    for (let level = 0; level < this.levels.length && !(alone[level - 1] > most); ++level) {
-      await this.prepare(level);
-      let least = Infinity;
-      for (let i = 0; i < 6; ++i, id += 2) {
-        const start = performance.now();
-        const ms = await this.interpolate({ id, source: grey }, { id: id + 1, source: grey }, 0.5, level);
-        if (i > 1) least = Math.min(least, ms || performance.now() - start);
-      }
-      alone.push(least);
+    let least = Infinity;
+    for (let i = 0; i < 6; ++i) {
+      if (rest) await new Promise((done) => setTimeout(done, rest));
+      const start = performance.now();
+      const ms = await this.interpolate({ id: 2 * i, source: grey }, { id: 2 * i + 1, source: grey }, 0.5, level);
+      if (i > 1) least = Math.min(least, ms || performance.now() - start);
     }
     this.forget();
+    return least;
+  }
+  // What a new frame takes alone at the levels from the first one on; `pick` chooses among these, which have to be prepared
+  choose(alone: number[]): void {
     this.plan.choose(alone);
     this.measured = alone.length;
+  }
+  // Both for all levels up to the first that takes more than `most`
+  async measure(most = Infinity): Promise<number[]> {
+    const alone: number[] = [];
+    while (alone.length < this.levels.length && !(alone[alone.length - 1] > most)) alone.push(await this.time(alone.length));
+    this.choose(alone);
     return alone;
   }
 
@@ -316,14 +327,11 @@ export class Rife {
       return { binding, visibility, texture: {} };
     });
     const layout = this.device.createBindGroupLayout({ label: key, entries });
-    const pipeline = this.device.createComputePipelineAsync({
-      label: key,
-      layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
-      compute: {
-        module: this.device.createShaderModule({ label: key, code: texels(wgsl, this.wide) }),
-        constants,
-      },
-    });
+    const compute = { module: this.device.createShaderModule({ label: key, code: texels(wgsl, this.wide) }), constants };
+    const make = () =>
+      this.device.createComputePipelineAsync({ label: key, layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute });
+    const pipeline = this.last ? this.last.then(make) : make();
+    if (this.last) this.last = pipeline;
     const made: Kernel = { key, layout, compiled: pipeline.then((p) => void (made.pipeline = p)) };
     return made;
   }

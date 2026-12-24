@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Delay, every, MediaClock, refreshRate, shownAt } from '../dist/timing.js';
+import { Delay, every, MediaClock, Phase, refreshRate, shownAt, worthwhile } from '../dist/timing.js';
 
 test('new frames come at the rate nearest to 60 that divides the screen', () => {
   for (const [refresh, shown] of [
@@ -100,4 +100,71 @@ test('three frames are enough at every rate, also when they come unevenly', () =
       }
     }
   }
+});
+
+// Plays frames of one rate on a screen of another for some seconds, as the player does. Returns the share of pictures that are frames of the video, and the smallest and
+// largest step of the picture in steps of the screen, after the first second
+function played(rate, refresh, seconds, start) {
+  const phase = new Phase();
+  const step = 1 / refresh;
+  let [given, all, last, least, most] = [0, 0, undefined, Infinity, 0];
+  for (let i = 0; i < seconds * refresh; ++i) {
+    const now = i * step + start;
+    const newest = Math.floor(now * rate);
+    const frames = [2, 1, 0].map((k) => ({ id: newest - k, time: (newest - k) / rate, change: 'follows' }));
+    const time = now - 1.5 / rate - phase.seconds;
+    const what = shownAt(frames, time);
+    assert.ok(what && time <= frames[2].time, `${rate} on ${refresh}: no frame at ${now}`);
+    phase.shown(frames, time, step, 1 / rate);
+    if (i > refresh) {
+      ++all;
+      given += 'frame' in what;
+      [least, most] = [Math.min(least, (time - last) / step), Math.max(most, (time - last) / step)];
+    }
+    last = time;
+  }
+  return { given: given / all, least, most };
+}
+
+test('frames of the video are shown as they are whenever the rates allow it', () => {
+  for (const [rate, refresh, share] of [
+    [30, 60, 1 / 2],
+    [24, 60, 1 / 5],
+    [25, 60, 1 / 12],
+    [24, 72, 1 / 3],
+    [30, 50, 1 / 5],
+  ])
+    for (const start of [2.001, 2.0052, 2.0083, 2.0141]) {
+      const { given, least, most } = played(rate, refresh, 5, start);
+      assert.ok(given > share - 0.02, `${rate} on ${refresh}: ${given}`);
+      assert.ok(least > 0.97 && most < 1.03, `${rate} on ${refresh}: steps ${least} to ${most}`);
+    }
+});
+
+test('rates that nearly fit never make the picture jump', () => {
+  for (const [rate, refresh] of [
+    [24 / 1.001, 60],
+    [30 / 1.001, 60],
+    [30, 59.94],
+    [48, 60],
+    [50, 60],
+  ]) {
+    const { least, most } = played(rate, refresh, 60, 2.004);
+    assert.ok(least > 0.97 && most < 1.03, `${rate} on ${refresh}: steps ${least} to ${most}`);
+  }
+});
+
+test('new frames are for videos between 10 frames per second and the rate of the screen', () => {
+  for (const [rate, speed, shown, worth] of [
+    [24, 1, 60, true],
+    [50, 1, 60, true],
+    [60, 1, 60, false],
+    [59.94, 1, 60, false],
+    [30, 2, 60, false],
+    [30, 1.5, 60, true],
+    [60, 0.5, 60, true],
+    [5, 1, 60, false], // slides: the picture would be far behind
+    [15, 1, 60, true],
+  ])
+    assert.equal(worthwhile(1 / rate / speed, 1 / shown), worth, `${rate} frames per second at speed ${speed}`);
 });

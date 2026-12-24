@@ -62,6 +62,7 @@ export function shownAt(frames: Seen[], time: number): Shown | undefined {
 // least, until the next frame is there, and two are the most, since then the first of the three is needed: in the middle frames may come half a gap too soon or too late.
 // It follows the usual gap between frames, because every change is a jump of the picture
 export class Delay {
+  static readonly GAPS = 1.5;
   private last?: number;
   private gaps: number[] = [];
   seconds = 0;
@@ -72,10 +73,43 @@ export class Delay {
     if (gap <= 0) return;
     this.gaps.push(gap);
     if (this.gaps.length > 9) this.gaps.shift();
-    const wanted = 1.5 * [...this.gaps].sort((x, y) => x - y)[this.gaps.length >> 1];
+    const wanted = Delay.GAPS * [...this.gaps].sort((x, y) => x - y)[this.gaps.length >> 1];
     if (Math.abs(wanted - this.seconds) > 0.1 * this.seconds) this.seconds = wanted;
   }
   reset(): void {
     this.last = undefined;
+  }
+}
+
+// Whether new frames help: not when the screen shows every frame already, and not for slides, where the picture would be far behind. gap, step: s between frames as they are
+// played, and between pictures of the screen
+export function worthwhile(gap: number, step: number): boolean {
+  return gap > 1.1 * step && gap < 0.105;
+}
+
+// Moves the pictures of the screen by a part of a step to where frames of the video are, if the rates allow it: at 30 frames per second on a screen with 60 every second
+// picture is then a frame as it came, else none is. The way there is 2% faster or slower than the video, which nobody sees; rates that only nearly fit, as 29.97 on 60,
+// go through a whole step in this way now and then
+export class Phase {
+  private static readonly PICTURES = 12; // in which the best one is looked for: 25 on 60 fit every 12
+  private static readonly SPEED = 0.02;
+  private offs: number[] = [];
+  private to = 0;
+  seconds = 0; // to take off the time that is shown
+
+  // The time that has just been shown, with the frames around it
+  shown(frames: Seen[], time: number, step: number, gap: number): void {
+    if (gap < 1.5 * step)
+      this.to = 0; // there is no room between the frames that are held
+    else {
+      this.offs.push(frames.reduce((least, f) => (Math.abs(time - f.time) < Math.abs(least) ? time - f.time : least), Infinity));
+      if (this.offs.length === Phase.PICTURES) {
+        this.to = this.seconds + this.offs.reduce((x, y) => (Math.abs(y) < Math.abs(x) ? y : x));
+        if (Math.abs(this.to) > 0.6 * step) this.to -= Math.sign(this.to) * step;
+        this.offs = [];
+      }
+    }
+    const most = Phase.SPEED * step;
+    this.seconds += Math.max(-most, Math.min(most, this.to - this.seconds));
   }
 }

@@ -1,13 +1,13 @@
 // Plays the frames of a <video> with new ones between them on a canvas of its own. The video element goes on by itself and stays the source of picture, sound and time;
 // the canvas runs a little behind it, because a new frame needs the next one too, and the sound is held back by as much.
-import { needs, Rife, type Options } from './rife.js';
+import { needs, Rife, type Options, type Source } from './rife.js';
 import { Screen } from './screen.js';
-import { delaySound } from './sound.js';
-import { Delay, every, MediaClock, refreshRate, shownAt, type Seen } from './timing.js';
+import { Sound } from './sound.js';
+import { Delay, every, MediaClock, Phase, refreshRate, shownAt, worthwhile, type Seen } from './timing.js';
 
 export interface Status {
   shown: number; // new frames per second of the last seconds, and frames of the video as they are
-  given: number;
+  given: number; // both together are the pictures per second
   late: number; // pictures of the screen that came while the GPU still worked, share of 1
   level: number;
   ms: number; // of the GPU per new frame
@@ -15,23 +15,31 @@ export interface Status {
 }
 
 const SHARE = 0.6; // of the time between two pictures that the GPU may work for them: other programs draw too
+const REST = 50; // ms between two measurements while the video plays
 const AHEAD = 2; // calls on their way; more would only wait
+const STILL = 250; // ms, or four gaps between frames: when nothing new has been drawn for so long, the element itself is shown
+const SLOWEST = 1 / 48; // s between two pictures of a screen: a page that is slow for a moment is no screen with 30 per second, which would need no new frames
+const SLOWLY = 0.02; // the picture runs at most by so much faster or slower than the video to get to its place
+const EVENTS = ['seeking', 'pause', 'emptied', 'ended', 'waiting', 'enterpictureinpicture'];
 
-// Everything for a video whose size is known: a device, the network measured on it, the player. The canvas gets the size of the video
+// Everything for a video whose size is known: a device, the network, the player. It begins with the lowest level; the better ones are compiled and measured while the video
+// plays, by a second network, because measuring takes the place of the frames that are held. The canvas gets the size of the video
 export async function play(given: Pick<Options, 'model' | 'plan'> & { video: HTMLVideoElement; canvas: HTMLCanvasElement }): Promise<Player> {
   const { video, canvas, model, plan } = given;
   const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('This browser has no WebGPU');
   const device = await adapter.requestDevice(needs(adapter));
-  const [width, height] = [video.videoWidth, video.videoHeight];
+  const options = { model, plan, video: { width: video.videoWidth, height: video.videoHeight, rgb: false }, fullRange: true };
   try {
-    const rife = await Rife.open(device, { model, plan, video: { width, height, rgb: false }, fullRange: true });
+    const rife = await Rife.open(device, options);
     const most = 2 * SHARE * (1000 / 60); // twice what a frame may take: a GPU that has been idle is slow at first
-    const [fastest] = await rife.measure(most);
-    if (fastest > most) throw new Error(`This GPU is too slow for this video: ${Math.round(fastest)} ms per frame`);
+    const alone = [await rife.time(0)];
+    if (alone[0] > most) throw new Error(`This GPU is too slow for this video: ${Math.round(alone[0])} ms per frame`);
+    rife.choose(alone);
     const player = new Player(rife, video, canvas);
     device.onuncapturederror = ({ error }) => player.fail(error);
     void device.lost.then(({ reason, message }) => reason === 'destroyed' || player.fail(new Error(message)));
+    void better(rife, options, alone, most).catch((e) => player.stopped || console.warn(e)); // the levels that are there go on
     return player;
   } catch (e) {
     device.destroy();
@@ -39,34 +47,51 @@ export async function play(given: Pick<Options, 'model' | 'plan'> & { video: HTM
   }
 }
 
+async function better(rife: Rife, options: Options, alone: number[], most: number): Promise<void> {
+  const other = await Rife.open(rife.device, { ...options, calm: true });
+  while (alone.length < rife.levels.length && alone[alone.length - 1] <= most) {
+    alone.push(await other.time(alone.length, REST));
+    await rife.prepare(alone.length - 1); // the browser still has these pipelines
+    rife.choose(alone);
+  }
+  other.destroy();
+}
+
 export class Player {
   private readonly screen: Screen;
   private readonly clock = new MediaClock();
   private readonly delay = new Delay();
+  private readonly phase = new Phase();
   private frames: (Seen & { shown?: boolean })[] = [];
   private next = 1; // number of the next frame
   private ticks: number[] = [];
   private tick = 0;
+  private refresh = 60; // of the screen, known once the canvas has been visible: while a video lies open Chrome draws the page only as often as that has frames
   private step = 1; // pictures of the screen per picture of ours
   private level = 0;
-  private early = 0; // s
-  private soundLate = 0; // s
+  private readonly sound: Sound;
+  private readonly waiting: { time: number; planes: GPUTexture[] }[] = []; // frames that are kept because the sound comes later than our picture
+  private hold = 0; // s that they are to wait
+  private held = 0; // and do; it follows slowly
   private busy = 0;
   private last = '';
+  private drew = 0; // when the canvas last got what belongs there
+  private helps = false; // new frames are wanted for this rate, and the video is on the page
   private pending = 0; // ms of the frames that were taken since the last new one
   private running = true;
   private readonly counts: { at: number; kind: 'new' | 'given' | 'late'; ms: number }[] = [];
   onerror: (e: unknown) => void = (e) => console.error(e);
 
-  // rife: opened with fullRange, for the size of the video, and measured
+  // rife: opened with fullRange, for the size of the video, with a level to choose
   constructor(
     private readonly rife: Rife,
     private readonly video: HTMLVideoElement,
     private readonly canvas: HTMLCanvasElement,
   ) {
     this.screen = new Screen(rife, canvas);
+    this.sound = new Sound(video);
     this.show(false);
-    for (const event of ['seeking', 'pause', 'emptied', 'ended']) video.addEventListener(event, this.interrupted);
+    for (const event of EVENTS) video.addEventListener(event, this.interrupted);
     video.requestVideoFrameCallback(this.arrived);
     requestAnimationFrame(this.drawn);
   }
@@ -86,6 +111,9 @@ export class Player {
     };
   }
 
+  get stopped(): boolean {
+    return !this.running;
+  }
   fail(e: unknown): void {
     if (!this.running) return;
     this.stop();
@@ -96,12 +124,17 @@ export class Player {
     if (!this.running) return;
     this.running = false;
     this.show(false);
-    for (const event of ['seeking', 'pause', 'emptied', 'ended']) this.video.removeEventListener(event, this.interrupted);
-    delaySound(this.video, 0);
+    for (const event of EVENTS) this.video.removeEventListener(event, this.interrupted);
+    this.sound.stop();
     this.rife.destroy();
     this.rife.device.destroy();
   }
 
+  private drawnAt(now: number, kind: 'new' | 'given', ms: number): void {
+    this.drew = now;
+    this.counts.push({ at: now, kind, ms });
+    this.show(true);
+  }
   private show(on: boolean): void {
     this.canvas.style.visibility = on ? 'visible' : 'hidden';
   }
@@ -112,58 +145,96 @@ export class Player {
     this.clock.reset();
     this.delay.reset();
     this.last = '';
+    for (const { planes } of this.waiting.splice(0)) this.screen.free(planes);
   };
 
-  private readonly arrived = (now: number, { mediaTime, expectedDisplayTime }: VideoFrameCallbackMetadata): void => {
+  private readonly arrived = (now: number, { mediaTime }: VideoFrameCallbackMetadata): void => {
     if (!this.running) return;
     this.video.requestVideoFrameCallback(this.arrived);
-    if (this.video.paused || this.video.seeking) return;
-    if (this.frames.length && mediaTime <= this.frames[this.frames.length - 1].time) this.interrupted();
+    // Another size: the network for it is not here yet
+    if (this.video.paused || this.video.seeking || this.video.videoWidth !== this.canvas.width || this.video.videoHeight !== this.canvas.height) return;
+    const newest = this.waiting[this.waiting.length - 1] ?? this.frames[this.frames.length - 1];
+    if (newest && mediaTime <= newest.time) this.interrupted();
     this.clock.told(mediaTime, now, this.video.playbackRate);
     this.delay.arrived(mediaTime);
-    // The sound belongs to the moment when the element itself shows the frame, a little after it has handed it over
-    this.early += ((expectedDisplayTime - now) / 1000 - this.early) * 0.05;
-    const late = Math.max(0, this.delay.seconds / this.video.playbackRate - this.early);
-    if (Math.abs(late - this.soundLate) > 0.01) delaySound(this.video, (this.soundLate = late));
-    const frame: Seen = { id: this.next++, time: mediaTime };
+    const rate = this.video.playbackRate;
+    const helps = worthwhile(this.gap / rate, Math.min(this.step / this.refresh, SLOWEST)) && !this.video.matches(':picture-in-picture');
+    if (this.helps && !helps) this.interrupted();
+    this.helps = helps;
+    this.hold = this.sound.follow(helps ? this.delay.seconds / rate : 0);
+    if (!helps) return;
+    try {
+      if (this.hold || this.held || this.waiting.length) this.waiting.push({ time: mediaTime, planes: this.screen.keep(this.video) });
+      else this.take(mediaTime, (encoder, planes) => this.screen.read(encoder, this.video, planes));
+    } catch (e) {
+      this.unread(e);
+    }
+  };
+  private unread(e: unknown): void {
+    if (this.video.readyState < 2)
+      this.interrupted(); // the source changes
+    else this.fail(e);
+  }
+
+  // Gives a frame to the network
+  private take(time: number, source: Source): void {
+    const frame: Seen = { id: this.next++, time };
     const before = this.frames[this.frames.length - 1];
     this.frames.push(frame);
     if (this.frames.length > 3) this.frames.shift(); // the network holds three
-    try {
-      this.rife
-        .take({ id: frame.id, source: (encoder, planes) => this.screen.read(encoder, this.video, planes) }, this.level)
-        .then((ms) => {
-          this.pending += ms;
+    this.rife
+      .take({ id: frame.id, source }, this.level)
+      .then((ms) => {
+        this.pending += ms;
+        try {
           if (before) frame.change = this.rife.change(before.id, frame.id);
-        })
-        .catch(() => {}); // it was not compared in time: then it follows
-    } catch (e) {
-      this.fail(e);
-    }
-  };
+        } catch {
+          // Too late to be compared: then it follows
+        }
+      })
+      .catch((e) => this.unread(e));
+  }
 
-  private refresh(): number {
-    return this.ticks.length > 10 ? refreshRate(this.ticks) : 60;
+  private get gap(): number {
+    return this.delay.seconds / Delay.GAPS;
   }
 
   private readonly drawn = (now: number): void => {
     if (!this.running) return;
     requestAnimationFrame(this.drawn);
-    this.ticks.push(now);
-    if (this.ticks.length > 60) this.ticks.shift();
-    if (++this.tick % 60 === 0) this.step = every(this.refresh());
+    if (this.canvas.style.visibility === 'visible') this.ticks.push(now);
+    else this.ticks = [];
+    if (this.ticks.length > 30) {
+      this.step = every((this.refresh = refreshRate(this.ticks)));
+      this.ticks = [];
+    }
+    ++this.tick;
     if (this.tick % this.step || this.video.paused) return;
-    const time = this.clock.at(now);
-    const what = time === undefined ? undefined : shownAt(this.frames, time - this.delay.seconds);
+    if (this.canvas.style.visibility === 'visible' && now - this.drew > Math.max(STILL, (4000 * this.gap) / this.video.playbackRate)) return this.interrupted();
+    const at = this.clock.at(now);
+    if (at === undefined || !this.helps) return;
+    const step = this.step / this.refresh;
+    const visible = this.canvas.style.visibility === 'visible';
+    this.held = visible ? this.held + Math.max(-SLOWLY * step, Math.min(SLOWLY * step, this.hold - this.held)) : this.hold;
+    const reached = at - this.held * this.video.playbackRate;
+    while (this.waiting.length && this.waiting[0].time < reached + step / 2) {
+      const { time, planes } = this.waiting.shift()!;
+      this.take(time, (encoder, to) => planes.forEach((p, i) => encoder.copyTextureToTexture({ texture: p }, { texture: to[i] }, [p.width, p.height])));
+      this.screen.free(planes);
+    }
+    const time = reached - this.delay.seconds - this.phase.seconds;
+    const what = shownAt(this.frames, time);
     if (!what) return;
+    this.phase.shown(this.frames, time, step * this.video.playbackRate, this.gap);
     if ('frame' in what) {
-      const key = `${what.frame.id}`;
-      const planes = this.rife.planesOf(what.frame.id);
-      if (key === this.last || !planes) return;
-      this.last = key;
-      this.screen.showFrame(planes);
-      this.counts.push({ at: now, kind: 'given', ms: 0 });
-      this.show(true);
+      const { id } = what.frame;
+      const planes = this.rife.planesOf(id);
+      if (!planes) return;
+      if (`${id}` !== this.last) {
+        this.screen.showFrame(planes);
+        this.last = `${id}`;
+        this.drawnAt(now, 'given', 0);
+      } else if (time <= this.frames[this.frames.length - 1].time) this.drew = now; // the same picture again belongs there
       return;
     }
     if (this.busy >= AHEAD || !this.rife.planesOf(what.a.id) || !this.rife.planesOf(what.b.id)) {
@@ -172,7 +243,7 @@ export class Player {
     }
     const { a, b, t } = what;
     // Within one picture of ours, also where every second one is a frame of the video: the browser's own drawing waits for the same GPU
-    this.level = this.rife.pick((1000 / this.refresh()) * this.step * SHARE);
+    this.level = this.rife.pick((1000 / this.refresh) * this.step * SHARE);
     this.last = '';
     ++this.busy;
     const level = this.level;
@@ -183,8 +254,7 @@ export class Player {
         const all = ms + this.pending;
         this.pending = 0;
         this.rife.took(level, a.id, b.id, all);
-        this.counts.push({ at: performance.now(), kind: 'new', ms: all });
-        this.show(true);
+        if (this.frames.some((f) => f.id === b.id)) this.drawnAt(performance.now(), 'new', all); // else the video has gone elsewhere meanwhile
       })
       .catch((e) => this.fail(e))
       .finally(() => --this.busy);

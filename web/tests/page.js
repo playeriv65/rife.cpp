@@ -307,6 +307,10 @@ export async function playback(folder, { file = 'video.webm', seconds = 6, speed
     uneven: off.length && tail(off.map((x) => Math.abs(x - mean))), // pixels
     behind: steady.length && tail(steady.map((s) => s.time - s.x / speed)),
     gap: gaps.length && tail(gaps), // ms between pictures
+    missed: seen
+      .slice(1)
+      .flatMap((s, i) => (s.now - seen[i].now > 25 ? [`${Math.round(s.now - seen[0].now)}+${Math.round(s.now - seen[i].now)}`] : []))
+      .join(' '), // ms after the first picture, and how long
     steps: steady.slice(1, 25).map((s, i) => +(s.x - steady[i].x).toFixed(1)),
   };
 }

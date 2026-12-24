@@ -66,6 +66,7 @@ export class Screen {
   private readonly made: GPURenderPipeline;
   private readonly given: GPURenderPipeline;
   private readonly fromOutput: GPUBindGroup;
+  private readonly spare: GPUTexture[][] = [];
 
   constructor(
     private readonly rife: Rife,
@@ -113,6 +114,20 @@ export class Screen {
     };
     draw(this.luma, planes.slice(0, 1));
     draw(this.colour, planes.slice(1));
+  }
+
+  // The same for later: the planes on the GPU, because a VideoFrame would keep one of the few pictures of the decoder. `free` gives them back
+  keep(video: HTMLVideoElement): GPUTexture[] {
+    const { device, planes } = this.rife;
+    const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC;
+    const kept = this.spare.pop() ?? planes.map(({ width, height }) => device.createTexture({ size: [width, height], format: 'r8unorm', usage }));
+    const encoder = device.createCommandEncoder();
+    this.read(encoder, video, kept);
+    device.queue.submit([encoder.finish()]);
+    return kept;
+  }
+  free(kept: GPUTexture[]): void {
+    this.spare.push(kept);
   }
 
   // What the last call of `interpolate` has made
