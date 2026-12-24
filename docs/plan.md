@@ -56,7 +56,7 @@ multiplied into filter and bias. Every key and shape is checked. The packing for
 ## Structure
 
 Ports and adapters, as in the author's katrain-neo and AID: the core (model file, cuts, time stamps, planning) knows no GPU, no video file and no program. Ports: the engine (Vulkan, later WebGPU), and source and sink
-of frames (ffmpeg, y4m; a player pulls frames itself through the plugin; WebCodecs later). Table of folders and rules: `AGENTS.md`; `tests/test_architecture.py` enforces them.
+of frames (ffmpeg, y4m; a player pulls frames itself through the plugin; in a browser WebCodecs). Table of folders and rules: `AGENTS.md`; `tests/test_architecture.py` enforces them.
 
 The program `rife` holds the only list of operations (`docs/cli.md`): the command line, the panel in `app/` and agents use the same table of actions.
 
@@ -127,7 +127,7 @@ result lies beside its source as on the desktop, and the gallery is told about i
 
 ## WebGPU and WebAssembly
 
-State on 2026-12-23: the network runs in Chrome and is right on NVIDIA under Linux and on the processor; page and extension play videos there (`web/README.md`: structure, speed, traps). Open, in this order:
+State on 2026-12-23: the network runs in Chrome and is right on NVIDIA under Linux and on the processor; page and extension play videos there and the page makes files (`web/README.md`: structure, speed, traps). Open, in this order:
 - Radeon 780M and OnePlus 15: right pictures, speed beside Vulkan, the canvas on a real screen, sound. Aim: 1080p from 24 to 60 at 720 lines with block 4 on the 780M;
 - the picture appears after about 5 s, most of them compiling every level: start with the first one and compile the others while it plays, as the Vulkan engine does (docs/vulkan.md, "The first start");
 - Firefox (naga knows no `bitcast` between `u32` and `vec2<f16>`; the kernels for fp32 do without) and Safari;
