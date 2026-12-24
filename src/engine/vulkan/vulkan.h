@@ -130,9 +130,15 @@ class Vulkan {
   VkSampler sampler(SamplerKind kind);
   bool filters(VkFormat format, SamplerKind kind) const;  // whether images of this format can be sampled with LINEAR or CUBIC
 
+  void copy(VkCommandBuffer c, const Buf& from, const Buf& to, size_t bytes) const;        // from the first one on
   void copy(VkCommandBuffer c, const Buf& from, size_t at, const Img& to) const;           // a whole image, its rows without gaps
   void copy(VkCommandBuffer c, const Img& from, const Buf& to, size_t at, int row) const;  // row: texels from row to row
-  void upload(const Buf& b, const void* data, size_t bytes);                               // done before the next work
+  // Memory of the caller on this GPU. There is some with CUDA only
+  bool on_gpu(const void* memory, ptrdiff_t stride) const;
+  void copy_in(VkCommandBuffer c, const void* from, ptrdiff_t stride, const Img& to) const;
+  void copy_in(VkCommandBuffer c, const void* from, ptrdiff_t stride, const Buf& to, size_t pitch, size_t row, int rows) const;
+  void copy_out(VkCommandBuffer c, const Buf& from, size_t at, size_t pitch, void* to, ptrdiff_t stride, size_t row, int rows) const;
+  void upload(const Buf& b, const void* data, size_t bytes);  // done before the next work
   void download(const Buf& b, void* data, size_t bytes);
 
   // --------------------------------------------------------------------------------------------------------- kernels
@@ -147,9 +153,9 @@ class Vulkan {
   // The kernels of a launch are compiled beside its thread. behind: those of launches made while it is set can wait for the ones that a frame needs now.
   // Recording a launch waits for its kernel, and throws if the driver refuses it
   bool behind = false;
-  void hurry(const Pipe& p) const { compiler_->hurry(p.compiled); }
+  void hurry(const Pipe& p) const;
   static bool compiled(const Pipe& p) { return p.compiled->done; }
-  int stop() const { return compiler_->stop(); }  // nothing more is compiled. How many kernels the driver still works on; the destructor waits for them
+  int stop() const;  // nothing more is compiled. How many kernels the driver still works on; the destructor waits for them
   [[noreturn]] void refuse(const std::string& why) const;
 
   // --------------------------------------------------------------------------------------------------------- running
@@ -159,6 +165,9 @@ class Vulkan {
   void begin(VkCommandBuffer c, bool once = true) const;  // once: it will be recorded anew before it is submitted again
   VkFence fence();                                        // a new one, not signalled
   VkQueryPool timestamps(uint32_t n);
+  void forget(VkCommandBuffer c, VkQueryPool pool, uint32_t n) const;  // before they are written again
+  void stamp(VkCommandBuffer c, VkQueryPool pool, uint32_t i) const;   // when everything before is done
+  std::vector<uint64_t> ticks(VkQueryPool pool, uint32_t n) const;     // the first n, when the GPU has written them
   void end(VkCommandBuffer c) const;
   void submit(VkCommandBuffer c, VkFence done);  // one thread at a time
   // The same in two parts: what new things need, by the thread that makes them; and the work, by any thread
@@ -263,4 +272,7 @@ class Vulkan {
   std::vector<VkDeviceMemory> memory_;
   std::vector<VkFence> fences_;
   std::vector<VkQueryPool> queries_;
+
+  struct Cuda;  // what the body for CUDA has instead of the above (../cuda/cuda.cpp)
+  std::shared_ptr<Cuda> cuda_;
 };

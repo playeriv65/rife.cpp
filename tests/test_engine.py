@@ -1,5 +1,5 @@
 """The network on the GPU against PyTorch, through the C interface. Mesa's Vulkan for the CPU runs the kernels here, with the matrix step written out; so every shape
-of the step that GPUs have is tested without one. A real GPU: RIFE_GPU=<UUID as nvidia-smi shows it>."""
+of the step that GPUs have is tested without one. A real GPU: RIFE_GPU=<UUID as nvidia-smi shows it>, and RIFE_BACKEND=cuda for its other engine."""
 
 import json
 import os
@@ -16,7 +16,7 @@ import reference
 import sampler
 import torch
 from codes import write_codes
-from conftest import ABOUT, GPU, LAVAPIPE, ROOT, built, random_state
+from conftest import ABOUT, BACKEND, GPU, LAVAPIPE, ROOT, built, random_state
 from convert import checked, layers, write
 from reference import ALL_PARTS, CORRECTION, LOCAL_CORRECTION, SHARED_RUN, Integers, Reference
 from rife.library import Error, Library, Video, frame
@@ -26,6 +26,8 @@ pytestmark = [
     pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU"),
 ]
 
+
+CACHED = GPU and BACKEND == 'vulkan'  # Mesa's for the CPU keeps nothing, and CUDA compiles nothing
 
 # For what does not depend on the shape of the matrix step
 one_step = pytest.mark.parametrize('engine', [None if GPU else '16'], indirect=True)
@@ -38,7 +40,7 @@ def engine(request):
     """The library, for one shape of the matrix step, and with the kernels per pixel of NVIDIA (fp32)"""
     if not GPU:
         os.environ['RIFE_STEP'] = request.param
-    return Library(built('rife' if GPU else 'rife_emulated'))
+    return Library(built('rife' if GPU else 'rife_emulated'), BACKEND)
 
 
 def untrained(path, push=0, seed=0, structure=None, **options):
@@ -480,7 +482,7 @@ def test_opens_and_closes_again_and_again(opened, tmp_path):
                 assert wait(lambda: network.pick_level(1e9, best) == best)  # noqa: B023
                 assert wait(lambda: network.pick_level(1e9, 0) == 0)  # noqa: B023
     assert all((m == made[0]).all() for m in made)
-    if GPU:  # Mesa's for the CPU keeps nothing
+    if CACHED:
         assert list(tmp_path.glob('pipelines-*.bin'))
 
 
@@ -526,7 +528,7 @@ def test_closing_does_not_wait_for_the_compiler(engine, model, tmp_path):
 import sys, time
 sys.path.insert(0, {str(ROOT / 'python')!r})
 from rife.library import Library, Video
-library = Library({str(built('rife' if GPU else 'rife_emulated'))!r})
+library = Library({str(built('rife' if GPU else 'rife_emulated'))!r}, {BACKEND!r})
 gpu = library.gpu({GPU!r}) if {GPU!r} else 0
 for wait in (0, 0.05, 0.3, 1):
     network = library.open({str(model)!r}, Video(640, 360, 8, 1, 1), gpu=gpu, realtime=True, cache={str(tmp_path)!r})
@@ -539,7 +541,7 @@ for wait in (0, 0.05, 0.3, 1):
     done = subprocess.run([sys.executable, '-c', script], capture_output=True, text=True, timeout=200)
     assert done.returncode == 0, done.stderr
     assert all(float(seconds) < 0.5 for seconds in done.stdout.split()), done.stdout
-    assert not GPU or [file.suffix for file in tmp_path.iterdir()] == ['.bin']
+    assert not CACHED or [file.suffix for file in tmp_path.iterdir()] == ['.bin']
 
 
 @one_step
@@ -549,7 +551,7 @@ def test_the_cache_after_an_update_of_the_driver(opened, tmp_path):
     with opened(video) as network:
         network.interpolate(*(rgb(p, i) for i, p in enumerate(pictures(2, 128, 128))))
     sizes = {file: file.stat().st_size for file in tmp_path.iterdir()}
-    assert len(sizes) == (1 if GPU else 0)  # Mesa's for the CPU keeps nothing
+    assert len(sizes) == (1 if CACHED else 0)
     for file, size in sizes.items():
         file.write_bytes(bytes(4 * size))
     with opened(video) as network:
@@ -569,7 +571,7 @@ def test_two_programs_with_one_cache(opened, tmp_path):
             sizes = [file.stat().st_size for file in tmp_path.iterdir()]
             if network is first:
                 small = sizes
-    assert not GPU or len(sizes) == len(small) == 1 and sizes[0] > small[0]
+    assert not CACHED or len(sizes) == len(small) == 1 and sizes[0] > small[0]
 
 
 def matrix_steps_on_integers(gpu):
@@ -594,8 +596,15 @@ def test_int8(engine, tmp_path, h, w, lines):
     path = untrained(tmp_path / 'both.gguf', int8=tmp_path / 'codes.gguf')
     options = dict(gpu=engine.gpu(GPU) if GPU else 0, cache=tmp_path, network_height=lines, off=ALL_PARTS)
     exact = Integers(path)
-    if GPU and '16x16x16' not in matrix_steps_on_integers(engine.gpu(GPU)):
-        with pytest.raises(Error, match='needs the matrix step 16 x 16 x 16 on fp16 and on 8-bit integers'):
+    refused = (
+        'need the backend vulkan'
+        if BACKEND == 'cuda'
+        else 'needs the matrix step 16 x 16 x 16 on fp16 and on 8-bit integers'
+        if GPU and '16x16x16' not in matrix_steps_on_integers(engine.gpu(GPU))
+        else ''
+    )
+    if refused:
+        with pytest.raises(Error, match=refused):
             engine.open(path, Video(w, h, 8, 0, 0, 1), arithmetic='int8', **options)
         return
     with engine.open(path, Video(w, h, 8, 0, 0, 1), arithmetic='int8', **options) as network:

@@ -65,7 +65,12 @@ class Options(c.Structure):
         ('off', c.c_int),
         ('output_filter', c.c_char_p),
         ('arithmetic', c.c_char_p),
+        ('backend', c.c_char_p),
     ]
+
+
+class Gpu(c.Structure):
+    _fields_ = [(n, c.c_char_p) for n in ('name', 'id', 'driver', 'kernels', 'kind', 'vulkan')]
 
 
 RGB, BGR = 1, 3  # rife_order
@@ -91,9 +96,18 @@ class Error(RuntimeError):
 
 
 class Library:
-    def __init__(self, path):
+    """`backend`: what computes, vulkan or cuda"""
+
+    def __init__(self, path, backend='vulkan'):
         lib = self.lib = c.CDLL(str(path))
-        for name in ('error', 'version', 'gpu_name', 'gpu_id', 'gpu_driver', 'gpu_kernels'):
+        self.backend = backend
+        cuda = '_cuda' if backend == 'cuda' else ''
+        self.gpu_count, self.describe_gpu = (
+            getattr(lib, f'rife{cuda}_gpu_count'),
+            getattr(lib, f'rife_describe{cuda}_gpu'),
+        )
+        self.describe_gpu.restype = c.POINTER(Gpu)
+        for name in ('error', 'version'):
             getattr(lib, f'rife_{name}').restype = c.c_char_p
         lib.rife_open.restype = c.c_void_p
         lib.rife_compare.restype = Change
@@ -116,10 +130,11 @@ class Library:
 
     def gpus(self):
         """Names and UUIDs, the best one first"""
-        count = self.lib.rife_gpu_count()
+        count = self.gpu_count()
         if count < 0:
             raise self.error()
-        return [(self.lib.rife_gpu_name(i).decode(), self.lib.rife_gpu_id(i).decode()) for i in range(count)]
+        found = [self.describe_gpu(i).contents for i in range(count)]
+        return [(gpu.name.decode(), gpu.id.decode()) for gpu in found]
 
     def gpu(self, uuid):
         """Index of the GPU with this UUID, written as by nvidia-smi"""
@@ -141,7 +156,18 @@ class Library:
         arithmetic=None,
     ):
         cache, output_filter, arithmetic = (s and str(s).encode() for s in (cache, output_filter, arithmetic))
-        options = Options(str(model).encode(), gpu, network_height, realtime, cache, 0, off, output_filter, arithmetic)
+        options = Options(
+            str(model).encode(),
+            gpu,
+            network_height,
+            realtime,
+            cache,
+            0,
+            off,
+            output_filter,
+            arithmetic,
+            self.backend.encode(),
+        )
         return Network(self, options, video)
 
 

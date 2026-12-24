@@ -1,6 +1,6 @@
 # rife-cpp
 
-New pictures between the pictures of a video, computed by the network RIFE. Runs on GPUs with Vulkan 1.3 and 16-bit floating point, tested on NVIDIA and AMD; no CUDA, no PyTorch, nothing to compile. The model is in the package.
+New pictures between the pictures of a video, computed by the network RIFE. Runs on GPUs with Vulkan 1.3 and 16-bit floating point, tested on NVIDIA and AMD; no PyTorch, nothing to compile. The model is in the package.
 
 ```python
 import rife
@@ -22,5 +22,7 @@ between(before, now, 2 / 3, out=second)
 ```
 
 Tensors of PyTorch work as well and give tensors. `rife.devices()` lists the GPUs.
+
+`rife.Interpolator(backend='cuda')` computes the same pictures through CUDA, on NVIDIA GPUs from the RTX 20 series on; `device` is then the number that CUDA gives the GPU. Tensors on that GPU stay there: nothing is copied to the computer's memory and back.
 
 Apache-2.0; the weights are MIT, from [Practical-RIFE](https://github.com/hzwer/Practical-RIFE) with copyright by hzwer.

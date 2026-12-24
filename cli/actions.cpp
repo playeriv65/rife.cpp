@@ -19,13 +19,8 @@ namespace {
 
 // ------------------------------------------------------------------------------------------------------------ lists
 
-Json device_item(int gpu) {
-  return Json()
-      .add("id", std::to_string(gpu))
-      .add("name", rife_gpu_name(gpu))
-      .add("uuid", rife_gpu_id(gpu))
-      .add("driver", rife_gpu_driver(gpu))
-      .add("kernels", rife_gpu_kernels(gpu));
+Json device_item(int place, const rife_gpu& g) {
+  return Json().add("id", std::to_string(place)).add("name", g.name).add("uuid", g.id).add("driver", g.driver).add("kernels", g.kernels);
 }
 
 int gpu_of(const Arguments& a) {
@@ -36,18 +31,18 @@ int gpu_of(const Arguments& a) {
   return std::stoi(device);
 }
 
-Json list_devices(const Arguments&, const Run&) {
-  const int n = rife_gpu_count();
+Json list_devices(const Arguments& a, const Run&) {
+  const std::string& backend = a.text("backend");
+  const int n = backend == "cuda" ? rife_cuda_gpu_count() : rife_gpu_count();
   if (n < 0) throw Error("no_device", rife_error(), kNotRun);
   Json::Array items;
-  for (int i = 0; i < n; ++i) items.push_back(device_item(i));
+  for (int i = 0; i < n; ++i) items.push_back(device_item(i, described_gpu(backend, i)));
   return Json().add("items", items);
 }
 
 Json describe_device(const Arguments& a, const Run&) {
   const int gpu = gpu_of(a);
-  const rife_gpu* const g = rife_describe_gpu(gpu);
-  if (!g) throw Error("no_device", rife_error(), kNotRun);
+  const rife_gpu* const g = &described_gpu(a.text("backend"), gpu);
   static const char* const kUses[] = {"not_used", "used", "needed", "on_request"};
   Json::Array features;
   for (int i = 0; i < g->feature_count; ++i) {
@@ -56,7 +51,7 @@ Json describe_device(const Arguments& a, const Run&) {
         Json().add("id", f.id).add("name", f.name).add("technical", f.technical).add("value", f.value).add("present", f.present != 0).add("use", kUses[f.use]));
   }
   Json result =
-      device_item(gpu).add("kind", g->kind).add("vulkan", g->vulkan).add("memory_gb", static_cast<double>(g->memory) / (1 << 30)).add("runs", !g->missing);
+      device_item(gpu, *g).add("kind", g->kind).add("vulkan", g->vulkan).add("memory_gb", static_cast<double>(g->memory) / (1 << 30)).add("runs", !g->missing);
   if (g->missing) result.add("missing", g->missing);
   return result.add("features", features);
 }
@@ -120,7 +115,8 @@ Computing computing_of(const Arguments& a) {
           off,
           given("output_filter"),
           given("arithmetic"),
-          a.has("gpu_mhz") ? a.integer("gpu_mhz") : 0};
+          a.has("gpu_mhz") ? a.integer("gpu_mhz") : 0,
+          a.text("backend")};
 }
 
 Json benchmark_device(const Arguments& a, const Run& run) {
@@ -312,6 +308,17 @@ const Parameter kQuality{"quality",
                          {},
                          ""};
 const Parameter kDevice{"device", Parameter::kString, "GPU", "0", false, {}, {}, "device.list"};
+const Parameter kBackend{"backend",
+                         Parameter::kString,
+                         "what computes: cuda is for NVIDIA GPUs only, has its own file beside this program, and counts the devices itself (docs/cuda.md)",
+                         "vulkan",
+                         false,
+                         {"vulkan", "cuda"},
+                         {},
+                         "",
+                         0,
+                         0,
+                         true};
 const Parameter kOff{"off",
                      Parameter::kString,
                      "parts of the engine to leave out, with commas between them: shared_run, local_correction, correction; or all, "
@@ -374,12 +381,12 @@ const std::vector<Action>& actions() {
       {"video.interpolate",
        "Gives a video another frame rate, higher or lower, with new frames for the times that it has none for.",
        true,
-       {kInput, kOutput, kFps, kFormat, kModel, kQuality, kDevice, kOff, kFilter, kArithmetic},
+       {kInput, kOutput, kFps, kFormat, kModel, kQuality, kDevice, kOff, kFilter, kArithmetic, kBackend},
        interpolate_video},
       {"video.compare",
        "Raises the frame rate in the left half of a video only; the right half shows it as it is.",
        true,
-       {kInput, kOutput, kFps, kRight, kModel, kQuality, kDevice, kOff, kFilter, kArithmetic},
+       {kInput, kOutput, kFps, kRight, kModel, kQuality, kDevice, kOff, kFilter, kArithmetic, kBackend},
        compare_video},
       {"video.slow_motion",
        "Makes a video last longer and fills it with new frames.",
@@ -402,7 +409,8 @@ const std::vector<Action>& actions() {
         kDevice,
         kOff,
         kFilter,
-        kArithmetic},
+        kArithmetic,
+        kBackend},
        slow_video},
       {"images.interpolate",
        "Makes more pictures of a folder of them, in the order of their names, with new ones in between.",
@@ -417,7 +425,8 @@ const std::vector<Action>& actions() {
         kDevice,
         kOff,
         kFilter,
-        kArithmetic},
+        kArithmetic,
+        kBackend},
        interpolate_pictures},
       {"images.between",
        "Makes the picture between two others.",
@@ -432,7 +441,8 @@ const std::vector<Action>& actions() {
         kDevice,
         kOff,
         kFilter,
-        kArithmetic},
+        kArithmetic,
+        kBackend},
        picture_between},
       {"video.probe", "Describes a video.", false, {kInput}, probe_video},
       {"video.frames",
@@ -445,8 +455,8 @@ const std::vector<Action>& actions() {
         {"width", Parameter::kInteger, "of the pictures; default: that of the video", {}, false, {}, {}, "", 1, 16384},
         {"height", Parameter::kInteger, "of the pictures; default: that of the video", {}, false, {}, {}, "", 1, 16384}},
        video_frames},
-      {"device.list", "GPUs that can make frames.", false, {}, list_devices},
-      {"device.describe", "What a GPU is, what of it the engine uses, and what it lacks.", false, {kDevice}, describe_device},
+      {"device.list", "GPUs that can make frames.", false, {kBackend}, list_devices},
+      {"device.describe", "What a GPU is, what of it the engine uses, and what it lacks.", false, {kDevice, kBackend}, describe_device},
       {"device.rates", "Measures memory, arithmetic and sampler of a GPU, a few seconds.", false, {kDevice}, measure_device},
       {"device.benchmark",
        "How long a new frame takes at every speed of the model, in playback of film.",
@@ -469,7 +479,8 @@ const std::vector<Action>& actions() {
          10000},
         kOff,
         kFilter,
-        kArithmetic},
+        kArithmetic,
+        kBackend},
        benchmark_device},
       {"model.list",
        "Networks on this computer, and if asked for those that can be downloaded.",

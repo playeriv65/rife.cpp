@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -44,6 +45,12 @@ void require_buffers_exist(bool given) {
 #endif
 }
 
+#ifdef RIFE_CUDA
+const char* const kOwn = "cuda";  // the backend of this library itself
+#else
+const char* const kOwn = "vulkan";
+#endif
+
 const std::vector<Engine::Gpu>& gpus() {
   static const std::vector<Engine::Gpu> all = Engine::gpus();
   return all;
@@ -74,8 +81,8 @@ struct Description {
 }  // namespace
 
 struct rife {
-  Model model;
-  Engine engine;
+  std::unique_ptr<const Model> model;  // none: the other library has it
+  std::unique_ptr<Engine> engine;
   int levels;
   static Model read(const rife_options& o) {
     Model m(o.model);
@@ -87,8 +94,22 @@ struct rife {
     }
     return m;
   }
-  rife(const rife_options& o, const rife_video& v)
-      : model(read(o)), engine(model, o, v), levels(static_cast<int>(model.levels_for(v.width, v.height, o.realtime).size())) {}
+  rife(const rife_options& o, const rife_video& v) {
+    const std::string backend = o.backend ? o.backend : kOwn;
+    require(backend == "vulkan" || backend == "cuda", "backend \"" + backend + "\" is neither vulkan nor cuda");
+    if (backend != kOwn) {
+#ifdef RIFE_CUDA
+      throw Failure(RIFE_BAD_ARGUMENT, "this library computes with CUDA only");
+#else
+      engine = open_cuda(o, v, levels);
+      return;
+#endif
+    }
+    const int n = static_cast<int>(gpus().size());
+    if (o.gpu < 0 || o.gpu >= n) throw Failure(RIFE_NO_DEVICE, "GPU " + std::to_string(o.gpu) + " does not exist, there are " + std::to_string(n));
+    model = std::make_unique<const Model>(read(o));
+    engine = Engine::open(*model, o, v), levels = static_cast<int>(model->levels_for(v.width, v.height, o.realtime).size());
+  }
 };
 
 rife* rife_open(const rife_options* options, const rife_video* video) {
@@ -105,10 +126,6 @@ rife* rife_open(const rife_options* options, const rife_video* video) {
         require(!video->rgb || !(video->subsample_x | video->subsample_y), "RGB planes have the same size");
         require(options->network_height >= 0 && options->network_height <= 16384, "network_height is not a number of lines");
         require((options->off & ~RIFE_ALL_PARTS) == 0, "off names a part that does not exist");
-        const int n = static_cast<int>(gpus().size());
-        if (options->gpu < 0 || options->gpu >= n) {
-          throw Failure(RIFE_NO_DEVICE, "GPU " + std::to_string(options->gpu) + " does not exist, there are " + std::to_string(n));
-        }
         return new rife(*options, *video);
       },
       static_cast<rife*>(nullptr));
@@ -154,7 +171,7 @@ class Closing {
 }  // namespace
 
 void rife_close(rife* r) {
-  if (r && r->engine.stop())
+  if (r && r->engine->stop())
     Closing::add(r);
   else
     delete r;
@@ -165,7 +182,7 @@ int rife_level_ready(rife* r, int level) {
       [&] {
         require(r, "an argument is NULL");
         require(level >= 0 && level < r->levels, "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels));
-        return r->engine.ready(level) ? 1 : 0;
+        return r->engine->ready(level) ? 1 : 0;
       },
       -1);
 }
@@ -179,7 +196,7 @@ static rife_status interpolated(rife* r, const rife_frame* a, const rife_frame* 
         require_buffers_exist(a->buffer || b->buffer || out->buffer);
         require(t >= 0 && t <= 1, "t is not between 0 and 1");
         require(level >= 0 && level < r->levels, "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels));
-        out->milliseconds = make(r->engine);
+        out->milliseconds = make(*r->engine);
         return true;
       },
       false);
@@ -187,7 +204,7 @@ static rife_status interpolated(rife* r, const rife_frame* a, const rife_frame* 
 }
 
 rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out) {
-  return interpolated(r, a, b, t, level, out, [&](Engine& e) { return e.interpolate(*a, *b, t, level, *out); });
+  return interpolated(r, a, b, t, level, out, [&](Engine& e) { return e.interpolate(*a, *b, t, level, *out, nullptr); });
 }
 
 #ifdef RIFE_OPPONENTS
@@ -207,7 +224,7 @@ rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out) {
       [&] {
         require(r && a && out, "an argument is NULL");
         require_buffers_exist(a->buffer || out->buffer);
-        out->milliseconds = r->engine.pass(*a, *out);
+        out->milliseconds = r->engine->pass(*a, *out);
         return true;
       },
       false);
@@ -219,7 +236,7 @@ rife_status rife_compare_on_gpu(rife* r, const rife_frame* a, const rife_frame* 
       [&] {
         require(r && a && b && change, "an argument is NULL");
         require_buffers_exist(a->buffer || b->buffer);
-        *change = r->engine.compare(*a, *b);
+        *change = r->engine->compare(*a, *b);
         return true;
       },
       false);
@@ -228,16 +245,16 @@ rife_status rife_compare_on_gpu(rife* r, const rife_frame* a, const rife_frame* 
 
 int rife_levels(const rife* r) { return r->levels; }
 
-double rife_level_milliseconds(const rife* r, int level) { return level < 0 || level >= r->levels ? 0 : r->engine.milliseconds(level); }
+double rife_level_milliseconds(const rife* r, int level) { return level < 0 || level >= r->levels ? 0 : r->engine->milliseconds(level); }
 
-int rife_pick_level(rife* r, double milliseconds, int best) { return r->engine.pick(milliseconds, std::clamp(best, 0, r->levels - 1)); }
+int rife_pick_level(rife* r, double milliseconds, int best) { return r->engine->pick(milliseconds, std::clamp(best, 0, r->levels - 1)); }
 
 rife_status rife_set_gap(rife* r, float gap) {
   const bool done = guarded(
       [&] {
         require(r, "an argument is NULL");
         require(gap >= 0 && gap <= 10, "the gap is a share of the work, 0 to 10");
-        r->engine.set_gap(gap);
+        r->engine->set_gap(gap);
         return true;
       },
       false);
@@ -279,6 +296,16 @@ const rife_gpu* rife_describe_gpu(int gpu) {
   }();
   return &all[gpu].gpu;
 }
+
+#ifdef RIFE_CUDA
+int rife_cuda_gpu_count(void) { return rife_gpu_count(); }
+const rife_gpu* rife_describe_cuda_gpu(int gpu) { return rife_describe_gpu(gpu); }
+#else
+int rife_cuda_gpu_count(void) { return guarded(count_cuda_gpus, -1); }
+const rife_gpu* rife_describe_cuda_gpu(int gpu) {
+  return guarded([&] { return describe_cuda_gpu(gpu); }, static_cast<const rife_gpu*>(nullptr));
+}
+#endif
 
 rife_status rife_measure_gpu(int gpu, rife_rates* rates) {
   const bool done = guarded(

@@ -27,5 +27,7 @@ void main(uint3 id : SV_DispatchThreadID) {
   const int2 c = int2(id.xy);
   if (c.x >= a.w || c.y >= a.h) return;
   const int row = c.y * a.pitch, n = c.x * a.samples;
-  red[c] = sample(row, n + a.red), green[c] = sample(row, n + 1), blue[c] = sample(row, n + 2 - a.red);
+  red[c] = sample(row, n + a.red);
+  green[c] = sample(row, n + 1);
+  blue[c] = sample(row, n + 2 - a.red);
 }

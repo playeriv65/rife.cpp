@@ -1,4 +1,4 @@
-// Shared by the kernels. One source for Vulkan (SPIR-V), WebGPU (WGSL, -DWEB) and Metal (-DMETAL); kernels.txt lists the kernels with their defines,
+// Shared by the kernels. One source for Vulkan (SPIR-V), WebGPU (WGSL, -DWEB), CUDA (-DCUDA) and Metal (-DMETAL); kernels.txt lists the kernels with their defines,
 // tests/test_targets.py those that WebGPU and Metal do not get yet.
 //
 // EXACT: filtered samples computed from single texels in fp32 instead of the sampler's (8 fraction bits); tells filter error from mistakes.
@@ -17,6 +17,9 @@
 #if defined(WEB)
 #define ARGS(T, slot) [[vk::binding(slot)]] ConstantBuffer<T> a
 #define UNROLL [ForceUnroll]  // WGSL has no hint for the compiler behind it, and NVIDIA's gets sums in arrays wrong in nested loops
+#elif defined(CUDA)
+#define ARGS(T, slot) uniform T a  // among the parameters of the launch, as what Vulkan has in uniform buffers
+#define UNROLL [unroll]
 #elif defined(EMULATE)
 #define ARGS(T, slot) [[vk::push_constant]] ConstantBuffer<T, ScalarDataLayout> a
 #define UNROLL [loop]  // lavapipe compiles loops in seconds and unrolled kernels in minutes
@@ -37,7 +40,11 @@
 #define GROUP_CONSTANT(id, name, value) static const int name = value  // the size of a group cannot be chosen when the pipeline is made
 #endif
 #else
+#ifdef CUDA
+#define UNIFORM(T) uniform T
+#else
 #define UNIFORM(T) ConstantBuffer<T, Std140DataLayout>
+#endif
 #define GROUP_CONSTANT(id, name, value) [[vk::constant_id(id)]] const int name = value
 #endif
 

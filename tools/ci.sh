@@ -7,7 +7,7 @@ jobs=${RIFE_JOBS:-4} build=${RIFE_BUILD:-build}
 
 configure() {
   cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DRIFE_TESTS=ON -DRIFE_BENCH=ON -DRIFE_OPPONENTS=ON -DRIFE_VAPOURSYNTH=ON \
-    -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include | tr '\\' '/')"
+    -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include | tr '\\' '/')" "$@"
 }
 
 case ${1:?part} in
@@ -24,7 +24,7 @@ case ${1:?part} in
     ;;
   windows) # the engine, the program and the plugin for Windows, compiled with zig on Linux: what MSVC would refuse shows here mostly
     cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/zig.cmake" -DRIFE_TARGET=x86_64-windows-gnu -DRIFE_TESTS=ON \
-      -DRIFE_BENCH=ON -DRIFE_OPPONENTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include)"
+      -DRIFE_BENCH=ON -DRIFE_OPPONENTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include)" -DRIFE_CUDA=ON
     cmake --build "$build" --parallel "$jobs"
     ;;
   playback) # real time: nothing else should keep the processors busy
@@ -34,7 +34,7 @@ case ${1:?part} in
   lint)
     uv run ruff check . && uv run ruff format --check .
     uvx clang-format==20.1.8 --dry-run --Werror $(git ls-files '*.c' '*.cpp' '*.h')
-    configure
+    configure -DRIFE_CUDA=ON -DRIFE_NVCC=nvcc # which is not run
     # these need the SDKs of Android and of a Snapdragon's DSP, and Emscripten
     git ls-files 'src/*.cpp' 'cli/*.cpp' 'vapoursynth/*.cpp' 'tests/*.cpp' 'bench/*.cpp' |
       grep -vE 'bench/app/|hexagon/(hexagon|network).cpp|vulkan/android.cpp|bench/screen/|bench/buffers.cpp|engine/webgpu/' | xargs -P "$jobs" -n 2 clang-tidy -p "$build" --quiet

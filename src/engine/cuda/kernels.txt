@@ -1,0 +1,39 @@
+# The kernels of ../shaders/kernels.txt that the CUDA engine takes as they are, by name; conv.cu and encoder.cu have the rest. Read by build.py.
+# Numbers behind a name: the kernel once more for these values of its specialization constants, without the branches for others; the ones that a default setting uses
+input_n0
+input_n1
+input_n2
+input_n3
+unpack
+unpack_16
+unpack_32
+pack
+pack_16
+pack_32
+scale
+scale_16
+reduce_y
+reduce_rgb
+pyramid_y
+pyramid_rgb
+coefficients_1
+coefficients_2
+coefficients_3
+correct
+correct 0 0 1 0 256
+correct 4 0 0 1 128
+correct 4 4 0 1 128
+cells
+motion
+output
+output 0 0 1 3 4 1 0
+output 0 0 1 3 4 1 1
+output 0 0 1 3 2 1 0
+output 0 0 1 3 2 1 1
+output 0 0 1 3 4 2 0
+output 0 0 1 3 4 2 1
+output 0 0 1 3 2 2 0
+output 0 0 1 3 2 2 1
+places_16x16
+b4_head_conv_fp32
+b4_stem_conv_fp32

@@ -4,7 +4,7 @@
 
 在你的显卡上，给视频的两帧之间补出新画面：把 24 帧变成 60 帧，或者做慢动作。
 
-rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://github.com/hzwer/Practical-RIFE)，支持 NVIDIA 和 AMD 显卡，核显也行；Intel 应该可以用，还没测试。不需要 CUDA 和 Python，也不用为每种分辨率单独编译。
+rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://github.com/hzwer/Practical-RIFE)，支持 NVIDIA 和 AMD 显卡，核显也行；Intel 应该可以用，还没测试。不需要 Python，也不用为每种分辨率单独编译；[CUDA](docs/cuda.md) 可选。
 有命令行程序、C 语言库、Python 包、mpv 滤镜和 ComfyUI 节点。
 
 ## 下载
@@ -57,6 +57,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 | `fastest` | 2.4 | 0.56 | 0.90 | - |
 
 用源代码里的测速程序 `bench` 在满载下测得：Quadro 和 L40S 是 2026-12-24，780M（Windows）和 V100 是 2026-12-23，当时的版本还没有最后几处改动。P95、P99 和更多显卡见 [docs/vulkan.md](docs/vulkan.md)。
+从 0.2 版起，NVIDIA RTX 20 系及以后的显卡可以用 `backend=cuda`，画面相同，用时少 6%～29%：[docs/cuda.md](docs/cuda.md)。
 24 帧补到 60 帧时，每个新画面有 20.8 ms 可用。在播放器里不使用最慢的一档，其余各档名称顺移一位：播放器的 `best` 相当于这里的 `high`。
 
 和其他程序的对比：同一台笔记本，2026-12-22 测得，都用原版 RIFE 4.25 lite。它比现在自带的模型重，自带模型的用时见上表。ncnn 和 ONNX Runtime 的模型由我们转换；`best` 和它们一样，在原尺寸上跑完整个网络。
@@ -107,7 +108,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 **C 和 C++**：接口都在 [include/rife.h](include/rife.h)；CMake 用 `rife::rife`，pkg-config 用 `rife`。[例子](example)
 
-**Python**：安装 wheel 后，`rife.Interpolator()(first, second)` 输入输出都是 numpy 数组，不需要 PyTorch 和 CUDA。[python](python/README.md)
+**Python**：安装 wheel 后，`rife.Interpolator()(first, second)` 输入输出都是 numpy 数组，不需要 PyTorch。[python](python/README.md)
 
 **ComfyUI**：给视频补帧的节点。[comfyui](comfyui/README.md)
 
@@ -137,6 +138,8 @@ RIFE Kit：给同一个引擎加上窗口，有处理视频的工具和播放器
 cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<VapourSynth4.h 所在的文件夹>
 cmake --build build --config Release --parallel 8
 ```
+
+加上 `-DRIFE_CUDA=ON` 会同时编译 CUDA 引擎（[docs/cuda.md](docs/cuda.md)）。
 
 默认模型用 `rife model.download model=4.25.lite-exits` 下载。内核的说明见 [docs/vulkan.md](docs/vulkan.md)。
 

@@ -84,7 +84,7 @@ void main(uint3 id : SV_DispatchThreadID) {
   const int out1 = out * (a.ps1 / 8) + a.cs / 8;
   o[out0 + a.next / 8] = pack8(half4(float4(f1.zw * 0.25, a.tstep, bilinear(mask_map, v).x)), half4(p));
   o[out1] = pack8(half4(q), half4(fc * (0.25 / float(a.s))));
-  if (a.ps1 != 8) o[out1 + 1] = uint4(0);
+  if (a.ps1 % 16 == 0) o[out1 + 1] = uint4(0);
 #endif
 #endif
 }

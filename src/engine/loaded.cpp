@@ -1,0 +1,124 @@
+// The engine for CUDA: a second library with the same C interface (cuda/), opened when somebody asks for it. It lies beside the library or the program that
+// this code is part of, or where the system looks for libraries.
+#include <string>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
+
+#include "../core/failure.h"
+#include "engine.h"
+
+namespace {
+
+#ifdef _WIN32
+const char* const kFile = "rife-cuda.dll";
+using Handle = HMODULE;
+Handle open_library() {
+  HMODULE own = nullptr;
+  GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&open_library), &own);
+  std::wstring path(32768, L'\0');
+  path.resize(GetModuleFileNameW(own, path.data(), static_cast<DWORD>(path.size())));
+  path = path.substr(0, path.find_last_of(L"\\/") + 1) + L"rife-cuda.dll";
+  if (const Handle beside = LoadLibraryW(path.c_str())) return beside;
+  return LoadLibraryW(L"rife-cuda.dll");
+}
+void* find(Handle library, const char* name) { return reinterpret_cast<void*>(GetProcAddress(library, name)); }
+#else
+const char* const kFile = "librife-cuda.so";
+using Handle = void*;
+Handle open_library() {
+  Dl_info own = {};
+  if (dladdr(reinterpret_cast<void*>(&open_library), &own) && own.dli_fname) {
+    const std::string path = own.dli_fname;
+    if (const Handle beside = dlopen((path.substr(0, path.rfind('/') + 1) + kFile).c_str(), RTLD_NOW | RTLD_LOCAL)) return beside;
+  }
+  return dlopen(kFile, RTLD_NOW | RTLD_LOCAL);
+}
+void* find(Handle library, const char* name) { return dlsym(library, name); }
+#endif
+
+#define NETWORK(X) X(open) X(close) X(level_ready) X(interpolate) X(pass) X(levels) X(level_milliseconds) X(pick_level) X(set_gap)
+#define FUNCTIONS(X) NETWORK(X) X(compare_on_gpu) X(gpu_count) X(describe_gpu) X(error_code) X(error)
+
+struct Library {
+#define X(name) decltype(&rife_##name) name = nullptr;
+  FUNCTIONS(X)
+#undef X
+  Library() {
+    const Handle library = open_library();
+    if (!library) throw Failure(RIFE_NO_DEVICE, std::string("the engine for CUDA is a file of its own, ") + kFile + ", which is not beside this one");
+    const auto version = reinterpret_cast<decltype(&rife_version)>(find(library, "rife_version"));
+    if (!version || std::string(version()) != rife_version())
+      throw Failure(RIFE_NO_DEVICE, std::string(kFile) + " is of version " + (version ? version() : "?") + ", and this is " + rife_version());
+#define X(name) name = reinterpret_cast<decltype(name)>(find(library, "rife_" #name));
+    FUNCTIONS(X)
+#undef X
+  }
+  void require(bool done) const {
+    if (!done) throw Failure(error_code(), error());
+  }
+};
+const Library& library() {
+  static const Library one;
+  return one;
+}
+
+class Loaded : public Engine {
+ public:
+  Loaded(const rife_options& options, const rife_video& video) : there_(library().open(&options, &video)) { library().require(there_); }
+  ~Loaded() override { library().close(there_); }
+  Loaded(const Loaded&) = delete;
+  Loaded& operator=(const Loaded&) = delete;
+
+  double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) override {
+    if (beside) throw Failure(RIFE_BAD_ARGUMENT, "the picture in two halves is only made with Vulkan");
+    rife_output o = out;
+    library().require(library().interpolate(there_, &a, &b, t, level, &o) == RIFE_OK);
+    return o.milliseconds;
+  }
+  double pass(const rife_frame& a, const rife_output& out) override {
+    rife_output o = out;
+    library().require(library().pass(there_, &a, &o) == RIFE_OK);
+    return o.milliseconds;
+  }
+  rife_change compare(const rife_frame& a, const rife_frame& b) override {
+    rife_change change = {};
+    library().require(library().compare_on_gpu(there_, &a, &b, &change) == RIFE_OK);
+    return change;
+  }
+  bool ready(int level) override {
+    const int is = library().level_ready(there_, level);
+    library().require(is >= 0);
+    return is;
+  }
+  double milliseconds(int level) const override { return library().level_milliseconds(there_, level); }
+  int pick(double most, int best) override { return library().pick_level(there_, most, best); }
+  bool stop() override { return false; }  // its rife_close does not wait
+  void set_gap(float gap) override { library().require(library().set_gap(there_, gap) == RIFE_OK); }
+  int levels() const { return library().levels(there_); }
+
+ private:
+  rife* const there_;
+};
+
+}  // namespace
+
+std::unique_ptr<Engine> open_cuda(const rife_options& options, const rife_video& video, int& levels) {
+  auto engine = std::make_unique<Loaded>(options, video);
+  levels = engine->levels();
+  return engine;
+}
+
+int count_cuda_gpus() {
+  const int n = library().gpu_count();
+  library().require(n >= 0);
+  return n;
+}
+
+const rife_gpu* describe_cuda_gpu(int gpu) {
+  const rife_gpu* const g = library().describe_gpu(gpu);
+  library().require(g);
+  return g;
+}

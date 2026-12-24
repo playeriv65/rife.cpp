@@ -363,6 +363,8 @@ class Bench {
     if (vk.d.plain) {
       for (const int across : {8, 16, 32})
         for (const int parts : {1, 2, 4, 8, 16, 32}) cuts.push_back({across, parts});
+    } else if (vk.d.interleaved) {  // the kernels at the end of src/engine/cuda/conv.cu
+      cuts = {{1, 8, 1}, {2, 8, 1}, {1, 4, 2}, {2, 4, 2}, {1, 2, 2}, {2, 2, 2}, {3, 2, 2}, {4, 2, 2}, {1, 1, 2}, {2, 1, 2}, {3, 1, 2}, {4, 1, 2}};
     } else {
       for (const int tiles : {1, 2, 3, 4})
         for (const int split : {1, 2, 3, 4, 6, 8})
@@ -535,7 +537,7 @@ class Bench {
   void compile(double start) {
     for (const int last : clip.blocks) interval(last);
     const size_t kernels = vk.pipelines().size();
-    std::printf("{\"kernels\": %zu, \"compiled_s\": %.2f, \"threads\": %d}\n", kernels, (now_ms() - start) / 1e3, Compiler::threads_here());
+    std::printf("{\"kernels\": %zu, \"compiled_s\": %.2f}\n", kernels, (now_ms() - start) / 1e3);
     std::fflush(stdout);
   }
 

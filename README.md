@@ -4,7 +4,7 @@
 
 Puts new frames between the frames of a video, computed on your GPU: 24 frames per second become 60, or a clip turns into slow motion.
 
-rife.cpp runs the neural network [RIFE](https://github.com/hzwer/Practical-RIFE) with its own Vulkan kernels, on NVIDIA and AMD, integrated GPUs included; Intel should work and is not tested. No CUDA, no Python, nothing to build for each video size.
+rife.cpp runs the neural network [RIFE](https://github.com/hzwer/Practical-RIFE) with its own Vulkan kernels, on NVIDIA and AMD, integrated GPUs included; Intel should work and is not tested. No Python, nothing to build for each video size, and CUDA only [if you like](docs/cuda.md).
 It comes as a command line program, a C library, a Python package, a filter for mpv and a node for ComfyUI.
 
 ## Download
@@ -57,6 +57,7 @@ GPU time for one new frame at 1080p, in ms, mean. Reading and writing the video 
 | `fastest` | 2.4 | 0.56 | 0.90 | - |
 
 Measured at full load with the program `bench` of the source code: the Quadro and the L40S on 2026-12-24, the 780M (Windows) and the V100 on 2026-12-23, with builds from before some of the last changes. [docs/vulkan.md](docs/vulkan.md) has the P95 and P99 and more cards.
+On NVIDIA GPUs from the RTX 20 series on, `backend=cuda` computes the same pictures in 6 to 29% less time, from version 0.2 on: [docs/cuda.md](docs/cuda.md).
 From 24 to 60 frames per second there are 20.8 ms for each new frame. In a player the slowest quality is left out and the names move down by one: `best` there takes what `high` takes here.
 
 Other programs on the same laptop, all with the original RIFE 4.25 lite, 2026-12-22. It is heavier than the bundled model, whose times are in the table above. The models for ncnn and ONNX Runtime are our own conversions; `best` runs the whole network at full resolution, as they do.
@@ -107,7 +108,7 @@ The new frames are not bit for bit those of the original PyTorch code:
 
 **C and C++**: [include/rife.h](include/rife.h) is the whole interface; CMake finds the library as `rife::rife`, pkg-config as `rife`. [An example](example)
 
-**Python**: install the wheel; `rife.Interpolator()(first, second)` takes and returns numpy arrays, without PyTorch or CUDA. [python](python/README.md)
+**Python**: install the wheel; `rife.Interpolator()(first, second)` takes and returns numpy arrays, without PyTorch. [python](python/README.md)
 
 **ComfyUI**: a node that gives a video more frames. [comfyui](comfyui/README.md)
 
@@ -137,6 +138,8 @@ CMake 3.21 and a C++17 compiler. The compiler for the kernels and the Vulkan hea
 cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<folder of VapourSynth4.h>
 cmake --build build --config Release --parallel 8
 ```
+
+`-DRIFE_CUDA=ON` also builds the engine for CUDA ([docs/cuda.md](docs/cuda.md)).
 
 `rife model.download model=4.25.lite-exits` downloads the default model. The kernels: [docs/vulkan.md](docs/vulkan.md).
 

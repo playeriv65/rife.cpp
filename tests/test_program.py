@@ -427,7 +427,7 @@ def test_parts_of_the_engine_can_be_turned_off(rife, clips, tmp_path):
     hidden = {
         n for a in rife('actions')['actions'] for n, p in a['parameters']['properties'].items() if p.get('advanced')
     }
-    assert hidden == {'off', 'output_filter', 'arithmetic'}
+    assert hidden == {'off', 'output_filter', 'arithmetic', 'backend'}
 
 
 @pytest.mark.alone

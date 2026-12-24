@@ -27,6 +27,7 @@ RULES = [  # folder, what its files may include beside the standard library and 
             'windows.h',
             'remote.h',
             'rife_dsp.h',
+            'cuda_fp16.h',
         ],
         'an engine computes, it does not know who asks',
     ),
@@ -89,11 +90,11 @@ def test_includes_point_inwards():
 
 
 def test_only_the_vulkan_engine_speaks_vulkan():
-    """And src/engine/webgpu, which has another body for its class Vulkan"""
+    """And src/engine/webgpu and cuda, which have other bodies for its class Vulkan"""
     outside = [
         p
         for p in CODE
-        if not re.search('src/engine/(vulkan|webgpu)', p.as_posix())
+        if not re.search('src/engine/(vulkan|webgpu|cuda)', p.as_posix())
         and re.search(r'\bVk[A-Z]|\bvk[A-Z]\w+\(', p.read_text(encoding='utf-8'))
     ]
     assert not outside

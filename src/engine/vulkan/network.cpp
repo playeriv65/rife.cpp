@@ -418,7 +418,7 @@ Network::ConvMap Network::shape(int hh, int ww, int channels, int margin, bool p
   const int M = vk.d.M;
   if (parity) hh /= 2, ww /= 2;
   m.h = hh, m.w = ww, m.channels = ::tiles(channels, 16) * 16, m.margin = margin, m.parity = parity;
-  m.copies = !m.plain && !parity && !chip && ::tiles(hh * ww, M) * 4 < ::tiles(hh * (ww + margin) - margin, M) * 3;
+  m.copies = !m.plain && !vk.d.interleaved && !parity && !chip && ::tiles(hh * ww, M) * 4 < ::tiles(hh * (ww + margin) - margin, M) * 3;
   m.pitch = ww + (m.copies ? 0 : margin), m.base = margin * m.pitch + margin;
   m.plane = ::tiles(hh * m.pitch + 2 * m.base + 2 * M, 64) * 64;  // the last matrix load may start anywhere before the last pixel
   const int planes = parity ? 4 : m.copies ? 3 : 1;
@@ -428,6 +428,7 @@ Network::ConvMap Network::shape(int hh, int ww, int channels, int margin, bool p
   if (m.plain) {  // chunks of 8 channels, what a load of 16 bytes holds
     m.channels = ::tiles(channels, 8) * 8, m.ps = m.ps1 = 8, m.next = m.plane * planes * 8, m.cs = 2 * m.next;
   }
+  if (vk.d.interleaved) m.channels = ::tiles(channels, 8) * 8, m.ps = m.ps1 = m.channels, m.cs = 16;  // all of a pixel side by side
   m.bytes = static_cast<size_t>(m.plane) * planes * m.channels * size, m.on_chip = chip;
   return m;
 }
@@ -473,6 +474,9 @@ void Network::reduce(Program& p, int slot, bool full_range) {
 }
 
 void Network::features(Program& p, int slot) {
+#ifdef RIFE_CUDA
+  return tensor_features(p, slot);
+#endif
   const int stride = weights.model.feature_stride;
   if (vk.d.fused_encoder()) {
     const EncoderArgs a = {H / 2, W / 2, static_cast<int>(slots[slot].features.pitch / (eight() ? 1 : 2))};
@@ -560,6 +564,9 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
 void Network::conv(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
                    const std::vector<int>& off, int k, int next_dilation) {
   const Device& d = vk.d;
+#ifdef RIFE_CUDA
+  return tensor(p, mode, role, name, in, out, r, off, k);
+#endif
   ConvArgs a = {};
   for (size_t i = 0; i < off.size(); ++i) a.off[i / 4][static_cast<int>(i % 4)] = off[i];
   a.h = in.h, a.w = in.w, a.pitch = in.pitch, a.inv_pitch = 1.f / static_cast<float>(in.pitch), a.base = in.base, a.ps = in.ps, a.cs = in.cs, a.ps1 = in.ps1;

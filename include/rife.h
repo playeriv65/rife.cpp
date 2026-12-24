@@ -1,4 +1,4 @@
-// rife.cpp: the frames between two video frames, computed by the network RIFE on a GPU with Vulkan.
+// rife.cpp: the frames between two video frames, computed by the network RIFE on a GPU, with Vulkan or CUDA.
 //
 // A function that fails returns NULL or a status; rife_error() has the reason as text. Strings are UTF-8. Set a structure to zero before you fill it
 // (`= {0}`): zero is what a field that you do not know should have, also one that a later version adds.
@@ -10,7 +10,7 @@
 #include <stdint.h>
 
 #define RIFE_VERSION_MAJOR 0
-#define RIFE_VERSION_MINOR 1
+#define RIFE_VERSION_MINOR 2
 #define RIFE_VERSION_PATCH 0
 
 #if !defined(RIFE_BUILD)  // by the build of the shared library only
@@ -56,16 +56,16 @@ struct AHardwareBuffer;  // of Android
 
 // A frame in the caller's memory, which must stay unchanged during the call it is given to.
 typedef struct rife_frame {
-  uint64_t id;  // the same number means the same picture: it is copied and encoded once and kept for the next calls
-  const void* plane[3];
-  ptrdiff_t stride[3];  // bytes from row to row
+  uint64_t id;           // the same number means the same picture: it is copied and encoded once and kept for the next calls
+  const void* plane[3];  // with the backend "cuda" also memory of CUDA on the GPU of the network, in which everything has been written (docs/cuda.md)
+  ptrdiff_t stride[3];   // bytes from row to row
   int full_range;
   int chroma_location;             // of smaller planes, ITU-T H.273: 0 left, 1 centre, 2 top left, 3 top, 4 bottom left, 5 bottom
   struct AHardwareBuffer* buffer;  // Android: the frame as the decoder has left it, in the top left corner; instead of `plane`
 } rife_frame;
 
 typedef struct rife_output {
-  void* plane[3];
+  void* plane[3];  // may be memory of CUDA too, whatever the frames are in; the call returns when it is written
   ptrdiff_t stride[3];
   double milliseconds;             // set by the call: how long the GPU worked for it, copies included
   struct AHardwareBuffer* buffer;  // Android, instead of `plane`: R8G8B8A8, or R10G10B10A2 for more than 8 bits; docs/android.md
@@ -98,6 +98,9 @@ typedef struct rife_options {
   const char* arithmetic;     // "fp16", or "int8": maps and most filters with 8 bits, which is faster on some GPUs and close to fp16 (docs/levels.md). Needs a
                               // model file that holds both and the matrix step 16 x 16 x 16 on fp16 and on 8-bit integers,
                               // which GPUs of AMD have and those of NVIDIA do not; NULL: fp16
+  const char* backend;        // "vulkan", or "cuda" for NVIDIA GPUs from the generation Turing on: the same pictures through NVIDIA's own interface. It is a
+                              // second file, librife-cuda.so or rife-cuda.dll, beside this one, and `gpu` then counts the GPUs as CUDA does
+                              // (rife_cuda_gpu_count). Where it cannot run rife_open fails; NULL: vulkan (docs/cuda.md)
 } rife_options;
 
 // One network on one GPU for one kind of video
@@ -155,7 +158,7 @@ typedef struct rife_change {
   float brightest;  // largest change of the mean brightness of a small area, in 8-bit steps. Below about 1 they are the same picture
 } rife_change;
 RIFE_API rife_change rife_compare(const rife_video* video, const rife_frame* a, const rife_frame* b);
-// The same on the GPU, for frames that are in its buffers already (AHardwareBuffer). They stay there for the calls of rife_interpolate
+// The same on the GPU, for frames that are there already (AHardwareBuffer, memory of CUDA). They stay there for the calls of rife_interpolate
 RIFE_API rife_status rife_compare_on_gpu(rife* r, const rife_frame* a, const rife_frame* b, rife_change* change);
 
 RIFE_API int rife_gpu_count(void);  // negative: no Vulkan, see rife_error()
@@ -192,6 +195,10 @@ typedef struct rife_gpu {
   int feature_count;
 } rife_gpu;
 RIFE_API const rife_gpu* rife_describe_gpu(int gpu);  // NULL: no such GPU
+// The same for the backend "cuda", which counts only NVIDIA's, in the order of CUDA and without those that CUDA_VISIBLE_DEVICES leaves out. The `id` of a GPU
+// is the same in both. Negative and NULL: no CUDA, see rife_error()
+RIFE_API int rife_cuda_gpu_count(void);
+RIFE_API const rife_gpu* rife_describe_cuda_gpu(int gpu);
 
 // What a GPU reaches in small kernels that do one thing only, in a few seconds of full load. 0: it does not have that
 typedef struct rife_rates {

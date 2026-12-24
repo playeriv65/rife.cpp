@@ -621,9 +621,16 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     const int parts = none ? 0 : parts_of(off);
     const char* const filter = api->mapGetData(args, "output_filter", 0, &none);  // null: that of the model
     const char* const arithmetic = api->mapGetData(args, "arithmetic", 0, &none);
-    const rife_options options{
-        model.c_str(), static_cast<int>(integer("gpu_id", 0)), static_cast<int>(integer("network_height", 0)), d->realtime > 0, nullptr, 0, parts, filter,
-        arithmetic};
+    const rife_options options{model.c_str(),
+                               static_cast<int>(integer("gpu_id", 0)),
+                               static_cast<int>(integer("network_height", 0)),
+                               d->realtime > 0,
+                               nullptr,
+                               0,
+                               parts,
+                               filter,
+                               arithmetic,
+                               nullptr};
     static std::atomic<uint64_t> filters{0};
     d->ids = filters++ << 32;
     d->network = Network::open(options, d->video);

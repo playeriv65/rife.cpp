@@ -853,6 +853,16 @@ VkSampler Vulkan::sampler(SamplerKind kind) {
   return s;
 }
 
+void Vulkan::copy(VkCommandBuffer c, const Buf& from, const Buf& to, size_t bytes) const {
+  const VkBufferCopy all = {0, 0, bytes};
+  CmdCopyBuffer(c, from.b, to.b, 1, &all);
+}
+
+bool Vulkan::on_gpu(const void*, ptrdiff_t) const { return false; }
+void Vulkan::copy_in(VkCommandBuffer, const void*, ptrdiff_t, const Img&) const {}
+void Vulkan::copy_in(VkCommandBuffer, const void*, ptrdiff_t, const Buf&, size_t, size_t, int) const {}
+void Vulkan::copy_out(VkCommandBuffer, const Buf&, size_t, size_t, void*, ptrdiff_t, size_t, int) const {}
+
 void Vulkan::copy(VkCommandBuffer c, const Buf& from, size_t at, const Img& to) const {
   const VkBufferImageCopy all = {at, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {static_cast<uint32_t>(to.w), static_cast<uint32_t>(to.h), 1}};
   CmdCopyBufferToImage(c, from.b, to.i, VK_IMAGE_LAYOUT_GENERAL, 1, &all);
@@ -1003,6 +1013,9 @@ void Vulkan::compile(Pipe& p, const Kernel& kernel, VkPipelineCreateFlags watche
   check(done, what);
 }
 
+void Vulkan::hurry(const Pipe& p) const { compiler_->hurry(p.compiled); }
+int Vulkan::stop() const { return compiler_->stop(); }
+
 const std::map<std::string, Pipe>& Vulkan::pipelines() const {
   for (const auto& [key, p] : pipes_) compiler_->wait(p.compiled);
   return pipes_;
@@ -1073,6 +1086,14 @@ VkQueryPool Vulkan::timestamps(uint32_t n) {
   check(CreateQueryPool(dev, &ci, nullptr, &q), "timestamps");
   queries_.push_back(q);
   return q;
+}
+
+void Vulkan::forget(VkCommandBuffer c, VkQueryPool pool, uint32_t n) const { CmdResetQueryPool(c, pool, 0, n); }
+void Vulkan::stamp(VkCommandBuffer c, VkQueryPool pool, uint32_t i) const { CmdWriteTimestamp(c, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, pool, i); }
+std::vector<uint64_t> Vulkan::ticks(VkQueryPool pool, uint32_t n) const {
+  std::vector<uint64_t> t(n);
+  check(GetQueryPoolResults(dev, pool, 0, n, t.size() * 8, t.data(), 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT), "timestamps");
+  return t;
 }
 
 void Vulkan::end(VkCommandBuffer c) const { check(EndCommandBuffer(c), "command buffer"); }

@@ -14,8 +14,21 @@ ENGINE = '.'.join(re.findall(r'^#define RIFE_VERSION_[A-Z]+ (\d+)$', (ROOT / 'in
 KIT = re.search(r'^version: *([\d.]+)', (ROOT / 'app/pubspec.yaml').read_text(), re.M)[1]
 SYSTEMS = {'windows-x64': 'zip', 'linux-x64': 'tar.gz'}
 PLACES = {
-    'windows-x64': ('program/rife.exe', 'plugin/rifecpp.dll', 'library/bin/rife.dll', 'kit/rife-kit.dll'),
-    'linux-x64': ('program/rife', 'plugin/rifecpp.so', 'library/lib/librife.so'),
+    'windows-x64': (
+        'program/rife.exe',
+        'program/rife-cuda.dll',
+        'plugin/rifecpp.dll',
+        'library/bin/rife.dll',
+        'library/bin/rife-cuda.dll',
+        'kit/rife-kit.dll',
+    ),
+    'linux-x64': (
+        'program/rife',
+        'program/librife-cuda.so',
+        'plugin/rifecpp.so',
+        'library/lib/librife.so',
+        'library/lib/librife-cuda.so',
+    ),
 }
 
 
@@ -74,10 +87,18 @@ def test_the_engine_comes_without_the_kit(made):
         f'rife_cpp-{ENGINE}-py3-none-win_amd64.whl',
         f'rife_cpp-{ENGINE}-py3-none-manylinux_2_28_x86_64.whl',
     }
-    assert signed == {'rife.exe', 'rifecpp.dll', 'rife.dll'}
+    assert signed == {'rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-cuda.dll'}
     papers = {'README.md', 'README.zh.md', 'LICENSE', 'NOTICE', f'models/{package.DEFAULT_MODEL}'}
-    assert inside(files[f'rife.cpp-{ENGINE}-program-windows-x64.zip']) == papers | {'rife.exe', 'cli.md'}
-    assert inside(files[f'rife.cpp-{ENGINE}-program-linux-x64.tar.gz']) == papers | {'rife', 'cli.md'}
+    assert inside(files[f'rife.cpp-{ENGINE}-program-windows-x64.zip']) == papers | {
+        'rife.exe',
+        'rife-cuda.dll',
+        'cli.md',
+    }
+    assert inside(files[f'rife.cpp-{ENGINE}-program-linux-x64.tar.gz']) == papers | {
+        'rife',
+        'librife-cuda.so',
+        'cli.md',
+    }
     assert inside(files[f'rife.cpp-{ENGINE}-mpv-linux-x64.tar.gz']) == papers | {'rifecpp.so', 'vapoursynth.md'}
     assert 'mpv-lazy/rife.lua' in inside(files[f'rife.cpp-{ENGINE}-mpv-windows-x64.zip'])
 
@@ -89,7 +110,7 @@ def test_the_kit_comes_without_the_packages_of_the_engine(made):
         f'RIFE-Kit-{KIT}-linux-x64.tar.gz',
         f'RIFE-Kit-{KIT}-mpv-sources.tar.xz',
     }
-    assert signed == {'RIFE-Kit.exe', 'rife.exe', 'rife-kit.dll'}
+    assert signed == {'RIFE-Kit.exe', 'rife.exe', 'rife-kit.dll', 'rife-cuda.dll'}
     portable = inside(files[f'RIFE-Kit-{KIT}-windows-x64-portable.zip'])
     assert {'RIFE-Kit.exe', 'tools/rife.exe', 'player/rife-kit.dll', 'player/mpv.exe'} <= portable
 

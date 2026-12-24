@@ -13,6 +13,9 @@ void planes(const rife_video& v, Byte* data, Out& out) {
   out.plane[0] = data, out.plane[1] = data + out.stride[0] * v.height, out.plane[2] = static_cast<Byte*>(out.plane[1]) + out.stride[1] * half_h;
 }
 
+// A GPU as `backend` counts them, or an error
+const rife_gpu& described_gpu(const std::string& backend, int gpu);
+
 // Which network computes, and how
 struct Computing {
   std::string model;  // file
@@ -22,6 +25,7 @@ struct Computing {
   std::string output_filter;  // empty: that of the model file
   std::string arithmetic;     // empty: fp16
   int gpu_mhz = 0;            // rife_options.gpu_megahertz
+  std::string backend = "vulkan";
 };
 
 class Network {

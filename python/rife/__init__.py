@@ -1,4 +1,4 @@
-"""The pictures between two pictures, computed by the network RIFE on a GPU with Vulkan.
+"""The pictures between two pictures, computed by the network RIFE on a GPU, with Vulkan or CUDA.
 
   import rife
   between = rife.Interpolator()
@@ -7,7 +7,7 @@
       ...
 
 A picture is an array [height, width, 3] in RGB with uint8, uint16, or floating point from 0 to 1. The new ones have the same type. Tensors of PyTorch are taken as
-well and give tensors; this package does not need PyTorch."""
+well and give tensors on the same device; with the backend "cuda" those on its GPU stay there all the way. This package does not need PyTorch."""
 
 import functools
 import itertools
@@ -35,8 +35,8 @@ IDS = itertools.count()
 
 
 @functools.cache
-def loaded():
-    return Library(HERE / {'win32': 'rife.dll', 'darwin': 'librife.dylib'}.get(sys.platform, 'librife.so'))
+def loaded(backend='vulkan'):
+    return Library(HERE / {'win32': 'rife.dll', 'darwin': 'librife.dylib'}.get(sys.platform, 'librife.so'), backend)
 
 
 class Device(NamedTuple):
@@ -44,9 +44,9 @@ class Device(NamedTuple):
     uuid: str
 
 
-def devices():
-    """The GPUs, the best one first; their places in the list are what `Interpolator(device=...)` takes"""
-    return [Device(*gpu) for gpu in loaded().gpus()]
+def devices(backend='vulkan'):
+    """The GPUs, the best one first; their places in the list are what `Interpolator(device=...)` takes with the same backend"""
+    return [Device(*gpu) for gpu in loaded(backend).gpus()]
 
 
 def count(pictures, factor):
@@ -61,46 +61,84 @@ class Picture:
         self.source = source
         torch = sys.modules.get('torch')
         self.torch = torch if torch and isinstance(source, torch.Tensor) else None
-        array = source.detach().cpu().numpy() if self.torch else np.asarray(source)
-        self.dtype = array.dtype
-        self.floating = np.issubdtype(array.dtype, np.floating)
-        if array.ndim != 3 or array.shape[2] != 3 or not (self.floating or array.dtype in (np.uint8, np.uint16)):
-            raise ValueError(
-                f'a picture is [height, width, 3] with uint8, uint16 or floating point, not {list(array.shape)} with {array.dtype}'
-            )
-        self.array = np.array(array, np.float32 if self.floating else None, order='C')
-        self.kind = (array.shape[1], array.shape[0], 8 * self.array.itemsize, 0, 0, 1, 0, 0, BGR if bgr else RGB)
-        self.frame = frame([self.array], next(IDS), full_range=1)
-
-    def filled(self, compute, out=None):
-        """A picture like this one, in the memory of `out` if that is given. `compute` gets an array for its samples"""
-        made = out.numpy() if out is not None and self.torch else out
-        if made is not None and not (
-            made.dtype == self.dtype and made.shape == self.array.shape and made.flags.c_contiguous
-        ):
-            raise ValueError(f'out is not in one piece with {list(self.array.shape)} of {self.dtype}')
-        if self.dtype == self.array.dtype and made is not None:
-            compute(made)
+        # The GPU that a tensor is on, as PyTorch counts them, which is how the backend for CUDA does
+        self.gpu = source.device.index if self.torch and source.is_cuda else None
+        self.id = next(IDS)
+        if self.gpu is not None:
+            self.floating, self.dtype, size = source.is_floating_point(), source.dtype, source.element_size()
+            shape, right = source.shape, self.floating or source.dtype in (torch.uint8, torch.uint16)
         else:
-            samples = np.empty_like(self.array)
+            array = source.detach().numpy() if self.torch else np.asarray(source)
+            self.floating, self.dtype, size = np.issubdtype(array.dtype, np.floating), array.dtype, array.dtype.itemsize
+            shape, right = array.shape, self.floating or array.dtype in (np.uint8, np.uint16)
+        if len(shape) != 3 or shape[2] != 3 or not right:
+            raise ValueError(
+                f'a picture is [height, width, 3] with uint8, uint16 or floating point, not {list(shape)} with {self.dtype}'
+            )
+        self.bits = 32 if self.floating else 8 * size
+        self.shape = tuple(shape)
+        if self.gpu is not None:
+            self.on_gpu = source.detach().to(torch.float32 if self.floating else self.dtype, copy=True).contiguous()
+        else:
+            self.on_host = np.array(array, np.float32 if self.floating else None, order='C')
+        self.kind = (self.shape[1], self.shape[0], self.bits, 0, 0, 1, 0, 0, BGR if bgr else RGB)
+
+    @functools.cached_property
+    def on_host(self):
+        return self.on_gpu.cpu().numpy()
+
+    def frame(self, gpu):
+        """For a network that reads the memory of this GPU, None: only of the computer"""
+        if self.gpu is None or self.gpu != gpu:
+            return frame([self.on_host], self.id, full_range=1)
+        self.torch.cuda.synchronize(self.gpu)  # what PyTorch still computes for it
+        return frame([Memory(self.on_gpu)], self.id, full_range=1)
+
+    def filled(self, compute, gpu, out=None):
+        """A picture like this one, in the memory of `out` if that is given. `compute` gets the memory for its samples"""
+        if out is not None and not (
+            out.dtype == (self.source.dtype if self.torch else self.dtype)
+            and tuple(out.shape) == self.shape
+            and (out.is_contiguous() if self.torch else out.flags.c_contiguous)
+        ):
+            raise ValueError(f'out is not in one piece with {list(self.shape)} of {self.dtype}')
+        if self.gpu is not None and self.gpu == gpu:
+            direct = out is not None and out.is_cuda and out.device.index == gpu and out.dtype == self.on_gpu.dtype
+            samples = out if direct else self.torch.empty_like(self.on_gpu)
+            compute(Memory(samples))
+        else:
+            direct = out is not None and not (self.torch and out.is_cuda) and self.on_host.dtype == self.dtype
+            samples = (out.numpy() if self.torch else out) if direct else np.empty_like(self.on_host)
             compute(samples)
-            if made is None:
-                made = samples.astype(self.dtype, copy=False)
-            else:
-                made[...] = samples
+            samples = self.torch.from_numpy(samples) if self.torch else samples
         if out is not None:
+            if not direct:
+                out[...] = samples
             return out
-        return self.torch.from_numpy(made).to(self.source.device) if self.torch else made
+        return samples.to(self.source) if self.torch else samples.astype(self.dtype, copy=False)
+
+
+class Memory:
+    """What library.py reads of an array, for a tensor on a GPU"""
+
+    def __init__(self, tensor):
+        self.ctypes = self
+        self.data = tensor.data_ptr()
+        self.strides = tuple(n * tensor.element_size() for n in tensor.stride())
 
 
 class Interpolator:
     """`model`: a GGUF file for rife.cpp. `quality`: one of QUALITIES. `device`: a place in devices(). The network is loaded for the size and type of the first pictures, and
     again when they change. Several threads may use one Interpolator.
 
+    `backend`: "vulkan", or "cuda" for NVIDIA GPUs from the generation Turing on, where the package has the file for it (docs/cuda.md). The pictures are the same.
+
     `off`, `output_filter` and `arithmetic` are for studying the engine, docs/levels.md: names of PARTS to leave out, the filter that samples the pictures,
     and "int8" for a network in 8 bit, if the model holds one."""
 
-    def __init__(self, model=MODEL, quality='best', device=0, off=(), output_filter=None, arithmetic=None):
+    def __init__(
+        self, model=MODEL, quality='best', device=0, off=(), output_filter=None, arithmetic=None, backend='vulkan'
+    ):
         if quality not in QUALITIES:
             raise ValueError(f'quality is one of {", ".join(QUALITIES)}, not {quality}')
         parts = functools.reduce(operator.or_, (PARTS[name] for name in off), 0)
@@ -108,6 +146,8 @@ class Interpolator:
             model,
             {'gpu': device, 'off': parts, 'output_filter': output_filter, 'arithmetic': arithmetic},
         )
+        self.library = loaded(backend)
+        self.gpu = device if backend == 'cuda' else None  # whose memory the network reads
         self.below_best = len(QUALITIES) - 1 - QUALITIES.index(quality)
         self.network, self.kind, self.lock = None, None, threading.Lock()
 
@@ -143,7 +183,10 @@ class Interpolator:
         if t < NEAR:
             return a.source
         if a.kind == b.kind:
-            change = loaded().compare(Video(*a.kind), a.frame, b.frame)
+            if self.gpu is not None and a.gpu == b.gpu == self.gpu:
+                change = self._opened(a.kind).compare(a.frame(self.gpu), b.frame(self.gpu))
+            else:
+                change = self.library.compare(Video(*a.kind), a.frame(None), b.frame(None))
             if change.brightest < SAME or (cuts and change.cut > CUT):
                 return a.source
         return self._between(a, b, t)
@@ -151,10 +194,14 @@ class Interpolator:
     def _between(self, a, b, time, out=None):
         if a.kind != b.kind:
             raise ValueError('the two pictures differ in size or type')
-        with self.lock:
-            if self.kind != a.kind:
-                self.network = None  # frees the memory of the last one first
-                self.network, self.kind = loaded().open(self.model, Video(*a.kind), **self.options), a.kind
-            network = self.network
+        network = self._opened(a.kind)
         level = max(0, network.levels() - 1 - self.below_best)
-        return a.filled(lambda made: network.interpolate(a.frame, b.frame, time, level, [made]), out)
+        frames = a.frame(self.gpu), b.frame(self.gpu)
+        return a.filled(lambda made: network.interpolate(*frames, time, level, [made]), self.gpu, out)
+
+    def _opened(self, kind):
+        with self.lock:
+            if self.kind != kind:
+                self.network = None  # frees the memory of the last one first
+                self.network, self.kind = self.library.open(self.model, Video(*kind), **self.options), kind
+            return self.network

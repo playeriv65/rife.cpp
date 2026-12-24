@@ -25,7 +25,10 @@ import player
 ROOT = Path(__file__).resolve().parents[1]
 SYSTEMS = 'windows-x64', 'linux-x64'
 REPOSITORY = 'https://github.com/playeriv65/rife.cpp'
-OURS = {'engine': ['rife.exe', 'rifecpp.dll', 'rife.dll'], 'kit': ['RIFE-Kit.exe', 'rife.exe', 'rife-kit.dll']}
+OURS = {
+    'engine': ['rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-cuda.dll'],
+    'kit': ['RIFE-Kit.exe', 'rife.exe', 'rife-kit.dll', 'rife-cuda.dll'],
+}
 DEFAULT_MODEL = 'rife-4.25.lite-exits.gguf'
 # The demo: the name in the release with the models and in the folder `demo`, SHA-256
 DEMO = 'tears-of-steel.mp4', 'fe6eed2eb85936b752279ec8c5b5a6c20ce5e2868f77b5ae40f3ec3260210f1b'

@@ -27,7 +27,7 @@ class Stamped {
     pool_ = vk_.timestamps(static_cast<uint32_t>(n_));
     vk_.begin(c_, false);
     vk_.barrier(c_);
-    vk_.CmdResetQueryPool(c_, pool_, 0, static_cast<uint32_t>(n_));
+    vk_.forget(c_, pool_, static_cast<uint32_t>(n_));
     stamp(0);
     for (size_t i = 0; i < p.size(); ++i) {
       vk_.record(c_, p[i]);
@@ -39,10 +39,7 @@ class Stamped {
   std::vector<double> run() {
     vk_.submit(c_, done_);
     vk_.wait(done_);
-    ticks.resize(n_);
-    Vulkan::check(vk_.GetQueryPoolResults(vk_.dev, pool_, 0, static_cast<uint32_t>(n_), 8 * ticks.size(), ticks.data(), 8,
-                                          VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT),
-                  "timestamps");
+    ticks = vk_.ticks(pool_, static_cast<uint32_t>(n_));
     std::vector<double> ms;
     for (const int q : query) ms.push_back(q < 0 ? 0 : static_cast<double>(ticks[q] - ticks[q - 1]) * vk_.d.tick_ns / 1e6);
     return ms;
@@ -51,7 +48,7 @@ class Stamped {
   std::vector<uint64_t> ticks;  // of the last run
 
  private:
-  void stamp(int q) { vk_.CmdWriteTimestamp(c_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, pool_, static_cast<uint32_t>(q)); }
+  void stamp(int q) { vk_.stamp(c_, pool_, static_cast<uint32_t>(q)); }
   Vulkan& vk_;
   VkCommandBuffer c_;
   VkFence done_;

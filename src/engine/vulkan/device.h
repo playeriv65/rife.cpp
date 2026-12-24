@@ -33,7 +33,10 @@ struct Device {
   size_t group_memory = 0;   // bytes per work-group
   bool code_images = false;  // images of frames with 16 bits per sample hold the codes in fp16, not in UNORM: WebGPU does not filter that
   bool in_order = false;     // WebGPU: every launch waits for the one before it, also those that write other parts of a buffer
-  size_t chip_memory = 0;    // on-chip memory that buffers and images can be placed in (Adreno)
+  // CUDA (../cuda): a map has all channels of a pixel side by side, and conv.cu computes the convolutions
+  bool interleaved = false;
+  int generation = 0, units = 0;  // 75, 80, ...: major and minor number of its kernels; multiprocessors
+  size_t chip_memory = 0;         // on-chip memory that buffers and images can be placed in (Adreno)
   float tick_ns = 0;
   // For people who ask what the GPU has (Vulkan::gpus)
   std::vector<VkCooperativeMatrixPropertiesKHR> steps;  // all that its driver has

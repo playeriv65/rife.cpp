@@ -1,7 +1,7 @@
 # The Vulkan engine
 
 `src/engine/shaders` has the kernels (Slang) and `args.h` the data layout, `src/engine/vulkan` the host side: `vulkan` is a thin layer over the API that owns what it makes,
-`weights` packs the layers in the order of the kernels, `network` prepares the launches, `engine` moves frames in and out. `bench` measures all of it (bench/README.md).
+`weights` packs the layers in the order of the kernels, `network` prepares the launches, `engine` moves frames in and out. `bench` measures all of it (bench/README.md). The engine for CUDA shares the host side: [cuda.md](cuda.md).
 
 - The network sees the luma of a frame, resized to multiples of 128 with a triangle filter (`reduce.slang`); width and height may be scaled a little differently.
 - The planes of the output are sampled from the planes of the frames, with flow and mask enlarged from the maps of the blocks to the pixels of each plane (`output.slang`, `flow.slang`); chroma planes keep

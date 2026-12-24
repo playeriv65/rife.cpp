@@ -21,7 +21,25 @@
 #include <windows.h>
 #endif
 
-struct Engine::State {
+class StubEngine : public Engine {
+ public:
+  StubEngine(const Model& model, const rife_options& options, const rife_video& video);
+  ~StubEngine() override;
+  double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) override;
+  double pass(const rife_frame& a, const rife_output& out) override;
+  rife_change compare(const rife_frame& a, const rife_frame& b) override;
+  bool ready(int level) override;
+  double milliseconds(int level) const override;
+  int pick(double most, int best) override;
+  bool stop() override;
+  void set_gap(float gap) override;
+
+ private:
+  struct State;
+  std::unique_ptr<State> state_;
+};
+
+struct StubEngine::State {
   rife_video video;
   int levels;
   double ms;
@@ -90,7 +108,7 @@ void log(const char* format, Args... args) {
 
 }  // namespace
 
-Engine::Engine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State) {
+StubEngine::StubEngine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State) {
   state_->video = video, state_->levels = static_cast<int>(model.levels_for(video.width, video.height, options.realtime).size()),
   state_->ms = std::max(1e-3, std::atof(environment("RIFE_STUB_MS").c_str()));
   if (const std::string fail = environment("RIFE_STUB_FAIL"); !fail.empty()) state_->left = std::atoi(fail.c_str());
@@ -102,9 +120,13 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
       options.output_filter ? options.output_filter : "of the model", model.int8 ? "int8" : "fp16");
 }
 
-Engine::~Engine() { log("close%s\n", ""); }
+StubEngine::~StubEngine() { log("close%s\n", ""); }
 
-double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) {
+std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video) {
+  return std::make_unique<StubEngine>(model, options, video);
+}
+
+double StubEngine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) {
   state_->work();
   {
     const std::lock_guard<std::mutex> lock(state_->gpu);
@@ -122,32 +144,32 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
   return state_->takes(level);
 }
 
-void Engine::set_gap(float gap) { log("gap %.2f\n", gap); }
+void StubEngine::set_gap(float gap) { log("gap %.2f\n", gap); }
 
-bool Engine::ready(int level) {
+bool StubEngine::ready(int level) {
   const std::lock_guard<std::mutex> lock(state_->choice_mutex);
   state_->ask(level);
   return state_->choice->is_ready(level);
 }
 
-bool Engine::stop() { return false; }
+bool StubEngine::stop() { return false; }
 
-int Engine::pick(double most, int best) {
+int StubEngine::pick(double most, int best) {
   const std::lock_guard<std::mutex> lock(state_->choice_mutex);
   state_->ask(best);
   return state_->choice->pick(most, best, std::chrono::steady_clock::now());
 }
 
-double Engine::pass(const rife_frame& a, const rife_output& out) {
+double StubEngine::pass(const rife_frame& a, const rife_output& out) {
   state_->work();
   state_->show(a, out);
   log("pass %u\n", static_cast<unsigned>(a.id));
   return state_->takes(0) / 4;
 }
 
-rife_change Engine::compare(const rife_frame& a, const rife_frame& b) { return rife_compare(&state_->video, &a, &b); }
+rife_change StubEngine::compare(const rife_frame& a, const rife_frame& b) { return rife_compare(&state_->video, &a, &b); }
 
-double Engine::milliseconds(int level) const {
+double StubEngine::milliseconds(int level) const {
   const std::lock_guard<std::mutex> lock(state_->choice_mutex);
   return state_->choice ? state_->choice->milliseconds(level) : 0;
 }

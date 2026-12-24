@@ -37,7 +37,7 @@ Exit status: 0 done; 1 the action failed; 2 not run (wrong arguments, a program,
 | `curl_missing` | 2 | downloads need the program `curl` |
 | `ffmpeg_missing` | 2 | neither `ffmpeg` nor `ffprobe` may be missing |
 | `model_missing` | 2 | no model file, or not one this version reads; `model.download`: the catalog has no such model |
-| `no_device` | 2 | no GPU with Vulkan, or not the one asked for |
+| `no_device` | 2 | no GPU with Vulkan (or CUDA), or not the one asked for |
 | `no_encoder` | 2 | nothing on this computer encodes the codec |
 | `input_missing` | 1 | |
 | `input_unreadable` | 1 | not a video, or damaged |
@@ -77,7 +77,7 @@ An output file is written under another name in the same folder and renamed when
 ## `rife actions`
 
 ```json
-{"ok": true, "version": "0.1.0", "actions": [
+{"ok": true, "version": "0.2.0", "actions": [
   {"id": "video.interpolate", "description": "Gives a video another frame rate, higher or lower, with new frames for the times that it has none for.", "risk": "write",
    "parameters": {"type": "object", "required": ["input"], "properties": {
      "input": {"type": "string", "description": "video file"},
@@ -88,7 +88,8 @@ An output file is written under another name in the same folder and renamed when
 `parameters` is a JSON Schema (`type`, `enum`, `default`, `minimum`, `maximum`, `examples`, `required`), as MCP takes it. `risk` is `read` or `write`; a write creates a file
 and replaces one only with `--yes`. `values_from` names the action whose items are the allowed values. The panel draws its options from this: `enum`, `values_from` and `examples` become buttons.
 A new parameter with such values appears in the panel without a change there, unless it is
-`"advanced": true`: `off`, `output_filter` and `arithmetic` of the actions that make frames, for people who study the engine ([levels.md](levels.md)).
+`"advanced": true`: `off`, `output_filter` and `arithmetic` of the actions that make frames, for people who study the engine ([levels.md](levels.md)), and `backend`: `vulkan`, or `cuda` for NVIDIA GPUs
+([cuda.md](cuda.md)), also a parameter of `device.list` and `device.describe`; `device` then is a GPU of that list.
 
 ## Actions
 
@@ -96,7 +97,7 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 
 | action | further fields of an item |
 |---|---|
-| `device.list` | GPUs with Vulkan, the best one first; `uuid` stays the same when the order changes; `kernels`: `matrix 16x16x16` (or `64x64x16`) where the driver has matrix units that the kernels are written for, else `plain`, up to 1.3 times slower |
+| `device.list` | GPUs with Vulkan, the best one first, or with `backend=cuda` those of CUDA in its order; `uuid` stays the same when the order changes; `kernels`: `matrix 16x16x16` (or `64x64x16`) where the driver has matrix units that the kernels are written for, else `plain`, up to 1.3 times slower |
 | `model.list` | `date` (`2026-12-20`), `unfinished`, `description`, `license`, `quality`: the values of the parameter `quality` for this model, empty if it has one speed; more [below](#models). Beside `items`: `unreadable`, messages about files that this version does not read |
 
 `device.describe device=0` says what a GPU is and how the engine runs there: the fields of its item in `device.list` and

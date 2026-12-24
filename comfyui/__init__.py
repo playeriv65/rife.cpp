@@ -6,15 +6,15 @@ import rife
 import torch
 
 
-def device():
-    """The GPU that ComfyUI uses, among those of Vulkan"""
+def device(backend):
+    """The GPU that ComfyUI uses, among those of Vulkan or CUDA"""
     used = management.get_torch_device()
     uuid = str(torch.cuda.get_device_properties(used).uuid) if used.type == 'cuda' else None
-    return next((i for i, d in enumerate(rife.devices()) if d.uuid == uuid), 0)
+    return next((i for i, d in enumerate(rife.devices(backend)) if d.uuid == uuid), 0)
 
 
 class RifeCpp:
-    DESCRIPTION = 'More frames for a video, computed by the network RIFE with Vulkan.'
+    DESCRIPTION = 'More frames for a video, computed by the network RIFE.'
     CATEGORY = 'video'
     RETURN_TYPES = ('IMAGE',)
     FUNCTION = 'run'
@@ -39,17 +39,21 @@ class RifeCpp:
                     'BOOLEAN',
                     {'default': True, 'tooltip': 'No frames that mix two scenes: the one before a cut is repeated.'},
                 ),
+                'backend': (
+                    ['vulkan', 'cuda'],
+                    {'default': 'vulkan', 'tooltip': 'cuda: for NVIDIA GPUs, the same pictures.'},
+                ),
             }
         }
 
-    def run(self, images, factor, quality, keep_cuts):
+    def run(self, images, factor, quality, keep_cuts, backend='vulkan'):
         images = images[..., :3]
         count = rife.count(len(images), factor)
         management.free_memory(2 * 1024**3, management.get_torch_device())
-        management.soft_empty_cache()  # Vulkan cannot use what PyTorch keeps for later
-        out = torch.empty((count, *images.shape[1:]))
+        management.soft_empty_cache()  # nobody else can use what PyTorch keeps for later
+        out = torch.empty((count, *images.shape[1:]), device=images.device)
         bar = comfy.utils.ProgressBar(count)
-        between = rife.Interpolator(quality=quality, device=device())
+        between = rife.Interpolator(quality=quality, device=device(backend), backend=backend)
         for n, picture in enumerate(between.frames(images, factor, keep_cuts)):
             out[n] = picture
             bar.update(1)

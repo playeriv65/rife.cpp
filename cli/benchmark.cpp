@@ -56,11 +56,12 @@ double check(const Benchmark& b, const Model& model) {
 }  // namespace
 
 Json benchmark(const Benchmark& b, const Run& run) {
-  Json result = Json().add("device", rife_gpu_name(b.computing.gpu)).add("kernels", rife_gpu_kernels(b.computing.gpu));
+  const rife_gpu& gpu_used = described_gpu(b.computing.backend, b.computing.gpu);
+  Json result = Json().add("device", gpu_used.name).add("kernels", gpu_used.kernels);
   if (const Model model(b.computing.model); !model.check.empty()) {
     const double db = check(b, model);
     if (db < Check::kRight)
-      throw Error("wrong_picture", std::string(rife_gpu_name(b.computing.gpu)) + " computes wrong pictures, " + std::to_string(std::lround(db)) +
+      throw Error("wrong_picture", std::string(gpu_used.name) + " computes wrong pictures, " + std::to_string(std::lround(db)) +
                                        " dB from the right ones instead of " + std::to_string(std::lround(Check::kRight)) + " and more: update its driver");
     result.add("check_db", db);
   }

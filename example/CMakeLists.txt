@@ -2,6 +2,6 @@
 # Without CMake: cc between.c -o between $(PKG_CONFIG_PATH=<folder of the library>/lib/pkgconfig pkg-config --cflags --libs rife) -Wl,-rpath,<folder of the library>/lib
 cmake_minimum_required(VERSION 3.20)
 project(between LANGUAGES C)
-find_package(rife 0.1 REQUIRED)
+find_package(rife 0.2 REQUIRED)
 add_executable(between between.c)
 target_link_libraries(between PRIVATE rife::rife)

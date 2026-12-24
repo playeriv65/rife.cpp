@@ -18,13 +18,13 @@ that they brought along.
 
 | | tag | version | workflow | notes |
 |---|---|---|---|---|
-| the engine: program, library, Python, mpv filter, ComfyUI | `v0.1.0` | `include/rife.h` | `release` | `docs/release_notes.md` |
+| the engine: program, library, Python, mpv filter, ComfyUI | `v0.2.0` | `include/rife.h` | `release` | `docs/release_notes.md` |
 | RIFE Kit: installer, portable folder, Linux folder, sources of its mpv | `kit-v0.1.0` | `app/pubspec.yaml`, `app/lib/src/ui/about.dart` | `kit` | `docs/kit_release_notes.md` |
 
 They come out independently; the Kit brings the engine of its commit. GitHub's "latest" is always the engine, which the README links to. `tests/test_package.py` checks that the notes link to exactly the files that are made.
 
 - Set the version and the links of the notes, commit, and start the workflow with `draft`: it builds and tests the packages and makes a draft in place of an earlier one. Nobody else sees that; the tag comes into being when it is published.
-- Publish the engine: `gh release edit v0.1.0 --draft=false --latest`. The Kit: `gh release edit kit-v0.1.0 --draft=false --latest=false`.
+- Publish the engine: `gh release edit v0.2.0 --draft=false --latest`. The Kit: `gh release edit kit-v0.1.0 --draft=false --latest=false`.
 - The workflow `site` runs when a release of the Kit or of models is published, not for the engine; its page shows the part "What changed" / "变化" of the Kit's notes.
 
 # From here to signed releases
@@ -42,6 +42,7 @@ The tests in CI compute no network: there the stand-in for it takes its place. O
 commit that is released:
 
 - `RIFE_GPU=<UUID> tools/ci.sh engine` on a computer with an NVIDIA card; while none is free, the same on Mesa's Vulkan for the CPU.
+- The same with the engine for CUDA: `RIFE_BACKEND=cuda` and `tests/test_engine.py tests/test_cuda.py`, and `bench_cuda` on one card of every NVIDIA generation from Turing on.
 - `bench` with its check of every output frame (`bench/README.md`) on a Windows computer with another maker's GPU, built there or cross compiled with `tools/ci.sh windows`, and on an Android phone. It ends with an error at a wrong picture.
 - The same on one card of every NVIDIA generation, rented where there is none at hand: Volta (V100), Ampere (A40 or A100), Ada (L40S or RTX 40), Hopper (H100); Turing and Blackwell likewise. Look at the
   pictures and not only at the times: H100 and L40S were fast and wrong. On each card, with a new `--cache` folder, for clips of 1080p with 480 and 720 lines and of 4K: `bench model.gguf clip.bin --seconds 0`

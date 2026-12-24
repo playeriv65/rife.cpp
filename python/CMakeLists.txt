@@ -9,5 +9,8 @@ add_subdirectory(.. rife)
 set_property(TARGET rife PROPERTY VERSION) # one file, no links to it
 set_property(TARGET rife PROPERTY SOVERSION)
 install(TARGETS rife LIBRARY DESTINATION . COMPONENT python RUNTIME DESTINATION . COMPONENT python)
+if(RIFE_CUDA)
+  install(TARGETS rife_cuda LIBRARY DESTINATION . COMPONENT python RUNTIME DESTINATION . COMPONENT python)
+endif()
 install(FILES ${RIFE_MODEL} DESTINATION . RENAME rife-4.25.lite-exits.gguf COMPONENT python)
 install(FILES ../LICENSE ../NOTICE DESTINATION . COMPONENT python)
