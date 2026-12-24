@@ -40,6 +40,21 @@ CLIPS = {
     'deep.webm': (FILM + HDR, *VP9, '-pix_fmt', 'yuv420p10le', *OPUS),
     'full.mp4': (FILM + ',scale=out_range=full:out_color_matrix=bt709', *H264, '-color_range', 'pc', '-colorspace', 'bt709', '-an'),
 }  # fmt: skip
+# What the result does not have, in the words of docs/cli.md
+LOST = {
+    'rgb.mp4': (['-c:v', 'libx264rgb', '-qp', 0, '-pix_fmt', 'rgb24'], ['4:4:4']),
+    'rgb10.webm': ([*VP9, '-pix_fmt', 'gbrp10le'], ['4:4:4']),
+    '444.mp4': ([*H264[:-1], 'yuv444p'], ['4:4:4']),
+    '422.mp4': ([*H264[:-1], 'yuv422p'], ['4:2:2']),
+    '12.webm': ([*VP9, '-pix_fmt', 'yuv420p12le'], ['12 bit']),
+    'alpha.webm': (['-c:v', 'libvpx-vp9', '-crf', 5, '-b:v', 0, '-pix_fmt', 'yuva420p'], ['alpha']),
+    'text.mkv': ([*H264, '-c:s', 'srt'], ['subtitles']),
+    'text.mp4': ([*H264, '-c:s', 'mov_text'], ['subtitles']),
+    'chapters.mkv': (H264, ['chapters']),
+    'chapters.mp4': (H264, ['chapters']),
+    'both.mp4': ([*H264, '-c:s', 'mov_text'], ['subtitles', 'chapters']),
+}
+RED = 0xC8, 0x32, 0x14
 
 
 @pytest.fixture(scope='module')
@@ -81,6 +96,19 @@ def folder(tmp_path_factory, small_model):
         '4:3',
         folder / 'narrow.mkv',
     )
+    (folder / 'text.srt').write_text('1\n00:00:00,000 --> 00:00:00,400\nA line\n')
+    (folder / 'chapters.txt').write_text(
+        ';FFMETADATA1\n'
+        + ''.join(f'[CHAPTER]\nTIMEBASE=1/10\nSTART={2 * i}\nEND={2 * i + 2}\ntitle={i}\n' for i in (0, 1))
+    )
+    for name, (options, _) in LOST.items():
+        text = ['-i', folder / 'text.srt'] if '-c:s' in options else []
+        chapters = ['-f', 'ffmetadata', '-i', folder / 'chapters.txt'] if name[:4] in ('chap', 'both') else []
+        about = ['-map', 0, *(['-map', 1] if text else []), *(['-map_chapters', 2 if text else 1] if chapters else [])]
+        source = f'color=0x{bytes(RED).hex()}:s={W}x{H}:r=24:d=0.4,format=gbrp'
+        if 'gbrp10le' not in options and 'rgb24' not in options:
+            source += ',scale=out_color_matrix=bt709:out_range=tv,format=yuv444p,setparams=colorspace=bt709'
+        run(FFMPEG, '-v', 'error', '-f', 'lavfi', '-i', source, *text, *chapters, *about, *options, folder / name)
     return folder
 
 
@@ -134,6 +162,7 @@ def results(folder):
             ('slow', kind): ('tool', 'late.mp4', {'slowdown': 2 + i, 'sound': kind, **best})
             for i, kind in enumerate(SLOW)
         },
+        **{('lost', name): ('tool', name, {'fps': '30', **best}) for name in LOST},
         'cancelled': ('tool', 'film.mkv', {'fps': '240', **best}, {'cancelAt': 0.2}),
         'reached': ('tool', 'film.mkv', {'fps': '1x', **best}),
         'shots': ('shots', 'film ü.mp4', {'start': 1.0007, 'fps': 60, 'width': 96, 'height': 54}),
@@ -194,6 +223,20 @@ def test_slow_motion(folder, results, kind):
         length, pitch = loudest_pitch(path)
         assert length == pytest.approx(2 * slowdown if kind == 'slow' else 2, abs=0.08)
         assert pitch == pytest.approx(440, abs=1.5)
+
+
+@pytest.mark.parametrize('name', LOST)
+def test_nothing_is_lost_in_silence(folder, results, name):
+    made = results['lost', name]
+    assert 'failed' not in made, made
+    assert made['not_kept'] == made['told_first'] == LOST[name][1]
+    first = run(FFMPEG, '-v', 'error', '-i', folder / 'out' / made['name'], '-frames:v', 1, '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-')  # fmt: skip
+    assert np.frombuffer(first, np.uint8).reshape(-1, 3).mean(0) == pytest.approx(RED, abs=5)
+
+
+def test_what_is_kept_is_not_named(results):
+    made = results['same', 'film.mkv']
+    assert made['not_kept'] == [] and made['told_first'] is None
 
 
 def test_what_is_cancelled_or_fails_leaves_nothing(results):

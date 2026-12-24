@@ -1,4 +1,5 @@
 // A video file as the tools need it: what it is, and its frames as planes in memory with their exact codes.
+import { extras, type Extras } from './extras.js';
 import { ALL_FORMATS, Input, IsobmffInputFormat, UrlSource, VideoSampleSink } from './mediabunny.js';
 import type { InputAudioTrack, InputVideoTrack, VideoCodec, VideoSample } from './mediabunny.js';
 import type { NewRate, Source } from './new_rate.js';
@@ -32,6 +33,8 @@ export class Film {
     readonly rates: Source,
     readonly seconds: number,
     readonly facts: Facts,
+    readonly extras: Extras,
+    readonly rgb: boolean, // the planes are G, B and R
   ) {}
 
   // url: that of a file that the page was given, too. It is read in pieces
@@ -62,7 +65,7 @@ export class Film {
       const { num, den } = await video.getPixelAspectRatio();
       const size = [Math.round(((await video.getCodedWidth()) * num) / den), await video.getCodedHeight()];
       const [width, height] = (await video.getRotation()) % 180 ? size.reverse() : size;
-      return new Film(input, video, sounds, { fps, grid, tick: Math.max(1 / resolution, 1e-6) }, seconds, {
+      const facts = {
         width,
         height,
         fps: fps.num / fps.den,
@@ -70,7 +73,11 @@ export class Film {
         codec: NAMES[codec] ?? codec,
         size_mb: (await input.source.getSize()) / 1e6,
         sound: sounds.length > 0,
-      });
+      };
+      // Chrome's frames do not say it
+      const rgb = (await video.getColorSpace()).matrix === 'rgb';
+      const times = { fps, grid, tick: Math.max(1 / resolution, 1e-6) };
+      return new Film(input, video, sounds, times, seconds, facts, await extras(url, await input.getFormat()), rgb);
     } catch (e) {
       input.dispose();
       if (e instanceof Error && e.name === 'UnsupportedInputFormatError') throw new Failure('input_unreadable', 'this is no video file that the page can read');
@@ -92,6 +99,9 @@ export interface Picture {
   bits: number;
   data: Uint8Array<ArrayBuffer>;
   color: VideoColorSpaceInit;
+  // Of the file
+  sampling: '4:2:0' | '4:2:2' | '4:4:4';
+  alpha: boolean;
 }
 export function sizes(width: number, height: number, bits: number) {
   const sample = bits > 8 ? 2 : 1;
@@ -118,25 +128,56 @@ export function halved(from: Samples, width: number, height: number, fullWidth: 
   }
 }
 
-async function picture(sample: VideoSample, id: number): Promise<Picture> {
+// Planes G, B and R of all codes become Y, U and V of limited range, in place
+function converted([g, b, r]: Samples[], bits: number, kr: number, kb: number): void {
+  const most = 2 ** bits - 1;
+  const [black, grey, luma, colour] = [16, 128, 219, 224].map((code) => code * 2 ** (bits - 8));
+  const [cb, cr] = [colour / (2 * (1 - kb)), colour / (2 * (1 - kr))];
+  for (let i = 0; i < g.length; ++i) {
+    const [green, blue, red] = [g[i] / most, b[i] / most, r[i] / most];
+    const y = kr * red + (1 - kr - kb) * green + kb * blue;
+    g[i] = black + luma * y + 0.5;
+    b[i] = grey + cb * (blue - y) + 0.5;
+    r[i] = grey + cr * (red - y) + 0.5;
+  }
+}
+
+async function picture(sample: VideoSample, id: number, rgb: boolean): Promise<Picture> {
   try {
     const { width, height } = sample.visibleRect;
-    const format = /^(NV12|I420|I422|I444)A?(?:P(\d+))?$/.exec(sample.format ?? '');
+    const format = /^(NV12|I420|I422|I444)(A?)(?:P(\d+))?$/.exec(sample.format ?? '');
     // Chrome names no format for what some decoders in hardware make, those with 10 bits among them, and hands out no planes of it
     if (!format) throw new Failure('codec_unknown', `this browser does not hand out the pictures of this video (${sample.format ?? 'no format'})`);
-    const bits = Number(format[2] ?? 8);
-    const color = sample.colorSpace.toJSON();
+    const bits = Number(format[3] ?? 8);
+    const own = sample.colorSpace.toJSON();
+    const wide = (own.primaries as string) === 'bt2020'; // TypeScript's list lacks it
+    const matrix = (wide ? 'bt2020-ncl' : 'bt709') as VideoMatrixCoefficients;
+    const color: VideoColorSpaceInit = rgb ? { ...own, matrix, fullRange: false } : own;
     const given = new Uint8Array(sample.allocationSize());
     const layout = await sample.copyTo(given);
     const { bytes, planes } = sizes(width, height, bits);
     const tight = format[1] === 'I420' && layout.slice(0, 3).every(({ offset, stride }, i) => offset === planes[i].offset && stride === planes[i].stride);
-    const made = { id, time: sample.timestamp, width, height, bits, color };
+    const sampling = format[1] === 'I444' ? '4:4:4' : format[1] === 'I422' ? '4:2:2' : '4:2:0';
+    const made: Omit<Picture, 'data'> = { id, time: sample.timestamp, width, height, bits, color, sampling, alpha: format[2] !== '' };
     if (tight) return { ...made, data: given.subarray(0, bytes) };
     const data = new Uint8Array(bytes);
     const rows = (i: number, stride: number, n: number, to: Uint8Array) => {
       for (let y = 0; y < n; ++y) to.set(given.subarray(layout[i].offset + y * layout[i].stride, layout[i].offset + y * layout[i].stride + stride), y * stride);
     };
     const part = (i: number) => data.subarray(planes[i].offset, planes[i].offset + planes[i].stride * planes[i].height);
+    if (rgb) {
+      if (format[1] !== 'I444') throw new Failure('codec_unknown', `this browser does not hand out all colours of this video (${sample.format})`);
+      const all = [0, 1, 2].map((i) => {
+        const plane = new Uint8Array(planes[0].stride * height);
+        rows(i, planes[0].stride, height, plane);
+        return samples(bits, plane);
+      });
+      if (wide) converted(all, bits, 0.2627, 0.0593);
+      else converted(all, bits, 0.2126, 0.0722);
+      samples(bits, part(0)).set(all[0]);
+      for (const i of [1, 2]) halved(all[i], width, height, true, true, samples(bits, part(i)));
+      return { ...made, data };
+    }
     rows(0, planes[0].stride, height, part(0));
     if (format[1] === 'NV12') {
       const [u, v] = [part(1), part(2)];
@@ -170,13 +211,13 @@ export class Pictures {
   private readonly ahead: Promise<Picture | undefined>[] = [];
   private asked = 0;
 
-  constructor(film: Film) {
+  constructor(private readonly film: Film) {
     this.from = new VideoSampleSink(film.video).samples();
   }
   next(): Promise<Picture | undefined> {
     while (this.ahead.length < AHEAD) {
       const id = this.asked++;
-      const one = this.from.next().then(({ value }) => (value ? picture(value, id) : undefined));
+      const one = this.from.next().then(({ value }) => (value ? picture(value, id, this.film.rgb) : undefined));
       one.catch(() => {}); // whoever asks for it hears of it
       this.ahead.push(one);
     }

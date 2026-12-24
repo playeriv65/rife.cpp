@@ -9,10 +9,12 @@ class Work {
   private readonly worker = new Worker(new URL('work.js', import.meta.url), { type: 'module' });
   private waiting?: PromiseWithResolvers<unknown>;
   told: (fraction: number, remaining?: number) => void = () => {};
+  without: (notKept: string[]) => void = () => {};
 
   constructor() {
     this.worker.onmessage = ({ data }: MessageEvent<Answer>) => {
       if ('fraction' in data) return this.told(data.fraction, data.remaining);
+      if ('notKept' in data) return this.without(data.notKept);
       const waiting = this.waiting;
       this.waiting = undefined;
       if ('done' in data) waiting?.resolve(data.done);
@@ -82,12 +84,13 @@ export async function interpolate(
   model: File,
   job: Job,
   progress: (fraction: number, remaining?: number) => void,
+  notKept: (what: string[]) => void, // before the work begins, in the words of docs/cli.md; not called if everything is kept
   signal: AbortSignal,
 ): Promise<Result> {
   signal.throwIfAborted();
   const [file, into] = [`${++made}`, await folder()];
   const work = new Work();
-  work.told = progress;
+  [work.told, work.without] = [progress, notKept];
   const stop = () => work.stop();
   signal.addEventListener('abort', stop);
   keep(work, true);

@@ -43,6 +43,7 @@ export interface Made {
   fps: number;
   duration_s: number;
   codec: string;
+  not_kept: string[]; // docs/cli.md, and chapters
 }
 
 // The end of a file's name decides what is written: what `rife` does without `output`
@@ -243,6 +244,17 @@ class Between {
   }
 }
 
+// What of the video the result will not have, in the words and the order of `rife`
+function notKept({ extras }: Film, { alpha, sampling, bits }: Picture, encoded: number): string[] {
+  const lost = [];
+  if (alpha) lost.push('alpha');
+  if (sampling !== '4:2:0') lost.push(sampling);
+  if (bits > (encoded > 8 ? 10 : 8)) lost.push(`${bits} bit`);
+  if (extras.subtitles) lost.push('subtitles');
+  if (extras.chapters) lost.push('chapters');
+  return lost;
+}
+
 // 10 bits for an encoder that takes 8
 function shallow(from: Uint8Array<ArrayBuffer>, bits: number): Uint8Array<ArrayBuffer> {
   const deep = new Uint16Array(from.buffer, from.byteOffset, from.length >> 1);
@@ -257,6 +269,7 @@ export async function convert(
   name: string, // of the input
   to: WritableStream<StreamTargetChunk>,
   told: (progress: Told) => void,
+  without: (what: string[]) => void, // before the work begins, what is not kept, if there is anything
   signal: AbortSignal,
 ): Promise<Made> {
   const { rates } = engine;
@@ -279,6 +292,8 @@ export async function convert(
     const format = kindOf(name) === 'mp4' ? new Mp4OutputFormat({ fastStart: false }) : new MkvOutputFormat();
     output = new Output({ format, target: new StreamTarget(to, { chunked: true, chunkSize: 4 << 20 }) });
     const chosen = await encoder((await film.video.getCodec())!, format, first, value(rate));
+    const lost = notKept(film, first, chosen.bits);
+    if (lost.length) without(lost);
     const aspect = await film.video.getPixelAspectRatio();
     const source = new VideoSampleSource(chosen.config);
     output.addVideoTrack(source, {
@@ -354,7 +369,14 @@ export async function convert(
     for (const s of sounds) await s.until(Infinity);
     await output.finalize();
     told({ fraction: 1, remaining: 0 });
-    return { name: nameOf(name, job, rate), frames: n, fps: value(rate), duration_s: n / value(rate), codec: chosen.codec === 'avc' ? 'h264' : chosen.codec };
+    return {
+      name: nameOf(name, job, rate),
+      frames: n,
+      fps: value(rate),
+      duration_s: n / value(rate),
+      codec: chosen.codec === 'avc' ? 'h264' : chosen.codec,
+      not_kept: lost,
+    };
   } catch (e) {
     await output?.cancel().catch(() => {});
     throw e;

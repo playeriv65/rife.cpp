@@ -20,7 +20,10 @@ export type Asked =
   | { do: 'next' }
   | { do: 'stop' };
 export type Answer =
-  { done: Facts | Made | ArrayBuffer | undefined } | { failed: { name: string; message: string } } | { fraction: number; remaining?: number };
+  | { done: Facts | Made | ArrayBuffer | undefined }
+  | { failed: { name: string; message: string } }
+  | { fraction: number; remaining?: number }
+  | { notKept: string[] };
 
 const stop = new AbortController();
 let shots: AsyncGenerator<ArrayBuffer, void, unknown> | undefined;
@@ -94,6 +97,7 @@ async function answer(asked: Asked): Promise<Facts | Made | ArrayBuffer | undefi
           asked.name,
           file.to,
           (told) => postMessage(told satisfies Answer),
+          (notKept) => postMessage({ notKept } satisfies Answer),
           stop.signal,
         );
         whole = true;

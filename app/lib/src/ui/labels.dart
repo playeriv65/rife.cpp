@@ -50,6 +50,7 @@ String notKeptText(L10n l10n, List<String> notKept) => l10n.notKept(
       switch (what.split(' ')) {
         ['alpha'] => l10n.alpha,
         ['subtitles'] => l10n.subtitles.toLowerCase(),
+        ['chapters'] => l10n.chapters.toLowerCase(),
         [final bits, 'bit'] => l10n.depth(bits),
         [final sampling] when sampling.contains(':') => l10n.colourSampling(sampling),
         _ => what,

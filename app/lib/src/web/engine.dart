@@ -28,6 +28,7 @@ extension type Engine._(JSObject _) implements JSObject {
     ModelFile model,
     Conversion job,
     JSFunction progress,
+    JSFunction notKept,
     AbortSignal signal,
   );
   external void save(String output, String name);

@@ -73,7 +73,7 @@ class WebRife implements Rife {
               .cast<String, Object?>();
         case 'video.interpolate' || 'video.slow_motion':
           final all = withDefaults(action, arguments, await _recommendedId);
-          return await _interpolate(all, onProgress, aborter.signal, await _named(all['model']));
+          return await _interpolate(all, onProgress, onNotKept, aborter.signal, await _named(all['model']));
         case 'model.list':
           return {'items': await _list(all: arguments['which'] == 'all')};
         case 'model.download':
@@ -168,6 +168,7 @@ class WebRife implements Rife {
   static Future<Json> _interpolate(
     Json arguments,
     void Function(RunProgress)? onProgress,
+    void Function(List<String>)? onNotKept,
     AbortSignal signal,
     ModelFile model,
   ) async {
@@ -181,8 +182,9 @@ class WebRife implements Rife {
     }
     void told(double fraction, [double? remaining]) =>
         onProgress?.call((fraction: fraction, remaining: remaining == null ? null : seconds(remaining)));
+    void lost(JSArray<JSString> what) => onNotKept?.call([for (final one in what.toDart) one.toDart]);
     final name = Uri.decodeComponent(Uri.parse(input).fragment);
-    final made = await (await engine).interpolate(input, name, model, job, told.toJS, signal).toDart;
+    final made = await (await engine).interpolate(input, name, model, job, told.toJS, lost.toJS, signal).toDart;
     final result = (made.dartify()! as Map).cast<String, Object?>();
     return {...result, 'output': '${result['output']}#${Uri.encodeComponent(result['name']! as String)}'};
   }

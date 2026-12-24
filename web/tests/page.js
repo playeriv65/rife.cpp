@@ -341,7 +341,16 @@ export async function encoded(folder, name, job) {
       await fetch(`${folder}/out/${encodeURIComponent(name)}-${String(seen.length - 1).padStart(5, '0')}`, { method: 'PUT', body: data });
     }
   };
-  const made = await converted(film, job, { model, plan, rates }, name, new WritableStream({ write: save }), () => {}, new AbortController().signal);
+  const made = await converted(
+    film,
+    job,
+    { model, plan, rates },
+    name,
+    new WritableStream({ write: save }),
+    () => {},
+    () => {},
+    new AbortController().signal,
+  );
   await save();
   VideoEncoder.prototype.encode = encode;
   return { ...made, times: seen, facts: film.facts };
@@ -378,12 +387,24 @@ export async function tool(folder, name, job, { cancelAt } = {}) {
       told.push({ fraction, remaining });
       if (fraction >= cancelAt) cancel.abort();
     };
-    const made = await interpolate(input, name, { url: `${folder}/model.gguf`, sha256 }, job, progress, cancel.signal);
+    let toldFirst = null; // what is not kept, if it is told before everything else
+    const notKept = (what) => (toldFirst = told.length ? 'too late' : what);
+    const made = await interpolate(input, name, { url: `${folder}/model.gguf`, sha256 }, job, progress, notKept, cancel.signal);
     const end = performance.now();
     await fetch(`${folder}/out/${encodeURIComponent(made.name)}`, { method: 'PUT', body: await (await fetch(made.output)).blob() });
     const kept = await files();
     await release(made.output);
-    return { ...made, facts, ready_s: (first - start) / 1000, seconds: (end - first) / 1000, told: told.length, last: told.at(-1), kept, left: await files() };
+    return {
+      ...made,
+      told_first: toldFirst,
+      facts,
+      ready_s: (first - start) / 1000,
+      seconds: (end - first) / 1000,
+      told: told.length,
+      last: told.at(-1),
+      kept,
+      left: await files(),
+    };
   } catch (e) {
     return { failed: e.name, message: e.message, facts, told: told.length, left: await files() };
   }

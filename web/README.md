@@ -52,8 +52,10 @@ a file of its own as its makers publish it, and is loaded when the first file is
   images of `r16float`, which hold codes of up to 11 bits exactly: WebGPU does not filter `r16unorm`. 10 bits stay 10 bits if the browser has an encoder for them (Chrome: VP9 and AV1), and HDR keeps its marks.
 - **Less exact than the program** where motion is fast: WGSL cannot ask for rounding to the nearest fp16, so NVIDIA's driver cuts off (docs/vulkan.md, "Right numbers"), and it has no matrix step.
 - **Streams.** The input is read in pieces, a few frames are on their way at a time, and the output is written into the page's own files (OPFS) by a worker.
-- **Kept:** sound (copied), rotation, the shape of the pixels, colour as the file names it, languages and tags. **Lost:** subtitles and chapters, which Mediabunny does not read. Where a file does not say what its colours
-  mean, Chrome takes BT.709, and the result says so. Colour of 4:2:2 and 4:4:4 is reduced to 4:2:0. Browsers do not tell where the samples of colour lie: at the left is assumed, as H.264 and HEVC mean it if nothing is said.
+- **Kept:** sound (copied), rotation, the shape of the pixels, colour as the file names it, languages and tags. **Lost:** subtitles and chapters, which Mediabunny does not read, transparency, more
+  than 10 bits, and colour of 4:2:2 and 4:4:4, which is reduced to 4:2:0. The page says so before it begins, with `not_kept` of docs/cli.md and `chapters`; `extras.ts` looks for subtitles and chapters in mp4 and Matroska files.
+- **Colours.** RGB becomes BT.709 or BT.2020; Chrome hands out its planes G, B and R without saying so. Where a file does not say what its colours mean, Chrome takes BT.709, and the result says so. Browsers do not tell where the
+  samples of colour lie: at the left is assumed, as H.264 and HEVC mean it if nothing is said.
 - **Not possible:** codecs that the browser does not decode, among them HEVC without a decoder in hardware, and pictures of decoders in hardware that Chrome hands out in no known format.
 
 `uv run pytest -m engine tests/test_web_tools.py` compares times, frames, sound and colours with `rife`. It needs a GPU: every file compiles its kernels anew.
