@@ -81,7 +81,7 @@ Frames go from the video decoder to the screen without a copy through the CPU. O
 | RIFE Kit for Windows, Linux | in development; tested on virtual machines, on few real computers so far |
 
 One engine for all of them: no CUDA, no TensorRT, no Python, nothing to build for each video size. Needed is Vulkan 1.3 with 16-bit floating point. Drivers with `VK_KHR_cooperative_matrix` (NVIDIA from RTX 20 on, AMD
-from Radeon RX 7000 and 780M on) are the fastest; the others use plain arithmetic, up to 1.3 times slower. NVIDIA's Hopper cards (H100) are not proven yet. If you try it on something else,
+from Radeon RX 7000 and 780M on) are the fastest; the others use plain arithmetic, up to 1.3 times slower. If you try it on something else,
 [tell us how it went](https://github.com/playeriv65/rife.cpp/issues/new/choose).
 
 ## Made for playback

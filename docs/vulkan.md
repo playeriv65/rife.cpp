@@ -105,7 +105,7 @@ Tried and dropped: Winograd F(2x2, 3x3) for 16 and 24 channels (1.6-2.2 times sl
 (the compiler runs out of registers), maps of the full-resolution block on chip as images, swapping pixels between lanes for denser samples.
 
 Driver traps: matrix kernels that went through `spirv-opt` crash its compiler, matrix loads across a loop iteration fail, fp16 members of uniform buffers are read wrongly
-without an error, on-chip images need the size and alignment of `VkTileMemoryRequirementsQCOM`. On NVIDIA's Ada (L40S, 580.196.11)
+without an error, on-chip images need the size and alignment of `VkTileMemoryRequirementsQCOM`. On NVIDIA's Ada (L40S) and Hopper (H100), driver 580.196.11,
 an image over the memory of a buffer must not be cleared as an image ("Data-centre cards"), and needs `VK_IMAGE_USAGE_STORAGE_BIT` even if it is only sampled, else the samples are wrong.
 
 ## Where the time goes, ms at 720p / 1080p
@@ -175,10 +175,10 @@ With 4 instead of 8 ResConvs in block 4, 720 lines take 1.19 ms on the Quadro an
 V100, A40, A100, H100 and L40S, driver 580.196.11, `bench --levels`, 1200 frames per level. The build is from before small layers shared tiles among up to 8 waves and before the present
 `plain.slang` (both above), so A40 and V100 are faster today.
 
-**The pictures on the H100 and the L40S were wrong** in that build (13.6 to 31 dB), and are right on the L40S since 2026-12-24: 64.5 dB and more at 1080p, 68.1 at 4K, with and without matrix steps. The H100
-has not run the repaired build yet. The images that kernels write through a buffer over the same memory (`Vulkan::images`) were zeroed with `vkCmdClearColorImage`. From then on the L40S shows such an image as
-cleared, whatever is written through the buffer; no barrier, queue or allocation of its own changes that. Nearly every map was zero when it was read, and the picture plain grey. Now they are zeroed through the
-buffer. The errors of the H100 changed from run to run; that it is the same cause is likely, not shown.
+**The pictures on the H100 and the L40S were wrong** in that build (13.6 to 31 dB to the fp32 network; no RTX 40 card was tried). Since 2026-12-24 both are right: 64.5 dB and more at 1080p, 68.1 at 4K,
+with and without matrix steps. The images that kernels write through a buffer over the same memory (`Vulkan::images`) were zeroed with `vkCmdClearColorImage`. From then on the L40S shows such an image as
+cleared, whatever is written through the buffer: nearly every map was zero when it was read, and the picture plain grey. On the H100 most such images differed from their buffers too, in half to three quarters of
+the texels. On both, leaving out the clear cures it, and barriers, another queue or an allocation of its own do not. Now the images are zeroed through the buffer.
 The validation layer (synchronisation, GPU-assisted; on Blackwell) reports only the strips of the output frame, which write different rows of one buffer at once.
 
 One new frame, ms, mean / P95 / P99 / largest (V100 has no matrix steps):
@@ -188,7 +188,7 @@ One new frame, ms, mean / P95 / P99 / largest (V100 has no matrix steps):
 | V100 | 4.08 / 4.09 / 4.09 / 4.10 | 4.73 / 4.74 / 4.75 / 4.76 | 5.58 / 5.59 / 5.71 / 5.73 |
 | A40 | 0.77 / 0.77 / 0.77 / 0.78 | 0.88 / 0.89 / 0.89 / 0.89 | 1.26 / 1.26 / 1.26 / 1.27 |
 | A100 | 1.12 / 1.13 / 1.13 / 1.13 | 1.15 / 1.16 / 1.16 / 1.16 | 1.48 / 1.50 / 1.51 / 1.51 |
-| H100 (wrong) | 0.68 / 0.68 / 0.68 / 0.69 | 0.72 / 0.72 / 0.72 / 0.73 | 0.96 / 0.96 / 0.96 / 0.96 |
+| H100, repaired, present kernels | 0.50 / 0.50 / 0.50 / 0.52 | 0.56 / 0.56 / 0.56 / 0.57 | 0.76 / 0.76 / 0.77 / 0.77 |
 | L40S, repaired, present kernels | 0.33 / 0.34 / 0.34 / 0.35 | 0.40 / 0.40 / 0.40 / 0.42 | 0.59 / 0.59 / 0.60 / 0.61 |
 
 | 4K | 480 lines, block 3 | 720 lines, block 3 | 720 lines, block 4 |
@@ -196,7 +196,7 @@ One new frame, ms, mean / P95 / P99 / largest (V100 has no matrix steps):
 | V100 | 4.58 / 4.59 / 4.59 / 4.60 | 5.24 / 5.26 / 5.27 / 5.27 | 6.11 / 6.12 / 6.24 / 6.26 |
 | A40 | 1.13 / 1.13 / 1.13 / 1.14 | 1.26 / 1.26 / 1.26 / 1.27 | 1.64 / 1.64 / 1.64 / 1.64 |
 | A100 | 1.46 / 1.47 / 1.47 / 1.49 | 1.49 / 1.50 / 1.50 / 1.50 | 1.83 / 1.85 / 1.86 / 1.86 |
-| H100 (wrong) | 0.86 / 0.87 / 0.87 / 0.87 | 0.91 / 0.91 / 0.91 / 0.91 | 1.14 / 1.14 / 1.15 / 1.15 |
+| H100, repaired, present kernels | 0.69 / 0.69 / 0.69 / 0.70 | 0.75 / 0.76 / 0.76 / 0.76 | 0.95 / 0.95 / 0.95 / 0.96 |
 | L40S, repaired, present kernels | 0.59 / 0.60 / 0.60 / 0.61 | 0.68 / 0.68 / 0.69 / 0.70 | 0.88 / 0.89 / 0.89 / 0.90 |
 
 Share of the time that the memory and the arithmetic would need at the rates of `probe` (`bench --kernels`, `bench/budget.py`; memory / arithmetic, 1080p but for the last column). `--plain` was
@@ -210,7 +210,7 @@ measured at 720 lines (V100: the column of its only kernels).
 | H100 | 5 / 3% | 6 / 6% | 6 / 9% | 3.32 / 3.85 | 1 / 1%, 2 / 2% | 12 / 5% |
 | L40S | - / 4% | - / 8% | - / 12% | 1.68 / 1.95 | - / 2%, - / 4% | 8 / 6% |
 
-(`budget.py` had 6 MB of cache for A100 and H100; the 96 MB of the L40S hold everything at 1080p, so its count of memory there is zero.)
+(`budget.py` had 6 MB of cache for A100 and H100; the 96 MB of the L40S hold everything at 1080p, so its count of memory there is zero. The shares of the H100 and the L40S, and the times of kernels below, are of the first build, with the wrong pictures.)
 
 - **The A100 is slow for its size**: behind the A40, and 480 lines take almost as long as 720 (1.12 and 1.15 ms). The ResConvs of blocks 0 to 3 take 248, 203, 144 and 174 us at 480 lines and
   227, 203, 147 and 173 at 720, about two thirds of the kernels, with a bound of 7 us for those of block 0. So the time of these layers does not depend on their work: they wait. Most likely it is

@@ -28,7 +28,6 @@ CI computes no network: there the stand-in for it takes its place, and the packa
 commit that is released:
 
 - `RIFE_GPU=<UUID> tools/ci.sh engine` on a computer with an NVIDIA card; while none is free, the same on Mesa's Vulkan for the CPU.
-- NVIDIA Hopper (H100) is not proven: the release waits until `bench` has shown right pictures there (docs/vulkan.md, "Data-centre cards").
 - `bench` with its check of every output frame (`bench/README.md`) on a Windows computer with another maker's GPU, built there or cross compiled with `tools/ci.sh windows`, and on an Android phone. It ends with an error at a wrong picture.
 - The same on one card of every NVIDIA generation, rented where there is none at hand: Volta (V100), Ampere (A40 or A100), Ada (L40S or RTX 40), Hopper (H100); Turing and Blackwell likewise. Look at the
   pictures and not only at the times: H100 and L40S were fast and wrong. On each card, with a new `--cache` folder, for clips of 1080p with 480 and 720 lines and of 4K: `bench model.gguf clip.bin --seconds 0`
