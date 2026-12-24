@@ -83,7 +83,8 @@ The new frames are not bit for bit those of the original PyTorch code:
 | device | pictures compared with PyTorch | version |
 |---|---|---|
 | NVIDIA under Linux: Quadro RTX 6000, Tesla V100, A40, L40S, RTX PRO 6000 (Blackwell) | right | this one |
-| Mesa's Vulkan for the processor, Linux and Windows | right | this one |
+| Mesa's Vulkan for the processor, Linux | right | this one |
+| the same under Windows: program and Python package | a simple test picture only: right | this one |
 | NVIDIA H100 under Linux | right | a build of 2026-12-24 |
 | Radeon 780M under Windows | right | a build of 2026-12-23. Half of the kernels have changed since |
 | Snapdragon 8 Elite Gen 5, the library | right | a build of 2026-12-23, not in the release |

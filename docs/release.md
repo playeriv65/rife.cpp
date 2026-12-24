@@ -38,7 +38,7 @@ What the owner of the repository has to do is marked **you**. Nothing here has b
 
 ## What to look at before every release
 
-CI computes no network: there the stand-in for it takes its place, and the packages only have to start and play. Everything with the network runs on computers of one's own, and all of it must have passed for the
+The tests in CI compute no network: there the stand-in for it takes its place. Only the finished packages of the engine compute one small picture, on Mesa's Vulkan for the CPU. Everything else with the network runs on computers of one's own, and all of it must have passed for the
 commit that is released:
 
 - `RIFE_GPU=<UUID> tools/ci.sh engine` on a computer with an NVIDIA card; while none is free, the same on Mesa's Vulkan for the CPU.
