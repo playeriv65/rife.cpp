@@ -108,11 +108,12 @@ def test_a_failure_reaches_who_waits(compiler):
 
 
 def test_saved_after_each_part(compiler):
-    compiler.let(1, 2, 3)
+    compiler.let(1, 2)
     compiler.add(True, 1, 2)
     with compiler.change:
         assert compiler.change.wait_for(lambda: 2 in compiler.saved, 20)  # those that are needed, without the others
     compiler.add(False, 3, 4)
+    compiler.let(3)  # not before 4 is there too: 3 alone would be a part
     compiler.begun(4)
     assert set(compiler.saved) <= {1, 2}  # nothing more before the others are done
     compiler.let()
