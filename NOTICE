@@ -59,6 +59,11 @@ and stb_image and stb_image_write by Sean Barrett, https://github.com/nothings/s
 The web page of RIFE Kit reads and writes video files with Mediabunny 1.66.8, https://github.com/Vanilagy/mediabunny, Mozilla Public License 2.0, Copyright (c) 2026-present, Vanilagy and contributors.
 It is a file of its own beside ours, unchanged: engine/mediabunny.js is dist/bundles/mediabunny.min.mjs of the package https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz, whose repository has the source.
 
+The files for Linux contain libc++, libc++abi and libunwind of LLVM, https://github.com/llvm/llvm-project, Apache License 2.0 with LLVM Exceptions
+
+The VapourSynth plugin is compiled with VapourSynth4.h, https://github.com/vapoursynth/vapoursynth, LGPL-2.1 or later, Copyright (c) Fredrik Mellbin, of which it uses declarations and short inline functions; all files with the headers of Vulkan,
+https://github.com/KhronosGroup/Vulkan-Headers, Apache License 2.0, Copyright (c) The Khronos Group Inc.
+
 The optical flow DIS, which RIFE Kit shows beside the network (src/engine/shaders/opponents/dis_*.slang), follows Kroeger et al. 2016 and in its steps and constants
 OpenCV, https://github.com/opencv/opencv, Apache License 2.0, Copyright (c) the OpenCV contributors
 

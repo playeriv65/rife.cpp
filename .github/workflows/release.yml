@@ -104,7 +104,10 @@ jobs:
         with:
           environment-name: vulkan
           create-args: -c conda-forge mesa-lavapipe=26.3.3 libvulkan-loader=1.4.370.0
-      - run: tools/try_windows.sh packages "$(cygpath "$MAMBA_ROOT_PREFIX")/envs/vulkan/Library"
+      - run: | # as the installer of a driver does it: for an administrator, as here, the loader takes no driver from the environment
+          vulkan=$(cygpath "$MAMBA_ROOT_PREFIX")/envs/vulkan/Library
+          MSYS_NO_PATHCONV=1 reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$(cygpath -w "$(ls "$vulkan"/share/vulkan/icd.d/lvp_icd*.json)")" /t REG_DWORD /d 0 /f
+          PATH=$vulkan/bin:$PATH tools/try_windows.sh packages
 
   draft:
     if: inputs.draft
