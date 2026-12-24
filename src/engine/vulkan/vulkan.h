@@ -1,6 +1,7 @@
 // Vulkan compute on one GPU. The loader of the system is opened at run time. Everything that is made here belongs to the object and is released with it, so
 // the handles below can be copied freely. Errors are exceptions (Failure).
 #pragma once
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <memory>
@@ -9,6 +10,7 @@
 #include <vector>
 
 #include "../engine.h"
+#include "compiler.h"
 #include "device.h"
 #include "kernels.h"
 
@@ -19,7 +21,7 @@
   X(GetImageMemoryRequirements2) X(GetImageSubresourceLayout) X(BindImageMemory) X(CreateImageView) X(DestroyImageView) X(CreateSampler) \
   X(DestroySampler) X(CreateDescriptorSetLayout) X(DestroyDescriptorSetLayout) X(CreateDescriptorPool) X(DestroyDescriptorPool) \
   X(AllocateDescriptorSets) X(UpdateDescriptorSets) X(CreatePipelineLayout) X(DestroyPipelineLayout) X(CreateShaderModule) X(DestroyShaderModule) \
-  X(CreateComputePipelines) X(DestroyPipeline) X(CreatePipelineCache) X(DestroyPipelineCache) X(GetPipelineCacheData) X(CreateCommandPool) \
+  X(CreateComputePipelines) X(DestroyPipeline) X(CreatePipelineCache) X(DestroyPipelineCache) X(GetPipelineCacheData) X(MergePipelineCaches) X(CreateCommandPool) \
   X(DestroyCommandPool) X(AllocateCommandBuffers) X(FreeCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer) X(CmdPipelineBarrier) \
   X(CmdBindPipeline) X(CmdBindDescriptorSets) X(CmdPushConstants) X(CmdDispatch) X(CmdCopyBuffer) X(CmdCopyBufferToImage) X(CmdCopyImageToBuffer) \
   X(CmdFillBuffer) X(CmdClearColorImage) X(CreateQueryPool) X(DestroyQueryPool) X(GetQueryPoolResults) X(CmdResetQueryPool) X(CmdWriteTimestamp) \
@@ -71,11 +73,16 @@ struct Kernel {  // a line of kernels.txt with the values of its specialization 
   Kernel(const char* n) : Kernel(std::string(n)) {}
   std::string key() const;
 };
+struct Pipe {  // a kernel for the driver. Its layouts are there at once, `p` when it is compiled
+  VkPipeline p;
+  VkPipelineLayout layout;
+  VkDescriptorSetLayout set;
+  Compiler::Ticket compiled;
+};
 struct Launch {
   Kernel kernel{""};
-  std::string role;                  // what it computes, for measurements
-  VkPipeline pipe = VK_NULL_HANDLE;  // none: only the two points below
-  VkPipelineLayout layout = VK_NULL_HANDLE;
+  std::string role;            // what it computes, for measurements
+  const Pipe* pipe = nullptr;  // none: only the two points below
   VkDescriptorSet set = VK_NULL_HANDLE;
   std::vector<char> args;
   uint32_t groups[3] = {};
@@ -137,7 +144,12 @@ class Vulkan {
     const char* bytes = reinterpret_cast<const char*>(&args);
     return launch(kernel, role, binds, std::vector<char>(bytes, bytes + sizeof(A)), gx, gy, gz);
   }
-  void save_cache();  // of the compiled kernels, if there are new ones
+  // The kernels of a launch are compiled beside its thread. behind: those of launches made while it is set can wait for the ones that a frame needs now.
+  // Recording a launch waits for its kernel, and throws if the driver refuses it
+  bool behind = false;
+  void hurry(const Pipe& p) const { compiler_->hurry(p.compiled); }
+  static bool compiled(const Pipe& p) { return p.compiled->done; }
+  int stop() const { return compiler_->stop(); }  // nothing more is compiled. How many kernels the driver still works on; the destructor waits for them
   [[noreturn]] void refuse(const std::string& why) const;
 
   // --------------------------------------------------------------------------------------------------------- running
@@ -164,12 +176,7 @@ class Vulkan {
 
   Device d;
   std::map<std::string, Spirv> kernels = embedded_kernels();  // by name
-  struct Pipe {
-    VkPipeline p;
-    VkPipelineLayout layout;
-    VkDescriptorSetLayout set;
-  };
-  const std::map<std::string, Pipe>& pipelines() const { return pipes_; }  // by Kernel::key
+  const std::map<std::string, Pipe>& pipelines() const;       // by Kernel::key, all compiled
 
   struct Instruments {
     bool wanted = false;
@@ -192,8 +199,11 @@ class Vulkan {
   void destroy();
   void add_descriptor_pool();
   void dispatch(VkCommandBuffer c, const Launch& l) const;
-  Pipe build(const Kernel& kernel, const std::vector<Bind>& binds, size_t args);
+  void lay_out(Pipe& p, const Kernel& kernel, const std::vector<Bind>& binds, size_t args);
+  void compile(Pipe& p, const Kernel& kernel, VkPipelineCreateFlags watched) const;
   void open_cache(const std::string& folder, const uint8_t* uuid);
+  void save_cache();
+  VkPipelineCache make_cache(const std::vector<char>& data) const;
   int memory_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid = 0) const;
   struct Place {
     VkDeviceMemory memory;
@@ -230,7 +240,10 @@ class Vulkan {
   std::map<std::string, Pipe> pipes_;
   VkPipelineCache cache_ = VK_NULL_HANDLE;
   std::string cache_file_;
-  size_t cached_ = 0;
+  std::mutex cache_mutex_;  // of the following, for save_cache
+  size_t cached_ = 0;       // bytes
+  std::filesystem::file_time_type cache_seen_;
+  std::shared_ptr<Compiler> compiler_;
   size_t granularity_ = 1;                               // of memory between a buffer and an image
   std::map<uint32_t, std::pair<Place, size_t>> pieces_;  // per type of memory: free from here, bytes left
   Buf stage_;                                            // for upload and download

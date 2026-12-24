@@ -18,7 +18,7 @@ RIFE Kit brings a short demo, an excerpt of Tears of Steel, (CC) Blender Foundat
 
 **Known limits**
 - The files for Windows are not signed yet, so SmartScreen may warn at the first start.
-- The first start on a GPU prepares its kernels and takes some seconds longer.
+- On a new GPU or after an update of its driver the kernels have to be compiled. A film plays with its own frames for these seconds, on phones up to half a minute, and then gets new ones.
 - 0.x: functions and files may still change between 0.1 and 0.2, not within 0.1.
 
 ---
@@ -41,7 +41,7 @@ RIFE Kit 带一小段演示，选自 Tears of Steel，(CC) Blender Foundation | 
 
 **已知限制**
 - Windows 的文件还没有签名，第一次打开时 SmartScreen 可能会提醒。
-- 在一块显卡上第一次启动要准备着色器，会多等几秒。
+- 换了显卡或更新了驱动之后要重新编译着色器。这几秒里（手机最多半分钟）影片按原来的帧播放，编译好就开始补帧。
 - 0.x 阶段，0.1 到 0.2 之间接口和文件可能变化，0.1 之内不变。
 
 [Code signing policy](https://github.com/playeriv65/rife.cpp/blob/main/docs/code_signing.md)

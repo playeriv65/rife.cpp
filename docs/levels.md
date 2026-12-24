@@ -12,6 +12,7 @@ correction of the flow and the B-spline output, on 13 sets of videos. A level is
 - 1080p in playback ends at 720 lines, block 4, since the weights of 2026-12-23. With these the whole picture takes 14.4 instead of 7.4 ms on a Radeon 780M, and over 4237 pairs LPIPS has the same mean, 0.0399. It is the
   better one in the slow films of UVG (-6.4%), the worse one in DAVIS (+3.3%), and within 1.6% in seven other sets.
 - 4K in playback ends at 1080 lines, block 3: the whole network on the whole picture looks the same within the error of the measurement and moves five times the memory.
+- Levels become ready one after the other (docs/vulkan.md, "The first start"), and only those that are ready are chosen.
 - The level is chosen by time only (`src/core/choice.h`): the mean of the new frames between two source frames, nine in ten of the last 3 seconds. A better one is tried after 10 seconds, because a GPU with
   little to do lowers its clock and makes every level look slow. Choosing by the motion in the picture gained nothing.
 - Times of a benchmark are those of full load. At the pace of a film a GPU lowers its clock: what takes a Radeon 780M 11.4 ms in a benchmark (4K, 720 lines, block 3, 24 to 60 fps) keeps it busy for 24 to

@@ -2,9 +2,13 @@
 #include "rife.h"
 
 #include <algorithm>
+#include <condition_variable>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "core/failure.h"
@@ -110,7 +114,61 @@ rife* rife_open(const rife_options* options, const rife_video* video) {
       static_cast<rife*>(nullptr));
 }
 
-void rife_close(rife* r) { delete r; }
+namespace {
+
+// Networks that are closed while the driver still compiles kernels, which nothing can stop and which takes seconds on some GPUs: each ends on a thread of its
+// own. The process waits for them at its exit, as the driver may not go before they are done; on Windows threads end before libraries clean up
+class Closing {
+ public:
+  static void add(rife* r) {
+    static Closing* all;
+    static std::once_flag made;
+    std::call_once(made, [] { all = new Closing; });  // never destroyed, a thread may still look at it
+    {
+      const std::lock_guard<std::mutex> lock(all->mutex_);
+      ++all->count_;
+    }
+#ifndef _WIN32
+    // Every time: handlers run in reverse order, and a compiler registers those of its own parts when it first needs them
+    std::atexit([] {
+      std::unique_lock<std::mutex> lock(all->mutex_);
+      all->change_.wait(lock, [] { return !all->count_; });
+    });
+#endif
+    std::thread([r] {
+      delete r;
+      {
+        const std::lock_guard<std::mutex> lock(all->mutex_);
+        --all->count_;
+      }
+      all->change_.notify_all();
+    }).detach();
+  }
+
+ private:
+  std::mutex mutex_;
+  std::condition_variable change_;
+  int count_ = 0;
+};
+
+}  // namespace
+
+void rife_close(rife* r) {
+  if (r && r->engine.stop())
+    Closing::add(r);
+  else
+    delete r;
+}
+
+int rife_level_ready(rife* r, int level) {
+  return guarded(
+      [&] {
+        require(r, "an argument is NULL");
+        require(level >= 0 && level < r->levels, "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels));
+        return r->engine.ready(level) ? 1 : 0;
+      },
+      -1);
+}
 
 // make(engine): the frame, and how long it took
 template <class F>

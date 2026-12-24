@@ -18,7 +18,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  create mode 100644 video/filter/rife_frames_android.c
 
 diff --git a/meson.build b/meson.build
-index f934d84fe1..52ab6b3409 100644
+index f934d84..52ab6b3 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -1435,7 +1435,11 @@ features += {'rife': rife.allowed()}
@@ -35,7 +35,7 @@ index f934d84fe1..52ab6b3409 100644
  
  d3d_hwaccel = get_option('d3d-hwaccel').require(
 diff --git a/video/filter/rife_frames.h b/video/filter/rife_frames.h
-index 8342858ac3..7aa91bdd44 100644
+index 8342858..7aa91bd 100644
 --- a/video/filter/rife_frames.h
 +++ b/video/filter/rife_frames.h
 @@ -88,3 +88,4 @@ struct rife_frames_fns {
@@ -45,7 +45,7 @@ index 8342858ac3..7aa91bdd44 100644
 +extern const struct rife_frames_fns rife_frames_android;
 diff --git a/video/filter/rife_frames_android.c b/video/filter/rife_frames_android.c
 new file mode 100644
-index 0000000000..6e9f548828
+index 0000000..6e9f548
 --- /dev/null
 +++ b/video/filter/rife_frames_android.c
 @@ -0,0 +1,241 @@
@@ -291,10 +291,10 @@ index 0000000000..6e9f548828
 +    .compare = compare,
 +};
 diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
-index 327a747381..bc7a3fae81 100644
+index 4b23a16..539b112 100644
 --- a/video/filter/vf_rife.c
 +++ b/video/filter/vf_rife.c
-@@ -1268,7 +1268,11 @@ static struct mp_filter *vf_rife_create(struct mp_filter *parent, void *options)
+@@ -1407,7 +1407,11 @@ static struct mp_filter *vf_rife_create(struct mp_filter *parent, void *options)
      mp_cond_init(&p->wakeup);
  
      p->frames = (struct rife_frames){
@@ -307,7 +307,7 @@ index 327a747381..bc7a3fae81 100644
          .f = f,
          .lib = &p->lib,
 diff --git a/video/hwdec.h b/video/hwdec.h
-index 6b62eb81af..cb539367c2 100644
+index 6b62eb8..cb53936 100644
 --- a/video/hwdec.h
 +++ b/video/hwdec.h
 @@ -43,6 +43,13 @@ struct mp_hwdec_ctx {
@@ -325,7 +325,7 @@ index 6b62eb81af..cb539367c2 100644
  
  // Used to communicate hardware decoder device handles from VO to video decoder.
 diff --git a/video/out/hwdec/hwdec_aimagereader.c b/video/out/hwdec/hwdec_aimagereader.c
-index 55883c0be6..3a3daf7011 100644
+index 55883c0..3a3daf7 100644
 --- a/video/out/hwdec/hwdec_aimagereader.c
 +++ b/video/out/hwdec/hwdec_aimagereader.c
 @@ -18,6 +18,7 @@

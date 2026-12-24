@@ -85,8 +85,9 @@ typedef struct rife_options {
   int gpu;             // 0 to rife_gpu_count() - 1
   int network_height;  // the network sees a smaller picture if the video has more lines (pixels of its shorter side); 0: as the levels of the
                        // model say. The output is always sampled from the full frames
-  int realtime;  // 1: for playback. Every level is made ready and timed at once, which takes a few seconds; those are left out that look like the one before
-                 // for more work. 0: for files. All levels, each made ready by its first call
+  int realtime;  // 1: for playback. The level that is asked for first (rife_pick_level, rife_level_ready) is made ready and timed, then the others behind it,
+                 // on a thread of low priority; those are left out that look like the one before for more work. 0: for files. All levels, each made ready when
+                 // it is first asked for
   const char* cache;  // directory for the compiled kernels, which makes the next start fast; NULL: the user's cache directory
   // Android with an Adreno GPU: it stays at or below this clock while it works for this process. Its driver asks for the highest one whenever it computes; a
   // lower one saves up to 40% of the power (docs/hexagon.md). The system takes it once: the first value of a process counts until its end. 0: as the driver
@@ -102,6 +103,8 @@ typedef struct rife_options {
 // One network on one GPU for one kind of video
 typedef struct rife rife;
 
+// rife_open does not wait for the kernels, which the driver compiles when a GPU, a driver or a size of video is new: some seconds, on phones up to half a
+// minute. rife_close does not wait for them either; the exit of the process does, for those that the driver is working on
 RIFE_API rife* rife_open(const rife_options* options, const rife_video* video);
 RIFE_API void rife_close(rife* r);
 
@@ -129,11 +132,15 @@ RIFE_API rife_status rife_interpolate_beside(rife* r, const rife_frame* a, const
 RIFE_API rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out);
 
 RIFE_API int rife_levels(const rife* r);
+// Whether a call with this level will not have to wait for its kernels: 1, or 0 and it is made ready next. Returns at once; ask again. -1: it cannot be made
+// ready
+RIFE_API int rife_level_ready(rife* r, int level);
 // For playback, both with `realtime` only. How long a new frame of a level takes on the GPU, copies included: the mean over the new frames between the same two
-// frames, which nine in ten of the last seconds kept to
+// frames, which nine in ten of the last seconds kept to; 0 before the level is ready
 RIFE_API double rife_level_milliseconds(const rife* r, int level);
 // The level for the next frame: the best one up to `best` that takes at most so long, 0 if none does. Ask for every frame. When there is time to spare it tries
-// a better level, and goes back if that takes too long
+// a better level, and goes back if that takes too long. Only levels that are ready are chosen, and -1 says that there is none yet that is fast enough: show the
+// video as it is
 RIFE_API int rife_pick_level(rife* r, double milliseconds, int best);
 
 // For programs that draw while the engine works, on the same GPU: the two share it, and a picture then takes two to three times as long. With a gap the work

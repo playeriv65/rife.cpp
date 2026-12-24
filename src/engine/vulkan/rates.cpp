@@ -114,6 +114,5 @@ rife_rates Engine::measure(int gpu) {
   if (rates.has_matrix()) r.matrix_tflops = rates.matrix("probe_mm", {64, 0, 0, 0, 0, 0}).value;
   if (vk.d.integers && vk.d.bytes) r.matrix_int8_tops = rates.matrix("probe_mm8", {64, 0, 0, 0, 0, 0}).value;
   r.gsamples_s = rates.samples(VK_FORMAT_R8G8B8A8_UNORM, 4, Vulkan::LINEAR).value;
-  vk.save_cache();
   return r;
 }

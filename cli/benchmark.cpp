@@ -8,6 +8,7 @@
 #include <future>
 #include <map>
 #include <memory>
+#include <numeric>
 #include <thread>
 #include <vector>
 
@@ -40,6 +41,7 @@ double check(const Benchmark& b, const Model& model) {
   Computing as_the_file = b.computing;  // whatever else is asked for
   as_the_file.off = RIFE_ALL_PARTS & ~model.check_parts, as_the_file.output_filter.clear(), as_the_file.arithmetic.clear();
   const Network network(as_the_file, video, false);
+  network.prepare({network.levels() - 1});
   std::vector<uint8_t> frames[2], out;
   rife_frame f[2] = {};
   for (int n = 0; n < 2; ++n)
@@ -64,6 +66,9 @@ Json benchmark(const Benchmark& b, const Run& run) {
   }
   const rife_video video{b.width, b.height, 8, 1, 1, 0, 0, 0, 0};
   const Network network(b.computing, video, true);
+  std::vector<int> every(network.levels());
+  std::iota(every.begin(), every.end(), 0);
+  network.prepare(every);
   constexpr int kPictures = 12;
   std::vector<std::vector<char>> pictures;
   for (int n = 0; n < kPictures; ++n) pictures.push_back(picture(b.width, b.height, n));

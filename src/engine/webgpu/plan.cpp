@@ -94,7 +94,7 @@ Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::
   }
   host_launch(++made, kernel.name.c_str(), kernel.constants.data(), static_cast<int>(kernel.constants.size()), b.data(), static_cast<int>(b.size()),
               role.c_str());
-  Launch l{kernel, role, VK_NULL_HANDLE, VK_NULL_HANDLE, handle<VkDescriptorSet>(made), args, {gx, gy, gz}};
+  Launch l{kernel, role, nullptr, handle<VkDescriptorSet>(made), args, {gx, gy, gz}};
   return l;
 }
 

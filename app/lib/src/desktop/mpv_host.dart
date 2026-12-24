@@ -77,7 +77,7 @@ class MpvProcess implements MpvHost {
   NewFrames newFrames(String files) => _own
       ? RifeFilter(
           library: p.join(_folders.program, 'player', Platform.isWindows ? 'rife-kit.dll' : 'librife-kit.so'),
-          cache: _folders.cache,
+          cache: _folders.kernels,
         )
       : VapourSynthFilter(files);
 

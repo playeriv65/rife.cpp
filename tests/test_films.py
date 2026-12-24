@@ -136,6 +136,7 @@ def test_an_evening(make, small_model, tmp_path, name):
         '--no-config',
         f'--vf=vapoursynth={file}:concurrent-frames=6',
         '--display-fps-override=60',
+        *(() if film.frames else ('--loop-file=inf',)),  # a film does not wait for the first new frames
         make(name),
     )
     get = lambda name: player.command('get_property', name)
@@ -151,6 +152,7 @@ def test_an_evening(make, small_model, tmp_path, name):
 
     if not film.frames:
         eventually(lambda: says(film.new_frames))
+        player.command('set_property', 'loop-file', 'no')
         goes_on()
         shown = get('video-out-params')
         assert (shown['w'], shown['h']) == (film.seen or film.size)
@@ -163,6 +165,7 @@ def test_an_evening(make, small_model, tmp_path, name):
         goes_on()
         player.command('seek', 95, 'absolute-percent')
     eventually(lambda: get('playlist-pos') == 1)
+    player.command('set_property', 'loop-file', 'inf')
     eventually(lambda: says(FILMS[after].new_frames))
     goes_on()
     player.command('quit')

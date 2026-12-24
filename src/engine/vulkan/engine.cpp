@@ -87,6 +87,7 @@ struct Engine::State {
   using Turn = std::pair<uint64_t, float>;  // number of the first frame, time
 
   State(const Model& model, const rife_options& options, const rife_video& v);
+  ~State();
   Job& take(Turn turn);
   void give_back(Job& job);
   struct GiveBack {
@@ -144,9 +145,15 @@ struct Engine::State {
   struct Speed {
     Sized* sized;
     int block;
+    std::vector<const Pipe*> kernels = {};  // once its launches are made
+    std::atomic<bool> made{false};          // they are
+    std::atomic<bool> asked{false};         // somebody waits for it
+    Speed(Sized* s, int b) : sized(s), block(b) {}
   };
-  std::vector<Speed> speeds;  // of the levels
-  struct Run {                // of a network, whose flow and mask are still there
+  std::deque<Speed> speeds;  // of the levels
+  void make(Speed& speed, bool behind);
+  bool compiled(const Speed& speed) const;
+  struct Run {  // of a network, whose flow and mask are still there
     const Sized* sized = nullptr;
     int block = 0;
     uint64_t a = kNone, b = kNone;
@@ -187,6 +194,26 @@ struct Engine::State {
 
   std::mutex choice_mutex;
   std::unique_ptr<LevelChoice> choice;  // with options.realtime
+
+  // With options.realtime a thread makes the levels ready: first one that somebody asks for, then the others, and times each of them
+  void prepare();
+  bool step();
+  int next(const std::function<bool(int)>& wanted) const;
+  double time_alone(int level);
+  void rest(std::chrono::duration<double, std::milli> ms);
+  void ask(int level) { speeds[level].asked = true, last_asked = level; }
+  bool ends();                // whether it is `stopped`
+  std::exception_ptr broken;  // why no level can be made ready; with `choice_mutex`
+  std::vector<char> grey, unseen;
+  uint64_t unseen_id = kNone;
+  double reference_ms = 0;  // of the level that was timed first
+  int reference = -1;       // which one
+  std::atomic<int> last_asked{-1};
+  std::atomic<bool> prepared{true};  // the thread is done
+  bool stopped = false;              // with `stop_mutex`
+  std::mutex stop_mutex;
+  std::condition_variable stop_change;
+  std::thread preparing;
 };
 
 Engine::State::State(const Model& model, const rife_options& options, const rife_video& v)
@@ -217,7 +244,7 @@ Engine::State::State(const Model& model, const rife_options& options, const rife
       networks.push_back(std::unique_ptr<Sized>(new Sized{size, nullptr}));
       it = networks.end() - 1;
     }
-    speeds.push_back({it->get(), l.block});
+    speeds.emplace_back(it->get(), l.block);
   }
   for (int i = 0; i < kJobs; ++i) {
     Job& j = jobs[i];
@@ -226,6 +253,48 @@ Engine::State::State(const Model& model, const rife_options& options, const rife
     j.out = vk.buffer(frames.samples ? frames.packed_output.size : frames.words * 4, true), j.motion = vk.buffer(frames.motion.size, true);
     j.done = vk.fence(), j.times = vk.timestamps(kStamps);
   }
+  if (!realtime) return;
+  choice = std::make_unique<LevelChoice>(static_cast<int>(speeds.size()));
+  prepared = false, preparing = std::thread([this] { prepare(); });
+}
+
+Engine::State::~State() {
+  {
+    const std::lock_guard<std::mutex> lock(stop_mutex);
+    stopped = true;
+  }
+  stop_change.notify_all();
+  vk.stop();
+  if (preparing.joinable()) preparing.join();
+}
+
+// The launches of a level, and with them the order to compile its kernels. With `order`
+void Engine::State::make(Speed& speed, bool behind) {
+  struct Behind {
+    Vulkan& vk;
+    ~Behind() { vk.behind = false; }
+  } const reset{vk};
+  vk.behind = behind;
+  if (speed.made) {
+    if (!behind)
+      for (const Pipe* const p : speed.kernels) vk.hurry(*p);
+    return;
+  }
+  if (!speed.sized->network) speed.sized->network = make_network(speed.sized->size);
+  Program all = frames.prepare(0);
+  const auto add = [&](const Program& p) { all.insert(all.end(), p.begin(), p.end()); };
+  if (frames.samples) add(frames.unpack(0)), add(frames.pack());
+  if (frames.scaled()) add(frames.scale(0, 0));
+  if (realtime) add(frames.shrink(0, 0));
+  add(speed.sized->network->every_kernel(speed.block));
+  std::set<const Pipe*> kernels;
+  for (const Launch& l : all)
+    if (l.pipe) kernels.insert(l.pipe);
+  speed.kernels.assign(kernels.begin(), kernels.end()), speed.made = true;
+}
+
+bool Engine::State::compiled(const Speed& speed) const {
+  return speed.made && std::all_of(speed.kernels.begin(), speed.kernels.end(), [](const Pipe* p) { return Vulkan::compiled(*p); });
 }
 
 std::unique_ptr<Network> Engine::State::make_network(Size picture) {
@@ -301,41 +370,128 @@ void Engine::State::give_back(Job& job) {
   jobs_change.notify_all();
 }
 
-Engine::Engine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State(model, options, video)) {
-  if (!options.realtime) return;
-  // First with a time between the frames, from a run in the middle and from one of its own, and with the middle, which all take different kernels: that
-  // compiles them and wakes the GPU up. Of the next three the shortest counts, as other programs may be using the GPU
-  State& s = *state_;
-  std::vector<char> grey(s.frames.bytes, 64), out(s.frames.bytes);
+Engine::Engine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State(model, options, video)) {}
+
+Engine::~Engine() = default;
+
+bool Engine::stop() {
+  {
+    const std::lock_guard<std::mutex> lock(state_->stop_mutex);
+    state_->stopped = true;
+  }
+  state_->stop_change.notify_all();
+  const bool compiling = state_->vk.stop() > 0;
+  return compiling || !state_->prepared;
+}
+
+// Of the levels that are `wanted` the one that is needed next: asked for, else those below the last one that was, whose turn comes when it is too slow, then
+// those above. -1: none
+int Engine::State::next(const std::function<bool(int)>& wanted) const {
+  const int from = last_asked, levels = static_cast<int>(speeds.size());
+  if (from < 0) return -1;
+  if (wanted(from)) return from;
+  for (int l = levels - 1; l >= 0; --l)
+    if (speeds[l].asked && wanted(l)) return l;
+  for (int l = from - 1; l >= 0; --l)
+    if (wanted(l)) return l;
+  for (int l = from + 1; l < levels; ++l)
+    if (wanted(l)) return l;
+  return -1;
+}
+
+void Engine::State::rest(std::chrono::duration<double, std::milli> ms) {
+  std::unique_lock<std::mutex> lock(stop_mutex);
+  stop_change.wait_for(lock, ms, [&] { return stopped; });
+}
+
+void Engine::State::prepare() {
+  try {
+    while (step()) {
+    }
+  } catch (...) {
+    const std::lock_guard<std::mutex> lock(choice_mutex);
+    broken = std::current_exception();
+  }
+  prepared = true;
+}
+
+bool Engine::State::ends() {
+  const std::lock_guard<std::mutex> lock(stop_mutex);
+  return stopped;
+}
+
+// Does the next thing; false when nothing is left
+bool Engine::State::step() {
+  if (ends()) return false;
+  const auto is_ready = [&](int l) {
+    const std::lock_guard<std::mutex> lock(choice_mutex);
+    return choice->is_ready(l);
+  };
+  const auto unready = [&](int l) { return !is_ready(l); };
+  constexpr std::chrono::milliseconds kSoon(3);
+  const int first = next(unready);
+  if (first < 0) {
+    if (last_asked >= 0) return false;
+    rest(kSoon);  // nobody has said yet which level comes first
+    return true;
+  }
+  if (speeds[first].asked && !compiled(speeds[first])) {
+    const std::lock_guard<std::mutex> lock(order);
+    make(speeds[first], false);
+  }
+  if (const int l = next([&](int k) { return unready(k) && compiled(speeds[k]); }); l >= 0) {
+    const double ms = time_alone(l);
+    const std::lock_guard<std::mutex> lock(choice_mutex);
+    choice->ready(l, std::max(ms, 1e-3));
+    return true;
+  }
+  if (const int l = next([&](int k) { return !speeds[k].made; }); l >= 0) {  // while the others are compiled
+    const std::lock_guard<std::mutex> lock(order);
+    make(speeds[l], true);
+    return true;
+  }
+  rest(kSoon);
+  return true;
+}
+
+// Milliseconds of a new frame when nothing is shared, from grey pictures. The first level is timed before anything plays, the shortest of three runs, as other
+// programs may be using the GPU. The others are timed beside the film, whose frames go first and which gets most of the time; the clock of the GPU may be
+// another one by then, so they are compared with the first one
+double Engine::State::time_alone(int level) {
+  if (grey.empty()) grey.assign(frames.bytes, 64), unseen.resize(frames.bytes);
   rife_frame a{}, b{};
   rife_output o{};
   for (int i = 0; i < 3; ++i) {
-    a.plane[i] = b.plane[i] = grey.data(), o.plane[i] = out.data();
+    a.plane[i] = b.plane[i] = grey.data(), o.plane[i] = unseen.data();
     a.stride[i] = b.stride[i] = o.stride[i] =
-        static_cast<ptrdiff_t>(s.frames.plane[i].given.w) * (s.frames.samples ? s.frames.samples * s.frames.packed_bytes : s.frames.plane[i].bytes);
+        static_cast<ptrdiff_t>(frames.plane[i].given.w) * (frames.samples ? frames.samples * frames.packed_bytes : frames.plane[i].bytes);
   }
-  uint64_t id = kNone;
-  const float times[] = {0.25f, 0.25f, 0.5f, 0.5f, 0.5f, 0.5f};
-  constexpr int kFirst = 3;
-  std::vector<double> alone(s.speeds.size());
-  for (int run = 0; run < 6; ++run)
-    for (int l = 0; l < static_cast<int>(s.speeds.size()); ++l) {
-      a.id = --id, b.id = --id;
-      s.intervals = {{a.id, b.id, run == 1}};
-      const double ms = interpolate(a, b, times[run], l, o);
-      alone[l] = run > kFirst ? std::min(alone[l], ms) : ms;
-    }
-  s.intervals.clear();
-  s.choice = std::make_unique<LevelChoice>(alone);
+  const auto time = [&](int l) {
+    a.id = --unseen_id, b.id = --unseen_id;
+    Job& job = take({a.id, Network::kMiddle});
+    const GiveBack give_back{*this, job};
+    float ran_at = 0;
+    return compute(job, a, b, Network::kMiddle, l, ran_at, nullptr, nullptr);
+  };
+  constexpr int kRuns = 4;  // the first one wakes the GPU up
+  double ms = 1e9, beside = 1e9;
+  for (int run = 0; run < kRuns && !ends(); ++run) {
+    const double now = time(level);
+    if (run) ms = std::min(ms, now);
+    if (reference < 0) continue;
+    const double other = time(reference);
+    if (run) beside = std::min(beside, other);
+    rest(std::chrono::duration<double, std::milli>(4 * (now + other)));
+  }
+  if (reference < 0) return reference = level, reference_ms = ms;
+  return ms * reference_ms / beside;
 }
-
-Engine::~Engine() = default;
 
 // The commands of a call: one submission, or pieces of about kPiece ms. How long a launch takes changes with the clock of the GPU and with what else it does,
 // so calls in pieces are timed launch by launch, for the next one. All of it with `order`
 class Engine::State::Recording {
  public:
-  Recording(Vulkan& vulkan, Job& j, bool in_pieces) : job(j), cut(in_pieces), kernels(vulkan.pipelines().size()), vk(vulkan) { begin(); }
+  Recording(Vulkan& vulkan, Job& j, bool in_pieces) : job(j), cut(in_pieces), vk(vulkan) { begin(); }
   VkCommandBuffer commands() const { return job.pieces[pieces - 1]; }  // for copies: the next launch may be in another piece
 
   void add(const Launch& l) {
@@ -367,7 +523,6 @@ class Engine::State::Recording {
   }
   Job& job;
   const bool cut;
-  const size_t kernels;  // that there were before
   size_t pieces = 0;
 
  private:
@@ -442,9 +597,7 @@ void Engine::State::submit_pieces(const Recording& work, std::unique_lock<std::m
 // worked
 double Engine::State::run_and_wait(Recording& work, std::unique_lock<std::mutex>& lock, const std::function<void()>& meanwhile) {
   work.end();
-  const bool compiled = vk.pipelines().size() > work.kernels;
   if (work.cut) {
-    if (compiled) vk.save_cache();
     submit_pieces(work, lock);
   } else {
     submit(work);
@@ -454,7 +607,6 @@ double Engine::State::run_and_wait(Recording& work, std::unique_lock<std::mutex>
       vk.wait(work.job.done);  // the job may be used again
       throw;
     }
-    if (compiled) vk.save_cache();
     lock.unlock();
     vk.wait(work.job.done);
   }
@@ -552,9 +704,9 @@ void Engine::State::compute_beside(Recording& work, const int slots[2], const ri
 // `ran_at`: for which time the network has run. out: where the frame goes instead of the job's own memory, or none
 double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, float& ran_at, AHardwareBuffer* out,
                               const Beside* beside) {
-  const Speed& speed = speeds[level];
+  Speed& speed = speeds[level];
   std::unique_lock<std::mutex> lock(order);
-  if (!speed.sized->network) speed.sized->network = make_network(speed.sized->size);
+  if (!compiled(speed)) make(speed, false);
   Network& network = *speed.sized->network;
   ++calls;
   Recording work(vk, job, gap > 0 && network.only_gpu());
@@ -591,16 +743,12 @@ double Engine::State::compute(Job& job, const rife_frame& a, const rife_frame& b
   constexpr int kPlaces = Frames::kMotions[0] * Frames::kMotions[1];
   const Size shown = frames.plane[0].size;
   interval(a.id, b.id).motion = std::accumulate(motions, motions + kPlaces, 0.0) / kPlaces * 1080 / std::min(shown.h, shown.w);
-  lock.unlock();
-  if (choice) {
-    const std::lock_guard<std::mutex> lock(choice_mutex);
-    choice->add(level, a.id, b.id, ms, std::chrono::steady_clock::now());
-  }
   return ms;
 }
 
 double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) {
   State& s = *state_;
+  if (s.last_asked < 0) s.ask(level);
   State::Job& job = s.take({a.id, t});
   const State::GiveBack give_back{s, job};
   float ran_at = 0;
@@ -616,7 +764,25 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
     if (again) ms += s.compute(job, a, b, t, level, ran_at, out.buffer, beside);
   }
   s.hand_over(job, out);
+  if (s.choice) {
+    const std::lock_guard<std::mutex> lock(s.choice_mutex);
+    if (s.choice->is_ready(level)) s.choice->add(level, a.id, b.id, ms, std::chrono::steady_clock::now());
+  }
   return ms;
+}
+
+bool Engine::ready(int level) {
+  State& s = *state_;
+  if (!s.realtime) {
+    const std::lock_guard<std::mutex> lock(s.order);
+    s.make(s.speeds[level], false);
+    return s.compiled(s.speeds[level]);
+  }
+  const std::lock_guard<std::mutex> lock(s.choice_mutex);
+  if (s.choice->is_ready(level)) return true;
+  if (s.broken) std::rethrow_exception(s.broken);
+  s.ask(level);
+  return false;
 }
 
 double Engine::pass(const rife_frame& a, const rife_output& out) {
@@ -680,9 +846,15 @@ double Engine::milliseconds(int level) const {
 
 void Engine::set_gap(float gap) { state_->gap = gap; }
 
-int Engine::pick(double most, int best) const {
-  const std::lock_guard<std::mutex> lock(state_->choice_mutex);
-  return state_->choice ? state_->choice->pick(most, best, std::chrono::steady_clock::now()) : best;
+int Engine::pick(double most, int best) {
+  State& s = *state_;
+  if (!s.choice) return best;
+  const std::lock_guard<std::mutex> lock(s.choice_mutex);
+  const int level = s.choice->pick(most, best, std::chrono::steady_clock::now());
+  int unready = best;
+  while (unready >= 0 && s.choice->is_ready(unready)) --unready;
+  if (unready == best || (level < 0 && unready >= 0)) s.ask(unready);  // or those that are ready are too slow
+  return level < 0 && s.broken ? best : level;                         // whoever computes with it gets the reason
 }
 
 std::vector<Engine::Gpu> Engine::gpus() {

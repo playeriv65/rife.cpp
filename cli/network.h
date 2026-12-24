@@ -1,6 +1,7 @@
 // The library as the actions use it: failures are errors of the program.
 #pragma once
 #include <string>
+#include <vector>
 
 #include "rife.h"
 
@@ -30,6 +31,7 @@ class Network {
   Network(const Network&) = delete;
   Network& operator=(const Network&) = delete;
 
+  void prepare(const std::vector<int>& levels) const;  // returns when they are ready; stops when the action is cancelled
   int levels() const { return rife_levels(r_); }
   void interpolate(const rife_frame& a, const rife_frame& b, double t, int level, rife_output& out) const;
 

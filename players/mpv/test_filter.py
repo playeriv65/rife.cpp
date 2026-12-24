@@ -207,6 +207,47 @@ def test_the_film_goes_on_when_the_gpu_fails(play, film, monkeypatch, smaller):
     assert len(times) > 100 and max(b - a for a, b in zip(times, times[1:], strict=False)) < 0.05
 
 
+def test_the_film_goes_on_while_the_network_is_compiled(play, film, monkeypatch):
+    """The level in use comes first; a lower one that is not there yet is not used instead"""
+    monkeypatch.setenv('RIFE_STUB_PREPARE', '2')
+    mpv = play(film('24'), after=',lavfi=[showinfo]', display=60)
+    mpv.reaches('opening')
+    at, began = mpv['time-pos'], time.monotonic()
+    time.sleep(1)
+    assert mpv.said['state'] == 'opening' and mpv.said['made'] == '0'
+    assert abs(mpv['time-pos'] - at - (time.monotonic() - began)) < 0.2
+    mpv.reaches('working')
+    mpv.shows(60)
+    assert mpv.said['quality'] == 'best' and mpv.said['left-out'] == '0'
+    mpv.command('vf-command', 'rife', 'quality', 'fastest')
+    mpv.reaches('opening')
+    mpv.shows(24)
+    mpv.reaches('working')
+    assert mpv.until(lambda: mpv.said['quality'] == 'fastest'), mpv.said
+    times = [float(t) for t in re.findall(r'pts_time:([0-9.]+)', mpv.log.read_text())]
+    assert max(b - a for a, b in zip(times, times[1:], strict=False)) < 0.05
+
+
+def test_the_next_film_of_the_same_size_has_new_frames_at_once(play, film, monkeypatch):
+    monkeypatch.setenv('RIFE_STUB_PREPARE', '3')
+    mpv = play(film('24'), display=60)
+    mpv.reaches('working')
+    mpv.command('loadfile', str(film('25')))
+    assert mpv.until(lambda: mpv.said.get('source-fps') == '25.000')
+    assert mpv.until(lambda: mpv.said['state'] == 'working', 1), mpv.said
+    mpv.command('quit')
+    assert mpv.process.wait(5) == 0
+
+
+def test_leaving_while_the_network_is_compiled(play, film, monkeypatch):
+    monkeypatch.setenv('RIFE_STUB_PREPARE', '60')
+    mpv = play(film('24'), display=60)
+    mpv.reaches('opening')
+    began = time.monotonic()
+    mpv.command('quit')
+    assert mpv.process.wait(20) == 0 and time.monotonic() - began < 1
+
+
 TOP, BOTTOM, LEFT, RIGHT = 'iw:ih/2:0:0', 'iw:ih/2:0:ih/2', 'iw/2:ih:0:0', 'iw/2:ih:iw/2:0'
 
 

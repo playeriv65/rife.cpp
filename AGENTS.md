@@ -25,6 +25,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 - What the engine needs or uses of a GPU is decided and named in one place, `vulkan.cpp` (`describe`, `missing`, `features_of`); `rife_describe_gpu`, `device.describe` and the page "This device" only pass it on.
   With `RIFE_OPPONENTS` (CMake) `opponents.cpp` makes the two methods that RIFE Kit shows beside the network, DIS and MEMC (shaders/opponents, docs/vulkan.md). The library `rife` never has them.
   `rates.cpp` measures for `rife_measure_gpu` and for `bench/probe`.
+- Whatever needs a kernel for the first time waits for the driver, on a phone for seconds: a program that plays asks `rife_level_ready` or `rife_pick_level` and shows the video as it is until then.
 - A change of `network.cpp` or of a kernel without matrix steps also changes the browser: build `web/` and run `tests/test_web.py`.
 - The build links one engine. There is no registry of engines and no fallback: a device without a needed feature is refused with a message. Two sets of convolution kernels, with matrix steps and in plain arithmetic (GPUs without usable
   matrices, and Intel), are chosen when the device is opened, and `device.list` names the choice.

@@ -5,7 +5,7 @@ Two packages with the same files, made by `.github/workflows/release.yml`:
 | | portable (`-portable.zip`) | installer (`-setup.exe`, `app/windows/installer/rife_kit.iss`) |
 |---|---|---|
 | start | `RIFE-Kit.exe`, the only program in the folder | start menu; desktop, if wanted (off at first) |
-| settings, caches and downloaded models | in the folder `user` beside the program | `%APPDATA%\RIFE Kit`, `%LOCALAPPDATA%\RIFE Kit` |
+| settings, caches and downloaded models | in the folder `user` beside the program | `%APPDATA%\RIFE Kit`, `%LOCALAPPDATA%\RIFE Kit`, compiled kernels in `%LOCALAPPDATA%\rife.cpp` |
 | registry | nothing | the entry for uninstalling; if wanted (off at first) "Open with" for videos, and `rife` on the PATH |
 | rights | none | none: for the present user, in any folder |
 | remove | delete the folder | uninstall; it asks about the settings and keeps them if in doubt |

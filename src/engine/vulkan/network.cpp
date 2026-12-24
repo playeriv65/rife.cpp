@@ -328,6 +328,15 @@ Program Network::output(int i, int j, float t, float run, int last, int chroma_l
   return at_time(pair_part(i, j, key, [&](Program& q) { output(q, last, i, j, shown); }), t);
 }
 
+// The parts are kept and used later. Without what a derived class does when a frame really comes
+Program Network::every_kernel(int last) {
+  Program all = Network::encode(0, false);
+  const auto add = [&](const Program& p) { all.insert(all.end(), p.begin(), p.end()); };
+  for (const auto& [t, run] : {std::pair(0.25f, kMiddle), std::pair(0.25f, 0.25f), std::pair(kMiddle, kMiddle)})
+    add(Network::flow_at(0, 1, run, last)), add(output(0, 1, t, run, last, 0));
+  return all;
+}
+
 Program Network::at_time(Program p, float t) {
   for (Launch& l : p)
     if (l.time_at >= 0) std::memcpy(l.args.data() + l.time_at, &t, sizeof(t));

@@ -539,7 +539,7 @@ abstract class L10n {
   /// No description provided for @preparing.
   ///
   /// In en, this message translates to:
-  /// **'Preparing new frames, the first time takes longer…'**
+  /// **'Preparing new frames'**
   String get preparing;
 
   /// No description provided for @automatic.

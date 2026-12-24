@@ -49,7 +49,27 @@ frame (its encoder) + one output frame, ms on the GPU, the exits measured in tur
 - Run `bench` once on every new GPU and driver: 60 dB and more are right. On a Quadro RTX 6000 driver 550.120 multiplied fp16 pairs from uniform buffers wrongly, 40 dB, which looks
   right at first sight. The kernels per pixel sum up in fp32 on NVIDIA since then (`FP32` in `common.slang`).
 - What remains are fp16 sums (this matrix step has no fp32 ones) and the 8-bit weights of the sampler: computed samples (define `EXACT`) give 63-66 dB.
-- The first start compiles for 40 s, 3 s per matrix kernel; the cache of pipelines makes later ones immediate.
+
+## The first start
+
+The driver compiles 40 to 100 kernels when the GPU, the driver or the kind of video is new, on an Adreno 840 about 3 s for each one with matrix steps. The cache of pipelines makes later starts immediate.
+
+- **Order** (`src/engine/vulkan/compiler.h`). A launch gets its layouts at once and waits for its pipeline only when it is recorded. The kernels of the level that is asked for are compiled side by side, those of the others
+  behind them on one thread of low priority; whatever a frame waits for moves to the front. Playback goes on with its own frames until its level is ready (`rife_pick_level` says -1).
+- **Threads**: half of the processors, at most 4. On a Quadro RTX 6000 the 41 kernels of two levels take 3.8, 2.5, 1.7 and 1.7 s with 1, 2, 4 and 8 threads, without matrix steps 4.9, 2.3, 1.4 and 1.3 s.
+- **One cache for all threads.** `vkCreateComputePipelines` synchronises the use of a cache by itself unless it was made with `VK_PIPELINE_CACHE_CREATE_EXTERNALLY_SYNCHRONIZED_BIT`; a lock of our own would only undo the threads.
+  It is saved when a part is done and every 5 s, and takes over what another program has saved meanwhile.
+- **Closing.** Nothing stops a driver that compiles. `rife_close` returns at once, and the exit of the process waits for the kernels in work: a driver whose libraries are unloaded under its threads crashes.
+
+First new frame of a film with an empty cache, best level, from `rife_open` on; driver 550.120 with its own cache off (`__GL_SHADER_DISK_CACHE=0`):
+
+| Quadro RTX 6000 | all levels one after the other | now | all levels ready |
+|---|---|---|---|
+| 1920x1080, 5 levels | 4.6 s | 0.9 s | 2.7 s |
+| 3840x2160, 3 levels | 2.9 s | 0.8 s | 1.7 s |
+
+While the first level is compiled the process uses 3.2 processors instead of 0.9, afterwards 1.1; its memory grows by 155 MB instead of 147 at 1080p. Mesa's driver for the processor (640x360, 4 threads), which compiles a
+kernel only when it first runs: 30 instead of 100 s, without matrix steps 35 instead of 119 s. After the speed test of RIFE Kit a first film needs 0.25 to 0.55 s, whatever its shape; one with 10 bits has a few kernels of its own.
 
 ## Why Vulkan, and what the hardware does
 

@@ -33,6 +33,10 @@ def core():
     lib.choice_delete.argtypes = [c.c_void_p]
     lib.choice_pick.argtypes = [c.c_void_p, c.c_double, c.c_int, c.c_double]
     lib.choice_add.argtypes = [c.c_void_p, c.c_int, c.c_uint64, c.c_double, c.c_double]
+    lib.choice_unready.restype = c.c_void_p
+    lib.choice_ready.argtypes = [c.c_void_p, c.c_int, c.c_double]
+    lib.choice_milliseconds.argtypes = [c.c_void_p, c.c_int]
+    lib.choice_milliseconds.restype = c.c_double
     return lib
 
 
@@ -105,3 +109,46 @@ def test_a_pause_between_the_frames_of_a_pair(core):
 def test_limits(play):
     assert share(play(Gpu([1, 2, 3, 4, 5]), 60, best=2), 2) == 1
     assert share(play(Gpu([40, 50, 60, 70, 80]), 60), 0) == 1
+
+
+@pytest.mark.parametrize(
+    'ready, best, picked',
+    [
+        ([], 4, [-1]),
+        ([(2, 9)], 2, [-1, 2]),  # the one that is wanted comes first
+        ([(4, 30), (3, 20), (2, 14)], 4, [-1, -1, -1, 2]),  # too slow: the film waits for one that is not
+        (
+            [(4, 30), (3, 20), (2, 18), (1, 16), (0, 15)],
+            4,
+            [-1, -1, -1, -1, -1, 0],
+        ),  # all are: the fastest one leaves frames out
+        (
+            [(0, 3), (1, 5), (2, 9), (3, 13), (4, 20)],
+            4,
+            [-1, 0, 1, 2, 3, 3],
+        ),  # at once to the better one, which nobody has to try out
+        ([(3, 13), (4, 14)], 3, [-1, 3, 3]),
+    ],
+)
+def test_only_levels_that_are_ready_are_picked(core, ready, best, picked):
+    choice = core.choice_unready(5)
+    seen = [core.choice_pick(choice, BUDGET, best, 0)]
+    for level, alone in ready:
+        assert core.choice_milliseconds(choice, level) == 0
+        core.choice_ready(choice, level, alone)
+        assert core.choice_milliseconds(choice, level) == alone
+        seen.append(core.choice_pick(choice, BUDGET, best, 0))
+    core.choice_delete(choice)
+    assert seen == picked
+
+
+def test_a_level_that_becomes_too_slow_before_a_faster_one_is_ready(core):
+    choice = core.choice_unready(3)
+    core.choice_ready(choice, 2, 10)
+    assert core.choice_pick(choice, BUDGET, 2, 0) == 2
+    for pair in range(30):
+        core.choice_add(choice, 2, pair, 25, 1 + pair / 24)
+    assert core.choice_pick(choice, BUDGET, 2, 2.3) == -1
+    core.choice_ready(choice, 1, 5)  # 12.5 at the clock of now
+    assert core.choice_pick(choice, BUDGET, 2, 2.4) == 1
+    core.choice_delete(choice)

@@ -55,6 +55,10 @@ class Folders {
     return Directory(pictures).existsSync() ? pictures : home;
   }
 
+  /// Where the program `rife` keeps what the driver has compiled. The player uses the same, so that the speed test spares the first video the wait.
+  String get kernels =>
+      p.join(environment[Platform.isWindows ? 'LOCALAPPDATA' : 'XDG_CACHE_HOME'] ?? p.dirname(cache), 'rife.cpp');
+
   /// A short film that shows what new frames do.
   String get demo => p.join(program, 'demo', 'tears-of-steel.mp4');
 

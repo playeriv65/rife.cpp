@@ -22,7 +22,7 @@ For another system: put `include/rife.h` into `video/filter` of mpv 0.42.0, appl
 
 | option | |
 |---|---|
-| `library`, `model`, `cache` | files, and the folder for compiled kernels |
+| `library`, `model`, `cache` | files, and the folder for compiled kernels, by default that of the program `rife` |
 | `fps` | frames in a second; 0, the default: the refresh rate of the display divided by a whole number, nearest to 60 and not under 48 |
 | `display` | the refresh rate, if mpv does not know it |
 | `quality` | at most `best`, `high`, `balanced`, `fast` or `fastest`; lower by itself where the GPU is too slow |
@@ -31,7 +31,7 @@ For another system: put `include/rife.h` into `video/filter` of mpv 0.42.0, appl
 | `compare` | `film`: the right half of new frames shows the last frame of the film instead, as a player without new frames does; `dis`, `memc`: what these methods make of the same two frames, if the library was built with `RIFE_OPPONENTS`; `no`. Not on Android |
 | `gpu`, `network-lines` | as in `include/rife.h` |
 
-While it plays: `vf-command <label> <command> <value>` with `quality`, `enabled` (`yes`, `no`), `gap` (`rife_set_gap`), `compare`, `speed` (of the playback) and `display`. The property `vf-metadata/<label>` says how it does: `state` (`opening`, `working`, `enough`, `off`, `failed`), `error`, `quality`, `source-fps`, `fps` (how many there should be; those that show nothing new are not put out), `frame-mean-ms`, `frame-p95-ms`, `made`, `left-out` and more.
+While it plays: `vf-command <label> <command> <value>` with `quality`, `enabled` (`yes`, `no`), `gap` (`rife_set_gap`), `compare`, `speed` (of the playback) and `display`. The property `vf-metadata/<label>` says how it does: `state` (`opening`: the driver still compiles the network and the video goes on as it is; `working`, `enough`, `off`, `failed`), `error`, `quality`, `source-fps`, `fps` (how many there should be; those that show nothing new are not put out), `frame-mean-ms`, `frame-p95-ms`, `made`, `left-out` and more.
 
 After a change of the filter: change it in a clone of mpv with these patches as commits, then `git format-patch --no-signature --zero-commit -o <here>/patches v0.42.0`.
 

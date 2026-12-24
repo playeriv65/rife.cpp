@@ -413,6 +413,23 @@ def test_the_film_goes_on_when_the_gpu_fails(rife, log, tmp_path, monkeypatch, s
         list(rife(video(range(20)), **size).frames())
 
 
+@pytest.mark.parametrize('scaled', [False, True])
+def test_the_film_goes_on_while_the_network_is_compiled(rife, log, tmp_path, monkeypatch, scaled):
+    """While a film plays: its own frames, without a word of the status, and then new ones. Who converts a video waits"""
+    monkeypatch.setenv('RIFE_STUB_PREPARE', '1')
+    status, size = tmp_path / 'status', {'max_width': 160} if scaled else {}
+    clip = rife(video(range(20), size=(244, 320)), realtime=0.7, status=str(status), **size)
+    for n in range(8):
+        got, want = np.asarray(clip.get_frame(n)[0]).astype(float), picture(n // 2, 244, 320).astype(np.uint8)
+        assert abs(got - want.reshape(122, 2, 160, 2).mean((1, 3)) if scaled else got - want).mean() < 3
+    assert not computed(log) and not status.exists() and 'pass' not in log()
+    time.sleep(1)
+    list(clip.frames())
+    assert len(computed(log)) > 10 and json.loads(status.read_text())['quality'] == 'best'
+    list(rife(video(range(3), size=(248, 320)), **size).frames())
+    assert len(computed(log)) > 12
+
+
 def test_cuts_and_repeated_frames_are_not_computed(rife, log):
     """Only steps between different pictures of one scene go to the network."""
     out = rife(video([0, 0, 1, 1, 2, 2, 100, 101]))

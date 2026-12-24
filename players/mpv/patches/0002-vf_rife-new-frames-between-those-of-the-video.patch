@@ -15,15 +15,15 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  meson.build                       |    9 +
  meson.options                     |    1 +
  video/filter/rife_frames.h        |   90 ++
- video/filter/rife_frames_memory.c |  148 ++++
- video/filter/vf_rife.c            | 1348 +++++++++++++++++++++++++++++
- 7 files changed, 1600 insertions(+)
+ video/filter/rife_frames_memory.c |  148 +++
+ video/filter/vf_rife.c            | 1488 +++++++++++++++++++++++++++++
+ 7 files changed, 1740 insertions(+)
  create mode 100644 video/filter/rife_frames.h
  create mode 100644 video/filter/rife_frames_memory.c
  create mode 100644 video/filter/vf_rife.c
 
 diff --git a/filters/user_filters.c b/filters/user_filters.c
-index ea7b69c990..514e10dfaf 100644
+index ea7b69c..514e10d 100644
 --- a/filters/user_filters.c
 +++ b/filters/user_filters.c
 @@ -92,6 +92,9 @@ const struct mp_user_filter_entry *vf_list[] = {
@@ -37,7 +37,7 @@ index ea7b69c990..514e10dfaf 100644
      &vf_vdpaupp,
  #endif
 diff --git a/filters/user_filters.h b/filters/user_filters.h
-index f2c31ef66b..86ce7df480 100644
+index f2c31ef..86ce7df 100644
 --- a/filters/user_filters.h
 +++ b/filters/user_filters.h
 @@ -32,6 +32,7 @@ extern const struct mp_user_filter_entry vf_lavfi;
@@ -49,7 +49,7 @@ index f2c31ef66b..86ce7df480 100644
  extern const struct mp_user_filter_entry vf_vdpaupp;
  extern const struct mp_user_filter_entry vf_vavpp;
 diff --git a/meson.build b/meson.build
-index b15f310306..f934d84fe1 100644
+index b15f310..f934d84 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -1429,6 +1429,15 @@ if features['android-media-ndk']
@@ -69,7 +69,7 @@ index b15f310306..f934d84fe1 100644
      win32,
      error_message: 'the os is not win32!',
 diff --git a/meson.options b/meson.options
-index 32110828fe..5ea868aedb 100644
+index 3211082..5ea868a 100644
 --- a/meson.options
 +++ b/meson.options
 @@ -34,6 +34,7 @@ option('sdl2-gamepad', type: 'feature', value: 'disabled', description: 'SDL2 ga
@@ -82,7 +82,7 @@ index 32110828fe..5ea868aedb 100644
  option('win32-threads', type: 'feature', value: 'auto', description: 'win32 native threading')
 diff --git a/video/filter/rife_frames.h b/video/filter/rife_frames.h
 new file mode 100644
-index 0000000000..8342858ac3
+index 0000000..8342858
 --- /dev/null
 +++ b/video/filter/rife_frames.h
 @@ -0,0 +1,90 @@
@@ -178,7 +178,7 @@ index 0000000000..8342858ac3
 +extern const struct rife_frames_fns rife_frames_memory;
 diff --git a/video/filter/rife_frames_memory.c b/video/filter/rife_frames_memory.c
 new file mode 100644
-index 0000000000..b179ba675e
+index 0000000..b179ba6
 --- /dev/null
 +++ b/video/filter/rife_frames_memory.c
 @@ -0,0 +1,148 @@
@@ -332,10 +332,10 @@ index 0000000000..b179ba675e
 +};
 diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
 new file mode 100644
-index 0000000000..327a747381
+index 0000000..4b23a16
 --- /dev/null
 +++ b/video/filter/vf_rife.c
-@@ -0,0 +1,1348 @@
+@@ -0,0 +1,1488 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -364,9 +364,14 @@ index 0000000000..327a747381
 +// The filter keeps its network through seeks. After one the frames of the video
 +// go out as they come, until there are some more than the player needs at once;
 +// then new ones follow, and none of them comes late.
++//
++// The first time the driver compiles the network, for seconds, on phones longer.
++// The frames of the video go on as they are until that is done.
 +
 +#include <float.h>
 +#include <math.h>
++#include <stdlib.h>
++#include <sys/stat.h>
 +
 +#include "common/common.h"
 +#include "common/tags.h"
@@ -395,6 +400,7 @@ index 0000000000..327a747381
 +enum { AHEAD = 3, LONGEST_START = 12 }; // frames, see `starting`
 +enum { FILM = -1 }; // see `sides`
 +enum { STEPS = 4000 }; // of 1/20 ms, for the times of all source frames
++enum { KEEP = 60 }; // seconds, see `kept`
 +
 +struct opts {
 +    char *library;
@@ -461,10 +467,12 @@ index 0000000000..327a747381
 +    struct mp_pin *in_pin;
 +    int max_in, max_out;
 +    const char *model, *cache; // full paths
++    char *key;                 // of the network but for the video, see `kept`
 +
 +    // worker only
 +    rife *r;
 +    rife_video video;    // that `r` and the output buffers were made for
++    bool waits;          // no level of `r` that keeps up is ready yet
 +    struct source last;
 +    double fps;          // output frames per second of the video; 0: no new ones
 +    double origin;       // time of the output frame 0
@@ -660,11 +668,102 @@ index 0000000000..327a747381
 +    return false;
 +}
 +
++static bool same_video(const rife_video *a, const rife_video *b)
++{
++    return a->width == b->width && a->height == b->height && a->bits == b->bits &&
++           a->subsample_x == b->subsample_x && a->subsample_y == b->subsample_y &&
++           a->given_width == b->given_width && a->given_height == b->given_height;
++}
++
++// The network of the last filter, for a while, as the next film often has the
++// same size. The library stays loaded, so that `destroy` stays valid
++static struct {
++    mp_static_mutex lock;
++    rife *r;
++    void (*destroy)(rife *r);
++    rife_video video;
++    char *key;
++    int64_t until;
++    bool watched;
++} kept = {.lock = MP_STATIC_MUTEX_INITIALIZER};
++
++// With the lock. It frees memory of the GPU, which may be needed now
++static void drop_kept(void)
++{
++    if (kept.r)
++        kept.destroy(kept.r);
++    TA_FREEP(&kept.key);
++    kept.r = NULL;
++}
++
++static MP_THREAD_VOID watch_kept(void *arg)
++{
++    mp_thread_set_name("vf/rife/kept");
++    mp_mutex_lock(&kept.lock);
++    while (kept.r && mp_time_ns() < kept.until) {
++        int64_t rest = kept.until - mp_time_ns();
++        mp_mutex_unlock(&kept.lock);
++        mp_sleep_ns(rest);
++        mp_mutex_lock(&kept.lock);
++    }
++    drop_kept();
++    kept.watched = false;
++    mp_mutex_unlock(&kept.lock);
++    MP_THREAD_RETURN();
++}
++
++#ifndef _WIN32 // there a process ends its threads before any library cleans up
++static void drop_at_exit(void)
++{
++    mp_mutex_lock(&kept.lock);
++    drop_kept();
++    mp_mutex_unlock(&kept.lock);
++}
++#endif
++
++static void keep(struct priv *p, rife *r, const rife_video *v)
++{
++    mp_mutex_lock(&kept.lock);
++    drop_kept();
++    kept.r = r;
++    kept.destroy = p->lib.destroy;
++    kept.video = *v;
++    kept.key = talloc_strdup(NULL, p->key);
++    kept.until = mp_time_ns() + MP_TIME_S_TO_NS(KEEP);
++#ifndef _WIN32
++    // Before the driver of the GPU cleans up. Every time, as exit handlers run in
++    // reverse order and it registers some when it first compiles
++    atexit(drop_at_exit);
++#endif
++    mp_thread watcher;
++    if (!kept.watched && !mp_thread_create(&watcher, watch_kept, NULL)) {
++        mp_thread_detach(watcher);
++        kept.watched = true;
++    }
++    if (!kept.watched)
++        drop_kept();
++    mp_mutex_unlock(&kept.lock);
++}
++
++// NULL if the last one was for something else
++static rife *take_kept(struct priv *p, const rife_video *v)
++{
++    mp_mutex_lock(&kept.lock);
++    rife *r = NULL;
++    if (kept.r && same_video(&kept.video, v) && !strcmp(kept.key, p->key)) {
++        r = kept.r;
++        kept.r = NULL;
++    }
++    drop_kept();
++    mp_mutex_unlock(&kept.lock);
++    return r;
++}
++
 +static void close_network(struct priv *p)
 +{
 +    struct opening *o = end_opening(p);
 +    if (o && o->r)
-+        p->lib.destroy(o->r);
++        keep(p, o->r, &o->video);
 +    talloc_free(o);
 +    mp_image_unrefp(&p->last.img);
 +    mp_image_unrefp(&p->plain.img);
@@ -674,7 +773,7 @@ index 0000000000..327a747381
 +        mp_cond_wait(&p->wakeup, &p->lock);
 +    mp_mutex_unlock(&p->lock);
 +    if (p->r)
-+        p->lib.destroy(p->r);
++        keep(p, p->r, &p->video);
 +    p->r = NULL;
 +    p->video = (rife_video){0};
 +}
@@ -701,15 +800,23 @@ index 0000000000..327a747381
 +    return v;
 +}
 +
-+static bool same_video(const rife_video *a, const rife_video *b)
++static bool use_network(struct priv *p, struct mp_image *img)
 +{
-+    return a->width == b->width && a->height == b->height && a->bits == b->bits &&
-+           a->subsample_x == b->subsample_x && a->subsample_y == b->subsample_y &&
-+           a->given_width == b->given_width && a->given_height == b->given_height;
++    if (!p->frames.fns->configure(&p->frames, img, &p->video))
++        return false;
++    p->gap = -1; // that of another filter
++    p->waits = true;
++    MP_VERBOSE(p, "%dx%d, output %dx%d with %d bits\n", img->w, img->h,
++               p->video.width, p->video.height, p->video.bits);
++    mp_mutex_lock(&p->lock);
++    p->num_levels = p->lib.levels(p->r);
++    p->credit = 0;
++    mp_mutex_unlock(&p->lock);
++    return true;
 +}
 +
-+// Makes a network for pictures like img ready. While that takes time the
-+// result is true and p->r is NULL
++// Opens a network for pictures like img. While that takes time the result is
++// true and p->r is NULL
 +static bool ready_network(struct priv *p, struct mp_image *img)
 +{
 +    rife_video v = video_of(p, img);
@@ -717,6 +824,11 @@ index 0000000000..327a747381
 +        return true;
 +    if (!p->opening || !same_video(&p->opening->video, &v)) {
 +        close_network(p);
++        p->r = take_kept(p, &v);
++        if (p->r) {
++            p->video = v;
++            return use_network(p, img);
++        }
 +        struct opening *o = talloc_zero(NULL, struct opening);
 +        o->p = p;
 +        o->video = v;
@@ -726,32 +838,20 @@ index 0000000000..327a747381
 +        }
 +        mp_mutex_lock(&p->lock);
 +        p->opening = o;
-+        p->state = OPENING;
 +        mp_mutex_unlock(&p->lock);
 +    }
-+    if (!p->frames.fns->of_decoder) {
-+        mp_mutex_lock(&p->lock);
-+        bool opened = p->opened;
-+        mp_mutex_unlock(&p->lock);
-+        if (!opened)
-+            return true;
-+    }
++    mp_mutex_lock(&p->lock);
++    bool opened = p->opened;
++    mp_mutex_unlock(&p->lock);
++    if (!opened)
++        return true;
 +    struct opening *o = end_opening(p);
 +    p->r = o->r;
 +    p->video = o->video;
 +    if (!o->r)
 +        fail(p, o->error);
 +    talloc_free(o);
-+    if (!p->r || !p->frames.fns->configure(&p->frames, img, &p->video))
-+        return false;
-+    p->gap = 0;
-+    MP_VERBOSE(p, "%dx%d, output %dx%d with %d bits\n", img->w, img->h,
-+               p->video.width, p->video.height, p->video.bits);
-+    mp_mutex_lock(&p->lock);
-+    p->num_levels = p->lib.levels(p->r);
-+    p->credit = 0;
-+    mp_mutex_unlock(&p->lock);
-+    return true;
++    return p->r && use_network(p, img);
 +}
 +
 +static bool stale(struct priv *p, int generation)
@@ -1075,6 +1175,20 @@ index 0000000000..327a747381
 +    return 1;
 +}
 +
++// The level for a new frame between two that are `length` apart; negative while
++// none is ready that keeps up
++static int pick_level(struct priv *p, double length)
++{
++    mp_mutex_lock(&p->lock);
++    double speed = p->speed, gap = p->wanted_gap;
++    int quality = p->quality;
++    mp_mutex_unlock(&p->lock);
++    double step = 1 / p->fps;
++    double ms = 1e3 * p->opts->share * step / speed / share_of_new(length, step);
++    int best = MPMAX(p->num_levels - 1 - quality, 0);
++    return p->lib.pick_level(p->r, ms / (1 + gap), best);
++}
++
 +// The output frames from the last source frame on up to b
 +static bool advance(struct priv *p, int generation, struct source *b)
 +{
@@ -1082,7 +1196,6 @@ index 0000000000..327a747381
 +    mp_mutex_lock(&p->lock);
 +    double speed = p->speed;
 +    float gap = p->wanted_gap;
-+    int quality = p->quality;
 +    int compare = p->compare;
 +    mp_mutex_unlock(&p->lock);
 +    if (gap != p->gap)
@@ -1090,7 +1203,6 @@ index 0000000000..327a747381
 +
 +    double step = 1 / p->fps, length = b->pts - a->pts;
 +    double step_ms = 1e3 * p->opts->share * step / speed;
-+    double frame_ms = step_ms / share_of_new(length, step);
 +    bool motion = length < GAP, compared = false;
 +    int made = 0;
 +    p->spent = 0;
@@ -1111,14 +1223,14 @@ index 0000000000..327a747381
 +        if (motion && !compared && !moves(p, &fa, &fb, &motion))
 +            return false;
 +        compared = true;
-+        int best = MPMAX(p->num_levels - 1 - quality, 0);
-+        int level = MPMAX(p->lib.pick_level(p->r, frame_ms / (1 + gap), best), 0);
++        int level = pick_level(p, length);
++        p->waits = level < 0;
 +        // Where also the fastest level is too slow some frames are left out
-+        bool affordable = level || credit > 0;
++        bool affordable = level > 0 || (level == 0 && credit > 0);
 +        if (!motion || !affordable) {
 +            if (!put_source(p, generation, a, pts))
 +                return false;
-+            if (motion) {
++            if (motion && level == 0) {
 +                mp_mutex_lock(&p->lock);
 +                p->left_out++;
 +                mp_mutex_unlock(&p->lock);
@@ -1192,10 +1304,31 @@ index 0000000000..327a747381
 +// The frame goes on as it came
 +static bool put_unchanged(struct priv *p, int generation, struct mp_image *img)
 +{
++    // The last frame waited for this one to have others in between
++    if (p->last.img)
++        put_source(p, generation, &p->last, p->last.pts);
 +    mp_image_unrefp(&p->last.img);
 +    p->shown = NULL;
++    mp_mutex_lock(&p->lock);
++    // A decoder has few buffers
++    while (p->frames.fns->of_decoder && p->num_out > 1 && !p->terminate &&
++           p->generation == generation)
++        mp_cond_wait(&p->wakeup, &p->lock);
++    p->passed++;
++    mp_mutex_unlock(&p->lock);
 +    put(p, generation, MAKE_FRAME(MP_FRAME_VIDEO, img), NULL);
 +    return true;
++}
++
++// Whether there can be no new frames yet
++static bool still_opening(struct priv *p, double source)
++{
++    mp_mutex_lock(&p->lock);
++    bool opening = p->opening && !p->opened;
++    mp_mutex_unlock(&p->lock);
++    if (p->r && p->waits)
++        p->waits = pick_level(p, source > 0 ? 1 / source : 1) < 0;
++    return p->r ? p->waits : opening;
 +}
 +
 +static bool take(struct priv *p, int generation, struct mp_frame frame)
@@ -1210,10 +1343,7 @@ index 0000000000..327a747381
 +        put(p, generation, frame, NULL);
 +        return ok;
 +    }
-+    struct mp_image *img = p->frames.fns->import(&p->frames, frame.data);
-+    if (!img) // it was taken back by a seek
-+        return true;
-+
++    struct mp_image *img = frame.data;
 +    mp_mutex_lock(&p->lock);
 +    bool off = p->off, new_rate = p->new_rate;
 +    double known = p->source_fps;
@@ -1225,25 +1355,26 @@ index 0000000000..327a747381
 +        mp_mutex_unlock(&p->lock);
 +        choose_rate(p, source);
 +    }
-+    bool leaves = off || !p->fps;
-+    if (leaves && !p->frames.fns->of_decoder) {
-+        set_state(p, off ? OFF : ENOUGH);
++    if (off || !p->fps || still_opening(p, source)) {
++        set_state(p, off ? OFF : !p->fps ? ENOUGH : OPENING);
 +        return put_unchanged(p, generation, img);
 +    }
++    img = p->frames.fns->import(&p->frames, img);
++    if (!img) // it was taken back by a seek
++        return true;
 +    if (!ready_network(p, img)) {
 +        fail(p, "the network could not be opened");
 +        return put_unchanged(p, generation, img);
 +    }
-+    if (!p->r)
++    if (!p->r || still_opening(p, source)) {
++        set_state(p, OPENING);
 +        return put_unchanged(p, generation, img);
-+    set_state(p, off ? OFF : p->fps ? WORKING : ENOUGH);
++    }
++    set_state(p, WORKING);
 +
 +    struct source b = {img, evened(p, img), ++p->ids};
 +    bool ok = true;
-+    if (leaves) {
-+        p->shown = NULL;
-+        ok = put_source(p, generation, &b, b.pts);
-+    } else if (!starts(p, &b)) {
++    if (!starts(p, &b)) {
 +        ok = advance(p, generation, &b);
 +    } else {
 +        p->origin = b.pts;
@@ -1255,10 +1386,6 @@ index 0000000000..327a747381
 +        p->shown = NULL;
 +    mp_image_unrefp(&p->last.img);
 +    p->last = b;
-+    if (leaves) {
-+        p->origin = b.pts;
-+        p->next = 1;
-+    }
 +    return ok;
 +}
 +
@@ -1582,6 +1709,17 @@ index 0000000000..327a747381
 +    return option && option[0] ? mp_get_user_path(p, p->f->global, option) : NULL;
 +}
 +
++// What the network depends on beside the video
++static char *key_of(struct priv *p)
++{
++    struct stat s = {0};
++    stat(p->model, &s); // a new version may have come in its place
++    return talloc_asprintf(p, "%s\n%s\n%s\n%lld %lld %d %d %d",
++                           p->opts->library, p->model, p->cache ? p->cache : "",
++                           (long long)s.st_mtime, (long long)s.st_size,
++                           p->opts->gpu, p->opts->network_lines, p->opts->gpu_mhz);
++}
++
 +static struct mp_filter *vf_rife_create(struct mp_filter *parent, void *options)
 +{
 +    struct mp_filter *f = mp_filter_create(parent, &vf_rife_filter);
@@ -1601,6 +1739,7 @@ index 0000000000..327a747381
 +    p->quality = p->opts->quality;
 +    p->display = p->opts->display;
 +    p->speed = 1;
++    p->ids = mp_time_ns(); // a kept network must not know them already
 +    p->new_rate = true;
 +    mp_mutex_init(&p->lock);
 +    mp_cond_init(&p->wakeup);
@@ -1628,6 +1767,7 @@ index 0000000000..327a747381
 +    }
 +    if (!load_library(p))
 +        goto fail;
++    p->key = key_of(p);
 +    if (can_compare(p, p->opts->compare))
 +        p->compare = p->opts->compare;
 +    else

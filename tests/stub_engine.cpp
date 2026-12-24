@@ -1,6 +1,7 @@
 // Stands in for the network where the tests are about everything around it: the output is the nearer of the two frames. RIFE_STUB_LOG names a file that gets a
 // line per engine and per computed frame; RIFE_STUB_FAIL is the number of calls after which every one fails; RIFE_STUB_MS is the time a computation takes, one
-// after the other as on a GPU, at the best level and proportionally less at the others.
+// after the other as on a GPU, at the best level and proportionally less at the others. RIFE_STUB_PREPARE is how many seconds it takes to make a level ready:
+// first the one that is asked for, then those below it, then those above. Without it all are ready at once.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -26,6 +27,21 @@ struct Engine::State {
   double ms;
   std::mutex gpu, choice_mutex;
   std::unique_ptr<LevelChoice> choice;
+
+  // Seconds per level, and when the first one was asked for
+  double prepare = 0;
+  std::vector<int> unready;  // in their order, when there is one
+  std::chrono::steady_clock::time_point begun;
+  void ask(int level) {  // with choice_mutex
+    const auto now = std::chrono::steady_clock::now();
+    if (prepare && !choice) {
+      choice = std::make_unique<LevelChoice>(levels), begun = now, unready = {level};
+      for (int l = level - 1; l >= 0; --l) unready.push_back(l);
+      for (int l = level + 1; l < levels; ++l) unready.push_back(l);
+    }
+    for (; !unready.empty() && now - begun > std::chrono::duration<double>(prepare); begun = now)
+      choice->ready(unready.front(), takes(unready.front())), unready.erase(unready.begin());
+  }
 
   double takes(int level) const { return ms * (level + 1) / levels; }
   std::atomic<int> left{INT_MAX};  // calls until the GPU is gone
@@ -80,7 +96,8 @@ Engine::Engine(const Model& model, const rife_options& options, const rife_video
   if (const std::string fail = environment("RIFE_STUB_FAIL"); !fail.empty()) state_->left = std::atoi(fail.c_str());
   std::vector<double> alone;
   for (int l = 0; l < state_->levels; ++l) alone.push_back(state_->takes(l));
-  state_->choice = std::make_unique<LevelChoice>(alone);
+  state_->prepare = std::atof(environment("RIFE_STUB_PREPARE").c_str());
+  if (!state_->prepare) state_->choice = std::make_unique<LevelChoice>(alone);
   log("open %dx%d %d bit, network %d rows, off %d, filter %s, %s\n", video.width, video.height, video.bits, options.network_height, options.off,
       options.output_filter ? options.output_filter : "of the model", model.int8 ? "int8" : "fp16");
 }
@@ -101,14 +118,23 @@ double Engine::interpolate(const rife_frame& a, const rife_frame& b, float t, in
 #endif
   log("frame %u %u t %.4f level %d full %d chroma %d\n", static_cast<unsigned>(a.id), static_cast<unsigned>(b.id), t, level, a.full_range, a.chroma_location);
   const std::lock_guard<std::mutex> lock(state_->choice_mutex);
-  state_->choice->add(level, a.id, b.id, state_->takes(level), std::chrono::steady_clock::now());
+  if (state_->choice) state_->choice->add(level, a.id, b.id, state_->takes(level), std::chrono::steady_clock::now());
   return state_->takes(level);
 }
 
 void Engine::set_gap(float gap) { log("gap %.2f\n", gap); }
 
-int Engine::pick(double most, int best) const {
+bool Engine::ready(int level) {
   const std::lock_guard<std::mutex> lock(state_->choice_mutex);
+  state_->ask(level);
+  return state_->choice->is_ready(level);
+}
+
+bool Engine::stop() { return false; }
+
+int Engine::pick(double most, int best) {
+  const std::lock_guard<std::mutex> lock(state_->choice_mutex);
+  state_->ask(best);
   return state_->choice->pick(most, best, std::chrono::steady_clock::now());
 }
 
@@ -123,7 +149,7 @@ rife_change Engine::compare(const rife_frame& a, const rife_frame& b) { return r
 
 double Engine::milliseconds(int level) const {
   const std::lock_guard<std::mutex> lock(state_->choice_mutex);
-  return state_->choice->milliseconds(level);
+  return state_->choice ? state_->choice->milliseconds(level) : 0;
 }
 
 std::vector<Engine::Gpu> Engine::gpus() {

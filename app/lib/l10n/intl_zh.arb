@@ -74,7 +74,7 @@
   "noPicture": "只有声音，没有画面",
   "enough": "影片本来就有 {fps} 帧/秒，不用补帧",
   "notReady": "补帧准备太久，先按原样播放",
-  "preparing": "正在准备补帧，第一次要久一些…",
+  "preparing": "补帧准备中",
   "automatic": "自动",
   "recommended": "推荐",
   "loweredTo": "为了跟上，现在用{quality}",

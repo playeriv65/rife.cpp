@@ -16,9 +16,12 @@ class Engine {
   double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside = nullptr);
   double pass(const rife_frame& a, const rife_output& out);       // rife_pass; also the time
   rife_change compare(const rife_frame& a, const rife_frame& b);  // rife_compare on the GPU
+  bool ready(int level);                                          // rife_level_ready
   // Both only with options.realtime, see LevelChoice
   double milliseconds(int level) const;
-  int pick(double most, int best) const;
+  int pick(double most, int best);
+  // Nothing more is prepared. Whether the destructor has to wait for what the driver or the GPU has begun
+  bool stop();
   void set_gap(float gap);  // rife_set_gap
 
   struct Feature {

@@ -115,6 +115,8 @@ class Network {
   static constexpr float kFast = 64;
   virtual Program flow_at(int i, int j, float run, int last);
   Program output(int i, int j, float t, float run, int last, int chroma_location);
+  // Launches with all kernels that a new frame and an output after block `last` may need, only to have them compiled before
+  Program every_kernel(int last);
   // Call it when the GPU has the launches of the calls above: does what another unit computes of them, and returns when that is done
   virtual void meanwhile() {}
   virtual bool only_gpu() const { return true; }  // else its launches wait for that unit, and belong into one submission

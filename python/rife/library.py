@@ -101,6 +101,7 @@ class Library:
         lib.rife_pass.argtypes = [c.c_void_p, c.POINTER(Frame), c.POINTER(Output)]
         lib.rife_level_milliseconds.restype = c.c_double
         lib.rife_levels.argtypes = lib.rife_close.argtypes = [c.c_void_p]
+        lib.rife_level_ready.argtypes = [c.c_void_p, c.c_int]
         lib.rife_pick_level.argtypes = [c.c_void_p, c.c_double, c.c_int]
         lib.rife_level_milliseconds.argtypes = [c.c_void_p, c.c_int]
         lib.rife_set_gap.argtypes = [c.c_void_p, c.c_float]
@@ -169,8 +170,19 @@ class Network:
     def levels(self):
         return self.lib.rife_levels(self.handle)
 
+    def ready(self, level):
+        """Whether its kernels are compiled; if not, they are next"""
+        ready = self.lib.rife_level_ready(self.handle, level)
+        if ready < 0:
+            raise self.library.error()
+        return bool(ready)
+
     def pick_level(self, milliseconds, best):
         return self.lib.rife_pick_level(self.handle, milliseconds, best)
+
+    def level_milliseconds(self, level):
+        """What a new frame of the level takes; 0 before it is ready"""
+        return self.lib.rife_level_milliseconds(self.handle, level)
 
     def set_gap(self, gap):
         if self.lib.rife_set_gap(self.handle, gap):

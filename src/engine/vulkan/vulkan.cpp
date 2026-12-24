@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <random>
 
 #include "../../core/failure.h"
 #ifdef _WIN32
@@ -389,6 +390,7 @@ Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments) {
     granularity_ = static_cast<size_t>(prop.properties.limits.bufferImageGranularity);
     create_device();
     open_cache(cache_folder(cache), p11.deviceUUID);
+    compiler_ = std::make_shared<Compiler>(Compiler::threads_here(), [this] { save_cache(); });
   } catch (...) {
     destroy();
     throw;
@@ -492,6 +494,7 @@ PFN_vkVoidFunction Vulkan::function(const char* name) const {
 }
 
 void Vulkan::destroy() {
+  compiler_.reset();
   if (dev) {
     if (DeviceWaitIdle) DeviceWaitIdle(dev);
     // every function below was found, or nothing of its kind was made
@@ -512,33 +515,64 @@ void Vulkan::destroy() {
   }
 }
 
+VkPipelineCache Vulkan::make_cache(const std::vector<char>& data) const {
+  const VkPipelineCacheCreateInfo ci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, nullptr, 0, data.size(), data.data()};
+  VkPipelineCache c = VK_NULL_HANDLE;
+  check(CreatePipelineCache(dev, &ci, nullptr, &c), "pipeline cache");  // the driver ignores what another version wrote
+  return c;
+}
+
+namespace {
+
+std::vector<char> content(const fs::path& file) {
+  std::ifstream f(file, std::ios::binary);
+  return {std::istreambuf_iterator<char>(f), {}};
+}
+fs::file_time_type written(const fs::path& file) {
+  std::error_code none;
+  const auto t = fs::last_write_time(file, none);
+  return none ? fs::file_time_type() : t;
+}
+
+}  // namespace
+
 void Vulkan::open_cache(const std::string& folder, const uint8_t* device) {
   std::vector<char> old;
   if (!folder.empty()) {
     cache_file_ = folder + "/pipelines-" + uuid(device) + ".bin";
-    std::ifstream f(fs::u8path(cache_file_), std::ios::binary);
-    old.assign(std::istreambuf_iterator<char>(f), {});
+    cache_seen_ = written(fs::u8path(cache_file_)), old = content(fs::u8path(cache_file_));
   }
-  const VkPipelineCacheCreateInfo ci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, nullptr, 0, old.size(), old.data()};
-  check(CreatePipelineCache(dev, &ci, nullptr, &cache_), "pipeline cache");  // the driver ignores what another version wrote
-  cached_ = old.size();
+  cache_ = make_cache(old);
+  GetPipelineCacheData(dev, cache_, &cached_, nullptr);  // what the driver took of it
 }
 
+// By a thread of the compiler, while the others may go on. Only a cache: what cannot be written costs the time to compile at the next start
 void Vulkan::save_cache() {
+  const std::lock_guard<std::mutex> lock(cache_mutex_);
   size_t n = 0;
-  GetPipelineCacheData(dev, cache_, &n, nullptr);
-  if (cache_file_.empty() || n <= cached_) return;
+  if (cache_file_.empty() || GetPipelineCacheData(dev, cache_, &n, nullptr) != VK_SUCCESS || n <= cached_) return;
+  const fs::path file = fs::u8path(cache_file_);
+  VkPipelineCache all = cache_;
+  if (const auto now = written(file); now != cache_seen_ && now != fs::file_time_type()) {  // another program has saved its kernels since: keep them
+    all = make_cache(content(file));
+    MergePipelineCaches(dev, all, 1, &cache_);
+    GetPipelineCacheData(dev, all, &n, nullptr);
+  }
+  n += n / 4 + (size_t{1} << 20);  // for kernels that are compiled meanwhile
   std::vector<char> data(n);
-  check(GetPipelineCacheData(dev, cache_, &n, data.data()), "pipeline cache");
-  cached_ = n;
-  // Only a cache: a folder that cannot be written costs the time to compile at the next start. Renamed when complete, as another program may read it
+  const VkResult read = GetPipelineCacheData(dev, all, &n, data.data());
+  if (all != cache_) DestroyPipelineCache(dev, all, nullptr);
+  if (read < 0) return;
+  // Renamed when complete, as another program may read it; under a name of its own, as another one may write too
   std::error_code ignored;
-  const fs::path file = fs::u8path(cache_file_), part = fs::u8path(cache_file_ + ".part");
+  const fs::path part = fs::u8path(cache_file_ + '.' + std::to_string(std::random_device()()) + ".part");
   fs::create_directories(file.parent_path(), ignored);
   std::ofstream f(part, std::ios::binary);
-  if (!f.write(data.data(), static_cast<std::streamsize>(n))) return;
+  const bool complete = static_cast<bool>(f.write(data.data(), static_cast<std::streamsize>(n)));
   f.close();
-  fs::rename(part, file, ignored);
+  if (complete) fs::rename(part, file, ignored);
+  if (!complete || ignored) return void(fs::remove(part, ignored));
+  cached_ = n, cache_seen_ = written(file);
 }
 
 // ------------------------------------------------------------------------------------------------------------ memory
@@ -865,9 +899,24 @@ void Vulkan::add_descriptor_pool() {
 
 Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::vector<Bind>& binds, const std::vector<char>& args, uint32_t gx, uint32_t gy,
                       uint32_t gz) {
-  auto it = pipes_.find(kernel.key());
-  if (it == pipes_.end()) it = pipes_.emplace(kernel.key(), build(kernel, binds, args.size())).first;
-  Launch l{kernel, role, it->second.p, it->second.layout, VK_NULL_HANDLE, args, {gx, gy, gz}};
+  const std::string key = kernel.key();
+  auto it = pipes_.find(key);
+  if (it == pipes_.end()) {
+    it = pipes_.emplace(key, Pipe{}).first;
+    Pipe& p = it->second;
+    try {
+      lay_out(p, kernel, binds, args.size());
+    } catch (...) {
+      pipes_.erase(it);
+      throw;
+    }
+    const VkPipelineCreateFlags watched = (instruments.statistics ? VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR : 0) |
+                                          (instruments.statistics && instruments.code ? VK_PIPELINE_CREATE_CAPTURE_INTERNAL_REPRESENTATIONS_BIT_KHR : 0);
+    p.compiled = compiler_->add([this, &p, kernel, watched] { compile(p, kernel, watched); }, !behind);
+  } else if (!behind) {
+    hurry(it->second);
+  }
+  Launch l{kernel, role, &it->second, VK_NULL_HANDLE, args, {gx, gy, gz}};
   VkResult done = VK_ERROR_OUT_OF_POOL_MEMORY;
   for (int attempt = 0; attempt < 2 && (done == VK_ERROR_OUT_OF_POOL_MEMORY || done == VK_ERROR_FRAGMENTED_POOL); ++attempt) {
     if (attempt || sets_.empty()) add_descriptor_pool();
@@ -906,49 +955,52 @@ std::vector<uint32_t> rounding(const Spirv& kernel) {
 
 }  // namespace
 
-Vulkan::Pipe Vulkan::build(const Kernel& kernel, const std::vector<Bind>& binds, size_t args) {
-  const auto code = kernels.find(kernel.name);
-  if (code == kernels.end()) throw Failure(RIFE_FAILED, "there is no kernel " + kernel.name);
-  Pipe p{};
+void Vulkan::lay_out(Pipe& p, const Kernel& kernel, const std::vector<Bind>& binds, size_t args) {
+  if (!kernels.count(kernel.name)) throw Failure(RIFE_FAILED, "there is no kernel " + kernel.name);
   std::vector<VkDescriptorSetLayoutBinding> b;
   for (const Bind& x : binds) b.push_back({static_cast<uint32_t>(b.size()), x.type, 1, VK_SHADER_STAGE_COMPUTE_BIT, x.is_fixed ? &x.image.sampler : nullptr});
   const VkDescriptorSetLayoutCreateInfo si = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, static_cast<uint32_t>(b.size()), b.data()};
   check(CreateDescriptorSetLayout(dev, &si, nullptr, &p.set), kernel.name);
   const VkPushConstantRange r = {VK_SHADER_STAGE_COMPUTE_BIT, 0, static_cast<uint32_t>(args)};
   const VkPipelineLayoutCreateInfo li = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, nullptr, 0, 1, &p.set, args ? 1u : 0u, &r};
-  VkResult done = CreatePipelineLayout(dev, &li, nullptr, &p.layout);
-  const std::vector<uint32_t> rounds = d.asks_to_round ? rounding(code->second) : std::vector<uint32_t>();
-  const VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, nullptr, 0, rounds.empty() ? code->second.bytes : rounds.size() * 4,
-                                       rounds.empty() ? code->second.code : rounds.data()};
+  const VkResult done = CreatePipelineLayout(dev, &li, nullptr, &p.layout);
+  if (done == VK_SUCCESS) return;
+  DestroyDescriptorSetLayout(dev, p.set, nullptr);
+  check(done, kernel.name);
+}
+
+// On a thread of the compiler, several at once: Vulkan lets them share the cache
+void Vulkan::compile(Pipe& p, const Kernel& kernel, VkPipelineCreateFlags watched) const {
+  const Spirv& code = kernels.at(kernel.name);
+  const std::vector<uint32_t> rounds = d.asks_to_round ? rounding(code) : std::vector<uint32_t>();
+  const VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, nullptr, 0, rounds.empty() ? code.bytes : rounds.size() * 4,
+                                       rounds.empty() ? code.code : rounds.data()};
+  const std::string what = "compiling the kernel " + kernel.key();
   VkShaderModule m = VK_NULL_HANDLE;
-  if (done == VK_SUCCESS) done = CreateShaderModule(dev, &mi, nullptr, &m);
-  if (done == VK_SUCCESS) {
-    std::vector<VkSpecializationMapEntry> entries;
-    for (uint32_t i = 0; i < kernel.constants.size(); ++i) entries.push_back({i, i * 4, 4});
-    const VkSpecializationInfo constants = {static_cast<uint32_t>(entries.size()), entries.data(), entries.size() * 4, kernel.constants.data()};
-    const int lanes = kernel.lanes ? kernel.lanes : d.pixel_lanes;
-    const VkPipelineShaderStageRequiredSubgroupSizeCreateInfo wave = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO, nullptr,
-                                                                      static_cast<uint32_t>(lanes)};
-    const VkPipelineShaderStageCreateFlags full = d.matrix && kernel.lanes ? VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT : 0;
-    const VkPipelineShaderStageCreateInfo stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-                                                   d.matrix && lanes ? &wave : nullptr,
-                                                   full,
-                                                   VK_SHADER_STAGE_COMPUTE_BIT,
-                                                   m,
-                                                   "main",
-                                                   entries.empty() ? nullptr : &constants};
-    const VkPipelineCreateFlags watched = (instruments.statistics ? VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR : 0) |
-                                          (instruments.statistics && instruments.code ? VK_PIPELINE_CREATE_CAPTURE_INTERNAL_REPRESENTATIONS_BIT_KHR : 0);
-    const VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, nullptr, watched, stage, p.layout, VK_NULL_HANDLE, 0};
-    done = CreateComputePipelines(dev, cache_, 1, &ci, nullptr, &p.p);
-  }
-  if (m) DestroyShaderModule(dev, m, nullptr);
-  if (done != VK_SUCCESS) {
-    if (p.layout) DestroyPipelineLayout(dev, p.layout, nullptr);
-    DestroyDescriptorSetLayout(dev, p.set, nullptr);
-    check(done, "compiling the kernel " + kernel.key());
-  }
-  return p;
+  check(CreateShaderModule(dev, &mi, nullptr, &m), what);
+  std::vector<VkSpecializationMapEntry> entries;
+  for (uint32_t i = 0; i < kernel.constants.size(); ++i) entries.push_back({i, i * 4, 4});
+  const VkSpecializationInfo constants = {static_cast<uint32_t>(entries.size()), entries.data(), entries.size() * 4, kernel.constants.data()};
+  const int lanes = kernel.lanes ? kernel.lanes : d.pixel_lanes;
+  const VkPipelineShaderStageRequiredSubgroupSizeCreateInfo wave = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO, nullptr,
+                                                                    static_cast<uint32_t>(lanes)};
+  const VkPipelineShaderStageCreateFlags full = d.matrix && kernel.lanes ? VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT : 0;
+  const VkPipelineShaderStageCreateInfo stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                                                 d.matrix && lanes ? &wave : nullptr,
+                                                 full,
+                                                 VK_SHADER_STAGE_COMPUTE_BIT,
+                                                 m,
+                                                 "main",
+                                                 entries.empty() ? nullptr : &constants};
+  const VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, nullptr, watched, stage, p.layout, VK_NULL_HANDLE, 0};
+  const VkResult done = CreateComputePipelines(dev, cache_, 1, &ci, nullptr, &p.p);
+  DestroyShaderModule(dev, m, nullptr);
+  check(done, what);
+}
+
+const std::map<std::string, Pipe>& Vulkan::pipelines() const {
+  for (const auto& [key, p] : pipes_) compiler_->wait(p.compiled);
+  return pipes_;
 }
 
 // ------------------------------------------------------------------------------------------------------------ running
@@ -976,9 +1028,10 @@ void Vulkan::record(VkCommandBuffer c, const Launch& l) const {
 }
 
 void Vulkan::dispatch(VkCommandBuffer c, const Launch& l) const {
-  CmdBindPipeline(c, VK_PIPELINE_BIND_POINT_COMPUTE, l.pipe);
-  CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_COMPUTE, l.layout, 0, 1, &l.set, 0, nullptr);
-  if (!l.args.empty()) CmdPushConstants(c, l.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, static_cast<uint32_t>(l.args.size()), l.args.data());
+  compiler_->wait(l.pipe->compiled);
+  CmdBindPipeline(c, VK_PIPELINE_BIND_POINT_COMPUTE, l.pipe->p);
+  CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_COMPUTE, l.pipe->layout, 0, 1, &l.set, 0, nullptr);
+  if (!l.args.empty()) CmdPushConstants(c, l.pipe->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, static_cast<uint32_t>(l.args.size()), l.args.data());
   CmdDispatch(c, l.groups[0], l.groups[1], l.groups[2]);
   if (l.parallel) return;
   const VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};

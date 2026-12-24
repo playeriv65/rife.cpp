@@ -4,6 +4,7 @@ of the step that GPUs have is tested without one. A real GPU: RIFE_GPU=<UUID as 
 import json
 import os
 import subprocess
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -15,7 +16,7 @@ import reference
 import sampler
 import torch
 from codes import write_codes
-from conftest import ABOUT, GPU, LAVAPIPE, built, random_state
+from conftest import ABOUT, GPU, LAVAPIPE, ROOT, built, random_state
 from convert import checked, layers, write
 from reference import ALL_PARTS, CORRECTION, LOCAL_CORRECTION, SHARED_RUN, Integers, Reference
 from rife.library import Error, Library, Video, frame
@@ -456,9 +457,99 @@ def test_opens_and_closes_again_and_again(opened, tmp_path):
             made.append(np.stack(network.interpolate(rgb(a, 1), rgb(b, 2))))
             if realtime:
                 best = network.levels() - 1
-                assert network.pick_level(1e9, best) == best and network.pick_level(1e9, 0) == 0
+                assert wait(lambda: network.pick_level(1e9, best) == best)  # noqa: B023
+                assert wait(lambda: network.pick_level(1e9, 0) == 0)  # noqa: B023
     assert all((m == made[0]).all() for m in made)
-    assert list(tmp_path.glob('pipelines-*.bin'))
+    if GPU:  # Mesa's for the CPU keeps nothing
+        assert list(tmp_path.glob('pipelines-*.bin'))
+
+
+def wait(done, seconds=120):
+    end = time.monotonic() + seconds
+    while not (is_done := done()) and time.monotonic() < end:
+        time.sleep(0.002)
+    return is_done
+
+
+@one_step
+def test_playing_begins_before_all_levels_are_ready(opened, tmp_path):
+    """The level that is asked for comes first, the others follow, and what the frames look like does not depend on that"""
+    a, b = pictures(2, 128, 128)
+    video, frames = Video(128, 128, 8, 0, 0, 1), (rgb(a, 1), rgb(b, 2))
+    with opened(video) as network:
+        levels = range(network.levels())
+        expected = [np.stack(network.interpolate(*frames, 0.5, level)) for level in levels]
+    for file in tmp_path.iterdir():
+        file.unlink()
+    with opened(video, realtime=True) as network:
+        assert all(network.level_milliseconds(level) == 0 for level in levels)
+        order = []
+
+        def note():
+            order.extend(level for level in levels if network.level_milliseconds(level) and level not in order)
+            return len(order) == len(levels)
+
+        assert network.pick_level(1e9, 1) == -1
+        assert wait(note)
+        assert order[0] == 1 and network.ready(0)
+        for level in levels:
+            np.testing.assert_array_equal(np.stack(network.interpolate(*frames, 0.5, level)), expected[level])
+    with opened(video, realtime=True) as network:  # at once, whether it is ready or not
+        np.testing.assert_array_equal(np.stack(network.interpolate(*frames, 0.5, 1)), expected[1])
+        assert wait(lambda: network.pick_level(1e-6, 1) == 0)  # all are too slow: the fastest one
+
+
+@one_step
+def test_closing_does_not_wait_for_the_compiler(engine, model, tmp_path):
+    """Nor does a program that ends then crash: the driver may still work on a kernel. What is compiled by then is not lost"""
+    script = f"""
+import sys, time
+sys.path.insert(0, {str(ROOT / 'python')!r})
+from rife.library import Library, Video
+library = Library({str(built('rife' if GPU else 'rife_emulated'))!r})
+gpu = library.gpu({GPU!r}) if {GPU!r} else 0
+for wait in (0, 0.05, 0.3, 1):
+    network = library.open({str(model)!r}, Video(640, 360, 8, 1, 1), gpu=gpu, realtime=True, cache={str(tmp_path)!r})
+    network.ready(network.levels() - 1)
+    time.sleep(wait)
+    begin = time.monotonic()
+    network.close()
+    print(time.monotonic() - begin)
+"""
+    done = subprocess.run([sys.executable, '-c', script], capture_output=True, text=True, timeout=200)
+    assert done.returncode == 0, done.stderr
+    assert all(float(seconds) < 0.5 for seconds in done.stdout.split()), done.stdout
+    assert not GPU or [file.suffix for file in tmp_path.iterdir()] == ['.bin']
+
+
+@one_step
+def test_the_cache_after_an_update_of_the_driver(opened, tmp_path):
+    """The driver ignores what another version of it wrote, and what it compiles now takes its place"""
+    video = Video(128, 128, 8, 0, 0, 1)
+    with opened(video) as network:
+        network.interpolate(*(rgb(p, i) for i, p in enumerate(pictures(2, 128, 128))))
+    sizes = {file: file.stat().st_size for file in tmp_path.iterdir()}
+    assert len(sizes) == (1 if GPU else 0)  # Mesa's for the CPU keeps nothing
+    for file, size in sizes.items():
+        file.write_bytes(bytes(4 * size))
+    with opened(video) as network:
+        network.interpolate(*(rgb(p, i) for i, p in enumerate(pictures(2, 128, 128))))
+    assert all(0.5 * size < file.stat().st_size < 2 * size for file, size in sizes.items())
+
+
+@one_step
+def test_two_programs_with_one_cache(opened, tmp_path):
+    """Each adds its kernels to those of the other"""
+    a, b = pictures(2, 128, 128)
+    frames, video = (rgb(a, 1), rgb(b, 2)), Video(128, 128, 8, 0, 0, 1)
+    with opened(video) as first, opened(video) as second:
+        for network, level in ((first, 0), (second, first.levels() - 1)):
+            network.interpolate(*frames, 0.5, level)
+            network.close()
+            sizes = [file.stat().st_size for file in tmp_path.iterdir()]
+            if network is first:
+                small = sizes
+    assert not GPU or len(sizes) == len(small) == 1 and sizes[0] > small[0]
 
 
 def matrix_steps_on_integers(gpu):

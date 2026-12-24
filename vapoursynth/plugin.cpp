@@ -73,9 +73,8 @@ class Network {
     kept.until = std::chrono::steady_clock::now() + std::chrono::seconds(60);
 #ifndef _WIN32  // there a process ends its threads, also those of the driver, before any library cleans up
     // The driver of NVIDIA unloads its libraries at the exit of the process, and crashes if its threads still work for a device. Exit handlers run in reverse
-    // order: this one comes after the driver's, which is loaded by now
-    static const int closed_at_exit = std::atexit([] { Network::drop(); });
-    (void)closed_at_exit;
+    // order: this one comes after the driver's, some of which it registers when it first compiles
+    std::atexit([] { Network::drop(); });
 #endif
     if (!kept.watched) kept.watched = true, std::thread(watch).detach();
   }
@@ -143,8 +142,9 @@ Side side_named(const std::string& name) {
 
 struct Filter {
   VSNode* node = nullptr;
-  VSNode* scaled = nullptr;         // the clip in the size of the output, made on the CPU, for when the GPU fails
-  std::atomic<bool> failed{false};  // it has: from then on the clip is shown as it is
+  VSNode* scaled = nullptr;          // the clip in the size of the output, made on the CPU, for before the network is ready and when the GPU fails
+  std::atomic<bool> started{false};  // a level of the network is ready; until then the clip is shown as it is
+  std::atomic<bool> failed{false};   // the GPU has: from then on too
   VSVideoInfo in, out;
   rife_video video;
   std::unique_ptr<Network> network;
@@ -274,6 +274,7 @@ void heed(Filter& d, VSCore* core, const VSAPI* api) {
 }
 
 // shown: how long the output frame is seen; source: the frame before it, if known; gap: see rife_set_gap, that time is lost for other frames too
+// Negative: none is ready yet that is fast enough
 int pick_level(const Filter& d, const std::optional<Duration>& shown, const std::optional<Duration>& source, float gap) {
   const int best = std::min(d.best, d.allowed.load());
   if (!d.realtime || !shown) return best;
@@ -424,9 +425,10 @@ const VSFrame* make(Filter& d, const Position& at, Request& r, VSFrameContext* c
     const rife_change change = rife_compare(&d.video, &pa, &pb);
     if (change.cut <= d.cut && change.brightest >= d.same) {
       const float gap = d.gap;
-      const int level = std::max(0, pick_level(d, shown, source, gap));
-      const double expected = rife_level_milliseconds(d.network->get(), level) * (1 + gap);
-      if (affordable(d, level, expected)) {
+      const int level = pick_level(d, shown, source, gap);
+      if (level >= 0) d.started = true;
+      const double expected = level < 0 ? 0 : rife_level_milliseconds(d.network->get(), level) * (1 + gap);
+      if (level >= 0 && affordable(d, level, expected)) {
         out = api->newVideoFrame(&d.out.format, d.out.width, d.out.height, a.get(), core);
         rife_output po = output_of(out, api);
         const Side right = d.right;
@@ -449,7 +451,7 @@ const VSFrame* make(Filter& d, const Position& at, Request& r, VSFrameContext* c
       if (!out && at.t > 0.5) nearer = b.get();
     }
   }
-  if (!out && d.video.given_width && !d.failed) {
+  if (!out && d.video.given_width && d.started && !d.failed) {
     const rife_frame shown_as_it_is = picture(nearer, d.ids + at.frame + (nearer == b.get()), api);
     rife_output po = output_of(out = api->newVideoFrame(&d.out.format, d.out.width, d.out.height, nearer, core), api);
     if (rife_pass(d.network->get(), &shown_as_it_is, &po)) {
@@ -633,6 +635,7 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     d->log = text("log", ""), d->status = text("status", ""), d->limit = text("limit", "");
     d->best = level_of(text("quality", "best"), rife_levels(d->network->get()));
     if (d->best < 0) throw std::runtime_error("quality is one of fastest, fast, balanced, high and best");
+    d->started = !d->realtime || rife_level_ready(d->network->get(), d->best) == 1;  // else it is made ready from now on
     if (d->realtime && d->video.given_width) d->scaled = resized(d->node, d->out.width, d->out.height, core, api);
   } catch (const std::exception& e) {
     api->mapSetError(result, (std::string("RIFE: ") + e.what()).c_str());

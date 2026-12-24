@@ -17,7 +17,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  1 file changed, 21 insertions(+)
 
 diff --git a/filters/f_decoder_wrapper.c b/filters/f_decoder_wrapper.c
-index 4a2a3e4a18..6b61ce7c60 100644
+index 4a2a3e4..6b61ce7 100644
 --- a/filters/f_decoder_wrapper.c
 +++ b/filters/f_decoder_wrapper.c
 @@ -199,6 +199,7 @@ struct priv {

@@ -646,7 +646,7 @@ class _BottomBar extends StatelessWidget {
             children: [
               PictureButton(
                 icon: Icons.auto_awesome_motion,
-                label: width < 560 ? null : _rate(l10n),
+                label: width < 560 ? null : _rate(l10n, wide: width >= 760),
                 name: '${l10n.smooth}  ·  ${motionText(l10n, controls.playback)}',
                 color: controls.playback.motion == Motion.failed ? const Color(0xFFFFB4AB) : null,
                 selected: controls.panel == Panel.smooth || status.smoothing != null,
@@ -688,13 +688,13 @@ class _BottomBar extends StatelessWidget {
     );
   }
 
-  String _rate(L10n l10n) {
+  String _rate(L10n l10n, {required bool wide}) {
     final Playback(:motion, :status) = controls.playback;
     String whole(double fps) => shortNumber(fps, digits: (fps - fps.round()).abs() < 0.05 ? 0 : 1);
     return switch (motion) {
       Motion.smooth ||
       Motion.slow => '${whole(status.sourceFps)} → ${motion == Motion.slow ? status.seen.round() : whole(status.fps)}',
-      Motion.preparing => '…',
+      Motion.preparing => wide ? l10n.preparing : '…',
       _ => status.sourceFps > 0 ? whole(status.sourceFps) : '',
     };
   }

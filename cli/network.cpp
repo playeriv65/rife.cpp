@@ -1,5 +1,8 @@
 #include "network.h"
 
+#include <chrono>
+#include <thread>
+
 #include "action.h"
 
 rife* Network::open(const Computing& c, const rife_video& video, bool realtime) {
@@ -12,6 +15,19 @@ rife* Network::open(const Computing& c, const rife_video& video, bool realtime) 
               : why == RIFE_NO_DEVICE  ? "no_device"
                                        : "device_failed",
               rife_error(), why == RIFE_FAILED ? kFailed : kNotRun);
+}
+
+void Network::prepare(const std::vector<int>& levels) const {
+  for (bool all = false; !all;) {
+    all = true;
+    for (const int level : levels) {
+      const int ready = rife_level_ready(r_, level);
+      if (ready < 0) throw Error("device_failed", rife_error());
+      all &= ready == 1;
+    }
+    if (cancelled()) throw Error("cancelled", "cancelled");
+    if (!all) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
 }
 
 void Network::interpolate(const rife_frame& a, const rife_frame& b, double t, int level, rife_output& out) const {

@@ -277,7 +277,6 @@ class Bench {
       }
       std::printf("}\n");
       std::fflush(stdout);
-      vk.save_cache();  // compiling can take a minute on a phone
     }
   }
 
@@ -412,7 +411,9 @@ class Bench {
     for (const int last : clip.blocks)
       for (const auto& [what, p] :
            {std::pair<const char*, Program>{"new frame + output", new_frame_and_output(last)}, {"24 to 60: new frame + 2 outputs", interval(last)}}) {
-        exits.push_back({what, last, p.size(), std::make_unique<Sampled>(clock, p, 8), std::make_unique<Timed>(vk, p, 1), record_us(last), {}, {}});
+        auto sampled = std::make_unique<Sampled>(clock, p, 8);
+        auto one = std::make_unique<Timed>(vk, p, 1);
+        exits.push_back({what, last, p.size(), std::move(sampled), std::move(one), record_us(last), {}, {}});
         exits.back().many->run();
       }
     const double end = now_ms() + seconds * 1e3 * static_cast<double>(exits.size());
@@ -523,6 +524,14 @@ class Bench {
       std::printf("%s}\n", temperatures().c_str());
       std::fflush(stdout);
     }
+  }
+
+  // How long the driver takes for the kernels of all exits; nearly nothing when --cache holds them
+  void compile(double start) {
+    for (const int last : clip.blocks) interval(last);
+    const size_t kernels = vk.pipelines().size();
+    std::printf("{\"kernels\": %zu, \"compiled_s\": %.2f, \"threads\": %d}\n", kernels, (now_ms() - start) / 1e3, Compiler::threads_here());
+    std::fflush(stdout);
   }
 
   // Numbers of the driver's compiler for every kernel (instructions, registers, ...); with a folder also its machine code
@@ -662,7 +671,9 @@ int run(const Options& o) {
     time_levels(vk, model, clip, o.levels, o.off);
     return 0;
   }
+  const double start = now_ms();
   Bench bench(vk, model, clip, o.off, !o.gpu_only, o.untested_dsp, static_cast<int>(o.corner), o.on_chip);
+  bench.compile(start);
 #ifdef RIFE_OPPONENTS
   if (!o.beside.empty()) return bench.beside(o.beside), bench.statistics(o.code), 0;
 #endif

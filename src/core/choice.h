@@ -6,6 +6,8 @@
 // Times alone do not say how much more a GPU could do: with little work it lowers its clock until every level takes most of the time. So a better level is
 // tried when the present one has kept to the time for a while, and a level stays until it takes a quarter more than that. When one fails, the next try waits,
 // twice as long each time.
+//
+// Levels become ready one after the other while the film plays. Only those are used; one that is wanted and has just become ready is used at once if it fits.
 #pragma once
 #include <algorithm>
 #include <chrono>
@@ -23,6 +25,10 @@ class LevelChoice {
   explicit LevelChoice(const std::vector<double>& alone) {
     for (const double ms : alone) levels_.push_back({ms, {}, {}, kFirstWait});
   }
+  explicit LevelChoice(int levels) : LevelChoice(std::vector<double>(levels, 0)) {}  // none is ready
+
+  void ready(int level, double alone) { levels_[level].alone = alone, changed_ = true; }
+  bool is_ready(int level) const { return levels_[level].alone > 0; }
 
   // A new frame between the frames a and b took so long
   void add(int level, uint64_t a, uint64_t b, double ms, Time now) {
@@ -36,29 +42,30 @@ class LevelChoice {
     while (now - pairs.front().at > kWindow) pairs.pop_front();
   }
 
-  // What a new frame of the level takes, nine in ten
+  // What a new frame of the level takes, nine in ten; 0 before it is ready
   double milliseconds(int level) const {
     if (measured(level)) return slow_end(level);
     return levels_[level].alone * (measured(used_) ? slow_end(used_) / levels_[used_].alone : 1);
   }
 
-  // The best level up to `best` that takes at most about so long; 0 if none does
+  // The best level up to `best` that takes at most about so long; 0 if none does, -1 if one that is not ready yet may
   int pick(double most, int best, Time now) {
-    if (used_ < 0 || used_ > best) {
-      int level = best;
-      while (level && milliseconds(level) > most) --level;
-      use(level, now);
+    if (used_ < 0 || used_ > best || changed_) {
+      const int level = std::max(fitting(most, best), used_ > best ? -1 : used_);
+      changed_ = false;
+      if (level < 0) return used_ = -1;
+      if (level != used_) use(level, now);
     }
     if (!measured(used_)) return used_;
     Level& used = levels_[used_];
     const double now_takes = milliseconds(used_);
     if (now_takes > most * kMore) {
       if (!used_) return 0;
+      const int lower = fitting(most, used_ - 1);
+      if (lower < 0) return -1;
       used.not_before = now + used.wait, used.wait = std::min(used.wait * 2, kLongestWait);
-      int lower = used_ - 1;
-      while (lower && milliseconds(lower) > most) --lower;
       use(lower, now);
-    } else if (used_ < best && now_takes <= most && now - since_ > kSettled && now > levels_[used_ + 1].not_before) {
+    } else if (used_ < best && is_ready(used_ + 1) && now_takes <= most && now - since_ > kSettled && now > levels_[used_ + 1].not_before) {
       if (now - since_ > kProven) used.wait = kFirstWait;
       if (now_takes * levels_[used_ + 1].alone / used.alone < most * kMore) use(used_ + 1, now);
     }
@@ -85,6 +92,11 @@ class LevelChoice {
     Time not_before;
     Duration wait;
   };
+  int fitting(double most, int best) const {
+    int level = best;
+    while (level >= 0 && !(is_ready(level) && milliseconds(level) <= most)) --level;
+    return level < 0 && is_ready(0) ? 0 : level;
+  }
   bool measured(int level) const { return level >= 0 && levels_[level].pairs.size() >= kEnough; }
   double slow_end(int level) const {
     std::vector<double> means;
@@ -98,5 +110,6 @@ class LevelChoice {
 
   std::vector<Level> levels_;
   int used_ = -1;
+  bool changed_ = false;  // a level has become ready
   Time since_;
 };
