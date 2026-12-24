@@ -20,5 +20,10 @@
 "test_release.py::test_only_the_c_library" = "belongs to Linux"
 "test_vapoursynth.py::test_a_player_that_ends_closes_the_network_first" = "Windows ends the threads of a process before its libraries clean up"
 "test_targets.py::test_kernels_for_other_apis" = "the compiler does the same on Linux"
+"test_site.py::test_a_second_version_takes_the_place_of_the_first" = "the site is copied from Linux, with rsync"
+"test_site.py::test_only_the_last_five_versions_stay" = "the same"
+"test_site.py::test_a_file_that_is_there_never_changes" = "the same"
+"test_site.py::test_a_copy_that_breaks_off_announces_nothing" = "the same"
+"test_site.py::test_a_place_that_is_not_there" = "the same"
 
 [playback]
