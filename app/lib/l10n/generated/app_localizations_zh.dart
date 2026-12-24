@@ -19,7 +19,7 @@ class L10nZh extends L10n {
   String get interpolate => '补帧';
 
   @override
-  String get interpolateAbout => '把 24、30 帧的视频变成 60 帧或更高';
+  String get interpolateAbout => '把视频变成 60 帧或其他帧率';
 
   @override
   String get slowMotion => '慢动作';
@@ -117,6 +117,36 @@ class L10nZh extends L10n {
   String get soundNone => '去掉';
 
   @override
+  String get format => '格式';
+
+  @override
+  String get formatSource => '和原视频一样';
+
+  @override
+  String get formatEditing => '用于剪辑（ProRes）';
+
+  @override
+  String notKept(String what) {
+    return '不保留：$what';
+  }
+
+  @override
+  String get alpha => '透明';
+
+  @override
+  String colourSampling(String sampling) {
+    return '$sampling 色彩采样';
+  }
+
+  @override
+  String depth(String bits) {
+    return '$bits 位色深';
+  }
+
+  @override
+  String get comma => '、';
+
+  @override
   String megabytes(String size) {
     return '$size MB';
   }
@@ -190,7 +220,7 @@ class L10nZh extends L10n {
   String get errorInputUnreadable => '不是视频，或者文件已损坏。';
 
   @override
-  String get errorRateReached => '视频已经是这个帧率或更高。';
+  String get errorRateReached => '视频已经是这个帧率，每一帧都不会变。';
 
   @override
   String get errorOutputExists => '结果文件已经存在。';

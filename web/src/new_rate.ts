@@ -24,14 +24,14 @@ export class NewRate {
     return new NewRate(await start(plan));
   }
 
-  // `60`, `23.976`, `24000/1001`, or `2x` of the video's own rate; `raises`: whether it is higher than that
-  rate(written: string, own: Fraction): { rate: Fraction; raises: boolean } {
+  // `60`, `23.976`, `24000/1001`, or `2x` of the video's own rate; `changes`: whether the video gets other frames by it
+  rate(written: string, { fps: own, grid }: Pick<Source, 'fps' | 'grid'>): { rate: Fraction; changes: boolean } {
     return this.with(this.chars(written), (at) =>
-      this.fractions([own, own], (from) => {
-        const what = this.wasm.rife_web_rate(at, from, from + 16);
+      this.fractions([own, grid, own], (from) => {
+        const what = this.wasm.rife_web_rate(at, from, from + 16, from + 32);
         if (what === 1) throw new Error(text(this.wasm.memory, this.wasm.rife_web_error()));
-        const [num, den] = new BigInt64Array(this.wasm.memory.buffer, from + 16, 2);
-        return { rate: { num: Number(num), den: Number(den) }, raises: what === 0 };
+        const [num, den] = new BigInt64Array(this.wasm.memory.buffer, from + 32, 2);
+        return { rate: { num: Number(num), den: Number(den) }, changes: what === 0 };
       }),
     );
   }

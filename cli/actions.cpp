@@ -76,16 +76,18 @@ Json measure_device(const Arguments& a, const Run& run) {
 
 // ------------------------------------------------------------------------------------------------------------ files
 
+const char* end_for(const std::string& input) {
+  const std::string end = end_of(input);
+  return end == ".mp4" ? ".mp4" : end == ".mov" ? ".mov" : end == ".m4v" ? ".m4v" : ".mkv";
+}
+
 // `output`, or the input's name with an addition; an error if it exists and must not be replaced
-std::string output_of(const Arguments& a, const Run& run, const std::string& addition) {
+std::string output_of(const Arguments& a, const Run& run, const std::string& addition, const std::string& end) {
   std::string out;
   if (a.has("output")) {
     out = a.text("output");
   } else {
     const fs::path in = fs::u8path(a.text("input"));
-    std::string end = in.extension().u8string();
-    std::transform(end.begin(), end.end(), end.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (end != ".mp4" && end != ".mov" && end != ".m4v") end = ".mkv";
     out = (in.parent_path() / fs::u8path(in.stem().u8string() + addition + end)).u8string();
   }
   std::error_code none;
@@ -126,9 +128,9 @@ Json probe_video(const Arguments& a, const Run&) {
       .add("duration_s", v.duration_s)
       .add("frames", v.frames)
       .add("codec", v.codec)
-      .add("bits", v.bits)
+      .add("bits", v.depth)
       .add("size_mb", v.size_mb)
-      .add("sound", v.sound);
+      .add("sound", !v.sound.empty());
 }
 
 // ------------------------------------------------------------------------------------------------------------ new frames
@@ -149,30 +151,43 @@ Fraction rate_given(const std::string& text, const Fraction& own) {
   }
 }
 
+// The encoder, and the file with the end that it needs
+void choose_output(Job& job, const Arguments& a, const Run& run, const std::string& addition) {
+  job.editing = a.has("format") && a.text("format") == "editing";
+  const bool named = a.has("output");
+  std::string end = named ? end_of(a.text("output")) : end_for(job.input);
+  if (job.editing && named && end != ".mov" && end != ".mkv") throw Error("bad_argument", "format=editing writes .mov or .mkv files", kNotRun);
+  if (named) job.output = output_of(a, run, addition, end);  // tells what is wrong with it before encoders are tried
+  job.choice = choose_encoder(job.video, job.editing, end, !named);
+  if (named) return;
+  if (job.choice.encoder.codec == "prores" && (job.editing || end_of(job.input) != ".mkv")) end = ".mov";
+  job.output = output_of(a, run, addition, end);
+}
+
 std::string short_text(double v) {
   std::string s = Json(std::round(v * 100) / 100).text();
   return s;
 }
 
-Json raise_rate(const Arguments& a, const Run& run, bool compare) {
+Json change_rate(const Arguments& a, const Run& run, bool compare) {
   Job job = job_of(a);
   job.compare = compare;
   job.fps = rate_given(a.text("fps"), job.video.fps);
-  if (!raises(job.fps, job.video.fps)) {
-    throw Error("rate_reached", "the video has " + short_text(job.video.fps.value()) + " frames per second already");
+  if (!changes(job.fps, job.video.fps, job.video.grid)) {
+    throw Error("rate_reached", "the video has " + short_text(job.video.fps.value()) + " frames per second already, so every frame would stay as it is");
   }
-  job.output = output_of(a, run, "_" + short_text(job.fps.value()) + (compare ? "fps_compare" : "fps"));
+  choose_output(job, a, run, "_" + short_text(job.fps.value()) + (compare ? "fps_compare" : "fps"));
   return interpolate(job, run);
 }
-Json interpolate_video(const Arguments& a, const Run& run) { return raise_rate(a, run, false); }
-Json compare_video(const Arguments& a, const Run& run) { return raise_rate(a, run, true); }
+Json interpolate_video(const Arguments& a, const Run& run) { return change_rate(a, run, false); }
+Json compare_video(const Arguments& a, const Run& run) { return change_rate(a, run, true); }
 
 Json slow_video(const Arguments& a, const Run& run) {
   Job job = job_of(a);
   job.slowdown = a.number("slowdown");
   job.sound = a.text("sound");
   job.fps = a.has("fps") ? rate_given(a.text("fps"), job.video.fps) : job.video.fps;
-  job.output = output_of(a, run, "_slow" + short_text(job.slowdown) + "x");
+  choose_output(job, a, run, "_slow" + short_text(job.slowdown) + "x");
   return interpolate(job, run);
 }
 
@@ -222,7 +237,7 @@ Json interpolate_pictures(const Arguments& a, const Run& run) {
 }
 
 Json picture_between(const Arguments& a, const Run& run) {
-  const std::string output = output_of(a, run, "");
+  const std::string output = output_of(a, run, "", "");
   if (!is_picture(output)) throw Error("bad_argument", "output=" + output + " does not end in png, jpg, jpeg or webp", kNotRun);
   PictureJob job;
   job.computing = computing_of(a);
@@ -319,7 +334,24 @@ const Parameter kArithmetic{"arithmetic",
                             0,
                             0,
                             true};
-const Parameter kFps{"fps", Parameter::kString, "frames per second of the result, or a multiple of the present rate", "60", false, {}, {"60", "2x", "4x"}, ""};
+const Parameter kFps{"fps",
+                     Parameter::kString,
+                     "frames per second of the result, or a multiple of the present rate",
+                     "60",
+                     false,
+                     {},
+                     {"23.976", "24", "25", "29.97", "30", "50", "59.94", "60", "2x", "4x"},
+                     ""};
+const Parameter kFormat{
+    "format",
+    Parameter::kString,
+    "source: the codec of the video, or the next one that keeps its depth; editing: ProRes 422 HQ with PCM sound in a .mov file, which editing "
+    "programs take best",
+    "source",
+    false,
+    {"source", "editing"},
+    {},
+    ""};
 const Parameter kRight{"right", Parameter::kString, "what the right half shows; film: the last frame of the video", "film", false, {"film"}, {}, ""};
 const Parameter kWebp{"webp_quality", Parameter::kNumber, "of WebP files; 100: without loss", 100, false, {}, {}, "", 0, 100};
 
@@ -328,9 +360,9 @@ const Parameter kWebp{"webp_quality", Parameter::kNumber, "of WebP files; 100: w
 const std::vector<Action>& actions() {
   static const std::vector<Action> all = {
       {"video.interpolate",
-       "Raises the frame rate of a video with new frames.",
+       "Gives a video another frame rate, higher or lower, with new frames for the times that it has none for.",
        true,
-       {kInput, kOutput, kFps, kModel, kQuality, kDevice, kOff, kFilter, kArithmetic},
+       {kInput, kOutput, kFps, kFormat, kModel, kQuality, kDevice, kOff, kFilter, kArithmetic},
        interpolate_video},
       {"video.compare",
        "Raises the frame rate in the left half of a video only; the right half shows it as it is.",
@@ -352,6 +384,7 @@ const std::vector<Action>& actions() {
          {},
          {"60", "2x"},
          ""},
+        kFormat,
         kModel,
         kQuality,
         kDevice,

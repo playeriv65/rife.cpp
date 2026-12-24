@@ -9,10 +9,13 @@ const FILM = { num: 24000, den: 1001 };
 
 test('a rate as people write it', async () => {
   const rates = await open();
-  assert.deepEqual(rates.rate('60', FILM), { rate: { num: 60, den: 1 }, raises: true });
-  assert.deepEqual(rates.rate('2x', FILM), { rate: { num: 48000, den: 1001 }, raises: true });
-  assert.equal(rates.rate('23.976', FILM).raises, false);
-  assert.throws(() => rates.rate('fast', FILM), /neither a frame rate/);
+  assert.deepEqual(rates.rate('60', { fps: FILM, grid: FILM }), { rate: { num: 60, den: 1 }, changes: true });
+  assert.deepEqual(rates.rate('2x', { fps: FILM, grid: FILM }), { rate: { num: 48000, den: 1001 }, changes: true });
+  assert.equal(rates.rate('23.976', { fps: FILM, grid: FILM }).changes, false);
+  assert.equal(rates.rate('24', { fps: FILM, grid: FILM }).changes, true);
+  assert.equal(rates.rate('12', { fps: FILM, grid: FILM }).changes, true);
+  assert.equal(rates.rate('23.976', { fps: FILM, grid: { num: 90000, den: 1 } }).changes, true); // varying lengths become constant
+  assert.throws(() => rates.rate('fast', { fps: FILM, grid: FILM }), /neither a frame rate/);
 });
 
 test('the names of the qualities count from the best level', async () => {

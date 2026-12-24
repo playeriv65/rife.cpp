@@ -20,6 +20,7 @@ String paramLabel(L10n l10n, Param param) => switch (param.name) {
   'device' => l10n.gpu,
   'slowdown' => l10n.slowdown,
   'sound' => l10n.sound,
+  'format' => l10n.format,
   _ => param.description,
 };
 
@@ -36,9 +37,25 @@ String valueLabel(L10n l10n, Options options, Param param, Object? value) {
     ('sound', 'slow') => l10n.soundSlow,
     ('sound', 'keep') => l10n.soundKeep,
     ('sound', 'none') => l10n.soundNone,
+    ('format', 'source') => l10n.formatSource,
+    ('format', 'editing') => l10n.formatEditing,
     _ => '$value',
   };
 }
+
+/// What of a video its result will not have, as `rife` names it (docs/cli.md).
+String notKeptText(L10n l10n, List<String> notKept) => l10n.notKept(
+  [
+    for (final what in notKept)
+      switch (what.split(' ')) {
+        ['alpha'] => l10n.alpha,
+        ['subtitles'] => l10n.subtitles.toLowerCase(),
+        [final bits, 'bit'] => l10n.depth(bits),
+        [final sampling] when sampling.contains(':') => l10n.colourSampling(sampling),
+        _ => what,
+      },
+  ].join(l10n.comma),
+);
 
 String qualityLabel(L10n l10n, Quality quality) => switch (quality) {
   Quality.fastest => l10n.fastest,

@@ -28,6 +28,18 @@ void main() {
     expect(rife.runs.last.arguments['input'], '/v/b.mp4');
   });
 
+  test('what a result will not have is known while it runs and after', () async {
+    final a = job('a');
+    queue.add(a);
+    expect(a.notKept, isEmpty);
+    rife.runs.single.onNotKept!(['alpha']);
+    expect(a.notKept, ['alpha']);
+    rife.runs.single.finish('/v/a_60fps.mp4');
+    await pumpEventQueue();
+    expect(a.state, isA<Done>());
+    expect(a.notKept, ['alpha']);
+  });
+
   test('a failure keeps its reason and the next job starts', () async {
     final (a, b) = (job('a'), job('b'));
     queue

@@ -119,14 +119,17 @@ Video probe(const std::string& input) {
   const std::string stream =
       "codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate,time_base,duration,nb_frames,color_range,color_space,color_transfer,"
       "color_primaries,chroma_location,sample_aspect_ratio";
-  const std::string entries = "stream=" + stream + ":stream_disposition=attached_pic:stream_side_data=rotation:format=duration,size";
-  const Finished f = run({program("ffprobe"), "-v", "error", "-of", "flat", "-show_entries", entries, input});
+  const std::string entries = "stream=" + stream +
+                              ":stream_disposition=attached_pic:stream_tags=alpha_mode:stream_side_data=rotation:format=duration,size"
+                              ":pixel_format=name,log2_chroma_w,log2_chroma_h:pixel_format_flags=alpha,rgb:component=bit_depth";
+  const Finished f = run({program("ffprobe"), "-v", "error", "-of", "flat", "-show_pixel_formats", "-show_entries", entries, input});
   const std::map<std::string, std::string> all = fields(f.out);
   Video v{};
   std::string at;
   for (int i = 0; all.count("streams.stream." + std::to_string(i) + ".codec_type"); ++i) {
     const std::string s = "streams.stream." + std::to_string(i) + '.', type = text(all, s + "codec_type");
-    if (type == "audio" && !v.sound) v.sound = true;
+    if (type == "audio") v.sound.push_back(text(all, s + "codec_name"));
+    if (type == "subtitle") v.subtitles.push_back(text(all, s + "codec_name"));
     if (type == "video" && at.empty() && !number(all, s + "disposition.attached_pic")) at = s;
   }
   if (f.status || at.empty()) throw Error("input_unreadable", input + " is not a video that ffmpeg reads: " + last_lines(f.err));
@@ -142,14 +145,22 @@ Video probe(const std::string& input) {
     if (turned % 180) std::swap(v.width, v.height);
   }
   const std::string format = text(all, at + "pix_fmt");
-  const auto in = [&](const char* s) { return format.find(s) != std::string::npos; };
-  const bool half = in("420") || in("nv12") || in("nv21") || in("p010") || in("p016"), rows = half || in("422") || in("yuyv") || in("p210");
-  v.subsample_x = rows, v.subsample_y = half;
-  v.bits = in("p16") || in("p016") || in("p14") ? 16 : in("p12") ? 12 : in("p10") || in("p9") || in("p010") || in("p210") ? 10 : 8;
+  for (int i = 0; all.count("pixel_formats.pixel_format." + std::to_string(i) + ".name"); ++i) {
+    const std::string s = "pixel_formats.pixel_format." + std::to_string(i) + '.';
+    if (text(all, s + "name") != format) continue;
+    const bool gray = !all.count(s + "components.component.2.bit_depth");
+    v.subsample_x = gray || number(all, s + "log2_chroma_w") > 0;
+    v.subsample_y = gray || (v.subsample_x && number(all, s + "log2_chroma_h") > 0);
+    v.depth = static_cast<int>(number(all, s + "components.component.0.bit_depth"));
+    v.alpha = number(all, s + "flags.alpha") != 0;
+    v.converted = gray || number(all, s + "flags.rgb") != 0;
+  }
+  if (number(all, at + "tags.alpha_mode")) v.alpha = true;  // WebM: a stream of its own beside the picture
+  v.bits = v.depth <= 8 ? 8 : v.depth <= 10 ? 10 : v.depth <= 12 ? 12 : 16;
   if (!parse(text(all, at + "avg_frame_rate"), v.fps) || !v.width || !v.height) throw Error("input_unreadable", input + " has no frame rate or no size");
   v.grid = v.fps;
   parse(text(all, at + "r_frame_rate"), v.grid);
-  if (std::abs(v.fps.value() / v.grid.value() - 1) < 1e-3) v.fps = v.grid;
+  if (std::abs(v.fps.value() / v.grid.value() - 1) < 5e-4) v.fps = v.grid;  // 23.976 and 24 are further apart
   Fraction tick{1, 1000};
   parse(text(all, at + "time_base"), tick);
   v.tick = tick.value();
@@ -160,7 +171,7 @@ Video probe(const std::string& input) {
   if (v.frames <= 0) v.frames = std::llround(v.duration_s * v.fps.value());
   v.range = text(all, at + "color_range"), v.matrix = text(all, at + "color_space"), v.primaries = text(all, at + "color_primaries");
   v.transfer = text(all, at + "color_transfer"), v.chroma_location = text(all, at + "chroma_location");
-  if (v.matrix == "gbr") v.matrix = "bt709", v.range = "tv";  // read as YUV 4:4:4
+  if (v.converted) v.matrix = v.primaries == "bt2020" ? "bt2020nc" : "bt709", v.range = "tv";
   return v;
 }
 
@@ -175,6 +186,8 @@ size_t frame_bytes(const Video& v) {
 
 // showinfo writes the time of every frame to the errors, before the frame leaves ffmpeg
 std::vector<std::string> read_command(const std::string& input, const Video& v) {
+  std::string scale = "scale=" + std::to_string(v.width) + ':' + std::to_string(v.height) + ":flags=bicubic";
+  if (v.converted) scale += std::string(":out_range=tv:out_color_matrix=") + (v.matrix == "bt709" ? "bt709" : "bt2020");
   return {program("ffmpeg"),
           "-hide_banner",
           "-nostats",
@@ -185,7 +198,7 @@ std::vector<std::string> read_command(const std::string& input, const Video& v) 
           "-map",
           "0:V:0",
           "-vf",
-          "scale=" + std::to_string(v.width) + ':' + std::to_string(v.height) + ":flags=bicubic,setsar=1,format=" + v.pixels() + ",showinfo=checksum=0",
+          scale + ",setsar=1,format=" + v.pixels() + ",showinfo=checksum=0",
           "-fps_mode",
           "passthrough",
           "-f",
@@ -278,7 +291,7 @@ const std::vector<Encoder>& encoders() {
       {"hevc", "hevc_nvenc"},      {"hevc", "hevc_amf"},  {"hevc", "hevc_qsv"},      {"hevc", "hevc_videotoolbox"},
       {"hevc", "hevc_mediacodec"}, {"hevc", "libx265"},   {"hevc", "hevc_mf"},       {"av1", "av1_nvenc"},
       {"av1", "av1_amf"},          {"av1", "av1_qsv"},    {"av1", "av1_mediacodec"}, {"av1", "libsvtav1"},
-      {"av1", "libaom-av1"},       {"vp9", "libvpx-vp9"},
+      {"av1", "libaom-av1"},       {"vp9", "libvpx-vp9"}, {"prores", "prores_ks"},
   };
   return all;
 }
@@ -289,7 +302,9 @@ std::vector<std::string> Encoder::options(const Video& video) const {
   const auto ends = [&](const char* s) { return name.size() > std::strlen(s) && name.compare(name.size() - std::strlen(s), std::string::npos, s) == 0; };
   std::vector<std::string> o = {"-c:v", name};
   const auto add = [&](std::vector<std::string> more) { o.insert(o.end(), more.begin(), more.end()); };
-  if (name == "libx264")
+  if (name == "prores_ks")
+    add({"-profile:v", "hq"});
+  else if (name == "libx264")
     add({"-preset", "medium", "-crf", "16"});
   else if (name == "libx265")
     add({"-preset", "fast", "-crf", "17", "-x265-params", "log-level=error"});
@@ -331,16 +346,64 @@ bool works(const Encoder& e, const std::string& pixels, int width, int height) {
 
 }  // namespace
 
-Choice choose_encoder(const std::string& codec, const Video& video) {
-  const std::vector<std::string> codecs = {codec, "h264", "hevc", "av1", "vp9"};
-  std::vector<std::string> formats = {video.pixels()};
-  if (video.bits > 8 && video.subsample_y) formats.insert(formats.begin(), "p010le");  // what hardware takes
-  if (video.pixels() != "yuv420p") formats.emplace_back("yuv420p");
-  for (const std::string& c : codecs)
-    for (const std::string& pixels : formats)
-      for (const Encoder& e : encoders())
-        if (e.codec == c && works(e, pixels, video.width, video.height)) return {e, pixels};
-  throw Error("no_encoder", "this ffmpeg has no working encoder for " + codec, kNotRun);
+std::string end_of(const std::string& file) {
+  std::string end = path_of(file).extension().u8string();
+  std::transform(end.begin(), end.end(), end.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return end;
+}
+
+Choice choose_encoder(const Video& video, bool editing, const std::string& end, bool may_become_mov) {
+  const std::string listed = run({program("ffmpeg"), "-hide_banner", "-encoders"}).out;
+  std::vector<Encoder> here;
+  for (const Encoder& e : encoders())
+    if (listed.find(' ' + e.name + ' ') != std::string::npos) here.push_back(e);
+  Choice found;
+  const auto find = [&](const std::vector<std::string>& codecs, const std::vector<std::string>& formats) {
+    for (const std::string& c : codecs)
+      for (const std::string& pixels : formats)
+        for (const Encoder& e : here)
+          if (e.codec == c && works(e, pixels, video.width, video.height)) {
+            found = {e, pixels};
+            return true;
+          }
+    return false;
+  };
+  const auto prores = [&] { return (may_become_mov || end == ".mov" || end == ".mkv") && find({"prores"}, {"yuv422p10le"}); };
+
+  const char* const kEditing[] = {"prores", "dnxhd", "cfhd", "v210", "v410", "r210"};
+  if (editing || std::find(std::begin(kEditing), std::end(kEditing), video.codec) != std::end(kEditing)) {
+    if (prores()) return found;
+    if (editing) throw Error("no_encoder", "this ffmpeg has no working encoder for ProRes", kNotRun);
+  }
+  std::vector<std::string> codecs = {video.codec, "h264", "hevc", "av1", "vp9"};
+  if (end == ".mov") codecs.erase(std::remove_if(codecs.begin(), codecs.end(), [](const std::string& c) { return c == "av1" || c == "vp9"; }), codecs.end());
+  if (video.bits > 8) {
+    // In every sampling first what libraries take, then hardware
+    std::vector<std::string> formats = {"p010le", "yuv420p10le"};
+    if (!video.subsample_x) formats.insert(formats.begin(), {"yuv444p10le", "yuv444p10msble", "yuv444p16le"});
+    if (video.subsample_x && !video.subsample_y) formats.insert(formats.begin(), {"yuv422p10le", "p210le", "y210le"});
+    if (find(codecs, formats) || prores()) return found;
+  } else if (find(codecs, {video.pixels(), "yuv420p"})) {
+    return found;
+  }
+  if (find(codecs, {"yuv420p"})) return found;
+  throw Error("no_encoder", "this ffmpeg has no working encoder for " + video.codec, kNotRun);
+}
+
+bool holds_subtitles(const Video& video, const std::string& end) {
+  return end == ".mkv" || std::all_of(video.subtitles.begin(), video.subtitles.end(), [](const std::string& codec) { return codec == "mov_text"; });
+}
+
+std::vector<std::string> not_kept(const Video& video, const Choice& choice, const std::string& end) {
+  const auto has = [&](const char* s) { return choice.pixels.find(s) != std::string::npos; };
+  const bool half = has("420") || has("p010"), rows = half || has("422") || has("210");
+  std::vector<std::string> lost;
+  if (video.alpha) lost.emplace_back("alpha");
+  if (!video.subsample_x && rows) lost.emplace_back("4:4:4");
+  if (video.subsample_x && !video.subsample_y && half) lost.emplace_back("4:2:2");
+  if (video.depth > (has("10") ? 10 : has("16") ? 16 : 8)) lost.push_back(std::to_string(video.depth) + " bit");
+  if (!holds_subtitles(video, end)) lost.emplace_back("subtitles");
+  return lost;
 }
 
 // ------------------------------------------------------------------------------------------------------------ writing

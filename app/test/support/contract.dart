@@ -51,14 +51,20 @@ final actions = [
     'seconds': {'type': 'number', 'default': 5, 'description': 'per quality'},
   }, writes: false),
   _action('video.probe', 'Describes a video.', const {'input': _input}, writes: false),
-  _action('video.interpolate', 'Raises the frame rate of a video with new frames.', const {
+  _action('video.interpolate', 'Gives a video another frame rate with new frames.', const {
     'input': _input,
     'output': _output,
     'fps': {
       'type': 'string',
       'default': '60',
-      'examples': ['60', '2x', '4x'],
+      'examples': ['23.976', '24', '25', '29.97', '30', '50', '59.94', '60', '2x', '4x'],
       'description': 'frames per second or a multiple',
+    },
+    'format': {
+      'type': 'string',
+      'default': 'source',
+      'enum': ['source', 'editing'],
+      'description': 'codec of the result',
     },
     ..._network,
   }),
@@ -82,6 +88,12 @@ final actions = [
       'default': 'slow',
       'enum': ['slow', 'keep', 'none'],
       'description': 'what happens to the sound',
+    },
+    'format': {
+      'type': 'string',
+      'default': 'source',
+      'enum': ['source', 'editing'],
+      'description': 'codec of the result',
     },
     ..._network,
   }),

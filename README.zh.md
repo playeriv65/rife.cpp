@@ -101,7 +101,7 @@ mpv --vf=vapoursynth=script.vpy video.mkv
 
 内置 rife.cpp、不需要 VapourSynth 的 mpv 在 [players/mpv](players/mpv)（许可证和 mpv 一样，是 LGPL 2.1 或更新），Windows 版 RIFE Kit 带的就是它。[mpv-lazy](https://github.com/hooke007/mpv_PlayKit) 有现成的脚本，会按屏幕刷新率选择帧率：[players/mpv-lazy](players/mpv-lazy)。全部参数见 [vapoursynth/README.md](vapoursynth/README.md)。
 
-**文件。** 程序 `rife` 的参数和 [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan) 相同，可以直接替换；也能处理视频，需要 ffmpeg。全部用法见 [docs/cli.md](docs/cli.md)。
+**文件。** 程序 `rife` 的参数和 [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan) 相同，可以直接替换；也能处理视频，需要 ffmpeg。剪辑时统一帧率：`rife video.interpolate input=clip.mov fps=23.976 format=editing`，输出 ProRes 422 HQ。全部用法见 [docs/cli.md](docs/cli.md)。
 
 ```
 rife -i clip.mp4 -o out.mp4 -r 60      一段视频

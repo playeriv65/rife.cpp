@@ -135,7 +135,7 @@ def results(folder):
             for i, kind in enumerate(SLOW)
         },
         'cancelled': ('tool', 'film.mkv', {'fps': '240', **best}, {'cancelAt': 0.2}),
-        'reached': ('tool', 'film.mkv', {'fps': '20', **best}),
+        'reached': ('tool', 'film.mkv', {'fps': '1x', **best}),
         'shots': ('shots', 'film ü.mp4', {'start': 1.0007, 'fps': 60, 'width': 96, 'height': 54}),
         'full': ('encoded', 'full.mp4', {'fps': '30', **best}),
         'deep': ('encoded', 'deep.webm', {'fps': '30', **best}),

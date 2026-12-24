@@ -18,14 +18,17 @@ std::string own_folder();
 struct Video {  // the first video stream of a file
   std::string codec;
   int width, height;  // as shown: rotated, square pixels
-  int bits;
+  int depth;          // bits per sample in the file
+  int bits;           // the same as it is read: 8, 10, 12 or 16
   int subsample_x, subsample_y;
-  Fraction fps;   // mean
-  Fraction grid;  // the frames' times are multiples of 1 / grid, unless the durations are arbitrary
-  double tick;    // times are rounded to this
+  bool alpha;
+  bool converted;  // from RGB or gray, to the matrix and range below
+  Fraction fps;    // mean
+  Fraction grid;   // the frames' times are multiples of 1 / grid, unless the durations are arbitrary
+  double tick;     // times are rounded to this
   double duration_s, size_mb;
-  int64_t frames;  // counted from duration and rate where the file does not say
-  bool sound;
+  int64_t frames;                                                   // counted from duration and rate where the file does not say
+  std::vector<std::string> sound, subtitles;                        // codecs of the streams
   std::string range, matrix, primaries, transfer, chroma_location;  // as ffmpeg names them, empty: not said
   std::string pixels() const;                                       // ffmpeg's name of its planar format
 };
@@ -67,8 +70,14 @@ struct Choice {
   Encoder encoder;
   std::string pixels;
 };
-// The first encoder on this computer for the codec and pixel format; else with 8 bits, 4:2:0; else for another codec. Throws no_encoder
-Choice choose_encoder(const std::string& codec, const Video& video);
+// What this computer encodes the result with; `end` is that of its file. Editing formats, and all with `editing`, become ProRes 422 HQ. Else the codec of the
+// video or the next one that keeps the depth, 10 bits for everything above 8, ProRes if there is none, which may need `.mov`; 8 bits only where nothing else is
+// left. Throws no_encoder
+Choice choose_encoder(const Video& video, bool editing, const std::string& end, bool may_become_mov);
+// What of the video the result will not have: alpha, 4:4:4 or 4:2:2, 12 bit, subtitles
+std::vector<std::string> not_kept(const Video& video, const Choice& choice, const std::string& end);
+bool holds_subtitles(const Video& video, const std::string& end);
+std::string end_of(const std::string& file);  // .mp4, in small letters
 
 // A run of ffmpeg that writes a file: under another name until it is complete
 class Sink {

@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import time
+from fractions import Fraction
 from pathlib import Path
 
 import check
@@ -112,6 +113,151 @@ def test_every_output_frame_shows_its_time(rife, clips, tmp_path, clip, fps, rat
     for key in ('codec_name', 'pix_fmt', 'color_range', 'color_space', 'color_primaries', 'color_transfer'):
         assert streams['video'].get(key) == source['video'].get(key), key
     assert duration == pytest.approx(source_duration, abs=0.05)
+
+
+@pytest.mark.parametrize(
+    'source, target',
+    [
+        ('24', '23.976'), ('24000/1001', '24'), ('25', '24'), ('24000/1001', '25'), ('30', '29.97'), ('30000/1001', '25'), ('60', '24'),
+        ('60000/1001', '30'), ('50', '59.94'), ('60', '50'), ('60000/1001', '60'),
+    ],
+)  # fmt: skip
+def test_every_rate_becomes_every_other(rife, tmp_path, source, target):
+    """What an editor does with clips of several rates on one timeline: the length stays, and every frame is the one of its time"""
+    clip = tmp_path / 'clip.mkv'  # its times are in milliseconds
+    run(FFMPEG, '-v', 'error', '-f', 'lavfi', '-i', NUMBERED.format(rate=source), '-f', 'lavfi', '-i', 'sine', '-t', 2, '-c:v', 'libx264', '-qp', 0,
+        '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', clip)  # fmt: skip
+    result = rife('video.interpolate', input=clip, output=tmp_path / 'out.mkv', fps=target)
+    own, rate = (
+        round(float(Fraction(r)) * 1.001) / 1.001 if '.' in r else float(Fraction(r)) for r in (source, target)
+    )
+    assert result['fps'] == pytest.approx(rate, rel=2e-6)
+    numbers, times = shown(result['output'])
+    assert len(numbers) == result['frames'] == pytest.approx(2 * rate, abs=1)
+    assert times == pytest.approx(np.arange(len(times)) / rate, abs=2e-3)
+    np.testing.assert_allclose(numbers[:-2], np.arange(len(numbers) - 2) / rate * own, atol=1.1)
+    assert describe(result['output'])[1] == pytest.approx(describe(clip)[1], abs=0.05)
+
+
+def ffmpeg_with(folder, encoders):
+    """An ffmpeg that has only these encoders for pictures"""
+    folder.mkdir()
+    probe = Path(FFMPEG).with_name('ffprobe')
+    (folder / 'ffprobe').symlink_to(probe if probe.exists() else shutil.which('ffprobe'))
+    (folder / 'ffmpeg').write_text(f"""#!/bin/bash
+[[ " $* " != *" -encoders "* ]] || {{ {FFMPEG} "$@" | grep -E '^ [^V]|^ V.* ({'|'.join(encoders)}) '; exit; }}
+for ((i = 1; i < $#; ++i)); do
+  j=$((i + 1))
+  [[ ${{!i}} != -c:v || " {' '.join(encoders)} " == *" ${{!j}} "* ]] || exit 1
+done
+exec {FFMPEG} "$@"
+""")
+    (folder / 'ffmpeg').chmod(0o755)
+    return str(folder / 'ffmpeg')
+
+
+ANY = ['libx264', 'libx265', 'libsvtav1', 'prores_ks']
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='a shell script stands in for ffmpeg')
+@pytest.mark.parametrize(
+    'source, encoders, options, end, codec, pixels, lost',
+    [
+        # an editing format stays one
+        ('prores_ks yuv422p10le mov', ANY, {}, 'mov', 'prores', 'yuv422p10le', []),
+        ('prores_ks yuva444p10le mov', ANY, {}, 'mov', 'prores', 'yuv422p10le', ['alpha', '4:4:4', '12 bit']),
+        ('dnxhd yuv422p10le mov', ANY, {}, 'mov', 'prores', 'yuv422p10le', []),
+        # what is above 8 bits has 10, if need be with another codec
+        ('libx264 yuv420p10le mp4', ANY, {}, 'mp4', 'h264', 'yuv420p10le', []),
+        ('libx264 yuv422p10le mp4', ANY, {}, 'mp4', 'h264', 'yuv422p10le', []),
+        ('libx265 yuv420p12le mkv', ANY, {}, 'mkv', 'hevc', 'yuv420p10le', ['12 bit']),
+        ('libx264 yuv420p10le mp4', ['libopenh264', 'libsvtav1', 'prores_ks'], {}, 'mp4', 'av1', 'yuv420p10le', []),
+        ('libx264 yuv422p10le mp4', ['libopenh264', 'libsvtav1', 'prores_ks'], {}, 'mp4', 'av1', 'yuv420p10le', ['4:2:2']),
+        ('libx264 yuv420p10le mp4', ['libopenh264', 'prores_ks'], {}, 'mov', 'prores', 'yuv422p10le', []),
+        ('libx264 yuv420p10le mkv', ['libopenh264', 'prores_ks'], {}, 'mkv', 'prores', 'yuv422p10le', []),
+        ('libx264 yuv420p10le mp4', ['libopenh264'], {}, 'mp4', 'h264', 'yuv420p', ['10 bit']),
+        # 16 bits per channel, and transparency
+        ('ffv1 gbrp16le mkv', ANY, {}, 'mkv', 'h264', 'yuv444p10le', ['16 bit']),
+        ('png rgb48be mov', ANY, {}, 'mov', 'h264', 'yuv444p10le', ['16 bit']),
+        ('png rgba mov', ANY, {}, 'mov', 'h264', 'yuv444p', ['alpha']),
+        ('libvpx-vp9 yuva420p webm', ANY, {}, 'mkv', 'h264', 'yuv420p', ['alpha']),
+        ('ffv1 gray mkv', ANY, {}, 'mkv', 'h264', 'yuv420p', []),
+        # for an editing program
+        ('libx264 yuv420p mp4', ANY, {'format': 'editing'}, 'mov', 'prores', 'yuv422p10le', []),
+        ('libx264 yuvj420p mp4', ANY, {'format': 'editing'}, 'mov', 'prores', 'yuv422p10le', []),
+        ('libx264 yuv444p mkv', ANY, {'format': 'editing'}, 'mov', 'prores', 'yuv422p10le', ['4:4:4']),
+    ],
+)  # fmt: skip
+def test_nothing_is_lost_in_silence(
+    program, tmp_path, monkeypatch, source, encoders, options, end, codec, pixels, lost
+):
+    encoder, format, container = source.split()
+    clip = tmp_path / f'clip.{container}'
+    size = '1280x720' if encoder == 'dnxhd' else f'{W}x{H}'
+    how = {'dnxhd': ['-profile:v', 'dnxhr_hqx'], 'libx264': ['-qp', 0], 'libvpx-vp9': ['-crf', 5, '-b:v', 0]}
+    picture = f'nullsrc=s={size}:r=24,format=yuv444p16le,geq=lum=65535*(0.3+0.2*X/W):cb=32768:cr=32768'
+    run(FFMPEG, '-v', 'error', '-f', 'lavfi', '-i', picture, '-frames:v', 5, '-c:v', encoder, *how.get(encoder, []), '-pix_fmt', format, clip)  # fmt: skip
+    monkeypatch.setenv('RIFE_FFMPEG', ffmpeg_with(tmp_path / 'tools', encoders))
+    call = [program, 'video.interpolate', f'input={clip}', *(f'{k}={v}' for k, v in options.items())]
+    plan = json.loads(run(*call, '--dry-run'))
+    r = subprocess.run([*map(str, call), '--progress'], capture_output=True, check=False)
+    result = json.loads(r.stdout)
+    assert result['ok'], result
+    first = json.loads(r.stderr.splitlines()[0])
+    assert result['not_kept'] == plan['not_kept'] == lost
+    assert first.get('not_kept', []) == lost and (not lost or first['progress'] == 0)
+    assert (result['output'], result['codec']) == (str(tmp_path / f'clip_60fps.{end}'), codec) == (plan['output'], plan['codec'])  # fmt: skip
+    made = describe(result['output'])[0]['video']
+    assert (made['codec_name'], made['pix_fmt']) == (codec, pixels)
+
+    def luma(path):
+        raw = run(FFMPEG, '-v', 'error', '-i', path, '-frames:v', 1, '-vf', 'scale=out_range=tv:out_color_matrix=bt709,format=yuv444p16le,extractplanes=y',
+                  '-f', 'rawvideo', '-')  # fmt: skip
+        return np.frombuffer(raw, '<u2').astype(float) / 257
+
+    assert abs(luma(clip) - luma(result['output'])).mean() < 1.5  # of 255; libopenh264 is coarse
+    bits = 10 if '10' in pixels else 8
+    if bits == 10 and format not in ('yuv420p', 'yuvj420p', 'yuv444p'):  # the steps of the ramp are really there
+        row = luma(result['output']).reshape(-1, int(size.split('x')[0]))[H // 2]
+        assert len(np.unique(row)) > 60
+
+
+@pytest.mark.parametrize(
+    'encoder, format', [('png', 'rgb24'), ('png', 'rgb48be'), ('ffv1', 'gbrp10le'), ('qtrle', 'argb')]
+)
+@pytest.mark.parametrize('kind', ['source', 'editing'])
+def test_rgb_keeps_its_colours(rife, tmp_path, encoder, format, kind):
+    clip = tmp_path / 'clip.mov' if encoder != 'ffv1' else tmp_path / 'clip.mkv'
+    run(FFMPEG, '-v', 'error', '-f', 'lavfi', '-i', f'color=0xC83214:s={W}x{H}:r=24:d=0.2,format=gbrp', '-c:v', encoder, '-pix_fmt', format, clip)  # fmt: skip
+    result = rife('video.interpolate', input=clip, format=kind)
+    raw = run(FFMPEG, '-v', 'error', '-i', result['output'], '-frames:v', 1, '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-')
+    assert np.frombuffer(raw, np.uint8).reshape(-1, 3).mean(0) == pytest.approx([0xC8, 0x32, 0x14], abs=4)
+
+
+def test_a_file_for_editing(rife, clips, tmp_path):
+    """Sound that is compressed becomes PCM, other PCM is copied, and subtitles that a .mov cannot hold are named"""
+    result = rife('video.interpolate', input=clips / 'film.mkv', output=tmp_path / 'a.mov', format='editing', fps=25)
+    assert result['not_kept'] == ['subtitles']
+    streams, duration = describe(result['output'])
+    assert streams.keys() == {'video', 'audio'} and streams['audio']['codec_name'] == 'pcm_s24le'
+    assert duration == pytest.approx(3, abs=0.05)
+    clip = tmp_path / 'pcm.mov'
+    run(FFMPEG, '-v', 'error', '-i', clips / 'film ü.mp4', '-map', 0, '-c', 'copy', '-c:a', 'pcm_s16le', clip)
+    result = rife('video.interpolate', input=clip, output=tmp_path / 'b.mov', format='editing')
+    streams, _ = describe(result['output'])
+    assert result['not_kept'] == [] and streams['audio']['codec_name'] == 'pcm_s16le' and 'subtitle' in streams
+    result = rife('video.slow_motion', input=clip, output=tmp_path / 'c.mov', format='editing')
+    streams, duration = describe(result['output'])
+    assert streams['audio']['codec_name'] == 'pcm_s24le' and duration == pytest.approx(6, abs=0.1)
+
+
+def test_a_person_reads_what_is_not_kept(program, tmp_path, monkeypatch):
+    monkeypatch.setenv('RIFE_FFMPEG', FFMPEG)
+    clip = tmp_path / 'clip.mov'
+    run(FFMPEG, '-v', 'error', '-f', 'lavfi', '-i', f'color=red@0.5:s={W}x{H}:d=0.2,format=rgba', '-c:v', 'png', clip)
+    for call in ['video.interpolate', f'input={clip}'], ['-i', clip, '-o', tmp_path / 'out.mov']:
+        r = subprocess.run([program, *call], capture_output=True, check=True)
+        assert r.stderr.decode().splitlines() == ['not kept: alpha']
 
 
 @pytest.mark.parametrize('clip, bits, white', [('film.mkv', 8, 235), ('hdr.mkv', 10, 572)])  # 203 cd/m2, BT.2408
@@ -346,7 +492,9 @@ def test_errors(rife, clips, tmp_path):
         ('bad_argument', 2, 'video.interpolate', {}),
         ('bad_argument', 2, 'video.interpolate', {'input': film, 'speed': 2}),
         ('bad_argument', 2, 'video.interpolate', {'input': film, 'fps': 'fast'}),
-        ('rate_reached', 1, 'video.interpolate', {'input': film, 'fps': 24}),
+        ('rate_reached', 1, 'video.interpolate', {'input': film, 'fps': '23.976'}),
+        ('rate_reached', 1, 'video.interpolate', {'input': film, 'fps': '1x'}),
+        ('bad_argument', 2, 'video.interpolate', {'input': film, 'format': 'editing', 'output': tmp_path / 'x.mp4'}),
         ('bad_argument', 2, 'video.interpolate', {'input': film, 'quality': 'low'}),
         ('bad_argument', 2, 'video.slow_motion', {'input': film, 'slowdown': 0.5}),
         ('model_missing', 2, 'video.interpolate', {'input': film, 'model': 'other', 'output': tmp_path / 'x.mkv'}),

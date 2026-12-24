@@ -49,7 +49,11 @@ inline Fraction rate_of(const std::string& text, const Fraction& own) {
   if (f.value() > 1000) throw Failure(RIFE_BAD_ARGUMENT, "fps=" + text + " is more than 1000 frames per second");
   return f;
 }
-inline bool raises(const Fraction& rate, const Fraction& own) { return rate.value() > own.value() * 1.001; }
+// Whether a video has other frames with this rate than with its own one. One without a constant rate (NewRate: grid) always gets one
+inline bool changes(const Fraction& rate, const Fraction& own, const Fraction& grid) {
+  const auto same = [](const Fraction& a, const Fraction& b) { return std::abs(a.value() / b.value() - 1) < 1e-5; };  // 24 and 23.976: 1e-3
+  return !same(rate, own) || !same(own, grid);
+}
 
 // The caller reads the source frames in order and holds the last two of them; output frames are asked for in order:
 //   while (rate.wants(n)) the next source frame ? rate.add(its time) : rate.end();

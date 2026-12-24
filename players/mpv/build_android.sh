@@ -110,7 +110,7 @@ if step ffmpeg; then
     --enable-shared --disable-static --disable-autodetect --disable-debug --disable-doc --disable-ffplay --disable-devices \
     --disable-encoders --disable-muxers --disable-filters \
     --enable-jni --enable-mediacodec --enable-libdav1d --enable-zlib --enable-iconv --enable-version3 --enable-mbedtls --enable-indev=lavfi \
-    --enable-encoder="$(join {h264,hevc,av1}_mediacodec aac pcm_s16le png mjpeg rawvideo wrapped_avframe mov_text srt ass)" \
+    --enable-encoder="$(join {h264,hevc,av1}_mediacodec prores_ks aac pcm_s16le pcm_s24le png mjpeg rawvideo wrapped_avframe mov_text srt ass)" \
     --enable-muxer=mp4,mov,matroska,nut,yuv4mpegpipe,rawvideo,image2,image2pipe,null,spdif \
     --enable-filter="$(join color scale format setsar showinfo fps setpts asetpts trim atrim atempo aresample aformat null anull \
       transpose hflip vflip rotate crop pad bwdif hwdownload)" > ../ffmpeg.log \

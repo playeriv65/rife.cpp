@@ -113,7 +113,7 @@ abstract class L10n {
   /// No description provided for @interpolateAbout.
   ///
   /// In en, this message translates to:
-  /// **'Turns 24 or 30 fps video into 60 fps or more'**
+  /// **'Turns a video into 60 fps or another frame rate'**
   String get interpolateAbout;
 
   /// No description provided for @slowMotion.
@@ -290,6 +290,54 @@ abstract class L10n {
   /// **'Removed'**
   String get soundNone;
 
+  /// No description provided for @format.
+  ///
+  /// In en, this message translates to:
+  /// **'Format'**
+  String get format;
+
+  /// No description provided for @formatSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Like the original'**
+  String get formatSource;
+
+  /// No description provided for @formatEditing.
+  ///
+  /// In en, this message translates to:
+  /// **'For editing (ProRes)'**
+  String get formatEditing;
+
+  /// No description provided for @notKept.
+  ///
+  /// In en, this message translates to:
+  /// **'Not kept: {what}'**
+  String notKept(String what);
+
+  /// No description provided for @alpha.
+  ///
+  /// In en, this message translates to:
+  /// **'transparency'**
+  String get alpha;
+
+  /// No description provided for @colourSampling.
+  ///
+  /// In en, this message translates to:
+  /// **'{sampling} colour'**
+  String colourSampling(String sampling);
+
+  /// No description provided for @depth.
+  ///
+  /// In en, this message translates to:
+  /// **'{bits} bits per colour'**
+  String depth(String bits);
+
+  /// No description provided for @comma.
+  ///
+  /// In en, this message translates to:
+  /// **', '**
+  String get comma;
+
   /// No description provided for @megabytes.
   ///
   /// In en, this message translates to:
@@ -431,7 +479,7 @@ abstract class L10n {
   /// No description provided for @errorRateReached.
   ///
   /// In en, this message translates to:
-  /// **'The video has this frame rate or a higher one already.'**
+  /// **'The video has this frame rate already; every frame would stay as it is.'**
   String get errorRateReached;
 
   /// No description provided for @errorOutputExists.

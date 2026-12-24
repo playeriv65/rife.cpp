@@ -166,7 +166,8 @@ def test_a_video(rife, folder):
     assert frames() == (12, 48)
     assert frames('-r', 60) == (15, 60)
     assert frames('-n', 16) == (16, 64)
-    assert rife('-i', 'clip.mkv', '-o', 'out.mkv', '-r', 12, status=255)
+    assert frames('-r', 12) == (3, 12)
+    assert rife('-i', 'clip.mkv', '-o', 'out.mkv', '-r', 24, status=255)
     assert rife('-i', 'none.mkv', '-o', 'out.mkv', status=255)
 
 

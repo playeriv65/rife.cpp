@@ -19,10 +19,11 @@ void main() {
         if (key == 'device') own.remove('values_from'); // one GPU is all that a browser shows
         expect(value, own, reason: '${action['id']} $key');
       }
-      // What it lacks: the name of the file
+      // What it lacks: the name of the file, and ProRes
       expect(
         program.keys.toSet().difference(page.keys.toSet()).difference({
           'output',
+          'format',
           'device',
           'width',
           'height',

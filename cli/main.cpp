@@ -95,6 +95,10 @@ std::string guide() {
 // Lines with the progress, at most ten per second
 class Progress {
  public:
+  static void not_kept(const std::vector<std::string>& what) {
+    std::fprintf(stderr, "%s\n", Json().add("progress", 0).add("not_kept", Json::Array(what.begin(), what.end())).text().c_str());
+    std::fflush(stderr);
+  }
   void operator()(double done, double remaining) {
     const auto now = std::chrono::steady_clock::now();
     if (now < next_ && done < 1) return;
@@ -123,7 +127,7 @@ int run_action(const std::vector<std::string>& given) {
     for (size_t i = 1; i < given.size(); ++i) {
       const std::string& o = given[i];
       if (o == "--progress")
-        run.progress = Progress();
+        run.progress = Progress(), run.not_kept = Progress::not_kept;
       else if (o == "--dry-run")
         run.dry_run = true;
       else if (o == "--yes")
@@ -135,7 +139,7 @@ int run_action(const std::vector<std::string>& given) {
       else
         values.push_back(o);
     }
-    if (!run.progress) run.progress = [](double, double) {};
+    if (!run.progress) run.progress = [](double, double) {}, run.not_kept = tell_not_kept;
     if (given[0] == "actions") return finish(list(), kDone, stdout);
     if (given[0] == "guide") {
       std::fputs(guide().c_str(), stdout);
@@ -165,6 +169,13 @@ int run_action(const std::vector<std::string>& given) {
 }  // namespace
 
 bool cancelled() { return stopped; }
+
+void tell_not_kept(const std::vector<std::string>& what) {
+  std::string line = "not kept: ";
+  for (const std::string& w : what) line += (&w == what.data() ? "" : ", ") + w;
+  std::fprintf(stderr, "%s\n", line.c_str());
+  std::fflush(stderr);
+}
 
 int main(int argc, char** argv) {
   std::signal(SIGINT, on_signal);

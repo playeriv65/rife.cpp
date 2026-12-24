@@ -67,6 +67,8 @@ class QueueList extends StatelessWidget {
                     style: quiet,
                   ),
                 },
+                if (job.notKept.isNotEmpty && job.state is! Failed)
+                  Text(notKeptText(l10n, job.notKept), style: quiet?.copyWith(color: colorScheme.error)),
               ],
             ),
           ),

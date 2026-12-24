@@ -31,6 +31,7 @@ class PhoneRife implements Rife {
     Map<String, Object> arguments, {
     bool replace = false,
     void Function(RunProgress)? onProgress,
+    void Function(List<String>)? onNotKept,
     Future<void>? abort,
   }) async {
     final given = {
@@ -39,7 +40,7 @@ class PhoneRife implements Rife {
       if (action == 'device.benchmark') 'gpu_mhz': MpvLibrary.megahertz,
     };
     if (!_makesVideos.contains(action)) {
-      return _rife.run(action, given, replace: replace, onProgress: onProgress, abort: abort);
+      return _rife.run(action, given, replace: replace, onProgress: onProgress, onNotKept: onNotKept, abort: abort);
     }
     final cancelled = Completer<void>();
     final notification = _phone.cancelled.listen((_) => cancelled.isCompleted ? null : cancelled.complete());
@@ -57,6 +58,7 @@ class PhoneRife implements Rife {
           _phone.work(title, progress.fraction, cancel: cancel);
           onProgress?.call(progress);
         },
+        onNotKept: onNotKept,
         abort: cancelled.future,
       );
       if (result['output'] case final String output) await _phone.publish(output);

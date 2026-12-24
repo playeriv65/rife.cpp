@@ -53,6 +53,7 @@ void main() {
   testWidgets('chosen files run with the chosen options', (tester) async {
     await open(tester);
     await tap(tester, '4×');
+    await tap(tester, 'For editing (ProRes)');
     await tap(tester, 'RIFE nightly 2026-12-22, unfinished');
     await tap(tester, 'Fast');
     files.next = ['/v/a.mp4', '/v/b.mp4'];
@@ -61,15 +62,21 @@ void main() {
     expect(rife.runs.single.arguments, {
       'input': '/v/a.mp4',
       'fps': '4x',
+      'format': 'editing',
       'model': 'nightly',
       'quality': 'fast',
       'device': '0',
     });
     expect(find.text('Waiting'), findsOneWidget);
 
+    rife.runs.single.onNotKept!(['alpha', '4:4:4', '12 bit']);
+    await settle(tester);
+    const lost = 'Not kept: transparency, 4:4:4 colour, 12 bits per colour';
+    expect(find.text(lost), findsOneWidget);
     rife.runs.single.finish('/v/a_96fps.mp4');
     await settle(tester);
     expect(find.text('0:06 · 12.5 MB'), findsOneWidget);
+    expect(find.text(lost), findsOneWidget);
     await tap(tester, 'Open folder');
     expect(files.shown, ['/v/a_96fps.mp4']);
   });
@@ -159,6 +166,11 @@ void main() {
       testWidgets('every page fits $size in $language', (tester) async {
         await open(tester, language: language, size: size);
         files.next = ['/v/${'a long name ' * 10}.mp4', '/v/b.mp4'];
+        await tester.scrollUntilVisible(
+          find.byType(FilledButton),
+          100,
+          scrollable: find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first,
+        );
         await tester.ensureVisible(find.byType(FilledButton));
         await tester.pump();
         await tester.tap(find.byType(FilledButton));
@@ -198,6 +210,7 @@ class _NoProgram extends MemoryRife {
     Map<String, Object> arguments, {
     bool replace = false,
     void Function(RunProgress)? onProgress,
+    void Function(List<String>)? onNotKept,
     Future<void>? abort,
   }) => throw const RifeException('program_missing', '');
 }

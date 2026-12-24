@@ -1,6 +1,7 @@
 // Stands in for the program `rife` with the contract of docs/cli.md. The videos are made with ffmpeg (RIFE_FFMPEG, or on
 // the PATH; ffprobe beside it), new frames with its filter minterpolate. Some names of inputs need no ffmpeg:
-// `fail-<code>.mp4` fails with that code, `crash.mp4` ends without a result, `slow.mp4` takes ten seconds.
+// `fail-<code>.mp4` fails with that code, `crash.mp4` ends without a result, `slow.mp4` takes ten seconds,
+// and so does `transparent.mp4`, of which not everything is kept.
 
 import 'dart:async';
 import 'dart:convert';
@@ -125,7 +126,7 @@ double _fraction(String text) {
 Future<Map<String, Object?>> _write(String id, String input, Map<String, String> values) async {
   double number(String name, double fallback) => values[name] == null ? fallback : double.parse(values[name]!);
   final name = p.basenameWithoutExtension(input);
-  final slow = name == 'slow';
+  final slow = name == 'slow' || name == 'transparent';
   final info = slow ? const {'fps': 24.0, 'duration_s': 10.0} : await _probe(input);
   final fps = info['fps'] as double;
   final duration = info['duration_s'] as double;
@@ -167,6 +168,14 @@ Future<Map<String, Object?>> _write(String id, String input, Map<String, String>
 
   final part = File(p.join(p.dirname(output), '.${p.basename(output)}.part'));
   final watch = Stopwatch()..start();
+  if (name == 'transparent' && _options.contains('--progress')) {
+    stderr.writeln(
+      jsonEncode({
+        'progress': 0,
+        'not_kept': ['alpha', '12 bit'],
+      }),
+    );
+  }
   void report(double progress) {
     if (!_options.contains('--progress')) return;
     final elapsed = watch.elapsedMilliseconds / 1000;

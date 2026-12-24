@@ -57,11 +57,12 @@ function rateOf(job: Job, film: Film, rates: NewRate): Fraction {
   if (!job.fps) return own;
   let found;
   try {
-    found = rates.rate(job.fps, own);
+    found = rates.rate(job.fps, film.rates);
   } catch (e) {
     throw new Failure('bad_argument', (e as Error).message);
   }
-  if (!found.raises && !job.slowdown) throw new Failure('rate_reached', `the video has ${short(value(own))} frames per second already`);
+  if (!found.changes && !job.slowdown)
+    throw new Failure('rate_reached', `the video has ${short(value(own))} frames per second already, so every frame would stay as it is`);
   return found.rate;
 }
 

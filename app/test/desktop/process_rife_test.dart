@@ -54,6 +54,28 @@ void main() {
     );
   });
 
+  test('what is not kept is said before the work', () async {
+    final input = file('transparent.mp4');
+    File(input).createSync();
+    final abort = Completer<void>();
+    final heard = <Object>[];
+    final run = rife.run(
+      'video.interpolate',
+      {'input': input},
+      abort: abort.future,
+      onNotKept: heard.add,
+      onProgress: (p) {
+        heard.add(p.fraction);
+        if (!abort.isCompleted) abort.complete();
+      },
+    );
+    await expectLater(run, failsWith('cancelled'));
+    expect(heard.take(2), [
+      ['alpha', '12 bit'],
+      0.0,
+    ]);
+  });
+
   test('progress arrives while it runs, and cancelling leaves nothing behind', () async {
     final input = file('slow.mp4');
     File(input).createSync();

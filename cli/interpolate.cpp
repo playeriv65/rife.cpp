@@ -93,36 +93,49 @@ class Between {
 
 std::vector<std::string> encode_command(const Job& job, const Choice& choice, double start) {
   const Video& v = job.video;
-  const bool slow = job.slowdown != 1;
+  const bool slow = job.slowdown != 1, prores = choice.encoder.codec == "prores";
+  const std::string end = end_of(job.output);
   std::vector<std::string> c = {"-f",         "rawvideo",    "-pix_fmt", v.pixels(), "-video_size", std::to_string(v.width) + 'x' + std::to_string(v.height),
                                 "-framerate", job.fps.text()};
   const auto add = [&](std::vector<std::string> more) { c.insert(c.end(), more.begin(), more.end()); };
-  const auto tags = [&] {
-    if (!v.range.empty()) add({"-color_range", v.range});
+  const auto tags = [&](const std::string& range) {
+    if (!range.empty()) add({"-color_range", range});
     if (!v.matrix.empty()) add({"-colorspace", v.matrix});
     if (!v.primaries.empty()) add({"-color_primaries", v.primaries});
     if (!v.transfer.empty()) add({"-color_trc", v.transfer});
     if (!v.chroma_location.empty()) add({"-chroma_sample_location", v.chroma_location});
   };
-  tags();
+  // Programs that edit want PCM and may refuse the rest. What is PCM already stays as it is, unless its speed changes
+  const auto keep_sound = [&] {
+    add({"-c:a", "copy"});
+    for (size_t i = 0; job.editing && i < v.sound.size(); ++i)
+      if (v.sound[i].rfind("pcm_s", 0) && v.sound[i].rfind("pcm_f", 0)) add({"-c:a:" + std::to_string(i), "pcm_s24le"});
+  };
+  tags(v.range);
   add({"-itsoffset", Json(start * job.slowdown).text(), "-i", "pipe:0", "-i", job.input, "-map", "0:v"});
   if (!slow) {
-    add({"-map", "1:a?", "-map", "1:s?", "-map", "1:t?", "-map_chapters", "1", "-c", "copy"});
-  } else if (job.sound != "none" && v.sound) {  // subtitles and chapters would come at the wrong time
+    add({"-map", "1:a?", "-map_chapters", "1", "-c", "copy"});
+    keep_sound();
+    if (holds_subtitles(v, end)) add({"-map", "1:s?"});
+    if (end == ".mkv") add({"-map", "1:t?"});
+  } else if (job.sound != "none" && !v.sound.empty()) {  // subtitles and chapters would come at the wrong time
     add({"-map", "1:a?", "-map_chapters", "-1"});
     if (job.sound == "keep") {
-      add({"-c:a", "copy"});
+      keep_sound();
     } else {
       std::string filter;
       const int halves = static_cast<int>(std::log2(job.slowdown));  // one atempo goes down to 0.5
       for (int i = 0; i < halves; ++i) filter += "atempo=0.5,";
-      add({"-af", filter + "atempo=" + Json(std::pow(2, halves) / job.slowdown).text(), "-c:a", "aac", "-b:a", "192k"});
+      add({"-af", filter + "atempo=" + Json(std::pow(2, halves) / job.slowdown).text()});
+      prores ? add({"-c:a", "pcm_s24le"}) : add({"-c:a", "aac", "-b:a", "192k"});
     }
   }
   add({"-map_metadata", "1"});
   add(choice.encoder.options(v));
   add({"-pix_fmt", choice.pixels});
-  tags();
+  const bool full = prores && v.range == "pc";  // ProRes cannot say so, and players would take it for the usual range
+  if (full) add({"-vf", "scale=in_range=pc:out_range=tv"});
+  tags(full ? "tv" : v.range);
   return c;
 }
 
@@ -136,7 +149,9 @@ Json interpolate(const Job& job, const Run& run) {
   const double rate = job.fps.value();
   NewRate times(v.fps, v.grid, v.tick, job.fps, job.slowdown);
   int64_t frames = times.expected(v.duration_s);
-  const Choice choice = choose_encoder(v.codec, v);
+  const Choice& choice = job.choice;
+  const std::vector<std::string> lost = not_kept(v, choice, end_of(job.output));
+  if (!lost.empty() && run.not_kept && !run.dry_run) run.not_kept(lost);
   const Between between(job.computing, {v.width, v.height, v.bits, v.subsample_x, v.subsample_y, 0, 0, 0, 0}, v.range == "pc", chroma_location_of(v));
 
   Json result;
@@ -146,6 +161,7 @@ Json interpolate(const Job& job, const Run& run) {
         .add("fps", rate)
         .add("duration_s", static_cast<double>(frames) / rate)
         .add("codec", choice.encoder.codec)
+        .add("not_kept", Json::Array(lost.begin(), lost.end()))
         .add("size_mb", size_mb);
   };
   if (run.dry_run) {
@@ -159,8 +175,18 @@ Json interpolate(const Job& job, const Run& run) {
       for (int i = 1; i <= 4; ++i) between.at(*a, *b, i / 5.);
       each = seconds_since(from) / 4;
     }
-    const double made = static_cast<double>(frames) * std::max(0., 1 - v.fps.value() / job.slowdown / rate);
-    report(v.size_mb * job.slowdown * std::sqrt(rate / v.fps.value() * job.slowdown));
+    // The frames that lie between two of the video; the pattern repeats long before the end of these
+    const double step = v.fps.value() / job.slowdown / rate;
+    int64_t between_two = 0;
+    constexpr int64_t kSome = 10000;
+    for (int64_t n = 0; n < kSome; ++n) {
+      const double t = static_cast<double>(n) * step - std::floor(static_cast<double>(n) * step);
+      between_two += t > kNear && t < 1 - kNear;
+    }
+    const double made = static_cast<double>(frames) * static_cast<double>(between_two) / static_cast<double>(kSome);
+    // 422 HQ has 220 Mbit/s at 1920 x 1080 and 29.97 frames per second, others go by the video
+    report(choice.encoder.codec == "prores" ? 220. / 8 / 29.97 * v.width * v.height / (1920 * 1080) * static_cast<double>(frames)
+                                            : v.size_mb * job.slowdown * std::sqrt(rate / v.fps.value() * job.slowdown));
     return result.add("expected_s", made * each + v.duration_s / 20);
   }
 

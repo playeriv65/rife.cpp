@@ -71,7 +71,7 @@ export interface Exports {
   rife_web_moved(a: number, b: number, pixels: number): number;
   rife_web_look(id: number, luma: number): void;
   rife_web_level(quality: number, levels: number): number;
-  rife_web_rate(text: number, own: number, rate: number): number;
+  rife_web_rate(text: number, own: number, grid: number, rate: number): number;
   rife_web_file(fps: number, grid: number, tick: number, rate: number, slowdown: number): void;
   rife_web_file_expected(seconds: number): number;
   rife_web_file_add(time: number): void;

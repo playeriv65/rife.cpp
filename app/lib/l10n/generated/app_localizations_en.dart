@@ -19,7 +19,7 @@ class L10nEn extends L10n {
   String get interpolate => 'Frame interpolation';
 
   @override
-  String get interpolateAbout => 'Turns 24 or 30 fps video into 60 fps or more';
+  String get interpolateAbout => 'Turns a video into 60 fps or another frame rate';
 
   @override
   String get slowMotion => 'Slow motion';
@@ -117,6 +117,36 @@ class L10nEn extends L10n {
   String get soundNone => 'Removed';
 
   @override
+  String get format => 'Format';
+
+  @override
+  String get formatSource => 'Like the original';
+
+  @override
+  String get formatEditing => 'For editing (ProRes)';
+
+  @override
+  String notKept(String what) {
+    return 'Not kept: $what';
+  }
+
+  @override
+  String get alpha => 'transparency';
+
+  @override
+  String colourSampling(String sampling) {
+    return '$sampling colour';
+  }
+
+  @override
+  String depth(String bits) {
+    return '$bits bits per colour';
+  }
+
+  @override
+  String get comma => ', ';
+
+  @override
   String megabytes(String size) {
     return '$size MB';
   }
@@ -190,7 +220,7 @@ class L10nEn extends L10n {
   String get errorInputUnreadable => 'Not a video, or damaged.';
 
   @override
-  String get errorRateReached => 'The video has this frame rate or a higher one already.';
+  String get errorRateReached => 'The video has this frame rate already; every frame would stay as it is.';
 
   @override
   String get errorOutputExists => 'The result exists already.';

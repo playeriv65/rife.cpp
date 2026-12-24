@@ -36,6 +36,7 @@ class WebRife implements Rife {
     Map<String, Object> arguments, {
     bool replace = false,
     void Function(RunProgress)? onProgress,
+    void Function(List<String>)? onNotKept,
     Future<void>? abort,
   }) async {
     final aborter = AbortController();
@@ -127,7 +128,7 @@ class WebRife implements Rife {
         'fps': {
           'type': 'string',
           'default': '60',
-          'examples': ['60', '2x', '4x'],
+          'examples': ['23.976', '24', '25', '29.97', '30', '50', '59.94', '60', '2x', '4x'],
         },
         ...network,
         'quality': quality,

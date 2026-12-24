@@ -55,10 +55,14 @@ class Job {
   final bool replace;
   final _abort = Completer<void>();
   JobState _state = const Waiting();
+  List<String> _notKept = const [];
 
   Job(this.action, this.input, this.arguments, {this.replace = false});
 
   JobState get state => _state;
+
+  /// What of the video the result will not have, known as soon as it runs ([Rife.run]).
+  List<String> get notKept => _notKept;
 }
 
 /// Runs jobs one after the other, in the order they were added.
@@ -119,6 +123,10 @@ class JobQueue extends ChangeNotifier {
         {'input': job.input.path, ...job.arguments},
         replace: job.replace,
         onProgress: (progress) => _setState(job, Running(progress)),
+        onNotKept: (notKept) {
+          job._notKept = notKept;
+          notifyListeners();
+        },
         abort: job._abort.future,
       );
       _setState(job, Done.fromJson(result));

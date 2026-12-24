@@ -13,10 +13,11 @@ class PendingRun {
   final Map<String, Object> arguments;
   final bool replace;
   final void Function(RunProgress)? onProgress;
+  final void Function(List<String>)? onNotKept;
   final _result = Completer<Json>();
   bool aborted = false;
 
-  PendingRun(this.action, this.arguments, this.replace, this.onProgress);
+  PendingRun(this.action, this.arguments, this.replace, this.onProgress, this.onNotKept);
 
   void finish(String output) => _result.complete({'ok': true, 'output': output, 'duration_s': 6, 'size_mb': 12.5});
   void done() => _result.complete({'ok': true});
@@ -54,6 +55,7 @@ class MemoryRife implements Rife {
     Map<String, Object> arguments, {
     bool replace = false,
     void Function(RunProgress)? onProgress,
+    void Function(List<String>)? onNotKept,
     Future<void>? abort,
   }) async {
     if (action == 'actions') return _json({'version': '0.1.0', 'actions': contract.actions});
@@ -69,7 +71,7 @@ class MemoryRife implements Rife {
     if (action == 'device.describe') return _json(contract.describe(arguments['device']! as String));
     if (action == 'device.rates') return _json({'ok': true, ...contract.rates});
     if (action == 'video.probe') return probe;
-    final run = PendingRun(action, arguments, replace, onProgress);
+    final run = PendingRun(action, arguments, replace, onProgress, onNotKept);
     (action == 'device.benchmark' ? speedTests : runs).add(run);
     abort?.then((_) {
       run.aborted = true;

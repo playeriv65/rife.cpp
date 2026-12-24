@@ -106,7 +106,7 @@ mpv --vf=vapoursynth=script.vpy video.mkv
 
 An mpv with rife.cpp built in, without VapourSynth, is in [players/mpv](players/mpv) (LGPL 2.1 or later, as mpv): RIFE Kit for Windows brings it along. For [mpv-lazy](https://github.com/hooke007/mpv_PlayKit) there is a script that chooses the rate by the display: [players/mpv-lazy](players/mpv-lazy). All arguments: [vapoursynth/README.md](vapoursynth/README.md).
 
-**Files.** The program `rife` takes the arguments of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan) and can stand in its place; videos work too, with ffmpeg. All of it: [docs/cli.md](docs/cli.md).
+**Files.** The program `rife` takes the arguments of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-vulkan) and can stand in its place; videos work too, with ffmpeg. For a timeline in an editing program: `rife video.interpolate input=clip.mov fps=23.976 format=editing` gives any clip the rate of the others, as ProRes 422 HQ. All of it: [docs/cli.md](docs/cli.md).
 
 ```
 rife -i clip.mp4 -o out.mp4 -r 60      a video

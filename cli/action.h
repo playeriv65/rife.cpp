@@ -48,6 +48,7 @@ class Arguments {
 struct Run {
   bool dry_run = false, replace = false;                          // --dry-run, --yes
   std::function<void(double done, double remaining_s)> progress;  // done from 0 to 1; remaining_s negative: unknown
+  std::function<void(const std::vector<std::string>&)> not_kept;  // told before the work begins, if there is anything. May be empty
   std::function<void(const std::string&)> finished;               // a picture: "first second time -> file". May be empty
 };
 
@@ -61,4 +62,5 @@ struct Action {
 const std::vector<Action>& actions();
 Json perform(const std::string& id, const std::vector<std::string>& values, const Run& run);  // an action; values: name=value
 
-bool cancelled();  // by Ctrl+C, SIGTERM or the end of standard input
+void tell_not_kept(const std::vector<std::string>& what);  // a line on stderr for people
+bool cancelled();                                          // by Ctrl+C, SIGTERM or the end of standard input

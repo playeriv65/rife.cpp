@@ -15,7 +15,7 @@ class _Rife implements Rife {
   bool aborted = false;
 
   @override
-  Future<Json> run(action, arguments, {replace = false, onProgress, abort}) {
+  Future<Json> run(action, arguments, {replace = false, onProgress, onNotKept, abort}) {
     asked.add((action, arguments));
     progress = onProgress;
     abort?.then((_) {

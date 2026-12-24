@@ -4,7 +4,8 @@
 #   tool/build_ffmpeg.sh <work folder> <output folder>
 #
 # LGPL 2.1: no GPL parts, so no x264 and x265; H.264, HEVC and AV1 are encoded by the hardware (NVIDIA, AMD, Intel) or by
-# Windows (Media Foundation, which has a software encoder for H.264). All of ffmpeg's own decoders and demuxers are in,
+# Windows (Media Foundation, which has a software encoder for H.264, 8 bits only). ProRes is ffmpeg's own: for editing, and for
+# 10 bits where no hardware takes them. All of ffmpeg's own decoders and demuxers are in,
 # encoders, muxers and filters only as far as `rife` needs them (cli/media.cpp, cli/interpolate.cpp). dav1d decodes AV1.
 set -euo pipefail
 
@@ -61,7 +62,7 @@ PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" ../ffmpeg/configure \
   --disable-encoders --disable-muxers --disable-filters --disable-protocols \
   --enable-zlib --enable-libdav1d --enable-libvpl --enable-ffnvcodec --enable-nvenc --enable-amf --enable-mediafoundation --enable-d3d11va \
   --enable-protocol=file,pipe --enable-indev=lavfi \
-  --enable-encoder="$(join {h264,hevc,av1}_{nvenc,amf,qsv,mf} aac pcm_s16le png rawvideo wrapped_avframe mov_text srt ass)" \
+  --enable-encoder="$(join {h264,hevc,av1}_{nvenc,amf,qsv,mf} prores_ks aac pcm_s16le pcm_s24le png rawvideo wrapped_avframe mov_text srt ass)" \
   --enable-muxer=mp4,mov,matroska,nut,yuv4mpegpipe,rawvideo,image2,image2pipe,null \
   --enable-filter="$(join color scale format setsar showinfo fps setpts asetpts trim atrim atempo aresample aformat null anull \
     transpose hflip vflip rotate crop pad bwdif hwdownload)"

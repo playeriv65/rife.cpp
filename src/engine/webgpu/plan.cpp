@@ -433,10 +433,10 @@ EXPORT(rife_web_pick) int rife_web_pick(double most, int best, double now) { ret
 
 // Files with a new frame rate, ../../core/new_rate.h; these need no network
 EXPORT(rife_web_level) int rife_web_level(const char* quality, int levels) { return level_of(quality, levels); }
-// `text` is a rate or a multiple of `own`. Returns 1 and `failure` if it is none, 2 if it is not higher
-EXPORT(rife_web_rate) int rife_web_rate(const char* text, const Fraction* own, Fraction* rate) {
+// `text` is a rate or a multiple of `own`. Returns 1 and `failure` if it is none, 2 if it changes nothing
+EXPORT(rife_web_rate) int rife_web_rate(const char* text, const Fraction* own, const Fraction* grid, Fraction* rate) {
   if (failed([&] { *rate = rate_of(text, *own); })) return 1;
-  return raises(*rate, *own) ? 0 : 2;
+  return changes(*rate, *own, *grid) ? 0 : 2;
 }
 std::unique_ptr<NewRate> file;
 EXPORT(rife_web_file) void rife_web_file(const Fraction* fps, const Fraction* grid, double tick, const Fraction* rate, double slowdown) {

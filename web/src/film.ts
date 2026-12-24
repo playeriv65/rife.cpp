@@ -53,7 +53,7 @@ export class Film {
         targetPacketCount: all ? Infinity : 256,
       });
       const resolution = await video.getTimeResolution();
-      const fraction = (rate: number) => rates.rate(`${rate}`, { num: 1, den: 1 }).rate;
+      const fraction = (rate: number) => rates.rate(`${rate}`, { fps: { num: 1, den: 1 }, grid: { num: 1, den: 1 } }).rate;
       const grid = exact ? fraction(exact) : { num: Math.round(resolution), den: 1 };
       const fps = exact && (frameRateIsConstant || !all) ? grid : fraction(averageFrameRate); // elsewhere only the first frames count for the mean
       const first = await video.getFirstTimestamp();

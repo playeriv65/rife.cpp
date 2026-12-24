@@ -127,7 +127,7 @@ void run(std::map<char, std::string> given) {
   if (has('u')) values.emplace_back("quality=high");
 
   Run how;
-  how.replace = true;
+  how.replace = true, how.not_kept = tell_not_kept;
   how.progress = [](double, double) {};
   if (has('v')) {
     how.finished = [](const std::string& line) { note(line + " done"); };

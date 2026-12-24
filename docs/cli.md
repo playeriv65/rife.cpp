@@ -41,7 +41,7 @@ Exit status: 0 done; 1 the action failed; 2 not run (wrong arguments, a program,
 | `no_encoder` | 2 | nothing on this computer encodes the codec |
 | `input_missing` | 1 | |
 | `input_unreadable` | 1 | not a video, or damaged |
-| `rate_reached` | 1 | the video has the wanted frame rate already, or a higher one |
+| `rate_reached` | 1 | the video has the wanted frame rate already, so every frame would stay as it is |
 | `output_exists` | 1 | |
 | `output_unwritable` | 1 | |
 | `disk_full` | 1 | |
@@ -61,6 +61,12 @@ Exit status: 0 done; 1 the action failed; 2 not run (wrong arguments, a program,
 {"progress": 0.42, "remaining_s": 12.5}
 ```
 
+Where the result will not have everything of the video, the first line says so, before any work:
+
+```json
+{"progress": 0, "not_kept": ["alpha", "4:4:4", "12 bit"]}
+```
+
 `progress` goes from 0 to 1, at most ten lines per second; `remaining_s` is left out until it can be estimated.
 
 Ctrl+C, SIGTERM and, with `--watch-stdin`, the end of standard input cancel: the ffmpeg processes are stopped, the unfinished file is deleted, the result is `cancelled`.
@@ -72,10 +78,10 @@ An output file is written under another name in the same folder and renamed when
 
 ```json
 {"ok": true, "version": "0.1.0", "actions": [
-  {"id": "video.interpolate", "description": "Raises the frame rate of a video with new frames.", "risk": "write",
+  {"id": "video.interpolate", "description": "Gives a video another frame rate, higher or lower, with new frames for the times that it has none for.", "risk": "write",
    "parameters": {"type": "object", "required": ["input"], "properties": {
      "input": {"type": "string", "description": "video file"},
-     "fps": {"type": "string", "default": "60", "examples": ["60", "2x", "4x"], "description": "..."},
+     "fps": {"type": "string", "default": "60", "examples": ["23.976", "24", "60", "2x"], "description": "..."},
      "device": {"type": "string", "default": "0", "values_from": "device.list", "description": "..."}}}}]}
 ```
 
@@ -154,24 +160,27 @@ id and a later date; the later one of two is used, so an update of the model tha
 Downloads go to `user/models` in the portable folder of RIFE Kit, else to `%LOCALAPPDATA%\RIFE Kit\models` or `$XDG_DATA_HOME/rife-kit/models` (`~/.local/share`). `RIFE_CATALOG` is another address for the catalog. They use the
 program `curl`, on Windows that of the system with the proxy of the system settings (not a script for it); elsewhere `https_proxy` counts.
 
-`video.probe input` returns `width`, `height` (as shown: rotated, square pixels), `fps`, `duration_s`, `frames`, `codec`, `bits`, `size_mb`, `sound`.
+`video.probe input` returns `width`, `height` (as shown: rotated, square pixels), `fps`, `duration_s`, `frames`, `codec`, `bits` (per sample, as the file has it), `size_mb`, `sound`.
 
 The writing actions take `input` and `output`. Without `output` the file goes beside the input under the input's name with an addition that says what was done. The container is that of the
 input where it can hold the result (mp4, mov, m4v), else mkv. All return `output`, `frames`, `fps`, `duration_s`, `codec`, `size_mb`; a dry run returns the same as estimates and `expected_s`,
-the time the work will take.
+the time the work will take. `not_kept` lists what of the video the result does not have: `alpha`, `4:4:4` or `4:2:2` (the result has less colour), the depth such as `12 bit`, `subtitles`. Without `--progress` a line
+on stderr says it before the work begins.
 
 | action | parameter | default | |
 |---|---|---|---|
-| `video.interpolate` | `fps` | `60` | frames per second (`60`, `24000/1001`) or a multiple (`2x`) |
+| `video.interpolate` | `fps` | `60` | frames per second (`60`, `24000/1001`; `23.976`, `29.97` and `59.94` mean the exact ones) or a multiple (`2x`). Higher or lower than that of the video: every frame of the result is the one of its time, new where the video has none, and the length stays |
+| | `format` | `source` | `source`: below; `editing`: ProRes 422 HQ with 10 bits in a `.mov` file (or `.mkv`, if `output` says so), compressed sound as PCM with 24 bits, PCM as it is. Large, about 220 Mbit/s for 1080p with 30 frames per second |
 | | `model`, `quality`, `device` | `4.25.lite-exits`, `best`, first | `quality`: `fastest`, `fast`, `balanced`, `high` or `best`. Where a model has fewer speeds for the size of the video, the best ones keep their names and the names below them mean the fastest one |
 | `video.compare` | as above, and `right` | `film` | the left half as `video.interpolate` makes it, a line, and in the right half at every moment the last frame of the video |
 | `video.slow_motion` | `slowdown` | `2` | the video takes this many times as long; examples 2, 4, 8 |
 | | `sound` | `slow` | `slow` (same pitch), `keep` (plays at its own speed and ends early), `none` |
-| | `fps` | that of the input | as above |
+| | `fps`, `format` | that of the input, `source` | as above |
 | | `model`, `quality`, `device` | | as above |
 
-`video.interpolate` and `video.slow_motion` keep the codec, the bit depth and the colour tags where this computer can encode them; else 8 bits, else another codec, which the result names. A source with changing
-frame durations is followed by its time stamps; the result has a constant rate. Sound, subtitles and chapters are copied; slow motion drops subtitles and chapters, whose times would be wrong.
+The result has the codec and the colour tags of the video. More than 8 bits become 10: where nothing on this computer encodes them with that codec, with H.264, HEVC, AV1 or VP9, and if none does, as ProRes. Only then, or
+where the file named by `output` cannot hold ProRes, are they 8. ProRes, DNxHD, CineForm and uncompressed 4:2:2 become ProRes 422 HQ. A source with changing
+frame durations is followed by its time stamps; the result has a constant rate. Sound, subtitles and chapters are copied (mp4 and mov hold only subtitles that come from such a file); slow motion drops subtitles and chapters, whose times would be wrong.
 Cuts are not interpolated, and repeated frames are not computed again.
 
 | action | parameter | default | |
