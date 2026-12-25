@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 
-/// The version of this program, which is that of the engine; test/version_test.dart compares them.
+/// The version of RIFE Kit, that of pubspec.yaml; test/version_test.dart compares them. The engine has its own (docs/release.md).
 const version = '0.1.0';
 
 /// What this program is made of. The names and the credit of the [demo] stay as their owners write them.
