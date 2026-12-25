@@ -16,6 +16,9 @@ void planes(const rife_video& v, Byte* data, Out& out) {
 // A GPU as `backend` counts them, or an error
 const rife_gpu& described_gpu(const std::string& backend, int gpu);
 
+// What is known of the pictures that it computes, the oldest first
+std::vector<rife_check> checks_of(const rife_gpu& gpu);
+
 // Which network computes, and how
 struct Computing {
   std::string model;  // file
@@ -37,6 +40,7 @@ class Network {
 
   void prepare(const std::vector<int>& levels) const;  // returns when they are ready; stops when the action is cancelled
   int levels() const { return rife_levels(r_); }
+  std::string kernels() const { return rife_kernels(r_); }
   void interpolate(const rife_frame& a, const rife_frame& b, double t, int level, rife_output& out) const;
 
  private:

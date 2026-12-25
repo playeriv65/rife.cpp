@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <regex>
 
@@ -20,7 +21,10 @@ namespace {
 // ------------------------------------------------------------------------------------------------------------ lists
 
 Json device_item(int place, const rife_gpu& g) {
-  return Json().add("id", std::to_string(place)).add("name", g.name).add("uuid", g.id).add("driver", g.driver).add("kernels", g.kernels);
+  std::string kernels = g.kernels;
+  for (const rife_check& c : checks_of(g))
+    if (!std::strcmp(c.result, "right")) kernels = std::strcmp(c.kernels, "plain") ? g.kernels : c.kernels;  // those of the last film
+  return Json().add("id", std::to_string(place)).add("name", g.name).add("uuid", g.id).add("driver", g.driver).add("kernels", kernels);
 }
 
 int gpu_of(const Arguments& a) {
@@ -53,6 +57,13 @@ Json describe_device(const Arguments& a, const Run&) {
   Json result =
       device_item(gpu, *g).add("kind", g->kind).add("vulkan", g->vulkan).add("memory_gb", static_cast<double>(g->memory) / (1 << 30)).add("runs", !g->missing);
   if (g->missing) result.add("missing", g->missing);
+  Json::Array checks;
+  for (const rife_check& c : checks_of(*g)) {
+    checks.push_back(Json().add("model", c.model).add("kernels", c.kernels).add("result", c.result));
+    if (!std::strcmp(c.result, "right") || !std::strcmp(c.result, "wrong")) checks.back().add("db", c.db);
+    if (*c.detail) checks.back().add("detail", c.detail);
+  }
+  if (!checks.empty()) result.add("checks", checks);
   return result.add("features", features);
 }
 

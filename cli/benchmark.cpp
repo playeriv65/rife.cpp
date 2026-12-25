@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <deque>
 #include <functional>
 #include <future>
@@ -12,7 +13,6 @@
 #include <thread>
 #include <vector>
 
-#include "../src/core/check.h"
 #include "../src/core/model.h"
 #include "../src/core/quality.h"
 #include "../src/core/timeline.h"
@@ -35,38 +35,16 @@ std::vector<char> picture(int w, int h, int n) {
   return data;
 }
 
-// How close a picture of this GPU is to the one that the model file says; the best level
-double check(const Benchmark& b, const Model& model) {
-  const rife_video video{Check::kWidth, Check::kHeight, 8, 1, 1, 0, 0, 0, 0};
-  Computing as_the_file = b.computing;  // whatever else is asked for
-  as_the_file.off = RIFE_ALL_PARTS & ~model.check_parts, as_the_file.output_filter.clear(), as_the_file.arithmetic.clear();
-  const Network network(as_the_file, video, false);
-  network.prepare({network.levels() - 1});
-  std::vector<uint8_t> frames[2], out;
-  rife_frame f[2] = {};
-  for (int n = 0; n < 2; ++n)
-    frames[n] = Check::frame(n), f[n].id = static_cast<uint64_t>(n), planes(video, static_cast<const uint8_t*>(frames[n].data()), f[n]);
-  out.resize(frames[0].size());
-  rife_output o{};
-  planes(video, out.data(), o);
-  network.interpolate(f[0], f[1], Check::kTime, network.levels() - 1, o);
-  return Check::psnr(out, model.check);
-}
-
 }  // namespace
 
 Json benchmark(const Benchmark& b, const Run& run) {
   const rife_gpu& gpu_used = described_gpu(b.computing.backend, b.computing.gpu);
-  Json result = Json().add("device", gpu_used.name).add("kernels", gpu_used.kernels);
-  if (const Model model(b.computing.model); !model.check.empty()) {
-    const double db = check(b, model);
-    if (db < Check::kRight)
-      throw Error("wrong_picture", std::string(gpu_used.name) + " computes wrong pictures, " + std::to_string(std::lround(db)) +
-                                       " dB from the right ones instead of " + std::to_string(std::lround(Check::kRight)) + " and more: update its driver");
-    result.add("check_db", db);
-  }
   const rife_video video{b.width, b.height, 8, 1, 1, 0, 0, 0, 0};
   const Network network(b.computing, video, true);
+  Json result = Json().add("device", gpu_used.name).add("kernels", network.kernels());
+  const Model model(b.computing.model);
+  for (const rife_check& c : checks_of(gpu_used))
+    if (c.model == model.name + " " + model.date && c.kernels == network.kernels() && !std::strcmp(c.result, "right")) result.add("check_db", c.db);
   std::vector<int> every(network.levels());
   std::iota(every.begin(), every.end(), 0);
   network.prepare(every);

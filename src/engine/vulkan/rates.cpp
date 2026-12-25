@@ -102,8 +102,8 @@ Rates::Rate Rates::samples(VkFormat format, int texel, Vulkan::SamplerKind kind)
   return r;
 }
 
-rife_rates Engine::measure(int gpu) {
-  Vulkan vk(gpu, "", true);
+rife_rates Engine::measure(int gpu, bool plain) {
+  Vulkan vk(gpu, "", true, plain);
   Rates rates(vk);
   rates.least_ms = 400;  // a laptop takes some time to its highest clock
   const Rates::Rate fp16 = rates.multiply_add("mad16", 256, 384);

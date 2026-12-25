@@ -97,6 +97,7 @@ class Loaded : public Engine {
   int pick(double most, int best) override { return library().pick_level(there_, most, best); }
   bool stop() override { return false; }  // its rife_close does not wait
   void set_gap(float gap) override { library().require(library().set_gap(there_, gap) == RIFE_OK); }
+  std::vector<float> stages(int, uint64_t) override { return {}; }  // that library checks itself
   int levels() const { return library().levels(there_); }
 
  private:

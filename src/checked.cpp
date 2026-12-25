@@ -1,0 +1,311 @@
+#include "checked.h"
+
+#include <algorithm>
+#include <cerrno>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <optional>
+#include <sstream>
+#include <thread>
+
+#include "core/cache.h"
+#include "core/check.h"
+#include "core/failure.h"
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
+
+namespace fs = std::filesystem;
+
+namespace {
+
+// Lines that are only ever added, which survive a crash of the program and of the system. While a check runs its program holds a lock, which the system takes
+// back from a program that ends, whatever ends it: a check without an end and without a lock has crashed
+class Notes {
+ public:
+  Notes(const std::string& gpu_id, const std::string& cache) {
+    if (const std::string folder = cache_folder(cache); !folder.empty()) path_ = folder + "/checks-" + gpu_id + ".txt";
+    key_ = gpu_id + path_;
+  }
+  ~Notes() { close(); }
+  Notes(const Notes&) = delete;
+  Notes& operator=(const Notes&) = delete;
+
+  std::vector<std::string> lines() const {
+    std::vector<std::string> all;
+    std::ifstream f(fs::u8path(path_), std::ios::binary);
+    for (std::string line; std::getline(f, line) && !f.eof();) all.push_back(line);  // one without an end is being written
+    const std::lock_guard<std::mutex> lock(mutex());
+    const std::vector<std::string>& own = unwritten()[key_];
+    all.insert(all.end(), own.begin(), own.end());
+    return all;
+  }
+
+  // Waits for another check on this GPU, but not for one that hangs in the driver
+  void lock() {
+    if (!open()) return;
+    constexpr std::chrono::milliseconds kStep(10);
+    for (int i = 0; i < 6000 && !try_lock(); ++i) std::this_thread::sleep_for(kStep);
+  }
+
+  void add(const std::string& line) {
+    if (write(line + '\n')) return;
+    const std::lock_guard<std::mutex> lock(mutex());
+    unwritten()[key_].push_back(line);  // no folder, or none to write to
+  }
+
+ private:
+  static std::mutex& mutex() {
+    static std::mutex m;
+    return m;
+  }
+  static std::map<std::string, std::vector<std::string>>& unwritten() {
+    static std::map<std::string, std::vector<std::string>> all;
+    return all;
+  }
+#ifdef _WIN32
+  bool open() {
+    std::error_code ignored;
+    fs::create_directories(fs::u8path(path_).parent_path(), ignored);
+    file_ = CreateFileW(fs::u8path(path_).c_str(), FILE_APPEND_DATA | FILE_READ_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                        OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    return file_ != INVALID_HANDLE_VALUE;
+  }
+  bool try_lock() {
+    OVERLAPPED far_behind = {};  // what is locked nobody else may read
+    far_behind.OffsetHigh = 1;
+    return LockFileEx(file_, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &far_behind) || GetLastError() != ERROR_LOCK_VIOLATION;
+  }
+  bool write(const std::string& text) {
+    DWORD n = 0;
+    if (file_ == INVALID_HANDLE_VALUE || !WriteFile(file_, text.data(), static_cast<DWORD>(text.size()), &n, nullptr)) return false;
+    FlushFileBuffers(file_);
+    return true;
+  }
+  void close() {
+    if (file_ != INVALID_HANDLE_VALUE) CloseHandle(file_);
+  }
+  HANDLE file_ = INVALID_HANDLE_VALUE;
+#else
+  bool open() {
+    std::error_code ignored;
+    fs::create_directories(fs::u8path(path_).parent_path(), ignored);
+    file_ = ::open(path_.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+    return file_ >= 0;
+  }
+  bool try_lock() { return !flock(file_, LOCK_EX | LOCK_NB) || errno != EWOULDBLOCK; }
+  bool write(const std::string& text) {
+    if (file_ < 0 || ::write(file_, text.data(), text.size()) != static_cast<ssize_t>(text.size())) return false;
+    fsync(file_);
+    return true;
+  }
+  void close() {
+    if (file_ >= 0) ::close(file_);
+  }
+  int file_ = -1;
+#endif
+  std::string path_, key_;
+};
+
+constexpr char kBegun[] = "begun", kStopped[] = "stopped", kRight[] = "right", kWrong[] = "wrong", kFailed[] = "failed", kUnfinished[] = "unfinished";
+
+// A line: driver, version of the library, weights, model, kernels, result, dB, detail
+std::string line_of(const std::string& driver, const CheckNote& n) {
+  std::string line;
+  char db[16];
+  std::snprintf(db, sizeof(db), "%.1f", n.db);
+  for (std::string part : {driver, std::string(rife_version()), n.weights, n.model, n.kernels, n.result, std::string(db), n.detail}) {
+    for (char& c : part)
+      if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+    line += (line.empty() ? "" : "\t") + part;
+  }
+  return line;
+}
+
+std::vector<CheckNote> read(const Notes& file, const std::string& driver) {
+  std::vector<CheckNote> all;
+  for (const std::string& line : file.lines()) {
+    std::vector<std::string> part;
+    std::istringstream s(line);
+    for (std::string p; std::getline(s, p, '\t');) part.push_back(p);
+    part.resize(8);
+    if (part[0] == driver && part[1] == rife_version()) all.push_back({part[3], part[4], part[5], std::strtod(part[6].c_str(), nullptr), part[7], part[2]});
+  }
+  return all;
+}
+
+// The present state of each check: a later line of the same weights and kernels takes the place of the one before, except of unfinished ones
+std::vector<CheckNote> settled(const std::vector<CheckNote>& lines) {
+  std::vector<CheckNote> all;
+  for (CheckNote n : lines) {
+    const auto same = [&](const CheckNote& o) { return o.weights == n.weights && o.kernels == n.kernels; };
+    if (n.result == kBegun) {
+      n.result = kUnfinished;
+      all.push_back(n);
+      continue;
+    }
+    // it ends the one that began last
+    if (const auto last = std::find_if(all.rbegin(), all.rend(), same); last != all.rend()) all.erase(std::next(last).base());
+    if (n.result == kStopped) continue;
+    all.erase(std::remove_if(all.begin(), all.end(), same), all.end());
+    all.push_back(n);
+  }
+  return all;
+}
+
+// A program that ends in the ordinary way while one of its threads computes the picture has not crashed
+class Running {
+ public:
+  Running(Notes& file, const std::string& if_ended) : file_(&file) {
+    static const int registered = std::atexit([] {
+      const std::unique_lock<std::mutex> lock(mutex(), std::try_to_lock);
+      if (!lock) return;
+      for (const auto& [notes, line] : all()) notes->add(line);
+    });
+    (void)registered;
+    const std::lock_guard<std::mutex> lock(mutex());
+    all()[file_] = if_ended;
+  }
+  ~Running() {
+    const std::lock_guard<std::mutex> lock(mutex());
+    all().erase(file_);
+  }
+  Running(const Running&) = delete;
+  Running& operator=(const Running&) = delete;
+
+ private:
+  static std::mutex& mutex() {
+    static std::mutex& m = *new std::mutex;  // both stay while the process ends
+    return m;
+  }
+  static std::map<Notes*, std::string>& all() {
+    static std::map<Notes*, std::string>& running = *new std::map<Notes*, std::string>;
+    return running;
+  }
+  Notes* const file_;
+};
+
+std::string weights_of(const Model& m) {
+  uint64_t h = 14695981039346656037u;  // FNV-1a
+  for (const int v : m.check) h = (h ^ static_cast<uint32_t>(v)) * 1099511628211u;
+  char text[17];
+  std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(h));
+  return text;
+}
+
+bool matrix(const std::string& kernels) { return kernels.rfind("matrix", 0) == 0; }
+
+bool matrix_unfinished(const std::vector<CheckNote>& notes) {
+  return std::any_of(notes.begin(), notes.end(), [](const CheckNote& n) { return matrix(n.kernels) && n.result == kUnfinished; });
+}
+
+// The first of `kinds` that is right or can be tried. A crash counts for every model: matrix units get no second try, but the last kind does, as a person may
+// have ended the program
+struct Choice {
+  std::string kernels;
+  bool right;
+};
+std::optional<Choice> choose(const std::vector<CheckNote>& notes, const std::vector<std::string>& kinds, const std::string& weights) {
+  for (const std::string& k : kinds) {
+    const auto known =
+        std::find_if(notes.begin(), notes.end(), [&](const auto& n) { return n.weights == weights && n.kernels == k && n.result != kUnfinished; });
+    if (known != notes.end() && known->result == kRight) return Choice{k, true};
+    const auto crashes = std::count_if(notes.begin(), notes.end(), [&](const auto& n) { return n.kernels == k && n.result == kUnfinished; });
+    if (known == notes.end() && crashes < (k == kinds.back() ? 2 : 1)) return Choice{k, false};
+  }
+  return std::nullopt;
+}
+
+void compute(const Model& model, const rife_options& given, CheckNote& note) {
+  rife_options options = {};
+  options.gpu = given.gpu, options.cache = given.cache, options.gpu_megahertz = given.gpu_megahertz;
+  options.off = RIFE_ALL_PARTS & ~model.check_parts;
+  const rife_video video = {Check::kWidth, Check::kHeight, 8, 1, 1, 0, 0, 0, 0};
+  const std::vector<Level> levels = model.levels_for(video.width, video.height, false);
+  const int best = static_cast<int>(levels.size()) - 1;
+  const std::unique_ptr<Engine> engine = Engine::open(model, options, video, note.kernels == kPlain);
+  std::vector<uint8_t> pictures[3] = {Check::frame(0), Check::frame(1)};
+  pictures[2].resize(pictures[0].size());
+  rife_frame frames[2] = {};
+  rife_output out = {};
+  size_t at = 0;
+  for (int p = 0; p < 3; ++p) {
+    const int s = p ? 2 : 1;
+    for (int n = 0; n < 2; ++n) frames[n].id = static_cast<uint64_t>(n), frames[n].plane[p] = &pictures[n][at], frames[n].stride[p] = Check::kWidth / s;
+    out.plane[p] = &pictures[2][at], out.stride[p] = Check::kWidth / s;
+    at += static_cast<size_t>(Check::kWidth / s) * (Check::kHeight / s);
+  }
+  engine->interpolate(frames[0], frames[1], Check::kTime, best, out, nullptr);
+  note.db = Check::psnr(pictures[2], model.check);
+  note.result = note.db < Check::kRight ? kWrong : kRight;
+  if (note.result == kWrong && !model.check_stages.empty())
+    note.detail = Check::compare(levels[best].block + 1, engine->stages(best, frames[0].id), model.check_stages);
+}
+
+[[noreturn]] void refuse(const Engine::Gpu& gpu, const std::vector<CheckNote>& notes, const std::string& weights) {
+  std::string why;
+  for (const CheckNote& n : notes) {
+    if (n.weights != weights && n.result != kUnfinished) continue;
+    why += (why.empty() ? "" : "; ") + n.kernels + ": ";
+    if (n.result == kUnfinished)
+      why += "the program ended meanwhile";
+    else if (n.result == kFailed)
+      why += n.detail;
+    else
+      why += std::to_string(std::lround(n.db)) + " dB instead of " + std::to_string(std::lround(Check::kRight)) + " and more" +
+             (n.detail.empty() ? "" : ", " + n.detail);
+  }
+  throw Failure(RIFE_WRONG_PICTURE, gpu.name + " (" + gpu.driver + ") computes wrong pictures; another version of its driver may help. " + why);
+}
+
+}  // namespace
+
+std::string checked_kernels(const Model& model, const rife_options& options, const Engine::Gpu& gpu) {
+  Notes file(gpu.id, options.cache ? options.cache : "");
+  const auto notes = [&] { return settled(read(file, gpu.driver)); };
+  std::vector<std::string> kinds = {gpu.kernels};
+  if (matrix(gpu.kernels)) kinds.emplace_back(kPlain);
+  if (model.check.empty()) return matrix_unfinished(notes()) ? kinds.back() : kinds.front();  // nothing to compare with
+  const std::string weights = weights_of(model);
+  if (const auto known = choose(notes(), kinds, weights); known && known->right) return known->kernels;
+  for (file.lock();;) {
+    const std::vector<CheckNote> all = notes();
+    const std::optional<Choice> next = choose(all, kinds, weights);
+    if (!next) refuse(gpu, all, weights);
+    if (next->right) return next->kernels;
+    CheckNote note = {model.name + " " + model.date, next->kernels, kBegun, 0, "", weights};
+    const auto stopped = [&](CheckNote n) {
+      n.result = kStopped;
+      return line_of(gpu.driver, n);
+    };
+    file.add(line_of(gpu.driver, note));
+    try {
+      const Running running(file, stopped(note));
+      compute(model, options, note);
+    } catch (const std::exception& e) {
+      if (note.kernels == kinds.back()) {  // no kind runs: that may be for want of memory, and pass
+        for (const std::string& k : kinds) note.kernels = k, file.add(stopped(note));
+        throw;
+      }
+      note.result = kFailed, note.detail = e.what();
+    }
+    file.add(line_of(gpu.driver, note));
+  }
+}
+
+std::vector<CheckNote> notes_of(const std::string& gpu_id, const std::string& driver, const std::string& cache) {
+  return settled(read(Notes(gpu_id, cache), driver));
+}
+
+bool matrix_failed(const Engine::Gpu& gpu) { return matrix_unfinished(notes_of(gpu.id, gpu.driver, "")); }

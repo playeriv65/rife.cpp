@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+#include "checked.h"
 #include "core/failure.h"
 #include "core/model.h"
 #include "engine/engine.h"
@@ -84,15 +85,14 @@ struct rife {
   std::unique_ptr<const Model> model;  // none: the other library has it
   std::unique_ptr<Engine> engine;
   int levels;
-  static Model read(const rife_options& o) {
-    Model m(o.model);
+  std::string kernels;
+  static void change(Model& m, const rife_options& o) {
     try {
       if (o.output_filter) m.filter = Model::filter_named(o.output_filter);
       if (o.arithmetic) m.choose_arithmetic(o.arithmetic);
     } catch (const std::exception& e) {
       throw Failure(RIFE_BAD_ARGUMENT, e.what());
     }
-    return m;
   }
   rife(const rife_options& o, const rife_video& v) {
     const std::string backend = o.backend ? o.backend : kOwn;
@@ -101,14 +101,16 @@ struct rife {
 #ifdef RIFE_CUDA
       throw Failure(RIFE_BAD_ARGUMENT, "this library computes with CUDA only");
 #else
-      engine = open_cuda(o, v, levels);
+      engine = open_cuda(o, v, levels), kernels = describe_cuda_gpu(o.gpu)->kernels;
       return;
 #endif
     }
     const int n = static_cast<int>(gpus().size());
     if (o.gpu < 0 || o.gpu >= n) throw Failure(RIFE_NO_DEVICE, "GPU " + std::to_string(o.gpu) + " does not exist, there are " + std::to_string(n));
-    model = std::make_unique<const Model>(read(o));
-    engine = Engine::open(*model, o, v), levels = static_cast<int>(model->levels_for(v.width, v.height, o.realtime).size());
+    auto m = std::make_unique<Model>(o.model);
+    kernels = checked_kernels(*m, o, gpus()[o.gpu]);
+    change(*m, o), model = std::move(m);
+    engine = Engine::open(*model, o, v, kernels == kPlain), levels = static_cast<int>(model->levels_for(v.width, v.height, o.realtime).size());
   }
 };
 
@@ -245,6 +247,8 @@ rife_status rife_compare_on_gpu(rife* r, const rife_frame* a, const rife_frame* 
 
 int rife_levels(const rife* r) { return r->levels; }
 
+const char* rife_kernels(const rife* r) { return r->kernels.c_str(); }
+
 double rife_level_milliseconds(const rife* r, int level) { return level < 0 || level >= r->levels ? 0 : r->engine->milliseconds(level); }
 
 int rife_pick_level(rife* r, double milliseconds, int best) { return r->engine->pick(milliseconds, std::clamp(best, 0, r->levels - 1)); }
@@ -307,11 +311,27 @@ const rife_gpu* rife_describe_cuda_gpu(int gpu) {
 }
 #endif
 
+// What rife_checks has returned in this thread. Not inside of the function: nothing in an exported one may be local to a thread
+static thread_local std::vector<CheckNote> last_notes;
+static thread_local std::vector<rife_check> last_checks;
+
+int rife_checks(const rife_gpu* gpu, const char* cache, const rife_check** checks) {
+  return guarded(
+      [&] {
+        require(gpu && checks, "an argument is NULL");
+        last_notes = notes_of(gpu->id, gpu->driver, cache ? cache : ""), last_checks.clear();
+        for (const CheckNote& n : last_notes) last_checks.push_back({n.model.c_str(), n.kernels.c_str(), n.result.c_str(), n.db, n.detail.c_str()});
+        *checks = last_checks.data();
+        return static_cast<int>(last_checks.size());
+      },
+      0);
+}
+
 rife_status rife_measure_gpu(int gpu, rife_rates* rates) {
   const bool done = guarded(
       [&] {
         require(rates, "an argument is NULL");
-        *rates = Engine::measure(gpu);
+        *rates = Engine::measure(gpu, gpu >= 0 && gpu < static_cast<int>(gpus().size()) && matrix_failed(gpus()[gpu]));
         return true;
       },
       false);

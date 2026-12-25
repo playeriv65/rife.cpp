@@ -120,6 +120,12 @@ class Network {
   Program every_kernel(int last);
   // Call it when the GPU has the launches of the calls above: does what another unit computes of them, and returns when that is done
   virtual void meanwhile() {}
+  // Where a run has left what Check::stages names: the maps of every stage
+  struct Map {
+    const Buf* memory;
+    const Img* map;
+  };
+  std::vector<std::vector<Map>> stages(int slot, int last) const;
   virtual bool only_gpu() const { return true; }  // else its launches wait for that unit, and belong into one submission
 
   // How a layer is cut, by its role. For the 16-wide matrix step: tiles of output channels per wave, waves that share a sum, tiles of pixels per group.

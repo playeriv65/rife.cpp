@@ -33,8 +33,13 @@ RULES = [  # folder, what its files may include beside the standard library and 
     ),
     (
         'src/rife.cpp',
-        ['include/rife.h', 'src/core/', 'src/engine/engine.h'],
+        ['include/rife.h', 'src/checked.h', 'src/core/', 'src/engine/engine.h'],
         'the C interface chooses no engine, the build does',
+    ),
+    (
+        'src/checked',
+        ['include/rife.h', 'src/core/', 'src/engine/engine.h', 'windows.h', 'fcntl.h', 'sys/file.h', 'unistd.h'],
+        'it knows an engine and a file, which only the system can lock',
     ),
     (
         'vapoursynth',

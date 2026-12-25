@@ -91,8 +91,18 @@ def frame(planes, id=0, full_range=0, chroma_location=0):
     return Frame(id, pointers, strides, full_range, chroma_location)
 
 
+class Check(c.Structure):
+    _fields_ = [
+        ('model', c.c_char_p),
+        ('kernels', c.c_char_p),
+        ('result', c.c_char_p),
+        ('db', c.c_double),
+        ('detail', c.c_char_p),
+    ]
+
+
 class Error(RuntimeError):
-    pass
+    code = 0  # rife_status
 
 
 class Library:
@@ -109,6 +119,8 @@ class Library:
         self.describe_gpu.restype = c.POINTER(Gpu)
         for name in ('error', 'version'):
             getattr(lib, f'rife_{name}').restype = c.c_char_p
+        lib.rife_kernels.restype, lib.rife_kernels.argtypes = c.c_char_p, [c.c_void_p]
+        lib.rife_checks.argtypes = [c.POINTER(Gpu), c.c_char_p, c.POINTER(c.POINTER(Check))]
         lib.rife_open.restype = c.c_void_p
         lib.rife_compare.restype = Change
         lib.rife_compare_on_gpu.argtypes = [c.c_void_p, c.POINTER(Frame), c.POINTER(Frame), c.POINTER(Change)]
@@ -126,7 +138,9 @@ class Library:
         return self.lib.rife_version().decode()
 
     def error(self):
-        return Error(self.lib.rife_error().decode())
+        e = Error(self.lib.rife_error().decode())
+        e.code = self.lib.rife_error_code()
+        return e
 
     def gpus(self):
         """Names and UUIDs, the best one first"""
@@ -139,6 +153,13 @@ class Library:
     def gpu(self, uuid):
         """Index of the GPU with this UUID, written as by nvidia-smi"""
         return [id for _, id in self.gpus()].index(uuid.removeprefix('GPU-'))
+
+    def checks(self, gpu, cache=None):
+        """What is known of the GPU: model, kernels, result, dB, detail"""
+        found = c.POINTER(Check)()
+        n = self.lib.rife_checks(self.describe_gpu(gpu), cache and str(cache).encode(), c.byref(found))
+        text = lambda x, *names: tuple(getattr(x, name).decode() for name in names)
+        return [(*text(x, 'model', 'kernels', 'result'), x.db, *text(x, 'detail')) for x in found[:n]]
 
     def compare(self, video, a, b):
         return self.lib.rife_compare(c.byref(video), c.byref(a), c.byref(b))
@@ -195,6 +216,9 @@ class Network:
 
     def levels(self):
         return self.lib.rife_levels(self.handle)
+
+    def kernels(self):
+        return self.lib.rife_kernels(self.handle).decode()
 
     def ready(self, level):
         """Whether its kernels are compiled; if not, they are next"""

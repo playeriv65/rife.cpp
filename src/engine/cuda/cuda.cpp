@@ -221,7 +221,7 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
   return found;
 }
 
-Vulkan::Vulkan(int gpu, const std::string&, bool) : cuda_(std::make_shared<Cuda>()) {
+Vulkan::Vulkan(int gpu, const std::string&, bool, bool) : cuda_(std::make_shared<Cuda>()) {
   Cuda& c = *cuda_;
   c.number = gpu;
   CHECK(DeviceGet(&c.device, gpu));
@@ -511,4 +511,4 @@ const std::map<std::string, Spirv>& embedded_kernels() {
   return none;
 }
 const std::map<std::string, Spirv>& measuring_kernels() { return embedded_kernels(); }
-rife_rates Engine::measure(int) { throw Failure(RIFE_BAD_ARGUMENT, "the rates of a GPU are measured with Vulkan"); }
+rife_rates Engine::measure(int, bool) { throw Failure(RIFE_BAD_ARGUMENT, "the rates of a GPU are measured with Vulkan"); }

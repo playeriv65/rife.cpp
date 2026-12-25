@@ -227,6 +227,10 @@ Model::Model(std::vector<char> file, const std::string& name_for_errors) try : f
   }
   if (levels_for(1 << 20, 1 << 20, true).empty()) throw std::runtime_error("it has no levels for large frames");
   if (const auto it = v.numbers.find("rife.check"); it != v.numbers.end()) check = it->second, check_parts = v.number("rife.check_parts");
+  if (const auto it = v.numbers.find("rife.check_stages"); it != v.numbers.end()) {
+    check_stages.resize(it->second.size());
+    std::memcpy(check_stages.data(), it->second.data(), check_stages.size() * sizeof(float));
+  }
 
   std::map<std::string, Expected> missing = network(*this);
   struct Place {

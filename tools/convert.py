@@ -67,6 +67,7 @@ def write(
     unfinished=False,
     check=None,
     check_parts=7,
+    check_stages=None,
     int8=None,
     area_inputs=False,
 ):
@@ -74,7 +75,7 @@ def write(
     speed, fastest first, or (most lines of the frame, lines, last block, only for files) for models with speeds of their own for every size of frames;
     default only the whole network. `date`: of the weights,
     2026-12-22. `check`: the numbers that a GPU is checked with (`checked`), computed with
-    the parts `check_parts` of the engine (rife_part). `int8`: file with the tensors of the same network in 8 bit
+    the parts `check_parts` of the engine (rife_part), and `check_stages` those of the maps on the way to it. `int8`: file with the tensors of the same network in 8 bit
     (scripts/int8/export.py of the research repository). `area_inputs`: the blocks were trained on means of pictures and features over the pixels of their
     grids; the weights do not show it."""
     blocks = range(1 + max(int(n.split('.')[1]) for n in tensors if n.startswith('block.')))
@@ -111,6 +112,8 @@ def write(
     if check is not None:
         lists['rife.check'] = check
         f.add_uint32('rife.check_parts', check_parts)
+    if check_stages is not None:
+        lists['rife.check_stages'] = check_stages
     for key, values in lists.items():
         f.add_key_value(key, [int(v) for v in values], gguf.GGUFValueType.ARRAY, gguf.GGUFValueType.UINT32)
     for tensor, v in tensors.items():
@@ -130,12 +133,12 @@ def write(
 
 def checked(path, *args, **options):
     """`write`, with the picture that a GPU has to compute (check.py)"""
-    from check import expected, packed
+    from check import values
 
     with tempfile.TemporaryDirectory() as folder:
         plain = Path(folder) / 'model.gguf'
         write(plain, *args, **options)
-        write(path, *args, **options, check=packed(expected(plain)))
+        write(path, *args, **options, **values(plain))
 
 
 def main():

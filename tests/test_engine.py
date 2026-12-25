@@ -248,6 +248,54 @@ def test_the_picture_that_a_gpu_is_checked_with(engine, tmp_path):
     assert 20 * np.log10(255) - 10 * np.log10((error**2).mean() + 1e-9) > 55
 
 
+@pytest.fixture(scope='module')
+def unchecked(tmp_path_factory):
+    """A small network with three blocks and the values of its stages"""
+    path = tmp_path_factory.mktemp('model') / 'checked.gguf'
+    tensors = layers(random_state((24, 24, 24), 2))
+    for k in range(3):  # flows that show in the picture
+        tensors[f'block.{k}.last.weight'] *= 10
+    checked(path, tensors, 'checked', [8, 4, 2], None, 'bspline9', [(0, 0), (0, 2)], **ABOUT)
+    return path, tensors
+
+
+@one_step
+def test_wrong_kernels_for_matrices_are_not_used(engine, unchecked, tmp_path, monkeypatch):
+    """The film then has the pictures of the plain ones, and the note says which part of the network was wrong"""
+    if GPU and (BACKEND == 'cuda' or not engine.describe_gpu(engine.gpu(GPU)).contents.kernels.startswith(b'matrix')):
+        pytest.skip('has no such kernels')
+    path, _ = unchecked
+    faulty = Library(built('rife_faulty')) if GPU else engine
+    gpu, cache = faulty.gpu(GPU) if GPU else 0, tmp_path / 'cache'
+    video = Video(256, 128, 8, 0, 0, 1)
+    a, b = pictures(2, 128, 256)
+    monkeypatch.setenv('RIFE_FAULT', 'block.1')
+    with faulty.open(path, video, gpu=gpu, cache=cache) as network:
+        assert network.kernels() == 'plain'
+        made = network.interpolate(rgb(a, 1), rgb(b, 2), 0.5)
+    expected = Reference(path).planes(*(torch.from_numpy(x) / 255 for x in (a, b)), 0.5, rgb=True)
+    assert psnr(made, expected, 255) > 55
+    wrong, right = faulty.checks(gpu, cache)
+    assert wrong[1].startswith('matrix') and wrong[2] == 'wrong' and wrong[4].startswith('wrong from block.1 on: ')
+    assert right[1:3] == ('plain', 'right') and right[3] > 55
+
+
+@one_step
+def test_wrong_with_every_kernel(engine, unchecked, tmp_path):
+    """As if the GPU did not compute what the file says: other weights in one layer, and the values of before"""
+    path, tensors = unchecked
+    known = {k: gguf.GGUFReader(path).fields[f'rife.{k}'].contents() for k in ('check', 'check_stages')}
+    for stages, says in ((known, 'wrong from block.2 on'), ({'check': known['check']}, 'dB instead of')):
+        other, cache = tmp_path / f'{len(stages)}.gguf', tmp_path / f'cache {len(stages)}'
+        changed = {**tensors, 'block.2.entry.1.weight': -tensors['block.2.entry.1.weight']}
+        write(other, changed, 'checked', [8, 4, 2], None, 'bspline9', [(0, 0), (0, 2)], **ABOUT, **stages)
+        for _ in range(2):
+            with pytest.raises(Error, match=says) as e:
+                engine.open(other, Video(64, 64, 8, 0, 0, 1), gpu=engine.gpu(GPU) if GPU else 0, cache=cache)
+            assert e.value.code == 5
+        assert ('wrong from' in str(e.value)) == ('check_stages' in stages)
+
+
 @one_step
 @pytest.mark.parametrize('wrong', [False, True])
 def test_bench_ends_with_an_error_at_a_wrong_picture(engine, small_model, tmp_path, wrong):

@@ -46,7 +46,7 @@ Exit status: 0 done; 1 the action failed; 2 not run (wrong arguments, a program,
 | `output_unwritable` | 1 | |
 | `disk_full` | 1 | |
 | `device_failed` | 1 | out of memory, or the driver stopped |
-| `wrong_picture` | 1 | `device.benchmark`: this GPU with this driver computes wrong pictures |
+| `wrong_picture` | 1 | this GPU with this driver computes wrong pictures, or crashed at the check, with every kind of kernels |
 | `ffmpeg_failed` | 1 | the message has ffmpeg's own reason |
 | `no_connection` | 1 | the server cannot be reached, refused, or stopped sending; the message has curl's own reason |
 | `download_damaged` | 1 | what arrived is not the file of the catalog; it is deleted |
@@ -97,7 +97,7 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 
 | action | further fields of an item |
 |---|---|
-| `device.list` | GPUs with Vulkan, the best one first, or with `backend=cuda` those of CUDA in its order; `uuid` stays the same when the order changes; `kernels`: `matrix 16x16x16` (or `64x64x16`) where the driver has matrix units that the kernels are written for, else `plain`, up to 1.3 times slower |
+| `device.list` | GPUs with Vulkan, the best one first, or with `backend=cuda` those of CUDA in its order; `uuid` stays the same when the order changes; `kernels`: `matrix 16x16x16` (or `64x64x16`) where the driver has matrix units that the kernels are written for, else `plain`, up to 1.3 times slower; also `plain` where the matrix units are wrong or not tested ([vulkan.md](vulkan.md)) |
 | `model.list` | `date` (`2026-12-20`), `unfinished`, `description`, `license`, `quality`: the values of the parameter `quality` for this model, empty if it has one speed; more [below](#models). Beside `items`: `unreadable`, messages about files that this version does not read |
 
 `device.describe device=0` says what a GPU is and how the engine runs there: the fields of its item in `device.list` and
@@ -107,6 +107,7 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 | `kind`, `vulkan`, `memory_gb` | `discrete`, `integrated`, `virtual`, `cpu` or `other`; version; of a GPU in the processor what the system lets it have |
 | `runs`, `missing` | whether the engine runs there, and if not, the exact features that its driver lacks |
 | `features` | `id`, `name` in plain words, `technical` name, `value` (size or kind), `present`, and `use` by this version on this GPU: `needed` (does not run without), `used`, `on_request` (with an option such as `arithmetic=int8`), `not_used`. The ids: `fp16`, `matrix`, `matrix_int8`, `cubic`, `on_chip`, `subgroups`, `timestamps`; on Android also `dsp` |
+| `checks` | the test pictures that this version has computed there with the present driver, the oldest first; left out if there are none. `model` with its date, `kernels`, `result`: `right`, `wrong`, `failed` (the driver gave an error) or `unfinished` (the program ended meanwhile, perhaps by a crash of the driver, or it still runs), `db`, and `detail`: the error, or from which part of the network on it is wrong: `wrong from block.1 on: picture 72.8, features 58.3, block.0 57.8, block.1 3.1, ...`, the right values in dB of the errors, usually above 33 |
 
 `device.rates device=0` measures for a few seconds what the GPU reaches in kernels that do one thing only (those of `bench/probe`); what it does not have is left out.
 
@@ -135,8 +136,9 @@ time, without a video or a player. Its items, the fastest speed first:
 A speed keeps up if `gpu_p95_ms` is well below the time per new frame, 20.8 ms for the 48 new ones per second of 24 to 60. The other times do not tell that: a GPU that rests between frames lowers its clock, and
 then even the fastest speed takes long.
 
-Before that it computes one picture whose right values are in the model file. `check_db` says how close this GPU comes, 60 and more are usual; under 50 the action fails with `wrong_picture`. A model
-file without these values is not checked, and `check_db` is left out.
+Whatever makes frames computes one picture first when a model is new to a GPU, its driver or this version of the program; its right values are in the model file. `check_db` says how close this GPU came, 60 and more are
+usual. Under 50 the kernels without matrix units are tried, which `kernels` of the result then names, and if those are wrong too the action fails with `wrong_picture` ([vulkan.md](vulkan.md)). A model file without these values is
+not checked, and `check_db` is left out.
 
 ### Models
 

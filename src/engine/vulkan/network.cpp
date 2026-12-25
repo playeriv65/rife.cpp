@@ -355,6 +355,14 @@ Program Network::every_kernel(int last) {
   return all;
 }
 
+std::vector<std::vector<Network::Map>> Network::stages(int slot, int last) const {
+  const Slot& s = slots[slot];
+  std::vector<std::vector<Map>> all = {{{&s.luma_memory, &s.luma}}, {{&s.features_memory, &s.features}}};
+  for (int k = 0; k <= last; ++k) all.push_back({{&level[k], &flow[k]}, {&level[k], &mask[k]}});
+  all.push_back({{&frames.correction_memory[0], &frames.correction[0]}});
+  return all;
+}
+
 Program Network::at_time(Program p, float t) {
   for (Launch& l : p)
     if (l.time_at >= 0) std::memcpy(l.args.data() + l.time_at, &t, sizeof(t));
@@ -410,9 +418,18 @@ Bind PackedWeights::constants(const std::string& name, const std::string& part, 
     return v;
   }));
 }
+#ifdef RIFE_FAULTS
+// For tests: RIFE_FAULT is the start of the names of layers, such as "block.2", whose filters the kernels with matrix steps get wrong
+static std::vector<uint16_t> damaged(const std::string& name, std::vector<uint16_t> filter) {
+  if (const char* const fault = std::getenv("RIFE_FAULT"); fault && !name.compare(0, std::strlen(fault), fault)) std::reverse(filter.begin(), filter.end());
+  return filter;
+}
+#else
+#define damaged(name, filter) filter
+#endif
 Bind PackedWeights::fragment(const std::string& name, const Rows& r) {
   if (small(name)) return get<int8_t>(name + ".w" + std::to_string(r.size()), [&] { return fragments8(layer(name), r, vk_.d.N); });
-  return get<uint16_t>(name + ".w" + std::to_string(r.size()), [&] { return fragments(layer(name), r, vk_.d.N); });
+  return get<uint16_t>(name + ".w" + std::to_string(r.size()), [&] { return damaged(name, fragments(layer(name), r, vk_.d.N)); });
 }
 // Where the map that the layer reads has 8 bits too. With maps in fp16 the step takes the filter as fp16, and converting it cost up to half of the kernel's
 // time (780M)

@@ -100,8 +100,8 @@ class Vulkan {
  public:
   static std::vector<Engine::Gpu> gpus();  // the best one first
 
-  // instruments: for measurements (bench/), also what the driver offers to watch the work with
-  Vulkan(int gpu, const std::string& cache, bool instruments = false);
+  // instruments: for measurements (bench/), also what the driver offers to watch the work with. plain: without matrix units, although there are some
+  Vulkan(int gpu, const std::string& cache, bool instruments = false, bool plain = false);
   ~Vulkan();
   Vulkan(const Vulkan&) = delete;
   Vulkan& operator=(const Vulkan&) = delete;

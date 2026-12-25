@@ -11,6 +11,12 @@ const rife_gpu& described_gpu(const std::string& backend, int gpu) {
   return *g;
 }
 
+std::vector<rife_check> checks_of(const rife_gpu& gpu) {
+  const rife_check* all = nullptr;
+  const int n = rife_checks(&gpu, nullptr, &all);
+  return {all, all + n};
+}
+
 rife* Network::open(const Computing& c, const rife_video& video, bool realtime) {
   const auto given = [](const std::string& s) { return s.empty() ? nullptr : s.c_str(); };
   const rife_options options{c.model.c_str(), c.gpu, 0, realtime, nullptr, c.gpu_mhz, c.off, given(c.output_filter), given(c.arithmetic), c.backend.c_str()};
@@ -19,8 +25,9 @@ rife* Network::open(const Computing& c, const rife_video& video, bool realtime) 
   throw Error(why == RIFE_BAD_ARGUMENT ? "bad_argument"
               : why == RIFE_BAD_MODEL  ? "model_missing"
               : why == RIFE_NO_DEVICE  ? "no_device"
-                                       : "device_failed",
-              rife_error(), why == RIFE_FAILED ? kFailed : kNotRun);
+              : why == RIFE_FAILED     ? "device_failed"
+                                       : "wrong_picture",
+              rife_error(), why == RIFE_FAILED || why == RIFE_WRONG_PICTURE ? kFailed : kNotRun);
 }
 
 void Network::prepare(const std::vector<int>& levels) const {

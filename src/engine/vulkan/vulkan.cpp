@@ -10,6 +10,7 @@
 #include <memory>
 #include <random>
 
+#include "../../core/cache.h"
 #include "../../core/failure.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -95,24 +96,13 @@ std::string uuid(const uint8_t* u) {
   return s;
 }
 
-std::string cache_folder(const std::string& given) {
-  if (!given.empty()) return given;
-#ifdef _WIN32
-  if (const wchar_t* local = _wgetenv(L"LOCALAPPDATA")) return (fs::path(local) / "rife.cpp").u8string();
-#else
-  if (const char* cache = std::getenv("XDG_CACHE_HOME")) return std::string(cache) + "/rife.cpp";
-  if (const char* home = std::getenv("HOME")) return std::string(home) + "/.cache/rife.cpp";
-#endif
-  return "";
-}
-
 #ifdef RIFE_EMULATED
 // For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16, 8x8, 8x16 or plain, and
 // "16 fp32" or "plain fp32" with the kernels per pixel as on NVIDIA, "plain registers" as an Adreno without matrix steps
-Device emulated() {
+Device emulated(bool plain) {
   Device d;
   const char* const given = std::getenv("RIFE_STEP");
-  std::string step = given ? given : "16";
+  std::string step = plain ? "plain" : given ? given : "16";
   if (const size_t n = step.find(" fp32"); n != std::string::npos) step.resize(n), d.fp32 = true;
   if (const size_t n = step.find(" registers"); n != std::string::npos) step.resize(n), d.constant_registers = true;
   d.M = step == "64" ? 64 : step.compare(0, 2, "8x") == 0 ? 8 : 16;
@@ -230,10 +220,24 @@ std::string missing(const Device& d, const Features& have, const std::vector<VkQ
   return "";
 }
 
-// Which kernels it runs: those with matrix steps, if its driver has a step that they are written for, else those in plain arithmetic, which take up
-// to 1.3 times as long. Intel gets the latter unless RIFE_MATRIX is set in the environment: there are reports of drivers that hang with matrices, and nobody
-// has run ours there
-Device describe(VkInstance instance_, VkPhysicalDevice p) {
+// GPUs on whose architecture somebody has seen right pictures from the kernels with matrix steps (README.md). The others start with the plain ones, unless
+// RIFE_MATRIX is set in the environment: a driver may hang or crash with matrices, and there are reports of that for Intel's
+[[maybe_unused]] bool tested(uint32_t vendor, uint32_t device) {
+  static constexpr struct {
+    uint32_t vendor, first, last;  // numbers of its devices
+  } kTested[] = {
+      {0x10de, 0, ~0u},                 // NVIDIA: Turing, Ampere, Ada, Hopper and Blackwell, all that have them
+      {0x1002, 0x7446, 0x749f},         // AMD, RDNA 3: cards
+      {0x1002, 0x15bf, 0x15c8},         // and in processors: Radeon 740M to 780M
+      {0x1002, 0x1900, 0x1901},         //
+      {0x5143, 0x44000000, 0x44ffffff}  // Adreno 8xx
+  };
+  return std::any_of(std::begin(kTested), std::end(kTested), [&](const auto& t) { return t.vendor == vendor && t.first <= device && device <= t.last; });
+}
+
+// Which kernels it runs: those with matrix steps, if its driver has a step that they are written for, else, or if `plain` is asked for, those in plain
+// arithmetic, which take up to 1.3 times as long
+Device describe(VkInstance instance_, VkPhysicalDevice p, bool plain = false) {
   INSTANCE(GetPhysicalDeviceProperties2);
   VkPhysicalDeviceVulkan13Properties p13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES};
   VkPhysicalDeviceProperties2 prop = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &p13};
@@ -259,10 +263,11 @@ Device describe(VkInstance instance_, VkPhysicalDevice p) {
   const int least = static_cast<int>(p13.minSubgroupSize), most = static_cast<int>(p13.maxSubgroupSize);
   Device d;
 #ifdef RIFE_EMULATED
-  d = emulated();
+  d = emulated(plain);
 #else
   const bool intel = prop.properties.vendorID == 0x8086;
-  const std::vector<VkCooperativeMatrixPropertiesKHR> usable = intel && !std::getenv("RIFE_MATRIX") ? decltype(steps)() : steps;
+  const std::vector<VkCooperativeMatrixPropertiesKHR> usable =
+      !plain && (std::getenv("RIFE_MATRIX") || tested(prop.properties.vendorID, prop.properties.deviceID)) ? steps : decltype(steps)();
   for (const auto& s : usable)
     d.integers |= s.MSize == 16 && s.NSize == 16 && s.KSize == 16 && s.AType == VK_COMPONENT_TYPE_SINT8_KHR && s.BType == VK_COMPONENT_TYPE_SINT8_KHR &&
                   s.CType == VK_COMPONENT_TYPE_SINT32_KHR && s.ResultType == VK_COMPONENT_TYPE_SINT32_KHR && s.scope == VK_SCOPE_SUBGROUP_KHR &&
@@ -369,7 +374,7 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
   return all;
 }
 
-Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments) {
+Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments, bool plain) {
   instruments.wanted = with_instruments;
   try {
     instance_ = the_instance();
@@ -380,7 +385,7 @@ Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments) {
     INSTANCE(GetPhysicalDeviceMemoryProperties);
     GetPhysicalDeviceMemoryProperties(phys_, &mem_);
     extensions_ = extensions_of(instance_, phys_);
-    d = describe(instance_, phys_);
+    d = describe(instance_, phys_, plain);
 
     VkPhysicalDeviceVulkan12Properties p12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES};
     VkPhysicalDeviceVulkan11Properties p11 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES, &p12};

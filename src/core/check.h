@@ -2,6 +2,8 @@
 // right at first sight.
 #pragma once
 #include <cstdint>
+#include <string>
+#include <utility>
 #include <vector>
 
 struct Check {
@@ -12,4 +14,16 @@ struct Check {
   static std::vector<uint8_t> frame(int n);  // the planes without gaps: textures, one of them moves over the other
   // PSNR of a picture at the samples that the model file has, at most 99 dB
   static double psnr(const std::vector<uint8_t>& picture, const std::vector<int>& expected);
+
+  // What the network has computed on the way to the picture, to find out from where on it is wrong: `rife.check_stages` has the right values of kPlaces places
+  // of these maps, all channels of a place side by side
+  struct Stage {
+    std::string name;
+    int channels;
+  };
+  static constexpr int kPlaces = 48;
+  static std::vector<Stage> stages(int blocks);                    // of a network that ends after so many blocks
+  static std::pair<int, int> place(int i, int rows, int columns);  // row and column of place `i` in a map
+  // "wrong from block.1 on: picture 99.0, features 71.2, block.0 63.5, block.1 3.1, ...": the right values in dB of the errors. Empty if there are not as many
+  static std::string compare(int blocks, const std::vector<float>& made, const std::vector<float>& expected);
 };

@@ -18,7 +18,8 @@
 - Needed: Vulkan 1.3, fp16 in arithmetic and storage buffers, scalar block layout, extended formats of storage images. Used where the driver has them: `VK_KHR_cooperative_matrix` with a fp16 step of
   16 x 16 x 16 or 64 x 64 x 16, the cubic filter and the on-chip memory of Qualcomm. Without the matrix step, and on Intel, `plain.slang` computes the convolutions. On Adreno, with
   it or without, the encoder and the full-resolution block are in `planes.slang`.
-- Intel's matrix steps (8 x 8 x 16 on Arc A, 8 x 16 x 16 on Xe2 and Xe3) have kernels too, tested in emulation only. `RIFE_MATRIX=1` in the environment turns them on.
+- Matrix steps are used on architectures where somebody has seen right pictures: NVIDIA, AMD's RDNA 3 and Adreno 8xx (`tested` in `vulkan.cpp`, by the numbers of the devices). Every other GPU starts with the plain kernels;
+  `RIFE_MATRIX=1` in the environment tries the matrix ones there, with the check below. Intel's steps (8 x 8 x 16 on Arc A, 8 x 16 x 16 on Xe2 and Xe3) have kernels too, tested in emulation only.
 
 # Measured
 
@@ -46,9 +47,28 @@ frame (its encoder) + one output frame, ms on the GPU, the exits measured in tur
 - NVIDIA's driver cuts off values that become fp16 unless the kernel declares `RoundingModeRTE` (`rounding` in `vulkan.cpp`). On a Quadro RTX 6000 (550.120), pictures with much grain, computed samples: 56 dB
   without, 62 dB with it, as on Mesa's Vulkan. The declaration costs less than 1% of a frame.
 - NVIDIA's sampler has 8 fraction bits in the place and in the weights of the four texels (`tests/sampler.py`).
-- Run `bench` once on every new GPU and driver: 60 dB and more are right. On a Quadro RTX 6000 driver 550.120 multiplied fp16 pairs from uniform buffers wrongly, 40 dB, which looks
+- Run `bench` once on every new GPU and driver, it compares every output frame: 60 dB and more are right. On a Quadro RTX 6000 driver 550.120 multiplied fp16 pairs from uniform buffers wrongly, 40 dB, which looks
   right at first sight. The kernels per pixel sum up in fp32 on NVIDIA since then (`FP32` in `common.slang`).
 - What remains are fp16 sums (this matrix step has no fp32 ones) and the 8-bit weights of the sampler: computed samples (define `EXACT`) give 63-66 dB.
+
+## Is the picture right?
+
+A driver that computes wrongly reports nothing. So `rife_open` computes the test picture of the model file (640 x 360, best level) when a model is new to a GPU, its driver or this version of the library (`src/checked.cpp`):
+
+1. With the matrix kernels if the GPU has such, 50 dB or more: right, and remembered. Wrong, or an error of the driver: the same with the plain kernels.
+2. Those wrong too: `RIFE_WRONG_PICTURE`, now and at every later start, until driver, library or model change. The program says `wrong_picture`; in playback the plugin for VapourSynth returns the film as it is, and so does our mpv.
+3. Before each check a line says that it has begun. Where the next start finds it without an end, and no program that still computes, the driver or the program has crashed: no matrix kernels any more, for any model. The plain
+   ones get a second try, as a person may have ended the program, and then `RIFE_WRONG_PICTURE`. A program that exits in the ordinary way takes its line back.
+4. Errors with every kind of kernels, such as no memory left, are reported and not remembered.
+
+The library owns the file, `checks-<UUID of the GPU>.txt` beside the compiled kernels (`rife_options.cache`), so that all programs of a user share it; delete it to check again. Lines are only added. Without a folder to
+write to the result holds for the process, and a crash cannot be remembered. `rife_checks` and `device.describe` return what is known.
+
+If a picture is wrong and the model file has `rife.check_stages`, the maps on the way to it are read back and compared: the first one under 25 dB is where to look. Right kernels have 33 to 73 dB there (Quadro RTX 6000, Mesa's
+Vulkan). Not checked: other levels than the best one, RGB, more than 8 bits, `arithmetic=int8`.
+
+Cost on a Quadro RTX 6000, 1080p, from `rife_open` until the best level is ready, mean of three: 728 ms with an empty cache without the check, 1077 with it; 444 instead of 220 ms where the kernels are there and only the result is
+new; nothing afterwards. `rife_open` itself takes 775 instead of 80 ms that once. Matrix kernels that are wrong, then plain ones: 1.7 s, start of the program included.
 
 ## The first start
 

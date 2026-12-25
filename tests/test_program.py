@@ -462,8 +462,10 @@ def test_a_device_is_described_and_measured(rife):
     assert rife('device.describe', device=2, status=2)['code'] == 'no_device'
 
 
-def test_benchmark_tells_a_wrong_picture(rife, program):
+def test_benchmark_tells_a_wrong_picture(rife, program, tmp_path, monkeypatch):
     """The stand-in for the network returns the nearer frame, so the one at time 0 is right for it"""
+    for name in ('XDG_CACHE_HOME', 'LOCALAPPDATA'):  # where it is remembered
+        monkeypatch.setenv(name, str(tmp_path))
     path = program.parent / 'models/rife-checked.gguf'
     first, second = check.frame(0), check.frame(1)
     try:

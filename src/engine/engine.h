@@ -10,7 +10,8 @@
 
 class Engine {
  public:
-  static std::unique_ptr<Engine> open(const Model& model, const rife_options& options, const rife_video& video);
+  // plain: without matrix units, although the GPU has some
+  static std::unique_ptr<Engine> open(const Model& model, const rife_options& options, const rife_video& video, bool plain);
   virtual ~Engine() = default;
   struct Beside;  // rife_interpolate_beside: method and area
   // See rife_interpolate; returns the GPU time in milliseconds, copies included
@@ -24,6 +25,8 @@ class Engine {
   // Nothing more is prepared. Whether the destructor has to wait for what the driver or the GPU has begun
   virtual bool stop() = 0;
   virtual void set_gap(float gap) = 0;  // rife_set_gap
+  // What the last call of `interpolate`, with this level and frame `a`, has left in the maps of the network: the values that Check::stages names
+  virtual std::vector<float> stages(int level, uint64_t a) = 0;
 
   struct Feature {
     std::string id, name, technical, value;
@@ -37,7 +40,7 @@ class Engine {
     std::vector<Feature> features;
   };
   static std::vector<Gpu> gpus();
-  static rife_rates measure(int gpu);  // see rife_measure_gpu
+  static rife_rates measure(int gpu, bool plain);  // see rife_measure_gpu
 };
 
 #ifdef RIFE_OPPONENTS

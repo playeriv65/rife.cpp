@@ -211,6 +211,7 @@ class Reference:
         coarse = 5 * h >= 9 * nh
         if not off & CORRECTION and (run == 0.5 or coarse):
             flow.correct(*luma, quarter=coarse)
+        self.run = maps, flow  # for tools/check.py
         out = []
         for p, q in zip(a, b, strict=True):
             ph, pw = p.shape

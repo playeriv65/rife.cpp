@@ -14,7 +14,8 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `src/engine/cuda`, `loaded.cpp` | the C++ of the Vulkan engine once more, on CUDA, as a library of its own; `loaded.cpp` opens it on request (docs/cuda.md) | engine, core, `vulkan/` |
 | `src/engine/webgpu` | the plan of the Vulkan engine as WebAssembly for `web/`: it writes down buffers and launches instead of making them | engine, core |
 | `src/engine/vulkan/hexagon` | convolutions on a Snapdragon's DSP, for Android builds with its SDK (docs/hexagon.md); `dsp/` is a program of its own for that processor | engine, FastRPC |
-| `src/rife.cpp` | the C interface: checks, exceptions to return values | core, `engine.h` |
+| `src/rife.cpp` | the C interface: checks, exceptions to return values | core, `engine.h`, `checked.h` |
+| `src/checked.cpp` | whether a GPU computes the test picture of a model right, and with which kernels; remembers it (docs/vulkan.md) | core, `engine.h`, files of the system |
 | `vapoursynth` | plugin | C interface, core |
 | `cli` | the program: one table of actions, one dispatcher; ffmpeg as source and sink of frames; `letters.cpp` is the short form in the letters of rife-ncnn-vulkan | C interface, core |
 | `python` | Python package: `rife/library.py` is the C interface through ctypes, also for the tests; `rife/__init__.py` takes pictures | the shared library |
@@ -32,7 +33,8 @@ The core is in the middle and knows nothing of the outside; everything else is a
 - A change of `engine.cpp`, `network.cpp`, `weights.cpp`, `vulkan.h` or of a kernel without matrix steps also changes the engine for CUDA: build with `-DRIFE_CUDA=ON`, run `tests/test_cuda.py` and, with `RIFE_BACKEND=cuda`, `tests/test_engine.py` on an NVIDIA GPU.
   A new kernel gets its line in `src/engine/cuda/kernels.txt`.
 - The build links one engine; the one for CUDA is a second library that is opened when it is asked for by name. There is no registry of engines and no fallback: a device without a needed feature is refused with a message. Two sets of convolution kernels, with matrix steps and in plain arithmetic (GPUs without usable
-  matrices, and Intel), are chosen when the device is opened, and `device.list` names the choice.
+  matrices, or where nobody has tested them), are chosen when the device is opened, and `device.list` names the choice. An architecture on which the matrix kernels were right gets its line in `tested` of `vulkan.cpp`.
+  Wrong matrix kernels are the one case in which the plain ones take over (`src/checked.cpp`).
 - An operation is defined once, in the table of actions of the program (id, sentence, typed parameters, risk, function). Command line, panel and agents use that table.
 - `tests/stub_engine.cpp` replaces the network in tests about everything around it. It is never shipped.
 - `include/rife.h` is a promise to other programs. Its version is the only one of the project; a change of a function or structure raises the second number (from 1.0 on the first).
@@ -91,5 +93,5 @@ The two packages for Windows, signing, and what mpv's license asks: `docs/window
 
 `tools/trained.py` for weights of the research repository (`nightly` from a run folder, the default model from a weights file); it compares with the training network and writes nothing if they
 differ. `tools/convert.py` for released weights, folded from RGB to luma. Files go to `models/` (not in
-git) and to a release of the repository, and their entries into `models/models.json`, which installed programs read (`docs/release.md`). A file holds a picture that `device.benchmark` checks a GPU with; when the engine is meant to compute something else than before, `python tools/check.py
+git) and to a release of the repository, and their entries into `models/models.json`, which installed programs read (`docs/release.md`). A file holds a picture that every GPU is checked with before its first film, and values of the maps on the way to it; when the engine is meant to compute something else than before, `python tools/check.py
 models/rife-*.gguf` renews it.

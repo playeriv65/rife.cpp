@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace {
 
@@ -48,4 +49,40 @@ double Check::psnr(const std::vector<uint8_t>& picture, const std::vector<int>& 
     sum += static_cast<double>(d) * d;
   }
   return std::min(99.0, 20 * std::log10(255.0) - 10 * std::log10(std::max(sum / static_cast<double>(n), 1e-9)));
+}
+
+std::vector<Check::Stage> Check::stages(int blocks) {
+  std::vector<Stage> all = {{"picture", 1}, {"features", 4}};
+  for (int k = 0; k < blocks; ++k) all.push_back({"block." + std::to_string(k), 5});  // what it adds to the flow, and its mask
+  all.push_back({"correction", 2});
+  return all;
+}
+
+std::pair<int, int> Check::place(int i, int rows, int columns) {  // spread over the map by the golden ratio
+  const uint64_t part = static_cast<uint32_t>(i) * 2654435769u;
+  const int at = static_cast<int>(part * static_cast<uint64_t>(rows) * static_cast<uint64_t>(columns) >> 32);
+  return {at / columns, at % columns};
+}
+
+std::string Check::compare(int blocks, const std::vector<float>& made, const std::vector<float>& expected) {
+  constexpr double kWrong = 25;  // dB; with right kernels every stage has more
+  std::string first, all;
+  size_t at = 0, count = 0;
+  for (const Stage& s : stages(blocks)) count += static_cast<size_t>(s.channels) * kPlaces;
+  if (made.size() != count || expected.size() != count) return "";
+  for (const Stage& s : stages(blocks)) {
+    double values = 0, errors = 0;
+    for (const size_t end = at + static_cast<size_t>(s.channels) * kPlaces; at < end; ++at) {
+      const double right = expected[at], d = made[at] - right;
+      values += right * right, errors += d * d;
+    }
+    if (values == 0) continue;  // nothing was computed
+    double db = 10 * std::log10(std::max(values, 1e-12) / std::max(errors, 1e-12));
+    db = std::isnan(db) ? -99 : std::clamp(db, -99.0, 99.0);
+    if (first.empty() && db < kWrong) first = s.name;
+    char number[16];
+    std::snprintf(number, sizeof(number), " %.1f", db);
+    all += (all.empty() ? "" : ", ") + s.name + number;
+  }
+  return "wrong from " + (first.empty() ? "output" : first) + " on: " + all;
 }

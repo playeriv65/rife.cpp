@@ -49,9 +49,10 @@ struct Model {
   int feature_stride = 1;                                 // 2: the encoder's features have half the width and height of the picture
   bool area_inputs = false;                               // the blocks read means over the pixels of their grids, warped there
   std::vector<Block> blocks;
-  std::vector<Level> levels;  // of every size of frames; for one size fastest first
-  std::vector<int> check;     // samples of the picture that a GPU is checked with (check.h), may be empty
-  int check_parts = 0;        // that it was computed with (rife_part)
+  std::vector<Level> levels;        // of every size of frames; for one size fastest first
+  std::vector<int> check;           // samples of the picture that a GPU is checked with (check.h), may be empty
+  int check_parts = 0;              // that it was computed with (rife_part)
+  std::vector<float> check_stages;  // and of the maps on the way to it, may be empty
   std::vector<Level> levels_for(int width, int height, bool realtime) const;
 
   int padding() const;  // width and height of the network's picture are multiples of this

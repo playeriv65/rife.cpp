@@ -2,6 +2,7 @@
 // line per engine and per computed frame; RIFE_STUB_FAIL is the number of calls after which every one fails; RIFE_STUB_MS is the time a computation takes, one
 // after the other as on a GPU, at the best level and proportionally less at the others. RIFE_STUB_PREPARE is how many seconds it takes to make a level ready:
 // first the one that is asked for, then those below it, then those above. Without it all are ready at once.
+// RIFE_STUB_KERNELS and RIFE_STUB_DRIVER are what the GPU says of itself; RIFE_STUB_FAULTS, such as "matrix=wrong plain=crash", are what its kernels do.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -23,7 +24,7 @@
 
 class StubEngine : public Engine {
  public:
-  StubEngine(const Model& model, const rife_options& options, const rife_video& video);
+  StubEngine(const Model& model, const rife_options& options, const rife_video& video, bool plain);
   ~StubEngine() override;
   double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) override;
   double pass(const rife_frame& a, const rife_output& out) override;
@@ -33,6 +34,7 @@ class StubEngine : public Engine {
   int pick(double most, int best) override;
   bool stop() override;
   void set_gap(float gap) override;
+  std::vector<float> stages(int, uint64_t) override { return {}; }
 
  private:
   struct State;
@@ -43,6 +45,7 @@ struct StubEngine::State {
   rife_video video;
   int levels;
   double ms;
+  std::string fault;  // of its kernels: wrong, error or crash
   std::mutex gpu, choice_mutex;
   std::unique_ptr<LevelChoice> choice;
 
@@ -108,7 +111,10 @@ void log(const char* format, Args... args) {
 
 }  // namespace
 
-StubEngine::StubEngine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State) {
+StubEngine::StubEngine(const Model& model, const rife_options& options, const rife_video& video, bool plain) : state_(new State) {
+  const std::string kernels = environment("RIFE_STUB_KERNELS"), faults = environment("RIFE_STUB_FAULTS");
+  const std::string own = !plain && kernels.rfind("matrix", 0) == 0 ? "matrix=" : "plain=";
+  if (const size_t at = faults.find(own); at != std::string::npos) state_->fault = faults.substr(at + own.size(), faults.find(' ', at) - at - own.size());
   state_->video = video, state_->levels = static_cast<int>(model.levels_for(video.width, video.height, options.realtime).size()),
   state_->ms = std::max(1e-3, std::atof(environment("RIFE_STUB_MS").c_str()));
   if (const std::string fail = environment("RIFE_STUB_FAIL"); !fail.empty()) state_->left = std::atoi(fail.c_str());
@@ -122,8 +128,8 @@ StubEngine::StubEngine(const Model& model, const rife_options& options, const ri
 
 StubEngine::~StubEngine() { log("close%s\n", ""); }
 
-std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video) {
-  return std::make_unique<StubEngine>(model, options, video);
+std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video, bool plain) {
+  return std::make_unique<StubEngine>(model, options, video, plain);
 }
 
 double StubEngine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) {
@@ -132,7 +138,10 @@ double StubEngine::interpolate(const rife_frame& a, const rife_frame& b, float t
     const std::lock_guard<std::mutex> lock(state_->gpu);
     std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(state_->takes(level)));
   }
+  if (state_->fault == "crash") std::_Exit(3);
+  if (state_->fault == "error") throw Failure(RIFE_FAILED, "the \"GPU\" is gone");
   state_->show(t < 0.5f ? a : b, out);
+  if (state_->fault == "wrong") std::memset(out.plane[0], 128, static_cast<size_t>(out.stride[0]) * state_->video.height);
 #ifdef RIFE_OPPONENTS
   if (beside) state_->show(t < 0.5f ? b : a, out, &beside->area.x);  // the other one of the two
 #else
@@ -175,11 +184,20 @@ double StubEngine::milliseconds(int level) const {
 }
 
 std::vector<Engine::Gpu> Engine::gpus() {
-  return {{"stub", "0", "none 1", "none", "other", "1.3.0", size_t{8} << 30, "", {{"matrix", "matrix units", "none", "16x16x16", true, RIFE_NOT_USED}}},
+  const std::string kernels = environment("RIFE_STUB_KERNELS"), driver = environment("RIFE_STUB_DRIVER");
+  return {{"stub",
+           "0",
+           driver.empty() ? "none 1" : driver,
+           kernels.empty() ? "none" : kernels,
+           "other",
+           "1.3.0",
+           size_t{8} << 30,
+           "",
+           {{"matrix", "matrix units", "none", "16x16x16", true, RIFE_NOT_USED}}},
           {"old", "1", "none 1", "plain", "other", "1.1.0", size_t{1} << 30, "it needs Vulkan 1.3", {}}};
 }
 
-rife_rates Engine::measure(int gpu) {
+rife_rates Engine::measure(int gpu, bool) {
   if (gpu) throw Failure(RIFE_NO_DEVICE, "it needs Vulkan 1.3");
   return {100, 80, 90, 8, 4, 0, 0, 50, 0};
 }

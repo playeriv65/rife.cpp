@@ -35,6 +35,10 @@
 
 namespace {
 
+struct WrongPicture : std::runtime_error {  // RIFE_WRONG_PICTURE
+  using std::runtime_error::runtime_error;
+};
+
 // A player destroys the script and runs it again at every seek (mpv: vf_vapoursynth_reset). The network of the last filter is kept for a while and
 // handed to the next one, if that asks for the same.
 class Network {
@@ -62,6 +66,7 @@ class Network {
     if (kept.network && kept.network->key_ == key) return std::move(kept.network);
     kept.network.reset();  // its memory may be needed now
     rife* r = rife_open(&o, &v);
+    if (!r && rife_error_code() == RIFE_WRONG_PICTURE) throw WrongPicture(rife_error());
     if (!r) throw std::runtime_error(rife_error());
     return std::unique_ptr<Network>(new Network(key, r));
   }
@@ -631,20 +636,25 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
                                filter,
                                arithmetic,
                                nullptr};
-    static std::atomic<uint64_t> filters{0};
-    d->ids = filters++ << 32;
-    d->network = Network::open(options, d->video);
-    d->levels.resize(rife_levels(d->network->get()));
     const auto text = [&](const char* key, const char* otherwise) {
       const char* const v = api->mapGetData(args, key, 0, &none);
       return std::string(none ? otherwise : v);
     };
     d->log = text("log", ""), d->status = text("status", ""), d->limit = text("limit", "");
+    static std::atomic<uint64_t> filters{0};
+    d->ids = filters++ << 32;
+    d->network = Network::open(options, d->video);
+    d->levels.resize(rife_levels(d->network->get()));
     d->best = level_of(text("quality", "best"), rife_levels(d->network->get()));
     if (d->best < 0) throw std::runtime_error("quality is one of fastest, fast, balanced, high and best");
     d->started = !d->realtime || rife_level_ready(d->network->get(), d->best) == 1;  // else it is made ready from now on
     if (d->realtime && d->video.given_width) d->scaled = resized(d->node, d->out.width, d->out.height, core, api);
   } catch (const std::exception& e) {
+    if (d->realtime > 0 && dynamic_cast<const WrongPicture*>(&e)) {  // the film as it is
+      give_up(*d, core, api);
+      api->mapConsumeNode(result, "clip", d->node, maReplace);
+      return;
+    }
     api->mapSetError(result, (std::string("RIFE: ") + e.what()).c_str());
     api->freeNode(d->node);
     return;

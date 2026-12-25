@@ -28,9 +28,10 @@ extern "C" {
 typedef enum rife_status {
   RIFE_OK = 0,
   RIFE_BAD_ARGUMENT = 1,
-  RIFE_BAD_MODEL = 2,  // no such file, or not one that this version reads
-  RIFE_NO_DEVICE = 3,  // no such GPU, or one without a feature that the network needs
-  RIFE_FAILED = 4,     // out of memory, device lost
+  RIFE_BAD_MODEL = 2,      // no such file, or not one that this version reads
+  RIFE_NO_DEVICE = 3,      // no such GPU, or one without a feature that the network needs
+  RIFE_FAILED = 4,         // out of memory, device lost
+  RIFE_WRONG_PICTURE = 5,  // this GPU with this driver computes the test picture of the model wrongly or crashes at it (rife_checks)
 } rife_status;
 
 typedef enum rife_order {
@@ -107,7 +108,12 @@ typedef struct rife_options {
 typedef struct rife rife;
 
 // rife_open does not wait for the kernels, which the driver compiles when a GPU, a driver or a size of video is new: some seconds, on phones up to half a
-// minute. rife_close does not wait for them either; the exit of the process does, for those that the driver is working on
+// minute. rife_close does not wait for them either; the exit of the process does, for those that the driver is working on.
+//
+// It does wait the first time that a model runs on a GPU with its driver and this version of the library: then it computes the test picture of the model file,
+// which takes as long as compiling the kernels for it (docs/vulkan.md). If the picture is wrong it takes the kernels without matrix units, and if that is
+// wrong too it fails with RIFE_WRONG_PICTURE: show the video as it is. What it has found lies in the folder of `cache`; a program that cannot write there has
+// it for as long as it runs. Open the network on a thread of its own if a film plays meanwhile
 RIFE_API rife* rife_open(const rife_options* options, const rife_video* video);
 RIFE_API void rife_close(rife* r);
 
@@ -135,6 +141,7 @@ RIFE_API rife_status rife_interpolate_beside(rife* r, const rife_frame* a, const
 RIFE_API rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out);
 
 RIFE_API int rife_levels(const rife* r);
+RIFE_API const char* rife_kernels(const rife* r);  // what it computes with, as rife_gpu_kernels says it: "plain" also where the matrix units failed the check
 // Whether a call with this level will not have to wait for its kernels: 1, or 0 and it is made ready next. Returns at once; ask again. -1: it cannot be made
 // ready
 RIFE_API int rife_level_ready(rife* r, int level);
@@ -199,6 +206,18 @@ RIFE_API const rife_gpu* rife_describe_gpu(int gpu);  // NULL: no such GPU
 // is the same in both. Negative and NULL: no CUDA, see rife_error()
 RIFE_API int rife_cuda_gpu_count(void);
 RIFE_API const rife_gpu* rife_describe_cuda_gpu(int gpu);
+
+// A computation of a model's test picture on a GPU with its present driver, by this version of the library
+typedef struct rife_check {
+  const char* model;    // its name and date
+  const char* kernels;  // see rife_gpu_kernels
+  const char* result;   // "right"; "wrong"; "failed": the driver gave an error; "unfinished": the program ended, perhaps in the driver, or it still runs
+  double db;            // of a right or wrong picture: how close it is, 60 and more are usual, under 50 is wrong
+  const char* detail;   // wrong: from which part of the network on, if the model file has values for them; failed: the error
+} rife_check;
+// What is known of a GPU of either backend, the oldest first, for people and for reports. Returns how many; `cache` as in rife_options. They stay until the
+// next call in this thread
+RIFE_API int rife_checks(const rife_gpu* gpu, const char* cache, const rife_check** checks);
 
 // What a GPU reaches in small kernels that do one thing only, in a few seconds of full load. 0: it does not have that
 typedef struct rife_rates {

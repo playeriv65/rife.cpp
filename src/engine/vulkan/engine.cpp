@@ -18,6 +18,7 @@
 #include <windows.h>
 #endif
 
+#include "../../core/check.h"
 #include "../../core/choice.h"
 #include "../../core/compare.h"
 #include "../../core/failure.h"
@@ -74,7 +75,7 @@ class Sleeper {
 
 class VulkanEngine : public Engine {
  public:
-  VulkanEngine(const Model& model, const rife_options& options, const rife_video& video);
+  VulkanEngine(const Model& model, const rife_options& options, const rife_video& video, bool plain);
   ~VulkanEngine() override;
   double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) override;
   double pass(const rife_frame& a, const rife_output& out) override;
@@ -84,6 +85,7 @@ class VulkanEngine : public Engine {
   int pick(double most, int best) override;
   bool stop() override;
   void set_gap(float gap) override;
+  std::vector<float> stages(int level, uint64_t a) override;
 
  private:
   struct State;
@@ -103,7 +105,7 @@ struct VulkanEngine::State {
   static constexpr uint32_t kStamps = 512;
   using Turn = std::pair<uint64_t, float>;  // number of the first frame, time
 
-  State(const Model& model, const rife_options& options, const rife_video& v);
+  State(const Model& model, const rife_options& options, const rife_video& v, bool plain);
   ~State();
   Job& take(Turn turn);
   void give_back(Job& job);
@@ -229,8 +231,12 @@ struct VulkanEngine::State {
   std::thread preparing;
 };
 
-VulkanEngine::State::State(const Model& model, const rife_options& options, const rife_video& v)
-    : vk(options.gpu, options.cache ? options.cache : ""), frames(vk, v, model.filter), weights(vk, model), realtime(options.realtime), off(options.off) {
+VulkanEngine::State::State(const Model& model, const rife_options& options, const rife_video& v, bool plain)
+    : vk(options.gpu, options.cache ? options.cache : "", false, plain),
+      frames(vk, v, model.filter),
+      weights(vk, model),
+      realtime(options.realtime),
+      off(options.off) {
   std::fill(std::begin(held), std::end(held), kNone), std::fill(std::begin(cells_of), std::end(cells_of), kNone);
 #ifdef __ANDROID__
   if (options.gpu_megahertz > 0) limit_clock(options.gpu_megahertz);
@@ -386,12 +392,13 @@ void VulkanEngine::State::give_back(Job& job) {
   jobs_change.notify_all();
 }
 
-VulkanEngine::VulkanEngine(const Model& model, const rife_options& options, const rife_video& video) : state_(new State(model, options, video)) {}
+VulkanEngine::VulkanEngine(const Model& model, const rife_options& options, const rife_video& video, bool plain)
+    : state_(new State(model, options, video, plain)) {}
 
 VulkanEngine::~VulkanEngine() = default;
 
-std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video) {
-  return std::make_unique<VulkanEngine>(model, options, video);
+std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video, bool plain) {
+  return std::make_unique<VulkanEngine>(model, options, video, plain);
 }
 
 bool VulkanEngine::stop() {
@@ -867,6 +874,30 @@ double VulkanEngine::milliseconds(int level) const {
 }
 
 void VulkanEngine::set_gap(float gap) { state_->gap = gap; }
+
+std::vector<float> VulkanEngine::stages(int level, uint64_t a) {
+  State& s = *state_;
+  const std::lock_guard<std::mutex> lock(s.order);
+  const State::Speed& speed = s.speeds[level];
+  const uint64_t* const encoded = speed.sized->encoded;
+  const auto slot = static_cast<int>(std::find(encoded, encoded + Frames::kSlots, a) - encoded);
+  if (slot == Frames::kSlots) return {};
+  std::vector<float> values;
+  for (const std::vector<Network::Map>& stage : speed.sized->network->stages(slot, speed.block)) {
+    std::vector<std::vector<uint16_t>> maps;
+    for (const Network::Map& m : stage) {
+      maps.emplace_back(m.memory->size / 2);
+      s.vk.download(*m.memory, maps.back().data(), m.memory->size);
+    }
+    for (int i = 0; i < Check::kPlaces; ++i)
+      for (size_t n = 0; n < stage.size(); ++n) {
+        const Img& map = *stage[n].map;
+        const auto [y, x] = Check::place(i, map.h, map.w);
+        for (int c = 0; c < map.texel / 2; ++c) values.push_back(half_to_float(maps[n][(map.at + y * map.pitch + static_cast<size_t>(x) * map.texel) / 2 + c]));
+      }
+  }
+  return values;
+}
 
 int VulkanEngine::pick(double most, int best) {
   State& s = *state_;
