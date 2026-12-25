@@ -204,6 +204,18 @@ def test_matrix_steps_of_intel(tmp_path, monkeypatch, step, structure):
             assert psnr(made, expected, 255) > 55, level
 
 
+@pytest.mark.skipif(bool(GPU), reason='a GPU has its own kind')
+def test_every_kind_of_plain_kernels_runs(tmp_path, monkeypatch, model):
+    """So that the tests of `engine` do not compute with the same ones three times: they round at different places"""
+    a, b = (p.astype(np.uint16) << 8 for p in pictures(2, 101, 203))
+    made = []
+    for step in ('plain', 'plain fp32', 'plain registers'):
+        monkeypatch.setenv('RIFE_STEP', step)
+        with Library(built('rife_emulated')).open(model, Video(203, 101, 16, 0, 0, 1), cache=tmp_path) as network:
+            made.append(np.stack(network.interpolate(rgb(a, 1), rgb(b, 2), 0.5)))
+    assert not any(np.array_equal(made[i], made[j]) for i, j in ((0, 1), (0, 2), (1, 2)))
+
+
 @one_step
 @pytest.mark.parametrize(
     'options',

@@ -103,7 +103,8 @@ std::string uuid(const uint8_t* u) {
 Device emulated(bool plain) {
   Device d;
   const char* const given = std::getenv("RIFE_STEP");
-  std::string step = plain ? "plain" : given ? given : "16";
+  std::string step = given ? given : "16";
+  if (plain && step.rfind("plain", 0)) step = "plain";
   bool rows = false;
   if (const size_t n = step.find(" fp32"); n != std::string::npos) step.resize(n), d.fp32 = true;
   if (const size_t n = step.find(" rows"); n != std::string::npos) step.resize(n), d.fp32 = d.filter_rows = rows = true;
