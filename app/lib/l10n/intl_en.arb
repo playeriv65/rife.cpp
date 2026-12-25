@@ -318,5 +318,16 @@
   "featureSmallImages": "Writes 16-bit images",
   "featureGroupMemory": "Workgroup memory",
   "gigabytes": "{size} GB",
-  "@gigabytes": {"placeholders": {"size": {"type": "String"}}}
+  "@gigabytes": {"placeholders": {"size": {"type": "String"}}},
+  "tuning": "Tuning for this GPU",
+  "tuningAbout": "Finds the fastest way for every layer of the network on this GPU. The picture stays the same, new frames come up to a few percent faster. Takes one to a few minutes; close games and videos first, and plug a laptop in.",
+  "tuningHint": "Tuning can make new frames up to a few percent faster on this GPU.",
+  "tune": "Tune",
+  "tuneAgain": "Tune again",
+  "tuneReset": "Back to default",
+  "tuningGain": "{size} {quality}: {before} → {after} ms per frame",
+  "@tuningGain": {"placeholders": {"size": {"type": "String"}, "quality": {"type": "String"}, "before": {"type": "String"}, "after": {"type": "String"}}},
+  "tuningNothing": "Done: the default is the fastest here already.",
+  "tuningOld": "The driver or RIFE Kit has changed, so the earlier result is not used any more.",
+  "errorDeviceBusy": "Other programs are using the GPU. Nothing has changed; close them and try again."
 }

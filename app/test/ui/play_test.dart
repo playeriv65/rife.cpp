@@ -541,7 +541,7 @@ void main() {
     );
 
     testWidgets('are listed with what can be done, and only their page asks GitHub', (tester) async {
-      await open(tester);
+      await open(tester, size: const Size(1200, 1000));
       expect(rife.asked, 0);
       await show(tester);
       expect(rife.asked, 1);
@@ -562,14 +562,14 @@ void main() {
       rife
         ..offline = true
         ..offered = [];
-      await open(tester);
+      await open(tester, size: const Size(1200, 1000));
       await show(tester);
       expect(find.textContaining('GitHub cannot be reached'), findsOneWidget);
       expect(find.text('Use'), findsOneWidget);
     });
 
     testWidgets('one is downloaded, stopped, and removed', (tester) async {
-      await open(tester);
+      await open(tester, size: const Size(1200, 1000));
       await show(tester);
       await tap(tester, button('New', 'Download'));
       expect(rife.runs.last.action, 'model.download');

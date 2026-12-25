@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../model/network.dart';
+import '../model/smoothing.dart';
 import '../state/models.dart';
 import '../state/preferences.dart';
+import '../state/tuning.dart';
 import 'about.dart';
 import 'labels.dart';
 
@@ -11,6 +13,9 @@ import 'labels.dart';
 class SettingsPage extends StatefulWidget {
   final Models models;
   final Preferences preferences;
+
+  /// null in a browser.
+  final Tuning? tuning;
 
   /// Whether the demo film is there.
   final bool demo;
@@ -21,6 +26,7 @@ class SettingsPage extends StatefulWidget {
     super.key,
     required this.models,
     required this.preferences,
+    required this.tuning,
     required this.demo,
     required this.browser,
   });
@@ -61,6 +67,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
             ],
           ),
+          if (widget.tuning case final tuning?) _Tuning(tuning),
           const SizedBox(height: 28),
           Text(l10n.models, style: titles),
           const SizedBox(height: 8),
@@ -82,6 +89,73 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
   }
+}
+
+/// One entry for the tuning: what it is, how far it is, and what it has gained.
+class _Tuning extends StatelessWidget {
+  final Tuning tuning;
+  const _Tuning(this.tuning);
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: tuning,
+    builder: (context, _) {
+      if (!tuning.possible) return const SizedBox.shrink();
+      final l10n = L10n.of(context);
+      final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+      final Tuning(:result, :failure) = tuning;
+      return Padding(
+        padding: const EdgeInsets.only(top: 28),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: [
+            Text(l10n.tuning, style: textTheme.titleMedium),
+            Text(l10n.tuningAbout, style: TextStyle(color: colorScheme.onSurfaceVariant)),
+            if (failure != null)
+              Text(errorText(l10n, failure), style: TextStyle(color: colorScheme.error))
+            else if (result != null && tuning.progress == null)
+              Text(switch (result.best) {
+                _ when !result.current => l10n.tuningOld,
+                [] => l10n.tuningNothing,
+                final best => [
+                  for (final (:lines, :quality, :beforeMs, :afterMs) in best)
+                    l10n.tuningGain(
+                      lines == 2160 ? '4K' : '${lines}p',
+                      qualityLabel(l10n, Quality.values.byName(quality)),
+                      beforeMs.toStringAsFixed(2),
+                      afterMs.toStringAsFixed(2),
+                    ),
+                ].join('  ·  '),
+              }),
+            if (tuning.progress case final progress?)
+              Row(
+                spacing: 12,
+                children: [
+                  Expanded(
+                    child: LinearProgressIndicator(value: progress, borderRadius: BorderRadius.circular(2)),
+                  ),
+                  TextButton(onPressed: tuning.cancel, child: Text(l10n.cancel)),
+                ],
+              )
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.tonal(
+                    onPressed: tuning.run,
+                    child: Text(result?.current ?? false ? l10n.tuneAgain : l10n.tune),
+                  ),
+                  if (result?.best.isNotEmpty ?? false)
+                    TextButton(onPressed: tuning.reset, child: Text(l10n.tuneReset)),
+                ],
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class _Row extends StatelessWidget {

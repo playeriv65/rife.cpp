@@ -1783,6 +1783,66 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'{size} GB'**
   String gigabytes(String size);
+
+  /// No description provided for @tuning.
+  ///
+  /// In en, this message translates to:
+  /// **'Tuning for this GPU'**
+  String get tuning;
+
+  /// No description provided for @tuningAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'Finds the fastest way for every layer of the network on this GPU. The picture stays the same, new frames come up to a few percent faster. Takes one to a few minutes; close games and videos first, and plug a laptop in.'**
+  String get tuningAbout;
+
+  /// No description provided for @tuningHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tuning can make new frames up to a few percent faster on this GPU.'**
+  String get tuningHint;
+
+  /// No description provided for @tune.
+  ///
+  /// In en, this message translates to:
+  /// **'Tune'**
+  String get tune;
+
+  /// No description provided for @tuneAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Tune again'**
+  String get tuneAgain;
+
+  /// No description provided for @tuneReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to default'**
+  String get tuneReset;
+
+  /// No description provided for @tuningGain.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} {quality}: {before} → {after} ms per frame'**
+  String tuningGain(String size, String quality, String before, String after);
+
+  /// No description provided for @tuningNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Done: the default is the fastest here already.'**
+  String get tuningNothing;
+
+  /// No description provided for @tuningOld.
+  ///
+  /// In en, this message translates to:
+  /// **'The driver or RIFE Kit has changed, so the earlier result is not used any more.'**
+  String get tuningOld;
+
+  /// No description provided for @errorDeviceBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Other programs are using the GPU. Nothing has changed; close them and try again.'**
+  String get errorDeviceBusy;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

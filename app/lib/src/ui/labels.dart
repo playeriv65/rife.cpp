@@ -164,6 +164,7 @@ String errorText(L10n l10n, RifeException error) => switch (error.code) {
   'output_unwritable' => l10n.errorOutputUnwritable,
   'disk_full' => l10n.errorDiskFull,
   'device_failed' => l10n.errorDeviceFailed,
+  'device_busy' => l10n.errorDeviceBusy,
   'wrong_picture' => l10n.errorWrongPicture,
   'no_connection' => l10n.errorNoConnection,
   'download_damaged' => l10n.errorDownloadDamaged,

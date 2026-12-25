@@ -14,6 +14,7 @@ import '../state/job_queue.dart';
 import '../state/models.dart';
 import '../state/playback.dart';
 import '../state/preferences.dart';
+import '../state/tuning.dart';
 import 'home_page.dart';
 import 'theme.dart';
 
@@ -65,6 +66,7 @@ class _PanelAppState extends State<PanelApp> {
     () async => (await _catalog).reload(widget.rife, 'model.list'),
   );
   late final _devices = Devices(widget.rife, widget.preferences, _models);
+  late final _tuning = widget.browser ? null : Tuning(widget.rife, widget.preferences, _models, _devices);
   late final _playback = Playback(
     widget.player,
     widget.window,
@@ -85,6 +87,7 @@ class _PanelAppState extends State<PanelApp> {
       onHide: _playback.hide,
       onExitRequested: () async {
         _models.cancelAll();
+        _tuning?.cancel();
         await (_queue.cancelAll(), _playback.quit()).wait;
         return AppExitResponse.exit;
       },
@@ -96,6 +99,7 @@ class _PanelAppState extends State<PanelApp> {
     _lifecycle.dispose();
     _queue.dispose();
     _playback.dispose();
+    _tuning?.dispose();
     _devices.dispose();
     _models.dispose();
     super.dispose();
@@ -126,6 +130,7 @@ class _PanelAppState extends State<PanelApp> {
         queue: _queue,
         playback: _playback,
         devices: _devices,
+        tuning: _tuning,
         sections: [
           for (final section in Section.values)
             if (section != Section.downloads || widget.onDownloads != null) section,

@@ -83,6 +83,7 @@ reports (`model/media.dart`) and keep none of their own, so that keys and button
 - `Models` (page "Settings") asks `model.list` for the models and their files, and GitHub only when the page is opened. The chosen one goes to the player with `Player.smooth`.
 - `SpeedTest` runs `device.rates`, and `device.benchmark` for 1080p and 4K, while nothing plays, once per GPU, driver, model and version. It recommends the best quality whose P95 stays below 60% of the time; before the test
   playback begins fast and rises (`QualityLimit.climbing`).
+- `Tuning` runs `device.tune` when a person asks for it in the settings; the player and jobs end it. The first page reminds of it with one line, once per GPU.
 - Settings of the panel: `panel.json` in `%APPDATA%/rife.cpp`, on Linux in `~/.config/rife.cpp`, and in the folder `user` beside the program where there is one (portable).
 - `rife` is expected in `tools`, mpv in `player`: a person sees one program. Packages for Windows: `docs/windows.md`.
 - mpv finds the Python of VapourSynth through the PATH: started from an environment of `uv` or conda it can find the wrong one, and no new frames are made.

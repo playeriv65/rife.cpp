@@ -14,10 +14,39 @@ enum Use {
 
 typedef Feature = ({String id, String name, String technical, String value, bool present, Use use});
 
+/// A quality at a size of video, with the time for a new frame before and after `device.tune`.
+typedef Gain = ({int lines, String quality, double beforeMs, double afterMs});
+
+/// What `device.tune` has found; not [current]: for another driver or version, so nobody uses it.
+class Tuned {
+  final bool current;
+  final List<Gain> gains;
+  Tuned.fromJson(Json json)
+    : current = json['current']! as bool,
+      gains = [
+        for (final item in (json['items']! as List).cast<Json>())
+          (
+            lines: item['height']! as int,
+            quality: item['quality']! as String,
+            beforeMs: (item['before_ms']! as num).toDouble(),
+            afterMs: (item['after_ms']! as num).toDouble(),
+          ),
+      ];
+
+  /// For every size of video the quality that gains most, if one does.
+  List<Gain> get best => [
+    for (final lines in {for (final gain in gains) gain.lines})
+      ?gains
+          .where((gain) => gain.lines == lines && gain.afterMs < gain.beforeMs)
+          .fold<Gain?>(null, (a, b) => a != null && a.afterMs / a.beforeMs <= b.afterMs / b.beforeMs ? a : b),
+  ];
+}
+
 /// A GPU: the result of `device.describe` (docs/cli.md).
 class Device {
   final String id;
   final String name;
+  final String? uuid;
 
   /// null in a browser, which does not tell it, nor the memory; [browser] is there instead.
   final String? driver;
@@ -35,9 +64,13 @@ class Device {
   final String? missing;
   final List<Feature> features;
 
+  /// null: `device.tune` has not run there.
+  final Tuned? tuned;
+
   Device.fromJson(Json json)
     : id = json['id']! as String,
       name = json['name']! as String,
+      uuid = json['uuid'] as String?,
       driver = json['driver'] as String?,
       kernels = json['kernels']! as String,
       kind = json['kind'] as String?,
@@ -45,6 +78,7 @@ class Device {
       memoryGb = (json['memory_gb'] as num?)?.toDouble(),
       browser = json['browser'] as String?,
       missing = json['missing'] as String?,
+      tuned = json['tuned'] == null ? null : Tuned.fromJson(json['tuned']! as Json),
       features = [
         for (final feature in (json['features']! as List).cast<Json>())
           (

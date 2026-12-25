@@ -47,6 +47,9 @@ class MemoryRife implements Rife {
   int asked = 0;
   bool offline = false;
 
+  /// What `device.describe` says of the tuning of the first GPU.
+  Json? tuned;
+
   Json probe = {'width': 320, 'height': 180, 'fps': 24.0, 'duration_s': 3.0};
 
   @override
@@ -68,7 +71,14 @@ class MemoryRife implements Rife {
       });
     }
     if (contract.lists[action] case final items?) return _json({'items': items});
-    if (action == 'device.describe') return _json(contract.describe(arguments['device']! as String));
+    if (action == 'device.describe') {
+      final id = arguments['device']! as String;
+      return _json({...contract.describe(id), if (id == '0') 'tuned': ?tuned});
+    }
+    if (action == 'device.untune') {
+      tuned = null;
+      return _json({'ok': true});
+    }
     if (action == 'device.rates') return _json({'ok': true, ...contract.rates});
     if (action == 'video.probe') return probe;
     final run = PendingRun(action, arguments, replace, onProgress, onNotKept);

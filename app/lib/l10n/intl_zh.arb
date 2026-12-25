@@ -281,5 +281,15 @@
   "pathBrowser": "用普通运算。浏览器用不到显卡的矩阵单元，电脑版更快。",
   "featureSmallImages": "写入 16 位图像",
   "featureGroupMemory": "工作组内存",
-  "gigabytes": "{size} GB"
+  "gigabytes": "{size} GB",
+  "tuning": "显卡调优",
+  "tuningAbout": "为网络的每一层找出这块显卡上最快的算法。画面不变，补帧最多快几个百分点。需要一到几分钟；先关掉游戏和视频，笔记本插上电源。",
+  "tuningHint": "给这块显卡调优一次，补帧最多能快几个百分点。",
+  "tune": "开始调优",
+  "tuneAgain": "重新调优",
+  "tuneReset": "恢复默认",
+  "tuningGain": "{size} {quality}：每帧 {before} → {after} ms",
+  "tuningNothing": "已完成：默认方式在这里已经最快。",
+  "tuningOld": "驱动或 RIFE Kit 更新过，之前的结果不再使用。",
+  "errorDeviceBusy": "其他程序正在使用显卡，没有做任何改动。关掉它们再试。"
 }

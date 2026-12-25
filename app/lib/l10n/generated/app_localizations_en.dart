@@ -933,4 +933,37 @@ class L10nEn extends L10n {
   String gigabytes(String size) {
     return '$size GB';
   }
+
+  @override
+  String get tuning => 'Tuning for this GPU';
+
+  @override
+  String get tuningAbout =>
+      'Finds the fastest way for every layer of the network on this GPU. The picture stays the same, new frames come up to a few percent faster. Takes one to a few minutes; close games and videos first, and plug a laptop in.';
+
+  @override
+  String get tuningHint => 'Tuning can make new frames up to a few percent faster on this GPU.';
+
+  @override
+  String get tune => 'Tune';
+
+  @override
+  String get tuneAgain => 'Tune again';
+
+  @override
+  String get tuneReset => 'Back to default';
+
+  @override
+  String tuningGain(String size, String quality, String before, String after) {
+    return '$size $quality: $before → $after ms per frame';
+  }
+
+  @override
+  String get tuningNothing => 'Done: the default is the fastest here already.';
+
+  @override
+  String get tuningOld => 'The driver or RIFE Kit has changed, so the earlier result is not used any more.';
+
+  @override
+  String get errorDeviceBusy => 'Other programs are using the GPU. Nothing has changed; close them and try again.';
 }

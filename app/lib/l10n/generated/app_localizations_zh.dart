@@ -928,4 +928,36 @@ class L10nZh extends L10n {
   String gigabytes(String size) {
     return '$size GB';
   }
+
+  @override
+  String get tuning => '显卡调优';
+
+  @override
+  String get tuningAbout => '为网络的每一层找出这块显卡上最快的算法。画面不变，补帧最多快几个百分点。需要一到几分钟；先关掉游戏和视频，笔记本插上电源。';
+
+  @override
+  String get tuningHint => '给这块显卡调优一次，补帧最多能快几个百分点。';
+
+  @override
+  String get tune => '开始调优';
+
+  @override
+  String get tuneAgain => '重新调优';
+
+  @override
+  String get tuneReset => '恢复默认';
+
+  @override
+  String tuningGain(String size, String quality, String before, String after) {
+    return '$size $quality：每帧 $before → $after ms';
+  }
+
+  @override
+  String get tuningNothing => '已完成：默认方式在这里已经最快。';
+
+  @override
+  String get tuningOld => '驱动或 RIFE Kit 更新过，之前的结果不再使用。';
+
+  @override
+  String get errorDeviceBusy => '其他程序正在使用显卡，没有做任何改动。关掉它们再试。';
 }

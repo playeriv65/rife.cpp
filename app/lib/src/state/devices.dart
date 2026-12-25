@@ -48,6 +48,18 @@ class Devices extends ChangeNotifier {
     }
   }
 
+  /// After something about the first GPU has changed.
+  Future<void> lookAgain() async {
+    try {
+      final first = Device.fromJson(await _describe(_all.first.id));
+      if (_chosen == _all.first) _chosen = first;
+      _all = [first, ..._all.skip(1)];
+      notifyListeners();
+    } on RifeException {
+      // What is known stays
+    }
+  }
+
   Future<void> _load() async {
     try {
       final items = ((await _rife.run('device.list', const {}))['items']! as List).cast<Json>();

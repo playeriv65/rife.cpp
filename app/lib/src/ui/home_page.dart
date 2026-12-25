@@ -14,6 +14,7 @@ import '../state/models.dart';
 import '../state/options.dart';
 import '../state/playback.dart';
 import '../state/preferences.dart';
+import '../state/tuning.dart';
 import 'compare_page.dart';
 import 'device_page.dart';
 import 'drop_area.dart';
@@ -57,6 +58,9 @@ class HomePage extends StatefulWidget {
   final Devices devices;
   final Models models;
 
+  /// null in a browser.
+  final Tuning? tuning;
+
   final List<Section> sections;
 
   /// The first page.
@@ -78,6 +82,7 @@ class HomePage extends StatefulWidget {
     required this.playback,
     required this.devices,
     required this.models,
+    required this.tuning,
     required this.sections,
     required this.start,
     required this.barBelow,
@@ -140,7 +145,12 @@ class _HomePageState extends State<HomePage> {
 
   void _select(Section section) {
     if (section == Section.downloads) return widget.onDownloads!();
-    section == Section.player ? widget.devices.endOthers() : widget.playback.pause();
+    if (section == Section.player) {
+      widget.devices.endOthers();
+      widget.tuning?.cancel();
+    } else {
+      widget.playback.pause();
+    }
     widget.playback.window.setDark(section == Section.player);
     setState(() {
       _section = section;
@@ -164,6 +174,7 @@ class _HomePageState extends State<HomePage> {
         final options = _options[tool];
         if (options == null) return;
         final Options(:action, :arguments) = options;
+        widget.tuning?.cancel();
         for (final file in files) {
           widget.queue.add(Job(action, file, arguments));
         }
@@ -248,6 +259,7 @@ class _HomePageState extends State<HomePage> {
           (Section.settings, _, _) => SettingsPage(
             models: widget.models,
             preferences: widget.preferences,
+            tuning: widget.tuning,
             demo: widget.playback.demo != null,
             browser: widget.browser,
           ),
@@ -313,6 +325,8 @@ class _HomePageState extends State<HomePage> {
           child: switch (_tool) {
             null => ToolsPage(
               devices: widget.devices,
+              tuning: widget.tuning,
+              onSettings: () => _select(Section.settings),
               target: _drag == null ? null : _toolAt(_drag),
               onOpen: (tool) => setState(() => _tool = tool),
             ),

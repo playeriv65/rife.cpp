@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../state/devices.dart';
 import '../state/speed_test.dart';
+import '../state/tuning.dart';
 import 'labels.dart';
 
 enum Tool {
@@ -33,10 +34,21 @@ enum Tool {
 class ToolsPage extends StatelessWidget {
   final Devices devices;
 
+  /// null in a browser.
+  final Tuning? tuning;
+  final VoidCallback onSettings;
+
   /// The tool that would get the file that is being dragged.
   final Tool? target;
   final ValueChanged<Tool> onOpen;
-  const ToolsPage({super.key, required this.devices, required this.target, required this.onOpen});
+  const ToolsPage({
+    super.key,
+    required this.devices,
+    required this.tuning,
+    required this.onSettings,
+    required this.target,
+    required this.onOpen,
+  });
 
   /// The tool whose card is at [place] in the window.
   static Tool? toolAt(Offset place) {
@@ -67,8 +79,8 @@ class ToolsPage extends StatelessWidget {
           else
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: others),
           ListenableBuilder(
-            listenable: Listenable.merge([devices, devices.speedTest]),
-            builder: (context, _) => _Notice(devices: devices),
+            listenable: Listenable.merge([devices, devices.speedTest, tuning]),
+            builder: (context, _) => _Notice(devices: devices, tuning: tuning, onSettings: onSettings),
           ),
         ],
       );
@@ -134,7 +146,9 @@ class _Card extends StatelessWidget {
 /// What the GPU of the tools still needs before its speed is known, or why it cannot make new frames.
 class _Notice extends StatelessWidget {
   final Devices devices;
-  const _Notice({required this.devices});
+  final Tuning? tuning;
+  final VoidCallback onSettings;
+  const _Notice({required this.devices, required this.tuning, required this.onSettings});
 
   @override
   Widget build(BuildContext context) {
@@ -146,7 +160,10 @@ class _Notice extends StatelessWidget {
       _ => test.wrong == null ? null : errorText(l10n, test.wrong!),
     };
     final measured = [for (final lines in SpeedTest.sizes.keys) test.speedsAt(lines)].every((speeds) => speeds != null);
-    if (trouble == null && (devices.all.isEmpty || measured && test.progress == null)) return const SizedBox.shrink();
+    final reminds = trouble == null && measured && test.progress == null && (tuning?.reminds ?? false);
+    if (trouble == null && !reminds && (devices.all.isEmpty || measured && test.progress == null)) {
+      return const SizedBox.shrink();
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 20),
       child: Wrap(
@@ -156,7 +173,17 @@ class _Notice extends StatelessWidget {
         children: [
           if (trouble != null)
             Text(trouble, style: TextStyle(color: Theme.of(context).colorScheme.error))
-          else if (test.progress case final progress?) ...[
+          else if (reminds) ...[
+            Text(l10n.tuningHint),
+            TextButton(onPressed: onSettings, child: Text(l10n.settings)),
+            IconButton(
+              tooltip: l10n.close,
+              iconSize: 18,
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.close),
+              onPressed: tuning!.dismiss,
+            ),
+          ] else if (test.progress case final progress?) ...[
             Text(l10n.measuring),
             SizedBox(
               width: 120,
