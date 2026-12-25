@@ -143,7 +143,7 @@ const WORDS = {
     subtitles: '字幕',
     add: '添加字幕文件',
     measure: '测速',
-    again: '重新测速',
+    again: '重新测',
     more: '更多',
     tools: '工具',
     interpolate: '补帧',

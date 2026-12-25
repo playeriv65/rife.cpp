@@ -36,6 +36,7 @@ class WebRife implements Rife {
     bool replace = false,
     void Function(RunProgress)? onProgress,
     void Function(List<String>)? onNotKept,
+    void Function(Json fields)? onFields,
     Future<void>? abort,
   }) async {
     final aborter = AbortController();
@@ -54,7 +55,7 @@ class WebRife implements Rife {
         case 'device.rates':
           return ((await (await engine).rates().toDart).dartify()! as Map).cast<String, Object?>();
         case 'device.presets':
-          return await _presets(await _named(arguments['model']), onProgress, aborter.signal);
+          return await _presets(await _named(arguments['model']), onProgress, onFields, aborter.signal);
         case 'video.probe':
           return ((await (await engine).probe(arguments['input']! as String).toDart).dartify()! as Map)
               .cast<String, Object?>();
@@ -176,16 +177,23 @@ class WebRife implements Rife {
     return {...result, 'output': '${result['output']}#${Uri.encodeComponent(result['name']! as String)}'};
   }
 
-  /// `device.presets` of docs/cli.md. The page waits for the GPU and copies nothing.
-  static Future<Json> _presets(ModelFile model, void Function(RunProgress)? onProgress, AbortSignal signal) async {
+  /// `device.presets` of docs/cli.md. The page waits for the GPU and copies nothing. A browser does not say how many kernels are compiled.
+  static Future<Json> _presets(
+    ModelFile model,
+    void Function(RunProgress)? onProgress,
+    void Function(Json fields)? onFields,
+    AbortSignal signal,
+  ) async {
     const lines = [1080, 1440, 2160];
     final sizes = <Json>[];
     var hint = -1;
+    onFields?.call(const {'kernels': <String, Object?>{}});
     for (final (i, height) in lines.indexed) {
       final size = FrameSize(width: height * 16 ~/ 9, height: height, hint: hint);
       final found = await (await engine).presets(model, size, signal).toDart;
       hint = found.place;
       sizes.add(jsonDecode(found.json) as Json);
+      onFields?.call({'kernels': const <String, Object?>{}, 'size': sizes.first});
       onProgress?.call((fraction: (i + 1) / lines.length, remaining: null));
     }
     return {'cpu_mean_ms': 0, 'sizes': sizes};

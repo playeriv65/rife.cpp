@@ -91,11 +91,11 @@ class Playback extends ChangeNotifier {
       _changed();
     });
     _outside = [?handheld?.interruptions.listen((_) => pause()), ?handheld?.enlarged.listen((_) => small = false)];
-    // Not at once: a video that the program was started with comes first
-    _idle = Timer(const Duration(seconds: 3), _test);
+    // A video that the program was started with comes first
+    _idle = Timer(Duration.zero, _test);
   }
 
-  void _test() => _testsItself ? speedTest.run() : null;
+  void _test() => _testsItself ? speedTest.run() : speedTest.end();
 
   PlayerStatus get status => _status;
 

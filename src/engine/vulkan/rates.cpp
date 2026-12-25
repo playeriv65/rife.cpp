@@ -68,7 +68,7 @@ Rates::Rate Rates::matrix(const std::string& kind, const Args& x) {
   return r;
 }
 
-Rates::Memory Rates::memory(size_t kb, const std::vector<Bind>& x) {
+Rates::Memory Rates::memory(size_t kb, const std::vector<Bind>& x, bool only_read) {
   // A range larger than the caches is read and written once per launch: launches of a few rounds would find a part of it in the cache
   const bool once = kb > 8192;
   const int items = static_cast<int>(kb * 64), rounds = once ? 1 : 4;
@@ -80,8 +80,9 @@ Rates::Memory Rates::memory(size_t kb, const std::vector<Bind>& x) {
   };
   const Args whole{items, 0, 0, 0, 0, 0};
   const double bytes = written * 256.0 * 16;
-  return {rate("probe_read", {items, rounds, 0, 0, 0, 0}, groups, groups * 256.0 * 32 * rounds * 16), rate("probe_write", whole, written, bytes),
-          rate("probe_copy", whole, written, 2 * bytes)};
+  const Rate read = rate("probe_read", {items, rounds, 0, 0, 0, 0}, groups, groups * 256.0 * 32 * rounds * 16);
+  if (only_read) return {read, {}, {}};
+  return {read, rate("probe_write", whole, written, bytes), rate("probe_copy", whole, written, 2 * bytes)};
 }
 
 Img Rates::filled(int w, int h, VkFormat format, int texel, bool linear) {
@@ -102,15 +103,17 @@ Rates::Rate Rates::samples(VkFormat format, int texel, Vulkan::SamplerKind kind)
   return r;
 }
 
-rife_rates Engine::measure(int gpu, bool plain) {
+rife_rates Engine::measure(int gpu, bool plain, bool briefly) {
   Vulkan vk(gpu, "", true, plain);
   Rates rates(vk);
-  rates.least_ms = 400;  // a laptop takes some time to its highest clock
+  rates.least_ms = briefly ? 100 : 400;  // a laptop takes some time to its highest clock
   const Rates::Rate fp16 = rates.multiply_add("mad16", 256, 384);
-  const Rates::Memory memory = rates.memory(65536, rates.ab);
+  const Rates::Memory memory = rates.memory(65536, rates.ab, briefly);
   rife_rates r{};
-  r.fp16_tflops = fp16.value, r.megahertz = fp16.mhz, r.fp32_tflops = rates.multiply_add("mad32", 256, 384).value;
+  r.fp16_tflops = fp16.value, r.megahertz = fp16.mhz;
   r.read_gb_s = memory.read.value, r.write_gb_s = memory.write.value, r.copy_gb_s = memory.copy.value;
+  if (briefly) return r;
+  r.fp32_tflops = rates.multiply_add("mad32", 256, 384).value;
   if (rates.has_matrix()) r.matrix_tflops = rates.matrix("probe_mm", {64, 0, 0, 0, 0, 0}).value;
   if (vk.d.integers && vk.d.bytes) r.matrix_int8_tops = rates.matrix("probe_mm8", {64, 0, 0, 0, 0, 0}).value;
   r.gsamples_s = rates.samples(VK_FORMAT_R8G8B8A8_UNORM, 4, Vulkan::LINEAR).value;

@@ -70,10 +70,18 @@ Future<Map<String, Object?>> _run(String id, Map<String, String> values) async {
   if (id == 'device.rates') return contract.rates;
   if (id == 'device.presets') {
     for (var i = 0; i <= 10; i++) {
-      if (_options.contains('--progress')) stderr.writeln(jsonEncode({'progress': i / 10}));
+      final state = i < 5
+          ? {
+              'kernels': {
+                for (final MapEntry(key: level, value: [_, needed]) in contract.compiled.entries)
+                  level: [needed * i ~/ 5, needed],
+              },
+            }
+          : {'kernels': contract.compiled, if (i > 6) 'size': contract.known((i - 6).clamp(1, 3))};
+      if (_options.contains('--progress')) stderr.writeln(jsonEncode({'progress': i / 10, ...state}));
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
-    return contract.presets();
+    return contract.presets(brief: values['extent'] == 'brief');
   }
   final input = values['input'] ?? (throw const Failure('bad_argument', 'input is missing'));
   final name = p.basenameWithoutExtension(input);

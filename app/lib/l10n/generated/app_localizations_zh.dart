@@ -331,23 +331,12 @@ class L10nZh extends L10n {
   String get tooSlow => '跟不上';
 
   @override
-  String suits(String hd, String uhd) {
-    return '适合这台电脑：1080p $hd，4K $uhd';
-  }
-
-  @override
   String get missedFrames => '没赶上的画面';
 
   @override
   String measuredBusy(String gpu) {
     return '$gpu 做一个新画面的时间。测的时候电脑很忙，下次启动会再测一次。';
   }
-
-  @override
-  String get speedTest => '正在为这台电脑选画质，约 10 秒，风扇可能会响';
-
-  @override
-  String get skip => '跳过';
 
   @override
   String get notSmooth => '补帧出错了，按原样播放';
@@ -494,10 +483,50 @@ class L10nZh extends L10n {
   String get measure => '测速';
 
   @override
-  String get notMeasured => '本机还没有测速';
+  String get timeAndLimit => '每个新画面用时（P99）/ 上限';
 
   @override
-  String get measureAgain => '重新测速';
+  String get notPrepared => '未就绪';
+
+  @override
+  String compiling(int done, int needed) {
+    return '编译 $done / $needed';
+  }
+
+  @override
+  String get measuringNow => '测速中';
+
+  @override
+  String get prepared => '就绪';
+
+  @override
+  String get otherSizes => '正在测 1440p 和 4K';
+
+  @override
+  String get stop => '停止';
+
+  @override
+  String measuredAt(String time) {
+    return '$time 测';
+  }
+
+  @override
+  String memoryNow(String rate) {
+    return '内存 $rate GB/s';
+  }
+
+  @override
+  String slowerNow(int percent) {
+    return '新画面比上次多用 $percent% 的时间，预设已调整';
+  }
+
+  @override
+  String fasterNow(int percent) {
+    return '新画面比上次少用 $percent% 的时间，预设已调整';
+  }
+
+  @override
+  String get measureAgain => '重新测';
 
   @override
   String get busyWhenMeasured => '测速时电脑正忙，结果可能偏慢。';
@@ -954,7 +983,7 @@ class L10nZh extends L10n {
   String get tuningAbout => '为网络的每一层找出这块显卡上最快的算法。画面不变，补帧最多快几个百分点。需要一到几分钟；先关掉游戏和视频，笔记本插上电源。';
 
   @override
-  String get tuningHint => '给这块显卡调优一次，补帧最多能快几个百分点。';
+  String get tuningHint => '调优一次，最多能快几个百分点';
 
   @override
   String get tune => '开始调优';

@@ -77,7 +77,10 @@ class SizeSpeeds {
       _presets = {
         for (final item in (json['presets']! as List).cast<Json>())
           item['fps']! as int: (
-            levels: {for (final preset in Preset.values) preset: item[preset.name]! as String},
+            levels: {
+              for (final preset in Preset.values)
+                if (item[preset.name] case final String level) preset: level,
+            },
             keepsUp: item['keeps_up']! as bool,
           ),
       };
@@ -88,8 +91,39 @@ class SizeSpeeds {
 
   String of(Preset preset, {int fps = 60}) => _presets[fps]!.levels[preset]!;
 
+  /// The same while the test runs: null as long as another level can still take its place.
+  String? foundOf(Preset preset, {int fps = 60}) => _presets[fps]?.levels[preset];
+
   /// Whether there is a level that is fast enough.
   bool keepsUp({int fps = 60}) => _presets[fps]!.keepsUp;
+}
+
+/// How far a preset is from being used in a film.
+enum Readiness {
+  waiting,
+
+  /// The driver translates its kernels for this GPU.
+  compiling,
+  measuring,
+  ready,
+}
+
+/// A preset on this computer.
+class PresetState {
+  final Readiness readiness;
+
+  /// Known before a test too: that of the test before, or what the network says; null before there is a network.
+  final String? level;
+
+  /// 99 of 100 new frames take no longer; null before the first test.
+  final double? p99Ms;
+
+  /// While they are compiled: how many are done, and how many there are.
+  final (int done, int needed)? kernels;
+
+  /// Whether the GPU has the time for new frames of this level.
+  final bool keepsUp;
+  const PresetState(this.readiness, {this.level, this.p99Ms, this.kernels, this.keepsUp = true});
 }
 
 /// What making new frames has cost in the last [seconds], as the plugin says.

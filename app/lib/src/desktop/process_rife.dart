@@ -39,6 +39,7 @@ class ProcessRife implements Rife {
     bool replace = false,
     void Function(RunProgress)? onProgress,
     void Function(List<String>)? onNotKept,
+    void Function(Json fields)? onFields,
     Future<void>? abort,
   }) async {
     final process = await _start(action, arguments, ['--progress', if (replace) '--yes']);
@@ -49,6 +50,7 @@ class ProcessRife implements Rife {
       process.stderr.transform(utf8.decoder).transform(const LineSplitter()).forEach((line) {
         if (_decode(line) case {'progress': final num progress} && final json) {
           if (json['not_kept'] case final List<Object?> lost) onNotKept?.call(lost.cast());
+          onFields?.call(json);
           final remaining = json['remaining_s'] as num?;
           onProgress?.call((fraction: progress.toDouble(), remaining: remaining == null ? null : seconds(remaining)));
         } else {

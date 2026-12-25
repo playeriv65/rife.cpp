@@ -444,6 +444,7 @@ def test_presets_of_this_computer(rife, monkeypatch, ms, timed, presets):
     monkeypatch.setenv('RIFE_STUB_MS', str(ms))
     found = rife('device.presets')
     assert [size['lines'] for size in found['sizes']] == [1080, 1440, 2160] and found['cpu_mean_ms'] > 0
+    assert found['rates'] == {'read_gb_s': 100, 'fp16_tflops': 8}
     for size in found['sizes']:
         assert sorted(x['level'] for x in size['items']) == timed.split()
         assert all(x['gpu_mean_ms'] == x['gpu_p99_ms'] == ms / (1 + (x['level'] == 'all/0')) for x in size['items'])
@@ -451,6 +452,30 @@ def test_presets_of_this_computer(rife, monkeypatch, ms, timed, presets):
         assert (at_60['fps'], at_120['fps']) == (60, 120)
         assert [at_60[name] for name in ('smooth', 'balanced', 'quality')] == presets.split()
         assert (at_60['keeps_up'], at_120['keeps_up']) == (ms == 10, ms == 10)
+
+
+def test_a_brief_look_at_the_presets(rife, monkeypatch):
+    monkeypatch.setenv('RIFE_STUB_MS', '10')
+    begin = time.monotonic()
+    found = rife('device.presets', extent='brief')
+    assert time.monotonic() - begin < 3
+    (size,) = found['sizes']
+    assert size['lines'] == 1080 and [x['level'] for x in size['items']] == ['all/0', 'all/1']
+    assert found['rates'] == {'read_gb_s': 100, 'fp16_tflops': 8}
+
+
+def test_the_progress_says_which_presets_are_ready(program, monkeypatch):
+    """Kernels that are counted, then the presets that are known, one after the other; the first of them before the search is over"""
+    monkeypatch.setenv('RIFE_STUB_MS', '10')
+    monkeypatch.setenv('RIFE_STUB_PREPARE', '0.6')
+    done = subprocess.run([program, 'device.presets', 'extent=brief', '--progress'], capture_output=True, text=True)
+    lines = [json.loads(line) for line in done.stderr.splitlines()]
+    counts = [line['kernels'] for line in lines if 'kernels' in line]
+    assert any(0 < c['all/0'][0] < c['all/0'][1] and c['all/1'][0] == 0 for c in counts)
+    assert counts[-1] == {'all/0': [10, 10], 'all/1': [10, 10]}
+    known = [set(line['size']['presets'][0]) - {'fps', 'keeps_up'} for line in lines if 'size' in line]
+    assert known[0] == {'smooth'} and known[-1] == {'smooth', 'balanced', 'quality'}
+    assert lines[-1]['progress'] == 1
 
 
 @pytest.mark.alone

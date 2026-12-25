@@ -85,6 +85,7 @@ class VulkanEngine : public Engine {
   double pass(const rife_frame& a, const rife_output& out) override;
   rife_change compare(const rife_frame& a, const rife_frame& b) override;
   bool ready(int level) override;
+  Kernels kernels(int level) const override;
   double milliseconds(int level) const override;
   int pick(double most, int best) override;
   bool stop() override;
@@ -767,6 +768,13 @@ bool VulkanEngine::ready(int level) {
   if (s.broken) std::rethrow_exception(s.broken);
   s.request(level, {});
   return false;
+}
+
+Engine::Kernels VulkanEngine::kernels(int level) const {
+  const State::Speed& speed = state_->speeds[level];
+  if (!speed.made) return {0, 0};
+  return {static_cast<int>(std::count_if(speed.kernels.begin(), speed.kernels.end(), [](const Pipe* p) { return Vulkan::compiled(*p); })),
+          static_cast<int>(speed.kernels.size())};
 }
 
 double VulkanEngine::pass(const rife_frame& a, const rife_output& out) {

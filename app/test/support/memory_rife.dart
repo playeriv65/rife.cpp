@@ -14,15 +14,34 @@ class PendingRun {
   final bool replace;
   final void Function(RunProgress)? onProgress;
   final void Function(List<String>)? onNotKept;
+  final void Function(Json)? onFields;
   final _result = Completer<Json>();
   bool aborted = false;
 
-  PendingRun(this.action, this.arguments, this.replace, this.onProgress, this.onNotKept);
+  PendingRun(this.action, this.arguments, this.replace, this.onProgress, this.onNotKept, this.onFields);
 
   void finish(String output) => _result.complete({'ok': true, 'output': output, 'duration_s': 6, 'size_mb': 12.5});
   void done() => _result.complete({'ok': true});
-  void finishTest({double cpuMs = 0.8}) =>
-      _result.complete(MemoryRife._json({'ok': true, ...contract.presets(cpuMs: cpuMs)}));
+
+  /// The speed test ends. [slowdown]: of the GPU since the times of the contract.
+  void finishTest({double cpuMs = 0.8, double slowdown = 1}) => _result.complete(
+    MemoryRife._json({
+      'ok': true,
+      ...contract.presets(cpuMs: cpuMs, slowdown: slowdown, brief: arguments['extent'] == 'brief'),
+    }),
+  );
+
+  /// It says how many kernels of each level, or of the `test_picture`, are compiled.
+  void compiles(Map<String, List<int>> kernels) => onFields!(MemoryRife._json({'progress': 0, 'kernels': kernels}));
+
+  /// It has found so many of the presets, the fastest first.
+  void finds(int presets, {double slowdown = 1}) => onFields!(
+    MemoryRife._json({
+      'progress': 0.5,
+      'kernels': contract.compiled,
+      'size': contract.known(presets, slowdown: slowdown),
+    }),
+  );
   void fail(String code) => _result.completeError(RifeException(code, 'message of $code'));
 }
 
@@ -59,6 +78,7 @@ class MemoryRife implements Rife {
     bool replace = false,
     void Function(RunProgress)? onProgress,
     void Function(List<String>)? onNotKept,
+    void Function(Json fields)? onFields,
     Future<void>? abort,
   }) async {
     if (action == 'actions') return _json({'version': '0.1.0', 'actions': contract.actions});
@@ -81,7 +101,7 @@ class MemoryRife implements Rife {
     }
     if (action == 'device.rates') return _json({'ok': true, ...contract.rates});
     if (action == 'video.probe') return probe;
-    final run = PendingRun(action, arguments, replace, onProgress, onNotKept);
+    final run = PendingRun(action, arguments, replace, onProgress, onNotKept, onFields);
     (action == 'device.presets' ? speedTests : runs).add(run);
     abort?.then((_) {
       run.aborted = true;

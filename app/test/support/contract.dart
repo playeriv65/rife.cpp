@@ -46,6 +46,12 @@ final actions = [
   _action('device.presets', 'Finds out what the presets are on a GPU.', const {
     'model': {'type': 'string', 'default': '4.25.lite-exits', 'values_from': 'model.list', 'description': 'network'},
     'device': _device,
+    'extent': {
+      'type': 'string',
+      'default': 'all',
+      'enum': ['all', 'brief'],
+      'description': 'how much',
+    },
   }, writes: false),
   _action('video.probe', 'Describes a video.', const {'input': _input}, writes: false),
   _action('video.interpolate', 'Gives a video another frame rate with new frames.', const {
@@ -159,46 +165,73 @@ final _levels = [
     },
 ];
 
-/// What `device.presets` finds: at 4K 1080/4 has not enough time, at 1080p every level that was timed has.
-Map<String, Object> presets({double cpuMs = 0.8}) {
+/// What `device.presets` finds: at 4K 1080/4 has not enough time, at 1080p every level that was timed has. [slowdown]: of the GPU; 1.7 and more make 720/3 the
+/// quality of 1080p. brief: with `extent=brief`.
+Map<String, Object> presets({double cpuMs = 0.8, double slowdown = 1, bool brief = false}) {
   Map<String, Object> size(int lines, Map<String, double> p99, List<List<String>> presets) => {
     'lines': lines,
     'items': [
       for (final MapEntry(key: level, value: ms) in p99.entries)
-        {'level': level, 'gpu_mean_ms': ms * 0.7, 'gpu_p99_ms': ms},
+        {'level': level, 'gpu_mean_ms': ms * 0.7 * slowdown, 'gpu_p99_ms': ms * slowdown},
     ],
     'presets': [
       for (final (i, [smooth, balanced, quality]) in presets.indexed)
-        {'fps': 60 * (i + 1), 'smooth': smooth, 'balanced': balanced, 'quality': quality, 'keeps_up': true},
+        {'fps': 60 * (i + 1), 'smooth': smooth, 'balanced': balanced, 'quality': quality, 'keeps_up': slowdown < 6},
     ],
   };
+  final slow = slowdown > 1.6;
   return {
-    'cpu_mean_ms': cpuMs,
+    if (!brief) 'cpu_mean_ms': cpuMs,
+    'rates': {'read_gb_s': 86.0 / slowdown, 'fp16_tflops': 4.79 / slowdown, 'megahertz': 2252 / slowdown},
     'sizes': [
       size(
         1080,
-        {'480/3': 3.1, '720/3': 5.2, '720/4': 7.9},
+        {'360/3': 2.6, '480/3': 3.1, '720/3': 5.2, '720/4': 7.9},
         [
-          ['360/3', '720/3', '720/4'],
-          ['360/3', '480/3', '720/3'],
+          ['360/3', slow ? '360/3' : '720/3', slow ? '720/3' : '720/4'],
+          ['360/3', slow ? '360/3' : '480/3', slow ? '480/3' : '720/3'],
         ],
       ),
-      size(
-        1440,
-        {'1080/4': 14.5, '720/3': 6.4, '1080/3': 9.0, '480/3': 5.5},
-        [
-          ['480/3', '480/3', '1080/3'],
-          ['480/3', '480/3', '480/3'],
-        ],
-      ),
-      size(
-        2160,
-        {'1080/4': 22.5, '720/3': 9.8, '1080/3': 13.1, '480/3': 8.1},
-        [
-          ['480/3', '480/3', '720/3'],
-          ['480/3', '480/3', '480/3'],
-        ],
-      ),
+      if (!brief) ...[
+        size(
+          1440,
+          {'1080/4': 14.5, '720/3': 6.4, '1080/3': 9.0, '480/3': 5.5},
+          [
+            ['480/3', '480/3', '1080/3'],
+            ['480/3', '480/3', '480/3'],
+          ],
+        ),
+        size(
+          2160,
+          {'1080/4': 22.5, '720/3': 9.8, '1080/3': 13.1, '480/3': 8.1},
+          [
+            ['480/3', '480/3', '720/3'],
+            ['480/3', '480/3', '480/3'],
+          ],
+        ),
+      ],
+    ],
+  };
+}
+
+/// All kernels of the presets, as the progress of `device.presets` says it.
+const compiled = {
+  '360/3': [34, 34],
+  '720/3': [35, 35],
+  '720/4': [39, 39],
+};
+
+/// `size` of that progress when the first [count] presets of 1080p are known.
+Map<String, Object> known(int count, {double slowdown = 1}) {
+  final {'items': List<Object?> items, 'presets': List<Object?> found, 'lines': lines} =
+      (presets(slowdown: slowdown)['sizes']! as List).first as Map;
+  const names = ['smooth', 'balanced', 'quality'];
+  return {
+    'lines': lines as Object,
+    'items': items.take(count == 1 ? 1 : count + 1).toList(),
+    'presets': [
+      for (final one in found.cast<Map<String, Object?>>())
+        {...one}..removeWhere((name, _) => names.skip(count).contains(name)),
     ],
   };
 }

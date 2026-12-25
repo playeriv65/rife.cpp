@@ -232,6 +232,33 @@ std::optional<Choice> choose(const std::vector<CheckNote>& notes, const std::vec
   return std::nullopt;
 }
 
+// The engine that computes a test picture now, for whoever shows how far it is
+struct Shown {
+  std::mutex mutex;
+  const Engine* engine = nullptr;
+  int level = 0;
+};
+Shown& shown() {
+  static Shown& one = *new Shown;  // stays while the process ends
+  return one;
+}
+class Showing {
+ public:
+  Showing(const Engine& engine, int level) : engine_(&engine) {
+    const std::lock_guard<std::mutex> lock(shown().mutex);
+    shown().engine = engine_, shown().level = level;
+  }
+  ~Showing() {
+    const std::lock_guard<std::mutex> lock(shown().mutex);
+    if (shown().engine == engine_) shown().engine = nullptr;
+  }
+  Showing(const Showing&) = delete;
+  Showing& operator=(const Showing&) = delete;
+
+ private:
+  const Engine* const engine_;
+};
+
 void compute(const Model& model, const rife_options& given, CheckNote& note) {
   rife_options options = {};
   options.gpu = given.gpu, options.cache = given.cache, options.gpu_megahertz = given.gpu_megahertz;
@@ -251,6 +278,7 @@ void compute(const Model& model, const rife_options& given, CheckNote& note) {
     out.plane[p] = &pictures[2][at], out.stride[p] = Check::kWidth / s;
     at += static_cast<size_t>(Check::kWidth / s) * (Check::kHeight / s);
   }
+  const Showing showing(*engine, best);
   engine->interpolate(frames[0], frames[1], Check::kTime, best, out, nullptr);
   note.db = Check::psnr(pictures[2], model.check);
   note.result = note.db < Check::kRight ? kWrong : kRight;
@@ -307,6 +335,11 @@ std::string checked_kernels(const Model& model, const rife_options& options, con
     }
     file.add(line_of(gpu.driver, note));
   }
+}
+
+Engine::Kernels kernels_of_check() {
+  const std::lock_guard<std::mutex> lock(shown().mutex);
+  return shown().engine ? shown().engine->kernels(shown().level) : Engine::Kernels{0, 0};
 }
 
 std::vector<CheckNote> notes_of(const std::string& gpu_id, const std::string& driver, const std::string& cache) {

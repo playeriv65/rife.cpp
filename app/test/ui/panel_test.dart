@@ -211,6 +211,7 @@ class _NoProgram extends MemoryRife {
     bool replace = false,
     void Function(RunProgress)? onProgress,
     void Function(List<String>)? onNotKept,
+    void Function(Json fields)? onFields,
     Future<void>? abort,
   }) => throw const RifeException('program_missing', '');
 }

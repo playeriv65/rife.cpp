@@ -134,6 +134,7 @@ class Library:
         lib.rife_find_level.restype, lib.rife_find_level.argtypes = Wish, [c.c_void_p, c.c_char_p]
         lib.rife_level_name.restype, lib.rife_level_name.argtypes = c.c_char_p, [c.c_void_p, c.c_int]
         lib.rife_level_ready.argtypes = [c.c_void_p, c.c_int]
+        lib.rife_level_kernels.argtypes = [c.c_void_p, c.c_int, c.POINTER(c.c_int), c.POINTER(c.c_int)]
         lib.rife_pick_level.argtypes = [c.c_void_p, c.c_double, Wish]
         lib.rife_level_milliseconds.argtypes = [c.c_void_p, c.c_int]
         lib.rife_set_gap.argtypes = [c.c_void_p, c.c_float]
@@ -232,6 +233,13 @@ class Network:
         if ready < 0:
             raise self.library.error()
         return bool(ready)
+
+    def level_kernels(self, level):
+        """How many of its kernels are compiled, and how many it has; 0 and 0 before anybody has asked for it"""
+        done, needed = c.c_int(), c.c_int()
+        if self.lib.rife_level_kernels(self.handle, level, c.byref(done), c.byref(needed)):
+            raise self.library.error()
+        return done.value, needed.value
 
     def level_name(self, level):
         return self.lib.rife_level_name(self.handle, level).decode()

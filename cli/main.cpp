@@ -5,6 +5,7 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <thread>
 
 #include "action.h"
@@ -100,16 +101,24 @@ class Progress {
     std::fflush(stderr);
   }
   void operator()(double done, double remaining) {
+    done_ = done, remaining_ = remaining;
     const auto now = std::chrono::steady_clock::now();
     if (now < next_ && done < 1) return;
     next_ = now + std::chrono::milliseconds(100);
     Json line = Json().add("progress", done);
     if (remaining >= 0) line.add("remaining_s", remaining);
+    for (const auto& [name, value] : fields_) line.add(name, value);
     std::fprintf(stderr, "%s\n", line.text().c_str());
     std::fflush(stderr);
   }
+  void tell(const std::string& name, const Json& value) {
+    fields_[name] = value;
+    (*this)(done_, remaining_);
+  }
 
  private:
+  double done_ = 0, remaining_ = -1;
+  std::map<std::string, Json> fields_;
   std::chrono::steady_clock::time_point next_;
 };
 
@@ -120,6 +129,7 @@ int finish(const Json& result, Status status, FILE* to) {
 }
 
 int run_action(const std::vector<std::string>& given) {
+  Progress lines;
   Run run;
   std::vector<std::string> values;
   bool watch = false, pictures_on_stdout = false;
@@ -127,7 +137,8 @@ int run_action(const std::vector<std::string>& given) {
     for (size_t i = 1; i < given.size(); ++i) {
       const std::string& o = given[i];
       if (o == "--progress")
-        run.progress = Progress(), run.not_kept = Progress::not_kept;
+        run.progress = [&](double done, double remaining) { lines(done, remaining); },
+        run.tell = [&](const std::string& name, const Json& value) { lines.tell(name, value); }, run.not_kept = Progress::not_kept;
       else if (o == "--dry-run")
         run.dry_run = true;
       else if (o == "--yes")

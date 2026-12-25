@@ -32,6 +32,7 @@ class StubEngine : public Engine {
   double pass(const rife_frame& a, const rife_output& out) override;
   rife_change compare(const rife_frame& a, const rife_frame& b) override;
   bool ready(int level) override;
+  Kernels kernels(int level) const override;
   double milliseconds(int level) const override;
   int pick(double most, int best) override;
   bool stop() override;
@@ -165,6 +166,16 @@ bool StubEngine::ready(int level) {
   return state_->choice->is_ready(level);
 }
 
+Engine::Kernels StubEngine::kernels(int level) const {
+  constexpr int kOfALevel = 10;
+  const std::lock_guard<std::mutex> lock(state_->choice_mutex);
+  if (!state_->choice) return {0, 0};
+  if (state_->choice->is_ready(level)) return {kOfALevel, kOfALevel};
+  if (state_->unready.empty() || state_->unready.front() != level) return {0, kOfALevel};
+  const double share = std::chrono::duration<double>(std::chrono::steady_clock::now() - state_->begun).count() / state_->prepare;
+  return {std::min(kOfALevel, static_cast<int>(kOfALevel * share)), kOfALevel};
+}
+
 bool StubEngine::stop() { return false; }
 
 int StubEngine::pick(double most, int best) {
@@ -215,7 +226,8 @@ Tuning Engine::tune(const Model& model, const rife_options&, bool, const std::ve
   return t;
 }
 
-rife_rates Engine::measure(int gpu, bool) {
+rife_rates Engine::measure(int gpu, bool, bool briefly) {
   if (gpu) throw Failure(RIFE_NO_DEVICE, "it needs Vulkan 1.3");
+  if (briefly) return {100, 0, 0, 8, 0, 0, 0, 0, 0};
   return {100, 80, 90, 8, 4, 0, 0, 50, 0};
 }

@@ -30,7 +30,13 @@ rife* Network::open(const Computing& c, const rife_video& video, bool realtime) 
               rife_error(), why == RIFE_FAILED || why == RIFE_WRONG_PICTURE ? kFailed : kNotRun);
 }
 
-void Network::prepare(const std::vector<int>& levels) const {
+Compiled compiled(const rife* r, int level) {
+  Compiled c = {};
+  if (rife_level_kernels(r, level, &c.done, &c.needed)) throw Error("device_failed", rife_error());
+  return c;
+}
+
+void Network::prepare(const std::vector<int>& levels, const std::function<void()>& meanwhile) const {
   for (bool all = false; !all;) {
     all = true;
     for (const int level : levels) {
@@ -38,6 +44,7 @@ void Network::prepare(const std::vector<int>& levels) const {
       if (ready < 0) throw Error("device_failed", rife_error());
       all &= ready == 1;
     }
+    if (meanwhile) meanwhile();
     if (cancelled()) throw Error("cancelled", "cancelled");
     if (!all) std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }

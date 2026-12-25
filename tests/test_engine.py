@@ -645,6 +645,22 @@ def test_playing_begins_before_all_levels_are_ready(opened, tmp_path):
 
 
 @one_step
+def test_kernels_are_counted_while_they_are_compiled(opened):
+    with opened(Video(128, 128, 8, 0, 0, 1), realtime=True) as network:
+        level, seen = network.levels() - 1, []
+        assert network.level_kernels(level) == (0, 0)
+
+        def ready():
+            seen.append(network.level_kernels(level))
+            return network.ready(level)
+
+        assert wait(ready)
+        done, needed = zip(*(counts for counts in seen if counts[1]))
+        assert done[-1] == needed[-1] > 5 and len(set(needed)) == 1
+        assert list(done) == sorted(done)
+
+
+@one_step
 def test_closing_does_not_wait_for_the_compiler(engine, model, tmp_path):
     """Nor does a program that ends then crash: the driver may still work on a kernel. What is compiled by then is not lost"""
     script = f"""

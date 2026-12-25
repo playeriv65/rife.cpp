@@ -332,23 +332,12 @@ class L10nEn extends L10n {
   String get tooSlow => 'Too slow';
 
   @override
-  String suits(String hd, String uhd) {
-    return 'Best for this computer: $hd at 1080p, $uhd at 4K';
-  }
-
-  @override
   String get missedFrames => 'Came too late';
 
   @override
   String measuredBusy(String gpu) {
     return 'Time per new frame on $gpu. The computer was busy, so this is measured again at the next start.';
   }
-
-  @override
-  String get speedTest => 'Finding the best quality for this computer: about 10 seconds, the fan may be heard';
-
-  @override
-  String get skip => 'Skip';
 
   @override
   String get notSmooth => 'New frames failed, playing without them';
@@ -496,7 +485,47 @@ class L10nEn extends L10n {
   String get measure => 'Measure';
 
   @override
-  String get notMeasured => 'This device is not measured yet';
+  String get timeAndLimit => 'Time per new frame (P99) / limit';
+
+  @override
+  String get notPrepared => 'Not ready';
+
+  @override
+  String compiling(int done, int needed) {
+    return 'Compiling $done / $needed';
+  }
+
+  @override
+  String get measuringNow => 'Measuring';
+
+  @override
+  String get prepared => 'Ready';
+
+  @override
+  String get otherSizes => 'Measuring 1440p and 4K';
+
+  @override
+  String get stop => 'Stop';
+
+  @override
+  String measuredAt(String time) {
+    return 'measured $time';
+  }
+
+  @override
+  String memoryNow(String rate) {
+    return 'Memory $rate GB/s';
+  }
+
+  @override
+  String slowerNow(int percent) {
+    return 'New frames take $percent% longer now, presets adapted';
+  }
+
+  @override
+  String fasterNow(int percent) {
+    return 'New frames take $percent% less time now, presets adapted';
+  }
 
   @override
   String get measureAgain => 'Measure again';
@@ -961,7 +990,7 @@ class L10nEn extends L10n {
       'Finds the fastest way for every layer of the network on this GPU. The picture stays the same, new frames come up to a few percent faster. Takes one to a few minutes; close games and videos first, and plug a laptop in.';
 
   @override
-  String get tuningHint => 'Tuning can make new frames up to a few percent faster on this GPU.';
+  String get tuningHint => 'Tune once: a few percent faster';
 
   @override
   String get tune => 'Tune';

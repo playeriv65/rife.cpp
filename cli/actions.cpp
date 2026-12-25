@@ -145,13 +145,7 @@ Json measure_device(const Arguments& a, const Run& run) {
   rife_rates r{};
   if (!run.dry_run && rife_measure_gpu(gpu_of(a), &r) != RIFE_OK)
     throw Error(rife_error_code() == RIFE_NO_DEVICE ? "no_device" : "device_failed", rife_error(), rife_error_code() == RIFE_NO_DEVICE ? kNotRun : kFailed);
-  Json result;
-  for (const auto& [name, value] :
-       {std::pair("read_gb_s", r.read_gb_s), std::pair("write_gb_s", r.write_gb_s), std::pair("copy_gb_s", r.copy_gb_s),
-        std::pair("fp16_tflops", r.fp16_tflops), std::pair("fp32_tflops", r.fp32_tflops), std::pair("matrix_tflops", r.matrix_tflops),
-        std::pair("matrix_int8_tops", r.matrix_int8_tops), std::pair("gsamples_s", r.gsamples_s), std::pair("megahertz", r.megahertz)})
-    if (value > 0) result.add(name, value);
-  return result;
+  return rates(r);
 }
 
 // ------------------------------------------------------------------------------------------------------------ files
@@ -218,7 +212,9 @@ Json benchmark_device(const Arguments& a, const Run& run) {
   return run.dry_run ? Json().add("items", Json::Array()) : benchmark(b, run);
 }
 
-Json device_presets(const Arguments& a, const Run& run) { return run.dry_run ? Json().add("sizes", Json::Array()) : find_presets(computing_of(a), run); }
+Json device_presets(const Arguments& a, const Run& run) {
+  return run.dry_run ? Json().add("sizes", Json::Array()) : find_presets(computing_of(a), a.text("extent") == "brief", run);
+}
 
 Json probe_video(const Arguments& a, const Run&) {
   const Video v = probe(a.text("input"));
@@ -553,7 +549,18 @@ const std::vector<Action>& actions() {
       {"device.presets",
        "Times the levels of the model for 1080p, 1440p and 4K, and says which ones smooth, balanced and quality are here. About ten seconds.",
        false,
-       {kModel, kDevice, kClock, kBackend},
+       {kModel,
+        kDevice,
+        {"extent",
+         Parameter::kString,
+         "brief: 1080p only, with short looks; about two seconds, once the kernels are compiled",
+         "all",
+         false,
+         {"all", "brief"},
+         {},
+         ""},
+        kClock,
+        kBackend},
        device_presets},
       {"model.list",
        "Networks on this computer, and if asked for those that can be downloaded.",

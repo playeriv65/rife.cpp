@@ -220,6 +220,15 @@ int rife_level_ready(rife* r, int level) {
       -1);
 }
 
+rife_status rife_level_kernels(const rife* r, int level, int* done, int* needed) {
+  return status([&] {
+    require(done && needed, "an argument is NULL");
+    if (r) require_level(r, level);
+    const Engine::Kernels k = r ? r->engine->kernels(level) : kernels_of_check();
+    *done = k.done, *needed = k.needed;
+  });
+}
+
 // make(engine): the frame, and how long it took
 template <class F>
 static rife_status interpolated(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out, F make) {
@@ -345,12 +354,14 @@ int rife_checks(const rife_gpu* gpu, const char* cache, const rife_check** check
       0);
 }
 
-rife_status rife_measure_gpu(int gpu, rife_rates* rates) {
+static rife_status measured(int gpu, rife_rates* rates, bool briefly) {
   return status([&] {
     require(rates, "an argument is NULL");
-    *rates = Engine::measure(gpu, gpu >= 0 && gpu < static_cast<int>(gpus().size()) && !matrix_works(gpus()[gpu]));
+    *rates = Engine::measure(gpu, gpu >= 0 && gpu < static_cast<int>(gpus().size()) && !matrix_works(gpus()[gpu]), briefly);
   });
 }
+rife_status rife_measure_gpu(int gpu, rife_rates* rates) { return measured(gpu, rates, false); }
+rife_status rife_measure_gpu_briefly(int gpu, rife_rates* rates) { return measured(gpu, rates, true); }
 
 rife_status rife_try_kernels(const rife_options* options) {
   return status([&] {

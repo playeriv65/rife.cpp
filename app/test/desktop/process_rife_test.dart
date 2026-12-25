@@ -76,6 +76,16 @@ void main() {
     ]);
   });
 
+  test('the progress has the fields of its action', () async {
+    final heard = <Object?>[];
+    final result = await rife.run('device.presets', {
+      'extent': 'brief',
+    }, onFields: (fields) => heard.add(fields['kernels']));
+    expect((heard[2]! as Map)['720/3'], [14, 35]);
+    expect((heard.last! as Map)['720/3'], [35, 35]);
+    expect(result['sizes'], hasLength(1));
+  });
+
   test('progress arrives while it runs, and cancelling leaves nothing behind', () async {
     final input = file('slow.mp4');
     File(input).createSync();

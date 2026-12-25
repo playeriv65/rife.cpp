@@ -12,5 +12,7 @@ struct Benchmark {
 
 Json benchmark(const Benchmark& b, const Run& run);
 
-// What the presets mean on this computer (src/core/levels.h), from times of about ten seconds
-Json find_presets(const Computing& c, const Run& run);
+// What the presets mean on this computer (src/core/levels.h), from times of about ten seconds, and what memory and arithmetic of the GPU
+// reach now. briefly: for 1080p only, in about two seconds
+Json find_presets(const Computing& c, bool briefly, const Run& run);
+Json rates(const rife_rates& r);  // those that the GPU has

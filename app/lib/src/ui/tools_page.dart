@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../state/devices.dart';
 import '../state/tuning.dart';
-import 'labels.dart';
+import 'preparation.dart';
 
 enum Tool {
   interpolate('video.interpolate', Icons.animation),
@@ -40,6 +40,10 @@ class ToolsPage extends StatelessWidget {
   /// The tool that would get the file that is being dragged.
   final Tool? target;
   final ValueChanged<Tool> onOpen;
+
+  /// See [Preparation].
+  final int fps;
+  final bool browser;
   const ToolsPage({
     super.key,
     required this.devices,
@@ -47,6 +51,8 @@ class ToolsPage extends StatelessWidget {
     required this.onSettings,
     required this.target,
     required this.onOpen,
+    required this.fps,
+    required this.browser,
   });
 
   /// The tool whose card is at [place] in the window.
@@ -62,8 +68,8 @@ class ToolsPage extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final others = [for (final tool in Tool.values.skip(1)) _card(tool)];
-      return ListView(
-        padding: const EdgeInsets.all(24),
+      final cards = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _card(Tool.values.first, large: true),
           const SizedBox(height: 16),
@@ -77,9 +83,21 @@ class ToolsPage extends StatelessWidget {
             )
           else
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: others),
-          ListenableBuilder(
-            listenable: Listenable.merge([devices, devices.speedTest, tuning]),
-            builder: (context, _) => _Notice(devices: devices, tuning: tuning, onSettings: onSettings),
+        ],
+      );
+      return CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.all(24),
+            sliver: SliverToBoxAdapter(child: cards),
+          ),
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+              alignment: Alignment.bottomRight,
+              child: Preparation(devices: devices, tuning: tuning, fps: fps, browser: browser, onSettings: onSettings),
+            ),
           ),
         ],
       );
@@ -137,63 +155,6 @@ class _Card extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// What the GPU of the tools still needs before its speed is known, or why it cannot make new frames.
-class _Notice extends StatelessWidget {
-  final Devices devices;
-  final Tuning? tuning;
-  final VoidCallback onSettings;
-  const _Notice({required this.devices, required this.tuning, required this.onSettings});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context);
-    final test = devices.speedTest;
-    final trouble = switch (devices) {
-      Devices(:final failure?) => errorText(l10n, failure),
-      Devices(all: [final first, ...]) when first.missing != null => l10n.cannotRun(first.missing!),
-      _ => test.wrong == null ? null : errorText(l10n, test.wrong!),
-    };
-    final measured = test.sizes.isNotEmpty;
-    final reminds = trouble == null && measured && test.progress == null && (tuning?.reminds ?? false);
-    if (trouble == null && !reminds && (devices.all.isEmpty || measured && test.progress == null)) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: const EdgeInsets.only(top: 20),
-      child: Wrap(
-        spacing: 12,
-        runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          if (trouble != null)
-            Text(trouble, style: TextStyle(color: Theme.of(context).colorScheme.error))
-          else if (reminds) ...[
-            Text(l10n.tuningHint),
-            TextButton(onPressed: onSettings, child: Text(l10n.settings)),
-            IconButton(
-              tooltip: l10n.close,
-              iconSize: 18,
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.close),
-              onPressed: tuning!.dismiss,
-            ),
-          ] else if (test.progress case final progress?) ...[
-            Text(l10n.measuring),
-            SizedBox(
-              width: 120,
-              child: LinearProgressIndicator(value: progress, borderRadius: BorderRadius.circular(2)),
-            ),
-            TextButton(onPressed: test.end, child: Text(l10n.cancel)),
-          ] else ...[
-            Text(l10n.notMeasured),
-            TextButton(onPressed: test.again, child: Text(l10n.measure)),
-          ],
-        ],
       ),
     );
   }

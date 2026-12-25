@@ -157,6 +157,9 @@ RIFE_API const char* rife_kernels(const rife* r);  // what it computes with, as 
 // Whether a call with this level will not have to wait for its kernels: 1, or 0 and it is made ready next. Returns at once; ask again. -1: it cannot be made
 // ready
 RIFE_API int rife_level_ready(rife* r, int level);
+// How far the driver is with the kernels of a level, for programs that show it: `done` of `needed`, counted, both 0 until somebody has asked for the level. A
+// level is ready soon after the last one. r = NULL: those for the test picture, while a rife_open of this process computes it. From any thread, returns at once
+RIFE_API rife_status rife_level_kernels(const rife* r, int level, int* done, int* needed);
 // For playback, both with `realtime` only. How long a new frame of a level takes on the GPU, copies included: the mean over the new frames between the same two
 // frames, which nine in ten of the last seconds kept to; 0 before the level is ready
 RIFE_API double rife_level_milliseconds(const rife* r, int level);
@@ -264,6 +267,8 @@ typedef struct rife_rates {
   double megahertz;                         // of its cores in the plain fp16 arithmetic; 0: the driver does not tell
 } rife_rates;
 RIFE_API rife_status rife_measure_gpu(int gpu, rife_rates* rates);
+// read_gb_s, fp16_tflops and megahertz only, in about half a second: for programs that look again now and then, as computers lower their clock
+RIFE_API rife_status rife_measure_gpu_briefly(int gpu, rife_rates* rates);
 
 // Of the last call that failed in this thread
 RIFE_API rife_status rife_error_code(void);

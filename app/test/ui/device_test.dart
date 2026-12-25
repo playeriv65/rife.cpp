@@ -78,24 +78,30 @@ void main() {
     expect(find.text('64.3 GB/s'), findsOneWidget);
     expect(find.text('12.2 TOPS'), findsOneWidget);
     expect(find.text('2252 MHz'), findsOneWidget);
-    expect(find.text('2.2'), findsOneWidget); // the mean of the fastest that was timed at 1080p
-    expect(find.text('461'), findsOneWidget); // that many in a second
-    // 20.8 ms for a new frame at 60, 10.4 at 120: at 1080p all three levels, at 1440p all four and three, at 4K three and two
-    expect(find.byIcon(Icons.check), findsNWidgets(3 + 3 + 4 + 3 + 3 + 2));
+    expect(find.text('1.8'), findsOneWidget); // the mean of the fastest at 1080p
+    expect(find.text('549'), findsOneWidget); // that many in a second
+    // 20.8 ms for a new frame at 60, 10.4 at 120: at 1080p all four levels, at 1440p all four and three, at 4K three and two
+    expect(find.byIcon(Icons.check), findsNWidgets(4 + 4 + 4 + 3 + 3 + 2));
 
     // The next start knows it
     await tester.pumpWidget(const SizedBox());
     await open(tester);
     await tester.pump(const Duration(seconds: 3));
     expect(find.text('64.3 GB/s'), findsOneWidget);
-    expect(rife.speedTests, hasLength(1));
-    await tap(tester, 'Measure again');
+    expect(rife.speedTests.last.arguments['extent'], 'brief');
+    rife.speedTests.last.finishTest(slowdown: 1.1);
+    await tester.pumpAndSettle();
+    expect(find.text('78.2 GB/s'), findsOneWidget); // reading memory, as it is now
+    expect(find.text('64.3 GB/s'), findsOneWidget);
+    expect(find.text('500'), findsOneWidget);
     expect(rife.speedTests, hasLength(2));
-    expect(find.text('461'), findsOneWidget); // until there is something new
+    await tap(tester, 'Measure again');
+    expect(rife.speedTests, hasLength(3));
+    expect(find.text('500'), findsOneWidget); // until there is something new
     await tap(tester, 'Cancel');
     expect(rife.speedTests.last.aborted, isTrue);
     await tap(tester, 'Measure again'); // as often as one likes
-    expect(rife.speedTests, hasLength(3));
+    expect(rife.speedTests, hasLength(4));
   });
 
   testWidgets('another GPU says what it lacks', (tester) async {

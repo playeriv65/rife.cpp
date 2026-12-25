@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
-import '../../ports/rife.dart';
-import '../../model/smoothing.dart';
 import '../../state/devices.dart';
 import '../../state/playback.dart';
 import '../../state/recent.dart';
 import '../labels.dart';
+import '../preparation.dart';
 import 'link_field.dart';
 import 'path_text.dart';
 
@@ -111,13 +110,10 @@ class _WelcomeState extends State<Welcome> {
               ),
             ),
           ),
-          ListenableBuilder(listenable: widget.devices, builder: (context, _) => _noWebGpu(l10n)),
-          SizedBox(
-            height: 40,
-            child: DefaultTextStyle.merge(
-              style: TextStyle(color: colorScheme.onSurfaceVariant),
-              child: Center(child: _speed(l10n)),
-            ),
+          ListenableBuilder(
+            listenable: widget.devices,
+            builder: (context, _) =>
+                _hasNoWebGpu ? _noWebGpu(l10n) : PreparationLine(devices: widget.devices, fps: widget.playback.fps),
           ),
         ],
       ),
@@ -125,44 +121,16 @@ class _WelcomeState extends State<Welcome> {
   }
 
   /// Nothing to find out by a film: a browser without WebGPU never makes new frames, the program does.
-  Widget _noWebGpu(L10n l10n) => switch ((widget.devices.failure, widget.onDownloads)) {
-    (RifeException(code: 'no_webgpu'), final onDownloads?) => Wrap(
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 12,
-      children: [
-        Text(l10n.errorNoWebGpu, textAlign: TextAlign.center),
-        TextButton(onPressed: onDownloads, child: Text(l10n.download)),
-      ],
-    ),
-    _ => const SizedBox.shrink(),
-  };
-
-  /// The speed test, and later what it found.
-  Widget _speed(L10n l10n) {
-    final test = widget.playback.speedTest;
-    if (test.wrong case final wrong?) return Text(errorText(l10n, wrong), textAlign: TextAlign.center);
-    if (test.progress case final progress?) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 12,
-        children: [
-          Flexible(child: Text(l10n.speedTest, overflow: TextOverflow.ellipsis)),
-          SizedBox(
-            width: 120,
-            child: LinearProgressIndicator(value: progress, borderRadius: BorderRadius.circular(2)),
-          ),
-          TextButton(onPressed: test.end, child: Text(l10n.skip)),
-        ],
-      );
-    }
-    final sizes = test.sizes;
-    if (sizes.isEmpty) return const SizedBox.shrink();
-    final [hd, uhd] = [
-      for (final size in [sizes.first, sizes.last]) levelLabel(l10n, size.of(Preset.quality)),
-    ];
-    return Text(l10n.suits(hd, uhd), textAlign: TextAlign.center);
-  }
+  bool get _hasNoWebGpu => widget.onDownloads != null && widget.devices.failure?.code == 'no_webgpu';
+  Widget _noWebGpu(L10n l10n) => Wrap(
+    alignment: WrapAlignment.center,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 12,
+    children: [
+      Text(l10n.errorNoWebGpu, textAlign: TextAlign.center),
+      TextButton(onPressed: widget.onDownloads, child: Text(l10n.download)),
+    ],
+  );
 }
 
 /// The videos that were played last, each with how far.

@@ -126,6 +126,11 @@ class PresetSearch {
     return std::any_of(all.begin(), all.end(), [&](double limit) { return std::abs(ms / limit - 1) < 0.15; });
   }
 
+  // Whether no other level can change what `of` says of this one
+  bool settled(Preset p, int fps) const {
+    const auto [fits, fails] = around(kShares[p] * ms_for_a_new_frame(fps));
+    return p == SMOOTH ? took_[0] > 0 : fails - fits <= 1;
+  }
   int of(Preset p, int fps) const { return some_[p == SMOOTH ? 0 : std::max(0, around(kShares[p] * ms_for_a_new_frame(fps)).first)]; }
   // Whether the fastest level is fast enough. One that nobody had to time is
   bool keeps_up(int fps) const { return took_[0] <= ms_for_a_new_frame(fps); }

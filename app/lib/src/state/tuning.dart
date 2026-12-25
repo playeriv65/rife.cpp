@@ -77,6 +77,7 @@ class Tuning extends ChangeNotifier {
   }) async {
     try {
       await _rife.run(action, {...arguments, 'device': _gpu!.id}, onProgress: onProgress, abort: abort);
+      if (!_disposed) unawaited(_devices.speedTest.again(rates: false)); // the times of before are not those of now
     } on RifeException catch (e) {
       if (e.code != 'cancelled') _failure = e;
     }

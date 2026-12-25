@@ -1,5 +1,6 @@
 // The library as the actions use it: failures are errors of the program.
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,12 @@ struct Computing {
   std::string backend = "vulkan";
 };
 
+// rife_level_kernels; r = nullptr: those of the test picture
+struct Compiled {
+  int done, needed;
+};
+Compiled compiled(const rife* r, int level);
+
 class Network {
  public:
   Network(const Computing& c, const rife_video& video, bool realtime) : r_(open(c, video, realtime)) {}
@@ -38,7 +45,9 @@ class Network {
   Network(const Network&) = delete;
   Network& operator=(const Network&) = delete;
 
-  void prepare(const std::vector<int>& levels) const;  // returns when they are ready; stops when the action is cancelled
+  // Returns when they are ready; stops when the action is cancelled. meanwhile: called again and again
+  void prepare(const std::vector<int>& levels, const std::function<void()>& meanwhile = {}) const;
+  Compiled compiled(int level) const { return ::compiled(r_, level); }
   int levels() const { return rife_levels(r_); }
   std::string name(int level) const { return rife_level_name(r_, level); }
   int level(const std::string& name) const { return rife_find_level(r_, name.c_str()).level; }

@@ -111,19 +111,6 @@ void main() {
     expect(rife.runs.single.action, 'video.interpolate');
   });
 
-  testWidgets('says that the device is not measured, until it is', (tester) async {
-    await open(tester);
-    expect(find.text('This device is not measured yet'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pumpAndSettle();
-    expect(find.text('Measuring, about 15 seconds'), findsOneWidget);
-    await tap(tester, 'Cancel');
-    await tap(tester, 'Measure');
-    rife.speedTests.last.finishTest();
-    await tester.pumpAndSettle();
-    expect(find.textContaining('easur'), findsNothing);
-  });
-
   testWidgets('a window that closes ends the measurement', (tester) async {
     await open(tester);
     await tester.pump(const Duration(seconds: 3));

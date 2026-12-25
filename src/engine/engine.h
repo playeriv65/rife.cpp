@@ -26,6 +26,10 @@ class Engine {
   virtual double pass(const rife_frame& a, const rife_output& out) = 0;       // rife_pass; also the time
   virtual rife_change compare(const rife_frame& a, const rife_frame& b) = 0;  // rife_compare on the GPU
   virtual bool ready(int level) = 0;                                          // rife_level_ready
+  struct Kernels {
+    int done, needed;
+  };
+  virtual Kernels kernels(int level) const = 0;  // rife_level_kernels
   // Both only with options.realtime, see LevelChoice
   virtual double milliseconds(int level) const = 0;
   virtual int pick(double most, int best) = 0;
@@ -48,7 +52,7 @@ class Engine {
     std::string untried;  // kernels with matrix units that nobody has seen compute rightly on such a GPU, while `kernels` are the plain ones
   };
   static std::vector<Gpu> gpus();
-  static rife_rates measure(int gpu, bool plain);  // see rife_measure_gpu
+  static rife_rates measure(int gpu, bool plain, bool briefly);  // see rife_measure_gpu
   // See rife_tune. progress: 0 to 1, returns whether to go on
   static Tuning tune(const Model& model, const rife_options& options, bool plain, const std::vector<rife_video>& videos,
                      const std::function<bool(double)>& progress);

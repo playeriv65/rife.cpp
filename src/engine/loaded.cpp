@@ -39,7 +39,7 @@ Handle open_library() {
 void* find(Handle library, const char* name) { return dlsym(library, name); }
 #endif
 
-#define NETWORK(X) X(open) X(close) X(level_ready) X(interpolate) X(pass) X(level_milliseconds) X(pick_level) X(set_gap)
+#define NETWORK(X) X(open) X(close) X(level_ready) X(level_kernels) X(interpolate) X(pass) X(level_milliseconds) X(pick_level) X(set_gap)
 #define FUNCTIONS(X) NETWORK(X) X(compare_on_gpu) X(gpu_count) X(describe_gpu) X(error_code) X(error)
 
 struct Library {
@@ -92,6 +92,11 @@ class Loaded : public Engine {
     const int is = library().level_ready(there_, level);
     library().require(is >= 0);
     return is;
+  }
+  Kernels kernels(int level) const override {
+    Kernels k = {};
+    library().require(library().level_kernels(there_, level, &k.done, &k.needed) == RIFE_OK);
+    return k;
   }
   double milliseconds(int level) const override { return library().level_milliseconds(there_, level); }
   int pick(double most, int best) override { return library().pick_level(there_, most, {best, 0}); }

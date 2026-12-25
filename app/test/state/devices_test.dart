@@ -21,6 +21,7 @@ class _New extends MemoryRife {
     bool replace = false,
     void Function(RunProgress)? onProgress,
     void Function(List<String>)? onNotKept,
+    void Function(Json fields)? onFields,
     Future<void>? abort,
   }) async {
     if (arguments['device'] == '0' && action == 'device.try') {

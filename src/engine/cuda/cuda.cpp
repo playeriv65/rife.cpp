@@ -498,4 +498,4 @@ const std::map<std::string, Spirv>& embedded_kernels() {
   return none;
 }
 const std::map<std::string, Spirv>& measuring_kernels() { return embedded_kernels(); }
-rife_rates Engine::measure(int, bool) { throw Failure(RIFE_BAD_ARGUMENT, "the rates of a GPU are measured with Vulkan"); }
+rife_rates Engine::measure(int, bool, bool) { throw Failure(RIFE_BAD_ARGUMENT, "the rates of a GPU are measured with Vulkan"); }

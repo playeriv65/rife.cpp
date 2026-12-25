@@ -14,6 +14,9 @@ constexpr char kPlain[] = "plain";  // Engine::Gpu::kernels without matrix units
 // is as the file has it. Those that nobody has tried on such a GPU only count after a right picture, which with `try_new` it computes
 std::string checked_kernels(const Model& model, const rife_options& options, const Engine::Gpu& gpu, bool try_new = false);
 
+// Of a test picture that this process computes now, else 0 of 0; rife_level_kernels
+Engine::Kernels kernels_of_check();
+
 struct CheckNote {  // a line of the file; rife_check
   std::string model, kernels, result;
   double db = 0;

@@ -76,9 +76,7 @@ Smoothing _made(String level, {int leftOut = 0}) => Smoothing(level: level, mean
 
 /// What the speed test found earlier.
 Json _known() => {
-  'speed': {
-    'a AMD 26.10.1 4.25.lite-exits 2026-12-22 0.1.0': {'sizes': contract.presets()['sizes']},
-  },
+  'speed': {'a AMD 26.10.1 4.25.lite-exits 2026-12-22 0.1.0': contract.presets()},
 };
 
 void main() {
@@ -361,10 +359,8 @@ void main() {
     await open(tester);
     await wait(tester);
     expect(rife.speedTests.single.arguments, {'model': '4.25.lite-exits', 'device': '0'});
-    expect(find.textContaining('about 10 seconds'), findsOneWidget);
     rife.speedTests.last.finishTest();
     await tester.pumpAndSettle();
-    expect(find.text('Best for this computer: 720 lines, block 4 at 1080p, 720 lines, block 3 at 4K'), findsOneWidget);
     files.next = [_film];
     await tap(tester, find.text('Open file'));
     await report(tester, _playing(height: 1440));
@@ -373,11 +369,12 @@ void main() {
     // The next start of the program knows it
     final speed = (store.values['speed']! as Json).entries.single;
     expect(speed.key, 'a AMD 26.10.1 4.25.lite-exits 2026-12-22 0.1.0');
-    expect((speed.value! as Json).keys, ['sizes']);
+    expect((speed.value! as Json).keys, ['sizes', 'rates', 'at']);
     await tester.pumpWidget(const SizedBox());
     await open(tester);
     await wait(tester);
-    expect(rife.speedTests, hasLength(1));
+    expect(rife.speedTests, hasLength(2));
+    expect(rife.speedTests.last.arguments['extent'], 'brief');
   });
 
   testWidgets('a video ends the speed test until the next start', (tester) async {
@@ -399,10 +396,6 @@ void main() {
     await open(tester);
     await wait(tester);
     expect(rife.speedTests, hasLength(2));
-    await tap(tester, find.text('Skip'));
-    expect(rife.speedTests.last.aborted, isTrue);
-    await wait(tester);
-    expect(rife.speedTests, hasLength(2));
   });
 
   testWidgets('results of a busy computer are used and not kept', (tester) async {
@@ -410,7 +403,6 @@ void main() {
     await wait(tester);
     rife.speedTests.last.finishTest(cpuMs: 9);
     await tester.pumpAndSettle();
-    expect(find.text('Best for this computer: 720 lines, block 4 at 1080p, 720 lines, block 3 at 4K'), findsOneWidget);
     files.next = [_film];
     await tap(tester, find.text('Open file'));
     await report(tester, _playing());
@@ -624,10 +616,10 @@ void main() {
       store.values = _known();
       await open(tester);
       await wait(tester);
-      expect(rife.speedTests, isEmpty);
+      rife.speedTests.single.finishTest();
       await show(tester);
       await tap(tester, find.text('Use'));
-      expect(rife.speedTests.single.arguments['model'], 'nightly');
+      expect(rife.speedTests.last.arguments, {'model': 'nightly', 'device': '0'});
       rife.speedTests.last.finishTest();
       await tester.pumpAndSettle();
       expect((store.values['speed']! as Json).keys.last, 'a AMD 26.10.1 nightly 2026-12-22 0.1.0');

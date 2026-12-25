@@ -24,7 +24,7 @@ class Rates {
   // TFLOPS, or for integers TOPS, of the engine's matrix step. kind: probe_mm and what it loads, or probe_mm8
   bool has_matrix() const { return vk.d.matrix && vk.d.M >= 16; }
   Rate matrix(const std::string& kind, const Args& x);
-  Memory memory(size_t kb, const std::vector<Bind>& x);
+  Memory memory(size_t kb, const std::vector<Bind>& x, bool only_read = false);  // the others are 0 then
   // Billion samples per second of an image of 1920 x 1088
   Rate samples(VkFormat format, int texel, Vulkan::SamplerKind kind);
 

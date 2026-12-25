@@ -62,6 +62,13 @@ Exit status: 0 done; 1 the action failed; 2 not run (wrong arguments, a program,
 {"progress": 0.42, "remaining_s": 12.5}
 ```
 
+`device.presets` adds fields, each of which stays in all lines after the one that first has it:
+
+| | |
+|---|---|
+| `kernels` | how far the driver is with compiling, counted: `{"360/3": [34, 34], "720/3": [20, 35], "720/4": [20, 39]}` are those done and needed for the levels that the presets are where nobody has timed the GPU. While the test picture is computed there is `test_picture` instead. A cached kernel is done at once |
+| `size` | what is known of 1080p so far, as an item of `sizes`: a preset is missing until no other level can change it |
+
 Where the result will not have everything of the video, the first line says so, before any work:
 
 ```json
@@ -146,11 +153,13 @@ time, without a video or a player. Its items, the fastest level first:
 A level keeps up if `gpu_p95_ms` is well below the time per new frame, 20.8 ms for the 48 new ones per second of 24 to 60. The other times do not tell that: a GPU that rests between frames lowers its clock, and
 then even the fastest level takes long.
 
-`device.presets` finds out what the presets `smooth`, `balanced` and `quality` are for `model` on `device` ([levels.md](levels.md)), in five to ten seconds. It times only the levels that it has to, at full load, and compiles no others.
+`device.presets` finds out what the presets `smooth`, `balanced` and `quality` are for `model` on `device` ([levels.md](levels.md)), in five to ten seconds. It times only the levels that it has to, at full load. With `extent=brief` it looks
+at 1080p only and for a shorter time, two seconds with kernels that are compiled: enough to see whether the GPU is still as fast as it was.
 
 | | |
 |---|---|
-| `cpu_mean_ms` | as above, for 1080p |
+| `cpu_mean_ms` | as above, for 1080p; not with `brief` |
+| `rates` | `read_gb_s`, `fp16_tflops` and `megahertz` as above, at this moment; not with CUDA |
 | `sizes` | for frames of 1080, 1440 and 2160 lines, each with `lines`, `items` and `presets` |
 | `items` | the levels that were timed, in that order: `level`, `gpu_mean_ms`, `gpu_p99_ms` of a new frame |
 | `presets` | for film shown at `fps` 60 and 120: the levels `smooth`, `balanced` and `quality`, and `keeps_up`: false if even the fastest level has not enough time |

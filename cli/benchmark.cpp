@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <numeric>
+#include <set>
 #include <thread>
 #include <vector>
 
@@ -172,48 +173,104 @@ Json benchmark(const Benchmark& b, const Run& run) {
   return described(b.computing, film.network).add("items", items);
 }
 
-Json find_presets(const Computing& c, const Run& run) {
-  constexpr double kLoad = 250, kLonger = 500, kPlay = 500;  // ms of a level at full load, and more of it near a limit; of one at the pace of a film
-  constexpr int kSizes[] = {1080, 1440, 2160};
+namespace {
+
+Json counted(const Compiled& c) { return Json::Array{c.done, c.needed}; }
+
+// The network of a film, which computes its test picture first where a model is new to a GPU
+std::unique_ptr<Film> opened(const Computing& c, int lines, const Run& run) {
+  auto film = std::async(std::launch::async, [&] { return std::make_unique<Film>(c, lines * 16 / 9, lines, PresetSearch::kRates[0]); });
+  while (film.wait_for(std::chrono::milliseconds(20)) != std::future_status::ready)
+    if (const Compiled k = compiled(nullptr, 0); k.needed) run.tell("kernels", Json().add("test_picture", counted(k)));
+  return film.get();
+}
+
+Json rates_of(int gpu) {
+  rife_rates r = {};
+  if (rife_measure_gpu_briefly(gpu, &r)) throw Error("device_failed", rife_error());
+  return rates(r);
+}
+
+}  // namespace
+
+Json rates(const rife_rates& r) {
+  Json result;
+  for (const auto& [name, value] :
+       {std::pair("read_gb_s", r.read_gb_s), std::pair("write_gb_s", r.write_gb_s), std::pair("copy_gb_s", r.copy_gb_s),
+        std::pair("fp16_tflops", r.fp16_tflops), std::pair("fp32_tflops", r.fp32_tflops), std::pair("matrix_tflops", r.matrix_tflops),
+        std::pair("matrix_int8_tops", r.matrix_int8_tops), std::pair("gsamples_s", r.gsamples_s), std::pair("megahertz", r.megahertz)})
+    if (value > 0) result.add(name, value);
+  return result;
+}
+
+Json find_presets(const Computing& c, bool briefly, const Run& run) {
+  // ms of a level at full load, and more of it near a limit; of one at the pace of a film
+  const double load = briefly ? 120 : 250, longer = briefly ? 0 : 500, play = briefly ? 0 : 500;
+  const std::vector<int> all = briefly ? std::vector<int>{1080} : std::vector<int>{1080, 1440, 2160};
   const Model model(c.model);
   Json result;
   Json::Array sizes;
-  double processor = 0, done = 0, whole = std::size(kSizes) * 3 * (kWarm + kLoad) + kPlay;  // done and whole: ms of work, about
+  double processor = 0, done = 0, whole = static_cast<double>(all.size()) * 3 * (kWarm + load) + play;  // done and whole: ms of work, about
   const auto progress = [&](double ms) {
     done += ms, whole = std::max(whole, done);
     run.progress(done / whole, (whole - done) / 1e3);
   };
 
   int hint = -1;
-  for (const int lines : kSizes) {
-    Film film(c, lines * 16 / 9, lines, PresetSearch::kRates[0]);
-    PresetSearch search(Levels(model.levels_for(film.video.width, film.video.height)), hint);
-    Json::Array items, presets;
-    for (int level = 0; (level = search.next()) >= 0 && !cancelled();) {
-      film.network.prepare({level});
-      film.without_pause(level, kWarm), progress(kWarm);
+  for (const int lines : all) {
+    const bool first = lines == all[0];
+    const std::unique_ptr<Film> film = opened(c, lines, run);
+    const Levels levels(model.levels_for(film->video.width, film->video.height));
+    PresetSearch search(levels, hint);
+    Json::Array items;
+    // What is known of this size so far: the presets that no other level can change
+    const auto size = [&] {
+      Json::Array presets;
+      for (const int fps : PresetSearch::kRates) {
+        Json one = Json().add("fps", fps);
+        for (const Preset p : {SMOOTH, BALANCED, QUALITY})
+          if (!first || search.settled(p, fps)) one.add(kPresets[p], film->network.name(search.of(p, fps)));
+        presets.push_back(one.add("keeps_up", search.keeps_up(fps)));
+      }
+      return Json().add("lines", lines).add("items", items).add("presets", presets);
+    };
+    const auto look_at = [&](int level) {
+      film->network.prepare({level});
+      film->without_pause(level, kWarm), progress(kWarm);
       Times gpu;
       const auto look = [&](double ms) {
-        for (const double x : film.without_pause(level, ms)) gpu.add(x, 0);
+        for (const double x : film->without_pause(level, ms)) gpu.add(x, 0);
         progress(ms);
         return at_share(gpu.ms, 0.99);
       };
-      if (PresetSearch::is_close(look(kLoad))) look(kLonger);
+      if (PresetSearch::is_close(look(load)) && longer > 0) look(longer);
       search.took(level, at_share(gpu.ms, 0.99));
-      items.push_back(on_gpu(Json().add("level", film.network.name(level)), gpu));
+      items.push_back(on_gpu(Json().add("level", film->network.name(level)), gpu));
+    };
+    if (first) {
+      // Whoever waits sees the presets become ready one after the other: their kernels as they are where nobody has timed the GPU, then their times
+      std::vector<int> likely;
+      for (const Preset p : {SMOOTH, BALANCED, QUALITY}) likely.push_back(levels.of(p));
+      film->network.prepare(likely, [&] {
+        Json kernels = Json::Object();
+        for (const int level : std::set<int>(likely.begin(), likely.end())) kernels.add(film->network.name(level), counted(film->network.compiled(level)));
+        run.tell("kernels", kernels);
+      });
+      look_at(likely[SMOOTH]), run.tell("size", size());
       // The part of the processor is that of all levels
-      if (items.size() == 1 && lines == kSizes[0]) processor = film.play(level, kPlay / 1e3, PresetSearch::kRates[0], [] {}).rest.mean(), progress(kPlay);
+      if (play > 0) processor = film->play(likely[SMOOTH], play / 1e3, PresetSearch::kRates[0], [] {}).rest.mean(), progress(play);
+    }
+    for (int level = 0; (level = search.next()) >= 0 && !cancelled();) {
+      look_at(level);
+      if (first) run.tell("size", size());
     }
     if (cancelled()) return result;
-    if (lines == kSizes[0]) result = described(c, film.network);
+    if (first) result = described(c, film->network);
     hint = search.place();
-    for (const int fps : PresetSearch::kRates) {
-      Json one = Json().add("fps", fps);
-      for (const Preset p : {SMOOTH, BALANCED, QUALITY}) one.add(kPresets[p], film.network.name(search.of(p, fps)));
-      presets.push_back(one.add("keeps_up", search.keeps_up(fps)));
-    }
-    sizes.push_back(Json().add("lines", lines).add("items", items).add("presets", presets));
+    sizes.push_back(size());
   }
+  if (c.backend == "vulkan") result.add("rates", rates_of(c.gpu));
   run.progress(1, 0);
-  return result.add("cpu_mean_ms", processor).add("sizes", sizes);
+  if (!briefly) result.add("cpu_mean_ms", processor);
+  return result.add("sizes", sizes);
 }

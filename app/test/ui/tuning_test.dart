@@ -11,7 +11,7 @@ import '../support/pinned_files.dart';
 import '../support/roboto.dart';
 
 void main() {
-  const hint = 'Tuning can make new frames up to a few percent faster on this GPU.';
+  const hint = 'Tune once: a few percent faster';
   late MemoryRife rife;
   late MemoryStore store;
   setUpAll(loadRoboto);
@@ -92,7 +92,11 @@ void main() {
     await tester.pump();
     expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 0.4);
     rife.tuned = tuned();
+    final tests = rife.speedTests.length;
     run.done();
+    await tester.pumpAndSettle();
+    expect(rife.speedTests, hasLength(tests + 1)); // the presets have other times now
+    rife.speedTests.last.finishTest();
     await tester.pumpAndSettle();
     expect(
       find.text(

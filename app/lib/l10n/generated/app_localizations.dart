@@ -662,12 +662,6 @@ abstract class L10n {
   /// **'Too slow'**
   String get tooSlow;
 
-  /// No description provided for @suits.
-  ///
-  /// In en, this message translates to:
-  /// **'Best for this computer: {hd} at 1080p, {uhd} at 4K'**
-  String suits(String hd, String uhd);
-
   /// No description provided for @missedFrames.
   ///
   /// In en, this message translates to:
@@ -679,18 +673,6 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Time per new frame on {gpu}. The computer was busy, so this is measured again at the next start.'**
   String measuredBusy(String gpu);
-
-  /// No description provided for @speedTest.
-  ///
-  /// In en, this message translates to:
-  /// **'Finding the best quality for this computer: about 10 seconds, the fan may be heard'**
-  String get speedTest;
-
-  /// No description provided for @skip.
-  ///
-  /// In en, this message translates to:
-  /// **'Skip'**
-  String get skip;
 
   /// No description provided for @notSmooth.
   ///
@@ -956,11 +938,71 @@ abstract class L10n {
   /// **'Measure'**
   String get measure;
 
-  /// No description provided for @notMeasured.
+  /// No description provided for @timeAndLimit.
   ///
   /// In en, this message translates to:
-  /// **'This device is not measured yet'**
-  String get notMeasured;
+  /// **'Time per new frame (P99) / limit'**
+  String get timeAndLimit;
+
+  /// No description provided for @notPrepared.
+  ///
+  /// In en, this message translates to:
+  /// **'Not ready'**
+  String get notPrepared;
+
+  /// No description provided for @compiling.
+  ///
+  /// In en, this message translates to:
+  /// **'Compiling {done} / {needed}'**
+  String compiling(int done, int needed);
+
+  /// No description provided for @measuringNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Measuring'**
+  String get measuringNow;
+
+  /// No description provided for @prepared.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get prepared;
+
+  /// No description provided for @otherSizes.
+  ///
+  /// In en, this message translates to:
+  /// **'Measuring 1440p and 4K'**
+  String get otherSizes;
+
+  /// No description provided for @stop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get stop;
+
+  /// No description provided for @measuredAt.
+  ///
+  /// In en, this message translates to:
+  /// **'measured {time}'**
+  String measuredAt(String time);
+
+  /// No description provided for @memoryNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory {rate} GB/s'**
+  String memoryNow(String rate);
+
+  /// No description provided for @slowerNow.
+  ///
+  /// In en, this message translates to:
+  /// **'New frames take {percent}% longer now, presets adapted'**
+  String slowerNow(int percent);
+
+  /// No description provided for @fasterNow.
+  ///
+  /// In en, this message translates to:
+  /// **'New frames take {percent}% less time now, presets adapted'**
+  String fasterNow(int percent);
 
   /// No description provided for @measureAgain.
   ///
@@ -1823,7 +1865,7 @@ abstract class L10n {
   /// No description provided for @tuningHint.
   ///
   /// In en, this message translates to:
-  /// **'Tuning can make new frames up to a few percent faster on this GPU.'**
+  /// **'Tune once: a few percent faster'**
   String get tuningHint;
 
   /// No description provided for @tune.

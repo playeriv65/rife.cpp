@@ -46,8 +46,9 @@ class Arguments {
 };
 
 struct Run {
-  bool dry_run = false, replace = false;                          // --dry-run, --yes
-  std::function<void(double done, double remaining_s)> progress;  // done from 0 to 1; remaining_s negative: unknown
+  bool dry_run = false, replace = false;                                                        // --dry-run, --yes
+  std::function<void(double done, double remaining_s)> progress;                                // done from 0 to 1; remaining_s negative: unknown
+  std::function<void(const std::string&, const Json&)> tell = [](const auto&, const auto&) {};  // a field for the lines of the progress from now on
   std::function<void(const std::vector<std::string>&)> not_kept;  // told before the work begins, if there is anything. May be empty
   std::function<void(const std::string&)> finished;               // a picture: "first second time -> file". May be empty
 };

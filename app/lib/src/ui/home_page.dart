@@ -330,6 +330,8 @@ class _HomePageState extends State<HomePage> {
               onSettings: () => _select(Section.settings),
               target: _drag == null ? null : _toolAt(_drag),
               onOpen: (tool) => setState(() => _tool = tool),
+              fps: widget.playback.fps,
+              browser: widget.browser,
             ),
             final tool => _toolPage(l10n, tool),
           },
