@@ -403,6 +403,8 @@ Work of the GPU per new frame, default and tuned in turn, 500 frames of a film e
 |---|---|---|---|---|
 | A40 | 1.4 to 8.0% | 1.9 to 4.6% | 26 s | 68 to 74 |
 | A40, plain kernels | 0.7 to 13.7% | 0.7 to 5.6% | 29 s | 65 to 72 |
+| L40S | 0 to 5.9% | 0 to 7.9% | 24 s | 68 to 74 |
+| L40S, plain kernels | 0 to 4.2% | 0 to 4.0% | 29 s | 64 to 74 |
 | Quadro RTX 6000 | nothing found | nothing found | 29 s | the same |
 | Quadro RTX 6000, plain kernels | 3.3 to 7.5% | 2.2 to 7.1% | 33 to 39 s | 63 to 71 |
 
