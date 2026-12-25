@@ -18,6 +18,7 @@ void main() {
     expect(files.fold(0, (sum, file) => sum + file.lengthSync()), lessThan(2100));
     expect(log.read(), endsWith('line 498 画面\nline 499 画面\n'));
     expect(log.read().length, greaterThan(900));
+    log.close();
   });
 
   test('another window is noticed, one that crashed is not', () async {
@@ -28,7 +29,9 @@ void main() {
     final other = await Process.run(dart, [p.join('test', 'support', 'locked.dart'), p.join(folder.path, 'open')]);
     expect(other.stdout, contains('locked'));
     log.close();
-    expect(FileLog(folder.path).shared, isFalse);
+    final next = FileLog(folder.path);
+    expect(next.shared, isFalse);
+    next.close();
   });
 
   test('a folder that cannot be written stops nothing', () {
