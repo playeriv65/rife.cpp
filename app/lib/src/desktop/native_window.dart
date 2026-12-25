@@ -12,8 +12,10 @@ class NativeWindow implements AppWindow {
   static const _channel = MethodChannel('app_window');
   final _drags = StreamController<Drag>.broadcast();
 
-  NativeWindow({this.pictureBelow = false}) {
+  /// [onEnding]: the system shuts down and ends this program; the runner for Windows tells it.
+  NativeWindow({this.pictureBelow = false, void Function()? onEnding}) {
     _channel.setMethodCallHandler((call) async {
+      if (call.method == 'ending') onEnding?.call();
       if (call.method == 'dragged') _drags.add(Drag.values.byName(call.arguments as String));
     });
   }

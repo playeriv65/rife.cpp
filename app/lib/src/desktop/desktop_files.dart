@@ -32,5 +32,10 @@ class DesktopFiles implements Files {
   }
 
   @override
+  Future<void> browse(Uri page) => Platform.isWindows
+      ? Process.start('rundll32.exe', ['url.dll,FileProtocolHandler', '$page'])
+      : Process.start('xdg-open', ['$page']);
+
+  @override
   Future<void> release(String path) async {}
 }

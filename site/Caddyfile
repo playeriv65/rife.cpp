@@ -27,6 +27,15 @@
 		header Access-Control-Allow-Origin *
 		file_server
 	}
+	# Reports from RIFE Kit, once server/reports.py runs (docs/release.md)
+	# handle /report {
+	# 	request_body {
+	# 		max_size 512KiB
+	# 	}
+	# 	reverse_proxy 127.0.0.1:8377 {
+	# 		request_buffers 512KiB
+	# 	}
+	# }
 	handle {
 		root {$RIFE_FOLDER:/srv/rifecpp}/current
 		import rife_pages

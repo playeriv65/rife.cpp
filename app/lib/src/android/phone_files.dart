@@ -28,5 +28,8 @@ class PhoneFiles implements Files {
   }
 
   @override
+  Future<void> browse(Uri page) => _phone.open('$page');
+
+  @override
   Future<void> release(String path) async {}
 }

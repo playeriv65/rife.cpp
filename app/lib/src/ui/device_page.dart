@@ -13,6 +13,7 @@ import 'device_report.dart';
 import 'labels.dart';
 import 'level_table.dart';
 import 'preparation.dart';
+import 'report.dart';
 import 'room.dart';
 
 /// What this computer has for new frames, and how fast it makes them; in the extension also what the videos of other pages get. Everything comes through the
@@ -210,6 +211,7 @@ class _Facts extends StatelessWidget {
         icon: const Icon(Icons.copy),
         label: Text(l10n.copyForIssue),
       ),
+      ReportButton(test.wrong?.code ?? 'device'),
       if (test.busy) Text(l10n.busyWhenMeasured, style: Theme.of(context).textTheme.bodySmall),
       if (page.tuning case final tuning?
           when tuning.reminds &&

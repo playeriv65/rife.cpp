@@ -9,27 +9,51 @@ import 'src/android/phone.dart';
 import 'src/android/phone_files.dart';
 import 'src/android/phone_rife.dart';
 import 'src/desktop/desktop_files.dart';
+import 'src/desktop/file_log.dart';
 import 'src/desktop/file_store.dart';
 import 'src/desktop/folders.dart';
+import 'src/desktop/http_reports.dart';
 import 'src/desktop/mpv_host.dart';
 import 'src/desktop/mpv_player.dart';
 import 'src/desktop/native_window.dart';
 import 'src/desktop/process_rife.dart';
+import 'src/state/log.dart';
+import 'src/state/logged_rife.dart';
 import 'src/state/preferences.dart';
+import 'src/ui/about.dart';
 import 'src/ui/app.dart';
 
 /// [arguments]: a video to play.
 Future<Widget> start(List<String> arguments) => Platform.isAndroid ? _onPhone() : _onDesktop(arguments.firstOrNull);
 
+/// The address for reports is given when the program is built (docs/release.md, "Reports"). Without one there are none.
+const _address = String.fromEnvironment('REPORTS');
+final _reports = _address.isEmpty ? null : HttpReports(Uri.parse(_address));
+
+String _system([String? model]) => [?model, Platform.operatingSystemVersion].join(', ').replaceAll('"', '');
+
+Log _log(Folders folders, String system, {bool endsHidden = false}) {
+  final log = Log(FileLog.of(folders), endsHidden: endsHidden);
+  final names = Platform.environment;
+  [names['USERNAME'], names['USER'], names['COMPUTERNAME'], Platform.localHostname].nonNulls.forEach(log.cleaner.hide);
+  return log
+    ..start('RIFE Kit $version, $system')
+    ..catchErrors();
+}
+
 String? _demo(Folders folders) => File(folders.demo).existsSync() ? folders.demo : null;
 
 Future<Widget> _onDesktop(String? video) async {
-  final folders = Folders.find();
+  final folders = Folders.find(), system = _system();
+  final log = _log(folders, system);
   return PanelApp(
-    rife: ProcessRife.of(folders),
+    log: log,
+    reports: _reports,
+    system: system,
+    rife: LoggedRife(ProcessRife.of(folders, said: (line) => log.add('rife', line)), log),
     files: DesktopFiles(),
-    player: MpvPlayer(MpvProcess(folders), folders),
-    window: NativeWindow(),
+    player: MpvPlayer(MpvProcess(folders), folders, said: (line) => log.add('mpv', line)),
+    window: NativeWindow(onEnding: log.end),
     preferences: await Preferences.load(FileStore.of(folders)),
     video: video,
     demo: _demo(folders),
@@ -38,7 +62,8 @@ Future<Widget> _onDesktop(String? video) async {
 
 Future<Widget> _onPhone() async {
   final phone = await Phone.find();
-  final folders = phone.folders;
+  final folders = phone.folders, system = _system(phone.model);
+  final log = _log(folders, system, endsHidden: true);
   LicenseRegistry.addLicense(() => licensesOf(folders));
   final mpv = MpvLibrary(
     folders,
@@ -48,10 +73,18 @@ Future<Widget> _onPhone() async {
     nameOf: phone.nameOf,
     screen: phone.screen,
   );
+  final rife = ProcessRife(
+    '${phone.libraries}/librife_program.so',
+    environment: folders.environment,
+    said: (line) => log.add('rife', line),
+  );
   return PanelApp(
-    rife: PhoneRife(ProcessRife('${phone.libraries}/librife_program.so', environment: folders.environment), phone),
+    log: log,
+    reports: _reports,
+    system: system,
+    rife: LoggedRife(PhoneRife(rife, phone), log),
     files: PhoneFiles(phone),
-    player: MpvPlayer(mpv, folders),
+    player: MpvPlayer(mpv, folders, said: (line) => log.add('mpv', line)),
     window: NativeWindow(pictureBelow: true),
     preferences: await Preferences.load(FileStore.of(folders)),
     handheld: phone,

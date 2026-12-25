@@ -1,12 +1,13 @@
 #!/bin/bash
 # RIFE Kit as a web page without the engine: build_page.sh writes build/page, for build_web.sh and web/extension/build.mjs.
+# RIFE_REPORTS_ADDRESS: where reports go (docs/release.md); without it the page sends none.
 # Needs Flutter and uv. The page takes nothing from other sites: no script, no font.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 to=$PWD/build/page
 rm -rf "$to"
-flutter build web --release --wasm --no-web-resources-cdn
+flutter build web --release --wasm --no-web-resources-cdn --dart-define=REPORTS="${RIFE_REPORTS_ADDRESS:-}"
 cp -r build/web "$to" && rm -f "$to/.last_build_id" "$to/flutter_service_worker.js"
 find "$to/canvaskit" -name '*.symbols' -delete
 rm -rf "$to"/canvaskit/{wimp,skwasm_heavy}.* "$to/canvaskit/webparagraph" # Flutter's other ways to draw, which are off

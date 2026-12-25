@@ -12,6 +12,9 @@ abstract interface class Files {
   /// Opens the folder of [path] with the file selected; a page saves it among the downloads.
   Future<void> show(String path);
 
+  /// Opens a page of the web in the browser.
+  Future<void> browse(Uri page);
+
   /// [path] is a result that is no longer in the list. Files of the user stay; a page keeps its results only for this list.
   Future<void> release(String path);
 }

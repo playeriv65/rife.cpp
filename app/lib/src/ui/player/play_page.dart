@@ -7,6 +7,7 @@ import '../../ports/player.dart';
 import '../../state/devices.dart';
 import '../../state/playback.dart';
 import '../labels.dart';
+import '../report.dart';
 import 'controls_view.dart';
 import 'welcome.dart';
 
@@ -91,6 +92,7 @@ class _Trouble extends StatelessWidget {
                 FilledButton.tonal(onPressed: onPick, child: Text(l10n.openFile)),
               if (error.code == 'ended')
                 SelectableText(error.message, style: Theme.of(context).textTheme.bodySmall, maxLines: 8),
+              ReportButton(error.code),
             ],
           ),
         ),

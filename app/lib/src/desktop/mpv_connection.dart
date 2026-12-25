@@ -96,7 +96,7 @@ class MpvConnection implements MpvCommands {
     final connection = MpvConnection._(await connect(), await connect());
     await connection.command(['disable_event', 'all']);
     await connection._events.send({
-      'command': ['request_log_messages', 'error'],
+      'command': ['request_log_messages', 'info'],
     });
     for (final (i, name) in observed.indexed) {
       await connection._events.send({

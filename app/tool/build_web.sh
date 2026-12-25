@@ -2,6 +2,7 @@
 # RIFE Kit as a web page: build_web.sh <releases> <folder to write> [address of the release page, if it is on another site]
 # <releases> has the files of models/models.json, and the demo, in folders named like their releases on GitHub: models-20261223/...
 # Writes kit/, the page, and files/, the models with their catalog. A server may give out the folder as it is; site/build.mjs adds the release page.
+# RIFE_REPORTS_ADDRESS: where reports go (docs/release.md); without it the page sends none.
 # Needs web/dist (web/README.md) and what build_page.sh needs.
 set -euo pipefail
 from=$(realpath "$1") out=$(realpath -m "$2") home=${3:-../../}

@@ -58,14 +58,18 @@ class SpeedTest extends ChangeNotifier {
   String? _computer, _version;
   String? _model;
   String? get _key => _computer == null || _model == null ? null : '$_computer $_model $_version';
-  String? _gpu;
+  String? _gpu, _driver;
 
   /// The name of the tested GPU.
   String? get gpu => _gpu;
+
   String? _id;
 
   /// The tested model with its date.
   String? get model => _model;
+
+  /// The version of the program `rife`.
+  String? get version => _version;
   Completer<void>? _abort;
   Future<void>? _running;
   double? _progress;
@@ -242,6 +246,18 @@ class SpeedTest extends ChangeNotifier {
   /// Why else the last test found nothing.
   RifeException? get failure => _failure;
   RifeException? _failure;
+
+  /// What is known, as the program said it, for a report; null before the test.
+  Json? get report => _result == null && (_wrong ?? _failure) == null
+      ? null
+      : {
+          'device': ?_gpu,
+          'driver': ?_driver,
+          'model': ?_model,
+          'busy': busy,
+          'error': ?(_wrong ?? _failure)?.toString(),
+          ...?_result,
+        };
 
   /// Whether there is no network to test.
   bool get noModel => _computer != null && _asked && _model == null;
@@ -477,6 +493,7 @@ class SpeedTest extends ChangeNotifier {
       final gpus = ((await _rife.run('device.list', const {}))['items']! as List).cast<Json>();
       final gpu = gpus.firstWhere((gpu) => gpu['id'] == (_device ?? test['device']!.defaultValue));
       _gpu = gpu['name'] as String?;
+      _driver = gpu['driver'] as String?;
       _id = gpu['id'] as String?;
       _computer = '${gpu['uuid']} ${gpu['driver']}';
       _version = program['version'] as String?;

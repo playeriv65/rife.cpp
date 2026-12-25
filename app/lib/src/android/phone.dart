@@ -21,7 +21,10 @@ class Phone implements Handheld {
 
   /// Held sideways. The surface of the film asks it for 60 Hz (FilmView.kt).
   final Screen screen;
-  Phone._(this.libraries, this.folders, this.screen) {
+
+  /// Maker and model.
+  final String model;
+  Phone._(this.libraries, this.folders, this.screen, this.model) {
     _channel.setMethodCallHandler((call) async {
       switch (call.method) {
         case 'handed':
@@ -37,8 +40,16 @@ class Phone implements Handheld {
   }
 
   static Future<Phone> find() async {
-    final {'libraries': libraries, 'program': program, 'files': files, 'cache': cache, 'pictures': pictures} =
-        (await _channel.invokeMapMethod<String, String>('folders'))!;
+    final {
+      'libraries': libraries,
+      'program': program,
+      'files': files,
+      'cache': cache,
+      'pictures': pictures,
+      'model': model,
+    } = (await _channel.invokeMapMethod<String, String>(
+      'folders',
+    ))!;
     final [width as int, height as int] = (await _channel.invokeListMethod<Object>('screen'))!;
     return Phone._(
       libraries,
@@ -58,6 +69,7 @@ class Phone implements Handheld {
         },
       ),
       Screen(width: width, height: height, rate: 60),
+      model,
     );
   }
 
@@ -99,7 +111,7 @@ class Phone implements Handheld {
   /// Tells the gallery about a new video; returns its address for other apps.
   Future<String?> publish(String path) => _channel.invokeMethod('publish', path);
 
-  /// Shows a video in the app that the user has for it.
+  /// Shows a video or a page in the app that the user has for it.
   Future<void> open(String address) => _channel.invokeMethod('open', address);
 
   /// Keeps the app at work when another one is open, with a notification that says how far it is; [rest] ends that.

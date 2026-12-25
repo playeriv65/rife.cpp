@@ -67,7 +67,10 @@ class Device {
   /// null: `device.tune` has not run there.
   final Tuned? tuned;
 
-  Device.fromJson(Json json)
+  /// As the program gave it.
+  final Json json;
+
+  Device.fromJson(this.json)
     : id = json['id']! as String,
       name = json['name']! as String,
       uuid = json['uuid'] as String?,

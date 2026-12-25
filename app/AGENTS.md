@@ -89,6 +89,10 @@ reports (`model/media.dart`) and keep none of their own, so that keys and button
   ones, and where they are more than 15% off the whole test follows. One look per start, never a loop. The panel `ui/preparation.dart` on the page of the tools shows it, and one line on that of the player while something is not ready: kernels are counted by the program, nothing is guessed from time; the page "This device" adds `device.rates`. What the presets are is decided by the program and not here. Before the test
   playback begins fast and rises (`LevelLimit.climbing`). A preset goes to the player as `max-720/4` and gets faster when frames come late (`LevelLimit`); a level chosen by hand goes as `720/4` and is never changed, the panel only says that it is too slow.
 - `Tuning` runs `device.tune` when a person asks for it in the settings; the player and jobs end it, and the presets are timed again after it. The panel of the first page reminds of it with one line, once per GPU.
+- The log (`state/log.dart`) hears the panel, `rife` (`LoggedRife`), mpv and the playback, a line for a change and one a minute. No name of a file, film, site or person may get into it: `Cleaner` takes them out of every line before it is
+  written, `mpvLine` drops what parts of mpv say that speak of the film, and whoever opens a file calls `Cleaner.hide` first. A new source of lines gets its cases in `test/model/cleaner_test.dart`.
+- "Send report" (`ui/report.dart`, `state/reporter.dart`) sends exactly what it shows, to the address given by `--dart-define=REPORTS=...`; without one there is no button. An error gets one with `ReportButton(code)`.
+  `test/desktop/http_reports_test.dart` sends to the real receiver, `../server/reports.py`.
 - Settings of the panel: `panel.json` in `%APPDATA%/rife.cpp`, on Linux in `~/.config/rife.cpp`, and in the folder `user` beside the program where there is one (portable).
 - `rife` is expected in `tools`, mpv in `player`: a person sees one program. Packages for Windows: `docs/windows.md`.
 - mpv finds the Python of VapourSynth through the PATH: started from an environment of `uv` or conda it can find the wrong one, and no new frames are made.

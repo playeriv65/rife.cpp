@@ -45,6 +45,7 @@ class Phone(private val activity: MainActivity, private val channel: MethodChann
           "files" to activity.filesDir.path,
           "cache" to activity.cacheDir.path,
           "pictures" to Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES).path,
+          "model" to "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}",
         )
         activity.runOnUiThread { result.success(folders) }
       }

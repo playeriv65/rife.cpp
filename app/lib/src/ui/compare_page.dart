@@ -8,6 +8,7 @@ import '../state/frame_player.dart';
 import 'drop_area.dart';
 import 'frame_view.dart';
 import 'labels.dart';
+import 'report.dart';
 
 /// Two videos to compare; the result plays [slowdown] times slower than the original.
 class Comparison {
@@ -134,6 +135,7 @@ class _ViewerState extends State<_Viewer> {
           spacing: 8,
           children: [
             Flexible(child: Text(errorText(l10n, error))),
+            ReportButton(error.code),
             close,
           ],
         ),
