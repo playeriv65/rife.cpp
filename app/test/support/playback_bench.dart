@@ -3,6 +3,7 @@ import 'package:rife_panel/src/model/media.dart';
 import 'package:rife_panel/src/model/player_status.dart';
 import 'package:rife_panel/src/model/smoothing.dart';
 import 'package:rife_panel/src/ports/player.dart';
+import 'package:rife_panel/src/state/log.dart';
 import 'package:rife_panel/src/state/models.dart';
 import 'package:rife_panel/src/state/playback.dart';
 import 'package:rife_panel/src/state/preferences.dart';
@@ -24,12 +25,20 @@ class PlaybackBench {
   var _status = const PlayerStatus();
   var _media = const Media();
 
-  PlaybackBench(this.time, {MemoryHandheld? handheld}) {
+  PlaybackBench(this.time, {MemoryHandheld? handheld, Log? log}) {
     late Preferences preferences;
     Preferences.load(MemoryStore()).then((p) => preferences = p);
     time.flushMicrotasks();
     final models = Models(rife, preferences, () {});
-    playback = Playback(player, window, preferences, SpeedTest(rife, preferences, models), models, handheld: handheld);
+    playback = Playback(
+      player,
+      window,
+      preferences,
+      SpeedTest(rife, preferences, models),
+      models,
+      handheld: handheld,
+      log: log,
+    );
     time.flushMicrotasks();
   }
 

@@ -35,7 +35,10 @@ class Device {
   final String? missing;
   final List<Feature> features;
 
-  Device.fromJson(Json json)
+  /// As the program gave it.
+  final Json json;
+
+  Device.fromJson(this.json)
     : id = json['id']! as String,
       name = json['name']! as String,
       driver = json['driver'] as String?,

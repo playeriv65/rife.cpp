@@ -2,6 +2,7 @@
 # RIFE Kit as a web page: build_web.sh <releases> <folder to write> [address of the release page, if it is on another site]
 # <releases> has the files of models/models.json, and the demo, in folders named like their releases on GitHub: models-20261223/...
 # Writes kit/, the page, and files/, the models with their catalog. A server may give out the folder as it is; site/build.mjs adds the release page.
+# RIFE_REPORTS_ADDRESS: where reports go (docs/release.md); without it the page sends none.
 # Needs Flutter, uv, and web/dist (web/README.md). The page takes nothing from other sites: no script, no font.
 set -euo pipefail
 from=$(realpath "$1") out=$(realpath -m "$2") home=${3:-../../}
@@ -23,7 +24,7 @@ done
 cp ../models/models.json "$out/files/"
 
 to=$out/kit/new
-flutter build web --release --wasm --no-web-resources-cdn
+flutter build web --release --wasm --no-web-resources-cdn --dart-define=REPORTS="${RIFE_REPORTS_ADDRESS:-}"
 cp -r build/web/. "$to" && rm -f "$to/.last_build_id" "$to/flutter_service_worker.js"
 find "$to/canvaskit" -name '*.symbols' -delete
 rm -rf "$to"/canvaskit/{wimp,skwasm_heavy}.* "$to/canvaskit/webparagraph" # Flutter's other ways to draw, which are off

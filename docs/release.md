@@ -116,3 +116,42 @@ RIFE Kit on a site of its own: `node site/build.mjs releases out https://rifekit
 4. `site/Caddyfile` or `site/nginx.conf`, then reload the web server.
 5. On GitHub (Settings, Secrets and variables, Actions) the secrets `SITE_HOST`, `SITE_USER` (rifesite), `SITE_KEY` (the file `site_key`, then delete it), `SITE_HOST_KEY` (type and key, the first two words of `/etc/ssh/ssh_host_ed25519_key.pub` on the server) and, if it is not 22, `SITE_PORT`.
 6. Start the workflow `site`.
+
+# Reports
+
+"Send report" in RIFE Kit sends to `server/reports.py`: one file for Python 3.11 or later without packages, behind the web server of the site. What is in a report and what people are told about it: [code_signing.md](code_signing.md#privacy).
+A program that is built without an address has no button, so nothing is offered before the server answers.
+
+## On the server (**you**, once)
+
+1. A user without a password, a shell or rights, and the two files:
+
+   ```
+   sudo useradd --system --shell /usr/sbin/nologin rifereports
+   sudo install -D -m 644 server/reports.py /opt/rife-reports/reports.py
+   sudo install -m 644 server/rife-reports.service /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl enable --now rife-reports
+   ```
+2. Take the comment signs from the part `/report` of `site/Caddyfile` (or `site/nginx.conf`) and reload the web server. It must not write addresses down: Caddy keeps no log of requests unless told to.
+3. Try it. The answer has a number, and `show` has the report:
+
+   ```
+   echo '{"format":1,"log":"a try"}' | gzip | curl --data-binary @- https://rifecpp.playeriv65.com/report
+   ```
+4. On GitHub (Settings, Secrets and variables, Actions, Variables) `RIFE_REPORTS_ADDRESS` with `https://rifecpp.playeriv65.com/report`. The next packages of the Kit and the next site have the button. `app/tool/build_android.sh` and
+   `tools/ci.sh panel` take the same name from the environment.
+
+A new `reports.py`: copy it again, `sudo systemctl restart rife-reports`. The reports are in `/var/lib/rife-reports`; leave the folder out of backups that are kept for longer than 180 days.
+
+## Reading them
+
+`alias reports='sudo -u rifereports python3 -I /opt/rife-reports/reports.py'` on the server; from elsewhere the same behind `ssh`.
+
+| | |
+|---|---|
+| `reports list` | number, time, program, what it was sent at, what the person wrote |
+| `reports show K7Q2MX` | all of it; `reports show K7Q2MX log` the log alone |
+| `reports table` | a line for every GPU with its driver: milliseconds per new frame at every level, 1080p and 4K, and whether the picture is right |
+| `reports delete K7Q2MX` | when somebody asks for it |
+
+It takes 10 reports per hour from an address, 500 per day and 1 GB in all, 512 KB each, and deletes what is older than 180 days: the numbers are at the top of the file.

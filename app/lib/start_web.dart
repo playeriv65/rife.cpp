@@ -6,18 +6,25 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart';
 
+import 'src/state/log.dart';
+import 'src/state/logged_rife.dart';
 import 'src/state/preferences.dart';
 import 'src/ui/about.dart';
 import 'src/ui/app.dart';
 import 'src/web/picture.dart';
 import 'src/web/site.dart';
 import 'src/web/web_files.dart';
+import 'src/web/web_log.dart';
 import 'src/web/web_player.dart';
+import 'src/web/web_reports.dart';
 import 'src/web/web_rife.dart';
 import 'src/web/web_store.dart';
 import 'src/web/web_window.dart';
 
 const _demo = 'models-20261223/tears-of-steel.mp4'; // the release of DEMO in kit.yml
+
+/// The address for reports, given when the page is built (docs/release.md, "Reports"). Without one there are none.
+const _reports = String.fromEnvironment('REPORTS');
 
 Future<Widget> start(List<String> arguments) async {
   urlStrategy = null; // the app has no addresses of its own
@@ -28,12 +35,19 @@ Future<Widget> start(List<String> arguments) async {
       'mediabunny',
     ], 'https://github.com/Vanilagy/mediabunny\n\n${(await file.text().toDart).toDart}');
   });
+  final system = window.navigator.userAgent;
+  final log = Log(WebLog('rife-kit-log'), endsHidden: true)
+    ..start('RIFE Kit $version, $system')
+    ..catchErrors();
   final picture = Picture(), files = WebFiles(), film = siteFile(_demo);
   final (demo, _) = await (window.fetch(film.toJS, RequestInit(method: 'HEAD')).toDart, _loadLetters()).wait;
   final preferences = await Preferences.load(const WebStore('rife-kit'));
   return PanelApp(
     browser: true,
-    rife: WebRife(version),
+    log: log,
+    reports: _reports.isEmpty ? null : const WebReports(_reports),
+    system: system,
+    rife: LoggedRife(WebRife(version), log),
     files: files,
     player: WebPlayer(picture, files),
     window: WebWindow(picture),

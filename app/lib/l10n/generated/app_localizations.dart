@@ -1783,6 +1783,114 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'{size} GB'**
   String gigabytes(String size);
+
+  /// No description provided for @sendReport.
+  ///
+  /// In en, this message translates to:
+  /// **'Send report'**
+  String get sendReport;
+
+  /// No description provided for @whatHappened.
+  ///
+  /// In en, this message translates to:
+  /// **'What happened? (optional)'**
+  String get whatHappened;
+
+  /// No description provided for @whatIsSent.
+  ///
+  /// In en, this message translates to:
+  /// **'This is sent. No names of files, no paths, no user name, nothing of your videos. Open a line to read it.'**
+  String get whatIsSent;
+
+  /// No description provided for @reportLog.
+  ///
+  /// In en, this message translates to:
+  /// **'Log'**
+  String get reportLog;
+
+  /// No description provided for @reportTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Last speed test'**
+  String get reportTest;
+
+  /// No description provided for @reportVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'Versions'**
+  String get reportVersions;
+
+  /// No description provided for @whereItGoes.
+  ///
+  /// In en, this message translates to:
+  /// **'It goes to the server of the developer of RIFE Kit and is deleted after 180 days. You get a number, with which you can have it deleted earlier.'**
+  String get whereItGoes;
+
+  /// No description provided for @send.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get send;
+
+  /// No description provided for @sending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get sending;
+
+  /// No description provided for @reportBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many reports are arriving. Try again in an hour.'**
+  String get reportBusy;
+
+  /// No description provided for @reportRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not take the report.'**
+  String get reportRefused;
+
+  /// No description provided for @reportNoConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent: the server cannot be reached. Check the network and try again.'**
+  String get reportNoConnection;
+
+  /// No description provided for @reportSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent, thank you'**
+  String get reportSent;
+
+  /// No description provided for @reportNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Number {number}'**
+  String reportNumber(String number);
+
+  /// No description provided for @whatTheNumberIsFor.
+  ///
+  /// In en, this message translates to:
+  /// **'If you want an answer, open an issue on GitHub. The number is filled in already.'**
+  String get whatTheNumberIsFor;
+
+  /// No description provided for @copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get copy;
+
+  /// No description provided for @openIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Open an issue'**
+  String get openIssue;
+
+  /// No description provided for @crashed.
+  ///
+  /// In en, this message translates to:
+  /// **'RIFE Kit did not close properly last time.'**
+  String get crashed;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

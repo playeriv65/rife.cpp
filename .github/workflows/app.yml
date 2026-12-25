@@ -105,7 +105,7 @@ jobs:
             -c:v prores_ks -profile:v hq -pix_fmt yuv422p10le -vf scale=in_range=pc:out_range=tv -c:a pcm_s24le build/editing.mov
           build/ffmpeg/ffprobe.exe -v error -of csv=p=0 -show_entries stream=codec_name,pix_fmt build/editing.mov | tr -d '\r' | tee build/editing.txt
           printf 'prores,yuv422p10le\npcm_s24le\n' | diff - build/editing.txt
-      - run: flutter build windows --release
+      - run: flutter build windows --release --dart-define=REPORTS=${{ vars.RIFE_REPORTS_ADDRESS }}
       - name: The player in the window, with real mouse and keys
         shell: bash
         run: |

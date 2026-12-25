@@ -17,3 +17,7 @@ body:
     id: video
     attributes:
       label: The video (size, frame rate, format) and the player's log / 视频的尺寸、帧率、格式，和播放器日志
+  - type: input
+    id: report
+    attributes:
+      label: Number of the report, if you sent one / 报告编号（在 RIFE Kit 里发送过报告的话）

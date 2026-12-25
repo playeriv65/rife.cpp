@@ -2,6 +2,7 @@
 # Builds RIFE Kit for Android (arm64), on Linux:
 #   ANDROID_HOME=<SDK> ANDROID_NDK=<NDK r29> JAVA_HOME=<JDK 17> tool/build_android.sh <player> <model.gguf> [release|debug]
 # <player>: the output folder of players/mpv/build_android.sh. With RIFE_HEXAGON_SDK set, the DSP of a Snapdragon is used too (docs/hexagon.md).
+# RIFE_REPORTS_ADDRESS: where reports go (docs/release.md); without it the app sends none.
 # The APK is in build/app/outputs/flutter-apk, signed with the debug key of this computer: for tests, not for others.
 set -euo pipefail
 
@@ -31,4 +32,4 @@ cp "$app/../LICENSE" "$program/licenses/rife.cpp-LICENSE.txt"
 cp "$app/../NOTICE" "$program/licenses/rife.cpp-NOTICE.txt"
 
 cd "$app"
-flutter build apk "--$mode" --target-platform android-arm64
+flutter build apk "--$mode" --target-platform android-arm64 --dart-define=REPORTS="${RIFE_REPORTS_ADDRESS:-}"

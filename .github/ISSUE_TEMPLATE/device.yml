@@ -16,3 +16,7 @@ body:
     id: notes
     attributes:
       label: What you saw / 看到了什么
+  - type: input
+    id: report
+    attributes:
+      label: Number of the report, if you sent one / 报告编号（在 RIFE Kit 里发送过报告的话）

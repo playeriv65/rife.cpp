@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import '../../l10n/generated/app_localizations.dart';
 import '../model/act.dart';
 import '../model/media.dart';
+import '../model/mpv_line.dart';
 import '../model/player_status.dart';
 import '../model/smoothing.dart';
 import '../model/video_info.dart';
@@ -25,7 +26,10 @@ import 'new_frames.dart';
 class MpvPlayer implements Player {
   final MpvHost _host;
   final Folders _folders;
-  MpvPlayer(this._host, this._folders);
+
+  /// Hears what mpv logs, a line at a time, without what may name the film.
+  final void Function(String line)? _said;
+  MpvPlayer(this._host, this._folders, {this._said});
 
   @override
   final acts = Act.values.toSet();
@@ -133,6 +137,15 @@ class MpvPlayer implements Player {
 
     Future<void> follow() async {
       await for (final event in connection.events) {
+        if (event case {
+          'event': 'log-message',
+          'prefix': final String prefix,
+          'level': final String level,
+          'text': final String text,
+        }) {
+          if (mpvLine(prefix, level, text) case final line?) _said?.call(line);
+          if (level != 'error' && level != 'fatal') continue;
+        }
         switch (event) {
           case {'event': 'property-change', 'name': final String name}:
             values[name] = event['data'];

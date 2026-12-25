@@ -48,6 +48,7 @@ void main() {
           'files': '/files',
           'cache': '/cache',
           'pictures': '/pictures',
+          'model': 'OnePlus X, Android 16',
         },
         'screen' => [2772, 1272],
         'certificates' => '/certificates.pem',

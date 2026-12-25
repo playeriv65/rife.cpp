@@ -162,6 +162,10 @@ void AppWindow::Watch(UINT message, WPARAM wparam) {
     sizing_ = false;
   }
 
+  // The system shuts down or the user logs off: this program will be ended
+  // without being asked
+  if (message == WM_QUERYENDSESSION) channel_->InvokeMethod("ending", nullptr);
+
   const char* drag = nullptr;
   if (message == WM_EXITSIZEMOVE) drag = "none";
   if (message == WM_MOVING && !dragged_) drag = "move";

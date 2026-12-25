@@ -6,15 +6,20 @@ import '../../l10n/generated/app_localizations.dart';
 import '../ports/files.dart';
 import '../ports/handheld.dart';
 import '../ports/player.dart';
+import '../ports/reports.dart';
 import '../ports/rife.dart';
 import '../ports/app_window.dart';
 import '../state/catalog.dart';
 import '../state/devices.dart';
 import '../state/job_queue.dart';
+import '../state/log.dart';
 import '../state/models.dart';
 import '../state/playback.dart';
 import '../state/preferences.dart';
+import '../state/reporter.dart';
+import 'about.dart';
 import 'home_page.dart';
+import 'report.dart';
 import 'theme.dart';
 
 class PanelApp extends StatefulWidget {
@@ -38,6 +43,14 @@ class PanelApp extends StatefulWidget {
 
   /// See [Playback.demo].
   final String? demo;
+
+  final Log? log;
+
+  /// Where reports go; null: none can be sent.
+  final Reports? reports;
+
+  /// The system with its version, for reports.
+  final String system;
   const PanelApp({
     super.key,
     required this.rife,
@@ -50,6 +63,9 @@ class PanelApp extends StatefulWidget {
     this.onDownloads,
     this.video,
     this.demo,
+    this.log,
+    this.reports,
+    this.system = '',
   });
 
   @override
@@ -74,7 +90,19 @@ class _PanelAppState extends State<PanelApp> {
     demo: widget.demo,
     handheld: widget.handheld,
     testsItself: !widget.browser,
+    log: widget.log,
   );
+  late final _reporter = switch (widget) {
+    PanelApp(:final reports?, :final log?) => Reporter(
+      reports,
+      log,
+      widget.preferences,
+      _devices,
+      program: 'RIFE Kit $version',
+      system: widget.system,
+    ),
+    _ => null,
+  };
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -82,10 +110,15 @@ class _PanelAppState extends State<PanelApp> {
     super.initState();
     if (widget.video case final video?) _playback.open(video);
     _lifecycle = AppLifecycleListener(
-      onHide: _playback.hide,
+      onHide: () {
+        _playback.hide();
+        widget.log?.hidden();
+      },
+      onShow: widget.log?.show,
       onExitRequested: () async {
         _models.cancelAll();
         await (_queue.cancelAll(), _playback.quit()).wait;
+        widget.log?.end();
         return AppExitResponse.exit;
       },
     );
@@ -117,24 +150,28 @@ class _PanelAppState extends State<PanelApp> {
       },
       home: home,
     ),
-    child: Scaffold(
-      body: HomePage(
-        rife: widget.rife,
-        files: widget.files,
-        preferences: widget.preferences,
-        catalog: _catalog,
-        queue: _queue,
-        playback: _playback,
-        devices: _devices,
-        sections: [
-          for (final section in Section.values)
-            if (section != Section.downloads || widget.onDownloads != null) section,
-        ],
-        start: widget.video == null && !widget.browser ? Section.tools : Section.player,
-        barBelow: widget.browser || widget.handheld != null,
-        browser: widget.browser,
-        onDownloads: widget.onDownloads,
-        models: _models,
+    child: Reporting(
+      reporter: _reporter,
+      files: widget.files,
+      child: Scaffold(
+        body: HomePage(
+          rife: widget.rife,
+          files: widget.files,
+          preferences: widget.preferences,
+          catalog: _catalog,
+          queue: _queue,
+          playback: _playback,
+          devices: _devices,
+          sections: [
+            for (final section in Section.values)
+              if (section != Section.downloads || widget.onDownloads != null) section,
+          ],
+          start: widget.video == null && !widget.browser ? Section.tools : Section.player,
+          barBelow: widget.browser || widget.handheld != null,
+          browser: widget.browser,
+          onDownloads: widget.onDownloads,
+          models: _models,
+        ),
       ),
     ),
   );

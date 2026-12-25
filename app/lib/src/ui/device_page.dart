@@ -8,6 +8,7 @@ import '../state/devices.dart';
 import '../state/speed_test.dart';
 import 'device_report.dart';
 import 'labels.dart';
+import 'report.dart';
 
 /// What this computer has for new frames, and how fast it makes them. Everything comes through the port `Rife`, so that the page
 /// also works in a browser (test/architecture).
@@ -23,7 +24,7 @@ class DevicePage extends StatelessWidget {
         listenable: devices.testOf(chosen),
         builder: (context, _) => _Facts(devices: devices, device: chosen, test: devices.testOf(chosen)),
       ),
-      Devices(:final failure?) => Center(child: Text(errorText(L10n.of(context), failure))),
+      Devices(:final failure?) => ErrorView(errorText(L10n.of(context), failure), failure.code),
       _ => const SizedBox.shrink(),
     },
   );
@@ -132,6 +133,7 @@ class _Facts extends StatelessWidget {
         icon: const Icon(Icons.copy),
         label: Text(l10n.copyForIssue),
       ),
+      ReportButton(test.wrong?.code ?? 'device'),
     ],
   );
 

@@ -6,6 +6,7 @@ import '../state/models.dart';
 import '../state/preferences.dart';
 import 'about.dart';
 import 'labels.dart';
+import 'report.dart';
 
 /// The language, and the networks that make new frames: which one the player uses, and more of them to download.
 class SettingsPage extends StatefulWidget {
@@ -71,12 +72,16 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           for (final model in widget.models.all) _Row(models: widget.models, model: model),
           const SizedBox(height: 28),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton(
-              onPressed: () => showAbout(context, demo: widget.demo, browser: widget.browser),
-              child: Text(l10n.about),
-            ),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              OutlinedButton(
+                onPressed: () => showAbout(context, demo: widget.demo, browser: widget.browser),
+                child: Text(l10n.about),
+              ),
+              const ReportButton('settings'),
+            ],
           ),
         ],
       ),

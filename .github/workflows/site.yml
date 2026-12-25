@@ -69,6 +69,8 @@ jobs:
           cd web && npm ci && npm run build
       - name: The site
         run: (cd site && npm ci) && node site/build.mjs releases out
+        env:
+          RIFE_REPORTS_ADDRESS: ${{ vars.RIFE_REPORTS_ADDRESS }}
       - name: To the server
         env:
           HOST: ${{ secrets.SITE_HOST }}

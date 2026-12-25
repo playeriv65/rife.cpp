@@ -12,6 +12,7 @@ import '../../state/playback.dart';
 import '../../state/recent.dart';
 import '../../state/speed_test.dart';
 import '../labels.dart';
+import '../report.dart';
 import 'key_names.dart';
 import 'parts.dart';
 import 'seek_bar.dart';
@@ -153,6 +154,23 @@ class PanelCard extends StatelessWidget {
             padding: const EdgeInsets.only(top: 6),
             child: Text(why, maxLines: 6, style: const TextStyle(fontSize: 12, color: Look.soft)),
           ),
+      if (_playback.motion == Motion.failed)
+        ReportButton(
+          _playback.speedTest.wrong?.code ?? _playback.notSmooth?.code ?? 'not_smooth',
+          builder: (open, label) => Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: PanelButton(
+              icon: Icons.outgoing_mail,
+              label: label,
+              onTap: () {
+                // The film would go on behind the dialog
+                _playback.pause();
+                if (status.fullScreen) controls.act(Act.fullScreen);
+                open();
+              },
+            ),
+          ),
+        ),
       if (status.suits(120)) ...[
         Heading(l10n.frameRate),
         Pills(choices: const {60: '60', 120: '120'}, selected: _playback.fps, onChosen: (fps) => _playback.fps = fps),

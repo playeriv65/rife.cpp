@@ -23,6 +23,11 @@ class _VideoViewState extends State<VideoView> {
 
   void _place(Duration _) {
     if (!mounted) return;
+    // A dialog would be behind the picture
+    if (!_uncovered) {
+      if (_placed != null) widget.window.placePicture(_placed = null);
+      return;
+    }
     final box = context.findRenderObject()! as RenderBox;
     final place = box.localToGlobal(Offset.zero) & box.size;
     if (place == _placed || _still != null) return;
@@ -31,6 +36,13 @@ class _VideoViewState extends State<VideoView> {
       _still = null;
       _place(Duration.zero);
     });
+  }
+
+  late bool _uncovered;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _uncovered = widget.window.pictureBelow || (ModalRoute.isCurrentOf(context) ?? true);
   }
 
   @override

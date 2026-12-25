@@ -6,6 +6,7 @@ import '../state/catalog.dart';
 import '../state/job_queue.dart';
 import '../state/options.dart';
 import 'labels.dart';
+import 'report.dart';
 
 class QueueList extends StatelessWidget {
   final JobQueue queue;
@@ -85,6 +86,7 @@ class QueueList extends StatelessWidget {
             Failed(:final error) => [
               if (error.code == 'output_exists')
                 TextButton(onPressed: () => queue.replace(job), child: Text(l10n.replace)),
+              ReportButton(error.code),
             ],
           },
           IconButton(

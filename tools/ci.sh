@@ -39,14 +39,14 @@ case ${1:?part} in
     git ls-files 'src/*.cpp' 'cli/*.cpp' 'vapoursynth/*.cpp' 'tests/*.cpp' 'bench/*.cpp' |
       grep -vE 'bench/app/|hexagon/(hexagon|network).cpp|vulkan/android.cpp|bench/screen/|bench/buffers.cpp|engine/webgpu/' | xargs -P "$jobs" -n 2 clang-tidy -p "$build" --quiet
     ;;
-  panel) # Linux: needs Flutter, GTK 3 and xvfb
+  panel) # Linux: needs Flutter, GTK 3 and xvfb. RIFE_REPORTS_ADDRESS: where RIFE Kit sends reports (docs/release.md); without it, it sends none
     cd app
     flutter pub get
     dart format --output=none --set-exit-if-changed lib/src lib/*.dart test integration_test
     flutter analyze --fatal-infos
     flutter test
     xvfb-run -a flutter test integration_test -d linux
-    flutter build linux --release
+    flutter build linux --release --dart-define=REPORTS="${RIFE_REPORTS_ADDRESS:-}"
     ;;
   page) # RIFE Kit as a web page, without the engine: Flutter and Chrome
     cd app

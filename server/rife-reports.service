@@ -1,0 +1,33 @@
+# /etc/systemd/system/rife-reports.service: docs/release.md, "Reports"
+[Unit]
+Description=Reports from RIFE Kit
+
+[Service]
+User=rifereports
+ExecStart=/usr/bin/python3 -I /opt/rife-reports/reports.py serve
+StateDirectory=rife-reports
+StateDirectoryMode=0700
+Restart=always
+RestartSec=5
+UMask=0077
+# It writes its folder, listens to this computer only, and may do nothing else
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+SystemCallFilter=@system-service
+MemoryMax=400M
+TasksMax=64
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target

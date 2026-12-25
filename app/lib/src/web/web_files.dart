@@ -1,6 +1,7 @@
 import 'dart:js_interop';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:web/web.dart' show window;
 
 import '../ports/files.dart';
 import 'engine.dart';
@@ -41,6 +42,9 @@ class WebFiles implements Files {
     final [output, name] = path.split('#');
     (await engine).save(output, Uri.decodeComponent(name));
   }
+
+  @override
+  Future<void> browse(Uri page) async => window.open('$page', '_blank');
 
   @override
   Future<void> release(String path) async => (await engine).release(path.split('#').first).toDart;

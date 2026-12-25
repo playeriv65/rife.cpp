@@ -12,11 +12,18 @@ import 'folders.dart';
 class ProcessRife implements Rife {
   final String program;
   final Map<String, String> environment;
-  const ProcessRife(this.program, {this.environment = const {}});
+
+  /// Hears what the engine, the driver and ffmpeg print beside the result.
+  final void Function(String line)? _said;
+  const ProcessRife(this.program, {this.environment = const {}, this._said});
 
   /// The program that `RIFE_PROGRAM` names, or the one in the folder `tools` beside this one.
-  ProcessRife.of(Folders folders)
-    : this(Platform.environment['RIFE_PROGRAM'] ?? folders.tool('rife', 'tools'), environment: folders.environment);
+  ProcessRife.of(Folders folders, {void Function(String line)? said})
+    : this(
+        Platform.environment['RIFE_PROGRAM'] ?? folders.tool('rife', 'tools'),
+        environment: folders.environment,
+        said: said,
+      );
 
   Future<Process> _start(String action, Map<String, Object> arguments, [List<String> options = const []]) async {
     try {
@@ -53,10 +60,12 @@ class ProcessRife implements Rife {
           onProgress?.call((fraction: progress.toDouble(), remaining: remaining == null ? null : seconds(remaining)));
         } else {
           other.add(line);
+          _said?.call(line);
         }
       }),
     ).wait;
     final status = await process.exitCode;
+    if (status < 0 || status > 2) _said?.call('$action: exit status $status');
     return switch (_decode(output)) {
       {'ok': true} && final result => result,
       {'error': {'code': final String code, 'message': final String message}} => throw RifeException(code, message),

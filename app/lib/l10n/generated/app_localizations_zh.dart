@@ -928,4 +928,60 @@ class L10nZh extends L10n {
   String gigabytes(String size) {
     return '$size GB';
   }
+
+  @override
+  String get sendReport => '发送报告';
+
+  @override
+  String get whatHappened => '发生了什么？（可不填）';
+
+  @override
+  String get whatIsSent => '会发送下面这些，点开能看到全文。不含文件名、路径、用户名和视频内容。';
+
+  @override
+  String get reportLog => '日志';
+
+  @override
+  String get reportTest => '上次测速';
+
+  @override
+  String get reportVersions => '版本';
+
+  @override
+  String get whereItGoes => '报告发到 RIFE Kit 开发者的服务器，180 天后自动删除。发送后会得到一个编号，凭编号可以要求提前删除。';
+
+  @override
+  String get send => '发送';
+
+  @override
+  String get sending => '正在发送…';
+
+  @override
+  String get reportBusy => '现在收到的报告太多，请过一小时再试。';
+
+  @override
+  String get reportRefused => '服务器没有收下这份报告。';
+
+  @override
+  String get reportNoConnection => '没有发出去：连不上服务器。请检查网络后再试。';
+
+  @override
+  String get reportSent => '已发送，谢谢';
+
+  @override
+  String reportNumber(String number) {
+    return '编号 $number';
+  }
+
+  @override
+  String get whatTheNumberIsFor => '想得到回复，可以在 GitHub 上提一个问题，编号会自动填好。';
+
+  @override
+  String get copy => '复制';
+
+  @override
+  String get openIssue => '去 GitHub 提问题';
+
+  @override
+  String get crashed => 'RIFE Kit 上次没有正常关闭。';
 }

@@ -22,6 +22,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `example` | a program of somebody else, built outside of this repository | installed library |
 | `web` | WebGPU: TypeScript library, page and browser extension (`web/README.md`) | `src/engine/webgpu` and the kernels, at build time |
 | `app` | panel; runs the program, has no logic of its own | - |
+| `server` | the receiver of the reports that people send from RIFE Kit, one file of Python for the server of the site, and its systemd unit (docs/release.md, "Reports") | - |
 | `site` | the product page (Astro, static, zh and en) and the scripts that put it, RIFE Kit in the browser, the packages and the models together (`build.mjs`) and copy them to a server (`publish.sh`): docs/release.md | what it announces, read from `models/models.json`, `docs/release_notes.md`, `docs/levels.md` and the packages |
 
 - What the engine needs or uses of a GPU is decided and named in one place, `vulkan.cpp` (`describe`, `missing`, `features_of`); `rife_describe_gpu`, `device.describe` and the page "This device" only pass it on.

@@ -83,6 +83,10 @@ reports (`model/media.dart`) and keep none of their own, so that keys and button
 - `Models` (page "Settings") asks `model.list` for the models and their files, and GitHub only when the page is opened. The chosen one goes to the player with `Player.smooth`.
 - `SpeedTest` runs `device.rates`, and `device.benchmark` for 1080p and 4K, while nothing plays, once per GPU, driver, model and version. It recommends the best quality whose P95 stays below 60% of the time; before the test
   playback begins fast and rises (`QualityLimit.climbing`).
+- The log (`state/log.dart`) hears the panel, `rife` (`LoggedRife`), mpv and the playback, a line for a change and one a minute. No name of a file, film, site or person may get into it: `Cleaner` takes them out of every line before it is
+  written, `mpvLine` drops what parts of mpv say that speak of the film, and whoever opens a file calls `Cleaner.hide` first. A new source of lines gets its cases in `test/model/cleaner_test.dart`.
+- "Send report" (`ui/report.dart`, `state/reporter.dart`) sends exactly what it shows, to the address given by `--dart-define=REPORTS=...`; without one there is no button. An error gets one with `ReportButton(code)`.
+  `test/desktop/http_reports_test.dart` sends to the real receiver, `../server/reports.py`.
 - Settings of the panel: `panel.json` in `%APPDATA%/rife.cpp`, on Linux in `~/.config/rife.cpp`, and in the folder `user` beside the program where there is one (portable).
 - `rife` is expected in `tools`, mpv in `player`: a person sees one program. Packages for Windows: `docs/windows.md`.
 - mpv finds the Python of VapourSynth through the PATH: started from an environment of `uv` or conda it can find the wrong one, and no new frames are made.

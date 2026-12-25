@@ -21,6 +21,7 @@ import 'labels.dart';
 import 'options_form.dart';
 import 'player/play_page.dart';
 import 'queue_list.dart';
+import 'report.dart';
 import 'settings_page.dart';
 import 'theme.dart';
 import 'tools_page.dart';
@@ -228,7 +229,18 @@ class _HomePageState extends State<HomePage> {
             children: [
               if (!alone) narrow ? _bar(l10n) : _side(context),
               Expanded(
-                child: SafeArea(left: false, top: !alone, right: !alone, bottom: false, child: content!),
+                child: SafeArea(
+                  left: false,
+                  top: !alone,
+                  right: !alone,
+                  bottom: false,
+                  child: Column(
+                    children: [
+                      Expanded(child: content!),
+                      if (!alone) const CrashBar(),
+                    ],
+                  ),
+                ),
               ),
             ],
           );
@@ -243,7 +255,7 @@ class _HomePageState extends State<HomePage> {
             onDownloads: widget.onDownloads,
             onPick: _pick,
           ),
-          (_, _, final failure?) => Center(child: Text(errorText(l10n, failure))),
+          (_, _, final failure?) => ErrorView(errorText(l10n, failure), failure.code),
           (Section.device, _, _) => DevicePage(devices: widget.devices),
           (Section.settings, _, _) => SettingsPage(
             models: widget.models,

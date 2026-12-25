@@ -44,7 +44,7 @@ class SpeedTest extends ChangeNotifier {
   String? _computer, _version;
   String? _model;
   String? get _key => _computer == null || _model == null ? null : '$_computer $_model $_version';
-  String? _gpu;
+  String? _gpu, _driver;
 
   /// The name of the tested GPU.
   String? get gpu => _gpu;
@@ -52,6 +52,9 @@ class SpeedTest extends ChangeNotifier {
 
   /// The tested model with its date.
   String? get model => _model;
+
+  /// The version of the program `rife`.
+  String? get version => _version;
   Completer<void>? _abort;
   Future<void>? _running;
   double? _progress;
@@ -154,15 +157,25 @@ class SpeedTest extends ChangeNotifier {
           abort: abort.future,
         );
         if (abort.isCompleted) break; // the results may be those of another model
+        _note('$lines', result);
         _keep(lines, {
           for (final item in (result['items']! as List).cast<Json>()) item['quality']! as String: Speed.fromJson(item),
         });
       }
     } on RifeException catch (e) {
+      if (e.code != 'cancelled') _note('error', '$e');
       if (e.code == 'wrong_picture') _wrong = e;
     }
     _abort = null;
     _show(null);
+  }
+
+  /// Keeps the last test as the program gave it, for a report: [_keep] has only what the panel needs.
+  void _note(String name, Object result) {
+    final before = _preferences['benchmark'] as Json?;
+    final of = {'device': _gpu, 'driver': _driver, 'model': _model, 'engine': _version};
+    final same = of.keys.every((key) => before?[key] == of[key]);
+    _preferences['benchmark'] = {...of, if (same && name != 'error') ...?before?..remove('error'), name: result};
   }
 
   Future<void> _measureRates(Future<void> abort) async {
@@ -231,6 +244,7 @@ class SpeedTest extends ChangeNotifier {
       final gpus = ((await _rife.run('device.list', const {}))['items']! as List).cast<Json>();
       final gpu = gpus.firstWhere((gpu) => gpu['id'] == (_device ?? test['device']!.defaultValue));
       _gpu = gpu['name'] as String?;
+      _driver = gpu['driver'] as String?;
       _id = gpu['id'] as String?;
       _computer = '${gpu['uuid']} ${gpu['driver']}';
       _version = program['version'] as String?;

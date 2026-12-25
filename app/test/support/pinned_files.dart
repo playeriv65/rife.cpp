@@ -17,6 +17,10 @@ class PinnedFiles implements Files {
   @override
   Future<void> show(String path) async => shown.add(path);
 
+  final List<Uri> browsed = [];
+  @override
+  Future<void> browse(Uri page) async => browsed.add(page);
+
   @override
   Future<void> release(String path) async => released.add(path);
 }

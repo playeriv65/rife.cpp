@@ -1,0 +1,211 @@
+"""The receiver of reports, server/reports.py: what it keeps, and that nothing a stranger sends breaks it or gets out of its folder."""
+
+import gzip
+import http.client
+import importlib.util
+import json
+import os
+import pathlib
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+import pytest
+
+SCRIPT = pathlib.Path(__file__).parent.parent / 'server' / 'reports.py'
+REPORT = {
+    'format': 1,
+    'program': 'RIFE Kit 0.1.0',
+    'system': 'windows 11',
+    'about': 'wrong_picture',
+    'said': '画面是绿的',
+    'log': 'one\ntwo',
+    'devices': [{'name': 'Radeon 780M', 'driver': '32.0.21030.2001'}],
+    'benchmark': {
+        'device': 'Radeon 780M',
+        'driver': '32.0.21030.2001',
+        '1080': {'check_db': 61.2, 'items': [{'gpu_mean_ms': 3.14}, {'gpu_mean_ms': 5}]},
+    },
+}
+
+
+@pytest.fixture
+def reports(tmp_path, monkeypatch):
+    monkeypatch.setenv('RIFE_REPORTS', str(tmp_path / 'reports'))
+    spec = importlib.util.spec_from_file_location('reports', SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def send(reports):
+    server = reports.server(0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def send(body, sender='1.2.3.4', headers=None, method='POST'):
+        connection = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=10)
+        connection.request(method, '/report', body, {'X-Forwarded-For': sender, **(headers or {})})
+        answer = connection.getresponse()
+        return answer.status, json.loads(answer.read() or '{}') if answer.status < 500 and method == 'POST' else {}
+
+    send.port = server.server_port
+    yield send
+    server.shutdown()
+
+
+def packed(report):
+    return gzip.compress(json.dumps(report).encode())
+
+
+def run(reports, *arguments):
+    result = subprocess.run(
+        [sys.executable, SCRIPT, *arguments],
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        env={**os.environ, 'PYTHONUTF8': '1'},
+    )
+    return result.returncode, result.stdout, result.stderr
+
+
+def test_a_report_gets_a_number_and_is_found_by_it(reports, send):
+    status, answer = send(packed(REPORT))
+    assert status == 200 and reports.NUMBER.fullmatch(answer['number'])
+    (file,) = reports.files()
+    assert reports.read(file) == REPORT
+    assert '1.2.3.4' not in gzip.decompress(file.read_bytes()).decode() + file.name
+    number = answer['number']
+    assert number in run(reports, 'list')[1] and '画面是绿的' in run(reports, 'list')[1]
+    assert run(reports, 'show', number.lower(), 'log')[1] == 'one\ntwo\n'
+    assert run(reports, 'delete', number)[0] == 0 and reports.files() == []
+    assert 'no report' in run(reports, 'show', number)[2]
+
+
+@pytest.mark.parametrize(
+    ('body', 'status'),
+    {
+        'empty': (b'', 400),
+        'not packed': (json.dumps(REPORT).encode(), 400),
+        'cut off': (packed(REPORT)[:-9], 400),
+        'something behind it': (packed(REPORT) + b'x', 400),
+        'two of them': (packed(REPORT) * 2, 400),
+        'not JSON': (gzip.compress(b'<?php'), 400),
+        'not UTF-8': (gzip.compress(b'{"format":1,"log":"\xff"}'), 400),
+        'a list': (packed([REPORT]), 400),
+        'no log': (packed({'format': 1}), 400),
+        'log of another kind': (packed({**REPORT, 'log': {}}), 400),
+        'another format': (packed({**REPORT, 'format': 2}), 400),
+        'infinite': (gzip.compress(b'{"format":1,"log":"","x":Infinity}'), 400),
+        'a huge number': (gzip.compress(b'{"format":1,"log":"","x":' + b'9' * 100000 + b'}'), 400),
+        'deep': (gzip.compress(b'[' * 1000000), 400),
+        'a bomb': (gzip.compress(b' ' * 400_000_000, 1)[: 512 << 10], 413),
+        'too much inside': (packed({**REPORT, 'log': 'x' * (3 << 20)}), 413),
+        'too large': (os.urandom((512 << 10) + 1), 413),
+    }.values(),
+    ids=lambda x: str(x)[:20] if isinstance(x, int) else f'{len(x)} bytes',
+)
+def test_what_is_no_report_is_refused(reports, send, body, status):
+    assert send(body)[0] == status
+    assert list(reports.FOLDER.iterdir()) == []
+    assert send(packed(REPORT))[0] == 200  # and it goes on
+
+
+def test_other_requests(send):
+    assert send(None, method='GET')[0] == 501
+    with socket.create_connection(('127.0.0.1', send.port), timeout=10) as s:
+        s.sendall(b'POST /report HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n')
+        assert b' 411 ' in s.recv(100)
+    with socket.create_connection(('127.0.0.1', send.port), timeout=10) as s:
+        s.sendall(b'POST /report HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\nabc')
+        s.shutdown(socket.SHUT_WR)
+        assert b' 400 ' in s.recv(100)
+
+
+def test_one_sender_cannot_fill_it(reports, send):
+    assert [send(packed(REPORT))[0] for _ in range(reports.PER_HOUR + 1)] == [200] * reports.PER_HOUR + [429]
+    assert send(packed(REPORT), sender='1.2.3.4, 5.6.7.8')[0] == 200  # the last one is the true one
+    assert send(packed(REPORT), sender='5.6.7.8, 1.2.3.4')[0] == 429
+
+
+def test_limits(reports, monkeypatch):
+    now = [0.0]
+    limits = reports.Limits(lambda: now[0])
+    monkeypatch.setattr(reports, 'PER_DAY', 15)
+    for i in range(reports.PER_HOUR):
+        limits.take(f'2001:db8:1:2:{i}::1')
+    with pytest.raises(reports.Refused):
+        limits.take('2001:db8:1:2:ffff::1')
+    now[0] = 3601
+    for _ in range(5):
+        limits.take('2001:db8:1:2:3::1')
+    with pytest.raises(reports.Refused):
+        limits.take('9.9.9.9')
+    assert len(limits.of) == 1
+    now[0] = 86401
+    limits.take('9.9.9.9')
+
+
+def test_no_more_than_there_is_room_for(reports, send, monkeypatch):
+    monkeypatch.setattr(reports, 'ROOM', 10)
+    assert [send(packed(REPORT))[0] for _ in range(2)] == [200, 503]
+
+
+def test_old_ones_go_by_themselves(reports, send):
+    send(packed(REPORT))
+    (old,) = reports.files()
+    then = time.time() - (reports.DAYS + 1) * 86400
+    os.utime(old, (then, then))
+    (reports.FOLDER / 'notes.txt').write_text('ours')
+    send(packed(REPORT))
+    assert len(reports.files()) == 1 and not old.exists() and (reports.FOLDER / 'notes.txt').exists()
+
+
+def test_the_table_of_devices(reports, send):
+    send(packed({**REPORT, 'benchmark': {**REPORT['benchmark'], '1080': {'check_db': 50, 'items': []}}}))
+    send(packed(REPORT))
+    send(
+        packed(
+            {
+                **REPORT,
+                'benchmark': {
+                    'device': 'Arc B580',
+                    'driver': '1',
+                    'error': 'wrong_picture: Arc B580 computes wrong pictures, 20 dB',
+                },
+            }
+        )
+    )
+    send(packed({'format': 1, 'log': ''}))
+    head, *rows = run(reports, 'table')[1].splitlines()
+    assert [row.split('  ')[0] for row in rows] == ['Arc B580', 'Radeon 780M', 'no GPU']
+    assert 'WRONG' in rows[0] and '3.1 5.0' in rows[1] and '61 dB' in rows[1]
+
+
+def test_what_a_stranger_wrote_does_nothing_to_the_terminal(reports, send):
+    bad = '\x1b]0;x\x07\x1b[2J\u202e\r\n\x9b31m'
+    odd = {'format': 1, 'log': bad, 'said': bad, 'program': [bad], 'system': {'a': bad}, 'about': 7, bad: bad}
+    odd |= {
+        'devices': [None],
+        'benchmark': {
+            'device': [bad],
+            '1080': {'items': [{'gpu_mean_ms': bad}, 3, {'gpu_mean_ms': 1e300}]},
+            '2160': bad,
+        },
+    }
+    numbers = [
+        send(packed(report))[1]['number'] for report in ({**odd, 'devices': bad}, {**odd, 'benchmark': [bad]}, odd)
+    ]
+    for arguments in ('list',), ('table',), *(('show', n) for n in numbers), *(('show', n, 'log') for n in numbers):
+        status, out, errors = run(reports, *arguments)
+        assert status == 0, errors
+        assert not set(out) & set('\x1b\x07\x9b\r\u202e')
+    assert len(run(reports, 'list')[1].splitlines()) == 3
+
+
+@pytest.mark.parametrize('number', ['../../etc/passwd', '/etc/passwd', '', 'ABC', 'ABCDEF/..', '*'])
+def test_a_number_is_no_path(reports, number):
+    status, _, errors = run(reports, 'show', number)
+    assert status != 0 and 'no number' in errors

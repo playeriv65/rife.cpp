@@ -11,6 +11,7 @@ import '../ports/handheld.dart';
 import '../ports/player.dart';
 import '../ports/app_window.dart';
 import 'controls.dart';
+import 'log.dart';
 import 'models.dart';
 import 'preferences.dart';
 import 'recent.dart';
@@ -39,6 +40,9 @@ class Playback extends ChangeNotifier {
 
   /// Whether the speed test may run without being asked for. In a browser it would load a network that nobody has asked for yet.
   final bool _testsItself;
+
+  /// Hears what happens, and which names it must not keep.
+  final Log? _log;
 
   static const _name = 'RIFE Kit';
 
@@ -82,8 +86,10 @@ class Playback extends ChangeNotifier {
     this.demo,
     this.handheld,
     this._testsItself = true,
+    this._log,
   }) : recent = Recent(_preferences) {
     controls = Controls(this);
+    if (_log case final log?) addListener(PlaybackLog(this, log).look);
     speedTest.addListener(_changed);
     models.addListener(_changed);
     _drags = window.drags.listen((drag) {
@@ -211,6 +217,7 @@ class Playback extends ChangeNotifier {
 
   /// Plays a file or a link, on from where it was left; subtitles are added to the video that plays.
   Future<void> open(String address, {Duration? start, RightHalf? right}) async {
+    _log?.cleaner.hide(address);
     if (_status.address != null && _subtitles.any(address.toLowerCase().endsWith)) return addSubtitles(address);
     await _remember();
     _error = null;
@@ -229,8 +236,15 @@ class Playback extends ChangeNotifier {
     }
   }
 
-  Future<void> addSubtitles(String file) => player.command(['sub-add', file, 'select']);
-  Future<void> addSound(String file) => player.command(['audio-add', file, 'select']);
+  Future<void> addSubtitles(String file) {
+    _log?.cleaner.hide(file);
+    return player.command(['sub-add', file, 'select']);
+  }
+
+  Future<void> addSound(String file) {
+    _log?.cleaner.hide(file);
+    return player.command(['audio-add', file, 'select']);
+  }
 
   /// Plays the video on that the player crashed with.
   Future<void> resume() => open(_status.address!, start: _status.position, right: _right);
