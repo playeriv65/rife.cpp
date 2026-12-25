@@ -4,7 +4,6 @@ error and a crash. With the stand-in for the network; tests/test_engine.py does 
 import json
 import os
 import re
-import signal
 import subprocess
 import sys
 import time
@@ -129,11 +128,11 @@ def test_two_programs_at_the_same_time(start, tmp_path):
     assert first.communicate()[0].strip() == MATRIX
 
 
-@pytest.mark.skipif(sys.platform == 'win32', reason='has no such signal')
 def test_a_program_that_ends_by_itself_meanwhile(start, model, tmp_path):
     """Its handlers run, so this was no crash"""
+    c_library = 'ucrtbase' if sys.platform == 'win32' else None
     code = OPEN.replace('import sys', 'import ctypes, sys, threading, time', 1).replace(
-        'try:', 'threading.Timer(0.5, lambda: ctypes.CDLL(None).exit(0)).start()\ntry:'
+        'try:', f'threading.Timer(0.5, lambda: ctypes.CDLL({c_library!r}).exit(0)).start()\ntry:'
     )
     env = {**os.environ, 'RIFE_STUB_KERNELS': MATRIX, 'RIFE_STUB_MS': '3000'}
     ended = lambda cache: subprocess.run([sys.executable, '-c', code, model, tmp_path / cache], env=env, check=True)
@@ -142,7 +141,7 @@ def test_a_program_that_ends_by_itself_meanwhile(start, model, tmp_path):
     ended('other')
     process = start(cache=tmp_path / 'other', wait=False, RIFE_STUB_MS='3000')
     time.sleep(1.5)
-    process.send_signal(signal.SIGKILL)
+    process.kill()
     process.communicate()
     assert start(cache=tmp_path / 'other') == (PLAIN, 1)
 
