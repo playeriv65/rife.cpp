@@ -2,6 +2,7 @@
 import { describe as facts, rates as measured, type Facts, type Rates } from './device.js';
 import { play as start, type Player } from './player.js';
 import { needs, Rife, type Source } from './rife.js';
+import { levels as levelsOf } from './plan.js';
 import { load, type File } from './store.js';
 
 export { has, load, remove } from './store.js';
@@ -44,22 +45,26 @@ export async function play(video: HTMLVideoElement, canvas: HTMLCanvasElement, m
   return start({ video, canvas, model: await load(model), plan: await plan() });
 }
 
+// What `model.list` says of the levels of a model that is in the browser
+export const levels = async (file: File): Promise<string> => levelsOf(await plan(), await load(file));
+
+const RISES = 200; // ms at the start of a level, in which the clock rises
+const LOOK = 250; // ms
 const AHEAD = 6; // frames on their way: with few the GPU waits for the browser and lowers its clock
 
-// Times every level for videos of a size, with grey frames that lie on the GPU: ms per new frame, the lowest level first. `seconds` for each
-export async function benchmark(
+// One of the `sizes` of `device.presets`, as JSON, for one size of video: times levels with grey frames that lie on the GPU, only as many as it needs. hint: `place` of the size before, else -1
+export async function presets(
   file: File,
-  { width, height, seconds }: { width: number; height: number; seconds: number },
-  progress: (share: number) => void,
+  { width, height, hint }: { width: number; height: number; hint: number },
   signal: AbortSignal,
-): Promise<{ mean: number; p95: number }[]> {
+): Promise<{ json: string; place: number }> {
   const device = await (await adapter()).requestDevice(needs(await adapter()));
   try {
     const rife = await Rife.open(device, { model: await load(file), plan: await plan(), video: { width, height, rgb: false }, fullRange: true });
     const grey: Source = () => {};
-    const made = [];
+    const items = new Map<number, { level: string; gpu_mean_ms: number; gpu_p99_ms: number }>();
     let id = 0;
-    for (const level of rife.levels.keys()) {
+    const { presets, place } = await rife.search(hint, async (level, longer) => {
       await rife.prepare(level);
       const begin = performance.now();
       const times: number[] = [];
@@ -69,19 +74,22 @@ export async function benchmark(
         const [a, b] = [id++, id].map((i) => ({ id: i, source: grey }));
         const ms = await rife.interpolate(a, b, 0.5, level);
         const now = performance.now();
-        if (now - begin > 300 * seconds) times.push(ms || (now - start) / AHEAD); // the clock rises first
+        if (now - begin > RISES) times.push(ms || (now - start) / AHEAD);
       };
-      while (performance.now() - begin < 1000 * seconds || times.length < 8) {
+      while (performance.now() - begin < RISES + (longer ? 3 : 1) * LOOK || times.length < 8) {
         signal.throwIfAborted();
         waiting.push(one());
         if (waiting.length >= AHEAD) await waiting.shift();
       }
       await Promise.all(waiting);
       times.sort((x, y) => x - y);
-      made.push({ mean: times.reduce((x, y) => x + y, 0) / times.length, p95: times[Math.floor(0.95 * times.length)] });
-      progress((level + 1) / rife.levels.length);
-    }
-    return made;
+      const p99 = times[Math.ceil(0.99 * times.length) - 1];
+      items.set(level, { level: rife.levels[level].name, gpu_mean_ms: times.reduce((x, y) => x + y, 0) / times.length, gpu_p99_ms: p99 });
+      return p99;
+    });
+    const name = (level: number) => rife.levels[level].name;
+    const named = presets.map((p) => ({ fps: p.fps, smooth: name(p.smooth), balanced: name(p.balanced), quality: name(p.quality), keeps_up: p.keepsUp }));
+    return { json: JSON.stringify({ lines: height, items: [...items.values()], presets: named }), place };
   } finally {
     device.destroy();
   }

@@ -25,7 +25,7 @@ abstract interface class NewFrames {
   Future<void> stop(MpvCommands mpv);
 
   /// See `Player.limit`.
-  Future<void> limit(MpvCommands mpv, Quality? best, {double gap = 0});
+  Future<void> limit(MpvCommands mpv, String? level, {double gap = 0});
 
   /// See `Player.compare`.
   Future<void> compare(MpvCommands mpv, RightHalf? right);
@@ -52,8 +52,8 @@ class RifeFilter implements NewFrames {
   final int? megahertz;
   RifeFilter({required this.library, required this.cache, this.megahertz});
 
-  /// Of the time between two frames on the screen, for the new ones. That is much, but the panel lowers the quality when too
-  /// little is left for decoding and drawing (model/quality_limit.dart). On a Radeon 780M a 4K film in high quality needs it and
+  /// Of the time between two frames on the screen, for the new ones. That is much, but the panel lowers the level when too
+  /// little is left for decoding and drawing (model/level_limit.dart). On a Radeon 780M a 4K film with 1080 lines needs it and
   /// loses no frame.
   static const _share = 0.95;
 
@@ -64,7 +64,7 @@ class RifeFilter implements NewFrames {
   /// What it should have.
   final Map<String, String> _wanted = {
     'enabled': 'yes',
-    'quality': Quality.best.name,
+    'level': Preset.quality.name,
     'gap': '0.0',
     'speed': '1.0',
     'compare': 'no',
@@ -100,7 +100,7 @@ class RifeFilter implements NewFrames {
             'library': library,
             'model': model,
             'cache': cache,
-            'quality': _wanted['quality'],
+            'level': _wanted['level'],
             'display': _wanted['display'],
             'max-width': '${screen.width}',
             'max-height': '${screen.height}',
@@ -119,7 +119,7 @@ class RifeFilter implements NewFrames {
       'gap': '0.0',
       'speed': '1.0',
       'compare': 'no',
-      for (final name in ['quality', 'display']) name: _wanted[name]!,
+      for (final name in ['level', 'display']) name: _wanted[name]!,
     };
     await _tell(mpv);
     return true;
@@ -132,9 +132,9 @@ class RifeFilter implements NewFrames {
   }
 
   @override
-  Future<void> limit(MpvCommands mpv, Quality? best, {double gap = 0}) {
-    _wanted['enabled'] = best == null ? 'no' : 'yes';
-    if (best != null) _wanted['quality'] = best.name;
+  Future<void> limit(MpvCommands mpv, String? level, {double gap = 0}) {
+    _wanted['enabled'] = level == null ? 'no' : 'yes';
+    if (level != null) _wanted['level'] = level;
     _wanted['gap'] = '$gap';
     return _tell(mpv);
   }
@@ -173,9 +173,9 @@ class RifeFilter implements NewFrames {
     _leftOut.add(number('left-out').toInt());
     if (_leftOut.length > Smoothing.seconds + 1) _leftOut.removeAt(0);
     return (
-      smoothing: state == 'working'
+      smoothing: state == 'working' && said['level'] != ''
           ? Smoothing(
-              quality: Quality.of(said['quality']) ?? Quality.best,
+              level: '${said['level']}',
               meanMs: number('frame-mean-ms'),
               p95Ms: number('frame-p95-ms'),
               leftOut: _leftOut.last - _leftOut.first,
@@ -199,7 +199,7 @@ class VapourSynthFilter implements NewFrames {
   /// [files]: where they may be, without an ending.
   VapourSynthFilter(String files) : _status = File('$files.json'), _limit = File('$files.limit');
 
-  String _wanted = '${Quality.best.name} 0.0';
+  String _wanted = '${Preset.quality.name} 0.0';
   RightHalf? _right;
   bool _jumping = false;
 
@@ -240,8 +240,8 @@ class VapourSynthFilter implements NewFrames {
   }
 
   @override
-  Future<void> limit(MpvCommands mpv, Quality? best, {double gap = 0}) async {
-    _wanted = '${best?.name ?? 'none'} $gap';
+  Future<void> limit(MpvCommands mpv, String? level, {double gap = 0}) async {
+    _wanted = '${level ?? 'none'} $gap';
     _write();
   }
 

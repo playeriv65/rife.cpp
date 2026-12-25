@@ -39,7 +39,7 @@ Handle open_library() {
 void* find(Handle library, const char* name) { return dlsym(library, name); }
 #endif
 
-#define NETWORK(X) X(open) X(close) X(level_ready) X(interpolate) X(pass) X(levels) X(level_milliseconds) X(pick_level) X(set_gap)
+#define NETWORK(X) X(open) X(close) X(level_ready) X(interpolate) X(pass) X(level_milliseconds) X(pick_level) X(set_gap)
 #define FUNCTIONS(X) NETWORK(X) X(compare_on_gpu) X(gpu_count) X(describe_gpu) X(error_code) X(error)
 
 struct Library {
@@ -94,11 +94,10 @@ class Loaded : public Engine {
     return is;
   }
   double milliseconds(int level) const override { return library().level_milliseconds(there_, level); }
-  int pick(double most, int best) override { return library().pick_level(there_, most, best); }
+  int pick(double most, int best) override { return library().pick_level(there_, most, {best, 0}); }
   bool stop() override { return false; }  // its rife_close does not wait
   void set_gap(float gap) override { library().require(library().set_gap(there_, gap) == RIFE_OK); }
   std::vector<float> stages(int, uint64_t) override { return {}; }  // that library checks itself
-  int levels() const { return library().levels(there_); }
 
  private:
   rife* const there_;
@@ -106,11 +105,7 @@ class Loaded : public Engine {
 
 }  // namespace
 
-std::unique_ptr<Engine> open_cuda(const rife_options& options, const rife_video& video, int& levels) {
-  auto engine = std::make_unique<Loaded>(options, video);
-  levels = engine->levels();
-  return engine;
-}
+std::unique_ptr<Engine> open_cuda(const rife_options& options, const rife_video& video) { return std::make_unique<Loaded>(options, video); }
 
 int count_cuda_gpus() {
   const int n = library().gpu_count();

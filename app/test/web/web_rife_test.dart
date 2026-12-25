@@ -20,17 +20,7 @@ void main() {
         expect(value, own, reason: '${action['id']} $key');
       }
       // What it lacks: the name of the file, and ProRes
-      expect(
-        program.keys.toSet().difference(page.keys.toSet()).difference({
-          'output',
-          'format',
-          'device',
-          'width',
-          'height',
-          'seconds',
-        }),
-        isEmpty,
-      );
+      expect(program.keys.toSet().difference(page.keys.toSet()).difference({'output', 'format', 'device'}), isEmpty);
     }
   });
 
@@ -39,9 +29,9 @@ void main() {
       'input': 'a',
       'fps': '60',
       'model': 'm',
-      'quality': 'best',
+      'level': 'quality',
     });
     final slow = WebRife.withDefaults('video.slow_motion', {'input': 'a', 'slowdown': 4}, 'm');
-    expect(slow, {'input': 'a', 'slowdown': 4, 'sound': 'slow', 'model': 'm', 'quality': 'best'});
+    expect(slow, {'input': 'a', 'slowdown': 4, 'sound': 'slow', 'model': 'm', 'level': 'quality'});
   });
 }

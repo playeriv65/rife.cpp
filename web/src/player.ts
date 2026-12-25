@@ -1,6 +1,6 @@
 // Plays the frames of a <video> with new ones between them on a canvas of its own. The video element goes on by itself and stays the source of picture, sound and time;
 // the canvas runs a little behind it, because a new frame needs the next one too, and the sound is held back by as much.
-import { needs, Rife, type Options, type Source } from './rife.js';
+import { needs, Rife, type Options, type Source, type Wish } from './rife.js';
 import { Screen } from './screen.js';
 import { Sound } from './sound.js';
 import { Delay, every, MediaClock, NEARLY, Phase, refreshRate, shownAt, worthwhile, type Seen } from './timing.js';
@@ -11,7 +11,7 @@ export interface Status {
   shown: number; // new frames per second of the last seconds, and frames of the video as they are
   given: number; // both together are the pictures per second
   late: number; // pictures of the screen that came while the GPU still worked, share of 1
-  level: number;
+  level: string; // its name
   ms: number; // of the GPU per new frame
   p95: number;
   rate: number; // pictures per second that are to come; 0 while no new frames are made
@@ -58,7 +58,7 @@ export async function play(given: Pick<Options, 'model' | 'plan'> & { video: HTM
 
 async function better(rife: Rife, options: Options, alone: number[], most: number): Promise<void> {
   const other = await Rife.open(rife.device, { ...options, calm: true });
-  while (alone.length < rife.levels.length && alone[alone.length - 1] <= most) {
+  while (rife.levels[alone.length]?.automatic && alone[alone.length - 1] <= most) {
     alone.push(await other.time(alone.length, REST));
     await rife.prepare(alone.length - 1); // the browser still has these pipelines
     rife.choose(alone);
@@ -86,9 +86,25 @@ export class Player {
   private last = '';
   private drew = 0; // when the canvas last got what belongs there
   private helps = false; // new frames are wanted for this rate, and the video is on the page
-  private wanted = true;
+  private makes = true;
   settled = false;
-  best = Infinity; // the highest level that may be used
+  private wish: Wish = { level: Infinity, stays: false };
+  // The level for the next frames, by name (Plan.find). One that stays is used as soon as its kernels are compiled; until then the one before goes on
+  set wanted(name: string) {
+    const wish = this.rife.find(name);
+    this.compiles = undefined;
+    if (!wish.stays) {
+      this.wish = wish;
+      return;
+    }
+    const asked = (this.compiles = this.rife.prepare(wish.level).then(
+      () => {
+        if (this.compiles === asked) this.wish = wish;
+      },
+      (e) => this.fail(e),
+    ));
+  }
+  private compiles?: Promise<void>;
   private right?: RightHalf;
   // What the right half shows beside the new frames: the last frame of the video, as a player without new frames has it, or new frames by another method. `halves` says
   // what it is now: the kernels of a method take a moment the first time
@@ -139,7 +155,7 @@ export class Player {
       shown: (1000 * made.length) / SPAN,
       given: (1000 * of('given').length) / SPAN,
       late: of('late').length / Math.max(1, this.counts.length),
-      level: this.level,
+      level: this.rife.levels[this.level].name,
       ms: made.reduce((x, c) => x + c.ms, 0) / Math.max(1, made.length),
       p95: times[Math.floor(0.95 * times.length)] ?? 0,
       rate: this.helps ? this.refresh / this.step : 0,
@@ -148,13 +164,9 @@ export class Player {
       delay: this.delay.seconds,
     };
   }
-  // For what `best` counts
-  get levels(): number {
-    return this.rife.levels.length;
-  }
   // Without new frames everything stays ready
   set on(on: boolean) {
-    this.wanted = on;
+    this.makes = on;
     if (on || !this.helps) return;
     this.helps = false;
     this.interrupted();
@@ -208,7 +220,7 @@ export class Player {
     this.clock.told(mediaTime, now, this.video.playbackRate);
     this.delay.arrived(mediaTime);
     const rate = this.video.playbackRate;
-    const helps = this.wanted && worthwhile(this.gap / rate, this.pace) && !this.video.matches(':picture-in-picture');
+    const helps = this.makes && worthwhile(this.gap / rate, this.pace) && !this.video.matches(':picture-in-picture');
     if (this.helps && !helps) this.interrupted();
     this.helps = helps;
     this.hold = this.sound.follow(helps ? this.delay.seconds / rate : 0);
@@ -297,7 +309,7 @@ export class Player {
     }
     const { a, b, t } = what;
     // Within one picture of ours, also where every second one is a frame of the video: the browser's own drawing waits for the same GPU
-    this.level = this.rife.pick((1000 / this.refresh) * this.step * SHARE, this.best);
+    this.level = this.wish.stays ? this.wish.level : this.rife.pick((1000 / this.refresh) * this.step * SHARE, this.wish.level);
     this.last = '';
     ++this.busy;
     const level = this.level;

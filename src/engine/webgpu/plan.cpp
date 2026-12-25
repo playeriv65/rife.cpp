@@ -16,8 +16,8 @@
 #include "../../core/compare.h"
 #include "../../core/failure.h"
 #include "../../core/intervals.h"
+#include "../../core/levels.h"
 #include "../../core/new_rate.h"
-#include "../../core/quality.h"
 #include "../vulkan/network.h"
 #include "../vulkan/opponents.h"
 
@@ -134,8 +134,9 @@ class Player {
         realtime_(realtime),
         off_(off),
         chroma_location_(chroma_location),
-        intervals_(off, realtime, v) {
-    for (const Level& l : model.levels_for(v.width, v.height, realtime)) {
+        intervals_(off, realtime, v),
+        levels(model.levels_for(v.width, v.height)) {
+    for (const Level& l : levels.all) {
       const Size size = picture_size(v, l.lines, lines, model.padding());
       auto it = std::find_if(networks_.begin(), networks_.end(), [&](const auto& n) { return n->size == size; });
       if (it == networks_.end()) networks_.push_back(std::make_unique<Sized>(Sized{size, nullptr, {kNone, kNone, kNone}})), it = networks_.end() - 1;
@@ -234,6 +235,7 @@ class Player {
     int block;
   };
   std::vector<Speed> speeds;
+  const Levels levels;
 
  private:
   using Run = std::tuple<const Sized*, int, uint64_t, uint64_t, float>;  // as State::Run of ../vulkan/engine.cpp
@@ -402,8 +404,56 @@ EXPORT(rife_web_change) int rife_web_change(uint32_t a, uint32_t b) {
   return kind;
 }
 
-// The choice of the level while a video plays, ../../core/choice.h. ms: of one new frame per level when nothing else runs; now: ms of any clock
-EXPORT(rife_web_choose) void rife_web_choose(const double* ms, int levels) { choice = std::make_unique<LevelChoice>(std::vector<double>(ms, ms + levels)); }
+// Levels by name, ../../core/levels.h
+EXPORT(rife_web_level_name) const char* rife_web_level_name(int level) {
+  static std::string name;
+  return (name = name_of(player->levels.all[level])).c_str();
+}
+EXPORT(rife_web_find_level) int rife_web_find_level(const char* name, int* stays) {  // -1 and `failure`: there is none
+  const Levels::Wish wish = player->levels.find(name);
+  *stays = wish.stays;
+  if (wish.level < 0) failure = std::string("\"") + name + "\" is no level: " + kLevelHelp;
+  return wish.level;
+}
+EXPORT(rife_web_automatic) int rife_web_automatic(int level) {
+  const std::vector<int>& some = player->levels.automatic;
+  return std::find(some.begin(), some.end(), level) != some.end();
+}
+// `levels` of `model.list` (docs/cli.md) as JSON; no other network needs to be open for it. NULL and `failure`: it is no model
+EXPORT(rife_web_levels) const char* rife_web_levels(const char* model, uint32_t bytes) {
+  static std::string text;
+  const auto quoted = [](const std::string& s) { return '"' + s + '"'; };
+  const int bad = failed([&] {
+    const Model m(std::vector<char>(model, model + bytes), "given");
+    text = "[";
+    for (const int lines : {1080, 1440, 2160}) {
+      const Levels levels(m.levels_for(lines, lines));
+      std::string all, automatic;
+      for (const Level& l : levels.all) all += (all.empty() ? "" : ",") + quoted(name_of(l));
+      for (const int l : levels.automatic) automatic += (automatic.empty() ? "" : ",") + quoted(name_of(levels.all[l]));
+      text += (text.size() > 1 ? ",{" : "{") + quoted("lines") + ":" + std::to_string(lines) + ",\"all\":[" + all + "],\"automatic\":[" + automatic + "]";
+      for (const Preset p : {SMOOTH, BALANCED, QUALITY}) text += "," + quoted(kPresets[p]) + ":" + quoted(name_of(levels.all[levels.of(p)]));
+      text += "}";
+    }
+    text += "]";
+  });
+  return bad ? nullptr : text.c_str();
+}
+// What the presets are on this GPU: while `next` names a level, somebody times it and says so. hint: `place` of the search for another size, -1: none
+std::unique_ptr<PresetSearch> search;
+EXPORT(rife_web_search) void rife_web_search(int hint) { search = std::make_unique<PresetSearch>(player->levels, hint); }
+EXPORT(rife_web_search_next) int rife_web_search_next() { return search->next(); }
+EXPORT(rife_web_search_took) void rife_web_search_took(int level, double ms) { search->took(level, ms); }
+EXPORT(rife_web_search_close) int rife_web_search_close(double ms) { return PresetSearch::is_close(ms); }
+EXPORT(rife_web_search_found) int rife_web_search_found(int preset, int fps) { return search->of(static_cast<Preset>(preset), fps); }
+EXPORT(rife_web_search_keeps_up) int rife_web_search_keeps_up(int fps) { return search->keeps_up(fps); }
+EXPORT(rife_web_search_place) int rife_web_search_place() { return search->place(); }
+
+// The choice of the level while a video plays, ../../core/choice.h. ms: of one new frame per level when nothing else runs, 0 where it is not known; now: ms of
+// any clock
+EXPORT(rife_web_choose) void rife_web_choose(const double* ms) {
+  choice = std::make_unique<LevelChoice>(std::vector<double>(ms, ms + player->levels.size()), player->levels.automatic);
+}
 LevelChoice::Time at(double now) {
   return LevelChoice::Time(std::chrono::duration_cast<LevelChoice::Time::duration>(std::chrono::duration<double, std::milli>(now)));
 }
@@ -411,7 +461,6 @@ EXPORT(rife_web_took) void rife_web_took(int level, uint32_t a, uint32_t b, doub
 EXPORT(rife_web_pick) int rife_web_pick(double most, int best, double now) { return choice->pick(most, best, at(now)); }
 
 // Files with a new frame rate, ../../core/new_rate.h; these need no network
-EXPORT(rife_web_level) int rife_web_level(const char* quality, int levels) { return level_of(quality, levels); }
 // `text` is a rate or a multiple of `own`. Returns 1 and `failure` if it is none, 2 if it changes nothing
 EXPORT(rife_web_rate) int rife_web_rate(const char* text, const Fraction* own, const Fraction* grid, Fraction* rate) {
   if (failed([&] { *rate = rate_of(text, *own); })) return 1;

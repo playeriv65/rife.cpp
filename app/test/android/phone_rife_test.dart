@@ -101,8 +101,8 @@ void main() {
 
   test('the speed test runs at the clock of the player', () async {
     inner.answer.complete({});
-    await rife.run('device.benchmark', {'height': 1080});
-    expect(inner.asked.single.$2, {'height': 1080, 'gpu_mhz': 700});
+    await rife.run('device.presets', {'device': '0'});
+    expect(inner.asked.single.$2, {'device': '0', 'gpu_mhz': 700});
     expect(called(), isEmpty);
   });
 }

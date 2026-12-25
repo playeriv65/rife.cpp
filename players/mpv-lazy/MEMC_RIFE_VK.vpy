@@ -18,7 +18,7 @@ H_Pre = 0
 Screen_W = 0
 Screen_H = 0
 Model = "4.25.lite-exits"
-Quality = "best"
+Level = "quality"
 Sc_Mode = 1
 Load = 0.7
 Gpu = 0
@@ -32,15 +32,15 @@ Limit = ""
 ## 整数，网络分析运动时画面的最大高度，越小越快，0 为按模型自带的速度档。不影响输出的分辨率
 ## 整数，屏幕的宽和高（像素）。片源更大时输出直接缩到放得进屏幕的大小，4K 片源省很多；0 为不限
 ## <"4.25.lite-exits"|"nightly"> 使用的模型。前者由官方 4.25.lite 微调而来；nightly 是本项目还在训练的网络，随时会变
-## <"fastest"|"fast"|"balanced"|"high"|"best"> 允许用的最高画质，跟不上时仍会自动降档
+## <"smooth"|"balanced"|"quality"|"720/4" 这样的一档> 流畅、平衡、画质三个预设，跟不上时会自动降档。也可以自己指定：网络看到的画面最多几行，算到第几级为止，如 "720/4"、"1080/3"、"all/4"（全部行），指定后不会自动换档，跟不上就少补几帧
 ## <0|1> 场景切换检测，0 为禁用
-## 浮点，补帧最多占用显卡的时间比例。模型有多个速度档，据此逐帧选档，跟不上时降档而不丢帧
+## 浮点，补帧最多占用显卡的时间比例。模型有多个速度档，据此逐帧选档
 ## 使用的显卡序号，0 为排序一号，名称列表见 core.rifecpp.Devices()
 ## 文件路径，每段播放结束时写一行：每个新画面耗时的平均值、P90、P95、P99、最大值和超时比例。"" 为不写
 ## 文件路径，播放时每秒重写一次最近两秒的状态（JSON），结束时删除；不需要补帧时内容是 {"new_frames": false}。"" 为不写
-## 文件路径，给播放器等程序随时调整用，每 0.1 秒看一次。里面写一个画质名，作为当时允许的最高画质；"none" 为暂停做新画面；后面可以再写一个数，如 "high 0.4"，让显卡在每段计算之后空出 0.4 倍的时间给别的程序画图。没有文件则不限。"" 为不看
+## 文件路径，给播放器等程序随时调整用，每 0.1 秒看一次。里面写当时要用的档位，写法同 Level；"max-720/4" 为从这一档往下自动选；"none" 为暂停做新画面；后面可以再写一个数，如 "balanced 0.4"，让显卡在每段计算之后空出 0.4 倍的时间给别的程序画图。没有文件则按 Level。"" 为不看
 
-# A program that starts mpv may give options as JSON, and mpv hands them on: vf=vapoursynth=file=...:user-data={"Quality": "fast"}
+# A program that starts mpv may give options as JSON, and mpv hands them on: vf=vapoursynth=file=...:user-data={"Level": "smooth"}
 for name, value in json.loads(globals().get("user_data") or "{}").items():
     if name not in globals():
         raise ValueError(f"MEMC_RIFE_VK.vpy has no option {name}")
@@ -89,7 +89,7 @@ if makes_frames:
         max_width=Screen_W,
         max_height=Screen_H,
         realtime=Load,
-        quality=Quality,
+        level=Level,
         gpu_id=Gpu,
         **options,
     )

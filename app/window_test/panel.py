@@ -80,7 +80,7 @@ class Panel:
         """What the filter says about itself: that of our mpv as metadata, the one with VapourSynth in a file"""
         said = self['vf-metadata/rife']
         if said:
-            return {**said, 'quality': said['quality'] if said['state'] == 'working' else None}
+            return {**said, 'level': said['level'] if said['state'] == 'working' else None}
         try:
             with open(json.loads(self['vf'][0]['params']['user-data'])['Status']) as f:
                 said = json.load(f)

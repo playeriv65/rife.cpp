@@ -44,11 +44,7 @@ void main() {
   Future<void> openMeasured(WidgetTester tester) async {
     await open(tester);
     await tester.pump(const Duration(seconds: 3));
-    for (var i = 0; i < 2; i++) {
-      rife.speedTests.last.finishTest();
-      await tester.pump();
-      await tester.pump();
-    }
+    rife.speedTests.last.finishTest();
     await tester.pumpAndSettle();
   }
 
@@ -63,7 +59,7 @@ void main() {
     'items': [
       if (current)
         for (final (lines, before) in [(1080, 2.0), (2160, 8.0)])
-          {'width': 1920, 'height': lines, 'quality': 'best', 'before_ms': before, 'after_ms': before * after / 2},
+          {'width': 1920, 'height': lines, 'level': 'all/4', 'before_ms': before, 'after_ms': before * after / 2},
     ],
   };
 
@@ -99,7 +95,9 @@ void main() {
     run.done();
     await tester.pumpAndSettle();
     expect(
-      find.text('1080p Best quality: 2.00 → 1.90 ms per frame  ·  4K Best quality: 8.00 → 7.60 ms per frame'),
+      find.text(
+        '1080p All lines, block 4: 2.00 → 1.90 ms per frame  ·  4K All lines, block 4: 8.00 → 7.60 ms per frame',
+      ),
       findsOneWidget,
     );
     await tap(tester, 'Back to default');

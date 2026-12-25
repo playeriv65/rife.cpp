@@ -6,8 +6,8 @@
 #include <regex>
 #include <thread>
 
+#include "../src/core/levels.h"
 #include "../src/core/parts.h"
-#include "../src/core/quality.h"
 #include "action.h"
 #include "benchmark.h"
 #include "interpolate.h"
@@ -56,12 +56,10 @@ Json::Array gain_items(const rife_gain* gains, int count) {
   Json::Array items;
   for (int i = 0; i < count; ++i) {
     const rife_gain& g = gains[i];
-    int levels = 0;
-    for (int k = 0; k < count; ++k) levels += gains[k].width == g.width && gains[k].height == g.height;
     items.push_back(Json()
                         .add("width", g.width)
                         .add("height", g.height)
-                        .add("quality", quality_of(g.level, levels))
+                        .add("level", name_of({0, g.lines, g.block}))
                         .add("before_ms", g.before_ms)
                         .add("after_ms", g.after_ms));
   }
@@ -198,14 +196,16 @@ void make_folder(const std::string& path, const Run& run) {
 Computing computing_of(const Arguments& a) {
   int off = 0;
   try {
-    off = parts_of(a.text("off"));
+    if (a.has("off")) off = parts_of(a.text("off"));
   } catch (const Failure& e) {
     throw Error("bad_argument", e.what(), kNotRun);
   }
   const auto given = [&](const char* name) { return a.has(name) ? a.text(name) : std::string(); };
+  const std::string level = a.has("level") ? a.text("level") : kPresets[QUALITY];
+  if (Levels({{}}).find(level).level < 0) throw Error("bad_argument", "level=" + level + " is not " + kLevelHelp, kNotRun);
   return {file_of_model(a.text("model")),
           gpu_of(a),
-          a.has("quality") ? a.text("quality") : kQualities[kBest],
+          level,
           off,
           given("output_filter"),
           given("arithmetic"),
@@ -217,6 +217,8 @@ Json benchmark_device(const Arguments& a, const Run& run) {
   const Benchmark b{computing_of(a), a.integer("width"), a.integer("height"), a.number("fps"), a.number("seconds")};
   return run.dry_run ? Json().add("items", Json::Array()) : benchmark(b, run);
 }
+
+Json device_presets(const Arguments& a, const Run& run) { return run.dry_run ? Json().add("sizes", Json::Array()) : find_presets(computing_of(a), run); }
 
 Json probe_video(const Arguments& a, const Run&) {
   const Video v = probe(a.text("input"));
@@ -385,15 +387,19 @@ Json video_frames(const Arguments& a, const Run& run) {
 const Parameter kInput{"input", Parameter::kString, "video file", {}, true, {}, {}, ""};
 const Parameter kOutput{"output", Parameter::kString, "file to write; default: beside the input, with an addition to its name", {}, false, {}, {}, ""};
 const Parameter kModel{"model", Parameter::kString, "network that makes the frames", "4.25.lite-exits", false, {}, {}, "model.list"};
-const Parameter kQuality{"quality",
-                         Parameter::kString,
-                         "speed or quality; where a model has fewer speeds, the names below them mean its fastest",
-                         "best",
-                         false,
-                         {std::begin(kQualities), std::end(kQualities)},
-                         {},
-                         ""};
+const Parameter kLevel{
+    "level",
+    Parameter::kString,
+    "speed or quality: a preset, or the most lines that the network sees and the block after which it stops, such as 720/4 or all/4; a size of "
+    "video without that one takes the best one that is no larger",
+    kPresets[QUALITY],
+    false,
+    {},
+    {"smooth", "balanced", "quality", "720/4", "all/4"},
+    ""};
 const Parameter kDevice{"device", Parameter::kString, "GPU", "0", false, {}, {}, "device.list"};
+const Parameter kClock{
+    "gpu_mhz", Parameter::kInteger, "an Adreno GPU stays at or below this clock, which saves power; 0: as its driver wants", 0, false, {}, {}, "", 0, 10000};
 const Parameter kBackend{"backend",
                          Parameter::kString,
                          "what computes: cuda is for NVIDIA GPUs only, has its own file beside this program, and counts the devices itself (docs/cuda.md)",
@@ -462,7 +468,7 @@ const Parameter kWebp{"webp_quality", Parameter::kNumber, "of WebP files; 100: w
 
 // These and those of computing_of
 std::vector<Parameter> and_computing(std::vector<Parameter> own) {
-  own.insert(own.end(), {kModel, kQuality, kDevice, kOff, kFilter, kArithmetic, kBackend});
+  own.insert(own.end(), {kModel, kLevel, kDevice, kOff, kFilter, kArithmetic, kBackend});
   return own;
 }
 
@@ -530,29 +536,25 @@ const std::vector<Action>& actions() {
       {"device.untune", "Forgets what device.tune has found: the GPU computes in the usual way again.", false, {kDevice}, untune_device},
       {"device.rates", "Measures memory, arithmetic and sampler of a GPU, a few seconds.", false, {kDevice}, measure_device},
       {"device.benchmark",
-       "How long a new frame takes at every speed of the model, in playback of film.",
+       "How long a new frame takes at every level of the model, in playback of film.",
        false,
        {kModel,
         kDevice,
         {"width", Parameter::kInteger, "of the picture", 1920, false, {}, {"1920", "3840"}, "", 16, 16384},
         {"height", Parameter::kInteger, "of the picture", 1080, false, {}, {"1080", "2160"}, "", 16, 16384},
         {"fps", Parameter::kNumber, "frames per second on the screen; the film has 24", 60, false, {}, {}, "", 24.5, 1000},
-        {"seconds", Parameter::kNumber, "of playback per speed", 5, false, {}, {}, "", 0.1, 600},
-        {"gpu_mhz",
-         Parameter::kInteger,
-         "an Adreno GPU stays at or below this clock, which saves power; 0: as its driver wants",
-         0,
-         false,
-         {},
-         {},
-         "",
-         0,
-         10000},
+        {"seconds", Parameter::kNumber, "of playback per level", 5, false, {}, {}, "", 0.1, 600},
+        kClock,
         kOff,
         kFilter,
         kArithmetic,
         kBackend},
        benchmark_device},
+      {"device.presets",
+       "Times the levels of the model for 1080p, 1440p and 4K, and says which ones smooth, balanced and quality are here. About ten seconds.",
+       false,
+       {kModel, kDevice, kClock, kBackend},
+       device_presets},
       {"model.list",
        "Networks on this computer, and if asked for those that can be downloaded.",
        false,

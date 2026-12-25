@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../ports/rife.dart';
+import '../../model/smoothing.dart';
 import '../../state/devices.dart';
 import '../../state/playback.dart';
 import '../../state/recent.dart';
@@ -155,9 +156,12 @@ class _WelcomeState extends State<Welcome> {
         ],
       );
     }
-    final [hd, uhd] = [test.recommended(1920 * 1080), test.recommended(3840 * 2160)];
-    if (hd == null || uhd == null) return const SizedBox.shrink();
-    return Text(l10n.suits(qualityLabel(l10n, hd), qualityLabel(l10n, uhd)), textAlign: TextAlign.center);
+    final sizes = test.sizes;
+    if (sizes.isEmpty) return const SizedBox.shrink();
+    final [hd, uhd] = [
+      for (final size in [sizes.first, sizes.last]) levelLabel(l10n, size.of(Preset.quality)),
+    ];
+    return Text(l10n.suits(hd, uhd), textAlign: TextAlign.center);
   }
 }
 

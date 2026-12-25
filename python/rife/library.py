@@ -101,6 +101,10 @@ class Check(c.Structure):
     ]
 
 
+class Wish(c.Structure):
+    _fields_ = [('level', c.c_int), ('stays', c.c_int)]
+
+
 class Error(RuntimeError):
     code = 0  # rife_status
 
@@ -127,8 +131,10 @@ class Library:
         lib.rife_pass.argtypes = [c.c_void_p, c.POINTER(Frame), c.POINTER(Output)]
         lib.rife_level_milliseconds.restype = c.c_double
         lib.rife_levels.argtypes = lib.rife_close.argtypes = [c.c_void_p]
+        lib.rife_find_level.restype, lib.rife_find_level.argtypes = Wish, [c.c_void_p, c.c_char_p]
+        lib.rife_level_name.restype, lib.rife_level_name.argtypes = c.c_char_p, [c.c_void_p, c.c_int]
         lib.rife_level_ready.argtypes = [c.c_void_p, c.c_int]
-        lib.rife_pick_level.argtypes = [c.c_void_p, c.c_double, c.c_int]
+        lib.rife_pick_level.argtypes = [c.c_void_p, c.c_double, Wish]
         lib.rife_level_milliseconds.argtypes = [c.c_void_p, c.c_int]
         lib.rife_set_gap.argtypes = [c.c_void_p, c.c_float]
         pictures = [c.POINTER(Frame), c.POINTER(Frame)]
@@ -227,8 +233,18 @@ class Network:
             raise self.library.error()
         return bool(ready)
 
-    def pick_level(self, milliseconds, best):
-        return self.lib.rife_pick_level(self.handle, milliseconds, best)
+    def level_name(self, level):
+        return self.lib.rife_level_name(self.handle, level).decode()
+
+    def find_level(self, name):
+        """The level that a name means here, and whether it stays when the GPU is too slow for it"""
+        wish = self.lib.rife_find_level(self.handle, name.encode())
+        if wish.level < 0:
+            raise self.library.error()
+        return wish
+
+    def pick_level(self, milliseconds, level, stays=False):
+        return self.lib.rife_pick_level(self.handle, milliseconds, Wish(level, stays))
 
     def level_milliseconds(self, level):
         """What a new frame of the level takes; 0 before it is ready"""

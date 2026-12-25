@@ -15,14 +15,14 @@ const en = {
   },
   features: 'Tools',
   shown: [
-    ['player', 'Player', 'Plays a film with new frames, at the quality that your graphics card can do. The key C puts the original beside them.'],
+    ['player', 'Player', 'Plays a film with new frames, as good as your graphics card can make them in time. The key C puts the original beside them.'],
     ['files', 'New frames for files', 'Writes a video with 60, 120 or any other frame rate, or in slow motion, with its sound. Several files wait in a queue.'],
     ['compare', 'Comparison', 'Two videos in one picture with a divider, or side by side, in step.'],
-    ['device', 'This device', 'Measures every quality at 1080p and 4K and picks the one that suits the graphics card.'],
+    ['device', 'This device', 'Finds out in some ten seconds what the graphics card can do at 1080p, 1440p and 4K, and sets the three presets by it.'],
   ] as [string, string, string][],
   speed: 'Speed',
   speedAbout: (ms: string) =>
-    `A film with 24 frames per second leaves ${ms} ms between two frames. The bars show how much of it the new frames take: 1080p to 60 fps, best quality in playback, measured.`,
+    `A film with 24 frames per second leaves ${ms} ms between two frames. The bars show how much of it the new frames take: 1080p to 60 fps at 720 lines, block 4, measured.`,
   mean: 'mean',
   p99: '99 of 100 below',
   runs: 'Runs on graphics chips with Vulkan 1.3 and 16-bit arithmetic. NVIDIA from RTX 20 and AMD from Radeon RX 7000 and 780M on are the fastest; others take up to 1.3 times as long. Not tried yet: Intel, and NVIDIA under Windows.',
@@ -34,7 +34,7 @@ const en = {
   ] as [string, string][],
   frames: ['Frame of the film', 'New frame', 'Next frame of the film'],
   levels:
-    'One model has five qualities: the lower ones look at a smaller picture and stop earlier. In playback the program changes between them by the time that the frames really take.',
+    'One model has several levels: the faster ones look at a smaller picture and stop earlier. Smooth, Balanced and Quality choose among them by the speed of the graphics card, and in playback by the time that the frames really take.',
   setup: 'Windows, installer',
   portable: 'Windows, without installation',
   android: 'Android 12 or later',

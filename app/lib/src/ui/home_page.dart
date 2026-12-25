@@ -151,6 +151,7 @@ class _HomePageState extends State<HomePage> {
     } else {
       widget.playback.pause();
     }
+    if (section == Section.device && !widget.browser) widget.devices.measureRates();
     widget.playback.window.setDark(section == Section.player);
     setState(() {
       _section = section;

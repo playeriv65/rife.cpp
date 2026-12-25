@@ -237,7 +237,7 @@ void compute(const Model& model, const rife_options& given, CheckNote& note) {
   options.gpu = given.gpu, options.cache = given.cache, options.gpu_megahertz = given.gpu_megahertz;
   options.off = RIFE_ALL_PARTS & ~model.check_parts;
   const rife_video video = {Check::kWidth, Check::kHeight, 8, 1, 1, 0, 0, 0, 0};
-  const std::vector<Level> levels = model.levels_for(video.width, video.height, false);
+  const std::vector<Level> levels = model.levels_for(video.width, video.height);
   const int best = static_cast<int>(levels.size()) - 1;
   const std::unique_ptr<Engine> engine = Engine::open(model, options, video, note.kernels == kPlain);
   std::vector<uint8_t> pictures[3] = {Check::frame(0), Check::frame(1)};

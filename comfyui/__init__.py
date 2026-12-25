@@ -13,6 +13,10 @@ def device(backend):
     return next((i for i, d in enumerate(rife.devices(backend)) if d.uuid == uuid), 0)
 
 
+# The presets and every level of docs/levels.md
+LEVELS = ['smooth', 'balanced', 'quality', '360/3', '480/3', '720/3', '720/4', '1080/3', '1080/4', 'all/4']
+
+
 class RifeCpp:
     DESCRIPTION = 'More frames for a video, computed by the network RIFE.'
     CATEGORY = 'video'
@@ -34,7 +38,13 @@ class RifeCpp:
                         'tooltip': 'Times as many frames: 3.75 makes 60 frames per second of 16. Multiply the frame rate of the video by it.',
                     },
                 ),
-                'quality': (list(rife.QUALITIES), {'default': 'best', 'tooltip': 'The lower ones are faster.'}),
+                'level': (
+                    LEVELS,
+                    {
+                        'default': 'quality',
+                        'tooltip': 'smooth and balanced are faster. 720/4: the network sees at most 720 lines and stops after block 4.',
+                    },
+                ),
                 'keep_cuts': (
                     'BOOLEAN',
                     {'default': True, 'tooltip': 'No frames that mix two scenes: the one before a cut is repeated.'},
@@ -46,14 +56,14 @@ class RifeCpp:
             }
         }
 
-    def run(self, images, factor, quality, keep_cuts, backend='vulkan'):
+    def run(self, images, factor, level, keep_cuts, backend='vulkan'):
         images = images[..., :3]
         count = rife.count(len(images), factor)
         management.free_memory(2 * 1024**3, management.get_torch_device())
         management.soft_empty_cache()  # nobody else can use what PyTorch keeps for later
         out = torch.empty((count, *images.shape[1:]), device=images.device)
         bar = comfy.utils.ProgressBar(count)
-        between = rife.Interpolator(quality=quality, device=device(backend), backend=backend)
+        between = rife.Interpolator(level=level, device=device(backend), backend=backend)
         for n, picture in enumerate(between.frames(images, factor, keep_cuts)):
             out[n] = picture
             bar.update(1)

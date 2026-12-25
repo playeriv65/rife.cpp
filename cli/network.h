@@ -23,7 +23,7 @@ std::vector<rife_check> checks_of(const rife_gpu& gpu);
 struct Computing {
   std::string model;  // file
   int gpu = 0;
-  std::string quality;
+  std::string level;          // for rife_find_level
   int off = 0;                // rife_options
   std::string output_filter;  // empty: that of the model file
   std::string arithmetic;     // empty: fp16
@@ -40,6 +40,8 @@ class Network {
 
   void prepare(const std::vector<int>& levels) const;  // returns when they are ready; stops when the action is cancelled
   int levels() const { return rife_levels(r_); }
+  std::string name(int level) const { return rife_level_name(r_, level); }
+  int level(const std::string& name) const { return rife_find_level(r_, name.c_str()).level; }
   std::string kernels() const { return rife_kernels(r_); }
   void interpolate(const rife_frame& a, const rife_frame& b, double t, int level, rife_output& out) const;
 

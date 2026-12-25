@@ -349,7 +349,8 @@ class Bench {
     net->cut_again();
     for (const auto& [layer, cuts] : found.cuts.layers)
       for (const auto& [places, c] : cuts) std::printf("{\"layer\": \"%s\", \"places\": %d, \"cut\": [%d, %d, %d]}\n", layer.c_str(), places, c[0], c[1], c[2]);
-    for (const rife_gain& g : found.gains) std::printf("{\"level\": %d, \"before_ms\": %.4f, \"after_ms\": %.4f}\n", g.level, g.before_ms, g.after_ms);
+    for (const rife_gain& g : found.gains)
+      std::printf("{\"lines\": %d, \"block\": %d, \"before_ms\": %.4f, \"after_ms\": %.4f}\n", g.lines, g.block, g.before_ms, g.after_ms);
     std::printf("{\"tune_s\": %.1f}\n", (now_ms() - start) / 1e3);
     std::fflush(stdout);
   }

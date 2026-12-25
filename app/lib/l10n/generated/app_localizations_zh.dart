@@ -84,19 +84,23 @@ class L10nZh extends L10n {
   String get quality => '画质';
 
   @override
-  String get fastest => '最快';
+  String get smoothPreset => '流畅';
 
   @override
-  String get fast => '较快';
+  String get balanced => '平衡';
 
   @override
-  String get balanced => '均衡';
+  String get level => '级别';
 
   @override
-  String get high => '高画质';
+  String levelLines(String lines, String block) {
+    return '$lines 行 $block 级';
+  }
 
   @override
-  String get best => '最高画质';
+  String levelAll(String block) {
+    return '全部行 $block 级';
+  }
 
   @override
   String get gpu => '显卡';
@@ -289,15 +293,29 @@ class L10nZh extends L10n {
   String get preparing => '补帧准备中';
 
   @override
-  String get automatic => '自动';
+  String get byHand => '手动';
+
+  @override
+  String get allLevels => '所有级别';
 
   @override
   String get recommended => '推荐';
 
   @override
-  String loweredTo(String quality) {
-    return '为了跟上，现在用$quality';
+  String loweredTo(String level) {
+    return '为了跟上，现在用 $level';
   }
+
+  @override
+  String sameLevel(String presets) {
+    return '与$presets相同';
+  }
+
+  @override
+  String get handTooSlow => '这一级在这台电脑上来不及做完，会漏掉一些新画面。选预设就能跟上。';
+
+  @override
+  String get allTooSlow => '这台电脑连最快的一级也来不及做完，会漏掉一些新画面。';
 
   @override
   String measuredOn(String gpu) {
@@ -306,7 +324,7 @@ class L10nZh extends L10n {
 
   @override
   String heavy(int percent) {
-    return '补帧占了显卡 $percent% 的时间。换低一档更省电。';
+    return '补帧占了显卡 $percent% 的时间。换快一级更省电。';
   }
 
   @override
@@ -326,7 +344,7 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get speedTest => '正在为这台电脑选画质，约 20 秒，风扇可能会响';
+  String get speedTest => '正在为这台电脑选画质，约 10 秒，风扇可能会响';
 
   @override
   String get skip => '跳过';
@@ -466,11 +484,11 @@ class L10nZh extends L10n {
 
   @override
   String recommendedLevels(String hd, String uhd) {
-    return '推荐：1080p 用$hd，4K 用$uhd';
+    return '推荐：1080p 用 $hd，4K 用 $uhd';
   }
 
   @override
-  String get measuring => '正在测速，约 20 秒';
+  String get measuring => '正在测速，约 15 秒';
 
   @override
   String get measure => '测速';
@@ -948,8 +966,8 @@ class L10nZh extends L10n {
   String get tuneReset => '恢复默认';
 
   @override
-  String tuningGain(String size, String quality, String before, String after) {
-    return '$size $quality：每帧 $before → $after ms';
+  String tuningGain(String size, String level, String before, String after) {
+    return '$size $level：每帧 $before → $after ms';
   }
 
   @override

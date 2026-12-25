@@ -25,7 +25,7 @@ void main() {
   const working = {
     'state': 'working',
     'fps': '59.940',
-    'quality': 'high',
+    'level': '720/3',
     'frame-mean-ms': '5.10',
     'frame-p95-ms': '6.25',
   };
@@ -39,7 +39,7 @@ void main() {
     });
 
     test('gets what it needs when it starts, and nothing twice', () async {
-      await filter.limit(mpv, Quality.high);
+      await filter.limit(mpv, 'max-720/3');
       expect(mpv.commands, isEmpty); // there is no filter yet
       expect(await filter.start(mpv, screen, model: '/m/a.gguf'), isTrue);
       expect(mpv.commands.single, [
@@ -53,7 +53,7 @@ void main() {
               'library': '/p/rife.dll',
               'model': '/m/a.gguf',
               'cache': '/c',
-              'quality': 'high',
+              'level': 'max-720/3',
               'display': '100.0',
               'max-width': '2560',
               'max-height': '1440',
@@ -72,19 +72,19 @@ void main() {
         return [for (final command in mpv.commands) command.sublist(2)];
       }
 
-      expect(await told(() => filter.limit(mpv, Quality.fast)), [
-        ['quality', 'fast'],
+      expect(await told(() => filter.limit(mpv, '480/3')), [
+        ['level', '480/3'],
       ]);
-      expect(await told(() => filter.limit(mpv, Quality.fast, gap: 0.4)), [
+      expect(await told(() => filter.limit(mpv, '480/3', gap: 0.4)), [
         ['gap', '0.4'],
       ]);
       expect(await told(() => filter.limit(mpv, null)), [
         ['enabled', 'no'],
         ['gap', '0.0'],
       ]);
-      expect(await told(() => filter.limit(mpv, Quality.best)), [
+      expect(await told(() => filter.limit(mpv, 'quality')), [
         ['enabled', 'yes'],
-        ['quality', 'best'],
+        ['level', 'quality'],
       ]);
       expect(await told(() => filter.compare(mpv, RightHalf.film)), [
         ['compare', 'film'],
@@ -118,24 +118,21 @@ void main() {
 
     test('says how it does', () async {
       for (final (metadata, expected) in [
-        (null, (enough: false, error: null, quality: null)),
-        ({'state': 'waiting'}, (enough: false, error: null, quality: null)),
-        ({'state': 'opening'}, (enough: false, error: null, quality: null)),
-        (working, (enough: false, error: null, quality: Quality.high)),
-        ({...working, 'state': 'enough'}, (enough: true, error: null, quality: null)),
-        ({...working, 'state': 'off'}, (enough: false, error: null, quality: null)),
+        (null, (enough: false, error: null, level: null)),
+        ({'state': 'waiting'}, (enough: false, error: null, level: null)),
+        ({'state': 'opening'}, (enough: false, error: null, level: null)),
+        (working, (enough: false, error: null, level: '720/3')),
+        ({...working, 'level': ''}, (enough: false, error: null, level: null)), // the first one is still to come
+        ({...working, 'state': 'enough'}, (enough: true, error: null, level: null)),
+        ({...working, 'state': 'off'}, (enough: false, error: null, level: null)),
         (
           {...working, 'state': 'failed', 'error': 'the "GPU" is gone'},
-          (enough: false, error: 'the "GPU" is gone', quality: null),
+          (enough: false, error: 'the "GPU" is gone', level: null),
         ),
       ]) {
         mpv.metadata = metadata;
         final said = await filter.read(mpv);
-        expect(
-          (enough: said.enough, error: said.error, quality: said.smoothing?.quality),
-          expected,
-          reason: '$metadata',
-        );
+        expect((enough: said.enough, error: said.error, level: said.smoothing?.level), expected, reason: '$metadata');
       }
       mpv.metadata = working;
       final smoothing = (await filter.read(mpv)).smoothing!;
@@ -174,10 +171,10 @@ void main() {
     }
     final limit = File('${folder.path}/x.limit');
     await filter.compare(_Mpv(), RightHalf.film);
-    expect(limit.readAsStringSync(), 'best 0.0 film');
-    await filter.limit(_Mpv(), Quality.high, gap: 0.4);
-    expect(limit.readAsStringSync(), 'high 0.4 film');
+    expect(limit.readAsStringSync(), 'quality 0.0 film');
+    await filter.limit(_Mpv(), 'max-720/3', gap: 0.4);
+    expect(limit.readAsStringSync(), 'max-720/3 0.4 film');
     await filter.compare(_Mpv(), null);
-    expect(limit.readAsStringSync(), 'high 0.4');
+    expect(limit.readAsStringSync(), 'max-720/3 0.4');
   });
 }

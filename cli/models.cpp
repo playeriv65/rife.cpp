@@ -10,8 +10,8 @@
 #include <map>
 #include <thread>
 
+#include "../src/core/levels.h"
 #include "../src/core/model.h"
-#include "../src/core/quality.h"
 #include "../src/core/sha256.h"
 #include "download.h"
 #include "media.h"
@@ -156,12 +156,19 @@ Json item(const std::string& id, const std::string& name, const std::string& des
 }
 
 Json item(const std::string& id, const std::string& name, const Installed& m, const Offered* later) {
-  const auto levels = static_cast<int>(m.model.levels_for(1920, 1080, false).size());
-  Json::Array qualities;
-  for (int l = std::max(0, levels - 1 - kBest); levels > 1 && l < levels; ++l) qualities.emplace_back(quality_of(l, levels));
+  Json::Array sizes;
+  for (const int lines : {1080, 1440, 2160}) {
+    const Levels levels(m.model.levels_for(lines, lines));
+    Json::Array all, automatic;
+    for (const Level& l : levels.all) all.emplace_back(name_of(l));
+    for (const int l : levels.automatic) automatic.emplace_back(name_of(levels.all[l]));
+    Json size = Json().add("lines", lines).add("all", all).add("automatic", automatic);
+    for (const Preset p : {SMOOTH, BALANCED, QUALITY}) size.add(kPresets[p], name_of(levels.all[levels.of(p)]));
+    sizes.push_back(size);
+  }
   Json j = item(id, name, m.model.description, m.model.license, m.model.date, m.model.unfinished);
   std::error_code none;
-  j.add("quality", qualities)
+  j.add("levels", sizes)
       .add("state", later && later->runs ? "update"
                     : m.of_user          ? "installed"
                                          : "built_in")

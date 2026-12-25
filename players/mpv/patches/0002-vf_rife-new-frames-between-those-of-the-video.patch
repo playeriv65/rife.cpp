@@ -14,10 +14,10 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  filters/user_filters.h            |    1 +
  meson.build                       |    9 +
  meson.options                     |    1 +
- video/filter/rife_frames.h        |   90 ++
+ video/filter/rife_frames.h        |   91 ++
  video/filter/rife_frames_memory.c |  148 +++
- video/filter/vf_rife.c            | 1488 +++++++++++++++++++++++++++++
- 7 files changed, 1740 insertions(+)
+ video/filter/vf_rife.c            | 1486 +++++++++++++++++++++++++++++
+ 7 files changed, 1739 insertions(+)
  create mode 100644 video/filter/rife_frames.h
  create mode 100644 video/filter/rife_frames_memory.c
  create mode 100644 video/filter/vf_rife.c
@@ -82,10 +82,10 @@ index 3211082..5ea868a 100644
  option('win32-threads', type: 'feature', value: 'auto', description: 'win32 native threading')
 diff --git a/video/filter/rife_frames.h b/video/filter/rife_frames.h
 new file mode 100644
-index 0000000..8342858
+index 0000000..e293924
 --- /dev/null
 +++ b/video/filter/rife_frames.h
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,91 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -129,8 +129,9 @@ index 0000000..8342858
 +    rife_change (*compare)(const rife_video *, const rife_frame *, const rife_frame *);
 +    rife_status (*compare_on_gpu)(rife *, const rife_frame *, const rife_frame *,
 +                                  rife_change *);
-+    int (*levels)(const rife *);
-+    int (*pick_level)(rife *, double, int);
++    rife_wish (*find_level)(const rife *, const char *);
++    const char *(*level_name)(const rife *, int);
++    int (*pick_level)(rife *, double, rife_wish);
 +    double (*level_milliseconds)(const rife *, int);
 +    rife_status (*set_gap)(rife *, float);
 +    const char *(*error)(void);
@@ -332,10 +333,10 @@ index 0000000..b179ba6
 +};
 diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
 new file mode 100644
-index 0000000..4b23a16
+index 0000000..53ae2b8
 --- /dev/null
 +++ b/video/filter/vf_rife.c
-@@ -0,0 +1,1488 @@
+@@ -0,0 +1,1486 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -409,7 +410,7 @@ index 0000000..4b23a16
 +    int gpu;
 +    double fps;
 +    double display;
-+    int quality;
++    char *level; // for rife_find_level
 +    int network_lines;
 +    int max_width;
 +    int max_height;
@@ -515,14 +516,14 @@ index 0000000..4b23a16
 +    // asked for by the user, also protected by lock
 +    bool off;                     // only the frames of the video
 +    int compare;
-+    int quality;
++    char *wanted;                 // level
 +    double display, speed, wanted_gap;
 +    bool new_rate;
 +    // of the last seconds, for the user
 +    double ms[WINDOW], frame_ms[WINDOW];
 +    int num_ms, at_ms, num_frame_ms, at_frame_ms;
 +    int64_t made, passed, left_out;
-+    int level, num_levels;
++    char level[16];               // in use
 +    double source_fps, output_fps, interval_ms;
 +};
 +
@@ -809,7 +810,6 @@ index 0000000..4b23a16
 +    MP_VERBOSE(p, "%dx%d, output %dx%d with %d bits\n", img->w, img->h,
 +               p->video.width, p->video.height, p->video.bits);
 +    mp_mutex_lock(&p->lock);
-+    p->num_levels = p->lib.levels(p->r);
 +    p->credit = 0;
 +    mp_mutex_unlock(&p->lock);
 +    return true;
@@ -914,7 +914,7 @@ index 0000000..4b23a16
 +    p->credit += j->expected - out.milliseconds * (1 + p->wanted_gap);
 +    if (j->b && !j->failed) {
 +        p->made++;
-+        p->level = j->level;
++        snprintf(p->level, sizeof(p->level), "%s", p->lib.level_name(p->r, j->level));
 +        p->frame_ms[p->at_frame_ms] = out.milliseconds;
 +        p->at_frame_ms = (p->at_frame_ms + 1) % WINDOW;
 +        p->num_frame_ms = MPMIN(p->num_frame_ms + 1, WINDOW);
@@ -1044,7 +1044,7 @@ index 0000000..4b23a16
 +    double *ms = p->report;
 +    int num = p->num_report;
 +    double mean = sort_times(ms, num);
-+    MP_VERBOSE(p, "%d source frames, level %d: mean %.2f, P90 %.2f, P95 %.2f, P99 "
++    MP_VERBOSE(p, "%d source frames, level %s: mean %.2f, P90 %.2f, P95 %.2f, P99 "
 +               "%.2f, max %.2f ms, %d late; new %lld, as they are %lld, left out %lld\n",
 +               num, p->level, mean, at_share(ms, num, 0.9), at_share(ms, num, 0.95),
 +               at_share(ms, num, 0.99), at_share(ms, num, 1), p->late,
@@ -1176,17 +1176,17 @@ index 0000000..4b23a16
 +}
 +
 +// The level for a new frame between two that are `length` apart; negative while
-+// none is ready that keeps up
-+static int pick_level(struct priv *p, double length)
++// none is ready that keeps up. stays: also when it does not
++static int pick_level(struct priv *p, double length, bool *stays)
 +{
 +    mp_mutex_lock(&p->lock);
 +    double speed = p->speed, gap = p->wanted_gap;
-+    int quality = p->quality;
++    rife_wish wish = p->lib.find_level(p->r, p->wanted);
 +    mp_mutex_unlock(&p->lock);
++    *stays = wish.stays;
 +    double step = 1 / p->fps;
 +    double ms = 1e3 * p->opts->share * step / speed / share_of_new(length, step);
-+    int best = MPMAX(p->num_levels - 1 - quality, 0);
-+    return p->lib.pick_level(p->r, ms / (1 + gap), best);
++    return p->lib.pick_level(p->r, ms / (1 + gap), wish);
 +}
 +
 +// The output frames from the last source frame on up to b
@@ -1223,14 +1223,16 @@ index 0000000..4b23a16
 +        if (motion && !compared && !moves(p, &fa, &fb, &motion))
 +            return false;
 +        compared = true;
-+        int level = pick_level(p, length);
++        bool stays;
++        int level = pick_level(p, length, &stays);
 +        p->waits = level < 0;
-+        // Where also the fastest level is too slow some frames are left out
-+        bool affordable = level > 0 || (level == 0 && credit > 0);
++        // Where also the fastest level is too slow, or one that stays, some
++        // frames are left out
++        bool affordable = (level > 0 && !stays) || (level >= 0 && credit > 0);
 +        if (!motion || !affordable) {
 +            if (!put_source(p, generation, a, pts))
 +                return false;
-+            if (motion && level == 0) {
++            if (motion && level >= 0) {
 +                mp_mutex_lock(&p->lock);
 +                p->left_out++;
 +                mp_mutex_unlock(&p->lock);
@@ -1326,8 +1328,9 @@ index 0000000..4b23a16
 +    mp_mutex_lock(&p->lock);
 +    bool opening = p->opening && !p->opened;
 +    mp_mutex_unlock(&p->lock);
++    bool stays;
 +    if (p->r && p->waits)
-+        p->waits = pick_level(p, source > 0 ? 1 / source : 1) < 0;
++        p->waits = pick_level(p, source > 0 ? 1 / source : 1, &stays) < 0;
 +    return p->r ? p->waits : opening;
 +}
 +
@@ -1527,12 +1530,6 @@ index 0000000..4b23a16
 +    mp_mutex_unlock(&p->lock);
 +}
 +
-+static const struct m_opt_choice_alternatives qualities[] = {
-+    // at most; a lower one while this one does not keep up
-+    {"best", 0}, {"high", 1}, {"balanced", 2}, {"fast", 3}, {"fastest", 4},
-+    {0}
-+};
-+
 +static const struct m_opt_choice_alternatives sides[] = {
 +    {"no", 0},
 +    {"film", FILM}, // the frame of the film that a player without new ones shows
@@ -1574,14 +1571,11 @@ index 0000000..4b23a16
 +        }
 +        return false;
 +    }
-+    if (!strcmp(what, "quality")) {
-+        for (int n = 0; qualities[n].name; n++) {
-+            if (!strcmp(to, qualities[n].name)) {
-+                p->quality = qualities[n].value;
-+                return true;
-+            }
-+        }
-+        return false;
++    if (!strcmp(what, "level")) {
++        if (p->lib.find_level(NULL, to).level < 0)
++            return false;
++        talloc_replace(p, p->wanted, to);
++        return true;
 +    }
 +    if (!strcmp(what, "gap"))
 +        return number(to, 0, 10, &p->wanted_gap);
@@ -1606,8 +1600,7 @@ index 0000000..4b23a16
 +    NUMBER("source-fps", "%.3f", p->source_fps);
 +    // In a second of the video. Those that show nothing new are not put out
 +    NUMBER("fps", "%.3f", p->output_fps);
-+    int below = MPCLAMP(p->num_levels - 1 - p->level, 0, 4);
-+    mp_tags_set_str(t, "quality", m_opt_choice_str(qualities, below));
++    mp_tags_set_str(t, "level", p->level);
 +    mp_tags_set_str(t, "compare", m_opt_choice_str(sides, p->compare));
 +    // For all new frames between two of the video, copies included
 +    memcpy(ms, p->ms, sizeof(ms));
@@ -1693,7 +1686,8 @@ index 0000000..4b23a16
 +    LOAD(pass, "rife_pass")
 +    LOAD(compare, "rife_compare")
 +    LOAD(compare_on_gpu, "rife_compare_on_gpu")
-+    LOAD(levels, "rife_levels")
++    LOAD(find_level, "rife_find_level")
++    LOAD(level_name, "rife_level_name")
 +    LOAD(pick_level, "rife_pick_level")
 +    LOAD(level_milliseconds, "rife_level_milliseconds")
 +    LOAD(set_gap, "rife_set_gap")
@@ -1736,7 +1730,7 @@ index 0000000..4b23a16
 +    p->f = f;
 +    p->model = path(p, p->opts->model);
 +    p->cache = path(p, p->opts->cache);
-+    p->quality = p->opts->quality;
++    p->wanted = talloc_strdup(p, p->opts->level);
 +    p->display = p->opts->display;
 +    p->speed = 1;
 +    p->ids = mp_time_ns(); // a kept network must not know them already
@@ -1767,6 +1761,10 @@ index 0000000..4b23a16
 +    }
 +    if (!load_library(p))
 +        goto fail;
++    if (p->lib.find_level(NULL, p->wanted).level < 0) {
++        MP_ERR(p, "%s\n", p->lib.error());
++        goto fail;
++    }
 +    p->key = key_of(p);
 +    if (can_compare(p, p->opts->compare))
 +        p->compare = p->opts->compare;
@@ -1801,7 +1799,7 @@ index 0000000..4b23a16
 +    {"gpu", OPT_INT(gpu), M_RANGE(0, 99)},
 +    {"fps", OPT_DOUBLE(fps), M_RANGE(0, 1000)},
 +    {"display", OPT_DOUBLE(display), M_RANGE(0, 1000)},
-+    {"quality", OPT_CHOICE_C(quality, qualities)},
++    {"level", OPT_STRING(level)},
 +    {"network-lines", OPT_INT(network_lines), M_RANGE(0, 16384)},
 +    {"max-width", OPT_INT(max_width), M_RANGE(0, 16384)},
 +    {"max-height", OPT_INT(max_height), M_RANGE(0, 16384)},
@@ -1818,6 +1816,7 @@ index 0000000..4b23a16
 +        .priv_size = sizeof(OPT_BASE_STRUCT),
 +        .priv_defaults = &(const OPT_BASE_STRUCT) {
 +            .library = LIBRARY,
++            .level = "quality",
 +            .share = 0.7,
 +        },
 +        .options = vf_opts_fields,

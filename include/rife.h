@@ -87,9 +87,8 @@ typedef struct rife_options {
   int gpu;             // 0 to rife_gpu_count() - 1
   int network_height;  // the network sees a smaller picture if the video has more lines (pixels of its shorter side); 0: as the levels of the
                        // model say. The output is always sampled from the full frames
-  int realtime;  // 1: for playback. The level that is asked for first (rife_pick_level, rife_level_ready) is made ready and timed, then the others behind it,
-                 // on a thread of low priority; those are left out that look like the one before for more work. 0: for files. All levels, each made ready when
-                 // it is first asked for
+  int realtime;       // 1: for playback. A level that is asked for (rife_pick_level, rife_level_ready) is made ready and timed on a thread of low priority, and
+                      // then the faster ones that rife_pick_level may need instead. 0: for files. Every level is made ready when it is first asked for
   const char* cache;  // directory for the compiled kernels, which makes the next start fast; NULL: the user's cache directory
   // Android with an Adreno GPU: it stays at or below this clock while it works for this process. Its driver asks for the highest one whenever it computes; a
   // lower one saves up to 40% of the power (docs/hexagon.md). The system takes it once: the first value of a process counts until its end. 0: as the driver
@@ -142,6 +141,18 @@ RIFE_API rife_status rife_interpolate_beside(rife* r, const rife_frame* a, const
 RIFE_API rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out);
 
 RIFE_API int rife_levels(const rife* r);
+RIFE_API const char* rife_level_name(const rife* r, int level);  // lines of the network's picture and its last block: "720/4", "all/4"
+
+// The level that a person or a program asks for by name
+typedef struct rife_wish {
+  int level;  // -1: the name is none, see rife_error()
+  int stays;  // 1: also when the GPU is too slow for it
+} rife_wish;
+// Without a network only whether the name is one: level 0 if so.
+// "smooth", "balanced" or "quality": what docs/levels.md says for this size of video, and faster ones while a film plays and the GPU does not keep up.
+// "max-720/4": the same from this level down, for programs that have timed the GPU. "720/4": this one and no other; if this size of video does not have it, the
+// best one that is no larger
+RIFE_API rife_wish rife_find_level(const rife* r, const char* name);
 RIFE_API const char* rife_kernels(const rife* r);  // what it computes with, as rife_gpu_kernels says it: "plain" also where the matrix units failed the check
 // Whether a call with this level will not have to wait for its kernels: 1, or 0 and it is made ready next. Returns at once; ask again. -1: it cannot be made
 // ready
@@ -149,10 +160,11 @@ RIFE_API int rife_level_ready(rife* r, int level);
 // For playback, both with `realtime` only. How long a new frame of a level takes on the GPU, copies included: the mean over the new frames between the same two
 // frames, which nine in ten of the last seconds kept to; 0 before the level is ready
 RIFE_API double rife_level_milliseconds(const rife* r, int level);
-// The level for the next frame: the best one up to `best` that takes at most so long, 0 if none does. Ask for every frame. When there is time to spare it tries
-// a better level, and goes back if that takes too long. Only levels that are ready are chosen, and -1 says that there is none yet that is fast enough: show the
-// video as it is
-RIFE_API int rife_pick_level(rife* r, double milliseconds, int best);
+// The level for the next frame: that of the wish if it stays, else the best one up to it that takes at most so long, 0 if none does. Ask for every frame. When
+// there is time to spare it tries a better level, and goes back if that takes too long. Levels that take longer than another one without a better picture are
+// only taken if they stay (docs/levels.md). Only levels that are ready are chosen: until then the one before goes on, and -1 says that there is none yet: show
+// the video as it is
+RIFE_API int rife_pick_level(rife* r, double milliseconds, rife_wish wish);
 
 // For programs that draw while the engine works, on the same GPU: the two share it, and a picture then takes two to three times as long. With a gap the work
 // for a frame goes to the GPU in pieces of 1.5 ms, each followed by a pause `gap` times as long. 0.4 halves the longest waits of the others, and new frames
@@ -228,7 +240,8 @@ RIFE_API rife_status rife_try_kernels(const rife_options* options);
 
 // How long a new frame of a level takes on the GPU, without copies: as it is, and with what rife_tune has found, the same if that gains nothing there
 typedef struct rife_gain {
-  int width, height, level;  // of all levels, as with `realtime` 0
+  int width, height;
+  int lines, block;  // the level: rife_level_name
   double before_ms, after_ms;
 } rife_gain;
 // Times other ways to cut the layers of the network into waves on this very GPU, inside of whole frames of these kinds of video, and remembers in the folder

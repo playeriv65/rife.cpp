@@ -25,6 +25,7 @@
 #include "../../core/failure.h"
 #include "../../core/intervals.h"
 #include "../../core/level_order.h"
+#include "../../core/levels.h"
 #include "network.h"
 #ifdef RIFE_OPPONENTS
 #include "opponents.h"
@@ -211,8 +212,9 @@ struct VulkanEngine::State {
   double reference_ms = 0;  // of the level that was timed first
   int reference = -1;       // which one
   std::unique_ptr<LevelOrder> requests;
-  std::atomic<bool> prepared{true};  // the thread is done
-  bool stopped = false;              // with `stop_mutex`
+  std::atomic<bool> prepared{true};         // the thread has nothing to do
+  bool stopped = false, requested = false;  // with `stop_mutex`
+  void request(int level, const std::vector<int>& behind);
   std::mutex stop_mutex;
   std::condition_variable stop_change;
   std::thread preparing;
@@ -235,20 +237,20 @@ VulkanEngine::State::State(const Model& model, const rife_options& options, cons
 #endif
   if (const Device& d = vk.d; model.int8 && !(d.bytes && d.integers && d.fused_encoder()))
     vk.refuse("the arithmetic int8 needs the matrix step 16 x 16 x 16 on fp16 and on 8-bit integers");
-  const std::vector<Level> levels = model.levels_for(v.width, v.height, options.realtime);
+  const Levels levels(model.levels_for(v.width, v.height));
 #ifdef RIFE_HEXAGON
   if (Hexagon::usable()) {
     dsp = std::make_unique<Hexagon>();
     size_t bytes = 0;
-    for (const Level& l : levels) {
-      const Size size = picture_size(v, l.lines, options.network_height, model.padding());
+    for (const int l : levels.automatic) {  // it has not much memory
+      const Size size = picture_size(v, levels.all[l].lines, options.network_height, model.padding());
       if (std::find(on_dsp.begin(), on_dsp.end(), size) == on_dsp.end() && HexagonNetwork::fits(*dsp, model, size))
         on_dsp.push_back(size), bytes += HexagonNetwork::memory(model, size);
     }
     if (bytes) dsp->allocate(bytes), vk.share(dsp->dma_buf, dsp->size);
   }
 #endif
-  for (const Level& l : levels) {
+  for (const Level& l : levels.all) {
     const Size size = picture_size(v, l.lines, options.network_height, model.padding());
     auto it = std::find_if(networks.begin(), networks.end(), [&](const auto& n) { return n->size == size; });
     if (it == networks.end()) {
@@ -266,8 +268,8 @@ VulkanEngine::State::State(const Model& model, const rife_options& options, cons
   }
   requests = std::make_unique<LevelOrder>(static_cast<int>(speeds.size()));
   if (!realtime) return;
-  choice = std::make_unique<LevelChoice>(static_cast<int>(speeds.size()));
-  prepared = false, preparing = std::thread([this] { prepare(); });
+  choice = std::make_unique<LevelChoice>(std::vector<double>(speeds.size()), levels.automatic);
+  preparing = std::thread([this] { prepare(); });
 }
 
 VulkanEngine::State::~State() {
@@ -399,7 +401,18 @@ bool VulkanEngine::State::ends() {
   return stopped;
 }
 
-// Does the next thing; false when nothing is left
+// A level is made ready next, and others after it
+void VulkanEngine::State::request(int level, const std::vector<int>& behind) {
+  for (const int l : behind) requests->ask_behind(l);
+  requests->ask(level);
+  {
+    const std::lock_guard<std::mutex> lock(stop_mutex);
+    requested = true;
+  }
+  stop_change.notify_all();
+}
+
+// Does the next thing; false at the end
 bool VulkanEngine::State::step() {
   if (ends()) return false;
   const auto is_ready = [&](int l) {
@@ -409,9 +422,11 @@ bool VulkanEngine::State::step() {
   const auto unready = [&](int l) { return !is_ready(l); };
   constexpr std::chrono::milliseconds kSoon(3);
   const int first = requests->next(unready);
-  if (first == LevelOrder::kNone) return false;
-  if (first == LevelOrder::kNotAsked) {
-    rest(kSoon);
+  prepared = first == LevelOrder::kNone;
+  if (prepared) {
+    std::unique_lock<std::mutex> lock(stop_mutex);
+    stop_change.wait(lock, [&] { return stopped || requested; });
+    requested = false;
     return true;
   }
   if (requests->asked(first) && !compiled(speeds[first])) {
@@ -424,7 +439,7 @@ bool VulkanEngine::State::step() {
     choice->ready(l, std::max(ms, 1e-3));
     return true;
   }
-  if (const int l = requests->next([&](int k) { return !speeds[k].made; }); l >= 0) {  // while the others are compiled
+  if (const int l = requests->next([&](int k) { return unready(k) && !speeds[k].made; }); l >= 0) {  // while the others are compiled
     const std::lock_guard<std::mutex> lock(order);
     make(speeds[l], true);
     return true;
@@ -726,7 +741,7 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
 
 double VulkanEngine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) {
   State& s = *state_;
-  if (!s.requests->any()) s.requests->ask(level);
+  if (!s.requests->any()) s.request(level, {});
   State::Job& job = s.take({a.id, t});
   const State::GiveBack give_back{s, job};
   bool again = false;
@@ -750,7 +765,7 @@ bool VulkanEngine::ready(int level) {
   const std::lock_guard<std::mutex> lock(s.choice_mutex);
   if (s.choice->is_ready(level)) return true;
   if (s.broken) std::rethrow_exception(s.broken);
-  s.requests->ask(level);
+  s.request(level, {});
   return false;
 }
 
@@ -843,10 +858,11 @@ int VulkanEngine::pick(double most, int best) {
   if (!s.choice) return best;
   const std::lock_guard<std::mutex> lock(s.choice_mutex);
   const int level = s.choice->pick(most, best, std::chrono::steady_clock::now());
-  int unready = best;
-  while (unready >= 0 && s.choice->is_ready(unready)) --unready;
-  if (unready == best || (level < 0 && unready >= 0)) s.requests->ask(unready);  // or those that are ready are too slow
-  return level < 0 && s.broken ? best : level;                                   // whoever computes with it gets the reason
+  std::vector<int> some = s.choice->up_to(best);
+  best = some.back();
+  while (!some.empty() && s.choice->is_ready(some.back())) some.pop_back();
+  if (!some.empty() && (some.back() == best || level < 0)) s.request(some.back(), some);  // or those that are ready are too slow
+  return level < 0 && s.broken ? best : level;                                            // whoever computes with it gets the reason
 }
 
 std::vector<Engine::Gpu> Engine::gpus() {

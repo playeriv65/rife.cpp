@@ -90,8 +90,8 @@ What the time limit is good for:
 
 The driver compiles 40 to 100 kernels when the GPU, the driver or the kind of video is new, on an Adreno 840 about 3 s for each one with matrix steps. The cache of pipelines makes later starts immediate.
 
-- **Order** (`src/engine/vulkan/compiler.h`). A launch gets its layouts at once and waits for its pipeline only when it is recorded. The kernels of the level that is asked for are compiled side by side, those of the others
-  behind them on one thread of low priority; whatever a frame waits for moves to the front. Playback goes on with its own frames until its level is ready (`rife_pick_level` says -1).
+- **Order** (`src/engine/vulkan/compiler.h`). A launch gets its layouts at once and waits for its pipeline only when it is recorded. The kernels of the level that is asked for are compiled side by side, those of the faster
+  ones, to which a preset may fall back, behind them on one thread of low priority. Levels that nobody asks for are not compiled; whatever a frame waits for moves to the front. Playback goes on with its own frames until its level is ready (`rife_pick_level` says -1).
 - **Threads**: half of the processors, at most 4. On a Quadro RTX 6000 the 41 kernels of two levels take 3.8, 2.5, 1.7 and 1.7 s with 1, 2, 4 and 8 threads, without matrix steps 4.9, 2.3, 1.4 and 1.3 s.
 - **One cache for all threads.** `vkCreateComputePipelines` synchronises the use of a cache by itself unless it was made with `VK_PIPELINE_CACHE_CREATE_EXTERNALLY_SYNCHRONIZED_BIT`; a lock of our own would only undo the threads.
   It is saved when a part is done and every 5 s, and takes over what another program has saved meanwhile.

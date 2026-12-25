@@ -72,7 +72,7 @@ def write(
     area_inputs=False,
 ):
     """`dilations`: a list per block, default 1 everywhere. `levels`: (lines, last block) of every
-    speed, fastest first, or (most lines of the frame, lines, last block, only for files) for models with speeds of their own for every size of frames;
+    speed, fastest first, or (most lines of the frame, lines, last block) for models with speeds of their own for every size of frames;
     default only the whole network. `date`: of the weights,
     2026-12-22. `check`: the numbers that a GPU is checked with (`checked`), computed with
     the parts `check_parts` of the engine (rife_part), and `check_stages` those of the maps on the way to it. `int8`: file with the tensors of the same network in 8 bit
@@ -82,7 +82,7 @@ def write(
     kernel = lambda n: tensors[n + '.weight'].shape[-1]  # the transposed layers have 4, those that take their place 3
     res = [sum(re.fullmatch(rf'block\.{k}\.res\.\d+\.weight', n) is not None for n in tensors) for k in blocks]
     dilations = dilations or [[1] * n for n in res]
-    levels = [v if len(v) == 4 else (0, *v, 0) for v in levels or [(0, len(blocks) - 1)]]
+    levels = [v if len(v) == 3 else (0, *v) for v in levels or [(0, len(blocks) - 1)]]
     if len(scales) != len(blocks) or [len(d) for d in dilations] != res:
         raise ValueError(f'the weights have {len(blocks)} blocks with {res} ResConvs')
     f = gguf.GGUFWriter(path, 'rife')
@@ -106,7 +106,7 @@ def write(
         'rife.dilation': [d for block in dilations for d in block],
         **{
             f'rife.level.{key}': list(v)
-            for key, v in zip(('frame', 'lines', 'block', 'offline'), zip(*levels, strict=True), strict=True)
+            for key, v in zip(('frame', 'lines', 'block'), zip(*levels, strict=True), strict=True)
         },
     }
     if check is not None:
@@ -159,8 +159,8 @@ def main():
     ap.add_argument(
         '--levels',
         nargs='+',
-        type=lambda s: tuple(map(int, s.split(':'))),
-        help='lines:block of every speed, fastest first, for example 480:3 1080:4; 0 lines: the whole picture',
+        type=lambda s: tuple(map(int, s.split('/'))),
+        help='lines/block of every speed, fastest first, for example 480/3 1080/4; 0 lines: the whole picture',
     )
     ap.add_argument(
         '--output-filter',

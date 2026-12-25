@@ -116,13 +116,11 @@ void main() {
     expect(find.text('This device is not measured yet'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
-    expect(find.text('Measuring, about 20 seconds'), findsOneWidget);
+    expect(find.text('Measuring, about 15 seconds'), findsOneWidget);
     await tap(tester, 'Cancel');
     await tap(tester, 'Measure');
-    for (var i = 0; i < 2; i++) {
-      rife.speedTests.last.finishTest();
-      await tester.pumpAndSettle();
-    }
+    rife.speedTests.last.finishTest();
+    await tester.pumpAndSettle();
     expect(find.textContaining('easur'), findsNothing);
   });
 

@@ -221,7 +221,7 @@ class WebPlayer implements Player {
 
   /// What [_frames] was made for.
   (String, int, int)? _made;
-  Quality? _best = Quality.best;
+  String? _level = Preset.quality.name;
   RightHalf? _right;
   bool _complained = false;
 
@@ -239,8 +239,8 @@ class WebPlayer implements Player {
   }
 
   @override
-  Future<void> limit(Quality? best, {double gap = 0}) async {
-    _best = best;
+  Future<void> limit(String? level, {double gap = 0}) async {
+    _level = level;
     _apply();
   }
 
@@ -293,10 +293,10 @@ class WebPlayer implements Player {
   void _apply() {
     final frames = _frames;
     if (frames == null) return _picture.halves(null);
-    final best = _best;
-    frames.on = _model != null && best != null;
+    final level = _level;
+    frames.on = _model != null && level != null;
     frames.compare(_right?.name).toDart.ignore(); // what fails there is a failure of the player
-    if (best != null) frames.best = math.max(0, frames.levels - Quality.values.length + best.index);
+    if (level != null) frames.wanted = level;
   }
 
   // What it says
@@ -345,13 +345,7 @@ class WebPlayer implements Player {
           height: (window.screen.height * density).round(),
           rate: 60, // new frames are made for the rate nearest to it
         ),
-        smoothing: made
-            ? Smoothing(
-                quality: Quality.values[math.max(0, Quality.values.length - _frames!.levels + status.level)],
-                meanMs: status.ms,
-                p95Ms: status.p95,
-              )
-            : null,
+        smoothing: made ? Smoothing(level: status.level, meanMs: status.ms, p95Ms: status.p95) : null,
         enough: status?.enough ?? false,
         shown: made && status.settled ? fps * (1 - status.late) : null,
         media: Media.of({

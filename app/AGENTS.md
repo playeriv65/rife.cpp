@@ -16,7 +16,7 @@ parameter of the program appears here by itself; `lib/src/ui/labels.dart` has it
 `main.dart` starts `start_web.dart` in a browser and `start_native.dart` elsewhere.
 
 `test/architecture/layer_boundaries_test.dart` keeps the direction. The page "This device" (`ui/device_page.dart`) needs only `Rife` with `device.list`, `device.describe`, `device.rates`
-and `device.benchmark`; `flutter build web -t test/support/device_page_alone.dart` shows it with a stand-in.
+and `device.presets`; `flutter build web -t test/support/device_page_alone.dart` shows it with a stand-in.
 
 ```
 flutter test                                                            # with stand-ins, no ffmpeg needed
@@ -81,8 +81,8 @@ reports (`model/media.dart`) and keep none of their own, so that keys and button
 - New frames (`desktop/new_frames.dart`): our mpv (`players/mpv`) has the filter `rife`, which takes commands and says how it does as metadata. An mpv of the system on Linux uses the filter `vapoursynth`
   with the script of mpv-lazy (`players/mpv-lazy`) and two files. Without VapourSynth, plugin or GPU the video plays as it is and the panel says why; mpv tells that only in its log (`user_filter_wrapper`, `vf`).
 - `Models` (page "Settings") asks `model.list` for the models and their files, and GitHub only when the page is opened. The chosen one goes to the player with `Player.smooth`.
-- `SpeedTest` runs `device.rates`, and `device.benchmark` for 1080p and 4K, while nothing plays, once per GPU, driver, model and version. It recommends the best quality whose P95 stays below 60% of the time; before the test
-  playback begins fast and rises (`QualityLimit.climbing`).
+- `SpeedTest` runs `device.presets` while nothing plays, once per GPU, driver, model and version; the page "This device" adds `device.rates`. What the presets are is decided by the program and not here. Before the test
+  playback begins fast and rises (`LevelLimit.climbing`). A preset goes to the player as `max-720/4` and gets faster when frames come late (`LevelLimit`); a level chosen by hand goes as `720/4` and is never changed, the panel only says that it is too slow.
 - `Tuning` runs `device.tune` when a person asks for it in the settings; the player and jobs end it. The first page reminds of it with one line, once per GPU.
 - Settings of the panel: `panel.json` in `%APPDATA%/rife.cpp`, on Linux in `~/.config/rife.cpp`, and in the folder `user` beside the program where there is one (portable).
 - `rife` is expected in `tools`, mpv in `player`: a person sees one program. Packages for Windows: `docs/windows.md`.

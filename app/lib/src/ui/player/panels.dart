@@ -10,7 +10,6 @@ import '../../ports/files.dart';
 import '../../state/controls.dart';
 import '../../state/playback.dart';
 import '../../state/recent.dart';
-import '../../state/speed_test.dart';
 import '../labels.dart';
 import 'key_names.dart';
 import 'parts.dart';
@@ -134,12 +133,19 @@ class PanelCard extends StatelessWidget {
     Panel.more => const [],
   };
 
+  /// The presets before this one that are the same level on this computer.
+  String? _sameAs(L10n l10n, Preset preset) {
+    final level = _playback.levelOf(preset);
+    final same = [
+      for (final other in Preset.values.take(preset.index))
+        if (level != null && _playback.levelOf(other) == level) presetLabel(l10n, other),
+    ];
+    return same.isEmpty ? null : l10n.sameLevel(same.last);
+  }
+
   List<Widget> _smooth(L10n l10n) {
-    final Playback(:status, :speeds, :speedTest, :chosen, :recommended, :right) = _playback;
+    final Playback(:status, :speeds, :speedTest, :preset, :byHand, :right) = _playback;
     final smoothing = status.smoothing;
-    // A size of video with fewer speeds than names has the best ones
-    final offered = Quality.values.where((quality) => speeds?.containsKey(quality) ?? true);
-    final lowered = smoothing != null && smoothing.quality.index < _playback.quality.index;
     final busy = (smoothing?.meanMs ?? 0) / 1000 * status.newFps; // share of the time of the GPU
     return [
       Toggle(l10n.smooth, on: _playback.smooth, onChanged: (_) => controls.act(Act.smooth)),
@@ -158,28 +164,19 @@ class PanelCard extends StatelessWidget {
         Pills(choices: const {60: '60', 120: '120'}, selected: _playback.fps, onChosen: (fps) => _playback.fps = fps),
       ],
       Heading(l10n.quality),
-      Choice(
-        label: l10n.automatic,
-        note: qualityLabel(l10n, smoothing?.quality ?? _playback.quality),
-        selected: chosen == null,
-        onTap: () => _playback.chosen = null,
-      ),
-      for (final quality in offered)
+      for (final each in Preset.values)
         Choice(
-          label: qualityLabel(l10n, quality),
-          tag: quality == recommended ? l10n.recommended : null,
-          note: switch (speeds?[quality]) {
-            null => null,
-            final speed when SpeedTest.keepsUp(speed, fps: _playback.fps) => l10n.milliseconds(
-              speed.gpuMs.toStringAsFixed(1),
-            ),
-            _ => l10n.tooSlow,
-          },
-          selected: chosen == quality,
-          onTap: () => _playback.chosen = quality,
+          label: presetLabel(l10n, each),
+          tag: _sameAs(l10n, each),
+          below: _aboutLevel(l10n, _playback, _playback.levelOf(each)),
+          selected: preset == each,
+          onTap: () => _playback.preset = each,
         ),
+      if (_playback.levels != null) _ByHand(_playback),
       for (final note in [
-        if (lowered) l10n.loweredTo(qualityLabel(l10n, smoothing.quality)),
+        if (_playback.lowered case final level?) l10n.loweredTo(levelLabel(l10n, level)),
+        if (byHand != null && (_playback.keepsUp(byHand) == false || _playback.motion == Motion.slow)) l10n.handTooSlow,
+        if (byHand == null && speeds?.keepsUp(fps: _playback.fps) == false) l10n.allTooSlow,
         if (busy > 0.5) l10n.heavy((100 * busy).round().clamp(0, 100)),
         if (speedTest.gpu case final gpu? when speeds != null)
           speedTest.busy ? l10n.measuredBusy(gpu) : l10n.measuredOn(gpu),
@@ -628,6 +625,60 @@ class _DetailsState extends State<_Details> {
               ],
             ),
           ),
+      ],
+    );
+  }
+}
+
+String? _timeOf(L10n l10n, Playback playback, String level) => switch (playback.speeds?.levels[level]) {
+  final speed? => l10n.milliseconds(speed.meanMs.toStringAsFixed(1)),
+  null => null,
+};
+
+/// A level, and its time if it is known.
+String? _aboutLevel(L10n l10n, Playback playback, String? level) =>
+    level == null ? null : [levelLabel(l10n, level), ?_timeOf(l10n, playback, level)].join('  ·  ');
+
+/// All levels of the network, behind one line as long as none of them is chosen.
+class _ByHand extends StatefulWidget {
+  final Playback playback;
+  const _ByHand(this.playback);
+
+  @override
+  State<_ByHand> createState() => _ByHandState();
+}
+
+class _ByHandState extends State<_ByHand> {
+  late bool _open = widget.playback.byHand != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
+    final playback = widget.playback;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Choice(
+          label: l10n.byHand,
+          below: _open ? null : _aboutLevel(l10n, playback, playback.byHand),
+          selected: playback.byHand != null,
+          end: Named(
+            name: l10n.allLevels,
+            child: Icon(_open ? Icons.expand_less : Icons.expand_more, size: 18, color: Look.soft),
+          ),
+          onTap: () => setState(() => _open = !_open),
+        ),
+        if (_open)
+          for (final level in playback.levels?.all ?? const <String>[])
+            Padding(
+              padding: const EdgeInsets.only(left: 14),
+              child: Choice(
+                label: levelLabel(l10n, level),
+                note: playback.keepsUp(level) == false ? l10n.tooSlow : _timeOf(l10n, playback, level),
+                selected: playback.byHand == level,
+                onTap: () => playback.byHand = level,
+              ),
+            ),
       ],
     );
   }

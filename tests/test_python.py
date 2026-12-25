@@ -89,13 +89,13 @@ def test_the_size_may_change(between):
         assert between(a[:size], b[:size]).shape == (size, W, 3)
 
 
-def test_quality(library, small_model, monkeypatch, tmp_path):
+def test_level(library, small_model, monkeypatch, tmp_path):
     monkeypatch.setattr(rife, 'loaded', lambda backend: library)
     monkeypatch.setenv('RIFE_STUB_LOG', str(tmp_path / 'log'))
-    for quality in rife.QUALITIES:
-        rife.Interpolator(small_model, quality)(picture(0), picture(1))
+    for level in ('smooth', 'balanced', 'quality', 'all/0', 'all/4'):
+        rife.Interpolator(small_model, level)(picture(0), picture(1))
     levels = [line.split()[6] for line in (tmp_path / 'log').read_text().splitlines() if line.startswith('frame')]
-    assert levels == ['0', '0', '0', '0', '1']
+    assert levels == ['0', '0', '1', '0', '1']
 
 
 def test_parts_of_the_engine_can_be_turned_off(library, small_model, monkeypatch, tmp_path):
@@ -121,8 +121,8 @@ def test_refused(between, small_model):
     ):
         with pytest.raises(ValueError, match='out'):
             between(a, a, out=out)
-    with pytest.raises(ValueError, match='quality is one of'):
-        rife.Interpolator(small_model, 'medium')
+    with pytest.raises(rife.Error, match='"medium" is no level'):
+        rife.Interpolator(small_model, 'medium')(a, a)
     with pytest.raises(ValueError, match='less than 1'):
         list(between.frames([a], 0.5))
     with pytest.raises(rife.Error, match='cannot open it'):

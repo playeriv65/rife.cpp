@@ -29,24 +29,30 @@ class Gpu:
 def core():
     lib = c.CDLL(str(built('rife_core')))
     lib.choice_new.restype = c.c_void_p
-    lib.choice_new.argtypes = [c.POINTER(c.c_double), c.c_int]
+    lib.choice_new.argtypes = [c.POINTER(c.c_double), c.c_int, c.POINTER(c.c_int), c.c_int]
     lib.choice_delete.argtypes = [c.c_void_p]
     lib.choice_pick.argtypes = [c.c_void_p, c.c_double, c.c_int, c.c_double]
     lib.choice_add.argtypes = [c.c_void_p, c.c_int, c.c_uint64, c.c_double, c.c_double]
-    lib.choice_unready.restype = c.c_void_p
     lib.choice_ready.argtypes = [c.c_void_p, c.c_int, c.c_double]
     lib.choice_milliseconds.argtypes = [c.c_void_p, c.c_int]
     lib.choice_milliseconds.restype = c.c_double
     return lib
 
 
+def new_choice(core, alone, automatic=None):
+    automatic = automatic or range(len(alone))
+    return core.choice_new(
+        (c.c_double * len(alone))(*alone), len(alone), (c.c_int * len(automatic))(*automatic), len(automatic)
+    )
+
+
 @pytest.fixture
 def play(core):
     made = []
 
-    def play(gpu, seconds, best=4, change=None):
+    def play(gpu, seconds, best=4, change=None, automatic=None):
         """Levels of the new frames, with their times"""
-        choice = core.choice_new((c.c_double * len(gpu.alone))(*gpu.alone), len(gpu.alone))
+        choice = new_choice(core, gpu.alone, automatic)
         made.append(choice)
         used = []
         for n in range(int(seconds * 24)):
@@ -97,7 +103,7 @@ def test_another_program_uses_the_gpu(play):
 
 def test_a_pause_between_the_frames_of_a_pair(core):
     """Longer than times are kept: a player was paused, and goes on with the second new frame between the same two"""
-    choice = core.choice_new((c.c_double * 2)(5, 10), 2)
+    choice = new_choice(core, [5, 10])
     for pair in range(30):
         core.choice_add(choice, 0, pair, 5, pair / 24)
     for pause in (0, 60, 120):
@@ -109,6 +115,17 @@ def test_a_pause_between_the_frames_of_a_pair(core):
 def test_limits(play):
     assert share(play(Gpu([1, 2, 3, 4, 5]), 60, best=2), 2) == 1
     assert share(play(Gpu([40, 50, 60, 70, 80]), 60), 0) == 1
+
+
+def test_a_level_that_is_not_worth_its_time_is_never_tried(play):
+    """Not on a GPU that has time for all, nor on the way up or down"""
+    assert share(play(Gpu([1, 2, 3, 4, 5]), 60, automatic=[0, 1, 2, 3]), 3) == 1
+
+    def change(gpu, now):
+        gpu.others = 12 if 20 <= now < 40 else 1
+
+    used = play(Gpu([1, 2, 3, 4, 5]), 120, change=change, automatic=[0, 2, 4])
+    assert {k for _, k in used} == {0, 2, 4} and share(used, 0, 30, 40) > 0.9 and share(used, 4, 100, 120) == 1
 
 
 @pytest.mark.parametrize(
@@ -131,7 +148,7 @@ def test_limits(play):
     ],
 )
 def test_only_levels_that_are_ready_are_picked(core, ready, best, picked):
-    choice = core.choice_unready(5)
+    choice = new_choice(core, [0] * 5)
     seen = [core.choice_pick(choice, BUDGET, best, 0)]
     for level, alone in ready:
         assert core.choice_milliseconds(choice, level) == 0
@@ -143,7 +160,7 @@ def test_only_levels_that_are_ready_are_picked(core, ready, best, picked):
 
 
 def test_a_level_that_becomes_too_slow_before_a_faster_one_is_ready(core):
-    choice = core.choice_unready(3)
+    choice = new_choice(core, [0] * 3)
     core.choice_ready(choice, 2, 10)
     assert core.choice_pick(choice, BUDGET, 2, 0) == 2
     for pair in range(30):

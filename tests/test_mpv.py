@@ -211,8 +211,8 @@ def test_options_from_the_program_that_starts_mpv(clips, small_model, tmp_path):
     """user-data of mpv's filter; the panel and rife.lua use it"""
     file, status = script(small_model, tmp_path, {}), tmp_path / 'status.json'
     player = Player(clips / 'film.mkv', tmp_path, '--no-config', '--loop-file=inf')
-    for quality, used in (('best', 'best'), ('fastest', 'high')):  # two levels
-        options = json.dumps({'Quality': quality, 'Status': str(status)})
+    for level, used in (('quality', 'all/1'), ('smooth', 'all/0')):  # two levels
+        options = json.dumps({'Level': level, 'Status': str(status)})
         player.command(
             'set_property',
             'vf',
@@ -220,7 +220,7 @@ def test_options_from_the_program_that_starts_mpv(clips, small_model, tmp_path):
         )
         for _ in range(100):
             time.sleep(0.1)
-            if status.exists() and json.loads(status.read_text())['quality'] == used:
+            if status.exists() and json.loads(status.read_text())['level'] == used:
                 break
         else:
             pytest.fail(f'{used} is not in use after 10 s')

@@ -16,7 +16,7 @@ import '../state/speed_test.dart';
 String paramLabel(L10n l10n, Param param) => switch (param.name) {
   'fps' => l10n.frameRate,
   'model' => l10n.model,
-  'quality' => l10n.quality,
+  'level' => l10n.quality,
   'device' => l10n.gpu,
   'slowdown' => l10n.slowdown,
   'sound' => l10n.sound,
@@ -33,7 +33,8 @@ String valueLabel(L10n l10n, Options options, Param param, Object? value) {
     ('fps', final String fps) when fps.endsWith('x') => l10n.times(fps.substring(0, fps.length - 1)),
     ('fps', _) => l10n.fps('$value'),
     ('slowdown', _) => l10n.times('$value'),
-    ('quality', _) when Quality.of(value) != null => qualityLabel(l10n, Quality.of(value)!),
+    ('level', _) when Preset.of(value) != null => presetLabel(l10n, Preset.of(value)!),
+    ('level', final String level) => levelLabel(l10n, level),
     ('sound', 'slow') => l10n.soundSlow,
     ('sound', 'keep') => l10n.soundKeep,
     ('sound', 'none') => l10n.soundNone,
@@ -58,12 +59,17 @@ String notKeptText(L10n l10n, List<String> notKept) => l10n.notKept(
   ].join(l10n.comma),
 );
 
-String qualityLabel(L10n l10n, Quality quality) => switch (quality) {
-  Quality.fastest => l10n.fastest,
-  Quality.fast => l10n.fast,
-  Quality.balanced => l10n.balanced,
-  Quality.high => l10n.high,
-  Quality.best => l10n.best,
+String presetLabel(L10n l10n, Preset preset) => switch (preset) {
+  Preset.smooth => l10n.smoothPreset,
+  Preset.balanced => l10n.balanced,
+  Preset.quality => l10n.quality,
+};
+
+/// `720 lines, block 4` for `720/4`.
+String levelLabel(L10n l10n, String level) => switch (level.split('/')) {
+  ['all', final block] => l10n.levelAll(block),
+  [final lines, final block] => l10n.levelLines(lines, block),
+  _ => level,
 };
 
 String kindLabel(L10n l10n, String kind) => switch (kind) {
@@ -122,7 +128,7 @@ String motionText(L10n l10n, Playback playback) {
     Motion.noPicture => l10n.noPicture,
     Motion.off => rate,
     Motion.preparing => l10n.preparing,
-    Motion.smooth => '$rate  ·  ${qualityLabel(l10n, status.smoothing!.quality)}',
+    Motion.smooth => '$rate  ·  ${levelLabel(l10n, status.smoothing!.level)}',
     Motion.slow => '$rate  ·  ${l10n.tooSlow}',
     Motion.enough => l10n.enough(shortNumber(status.sourceFps)),
     Motion.failed => switch (playback) {

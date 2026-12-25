@@ -4,7 +4,7 @@ The network on WebGPU: a TypeScript library, a page that plays a local video wit
 
 |                 |                                                                                                                                                |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/rife.ts`   | the network on a device, for one size of video: `Rife.open`, `prepare(level)`, `take(frame)`, `interpolate(a, b, t, level)`, `measure`, `pick` |
+| `src/rife.ts`   | the network on a device, for one size of video: `Rife.open`, `prepare(level)`, `take(frame)`, `interpolate(a, b, t, level)`, `measure`, `find`, `pick` |
 | `src/player.ts` | `play({ video, canvas, model, plan })`: a `<video>` with new frames on a canvas over it, the sound in time with the picture                    |
 | `src/device.ts` | `describe(adapter)`, `rates(adapter)`: for the page "This device" of RIFE Kit, with the names of `device.describe` and `device.rates`          |
 | `src/cover.ts`  | `new Cover(files, told)`: new frames over the video of a page that knows nothing of them                                                       |

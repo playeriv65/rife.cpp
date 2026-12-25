@@ -9,7 +9,6 @@
 
 #include "../src/core/compare.h"
 #include "../src/core/halves.h"
-#include "../src/core/quality.h"
 #include "network.h"
 #include "pictures.h"
 #include "rife.h"
@@ -50,7 +49,7 @@ void draw_line(const rife_video& v, int white, uint8_t* picture) {
 class Between {
  public:
   Between(const Computing& c, const rife_video& kind, int full_range, int chroma_location)
-      : kind_(kind), full_range_(full_range), chroma_location_(chroma_location), network_(c, kind_, false), level_(level_of(c.quality, network_.levels())) {}
+      : kind_(kind), full_range_(full_range), chroma_location_(chroma_location), network_(c, kind_, false), level_(network_.level(c.level)) {}
 
   // Whether there is anything to compute between them
   bool moves(const Picture& a, const Picture& b) const {

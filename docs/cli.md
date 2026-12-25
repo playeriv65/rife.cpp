@@ -99,7 +99,7 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 | action | further fields of an item |
 |---|---|
 | `device.list` | GPUs with Vulkan, the best one first, or with `backend=cuda` those of CUDA in its order; `uuid` stays the same when the order changes; `kernels`: `matrix 16x16x16` (or `16x8x16`, `64x64x16`) where the driver has matrix units that the kernels are written for, else `plain`, up to 1.3 times slower; also `plain` where the matrix units are wrong or untried ([vulkan.md](vulkan.md)) |
-| `model.list` | `date` (`2026-12-20`), `unfinished`, `description`, `license`, `quality`: the values of the parameter `quality` for this model, empty if it has one speed; more [below](#models). Beside `items`: `unreadable`, messages about files that this version does not read |
+| `model.list` | `date` (`2026-12-20`), `unfinished`, `description`, `license`, `levels`: what this model has, a list of `lines` (1080, 1440, 2160: frames up to this size), `all` levels, the `automatic` ones among them that are taken without being named, and `smooth`, `balanced`, `quality`: the levels that the presets are without a speed test; more [below](#models). Beside `items`: `unreadable`, messages about files that this version does not read |
 
 `device.describe device=0` says what a GPU is and how the engine runs there: the fields of its item in `device.list` and
 
@@ -117,7 +117,7 @@ hang meanwhile: then this program ends without a result, after `seconds` (120) a
 
 `device.tune device=0` finds the fastest way for every layer of `model` on this GPU, for 1080p and 4K, and keeps it: every program of this user computes with it, until driver or version change ([vulkan.md](vulkan.md#tuning)). The
 pictures differ only by rounding. It keeps the GPU busy, so close games and videos before, and plug a laptop in; if other programs use the GPU all the same it fails with `device_busy`. Whoever fails or is cancelled has changed nothing. Its
-items: `width`, `height`, `quality`, and `before_ms` and `after_ms`, the work of the GPU for a new frame without copies; both are the same where nothing is gained. `device.untune` forgets the result.
+items: `width`, `height`, `level`, and `before_ms` and `after_ms`, the work of the GPU for a new frame without copies; both are the same where nothing is gained. `device.untune` forgets the result.
 
 `device.rates device=0` measures for a few seconds what the GPU reaches in kernels that do one thing only (those of `bench/probe`); what it does not have is left out.
 
@@ -129,22 +129,33 @@ items: `width`, `height`, `quality`, and `before_ms` and `after_ms`, the work of
 | `gsamples_s` | billion bilinear samples per second, RGBA with 8 bits |
 | `megahertz` | clock in the plain fp16 arithmetic, where the driver tells it |
 
-`device.benchmark` plays film with 24 frames per second at `fps` (60) in the size `width` x `height` (1920 x 1080) for `seconds` (5) at every speed of `model` on `device`, frame after frame at its
-time, without a video or a player. Its items, the fastest speed first:
+`device.benchmark` plays film with 24 frames per second at `fps` (60) in the size `width` x `height` (1920 x 1080) for `seconds` (5) at every level of `model` on `device`, frame after frame at its
+time, without a video or a player. Its items, the fastest level first:
 
 | | |
 |---|---|
-| `quality` | the name of the speed |
+| `level` | its name, such as `720/4` |
 | `frames` | new ones |
 | `mean_ms`, `p90_ms`, `p95_ms`, `p99_ms`, `max_ms` | per new frame, with the copies to and from the GPU |
 | `late` | 0 to 1: the share of new frames that took longer than a frame is shown |
 | `cpu_mean_ms` | the part of these times that is not work of the GPU: copies and waiting. Large on a busy computer |
-| `gpu_mean_ms`, `gpu_p95_ms` | work of the GPU for a new frame when it never waits. Measured before the rest for half of `seconds`, in five rounds with the speeds in turn, so that a change of the clock meets all of them. It is the mean over the new frames between the same two source frames, because the first of them pays for what the others share |
+| `gpu_mean_ms`, `gpu_p95_ms`, `gpu_p99_ms` | work of the GPU for a new frame when it never waits. Measured before the rest for half of `seconds`, in five rounds with the levels in turn, so that a change of the clock meets all of them. It is the mean over the new frames between the same two source frames, because the first of them pays for what the others share |
 
 `gpu_mhz` holds an Adreno GPU at or below a clock, as a player on a phone does (`rife_options.gpu_megahertz`); other GPUs take no notice of it.
 
-A speed keeps up if `gpu_p95_ms` is well below the time per new frame, 20.8 ms for the 48 new ones per second of 24 to 60. The other times do not tell that: a GPU that rests between frames lowers its clock, and
-then even the fastest speed takes long.
+A level keeps up if `gpu_p95_ms` is well below the time per new frame, 20.8 ms for the 48 new ones per second of 24 to 60. The other times do not tell that: a GPU that rests between frames lowers its clock, and
+then even the fastest level takes long.
+
+`device.presets` finds out what the presets `smooth`, `balanced` and `quality` are for `model` on `device` ([levels.md](levels.md)), in five to ten seconds. It times only the levels that it has to, at full load, and compiles no others.
+
+| | |
+|---|---|
+| `cpu_mean_ms` | as above, for 1080p |
+| `sizes` | for frames of 1080, 1440 and 2160 lines, each with `lines`, `items` and `presets` |
+| `items` | the levels that were timed, in that order: `level`, `gpu_mean_ms`, `gpu_p99_ms` of a new frame |
+| `presets` | for film shown at `fps` 60 and 120: the levels `smooth`, `balanced` and `quality`, and `keeps_up`: false if even the fastest level has not enough time |
+
+A player hands the level on as `max-720/4`: from this one down, whatever the GPU keeps up with.
 
 Whatever makes frames computes one picture first when a model is new to a GPU, its driver or this version of the program; its right values are in the model file. `check_db` says how close this GPU came, 60 and more are
 usual. Under 50 the kernels without matrix units are tried, which `kernels` of the result then names, and if those are wrong too the action fails with `wrong_picture` ([vulkan.md](vulkan.md)). A model file without these values is
@@ -158,7 +169,7 @@ copy in the program and says why in `not_refreshed`. Nothing else goes on the ne
 | field of an item | |
 |---|---|
 | `state` | `built_in`: beside the program; `installed`: downloaded; `update`: on this computer, and there is a later one; `available`; `needs_newer_program`: can be downloaded by a later version of this program only |
-| `file`, `quality` | of models on this computer |
+| `file`, `levels` | of models on this computer |
 | `removable` | the user downloaded it |
 | `size_mb`, `tags` | tags as in the catalog: `recommended`, `unfinished` |
 | `name` | as the catalog has it, else as in the file |
@@ -184,12 +195,12 @@ on stderr says it before the work begins.
 |---|---|---|---|
 | `video.interpolate` | `fps` | `60` | frames per second (`60`, `24000/1001`; `23.976`, `29.97` and `59.94` mean the exact ones) or a multiple (`2x`). Higher or lower than that of the video: every frame of the result is the one of its time, new where the video has none, and the length stays |
 | | `format` | `source` | `source`: below; `editing`: ProRes 422 HQ with 10 bits in a `.mov` file (or `.mkv`, if `output` says so), compressed sound as PCM with 24 bits, PCM as it is. Large, about 220 Mbit/s for 1080p with 30 frames per second |
-| | `model`, `quality`, `device` | `4.25.lite-exits`, `best`, first | `quality`: `fastest`, `fast`, `balanced`, `high` or `best`. Where a model has fewer speeds for the size of the video, the best ones keep their names and the names below them mean the fastest one |
+| | `model`, `level`, `device` | `4.25.lite-exits`, `quality`, first | `level`: `smooth`, `balanced` or `quality`, at 1080p 360/3, 720/3 and 720/4; or the most lines that the network sees and the block after which it stops: `720/4`, `all/4` ([levels.md](levels.md)). A size of video without that level takes the best one that is no larger |
 | `video.compare` | as above, and `right` | `film` | the left half as `video.interpolate` makes it, a line, and in the right half at every moment the last frame of the video |
 | `video.slow_motion` | `slowdown` | `2` | the video takes this many times as long; examples 2, 4, 8 |
 | | `sound` | `slow` | `slow` (same pitch), `keep` (plays at its own speed and ends early), `none` |
 | | `fps`, `format` | that of the input, `source` | as above |
-| | `model`, `quality`, `device` | | as above |
+| | `model`, `level`, `device` | | as above |
 
 The result has the codec and the colour tags of the video. More than 8 bits become 10: where nothing on this computer encodes them with that codec, with H.264, HEVC, AV1 or VP9, and if none does, as ProRes. Only then, or
 where the file named by `output` cannot hold ProRes, are they 8. ProRes, DNxHD, CineForm and uncompressed 4:2:2 become ProRes 422 HQ. A source with changing
@@ -205,7 +216,7 @@ Cuts are not interpolated, and repeated frames are not computed again.
 | `images.between` | `first`, `second`, `output` | | files of the same size |
 | | `time` | `0.5` | |
 
-They take `webp_quality`, `model`, `quality` and `device` too, return `output` (and `frames`), and need no ffmpeg. Pictures are RGB with 8 bits. In a folder nothing is computed across a cut.
+They take `webp_quality`, `model`, `level` and `device` too, return `output` (and `frames`), and need no ffmpeg. Pictures are RGB with 8 bits. In a folder nothing is computed across a cut.
 
 `video.frames input start_s fps width height output` gives pictures of a video. Picture n is the one shown at `start_s + n / fps`, so a rate above that of the video repeats pictures, and two videos read
 at the same rate stay in step. `fps` defaults to that of the video, `width` and `height` to its size; with all three given the first picture comes sooner, because the video is not examined first. `output` is a folder for PNG files, or `-`: raw RGBA, `width * height * 4` bytes per picture,
@@ -229,7 +240,7 @@ The letters are those of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-v
 | `-n`, `-s` | only with models of version 4 | always |
 | `-g` | `-1` is the CPU, `0,1` are two GPUs | `-1` is refused; of several the first one is used, with a line on stderr |
 | `-j` | threads | no effect |
-| `-u` | motion at half the size | `quality=high`: a smaller picture for the network where the model has one for this size |
+| `-u` | motion at half the size | `level=1080/4`: a smaller picture for the network where the video is larger than that |
 | `-x`, `-z` | averages of several runs | no effect, with a line on stderr |
 | `-q`, `-l` | in TNTwise's fork: quality of WebP, list of GPUs | the same |
 | `-o` with a folder that does not exist | 255 | the folder is made |

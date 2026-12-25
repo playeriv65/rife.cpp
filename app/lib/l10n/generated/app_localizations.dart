@@ -224,17 +224,11 @@ abstract class L10n {
   /// **'Quality'**
   String get quality;
 
-  /// No description provided for @fastest.
+  /// No description provided for @smoothPreset.
   ///
   /// In en, this message translates to:
-  /// **'Fastest'**
-  String get fastest;
-
-  /// No description provided for @fast.
-  ///
-  /// In en, this message translates to:
-  /// **'Fast'**
-  String get fast;
+  /// **'Smooth'**
+  String get smoothPreset;
 
   /// No description provided for @balanced.
   ///
@@ -242,17 +236,23 @@ abstract class L10n {
   /// **'Balanced'**
   String get balanced;
 
-  /// No description provided for @high.
+  /// No description provided for @level.
   ///
   /// In en, this message translates to:
-  /// **'High quality'**
-  String get high;
+  /// **'Level'**
+  String get level;
 
-  /// No description provided for @best.
+  /// No description provided for @levelLines.
   ///
   /// In en, this message translates to:
-  /// **'Best quality'**
-  String get best;
+  /// **'{lines} lines, block {block}'**
+  String levelLines(String lines, String block);
+
+  /// No description provided for @levelAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All lines, block {block}'**
+  String levelAll(String block);
 
   /// No description provided for @gpu.
   ///
@@ -602,11 +602,17 @@ abstract class L10n {
   /// **'Preparing new frames'**
   String get preparing;
 
-  /// No description provided for @automatic.
+  /// No description provided for @byHand.
   ///
   /// In en, this message translates to:
-  /// **'Automatic'**
-  String get automatic;
+  /// **'By hand'**
+  String get byHand;
+
+  /// No description provided for @allLevels.
+  ///
+  /// In en, this message translates to:
+  /// **'All levels'**
+  String get allLevels;
 
   /// No description provided for @recommended.
   ///
@@ -617,8 +623,26 @@ abstract class L10n {
   /// No description provided for @loweredTo.
   ///
   /// In en, this message translates to:
-  /// **'Now {quality}, to keep up'**
-  String loweredTo(String quality);
+  /// **'Now {level}, to keep up'**
+  String loweredTo(String level);
+
+  /// No description provided for @sameLevel.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as {presets}'**
+  String sameLevel(String presets);
+
+  /// No description provided for @handTooSlow.
+  ///
+  /// In en, this message translates to:
+  /// **'This level takes longer than there is time here, so some frames are left out. A preset keeps up.'**
+  String get handTooSlow;
+
+  /// No description provided for @allTooSlow.
+  ///
+  /// In en, this message translates to:
+  /// **'Even the fastest level takes longer than there is time here, so some frames are left out.'**
+  String get allTooSlow;
 
   /// No description provided for @measuredOn.
   ///
@@ -629,7 +653,7 @@ abstract class L10n {
   /// No description provided for @heavy.
   ///
   /// In en, this message translates to:
-  /// **'New frames keep the GPU busy for {percent}% of the time. A lower quality draws less power.'**
+  /// **'New frames keep the GPU busy for {percent}% of the time. A faster level draws less power.'**
   String heavy(int percent);
 
   /// No description provided for @tooSlow.
@@ -659,7 +683,7 @@ abstract class L10n {
   /// No description provided for @speedTest.
   ///
   /// In en, this message translates to:
-  /// **'Finding the best quality for this computer: about 20 seconds, the fan may be heard'**
+  /// **'Finding the best quality for this computer: about 10 seconds, the fan may be heard'**
   String get speedTest;
 
   /// No description provided for @skip.
@@ -923,7 +947,7 @@ abstract class L10n {
   /// No description provided for @measuring.
   ///
   /// In en, this message translates to:
-  /// **'Measuring, about 20 seconds'**
+  /// **'Measuring, about 15 seconds'**
   String get measuring;
 
   /// No description provided for @measure.
@@ -1823,8 +1847,8 @@ abstract class L10n {
   /// No description provided for @tuningGain.
   ///
   /// In en, this message translates to:
-  /// **'{size} {quality}: {before} → {after} ms per frame'**
-  String tuningGain(String size, String quality, String before, String after);
+  /// **'{size} {level}: {before} → {after} ms per frame'**
+  String tuningGain(String size, String level, String before, String after);
 
   /// No description provided for @tuningNothing.
   ///

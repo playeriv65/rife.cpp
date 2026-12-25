@@ -42,10 +42,7 @@ class _Facts extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 880;
-        final speeds = [
-          for (final lines in SpeedTest.sizes.keys)
-            if (test.speedsAt(lines) case final speeds?) _Speeds(test: test, lines: lines, speeds: speeds),
-        ];
+        final speeds = [for (final size in test.sizes) _Speeds(size)];
         final left = [if (test.rates case final rates?) _rates(l10n, rates), _about(l10n)];
         final right = [_engine(l10n, textTheme, colorScheme)];
         return ListView(
@@ -73,7 +70,10 @@ class _Facts extends StatelessWidget {
             const SizedBox(height: 16),
             _buttons(context, l10n),
             if (test.busy) ...[const SizedBox(height: 12), Text(l10n.busyWhenMeasured, style: textTheme.bodySmall)],
-            if (speeds.isNotEmpty) ...[const SizedBox(height: 28), _Columns(wide: wide, children: speeds)],
+            if (speeds.isNotEmpty) ...[
+              const SizedBox(height: 28),
+              _Columns(wide: constraints.maxWidth >= 1240, children: speeds),
+            ],
             const SizedBox(height: 28),
             _Columns(
               wide: wide,
@@ -94,11 +94,10 @@ class _Facts extends StatelessWidget {
       return SelectableText(l10n.cannotRun(missing), style: TextStyle(color: colors.error));
     }
     if (test.wrong case final wrong?) return Text(errorText(l10n, wrong), style: TextStyle(color: colors.error));
-    final [hd, uhd] = [for (final lines in SpeedTest.sizes.keys) test.recommendedAt(lines)];
+    final sizes = test.sizes;
+    String best(SizeSpeeds size) => levelLabel(l10n, size.of(Preset.quality));
     return Text(
-      hd == null || uhd == null
-          ? l10n.runsHere
-          : l10n.recommendedLevels(qualityLabel(l10n, hd), qualityLabel(l10n, uhd)),
+      sizes.isEmpty ? l10n.runsHere : l10n.recommendedLevels(best(sizes.first), best(sizes.last)),
       style: texts.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
     );
   }
@@ -119,7 +118,7 @@ class _Facts extends StatelessWidget {
         FilledButton.tonalIcon(
           onPressed: test.again,
           icon: const Icon(Icons.speed),
-          label: Text(test.speedsAt(SpeedTest.sizes.keys.first) == null ? l10n.measure : l10n.measureAgain),
+          label: Text(test.sizes.isEmpty ? l10n.measure : l10n.measureAgain),
         ),
       OutlinedButton.icon(
         onPressed: () async {
@@ -287,19 +286,17 @@ class _Row extends StatelessWidget {
   }
 }
 
-/// The times of a size of video, a line for every level.
+/// What the test found for a size of video: a line for every level that it timed, with the presets that are this level at 60 frames per second.
 class _Speeds extends StatelessWidget {
-  final SpeedTest test;
-  final int lines;
-  final Speeds speeds;
-  const _Speeds({required this.test, required this.lines, required this.speeds});
+  final SizeSpeeds size;
+  const _Speeds(this.size);
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
     final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
     final head = textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant);
-    final recommended = test.recommendedAt(lines);
+    final best = size.of(Preset.quality);
     Widget cell(Widget child, {bool first = false}) => Padding(
       padding: EdgeInsets.fromLTRB(first ? 8 : 0, 7, 8, 7),
       child: Align(alignment: first ? Alignment.centerLeft : Alignment.centerRight, child: child),
@@ -315,7 +312,7 @@ class _Speeds extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        Text(lines == 1080 ? '1080p' : '4K', style: textTheme.titleMedium),
+        Text(size.lines == 2160 ? '4K' : '${size.lines}p', style: textTheme.titleMedium),
         Table(
           columnWidths: const {
             0: FlexColumnWidth(2.2),
@@ -333,14 +330,14 @@ class _Speeds extends StatelessWidget {
           children: [
             TableRow(
               children: [
-                cell(Text(l10n.quality, style: head), first: true),
-                for (final text in [l10n.meanMs, 'P95', l10n.newFramesPerSecond, '60 fps', '120 fps'])
+                cell(Text(l10n.level, style: head), first: true),
+                for (final text in [l10n.meanMs, 'P99', l10n.newFramesPerSecond, '60 fps', '120 fps'])
                   cell(Text(text, style: head, textAlign: TextAlign.end)),
               ],
             ),
-            for (final MapEntry(key: quality, value: speed) in speeds.entries)
+            for (final MapEntry(key: level, value: speed) in size.byTime)
               TableRow(
-                decoration: quality == recommended ? BoxDecoration(color: colorScheme.secondaryContainer) : null,
+                decoration: level == best ? BoxDecoration(color: colorScheme.secondaryContainer) : null,
                 children: [
                   cell(
                     first: true,
@@ -348,14 +345,18 @@ class _Speeds extends StatelessWidget {
                       spacing: 8,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(qualityLabel(l10n, quality)),
-                        if (quality == recommended)
-                          Text(l10n.recommended, style: textTheme.labelSmall?.copyWith(color: colorScheme.primary)),
+                        Text(levelLabel(l10n, level)),
+                        for (final preset in Preset.values)
+                          if (size.of(preset) == level)
+                            Text(
+                              presetLabel(l10n, preset),
+                              style: textTheme.labelSmall?.copyWith(color: colorScheme.primary),
+                            ),
                       ],
                     ),
                   ),
-                  number(speed.gpuMs.toStringAsFixed(1)),
-                  number(speed.gpuP95Ms.toStringAsFixed(1)),
+                  number(speed.meanMs.toStringAsFixed(1)),
+                  number(speed.p99Ms.toStringAsFixed(1)),
                   number('${speed.newFps.round()}'),
                   keepsUp(speed, 60),
                   keepsUp(speed, 120),

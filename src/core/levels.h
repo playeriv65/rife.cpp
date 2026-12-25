@@ -1,0 +1,156 @@
+// The levels of a model by name, and what people choose among: three presets. Models bring their levels (docs/levels.md); which of them are worth their time,
+// and how much of it a preset may take, stands here and nowhere else.
+#pragma once
+#include <algorithm>
+#include <climits>
+#include <cmath>
+#include <iterator>
+#include <numeric>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "model.h"
+#include "timeline.h"
+
+enum Preset { SMOOTH, BALANCED, QUALITY };
+constexpr const char* kPresets[] = {"smooth", "balanced", "quality"};
+
+// Of the time that there is for a new frame, for 99 in 100 of them. The rest is for the player, other programs and a GPU that gets warm
+constexpr double kShares[] = {0, 0.3, 0.6};  // smooth is always the fastest level
+
+// The levels that are taken without being asked for, by the measured quality of their pictures, the best one last. More time without a better picture is left
+// out: such a level has to be named. `balanced`: this preset where nobody has timed the GPU
+struct Worth {
+  int frame;  // as Level
+  struct Place {
+    int lines, block;
+  };
+  std::vector<Place> levels;
+  Place balanced;
+};
+inline const std::vector<Worth>& worth() {
+  static const std::vector<Worth> all = {
+      {1080, {{360, 3}, {480, 3}, {720, 3}, {720, 4}}, {720, 3}},
+      {1440, {{480, 3}, {720, 3}, {1080, 3}, {1080, 4}}, {720, 3}},
+      {0, {{480, 3}, {720, 3}, {1080, 3}, {1080, 4}}, {720, 3}},
+  };
+  return all;
+}
+
+// "720/4": lines of the network's picture and the last block; "all/4": all lines
+inline std::string name_of(const Level& l) { return (l.lines ? std::to_string(l.lines) : "all") + "/" + std::to_string(l.block); }
+
+class Levels {
+ public:
+  Levels() = default;
+  explicit Levels(std::vector<Level> of_a_size) : all(std::move(of_a_size)) {
+    for (const Worth& w : worth()) {
+      if (all.empty() || w.frame != all[0].frame) continue;
+      for (int l = 0; l < size(); ++l)
+        for (const Worth::Place& p : w.levels)
+          if (all[l].lines == p.lines && all[l].block == p.block) {
+            if (p.lines == w.balanced.lines && p.block == w.balanced.block) balanced_ = l;
+            automatic.push_back(l);
+          }
+    }
+    if (!automatic.empty() && automatic.front() == 0) return;
+    automatic.resize(all.size());  // a model with levels of its own
+    std::iota(automatic.begin(), automatic.end(), 0);
+    balanced_ = (size() - 1) / 2;
+  }
+
+  std::vector<Level> all;      // the fastest first
+  std::vector<int> automatic;  // those of `all` that are worth their time
+
+  int size() const { return static_cast<int>(all.size()); }
+  // Where nobody has timed the GPU
+  int of(Preset p) const { return p == SMOOTH ? automatic.front() : p == BALANCED ? balanced_ : automatic.back(); }
+  // What a program asks for: a preset, which gets faster while the GPU does not keep up; "max-720/4", which does so too, from this level on, for programs that
+  // know the GPU; or "720/4", which stays. A size of video without that level takes the best one that is no larger. level -1: it is none of these
+  struct Wish {
+    int level;
+    bool stays;
+  };
+  Wish find(const std::string& name) const {
+    for (const Preset p : {SMOOTH, BALANCED, QUALITY})
+      if (name == kPresets[p]) return {of(p), false};
+    const bool most = name.rfind("max-", 0) == 0;
+    const std::string level = name.substr(most ? 4 : 0);
+    const size_t slash = level.find('/');
+    const auto number = [](const std::string& s) {
+      return s.empty() || s.size() > 5 || s.find_first_not_of("0123456789") != std::string::npos ? -1 : std::stoi(s);
+    };
+    if (slash == std::string::npos) return {-1, false};
+    const int lines = level.substr(0, slash) == "all" ? INT_MAX : number(level.substr(0, slash)), block = number(level.substr(slash + 1));
+    if (lines < 1 || block < 0) return {-1, false};
+    int found = 0;
+    const int frame = all[0].frame ? all[0].frame : INT_MAX;
+    for (int l = 0; l < size(); ++l)
+      if ((all[l].lines ? all[l].lines : frame) <= lines && all[l].block <= block) found = l;
+    return {found, !most};
+  }
+
+ private:
+  int balanced_ = 0;
+};
+
+// ms that there are for a new frame when film with 24 frames per second is shown with `fps`: some of these are its own frames
+inline double ms_for_a_new_frame(int fps) {
+  const Step step(24, fps);
+  int made = 0;
+  for (int n = 0; n < fps; ++n) made += step.at(n).t > 0;
+  return 1e3 / made;
+}
+
+// Finds out what the presets are on a GPU, with few levels timed: a better one takes longer, so for each limit the next one is in the middle of those that are
+// still in question. Whoever times them asks for `next` until there is none
+class PresetSearch {
+ public:
+  static constexpr int kRates[] = {60, 120};
+
+  // hint: `place` of the search for another size of frames, where this one begins; -1: none
+  PresetSearch(const Levels& levels, int hint) : some_(levels.automatic), took_(some_.size()), hint_(hint) {}
+
+  int next() const {  // -1: everything is known
+    for (const double limit : limits()) {
+      const auto [fits, fails] = around(limit);
+      if (fails - fits > 1) return some_[hint_ > fits && hint_ < fails ? hint_ : (fits + fails) / 2];
+    }
+    return -1;
+  }
+  void took(int level, double ms) { took_[std::find(some_.begin(), some_.end(), level) - some_.begin()] = ms; }  // that 99 in 100 new frames need at most
+  // Whether such a time is so near to a limit that a longer look is worth it
+  static bool is_close(double ms) {
+    const std::vector<double> all = limits();
+    return std::any_of(all.begin(), all.end(), [&](double limit) { return std::abs(ms / limit - 1) < 0.15; });
+  }
+
+  int of(Preset p, int fps) const { return some_[p == SMOOTH ? 0 : std::max(0, around(kShares[p] * ms_for_a_new_frame(fps)).first)]; }
+  // Whether the fastest level is fast enough. One that nobody had to time is
+  bool keeps_up(int fps) const { return took_[0] <= ms_for_a_new_frame(fps); }
+  int place() const { return std::max(0, around(limits()[0]).first); }
+
+ private:
+  static std::vector<double> limits() {
+    std::vector<double> all;
+    for (const int fps : kRates)
+      for (const Preset p : {QUALITY, BALANCED}) all.push_back(kShares[p] * ms_for_a_new_frame(fps));
+    return all;
+  }
+  // The last level that is known to fit and the first one that is known not to
+  std::pair<int, int> around(double limit) const {
+    int fits = -1, fails = static_cast<int>(some_.size());
+    for (int n = 0; n < static_cast<int>(some_.size()); ++n)
+      if (took_[n] > 0 && took_[n] <= limit) fits = n;
+    for (int n = fails - 1; n > fits; --n)
+      if (took_[n] > limit) fails = n;
+    return {fits, fails};
+  }
+
+  std::vector<int> some_;
+  std::vector<double> took_;  // 0: not timed
+  int hint_;
+};
+
+constexpr const char* kLevelHelp = "smooth, balanced or quality, or the lines of the network's picture and its last block, such as 720/4 or all/4";

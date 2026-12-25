@@ -1,0 +1,109 @@
+"""Levels by name, and which of them the presets mean on a GPU (src/core/levels.h)"""
+
+import ctypes as c
+import itertools
+
+import pytest
+from conftest import built
+
+HD = (1080, ((360, 3), (480, 3), (720, 3), (720, 4), (0, 4)))
+QHD = (1440, ((480, 3), (720, 3), (1080, 3), (1080, 4), (0, 4)))
+UHD = (0, ((480, 3), (720, 3), (1080, 3), (1080, 4), (0, 4)))
+OWN = (0, ((0, 0), (0, 1), (0, 2)))  # a model with levels that nobody has compared
+
+
+@pytest.fixture(scope='module')
+def core():
+    return c.CDLL(str(built('rife_core')))
+
+
+def text(level):
+    return f'{level[0] or "all"}/{level[1]}'
+
+
+def given(size):
+    frame, levels = size
+    return frame, (c.c_int * (2 * len(levels)))(*sum(levels, ())), len(levels)
+
+
+@pytest.mark.parametrize(
+    'size, name, level, stays',
+    [
+        (HD, 'smooth', '360/3', False),
+        (HD, 'balanced', '720/3', False),
+        (HD, 'quality', '720/4', False),  # all lines take twice as long and look no better
+        (HD, '720/3', '720/3', True),
+        (HD, 'max-720/3', '720/3', False),
+        (HD, 'all/4', 'all/4', True),
+        (HD, '1080/4', 'all/4', True),
+        (HD, '1080/3', '720/3', True),  # one that this size does not have: the best one that is no larger
+        (HD, '100/3', '360/3', True),
+        (QHD, 'quality', '1080/4', False),
+        (UHD, '720/4', '720/3', True),
+        (UHD, '2160/4', '1080/4', True),
+        (UHD, 'all/4', 'all/4', True),
+        (OWN, 'smooth', 'all/0', False),
+        (OWN, 'balanced', 'all/1', False),
+        (OWN, 'quality', 'all/2', False),
+        *(
+            (HD, name, None, False)
+            for name in ('', 'best', '720', '720/', '/4', 'x/4', '720/4/', '720:4', '-1/4', 'max-quality', '720/4 ')
+        ),
+    ],
+)
+def test_names(core, size, name, level, stays):
+    found = c.c_int()
+    n = core.find_level(*given(size), name.encode(), c.byref(found))
+    assert (None if n < 0 else text(size[1][n]), bool(found.value)) == (level, stays)
+
+
+def search(core, size, took, hint=-1):
+    """Balanced and quality at 60 and at 120 frames per second, and which levels were timed"""
+    found, keeps_up, asked, place = (c.c_int * 6)(), (c.c_int * 2)(), (c.c_int * 9)(), c.c_int(hint)
+    n = core.find_presets(*given(size), (c.c_double * len(took))(*took), c.byref(place), found, keeps_up, asked)
+    names = [text(size[1][level]) for level in found]
+    assert names[0] == names[3] == text(size[1][0])  # smooth is always the fastest one
+    return names[1:3], names[4:], list(keeps_up), [text(size[1][level]) for level in asked[:n]], place.value
+
+
+@pytest.mark.parametrize(
+    'took, at_60, at_120, keeps_up, timed',
+    [  # 20.8 ms for a new frame at 60: up to 6.25 of them are balanced, up to 12.5 quality; at 120 half of that
+        ([1, 1.2, 1.5, 2, 4], ['720/4', '720/4'], ['720/4', '720/4'], [1, 1], ['480/3', '720/3', '720/4']),
+        ([2.4, 3, 4.6, 7.4, 14], ['720/3', '720/4'], ['480/3', '720/3'], [1, 1], ['480/3', '720/3', '720/4']),
+        ([6.5, 8, 9, 18, 40], ['360/3', '720/3'], ['360/3', '360/3'], [1, 1], ['480/3', '720/3', '720/4', '360/3']),
+        ([15, 20, 25, 45, 99], ['360/3', '360/3'], ['360/3', '360/3'], [1, 0], ['480/3', '360/3']),
+        ([30, 40, 50, 90, 200], ['360/3', '360/3'], ['360/3', '360/3'], [0, 0], ['480/3', '360/3']),
+    ],
+)
+def test_presets_follow_the_times(core, took, at_60, at_120, keeps_up, timed):
+    assert search(core, HD, took)[:4] == (at_60, at_120, keeps_up, timed)
+
+
+@pytest.mark.parametrize(
+    'took, hint, timed',
+    [
+        ([1.5, 1.7, 1.9, 2.9, 7], 3, ['1080/4']),  # a fast GPU: one level says everything
+        ([7.4, 9.1, 12.9, 22, 69], 3, ['1080/4', '720/3', '1080/3', '480/3']),
+        ([30, 40, 50, 90, 200], 0, ['480/3']),
+    ],
+)
+def test_a_search_begins_where_the_one_before_ended(core, took, hint, timed):
+    assert search(core, UHD, took, hint)[3] == timed
+
+
+def test_the_search_finds_what_timing_all_of_them_finds(core):
+    """Whatever the times are, as long as a better level takes longer"""
+    steps = (1.5, 2.9, 5, 11, 19, 30)
+    for took in itertools.combinations_with_replacement(steps, 4):
+        for hint in range(-1, 4):
+            at_60, at_120, _, timed, place = search(core, UHD, (*took, 99), hint)
+            best = lambda limit: max([0, *(n for n in range(4) if took[n] <= limit)])  # noqa: B023
+            expected = [text(UHD[1][best(1000 / 48 * share)]) for share in (0.3, 0.6, 0.15, 0.3)]
+            assert at_60 + at_120 == expected and len(timed) == len(set(timed)) and place == best(12.5)
+
+
+def test_a_model_without_one_of_the_levels(core):
+    """The others are still compared"""
+    some = (0, ((480, 3), (720, 3), (1080, 3), (0, 4)))
+    assert search(core, some, [1, 1, 1, 1])[0] == ['1080/3', '1080/3']

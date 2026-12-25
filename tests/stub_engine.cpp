@@ -18,6 +18,7 @@
 #include "../src/core/choice.h"
 #include "../src/core/compare.h"
 #include "../src/core/failure.h"
+#include "../src/core/levels.h"
 #include "../src/engine/engine.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -44,7 +45,7 @@ class StubEngine : public Engine {
 
 struct StubEngine::State {
   rife_video video;
-  int levels;
+  Levels levels;
   double ms;
   std::string fault;  // of its kernels: wrong, error, crash or hang
   std::mutex gpu, choice_mutex;
@@ -57,15 +58,15 @@ struct StubEngine::State {
   void ask(int level) {  // with choice_mutex
     const auto now = std::chrono::steady_clock::now();
     if (prepare && !choice) {
-      choice = std::make_unique<LevelChoice>(levels), begun = now, unready = {level};
+      choice = std::make_unique<LevelChoice>(std::vector<double>(levels.size()), levels.automatic), begun = now, unready = {level};
       for (int l = level - 1; l >= 0; --l) unready.push_back(l);
-      for (int l = level + 1; l < levels; ++l) unready.push_back(l);
+      for (int l = level + 1; l < levels.size(); ++l) unready.push_back(l);
     }
     for (; !unready.empty() && now - begun > std::chrono::duration<double>(prepare); begun = now)
       choice->ready(unready.front(), takes(unready.front())), unready.erase(unready.begin());
   }
 
-  double takes(int level) const { return ms * (level + 1) / levels; }
+  double takes(int level) const { return ms * (level + 1) / levels.size(); }
   std::atomic<int> left{INT_MAX};  // calls until the GPU is gone
   void work() {
     if (--left < 0) throw Failure(RIFE_FAILED, "the \"GPU\" is gone");
@@ -116,13 +117,13 @@ StubEngine::StubEngine(const Model& model, const rife_options& options, const ri
   const std::string kernels = environment("RIFE_STUB_KERNELS") + environment("RIFE_STUB_UNTRIED"), faults = environment("RIFE_STUB_FAULTS");
   const std::string own = !plain && kernels.find("matrix") != std::string::npos ? "matrix=" : "plain=";
   if (const size_t at = faults.find(own); at != std::string::npos) state_->fault = faults.substr(at + own.size(), faults.find(' ', at) - at - own.size());
-  state_->video = video, state_->levels = static_cast<int>(model.levels_for(video.width, video.height, options.realtime).size()),
+  state_->video = video, state_->levels = Levels(model.levels_for(video.width, video.height)),
   state_->ms = std::max(1e-3, std::atof(environment("RIFE_STUB_MS").c_str()));
   if (const std::string fail = environment("RIFE_STUB_FAIL"); !fail.empty()) state_->left = std::atoi(fail.c_str());
   std::vector<double> alone;
-  for (int l = 0; l < state_->levels; ++l) alone.push_back(state_->takes(l));
+  for (int l = 0; l < state_->levels.size(); ++l) alone.push_back(state_->takes(l));
   state_->prepare = std::atof(environment("RIFE_STUB_PREPARE").c_str());
-  if (!state_->prepare) state_->choice = std::make_unique<LevelChoice>(alone);
+  if (!state_->prepare) state_->choice = std::make_unique<LevelChoice>(alone, state_->levels.automatic);
   log("open %dx%d %d bit, network %d rows, off %d, filter %s, %s\n", video.width, video.height, video.bits, options.network_height, options.off,
       options.output_filter ? options.output_filter : "of the model", model.int8 ? "int8" : "fp16");
 }
@@ -210,7 +211,7 @@ Tuning Engine::tune(const Model& model, const rife_options&, bool, const std::ve
   Tuning t;
   t.cuts.layers["res 24 24"][1000] = {1, 8, 1};
   for (const rife_video& v : videos)
-    for (int l = 0; l < static_cast<int>(model.levels_for(v.width, v.height, false).size()); ++l) t.gains.push_back({v.width, v.height, l, 2, 1.9});
+    for (const Level& l : model.levels_for(v.width, v.height)) t.gains.push_back({v.width, v.height, l.lines, l.block, 2, 1.9});
   return t;
 }
 

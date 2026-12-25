@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../state/devices.dart';
-import '../state/speed_test.dart';
 import '../state/tuning.dart';
 import 'labels.dart';
 
@@ -159,7 +158,7 @@ class _Notice extends StatelessWidget {
       Devices(all: [final first, ...]) when first.missing != null => l10n.cannotRun(first.missing!),
       _ => test.wrong == null ? null : errorText(l10n, test.wrong!),
     };
-    final measured = [for (final lines in SpeedTest.sizes.keys) test.speedsAt(lines)].every((speeds) => speeds != null);
+    final measured = test.sizes.isNotEmpty;
     final reminds = trouble == null && measured && test.progress == null && (tuning?.reminds ?? false);
     if (trouble == null && !reminds && (devices.all.isEmpty || measured && test.progress == null)) {
       return const SizedBox.shrink();

@@ -24,11 +24,10 @@ import numpy as np
 
 from .library import BGR, PARTS, RGB, Error, Library, Video, frame
 
-__all__ = ['PARTS', 'QUALITIES', 'Error', 'Interpolator', 'Picture', 'count', 'devices']
+__all__ = ['PARTS', 'Error', 'Interpolator', 'Picture', 'count', 'devices']
 
 HERE = Path(__file__).parent
 MODEL = HERE / 'rife-4.25.lite-exits.gguf'
-QUALITIES = ('fastest', 'fast', 'balanced', 'high', 'best')
 NEAR = 1e-3  # of the time between two pictures: the picture itself is taken
 CUT, SAME = 0.8, 1  # limits for rife_compare, src/core/compare.h
 IDS = itertools.count()
@@ -128,7 +127,8 @@ class Memory:
 
 
 class Interpolator:
-    """`model`: a GGUF file for rife.cpp. `quality`: one of QUALITIES. `device`: a place in devices(). The network is loaded for the size and type of the first pictures, and
+    """`model`: a GGUF file for rife.cpp. `level`: "smooth", "balanced" or "quality", or the most lines that the network sees and the block after
+    which it stops, such as "720/4" or "all/4". `device`: a place in devices(). The network is loaded for the size and type of the first pictures, and
     again when they change. Several threads may use one Interpolator.
 
     `backend`: "vulkan", or "cuda" for NVIDIA GPUs from the generation Turing on, where the package has the file for it (docs/cuda.md). The pictures are the same.
@@ -137,10 +137,8 @@ class Interpolator:
     and "int8" for a network in 8 bit, if the model holds one."""
 
     def __init__(
-        self, model=MODEL, quality='best', device=0, off=(), output_filter=None, arithmetic=None, backend='vulkan'
+        self, model=MODEL, level='quality', device=0, off=(), output_filter=None, arithmetic=None, backend='vulkan'
     ):
-        if quality not in QUALITIES:
-            raise ValueError(f'quality is one of {", ".join(QUALITIES)}, not {quality}')
         parts = functools.reduce(operator.or_, (PARTS[name] for name in off), 0)
         self.model, self.options = (
             model,
@@ -148,7 +146,7 @@ class Interpolator:
         )
         self.library = loaded(backend)
         self.gpu = device if backend == 'cuda' else None  # whose memory the network reads
-        self.below_best = len(QUALITIES) - 1 - QUALITIES.index(quality)
+        self.level = level
         self.network, self.kind, self.lock = None, None, threading.Lock()
 
     def __call__(self, first, second, time=0.5, out=None):
@@ -195,7 +193,7 @@ class Interpolator:
         if a.kind != b.kind:
             raise ValueError('the two pictures differ in size or type')
         network = self._opened(a.kind)
-        level = max(0, network.levels() - 1 - self.below_best)
+        level = network.find_level(self.level).level
         frames = a.frame(self.gpu), b.frame(self.gpu)
         return a.filled(lambda made: network.interpolate(*frames, time, level, [made]), self.gpu, out)
 

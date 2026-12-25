@@ -1,16 +1,31 @@
-import 'dart:math' as math;
-
 import 'action.dart';
 
-/// How much of the network makes the new frames, by the names of the program and the plugin, the fastest first.
-enum Quality {
-  fastest,
-  fast,
+/// What people choose among, by the names of the program: how much of its time the GPU may spend on new frames. Which level of the network that is,
+/// the speed test says. A level is a text like `720/4`: at most so many lines of the picture, `all` of them, and the block after which it stops.
+enum Preset {
+  smooth,
   balanced,
-  high,
-  best;
+  quality;
 
-  static Quality? of(Object? name) => values.asNameMap()[name];
+  static Preset? of(Object? name) => values.asNameMap()[name];
+}
+
+/// The levels that a network has for pictures of up to so many [lines], the fastest first.
+class SizeLevels {
+  final int lines;
+  final List<String> all;
+
+  /// Those that are taken without being named: more time for the others gives no better picture.
+  final List<String> automatic;
+
+  /// Where nobody has timed the GPU.
+  final Map<Preset, String> presets;
+
+  SizeLevels.fromJson(Json json)
+    : lines = json['lines']! as int,
+      all = [...json['all']! as List],
+      automatic = [...json['automatic']! as List],
+      presets = {for (final preset in Preset.values) preset: json[preset.name]! as String};
 }
 
 /// What the right half of the picture shows while the left one has new frames.
@@ -26,74 +41,77 @@ enum RightHalf {
   memc,
 }
 
-/// What the speed test found about a quality, in milliseconds per new frame.
+/// Of [sizes] the smallest that so many [lines] fit into, else the largest.
+T? forLines<T>(List<T> sizes, int lines, int Function(T size) of) =>
+    sizes.where((size) => of(size) >= lines).firstOrNull ?? sizes.lastOrNull;
+
+/// What the speed test found about a level, in milliseconds per new frame.
 class Speed {
   /// Of the GPU alone when it works without a pause: at the few frames of a video it lowers its clock and would look slower
   /// than it is.
-  final double gpuMs;
-  final double gpuP95Ms;
+  final double meanMs;
 
-  /// Copying and waiting around the GPU, which is the same for every quality and overlaps with its work.
-  final double cpuMs;
+  /// 99 of 100 take no longer.
+  final double p99Ms;
 
   /// New frames in a second of nothing else.
-  double get newFps => 1000 / gpuMs;
-  const Speed({required this.gpuMs, required this.gpuP95Ms, required this.cpuMs});
+  double get newFps => 1000 / meanMs;
 
   Speed.fromJson(Json json)
-    : this(
-        gpuMs: (json['gpu_mean_ms']! as num).toDouble(),
-        gpuP95Ms: (json['gpu_p95_ms']! as num).toDouble(),
-        cpuMs: (json['cpu_mean_ms']! as num).toDouble(),
-      );
+    : meanMs = (json['gpu_mean_ms']! as num).toDouble(),
+      p99Ms = (json['gpu_p99_ms']! as num).toDouble();
+}
 
-  Json toJson() => {'gpu_mean_ms': gpuMs, 'gpu_p95_ms': gpuP95Ms, 'cpu_mean_ms': cpuMs};
+/// What the speed test found for pictures of up to so many [lines]. It times only the levels that it has to: of the others it is known that they take
+/// more or less than one of these.
+class SizeSpeeds {
+  final int lines;
+  final Map<String, Speed> levels;
+  final Map<int, ({Map<Preset, String> levels, bool keepsUp})> _presets;
 
-  /// The speed on the [way] from this one, 0, to the [other], 1.
-  Speed towards(Speed other, double way) {
-    double between(double a, double b) => a + way * (b - a);
-    return Speed(
-      gpuMs: between(gpuMs, other.gpuMs),
-      gpuP95Ms: between(gpuP95Ms, other.gpuP95Ms),
-      cpuMs: between(cpuMs, other.cpuMs),
-    );
-  }
+  SizeSpeeds.fromJson(Json json)
+    : lines = json['lines']! as int,
+      levels = {
+        for (final item in (json['items']! as List).cast<Json>()) item['level']! as String: Speed.fromJson(item),
+      },
+      _presets = {
+        for (final item in (json['presets']! as List).cast<Json>())
+          item['fps']! as int: (
+            levels: {for (final preset in Preset.values) preset: item[preset.name]! as String},
+            keepsUp: item['keeps_up']! as bool,
+          ),
+      };
 
-  Speed atLeast(Speed? other) => other == null
-      ? this
-      : Speed(gpuMs: math.max(gpuMs, other.gpuMs), gpuP95Ms: math.max(gpuP95Ms, other.gpuP95Ms), cpuMs: cpuMs);
+  /// Those that were timed, the fastest first.
+  List<MapEntry<String, Speed>> get byTime =>
+      [...levels.entries]..sort((a, b) => a.value.meanMs.compareTo(b.value.meanMs));
+
+  String of(Preset preset, {int fps = 60}) => _presets[fps]!.levels[preset]!;
+
+  /// Whether there is a level that is fast enough.
+  bool keepsUp({int fps = 60}) => _presets[fps]!.keepsUp;
 }
 
 /// What making new frames has cost in the last [seconds], as the plugin says.
 class Smoothing {
   static const seconds = 2;
 
-  /// In use now: at most the chosen one, a faster one where that is too slow.
-  final Quality quality;
+  /// In use now: that of the preset or a faster one, or the one that was named.
+  final String level;
 
   /// Per new frame.
   final double meanMs;
   final double p95Ms;
 
-  /// New frames that were not made, because even the fastest quality was too slow.
+  /// New frames that were not made, because there was no time for them.
   final int leftOut;
 
-  const Smoothing({required this.quality, required this.meanMs, required this.p95Ms, this.leftOut = 0});
+  const Smoothing({required this.level, required this.meanMs, required this.p95Ms, this.leftOut = 0});
 
   /// From the file that the plugin writes; null for anything else.
   static Smoothing? fromJson(Json json) => switch (json) {
-    {
-      'quality': final String quality,
-      'mean_ms': final num mean,
-      'p95_ms': final num p95,
-      'left_out': final int leftOut,
-    } =>
-      Smoothing(
-        quality: Quality.values.byName(quality),
-        meanMs: mean.toDouble(),
-        p95Ms: p95.toDouble(),
-        leftOut: leftOut,
-      ),
+    {'level': final String level, 'mean_ms': final num mean, 'p95_ms': final num p95, 'left_out': final int leftOut} =>
+      Smoothing(level: level, meanMs: mean.toDouble(), p95Ms: p95.toDouble(), leftOut: leftOut),
     _ => null,
   };
 }

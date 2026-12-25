@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:web/web.dart';
 
 import '../model/action.dart';
-import '../model/smoothing.dart';
 import '../model/video_info.dart';
 import '../ports/rife.dart';
 import 'engine.dart';
@@ -54,20 +53,8 @@ class WebRife implements Rife {
           return await _describe();
         case 'device.rates':
           return ((await (await engine).rates().toDart).dartify()! as Map).cast<String, Object?>();
-        case 'device.benchmark':
-          final times = await (await engine)
-              .benchmark(
-                await _named(arguments['model']),
-                BenchmarkSize(
-                  width: arguments['width']! as int,
-                  height: arguments['height']! as int,
-                  seconds: arguments['seconds']! as num,
-                ),
-                progress,
-                aborter.signal,
-              )
-              .toDart;
-          return {'items': _items(times.toDart)};
+        case 'device.presets':
+          return await _presets(await _named(arguments['model']), onProgress, aborter.signal);
         case 'video.probe':
           return ((await (await engine).probe(arguments['input']! as String).toDart).dartify()! as Map)
               .cast<String, Object?>();
@@ -109,17 +96,17 @@ class WebRife implements Rife {
     final network = {
       'model': {'type': 'string', 'default': model, 'values_from': 'model.list'},
     };
-    const quality = {
+    const level = {
       'type': 'string',
-      'default': 'best',
-      'enum': ['fastest', 'fast', 'balanced', 'high', 'best'],
+      'default': 'quality',
+      'examples': ['smooth', 'balanced', 'quality', '720/4', 'all/4'],
     };
     Json action(String id, Json properties) => {
       'id': id,
       'parameters': {'type': 'object', 'properties': properties},
     };
     return [
-      action('device.benchmark', {
+      action('device.presets', {
         ...network,
         'device': {'type': 'string', 'default': '0'},
       }),
@@ -131,7 +118,7 @@ class WebRife implements Rife {
           'examples': ['23.976', '24', '25', '29.97', '30', '50', '59.94', '60', '2x', '4x'],
         },
         ...network,
-        'quality': quality,
+        'level': level,
       }),
       action('video.slow_motion', {
         'input': {'type': 'string'},
@@ -150,7 +137,7 @@ class WebRife implements Rife {
           'examples': ['60', '2x'],
         },
         ...network,
-        'quality': quality,
+        'level': level,
       }),
     ];
   }
@@ -173,7 +160,7 @@ class WebRife implements Rife {
     ModelFile model,
   ) async {
     final input = arguments['input']! as String;
-    final job = Conversion(quality: arguments['quality']! as String);
+    final job = Conversion(level: arguments['level']! as String);
     if (arguments['fps'] case final String fps) job.fps = fps;
     if (arguments['slowdown'] case final num times) {
       job
@@ -189,29 +176,40 @@ class WebRife implements Rife {
     return {...result, 'output': '${result['output']}#${Uri.encodeComponent(result['name']! as String)}'};
   }
 
-  /// The best level is the best quality; where there are fewer of them, the lower names are missing (src/core/quality.h).
-  static List<Json> _items(List<LevelTime> times) => [
-    for (final (i, time) in times.indexed)
-      if (i + Quality.values.length >= times.length)
-        {
-          'quality': Quality.values[i + Quality.values.length - times.length].name,
-          'gpu_mean_ms': time.mean,
-          'gpu_p95_ms': time.p95,
-          'cpu_mean_ms': 0, // the page waits for the GPU and copies nothing
-        },
-  ];
+  /// `device.presets` of docs/cli.md. The page waits for the GPU and copies nothing.
+  static Future<Json> _presets(ModelFile model, void Function(RunProgress)? onProgress, AbortSignal signal) async {
+    const lines = [1080, 1440, 2160];
+    final sizes = <Json>[];
+    var hint = -1;
+    for (final (i, height) in lines.indexed) {
+      final size = FrameSize(width: height * 16 ~/ 9, height: height, hint: hint);
+      final found = await (await engine).presets(model, size, signal).toDart;
+      hint = found.place;
+      sizes.add(jsonDecode(found.json) as Json);
+      onProgress?.call((fraction: (i + 1) / lines.length, remaining: null));
+    }
+    return {'cpu_mean_ms': 0, 'sizes': sizes};
+  }
 
   Future<List<Json>> _list({required bool all}) async => [
     for (final model in await _models)
-      if (_recommended(model))
-        _network(model, 'built_in', here: true)
-      else if ((await (await engine).has(ModelFile.parse(_file(model))).toDart).toDart)
-        _network(model, 'installed', here: true, removable: true)
+      if (await _levelsHere(model) case final levels?)
+        _network(model, _recommended(model) ? 'built_in' : 'installed', levels: levels, removable: !_recommended(model))
+      else if (_recommended(model))
+        _network(model, 'built_in')
       else if (all)
         _network(model, 'available'),
   ];
 
-  static Json _network(Json model, String state, {bool here = false, bool removable = false}) {
+  /// The file says it, so it has to be in the browser.
+  static Future<List<Json>?> _levelsHere(Json model) async {
+    final file = ModelFile.parse(_file(model));
+    return (await (await engine).has(file).toDart).toDart
+        ? [...jsonDecode((await (await engine).levels(file).toDart).toDart) as List]
+        : null;
+  }
+
+  static Json _network(Json model, String state, {List<Json>? levels, bool removable = false}) {
     final description = model['description']! as Json;
     return {
       'id': model['id'],
@@ -224,7 +222,8 @@ class WebRife implements Rife {
       'size_mb': (model['size']! as num) / (1 << 20),
       'state': state,
       'removable': removable,
-      if (here) 'file': _file(model),
+      if (state != 'available') 'file': _file(model),
+      'levels': ?levels,
     };
   }
 

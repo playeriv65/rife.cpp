@@ -62,6 +62,6 @@ struct Engine::Beside {
 #endif
 
 // The engine for CUDA, which is a library of its own beside this one (loaded.cpp): there is only one that needs it, and most programs never do
-std::unique_ptr<Engine> open_cuda(const rife_options& options, const rife_video& video, int& levels);
+std::unique_ptr<Engine> open_cuda(const rife_options& options, const rife_video& video);
 const rife_gpu* describe_cuda_gpu(int gpu);
 int count_cuda_gpus();

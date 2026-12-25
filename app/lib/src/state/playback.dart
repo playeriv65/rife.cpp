@@ -3,9 +3,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../model/level_limit.dart';
 import '../model/media.dart';
 import '../model/player_status.dart';
-import '../model/quality_limit.dart';
 import '../model/smoothing.dart';
 import '../ports/handheld.dart';
 import '../ports/player.dart';
@@ -52,7 +52,7 @@ class Playback extends ChangeNotifier {
   /// Runs while the video or the first new frames are awaited. A computer without a GPU needs three minutes for the first ones.
   Timer? _patience;
   static const _longest = Duration(minutes: 5);
-  QualityLimit _limit = QualityLimit();
+  LevelLimit _limit = LevelLimit(1);
 
   int _played = 0;
 
@@ -66,7 +66,7 @@ class Playback extends ChangeNotifier {
 
   /// The network of the new frames, with its date: an update has the same file.
   String? _network;
-  (Quality?, double)? _toldLimit;
+  (String?, double)? _toldLimit;
   RightHalf? _toldRight;
 
   Drag _drag = Drag.none;
@@ -170,10 +170,19 @@ class Playback extends ChangeNotifier {
   /// Whether the volume may go beyond 100%.
   set boost(bool on) => _preferences['boost'] = on;
 
-  /// The quality that the user chose; null: the recommended one.
-  Quality? get chosen => Quality.of(_preferences['quality']);
-  set chosen(Quality? quality) {
-    _preferences['quality'] = quality?.name;
+  /// What the user chose: a [Preset], or a level by name, [byHand].
+  Preset? get preset => byHand == null ? Preset.of(_preferences['level']) ?? Preset.balanced : null;
+  set preset(Preset? preset) => _choose(preset!.name);
+
+  /// Such a level stays, however slow it is; null: one of the presets.
+  String? get byHand => switch (_preferences['level']) {
+    final String level when level.contains('/') => level,
+    _ => null,
+  };
+  set byHand(String? level) => _choose(level!);
+
+  void _choose(String level) {
+    _preferences['level'] = level;
     if (_limit.climbing) _limit = _newLimit();
     _changed();
   }
@@ -185,17 +194,53 @@ class Playback extends ChangeNotifier {
     _changed();
   }
 
-  /// Pixels of a frame as it is made: no more than the screen has.
-  double get _pixels => _status.screen.pixelsOf(_status.width, _status.height);
-  Speeds? get speeds => speedTest.speeds(_pixels);
-  Quality? get recommended => speedTest.recommended(_pixels, fps: fps);
+  /// The size of a frame as it is made: no larger than the screen.
+  int get _lines => _status.screen.linesOf(_status.width, _status.height);
 
-  /// The quality that is wanted. Before the speed test that is a fast one, and then better ones as long as all frames reach the
-  /// screen. The one in use can be faster: the plugin takes it back by its own times, and [QualityLimit] by the frames that reach
-  /// the screen.
-  Quality get quality => chosen ?? recommended ?? _limit.best;
+  /// What the network has for this size; null before it is known.
+  SizeLevels? get levels => _status.width == 0 ? null : models.current?.levelsFor(_lines);
 
-  QualityLimit _newLimit() => chosen == null && recommended == null ? QualityLimit.climbing() : QualityLimit();
+  /// What the speed test found for this size.
+  SizeSpeeds? get speeds => _status.width == 0 ? null : speedTest.speedsFor(_lines);
+
+  /// The level of a preset for this film, if the computer keeps up; null before the network is known.
+  String? levelOf(Preset preset) => speeds?.of(preset, fps: fps) ?? levels?.presets[preset];
+
+  /// Whether the GPU is fast enough for a level; null where the speed test did not need to know.
+  bool? keepsUp(String level) {
+    final (all, speeds) = (levels?.all, this.speeds);
+    if (all == null || speeds == null) return null;
+    final at = all.indexOf(level);
+    for (final MapEntry(key: other, value: speed) in speeds.levels.entries) {
+      final fits = SpeedTest.keepsUp(speed, fps: fps);
+      // A better level takes longer
+      if (other == level || (fits ? at < all.indexOf(other) : at > all.indexOf(other))) return fits;
+    }
+    return null;
+  }
+
+  /// The level that is in use instead of that of the preset, because the computer did not keep up.
+  String? get lowered {
+    if (_limit.climbing) return null; // nobody knows yet what it can do
+    final (used, wanted) = (_status.smoothing?.level, preset == null ? null : levelOf(preset!));
+    if (used == null || wanted == null) return null;
+    final all = levels?.all ?? const [];
+    return all.contains(used) && all.indexOf(used) < all.indexOf(wanted) ? used : null;
+  }
+
+  /// The best level that may be used for the preset. Before the speed test that is a fast one, and then better ones as long as all frames reach the screen.
+  /// The one in use can be faster: the filter takes it back by its own times, and [LevelLimit] by the frames that reach the screen.
+  String get _level {
+    if (byHand case final level?) return level;
+    final automatic = levels?.automatic;
+    if (automatic == null) return preset!.name;
+    return 'max-${automatic[math.min(automatic.indexOf(levelOf(preset!)!), _limit.best)]}';
+  }
+
+  LevelLimit _newLimit() {
+    final count = levels?.automatic.length ?? 1;
+    return speeds == null ? LevelLimit.climbing(count) : LevelLimit(count);
+  }
 
   Motion get motion {
     if (_asked == null || _error != null) return Motion.nothing;
@@ -322,7 +367,7 @@ class Playback extends ChangeNotifier {
           null when _silent <= _longestSilence => status.withSmoothing(before),
           _ => status,
         };
-        if (another || resized) _limit = _newLimit(); // the size decides what is recommended
+        if (another || resized) _limit = _newLimit(); // the size decides what the presets are
         if (second) _second();
         _changed();
       },
@@ -356,10 +401,11 @@ class Playback extends ChangeNotifier {
     if (smoothing == null) return;
     times.add(smoothing.meanMs);
     if (times.length > 60) times.removeAt(0);
-    if (shown == null || _drag != Drag.none) {
+    if (levels == null) models.again(); // a browser has read the network now
+    if (shown == null || _drag != Drag.none || byHand != null) {
       _limit.disturbed();
     } else {
-      _limit.second(late, smoothing.quality);
+      _limit.second(late, levels?.automatic.indexOf(smoothing.level) ?? 0);
     }
   }
 
@@ -408,22 +454,22 @@ class Playback extends ChangeNotifier {
   }
 
   void _tell() {
-    final best = Quality.values[math.min(quality.index, _limit.best.index)];
+    final level = _level;
     // The window follows the mouse as fast as the GPU draws it, for which new frames make room
     final limit = switch (_drag) {
-      Drag.none => (best, 0.0),
-      Drag.move => (best, 0.4),
+      Drag.none => (level, 0.0),
+      Drag.move => (level, 0.4),
       Drag.size => (null, 0.0),
     };
-    if (limit != _toldLimit) {
+    if (limit != _toldLimit && _status.width > 0) {
       _toldLimit = limit;
       player.limit(limit.$1, gap: limit.$2);
     }
     if (_right != _toldRight) player.compare(_toldRight = _right);
     final model = models.current?.file;
-    // The size of the video decides about the quality, so it is known first
+    // The size of the video decides about the level, so it is known first
     final wants = model != null && smooth && speedTest.wrong == null && _notSmooth == null && _status.width > 0;
-    final rate = _limit.exhausted && _status.suits(48) ? 48 : fps;
+    final rate = byHand == null && _limit.exhausted && _status.suits(48) ? 48 : fps;
     // The other methods made 60 of the demo
     final wanted = wants ? (_status.screen, model, rate == 60 ? null : rate) : null;
     if (wanted == _told) return;

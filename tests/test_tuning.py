@@ -104,7 +104,7 @@ def test_tuning_counts_for_every_program_until_it_is_forgotten(rife):
     assert '"progress": 0.5' in said
     first = made['items'][0]
     assert (first['width'], first['height'], first['before_ms'], first['after_ms']) == (1920, 1080, 2, 1.9)
-    assert {item['width'] for item in made['items']} == {1920, 3840} and made['items'][-1]['quality'] == 'best'
+    assert {item['width'] for item in made['items']} == {1920, 3840} and made['items'][-1]['level'] == 'all/1'
     assert rife('device.describe')[0]['tuned'] == {'current': True, 'items': made['items']}
     assert 'tuned' in rife('device.benchmark', *FILM)[2]
     assert rife('device.untune')[0]['ok'] and rife('device.untune')[0]['ok']

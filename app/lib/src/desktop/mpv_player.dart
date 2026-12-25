@@ -305,8 +305,8 @@ class MpvPlayer implements Player {
   }
 
   @override
-  Future<void> limit(Quality? best, {double gap = 0}) async {
-    if (_connection case final connection?) await _frames.limit(connection, best, gap: gap);
+  Future<void> limit(String? level, {double gap = 0}) async {
+    if (_connection case final connection?) await _frames.limit(connection, level, gap: gap);
   }
 
   @override

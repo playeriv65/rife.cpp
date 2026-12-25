@@ -275,17 +275,17 @@ def test_a_line_about_the_times_at_the_end(rife, tmp_path, monkeypatch):
     )
 
 
-def test_the_quality_that_may_be_used(rife, tmp_path, monkeypatch):
+def test_the_level_that_is_wanted(rife, tmp_path, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '4')  # 2 at the faster level
     status = tmp_path / 'status.json'
-    for options, used, ms in (({'quality': 'high'}, 'high', 2), ({'quality': 'fast'}, 'high', 2), ({}, 'best', 4)):
+    for options, used, ms in (({'level': 'smooth'}, 'all/0', 2), ({'level': 'all/0'}, 'all/0', 2), ({}, 'all/1', 4)):
         for realtime in (0, 0.7):
             clip = rife(video(range(9)), realtime=realtime, status=str(status), **options)
             assert len(list(clip.frames())) == 18
             now = json.loads(status.read_text())  # written with the first new frame, and then once per second
             assert now == {
                 'new_frames': True,
-                'quality': used,
+                'level': used,
                 'mean_ms': ms,
                 'p95_ms': ms,
                 'late': 0,
@@ -299,20 +299,21 @@ def test_the_quality_that_may_be_used(rife, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('realtime', [0, 0.7])
 def test_a_limit_from_outside(rife, log, tmp_path, realtime):
-    """A player lowers the quality for now, or asks for room for its own pictures, and takes that back"""
+    """A player wants a faster level for now, or asks for room for its own pictures, and takes that back"""
     limit = tmp_path / 'limit'
     clip = rife(video(range(60)), limit=str(limit), realtime=realtime)
     best = '0' if realtime else '1'  # up again only after a while
     frames = []
     for text, levels, gap in (
-        ('fastest\n', ['0'], None),
-        ('fastest 0.4\n', ['0'], '0.40'),
+        ('max-all/0\n', ['0'], None),
+        ('max-all/0 0.4\n', ['0'], '0.40'),
         ('', ['0'], None),  # half written
         ('none', [], '0.00'),
         (None, [best], None),
-        ('high', ['0'], None),
+        ('smooth', ['0'], None),
         ('nonsense', ['0'], None),  # with a warning
-        ('best 0.4\r\n', [best], '0.40'),
+        ('quality 0.4\r\n', [best], '0.40'),
+        ('all/1', ['1'], '0.00'),
     ):
         limit.unlink(missing_ok=True) if text is None else limit.write_bytes(text.encode())
         time.sleep(0.12)
@@ -337,7 +338,7 @@ def test_a_limit_from_outside(rife, log, tmp_path, realtime):
 def test_the_right_half_can_show_something_else(rife, tmp_path, format, box, side):
     """The film as it is, or what another method makes: the stand-in shows the farther one of the two frames for that"""
     limit = tmp_path / 'limit'
-    limit.write_text(f'best 0 {side}')
+    limit.write_text(f'quality 0 {side}')
     size = {'max_width': box[0], 'max_height': box[1]} if box else {}
     film = video(range(6), format=format)
     clip = rife(film, factor_num=4, limit=str(limit), **size)
@@ -367,7 +368,19 @@ def test_too_slow_a_gpu_makes_as_many_frames_as_it_can(rife, log, tmp_path, monk
     made = sum(line.startswith('frame') for line in log().splitlines())
     assert made == pytest.approx(96 * 0.7 * 1e3 * float(FILM) / 2 / 100, abs=1.5)
     now = json.loads(status.read_text())
-    assert now['left_out'] > 10 and now['quality'] == 'high' and now['frames'] <= made
+    assert now['left_out'] > 10 and now['level'] == 'all/0' and now['frames'] <= made
+
+
+def test_a_level_that_was_named_stays(rife, log, tmp_path, monkeypatch):
+    """It takes 40 ms and there are 21: frames are left out, and no other level comes in its place"""
+    monkeypatch.setenv('RIFE_STUB_MS', '40')
+    status = tmp_path / 'status'
+    clip = rife(video(range(34), size=(246, 320)), realtime=0.7, level='all/1', status=str(status))
+    for n in range(66):
+        clip.get_frame(n)
+    levels = [line.split()[6] for line in log().splitlines() if line.startswith('frame')]
+    assert set(levels) == {'1'} and len(levels) == pytest.approx(66 * 0.7 * 1e3 * float(FILM) / 2 / 40, abs=2)
+    assert json.loads(status.read_text())['left_out'] > 3
 
 
 def test_source_frames_leave_their_time_to_the_new_ones(rife, log, monkeypatch):
@@ -386,7 +399,7 @@ def test_a_gap_leaves_less_time_for_a_frame(rife, log, tmp_path, monkeypatch, ga
     """24 of 29 ms fit, but not when the GPU rests for as long again"""
     monkeypatch.setenv('RIFE_STUB_MS', '24')
     limit = tmp_path / 'limit'
-    limit.write_text(f'best{gap}\n')
+    limit.write_text(f'quality{gap}\n')
     size = (242, 320 + 2 * faster)  # a network of its own: one that is taken over keeps its level
     list(rife(video(range(60), size=size), limit=str(limit), realtime=0.7).frames())
     levels = [line.split()[6] for line in log().splitlines() if line.startswith('frame')]
@@ -425,7 +438,7 @@ def test_the_film_goes_on_while_the_network_is_compiled(rife, log, tmp_path, mon
     assert not computed(log) and not status.exists() and 'pass' not in log()
     time.sleep(1)
     list(clip.frames())
-    assert len(computed(log)) > 10 and json.loads(status.read_text())['quality'] == 'best'
+    assert len(computed(log)) > 10 and json.loads(status.read_text())['level'] == 'all/1'
     list(rife(video(range(3), size=(248, 320)), **size).frames())
     assert len(computed(log)) > 12
 

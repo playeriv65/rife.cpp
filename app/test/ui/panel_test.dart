@@ -55,7 +55,7 @@ void main() {
     await tap(tester, '4×');
     await tap(tester, 'For editing (ProRes)');
     await tap(tester, 'RIFE nightly 2026-12-22, unfinished');
-    await tap(tester, 'Fast');
+    await tap(tester, '720 lines, block 4');
     files.next = ['/v/a.mp4', '/v/b.mp4'];
     await tap(tester, 'Choose files');
     expect(rife.runs.single.action, 'video.interpolate');
@@ -64,7 +64,7 @@ void main() {
       'fps': '4x',
       'format': 'editing',
       'model': 'nightly',
-      'quality': 'fast',
+      'level': '720/4',
       'device': '0',
     });
     expect(find.text('Waiting'), findsOneWidget);

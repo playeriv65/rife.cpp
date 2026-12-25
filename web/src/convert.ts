@@ -25,7 +25,7 @@ export interface Job {
   fps?: string; // as `rife` takes it; the present rate if not said
   slowdown?: number;
   sound?: 'slow' | 'keep' | 'none'; // with slowdown
-  quality: string;
+  level: string; // Plan.find
   off?: number; // rife_part of include/rife.h
 }
 export interface Engine {
@@ -195,7 +195,7 @@ class Between {
     // chromaLocation 0: at the left pixel. That is what H.264 and its successors mean unless a file says otherwise, and browsers do not tell
     const options = { video: { width, height, rgb: false, bits }, fullRange: color.fullRange === true, chromaLocation: 0, realtime: false, off: job.off };
     const rife = await Rife.open(device, { model: engine.model, plan: engine.plan, ...options });
-    const made = new Between(rife, engine.rates.level(job.quality, rife.levels.length));
+    const made = new Between(rife, rife.find(job.level).level);
     device.onuncapturederror = ({ error }) => (made.wrong ??= new Failure('device_failed', error.message));
     void device.lost.then(({ message }) => (made.wrong ??= new Failure('device_failed', message)));
     await rife.prepare(made.level);

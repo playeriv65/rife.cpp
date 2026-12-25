@@ -19,7 +19,7 @@ double seconds_since(Clock::time_point t) { return std::chrono::duration<double>
 
 struct Shown {  // a level
   rife_video video;
-  int index, block;
+  int lines, block;
   Frames* frames;
   Network* network;
 };
@@ -34,15 +34,14 @@ class Tuner {
       show(f);
       const size_t first = networks.size();
       std::vector<Size> sizes;
-      int index = 0;
-      for (const Level& l : model.levels_for(v.width, v.height, false)) {
+      for (const Level& l : model.levels_for(v.width, v.height)) {
         const Size size = picture_size(v, l.lines, 0, model.padding());
         const auto n = static_cast<size_t>(std::find(sizes.begin(), sizes.end(), size) - sizes.begin());
         if (n == sizes.size()) {
           sizes.push_back(size), networks.push_back(std::make_unique<Network>(vk, weights, f, size, 0));
           vk.run(networks.back()->encode(0, false));
         }
-        levels.push_back({v, index++, l.block, &f, networks[first + n].get()});
+        levels.push_back({v, l.lines, l.block, &f, networks[first + n].get()});
       }
     }
   }
@@ -163,7 +162,7 @@ class Tuner {
         const auto [ms, shares] = compare(before, after);
         const double middle = at_share(shares, 0.5);
         const bool same = middle == 1, right = same || same_picture(*l.frames, before, after), won = right && faster(shares, 0.01);
-        t.gains.push_back({l.video.width, l.video.height, l.index, ms, won ? ms * middle : ms});
+        t.gains.push_back({l.video.width, l.video.height, l.lines, l.block, ms, won ? ms * middle : ms});
         gains |= won;
         if (!same && (!right || middle > 1)) {
           for (const Launch& x : after)

@@ -18,7 +18,7 @@ export interface Video {
   bits?: number; // 8 if not said; more: samples of 16 bits, of which the lowest ones count
 }
 export interface Settings {
-  realtime: boolean; // for playback: without the levels that only files use
+  realtime: boolean; // for playback
   networkHeight: number; // rife_options: the network sees at most so many lines; 0: as the levels say
   off: number; // rife_part of include/rife.h
   nvidia: boolean; // the kernels per pixel sum up in fp32, and tiles of outputs share a group
@@ -33,9 +33,19 @@ export interface Plane {
   words: number;
 }
 export interface Level {
+  name: string; // 720/4, as rife_level_name of include/rife.h
+  automatic: boolean; // worth its time: `pick` may choose it
   height: number; // of the network's picture
   width: number;
   block: number; // the last one that runs
+}
+export interface Wish {
+  level: number;
+  stays: boolean; // also when the GPU is too slow for it
+}
+export interface Found {
+  presets: { fps: number; smooth: number; balanced: number; quality: number; keepsUp: boolean }[]; // levels
+  place: number; // a hint for the search with another size of video
 }
 export interface Layout {
   slots: number[][]; // images of the planes of every frame that is kept
@@ -70,7 +80,18 @@ export interface Exports {
   rife_web_take(id: number, level: number, fullRange: number, steps: number): number;
   rife_web_seen(id: number, cells: number): void;
   rife_web_change(a: number, b: number): number;
-  rife_web_choose(ms: number, levels: number): void;
+  rife_web_choose(ms: number): void;
+  rife_web_level_name(level: number): number;
+  rife_web_find_level(name: number, stays: number): number;
+  rife_web_automatic(level: number): number;
+  rife_web_levels(model: number, bytes: number): number;
+  rife_web_search(hint: number): void;
+  rife_web_search_next(): number;
+  rife_web_search_took(level: number, ms: number): void;
+  rife_web_search_close(ms: number): number;
+  rife_web_search_found(preset: number, fps: number): number;
+  rife_web_search_keeps_up(fps: number): number;
+  rife_web_search_place(): number;
   rife_web_took(level: number, a: number, b: number, ms: number, now: number): void;
   rife_web_pick(most: number, best: number, now: number): number;
   rife_web_beside(method: number, x: number, y: number, width: number, height: number): void;
@@ -78,7 +99,6 @@ export interface Exports {
   rife_web_shared(t: number): number;
   rife_web_moved(a: number, b: number, pixels: number): number;
   rife_web_look(id: number, luma: number): void;
-  rife_web_level(quality: number, levels: number): number;
   rife_web_rate(text: number, own: number, grid: number, rate: number): number;
   rife_web_file(fps: number, grid: number, tick: number, rate: number, slowdown: number): void;
   rife_web_file_expected(seconds: number): number;
@@ -111,6 +131,16 @@ export async function start(module: WebAssembly.Module, host?: Host): Promise<Ex
   wasm = (await WebAssembly.instantiate(module, imports)).exports as unknown as Exports;
   wasm._initialize?.();
   return wasm;
+}
+
+// What `model.list` says of the levels of a model, as JSON
+export async function levels(module: WebAssembly.Module, model: ArrayBuffer): Promise<string> {
+  const wasm = await start(module);
+  const at = wasm.rife_web_memory(model.byteLength);
+  new Uint8Array(wasm.memory.buffer, at, model.byteLength).set(new Uint8Array(model));
+  const said = wasm.rife_web_levels(at, model.byteLength);
+  if (!said) throw new DOMException(text(wasm.memory, wasm.rife_web_error()), 'DataError');
+  return text(wasm.memory, said);
 }
 
 export class Plan {
@@ -158,7 +188,11 @@ export class Plan {
     const v = new Uint32Array(this.wasm.memory.buffer, from, 26 + 3 * new Uint32Array(this.wasm.memory.buffer, from, 1)[0]);
     const planes = [0, 1, 2].map((i) => ({ width: v[14 + 4 * i], height: v[15 + 4 * i], at: v[16 + 4 * i], words: v[17 + 4 * i] }));
     const levels: Level[] = [];
-    for (let i = 26; i < v.length; i += 3) levels.push({ height: v[i], width: v[i + 1], block: v[i + 2] });
+    for (let i = 26; i < v.length; i += 3) {
+      const n = levels.length;
+      const name = text(this.wasm.memory, this.wasm.rife_web_level_name(n));
+      levels.push({ name, automatic: !!this.wasm.rife_web_automatic(n), height: v[i], width: v[i + 1], block: v[i + 2] });
+    }
     return { slots: [0, 1, 2].map((s) => [...v.slice(1 + 3 * s, 4 + 3 * s)]), output: v[10], motion: v[11], cells: v[12], cellBytes: v[13], planes, levels };
   }
 
@@ -195,9 +229,34 @@ export class Plan {
     return (['follows', 'cut', 'same'] as const)[kind];
   }
 
+  // The level that a person or a program asks for: a preset, `720/4`, or `max-720/4` (rife_find_level of include/rife.h)
+  find(name: string): Wish {
+    const at = this.copied(new TextEncoder().encode(`${name}\0`));
+    const level = this.wasm.rife_web_find_level(at, this.cell);
+    const stays = !!new Uint32Array(this.wasm.memory.buffer, this.cell, 1)[0];
+    this.wasm.rife_web_release(at);
+    if (level < 0) throw this.error();
+    return { level, stays };
+  }
+  // Times levels until it is known what the presets are here (PresetSearch of src/core/levels.h). time: ms of a new frame, for a short or a longer look
+  async search(hint: number, time: (level: number, longer: boolean) => Promise<number>): Promise<Found> {
+    const { wasm } = this;
+    wasm.rife_web_search(hint);
+    for (let level = wasm.rife_web_search_next(); level >= 0; level = wasm.rife_web_search_next()) {
+      const ms = await time(level, false);
+      wasm.rife_web_search_took(level, wasm.rife_web_search_close(ms) ? await time(level, true) : ms);
+    }
+    const presets = [60, 120].map((fps) => {
+      const [smooth, balanced, quality] = [0, 1, 2].map((p) => wasm.rife_web_search_found(p, fps));
+      return { fps, smooth, balanced, quality, keepsUp: !!wasm.rife_web_search_keeps_up(fps) };
+    });
+    return { presets, place: wasm.rife_web_search_place() };
+  }
+
+  // 0 for levels that are not ready
   choose(ms: number[]): void {
     const at = this.copied(new Float64Array(ms));
-    this.wasm.rife_web_choose(at, ms.length);
+    this.wasm.rife_web_choose(at);
     this.wasm.rife_web_release(at);
   }
   took(level: number, a: number, b: number, ms: number, now: number): void {

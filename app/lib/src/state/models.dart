@@ -46,6 +46,9 @@ class Models extends ChangeNotifier {
 
   bool _asked = false;
 
+  /// Asks this computer once more: the player has read the network, which says what levels it has.
+  Future<void> again() => _list();
+
   /// Asks GitHub what there is. Only the page with the list does that.
   Future<void> refresh() async {
     _asked = true;
@@ -109,7 +112,7 @@ class Models extends ChangeNotifier {
       final program = await _rife.run('actions', const {});
       _standard =
           [for (final action in program['actions']! as List) RifeAction.fromJson(action as Json)]
-                  .firstWhere((action) => action.id == 'device.benchmark')['model']!
+                  .firstWhere((action) => action.id == 'device.presets')['model']!
                   .defaultValue
               as String?;
       await _list();

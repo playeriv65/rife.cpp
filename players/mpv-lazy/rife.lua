@@ -1,14 +1,20 @@
--- Turns MEMC_RIFE_VK.vpy on and off in mpv, limits its quality, and shows what it does. In input.conf:
+-- Turns MEMC_RIFE_VK.vpy on and off in mpv, chooses its level, and shows what it does. In input.conf:
 --   TAB        script-binding rife/switch
 --   Shift+TAB  script-binding rife/status
---   1          script-message-to rife quality fastest      (fast, balanced, high, best)
+--   1          script-message-to rife level smooth         (balanced, quality, or one level such as 720/4 or all/4)
 --   6          script-binding rife/rate                    (60 or 120 frames per second)
 local utils = require 'mp.utils'
 
 local script = '~~/vs/MEMC_RIFE_VK.vpy'
 local status = mp.command_native({'expand-path', '~~/rife-status.json'})
-local names = {fastest = '最快', fast = '较快', balanced = '均衡', high = '高画质', best = '最高画质'}
-local on, quality, target = true, 'best', 60
+local names = {smooth = '流畅', balanced = '平衡', quality = '画质'}
+local on, level, target = true, 'quality', 60
+
+-- 720/4 is 720 行 4 级
+local function name_of(level)
+    local lines, block = level:match('^(%w+)/(%d+)$')
+    return names[level] or lines and ('%s 行 %s 级'):format(lines == 'all' and '全部' or lines, block) or level
+end
 
 local function apply()
     local filters = {}
@@ -16,7 +22,7 @@ local function apply()
         if f.label ~= 'rife' then filters[#filters + 1] = f end
     end
     if on then
-        local options = utils.format_json({Quality = quality, Status = status, Fps_Out = target == 60 and 'auto' or target})
+        local options = utils.format_json({Level = level, Status = status, Fps_Out = target == 60 and 'auto' or target})
         -- mpv asks for as many frames ahead as the processor has threads, and those are lost when the filter changes
         local params = {file = script, ['user-data'] = options, ['concurrent-frames'] = '6'}
         filters[#filters + 1] = {name = 'vapoursynth', label = 'rife', params = params}
@@ -35,8 +41,8 @@ local function describe()
     if file then file:close() end
     if now and not now.new_frames then return text .. '\n片源帧率已经够高，不需要补帧' end
     if now then
-        text = text .. ('\n档位：%s（上限 %s）    每个新画面 %.1f 毫秒，95%% 不超过 %.1f    迟到 %.0f%%，略过 %d')
-            :format(names[now.quality], names[quality], now.mean_ms, now.p95_ms, 100 * now.late, now.left_out)
+        text = text .. ('\n档位：%s（选的是%s）    每个新画面 %.1f 毫秒，95%% 不超过 %.1f    迟到 %.0f%%，略过 %d')
+            :format(name_of(now.level), name_of(level), now.mean_ms, now.p95_ms, 100 * now.late, now.left_out)
     end
     return text
 end
@@ -65,9 +71,9 @@ mp.add_key_binding(nil, 'rate', function()
     apply()
     mp.osd_message('补帧到 ' .. target .. ' 帧/秒', 2)
 end)
-mp.register_script_message('quality', function(name)
-    quality, on = name, true
+mp.register_script_message('level', function(name)
+    level, on = name, true
     apply()
-    mp.osd_message('补帧档位上限：' .. names[name], 2)
+    mp.osd_message('补帧档位：' .. name_of(name), 2)
 end)
 apply()

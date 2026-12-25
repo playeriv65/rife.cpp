@@ -9,10 +9,7 @@ import '../ports/rife.dart';
 import 'models.dart';
 import 'preferences.dart';
 
-/// For every quality that a size of video has.
-typedef Speeds = Map<Quality, Speed>;
-
-/// Finds out once per computer and model how fast it makes new frames, and which quality suits it. The results count for one GPU with its
+/// Finds out once per computer and model how fast it makes new frames, and which levels of the network the presets are on it. The results count for one GPU with its
 /// driver, one model and one version of the program; when any of them changes the test runs again. It keeps the GPU busy, so it
 /// never runs beside a video: what one interrupts waits for the next start of the program.
 class SpeedTest extends ChangeNotifier {
@@ -30,15 +27,8 @@ class SpeedTest extends ChangeNotifier {
   /// Done when it is clear which results are those of this computer.
   late final Future<void> _known;
 
-  /// The sizes that are tested, by their number of lines. A video uses the results of the next larger one.
-  static const sizes = {1080: 1920, 2160: 3840};
-
-  /// The time for a new frame of film: at 60 every second one of its 24 frames is shown and 48 are new, at 120 all are shown
-  /// and 96 are new.
+  /// ms for a new frame of film: at 60 every second one of its 24 frames is shown and 48 are new, at 120 all are shown and 96 are new.
   static double _msFor(int fps) => 1000 / (fps == 60 ? 48 : fps - 24);
-
-  /// Of the time; the rest is for the player, other programs and a GPU that gets warm.
-  static const _share = 0.6;
 
   /// The GPU with its driver, and the version of the program.
   String? _computer, _version;
@@ -59,14 +49,21 @@ class SpeedTest extends ChangeNotifier {
   /// 0 to 1 while the test runs.
   double? get progress => _progress;
 
-  /// Results of a busy computer: forgotten with the program, and the test runs again at its next start.
-  final Json _doubtful = {};
+  /// The results of a busy computer: forgotten with the program, and the test runs again at its next start.
+  Json? _doubtful;
 
   /// Whether the computer had other work while it was tested.
-  bool get busy => _doubtful.isNotEmpty;
+  bool get busy => _doubtful != null;
 
-  Json get _kept => (_preferences['speed'] as Json?)?[_key] as Json? ?? {};
-  Json get _results => {..._doubtful, ..._kept};
+  Json? get _result => (_preferences['speed'] as Json?)?[_key] as Json? ?? _doubtful;
+
+  /// For every size of picture, the smallest first; none before the test.
+  List<SizeSpeeds> get sizes => [
+    for (final size in (_result?['sizes'] as List? ?? const []).cast<Json>()) SizeSpeeds.fromJson(size),
+  ];
+
+  /// Those for pictures of so many [lines].
+  SizeSpeeds? speedsFor(int lines) => forLines(sizes, lines, (size) => size.lines);
 
   /// Says that the GPU with its present driver computes wrong pictures.
   RifeException? get wrong => _wrong;
@@ -74,8 +71,11 @@ class SpeedTest extends ChangeNotifier {
 
   bool _disposed = false;
 
-  /// Nothing more is tested before the next start of the program.
+  /// Nothing more is tested before the next start of the program: a video or the user ended it.
   bool _over = false;
+
+  /// The model has been tested since the start of the program, with results or without.
+  bool _tried = false;
 
   /// What the GPU reaches in small kernels, whatever the model; null before the test.
   Rates? get rates => switch ((_preferences['rates'] as Json?)?['$_computer $_version']) {
@@ -83,86 +83,51 @@ class SpeedTest extends ChangeNotifier {
     _ => null,
   };
 
-  double _pixelsOf(int lines) => (sizes[lines]! * lines).toDouble();
-  Speeds? speedsAt(int lines) => speeds(_pixelsOf(lines));
-  Quality? recommendedAt(int lines) => recommended(_pixelsOf(lines));
-
-  /// The times for new frames of so many [pixels], or null before the test. Between the tested sizes they grow with the pixels.
-  Speeds? speeds(double pixels) {
-    final [hd, uhd] = [for (final MapEntry(:key, :value) in sizes.entries) (key * value).toDouble()];
-    final [small, large] = [for (final lines in sizes.keys) _results['$lines'] as Json?];
-    final way = ((pixels - hd) / (uhd - hd)).clamp(0.0, 1.0);
-    if (small == null || large == null && way > 0) return null;
-    // A better quality is never less work. Where its time is a little shorter, something disturbed the other one
-    final speeds = <Quality, Speed>{};
-    for (final quality in Quality.values) {
-      final speed = switch ((small[quality.name], large?[quality.name])) {
-        (final Json a, final Json b) => Speed.fromJson(a).towards(Speed.fromJson(b), way),
-        (final Json a, null) when way < 1 => Speed.fromJson(a),
-        (null, final Json b) when way > 0 => Speed.fromJson(b),
-        _ => null,
-      };
-      if (speed != null) speeds[quality] = speed.atLeast(speeds.values.lastOrNull);
-    }
-    return speeds;
-  }
-
-  /// The best quality that leaves the GPU enough rest at [fps], or null before the test. The test plays 60: at 120 a new
-  /// frame costs a little less, as more of them share the work of the network.
-  Quality? recommended(double pixels, {int fps = 60}) {
-    final speeds = this.speeds(pixels);
-    if (speeds == null) return null;
-    final fits = speeds.keys.where((quality) => speeds[quality]!.gpuP95Ms <= _share * _msFor(fps));
-    return Quality.values.lastWhere(fits.contains, orElse: () => Quality.values.firstWhere(speeds.containsKey));
-  }
-
-  /// Whether the GPU has the time for new frames of this quality.
-  static bool keepsUp(Speed speed, {int fps = 60}) => speed.gpuP95Ms <= _msFor(fps);
+  /// Whether the GPU has the time for new frames of a level.
+  static bool keepsUp(Speed speed, {int fps = 60}) => speed.p99Ms <= _msFor(fps);
 
   /// Tests everything once more. What is known stays until there is something new.
   Future<void> again() {
     _over = false;
-    return run(again: true);
+    return run(again: true, rates: true);
   }
 
-  /// Tests what is not known yet, about 20 seconds of work.
-  Future<void> run({bool again = false}) async {
+  /// Finds out what the presets are, if it is not known yet: a few seconds of work. With [rates] also what [rates] says.
+  Future<void> run({bool again = false, bool rates = false}) async {
     await _known;
     await _running; // that of the model before, which ends
-    await (_running = _run(again));
+    await (_running = _run(again, rates));
   }
 
-  Future<void> _run(bool again) async {
-    final missing = [
-      for (final lines in sizes.keys)
-        if (again || !_results.containsKey('$lines')) lines,
-    ];
+  Future<void> _run(bool again, bool withRates) async {
     final model = _models.current;
-    if (_over || _key == null || model == null || !again && rates != null && missing.isEmpty) return;
-    _over = true;
+    if (_over || _key == null || model == null) return;
+    final presets = again || !_tried && _result == null, small = withRates && (again || rates == null);
+    if (!presets && !small) return;
     final abort = _abort = Completer();
     _show(0);
-    final begin = again || rates == null ? 0.1 : 0.0; // of the whole time
-    if (begin > 0) await _measureRates(abort.future);
+    final share = small ? 0.6 : 1.0; // of the whole time
+    if (presets) {
+      _tried = true;
+      await _findPresets(model.id, abort, share);
+    }
+    if (small && !abort.isCompleted) await _measureRates(abort.future);
+    _abort = null;
+    _show(null);
+  }
+
+  Future<void> _findPresets(String model, Completer<void> abort, double share) async {
     try {
-      for (final (i, lines) in missing.indexed) {
-        if (abort.isCompleted) break;
-        final result = await _rife.run(
-          'device.benchmark',
-          {'model': model.id, 'device': _id!, 'width': sizes[lines]!, 'height': lines, 'seconds': 1},
-          onProgress: (progress) => _show(begin + (1 - begin) * (i + progress.fraction) / missing.length),
-          abort: abort.future,
-        );
-        if (abort.isCompleted) break; // the results may be those of another model
-        _keep(lines, {
-          for (final item in (result['items']! as List).cast<Json>()) item['quality']! as String: Speed.fromJson(item),
-        });
-      }
+      final result = await _rife.run(
+        'device.presets',
+        {'model': model, 'device': _id!},
+        onProgress: (progress) => _show(share * progress.fraction),
+        abort: abort.future,
+      );
+      if (!abort.isCompleted) _keep(result); // else the results may be those of another model
     } on RifeException catch (e) {
       if (e.code == 'wrong_picture') _wrong = e;
     }
-    _abort = null;
-    _show(null);
   }
 
   Future<void> _measureRates(Future<void> abort) async {
@@ -174,20 +139,13 @@ class SpeedTest extends ChangeNotifier {
     }
   }
 
-  void _keep(int lines, Map<String, Speed> speeds) {
-    final times = {for (final MapEntry(:key, :value) in speeds.entries) key: value.toJson()};
-    if (speeds.values.any((speed) => speed.cpuMs > _msFor(60) / 4)) {
-      _doubtful['$lines'] = times;
-      return;
-    }
-    _doubtful.remove('$lines');
-    _preferences['speed'] = {
-      ...?_preferences['speed'] as Json?,
-      _key!: {..._kept, '$lines': times},
-    };
+  void _keep(Json result) {
+    final kept = {'sizes': result['sizes']};
+    _doubtful = (result['cpu_mean_ms']! as num) > _msFor(60) / 4 ? kept : null;
+    _preferences['speed'] = {...?_preferences['speed'] as Json?, _key!: _doubtful == null ? kept : null};
   }
 
-  /// Ends the test until the next start of the program; the sizes that are finished stay known.
+  /// Ends the test until the next start of the program.
   void end() {
     _over = true;
     _stop();
@@ -204,7 +162,8 @@ class SpeedTest extends ChangeNotifier {
     if (now == _model) return;
     if (_model != null) {
       _stop();
-      _doubtful.clear();
+      _doubtful = null;
+      _tried = false;
       _wrong = null;
       _over = _computer == null;
     }
@@ -227,7 +186,7 @@ class SpeedTest extends ChangeNotifier {
     try {
       final program = await _rife.run('actions', const {});
       final test = [for (final action in program['actions']! as List) RifeAction.fromJson(action as Json)]
-          .firstWhere((action) => action.id == 'device.benchmark');
+          .firstWhere((action) => action.id == 'device.presets');
       final gpus = ((await _rife.run('device.list', const {}))['items']! as List).cast<Json>();
       final gpu = gpus.firstWhere((gpu) => gpu['id'] == (_device ?? test['device']!.defaultValue));
       _gpu = gpu['name'] as String?;

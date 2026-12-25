@@ -1,8 +1,8 @@
 // RIFE frame interpolation on WebGPU. One object is the network on one device for one size of video.
 import { kernels } from './kernels.js';
-import { Plan, type Area, type Binding, type Change, type Layout, type Level, type Settings, type Step, type Video } from './plan.js';
+import { Plan, type Area, type Binding, type Change, type Found, type Layout, type Level, type Settings, type Step, type Video, type Wish } from './plan.js';
 
-export type { Area, Change, Level, Plane, Video } from './plan.js';
+export type { Area, Change, Found, Level, Plane, Video, Wish } from './plan.js';
 
 // How a frame gets into the planes of the network, textures of the format r8unorm, or r16float with the codes of more bits: commands for `encoder`, or writes to the queue
 export type Source = (encoder: GPUCommandEncoder, planes: GPUTexture[]) => void;
@@ -87,7 +87,7 @@ export class Rife {
   private readonly half: boolean;
   private readonly wide: boolean; // r32float for r16float
   private fullRange = false;
-  private measured = 0; // levels
+  private alone: number[] = []; // ms per level, see `choose`
   private readonly held: number[] = []; // frames, by slot
   private args: Uint8Array<ArrayBuffer>;
   private argsBuffer: GPUBuffer;
@@ -198,13 +198,13 @@ export class Rife {
     return shared && fast ? ms + (await this.interpolate(a, b, t, level, record, timings)) : ms;
   }
 
-  // Which level the next frame takes: the best one up to `best` that has kept to `most` milliseconds per new frame. It needs to know what a frame takes alone (`choose`)
+  // Which level the next frame takes: the best one up to `best` that has kept to `most` milliseconds per new frame, of those that are worth their time. It needs to know what a frame takes alone (`choose`)
   // and what those that were shown took
   pick(most: number, best = Infinity): number {
-    return this.plan.pick(most, Math.min(best, this.measured - 1), performance.now());
+    return this.plan.pick(most, Math.min(best, this.alone.length - 1), performance.now());
   }
   took(level: number, a: number, b: number, ms: number): void {
-    this.plan.took(level, a, b, ms, performance.now());
+    if (this.alone[level]) this.plan.took(level, a, b, ms, performance.now());
   }
   // Makes a level ready and times it alone, with grey pictures: ms per new frame. The frames that were held are gone afterwards. rest: ms between two, for others
   async time(level: number, rest = 0): Promise<number> {
@@ -222,13 +222,19 @@ export class Rife {
   }
   // What a new frame takes alone at the levels from the first one on; `pick` chooses among these, which have to be prepared
   choose(alone: number[]): void {
-    this.plan.choose(alone);
-    this.measured = alone.length;
+    this.alone = [...alone];
+    this.plan.choose([...this.levels.keys()].map((l) => alone[l] ?? 0));
   }
-  // Both for all levels up to the first that takes more than `most`
+  find(name: string): Wish {
+    return this.plan.find(name);
+  }
+  search(hint: number, time: (level: number, longer: boolean) => Promise<number>): Promise<Found> {
+    return this.plan.search(hint, time);
+  }
+  // Both for all levels up to the first that takes more than `most`, or that is not worth its time
   async measure(most = Infinity): Promise<number[]> {
     const alone: number[] = [];
-    while (alone.length < this.levels.length && !(alone[alone.length - 1] > most)) alone.push(await this.time(alone.length));
+    while (this.levels[alone.length]?.automatic && !(alone[alone.length - 1] > most)) alone.push(await this.time(alone.length));
     this.choose(alone);
     return alone;
   }

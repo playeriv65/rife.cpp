@@ -215,16 +215,14 @@ Model::Model(std::vector<char> file, const std::string& name_for_errors) try : f
   if (has_int8 &&
       (feature_stride != 1 || area_inputs || std::any_of(blocks.begin(), blocks.end(), [](const Block& b) { return b.image_stem || b.output_stride != 1; })))
     throw std::runtime_error("this version reads 8 bit only of networks whose inputs, features and outputs have full resolution");
-  const std::vector<int>&frame = v.list("rife.level.frame"), &lines = v.list("rife.level.lines"), &last = v.list("rife.level.block"),
-        &offline = v.list("rife.level.offline");
-  if (lines.empty() || frame.size() != lines.size() || last.size() != lines.size() || offline.size() != lines.size())
-    throw std::runtime_error("the lists rife.level.* have different lengths");
+  const std::vector<int>&frame = v.list("rife.level.frame"), &lines = v.list("rife.level.lines"), &last = v.list("rife.level.block");
+  if (lines.empty() || frame.size() != lines.size() || last.size() != lines.size()) throw std::runtime_error("the lists rife.level.* have different lengths");
   for (size_t i = 0; i < lines.size(); ++i) {
     if (frame[i] < 0 || lines[i] < 0 || last[i] < 0 || last[i] >= static_cast<int>(blocks.size()))
       throw std::runtime_error("level " + std::to_string(i) + " has impossible numbers");
-    levels.push_back({frame[i], lines[i], last[i], offline[i] != 0});
+    levels.push_back({frame[i], lines[i], last[i]});
   }
-  if (levels_for(1 << 20, 1 << 20, true).empty()) throw std::runtime_error("it has no levels for large frames");
+  if (levels_for(1 << 20, 1 << 20).empty()) throw std::runtime_error("it has no levels for large frames");
   if (const auto it = v.numbers.find("rife.check"); it != v.numbers.end()) check = it->second, check_parts = v.number("rife.check_parts");
   if (const auto it = v.numbers.find("rife.check_stages"); it != v.numbers.end()) {
     check_stages.resize(it->second.size());
@@ -267,7 +265,7 @@ Model::Model(std::vector<char> file, const std::string& name_for_errors) try : f
   fail(name_for_errors, e.what());
 }
 
-std::vector<Level> Model::levels_for(int width, int height, bool realtime) const {
+std::vector<Level> Model::levels_for(int width, int height) const {
   const int shorter = std::min(width, height);
   const auto size = [](const Level& l) { return l.frame ? l.frame : INT_MAX; };
   int group = INT_MAX;
@@ -275,7 +273,7 @@ std::vector<Level> Model::levels_for(int width, int height, bool realtime) const
     if (size(l) >= shorter) group = std::min(group, size(l));
   std::vector<Level> all;
   for (const Level& l : levels)
-    if (size(l) == group && !(realtime && l.offline)) all.push_back(l);
+    if (size(l) == group) all.push_back(l);
   return all;
 }
 

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../model/network.dart';
-import '../model/smoothing.dart';
 import '../state/models.dart';
 import '../state/preferences.dart';
 import '../state/tuning.dart';
@@ -119,10 +118,10 @@ class _Tuning extends StatelessWidget {
                 _ when !result.current => l10n.tuningOld,
                 [] => l10n.tuningNothing,
                 final best => [
-                  for (final (:lines, :quality, :beforeMs, :afterMs) in best)
+                  for (final (:lines, :level, :beforeMs, :afterMs) in best)
                     l10n.tuningGain(
                       lines == 2160 ? '4K' : '${lines}p',
-                      qualityLabel(l10n, Quality.values.byName(quality)),
+                      levelLabel(l10n, level),
                       beforeMs.toStringAsFixed(2),
                       afterMs.toStringAsFixed(2),
                     ),

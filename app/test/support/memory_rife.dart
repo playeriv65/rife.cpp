@@ -22,7 +22,7 @@ class PendingRun {
   void finish(String output) => _result.complete({'ok': true, 'output': output, 'duration_s': 6, 'size_mb': 12.5});
   void done() => _result.complete({'ok': true});
   void finishTest({double cpuMs = 0.8}) =>
-      _result.complete({'ok': true, 'items': contract.speeds(arguments['height']! as int, cpuMs: cpuMs)});
+      _result.complete(MemoryRife._json({'ok': true, ...contract.presets(cpuMs: cpuMs)}));
   void fail(String code) => _result.completeError(RifeException(code, 'message of $code'));
 }
 
@@ -82,7 +82,7 @@ class MemoryRife implements Rife {
     if (action == 'device.rates') return _json({'ok': true, ...contract.rates});
     if (action == 'video.probe') return probe;
     final run = PendingRun(action, arguments, replace, onProgress, onNotKept);
-    (action == 'device.benchmark' ? speedTests : runs).add(run);
+    (action == 'device.presets' ? speedTests : runs).add(run);
     abort?.then((_) {
       run.aborted = true;
       if (!run._result.isCompleted) run.fail('cancelled');

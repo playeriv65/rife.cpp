@@ -68,12 +68,12 @@ Future<Map<String, Object?>> _run(String id, Map<String, String> values) async {
   }
   if (id == 'device.describe') return contract.describe(values['device'] ?? '0');
   if (id == 'device.rates') return contract.rates;
-  if (id == 'device.benchmark') {
+  if (id == 'device.presets') {
     for (var i = 0; i <= 10; i++) {
       if (_options.contains('--progress')) stderr.writeln(jsonEncode({'progress': i / 10}));
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
-    return {'items': contract.speeds(int.parse(values['height'] ?? '1080'))};
+    return contract.presets();
   }
   final input = values['input'] ?? (throw const Failure('bad_argument', 'input is missing'));
   final name = p.basenameWithoutExtension(input);

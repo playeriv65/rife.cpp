@@ -22,14 +22,11 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / 'tests'))
 from convert import checked, layers, write
 from reference import ALL_PARTS, Reference
 
-# (most lines of the frame, lines of the network's picture, last block, only for files), measured on 2026-12-22 and 23 (docs/levels.md)
+# (most lines of the frame, lines of the network's picture, last block); src/core/levels.h says which of them are worth their time
 LEVELS = [
-    *((1080, *level, 0) for level in ((360, 3), (480, 3), (720, 3), (720, 4))),
-    (1080, 0, 4, 1),
-    *((1440, *level, 0) for level in ((480, 3), (720, 3), (1080, 3), (1080, 4))),
-    (1440, 0, 4, 1),
-    *((0, *level, 0) for level in ((480, 3), (720, 3), (1080, 3))),
-    (0, 0, 4, 1),
+    *((1080, *level) for level in ((360, 3), (480, 3), (720, 3), (720, 4), (0, 4))),
+    *((1440, *level) for level in ((480, 3), (720, 3), (1080, 3), (1080, 4), (0, 4))),
+    *((0, *level) for level in ((480, 3), (720, 3), (1080, 3), (1080, 4), (0, 4))),
 ]
 BLOCKS = [3, 4]  # the last ones of the levels
 TIMES = [0.5, 0.2]

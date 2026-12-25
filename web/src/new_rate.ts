@@ -35,10 +35,6 @@ export class NewRate {
       }),
     );
   }
-  // The level of a model for a name like `best`
-  level(quality: string, levels: number): number {
-    return this.with(this.chars(quality), (at) => this.wasm.rife_web_level(at, levels));
-  }
 
   // One file at a time. Output frames are asked for in order: while `wants(n)`, `add` the time of the next source frame or `end`; then `at(n)`
   begin({ fps, grid, tick }: Source, rate: Fraction, slowdown: number): void {

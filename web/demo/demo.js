@@ -52,7 +52,7 @@ video.requestVideoFrameCallback(copy);
 setInterval(() => {
   if (!player || video.paused) return;
   const s = player.status();
-  say(`${(s.shown + s.given).toFixed(0)} frames/s, ${s.shown.toFixed(0)} of them new · level ${s.level + 1} · ${s.ms.toFixed(1)} ms per new frame`);
+  say(`${(s.shown + s.given).toFixed(0)} frames/s, ${s.shown.toFixed(0)} of them new · level ${s.level} · ${s.ms.toFixed(1)} ms per new frame`);
 }, 500);
 
 // ?video=URL&model=URL opens both at once

@@ -14,8 +14,8 @@ enum Use {
 
 typedef Feature = ({String id, String name, String technical, String value, bool present, Use use});
 
-/// A quality at a size of video, with the time for a new frame before and after `device.tune`.
-typedef Gain = ({int lines, String quality, double beforeMs, double afterMs});
+/// A level at a size of video, with the time for a new frame before and after `device.tune`.
+typedef Gain = ({int lines, String level, double beforeMs, double afterMs});
 
 /// What `device.tune` has found; not [current]: for another driver or version, so nobody uses it.
 class Tuned {
@@ -27,13 +27,13 @@ class Tuned {
         for (final item in (json['items']! as List).cast<Json>())
           (
             lines: item['height']! as int,
-            quality: item['quality']! as String,
+            level: item['level']! as String,
             beforeMs: (item['before_ms']! as num).toDouble(),
             afterMs: (item['after_ms']! as num).toDouble(),
           ),
       ];
 
-  /// For every size of video the quality that gains most, if one does.
+  /// For every size of video the level that gains most, if one does.
   List<Gain> get best => [
     for (final lines in {for (final gain in gains) gain.lines})
       ?gains

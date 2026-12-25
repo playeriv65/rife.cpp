@@ -25,7 +25,6 @@
 #include "../src/core/halves.h"
 #include "../src/core/model.h"
 #include "../src/core/parts.h"
-#include "../src/core/quality.h"
 #include "../src/core/timeline.h"
 #include "../src/core/times.h"
 #include "rife.h"
@@ -160,8 +159,8 @@ struct Filter {
   bool keep = false;       // every source frame is shown once (Step::at_keeping)
   Starts starts;           // for by_time
   double cut, same;        // limits for rife_compare
-  double realtime;         // share of the playing time that the GPU may use, 0: always the best level
-  int best;                // the best level that may be chosen
+  double realtime;         // share of the playing time that the GPU may use, 0: always the level that is wanted
+  rife_wish level;         // that the script wants
   std::string log;         // file for `summary`
   std::string status;      // and for `status_of`
   std::string written;     // to `status`, the last time
@@ -169,7 +168,7 @@ struct Filter {
   std::string wanted;      // its content
   std::mutex limit_mutex;  // for `wanted` and
   std::chrono::steady_clock::time_point next_look;
-  std::atomic<int> allowed{INT_MAX};    // the best level, below 0: no new frames
+  std::atomic<rife_wish> now;           // the level that is wanted, below 0: no new frames
   std::atomic<float> gap{0};            // rife_set_gap
   std::atomic<Side> right{Side::kNew};  // half of the new frames
   std::mutex seen_mutex;
@@ -247,8 +246,8 @@ struct FreeFrame {
 using Frame = std::unique_ptr<const VSFrame, FreeFrame>;
 
 // The player and its window know what the plugin does not: that pictures come late to the screen, or that somebody drags the window. The file holds the name of
-// the best quality for now, or "none" for no new frames, maybe a number for rife_set_gap, "high 0.4", and maybe a word for the right half, see Side. A look
-// takes less time than a frame by far
+// the level for now (rife_find_level), or "none" for no new frames, maybe a number for rife_set_gap, "max-720/4 0.4", and maybe a word for the right half, see
+// Side. A look takes less time than a frame by far
 void heed(Filter& d, VSCore* core, const VSAPI* api) {
   if (d.limit.empty()) return;
   const std::lock_guard<std::mutex> lock(d.limit_mutex);
@@ -263,16 +262,16 @@ void heed(Filter& d, VSCore* core, const VSAPI* api) {
   if (line == d.wanted) return;
   d.wanted = line;
   const size_t end = std::min(line.find_first_of(" \r"), line.size());
-  const std::string quality = line.substr(0, end);
-  const int level = level_of(quality, static_cast<int>(d.levels.size()));
+  const std::string level = line.substr(0, end);
+  const rife_wish wish = level.empty() ? d.level : level == "none" ? rife_wish{-1, 0} : rife_find_level(d.network->get(), level.c_str());
   char* rest = nullptr;
   const float gap = std::strtof(line.c_str() + end, &rest);
-  const bool known = level >= 0 || quality == "none" || line.empty();
+  const bool known = wish.level >= 0 || level == "none";
   if (!known || (gap != d.gap && rife_set_gap(d.network->get(), gap))) {
-    api->logMessage(mtWarning, ("RIFE: " + d.limit + " says \"" + line + "\", which is not a quality and a gap from 0 to 10").c_str(), core);
+    api->logMessage(mtWarning, ("RIFE: " + d.limit + " says \"" + line + "\", which is not a level and a gap from 0 to 10").c_str(), core);
     return;
   }
-  d.allowed = level >= 0 || quality == "none" ? level : INT_MAX;
+  d.now = wish;
   d.gap = gap;
   while (*rest == ' ') ++rest;
   d.right = side_named(rest);
@@ -281,8 +280,8 @@ void heed(Filter& d, VSCore* core, const VSAPI* api) {
 // shown: how long the output frame is seen; source: the frame before it, if known; gap: see rife_set_gap, that time is lost for other frames too
 // Negative: none is ready yet that is fast enough
 int pick_level(const Filter& d, const std::optional<Duration>& shown, const std::optional<Duration>& source, float gap) {
-  const int best = std::min(d.best, d.allowed.load());
-  if (!d.realtime || !shown) return best;
+  const rife_wish wish = d.now;
+  if (!d.realtime || !shown) return wish.level;
   double ms = 1e3 * d.realtime * shown->seconds() / (1 + gap);
   // Output frames that are source frames leave their time to the others: with keep_source one per source frame, else one of `every`, 5 for 24 to 60
   if (source && source->seconds() > shown->seconds()) {
@@ -294,7 +293,7 @@ int pick_level(const Filter& d, const std::optional<Duration>& shown, const std:
       ms *= static_cast<double>(every) / static_cast<double>(every - 1);
     }
   }
-  return rife_pick_level(d.network->get(), ms, best);
+  return rife_pick_level(d.network->get(), ms, wish);
 }
 
 std::string status_of(const Filter& d) {
@@ -307,8 +306,8 @@ std::string status_of(const Filter& d) {
       t.ms.push_back(o.ms), t.late += o.late, level = o.level;
   }
   char line[256];
-  std::snprintf(line, sizeof(line), R"({"new_frames": true, "quality": "%s", "mean_ms": %.2f, "p95_ms": %.2f, "late": %.4f, "left_out": %d, "frames": %zu})",
-                quality_of(level, static_cast<int>(d.levels.size())), t.mean(), at_share(t.ms, 0.95), t.late_share(), left_out, d.seen.ms.size());
+  std::snprintf(line, sizeof(line), R"({"new_frames": true, "level": "%s", "mean_ms": %.2f, "p95_ms": %.2f, "late": %.4f, "left_out": %d, "frames": %zu})",
+                rife_level_name(d.network->get(), level), t.mean(), at_share(t.ms, 0.95), t.late_share(), left_out, d.seen.ms.size());
   return line;
 }
 
@@ -348,11 +347,11 @@ void note(Filter& d, const Outcome& o) {
   if (!d.failed) write_status(d, status_of(d));
 }
 
-// Whether there is time for a new frame; takes `expected` ms from the credit. The fastest level may still be too slow: then as many frames are left out as it
-// takes to keep the picture in step with the sound. A player drops frames only after they were made, which would not help
+// Whether there is time for a new frame; takes `expected` ms from the credit. The fastest level may still be too slow, or one that stays: then as many frames
+// are left out as it takes to keep the picture in step with the sound. A player drops frames only after they were made, which would not help
 bool affordable(Filter& d, int level, double expected) {
   const std::lock_guard<std::mutex> lock(d.seen_mutex);
-  if (d.realtime && !level && d.credit <= 0) {
+  if (d.realtime && (!level || d.now.load().stays) && d.credit <= 0) {
     ++d.left_out;
     note(d, {std::chrono::steady_clock::now(), -1, false, level});
     return false;
@@ -423,7 +422,7 @@ const VSFrame* make(Filter& d, const Position& at, Request& r, VSFrameContext* c
     d.credit = std::min(d.credit + 1e3 * d.realtime * shown->seconds(), kMost);
   }
   if (b) heed(d, core, api);
-  if (b && (d.allowed < 0 || d.failed)) {
+  if (b && (d.now.load().level < 0 || d.failed)) {
     if (at.t > 0.5) nearer = b.get();
   } else if (b) {
     const rife_frame pa = picture(a.get(), d.ids + at.frame, api), pb = picture(b.get(), d.ids + at.frame + 1, api);
@@ -645,9 +644,9 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     d->ids = filters++ << 32;
     d->network = Network::open(options, d->video);
     d->levels.resize(rife_levels(d->network->get()));
-    d->best = level_of(text("quality", "best"), rife_levels(d->network->get()));
-    if (d->best < 0) throw std::runtime_error("quality is one of fastest, fast, balanced, high and best");
-    d->started = !d->realtime || rife_level_ready(d->network->get(), d->best) == 1;  // else it is made ready from now on
+    d->level = rife_find_level(d->network->get(), text("level", "quality").c_str()), d->now = d->level;
+    if (d->level.level < 0) throw std::runtime_error(rife_error());
+    d->started = !d->realtime || rife_level_ready(d->network->get(), d->level.level) == 1;  // else it is made ready from now on
     if (d->realtime && d->video.given_width) d->scaled = resized(d->node, d->out.width, d->out.height, core, api);
   } catch (const std::exception& e) {
     if (d->realtime > 0 && dynamic_cast<const WrongPicture*>(&e)) {  // the film as it is
@@ -687,7 +686,7 @@ VS_EXTERNAL_API(void) VapourSynthPluginInit2(VSPlugin* plugin, const VSPLUGINAPI
                     plugin);
   api->registerFunction("RIFE",
                         "clip:vnode;model:data:opt;factor_num:int:opt;factor_den:int:opt;fps_num:int:opt;fps_den:int:opt;network_height:int:opt;keep_source:"
-                        "int:opt;cut:float:opt;same:float:opt;realtime:float:opt;gpu_id:int:opt;log:data:opt;quality:data:opt;status:data:opt;off:data:opt;"
+                        "int:opt;cut:float:opt;same:float:opt;realtime:float:opt;gpu_id:int:opt;log:data:opt;level:data:opt;status:data:opt;off:data:opt;"
                         "output_filter:data:opt;max_width:int:opt;max_height:int:opt;limit:data:opt;arithmetic:data:opt;",
                         "clip:vnode;", create, nullptr, plugin);
   api->registerFunction("Devices", "", "name:data[]:opt;", devices, nullptr, plugin);

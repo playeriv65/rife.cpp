@@ -1,4 +1,5 @@
 import '../model/device.dart';
+import '../model/smoothing.dart';
 import '../state/speed_test.dart';
 import 'about.dart';
 import 'labels.dart';
@@ -35,16 +36,17 @@ String deviceReport(Device device, SpeedTest test) {
       '|---|---:|',
       for (final MapEntry(:key, :value) in rates.entries) '| $key | ${rateNumber((value! as num).toDouble())} |',
     ],
-    for (final lines in SpeedTest.sizes.keys)
-      if (test.speedsAt(lines) case final speeds?) ...[
-        '',
-        '| ${lines}p | mean ms | P95 ms | new frames/s | 60 fps | 120 fps |',
-        '|---|---:|---:|---:|---|---|',
-        for (final MapEntry(key: quality, value: speed) in speeds.entries)
-          '| ${quality.name}${quality == test.recommendedAt(lines) ? ' (recommended)' : ''} | ${speed.gpuMs.toStringAsFixed(1)} '
-              '| ${speed.gpuP95Ms.toStringAsFixed(1)} | ${speed.newFps.round()} '
-              '| ${SpeedTest.keepsUp(speed) ? 'yes' : 'no'} | ${SpeedTest.keepsUp(speed, fps: 120) ? 'yes' : 'no'} |',
-      ],
+    for (final size in test.sizes) ...[
+      '',
+      '| ${size.lines}p | mean ms | P99 ms | new frames/s | 60 fps | 120 fps |',
+      '|---|---:|---:|---:|---|---|',
+      for (final MapEntry(key: level, value: speed) in size.byTime)
+        '| $level | ${speed.meanMs.toStringAsFixed(1)} | ${speed.p99Ms.toStringAsFixed(1)} | ${speed.newFps.round()} '
+            '| ${SpeedTest.keepsUp(speed) ? 'yes' : 'no'} | ${SpeedTest.keepsUp(speed, fps: 120) ? 'yes' : 'no'} |',
+      '',
+      for (final fps in [60, 120])
+        '- $fps fps: ${[for (final preset in Preset.values) '${preset.name} ${size.of(preset, fps: fps)}'].join(', ')}',
+    ],
     '',
   ].join('\n');
 }

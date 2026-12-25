@@ -66,7 +66,7 @@ class Performance extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               _Row(l10n.newFrames, l10n.perSecond('${status(playback).newFps.round()}')),
-              _Row(l10n.quality, qualityLabel(l10n, smoothing.quality)),
+              _Row(l10n.level, levelLabel(l10n, smoothing.level)),
               _Row(l10n.missedFrames, l10n.perSecond('$lost'), warns: lost > 0),
             ] else ...[
               const SizedBox(height: 6),

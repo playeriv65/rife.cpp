@@ -41,6 +41,11 @@ class Devices extends ChangeNotifier {
       ? speedTest
       : _others.putIfAbsent(device, () => SpeedTest(_rife, _preferences, _models, device: device.id));
 
+  /// The page about them is there, which shows more than the player needs.
+  void measureRates() {
+    if (_chosen case final device?) testOf(device).run(rates: true);
+  }
+
   /// Ends the tests of the GPUs that the player does not use; it ends the other one itself.
   void endOthers() {
     for (final test in _others.values) {

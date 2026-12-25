@@ -15,12 +15,8 @@ extension type Engine._(JSObject _) implements JSObject {
   external JSPromise<JSAny?> remove(ModelFile file);
   external JSPromise<JSObject> describe();
   external JSPromise<JSObject> rates();
-  external JSPromise<JSArray<LevelTime>> benchmark(
-    ModelFile file,
-    BenchmarkSize size,
-    JSFunction progress,
-    AbortSignal signal,
-  );
+  external JSPromise<SizeTimes> presets(ModelFile file, FrameSize size, AbortSignal signal);
+  external JSPromise<JSString> levels(ModelFile file);
   external JSPromise<JSObject> probe(String input);
   external JSPromise<JSObject> interpolate(
     String input,
@@ -49,13 +45,20 @@ extension type ModelFile._(JSObject _) implements JSObject {
   }
 }
 
-extension type BenchmarkSize._(JSObject _) implements JSObject {
-  external factory BenchmarkSize({int width, int height, num seconds});
+/// hint: `place` of the size before, else -1.
+extension type FrameSize._(JSObject _) implements JSObject {
+  external factory FrameSize({int width, int height, int hint});
+}
+
+/// One of the `sizes` of `device.presets`, as JSON.
+extension type SizeTimes._(JSObject _) implements JSObject {
+  external String get json;
+  external int get place;
 }
 
 /// `Job` of web/src/convert.ts.
 extension type Conversion._(JSObject _) implements JSObject {
-  external factory Conversion({String quality});
+  external factory Conversion({String level});
   external set fps(String fps);
   external set slowdown(num times);
   external set sound(String kind);
@@ -71,17 +74,11 @@ extension type FrameChoice._(JSObject _) implements JSObject {
   external factory FrameChoice({num start, num fps, int width, int height});
 }
 
-extension type LevelTime._(JSObject _) implements JSObject {
-  external double get mean;
-  external double get p95;
-}
-
 /// `Player` of web/src/player.ts: new frames on a canvas over a video.
 extension type FramePlayer._(JSObject _) implements JSObject {
   external FrameStatus status();
-  external int get levels;
   external set on(bool on);
-  external set best(num level);
+  external set wanted(String level);
   external String? get halves;
   external JSPromise<JSAny?> compare([String? right]);
   external set onerror(JSFunction callback);
@@ -91,7 +88,7 @@ extension type FramePlayer._(JSObject _) implements JSObject {
 extension type FrameStatus._(JSObject _) implements JSObject {
   external double get shown;
   external double get late;
-  external int get level;
+  external String get level;
   external double get ms;
   external double get p95;
   external double get rate;

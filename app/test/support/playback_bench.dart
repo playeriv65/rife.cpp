@@ -86,7 +86,7 @@ class PlaybackBench {
   /// wait: six minutes pass. fails: the filter stops. ended: mpv is gone.
   void happens(String event) {
     if (event != 'open' && (_status.address != null || event != 'pause')) _second++;
-    const made = Smoothing(quality: Quality.high, meanMs: 5, p95Ms: 6);
+    const made = Smoothing(level: '720/3', meanMs: 5, p95Ms: 6);
     switch (event) {
       case 'open':
         _second = 0;

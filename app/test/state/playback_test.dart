@@ -1,7 +1,6 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rife_panel/src/model/player_status.dart';
-import 'package:rife_panel/src/model/smoothing.dart';
 import 'package:rife_panel/src/ports/app_window.dart';
 
 import '../support/playback_bench.dart';
@@ -83,7 +82,7 @@ void main() {
     expect(bench.playback.motion, Motion.preparing);
   });
 
-  bench('seconds of a jump, a pause or a drag say nothing about the quality', (bench) {
+  bench('seconds of a jump, a pause or a drag say nothing about the level', (bench) {
     ['open', 'found'].forEach(bench.happens);
     for (final other in ['jump', 'pause']) {
       for (var i = 0; i < 20; i++) {
@@ -93,7 +92,7 @@ void main() {
     bench.window.dragged.add(Drag.move);
     List.filled(20, 'late').forEach(bench.happens);
     bench.window.dragged.add(Drag.none);
-    expect(bench.player.limits.toSet(), {Quality.fast});
+    expect(bench.player.limits.toSet(), {'max-480/3'});
   });
 
   group('the speed test', () {

@@ -45,7 +45,7 @@ def test_a_wrong_picture_and_a_missing_row(tmp_path):
 
 
 def test_the_benchmark_of_the_program(tmp_path):
-    item = {'id': '0', 'quality': 'best', 'gpu_mean_ms': 3.1, 'gpu_p95_ms': 3.2, 'cpu_mean_ms': 0.9, 'mean_ms': 5}
+    item = {'id': '0', 'level': '720/4', 'gpu_mean_ms': 3.1, 'gpu_p95_ms': 3.2, 'cpu_mean_ms': 0.9, 'mean_ms': 5}
     out = compare(tmp_path, 'a', {'size': '1080p', 'ok': True, 'device': 'x', 'check_db': 58.2, 'items': [item]})
-    for line in ('1080p, best, GPU mean | 3.1 ms', '1080p, best, GPU P95 | 3.2 ms', '1080p, best, CPU mean | 0.9 ms', '1080p, picture | 58.2 dB'):  # fmt: skip
+    for line in ('1080p, 720/4, GPU mean | 3.1 ms', '1080p, 720/4, GPU P95 | 3.2 ms', '1080p, 720/4, CPU mean | 0.9 ms', '1080p, picture | 58.2 dB'):  # fmt: skip
         assert line in out

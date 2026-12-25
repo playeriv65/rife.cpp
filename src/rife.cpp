@@ -2,6 +2,7 @@
 #include "rife.h"
 
 #include <algorithm>
+#include <atomic>
 #include <condition_variable>
 #include <cstdlib>
 #include <cstring>
@@ -14,6 +15,7 @@
 
 #include "checked.h"
 #include "core/failure.h"
+#include "core/levels.h"
 #include "core/model.h"
 #include "engine/engine.h"
 #include "tuned.h"
@@ -101,8 +103,10 @@ struct Description {
 struct rife {
   std::unique_ptr<const Model> model;  // none: the other library has it
   std::unique_ptr<Engine> engine;
-  int levels;
+  Levels levels;
+  std::vector<std::string> names;  // of the levels
   std::string kernels;
+  std::atomic<int> in_use{-1};  // the last level that rife_pick_level chose
   static void change(Model& m, const rife_options& o) {
     try {
       if (o.output_filter) m.filter = Model::filter_named(o.output_filter);
@@ -118,7 +122,8 @@ struct rife {
 #ifdef RIFE_CUDA
       throw Failure(RIFE_BAD_ARGUMENT, "this library computes with CUDA only");
 #else
-      engine = open_cuda(o, v, levels), kernels = describe_cuda_gpu(o.gpu)->kernels;
+      engine = open_cuda(o, v), kernels = describe_cuda_gpu(o.gpu)->kernels;
+      name_levels(Model(o.model), v);
       return;
 #endif
     }
@@ -127,13 +132,17 @@ struct rife {
     auto m = std::make_unique<Model>(o.model);
     kernels = checked_kernels(*m, o, gpus()[o.gpu]);
     change(*m, o), model = std::move(m);
-    engine = Engine::open(*model, o, v, kernels == kPlain, tuned(gpus()[o.gpu], o.cache, kernels).cuts),
-    levels = static_cast<int>(model->levels_for(v.width, v.height, o.realtime).size());
+    engine = Engine::open(*model, o, v, kernels == kPlain, tuned(gpus()[o.gpu], o.cache, kernels).cuts);
+    name_levels(*model, v);
+  }
+  void name_levels(const Model& m, const rife_video& v) {
+    levels = Levels(m.levels_for(v.width, v.height));
+    for (const Level& l : levels.all) names.push_back(name_of(l));
   }
 };
 
 static void require_level(const rife* r, int level) {
-  require(level >= 0 && level < r->levels, "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels));
+  require(level >= 0 && level < r->levels.size(), "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels.size()));
 }
 
 rife* rife_open(const rife_options* options, const rife_video* video) {
@@ -255,13 +264,31 @@ rife_status rife_compare_on_gpu(rife* r, const rife_frame* a, const rife_frame* 
   });
 }
 
-int rife_levels(const rife* r) { return r->levels; }
+int rife_levels(const rife* r) { return r->levels.size(); }
+
+const char* rife_level_name(const rife* r, int level) { return level < 0 || level >= r->levels.size() ? "" : r->names[level].c_str(); }
+
+rife_wish rife_find_level(const rife* r, const char* name) {
+  return guarded(
+      [&] {
+        require(name, "an argument is NULL");
+        const Levels::Wish wish = (r ? r->levels : Levels({{}})).find(name);
+        require(wish.level >= 0, "\"" + std::string(name) + "\" is no level: " + kLevelHelp);
+        return rife_wish{wish.level, wish.stays};
+      },
+      rife_wish{-1, 0});
+}
 
 const char* rife_kernels(const rife* r) { return r->kernels.c_str(); }
 
-double rife_level_milliseconds(const rife* r, int level) { return level < 0 || level >= r->levels ? 0 : r->engine->milliseconds(level); }
+double rife_level_milliseconds(const rife* r, int level) { return level < 0 || level >= r->levels.size() ? 0 : r->engine->milliseconds(level); }
 
-int rife_pick_level(rife* r, double milliseconds, int best) { return r->engine->pick(milliseconds, std::clamp(best, 0, r->levels - 1)); }
+int rife_pick_level(rife* r, double milliseconds, rife_wish wish) {
+  const int level = std::clamp(wish.level, 0, r->levels.size() - 1);
+  if (!wish.stays) return r->in_use = r->engine->pick(milliseconds, level);
+  if (r->in_use != level && rife_level_ready(r, level)) r->in_use = level;  // also if it cannot be made ready: whoever computes with it gets the reason
+  return r->in_use;
+}
 
 rife_status rife_set_gap(rife* r, float gap) {
   return status([&] {
@@ -350,7 +377,7 @@ rife_status rife_tune(const rife_options* options, const rife_video* videos, int
     const Tuning found = Engine::tune(model, *options, plain, all, [&](double done) { return !progress || progress(user, done); });
     for (const rife_video& v : all) {  // the next film finds its kernels in the cache
       const std::unique_ptr<Engine> engine = Engine::open(model, *options, v, plain, found.cuts);
-      for (int l = static_cast<int>(model.levels_for(v.width, v.height, options->realtime).size()); l-- > 0;)
+      for (int l = static_cast<int>(model.levels_for(v.width, v.height).size()); l-- > 0;)
         while (!engine->ready(l)) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     remember(*g, options->cache, kernels, found);

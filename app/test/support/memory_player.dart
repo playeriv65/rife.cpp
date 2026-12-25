@@ -49,7 +49,7 @@ class MemoryPlayer implements Player {
 
   /// What it was told about new frames; null: to make none.
   final List<({Screen screen, String model, int? fps})?> smoothed = [];
-  final List<Quality?> limits = [];
+  final List<String?> limits = [];
   final List<RightHalf?> compared = [];
   double gap = 0;
 
@@ -78,8 +78,8 @@ class MemoryPlayer implements Player {
   @override
   Future<void> unsmooth() async => smoothed.add(null);
   @override
-  Future<void> limit(Quality? best, {double gap = 0}) async {
-    limits.add(best);
+  Future<void> limit(String? level, {double gap = 0}) async {
+    limits.add(level);
     this.gap = gap;
   }
 

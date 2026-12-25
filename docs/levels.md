@@ -1,27 +1,52 @@
 # Levels: the speeds of a model
 
 A level is the size of the picture that the network sees together with the block after which it stops. Which ones are worth having was measured on 2026-12-22 with the weights of `4.25.lite-exits`, the
-correction of the flow and the B-spline output, on 13 sets of videos. A level is in the list if no other one is as good for less work.
+correction of the flow and the B-spline output, on 13 sets of videos. A level is taken by itself only if no other one is as good for less work. It is written as lines and block: `720/4`, `all/4`.
 
-| frames | levels, fastest first (lines of the network's picture, last block) | only for files |
+| frames | levels, fastest first (lines of the network's picture / last block) | also there, taken only when it is named |
 |---|---|---|
-| up to 1080 lines | 360 B3, 480 B3, 720 B3, 720 B4 | all B4 |
-| up to 1440 lines | 480 B3, 720 B3, 1080 B3, 1080 B4 | all B4 |
-| more | 480 B3, 720 B3, 1080 B3 | all B4 |
+| up to 1080 lines | 360/3, 480/3, 720/3, 720/4 | all/4 |
+| up to 1440 lines | 480/3, 720/3, 1080/3, 1080/4 | all/4 |
+| more | 480/3, 720/3, 1080/3, 1080/4 | all/4 |
 
-- 1080p in playback ends at 720 lines, block 4, since the weights of 2026-12-23. With these the whole picture takes 14.4 instead of 7.4 ms on a Radeon 780M, and over 4237 pairs LPIPS has the same mean, 0.0399. It is the
+All levels are there for playback and for files alike. Those of the second column are taken without being asked for, because each looks better than the one before it; the table `worth()` in `src/core/levels.h` holds them.
+
+- **1080p**: the whole picture looks no better than 720 lines. With the weights of 2026-12-23 it takes 14.4 instead of 7.4 ms on a Radeon 780M, and over 4237 pairs LPIPS has the same mean, 0.0399. It is the
   better one in the slow films of UVG (-6.4%), the worse one in DAVIS (+3.3%), and within 1.6% in seven other sets.
-- 4K in playback ends at 1080 lines, block 3: the whole network on the whole picture looks the same within the error of the measurement and moves five times the memory.
-- Levels become ready one after the other (docs/vulkan.md, "The first start"), and only those that are ready are chosen.
-- The level is chosen by time only (`src/core/choice.h`): the mean of the new frames between two source frames, nine in ten of the last 3 seconds. A better one is tried after 10 seconds, because a GPU with
+- **4K**: the same with 1080 lines, on 243 frames from films and Inter4K (2026-12-25). LPIPS and FloLPIPS against all/4, in percent with the standard error, + is worse:
+
+| 4K | LPIPS | FloLPIPS |
+|---|---:|---:|
+| 480/3 | +2.9 ± 0.6 | +0.6 ± 1.8 |
+| 720/3 | +1.5 ± 0.5 | -1.5 ± 1.7 |
+| 720/4 | +0.9 ± 0.5 | -2.6 ± 1.7 |
+| 1080/3 | +0.5 ± 0.4 | -3.0 ± 1.6 |
+| 1080/4 | -0.3 ± 0.4 | -3.7 ± 1.6 |
+
+## The three presets
+
+People choose `smooth`, `balanced` or `quality`. Which levels these are depends on the GPU, and only on times that were measured on it: the program knows no names of devices. The rule is `PresetSearch` in `src/core/levels.h`:
+
+| preset | the best of the levels above that 99 of 100 new frames finish within |
+|---|---|
+| `quality` | 60% of the time that there is for a new frame; the rest is for the player, other programs and a GPU that gets warm |
+| `balanced` | 30% |
+| `smooth` | the fastest level |
+
+- There are 20.8 ms for a new frame of a film with 24 frames per second at 60, and 10.4 ms at 120. Where no level is that fast the fastest one is taken. A preset is another level for 1080p, 1440p and 4K.
+- `rife device.presets` measures it ([cli.md](cli.md)). A better level takes longer, so it searches: the middle level first, then the ones above or below it, until each limit lies between two levels. 4K begins with the level at
+  which the size before ended, and a time within 15% of a limit gets a longer look.
+- Without such a test, as with files, a preset has a fixed meaning: `quality` is the last level of the second column (720/4, 1080/4), `balanced` 720/3, `smooth` the first one.
+- In playback a preset moves to a faster level while the GPU does not keep up. A level that is named, such as `all/4`, stays: if it takes too long, some new frames are left out.
+- Only levels that are asked for become ready, the wanted one first and then the faster ones that a preset may fall back to (docs/vulkan.md, "The first start").
+- While a film plays the level of a preset is chosen by time only (`src/core/choice.h`): the mean of the new frames between two source frames, nine in ten of the last 3 seconds. A better one is tried after 10 seconds, because a GPU with
   little to do lowers its clock and makes every level look slow. Choosing by the motion in the picture gained nothing.
 - Times of a benchmark are those of full load. At the pace of a film a GPU lowers its clock: what takes a Radeon 780M 11.4 ms in a benchmark (4K, 720 lines, block 3, 24 to 60 fps) keeps it busy for 24 to
-  28 of every 41.7 ms. So the choice uses only times that were measured while the film plays.
-- The parameter `quality` of the program counts from the best level down: `best`, `high`, `balanced`, `fast`, `fastest`. In playback it leaves out those that are only for files.
+  28 of every 41.7 ms. So in playback the choice uses only times that were measured while the film plays.
 
 ## In a film, on three devices
 
-`best` in playback (720 lines, block 4) at 1080p, 24 to 60 fps: ms for the work between two frames of the film, for which there are 41.7. All measured, 2026-12-23; the Radeon and the Quadro with `bench --levels`, 100 pairs of
+720 lines, block 4 at 1080p, 24 to 60 fps: ms for the work between two frames of the film, for which there are 41.7. All measured, 2026-12-23; the Radeon and the Quadro with `bench --levels`, 100 pairs of
 frames at full load, the phone while it plays on its battery, 1920 frames of the film with the GPU at 700 MHz at most ([android.md](android.md)). The site reads this table.
 
 | device | mean | P99 |

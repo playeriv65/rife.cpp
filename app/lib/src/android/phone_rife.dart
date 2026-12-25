@@ -37,7 +37,7 @@ class PhoneRife implements Rife {
     final given = {
       for (final MapEntry(:key, :value) in arguments.entries) key: value is String ? await _fileOf(value) : value,
       // As fast as in the player
-      if (action == 'device.benchmark') 'gpu_mhz': MpvLibrary.megahertz,
+      if (action == 'device.presets') 'gpu_mhz': MpvLibrary.megahertz,
     };
     if (!_makesVideos.contains(action)) {
       return _rife.run(action, given, replace: replace, onProgress: onProgress, onNotKept: onNotKept, abort: abort);

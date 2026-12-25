@@ -8,6 +8,7 @@
 // twice as long each time.
 //
 // Levels become ready one after the other while the film plays. Only those are used; one that is wanted and has just become ready is used at once if it fits.
+// Not every level is worth its time: only those of Levels::automatic are chosen, whatever a film can also be told to use.
 #pragma once
 #include <algorithm>
 #include <chrono>
@@ -22,10 +23,10 @@ class LevelChoice {
   using Time = std::chrono::steady_clock::time_point;
 
   // alone: milliseconds of a new frame at every level when the GPU does nothing else, without anything shared
-  explicit LevelChoice(const std::vector<double>& alone) {
+  // or 0 if it is not ready; automatic: the levels that may be chosen, the fastest first
+  LevelChoice(const std::vector<double>& alone, std::vector<int> automatic) : automatic_(std::move(automatic)) {
     for (const double ms : alone) levels_.push_back({ms, {}, {}, kFirstWait});
   }
-  explicit LevelChoice(int levels) : LevelChoice(std::vector<double>(levels, 0)) {}  // none is ready
 
   void ready(int level, double alone) { levels_[level].alone = alone, changed_ = true; }
   bool is_ready(int level) const { return levels_[level].alone > 0; }
@@ -48,8 +49,16 @@ class LevelChoice {
     return levels_[level].alone * (measured(used_) ? slow_end(used_) / levels_[used_].alone : 1);
   }
 
-  // The best level up to `best` that takes at most about so long; 0 if none does, -1 if one that is not ready yet may
+  // The levels that are chosen among, up to `best`; the fastest one always
+  std::vector<int> up_to(int best) const {
+    std::vector<int> some = automatic_;
+    while (some.size() > 1 && some.back() > best) some.pop_back();
+    return some;
+  }
+
+  // The best level up to `best` that takes at most about so long; the fastest one if none does, -1 if one that is not ready yet may
   int pick(double most, int best, Time now) {
+    best = up_to(best).back();
     if (used_ < 0 || used_ > best || changed_) {
       const int level = std::max(fitting(most, best), used_ > best ? -1 : used_);
       changed_ = false;
@@ -60,14 +69,16 @@ class LevelChoice {
     Level& used = levels_[used_];
     const double now_takes = milliseconds(used_);
     if (now_takes > most * kMore) {
-      if (!used_) return 0;
+      if (used_ == automatic_.front()) return used_;
       const int lower = fitting(most, used_ - 1);
       if (lower < 0) return -1;
       used.not_before = now + used.wait, used.wait = std::min(used.wait * 2, kLongestWait);
       use(lower, now);
-    } else if (used_ < best && is_ready(used_ + 1) && now_takes <= most && now - since_ > kSettled && now > levels_[used_ + 1].not_before) {
+    } else if (used_ < best && now_takes <= most && now - since_ > kSettled) {
+      const int better = *std::upper_bound(automatic_.begin(), automatic_.end(), used_);
+      if (!is_ready(better) || now <= levels_[better].not_before) return used_;
       if (now - since_ > kProven) used.wait = kFirstWait;
-      if (now_takes * levels_[used_ + 1].alone / used.alone < most * kMore) use(used_ + 1, now);
+      if (now_takes * levels_[better].alone / used.alone < most * kMore) use(better, now);
     }
     return used_;
   }
@@ -93,9 +104,9 @@ class LevelChoice {
     Duration wait;
   };
   int fitting(double most, int best) const {
-    int level = best;
-    while (level >= 0 && !(is_ready(level) && milliseconds(level) <= most)) --level;
-    return level < 0 && is_ready(0) ? 0 : level;
+    const std::vector<int> some = up_to(best);
+    const auto fits = std::find_if(some.rbegin(), some.rend(), [&](int l) { return is_ready(l) && milliseconds(l) <= most; });
+    return fits != some.rend() ? *fits : is_ready(some.front()) ? some.front() : -1;
   }
   bool measured(int level) const { return level >= 0 && levels_[level].pairs.size() >= kEnough; }
   double slow_end(int level) const {
@@ -109,6 +120,7 @@ class LevelChoice {
   }
 
   std::vector<Level> levels_;
+  const std::vector<int> automatic_;
   int used_ = -1;
   bool changed_ = false;  // a level has become ready
   Time since_;

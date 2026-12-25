@@ -18,14 +18,6 @@ test('a rate as people write it', async () => {
   assert.throws(() => rates.rate('fast', { fps: FILM, grid: FILM }), /neither a frame rate/);
 });
 
-test('the names of the qualities count from the best level', async () => {
-  const rates = await open();
-  assert.deepEqual(
-    ['best', 'high', 'fastest'].map((q) => rates.level(q, 3)),
-    [2, 1, 0],
-  );
-});
-
 test('film becomes 60 frames per second', async () => {
   const rates = await open();
   rates.begin({ fps: FILM, grid: FILM, tick: 1e-3 }, { num: 60, den: 1 }, 1);

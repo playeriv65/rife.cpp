@@ -611,7 +611,7 @@ def wait(done, seconds=120):
 
 @one_step
 def test_playing_begins_before_all_levels_are_ready(opened, tmp_path):
-    """The level that is asked for comes first, the others follow, and what the frames look like does not depend on that"""
+    """The level that is asked for comes first, faster ones follow, and what the frames look like does not depend on that"""
     a, b = pictures(2, 128, 128)
     video, frames = Video(128, 128, 8, 0, 0, 1), (rgb(a, 1), rgb(b, 2))
     with opened(video) as network:
@@ -629,9 +629,16 @@ def test_playing_begins_before_all_levels_are_ready(opened, tmp_path):
 
         assert network.pick_level(1e9, 1) == -1
         assert wait(note)
-        assert order[0] == 1 and network.ready(0)
+        assert order[0] == 1 and network.ready(0)  # a faster one follows by itself
         for level in levels:
             np.testing.assert_array_equal(np.stack(network.interpolate(*frames, 0.5, level)), expected[level])
+    with opened(video, realtime=True) as network:  # nobody has asked for the better one: it takes no memory
+        assert wait(lambda: network.pick_level(1e9, 0) == 0)
+        time.sleep(0.5)
+        assert network.level_milliseconds(1) == 0
+        assert network.pick_level(1e9, 1, stays=True) == 0  # the one in use goes on until this one is ready
+        assert wait(lambda: network.pick_level(1e-6, 1, stays=True) == 1)  # too slow, and it stays
+        assert network.pick_level(1e-6, 1) == 0
     with opened(video, realtime=True) as network:  # at once, whether it is ready or not
         np.testing.assert_array_equal(np.stack(network.interpolate(*frames, 0.5, 1)), expected[1])
         assert wait(lambda: network.pick_level(1e-6, 1) == 0)  # all are too slow: the fastest one

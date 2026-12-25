@@ -1,4 +1,5 @@
 import 'action.dart';
+import 'smoothing.dart';
 
 /// A network that makes new frames, on this computer or ready to be downloaded: an item of `model.list` (docs/cli.md).
 class Network {
@@ -18,6 +19,12 @@ class Network {
   final bool recommended;
   final double megabytes;
 
+  /// For every size of picture, the smallest first; none before the network is on this computer.
+  final List<SizeLevels> levels;
+
+  /// Those for pictures of so many [lines].
+  SizeLevels? levelsFor(int lines) => forLines(levels, lines, (size) => size.lines);
+
   /// The date of the update that there is.
   final String? availableDate;
 
@@ -35,6 +42,7 @@ class Network {
       unfinished = json['unfinished'] == true,
       recommended = (json['tags'] as List? ?? const []).contains('recommended'),
       megabytes = (json['size_mb']! as num).toDouble(),
+      levels = [for (final size in (json['levels'] as List? ?? const []).cast<Json>()) SizeLevels.fromJson(size)],
       availableDate = json['available_date'] as String?,
       needsVersion = json['needs_version'] as String?,
       _descriptions = {

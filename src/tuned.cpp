@@ -38,7 +38,7 @@ Remembered remembered(const std::string& gpu_id, const std::string& driver, cons
       Cuts::Cut c = {};
       std::getline(s, text, '\t');
       if (s >> places >> c[0] >> c[1] >> c[2]) r.tuning.cuts.layers[text][places] = c;
-    } else if (rife_gain g = {}; s >> g.width >> g.height >> g.level >> g.before_ms >> g.after_ms) {
+    } else if (rife_gain g = {}; s >> g.width >> g.height >> g.before_ms >> g.after_ms >> g.lines >> g.block) {
       r.tuning.gains.push_back(g);
     }
   }
@@ -53,7 +53,8 @@ void remember(const Engine::Gpu& gpu, const char* cache, const std::string& kern
   f << gpu.driver << '\t' << rife_version() << '\t' << kernels << '\n';
   for (const auto& [layer, cuts] : tuning.cuts.layers)
     for (const auto& [places, c] : cuts) f << "cut\t" << layer << '\t' << places << '\t' << c[0] << '\t' << c[1] << '\t' << c[2] << '\n';
-  for (const rife_gain& g : tuning.gains) f << "gain\t" << g.width << '\t' << g.height << '\t' << g.level << '\t' << g.before_ms << '\t' << g.after_ms << '\n';
+  for (const rife_gain& g : tuning.gains)
+    f << "gain\t" << g.width << '\t' << g.height << '\t' << g.before_ms << '\t' << g.after_ms << '\t' << g.lines << '\t' << g.block << '\n';
   f.close();
   if (f) fs::rename(part, file, wrong);
   if (!f || wrong) throw Failure(RIFE_FAILED, "cannot write " + file.u8string());

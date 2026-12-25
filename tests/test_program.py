@@ -391,27 +391,33 @@ def test_pictures_come_without_examining_the_video(program, clips, tmp_path, mon
     assert json.loads(broken.stderr or broken.stdout)['error']['code'] == 'input_missing'
 
 
-def test_quality(rife, clips, program, tmp_path):
-    """Four speeds for this size of video: the best one is still `best`, and the name below them all means the fastest one"""
-    path = program.parent / 'models/rife-four.gguf'
-    speeds = [(1080, 0, k, 0) for k in (0, 0, 1, 1)]
-    write(path, layers(random_state((32, 16), 2)), 'four', [4, 2], levels=[*speeds, (0, 0, 1, 0)], **ABOUT)
+def test_levels(rife, clips, program, tmp_path):
+    """Presets and single levels by name; what a level takes in playback does not count for files"""
+    path = program.parent / 'models/rife-five.gguf'
+    places = ((1080, ((360, 0), (480, 0), (720, 0), (720, 1), (0, 1))), (0, ((480, 0), (0, 1))))
+    levels = [(frame, *place) for frame, some in places for place in some]
+    write(path, layers(random_state((32, 16), 2)), 'five', [4, 2], levels=levels, **ABOUT)
     try:
-        offered = {m['id']: m['quality'] for m in rife('model.list')['items']}
-        names, used = ['fastest', 'fast', 'balanced', 'high', 'best'], []
-        for quality in names:
-            rife(
-                'video.interpolate',
-                input=clips / 'film.mkv',
-                output=tmp_path / f'{quality}.mkv',
-                model='four',
-                quality=quality,
-            )
-            used += re.findall(r'level (\d)', (tmp_path / 'log').read_text())[-1:]
+        offered = {m['id']: m['levels'] for m in rife('model.list')['items']}['five']
+        used = {}
+        for level in ('smooth', 'balanced', 'quality', '480/0', 'all/0', '1080/1'):
+            output = tmp_path / f'{level.replace("/", "_")}.mkv'
+            rife('video.interpolate', input=clips / 'film.mkv', output=output, model='five', level=level)
+            used[level] = int(re.findall(r'level (\d)', (tmp_path / 'log').read_text())[-1])
     finally:
         path.unlink()
-    assert offered == {'4.25.lite-exits': names[-2:], 'four': names[-4:]}
-    assert used == ['0', '0', '1', '2', '3']
+    names = [f'{lines or "all"}/{block}' for lines, block in places[0][1]]
+    assert [size['lines'] for size in offered] == [1080, 1440, 2160]
+    assert offered[0] == {
+        'lines': 1080,
+        'all': names,
+        'automatic': names,
+        'smooth': '360/0',
+        'balanced': '720/0',
+        'quality': 'all/1',
+    }
+    assert offered[2]['all'] == ['480/0', 'all/1']
+    assert used == {'smooth': 0, 'balanced': 2, 'quality': 4, '480/0': 1, 'all/0': 2, '1080/1': 4}
 
 
 def test_parts_of_the_engine_can_be_turned_off(rife, clips, tmp_path):
@@ -430,11 +436,28 @@ def test_parts_of_the_engine_can_be_turned_off(rife, clips, tmp_path):
     assert hidden == {'off', 'output_filter', 'arithmetic', 'backend'}
 
 
+@pytest.mark.parametrize(
+    'ms, timed, presets', [(10, 'all/0 all/1', 'all/0 all/0 all/1'), (100, 'all/0', 'all/0 all/0 all/0')]
+)
+def test_presets_of_this_computer(rife, monkeypatch, ms, timed, presets):
+    """Of 20.8 ms for a new frame balanced takes up to 6.2 and quality 12.5"""
+    monkeypatch.setenv('RIFE_STUB_MS', str(ms))
+    found = rife('device.presets')
+    assert [size['lines'] for size in found['sizes']] == [1080, 1440, 2160] and found['cpu_mean_ms'] > 0
+    for size in found['sizes']:
+        assert sorted(x['level'] for x in size['items']) == timed.split()
+        assert all(x['gpu_mean_ms'] == x['gpu_p99_ms'] == ms / (1 + (x['level'] == 'all/0')) for x in size['items'])
+        at_60, at_120 = size['presets']
+        assert (at_60['fps'], at_120['fps']) == (60, 120)
+        assert [at_60[name] for name in ('smooth', 'balanced', 'quality')] == presets.split()
+        assert (at_60['keeps_up'], at_120['keeps_up']) == (ms == 10, ms == 10)
+
+
 @pytest.mark.alone
 def test_benchmark(rife, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '20')
     fast, best = rife('device.benchmark', width=W, height=H, seconds=0.5)['items']
-    assert (fast['quality'], best['quality']) == ('high', 'best')
+    assert (fast['level'], best['level']) == ('all/0', 'all/1')
     assert fast['frames'] == best['frames'] == 24  # of 30 every fifth is one of the film
     for name in 'gpu_mean_ms', 'gpu_p95_ms':
         assert (fast[name], best[name]) == (10, 20)
@@ -500,7 +523,7 @@ def test_errors(rife, clips, tmp_path):
         ('rate_reached', 1, 'video.interpolate', {'input': film, 'fps': '23.976'}),
         ('rate_reached', 1, 'video.interpolate', {'input': film, 'fps': '1x'}),
         ('bad_argument', 2, 'video.interpolate', {'input': film, 'format': 'editing', 'output': tmp_path / 'x.mp4'}),
-        ('bad_argument', 2, 'video.interpolate', {'input': film, 'quality': 'low'}),
+        ('bad_argument', 2, 'video.interpolate', {'input': film, 'level': 'low'}),
         ('bad_argument', 2, 'video.slow_motion', {'input': film, 'slowdown': 0.5}),
         ('model_missing', 2, 'video.interpolate', {'input': film, 'model': 'other', 'output': tmp_path / 'x.mkv'}),
         ('no_device', 2, 'video.interpolate', {'input': film, 'device': 3, 'output': tmp_path / 'x.mkv'}),

@@ -4,11 +4,11 @@ const _input = {'type': 'string', 'description': 'video file'};
 const _output = {'type': 'string', 'description': 'file to write'};
 const _network = {
   'model': {'type': 'string', 'default': '4.25.lite-exits', 'values_from': 'model.list', 'description': 'network'},
-  'quality': {
+  'level': {
     'type': 'string',
-    'default': 'best',
-    'enum': ['fastest', 'fast', 'balanced', 'high', 'best'],
-    'description': 'how much of the network is computed',
+    'default': 'quality',
+    'examples': ['smooth', 'balanced', 'quality', '720/4', 'all/4'],
+    'description': 'speed or quality',
   },
   'device': _device,
 };
@@ -43,12 +43,9 @@ final actions = [
   _action('model.remove', 'Deletes a model.', const {
     'model': {'type': 'string', 'values_from': 'model.list', 'description': 'network'},
   }),
-  _action('device.benchmark', 'Times the qualities of a model.', const {
+  _action('device.presets', 'Finds out what the presets are on a GPU.', const {
     'model': {'type': 'string', 'default': '4.25.lite-exits', 'values_from': 'model.list', 'description': 'network'},
-    'device': {'type': 'string', 'default': '0', 'values_from': 'device.list', 'description': 'GPU'},
-    'width': {'type': 'integer', 'default': 1920, 'description': 'of the picture'},
-    'height': {'type': 'integer', 'default': 1080, 'description': 'of the picture'},
-    'seconds': {'type': 'number', 'default': 5, 'description': 'per quality'},
+    'device': _device,
   }, writes: false),
   _action('video.probe', 'Describes a video.', const {'input': _input}, writes: false),
   _action('video.interpolate', 'Gives a video another frame rate with new frames.', const {
@@ -107,7 +104,7 @@ final actions = [
   }),
 ];
 
-const lists = {
+final lists = {
   'device.list': [
     {'id': '0', 'name': 'AMD Radeon 780M', 'uuid': 'a', 'driver': 'AMD 26.10.1', 'kernels': 'matrix 16x16x16'},
     {'id': '1', 'name': 'NVIDIA GeForce GTX 750', 'uuid': 'b', 'driver': 'NVIDIA 590.44', 'kernels': 'plain'},
@@ -123,6 +120,7 @@ const lists = {
       'unfinished': false,
       'state': 'built_in',
       'removable': false,
+      'levels': _levels,
       'file': '/m/exits.gguf',
       'size_mb': 11.2,
     },
@@ -134,27 +132,76 @@ const lists = {
       'unfinished': true,
       'state': 'installed',
       'removable': true,
+      'levels': _levels,
       'file': '/u/nightly.gguf',
       'size_mb': 11.2,
     },
   ],
 };
 
-/// What `device.benchmark` finds: 4K has fewer qualities.
-List<Map<String, Object>> speeds(int height, {double cpuMs = 0.8}) => [
-  for (final (quality, ms)
-      in height > 1080
-          ? const [('balanced', 8.4), ('high', 11.9), ('best', 21.5)]
-          : const [('fastest', 2.6), ('fast', 3.4), ('balanced', 5.2), ('high', 7.9), ('best', 13.8)])
+final _levels = [
+  {
+    'lines': 1080,
+    'all': ['360/3', '480/3', '720/3', '720/4', 'all/4'],
+    'automatic': ['360/3', '480/3', '720/3', '720/4'],
+    'smooth': '360/3',
+    'balanced': '720/3',
+    'quality': '720/4',
+  },
+  for (final lines in [1440, 2160])
     {
-      'quality': quality,
-      'mean_ms': ms * 0.9,
-      'p95_ms': ms,
-      'gpu_mean_ms': ms * 0.7,
-      'gpu_p95_ms': ms,
-      'cpu_mean_ms': cpuMs,
+      'lines': lines,
+      'all': ['480/3', '720/3', '1080/3', '1080/4', 'all/4'],
+      'automatic': ['480/3', '720/3', '1080/3', '1080/4'],
+      'smooth': '480/3',
+      'balanced': '720/3',
+      'quality': '1080/4',
     },
 ];
+
+/// What `device.presets` finds: at 4K 1080/4 has not enough time, at 1080p every level that was timed has.
+Map<String, Object> presets({double cpuMs = 0.8}) {
+  Map<String, Object> size(int lines, Map<String, double> p99, List<List<String>> presets) => {
+    'lines': lines,
+    'items': [
+      for (final MapEntry(key: level, value: ms) in p99.entries)
+        {'level': level, 'gpu_mean_ms': ms * 0.7, 'gpu_p99_ms': ms},
+    ],
+    'presets': [
+      for (final (i, [smooth, balanced, quality]) in presets.indexed)
+        {'fps': 60 * (i + 1), 'smooth': smooth, 'balanced': balanced, 'quality': quality, 'keeps_up': true},
+    ],
+  };
+  return {
+    'cpu_mean_ms': cpuMs,
+    'sizes': [
+      size(
+        1080,
+        {'480/3': 3.1, '720/3': 5.2, '720/4': 7.9},
+        [
+          ['360/3', '720/3', '720/4'],
+          ['360/3', '480/3', '720/3'],
+        ],
+      ),
+      size(
+        1440,
+        {'1080/4': 14.5, '720/3': 6.4, '1080/3': 9.0, '480/3': 5.5},
+        [
+          ['480/3', '480/3', '1080/3'],
+          ['480/3', '480/3', '480/3'],
+        ],
+      ),
+      size(
+        2160,
+        {'1080/4': 22.5, '720/3': 9.8, '1080/3': 13.1, '480/3': 8.1},
+        [
+          ['480/3', '480/3', '720/3'],
+          ['480/3', '480/3', '480/3'],
+        ],
+      ),
+    ],
+  };
+}
 
 /// What `model.list which=all` adds: one that can be downloaded and one for a later program.
 const offered = [

@@ -84,19 +84,23 @@ class L10nEn extends L10n {
   String get quality => 'Quality';
 
   @override
-  String get fastest => 'Fastest';
-
-  @override
-  String get fast => 'Fast';
+  String get smoothPreset => 'Smooth';
 
   @override
   String get balanced => 'Balanced';
 
   @override
-  String get high => 'High quality';
+  String get level => 'Level';
 
   @override
-  String get best => 'Best quality';
+  String levelLines(String lines, String block) {
+    return '$lines lines, block $block';
+  }
+
+  @override
+  String levelAll(String block) {
+    return 'All lines, block $block';
+  }
 
   @override
   String get gpu => 'GPU';
@@ -289,15 +293,30 @@ class L10nEn extends L10n {
   String get preparing => 'Preparing new frames';
 
   @override
-  String get automatic => 'Automatic';
+  String get byHand => 'By hand';
+
+  @override
+  String get allLevels => 'All levels';
 
   @override
   String get recommended => 'Recommended';
 
   @override
-  String loweredTo(String quality) {
-    return 'Now $quality, to keep up';
+  String loweredTo(String level) {
+    return 'Now $level, to keep up';
   }
+
+  @override
+  String sameLevel(String presets) {
+    return 'Same as $presets';
+  }
+
+  @override
+  String get handTooSlow =>
+      'This level takes longer than there is time here, so some frames are left out. A preset keeps up.';
+
+  @override
+  String get allTooSlow => 'Even the fastest level takes longer than there is time here, so some frames are left out.';
 
   @override
   String measuredOn(String gpu) {
@@ -306,7 +325,7 @@ class L10nEn extends L10n {
 
   @override
   String heavy(int percent) {
-    return 'New frames keep the GPU busy for $percent% of the time. A lower quality draws less power.';
+    return 'New frames keep the GPU busy for $percent% of the time. A faster level draws less power.';
   }
 
   @override
@@ -326,7 +345,7 @@ class L10nEn extends L10n {
   }
 
   @override
-  String get speedTest => 'Finding the best quality for this computer: about 20 seconds, the fan may be heard';
+  String get speedTest => 'Finding the best quality for this computer: about 10 seconds, the fan may be heard';
 
   @override
   String get skip => 'Skip';
@@ -471,7 +490,7 @@ class L10nEn extends L10n {
   }
 
   @override
-  String get measuring => 'Measuring, about 20 seconds';
+  String get measuring => 'Measuring, about 15 seconds';
 
   @override
   String get measure => 'Measure';
@@ -954,8 +973,8 @@ class L10nEn extends L10n {
   String get tuneReset => 'Back to default';
 
   @override
-  String tuningGain(String size, String quality, String before, String after) {
-    return '$size $quality: $before → $after ms per frame';
+  String tuningGain(String size, String level, String before, String after) {
+    return '$size $level: $before → $after ms per frame';
   }
 
   @override

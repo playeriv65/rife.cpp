@@ -5,7 +5,7 @@ import ctypes as c
 import pytest
 from conftest import built
 
-NONE, NOT_ASKED = -1, -2
+NONE = -1
 
 
 @pytest.fixture(scope='module')
@@ -14,21 +14,19 @@ def core():
 
 
 @pytest.mark.parametrize(
-    ('asked', 'ready', 'level'),
+    ('asked', 'behind', 'ready', 'level'),
     [
-        ([], [], NOT_ASKED),
-        ([4], [], 4),
-        ([4], [4], 3),  # the next one if 4 is too slow
-        ([2], [2, 1, 0], 3),
-        ([4, 1], [], 1),  # the last request first
-        ([4, 1], [1], 4),  # then the others
-        ([4], [0, 1, 2, 3, 4], NONE),
+        ([], [], [], NONE),
+        ([], [3], [], NONE),
+        ([4], [2, 3], [], 4),
+        ([4], [2, 3], [4], 3),  # the next one if 4 is too slow
+        ([2], [1, 0], [2, 1, 0], NONE),  # nobody has asked for the better ones
+        ([4], [], [4], NONE),
+        ([4, 1], [2], [], 1),  # the last request first
+        ([4, 1], [2], [1], 4),  # then the others
+        ([4], [0, 2], [0, 2, 4], NONE),
     ],
 )
-def test_the_next_level(core, asked, ready, level):
-    assert core.next_level(5, (c.c_int * len(asked))(*asked), len(asked), sum(1 << r for r in ready)) == level
-
-
-def test_a_request_while_the_thread_looks_for_one(core):
-    """The thread once took it for the end of its work: no level became ready, and a film had no new frames"""
-    assert core.asked_while_looking(20000) == 0
+def test_the_next_level(core, asked, behind, ready, level):
+    bits = lambda levels: sum(1 << x for x in levels)
+    assert core.next_level(5, (c.c_int * len(asked))(*asked), len(asked), bits(behind), bits(ready)) == level

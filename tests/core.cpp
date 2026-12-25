@@ -8,6 +8,7 @@
 #include "../src/core/cuts.h"
 #include "../src/core/intervals.h"
 #include "../src/core/level_order.h"
+#include "../src/core/levels.h"
 #include "../src/core/new_rate.h"
 #include "../src/core/timeline.h"
 #include "../src/core/tuning.h"
@@ -20,6 +21,11 @@
 #define EXPORT extern "C" __attribute__((visibility("default")))
 #endif
 
+static Levels levels_of(int frame, const int* levels, int count) {
+  std::vector<Level> all;
+  for (int l = 0; l < count; ++l) all.push_back({frame, levels[2 * l], levels[2 * l + 1]});
+  return Levels(all);
+}
 static LevelChoice::Time at(double seconds) {
   return LevelChoice::Time(std::chrono::duration_cast<LevelChoice::Time::duration>(std::chrono::duration<double>(seconds)));
 }
@@ -81,7 +87,10 @@ EXPORT int rate_from(const char* text, const int64_t* own, int64_t* rate) {
   }
 }
 
-EXPORT LevelChoice* choice_new(const double* alone, int levels) { return new LevelChoice(std::vector<double>(alone, alone + levels)); }
+// alone: 0 for levels that are not ready; automatic: those that may be chosen, `count` of them
+EXPORT LevelChoice* choice_new(const double* alone, int levels, const int* automatic, int count) {
+  return new LevelChoice(std::vector<double>(alone, alone + levels), std::vector<int>(automatic, automatic + count));
+}
 EXPORT void choice_delete(LevelChoice* c) { delete c; }
 EXPORT int choice_pick(LevelChoice* c, double most, int best, double seconds) { return c->pick(most, best, at(seconds)); }
 EXPORT void choice_add(LevelChoice* c, int level, uint64_t pair, double ms, double seconds) { c->add(level, pair, pair + 1, ms, at(seconds)); }
@@ -112,33 +121,37 @@ EXPORT int compiler_wait(Compiler* c, Asked* a, int number) {  // 0: it failed
 }
 EXPORT int compiler_stop(Compiler* c) { return c->stop(); }
 
-EXPORT LevelChoice* choice_unready(int levels) { return new LevelChoice(levels); }
 EXPORT void choice_ready(LevelChoice* c, int level, double alone) { c->ready(level, alone); }
 EXPORT double choice_milliseconds(LevelChoice* c, int level) { return c->milliseconds(level); }
 
-// The level that is next when these were asked for, one after the other, and the levels with a bit in `ready` need nothing any more
-EXPORT int next_level(int levels, const int* asked, int count, int ready) {
-  LevelOrder order(levels);
-  for (int i = 0; i < count; ++i) order.ask(asked[i]);
-  return order.next([&](int level) { return !(ready >> level & 1); });
+// Of the levels (lines, block) of a size of frames: the wish for `name`, level and whether it stays
+EXPORT int find_level(int frame, const int* levels, int count, const char* name, int* stays) {
+  const Levels::Wish wish = levels_of(frame, levels, count).find(name);
+  *stays = wish.stays;
+  return wish.level;
+}
+// The presets at 60 and 120 frames per second on a GPU that takes so many ms, and the levels that were timed for it, in `asked`; returns how many. hint and
+// place as in PresetSearch
+EXPORT int find_presets(int frame, const int* levels, int count, const double* took, int* hint, int* presets, int* keeps_up, int* asked) {
+  PresetSearch search(levels_of(frame, levels, count), *hint);
+  int n = 0;
+  for (int level = 0; (level = search.next()) >= 0; asked[n++] = level) search.took(level, took[level]);
+  for (const int fps : PresetSearch::kRates) {
+    for (const Preset p : {SMOOTH, BALANCED, QUALITY}) *presets++ = search.of(p, fps);
+    *keeps_up++ = search.keeps_up(fps);
+  }
+  *hint = search.place();
+  return n;
 }
 
-// A thread looks for work while another one asks for the first level, `rounds` times; returns how often it heard that nothing is left to do
-EXPORT int asked_while_looking(int rounds) {
-  int ended = 0;
-  for (int i = 0; i < rounds; ++i) {
-    LevelOrder order(2);
-    std::atomic<bool> looks{false};
-    std::thread asks([&] {
-      while (!looks) std::this_thread::yield();
-      order.ask(1);
-    });
-    int level = LevelOrder::kNotAsked;
-    while (level == LevelOrder::kNotAsked) level = order.next([](int) { return true; }), looks = true;
-    ended += level == LevelOrder::kNone;
-    asks.join();
-  }
-  return ended;
+// The level that is next when these were asked for, one after the other, with those behind them that have a bit in `behind`, and the levels with a bit in
+// `ready` need nothing any more
+EXPORT int next_level(int levels, const int* asked, int count, int behind, int ready) {
+  LevelOrder order(levels);
+  for (int l = 0; l < levels; ++l)
+    if (behind >> l & 1) order.ask_behind(l);
+  for (int i = 0; i < count; ++i) order.ask(asked[i]);
+  return order.next([&](int level) { return !(ready >> level & 1); });
 }
 
 // listed: M, N, K and whether the sums are fp32, `count` times. shape: M, N and the latter of what the kernels use; steps: input channels of each; returns

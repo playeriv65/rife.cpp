@@ -154,7 +154,7 @@ SLOW = ['slow', 'keep', 'none']
 @pytest.fixture(scope='module')
 def results(folder):
     """What the page has made of the films, all in one go: the kernels are compiled once"""
-    best = {'quality': 'best'}
+    best = {'level': 'quality'}
     calls = {
         **{('same', name): ('tool', name, {'fps': fps, **best}) for name, fps in SAME},
         **{('kept', name): ('tool', name, {'fps': '30', **best}) for name in KEPT},

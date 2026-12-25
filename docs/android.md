@@ -75,20 +75,20 @@ driver, without root: `rife_options.gpu_megahertz`. A process can do it once.
 The whole phone, on its battery, with a film of 24 frames per second from its decoder, shown at 60 Hz (`bench/screen`, 2026-12-23); 40 s, two passes in opposite order; screen at 96 nits, a dark film. No
 frame of 1920 was late in any row:
 
-| quality | GPU at most | ms per source frame, of 41.7: mean, P90, P95, P99, max | W |
+| level | GPU at most | ms per source frame, of 41.7: mean, P90, P95, P99, max | W |
 |---|---:|---|---:|
 | 1080p as it is | | | 0.6 |
-| 1080p, `best` (720 lines, block 4) | 1200 MHz | 10.8, 11.2, 11.3, 12.0, 19 | 2.8 |
+| 1080p, 720 lines, block 4 | 1200 MHz | 10.8, 11.2, 11.3, 12.0, 19 | 2.8 |
 | | 700 MHz | 17.9, 18.4, 18.5, 18.9, 21 | **2.1** |
-| 1080p, `best` (all lines, block 4) | 1200 MHz | 16.8, 17.1, 17.3, 17.9, 23 | 4.2 |
+| 1080p, all lines, block 4 | 1200 MHz | 16.8, 17.1, 17.3, 17.9, 23 | 4.2 |
 | | 700 MHz | 29.9, 30.6, 30.7, 31.3, 35 | **3.0** |
 | 4K as it is | | | 0.6 |
-| 4K, `best` (1080 lines, block 3), output with the 1272 lines of the screen | 1200 MHz | 11.1, 11.4, 11.6, 12.0, 20 | 3.3 |
+| 4K, 1080 lines, block 3, output with the 1272 lines of the screen | 1200 MHz | 11.1, 11.4, 11.6, 12.0, 20 | 3.3 |
 | | 700 MHz | 18.3, 18.6, 18.8, 19.2, 22 | **2.3** |
-| 4K, `best` (1080 lines, block 4), output with 1272 lines | 1200 MHz | 19.1, 19.4, 19.5, 20.0, 23 | 5.0 |
+| 4K, 1080 lines, block 4, output with 1272 lines | 1200 MHz | 19.1, 19.4, 19.5, 20.0, 23 | 5.0 |
 | | 700 MHz | 32.3, 35.0, 35.1, 35.5, 39 | **3.5** |
 
-In a player (mpvEx with `players/mpv`'s filter, which also draws the picture with the GPU), 12 minutes each at `best`, one behind the other, without a pause to cool:
+In a player (mpvEx with `players/mpv`'s filter, which also draws the picture with the GPU), 12 minutes each at the best level of then (4K: 1080 lines, block 3), one behind the other, without a pause to cool:
 
 | | GPU at most | ms per source frame: mean, P90, P95, P99, max | late | W | glass at the end |
 |---|---:|---|---:|---:|---:|

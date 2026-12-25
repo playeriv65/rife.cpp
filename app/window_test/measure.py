@@ -17,7 +17,7 @@ from pynput import mouse
 
 hand = mouse.Controller()
 KEPT = [
-    'quality',
+    'level',
     'mean_ms',
     'p95_ms',
     'left_out',

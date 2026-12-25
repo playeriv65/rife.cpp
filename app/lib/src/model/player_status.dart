@@ -12,12 +12,12 @@ class Screen {
   final double rate;
   const Screen({this.width = 0, this.height = 0, this.rate = 0});
 
-  /// Pixels of a video that is made smaller where the screen is smaller than it.
-  double pixelsOf(int videoWidth, int videoHeight) {
+  /// Lines, or columns if they are fewer, of a video that is made smaller where the screen is smaller than it.
+  int linesOf(int videoWidth, int videoHeight) {
     final scale = width > 0 && height > 0 && videoWidth > 0
         ? math.min(1, math.min(width / videoWidth, height / videoHeight))
         : 1;
-    return videoWidth * videoHeight * (scale * scale).toDouble();
+    return (math.min(videoWidth, videoHeight) * scale).round();
   }
 
   @override

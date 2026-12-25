@@ -39,7 +39,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 ```
 ./rife device.list                                                     列出显卡
-./rife device.benchmark                                                测出每一档在这块显卡上有多快，并检查画面对不对
+./rife device.benchmark                                                测出每一级在这块显卡上有多快，并检查画面对不对
 ./rife video.slow_motion input=clip.mp4 slowdown=4                     慢动作
 ./rife video.interpolate input=clip.mov fps=23.976 format=editing      输出 ProRes 422 HQ，给剪辑软件用
 ```
@@ -48,19 +48,19 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 1080p 补一帧，显卡计算的平均用时，单位毫秒。读写视频、内存和显存之间的拷贝另算。
 
-| `quality` | Radeon 780M（笔记本核显） | Quadro RTX 6000（2018 年） | Tesla V100（2017 年），没用矩阵单元 | L40S |
+| `level` | Radeon 780M（笔记本核显） | Quadro RTX 6000（2018 年） | Tesla V100（2017 年），没用矩阵单元 | L40S |
 |---|---:|---:|---:|---:|
-| `best`，默认 | 14.4 | 1.83 | 2.74 | 0.85 |
-| `high` | 7.4 | 1.08 | 1.65 | 0.52 |
-| `balanced` | 4.6 | 0.79 | 1.19 | 0.38 |
-| `fast` | 3.0 | 0.62 | 1.00 | 0.32 |
-| `fastest` | 2.4 | 0.53 | 0.90 | 0.28 |
+| `all/4` | 14.4 | 1.83 | 2.74 | 0.85 |
+| `720/4`，默认 | 7.4 | 1.08 | 1.65 | 0.52 |
+| `720/3` | 4.6 | 0.79 | 1.19 | 0.38 |
+| `480/3` | 3.0 | 0.62 | 1.00 | 0.32 |
+| `360/3` | 2.4 | 0.53 | 0.90 | 0.28 |
 
 用源代码里的测速程序 `bench` 在满载下测得：Quadro 和 L40S 是 2026-12-25，780M（Windows）和 V100 是 2026-12-23，当时的版本还没有最后几处改动。P95、P99 和更多显卡见 [docs/vulkan.md](docs/vulkan.md)。
 从 0.2 版起，NVIDIA RTX 20 系及以后的显卡可以用 `backend=cuda`，画面相同，用时少 3%～13%：[docs/cuda.md](docs/cuda.md)。
-24 帧补到 60 帧时，每个新画面有 20.8 ms 可用。在播放器里不使用最慢的一档，其余各档名称顺移一位：播放器的 `best` 相当于这里的 `high`。
+24 帧补到 60 帧时，每个新画面有 20.8 ms 可用。级别写成“网络最多看到的行数/算到第几级”；`all/4` 是整幅画面跑完整个网络，看起来不比 `720/4` 好。常用的有三个名字：`level=smooth`（360/3）、`balanced`（720/3）、`quality`（720/4），播放时按显卡的速度决定。见 [docs/levels.md](docs/levels.md)。
 
-和其他程序的对比：同一台笔记本，2026-12-22 测得，都用原版 RIFE 4.25 lite。它比现在自带的模型重，自带模型的用时见上表。ncnn 和 ONNX Runtime 的模型由我们转换；`best` 和它们一样，在原尺寸上跑完整个网络。
+和其他程序的对比：同一台笔记本，2026-12-22 测得，都用原版 RIFE 4.25 lite。它比现在自带的模型重，自带模型的用时见上表。ncnn 和 ONNX Runtime 的模型由我们转换；`all/4` 和它们一样，在原尺寸上跑完整个网络。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.zh.svg">
@@ -72,7 +72,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 补出的画面和原版 PyTorch 代码的结果不会逐位相同：
 
 - 计算用 16 位浮点；
-- 除 `best` 以外，网络看到的是缩小的画面，低档还会提前结束。输出始终是原尺寸；
+- 除 `all/4` 以外，网络看到的是缩小的画面，较快的级别还会提前结束。输出始终是原尺寸；
 - 取像素用三次 B 样条，原版用双线性；
 - 运动会在原尺寸画面上再修正一次，只做需要的区域；
 - 同样两帧之间要补好几帧时，如果运动幅度允许，网络只算一次。
@@ -123,7 +123,7 @@ core.rifecpp.RIFE(video_in, factor_num=2, realtime=0.7).set_output()
 mpv --vf=vapoursynth=script.vpy video.mkv
 ```
 
-有了 `realtime`，显卡来不及时会自动降档；最快的一档也来不及，就少补几帧。支持任意倍数和目标帧率、8 到 16 位的 YUV 和 RGB、可变帧率；切镜头处不补帧。全部参数见 [vapoursynth/README.md](vapoursynth/README.md)。mpv-lazy 有现成的脚本：[players/mpv-lazy](players/mpv-lazy)。
+有了 `realtime`，显卡来不及时预设会自动换快一级；最快的一级也来不及，就少补几帧。写明的级别（`level="all/4"`）不会变。支持任意倍数和目标帧率、8 到 16 位的 YUV 和 RGB、可变帧率；切镜头处不补帧。全部参数见 [vapoursynth/README.md](vapoursynth/README.md)。mpv-lazy 有现成的脚本：[players/mpv-lazy](players/mpv-lazy)。
 
 ## 还没发布的
 
