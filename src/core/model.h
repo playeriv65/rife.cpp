@@ -47,6 +47,7 @@ struct Model {
   bool has_int8 = false, int8 = false;                    // the file holds the network in 8 bit too; it computes with that one
   void choose_arithmetic(const std::string& name);        // "fp16" or "int8"
   int feature_stride = 1;                                 // 2: the encoder's features have half the width and height of the picture
+  bool area_inputs = false;                               // the blocks read means over the pixels of their grids, warped there
   std::vector<Block> blocks;
   std::vector<Level> levels;  // of every size of frames; for one size fastest first
   std::vector<int> check;     // samples of the picture that a GPU is checked with (check.h), may be empty

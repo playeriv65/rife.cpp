@@ -148,6 +148,10 @@ class Network {
   struct Slot {  // what the network knows about a frame
     Img luma, features;
     Buf luma_memory, features_memory;
+    struct Means {  // over the pixels of a block's grid (Model::area_inputs)
+      Img luma, features;
+      Buf luma_memory, features_memory;
+    } means[kMaxBlocks];
   };
   struct Shown {
     bool corrected, moved;  // moved: the run was for another time
@@ -171,6 +175,8 @@ class Network {
 
   void reduce(Program& p, int slot, bool full_range);
   virtual void features(Program& p, int slot);
+  void average(Program& p, int slot, bool of_features);
+  std::vector<std::pair<const Img*, float>> flows(int k) const;
   void plane_conv(Program& p, const std::string& kernel, const std::string& role, const std::string& name, const PlaneMap& in, const PlaneMap& out,
                   const std::vector<int>& parts, int strip);
   void plain(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
@@ -203,6 +209,8 @@ class Network {
   Img flow[kMaxBlocks], mask[kMaxBlocks], g[kMaxBlocks][2];
   PlaneMap half[2], quarter[2];  // 16 channels at 1/2, 24 at 1/4 resolution
   Buf level[kMaxBlocks];         // the memory of flow, g and mask of a block
+  Img before[kMaxBlocks];        // args.h
+  Buf before_memory[kMaxBlocks];
   Buf sums;
   Tilings tilings;
 };

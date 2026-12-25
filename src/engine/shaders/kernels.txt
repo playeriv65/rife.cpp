@@ -7,6 +7,12 @@ input_n0               input        NLEV=0
 input_n1               input        NLEV=1
 input_n2               input        NLEV=2
 input_n3               input        NLEV=3
+# for blocks that read means
+average_luma           average      CHANNELS=1
+average_features       average      CHANNELS=4
+input_area_n0          input        AREA=1 NLEV=0
+input_area_n1          input        AREA=1 NLEV=1
+input_area_n2          input        AREA=1 NLEV=2
 
 # a new frame
 unpack                 unpack
@@ -96,6 +102,7 @@ places_8x16            places       M=8 N=16
 
 # no matrix step
 plain_lrelu            plain        MODE=0
+plain_lrelu_wide       plain        MODE=0 WIDE=1
 plain_res              plain        MODE=1
 plain_last             plain        MODE=2
 plain_flow             plain        MODE=3
@@ -103,6 +110,7 @@ plain_cell             plain        MODE=4
 plain_features         plain        MODE=5
 # the same for NVIDIA
 plain_lrelu_pointers   plain        MODE=0 POINTERS=1
+plain_lrelu_wide_pointers plain       MODE=0 WIDE=1 POINTERS=1
 plain_res_pointers     plain        MODE=1 POINTERS=1
 plain_last_pointers    plain        MODE=2 POINTERS=1
 plain_flow_pointers    plain        MODE=3 POINTERS=1

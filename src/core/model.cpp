@@ -179,7 +179,7 @@ Model::Model(std::vector<char> file, const std::string& name_for_errors) try : f
   const uint64_t tensors = r.number<uint64_t>(), keys = r.number<uint64_t>();
   const Values v = read_values(r, keys);
   if (v.string("general.architecture") != "rife") throw std::runtime_error("it holds another network than RIFE");
-  if (v.number("rife.version") != 1) throw std::runtime_error("it was made for another version of rife.cpp");
+  if (v.number("rife.version") != 1 && v.number("rife.version") != 2) throw std::runtime_error("it was made for another version of rife.cpp");
   has_int8 = v.numbers.count("rife.int8");
   name = v.string("general.name"), description = v.string("general.description"), license = v.string("general.license"), date = v.string("rife.date");
   unfinished = v.number("rife.unfinished");
@@ -199,6 +199,11 @@ Model::Model(std::vector<char> file, const std::string& name_for_errors) try : f
   if (v.numbers.count("rife.feature_stride")) feature_stride = v.number("rife.feature_stride");
   if (feature_stride != 1 && feature_stride != 2)
     throw std::runtime_error("rife.feature_stride is " + std::to_string(feature_stride) + ", this version reads 1 and 2");
+  if (v.numbers.count("rife.area_inputs")) {
+    const int area = v.number("rife.area_inputs");
+    if (area != 0 && area != 1) throw std::runtime_error("rife.area_inputs is " + std::to_string(area) + ", this version reads 0 and 1");
+    area_inputs = area == 1;
+  }
   size_t next = 0;
   for (size_t k = 0; k < scale.size(); ++k) {
     if (scale[k] < 1 || entry[k] < 1 || width[k] < 1 || res[k] < 0 || dilation.size() - next < static_cast<size_t>(res[k]) || stem[k] < 0 || stem[k] > 1 ||
@@ -208,8 +213,9 @@ Model::Model(std::vector<char> file, const std::string& name_for_errors) try : f
     next += res[k];
   }
   if (next != dilation.size()) throw std::runtime_error("rife.dilation has more values than there are ResConvs");
-  if (has_int8 && (feature_stride != 1 || std::any_of(blocks.begin(), blocks.end(), [](const Block& b) { return b.image_stem || b.output_stride != 1; })))
-    throw std::runtime_error("this version reads 8 bit only of networks whose features and outputs have full resolution");
+  if (has_int8 &&
+      (feature_stride != 1 || area_inputs || std::any_of(blocks.begin(), blocks.end(), [](const Block& b) { return b.image_stem || b.output_stride != 1; })))
+    throw std::runtime_error("this version reads 8 bit only of networks whose inputs, features and outputs have full resolution");
   const std::vector<int>&frame = v.list("rife.level.frame"), &lines = v.list("rife.level.lines"), &last = v.list("rife.level.block"),
         &offline = v.list("rife.level.offline");
   if (lines.empty() || frame.size() != lines.size() || last.size() != lines.size() || offline.size() != lines.size())

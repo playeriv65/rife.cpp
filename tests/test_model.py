@@ -33,9 +33,21 @@ def test_opens_a_network_with_only_luma_at_full_resolution(library, tmp_path, re
     assert value('rife.block.image_stem') == [0, 1] and value('rife.block.output_stride') == [1, 4]
 
 
+def test_inputs_from_averages_need_a_program_that_knows_them(library, tmp_path):
+    """Nothing in the weights shows them, so the version of the file keeps older programs from computing something else"""
+    path = tmp_path / 'm.gguf'
+    for area_inputs, version in ((False, 1), (True, 2)):
+        write(path, layers(random_state((32, 16), 2)), 'averages', [4, 2], area_inputs=area_inputs, **ABOUT)
+        assert gguf.GGUFReader(path).fields['rife.version'].contents() == version
+        with library.open(path, VIDEO) as network:
+            assert network.levels() == 1
+
+
 @pytest.mark.parametrize(
     'key, value, message',
     [
+        ('rife.version', 3, 'another version of rife.cpp'),
+        ('rife.area_inputs', 2, 'rife.area_inputs is 2'),
         ('rife.feature_stride', 3, 'rife.feature_stride is 3'),
         ('rife.block.output_stride', [1, 2], 'block 1 has impossible numbers'),
         ('rife.block.image_stem', [0], 'different lengths'),
@@ -47,7 +59,7 @@ def test_refuses_an_impossible_structure(library, tmp_path, monkeypatch, key, va
     monkeypatch.setattr(gguf.GGUFWriter, 'add_key_value', lambda f, k, v, *a: add(f, k, value if k == key else v, *a))
     monkeypatch.setattr(gguf.GGUFWriter, 'add_uint32', lambda f, k, v: add_uint32(f, k, value if k == key else v))
     state = random_state((32, 16), 2, feature_stride=2, image_stem=True, output_stride=4)
-    write(tmp_path / 'm.gguf', layers(state), 'wrong', [4, 1], **ABOUT)
+    write(tmp_path / 'm.gguf', layers(state), 'wrong', [4, 1], area_inputs=True, **ABOUT)
     with pytest.raises(RuntimeError, match=message):
         library.open(tmp_path / 'm.gguf', VIDEO)
 

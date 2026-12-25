@@ -111,6 +111,9 @@ def main():
     arch = {k: v for k, v in recipe['arch'].items() if k not in ('widths', 'teacher_width')}
     dilations = arch.pop('dilations', None)
     output_filter = arch.pop('output_kernel', 'catmull_rom')
+    area_inputs = arch.pop('area_downsample', False)
+    if arch.pop('cascade', 'full') != ('level_res' if area_inputs else 'full'):
+        raise ValueError('the model file has no field for block inputs at their own resolution without means')
     # these are in the shapes of the weights
     for key in ('depths', 'feature_stride', 'block4_image_stem', 'block4_output_stride'):
         arch.pop(key, None)
@@ -119,6 +122,7 @@ def main():
 
     def file(path, output_filter, levels, write=write):
         about = {'date': a.date, 'unfinished': run, 'description': note, 'license': a.license, 'int8': a.int8}
+        about['area_inputs'] = area_inputs
         scales = recipe['student_scale']['default']
         write(path, layers(state), name, scales, dilations, output_filter, levels, **about)
 

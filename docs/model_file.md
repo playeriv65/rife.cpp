@@ -6,7 +6,7 @@
 |---|---|---|
 | `general.architecture` | string | `rife` |
 | `general.name`, `general.description`, `general.license` | string | for people |
-| `rife.version` | uint32 | of this format: 1. A file with another number is refused |
+| `rife.version` | uint32 | of this format: 1, or 2 for a file with `rife.area_inputs` 1, which programs before 0.2 would compute wrongly. A file with another number is refused |
 | `rife.date` | string | of the weights, `2026-12-22` |
 | `rife.unfinished` | uint32 | 1: weights that are still in training |
 | `rife.output_filter` | string | how the output samples the two frames: `bspline9` (cubic B-spline through the pixels, their prefilter cut to 9 taps), `catmull_rom` or `bilinear` |
@@ -15,6 +15,7 @@
 | `rife.block.resconvs` | [uint32] | per block: number of ResConvs |
 | `rife.dilation` | [uint32] | of all ResConvs, block after block |
 | `rife.feature_stride` | uint32 | 2: the features of a picture have half its width and height. May be missing: 1 |
+| `rife.area_inputs` | uint32 | 1: of pictures and features, a block above full resolution reads means over the pixels of its grid, made once per picture and warped on that grid, and the flow is enlarged from the grid of one block to that of the next. 0: both are warped at full resolution, and the block reads the middle 2 x 2 pixels of each of its own. The weights do not show which. May be missing: 0. The kernels want up to four such grids, each twice as fine as the one before |
 | `rife.block.image_stem` | [uint32] | per block, 1: its first convolution reads only the two pictures on the whole grid, and everything else at every second place of both directions. May be missing: 0. The kernels want it for a block at full resolution only, like the next one |
 | `rife.block.output_stride` | [uint32] | per block, 4: what it returns comes on the grid of its ResConvs and is enlarged from there. May be missing: 1 |
 | `rife.level.frame` | [uint32] | the speeds of the model, one entry each. A speed belongs to frames with at most this many lines (on the shorter side; 0: any). A video uses the entries with the smallest number that it fits into, fastest first |
@@ -35,7 +36,7 @@ Tensors are fp16, `[outputs, inputs, height, width]`, transposed convolutions `[
 
 ## In 8 bit
 
-A file may hold the same network in 8 bit too (`rife.int8` 1), for the option `arithmetic` "int8"; not one with other values than 1, 0 and 1 in the three keys that may be missing. Maps between the layers then hold codes. The tensors, all with `int8.` in front:
+A file may hold the same network in 8 bit too (`rife.int8` 1), for the option `arithmetic` "int8"; not one with other values than 1, 0, 0 and 1 in `rife.feature_stride`, `rife.area_inputs`, `rife.block.image_stem` and `rife.block.output_stride`. Maps between the layers then hold codes. The tensors, all with `int8.` in front:
 
 | name | type | |
 |---|---|---|

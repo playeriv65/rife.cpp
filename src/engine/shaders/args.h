@@ -7,8 +7,11 @@
 //             through the pixels, less 0.5
 //   luma      R16F image [H, W]: the network's picture, the frame's luma resized to H, W, multiples of 128
 //   features  RGBA16F image [H, W], or [H / 2, W / 2] with FEATURE_STRIDE 2: the Encoder's output
+//   means     of a network whose file says `rife.area_inputs`: R16F and RGBA16F images [H / s, W / s] per block above full resolution, luma and features in the
+//             mean over a pixel of its grid (average.slang)
 //   level     three RGBA16F images [H / s, W / s] a block hands on: flow 0-3 in units of the block's pixels; features 0-3 and 4-7. And one R16F: mask. Of the
 //             full-resolution block only flow and mask, [H, W] or, if they come on the grid of its layers, [H / 4, W / 4]
+//   before    with `rife.area_inputs`: RGBA16F image [H / s, W / s], the flow that a block has read, in units of its pixels. With the block's own it is the whole flow
 //   plane map RGBA32UI image: a texel holds 8 channels as fp16 pairs; groups of 8 channels side by side, each [h + 2, w + 2] with a zero border
 //             (planes.slang, on Adreno)
 //   conv map  buffer of fp16: channels in chunks of 16, `ps` values from pixel to pixel and `cs` from chunk to chunk. Either the chunks of a pixel follow
@@ -49,6 +52,10 @@ struct ReduceArgs {
   int h, w, pitch;         // of the picture; fp16 values per row
   int pairs;               // filtered samples along an axis
 };
+struct AverageArgs {
+  int4 pitch;              // texels per row of the means, the finest first
+  int h, w, side;          // the finest grid; pixels of the source along a side of one of its pixels
+};
 struct PyramidArgs {
   int4 pitch;              // fp16 values per row of the luma at 1 / 1, 1 / 2, 1 / 4
   int h, w;                // of the frame
@@ -60,12 +67,13 @@ struct CoefficientArgs {
   float gain;
 };
 struct InputArgs {
-  float4 sj;               // scales of the previous blocks
+  float4 sj;               // scales of the previous blocks; with AREA the first is that of the block before
   int s;                   // scale of the block
   int h, w;                // its grid
   int pitch, plane, base;  // conv map per parity: pixels per row, per parity, before the first one
   int ps, cs, ps1, next;
   float tstep;
+  int before_pitch;        // AREA: texels per row
 };
 struct ConvArgs {
   int4 off[4];             // offsets of the taps in pixels; lastconv: [parity][2 x 2 taps]. plain.slang: one column left and right, one row up and down

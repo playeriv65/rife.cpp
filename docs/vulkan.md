@@ -170,6 +170,33 @@ for the 780M's cache.
 
 With 4 instead of 8 ResConvs in block 4, 720 lines take 1.19 ms on the Quadro and 6.4 on the 780M (157 MB), all lines 2.07 and 11.8 (294 MB).
 
+### With means as inputs
+
+A network with `rife.area_inputs` ([model_file.md](model_file.md)) reads means over the pixels of a block's grid. `average.slang` makes them once per new frame, for all grids at once, in one launch for the luma
+and one for the features, and they stay with the frame: 0.8 bytes per pixel of the network's picture. A block then takes one sample of each map instead of four (`input.slang`, `AREA`). It also stores the
+enlarged flow that it has read; the next block and the output add the block's own flow to that, so no convolution had to change, and they sample two maps instead of up to four.
+
+`bench --levels` on both structures in turn (old, new, new, old; 100 frames each), Quadro RTX 6000, 2026-12-24, half-resolution features and 4 ResConvs in block 4, the same weights in both, ms with P95 in brackets, old -> new.
+MB: through memory for one new frame with 6 MB of cache, `bench/budget.py`.
+
+| frames | level | MB | one new frame | 24 to 60 |
+|---|---|---:|---:|---:|
+| 1080p | 360 lines, block 3 | 68 -> 65 | 0.575 (0.578) -> 0.565 (0.568) | 0.715 -> 0.708 |
+| | 480 lines, block 3 | 75 -> 68 | 0.673 (0.677) -> 0.656 (0.660) | 0.817 -> 0.800 |
+| | 720 lines, block 3 | 93 -> 76 | 0.878 (0.883) -> 0.856 (0.861) | 1.026 -> 1.008 |
+| | 720 lines, block 4 | 132 -> 116 | 1.206 (1.222) -> 1.180 (1.197) | 1.358 -> 1.329 |
+| | all lines, block 4 | 272 -> 247 | 2.128 (2.181) -> 2.092 (2.124) | |
+| 4K | 480 lines, block 3 | 230 -> 223 | 1.217 (1.233) -> 1.191 (1.208) | 1.837 -> 1.813 |
+| | 720 lines, block 3 | 250 -> 234 | 1.453 (1.478) -> 1.418 (1.444) | 2.075 -> 2.042 |
+| | 1080 lines, block 3 | 299 -> 274 | 2.007 (2.045) -> 1.961 (1.989) | |
+| | all lines, block 4 | 1088 -> 1002 | 7.445 (7.616) -> 7.305 (7.492) | |
+
+- Up to a fifth less memory gives only 1 to 2.5% less time: this card uses 13 to 19% of its memory bandwidth and 3 to 13% of its matrix arithmetic for a frame (1080p, 8 ResConvs). The four block inputs take 26 instead of 53 us at
+  720 lines, the means 7.
+- The means come behind the encoder. Beside it, without a barrier, the launch for the luma made the encoder 22 to 27% slower, and the whole frame slower than with the old inputs.
+- Right pictures: 62.8 dB and more to PyTorch in fp32 on a Quadro RTX 6000, 61.8 without matrix steps, 62.1 on Mesa's Vulkan for the CPU, on two trained networks, 1080p from 360 lines to all and 4K from 720 lines to all, 8 and 10 bits. In plain arithmetic the
+  sums of `encoder.1` have fp32 for these networks: with fp16 a 4K film came to 59.3 dB.
+
 ## Data-centre cards (2026-12-23)
 
 V100, A40, A100, H100 and L40S, driver 580.196.11, `bench --levels`, 1200 frames per level. The build is from before small layers shared tiles among up to 8 waves and before the present

@@ -11,6 +11,7 @@
 #include "../../core/compare.h"
 #include "../../core/failure.h"
 
+using kernel_arguments::AverageArgs;
 using kernel_arguments::CoefficientArgs;
 using kernel_arguments::CorrectArgs;
 using kernel_arguments::EncoderArgs;
@@ -252,6 +253,11 @@ Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture
       throw Failure(RIFE_BAD_MODEL, "a block at full resolution has kernels as the fifth one, with 24 channels and no dilation");
     if (scales[k] > 1 && (b.image_stem || b.output_stride != 1))
       throw Failure(RIFE_BAD_MODEL, "only a block at full resolution has kernels for an image stem and for outputs on the grid of its layers");
+    if (model.area_inputs &&
+        ((scales[k] == 1) != (k == 4) || (k && k < 4 && scales[k] * 2 != scales[k - 1]) || scales[k] % (scales[k] == 1 ? 1 : model.feature_stride)))
+      throw Failure(
+          RIFE_BAD_MODEL,
+          "means over the pixels of the grids have kernels for up to four grids, each twice as fine as the one before, and full resolution behind them");
   }
   if (vk.d.matrix && !vk.d.lane_is_row() && !vk.d.plain) ask_places();
   const VkFormat f4 = VK_FORMAT_R16G16B16A16_SFLOAT, f1 = VK_FORMAT_R16_SFLOAT;
@@ -268,6 +274,12 @@ Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture
     if (scales[k] > 1) {
       const std::vector<Img> m = vk.images(wk, hk, {{f4, 8}, feature, feature, {f1, 2}}, &level[k]);
       flow[k] = m[0], g[k][0] = m[1], g[k][1] = m[2], mask[k] = m[3];
+      if (!model.area_inputs) continue;
+      if (k) before[k] = vk.images(wk, hk, {{f4, 8}}, &before_memory[k])[0];
+      for (Slot& s : slots) {
+        s.means[k].luma = vk.images(wk, hk, {luma}, &s.means[k].luma_memory)[0];
+        s.means[k].features = vk.images(wk, hk, {feature}, &s.means[k].features_memory)[0];
+      }
       continue;
     }
     if (vk.d.constant_registers)
@@ -296,7 +308,12 @@ const Program& Network::part(const std::string& key, const std::function<void(Pr
 
 Program Network::encode(int slot, bool full_range) {
   Program p = part("reduce " + std::to_string(slot) + (full_range ? " full" : ""), [&](Program& q) { reduce(q, slot, full_range); });
-  const Program& f = part("features " + std::to_string(slot), [&](Program& q) { features(q, slot); });
+  const Program& f = part("features " + std::to_string(slot), [&](Program& q) {
+    features(q, slot);
+    if (!weights.model.area_inputs) return;
+    average(q, slot, false), q.back().parallel = true;  // beside the encoder it would slow that one down
+    average(q, slot, true);
+  });
   p.insert(p.end(), f.begin(), f.end());
   return p;
 }
@@ -473,6 +490,22 @@ void Network::reduce(Program& p, int slot, bool full_range) {
                         {tex(planes[0]), tex(planes[1]), tex(planes[2]), slots[slot].luma_memory}, a, groups(W, 16), groups(H, 8)));
 }
 
+// What the blocks above full resolution read of a new frame: its luma picture or its features on their grids
+void Network::average(Program& p, int slot, bool of_features) {
+  const Slot& s = slots[slot];
+  const int grids = static_cast<int>(std::count_if(scales.begin(), scales.end(), [](int n) { return n > 1; }));
+  AverageArgs a = {};
+  a.h = H / scales[grids - 1], a.w = W / scales[grids - 1], a.side = scales[grids - 1] / (of_features ? weights.model.feature_stride : 1);
+  std::vector<Bind> binds = {tex(of_features ? s.features : s.luma)};
+  for (int i = 0; i < 4; ++i) {
+    const Slot::Means& m = s.means[std::max(grids - 1 - i, 0)];  // the kernel does not touch those that it does not need
+    const Img& to = of_features ? m.features : m.luma;
+    a.pitch[i] = static_cast<int>(to.pitch / to.texel);
+    binds.emplace_back(of_features ? m.features_memory : m.luma_memory);
+  }
+  p.push_back(vk.launch(Kernel(of_features ? "average_features" : "average_luma", {grids}), "averages", binds, a, groups(a.w, 8), groups(a.h, 8)));
+}
+
 void Network::features(Program& p, int slot) {
 #ifdef RIFE_CUDA
   return tensor_features(p, slot);
@@ -522,6 +555,8 @@ void Network::features(Program& p, int slot) {
 void Network::plain(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
                     ConvArgs a, int k) {
   const int CO = mode == "features" ? 4 : 8;
+  // Blocks that read means of the features see what fp16 sums lose in this layer: 59 instead of 62 dB (4K film, 720 lines), for 2% of a frame
+  const bool wide = weights.model.area_inputs && name == "encoder.1";
   constexpr int kRows = 4;  // P in plain.slang
   a.chunks = in.channels / 8, a.cs = in.next / 8;
   const auto off = [&a](int i) { return a.off[i / 4][i % 4]; };
@@ -534,7 +569,7 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
   while (!(dense && lanes >= enough) && parts < 32 && (steps >= parts * 12 || lanes * parts * 5 < enough * 2)) parts *= 2;
   int across = parts == 1 ? 32 : a.w <= 16 ? a.w : 8, outs = 1;
   if (const auto given = tilings.find(role); given != tilings.end()) across = given->second[0], parts = given->second[1];
-  while (parts > 1 && static_cast<size_t>(across) * parts * kRows * CO * 2 > vk.d.group_memory) parts /= 2;
+  while (parts > 1 && static_cast<size_t>(across) * parts * kRows * CO * (wide ? 4 : 2) > vk.d.group_memory) parts /= 2;
   // Tiles of outputs that read the same pixels. AMD's waves load a filter once for all lanes, if the group has only one tile and the lanes do not share it
   for (int i = 2; (parts > 1 || vk.d.addresses) && across * parts * i <= 128; ++i)
     if (tiles % i == 0) outs = i;
@@ -555,7 +590,7 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
       for (const Img& to : g[k]) binds.push_back(Bind::part(level[k], to.at));
   }
   p.push_back(
-      vk.launch(Kernel("plain_" + mode + (in.buf.address ? "_pointers" : ""),
+      vk.launch(Kernel("plain_" + mode + (wide ? "_wide" : "") + (in.buf.address ? "_pointers" : ""),
                        {a.chunks, across * parts * outs, across, parts, outs, dense && parts == 1, parts == 1 ? 1 : across * parts * outs * kRows * CO / 4}),
                 role, binds, a, ::tiles(a.w, across), ::tiles(a.h, kRows), tiles / outs));
 }
@@ -644,16 +679,32 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
 
 // ------------------------------------------------------------------------------------------------------------ blocks
 
+// The maps whose sum is the flow behind block `k` above full resolution, each times its scale
+std::vector<std::pair<const Img*, float>> Network::flows(int k) const {
+  std::vector<std::pair<const Img*, float>> all;
+  if (weights.model.area_inputs && k > 0) all.emplace_back(&before[k], static_cast<float>(scales[k]));
+  for (int j = weights.model.area_inputs ? std::max(k, 0) : 0; j <= k; ++j) all.emplace_back(&flow[j], static_cast<float>(scales[j]));
+  return all;
+}
+
 void Network::input(Program& p, int k, int slot0, int slot1, const ConvMap& cat) {
+  const bool area = weights.model.area_inputs;
   const Slot &s0 = slots[slot0], &s1 = slots[slot1];
   const int s = scales[k], hk = H / s, wk = W / s;
-  InputArgs a = {{}, s, hk, wk, cat.pitch, cat.plane, cat.base, cat.ps, cat.cs, cat.ps1, cat.next, 0};
-  std::vector<Bind> binds = {tex(s0.luma), tex(s1.luma), tex(s0.features), tex(s1.features), eight() ? cat.rest : cat.buf};
+  InputArgs a = {{}, s, hk, wk, cat.pitch, cat.plane, cat.base, cat.ps, cat.cs, cat.ps1, cat.next, 0, 0};
+  std::vector<Bind> binds;
+  if (area)
+    binds = {tex(s0.means[k].luma), tex(s1.means[k].luma), tex(s0.means[k].features), tex(s1.means[k].features)};
+  else
+    binds = {tex(s0.luma), tex(s1.luma), tex(s0.features), tex(s1.features)};
+  binds.emplace_back(eight() ? cat.rest : cat.buf);
   if (k)
     for (const Img* i : {&mask[k - 1], &g[k - 1][0], &g[k - 1][1]}) binds.push_back(tex(*i));
-  for (int j = 0; j < k; ++j) binds.push_back(tex(flow[j])), a.sj[j] = static_cast<float>(scales[j]);
+  const auto read = flows(k - 1);
+  for (size_t j = 0; j < read.size(); ++j) binds.push_back(tex(*read[j].first)), a.sj[static_cast<int>(j)] = read[j].second;
+  if (area && k) binds.emplace_back(before_memory[k]), a.before_pitch = static_cast<int>(before[k].pitch / before[k].texel);
   if (eight()) binds.emplace_back(cat.buf);
-  const Kernel kernel((eight() ? "input8_n" : "input_n") + std::to_string(k), {weights.model.feature_stride});
+  const Kernel kernel((area ? "input_area_n" : eight() ? "input8_n" : "input_n") + std::to_string(read.size()), {weights.model.feature_stride});
   p.push_back(vk.launch(kernel, block(k, "input"), binds, a, groups(wk, 16), groups(hk, 8)));
   p.back().time_at = offsetof(InputArgs, tstep);
 }
@@ -671,9 +722,13 @@ void Network::head(Program& p, int k, int slot0, int slot1, const std::string& k
     return f;
   });
   std::vector<Bind> binds = {tex(s0.luma), tex(s1.luma), tex(s0.features), tex(s1.features), out, filter, tex(mask[k - 1]), tex(g[k - 1][0]), tex(g[k - 1][1])};
-  for (int j = 0; j < k; ++j) binds.push_back(tex(flow[j])), a.sj[j] = static_cast<float>(scales[j]);
-  p.push_back(vk.launch(Kernel(kernel + arithmetic(), {weights.model.feature_stride}), block(k, "input + entry.0"), binds, a, groups(W / 2, 15),
-                        groups(count ? count : H / 2, 15)));
+  const auto read = flows(k - 1);
+  for (int j = 0; j < 4; ++j) {
+    const auto& [map, scale] = read[std::min<size_t>(j, read.size() - 1)];  // the kernel does not touch those that it does not need
+    binds.push_back(tex(*map)), a.sj[j] = scale;
+  }
+  p.push_back(vk.launch(Kernel(kernel + arithmetic(), {weights.model.feature_stride, static_cast<int>(read.size())}), block(k, "input + entry.0"), binds, a,
+                        groups(W / 2, 15), groups(count ? count : H / 2, 15)));
   p.back().time_at = offsetof(HeadArgs, tstep);
 }
 
@@ -768,17 +823,17 @@ std::vector<int> Network::flow_sources(int last, bool stored, int level, std::ve
   const Size shown = frames.plane[0].size;
   // The full-resolution block has a place of its own. If its flow comes on the grid of its layers, what is stored has it too, else what is stored does not
   const int grid = weights.model.blocks[last].output_grid(), fine = scales[last] > 1 || (stored && grid > 1) ? 0 : grid;
-  const int coarse = scales[last] == 1 ? last : last + 1;
+  const auto coarse = flows(scales[last] == 1 ? last - 1 : last);
   for (int j = 0; j < 4; ++j) {
-    binds.push_back(tex(stored ? frames.flow : flow[j < coarse ? j : 0]));  // the kernel does not touch those that it does not need
-    if (j < coarse) a.sj[j] = static_cast<float>(scales[j]);
+    const auto& [map, scale] = coarse[j < static_cast<int>(coarse.size()) ? j : 0];  // the kernel does not touch those that it does not need
+    binds.push_back(tex(stored ? frames.flow : *map)), a.sj[j] = scale;
   }
   binds.push_back(tex(flow[scales[last] == 1 ? last : 0]));
   binds.push_back(tex(frames.correction[std::max(level, 0)]));
   a.to_net = {static_cast<float>(W) / static_cast<float>(shown.w), static_cast<float>(H) / static_cast<float>(shown.h)};
   a.from_net = {1 / a.to_net[0], 1 / a.to_net[1]}, a.last = static_cast<float>(grid);
   if (level >= 0) a.cells = 1.f / static_cast<float>(4 << level);
-  return {stored ? 0 : coarse, fine, level >= 0};
+  return {stored ? 0 : static_cast<int>(coarse.size()), fine, level >= 0};
 }
 
 void Network::measure(Program& p, int last) {

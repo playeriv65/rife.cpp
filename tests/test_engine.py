@@ -46,6 +46,7 @@ def engine(request):
 def untrained(path, push=0, seed=0, structure=None, **options):
     """The architecture of 4.25.lite, with fewer and dilated ResConvs. `push`: a motion along x that it always adds, in 1 / 32 pixels. `structure`: random_state"""
     structure = {'resconvs': 3, **(structure or {})}  # of the last block
+    options['area_inputs'] = structure.pop('area_inputs', False)  # convert.write
     dilations = [[1, 2, 3]] * 4 + [[1] * structure.pop('resconvs')]
     tensors = layers(random_state((192, 128, 96, 64, 24), [len(d) for d in dilations], seed, **structure))
     flow = tensors['block.0.last.bias'].view(13, 4)
@@ -106,12 +107,13 @@ def test_every_level_computes_the_network(opened, model, h, w, lines):
 
 
 LUMA_ONLY = {'feature_stride': 2, 'image_stem': True, 'output_stride': 4}
+AVERAGED = {**LUMA_ONLY, 'area_inputs': True}  # and every block reads means over the pixels of its grid
 
 
-@pytest.fixture(scope='module')
-def luma_only(tmp_path_factory):
+@pytest.fixture(scope='module', params=[LUMA_ONLY, AVERAGED], ids=['points', 'averages'])
+def luma_only(tmp_path_factory, request):
     """Of what the network reads only the luma has full resolution"""
-    return untrained(tmp_path_factory.mktemp('model') / 'luma_only.gguf', structure=LUMA_ONLY)
+    return untrained(tmp_path_factory.mktemp('model') / 'luma_only.gguf', structure=request.param)
 
 
 @pytest.mark.parametrize('h, w, lines', [(101, 203, 0), (513, 300, 120)])
@@ -140,12 +142,12 @@ def test_a_network_with_only_luma_at_full_resolution(engine, luma_only, tmp_path
 @pytest.mark.parametrize(
     'engine', [None] if GPU else ['16', '64'], indirect=True
 )  # these keep the grain more exact than plain fp16
-@pytest.mark.parametrize('one', [*LUMA_ONLY, 'resconvs'])
+@pytest.mark.parametrize('one', [*AVERAGED, 'resconvs'])
 def test_every_part_of_that_structure_alone(engine, tmp_path, monkeypatch, one):
     if GPU:  # the kernels for Mesa compute their samples exactly; with so much grain the weights of a sampler count
         monkeypatch.setattr(reference, 'sample', sampler.sample)
         monkeypatch.setattr(reference, 'warp', sampler.warp)
-    path = untrained(tmp_path / 'net.gguf', structure={one: {**LUMA_ONLY, 'resconvs': 4}[one]})
+    path = untrained(tmp_path / 'net.gguf', structure={one: {**AVERAGED, 'resconvs': 4}[one]})
     a, b = pictures(2, 128, 256, 0.7)
     options = {
         'gpu': engine.gpu(GPU) if GPU else 0,
@@ -169,7 +171,7 @@ def test_a_network_with_only_luma_at_full_resolution_has_no_8_bit(engine, luma_o
 
 @pytest.mark.skipif(bool(GPU), reason='a GPU has its own shape')
 @pytest.mark.parametrize('step', ['8x8', '8x16'])
-@pytest.mark.parametrize('structure', [None, LUMA_ONLY], ids=['lite', 'luma_only'])
+@pytest.mark.parametrize('structure', [None, LUMA_ONLY, AVERAGED], ids=['lite', 'luma_only', 'averages'])
 def test_matrix_steps_of_intel(tmp_path, monkeypatch, step, structure):
     model = untrained(tmp_path / 'net.gguf', structure=structure)
     monkeypatch.setenv('RIFE_STEP', step)

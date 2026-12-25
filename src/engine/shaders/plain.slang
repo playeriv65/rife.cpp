@@ -3,6 +3,7 @@
 // The sums of a layer with few outputs would keep only a few lanes busy: PARTS lanes share the inputs of the same outputs and add up in group memory.
 // Lanes that follow each other have pixels that follow each other, and the same filter: what a wave loads at a time lies in few lines of the cache.
 //   LRELU, RES  3x3, bias, leaky ReLU, residual      LAST  the 16 values of a level pixel in two tiles      FLOW  only flow and mask, one tile
+//   WIDE  a define: the sums in fp32
 //   CELL  flow and mask from a plain 3x3 convolution, on the grid of the map
 //   FEATURES  the Encoder's output, 4 channels: 3x3 (taps = 9), or transposed 4x4 stride 2, a tile for each of the four pixels of a cell from its 2 x 2 taps
 #include "common.slang"
@@ -44,7 +45,12 @@ PICTURE(6, half4, float4, "rgba16f", g1);
 static const int P = 4, G = CO / 4;
 // Its length comes from outside and is not computed here from the others: Adreno's driver 114a4db556 then reserves too little, and the sums of the lanes mix
 GROUP_CONSTANT(6, SUMS, 1024);
-groupshared half4 shared_sums[SUMS];  // [tile of outputs][part][row][4 channels][lane]
+#ifdef WIDE
+typealias Acc = float4;
+#else
+typealias Acc = half4;
+#endif
+groupshared Acc shared_sums[SUMS];  // [tile of outputs][part][row][4 channels][lane]
 // Through pointers a load is one instruction; from a bound buffer NVIDIA's driver puts ten before it that check the bounds
 #ifdef POINTERS
 #define X_AT(i) loadAligned<16>(a.x_at + (i))
@@ -73,7 +79,7 @@ groupshared half4 shared_sums[SUMS];  // [tile of outputs][part][row][4 channels
   UNROLL for (int i = 0; i < 2; ++i)   \
     UNROLL for (int k = 0; k < 4; ++k) \
       UNROLL for (int p = 0; p < P; ++p) \
-        UNROLL for (int g = 0; g < G; ++g) s[p][g] = fma(half4(map_of_row(p)[i][k]), w[i][g][k], s[p][g]);
+        UNROLL for (int g = 0; g < G; ++g) s[p][g] = fma(Acc(map_of_row(p)[i][k]), Acc(w[i][g][k]), s[p][g]);
 
 // From a pixel to the one that a tap sees, 0 to 2 in x and y. Not from a table: lanes of a wave are at different taps, and the arguments may only be indexed with
 // what is the same for all of them
@@ -124,9 +130,9 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   const int parity = tile * CO / (a.cout / 4), filter_at = tile * steps * 4 * G;
   const int2 corner = int2(parity & 1, parity >> 1);  // of the 2 x 2 taps of a transposed convolution
   const bool inside = px < a.w && tile * CO < a.cout;
-  half4 s[P][G];
+  Acc s[P][G];
   UNROLL for (int p = 0; p < P; ++p)
-    UNROLL for (int g = 0; g < G; ++g) s[p][g] = half4(0);
+    UNROLL for (int g = 0; g < G; ++g) s[p][g] = Acc(0);
   if (inside && ROWS != 0) {
     // The three taps of a column see the same rows of the map, moved by one: P + 2 loads for 3 P uses
     [loop] for (int q = 0; q < CHUNKS * 3; ++q) {

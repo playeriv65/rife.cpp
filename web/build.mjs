@@ -15,7 +15,8 @@ const tool = (name) => process.env[name] ?? `${name} is not set`;
 const run = promisify(execFile);
 
 // The kernels that the plan can ask for: those without matrix units, for 8 bits per sample
-const WANTED = /^(input_n\d|reduce_\w+|pyramid_\w+|coefficients_\d|correct|cells|motion|output|plain_[a-z]+|enc0_conv_\w+|b4_(head|stem)_conv_\w+)$/;
+const WANTED =
+  /^(input_(area_)?n\d|average_\w+|reduce_\w+|pyramid_\w+|coefficients_\d|correct|cells|motion|output|plain_[a-z_]+|enc0_conv_\w+|b4_(head|stem)_conv_\w+)$/;
 
 const RATES = /^probe_(read|write|copy|mad16_256|mad32_256)$/; // for src/device.ts
 

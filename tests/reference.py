@@ -69,6 +69,7 @@ class Reference:
         self.scales = value('rife.block.scale')
         blocks = [1] * len(self.scales)
         self.feature_stride = value('rife.feature_stride') if 'rife.feature_stride' in f.fields else 1
+        self.area_inputs = 'rife.area_inputs' in f.fields and value('rife.area_inputs') == 1
         strides = value('rife.block.output_stride') if 'rife.block.output_stride' in f.fields else blocks
         self.grids = [s * o for s, o in zip(self.scales, strides, strict=True)]  # of what the blocks return
         self.levels = list(zip(value('rife.level.lines'), value('rife.level.block'), strict=True))
@@ -94,6 +95,9 @@ class Reference:
         x = resize(x, 1 / s)
         if flow is not None:
             x = torch.cat((x, resize(flow, 1 / s) / s), 1)
+        return self.layers(k, x)
+
+    def layers(self, k, x):
         maps = 0
         if (w := self.w.get(f'block.{k}.maps.weight')) is not None:  # only the pictures at full resolution
             x, maps = x[:, :2], F.conv2d(x[:, 2:, ::2, ::2], w)
@@ -101,13 +105,15 @@ class Reference:
         x = F.leaky_relu(self.conv(f'block.{k}.entry.1', x, stride=2, padding=1), 0.2)
         for j, d in enumerate(self.dilations[k]):
             x = F.leaky_relu(self.conv(f'block.{k}.res.{j}', x, padding=d, dilation=d) + x, 0.2)
-        if self.grids[k] == 4 * s:
+        if self.grids[k] == 4 * self.scales[k]:
             return self.conv(f'block.{k}.last', x, padding=1)
         return F.pixel_shuffle(self.transposed(f'block.{k}.last', x), 2)
 
     def maps(self, x, y, t, last):
         """x, y: the network's pictures [1, 1, H, W], padded. What the blocks 0 to `last` return"""
         fx, fy = self.encode(x), self.encode(y)
+        if self.area_inputs:
+            return self.maps_from_averages((x, y), (fx, fy), t, last)
         time = torch.full_like(x, t)
         n = self.feature_stride
         rows, columns = (torch.arange(size, device=x.device) + 0.5 for size in x.shape[2:])
@@ -122,6 +128,38 @@ class Reference:
             f, g = flow[:, :2], flow[:, 2:]
             warped = [warp(x, f), warp(y, g), moved(fx, f), moved(fy, g)]
             out.append(self.block(k, torch.cat((*warped, time, mask, carried), 1), flow))
+        return out
+
+    def maps_from_averages(self, pictures, features, t, last):
+        """With `rife.area_inputs`: a block reads means of pictures and features over the pixels of its own grid, warped there. What it returns includes the flow that it
+        has read, which so is enlarged from grid to grid; not that of a block at full resolution"""
+        out = []
+        for k in range(last + 1):
+            s = self.scales[k]
+            size = [n // s for n in pictures[0].shape[2:]]
+            time = torch.full((1, 1, *size), t).to(pictures[0])
+            if not k:
+                read = [F.avg_pool2d(p, s) for p in pictures] + [
+                    F.avg_pool2d(p, s // self.feature_stride) for p in features
+                ]
+                out.append(self.layers(k, torch.cat((*read, time), 1)))
+                continue
+            state = resize(out[-1], self.scales[k - 1] / s)
+            flow, others = state[:, :4] * self.scales[k - 1] / s, state[:, 4:]
+            ways = flow[:, :2], flow[:, 2:]
+            read = [warp(F.avg_pool2d(p, s), d) for p, d in zip(pictures, ways, strict=True)]
+            if s < self.feature_stride:  # the grid is finer than the features
+                rows, columns = (torch.arange(n, device=time.device) + 0.5 for n in size)
+                at = [((rows[:, None] + d[0, 1]) / 2, (columns + d[0, 0]) / 2) for d in ways]
+                read += [sample(p, y, x) for p, (y, x) in zip(features, at, strict=True)]
+            else:
+                read += [
+                    warp(F.avg_pool2d(p, s // self.feature_stride), d) for p, d in zip(features, ways, strict=True)
+                ]
+            made = self.layers(k, torch.cat((*read, time, others, flow), 1))
+            if s > 1:
+                made = torch.cat((made[:, :4] + flow, made[:, 4:]), 1)
+            out.append(made)
         return out
 
     @torch.inference_mode()
@@ -157,7 +195,10 @@ class Reference:
         def network(run):
             maps = self.maps(picture(luma[0]), picture(luma[1]), run, last)
             enough = -1 if off & LOCAL_CORRECTION else Flow.ENOUGH * (1 if rgb else 219 / 255)
-            return maps, Flow(maps, self.scales, self.grids, (nh, nw), (h, w), run, enough)
+            blocks = range(last + 1)
+            if self.area_inputs:  # the last one above full resolution has the sum of those before it
+                blocks = [k for k in blocks if k == last or self.scales[k + 1] == 1]
+            return maps, Flow(maps, blocks, self.scales, self.grids, (nh, nw), (h, w), run, enough)
 
         if off & SHARED_RUN:
             shared = False
@@ -315,7 +356,7 @@ class Flow:
     DAMPING = 4 / 255**2
     LIMIT = {4: 3.0, 2: 1.5, 1: 1.5}  # pixels of the frame
 
-    def __init__(self, maps, scales, grids, net, size, t, enough=ENOUGH):
+    def __init__(self, maps, blocks, scales, grids, net, size, t, enough=ENOUGH):
         self.size, self.t, self.enough = size, t, enough
         (h, w), (nh, nw) = size, net
 
@@ -328,7 +369,6 @@ class Flow:
 
             return f
 
-        blocks = range(len(maps))
         self.coarse = sums([k for k in blocks if grids[k] > 1])
         fine = [k for k in blocks if grids[k] == 1]
         self.fine = sums(fine) if fine else lambda y, x: 0

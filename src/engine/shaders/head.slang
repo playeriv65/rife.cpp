@@ -14,6 +14,7 @@
 #include "common.slang"
 ARGS(HeadArgs, 14);
 [[vk::constant_id(0)]] const int FEATURE_STRIDE = 1;  // 2: features have half the width and height
+[[vk::constant_id(1)]] const int FLOWS = 4;           // maps whose sum is the flow
 OF_IMAGE float4 feature(Map t, float2 u) { return bilinear(t, FEATURE_STRIDE == 2 ? u * 0.5 : u); }  // at a place of the picture
 #define SIDE 16
 #ifdef IMAGE_STEM
@@ -65,7 +66,9 @@ groupshared half4 part[SIDE * SIDE][9];  // right, below, diagonal: 12 channels 
 #endif
 
 float4 flow_at(float2 u) {
-  return bilinear(flow0, u / a.sj[0]) * a.sj[0] + bilinear(flow1, u / a.sj[1]) * a.sj[1] + bilinear(flow2, u / a.sj[2]) * a.sj[2] + bilinear(flow3, u / a.sj[3]) * a.sj[3];
+  float4 f = bilinear(flow0, u / a.sj[0]) * a.sj[0] + bilinear(flow1, u / a.sj[1]) * a.sj[1];
+  if (FLOWS > 2) f = f + bilinear(flow2, u / a.sj[2]) * a.sj[2] + bilinear(flow3, u / a.sj[3]) * a.sj[3];
+  return f;
 }
 
 [shader("compute")]

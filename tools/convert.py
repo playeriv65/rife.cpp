@@ -68,13 +68,15 @@ def write(
     check=None,
     check_parts=7,
     int8=None,
+    area_inputs=False,
 ):
     """`dilations`: a list per block, default 1 everywhere. `levels`: (lines, last block) of every
     speed, fastest first, or (most lines of the frame, lines, last block, only for files) for models with speeds of their own for every size of frames;
     default only the whole network. `date`: of the weights,
     2026-12-22. `check`: the numbers that a GPU is checked with (`checked`), computed with
     the parts `check_parts` of the engine (rife_part). `int8`: file with the tensors of the same network in 8 bit
-    (scripts/int8/export.py of the research repository)."""
+    (scripts/int8/export.py of the research repository). `area_inputs`: the blocks were trained on means of pictures and features over the pixels of their
+    grids; the weights do not show it."""
     blocks = range(1 + max(int(n.split('.')[1]) for n in tensors if n.startswith('block.')))
     kernel = lambda n: tensors[n + '.weight'].shape[-1]  # the transposed layers have 4, those that take their place 3
     res = [sum(re.fullmatch(rf'block\.{k}\.res\.\d+\.weight', n) is not None for n in tensors) for k in blocks]
@@ -86,11 +88,13 @@ def write(
     f.add_name(name)
     f.add_description(description)
     f.add_license(license)
-    f.add_uint32('rife.version', 1)
+    f.add_uint32('rife.version', 2 if area_inputs else 1)  # programs that do not know this would compute wrong pictures
     f.add_string('rife.date', date)
     f.add_uint32('rife.unfinished', int(unfinished))
     f.add_string('rife.output_filter', output_filter)
     f.add_uint32('rife.feature_stride', 1 if kernel('encoder.3') == 4 else 2)
+    if area_inputs:
+        f.add_uint32('rife.area_inputs', 1)
     lists = {
         'rife.block.scale': scales,
         'rife.block.entry': [tensors[f'block.{k}.entry.0.weight'].shape[0] for k in blocks],

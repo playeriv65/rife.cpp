@@ -28,6 +28,7 @@ class Structure(NamedTuple):
     image_stem: bool = False
     output_stride: int = 1
     resconvs: tuple = (8, 8, 8, 8, 8)
+    area_inputs: bool = False
 
 
 def tiles(n, size):
@@ -51,7 +52,7 @@ class Frame:
             self.full_resolution()
         run = 0.5 if min(self.H, self.W) <= 512 else time
         corrected = run == 0.5 or net < px
-        maps = {f'flow{k}': 8 * net / grids[k] ** 2 for k in range(last + 1)}
+        maps = self.flows(min(last, 3)) | ({'flow4': 8 * net / grids[4] ** 2} if last == 4 else {})
         fine = {'flow4': maps['flow4']} if last == 4 and grids[4] == 1 else {}  # not in the stored sum
         if corrected:
             for level in (2, 1, 0) if h * 5 >= self.H * 9 else (1, 0):
@@ -86,6 +87,13 @@ class Frame:
             groups * 18 * 28 * 9,
             mads=groups * 18 * 28 * 144,
         )
+        if self.structure.area_inputs:  # for both kinds of maps, and for the older frame, which was new before
+            for name, size, channels, places in (
+                ('picture', 2 * net, 1, net / 4),
+                ('features', self.features, 4, self.features / 32),
+            ):
+                means = {f'{name} 1 / {s}': 2 * channels * net / s**2 for s in SCALES[:4]}
+                self.add('averages', {f'{name} 1': size}, means, **{'wide' if channels == 4 else 'samples': places})
 
     def layer(self, role, name, reads, writes, pixels, cin, cout, taps=9):
         steps = tiles(pixels, self.M) * tiles(cout, self.M) * taps * tiles(cin, 16)
@@ -93,13 +101,15 @@ class Frame:
 
     def coarse(self, k, last):
         s, c, mid, n = SCALES[k], WIDTHS[k], MIDS[k], self.net // SCALES[k] ** 2
-        cin, at = 24 if k else 16, f'block {k} '
+        cin, at, area = 24 if k else 16, f'block {k} ', self.structure.area_inputs
         near = TOUCHED[
             max(s // self.structure.feature_stride, 4)
         ]  # the same places are closer to each other in smaller maps
         reads = {f'picture {i} for {k}': TOUCHED[s] * 2 * self.net for i in (0, 1)}
         reads |= {f'features {i} for {k}': near * self.features for i in (0, 1)}
-        reads |= {f'flow{j}': 8 * self.net / SCALES[j] ** 2 for j in range(k)}
+        if area:
+            reads = {f'picture {i} / {s}': 2 * n for i in (0, 1)} | {f'features {i} / {s}': 8 * n for i in (0, 1)}
+        reads |= self.flows(k - 1)
         if k:
             reads |= {
                 f'mask{k - 1}': 2 * self.net / SCALES[k - 1] ** 2,
@@ -108,15 +118,22 @@ class Frame:
         self.add(
             at + 'input',
             reads,
-            {at + 'cat': 2 * cin * n},
-            samples=n * (8 + (k > 0)),
-            wide=n * (4 * (k + 2) + 2 * (k > 0)),
+            {at + 'cat': 2 * cin * n} | ({f'before{k}': 8 * n} if area and k else {}),
+            samples=n * (2 if area else 8) + n * (k > 0),
+            wide=n * ((2 if area else 8) + (1 if area else 4) * len(self.flows(k - 1)) + 2 * (k > 0)),
         )
         self.layer(at + 'entry.0', at + 'f0', {at + 'cat': 2 * cin * n}, {at + 'mid': n / 2 * mid}, n // 4, cin, mid)
         self.layer(at + 'entry.1', at + 'f1', {at + 'mid': n / 2 * mid}, {at + 'x0': n / 8 * c}, n // 16, mid, c)
         self.res(k, n // 16, c)
         out = {f'flow{k}': 8 * n, f'mask{k}': 2 * n} | ({} if last else {f'g{k}': 16 * n})
         self.layer(at + 'last', at + 'f', {at + 'x0': n / 8 * c}, out, n // 16, c, 128 if last else 256, 4)
+
+    def flows(self, k):
+        """The maps whose sum is the flow behind block k above full resolution"""
+        size = lambda j: 8 * self.net / SCALES[j] ** 2
+        if self.structure.area_inputs and k > 0:
+            return {f'before{k}': size(k), f'flow{k}': size(k)}
+        return {f'flow{j}': size(j) for j in range(k + 1)}
 
     def res(self, k, pixels, c):
         at = f'block {k} '
@@ -135,14 +152,14 @@ class Frame:
         net = self.net
         stem, cells = self.structure.image_stem, self.structure.output_stride == 4
         reads = {f'{x} {i}': n for i in (0, 1) for x, n in (('picture', 2 * net), ('features', self.features))}
-        reads |= {f'flow{k}': 8 * net / SCALES[k] ** 2 for k in range(4)} | {'mask3': net / 8, 'g3': net}
+        reads |= self.flows(3) | {'mask3': net / 8, 'g3': net}
         head = net / 4 * 256 / 225
         self.add(
             'block 4 input + entry.0',
             reads,
             {'block 4 mid': 8 * net},
             samples=head * (9 if stem else 12),
-            wide=head * (20 if stem else 32),
+            wide=head * (4 * len(self.flows(3)) + (4 if stem else 16)),
             mads=net / 4 * (9 * 2 + 24) * 12 if stem else head * 9 * 24 * 12,
         )
         self.layer(
@@ -270,7 +287,9 @@ def report(head, block, roles, ms, rate, cache, time):
     w, h = map(int, head['frame'].split('x'))
     lines = next(n for n in (360, 480, 540, 720, 864, min(h, w)) if tiles(n, 128) * 128 >= head['network_lines'])
     s = head['structure']
-    structure = Structure(s['feature_stride'], s['image_stem'][-1], s['output_stride'][-1], s['resconvs'])
+    structure = Structure(
+        s['feature_stride'], s['image_stem'][-1], s['output_stride'][-1], s['resconvs'], s.get('area_inputs', False)
+    )
     frame = Frame(h, w, lines, block, time, int(head['matrix_step'].split()[0]), structure)
     print(f'\n{head["device"]}, {head["frame"]}, network {frame.H} x {frame.W}, block {block}: {ms:.3f} ms per frame')
     print(
