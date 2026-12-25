@@ -218,9 +218,12 @@ std::string missing(const Device& d, const Features& have, const std::vector<VkQ
   return "";
 }
 
-// GPUs on whose architecture somebody has seen right pictures from the kernels with matrix steps (README.md). The others start with the plain ones, unless
-// RIFE_MATRIX is set in the environment: a driver may hang or crash with matrices, and there are reports of that for Intel's
-[[maybe_unused]] bool tested(uint32_t vendor, uint32_t device) {
+// GPUs on whose architecture somebody has seen right pictures from the kernels with matrix steps (README.md). The others start with the plain ones until a
+// program of its own has tried those (rife_try_kernels): a driver may hang or crash with matrices, and there are reports of that for Intel's
+bool tested(uint32_t vendor, uint32_t device) {
+#ifdef RIFE_EMULATED
+  return true;
+#endif
   static constexpr struct {
     uint32_t vendor, first, last;  // numbers of its devices
   } kTested[] = {
@@ -261,8 +264,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, bool plain = false) {
 #ifdef RIFE_EMULATED
   d = emulated(plain);
 #else
-  const std::vector<VkCooperativeMatrixPropertiesKHR> usable =
-      !plain && (std::getenv("RIFE_MATRIX") || tested(prop.properties.vendorID, prop.properties.deviceID)) ? steps : decltype(steps)();
+  const std::vector<VkCooperativeMatrixPropertiesKHR> usable = plain ? decltype(steps)() : steps;
   for (const auto& s : usable)
     d.integers |= s.MSize == 16 && s.NSize == 16 && s.KSize == 16 && s.AType == VK_COMPONENT_TYPE_SINT8_KHR && s.BType == VK_COMPONENT_TYPE_SINT8_KHR &&
                   s.CType == VK_COMPONENT_TYPE_SINT32_KHR && s.ResultType == VK_COMPONENT_TYPE_SINT32_KHR && s.scope == VK_SCOPE_SUBGROUP_KHR &&
@@ -353,7 +355,9 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
     VkPhysicalDeviceIDProperties id = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES, &driver};
     VkPhysicalDeviceProperties2 prop = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &id};
     GetPhysicalDeviceProperties2(p, &prop);
-    const Device d = describe(instance_, p);
+    const Device able = describe(instance_, p);
+    const bool known = able.plain || tested(prop.properties.vendorID, prop.properties.deviceID);
+    const Device d = known ? able : describe(instance_, p, true);
     Features have;
     ask_for_features(instance_, p, have);
     const std::vector<VkQueueFamilyProperties> families = families_of(instance_, p);
@@ -361,7 +365,7 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
     const std::string version = std::to_string(VK_API_VERSION_MAJOR(d.version)) + '.' + std::to_string(VK_API_VERSION_MINOR(d.version)) + '.' +
                                 std::to_string(VK_API_VERSION_PATCH(d.version));
     all.push_back({d.name, uuid_text(id.deviceUUID), std::string(driver.driverName) + ' ' + driver.driverInfo, d.kernels(), name_of(d.kind), version, d.memory,
-                   missing(d, have, families), features_of(d, have, families, cubic)});
+                   missing(d, have, families), features_of(d, have, families, cubic), known || !missing(able, have, families).empty() ? "" : able.kernels()});
   }
   return all;
 }

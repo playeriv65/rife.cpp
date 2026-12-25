@@ -15,6 +15,7 @@ from convert import layers, write
 from rife.library import Library
 
 MATRIX, PLAIN = 'matrix 16x16x16', 'plain'
+UNTRIED = {'RIFE_STUB_KERNELS': PLAIN, 'RIFE_STUB_UNTRIED': MATRIX}  # a GPU of an architecture that nobody has tested
 
 
 @pytest.fixture(scope='module')
@@ -214,3 +215,70 @@ def test_the_program_names_the_kernels_that_it_uses(model, tmp_path):
     assert (said['kernels'], said['check_db']) == (PLAIN, 99)
     listed = json.loads(subprocess.run([program, 'device.describe'], capture_output=True, env=env, check=True).stdout)
     assert listed['kernels'] == PLAIN
+
+
+@pytest.fixture
+def attempt(model, tmp_path):
+    """`rife device.try`: its exit status, how long it took, and what `device.describe` says afterwards"""
+    program = built('rife_program_stub', program=True)
+
+    def attempt(faults='', seconds=30, **environment):
+        env = {**os.environ, 'XDG_CACHE_HOME': str(tmp_path), 'LOCALAPPDATA': str(tmp_path)}
+        env |= {'RIFE_STUB_FAULTS': faults, **UNTRIED, **environment}
+        begun = time.monotonic()
+        command = [program, 'device.try', f'model={model}', f'seconds={seconds}']
+        status = subprocess.run(command, env=env, timeout=50, check=False).returncode
+        took = time.monotonic() - begun
+        told = subprocess.run([program, 'device.describe'], capture_output=True, env=env, check=True).stdout
+        return status, took, json.loads(told)
+
+    return attempt
+
+
+def test_untried_matrices_wait_for_a_program_of_their_own(start, attempt, model, tmp_path):
+    folder = tmp_path / 'rife.cpp'
+    assert start(cache=folder, **UNTRIED) == (PLAIN, 1)
+    status, _, told = attempt()
+    assert (status, told['kernels'], told['features'][0]['use']) == (0, MATRIX, 'used') and 'untried' not in told
+    assert start(cache=folder, **UNTRIED) == (MATRIX, 0)
+    other = tmp_path / 'other.gguf'
+    write(other, layers(random_state((32, 16), 2, 1)), 'other', [4, 2], check=check.packed(check.frame(0)) ^ 1, **ABOUT)  # fmt: skip
+    # One right picture is enough to try the next model in a player
+    assert start(cache=folder, model=other, **UNTRIED) == (MATRIX, 1)
+
+
+@pytest.mark.parametrize('fault', ['wrong', 'error', 'crash', 'hang'])
+def test_untried_matrices_that_fail(start, attempt, tmp_path, fault):
+    """No player ever computes with them, and nobody tries them again"""
+    _, took, told = attempt(f'matrix={fault}', seconds=1 if fault == 'hang' else 30)
+    assert took < 20 and told['kernels'] == PLAIN and 'untried' not in told
+    assert start(f'matrix={fault}', cache=tmp_path / 'rife.cpp', **UNTRIED)[0] == PLAIN
+
+
+def test_a_film_does_not_wait_for_untried_matrices(start, model, tmp_path):
+    program, folder = built('rife_program_stub', program=True), tmp_path / 'rife.cpp'
+    env = {
+        **os.environ,
+        'XDG_CACHE_HOME': str(tmp_path),
+        'LOCALAPPDATA': str(tmp_path),
+        'RIFE_STUB_FAULTS': 'matrix=hang',
+        **UNTRIED,
+    }
+    hangs = subprocess.Popen([program, 'device.try', f'model={model}'], env=env)
+    try:
+        for _ in range(1000):
+            if any(f'{MATRIX}\tbegun' in p.read_text() for p in folder.glob('checks-*')):
+                break
+            time.sleep(0.01)
+        begun = time.monotonic()
+        assert start(cache=folder, **UNTRIED) == (PLAIN, 0)
+        assert time.monotonic() - begun < 20
+    finally:
+        hangs.kill()
+        hangs.wait()
+
+
+def test_only_untried_matrices_are_tried(attempt):
+    status, _, told = attempt('matrix=crash plain=crash', RIFE_STUB_KERNELS=MATRIX, RIFE_STUB_UNTRIED='')
+    assert (status, told['kernels']) == (0, MATRIX) and 'checks' not in told
+    assert attempt('matrix=crash', RIFE_STUB_DRIVER='none 2', seconds=30)[2]['kernels'] == PLAIN

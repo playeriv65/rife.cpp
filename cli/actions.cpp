@@ -1,8 +1,10 @@
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <regex>
+#include <thread>
 
 #include "../src/core/parts.h"
 #include "../src/core/quality.h"
@@ -12,6 +14,7 @@
 #include "media.h"
 #include "models.h"
 #include "pictures.h"
+#include "process.h"
 #include "rife.h"
 
 namespace fs = std::filesystem;
@@ -20,10 +23,15 @@ namespace {
 
 // ------------------------------------------------------------------------------------------------------------ lists
 
-Json device_item(int place, const rife_gpu& g) {
+std::string kernels_of(const rife_gpu& g) {
   std::string kernels = g.kernels;
   for (const rife_check& c : checks_of(g))
-    if (!std::strcmp(c.result, "right")) kernels = std::strcmp(c.kernels, "plain") ? g.kernels : c.kernels;  // those of the last film
+    if (!std::strcmp(c.result, "right")) kernels = c.kernels;  // those of the last film
+  return kernels;
+}
+
+Json device_item(int place, const rife_gpu& g) {
+  const std::string kernels = kernels_of(g);
   return Json().add("id", std::to_string(place)).add("name", g.name).add("uuid", g.id).add("driver", g.driver).add("kernels", kernels);
 }
 
@@ -50,7 +58,8 @@ Json describe_device(const Arguments& a, const Run&) {
   static const char* const kUses[] = {"not_used", "used", "needed", "on_request"};
   Json::Array features;
   for (int i = 0; i < g->feature_count; ++i) {
-    const rife_feature& f = g->features[i];
+    rife_feature f = g->features[i];
+    if (g->untried && !std::strcmp(f.id, "matrix") && kernels_of(*g) == g->untried) f.use = RIFE_USED;  // by now
     features.push_back(
         Json().add("id", f.id).add("name", f.name).add("technical", f.technical).add("value", f.value).add("present", f.present != 0).add("use", kUses[f.use]));
   }
@@ -58,13 +67,32 @@ Json describe_device(const Arguments& a, const Run&) {
       device_item(gpu, *g).add("kind", g->kind).add("vulkan", g->vulkan).add("memory_gb", static_cast<double>(g->memory) / (1 << 30)).add("runs", !g->missing);
   if (g->missing) result.add("missing", g->missing);
   Json::Array checks;
+  bool untried = g->untried;
   for (const rife_check& c : checks_of(*g)) {
+    untried = untried && std::strcmp(c.kernels, g->untried) != 0;
     checks.push_back(Json().add("model", c.model).add("kernels", c.kernels).add("result", c.result));
     if (!std::strcmp(c.result, "right") || !std::strcmp(c.result, "wrong")) checks.back().add("db", c.db);
     if (*c.detail) checks.back().add("detail", c.detail);
   }
   if (!checks.empty()) result.add("checks", checks);
+  if (untried) result.add("untried", g->untried);
   return result.add("features", features);
+}
+
+// Where the driver hangs only the whole program can end; the line of the check without an end stays behind
+Json try_device(const Arguments& a, const Run& run) {
+  const std::string model = file_of_model(a.text("model"));
+  const int gpu = gpu_of(a);
+  described_gpu("vulkan", gpu);
+  if (run.dry_run) return Json();
+  std::thread([most = a.number("seconds")] {
+    std::this_thread::sleep_for(std::chrono::duration<double>(most));
+    Process::abandon();
+  }).detach();
+  rife_options options = {};
+  options.model = model.c_str(), options.gpu = gpu;
+  if (rife_try_kernels(&options)) throw Error("device_failed", rife_error());
+  return device_item(gpu, described_gpu("vulkan", gpu));
 }
 
 Json measure_device(const Arguments& a, const Run& run) {
@@ -441,6 +469,11 @@ const std::vector<Action>& actions() {
        video_frames},
       {"device.list", "GPUs that can make frames.", false, {kBackend}, list_devices},
       {"device.describe", "What a GPU is, what of it the engine uses, and what it lacks.", false, {kDevice, kBackend}, describe_device},
+      {"device.try",
+       "Computes the test picture of a model with the matrix units of a GPU on which nobody has tried them. If it is right they are used from then on.",
+       false,
+       {kModel, kDevice, {"seconds", Parameter::kNumber, "after which the program ends, whatever the driver does", 120, false, {}, {}, "", 0.1, 3600}},
+       try_device},
       {"device.rates", "Measures memory, arithmetic and sampler of a GPU, a few seconds.", false, {kDevice}, measure_device},
       {"device.benchmark",
        "How long a new frame takes at every speed of the model, in playback of film.",

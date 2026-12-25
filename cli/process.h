@@ -21,6 +21,8 @@ class Process {
   int wait();  // exit status
   void stop();
 
+  [[noreturn]] static void abandon();  // ends this program at once, without its handlers or those of any library
+
   static void stop_all();  // may be called from a signal handler or another thread
 
  private:

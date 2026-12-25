@@ -51,16 +51,26 @@ class Devices extends ChangeNotifier {
   Future<void> _load() async {
     try {
       final items = ((await _rife.run('device.list', const {}))['items']! as List).cast<Json>();
-      _all = [
-        for (final item in items)
-          Device.fromJson(await _rife.run('device.describe', {'device': item['id']! as String})),
-      ];
+      _all = [for (final item in items) Device.fromJson(await _describe(item['id']! as String))];
       _chosen = _all.firstOrNull;
       if (_all.isEmpty) _failure = const RifeException('no_device', '');
     } on RifeException catch (e) {
       _failure = e;
     }
     notifyListeners();
+  }
+
+  /// Matrix units that nobody has tried on such a GPU compute their picture first, in a process that may crash or hang at it.
+  /// What came of it is remembered.
+  Future<Json> _describe(String device) async {
+    final json = await _rife.run('device.describe', {'device': device});
+    if (json['untried'] == null) return json;
+    try {
+      await _rife.run('device.try', {'device': device});
+    } on RifeException {
+      // The plain kernels stay
+    }
+    return _rife.run('device.describe', {'device': device});
   }
 
   @override

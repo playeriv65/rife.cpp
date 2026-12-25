@@ -33,7 +33,8 @@ The core is in the middle and knows nothing of the outside; everything else is a
 - A change of `engine.cpp`, `network.cpp`, `weights.cpp`, `vulkan.h` or of a kernel without matrix steps also changes the engine for CUDA: build with `-DRIFE_CUDA=ON`, run `tests/test_cuda.py` and, with `RIFE_BACKEND=cuda`, `tests/test_engine.py` on an NVIDIA GPU.
   A new kernel gets its line in `src/engine/cuda/kernels.txt`.
 - The build links one engine; the one for CUDA is a second library that is opened when it is asked for by name. There is no registry of engines and no fallback: a device without a needed feature is refused with a message. Two sets of convolution kernels, with matrix steps and in plain arithmetic (GPUs without usable
-  matrices, or where nobody has tested them), are chosen when the device is opened, and `device.list` names the choice. An architecture on which the matrix kernels were right gets its line in `tested` of `vulkan.cpp`.
+  matrices, or where nobody has tested them), are chosen when the device is opened, and `device.list` names the choice. An architecture on which the matrix kernels were right gets its line in `tested` of `vulkan.cpp`. On the others
+  `rife device.try` tries them first, in a process of its own (docs/vulkan.md).
   Wrong matrix kernels are the one case in which the plain ones take over (`src/checked.cpp`).
 - An operation is defined once, in the table of actions of the program (id, sentence, typed parameters, risk, function). Command line, panel and agents use that table.
 - `tests/stub_engine.cpp` replaces the network in tests about everything around it. It is never shipped.

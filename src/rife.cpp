@@ -81,11 +81,17 @@ struct Description {
   rife_gpu gpu;
   explicit Description(const Engine::Gpu& g) {
     for (const Engine::Feature& f : g.features) features.push_back({f.id.c_str(), f.name.c_str(), f.technical.c_str(), f.value.c_str(), f.present, f.use});
-    gpu = {g.name.c_str(),   g.id.c_str(),
-           g.driver.c_str(), g.kernels.c_str(),
-           g.kind.c_str(),   g.vulkan.c_str(),
-           g.memory,         g.missing.empty() ? nullptr : g.missing.c_str(),
-           features.data(),  static_cast<int>(features.size())};
+    gpu = {g.name.c_str(),
+           g.id.c_str(),
+           g.driver.c_str(),
+           g.kernels.c_str(),
+           g.kind.c_str(),
+           g.vulkan.c_str(),
+           g.memory,
+           g.missing.empty() ? nullptr : g.missing.c_str(),
+           features.data(),
+           static_cast<int>(features.size()),
+           g.untried.empty() ? nullptr : g.untried.c_str()};
   }
 };
 
@@ -313,7 +319,19 @@ int rife_checks(const rife_gpu* gpu, const char* cache, const rife_check** check
 rife_status rife_measure_gpu(int gpu, rife_rates* rates) {
   return status([&] {
     require(rates, "an argument is NULL");
-    *rates = Engine::measure(gpu, gpu >= 0 && gpu < static_cast<int>(gpus().size()) && matrix_failed(gpus()[gpu]));
+    *rates = Engine::measure(gpu, gpu >= 0 && gpu < static_cast<int>(gpus().size()) && !matrix_works(gpus()[gpu]));
+  });
+}
+
+rife_status rife_try_kernels(const rife_options* options) {
+  return status([&] {
+    require(options && options->model, "no model file is given");
+    const Engine::Gpu* const g = gpu_at(options->gpu);
+    if (!g) throw Failure(RIFE_NO_DEVICE, last_error);
+    if (g->untried.empty()) return;
+    const Model model(options->model);
+    checked_kernels(model, *options, *g);  // the plain ones first: a film that is opened meanwhile then waits for nothing
+    checked_kernels(model, *options, *g, true);
   });
 }
 

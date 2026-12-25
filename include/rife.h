@@ -200,6 +200,7 @@ typedef struct rife_gpu {
   const char* missing;  // why the engine does not run there: the exact features; NULL if it does
   const rife_feature* features;
   int feature_count;
+  const char* untried;  // kernels with matrix units that nobody has tried on such a GPU, while `kernels` is "plain" (rife_try_kernels); NULL: none
 } rife_gpu;
 RIFE_API const rife_gpu* rife_describe_gpu(int gpu);  // NULL: no such GPU
 // The same for the backend "cuda", which counts only NVIDIA's, in the order of CUDA and without those that CUDA_VISIBLE_DEVICES leaves out. The `id` of a GPU
@@ -218,6 +219,11 @@ typedef struct rife_check {
 // What is known of a GPU of either backend, the oldest first, for people and for reports. Returns how many; `cache` as in rife_options. They stay until the
 // next call in this thread
 RIFE_API int rife_checks(const rife_gpu* gpu, const char* cache, const rife_check** checks);
+
+// Computes the test picture of the model with the `untried` kernels of the GPU, unless there are none or that has been done, and remembers the result as
+// rife_open does: once it was right, rife_open takes them. The driver may crash or hang meanwhile, so call it in a process of its own that has a time limit, as
+// `rife device.try` does, and before a film plays: where a driver hangs, the system may reset the GPU for all programs. RIFE_OK also if the picture is wrong
+RIFE_API rife_status rife_try_kernels(const rife_options* options);
 
 // What a GPU reaches in small kernels that do one thing only, in a few seconds of full load. 0: it does not have that
 typedef struct rife_rates {

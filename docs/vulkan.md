@@ -18,8 +18,8 @@
 - Needed: Vulkan 1.3, fp16 in arithmetic and storage buffers, scalar block layout, extended formats of storage images. Used where the driver has them: `VK_KHR_cooperative_matrix` with a fp16 step of
   16 x 16 x 16 (on NVIDIA 16 x 8 x 16 and 16 x 8 x 8 for all but the encoder) or 64 x 64 x 16, the cubic filter and the on-chip memory of Qualcomm. Without the matrix step, and on Intel, `plain.slang` computes the convolutions. On Adreno, with
   it or without, the encoder and the full-resolution block are in `planes.slang`.
-- Matrix steps are used on architectures where somebody has seen right pictures: NVIDIA, AMD's RDNA 3 and Adreno 8xx (`tested` in `vulkan.cpp`, by the numbers of the devices). Every other GPU starts with the plain kernels;
-  `RIFE_MATRIX=1` in the environment tries the matrix ones there, with the check below. Intel's steps (8 x 8 x 16 on Arc A, 8 x 16 x 16 on Xe2 and Xe3) have kernels too, tested in emulation only.
+- Matrix steps are used at once on architectures where somebody has seen right pictures: NVIDIA, AMD's RDNA 3 and Adreno 8xx (`tested` in `vulkan.cpp`, by the numbers of the devices). Every other GPU starts with the plain kernels,
+  until its matrix ones have computed a right picture in a process of their own ("An untried GPU" below). Intel's steps (8 x 8 x 16 on Arc A, 8 x 16 x 16 on Xe2 and Xe3) have kernels too, tested in emulation only.
 
 # Measured
 
@@ -69,6 +69,22 @@ Vulkan). Not checked: other levels than the best one, RGB, more than 8 bits, `ar
 
 Cost on a Quadro RTX 6000, 1080p, from `rife_open` until the best level is ready, mean of three: 728 ms with an empty cache without the check, 1077 with it; 444 instead of 220 ms where the kernels are there and only the result is
 new; nothing afterwards. `rife_open` itself takes 775 instead of 80 ms that once. Matrix kernels that are wrong, then plain ones: 1.7 s, start of the program included.
+
+### An untried GPU
+
+Where the driver lists steps that the kernels are written for and `tested` does not have the GPU, a crash must not take a player down. `rife device.try` (`rife_try_kernels`) computes the test picture in a process of its
+own, which ends after 120 s whatever the driver does: with the plain kernels, so that a film opened meanwhile waits for nothing, then with the matrix ones. RIFE Kit starts it when it opens and finds `untried` in
+`device.describe`. A right picture is remembered as above, and from the next `rife_open` on every program takes the matrix kernels, also for other models, after the usual check. Wrong, an error, a crash or the end of the
+time: the plain ones, until driver or library change. A library in a player without that program never tries: it computes with the plain ones.
+
+What the time limit is good for:
+
+- A compiler of the driver that never returns, and a wait that never ends: the process goes, the player has not noticed.
+- Not for freeing the GPU, that is the system's work. Windows resets it when a piece of work does not end within
+  [2 seconds](https://learn.microsoft.com/windows-hardware/drivers/display/timeout-detection-and-recovery), if possible only the unit in question, else the whole GPU, and then other programs lose their work too; the sixth
+  reset within a minute stops the computer. So there is one try, before a film and not beside it. On Linux [the kernel's driver](https://docs.kernel.org/gpu/drm-uapi.html#device-reset) finds the hang and resets, and Vulkan
+  returns `VK_ERROR_DEVICE_LOST`, here an error like any other; on AMD after
+  [2 seconds](https://docs.kernel.org/gpu/amdgpu/module-parameters.html) (`lockup_timeout`), for computing in [older kernels](https://docs.kernel.org/5.17/gpu/amdgpu/module-parameters.html) after a minute, less than the limit.
 
 ## The first start
 

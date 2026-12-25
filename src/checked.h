@@ -11,8 +11,8 @@
 constexpr char kPlain[] = "plain";  // Engine::Gpu::kernels without matrix units
 
 // The kernels to compute with: those of the GPU, or the plain ones if those are wrong, fail or have crashed. Throws RIFE_WRONG_PICTURE if none is left. `model`
-// is as the file has it
-std::string checked_kernels(const Model& model, const rife_options& options, const Engine::Gpu& gpu);
+// is as the file has it. Those that nobody has tried on such a GPU only count after a right picture, which with `try_new` it computes
+std::string checked_kernels(const Model& model, const rife_options& options, const Engine::Gpu& gpu, bool try_new = false);
 
 struct CheckNote {  // a line of the file; rife_check
   std::string model, kernels, result;
@@ -23,5 +23,5 @@ struct CheckNote {  // a line of the file; rife_check
 // Of this version of the library, the oldest first; none that a program has given up itself. A check without an end is "unfinished"
 std::vector<CheckNote> notes_of(const std::string& gpu_id, const std::string& driver, const std::string& cache);
 
-// Whether kernels with matrix units have crashed there, for programs that would run others of that kind
-bool matrix_failed(const Engine::Gpu& gpu);
+// Whether other programs with matrix units may run there: none have crashed, and if nobody had tried them, they have been right
+bool matrix_works(const Engine::Gpu& gpu);

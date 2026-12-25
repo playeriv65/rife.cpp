@@ -270,6 +270,13 @@ void Process::stop() {
   wait();
 }
 
+void Process::abandon() {
+#ifdef _WIN32
+  TerminateProcess(GetCurrentProcess(), 1);  // ExitProcess would wait for the locks of a driver that hangs
+#endif
+  std::_Exit(1);
+}
+
 void Process::stop_all() {
   for (const std::atomic<Id>& place : running)
     if (const Id id = place.load()) end_process(id);

@@ -210,6 +210,11 @@ bool matrix_unfinished(const std::vector<CheckNote>& notes) {
   return std::any_of(notes.begin(), notes.end(), [](const CheckNote& n) { return matrix(n.kernels) && n.result == kUnfinished; });
 }
 
+// Whether they gave a right picture of any model
+bool right_once(const std::vector<CheckNote>& notes, const std::string& kernels) {
+  return std::any_of(notes.begin(), notes.end(), [&](const CheckNote& n) { return n.kernels == kernels && n.result == kRight; });
+}
+
 // The first of `kinds` that is right or can be tried. A crash counts for every model: matrix units get no second try, but the last kind does, as a person may
 // have ended the program
 struct Choice {
@@ -271,11 +276,11 @@ void compute(const Model& model, const rife_options& given, CheckNote& note) {
 
 }  // namespace
 
-std::string checked_kernels(const Model& model, const rife_options& options, const Engine::Gpu& gpu) {
+std::string checked_kernels(const Model& model, const rife_options& options, const Engine::Gpu& gpu, bool try_new) {
   Notes file(gpu.id, options.cache ? options.cache : "");
   const auto notes = [&] { return settled(read(file, gpu.driver)); };
-  std::vector<std::string> kinds = {gpu.kernels};
-  if (matrix(gpu.kernels)) kinds.emplace_back(kPlain);
+  std::vector<std::string> kinds = {!gpu.untried.empty() && (try_new || right_once(notes(), gpu.untried)) ? gpu.untried : gpu.kernels};
+  if (matrix(kinds.front())) kinds.emplace_back(kPlain);
   if (model.check.empty()) return matrix_unfinished(notes()) ? kinds.back() : kinds.front();  // nothing to compare with
   const std::string weights = weights_of(model);
   if (const auto known = choose(notes(), kinds, weights); known && known->right) return known->kernels;
@@ -308,4 +313,7 @@ std::vector<CheckNote> notes_of(const std::string& gpu_id, const std::string& dr
   return settled(read(Notes(gpu_id, cache), driver));
 }
 
-bool matrix_failed(const Engine::Gpu& gpu) { return matrix_unfinished(notes_of(gpu.id, gpu.driver, "")); }
+bool matrix_works(const Engine::Gpu& gpu) {
+  const std::vector<CheckNote> notes = notes_of(gpu.id, gpu.driver, "");
+  return !matrix_unfinished(notes) && (gpu.untried.empty() || right_once(notes, gpu.untried));
+}

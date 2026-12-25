@@ -38,6 +38,7 @@ class Engine {
     size_t memory;
     std::string missing;  // empty: it runs the engine
     std::vector<Feature> features;
+    std::string untried;  // kernels with matrix units that nobody has seen compute rightly on such a GPU, while `kernels` are the plain ones
   };
   static std::vector<Gpu> gpus();
   static rife_rates measure(int gpu, bool plain);  // see rife_measure_gpu

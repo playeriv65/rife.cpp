@@ -97,7 +97,7 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 
 | action | further fields of an item |
 |---|---|
-| `device.list` | GPUs with Vulkan, the best one first, or with `backend=cuda` those of CUDA in its order; `uuid` stays the same when the order changes; `kernels`: `matrix 16x16x16` (or `16x8x16`, `64x64x16`) where the driver has matrix units that the kernels are written for, else `plain`, up to 1.3 times slower; also `plain` where the matrix units are wrong or not tested ([vulkan.md](vulkan.md)) |
+| `device.list` | GPUs with Vulkan, the best one first, or with `backend=cuda` those of CUDA in its order; `uuid` stays the same when the order changes; `kernels`: `matrix 16x16x16` (or `16x8x16`, `64x64x16`) where the driver has matrix units that the kernels are written for, else `plain`, up to 1.3 times slower; also `plain` where the matrix units are wrong or untried ([vulkan.md](vulkan.md)) |
 | `model.list` | `date` (`2026-12-20`), `unfinished`, `description`, `license`, `quality`: the values of the parameter `quality` for this model, empty if it has one speed; more [below](#models). Beside `items`: `unreadable`, messages about files that this version does not read |
 
 `device.describe device=0` says what a GPU is and how the engine runs there: the fields of its item in `device.list` and
@@ -108,6 +108,10 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 | `runs`, `missing` | whether the engine runs there, and if not, the exact features that its driver lacks |
 | `features` | `id`, `name` in plain words, `technical` name, `value` (size or kind), `present`, and `use` by this version on this GPU: `needed` (does not run without), `used`, `on_request` (with an option such as `arithmetic=int8`), `not_used`. The ids: `fp16`, `matrix`, `matrix_int8`, `cubic`, `on_chip`, `subgroups`, `timestamps`; on Android also `dsp` |
 | `checks` | the test pictures that this version has computed there with the present driver, the oldest first; left out if there are none. `model` with its date, `kernels`, `result`: `right`, `wrong`, `failed` (the driver gave an error) or `unfinished` (the program ended meanwhile, perhaps by a crash of the driver, or it still runs), `db`, and `detail`: the error, or from which part of the network on it is wrong: `wrong from block.1 on: picture 72.8, features 58.3, block.0 57.8, block.1 3.1, ...`, the right values in dB of the errors, usually above 33 |
+| `untried` | the kernels with matrix units that nobody has tried on such a GPU, while it computes with the plain ones; left out if there are none, or after `device.try` |
+
+`device.try device=0` computes the test picture of `model` with the `untried` kernels. If it is right, every program of this user takes them from then on, and else never, until driver or version change. The driver may crash or
+hang meanwhile: then this program ends without a result, after `seconds` (120) at the latest. It returns the item of the GPU as in `device.list`; where nothing is untried it does nothing.
 
 `device.rates device=0` measures for a few seconds what the GPU reaches in kernels that do one thing only (those of `bench/probe`); what it does not have is left out.
 
