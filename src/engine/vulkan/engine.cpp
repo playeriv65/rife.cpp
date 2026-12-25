@@ -422,12 +422,12 @@ bool Engine::State::step() {
   };
   const auto unready = [&](int l) { return !is_ready(l); };
   constexpr std::chrono::milliseconds kSoon(3);
-  const int first = next(unready);
-  if (first < 0) {
-    if (last_asked >= 0) return false;
-    rest(kSoon);  // nobody has said yet which level comes first
+  if (last_asked < 0) {  // nobody has said yet which level comes first. Read before `next`: a request that comes in between must not look like the end
+    rest(kSoon);
     return true;
   }
+  const int first = next(unready);
+  if (first < 0) return false;
   if (speeds[first].asked && !compiled(speeds[first])) {
     const std::lock_guard<std::mutex> lock(order);
     make(speeds[first], false);
