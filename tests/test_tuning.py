@@ -101,7 +101,8 @@ def test_tuning_counts_for_every_program_until_it_is_forgotten(rife):
     assert 'tuned' not in rife('device.describe')[0]
     assert 'tuned' not in rife('device.benchmark', *FILM)[2]
     made, said, _ = rife('device.tune', '--progress')
-    assert '"progress": 0.5' in said
+    steps = [json.loads(line)['progress'] for line in said.splitlines()]
+    assert steps[0] == 0 and steps[-1] == 1 and len(steps) > 2 and steps == sorted(set(steps))
     first = made['items'][0]
     assert (first['width'], first['height'], first['before_ms'], first['after_ms']) == (1920, 1080, 2, 1.9)
     assert {item['width'] for item in made['items']} == {1920, 3840} and made['items'][-1]['level'] == 'all/1'
