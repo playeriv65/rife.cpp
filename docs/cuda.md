@@ -36,6 +36,12 @@ Shares: of the memory bandwidth and of the matrix arithmetic that `bench/probe` 
 | | | CUDA | 0.765 | 0.777 | 0.782 | 19% | 10% |
 | | 720 lines, block 4 | Vulkan | 1.441 | 1.455 | 1.462 | 15% | 11% |
 | | | CUDA | 1.029 | 1.042 | 1.049 | 21% | 15% |
+| A40 (Ampere) | 480 lines, block 3 | Vulkan | 0.614 | 0.618 | 0.619 | 21% | 6% |
+| | | CUDA | 0.551 | 0.554 | 0.555 | 24% | 7% |
+| | 720 lines, block 3 | Vulkan | 0.745 | 0.751 | 0.753 | 22% | 10% |
+| | | CUDA | 0.682 | 0.686 | 0.688 | 24% | 11% |
+| | 720 lines, block 4 | Vulkan | 1.101 | 1.109 | 1.114 | 21% | 15% |
+| | | CUDA | 0.895 | 0.900 | 0.902 | 26% | 18% |
 | L40S (Ada) | 480 lines, block 3 | Vulkan | 0.332 | 0.335 | 0.336 | in the cache | 6% |
 | | | CUDA | 0.306 | 0.307 | 0.308 | in the cache | 6% |
 | | 720 lines, block 3 | Vulkan | 0.402 | 0.405 | 0.407 | in the cache | 10% |
@@ -43,8 +49,8 @@ Shares: of the memory bandwidth and of the matrix arithmetic that `bench/probe` 
 | | 720 lines, block 4 | Vulkan | 0.591 | 0.595 | 0.597 | in the cache | 14% |
 | | | CUDA | 0.493 | 0.502 | 0.510 | in the cache | 16% |
 
-The L40S has a last cache of 96 MB, which holds a frame's maps. Largest differences, 720 lines and block 4, Vulkan -> CUDA in us: the 8 ResConvs of block 4 418 -> 180 on the Quadro and 152 -> 98 on the L40S, the
-encoder 159 -> 108 and 50 -> 43. On the L40S the ResConvs of the small blocks 0 to 3 take 10% longer than with Vulkan.
+The L40S has a last cache of 96 MB, which holds a frame's maps. Largest differences, 720 lines and block 4, Vulkan -> CUDA in us: the 8 ResConvs of block 4 418 -> 180 on the Quadro, 261 -> 156 on the A40 and
+152 -> 98 on the L40S, the encoder 159 -> 108, 113 -> 82 and 50 -> 43. The ResConvs of the small blocks 0 to 3 take 14% (A40) and 10% (L40S) longer than with Vulkan.
 Blackwell (RTX PRO 6000) was tested for right pictures, Hopper has not been tried.
 Opening takes 0.1 s, also the first time: the kernels are compiled already. With Vulkan the driver compiles them once, which takes about a second.
 
@@ -76,4 +82,4 @@ Opening takes 0.1 s, also the first time: the kernels are compiled already. With
   a kernel can only load whole matrices. Not possible in Vulkan with this extension.
 - **The matrix step of 16 x 16 x 8 on Turing**, for which a wave waits for half as much at a time. The kernels for Vulkan use 16 x 16 x 16.
 - **The encoder** has the same plan as in Vulkan, four layers in one launch; what differs are the loads into registers.
-- Everything that samples (lumas, coefficients, correction, output) is the same code and takes up to 25% longer, on the L40S the correction at 1/2 40% (13 -> 19 us).
+- Everything that samples (lumas, coefficients, correction, output) is the same code and takes up to 25% longer, on A40 and L40S the correction at 1/2 35 and 41%.
