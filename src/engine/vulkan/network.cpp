@@ -796,7 +796,8 @@ void Network::head(Program& p, int k, int slot0, int slot1, const std::string& k
 
 void Network::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {  // last: only its flow and mask are read
   const Block& b = weights.model.blocks[k];
-  const int s = scales[k], hk = H / s, wk = W / s, mid = ::tiles(b.entry, 16) * 16, c = b.width, n = static_cast<int>(b.dilations.size());
+  const int in = vk.d.plain ? 8 : 16;  // channels that a step of the kernels reads
+  const int s = scales[k], hk = H / s, wk = W / s, mid = ::tiles(b.entry, in) * in, c = b.width, n = static_cast<int>(b.dilations.size());
   const int margin = n ? *std::max_element(b.dilations.begin(), b.dilations.end()) : 1;
   // Maps larger than the 1 MB cache go to the on-chip memory if they fit, where a frame overwrites them block by block
   const int layers = eight() && k > 1 ? 1 : 2;  // bytes per value: blocks 0 and 1 keep fp16, their maps are small and need the precision

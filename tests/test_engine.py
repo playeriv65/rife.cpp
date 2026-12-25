@@ -109,6 +109,20 @@ def test_every_level_computes_the_network(opened, model, h, w, lines):
                 assert psnr(made, expected, 255) > 55, (level, t)
 
 
+@pytest.mark.parametrize('widths', [(32, 16), (48, 80), (24, 64)])
+def test_blocks_of_every_width(engine, tmp_path, widths):
+    path = tmp_path / 'narrow.gguf'
+    tensors = layers(random_state(widths, 2))
+    for k in range(2):  # flows that show in the picture
+        tensors[f'block.{k}.last.weight'] *= 10
+    write(path, tensors, 'narrow', [8, 4], None, 'bspline9', [(0, 0), (0, 1)], **ABOUT)
+    a, b = pictures(2, 360, 640)
+    with engine.open(path, Video(640, 360, 8, 0, 0, 1), gpu=engine.gpu(GPU) if GPU else 0, cache=tmp_path) as network:
+        made = network.interpolate(rgb(a, 1), rgb(b, 2), 0.5, 1)
+    expected = Reference(path).planes(*(torch.from_numpy(x) / 255 for x in (a, b)), 0.5, 1, rgb=True)
+    assert psnr(made, expected, 255) > 50
+
+
 LUMA_ONLY = {'feature_stride': 2, 'image_stem': True, 'output_stride': 4}
 AVERAGED = {**LUMA_ONLY, 'area_inputs': True}  # and every block reads means over the pixels of its grid
 
