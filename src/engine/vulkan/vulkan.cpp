@@ -98,12 +98,15 @@ std::string uuid(const uint8_t* u) {
 
 #ifdef RIFE_EMULATED
 // For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16, 8x8, 8x16 or plain, and
-// "16 fp32" or "plain fp32" with the kernels per pixel as on NVIDIA, "plain registers" as an Adreno without matrix steps
+// "16 fp32" or "plain fp32" with the kernels per pixel as on NVIDIA, "16 rows" and "16 columns" with its matrix steps too, "plain registers" as an Adreno
+// without matrix steps
 Device emulated(bool plain) {
   Device d;
   const char* const given = std::getenv("RIFE_STEP");
   std::string step = plain ? "plain" : given ? given : "16";
   if (const size_t n = step.find(" fp32"); n != std::string::npos) step.resize(n), d.fp32 = true;
+  if (const size_t n = step.find(" rows"); n != std::string::npos) step.resize(n), d.fp32 = d.rows = d.filter_rows = true;
+  if (const size_t n = step.find(" columns"); n != std::string::npos) step.resize(n), d.fp32 = d.rows = true;
   if (const size_t n = step.find(" registers"); n != std::string::npos) step.resize(n), d.constant_registers = true;
   d.M = step == "64" ? 64 : step.compare(0, 2, "8x") == 0 ? 8 : 16;
   d.N = step == "8x8" ? 8 : step == "8x16" ? 16 : d.M;
@@ -275,13 +278,12 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, bool plain = false) {
   if (!choose_matrix(usable, intel, d) || d.lanes < least || d.lanes > most) d = Device(), d.plain = true, d.M = d.N = 16, d.lanes = 32;
   if (!intel) d.pixel_lanes = std::min(64, most);
   d.constant_registers = prop.properties.vendorID == 0x5143;
-  d.addresses = prop.properties.vendorID == 0x10de;
+  d.addresses = d.fp32 = prop.properties.vendorID == 0x10de;
   d.asks_to_round = prop.properties.vendorID == 0x10de && p12.shaderRoundingModeRTEFloat16;
 #endif
   if (const uint32_t n = amd.shaderEngineCount * amd.shaderArraysPerEngineCount * amd.computeUnitsPerShaderArray * amd.simdPerComputeUnit)
     d.busy = static_cast<int>(6 * n);
   if (nv.shaderSMCount) d.busy = static_cast<int>(5 * nv.shaderSMCount);
-  d.fp32 = prop.properties.vendorID == 0x10de;
   d.name = prop.properties.deviceName;
   d.tick_ns = prop.properties.limits.timestampPeriod, d.group_memory = prop.properties.limits.maxComputeSharedMemorySize;
   d.cubic = d.matrix && has("VK_EXT_filter_cubic");

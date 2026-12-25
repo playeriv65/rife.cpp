@@ -12,7 +12,7 @@ from conftest import ROOT
 
 SHADERS = ROOT / 'src/engine/shaders'
 DEFINE = {'wgsl': 'WEB', 'metal': 'METAL'}
-MATRIX = r'(conv|places)_.*\d+x\d+|conv8_.*|encoder8?_.*'  # what computes with matrix steps
+MATRIX = r'conv_.*\d+x\d+|places_.*|conv8_.*|encoder8?_.*'  # what computes with matrix steps
 LEFT_OUT = {'wgsl': re.compile(MATRIX + '|reduce8_.*'), 'metal': re.compile(MATRIX)}
 WHY = {
     'wgsl': 'WGSL has neither matrix steps nor buffers of 8-bit values',

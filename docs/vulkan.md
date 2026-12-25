@@ -16,7 +16,7 @@
   in the median.
 - Launches are prepared once per slot, pair of slots and exit. A new time changes 4 bytes of the arguments.
 - Needed: Vulkan 1.3, fp16 in arithmetic and storage buffers, scalar block layout, extended formats of storage images. Used where the driver has them: `VK_KHR_cooperative_matrix` with a fp16 step of
-  16 x 16 x 16 or 64 x 64 x 16, the cubic filter and the on-chip memory of Qualcomm. Without the matrix step, and on Intel, `plain.slang` computes the convolutions. On Adreno, with
+  16 x 16 x 16 (on NVIDIA also 16 x 8 x 16 and 16 x 8 x 8) or 64 x 64 x 16, the cubic filter and the on-chip memory of Qualcomm. Without the matrix step, and on Intel, `plain.slang` computes the convolutions. On Adreno, with
   it or without, the encoder and the full-resolution block are in `planes.slang`.
 - Matrix steps are used on architectures where somebody has seen right pictures: NVIDIA, AMD's RDNA 3 and Adreno 8xx (`tested` in `vulkan.cpp`, by the numbers of the devices). Every other GPU starts with the plain kernels;
   `RIFE_MATRIX=1` in the environment tries the matrix ones there, with the check below. Intel's steps (8 x 8 x 16 on Arc A, 8 x 16 x 16 on Xe2 and Xe3) have kernels too, tested in emulation only.
@@ -345,6 +345,60 @@ NVIDIA A40, 1080p, one new frame and one output frame, 1200 frames each, ms:
 
 A Quadro RTX 6000 (Turing) gains 5% at 360 lines, 1% at 480 and nothing above: there, layers that already have 1.25 waves per `Device::busy` get slower when waves share tiles, so
 only smaller ones share on GPUs of that size. The 64-wide kernels of Adreno are not concerned.
+
+## Matrix steps as NVIDIA's lanes hold them
+
+The engine for CUDA ([cuda.md](cuda.md)) needed 0.98 ms where this one took 1.36 (Quadro RTX 6000, 1080p, 720 lines, block 4), and its ResConvs of block 4 less than half the time. One such ResConv
+(24 channels, 192 x 336 pixels) alone in a kernel, us, 1000 runs each:
+
+| | us |
+|---|---:|
+| as it was: step 16 x 16 x 16, map in chunks of 16 channels, filter [output][input] | 41.8 |
+| all channels of a pixel side by side in the map | 41.6 |
+| filter [input][output] | 36.0 |
+| and the step 16 x 8 x 16 | 30.2 |
+| and 16 x 8 x 8 | 25.0 |
+| and residual and output in pairs of fp16 | 23.2 |
+| CUDA, in a frame | 22 |
+
+- **The place of the channels in the map does not matter**, a load of 16 bytes is one piece either way.
+- **The order of the filter does.** A lane holds a few values of each matrix, and which ones is the driver's choice (`places.slang` asks). On Turing it holds neighbouring outputs of one input, and a filter
+  stored by outputs made it collect them one by one. On A40, L40S and Blackwell it holds neighbouring inputs of one output, and the filter stays as it was: `FILTER_ROWS` in `matrix.slang`.
+- **24 channels do not fill 32.** With 16 x 16 x 16 a layer from 24 to 24 channels computes 32 to 32. Steps of 16 x 8 x 8 compute what is asked for, 9 / 16 of it. All these cards gain from that.
+- **The encoder** on Turing fills the registers of its lanes itself, from pairs in group memory: 150 -> 124 us. Elements of a matrix can be written one by one, so this extension allows it too. On A40 and L40S that is
+  12% slower than the driver's loads, so they keep the old kernel.
+- The number of waves per tile and of tiles per wave (`Network::conv`) was measured again inside of frames, on Turing and on the later cards, which want others. `--tune`, which repeats a layer from the
+  cache, picks cuts that are not the best in a frame.
+
+A new frame and one output frame at 1080p, `bench` before and after and `bench_cuda` in turn, forwards and backwards, 1,700 to 17,000 frames per value, 2026-12-25, ms, mean / P95 / P99. Shares
+of what `probe` reaches on the card:
+
+| | | MB | before | now | CUDA | now: memory, cache, sums |
+|---|---|---:|---:|---:|---:|---:|
+| Quadro RTX 6000 | 360 lines, block 3 | 69 | 0.573 / 0.577 / 0.579 | 0.533 / 0.538 / 0.540 | 0.502 / 0.507 / 0.513 | 21%, 18%, 3% |
+| | 480 lines, block 3 | 75 | 0.678 / 0.685 / 0.706 | 0.615 / 0.621 / 0.624 | 0.594 / 0.598 / 0.617 | 19%, 25%, 5% |
+| | 720 lines, block 3 | 94 | 0.904 / 0.913 / 0.915 | 0.794 / 0.805 / 0.807 | 0.753 / 0.760 / 0.764 | 19%, 34%, 9% |
+| | 720 lines, block 4 | 172 | 1.423 / 1.434 / 1.438 | 1.076 / 1.087 / 1.097 | 1.013 / 1.024 / 1.028 | 26%, 53%, 12% |
+| | all lines, block 4 | 326 | 2.611 / 2.655 / 2.663 | 1.829 / 1.839 / 1.847 | 1.718 / 1.742 / 1.753 | 28%, 66%, 15% |
+| A40 | 360 lines, block 3 | 68 | 0.553 / 0.557 / 0.560 | 0.514 / 0.518 / 0.521 | 0.484 / 0.486 / 0.487 | 23%, 15%, 4% |
+| | 480 lines, block 3 | 75 | 0.613 / 0.617 / 0.620 | 0.584 / 0.588 / 0.590 | 0.552 / 0.554 / 0.556 | 22%, 19%, 6% |
+| | 720 lines, block 3 | 93 | 0.740 / 0.745 / 0.747 | 0.722 / 0.726 / 0.729 | 0.675 / 0.678 / 0.680 | 23%, 31%, 11% |
+| | 720 lines, block 4 | 132 | 1.095 / 1.101 / 1.103 | 0.965 / 0.971 / 0.974 | 0.887 / 0.890 / 0.892 | 24%, 48%, 13% |
+| | all lines, block 4 | 325 | 1.874 / 1.888 / 1.894 | 1.633 / 1.646 / 1.653 | 1.493 / 1.504 / 1.510 | 35%, 62%, 18% |
+| L40S | 360 lines, block 3 | - | 0.305 / 0.307 / 0.308 | 0.284 / 0.286 / 0.287 | 0.273 / 0.274 / 0.275 | in the cache, 13%, 3% |
+| | 480 lines, block 3 | - | 0.330 / 0.332 / 0.333 | 0.321 / 0.323 / 0.324 | 0.302 / 0.304 / 0.304 | in the cache, 20%, 6% |
+| | 720 lines, block 3 | - | 0.392 / 0.394 / 0.394 | 0.381 / 0.383 / 0.384 | 0.358 / 0.359 / 0.360 | in the cache, 29%, 10% |
+| | 720 lines, block 4 | - | 0.574 / 0.578 / 0.579 | 0.519 / 0.521 / 0.522 | 0.471 / 0.473 / 0.473 | in the cache, 43%, 12% |
+| | all lines, block 4 | 156 | 0.942 / 0.948 / 0.951 | 0.849 / 0.854 / 0.857 | 0.740 / 0.749 / 0.754 | 5%, 55%, 17% |
+
+The L40S keeps the maps in its cache of 96 MB. The memory traffic is the same as before and so are the pictures, 64.5 to 65.1 dB.
+
+What it means for other GPUs, whose kernels are unchanged:
+
+- **AMD, RDNA 3.** A lane holds one output for 16 inputs, and [one input channel of 16 pixels](https://gpuopen.com/learn/wmma_on_rdna3/). So the filter lies as it should; `probe` on a Radeon 780M loses 5% of its
+  12.7 TFLOPS by loading filters, and half by loading maps too. For the map a plane per channel would fit, but a tap moves it by one pixel and the extension wants loads at multiples of 16 bytes. The instruction
+  itself is 16 x 16 x 16, so 24 channels stay 32.
+- **Adreno 8xx.** A lane holds all channels of one pixel (step 64 x 64 x 16), which lie side by side already, and block 4 does without matrix steps.
 
 ## While other programs draw
 

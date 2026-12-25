@@ -46,6 +46,14 @@ typedef Ptr<uint4, Access.Read> Address;
 typedef uint2 Address;  // the type of a pointer alone makes a kernel ask for the feature
 #endif
 
+// Where the filter of encoder.slang with ROWS has the value of a tap, an input and an output channel, 16 each. Two taps are two matrix steps; every lane loads 8
+// inputs of one tap at once and puts four into its registers of each step, so the steps do not see the inputs in their order. The filter has 16 bytes per step and
+// lane, in the order of its registers (`place` in matrix.slang)
+inline int lane_order(int tap, int input, int output) {
+  const int row = ((tap & 1) * 16 + input) / 8 * 2 + (input & 1), lane = row * 4 + ((output & 7) >> 1);
+  return (((tap & ~1) | (input >> 2 & 1)) * 32 + lane) * 8 + (output & 1) + (input & 2) + (output >> 3) * 4;
+}
+
 struct ReduceArgs {
   float2 step, size;       // frame pixels per picture pixel, and in the frame: x, y
   float2 range;            // luma = sample * x + y

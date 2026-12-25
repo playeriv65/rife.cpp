@@ -6,6 +6,8 @@
 //         convolution, whose 4 features stay on the half-resolution grid
 // A map in group memory has rows of its own width; a wave takes 16 consecutive pixels of the map that it reads, so that every tap is one load with a
 // constant stride. The two pixels per row that have no output are computed for nothing.
+// ROWS (matrix.slang): two taps are two steps that share their 32 inputs in the order of `lane_order` (args.h), so that a lane fills its part of the matrices itself,
+// with 8 inputs of one tap for each of its two pixels.
 #include "common.slang"
 ARGS(EncoderArgs, 5);
 #define M 16
@@ -18,6 +20,7 @@ ARGS(EncoderArgs, 5);
 #endif
 [[vk::constant_id(0)]] const int PLACES = 0;
 [[vk::constant_id(1)]] const int FEATURE_STRIDE = 1;
+static const int FILTER_ROWS = 1;
 #include "matrix.slang"
 // cnn0: filter [tap][16 channels], bias; biases of the other three
 #ifdef FP32
@@ -34,7 +37,11 @@ typedef int8_t Stored;  // the last layer returns codes
 typedef half Stored;
 #endif
 BIND(1) RWStructuredBuffer<Stored> o;    // the memory of the feature image
-BIND(2) StructuredBuffer<half> f;      // cnn1, cnn2, cnn3: [tap][output channel][input channel]
+#if defined(ROWS) && !defined(EMULATE)
+BIND(2) StructuredBuffer<uint4> f;     // cnn1, cnn2, cnn3: [step][lane], 10 steps each
+#else
+BIND(2) StructuredBuffer<half> f;      // cnn1, cnn2, cnn3: [tap][output channel][input channel], or lane_order
+#endif
 BIND(3) UNIFORM(Constants) k;
 
 #ifdef EIGHT
@@ -48,7 +55,18 @@ static const int H0 = TILE_H + 6, W0 = TILE_W + 6, H1 = TILE_H + 4, W1 = TILE_W 
 static const int T1 = ((H1 - 1) * W0 + W1 + 15) / 16, T2 = ((H2 - 1) * W1 + W2 + 15) / 16, T3 = ((TILE_H - 1) * W2 + TILE_W + 15) / 16;
 static const int SPARE = 1;  // pixel behind the maps for what the tiles compute between two rows
 static const int P0 = T1 * 16 + 2 * W0 + 2, P1 = T2 * 16 + 2 * W1 + 2, P2 = T3 * 16 + 2 * W2 + 2, PA = P0 > P2 ? P0 : P2;
-groupshared half map[(PA + P1 + SPARE) * 16];  // [pixel][channel]: the outputs of cnn0 and cnn2 in turn, that of cnn1 behind them
+// [pixel][channel]: the outputs of cnn0 and cnn2 in turn, that of cnn1 behind them
+#ifdef ROWS
+groupshared uint map[(PA + P1 + SPARE) * 8];  // pairs
+[ForceInline] uint4 eight(int at) { return uint4(map[at * 4], map[at * 4 + 1], map[at * 4 + 2], map[at * 4 + 3]); }  // channels
+
+#ifndef EMULATE
+void put(inout FactorA m, int e, half2 v) { m[e] = v.x; m[e + 1] = v.y; }
+void put(inout FactorB m, int e, half2 v) { m[e] = v.x; m[e + 1] = v.y; }
+#endif
+#else
+groupshared half map[(PA + P1 + SPARE) * 16];
+#endif
 
 // 3x3 convolution from the map at `from` (rows of `WIDE` pixels) to `to`: H x W = WIDE - 2 pixels, whose first one is pixel (y0, x0) of the half-resolution
 // grid. EDGE: some of them may lie outside the image and are zero.
@@ -60,14 +78,48 @@ groupshared half map[(PA + P1 + SPARE) * 16];  // [pixel][channel]: the outputs 
   float bias[HELD];
   UNROLL for (int e = 0; e < HELD; ++e) bias[e] = k.b[LAYER - 1][ch0 + CH(e) >> 2][ch0 + CH(e) & 3];
 #ifndef EMULATE
+#ifdef ROWS
+  static const int STEPS = 10;
+  FactorB B[STEPS];
+  UNROLL for (int s = 0; s < STEPS; ++s) {
+    const uint4 v = f[((LAYER - 1) * STEPS + s) * LANES + lane];
+    B[s] = FactorB(half(0));
+    UNROLL for (int i = 0; i < 4; ++i) put(B[s], 2 * i, halves(v[i]));
+  }
+#else
   FactorB B[9];
   UNROLL for (int t = 0; t < 9; ++t) B[t] = LOAD_B(f, ((LAYER - 1) * 9 + t) * 256);
+#endif
 #endif
   [loop] for (int tile = wave; tile < TILES; tile += WAVES) {
     Sums c = no_sums();
     const int first = from + tile * 16;
-#ifdef EMULATE
+#if defined(EMULATE) && defined(ROWS)
+    [loop] for (int e = 0; e < HELD; ++e) {
+      const int at = place(lane, e);
+      float sum = 0;
+      [loop] for (int t = 0; t < 9; ++t)
+        [loop] for (int i = 0; i < 16; ++i)
+          sum += float(halves(map[(first + at / 16 + t / 3 * WIDE + t % 3) * 8 + (i >> 1)])[i & 1]) * float(f[(LAYER - 1) * 2560 + lane_order(t, i, at % 16)]);
+      c.v[e] = sum;
+    }
+#elif defined(EMULATE)
     [loop] for (int t = 0; t < 9; ++t) STEP(c, map, (first + t / 3 * WIDE + t % 3) * 16, 16, f, ((LAYER - 1) * 9 + t) * 256)
+#elif defined(ROWS)
+    uint4 upper[STEPS / 2], lower[STEPS / 2];  // of the lane's two pixels
+    UNROLL for (int s = 0; s < STEPS / 2; ++s) {  // the filter of the tenth tap is zero
+      const int t = min(2 * s + (lane >> 1 & 1), 8), at = (first + (lane >> 2) + t / 3 * WIDE + t % 3) * 2 + (lane & 1);
+      upper[s] = eight(at);
+      lower[s] = eight(at + 8 * 2);
+    }
+    UNROLL for (int s = 0; s < STEPS; ++s) {
+      FactorA A = FactorA(half(0));
+      UNROLL for (int i = 0; i < 2; ++i) {
+        put(A, 4 * i, halves(upper[s / 2][s % 2 * 2 + i]));
+        put(A, 4 * i + 2, halves(lower[s / 2][s % 2 * 2 + i]));
+      }
+      c = MULTIPLY_ADD(A, B[s], c);
+    }
 #else
     FactorA A[9];
     UNROLL for (int t = 0; t < 9; ++t) A[t] = LOAD_A(map, (first + t / 3 * WIDE + t % 3) * 16, 16);
@@ -89,7 +141,14 @@ groupshared half map[(PA + P1 + SPARE) * 16];  // [pixel][channel]: the outputs 
         } else if (wanted && inside) o[(2 * (y0 + y) + (ch >> 3)) * a.pitch + (2 * (x0 + x) + (ch >> 2 & 1)) * 4 + (ch & 3)] = EIGHT_BITS(v);
       } else {
         const int cell = to + ty * W + i - (next ? WIDE - W : 0);
+#ifdef ROWS
+        if (e % 2 == 0) {
+          const float2 two = float2(v, c[e + 1] + bias[e + 1]);
+          map[(wanted ? cell : PA + P1) * 8 + (ch >> 1)] = inside ? bits(half2(max(two, 0.2 * two))) : 0u;
+        }
+#else
         map[(wanted ? cell : PA + P1) * 16 + ch] = inside ? half(max(v, 0.2 * v)) : half(0);
+#endif
       }
     }
   }
@@ -107,7 +166,11 @@ groupshared half map[(PA + P1 + SPARE) * 16];  // [pixel][channel]: the outputs 
       }
       UNROLL for (int j = 0; j < 4; ++j) s[j] = lrelu(s[j]);
     }
+#ifdef ROWS
+    UNROLL for (int c = 0; c < 8; ++c) map[i * 8 + c] = bits(half2(s[c >> 1][c % 2 * 2], s[c >> 1][c % 2 * 2 + 1]));
+#else
     UNROLL for (int c = 0; c < 16; ++c) map[i * 16 + c] = half(s[c >> 2][c & 3]);
+#endif
   }
   GroupMemoryBarrierWithGroupSync();
   layer<1, EDGE, H1, W0, T1>(wave, lane, 0, PA, y0 - 2, x0 - 2);

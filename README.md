@@ -50,14 +50,14 @@ GPU time for one new frame at 1080p, in ms, mean. Reading and writing the video 
 
 | `quality` | Radeon 780M, laptop | Quadro RTX 6000 (2018) | Tesla V100 (2017), no matrix units used | L40S |
 |---|---:|---:|---:|---:|
-| `best`, the default | 14.4 | 2.50 | 2.74 | - |
-| `high` | 7.4 | 1.36 | 1.65 | 0.59 |
-| `balanced` | 4.6 | 0.85 | 1.19 | 0.40 |
-| `fast` | 3.0 | 0.66 | 1.00 | 0.33 |
-| `fastest` | 2.4 | 0.56 | 0.90 | - |
+| `best`, the default | 14.4 | 1.83 | 2.74 | 0.85 |
+| `high` | 7.4 | 1.08 | 1.65 | 0.52 |
+| `balanced` | 4.6 | 0.79 | 1.19 | 0.38 |
+| `fast` | 3.0 | 0.62 | 1.00 | 0.32 |
+| `fastest` | 2.4 | 0.53 | 0.90 | 0.28 |
 
-Measured at full load with the program `bench` of the source code: the Quadro and the L40S on 2026-12-24, the 780M (Windows) and the V100 on 2026-12-23, with builds from before some of the last changes. [docs/vulkan.md](docs/vulkan.md) has the P95 and P99 and more cards.
-On NVIDIA GPUs from the RTX 20 series on, `backend=cuda` computes the same pictures in 6 to 29% less time, from version 0.2 on: [docs/cuda.md](docs/cuda.md).
+Measured at full load with the program `bench` of the source code: the Quadro and the L40S on 2026-12-25, the 780M (Windows) and the V100 on 2026-12-23, with builds from before some of the last changes. [docs/vulkan.md](docs/vulkan.md) has the P95 and P99 and more cards.
+On NVIDIA GPUs from the RTX 20 series on, `backend=cuda` computes the same pictures in 3 to 13% less time, from version 0.2 on: [docs/cuda.md](docs/cuda.md).
 From 24 to 60 frames per second there are 20.8 ms for each new frame. In a player the slowest quality is left out and the names move down by one: `best` there takes what `high` takes here.
 
 Other programs on the same laptop, all with the original RIFE 4.25 lite, 2026-12-22. It is heavier than the bundled model, whose times are in the table above. The models for ncnn and ONNX Runtime are our own conversions; `best` runs the whole network at full resolution, as they do.

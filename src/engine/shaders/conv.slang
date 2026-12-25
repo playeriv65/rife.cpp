@@ -1,5 +1,5 @@
 // Convolution of a conv map with matrix steps. A wave computes M consecutive pixels times NT tiles of N output channels from the same input; every tap
-// and every 16 input channels are one step. MODE:
+// and every K input channels are one step. MODE:
 //   LRELU  3x3, bias, leaky ReLU. Stride 2 and dilation are only offsets of the taps.
 //   RES    the same plus the input pixel (ResConv; its beta is folded into the filter)
 //   LAST   lastconv: transposed 4x4 stride 2 + PixelShuffle 2 = 4 x 4 level pixels per cell, 16 values each: flow 0-3, mask 4, features 8-15. The 2 x 2
@@ -24,15 +24,32 @@ ARGS(ConvArgs, 6);
 #endif
 GROUP_CONSTANT(0, GROUP, 64);   // lanes of a group
 [[vk::constant_id(1)]] const int NT = 1;
-[[vk::constant_id(2)]] const int CHUNKS = 1;   // 16 input channels each
+[[vk::constant_id(2)]] const int PARTS = 1;    // of the input channels, K each
+#ifdef ROWS
+[[vk::constant_id(3)]] const int FILTER_ROWS = 0;
+#else
 [[vk::constant_id(3)]] const int PLACES = 0;
+#endif
 [[vk::constant_id(4)]] const int TARGET = 0;   // the output map: 0 one map, 1 split by parity, 2 three copies, 3 one map with the rows of the input map
 [[vk::constant_id(5)]] const int OUT24 = 0;    // 1: the output has 24 channels (and in MODE RES the input too), its second chunk 8 values per pixel
 [[vk::constant_id(6)]] const int SPLIT = 1;    // waves that share the steps of a tile
 GROUP_CONSTANT(7, SUMS, 1);                    // SPLIT > 1: the sums of a group
 #include "matrix.slang"
+#if defined(ROWS) && (MODE == LRELU || MODE == RES)  // the values of two channels in one piece
+typedef half2 Values;
+typedef float2 Floats;
+static const int TOGETHER = 2;
+#define VALUES_AT(i) ((i) >> 1)
+#define FLOATS(v, i) float2((v)[i], (v)[(i) + 1])
+#else
+typedef half Values;
+typedef float Floats;
+static const int TOGETHER = 1;
+#define VALUES_AT(i) (i)
+#define FLOATS(v, i) (v)[i]
+#endif
 BIND(0) StructuredBuffer<half> x;
-BIND(1) StructuredBuffer<half> f;  // [N output channels][tap][16 input channels][output channel][input channel]
+BIND(1) StructuredBuffer<half> f;  // [N output channels][tap][K input channels] and IN_B
 #if STAGE == PARTIAL
 BIND(2) RWStructuredBuffer<Sum> sums;  // [part][M pixels][N channels][pixel][channel]
 #else
@@ -52,13 +69,13 @@ BIND(7) [format("rgba16f")] WTexture2D<float4> g1;
 #elif M == 64
 BIND(4) RWStructuredBuffer<uint4> o;
 #else
-BIND(4) RWStructuredBuffer<half> o;  // LAST: the memory of the four images
+BIND(4) RWStructuredBuffer<Values> o;  // LAST: the memory of the four images
 #endif
 #if MODE == RES
 #if M == 64
 BIND(5) StructuredBuffer<half4> r;  // the same buffer as x
 #else
-BIND(5) StructuredBuffer<half> r;
+BIND(5) StructuredBuffer<Values> r;
 #endif
 #endif
 #endif
@@ -165,31 +182,36 @@ void main(uint3 group : SV_GroupID) {
 #else
   Sums acc[4];  // NT of them
   UNROLL for (int j = 0; j < NT; ++j) acc[j] = no_sums();
-#define PER_PIXEL(c) ((c) == 1 && CHUNKS == 2 ? a.ps1 : 16)
+#if K == 16
+#define PER_PIXEL(c) ((c) == 1 && PARTS == 2 ? a.ps1 : 16)
 #define IN_CHUNK(c) (pixel * PER_PIXEL(c) + (c) * a.cs)
-  const int steps = a.taps * CHUNKS;
+#else  // a map of 24 channels: three parts, the last one alone in the second chunk
+#define PER_PIXEL(c) ((c) == 2 ? a.ps1 : 16)
+#define IN_CHUNK(c) (pixel * PER_PIXEL(c) + ((c) == 2 ? a.cs : (c) * K))
+#endif
+  const int steps = a.taps * PARTS;
 #ifdef EMULATE
   [loop] for (int s = part; s < steps; s += SPLIT)
     [loop] for (int j = 0; j < NT; ++j) {
-      const int c = s % CHUNKS, pixel = a.base + first + off(tap0 + s / CHUNKS);
-      STEP(acc[j], x, IN_CHUNK(c), PER_PIXEL(c), f, ((nt + j) * steps + s) * N * 16)
+      const int c = s % PARTS, pixel = a.base + first + off(tap0 + s / PARTS);
+      STEP(acc[j], x, IN_CHUNK(c), PER_PIXEL(c), f, ((nt + j) * steps + s) * N * K)
     }
 #else
   // The loads of up to four steps are issued together, of two where waves share a tile: a wave waits for memory once, not at every step
   if (SPLIT == 1) {
     static const int BATCH = 4;
     [loop] for (int t = 0; t < a.taps; ++t) {
-      const int pixel = a.base + first + off(tap0 + t), filter_at = (nt * a.taps + t) * CHUNKS * N * 16;
-      UNROLL for (int c0 = 0; c0 < CHUNKS; c0 += BATCH) {
+      const int pixel = a.base + first + off(tap0 + t), filter_at = (nt * a.taps + t) * PARTS * N * K;
+      UNROLL for (int c0 = 0; c0 < PARTS; c0 += BATCH) {
         FactorA A[BATCH];
         FactorB B[BATCH * 4];
         UNROLL for (int c = 0; c < BATCH; ++c)
-          if (c0 + c < CHUNKS) {
+          if (c0 + c < PARTS) {
             A[c] = LOAD_A(x, IN_CHUNK(c0 + c), PER_PIXEL(c0 + c));
-            UNROLL for (int j = 0; j < NT; ++j) B[c * 4 + j] = LOAD_B(f, filter_at + (j * a.taps * CHUNKS + c0 + c) * N * 16);
+            UNROLL for (int j = 0; j < NT; ++j) B[c * 4 + j] = LOAD_B(f, filter_at + (j * a.taps * PARTS + c0 + c) * N * K);
           }
         UNROLL for (int c = 0; c < BATCH; ++c)
-          if (c0 + c < CHUNKS)
+          if (c0 + c < PARTS)
             UNROLL for (int j = 0; j < NT; ++j) acc[j] = MULTIPLY_ADD(A[c], B[c * 4 + j], acc[j]);
       }
     }
@@ -198,13 +220,19 @@ void main(uint3 group : SV_GroupID) {
       FactorA A[2];
       FactorB B[8];
       UNROLL for (int b = 0; b < 2; ++b) {
-        const int i = min(s + b * SPLIT, steps - 1), c = i % CHUNKS, pixel = a.base + first + off(tap0 + i / CHUNKS);
+        const int i = min(s + b * SPLIT, steps - 1), c = i % PARTS, pixel = a.base + first + off(tap0 + i / PARTS);
         A[b] = LOAD_A(x, IN_CHUNK(c), PER_PIXEL(c));
-        UNROLL for (int j = 0; j < NT; ++j) B[b * 4 + j] = LOAD_B(f, ((nt + j) * steps + i) * N * 16);
+        UNROLL for (int j = 0; j < NT; ++j) B[b * 4 + j] = LOAD_B(f, ((nt + j) * steps + i) * N * K);
       }
+#ifdef ROWS  // the same; NVIDIA's compiler makes 10% faster code of this for block 0
+      UNROLL for (int b = 0; b < 2; ++b)
+        if (s + b * SPLIT < steps)
+          UNROLL for (int j = 0; j < NT; ++j) acc[j] = MULTIPLY_ADD(A[b], B[b * 4 + j], acc[j]);
+#else
       UNROLL for (int j = 0; j < NT; ++j) acc[j] = MULTIPLY_ADD(A[0], B[j], acc[j]);
       if (s + SPLIT < steps)
         UNROLL for (int j = 0; j < NT; ++j) acc[j] = MULTIPLY_ADD(A[1], B[4 + j], acc[j]);
+#endif
     }
   }
 #endif
@@ -251,9 +279,9 @@ void main(uint3 group : SV_GroupID) {
 #endif
 #define OUT_VALUES(tile) (OUT24 != 0 && CHUNK(tile) == 1 ? 8 : 16)
 #if MODE == RES
-  half res[4][HELD];  // all loads before the arithmetic: one wait for memory
+  Values res[4][HELD];  // all loads before the arithmetic: one wait for memory
   UNROLL for (int j = 0; j < NT; ++j)
-    UNROLL for (int e = 0; e < HELD; ++e) res[j][e] = r[(a.base + off(4) + first + row0) * OUT_VALUES(nt + j) + ch0 + IN_IT(nt + j) + CHUNK(nt + j) * a.cs + ROW(e) * OUT_VALUES(nt + j) + CH(e)];
+    UNROLL for (int e = 0; e < HELD; e += TOGETHER) res[j][e] = r[VALUES_AT((a.base + off(4) + first + row0) * OUT_VALUES(nt + j) + ch0 + IN_IT(nt + j) + CHUNK(nt + j) * a.cs + ROW(e) * OUT_VALUES(nt + j) + CH(e))];
 #endif
   int px[HELD], py[HELD];
   UNROLL for (int e = 0; e < HELD; ++e) {
@@ -263,10 +291,10 @@ void main(uint3 group : SV_GroupID) {
   }
   UNROLL for (int j = 0; j < NT; ++j) {
     const int tile = nt + j;
-    UNROLL for (int e = 0; e < HELD; ++e) {
+    UNROLL for (int e = 0; e < HELD; e += TOGETHER) {
       const int ch = ch0 + CH(e), k = IN_IT(tile) + ch;
       const bool inside = px[e] < a.w && py[e] < a.h;
-      float v = sum[j][e] + b[tile * N + ch];
+      Floats v = FLOATS(sum[j], e) + FLOATS(b, tile * N + ch);
 #if MODE == CELL
       if (inside && k < 5) o[k == 4 ? a.level_at.w + py[e] * a.level_pitch.y + px[e] : a.level_at.x + py[e] * a.level_pitch.x + px[e] * 4 + k] = half(v);
 #elif MODE == LAST || MODE == FLOW
@@ -280,19 +308,19 @@ void main(uint3 group : SV_GroupID) {
         o[value == 4 ? a.level_at.w + y4 * a.level_pitch.y + x4 : (value < 4 ? a.level_at.x : value < 12 ? a.level_at.y : a.level_at.z) + (value & 3) + y4 * a.level_pitch.x + x4 * 4] = half(v);
 #else
 #if MODE == RES
-      v += float(res[j][e]);
+      v += Floats(res[j][e]);
 #endif
       v = max(v, 0.2 * v);
       if (TARGET == 2) {
         if (!inside) continue;
         const int q = (a.obase + py[e] * a.opitch + px[e]) * 16 + CHUNK(tile) * a.ocs + k;
-        o[q] = half(px[e] < a.w - a.ocopies ? v : 0.0);
-        o[q + a.oplane * 16] = half(v);
-        o[q + 2 * a.oplane * 16] = half(px[e] < a.ocopies ? 0.0 : v);
+        o[VALUES_AT(q)] = Values(px[e] < a.w - a.ocopies ? v : 0.0);
+        o[VALUES_AT(q + a.oplane * 16)] = Values(v);
+        o[VALUES_AT(q + 2 * a.oplane * 16)] = Values(px[e] < a.ocopies ? 0.0 : v);
       } else {  // pixels behind the end of a row are its margin, in the output too: zero
         const int per = OUT_VALUES(tile);
         const int q = TARGET == 3 ? (a.obase + first + row0) * per + ch0 + IN_IT(tile) + CHUNK(tile) * a.ocs + ROW(e) * per + CH(e) : output_pixel(px[e], py[e]) * per + CHUNK(tile) * a.ocs + k;
-        if (OUT24 == 0 || k < per) o[q] = inside ? half(v) : half(0);
+        if (OUT24 == 0 || k < per) o[VALUES_AT(q)] = inside ? Values(v) : Values(0);
       }
 #endif
     }

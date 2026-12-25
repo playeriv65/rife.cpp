@@ -31,6 +31,7 @@ class PackedWeights {
   Layer layer(const std::string& name) const;
   Bind constants(const std::string& layer_name, const std::string& part, const std::function<std::vector<float>(const Layer&)>& make);
   Bind fragment(const std::string& layer_name, const Rows& r);
+  Bind fragment_rows(const std::string& layer_name, const Rows& r, int K);  // for the kernels with ROWS (matrix.slang)
   Bind bias(const std::string& layer_name, const Rows& r);
   Bind scale(const std::string& layer_name, const Rows& r);  // of a model in 8 bit, with the bias
   bool small(const std::string& layer_name) const;           // of a model in 8 bit: whether the kernels take its filter with 8 bits
@@ -167,6 +168,7 @@ class Network {
   using FlowArgs = kernel_arguments::FlowArgs;
 
   void ask_places();
+  void ask_rows();
   bool coarse() const;
   bool corrects(float run) const;
   bool eight() const { return weights.model.int8; }                                                         // luma, features and maps with 8 bit

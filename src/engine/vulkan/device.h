@@ -32,7 +32,10 @@ struct Device {
   bool cubic = false;        // the sampler has a Catmull-Rom filter, for some formats (Vulkan::filters)
   size_t group_memory = 0;   // bytes per work-group
   bool code_images = false;  // images of frames with 16 bits per sample hold the codes in fp16, not in UNORM: WebGPU does not filter that
-  bool in_order = false;     // WebGPU: every launch waits for the one before it, also those that write other parts of a buffer
+  // The lanes hold neighbours of the steps 16 x 16 x 16 and 16 x 8 x 16 as the kernels with ROWS want them (matrix.slang), and there is 16 x 8 x 8 too:
+  // NVIDIA's. The network asks the driver (Network::ask_rows)
+  bool rows = false, filter_rows = false;  // filter_rows: B too, else it is held by columns
+  bool in_order = false;                   // WebGPU: every launch waits for the one before it, also those that write other parts of a buffer
   // CUDA (../cuda): a map has all channels of a pixel side by side, and conv.cu computes the convolutions
   bool interleaved = false;
   int generation = 0, units = 0;  // 75, 80, ...: major and minor number of its kernels; multiprocessors

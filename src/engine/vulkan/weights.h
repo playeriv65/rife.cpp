@@ -36,9 +36,9 @@ Rows frame_rows(int parity);
 Rows cell_rows();
 
 // Matrix kernels: [N output channels][tap][16 input channels][output channel][input channel] fp16
-std::vector<uint16_t> fragments(const Layer& l, const Rows& r, int N);
-std::vector<int8_t> fragments8(const Layer& l, const Rows& r, int N);  // of filters with 8 bit
-std::vector<float> scales(const Layer& l, const Rows& r, int N);       // [output channel] scale, bias, residual, 0
+std::vector<uint16_t> fragments(const Layer& l, const Rows& r, int N, int K = 16, bool rows = false);  // rows: FILTER_ROWS in matrix.slang
+std::vector<int8_t> fragments8(const Layer& l, const Rows& r, int N);                                  // of filters with 8 bit
+std::vector<float> scales(const Layer& l, const Rows& r, int N);                                       // [output channel] scale, bias, residual, 0
 // Plain arithmetic, the filter in a storage buffer: [CO output channels][tap][4 input channels, whole chunks of 16][4 output channels][input channel][output
 // channel] fp16
 std::vector<uint16_t> plain_filter(const Layer& l, const Rows& r, int CO);

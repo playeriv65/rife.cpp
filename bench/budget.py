@@ -4,7 +4,7 @@ measured time and by what `probe` reached on the same GPU at the same clock.
   python bench/budget.py LOG... --probe PROBE --cache MB     (outputs of bench --kernels and of probe; MB: the last cache before the memory)
 
 Memory: what a kernel reads and writes once, less what is still in a least recently used cache of that size. Cache: what the matrix steps load, 512 bytes of
-filter each, and 512 of the map for every group of steps that share it. Sums: matrix steps, and the plain arithmetic of the encoder and of the input of block 4.
+filter each, and 512 of the map for every group of steps that share it. Steps are counted in those of 16 x 16 x 16; NVIDIA's kernels use halves of them. Sums: matrix steps, and the plain arithmetic of the encoder and of the input of block 4.
 Padding, and borders that are computed twice, count. The limit of a kernel is the longest of its four times on units that are always busy: they can overlap inside
 a kernel, but kernels wait for each other, so that of a frame is the sum. Counted for frames of YUV 4:2:0 with 8 bits, the B-spline output and the network of
 4.25.lite."""
@@ -38,8 +38,8 @@ def tiles(n, size):
 class Frame:
     """The launches of one new frame and one output frame, in order"""
 
-    def __init__(self, h, w, lines, last, time, step, structure):
-        self.launches, self.structure = [], structure
+    def __init__(self, h, w, lines, last, time, step, narrow, structure):
+        self.launches, self.structure, self.narrow = [], structure, narrow
         self.H, self.W = (tiles(round(n * lines / min(h, w)), 128) * 128 for n in (h, w))
         px, net, M = h * w, self.H * self.W, step
         self.px, self.net, self.M = px, net, M
@@ -96,7 +96,10 @@ class Frame:
                 self.add('averages', {f'{name} 1': size}, means, **{'wide' if channels == 4 else 'samples': places})
 
     def layer(self, role, name, reads, writes, pixels, cin, cout, taps=9):
-        steps = tiles(pixels, self.M) * tiles(cout, self.M) * taps * tiles(cin, 16)
+        if self.narrow:  # 16 x 8 x 16, and 16 x 8 x 8 for maps with 24 channels
+            steps = tiles(pixels, 16) * tiles(cout, 8) * taps * (cin / 32 if cin == 24 else tiles(cin, 16) / 2)
+        else:
+            steps = tiles(pixels, self.M) * tiles(cout, self.M) * taps * tiles(cin, 16)
         self.add(role, {**reads, name: 2 * taps * cout * cin}, writes, steps)
 
     def coarse(self, k, last):
@@ -290,7 +293,10 @@ def report(head, block, roles, ms, rate, cache, time):
     structure = Structure(
         s['feature_stride'], s['image_stem'][-1], s['output_stride'][-1], s['resconvs'], s.get('area_inputs', False)
     )
-    frame = Frame(h, w, lines, block, time, int(head['matrix_step'].split()[0]), structure)
+    narrow = 'CUDA' in head['driver'] or any(
+        ', conv_' in r['role'] and r['role'].endswith('16x8x') for r in roles.values()
+    )
+    frame = Frame(h, w, lines, block, time, int(head['matrix_step'].split()[0]), narrow, structure)
     print(f'\n{head["device"]}, {head["frame"]}, network {frame.H} x {frame.W}, block {block}: {ms:.3f} ms per frame')
     print(
         f'{"":24s} launches  waves      us      MB    GMAC  Msamples'
@@ -303,7 +309,7 @@ def report(head, block, roles, ms, rate, cache, time):
     ):
         cut = layer_cut(roles[role]) if role in roles else None
         loads = (
-            512 * steps * (1 + 1 / cut[1]) if cut else 0
+            512 * steps * (1 + (2 if narrow else 1) / cut[1]) if cut else 0
         )  # a wave reads its pixels once for its tiles of output channels
         busy = (
             read / rate['read'] + write / rate['write'],

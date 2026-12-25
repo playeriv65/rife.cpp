@@ -25,32 +25,44 @@ middle = between(first, second)  # tensors [height, width, 3] on cuda:0; so is t
 
 ## Speed
 
-1080p with 8 bits, a new frame and one output frame, time on the GPU in ms, `bench` and `bench_cuda` in turn (Vulkan, CUDA, CUDA, Vulkan) on the same clip, 9,000 to 42,000 frames each, 2026-12-24.
+1080p with 8 bits, a new frame and one output frame, time on the GPU in ms, `bench` and `bench_cuda` in turn (Vulkan, CUDA, CUDA, Vulkan) on the same clip, 2,300 to 17,000 frames each, 2026-12-25.
 Shares: of the memory bandwidth and of the matrix arithmetic that `bench/probe` reaches on that card, counted by `bench/budget.py`.
 
 | card | level | | mean | P95 | P99 | memory | arithmetic |
 |---|---|---|---:|---:|---:|---:|---:|
-| Quadro RTX 6000 (Turing) | 480 lines, block 3 | Vulkan | 0.679 | 0.690 | 0.693 | 18% | 5% |
-| | | CUDA | 0.597 | 0.606 | 0.615 | 20% | 6% |
-| | 720 lines, block 3 | Vulkan | 0.914 | 0.923 | 0.925 | 16% | 8% |
-| | | CUDA | 0.765 | 0.777 | 0.782 | 19% | 10% |
-| | 720 lines, block 4 | Vulkan | 1.441 | 1.455 | 1.462 | 15% | 11% |
-| | | CUDA | 1.029 | 1.042 | 1.049 | 21% | 15% |
-| A40 (Ampere) | 480 lines, block 3 | Vulkan | 0.614 | 0.618 | 0.619 | 21% | 6% |
-| | | CUDA | 0.551 | 0.554 | 0.555 | 24% | 7% |
-| | 720 lines, block 3 | Vulkan | 0.745 | 0.751 | 0.753 | 22% | 10% |
-| | | CUDA | 0.682 | 0.686 | 0.688 | 24% | 11% |
-| | 720 lines, block 4 | Vulkan | 1.101 | 1.109 | 1.114 | 21% | 15% |
-| | | CUDA | 0.895 | 0.900 | 0.902 | 26% | 18% |
-| L40S (Ada) | 480 lines, block 3 | Vulkan | 0.332 | 0.335 | 0.336 | in the cache | 6% |
-| | | CUDA | 0.306 | 0.307 | 0.308 | in the cache | 6% |
-| | 720 lines, block 3 | Vulkan | 0.402 | 0.405 | 0.407 | in the cache | 10% |
-| | | CUDA | 0.376 | 0.387 | 0.395 | in the cache | 10% |
-| | 720 lines, block 4 | Vulkan | 0.591 | 0.595 | 0.597 | in the cache | 14% |
-| | | CUDA | 0.493 | 0.502 | 0.510 | in the cache | 16% |
+| Quadro RTX 6000 (Turing) | 360 lines, block 3 | Vulkan | 0.533 | 0.538 | 0.540 | 21% | 3% |
+| | | CUDA | 0.502 | 0.507 | 0.513 | 22% | 4% |
+| | 480 lines, block 3 | Vulkan | 0.615 | 0.621 | 0.624 | 19% | 5% |
+| | | CUDA | 0.594 | 0.598 | 0.617 | 20% | 6% |
+| | 720 lines, block 3 | Vulkan | 0.794 | 0.805 | 0.807 | 19% | 9% |
+| | | CUDA | 0.753 | 0.760 | 0.764 | 20% | 9% |
+| | 720 lines, block 4 | Vulkan | 1.076 | 1.087 | 1.097 | 26% | 12% |
+| | | CUDA | 1.013 | 1.024 | 1.028 | 27% | 12% |
+| | all lines, block 4 | Vulkan | 1.829 | 1.839 | 1.847 | 28% | 15% |
+| | | CUDA | 1.718 | 1.742 | 1.753 | 30% | 16% |
+| A40 (Ampere) | 360 lines, block 3 | Vulkan | 0.514 | 0.518 | 0.521 | 23% | 4% |
+| | | CUDA | 0.484 | 0.486 | 0.487 | 25% | 4% |
+| | 480 lines, block 3 | Vulkan | 0.584 | 0.588 | 0.590 | 22% | 6% |
+| | | CUDA | 0.552 | 0.554 | 0.556 | 24% | 7% |
+| | 720 lines, block 3 | Vulkan | 0.722 | 0.726 | 0.729 | 23% | 11% |
+| | | CUDA | 0.675 | 0.678 | 0.680 | 24% | 11% |
+| | 720 lines, block 4 | Vulkan | 0.965 | 0.971 | 0.974 | 24% | 13% |
+| | | CUDA | 0.887 | 0.890 | 0.892 | 26% | 14% |
+| | all lines, block 4 | Vulkan | 1.633 | 1.646 | 1.653 | 35% | 18% |
+| | | CUDA | 1.493 | 1.504 | 1.510 | 38% | 19% |
+| L40S (Ada) | 360 lines, block 3 | Vulkan | 0.284 | 0.286 | 0.287 | in the cache | 3% |
+| | | CUDA | 0.273 | 0.274 | 0.275 | in the cache | 4% |
+| | 480 lines, block 3 | Vulkan | 0.321 | 0.323 | 0.324 | in the cache | 6% |
+| | | CUDA | 0.302 | 0.304 | 0.304 | in the cache | 6% |
+| | 720 lines, block 3 | Vulkan | 0.381 | 0.383 | 0.384 | in the cache | 10% |
+| | | CUDA | 0.358 | 0.359 | 0.360 | in the cache | 11% |
+| | 720 lines, block 4 | Vulkan | 0.519 | 0.521 | 0.522 | in the cache | 12% |
+| | | CUDA | 0.471 | 0.473 | 0.473 | in the cache | 14% |
+| | all lines, block 4 | Vulkan | 0.849 | 0.854 | 0.857 | 5% | 17% |
+| | | CUDA | 0.740 | 0.749 | 0.754 | 6% | 20% |
 
-The L40S has a last cache of 96 MB, which holds a frame's maps. Largest differences, 720 lines and block 4, Vulkan -> CUDA in us: the 8 ResConvs of block 4 418 -> 180 on the Quadro, 261 -> 156 on the A40 and
-152 -> 98 on the L40S, the encoder 159 -> 108, 113 -> 82 and 50 -> 43. The ResConvs of the small blocks 0 to 3 take 14% (A40) and 10% (L40S) longer than with Vulkan.
+The L40S has a last cache of 96 MB, which holds a frame's maps. Largest differences, 720 lines and block 4, Vulkan -> CUDA in us: the encoder 130 -> 107 on the Quadro, 113 -> 82 on the A40 and 48 -> 41 on the
+L40S, the 8 ResConvs of block 4 195 -> 178, 164 -> 157 and 102 -> 96. The ResConvs of the small blocks 0 to 3 take 7, 20 and 16% longer than with Vulkan.
 Blackwell (RTX PRO 6000) was tested for right pictures, Hopper has not been tried.
 Opening takes 0.1 s, also the first time: the kernels are compiled already. With Vulkan the driver compiles them once, which takes about a second.
 
@@ -74,12 +86,11 @@ Opening takes 0.1 s, also the first time: the kernels are compiled already. With
 | 3 | 65.0 / 64.7 | 65.0 / 64.7 | 71.6 / 71.9 |
 | 4 | 65.0 / 64.7 | 65.0 / 64.7 | 71.6 / 71.9 |
 
-## Why the convolutions are faster, and what Vulkan could take over
+## What Vulkan took over
 
-- **All channels of a pixel lie side by side**, and no map is copied for its borders. Then the 16 bytes that a lane loads are next to those of its neighbours. `network.cpp` can lay out maps like this already
-  (`Device::interleaved`); the matrix kernels in Slang would need to read them. To be tried in Vulkan.
-- **Every lane loads its own registers of the matrix step.** NVIDIA's steps say which lane holds which value, so a load goes straight into place. `VK_KHR_cooperative_matrix` leaves that to the driver:
-  a kernel can only load whole matrices. Not possible in Vulkan with this extension.
-- **The matrix step of 16 x 16 x 8 on Turing**, for which a wave waits for half as much at a time. The kernels for Vulkan use 16 x 16 x 16.
-- **The encoder** has the same plan as in Vulkan, four layers in one launch; what differs are the loads into registers.
-- Everything that samples (lumas, coefficients, correction, output) is the same code and takes up to 25% longer, on A40 and L40S the correction at 1/2 35 and 41%.
+The ResConvs of block 4 were 1.6 to 2.3 times slower with Vulkan until 2026-12-25. The reasons were the order of the filter (Turing) and 24 channels computed as 32, not the place of the channels in the map
+([vulkan.md](vulkan.md), "Matrix steps as NVIDIA's lanes hold them"). What is left:
+
+- In the convolutions a lane loads its registers through pointers, in Vulkan the driver does it. In a small kernel of Vulkan with one ResConv the former took 22.6 instead of 23.2 us on the Quadro.
+- The encoder has the same plan in both, four layers in one launch.
+- Everything that samples (lumas, coefficients, correction, output) is the same code and takes up to 25% longer with CUDA, on A40 and L40S the correction at 1/2 35 and 41%.
