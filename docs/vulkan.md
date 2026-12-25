@@ -362,6 +362,28 @@ NVIDIA A40, 1080p, one new frame and one output frame, 1200 frames each, ms:
 A Quadro RTX 6000 (Turing) gains 5% at 360 lines, 1% at 480 and nothing above: there, layers that already have 1.25 waves per `Device::busy` get slower when waves share tiles, so
 only smaller ones share on GPUs of that size. The 64-wide kernels of Adreno are not concerned.
 
+### Why the GPU does not choose by a measurement
+
+A new GPU could time the candidates by itself and keep the fastest, instead of following rules and the number of its vendor. Tried on 2026-12-25 with whole frames in one process: 1080p and 4K, 11 levels, every candidate in turn,
+6 times 4 frames, the median; 20 repeats. Another candidate replaces the present choice only if it is 3% faster, as two copies of the same program can differ by almost as much in every repeat.
+
+| | Quadro RTX 6000, 550.120 | A40, 580.196.11 | L40S, 580.196.11 |
+|---|---|---|---|
+| rules for waves and tiles: gain of the best other one, over all levels | 0 to 1.1% | 0 to 1.4% | 0 to 2.4% |
+| loss with the worst one, all lines of 4K, block 4 | 33% | 34% | 10% |
+| plain kernels with bound buffers instead of pointers | 1.8% faster to 4.6% slower | 2 to 6% slower | 2 to 9% slower |
+| leaves the present choice, quiet GPU (matrix and plain kernels) | 0 of 440 | 0 of 440 | 0 of 440 |
+| the same right after a pause of the GPU, matrix kernels | 39 of 60 | 3 of 30 | 29 of 30 |
+
+- So it finds what the rules say, and errs when the clock is still rising, by up to 4.8% of a frame. One repeat takes 0.06 to 1.5 s; the kernels of four other rules 2.3 s more on the Quadro with an empty cache.
+- The number of the vendor would go in one condition (`addresses`), for more code than that. How NVIDIA's lanes hold a matrix (`filter_rows`) is asked from the GPU already.
+- **Arithmetic** can be asked with exact values instead of times. On the Quadro 1018 of 1024 sums of fp16 pairs were wrong and 64 of 64 values cut off, as the vendor's number says. With 580.196.11 all are right, at the speed of
+  fp32: nothing to gain from a kernel more at every start.
+- The best cut for every layer by itself, timed inside of frames, gains 2 to 6% on the A40, 2 to 7% on the L40S and up to 2% on the Quadro, 3 to 9% there without matrix steps, but compiles 140 to 240 more kernels, 4 s with an
+  empty cache. That is a reason for better rules, found once with `bench`, not for a measurement at every user's.
+
+FFTW and CLBlast measure too, [FFTW](https://www.fftw.org/doc/Words-of-Wisdom_002dSaving-Plans.html) when a program asks for it, [CLBlast](https://github.com/CNugteren/CLBlast/blob/master/doc/tuning.md) in a tuner run by hand.
+
 ## Matrix steps as NVIDIA's lanes hold them
 
 The engine for CUDA ([cuda.md](cuda.md)) needed 0.98 ms where this one took 1.36 (Quadro RTX 6000, 1080p, 720 lines, block 4), and its ResConvs of block 4 less than half the time. One such ResConv
