@@ -3,7 +3,7 @@
 // after the other as on a GPU, at the best level and proportionally less at the others. RIFE_STUB_PREPARE is how many seconds it takes to make a level ready:
 // first the one that is asked for, then those below it, then those above. Without it all are ready at once.
 // RIFE_STUB_KERNELS, RIFE_STUB_UNTRIED and RIFE_STUB_DRIVER are what the GPU says of itself; RIFE_STUB_FAULTS, such as "matrix=wrong plain=crash", are what
-// its kernels do.
+// its kernels do. RIFE_STUB_BUSY: rife_tune finds other programs on the GPU.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -129,7 +129,8 @@ StubEngine::StubEngine(const Model& model, const rife_options& options, const ri
 
 StubEngine::~StubEngine() { log("close%s\n", ""); }
 
-std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video, bool plain) {
+std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video, bool plain, const Cuts& cuts) {
+  if (cuts.any()) log("tuned%s\n", "");
   return std::make_unique<StubEngine>(model, options, video, plain);
 }
 
@@ -198,6 +199,19 @@ std::vector<Engine::Gpu> Engine::gpus() {
            {{"matrix", "matrix units", "none", "16x16x16", true, RIFE_NOT_USED}},
            environment("RIFE_STUB_UNTRIED")},
           {"old", "1", "none 1", "plain", "other", "1.1.0", size_t{1} << 30, "it needs Vulkan 1.3", {}, ""}};
+}
+
+Tuning Engine::tune(const Model& model, const rife_options&, bool, const std::vector<rife_video>& videos, const std::function<bool(double)>& progress) {
+  if (!environment("RIFE_STUB_BUSY").empty()) throw Failure(RIFE_BUSY, "other programs use the GPU");
+  for (int i = 0; i <= 10; ++i) {
+    if (!progress(i / 10.)) throw Failure(RIFE_FAILED, "cancelled");
+    std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(std::max(20., std::atof(environment("RIFE_STUB_MS").c_str()))));
+  }
+  Tuning t;
+  t.cuts.layers["res 24 24"][1000] = {1, 8, 1};
+  for (const rife_video& v : videos)
+    for (int l = 0; l < static_cast<int>(model.levels_for(v.width, v.height, false).size()); ++l) t.gains.push_back({v.width, v.height, l, 2, 1.9});
+  return t;
 }
 
 rife_rates Engine::measure(int gpu, bool) {

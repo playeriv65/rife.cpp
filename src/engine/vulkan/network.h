@@ -153,11 +153,8 @@ class Network {
   std::vector<std::vector<Map>> stages(int slot, int last) const;
   virtual bool only_gpu() const { return true; }  // else its launches wait for that unit, and belong into one submission
 
-  // How a layer is cut, by its role. For the 16-wide matrix step: tiles of output channels per wave, waves that share a sum, tiles of pixels per group.
-  // Without a matrix step: pixels in a row per group, and lanes that share a sum. One that is not named is cut by its size
-  using Tilings = std::map<std::string, std::array<int, 3>>;
-  void cut(Tilings t) { tilings = std::move(t), parts.clear(); }
-  const int off;  // parts of the engine that are turned off, rife_part
+  void cut_again() { parts.clear(); }  // the launches made from now on are cut as Device::cuts says
+  const int off;                       // parts of the engine that are turned off, rife_part
 
  protected:
   static constexpr int kMaxBlocks = 5;
@@ -219,6 +216,8 @@ class Network {
   void tensor_features(Program& p, int slot);
   void conv(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
             const std::vector<int>& off, int k = 0, int next_dilation = 1);
+  void matrix(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
+              const std::vector<int>& off, int k, int next_dilation);
   virtual void coarse_block(Program& p, int k, bool last, int slot0, int slot1);
   virtual void full_resolution_block(Program& p, int k, int slot0, int slot1);
   void input(Program& p, int k, int slot0, int slot1, const ConvMap& cat);
@@ -244,5 +243,5 @@ class Network {
   Img before[kMaxBlocks];        // args.h
   Buf before_memory[kMaxBlocks];
   Buf sums;
-  Tilings tilings;
+  Cuts::Cut given{};  // of the layer that is being prepared
 };

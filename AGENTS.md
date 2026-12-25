@@ -14,8 +14,9 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `src/engine/cuda`, `loaded.cpp` | the C++ of the Vulkan engine once more, on CUDA, as a library of its own; `loaded.cpp` opens it on request (docs/cuda.md) | engine, core, `vulkan/` |
 | `src/engine/webgpu` | the plan of the Vulkan engine as WebAssembly for `web/`: it writes down buffers and launches instead of making them | engine, core |
 | `src/engine/vulkan/hexagon` | convolutions on a Snapdragon's DSP, for Android builds with its SDK (docs/hexagon.md); `dsp/` is a program of its own for that processor | engine, FastRPC |
-| `src/rife.cpp` | the C interface: checks, exceptions to return values | core, `engine.h`, `checked.h` |
+| `src/rife.cpp` | the C interface: checks, exceptions to return values | core, `engine.h`, `checked.h`, `tuned.h` |
 | `src/checked.cpp` | whether a GPU computes the test picture of a model right, and with which kernels; remembers it (docs/vulkan.md) | core, `engine.h`, files of the system |
+| `src/tuned.cpp` | what `rife_tune` has found on a GPU, a file beside the checks (docs/vulkan.md, "Tuning") | core, `engine.h` |
 | `vapoursynth` | plugin | C interface, core |
 | `cli` | the program: one table of actions, one dispatcher; ffmpeg as source and sink of frames; `letters.cpp` is the short form in the letters of rife-ncnn-vulkan | C interface, core |
 | `python` | Python package: `rife/library.py` is the C interface through ctypes, also for the tests; `rife/__init__.py` takes pictures | the shared library |

@@ -1,6 +1,7 @@
 """The network on the GPU against PyTorch, through the C interface. Mesa's Vulkan for the CPU runs the kernels here, with the matrix step written out; so every shape
 of the step that GPUs have is tested without one. A real GPU: RIFE_GPU=<UUID as nvidia-smi shows it>, and RIFE_BACKEND=cuda for its other engine."""
 
+import itertools
 import json
 import os
 import subprocess
@@ -121,6 +122,42 @@ def test_blocks_of_every_width(engine, tmp_path, widths):
         made = network.interpolate(rgb(a, 1), rgb(b, 2), 0.5, 1)
     expected = Reference(path).planes(*(torch.from_numpy(x) / 255 for x in (a, b)), 0.5, 1, rgb=True)
     assert psnr(made, expected, 255) > 50
+
+
+def cut_everywhere(cache, library, kernels, cut):
+    """The file of `rife_tune` as if this cut were the fastest for every layer"""
+    gpu = library.describe_gpu(library.gpu(GPU) if GPU else 0).contents
+    lines = ['\t'.join((gpu.driver.decode(), library.version(), kernels))]
+    layers = itertools.product(
+        ('lrelu', 'res', 'last', 'flow'),
+        (16, 24, 48, 64, 96, 128, 192),
+        (5, 16, 24, 48, 64, 96, 128, 192, 13 * 4, 20, 13, 16),
+        (4, 9),
+    )
+    for (mode, inputs, outputs, taps), step in itertools.product(set(layers), range(30)):
+        lines.append('\t'.join(map(str, ('cut', f'{mode} {inputs} {outputs} {taps}', round(8 * 1.4**step), *cut))))
+    (cache / f'tuned-{gpu.id.decode()}.txt').write_text('\n'.join(lines) + '\n')
+
+
+def test_every_cut_computes_the_same(engine, opened, tmp_path):
+    a, b = pictures(2, 128, 256, grain=0.2)
+
+    def made():
+        with opened(Video(256, 128, 8, 0, 0, 1)) as network:
+            return network.kernels(), network.interpolate(rgb(a, 1), rgb(b, 2))
+
+    kernels, usual = made()
+    if kernels == 'plain':
+        cuts = [(8, 32, 0), (0, 0, 1)]
+    else:
+        cuts = [(1, 0, 0)] if '64x64' in kernels else [(1, 8, 1), (2, 3, 2)]
+    used = False
+    for cut in cuts:
+        cut_everywhere(tmp_path, engine, kernels, cut)
+        _, planes = made()
+        used |= any((p != u).any() for p, u in zip(planes, usual, strict=True))
+        assert psnr(planes, [torch.from_numpy(u) / 255 for u in usual], 255) > 58, cut
+    assert used  # sums in another order round differently
 
 
 LUMA_ONLY = {'feature_stride': 2, 'image_stem': True, 'output_stride': 4}

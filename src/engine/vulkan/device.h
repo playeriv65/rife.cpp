@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "../../core/cuts.h"
 #include "steps.h"
 
 enum Vendor : uint32_t { AMD = 0x1002, NVIDIA = 0x10de, QUALCOMM = 0x5143, INTEL = 0x8086 };
@@ -19,6 +20,7 @@ struct Device : MatrixSteps {
   // A layer that has fewer is cut into more and shorter waves: 3 to 8 share the steps of a tile, so that each waits for the memory less often
   int busy = 140;
   int lanes = 0;
+  Cuts cuts;              // found by rife_tune
   bool bytes = false;     // kernels can read and write buffers of 8-bit integers
   bool integers = false;  // there is the same step on 8-bit integers with signs, sums in 32 bits (AMD; NVIDIA's has 32 input channels): needed for int8
   bool matrix = false;    // the driver has the step; false in tests: it is written out in the kernels (EMULATE)

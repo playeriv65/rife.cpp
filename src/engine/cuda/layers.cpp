@@ -31,7 +31,7 @@ void Network::tensor(Program& p, const std::string& mode, const std::string& rol
   a.pitch = in.pitch, a.base = in.base, a.plane = in.plane, a.channels = in.channels, a.groups = in.channels / 8;
   a.steps = nine * a.groups, a.dilation = nine == 9 ? off[5] : 1;
 
-  // Tiles of output channels per wave, waves that share the steps of a tile, tiles of pixels per group: the fastest ones of `bench_cuda --tune` on a Quadro RTX
+  // Tiles of output channels per wave, waves that share the steps of a tile, tiles of pixels per group: measured on a Quadro RTX
   // 6000 and an L40S, by the tiles that there are for every multiprocessor
   const int channel_tiles = ::tiles(outputs, 8), same_taps = mode == "last" ? 8 : mode == "flow" ? 4 : channel_tiles;
   const int pixel_tiles = ::tiles(a.h * a.w, kTile), load = pixel_tiles * channel_tiles / d.units;
@@ -41,7 +41,7 @@ void Network::tensor(Program& p, const std::string& mode, const std::string& rol
                            : load < 20 ? std::array{2, 2, 2}
                            : load < 45 ? std::array{4, 2, 2}
                                        : std::array{4, 1, 2};
-  if (const auto given = tilings.find(role); given != tilings.end()) cut = given->second;
+  if (given[0]) cut = given;
   while (channel_tiles % cut[0] || same_taps % cut[0]) --cut[0];
   a.rounds = ::tiles(a.steps, 4 * cut[1]);
 

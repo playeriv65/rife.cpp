@@ -52,6 +52,22 @@ Json list_devices(const Arguments& a, const Run&) {
   return Json().add("items", items);
 }
 
+Json::Array gain_items(const rife_gain* gains, int count) {
+  Json::Array items;
+  for (int i = 0; i < count; ++i) {
+    const rife_gain& g = gains[i];
+    int levels = 0;
+    for (int k = 0; k < count; ++k) levels += gains[k].width == g.width && gains[k].height == g.height;
+    items.push_back(Json()
+                        .add("width", g.width)
+                        .add("height", g.height)
+                        .add("quality", quality_of(g.level, levels))
+                        .add("before_ms", g.before_ms)
+                        .add("after_ms", g.after_ms));
+  }
+  return items;
+}
+
 Json describe_device(const Arguments& a, const Run&) {
   const int gpu = gpu_of(a);
   const rife_gpu* const g = &described_gpu(a.text("backend"), gpu);
@@ -76,6 +92,8 @@ Json describe_device(const Arguments& a, const Run&) {
   }
   if (!checks.empty()) result.add("checks", checks);
   if (untried) result.add("untried", g->untried);
+  const rife_gain* gains = nullptr;
+  if (const int n = rife_gains(g, nullptr, &gains)) result.add("tuned", Json().add("current", n > 0).add("items", gain_items(gains, std::max(n, 0))));
   return result.add("features", features);
 }
 
@@ -93,6 +111,36 @@ Json try_device(const Arguments& a, const Run& run) {
   options.model = model.c_str(), options.gpu = gpu;
   if (rife_try_kernels(&options)) throw Error("device_failed", rife_error());
   return device_item(gpu, described_gpu("vulkan", gpu));
+}
+
+Json tune_device(const Arguments& a, const Run& run) {
+  const std::string model = file_of_model(a.text("model"));
+  const int gpu = gpu_of(a);
+  const rife_gpu& g = described_gpu("vulkan", gpu);
+  if (run.dry_run) return Json().add("items", Json::Array());
+  rife_options options = {};
+  options.model = model.c_str(), options.gpu = gpu, options.realtime = 1;
+  rife_video videos[2] = {};
+  for (int i = 0; i < 2; ++i) videos[i].width = 1920 << i, videos[i].height = 1080 << i, videos[i].bits = 8, videos[i].subsample_x = videos[i].subsample_y = 1;
+  struct Told {
+    const Run& run;
+    std::chrono::steady_clock::time_point begin;
+  } told{run, std::chrono::steady_clock::now()};
+  const auto progress = [](void* user, double done) {
+    const auto& [run, begin] = *static_cast<const Told*>(user);
+    const double passed = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+    run.progress(done, done > 0 ? passed * (1 - done) / done : -1);
+    return cancelled() ? 0 : 1;
+  };
+  if (const rife_status s = rife_tune(&options, videos, 2, progress, &told)) throw Error(s == RIFE_BUSY ? "device_busy" : "device_failed", rife_error());
+  const rife_gain* gains = nullptr;
+  const int n = rife_gains(&g, nullptr, &gains);
+  return Json().add("items", gain_items(gains, n));
+}
+
+Json untune_device(const Arguments& a, const Run& run) {
+  if (const rife_gpu& g = described_gpu("vulkan", gpu_of(a)); !run.dry_run && rife_untune(&g, nullptr)) throw Error("output_unwritable", rife_error());
+  return Json::Object();
 }
 
 Json measure_device(const Arguments& a, const Run& run) {
@@ -474,6 +522,12 @@ const std::vector<Action>& actions() {
        false,
        {kModel, kDevice, {"seconds", Parameter::kNumber, "after which the program ends, whatever the driver does", 120, false, {}, {}, "", 0.1, 3600}},
        try_device},
+      {"device.tune",
+       "Finds the fastest way for each layer of the network on a GPU and keeps it for every program. Close games and videos before.",
+       false,
+       {kModel, kDevice},
+       tune_device},
+      {"device.untune", "Forgets what device.tune has found: the GPU computes in the usual way again.", false, {kDevice}, untune_device},
       {"device.rates", "Measures memory, arithmetic and sampler of a GPU, a few seconds.", false, {kDevice}, measure_device},
       {"device.benchmark",
        "How long a new frame takes at every speed of the model, in playback of film.",

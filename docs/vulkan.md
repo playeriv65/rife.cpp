@@ -347,7 +347,7 @@ and 10 / 6% of the arithmetic of the Quadro. What limits them is waiting: sample
 
 A wave loads for a step, waits, and multiplies. Blocks 0 to 3 have 60 to 4000 tiles where an A40 has room for 2688 waves, so most of the card waits with them. Three things make the work of
 a tile shorter: up to 8 waves of a group share its steps and add up in group memory; each takes every 8th step, so that they load different parts of the map at the same moment; a wave
-issues the loads of two steps together. How many waves share a tile follows from the steps and tiles of a layer and the size of the GPU (`Network::conv`); `bench --tune` measures every other cut.
+issues the loads of two steps together. How many waves share a tile follows from the steps and tiles of a layer and the size of the GPU (`Network::conv`); `rife device.tune` looks for better ones on the GPU itself ("Tuning").
 
 NVIDIA A40, 1080p, one new frame and one output frame, 1200 frames each, ms:
 
@@ -362,7 +362,7 @@ NVIDIA A40, 1080p, one new frame and one output frame, 1200 frames each, ms:
 A Quadro RTX 6000 (Turing) gains 5% at 360 lines, 1% at 480 and nothing above: there, layers that already have 1.25 waves per `Device::busy` get slower when waves share tiles, so
 only smaller ones share on GPUs of that size. The 64-wide kernels of Adreno are not concerned.
 
-### Why the GPU does not choose by a measurement
+### Why the GPU does not choose by a measurement at every start
 
 A new GPU could time the candidates by itself and keep the fastest, instead of following rules and the number of its vendor. Tried on 2026-12-25 with whole frames in one process: 1080p and 4K, 11 levels, every candidate in turn,
 6 times 4 frames, the median; 20 repeats. Another candidate replaces the present choice only if it is 3% faster, as two copies of the same program can differ by almost as much in every repeat.
@@ -379,10 +379,33 @@ A new GPU could time the candidates by itself and keep the fastest, instead of f
 - The number of the vendor would go in one condition (`addresses`), for more code than that. How NVIDIA's lanes hold a matrix (`filter_rows`) is asked from the GPU already.
 - **Arithmetic** can be asked with exact values instead of times. On the Quadro 1018 of 1024 sums of fp16 pairs were wrong and 64 of 64 values cut off, as the vendor's number says. With 580.196.11 all are right, at the speed of
   fp32: nothing to gain from a kernel more at every start.
-- The best cut for every layer by itself, timed inside of frames, gains 2 to 6% on the A40, 2 to 7% on the L40S and up to 2% on the Quadro, 3 to 9% there without matrix steps, but compiles 140 to 240 more kernels, 4 s with an
-  empty cache. That is a reason for better rules, found once with `bench`, not for a measurement at every user's.
+- The best cut for every layer by itself, timed inside of frames, gains more, but compiles 140 to 240 more kernels and errs beside other programs. So a person starts that, once: next section.
 
 FFTW and CLBlast measure too, [FFTW](https://www.fftw.org/doc/Words-of-Wisdom_002dSaving-Plans.html) when a program asks for it, [CLBlast](https://github.com/CNugteren/CLBlast/blob/master/doc/tuning.md) in a tuner run by hand.
+
+### Tuning
+
+`rife device.tune` (`rife_tune`, `src/engine/vulkan/tune.cpp`) looks for the best cut of every layer on the GPU itself, for all levels at 1080p and 4K:
+
+1. New frames until the clock has settled. Then every way in turn, there and back, two frames each, 12 to 40 rounds, with a timestamp behind every launch. The present cut is timed twice per round.
+2. A layer takes another way only if the first half of the rounds picks it and the second half confirms it: 1% faster in the median, and faster in three of four rounds.
+3. Whole frames of both kinds in turn, 1 2 2 1. Where a level is slower, or its picture differs by less than 60 dB, its cuts go and everything is compared again. If no level gains 1%, all stays as it was.
+4. If a fifth of the frames of the present kind are more than 5% off their middle, other programs use the GPU: `RIFE_BUSY`, nothing is kept. A program that loads the GPU evenly slows both kinds alike and is not noticed.
+
+The result is `tuned-<UUID of the GPU>.txt` beside the checks: driver, version and kernels that it is for, the cut of every layer by kind, channels and size of its map, and what the levels gain. `rife_open` reads it. A film of
+another shape takes the cut of the map that is closest in size, up to a quarter larger or smaller, else the rules. Kernels that lose are not saved; those that win are compiled into the cache at the end. The CUDA engine is only
+tuned by `bench_cuda --tune`, which keeps nothing.
+
+Work of the GPU per new frame, default and tuned in turn, 500 frames of a film each; five runs gave gains within 0.8 points of each other, or none in all five:
+
+| | 1080p, all levels | 4K, all levels | the tuning takes | dB between both |
+|---|---|---|---|---|
+| A40 | 1.4 to 8.0% | 1.9 to 4.6% | 26 s | 68 to 74 |
+| A40, plain kernels | 0.7 to 13.7% | 0.7 to 5.6% | 29 s | 65 to 72 |
+| Quadro RTX 6000 | nothing found | nothing found | 29 s | the same |
+| Quadro RTX 6000, plain kernels | 3.3 to 7.5% | 2.2 to 7.1% | 33 to 39 s | 63 to 71 |
+
+P95 and P99 fall with the mean. A film starts as fast as before, and the cache grows from 2.0 to 2.6 MB on the A40.
 
 ## Matrix steps as NVIDIA's lanes hold them
 
@@ -406,8 +429,8 @@ The engine for CUDA ([cuda.md](cuda.md)) needed 0.98 ms where this one took 1.36
   section has the rule.
 - **The encoder** on Turing fills the registers of its lanes itself, from pairs in group memory: 150 -> 124 us. Elements of a matrix can be written one by one, so this extension allows it too. On A40 and L40S that is
   12% slower than the driver's loads, so they keep the old kernel.
-- The number of waves per tile and of tiles per wave (`Network::conv`) was measured again inside of frames, on Turing and on the later cards, which want others. `--tune`, which repeats a layer from the
-  cache, picks cuts that are not the best in a frame.
+- The number of waves per tile and of tiles per wave (`Network::conv`) was measured again inside of frames, on Turing and on the later cards, which want others. Repeating a layer
+  from the cache picks cuts that are not the best in a frame.
 
 A new frame and one output frame at 1080p, `bench` before and after and `bench_cuda` in turn, forwards and backwards, 1,700 to 17,000 frames per value, 2026-12-25, ms, mean / P95 / P99. Shares
 of what `probe` reaches on the card:

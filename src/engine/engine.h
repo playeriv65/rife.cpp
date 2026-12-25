@@ -1,17 +1,24 @@
 // The network on the GPU, as the C interface needs it: what this library itself computes with (open), or another library (open_cuda). Reports errors as
 // exceptions.
 #pragma once
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "../core/cuts.h"
 #include "../core/model.h"
 #include "rife.h"
+
+struct Tuning {  // what rife_tune has found
+  Cuts cuts;
+  std::vector<rife_gain> gains;
+};
 
 class Engine {
  public:
   // plain: without matrix units, although the GPU has some
-  static std::unique_ptr<Engine> open(const Model& model, const rife_options& options, const rife_video& video, bool plain);
+  static std::unique_ptr<Engine> open(const Model& model, const rife_options& options, const rife_video& video, bool plain, const Cuts& cuts = {});
   virtual ~Engine() = default;
   struct Beside;  // rife_interpolate_beside: method and area
   // See rife_interpolate; returns the GPU time in milliseconds, copies included
@@ -42,6 +49,9 @@ class Engine {
   };
   static std::vector<Gpu> gpus();
   static rife_rates measure(int gpu, bool plain);  // see rife_measure_gpu
+  // See rife_tune. progress: 0 to 1, returns whether to go on
+  static Tuning tune(const Model& model, const rife_options& options, bool plain, const std::vector<rife_video>& videos,
+                     const std::function<bool(double)>& progress);
 };
 
 #ifdef RIFE_OPPONENTS

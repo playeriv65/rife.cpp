@@ -16,6 +16,7 @@
 #include "core/failure.h"
 #include "core/model.h"
 #include "engine/engine.h"
+#include "tuned.h"
 
 namespace {
 
@@ -126,7 +127,8 @@ struct rife {
     auto m = std::make_unique<Model>(o.model);
     kernels = checked_kernels(*m, o, gpus()[o.gpu]);
     change(*m, o), model = std::move(m);
-    engine = Engine::open(*model, o, v, kernels == kPlain), levels = static_cast<int>(model->levels_for(v.width, v.height, o.realtime).size());
+    engine = Engine::open(*model, o, v, kernels == kPlain, tuned(gpus()[o.gpu], o.cache, kernels).cuts),
+    levels = static_cast<int>(model->levels_for(v.width, v.height, o.realtime).size());
   }
 };
 
@@ -332,6 +334,46 @@ rife_status rife_try_kernels(const rife_options* options) {
     const Model model(options->model);
     checked_kernels(model, *options, *g);  // the plain ones first: a film that is opened meanwhile then waits for nothing
     checked_kernels(model, *options, *g, true);
+  });
+}
+
+rife_status rife_tune(const rife_options* options, const rife_video* videos, int count, int (*progress)(void*, double), void* user) {
+  return status([&] {
+    require(options && options->model && videos && count > 0, "no model file or no kind of video is given");
+    require(!options->backend || !std::strcmp(options->backend, kOwn), "only this library's own backend is tuned");
+    const Engine::Gpu* const g = gpu_at(options->gpu);
+    if (!g) throw Failure(RIFE_NO_DEVICE, last_error);
+    const Model model(options->model);
+    const std::string kernels = checked_kernels(model, *options, *g);
+    const bool plain = kernels == kPlain;
+    const std::vector<rife_video> all(videos, videos + count);
+    const Tuning found = Engine::tune(model, *options, plain, all, [&](double done) { return !progress || progress(user, done); });
+    for (const rife_video& v : all) {  // the next film finds its kernels in the cache
+      const std::unique_ptr<Engine> engine = Engine::open(model, *options, v, plain, found.cuts);
+      for (int l = static_cast<int>(model.levels_for(v.width, v.height, options->realtime).size()); l-- > 0;)
+        while (!engine->ready(l)) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    remember(*g, options->cache, kernels, found);
+  });
+}
+
+static thread_local std::vector<rife_gain> last_gains;
+
+int rife_gains(const rife_gpu* gpu, const char* cache, const rife_gain** gains) {
+  return guarded(
+      [&] {
+        require(gpu && gains, "an argument is NULL");
+        const Remembered r = remembered(gpu->id, gpu->driver, cache);
+        last_gains = r.tuning.gains, *gains = last_gains.data();
+        return r.old ? -1 : static_cast<int>(last_gains.size());
+      },
+      0);
+}
+
+rife_status rife_untune(const rife_gpu* gpu, const char* cache) {
+  return status([&] {
+    require(gpu, "an argument is NULL");
+    forget(gpu->id, cache);
   });
 }
 

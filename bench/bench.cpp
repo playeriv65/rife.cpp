@@ -16,6 +16,7 @@
 #include "../src/core/times.h"
 #include "../src/engine/vulkan/measure.h"
 #include "../src/engine/vulkan/network.h"
+#include "../src/engine/vulkan/tune.h"
 #ifdef RIFE_OPPONENTS
 #include "../src/engine/vulkan/opponents.h"
 #endif
@@ -36,7 +37,7 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --gpu <text>          the first GPU with this in its name or UUID
   --seconds <s>         of measuring per exit, 2
   --kernels             the time of every layer
-  --tune                tries every tiling of every layer (Network::Tilings) first and keeps the fastest
+  --tune                finds the fastest cuts of the layers first, as `rife device.tune`, and times with them
   --sustained <s>       frame after frame, a line every 10 s; with --period <ms> one frame every so many ms, as in playback
   --play <24|30>        for --seconds: such a video at 60 frames per second. What lies between two frames is computed at once when the later one is there
   --corner <0-6>        voltage level of the DSP, where the device has one that the engine uses (src/engine/vulkan/hexagon/hexagon.h)
@@ -341,58 +342,16 @@ class Bench {
     }
   }
 
-  // Of every layer of the 16-wide matrix step, or of the plain kernels: the time of its launches for every way to cut it
+  // As rife_tune does it, for frames of this size, and goes on with what it has found
   void tune() {
-    if (vk.d.lane_is_row()) return;
-    struct Layer {
-      std::string tried;
-      double least = 1e9;
-      std::array<int, 3> best;
-    };
-    std::map<std::string, Layer> layers;
-    const Program baseline = new_frame_and_output(clip.blocks.front());
-    std::vector<std::array<int, 3>> cuts;
-    if (vk.d.plain) {
-      for (const int across : {8, 16, 32})
-        for (const int parts : {1, 2, 4, 8, 16, 32}) cuts.push_back({across, parts});
-    } else if (vk.d.interleaved) {  // the kernels at the end of src/engine/cuda/conv.cu
-      cuts = {{1, 8, 1}, {2, 8, 1}, {1, 4, 2}, {2, 4, 2}, {1, 2, 2}, {2, 2, 2}, {3, 2, 2}, {4, 2, 2}, {1, 1, 2}, {2, 1, 2}, {3, 1, 2}, {4, 1, 2}};
-    } else {
-      for (const int tiles : {1, 2, 3, 4})
-        for (const int split : {1, 2, 3, 4, 6, 8})
-          for (const int across : {1, 2, 4})
-            if (split * across <= 8) cuts.push_back({tiles, split, across});
-    }
-    for (const auto& way : cuts) {
-      Network::Tilings all;
-      for (const Launch& l : baseline)
-        if (l.kernel.name.rfind(vk.d.plain ? "plain_" : "conv_", 0) == 0) all[l.role] = way;
-      net->cut(all);
-      std::map<std::string, Program> cut;
-      for (const Launch& l : interpolate(clip.time, clip.blocks.front())) {
-        const std::string& n = l.kernel.name;
-        if (vk.d.plain ? n.rfind("plain_", 0) == 0 : n.rfind("conv_", 0) == 0 && l.kernel.constants[1] == way[0]) cut[l.role].push_back(l);
-      }
-      for (const auto& [role, p] : cut) {
-        // Between short submissions a laptop's GPU sleeps and wakes at a low clock: time what follows a few ms of the same work
-        const auto samples = Sampled(clock, Timed::repeated(p, 10), 12).run();
-        std::vector<double> ms, mhz;
-        for (size_t i = 6; i < samples.size(); ++i) ms.push_back(samples[i].ms), mhz.push_back(samples[i].mhz);
-        const double us = median(ms) * 1e2;
-        Layer& l = layers[role];
-        char s[80];
-        std::snprintf(s, sizeof(s), "%s\"%d %d %d\": [%.1f, %.0f]", l.tried.empty() ? "" : ", ", way[0], way[1], way[2], us, median(mhz));
-        l.tried += s;
-        if (us < l.least) l.least = us, l.best = way;
-      }
-    }
-    Network::Tilings best;
-    for (const auto& [role, l] : layers) {
-      best[role] = l.best;
-      std::printf("{\"tune\": \"%s\", \"best\": \"%d %d %d\", \"us_mhz\": {%s}}\n", role.c_str(), l.best[0], l.best[1], l.best[2], l.tried.c_str());
-    }
+    const double start = now_ms();
+    const Tuning found = ::tune(vk, weights.model, {clip.video}, [](double) { return true; });
+    net->cut_again();
+    for (const auto& [layer, cuts] : found.cuts.layers)
+      for (const auto& [places, c] : cuts) std::printf("{\"layer\": \"%s\", \"places\": %d, \"cut\": [%d, %d, %d]}\n", layer.c_str(), places, c[0], c[1], c[2]);
+    for (const rife_gain& g : found.gains) std::printf("{\"level\": %d, \"before_ms\": %.4f, \"after_ms\": %.4f}\n", g.level, g.before_ms, g.after_ms);
+    std::printf("{\"tune_s\": %.1f}\n", (now_ms() - start) / 1e3);
     std::fflush(stdout);
-    net->cut(best);
   }
 
   void time_frames(double seconds) {  // the exits in turn, `seconds` each

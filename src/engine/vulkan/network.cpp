@@ -602,10 +602,11 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
   int parts = 1;
   while (!(dense && lanes >= enough) && parts < 32 && (steps >= parts * 12 || lanes * parts * 5 < enough * 2)) parts *= 2;
   int across = parts == 1 ? 32 : a.w <= 16 ? a.w : 8, outs = 1;
-  if (const auto given = tilings.find(role); given != tilings.end()) across = given->second[0], parts = given->second[1];
+  if (given[0]) across = given[0], parts = given[1];
+  const bool pointers = in.buf.address && !given[2];
   while (parts > 1 && static_cast<size_t>(across) * parts * kRows * CO * (wide ? 4 : 2) > vk.d.group_memory) parts /= 2;
   // Tiles of outputs that read the same pixels. AMD's waves load a filter once for all lanes, if the group has only one tile and the lanes do not share it
-  for (int i = 2; (parts > 1 || vk.d.addresses) && across * parts * i <= 128; ++i)
+  for (int i = 2; (parts > 1 || pointers) && across * parts * i <= 128; ++i)
     if (tiles % i == 0) outs = i;
   const Buf& f = weights.get<uint16_t>(name + ".w" + std::to_string(r.size()), [&] { return plain_filter(weights.layer(name), r, CO); });
   const Buf& b = weights.get<float>(name + ".b" + std::to_string(r.size()), [&] { return biases(weights.layer(name), r, CO); });
@@ -624,18 +625,29 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
       for (const Img& to : g[k]) binds.push_back(Bind::part(level[k], to.at));
   }
   p.push_back(
-      vk.launch(Kernel("plain_" + mode + (wide ? "_wide" : "") + (in.buf.address ? "_pointers" : ""),
+      vk.launch(Kernel("plain_" + mode + (wide ? "_wide" : "") + (pointers ? "_pointers" : ""),
                        {a.chunks, across * parts * outs, across, parts, outs, dense && parts == 1, parts == 1 ? 1 : across * parts * outs * kRows * CO / 4}),
                 role, binds, a, ::tiles(a.w, across), ::tiles(a.h, kRows), tiles / outs));
 }
 
 // One layer. rows: the output channels in the order of the kernel. out: nullptr for a `last`, which writes the maps of block k
 void Network::conv(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
-                   const std::vector<int>& off, int k, int next_dilation) {
-  const Device& d = vk.d;
+                   const std::vector<int>& off, int k, [[maybe_unused]] int next_dilation) {
+  const std::string layer = mode + " " + std::to_string(in.values) + " " + std::to_string(r.size()) + " " + std::to_string(off.size());
+  const int places = in.h * in.w;
+  const size_t first = p.size();
+  given = eight() ? Cuts::Cut{} : vk.d.cuts.of(layer, places);  // timed with fp16
 #ifdef RIFE_CUDA
-  return tensor(p, mode, role, name, in, out, r, off, k);
+  tensor(p, mode, role, name, in, out, r, off, k);
+#else
+  matrix(p, mode, role, name, in, out, r, off, k, next_dilation);
 #endif
+  for (size_t i = first; i < p.size() && !eight(); ++i) p[i].layer = layer, p[i].places = places;
+}
+
+void Network::matrix(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out,
+                     const Rows& r, const std::vector<int>& off, int k, int next_dilation) {
+  const Device& d = vk.d;
   const bool rows = d.rows();
   ConvArgs a = {};
   for (size_t i = 0; i < off.size(); ++i) a.off[i / 4][static_cast<int>(i % 4)] = off[i];
@@ -643,11 +655,11 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
   a.cout = static_cast<int>(r.size()), a.taps = static_cast<int>(off.size()) == 9 ? 9 : 4, a.chunks = in.channels / 16 + (in.rest.b ? 1 : 0),
   a.mtiles = in.tiles(d.M), a.ntiles = ::tiles(out && rows ? out->values : a.cout, d.N);
   const int steps = a.taps * a.chunks, waves = a.mtiles * a.ntiles;
-  a.parts = d.lane_is_row() ? std::min(steps, (WAVES + waves - 1) / waves) : 1;
+  a.parts = d.lane_is_row() ? std::min(steps, ((given[0] ? given[0] : WAVES) + waves - 1) / waves) : 1;
   if (in.plain) return plain(p, mode, role, name, in, out, r, a, k);
   const std::vector<int> inputs = d.cut(std::max(in.values, 16));  // a map has at least one chunk of 16
   const int rest = std::count(inputs.begin(), inputs.end(), 8);
-  int nt = 1, split = 1, across = 1;  // Tilings
+  int nt = 1, split = 1, across = 1;  // Cuts
   if (!d.lane_is_row()) {
     // A layer that is too small to keep the GPU busy has the steps of its tiles spread over up to 8 waves
     const bool large = d.busy > 300;  // the shapes of smaller GPUs are measured on a Radeon 780M (busy 144)
@@ -676,8 +688,7 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
     if (more <= MOST_TILES) nt = more;
     while (same_taps % nt) --nt;
     if (nt > 4) across = 1;
-    const auto given = tilings.find(role);
-    if (given != tilings.end() && same_taps % given->second[0] == 0) nt = given->second[0], split = given->second[1], across = given->second[2];
+    if (given[0] && same_taps % given[0] == 0) nt = given[0], split = given[1], across = given[2];
   }
   Rows padded = r;
   padded.resize(static_cast<size_t>(a.ntiles) * d.N, -1);

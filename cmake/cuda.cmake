@@ -41,7 +41,7 @@ endif()
 
 function(rife_cuda name kind)
   rife_library(${name} ${kind} src/engine/cuda/cuda.cpp src/engine/cuda/layers.cpp ${RIFE_CUDA_KERNELS}/kernels.cpp
-               src/engine/vulkan/engine.cpp src/engine/vulkan/network.cpp src/engine/vulkan/weights.cpp)
+               src/engine/vulkan/engine.cpp src/engine/vulkan/network.cpp src/engine/vulkan/tune.cpp src/engine/vulkan/weights.cpp)
   target_compile_definitions(${name} PUBLIC RIFE_CUDA)
   target_include_directories(${name} PRIVATE src/engine/cuda)
   rife_uses_vulkan(${name}) # its headers only: the names of types and formats

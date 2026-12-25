@@ -5,10 +5,12 @@
 #include <thread>
 
 #include "../src/core/choice.h"
+#include "../src/core/cuts.h"
 #include "../src/core/intervals.h"
 #include "../src/core/level_order.h"
 #include "../src/core/new_rate.h"
 #include "../src/core/timeline.h"
+#include "../src/core/tuning.h"
 #include "../src/engine/vulkan/compiler.h"
 #include "../src/engine/vulkan/steps.h"
 
@@ -159,3 +161,17 @@ EXPORT Intervals* intervals_new(int off, int realtime, int width, int height) {
 EXPORT void intervals_delete(Intervals* i) { delete i; }
 EXPORT int intervals_alone(Intervals* i, uint64_t a, uint64_t b, float t) { return i->alone(a, b, t); }
 EXPORT int intervals_moved(Intervals* i, uint64_t a, uint64_t b, double pixels) { return i->moved(a, b, pixels); }
+
+// times: round after round
+EXPORT int fastest_way_of(const double* times, int rounds, int ways) {
+  std::vector<std::vector<double>> all;
+  for (int i = 0; i < rounds; ++i) all.emplace_back(times + static_cast<ptrdiff_t>(i) * ways, times + static_cast<ptrdiff_t>(i + 1) * ways);
+  return static_cast<int>(fastest_way(all));
+}
+EXPORT int is_steady(const double* ms, int count) { return steady({ms, ms + count}); }
+EXPORT void cut_of(const char* layer, int places, int* cut) {
+  Cuts cuts;
+  cuts.layers["res 24 24"] = {{1000, {2, 4, 2}}, {2800, {0, 0, 0}}};
+  const Cuts::Cut found = cuts.of(layer, places);
+  std::copy(found.begin(), found.end(), cut);
+}

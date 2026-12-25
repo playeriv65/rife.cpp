@@ -72,7 +72,11 @@ struct Kernel {  // a line of kernels.txt with the values of its specialization 
   int lanes;  // of a wave; 0: as the device description says for kernels that work per pixel
   Kernel(std::string n, std::vector<int> c = {}, int l = 0) : name(std::move(n)), constants(std::move(c)), lanes(l) {}
   Kernel(const char* n) : Kernel(std::string(n)) {}
-  std::string key() const;
+  std::string key() const {
+    std::string k = name;
+    for (const int c : constants) k += " " + std::to_string(c);
+    return lanes ? k + " w" + std::to_string(lanes) : k;
+  }
 };
 struct Pipe {  // a kernel for the driver. Its layouts are there at once, `p` when it is compiled
   VkPipeline p;
@@ -87,6 +91,8 @@ struct Launch {
   VkDescriptorSet set = VK_NULL_HANDLE;
   std::vector<char> args;
   uint32_t groups[3] = {};
+  std::string layer;  // of a convolution: its kind and channels, and the places of its map (Cuts)
+  int places = 0;
   bool parallel = false;                                       // the next launch does not depend on this one: no barrier between them
   std::shared_ptr<float> took = std::make_shared<float>(0.f);  // ms, when any copy of this launch was timed last
   int time_at = -1;                                            // byte in `args` of the time of the output frame, if the kernel uses it
@@ -168,7 +174,8 @@ class Vulkan {
   bool behind = false;
   void hurry(const Pipe& p) const;
   static bool compiled(const Pipe& p) { return p.compiled->done; }
-  int stop() const;  // nothing more is compiled. How many kernels the driver still works on; the destructor waits for them
+  int stop() const;                                // nothing more is compiled. How many kernels the driver still works on; the destructor waits for them
+  void keep_no_kernels() { cache_file_.clear(); }  // right after the constructor: those that are compiled from now on are not saved
   [[noreturn]] void refuse(const std::string& why) const;
 
   // --------------------------------------------------------------------------------------------------------- running

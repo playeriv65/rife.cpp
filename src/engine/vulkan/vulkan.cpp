@@ -128,12 +128,6 @@ constexpr VkImageSubresourceRange kWhole = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 
 
 }  // namespace
 
-std::string Kernel::key() const {
-  std::string k = name;
-  for (const int c : constants) k += " " + std::to_string(c);
-  return lanes ? k + " w" + std::to_string(lanes) : k;
-}
-
 void Vulkan::check(VkResult r, const std::string& what) {
   if (r == VK_SUCCESS) return;
   const char* why = r == VK_ERROR_OUT_OF_DEVICE_MEMORY ? "out of graphics memory"

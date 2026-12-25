@@ -32,6 +32,7 @@ typedef enum rife_status {
   RIFE_NO_DEVICE = 3,      // no such GPU, or one without a feature that the network needs
   RIFE_FAILED = 4,         // out of memory, device lost
   RIFE_WRONG_PICTURE = 5,  // this GPU with this driver computes the test picture of the model wrongly or crashes at it (rife_checks)
+  RIFE_BUSY = 6,           // rife_tune: other programs use the GPU, or its clock does not settle
 } rife_status;
 
 typedef enum rife_order {
@@ -224,6 +225,21 @@ RIFE_API int rife_checks(const rife_gpu* gpu, const char* cache, const rife_chec
 // rife_open does: once it was right, rife_open takes them. The driver may crash or hang meanwhile, so call it in a process of its own that has a time limit, as
 // `rife device.try` does, and before a film plays: where a driver hangs, the system may reset the GPU for all programs. RIFE_OK also if the picture is wrong
 RIFE_API rife_status rife_try_kernels(const rife_options* options);
+
+// How long a new frame of a level takes on the GPU, without copies: as it is, and with what rife_tune has found, the same if that gains nothing there
+typedef struct rife_gain {
+  int width, height, level;  // of all levels, as with `realtime` 0
+  double before_ms, after_ms;
+} rife_gain;
+// Times other ways to cut the layers of the network into waves on this very GPU, inside of whole frames of these kinds of video, and remembers in the folder
+// of `cache` those that are faster beyond the noise: every rife_open of this user takes them from then on, until driver or library change. The pictures stay
+// the same. Seconds to minutes of full load, so only when a person asks for it, at a quiet moment. progress: called with 0 to 1, returns 0 to stop
+// (RIFE_FAILED), may be NULL. Whoever fails has changed nothing. Vulkan only
+RIFE_API rife_status rife_tune(const rife_options* options, const rife_video* videos, int count, int (*progress)(void* user, double done), void* user);
+// What rife_tune has found on a GPU. Returns how many, which is 0 before it has run there, and -1 where that was for another driver or version of the library
+// and is not used any more. They stay until the next call in this thread
+RIFE_API int rife_gains(const rife_gpu* gpu, const char* cache, const rife_gain** gains);
+RIFE_API rife_status rife_untune(const rife_gpu* gpu, const char* cache);  // forgets it
 
 // What a GPU reaches in small kernels that do one thing only, in a few seconds of full load. 0: it does not have that
 typedef struct rife_rates {
