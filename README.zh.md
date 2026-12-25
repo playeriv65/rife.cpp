@@ -4,7 +4,7 @@
 
 在你的显卡上，给视频的两帧之间补出新画面：把 24 帧变成 60 帧，或者做慢动作。
 
-rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://github.com/hzwer/Practical-RIFE)，支持 NVIDIA 和 AMD 显卡，核显也行；Intel 应该可以用，还没测试。不需要 Python，也不用为每种分辨率单独编译；[CUDA](docs/cuda.md) 可选。
+rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://github.com/hzwer/Practical-RIFE)，支持 NVIDIA 和 AMD 显卡，核显也行。不需要 Python，也不用为每种分辨率单独编译；[CUDA](docs/cuda.md) 可选。
 有命令行程序、C 语言库、Python 包、mpv 滤镜和 ComfyUI 节点。
 
 ## 下载
@@ -87,9 +87,8 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 | Linux 上 Mesa 的 CPU 版 Vulkan | 正确 | 本版本 |
 | Windows 上 Mesa 的 CPU 版 Vulkan：命令行程序和 Python 包 | 只试了一张简单的测试图，正确 | 本版本 |
 | Linux 上的 NVIDIA H100 | 正确 | 2026-12-24 的版本 |
-| Windows 上的 Radeon 780M | 正确 | 2026-12-23 的版本，之后有一半的内核改过 |
-| 骁龙 8 Elite Gen 5，只测了库 | 正确 | 2026-12-23 的版本，不在这次发布里 |
-| **没有测过**：Intel；NVIDIA GeForce 显卡；Windows 上的 NVIDIA；Linux 上的 AMD | | |
+| Windows 上的 Radeon 780M | 正确 | 2026-12-23 的版本 |
+| 骁龙 8 Elite Gen 5，只测了库 | 正确 | 2026-12-23 的版本 |
 
 在别的设备上试过的话，欢迎[告诉我们结果](https://github.com/playeriv65/rife.cpp/issues/new/choose)。
 

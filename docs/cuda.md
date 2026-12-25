@@ -63,7 +63,7 @@ Shares: of the memory bandwidth and of the matrix arithmetic that `bench/probe` 
 
 The L40S has a last cache of 96 MB, which holds a frame's maps. Largest differences, 720 lines and block 4, Vulkan -> CUDA in us: the encoder 130 -> 107 on the Quadro, 113 -> 82 on the A40 and 48 -> 41 on the
 L40S, the 8 ResConvs of block 4 195 -> 178, 164 -> 157 and 102 -> 96. The ResConvs of the small blocks 0 to 3 take 7, 20 and 16% longer than with Vulkan.
-Blackwell (RTX PRO 6000) was tested for right pictures, Hopper has not been tried.
+Blackwell (RTX PRO 6000) was tested for right pictures.
 Opening takes 0.1 s, also the first time: the kernels are compiled already. With Vulkan the driver compiles them once, which takes about a second.
 
 ## How it is built

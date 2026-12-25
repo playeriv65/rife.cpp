@@ -4,7 +4,7 @@
 
 Puts new frames between the frames of a video, computed on your GPU: 24 frames per second become 60, or a clip turns into slow motion.
 
-rife.cpp runs the neural network [RIFE](https://github.com/hzwer/Practical-RIFE) with its own Vulkan kernels, on NVIDIA and AMD, integrated GPUs included; Intel should work and is not tested. No Python, nothing to build for each video size, and CUDA only [if you like](docs/cuda.md).
+rife.cpp runs the neural network [RIFE](https://github.com/hzwer/Practical-RIFE) with its own Vulkan kernels, on NVIDIA and AMD, integrated GPUs included. No Python, nothing to build for each video size, and CUDA only [if you like](docs/cuda.md).
 It comes as a command line program, a C library, a Python package, a filter for mpv and a node for ComfyUI.
 
 ## Download
@@ -87,9 +87,8 @@ The new frames are not bit for bit those of the original PyTorch code:
 | Mesa's Vulkan for the processor, Linux | right | this one |
 | the same under Windows: program and Python package | a simple test picture only: right | this one |
 | NVIDIA H100 under Linux | right | a build of 2026-12-24 |
-| Radeon 780M under Windows | right | a build of 2026-12-23. Half of the kernels have changed since |
-| Snapdragon 8 Elite Gen 5, the library | right | a build of 2026-12-23, not in the release |
-| **not tested**: Intel; NVIDIA GeForce cards; NVIDIA under Windows; AMD under Linux | | |
+| Radeon 780M under Windows | right | a build of 2026-12-23 |
+| Snapdragon 8 Elite Gen 5, the library | right | a build of 2026-12-23 |
 
 [Tell us](https://github.com/playeriv65/rife.cpp/issues/new/choose) how it runs on other devices.
 

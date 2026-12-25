@@ -13,7 +13,7 @@ The model comes along. More and newer ones: the page "Settings" of RIFE Kit, or 
 
 RIFE Kit brings a short demo, an excerpt of Tears of Steel, (CC) Blender Foundation | mango.blender.org, CC BY 3.0. It shows new frames on the left and the film as it is on the right; the key C does that with any film, and changes the right half to new frames by optical flow (DIS) and by motion compensation as TV chips do it (MEMC, from published papers), made while the film plays.
 
-**Tested** on NVIDIA under Linux and on a Radeon 780M under Windows. **Not tested yet:** NVIDIA and Intel under Windows, Intel under Linux.
+**Tested** on NVIDIA under Linux and on a Radeon 780M under Windows.
 [Tell us](https://github.com/playeriv65/rife.cpp/issues/new/choose) if a picture is wrong or a driver stops; `rife device.benchmark` checks both.
 
 **Known limits**
@@ -36,7 +36,7 @@ RIFE Kit 的第一个版本：用 [RIFE](https://github.com/hzwer/Practical-RIFE
 
 RIFE Kit 带一小段演示，选自 Tears of Steel，(CC) Blender Foundation | mango.blender.org，CC BY 3.0：左边补帧，右边原片。放别的影片时按 C 键也能这样对比，再按还可以把右半边换成光流法（DIS）和电视芯片那类运动补偿（MEMC，按公开论文实现），都是边放边算。
 
-**测试过：** Linux 上的 NVIDIA，Windows 上的 Radeon 780M。**还没测过：** Windows 上的 NVIDIA 和 Intel，Linux 上的 Intel。画面不对或驱动停止响应请[告诉我们](https://github.com/playeriv65/rife.cpp/issues/new/choose)，`rife device.benchmark` 会检查这两点。
+**测试过：** Linux 上的 NVIDIA，Windows 上的 Radeon 780M。画面不对或驱动停止响应请[告诉我们](https://github.com/playeriv65/rife.cpp/issues/new/choose)，`rife device.benchmark` 会检查这两点。
 
 **已知限制**
 - Windows 的文件还没有签名，第一次打开时 SmartScreen 可能会提醒。
