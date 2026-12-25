@@ -2,8 +2,10 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 #include "../src/core/choice.h"
+#include "../src/core/level_order.h"
 #include "../src/core/new_rate.h"
 #include "../src/core/timeline.h"
 #include "../src/engine/vulkan/compiler.h"
@@ -109,3 +111,28 @@ EXPORT int compiler_stop(Compiler* c) { return c->stop(); }
 EXPORT LevelChoice* choice_unready(int levels) { return new LevelChoice(levels); }
 EXPORT void choice_ready(LevelChoice* c, int level, double alone) { c->ready(level, alone); }
 EXPORT double choice_milliseconds(LevelChoice* c, int level) { return c->milliseconds(level); }
+
+// The level that is next when these were asked for, one after the other, and the levels with a bit in `ready` need nothing any more
+EXPORT int next_level(int levels, const int* asked, int count, int ready) {
+  LevelOrder order(levels);
+  for (int i = 0; i < count; ++i) order.ask(asked[i]);
+  return order.next([&](int level) { return !(ready >> level & 1); });
+}
+
+// A thread looks for work while another one asks for the first level, `rounds` times; returns how often it heard that nothing is left to do
+EXPORT int asked_while_looking(int rounds) {
+  int ended = 0;
+  for (int i = 0; i < rounds; ++i) {
+    LevelOrder order(2);
+    std::atomic<bool> looks{false};
+    std::thread asks([&] {
+      while (!looks) std::this_thread::yield();
+      order.ask(1);
+    });
+    int level = LevelOrder::kNotAsked;
+    while (level == LevelOrder::kNotAsked) level = order.next([](int) { return true; }), looks = true;
+    ended += level == LevelOrder::kNone;
+    asks.join();
+  }
+  return ended;
+}

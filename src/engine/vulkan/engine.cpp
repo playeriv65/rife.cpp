@@ -22,6 +22,7 @@
 #include "../../core/choice.h"
 #include "../../core/compare.h"
 #include "../../core/failure.h"
+#include "../../core/level_order.h"
 #include "network.h"
 #ifdef RIFE_OPPONENTS
 #include "opponents.h"
@@ -162,7 +163,6 @@ struct VulkanEngine::State {
     int block;
     std::vector<const Pipe*> kernels = {};  // once its launches are made
     std::atomic<bool> made{false};          // they are
-    std::atomic<bool> asked{false};         // somebody waits for it
     Speed(Sized* s, int b) : sized(s), block(b) {}
   };
   std::deque<Speed> speeds;  // of the levels
@@ -213,17 +213,15 @@ struct VulkanEngine::State {
   // With options.realtime a thread makes the levels ready: first one that somebody asks for, then the others, and times each of them
   void prepare();
   bool step();
-  int next(const std::function<bool(int)>& wanted) const;
   double time_alone(int level);
   void rest(std::chrono::duration<double, std::milli> ms);
-  void ask(int level) { speeds[level].asked = true, last_asked = level; }
   bool ends();                // whether it is `stopped`
   std::exception_ptr broken;  // why no level can be made ready; with `choice_mutex`
   std::vector<char> grey, unseen;
   uint64_t unseen_id = kNone;
   double reference_ms = 0;  // of the level that was timed first
   int reference = -1;       // which one
-  std::atomic<int> last_asked{-1};
+  std::unique_ptr<LevelOrder> requests;
   std::atomic<bool> prepared{true};  // the thread is done
   bool stopped = false;              // with `stop_mutex`
   std::mutex stop_mutex;
@@ -275,6 +273,7 @@ VulkanEngine::State::State(const Model& model, const rife_options& options, cons
     j.out = vk.buffer(frames.samples ? frames.packed_output.size : frames.words * 4, true), j.motion = vk.buffer(frames.motion.size, true);
     j.done = vk.fence(), j.times = vk.timestamps(kStamps);
   }
+  requests = std::make_unique<LevelOrder>(static_cast<int>(speeds.size()));
   if (!realtime) return;
   choice = std::make_unique<LevelChoice>(static_cast<int>(speeds.size()));
   prepared = false, preparing = std::thread([this] { prepare(); });
@@ -411,21 +410,6 @@ bool VulkanEngine::stop() {
   return compiling || !state_->prepared;
 }
 
-// Of the levels that are `wanted` the one that is needed next: asked for, else those below the last one that was, whose turn comes when it is too slow, then
-// those above. -1: none
-int VulkanEngine::State::next(const std::function<bool(int)>& wanted) const {
-  const int from = last_asked, levels = static_cast<int>(speeds.size());
-  if (from < 0) return -1;
-  if (wanted(from)) return from;
-  for (int l = levels - 1; l >= 0; --l)
-    if (speeds[l].asked && wanted(l)) return l;
-  for (int l = from - 1; l >= 0; --l)
-    if (wanted(l)) return l;
-  for (int l = from + 1; l < levels; ++l)
-    if (wanted(l)) return l;
-  return -1;
-}
-
 void VulkanEngine::State::rest(std::chrono::duration<double, std::milli> ms) {
   std::unique_lock<std::mutex> lock(stop_mutex);
   stop_change.wait_for(lock, ms, [&] { return stopped; });
@@ -456,23 +440,23 @@ bool VulkanEngine::State::step() {
   };
   const auto unready = [&](int l) { return !is_ready(l); };
   constexpr std::chrono::milliseconds kSoon(3);
-  const int first = next(unready);
-  if (first < 0) {
-    if (last_asked >= 0) return false;
-    rest(kSoon);  // nobody has said yet which level comes first
+  const int first = requests->next(unready);
+  if (first == LevelOrder::kNone) return false;
+  if (first == LevelOrder::kNotAsked) {
+    rest(kSoon);
     return true;
   }
-  if (speeds[first].asked && !compiled(speeds[first])) {
+  if (requests->asked(first) && !compiled(speeds[first])) {
     const std::lock_guard<std::mutex> lock(order);
     make(speeds[first], false);
   }
-  if (const int l = next([&](int k) { return unready(k) && compiled(speeds[k]); }); l >= 0) {
+  if (const int l = requests->next([&](int k) { return unready(k) && compiled(speeds[k]); }); l >= 0) {
     const double ms = time_alone(l);
     const std::lock_guard<std::mutex> lock(choice_mutex);
     choice->ready(l, std::max(ms, 1e-3));
     return true;
   }
-  if (const int l = next([&](int k) { return !speeds[k].made; }); l >= 0) {  // while the others are compiled
+  if (const int l = requests->next([&](int k) { return !speeds[k].made; }); l >= 0) {  // while the others are compiled
     const std::lock_guard<std::mutex> lock(order);
     make(speeds[l], true);
     return true;
@@ -778,7 +762,7 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
 
 double VulkanEngine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) {
   State& s = *state_;
-  if (s.last_asked < 0) s.ask(level);
+  if (!s.requests->any()) s.requests->ask(level);
   State::Job& job = s.take({a.id, t});
   const State::GiveBack give_back{s, job};
   float ran_at = 0;
@@ -811,7 +795,7 @@ bool VulkanEngine::ready(int level) {
   const std::lock_guard<std::mutex> lock(s.choice_mutex);
   if (s.choice->is_ready(level)) return true;
   if (s.broken) std::rethrow_exception(s.broken);
-  s.ask(level);
+  s.requests->ask(level);
   return false;
 }
 
@@ -906,8 +890,8 @@ int VulkanEngine::pick(double most, int best) {
   const int level = s.choice->pick(most, best, std::chrono::steady_clock::now());
   int unready = best;
   while (unready >= 0 && s.choice->is_ready(unready)) --unready;
-  if (unready == best || (level < 0 && unready >= 0)) s.ask(unready);  // or those that are ready are too slow
-  return level < 0 && s.broken ? best : level;                         // whoever computes with it gets the reason
+  if (unready == best || (level < 0 && unready >= 0)) s.requests->ask(unready);  // or those that are ready are too slow
+  return level < 0 && s.broken ? best : level;                                   // whoever computes with it gets the reason
 }
 
 std::vector<Engine::Gpu> Engine::gpus() {
