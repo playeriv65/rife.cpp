@@ -9,6 +9,7 @@
 #include "../src/core/new_rate.h"
 #include "../src/core/timeline.h"
 #include "../src/engine/vulkan/compiler.h"
+#include "../src/engine/vulkan/steps.h"
 
 #ifdef _WIN32
 #define EXPORT extern "C" __declspec(dllexport)
@@ -135,4 +136,16 @@ EXPORT int asked_while_looking(int rounds) {
     asks.join();
   }
   return ended;
+}
+
+// listed: M, N, K and whether the sums are fp32, `count` times. shape: M, N and the latter of what the kernels use; steps: input channels of each; returns
+// their number
+EXPORT int cut_into_steps(const int* listed, int count, int channels, int* shape, int* steps) {
+  std::vector<MatrixStep> all;
+  for (int i = 0; i < count; ++i, listed += 4) all.push_back({listed[0], listed[1], listed[2], listed[3] != 0});
+  const MatrixSteps chosen = choose(all);
+  const std::vector<int> cut = chosen.cut(channels);
+  shape[0] = chosen.M, shape[1] = chosen.N, shape[2] = chosen.fp32_sums;
+  std::copy(cut.begin(), cut.end(), steps);
+  return static_cast<int>(cut.size());
 }

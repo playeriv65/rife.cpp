@@ -54,7 +54,7 @@ static int run(int gpu) {
     const auto [held, mhz] = rates.matrix("probe_mm", {64});
     const int in_cache = (512 << 10) / (vk.d.M * 32);  // map tiles in half a MB
     printf("{\"probe\": \"%d x %d x 16 matrix steps\", \"on_registers_tflops\": %.2f, \"mhz\": %.0f, \"filters_loaded\": %.2f, \"both_loaded\": %.2f}\n",
-           vk.d.M, vk.d.N, held, mhz, rates.matrix("probe_mm_b", {64, 288}).value, rates.matrix("probe_mm_ab", {64, 288, in_cache}).value);
+           vk.d.M, vk.d.M, held, mhz, rates.matrix("probe_mm_b", {64, 288}).value, rates.matrix("probe_mm_ab", {64, 288, in_cache}).value);
     if (vk.d.integers) printf("{\"probe\": \"16 x 16 x 16 matrix steps on int8\", \"on_registers_tops\": %.2f}\n", rates.matrix("probe_mm8", {64}).value);
   }
   const auto memory = [&](const char* what, size_t kb, const std::vector<Bind>& x) {

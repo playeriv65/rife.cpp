@@ -60,17 +60,12 @@ conv_cell_16x16        conv         M=16 STAGE=0 MODE=4
 places_16x16           places
 encoder_pairs          encoder
 encoder_fp32           encoder      FP32=1
-# steps 16 x 8 x 16, and x 8 for maps with 24 channels, where the lanes hold them as NVIDIA's do; the encoder with 16 x 16 x 16
-conv_lrelu_16x8x16     conv         M=16 N=8 K=16 ROWS=1 STAGE=0 MODE=0
-conv_res_16x8x16       conv         M=16 N=8 K=16 ROWS=1 STAGE=0 MODE=1
-conv_last_16x8x16      conv         M=16 N=8 K=16 ROWS=1 STAGE=0 MODE=2
-conv_flow_16x8x16      conv         M=16 N=8 K=16 ROWS=1 STAGE=0 MODE=3
-conv_cell_16x8x16      conv         M=16 N=8 K=16 ROWS=1 STAGE=0 MODE=4
-conv_lrelu_16x8x8      conv         M=16 N=8 K=8 ROWS=1 STAGE=0 MODE=0
-conv_res_16x8x8        conv         M=16 N=8 K=8 ROWS=1 STAGE=0 MODE=1
-conv_last_16x8x8       conv         M=16 N=8 K=8 ROWS=1 STAGE=0 MODE=2
-conv_flow_16x8x8       conv         M=16 N=8 K=8 ROWS=1 STAGE=0 MODE=3
-conv_cell_16x8x8       conv         M=16 N=8 K=8 ROWS=1 STAGE=0 MODE=4
+# steps 16 x 8 x 16 and 16 x 8 x 8, where the lanes hold them as NVIDIA's do; the encoder with 16 x 16 x 16
+conv_lrelu_16x8        conv         M=16 N=8 ROWS=1 STAGE=0 MODE=0
+conv_res_16x8          conv         M=16 N=8 ROWS=1 STAGE=0 MODE=1
+conv_last_16x8         conv         M=16 N=8 ROWS=1 STAGE=0 MODE=2
+conv_flow_16x8         conv         M=16 N=8 ROWS=1 STAGE=0 MODE=3
+conv_cell_16x8         conv         M=16 N=8 ROWS=1 STAGE=0 MODE=4
 encoder_rows           encoder      ROWS=1 FP32=1
 places_rows            places       ROWS=1
 b4_head_conv_pairs     head         CONV_MAP=1 PAIRS=1

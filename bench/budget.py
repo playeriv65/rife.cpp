@@ -96,8 +96,8 @@ class Frame:
                 self.add('averages', {f'{name} 1': size}, means, **{'wide' if channels == 4 else 'samples': places})
 
     def layer(self, role, name, reads, writes, pixels, cin, cout, taps=9):
-        if self.narrow:  # 16 x 8 x 16, and 16 x 8 x 8 for maps with 24 channels
-            steps = tiles(pixels, 16) * tiles(cout, 8) * taps * (cin / 32 if cin == 24 else tiles(cin, 16) / 2)
+        if self.narrow:  # 16 x 8 x 16, and 16 x 8 x 8 for the last 8 input channels
+            steps = tiles(pixels, 16) * tiles(cout, 8) * taps * tiles(cin, 8) / 4
         else:
             steps = tiles(pixels, self.M) * tiles(cout, self.M) * taps * tiles(cin, 16)
         self.add(role, {**reads, name: 2 * taps * cout * cin}, writes, steps)
@@ -293,9 +293,7 @@ def report(head, block, roles, ms, rate, cache, time):
     structure = Structure(
         s['feature_stride'], s['image_stem'][-1], s['output_stride'][-1], s['resconvs'], s.get('area_inputs', False)
     )
-    narrow = 'CUDA' in head['driver'] or any(
-        ', conv_' in r['role'] and r['role'].endswith('16x8x') for r in roles.values()
-    )
+    narrow = 'CUDA' in head['driver'] or head['matrix_step'].startswith('16 x 8')
     frame = Frame(h, w, lines, block, time, int(head['matrix_step'].split()[0]), narrow, structure)
     print(f'\n{head["device"]}, {head["frame"]}, network {frame.H} x {frame.W}, block {block}: {ms:.3f} ms per frame')
     print(

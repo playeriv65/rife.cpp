@@ -104,38 +104,38 @@ Device emulated(bool plain) {
   Device d;
   const char* const given = std::getenv("RIFE_STEP");
   std::string step = plain ? "plain" : given ? given : "16";
+  bool rows = false;
   if (const size_t n = step.find(" fp32"); n != std::string::npos) step.resize(n), d.fp32 = true;
-  if (const size_t n = step.find(" rows"); n != std::string::npos) step.resize(n), d.fp32 = d.rows = d.filter_rows = true;
-  if (const size_t n = step.find(" columns"); n != std::string::npos) step.resize(n), d.fp32 = d.rows = true;
+  if (const size_t n = step.find(" rows"); n != std::string::npos) step.resize(n), d.fp32 = d.filter_rows = rows = true;
+  if (const size_t n = step.find(" columns"); n != std::string::npos) step.resize(n), d.fp32 = rows = true;
   if (const size_t n = step.find(" registers"); n != std::string::npos) step.resize(n), d.constant_registers = true;
   d.M = step == "64" ? 64 : step.compare(0, 2, "8x") == 0 ? 8 : 16;
   d.N = step == "8x8" ? 8 : step == "8x16" ? 16 : d.M;
   d.lanes = d.M == 64 ? 64 : d.M == 16 ? 32 : d.N;
   d.fp32_sums = step != "64";
   d.plain = step == "plain", d.addresses = !d.constant_registers, d.constant_registers |= d.lane_is_row();
-  d.integers = d.M == 16 && !d.plain;
+  d.integers = d.M == 16 && !d.plain && !rows;
+  if (rows) d.N = 8, d.K = {16, 8};
   d.busy = 40;  // the small pictures of the tests then have layers of every cut
   return d;
 }
 #endif
 
+// What a driver lists for matrices of fp16
+[[maybe_unused]] std::vector<MatrixStep> on_fp16(const std::vector<VkCooperativeMatrixPropertiesKHR>& list) {
+  std::vector<MatrixStep> all;
+  for (const auto& p : list) {
+    const bool fp32 = p.CType == VK_COMPONENT_TYPE_FLOAT32_KHR;
+    if (p.AType != VK_COMPONENT_TYPE_FLOAT16_KHR || p.BType != p.AType || p.ResultType != p.CType || (!fp32 && p.CType != p.AType)) continue;
+    if (p.scope != VK_SCOPE_SUBGROUP_KHR || p.saturatingAccumulation) continue;
+    all.push_back({static_cast<int>(p.MSize), static_cast<int>(p.NSize), static_cast<int>(p.KSize), fp32});
+  }
+  return all;
+}
+
 constexpr VkImageSubresourceRange kWhole = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 
 }  // namespace
-
-bool choose_matrix(const std::vector<VkCooperativeMatrixPropertiesKHR>& list, bool intel, Device& d) {
-  for (const auto& p : list) {
-    const bool fp32 = p.CType == VK_COMPONENT_TYPE_FLOAT32_KHR;
-    if (p.AType != VK_COMPONENT_TYPE_FLOAT16_KHR || p.BType != VK_COMPONENT_TYPE_FLOAT16_KHR || p.ResultType != p.CType) continue;
-    if ((!fp32 && p.CType != VK_COMPONENT_TYPE_FLOAT16_KHR) || p.scope != VK_SCOPE_SUBGROUP_KHR || p.saturatingAccumulation) continue;
-    const int M = static_cast<int>(p.MSize), N = static_cast<int>(p.NSize);
-    if (p.KSize != 16 || !(intel ? M == 8 && (N == 8 || N == 16) : M == N && (M == 16 || M == 64))) continue;
-    if (M * N < d.M * d.N || (M * N == d.M * d.N && !fp32)) continue;
-    d.M = M, d.N = N, d.fp32_sums = fp32, d.matrix = true;
-    d.lanes = intel ? N : std::max(M, 32);  // a wave of 32 holds a 16 x 16 step on AMD and NVIDIA
-  }
-  return d.matrix;
-}
 
 std::string Kernel::key() const {
   std::string k = name;
@@ -268,15 +268,17 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, bool plain = false) {
 #ifdef RIFE_EMULATED
   d = emulated(plain);
 #else
-  const bool intel = prop.properties.vendorID == 0x8086;
   const std::vector<VkCooperativeMatrixPropertiesKHR> usable =
       !plain && (std::getenv("RIFE_MATRIX") || tested(prop.properties.vendorID, prop.properties.deviceID)) ? steps : decltype(steps)();
   for (const auto& s : usable)
     d.integers |= s.MSize == 16 && s.NSize == 16 && s.KSize == 16 && s.AType == VK_COMPONENT_TYPE_SINT8_KHR && s.BType == VK_COMPONENT_TYPE_SINT8_KHR &&
                   s.CType == VK_COMPONENT_TYPE_SINT32_KHR && s.ResultType == VK_COMPONENT_TYPE_SINT32_KHR && s.scope == VK_SCOPE_SUBGROUP_KHR &&
                   !s.saturatingAccumulation;
-  if (!choose_matrix(usable, intel, d) || d.lanes < least || d.lanes > most) d = Device(), d.plain = true, d.M = d.N = 16, d.lanes = 32;
-  if (!intel) d.pixel_lanes = std::min(64, most);
+  static_cast<MatrixSteps&>(d) = choose(on_fp16(usable));
+  d.matrix = d.M > 0;
+  d.lanes = d.M == 8 ? d.N : std::max(d.M, 32);  // a wave of 32 holds 16 x 16 on AMD and NVIDIA; Intel's has as many lanes as the step has columns
+  if (!d.matrix || d.lanes < least || d.lanes > most) d.matrix = false, d.plain = true, d.M = d.N = 16, d.K = {16}, d.lanes = 32;
+  if (prop.properties.vendorID != 0x8086) d.pixel_lanes = std::min(64, most);
   d.constant_registers = prop.properties.vendorID == 0x5143;
   d.addresses = d.fp32 = prop.properties.vendorID == 0x10de;
   d.asks_to_round = prop.properties.vendorID == 0x10de && p12.shaderRoundingModeRTEFloat16;

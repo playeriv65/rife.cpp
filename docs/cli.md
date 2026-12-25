@@ -97,7 +97,7 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 
 | action | further fields of an item |
 |---|---|
-| `device.list` | GPUs with Vulkan, the best one first, or with `backend=cuda` those of CUDA in its order; `uuid` stays the same when the order changes; `kernels`: `matrix 16x16x16` (or `64x64x16`) where the driver has matrix units that the kernels are written for, else `plain`, up to 1.3 times slower; also `plain` where the matrix units are wrong or not tested ([vulkan.md](vulkan.md)) |
+| `device.list` | GPUs with Vulkan, the best one first, or with `backend=cuda` those of CUDA in its order; `uuid` stays the same when the order changes; `kernels`: `matrix 16x16x16` (or `16x8x16`, `64x64x16`) where the driver has matrix units that the kernels are written for, else `plain`, up to 1.3 times slower; also `plain` where the matrix units are wrong or not tested ([vulkan.md](vulkan.md)) |
 | `model.list` | `date` (`2026-12-20`), `unfinished`, `description`, `license`, `quality`: the values of the parameter `quality` for this model, empty if it has one speed; more [below](#models). Beside `items`: `unreadable`, messages about files that this version does not read |
 
 `device.describe device=0` says what a GPU is and how the engine runs there: the fields of its item in `device.list` and

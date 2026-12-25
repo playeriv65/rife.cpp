@@ -7,20 +7,21 @@
 #include <string>
 #include <vector>
 
-struct Device {
+#include "steps.h"
+
+// Its matrix steps are on fp16, held by one wave of `lanes`
+struct Device : MatrixSteps {
   std::string name, driver;
   // Groups of 64 lanes that a launch needs to keep the whole GPU busy: measured, 144 on a Radeon 780M and about 1000 on an RTX PRO 6000 with 188 processors.
   // A layer that has fewer is cut into more and shorter waves: 3 to 8 share the steps of a tile, so that each waits for the memory less often
   int busy = 140;
-  // Matrix step C[M][N] += A[M][16] B[16][N] on fp16, held by one wave of `lanes`
-  int M = 0, N = 0, lanes = 0;
-  bool fp32_sums = false;  // the sums are fp32, else fp16
-  bool bytes = false;      // kernels can read and write buffers of 8-bit integers
-  bool integers = false;   // there is the same step on 8-bit integers with signs, sums in 32 bits (AMD; NVIDIA's has 32 input channels): needed for int8
-  bool matrix = false;     // the driver has the step; false in tests: it is written out in the kernels (EMULATE)
-  bool plain = false;      // no matrix step: plain.slang
-  int pixel_lanes = 0;     // wave of the kernels that work per pixel; 0: as the driver likes (Intel's decides by the registers a kernel needs)
-  bool fp32 = false;       // the kernels that work per pixel sum up in fp32 (FP32 in common.slang)
+  int lanes = 0;
+  bool bytes = false;     // kernels can read and write buffers of 8-bit integers
+  bool integers = false;  // there is the same step on 8-bit integers with signs, sums in 32 bits (AMD; NVIDIA's has 32 input channels): needed for int8
+  bool matrix = false;    // the driver has the step; false in tests: it is written out in the kernels (EMULATE)
+  bool plain = false;     // no matrix step: plain.slang
+  int pixel_lanes = 0;    // wave of the kernels that work per pixel; 0: as the driver likes (Intel's decides by the registers a kernel needs)
+  bool fp32 = false;      // the kernels that work per pixel sum up in fp32 (FP32 in common.slang)
   // Adreno's hold a part of a filter: large maps (Encoder, full-resolution block) are images, and their layers launches of 8 or 16 output channels
   // (planes.slang)
   bool constant_registers = false;
@@ -32,10 +33,9 @@ struct Device {
   bool cubic = false;        // the sampler has a Catmull-Rom filter, for some formats (Vulkan::filters)
   size_t group_memory = 0;   // bytes per work-group
   bool code_images = false;  // images of frames with 16 bits per sample hold the codes in fp16, not in UNORM: WebGPU does not filter that
-  // The lanes hold neighbours of the steps 16 x 16 x 16 and 16 x 8 x 16 as the kernels with ROWS want them (matrix.slang), and there is 16 x 8 x 8 too:
-  // NVIDIA's. The network asks the driver (Network::ask_rows)
-  bool rows = false, filter_rows = false;  // filter_rows: B too, else it is held by columns
-  bool in_order = false;                   // WebGPU: every launch waits for the one before it, also those that write other parts of a buffer
+  bool asked = false;        // which values a lane holds (Network::ask_places, ask_rows)
+  bool filter_rows = false;  // of the steps 16 x 8 it holds B by rows too, else by columns (matrix.slang)
+  bool in_order = false;     // WebGPU: every launch waits for the one before it, also those that write other parts of a buffer
   // CUDA (../cuda): a map has all channels of a pixel side by side, and conv.cu computes the convolutions
   bool interleaved = false;
   int generation = 0, units = 0;  // 75, 80, ...: major and minor number of its kernels; multiprocessors
@@ -51,11 +51,9 @@ struct Device {
 
   std::string shape() const { return std::to_string(M) + "x" + std::to_string(N); }      // in the names of the kernels
   std::string kernels() const { return plain ? "plain" : "matrix " + shape() + "x16"; }  // for people
+  // 16 x 8 x 16 and 16 x 8 x 8: NVIDIA's. Their kernels want the values where its lanes have them (ROWS in matrix.slang)
+  bool rows() const { return M == 16 && N == 8; }
   // Every lane of a square 64-wide step holds one row of C, so that it can write a whole pixel; else a lane finds out which values it holds
   bool lane_is_row() const { return M == 64 && !plain; }
   bool fused_encoder() const { return M == 16 && !plain; }  // encoder.slang is written for that step
 };
-
-// The steps with fp16 inputs and 16 input channels that the kernels are written for: the largest one, with fp32 sums where it has them, and its waves. Intel's
-// have as many lanes as the step has columns
-bool choose_matrix(const std::vector<VkCooperativeMatrixPropertiesKHR>& list, bool intel, Device& d);

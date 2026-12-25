@@ -63,7 +63,7 @@ Rates::Rate Rates::multiply_add(const std::string& kind, int lanes, int groups) 
 
 Rates::Rate Rates::matrix(const std::string& kind, const Args& x) {
   const Kernel kernel(kind + "_" + std::to_string(vk.d.M), {}, vk.d.lanes);
-  Rate r = per_second(x.n * 4. * vk.d.M * vk.d.N * 16 * 2, 768, 10, [&](int g) { return vk.launch(kernel, "", {a, b, a}, x, static_cast<uint32_t>(g)); });
+  Rate r = per_second(x.n * 4. * vk.d.M * vk.d.M * 16 * 2, 768, 10, [&](int g) { return vk.launch(kernel, "", {a, b, a}, x, static_cast<uint32_t>(g)); });
   r.value /= 1e12;
   return r;
 }

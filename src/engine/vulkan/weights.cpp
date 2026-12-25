@@ -160,17 +160,22 @@ Rows frame_rows(int parity) {
 
 Rows cell_rows() { return {0, 1, 2, 3, 4, -1, -1, -1}; }
 
-std::vector<uint16_t> fragments(const Layer& l, const Rows& r, int N, int K, bool rows) {
-  const int count = static_cast<int>(r.size()), nt = tiles(count, N), parts = tiles(l.k, K);
+std::vector<uint16_t> fragments(const Layer& l, const Rows& r, int N, std::vector<int> steps, bool rows) {
+  if (steps.empty()) steps.assign(tiles(l.k, 16), 16);
+  const int count = static_cast<int>(r.size());
   std::vector<uint16_t> f;
-  f.reserve(static_cast<size_t>(nt) * l.taps * parts * N * K);
-  for (int j = 0; j < nt; ++j)
-    for (int t = 0; t < l.taps; ++t)
-      for (int c = 0; c < parts; ++c)
-        for (int i = 0; i < N * K; ++i) {
-          const int n = j * N + (rows ? i % N : i / K), k = rows ? i / N : i % K;
-          f.push_back(n < count ? l.at(r[n], t, c * K + k) : 0);
+  for (int j = 0; j < tiles(count, N); ++j)
+    for (const int size : {16, 8})
+      for (int t = 0; t < l.taps; ++t) {
+        int first = 0;
+        for (const int K : steps) {
+          for (int i = 0; i < N * K && K == size; ++i) {
+            const int n = j * N + (rows ? i % N : i / K), k = rows ? i / N : i % K;
+            f.push_back(n < count ? l.at(r[n], t, first + k) : 0);
+          }
+          first += K;
         }
+      }
   return f;
 }
 

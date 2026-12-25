@@ -30,8 +30,7 @@ class PackedWeights {
   const Buf& get(const std::string& name, const std::function<std::vector<T>()>& make);  // made once per name
   Layer layer(const std::string& name) const;
   Bind constants(const std::string& layer_name, const std::string& part, const std::function<std::vector<float>(const Layer&)>& make);
-  Bind fragment(const std::string& layer_name, const Rows& r);
-  Bind fragment_rows(const std::string& layer_name, const Rows& r, int K);  // for the kernels with ROWS (matrix.slang)
+  Bind fragment(const std::string& layer_name, const Rows& r, const std::vector<int>& steps = {});
   Bind bias(const std::string& layer_name, const Rows& r);
   Bind scale(const std::string& layer_name, const Rows& r);  // of a model in 8 bit, with the bias
   bool small(const std::string& layer_name) const;           // of a model in 8 bit: whether the kernels take its filter with 8 bits
@@ -140,7 +139,8 @@ class Network {
   struct ConvMap {  // args.h
     Buf buf;
     int h = 0, w = 0, channels = 0, margin = 0, pitch = 0, base = 0, plane = 0, ps = 0, cs = 0, ps1 = 0, next = 8;  // plane: pixels per parity
-    bool parity = false, on_chip = false, copies = false, plain = false;                                            // plain: for plain.slang
+    int values = 0;                                                       // channels without what `channels` is padded with
+    bool parity = false, on_chip = false, copies = false, plain = false;  // plain: for plain.slang
     size_t bytes = 0;
     int size = 2;  // bytes per value
     Buf rest;      // 8 more channels in fp16: what a block of a network in 8 bit reads

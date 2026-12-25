@@ -109,7 +109,7 @@ def test_every_level_computes_the_network(opened, model, h, w, lines):
                 assert psnr(made, expected, 255) > 55, (level, t)
 
 
-@pytest.mark.parametrize('widths', [(32, 16), (48, 80), (24, 64)])
+@pytest.mark.parametrize('widths', [(32, 16), (48, 80), (24, 64), (40, 88), (56, 20), (72, 8)])
 def test_blocks_of_every_width(engine, tmp_path, widths):
     path = tmp_path / 'narrow.gguf'
     tensors = layers(random_state(widths, 2))

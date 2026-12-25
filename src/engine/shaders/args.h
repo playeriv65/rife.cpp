@@ -92,7 +92,7 @@ struct ConvArgs {
   float inv_pitch;
   int base;                // first pixel of the input map behind its margin
   int ps, cs, cout;        // of the input map; channels of the output
-  int ps1;                 // values per pixel of the second chunk: 16 or 8
+  int ps1;                 // values per pixel of the last chunk (16 x 16 steps: of the second): 16 or 8
   int taps, chunks;        // matrix steps per output tile: taps x 16 input channels
   int parts, mtiles, ntiles;  // waves that share these steps; tiles of M pixels and of N output channels
   int obase, opitch, oplane;  // the same for the output map; oplane: pixels per parity or per copy

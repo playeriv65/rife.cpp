@@ -16,7 +16,7 @@
   in the median.
 - Launches are prepared once per slot, pair of slots and exit. A new time changes 4 bytes of the arguments.
 - Needed: Vulkan 1.3, fp16 in arithmetic and storage buffers, scalar block layout, extended formats of storage images. Used where the driver has them: `VK_KHR_cooperative_matrix` with a fp16 step of
-  16 x 16 x 16 (on NVIDIA also 16 x 8 x 16 and 16 x 8 x 8) or 64 x 64 x 16, the cubic filter and the on-chip memory of Qualcomm. Without the matrix step, and on Intel, `plain.slang` computes the convolutions. On Adreno, with
+  16 x 16 x 16 (on NVIDIA 16 x 8 x 16 and 16 x 8 x 8 for all but the encoder) or 64 x 64 x 16, the cubic filter and the on-chip memory of Qualcomm. Without the matrix step, and on Intel, `plain.slang` computes the convolutions. On Adreno, with
   it or without, the encoder and the full-resolution block are in `planes.slang`.
 - Matrix steps are used on architectures where somebody has seen right pictures: NVIDIA, AMD's RDNA 3 and Adreno 8xx (`tested` in `vulkan.cpp`, by the numbers of the devices). Every other GPU starts with the plain kernels;
   `RIFE_MATRIX=1` in the environment tries the matrix ones there, with the check below. Intel's steps (8 x 8 x 16 on Arc A, 8 x 16 x 16 on Xe2 and Xe3) have kernels too, tested in emulation only.
@@ -364,7 +364,8 @@ The engine for CUDA ([cuda.md](cuda.md)) needed 0.98 ms where this one took 1.36
 - **The place of the channels in the map does not matter**, a load of 16 bytes is one piece either way.
 - **The order of the filter does.** A lane holds a few values of each matrix, and which ones is the driver's choice (`places.slang` asks). On Turing it holds neighbouring outputs of one input, and a filter
   stored by outputs made it collect them one by one. On A40, L40S and Blackwell it holds neighbouring inputs of one output, and the filter stays as it was: `FILTER_ROWS` in `matrix.slang`.
-- **24 channels do not fill 32.** With 16 x 16 x 16 a layer from 24 to 24 channels computes 32 to 32. Steps of 16 x 8 x 8 compute what is asked for, 9 / 16 of it. All these cards gain from that.
+- **24 channels do not fill 32.** With 16 x 16 x 16 a layer from 24 to 24 channels computes 32 to 32. Smaller steps compute what is asked for, 9 / 16 of it. All these cards gain from that; the next
+  section has the rule.
 - **The encoder** on Turing fills the registers of its lanes itself, from pairs in group memory: 150 -> 124 us. Elements of a matrix can be written one by one, so this extension allows it too. On A40 and L40S that is
   12% slower than the driver's loads, so they keep the old kernel.
 - The number of waves per tile and of tiles per wave (`Network::conv`) was measured again inside of frames, on Turing and on the later cards, which want others. `--tune`, which repeats a layer from the
@@ -399,6 +400,51 @@ What it means for other GPUs, whose kernels are unchanged:
   12.7 TFLOPS by loading filters, and half by loading maps too. For the map a plane per channel would fit, but a tap moves it by one pixel and the extension wants loads at multiples of 16 bytes. The instruction
   itself is 16 x 16 x 16, so 24 channels stay 32.
 - **Adreno 8xx.** A lane holds all channels of one pixel (step 64 x 64 x 16), which lie side by side already, and block 4 does without matrix steps.
+
+## Channels cut into matrix steps
+
+A new network may have any number of channels, and drivers list different steps. One rule decides, from the list of the driver (`choose` and `MatrixSteps::cut` in
+`src/engine/vulkan/steps.h`):
+
+- **Input channels: the largest steps first, smaller ones for the rest**, and only the last of the smallest steps is padded. 40 = 16 + 16 + 8.
+- **Output channels: the smallest step only.** 40 = 5 x 8.
+- Where a driver has one size, that is all there is: 16 on RDNA 3, 64 outputs and 16 inputs on Adreno, and the rest is padded.
+
+One 3 x 3 ResConv alone in a kernel, us, 500 to 1000 runs, for each cut the best of the ways to share the work between waves:
+
+| | channels | picture | inputs 16 + .. + 8, outputs 8 | inputs 8, outputs 8 | inputs padded to 16, outputs 8 | inputs padded, outputs 16 + .. + 8 | both padded to 16 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Quadro RTX 6000 | 24 | 192 x 336 | 28.6 | 26.9 | 32.0 | 35.0 | 44.3 |
+|  | 40 | 192 x 336 | 69.4 | 73.4 | 83.0 | 96.7 | 109.8 |
+|  | 56 | 192 x 336 | 139.6 | 172.0 | 188.2 | 187.1 | 208.7 |
+|  | 64 | 48 x 84 | 20.1 | 23.2 |  |  | 24.8 |
+|  | 96 | 24 x 42 | 13.2 | 14.7 |  |  | 14.7 |
+|  | 128 | 12 x 21 | 9.5 | 10.0 |  |  | 9.7 |
+|  | 192 | 6 x 11 | 8.5 | 11.4 |  |  | 8.8 |
+| A40 | 24 | 192 x 336 | 19.9 | 19.8 | 24.0 |  |  |
+|  | 40 | 192 x 336 | 45.9 | 45.1 | 53.4 |  |  |
+|  | 56 | 192 x 336 | 87.5 | 86.0 | 98.0 |  |  |
+|  | 64 | 48 x 84 | 17.2 | 15.4 |  |  |  |
+|  | 96 | 24 x 42 | 13.1 | 15.0 |  |  |  |
+|  | 128 | 12 x 21 | 10.2 | 11.6 |  |  |  |
+|  | 192 | 6 x 11 | 8.8 | 13.2 |  |  |  |
+| L40S | 24 | 192 x 336 | 12.6 | 12.4 | 14.3 |  |  |
+|  | 40 | 192 x 336 | 24.6 | 25.1 | 28.1 |  |  |
+|  | 56 | 192 x 336 | 43.2 | 44.4 | 47.9 |  |  |
+|  | 64 | 48 x 84 | 9.2 | 10.9 |  |  |  |
+|  | 96 | 24 x 42 | 8.2 | 12.0 |  |  |  |
+|  | 128 | 12 x 21 | 6.1 | 9.0 |  |  |  |
+|  | 192 | 6 x 11 | 6.6 | 10.2 |  |  |  |
+
+- **Large steps help the inputs**: fewer loads and multiplications in a row, each of which waits for the one before. For 24 channels 16 + 8 and 3 x 8 take turns at being the faster one; at 192 channels steps of 8 take a third to a half longer. Only on the A40,
+  with 64 channels, were eight steps of 8 faster than four of 16, by 10% of this kernel.
+- **They do not help the outputs.** A step with 16 outputs does the work of two with 8 and is not faster, and NVIDIA lists no step with 8 inputs and 16 outputs: the rest of the inputs would have to be padded.
+- `VK_NV_cooperative_matrix2` allows any multiple of 16 on A40 and L40S, not 8. The compiler makes steps of 32 and 64 out of those of 16, and they were
+  slower: 64 channels with inputs 32 + 32 took 22.0 instead of 17.1 us on the A40 and 14.6 instead of 12.8 on the L40S, with one of 64 inputs 31.8 and 18.6
+  (this test left the sums where the driver put them, so it is about the time only).
+- The kernels take the number of steps of 16 and whether one of 8 follows as constants, so that one kernel per kind of layer does every width.
+- **Tiles of 8 outputs per wave** are as many as the size of the layer wants (`Network::conv`), rounded so that the waves share them evenly: 5 for 40 channels, 7 for 56. On Turing 8 at a time made layers with 64 channels at 1080 lines
+  11% faster, 1.5% of the frame.
 
 ## While other programs draw
 

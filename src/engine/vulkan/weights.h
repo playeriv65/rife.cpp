@@ -35,10 +35,11 @@ Rows frame_rows(int parity);
 // The same block's last layer as a plain convolution: flow, mask, three unused
 Rows cell_rows();
 
-// Matrix kernels: [N output channels][tap][16 input channels][output channel][input channel] fp16
-std::vector<uint16_t> fragments(const Layer& l, const Rows& r, int N, int K = 16, bool rows = false);  // rows: FILTER_ROWS in matrix.slang
-std::vector<int8_t> fragments8(const Layer& l, const Rows& r, int N);                                  // of filters with 8 bit
-std::vector<float> scales(const Layer& l, const Rows& r, int N);                                       // [output channel] scale, bias, residual, 0
+// Matrix kernels: [N output channels][tap][step of 16][output channel][input channel] fp16, then [tap][step of 8]... steps: the input channels of each
+// (MatrixSteps::cut), without them 16 for all. rows: FILTER_ROWS in matrix.slang
+std::vector<uint16_t> fragments(const Layer& l, const Rows& r, int N, std::vector<int> steps = {}, bool rows = false);
+std::vector<int8_t> fragments8(const Layer& l, const Rows& r, int N);  // of filters with 8 bit
+std::vector<float> scales(const Layer& l, const Rows& r, int N);       // [output channel] scale, bias, residual, 0
 // Plain arithmetic, the filter in a storage buffer: [CO output channels][tap][4 input channels, whole chunks of 16][4 output channels][input channel][output
 // channel] fp16
 std::vector<uint16_t> plain_filter(const Layer& l, const Rows& r, int CO);
