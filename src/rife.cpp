@@ -35,6 +35,11 @@ R guarded(F f, R failed) noexcept {
   }
 }
 
+template <class F>
+rife_status status(F f) noexcept {
+  return guarded([&] { return f(), RIFE_OK; }, RIFE_FAILED) == RIFE_OK ? RIFE_OK : last_code;
+}
+
 void require(bool ok, const std::string& what) {
   if (!ok) throw Failure(RIFE_BAD_ARGUMENT, what);
 }
@@ -64,6 +69,11 @@ const Engine::Gpu* gpu_at(int gpu) {
         return &gpus()[gpu];
       },
       static_cast<const Engine::Gpu*>(nullptr));
+}
+
+const char* text_of(int gpu, std::string Engine::Gpu::* text) {
+  const Engine::Gpu* const g = gpu_at(gpu);
+  return g ? (g->*text).c_str() : nullptr;
 }
 
 struct Description {
@@ -113,6 +123,10 @@ struct rife {
     engine = Engine::open(*model, o, v, kernels == kPlain), levels = static_cast<int>(model->levels_for(v.width, v.height, o.realtime).size());
   }
 };
+
+static void require_level(const rife* r, int level) {
+  require(level >= 0 && level < r->levels, "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels));
+}
 
 rife* rife_open(const rife_options* options, const rife_video* video) {
   return guarded(
@@ -183,7 +197,7 @@ int rife_level_ready(rife* r, int level) {
   return guarded(
       [&] {
         require(r, "an argument is NULL");
-        require(level >= 0 && level < r->levels, "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels));
+        require_level(r, level);
         return r->engine->ready(level) ? 1 : 0;
       },
       -1);
@@ -192,17 +206,13 @@ int rife_level_ready(rife* r, int level) {
 // make(engine): the frame, and how long it took
 template <class F>
 static rife_status interpolated(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out, F make) {
-  const bool done = guarded(
-      [&] {
-        require(r && a && b && out, "an argument is NULL");
-        require_buffers_exist(a->buffer || b->buffer || out->buffer);
-        require(t >= 0 && t <= 1, "t is not between 0 and 1");
-        require(level >= 0 && level < r->levels, "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels));
-        out->milliseconds = make(*r->engine);
-        return true;
-      },
-      false);
-  return done ? RIFE_OK : last_code;
+  return status([&] {
+    require(r && a && b && out, "an argument is NULL");
+    require_buffers_exist(a->buffer || b->buffer || out->buffer);
+    require(t >= 0 && t <= 1, "t is not between 0 and 1");
+    require_level(r, level);
+    out->milliseconds = make(*r->engine);
+  });
 }
 
 rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out) {
@@ -222,27 +232,19 @@ rife_status rife_interpolate_beside(rife* r, const rife_frame* a, const rife_fra
 #endif
 
 rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out) {
-  const bool done = guarded(
-      [&] {
-        require(r && a && out, "an argument is NULL");
-        require_buffers_exist(a->buffer || out->buffer);
-        out->milliseconds = r->engine->pass(*a, *out);
-        return true;
-      },
-      false);
-  return done ? RIFE_OK : last_code;
+  return status([&] {
+    require(r && a && out, "an argument is NULL");
+    require_buffers_exist(a->buffer || out->buffer);
+    out->milliseconds = r->engine->pass(*a, *out);
+  });
 }
 
 rife_status rife_compare_on_gpu(rife* r, const rife_frame* a, const rife_frame* b, rife_change* change) {
-  const bool done = guarded(
-      [&] {
-        require(r && a && b && change, "an argument is NULL");
-        require_buffers_exist(a->buffer || b->buffer);
-        *change = r->engine->compare(*a, *b);
-        return true;
-      },
-      false);
-  return done ? RIFE_OK : last_code;
+  return status([&] {
+    require(r && a && b && change, "an argument is NULL");
+    require_buffers_exist(a->buffer || b->buffer);
+    *change = r->engine->compare(*a, *b);
+  });
 }
 
 int rife_levels(const rife* r) { return r->levels; }
@@ -254,40 +256,21 @@ double rife_level_milliseconds(const rife* r, int level) { return level < 0 || l
 int rife_pick_level(rife* r, double milliseconds, int best) { return r->engine->pick(milliseconds, std::clamp(best, 0, r->levels - 1)); }
 
 rife_status rife_set_gap(rife* r, float gap) {
-  const bool done = guarded(
-      [&] {
-        require(r, "an argument is NULL");
-        require(gap >= 0 && gap <= 10, "the gap is a share of the work, 0 to 10");
-        r->engine->set_gap(gap);
-        return true;
-      },
-      false);
-  return done ? RIFE_OK : last_code;
+  return status([&] {
+    require(r, "an argument is NULL");
+    require(gap >= 0 && gap <= 10, "the gap is a share of the work, 0 to 10");
+    r->engine->set_gap(gap);
+  });
 }
 
 int rife_gpu_count(void) {
   return guarded([] { return static_cast<int>(gpus().size()); }, -1);
 }
 
-const char* rife_gpu_name(int gpu) {
-  const Engine::Gpu* const g = gpu_at(gpu);
-  return g ? g->name.c_str() : nullptr;
-}
-
-const char* rife_gpu_id(int gpu) {
-  const Engine::Gpu* const g = gpu_at(gpu);
-  return g ? g->id.c_str() : nullptr;
-}
-
-const char* rife_gpu_driver(int gpu) {
-  const Engine::Gpu* const g = gpu_at(gpu);
-  return g ? g->driver.c_str() : nullptr;
-}
-
-const char* rife_gpu_kernels(int gpu) {
-  const Engine::Gpu* const g = gpu_at(gpu);
-  return g ? g->kernels.c_str() : nullptr;
-}
+const char* rife_gpu_name(int gpu) { return text_of(gpu, &Engine::Gpu::name); }
+const char* rife_gpu_id(int gpu) { return text_of(gpu, &Engine::Gpu::id); }
+const char* rife_gpu_driver(int gpu) { return text_of(gpu, &Engine::Gpu::driver); }
+const char* rife_gpu_kernels(int gpu) { return text_of(gpu, &Engine::Gpu::kernels); }
 
 const rife_gpu* rife_describe_gpu(int gpu) {
   const Engine::Gpu* const g = gpu_at(gpu);
@@ -328,14 +311,10 @@ int rife_checks(const rife_gpu* gpu, const char* cache, const rife_check** check
 }
 
 rife_status rife_measure_gpu(int gpu, rife_rates* rates) {
-  const bool done = guarded(
-      [&] {
-        require(rates, "an argument is NULL");
-        *rates = Engine::measure(gpu, gpu >= 0 && gpu < static_cast<int>(gpus().size()) && matrix_failed(gpus()[gpu]));
-        return true;
-      },
-      false);
-  return done ? RIFE_OK : last_code;
+  return status([&] {
+    require(rates, "an argument is NULL");
+    *rates = Engine::measure(gpu, gpu >= 0 && gpu < static_cast<int>(gpus().size()) && matrix_failed(gpus()[gpu]));
+  });
 }
 
 rife_status rife_error_code(void) { return last_code; }

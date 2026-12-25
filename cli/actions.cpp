@@ -112,6 +112,13 @@ std::string output_of(const Arguments& a, const Run& run, const std::string& add
   return out;
 }
 
+void make_folder(const std::string& path, const Run& run) {
+  std::error_code wrong;
+  fs::create_directories(fs::u8path(path), wrong);
+  if (wrong) throw Error("output_unwritable", "cannot make the folder " + path + ": " + wrong.message());
+  if (!fs::is_empty(fs::u8path(path)) && !run.replace) throw Error("output_exists", path + " is not empty; use --yes to write into it");
+}
+
 Computing computing_of(const Arguments& a) {
   int off = 0;
   try {
@@ -182,10 +189,7 @@ void choose_output(Job& job, const Arguments& a, const Run& run, const std::stri
   job.output = output_of(a, run, addition, end);
 }
 
-std::string short_text(double v) {
-  std::string s = Json(std::round(v * 100) / 100).text();
-  return s;
-}
+std::string short_text(double v) { return Json(std::round(v * 100) / 100).text(); }
 
 Json change_rate(const Arguments& a, const Run& run, bool compare) {
   Job job = job_of(a);
@@ -248,9 +252,7 @@ Json interpolate_pictures(const Arguments& a, const Run& run) {
   }
   const Json result = Json().add("output", output).add("frames", static_cast<int64_t>(count));
   if (run.dry_run) return result;
-  fs::create_directories(fs::u8path(output), wrong);
-  if (wrong) throw Error("output_unwritable", "cannot make the folder " + output + ": " + wrong.message());
-  if (!fs::is_empty(fs::u8path(output)) && !run.replace) throw Error("output_exists", output + " is not empty; use --yes to write into it");
+  make_folder(output, run);
   interpolate(job, run);
   return result;
 }
@@ -290,10 +292,7 @@ Json video_frames(const Arguments& a, const Run& run) {
   if (raw) {
     c.insert(c.end(), {"-pix_fmt", "rgba", "-f", "rawvideo", "-"});
   } else {
-    std::error_code wrong;
-    fs::create_directories(fs::u8path(output), wrong);
-    if (wrong) throw Error("output_unwritable", "cannot make the folder " + output + ": " + wrong.message());
-    if (!fs::is_empty(fs::u8path(output)) && !run.replace) throw Error("output_exists", output + " is not empty; use --yes to write into it");
+    make_folder(output, run);
     c.insert(c.end(), {"-y", "-start_number", "0", (fs::u8path(output) / "%08d.png").u8string()});
   }
   Process ffmpeg(c, Process::kClosed, raw ? Process::kInherit : Process::kClosed, Process::kPipe);
@@ -385,75 +384,49 @@ const Parameter kFormat{
 const Parameter kRight{"right", Parameter::kString, "what the right half shows; film: the last frame of the video", "film", false, {"film"}, {}, ""};
 const Parameter kWebp{"webp_quality", Parameter::kNumber, "of WebP files; 100: without loss", 100, false, {}, {}, "", 0, 100};
 
+// These and those of computing_of
+std::vector<Parameter> and_computing(std::vector<Parameter> own) {
+  own.insert(own.end(), {kModel, kQuality, kDevice, kOff, kFilter, kArithmetic, kBackend});
+  return own;
+}
+
 }  // namespace
 
 const std::vector<Action>& actions() {
   static const std::vector<Action> all = {
-      {"video.interpolate",
-       "Gives a video another frame rate, higher or lower, with new frames for the times that it has none for.",
-       true,
-       {kInput, kOutput, kFps, kFormat, kModel, kQuality, kDevice, kOff, kFilter, kArithmetic, kBackend},
-       interpolate_video},
-      {"video.compare",
-       "Raises the frame rate in the left half of a video only; the right half shows it as it is.",
-       true,
-       {kInput, kOutput, kFps, kRight, kModel, kQuality, kDevice, kOff, kFilter, kArithmetic, kBackend},
-       compare_video},
-      {"video.slow_motion",
-       "Makes a video last longer and fills it with new frames.",
-       true,
-       {kInput,
-        kOutput,
-        {"slowdown", Parameter::kNumber, "the video takes this many times as long", 2, false, {}, {"2", "4", "8"}, "", 1.01, 100},
-        {"sound", Parameter::kString, "slow: with the picture, same pitch; keep: at its own speed; none", "slow", false, {"slow", "keep", "none"}, {}, ""},
-        {"fps",
-         Parameter::kString,
-         "frames per second of the result, or a multiple of the present rate; default: the present rate",
-         {},
-         false,
-         {},
-         {"60", "2x"},
-         ""},
-        kFormat,
-        kModel,
-        kQuality,
-        kDevice,
-        kOff,
-        kFilter,
-        kArithmetic,
-        kBackend},
+      {"video.interpolate", "Gives a video another frame rate, higher or lower, with new frames for the times that it has none for.", true,
+       and_computing({kInput, kOutput, kFps, kFormat}), interpolate_video},
+      {"video.compare", "Raises the frame rate in the left half of a video only; the right half shows it as it is.", true,
+       and_computing({kInput, kOutput, kFps, kRight}), compare_video},
+      {"video.slow_motion", "Makes a video last longer and fills it with new frames.", true,
+       and_computing(
+           {kInput,
+            kOutput,
+            {"slowdown", Parameter::kNumber, "the video takes this many times as long", 2, false, {}, {"2", "4", "8"}, "", 1.01, 100},
+            {"sound", Parameter::kString, "slow: with the picture, same pitch; keep: at its own speed; none", "slow", false, {"slow", "keep", "none"}, {}, ""},
+            {"fps",
+             Parameter::kString,
+             "frames per second of the result, or a multiple of the present rate; default: the present rate",
+             {},
+             false,
+             {},
+             {"60", "2x"},
+             ""},
+            kFormat}),
        slow_video},
-      {"images.interpolate",
-       "Makes more pictures of a folder of them, in the order of their names, with new ones in between.",
-       true,
-       {{"input", Parameter::kString, "folder with png, jpg or webp files", {}, true, {}, {}, ""},
-        {"output", Parameter::kString, "folder to write to", {}, true, {}, {}, ""},
-        {"count", Parameter::kInteger, "pictures to write; default: twice as many", {}, false, {}, {}, "", 1, 1e8},
-        {"names", Parameter::kString, "of the files, which are counted from 1", "%08d.png", false, {}, {"%08d.png", "%08d.jpg", "%08d.webp"}, ""},
-        kWebp,
-        kModel,
-        kQuality,
-        kDevice,
-        kOff,
-        kFilter,
-        kArithmetic,
-        kBackend},
+      {"images.interpolate", "Makes more pictures of a folder of them, in the order of their names, with new ones in between.", true,
+       and_computing({{"input", Parameter::kString, "folder with png, jpg or webp files", {}, true, {}, {}, ""},
+                      {"output", Parameter::kString, "folder to write to", {}, true, {}, {}, ""},
+                      {"count", Parameter::kInteger, "pictures to write; default: twice as many", {}, false, {}, {}, "", 1, 1e8},
+                      {"names", Parameter::kString, "of the files, which are counted from 1", "%08d.png", false, {}, {"%08d.png", "%08d.jpg", "%08d.webp"}, ""},
+                      kWebp}),
        interpolate_pictures},
-      {"images.between",
-       "Makes the picture between two others.",
-       true,
-       {{"first", Parameter::kString, "png, jpg or webp file", {}, true, {}, {}, ""},
-        {"second", Parameter::kString, "png, jpg or webp file of the same size", {}, true, {}, {}, ""},
-        {"output", Parameter::kString, "png, jpg or webp file to write", {}, true, {}, {}, ""},
-        {"time", Parameter::kNumber, "0: as the first one, 1: as the second one", 0.5, false, {}, {}, "", 0.001, 0.999},
-        kWebp,
-        kModel,
-        kQuality,
-        kDevice,
-        kOff,
-        kFilter,
-        kArithmetic,
-        kBackend},
+      {"images.between", "Makes the picture between two others.", true,
+       and_computing({{"first", Parameter::kString, "png, jpg or webp file", {}, true, {}, {}, ""},
+                      {"second", Parameter::kString, "png, jpg or webp file of the same size", {}, true, {}, {}, ""},
+                      {"output", Parameter::kString, "png, jpg or webp file to write", {}, true, {}, {}, ""},
+                      {"time", Parameter::kNumber, "0: as the first one, 1: as the second one", 0.5, false, {}, {}, "", 0.001, 0.999},
+                      kWebp}),
        picture_between},
       {"video.probe", "Describes a video.", false, {kInput}, probe_video},
       {"video.frames",
