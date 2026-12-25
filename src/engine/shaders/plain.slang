@@ -8,12 +8,7 @@
 //   FEATURES  the Encoder's output, 4 channels: 3x3 (taps = 9), or transposed 4x4 stride 2, a tile for each of the four pixels of a cell from its 2 x 2 taps
 #include "common.slang"
 ARGS(ConvArgs, 7);
-#define LRELU 0
-#define RES 1
-#define LAST 2
-#define FLOW 3
-#define CELL 4
-#define FEATURES 5
+#include "conv_map.slang"
 #if MODE == FEATURES
 #define CO 4
 #define WHOLE (a.taps == 9)  // 3 x 3 taps, not 2 x 2

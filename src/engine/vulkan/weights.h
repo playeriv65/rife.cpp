@@ -16,9 +16,17 @@ struct Layer {  // [output channel][tap][input channel], bias [output channel]
   // output pixel; their output channels are [parity][channel], and [parity][pixel of the 2 x 2 of PixelShuffle][the first `values` of flow, mask, features]
   Layer(const Model& m, const std::string& name, int values = 0);
   uint16_t at(int row, int tap, int in) const { return row < 0 || row >= n || in >= k ? 0 : w[(static_cast<size_t>(row) * taps + tap) * k + in]; }
+  // The same filter with 3 x 3 taps: those of a transposed convolution lie at another place of them for every parity
+  uint16_t at3x3(int row, int tap, int in) const {
+    if (taps != 4) return at(row, tap, in);
+    const int parity = row * 4 / n, y = tap / 3 - (parity >> 1), x = tap % 3 - (parity & 1);
+    return y >= 0 && y < 2 && x >= 0 && x < 2 ? at(row, y * 2 + x, in) : 0;
+  }
   float bias(int row) const { return row < 0 || row >= n ? 0 : b[row]; }
 
  private:
+  template <class Put, class Add>
+  void walk(const Tensor& weight, int values, const std::vector<int>& inputs, const Put& put, const Add& add);
   void integers(const Model& m, const std::string& name, int values);
 };
 inline int tiles(int n, int size) { return (n + size - 1) / size; }

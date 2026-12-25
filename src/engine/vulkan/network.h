@@ -65,6 +65,11 @@ class Frames {
   kernel_arguments::float2 chroma_shift(int location) const;                                         // OutputArgs, for planes 1 and 2
   int together(int first) const { return first || plane[1].size == plane[0].size ? 3 - first : 1; }  // planes from `first` on that have its size
 
+  // For a kernel with sampling.slang: binds the planes of both frames that have the size of plane `first`, and says where they are and how they lie in the
+  // frame. with_sampler: it knows the sampler's own Catmull-Rom filter. Returns the kernel's FILTER
+  template <class Args>
+  int planes(int first, const int (&slots)[2], int chroma_location, bool with_sampler, std::vector<Bind>& binds, Args& a) const;
+
   const rife_video video;
   const Model::Filter filter;  // of the output
   Plane plane[3];
@@ -81,7 +86,7 @@ class Frames {
   Img whole[3];  // a frame as it was given, before it is scaled down
   Buf output;
   Buf cells;
-  static constexpr int kMotions[2] = {64, 36};
+  static constexpr int kMotions = kernel_arguments::MOTIONS_H * kernel_arguments::MOTIONS_W;
   Buf motion;  // of the last run: lengths at so many places (motion.slang)
   // The correction of the flow (correct.slang) at these three resolutions, and the flow before the last step, at 1 / 2
   Img correction[3], flow;
@@ -99,6 +104,28 @@ class Frames {
   Program unpack_[kSlots], pack_;
 };
 
+template <class Args>
+int Frames::planes(int first, const int (&slots)[2], int chroma_location, bool with_sampler, std::vector<Bind>& binds, Args& a) const {
+  const Plane& p = plane[first];
+  const VkSampler sampler = vk_.sampler(with_sampler && cubic ? Vulkan::CUBIC : Vulkan::LINEAR);
+  for (const int s : slots)
+    for (int i = 0; i < 3; ++i) {
+      const int q = first + (i < together(first) ? i : 0);
+      binds.push_back(filter == Model::BSPLINE ? Bind(slot[s].coefficients[first], vk_.sampler(Vulkan::LINEAR)) : Bind(slot[s].plane[q], sampler));
+      a.at[i] = plane[q].at;
+    }
+  a.sub = {static_cast<float>(1 << p.sub_x), static_cast<float>(1 << p.sub_y)};
+  if (first) a.shift = chroma_shift(chroma_location);
+  a.inv = {1.f / static_cast<float>(p.size.w), 1.f / static_cast<float>(p.size.h)};
+  a.size = {static_cast<float>(plane[0].size.w), static_cast<float>(plane[0].size.h)};
+  a.pitch = p.row_words, a.gain = gain, a.codes = codes;
+  if (filter == Model::BSPLINE) return kernel_arguments::BSPLINE;
+  if (filter == Model::BILINEAR) return kernel_arguments::BILINEAR;
+  return with_sampler && cubic ? kernel_arguments::CATMULL_ROM_SAMPLER : kernel_arguments::CATMULL_ROM;
+}
+
+Program at_time(Program p, float t);  // launches that depend on the time of the output, for another one
+
 // The network for one size of its picture
 class Network {
  public:
@@ -112,8 +139,6 @@ class Network {
   // them. Outputs at several times can follow one run in the middle, until the next one or that of another network. It costs 1 to 3% LPIPS, all of it in fast
   // motion
   static constexpr float kMiddle = 0.5f;
-  // Length of the motion between the frames in pixels of a picture with 1080 lines, mean over the picture, from which on a run for every time is worth it
-  static constexpr float kFast = 64;
   virtual Program flow_at(int i, int j, float run, int last);
   Program output(int i, int j, float t, float run, int last, int chroma_location);
   // Launches with all kernels that a new frame and an output after block `last` may need, only to have them compiled before
@@ -175,7 +200,6 @@ class Network {
   std::string arithmetic() const { return vk.d.constant_registers ? "" : vk.d.fp32 ? "_fp32" : "_pairs"; }  // common.slang
   const Program& part(const std::string& key, const std::function<void(Program&)>& make);
   const Program& pair_part(int i, int j, const std::string& key, const std::function<void(Program&)>& make);
-  static Program at_time(Program p, float t);
   Bind tex(const Img& i, Vulkan::SamplerKind kind = Vulkan::LINEAR) { return Bind(i, vk.sampler(kind)); }
   ConvMap shape(int hh, int ww, int channels, int margin, bool parity, bool chip, int size = 2, bool plain = false) const;  // without its memory
   PlaneMap plane_map(int hh, int ww, int groups);

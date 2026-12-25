@@ -11,7 +11,7 @@
   that is more than 2 of 255. That is 35% of the picture (115 pairs; P95 75%), and costs 0.5% LPIPS.
 - The outputs between two frames come from one run of the network and the correction, in the middle; `output.slang` moves flow and mask to the time of the output. The engine keeps the last run.
   24 frames per second shown at 60 then need one run per frame, not two. It costs LPIPS in fast motion only, so from a mean motion of 64 pixels (at 1080 lines) on every output has a run for its
-  own time, as has one that is alone in its interval (50 to 60). `motion.slang` measures it with every run. Files decide by the interval itself and throw a run away in fast motion. Playback decides
+  own time, as has one that is alone in its interval (50 to 60). `motion.slang` measures it with every run, `src/core/intervals.h` decides. Files decide by the interval itself and throw a run away in fast motion. Playback decides
   by the interval before, and shares after a cut: on the 90 videos of DAVIS (24 frames per second, 6118 intervals, 8% fast) that is wrong for 2%, half of them fast ones that share a run, with 73 pixels
   in the median.
 - Launches are prepared once per slot, pair of slots and exit. A new time changes 4 bytes of the arguments.
@@ -331,7 +331,7 @@ and 10 / 6% of the arithmetic of the Quadro. What limits them is waiting: sample
 
 A wave loads for a step, waits, and multiplies. Blocks 0 to 3 have 60 to 4000 tiles where an A40 has room for 2688 waves, so most of the card waits with them. Three things make the work of
 a tile shorter: up to 8 waves of a group share its steps and add up in group memory; each takes every 8th step, so that they load different parts of the map at the same moment; a wave
-issues the loads of two steps together. How many waves share a tile follows from the tiles of a layer and the size of the GPU (`Network::conv`); `bench --tune` measures every other cut.
+issues the loads of two steps together. How many waves share a tile follows from the steps and tiles of a layer and the size of the GPU (`Network::conv`); `bench --tune` measures every other cut.
 
 NVIDIA A40, 1080p, one new frame and one output frame, 1200 frames each, ms:
 

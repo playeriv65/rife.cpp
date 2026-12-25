@@ -13,7 +13,7 @@ BIND(1) Map I1;
 BIND(2) Map dense;
 PICTURE(3, half2, float2, "rg32f", flow);
 
-static const int LANES = 256, BORDER = 4, CORE = 40, T = CORE + 2 * BORDER, OWN = T * T / LANES;  // pixels per lane
+static const int LANES = 256, CORE = REFINED, T = CORE + 2 * BORDER, OWN = T * T / LANES;  // pixels per lane
 static const float ALPHA = 20, DELTA = 5, GAMMA = 10, OMEGA = 1.6, ZETA = 0.1 * 0.1, EPSILON = 0.01 * 0.01;
 groupshared uint start[T * T];     // the flow as it comes, a pair of fp16
 groupshared uint change[T * T];    // what is added to it, likewise. Before: the mean of both frames, and their difference

@@ -9,13 +9,7 @@ PICTURE(3, half, float, "r32f", full);  // RGB
 PICTURE(4, half, float, "r32f", at_half);
 PICTURE(5, half, float, "r32f", at_quarter);
 
-float luma(float2 at) {
-#ifdef RGB
-  return 0.2126 * bilinear(plane0, at).x + 0.7152 * bilinear(plane1, at).x + 0.0722 * bilinear(plane2, at).x;
-#else
-  return bilinear(plane0, at).x;
-#endif
-}
+float luma(float2 at) { return LUMA(plane, at); }
 
 [shader("compute")]
 [numthreads(16, 8, 1)]

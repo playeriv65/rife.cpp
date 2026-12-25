@@ -38,7 +38,6 @@ class Opponents {
     Buf dense_memory[2], flow_memory[2];
   };
   Program part(const std::string& key, const std::function<void(Program&)>& make);
-  static Program at_time(Program p, float t);
   Bind tex(const Img& i) { return Bind(i, vk_.sampler(Vulkan::LINEAR)); }
   const Img& luma(int slot, int level) const { return level < 3 ? frames_.slot[slot].luma[level] : small_[slot][level - 3]; }
   kernel_arguments::float2 range(int level, bool full_range) const;

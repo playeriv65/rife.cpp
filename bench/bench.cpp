@@ -13,6 +13,7 @@
 #include <tuple>
 
 #include "../src/core/parts.h"
+#include "../src/core/times.h"
 #include "../src/engine/vulkan/measure.h"
 #include "../src/engine/vulkan/network.h"
 #ifdef RIFE_OPPONENTS
@@ -54,8 +55,6 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --beside <name>       only this, in builds with RIFE_OPPONENTS: 1000 intervals of 24 to 60 frames per second in which dis or memc makes the right half
 )";
 
-const char* const kFilters[] = {"bilinear", "catmull_rom", "bspline9"};  // Model::Filter
-
 std::string parts(int some) {  // their names, in quotes
   std::string s;
   for (const auto& [part, name] : kParts)
@@ -93,14 +92,10 @@ std::string temperatures() {
 }
 
 // Of times in ms, as members of a JSON object
-std::string mean_and_tail(std::vector<double> ms) {
-  std::sort(ms.begin(), ms.end());
-  double sum = 0;
-  for (const double x : ms) sum += x;
-  const auto at = [&](double share) { return ms[static_cast<size_t>(std::ceil(share * static_cast<double>(ms.size()))) - 1]; };
+std::string mean_and_tail(const std::vector<double>& ms) {
   char s[200];
-  std::snprintf(s, sizeof(s), "\"count\": %zu, \"mean_ms\": %.2f, \"p90_ms\": %.2f, \"p95_ms\": %.2f, \"p99_ms\": %.2f, \"max_ms\": %.2f", ms.size(),
-                sum / static_cast<double>(ms.size()), at(0.9), at(0.95), at(0.99), ms.back());
+  std::snprintf(s, sizeof(s), "\"count\": %zu, \"mean_ms\": %.2f, \"p90_ms\": %.2f, \"p95_ms\": %.2f, \"p99_ms\": %.2f, \"max_ms\": %.2f", ms.size(), mean(ms),
+                at_share(ms, 0.9), at_share(ms, 0.95), at_share(ms, 0.99), at_share(ms, 1));
   return s;
 }
 double uptime() { return std::atof(read_word("/proc/uptime").c_str()); }  // s
@@ -200,14 +195,11 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
         ms.push_back(f.ms);
         if (f.mhz > 0) mhz.push_back(f.mhz);
       }
-    const double average = mean(ms);
-    std::sort(ms.begin(), ms.end());
-    const auto share = [&](double q) { return ms[static_cast<size_t>(std::ceil(q * static_cast<double>(ms.size()))) - 1]; };
     std::printf("{\"case\": \"%s\", \"lines\": \"%s\", \"exit\": \"B%d\", \"runs\": %d, \"correction\": %d, \"local\": %d, \"bspline\": %d, ",
                 interval ? "24to60" : "30to60", lines ? std::to_string(lines).c_str() : "full", last, runs, correction,
                 correction && !(off & RIFE_LOCAL_CORRECTION), bspline);
-    std::printf("\"frames\": %zu, \"mean_ms\": %.4f, \"p90\": %.4f, \"p95\": %.4f, \"p99\": %.4f, \"max\": %.4f, \"mhz\": %.0f}\n", ms.size(), average,
-                share(0.9), share(0.95), share(0.99), ms.back(), mean(mhz));
+    std::printf("\"frames\": %zu, \"mean_ms\": %.4f, \"p90\": %.4f, \"p95\": %.4f, \"p99\": %.4f, \"max\": %.4f, \"mhz\": %.0f}\n", ms.size(), mean(ms),
+                at_share(ms, 0.9), at_share(ms, 0.95), at_share(ms, 0.99), at_share(ms, 1), mean(mhz));
     std::fflush(stdout);
   };
   const std::vector<std::pair<int, int>> shared = {{360, 3}, {480, 3}, {720, 3}, {720, 4}};
@@ -524,9 +516,8 @@ class Bench {
         const double rest = period - wall.back();
         if (rest > 0) std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(rest));
       }
-      std::sort(gpu.begin(), gpu.end());
       std::printf("{\"%s\": %d, \"s\": %.0f, \"frames\": %zu, \"gpu_ms\": %.3f, \"p95_ms\": %.3f, \"wall_ms\": %.3f, ", period > 0 ? "paced" : "sustained",
-                  last, s, gpu.size(), median(gpu), gpu[gpu.size() * 95 / 100], median(wall));
+                  last, s, gpu.size(), median(gpu), at_share(gpu, 0.95), median(wall));
       if (period <= 0) std::printf("\"mhz\": %.0f, ", with_clock.run()[0].mhz);  // in paced runs the clock kernel would raise the clock
       std::printf("%s}\n", temperatures().c_str());
       std::fflush(stdout);
@@ -671,7 +662,7 @@ int run(const Options& o) {
               of_blocks([](const Block& b) { return static_cast<int>(b.dilations.size()); }).c_str(), model.area_inputs ? "true" : "false");
   std::printf("\"frame\": \"%dx%d\", \"bits\": %d, \"network_lines\": %d, %s}\n", clip.video.width, clip.video.height, clip.video.bits,
               picture_size(clip.video, clip.lines, 0, model.padding()).h, temperatures().c_str());
-  std::printf("{\"off\": [%s], \"output_filter\": \"%s\", \"arithmetic\": \"%s\"}\n", parts(o.off).c_str(), kFilters[model.filter],
+  std::printf("{\"off\": [%s], \"output_filter\": \"%s\", \"arithmetic\": \"%s\"}\n", parts(o.off).c_str(), Model::kFilters[model.filter],
               model.int8 ? "int8" : "fp16");
   std::fflush(stdout);
   if (o.levels > 0) {

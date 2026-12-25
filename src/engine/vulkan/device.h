@@ -3,11 +3,14 @@
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 #include "steps.h"
+
+enum Vendor : uint32_t { AMD = 0x1002, NVIDIA = 0x10de, QUALCOMM = 0x5143, INTEL = 0x8086 };
 
 // Its matrix steps are on fp16, held by one wave of `lanes`
 struct Device : MatrixSteps {
@@ -49,6 +52,11 @@ struct Device : MatrixSteps {
   size_t memory = 0;             // bytes of its largest one
   uint32_t places = 0x76543210;  // which sums a lane holds (matrix.slang)
 
+  // What no driver tells and is measured per vendor; the members say why
+  void made_by(uint32_t vendor, int widest_wave, bool can_round) {
+    addresses = fp32 = vendor == NVIDIA, constant_registers = vendor == QUALCOMM, asks_to_round = vendor == NVIDIA && can_round;
+    pixel_lanes = vendor == INTEL ? 0 : std::min(64, widest_wave);
+  }
   std::string shape() const { return std::to_string(M) + "x" + std::to_string(N); }      // in the names of the kernels
   std::string kernels() const { return plain ? "plain" : "matrix " + shape() + "x16"; }  // for people
   // 16 x 8 x 16 and 16 x 8 x 8: NVIDIA's. Their kernels want the values where its lanes have them (ROWS in matrix.slang)

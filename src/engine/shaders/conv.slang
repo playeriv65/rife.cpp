@@ -11,11 +11,6 @@
 // of a group share the steps of a tile, each takes every SPLIT-th, and the first one adds up the sums from group memory.
 #include "common.slang"
 ARGS(ConvArgs, 6);
-#define LRELU 0
-#define RES 1
-#define LAST 2
-#define FLOW 3
-#define CELL 4
 #define WHOLE 0
 #define PARTIAL 1
 #define SUM 2
@@ -30,9 +25,7 @@ GROUP_CONSTANT(0, GROUP, 64);   // lanes of a group
 #else
 [[vk::constant_id(3)]] const int PLACES = 0;
 #endif
-[[vk::constant_id(4)]] const int TARGET = 0;   // the output map: 0 one map, 1 split by parity, 2 three copies, 3 one map with the rows of the input map
 [[vk::constant_id(5)]] const int OUT24 = 0;    // 1: the output has 24 channels (and in MODE RES the input too), its second chunk 8 values per pixel; ROWS: number of that chunk
-[[vk::constant_id(6)]] const int SPLIT = 1;    // waves that share the steps of a tile
 GROUP_CONSTANT(7, SUMS, 1);                    // SPLIT > 1: the sums of a group
 #ifdef ROWS
 [[vk::constant_id(8)]] const int REST = 0;     // 1: behind PARTS steps of 16 input channels one of 8
@@ -41,6 +34,7 @@ static const int NARROW = OUT24;               // the chunk of the output that h
 static const int NARROW = 1;
 #endif
 #include "matrix.slang"
+#include "conv_map.slang"
 #if defined(ROWS) && (MODE == LRELU || MODE == RES)  // the values of two channels in one piece
 typedef half2 Values;
 typedef float2 Floats;
@@ -90,16 +84,7 @@ BIND(5) StructuredBuffer<Values> r;
 groupshared float shared_sums[SUMS];  // [tile of pixels][wave][tile of channels][lane][of those that it holds]
 #endif
 
-int off(int t) { return a.off[t >> 2][t & 3]; }
-int row_of(int p) { return int((float(p) + 0.5) * a.inv_pitch); }  // p / pitch, exact for p < 2^20
-
 #if STAGE != PARTIAL
-#if MODE != LAST && MODE != FLOW && MODE != CELL
-int output_pixel(int px, int py) {
-  if (TARGET == 1) return a.obase + ((py & 1) * 2 + (px & 1)) * a.oplane + (py >> 1) * a.opitch + (px >> 1);
-  return a.obase + py * a.opitch + px;
-}
-#endif
 #if M == 64
 #if MODE == LAST
 void level_pixel(int px, int py, int parity, int j, float4 fl, float4 ma, float4 ga, float4 gb) {
@@ -152,11 +137,7 @@ void main(uint3 group : SV_GroupID) {
 #else
   if (SPLIT == 1 && mt >= a.mtiles) return;
 #endif
-#if MODE == FLOW
-  const int tap0 = nt * N / 32 * 4;
-#else
-  const int tap0 = a.taps == 4 ? nt * N / 64 * 4 : 0;
-#endif
+  const int tap0 = FIRST_TAP(nt);
 #if M == 64
   Sums acc = no_sums();
   const int part = int(group.z), steps = a.taps * a.chunks, to = (part + 1) * steps / a.parts;
@@ -187,7 +168,7 @@ void main(uint3 group : SV_GroupID) {
 
 #else
 #ifdef ROWS
-  static const int TILES = 8;  // the most of NT
+  static const int TILES = MOST_TILES;  // of NT
 #else
   static const int TILES = 4;
 #endif

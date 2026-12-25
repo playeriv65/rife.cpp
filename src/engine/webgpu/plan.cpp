@@ -9,11 +9,13 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "../../core/choice.h"
 #include "../../core/compare.h"
 #include "../../core/failure.h"
+#include "../../core/intervals.h"
 #include "../../core/new_rate.h"
 #include "../../core/quality.h"
 #include "../vulkan/network.h"
@@ -105,7 +107,7 @@ Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::
 // What network.cpp calls for GPUs that WebGPU does not show: with matrix units, on-chip memory
 Buf Vulkan::tile_buffer(size_t, size_t&) { refuse("on-chip memory"); }
 void Vulkan::download(const Buf&, void*, size_t) { refuse("waiting"); }
-void Vulkan::run(const Program&, const std::function<void()>&) { refuse("waiting"); }
+void Vulkan::run(const std::function<void(VkCommandBuffer)>&, const std::function<void()>&) { refuse("waiting"); }
 const std::map<std::string, Spirv>& embedded_kernels() {
   static const std::map<std::string, Spirv> none;
   return none;
@@ -131,7 +133,8 @@ class Player {
         weights(vk, model),
         realtime_(realtime),
         off_(off),
-        chroma_location_(chroma_location) {
+        chroma_location_(chroma_location),
+        intervals_(off, realtime, v) {
     for (const Level& l : model.levels_for(v.width, v.height, realtime)) {
       const Size size = picture_size(v, l.lines, lines, model.padding());
       auto it = std::find_if(networks_.begin(), networks_.end(), [&](const auto& n) { return n->size == size; });
@@ -144,7 +147,7 @@ class Player {
   void forget() {
     std::fill(std::begin(held_), std::end(held_), kNone);
     for (const auto& n : networks_) std::fill(std::begin(n->encoded), std::end(n->encoded), kNone);
-    run_ = {}, intervals_.clear(), cells_.clear();
+    run_ = {}, intervals_ = {off_, realtime_, frames.video}, cells_.clear();
     if (opponents_) opponents_->forget();
   }
 
@@ -161,18 +164,8 @@ class Player {
 
   // Every kernel that a level may need is known to the host after this
   void prepare(int level) {
-    const struct {
-      float t;
-      bool alone;
-    } kinds[] = {{0.25f, false}, {0.25f, true}, {0.5f, false}};
-    uint64_t id = 0;
-    for (int i = 0; i < Frames::kSlots; ++i) take(--id, level, true);
-    for (const auto& kind : kinds) {
-      intervals_ = {{id, id + 1, kind.alone}};
-      interpolate(id, id + 1, kind.t, level, true);
-      id += 2;
-    }
-    forget();
+    frames.prepare(0), frames.shrink(0, 0);
+    network(*speeds[level].sized).every_kernel(speeds[level].block);
   }
 
   // A frame that has just arrived: what can be computed of it alone, for the next call of `interpolate`, and its cells (../../core/compare.h)
@@ -189,10 +182,6 @@ class Player {
   void seen(uint64_t id, Cells cells) {
     if (cells_.size() == 4) cells_.pop_front();
     cells_.push_back({id, std::move(cells)});
-  }
-  void seen(uint64_t id, const float* cells) {  // as `take` has them made
-    const int size = Cells::size(frames.video), h = frames.video.height / size, w = frames.video.width / size;
-    seen(id, Cells{h, w, std::vector<float>(cells, cells + static_cast<size_t>(h) * w)});
   }
   rife_change change(uint64_t a, uint64_t b) const {
     const Cells* found[2] = {};
@@ -215,10 +204,10 @@ class Player {
       slots[i] = place(pair[i], slots[1 - i], i, used_);
       encode(*speed.sized, slots[i], pair[i], full_range);
     }
-    Network& network = *speed.sized->network;
-    const float ran_at = interval(a, b, t).alone ? t : Network::kMiddle;
+    Network& network = this->network(*speed.sized);
+    const float ran_at = intervals_.alone(a, b, t) ? t : Network::kMiddle;
     const Run wanted = {speed.sized, speed.block, a, b, ran_at};
-    if (!(wanted == run_)) add(network.flow_at(slots[0], slots[1], ran_at, speed.block));
+    if (wanted != run_) add(network.flow_at(slots[0], slots[1], ran_at, speed.block));
     run_ = wanted;
     add(network.output(slots[0], slots[1], t, ran_at, speed.block, chroma_location_));
     if (beside_.method) add(opponents_->beside(beside_.method, slots, pair, t, full_range, chroma_location_, beside_.area));
@@ -226,18 +215,10 @@ class Player {
   }
 
   // Whether the last output, of the time t, shares a run in a file: `moved` says whether that was right
-  bool shared(float t) const { return !realtime_ && run_.t != t; }
+  bool shared(float t) const { return !realtime_ && std::get<float>(run_) != t; }
 
-  // pixels: the mean length of the motion that the last run between two frames has measured (motion.slang), in pixels of the frame. Whether it is fast: in a
-  // file every output has a run for its time then, as in Engine::interpolate
-  bool moved(uint64_t a, uint64_t b, double pixels) {
-    const Size shown = frames.plane[0].size;
-    const double motion = pixels * 1080 / std::min(shown.h, shown.w);
-    const bool fast = motion > Network::kFast;
-    for (Interval& i : intervals_)
-      if (i.a == a && i.b == b) i.motion = motion, i.alone |= !realtime_ && fast;
-    return fast;
-  }
+  // pixels: the mean length of the motion that the last run between two frames has measured (motion.slang)
+  bool moved(uint64_t a, uint64_t b, double pixels) { return intervals_.moved(a, b, pixels); }
 
   const Model model;
   Vulkan vk;
@@ -255,29 +236,20 @@ class Player {
   std::vector<Speed> speeds;
 
  private:
-  struct Run {
-    const Sized* sized = nullptr;
-    int block = 0;
-    uint64_t a = kNone, b = kNone;
-    float t = 0;
-    bool operator==(const Run& o) const { return sized == o.sized && block == o.block && a == o.a && b == o.b && t == o.t; }
-  };
-  struct Interval {
-    uint64_t a, b;
-    bool alone;
-    std::vector<float> times = {};
-    double motion = -1;
-  };
+  using Run = std::tuple<const Sized*, int, uint64_t, uint64_t, float>;  // as State::Run of ../vulkan/engine.cpp
 
   static Vulkan& set(Vulkan& vk, const Device& d) {
     vk.d.fp32 = d.fp32, vk.d.addresses = d.addresses, vk.d.busy = d.busy, vk.d.group_memory = d.group_memory, vk.d.code_images = true;
     return vk;
   }
 
-  void encode(Sized& sized, int slot, uint64_t id, bool full_range) {
+  Network& network(Sized& sized) {
     if (!sized.network) sized.network = std::make_unique<Network>(vk, weights, frames, sized.size, off_);
+    return *sized.network;
+  }
+  void encode(Sized& sized, int slot, uint64_t id, bool full_range) {
     if (sized.encoded[slot] == id) return;
-    add(sized.network->encode(slot, full_range));
+    add(network(sized).encode(slot, full_range));
     sized.encoded[slot] = id;
   }
   const std::vector<HostStep>& finished() {  // the arguments stay where they are from now on
@@ -307,25 +279,6 @@ class Player {
     return slot;
   }
 
-  const Interval* before(const Interval& i) const {
-    for (const Interval& o : intervals_)
-      if (o.b == i.a && &o != &i) return &o;
-    return nullptr;
-  }
-  Interval& interval(uint64_t a, uint64_t b, float t) {
-    auto it = std::find_if(intervals_.begin(), intervals_.end(), [&](const Interval& i) { return i.a == a && i.b == b; });
-    if (it == intervals_.end()) {
-      if (intervals_.size() == 8) intervals_.pop_front();
-      intervals_.push_back({a, b, false}), it = intervals_.end() - 1;
-      const Interval* last = before(*it);
-      it->alone = (off_ & RIFE_SHARED_RUN) || (last && last->times.size() == 1);
-      while (last && last->motion < 0) last = before(*last);
-      it->alone |= realtime_ && last && last->motion > Network::kFast;
-    }
-    if (std::find(it->times.begin(), it->times.end(), t) == it->times.end()) it->times.push_back(t);
-    return *it;
-  }
-
   std::vector<std::unique_ptr<Sized>> networks_;
   std::unique_ptr<Opponents> opponents_;  // made when a picture first has two halves
   struct {
@@ -336,7 +289,7 @@ class Player {
   const int off_, chroma_location_;
   uint64_t held_[Frames::kSlots], used_[Frames::kSlots] = {}, came_[Frames::kSlots] = {}, calls_ = 0;
   Run run_;
-  std::deque<Interval> intervals_;
+  Intervals intervals_;
   std::deque<std::pair<uint64_t, Cells>> cells_;
   std::vector<HostStep> steps_;
   std::vector<Launch> launches_;
@@ -367,7 +320,7 @@ EXPORT(rife_web_release) void rife_web_release(char* memory) { delete[] memory; 
 struct Settings {
   rife_video video;
   int realtime, network_height, off;  // rife_options
-  int nvidia;                         // Device: fp32, addresses
+  int nvidia;                         // Device::made_by
   int busy, group_memory;
   int chroma_location;  // rife_frame
 };
@@ -377,7 +330,7 @@ EXPORT(rife_web_open) int rife_web_open(const char* model, uint32_t bytes, const
     static_assert(sizeof(Settings) == 16 * sizeof(int));
     std::memcpy(&s, values, sizeof(s));
     Device d;
-    d.fp32 = d.addresses = s.nvidia, d.busy = s.busy, d.group_memory = s.group_memory;
+    d.made_by(s.nvidia ? NVIDIA : 0, 0, false), d.busy = s.busy, d.group_memory = s.group_memory;
     player =
         std::make_unique<Player>(Model(std::vector<char>(model, model + bytes), "given"), s.video, d, s.realtime, s.network_height, s.off, s.chroma_location);
   });
@@ -431,7 +384,7 @@ EXPORT(rife_web_moved) int rife_web_moved(uint32_t a, uint32_t b, double pixels)
 EXPORT(rife_web_take) int rife_web_take(uint32_t id, int level, int full_range, const HostStep** steps) {
   return steps_of(steps, [&]() -> auto& { return player->take(id, level, full_range); });
 }
-EXPORT(rife_web_seen) void rife_web_seen(uint32_t id, const float* cells) { player->seen(id, cells); }
+EXPORT(rife_web_seen) void rife_web_seen(uint32_t id, const float* cells) { player->seen(id, Cells(player->frames.video, cells)); }  // as `take` has them made
 // Instead of `take`: the caller has the first plane, in rows without gaps
 EXPORT(rife_web_look) void rife_web_look(uint32_t id, const void* luma) {
   const rife_video& v = player->frames.video;

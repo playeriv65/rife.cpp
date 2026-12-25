@@ -87,6 +87,19 @@ OF_IMAGE float texel_or_zero(Map t, int2 c) {
 #endif
 }
 
+#ifdef BITS16  // of the planes of a frame
+#define TEXEL [format("r16")]
+#else
+#define TEXEL [format("r8")]
+#endif
+
+// The luma of a frame, whose three planes are R, G, B (BT.709) or have it in the first one
+#ifdef RGB
+#define LUMA(planes, at) (0.2126 * bilinear(planes##0, at).x + 0.7152 * bilinear(planes##1, at).x + 0.0722 * bilinear(planes##2, at).x)
+#else
+#define LUMA(planes, at) bilinear(planes##0, at).x
+#endif
+
 // Four texels around u, a corner of them, as GatherRed returns them
 OF_IMAGE float4 gathered(Map t, float2 u) {
 #ifdef WEB

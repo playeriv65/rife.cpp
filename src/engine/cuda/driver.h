@@ -91,7 +91,6 @@ struct Copy {  // of a rectangle
   X(MemHostAlloc, "cuMemHostAlloc", (void** memory, size_t bytes, unsigned flags)) \
   X(MemFreeHost, "cuMemFreeHost", (void* memory)) \
   X(MemsetD8Async, "cuMemsetD8Async", (Address to, unsigned char value, size_t count, Stream stream)) \
-  X(MemsetD2D8Async, "cuMemsetD2D8Async", (Address to, size_t pitch, unsigned char value, size_t width, size_t height, Stream stream)) \
   X(MemcpyAsync, "cuMemcpyAsync", (Address to, Address from, size_t bytes, Stream stream)) \
   X(Memcpy2DAsync, "cuMemcpy2DAsync_v2", (const Copy* copy, Stream stream)) \
   X(ArrayCreate, "cuArray3DCreate_v2", (Array* array, const ArrayDescription* description)) \

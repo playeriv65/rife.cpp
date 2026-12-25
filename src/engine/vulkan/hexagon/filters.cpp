@@ -58,10 +58,7 @@ void encoder(std::vector<uint16_t>& all, const Model& m) {
   // The features of the 2 x 4 pixels of an output pair: [row][column][feature]
   const Layer l(m, "encoder.3");
   const int values = l.n / 4;
-  const Element element = [&](int out, int row, int column, int in) {  // out: [parity][feature]
-    const int parity = out / values, y = row - (parity >> 1), x = column - (parity & 1);
-    return y < 0 || y > 1 || x < 0 || x > 1 ? 0 : at(l, out, y * 2 + x, in);
-  };
+  const Element element = [&](int out, int row, int column, int in) { return half_to_float(l.at3x3(out, row * 3 + column, in)); };
   const auto channel = [&](int out) { return ((out / 16) * 2 + out / values % 2) * values + out % values; };
   add(
       all, T, 6, T, [&](int out, int tap, int in) { return of_pair(element, channel(out), out / (2 * values) % 2, tap, in); },
@@ -111,10 +108,7 @@ void full_resolution_block(std::vector<uint16_t>& all, const Model& m, int k) {
   constexpr int kValues = 5;
   const Layer l(m, block + "last", kValues);
   const auto row = [&](int y, int x, int v) { return (((y >> 1) * 2 + (x >> 1)) * 4 + (y & 1) * 2 + (x & 1)) * kValues + v; };
-  const auto element = [&](int y, int x, int v, int tap, int in) {
-    const int ty = tap / 3 - (y >> 1), tx = tap % 3 - (x >> 1);
-    return ty < 0 || ty > 1 || tx < 0 || tx > 1 ? 0 : at(l, row(y, x, v), ty * 2 + tx, in);
-  };
+  const auto element = [&](int y, int x, int v, int tap, int in) { return half_to_float(l.at3x3(row(y, x, v), tap, in)); };
   for (int half = 0; half < 2; ++half)  // two tiles with the flow of two rows each, from two rows of taps
     add(
         all, T, 6, l.k, [&](int out, int tap, int in) { return element(2 * half + out / 16, out / 4 % 4, out % 4, half * 3 + tap, in); },

@@ -12,8 +12,8 @@ BIND(2) Map coarser;  // the flow of the level before
 BIND(3) StructuredBuffer<float2> from;
 BIND(4) RWStructuredBuffer<float2> to;
 
-static const int P = 8, STRIDE = 3, N = 8;             // pixels of a patch, from patch to patch, patches of a group per side
-static const int T = (N - 1) * STRIDE + P, G = T + 3;  // pixels of a group; with a border, an even number
+static const int P = PATCH, STRIDE = PATCH_STEP, N = 8;  // pixels of a patch, from patch to patch, patches of a group per side
+static const int T = (N - 1) * STRIDE + P, G = T + 3;    // pixels of a group; with a border, an even number
 groupshared float shade[G * G];
 groupshared uint2 pixels[T * T];  // halves: luma, its differences along x and y (Sobel)
 

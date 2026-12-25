@@ -86,16 +86,6 @@ std::vector<VkPhysicalDevice> sorted_devices(VkInstance instance_) {
   return all;
 }
 
-std::string uuid(const uint8_t* u) {
-  std::string s;
-  char two[3];
-  for (int i = 0; i < 16; ++i) {
-    std::snprintf(two, sizeof(two), "%02x", u[i]);
-    s += (i == 4 || i == 6 || i == 8 || i == 10 ? "-" : "") + std::string(two);
-  }
-  return s;
-}
-
 #ifdef RIFE_EMULATED
 // For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16, 8x8, 8x16 or plain, and
 // "16 fp32" or "plain fp32" with the kernels per pixel as on NVIDIA, "16 rows" and "16 columns" with its matrix steps too, "plain registers" as an Adreno
@@ -168,6 +158,10 @@ std::vector<VkExtensionProperties> extensions_of(VkInstance instance_, VkPhysica
   return all;
 }
 
+bool among(const std::vector<VkExtensionProperties>& all, const char* name) {
+  return std::any_of(all.begin(), all.end(), [&](const VkExtensionProperties& e) { return !std::strcmp(e.extensionName, name); });
+}
+
 // Features as a driver has them, or as they are asked for
 struct Features {
   VkPhysicalDeviceVulkan13Features f13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
@@ -196,6 +190,8 @@ void ask_for_features(VkInstance instance_, VkPhysicalDevice p, Features& have) 
 #endif
 }
 
+bool computes(const VkQueueFamilyProperties& q) { return (q.queueFlags & VK_QUEUE_COMPUTE_BIT) != 0; }
+bool computes_timed(const VkQueueFamilyProperties& q) { return computes(q) && q.timestampValidBits; }
 std::vector<VkQueueFamilyProperties> families_of(VkInstance instance_, VkPhysicalDevice p) {
   INSTANCE(GetPhysicalDeviceQueueFamilyProperties);
   uint32_t n = 0;
@@ -217,10 +213,8 @@ std::string missing(const Device& d, const Features& have, const std::vector<VkQ
   }
 #undef X
   if (!names.empty()) return "the driver has no " + names;
-  const auto computes = [](const VkQueueFamilyProperties& q) { return (q.queueFlags & VK_QUEUE_COMPUTE_BIT) != 0; };
   if (std::none_of(families.begin(), families.end(), computes)) return "it has no queue for computing";
-  if (std::none_of(families.begin(), families.end(), [&](const auto& q) { return computes(q) && q.timestampValidBits; }))
-    return "its queue for computing has no timestamps";
+  if (std::none_of(families.begin(), families.end(), computes_timed)) return "its queue for computing has no timestamps";
   return "";
 }
 
@@ -230,11 +224,11 @@ std::string missing(const Device& d, const Features& have, const std::vector<VkQ
   static constexpr struct {
     uint32_t vendor, first, last;  // numbers of its devices
   } kTested[] = {
-      {0x10de, 0, ~0u},                 // NVIDIA: Turing, Ampere, Ada, Hopper and Blackwell, all that have them
-      {0x1002, 0x7446, 0x749f},         // AMD, RDNA 3: cards
-      {0x1002, 0x15bf, 0x15c8},         // and in processors: Radeon 740M to 780M
-      {0x1002, 0x1900, 0x1901},         //
-      {0x5143, 0x44000000, 0x44ffffff}  // Adreno 8xx
+      {NVIDIA, 0, ~0u},                   // Turing, Ampere, Ada, Hopper and Blackwell, all that have them
+      {AMD, 0x7446, 0x749f},              // RDNA 3: cards
+      {AMD, 0x15bf, 0x15c8},              // and in processors: Radeon 740M to 780M
+      {AMD, 0x1900, 0x1901},              //
+      {QUALCOMM, 0x44000000, 0x44ffffff}  // Adreno 8xx
   };
   return std::any_of(std::begin(kTested), std::end(kTested), [&](const auto& t) { return t.vendor == vendor && t.first <= device && device <= t.last; });
 }
@@ -250,9 +244,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, bool plain = false) {
   VkPhysicalDeviceVulkan12Properties p12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES};
   p12.pNext = &p13, prop.pNext = &p12;
   const std::vector<VkExtensionProperties> extensions = extensions_of(instance_, p);
-  const auto has = [&](const char* name) {
-    return std::any_of(extensions.begin(), extensions.end(), [&](const VkExtensionProperties& e) { return !std::strcmp(e.extensionName, name); });
-  };
+  const auto has = [&](const char* name) { return among(extensions, name); };
   if (has("VK_AMD_shader_core_properties")) p13.pNext = &amd;
   if (has("VK_NV_shader_sm_builtins")) p13.pNext = &nv;
   GetPhysicalDeviceProperties2(p, &prop);
@@ -279,10 +271,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, bool plain = false) {
   d.matrix = d.M > 0;
   d.lanes = d.M == 8 ? d.N : std::max(d.M, 32);  // a wave of 32 holds 16 x 16 on AMD and NVIDIA; Intel's has as many lanes as the step has columns
   if (!d.matrix || d.lanes < least || d.lanes > most) d.matrix = false, d.plain = true, d.M = d.N = 16, d.K = {16}, d.lanes = 32;
-  if (prop.properties.vendorID != 0x8086) d.pixel_lanes = std::min(64, most);
-  d.constant_registers = prop.properties.vendorID == 0x5143;
-  d.addresses = d.fp32 = prop.properties.vendorID == 0x10de;
-  d.asks_to_round = prop.properties.vendorID == 0x10de && p12.shaderRoundingModeRTEFloat16;
+  d.made_by(prop.properties.vendorID, most, p12.shaderRoundingModeRTEFloat16);
 #endif
   if (const uint32_t n = amd.shaderEngineCount * amd.shaderArraysPerEngineCount * amd.computeUnitsPerShaderArray * amd.simdPerComputeUnit)
     d.busy = static_cast<int>(6 * n);
@@ -334,8 +323,7 @@ std::string shapes(const Device& d, VkComponentTypeKHR input) {
 
 std::vector<Engine::Feature> features_of(const Device& d, const Features& have, const std::vector<VkQueueFamilyProperties>& families, bool filters_cubic) {
   const std::string fp16 = shapes(d, VK_COMPONENT_TYPE_FLOAT16_KHR), int8 = shapes(d, VK_COMPONENT_TYPE_SINT8_KHR);
-  const bool stamps =
-      std::any_of(families.begin(), families.end(), [](const auto& q) { return (q.queueFlags & VK_QUEUE_COMPUTE_BIT) && q.timestampValidBits; });
+  const bool stamps = std::any_of(families.begin(), families.end(), computes_timed);
   const auto number = [](double v) {
     std::array<char, 32> s{};
     std::snprintf(s.data(), s.size(), "%.3g", v);
@@ -369,11 +357,10 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
     Features have;
     ask_for_features(instance_, p, have);
     const std::vector<VkQueueFamilyProperties> families = families_of(instance_, p);
-    const std::vector<VkExtensionProperties> extensions = extensions_of(instance_, p);
-    const bool cubic = std::any_of(extensions.begin(), extensions.end(), [](const auto& e) { return !std::strcmp(e.extensionName, "VK_EXT_filter_cubic"); });
+    const bool cubic = among(extensions_of(instance_, p), "VK_EXT_filter_cubic");
     const std::string version = std::to_string(VK_API_VERSION_MAJOR(d.version)) + '.' + std::to_string(VK_API_VERSION_MINOR(d.version)) + '.' +
                                 std::to_string(VK_API_VERSION_PATCH(d.version));
-    all.push_back({d.name, uuid(id.deviceUUID), std::string(driver.driverName) + ' ' + driver.driverInfo, d.kernels(), name_of(d.kind), version, d.memory,
+    all.push_back({d.name, uuid_text(id.deviceUUID), std::string(driver.driverName) + ' ' + driver.driverInfo, d.kernels(), name_of(d.kind), version, d.memory,
                    missing(d, have, families), features_of(d, have, families, cubic)});
   }
   return all;
@@ -409,9 +396,7 @@ Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments, bool pl
 
 Vulkan::~Vulkan() { destroy(); }
 
-bool Vulkan::has(const char* extension) const {
-  return std::any_of(extensions_.begin(), extensions_.end(), [&](const VkExtensionProperties& e) { return !std::strcmp(e.extensionName, extension); });
-}
+bool Vulkan::has(const char* extension) const { return among(extensions_, extension); }
 
 void Vulkan::create_device() {
   INSTANCE(CreateDevice);
@@ -469,7 +454,7 @@ void Vulkan::create_device() {
   // A family that only computes runs beside the one that draws the desktop and the player's window
   int computes = -1, computes_only = -1;
   for (int i = static_cast<int>(families.size()) - 1; i >= 0; --i) {
-    if (!(families[i].queueFlags & VK_QUEUE_COMPUTE_BIT) || !families[i].timestampValidBits) continue;
+    if (!computes_timed(families[i])) continue;
     computes = i;
     if (!(families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT)) computes_only = i;
   }
@@ -549,7 +534,7 @@ fs::file_time_type written(const fs::path& file) {
 void Vulkan::open_cache(const std::string& folder, const uint8_t* device) {
   std::vector<char> old;
   if (!folder.empty()) {
-    cache_file_ = folder + "/pipelines-" + uuid(device) + ".bin";
+    cache_file_ = folder + "/pipelines-" + uuid_text(device) + ".bin";
     cache_seen_ = written(fs::u8path(cache_file_)), old = content(fs::u8path(cache_file_));
   }
   cache_ = make_cache(old);
@@ -635,7 +620,7 @@ VkBuffer Vulkan::make_buffer(size_t size, VkBufferUsageFlags usage, bool shared)
 Buf Vulkan::buffer(size_t size, bool host) {
   constexpr VkBufferUsageFlags kCopies = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
   Buf b;
-  b.size = (size + 255) & ~size_t{255};
+  b.size = aligned(size, 256);
   const VkBufferUsageFlags pointers = d.addresses ? VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT : 0;
   b.b = make_buffer(b.size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | pointers | kCopies);
   VkMemoryRequirements r;
@@ -667,7 +652,7 @@ VkDeviceMemory Vulkan::tile_block() {  // the whole on-chip memory, allocated on
 }
 
 size_t Vulkan::place(const VkTileMemoryRequirementsQCOM& t, size_t& at) const {
-  const size_t from = (at + t.alignment - 1) / t.alignment * t.alignment;
+  const size_t from = aligned(at, t.alignment);
   if (from + t.size > tile_heap()) throw Failure(RIFE_FAILED, "the on-chip memory is full");
   at = from + t.size;
   return from;
@@ -746,12 +731,12 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
     VkMemoryRequirements r;
     GetImageMemoryRequirements(dev, im.i, &r);
     alignment = std::max(alignment, r.alignment);
-    start.push_back((end + r.alignment - 1) / r.alignment * r.alignment);
+    start.push_back(aligned(end, r.alignment));
     im.at = start.back() + l.offset, im.pitch = l.rowPitch, end = start.back() + r.size, types &= r.memoryTypeBits;
     if (im.pitch % t.bytes) refuse("its images do not have whole texels per row");
     v.push_back(im);
   }
-  whole->size = (end + 255) & ~size_t{255};
+  whole->size = aligned(end, 256);
   Place place{};
   if (sharing) {
     *whole = shared_buffer(whole->size), place = {shared_.m, whole->at};
@@ -796,7 +781,7 @@ void Vulkan::share(int dma_buf, size_t size) {
 }
 
 size_t Vulkan::take_shared(size_t size, size_t alignment) {
-  const size_t at = (shared_.used + alignment - 1) / alignment * alignment;
+  const size_t at = aligned(shared_.used, alignment);
   if (at + size > shared_.size) throw Failure(RIFE_FAILED, "the shared memory is too small");
   shared_.used = at + size;
   return at;
@@ -811,7 +796,7 @@ Buf Vulkan::shared_view(size_t at, size_t size) {
 }
 Buf Vulkan::shared_buffer(size_t size) {
   constexpr size_t kPage = 4096;  // more than any alignment that images in rows of texels ask for
-  size = (size + 255) & ~size_t{255};
+  size = aligned(size, 256);
   return shared_view(take_shared(size, kPage), size);
 }
 
@@ -896,7 +881,7 @@ void Vulkan::upload(const Buf& b, const void* data, size_t bytes) {
   const VkBufferCopy r = {staged_, 0, bytes};
   CmdCopyBuffer(c, stage_.b, b.b, 1, &r);
   barrier(c);
-  staged_ += (bytes + 255) & ~size_t{255};
+  staged_ += aligned(bytes, 256);
 }
 
 void Vulkan::download(const Buf& b, void* data, size_t bytes) {
@@ -1153,12 +1138,4 @@ void Vulkan::run(const std::function<void(VkCommandBuffer)>& f, const std::funct
   submit(own_, own_done_);
   if (meanwhile) meanwhile();
   wait(own_done_);
-}
-
-void Vulkan::run(const Program& p, const std::function<void()>& meanwhile) {
-  run(
-      [&](VkCommandBuffer c) {
-        for (const Launch& l : p) record(c, l);
-      },
-      meanwhile);
 }

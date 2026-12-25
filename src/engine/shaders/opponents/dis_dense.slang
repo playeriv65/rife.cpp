@@ -11,7 +11,7 @@ PICTURE(3, half2, float2, "rg32f", flow);
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
-  static const int P = 8, STRIDE = 3;
+  static const int P = PATCH, STRIDE = PATCH_STEP;
   const int2 c = int2(id.xy) + a.begin, size = int2(a.w, a.h);
   if (any(c >= size)) return;
   const int2 last = min(c / STRIDE, int2(a.columns, a.rows) - 1), first = min(max(c - P + STRIDE, int2(0)) / STRIDE, last);

@@ -25,7 +25,7 @@ constexpr float kClear = 0.5;  // with less than this left the search ends
 template <class Sample, class Sum = uint32_t>
 Cells shrink(const rife_video& v, const rife_frame& f) {
   const int size = Cells::size(v);
-  Cells s{v.height / size, v.width / size, {}};
+  Cells s(v);
   s.means.reserve(static_cast<size_t>(s.h) * s.w);
   const int step = size < 8 ? 1 : 2;  // every second row is enough of a large cell
   const int counted = (size + step - 1) / step * size;

@@ -19,7 +19,7 @@ PICTURE(3, uint4, float4, "rgba16f", o);
 #endif
 
 static const int LANES = 128;
-static const int CW = 7, CH = 32;  // output of a group: columns of eight pixels, rows
+static const int CW = COEFFICIENTS_W / 8, CH = COEFFICIENTS_H;  // output of a group: columns of eight pixels, rows
 static const int TW = CW + 1, TH = CH + 8;  // with a border of four pixels
 static const half TAPS[5] = {1.72553938h, -0.46235688h, 0.12388815h, -0.03319573h, 0.00889477h};  // of the distances 0 to 4
 
@@ -37,12 +37,7 @@ OF_IMAGE void read(Map x, int2 c, out half4 upper, out half4 lower) {
     q[i] = x.Load(int3(clamp(c + int2(i, 1), int2(0), n), 0)).x;
   }
 #else
-#ifdef WEB
-#define GATHER(at) x.GatherRed(linear_clamp, (at) / float2(size_of(x)))
-#else
-#define GATHER(at) x.GatherRed(at)
-#endif
-  const float4 l = GATHER(float2(c + 1)), r = GATHER(float2(c) + float2(3, 1));  // lower left, lower right, upper right, upper left
+  const float4 l = gathered(x, float2(c + 1)), r = gathered(x, float2(c) + float2(3, 1));  // lower left, lower right, upper right, upper left
   p = float4(l.wz, r.wz);
   q = float4(l.xy, r.xy);
 #endif

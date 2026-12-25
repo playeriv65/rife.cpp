@@ -1,11 +1,6 @@
 // The planes of a new frame whose samples of a pixel lie side by side. A lane computes a pixel.
 #include "common.slang"
 ARGS(PackArgs, 4);
-#ifdef BITS16
-#define TEXEL [format("r16")]
-#else
-#define TEXEL [format("r8")]
-#endif
 BIND(0) StructuredBuffer<uint> packed;
 BIND(1) TEXEL RWTexture2D<float> red;
 BIND(2) TEXEL RWTexture2D<float> green;

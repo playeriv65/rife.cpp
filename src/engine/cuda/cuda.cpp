@@ -2,7 +2,6 @@
 // has another body, on NVIDIA's driver. Its handles stand for the objects below. The kernels are machine code already (build.py), nothing is compiled at run
 // time.
 #include <algorithm>
-#include <cstdio>
 #include <cstring>
 #ifdef _WIN32
 #include <windows.h>
@@ -206,14 +205,9 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
     CHECK(DeviceGet(&device, i));
     CHECK(DeviceGetName(name, sizeof(name), device));
     CHECK(DeviceGetUuid(u, device));
-    std::string id;
-    for (int k = 0; k < 16; ++k) {
-      char two[3];
-      std::snprintf(two, sizeof(two), "%02x", u[k]);
-      id += (k == 4 || k == 6 || k == 8 || k == 10 ? "-" : "") + std::string(two);
-    }
     Engine::Gpu g;
-    g.name = name, g.id = id, g.driver = driver_version(), g.kernels = "tensor cores", g.kind = attribute(device, ATTRIBUTE_INTEGRATED) ? "integrated" : "card";
+    g.name = name, g.id = uuid_text(u), g.driver = driver_version(), g.kernels = "tensor cores",
+    g.kind = attribute(device, ATTRIBUTE_INTEGRATED) ? "integrated" : "card";
     CHECK(DeviceTotalMem(&g.memory, device));
     if (generation(device) < kFirst) g.missing = kTooOld;
     found.push_back(g);
@@ -287,8 +281,8 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
   size_t end = 0;
   for (const Texel& t : texels) {
     Img i;
-    i.w = w, i.h = h, i.texel = t.bytes, i.at = end, i.pitch = (static_cast<size_t>(w) * t.bytes + kRow - 1) / kRow * kRow;
-    end = (end + i.pitch * h + kStart - 1) / kStart * kStart;
+    i.w = w, i.h = h, i.texel = t.bytes, i.at = end, i.pitch = aligned(static_cast<size_t>(w) * t.bytes, kRow);
+    end = aligned(end + i.pitch * h, kStart);
     made.push_back(i);
   }
   *whole = buffer(end);
@@ -493,13 +487,6 @@ void Vulkan::run(const std::function<void(VkCommandBuffer)>& f, const std::funct
   submit(own_, own_done_);
   if (meanwhile) meanwhile();
   wait(own_done_);
-}
-void Vulkan::run(const Program& p, const std::function<void()>& meanwhile) {
-  run(
-      [&](VkCommandBuffer c) {
-        for (const Launch& l : p) record(c, l);
-      },
-      meanwhile);
 }
 
 // What the C++ of the Vulkan engine calls only for other GPUs or for measurements of its own kernels

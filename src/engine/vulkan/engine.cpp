@@ -14,6 +14,7 @@
 #include <numeric>
 #include <set>
 #include <thread>
+#include <tuple>
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -22,6 +23,7 @@
 #include "../../core/choice.h"
 #include "../../core/compare.h"
 #include "../../core/failure.h"
+#include "../../core/intervals.h"
 #include "../../core/level_order.h"
 #include "network.h"
 #ifdef RIFE_OPPONENTS
@@ -129,7 +131,7 @@ struct VulkanEngine::State {
   int first_of(const rife_frame& a, const rife_frame& b) const {
     return a.id != b.id && std::find(std::begin(held), std::end(held), b.id) != std::end(held) ? 1 : 0;
   }
-  double compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, float& ran_at, const rife_output& out, const Beside* beside);
+  double compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, bool& again, const rife_output& out, const Beside* beside);
 #ifdef RIFE_OPPONENTS
   void compute_beside(Recording& work, const int slots[2], const rife_frame& a, const rife_frame& b, float t, const Beside& beside);
   std::unique_ptr<Opponents> opponents;  // made when a picture first has two halves
@@ -168,22 +170,9 @@ struct VulkanEngine::State {
   std::deque<Speed> speeds;  // of the levels
   void make(Speed& speed, bool behind);
   bool compiled(const Speed& speed) const;
-  struct Run {  // of a network, whose flow and mask are still there
-    const Sized* sized = nullptr;
-    int block = 0;
-    uint64_t a = kNone, b = kNone;
-    float t = 0;
-    bool operator==(const Run& o) const { return sized == o.sized && block == o.block && a == o.a && b == o.b && t == o.t; }
-  } run;
-  struct Interval {  // between two frames
-    uint64_t a, b;
-    bool alone;  // every output has a run of the network for its time; else they share one in the middle
-    std::vector<float> times = {};
-    double motion = -1;  // Network::kFast; not known yet
-  };
-  std::deque<Interval> intervals;  // the last ones
-  Interval& interval(uint64_t a, uint64_t b);
-  const Interval* before(const Interval& i) const;
+  using Run = std::tuple<const Sized*, int, uint64_t, uint64_t, float>;  // of a network: its last block, both frames, the time
+  Run run;                                                               // whose flow and mask are still there
+  Intervals intervals;
   const bool realtime;
   const int off;
 
@@ -233,6 +222,7 @@ VulkanEngine::State::State(const Model& model, const rife_options& options, cons
     : vk(options.gpu, options.cache ? options.cache : "", false, plain),
       frames(vk, v, model.filter),
       weights(vk, model),
+      intervals(options.off, options.realtime, v),
       realtime(options.realtime),
       off(options.off) {
   std::fill(std::begin(held), std::end(held), kNone), std::fill(std::begin(cells_of), std::end(cells_of), kNone);
@@ -330,29 +320,6 @@ std::unique_ptr<Network> VulkanEngine::State::make_network(Size picture) {
   }
 #endif
   return std::make_unique<Network>(vk, weights, frames, picture, off);
-}
-
-const VulkanEngine::State::Interval* VulkanEngine::State::before(const Interval& i) const {  // the one that ends where it begins; none after a cut or a jump
-  for (const Interval& o : intervals)
-    if (o.b == i.a && &o != &i) return &o;
-  return nullptr;
-}
-
-// What an interval costs is decided when its first output is wanted. One output only, as between 50 and 60 frames per second, is best computed at its own time.
-// In playback, fast motion between the last frames whose motion is known speaks for a run per output too; files look at the interval itself
-// (VulkanEngine::interpolate)
-VulkanEngine::State::Interval& VulkanEngine::State::interval(uint64_t a, uint64_t b) {
-  for (Interval& i : intervals)
-    if (i.a == a && i.b == b) return i;
-  if (intervals.size() == 8) intervals.pop_front();
-  intervals.push_back({a, b, false});
-  Interval& now = intervals.back();
-  const Interval* last = before(now);
-  now.alone = off & RIFE_SHARED_RUN || (last && last->times.size() == 1);
-  if (!realtime) return now;
-  while (last && last->motion < 0) last = before(*last);
-  now.alone |= last && last->motion > Network::kFast;
-  return now;
 }
 
 // The slot that holds the frame, or the one that was not needed for the longest time
@@ -481,8 +448,8 @@ double VulkanEngine::State::time_alone(int level) {
     a.id = --unseen_id, b.id = --unseen_id;
     Job& job = take({a.id, Network::kMiddle});
     const GiveBack give_back{*this, job};
-    float ran_at = 0;
-    return compute(job, a, b, Network::kMiddle, l, ran_at, {}, nullptr);
+    bool again = false;
+    return compute(job, a, b, Network::kMiddle, l, again, {}, nullptr);
   };
   constexpr int kRuns = 4;  // the first one wakes the GPU up
   double ms = 1e9, beside = 1e9;
@@ -716,8 +683,8 @@ void VulkanEngine::State::compute_beside(Recording& work, const int slots[2], co
 }
 #endif
 
-// `ran_at`: for which time the network has run. out: where the frame goes instead of the job's own memory, or none
-double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, float& ran_at, const rife_output& out,
+// again: the output shared a run, and is only right with one of its own. out: where the frame goes instead of the job's own memory, or none
+double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, bool& again, const rife_output& out,
                                     const Beside* beside) {
   Speed& speed = speeds[level];
   std::unique_lock<std::mutex> lock(order);
@@ -736,11 +703,9 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
       speed.sized->encoded[slot] = f.id;
     }
   }
-  Interval& now = interval(a.id, b.id);
-  if (std::find(now.times.begin(), now.times.end(), t) == now.times.end()) now.times.push_back(t);
-  ran_at = now.alone ? t : Network::kMiddle;
+  const float ran_at = intervals.alone(a.id, b.id, t) ? t : Network::kMiddle;
   const Run wanted = {speed.sized, speed.block, a.id, b.id, ran_at};
-  if (!(wanted == run))
+  if (wanted != run)
     for (const Launch& l : network.flow_at(slots[0], slots[1], ran_at, speed.block)) work.add(l);
   run = wanted;
   for (const Launch& l : network.output(slots[0], slots[1], t, ran_at, speed.block, a.chroma_location)) work.add(l);
@@ -754,9 +719,7 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
   vk.copy(work.commands(), frames.motion, job.motion, frames.motion.size);
   const double ms = run_and_wait(work, lock, [&] { network.meanwhile(); });
   const float* const motions = reinterpret_cast<const float*>(job.motion.host);
-  constexpr int kPlaces = Frames::kMotions[0] * Frames::kMotions[1];
-  const Size shown = frames.plane[0].size;
-  interval(a.id, b.id).motion = std::accumulate(motions, motions + kPlaces, 0.0) / kPlaces * 1080 / std::min(shown.h, shown.w);
+  again = intervals.moved(a.id, b.id, std::accumulate(motions, motions + Frames::kMotions, 0.0) / Frames::kMotions) && ran_at != t;
   return ms;
 }
 
@@ -765,18 +728,9 @@ double VulkanEngine::interpolate(const rife_frame& a, const rife_frame& b, float
   if (!s.requests->any()) s.requests->ask(level);
   State::Job& job = s.take({a.id, t});
   const State::GiveBack give_back{s, job};
-  float ran_at = 0;
-  double ms = s.compute(job, a, b, t, level, ran_at, out, beside);
-  if (!s.realtime && ran_at != t) {
-    bool again = false;
-    {
-      const std::lock_guard<std::mutex> lock(s.order);
-      State::Interval& now = s.interval(a.id, b.id);
-      again = now.motion > Network::kFast;
-      now.alone |= again;
-    }
-    if (again) ms += s.compute(job, a, b, t, level, ran_at, out, beside);
-  }
+  bool again = false;
+  double ms = s.compute(job, a, b, t, level, again, out, beside);
+  if (again) ms += s.compute(job, a, b, t, level, again, out, beside);
   s.hand_over(job, out);
   if (s.choice) {
     const std::lock_guard<std::mutex> lock(s.choice_mutex);
@@ -843,11 +797,11 @@ rife_change VulkanEngine::compare(const rife_frame& a, const rife_frame& b) {
   }
   work.end();
   if (measured[0] || measured[1]) s.submit(work), vk.wait(job.done);
-  const int size = Cells::size(s.frames.video), h = s.frames.video.height / size, w = s.frames.video.width / size;
+  const Cells empty(s.frames.video);
   for (int i = 0; i < 2; ++i)
     if (measured[i]) {
-      const float* const from = reinterpret_cast<const float*>(job.cells.host) + static_cast<size_t>(i) * h * w;
-      s.cells[slots[i]] = {h, w, std::vector<float>(from, from + static_cast<size_t>(h) * w)}, s.cells_of[slots[i]] = pair[i]->id;
+      const float* const from = reinterpret_cast<const float*>(job.cells.host) + static_cast<size_t>(i) * empty.h * empty.w;
+      s.cells[slots[i]] = Cells(s.frames.video, from), s.cells_of[slots[i]] = pair[i]->id;
     }
   return ::compare(s.cells[slots[0]], s.cells[slots[1]]);
 }

@@ -2,11 +2,6 @@
 // of the result are apart, so that nothing flickers. It is what mpv takes for smaller pictures. A lane computes a pixel.
 #include "common.slang"
 ARGS(ScaleArgs, 2);
-#ifdef BITS16
-#define TEXEL [format("r16")]
-#else
-#define TEXEL [format("r8")]
-#endif
 BIND(0) Map whole;
 BIND(1) TEXEL RWTexture2D<float> scaled;
 

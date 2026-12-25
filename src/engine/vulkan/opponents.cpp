@@ -8,27 +8,19 @@
 
 const std::map<std::string, Spirv>& opponent_kernels();  // of src/engine/shaders/opponents
 
-using kernel_arguments::BesideArgs;
-using kernel_arguments::DisArgs;
-using kernel_arguments::float2;
-using kernel_arguments::HalfArgs;
-using kernel_arguments::MemcArgs;
+using namespace kernel_arguments;
 
 namespace {
 
-constexpr int kPatch = 8, kStride = 3, kFinest = 1;  // of DIS, as in OpenCV's preset "medium"
+constexpr int kFinest = 1;  // level of DIS, as in OpenCV's preset "medium"
 // The search of DIS: how far away the neighbours are whose vectors the rounds try, 0 for the coarser flow, at 1 / 2, 1 / 4 and below; the steps of a round, and
 // how much longer they are than in OpenCV, which takes 12 of the short ones twice. With neighbours far away a vector spreads as in OpenCV's walk over the
 // patches
 const std::vector<int> kReach[] = {{0, 1}, {0, 2, 1}, {0, 4, 2, 1}};
 constexpr int kSteps = 3, kStepLength = 6;
 constexpr int kFixed = 3, kSweeps = 3;             // of its refinement (dis_refine.slang); OpenCV: 5 and 5
-constexpr int kBlock = 8, kList = 32;              // MEMC: pixels per block; words per list (lists.slang)
-constexpr int kHalf = 3, kFine = 1, kChoices = 2;  // its rounds of search for blocks of 16 and 8 pixels, and of choice at time t
+constexpr int kHalf = 3, kFine = 1, kChoices = 2;  // of MEMC: rounds of search for blocks of 16 and 8 pixels, and of choice at time t
 constexpr int kMargin = 128;                       // pixels around the area in which the motion is known: as far as MEMC looks
-constexpr int kRefined = 40, kBorder = 4;          // pixels of a group of dis_refine.slang, and around them
-
-uint32_t groups(int n, int size) { return static_cast<uint32_t>((n + size - 1) / size); }
 
 std::string key(std::string name, rife_method method, std::initializer_list<int> more, const rife_area& area) {
   for (const int n : {static_cast<int>(method), area.x, area.y, area.width, area.height}) name += ' ' + std::to_string(n);
@@ -42,7 +34,7 @@ Opponents::Opponents(Vulkan& vk, const Frames& frames) : vk_(vk), frames_(frames
   vk.kernels.insert(opponent_kernels().begin(), opponent_kernels().end());
   const int h = frames.plane[0].size.h, w = frames.plane[0].size.w;
   const auto levels_of = [](double n) { return static_cast<int>(std::floor(std::log2(n))); };
-  coarsest_ = std::max(kFinest, std::min(levels_of(std::max(h, w) / (4. * kPatch) * std::sqrt(2.)), levels_of(static_cast<double>(std::min(h, w)) / kPatch)));
+  coarsest_ = std::max(kFinest, std::min(levels_of(std::max(h, w) / (4. * PATCH) * std::sqrt(2.)), levels_of(static_cast<double>(std::min(h, w)) / PATCH)));
   levels_.resize(coarsest_ + 1);
   for (int l = kFinest; l <= coarsest_; ++l) {
     const int hl = ::tiles(h, 1 << l), wl = ::tiles(w, 1 << l);
@@ -55,17 +47,17 @@ Opponents::Opponents(Vulkan& vk, const Frames& frames) : vk_(vk), frames_(frames
       levels_[l].flow[d] = vk.images(wl, hl, {{VK_FORMAT_R16G16_SFLOAT, 4}}, &levels_[l].flow_memory[d])[0];
     }
   }
-  grid_ = {::tiles(h, kBlock), ::tiles(w, kBlock)};
-  half_grid_ = {::tiles(::tiles(h, 2), kBlock), ::tiles(::tiles(w, 2), kBlock)};
-  top_ = {::tiles(::tiles(h, 8), kBlock), ::tiles(::tiles(w, 8), kBlock)};
-  const size_t patches = (static_cast<size_t>(h) / (kStride << kFinest) + 1) * (w / (kStride << kFinest) + 1);
+  grid_ = {::tiles(h, BLOCK), ::tiles(w, BLOCK)};
+  half_grid_ = {::tiles(::tiles(h, 2), BLOCK), ::tiles(::tiles(w, 2), BLOCK)};
+  top_ = {::tiles(::tiles(h, 8), BLOCK), ::tiles(::tiles(w, 8), BLOCK)};
+  const size_t patches = (static_cast<size_t>(h) / (PATCH_STEP << kFinest) + 1) * (w / (PATCH_STEP << kFinest) + 1);
   for (int d = 0; d < 2; ++d) {
     for (int k = 0; k < 2; ++k)
       patches_[d][k] = vk.buffer(patches * 8), half_[d][k] = vk.buffer(half_grid_.blocks() * 4), fine_[d][k] = vk.buffer(grid_.blocks() * 4);
     coarse_[d] = vk.buffer((top_.blocks() + 3) * 4);
     for (Buf* b : {&found_[d], &covered_[d], &field_[d], &chosen_[d]}) *b = vk.buffer(grid_.blocks() * 4);
   }
-  model_ = vk.buffer(32), lists_ = vk.buffer(grid_.blocks() * kList * 4), shown_ = vk.buffer(grid_.blocks() * 4), weights_ = vk.buffer(grid_.blocks() * 8);
+  model_ = vk.buffer(32), lists_ = vk.buffer(grid_.blocks() * LIST * 4), shown_ = vk.buffer(grid_.blocks() * 4), weights_ = vk.buffer(grid_.blocks() * 8);
 }
 
 void Opponents::forget() { known_ = {}, std::fill(std::begin(ready_), std::end(ready_), kNone); }
@@ -94,12 +86,6 @@ Program Opponents::part(const std::string& key, const std::function<void(Program
   return p;
 }
 
-Program Opponents::at_time(Program p, float t) {
-  for (Launch& l : p)
-    if (l.time_at >= 0) std::memcpy(&l.args[l.time_at], &t, sizeof(t));
-  return p;
-}
-
 // Grey levels 0 to 255 from the samples of a level
 float2 Opponents::range(int level, bool full_range) const {
   const float gain = level || frames_.video.rgb ? 1 : frames_.gain;
@@ -118,7 +104,7 @@ void Opponents::smaller(Program& p, int slot) {
   for (size_t k = 0; k < small_[slot].size(); ++k) {
     const Img& to = small_[slot][k];
     p.push_back(vk_.launch("luma_half", "smaller luma", {tex(luma(slot, static_cast<int>(k) + 2)), small_memory_[slot][k]},
-                           HalfArgs{to.h, to.w, static_cast<int>(to.pitch / 2)}, groups(to.w, 16), groups(to.h, 4)));
+                           HalfArgs{to.h, to.w, static_cast<int>(to.pitch / 2)}, ::tiles(to.w, 16), ::tiles(to.h, 4)));
   }
 }
 
@@ -142,12 +128,12 @@ std::vector<Opponents::LevelParts> Opponents::parts_of_levels(const rife_area& a
     const int size[] = {map.w, map.h};
     LevelParts& p = parts[l];
     for (int k = 0; k < 2; ++k) {
-      const int patches = 1 + std::max(size[k] - kPatch, 0) / kStride;
-      p.flow.begin[k] = std::max(wanted.begin[k], 0) / kRefined * kRefined, p.flow.end[k] = std::min(wanted.end[k], size[k]);
-      p.dense.begin[k] = std::max(p.flow.begin[k] - kBorder, 0) / 8 * 8,
-      p.dense.end[k] = std::min(::tiles(p.flow.end[k] - p.flow.begin[k], kRefined) * kRefined + p.flow.begin[k] + kBorder, size[k]);
-      p.patches.begin[k] = std::max(p.dense.begin[k] - kPatch, 0) / kStride / 8 * 8, p.patches.end[k] = std::min(p.dense.end[k] / kStride + 1, patches);
-      wanted.begin[k] = p.patches.begin[k] * kStride / 2 - 2, wanted.end[k] = (p.patches.end[k] * kStride + kPatch) / 2 + 2;
+      const int patches = 1 + std::max(size[k] - PATCH, 0) / PATCH_STEP;
+      p.flow.begin[k] = std::max(wanted.begin[k], 0) / REFINED * REFINED, p.flow.end[k] = std::min(wanted.end[k], size[k]);
+      p.dense.begin[k] = std::max(p.flow.begin[k] - BORDER, 0) / 8 * 8,
+      p.dense.end[k] = std::min(::tiles(p.flow.end[k] - p.flow.begin[k], REFINED) * REFINED + p.flow.begin[k] + BORDER, size[k]);
+      p.patches.begin[k] = std::max(p.dense.begin[k] - PATCH, 0) / PATCH_STEP / 8 * 8, p.patches.end[k] = std::min(p.dense.end[k] / PATCH_STEP + 1, patches);
+      wanted.begin[k] = p.patches.begin[k] * PATCH_STEP / 2 - 2, wanted.end[k] = (p.patches.end[k] * PATCH_STEP + PATCH) / 2 + 2;
     }
   }
   return parts;
@@ -160,8 +146,8 @@ void Opponents::dis(Program& p, int i, int j, bool full_range, const rife_area& 
     const Level& level = levels_[l];
     const Level& before = levels_[std::min(l + 1, coarsest_)];
     DisArgs a = {};
-    a.range = range(l, full_range), a.h = luma(i, l).h, a.w = luma(i, l).w, a.rows = 1 + std::max(a.h - kPatch, 0) / kStride,
-    a.columns = 1 + std::max(a.w - kPatch, 0) / kStride;
+    a.range = range(l, full_range), a.h = luma(i, l).h, a.w = luma(i, l).w, a.rows = 1 + std::max(a.h - PATCH, 0) / PATCH_STEP,
+    a.columns = 1 + std::max(a.w - PATCH, 0) / PATCH_STEP;
     a.pitch = static_cast<int>(level.flow[0].pitch / 4), a.first = l == coarsest_, a.steps = kSteps, a.stride = kStepLength;
     const std::vector<int>& reach = kReach[std::min(l - kFinest, 2)];
     const int rounds = static_cast<int>(reach.size());
@@ -179,15 +165,15 @@ void Opponents::dis(Program& p, int i, int j, bool full_range, const rife_area& 
     a.begin = parts[l].flow.begin, a.end = parts[l].flow.end;
     both(p, i, j, [&](int d, int x, int y) {
       return vk_.launch(Kernel("dis_refine", {kFixed, kSweeps}), "DIS refinement" + at,
-                        {tex(luma(x, l)), tex(luma(y, l)), tex(level.dense[d]), level.flow_memory[d]}, a, parts[l].flow.across(kRefined),
-                        parts[l].flow.down(kRefined));
+                        {tex(luma(x, l)), tex(luma(y, l)), tex(level.dense[d]), level.flow_memory[d]}, a, parts[l].flow.across(REFINED),
+                        parts[l].flow.down(REFINED));
     });
   }
 }
 
 void Opponents::memc(Program& p, int i, int j, bool full_range, bool follows, const rife_area& area) {
-  const Part large = around(area, 2 * kBlock, 8), small = around(area, kBlock, 16);  // both begin at the same place
-  Part first = large;                                                                // blocks of 64 pixels
+  const Part large = around(area, 2 * BLOCK, 8), small = around(area, BLOCK, 16);  // both begin at the same place
+  Part first = large;                                                              // blocks of 64 pixels
   for (int k = 0; k < 2; ++k) first.begin[k] /= 4, first.end[k] = ::tiles(first.end[k], 4);
   MemcArgs a = {};
   a.h = frames_.plane[0].size.h, a.w = frames_.plane[0].size.w, a.rows = top_.rows, a.columns = top_.columns, a.before = follows;
@@ -232,7 +218,7 @@ void Opponents::memc(Program& p, int i, int j, bool full_range, bool follows, co
 
 // The field of the new frame
 void Opponents::between(Program& p, int i, int j, bool full_range, const rife_area& area) {
-  const Part part = around(area, kBlock, 16);
+  const Part part = around(area, BLOCK, 16);
   MemcArgs a = {};
   a.h = frames_.plane[0].size.h, a.w = frames_.plane[0].size.w, a.rows = grid_.rows, a.columns = grid_.columns, a.range = range(1, full_range),
   a.begin = part.begin, a.end = part.end;
@@ -250,20 +236,13 @@ void Opponents::between(Program& p, int i, int j, bool full_range, const rife_ar
 }
 
 void Opponents::write(Program& p, rife_method method, int i, int j, int chroma_location, const rife_area& area) {
-  enum { kBilinear, kCatmullRom, kCatmullRomSampler, kBspline };  // sampling.slang
-  const bool bspline = frames_.filter == Model::BSPLINE;
+  const int slots[] = {i, j};
   for (int first = 0, count; first < 3; first += count) {
     const Frames::Plane& plane = frames_.plane[first];
     count = frames_.together(first);
     BesideArgs a = {};
     std::vector<Bind> binds = {frames_.output};
-    for (const int slot : {i, j})
-      for (int k = 0; k < 3; ++k) {
-        const Frames::Slot& s = frames_.slot[slot];
-        const int q = first + (k < count ? k : 0);
-        binds.push_back(tex(bspline ? s.coefficients[first] : s.plane[q]));
-        a.at[k] = frames_.plane[q].at;
-      }
+    const int filter = frames_.planes(first, slots, chroma_location, false, binds, a);
     if (method == RIFE_MEMC)
       binds.insert(binds.end(), {shown_, weights_});
     else
@@ -275,18 +254,10 @@ void Opponents::write(Program& p, rife_method method, int i, int j, int chroma_l
     a.range = {static_cast<float>(1 << kFinest), 1.f / static_cast<float>(1 << kFinest)};
     a.area = {(area.x + plane.sub_x) >> plane.sub_x, std::min((area.x + area.width + plane.sub_x) >> plane.sub_x, plane.size.w),
               (area.y + plane.sub_y) >> plane.sub_y, std::min((area.y + area.height + plane.sub_y) >> plane.sub_y, plane.size.h)};
-    a.sub = {static_cast<float>(1 << plane.sub_x), static_cast<float>(1 << plane.sub_y)};
-    if (first) a.shift = frames_.chroma_shift(chroma_location);
-    a.inv = {1.f / static_cast<float>(plane.size.w), 1.f / static_cast<float>(plane.size.h)};
-    a.size = {static_cast<float>(frames_.plane[0].size.w), static_cast<float>(frames_.plane[0].size.h)};
-    a.pitch = plane.row_words, a.gain = frames_.gain, a.codes = frames_.codes, a.rows = grid_.rows, a.columns = grid_.columns;
-    const int pixels = 4 / plane.bytes, words = groups(a.area[1], pixels) - a.area[0] / pixels;
-    p.push_back(vk_.launch(Kernel(method == RIFE_MEMC ? "beside_memc" : "beside_dis", {0, 0, 0,
-                                                                                       bspline                             ? kBspline
-                                                                                       : frames_.filter == Model::BILINEAR ? kBilinear
-                                                                                                                           : kCatmullRom,
-                                                                                       pixels, count}),
-                           method == RIFE_MEMC ? "MEMC output" : "DIS output", binds, a, groups(words, 8), groups(a.area[3] - a.area[2], 8)));
+    a.rows = grid_.rows, a.columns = grid_.columns;
+    const int pixels = 4 / plane.bytes, words = ::tiles(a.area[1], pixels) - a.area[0] / pixels;
+    p.push_back(vk_.launch(Kernel(method == RIFE_MEMC ? "beside_memc" : "beside_dis", {0, 0, 0, filter, pixels, count}),
+                           method == RIFE_MEMC ? "MEMC output" : "DIS output", binds, a, ::tiles(words, 8), ::tiles(a.area[3] - a.area[2], 8)));
     p.back().time_at = offsetof(BesideArgs, t), p.back().parallel = true;
   }
   p.back().parallel = false;

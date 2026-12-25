@@ -1,4 +1,4 @@
-// Luma picture -> features, all four layers of the Encoder in one launch, for GPUs with the 16 x 16 x 16 matrix step. A group owns TILE_H x TILE_W pixels of the
+// Luma picture -> features, all four layers of the Encoder in one launch, for GPUs with the 16 x 16 x 16 matrix step. A group owns ENCODER_H x ENCODER_W pixels of the
 // half-resolution grid and computes them with their halo (3, 2, 1 pixels after cnn0, cnn1, cnn2); the maps in between stay in group memory, so that only
 // the picture is read and only the features are written.
 //   cnn0  nine pixels of the picture -> 16 channels, stride 2, plain arithmetic: every lane a pixel
@@ -11,10 +11,6 @@
 #include "common.slang"
 ARGS(EncoderArgs, 5);
 #define M 16
-#ifndef TILE_H
-#define TILE_H 12  // 12 x 22 fits in 32 KB with both maps
-#define TILE_W 22
-#endif
 #ifndef WAVES
 #define WAVES 4  // with more, the filters of a layer do not fit in the registers that a wave may have (780M); 8 are 8% slower on a Quadro RTX 6000
 #endif
@@ -50,9 +46,9 @@ BIND(3) UNIFORM(Constants) k;
 #define EIGHT_BITS(v) half(v)
 #endif
 static const int GROUP = WAVES * LANES;
-static const int H0 = TILE_H + 6, W0 = TILE_W + 6, H1 = TILE_H + 4, W1 = TILE_W + 4, H2 = TILE_H + 2, W2 = TILE_W + 2;
+static const int H0 = ENCODER_H + 6, W0 = ENCODER_W + 6, H1 = ENCODER_H + 4, W1 = ENCODER_W + 4, H2 = ENCODER_H + 2, W2 = ENCODER_W + 2;
 // Tiles of 16 pixels per layer, and the pixels of the maps including what the last tile reads behind them
-static const int T1 = ((H1 - 1) * W0 + W1 + 15) / 16, T2 = ((H2 - 1) * W1 + W2 + 15) / 16, T3 = ((TILE_H - 1) * W2 + TILE_W + 15) / 16;
+static const int T1 = ((H1 - 1) * W0 + W1 + 15) / 16, T2 = ((H2 - 1) * W1 + W2 + 15) / 16, T3 = ((ENCODER_H - 1) * W2 + ENCODER_W + 15) / 16;
 static const int SPARE = 1;  // pixel behind the maps for what the tiles compute between two rows
 static const int P0 = T1 * 16 + 2 * W0 + 2, P1 = T2 * 16 + 2 * W1 + 2, P2 = T3 * 16 + 2 * W2 + 2, PA = P0 > P2 ? P0 : P2;
 // [pixel][channel]: the outputs of cnn0 and cnn2 in turn, that of cnn1 behind them
@@ -177,7 +173,7 @@ groupshared half map[(PA + P1 + SPARE) * 16];
   GroupMemoryBarrierWithGroupSync();
   layer<2, EDGE, H2, W1, T2>(wave, lane, PA, 0, y0 - 1, x0 - 1);
   GroupMemoryBarrierWithGroupSync();
-  layer<3, EDGE, TILE_H, W2, T3>(wave, lane, 0, 0, y0, x0);
+  layer<3, EDGE, ENCODER_H, W2, T3>(wave, lane, 0, 0, y0, x0);
 }
 
 [shader("compute")]
@@ -188,7 +184,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
 #else
   const int wave = int(WaveGetWaveIndex()), lane = int(WaveGetLaneIndex());
 #endif
-  const int y0 = int(group.y) * TILE_H, x0 = int(group.x) * TILE_W;
-  if (y0 < 3 || x0 < 3 || y0 + TILE_H + 3 > a.h || x0 + TILE_W + 3 > a.w) encode<true>(wave, lane, int(index), y0, x0);
+  const int y0 = int(group.y) * ENCODER_H, x0 = int(group.x) * ENCODER_W;
+  if (y0 < 3 || x0 < 3 || y0 + ENCODER_H + 3 > a.h || x0 + ENCODER_W + 3 > a.w) encode<true>(wave, lane, int(index), y0, x0);
   else encode<false>(wave, lane, int(index), y0, x0);
 }

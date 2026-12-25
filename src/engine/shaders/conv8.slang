@@ -7,19 +7,14 @@
 // Where map and filter both have 8 bits, so has the matrix step (Device::integers); else it takes them as fp16. Its sums are exact in both cases
 #include "common.slang"
 ARGS(ConvArgs, 7);
-#define LRELU 0
-#define RES 1
-#define LAST 2
-#define FLOW 3
 GROUP_CONSTANT(0, GROUP, 64);   // lanes of a group
 [[vk::constant_id(1)]] const int NT = 1;
 [[vk::constant_id(2)]] const int CHUNKS = 1;   // 16 input channels each
 [[vk::constant_id(3)]] const int PLACES = 0;
-[[vk::constant_id(4)]] const int TARGET = 0;   // the output map: 0 one map, 1 split by parity, 2 three copies, 3 one map with the rows of the input map
 [[vk::constant_id(5)]] const int OUT24 = 0;    // 1: the output has 24 channels (and in MODE RES the input too), its second chunk 8 values per pixel
-[[vk::constant_id(6)]] const int SPLIT = 1;    // waves that share the steps of a tile
 GROUP_CONSTANT(7, SUMS, 1);
 #include "matrix.slang"
+#include "conv_map.slang"
 #if X == 16
 typedef half In;
 #else
@@ -62,12 +57,6 @@ groupshared Total shared_sums[SUMS];
 #define PER_PIXEL(c) ((c) == 1 && CHUNKS == 2 ? a.ps1 : 16)  // in the second chunk of 24 channels a load takes values of the next pixel too: times zero
 #define IN_CHUNK(c) (pixel * PER_PIXEL(c) + (c) * a.cs)
 
-int off(int t) { return a.off[t >> 2][t & 3]; }
-int row_of(int p) { return int((float(p) + 0.5) * a.inv_pitch); }  // p / pitch, exact for p < 2^20
-int output_pixel(int px, int py) {
-  if (TARGET == 1) return a.obase + ((py & 1) * 2 + (px & 1)) * a.oplane + (py >> 1) * a.opitch + (px >> 1);
-  return a.obase + py * a.opitch + px;
-}
 int8_t code8(float v) { return int8_t(clamp(floor(v + 0.5), -127.0, 127.0)); }
 #if O == 16
 half stored(float v) { return half(clamp(v, -32767.0, 32767.0)); }  // else a value that the calibration has not seen becomes infinite
@@ -125,11 +114,7 @@ void main(uint3 group : SV_GroupID) {
   const int part = wave % SPLIT, mt = int(group.x) * (GROUP / LANES / SPLIT) + wave / SPLIT, nt = int(group.y) * NT;
   if (SPLIT == 1 && mt >= a.mtiles) return;
   const int first = mt * M;
-#if MODE == FLOW
-  const int tap0 = nt * N / 32 * 4;
-#else
-  const int tap0 = a.taps == 4 ? nt * N / 64 * 4 : 0;
-#endif
+  const int tap0 = FIRST_TAP(nt);
   Totals acc[4];  // NT of them
   UNROLL for (int j = 0; j < NT; ++j) acc[j] = no_totals();
   const int steps = a.taps * CHUNKS;

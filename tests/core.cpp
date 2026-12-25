@@ -1,10 +1,11 @@
-// For tests/test_timeline.py, which goes through two hours of frames, tests/test_choice.py and tests/test_compiler.py: what needs no GPU
+// For the tests of what needs no GPU: test_timeline.py, which goes through two hours of frames, test_choice.py, test_intervals.py, test_compiler.py, ...
 #include <map>
 #include <stdexcept>
 #include <string>
 #include <thread>
 
 #include "../src/core/choice.h"
+#include "../src/core/intervals.h"
 #include "../src/core/level_order.h"
 #include "../src/core/new_rate.h"
 #include "../src/core/timeline.h"
@@ -149,3 +150,12 @@ EXPORT int cut_into_steps(const int* listed, int count, int channels, int* shape
   std::copy(cut.begin(), cut.end(), steps);
   return static_cast<int>(cut.size());
 }
+
+EXPORT Intervals* intervals_new(int off, int realtime, int width, int height) {
+  rife_video v{};
+  v.width = width, v.height = height;
+  return new Intervals(off, realtime != 0, v);
+}
+EXPORT void intervals_delete(Intervals* i) { delete i; }
+EXPORT int intervals_alone(Intervals* i, uint64_t a, uint64_t b, float t) { return i->alone(a, b, t); }
+EXPORT int intervals_moved(Intervals* i, uint64_t a, uint64_t b, double pixels) { return i->moved(a, b, pixels); }

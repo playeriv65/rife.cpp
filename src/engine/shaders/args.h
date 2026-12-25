@@ -46,6 +46,17 @@ typedef Ptr<uint4, Access.Read> Address;
 typedef uint2 Address;  // the type of a pointer alone makes a kernel ask for the feature
 #endif
 
+// Numbers that the host and the kernels share. What a group computes:
+static const int ENCODER_H = 12, ENCODER_W = 22;             // encoder.slang: pixels of the half-resolution grid; fits in 32 KB with both maps
+static const int COEFFICIENTS_H = 32, COEFFICIENTS_W = 56;   // coefficients.slang: pixels
+static const int CORRECT_H = 28, CORRECT_W = 60;             // correct.slang: pixels of its resolution
+static const int MOTIONS_H = 36, MOTIONS_W = 64;             // motion.slang, all groups together: places of the frame
+static const int BILINEAR = 0;                               // FILTER of sampling.slang
+static const int CATMULL_ROM = 1;                            //   from nine bilinear samples
+static const int CATMULL_ROM_SAMPLER = 2;                    //   the sampler's own (Adreno)
+static const int BSPLINE = 3;                                //   from four bilinear samples of the coefficients (coefficients.slang)
+static const int MOST_TILES = 8;                             // conv.slang with ROWS: tiles of output channels per wave
+
 // Where the filter of encoder.slang with ROWS has the value of a tap, an input and an output channel, 16 each. Two taps are two matrix steps; every lane loads 8
 // inputs of one tap at once and puts four into its registers of each step, so the steps do not see the inputs in their order. The filter has 16 bytes per step and
 // lane, in the order of its registers (`place` in matrix.slang)

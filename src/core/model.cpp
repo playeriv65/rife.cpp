@@ -158,10 +158,9 @@ std::string model_file(const std::string& folder, const std::string& model) {
 }
 
 Model::Filter Model::filter_named(const std::string& name) {
-  static const std::map<std::string, Filter> filters = {{"bilinear", BILINEAR}, {"catmull_rom", CATMULL_ROM}, {"bspline9", BSPLINE}};
-  const auto known = filters.find(name);
-  if (known == filters.end()) throw std::runtime_error("unknown output filter " + name);
-  return known->second;
+  const auto* const known = std::find(std::begin(kFilters), std::end(kFilters), name);
+  if (known == std::end(kFilters)) throw std::runtime_error("unknown output filter " + name);
+  return static_cast<Filter>(known - kFilters);
 }
 
 void Model::choose_arithmetic(const std::string& name) {

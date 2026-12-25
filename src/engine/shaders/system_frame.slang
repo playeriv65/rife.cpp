@@ -4,11 +4,6 @@
 #include "common.slang"
 ARGS(SystemFrameArgs, 4);
 BIND(0) Map buffer;
-#ifdef BITS16
-#define TEXEL [format("r16")]
-#else
-#define TEXEL [format("r8")]
-#endif
 BIND(1) TEXEL RWTexture2D<float> luma;
 BIND(2) TEXEL RWTexture2D<float> u;
 BIND(3) TEXEL RWTexture2D<float> v;

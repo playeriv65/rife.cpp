@@ -1,9 +1,5 @@
 // A sample of the planes of a frame anywhere between their pixels, for output.slang and opponents/beside.slang. Included behind the arguments, with `inv` and `gain`
 [[vk::constant_id(3)]] const int FILTER = 0;
-#define BILINEAR 0
-#define CATMULL_ROM 1          // from nine bilinear samples
-#define CATMULL_ROM_SAMPLER 2  // the sampler's own (Adreno)
-#define BSPLINE 3              // from four bilinear samples of the coefficients (coefficients.slang)
 
 // The two middle taps of a Catmull-Rom filter, and both pairs of a B-spline, have weights of one sign: they are one bilinear sample between them
 OF_IMAGE float3 sampled(Map t, float2 u) {

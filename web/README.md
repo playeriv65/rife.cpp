@@ -47,7 +47,7 @@ as in the program: `plan.wasm` has the one, `opponents.js` the other in WGSL, lo
 `tools.ts` does what `rife video.interpolate`, `video.slow_motion`, `video.probe` and `video.frames` do (docs/cli.md). [Mediabunny](https://github.com/Vanilagy/mediabunny) (MPL-2.0) reads and writes the containers; it is the only library here, stays
 a file of its own as its makers publish it, and is loaded when the first file is opened.
 
-- **Which frame is shown when** is one piece of code for both, `src/core/new_rate.h`, and so are cuts and repeated frames (`src/core/compare.h`): `plan.wasm` has them.
+- **Which frame is shown when** is one piece of code for both, `src/core/new_rate.h`, and so are cuts and repeated frames (`src/core/compare.h`) and which outputs share a run of the network (`src/core/intervals.h`): `plan.wasm` has them.
 - **Exact codes.** The planes of a decoded frame go to the GPU as the decoder has them, and the planes of the network's output to the encoder; no canvas is in between, so there is no way through RGB. Samples of more than 8 bits are in
   images of `r16float`, which hold codes of up to 11 bits exactly: WebGPU does not filter `r16unorm`. 10 bits stay 10 bits if the browser has an encoder for them (Chrome: VP9 and AV1), and HDR keeps its marks.
 - **Less exact than the program** where motion is fast: WGSL cannot ask for rounding to the nearest fp16, so NVIDIA's driver cuts off (docs/vulkan.md, "Right numbers"), and it has no matrix step.

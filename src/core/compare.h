@@ -14,8 +14,11 @@ struct Samples {
 
 // The small copy of a frame's first plane that frames are compared by
 struct Cells {
-  int h, w;
+  int h = 0, w = 0;
   std::vector<float> means;  // in 8-bit steps
+  Cells() = default;
+  explicit Cells(const rife_video& v, const float* from = nullptr)  // of a frame in this format; without `from` the means are still to come
+      : h(v.height / size(v)), w(v.width / size(v)), means(from, from + (from ? static_cast<size_t>(h) * w : 0)) {}
   float at(int y, int x) const { return means[static_cast<size_t>(y) * w + x]; }
   static int size(const rife_video& v) { return std::max(1, (std::min(v.width, v.height) + 18) / 36); }  // pixels per side, so that there are about 36 rows
 };

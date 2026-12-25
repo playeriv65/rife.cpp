@@ -74,12 +74,8 @@ void Network::tensor_features(Program& p, int slot) {
                                   std::vector<uint16_t> f;
                                   for (int i = 1; i < 4; ++i) {
                                     const Layer l = weights.layer("encoder." + std::to_string(i));
-                                    // A transposed one has 2 x 2 taps for every parity of the output pixel, [parity][feature], at different places of the 3 x 3
-                                    const std::vector<uint16_t> g = filter_of(16, 10, 2, 1, [&](int out, int tap, int in) -> uint16_t {
-                                      const int parity = l.taps == 9 ? 0 : out >> 2, y = tap / 3 - (parity >> 1), x = tap % 3 - (parity & 1);
-                                      if (l.taps == 9) return tap < 9 ? l.at(out, tap, in) : 0;
-                                      return y >= 0 && y < 2 && x >= 0 && x < 2 ? l.at(out, y * 2 + x, in) : 0;
-                                    });
+                                    const std::vector<uint16_t> g =
+                                        filter_of(16, 10, 2, 1, [&](int out, int tap, int in) -> uint16_t { return tap < 9 ? l.at3x3(out, tap, in) : 0; });
                                     f.insert(f.end(), g.begin(), g.end());
                                   }
                                   return f;

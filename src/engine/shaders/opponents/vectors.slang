@@ -1,6 +1,6 @@
 // A block of a field in 32 bits: the vector in quarter pixels of the frame, 12 bits each, and what shows the block: 0 both frames, 1 only the earlier one,
 // 2 only the later one
-static const int B = 8;  // pixels of the frame per block and side
+static const int B = BLOCK;
 
 uint packed(float2 v, int kind = 0) {
   const int2 q = int2(round(clamp(v, float2(-511), float2(511)) * 4.0));

@@ -1,6 +1,7 @@
 // Vulkan compute on one GPU. The loader of the system is opened at run time. Everything that is made here belongs to the object and is released with it, so
 // the handles below can be copied freely. Errors are exceptions (Failure).
 #pragma once
+#include <cstdio>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -22,7 +23,7 @@
   X(DestroySampler) X(CreateDescriptorSetLayout) X(DestroyDescriptorSetLayout) X(CreateDescriptorPool) X(DestroyDescriptorPool) \
   X(AllocateDescriptorSets) X(UpdateDescriptorSets) X(CreatePipelineLayout) X(DestroyPipelineLayout) X(CreateShaderModule) X(DestroyShaderModule) \
   X(CreateComputePipelines) X(DestroyPipeline) X(CreatePipelineCache) X(DestroyPipelineCache) X(GetPipelineCacheData) X(MergePipelineCaches) X(CreateCommandPool) \
-  X(DestroyCommandPool) X(AllocateCommandBuffers) X(FreeCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer) X(CmdPipelineBarrier) \
+  X(DestroyCommandPool) X(AllocateCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer) X(CmdPipelineBarrier) \
   X(CmdBindPipeline) X(CmdBindDescriptorSets) X(CmdPushConstants) X(CmdDispatch) X(CmdCopyBuffer) X(CmdCopyBufferToImage) X(CmdCopyImageToBuffer) \
   X(CmdFillBuffer) X(CmdClearColorImage) X(CreateQueryPool) X(DestroyQueryPool) X(GetQueryPoolResults) X(CmdResetQueryPool) X(CmdWriteTimestamp) \
   X(QueueSubmit) X(CmdWaitEvents) X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences) X(GetBufferDeviceAddress)
@@ -95,6 +96,18 @@ struct Launch {
   uint32_t value = 0;
 };
 using Program = std::vector<Launch>;
+
+inline size_t aligned(size_t n, size_t to) { return (n + to - 1) / to * to; }
+
+inline std::string uuid_text(const uint8_t* u) {
+  std::string s;
+  char two[3];
+  for (int i = 0; i < 16; ++i) {
+    std::snprintf(two, sizeof(two), "%02x", u[i]);
+    s += (i == 4 || i == 6 || i == 8 || i == 10 ? "-" : "") + std::string(two);
+  }
+  return s;
+}
 
 class Vulkan {
  public:
@@ -176,7 +189,13 @@ class Vulkan {
   void wait(VkFence done) const;  // and resets it
   // Records, submits, waits. meanwhile: called when the GPU has it
   void run(const std::function<void(VkCommandBuffer)>& f, const std::function<void()>& meanwhile = {});
-  void run(const Program& p, const std::function<void()>& meanwhile = {});
+  void run(const Program& p, const std::function<void()>& meanwhile = {}) {
+    run(
+        [&](VkCommandBuffer c) {
+          for (const Launch& l : p) record(c, l);
+        },
+        meanwhile);
+  }
 
   static void check(VkResult r, const std::string& what);
 

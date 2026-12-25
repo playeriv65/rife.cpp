@@ -2,6 +2,10 @@
 //
 //   field     buffer, a 32-bit word per block (vectors.slang): the vector in quarter pixels of the frame, and whether both frames show the block
 //   flow      RG16F image: pixels of its own resolution, x and y
+static const int PATCH = 8, PATCH_STEP = 3;   // DIS: pixels of a patch, and from patch to patch, as in OpenCV's preset "medium"
+static const int REFINED = 40, BORDER = 4;    // pixels of a group of dis_refine.slang, and around them
+static const int BLOCK = 8;                   // MEMC: pixels of the frame per block and side
+static const int LONGEST = 16, LIST = 32;     // vectors at most for a block of the new frame; words per block: the vectors, sorted, and how well each fits
 struct HalfArgs {
   int h, w, pitch;         // of the result; fp16 values per row
 };

@@ -29,37 +29,41 @@ float half_to_float(uint16_t h) {
   return v;
 }
 
+// Calls put(element of the file's filter, output channel, input channel) for the elements of `w` in their order, and add(output channel) behind each row.
+// inputs: the input channels in their new order, -1: zero
+template <class Put, class Add>
+void Layer::walk(const Tensor& weight, int values, const std::vector<int>& inputs, const Put& put, const Add& add) {
+  const bool transposed = weight.shape[3] == 4;
+  const int channels = weight.shape[transposed ? 1 : 0], own = weight.shape[transposed ? 0 : 1], parities = transposed ? 4 : 1,
+            pixels = transposed && values ? 4 : 1;
+  if (!transposed || !values) values = channels;
+  k = static_cast<int>(inputs.size()), taps = transposed ? 4 : weight.shape[2] * weight.shape[3], n = parities * pixels * values;
+  for (int parity = 0; parity < parities; ++parity)
+    for (int j = 0; j < pixels; ++j)
+      for (int v = 0; v < values; ++v) {
+        const int c = v * pixels + j, py = parity >> 1, px = parity & 1;
+        for (int t = 0; t < taps; ++t)
+          for (const int i : inputs) {
+            const size_t in = std::max(i, 0);
+            // Transposed, [k, channels, 4, 4], stride 2, padding 1: output pixel (2 y + py, 2 x + px) reads the input pixels (y + py - 1 + ty, x + px - 1 + tx)
+            // with the element (3 - 2 ty - py, 3 - 2 tx - px); the others are [n, k, 3, 3]
+            put(transposed ? (in * channels + c) * 16 + (3 - 2 * (t >> 1) - py) * 4 + 3 - 2 * (t & 1) - px : (static_cast<size_t>(c) * own + in) * taps + t, c,
+                i);
+          }
+        add(c);
+      }
+}
+
 Layer::Layer(const Model& m, const std::string& name, int values) {
-  const Tensor& weight = m[name + ".weight"];
   if (m.int8) {
     integers(m, name, values);
     return;
   }
+  const Tensor& weight = m[name + ".weight"];
   const uint16_t* const bias = m.has(name + ".bias") ? m[name + ".bias"].data : nullptr;
-  const auto add_bias = [&](int channel) { b.push_back(bias ? half_to_float(bias[channel]) : 0); };
-  if (weight.shape[3] != 4) {  // [n, k, 3, 3]
-    n = weight.shape[0], k = weight.shape[1], taps = weight.shape[2] * weight.shape[3];
-    for (int o = 0; o < n; ++o) {
-      for (int t = 0; t < taps; ++t)
-        for (int i = 0; i < k; ++i) w.push_back(weight.data[(static_cast<size_t>(o) * k + i) * taps + t]);
-      add_bias(o);
-    }
-    return;
-  }
-  // Transposed, [k, channels, 4, 4], stride 2, padding 1: output pixel (2 y + py, 2 x + px) reads the input pixels (y + py - 1 + ty, x + px - 1 + tx) with
-  // the element (3 - 2 ty - py, 3 - 2 tx - px)
-  const int channels = weight.shape[1], pixels = values ? 4 : 1;
-  if (!values) values = channels;
-  k = weight.shape[0], taps = 4, n = 4 * pixels * values;
-  for (int parity = 0; parity < 4; ++parity)
-    for (int j = 0; j < pixels; ++j)
-      for (int v = 0; v < values; ++v) {
-        const int channel = v * pixels + j, py = parity >> 1, px = parity & 1;
-        for (int t = 0; t < taps; ++t)
-          for (int i = 0; i < k; ++i)
-            w.push_back(weight.data[(static_cast<size_t>(i) * channels + channel) * 16 + (3 - 2 * (t >> 1) - py) * 4 + 3 - 2 * (t & 1) - px]);
-        add_bias(channel);
-      }
+  walk(
+      weight, values, rows(0, weight.shape[weight.shape[3] == 4 ? 0 : 1]), [&](size_t i, int, int) { w.push_back(weight.data[i]); },
+      [&](int c) { b.push_back(bias ? half_to_float(bias[c]) : 0); });
 }
 
 void Layer::integers(const Model& m, const std::string& name, int values) {
@@ -106,31 +110,11 @@ void Layer::integers(const Model& m, const std::string& name, int values) {
     b.push_back(static_cast<float>(bias[c]) * s);
     residual.push_back(resconv ? static_cast<float>(m["int8." + name + ".residual"].as<int16_t>()[c]) * s : 0);
   };
-  k = static_cast<int>(order.size());
   const auto put = [&](size_t i, int c, int from) {  // element i of the filter
     const float f = std::ldexp(static_cast<float>(factor[c]), -shift[c]) * out[c];
     w.push_back(from < 0 ? 0 : float_to_half(code(i) / in[from] * (encoder || head ? f : 1)));
   };
-  if (!transposed) {
-    n = channels, taps = 9;
-    for (int o = 0; o < n; ++o) {
-      for (int t = 0; t < taps; ++t)
-        for (const int i : order) put((static_cast<size_t>(o) * inputs + std::max(i, 0)) * 9 + t, o, i);
-      add(o);
-    }
-    return;
-  }
-  const int pixels = values ? 4 : 1;
-  if (!values) values = channels;
-  taps = 4, n = 4 * pixels * values;
-  for (int parity = 0; parity < 4; ++parity)
-    for (int j = 0; j < pixels; ++j)
-      for (int v = 0; v < values; ++v) {
-        const int c = v * pixels + j, py = parity >> 1, px = parity & 1;
-        for (int t = 0; t < taps; ++t)
-          for (int i = 0; i < k; ++i) put((static_cast<size_t>(i) * channels + c) * 16 + (3 - 2 * (t >> 1) - py) * 4 + 3 - 2 * (t & 1) - px, c, i);
-        add(c);
-      }
+  walk(weight, values, order, put, add);
 }
 
 Rows rows(int first, int n) {
@@ -204,19 +188,11 @@ std::vector<uint16_t> plain_filter(const Layer& l, const Rows& r, int CO) {
 }
 
 std::vector<uint16_t> encoder_filters(const Layer& conv1, const Layer& conv2, const Layer& conv3) {
-  std::vector<uint16_t> f = fragments(conv1, rows(0, 16), 16);
-  const std::vector<uint16_t> g = fragments(conv2, rows(0, 16), 16);
-  f.insert(f.end(), g.begin(), g.end());
-  if (conv3.taps == 9) {
-    const std::vector<uint16_t> h = fragments(conv3, rows(0, 4), 16);
-    f.insert(f.end(), h.begin(), h.end());
-    return f;
-  }
-  for (int t = 0; t < 9; ++t)
-    for (int n = 0; n < 16; ++n) {
-      const int parity = n >> 2, y = t / 3 - (parity >> 1), x = t % 3 - (parity & 1);
-      for (int k = 0; k < 16; ++k) f.push_back(y >= 0 && y < 2 && x >= 0 && x < 2 ? conv3.at(n, y * 2 + x, k) : 0);
-    }
+  std::vector<uint16_t> f;
+  for (const Layer* const l : {&conv1, &conv2, &conv3})
+    for (int t = 0; t < 9; ++t)
+      for (int n = 0; n < 16; ++n)
+        for (int k = 0; k < 16; ++k) f.push_back(l->at3x3(n, t, k));
   return f;
 }
 

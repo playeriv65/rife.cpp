@@ -34,11 +34,7 @@ void main(uint3 id : SV_DispatchThreadID) {
       const float4 u = pair(centre, reach, x);
       const float2 at = float2(u.x, v.y);
       const float w = u.z * v.w;
-#ifdef RGB
-      const float value = 0.2126 * bilinear(plane0, at).x + 0.7152 * bilinear(plane1, at).x + 0.0722 * bilinear(plane2, at).x;  // BT.709
-#else
-      const float value = bilinear(plane0, at).x;
-#endif
+      const float value = LUMA(plane, at);
       s += value * w;
       all += w;
     }

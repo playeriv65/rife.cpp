@@ -20,8 +20,8 @@ PICTURE(2, uint, float2, "rg32f", u);          // the correction
 BIND(3) [format("rgba16f")] WTexture2D<float4> stored;
 BIND(10) RWStructuredBuffer<float> left;      // per group of the full-resolution step: the root of the variance of the difference after the step at 1 / 2
 
-static const int BX = 16, BY = 8, NX = BX - 1, NY = BY - 1;  // sums and windows of a group
-static const int TX = 4 * BX + 2, TY = 4 * BY + 2;           // pixels: those of the sums, and one more on every side for the differences
+static const int NX = CORRECT_W / 4, NY = CORRECT_H / 4, BX = NX + 1, BY = NY + 1;  // windows and sums of a group
+static const int TX = 4 * BX + 2, TY = 4 * BY + 2;                                  // pixels: those of the sums, and one more on every side for the differences
 
 // In vectors: Adreno loads four values as fast as one
 groupshared uint2 seen[TX / 2 * TY];  // two pixels each, a pair of halves: the mean of both frames at time t, less 0.5, and their difference
