@@ -288,7 +288,7 @@ SHARES = ('memory', 'cache', 'sums', 'sampler')
 
 def report(head, block, roles, ms, rate, cache, time):
     w, h = map(int, head['frame'].split('x'))
-    lines = next(n for n in (360, 480, 540, 720, 864, min(h, w)) if tiles(n, 128) * 128 >= head['network_lines'])
+    lines = next(n for n in (360, 480, 540, 720, 864, 1080, min(h, w)) if tiles(n, 128) * 128 >= head['network_lines'])
     s = head['structure']
     structure = Structure(
         s['feature_stride'], s['image_stem'][-1], s['output_stride'][-1], s['resconvs'], s.get('area_inputs', False)
