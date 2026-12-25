@@ -195,16 +195,19 @@ void main(uint3 group : SV_GroupID) {
   UNROLL for (int j = 0; j < NT; ++j) acc[j] = no_sums();
 #ifdef ROWS  // the step of 8 reads the chunk that has 8 values per pixel. Filter of a tile: [tap][16 channels], then [tap][8 channels]
 #define PER_PIXEL(c) 16
-#define BEHIND(tile) + (tile) * a.taps * REST * 8 * N
-#define REST_FILTER(tile, t) (((tile) + 1) * steps * N * K + ((tile) * a.taps + (t)) * 8 * N)
+  const int TILE_VALUES = a.taps * (PARTS * 16 + 8) * N;  // with a step of 8
+#define WITH_REST(there, otherwise) (REST != 0 ? there : otherwise)  // two forms of one address: each is the faster one on A40 or L40S
+#define REST_FILTER(tile, t) ((tile) * TILE_VALUES + (a.taps * PARTS * 16 + (t) * 8) * N)
 #define REST_AT(t) ((a.base + first + off(tap0 + (t))) * a.ps1 + PARTS * a.cs)
 #define REST_A(t) InputsA<8>.Load<CoopMatMatrixLayout.RowMajor>(x, uint(REST_AT(t)), uint(a.ps1))
 #define REST_B(j, t) load_b<8>(f, REST_FILTER(nt + (j), t))
 #else
 #define PER_PIXEL(c) ((c) == 1 && PARTS == 2 ? a.ps1 : 16)
-#define BEHIND(tile)
+#define WITH_REST(there, otherwise) (otherwise)
 #endif
-#define FILTER_AT(tile, s) (((tile) * steps + (s)) * N * K BEHIND(tile))
+#define FILTER_AT(tile, s) WITH_REST((tile) * TILE_VALUES + (s) * N * K, ((tile) * steps + (s)) * N * K)
+#define FILTER_HERE(t) WITH_REST(nt * TILE_VALUES + t * PARTS * N * K, (nt * a.taps + t) * PARTS * N * K)
+#define FILTER_THERE(j, s) WITH_REST((j) * TILE_VALUES + (s) * N * K, (j * a.taps * PARTS + s) * N * K)
 #define IN_CHUNK(c) (pixel * PER_PIXEL(c) + (c) * a.cs)
   const int steps = a.taps * PARTS;
 #ifdef EMULATE
@@ -223,7 +226,7 @@ void main(uint3 group : SV_GroupID) {
   if (SPLIT == 1) {
     static const int BATCH = 4;
     [loop] for (int t = 0; t < a.taps; ++t) {
-      const int pixel = a.base + first + off(tap0 + t), filter_at = (nt * a.taps + t) * PARTS * N * K BEHIND(nt);
+      const int pixel = a.base + first + off(tap0 + t), filter_at = FILTER_HERE(t);
 #ifdef ROWS
       InputsA<8> rest_a;
       InputsB<8> rest_b[TILES];
@@ -238,7 +241,7 @@ void main(uint3 group : SV_GroupID) {
         UNROLL for (int c = 0; c < BATCH; ++c)
           if (c0 + c < PARTS) {
             A[c] = LOAD_A(x, IN_CHUNK(c0 + c), PER_PIXEL(c0 + c));
-            UNROLL for (int j = 0; j < NT; ++j) B[c * TILES + j] = LOAD_B(f, filter_at + (j * a.taps * PARTS + c0 + c) * N * K BEHIND(j));
+            UNROLL for (int j = 0; j < NT; ++j) B[c * TILES + j] = LOAD_B(f, filter_at + FILTER_THERE(j, c0 + c));
           }
         UNROLL for (int c = 0; c < BATCH; ++c)
           if (c0 + c < PARTS)
