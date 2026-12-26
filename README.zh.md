@@ -1,4 +1,4 @@
-# rife.cpp
+# <img src="app/icon/icon.svg" width="32" alt=""> rife.cpp
 
 [English](README.md)
 

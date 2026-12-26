@@ -27,12 +27,12 @@ extension = app.parent / 'web/extension/icons'
 extension.mkdir(exist_ok=True)
 for size in 16, 32, 48, 128:
     render(size).save(extension / f'{size}.png')
-# Android cuts the edges off as it likes: the drawing is in the middle two thirds, on the colour of its own edge
+# Android cuts the edges off as it likes, but keeps a circle of 66 in the middle of 108: a square of 46 fits in
 for density, scale in {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}.items():
     folder = app / f'android/app/src/main/res/mipmap-{density}'
     folder.mkdir(parents=True, exist_ok=True)
     render(round(48 * scale)).save(folder / 'ic_launcher.png')
     whole = Image.new('RGBA', (round(108 * scale),) * 2)
-    inner = render(round(72 * scale))
-    whole.paste(inner, (round(18 * scale),) * 2)
+    inner = render(round(46 * scale))
+    whole.paste(inner, (round(31 * scale),) * 2)
     whole.save(folder / 'ic_launcher_foreground.png')

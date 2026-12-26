@@ -206,25 +206,25 @@ class _Recent extends StatelessWidget {
   }
 }
 
-/// The three frames of the icon (icon/icon.svg) without its background.
+/// The three frames of the icon (icon/icon.svg).
 class _Mark extends CustomPainter {
   const _Mark();
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas
-      ..scale(size.width / 10)
-      ..translate(-4, -3);
-    final white = Paint()..color = Colors.white;
-    void shape(Paint paint, List<Offset> points) => canvas.drawPath(Path()..addPolygon(points, true), paint);
-    shape(white, const [Offset(4, 2), Offset(6, 3.2), Offset(6, 12.8), Offset(4, 14)]);
-    shape(Paint()..color = const Color(0xFFFFC145), const [
-      Offset(7, 3.8),
-      Offset(9, 5),
-      Offset(9, 11),
-      Offset(7, 12.2),
+    canvas.scale(size.width / 24);
+    final film = Paint()..color = const Color(0xFF77858F);
+    void shape(List<Offset> points) => canvas.drawPath(Path()..addPolygon(points, true), film);
+    shape(const [Offset(0, 0), Offset(14, 0), Offset(14, 4.6), Offset(4.6, 4.6), Offset(4.6, 14), Offset(0, 14)]);
+    shape(const [
+      Offset(24, 24),
+      Offset(10, 24),
+      Offset(10, 19.4),
+      Offset(19.4, 19.4),
+      Offset(19.4, 10),
+      Offset(24, 10),
     ]);
-    shape(white, const [Offset(10, 5.6), Offset(14, 8), Offset(10, 10.4)]);
+    canvas.drawRect(const Rect.fromLTRB(5, 5, 19, 19), Paint()..color = const Color(0xFF2B74F0));
   }
 
   @override

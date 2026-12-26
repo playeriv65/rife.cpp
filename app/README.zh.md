@@ -1,4 +1,4 @@
-# RIFE Kit
+# <img src="icon/icon.svg" width="32" alt=""> RIFE Kit
 
 [English](README.md)
 

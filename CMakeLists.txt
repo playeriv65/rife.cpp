@@ -127,9 +127,13 @@ function(rife_program name library)
   endif()
 endfunction()
 
-# Name and version in the properties of a file for Windows, as SignPath asks for (docs/code_signing.md). Of the released files, which MSVC builds
+# Name and version in the properties of a file for Windows, and the icon of a program, as SignPath asks for (docs/code_signing.md). Of the released files, which MSVC builds
 function(rife_describe target file type description)
   if(MSVC)
+    set(icon "")
+    if(type STREQUAL VFT_APP)
+      set(icon "1 ICON \"${PROJECT_SOURCE_DIR}/app/windows/runner/resources/app_icon.ico\"")
+    endif()
     configure_file(cmake/version.rc.in ${target}.rc @ONLY)
     target_sources(${target} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/${target}.rc)
   endif()
