@@ -85,12 +85,13 @@ the draft. The portable zip is made from the signed programs. The configurations
 # The site
 
 https://rifecpp.playeriv65.com is static: `/` the product page, `/kit/` RIFE Kit in the browser, `/files/` packages and models under the names of their releases. The workflow `site` builds and copies it when a release of RIFE Kit or of models is published, and by hand;
-without the secrets below it says so and does nothing. A file under `/files/` never changes and is never deleted; pages and catalog come after the files, and the pages change in one step.
+without the secrets below it says so and does nothing. Before the first release of RIFE Kit the page offers no packages. A file under `/files/` never changes and is never deleted; pages and catalog come after the files, and the pages change in one step.
 
 By hand, with Flutter, Node 24, uv, web/dist (`web/README.md`) and `npm ci` in `site`:
 
 ```
-gh release download kit-v0.1.0 --dir releases/kit-v0.1.0 && gh release download models-20261223 --dir releases/models-20261223
+gh release download models-20261223 --dir releases/models-20261223
+gh release download kit-v0.1.0 --dir releases/kit-v0.1.0   # once it is published
 node site/build.mjs releases out                       # all of it; a server may give out this folder as it is
 site/publish.sh out server:/srv/rifecpp                # `server`: a name that ssh knows
 ```

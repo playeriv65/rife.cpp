@@ -31,6 +31,12 @@
 		root {$RIFE_FOLDER:/srv/rifecpp}/current
 		import rife_pages
 	}
+	handle_errors 404 {
+		root {$RIFE_FOLDER:/srv/rifecpp}/current
+		rewrite /404.html
+		header Cache-Control no-cache
+		file_server
+	}
 }
 
 # RIFE Kit on a site of its own: node site/build.mjs <releases> <folder> https://rifekit.playeriv65.com/

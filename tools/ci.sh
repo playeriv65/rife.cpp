@@ -68,6 +68,7 @@ case ${1:?part} in
     npm ci
     npm run check
     RIFE_FILES=$files npm run build
+    RIFE_FILES=$(mktemp -d) npm run build # as before the first release of RIFE Kit
     ;;
   *)
     echo "ci.sh: no part $1" >&2

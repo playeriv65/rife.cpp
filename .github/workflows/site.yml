@@ -18,7 +18,8 @@ jobs:
     if: github.repository == 'playeriv65/rife.cpp' && !startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-24.04
     outputs:
-      kit: ${{ steps.server.outputs.known && steps.kit.outputs.tag }}
+      known: ${{ steps.server.outputs.known }}
+      kit: ${{ steps.kit.outputs.tag }}
     steps:
       - id: server
         env:
@@ -32,11 +33,11 @@ jobs:
         run: |
           tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --exclude-drafts --json tagName --jq '[.[].tagName | select(startswith("kit-v"))][0] // ""')
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          [ "$tag" ] || echo '::notice::Nothing is copied: there is no release of RIFE Kit yet'
+          [ "$tag" ] || echo '::notice::There is no release of RIFE Kit yet, so the page offers no packages'
 
   publish:
     needs: server
-    if: needs.server.outputs.kit
+    if: needs.server.outputs.known
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -50,7 +51,7 @@ jobs:
       - name: The files of the releases
         run: |
           models=$(jq -r '.models[].url | split("/")[-2]' models/models.json)
-          for tag in $(printf '%s\n' "${{ needs.server.outputs.kit }}" "$DEMO" $models | sort -u); do gh release download "$tag" --dir "releases/$tag"; done
+          for tag in $(printf '%s\n' ${{ needs.server.outputs.kit }} "$DEMO" $models | sort -u); do gh release download "$tag" --dir "releases/$tag"; done
           echo "FLUTTER_VERSION=$(sed -n 's/.*FLUTTER_VERSION: "\(.*\)"/\1/p' .github/workflows/app.yml)" >> "$GITHUB_ENV"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

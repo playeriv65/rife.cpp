@@ -383,6 +383,7 @@ details ~ p {
 .part {
   margin: 56px 0 10px;
 }
+h2 + .text + ul,
 .part + .text + ul {
   margin-top: 16px;
 }

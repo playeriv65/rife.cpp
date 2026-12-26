@@ -1,0 +1,36 @@
+---
+// What the server shows for an address that is not there, in both languages
+import icon from '../../../app/icon/icon.svg?raw';
+import '../style.css';
+import { texts } from '../texts';
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="color-scheme" content="light dark" />
+    <title>RIFE Kit</title>
+  </head>
+  <body>
+    <header>
+      <Fragment set:html={icon} />
+      <h1>RIFE Kit</h1>
+    </header>
+    <main>
+      <p class="what">{texts.zh.missing}</p>
+      <p>
+        <a href="/">{texts.zh.back}</a>
+      </p>
+      <p class="what" lang="en">
+        {texts.en.missing}
+      </p>
+      <p>
+        <a href="/en/" lang="en">
+          {texts.en.back}
+        </a>
+      </p>
+    </main>
+  </body>
+</html>

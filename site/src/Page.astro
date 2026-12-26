@@ -4,7 +4,7 @@ import { Image } from 'astro:assets';
 import icon from '../../app/icon/icon.svg?raw';
 import Film from './Film.astro';
 import How from './How.astro';
-import { between, changes, kit, models, programs, sources, speeds, version, type File, type Language } from './release';
+import { between, changes, kit, measured, models, packages, speeds, type File, type Language } from './release';
 import './style.css';
 import { texts } from './texts';
 
@@ -13,11 +13,14 @@ const other = language === 'zh' ? 'en' : 'zh';
 const t = texts[language];
 const pictures = import.meta.glob<{ default: ImageMetadata }>('./assets/*_*.webp', { eager: true });
 const REPOSITORY = 'https://github.com/playeriv65/rife.cpp';
-const files = [
-  { text: t.setup, file: programs.setup },
-  { text: t.portable, file: programs.portable },
-  { text: t.android, file: programs.android },
-].flatMap(({ text, file }) => (file ? [{ text, file }] : []));
+const programs =
+  packages &&
+  [
+    { text: t.setup, file: packages.programs.setup },
+    { text: t.portable, file: packages.programs.portable },
+    { text: t.linux, file: packages.programs.linux },
+    { text: t.android, file: packages.programs.android },
+  ].flatMap(({ text, file }) => (file ? [{ text, file }] : []));
 const megabytes = ({ bytes }: File) => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 const share = (ms: number) => `${(100 * ms) / between}%`;
 ---
@@ -53,9 +56,11 @@ const share = (ms: number) => `${(100 * ms) / between}%`;
         <a class="button" href={kit}>
           {t.open}
         </a>
-        <a class="button soft" href="#download">
-          {t.download}
-        </a>
+        {packages && (
+          <a class="button soft" href="#download">
+            {t.download}
+          </a>
+        )}
         <span class="quiet">{t.needs}</span>
       </p>
       <Film />
@@ -75,7 +80,7 @@ const share = (ms: number) => `${(100 * ms) / between}%`;
 
       <section>
         <h2>{t.speed}</h2>
-        <p class="text">{t.speedAbout(String(between))}</p>
+        <p class="text">{t.speedAbout(String(between), measured)}</p>
         <table>
           <thead>
             <tr>
@@ -121,47 +126,51 @@ const share = (ms: number) => `${(100 * ms) / between}%`;
         <p class="text">{t.levels}</p>
       </section>
 
-      <section id="download">
-        <h2>
-          {t.download}
-          <span> {version}</span>
-        </h2>
-        <ul>
-          {files.map(({ text, file }) => (
-            <li>
-              <div>
-                <h3>{text}</h3>
-                <p class="quiet">{file.name}</p>
-              </div>
-              <a class="button soft" href={file.address} download aria-label={`${t.download} ${file.name}`}>
-                {megabytes(file)}
-              </a>
-            </li>
-          ))}
-        </ul>
-        <details>
-          <summary>{t.sums}</summary>
-          {files.map(({ file }) => (
-            <p class="sum">
-              {file.name}
-              <br />
-              {file.sha256}
-            </p>
-          ))}
-        </details>
-        <p class="text">{t.unsigned}</p>
-        <p>
-          <a href={`${REPOSITORY}/releases`}>{t.github}</a>
-        </p>
+      {packages && programs && (
+        <section id="download">
+          <h2>
+            {t.download}
+            <span> {packages.version}</span>
+          </h2>
+          <ul>
+            {programs.map(({ text, file }) => (
+              <li>
+                <div>
+                  <h3>{text}</h3>
+                  <p class="quiet">{file.name}</p>
+                </div>
+                <a class="button soft" href={file.address} download aria-label={`${t.download} ${file.name}`}>
+                  {megabytes(file)}
+                </a>
+              </li>
+            ))}
+          </ul>
+          <details>
+            <summary>{t.sums}</summary>
+            {programs.map(({ file }) => (
+              <p class="sum">
+                {file.name}
+                <br />
+                {file.sha256}
+              </p>
+            ))}
+          </details>
+          <p class="text">{t.unsigned}</p>
+          <p>
+            <a href={`${REPOSITORY}/releases`}>{t.github}</a>
+          </p>
 
-        <h3 class="part">
-          {t.changes} {version}
-        </h3>
-        <div class="text">
-          <Fragment set:html={await changes(language)} />
-        </div>
+          <h3 class="part">
+            {t.changes} {packages.version}
+          </h3>
+          <div class="text">
+            <Fragment set:html={await changes(language)} />
+          </div>
+        </section>
+      )}
 
-        <h3 class="part">{t.models}</h3>
+      <section id={packages ? undefined : 'download'}>
+        <h2>{t.models}</h2>
         <p class="text">{t.inside}</p>
         <ul>
           {models.map(({ name, date, tags, description, publisher, license, file }) => (
@@ -212,9 +221,12 @@ const share = (ms: number) => `${(100 * ms) / between}%`;
             {language === 'en' && ' '}
             {t.rife[1]}
           </p>
-          <p>
-            {t.player} {sources.map(({ address, name }, i) => [i > 0 && ', ', <a href={address}>{name.includes('android') ? 'Android' : 'Windows'}</a>])}
-          </p>
+          {packages && (
+            <p>
+              {t.player}{' '}
+              {packages.sources.map(({ address, name }, i) => [i > 0 && ', ', <a href={address}>{name.includes('android') ? 'Android' : 'Windows'}</a>])}
+            </p>
+          )}
         </div>
       </section>
     </main>

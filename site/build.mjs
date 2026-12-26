@@ -1,5 +1,6 @@
 // The whole site: node site/build.mjs <releases> <folder to write> [address of RIFE Kit, if it gets a site of its own: https://.../]
-// <releases> has the files of the releases on GitHub in folders named like them: kit-v0.1.0 with the packages of RIFE Kit and sha256sum.txt, models-20261223.
+// <releases> has the files of the releases on GitHub in folders named like them: models-20261223, and kit-v0.1.0 with the packages of RIFE Kit and
+//   sha256sum.txt. Without a release of the Kit the page offers no packages.
 //   index.html, en/   the release page       kit/   RIFE Kit in the browser       files/   packages, models and their catalog
 // Beside every file that gets smaller lie .gz and .br, which Caddy and nginx send as they are. Needs what app/tool/build_web.sh needs, and `npm ci` here.
 import { execFileSync } from 'node:child_process';
