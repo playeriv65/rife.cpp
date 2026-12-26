@@ -105,7 +105,6 @@ def test_a_report_gets_a_number_and_is_found_by_it(reports, send):
         'deep': (gzip.compress(b'[' * 1000000), 400),
         'a bomb': (gzip.compress(b' ' * 400_000_000, 1)[: 512 << 10], 413),
         'too much inside': (packed({**REPORT, 'log': 'x' * (3 << 20)}), 413),
-        'too large': (os.urandom((512 << 10) + 1), 413),
     }.values(),
     ids=lambda x: str(x)[:20] if isinstance(x, int) else f'{len(x)} bytes',
 )
@@ -113,6 +112,10 @@ def test_what_is_no_report_is_refused(reports, send, body, status):
     assert send(body)[0] == status
     assert list(reports.FOLDER.iterdir()) == []
     assert send(packed(REPORT))[0] == 200  # and it goes on
+
+
+def test_what_is_too_large_is_refused_before_it_comes(send):
+    assert send(None, headers={'Content-Length': str((512 << 10) + 1)})[0] == 413
 
 
 def test_other_requests(send):
