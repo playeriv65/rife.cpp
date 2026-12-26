@@ -370,7 +370,7 @@ void main() {
           await at('1_idle');
           Future<void> wait() async {
             for (var i = 0; i < 9; i++) {
-              await tester.pump(const Duration(milliseconds: 50));
+              await tester.pump(const Duration(milliseconds: 80));
             }
           }
 

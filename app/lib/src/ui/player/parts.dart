@@ -8,13 +8,13 @@ import 'path_text.dart';
 
 /// The looks of everything on the picture: always dark, whatever is around it.
 abstract final class Look {
-  static const text = Color(0xFFF2F5F6);
-  static const soft = Color(0xFFA9B4B8);
-  static const card = Color(0xF0121719);
+  static const text = Color(0xFFF2F2F2);
+  static const soft = Color(0xFFB0B0B0);
+  static const card = Color(0xF0161616);
   static const edge = Color(0x1FFFFFFF);
   static const raised = Color(0x1AFFFFFF);
-  static const accent = Color(0xFF86D2E9);
-  static const onAccent = Color(0xFF00363F);
+  static const accent = Color(0xFF7DABFF);
+  static const onAccent = Color(0xFF05204F);
   static const radius = 14.0;
   static const _button = 40.0, _finger = 46.0;
   static double button(BuildContext context) => PictureScope.onPhone(context) ? _finger : _button;
@@ -175,7 +175,7 @@ class ButtonGroup extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(2),
     decoration: BoxDecoration(
-      color: const Color(0x99121719),
+      color: const Color(0x99161616),
       borderRadius: BorderRadius.circular(Look.button(context) / 2 + 2),
     ),
     child: Row(mainAxisSize: MainAxisSize.min, children: children),
