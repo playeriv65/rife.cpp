@@ -13,10 +13,13 @@ from PIL import Image
 app = Path(__file__).resolve().parent.parent
 
 
-def render(size: int) -> Image.Image:
-    return Image.open(
-        io.BytesIO(bytes(resvg_py.svg_to_bytes(svg_path=str(app / 'icon/icon.svg'), width=size, height=size)))
-    )
+drawing = (app / 'icon/icon.svg').read_text()
+# The button of the browser extension on a page without new frames: both greys are seen on a light and on a dark toolbar
+grey = drawing.replace('#77858F', '#9C9C9C').replace('#2B74F0', '#757575')
+
+
+def render(size: int, svg: str = drawing) -> Image.Image:
+    return Image.open(io.BytesIO(bytes(resvg_py.svg_to_bytes(svg_string=svg, width=size, height=size))))
 
 
 sizes = [256, 128, 64, 48, 40, 32, 24, 20, 16]
@@ -27,6 +30,7 @@ extension = app.parent / 'web/extension/icons'
 extension.mkdir(exist_ok=True)
 for size in 16, 32, 48, 128:
     render(size).save(extension / f'{size}.png')
+    render(size, grey).save(extension / f'{size}_off.png')
 # Android cuts the edges off as it likes, but keeps a circle of 66 in the middle of 108: a square of 46 fits in
 for density, scale in {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}.items():
     folder = app / f'android/app/src/main/res/mipmap-{density}'

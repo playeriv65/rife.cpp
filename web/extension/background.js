@@ -1,8 +1,9 @@
-// What the panel asks for, in the popup and at the ball (src/panel.ts); the badge; the home page; and the scripts for the sites on which videos get new frames by themselves, or on which the ball shows
+// What the panel asks for, in the popup and at the ball (src/panel.ts); the icon of the button; the home page; and the scripts for the sites on which videos get new frames by themselves, or on which the ball shows
 import { measured } from './engine/choice.js';
 import { change, kept, onChange } from './settings.js';
 import { look, show, start, stop, send, toTop } from './tab.js';
 
+const ON = 'RIFE: on'; // the title of the button
 const [EVERYWHERE] = chrome.runtime.getManifest().optional_host_permissions ?? [];
 const all = (sites = {}) => [...new Set(Object.values(sites).flat())];
 const allowed = (origins) => chrome.permissions.contains({ origins });
@@ -81,7 +82,12 @@ const acts = {
   },
   busy: (tab) => busyBeside(tab),
   quiet: (tab) => toTop(tab, 'quiet').then((quiet) => !!quiet),
-  badge: (tab, on) => chrome.action.setBadgeText({ tabId: tab, text: on ? 'on' : '' }).catch(() => {}), // the tab may be gone
+  // The button has its colours while there are new frames, and is grey on all other tabs. The browser forgets both with the page
+  async button(tab, on) {
+    const path = Object.fromEntries([16, 32, 48, 128].map((size) => [size, `icons/${size}${on ? '' : '_off'}.png`]));
+    const set = [chrome.action.setIcon({ tabId: tab, path }), chrome.action.setTitle({ tabId: tab, title: on ? ON : 'RIFE: off' })];
+    await Promise.all(set).catch(() => {}); // the tab may be gone
+  },
 };
 chrome.runtime.onMessage.addListener(({ ask, value, of }, { tab }, answer) => {
   void Promise.resolve(acts[ask]?.(of ?? tab?.id, value))
@@ -98,6 +104,6 @@ chrome.runtime.onStartup.addListener(() => then(register)); // a permission may 
 // What new frames in the other tabs take of the GPU: a share of its time. A tab without any never answers
 async function busyBeside(tab) {
   const tabs = (await chrome.tabs.query({ active: true })).filter(({ id }) => id !== tab);
-  const all = tabs.map(async ({ id }) => ((await chrome.action.getBadgeText({ tabId: id })) && (await send(id, 'busy'))) || 0);
+  const all = tabs.map(async ({ id }) => ((await chrome.action.getTitle({ tabId: id })) === ON && (await send(id, 'busy'))) || 0);
   return (await Promise.all(all)).reduce((x, y) => x + y, 0);
 }

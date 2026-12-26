@@ -41,13 +41,13 @@ export function look() {
 export async function start() {
   on = true;
   const { Cover } = await import('./engine/cover.js');
-  if (on) cover ??= new Cover(extension, (runs) => ask('badge', runs));
+  if (on) cover ??= new Cover(extension, (runs) => ask('button', runs));
 }
 export function stop() {
   on = false;
   quiet = true;
   late = cover?.stop() ?? late;
-  if (cover) void ask('badge', false);
+  if (cover) void ask('button', false);
   cover = undefined;
 }
 export const allow = () => void (quiet = false);
@@ -109,4 +109,4 @@ chrome.runtime.onMessage.addListener(({ name, value }, _, answer) => {
     void show();
   }
 });
-addEventListener('pagehide', () => cover && ask('badge', false));
+addEventListener('pagehide', () => cover && ask('button', false));

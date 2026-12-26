@@ -97,8 +97,8 @@ const cases = {
       `${box(video() + bar)}<input id="i"><script>window.got = []; for (const e of ['click', 'dblclick', 'keydown', 'keyup', 'wheel']) document.addEventListener(e, (x) => got.push(e + ' ' + (x.key ?? '')))</script>`,
     ),
     starts: false,
-    badge: '',
-    async then({ page, see, ball, kept, popup, badge }) {
+    button: false,
+    async then({ page, see, ball, kept, popup, button }) {
       await kept({ level: 'balanced', ball: undefined, ballAt: undefined });
       if (await page.evaluate(`!!document.querySelector('rife-ball')`)) throw new Error('it is there before anybody has opened the popup');
       await popup.open();
@@ -174,7 +174,7 @@ const cases = {
       // Twice: on, and off
       await ball.press('.main', 2);
       await see([[...middle, ours]], 10);
-      if ((await badge()) !== 'on') throw new Error('no badge');
+      if (!(await button())) throw new Error('the button is grey');
       if (await ball.open()) throw new Error('a double click leaves the panel open');
       await ball.notes(/^24 → [3-6]\d fps · Balanced$/, 3);
       await ball.shot('note');
@@ -277,7 +277,7 @@ const cases = {
       [480, 400, ours],
       [100, 60, `!${ours}`],
     ],
-    async then({ page, ball, level, kept, popup, badge }) {
+    async then({ page, ball, level, kept, popup, button }) {
       const there = () => page.evaluate(`!!document.querySelector('rife-frames')`);
       await kept({ level: 'balanced' });
       await popup.open();
@@ -306,7 +306,7 @@ const cases = {
       await popup.press('#on');
       for (let i = 0; i < 20 && (await there()); ++i) await sleep(50);
       await popup.until(`$('#on').ariaChecked`, (now) => now === 'false', 2);
-      if (await badge()) throw new Error('the badge stays');
+      if (await button()) throw new Error('the button keeps its colours');
       // On, and the popup is closed at once by a click elsewhere
       void popup.page.evaluate(`$('#on').click(); setTimeout(close)`).catch(() => {});
       for (let i = 0; i < 40 && !(await there()); ++i) await sleep(50);
@@ -324,7 +324,7 @@ const cases = {
       `<video id="v" muted loop style="width:960px;height:540px"></video><script>navigator.requestMediaKeySystemAccess('org.w3.clearkey', [{ initDataTypes: ['keyids'], videoCapabilities: [{ contentType: 'video/webm; codecs="vp9"' }] }]).then((a) => a.createMediaKeys()).then((k) => v.setMediaKeys(k)).then(() => { v.src = 'film.webm'; return v.play(); })</script>`,
     ),
     ready: 'v.currentTime > 0',
-    badge: '',
+    button: false,
     starts: false,
     line: /^This video is protected against copying, no new frames$/,
   },
@@ -332,8 +332,8 @@ const cases = {
   site: {
     page: html(box(video() + bar)),
     starts: false,
-    badge: '',
-    async then({ page, see, popup, kept, badge, registered, worker }) {
+    button: false,
+    async then({ page, see, popup, kept, button, registered, worker }) {
       const again = async () => {
         await page.send('Page.reload');
         await sleep(1000);
@@ -355,7 +355,7 @@ const cases = {
       await popup.press('#site');
       await switched(true);
       await sleep(1000);
-      if (await badge()) throw new Error('it starts on a device that was never measured');
+      if (await button()) throw new Error('it starts on a device that was never measured');
       await popup.press('#site');
       await switched(false);
       await kept({ speed });
@@ -392,7 +392,7 @@ const cases = {
   everywhere: {
     page: html(box('')),
     starts: false,
-    badge: '',
+    button: false,
     async then({ page, ball, kept, popup, registered, worker }) {
       // As the home page asks for it, at a click
       const act = async (on) => {
@@ -483,7 +483,7 @@ const cases = {
   },
   later_in_frame: {
     page: html('<iframe id="f" src="none.html" style="width:1000px;height:600px;border:0"></iframe>'),
-    badge: '',
+    button: false,
     line: /^There is no video on this page$/,
     async then({ page, see }) {
       await page.evaluate(`f.contentDocument.body.innerHTML = ${JSON.stringify(video())}`);
@@ -492,7 +492,7 @@ const cases = {
   },
   closed: {
     page: html(video('', `http://localhost:${elsewhere}/data/film.webm`)),
-    badge: '', // another site that does not allow others to read
+    button: false, // another site that does not allow others to read
     line: /^The site does not let other pages read this video/,
     async then({ ball }) {
       await ball.notes(/^The site does not let other pages read this video/, 1);
@@ -506,7 +506,7 @@ const cases = {
   insecure: {
     page: html(video()),
     host: 'insecure.test',
-    badge: '',
+    button: false,
     async then({ ball }) {
       await ball.notes(/^This page does not use https/, 1);
     },
@@ -514,7 +514,7 @@ const cases = {
   // The click comes before the video
   later: {
     page: html(box('')),
-    badge: '',
+    button: false,
     line: /^There is no video on this page$/,
     async then({ page, see, ball }) {
       await ball.press();
@@ -676,13 +676,13 @@ const cases = {
     page: html(
       `<video muted loop autoplay style="width:320px" src="film.webm"></video><iframe allow="fullscreen" src="http://127.0.0.1:${elsewhere}/data/own.html" style="width:1000px;height:600px;border:0"></iframe>`,
     ),
-    badge: '',
+    button: false,
     starts: false,
     line: /^The video belongs to another site, 127\.0\.0\.1$/,
     async then({ click, see, page, popup }) {
       if (!(await popup.shows('#allow'))) throw new Error('the popup does not offer to allow the site');
       await popup.close();
-      if ((await click({ which: 1, seconds: 10 })) !== 'on') throw new Error('not on after the user has said yes');
+      if (!(await click({ which: 1, seconds: 10 }))) throw new Error('not on after the user has said yes');
       await see(
         [
           [480, 450, ours],
@@ -931,7 +931,7 @@ try {
   await inWorker(ids[1], '0'); // while it is there
   await home(new App(homes[0], { shots: process.env.RIFE_PICTURES }), ids);
   for (const name of names.length ? names.filter((name) => cases[name]) : Object.keys(cases)) {
-    const { ready, badge: wanted = 'on', starts = true, line, host = 'localhost', see: first = [], early, then } = cases[name];
+    const { ready, button: wanted = true, starts = true, line, host = 'localhost', see: first = [], early, then } = cases[name];
     const page = await Page.open(chrome.port, `http://${host}:${here}/data/${name}.html`, { log: () => {} });
     await page.send('Page.bringToFront');
     const { targetInfos } = await chrome.call('Target.getTargets', { filter: [{ type: 'tab' }] });
@@ -940,15 +940,16 @@ try {
     let used = 0;
     const popup = new Popup(chrome, ids, targetId);
     const worker = (expression) => inWorker(ids[used], expression);
-    const badge = () => worker(`chrome.tabs.query({ active: true }).then(([t]) => chrome.action.getBadgeText({ tabId: t.id }))`);
-    // The switch in the popup, as people use it. Returns the badge of the button
+    const button = () =>
+      worker(`chrome.tabs.query({ active: true }).then(([t]) => chrome.action.getTitle({ tabId: t.id }))`).then((title) => title === 'RIFE: on');
+    // The switch in the popup, as people use it. Returns whether the button has its colours
     const click = async ({ which = 0, during, seconds = wanted ? 10 : 1 } = {}) => {
       used = which;
       await popup.open(which);
       await popup.press('#on');
       await during?.({ popup });
       let now;
-      for (let i = 0; i < 10 * seconds && !(now = await badge()); ++i) await sleep(100);
+      for (let i = 0; i < 10 * seconds && !(now = await button()); ++i) await sleep(100);
       await popup.close();
       return now;
     };
@@ -997,12 +998,12 @@ try {
         await popup.open();
         await popup.says(line, 2);
       }
-      const text = starts ? await click({ during: early }) : '';
-      if (text !== wanted) throw new Error(`the button says "${text}", not "${wanted}"`);
+      const colours = starts && (await click({ during: early }));
+      if (colours !== wanted) throw new Error(`the button has ${colours ? 'its' : 'no'} colours`);
       if (first.length) await see(first, 8);
       seconds.first = +((performance.now() - from) / 1000).toFixed(1);
-      if ((await then?.({ page, see, click, ball, level, kept, popup, badge, registered, worker })) !== 'off' && wanted === 'on') await click(); // off again: nothing stays in the page
-      if (wanted === 'on') {
+      if ((await then?.({ page, see, click, ball, level, kept, popup, button, registered, worker })) !== 'off' && wanted) await click(); // off again: nothing stays in the page
+      if (wanted) {
         const left = () => page.evaluate(`document.querySelectorAll('rife-frames').length`);
         for (let i = 0; i < 20 && (await left()); ++i) await sleep(50);
         if (await left()) throw new Error('something stays in the page');
