@@ -80,7 +80,6 @@ export const compared = {
   quality: time(bundled, row('rife.cpp, Vulkan, `720/4`'), 'docs/vulkan.md'),
   balanced: time(bundled, row('rife.cpp, Vulkan, `720/3`'), 'docs/vulkan.md'),
 };
-if (compared.others.at(-1)!.ms < 2 * compared.same) throw new Error('the page says more than twice as fast as TensorRT');
 
 // The three presets as they are where nobody has timed the GPU (docs/levels.md), on the first device of the table in README.md
 if (!/^\| `level` \| Radeon 780M[^|]*\| Quadro RTX 6000/m.test(readme)) throw new Error('the table of times in README.md has other columns');

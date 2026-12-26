@@ -2,6 +2,8 @@
 
 [English](README.md)
 
+极速 RIFE 推理引擎。开源，无依赖。核显即可实时补帧 4K 视频。
+
 在你的显卡上，给视频的两帧之间补出新画面：把 24 帧变成 60 帧，或者做慢动作。
 
 rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://github.com/hzwer/Practical-RIFE)，支持 NVIDIA 和 AMD 显卡，核显也行。不需要 Python，也不用为每种分辨率单独编译；[CUDA](docs/cuda.md) 可选。

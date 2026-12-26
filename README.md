@@ -2,6 +2,8 @@
 
 [中文](README.zh.md)
 
+A blazing-fast RIFE inference engine. Open source, no dependencies. Real-time 4K frame interpolation on integrated graphics.
+
 Puts new frames between the frames of a video, computed on your GPU: 24 frames per second become 60, or a clip turns into slow motion.
 
 rife.cpp runs the neural network [RIFE](https://github.com/hzwer/Practical-RIFE) with its own Vulkan kernels, on NVIDIA and AMD, integrated GPUs included. No Python, nothing to build for each video size, and CUDA only [if you like](docs/cuda.md).

@@ -7,7 +7,7 @@ import Film from './Film.astro';
 import How from './How.astro';
 import Levels from './Levels.astro';
 import inter from './assets/inter.woff2?url';
-import { againstAnchor, changes, compared, kit, laptop4K, models, packages, phoneWatts, speeds, type File, type Language } from './release';
+import { againstAnchor, changes, compared, kit, laptop4K, models, packages, phoneWatts, presets, speeds, type File, type Language } from './release';
 import './style.css';
 import { texts } from './texts';
 
@@ -26,6 +26,8 @@ const programs =
   ].flatMap(({ text, file }) => (file ? [{ text, file }] : []));
 const megabytes = ({ bytes }: File) => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 const LONGEST = Math.max(...compared.others.map(({ ms }) => ms)); // both charts have one scale
+const cut = (preset: number) => t.cut(presets[preset]!.lines, presets[preset]!.block + 1);
+const title = `rife.cpp: ${t.headline}`;
 const charts = [
   {
     title: t.others,
@@ -33,11 +35,11 @@ const charts = [
     bars: [
       ...compared.others.map((bar) => ({ ...bar, own: false })),
       { name: t.original, ms: compared.same, own: true },
-      { name: t.own(t.presets[2]!), ms: compared.quality, own: true },
-      { name: t.own(t.presets[1]!), ms: compared.balanced, own: true },
+      { name: t.own(cut(2)), ms: compared.quality, own: true },
+      { name: t.own(cut(1)), ms: compared.balanced, own: true },
     ],
   },
-  { title: t.speed, measures: t.gpu, bars: speeds.map(({ device, ms }) => ({ name: device, ms, own: true })) },
+  { title: t.speed(cut(1)), measures: t.gpu, bars: speeds.map(({ device, ms }) => ({ name: device, ms, own: true })) },
 ];
 ---
 
@@ -47,10 +49,10 @@ const charts = [
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
     <meta name="color-scheme" content="light dark" />
-    <title>rife.cpp</title>
+    <title>{title}</title>
     <meta name="description" content={t.what} />
     <meta property="og:image" content={new URL('/social.jpg', Astro.site)} />
-    <meta property="og:title" content="rife.cpp" />
+    <meta property="og:title" content={title} />
     <meta property="og:description" content={t.what} />
     <link rel="preload" href={inter} as="font" type="font/woff2" crossorigin />
     <link rel="icon" type="image/svg+xml" href={`data:image/svg+xml,${encodeURIComponent(icon)}`} />
@@ -75,6 +77,7 @@ const charts = [
       <section class="opening night">
         <Fragment set:html={icon} />
         <h1>rife.cpp</h1>
+        <p class="headline">{t.headline}</p>
         <p class="what">{t.what}</p>
         <dl class="facts">
           {t.facts(laptop4K, phoneWatts).map(([value, unit, about]) => (
@@ -100,7 +103,7 @@ const charts = [
       <Film />
 
       <section class="speed">
-        <h2>{t.fast}</h2>
+        <h2>{t.fast((compared.others.at(-1)!.ms / compared.same).toFixed(1))}</h2>
         <div class="charts">
           {charts.map(({ title, measures, bars }) => (
             <div>
@@ -126,6 +129,10 @@ const charts = [
         </p>
       </section>
 
+      <How />
+
+      <Levels />
+
       <section class="places raised">
         <h2>{t.everywhere}</h2>
         <p class="text">{t.everywhereAbout}</p>
@@ -139,8 +146,6 @@ const charts = [
           ))}
         </ul>
       </section>
-
-      <Levels />
 
       <section class="kit night">
         <h2>RIFE Kit</h2>
@@ -157,8 +162,6 @@ const charts = [
         </p>
         <Image src={player} alt="" widths={[780, 1510, 2160, 2536]} sizes="min(100vw, 1510px)" quality={84} />
       </section>
-
-      <How />
 
       <section class="raised developers">
         <h2>{t.developers}</h2>
@@ -224,16 +227,16 @@ const charts = [
       <section id={packages ? undefined : 'download'}>
         <h2>{t.models}</h2>
         <ul>
-          {models.map(({ name, tags, description, publisher, license, file }) => (
+          {models.map(({ id, name, tags, description, publisher, license, file }) => (
             <li>
               <div>
                 <h3>
-                  {name}
+                  {name}{' '}
                   {tags.map((tag) => (
                     <small>{t.tags[tag] ?? tag}</small>
                   ))}
                 </h3>
-                <p>{description[language === 'zh' ? 'zh-CN' : 'en-US']}</p>
+                <p>{t.about[id] ?? description[language === 'zh' ? 'zh-CN' : 'en-US']}</p>
                 <p class="quiet">
                   {license} · <a href={publisher.url}>{t.publishers[publisher.name] ?? publisher.name}</a>
                 </p>

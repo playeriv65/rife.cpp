@@ -154,6 +154,15 @@ h2 span {
   color: var(--quiet);
   font-weight: 400;
 }
+.text,
+.about,
+.last p {
+  text-wrap: balance;
+}
+:lang(zh) :is(.what, .text, .about, .last p) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 :lang(zh) h2 {
   word-break: keep-all;
   line-height: 1.18;
@@ -227,9 +236,17 @@ h3 {
 .opening h1 {
   font-size: clamp(56px, 7.4vw, 104px);
 }
+.headline {
+  margin-top: 14px;
+  font-size: clamp(26px, 3vw, 42px);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
 .what {
   max-width: 860px;
-  margin-top: 16px;
+  margin-top: 12px;
   font-size: clamp(18px, 1.7vw, 23px);
   font-weight: 500;
   line-height: 1.45;
@@ -390,7 +407,7 @@ figcaption a {
 }
 .bars div {
   display: grid;
-  grid-template-columns: 260px 1fr;
+  grid-template-columns: 370px 1fr;
   align-items: center;
 }
 .bars dt {
@@ -665,7 +682,7 @@ figcaption a {
 }
 .sees img {
   scale: var(--part);
-  transition: scale 0.6s cubic-bezier(0.3, 0, 0.1, 1);
+  transition: scale 1s cubic-bezier(0.3, 0, 0.1, 1);
 }
 .in,
 .out {
@@ -721,6 +738,7 @@ figcaption a {
 .cut .out::before {
   width: 20px;
   background: var(--new);
+  transition: all 0s 0.8s;
 }
 /* The cut; and the way out before it, below what is left out */
 .blocks::before,
@@ -771,6 +789,14 @@ figcaption a {
 .cut .blocks::after {
   opacity: 1;
 }
+.cut .blocks > div:last-child,
+.cut .blocks > div:last-child img {
+  transition-delay: 0.4s;
+}
+.cut .blocks::after,
+.cut .blocks > div:nth-child(4)::after {
+  transition-delay: 0.8s;
+}
 .cut .blocks > div:last-child img {
   opacity: 0.45;
 }
@@ -783,19 +809,10 @@ figcaption a {
 .cut .blocks > div:last-child::before {
   opacity: 0;
 }
-/* What has just come back */
-.larger .sees img,
-.longer .blocks > div:last-child img {
-  animation: back 1.6s;
-}
-@keyframes back {
-  from,
-  50% {
-    outline: 4px solid var(--new);
-  }
-  to {
-    outline: 4px solid transparent;
-  }
+.at-once *,
+.at-once *::before,
+.at-once *::after {
+  transition: none !important;
 }
 .levels .number {
   margin-top: 40px;
@@ -836,6 +853,7 @@ ul .button {
   min-width: 104px;
 }
 small {
+  display: inline-block;
   margin-left: 8px;
   color: var(--accent);
   font-size: 14px;
@@ -1031,11 +1049,35 @@ h2 + .text + ul,
     outline-offset: 2px;
     translate: 0 8px;
   }
+  .charts span {
+    display: inline-block;
+    margin-left: 0;
+  }
+  h3 small {
+    margin-left: 0;
+  }
+  .steps {
+    position: relative;
+  }
   .choice {
     gap: 6px;
   }
   .choice button {
-    font-size: 14px;
+    padding: 0;
+    font-size: clamp(10.5px, 3.1vw, 15px);
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  .choice .run {
+    position: absolute;
+    z-index: 5;
+    top: 8px;
+    right: 8px;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: #0e0e0e99;
+    color: #fff;
   }
   .facts {
     grid-template-columns: 1fr 1fr;
@@ -1056,7 +1098,7 @@ h2 + .text + ul,
     font-size: 15px;
   }
   .bars div {
-    grid-template-columns: 140px 1fr;
+    grid-template-columns: 1fr;
   }
   .places .text + ul {
     grid-template-columns: 1fr 1fr;
