@@ -196,7 +196,7 @@ export class Ball {
 
   private draw(): void {
     const { on, now } = this.page;
-    const is = on ? (now?.is ?? 'preparing') : undefined;
+    const is = on ? now?.is : undefined;
     const runs = is === 'new' ? (now as Now & { is: 'new' }) : undefined;
     const { classList } = this.ball;
     classList.toggle('on', !!runs);

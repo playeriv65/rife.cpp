@@ -83,7 +83,7 @@ export interface Exports {
   rife_web_take(id: number, level: number, fullRange: number, steps: number): number;
   rife_web_seen(id: number, cells: number): void;
   rife_web_change(a: number, b: number): number;
-  rife_web_choose(ms: number): void;
+  rife_web_choose(ms: number, used: number, now: number): void;
   rife_web_level_name(level: number): number;
   rife_web_find_level(name: number, stays: number): number;
   rife_web_automatic(level: number): number;
@@ -329,10 +329,10 @@ export class Plan {
     return foundIn(this.wasm, true);
   }
 
-  // 0 for levels that are not ready
-  choose(ms: number[]): void {
+  // 0 for levels that are not ready. used: the level to begin with, -1: any
+  choose(ms: number[], used: number, now: number): void {
     const at = this.copied(new Float64Array(ms));
-    this.wasm.rife_web_choose(at);
+    this.wasm.rife_web_choose(at, used, now);
     this.wasm.rife_web_release(at);
   }
   took(level: number, a: number, b: number, ms: number, now: number): void {

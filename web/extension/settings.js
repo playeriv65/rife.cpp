@@ -11,3 +11,16 @@ export const address = (url) => {
   const { protocol, hostname } = new URL(url);
   return `${protocol}//${hostname}/*`;
 };
+
+// What new frames took on this device (Times in src/player.ts), by GPU, browser, size of the video and version of the extension; the newest ones
+const TIMES = 'rife-times';
+const MOST = 30;
+const timed = async () => (await chrome.storage.local.get(TIMES))[TIMES] ?? {};
+const key = (of) => `${chrome.runtime.getManifest().version} ${of}`;
+export const times = {
+  get: async (of) => (await timed())[key(of)],
+  async keep(of, value) {
+    const all = Object.entries({ ...(await timed()), [key(of)]: value }); // the storage has them by name, not by time
+    await chrome.storage.local.set({ [TIMES]: Object.fromEntries(all.sort(([, a], [, b]) => b.at - a.at).slice(0, MOST)) });
+  },
+};

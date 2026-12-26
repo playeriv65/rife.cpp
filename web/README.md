@@ -8,7 +8,7 @@ The network on WebGPU: a TypeScript library, a page that plays a local video wit
 | `src/player.ts` | `play({ video, canvas, model, plan })`: a `<video>` with new frames on a canvas over it, the sound in time with the picture                                                                                                                    |
 | `src/device.ts` | `describe(adapter)`, `rates(adapter)`: for the page "This device" of RIFE Kit, with the names of `device.describe` and `device.rates`                                                                                                          |
 | `src/cover.ts`  | `new Cover(files, told)`: new frames over the video of a page that knows nothing of them                                                                                                                                                       |
-| `src/ball.ts` | the ball in such a page; `src/panel.ts` is its panel, the same as in the popup; `src/words.ts` is what both say |
+| `src/ball.ts`   | the ball in such a page; `src/panel.ts` is its panel, the same as in the popup; `src/words.ts` is what both say                                                                                                                                |
 | `src/page.ts`   | which video of a page is meant, whether it can be read, where in the page something belongs that lies over it                                                                                                                                  |
 | `src/sound.ts`  | the sound waits for the picture                                                                                                                                                                                                                |
 | `src/timing.ts` | which frame is shown when; knows no browser                                                                                                                                                                                                    |
@@ -93,6 +93,8 @@ list that scrolls. If the page shows no video yet, it waits for one.
 - **When the original is shown:** until the first level is compiled, while the video pauses, seeks or waits for data, in picture in picture, below 10 frames per second, when it has as many as the screen, and whenever nothing new was
   drawn for a quarter of a second or four frames.
 - **Left alone:** protected videos, videos from another site without CORS, pages without https (no WebGPU there).
+- **A start knows the last one:** `play` keeps the times of all levels and the level that was used last (`known`; the extension has them in its storage, by GPU, browser, version and size of the video). Then only that level is compiled before the first new frame and nothing is measured;
+  a day later the levels are timed again while the video plays. Chrome keeps the compiled kernels by the site of the page, so on another site they are compiled once more.
 
 **The ball** (`src/ball.ts`) is at the side of the window. Its ring says how much of the time for a new frame the GPU works, without a number; it turns while kernels are compiled, and a `!` says that there is a problem. A click opens the panel, a double click switches
 new frames, and dragging moves it: let go, it goes to the nearer side. After 2 s without the mouse two thirds of it are outside of the window. Side and height count for all sites (`ballAt` in the settings of RIFE Kit). The cross at its corner closes it until the page is loaded again, or for good; new frames go on.

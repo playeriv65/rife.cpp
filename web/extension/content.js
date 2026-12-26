@@ -1,7 +1,7 @@
 // In every frame of the page that the extension may enter, but in a world of its own. Whether new frames are on is known here and nowhere else. In the page itself, not its frames, there is the ball too
 import { measured } from './engine/choice.js';
 import { chosen, readable, visibleArea } from './engine/page.js';
-import { address, change, kept, onChange } from './settings.js';
+import { address, change, kept, onChange, times } from './settings.js';
 
 let on = false;
 let cover;
@@ -15,6 +15,7 @@ const extension = {
   model: () => file('files/model.gguf').then((r) => r.arrayBuffer()),
   plan: () => WebAssembly.compileStreaming(file('engine/plan.wasm')),
   kept,
+  known: times,
   above: () => ball?.raise(),
   others: async () => (await ask('busy')) ?? 0,
 };

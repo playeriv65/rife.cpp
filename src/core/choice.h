@@ -29,7 +29,9 @@ class LevelChoice {
 
   // alone: milliseconds of a new frame at every level when the GPU does nothing else, without anything shared
   // or 0 if it is not ready; automatic: the levels that may be chosen, the fastest first
-  LevelChoice(const std::vector<double>& alone, std::vector<int> automatic) : automatic_(std::move(automatic)) {
+  // used: a level that is ready and known to do from an earlier time; it goes on from there and not from the best one that may fit
+  LevelChoice(const std::vector<double>& alone, std::vector<int> automatic, int used = -1, Time now = {})
+      : automatic_(std::move(automatic)), used_(used), since_(now) {
     for (const double ms : alone) levels_.push_back({ms, {}, {}, kFirstWait});
   }
 
@@ -144,7 +146,7 @@ class LevelChoice {
 
   std::vector<Level> levels_;
   const std::vector<int> automatic_;
-  int used_ = -1;
+  int used_;
   bool changed_ = false;  // a level has become ready
   Time since_;
   std::deque<std::pair<Time, bool>> turns_;  // of the level in use: whether they were late

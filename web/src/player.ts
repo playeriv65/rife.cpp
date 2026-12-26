@@ -48,18 +48,31 @@ export function sizeOf(width: number, height: number, screen?: { width: number; 
   return share < 1 ? { width: even(width), height: even(height) } : { width, height };
 }
 
-// Everything for a video whose size is known: a device, the network, the player. It begins with the lowest level; the better ones are compiled and measured while the video
-// plays, by a second network, because measuring takes the place of the frames that are held. A phone has no room for two: there the element is seen for that moment. The
-// canvas gets the size of the picture. less: how often the GPU has given up with this video, 0 to 3
+// What is known of a GPU, a browser and a size of video from an earlier time: a start then needs only the level that was used last, and measures nothing
+export interface Times {
+  at: number; // Date.now() when it was measured
+  alone: number[]; // ms per level, see Rife.choose
+  level: string; // the last one that was chosen
+}
+export interface Known {
+  get(of: string): Promise<Times | undefined>;
+  keep(of: string, times: Times): void;
+}
+const AGAIN = 24 * 3600 * 1000; // ms after which the levels are measured again, while the video plays: the first time the GPU may have been busy with something else
+
+// Everything for a video whose size is known: a device, the network, the player. It begins with the level of the last time, or else with the lowest; the others are compiled and, if their times are not
+// known, measured while the video plays, by a second network, because measuring takes the place of the frames that are held. A phone has no room for two: there the element is seen for that moment.
+// The canvas gets the size of the picture. less: how often the GPU has given up with this video, 0 to 3
 export async function play(
   given: Pick<Options, 'model' | 'plan'> & {
     video: HTMLVideoElement;
     canvas: HTMLCanvasElement;
     less?: number;
+    known?: Known;
     told?: (done: number, needed: number) => void; // kernels, until the first new frame can be made
   },
 ): Promise<Player> {
-  const { video, canvas, model, plan, told, less = 0 } = given;
+  const { video, canvas, model, plan, told, known, less = 0 } = given;
   const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('This browser has no WebGPU', { cause: { is: 'no_webgpu' } });
   const { first = false, lines } = LESS[less] as { first?: boolean; lines?: number };
@@ -69,15 +82,40 @@ export async function play(
   try {
     const rife = await Rife.open(device, options);
     const most = 2 * SHARE * (1000 / 60); // twice what a frame may take: a GPU that has been idle is slow at first
-    const alone = [await rife.time(0, 0, told)];
-    if (alone[0] > most)
-      throw new Error(`This GPU is too slow for this video: ${Math.round(alone[0])} ms per frame`, { cause: { is: 'too_slow', ms: alone[0] } });
-    rife.choose(alone);
-    const player = new Player(rife, video, canvas);
+    const { vendor, architecture, device: name, description } = adapter.info;
+    const { width, height } = options.video;
+    const of = [vendor, architecture, name, description, navigator.userAgent, model.byteLength, `${width}x${height}`].join(' ');
+    const before = first ? undefined : await known?.get(of);
+    const level = rife.levels.findIndex((l) => l.name === before?.level);
+    const alone: number[] = [];
+    const goesOn = !!before?.alone[level];
+    if (goesOn) {
+      await rife.prepare(level, told);
+      rife.choose(
+        before.alone.slice(0, level + 1).map((ms, l) => (l === level ? ms : 0)),
+        level,
+      );
+    } else {
+      alone.push(await rife.time(0, 0, told));
+      if (alone[0] > most)
+        throw new Error(`This GPU is too slow for this video: ${Math.round(alone[0])} ms per frame`, { cause: { is: 'too_slow', ms: alone[0] } });
+      rife.choose(alone);
+    }
+    const player = new Player(rife, video, canvas, goesOn ? level : 0);
     const fail = async (e: unknown) => player.fail(await causeOf(device, e));
     device.onuncapturederror = ({ error }) => void fail(error);
     void device.lost.then(({ reason, message }) => void (reason === 'destroyed' || fail(new Error(message))));
-    void (first ? Promise.resolve() : small() ? betterAlone(player, rife, alone, most) : better(rife, options, alone, most))
+    const others = async () => {
+      if (first) return;
+      let times = before;
+      if (goesOn && Date.now() - before!.at < AGAIN) await ready(player, rife, before!.alone);
+      else {
+        await (small() ? betterAlone(player, rife, alone, most, goesOn) : better(player, rife, options, alone, most, goesOn));
+        times = { at: Date.now(), alone, level: '' };
+      }
+      player.chooses((level) => known?.keep(of, { ...times!, level }));
+    };
+    void others()
       .catch((e) => player.stopped || console.warn(e)) // the levels that are there go on
       .finally(() => setTimeout(() => (player.settled = true), Turns.SPAN));
     return player;
@@ -88,24 +126,37 @@ export async function play(
   }
 }
 
-const another = (rife: Rife, alone: number[], most: number) => rife.levels[alone.length]?.automatic && alone[alone.length - 1] <= most;
+const another = (rife: Rife, alone: number[], most: number) => rife.levels[alone.length]?.automatic && !(alone[alone.length - 1] > most);
 
-async function better(rife: Rife, options: Options, alone: number[], most: number): Promise<void> {
+// The others of the levels whose times are known: first those below, in case the one that plays is too slow today
+async function ready(player: Player, rife: Rife, alone: number[]): Promise<void> {
+  rife.calm();
+  const { level } = player;
+  const below = [...alone.keys()].filter((l) => l < level).reverse();
+  for (const l of [...below, ...[...alone.keys()].slice(level + 1)]) {
+    if (player.stopped) return;
+    await rife.prepare(l);
+  }
+  rife.choose(alone, player.level);
+}
+
+// holds: the level that plays is one that is known to do
+async function better(player: Player, rife: Rife, options: Options, alone: number[], most: number, holds: boolean): Promise<void> {
   const other = await Rife.open(rife.device, { ...options, calm: true });
   while (another(rife, alone, most)) {
     alone.push(await other.time(alone.length, REST));
     await rife.prepare(alone.length - 1); // the browser still has these pipelines
-    rife.choose(alone);
+    if (alone.length > player.level) rife.choose(alone, holds ? player.level : -1);
   }
   other.destroy();
 }
 
-async function betterAlone(player: Player, rife: Rife, alone: number[], most: number): Promise<void> {
+async function betterAlone(player: Player, rife: Rife, alone: number[], most: number, holds: boolean): Promise<void> {
   rife.calm();
   while (another(rife, alone, most) && !player.stopped) {
     await rife.prepare(alone.length);
     alone.push(await player.aside(() => rife.time(alone.length)));
-    rife.choose(alone);
+    if (alone.length > player.level) rife.choose(alone, holds ? player.level : -1);
   }
 }
 
@@ -119,7 +170,7 @@ export class Player {
   private readonly beat = new Beat();
   private presented = 0; // frames of the video so far
   private ticked = 0; // the last picture of the page
-  private level = 0;
+  private told?: (level: string) => void;
   private readonly sound: Sound;
   private readonly waiting: { time: number; planes: GPUTexture[] }[] = []; // frames that are kept because the sound comes later than our picture
   private hold = 0; // s that they are to wait
@@ -177,13 +228,21 @@ export class Player {
   private running = true;
   private readonly turns = new Turns();
   onerror: (e: unknown) => void = (e) => console.error(e);
+  private picked: number; // the last level that was not wanted by name
+  // told: gets the level that was chosen by the time that the GPU takes, now and whenever it is another one
+  chooses(told: (level: string) => void): void {
+    this.told = told;
+    told(this.rife.levels[this.picked].name);
+  }
 
   // rife: opened with fullRange, for the size of the video, with a level to choose
   constructor(
     private readonly rife: Rife,
     private readonly video: HTMLVideoElement,
     private readonly canvas: HTMLCanvasElement,
+    public level = 0, // that is in use
   ) {
+    this.picked = level;
     [this.width, this.height] = [video.videoWidth, video.videoHeight];
     this.screen = new Screen(rife, canvas, (e) => this.fail(e));
     this.sound = new Sound(video);
@@ -392,7 +451,12 @@ export class Player {
     this.rife.turn(false);
     const { a, b, t } = what;
     // Within one picture of ours, also where every second one is a frame of the video: the browser's own drawing waits for the same GPU
-    this.level = this.wish.stays ? this.wish.level : this.rife.pick(1000 * this.pace * SHARE, this.wish.level);
+    if (this.wish.stays) this.level = this.wish.level;
+    else {
+      const level = this.rife.pick(1000 * this.pace * SHARE, this.wish.level);
+      if (level >= 0 && level !== this.picked) this.told?.(this.rife.levels[(this.picked = level)].name);
+      this.level = this.picked;
+    }
     this.last = '';
     this.fresh();
     ++this.busy;

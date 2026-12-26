@@ -465,13 +465,13 @@ EXPORT(rife_web_warm_up_begin) void rife_web_warm_up_begin(double now, double sp
 EXPORT(rife_web_warm_up_add) int rife_web_warm_up_add(double ms, double now) { return warm_up->add(ms, now); }
 EXPORT(rife_web_warm_up_settled) int rife_web_warm_up_settled() { return warm_up->settled(); }
 
-// The choice of the level while a video plays, ../../core/choice.h. ms: of one new frame per level when nothing else runs, 0 where it is not known; now: ms of
-// any clock
-EXPORT(rife_web_choose) void rife_web_choose(const double* ms) {
-  choice = std::make_unique<LevelChoice>(std::vector<double>(ms, ms + player->levels.size()), player->levels.automatic);
-}
+// The choice of the level while a video plays, ../../core/choice.h. ms: of one new frame per level when nothing else runs, 0 where it is not known; used: the
+// level to begin with, -1: any; now: ms of any clock
 LevelChoice::Time at(double now) {
   return LevelChoice::Time(std::chrono::duration_cast<LevelChoice::Time::duration>(std::chrono::duration<double, std::milli>(now)));
+}
+EXPORT(rife_web_choose) void rife_web_choose(const double* ms, int used, double now) {
+  choice = std::make_unique<LevelChoice>(std::vector<double>(ms, ms + player->levels.size()), player->levels.automatic, used, at(now));
 }
 EXPORT(rife_web_took) void rife_web_took(int level, uint32_t a, uint32_t b, double ms, double now) { choice->add(level, a, b, ms, at(now)); }
 EXPORT(rife_web_turn) void rife_web_turn(int late, double now) { choice->turn(late, at(now)); }

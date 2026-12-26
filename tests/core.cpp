@@ -89,8 +89,8 @@ EXPORT int rate_from(const char* text, const int64_t* own, int64_t* rate) {
 }
 
 // alone: 0 for levels that are not ready; automatic: those that may be chosen, `count` of them
-EXPORT LevelChoice* choice_new(const double* alone, int levels, const int* automatic, int count) {
-  return new LevelChoice(std::vector<double>(alone, alone + levels), std::vector<int>(automatic, automatic + count));
+EXPORT LevelChoice* choice_new(const double* alone, int levels, const int* automatic, int count, int used) {
+  return new LevelChoice(std::vector<double>(alone, alone + levels), std::vector<int>(automatic, automatic + count), used);
 }
 EXPORT void choice_delete(LevelChoice* c) { delete c; }
 EXPORT int choice_pick(LevelChoice* c, double most, int best, double seconds) { return c->pick(most, best, at(seconds)); }

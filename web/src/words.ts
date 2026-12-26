@@ -98,7 +98,7 @@ export function now(status: Status, { paused, ended }: Pick<HTMLVideoElement, 'p
       chosen,
       level,
       source,
-      seen: served < (1 - FEW) * rate ? served : rate,
+      seen: status.settled && served < (1 - FEW) * rate ? served : rate, // while the compiler works it is not the final rate
       ms,
       allowed: 1000 / rate,
       slow: status.settled && status.late > FEW,

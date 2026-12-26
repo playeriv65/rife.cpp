@@ -30,7 +30,7 @@ class Gpu:
 def core():
     lib = c.CDLL(str(built('rife_core')))
     lib.choice_new.restype = c.c_void_p
-    lib.choice_new.argtypes = [c.POINTER(c.c_double), c.c_int, c.POINTER(c.c_int), c.c_int]
+    lib.choice_new.argtypes = [c.POINTER(c.c_double), c.c_int, c.POINTER(c.c_int), c.c_int, c.c_int]
     lib.choice_delete.argtypes = [c.c_void_p]
     lib.choice_pick.argtypes = [c.c_void_p, c.c_double, c.c_int, c.c_double]
     lib.choice_add.argtypes = [c.c_void_p, c.c_int, c.c_uint64, c.c_double, c.c_double]
@@ -41,10 +41,10 @@ def core():
     return lib
 
 
-def new_choice(core, alone, automatic=None):
+def new_choice(core, alone, automatic=None, used=-1):
     automatic = automatic or range(len(alone))
     return core.choice_new(
-        (c.c_double * len(alone))(*alone), len(alone), (c.c_int * len(automatic))(*automatic), len(automatic)
+        (c.c_double * len(alone))(*alone), len(alone), (c.c_int * len(automatic))(*automatic), len(automatic), used
     )
 
 
@@ -159,6 +159,18 @@ def test_only_levels_that_are_ready_are_picked(core, ready, best, picked):
         seen.append(core.choice_pick(choice, BUDGET, best, 0))
     core.choice_delete(choice)
     assert seen == picked
+
+
+def test_goes_on_from_the_level_of_an_earlier_time(core):
+    choice = new_choice(core, [2, 3, 5], used=1)
+    seen = {}
+    for n in range(24 * 15):
+        level = core.choice_pick(choice, BUDGET, 2, n / 24)
+        core.choice_add(choice, level, n, 4, n / 24)
+        seen.setdefault(level, n / 24)
+    core.choice_delete(choice)
+    assert list(seen) == [1, 2]  # not at once the best one that fits
+    assert seen[2] > 9
 
 
 def test_a_level_that_becomes_too_slow_before_a_faster_one_is_ready(core):

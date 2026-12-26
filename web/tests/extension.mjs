@@ -223,7 +223,7 @@ const cases = {
   panel: {
     page: html(box(video() + bar)),
     async early({ popup }) {
-      await popup.says(/^Preparing new frames · Compiling \d+ \/ \d+$/, 5);
+      await popup.says(/^(Preparing new frames · Compiling \d+ \/ \d+|24 → \d+ fps · .*)$/, 5); // the browser may still have all kernels
     },
     see: [[...middle, ours]],
     async then({ page, see, ball, level, kept }) {
@@ -358,7 +358,7 @@ const cases = {
       if (await button()) throw new Error('it starts on a device that was never measured');
       await popup.press('#site');
       await switched(false);
-      await kept({ speed });
+      await kept({ speed, level: before });
       await popup.press('#site');
       await see([[...middle, ours]], 8); // the present page too
       await popup.close();
@@ -451,6 +451,35 @@ const cases = {
       await put(video());
       await sleep(1500);
       await ball.state('none');
+    },
+  },
+  // A second start begins with the level of the first one and times nothing
+  again: {
+    page: html(video()),
+    see: [[...middle, ours]],
+    async then({ page, click, see, worker, level, kept }) {
+      // A card that others use too may allow only the first level
+      const items = ['360/3', '480/3', '720/3', '720/4'].map((level, i) => ({ level, gpu_mean_ms: 2 + i, gpu_p99_ms: 2 + i }));
+      const { speed, level: before = 'balanced' } = await kept();
+      await kept({ level: 'quality', speed: { fast: { at: '2026-01-01', sizes: [{ lines: 1080, items, presets: [] }] } } });
+      const size = await page.evaluate(`(({ videoWidth, videoHeight }) => videoWidth + 'x' + videoHeight)(document.querySelector('video'))`);
+      const own = `Object.entries(all['rife-times'] ?? {}).find(([name]) => name.endsWith(' ${size}'))?.[1]`;
+      const times = () => worker(`chrome.storage.local.get('rife-times').then((all) => ${own})`);
+      let first;
+      for (let i = 0; i < 80 && !(first = await times()); ++i) await sleep(250);
+      if (!first?.alone[1]) throw new Error(`kept: ${JSON.stringify(first)}`);
+      const other = first.level === '480/3' ? '360/3' : '480/3';
+      await click();
+      await sleep(300);
+      await worker(`chrome.storage.local.get('rife-times').then((all) => { (${own}).level = '${other}'; return chrome.storage.local.set(all); })`);
+      await click();
+      const begins = await level();
+      if (begins !== other) throw new Error(`it begins with ${begins} and not with ${other}`);
+      await see([[...middle, ours]], 8);
+      await sleep(4000);
+      const { at } = await times();
+      if (at !== first.at) throw new Error('it was timed again');
+      await kept({ speed, level: before });
     },
   },
   own: {
@@ -893,7 +922,7 @@ async function home(app, [id, other]) {
     await app.page.send('Page.bringToFront');
     await app.click('Quality');
     await page.send('Page.bringToFront');
-    await uses(found.quality, 40); // a better level is tried after 10 s in which the one before kept up
+    await uses(found.quality, 90); // a better level is tried after 10 s in which the one before kept up, and again after 20 s if it left out pictures
     if ((await kept()).level !== 'quality') throw new Error('the choice is not kept');
     // The other way round: the home page follows the panel at the ball, which opens it when none is there
     const ball = new Ball(page, 'home');

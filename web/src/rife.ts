@@ -283,7 +283,7 @@ export class Rife {
     return this.plan.interpolate(1, 2, 0.5, level, this.fullRange).filter((s) => 'launch' in s);
   }
 
-  // Which level the next frame takes: the best one up to `best` that has kept to `most` milliseconds per new frame, of those that are worth their time. It needs to know what a frame takes alone (`choose`)
+  // Which level the next frame takes: the best one up to `best` that has kept to `most` milliseconds per new frame, of those that are worth their time; -1 if only one that is not ready would do. It needs to know what a frame takes alone (`choose`)
   // and what those that were shown took
   pick(most: number, best = Infinity): number {
     return this.plan.pick(most, Math.min(best, this.alone.length - 1), performance.now());
@@ -310,10 +310,14 @@ export class Rife {
     this.forget();
     return least;
   }
-  // What a new frame takes alone at the levels from the first one on; `pick` chooses among these, which have to be prepared
-  choose(alone: number[]): void {
+  // What a new frame takes alone at the levels from the first one on; `pick` chooses among these, which have to be prepared, but not among those with 0. used: it begins with this one
+  choose(alone: number[], used = -1): void {
     this.alone = [...alone];
-    this.plan.choose([...this.levels.keys()].map((l) => alone[l] ?? 0));
+    this.plan.choose(
+      [...this.levels.keys()].map((l) => alone[l] ?? 0),
+      used,
+      performance.now(),
+    );
   }
   find(name: string): Wish {
     return this.plan.find(name);

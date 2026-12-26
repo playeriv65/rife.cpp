@@ -2,13 +2,13 @@
 // one or another size, scroll to the next, or put it on full screen
 import { wanted, type Choice, type Kept } from './choice.js';
 import { chosen, depth, place, readable } from './page.js';
-import { play, type Player, type Status } from './player.js';
+import { play, type Known, type Player, type Status } from './player.js';
 import { shortfall, ShortfallWatch, type Shortfall } from './shortfall.js';
 import { remains } from './sound.js';
 import { manual, now as seenNow, presets, type Now } from './words.js';
 
 export interface State {
-  now: Now;
+  now?: Now; // undefined: it begins, which is not worth a word for a moment
   choice: Choice;
   missing?: { why: Shortfall; smooth: boolean; at: number }; // said once, at that time (Date.now). smooth: another preset would help
 }
@@ -17,10 +17,12 @@ export interface Extension {
   model: () => Promise<ArrayBuffer>;
   plan: () => Promise<WebAssembly.Module>;
   kept: () => Promise<Kept>;
+  known: Known;
   above: () => void; // something of ours lies over everything now, also over the ball
   others: () => Promise<number>; // `busy` of the covers in other windows
 }
 
+const QUICK = 500; // ms that a start may take before it is spoken of
 const LOOK = 500; // ms between two looks at which video is meant
 const CONTROLS = 96; // CSS pixels at the bottom for the browser's own controls and their shade
 const SHOWN = 3500; // ms that these stay after the last movement
@@ -95,7 +97,8 @@ export class Cover {
       const status = player.status();
       if (performance.now() - this.counted >= 1000) void this.second(player, status, level);
       const now = seenNow(status, video, level);
-      if (now && ([this.state.now.is, this.next].includes(now.is) || (this.state.now.is === 'preparing' && now.is === 'new'))) this.state.now = now;
+      const before = this.state.now?.is;
+      if (now && ([before, this.next].includes(now.is) || ((!before || before === 'preparing') && now.is === 'new'))) this.state.now = now;
       this.next = now?.is;
     }
     this.state = { ...this.state, choice };
@@ -160,15 +163,17 @@ export class Cover {
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'display:block;width:100%;height:100%';
     this.missing.begin();
-    this.say({ is: 'preparing' });
-    const told = (done: number, needed: number) => turn === this.turn && this.say({ is: 'preparing', done, needed });
+    this.state = { ...this.state, now: undefined };
+    const from = performance.now();
+    const told = (done: number, needed: number) => turn === this.turn && performance.now() - from >= QUICK && this.say({ is: 'preparing', done, needed });
+    const slow = setTimeout(() => turn === this.turn && this.say({ is: 'preparing' }), QUICK);
     const failed = (e: Error) => this.refuse((e.cause as Now | undefined) ?? { is: 'failed', message: e.message ?? `${e}` });
     try {
       const problem = navigator.gpu ? readable(video) : isSecureContext ? 'no_webgpu' : 'insecure';
       if (problem) return this.refuse({ is: problem });
       const [model, plan] = await Promise.all([this.files.model(), this.files.plan()]);
       if (turn !== this.turn) return;
-      const player = await play({ video, canvas, model, plan, told });
+      const player = await play({ video, canvas, model, plan, told, known: this.files.known });
       if (turn !== this.turn) return player.stop();
       [this.player, this.canvas] = [player, canvas];
       this.inside.replaceChildren(canvas, this.words);
@@ -181,6 +186,8 @@ export class Cover {
       if (turn === this.turn) this.told(true);
     } catch (e) {
       if (turn === this.turn) failed(e as Error);
+    } finally {
+      clearTimeout(slow);
     }
   }
 

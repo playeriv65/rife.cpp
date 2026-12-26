@@ -54,6 +54,7 @@ test('a level by hand is named as such', () => {
 test('what is seen follows from what the player says', () => {
   const original = { visible: false, served: 0 };
   assert.equal(frames({ served: 58 }).seen, 60); // counted over two seconds
+  assert.equal(frames({ served: 24, late: 0.3, settled: false }).seen, 60);
   assert.equal(frames({ late: 0.3, settled: false }).slow, false); // the compiler is still at work
   assert.equal(frames({ served: 0 }), undefined); // the first picture is on its way
   assert.equal(frames(original, { paused: true }).is, 'paused');

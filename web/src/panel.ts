@@ -133,7 +133,7 @@ export class Panel {
     const text = () => {
       if (closed) return t('closed');
       if (host) return t('elsewhere', { host });
-      if (on) return now ? line(now, language) : t('preparing');
+      if (on) return now ? line(now, language) : '';
       if (problem) return line({ is: problem }, language);
       if (area === 0) return t('none');
       return late > 0.08 ? t('late') : '';
