@@ -70,7 +70,11 @@ class Options(c.Structure):
 
 
 class Gpu(c.Structure):
-    _fields_ = [(n, c.c_char_p) for n in ('name', 'id', 'driver', 'kernels', 'kind', 'vulkan')]
+    _fields_ = [
+        *((n, c.c_char_p) for n in ('name', 'id', 'driver', 'kernels', 'kind', 'vulkan')),
+        ('memory', c.c_uint64),
+        ('missing', c.c_char_p),
+    ]  # and more, which Python does not read
 
 
 RGB, BGR = 1, 3  # rife_order

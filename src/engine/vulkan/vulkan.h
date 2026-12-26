@@ -26,7 +26,7 @@
   X(DestroyCommandPool) X(AllocateCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer) X(CmdPipelineBarrier) \
   X(CmdBindPipeline) X(CmdBindDescriptorSets) X(CmdPushConstants) X(CmdDispatch) X(CmdCopyBuffer) X(CmdCopyBufferToImage) X(CmdCopyImageToBuffer) \
   X(CmdFillBuffer) X(CmdClearColorImage) X(CreateQueryPool) X(DestroyQueryPool) X(GetQueryPoolResults) X(CmdResetQueryPool) X(CmdWriteTimestamp) \
-  X(QueueSubmit) X(CmdWaitEvents) X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences) X(GetBufferDeviceAddress)
+  X(QueueSubmit) X(CmdWaitEvents) X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences)
 // clang-format on
 
 struct Buf {
@@ -227,9 +227,9 @@ class Vulkan {
 #define X(f) PFN_vk##f f = nullptr;
   VK_FUNCTIONS(X)
 #undef X
+  PFN_vkGetBufferDeviceAddress GetBufferDeviceAddress = nullptr;  // with Device::addresses
 
  private:
-  bool has(const char* extension) const;
   void create_device();
   void destroy();
   void add_descriptor_pool();
@@ -264,7 +264,6 @@ class Vulkan {
   uint32_t family_ = 0;
   bool system_buffers_ = false;
   VkPhysicalDeviceMemoryProperties mem_{};
-  std::vector<VkExtensionProperties> extensions_;
   int tile_type_ = -1;
   VkDeviceMemory tile_memory_ = VK_NULL_HANDLE;
   struct {

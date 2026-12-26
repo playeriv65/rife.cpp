@@ -1,6 +1,6 @@
 # rife-cpp
 
-New pictures between the pictures of a video, computed by the network RIFE. Runs on GPUs with Vulkan 1.3 and 16-bit floating point, tested on NVIDIA and AMD; no PyTorch, nothing to compile. The model is in the package.
+New pictures between the pictures of a video, computed by the network RIFE. Runs on GPUs with a current driver, tested on NVIDIA and AMD; no PyTorch, nothing to compile. The model is in the package.
 
 ```python
 import rife

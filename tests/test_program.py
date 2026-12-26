@@ -506,9 +506,12 @@ def test_a_device_is_described_and_measured(rife):
     assert rates['read_gb_s'] == 100 and 'matrix_tflops' not in rates  # it has none
 
     old = rife('device.describe', device=1)
-    assert (old['runs'], old['missing']) == (False, 'it needs Vulkan 1.3')
+    assert (old['runs'], old['missing']) == (False, 'the driver has no scalarBlockLayout; update the graphics driver')
     refused = rife('device.rates', device=1, status=2)
-    assert (refused['code'], refused['message']) == ('no_device', 'it needs Vulkan 1.3')
+    assert (refused['code'], refused['message']) == (
+        'no_device',
+        'the driver has no scalarBlockLayout; update the graphics driver',
+    )
     assert rife('device.describe', device=2, status=2)['code'] == 'no_device'
 
 

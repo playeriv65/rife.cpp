@@ -19,7 +19,7 @@ It comes as a command line program, a C library, a Python package, a filter for 
 | `rife.cpp-<version>-mpv-...` | filter for an mpv with VapourSynth |
 | `rife.cpp-<version>-comfyui.zip` | node for ComfyUI, needs the Python package |
 
-The GPU needs Vulkan 1.3 and 16-bit floating point; on Linux also the package `libvulkan1` (Fedora: `vulkan-loader`).
+It runs on GPUs with a current driver; on Linux also install the package `libvulkan1` (Fedora: `vulkan-loader`).
 
 ## First command
 
@@ -71,7 +71,7 @@ Other programs on the same laptop, all with the original RIFE 4.25 lite, 2026-12
 
 The new frames are not bit for bit those of the original PyTorch code:
 
-- arithmetic in 16-bit floating point;
+- the network's values are kept in 16-bit floating point;
 - every level but `all/4` lets the network see a smaller picture, and the faster ones stop it earlier. The output always has the full size;
 - frames are sampled with a cubic B-spline, the original samples bilinearly;
 - the motion is corrected once more on the full frames, in the parts of the picture that need it;

@@ -1,4 +1,4 @@
-rife.cpp computes new frames between the frames of a video with [RIFE](https://github.com/hzwer/Practical-RIFE), on GPUs with Vulkan 1.3 and 16-bit floating point. 中文见下方。
+rife.cpp computes new frames between the frames of a video with [RIFE](https://github.com/hzwer/Practical-RIFE), on GPUs with a current driver. 中文见下方。
 
 **New in 0.2**: an engine for CUDA beside the one for Vulkan, for NVIDIA GPUs from the RTX 20 series on: `backend=cuda` computes the same pictures in 3 to 13% less time, and tensors of PyTorch stay on the GPU ([docs/cuda.md](https://github.com/playeriv65/rife.cpp/blob/v0.2.0/docs/cuda.md)). Vulkan stays the default.
 
@@ -46,7 +46,7 @@ Wrong pictures or a crash: [tell us](https://github.com/playeriv65/rife.cpp/issu
 
 ## 中文
 
-rife.cpp 用 [RIFE](https://github.com/hzwer/Practical-RIFE) 给视频补帧，需要支持 Vulkan 1.3 和 16 位浮点的显卡。下载见上面的表：命令行程序 `rife`（参数和 rife-ncnn-vulkan 相同，[少数不同之处](https://github.com/playeriv65/rife.cpp/blob/v0.2.0/docs/cli.md#short-form)）、C/C++ 库、Python 包、mpv（VapourSynth）滤镜、ComfyUI 节点（还需要 Python 包）。
+rife.cpp 用 [RIFE](https://github.com/hzwer/Practical-RIFE) 给视频补帧，显卡驱动更新到较新的版本即可。下载见上面的表：命令行程序 `rife`（参数和 rife-ncnn-vulkan 相同，[少数不同之处](https://github.com/playeriv65/rife.cpp/blob/v0.2.0/docs/cli.md#short-form)）、C/C++ 库、Python 包、mpv（VapourSynth）滤镜、ComfyUI 节点（还需要 Python 包）。
 
 解压后在该文件夹里打开终端（Windows 上写 `.\rife`）：
 

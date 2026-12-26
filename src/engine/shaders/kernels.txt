@@ -1,5 +1,5 @@
 # Kernels of the engine: name, file (.slang), defines. Read by cmake/shaders.cmake: one SPIR-V module per line, compiled with
-#   slangc <file>.slang -target spirv -profile spirv_1_6 -entry main -stage compute -O0 -D<define> ...
+#   slangc <file>.slang -target spirv -profile spirv_1_3 -entry main -stage compute -O0 -D<define> ...
 # -O0 on purpose: Slang optimizes with spirv-opt, which passes matrices through OpPhi, and the compiler of the Adreno driver crashes on that.
 # ALSO_FP32: also as <name>_fp32_only, compiled with NO_FP16 for GPUs without 16-bit arithmetic (docs/vulkan.md). Kernels without it that such a GPU runs compute nothing with 16 bits.
 

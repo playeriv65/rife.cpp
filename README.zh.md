@@ -19,7 +19,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 | `rife.cpp-<版本>-mpv-...` | 滤镜，用于带 VapourSynth 的 mpv |
 | `rife.cpp-<版本>-comfyui.zip` | ComfyUI 节点，还需要 Python 包 |
 
-显卡要支持 Vulkan 1.3 和 16 位浮点；Linux 还要装 `libvulkan1`（Fedora 上叫 `vulkan-loader`）。
+显卡驱动更新到较新的版本即可；Linux 还要装 `libvulkan1`（Fedora 上叫 `vulkan-loader`）。
 
 ## 第一条命令
 
@@ -71,7 +71,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 补出的画面和原版 PyTorch 代码的结果不会逐位相同：
 
-- 计算用 16 位浮点；
+- 网络的数值以 16 位浮点保存；
 - 除 `all/4` 以外，网络看到的是缩小的画面，较快的级别还会提前结束。输出始终是原尺寸；
 - 取像素用三次 B 样条，原版用双线性；
 - 运动会在原尺寸画面上再修正一次，只做需要的区域；

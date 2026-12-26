@@ -56,7 +56,7 @@ function(rife_kernels target source function)
     endforeach()
     add_custom_command(
       OUTPUT ${out}/${name}.h
-      COMMAND ${RIFE_SLANGC} ${source}/${file}.slang -target spirv -profile spirv_1_6 -entry main -stage compute -O0 -Wno-41012 -I ${engine}/shaders ${defines}
+      COMMAND ${RIFE_SLANGC} ${source}/${file}.slang -target spirv -profile spirv_1_3 -entry main -stage compute -O0 -Wno-41012 -I ${engine}/shaders ${defines}
               -source-embed-style u32 -source-embed-name spirv_${name} -o ${out}/${name}.h
       COMMAND ${CMAKE_COMMAND} -DFILE=${out}/${name}.h -P ${PROJECT_SOURCE_DIR}/cmake/narrow_capability.cmake
       DEPENDS ${sources} ${PROJECT_SOURCE_DIR}/cmake/narrow_capability.cmake

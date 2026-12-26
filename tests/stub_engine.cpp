@@ -210,7 +210,7 @@ std::vector<Engine::Gpu> Engine::gpus() {
            "",
            {{"matrix", "matrix units", "none", "16x16x16", true, RIFE_NOT_USED}},
            environment("RIFE_STUB_UNTRIED")},
-          {"old", "1", "none 1", "plain", "other", "1.1.0", size_t{1} << 30, "it needs Vulkan 1.3", {}, ""}};
+          {"old", "1", "none 1", "plain", "other", "1.1.0", size_t{1} << 30, "the driver has no scalarBlockLayout; update the graphics driver", {}, ""}};
 }
 
 Tuning Engine::tune(const Model& model, const rife_options&, bool, const std::vector<rife_video>& videos, const std::function<bool(double)>& progress) {
@@ -227,7 +227,7 @@ Tuning Engine::tune(const Model& model, const rife_options&, bool, const std::ve
 }
 
 rife_rates Engine::measure(int gpu, bool, bool briefly) {
-  if (gpu) throw Failure(RIFE_NO_DEVICE, "it needs Vulkan 1.3");
+  if (gpu) throw Failure(RIFE_NO_DEVICE, "the driver has no scalarBlockLayout; update the graphics driver");
   if (briefly) return {100, 0, 0, 8, 0, 0, 0, 0, 0};
   return {100, 80, 90, 8, 4, 0, 0, 50, 0};
 }

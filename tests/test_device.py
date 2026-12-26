@@ -25,7 +25,16 @@ def test_describes_the_device():
     assert tuple(map(int, device['vulkan'].split('.')))[:2] >= (1, 3)
     assert device['memory_gb'] > 0.1
     features = {f['id']: f for f in device['features']}
-    assert list(features) == ['fp16', 'fp16_storage', 'matrix', 'matrix_int8', 'cubic', 'on_chip', 'subgroups', 'timestamps']
+    assert list(features) == [
+        'fp16',
+        'fp16_storage',
+        'matrix',
+        'matrix_int8',
+        'cubic',
+        'on_chip',
+        'subgroups',
+        'timestamps',
+    ]
     assert all(f['name'] and f['technical'] for f in features.values())
     assert features['fp16']['present'] and features['fp16']['use'] == 'used'
     assert features['fp16_storage']['present'] and features['fp16_storage']['use'] == 'needed'
@@ -42,19 +51,56 @@ def test_measures_the_device():
     assert ('matrix_tflops' in rates) == ask('device.describe')['kernels'].startswith('matrix')
 
 
+OPTIONAL = (
+    'VK_KHR_driver_properties VK_KHR_shader_float_controls VK_EXT_subgroup_size_control VK_KHR_buffer_device_address '
+    'VK_KHR_8bit_storage VK_KHR_vulkan_memory_model VK_KHR_maintenance4'
+)
+
+
 @pytest.mark.skipif(bool(GPU), reason='a GPU has what it has')
-def test_names_what_a_device_lacks(small_model):
-    """The same words in the description and when it refuses to compute"""
+@pytest.mark.parametrize(
+    'version, lacks, missing',
+    [
+        ('1.1', '', None),
+        ('1.2', '', None),
+        ('1.1', OPTIONAL, None),
+        ('1.1', 'VK_KHR_shader_float16_int8', None),
+        ('1.2', 'VK_EXT_scalar_block_layout VK_KHR_16bit_storage', None),  # a part of that version
+        ('1.1', 'VK_EXT_scalar_block_layout', 'scalarBlockLayout'),
+        (
+            '1.4',
+            'shaderFloat16 storageBuffer16BitAccess scalarBlockLayout',
+            'storageBuffer16BitAccess, scalarBlockLayout',
+        ),
+        ('1.0', '', 'Vulkan 1.1'),
+    ],
+)
+def test_runs_where_the_features_are(small_model, version, lacks, missing):
+    """Whatever the version of Vulkan. The same words in the description and when it refuses to compute"""
     asks = f"""
-import ctypes as c, sys
+import sys
+import numpy as np
 sys.path.insert(0, {str(ROOT / 'python')!r})
-from rife.library import Library, Video
+from rife.library import Library, Video, frame
 library = Library({str(built('rife_emulated'))!r})
+print((library.describe_gpu(0).contents.missing or b'').decode())
+y, x = np.mgrid[:64, :64]
+films = [[np.uint8(128 + 90 * np.sin((x + 3 * n) / 9) * np.cos(y / 7))] * 3 for n in (0, 1)]
 try:
-    library.open({str(small_model)!r}, Video(64, 64, 8, 1, 1, 0))
+    with library.open({str(small_model)!r}, Video(64, 64, 8, 0, 0, 1)) as network:
+        made = network.interpolate(*(frame(f, n + 1, full_range=1) for n, f in enumerate(films)), 0.5)
+        print(round(float(np.abs(made[0] - (films[0][0] / 2 + films[1][0] / 2)).mean()), 1), network.kernels())
 except RuntimeError as e:
     print(e)
 """
-    lacks = {**os.environ, 'RIFE_LACKS': 'shaderFloat16 storageBuffer16BitAccess scalarBlockLayout'}
-    said = subprocess.run([sys.executable, '-c', asks], capture_output=True, text=True, env=lacks, check=True).stdout
-    assert said.strip().endswith('cannot run the network: the driver has no storageBuffer16BitAccess, scalarBlockLayout')
+
+    def said(**environment):
+        done = subprocess.run([sys.executable, '-c', asks], capture_output=True, text=True, env={**os.environ, 'RIFE_STEP': 'plain', **environment}, check=True)  # fmt: skip
+        return done.stdout.splitlines()
+
+    why, last = said(RIFE_VULKAN=version, RIFE_LACKS=lacks)
+    if missing:
+        assert why == f'the driver has no {missing}; update the graphics driver'
+        assert last.endswith('cannot run the network: ' + why)
+    else:
+        assert ['', last] == said() and last.endswith(' plain') and why == ''

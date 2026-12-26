@@ -15,7 +15,9 @@
   by the interval before, and shares after a cut: on the 90 videos of DAVIS (24 frames per second, 6118 intervals, 8% fast) that is wrong for 2%, half of them fast ones that share a run, with 73 pixels
   in the median.
 - Launches are prepared once per slot, pair of slots and exit. A new time changes 4 bytes of the arguments.
-- Needed: Vulkan 1.3, fp16 in arithmetic and storage buffers, scalar block layout, extended formats of storage images. Used where the driver has them: `VK_KHR_cooperative_matrix` with a fp16 step of
+- Needed: Vulkan 1.1 (the kernels are SPIR-V 1.3) with `storageBuffer16BitAccess`, `scalarBlockLayout` (core in 1.2, before that `VK_EXT_scalar_block_layout`) and `shaderStorageImageExtendedFormats`. The engine asks for features,
+  not for a version, and takes each from the core or from its extension (`Features` in `vulkan.cpp`). Without `shaderFloat16` the kernels compute in fp32 ("Without fp16 arithmetic" below). Matrix steps need
+  a driver with Vulkan 1.3, because Slang writes their kernels only as SPIR-V 1.6, and `vulkanMemoryModel`, `vulkanMemoryModelDeviceScope`, `subgroupSizeControl`, `computeFullSubgroups`. Used where the driver has them: `VK_KHR_cooperative_matrix` with a fp16 step of
   16 x 16 x 16 (on NVIDIA 16 x 8 x 16 and 16 x 8 x 8 for all but the encoder) or 64 x 64 x 16, the cubic filter and the on-chip memory of Qualcomm. Without the matrix step, and on Intel, `plain.slang` computes the convolutions. On Adreno, with
   it or without, the encoder and the full-resolution block are in `planes.slang`.
 - Matrix steps are used at once on architectures where somebody has seen right pictures: NVIDIA, AMD's RDNA 3 and Adreno 8xx (`tested` in `vulkan.cpp`, by the numbers of the devices). Every other GPU starts with the plain kernels,
@@ -44,7 +46,7 @@ frame (its encoder) + one output frame, ms on the GPU, the exits measured in tur
 - `tests/test_engine.py` runs the kernels on lavapipe (Mesa's Vulkan on the CPU) with the matrix step and the filters written out. No phone or GPU.
 - Other clips on the phone, output frame at B4 / B3 in dB: parkour 1080p 57.9 / 58.4, frame step 4 48.2 / 48.4, bmx-bumps step 4 48.6 / 47.4,
   720p t = 0.2 61.1 / 61.0, E1 with random weights 55.2 / 57.6. The CUDA and HIP kernels lose the same 10 dB on the clips with large motion.
-- NVIDIA's driver cuts off values that become fp16 unless the kernel declares `RoundingModeRTE` (`rounding` in `vulkan.cpp`). On a Quadro RTX 6000 (550.120), pictures with much grain, computed samples: 56 dB
+- NVIDIA's driver cuts off values that become fp16 unless the kernel declares `RoundingModeRTE` (`adapted` in `vulkan.cpp`). On a Quadro RTX 6000 (550.120), pictures with much grain, computed samples: 56 dB
   without, 62 dB with it, as on Mesa's Vulkan. The declaration costs less than 1% of a frame.
 - NVIDIA's sampler has 8 fraction bits in the place and in the weights of the four texels (`tests/sampler.py`).
 - Run `bench` once on every new GPU and driver, it compares every output frame: 60 dB and more are right. On a Quadro RTX 6000 driver 550.120 multiplied fp16 pairs from uniform buffers wrongly, 40 dB, which looks
@@ -310,7 +312,6 @@ Quadro RTX 6000 3.58 / 4.36 -> 1.08 / 1.52 (0.88 / 1.42).
   by comparing indices, with 1880 `v_cndmask_b16`: 2.99 instead of 0.43 ms at 720 lines. Now Slang unrolls them (`CONSTANT_FILTER` in `kernels.txt`). The other plain kernels gain nothing from that.
 - **How near it is.** Block 4 multiplies at 27 of 28.3 TFLOPS. The ResConvs of block 0 need 17 us each and would need 2 for the arithmetic: a launch with its barrier takes 1.6, the rest is waiting for loads and
   for the sums of others. Small kernels in CUDA on the same card end at 10. Reading the filter of the next layer ahead saves 2.5% of a frame, which is not in.
-- **GPUs that have no fp16 arithmetic** (GeForce GTX 10 and older) are refused. Half-size values in memory and fp32 in the registers would run there; the arithmetic in the kernels has one type for both today.
 
 That loop on a Radeon 780M, driver 26.12.1 on Windows, 2026-12-26, 1080p: one new frame, `bench --plain --levels`, old and new in turn, 200 frames each (all lines, before: 100), ms, mean / P90 / P95 / P99 / max:
 
@@ -323,6 +324,27 @@ That loop on a Radeon 780M, driver 26.12.1 on Windows, 2026-12-26, 1080p: one ne
 | all lines, block 4 | 16.67 / 16.86 / 16.91 / 17.21 / 17.31 | 11.07 / 11.47 / 11.64 / 11.84 / 11.90 |
 
 The pictures are the same, 64.9 dB and more to PyTorch at 720 and all lines. With matrix steps 720 lines take 3.0 ms with block 3 and 4.3 with block 4.
+
+### Without fp16 arithmetic
+
+A driver without `shaderFloat16` gets the plain kernels compiled with `NO_FP16`, as browsers do (`ALSO_FP32` in `kernels.txt`): values stay fp16 in memory, registers and group memory hold fp32. Memory traffic is therefore the same.
+A tile in group memory takes twice the bytes, so the ResConvs of block 4 have smaller tiles and compute 1.8 times as many products.
+
+Quadro RTX 6000, driver 550.120, 2026-12-26, plain kernels, 1080p, one new frame, both in turn, 2 x 100 frames, ms, mean / P95 / P99:
+
+| | fp16 | fp32 |
+|---|---:|---:|
+| 360 lines, block 3 | 0.66 / 0.66 / 0.67 | 0.74 / 0.74 / 0.74 |
+| 480 lines, block 3 | 0.78 / 0.79 / 0.79 | 0.92 / 0.93 / 0.93 |
+| 720 lines, block 3 | 1.12 / 1.15 / 1.16 | 1.30 / 1.34 / 1.34 |
+| 720 lines, block 4 | 1.40 / 1.44 / 1.44 | 1.73 / 1.75 / 1.76 |
+| all lines, block 4 | 2.66 / 2.73 / 2.74 | 3.24 / 3.32 / 3.33 |
+
+At 720 lines, block 4, a frame uses 11% of the memory's bandwidth and 7% of the arithmetic, with fp16 13% and 8%: as above, most of the time is waiting for loads and for the sums of others. Of the 0.32 ms more, the ResConvs of block 4
+take 0.12. A Radeon 780M (driver 26.12.1, Windows) needs 6 to 11% more than with fp16: 2.07 instead of 1.93 ms at 360 lines, block 3, 6.06 instead of 5.59 at 720 lines, block 4.
+
+Against PyTorch the fp32 kernels had 61.7 dB and more on the Quadro, 1080p and 4K, 8 and 10 bits, with fp16 60.0 and more. `RIFE_LACKS=shaderFloat16` hides the feature in a build with `-DCMAKE_CXX_FLAGS=-DRIFE_FAULTS`; the names of
+other features and of extensions work too, and `RIFE_VULKAN=1.1` makes the driver one of that version.
 
 ## Two other methods beside the network
 

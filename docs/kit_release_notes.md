@@ -4,7 +4,7 @@
 
 ## What changed
 
-The first release of RIFE Kit: video frame interpolation with [RIFE](https://github.com/hzwer/Practical-RIFE) in real time, on any GPU with Vulkan 1.3 and 16-bit floating point.
+The first release of RIFE Kit: video frame interpolation with [RIFE](https://github.com/hzwer/Practical-RIFE) in real time, on GPUs with a current driver.
 
 ## Good to know
 
@@ -28,7 +28,7 @@ RIFE Kit brings a short demo, an excerpt of Tears of Steel, (CC) Blender Foundat
 
 ## 变化
 
-RIFE Kit 的第一个版本：用 [RIFE](https://github.com/hzwer/Practical-RIFE) 实时补帧，支持 Vulkan 1.3 和 16 位浮点的显卡都能用。
+RIFE Kit 的第一个版本：用 [RIFE](https://github.com/hzwer/Practical-RIFE) 实时补帧，显卡驱动更新到较新的版本即可。
 
 ## 说明
 
