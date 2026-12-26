@@ -1,4 +1,5 @@
 // RIFE Kit as a web page, the folder that app/tool/build_web.sh writes, in a real browser with mouse and files: node tests/kit.mjs FOLDER VIDEO [SHOTS]
+// FOLDER can also be the extension (extension/build.mjs), whose home page is the same.
 // With RIFE_CHROME_WINDOW and a GPU it also waits for new frames; without a window Chrome shows none (README.md).
 import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -6,105 +7,43 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { free, Page, start } from '../tools/browser.mjs';
 import { serve } from '../tools/serve.mjs';
+import { App } from './app.mjs';
 
 const [page_, video, shots] = process.argv.slice(2).map((p) => resolve(p));
 const plays = !!process.env.RIFE_CHROME_WINDOW;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const port = free();
 const server = await serve(port, page_);
-const chrome = await start(['--window-size=1280,800']);
+const chrome = await start(['--window-size=1280,800', '--enable-unsafe-extension-debugging']);
 const files = mkdtempSync(join(tmpdir(), 'rife-kit-'));
 const log = [];
 
-class App {
-  static async open(language, { width, height }) {
-    const app = new App();
-    app.page = await Page.open(chrome.port, `http://localhost:${port}/empty`, { log: (...all) => log.push(all.join(' ')) });
-    const { page } = app;
-    app.requests = [];
-    const receive = page.receive.bind(page);
-    page.receive = (message) => {
-      if (message.method === 'Network.requestWillBeSent') app.requests.push(message.params.request.url);
-      if (message.method === 'Page.fileChooserOpened') app.chooser?.(message.params);
-      return receive(message);
-    };
-    await page.send('Network.enable');
-    await page.send('Page.setInterceptFileChooserDialog', { enabled: true });
-    await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-    await page.evaluate(`localStorage.setItem('rife-kit', JSON.stringify({ language: '${language}' }))`);
-    page.loaded = () => {};
-    const began = Date.now();
-    await page.send('Page.navigate', { url: `http://localhost:${port}/data/kit/index.html` });
-    await app.until(`document.querySelector('flt-semantics-placeholder')`, 'the first frame');
-    app.took = Date.now() - began;
-    // Flutter names what it draws once this is clicked, as a screen reader does
-    await page.evaluate(`document.querySelector('flt-semantics-placeholder').click()`);
-    return app;
-  }
+await Page.open(chrome.port, `http://localhost:${port}/empty`); // a tab that stays: with the last one Chrome ends
+const extension = existsSync(join(page_, 'manifest.json'));
+const id = extension && (await chrome.call('Extensions.loadUnpacked', { path: page_ })).id;
+const [home, address] = extension ? [`chrome-extension://${id}/`, 'index.html'] : [`http://localhost:${port}/`, 'data/kit/index.html'];
+if (extension) await (await Page.find(chrome.port, (t) => t.url === home + address)).close(); // the one that opens by itself
 
-  async until(expression, what, seconds = 60) {
-    for (let i = 0; i < 4 * seconds; ++i) {
-      const value = await this.page.evaluate(`(() => { const v = ${expression}; return v instanceof Object ? true : v; })()`).catch(() => false);
-      if (value) return value;
-      await sleep(250);
-    }
-    await this.shot('failed');
-    throw new Error(`${what} did not come\n${log.slice(-12).join('\n')}`);
-  }
-
-  // The middle of what has this name
-  place(name) {
-    return `(() => {
-      const all = [...document.querySelectorAll('flt-semantics, flt-semantics *')];
-      const text = (e) => (e.getAttribute('aria-label') ?? (e.children.length ? '' : e.textContent)).trim();
-      const name = ${JSON.stringify(name)};
-      const found = all.findLast((e) => text(e) === name) ?? all.findLast((e) => text(e).startsWith(name));
-      const r = found?.getBoundingClientRect();
-      return r && r.width ? JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]) : '';
-    })()`;
-  }
-  sees(name, seconds) {
-    return this.until(this.place(name), `"${name}"`, seconds);
-  }
-  async mouse(type, x, y, more = {}) {
-    await this.page.send('Input.dispatchMouseEvent', { type, x, y, ...more });
-  }
-  async click(name, seconds) {
-    const [x, y] = JSON.parse(await this.sees(name, seconds));
-    await this.mouse('mouseMoved', x, y);
-    await this.mouse('mousePressed', x, y, { button: 'left', clickCount: 1 });
-    await this.mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
-    await sleep(300);
-  }
-  async wake() {
-    this.at = this.at === 300 ? 320 : 300;
-    await this.mouse('mouseMoved', this.at, 200);
-    await sleep(300);
-  }
-  async key(key, code = key) {
-    for (const type of ['keyDown', 'keyUp'])
-      await this.page.send('Input.dispatchKeyEvent', { type, key, code, ...(key.length === 1 && type === 'keyDown' && { text: key }) });
-    await sleep(300);
-  }
-  async choose(name, ...files) {
-    const chosen = new Promise((done) => (this.chooser = done));
-    await this.click(name);
-    const { backendNodeId } = await chosen;
-    await this.page.send('DOM.setFileInputFiles', { files, backendNodeId });
-  }
-  // Onto the middle of the page, from another window
-  async drop(file) {
-    const data = { items: [], files: [file], dragOperationsMask: 1 };
-    for (const type of ['dragEnter', 'dragOver', 'drop']) await this.page.send('Input.dispatchDragEvent', { type, x: 600, y: 300, data });
-    await sleep(300);
-  }
-  async shot(name) {
-    if (!shots) return;
-    await sleep(700);
-    const { data } = await this.page.send('Page.captureScreenshot', { format: 'png' });
-    mkdirSync(shots, { recursive: true });
-    writeFileSync(join(shots, `${name}.png`), Buffer.from(data, 'base64'));
-  }
+async function open(language, { width, height }) {
+  const page = await Page.open(chrome.port, extension ? home + 'manifest.json' : `${home}empty`, { log: (...all) => log.push(all.join(' ')) });
+  const app = new App(page, { log, shots });
+  app.requests = [];
+  const receive = page.receive;
+  page.receive = (message) => {
+    if (message.method === 'Network.requestWillBeSent') app.requests.push(message.params.request.url);
+    return receive(message);
+  };
+  await page.send('Network.enable');
+  await page.send('Page.setInterceptFileChooserDialog', { enabled: true });
+  await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  const kept = `JSON.stringify({ language: '${language}' })`;
+  await page.evaluate(extension ? `chrome.storage.local.set({ 'rife-kit': ${kept} })` : `localStorage.setItem('rife-kit', ${kept})`);
+  page.loaded = () => {};
+  const began = Date.now();
+  await page.send('Page.navigate', { url: home + address });
+  await app.ready();
+  app.took = Date.now() - began;
+  return app;
 }
 
 const WORDS = {
@@ -186,6 +125,7 @@ async function more(app, words, name) {
   await app.shot(`${name}_10_menu`);
   await app.key('Escape');
   await app.key('q', 'KeyQ');
+  if (extension) return; // it has no other models
   await app.click(words.settings);
   await app.click('下载');
   await app.sees('使用', 90);
@@ -243,13 +183,18 @@ try {
   for (const [language, words] of Object.entries(WORDS))
     for (const [width, size] of Object.entries(SIZES)) {
       const name = `${language}_${width}`;
-      const app = await App.open(language, size);
+      const app = await open(language, size);
+      if (extension) {
+        await app.sees(words.again, 120); // it prepares itself
+        await app.shot(`${name}_0_home`);
+        await app.click(words.player);
+      }
       await app.sees(words.open);
       await app.shot(`${name}_1_welcome`);
       await app.click(words.device);
       await app.shot(`${name}_2_device`);
       await app.click(words.settings);
-      await app.sees('RIFE nightly');
+      await app.sees(extension ? 'RIFE 4.25 lite' : 'RIFE nightly');
       await app.shot(`${name}_3_settings`);
       await app.click(words.player);
       const srt = join(files, 'line.srt');
@@ -289,7 +234,7 @@ try {
       await app.sees(words.open);
       if (language === 'zh' && size === SIZES.wide) await more(app, words, name);
       if (size === SIZES.wide) await tools(app, words, name);
-      if (plays && size === SIZES.wide) {
+      if (plays && !extension && size === SIZES.wide) {
         await app.click(words.device);
         await app.click(words.measure);
         const began = Date.now();
@@ -298,7 +243,7 @@ try {
         await app.shot(`${name}_7_measured`);
       }
       assert.deepEqual(
-        app.requests.filter((url) => !url.startsWith(`http://localhost:${port}/`) && !/^(blob|data):/.test(url)),
+        app.requests.filter((url) => !url.startsWith(home) && !/^(blob|data):/.test(url)),
         [],
       );
       console.log(`${name}: first frame after ${app.took} ms`);

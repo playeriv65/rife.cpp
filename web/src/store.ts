@@ -5,9 +5,11 @@ export interface File {
 }
 const NAME = 'rife-models';
 export const RESULTS = 'rife-kit'; // the folder of tools.ts in the browser's own files
+// A file in the package of the extension is on this computer as it is, and the Cache API does not take its address
+const packed = ({ url }: File) => new URL(url, location.href).protocol === 'chrome-extension:';
 const key = ({ url, sha256 }: File) => `${new URL(url, location.href).href}?${sha256}`;
 
-export const has = async (file: File): Promise<boolean> => 'caches' in globalThis && !!(await (await caches.open(NAME)).match(key(file)));
+export const has = async (file: File): Promise<boolean> => packed(file) || ('caches' in globalThis && !!(await (await caches.open(NAME)).match(key(file))));
 
 export async function remove(file: File): Promise<void> {
   await (await caches.open(NAME)).delete(key(file));
@@ -15,6 +17,7 @@ export async function remove(file: File): Promise<void> {
 
 // From the browser, else from the network. progress: 0 to 1
 export async function load(file: File, progress?: (share: number) => void, signal?: AbortSignal): Promise<ArrayBuffer> {
+  if (packed(file)) return (await fetch(file.url)).arrayBuffer();
   const cache = await caches.open(NAME);
   const kept = await cache.match(key(file));
   if (kept) return kept.arrayBuffer();

@@ -608,6 +608,24 @@ abstract class L10n {
   /// **'By hand'**
   String get byHand;
 
+  /// No description provided for @pageVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos on web pages'**
+  String get pageVideos;
+
+  /// No description provided for @pageVideosAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'The extension\'s button in the toolbar turns new frames on and off'**
+  String get pageVideosAbout;
+
+  /// No description provided for @desktop.
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop'**
+  String get desktop;
+
   /// No description provided for @allLevels.
   ///
   /// In en, this message translates to:

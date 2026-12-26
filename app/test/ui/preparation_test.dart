@@ -232,9 +232,6 @@ void main() {
     expect(inPanel(find.text('Not ready')), findsNothing);
     await tester.tap(inPanel(find.text('Measure')));
     await tester.pumpAndSettle();
-    rife.speedTests.last.compiles(const {}); // it cannot count them
-    await tester.pumpAndSettle();
-    expect(inPanel(find.text('Measuring')), findsNWidgets(3));
     rife.speedTests.last.finishTest();
     await tester.pumpAndSettle();
     expect(inPanel(find.byIcon(Icons.check_circle)), findsNWidgets(3));

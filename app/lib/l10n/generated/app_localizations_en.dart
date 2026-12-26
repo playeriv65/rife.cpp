@@ -296,6 +296,15 @@ class L10nEn extends L10n {
   String get byHand => 'By hand';
 
   @override
+  String get pageVideos => 'Videos on web pages';
+
+  @override
+  String get pageVideosAbout => 'The extension\'s button in the toolbar turns new frames on and off';
+
+  @override
+  String get desktop => 'Desktop';
+
+  @override
   String get allLevels => 'All levels';
 
   @override

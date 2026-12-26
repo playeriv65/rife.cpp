@@ -1,10 +1,17 @@
 // In every frame of the page that the extension may enter, but in a world of its own
-import { Cover } from './dist/cover.js';
-import { chosen, visibleArea } from './dist/page.js';
+import { wanted } from './engine/choice.js';
+import { Cover } from './engine/cover.js';
+import { chosen, visibleArea } from './engine/page.js';
 
 let cover;
 const file = (name) => fetch(new URL(name, import.meta.url));
-const files = { model: () => file('model.gguf').then((r) => r.arrayBuffer()), plan: () => WebAssembly.compileStreaming(file('dist/plan.wasm')) };
+const NAME = 'rife-kit'; // under which the home page keeps its settings, as JSON (app/lib/start_web.dart)
+const files = {
+  model: () => file('files/model.gguf').then((r) => r.arrayBuffer()),
+  plan: () => WebAssembly.compileStreaming(file('engine/plan.wasm')),
+  level: async (lines) => wanted(JSON.parse((await chrome.storage.local.get(NAME))[NAME] ?? '{}'), lines),
+};
+chrome.storage.onChanged.addListener(() => void cover?.choose());
 const tell = (state) => chrome.runtime.sendMessage(state).catch(() => {});
 
 // What there is to see here: the size of the video, and the frames of other sites, which the extension may not enter unasked

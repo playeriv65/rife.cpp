@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../state/devices.dart';
+import '../state/playback.dart';
 import '../state/tuning.dart';
 import 'preparation.dart';
 
@@ -43,7 +44,10 @@ class ToolsPage extends StatelessWidget {
 
   /// See [Preparation].
   final int fps;
-  final bool browser;
+  final bool testsItself;
+
+  /// See [Preparation]. Its choice comes before the tools.
+  final Playback? pages;
   const ToolsPage({
     super.key,
     required this.devices,
@@ -52,7 +56,8 @@ class ToolsPage extends StatelessWidget {
     required this.target,
     required this.onOpen,
     required this.fps,
-    required this.browser,
+    required this.testsItself,
+    required this.pages,
   });
 
   /// The tool whose card is at [place] in the window.
@@ -68,9 +73,18 @@ class ToolsPage extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final others = [for (final tool in Tool.values.skip(1)) _card(tool)];
+      final preparation = Preparation(
+        devices: devices,
+        tuning: tuning,
+        fps: fps,
+        testsItself: testsItself,
+        pages: pages,
+        onSettings: onSettings,
+      );
       final cards = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (pages != null) ...[preparation, const SizedBox(height: 24)],
           _card(Tool.values.first, large: true),
           const SizedBox(height: 16),
           if (constraints.maxWidth >= 640)
@@ -91,14 +105,15 @@ class ToolsPage extends StatelessWidget {
             padding: const EdgeInsets.all(24),
             sliver: SliverToBoxAdapter(child: cards),
           ),
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-              alignment: Alignment.bottomRight,
-              child: Preparation(devices: devices, tuning: tuning, fps: fps, browser: browser, onSettings: onSettings),
+          if (pages == null)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                alignment: Alignment.bottomRight,
+                child: preparation,
+              ),
             ),
-          ),
         ],
       );
     },

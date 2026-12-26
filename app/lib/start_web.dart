@@ -29,16 +29,21 @@ Future<Widget> start(List<String> arguments) async {
     ], 'https://github.com/Vanilagy/mediabunny\n\n${(await file.text().toDart).toDart}');
   });
   final picture = Picture(), files = WebFiles(), film = siteFile(_demo);
-  final (demo, _) = await (window.fetch(film.toJS, RequestInit(method: 'HEAD')).toDart, _loadLetters()).wait;
-  final preferences = await Preferences.load(const WebStore('rife-kit'));
+  final (demo, _) = await (
+    packed ? Future.value(false) : window.fetch(film.toJS, RequestInit(method: 'HEAD')).toDart.then((it) => it.ok),
+    _loadLetters(),
+  ).wait;
+  const name = 'rife-kit';
+  final preferences = await Preferences.load(packed ? const ExtensionStore(name) : const WebStore(name));
   return PanelApp(
     browser: true,
+    extension: packed,
     rife: WebRife(version),
     files: files,
     player: WebPlayer(picture, files),
     window: WebWindow(picture),
     preferences: preferences,
-    demo: demo.ok ? film : null,
+    demo: demo ? film : null,
     // In a tab of its own: a film goes on here
     onDownloads: () => window.open(downloads(preferences.language), '_blank'),
   );

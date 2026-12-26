@@ -55,7 +55,8 @@ class WebRife implements Rife {
         case 'device.rates':
           return ((await (await engine).rates().toDart).dartify()! as Map).cast<String, Object?>();
         case 'device.presets':
-          return await _presets(await _named(arguments['model']), onProgress, onFields, aborter.signal);
+          final brief = arguments['extent'] == 'brief';
+          return await _presets(await _named(arguments['model']), brief, onProgress, onFields, aborter.signal);
         case 'video.probe':
           return ((await (await engine).probe(arguments['input']! as String).toDart).dartify()! as Map)
               .cast<String, Object?>();
@@ -110,6 +111,11 @@ class WebRife implements Rife {
       action('device.presets', {
         ...network,
         'device': {'type': 'string', 'default': '0'},
+        'extent': {
+          'type': 'string',
+          'default': 'all',
+          'enum': ['all', 'brief'],
+        },
       }),
       action('video.interpolate', {
         'input': {'type': 'string'},
@@ -177,26 +183,32 @@ class WebRife implements Rife {
     return {...result, 'output': '${result['output']}#${Uri.encodeComponent(result['name']! as String)}'};
   }
 
-  /// `device.presets` of docs/cli.md. The page waits for the GPU and copies nothing. A browser does not say how many kernels are compiled.
+  /// `device.presets` of docs/cli.md. The page waits for the GPU and copies nothing.
   static Future<Json> _presets(
     ModelFile model,
+    bool brief,
     void Function(RunProgress)? onProgress,
     void Function(Json fields)? onFields,
     AbortSignal signal,
   ) async {
-    const lines = [1080, 1440, 2160];
+    final lines = [
+      1080,
+      if (!brief) ...const [1440, 2160],
+    ];
     final sizes = <Json>[];
     var hint = -1;
-    onFields?.call(const {'kernels': <String, Object?>{}});
+    var kernels = <String, Object?>{};
+    void compiled(String json) => onFields?.call({'kernels': kernels = jsonDecode(json) as Json});
     for (final (i, height) in lines.indexed) {
       final size = FrameSize(width: height * 16 ~/ 9, height: height, hint: hint);
-      final found = await (await engine).presets(model, size, signal).toDart;
+      final found = await (await engine).presets(model, size, signal, i == 0 ? compiled.toJS : null).toDart;
       hint = found.place;
       sizes.add(jsonDecode(found.json) as Json);
-      onFields?.call({'kernels': const <String, Object?>{}, 'size': sizes.first});
+      onFields?.call({'kernels': kernels, 'size': sizes.first});
       onProgress?.call((fraction: (i + 1) / lines.length, remaining: null));
     }
-    return {'cpu_mean_ms': 0, 'sizes': sizes};
+    final rates = ((await (await engine).rates().toDart).dartify()! as Map).cast<String, Object?>();
+    return {'cpu_mean_ms': 0, 'sizes': sizes, 'rates': rates};
   }
 
   Future<List<Json>> _list({required bool all}) async => [

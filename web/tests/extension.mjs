@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { free, Page, start } from '../tools/browser.mjs';
 import { serve } from '../tools/serve.mjs';
+import { App } from './app.mjs';
 import { players } from './players.mjs';
 
 const [model, ...names] = process.argv.slice(2);
@@ -18,7 +19,8 @@ function extension(sites) {
   execFileSync(process.execPath, [join(import.meta.dirname, '../extension/build.mjs'), folder, model]);
   const edit = (name, change) => writeFileSync(join(folder, name), change(readFileSync(join(folder, name), 'utf8')));
   edit('manifest.json', (m) => JSON.stringify({ ...JSON.parse(m), ...sites }));
-  edit('dist/screen.js', (s) => s.replace(/return vec4f\(r, .*;/, 'return vec4f(1.0, 0.0, 1.0, 1.0);'));
+  edit('content.js', (s) => `${s}\nexport const level = () => cover?.player?.status().level;`); // what no page needs to know
+  edit('engine/screen.js', (s) => s.replace(/return vec4f\(r, .*;/, 'return vec4f(1.0, 0.0, 1.0, 1.0);'));
   return folder;
 }
 const folders = [extension({ optional_host_permissions: ['http://127.0.0.1/*'] }), extension({ host_permissions: ['http://127.0.0.1/*'] })]; // before and after the user has said yes
@@ -364,10 +366,80 @@ for (const [name, { page }] of Object.entries(cases)) writeFileSync(join(pages, 
 const servers = await Promise.all([here, elsewhere].map((port) => serve(port, pages, process.env.RIFE_PLAYERS)));
 const chrome = await start(['--enable-unsafe-extension-debugging', '--window-size=1920,1080', '--autoplay-policy=no-user-gesture-required', '--mute-audio']);
 const failed = [];
+
+// The home page: it prepares itself for this GPU, and what is chosen there is what videos on other pages get, at once
+const isHome =
+  (id) =>
+  ({ type, url }) =>
+    type === 'page' && url === `chrome-extension://${id}/index.html`;
+async function home(app, [id, other]) {
+  try {
+    await app.page.send('Page.enable');
+    await app.page.send('Page.bringToFront');
+    await app.ready();
+    await app.sees('Measure again', 120);
+    await app.shot('home');
+    const kept = async () => JSON.parse(await app.page.evaluate(`chrome.storage.local.get('rife-kit').then((all) => all['rife-kit'])`));
+    const found = Object.values((await kept()).speed)[0].sizes[0].presets.find(({ fps }) => fps === 60);
+    if (!found || found.smooth === found.quality) throw new Error(`the presets are ${JSON.stringify(found)}`);
+    const said = await app.page.evaluate(`[...document.querySelectorAll('flt-semantics')].map((e) => e.getAttribute('aria-label') ?? '').join(' ')`);
+    for (const preset of ['smooth', 'balanced', 'quality'])
+      if (!new RegExp(`${preset}\\s.*?${found[preset].split('/')[0]} lines, block.*?[0-9.]+ / 20.8 ms`, 'is').test(said))
+        throw new Error(`no figures of ${preset} in ${said}`);
+
+    await app.click('Smooth');
+    const page = await Page.open(chrome.port, `http://localhost:${here}/data/own.html`, { log: () => {} });
+    await page.send('Page.bringToFront');
+    const { targetInfos } = await chrome.call('Target.getTargets', { filter: [{ type: 'tab' }] });
+    await chrome.call('Extensions.triggerAction', { id, targetId: targetInfos.find((t) => t.url.endsWith('/own.html')).targetId });
+    const worker = await Page.find(chrome.port, (t) => t.type === 'service_worker' && t.url.includes(id), { log: () => {} });
+    const level = `chrome.tabs.query({ url: 'http://localhost/*' }).then(([{ id }]) => chrome.scripting.executeScript({
+      target: { tabId: id }, args: [chrome.runtime.getURL('content.js')], func: (url) => import(url).then((content) => content.level()) })).then(([{ result }]) => result)`;
+    const uses = async (wanted, seconds) => {
+      let now;
+      for (let i = 0; i < 4 * seconds; ++i, await sleep(250)) if ((now = await worker.evaluate(level)) === wanted) return;
+      throw new Error(`the video has ${now} and not ${wanted}`);
+    };
+    await uses(found.smooth, 15);
+    await sleep(8000); // the better levels are ready by then
+    await uses(found.smooth, 0.25);
+    await app.page.send('Page.bringToFront');
+    await app.click('By hand');
+    await app.click('All lines, block 4');
+    await app.shot('home_by_hand');
+    await page.send('Page.bringToFront');
+    await uses('all/4', 15);
+    await app.page.send('Page.bringToFront');
+    await app.click('Quality');
+    await page.send('Page.bringToFront');
+    await uses(found.quality, 40); // a better level is tried after 10 s in which the one before kept up
+    if ((await kept()).level !== 'quality') throw new Error('the choice is not kept');
+    await app.page.close();
+
+    await worker.evaluate('chrome.runtime.openOptionsPage()'); // what "Options" in the button's menu does
+    await (await Page.find(chrome.port, isHome(id), { seconds: 5 })).close();
+    worker.socket.close();
+    await chrome.call('Extensions.loadUnpacked', { path: folders[1] }); // an update opens nothing
+    await sleep(2000);
+    const pages = await (await fetch(`http://127.0.0.1:${chrome.port}/json/list`)).json();
+    if (pages.some(isHome(other))) throw new Error('the home page opens after an update');
+    await page.close();
+    console.log(`ok     home ${JSON.stringify(found)}`);
+  } catch (e) {
+    failed.push('home');
+    console.log(`FAILED home: ${e.message}`);
+  }
+}
 try {
-  await Page.find(chrome.port, () => true);
+  await Page.open(chrome.port, `http://localhost:${here}/empty`); // a tab that stays: with the last one Chrome ends, and the home page takes the empty one
   const ids = [];
-  for (const path of folders) ids.push((await chrome.call('Extensions.loadUnpacked', { path })).id);
+  const homes = []; // which open by themselves
+  for (const path of folders) {
+    ids.push((await chrome.call('Extensions.loadUnpacked', { path })).id);
+    homes.push(await Page.find(chrome.port, isHome(ids.at(-1)), { seconds: 10, log: () => {} }));
+  }
+  await homes[1].close();
+  await home(new App(homes[0], { shots: process.env.RIFE_PICTURES }), ids);
   for (const name of names.length ? names : Object.keys(cases)) {
     const { ready, badge = 'on', see: first = [], then } = cases[name];
     const page = await Page.open(chrome.port, `http://localhost:${here}/data/${name}.html`, { log: () => {} });

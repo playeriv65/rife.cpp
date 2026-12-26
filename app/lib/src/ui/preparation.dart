@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../model/smoothing.dart';
 import '../state/devices.dart';
+import '../state/playback.dart';
 import '../state/speed_test.dart';
 import '../state/tuning.dart';
 import 'device_report.dart';
@@ -18,8 +19,11 @@ class Preparation extends StatelessWidget {
   /// Frames per second that films get.
   final int fps;
 
-  /// Whether a browser shows it: that never tests by itself, so before somebody asks there is nothing to say about the presets.
-  final bool browser;
+  /// Whether the program tests itself. A page of the site does not, so before somebody asks there is nothing to say about the presets.
+  final bool testsItself;
+
+  /// Where the extension keeps what is chosen here for the videos of other pages; null: there is nothing to choose.
+  final Playback? pages;
 
   /// null in a browser.
   final Tuning? tuning;
@@ -30,14 +34,15 @@ class Preparation extends StatelessWidget {
     super.key,
     required this.devices,
     required this.fps,
-    required this.browser,
+    required this.testsItself,
+    required this.pages,
     required this.tuning,
     required this.onSettings,
   });
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([devices, devices.speedTest, tuning]),
+    listenable: Listenable.merge([devices, devices.speedTest, tuning, pages]),
     builder: (context, _) {
       final l10n = L10n.of(context);
       final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
@@ -46,7 +51,7 @@ class Preparation extends StatelessWidget {
       if (trouble == null && devices.all.isEmpty) return const SizedBox.shrink();
       final soft = textTheme.bodySmall!.copyWith(color: colorScheme.onSurfaceVariant);
       return Container(
-        constraints: const BoxConstraints(maxWidth: width),
+        constraints: BoxConstraints(maxWidth: pages == null ? width : double.infinity),
         padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
         decoration: BoxDecoration(
           color: colorScheme.surfaceContainerLow,
@@ -57,6 +62,18 @@ class Preparation extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (pages != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(0, 4, 8, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(l10n.pageVideos, style: textTheme.titleMedium),
+                    Text(l10n.pageVideosAbout, style: TextStyle(color: colorScheme.onSurfaceVariant)),
+                  ],
+                ),
+              ),
             if (trouble != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(0, 0, 8, 4),
@@ -69,7 +86,7 @@ class Preparation extends StatelessWidget {
                   ],
                 ),
               )
-            else if (!browser || test.sizes.isNotEmpty || test.progress != null) ...[
+            else if (testsItself || test.sizes.isNotEmpty || test.progress != null) ...[
               Padding(
                 padding: const EdgeInsets.only(right: 8, bottom: 4),
                 child: Row(
@@ -87,7 +104,17 @@ class Preparation extends StatelessWidget {
                   ],
                 ),
               ),
-              for (final preset in Preset.values) _Row(preset, test.stateOf(preset, fps: fps), fps: fps),
+              for (final preset in Preset.values)
+                if (pages case final pages?)
+                  _Choice(
+                    label: presetLabel(l10n, preset),
+                    selected: pages.preset == preset,
+                    onChosen: () => pages.preset = preset,
+                    child: _Row(preset, test.stateOf(preset, fps: fps), fps: fps),
+                  )
+                else
+                  _Row(preset, test.stateOf(preset, fps: fps), fps: fps),
+              if (pages case final pages?) _ByHand(pages),
               if (test.change case final change?)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(0, 4, 8, 4),
@@ -163,6 +190,95 @@ class Preparation extends StatelessWidget {
     final texts = MaterialLocalizations.of(context);
     final time = texts.formatTimeOfDay(TimeOfDay.fromDateTime(at), alwaysUse24HourFormat: true);
     return DateUtils.isSameDay(at, DateTime.now()) ? time : '${texts.formatShortMonthDay(at)} $time';
+  }
+}
+
+/// One of several, of which one is chosen.
+class _Choice extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onChosen;
+  final Widget child;
+  const _Choice({required this.label, required this.selected, required this.onChosen, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Semantics(
+      container: true,
+      label: label,
+      checked: selected,
+      inMutuallyExclusiveGroup: true,
+      child: InkWell(
+        onTap: onChosen,
+        borderRadius: BorderRadius.circular(8),
+        child: Row(
+          spacing: 12,
+          children: [
+            Icon(
+              selected ? Icons.radio_button_checked : Icons.radio_button_off,
+              size: 20,
+              color: selected ? colorScheme.primary : colorScheme.onSurfaceVariant,
+            ),
+            Expanded(child: child),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// All levels of the network, behind one line as long as none of them is chosen.
+class _ByHand extends StatefulWidget {
+  final Playback pages;
+  const _ByHand(this.pages);
+
+  @override
+  State<_ByHand> createState() => _ByHandState();
+}
+
+class _ByHandState extends State<_ByHand> {
+  late bool _open = widget.pages.byHand != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
+    final pages = widget.pages;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _Choice(
+          label: l10n.byHand,
+          selected: pages.byHand != null,
+          onChosen: () => setState(() => _open = !_open),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, 5, 8, 5),
+            child: Row(
+              children: [
+                Expanded(child: Text(l10n.byHand)),
+                Icon(_open ? Icons.expand_less : Icons.expand_more, size: 18, semanticLabel: l10n.allLevels),
+              ],
+            ),
+          ),
+        ),
+        if (_open)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(32, 6, 8, 6),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final level in pages.models.current?.levelNames ?? const <String>[])
+                  ChoiceChip(
+                    label: Text(levelLabel(l10n, level)),
+                    selected: pages.byHand == level,
+                    onSelected: (_) => pages.byHand = level,
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 }
 

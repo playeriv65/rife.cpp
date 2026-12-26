@@ -39,11 +39,11 @@ enum Section {
   final IconData icon;
   const Section(this.icon);
 
-  String label(L10n l10n) => switch (this) {
+  String label(L10n l10n, {required bool extension}) => switch (this) {
     tools => l10n.tools,
     player => l10n.player,
     device => l10n.thisDevice,
-    downloads => l10n.download,
+    downloads => extension ? l10n.desktop : l10n.download,
     settings => l10n.settings,
   };
 }
@@ -70,6 +70,12 @@ class HomePage extends StatefulWidget {
   final bool barBelow;
   final bool browser;
 
+  /// See [PanelApp.extension].
+  final bool extension;
+
+  /// See [Preparation].
+  final bool testsItself;
+
   /// See [PanelApp.onDownloads].
   final VoidCallback? onDownloads;
   const HomePage({
@@ -87,6 +93,8 @@ class HomePage extends StatefulWidget {
     required this.start,
     required this.barBelow,
     required this.browser,
+    required this.extension,
+    required this.testsItself,
     required this.onDownloads,
   });
 
@@ -151,7 +159,7 @@ class _HomePageState extends State<HomePage> {
     } else {
       widget.playback.pause();
     }
-    if (section == Section.device && !widget.browser) widget.devices.measureRates();
+    if (section == Section.device && widget.testsItself) widget.devices.measureRates();
     widget.playback.window.setDark(section == Section.player);
     setState(() {
       _section = section;
@@ -290,10 +298,12 @@ class _HomePageState extends State<HomePage> {
     selectedIndex: widget.sections.indexOf(_section),
     onDestinationSelected: (i) => _select(widget.sections[i]),
     destinations: [
-      for (final section in widget.sections) NavigationDestination(icon: _iconOf(section), label: section.label(l10n)),
+      for (final section in widget.sections)
+        NavigationDestination(icon: _iconOf(section), label: _labelOf(l10n, section)),
     ],
   );
 
+  String _labelOf(L10n l10n, Section section) => section.label(l10n, extension: widget.extension);
   Widget _iconOf(Section section) => section == Section.tools ? _withJobs(Icon(section.icon)) : Icon(section.icon);
 
   Widget _rail(List<Section> sections) {
@@ -306,7 +316,7 @@ class _HomePageState extends State<HomePage> {
       onDestinationSelected: (i) => _select(sections[i]),
       destinations: [
         for (final section in sections)
-          NavigationRailDestination(icon: _iconOf(section), label: Text(section.label(L10n.of(context)))),
+          NavigationRailDestination(icon: _iconOf(section), label: Text(_labelOf(L10n.of(context), section))),
       ],
     );
   }
@@ -331,7 +341,8 @@ class _HomePageState extends State<HomePage> {
               target: _drag == null ? null : _toolAt(_drag),
               onOpen: (tool) => setState(() => _tool = tool),
               fps: widget.playback.fps,
-              browser: widget.browser,
+              testsItself: widget.testsItself,
+              pages: widget.extension ? widget.playback : null,
             ),
             final tool => _toolPage(l10n, tool),
           },

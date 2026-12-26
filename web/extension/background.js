@@ -46,4 +46,5 @@ async function clicked({ id }) {
 }
 
 chrome.action.onClicked.addListener((tab) => clicked(tab).catch((e) => show(tab.id, '!', e.message)));
+chrome.runtime.onInstalled.addListener(({ reason }) => void (reason === 'install' && chrome.runtime.openOptionsPage()));
 chrome.runtime.onMessage.addListener((state, { tab }) => void (tab && told(tab.id, state)));

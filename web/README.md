@@ -2,19 +2,20 @@
 
 The network on WebGPU: a TypeScript library, a page that plays a local video with new frames, and an extension for videos on other pages. Nothing is published yet.
 
-|                 |                                                                                                                                                |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+|                 |                                                                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `src/rife.ts`   | the network on a device, for one size of video: `Rife.open`, `prepare(level)`, `take(frame)`, `interpolate(a, b, t, level)`, `measure`, `find`, `pick` |
-| `src/player.ts` | `play({ video, canvas, model, plan })`: a `<video>` with new frames on a canvas over it, the sound in time with the picture                    |
-| `src/device.ts` | `describe(adapter)`, `rates(adapter)`: for the page "This device" of RIFE Kit, with the names of `device.describe` and `device.rates`          |
-| `src/cover.ts`  | `new Cover(files, told)`: new frames over the video of a page that knows nothing of them                                                       |
-| `src/page.ts`   | which video of a page is meant, whether it can be read, where in the page something belongs that lies over it                                  |
-| `src/sound.ts`  | the sound waits for the picture                                                                                                                |
-| `src/timing.ts` | which frame is shown when; knows no browser                                                                                                    |
-| `src/kit.ts`    | what RIFE Kit calls (`app/lib/src/web`), with the timing of all levels; `src/store.ts` keeps the model files in the browser                    |
-| `src/tools.ts`  | new frames for a file, slow motion, what a file is, pictures for the comparison: each in a worker (`work.ts`, `convert.ts`, `film.ts`)         |
-| `demo/`         | the page: choose a video and a model file                                                                                                      |
-| `extension/`    | Manifest V3. A click on its button puts a canvas over the largest video of the page                                                            |
+| `src/player.ts` | `play({ video, canvas, model, plan })`: a `<video>` with new frames on a canvas over it, the sound in time with the picture                            |
+| `src/device.ts` | `describe(adapter)`, `rates(adapter)`: for the page "This device" of RIFE Kit, with the names of `device.describe` and `device.rates`                  |
+| `src/cover.ts`  | `new Cover(files, told)`: new frames over the video of a page that knows nothing of them                                                               |
+| `src/page.ts`   | which video of a page is meant, whether it can be read, where in the page something belongs that lies over it                                          |
+| `src/sound.ts`  | the sound waits for the picture                                                                                                                        |
+| `src/timing.ts` | which frame is shown when; knows no browser                                                                                                            |
+| `src/kit.ts`    | what RIFE Kit calls (`app/lib/src/web`), with the timing of all levels; `src/store.ts` keeps the model files in the browser                            |
+| `src/choice.ts` | the level that was chosen in RIFE Kit, for the videos of other pages                                                                                   |
+| `src/tools.ts`  | new frames for a file, slow motion, what a file is, pictures for the comparison: each in a worker (`work.ts`, `convert.ts`, `film.ts`)                 |
+| `demo/`         | the page: choose a video and a model file                                                                                                              |
+| `extension/`    | Manifest V3. A click on its button puts a canvas over the largest video of the page. Its home page is RIFE Kit                                         |
 
 **One plan, one set of kernels.** `src/engine/webgpu/plan.cpp` compiles `network.cpp`, `weights.cpp` and the model file reader of the Vulkan engine to WebAssembly (130 KB), with a class `Vulkan` that only writes down
 which buffers, images and launches it is asked for; `src/plan.ts` reads that list and `src/rife.ts` makes WebGPU objects of it. The kernels are those of `src/engine/shaders`, translated to WGSL by Slang when this
@@ -26,6 +27,7 @@ Node 22, Slang (version in `cmake/shaders.cmake`), the Vulkan headers and Emscri
 
 ```
 cd web && npm ci && npm run build && npm test
+../app/tool/build_page.sh                      # the home page of the extension: Flutter, uv
 node extension/build.mjs FOLDER MODEL.gguf     # then "Load unpacked" in chrome://extensions
 node -e "import('./tools/serve.mjs').then((m) => m.serve(8000, '.'))"     # http://localhost:8000/demo/index.html
 ```
@@ -35,7 +37,7 @@ node -e "import('./tools/serve.mjs').then((m) => m.serve(8000, '.'))"     # http
 `tests/extension.mjs MODEL` clicks the extension's button on pages like those of others and looks at pictures of them. It needs a GPU, ffmpeg (`RIFE_FFMPEG`) and a screen, for which Xvfb will do: `RIFE_CHROME_WINDOW=1`, and with
 NVIDIA's driver the flags `--enable-features=Vulkan --use-angle=vulkan --disable-vulkan-surface`. With `RIFE_PLAYERS`, a folder with `npm install video.js@8 hls.js dplayer artplayer artplayer-plugin-danmuku plyr media-chrome`,
 also pages with these players.
-`tests/kit.mjs FOLDER VIDEO` uses RIFE Kit as a web page (the folder that `app/tool/build_web.sh` wrote) with mouse and files.
+`tests/kit.mjs FOLDER VIDEO` uses RIFE Kit as a web page (the folder that `app/tool/build_web.sh` wrote), or as the home page of the extension (its folder), with mouse and files.
 
 ## Other methods beside the network
 
@@ -73,6 +75,11 @@ list that scrolls. If the page shows no video yet, it waits for one.
 - **When the original is shown:** until the first level is compiled, while the video pauses, seeks or waits for data, in picture in picture, below 10 frames per second, when it has as many as the screen, and whenever nothing new was
   drawn for a quarter of a second or four frames.
 - **Left alone:** protected videos, videos from another site without CORS, pages without https (no WebGPU there).
+
+**The home page** is RIFE Kit (`app/lib/start_web.dart`) in the package of the extension. "Options" in the button's menu opens it, and the first installation does. It times this GPU at its first start and looks briefly at every later one, as the program does. Smooth, balanced, quality or a level by hand:
+the choice and the times lie in `chrome.storage.local` under `rife-kit`, as the JSON that the page of the site keeps in `localStorage`, and `src/choice.ts` makes the level for a video of them. A video that plays follows a change at once. A preset gets faster while
+the GPU does not keep up; a level by hand stays. Engine and model are in the package once, for both. Of Flutter it has only what Chrome uses, `skwasm` and WebAssembly; of the letters for names of files those for Chinese, which cover 98% of the common Japanese ones and 94% of the traditional ones, and for Korean.
+28 MB: model 11, Flutter 11.5 with 5.3 of letters, engine 3.8.
 
 **Sound.** Sound and picture are as far apart as without the extension. The element lets its sound start early by what the sound device takes, and loses that when the sound goes through an `AudioContext`, the only way to delay it. So the sound
 waits for the delay of our picture less what the device takes (`getOutputTimestamp`); if the device takes longer, as wireless headphones do, frames are kept and the picture waits. Changes are followed at 1% (sound) and 2% (picture). Chrome
@@ -123,5 +130,6 @@ values per lane. All other kernels take 1.0 to 1.3 times as long. It is not the 
 - Times are only comparable with a busy GPU: with two frames on their way instead of six the Quadro lowered its clock, and the same work took 1.6 or 3.9 ms. Frames for measurements lie on the GPU, an upload takes longer than the network.
 - Chrome draws a whole page 30 times a second while it shows a video with 30 frames per second. Under a canvas the video does not count.
 - `requestVideoFrameCallback` hands a frame over about one picture of the screen before it is due.
+- WebAssembly in a page of an extension needs `'wasm-unsafe-eval'` in the manifest, and the Cache API takes no `chrome-extension:` address: a model in the package is read from there each time (`src/store.ts`).
 - An extension may ask for a site only at the very beginning of a click: after an `await` the click no longer counts.
 - Chrome without a window shows no WebGPU canvas on Linux and reads none back. `tests/page.js` copies the texture on the GPU.

@@ -26,7 +26,8 @@ RIFE_FFMPEG=<ffmpeg> xvfb-run flutter test integration_test -d linux    # window
   PANEL_SHOTS=<folder> PANEL_CLIP=<video>                               # screenshots of every page
 tool/build_ffmpeg.sh <work folder> <output folder>                      # the ffmpeg that ships for Windows
 tool/build_android.sh <player> <model.gguf>                               # the APK (docs/android.md)
-tool/build_web.sh <releases> <output folder>                            # the web page and its models, after `npm run build` in ../web
+tool/build_page.sh                                                      # the web page without the engine, in build/page
+tool/build_web.sh <releases> <output folder>                            # the same with engine and models, after `npm run build` in ../web
 CHROME_EXECUTABLE=<chrome> flutter test --platform chrome test/web        # its ports
 node ../web/tests/kit.mjs <that folder> <video> [folder for screenshots]  # the page in a real Chrome, with mouse and files
 uv run icon/make.py                                                     # the icons, after a change of icon/icon.svg
@@ -42,6 +43,7 @@ uv run icon/make.py                                                     # the ic
 
 ## In a browser
 
+- The home page of the browser extension is the same page in its package (`PanelApp.extension`, `packed` in `web/site.dart`; web/README.md): it begins with the choice for the videos of other pages, tests the GPU by itself, has one model, and keeps its settings where the extension reads them (`ExtensionStore`).
 - The same interface: `PanelApp.browser` begins with the player, saves results instead of showing their folder, and starts no speed test by itself, which would load 11 MB that nobody asked for. What the player cannot do is not in `Player.acts`,
   `Player.settings` and `Player.halves`, and the interface shows nothing for it: ask there, not for the platform.
 - The picture (`web/picture.dart`) lies under Flutter's canvas, which has a hole there, as on a phone (`AppWindow.pictureBelow`). No `HtmlElementView`: that would cut every frame of the interface into canvases above and below.
@@ -51,7 +53,7 @@ uv run icon/make.py                                                     # the ic
 - `Rife` answers with the actions `device.*`, `model.*`, `video.probe`, `video.interpolate`, `video.slow_motion` and with `frames`; `test/web/web_rife_test.dart` holds their options against the contract of `rife`. GitHub sends no CORS headers with the files of a release (seen 2026-12-23), so a page cannot read them: the site has them in `files/`, in folders named
   like the releases (`web/site.dart`), and once read they stay in the browser. Where the site is says `rel="home"` in `index.html`; `build_web.sh` writes it, so the page can also have a site of its own.
 - All but `index.html` lies in a folder named by its content, to which `<base>` leads, so browsers may keep it for good. `Uri.base` is the address of the page and not that folder: use `document.baseURI`.
-- Nothing comes from other sites while it runs, which `kit.mjs` checks: `build_web.sh` puts Flutter's renderer, the letters of all texts (76 KB, from the `.arb` files and the sources) and Noto's pieces for other letters beside it.
+- Nothing comes from other sites while it runs, which `kit.mjs` checks: `build_page.sh` puts Flutter's renderer, the letters of all texts (76 KB, from the `.arb` files and the sources) and Noto's pieces for other letters beside it.
 - First page: 3.0 MB with gzip, 2.3 MB with brotli, of which the renderer is half and the app a third; the kernels are 160 KB. The first film brings the model, 11 MB. Browsers without WasmGC take the
   JavaScript build instead. A server has to send `.wasm` and `.mjs` with their types; no other headers are needed.
 - What a tool makes lies in the browser's own files until its line in the queue is removed (`Files.release`) or the page is gone; `Files.show` saves it. Before that the browser asks when the page is closed (`web/src/tools.ts`).

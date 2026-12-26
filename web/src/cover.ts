@@ -11,6 +11,7 @@ export interface State {
 export interface Files {
   model: () => Promise<ArrayBuffer>;
   plan: () => Promise<WebAssembly.Module>;
+  level: (lines: number) => Promise<string>; // for a video with so many, as Player.wanted takes it
 }
 
 const LOOK = 500; // ms between two looks at which video is meant
@@ -57,6 +58,14 @@ export class Cover {
     return this.video ? remains(this.video) : 0;
   }
 
+  // `files.level` may say something else now
+  async choose(): Promise<void> {
+    const { player, video } = this;
+    if (!player || !video) return;
+    const level = await this.files.level(Math.min(video.videoWidth, video.videoHeight));
+    if (player === this.player) player.wanted = level;
+  }
+
   private readonly touched = (e: Event): void => {
     this.moved = this.video && (e.type === 'keydown' || e.composedPath().includes(this.video)) ? e.timeStamp : -Infinity;
   };
@@ -97,7 +106,8 @@ export class Cover {
         if (turn === this.turn) this.leave();
         this.told({ on: 'no', problem: String((e as Error).message ?? e) });
       };
-      this.told({ on: 'yes' });
+      await this.choose();
+      if (turn === this.turn) this.told({ on: 'yes' });
     } catch (e) {
       if (turn === this.turn) this.told({ on: 'no', problem: (e as Error).message });
     }

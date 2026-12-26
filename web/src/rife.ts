@@ -135,10 +135,13 @@ export class Rife {
     return rife;
   }
 
-  // Compiles all that a level needs; `interpolate` is for levels that are ready
-  async prepare(level: number): Promise<void> {
+  // Compiles all that a level needs; `interpolate` is for levels that are ready. told: how many kernels are done, of those that it needs and those asked for before
+  async prepare(level: number, told?: (done: number, needed: number) => void): Promise<void> {
     this.plan.prepare(level);
-    await Promise.all([...this.compiled.values()].map((k) => k.compiled));
+    const all = [...this.compiled.values()];
+    let done = 0;
+    told?.(done, all.length);
+    await Promise.all(all.map((k) => k.compiled.then(() => told?.(++done, all.length))));
   }
 
   // An area of every new frame is made by another method from now on, from the same two frames; without a method all of it is the network's. Takes a while the first time

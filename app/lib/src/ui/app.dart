@@ -31,6 +31,9 @@ class PanelApp extends StatefulWidget {
   /// Whether this is a web page: it begins with the player, and results are saved from the list of the tools.
   final bool browser;
 
+  /// Whether that page is the home of the browser extension: it brings its model and prepares itself, and what is chosen counts for the videos of other pages too.
+  final bool extension;
+
   /// Opens the page with the packages; null where the program is one of them.
   final VoidCallback? onDownloads;
 
@@ -48,6 +51,7 @@ class PanelApp extends StatefulWidget {
     required this.preferences,
     this.handheld,
     this.browser = false,
+    this.extension = false,
     this.onDownloads,
     this.video,
     this.demo,
@@ -58,6 +62,8 @@ class PanelApp extends StatefulWidget {
 }
 
 class _PanelAppState extends State<PanelApp> {
+  /// A page of the site would load 11 MB for it that nobody has asked for.
+  late final _testsItself = !widget.browser || widget.extension;
   late final _catalog = Catalog.load(widget.rife);
   late final _queue = JobQueue(widget.rife);
   late final _models = Models(
@@ -75,7 +81,7 @@ class _PanelAppState extends State<PanelApp> {
     _models,
     demo: widget.demo,
     handheld: widget.handheld,
-    testsItself: !widget.browser,
+    testsItself: _testsItself,
   );
   late final AppLifecycleListener _lifecycle;
 
@@ -135,9 +141,11 @@ class _PanelAppState extends State<PanelApp> {
           for (final section in Section.values)
             if (section != Section.downloads || widget.onDownloads != null) section,
         ],
-        start: widget.video == null && !widget.browser ? Section.tools : Section.player,
+        start: widget.video == null && _testsItself ? Section.tools : Section.player,
         barBelow: widget.browser || widget.handheld != null,
         browser: widget.browser,
+        extension: widget.extension,
+        testsItself: _testsItself,
         onDownloads: widget.onDownloads,
         models: _models,
       ),

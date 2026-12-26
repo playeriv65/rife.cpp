@@ -296,6 +296,15 @@ class L10nZh extends L10n {
   String get byHand => '手动';
 
   @override
+  String get pageVideos => '网页视频';
+
+  @override
+  String get pageVideosAbout => '点工具栏上的扩展图标，开始或停止补帧';
+
+  @override
+  String get desktop => '桌面版';
+
+  @override
   String get allLevels => '所有级别';
 
   @override
