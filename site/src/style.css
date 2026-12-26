@@ -448,12 +448,20 @@ figcaption a {
   background: var(--new);
 }
 
-/* Where it runs: each device in the grey of a frame, with the blue one in it */
-.places .text + ul {
+/* Where it runs (Places.astro) */
+.places {
+  --lit: light-dark(#a3afb7, #98a5ae);
+  --shade: light-dark(#59656e, #4d585f);
+  --bezel: light-dark(#262c31, #050607);
+  --pane: light-dark(#ffffff, #1a1e22);
+  --far: light-dark(#dfe6ec, #2c343b);
+  --good: light-dark(#1b7a3d, #7fd49a);
+}
+.places ul {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 32px;
-  margin: 72px 0 40px;
+  margin: 64px 0 24px;
 }
 .places li {
   display: block;
@@ -461,54 +469,147 @@ figcaption a {
   border: 0;
   text-align: center;
 }
-.places i {
-  position: relative;
+.places svg {
   display: block;
-  width: 200px;
-  height: 120px;
-  margin: 0 auto 24px;
+  width: 100%;
+  max-width: 256px;
+  margin: 0 auto 22px;
 }
-.places i::before,
-.places i::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
+.places li p {
+  font-size: min(1.55vw, 18px);
+  text-wrap: balance;
 }
-.places i::before {
-  left: 16px;
-  width: 168px;
-  height: 100px;
-  border: 5px solid var(--film);
-  background: linear-gradient(var(--new) 0 0) center / 40px 40px no-repeat;
+:lang(zh) .places li p {
+  word-break: keep-all;
 }
-.places .desktop::before {
-  bottom: 18px;
+.lit {
+  stop-color: var(--lit);
 }
-.places .desktop::after {
-  left: 70px;
-  width: 60px;
-  height: 18px;
-  border: solid var(--film);
-  border-width: 0 0 5px;
-  background: linear-gradient(var(--film) 0 0) center / 16px 100% no-repeat;
+.shell {
+  stop-color: var(--film);
 }
-.places .laptop::before {
-  bottom: 5px;
+stop.shade {
+  stop-color: var(--shade);
 }
-.places .laptop::after {
-  width: 200px;
-  height: 7px;
-  background: var(--film);
+.pane {
+  stop-color: var(--pane);
 }
-.places .browser::before {
-  height: 112px;
-  border-top-width: 20px;
+.far {
+  stop-color: var(--far);
 }
-.places .phone::before {
-  left: 69px;
-  width: 62px;
-  height: 120px;
+.metal {
+  fill: url(#metal);
+}
+.dark {
+  fill: url(#dark);
+}
+.glass {
+  fill: url(#glass);
+}
+.bezel {
+  fill: var(--bezel);
+}
+path.shade {
+  fill: var(--shade);
+}
+.light {
+  fill: var(--film);
+}
+.keys {
+  stroke: var(--bezel);
+  stroke-width: 2.3;
+  stroke-dasharray: 7 1;
+}
+.touch {
+  fill: var(--lit);
+  stroke: var(--shade);
+  stroke-width: 0.6;
+}
+.bar {
+  fill: var(--far);
+}
+.dots {
+  fill: var(--pane);
+}
+.address {
+  fill: var(--pane);
+}
+.line {
+  fill: none;
+  stroke: var(--film);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* The sign: Flutter's CircularProgressIndicator, and AnimatedSwitcher with easeOutBack in 250 ms */
+.ring {
+  opacity: 0;
+}
+.ring circle {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4.4;
+  stroke-dasharray: 1 360;
+}
+.check circle {
+  fill: var(--good);
+}
+.check path {
+  fill: none;
+  stroke: var(--pane);
+  stroke-width: 4.4;
+}
+.waits .check {
+  opacity: 0;
+}
+.waits .ring {
+  opacity: 1;
+}
+.timed .ring {
+  animation: sign 0.25s calc(1.6s + 0.5s * var(--i)) reverse both;
+}
+.timed .check {
+  animation: sign 0.25s calc(1.6s + 0.5s * var(--i)) both;
+}
+.timed .ring circle {
+  animation:
+    turn 1.568s linear 3,
+    arc 1.333s 3;
+}
+@keyframes sign {
+  from {
+    opacity: 0;
+    scale: 0.3;
+    animation-timing-function: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes turn {
+  from {
+    rotate: -90deg;
+  }
+  to {
+    rotate: 270deg;
+  }
+}
+@keyframes arc {
+  from {
+    stroke-dasharray: 1 360;
+    stroke-dashoffset: 0;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  50% {
+    stroke-dasharray: 270 360;
+    stroke-dashoffset: 0;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  to {
+    stroke-dasharray: 1 360;
+    stroke-dashoffset: -269;
+  }
 }
 
 /* Slides with their buttons (Steps.astro), one window at most */
@@ -1118,13 +1219,15 @@ h2 + .text + ul,
   .bars div {
     grid-template-columns: 1fr;
   }
-  .places .text + ul {
-    grid-template-columns: 1fr 1fr;
-    gap: 40px 20px;
+  .places ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 36px 10px;
+    margin-top: 44px;
   }
-  .places i {
-    margin-inline: calc(50% - 100px);
-    scale: 0.75;
-    transform-origin: bottom;
+  .places li p {
+    font-size: min(3.45vw, 17px);
+  }
+  .places h3 {
+    font-size: 19px;
   }
 }

@@ -6,6 +6,7 @@ import Bar from './Bar.astro';
 import Film from './Film.astro';
 import How from './How.astro';
 import Levels from './Levels.astro';
+import Places from './Places.astro';
 import inter from './assets/inter.woff2?url';
 import { againstAnchor, changes, compared, kit, laptop4K, models, packages, phoneWatts, presets, speeds, type File, type Language } from './release';
 import './style.css';
@@ -134,19 +135,7 @@ const charts = [
 
       <Levels />
 
-      <section class="places raised">
-        <h2>{t.everywhere}</h2>
-        <p class="text">{t.everywhereAbout}</p>
-        <ul>
-          {t.places.map(([kind, name, devices]) => (
-            <li>
-              <i class={kind} aria-hidden="true" />
-              <h3>{name}</h3>
-              <p>{devices}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <Places />
 
       <section class="kit night">
         <h2>RIFE Kit</h2>
