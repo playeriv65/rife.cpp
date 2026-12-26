@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'dart:math' as math;
 import 'dart:ui' show Locale;
 
@@ -30,7 +31,9 @@ class WebPlayer implements Player {
   HTMLVideoElement get _video => _picture.video;
 
   @override
-  final acts = Act.values.toSet().difference(const {
+  final acts = Act.values.toSet().difference({
+    // An iPhone gives it to a <video> alone, without what lies over it. There the film has the whole page anyway
+    if (!document.getProperty('fullscreenEnabled'.toJS).isTruthy.toDart) Act.fullScreen, // there it is not even false
     Act.previousChapter,
     Act.nextChapter,
     Act.soundTrack,

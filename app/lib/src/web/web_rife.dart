@@ -87,7 +87,6 @@ class WebRife implements Rife {
         'QuotaExceededError' => 'disk_full',
         'NetworkError' => 'no_connection',
         _ when _codes.hasMatch(name) => name,
-        _ when action.startsWith('device.') => 'device_failed',
         _ => 'internal',
       }, message.isEmpty ? name : message);
     }
@@ -213,7 +212,14 @@ class WebRife implements Rife {
 
     for (final (i, height) in lines.indexed) {
       final size = FrameSize(width: height * 16 ~/ 9, height: height, hint: hint);
-      final found = await (await engine).presets(model, size, signal, told.toJS).toDart;
+      final SizeTimes found;
+      try {
+        found = await (await engine).presets(model, size, signal, told.toJS).toDart;
+      } on Object catch (error) {
+        // A phone may have no room for the larger ones: what is known of the others counts
+        if (sizes.isEmpty || thrown(error).$1 == 'AbortError') rethrow;
+        break;
+      }
       hint = found.place;
       sizes.add(jsonDecode(found.json) as Json);
       onFields?.call({

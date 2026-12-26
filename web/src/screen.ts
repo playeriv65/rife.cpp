@@ -118,7 +118,9 @@ export class Screen {
   keep(video: HTMLVideoElement): GPUTexture[] {
     const { device, planes } = this.rife;
     const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC;
-    const kept = this.spare.pop() ?? planes.map(({ width, height }) => device.createTexture({ size: [width, height], format: 'r8unorm', usage }));
+    const kept =
+      this.spare.pop() ??
+      planes.map(({ width, height }) => device.createTexture({ label: 'frame that waits for the sound', size: [width, height], format: 'r8unorm', usage }));
     const encoder = device.createCommandEncoder();
     this.read(encoder, video, kept);
     device.queue.submit([encoder.finish()]);

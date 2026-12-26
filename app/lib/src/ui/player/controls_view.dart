@@ -141,7 +141,7 @@ class _ControlsViewState extends State<ControlsView> {
 
   Widget _view(BuildContext context, Size size) {
     final shown = _controls.shown;
-    final folded = _foldedAt(size.width, phone: _touch != null);
+    final folded = _foldedAt(size.width);
     _controls.covered = math.min(0.4, _barHeight / math.max(1, size.height));
     final small = size.height < 420;
     // The panel lies over the film, which stays as it is. That for subtitles is above them
@@ -279,8 +279,7 @@ class _ControlsViewState extends State<ControlsView> {
       );
 
   /// The panels whose buttons a window of this width has no room for.
-  static List<Panel> _foldedAt(double width, {required bool phone}) => [
-    if (width < 560 && !phone) Panel.smooth, // a phone has no button for the volume
+  static List<Panel> _foldedAt(double width) => [
     if (width < 560) Panel.sound,
     if (width < 640) Panel.speed,
     if (width < 860) ...[Panel.picture, Panel.chapters],
@@ -649,24 +648,27 @@ class _BottomBar extends StatelessWidget {
             ),
           ),
         ),
-        if (has(Panel.smooth))
-          ButtonGroup(
-            children: [
-              PictureButton(
-                icon: Icons.auto_awesome_motion,
-                label: width < 560 ? null : _rate(l10n, wide: width >= 760),
-                name: '${l10n.smooth}  ·  ${motionText(l10n, controls.playback)}',
-                color: controls.playback.motion == Motion.failed ? const Color(0xFFFFB4AB) : null,
-                selected: controls.panel == Panel.smooth || status.smoothing != null,
-                onTap: () => controls.toggle(Panel.smooth),
-              ),
-              if (width >= 1000) ...[
-                if (controls.playback.halves.isNotEmpty)
-                  act(Act.compare, Icons.vertical_split, l10n.halves, selected: right != null),
-                act(Act.performance, Icons.insights, l10n.performance, selected: controls.performance),
-              ],
+        ButtonGroup(
+          children: [
+            PictureButton(
+              icon: Icons.auto_awesome_motion,
+              label: width >= 560
+                  ? _rate(l10n, wide: width >= 760)
+                  : PictureScope.onPhone(context)
+                  ? null
+                  : _quality(l10n), // a browser on a phone: the icon alone does not say that there is a choice
+              name: '${l10n.smooth}  ·  ${motionText(l10n, controls.playback)}',
+              color: controls.playback.motion == Motion.failed ? const Color(0xFFFFB4AB) : null,
+              selected: controls.panel == Panel.smooth || status.smoothing != null,
+              onTap: () => controls.toggle(Panel.smooth),
+            ),
+            if (width >= 1000) ...[
+              if (controls.playback.halves.isNotEmpty)
+                act(Act.compare, Icons.vertical_split, l10n.halves, selected: right != null),
+              act(Act.performance, Icons.insights, l10n.performance, selected: controls.performance),
             ],
-          ),
+          ],
+        ),
         ButtonGroup(
           children: [
             if (has(Panel.chapters) && media.chapters.isNotEmpty) open(Panel.chapters, Icons.toc),
@@ -683,18 +685,25 @@ class _BottomBar extends StatelessWidget {
             if (folded.isNotEmpty) open(Panel.more, Icons.more_horiz),
           ],
         ),
-        ButtonGroup(
-          children: [
-            act(
-              Act.fullScreen,
-              status.fullScreen ? Icons.fullscreen_exit : Icons.fullscreen,
-              status.fullScreen ? l10n.leaveFullScreen : l10n.fullScreen,
-            ),
-          ],
-        ),
+        if (controls.can(Act.fullScreen))
+          ButtonGroup(
+            children: [
+              act(
+                Act.fullScreen,
+                status.fullScreen ? Icons.fullscreen_exit : Icons.fullscreen,
+                status.fullScreen ? l10n.leaveFullScreen : l10n.fullScreen,
+              ),
+            ],
+          ),
       ],
     );
   }
+
+  String _quality(L10n l10n) => switch (controls.playback) {
+    Playback(smooth: false) => l10n.off,
+    Playback(:final preset?) => presetLabel(l10n, preset),
+    Playback(:final byHand) => byHand!,
+  };
 
   String _rate(L10n l10n, {required bool wide}) {
     final Playback(:motion, :status) = controls.playback;

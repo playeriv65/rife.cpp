@@ -356,8 +356,13 @@ export class Rife {
         // A kernel that samples an image has no use for the binding that writes it, but WebGPU does not take the same one for both
         const both = b.kind === Kind.StorageImage && binds.some((o) => o.id === b.id && o.kind === Kind.Sampled);
         const image = both ? this.nothing : this.images.get(b.kind === Kind.Sampled || b.kind === Kind.StorageImage ? b.id : `${b.id}:${b.at}`)!;
+        image.label ||= role;
         entries.push({ binding, resource: image.createView() });
-      } else entries.push({ binding, resource: { buffer: this.buffers.get(b.id)!, offset: b.at } });
+      } else {
+        const buffer = this.buffers.get(b.id)!;
+        buffer.label ||= role;
+        entries.push({ binding, resource: { buffer, offset: b.at } });
+      }
     }
     this.launches.set(id, { role, kernel, group: this.device.createBindGroup({ label: key, layout: kernel.layout, entries }) });
   }
@@ -402,7 +407,7 @@ class Job {
 
   constructor(device: GPUDevice, most: number) {
     this.stampsAt = Math.ceil(most / 8) * 8;
-    this.host = device.createBuffer({ size: this.stampsAt + 16 * Job.PASSES, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    this.host = device.createBuffer({ label: 'results', size: this.stampsAt + 16 * Job.PASSES, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     if (!device.features.has('timestamp-query')) return;
     this.set = device.createQuerySet({ type: 'timestamp', count: 2 * Job.PASSES });
     this.memory = device.createBuffer({ size: 16 * Job.PASSES, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
@@ -445,7 +450,7 @@ class Stamps {
     const size = launches * 16;
     this.set = device.createQuerySet({ type: 'timestamp', count: launches * 2 });
     this.memory = device.createBuffer({ size, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
-    this.host = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    this.host = device.createBuffer({ label: 'results', size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   }
   next(role: string, kernel: string): GPUComputePassDescriptor {
     const at = 2 * (this.launches.push({ role, kernel, ms: 0 }) - 1);

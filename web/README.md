@@ -15,6 +15,7 @@ The network on WebGPU: a TypeScript library, a page that plays a local video wit
 | `src/kit.ts`    | what RIFE Kit calls (`app/lib/src/web`), with the timing of all levels; `src/store.ts` keeps the model files in the browser                            |
 | `src/choice.ts` | the level that was chosen in RIFE Kit, for the videos of other pages                                                                                   |
 | `src/tools.ts`  | new frames for a file, slow motion, what a file is, pictures for the comparison: each in a worker (`work.ts`, `convert.ts`, `film.ts`)                 |
+| `src/log.ts`    | `/kit/?log`: what the browser and its GPU are, what is allocated, what takes long and what fails, written over the page, for phones without a debugger |
 | `demo/`         | the page: choose a video and a model file                                                                                                              |
 | `extension/`    | Manifest V3. The popup of its button puts a canvas over the largest video of the page. Its home page is RIFE Kit                                       |
 
@@ -39,6 +40,7 @@ node -e "import('./tools/serve.mjs').then((m) => m.serve(8000, '.'))"     # http
 NVIDIA's driver the flags `--enable-features=Vulkan --use-angle=vulkan --disable-vulkan-surface`. With `RIFE_PLAYERS`, a folder with `npm install video.js@8 hls.js dplayer artplayer artplayer-plugin-danmuku plyr media-chrome`,
 also pages with these players.
 `tests/kit.mjs FOLDER VIDEO` uses RIFE Kit as a web page (the folder that `app/tool/build_web.sh` wrote), or as the home page of the extension (its folder), with mouse and files.
+`tests/phone.mjs FOLDER` uses that page on what looks like a phone, with fingers and without full screen.
 
 ## Other methods beside the network
 

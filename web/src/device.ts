@@ -51,7 +51,7 @@ export async function rates(adapter: GPUAdapter): Promise<Rates> {
     requiredFeatures: wanted.filter((f) => adapter.features.has(f)),
     requiredLimits: { maxComputeInvocationsPerWorkgroup, maxComputeWorkgroupSizeX },
   });
-  const buffer = (size: number, usage: number) => device.createBuffer({ size, usage: usage | GPUBufferUsage.COPY_DST });
+  const buffer = (size: number, usage: number) => device.createBuffer({ label: 'rates', size, usage: usage | GPUBufferUsage.COPY_DST });
   const [from, to] = [buffer(BIG, GPUBufferUsage.STORAGE), buffer(BIG, GPUBufferUsage.STORAGE)];
   const [args, constants] = [buffer(32, GPUBufferUsage.UNIFORM), buffer(512, GPUBufferUsage.UNIFORM)];
   const noise = new Uint32Array(BIG / 4); // pairs of fp16 between 0.5 and 1, so that no sum grows too large

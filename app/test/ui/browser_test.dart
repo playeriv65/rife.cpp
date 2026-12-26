@@ -204,6 +204,20 @@ void main() {
     expect(player.commands.where((command) => '$command' == '[cycle, pause]'), isEmpty);
   });
 
+  testWidgets('on a phone the choice of the quality is one tap away, and nothing offers what the browser lacks', (
+    tester,
+  ) async {
+    player.acts = player.acts.difference(const {Act.fullScreen});
+    await open(tester, size: const Size(390, 844));
+    await play(tester);
+    await tester.tap(find.text('Balanced'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quality').last);
+    await tester.pumpAndSettle();
+    expect(store.values['level'], 'quality');
+    expect(find.byIcon(Icons.fullscreen), findsNothing);
+  });
+
   testWidgets('a browser without WebGPU plays on and says what is missing', (tester) async {
     await open(tester);
     await play(tester);
