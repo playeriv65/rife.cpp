@@ -24,24 +24,57 @@ class PendingRun {
   void done() => _result.complete({'ok': true});
 
   /// The speed test ends. [slowdown]: of the GPU since the times of the contract.
-  void finishTest({double cpuMs = 0.8, double slowdown = 1}) => _result.complete(
+  /// [leftOut]: levels like `2160 1080/4` that it did not have to time.
+  void finishTest({double cpuMs = 0.8, double slowdown = 1, Set<String> leftOut = const {}}) => _result.complete(
     MemoryRife._json({
       'ok': true,
-      ...contract.presets(cpuMs: cpuMs, slowdown: slowdown, brief: arguments['extent'] == 'brief'),
+      ...contract.presets(cpuMs: cpuMs, slowdown: slowdown, brief: arguments['extent'] == 'brief', leftOut: leftOut),
     }),
   );
 
   /// It says how many kernels of each level, or of the `test_picture`, are compiled.
   void compiles(Map<String, List<int>> kernels) => onFields!(MemoryRife._json({'progress': 0, 'kernels': kernels}));
 
-  /// It has found so many of the presets, the fastest first.
-  void finds(int presets, {double slowdown = 1}) => onFields!(
+  /// It has found so many of the presets of 1080p, the fastest first.
+  void finds(int presets, {double slowdown = 1}) => tells([contract.known(presets, slowdown: slowdown)]);
+
+  /// It has found these [sizes] and times a level.
+  void tells(List<Map<String, Object>> sizes, {int? lines, String? level}) => onFields!(
     MemoryRife._json({
       'progress': 0.5,
       'kernels': contract.compiled,
-      'size': contract.known(presets, slowdown: slowdown),
+      if (level != null) 'timing': {'lines': lines, 'level': level},
+      'sizes': sizes,
     }),
   );
+
+  /// The whole test up to the moment when it times the level number [step] of all, and what it has found by then.
+  void times(int step, {double slowdown = 1}) {
+    final all = (contract.presets(slowdown: slowdown)['sizes']! as List).cast<Map<String, Object>>();
+    final done = <Map<String, Object>>[];
+    for (final size in all) {
+      final items = (size['items']! as List).cast<Map<String, Object>>();
+      if (step < items.length) {
+        return tells(
+          [
+            ...done,
+            if (step > 0)
+              {
+                ...size,
+                'items': items.take(step).toList(),
+                'presets': contract.without(size, const {'balanced', 'quality'}),
+              },
+          ],
+          lines: size['lines']! as int,
+          level: items[step]['level']! as String,
+        );
+      }
+      step -= items.length;
+      done.add(size);
+    }
+    tells(done);
+  }
+
   void fail(String code) => _result.completeError(RifeException(code, 'message of $code'));
 }
 

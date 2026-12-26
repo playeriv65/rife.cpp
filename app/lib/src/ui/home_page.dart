@@ -28,9 +28,9 @@ import 'tools_page.dart';
 
 /// The entries of the sidebar.
 enum Section {
-  tools(Icons.grid_view),
-  player(Icons.play_circle_outline),
   device(Icons.memory),
+  player(Icons.play_circle_outline),
+  tools(Icons.grid_view),
 
   /// Leads to another page.
   downloads(Icons.download),
@@ -38,6 +38,11 @@ enum Section {
 
   final IconData icon;
   const Section(this.icon);
+
+  /// With which of these the program opens, and under which name [Preferences] keeps the choice.
+  static const starts = [device, player, tools], startKey = 'open_with';
+  static Section startOf(Preferences preferences) =>
+      starts.where((section) => section.name == preferences[startKey]).firstOrNull ?? device;
 
   String label(L10n l10n, {required bool extension}) => switch (this) {
     tools => l10n.tools,
@@ -126,6 +131,7 @@ class _HomePageState extends State<HomePage> {
       widget.playback.open(film);
     });
     widget.playback.window.setDark(_section == Section.player);
+    _measureRates(_section);
   }
 
   @override
@@ -151,6 +157,11 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  /// The page about the GPU shows more than the player needs.
+  void _measureRates(Section section) {
+    if (section == Section.device && widget.testsItself) widget.devices.measureRates();
+  }
+
   void _select(Section section) {
     if (section == Section.downloads) return widget.onDownloads!();
     if (section == Section.player) {
@@ -159,7 +170,7 @@ class _HomePageState extends State<HomePage> {
     } else {
       widget.playback.pause();
     }
-    if (section == Section.device && widget.testsItself) widget.devices.measureRates();
+    _measureRates(section);
     widget.playback.window.setDark(section == Section.player);
     setState(() {
       _section = section;
@@ -263,8 +274,13 @@ class _HomePageState extends State<HomePage> {
             onDownloads: widget.onDownloads,
             onPick: _pick,
           ),
-          (_, _, final failure?) => Center(child: Text(errorText(l10n, failure))),
-          (Section.device, _, _) => DevicePage(devices: widget.devices),
+          (Section.device, _, _) => DevicePage(
+            devices: widget.devices,
+            tuning: widget.tuning,
+            playback: widget.playback,
+            choosesForPages: widget.extension,
+            onSettings: () => _select(Section.settings),
+          ),
           (Section.settings, _, _) => SettingsPage(
             models: widget.models,
             preferences: widget.preferences,
@@ -272,6 +288,7 @@ class _HomePageState extends State<HomePage> {
             demo: widget.playback.demo != null,
             browser: widget.browser,
           ),
+          (_, _, final failure?) => Center(child: Text(errorText(l10n, failure))),
           (_, final catalog?, _) => _workshop(l10n, catalog),
           _ => const SizedBox.shrink(),
         },
@@ -335,14 +352,8 @@ class _HomePageState extends State<HomePage> {
         Expanded(
           child: switch (_tool) {
             null => ToolsPage(
-              devices: widget.devices,
-              tuning: widget.tuning,
-              onSettings: () => _select(Section.settings),
               target: _drag == null ? null : _toolAt(_drag),
               onOpen: (tool) => setState(() => _tool = tool),
-              fps: widget.playback.fps,
-              testsItself: widget.testsItself,
-              pages: widget.extension ? widget.playback : null,
             ),
             final tool => _toolPage(l10n, tool),
           },

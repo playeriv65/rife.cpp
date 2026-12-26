@@ -223,18 +223,19 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
     const Levels levels(model.levels_for(film->video.width, film->video.height));
     PresetSearch search(levels, hint);
     Json::Array items;
-    // What is known of this size so far: the presets that no other level can change
-    const auto size = [&] {
+    // What is known of this size so far; the presets only if no other level can change them, or nothing else will be timed
+    const auto size = [&](bool over) {
       Json::Array presets;
       for (const int fps : PresetSearch::kRates) {
         Json one = Json().add("fps", fps);
         for (const Preset p : {SMOOTH, BALANCED, QUALITY})
-          if (!first || search.settled(p, fps)) one.add(kPresets[p], film->network.name(search.of(p, fps)));
+          if (over || search.settled(p, fps)) one.add(kPresets[p], film->network.name(search.of(p, fps)));
         presets.push_back(one.add("keeps_up", search.keeps_up(fps)));
       }
       return Json().add("lines", lines).add("items", items).add("presets", presets);
     };
     const auto look_at = [&](int level) {
+      run.tell("timing", Json().add("lines", lines).add("level", film->network.name(level)));
       film->network.prepare({level});
       film->without_pause(level, kWarm), progress(kWarm);
       Times gpu;
@@ -246,6 +247,9 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
       if (PresetSearch::is_close(look(load)) && longer > 0) look(longer);
       search.took(level, at_share(gpu.ms, 0.99));
       items.push_back(on_gpu(Json().add("level", film->network.name(level)), gpu));
+      Json::Array known = sizes;
+      known.push_back(size(false));
+      run.tell("sizes", known);
     };
     if (first) {
       // Whoever waits sees the presets become ready one after the other: their kernels as they are where nobody has timed the GPU, then their times
@@ -256,18 +260,16 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
         for (const int level : std::set<int>(likely.begin(), likely.end())) kernels.add(film->network.name(level), counted(film->network.compiled(level)));
         run.tell("kernels", kernels);
       });
-      look_at(likely[SMOOTH]), run.tell("size", size());
+      look_at(likely[SMOOTH]);
       // The part of the processor is that of all levels
       if (play > 0) processor = film->play(likely[SMOOTH], play / 1e3, PresetSearch::kRates[0], [] {}).rest.mean(), progress(play);
     }
-    for (int level = 0; (level = search.next()) >= 0 && !cancelled();) {
-      look_at(level);
-      if (first) run.tell("size", size());
-    }
+    for (int level = 0; (level = search.next()) >= 0 && !cancelled();) look_at(level);
     if (cancelled()) return result;
     if (first) result = described(c, film->network);
     hint = search.place();
-    sizes.push_back(size());
+    sizes.push_back(size(true));
+    run.tell("sizes", sizes);
   }
   if (c.backend == "vulkan") result.add("rates", rates_of(c.gpu));
   run.progress(1, 0);

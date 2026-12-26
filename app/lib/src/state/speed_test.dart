@@ -70,14 +70,17 @@ class SpeedTest extends ChangeNotifier {
   static List<Json> _sizesOf(Json? result) => (result?['sizes'] as List? ?? const []).cast<Json>();
 
   /// For every size of picture, the smallest first; none before the test.
-  List<SizeSpeeds> get sizes => [
+  List<SizeSpeeds> get sizes => _renewed(_sizesOf(_result?['now'] as Json?));
+
+  /// Those of the whole test, with the times of [newer] sizes in place of theirs.
+  List<SizeSpeeds> _renewed(List<Json> newer) => [
     for (final size in _sizesOf(_result))
       SizeSpeeds.fromJson({
         ...size,
         'items': [
           ...size['items']! as List,
-          for (final newer in _sizesOf(_result?['now'] as Json?))
-            if (newer['lines'] == size['lines']) ...newer['items']! as List,
+          for (final one in newer)
+            if (one['lines'] == size['lines']) ...one['items']! as List,
         ],
       }),
   ];
@@ -93,25 +96,87 @@ class SpeedTest extends ChangeNotifier {
   double? get change => _change;
   double? _change;
 
-  /// What the test that runs has said so far: compiled and needed kernels of levels, and the size [lines].
-  Json? _kernels, _found;
+  /// What the test that runs has said so far (docs/cli.md): compiled and needed kernels of levels, the level that is being timed, and the sizes with what was found.
+  Json? _kernels, _timing;
 
-  /// Whether the whole test is over with [lines] and goes on with larger pictures.
-  bool get timesOtherSizes =>
-      _whole &&
-      _found != null &&
-      [
-        for (final fps in const [60, 120])
-          for (final preset in Preset.values) (preset, fps),
-      ].every((one) => SizeSpeeds.fromJson(_found!).foundOf(one.$1, fps: one.$2) != null);
+  /// null: no levels are being timed.
+  List<Json>? _found;
+  static SizeSpeeds? _of(int lines, List<Json> sizes) =>
+      _at(lines, [for (final size in sizes) SizeSpeeds.fromJson(size)]);
+  static SizeSpeeds? _at(int lines, List<SizeSpeeds> sizes) => sizes.where((size) => size.lines == lines).firstOrNull;
+
+  /// Whether the test is about all sizes, and not a brief look at [lines].
   bool _whole = false;
 
   /// Whether the kernels and times are those of this start.
   bool _looked = false;
 
+  /// The levels that are timed, of all sizes, the fastest first; none before the network is on this computer.
+  List<String> get levelNames => _models.current?.automaticNames ?? const [];
+
+  /// The sizes that have them, by their lines.
+  List<int> get levelSizes => [for (final size in _models.current?.levels ?? const <SizeLevels>[]) size.lines];
+
+  /// The presets that are this [level] at 60 frames per second. While the test runs those of the test before stay until there is a new one.
+  List<Preset> presetsAt(int lines, String level) {
+    final known = _at(lines, sizes), now = _whole && _found != null ? _of(lines, _found!) : null;
+    return [
+      for (final preset in Preset.values)
+        if ((now?.foundOf(preset) ?? known?.foundOf(preset)) == level) preset,
+    ];
+  }
+
+  /// What all levels of a size have in common once each of them is done: whether they keep up; null where they differ, or it is not known of each.
+  bool? agreedAt(int lines, int fps) {
+    final states = [for (final level in levelNames) ?levelState(lines, level)];
+    return switch ({for (final state in states) state.timing == Timing.done ? state.keepsUp[fps] : null}.toList()) {
+      [final only] => only,
+      _ => null,
+    };
+  }
+
+  /// What is known of a [level] for pictures of so many [lines]; null: that size does not have it, or it is only taken when it is named, and never timed.
+  LevelState? levelState(int lines, String level) {
+    final order = _models.current?.levels.where((size) => size.lines == lines).firstOrNull?.automatic ?? const [];
+    if (!order.contains(level)) return null;
+    LevelState done(SizeSpeeds? size) => size == null
+        ? const LevelState(Timing.none)
+        : LevelState(
+            Timing.done,
+            speed: size.levels[level],
+            keepsUp: {
+              for (final fps in const [60, 120]) fps: _keepsUp(size, order, level, fps),
+            },
+          );
+
+    final known = _at(lines, sizes), found = _found;
+    if (found == null || !_whole && lines != SpeedTest.lines) return done(known);
+    final now = _of(lines, found);
+    if (now == null || !now.levels.containsKey(level) && !now.over) {
+      final running = _timing?['lines'] == lines && _timing?['level'] == level;
+      return LevelState(running ? Timing.running : Timing.waiting, speed: known?.levels[level]);
+    }
+    return done(_whole ? now : _at(lines, _renewed(found)));
+  }
+
+  /// A level that was not timed is faster than those after it in [order] and slower than those before it.
+  static bool? _keepsUp(SizeSpeeds size, List<String> order, String level, int fps) {
+    if (size.levels[level] case final speed?) return keepsUp(speed, fps: fps);
+    bool some(Iterable<String> levels, {required bool keepUp}) => levels.any(
+      (other) => switch (size.levels[other]) {
+        final speed? => keepsUp(speed, fps: fps) == keepUp,
+        null => false,
+      },
+    );
+    final place = order.indexOf(level);
+    if (some(order.skip(place + 1), keepUp: true)) return true;
+    return some(order.take(place), keepUp: false) ? false : null;
+  }
+
   PresetState stateOf(Preset preset, {int fps = 60}) {
+    final here = _models.current?.levelsFor(lines);
     PresetState state(Readiness readiness, {SizeSpeeds? size, SizeSpeeds? newer, (int, int)? kernels}) {
-      final level = size?.foundOf(preset, fps: fps) ?? _models.current?.levelsFor(lines)?.presets[preset];
+      final level = size?.foundOf(preset, fps: fps) ?? here?.presets[preset];
       final speed = newer?.levels[level] ?? size?.levels[level];
       return PresetState(
         readiness,
@@ -119,19 +184,21 @@ class SpeedTest extends ChangeNotifier {
         p99Ms: speed?.p99Ms,
         kernels: kernels,
         keepsUp: speed == null || keepsUp(speed, fps: fps),
+        isBest: level != null && level == here?.automatic.last,
       );
     }
 
     final known = speedsFor(lines);
-    if (_progress == null) {
+    final sizes = _found;
+    if (sizes == null) {
       return state(known != null && (_looked || _over) ? Readiness.ready : Readiness.waiting, size: known);
     }
-    final found = _found == null ? null : SizeSpeeds.fromJson(_found!);
+    final found = _of(lines, sizes);
     if (found?.foundOf(preset, fps: fps) != null) {
       // A brief look keeps the presets, or the whole test follows
       return state(Readiness.ready, size: _whole ? found : known, newer: found);
     }
-    final counts = _kernels?['test_picture'] ?? _kernels?[_models.current?.levelsFor(lines)?.presets[preset]];
+    final counts = _kernels?['test_picture'] ?? _kernels?[here?.presets[preset]];
     return switch (counts) {
       [final int done, final int needed] when done < needed => state(
         Readiness.compiling,
@@ -140,7 +207,13 @@ class SpeedTest extends ChangeNotifier {
       ),
       null when _kernels == null => state(Readiness.waiting, size: known),
       [_, 0] => state(Readiness.waiting, size: known),
-      _ => state(Readiness.measuring, size: known),
+      // One after the other, the fastest first
+      _ => state(
+        Preset.values.take(preset.index).every((faster) => found?.foundOf(faster, fps: fps) != null)
+            ? Readiness.measuring
+            : Readiness.waiting,
+        size: known,
+      ),
     };
   }
 
@@ -183,8 +256,14 @@ class SpeedTest extends ChangeNotifier {
   /// Finds out what the presets are, or looks whether that still holds: a few seconds of work, once per start. With [rates] also what [rates] says.
   Future<void> run({bool again = false, bool rates = false}) async {
     await _known;
-    await _running; // that of the model before, which ends
-    await (_running = _run(again, rates));
+    while (_running != null) {
+      await _running; // that of the model before, which ends, or one that somebody else asked for
+    }
+    try {
+      await (_running = _run(again, rates));
+    } finally {
+      _running = null;
+    }
   }
 
   Future<void> _run(bool again, bool withRates) async {
@@ -201,15 +280,20 @@ class SpeedTest extends ChangeNotifier {
       await _findPresets(model.id, abort, share);
     }
     if (look && await _hasChanged(model.id, abort, share)) await _adapt(model.id, abort, share);
-    if (small && !abort.isCompleted) await _measureRates(abort.future);
+    _found = null;
+    if (small && !abort.isCompleted) {
+      notifyListeners();
+      await _measureRates(abort.future);
+    }
     _abort = null;
-    _kernels = _found = null;
     _show(null);
   }
 
   Future<Json?> _ask(String model, Completer<void> abort, double share, {bool briefly = false}) async {
-    _kernels = _found = _wrong = _failure = null;
+    _kernels = _timing = _wrong = _failure = null;
+    _found = const [];
     _whole = !briefly;
+    var reads = false;
     try {
       final result = await _rife.run(
         'device.presets',
@@ -217,7 +301,12 @@ class SpeedTest extends ChangeNotifier {
         onProgress: (progress) => _show(share * progress.fraction),
         onFields: (fields) {
           _kernels = fields['kernels'] as Json?;
-          _found = fields['size'] as Json?;
+          _timing = fields['timing'] as Json?;
+          _found = (fields['sizes'] as List? ?? const []).cast<Json>();
+          if (!reads && _models.current?.levels.isEmpty == true) {
+            reads = true;
+            _models.again(); // a browser has read the network now
+          }
           notifyListeners();
         },
         abort: abort.future,

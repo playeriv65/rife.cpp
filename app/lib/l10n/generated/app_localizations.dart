@@ -932,6 +932,12 @@ abstract class L10n {
   /// **'Language'**
   String get language;
 
+  /// No description provided for @openWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Open with'**
+  String get openWith;
+
   /// No description provided for @runsHere.
   ///
   /// In en, this message translates to:
@@ -943,12 +949,6 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'RIFE cannot run here: {reason}'**
   String cannotRun(String reason);
-
-  /// No description provided for @recommendedLevels.
-  ///
-  /// In en, this message translates to:
-  /// **'Recommended: {hd} at 1080p, {uhd} at 4K'**
-  String recommendedLevels(String hd, String uhd);
 
   /// No description provided for @measuring.
   ///
@@ -968,12 +968,6 @@ abstract class L10n {
   /// **'Time per new frame (P99) / limit'**
   String get timeAndLimit;
 
-  /// No description provided for @notPrepared.
-  ///
-  /// In en, this message translates to:
-  /// **'Not ready'**
-  String get notPrepared;
-
   /// No description provided for @compiling.
   ///
   /// In en, this message translates to:
@@ -992,11 +986,17 @@ abstract class L10n {
   /// **'Ready'**
   String get prepared;
 
-  /// No description provided for @otherSizes.
+  /// No description provided for @notMeasured.
   ///
   /// In en, this message translates to:
-  /// **'Measuring 1440p and 4K'**
-  String get otherSizes;
+  /// **'Not measured'**
+  String get notMeasured;
+
+  /// No description provided for @bestPicture.
+  ///
+  /// In en, this message translates to:
+  /// **'Best picture there is at {size}'**
+  String bestPicture(String size);
 
   /// No description provided for @stop.
   ///
@@ -1052,29 +1052,77 @@ abstract class L10n {
   /// **'Copied'**
   String get copied;
 
-  /// No description provided for @meanMs.
+  /// No description provided for @p99Ms.
   ///
   /// In en, this message translates to:
-  /// **'Mean ms'**
-  String get meanMs;
+  /// **'P99 ms'**
+  String get p99Ms;
 
-  /// No description provided for @newFramesPerSecond.
+  /// No description provided for @p99About.
   ///
   /// In en, this message translates to:
-  /// **'New fps'**
-  String get newFramesPerSecond;
+  /// **'99 of 100 new frames take no longer'**
+  String get p99About;
+
+  /// No description provided for @rateAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'Whether a film with 24 frames per second can be shown with {fps}'**
+  String rateAbout(String fps);
+
+  /// No description provided for @levelTimes.
+  ///
+  /// In en, this message translates to:
+  /// **'Mean {ms} ms, {count} new frames per second'**
+  String levelTimes(String ms, int count);
+
+  /// No description provided for @levelFollows.
+  ///
+  /// In en, this message translates to:
+  /// **'Not timed, follows from the other levels'**
+  String get levelFollows;
+
+  /// No description provided for @levelUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Not timed'**
+  String get levelUnknown;
+
+  /// No description provided for @allPresets.
+  ///
+  /// In en, this message translates to:
+  /// **'All presets'**
+  String get allPresets;
+
+  /// No description provided for @levelsKeepUp.
+  ///
+  /// In en, this message translates to:
+  /// **'All levels keep up at {fps} fps'**
+  String levelsKeepUp(String fps);
+
+  /// No description provided for @levelsTooSlow.
+  ///
+  /// In en, this message translates to:
+  /// **'No level keeps up at {fps} fps'**
+  String levelsTooSlow(String fps);
 
   /// No description provided for @yes.
   ///
   /// In en, this message translates to:
-  /// **'Yes'**
+  /// **'Keeps up'**
   String get yes;
 
   /// No description provided for @no.
   ///
   /// In en, this message translates to:
-  /// **'No'**
+  /// **'Does not keep up'**
   String get no;
+
+  /// No description provided for @unknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get unknown;
 
   /// No description provided for @basicRates.
   ///

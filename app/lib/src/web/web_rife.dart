@@ -197,14 +197,24 @@ class WebRife implements Rife {
     ];
     final sizes = <Json>[];
     var hint = -1;
-    var kernels = <String, Object?>{};
-    void compiled(String json) => onFields?.call({'kernels': kernels = jsonDecode(json) as Json});
+    final fields = <String, Object?>{};
+    // Those of the engine are about one size, and each stays until there is a newer one
+    void told(String json) {
+      for (final MapEntry(:key, :value) in (jsonDecode(json) as Json).entries) {
+        fields[key] = key == 'sizes' ? [...sizes, ...value! as List] : value;
+      }
+      onFields?.call({...fields});
+    }
+
     for (final (i, height) in lines.indexed) {
       final size = FrameSize(width: height * 16 ~/ 9, height: height, hint: hint);
-      final found = await (await engine).presets(model, size, signal, i == 0 ? compiled.toJS : null).toDart;
+      final found = await (await engine).presets(model, size, signal, told.toJS).toDart;
       hint = found.place;
       sizes.add(jsonDecode(found.json) as Json);
-      onFields?.call({'kernels': kernels, 'size': sizes.first});
+      onFields?.call({
+        ...fields,
+        'sizes': [...sizes],
+      });
       onProgress?.call((fraction: (i + 1) / lines.length, remaining: null));
     }
     final rates = ((await (await engine).rates().toDart).dartify()! as Map).cast<String, Object?>();

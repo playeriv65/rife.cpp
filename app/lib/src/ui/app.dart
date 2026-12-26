@@ -141,7 +141,7 @@ class _PanelAppState extends State<PanelApp> {
           for (final section in Section.values)
             if (section != Section.downloads || widget.onDownloads != null) section,
         ],
-        start: widget.video == null && _testsItself ? Section.tools : Section.player,
+        start: widget.video == null ? Section.startOf(widget.preferences) : Section.player,
         barBelow: widget.browser || widget.handheld != null,
         browser: widget.browser,
         extension: widget.extension,

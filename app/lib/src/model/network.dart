@@ -26,7 +26,12 @@ class Network {
   SizeLevels? levelsFor(int lines) => forLines(levels, lines, (size) => size.lines);
 
   /// The names of all, for whatever size: the fastest first.
-  List<String> get levelNames {
+  List<String> get levelNames => _inOrder([for (final size in levels) ...size.all]);
+
+  /// Of these the ones that are taken without being named.
+  List<String> get automaticNames => _inOrder([for (final size in levels) ...size.automatic]);
+
+  static List<String> _inOrder(List<String> names) {
     (int, int) rank(String level) => switch (level.split('/')) {
       [final lines, final block] => (int.tryParse(lines) ?? 1 << 30, int.parse(block)),
       _ => (0, 0),
@@ -36,7 +41,7 @@ class Network {
       return lines == otherLines ? block.compareTo(otherBlock) : lines.compareTo(otherLines);
     }
 
-    return {for (final size in levels) ...size.all}.toList()..sort(order);
+    return names.toSet().toList()..sort(order);
   }
 
   /// The date of the update that there is.

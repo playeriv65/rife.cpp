@@ -45,7 +45,7 @@ export interface Wish {
   stays: boolean; // also when the GPU is too slow for it
 }
 export interface Found {
-  presets: { fps: number; smooth: number; balanced: number; quality: number; keepsUp: boolean }[]; // levels
+  presets: { fps: number; smooth?: number; balanced?: number; quality?: number; keepsUp: boolean }[]; // levels; none as long as another one can take its place
   place: number; // a hint for the search with another size of video
 }
 export interface Layout {
@@ -90,6 +90,7 @@ export interface Exports {
   rife_web_search_next(): number;
   rife_web_search_took(level: number, ms: number): void;
   rife_web_search_close(ms: number): number;
+  rife_web_search_settled(preset: number, fps: number): number;
   rife_web_search_found(preset: number, fps: number): number;
   rife_web_search_keeps_up(fps: number): number;
   rife_web_search_place(): number;
@@ -240,19 +241,24 @@ export class Plan {
     if (level < 0) throw this.error();
     return { level, stays };
   }
-  // Times levels until it is known what the presets are here (PresetSearch of src/core/levels.h). time: ms of a new frame, for a short or a longer look
-  async search(hint: number, time: (level: number, longer: boolean) => Promise<number>): Promise<Found> {
+  // Times levels until it is known what the presets are here (PresetSearch of src/core/levels.h). Without a hint the fastest level is the first: people want to
+  // know how fast it is. time: ms of a new frame, for a short or a longer look. told: gets what is known after every level
+  async search(hint: number, time: (level: number, longer: boolean) => Promise<number>, told?: (found: Found) => void): Promise<Found> {
     const { wasm } = this;
+    const found = (over: boolean): Found => ({
+      presets: [60, 120].map((fps) => {
+        const [smooth, balanced, quality] = [0, 1, 2].map((p) => (over || wasm.rife_web_search_settled(p, fps) ? wasm.rife_web_search_found(p, fps) : undefined));
+        return { fps, smooth, balanced, quality, keepsUp: !!wasm.rife_web_search_keeps_up(fps) };
+      }),
+      place: wasm.rife_web_search_place(),
+    });
     wasm.rife_web_search(hint);
-    for (let level = wasm.rife_web_search_next(); level >= 0; level = wasm.rife_web_search_next()) {
+    for (let level = hint < 0 ? this.find('smooth').level : wasm.rife_web_search_next(); level >= 0; level = wasm.rife_web_search_next()) {
       const ms = await time(level, false);
       wasm.rife_web_search_took(level, wasm.rife_web_search_close(ms) ? await time(level, true) : ms);
+      told?.(found(false));
     }
-    const presets = [60, 120].map((fps) => {
-      const [smooth, balanced, quality] = [0, 1, 2].map((p) => wasm.rife_web_search_found(p, fps));
-      return { fps, smooth, balanced, quality, keepsUp: !!wasm.rife_web_search_keeps_up(fps) };
-    });
-    return { presets, place: wasm.rife_web_search_place() };
+    return found(true);
   }
 
   // 0 for levels that are not ready

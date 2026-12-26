@@ -166,13 +166,19 @@ final _levels = [
 ];
 
 /// What `device.presets` finds: at 4K 1080/4 has not enough time, at 1080p every level that was timed has. [slowdown]: of the GPU; 1.7 and more make 720/3 the
-/// quality of 1080p. brief: with `extent=brief`.
-Map<String, Object> presets({double cpuMs = 0.8, double slowdown = 1, bool brief = false}) {
+/// quality of 1080p. brief: with `extent=brief`. leftOut: levels like `2160 1080/4` that were not timed.
+Map<String, Object> presets({
+  double cpuMs = 0.8,
+  double slowdown = 1,
+  bool brief = false,
+  Set<String> leftOut = const {},
+}) {
   Map<String, Object> size(int lines, Map<String, double> p99, List<List<String>> presets) => {
     'lines': lines,
     'items': [
       for (final MapEntry(key: level, value: ms) in p99.entries)
-        {'level': level, 'gpu_mean_ms': ms * 0.7 * slowdown, 'gpu_p99_ms': ms * slowdown},
+        if (!leftOut.contains('$lines $level'))
+          {'level': level, 'gpu_mean_ms': ms * 0.7 * slowdown, 'gpu_p99_ms': ms * slowdown},
     ],
     'presets': [
       for (final (i, [smooth, balanced, quality]) in presets.indexed)
@@ -221,7 +227,7 @@ const compiled = {
   '720/4': [39, 39],
 };
 
-/// `size` of that progress when the first [count] presets of 1080p are known.
+/// The `sizes` of that progress have this one when the first [count] presets of 1080p are known.
 Map<String, Object> known(int count, {double slowdown = 1}) {
   final {'items': List<Object?> items, 'presets': List<Object?> found, 'lines': lines} =
       (presets(slowdown: slowdown)['sizes']! as List).first as Map;
@@ -229,12 +235,15 @@ Map<String, Object> known(int count, {double slowdown = 1}) {
   return {
     'lines': lines as Object,
     'items': items.take(count == 1 ? 1 : count + 1).toList(),
-    'presets': [
-      for (final one in found.cast<Map<String, Object?>>())
-        {...one}..removeWhere((name, _) => names.skip(count).contains(name)),
-    ],
+    'presets': without({'presets': found}, names.skip(count).toSet()),
   };
 }
+
+/// The presets of a [size] but for these [names].
+List<Map<String, Object?>> without(Map<String, Object> size, Set<String> names) => [
+  for (final one in (size['presets']! as List).cast<Map<String, Object?>>())
+    {...one}..removeWhere((name, _) => names.contains(name)),
+];
 
 /// What `model.list which=all` adds: one that can be downloaded and one for a later program.
 const offered = [

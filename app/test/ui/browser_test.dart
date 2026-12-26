@@ -9,6 +9,7 @@ import 'package:rife_panel/src/model/smoothing.dart';
 import 'package:rife_panel/src/ports/player.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
+import 'package:rife_panel/src/ui/device_page.dart';
 import 'package:rife_panel/src/ui/player/menu.dart';
 
 import '../support/memory_player.dart';
@@ -48,7 +49,7 @@ void main() {
       ..halves = const [RightHalf.film];
   });
 
-  Future<void> open(WidgetTester tester, {Size size = const Size(1200, 720)}) async {
+  Future<void> open(WidgetTester tester, {Size size = const Size(1200, 720), bool onPlayer = true}) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
@@ -64,6 +65,9 @@ void main() {
         onDownloads: () => ++downloads,
       ),
     );
+    await tester.pumpAndSettle();
+    if (!onPlayer) return;
+    await tester.tap(find.text('Player'));
     await tester.pumpAndSettle();
   }
 
@@ -87,9 +91,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('begins with the player, and the sections lie below in a narrow window', (tester) async {
-    await open(tester);
-    expect(find.text('Open file'), findsOneWidget);
+  testWidgets('begins with the device, and the sections lie below in a narrow window', (tester) async {
+    await open(tester, onPlayer: false);
+    expect(find.byType(DevicePage), findsOneWidget);
     expect(find.byType(NavigationRail), findsWidgets);
     tester.view.physicalSize = const Size(400, 800);
     await tester.pumpAndSettle();

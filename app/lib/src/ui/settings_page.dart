@@ -6,6 +6,7 @@ import '../state/models.dart';
 import '../state/preferences.dart';
 import '../state/tuning.dart';
 import 'about.dart';
+import 'home_page.dart';
 import 'labels.dart';
 
 /// The language, and the networks that make new frames: which one the player uses, and more of them to download.
@@ -63,6 +64,20 @@ class _SettingsPageState extends State<SettingsPage> {
                   label: Text(name),
                   selected: code == l10n.localeName,
                   onSelected: (_) => widget.preferences.chosenLanguage = code,
+                ),
+            ],
+          ),
+          const SizedBox(height: 28),
+          Text(l10n.openWith, style: titles),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final section in Section.starts)
+                ChoiceChip(
+                  label: Text(section.label(l10n, extension: false)),
+                  selected: section == Section.startOf(widget.preferences),
+                  onSelected: (_) => widget.preferences[Section.startKey] = section.name,
                 ),
             ],
           ),

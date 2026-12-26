@@ -476,16 +476,14 @@ class L10nZh extends L10n {
   String get language => '语言';
 
   @override
+  String get openWith => '打开时显示';
+
+  @override
   String get runsHere => '可以运行 RIFE';
 
   @override
   String cannotRun(String reason) {
     return '不能运行 RIFE：$reason';
-  }
-
-  @override
-  String recommendedLevels(String hd, String uhd) {
-    return '推荐：1080p 用 $hd，4K 用 $uhd';
   }
 
   @override
@@ -496,9 +494,6 @@ class L10nZh extends L10n {
 
   @override
   String get timeAndLimit => '每个新画面用时（P99）/ 上限';
-
-  @override
-  String get notPrepared => '未就绪';
 
   @override
   String compiling(int done, int needed) {
@@ -512,7 +507,12 @@ class L10nZh extends L10n {
   String get prepared => '就绪';
 
   @override
-  String get otherSizes => '正在测 1440p 和 4K';
+  String get notMeasured => '还没测速';
+
+  @override
+  String bestPicture(String size) {
+    return '已是 $size 画质最好的一级';
+  }
 
   @override
   String get stop => '停止';
@@ -550,16 +550,48 @@ class L10nZh extends L10n {
   String get copied => '已复制';
 
   @override
-  String get meanMs => '平均毫秒';
+  String get p99Ms => 'P99 毫秒';
 
   @override
-  String get newFramesPerSecond => '新画面/秒';
+  String get p99About => '100 个新画面里有 99 个不超过这个时间';
 
   @override
-  String get yes => '能';
+  String rateAbout(String fps) {
+    return '24 帧/秒的影片能不能补到 $fps';
+  }
 
   @override
-  String get no => '不能';
+  String levelTimes(String ms, int count) {
+    return '平均 $ms 毫秒，每秒 $count 个新画面';
+  }
+
+  @override
+  String get levelFollows => '没有单独测，由其他级别推出';
+
+  @override
+  String get levelUnknown => '没有测';
+
+  @override
+  String get allPresets => '所有预设';
+
+  @override
+  String levelsKeepUp(String fps) {
+    return '所有级别都跟得上 $fps 帧/秒';
+  }
+
+  @override
+  String levelsTooSlow(String fps) {
+    return '所有级别都跟不上 $fps 帧/秒';
+  }
+
+  @override
+  String get yes => '跟得上';
+
+  @override
+  String get no => '跟不上';
+
+  @override
+  String get unknown => '未知';
 
   @override
   String get basicRates => '实测速率';

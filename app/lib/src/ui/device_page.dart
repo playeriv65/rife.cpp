@@ -3,37 +3,61 @@ import 'package:flutter/services.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../model/device.dart';
-import '../model/smoothing.dart';
 import '../state/devices.dart';
+import '../state/playback.dart';
 import '../state/speed_test.dart';
+import '../state/tuning.dart';
 import 'device_report.dart';
 import 'labels.dart';
+import 'level_table.dart';
+import 'preparation.dart';
 
-/// What this computer has for new frames, and how fast it makes them. Everything comes through the port `Rife`, so that the page
-/// also works in a browser (test/architecture).
+/// What this computer has for new frames, and how fast it makes them; in the extension also what the videos of other pages get. Everything comes through the
+/// port `Rife`, so that the page also works in a browser (test/architecture).
 class DevicePage extends StatelessWidget {
   final Devices devices;
-  const DevicePage({super.key, required this.devices});
+
+  /// null in a browser.
+  final Tuning? tuning;
+  final Playback playback;
+
+  /// Whether the preset is chosen here, for the videos of other pages.
+  final bool choosesForPages;
+
+  /// To the page where the GPU can be tuned.
+  final VoidCallback onSettings;
+  const DevicePage({
+    super.key,
+    required this.devices,
+    required this.tuning,
+    required this.playback,
+    required this.choosesForPages,
+    required this.onSettings,
+  });
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: devices,
-    builder: (context, _) => switch (devices) {
-      Devices(:final chosen?) => ListenableBuilder(
-        listenable: devices.testOf(chosen),
-        builder: (context, _) => _Facts(devices: devices, device: chosen, test: devices.testOf(chosen)),
-      ),
-      Devices(:final failure?) => Center(child: Text(errorText(L10n.of(context), failure))),
-      _ => const SizedBox.shrink(),
+    builder: (context, _) {
+      final device = devices.chosen;
+      final test = device == null ? devices.speedTest : devices.testOf(device);
+      return ListenableBuilder(
+        listenable: Listenable.merge([test, tuning, if (choosesForPages) playback]),
+        builder: (context, _) => _Facts(this, device: device, test: test),
+      );
     },
   );
 }
 
 class _Facts extends StatelessWidget {
-  final Devices devices;
-  final Device device;
+  final DevicePage page;
+
+  /// null: it is not known yet, or there is none.
+  final Device? device;
   final SpeedTest test;
-  const _Facts({required this.devices, required this.device, required this.test});
+  const _Facts(this.page, {required this.device, required this.test});
+
+  Devices get devices => page.devices;
 
   @override
   Widget build(BuildContext context) {
@@ -41,16 +65,17 @@ class _Facts extends StatelessWidget {
     final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 880;
-        final speeds = [for (final size in test.sizes) _Speeds(size)];
-        final left = [if (test.rates case final rates?) _rates(l10n, rates), _about(l10n)];
-        final right = [_engine(l10n, textTheme, colorScheme)];
+        final table = device?.missing != null || test.levelNames.isEmpty ? null : LevelTable(test);
+        final about = [if (device case final device?) _about(l10n, device)];
+        final engine = [if (device case final device?) _engine(l10n, device, textTheme, colorScheme)];
+        // Below the others, because they are not known from the start
+        final rates = [if (test.rates case final rates?) _rates(l10n, rates)];
         return ListView(
-          padding: const EdgeInsets.all(28),
+          padding: EdgeInsets.all(constraints.maxWidth < 480 ? 16 : 28),
           children: [
             if (devices.all.length > 1)
               Padding(
-                padding: const EdgeInsets.only(bottom: 20),
+                padding: const EdgeInsets.only(bottom: 16),
                 child: Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -64,42 +89,73 @@ class _Facts extends StatelessWidget {
                   ],
                 ),
               ),
-            Text(device.name, style: textTheme.headlineSmall),
+            Text(device?.name ?? (devices.failure == null ? '' : l10n.thisDevice), style: textTheme.headlineSmall),
             const SizedBox(height: 4),
-            _headline(l10n, textTheme, colorScheme),
-            const SizedBox(height: 16),
+            _figures(context, l10n, textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant)),
+            const SizedBox(height: 12),
             _buttons(context, l10n),
-            if (test.busy) ...[const SizedBox(height: 12), Text(l10n.busyWhenMeasured, style: textTheme.bodySmall)],
-            if (speeds.isNotEmpty) ...[
-              const SizedBox(height: 28),
-              _Columns(wide: constraints.maxWidth >= 1240, children: speeds),
-            ],
-            const SizedBox(height: 28),
-            _Columns(
-              wide: wide,
-              children: [
-                for (final column in [left, right])
-                  Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 28, children: column),
-              ],
+            const SizedBox(height: 16),
+            Preparation(
+              devices: devices,
+              device: device,
+              test: test,
+              fps: page.playback.fps,
+              pages: page.choosesForPages ? page.playback : null,
             ),
+            const SizedBox(height: 16),
+            if (constraints.maxWidth >= 1500)
+              _Columns(
+                widths: const [LevelTable.width, 440],
+                children: [
+                  [
+                    ?table,
+                    _Columns(widths: const [430, 430], children: [about, rates]),
+                  ],
+                  engine,
+                ],
+              )
+            else ...[
+              if (table != null) ...[table, const SizedBox(height: 28)],
+              if (constraints.maxWidth >= 720)
+                _Columns(
+                  widths: const [460, 460],
+                  children: [
+                    [...about, ...rates],
+                    engine,
+                  ],
+                )
+              else
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 28,
+                  children: [...about, ...engine, ...rates],
+                ),
+            ],
           ],
         );
       },
     );
   }
 
-  /// In a line: whether it does, and how well.
-  Widget _headline(L10n l10n, TextTheme texts, ColorScheme colors) {
-    if (device.missing case final missing?) {
-      return SelectableText(l10n.cannotRun(missing), style: TextStyle(color: colors.error));
-    }
-    if (test.wrong case final wrong?) return Text(errorText(l10n, wrong), style: TextStyle(color: colors.error));
-    final sizes = test.sizes;
-    String best(SizeSpeeds size) => levelLabel(l10n, size.of(Preset.quality));
+  /// In a line: what memory and arithmetic reached, and when that was.
+  Widget _figures(BuildContext context, L10n l10n, TextStyle? style) {
+    final now = test.now;
+    final figures = [
+      if (now?.readGbS case final memory?) l10n.memoryNow(rateNumber(memory)),
+      if (now?.fp16Tflops case final arithmetic?) '${rateNumber(arithmetic)} TFLOPS',
+      if (test.at case final at?) l10n.measuredAt(_when(context, at)),
+    ].join(' · ');
     return Text(
-      sizes.isEmpty ? l10n.runsHere : l10n.recommendedLevels(best(sizes.first), best(sizes.last)),
-      style: texts.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
+      figures.isEmpty && device != null && device!.missing == null && test.failure == null ? l10n.runsHere : figures,
+      style: style,
     );
+  }
+
+  /// `14:05`, and before it the day unless that is today.
+  static String _when(BuildContext context, DateTime at) {
+    final texts = MaterialLocalizations.of(context);
+    final time = texts.formatTimeOfDay(TimeOfDay.fromDateTime(at), alwaysUse24HourFormat: true);
+    return DateUtils.isSameDay(at, DateTime.now()) ? time : '${texts.formatShortMonthDay(at)} $time';
   }
 
   Widget _buttons(BuildContext context, L10n l10n) => Wrap(
@@ -114,23 +170,47 @@ class _Facts extends StatelessWidget {
         ),
         Text(l10n.measuring),
         TextButton(onPressed: test.end, child: Text(l10n.cancel)),
-      ] else if (device.missing == null)
+      ] else if (device?.missing == null)
         FilledButton.tonalIcon(
-          onPressed: test.again,
+          onPressed: device == null ? null : test.again,
           icon: const Icon(Icons.speed),
           label: Text(test.sizes.isEmpty ? l10n.measure : l10n.measureAgain),
         ),
       OutlinedButton.icon(
-        onPressed: () async {
-          await Clipboard.setData(ClipboardData(text: deviceReport(device, test)));
-          if (context.mounted) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(SnackBar(content: Text(l10n.copied), behavior: SnackBarBehavior.floating, width: 280));
-          }
-        },
+        onPressed: device == null
+            ? null
+            : () async {
+                await Clipboard.setData(ClipboardData(text: deviceReport(device!, test)));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(l10n.copied), behavior: SnackBarBehavior.floating, width: 280));
+                }
+              },
         icon: const Icon(Icons.copy),
         label: Text(l10n.copyForIssue),
       ),
+      if (test.busy) Text(l10n.busyWhenMeasured, style: Theme.of(context).textTheme.bodySmall),
+      if (page.tuning case final tuning?
+          when tuning.reminds &&
+              device == devices.all.firstOrNull &&
+              test.progress == null &&
+              test.failure == null &&
+              test.sizes.isNotEmpty)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: Text(l10n.tuningHint, style: Theme.of(context).textTheme.bodySmall)),
+            TextButton(onPressed: page.onSettings, child: Text(l10n.settings)),
+            IconButton(
+              tooltip: l10n.close,
+              iconSize: 18,
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.close),
+              onPressed: tuning.dismiss,
+            ),
+          ],
+        ),
     ],
   );
 
@@ -158,7 +238,7 @@ class _Facts extends StatelessWidget {
     );
   }
 
-  Widget _about(L10n l10n) => _Section(
+  Widget _about(L10n l10n, Device device) => _Section(
     title: l10n.gpu,
     rows: [
       if (device.kind case final kind?) _Row(l10n.kind, value: kindLabel(l10n, kind)),
@@ -173,7 +253,7 @@ class _Facts extends StatelessWidget {
     ],
   );
 
-  Widget _engine(L10n l10n, TextTheme texts, ColorScheme colors) => _Section(
+  Widget _engine(L10n l10n, Device device, TextTheme texts, ColorScheme colors) => _Section(
     title: l10n.whatIsUsed,
     lead: device.missing == null ? pathText(l10n, device) : null,
     rows: [
@@ -192,23 +272,27 @@ class _Facts extends StatelessWidget {
   );
 }
 
-/// Side by side where there is room.
+/// Columns side by side, each no wider than it needs.
 class _Columns extends StatelessWidget {
-  final bool wide;
-  final List<Widget> children;
-  const _Columns({required this.wide, required this.children});
+  final List<double> widths;
+  final List<List<Widget>> children;
+  const _Columns({required this.widths, required this.children});
 
   @override
-  Widget build(BuildContext context) => wide
-      ? Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 40,
-          children: [
-            for (final child in children) Expanded(child: child),
-            if (children.length == 1) const Spacer(),
-          ],
-        )
-      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 28, children: children);
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 40,
+    children: [
+      for (final (i, column) in children.indexed)
+        Flexible(
+          flex: widths[i].round(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: widths[i]),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 28, children: column),
+          ),
+        ),
+    ],
+  );
 }
 
 class _Section extends StatelessWidget {
@@ -253,7 +337,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 7),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: colorScheme.outlineVariant, width: 0.5)),
       ),
@@ -282,89 +366,6 @@ class _Row extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// What the test found for a size of video: a line for every level that it timed, with the presets that are this level at 60 frames per second.
-class _Speeds extends StatelessWidget {
-  final SizeSpeeds size;
-  const _Speeds(this.size);
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context);
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
-    final head = textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant);
-    final best = size.of(Preset.quality);
-    Widget cell(Widget child, {bool first = false}) => Padding(
-      padding: EdgeInsets.fromLTRB(first ? 8 : 0, 7, 8, 7),
-      child: Align(alignment: first ? Alignment.centerLeft : Alignment.centerRight, child: child),
-    );
-    Widget number(String text) =>
-        cell(Text(text, style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()])));
-    Widget keepsUp(Speed speed, int fps) => cell(
-      SpeedTest.keepsUp(speed, fps: fps)
-          ? Icon(Icons.check, size: 18, color: colorScheme.primary, semanticLabel: l10n.yes)
-          : Icon(Icons.close, size: 18, color: colorScheme.outline, semanticLabel: l10n.no),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        Text(size.lines == 2160 ? '4K' : '${size.lines}p', style: textTheme.titleMedium),
-        Table(
-          columnWidths: const {
-            0: FlexColumnWidth(2.2),
-            1: FlexColumnWidth(),
-            2: FlexColumnWidth(),
-            3: FlexColumnWidth(1.1),
-            4: FlexColumnWidth(),
-            5: FlexColumnWidth(),
-          },
-          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-          border: TableBorder(
-            horizontalInside: BorderSide(color: colorScheme.outlineVariant, width: 0.5),
-            top: BorderSide(color: colorScheme.outlineVariant, width: 0.5),
-          ),
-          children: [
-            TableRow(
-              children: [
-                cell(Text(l10n.level, style: head), first: true),
-                for (final text in [l10n.meanMs, 'P99', l10n.newFramesPerSecond, '60 fps', '120 fps'])
-                  cell(Text(text, style: head, textAlign: TextAlign.end)),
-              ],
-            ),
-            for (final MapEntry(key: level, value: speed) in size.byTime)
-              TableRow(
-                decoration: level == best ? BoxDecoration(color: colorScheme.secondaryContainer) : null,
-                children: [
-                  cell(
-                    first: true,
-                    Wrap(
-                      spacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(levelLabel(l10n, level)),
-                        for (final preset in Preset.values)
-                          if (size.of(preset) == level)
-                            Text(
-                              presetLabel(l10n, preset),
-                              style: textTheme.labelSmall?.copyWith(color: colorScheme.primary),
-                            ),
-                      ],
-                    ),
-                  ),
-                  number(speed.meanMs.toStringAsFixed(1)),
-                  number(speed.p99Ms.toStringAsFixed(1)),
-                  number('${speed.newFps.round()}'),
-                  keepsUp(speed, 60),
-                  keepsUp(speed, 120),
-                ],
-              ),
-          ],
-        ),
-      ],
     );
   }
 }

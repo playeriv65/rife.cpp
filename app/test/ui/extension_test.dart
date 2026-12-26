@@ -5,8 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rife_panel/src/model/action.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
+import 'package:rife_panel/src/ui/level_table.dart';
 import 'package:rife_panel/src/ui/preparation.dart';
-import 'package:rife_panel/src/ui/tools_page.dart';
 
 import '../support/memory_player.dart';
 import '../support/memory_rife.dart';
@@ -62,11 +62,11 @@ void main() {
     (widget) => widget is Semantics && widget.properties.checked == true && widget.properties.label == text,
   );
 
-  testWidgets('begins with the choice, above the tools, and prepares itself', (tester) async {
+  testWidgets('begins with the choice, above the table, and prepares itself', (tester) async {
     await open(tester);
     expect(rife.speedTests, hasLength(1));
     expect(find.text('Videos on web pages'), findsOneWidget);
-    expect(tester.getRect(panel).bottom, lessThan(tester.getRect(find.byKey(GlobalObjectKey(Tool.interpolate))).top));
+    expect(tester.getRect(panel).bottom, lessThan(tester.getRect(find.byType(LevelTable)).top));
     rife.speedTests.last.finishTest();
     await tester.pumpAndSettle();
     expect(inPanel(find.byIcon(Icons.check_circle)), findsNWidgets(3));

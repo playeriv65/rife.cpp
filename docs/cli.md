@@ -67,7 +67,8 @@ Exit status: 0 done; 1 the action failed; 2 not run (wrong arguments, a program,
 | | |
 |---|---|
 | `kernels` | how far the driver is with compiling, counted: `{"360/3": [34, 34], "720/3": [20, 35], "720/4": [20, 39]}` are those done and needed for the levels that the presets are where nobody has timed the GPU. While the test picture is computed there is `test_picture` instead. A cached kernel is done at once |
-| `size` | what is known of 1080p so far, as an item of `sizes`: a preset is missing until no other level can change it |
+| `timing` | the level that is being timed, or was the last one: `{"lines": 1080, "level": "720/3"}` |
+| `sizes` | what is known so far, like `sizes` of the result: the levels that were timed, and a preset only when no other level can change it. A size with all its presets is over |
 
 Where the result will not have everything of the video, the first line says so, before any work:
 

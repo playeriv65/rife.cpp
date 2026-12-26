@@ -77,7 +77,10 @@ Future<Map<String, Object?>> _run(String id, Map<String, String> values) async {
                   level: [needed * i ~/ 5, needed],
               },
             }
-          : {'kernels': contract.compiled, if (i > 6) 'size': contract.known((i - 6).clamp(1, 3))};
+          : {
+              'kernels': contract.compiled,
+              if (i > 6) 'sizes': [contract.known((i - 6).clamp(1, 3))],
+            };
       if (_options.contains('--progress')) stderr.writeln(jsonEncode({'progress': i / 10, ...state}));
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }

@@ -2,7 +2,7 @@
 import { describe as facts, rates as measured, type Facts, type Rates } from './device.js';
 import { play as start, type Player } from './player.js';
 import { needs, Rife, type Source } from './rife.js';
-import { levels as levelsOf } from './plan.js';
+import { levels as levelsOf, type Found } from './plan.js';
 import { load, type File } from './store.js';
 
 export { has, load, remove } from './store.js';
@@ -53,29 +53,30 @@ const LOOK = 250; // ms
 const AHEAD = 6; // frames on their way: with few the GPU waits for the browser and lowers its clock
 
 // One of the `sizes` of `device.presets`, as JSON, for one size of video: times levels with grey frames that lie on the GPU, only as many as it needs. hint: `place` of the size before, else -1.
-// kernels: gets the field of that name, as JSON, while the levels are compiled that the presets are where nobody has timed the GPU
+// told: gets the fields of the progress as JSON: `kernels`, only without a hint, `timing`, and in `sizes` this size alone
 export async function presets(
   file: File,
   { width, height, hint }: { width: number; height: number; hint: number },
   signal: AbortSignal,
-  kernels?: (json: string) => void,
+  told: (json: string) => void,
 ): Promise<{ json: string; place: number }> {
   const device = await (await adapter()).requestDevice(needs(await adapter()));
   try {
     const rife = await Rife.open(device, { model: await load(file), plan: await plan(), video: { width, height, rgb: false }, fullRange: true });
-    if (kernels) {
+    if (hint < 0) {
       const counts: Record<string, [number, number]> = {};
       const levels = new Set(['smooth', 'balanced', 'quality'].map((preset) => rife.find(preset).level));
-      const told = (level: number, count: [number, number]) => {
+      const compiled = (level: number, count: [number, number]) => {
         counts[rife.levels[level].name] = count;
-        kernels(JSON.stringify(counts));
+        told(JSON.stringify({ kernels: counts }));
       };
-      await Promise.all([...levels].map((level) => rife.prepare(level, (...count) => told(level, count))));
+      await Promise.all([...levels].map((level) => rife.prepare(level, (...count) => compiled(level, count))));
     }
     const grey: Source = () => {};
     const items = new Map<number, { level: string; gpu_mean_ms: number; gpu_p99_ms: number }>();
     let id = 0;
     const time = async (level: number, longer: boolean) => {
+      told(JSON.stringify({ timing: { lines: height, level: rife.levels[level].name } }));
       await rife.prepare(level);
       const begin = performance.now();
       const times: number[] = [];
@@ -98,12 +99,14 @@ export async function presets(
       items.set(level, { level: rife.levels[level].name, gpu_mean_ms: times.reduce((x, y) => x + y, 0) / times.length, gpu_p99_ms: p99 });
       return p99;
     };
-    const { presets, place } = await rife.search(hint, time);
-    const fastest = rife.find('smooth').level;
-    if (hint < 0 && !items.has(fastest)) await time(fastest, false); // known to be fast enough, but people want to know how fast
-    const name = (level: number) => rife.levels[level].name;
-    const named = presets.map((p) => ({ fps: p.fps, smooth: name(p.smooth), balanced: name(p.balanced), quality: name(p.quality), keeps_up: p.keepsUp }));
-    return { json: JSON.stringify({ lines: height, items: [...items.values()], presets: named }), place };
+    const name = (level?: number) => (level === undefined ? undefined : rife.levels[level].name);
+    const size = ({ presets }: Found) => ({
+      lines: height,
+      items: [...items.values()],
+      presets: presets.map((p) => ({ fps: p.fps, smooth: name(p.smooth), balanced: name(p.balanced), quality: name(p.quality), keeps_up: p.keepsUp })),
+    });
+    const found = await rife.search(hint, time, (known) => told(JSON.stringify({ sizes: [size(known)] })));
+    return { json: JSON.stringify(size(found)), place: found.place };
   } finally {
     device.destroy();
   }

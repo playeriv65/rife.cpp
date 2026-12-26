@@ -65,7 +65,7 @@ void main() {
     });
     expect(computer.rows, ['measuring 360/3', 'compiling 20/35 720/3', 'waiting 720/4']);
     run.finds(1);
-    expect(computer.rows, ['ready 360/3 2.6', 'measuring 720/3', 'measuring 720/4']);
+    expect(computer.rows, ['ready 360/3 2.6', 'measuring 720/3', 'waiting 720/4']);
     run.finds(3);
     expect(computer.rows, ['ready 360/3 2.6', 'ready 720/3 5.2', 'ready 720/4 7.9']);
     await computer.finish();
@@ -150,6 +150,112 @@ void main() {
     computer.test.end();
     await pumpEventQueue();
     expect(computer.rows, ['waiting 360/3', 'waiting 720/3', 'waiting 720/4']);
+  });
+
+  /// Of every level at a size: `720/4 waiting`, `720/4 done 7.9 yes yes`; a dot where nobody knows.
+  List<String> levels(int lines) => [
+    for (final level in computer.test.levelNames)
+      if (computer.test.levelState(lines, level) case final state?)
+        [
+          level,
+          state.timing.name,
+          ?state.speed?.p99Ms.toStringAsFixed(1),
+          for (final keepsUp in state.keepsUp.values) {true: 'yes', false: 'no'}[keepsUp] ?? '.',
+        ].join(' '),
+  ];
+
+  test('every level of a size goes from waiting over running to its time', () async {
+    await computer.start();
+    final run = computer.rife.speedTests.single;
+    const none = ['360/3 waiting', '480/3 waiting', '720/3 waiting', '720/4 waiting'];
+    expect(levels(1080), none);
+    run.times(0);
+    expect(levels(1080), ['360/3 running', ...none.skip(1)]);
+    run.times(2);
+    expect(levels(1080), ['360/3 done 2.6 yes yes', '480/3 done 3.1 yes yes', '720/3 running', '720/4 waiting']);
+    run.times(5); // 1440p begins with 1080/4
+    expect(levels(1080).last, '720/4 done 7.9 yes yes');
+    expect(levels(1440), ['480/3 waiting', '720/3 running', '1080/3 waiting', '1080/4 done 14.5 yes no']);
+    expect(levels(2160), ['480/3 waiting', '720/3 waiting', '1080/3 waiting', '1080/4 waiting']);
+    await computer.finish();
+    expect(levels(2160).last, '1080/4 done 22.5 no no');
+  });
+
+  test('before any test nothing is known, and an ended first one leaves it so', () async {
+    await computer.start();
+    computer.rife.speedTests.single.times(3);
+    computer.test.end();
+    await pumpEventQueue();
+    expect(levels(1080), ['360/3 none', '480/3 none', '720/3 none', '720/4 none']);
+  });
+
+  test('measured again, each level has its old time until the new one is there', () async {
+    await computer.start();
+    await computer.finish();
+    computer.test.again(rates: false);
+    await pumpEventQueue();
+    computer.rife.speedTests.last.times(1, slowdown: 2);
+    expect(levels(1080), ['360/3 done 5.2 yes yes', '480/3 running 3.1', '720/3 waiting 5.2', '720/4 waiting 7.9']);
+    computer.rife.speedTests.last.fail('device_failed');
+    await pumpEventQueue();
+    expect(levels(1080).first, '360/3 done 2.6 yes yes');
+  });
+
+  test('a brief look is about one size, and the others stay', () async {
+    await computer.startAgain();
+    computer.rife.speedTests.single.times(1);
+    expect(levels(1080)[1], '480/3 running 3.1');
+    expect(levels(2160).last, '1080/4 done 22.5 no no');
+  });
+
+  test('what was not timed follows from the others where that is certain', () async {
+    await computer.start();
+    computer.rife.speedTests.last.finishTest(leftOut: {'1080 360/3', '1080 720/4', '2160 480/3', '2160 1080/3'});
+    await pumpEventQueue();
+    expect(levels(1080), ['360/3 done yes yes', '480/3 done 3.1 yes yes', '720/3 done 5.2 yes yes', '720/4 done . .']);
+    // at 4K 720/3 keeps up with 60 and 120, 1080/4 with neither
+    expect(levels(2160), ['480/3 done yes yes', '720/3 done 9.8 yes yes', '1080/3 done . .', '1080/4 done 22.5 no no']);
+  });
+
+  test('all levels of a size agree only when each of them is done', () async {
+    await computer.start();
+    final run = computer.rife.speedTests.single;
+    run.times(3);
+    expect(computer.test.agreedAt(1080, 60), null);
+    run.times(4);
+    expect(computer.test.agreedAt(1080, 60), isTrue);
+    await computer.finish();
+    expect(
+      [
+        for (final fps in const [60, 120]) computer.test.agreedAt(1440, fps),
+      ],
+      [true, null],
+    );
+    computer.test.again(rates: false);
+    await pumpEventQueue();
+    expect(computer.test.agreedAt(1080, 60), null);
+    await computer.finish(slowdown: 9);
+    expect(computer.test.agreedAt(1080, 60), isFalse);
+  });
+
+  test('two that ask at once do not test twice', () async {
+    await computer.start();
+    computer.test.run(rates: true);
+    computer.test.run(rates: true);
+    await pumpEventQueue();
+    expect(computer.rife.speedTests, hasLength(1));
+    await computer.finish();
+    expect((computer.rife.speedTests.length, computer.test.rates!.writeGbS), (1, 64.3));
+  });
+
+  test('no better picture is there only at the last level that is worth its time', () async {
+    await computer.start();
+    await computer.finish();
+    expect([for (final preset in Preset.values) computer.test.stateOf(preset).isBest], [false, false, true]);
+    computer.test.again(rates: false);
+    await pumpEventQueue();
+    await computer.finish(slowdown: 2);
+    expect(computer.test.stateOf(Preset.quality).isBest, isFalse);
   });
 
   test('a preset whose level takes too long is ready and does not keep up', () async {

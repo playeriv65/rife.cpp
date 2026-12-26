@@ -82,6 +82,8 @@ void main() {
         preferences: preferences,
       ),
     );
+    await _pumpUntil(tester, find.text('工具'));
+    await tester.tap(find.text('工具'));
     await _pumpUntil(tester, find.byIcon(Icons.animation));
     await tester.tap(find.byIcon(Icons.animation));
     await _pumpUntil(tester, find.text('选择文件'));

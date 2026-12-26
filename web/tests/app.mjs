@@ -42,18 +42,22 @@ export class App {
       return r && r.width ? JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]) : '';
     })()`;
   }
-  sees(name, seconds) {
-    return this.until(this.place(name), `"${name}"`, seconds);
+  sees(name, seconds, place = this.place(name)) {
+    return this.until(place, `"${name}"`, seconds);
   }
   async mouse(type, x, y, more = {}) {
     await this.page.send('Input.dispatchMouseEvent', { type, x, y, ...more });
   }
-  async click(name, seconds) {
-    const [x, y] = JSON.parse(await this.sees(name, seconds));
+  async click(name, seconds, place) {
+    const [x, y] = JSON.parse(await this.sees(name, seconds, place));
     await this.mouse('mouseMoved', x, y);
     await this.mouse('mousePressed', x, y, { button: 'left', clickCount: 1 });
     await this.mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
     await sleep(300);
+  }
+  // To a page of RIFE Kit. The settings have choices with the same names: the bar at the side says "Tab 1 of 4" after the name, and the one below comes last
+  go(name) {
+    return this.click(name, 60, `${this.place(`${name}\n`)} || ${this.place(name)}`);
   }
   async wake() {
     this.at = this.at === 300 ? 320 : 300;

@@ -233,8 +233,8 @@ export class Rife {
   find(name: string): Wish {
     return this.plan.find(name);
   }
-  search(hint: number, time: (level: number, longer: boolean) => Promise<number>): Promise<Found> {
-    return this.plan.search(hint, time);
+  search(hint: number, time: (level: number, longer: boolean) => Promise<number>, told?: (found: Found) => void): Promise<Found> {
+    return this.plan.search(hint, time, told);
   }
   // Both for all levels up to the first that takes more than `most`, or that is not worth its time
   async measure(most = Infinity): Promise<number[]> {

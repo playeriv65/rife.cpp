@@ -1,10 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
-import '../state/devices.dart';
-import '../state/playback.dart';
-import '../state/tuning.dart';
-import 'preparation.dart';
 
 enum Tool {
   interpolate('video.interpolate', Icons.animation),
@@ -32,33 +28,10 @@ enum Tool {
 
 /// The list of tools. A file can be dropped on one of them.
 class ToolsPage extends StatelessWidget {
-  final Devices devices;
-
-  /// null in a browser.
-  final Tuning? tuning;
-  final VoidCallback onSettings;
-
   /// The tool that would get the file that is being dragged.
   final Tool? target;
   final ValueChanged<Tool> onOpen;
-
-  /// See [Preparation].
-  final int fps;
-  final bool testsItself;
-
-  /// See [Preparation]. Its choice comes before the tools.
-  final Playback? pages;
-  const ToolsPage({
-    super.key,
-    required this.devices,
-    required this.tuning,
-    required this.onSettings,
-    required this.target,
-    required this.onOpen,
-    required this.fps,
-    required this.testsItself,
-    required this.pages,
-  });
+  const ToolsPage({super.key, required this.target, required this.onOpen});
 
   /// The tool whose card is at [place] in the window.
   static Tool? toolAt(Offset place) {
@@ -73,48 +46,25 @@ class ToolsPage extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final others = [for (final tool in Tool.values.skip(1)) _card(tool)];
-      final preparation = Preparation(
-        devices: devices,
-        tuning: tuning,
-        fps: fps,
-        testsItself: testsItself,
-        pages: pages,
-        onSettings: onSettings,
-      );
-      final cards = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (pages != null) ...[preparation, const SizedBox(height: 24)],
-          _card(Tool.values.first, large: true),
-          const SizedBox(height: 16),
-          if (constraints.maxWidth >= 640)
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 16,
-                children: [for (final card in others) Expanded(child: card)],
-              ),
-            )
-          else
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: others),
-        ],
-      );
-      return CustomScrollView(
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.all(24),
-            sliver: SliverToBoxAdapter(child: cards),
-          ),
-          if (pages == null)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                alignment: Alignment.bottomRight,
-                child: preparation,
-              ),
-            ),
-        ],
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 16,
+          children: [
+            _card(Tool.values.first, large: true),
+            if (constraints.maxWidth >= 640)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 16,
+                  children: [for (final card in others) Expanded(child: card)],
+                ),
+              )
+            else
+              ...others,
+          ],
+        ),
       );
     },
   );

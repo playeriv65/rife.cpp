@@ -1,6 +1,6 @@
 # The panel
 
-RIFE Kit is a set of tools around rife.cpp: tools (new frames for files, slow motion, comparison), a player that shows what is possible in real time, the page about this device, and settings; everything has to do with making new frames. It is a window for the program `rife`. It has no knowledge of ffmpeg, codecs or models: options, their values and defaults come from `rife actions` and the `*.list` actions (`docs/cli.md`), so a new
+RIFE Kit is a set of tools around rife.cpp: the page about this device, with which it opens unless the settings say otherwise (`Section.startOf`), a player that shows what is possible in real time, tools (new frames for files, slow motion, comparison), and settings; everything has to do with making new frames. It is a window for the program `rife`. It has no knowledge of ffmpeg, codecs or models: options, their values and defaults come from `rife actions` and the `*.list` actions (`docs/cli.md`), so a new
 parameter of the program appears here by itself; `lib/src/ui/labels.dart` has its Chinese and English name, and until it has one the program's description is shown.
 
 | folder of `lib/src` | |
@@ -15,7 +15,7 @@ parameter of the program appears here by itself; `lib/src/ui/labels.dart` has it
 
 `main.dart` starts `start_web.dart` in a browser and `start_native.dart` elsewhere.
 
-`test/architecture/layer_boundaries_test.dart` keeps the direction. The page "This device" (`ui/device_page.dart`) needs only `Rife` with `device.list`, `device.describe`, `device.rates`
+`test/architecture/layer_boundaries_test.dart` keeps the direction. The page "This device" (`ui/device_page.dart`: the presets in `preparation.dart`, every level in `level_table.dart`) needs only `Rife` with `device.list`, `device.describe`, `device.rates`
 and `device.presets`; `flutter build web -t test/support/device_page_alone.dart` shows it with a stand-in.
 
 ```
@@ -24,6 +24,7 @@ uvx --with psutil,pynput,pillow,python-xlib pytest window_test --panel=<RIFE Kit
 RIFE_FFMPEG=<ffmpeg> xvfb-run flutter test integration_test -d linux    # window, processes and videos are real
   RIFE_PROGRAM=<rife>                                                   # the real program instead of the stand-in
   PANEL_SHOTS=<folder> PANEL_CLIP=<video>                               # screenshots of every page
+DEVICE_SHOTS=<folder> CJK_FONT=<font> flutter test test/ui/preparation_test.dart   # pictures of the page "This device" in all states
 tool/build_ffmpeg.sh <work folder> <output folder>                      # the ffmpeg that ships for Windows
 tool/build_android.sh <player> <model.gguf>                               # the APK (docs/android.md)
 tool/build_page.sh                                                      # the web page without the engine, in build/page
@@ -36,6 +37,7 @@ uv run icon/make.py                                                     # the ic
 - Built with Flutter 3.47.7; on Linux the headers of GTK 3 are needed.
 - People who do not program get RIFE Kit: `RIFE-Kit.exe`, on Linux `rife-kit`. What is for developers is called rife.cpp, and the command line program `rife`. The version is that of `CMakeLists.txt` (`test/version_test.dart`).
 - To run the program itself under xvfb on a server without a session bus, set `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent`: GTK waits 25 s for the session bus there before it opens a window.
+- A circle that turns never lets `pumpAndSettle` return: tests of a speed test that says which level it times ask for less motion (`disableAnimations`), as people can in their system.
 - `test/support/fake_rife.dart` follows the contract; change both together.
 - `test/support/playback_bench.dart` lets things happen to the playback by name (opened, late, jump, pause, minutes pass) without a player or waiting: the place for a new case about its states.
 - A filter, encoder or muxer that the program starts to use has to be added to `tool/build_ffmpeg.sh`; CI runs the panel with that build on Windows.
@@ -43,8 +45,8 @@ uv run icon/make.py                                                     # the ic
 
 ## In a browser
 
-- The home page of the browser extension is the same page in its package (`PanelApp.extension`, `packed` in `web/site.dart`; web/README.md): it begins with the choice for the videos of other pages, tests the GPU by itself, has one model, and keeps its settings where the extension reads them (`ExtensionStore`).
-- The same interface: `PanelApp.browser` begins with the player, saves results instead of showing their folder, and starts no speed test by itself, which would load 11 MB that nobody asked for. What the player cannot do is not in `Player.acts`,
+- The home page of the browser extension is the same page in its package (`PanelApp.extension`, `packed` in `web/site.dart`; web/README.md): its page "This device" also has the choice for the videos of other pages, it tests the GPU by itself, has one model, and keeps its settings where the extension reads them (`ExtensionStore`).
+- The same interface: `PanelApp.browser` saves results instead of showing their folder, and starts no speed test by itself, which would load 11 MB that nobody asked for. What the player cannot do is not in `Player.acts`,
   `Player.settings` and `Player.halves`, and the interface shows nothing for it: ask there, not for the platform.
 - The picture (`web/picture.dart`) lies under Flutter's canvas, which has a hole there, as on a phone (`AppWindow.pictureBelow`). No `HtmlElementView`: that would cut every frame of the interface into canvases above and below.
   Subtitles and the names of the halves are text of the page, so they have the fonts of the system.

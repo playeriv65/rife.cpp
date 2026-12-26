@@ -478,16 +478,14 @@ class L10nEn extends L10n {
   String get language => 'Language';
 
   @override
+  String get openWith => 'Open with';
+
+  @override
   String get runsHere => 'RIFE runs here';
 
   @override
   String cannotRun(String reason) {
     return 'RIFE cannot run here: $reason';
-  }
-
-  @override
-  String recommendedLevels(String hd, String uhd) {
-    return 'Recommended: $hd at 1080p, $uhd at 4K';
   }
 
   @override
@@ -498,9 +496,6 @@ class L10nEn extends L10n {
 
   @override
   String get timeAndLimit => 'Time per new frame (P99) / limit';
-
-  @override
-  String get notPrepared => 'Not ready';
 
   @override
   String compiling(int done, int needed) {
@@ -514,7 +509,12 @@ class L10nEn extends L10n {
   String get prepared => 'Ready';
 
   @override
-  String get otherSizes => 'Measuring 1440p and 4K';
+  String get notMeasured => 'Not measured';
+
+  @override
+  String bestPicture(String size) {
+    return 'Best picture there is at $size';
+  }
 
   @override
   String get stop => 'Stop';
@@ -552,16 +552,48 @@ class L10nEn extends L10n {
   String get copied => 'Copied';
 
   @override
-  String get meanMs => 'Mean ms';
+  String get p99Ms => 'P99 ms';
 
   @override
-  String get newFramesPerSecond => 'New fps';
+  String get p99About => '99 of 100 new frames take no longer';
 
   @override
-  String get yes => 'Yes';
+  String rateAbout(String fps) {
+    return 'Whether a film with 24 frames per second can be shown with $fps';
+  }
 
   @override
-  String get no => 'No';
+  String levelTimes(String ms, int count) {
+    return 'Mean $ms ms, $count new frames per second';
+  }
+
+  @override
+  String get levelFollows => 'Not timed, follows from the other levels';
+
+  @override
+  String get levelUnknown => 'Not timed';
+
+  @override
+  String get allPresets => 'All presets';
+
+  @override
+  String levelsKeepUp(String fps) {
+    return 'All levels keep up at $fps fps';
+  }
+
+  @override
+  String levelsTooSlow(String fps) {
+    return 'No level keeps up at $fps fps';
+  }
+
+  @override
+  String get yes => 'Keeps up';
+
+  @override
+  String get no => 'Does not keep up';
+
+  @override
+  String get unknown => 'Unknown';
 
   @override
   String get basicRates => 'Measured';

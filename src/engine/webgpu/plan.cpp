@@ -445,6 +445,7 @@ EXPORT(rife_web_search) void rife_web_search(int hint) { search = std::make_uniq
 EXPORT(rife_web_search_next) int rife_web_search_next() { return search->next(); }
 EXPORT(rife_web_search_took) void rife_web_search_took(int level, double ms) { search->took(level, ms); }
 EXPORT(rife_web_search_close) int rife_web_search_close(double ms) { return PresetSearch::is_close(ms); }
+EXPORT(rife_web_search_settled) int rife_web_search_settled(int preset, int fps) { return search->settled(static_cast<Preset>(preset), fps); }
 EXPORT(rife_web_search_found) int rife_web_search_found(int preset, int fps) { return search->of(static_cast<Preset>(preset), fps); }
 EXPORT(rife_web_search_keeps_up) int rife_web_search_keeps_up(int fps) { return search->keeps_up(fps); }
 EXPORT(rife_web_search_place) int rife_web_search_place() { return search->place(); }

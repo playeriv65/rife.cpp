@@ -32,7 +32,7 @@ void main() {
         files: PinnedFiles(),
         player: player,
         window: MemoryWindow(),
-        preferences: await Preferences.load(MemoryStore()),
+        preferences: await Preferences.load(MemoryStore({'open_with': 'tools'})),
       ),
     );
     await tester.pumpAndSettle();
@@ -72,7 +72,7 @@ void main() {
     }
   }
 
-  testWidgets('the program begins with three tools, and each has a way back', (tester) async {
+  testWidgets('there are three tools, and each has a way back', (tester) async {
     await open(tester);
     for (final (tool, sign) in [
       ('Frame interpolation', find.byType(OptionsForm)),
@@ -90,10 +90,12 @@ void main() {
     expect(find.text('Frame interpolation'), findsOneWidget);
   });
 
-  testWidgets('settings are at the bottom', (tester) async {
+  testWidgets('this device comes first, and settings are at the bottom', (tester) async {
     await open(tester);
     double top(String text) => tester.getTopLeft(find.text(text)).dy;
-    expect([top('Tools'), top('Player'), top('This device')], everyElement(lessThan(250)));
+    expect(top('This device'), lessThan(top('Player')));
+    expect(top('Player'), lessThan(top('Tools')));
+    expect(top('Tools'), lessThan(250));
     expect(top('Settings'), greaterThan(640));
   });
 
@@ -125,6 +127,7 @@ void main() {
   testWidgets('says that there is no GPU', (tester) async {
     rife.failing.add('device.list');
     await open(tester);
+    await tap(tester, 'This device');
     expect(find.textContaining('No GPU with Vulkan was found'), findsOneWidget);
   });
 }

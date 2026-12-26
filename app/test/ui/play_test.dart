@@ -193,7 +193,7 @@ void main() {
     await open(tester);
     await tap(tester, find.text('Settings'));
     await tap(tester, find.text('中文'));
-    await tap(tester, find.text('播放器'));
+    await tap(tester, find.text('播放器').first);
     expect(find.text('打开文件'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await open(tester, video: _film);
@@ -624,7 +624,7 @@ void main() {
       await tester.pumpAndSettle();
       expect((store.values['speed']! as Json).keys.last, 'a AMD 26.10.1 nightly 2026-12-22 0.1.0');
 
-      await tap(tester, find.text('Player'));
+      await tap(tester, find.text('Player').first);
       files.next = [_film];
       await tap(tester, find.text('Open file'));
       await report(tester, _playing());

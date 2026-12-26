@@ -126,13 +126,13 @@ async function more(app, words, name) {
   await app.key('Escape');
   await app.key('q', 'KeyQ');
   if (extension) return; // it has no other models
-  await app.click(words.settings);
+  await app.go(words.settings);
   await app.click('下载');
   await app.sees('使用', 90);
   await app.shot(`${name}_11_models`);
   await app.click('移除');
   await app.sees('下载');
-  await app.click(words.player);
+  await app.go(words.player);
 }
 
 // A file with new frames, saved and beside the original; another one that is stopped
@@ -140,7 +140,7 @@ async function tools(app, words, name) {
   const into = join(files, name);
   mkdirSync(into);
   await app.page.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: into });
-  await app.click(words.tools);
+  await app.go(words.tools);
   await app.click(words.interpolate);
   await app.shot(`${name}_12_tool`);
   await app.choose(words.choose, video);
@@ -175,7 +175,7 @@ async function tools(app, words, name) {
   })()`;
   for (let i = 0; i < 40 && (await app.page.evaluate(kept)).length; ++i) await sleep(250); // kernels that are being compiled come first
   assert.deepEqual(await app.page.evaluate(kept), []);
-  await app.click(words.player);
+  await app.go(words.player);
 }
 
 let code = 0;
@@ -184,19 +184,17 @@ try {
     for (const [width, size] of Object.entries(SIZES)) {
       const name = `${language}_${width}`;
       const app = await open(language, size);
-      if (extension) {
-        await app.sees(words.again, 120); // it prepares itself
-        await app.shot(`${name}_0_home`);
-        await app.click(words.player);
-      }
+      await app.sees(extension ? words.again : words.measure, 120); // it begins with the device; the extension measures by itself
+      await app.shot(`${name}_0_home`);
+      await app.go(words.player);
       await app.sees(words.open);
       await app.shot(`${name}_1_welcome`);
-      await app.click(words.device);
+      await app.go(words.device);
       await app.shot(`${name}_2_device`);
-      await app.click(words.settings);
+      await app.go(words.settings);
       await app.sees(extension ? 'RIFE 4.25 lite' : 'RIFE nightly');
       await app.shot(`${name}_3_settings`);
-      await app.click(words.player);
+      await app.go(words.player);
       const srt = join(files, 'line.srt');
       writeFileSync(srt, '1\n00:00:00,000 --> 00:01:00,000\n<i>One line</i>\n第二行字幕\n');
       await app.choose(words.open, video);
@@ -235,7 +233,7 @@ try {
       if (language === 'zh' && size === SIZES.wide) await more(app, words, name);
       if (size === SIZES.wide) await tools(app, words, name);
       if (plays && !extension && size === SIZES.wide) {
-        await app.click(words.device);
+        await app.go(words.device);
         await app.click(words.measure);
         const began = Date.now();
         await app.sees(words.again, 120);

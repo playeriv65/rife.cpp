@@ -65,6 +65,14 @@ String presetLabel(L10n l10n, Preset preset) => switch (preset) {
   Preset.quality => l10n.quality,
 };
 
+/// `Balanced, Quality`: what these have in common stands beside it.
+String presetsText(L10n l10n, List<Preset> presets) => presets.length == Preset.values.length
+    ? l10n.allPresets
+    : [for (final preset in presets) presetLabel(l10n, preset)].join(l10n.comma);
+
+/// A size of video, by its lines.
+String sizeLabel(int lines) => lines == 2160 ? '4K' : '${lines}p';
+
 /// `720 lines, block 4` for `720/4`.
 String levelLabel(L10n l10n, String level) => switch (level.split('/')) {
   ['all', final block] => l10n.levelAll(block),

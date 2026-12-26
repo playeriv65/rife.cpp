@@ -97,7 +97,7 @@ The driver compiles 40 to 100 kernels when the GPU, the driver or the kind of vi
 - **Threads**: half of the processors, at most 4. On a Quadro RTX 6000 the 41 kernels of two levels take 3.8, 2.5, 1.7 and 1.7 s with 1, 2, 4 and 8 threads, without matrix steps 4.9, 2.3, 1.4 and 1.3 s.
 - **One cache for all threads.** `vkCreateComputePipelines` synchronises the use of a cache by itself unless it was made with `VK_PIPELINE_CACHE_CREATE_EXTERNALLY_SYNCHRONIZED_BIT`; a lock of our own would only undo the threads.
   It is saved when a part is done and every 5 s, and takes over what another program has saved meanwhile.
-- **How far it is.** `rife_level_kernels` counts the kernels of a level that are done, `rife_level_kernels(NULL, ...)` those of the test picture. RIFE Kit shows them on its first page.
+- **How far it is.** `rife_level_kernels` counts the kernels of a level that are done, `rife_level_kernels(NULL, ...)` those of the test picture. RIFE Kit shows them on its page "This device".
 - **Closing.** Nothing stops a driver that compiles. `rife_close` returns at once, and the exit of the process waits for the kernels in work: a driver whose libraries are unloaded under its threads crashes.
 
 First new frame of a film with an empty cache, best level, from `rife_open` on; driver 550.120 with its own cache off (`__GL_SHADER_DISK_CACHE=0`):

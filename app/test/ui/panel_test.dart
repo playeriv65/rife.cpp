@@ -34,6 +34,8 @@ void main() {
       PanelApp(rife: rife, files: files, player: MemoryPlayer(), window: MemoryWindow(), preferences: preferences),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.text(language == 'en' ? 'Tools' : '工具'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.animation));
     await tester.pumpAndSettle();
   }

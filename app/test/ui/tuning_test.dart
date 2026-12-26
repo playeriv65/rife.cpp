@@ -142,7 +142,8 @@ void main() {
     await open(tester);
     await tap(tester, 'Settings');
     await tap(tester, 'Tune');
-    await tap(tester, 'Player');
+    await tester.tap(find.byIcon(Icons.play_circle_outline));
+    await tester.pump();
     expect(rife.runs.single.aborted, isTrue);
     await tester.pumpAndSettle(const Duration(seconds: 4));
   });

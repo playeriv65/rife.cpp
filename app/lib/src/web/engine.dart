@@ -15,7 +15,7 @@ extension type Engine._(JSObject _) implements JSObject {
   external JSPromise<JSAny?> remove(ModelFile file);
   external JSPromise<JSObject> describe();
   external JSPromise<JSObject> rates();
-  external JSPromise<SizeTimes> presets(ModelFile file, FrameSize size, AbortSignal signal, [JSFunction? kernels]);
+  external JSPromise<SizeTimes> presets(ModelFile file, FrameSize size, AbortSignal signal, JSFunction told);
   external JSPromise<JSString> levels(ModelFile file);
   external JSPromise<JSObject> probe(String input);
   external JSPromise<JSObject> interpolate(

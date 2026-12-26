@@ -18,7 +18,7 @@ class Devices extends ChangeNotifier {
   final Map<Device, SpeedTest> _others = {};
 
   Devices(this._rife, this._preferences, this._models) : speedTest = SpeedTest(_rife, _preferences, _models) {
-    _load();
+    _loading = _load();
   }
 
   /// The best one first.
@@ -41,8 +41,12 @@ class Devices extends ChangeNotifier {
       ? speedTest
       : _others.putIfAbsent(device, () => SpeedTest(_rife, _preferences, _models, device: device.id));
 
+  late final Future<void> _loading;
+
   /// The page about them is there, which shows more than the player needs.
-  void measureRates() {
+  Future<void> measureRates() async {
+    await _loading;
+    if (_disposed) return;
     if (_chosen case final device?) testOf(device).run(rates: true);
   }
 
@@ -90,8 +94,11 @@ class Devices extends ChangeNotifier {
     return _rife.run('device.describe', {'device': device});
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     for (final test in [speedTest, ..._others.values]) {
       test.dispose();
     }

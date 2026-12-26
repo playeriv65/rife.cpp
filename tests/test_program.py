@@ -475,9 +475,22 @@ def test_the_progress_says_which_presets_are_ready(program, monkeypatch):
     counts = [line['kernels'] for line in lines if 'kernels' in line]
     assert any(0 < c['all/0'][0] < c['all/0'][1] and c['all/1'][0] == 0 for c in counts)
     assert counts[-1] == {'all/0': [10, 10], 'all/1': [10, 10]}
-    known = [set(line['size']['presets'][0]) - {'fps', 'keeps_up'} for line in lines if 'size' in line]
+    known = [set(line['sizes'][0]['presets'][0]) - {'fps', 'keeps_up'} for line in lines if 'sizes' in line]
     assert known[0] == {'smooth'} and known[-1] == {'smooth', 'balanced', 'quality'}
     assert lines[-1]['progress'] == 1
+
+
+def test_the_progress_names_the_level_that_is_timed(program, monkeypatch):
+    monkeypatch.setenv('RIFE_STUB_MS', '10')
+    done = subprocess.run([program, 'device.presets', '--progress'], capture_output=True, text=True)
+    lines = [json.loads(line) for line in done.stderr.splitlines()]
+    named = [(line['timing']['lines'], line['timing']['level']) for line in lines if 'timing' in line]
+    found = json.loads(done.stdout)['sizes']
+    assert list(dict.fromkeys(named)) == [(size['lines'], x['level']) for size in found for x in size['items']]
+    # A level that is named has no time yet when it is first named, and the sizes grow into those of the result
+    first = next(line for line in lines if 'timing' in line)
+    assert 'sizes' not in first
+    assert lines[-1]['sizes'] == found
 
 
 @pytest.mark.alone

@@ -49,10 +49,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    if (video == null) {
-      await tester.tap(find.byIcon(Icons.memory));
-      await tester.pumpAndSettle();
-    }
   }
 
   Future<void> tap(WidgetTester tester, String text) async {
@@ -72,36 +68,27 @@ void main() {
     expect(find.text('Computes on the matrix units (16x16x16), the fastest way.'), findsOneWidget);
     expect(find.text('16x16x16  ·  Optional'), findsOneWidget);
     expect(find.text('7.9 GB, shared'), findsOneWidget);
-    expect(find.text('1080p'), findsNothing);
-
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pumpAndSettle();
     expect(find.text('Measuring, about 15 seconds'), findsOneWidget);
     await measure(tester);
-    expect(find.text('Recommended: 720 lines, block 4 at 1080p, 720 lines, block 3 at 4K'), findsOneWidget);
     expect(find.text('64.3 GB/s'), findsOneWidget);
     expect(find.text('12.2 TOPS'), findsOneWidget);
     expect(find.text('2252 MHz'), findsOneWidget);
-    expect(find.text('1.8'), findsOneWidget); // the mean of the fastest at 1080p
-    expect(find.text('549'), findsOneWidget); // that many in a second
-    // 20.8 ms for a new frame at 60, 10.4 at 120: at 1080p all four levels, at 1440p all four and three, at 4K three and two
-    expect(find.byIcon(Icons.check), findsNWidgets(4 + 4 + 4 + 3 + 3 + 2));
+    expect(find.byTooltip('Mean 1.8 ms, 549 new frames per second'), findsWidgets); // the fastest at 1080p
 
     // The next start knows it
     await tester.pumpWidget(const SizedBox());
     await open(tester);
-    await tester.pump(const Duration(seconds: 3));
     expect(find.text('64.3 GB/s'), findsOneWidget);
     expect(rife.speedTests.last.arguments['extent'], 'brief');
     rife.speedTests.last.finishTest(slowdown: 1.1);
     await tester.pumpAndSettle();
     expect(find.text('78.2 GB/s'), findsOneWidget); // reading memory, as it is now
     expect(find.text('64.3 GB/s'), findsOneWidget);
-    expect(find.text('500'), findsOneWidget);
+    expect(find.text('2.9'), findsWidgets);
     expect(rife.speedTests, hasLength(2));
     await tap(tester, 'Measure again');
     expect(rife.speedTests, hasLength(3));
-    expect(find.text('500'), findsOneWidget); // until there is something new
+    expect(find.text('2.9'), findsWidgets); // until there is something new
     await tap(tester, 'Cancel');
     expect(rife.speedTests.last.aborted, isTrue);
     await tap(tester, 'Measure again'); // as often as one likes
@@ -132,7 +119,6 @@ void main() {
       return null;
     });
     await open(tester, language: 'zh');
-    await tester.pump(const Duration(seconds: 3));
     await measure(tester);
     await tap(tester, '复制为文本');
     expect(copied, contains('**AMD Radeon 780M** (integrated, 7.9 GB)'));
@@ -162,7 +148,6 @@ void main() {
   for (final language in ['en', 'zh']) {
     testWidgets('fits a small window in $language', (tester) async {
       await open(tester, language: language, size: const Size(600, 480));
-      await tester.pump(const Duration(seconds: 3));
       await measure(tester);
       expect(tester.takeException(), isNull);
       await tester.drag(find.byType(ListView), const Offset(0, -3000));

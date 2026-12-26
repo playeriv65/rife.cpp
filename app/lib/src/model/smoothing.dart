@@ -96,6 +96,30 @@ class SizeSpeeds {
 
   /// Whether there is a level that is fast enough.
   bool keepsUp({int fps = 60}) => _presets[fps]!.keepsUp;
+
+  /// Whether no other level will be timed.
+  bool get over => _presets.values.every((one) => one.levels.length == Preset.values.length);
+}
+
+/// How far the time of a level is.
+enum Timing {
+  /// Nobody has measured.
+  none,
+  waiting,
+  running,
+  done,
+}
+
+/// A level at a size of video, on this computer.
+class LevelState {
+  final Timing timing;
+
+  /// Until there is a new one that of the test before; null: it was not timed.
+  final Speed? speed;
+
+  /// By frames per second, once it is [Timing.done]: whether the GPU has the time for it, also where that follows from another level; null: nobody knows.
+  final Map<int, bool?> keepsUp;
+  const LevelState(this.timing, {this.speed, this.keepsUp = const {}});
 }
 
 /// How far a preset is from being used in a film.
@@ -123,7 +147,10 @@ class PresetState {
 
   /// Whether the GPU has the time for new frames of this level.
   final bool keepsUp;
-  const PresetState(this.readiness, {this.level, this.p99Ms, this.kernels, this.keepsUp = true});
+
+  /// Whether more time would give no better picture: every better level is one that has to be named.
+  final bool isBest;
+  const PresetState(this.readiness, {this.level, this.p99Ms, this.kernels, this.keepsUp = true, this.isBest = false});
 }
 
 /// What making new frames has cost in the last [seconds], as the plugin says.
