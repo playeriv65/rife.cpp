@@ -1,0 +1,37 @@
+# RIFE Kit in Safari, on a Mac and in the simulator of an iPhone, started by hand: what WebKit's compiler says to our kernels (web/tests/webkit.mjs)
+name: webkit
+on:
+  workflow_dispatch:
+    inputs:
+      address:
+        description: The page of RIFE Kit
+        default: https://rifecpp.playeriv65.com/kit/
+permissions:
+  contents: read
+
+jobs:
+  safari:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, xcode-27]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      ADDRESS: ${{ inputs.address }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo safaridriver --enable && system_profiler SPDisplaysDataType
+      - name: Safari on the Mac
+        run: node web/tests/webkit.mjs "$ADDRESS" shots
+      - name: Safari on an iPhone
+        if: ${{ !cancelled() }}
+        run: |
+          read -r version phone < <(xcrun simctl list -j devices available | jq -r '.devices | to_entries[] | select(.key | test("iOS")) | (.key | capture("iOS-(?<v>.*)").v | gsub("-"; ".")) as $v | .value[] | select(.name | test("^iPhone 1")) | "\($v) \(.udid)"' | sort -V | tail -1)
+          xcrun simctl boot "$phone" && xcrun simctl bootstatus "$phone" -b | tail -1
+          RIFE_IOS=$version node web/tests/webkit.mjs "$ADDRESS" shots
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
