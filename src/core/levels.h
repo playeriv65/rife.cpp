@@ -17,7 +17,7 @@ enum Preset { SMOOTH, BALANCED, QUALITY };
 constexpr const char* kPresets[] = {"smooth", "balanced", "quality"};
 
 // Of the time that there is for a new frame, for 99 in 100 of them. The rest is for the player, other programs and a GPU that gets warm
-constexpr double kShares[] = {0, 0.3, 0.6};  // smooth is always the fastest level
+constexpr double kShares[] = {0, 0.45, 0.6};  // smooth is always the fastest level
 
 // The levels that are taken without being asked for, by the measured quality of their pictures, the best one last. More time without a better picture is left
 // out: such a level has to be named. `balanced`: this preset where nobody has timed the GPU

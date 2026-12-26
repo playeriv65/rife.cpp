@@ -364,7 +364,7 @@ void main() {
     files.next = [_film];
     await tap(tester, find.text('Open file'));
     await report(tester, _playing(height: 1440));
-    expect(player.limits.last, 'max-480/3'); // balanced: 5.5 ms of the 6.2 that it may take
+    expect(player.limits.last, 'max-720/3'); // balanced: 6.6 ms of the 9.4 that it may take
 
     // The next start of the program knows it
     final speed = (store.values['speed']! as Json).entries.single;
@@ -451,7 +451,7 @@ void main() {
     await report(tester, _playing(smoothing: _made('720/3')));
     expect(player.limits.last, 'max-720/3'); // balanced, where nobody has chosen
     expect(find.text('720 lines, block 3  ·  3.6 ms'), findsOneWidget);
-    expect(find.text('720 lines, block 4  ·  5.5 ms'), findsOneWidget);
+    expect(find.text('720 lines, block 4  ·  6.6 ms'), findsOneWidget);
     expect(find.textContaining('Same as'), findsNothing);
     await tap(tester, find.text('By hand'));
     for (final level in ['360 lines, block 3', '480 lines, block 3', '720 lines, block 4', 'All lines, block 4']) {
@@ -460,8 +460,8 @@ void main() {
     expect(find.text('2.2 ms'), findsOneWidget);
 
     await report(tester, _playing(height: 2160, second: 2, smoothing: _made('480/3')));
-    expect(find.textContaining('Same as Smooth', findRichText: true), findsOneWidget); // balanced has no better one
-    expect(find.text('Too slow'), findsNWidgets(2)); // 22.5 ms of 20.8 for 1080/4, so all lines are too
+    expect(find.textContaining('Same as Balanced', findRichText: true), findsOneWidget); // quality has no better one
+    expect(find.text('Too slow'), findsNWidgets(2)); // 24.5 ms of 20.8 for 1080/4, so all lines are too
   });
 
   testWidgets('the panel says what happens, and never waits for ever', (tester) async {

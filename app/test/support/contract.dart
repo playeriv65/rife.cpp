@@ -52,6 +52,7 @@ final actions = [
       'enum': ['all', 'brief'],
       'description': 'how much',
     },
+    'known': {'type': 'string', 'description': 'sizes of an earlier result'},
   }, writes: false),
   _action('video.probe', 'Describes a video.', const {'input': _input}, writes: false),
   _action('video.interpolate', 'Gives a video another frame rate with new frames.', const {
@@ -165,7 +166,7 @@ final _levels = [
     },
 ];
 
-/// What `device.presets` finds: at 4K 1080/4 has not enough time, at 1080p every level that was timed has. [slowdown]: of the GPU; 1.7 and more make 720/3 the
+/// What `device.presets` finds: times like those of a Radeon 780M, at 1440p and 4K in the order of the search. [slowdown]: of the GPU; 2 and more make 720/3 the
 /// quality of 1080p. brief: with `extent=brief`. leftOut: levels like `2160 1080/4` that were not timed.
 Map<String, Object> presets({
   double cpuMs = 0.8,
@@ -173,49 +174,48 @@ Map<String, Object> presets({
   bool brief = false,
   Set<String> leftOut = const {},
 }) {
-  Map<String, Object> size(int lines, Map<String, double> p99, List<List<String>> presets) => {
+  Map<String, Object> size(int lines, Map<String, double> p99) => presetsBy({
     'lines': lines,
     'items': [
       for (final MapEntry(key: level, value: ms) in p99.entries)
         if (!leftOut.contains('$lines $level'))
           {'level': level, 'gpu_mean_ms': ms * 0.7 * slowdown, 'gpu_p99_ms': ms * slowdown},
     ],
-    'presets': [
-      for (final (i, [smooth, balanced, quality]) in presets.indexed)
-        {'fps': 60 * (i + 1), 'smooth': smooth, 'balanced': balanced, 'quality': quality, 'keeps_up': slowdown < 6},
-    ],
-  };
-  final slow = slowdown > 1.6;
+  });
   return {
     if (!brief) 'cpu_mean_ms': cpuMs,
     'rates': {'read_gb_s': 86.0 / slowdown, 'fp16_tflops': 4.79 / slowdown, 'megahertz': 2252 / slowdown},
     'sizes': [
-      size(
-        1080,
-        {'360/3': 2.6, '480/3': 3.1, '720/3': 5.2, '720/4': 7.9},
-        [
-          ['360/3', slow ? '360/3' : '720/3', slow ? '720/3' : '720/4'],
-          ['360/3', slow ? '360/3' : '480/3', slow ? '480/3' : '720/3'],
-        ],
-      ),
+      size(1080, {'360/3': 2.6, '480/3': 3.1, '720/3': 5.2, '720/4': 9.5}),
       if (!brief) ...[
-        size(
-          1440,
-          {'1080/4': 14.5, '720/3': 6.4, '1080/3': 9.0, '480/3': 5.5},
-          [
-            ['480/3', '480/3', '1080/3'],
-            ['480/3', '480/3', '480/3'],
-          ],
-        ),
-        size(
-          2160,
-          {'1080/4': 22.5, '720/3': 9.8, '1080/3': 13.1, '480/3': 8.1},
-          [
-            ['480/3', '480/3', '720/3'],
-            ['480/3', '480/3', '480/3'],
-          ],
-        ),
+        size(1440, {'1080/4': 18.7, '720/3': 6.6, '1080/3': 10.5, '480/3': 4.4}),
+        size(2160, {'1080/4': 24.5, '720/3': 7.9, '1080/3': 14.5, '480/3': 6.7}),
       ],
+    ],
+  };
+}
+
+/// A size with the presets that its times lead to (the rule of src/core/levels.h).
+Map<String, Object> presetsBy(Map<String, Object?> size) {
+  final items = [...(size['items']! as List).cast<Map<String, Object?>>()]
+    ..sort((a, b) => (a['gpu_p99_ms']! as num).compareTo(b['gpu_p99_ms']! as num));
+  final fastest = size['lines'] == 1080 ? '360/3' : '480/3';
+  return {
+    'lines': size['lines']!,
+    'items': size['items']!,
+    'presets': [
+      for (final (fps, limit) in const [(60, 1000 / 48), (120, 1000 / 96)])
+        () {
+          Object best(double share) =>
+              items.where((item) => (item['gpu_p99_ms']! as num) <= share * limit).lastOrNull?['level'] ?? fastest;
+          return {
+            'fps': fps,
+            'smooth': fastest,
+            'balanced': best(0.45),
+            'quality': best(0.6),
+            'keeps_up': items.isEmpty || (items.first['gpu_p99_ms']! as num) <= limit,
+          };
+        }(),
     ],
   };
 }

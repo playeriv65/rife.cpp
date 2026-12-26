@@ -70,7 +70,9 @@ async function overFull(bar, page) {
 
 // see(points, seconds): waits until the page looks like that, [x, y, colour]..., y below 0 from the bottom; a colour that begins with ! must not be there. [x, y, 'covered', width, height]: in this part of
 // the page something lies over our picture
-const speed = { a: { at: '2026', sizes: [{ lines: 1080, presets: [{ fps: 60, smooth: '360/3', balanced: '480/3', quality: '720/3' }] }] } }; // of a test in RIFE Kit
+const timed = Object.entries({ '360/3': 4, '480/3': 9, '720/3': 12 }).map(([level, ms]) => ({ level, gpu_mean_ms: ms, gpu_p99_ms: ms }));
+const presets = [{ fps: 60, smooth: '360/3', balanced: '480/3', quality: '720/3' }];
+const speed = { a: { at: '2026', sizes: [{ lines: 1080, items: timed, presets }] } }; // of a test in RIFE Kit
 const cases = {
   bar: {
     page: html(

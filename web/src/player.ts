@@ -1,6 +1,7 @@
 // Plays the frames of a <video> with new ones between them on a canvas of its own. The video element goes on by itself and stays the source of picture, sound and time;
 // the canvas runs a little behind it, because a new frame needs the next one too, and the sound is held back by as much.
 import { needs, Rife, type Options, type Source, type Wish } from './rife.js';
+import type { Size, Timed } from './plan.js';
 import { Screen } from './screen.js';
 import { Sound } from './sound.js';
 import { Delay, every, MediaClock, nearest, NEARLY, Phase, refreshRate, shownAt, worthwhile, type Seen } from './timing.js';
@@ -117,6 +118,9 @@ export class Player {
   // The level that `wanted` stands for
   levelOf(wanted: string): string {
     return this.rife.levels[this.rife.find(wanted).level].name;
+  }
+  presetsBy(items: Timed[]): Size['presets'] {
+    return this.rife.presetsBy(items);
   }
   private compiles?: Promise<void>;
   private right?: RightHalf;

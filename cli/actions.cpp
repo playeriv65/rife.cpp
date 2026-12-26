@@ -213,6 +213,14 @@ Json benchmark_device(const Arguments& a, const Run& run) {
 }
 
 Json device_presets(const Arguments& a, const Run& run) {
+  if (a.has("known")) {
+    const std::string model = file_of_model(a.text("model"));
+    try {
+      return presets_of(model, a.text("known"));
+    } catch (const std::exception& e) {
+      throw Error("bad_argument", std::string("known is not the sizes of a result: ") + e.what(), kNotRun);
+    }
+  }
   return run.dry_run ? Json().add("sizes", Json::Array()) : find_presets(computing_of(a), a.text("extent") == "brief", run);
 }
 
@@ -559,6 +567,7 @@ const std::vector<Action>& actions() {
          {"all", "brief"},
          {},
          ""},
+        {"known", Parameter::kString, "sizes of an earlier result as JSON: says what the presets are by its times, and times nothing", {}, false, {}, {}, ""},
         kClock,
         kBackend},
        device_presets},

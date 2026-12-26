@@ -36,6 +36,7 @@ class Json {
   static Json read(const std::string& text);      // throws, as all of these do when the value is something else
   const Json& operator[](const char* key) const;  // of an object
   bool has(const char* key) const;
+  double number() const { return std::holds_alternative<int64_t>(value_) ? static_cast<double>(integer()) : std::get<double>(value_); }
   int64_t integer() const { return std::get<int64_t>(value_); }
 
  private:

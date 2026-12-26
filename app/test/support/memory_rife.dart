@@ -134,6 +134,11 @@ class MemoryRife implements Rife {
     }
     if (action == 'device.rates') return _json({'ok': true, ...contract.rates});
     if (action == 'video.probe') return probe;
+    if (arguments['known'] case final String known) {
+      return _json({
+        'sizes': [for (final size in (jsonDecode(known) as List).cast<Json>()) contract.presetsBy(size)],
+      });
+    }
     final run = PendingRun(action, arguments, replace, onProgress, onNotKept, onFields);
     (action == 'device.presets' ? speedTests : runs).add(run);
     abort?.then((_) {

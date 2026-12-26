@@ -441,7 +441,7 @@ def test_parts_of_the_engine_can_be_turned_off(rife, clips, tmp_path):
     'ms, timed, presets', [(10, 'all/0 all/1', 'all/0 all/0 all/1'), (100, 'all/0', 'all/0 all/0 all/0')]
 )
 def test_presets_of_this_computer(rife, monkeypatch, ms, timed, presets):
-    """Of 20.8 ms for a new frame balanced takes up to 6.2 and quality 12.5"""
+    """Of 20.8 ms for a new frame balanced takes up to 9.4 and quality 12.5"""
     monkeypatch.setenv('RIFE_STUB_MS', str(ms))
     found = rife('device.presets')
     assert [size['lines'] for size in found['sizes']] == [1080, 1440, 2160] and found['cpu_mean_ms'] > 0
@@ -453,6 +453,27 @@ def test_presets_of_this_computer(rife, monkeypatch, ms, timed, presets):
         assert (at_60['fps'], at_120['fps']) == (60, 120)
         assert [at_60[name] for name in ('smooth', 'balanced', 'quality')] == presets.split()
         assert (at_60['keeps_up'], at_120['keeps_up']) == (ms == 10, ms == 10)
+
+
+def test_presets_from_times_that_are_known(rife):
+    """Without a GPU: `rife device.list` of this computer need not have one"""
+    old = [
+        {
+            'lines': lines,
+            'items': [
+                {'level': level, 'gpu_mean_ms': 1, 'gpu_p99_ms': ms}
+                for level, ms in (('all/0', 5), ('all/1', p99), ('gone', 1))
+            ],
+            'presets': [{'fps': 60, 'smooth': 'all/0', 'balanced': 'all/0', 'quality': 'all/0', 'keeps_up': True}],
+        }
+        for lines, p99 in ((1080, 9), (2160, 11.5))
+    ]
+    found = rife('device.presets', known=json.dumps(old))['sizes']
+    assert [size['items'] for size in found] == [size['items'] for size in old]
+    names = [[one[name] for name in ('smooth', 'balanced', 'quality')] for size in found for one in size['presets']]
+    slow = ['all/0', 'all/0', 'all/0']
+    assert names == [['all/0', 'all/1', 'all/1'], slow, ['all/0', 'all/0', 'all/1'], slow]
+    assert rife('device.presets', known='x', status=2)['code'] == 'bad_argument'
 
 
 @pytest.mark.alone

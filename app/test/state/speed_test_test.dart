@@ -4,6 +4,7 @@ import 'package:rife_panel/src/state/models.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/state/speed_test.dart';
 
+import '../support/contract.dart' as contract;
 import '../support/memory_player.dart';
 import '../support/memory_rife.dart';
 
@@ -67,9 +68,9 @@ void main() {
     run.finds(1);
     expect(computer.rows, ['ready 360/3 2.6', 'measuring 720/3', 'waiting 720/4']);
     run.finds(3);
-    expect(computer.rows, ['ready 360/3 2.6', 'ready 720/3 5.2', 'ready 720/4 7.9']);
+    expect(computer.rows, ['ready 360/3 2.6', 'ready 720/3 5.2', 'ready 720/4 9.5']);
     await computer.finish();
-    expect(computer.rows, ['ready 360/3 2.6', 'ready 720/3 5.2', 'ready 720/4 7.9']);
+    expect(computer.rows, ['ready 360/3 2.6', 'ready 720/3 5.2', 'ready 720/4 9.5']);
     expect((computer.test.progress, computer.test.now!.readGbS, computer.test.at), (null, 86, computer.time));
   });
 
@@ -80,7 +81,7 @@ void main() {
     expect(computer.rows.first, 'waiting 360/3 2.6'); // as it was
     computer.time = computer.time.add(const Duration(days: 1));
     await computer.finish(slowdown: 1.05);
-    expect(computer.rows, ['ready 360/3 2.7', 'ready 720/3 5.5', 'ready 720/4 8.3']);
+    expect(computer.rows, ['ready 360/3 2.7', 'ready 720/3 5.5', 'ready 720/4 10.0']);
     expect((computer.test.now!.readGbS!.round(), computer.test.at), (82, computer.time));
     expect((computer.rife.speedTests.length, computer.test.change), (1, null));
     expect(computer.test.sizes, hasLength(3));
@@ -90,7 +91,7 @@ void main() {
     await computer.startAgain();
     final run = computer.rife.speedTests.single;
     run.finds(3, slowdown: 1.7);
-    expect(computer.rows, ['ready 360/3 4.4', 'ready 720/3 8.8', 'ready 720/4 13.4']);
+    expect(computer.rows, ['ready 360/3 4.4', 'ready 720/3 8.8', 'ready 720/4 16.1']);
   });
 
   test('why a test found nothing is said until the next one', () async {
@@ -115,8 +116,8 @@ void main() {
   });
 
   for (final (slowdown, changes, rows) in [
-    (2.0, true, ['ready 360/3 5.2', 'ready 360/3 5.2', 'ready 720/3 10.4']),
-    (1.3, false, ['ready 360/3 3.4', 'ready 720/3 6.8', 'ready 720/4 10.3']),
+    (2.0, true, ['ready 360/3 5.2', 'ready 480/3 6.2', 'ready 720/3 10.4']),
+    (1.17, false, ['ready 360/3 3.0', 'ready 720/3 6.1', 'ready 720/4 11.1']),
   ]) {
     test('a GPU that is $slowdown times as slow is tested once more, and only new presets are news', () async {
       await computer.startAgain();
@@ -139,7 +140,7 @@ void main() {
     computer.test.end();
     await pumpEventQueue();
     expect(computer.rife.speedTests.single.aborted, isTrue);
-    expect(computer.rows, ['ready 360/3 2.6', 'ready 720/3 5.2', 'ready 720/4 7.9']);
+    expect(computer.rows, ['ready 360/3 2.6', 'ready 720/3 5.2', 'ready 720/4 9.5']);
     await computer.test.run();
     expect(computer.rife.speedTests, hasLength(1));
   });
@@ -152,7 +153,7 @@ void main() {
     expect(computer.rows, ['waiting 360/3', 'waiting 720/3', 'waiting 720/4']);
   });
 
-  /// Of every level at a size: `720/4 waiting`, `720/4 done 7.9 yes yes`; a dot where nobody knows.
+  /// Of every level at a size: `720/4 waiting`, `720/4 done 9.5 yes yes`; a dot where nobody knows.
   List<String> levels(int lines) => [
     for (final level in computer.test.levelNames)
       if (computer.test.levelState(lines, level) case final state?)
@@ -174,11 +175,11 @@ void main() {
     run.times(2);
     expect(levels(1080), ['360/3 done 2.6 yes yes', '480/3 done 3.1 yes yes', '720/3 running', '720/4 waiting']);
     run.times(5); // 1440p begins with 1080/4
-    expect(levels(1080).last, '720/4 done 7.9 yes yes');
-    expect(levels(1440), ['480/3 waiting', '720/3 running', '1080/3 waiting', '1080/4 done 14.5 yes no']);
+    expect(levels(1080).last, '720/4 done 9.5 yes yes');
+    expect(levels(1440), ['480/3 waiting', '720/3 running', '1080/3 waiting', '1080/4 done 18.7 yes no']);
     expect(levels(2160), ['480/3 waiting', '720/3 waiting', '1080/3 waiting', '1080/4 waiting']);
     await computer.finish();
-    expect(levels(2160).last, '1080/4 done 22.5 no no');
+    expect(levels(2160).last, '1080/4 done 24.5 no no');
   });
 
   test('before any test nothing is known, and an ended first one leaves it so', () async {
@@ -195,7 +196,7 @@ void main() {
     computer.test.again(rates: false);
     await pumpEventQueue();
     computer.rife.speedTests.last.times(1, slowdown: 2);
-    expect(levels(1080), ['360/3 done 5.2 yes yes', '480/3 running 3.1', '720/3 waiting 5.2', '720/4 waiting 7.9']);
+    expect(levels(1080), ['360/3 done 5.2 yes yes', '480/3 running 3.1', '720/3 waiting 5.2', '720/4 waiting 9.5']);
     computer.rife.speedTests.last.fail('device_failed');
     await pumpEventQueue();
     expect(levels(1080).first, '360/3 done 2.6 yes yes');
@@ -205,7 +206,7 @@ void main() {
     await computer.startAgain();
     computer.rife.speedTests.single.times(1);
     expect(levels(1080)[1], '480/3 running 3.1');
-    expect(levels(2160).last, '1080/4 done 22.5 no no');
+    expect(levels(2160).last, '1080/4 done 24.5 no no');
   });
 
   test('what was not timed follows from the others where that is certain', () async {
@@ -214,7 +215,7 @@ void main() {
     await pumpEventQueue();
     expect(levels(1080), ['360/3 done yes yes', '480/3 done 3.1 yes yes', '720/3 done 5.2 yes yes', '720/4 done . .']);
     // at 4K 720/3 keeps up with 60 and 120, 1080/4 with neither
-    expect(levels(2160), ['480/3 done yes yes', '720/3 done 9.8 yes yes', '1080/3 done . .', '1080/4 done 22.5 no no']);
+    expect(levels(2160), ['480/3 done yes yes', '720/3 done 7.9 yes yes', '1080/3 done . .', '1080/4 done 24.5 no no']);
   });
 
   test('all levels of a size agree only when each of them is done', () async {
@@ -256,6 +257,29 @@ void main() {
     await pumpEventQueue();
     await computer.finish(slowdown: 2);
     expect(computer.test.stateOf(Preset.quality).isBest, isFalse);
+  });
+
+  test('presets that another rule made are worked out again from the times, without a new test', () async {
+    // As a program with 0.3 instead of 0.45 for balanced has kept them
+    final old = contract.presets();
+    for (final size in (old['sizes']! as List).cast<Map<String, Object>>().skip(1)) {
+      (size['presets']! as List).cast<Map<String, Object>>().first['balanced'] = '480/3';
+    }
+    computer.store.values = {
+      'speed': {
+        'a AMD 26.10.1 4.25.lite-exits 2026-12-22 0.1.0': {...old, 'at': '2026-12-25T12:00:00.000'},
+      },
+    };
+    await computer.start();
+    expect(computer.rife.speedTests.single.arguments['extent'], 'brief');
+    expect(computer.test.presetsAt(1440, '720/3'), [Preset.balanced]);
+    expect(computer.test.presetsAt(2160, '720/3'), [Preset.balanced, Preset.quality]);
+    expect(computer.test.at, DateTime(2026, 12, 25, 12));
+    final kept = ((computer.store.values['speed']! as Map).values.single as Map)['sizes'] as List;
+    expect(
+      ((kept[1] as Map)['presets'] as List).first,
+      containsPair('balanced', '720/3'),
+    ); // the extension reads them there
   });
 
   test('a preset whose level takes too long is ready and does not keep up', () async {

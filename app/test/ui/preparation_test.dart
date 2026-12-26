@@ -155,7 +155,7 @@ void main() {
     expect(places, hasLength(1));
     expect(tester.getSize(table).height, height);
     expect(signs(tester, strip), {Sign.yes: 3});
-    expect(inside(strip, find.text('7.9 / 20.8 ms')), findsOneWidget);
+    expect(inside(strip, find.text('9.5 / 20.8 ms')), findsOneWidget);
     expect(find.textContaining('Memory 86 GB/s · 4.79 TFLOPS · measured '), findsOneWidget);
   });
 
@@ -168,12 +168,12 @@ void main() {
     // 1080p: all for both rates, beside the size. 1440p: all at 60, beside the 60. The rest differs
     expect(find.bySemanticsLabel('All levels keep up at 60 / 120 fps'), findsOneWidget);
     expect(find.bySemanticsLabel('All levels keep up at 60 fps'), findsOneWidget);
-    expect(signs(tester, table), {Sign.yes: 1 + 1 + 3 + 3 + 2, Sign.no: 1 + 1 + 2});
-    expect(inside(table, find.text('7.9')), findsOneWidget); // the times stay
+    expect(signs(tester, table), {Sign.yes: 1 + 1 + 2 + 3 + 2, Sign.no: 2 + 1 + 2});
+    expect(inside(table, find.text('9.5')), findsOneWidget); // the times stay
     await tester.tap(find.text('Measure again'));
     await tester.pumpAndSettle();
     expect(signs(tester, table), {Sign.waiting: 24});
-    expect(inside(table, find.text('7.9')), findsOneWidget); // until there is a new one
+    expect(inside(table, find.text('9.5')), findsOneWidget); // until there is a new one
     await finish(tester, slowdown: 9);
     expect(find.bySemanticsLabel('No level keeps up at 60 / 120 fps'), findsNWidgets(3));
     expect(signs(tester, table), {Sign.no: 3});
@@ -183,7 +183,7 @@ void main() {
     await open(tester);
     await finish(tester, leftOut: {'2160 480/3', '2160 1080/3'});
     expect(
-      find.bySemanticsLabel('720 lines, block 3, 4K, 9.8 ms, 60: Keeps up, 120: Keeps up, Quality'),
+      find.bySemanticsLabel('720 lines, block 3, 4K, 7.9 ms, 60: Keeps up, 120: Keeps up, Balanced, Quality'),
       findsOneWidget,
     );
     expect(find.bySemanticsLabel('1080 lines, block 3, 4K, 60: Unknown, 120: Unknown'), findsOneWidget);
@@ -321,13 +321,13 @@ void main() {
   testWidgets('a narrow window shows one size at a time', (tester) async {
     await open(tester, size: const Size(400, 860), phone: true);
     await finish(tester);
-    expect(inside(table, find.text('7.9')), findsOneWidget);
-    expect(inside(table, find.text('22.5')), findsNothing);
+    expect(inside(table, find.text('9.5')), findsOneWidget);
+    expect(inside(table, find.text('24.5')), findsNothing);
     await tester.ensureVisible(find.text('4K'));
     await tester.tap(find.text('4K'));
     await tester.pumpAndSettle();
-    expect(inside(table, find.text('7.9')), findsNothing);
-    expect(inside(table, find.text('22.5')), findsOneWidget);
+    expect(inside(table, find.text('9.5')), findsNothing);
+    expect(inside(table, find.text('24.5')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

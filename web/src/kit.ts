@@ -2,7 +2,7 @@
 import { describe as facts, rates as measured, type Facts, type Rates } from './device.js';
 import { play as start, type Player } from './player.js';
 import { needs, Rife, type Source } from './rife.js';
-import { levels as levelsOf, type Found } from './plan.js';
+import { levels as levelsOf, renewed as renew, sizeOf, type Found } from './plan.js';
 import { load, type File } from './store.js';
 
 export { has, load, remove } from './store.js';
@@ -47,6 +47,9 @@ export async function play(video: HTMLVideoElement, canvas: HTMLCanvasElement, m
 
 // What `model.list` says of the levels of a model that is in the browser
 export const levels = async (file: File): Promise<string> => levelsOf(await plan(), await load(file));
+
+// `device.presets` with `known`
+export const renewed = async (file: File, sizes: string): Promise<string> => JSON.stringify(await renew(await plan(), await load(file), JSON.parse(sizes)));
 
 const RISES = 200; // ms at the start of a level, in which the clock rises
 const LOOK = 250; // ms
@@ -99,12 +102,8 @@ export async function presets(
       items.set(level, { level: rife.levels[level].name, gpu_mean_ms: times.reduce((x, y) => x + y, 0) / times.length, gpu_p99_ms: p99 });
       return p99;
     };
-    const name = (level?: number) => (level === undefined ? undefined : rife.levels[level].name);
-    const size = ({ presets }: Found) => ({
-      lines: height,
-      items: [...items.values()],
-      presets: presets.map((p) => ({ fps: p.fps, smooth: name(p.smooth), balanced: name(p.balanced), quality: name(p.quality), keeps_up: p.keepsUp })),
-    });
+    const names = rife.levels.map((level) => level.name);
+    const size = (found: Found) => sizeOf(height, [...items.values()], names, found);
     const found = await rife.search(hint, time, (known) => told(JSON.stringify({ sizes: [size(known)] })));
     return { json: JSON.stringify(size(found)), place: found.place };
   } finally {

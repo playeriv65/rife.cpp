@@ -69,6 +69,13 @@ Future<Map<String, Object?>> _run(String id, Map<String, String> values) async {
   if (id == 'device.describe') return contract.describe(values['device'] ?? '0');
   if (id == 'device.rates') return contract.rates;
   if (id == 'device.presets') {
+    if (values['known'] case final known?) {
+      return {
+        'sizes': [
+          for (final size in (jsonDecode(known) as List).cast<Map<String, Object?>>()) contract.presetsBy(size),
+        ],
+      };
+    }
     for (var i = 0; i <= 10; i++) {
       final state = i < 5
           ? {

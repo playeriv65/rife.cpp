@@ -203,6 +203,28 @@ Json rates(const rife_rates& r) {
   return result;
 }
 
+Json presets_of(const std::string& model, const std::string& sizes) {
+  const Model file(model);
+  const Json known = Json::read(sizes);
+  Json::Array all;
+  for (const Json& size : known.array()) {
+    const int lines = static_cast<int>(size["lines"].integer());
+    const Levels levels(file.levels_for(lines * 16 / 9, lines));
+    PresetSearch search(levels, -1);
+    for (const int level : levels.automatic)
+      for (const Json& item : size["items"].array())
+        if (item["level"].string() == name_of(levels.all[level])) search.took(level, item["gpu_p99_ms"].number());
+    Json::Array presets;
+    for (const int fps : PresetSearch::kRates) {
+      Json one = Json().add("fps", fps);
+      for (const Preset p : {SMOOTH, BALANCED, QUALITY}) one.add(kPresets[p], name_of(levels.all[search.of(p, fps)]));
+      presets.push_back(one.add("keeps_up", search.keeps_up(fps)));
+    }
+    all.push_back(Json().add("lines", lines).add("items", size["items"]).add("presets", presets));
+  }
+  return Json().add("sizes", all);
+}
+
 Json find_presets(const Computing& c, bool briefly, const Run& run) {
   // ms of a level at full load, and more of it near a limit; of one at the pace of a film
   const double load = briefly ? 120 : 250, longer = briefly ? 0 : 500, play = briefly ? 0 : 500;

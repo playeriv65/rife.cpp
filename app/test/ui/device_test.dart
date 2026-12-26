@@ -125,7 +125,7 @@ void main() {
     expect(copied, contains('- driver AMD 26.10.1, Vulkan 1.4.335'));
     expect(copied, contains('| matrix (VK_KHR_cooperative_matrix, fp16) | yes | 16x16x16 | used |'));
     expect(copied, contains('| write_gb_s | 64.3 |'));
-    expect(copied, contains('| 720/4 | 5.5 | 7.9 | 181 | yes | yes |'));
+    expect(copied, contains('| 720/4 | 6.6 | 9.5 | 150 | yes | yes |'));
     expect(copied, contains('- 120 fps: smooth 360/3, balanced 480/3, quality 720/3'));
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });

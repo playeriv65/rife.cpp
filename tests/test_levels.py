@@ -68,16 +68,29 @@ def search(core, size, took, hint=-1):
 
 @pytest.mark.parametrize(
     'took, at_60, at_120, keeps_up, timed',
-    [  # 20.8 ms for a new frame at 60: up to 6.25 of them are balanced, up to 12.5 quality; at 120 half of that
+    [  # 20.8 ms for a new frame at 60: up to 9.4 of them are balanced, up to 12.5 quality; at 120 half of that
         ([1, 1.2, 1.5, 2, 4], ['720/4', '720/4'], ['720/4', '720/4'], [1, 1], ['480/3', '720/3', '720/4']),
-        ([2.4, 3, 4.6, 7.4, 14], ['720/3', '720/4'], ['480/3', '720/3'], [1, 1], ['480/3', '720/3', '720/4']),
-        ([6.5, 8, 9, 18, 40], ['360/3', '720/3'], ['360/3', '360/3'], [1, 1], ['480/3', '720/3', '720/4', '360/3']),
+        ([2.4, 3, 4.6, 7.4, 14], ['720/4', '720/4'], ['720/3', '720/3'], [1, 1], ['480/3', '720/3', '720/4']),
+        ([6.5, 8, 9, 18, 40], ['720/3', '720/3'], ['360/3', '360/3'], [1, 1], ['480/3', '720/3', '720/4', '360/3']),
+        ([2.5, 3.5, 6.2, 9.5, 19], ['720/3', '720/4'], ['480/3', '720/3'], [1, 1], ['480/3', '720/3', '720/4']),
         ([15, 20, 25, 45, 99], ['360/3', '360/3'], ['360/3', '360/3'], [1, 0], ['480/3', '360/3']),
         ([30, 40, 50, 90, 200], ['360/3', '360/3'], ['360/3', '360/3'], [0, 0], ['480/3', '360/3']),
     ],
 )
 def test_presets_follow_the_times(core, took, at_60, at_120, keeps_up, timed):
     assert search(core, HD, took)[:4] == (at_60, at_120, keeps_up, timed)
+
+
+@pytest.mark.parametrize(
+    'size, took, balanced, quality',
+    [  # a Radeon 780M in a browser: with 0.3 instead of 0.45 balanced was no better than smooth above 1080p
+        (HD, [2.5, 3.5, 6.2, 9.5], '720/3', '720/4'),
+        (QHD, [4.4, 6.6, 11.0, 18.7], '720/3', '1080/3'),
+        (UHD, [6.7, 8.7, 14.5, 99], '720/3', '720/3'),
+    ],
+)
+def test_balanced_is_better_than_smooth_where_there_is_time(core, size, took, balanced, quality):
+    assert search(core, size, [*took, 999])[0] == [balanced, quality]
 
 
 @pytest.mark.parametrize(
@@ -99,7 +112,7 @@ def test_the_search_finds_what_timing_all_of_them_finds(core):
         for hint in range(-1, 4):
             at_60, at_120, _, timed, place = search(core, UHD, (*took, 99), hint)
             best = lambda limit: max([0, *(n for n in range(4) if took[n] <= limit)])  # noqa: B023
-            expected = [text(UHD[1][best(1000 / 48 * share)]) for share in (0.3, 0.6, 0.15, 0.3)]
+            expected = [text(UHD[1][best(1000 / 48 * share)]) for share in (0.45, 0.6, 0.225, 0.3)]
             assert at_60 + at_120 == expected and len(timed) == len(set(timed)) and place == best(12.5)
 
 

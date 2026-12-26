@@ -1,5 +1,7 @@
 // What RIFE Kit keeps of the choice of a level and of the test of this device (app/lib/src/state: playback.dart, speed_test.dart), read by the part of the extension that lies
 // in other pages
+import type { Size, Timed } from './plan.js';
+
 export interface Kept {
   level?: string; // `smooth`, `balanced`, `quality`, or a level by hand: `720/4`
   language?: string; // of the texts; none: that of the browser
@@ -8,7 +10,7 @@ export interface Kept {
 }
 interface Test {
   at: string;
-  sizes: { lines: number; presets: ({ fps: number } & Record<string, string | number | boolean>)[] }[]; // the smallest first
+  sizes: Size[]; // the smallest first
 }
 const FPS = 60; // pictures per second of ours, whatever the screen has (`every` in timing.ts)
 
@@ -16,10 +18,13 @@ const FPS = 60; // pictures per second of ours, whatever the screen has (`every`
 export const measured = ({ speed = {} }: Kept): boolean => Object.values(speed).some((test) => !!test);
 
 // The level for a video with so many lines, as Player.wanted takes it. The last test counts, also after an update of the browser
-export function wanted({ level = 'balanced', speed = {} }: Kept, lines: number): string {
+// by: what the presets are by the times of the test, which an earlier version may have made with another rule; without it as they were kept
+export function wanted({ level = 'balanced', speed = {} }: Kept, lines: number, by?: (items: Timed[]) => Size['presets']): string {
   if (level.includes('/')) return level;
   const tests = Object.values(speed).filter((test) => !!test);
   const sizes = tests.sort((a, b) => a.at.localeCompare(b.at)).at(-1)?.sizes ?? [];
-  const found = (sizes.find((size) => size.lines >= lines) ?? sizes.at(-1))?.presets.find(({ fps }) => fps === FPS)?.[level];
+  const size = sizes.find((size) => size.lines >= lines) ?? sizes.at(-1);
+  const presets = size && by ? by(size.items) : size?.presets;
+  const found = presets?.find(({ fps }) => fps === FPS)?.[level as 'smooth' | 'balanced' | 'quality'];
   return found ? `max-${found}` : level;
 }

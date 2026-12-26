@@ -145,10 +145,9 @@ class _Facts extends StatelessWidget {
       if (now?.fp16Tflops case final arithmetic?) '${rateNumber(arithmetic)} TFLOPS',
       if (test.at case final at?) l10n.measuredAt(_when(context, at)),
     ].join(' · ');
-    return Text(
-      figures.isEmpty && device != null && device!.missing == null && test.failure == null ? l10n.runsHere : figures,
-      style: style,
-    );
+    final runs = device != null && device!.missing == null && test.failure == null && test.wrong == null;
+    // A space keeps the height of the line
+    return Text(figures.isNotEmpty ? figures : (runs ? l10n.runsHere : ' '), style: style);
   }
 
   /// `14:05`, and before it the day unless that is today.

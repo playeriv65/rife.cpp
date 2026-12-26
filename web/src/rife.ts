@@ -1,6 +1,21 @@
 // RIFE frame interpolation on WebGPU. One object is the network on one device for one size of video.
 import { kernels } from './kernels.js';
-import { Plan, type Area, type Binding, type Change, type Found, type Layout, type Level, type Settings, type Step, type Video, type Wish } from './plan.js';
+import {
+  Plan,
+  sizeOf,
+  type Area,
+  type Binding,
+  type Change,
+  type Found,
+  type Layout,
+  type Level,
+  type Settings,
+  type Size,
+  type Step,
+  type Timed,
+  type Video,
+  type Wish,
+} from './plan.js';
 
 export type { Area, Change, Found, Level, Plane, Video, Wish } from './plan.js';
 
@@ -235,6 +250,13 @@ export class Rife {
   }
   search(hint: number, time: (level: number, longer: boolean) => Promise<number>, told?: (found: Found) => void): Promise<Found> {
     return this.plan.search(hint, time, told);
+  }
+  // The presets of this size of video by the times of its levels
+  presetsBy(items: Timed[]): Size['presets'] {
+    const level = (name: string) => this.levels.findIndex((l) => l.automatic && l.name === name);
+    const times = new Map(items.map((item) => [level(item.level), item.gpu_p99_ms] as const).filter(([l]) => l >= 0));
+    const names = this.levels.map((l) => l.name);
+    return sizeOf(0, items, names, this.plan.presetsBy(times)).presets;
   }
   // Both for all levels up to the first that takes more than `most`, or that is not worth its time
   async measure(most = Infinity): Promise<number[]> {

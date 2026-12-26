@@ -55,6 +55,10 @@ class WebRife implements Rife {
         case 'device.rates':
           return ((await (await engine).rates().toDart).dartify()! as Map).cast<String, Object?>();
         case 'device.presets':
+          if (arguments['known'] case final String known) {
+            final renewed = await (await engine).renewed(await _named(arguments['model']), known).toDart;
+            return {'sizes': jsonDecode(renewed.toDart)};
+          }
           final brief = arguments['extent'] == 'brief';
           return await _presets(await _named(arguments['model']), brief, onProgress, onFields, aborter.signal);
         case 'video.probe':
@@ -116,6 +120,7 @@ class WebRife implements Rife {
           'default': 'all',
           'enum': ['all', 'brief'],
         },
+        'known': {'type': 'string'},
       }),
       action('video.interpolate', {
         'input': {'type': 'string'},

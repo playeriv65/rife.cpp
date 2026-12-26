@@ -19,6 +19,14 @@ test('a preset is what the last test on this device found for the size, and can 
   assert.equal(wanted({ ...kept, level: 'smooth' }, 1080), 'max-360/3');
 });
 
+test('the presets are those that the times of the test lead to now', () => {
+  const items = [{ level: '360/3', gpu_p99_ms: 2.5 }];
+  const kept = { level: 'balanced', speed: { a: { at: '1', sizes: [{ ...size(1080, '360/3', '360/3', '480/3'), items }] } } };
+  const by = (given) => (assert.deepEqual(given, items), [{ fps: 60, smooth: '360/3', balanced: '720/3', quality: '720/4' }]);
+  assert.equal(wanted(kept, 1080, by), 'max-720/3');
+  assert.equal(wanted({ ...kept, level: 'all/4' }, 1080, by), 'all/4');
+});
+
 test('nothing chosen is the balanced one, as in RIFE Kit', () => {
   assert.equal(wanted({ speed: { a: late } }, 1080), 'max-480/3');
   assert.equal(wanted({}, 1080), 'balanced');

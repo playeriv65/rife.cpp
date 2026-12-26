@@ -442,6 +442,13 @@ EXPORT(rife_web_levels) const char* rife_web_levels(const char* model, uint32_t 
 // What the presets are on this GPU: while `next` names a level, somebody times it and says so. hint: `place` of the search for another size, -1: none
 std::unique_ptr<PresetSearch> search;
 EXPORT(rife_web_search) void rife_web_search(int hint) { search = std::make_unique<PresetSearch>(player->levels, hint); }
+// The same for a model whose network is not open: levels are counted as in `all` of rife_web_levels. Not 0 and `failure`: it is no model
+EXPORT(rife_web_search_in) int rife_web_search_in(const char* model, uint32_t bytes, int lines) {
+  return failed([&] {
+    const Model m(std::vector<char>(model, model + bytes), "given");
+    search = std::make_unique<PresetSearch>(Levels(m.levels_for(lines, lines)), -1);
+  });
+}
 EXPORT(rife_web_search_next) int rife_web_search_next() { return search->next(); }
 EXPORT(rife_web_search_took) void rife_web_search_took(int level, double ms) { search->took(level, ms); }
 EXPORT(rife_web_search_close) int rife_web_search_close(double ms) { return PresetSearch::is_close(ms); }

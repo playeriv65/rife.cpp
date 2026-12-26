@@ -87,6 +87,7 @@ export interface Exports {
   rife_web_automatic(level: number): number;
   rife_web_levels(model: number, bytes: number): number;
   rife_web_search(hint: number): void;
+  rife_web_search_in(model: number, bytes: number, lines: number): number;
   rife_web_search_next(): number;
   rife_web_search_took(level: number, ms: number): void;
   rife_web_search_close(ms: number): number;
@@ -143,6 +144,48 @@ export async function levels(module: WebAssembly.Module, model: ArrayBuffer): Pr
   const said = wasm.rife_web_levels(at, model.byteLength);
   if (!said) throw new DOMException(text(wasm.memory, wasm.rife_web_error()), 'DataError');
   return text(wasm.memory, said);
+}
+
+// What the search that is open knows. over: nothing else will be timed, so every preset is what it is by now
+const foundIn = (wasm: Exports, over: boolean): Found => ({
+  presets: [60, 120].map((fps) => {
+    const [smooth, balanced, quality] = [0, 1, 2].map((p) => (over || wasm.rife_web_search_settled(p, fps) ? wasm.rife_web_search_found(p, fps) : undefined));
+    return { fps, smooth, balanced, quality, keepsUp: !!wasm.rife_web_search_keeps_up(fps) };
+  }),
+  place: wasm.rife_web_search_place(),
+});
+
+// An item of `sizes` of `device.presets` (docs/cli.md)
+export interface Timed {
+  level: string;
+  gpu_p99_ms: number;
+}
+export interface Size<Item extends Timed = Timed> {
+  lines: number;
+  items: Item[];
+  presets: { fps: number; smooth?: string; balanced?: string; quality?: string; keeps_up: boolean }[];
+}
+export const sizeOf = <Item extends Timed>(lines: number, items: Item[], names: string[], { presets }: Found): Size<Item> => {
+  const name = (level?: number) => (level === undefined ? undefined : names[level]);
+  return {
+    lines,
+    items,
+    presets: presets.map((p) => ({ fps: p.fps, smooth: name(p.smooth), balanced: name(p.balanced), quality: name(p.quality), keeps_up: p.keepsUp })),
+  };
+};
+
+// The presets by times of before: the rule may have changed since
+export async function renewed(module: WebAssembly.Module, model: ArrayBuffer, sizes: Size[]): Promise<Size[]> {
+  const known: { lines: number; all: string[]; automatic: string[] }[] = JSON.parse(await levels(module, model));
+  const wasm = await start(module);
+  const at = wasm.rife_web_memory(model.byteLength);
+  new Uint8Array(wasm.memory.buffer, at, model.byteLength).set(new Uint8Array(model));
+  return sizes.map(({ lines, items }) => {
+    const { all, automatic } = known.find((size) => size.lines === lines)!;
+    if (wasm.rife_web_search_in(at, model.byteLength, lines)) throw new DOMException(text(wasm.memory, wasm.rife_web_error()), 'DataError');
+    for (const { level, gpu_p99_ms } of items) if (automatic.includes(level)) wasm.rife_web_search_took(all.indexOf(level), gpu_p99_ms);
+    return sizeOf(lines, items, all, foundIn(wasm, true));
+  });
 }
 
 export class Plan {
@@ -245,20 +288,19 @@ export class Plan {
   // know how fast it is. time: ms of a new frame, for a short or a longer look. told: gets what is known after every level
   async search(hint: number, time: (level: number, longer: boolean) => Promise<number>, told?: (found: Found) => void): Promise<Found> {
     const { wasm } = this;
-    const found = (over: boolean): Found => ({
-      presets: [60, 120].map((fps) => {
-        const [smooth, balanced, quality] = [0, 1, 2].map((p) => (over || wasm.rife_web_search_settled(p, fps) ? wasm.rife_web_search_found(p, fps) : undefined));
-        return { fps, smooth, balanced, quality, keepsUp: !!wasm.rife_web_search_keeps_up(fps) };
-      }),
-      place: wasm.rife_web_search_place(),
-    });
     wasm.rife_web_search(hint);
     for (let level = hint < 0 ? this.find('smooth').level : wasm.rife_web_search_next(); level >= 0; level = wasm.rife_web_search_next()) {
       const ms = await time(level, false);
       wasm.rife_web_search_took(level, wasm.rife_web_search_close(ms) ? await time(level, true) : ms);
-      told?.(found(false));
+      told?.(foundIn(wasm, false));
     }
-    return found(true);
+    return foundIn(wasm, true);
+  }
+  // The presets by times of before, by the number of a level: the rule may have changed since
+  presetsBy(times: Map<number, number>): Found {
+    this.wasm.rife_web_search(-1);
+    for (const [level, ms] of times) this.wasm.rife_web_search_took(level, ms);
+    return foundIn(this.wasm, true);
   }
 
   // 0 for levels that are not ready

@@ -165,6 +165,8 @@ at 1080p only and for a shorter time, two seconds with kernels that are compiled
 | `items` | the levels that were timed, in that order: `level`, `gpu_mean_ms`, `gpu_p99_ms` of a new frame |
 | `presets` | for film shown at `fps` 60 and 120: the levels `smooth`, `balanced` and `quality`, and `keeps_up`: false if even the fastest level has not enough time |
 
+With `known`, `sizes` of an earlier result as JSON, nothing is timed: the result has these `sizes` with the presets that the times in their `items` lead to. A level that was not timed then is not considered.
+
 A player hands the level on as `max-720/4`: from this one down, whatever the GPU keeps up with.
 
 Whatever makes frames computes one picture first when a model is new to a GPU, its driver or this version of the program; its right values are in the model file. `check_db` says how close this GPU came, 60 and more are

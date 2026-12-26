@@ -83,8 +83,11 @@ export class Cover {
   // `files.kept` may say something else now
   async choose(): Promise<void> {
     this.kept = await this.files.kept();
-    if (this.player) this.player.wanted = wanted(this.kept, this.lines);
+    if (this.player) this.player.wanted = this.wanted(this.player);
     this.look();
+  }
+  private wanted(player: Player, level = this.kept.level): string {
+    return wanted({ ...this.kept, level }, this.lines, (items) => player.presetsBy(items));
   }
   private get lines(): number {
     return Math.min(this.video!.videoWidth, this.video!.videoHeight);
@@ -99,7 +102,7 @@ export class Cover {
     const { level = 'balanced' } = kept;
     const choice: Choice = { chosen: level, of: {}, halves: player?.halves === 'film' };
     if (player && video && !player.stopped) {
-      choice.of = Object.fromEntries(presets.map((preset) => [preset, player.levelOf(wanted({ ...kept, level: preset }, this.lines))]));
+      choice.of = Object.fromEntries(presets.map((preset) => [preset, player.levelOf(this.wanted(player, preset))]));
       const now = seenNow(player.status(), video, level);
       if (now && ([this.state.now.is, this.next].includes(now.is) || this.state.now.is === 'preparing')) this.state.now = now;
       this.next = now?.is;

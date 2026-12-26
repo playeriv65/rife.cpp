@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -378,6 +379,27 @@ class SpeedTest extends ChangeNotifier {
         for (final preset in Preset.values) (size.lines, fps, preset): size.of(preset, fps: fps),
   };
 
+  /// Works the presets out from the times of before: what a preset may take can have changed since. The program knows the rule.
+  Future<void> _renew() async {
+    final result = _result, model = _models.current;
+    if (result == null || model == null || identical(result, _doubtful)) return;
+    try {
+      final sizes = _sizesOf(result);
+      final answer = await _rife.run('device.presets', {'model': model.id, 'known': jsonEncode(sizes)});
+      final renewed = {
+        ...result,
+        'sizes': [
+          for (final (i, size) in _sizesOf(answer).indexed) {...sizes[i], 'presets': size['presets']},
+        ],
+      };
+      if (!identical(result, _result) || mapEquals(_presetsOf(result), _presetsOf(renewed))) return;
+      _store(renewed);
+      notifyListeners();
+    } on RifeException {
+      // The presets of before stay
+    }
+  }
+
   void _store(Json? result) => _preferences['speed'] = {...?_preferences['speed'] as Json?, _key!: result};
 
   Future<void> _measureRates(Future<void> abort) async {
@@ -413,6 +435,7 @@ class SpeedTest extends ChangeNotifier {
       _over = _computer == null;
     }
     _model = now;
+    if (_asked) unawaited(_renew());
     notifyListeners();
   }
 
@@ -440,6 +463,7 @@ class SpeedTest extends ChangeNotifier {
       _version = program['version'] as String?;
       await _models.ready;
       _asked = true;
+      await _renew();
     } on RifeException {
       _over = true; // the same will be said about the first video that should get new frames
     }
