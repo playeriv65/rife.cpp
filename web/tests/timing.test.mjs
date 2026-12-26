@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Delay, every, MediaClock, Phase, refreshRate, shownAt, worthwhile } from '../dist/timing.js';
+import { Delay, every, MediaClock, nearest, Phase, refreshRate, shownAt, worthwhile } from '../dist/timing.js';
 
 test('new frames come at the rate nearest to 60 that divides the screen', () => {
   for (const [refresh, shown] of [
@@ -67,6 +67,28 @@ test('what is shown between frames', () => {
   ])
     assert.equal(at(time), shown, `${time}`);
   assert.equal(shownAt([], 1), undefined);
+});
+
+test('beside a new frame the video shows its nearest frame: each for as long as before, and in the middle of two the later one', () => {
+  for (const [rate, shown, lengths, offset] of [
+    [24, 60, [2, 3], 0],
+    [30, 60, [2], 0.25],
+  ]) {
+    const frames = [];
+    let off = 0;
+    for (let i = 0; i < 600; ++i) {
+      const at = (i * rate) / shown;
+      // Times of containers are rounded to milliseconds: the middle is not exactly in the middle
+      const t = (at % 1) + (i % 4 < 2 ? 0.015 : -0.015) * (Math.abs((at % 1) - 0.5) < 0.01);
+      const frame = nearest(Math.floor(at), Math.floor(at) + 1, t);
+      frames.push(frame);
+      off += frame - at;
+    }
+    const runs = [1];
+    for (let i = 1; i < frames.length; ++i) frames[i] === frames[i - 1] ? ++runs[runs.length - 1] : runs.push(1);
+    assert.deepEqual([...new Set(runs.slice(1, -1))].sort(), lengths, `${rate}`);
+    assert.ok(Math.abs(off / frames.length - offset) < 0.01, `${rate}: ${off / frames.length}`);
+  }
 });
 
 test('the delay is that of the usual gap: one hiccup or a pause does not move the picture', () => {

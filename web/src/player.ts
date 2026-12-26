@@ -3,7 +3,7 @@
 import { needs, Rife, type Options, type Source, type Wish } from './rife.js';
 import { Screen } from './screen.js';
 import { Sound } from './sound.js';
-import { Delay, every, MediaClock, NEARLY, Phase, refreshRate, shownAt, worthwhile, type Seen } from './timing.js';
+import { Delay, every, MediaClock, nearest, NEARLY, Phase, refreshRate, shownAt, worthwhile, type Seen } from './timing.js';
 
 export type RightHalf = 'film' | 'dis' | 'memc';
 
@@ -106,7 +106,7 @@ export class Player {
   }
   private compiles?: Promise<void>;
   private right?: RightHalf;
-  // What the right half shows beside the new frames: the last frame of the video, as a player without new frames has it, or new frames by another method. `halves` says
+  // What the right half shows beside the new frames: the nearest frame of the video as it is, or new frames by another method. `halves` says
   // what it is now: the kernels of a method take a moment the first time
   get halves(): RightHalf | undefined {
     return this.right;
@@ -317,7 +317,7 @@ export class Player {
     this.rife
       .interpolate(held(a.id), held(b.id), t, level, (encoder) => {
         this.screen.showOutput(encoder);
-        const planes = this.right === 'film' && this.rife.planesOf(a.id);
+        const planes = this.right === 'film' && this.rife.planesOf(nearest(a, b, t).id);
         if (planes) this.screen.showFrame(planes, encoder);
       })
       .then((ms) => {

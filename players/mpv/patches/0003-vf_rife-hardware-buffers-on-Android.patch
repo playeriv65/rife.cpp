@@ -291,10 +291,10 @@ index 0000000..6e9f548
 +    .compare = compare,
 +};
 diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
-index 53ae2b8..a060312 100644
+index 408616f..0915c14 100644
 --- a/video/filter/vf_rife.c
 +++ b/video/filter/vf_rife.c
-@@ -1400,7 +1400,11 @@ static struct mp_filter *vf_rife_create(struct mp_filter *parent, void *options)
+@@ -1402,7 +1402,11 @@ static struct mp_filter *vf_rife_create(struct mp_filter *parent, void *options)
      mp_cond_init(&p->wakeup);
  
      p->frames = (struct rife_frames){

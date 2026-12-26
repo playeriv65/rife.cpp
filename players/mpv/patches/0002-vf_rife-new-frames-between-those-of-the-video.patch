@@ -16,8 +16,8 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  meson.options                     |    1 +
  video/filter/rife_frames.h        |   91 ++
  video/filter/rife_frames_memory.c |  148 +++
- video/filter/vf_rife.c            | 1486 +++++++++++++++++++++++++++++
- 7 files changed, 1739 insertions(+)
+ video/filter/vf_rife.c            | 1488 +++++++++++++++++++++++++++++
+ 7 files changed, 1741 insertions(+)
  create mode 100644 video/filter/rife_frames.h
  create mode 100644 video/filter/rife_frames_memory.c
  create mode 100644 video/filter/vf_rife.c
@@ -333,10 +333,10 @@ index 0000000..b179ba6
 +};
 diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
 new file mode 100644
-index 0000000..53ae2b8
+index 0000000..408616f
 --- /dev/null
 +++ b/video/filter/vf_rife.c
-@@ -0,0 +1,1486 @@
+@@ -0,0 +1,1488 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -1239,8 +1239,10 @@ index 0000000..53ae2b8
 +            }
 +            continue;
 +        }
-+        // Containers round times: a moment before b is that of b
-+        struct mp_image *plain = compare == FILM ? plain_of(p, t > 0.98 ? b : a) : NULL;
++        // The nearer of the two, and b in the middle. Containers round times, so
++        // the middle is a little before 0.5
++        struct mp_image *plain =
++            compare == FILM ? plain_of(p, t < 0.45 ? a : b) : NULL;
 +        struct job *j = compare == FILM && !plain ? NULL : new_job(p, a, b);
 +        if (!j)
 +            return false;
@@ -1532,7 +1534,7 @@ index 0000000..53ae2b8
 +
 +static const struct m_opt_choice_alternatives sides[] = {
 +    {"no", 0},
-+    {"film", FILM}, // the frame of the film that a player without new ones shows
++    {"film", FILM}, // the frame of the film that is nearest in time
 +    {"dis", RIFE_DIS}, // what another method makes of the same two frames
 +    {"memc", RIFE_MEMC},
 +    {0}

@@ -30,7 +30,7 @@ class SizeLevels {
 
 /// What the right half of the picture shows while the left one has new frames.
 enum RightHalf {
-  /// The last frame of the film, as a player without new frames has it.
+  /// The frame of the film that is nearest in time, as it is.
   film,
 
   /// New frames by other methods, made beside the left ones from the same two frames of the film.

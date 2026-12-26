@@ -2,6 +2,7 @@
 
 uv run pytest players/mpv --mpv=<mpv with the patches> --library=build/librife_stub_shared.so --model=<file>"""
 
+import itertools
 import json
 import re
 import socket
@@ -309,13 +310,41 @@ def test_the_right_half_shows_something_else(play, film, pixels, turned, smaller
     wrong = [
         time for time, frame, _ in beats if shown['plain'][time] not in (sums(frame, plain), sums(frame, plain, 1))
     ]
-    if other == 'film':
+    if other == 'film':  # the nearest frame of the film
+        wrong = [
+            time
+            for time, _, _ in beats
+            if shown['plain'][time] not in (sums(int(time * 24 + 0.55), plain), sums(int(time * 24 + 0.55), plain, 1))
+        ]
         assert not wrong
     else:  # a moment before a frame of the film the farther one is that before it
         farther = [time for time, frame, way in beats if way < 0.45 and shown['plain'][time] == sums(frame + 1, plain)]
         assert set(wrong) <= {*farther, *(time for time, _, way in beats if way > 0.98)} and len(farther) > 80
     ahead = [time for time, frame, way in beats if way > 0.55 and shown['new'][time] == sums(frame + 1, new)]
     assert len(ahead) > 80
+
+
+@pytest.mark.parametrize('rate, lengths, offset', [(24, {2, 3}, 0), (30, {2}, 0.25)])
+def test_the_film_on_the_right_is_the_nearest(play, film, rate, lengths, offset):
+    """Each frame of the film as long as without new frames, and not later than those on the left"""
+    source = film(str(rate), seconds=6)
+    graph = f'split[a][b];[a]crop={RIGHT},showinfo@plain,nullsink;[b]null'
+    mpv = play(source, after=f',lavfi=graph=%{len(graph)}%{graph}', display=60, compare='film')
+    assert mpv.until(lambda: mpv['eof-reached'])
+    shown = re.findall(r'showinfo@plain.*pts_time:([0-9.]+).*plane_checksum:\[([0-9A-F]+)', mpv.log.read_text())
+    raw = subprocess.run(
+        ['ffmpeg', '-v', 'error', '-i', source, '-vf', f'crop={RIGHT}', '-f', 'rawvideo', '-'],
+        capture_output=True,
+        check=True,
+    )
+    frames = np.frombuffer(raw.stdout, 'u1').reshape(-1, 160 * 180 * 3 // 2)
+    number = {zlib.adler32(frame[: 160 * 180].tobytes(), 0): i for i, frame in enumerate(frames)}
+    assert len(number) == len(frames)
+    # After the network is ready and before the end
+    beats = [(float(time), number[int(sums, 16)]) for time, sums in shown if 2 < float(time) < 5]
+    runs = [len(list(run)) for _, run in itertools.groupby(frame for _, frame in beats)]
+    assert len(beats) > 170 and set(runs[1:-1]) == lengths
+    assert abs(np.mean([frame - time * rate for time, frame in beats]) - offset) < 0.05
 
 
 def test_a_single_picture_is_shown(play, film):

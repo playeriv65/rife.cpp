@@ -28,7 +28,7 @@ For another system: put `include/rife.h` into `video/filter` of mpv 0.42.0, appl
 | `level` | `smooth`, `balanced` or `quality`, the default, which gets faster by itself where the GPU is too slow; or one that stays, such as `720/4` or `all/4` ([levels.md](../../docs/levels.md)) |
 | `max-width`, `max-height` | larger pictures are made smaller first |
 | `share` | of the time between two frames that the GPU may work for the new ones, 0.7 |
-| `compare` | `film`: the right half of new frames shows the last frame of the film instead, as a player without new frames does; `dis`, `memc`: what these methods make of the same two frames, if the library was built with `RIFE_OPPONENTS`; `no`. Not on Android |
+| `compare` | `film`: the right half of new frames shows the frame of the film that is nearest in time instead, so that it does not trail the left half; `dis`, `memc`: what these methods make of the same two frames, if the library was built with `RIFE_OPPONENTS`; `no`. Not on Android |
 | `gpu`, `network-lines` | as in `include/rife.h` |
 
 While it plays: `vf-command <label> <command> <value>` with `level`, `enabled` (`yes`, `no`), `gap` (`rife_set_gap`), `compare`, `speed` (of the playback) and `display`. The property `vf-metadata/<label>` says how it does: `state` (`opening`: the driver still compiles the network and the video goes on as it is; `working`, `enough`, `off`, `failed`), `error`, `level`, `source-fps`, `fps` (how many there should be; those that show nothing new are not put out), `frame-mean-ms`, `frame-p95-ms`, `made`, `left-out` and more.
