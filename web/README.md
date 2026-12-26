@@ -2,23 +2,23 @@
 
 The network on WebGPU: a TypeScript library, a page that plays a local video with new frames, and an extension for videos on other pages. Nothing is published yet.
 
-|                 |                                                                                                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/rife.ts`   | the network on a device, for one size of video: `Rife.open`, `prepare(level)`, `take(frame)`, `interpolate(a, b, t, level)`, `measure`, `find`, `pick` |
-| `src/player.ts` | `play({ video, canvas, model, plan })`: a `<video>` with new frames on a canvas over it, the sound in time with the picture                            |
-| `src/device.ts` | `describe(adapter)`, `rates(adapter)`: for the page "This device" of RIFE Kit, with the names of `device.describe` and `device.rates`                  |
-| `src/cover.ts`  | `new Cover(files, told)`: new frames over the video of a page that knows nothing of them                                                               |
-| `src/bar.ts`    | the bar over such a video; `src/words.ts` is what it and the popup say                                                                                 |
-| `src/page.ts`   | which video of a page is meant, whether it can be read, where in the page something belongs that lies over it                                          |
-| `src/sound.ts`  | the sound waits for the picture                                                                                                                        |
-| `src/timing.ts` | which frame is shown when; knows no browser                                                                                                            |
-| `src/kit.ts`    | what RIFE Kit calls (`app/lib/src/web`), with the timing of all levels; `src/store.ts` keeps the model files in the browser                            |
-| `src/choice.ts` | the level that was chosen in RIFE Kit, for the videos of other pages                                                                                   |
-| `src/tools.ts`  | new frames for a file, slow motion, what a file is, pictures for the comparison: each in a worker (`work.ts`, `convert.ts`, `film.ts`)                 |
-| `src/gpu.ts`    | opens a device that gives its memory back, and says whether it is lost or full                                                                         |
+|                 |                                                                                                                                                                                                                                                |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/rife.ts`   | the network on a device, for one size of video: `Rife.open`, `prepare(level)`, `take(frame)`, `interpolate(a, b, t, level)`, `measure`, `find`, `pick`                                                                                         |
+| `src/player.ts` | `play({ video, canvas, model, plan })`: a `<video>` with new frames on a canvas over it, the sound in time with the picture                                                                                                                    |
+| `src/device.ts` | `describe(adapter)`, `rates(adapter)`: for the page "This device" of RIFE Kit, with the names of `device.describe` and `device.rates`                                                                                                          |
+| `src/cover.ts`  | `new Cover(files, told)`: new frames over the video of a page that knows nothing of them                                                                                                                                                       |
+| `src/bar.ts`    | the bar over such a video; `src/words.ts` is what it and the popup say                                                                                                                                                                         |
+| `src/page.ts`   | which video of a page is meant, whether it can be read, where in the page something belongs that lies over it                                                                                                                                  |
+| `src/sound.ts`  | the sound waits for the picture                                                                                                                                                                                                                |
+| `src/timing.ts` | which frame is shown when; knows no browser                                                                                                                                                                                                    |
+| `src/kit.ts`    | what RIFE Kit calls (`app/lib/src/web`), with the timing of all levels; `src/store.ts` keeps the model files in the browser                                                                                                                    |
+| `src/choice.ts` | the level that was chosen in RIFE Kit, for the videos of other pages                                                                                                                                                                           |
+| `src/tools.ts`  | new frames for a file, slow motion, what a file is, pictures for the comparison: each in a worker (`work.ts`, `convert.ts`, `film.ts`)                                                                                                         |
+| `src/gpu.ts`    | opens a device that gives its memory back, and says whether it is lost or full                                                                                                                                                                 |
 | `src/log.ts`    | the log of RIFE Kit in a browser, which goes along with a report: what the browser and its GPU are, what is allocated, what takes long, what fails, and what the app writes. `/kit/?log` shows it over the page, for phones without a debugger |
-| `demo/`         | the page: choose a video and a model file                                                                                                              |
-| `extension/`    | Manifest V3. The popup of its button puts a canvas over the largest video of the page. Its home page is RIFE Kit                                       |
+| `demo/`         | the page: choose a video and a model file                                                                                                                                                                                                      |
+| `extension/`    | Manifest V3. The popup of its button puts a canvas over the largest video of the page. Its home page is RIFE Kit                                                                                                                               |
 
 **One plan, one set of kernels.** `src/engine/webgpu/plan.cpp` compiles `network.cpp`, `weights.cpp` and the model file reader of the Vulkan engine to WebAssembly (130 KB), with a class `Vulkan` that only writes down
 which buffers, images and launches it is asked for; `src/plan.ts` reads that list and `src/rife.ts` makes WebGPU objects of it. The kernels are those of `src/engine/shaders`, translated to WGSL by Slang when this
