@@ -21,6 +21,9 @@ test('new frames come at the rate nearest to 60 that divides the screen', () => 
 
 test('one late picture does not change the refresh rate', () => {
   assert.equal(Math.round(refreshRate([0, 16.7, 33.3, 50, 83.3, 100, 116.7])), 60);
+  // On the way to full screen most pictures are late, and the screen is still the same
+  const late = [16.7, 50, 33.3, 16.7, 50, 66.7, 16.7, 33.3];
+  assert.equal(Math.round(refreshRate(late.reduce((all, gap) => [...all, all.at(-1) + gap], [0]))), 60);
 });
 
 test('the clock runs evenly although frames are told in steps of the screen', () => {
@@ -89,6 +92,14 @@ test('beside a new frame the video shows its nearest frame: each for as long as 
     assert.deepEqual([...new Set(runs.slice(1, -1))].sort(), lengths, `${rate}`);
     assert.ok(Math.abs(off / frames.length - offset) < 0.01, `${rate}: ${off / frames.length}`);
   }
+});
+
+test('frames that a busy page was not told of change neither the delay nor the rate', () => {
+  const delay = new Delay();
+  for (let i = 0; i < 12; ++i) delay.arrived(i / 24);
+  const { seconds, rate } = delay;
+  for (let i = 0; i < 12; ++i) delay.arrived((13 + 3 * i) / 24, i ? 3 : 2);
+  assert.ok(Math.abs(delay.seconds - seconds) < 1e-9 && Math.abs(delay.rate - rate) < 1e-6);
 });
 
 test('the delay is that of the usual gap: one hiccup or a pause does not move the picture', () => {

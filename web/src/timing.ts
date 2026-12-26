@@ -6,11 +6,12 @@ export function every(refresh: number): number {
   return n > 1 && refresh / n < 47.5 ? n - 1 : n;
 }
 
-// The refresh rate from the times of some pictures in a row, ms. The median: single ones may be late
+// The refresh rate from the times of some pictures in a row, ms. Gaps are long while the page or the GPU is busy, as on the way to full screen, but never short: so of the shorter
+// ones the longest counts
 export function refreshRate(times: number[]): number {
   const gaps = times.slice(1).map((t, i) => t - times[i]);
   gaps.sort((x, y) => x - y);
-  return 1000 / gaps[gaps.length >> 1];
+  return 1000 / gaps[gaps.length >> 2];
 }
 
 // The time in the video at a moment. The browser tells it with every frame, but rounded to the pictures of the screen: 24 frames per second come after 33 and 50 ms in
@@ -73,8 +74,9 @@ export class Delay {
   private gaps: number[] = [];
   seconds = 0;
 
-  arrived(time: number): void {
-    const gap = time - (this.last ?? time);
+  // frames: how many the video has gone on by; a page that is busy is not told of every one
+  arrived(time: number, frames = 1): void {
+    const gap = (time - (this.last ?? time)) / frames;
     this.last = time;
     if (gap <= 0) return;
     this.gaps.push(gap);

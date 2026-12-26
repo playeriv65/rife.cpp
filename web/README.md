@@ -75,6 +75,8 @@ list that scrolls. If the page shows no video yet, it waits for one.
 - **Full screen.** Most players put a container on full screen, and nothing changes. When the `<video>` itself is on full screen, only the browser's top layer is seen: the element becomes a popover and gets into it.
 - **The browser's own controls and subtitles** are drawn inside of the video. While the mouse moves over a video with `controls` the lowest 96 pixels stay free; the text of a `<track>` is written again above our picture.
 - **Frames of other sites.** `activeTab` opens the page and its frames of the same site. For a video in a frame of another site the popup names the site and asks for it alone (`optional_host_permissions`).
+- **While the page is held up**, as it may be on the way to full screen, the browser goes on drawing the `<video>`, but a canvas needs the page. So an animation of its opacity, which does not need it, takes our canvas away after 64 ms, and every picture of the
+  page begins it anew (`away` in `src/player.ts`): the original plays on until the page is back. The one exception is a page that is held up before its first picture in the new size: until then the browser changes nothing but the `<video>`.
 - **When the original is shown:** until the first level is compiled, while the video pauses, seeks or waits for data, in picture in picture, below 10 frames per second, when it has as many as the screen, and whenever nothing new was
   drawn for a quarter of a second or four frames.
 - **Left alone:** protected videos, videos from another site without CORS, pages without https (no WebGPU there).
