@@ -49,6 +49,7 @@ Future<Widget> _onDesktop(String? video) async {
   return PanelApp(
     log: log,
     reports: _reports,
+    platform: Platform.operatingSystem,
     system: system,
     rife: LoggedRife(ProcessRife.of(folders, said: (line) => log.add('rife', line)), log),
     files: DesktopFiles(),
@@ -81,6 +82,7 @@ Future<Widget> _onPhone() async {
   return PanelApp(
     log: log,
     reports: _reports,
+    platform: Platform.operatingSystem,
     system: system,
     rife: LoggedRife(PhoneRife(rife, phone), log),
     files: PhoneFiles(phone),

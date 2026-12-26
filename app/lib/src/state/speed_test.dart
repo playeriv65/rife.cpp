@@ -44,6 +44,7 @@ class SpeedTest extends ChangeNotifier {
 
   /// Done when it is clear which results are those of this computer.
   late final Future<void> _known;
+  Future<void> get known => _known;
 
   /// The size of picture that [stateOf] is about, and a brief look.
   static const lines = 1080;

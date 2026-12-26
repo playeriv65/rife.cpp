@@ -6,6 +6,7 @@ import '../../state/playback.dart';
 import '../../state/recent.dart';
 import '../labels.dart';
 import '../preparation.dart';
+import '../report.dart';
 import 'link_field.dart';
 import 'path_text.dart';
 
@@ -129,6 +130,7 @@ class _WelcomeState extends State<Welcome> {
     children: [
       Text(l10n.errorNoWebGpu, textAlign: TextAlign.center),
       TextButton(onPressed: widget.onDownloads, child: Text(l10n.download)),
+      const ReportButton('no_webgpu'),
     ],
   );
 }

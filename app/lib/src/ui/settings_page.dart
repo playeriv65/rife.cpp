@@ -82,6 +82,21 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
             ],
           ),
+          // Not below the models, where nobody on a phone would look
+          ReportButton(
+            'settings',
+            builder: (open, label) => Padding(
+              padding: const EdgeInsets.only(top: 28),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.tonalIcon(
+                  onPressed: open,
+                  icon: const Icon(Icons.outgoing_mail),
+                  label: Text(label),
+                ),
+              ),
+            ),
+          ),
           // Of the extension, chosen in the popup of its button; what is left here is what its service worker registers (web/extension/background.js)
           if (widget.preferences['sites'] case final Map<String, Object?> sites when sites.isNotEmpty) ...[
             const SizedBox(height: 28),
@@ -116,7 +131,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 onPressed: () => showAbout(context, demo: widget.demo, browser: widget.browser),
                 child: Text(l10n.about),
               ),
-              const ReportButton('settings'),
             ],
           ),
         ],
@@ -146,9 +160,10 @@ class _Tuning extends StatelessWidget {
           children: [
             Text(l10n.tuning, style: textTheme.titleMedium),
             Text(l10n.tuningAbout, style: TextStyle(color: colorScheme.onSurfaceVariant)),
-            if (failure != null)
-              Text(errorText(l10n, failure), style: TextStyle(color: colorScheme.error))
-            else if (result != null && tuning.progress == null)
+            if (failure != null) ...[
+              Text(errorText(l10n, failure), style: TextStyle(color: colorScheme.error)),
+              ReportButton(failure.code),
+            ] else if (result != null && tuning.progress == null)
               Text(switch (result.best) {
                 _ when !result.current => l10n.tuningOld,
                 [] => l10n.tuningNothing,
@@ -237,8 +252,10 @@ class _Row extends StatelessWidget {
               ].join('  ·  '),
               style: muted,
             ),
-            if (models.error(model) case final error?)
+            if (models.error(model) case final error?) ...[
               Text(errorText(l10n, error), style: TextStyle(color: colorScheme.error)),
+              ReportButton(error.code),
+            ],
             if (progress != null)
               Row(
                 spacing: 12,

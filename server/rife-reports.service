@@ -1,6 +1,8 @@
 # /etc/systemd/system/rife-reports.service: docs/release.md, "Reports"
 [Unit]
 Description=Reports from RIFE Kit
+Requires=rife-reports.socket
+After=rife-reports.socket
 
 [Service]
 User=rifereports
@@ -10,7 +12,8 @@ StateDirectoryMode=0700
 Restart=always
 RestartSec=5
 UMask=0077
-# It writes its folder, listens to this computer only, and may do nothing else
+# It writes its folder, answers on the socket that it is given, and may do nothing else: it has no network of its own
+PrivateNetwork=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes

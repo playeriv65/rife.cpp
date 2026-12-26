@@ -98,8 +98,21 @@ const refusing = (which) => `(() => {
   };
 })()`;
 
+// Takes the report instead of the server that the page was built with
+const receiver = `(() => {
+  const { fetch } = window;
+  window.fetch = async (to, init) => {
+    if (init?.method !== 'POST') return fetch(to, init);
+    window.report = await new Response(new Blob([init.body]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+    return new Response('{"number": "K7Q2MX"}');
+  };
+})()`;
+
 // The button of the log that folds it
 const LAST = `(() => { const b = [...document.querySelectorAll('#log button')].at(-1)?.getBoundingClientRect(); return b && JSON.stringify([b.x + 9, b.y + 9]); })()`;
+
+const placeOf = (name) =>
+  `(() => { const b = [...document.querySelectorAll('#log button')].find((b) => b.offsetWidth && b.textContent === '${name}')?.getBoundingClientRect(); return b && JSON.stringify([b.x + 9, b.y + 9]); })()`;
 
 const TESTS = {
   // The choice of the quality is one tap away while a film plays, and the log says what the page holds
@@ -127,6 +140,36 @@ const TESTS = {
     console.log(await app.page.evaluate(`document.querySelector('#log pre').textContent`));
     await app.tap('日志', 60, LAST);
     await app.shot('phone_4_log');
+    return app;
+  },
+  // A report from the log over the page has all that the page wrote down, also before it was loaded again; the page needs RIFE_REPORTS_ADDRESS, whatever it says
+  async report() {
+    const app = await open(`${receiver}; ${refusing("d.label.startsWith('b4_')")}`);
+    await app.sees('可以运行 RIFE');
+    await app.tap('测速');
+    await app.sees('重新测', 300);
+    await app.page.send('Page.navigate', { url: `${home}data/kit/index.html?log` });
+    await app.ready();
+    await app.tap('发送报告', 60, placeOf('发送报告'));
+    await app.tap('发送');
+    await app.sees('去 GitHub 提问题'); // it was sent
+    await app.shot('phone_8_sent');
+    const { log, about, platform, system, benchmark } = await app.page.evaluate('report');
+    assert.deepEqual([about, platform], ['log', 'web']);
+    assert.match(system, /^Mozilla/);
+    assert(benchmark.sizes[0].items.length);
+    for (const part of [
+      /^GPU: /m,
+      /^features: /m,
+      /^limits: .*maxBufferSize \d/m,
+      /^plays: h264/m,
+      /page: \+ [\d.]+ MB/,
+      /b4_\w+ .*\(internal\): refused/,
+      /rife: device\.presets done/,
+    ])
+      assert.match(log, part);
+    assert.equal(log.match(/kit: started/g).length, 2);
+    assert.doesNotMatch(log, /localhost/);
     return app;
   },
   // The whole test of the speed and the demo fit into 300 MB, and nothing is left behind

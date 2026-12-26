@@ -211,7 +211,7 @@ class _Facts extends StatelessWidget {
         icon: const Icon(Icons.copy),
         label: Text(l10n.copyForIssue),
       ),
-      ReportButton(test.wrong?.code ?? 'device'),
+      const ReportButton('device'),
       if (test.busy) Text(l10n.busyWhenMeasured, style: Theme.of(context).textTheme.bodySmall),
       if (page.tuning case final tuning?
           when tuning.reminds &&

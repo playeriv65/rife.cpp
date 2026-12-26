@@ -1109,8 +1109,7 @@ class L10nEn extends L10n {
   String get reportVersions => 'Versions';
 
   @override
-  String get whereItGoes =>
-      'It goes to the server of the developer of RIFE Kit and is deleted after 180 days. You get a number, with which you can have it deleted earlier.';
+  String get whereItGoes => 'It goes to the server of the developer of RIFE Kit and is deleted after 180 days.';
 
   @override
   String get send => 'Send';
@@ -1128,15 +1127,7 @@ class L10nEn extends L10n {
   String get reportNoConnection => 'Not sent: the server cannot be reached. Check the network and try again.';
 
   @override
-  String get reportSent => 'Sent, thank you';
-
-  @override
-  String reportNumber(String number) {
-    return 'Number $number';
-  }
-
-  @override
-  String get whatTheNumberIsFor => 'If you want an answer, open an issue on GitHub. The number is filled in already.';
+  String get reportSent => 'Sent';
 
   @override
   String get copy => 'Copy';

@@ -1,29 +1,43 @@
+import 'dart:js_interop';
+
 import 'package:web/web.dart';
 
 import '../ports/log_store.dart';
 
-/// Under a name in the storage of the site, which has room for little.
+/// The one log of the page (web/src/log.ts), which also has what the browser and its GPU say. index.html has loaded it already.
 class WebLog implements LogStore {
-  static const _most = 100000;
-  final String _name;
-  String _text;
-  WebLog(this._name) : _text = window.localStorage.getItem(_name) ?? '';
+  final _Page _page;
+  WebLog._(this._page);
+
+  static Future<WebLog> open() async => WebLog._(
+    _Page._(await importModule(Uri.parse(document.baseURI).resolve('engine/log.js').toString().toJS).toDart),
+  );
+
+  /// The browser, and the device where it says which one it is.
+  Future<String> system() async => (await _page.system().toDart).toDart;
+
+  /// [clean] goes over what the page itself writes.
+  void cleanWith(String Function(String) clean) => _page.cleanWith(((String text) => clean(text)).toJS);
+
+  /// The log over the page (`?log`) gets a button that calls [open] with what to call when the sheet is closed.
+  void onSend(void Function(void Function() closed) open) =>
+      _page.onSend(((JSFunction closed) => open(() => closed.callAsFunction())).toJS);
 
   @override
-  void add(String text) {
-    _text += text;
-    if (_text.length > _most) _text = _text.substring(_text.indexOf('\n', _text.length - _most ~/ 2) + 1);
-    try {
-      window.localStorage.setItem(_name, _text);
-    } on Object {
-      // Full, or not allowed: it is there until the page is closed
-    }
-  }
+  void add(String text) => _page.add(text);
 
   @override
-  String read() => _text;
+  String read() => _page.read();
 
   /// Another tab may be open, which the page does not find out; hidden ones have no say (Log).
   @override
   bool get shared => false;
+}
+
+extension type _Page._(JSObject _) implements JSObject {
+  external void add(String text);
+  external String read();
+  external JSPromise<JSString> system();
+  external void cleanWith(JSFunction clean);
+  external void onSend(JSFunction open);
 }

@@ -25,9 +25,9 @@ This program will not transfer any information to other networked systems unless
 
 - Nothing is sent by itself: no statistics, no reports of crashes, no search for updates. The result of the speed test and the log stay on the computer; the log is at most 0.5 MB.
 - RIFE Kit sends a report when you press "Send report" and then "Send", and shows all of it before. It contains the log (what the program, the engine, mpv and the tools did, with errors and times), the GPU with its driver and
-  features, the last speed test, the settings of the player, the versions of RIFE Kit and of the system, and what you write into it. Names of files, paths, links, titles and the name of the user are taken out before; pictures and sound are
+  features, in a browser what that says of itself, its GPU and the memory in use, the last speed test, the settings of the player, the versions of RIFE Kit and of the system, and what you write into it. Names of files, paths, links, titles and the name of the user are taken out before; pictures and sound are
   never in it.
-- Reports go to the server of the developer in Osaka, Japan, over https, and nowhere else. It keeps no address of the sender, only the developer reads them, and they are deleted after 180 days. To have one deleted earlier, open an
+- Reports go to the server of the developer in Japan, over https, and nowhere else. It keeps no address of the sender, only the developer reads them, and they are deleted after 180 days. To have one deleted earlier, open an
   [issue](https://github.com/playeriv65/rife.cpp/issues) with its number.
 - A link that you open is fetched by mpv from the address in it. For a page of a video site mpv starts [yt-dlp](https://github.com/yt-dlp/yt-dlp), if you have installed it, and that contacts the site; the site then
   sees your address, as with a browser, and its own privacy policy applies.

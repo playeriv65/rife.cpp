@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:ui_web';
 
@@ -39,10 +40,14 @@ Future<Widget> start(List<String> arguments) async {
       'mediabunny',
     ], 'https://github.com/Vanilagy/mediabunny\n\n${(await file.text().toDart).toDart}');
   });
-  final system = window.navigator.userAgent;
-  final log = Log(WebLog('rife-kit-log'), endsHidden: true)
+  final page = await WebLog.open(), system = await page.system();
+  final log = Log(page, endsHidden: true)
     ..start('RIFE Kit $version, $system')
     ..catchErrors();
+  page.cleanWith(log.cleaner.call);
+  final asked = StreamController<void Function()>.broadcast();
+  final sends = _reports.isNotEmpty && !packed; // a page of the extension belongs to another site
+  if (sends) page.onSend(asked.add);
   final picture = Picture(), files = WebFiles(), film = siteFile(_demo);
   final (demo, _) = await (
     packed ? Future.value(false) : window.fetch(film.toJS, RequestInit(method: 'HEAD')).toDart.then((it) => it.ok),
@@ -60,7 +65,9 @@ Future<Widget> start(List<String> arguments) async {
     browser: true,
     extension: packed,
     log: log,
-    reports: _reports.isEmpty ? null : const WebReports(_reports),
+    reports: sends ? const WebReports(_reports) : null,
+    reportAsked: asked.stream,
+    platform: 'web',
     system: system,
     rife: LoggedRife(WebRife(version), log),
     files: files,

@@ -10,6 +10,7 @@ import '../state/playback.dart';
 import '../state/speed_test.dart';
 import 'labels.dart';
 import 'level_table.dart';
+import 'report.dart';
 import 'room.dart';
 import 'timing_sign.dart';
 
@@ -263,6 +264,10 @@ class PreparationLine extends StatelessWidget {
             TimingSign(sign, size: 18, label: word),
           if (next != null && trouble == null) Text(presetLabel(l10n, next)),
           Flexible(child: Text(word)),
+          if (trouble != null)
+            ReportButton(
+              (devices.failure ?? test.wrong ?? test.failure)?.code ?? (test.noModel ? 'no_model' : 'no_device'),
+            ),
         ],
       );
     },

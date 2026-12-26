@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Takes the reports that people send from RIFE Kit, one file each, and shows them to us. Python 3.11, nothing else. Set up: docs/release.md, "Reports"
 
-reports.py serve          answers POST on 127.0.0.1:8377, behind the web server
-reports.py list           number, time, program, what it was sent at, what the person wrote
+reports.py serve          answers POST behind the web server, on the socket that systemd gives it, else on 127.0.0.1:8377
+reports.py list [COUNT]   the newest first: time (TZ says where), computer, GPU, what it was sent at, what the person wrote, the first error, times of the levels
 reports.py show NUMBER    all of it; `show NUMBER log` only the log
 reports.py table          a line for every GPU with its driver: times of the levels, and whether its pictures are right
 reports.py delete NUMBER
@@ -19,6 +19,7 @@ import os
 import pathlib
 import re
 import secrets
+import socket
 import sys
 import threading
 import time
@@ -157,7 +158,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 def server(port):
     FOLDER.mkdir(parents=True, exist_ok=True, mode=0o700)
-    it = http.server.ThreadingHTTPServer(('127.0.0.1', port), Handler)
+    systemd = os.environ.get('LISTEN_FDS') == '1'
+    it = http.server.ThreadingHTTPServer(('127.0.0.1', port), Handler, bind_and_activate=not systemd)
+    if systemd:
+        it.socket.close()
+        it.socket = socket.socket(fileno=3)
     it.daemon_threads = True
     it.limits, it.places = Limits(), threading.Semaphore(AT_ONCE)
 
@@ -202,29 +207,88 @@ def at(value, *names):
     return value
 
 
+def several(value):
+    return value if isinstance(value, list) else []
+
+
 def speeds(benchmark, lines):
-    """Milliseconds of the GPU per new frame, the fastest level first."""
-    items = at(benchmark, lines, 'items')
-    times = [at(item, 'gpu_mean_ms') for item in items] if isinstance(items, list) else []
-    return ' '.join(f'{ms:.1f}' for ms in times[:5] if isinstance(ms, (int, float)) and abs(ms) < 1e6)
+    """Milliseconds of the GPU per new frame at so many lines, by level, as they were timed."""
+    return [
+        (plain(at(item, 'level') or '?', 12), f'{ms:.1f}')
+        for size in several(at(benchmark, 'sizes'))
+        if at(size, 'lines') == lines
+        for item in several(at(size, 'items'))[:12]
+        if isinstance(ms := at(item, 'gpu_mean_ms'), (int, float)) and abs(ms) < 1e6
+    ]
 
 
-def picture(benchmark):
-    if 'wrong_picture' in str(at(benchmark, 'error')):
+def picture(report):
+    if 'wrong_picture' in str(at(report, 'benchmark', 'error')):
         return 'WRONG'
-    db = [at(benchmark, lines, 'check_db') for lines in ('1080', '2160')]
-    db = [x for x in db if isinstance(x, (int, float)) and abs(x) < 1e6]
-    return f'{min(db):.0f} dB' if db else 'error' if at(benchmark, 'error') else '-'
+    last = [check for device in several(report.get('devices'))[:1] for check in several(at(device, 'checks'))][-1:]
+    return plain(at(last[0], 'result') or '-', 12) if last else '-'
 
 
-def show_list(_):
-    for file in files():
+BROWSERS = {
+    'Edge': r'Edg(?:A|iOS)?/(\d+)',
+    'Opera': r'OPR/(\d+)',
+    'Samsung Internet': r'SamsungBrowser/(\d+)',
+    'Firefox': r'(?:Firefox|FxiOS)/(\d+)',
+    'Chrome': r'(?:Chrome|CriOS)/(\d+)',
+    'Safari': r'Version/([\d.]+).* Safari/',
+}
+SYSTEMS = {
+    r'(iPhone|iPad).*? OS ([\d_]+)': r'\1, iOS \2',
+    r'Android ([\d.]+)': r'Android \1',
+    'Mac OS X': 'Mac',
+    'Windows': 'Windows',
+    'CrOS': 'ChromeOS',
+    'Linux': 'Linux',
+}
+
+
+def computer(system):
+    """Device, system and browser out of what a browser calls itself; it hides the device, which then stands in brackets behind it. Programs say it themselves."""
+    if not system.startswith('Mozilla/'):
+        return system
+    if more := re.search(r'\[([^\]]+)\]$', system):
+        words = [more[1]]
+    else:
+        found = ((re.search(name, system), text) for name, text in SYSTEMS.items())
+        words = [match.expand(text).replace('_', '.') for match, text in found if match][:1]
+    words += [f'{name} {match[1]}' for name, version in BROWSERS.items() if (match := re.search(version, system))][:1]
+    return ', '.join(words) or system
+
+
+def first_error(log):
+    """The first line since the last start that sounds like one, without its time."""
+    lines = log[max(log.rfind(' kit: started'), 0) :].splitlines()
+    found = (line for line in lines if re.search(r'error|failed|\bLOST\b|no device|no adapter', line, re.IGNORECASE))
+    return re.sub(r'^\S+ \S+Z ', '', next(found, ''))
+
+
+def show_list(arguments):
+    blocks = []
+    for file in files()[::-1][: arguments.count]:
         report = read(file)
-        words = [
-            plain(report.get(name) or '-', longest)
-            for name, longest in (('program', 20), ('system', 30), ('about', 18), ('said', 80))
+        gpu = at(report, 'benchmark', 'device') or next((at(d, 'name') for d in several(report.get('devices'))), None)
+        first = [
+            file.name[:-8],
+            time_of(file),
+            plain(report.get('platform') or '-', 10),
+            plain(computer(str(report.get('system') or '-')), 60),
+            plain(gpu or 'no GPU', 40),
+            plain(report.get('program') or '-', 24),
         ]
-        print(file.name[:-8], time_of(file), *words, sep='  ')
+        said = plain(report.get('said') or '', 300)
+        lines = ['  '.join(first), f'  from {plain(report.get("about") or "-", 24)}' + (f': {said}' if said else '')]
+        if error := first_error(report['log']) or at(report, 'benchmark', 'error'):
+            lines.append(f'  first error: {plain(error, 200)}')
+        for size in (1080, 1440, 2160):
+            if times := speeds(report.get('benchmark'), size):
+                lines.append(f'  {size}p: {", ".join(" ".join(pair) for pair in times)} ms')
+        blocks.append('\n'.join(lines))
+    print('\n\n'.join(blocks))
 
 
 def show(arguments):
@@ -253,9 +317,9 @@ def table(_):
             name,
             driver,
             plain(report.get('system') or '-', 24),
-            *(speeds(benchmark, x) or '-' for x in ('1080', '2160')),
+            *(' '.join(ms for _, ms in speeds(benchmark, x)) or '-' for x in (1080, 2160)),
         ]
-        rows[name, driver] += [picture(benchmark), file.name[:-8]]
+        rows[name, driver] += [picture(report), file.name[:-8]]
     head = ['GPU', 'driver', 'system', '1080p, ms', '4K, ms', 'picture', 'report']
     rows = [head, *(rows[key] for key in sorted(rows))]
     widths = [max(len(row[i]) for row in rows) for i in range(len(head))]
@@ -269,7 +333,9 @@ def main():
     serve = actions.add_parser('serve')
     serve.add_argument('--port', type=int, default=8377)
     serve.set_defaults(run=lambda a: server(a.port).serve_forever())
-    actions.add_parser('list').set_defaults(run=show_list)
+    latest = actions.add_parser('list')
+    latest.add_argument('count', nargs='?', type=int, default=20)
+    latest.set_defaults(run=show_list)
     one = actions.add_parser('show')
     one.add_argument('number')
     one.add_argument('part', nargs='?')

@@ -53,8 +53,11 @@ class PanelApp extends StatefulWidget {
   /// Where reports go; null: none can be sent.
   final Reports? reports;
 
-  /// The system with its version, for reports.
-  final String system;
+  /// `web` or the kind of system, and the system with its version, for reports.
+  final String platform, system;
+
+  /// Asks for a report from outside of the interface, each with what to call when its sheet is closed.
+  final Stream<void Function()>? reportAsked;
   const PanelApp({
     super.key,
     required this.rife,
@@ -70,7 +73,9 @@ class PanelApp extends StatefulWidget {
     this.demo,
     this.log,
     this.reports,
+    this.platform = '',
     this.system = '',
+    this.reportAsked,
   });
 
   @override
@@ -107,6 +112,7 @@ class _PanelAppState extends State<PanelApp> {
       widget.preferences,
       _devices,
       program: 'RIFE Kit $version',
+      platform: widget.platform,
       system: widget.system,
     ),
     _ => null,
@@ -163,27 +169,30 @@ class _PanelAppState extends State<PanelApp> {
     child: Reporting(
       reporter: _reporter,
       files: widget.files,
-      child: Scaffold(
-        body: HomePage(
-          rife: widget.rife,
-          files: widget.files,
-          preferences: widget.preferences,
-          catalog: _catalog,
-          queue: _queue,
-          playback: _playback,
-          devices: _devices,
-          tuning: _tuning,
-          sections: [
-            for (final section in Section.values)
-              if (section != Section.downloads || widget.onDownloads != null) section,
-          ],
-          start: widget.video == null ? Section.startOf(widget.preferences) : Section.player,
-          barBelow: widget.browser || widget.handheld != null,
-          browser: widget.browser,
-          extension: widget.extension,
-          testsItself: _testsItself,
-          onDownloads: widget.onDownloads,
-          models: _models,
+      child: AskedReport(
+        asked: widget.reportAsked,
+        child: Scaffold(
+          body: HomePage(
+            rife: widget.rife,
+            files: widget.files,
+            preferences: widget.preferences,
+            catalog: _catalog,
+            queue: _queue,
+            playback: _playback,
+            devices: _devices,
+            tuning: _tuning,
+            sections: [
+              for (final section in Section.values)
+                if (section != Section.downloads || widget.onDownloads != null) section,
+            ],
+            start: widget.video == null ? Section.startOf(widget.preferences) : Section.player,
+            barBelow: widget.browser || widget.handheld != null,
+            browser: widget.browser,
+            extension: widget.extension,
+            testsItself: _testsItself,
+            onDownloads: widget.onDownloads,
+            models: _models,
+          ),
         ),
       ),
     ),

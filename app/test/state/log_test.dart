@@ -110,7 +110,7 @@ void main() {
       time.flushMicrotasks();
       bench.playback.dispose();
       expect(said(), contains('player: 1920x1080, 24.000 fps, decoder processor, screen 2560x1440 60 Hz'));
-      expect(said(), contains('player: smooth, high, mean 5.0 ms, P95 6.0 ms, shown 60 of 60 fps'));
+      expect(said(), contains('player: smooth, 720/3, mean 5.0 ms, P95 6.0 ms, shown 60 of 60 fps'));
       expect(said(), contains(startsWith('player: error ended: exit status 1')));
       expect(store.text, isNot(contains('活着')));
     });

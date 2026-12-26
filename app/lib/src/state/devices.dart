@@ -42,6 +42,7 @@ class Devices extends ChangeNotifier {
       : _others.putIfAbsent(device, () => SpeedTest(_rife, _preferences, _models, device: device.id));
 
   late final Future<void> _loading;
+  Future<void> get loading => _loading;
 
   /// The page about them is there, which shows more than the player needs.
   Future<void> measureRates() async {

@@ -2069,7 +2069,7 @@ abstract class L10n {
   /// No description provided for @whereItGoes.
   ///
   /// In en, this message translates to:
-  /// **'It goes to the server of the developer of RIFE Kit and is deleted after 180 days. You get a number, with which you can have it deleted earlier.'**
+  /// **'It goes to the server of the developer of RIFE Kit and is deleted after 180 days.'**
   String get whereItGoes;
 
   /// No description provided for @send.
@@ -2105,20 +2105,8 @@ abstract class L10n {
   /// No description provided for @reportSent.
   ///
   /// In en, this message translates to:
-  /// **'Sent, thank you'**
+  /// **'Sent'**
   String get reportSent;
-
-  /// No description provided for @reportNumber.
-  ///
-  /// In en, this message translates to:
-  /// **'Number {number}'**
-  String reportNumber(String number);
-
-  /// No description provided for @whatTheNumberIsFor.
-  ///
-  /// In en, this message translates to:
-  /// **'If you want an answer, open an issue on GitHub. The number is filled in already.'**
-  String get whatTheNumberIsFor;
 
   /// No description provided for @copy.
   ///

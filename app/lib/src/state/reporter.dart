@@ -13,12 +13,26 @@ class Reporter {
   final Preferences _preferences;
   final Devices _devices;
 
-  /// The version of this program, and the system with its version.
-  final String _program, _system;
-  Reporter(this._reports, this.log, this._preferences, this._devices, {required this._program, required this._system});
+  /// The version of this program, `web` or the kind of system, and the system with its version.
+  final String _program, _platform, _system;
+  Reporter(
+    this._reports,
+    this.log,
+    this._preferences,
+    this._devices, {
+    required this._program,
+    required this._platform,
+    required this._system,
+  });
 
   /// Of the settings only these go along; the others are films that were played, or in the report already.
   static const _settings = ['language', 'smooth', 'level', 'fps', 'model', 'volume', 'boost'];
+
+  /// Soon after the start the GPU and its times are not known yet. A GPU that never answers is a reason for a report, so this waits for a moment only.
+  Future<void> ready() => (
+    _devices.loading,
+    _devices.speedTest.known,
+  ).wait.timeout(const Duration(seconds: 3), onTimeout: () => (null, null));
 
   /// What a report would have now. [about]: the code of the error that it was asked for at, or the page.
   Json collect(String about) {
@@ -35,6 +49,7 @@ class Reporter {
       'about': about,
       'program': _program,
       'engine': test.version,
+      'platform': _platform,
       'system': _system,
       'texts': _preferences.language,
       'devices': [

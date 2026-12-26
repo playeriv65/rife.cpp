@@ -1099,7 +1099,7 @@ class L10nZh extends L10n {
   String get reportVersions => '版本';
 
   @override
-  String get whereItGoes => '报告发到 RIFE Kit 开发者的服务器，180 天后自动删除。发送后会得到一个编号，凭编号可以要求提前删除。';
+  String get whereItGoes => '报告发到 RIFE Kit 开发者的服务器，180 天后自动删除。';
 
   @override
   String get send => '发送';
@@ -1117,15 +1117,7 @@ class L10nZh extends L10n {
   String get reportNoConnection => '没有发出去：连不上服务器。请检查网络后再试。';
 
   @override
-  String get reportSent => '已发送，谢谢';
-
-  @override
-  String reportNumber(String number) {
-    return '编号 $number';
-  }
-
-  @override
-  String get whatTheNumberIsFor => '想得到回复，可以在 GitHub 上提一个问题，编号会自动填好。';
+  String get reportSent => '已发送';
 
   @override
   String get copy => '复制';

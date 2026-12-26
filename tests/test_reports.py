@@ -26,7 +26,9 @@ REPORT = {
     'benchmark': {
         'device': 'Radeon 780M',
         'driver': '32.0.21030.2001',
-        '1080': {'check_db': 61.2, 'items': [{'gpu_mean_ms': 3.14}, {'gpu_mean_ms': 5}]},
+        'sizes': [
+            {'lines': 1080, 'items': [{'level': '360/3', 'gpu_mean_ms': 3.14}, {'level': '720/4', 'gpu_mean_ms': 5}]}
+        ],
     },
 }
 
@@ -163,9 +165,80 @@ def test_old_ones_go_by_themselves(reports, send):
     assert len(reports.files()) == 1 and not old.exists() and (reports.FOLDER / 'notes.txt').exists()
 
 
+ERRORS = """GPU: apple / metal-3
+2026-12-26 09:00:00.000Z kit: started, RIFE Kit 0.1.0
+2026-12-26 09:00:01.000Z page: error: of the day before
+2026-12-26 10:00:00.000Z kit: started, RIFE Kit 0.1.0
+2026-12-26 10:00:01.000Z rife: device.presets level=quality
+2026-12-26 10:00:02.000Z page: GPUValidationError (GPU 1): b4_head
+2026-12-26 10:00:03.000Z rife: device.presets failed after 1.0 s"""
+
+
+@pytest.mark.parametrize(
+    ('system', 'words'),
+    [
+        (
+            'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1',
+            'iPhone, iOS 18.7, Safari 26.1',
+        ),
+        (
+            'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Mobile Safari/537.36 [CPH2747, Android 16.0.0]',
+            'CPH2747, Android 16.0.0, Chrome 149',
+        ),
+        (
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36 Edg/149.0.0.0 [Windows 19.0.0]',
+            'Windows 19.0.0, Edge 149',
+        ),
+        ('Mozilla/5.0 (X11; Linux x86_64; rv:151.0) Gecko/20100101 Firefox/151.0', 'Linux, Firefox 151'),
+        ('OnePlus CPH2747, 16', 'OnePlus CPH2747, 16'),
+    ],
+)
+def test_the_computer_in_words(reports, system, words):
+    assert reports.computer(system) == words
+
+
+def test_the_list_says_what_happened_the_newest_first(reports, send, monkeypatch):
+    then = 1798279200  # 2026-12-26 10:00 UTC
+    for i, change in enumerate(({'said': 'the older one'}, {'platform': 'web', 'about': 'log', 'log': ERRORS})):
+        number = send(packed({**REPORT, **change}))[1]['number']
+        os.utime(reports.FOLDER / f'{number}.json.gz', (then + i, then + i))
+    monkeypatch.setenv('TZ', 'Asia/Tokyo')
+    new, old = run(reports, 'list')[1].split('\n\n')
+    assert 'the older one' in old and 'the older one' not in new
+    assert number in new and 'web' in new and 'from log' in new and 'Radeon 780M' in new
+    if sys.platform != 'win32':  # which has no names of zones
+        assert '2026-12-26 19:00' in new
+    assert 'first error: page: GPUValidationError (GPU 1): b4_head' in new
+    assert '1080p: 360/3 3.1, 720/4 5.0 ms' in new
+    assert number in run(reports, 'list', '1')[1] and 'the older one' not in run(reports, 'list', '1')[1]
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='systemd')
+def test_it_takes_the_socket_of_systemd(reports, tmp_path):
+    path = str(tmp_path / 'socket')
+    with socket.socket(socket.AF_UNIX) as listening:
+        listening.bind(path)
+        listening.listen()
+        fd = listening.fileno()
+        start = f"import os, sys; os.dup2({fd}, 3); os.execv(sys.executable, ['python', {str(SCRIPT)!r}, 'serve'])"
+        process = subprocess.Popen([sys.executable, '-c', start], pass_fds=[fd], env={**os.environ, 'LISTEN_FDS': '1'})
+        try:
+            with socket.socket(socket.AF_UNIX) as s:
+                s.settimeout(10)
+                s.connect(path)
+                body = packed(REPORT)
+                s.sendall(b'POST /report HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n' % len(body) + body)
+                assert b' 200 ' in s.recv(100)
+        finally:
+            process.kill()
+            process.wait()
+    assert len(reports.files()) == 1
+
+
 def test_the_table_of_devices(reports, send):
-    send(packed({**REPORT, 'benchmark': {**REPORT['benchmark'], '1080': {'check_db': 50, 'items': []}}}))
-    send(packed(REPORT))
+    send(packed({**REPORT, 'benchmark': {**REPORT['benchmark'], 'sizes': []}}))
+    time.sleep(0.05)  # files of one moment have no order
+    send(packed({**REPORT, 'devices': [{'checks': [{'result': 'wrong'}, {'result': 'right', 'db': 61.2}]}]}))
     send(
         packed(
             {
@@ -181,7 +254,7 @@ def test_the_table_of_devices(reports, send):
     send(packed({'format': 1, 'log': ''}))
     head, *rows = run(reports, 'table')[1].splitlines()
     assert [row.split('  ')[0] for row in rows] == ['Arc B580', 'Radeon 780M', 'no GPU']
-    assert 'WRONG' in rows[0] and '3.1 5.0' in rows[1] and '61 dB' in rows[1]
+    assert 'WRONG' in rows[0] and '3.1 5.0' in rows[1] and 'right' in rows[1]
 
 
 def test_what_a_stranger_wrote_does_nothing_to_the_terminal(reports, send):
@@ -191,8 +264,7 @@ def test_what_a_stranger_wrote_does_nothing_to_the_terminal(reports, send):
         'devices': [None],
         'benchmark': {
             'device': [bad],
-            '1080': {'items': [{'gpu_mean_ms': bad}, 3, {'gpu_mean_ms': 1e300}]},
-            '2160': bad,
+            'sizes': [bad, {'lines': bad, 'items': [{'gpu_mean_ms': bad, 'level': [bad]}, 3, {'gpu_mean_ms': 1e300}]}],
         },
     }
     numbers = [
@@ -202,7 +274,8 @@ def test_what_a_stranger_wrote_does_nothing_to_the_terminal(reports, send):
         status, out, errors = run(reports, *arguments)
         assert status == 0, errors
         assert not set(out) & set('\x1b\x07\x9b\r\u202e')
-    assert len(run(reports, 'list')[1].splitlines()) == 3
+    blocks = run(reports, 'list')[1].split('\n\n')
+    assert len(blocks) == 3 and all(line.startswith('  ') for block in blocks for line in block.splitlines()[1:])
 
 
 @pytest.mark.parametrize('number', ['../../etc/passwd', '/etc/passwd', '', 'ABC', 'ABCDEF/..', '*'])

@@ -1,5 +1,6 @@
 // "Send report": where it is offered, what goes along, and that nothing goes without the click.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -25,6 +26,7 @@ void main() {
   late MemoryLog lines;
   late MemoryReports reports;
   late PinnedFiles files;
+  late StreamController<void Function()> asked;
   setUpAll(loadRoboto);
   setUp(() {
     rife = MemoryRife();
@@ -32,6 +34,7 @@ void main() {
     lines = MemoryLog();
     reports = MemoryReports();
     files = PinnedFiles();
+    asked = StreamController();
   });
 
   Future<void> open(WidgetTester tester, {bool address = true, String? video, bool start = true}) async {
@@ -47,7 +50,9 @@ void main() {
       PanelApp(
         log: log,
         reports: address ? reports : null,
+        platform: 'windows',
         system: 'windows 11',
+        reportAsked: asked.stream,
         rife: LoggedRife(rife, log),
         files: files,
         player: player,
@@ -90,13 +95,14 @@ void main() {
     final report = reports.sent.single;
     expect(report['said'], 'green picture');
     expect(report['about'], 'device');
+    expect(report['platform'], 'windows');
     expect(report['settings'], {'smooth': true});
     expect(report['devices'], isNotEmpty);
     final text = jsonEncode(report);
     for (final piece in ['活着', 'Wang', '影片', 'To Live', 'uuid', 'secret']) {
       expect(text, isNot(contains(piece)));
     }
-    expect(find.text('Number K7Q2MX'), findsOneWidget);
+    expect(find.text('K7Q2MX'), findsOneWidget);
     await tap(tester, 'Open an issue');
     final issue = files.browsed.single;
     expect(issue.toString(), startsWith('https://github.com/playeriv65/rife.cpp/issues/new?template=bug.yml'));
@@ -109,13 +115,13 @@ void main() {
     tester.view.physicalSize = const Size(360, 640);
     await tester.pumpAndSettle();
     await tap(tester, Icons.settings_outlined);
-    await tester.scrollUntilVisible(find.text('Send report'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('Send report').hitTestable(), findsOneWidget, reason: 'nobody scrolls for it');
     await tap(tester, 'Send report');
     await tap(tester, 'Log');
     await tap(tester, Icons.arrow_back);
     await tester.ensureVisible(find.text('Send'));
     await tap(tester, 'Send');
-    expect(find.text('Number K7Q2MX'), findsOneWidget);
+    expect(find.text('K7Q2MX'), findsOneWidget);
   });
 
   testWidgets('a program without an address has no button', (tester) async {
@@ -135,7 +141,7 @@ void main() {
     expect(find.textContaining('Not sent'), findsOneWidget);
     reports.failure = null;
     await tap(tester, 'Send');
-    expect(find.text('Number K7Q2MX'), findsOneWidget);
+    expect(find.text('K7Q2MX'), findsOneWidget);
   });
 
   testWidgets('after a crash it asks once', (tester) async {
@@ -163,5 +169,40 @@ void main() {
     await tap(tester, 'Send');
     expect(reports.sent.single['about'], 'ended');
     expect(reports.sent.single['log'], contains('player: error ended: exit status 1'));
+  });
+
+  testWidgets('from the log over a web page', (tester) async {
+    await open(tester);
+    var closed = 0;
+    asked.add(() => closed++);
+    await tester.pumpAndSettle();
+    await tap(tester, 'Send');
+    expect(find.text('Sent'), findsOneWidget);
+    expect(reports.sent.single['about'], 'log');
+    expect(closed, 0);
+    await tap(tester, 'Close');
+    expect(find.text('Sent'), findsNothing);
+    expect(closed, 1);
+  });
+
+  testWidgets('the times of the levels go along, and why there are none', (tester) async {
+    await open(tester);
+    await tap(tester, Icons.memory);
+    rife.speedTests.last.fail('device_failed');
+    await tester.pumpAndSettle();
+    await tap(tester, Icons.settings_outlined);
+    await tap(tester, 'Send report');
+    await tap(tester, 'Send');
+    await tap(tester, 'Close');
+    expect(reports.sent.last['benchmark'], containsPair('error', 'device_failed: message of device_failed'));
+    await tap(tester, Icons.memory);
+    await tap(tester, 'Measure');
+    rife.speedTests.last.finishTest();
+    await tester.pumpAndSettle();
+    await tap(tester, 'Send report');
+    await tap(tester, 'Send');
+    final benchmark = reports.sent.last['benchmark']! as Map;
+    expect(benchmark, isNot(contains('error')));
+    expect(((benchmark['sizes'] as List).first as Map)['items'], isNotEmpty);
   });
 }

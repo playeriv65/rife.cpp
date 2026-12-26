@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -21,10 +22,14 @@ class Reporting extends InheritedWidget {
   };
 
   /// Shows what would be sent. [about]: see [Reporter.collect].
-  Future<void> open(BuildContext context, String about) => showDialog(
-    context: context,
-    builder: (_) => _Sheet(reporter: reporter!, files: files, report: reporter!.collect(about)),
-  );
+  Future<void> open(BuildContext context, String about) async {
+    await reporter!.ready();
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _Sheet(reporter: reporter!, files: files, report: reporter!.collect(about)),
+    );
+  }
 
   @override
   bool updateShouldNotify(Reporting old) => reporter != old.reporter;
@@ -36,9 +41,9 @@ const _ordinary = {
   ...{
     'curl_missing',
     'ffmpeg_missing',
-    'no_webgpu',
     'not_readable',
     'program_too_old',
+    'device_busy',
     'codec_unknown',
     'sound_unknown',
   },
@@ -62,6 +67,40 @@ class ReportButton extends StatelessWidget {
     return builder?.call(open, label) ??
         TextButton.icon(onPressed: open, icon: const Icon(Icons.outgoing_mail), label: Text(label));
   }
+}
+
+/// Opens the sheet when something outside of the interface asks for it, as the log over a web page does.
+class AskedReport extends StatefulWidget {
+  final Stream<void Function()>? asked;
+  final Widget child;
+  const AskedReport({super.key, required this.asked, required this.child});
+
+  @override
+  State<AskedReport> createState() => _AskedReportState();
+}
+
+class _AskedReportState extends State<AskedReport> {
+  StreamSubscription<void Function()>? _asked;
+
+  @override
+  void initState() {
+    super.initState();
+    _asked = widget.asked?.listen(_show);
+  }
+
+  Future<void> _show(void Function() closed) async {
+    await Reporting.of(context)?.open(context, 'log');
+    closed();
+  }
+
+  @override
+  void dispose() {
+    _asked?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// An error in the middle of a page.
@@ -310,31 +349,26 @@ class _SheetState extends State<_Sheet> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(l10n.reportSent, style: _title),
-      const SizedBox(height: 16),
+      const SizedBox(height: 8),
       Row(
-        spacing: 4,
         children: [
-          SelectableText(l10n.reportNumber(number), style: Theme.of(context).textTheme.titleMedium),
+          SelectableText(number, style: _quiet),
           IconButton(
             tooltip: l10n.copy,
-            icon: const Icon(Icons.copy, size: 18),
+            icon: const Icon(Icons.copy, size: 14),
+            visualDensity: VisualDensity.compact,
             onPressed: () => Clipboard.setData(ClipboardData(text: number)),
           ),
         ],
       ),
-      const SizedBox(height: 8),
-      Text(l10n.whatTheNumberIsFor),
-      const SizedBox(height: 20),
+      const SizedBox(height: 12),
       Wrap(
         alignment: WrapAlignment.end,
         spacing: 8,
         runSpacing: 8,
         children: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.close)),
-          FilledButton.tonal(
-            onPressed: () => widget.files.browse(widget.reporter.issue(number)),
-            child: Text(l10n.openIssue),
-          ),
+          TextButton(onPressed: () => widget.files.browse(widget.reporter.issue(number)), child: Text(l10n.openIssue)),
+          FilledButton(onPressed: () => Navigator.pop(context), child: Text(l10n.close)),
         ],
       ),
     ],

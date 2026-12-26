@@ -8,7 +8,6 @@ import 'dart:js_interop_unsafe';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rife_panel/src/ports/reports.dart';
-import 'package:rife_panel/src/web/web_log.dart';
 import 'package:rife_panel/src/web/web_reports.dart';
 import 'package:web/web.dart';
 
@@ -43,16 +42,5 @@ void main() {
     await expectLater(const WebReports('/report').send('{}'), failsWith('refused'));
     globalContext['fetch'] = fetch;
     await expectLater(const WebReports('http://127.0.0.1:1/report').send('{}'), failsWith('no_connection'));
-  });
-
-  test('the log outlives the page and stays small', () {
-    window.localStorage.removeItem('log-test');
-    final log = WebLog('log-test');
-    for (var i = 0; i < 20000; i++) {
-      log.add('line $i\n');
-    }
-    final kept = WebLog('log-test').read();
-    expect(kept, allOf(endsWith('line 19999\n'), startsWith('line ')));
-    expect(kept.length, inInclusiveRange(40000, 100000));
   });
 }

@@ -227,8 +227,10 @@ class _ViewerState extends State<_Viewer> {
                       ),
                     ],
                   ),
-                  if (player.error case final error?)
+                  if (player.error case final error?) ...[
                     Text(errorText(l10n, error), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    ReportButton(error.code),
+                  ],
                 ],
               ),
             ),

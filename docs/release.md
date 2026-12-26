@@ -126,13 +126,23 @@ A program that is built without an address has no button, so nothing is offered 
 
 ## On the server (**you**, once)
 
-1. A user without a password, a shell or rights, and the two files:
+1. A user without a password, a shell or rights, and the three files:
 
    ```
    sudo useradd --system --shell /usr/sbin/nologin rifereports
    sudo install -D -m 644 server/reports.py /opt/rife-reports/reports.py
-   sudo install -m 644 server/rife-reports.service /etc/systemd/system/
-   sudo systemctl daemon-reload && sudo systemctl enable --now rife-reports
+   sudo install -m 644 server/rife-reports.service server/rife-reports.socket /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl enable --now rife-reports.socket rife-reports.service
+   ```
+
+   A web server in a container does not see this address of the computer. Give both a file in a folder that the container has, not one that is served, and `reverse_proxy unix//<the same file in the container>` in the Caddyfile:
+
+   ```
+   # sudo systemctl edit rife-reports.socket
+   [Socket]
+   ListenStream=
+   ListenStream=<folder>/socket
+   SocketMode=0600
    ```
 2. Take the comment signs from the part `/report` of `site/Caddyfile` (or `site/nginx.conf`) and reload the web server. It must not write addresses down: Caddy keeps no log of requests unless told to.
 3. Try it. The answer has a number, and `show` has the report:
@@ -147,11 +157,11 @@ A new `reports.py`: copy it again, `sudo systemctl restart rife-reports`. The re
 
 ## Reading them
 
-`alias reports='sudo -u rifereports python3 -I /opt/rife-reports/reports.py'` on the server; from elsewhere the same behind `ssh`.
+`alias reports='sudo -u rifereports python3 -I /opt/rife-reports/reports.py'` on the server (`env TZ=<zone>` before `python3` for times of another place); from elsewhere the same behind `ssh`.
 
 | | |
 |---|---|
-| `reports list` | number, time, program, what it was sent at, what the person wrote |
+| `reports list 50` | the newest 50, else 20: number, time, computer with browser, GPU, program, where it was sent, what the person wrote, the first error, milliseconds of every level that was timed |
 | `reports show K7Q2MX` | all of it; `reports show K7Q2MX log` the log alone |
 | `reports table` | a line for every GPU with its driver: milliseconds per new frame at every level, 1080p and 4K, and whether the picture is right |
 | `reports delete K7Q2MX` | when somebody asks for it |

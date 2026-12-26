@@ -93,6 +93,7 @@ reports (`model/media.dart`) and keep none of their own, so that keys and button
   written, `mpvLine` drops what parts of mpv say that speak of the film, and whoever opens a file calls `Cleaner.hide` first. A new source of lines gets its cases in `test/model/cleaner_test.dart`.
 - "Send report" (`ui/report.dart`, `state/reporter.dart`) sends exactly what it shows, to the address given by `--dart-define=REPORTS=...`; without one there is no button. An error gets one with `ReportButton(code)`.
   `test/desktop/http_reports_test.dart` sends to the real receiver, `../server/reports.py`.
+- In a browser there is one log for the app, the page and its GPU: `../web/src/log.ts`, which `web/web_log.dart` writes into. `?log` shows it over the page. `RIFE_TESTS=report node ../web/tests/phone.mjs <page>` sends one from there.
 - Settings of the panel: `panel.json` in `%APPDATA%/rife.cpp`, on Linux in `~/.config/rife.cpp`, and in the folder `user` beside the program where there is one (portable).
 - `rife` is expected in `tools`, mpv in `player`: a person sees one program. Packages for Windows: `docs/windows.md`.
 - mpv finds the Python of VapourSynth through the PATH: started from an environment of `uv` or conda it can find the wrong one, and no new frames are made.

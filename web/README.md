@@ -16,7 +16,7 @@ The network on WebGPU: a TypeScript library, a page that plays a local video wit
 | `src/choice.ts` | the level that was chosen in RIFE Kit, for the videos of other pages                                                                                   |
 | `src/tools.ts`  | new frames for a file, slow motion, what a file is, pictures for the comparison: each in a worker (`work.ts`, `convert.ts`, `film.ts`)                 |
 | `src/gpu.ts`    | opens a device that gives its memory back, and says whether it is lost or full                                                                         |
-| `src/log.ts`    | `/kit/?log`: what the browser and its GPU are, what is allocated, what takes long and what fails, written over the page, for phones without a debugger |
+| `src/log.ts`    | the log of RIFE Kit in a browser, which goes along with a report: what the browser and its GPU are, what is allocated, what takes long, what fails, and what the app writes. `/kit/?log` shows it over the page, for phones without a debugger |
 | `demo/`         | the page: choose a video and a model file                                                                                                              |
 | `extension/`    | Manifest V3. The popup of its button puts a canvas over the largest video of the page. Its home page is RIFE Kit                                       |
 
