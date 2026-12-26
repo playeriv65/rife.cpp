@@ -56,15 +56,16 @@ export async function play(
     video: HTMLVideoElement;
     canvas: HTMLCanvasElement;
     less?: number;
+    half?: boolean; // as for `needs`
     told?: (done: number, needed: number) => void; // kernels, until the first new frame can be made
   },
 ): Promise<Player> {
-  const { video, canvas, model, plan, told, less = 0 } = given;
+  const { video, canvas, model, plan, told, less = 0, half } = given;
   const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('This browser has no WebGPU', { cause: { is: 'no_webgpu' } });
   const { first = false, lines } = LESS[less] as { first?: boolean; lines?: number };
   const pixels = small() ? { width: screen.width * devicePixelRatio, height: screen.height * devicePixelRatio } : undefined;
-  const device = await open(adapter, needs(adapter));
+  const device = await open(adapter, needs(adapter, half));
   const options = { model, plan, video: { ...sizeOf(video.videoWidth, video.videoHeight, pixels, lines), rgb: false }, fullRange: true };
   try {
     const rife = await Rife.open(device, options);

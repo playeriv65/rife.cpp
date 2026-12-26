@@ -48,9 +48,9 @@ extension type ModelFile._(JSObject _) implements JSObject {
   }
 }
 
-/// hint: `place` of the size before, else -1.
+/// hint: `place` of the size before, else -1. compare: which form of the kernels is the faster one.
 extension type FrameSize._(JSObject _) implements JSObject {
-  external factory FrameSize({int width, int height, int hint});
+  external factory FrameSize({int width, int height, int hint, bool compare});
 }
 
 /// One of the `sizes` of `device.presets`, as JSON.
@@ -58,6 +58,9 @@ extension type SizeTimes._(JSObject _) implements JSObject {
   external String get json;
   external int get place;
   external bool get settled;
+
+  /// `Forms` of web/src/choice.ts, as JSON.
+  external String? get forms;
 }
 
 /// `Job` of web/src/convert.ts.

@@ -25,6 +25,8 @@ String deviceReport(Device device, SpeedTest test) {
     if (device.missing case final missing?) '- does not run: $missing',
     if (test.wrong case final wrong?) '- ${wrong.message}',
     if (test.failure case final failure?) '- the test failed: ${failure.message}',
+    if (test.report?['forms'] case {'fp16': final num fp16, 'fp32': final num fp32})
+      '- ${fp16.toStringAsFixed(2)} ms per new frame with 16-bit arithmetic, ${fp32.toStringAsFixed(2)} with 32 bits; the faster one is used',
     if (test.busy) '- the computer was busy while it was measured',
     '',
     '| feature | | value | use |',

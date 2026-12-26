@@ -27,6 +27,7 @@ export interface Job {
   slowdown?: number;
   sound?: 'slow' | 'keep' | 'none'; // with slowdown
   level: string; // Plan.find
+  half?: boolean; // as for `needs`
   off?: number; // rife_part of include/rife.h
 }
 export interface Engine {
@@ -191,7 +192,7 @@ class Between {
   static async open(engine: Engine, first: Picture, job: Job): Promise<Between> {
     const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) throw new DOMException('This browser has no WebGPU', 'NotSupportedError');
-    const device = await open(adapter, needs(adapter));
+    const device = await open(adapter, needs(adapter, job.half));
     const { width, height, bits, color } = first;
     // chromaLocation 0: at the left pixel. That is what H.264 and its successors mean unless a file says otherwise, and browsers do not tell
     const options = { video: { width, height, rgb: false, bits }, fullRange: color.fullRange === true, chromaLocation: 0, realtime: false, off: job.off };

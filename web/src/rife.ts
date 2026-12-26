@@ -73,7 +73,8 @@ export function texels(code: string, wide: boolean): string {
 }
 
 // What the network asks a device for. Without 16-bit arithmetic it computes in fp32, without images of one and two fp16 that kernels can write they have fp32
-export function needs(adapter: GPUAdapter): GPUDeviceDescriptor {
+// half: whether it computes with 16 bits where the device can (`half` in choice.ts)
+export function needs(adapter: GPUAdapter, half = true): GPUDeviceDescriptor {
   if (!adapter.features.has('texture-formats-tier1') && !adapter.features.has('float32-filterable'))
     throw new Error(
       'this browser can neither write images of one 16-bit value on this GPU (texture-formats-tier1) nor filter those of 32 bits (float32-filterable)',
@@ -82,7 +83,7 @@ export function needs(adapter: GPUAdapter): GPUDeviceDescriptor {
   const { maxComputeInvocationsPerWorkgroup, maxComputeWorkgroupSizeX, maxComputeWorkgroupStorageSize, maxStorageBufferBindingSize, maxBufferSize } =
     adapter.limits;
   return {
-    requiredFeatures: wanted.filter((f) => adapter.features.has(f)),
+    requiredFeatures: wanted.filter((f) => adapter.features.has(f) && (half || f !== 'shader-f16')),
     requiredLimits: {
       maxComputeInvocationsPerWorkgroup,
       maxComputeWorkgroupSizeX,
