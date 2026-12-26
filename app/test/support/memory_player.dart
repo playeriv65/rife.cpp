@@ -102,6 +102,11 @@ class MemoryPlayer implements Player {
     return null;
   }
 
+  /// What videos in other windows take of the GPU.
+  double others = 0;
+  @override
+  Future<double> othersBusy() async => others;
+
   @override
   Future<void> quit() async => unawaited(status?.close());
 

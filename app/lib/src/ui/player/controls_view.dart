@@ -10,6 +10,7 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../model/act.dart';
 import '../../model/media.dart';
 import '../../model/player_status.dart';
+import '../../model/shortfall.dart';
 import '../../model/smoothing.dart';
 import '../../ports/files.dart';
 import '../../state/controls.dart';
@@ -214,6 +215,19 @@ class _ControlsViewState extends State<ControlsView> {
               alignment: Alignment.bottomCenter,
               child: _BottomBar(controls: _controls, folded: folded, width: size.width),
             ),
+            // Below the bar with its buttons, far from subtitles
+            if (widget.playback.shortfall case final why?)
+              Positioned(
+                top: (_touch == null ? 0 : MediaQuery.paddingOf(context).top) + 60,
+                right: 12,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: math.min(380, size.width - 24)),
+                  child: OnPicture(
+                    layer: Layer.notice,
+                    child: _ShortfallNotice(why: why, playback: widget.playback),
+                  ),
+                ),
+              ),
             if (_controls.panel case final panel? when _touch != null) _sheet(panel, size, folded),
             if (_controls.panel case final panel? when _touch == null)
               Positioned(
@@ -714,5 +728,42 @@ class _BottomBar extends StatelessWidget {
       Motion.preparing => wide ? l10n.preparing : '…',
       _ => status.sourceFps > 0 ? whole(status.sourceFps) : '',
     };
+  }
+}
+
+/// That new frames are missing, why, and the one thing that helps.
+class _ShortfallNotice extends StatelessWidget {
+  final Shortfall why;
+  final Playback playback;
+  const _ShortfallNotice({required this.why, required this.playback});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        decoration: BoxDecoration(
+          color: Look.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Look.edge),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          spacing: 8,
+          children: [
+            Text(shortfallText(l10n, why), style: const TextStyle(color: Look.text, fontSize: 13.5, height: 1.4)),
+            if (playback.help case (:final compares, :final act)?)
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: Look.accent, minimumSize: const Size(0, 36)),
+                onPressed: act,
+                child: Text(compares ? l10n.compareOff : l10n.useSmooth),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }

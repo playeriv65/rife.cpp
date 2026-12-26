@@ -6,6 +6,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../model/action.dart';
 import '../model/device.dart';
 import '../model/player_status.dart';
+import '../model/shortfall.dart';
 import '../model/smoothing.dart';
 import '../ports/player.dart';
 import '../ports/rife.dart';
@@ -270,3 +271,11 @@ String? changeText(L10n l10n, SpeedChange? change, int lines, int fps) {
   final (name, now) = (presetLabel(l10n, preset), levelLabel(l10n, level));
   return slowdown > 1 ? l10n.slowerPreset(percent, name, now) : l10n.fasterPreset(percent, name, now);
 }
+
+/// Why new frames are missing.
+String shortfallText(L10n l10n, Shortfall why) => switch (why) {
+  Shortfall.comparison => l10n.comparisonTooMuch,
+  Shortfall.videos => l10n.videosTooMuch,
+  Shortfall.level => l10n.levelTooMuch,
+  Shortfall.late => l10n.framesLate,
+};

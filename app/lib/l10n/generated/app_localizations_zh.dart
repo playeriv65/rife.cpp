@@ -333,6 +333,24 @@ class L10nZh extends L10n {
   String get allTooSlow => '这台电脑连最快的一级也来不及做完，会漏掉一些新画面。';
 
   @override
+  String get comparisonTooMuch => '左右对比要多算一份，这台电脑的显卡来不及，漏掉了一些新画面。';
+
+  @override
+  String get videosTooMuch => '显卡同时在补两个视频，来不及了。';
+
+  @override
+  String get levelTooMuch => '这一级超出了显卡的速度，漏掉了一些新画面。';
+
+  @override
+  String get framesLate => '有些画面没有按时送到。';
+
+  @override
+  String get compareOff => '关掉对比';
+
+  @override
+  String get useSmooth => '换到流畅';
+
+  @override
   String measuredOn(String gpu) {
     return '$gpu 做一个新画面的时间';
   }

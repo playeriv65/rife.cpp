@@ -14,12 +14,13 @@ export class Bar {
   panel = () => this.page.evaluate(`${root}.querySelector('.panel').textContent`);
   pressed = `${root}.querySelector('.panel [aria-pressed=true]')?.textContent ?? ''`;
   halves = `[...${root}.querySelectorAll('.half:not([hidden])')].map((e) => e.textContent)`;
+  note = `${root}?.querySelector('.note:not([hidden])')?.textContent ?? ''`;
   async until(expression, wanted, seconds) {
     let now;
     for (let i = 0; i <= 20 * seconds; ++i, await sleep(50)) {
       const found = await this.page.evaluate(expression);
       if (wanted(found)) return;
-      now = found ?? now;
+      now = found || now;
     }
     throw new Error(`the bar: ${JSON.stringify(now)} after ${seconds} s`);
   }
@@ -42,7 +43,9 @@ export class Bar {
   // A class, or the text that a button begins with. The mouse has to find it
   async press(what) {
     const found =
-      what[0] === '.' ? `${root}.querySelector('${what}')` : `[...${root}.querySelectorAll('.panel button')].find((e) => e.textContent.startsWith('${what}'))`;
+      what[0] === '.'
+        ? `${root}.querySelector('${what}')`
+        : `[...${root}.querySelectorAll('.panel button, .note button')].find((e) => e.textContent.startsWith('${what}'))`;
     const at = await this.page.evaluate(
       `(() => { const e = ${found}; e?.scrollIntoView({ block: 'nearest' }); const r = e?.getBoundingClientRect(); return r && [r.x + r.width / 2, r.y + r.height / 2]; })()`,
     );

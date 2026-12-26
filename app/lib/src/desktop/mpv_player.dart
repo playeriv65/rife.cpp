@@ -21,6 +21,7 @@ import 'mpv_connection.dart';
 import 'mpv_glance.dart';
 import 'mpv_host.dart';
 import 'new_frames.dart';
+import 'shared_work.dart';
 
 /// mpv with its picture in our window, spoken to over its JSON IPC.
 class MpvPlayer implements Player {
@@ -70,6 +71,7 @@ class MpvPlayer implements Player {
   late String _overlays;
 
   late NewFrames _frames;
+  late SharedWork _work;
 
   RightHalf? _right;
   late L10n _texts;
@@ -90,6 +92,7 @@ class MpvPlayer implements Player {
     await Directory(_folders.cache).create(recursive: true);
     _overlays = p.join(_folders.cache, name);
     _frames = _host.newFrames(p.join(_folders.cache, name));
+    _work = SharedWork(_folders.cache, name);
     final mpv = await _host.start({
       for (final kept in ['gpu-shader-cache-dir', 'icc-cache-dir', 'watch-later-dir'])
         kept: p.join(_folders.cache, 'mpv'),
@@ -103,6 +106,7 @@ class MpvPlayer implements Player {
       running = false;
       if (!Platform.isWindows && File(address).existsSync()) File(address).deleteSync();
       _frames.dispose();
+      _work.dispose();
       for (final layer in _laid) {
         File('$_overlays.$layer').deleteSync();
       }
@@ -203,7 +207,9 @@ class MpvPlayer implements Player {
       final second = _Second(values);
       shown = last?.framesUntil(second);
       last = second;
-      if (_connection == connection) tell();
+      if (_connection != connection) return;
+      tell();
+      _work.tell(_status(values, frames, shown, _host.screen).busy);
     });
     return status.stream;
   }
@@ -238,6 +244,9 @@ class MpvPlayer implements Player {
       media: Media.of(values),
     );
   }
+
+  @override
+  Future<double> othersBusy() => _work.others();
 
   Future<void> _command(List<Object?> command) async => _connection?.command(command);
 

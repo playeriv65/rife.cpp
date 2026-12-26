@@ -51,12 +51,19 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
   void then(register);
 });
 chrome.runtime.onStartup.addListener(() => then(register)); // a permission may have gone while the browser was closed
+// What new frames in the other tabs take of the GPU: a share of its time. A tab without any never answers
+async function busyBeside(tab) {
+  const tabs = (await chrome.tabs.query({ active: true })).filter(({ id }) => id !== tab);
+  const all = tabs.map(async ({ id }) => ((await chrome.action.getBadgeText({ tabId: id })) && (await send(id, 'busy'))) || 0);
+  return (await Promise.all(all)).reduce((x, y) => x + y, 0);
+}
 chrome.runtime.onMessage.addListener(({ ask, on, of }, { tab }, answer) => {
   if (ask === 'open') void chrome.runtime.openOptionsPage();
   if (ask === 'answered') void answered();
   if (ask === 'start') void then(() => start(of)).then(() => answer());
   if (ask === 'off') void stop(tab.id);
   if (ask === 'quiet') void send(tab.id, 'quiet', undefined, { frameId: 0 }).then((quiet) => answer(!!quiet));
+  if (ask === 'busy') void busyBeside(tab.id).then(answer);
   if (on !== undefined) void chrome.action.setBadgeText({ tabId: tab.id, text: on ? 'on' : '' }).catch(() => {}); // the tab may be gone
-  return ask === 'quiet' || ask === 'start'; // the answer comes later
+  return ['quiet', 'start', 'busy'].includes(ask); // the answer comes later
 });

@@ -146,8 +146,7 @@ class PanelCard extends StatelessWidget {
 
   List<Widget> _smooth(L10n l10n) {
     final Playback(:status, :speeds, :speedTest, :preset, :byHand, :right) = _playback;
-    final smoothing = status.smoothing;
-    final busy = (smoothing?.meanMs ?? 0) / 1000 * status.newFps; // share of the time of the GPU
+    final busy = status.busy;
     return [
       Toggle(l10n.smooth, on: _playback.smooth, onChanged: (_) => controls.act(Act.smooth)),
       Text(

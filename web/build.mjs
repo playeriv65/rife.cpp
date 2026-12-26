@@ -129,6 +129,7 @@ function plan() {
 const TEXTS = [
   ...['smoothPreset', 'balanced', 'quality', 'byHand', 'levelLines', 'levelAll', 'rateChange', 'milliseconds', 'tooSlow', 'preparing', 'compiling'],
   ...['enough', 'notSmooth', 'errorNotReadable', 'errorNoWebGpu', 'halves', 'filmAsItIs', 'settings', 'ofMilliseconds', 'measure'],
+  ...['videosTooMuch', 'levelTooMuch', 'framesLate', 'useSmooth'],
 ];
 function labels() {
   const of = (language) => {

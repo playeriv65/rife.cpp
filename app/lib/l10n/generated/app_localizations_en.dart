@@ -334,6 +334,25 @@ class L10nEn extends L10n {
   String get allTooSlow => 'Even the fastest level takes longer than there is time here, so some frames are left out.';
 
   @override
+  String get comparisonTooMuch =>
+      'The comparison computes a second picture. That is too much for this GPU, so some new frames are left out.';
+
+  @override
+  String get videosTooMuch => 'The GPU makes new frames for two videos at once, more than it has time for.';
+
+  @override
+  String get levelTooMuch => 'This level is more than the GPU has time for, so some new frames are left out.';
+
+  @override
+  String get framesLate => 'Some pictures did not arrive in time.';
+
+  @override
+  String get compareOff => 'Turn off comparison';
+
+  @override
+  String get useSmooth => 'Switch to Smooth';
+
+  @override
   String measuredOn(String gpu) {
     return 'Time per new frame on $gpu';
   }

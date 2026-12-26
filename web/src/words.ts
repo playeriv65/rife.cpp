@@ -1,6 +1,7 @@
 // What the bar over a video (bar.ts) and the popup (extension/popup.js) say: from what the player tells to a line of text
 import { labels, type Language } from './labels.js';
 import type { Status } from './player.js';
+import type { Shortfall } from './shortfall.js';
 import { SLIDES } from './timing.js';
 
 export type { Language } from './labels.js';
@@ -78,6 +79,10 @@ export function nameOf(language: Language, level: string): string {
 // `By hand · 720 lines, block 4`; undefined for a preset
 export const manual = (language: Language, level: string): string | undefined =>
   level in PRESETS ? undefined : `${say(language, 'byHand')} · ${nameOf(language, level)}`;
+
+// Why new frames are missing. The bar has no comparison with another method
+const MISSING: Record<Shortfall, string> = { comparison: 'levelTooMuch', videos: 'videosTooMuch', level: 'levelTooMuch', late: 'framesLate' };
+export const missing = (language: Language, why: Shortfall): string => say(language, MISSING[why]);
 
 // undefined: nothing is known yet
 export function now(status: Status, { paused, ended }: Pick<HTMLVideoElement, 'paused' | 'ended'>, chosen: string): Now | undefined {

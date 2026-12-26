@@ -17,6 +17,7 @@ const extension = {
   // A page cannot do these itself
   off: () => ask({ ask: 'off' }),
   open: () => ask({ ask: 'open' }),
+  others: async () => (await ask({ ask: 'busy' })) ?? 0,
 };
 onChange(() => cover?.choose());
 
@@ -65,5 +66,6 @@ chrome.runtime.onMessage.addListener(({ name, value }, _, answer) => {
   if (name === 'compare') cover?.compare(value);
   if (name === 'stop') stop();
   if (name === 'quiet') answer(quiet);
+  if (name === 'busy' && cover?.busy) answer(cover.busy);
 });
 addEventListener('pagehide', () => cover && ask({ on: false }));

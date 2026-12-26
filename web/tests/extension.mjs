@@ -23,6 +23,10 @@ function extension(sites) {
   edit('content.js', (s) => `${s}\nexport const level = () => cover?.player?.status().level;`); // what no page needs to know
   edit('popup.js', (s) => s.replace(`'https:'`, `'http:'`)); // the pages of this test
   edit('engine/bar.js', (s) => s.replace(`mode: 'closed'`, `mode: 'open'`));
+  // A page of this name has a GPU that is too slow
+  edit('engine/cover.js', (s) =>
+    s.replace('this.second(player, status, level)', `this.second(player, document.title === 'slow' ? { ...status, late: 0.3, ms: 30 } : status, level)`),
+  );
   if (!process.env.RIFE_AS_IT_IS)
     // for pictures to look at
     edit('engine/screen.js', (s) => s.replace(/return vec4f\(r, .*;/, 'return vec4f(1.0, 0.0, 1.0, 1.0);'));
@@ -106,6 +110,17 @@ const cases = {
       for (let i = 0; i < 40 && (await level()) !== '360/3'; ++i) await sleep(250);
       await bar.says(/ · By hand · 360 lines, block 3 · /, 5);
       if (!(await bar.panel()).startsWith('By hand · 360 lines, block 3')) throw new Error(`the panel says ${await bar.panel()}`);
+      // Why new frames are missing, and what helps
+      await kept({ level: '720/4' });
+      await bar.press('.bar'); // the open panel says enough
+      await page.evaluate(`document.title = 'slow'`);
+      await bar.until(bar.note, (now) => now === 'This level is more than the GPU has time for, so some new frames are left out.Switch to Smooth', 20);
+      await bar.shot('missing');
+      await bar.press('Switch to Smooth');
+      await page.evaluate(`document.title = 'page'`);
+      await bar.until(bar.note, (now) => !now, 1);
+      await bar.says(/ · Smooth · /, 3);
+      await bar.press('.bar');
       await bar.press('Balanced');
       await bar.says(/ · Balanced · /, 2);
       // The original beside the new frames

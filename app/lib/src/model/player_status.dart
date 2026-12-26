@@ -94,6 +94,12 @@ class PlayerStatus {
   /// How many frames are new in a second: from 24 to 60 all that are shown but one of every two of the video.
   double get newFps => smoothing == null ? 0 : math.max(0, fps - sourceFps / 2);
 
+  /// Share of its time that the GPU needs for all new frames; more than 1 if there are too many for it.
+  double get busy => (smoothing?.meanMs ?? 0) / 1000 * newFps;
+
+  /// Share of the frames that did not come, or repeat another one because there was no time for a new one.
+  double get missed => fps > 0 ? (1 - seen / fps).clamp(0, 1) : 0;
+
   /// Share of the frames that did not reach the screen, for whatever reason: decoding, new frames or drawing too slow.
   double get late => switch (shown) {
     final shown? when fps > 0 => (1 - shown / fps).clamp(0, 1),

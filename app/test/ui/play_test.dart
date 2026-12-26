@@ -72,7 +72,8 @@ const everything = Media(
 );
 
 /// New frames as the plugin reports them.
-Smoothing _made(String level, {int leftOut = 0}) => Smoothing(level: level, meanMs: 4.2, p95Ms: 5, leftOut: leftOut);
+Smoothing _made(String level, {int leftOut = 0, double ms = 4.2}) =>
+    Smoothing(level: level, meanMs: ms, p95Ms: ms, leftOut: leftOut);
 
 /// What the speed test found earlier.
 Json _known() => {
@@ -513,6 +514,88 @@ void main() {
     expect(player.smoothed.last!.fps, isNull);
     await play(5, shown: 40, level: '360/3');
     expect(player.smoothed.last!.fps, 48);
+  });
+
+  group('when new frames are missing', () {
+    var second = 0;
+    Future<void> play(
+      WidgetTester tester,
+      int seconds, {
+      double ms = 4.2,
+      int leftOut = 0,
+      String level = '720/4',
+    }) async {
+      for (var i = 0; i < seconds; i++) {
+        final made = _made(level, ms: ms, leftOut: leftOut);
+        await report(tester, _playing(second: ++second, smoothing: made, shown: 60));
+      }
+    }
+
+    testWidgets('the comparison is named and can be turned off where it stands', (tester) async {
+      store.values = {..._known(), 'level': '720/4'};
+      await open(tester, video: _film);
+      await play(tester, 1);
+      for (var i = 0; i < 2; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+        await tester.pumpAndSettle();
+      }
+      expect(player.compared.last, RightHalf.dis);
+      await play(tester, 5, ms: 25, leftOut: 30);
+      expect(find.textContaining('comparison computes'), findsNothing); // not at the first bad second
+      await play(tester, 3, ms: 25, leftOut: 30);
+      final notice = find.textContaining('comparison computes a second picture');
+      expect(notice, findsOneWidget);
+      expect(tester.getRect(notice).top, greaterThan(56)); // below the bar with its buttons
+      expect(tester.getRect(notice).bottom, lessThan(300));
+      await tap(tester, find.text('Turn off comparison'));
+      expect(player.compared.last, isNull);
+      expect(notice, findsNothing);
+    });
+
+    testWidgets('a level that is too much is named once, and goes away by itself', (tester) async {
+      store.values = {..._known(), 'level': '720/4'};
+      await open(tester, video: _film);
+      final notice = find.textContaining('more than the GPU has time for');
+      await play(tester, 8, ms: 25, leftOut: 30);
+      expect(notice, findsOneWidget);
+      expect(find.text('Switch to Smooth'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 13));
+      expect(notice, findsNothing);
+      await play(tester, 20, ms: 25, leftOut: 30);
+      expect(notice, findsNothing);
+      await report(tester, _playing(address: '/v/b.mkv', second: 0));
+      await play(tester, 1);
+      expect(notice, findsNothing);
+    });
+
+    testWidgets('two videos are named only if the GPU has no time for both', (tester) async {
+      store.values = {..._known(), 'level': '720/4'};
+      player.others = 0.6;
+      await open(tester, video: _film);
+      await play(tester, 8, ms: 11, leftOut: 30);
+      expect(find.textContaining('two videos at once'), findsOneWidget);
+      await tap(tester, find.text('Switch to Smooth'));
+      expect(player.limits.last, startsWith('max-'));
+      expect(find.textContaining('two videos at once'), findsNothing);
+    });
+
+    testWidgets('a GPU that has time is not blamed', (tester) async {
+      store.values = {..._known(), 'level': '720/4'};
+      await open(tester, video: _film);
+      await play(tester, 8, leftOut: 30);
+      expect(find.text('Some pictures did not arrive in time.'), findsOneWidget);
+      expect(find.text('Switch to Smooth'), findsNothing);
+    });
+
+    testWidgets('a preset takes a faster level first', (tester) async {
+      store.values = {..._known(), 'level': 'quality'};
+      await open(tester, video: _film);
+      await play(tester, 12, ms: 25, leftOut: 30);
+      expect(find.textContaining('has time for'), findsNothing);
+      await play(tester, 8, ms: 25, leftOut: 30, level: '360/3');
+      expect(find.textContaining('more than the GPU has time for'), findsOneWidget);
+      expect(find.text('Switch to Smooth'), findsNothing); // it is as fast as that already
+    });
   });
 
   testWidgets('before the speed test playback begins fast, and rises while every frame comes in time', (tester) async {

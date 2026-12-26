@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../model/level_limit.dart';
 import '../model/media.dart';
 import '../model/player_status.dart';
+import '../model/shortfall.dart';
 import '../model/smoothing.dart';
 import '../ports/handheld.dart';
 import '../ports/player.dart';
@@ -57,6 +58,13 @@ class Playback extends ChangeNotifier {
   Timer? _patience;
   static const _longest = Duration(minutes: 5);
   LevelLimit _limit = LevelLimit(1);
+
+  /// Why new frames are missing, while that is said: some seconds, once per video and reason.
+  Shortfall? get shortfall => _shortfall;
+  Shortfall? _shortfall;
+  final _watch = ShortfallWatch();
+  Timer? _saying;
+  static const _said = Duration(seconds: 12);
 
   int _played = 0;
 
@@ -250,6 +258,51 @@ class Playback extends ChangeNotifier {
     return 'max-${automatic[math.min(automatic.indexOf(levelOf(preset!)!), _limit.best)]}';
   }
 
+  /// Whether the preset for speed is a faster level than the one that was chosen by hand.
+  bool get _smoothHelps {
+    final (all, level, fastest) = (levels?.all ?? const <String>[], byHand, levelOf(Preset.smooth));
+    return level != null && fastest != null && all.indexOf(fastest) < all.indexOf(level);
+  }
+
+  /// The one thing that helps against [shortfall]; null where nothing here does.
+  ({bool compares, void Function() act})? get help => switch (_shortfall) {
+    Shortfall.comparison => (compares: true, act: () => right = null),
+    Shortfall.videos || Shortfall.level when _smoothHelps => (compares: false, act: () => preset = Preset.smooth),
+    _ => null,
+  };
+
+  /// A second in which [PlayerStatus.missed] is known. The presets take a faster level by themselves first.
+  Future<void> _lookForShortfall() async {
+    final PlayerStatus(:address, :missed, :busy, :smoothing) = _status;
+    final fastest = (levels?.automatic.indexOf(smoothing!.level) ?? 0) <= 0;
+    if (!_watch.second(byHand != null || fastest ? missed : 0)) return;
+    final others = await player.othersBusy();
+    if (address != _status.address) return;
+    final compares = _right != null && _right != RightHalf.film;
+    final why = Shortfall.of(
+      missed: missed,
+      busy: busy,
+      others: others,
+      compares: compares,
+      tooSlow: keepsUp(smoothing!.level) == false,
+    );
+    if (why == null || !_watch.says(why)) return;
+    debugPrint(
+      'New frames are missing (${why.name}): ${(100 * missed).round()}% of ${_status.fps.round()} fps, ${smoothing.level}, '
+      '${smoothing.meanMs.toStringAsFixed(1)} ms per new frame, ${smoothing.leftOut} left out in ${Smoothing.seconds} s, '
+      '${(100 * _status.late).round()}% late, GPU ${(100 * busy).round()}%, other videos ${(100 * others).round()}%',
+    );
+    _say(why);
+  }
+
+  void _say(Shortfall? why) {
+    _saying?.cancel();
+    _saying = why == null ? null : Timer(_said, () => _say(null));
+    if (why == _shortfall) return;
+    _shortfall = why;
+    notifyListeners();
+  }
+
   LevelLimit _newLimit() {
     final count = levels?.automatic.length ?? 1;
     return speeds == null ? LevelLimit.climbing(count) : LevelLimit(count);
@@ -377,6 +430,8 @@ class Playback extends ChangeNotifier {
         if (status.playing != _status.playing) handheld?.playing(status.playing);
         final resized = status.width > 0 && (status.width != _status.width || status.height != _status.height);
         if (another) {
+          _watch.begin();
+          _say(null);
           _notSmooth = null;
           times.clear();
         }
@@ -428,6 +483,7 @@ class Playback extends ChangeNotifier {
     } else {
       _limit.second(late, levels?.automatic.indexOf(smoothing.level) ?? 0);
     }
+    shown == null || _drag != Drag.none ? _watch.disturbed() : unawaited(_lookForShortfall());
   }
 
   void _changed() {
@@ -483,10 +539,14 @@ class Playback extends ChangeNotifier {
       Drag.size => (null, 0.0),
     };
     if (limit != _toldLimit && _status.width > 0) {
+      _changes();
       _toldLimit = limit;
       player.limit(limit.$1, gap: limit.$2);
     }
-    if (_right != _toldRight) player.compare(_toldRight = _right);
+    if (_right != _toldRight) {
+      _changes();
+      player.compare(_toldRight = _right);
+    }
     final model = models.current?.file;
     // The size of the video decides about the level, so it is known first
     final wants = model != null && smooth && speedTest.wrong == null && _notSmooth == null && _status.width > 0;
@@ -494,8 +554,15 @@ class Playback extends ChangeNotifier {
     // The other methods made 60 of the demo
     final wanted = wants ? (_status.screen, model, rate == 60 ? null : rate) : null;
     if (wanted == _told) return;
+    _changes();
     _told = wanted;
     wanted == null ? player.unsmooth() : player.smooth(wanted.$1, model: wanted.$2, fps: wanted.$3);
+  }
+
+  /// What was said of the frames is over.
+  void _changes() {
+    _watch.disturbed();
+    _say(null);
   }
 
   /// The speed test and a video would slow each other down.
@@ -508,6 +575,7 @@ class Playback extends ChangeNotifier {
   void dispose() {
     _idle.cancel();
     _patience?.cancel();
+    _saying?.cancel();
     _drags.cancel();
     for (final one in _outside) {
       one.cancel();

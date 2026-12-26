@@ -674,6 +674,42 @@ abstract class L10n {
   /// **'Even the fastest level takes longer than there is time here, so some frames are left out.'**
   String get allTooSlow;
 
+  /// No description provided for @comparisonTooMuch.
+  ///
+  /// In en, this message translates to:
+  /// **'The comparison computes a second picture. That is too much for this GPU, so some new frames are left out.'**
+  String get comparisonTooMuch;
+
+  /// No description provided for @videosTooMuch.
+  ///
+  /// In en, this message translates to:
+  /// **'The GPU makes new frames for two videos at once, more than it has time for.'**
+  String get videosTooMuch;
+
+  /// No description provided for @levelTooMuch.
+  ///
+  /// In en, this message translates to:
+  /// **'This level is more than the GPU has time for, so some new frames are left out.'**
+  String get levelTooMuch;
+
+  /// No description provided for @framesLate.
+  ///
+  /// In en, this message translates to:
+  /// **'Some pictures did not arrive in time.'**
+  String get framesLate;
+
+  /// No description provided for @compareOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off comparison'**
+  String get compareOff;
+
+  /// No description provided for @useSmooth.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to Smooth'**
+  String get useSmooth;
+
   /// No description provided for @measuredOn.
   ///
   /// In en, this message translates to:

@@ -19,6 +19,7 @@ export interface Status {
   p95: number;
   rate: number; // pictures per second that are to come; 0 while no new frames are made
   enough: boolean; // the video has so many frames that new ones would not be seen
+  lowest: boolean; // no faster level will be taken by itself
   settled: boolean; // all levels are ready: until then some pictures come late because of the compiler
   delay: number; // s
 }
@@ -230,6 +231,7 @@ export class Player {
       p95,
       rate: this.helps ? this.rate : 0,
       enough: this.gap > 0 && this.gap / this.video.playbackRate <= NEARLY * this.pace,
+      lowest: this.wish.stays || !this.level,
       settled: this.settled,
       delay: this.delay.seconds,
     };

@@ -3,9 +3,10 @@
 import { Bar, type Choice } from './bar.js';
 import { wanted, type Kept } from './choice.js';
 import { chosen, depth, place, readable } from './page.js';
-import { play, type Player } from './player.js';
+import { play, type Player, type Status } from './player.js';
+import { shortfall, ShortfallWatch } from './shortfall.js';
 import { remains } from './sound.js';
-import { languageOf, now as seenNow, presets, type Language, type Now } from './words.js';
+import { languageOf, manual, now as seenNow, presets, type Language, type Now } from './words.js';
 
 export interface State {
   now: Now;
@@ -19,6 +20,7 @@ export interface Extension {
   choose: (level: string) => void; // keeps it; `choose` of the cover is called then
   off: () => void;
   open: () => void; // the home page
+  others: () => Promise<number>; // `busy` of the covers in other windows
 }
 
 const LOOK = 500; // ms between two looks at which video is meant
@@ -48,6 +50,9 @@ export class Cover {
   private on = true;
   private kept: Kept = {};
   state: State = { now: { is: 'waiting' }, choice: { chosen: 'balanced', of: {}, halves: false } };
+  private readonly missing = new ShortfallWatch();
+  private counted = 0;
+  busy = 0; // share of its time that the GPU needs for our new frames
   private next?: Now['is']; // seen once: a moment of waiting is no change
   private readonly bar = new Bar({
     choose: (level) => this.files.choose(level),
@@ -83,6 +88,7 @@ export class Cover {
   // `files.kept` may say something else now
   async choose(): Promise<void> {
     this.kept = await this.files.kept();
+    this.missing.disturbed();
     if (this.player) this.player.wanted = this.wanted(this.player);
     this.look();
   }
@@ -103,12 +109,32 @@ export class Cover {
     const choice: Choice = { chosen: level, of: {}, halves: player?.halves === 'film' };
     if (player && video && !player.stopped) {
       choice.of = Object.fromEntries(presets.map((preset) => [preset, player.levelOf(this.wanted(player, preset))]));
-      const now = seenNow(player.status(), video, level);
+      const status = player.status();
+      if (performance.now() - this.counted >= 1000) void this.second(player, status, level);
+      const now = seenNow(status, video, level);
       if (now && ([this.state.now.is, this.next].includes(now.is) || (this.state.now.is === 'preparing' && now.is === 'new'))) this.state.now = now;
       this.next = now?.is;
     }
     this.state = { now: this.state.now, choice };
     this.bar.tell(this.state.now, choice, this.language);
+  }
+  // Says once why new frames are missing, if they are for some seconds
+  private async second(player: Player, status: Status, chosen: string): Promise<void> {
+    const { visible, settled, rate, source, late, ms, level, lowest } = status;
+    this.counted = performance.now();
+    const plays = visible && settled && rate > 0;
+    this.busy = plays ? (ms / 1000) * Math.max(0, rate - source / 2) : 0;
+    if (!plays) return this.missing.disturbed();
+    if (!this.missing.second(lowest ? late : 0)) return;
+    const { busy } = this;
+    const others = await this.files.others();
+    const why = shortfall({ missed: late, busy, others, compares: false, tooSlow: false }); // the original in a half takes nothing
+    if (player !== this.player || !why || !this.missing.says(why)) return;
+    const percent = (share: number) => `${Math.round(100 * share)}%`;
+    console.info(
+      `RIFE: new frames are missing (${why}): ${percent(late)} late, ${level}, ${ms.toFixed(1)} ms per new frame, GPU ${percent(busy)}, other videos ${percent(others)}`,
+    );
+    this.bar.missing(why, why !== 'late' && manual(this.language, chosen) !== undefined && player.levelOf(this.wanted(player, 'smooth')) !== level);
   }
   private say(now: Now): void {
     this.state = { ...this.state, now };
@@ -153,6 +179,7 @@ export class Cover {
     const turn = ++this.turn;
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'display:block;width:100%;height:100%';
+    this.missing.begin();
     this.say({ is: 'preparing' });
     const told = (done: number, needed: number) => turn === this.turn && this.say({ is: 'preparing', done, needed });
     const failed = (e: Error) => this.refuse((e.cause as Now | undefined) ?? { is: 'failed', message: e.message ?? `${e}` });
@@ -181,6 +208,7 @@ export class Cover {
     ++this.turn;
     this.player?.stop();
     this.player = this.canvas = undefined;
+    this.busy = 0;
     this.box = '';
     this.host.remove();
   }

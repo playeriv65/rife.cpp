@@ -76,5 +76,8 @@ abstract interface class Player {
   /// Shows new frames in the left half only and [right] in the other one, with a line between them; null: new frames everywhere.
   Future<void> compare(RightHalf? right);
 
+  /// Share of its time that the GPU needs for the new frames of videos that this program plays in other windows.
+  Future<double> othersBusy();
+
   Future<void> quit();
 }

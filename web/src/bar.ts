@@ -1,7 +1,8 @@
 // Over a video of another page: that new frames are on, with which level, and why not if they are not; a click on it opens the choice. It lies in the browser's top layer,
 // so that nothing of the page covers it, and takes the mouse only where it is seen. Top right, where players of web pages have the least: their controls are at the bottom, titles at the top left
 import { icon } from './labels.js';
-import { line, manual, nameOf, presets, say, type Language, type Now } from './words.js';
+import type { Shortfall } from './shortfall.js';
+import { line, manual, missing, nameOf, presets, say, type Language, type Now } from './words.js';
 
 export interface Acts {
   choose(level: string): void; // `balanced`, or a level by name
@@ -16,6 +17,7 @@ export interface Choice {
 }
 
 const STAYS = 3000; // ms: when new frames start or cannot, and after the mouse has moved over the video, as the controls of players
+const SAID = 12000; // ms: why frames are missing
 const NARROW = 480; // CSS pixels
 const MOUSE = ['click', 'dblclick', 'auxclick', 'contextmenu', 'pointerdown', 'pointerup', 'mousedown', 'mouseup'];
 const KEYS = ['keydown', 'keypress', 'keyup'] as const;
@@ -43,6 +45,9 @@ sheet.replaceSync(`
   .panel small { font: inherit; color: var(--soft); }
   .panel p { margin: 6px 10px; color: var(--accent); }
   .panel hr { border: 0; border-top: 1px solid var(--edge); margin: 6px 4px; }
+  .note { width: 260px; max-width: 100%; padding: 10px 12px; background: var(--card); border: 1px solid var(--edge); border-radius: 10px; line-height: 18px; }
+  .note button { display: block; margin: 6px 0 0 auto; padding: 4px 8px; color: var(--accent); }
+  .note button:hover { background: var(--raised); }
   .half { position: absolute; top: calc(var(--top) + 46px); padding: 3px 8px; border-radius: 6px; background: var(--card); color: var(--text); font: 12px/16px system-ui, sans-serif; }
   .half.left { right: calc(50% + 8px); }
   .half.right { left: calc(50% + 8px); }
@@ -60,6 +65,8 @@ export class Bar {
   private readonly bar = make('button', 'bar');
   private readonly text = make('span');
   private readonly panel = make('div', 'panel');
+  private readonly note = make('div', 'note');
+  private noted = 0; // until when it is seen
   private readonly halves = [make('span', 'half left'), make('span', 'half right')];
   private now: Now = { is: 'waiting' };
   private choice: Choice = { chosen: '', of: {}, halves: false };
@@ -78,9 +85,10 @@ export class Bar {
     this.bar.innerHTML = icon;
     this.bar.append(make('b', '', 'RIFE'), this.text);
     this.bar.onclick = () => this.toggle(this.panel.hidden);
-    this.panel.hidden = true;
+    this.panel.hidden = this.note.hidden = true;
+    this.note.role = 'status';
     this.toggle(false);
-    this.at.append(this.bar, this.panel);
+    this.at.append(this.bar, this.note, this.panel);
     this.root.append(...this.halves, this.at);
     this.host.popover = 'manual';
     for (const event of [...MOUSE, 'touchstart', 'touchend', 'wheel']) this.host.addEventListener(event, (e) => e.stopPropagation(), { passive: true });
@@ -107,12 +115,28 @@ export class Bar {
     this.write();
   }
 
+  // Why new frames are missing, for some seconds. smooth: another preset would help
+  missing(why: Shortfall, smooth: boolean): void {
+    this.note.replaceChildren(missing(this.language, why));
+    if (smooth) {
+      const button = make('button', '', say(this.language, 'useSmooth'));
+      button.onclick = () => {
+        this.noted = 0;
+        this.acts.choose('smooth');
+      };
+      this.note.append(button);
+    }
+    this.noted = performance.now() + SAID;
+  }
+
   // For every picture of the page. video: where it is; none: in the corner of the window. halves: the right half shows the original at this moment
   follow(video: DOMRect | undefined, now: number, halves: boolean): void {
     const { left, top, width, height } = video ?? new DOMRect(0, 0, innerWidth, innerHeight);
     const { x, y, at } = this.mouse;
     const over = x >= left && x < left + width && y >= top && y < top + height;
-    const seen = !this.panel.hidden || now < this.until || (over && now - at < STAYS) || this.at.matches(':hover, :focus-within');
+    const noted = now < this.noted && this.panel.hidden;
+    if (this.note.hidden === noted) this.note.hidden = !noted;
+    const seen = !this.panel.hidden || noted || now < this.until || (over && now - at < STAYS) || this.at.matches(':hover, :focus-within');
     if (!this.host.isConnected || document.fullscreenElement !== this.full) this.raise();
     const place = `${left} ${top} ${width} ${height} ${innerWidth} ${innerHeight}`;
     if (place !== this.place) {

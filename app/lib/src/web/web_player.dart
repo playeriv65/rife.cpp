@@ -76,6 +76,7 @@ class WebPlayer implements Player {
     final locale = Locale(language);
     _texts = lookupL10n(L10n.delegate.isSupported(locale) ? locale : const Locale('en'));
     final reports = _reports = StreamController();
+    _channel.onmessage = ((MessageEvent event) => _hear(event)).toJS;
     void on(String event, void Function() act) => _video.addEventListener(event, ((Event _) => act()).toJS);
     on('loadedmetadata', _opened);
     on('error', _failed);
@@ -328,6 +329,23 @@ class WebPlayer implements Player {
     if (level != null) frames.wanted = level;
   }
 
+  // Videos in other windows of the browser, which share the GPU
+
+  final _channel = BroadcastChannel('rife-kit.busy');
+  final Map<String, (double, DateTime)> _busy = {};
+  final _here = '${DateTime.now().microsecondsSinceEpoch}-${math.Random().nextInt(0x7fffffff)}';
+  void _hear(MessageEvent event) {
+    if ((event.data as JSString?)?.toDart.split(' ') case [final who, final share]) {
+      _busy[who] = (double.parse(share), DateTime.now());
+    }
+  }
+
+  @override
+  Future<double> othersBusy() async {
+    _busy.removeWhere((_, said) => DateTime.now().difference(said.$2) > const Duration(seconds: 4));
+    return _busy.values.fold<double>(0, (all, said) => all + said.$1);
+  }
+
   // What it says
 
   double _number(String name, [double other = 0]) => (_values[name] as num? ?? other).toDouble();
@@ -356,41 +374,41 @@ class WebPlayer implements Player {
     final duration = _video.duration, buffered = _video.buffered;
     final fps = made ? status.rate.roundToDouble() : _rate * _number('speed');
     final density = window.devicePixelRatio;
-    reports.add(
-      PlayerStatus(
-        address: address,
-        title: address == null ? '' : _name,
-        paused: _video.paused && !_video.ended,
-        ended: _video.ended,
-        fullScreen: _values['fullscreen'] == true,
-        position: seconds(address == null ? 0 : _video.currentTime),
-        duration: address != null && duration.isFinite ? seconds(duration) : Duration.zero,
-        width: moves ? _video.videoWidth : 0,
-        height: moves ? _video.videoHeight : 0,
-        sourceFps: moves ? _rate : 0,
-        fps: fps,
-        screen: Screen(
-          width: (window.screen.width * density).round(),
-          height: (window.screen.height * density).round(),
-          rate: 60, // new frames are made for the rate nearest to it
-        ),
-        smoothing: made ? Smoothing(level: status.level, meanMs: status.ms, p95Ms: status.p95) : null,
-        enough: status?.enough ?? false,
-        shown: made && status.settled ? fps * (1 - status.late) : null,
-        media: Media.of({
-          ..._values,
-          'track-list': [
-            for (final (i, track) in _tracks.indexed)
-              {'type': 'sub', 'id': i + 1, 'title': track.name, 'selected': _values['sid'] == i + 1},
-          ],
-          'playlist': [
-            for (final file in _files.videos) {'filename': file, 'current': file == address},
-          ],
-          'demuxer-cache-time': address != null && buffered.length > 0 ? buffered.end(buffered.length - 1) : 0,
-          'paused-for-cache': address != null && !_video.paused && _video.readyState < 3 && _video.readyState > 0,
-        }),
+    final said = PlayerStatus(
+      address: address,
+      title: address == null ? '' : _name,
+      paused: _video.paused && !_video.ended,
+      ended: _video.ended,
+      fullScreen: _values['fullscreen'] == true,
+      position: seconds(address == null ? 0 : _video.currentTime),
+      duration: address != null && duration.isFinite ? seconds(duration) : Duration.zero,
+      width: moves ? _video.videoWidth : 0,
+      height: moves ? _video.videoHeight : 0,
+      sourceFps: moves ? _rate : 0,
+      fps: fps,
+      screen: Screen(
+        width: (window.screen.width * density).round(),
+        height: (window.screen.height * density).round(),
+        rate: 60, // new frames are made for the rate nearest to it
       ),
+      smoothing: made ? Smoothing(level: status.level, meanMs: status.ms, p95Ms: status.p95) : null,
+      enough: status?.enough ?? false,
+      shown: made && status.settled ? fps * (1 - status.late) : null,
+      media: Media.of({
+        ..._values,
+        'track-list': [
+          for (final (i, track) in _tracks.indexed)
+            {'type': 'sub', 'id': i + 1, 'title': track.name, 'selected': _values['sid'] == i + 1},
+        ],
+        'playlist': [
+          for (final file in _files.videos) {'filename': file, 'current': file == address},
+        ],
+        'demuxer-cache-time': address != null && buffered.length > 0 ? buffered.end(buffered.length - 1) : 0,
+        'paused-for-cache': address != null && !_video.paused && _video.readyState < 3 && _video.readyState > 0,
+      }),
     );
+    reports.add(said);
+    if (said.playing && said.busy > 0) _channel.postMessage('$_here ${said.busy.toStringAsFixed(3)}'.toJS);
   }
 
   // What it is told
