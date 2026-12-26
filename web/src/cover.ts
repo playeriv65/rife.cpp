@@ -5,11 +5,11 @@ import { wanted, type Kept } from './choice.js';
 import { chosen, depth, place, readable } from './page.js';
 import { play, type Player } from './player.js';
 import { remains } from './sound.js';
-import { languageOf, line, now as seenNow, presets, type Language, type Now } from './words.js';
+import { languageOf, now as seenNow, presets, type Language, type Now } from './words.js';
 
 export interface State {
-  on: 'yes' | 'waiting' | 'no'; // waiting: for a video that can be seen
-  problem?: string; // why not
+  now: Now;
+  choice: Choice;
 }
 // What the cover needs of the extension
 export interface Extension {
@@ -38,7 +38,7 @@ export class Cover {
   private readonly inside = this.host.attachShadow({ mode: 'closed' });
   private canvas?: HTMLCanvasElement;
   private readonly words = document.createElement('div');
-  private video?: HTMLVideoElement;
+  video?: HTMLVideoElement;
   private player?: Player;
   private turn = 0; // of `begin`: only the last one counts
   private tried?: string; // the video that was begun with: another source or size is another one
@@ -47,22 +47,21 @@ export class Cover {
   private box = '';
   private on = true;
   private kept: Kept = {};
-  private now: Now = { is: 'waiting' };
+  state: State = { now: { is: 'waiting' }, choice: { chosen: 'balanced', of: {}, halves: false } };
   private next?: Now['is']; // seen once: a moment of waiting is no change
   private readonly bar = new Bar({
     choose: (level) => this.files.choose(level),
-    compare: (on) => void this.player?.compare(on ? 'film' : undefined).then(() => this.look()),
+    compare: (on) => this.compare(on),
     off: () => this.files.off(),
     open: () => this.files.open(),
   });
 
   constructor(
     private readonly files: Extension,
-    private readonly told: (state: State) => void,
+    private readonly told: (runs: boolean) => void, // new frames are made, or could be with another video
   ) {
     this.words.style.cssText = 'position:absolute;left:5%;right:5%;text-align:center;color:#fff;font-family:sans-serif;white-space:pre-line';
     for (const event of ['pointermove', 'pointerdown', 'keydown']) addEventListener(event, this.touched, { capture: true, passive: true });
-    if (!chosen(document)) told({ on: 'waiting' }); // it may still be loading, or an advertisement comes first
     void this.choose();
     this.watch(performance.now());
   }
@@ -74,6 +73,11 @@ export class Cover {
     this.leave();
     this.bar.remove();
     return this.video ? remains(this.video) : 0;
+  }
+
+  // The original in the right half
+  compare(on: boolean): void {
+    void this.player?.compare(on ? 'film' : undefined).then(() => this.look());
   }
 
   // `files.kept` may say something else now
@@ -93,23 +97,23 @@ export class Cover {
   private look(): void {
     const { player, video, kept } = this;
     const { level = 'balanced' } = kept;
-    const choice: Choice = { chosen: level, levels: [], of: {}, halves: player?.halves === 'film' };
+    const choice: Choice = { chosen: level, of: {}, halves: player?.halves === 'film' };
     if (player && video && !player.stopped) {
-      choice.levels = player.levels;
       choice.of = Object.fromEntries(presets.map((preset) => [preset, player.levelOf(wanted({ ...kept, level: preset }, this.lines))]));
       const now = seenNow(player.status(), video, level);
-      if (now && ([this.now.is, this.next].includes(now.is) || this.now.is === 'preparing')) this.now = now;
+      if (now && ([this.state.now.is, this.next].includes(now.is) || this.state.now.is === 'preparing')) this.state.now = now;
       this.next = now?.is;
     }
-    this.bar.tell(this.now, choice, this.language);
+    this.state = { now: this.state.now, choice };
+    this.bar.tell(this.state.now, choice, this.language);
   }
   private say(now: Now): void {
-    this.now = now;
+    this.state = { ...this.state, now };
     this.look();
   }
   private refuse(now: Now): void {
     this.say(now);
-    this.told({ on: 'no', problem: line(now, this.language) });
+    this.told(false);
   }
 
   private readonly touched = (e: Event): void => {
@@ -130,7 +134,7 @@ export class Cover {
         if (video) void this.begin(video);
         else {
           this.say({ is: 'waiting' });
-          this.told({ on: 'waiting' });
+          this.told(false);
         }
       } else if (this.player && !this.host.isConnected) this.box = ''; // the page has cleared its surroundings
       this.box &&= `${this.box} `; // styles can change without the size
@@ -164,7 +168,7 @@ export class Cover {
         failed(e as Error);
       };
       await this.choose();
-      if (turn === this.turn) this.told({ on: 'yes' });
+      if (turn === this.turn) this.told(true);
     } catch (e) {
       if (turn === this.turn) failed(e as Error);
     }

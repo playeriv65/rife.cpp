@@ -1,56 +1,62 @@
-// A click on the button turns the new frames of a page on, the next one off. The extension sees a page only after such a click (activeTab), and of its frames only those of the
-// same site. If the video sits in a frame of another site, the next click asks for that one site: the browser lets an extension ask only at the very beginning of a click
-const TITLE = 'More frames for the video on this page';
+// The badge, the home page, and the sites on which videos get new frames by themselves
+import { measured } from './engine/choice.js';
+import { change, kept, onChange } from './settings.js';
+import { send, start, stop } from './tab.js';
 
-const show = (tabId, text, title = TITLE) => {
-  void chrome.action.setBadgeText({ tabId, text }).catch(() => {}); // the tab may be gone
-  void chrome.action.setTitle({ tabId, title }).catch(() => {});
-};
-const told = (tabId, { on, problem }) => {
-  if (problem) show(tabId, '!', problem);
-  else show(tabId, { yes: 'on', waiting: '…', no: '' }[on], { yes: 'New frames are on', waiting: 'Waiting for a video on this page', no: TITLE }[on]);
-};
+const all = (sites = {}) => [...new Set(Object.values(sites).flat())];
+const allowed = (origins) => chrome.permissions.contains({ origins });
+let last = Promise.resolve(); // one after the other
+const then = (what) => (last = last.then(what).catch(console.warn));
 
-// Calls a function of content.js in all frames, or in those named
-const asked = new Map(); // by tab: the site that the next click asks for
+// The script for the chosen sites is registered as they are kept. The browser keeps it over a restart, not over an update of the extension
+async function register() {
+  const matches = [];
+  for (const site of all((await kept()).sites)) if (await allowed([site])) matches.push(site);
+  const [there] = await chrome.scripting.getRegisteredContentScripts({ ids: ['sites'] });
+  if (!matches.length) return there && chrome.scripting.unregisterContentScripts({ ids: ['sites'] });
+  const script = { id: 'sites', js: ['sites.js'], matches, allFrames: true };
+  return there ? chrome.scripting.updateContentScripts([script]) : chrome.scripting.registerContentScripts([script]);
+}
+onChange(({ sites }, before) => {
+  const gone = all(before.sites).filter((site) => !all(sites).includes(site));
+  if (JSON.stringify(sites) === JSON.stringify(before.sites)) return;
+  void then(register);
+  if (gone.length) void then(() => chrome.permissions.remove({ origins: gone }));
+});
+chrome.permissions.onRemoved.addListener(() =>
+  then(async () => {
+    const { sites = {} } = await kept();
+    const left = [];
+    for (const [host, needed] of Object.entries(sites)) if (await allowed(needed)) left.push([host, needed]);
+    if (left.length < Object.keys(sites).length) await change({ sites: Object.fromEntries(left) });
+  }),
+);
 
-const call = async (tabId, name, frameIds) => {
-  const results = await chrome.scripting.executeScript({
-    target: { tabId, ...(frameIds ? { frameIds } : { allFrames: true }) }, // frames that it may not enter are left out by the browser
-    func: (url, name) => import(url).then((content) => content[name]()),
-    args: [chrome.runtime.getURL('content.js'), name],
+// The question of the browser may close the popup that has asked. So what is to be done after a yes is written down before (popup.js), and done here
+const answered = () =>
+  then(async () => {
+    const { asked } = await chrome.storage.session.get('asked');
+    if (!asked || !(await allowed(asked.origins))) return;
+    await chrome.storage.session.remove('asked');
+    const { tab, host, origins } = asked;
+    const { sites, ...settings } = await kept();
+    if (host) await change({ sites: { ...sites, [host]: origins } });
+    else await stop(tab); // a smaller video of the page
+    if (!host || measured(settings)) await start(tab);
   });
-  return results.filter((r) => r.result).map((r) => ({ frame: r.frameId, ...r.result }));
-};
-const largest = (all) => all.reduce((x, y) => (y.area > (x?.area ?? 0) ? y : x), undefined);
+chrome.permissions.onAdded.addListener(answered);
 
-async function off(id) {
-  const late = Math.max(...(await call(id, 'stop')).map((f) => f.late));
-  show(id, '', late > 0.08 ? 'New frames are off. The sound may stay late until the page is loaded again' : TITLE);
-}
-
-async function clicked({ id }) {
-  const site = asked.get(id);
-  asked.delete(id);
-  if (site) await chrome.permissions.request({ origins: [site] });
-  const there = await call(id, 'look');
-  if (there.some((f) => f.on)) return off(id);
-  const closed = [];
-  for (const f of there.flatMap((f) => f.frames)) if (!(await chrome.permissions.contains({ origins: [f.site] }))) closed.push(f);
-  const video = largest(there);
-  const frame = largest(closed);
-  if (frame && frame.area > (video?.area ?? 0) && frame.site !== site) {
-    asked.set(id, frame.site);
-    return show(id, '?', `The video belongs to ${new URL(frame.site).host}. Click again to let the extension into it`);
-  }
-  if (video) show(id, '…', 'Getting ready');
-  await call(id, 'start', video && [video.frame]); // without one all frames wait for theirs
-}
-
-chrome.action.onClicked.addListener((tab) => clicked(tab).catch((e) => show(tab.id, '!', e.message)));
-chrome.runtime.onInstalled.addListener(({ reason }) => void (reason === 'install' && chrome.runtime.openOptionsPage()));
-chrome.runtime.onMessage.addListener(({ ask, ...state }, { tab }) => {
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === 'install') void chrome.runtime.openOptionsPage();
+  void then(register);
+});
+chrome.runtime.onStartup.addListener(() => then(register)); // a permission may have gone while the browser was closed
+chrome.runtime.onMessage.addListener(({ ask, on, of }, { tab }, answer) => {
   if (ask === 'open') void chrome.runtime.openOptionsPage();
-  else if (ask === 'off') void off(tab.id);
-  else if (tab) told(tab.id, state);
+  if (ask === 'answered') void answered();
+  if (ask === 'start') void then(() => start(of)).then(() => answer());
+  if (ask === 'off') void stop(tab.id);
+  if (ask === 'quiet') void send(tab.id, 'quiet', undefined, { frameId: 0 }).then((quiet) => answer(!!quiet));
+  if (on !== undefined) void chrome.action.setBadgeText({ tabId: tab.id, text: on ? 'on' : '' }).catch(() => {}); // the tab may be gone
+  return ask === 'quiet' || ask === 'start'; // the answer comes later
 });

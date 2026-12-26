@@ -49,7 +49,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
     final titles = Theme.of(context).textTheme.titleMedium;
     return ListenableBuilder(
-      listenable: widget.models,
+      listenable: Listenable.merge([widget.models, widget.preferences]),
       builder: (context, _) => ListView(
         padding: const EdgeInsets.all(24),
         children: [
@@ -66,6 +66,21 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
             ],
           ),
+          // Of the extension, chosen in the popup of its button; what is left here is what its service worker registers (web/extension/background.js)
+          if (widget.preferences['sites'] case final Map<String, Object?> sites when sites.isNotEmpty) ...[
+            const SizedBox(height: 28),
+            Text(l10n.sites, style: titles),
+            for (final site in sites.keys)
+              Row(
+                children: [
+                  Expanded(child: Text(site)),
+                  TextButton(
+                    onPressed: () => widget.preferences['sites'] = {...sites}..remove(site),
+                    child: Text(l10n.remove),
+                  ),
+                ],
+              ),
+          ],
           if (widget.tuning case final tuning?) _Tuning(tuning),
           const SizedBox(height: 28),
           Text(l10n.models, style: titles),

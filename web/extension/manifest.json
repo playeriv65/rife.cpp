@@ -7,9 +7,9 @@
   "minimum_chrome_version": "134",
   "permissions": ["activeTab", "scripting", "storage"],
   "optional_host_permissions": ["https://*/*"],
-  "action": { "default_title": "More frames for the video on this page" },
+  "action": { "default_title": "RIFE", "default_popup": "popup.html" },
   "background": { "service_worker": "background.js", "type": "module" },
   "options_ui": { "page": "index.html", "open_in_tab": true },
   "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" },
-  "web_accessible_resources": [{ "resources": ["content.js", "engine/*", "files/model.gguf"], "matches": ["<all_urls>"] }]
+  "web_accessible_resources": [{ "resources": ["content.js", "settings.js", "engine/*", "files/model.gguf"], "matches": ["<all_urls>"] }]
 }

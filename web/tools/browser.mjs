@@ -20,10 +20,9 @@ async function endpoint(port, seconds) {
 export const free = () => 20000 + Math.floor(Math.random() * 20000);
 
 // The browser RIFE_CHROME with a profile of its own and the flags of RIFE_CHROME_FLAGS; without those WebGPU runs on the processor. It has a window if RIFE_CHROME_WINDOW is
-// set (then DISPLAY names the screen), else none
-export async function start(more = []) {
+// set (then DISPLAY names the screen), else none. `stop(true)` keeps the profile, for another start
+export async function start(more = [], profile = mkdtempSync(join(tmpdir(), 'rife-chrome-'))) {
   const port = free();
-  const profile = mkdtempSync(join(tmpdir(), 'rife-chrome-'));
   const software = '--enable-unsafe-webgpu --enable-unsafe-swiftshader --use-webgpu-adapter=swiftshader --use-gl=angle --use-angle=swiftshader';
   const flags = (process.env.RIFE_CHROME_FLAGS ?? software).split(' ').filter(Boolean);
   const own = [
@@ -57,13 +56,13 @@ export async function start(more = []) {
   // Nobody else ends it when this program is stopped
   const end = () => (chrome.kill(), process.exit(1));
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, end);
-  const stop = async () => {
+  const stop = async (keep = false) => {
     const gone = new Promise((done) => chrome.once('exit', done));
     chrome.kill();
     await gone;
-    rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+    if (!keep) rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
   };
-  return { port, stop, call };
+  return { port, stop, call, profile };
 }
 
 export class Page {

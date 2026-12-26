@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { line, nameOf, now } from '../dist/words.js';
+import { line, manual, nameOf, now } from '../dist/words.js';
 
 const playing = { visible: true, late: 0, shown: 36, given: 24, rate: 60, level: '720/4', ms: 5.84, source: 23.98, enough: false, settled: true };
 const video = { paused: false, readyState: 4 };
@@ -26,7 +26,7 @@ test('every state has its text in both languages', () => {
     [{ is: 'loading' }, '视频正在加载', 'The video is loading'],
     [{ is: 'enough', source: 59.94 }, '影片本来就有 60 帧/秒，不用补帧', 'The film already has 60 fps, nothing to add'],
     [{ is: 'few' }, '视频不到 10 帧/秒，按原样播放', 'The video has fewer than 10 fps, playing without new frames'],
-    [{ is: 'protected' }, '这个视频有版权保护，不能补帧，按原样播放', 'This video is protected against copying, playing without new frames'],
+    [{ is: 'protected' }, '视频受版权保护，无法补帧', 'This video is protected against copying, no new frames'],
     [
       { is: 'unreadable' },
       '这个网站不让别的网页读取它的视频，不能补帧，按原样播放',
@@ -47,8 +47,15 @@ test('every state has its text in both languages', () => {
 });
 
 test('a small video gets the rate alone, and that the GPU is too slow', () => {
-  assert.equal(line(frames(), 'zh', true), '24 → 60 帧/秒');
-  assert.equal(line(frames({ shown: 20, late: 0.3 }), 'en', true), '24 → 44 fps · Too slow');
+  assert.equal(line(frames(), 'zh', 'rates'), '24 → 60 帧/秒');
+  assert.equal(line(frames({ shown: 20, late: 0.3 }), 'en', 'rates'), '24 → 44 fps · Too slow');
+});
+
+test('beside the presets the level stands with the rate, and a level by hand is named as such', () => {
+  assert.equal(line(frames(), 'zh', 'level'), '24 → 60 帧/秒 · 720 行 4 级');
+  assert.equal(manual('zh', '720/4'), '手动 · 720 行 4 级');
+  assert.equal(manual('zh', 'balanced'), undefined);
+  assert.equal(frames().allowed, 1000 / 60);
 });
 
 test('what is seen follows from what the player says', () => {

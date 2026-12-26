@@ -299,7 +299,10 @@ class L10nZh extends L10n {
   String get pageVideos => '网页视频';
 
   @override
-  String get pageVideosAbout => '点工具栏上的扩展图标，开始或停止补帧';
+  String get pageVideosAbout => '点工具栏上的扩展图标，打开补帧开关';
+
+  @override
+  String get sites => '自动开启补帧的网站';
 
   @override
   String get desktop => '桌面版';

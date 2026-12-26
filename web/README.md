@@ -8,7 +8,7 @@ The network on WebGPU: a TypeScript library, a page that plays a local video wit
 | `src/player.ts` | `play({ video, canvas, model, plan })`: a `<video>` with new frames on a canvas over it, the sound in time with the picture                            |
 | `src/device.ts` | `describe(adapter)`, `rates(adapter)`: for the page "This device" of RIFE Kit, with the names of `device.describe` and `device.rates`                  |
 | `src/cover.ts`  | `new Cover(files, told)`: new frames over the video of a page that knows nothing of them                                                               |
-| `src/bar.ts`    | the bar and the panel over such a video; `src/words.ts` is what it says                                                                                |
+| `src/bar.ts`    | the bar over such a video; `src/words.ts` is what it and the popup say                                                                                 |
 | `src/page.ts`   | which video of a page is meant, whether it can be read, where in the page something belongs that lies over it                                          |
 | `src/sound.ts`  | the sound waits for the picture                                                                                                                        |
 | `src/timing.ts` | which frame is shown when; knows no browser                                                                                                            |
@@ -16,7 +16,7 @@ The network on WebGPU: a TypeScript library, a page that plays a local video wit
 | `src/choice.ts` | the level that was chosen in RIFE Kit, for the videos of other pages                                                                                   |
 | `src/tools.ts`  | new frames for a file, slow motion, what a file is, pictures for the comparison: each in a worker (`work.ts`, `convert.ts`, `film.ts`)                 |
 | `demo/`         | the page: choose a video and a model file                                                                                                              |
-| `extension/`    | Manifest V3. A click on its button puts a canvas over the largest video of the page. Its home page is RIFE Kit                                         |
+| `extension/`    | Manifest V3. The popup of its button puts a canvas over the largest video of the page. Its home page is RIFE Kit                                       |
 
 **One plan, one set of kernels.** `src/engine/webgpu/plan.cpp` compiles `network.cpp`, `weights.cpp` and the model file reader of the Vulkan engine to WebAssembly (130 KB), with a class `Vulkan` that only writes down
 which buffers, images and launches it is asked for; `src/plan.ts` reads that list and `src/rife.ts` makes WebGPU objects of it. The kernels are those of `src/engine/shaders`, translated to WGSL by Slang when this
@@ -35,7 +35,7 @@ node -e "import('./tools/serve.mjs').then((m) => m.serve(8000, '.'))"     # http
 
 `uv run pytest -m engine tests/test_web.py` compares the frames of a browser with PyTorch. `RIFE_CHROME` names the browser; without `RIFE_CHROME_FLAGS` WebGPU runs on the processor.
 
-`tests/extension.mjs MODEL` clicks the extension's button on pages like those of others and looks at pictures of them. It needs a GPU, ffmpeg (`RIFE_FFMPEG`) and a screen, for which Xvfb will do: `RIFE_CHROME_WINDOW=1`, and with
+`tests/extension.mjs MODEL` uses the extension's popup on pages like those of others and looks at pictures of them. It needs a GPU, ffmpeg (`RIFE_FFMPEG`) and a screen, for which Xvfb will do: `RIFE_CHROME_WINDOW=1`, and with
 NVIDIA's driver the flags `--enable-features=Vulkan --use-angle=vulkan --disable-vulkan-surface`. With `RIFE_PLAYERS`, a folder with `npm install video.js@8 hls.js dplayer artplayer artplayer-plugin-danmuku plyr media-chrome`,
 also pages with these players.
 `tests/kit.mjs FOLDER VIDEO` uses RIFE Kit as a web page (the folder that `app/tool/build_web.sh` wrote), or as the home page of the extension (its folder), with mouse and files.
@@ -65,41 +65,48 @@ a file of its own as its makers publish it, and is loaded when the first file is
 
 ## The extension
 
-One way for all pages, nothing for single sites. A click on the button chooses the largest video that can be seen, in all frames of the page; from then on the extension follows the page: to another video, source or size, to the next one of a
+One way for all pages, nothing for single sites. The button opens a popup, and its switch chooses the largest video that can be seen, in all frames of the page; from then on the extension follows the page: to another video, source or size, to the next one of a
 list that scrolls. If the page shows no video yet, it waits for one.
 
 - **Place.** An element `rife-frames` lies on the video, with its position, size and styles. Behind a positioned `<video>` in the document it is the next thing to be drawn, so controls, subtitles and bullet comments of the page stay above. A
   `<video>` without a position is drawn before all that has one; then the element goes in front of the first positioned thing over the video (`place` in `src/page.ts`).
 - **Full screen.** Most players put a container on full screen, and nothing changes. When the `<video>` itself is on full screen, only the browser's top layer is seen: the element becomes a popover and gets into it.
 - **The browser's own controls and subtitles** are drawn inside of the video. While the mouse moves over a video with `controls` the lowest 96 pixels stay free; the text of a `<track>` is written again above our picture.
-- **Frames of other sites.** `activeTab` opens the page and its frames of the same site. For a video in a frame of another site the button shows `?`, and the next click asks for that one site (`optional_host_permissions`).
+- **Frames of other sites.** `activeTab` opens the page and its frames of the same site. For a video in a frame of another site the popup names the site and asks for it alone (`optional_host_permissions`).
 - **When the original is shown:** until the first level is compiled, while the video pauses, seeks or waits for data, in picture in picture, below 10 frames per second, when it has as many as the screen, and whenever nothing new was
   drawn for a quarter of a second or four frames.
 - **Left alone:** protected videos, videos from another site without CORS, pages without https (no WebGPU there).
 
-**The bar** at the top right of the video says that new frames are on: frames per second of the video and those that are seen, the preset, the level in use, mean ms per new frame. While kernels are compiled it counts them, and when the original is shown it says why. It stays 4 s after
-a change of state or level, 12 s with a problem, all the time while it compiles, and comes back when the mouse moves over the video. Videos under 480 pixels get the rates alone. A click opens the panel: preset, level by hand, the original in the right half, off, the home page.
+**The popup** (`extension/popup.html`) is plain HTML with a small script: no engine, no Flutter, no model, and opening it starts nothing. Whether new frames are on, and how, is known in the page alone (`content.js`); the popup asks twice a second while it is open and tells the page what to do.
+The preset is the one that RIFE Kit keeps. So popup, bar and home page follow each other, and the last one that was used counts; the browser closes the popup when somebody clicks in the page. The button has the badge `on` while there are new frames.
 
-- The corner is the one where video.js, DPlayer, ArtPlayer, Plyr, media-chrome and the browser's own controls have nothing to press; `tests/extension.mjs` looks below the bar for that.
+**Sites on which they start by themselves.** The last switch of the popup asks for the exact host of the page, and for that of a frame with the video if it is another one. `background.js` registers `sites.js` for these addresses, https only, and in such a page `content.js` waits for a video that plays.
+Taking a site back, in the popup or in the settings of the home page, ends that and gives the permission back; the present page goes on. New frames that were turned off by hand stay off until the page is loaded again. Nothing starts before RIFE Kit has timed the device.
+The question of the browser may close the popup, so the service worker goes on after a yes. The exact host and not the whole site, because which part of a name that is needs a list (`github.io`, `co.uk`).
+
+**The bar** at the top right of the video says which frames are seen: frames per second of the video and of the screen, the preset, the level in use, mean ms per new frame, or why the original is shown. It comes for 3 s when new frames start or cannot, and with the mouse as the controls of players do.
+Videos under 480 pixels get the rates alone. A click opens the presets, the original in the right half, off, and the settings.
+
+- The corner is the one where video.js, DPlayer, ArtPlayer, Plyr, media-chrome and the browser's own controls have nothing to press; `tests/extension.mjs` looks below the bar for that. Where a page has a button there, the bar goes below it.
 - `rife-bar` is a popover of its own: nothing of the page covers it, and only its buttons take the mouse. Clicks on it and keys for it do not reach the page; a click with the mouse leaves the keys with the page.
 - On full screen the browser gives input only to what is inside of the full element, so the bar goes into it. A `<video>` on full screen cannot hold it: the mouse then reaches the video, and `through` in `src/bar.ts` brings clicks to the button that is seen there. Keys cannot.
 - Texts that RIFE Kit has too, among them the names of presets and levels, are taken from `app/lib/l10n` by `build.mjs`; its own ones are in `src/words.ts`. English and Chinese, by the language that was chosen in RIFE Kit, else that of the browser.
 
 **The home page** is RIFE Kit (`app/lib/start_web.dart`) in the package of the extension. "Options" in the button's menu opens it, and the first installation does. It times this GPU at its first start and looks briefly at every later one, as the program does. Smooth, balanced, quality or a level by hand:
-the choice and the times lie in `chrome.storage.local` under `rife-kit`, as the JSON that the page of the site keeps in `localStorage`, and `src/choice.ts` makes the level for a video of them. The bar writes the same choice. A video that plays and an open home page follow a change at once. A preset gets faster while
+the choice and the times lie in `chrome.storage.local` under `rife-kit`, as the JSON that the page of the site keeps in `localStorage`, and `src/choice.ts` makes the level for a video of them. The popup and the bar write the same choice. A video that plays and an open home page follow a change at once. A preset gets faster while
 the GPU does not keep up; a level by hand stays. Engine and model are in the package once, for both. Of Flutter it has only what Chrome uses, `skwasm` and WebAssembly; of the letters for names of files those for Chinese, which cover 98% of the common Japanese ones and 94% of the traditional ones, and for Korean.
 28 MB: model 11, Flutter 11.5 with 5.3 of letters, engine 3.8.
 
 **Sound.** Sound and picture are as far apart as without the extension. The element lets its sound start early by what the sound device takes, and loses that when the sound goes through an `AudioContext`, the only way to delay it. So the sound
 waits for the delay of our picture less what the device takes (`getOutputTimestamp`); if the device takes longer, as wireless headphones do, frames are kept and the picture waits. Changes are followed at 1% (sound) and 2% (picture). Chrome
-does not give an element its own output back: after switching off, the sound stays late by what the device takes until the page is loaded again; the button's title then says so. If the page uses the sound itself, or nobody has clicked in it yet, the sound is not touched.
+does not give an element its own output back: after switching off, the sound stays late by what the device takes until the page is loaded again; the popup then says so. If the page uses the sound itself, or nobody has clicked in it yet, the sound is not touched.
 
 ## What a browser needs
 
 `texture-formats-tier1` or `float32-filterable`; `shader-f16` is used where it exists. Without it the kernels compute in fp32 and still store pairs of 16-bit values, so the traffic stays the same. Chrome gives it on
 NVIDIA under Linux from driver 615.71 on (older ones: `--enable-dawn-features=vulkan_enable_f16_on_nvidia`), and has switched it off on AMD under Windows in its main branch until AMD's compiler is repaired (Dawn d13cac883).
 
-A video can be read if the page may read it itself: not when it comes from another site without CORS, and not when it is protected (DRM). The extension says so on its button and leaves it alone.
+A video can be read if the page may read it itself: not when it comes from another site without CORS, and not when it is protected (DRM). The extension says so and leaves it alone.
 
 ## Speed
 

@@ -617,8 +617,14 @@ abstract class L10n {
   /// No description provided for @pageVideosAbout.
   ///
   /// In en, this message translates to:
-  /// **'The extension\'s button in the toolbar turns new frames on and off'**
+  /// **'The extension\'s button in the toolbar opens the switch for new frames'**
   String get pageVideosAbout;
+
+  /// No description provided for @sites.
+  ///
+  /// In en, this message translates to:
+  /// **'Sites where new frames start by themselves'**
+  String get sites;
 
   /// No description provided for @desktop.
   ///

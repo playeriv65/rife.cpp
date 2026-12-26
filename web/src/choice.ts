@@ -4,12 +4,16 @@ export interface Kept {
   level?: string; // `smooth`, `balanced`, `quality`, or a level by hand: `720/4`
   language?: string; // of the texts; none: that of the browser
   speed?: Record<string, Test | null>; // by GPU, browser, model and version
+  sites?: Record<string, string[]>; // web/extension/settings.js
 }
 interface Test {
   at: string;
   sizes: { lines: number; presets: ({ fps: number } & Record<string, string | number | boolean>)[] }[]; // the smallest first
 }
 const FPS = 60; // pictures per second of ours, whatever the screen has (`every` in timing.ts)
+
+// Whether RIFE Kit has timed this device
+export const measured = ({ speed = {} }: Kept): boolean => Object.values(speed).some((test) => !!test);
 
 // The level for a video with so many lines, as Player.wanted takes it. The last test counts, also after an update of the browser
 export function wanted({ level = 'balanced', speed = {} }: Kept, lines: number): string {

@@ -1,4 +1,4 @@
-// What the bar over a video says (bar.ts): from what the player tells to a line of text
+// What the bar over a video (bar.ts) and the popup (extension/popup.js) say: from what the player tells to a line of text
 import { labels, type Language } from './labels.js';
 import type { Status } from './player.js';
 import { SLIDES } from './timing.js';
@@ -7,7 +7,7 @@ export type { Language } from './labels.js';
 
 // What is seen now: new frames, or why the video is as it was
 export type Now =
-  | { is: 'new'; chosen: string; level: string; source: number; seen: number; ms: number; slow: boolean }
+  | { is: 'new'; chosen: string; level: string; source: number; seen: number; ms: number; allowed: number; slow: boolean }
   | { is: 'preparing'; done?: number; needed?: number } // kernels
   | { is: 'waiting' | 'paused' | 'loading' | 'few' | 'protected' | 'unreadable' | 'insecure' | 'no_webgpu' }
   | { is: 'enough'; source: number }
@@ -21,24 +21,40 @@ const OWN = {
     paused: 'Paused, original picture',
     loading: 'The video is loading',
     few: 'The video has fewer than 10 fps, playing without new frames',
-    protected: 'This video is protected against copying, playing without new frames',
+    protected: 'This video is protected against copying, no new frames',
     insecure: 'This page does not use https, so the browser allows no new frames',
     too_slow: 'This GPU is too slow for this video ({ms} ms per frame), playing without new frames',
     newFrames: 'New frames',
     turnOff: 'Turn off',
-    open: 'Open RIFE',
+    addFrames: 'Add frames',
+    none: 'There is no video on this page',
+    closed: 'Does not work on this page',
+    elsewhere: 'The video belongs to another site, {host}',
+    allow: 'Allow',
+    late: 'The sound may stay late until the page is loaded again',
+    unmeasured: 'This device has not been measured yet',
+    perFrame: 'GPU per new frame',
+    itself: 'Start by itself on this site',
   },
   zh: {
     waiting: '正在等这个网页出现视频',
     paused: '已暂停，显示原片',
     loading: '视频正在加载',
     few: '视频不到 10 帧/秒，按原样播放',
-    protected: '这个视频有版权保护，不能补帧，按原样播放',
+    protected: '视频受版权保护，无法补帧',
     insecure: '这个网页没有用 https，浏览器不允许补帧',
     too_slow: '这块显卡放这个视频太慢（一个新画面 {ms} 毫秒），按原样播放',
     newFrames: '补帧',
     turnOff: '关闭补帧',
-    open: '打开 RIFE',
+    addFrames: '补帧',
+    none: '这个页面没有视频',
+    closed: '在这个页面上不能用',
+    elsewhere: '视频来自另一个网站 {host}',
+    allow: '允许',
+    late: '声音可能会晚一点，重新加载页面后恢复',
+    unmeasured: '这台设备还没有测速',
+    perFrame: '显卡做一个新画面',
+    itself: '在这个网站自动开启',
   },
 };
 const PRESETS: Record<string, string> = { smooth: 'smoothPreset', balanced: 'balanced', quality: 'quality' };
@@ -59,13 +75,26 @@ export function nameOf(language: Language, level: string): string {
   return lines === 'all' ? say(language, 'levelAll', { block }) : say(language, 'levelLines', { lines, block });
 }
 
+// `By hand · 720 lines, block 4`; undefined for a preset
+export const manual = (language: Language, level: string): string | undefined =>
+  level in PRESETS ? undefined : `${say(language, 'byHand')} · ${nameOf(language, level)}`;
+
 // undefined: a moment between two states, or nothing is known yet
 export function now(status: Status, { paused, readyState }: Pick<HTMLVideoElement, 'paused' | 'readyState'>, chosen: string): Now | undefined {
   const { visible, given, rate, level, ms, source, enough } = status;
   if (visible) {
     if (!status.shown || !rate) return undefined;
     const seen = status.shown + given;
-    return { is: 'new', chosen, level, source, seen: seen < (1 - FEW) * rate ? seen : rate, ms, slow: status.settled && status.late > FEW };
+    return {
+      is: 'new',
+      chosen,
+      level,
+      source,
+      seen: seen < (1 - FEW) * rate ? seen : rate,
+      ms,
+      allowed: 1000 / rate,
+      slow: status.settled && status.late > FEW,
+    };
   }
   if (paused) return { is: 'paused' };
   if (enough) return { is: 'enough', source };
@@ -73,15 +102,16 @@ export function now(status: Status, { paused, readyState }: Pick<HTMLVideoElemen
   return readyState < 3 ? { is: 'loading' } : undefined;
 }
 
-// short: for a small video
-export function line(now: Now, language: Language, short = false): string {
+// rates: for a small video. level: where the preset and the time stand by themselves
+export function line(now: Now, language: Language, only?: 'rates' | 'level'): string {
   const t = (name: string, values?: Record<string, string | number>) => say(language, name, values);
   switch (now.is) {
     case 'new': {
       const rate = t('rateChange', { source: Math.round(now.source), shown: Math.round(now.seen) });
       const chosen = now.chosen in PRESETS ? nameOf(language, now.chosen) : t('byHand');
-      const all = [rate, chosen, nameOf(language, now.level), t('milliseconds', { ms: now.ms.toFixed(1) })];
-      return [...(short ? [rate] : all), ...(now.slow ? [t('tooSlow')] : [])].join(' · ');
+      const level = nameOf(language, now.level);
+      const all = [rate, chosen, level, t('milliseconds', { ms: now.ms.toFixed(1) })];
+      return [...(only === 'rates' ? [rate] : only === 'level' ? [rate, level] : all), ...(now.slow ? [t('tooSlow')] : [])].join(' · ');
     }
     case 'preparing':
       return [t('preparing'), ...(now.needed ? [t('compiling', { done: now.done!, needed: now.needed })] : [])].join(' · ');

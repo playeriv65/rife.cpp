@@ -299,7 +299,10 @@ class L10nEn extends L10n {
   String get pageVideos => 'Videos on web pages';
 
   @override
-  String get pageVideosAbout => 'The extension\'s button in the toolbar turns new frames on and off';
+  String get pageVideosAbout => 'The extension\'s button in the toolbar opens the switch for new frames';
+
+  @override
+  String get sites => 'Sites where new frames start by themselves';
 
   @override
   String get desktop => 'Desktop';

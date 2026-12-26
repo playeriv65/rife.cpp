@@ -114,12 +114,9 @@ export class Player {
       (e) => this.fail(e),
     ));
   }
-  get levels(): string[] {
-    return this.rife.levels.map(({ name }) => name);
-  }
   // The level that `wanted` stands for
   levelOf(wanted: string): string {
-    return this.levels[this.rife.find(wanted).level];
+    return this.rife.levels[this.rife.find(wanted).level].name;
   }
   private compiles?: Promise<void>;
   private right?: RightHalf;

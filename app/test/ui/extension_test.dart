@@ -97,6 +97,25 @@ void main() {
     expect(find.text('网页视频'), findsOneWidget);
   });
 
+  testWidgets('the settings list the sites, and each can be removed', (tester) async {
+    store = MemoryStore({
+      'sites': {
+        'a.example': ['https://a.example/*'],
+        'b.example': ['https://b.example/*', 'https://player.example/*'],
+      },
+    });
+    await open(tester);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('b.example'), findsOneWidget);
+    await tester.tap(find.text('Remove').first);
+    await tester.pumpAndSettle();
+    expect(find.text('a.example'), findsNothing);
+    expect(store.values['sites'], {
+      'b.example': ['https://b.example/*', 'https://player.example/*'],
+    });
+  });
+
   testWidgets('every level can be named, and stays named', (tester) async {
     await open(tester);
     rife.speedTests.last.finishTest();
