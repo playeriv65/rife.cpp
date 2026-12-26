@@ -28,19 +28,6 @@ class SizeLevels {
       presets = {for (final preset in Preset.values) preset: json[preset.name]! as String};
 }
 
-/// What the right half of the picture shows while the left one has new frames.
-enum RightHalf {
-  /// The frame of the film that is nearest in time, as it is.
-  film,
-
-  /// New frames by other methods, made beside the left ones from the same two frames of the film.
-  /// Optical flow
-  dis,
-
-  /// Motion compensation in blocks, as papers and patents about TV chips describe it
-  memc,
-}
-
 /// Of [sizes] the smallest that so many [lines] fit into, else the largest.
 T? forLines<T>(List<T> sizes, int lines, int Function(T size) of) =>
     sizes.where((size) => of(size) >= lines).firstOrNull ?? sizes.lastOrNull;

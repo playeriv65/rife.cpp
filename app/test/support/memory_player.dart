@@ -6,7 +6,6 @@ import 'package:rife_panel/src/model/act.dart';
 import 'package:rife_panel/src/model/action.dart';
 import 'package:rife_panel/src/model/media.dart';
 import 'package:rife_panel/src/model/player_status.dart';
-import 'package:rife_panel/src/model/smoothing.dart';
 import 'package:rife_panel/src/ports/player.dart';
 import 'package:rife_panel/src/ports/store.dart';
 import 'package:rife_panel/src/ports/app_window.dart';
@@ -17,8 +16,6 @@ class MemoryPlayer implements Player {
   Set<Act> acts = Act.values.toSet();
   @override
   Set<Setting> settings = Setting.values.toSet();
-  @override
-  List<RightHalf> halves = RightHalf.values;
   final List<({String address, Duration? start})> opened = [];
 
   /// Whether the last one plays again and again.
@@ -50,7 +47,6 @@ class MemoryPlayer implements Player {
   /// What it was told about new frames; null: to make none.
   final List<({Screen screen, String model, int? fps})?> smoothed = [];
   final List<String?> limits = [];
-  final List<RightHalf?> compared = [];
   double gap = 0;
 
   /// Why it does not start.
@@ -83,8 +79,6 @@ class MemoryPlayer implements Player {
     this.gap = gap;
   }
 
-  @override
-  Future<void> compare(RightHalf? right) async => compared.add(right);
   @override
   Future<Object?> command(List<Object?> command) async {
     if (command case ['get_property', final String name]) return properties[name];

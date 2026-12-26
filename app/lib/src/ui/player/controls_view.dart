@@ -323,7 +323,7 @@ class _ControlsViewState extends State<ControlsView> {
   /// What waits, or what a key has just done.
   Widget? _middle(BuildContext context) {
     final l10n = L10n.of(context);
-    final Playback(:motion, :smooth, :right) = widget.playback;
+    final Playback(:motion, :smooth) = widget.playback;
     final media = _controls.media;
     if (motion == Motion.opening || media.waits) return _Notice(icon: Icons.hourglass_empty, text: l10n.opening);
     if (_touch case final touch?) {
@@ -367,14 +367,6 @@ class _ControlsViewState extends State<ControlsView> {
       Shows.aspect => _Notice(icon: Icons.aspect_ratio, text: media.aspect ?? l10n.original),
       Shows.fill => _Notice(icon: Icons.aspect_ratio, text: '${l10n.fillWindow}  ${onOff(media.fills)}'),
       Shows.smooth => _Notice(icon: Icons.auto_awesome_motion, text: smooth ? l10n.smoothOn : l10n.smoothOff),
-      Shows.compare => _Notice(
-        icon: Icons.vertical_split,
-        text: switch (right) {
-          null => l10n.halvesOff,
-          RightHalf.film => l10n.halvesOn,
-          final half => half.name.toUpperCase(),
-        },
-      ),
       Shows.onTop => _Notice(
         icon: Icons.push_pin_outlined,
         text: '${l10n.windowOnTop}  ${onOff(widget.playback.onTop)}',
@@ -588,7 +580,7 @@ class _BottomBar extends StatelessWidget {
 
   Widget _buttons(BuildContext context) {
     final l10n = L10n.of(context);
-    final Playback(:status, :right) = controls.playback;
+    final status = controls.playback.status;
     final media = status.media;
     PictureButton act(Act act, IconData icon, String name, {bool selected = false}) =>
         PictureButton(icon: icon, name: name, keys: act.keys.first, selected: selected, onTap: () => controls.act(act));
@@ -676,11 +668,7 @@ class _BottomBar extends StatelessWidget {
               selected: controls.panel == Panel.smooth || status.smoothing != null,
               onTap: () => controls.toggle(Panel.smooth),
             ),
-            if (width >= 1000) ...[
-              if (controls.playback.halves.isNotEmpty)
-                act(Act.compare, Icons.vertical_split, l10n.halves, selected: right != null),
-              act(Act.performance, Icons.insights, l10n.performance, selected: controls.performance),
-            ],
+            if (width >= 1000) act(Act.performance, Icons.insights, l10n.performance, selected: controls.performance),
           ],
         ),
         ButtonGroup(
@@ -755,11 +743,11 @@ class _ShortfallNotice extends StatelessWidget {
           spacing: 8,
           children: [
             Text(shortfallText(l10n, why), style: const TextStyle(color: Look.text, fontSize: 13.5, height: 1.4)),
-            if (playback.help case (:final compares, :final act)?)
+            if (playback.smoothHelps)
               TextButton(
                 style: TextButton.styleFrom(foregroundColor: Look.accent, minimumSize: const Size(0, 36)),
-                onPressed: act,
-                child: Text(compares ? l10n.compareOff : l10n.useSmooth),
+                onPressed: () => playback.preset = Preset.smooth,
+                child: Text(l10n.useSmooth),
               ),
           ],
         ),

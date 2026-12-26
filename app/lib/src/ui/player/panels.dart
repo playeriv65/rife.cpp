@@ -145,7 +145,7 @@ class PanelCard extends StatelessWidget {
   }
 
   List<Widget> _smooth(L10n l10n) {
-    final Playback(:status, :speeds, :speedTest, :preset, :byHand, :right) = _playback;
+    final Playback(:status, :speeds, :speedTest, :preset, :byHand) = _playback;
     final busy = status.busy;
     return [
       Toggle(l10n.smooth, on: _playback.smooth, onChanged: (_) => controls.act(Act.smooth)),
@@ -202,18 +202,6 @@ class PanelCard extends StatelessWidget {
           padding: const EdgeInsets.only(top: 8),
           child: Text(note, style: const TextStyle(color: Look.soft, fontSize: 12.5)),
         ),
-      if (_playback.halves.isNotEmpty) ...[
-        Heading(l10n.halves),
-        Pills(
-          choices: {
-            null: l10n.off,
-            for (final half in _playback.halves)
-              half: half == RightHalf.film ? l10n.filmAsItIs : half.name.toUpperCase(),
-          },
-          selected: right,
-          onChosen: (half) => _playback.right = half,
-        ),
-      ],
       const SizedBox(height: 8),
       Toggle(l10n.performance, on: controls.performance, onChanged: (_) => controls.togglePerformance()),
     ];
@@ -508,7 +496,6 @@ List<(String, List<(String, List<Act>)>)> keyGroups(L10n l10n) => [
     l10n.smooth,
     [
       (l10n.onOff, [Act.smooth]),
-      (l10n.halves, [Act.compare]),
       (l10n.performance, [Act.performance]),
     ],
   ),

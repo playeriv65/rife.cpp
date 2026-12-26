@@ -61,9 +61,6 @@ function draw() {
     put($('#ms'), t('ofMilliseconds', { ms: now.ms.toFixed(1), allowed: now.allowed.toFixed(1) }));
     $('#bar i').style.width = `${Math.min(100, (100 * now.ms) / now.allowed)}%`;
   }
-  put($('#compared'), t('halves'));
-  $('#halves button').ariaChecked = `${!!choice?.halves}`;
-  $('#halves button').disabled = !runs && !choice?.halves;
 
   const own = tab?.url?.startsWith('https:') && !closed ? new URL(tab.url).hostname : undefined;
   $('#site').hidden = !own;
@@ -92,7 +89,6 @@ async function request(origins, host) {
 // Starting takes several steps, and the popup may be closed before the last one: background.js does them
 $('#on').onclick = () => act(() => (page.on ? stop(tab.id) : chrome.runtime.sendMessage({ ask: 'start', of: tab.id })));
 $('#allow').onclick = () => request([page.elsewhere]);
-$('#halves button').onclick = () => act(() => send(tab.id, 'compare', !page.choice?.halves));
 $('#site button').onclick = () => {
   const { hostname } = new URL(tab.url);
   const { [hostname]: there, ...others } = settings.sites ?? {};

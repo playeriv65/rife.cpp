@@ -22,7 +22,6 @@
 #include <vector>
 
 #include "../src/core/compare.h"
-#include "../src/core/halves.h"
 #include "../src/core/model.h"
 #include "../src/core/parts.h"
 #include "../src/core/timeline.h"
@@ -130,20 +129,6 @@ struct Outcome {
   int level;
 };
 
-// The right half of a new frame: made as the left one, the last frame of the clip, or what another method makes. The last two only with RIFE_OPPONENTS
-enum class Side { kNew, kFilm, kDis, kMemc };
-Side side_named(const std::string& name) {
-  static const std::map<std::string, Side> sides = {
-      {"film", Side::kFilm},
-#ifdef RIFE_OPPONENTS
-      {"dis", Side::kDis},
-      {"memc", Side::kMemc},
-#endif
-  };
-  const auto side = sides.find(name);
-  return side == sides.end() ? Side::kNew : side->second;
-}
-
 struct Filter {
   VSNode* node = nullptr;
   VSNode* scaled = nullptr;          // the clip in the size of the output, made on the CPU, for before the network is ready and when the GPU fails
@@ -170,7 +155,6 @@ struct Filter {
   std::chrono::steady_clock::time_point next_look;
   std::atomic<rife_wish> now;           // the level that is wanted, below 0: no new frames
   std::atomic<float> gap{0};            // rife_set_gap
-  std::atomic<Side> right{Side::kNew};  // half of the new frames
   std::mutex seen_mutex;
   Times seen;                // of the new frames; late: the GPU took longer than the frame is shown
   std::vector<int> levels;   // how many frames each has made
@@ -246,8 +230,7 @@ struct FreeFrame {
 using Frame = std::unique_ptr<const VSFrame, FreeFrame>;
 
 // The player and its window know what the plugin does not: that pictures come late to the screen, or that somebody drags the window. The file holds the name of
-// the level for now (rife_find_level), or "none" for no new frames, maybe a number for rife_set_gap, "max-720/4 0.4", and maybe a word for the right half, see
-// Side. A look takes less time than a frame by far
+// the level for now (rife_find_level), or "none" for no new frames and maybe a number for rife_set_gap, "max-720/4 0.4". A look takes less time than a frame by far
 void heed(Filter& d, VSCore* core, const VSAPI* api) {
   if (d.limit.empty()) return;
   const std::lock_guard<std::mutex> lock(d.limit_mutex);
@@ -264,8 +247,7 @@ void heed(Filter& d, VSCore* core, const VSAPI* api) {
   const size_t end = std::min(line.find_first_of(" \r"), line.size());
   const std::string level = line.substr(0, end);
   const rife_wish wish = level.empty() ? d.level : level == "none" ? rife_wish{-1, 0} : rife_find_level(d.network->get(), level.c_str());
-  char* rest = nullptr;
-  const float gap = std::strtof(line.c_str() + end, &rest);
+  const float gap = std::strtof(line.c_str() + end, nullptr);
   const bool known = wish.level >= 0 || level == "none";
   if (!known || (gap != d.gap && rife_set_gap(d.network->get(), gap))) {
     api->logMessage(mtWarning, ("RIFE: " + d.limit + " says \"" + line + "\", which is not a level and a gap from 0 to 10").c_str(), core);
@@ -273,8 +255,6 @@ void heed(Filter& d, VSCore* core, const VSAPI* api) {
   }
   d.now = wish;
   d.gap = gap;
-  while (*rest == ' ') ++rest;
-  d.right = side_named(rest);
 }
 
 // shown: how long the output frame is seen; source: the frame before it, if known; gap: see rife_set_gap, that time is lost for other frames too
@@ -369,33 +349,6 @@ const VSFrame* lasting(VSFrame* f, const std::optional<Duration>& shown, const V
   return f;
 }
 
-// The right half of a new frame becomes that of `a`, the last frame of the clip, in the size of the output. False if the GPU failed
-bool show_plain_half(Filter& d, const rife_frame& a, const VSFrame* like, const rife_output& to, VSCore* core, const VSAPI* api) {
-  if (!d.video.given_width) {
-    take_right_half(d.video, a.plane, a.stride, to);
-    return true;
-  }
-  VSFrame* const small = api->newVideoFrame(&d.out.format, d.out.width, d.out.height, like, core);
-  rife_output o = output_of(small, api);
-  const bool made = !rife_pass(d.network->get(), &a, &o);
-  if (made) {
-    take_right_half(d.video, o.plane, o.stride, to);
-    const std::lock_guard<std::mutex> lock(d.seen_mutex);
-    d.credit -= o.milliseconds * (1 + d.gap);
-  }
-  api->freeFrame(small);
-  return made;
-}
-
-rife_status interpolate(const Filter& d, [[maybe_unused]] Side right, const rife_frame& a, const rife_frame& b, float t, int level, rife_output& out) {
-#ifdef RIFE_OPPONENTS
-  const rife_area half = {middle(d.video), 0, d.video.width - middle(d.video), d.video.height};
-  if (right == Side::kDis || right == Side::kMemc)
-    return rife_interpolate_beside(d.network->get(), &a, &b, t, level, right == Side::kDis ? RIFE_DIS : RIFE_MEMC, half, &out);
-#endif
-  return rife_interpolate(d.network->get(), &a, &b, t, level, &out);
-}
-
 // Nothing when it had to ask for another frame
 const VSFrame* make(Filter& d, const Position& at, Request& r, VSFrameContext* ctx, VSCore* core, const VSAPI* api) {
   const auto get = [&](int64_t n) { return Frame(api->getFrameFilter(static_cast<int>(n), d.node, ctx), FreeFrame{api}); };
@@ -435,8 +388,7 @@ const VSFrame* make(Filter& d, const Position& at, Request& r, VSFrameContext* c
       if (level >= 0 && affordable(d, level, expected)) {
         out = api->newVideoFrame(&d.out.format, d.out.width, d.out.height, a.get(), core);
         rife_output po = output_of(out, api);
-        const Side right = d.right;
-        if (interpolate(d, right, pa, pb, static_cast<float>(at.t), level, po)) {
+        if (rife_interpolate(d.network->get(), &pa, &pb, static_cast<float>(at.t), level, &po)) {
           api->freeFrame(out), out = nullptr;
           give_up(d, core, api);
         } else {
@@ -446,10 +398,6 @@ const VSFrame* make(Filter& d, const Position& at, Request& r, VSFrameContext* c
           note(d, {std::chrono::steady_clock::now(), po.milliseconds, took > limit, level});
           ++d.levels[level];
           d.credit += expected - took;
-        }
-        if (out && right == Side::kFilm && !show_plain_half(d, pa, a.get(), po, core, api)) {
-          api->freeFrame(out), out = nullptr;
-          give_up(d, core, api);
         }
       }
       if (!out && at.t > 0.5) nearer = b.get();

@@ -334,10 +334,6 @@ class L10nEn extends L10n {
   String get allTooSlow => 'Even the fastest level takes longer than there is time here, so some frames are left out.';
 
   @override
-  String get comparisonTooMuch =>
-      'The comparison computes a second picture. That is too much for this GPU, so some new frames are left out.';
-
-  @override
   String get videosTooMuch => 'The GPU makes new frames for two videos at once, more than it has time for.';
 
   @override
@@ -345,9 +341,6 @@ class L10nEn extends L10n {
 
   @override
   String get framesLate => 'Some pictures did not arrive in time.';
-
-  @override
-  String get compareOff => 'Turn off comparison';
 
   @override
   String get useSmooth => 'Switch to Smooth';
@@ -416,12 +409,6 @@ class L10nEn extends L10n {
 
   @override
   String get halves => 'Split view';
-
-  @override
-  String get halvesOn => 'New frames on the left, original on the right';
-
-  @override
-  String get halvesOff => 'Split view off';
 
   @override
   String get playDemo => 'Play the demo';

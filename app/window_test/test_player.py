@@ -5,14 +5,12 @@
 RIFE_MPV and RIFE_PROGRAM name the programs as for the panel, RIFE_FFMPEG the one that makes the videos. mpv is asked for its state over its own connection."""
 
 import time
-from pathlib import Path
 
 import desktop
 import psutil
 import pytest
 from desktop import eventually
 from panel import Panel, make_clip
-from PIL import ImageChops, ImageStat
 from pynput import keyboard, mouse
 
 SECONDS = 20
@@ -255,54 +253,6 @@ def test_a_slow_gpu_loses_frames_and_not_the_beat(panel, tmp_path):
     speed, lost = play(5)
     assert lost >= 10, 'the drawing was not slow enough'
     assert speed > 0.95 and abs(panel['avsync']) < 0.1, (rounds, speed, lost, panel['avsync'])
-
-
-def demo_of(program):
-    return Path(program).parent / 'demo/tears-of-steel.mp4'
-
-
-def compares(program, shot, name, seconds):
-    """Opens the demo and compares it with a key, in the window and in full screen; new frames have to begin within so many seconds"""
-    p = Panel(program, demo_of(program))
-    try:
-        assert eventually(lambda: p.fills() and p['time-pos'], 30)
-        assert p['loop-file'] == 'inf'
-        point(desktop.picture().at(0.5, 0.5))
-        keys.tap('c')  # brings new frames with it, also where the user has turned them off
-        assert eventually(lambda: int(p.new_frames().get('made', 0)) > 0, seconds), p.new_frames()
-        assert p['vf-metadata/rife']['compare'] == 'film'
-        for size in ('window', 'full_screen'):
-            assert p.halves(shot), size
-            shot(f'{name}_{size}')
-            keys.tap('f')
-            eventually(lambda: False, 2)
-        # At 5 s there is a frame of the film, which all of them show as it is
-        p.command('set_property', 'pause', True)
-        film = None
-        for method in (None, 'dis', 'memc'):
-            if method:
-                keys.tap('c')
-                assert eventually(lambda by=method: p['vf-metadata/rife']['compare'] == by), p['vf-metadata/rife']
-            p.command('seek', 5, 'absolute+exact')
-            eventually(lambda: False, 5)
-            shot(f'{name}_{method or "film"}')
-            picture = p.halves(shot)
-            assert picture
-            film = film or picture
-            right = (film.width // 2 + 4, film.height // 4, film.width, film.height)
-            assert max(ImageStat.Stat(ImageChops.difference(film.crop(right), picture.crop(right))).mean) < 6, method
-        p.command('set_property', 'pause', False)
-        keys.tap('c')
-        assert eventually(lambda: p['vf-metadata/rife']['compare'] == 'no'), p['vf-metadata/rife']
-    finally:
-        p.stop()
-
-
-def test_the_demo_is_compared_with_itself(request, shot):
-    program = request.config.getoption('panel')
-    if not demo_of(program).exists():
-        pytest.skip('the packages have the demo')
-    compares(program, shot, 'demo', 60)
 
 
 def test_the_end_of_a_video(panel, shot):

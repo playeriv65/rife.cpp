@@ -53,8 +53,6 @@ class WebPlayer implements Player {
     Setting.crop,
     Setting.rotation,
   });
-  @override
-  final halves = RightHalf.values;
 
   /// By the names of mpv.
   final Map<String, Object?> _values = {'volume': 100.0, 'sub-scale': 1.0, 'sub-pos': 100.0, 'speed': 1.0};
@@ -226,7 +224,6 @@ class WebPlayer implements Player {
   /// What [_frames] was made for.
   (String, int, int)? _made;
   String? _level = Preset.quality.name;
-  RightHalf? _right;
   bool _complained = false;
 
   @override
@@ -245,12 +242,6 @@ class WebPlayer implements Player {
   @override
   Future<void> limit(String? level, {double gap = 0}) async {
     _level = level;
-    _apply();
-  }
-
-  @override
-  Future<void> compare(RightHalf? right) async {
-    _right = right;
     _apply();
   }
 
@@ -322,10 +313,9 @@ class WebPlayer implements Player {
 
   void _apply() {
     final frames = _frames;
-    if (frames == null) return _picture.halves(null);
+    if (frames == null) return;
     final level = _level;
     frames.on = _model != null && level != null;
-    frames.compare(_right?.name).toDart.ignore(); // what fails there is a failure of the player
     if (level != null) frames.wanted = level;
   }
 
@@ -364,13 +354,6 @@ class WebPlayer implements Player {
     final moves = address != null && _video.videoWidth > 0;
     final status = moves ? _frames?.status() : null;
     final made = status != null && status.rate > 0 && status.served > 0;
-    final right = made ? RightHalf.values.asNameMap()[_frames?.halves] : null;
-    _picture.halves(switch (right) {
-      null => null,
-      RightHalf.film => (_texts.smooth, _texts.filmAsItIs),
-      RightHalf.dis => (_texts.smooth, 'DIS'),
-      RightHalf.memc => (_texts.smooth, _texts.memc),
-    });
     final duration = _video.duration, buffered = _video.buffered;
     final fps = made ? status.rate.roundToDouble() : _rate * _number('speed');
     final density = window.devicePixelRatio;

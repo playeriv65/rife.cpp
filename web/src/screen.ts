@@ -143,21 +143,19 @@ export class Screen {
   showOutput(encoder: GPUCommandEncoder): void {
     this.draw(encoder, this.made, this.fromOutput, [this.context.getCurrentTexture()]);
   }
-  // A frame that the network still holds; with an encoder it goes over the right half of what that draws
-  showFrame(planes: GPUTexture[], over?: GPUCommandEncoder): void {
+  // A frame that the network still holds
+  showFrame(planes: GPUTexture[]): void {
     const { device } = this.rife;
-    const encoder = over ?? device.createCommandEncoder();
+    const encoder = device.createCommandEncoder();
     const entries = [this.linear, ...planes.map((p) => p.createView())].map((resource, i) => ({ binding: 2 + i, resource }));
-    this.draw(encoder, this.given, device.createBindGroup({ layout: this.given.getBindGroupLayout(0), entries }), [this.context.getCurrentTexture()], !!over);
-    if (!over) device.queue.submit([encoder.finish()]);
+    this.draw(encoder, this.given, device.createBindGroup({ layout: this.given.getBindGroupLayout(0), entries }), [this.context.getCurrentTexture()]);
+    device.queue.submit([encoder.finish()]);
   }
 
-  private draw(encoder: GPUCommandEncoder, pipeline: GPURenderPipeline, group: GPUBindGroup, targets: GPUTexture[], right = false): void {
+  private draw(encoder: GPUCommandEncoder, pipeline: GPURenderPipeline, group: GPUBindGroup, targets: GPUTexture[]): void {
     const pass = encoder.beginRenderPass({
-      colorAttachments: targets.map((t) => ({ view: t.createView(), storeOp: 'store', loadOp: right ? 'load' : 'clear' })),
+      colorAttachments: targets.map((t) => ({ view: t.createView(), storeOp: 'store', loadOp: 'clear' })),
     });
-    const { width, height } = targets[0];
-    if (right) pass.setScissorRect(width >> 1, 0, width - (width >> 1), height);
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, group);
     pass.draw(3);

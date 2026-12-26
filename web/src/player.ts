@@ -5,9 +5,7 @@ import { needs, Rife, type Options, type Source, type Wish } from './rife.js';
 import type { Size, Timed } from './plan.js';
 import { Screen } from './screen.js';
 import { Sound } from './sound.js';
-import { Beat, Delay, MediaClock, nearest, NEARLY, Phase, shownAt, Turns, worthwhile, type Seen } from './timing.js';
-
-export type RightHalf = 'film' | 'dis' | 'memc';
+import { Beat, Delay, MediaClock, NEARLY, Phase, shownAt, Turns, worthwhile, type Seen } from './timing.js';
 
 export interface Status {
   visible: boolean; // our pictures are seen, not the element
@@ -175,27 +173,6 @@ export class Player {
     return this.rife.presetsBy(items);
   }
   private compiles?: Promise<void>;
-  private right?: RightHalf;
-  // What the right half shows beside the new frames: the nearest frame of the video as it is, or new frames by another method. `halves` says
-  // what it is now: the kernels of a method take a moment the first time
-  get halves(): RightHalf | undefined {
-    return this.right;
-  }
-  async compare(right?: RightHalf): Promise<void> {
-    if (right === this.asked) return;
-    this.asked = right;
-    const [{ width, height }] = this.rife.planes;
-    const x = width >> 1;
-    const method = right === 'film' ? undefined : right;
-    this.switching = this.switching.then(async () => {
-      if (this.asked !== right || !this.running) return;
-      await this.rife.beside(method, { x, y: 0, width: width - x, height });
-      this.right = right;
-    });
-    return this.switching;
-  }
-  private asked?: RightHalf;
-  private switching: Promise<void> = Promise.resolve();
   private pending = 0; // ms of the frames that were taken since the last new one
   private running = true;
   private readonly turns = new Turns();
@@ -423,11 +400,7 @@ export class Player {
     const asked = performance.now();
     const held = (id: number) => ({ id, source: () => {} }); // `take` has read it
     this.rife
-      .interpolate(held(a.id), held(b.id), t, level, (encoder) => {
-        this.screen.showOutput(encoder);
-        const planes = this.right === 'film' && this.rife.planesOf(nearest(a, b, t).id);
-        if (planes) this.screen.showFrame(planes, encoder);
-      })
+      .interpolate(held(a.id), held(b.id), t, level, (encoder) => this.screen.showOutput(encoder))
       .then((told) => {
         const ready = performance.now();
         // Not every browser tells it: then it is the time since the GPU had nothing else to do

@@ -11,7 +11,7 @@ The first release of RIFE Kit: video frame interpolation with [RIFE](https://git
 The model comes along. More and newer ones: the page "Settings" of RIFE Kit, or `rife model.list which=all` and `rife model.download`. The program `rife` for the command line is in the folder `tools`.
 `sha256sum.txt` has the checksums of all files. The engine alone, for programs: [rife.cpp](https://github.com/playeriv65/rife.cpp).
 
-RIFE Kit brings a short demo, an excerpt of Tears of Steel, (CC) Blender Foundation | mango.blender.org, CC BY 3.0. It shows new frames on the left and the film as it is on the right; the key C does that with any film, and changes the right half to new frames by optical flow (DIS) and by motion compensation as TV chips do it (MEMC, from published papers), made while the film plays.
+RIFE Kit brings a short demo, an excerpt of Tears of Steel, (CC) Blender Foundation | mango.blender.org, CC BY 3.0.
 
 **Tested** on NVIDIA under Linux and on a Radeon 780M under Windows.
 [Tell us](https://github.com/playeriv65/rife.cpp/issues/new/choose) if a picture is wrong or a driver stops; `rife device.benchmark` checks both.

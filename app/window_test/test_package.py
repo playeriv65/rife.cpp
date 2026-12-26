@@ -17,7 +17,7 @@ import pytest
 from desktop import eventually
 from panel import Panel, make_clip
 from pynput import keyboard
-from test_player import compares, keys
+from test_player import keys
 
 winreg = pytest.importorskip('winreg', reason='packages for Windows')
 
@@ -137,7 +137,7 @@ def test_our_files_say_what_they_are_and_nothing_is_non_free(request, tmp_path):
     assert {names_of(p) for p in (find('RIFE-Kit.exe'), setup)} == {('RIFE Kit', version, 'playeriv65')}
     header = (Path(__file__).parents[2] / 'include/rife.h').read_text(encoding='utf-8')
     engine = '.'.join(re.findall(r'^#define RIFE_VERSION_[A-Z]+ (\d+)$', header, re.M))  # has versions of its own
-    assert {names_of(find(name)) for name in ('rife.exe', 'rife-kit.dll')} == {('rife.cpp', engine, 'playeriv65')}
+    assert {names_of(find(name)) for name in ('rife.exe', 'rife.dll')} == {('rife.cpp', engine, 'playeriv65')}
     built = subprocess.run([folder / 'tools/ffmpeg.exe', '-hide_banner', '-buildconf'], capture_output=True, text=True)
     assert '--enable-libdav1d' in built.stdout and 'nonfree' not in built.stdout and 'gpl' not in built.stdout
     assert not list(folder.rglob('d3dcompiler*'))
@@ -155,8 +155,6 @@ def test_portable(request, clip, tmp_path, shot):
     assert not list(folder.rglob('*.bat')) and not list(folder.rglob('*.cmd'))
     gpu = not request.config.getoption('no_gpu')
     plays(folder / 'RIFE-Kit.exe', clip, shot, 'portable', gpu)
-    if gpu:
-        compares(folder / 'RIFE-Kit.exe', shot, 'demo', 400)
     # The choice of the user is kept, in the folder
     assert json.loads((folder / 'user/panel.json').read_text())['smooth'] is False
     assert traces() == clean

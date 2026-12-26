@@ -14,10 +14,10 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  filters/user_filters.h            |    1 +
  meson.build                       |    9 +
  meson.options                     |    1 +
- video/filter/rife_frames.h        |   91 ++
+ video/filter/rife_frames.h        |   87 ++
  video/filter/rife_frames_memory.c |  148 +++
- video/filter/vf_rife.c            | 1488 +++++++++++++++++++++++++++++
- 7 files changed, 1741 insertions(+)
+ video/filter/vf_rife.c            | 1388 +++++++++++++++++++++++++++++
+ 7 files changed, 1637 insertions(+)
  create mode 100644 video/filter/rife_frames.h
  create mode 100644 video/filter/rife_frames_memory.c
  create mode 100644 video/filter/vf_rife.c
@@ -82,10 +82,10 @@ index 3211082..5ea868a 100644
  option('win32-threads', type: 'feature', value: 'auto', description: 'win32 native threading')
 diff --git a/video/filter/rife_frames.h b/video/filter/rife_frames.h
 new file mode 100644
-index 0000000..e293924
+index 0000000..cbc6635
 --- /dev/null
 +++ b/video/filter/rife_frames.h
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,87 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -107,7 +107,6 @@ index 0000000..e293924
 +
 +#include <stdbool.h>
 +
-+#define RIFE_OPPONENTS // declares what only some libraries have
 +#include "rife.h" // of rife.cpp, Apache-2.0
 +
 +struct mp_filter;
@@ -122,9 +121,6 @@ index 0000000..e293924
 +    void (*destroy)(rife *); // rife_close
 +    rife_status (*interpolate)(rife *, const rife_frame *, const rife_frame *,
 +                               float, int, rife_output *);
-+    // Not in every library, else NULL
-+    rife_status (*interpolate_beside)(rife *, const rife_frame *, const rife_frame *,
-+                                      float, int, rife_method, rife_area, rife_output *);
 +    rife_status (*pass)(rife *, const rife_frame *, rife_output *);
 +    rife_change (*compare)(const rife_video *, const rife_frame *, const rife_frame *);
 +    rife_status (*compare_on_gpu)(rife *, const rife_frame *, const rife_frame *,
@@ -333,10 +329,10 @@ index 0000000..b179ba6
 +};
 diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
 new file mode 100644
-index 0000000..408616f
+index 0000000..a67cd87
 --- /dev/null
 +++ b/video/filter/vf_rife.c
-@@ -0,0 +1,1488 @@
+@@ -0,0 +1,1388 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -399,7 +395,6 @@ index 0000000..408616f
 +enum { MAX_IN = 2, MAX_OUT = 8, WINDOW = 512 };
 +enum { THREADS = 3 };
 +enum { AHEAD = 3, LONGEST_START = 12 }; // frames, see `starting`
-+enum { FILM = -1 }; // see `sides`
 +enum { STEPS = 4000 }; // of 1/20 ms, for the times of all source frames
 +enum { KEEP = 60 }; // seconds, see `kept`
 +
@@ -416,7 +411,6 @@ index 0000000..408616f
 +    int max_height;
 +    int gpu_mhz;
 +    double share; // of the time between output frames that the GPU may take
-+    int compare; // what the right half of new frames shows instead, see `sides`
 +};
 +
 +struct source {
@@ -432,8 +426,6 @@ index 0000000..408616f
 +    rife_frame fa, fb;
 +    float t;
 +    int level;
-+    struct mp_image *plain; // like out: what half of it shows; or NULL
-+    int method;             // of librife that makes this half instead; or 0
 +    double expected;        // ms, which the credit has lost already
 +    struct mp_image *out;
 +    int64_t spent;          // ns
@@ -489,7 +481,6 @@ index 0000000..408616f
 +    int all[STEPS], num_all, late_all; // source frames by their time
 +    double sum_all, max_all;
 +    struct mp_image *shown; // last source picture that was put out as it is
-+    struct source plain;    // the source frame in the size of the output, for `compare`
 +
 +    mp_thread thread;
 +    bool has_thread;
@@ -515,7 +506,6 @@ index 0000000..408616f
 +    mp_thread opener;
 +    // asked for by the user, also protected by lock
 +    bool off;                     // only the frames of the video
-+    int compare;
 +    char *wanted;                 // level
 +    double display, speed, wanted_gap;
 +    bool new_rate;
@@ -767,7 +757,6 @@ index 0000000..408616f
 +        keep(p, o->r, &o->video);
 +    talloc_free(o);
 +    mp_image_unrefp(&p->last.img);
-+    mp_image_unrefp(&p->plain.img);
 +    p->shown = NULL;
 +    mp_mutex_lock(&p->lock);
 +    while (unfinished(p) || p->running)
@@ -868,48 +857,19 @@ index 0000000..408616f
 +        return;
 +    talloc_free(j->a);
 +    talloc_free(j->b);
-+    talloc_free(j->plain);
 +    talloc_free(j->out);
 +    talloc_free(j);
-+}
-+
-+// The half of the picture that is on the right for the viewer
-+static struct mp_rect right_half(const struct mp_image *img)
-+{
-+    struct mp_rect c = img->params.crop, half = {0, 0, img->w, img->h};
-+    int x = MP_ALIGN_DOWN((c.x0 + c.x1) / 2, img->fmt.align_x);
-+    int y = MP_ALIGN_DOWN((c.y0 + c.y1) / 2, img->fmt.align_y);
-+    switch (img->params.rotate) {
-+    case 90:  half.y1 = y; break;
-+    case 180: half.x1 = x; break;
-+    case 270: half.y0 = y; break;
-+    default:  half.x0 = x; break;
-+    }
-+    return half;
 +}
 +
 +static void compute(struct priv *p, struct job *j)
 +{
 +    rife_output out = output_of(p, j->out);
-+    struct mp_rect half = right_half(j->out);
 +    int64_t start = mp_time_ns();
-+    if (j->method) {
-+        rife_area area = {half.x0, half.y0, mp_rect_w(half), mp_rect_h(half)};
-+        j->failed = p->lib.interpolate_beside(p->r, &j->fa, &j->fb, j->t, j->level,
-+                                              j->method, area, &out);
-+    } else {
-+        j->failed = j->b ? p->lib.interpolate(p->r, &j->fa, &j->fb, j->t, j->level, &out)
-+                         : p->lib.pass(p->r, &j->fa, &out);
-+    }
++    j->failed = j->b ? p->lib.interpolate(p->r, &j->fa, &j->fb, j->t, j->level, &out)
++                     : p->lib.pass(p->r, &j->fa, &out);
 +    j->spent = mp_time_ns() - start;
-+    if (j->failed) {
++    if (j->failed)
 +        fail(p, p->lib.error());
-+    } else if (j->plain) {
-+        struct mp_image to = *j->out, from = *j->plain;
-+        mp_image_crop_rc(&to, half);
-+        mp_image_crop_rc(&from, half);
-+        mp_image_copy(&to, &from);
-+    }
 +    mp_mutex_lock(&p->lock);
 +    p->credit += j->expected - out.milliseconds * (1 + p->wanted_gap);
 +    if (j->b && !j->failed) {
@@ -1078,32 +1038,6 @@ index 0000000..408616f
 +    return j;
 +}
 +
-+// The source picture in the size of the output, which is made once. NULL if that
-+// failed
-+static struct mp_image *plain_of(struct priv *p, const struct source *s)
-+{
-+    if (!p->video.given_width)
-+        return s->img;
-+    if (p->plain.img && p->plain.id == s->id)
-+        return p->plain.img;
-+    mp_image_unrefp(&p->plain.img);
-+    struct mp_image *img = new_output(p, s);
-+    if (!img)
-+        return NULL;
-+    rife_frame frame = frame_of(p, s);
-+    rife_output out = output_of(p, img);
-+    if (p->lib.pass(p->r, &frame, &out)) {
-+        fail(p, p->lib.error());
-+        talloc_free(img);
-+        return NULL;
-+    }
-+    mp_mutex_lock(&p->lock);
-+    p->credit -= out.milliseconds * (1 + p->wanted_gap);
-+    mp_mutex_unlock(&p->lock);
-+    p->plain = (struct source){img, s->pts, s->id};
-+    return img;
-+}
-+
 +// The source picture as it is, unless it is on the screen already. A buffer of
 +// the decoder is copied, so that it gets it back
 +static bool put_source(struct priv *p, int generation, struct source *s, double pts)
@@ -1196,7 +1130,6 @@ index 0000000..408616f
 +    mp_mutex_lock(&p->lock);
 +    double speed = p->speed;
 +    float gap = p->wanted_gap;
-+    int compare = p->compare;
 +    mp_mutex_unlock(&p->lock);
 +    if (gap != p->gap)
 +        p->lib.set_gap(p->r, p->gap = gap);
@@ -1239,15 +1172,9 @@ index 0000000..408616f
 +            }
 +            continue;
 +        }
-+        // The nearer of the two, and b in the middle. Containers round times, so
-+        // the middle is a little before 0.5
-+        struct mp_image *plain =
-+            compare == FILM ? plain_of(p, t < 0.45 ? a : b) : NULL;
-+        struct job *j = compare == FILM && !plain ? NULL : new_job(p, a, b);
++        struct job *j = new_job(p, a, b);
 +        if (!j)
 +            return false;
-+        j->plain = plain ? mp_image_new_ref(plain) : NULL;
-+        j->method = compare == FILM ? 0 : compare;
 +        j->t = t;
 +        j->level = level;
 +        j->expected = p->lib.level_milliseconds(p->r, level) * (1 + gap);
@@ -1532,21 +1459,6 @@ index 0000000..408616f
 +    mp_mutex_unlock(&p->lock);
 +}
 +
-+static const struct m_opt_choice_alternatives sides[] = {
-+    {"no", 0},
-+    {"film", FILM}, // the frame of the film that is nearest in time
-+    {"dis", RIFE_DIS}, // what another method makes of the same two frames
-+    {"memc", RIFE_MEMC},
-+    {0}
-+};
-+
-+static bool can_compare(struct priv *p, int with)
-+{
-+    // The CPU cannot reach the pictures of a decoder
-+    return !with || (!p->frames.fns->of_decoder &&
-+                     (with == FILM || p->lib.interpolate_beside));
-+}
-+
 +// Takes a number from `low` to `high`
 +static bool number(const char *text, double low, double high, double *res)
 +{
@@ -1563,15 +1475,6 @@ index 0000000..408616f
 +    if (!strcmp(what, "enabled")) {
 +        p->off = !strcmp(to, "no");
 +        return p->off || !strcmp(to, "yes");
-+    }
-+    if (!strcmp(what, "compare")) {
-+        for (int n = 0; sides[n].name; n++) {
-+            if (!strcmp(to, sides[n].name) && can_compare(p, sides[n].value)) {
-+                p->compare = sides[n].value;
-+                return true;
-+            }
-+        }
-+        return false;
 +    }
 +    if (!strcmp(what, "level")) {
 +        if (p->lib.find_level(NULL, to).level < 0)
@@ -1603,7 +1506,6 @@ index 0000000..408616f
 +    // In a second of the video. Those that show nothing new are not put out
 +    NUMBER("fps", "%.3f", p->output_fps);
 +    mp_tags_set_str(t, "level", p->level);
-+    mp_tags_set_str(t, "compare", m_opt_choice_str(sides, p->compare));
 +    // For all new frames between two of the video, copies included
 +    memcpy(ms, p->ms, sizeof(ms));
 +    double mean = sort_times(ms, p->num_ms);
@@ -1695,7 +1597,6 @@ index 0000000..408616f
 +    LOAD(set_gap, "rife_set_gap")
 +    LOAD(error, "rife_error")
 +#undef LOAD
-+    l.interpolate_beside = (void *)dlsym(h, "rife_interpolate_beside");
 +    p->lib = l;
 +    return true;
 +}
@@ -1768,10 +1669,6 @@ index 0000000..408616f
 +        goto fail;
 +    }
 +    p->key = key_of(p);
-+    if (can_compare(p, p->opts->compare))
-+        p->compare = p->opts->compare;
-+    else
-+        MP_WARN(p, "nothing to compare with\n");
 +    while (!p->frames.fns->of_decoder && p->num_threads < THREADS &&
 +           !mp_thread_create(&p->threads[p->num_threads], computer, p))
 +        p->num_threads++;
@@ -1807,7 +1704,6 @@ index 0000000..408616f
 +    {"max-height", OPT_INT(max_height), M_RANGE(0, 16384)},
 +    {"gpu-mhz", OPT_INT(gpu_mhz), M_RANGE(0, 10000)},
 +    {"share", OPT_DOUBLE(share), M_RANGE(0.01, 1)},
-+    {"compare", OPT_CHOICE_C(compare, sides)},
 +    {0}
 +};
 +

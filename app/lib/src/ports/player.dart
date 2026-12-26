@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import '../model/act.dart';
 import '../model/media.dart';
 import '../model/player_status.dart';
-import '../model/smoothing.dart';
 
 /// Why a player ended or did not play: a stable code and what the program said.
 class PlayerException implements Exception {
@@ -30,9 +29,6 @@ abstract interface class Player {
   /// What it can do and can be set to. The rest is not shown.
   Set<Act> get acts;
   Set<Setting> get settings;
-
-  /// What [compare] can show.
-  List<RightHalf> get halves;
 
   /// Starts the program with its picture in [picture], a part of our window, and its texts in [language], a code like `en`. When it takes commands this returns a stream
   /// with its status after every change. The stream reports `unplayable`, `untrusted`, `not_smooth` and the like as errors and goes on; it ends with
@@ -72,9 +68,6 @@ abstract interface class Player {
   /// that of the network. null makes none, and the frames of the video are repeated. [gap] is the rest that the GPU gets
   /// after every 1.5 ms of work for them, as a share of that time: others draw sooner, new frames take longer.
   Future<void> limit(String? level, {double gap});
-
-  /// Shows new frames in the left half only and [right] in the other one, with a line between them; null: new frames everywhere.
-  Future<void> compare(RightHalf? right);
 
   /// Share of its time that the GPU needs for the new frames of videos that this program plays in other windows.
   Future<double> othersBusy();

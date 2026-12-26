@@ -119,8 +119,7 @@ class MpvLibrary implements MpvHost {
   static const megahertz = 700;
 
   @override
-  NewFrames newFrames(String files) =>
-      RifeFilter(library: 'librife-kit.so', cache: _folders.kernels, megahertz: megahertz);
+  NewFrames newFrames(String files) => RifeFilter(library: 'librife.so', cache: _folders.kernels, megahertz: megahertz);
 
   @override
   Future<String?> titleOf(String address) async => address.startsWith('content://') ? await _nameOf(address) : null;

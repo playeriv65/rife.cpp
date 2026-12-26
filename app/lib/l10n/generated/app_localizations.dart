@@ -674,12 +674,6 @@ abstract class L10n {
   /// **'Even the fastest level takes longer than there is time here, so some frames are left out.'**
   String get allTooSlow;
 
-  /// No description provided for @comparisonTooMuch.
-  ///
-  /// In en, this message translates to:
-  /// **'The comparison computes a second picture. That is too much for this GPU, so some new frames are left out.'**
-  String get comparisonTooMuch;
-
   /// No description provided for @videosTooMuch.
   ///
   /// In en, this message translates to:
@@ -697,12 +691,6 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Some pictures did not arrive in time.'**
   String get framesLate;
-
-  /// No description provided for @compareOff.
-  ///
-  /// In en, this message translates to:
-  /// **'Turn off comparison'**
-  String get compareOff;
 
   /// No description provided for @useSmooth.
   ///
@@ -817,18 +805,6 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Split view'**
   String get halves;
-
-  /// No description provided for @halvesOn.
-  ///
-  /// In en, this message translates to:
-  /// **'New frames on the left, original on the right'**
-  String get halvesOn;
-
-  /// No description provided for @halvesOff.
-  ///
-  /// In en, this message translates to:
-  /// **'Split view off'**
-  String get halvesOff;
 
   /// No description provided for @playDemo.
   ///

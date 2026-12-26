@@ -79,7 +79,6 @@ class Playback extends ChangeNotifier {
   /// The network of the new frames, with its date: an update has the same file.
   String? _network;
   (String?, double)? _toldLimit;
-  RightHalf? _toldRight;
 
   Drag _drag = Drag.none;
   late final StreamSubscription<Drag> _drags;
@@ -133,28 +132,11 @@ class Playback extends ChangeNotifier {
   final List<double> times = [];
 
   /// Whether new frames are wanted.
-  bool get smooth => _right != null || _preferences['smooth'] != false;
+  bool get smooth => _preferences['smooth'] != false;
   set smooth(bool on) {
-    if (!on) _right = null;
     _preferences['smooth'] = on;
     _notSmooth = null;
     _changed();
-  }
-
-  /// What the right half of the picture shows instead of new frames; null: it has them too. For the video that plays, and not
-  /// kept: the next one that is opened begins without.
-  RightHalf? get right => _right;
-  RightHalf? _right;
-  set right(RightHalf? half) {
-    _right = half;
-    if (half != null) _notSmooth = null;
-    _changed();
-  }
-
-  /// The next one of [RightHalf], and none after the last.
-  void compareNext() {
-    final all = [null, ...halves];
-    right = all[(all.indexOf(_right) + 1) % all.length];
   }
 
   /// Whether the window is a small one above all others.
@@ -178,9 +160,6 @@ class Playback extends ChangeNotifier {
     window.setOnTop(_onTop = on);
     notifyListeners();
   }
-
-  /// What [right] can be. The filter of a phone's mpv cannot put another picture beside its own.
-  List<RightHalf> get halves => handheld == null ? player.halves : const [];
 
   /// Whether a film has the window to itself.
   bool get alone => _status.address != null && _error == null;
@@ -258,18 +237,14 @@ class Playback extends ChangeNotifier {
     return 'max-${automatic[math.min(automatic.indexOf(levelOf(preset!)!), _limit.best)]}';
   }
 
-  /// Whether the preset for speed is a faster level than the one that was chosen by hand.
-  bool get _smoothHelps {
+  /// Whether the preset for speed helps against [shortfall]: it is a faster level than the one that was chosen by hand.
+  bool get smoothHelps {
     final (all, level, fastest) = (levels?.all ?? const <String>[], byHand, levelOf(Preset.smooth));
-    return level != null && fastest != null && all.indexOf(fastest) < all.indexOf(level);
+    return _shortfall != Shortfall.late &&
+        level != null &&
+        fastest != null &&
+        all.indexOf(fastest) < all.indexOf(level);
   }
-
-  /// The one thing that helps against [shortfall]; null where nothing here does.
-  ({bool compares, void Function() act})? get help => switch (_shortfall) {
-    Shortfall.comparison => (compares: true, act: () => right = null),
-    Shortfall.videos || Shortfall.level when _smoothHelps => (compares: false, act: () => preset = Preset.smooth),
-    _ => null,
-  };
 
   /// A second in which [PlayerStatus.missed] is known. The presets take a faster level by themselves first.
   Future<void> _lookForShortfall() async {
@@ -278,17 +253,10 @@ class Playback extends ChangeNotifier {
     if (!_watch.second(byHand != null || fastest ? missed : 0)) return;
     final others = await player.othersBusy();
     if (address != _status.address) return;
-    final compares = _right != null && _right != RightHalf.film;
-    final why = Shortfall.of(
-      missed: missed,
-      busy: busy,
-      others: others,
-      compares: compares,
-      tooSlow: keepsUp(smoothing!.level) == false,
-    );
+    final why = Shortfall.of(missed: missed, busy: busy, others: others);
     if (why == null || !_watch.says(why)) return;
     debugPrint(
-      'New frames are missing (${why.name}): ${(100 * missed).round()}% of ${_status.fps.round()} fps, ${smoothing.level}, '
+      'New frames are missing (${why.name}): ${(100 * missed).round()}% of ${_status.fps.round()} fps, ${smoothing!.level}, '
       '${smoothing.meanMs.toStringAsFixed(1)} ms per new frame, ${smoothing.leftOut} left out in ${Smoothing.seconds} s, '
       '${(100 * _status.late).round()}% late, GPU ${(100 * busy).round()}%, other videos ${(100 * others).round()}%',
     );
@@ -321,12 +289,11 @@ class Playback extends ChangeNotifier {
   static const _subtitles = ['.srt', '.ass', '.ssa', '.vtt', '.sub', '.sup', '.idx'];
 
   /// Plays a file or a link, on from where it was left; subtitles are added to the video that plays.
-  Future<void> open(String address, {Duration? start, RightHalf? right}) async {
+  Future<void> open(String address, {Duration? start}) async {
     _log?.cleaner.hide(address);
     if (_status.address != null && _subtitles.any(address.toLowerCase().endsWith)) return addSubtitles(address);
     await _remember();
     _error = null;
-    _right = right;
     _asked = address;
     _endTest();
     try {
@@ -352,10 +319,10 @@ class Playback extends ChangeNotifier {
   }
 
   /// Plays the video on that the player crashed with.
-  Future<void> resume() => open(_status.address!, start: _status.position, right: _right);
+  Future<void> resume() => open(_status.address!, start: _status.position);
 
   /// Shows what new frames do.
-  Future<void> openDemo() => open(demo!, start: Duration.zero, right: RightHalf.film);
+  Future<void> openDemo() => open(demo!, start: Duration.zero);
 
   /// Plays the file [by] places further in the list; nothing at its ends.
   Future<void> step(int by) async {
@@ -458,7 +425,7 @@ class Playback extends ChangeNotifier {
         notifyListeners();
       },
       onDone: () {
-        _started = _told = _toldLimit = _toldRight = null;
+        _started = _told = _toldLimit = null;
         _patience?.cancel();
         handheld?.playing(false);
         if (_status.fullScreen) window.setFullScreen(false);
@@ -543,15 +510,10 @@ class Playback extends ChangeNotifier {
       _toldLimit = limit;
       player.limit(limit.$1, gap: limit.$2);
     }
-    if (_right != _toldRight) {
-      _changes();
-      player.compare(_toldRight = _right);
-    }
     final model = models.current?.file;
     // The size of the video decides about the level, so it is known first
     final wants = model != null && smooth && speedTest.wrong == null && _notSmooth == null && _status.width > 0;
     final rate = byHand == null && _limit.exhausted && _status.suits(48) ? 48 : fps;
-    // The other methods made 60 of the demo
     final wanted = wants ? (_status.screen, model, rate == 60 ? null : rate) : null;
     if (wanted == _told) return;
     _changes();

@@ -1,7 +1,6 @@
 """The methods beside the network (RIFE_OPPONENTS), on scenes whose motion is known: is it found, and does nothing else of the picture change?"""
 
 import ctypes as c
-import os
 
 import numpy as np
 import pytest
@@ -25,9 +24,7 @@ def kit(request):
     with pytest.MonkeyPatch.context() as environment:
         if request.param:
             environment.setenv('RIFE_LACKS', request.param)
-        library = Library(
-            built(('rife_faulty' if os.environ.get('RIFE_LACKS') else 'rife-kit') if GPU else 'rife_emulated')
-        )
+        library = Library(built('rife_faulty' if GPU else 'rife_emulated'))
         pictures = [c.POINTER(Frame)] * 2
         library.lib.rife_interpolate_beside.argtypes = [
             c.c_void_p, *pictures, c.c_float, c.c_int, c.c_int, Area, c.POINTER(Output)

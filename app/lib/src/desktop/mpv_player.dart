@@ -2,21 +2,17 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
-import '../../l10n/generated/app_localizations.dart';
 import '../model/act.dart';
 import '../model/media.dart';
 import '../model/mpv_line.dart';
 import '../model/player_status.dart';
-import '../model/smoothing.dart';
 import '../model/video_info.dart';
 import '../ports/player.dart';
 import 'folders.dart';
-import 'halves.dart';
 import 'mpv_connection.dart';
 import 'mpv_glance.dart';
 import 'mpv_host.dart';
@@ -36,8 +32,6 @@ class MpvPlayer implements Player {
   final acts = Act.values.toSet();
   @override
   final settings = Setting.values.toSet();
-  @override
-  final halves = RightHalf.values;
 
   /// Properties whose changes mpv tells, and those that change all the time and are asked for once a second.
   static final _rare = [
@@ -55,7 +49,6 @@ class MpvPlayer implements Player {
     'display-fps',
     'display-width',
     'display-height',
-    'osd-dimensions',
     'video-out-params',
   ];
   static const _frequent = ['time-pos', 'estimated-vf-fps', 'frame-drop-count', 'demuxer-cache-time'];
@@ -73,20 +66,9 @@ class MpvPlayer implements Player {
   late NewFrames _frames;
   late SharedWork _work;
 
-  RightHalf? _right;
-  late L10n _texts;
-
-  /// The space of the picture, and whether new frames are made in it.
-  Map<String, Object?> _space = const {};
-  bool _works = false;
-  ({String drawing, int width, int height})? _drawn;
-
   @override
   Future<Stream<PlayerStatus>> start(int picture, String language) async {
-    _quitting = _works = false;
-    _right = _drawn = null;
-    final locale = Locale(language);
-    _texts = lookupL10n(L10n.delegate.isSupported(locale) ? locale : const Locale('en'));
+    _quitting = false;
     final name = 'rife-kit-$pid-${_starts++}';
     final address = _host.address(name);
     await Directory(_folders.cache).create(recursive: true);
@@ -153,10 +135,6 @@ class MpvPlayer implements Player {
         switch (event) {
           case {'event': 'property-change', 'name': final String name}:
             values[name] = event['data'];
-            if (name == 'osd-dimensions') {
-              _space = event['data'] as Map<String, Object?>? ?? const {};
-              unawaited(_draw());
-            }
             if (name == 'speed') unawaited(_frames.speed(connection, (event['data'] as num? ?? 1).toDouble()));
             tell();
           case {'event': 'seek' || 'start-file'}:
@@ -200,8 +178,6 @@ class MpvPlayer implements Player {
       }
       final before = frames.error;
       frames = await _frames.read(connection);
-      _works = frames.smoothing != null;
-      unawaited(_draw());
       if (frames.error case final error? when before == null) fail(error);
       values['estimated-vf-fps'] = frames.fps ?? values['estimated-vf-fps'];
       final second = _Second(values);
@@ -329,29 +305,6 @@ class MpvPlayer implements Player {
   @override
   Future<void> limit(String? level, {double gap = 0}) async {
     if (_connection case final connection?) await _frames.limit(connection, level, gap: gap);
-  }
-
-  @override
-  Future<void> compare(RightHalf? right) async {
-    _right = right;
-    if (_connection case final connection?) await _frames.compare(connection, right);
-    await _draw();
-  }
-
-  /// The line and the names of the halves. While no new frames are made both halves are the same, and there are none.
-  Future<void> _draw() async {
-    final wanted = switch (_right) {
-      final right? when _works => halvesDrawing(_space, _texts.smooth, switch (right) {
-        RightHalf.film => _texts.filmAsItIs,
-        RightHalf.dis => 'DIS',
-        RightHalf.memc => _texts.memc,
-      }),
-      _ => null,
-    };
-    if (wanted == _drawn) return;
-    _drawn = wanted;
-    final (:drawing, :width, :height) = wanted ?? (drawing: '', width: 0, height: 0);
-    await _command(['osd-overlay', 1, wanted == null ? 'none' : 'ass-events', drawing, width, height]);
   }
 
   @override

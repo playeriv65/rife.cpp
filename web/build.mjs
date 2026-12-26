@@ -128,7 +128,7 @@ function plan() {
 // What the bar over a video says with the words of RIFE Kit (src/words.ts)
 const TEXTS = [
   ...['smoothPreset', 'balanced', 'quality', 'byHand', 'levelLines', 'levelAll', 'rateChange', 'milliseconds', 'tooSlow', 'preparing', 'compiling'],
-  ...['enough', 'notSmooth', 'errorNotReadable', 'errorNoWebGpu', 'halves', 'filmAsItIs', 'settings', 'ofMilliseconds', 'measure'],
+  ...['enough', 'notSmooth', 'errorNotReadable', 'errorNoWebGpu', 'settings', 'ofMilliseconds', 'measure'],
   ...['videosTooMuch', 'levelTooMuch', 'framesLate', 'useSmooth'],
 ];
 function labels() {

@@ -25,7 +25,6 @@ const OWN = {
     protected: 'This video is protected against copying, no new frames',
     insecure: 'This page does not use https, so the browser allows no new frames',
     too_slow: 'This GPU is too slow for this video ({ms} ms per frame), playing without new frames',
-    newFrames: 'New frames',
     turnOff: 'Turn off',
     addFrames: 'Add frames',
     none: 'There is no video on this page',
@@ -45,7 +44,6 @@ const OWN = {
     protected: '视频受版权保护，无法补帧',
     insecure: '这个网页没有用 https，浏览器不允许补帧',
     too_slow: '这块显卡放这个视频太慢（一个新画面 {ms} 毫秒），按原样播放',
-    newFrames: '补帧',
     turnOff: '关闭补帧',
     addFrames: '补帧',
     none: '这个页面没有视频',
@@ -80,8 +78,8 @@ export function nameOf(language: Language, level: string): string {
 export const manual = (language: Language, level: string): string | undefined =>
   level in PRESETS ? undefined : `${say(language, 'byHand')} · ${nameOf(language, level)}`;
 
-// Why new frames are missing. The bar has no comparison with another method
-const MISSING: Record<Shortfall, string> = { comparison: 'levelTooMuch', videos: 'videosTooMuch', level: 'levelTooMuch', late: 'framesLate' };
+// Why new frames are missing
+const MISSING: Record<Shortfall, string> = { videos: 'videosTooMuch', level: 'levelTooMuch', late: 'framesLate' };
 export const missing = (language: Language, why: Shortfall): string => say(language, MISSING[why]);
 
 // undefined: nothing is known yet

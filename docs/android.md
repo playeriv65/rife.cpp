@@ -44,7 +44,7 @@ The SDK needs the platform 36, the build tools and the same NDK as `ndk/29.0.142
 | FFmpeg: seven libraries `libav*.so`, `libsw*.so`, and the programs `libffmpeg.so`, `libffprobe.so`, with dav1d and Mbed TLS | the same | LGPL 3 or later, without GPL parts (version 3 because of Mbed TLS); BSD; Apache 2.0 |
 | Flutter and its packages | 3.47.7 and `app/pubspec.lock` | BSD, Apache 2.0 |
 
-Built with `-Dgpl=false`, mpv is under the LGPL on Android as on Windows. There it runs in the process of the app, which stays under the Apache License: `libmpv_host.so` and mpv's filter only load `libmpv.so` and `librife-kit.so` as shared
+Built with `-Dgpl=false`, mpv is under the LGPL on Android as on Windows. There it runs in the process of the app, which stays under the Apache License: `libmpv_host.so` and mpv's filter only load `libmpv.so` and `librife.so` as shared
 libraries. So whoever passes the APK on
 
 - keeps mpv and FFmpeg as files of their own, which can be exchanged: replace them in the APK (`lib/arm64-v8a`), `zipalign`, sign it with a key of one's own and install it. Nothing in the app checks its signature;

@@ -77,7 +77,7 @@ jobs:
       - run: cmake -S . -B build -DRIFE_TESTS=ON -DRIFE_OPPONENTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include | tr '\\' '/')" -DRIFE_CUDA=ON -DRIFE_CUDA_KERNELS="$(cygpath -m "$PWD")/cuda_kernels"
       - run: cmake --build build --config Release --parallel 4
       - run: tools/ci.sh test
-      - run: for c in program plugin library kit; do cmake --install build --config Release --component $c --prefix native/$c; done; tar -cf native.tar native
+      - run: for c in program plugin library; do cmake --install build --config Release --component $c --prefix native/$c; done; tar -cf native.tar native
       - uses: actions/upload-artifact@v7
         with:
           name: native-windows-x64

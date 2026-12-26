@@ -4,8 +4,8 @@ import 'dart:ui';
 
 import 'package:web/web.dart';
 
-/// The film under Flutter's canvas: the video, over it the canvas with its new frames, then the names of the halves and the subtitles, which are text of the page and
-/// so have the fonts of the system.
+/// The film under Flutter's canvas: the video, over it the canvas with its new frames and the subtitles, which are text of the page and so
+/// have the fonts of the system.
 class Picture {
   final video = HTMLVideoElement()
     ..playsInline = true
@@ -15,7 +15,6 @@ class Picture {
   HTMLCanvasElement canvas = HTMLCanvasElement();
   final _box = _div('position:fixed;overflow:hidden;background:#000;display:none');
   final _frame = _div('position:absolute');
-  final _halves = _div('position:absolute;inset:0;display:none');
   final _texts = _div(
     'position:absolute;inset:0;color:#fff;font-family:system-ui,sans-serif;font-weight:500;line-height:1.3;text-align:center;white-space:pre-line;'
     'text-shadow:0 0 .12em #000,0 0 .12em #000,0 0 .2em #000,0 .04em .1em #000',
@@ -26,8 +25,7 @@ class Picture {
     video.style.cssText = _whole;
     _frame
       ..append(video)
-      ..append(canvas)
-      ..append(_halves);
+      ..append(canvas);
     _box
       ..append(_frame)
       ..append(_texts);
@@ -76,30 +74,15 @@ class Picture {
     final height = _fills ? math.max(high, wide) : math.min(high, wide);
     final frame = Rect.fromCenter(center: place.size.center(Offset.zero), width: height * ratio, height: height);
     _put(_frame, frame);
-    // The names of the halves are on the film and below the bar with its title
-    _frame.style.setProperty('--names', '${math.max(14, 68 - frame.top)}px');
+    // On the film and below the bar with its title
+    _frame.style.setProperty('--said', '${math.max(14, 68 - frame.top)}px');
     _write();
-  }
-
-  /// The line between the halves and their names; null: there are none.
-  void halves((String, String)? names) {
-    _halves.style.display = names == null ? 'none' : 'block';
-    if (names == null) return;
-    _halves.textContent = '';
-    _halves.append(_div('position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#ffffffcf'));
-    for (final (name, side) in [(names.$1, 'right'), (names.$2, 'left')]) {
-      _halves.append(
-        _div(
-          'position:absolute;$side:calc(50% + 14px);top:var(--names);color:#fff;font:600 16px system-ui,sans-serif;text-shadow:0 0 4px #000,0 0 4px #000',
-        )..textContent = name,
-      );
-    }
   }
 
   /// A line at the upper edge of the film, for some seconds.
   void say(String text) {
     final line = _div(
-      'position:absolute;left:50%;top:var(--names);transform:translateX(-50%);width:max-content;max-width:88%;padding:8px 14px;border-radius:10px;'
+      'position:absolute;left:50%;top:var(--said);transform:translateX(-50%);width:max-content;max-width:88%;padding:8px 14px;border-radius:10px;'
       'background:#000c;color:#fff;font:14px/1.4 system-ui,sans-serif;text-align:center',
     )..textContent = text;
     _frame.append(line);

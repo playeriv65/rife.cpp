@@ -6,14 +6,12 @@ import { line, manual, missing, nameOf, presets, say, type Language, type Now } 
 
 export interface Acts {
   choose(level: string): void; // `balanced`, or a level by name
-  compare(on: boolean): void;
   off(): void;
   open(): void; // the home page
 }
 export interface Choice {
   chosen: string;
   of: Record<string, string>; // the level of each preset, if known
-  halves: boolean; // the right half shows the original
 }
 
 const STAYS = 3000; // ms: when new frames start or cannot, and after the mouse has moved over the video, as the controls of players
@@ -48,9 +46,6 @@ sheet.replaceSync(`
   .note { width: 260px; max-width: 100%; padding: 10px 12px; background: var(--card); border: 1px solid var(--edge); border-radius: 10px; line-height: 18px; }
   .note button { display: block; margin: 6px 0 0 auto; padding: 4px 8px; color: var(--accent); }
   .note button:hover { background: var(--raised); }
-  .half { position: absolute; top: calc(var(--top) + 46px); padding: 3px 8px; border-radius: 6px; background: var(--card); color: var(--text); font: 12px/16px system-ui, sans-serif; }
-  .half.left { right: calc(50% + 8px); }
-  .half.right { left: calc(50% + 8px); }
   [hidden] { display: none !important; }
 `);
 
@@ -67,9 +62,8 @@ export class Bar {
   private readonly panel = make('div', 'panel');
   private readonly note = make('div', 'note');
   private noted = 0; // until when it is seen
-  private readonly halves = [make('span', 'half left'), make('span', 'half right')];
   private now: Now = { is: 'waiting' };
-  private choice: Choice = { chosen: '', of: {}, halves: false };
+  private choice: Choice = { chosen: '', of: {} };
   private language: Language = 'en';
   private last?: Now['is'];
   private until = 0;
@@ -89,7 +83,7 @@ export class Bar {
     this.note.role = 'status';
     this.toggle(false);
     this.at.append(this.bar, this.note, this.panel);
-    this.root.append(...this.halves, this.at);
+    this.root.append(this.at);
     this.host.popover = 'manual';
     for (const event of [...MOUSE, 'touchstart', 'touchend', 'wheel']) this.host.addEventListener(event, (e) => e.stopPropagation(), { passive: true });
     this.host.addEventListener('mousedown', (e) => e.preventDefault()); // the keys stay with the page
@@ -129,8 +123,8 @@ export class Bar {
     this.noted = performance.now() + SAID;
   }
 
-  // For every picture of the page. video: where it is; none: in the corner of the window. halves: the right half shows the original at this moment
-  follow(video: DOMRect | undefined, now: number, halves: boolean): void {
+  // For every picture of the page. video: where it is; none: in the corner of the window.
+  follow(video: DOMRect | undefined, now: number): void {
     const { left, top, width, height } = video ?? new DOMRect(0, 0, innerWidth, innerHeight);
     const { x, y, at } = this.mouse;
     const over = x >= left && x < left + width && y >= top && y < top + height;
@@ -155,7 +149,6 @@ export class Bar {
       if (!seen) this.lower(12);
       this.write();
     }
-    for (const half of this.halves) if (half.hidden === halves) half.hidden = !halves;
   }
 
   // Over a <video> on full screen the mouse goes through the bar to the video: what is meant for a button is brought there
@@ -219,10 +212,8 @@ export class Bar {
     const { language } = this;
     const put = (e: HTMLElement, text: string) => e.textContent === text || (e.textContent = text);
     put(this.text, line(this.now, language, this.narrow ? 'rates' : undefined));
-    put(this.halves[0], say(language, 'newFrames'));
-    put(this.halves[1], say(language, 'filmAsItIs'));
-    const { chosen, of, halves } = this.choice;
-    const wanted = JSON.stringify([this.choice, language, this.now.is === 'new']);
+    const { chosen, of } = this.choice;
+    const wanted = JSON.stringify([this.choice, language]);
     if (this.panel.hidden || wanted === this.drawn) return;
     this.drawn = wanted;
     const focus = (this.root.activeElement as HTMLElement | null)?.dataset.of;
@@ -241,7 +232,6 @@ export class Bar {
       ...(byHand ? [make('p', '', byHand)] : []),
       ...presets.map(level),
       make('hr'),
-      ...(this.now.is === 'new' || halves ? [button('halves', say(language, 'halves'), () => this.acts.compare(!halves), { pressed: halves })] : []),
       button('off', say(language, 'turnOff'), () => this.acts.off()),
       button('open', say(language, 'settings'), () => this.acts.open()),
     );

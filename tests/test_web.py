@@ -97,7 +97,7 @@ def test_every_level_computes_the_network(tmp_path, structure, h, w, lines, off)
 @pytest.mark.parametrize('method', ['dis', 'memc'])
 def test_another_method_makes_a_half_as_in_the_program(tmp_path, method):
     """After one frame more MEMC begins with the motion before"""
-    library = Library(built('rife-kit'))
+    library = Library(built('rife_faulty'))
     library.lib.rife_interpolate_beside.argtypes = [ctypes.c_void_p, *[ctypes.POINTER(Frame)] * 2, ctypes.c_float, ctypes.c_int, ctypes.c_int, Area, ctypes.POINTER(Output)]  # fmt: skip
     model = untrained(tmp_path / 'model.gguf')
     films, half = [scene(at) for at in (0, 2, 4)], (W // 2, 0, W // 2, H)

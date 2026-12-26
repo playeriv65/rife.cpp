@@ -47,9 +47,9 @@ uv run icon/make.py                                                     # the ic
 
 - The home page of the browser extension is the same page in its package (`PanelApp.extension`, `packed` in `web/site.dart`; web/README.md): its page "This device" also has the choice for the videos of other pages, it tests the GPU by itself, has one model, and keeps its settings where the extension reads them (`ExtensionStore`).
 - The same interface: `PanelApp.browser` saves results instead of showing their folder, and starts no speed test by itself, which would load 11 MB that nobody asked for. What the player cannot do is not in `Player.acts`,
-  `Player.settings` and `Player.halves`, and the interface shows nothing for it: ask there, not for the platform.
+  `Player.settings`, and the interface shows nothing for it: ask there, not for the platform.
 - The picture (`web/picture.dart`) lies under Flutter's canvas, which has a hole there, as on a phone (`AppWindow.pictureBelow`). No `HtmlElementView`: that would cut every frame of the interface into canvases above and below.
-  Subtitles and the names of the halves are text of the page, so they have the fonts of the system.
+  Subtitles are text of the page, so they have the fonts of the system.
 - `WebPlayer` takes the commands and properties of mpv that the app uses and says the same back, so state and controls know no difference. What a `<video>` does not have it keeps itself.
 - A file is known as `blob:<number>#<name>`; it is gone with the page, so it does not go into `Recent`. Where a film goes on is kept by name and length.
 - `Rife` answers with the actions `device.*`, `model.*`, `video.probe`, `video.interpolate`, `video.slow_motion` and with `frames`; `test/web/web_rife_test.dart` holds their options against the contract of `rife`. GitHub sends no CORS headers with the files of a release (seen 2026-12-23), so a page cannot read them: the site has them in `files/`, in folders named
@@ -79,8 +79,7 @@ reports (`model/media.dart`) and keep none of their own, so that keys and button
 - The pictures at the seek bar come from a second mpv without a window (`desktop/mpv_glance.dart`), which ends by itself (`player/glance.lua`). Links have none.
 - Where a video goes on is mpv's `watch-later`; the list on the first page is `state/recent.dart`.
 - `app_window.*` in linux/runner and windows/runner makes the native window for the picture. It lets all input through to Flutter.
-- The comparison (key C, `Player.compare`): the filter puts the film as it is, or what DIS or MEMC make of the same two frames, into the right half of its frames; the line and the names are drawings for mpv's `osd-overlay` (`desktop/halves.dart`), and there are
-  none while no new frames are made. The demo is `demo/tears-of-steel.mp4` beside the program; without it there is no button.
+- The demo is `demo/tears-of-steel.mp4` beside the program; without it there is no button.
 - Linux needs X11 (or XWayland) and mpv 0.40 or newer with Lua; an mpv without X11, like that of conda-forge, opens no window.
 - New frames (`desktop/new_frames.dart`): our mpv (`players/mpv`) has the filter `rife`, which takes commands and says how it does as metadata. An mpv of the system on Linux uses the filter `vapoursynth`
   with the script of mpv-lazy (`players/mpv-lazy`) and two files. Without VapourSynth, plugin or GPU the video plays as it is and the panel says why; mpv tells that only in its log (`user_filter_wrapper`, `vf`).

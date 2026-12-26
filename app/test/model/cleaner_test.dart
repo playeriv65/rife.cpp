@@ -54,8 +54,8 @@ void main() {
     }
     expect(Cleaner()(r'fault in C:\Windows\System32\DriverStore\nv 1\nvoglv64.dll'), 'fault in <path>nvoglv64.dll');
     expect(
-      Cleaner()("Cannot load '/opt/x/librife-kit.so': wrong ELF class"),
-      "Cannot load '<path>librife-kit.so': wrong ELF class",
+      Cleaner()("Cannot load '/opt/x/librife.so': wrong ELF class"),
+      "Cannot load '<path>librife.so': wrong ELF class",
     );
   });
 

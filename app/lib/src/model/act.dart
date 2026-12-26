@@ -56,7 +56,6 @@ enum Act {
   smallWindow(['Ctrl+p']),
   onTop(['T'], shows: Shows.onTop),
   smooth(['TAB']),
-  compare(['c']),
   performance(['i']),
   showKeys(['?', 'F1']),
   details(['I']),
@@ -100,7 +99,6 @@ enum Shows {
   aspect,
   fill,
   smooth,
-  compare,
   onTop,
 
   /// The file of a picture that was saved.

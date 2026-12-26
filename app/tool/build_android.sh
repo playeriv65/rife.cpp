@@ -17,8 +17,8 @@ mkdir -p "$libs" "$program/player/settings" "$program/models"
 
 cmake -S "$app/.." -B "$made/rife" -G Ninja -DCMAKE_BUILD_TYPE=Release -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-31 \
   -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" -DRIFE_OPPONENTS=ON -DRIFE_HEXAGON_SDK="${RIFE_HEXAGON_SDK:-}" > /dev/null
-cmake --build "$made/rife" --parallel "${RIFE_JOBS:-$(nproc)}" --target librife-kit.so rife_program > /dev/null
-"$bin/llvm-strip" -o "$libs/librife-kit.so" "$made/rife/librife-kit.so"
+cmake --build "$made/rife" --parallel "${RIFE_JOBS:-$(nproc)}" --target rife rife_program > /dev/null
+"$bin/llvm-strip" -o "$libs/librife.so" "$made/rife/librife.so"
 "$bin/llvm-strip" -o "$libs/librife_program.so" "$made/rife/rife"  # Android unpacks only names like these
 [ -z "${RIFE_HEXAGON_SDK:-}" ] || cp "$made"/rife/librife_dsp_v*.so "$libs/"
 cp "$player"/lib/arm64-v8a/*.so "$libs/"

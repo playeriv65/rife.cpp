@@ -285,9 +285,6 @@ class Controls extends ChangeNotifier {
       case Act.smooth:
         playback.smooth = !playback.smooth;
         show(Shows.smooth);
-      case Act.compare:
-        playback.compareNext();
-        show(Shows.compare);
       case Act.performance:
         togglePerformance();
       case Act.showKeys:

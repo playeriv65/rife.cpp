@@ -379,7 +379,7 @@ other features and of extensions work too, and `RIFE_VULKAN=1.1` makes the drive
 
 ## Two other methods beside the network
 
-RIFE Kit shows the same new frames made by the network on the left and by another method on the right, while the film plays. `RIFE_OPPONENTS` builds them, `rife_interpolate_beside` runs them
+To compare the network with, on the same frames. `RIFE_OPPONENTS` builds them, `rife_interpolate_beside` runs them
 (`opponents.cpp`, `shaders/opponents`). They read the pictures, the pyramid and the B-spline coefficients that the engine has anyway, and only the wanted part and 128 pixels around it are computed.
 
 - **DIS**: optical flow of [Kroeger et al. 2016](https://arxiv.org/abs/1603.03590) in both directions with the patches of OpenCV's preset "medium" (8 x 8, one every 3 pixels, finest at half size), followed back

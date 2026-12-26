@@ -27,9 +27,6 @@ abstract interface class NewFrames {
   /// See `Player.limit`.
   Future<void> limit(MpvCommands mpv, String? level, {double gap = 0});
 
-  /// See `Player.compare`.
-  Future<void> compare(MpvCommands mpv, RightHalf? right);
-
   /// How fast the video plays: 2 is twice as fast.
   Future<void> speed(MpvCommands mpv, double speed);
 
@@ -62,13 +59,7 @@ class RifeFilter implements NewFrames {
   Map<String, String> _told = {};
 
   /// What it should have.
-  final Map<String, String> _wanted = {
-    'enabled': 'yes',
-    'level': Preset.quality.name,
-    'gap': '0.0',
-    'speed': '1.0',
-    'compare': 'no',
-  };
+  final Map<String, String> _wanted = {'enabled': 'yes', 'level': Preset.quality.name, 'gap': '0.0', 'speed': '1.0'};
 
   /// All frames left out until now, in the last seconds.
   final List<int> _leftOut = [];
@@ -118,7 +109,6 @@ class RifeFilter implements NewFrames {
       'enabled': 'yes',
       'gap': '0.0',
       'speed': '1.0',
-      'compare': 'no',
       for (final name in ['level', 'display']) name: _wanted[name]!,
     };
     await _tell(mpv);
@@ -136,12 +126,6 @@ class RifeFilter implements NewFrames {
     _wanted['enabled'] = level == null ? 'no' : 'yes';
     if (level != null) _wanted['level'] = level;
     _wanted['gap'] = '$gap';
-    return _tell(mpv);
-  }
-
-  @override
-  Future<void> compare(MpvCommands mpv, RightHalf? right) {
-    _wanted['compare'] = right?.name ?? 'no';
     return _tell(mpv);
   }
 
@@ -200,7 +184,6 @@ class VapourSynthFilter implements NewFrames {
   VapourSynthFilter(String files) : _status = File('$files.json'), _limit = File('$files.limit');
 
   String _wanted = '${Preset.quality.name} 0.0';
-  RightHalf? _right;
   bool _jumping = false;
 
   @override
@@ -246,12 +229,6 @@ class VapourSynthFilter implements NewFrames {
   }
 
   @override
-  Future<void> compare(MpvCommands mpv, RightHalf? right) async {
-    _right = right;
-    _write();
-  }
-
-  @override
   Future<void> speed(MpvCommands mpv, double speed) async {}
 
   /// On its way to an exact place mpv decodes from the last key frame before it. All these frames go through the filter and
@@ -262,7 +239,7 @@ class VapourSynthFilter implements NewFrames {
     _write();
   }
 
-  void _write() => _limit.writeAsStringSync(_jumping ? 'none' : [_wanted, ?_right?.name].join(' '));
+  void _write() => _limit.writeAsStringSync(_jumping ? 'none' : _wanted);
 
   @override
   Future<Said> read(MpvCommands mpv) async {

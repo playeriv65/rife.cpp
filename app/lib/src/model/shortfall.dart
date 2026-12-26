@@ -1,9 +1,6 @@
 /// Why new frames are missing in a picture. web/src/shortfall.ts says the same for the extension; both are tested with
 /// test/data/shortfall.json.
 enum Shortfall {
-  /// The other method in the right half takes as much of the GPU again.
-  comparison,
-
   /// New frames for another video at the same time.
   videos,
 
@@ -18,19 +15,11 @@ enum Shortfall {
   static const _counts = 0.1;
 
   /// [missed]: share of the frames that did not come. [busy]: share of its time that the GPU needs for all new frames of this video, by the times that were
-  /// measured, and [others] for those of other videos. [compares]: whether another method makes a half. [tooSlow]: whether the level is known to be too slow
-  /// without that. null: nothing is missing.
-  static Shortfall? of({
-    required double missed,
-    required double busy,
-    double others = 0,
-    bool compares = false,
-    bool tooSlow = false,
-  }) {
+  /// measured, and [others] for those of other videos. null: nothing is missing.
+  static Shortfall? of({required double missed, required double busy, double others = 0}) {
     if (missed <= _few) return null;
     if (busy + others < _full) return late;
-    if (others >= _counts) return videos;
-    return compares && !tooSlow ? comparison : level;
+    return others >= _counts ? videos : level;
   }
 }
 

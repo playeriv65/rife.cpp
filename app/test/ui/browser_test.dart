@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rife_panel/src/model/act.dart';
 import 'package:rife_panel/src/model/media.dart';
 import 'package:rife_panel/src/model/player_status.dart';
-import 'package:rife_panel/src/model/smoothing.dart';
 import 'package:rife_panel/src/ports/player.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
@@ -45,8 +44,7 @@ void main() {
         Setting.rotation,
         Setting.soundTrack,
         Setting.loudest,
-      })
-      ..halves = const [RightHalf.film];
+      });
   });
 
   Future<void> open(WidgetTester tester, {Size size = const Size(1200, 720), bool onPlayer = true}) async {

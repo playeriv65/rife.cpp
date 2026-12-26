@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rife_panel/src/desktop/new_frames.dart';
 import 'package:rife_panel/src/model/player_status.dart';
-import 'package:rife_panel/src/model/smoothing.dart';
 
 /// Keeps what mpv was told, and answers with [metadata].
 class _Mpv implements MpvCommands {
@@ -86,15 +85,6 @@ void main() {
         ['enabled', 'yes'],
         ['level', 'quality'],
       ]);
-      expect(await told(() => filter.compare(mpv, RightHalf.film)), [
-        ['compare', 'film'],
-      ]);
-      expect(await told(() => filter.compare(mpv, RightHalf.memc)), [
-        ['compare', 'memc'],
-      ]);
-      expect(await told(() => filter.compare(mpv, null)), [
-        ['compare', 'no'],
-      ]);
       expect(await told(() => filter.speed(mpv, 1.5)), [
         ['speed', '1.5'],
       ]);
@@ -170,11 +160,7 @@ void main() {
       expect((said.enough, said.error), (enough, error));
     }
     final limit = File('${folder.path}/x.limit');
-    await filter.compare(_Mpv(), RightHalf.film);
-    expect(limit.readAsStringSync(), 'quality 0.0 film');
     await filter.limit(_Mpv(), 'max-720/3', gap: 0.4);
-    expect(limit.readAsStringSync(), 'max-720/3 0.4 film');
-    await filter.compare(_Mpv(), null);
     expect(limit.readAsStringSync(), 'max-720/3 0.4');
   });
 }

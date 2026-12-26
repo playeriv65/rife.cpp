@@ -13,7 +13,6 @@ export class Bar {
   }
   panel = () => this.page.evaluate(`${root}.querySelector('.panel').textContent`);
   pressed = `${root}.querySelector('.panel [aria-pressed=true]')?.textContent ?? ''`;
-  halves = `[...${root}.querySelectorAll('.half:not([hidden])')].map((e) => e.textContent)`;
   note = `${root}?.querySelector('.note:not([hidden])')?.textContent ?? ''`;
   async until(expression, wanted, seconds) {
     let now;

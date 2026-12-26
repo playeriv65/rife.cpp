@@ -267,7 +267,7 @@ void main() {
     ]);
   });
 
-  testWidgets('the demo plays again and again with the film as it is in the right half', (tester) async {
+  testWidgets('the demo plays again and again', (tester) async {
     await open(tester);
     expect(find.text('Play the demo'), findsNothing); // it is not there
     await tester.pumpWidget(const SizedBox());
@@ -276,54 +276,11 @@ void main() {
     expect(player.opened.single.address, _film);
     expect(player.loops, isTrue);
     await report(tester, _playing());
-    expect(player.compared, [RightHalf.film]);
-    // The next video begins without
     files.next = ['/v/b.mkv'];
     await tap(tester, find.byIcon(Icons.video_library_outlined));
     await tap(tester, find.text('Open file'));
     await report(tester, _playing());
-    expect(player.compared.last, isNull);
     expect(player.loops, isFalse);
-  });
-
-  testWidgets('the comparison has a button and a key, and brings new frames with it', (tester) async {
-    await open(tester, video: _film);
-    await report(tester, _playing());
-    final button = find.byIcon(Icons.vertical_split);
-    await tap(tester, button);
-    expect(player.compared, [RightHalf.film]);
-    for (var i = 0; i < RightHalf.values.length; i++) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-    }
-    expect(player.compared, [...RightHalf.values, null]);
-    expect(player.keys, isEmpty);
-
-    await openSmooth(tester);
-    await tap(tester, smoothSwitch);
-    expect(player.smoothed.last, isNull);
-    await tap(tester, button);
-    expect(player.smoothed.last, isNotNull);
-    expect(store.values['smooth'], isFalse); // as the user wants it for other videos
-    await tap(tester, smoothSwitch);
-    expect(player.compared.last, isNull);
-    expect(player.smoothed.last, isNull);
-
-    await report(tester, _playing(fullScreen: true));
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-    await tester.pump();
-    expect(find.text('New frames on the left, original on the right'), findsOneWidget);
-  });
-
-  testWidgets('every video is compared with other methods', (tester) async {
-    await open(tester, video: _film);
-    await report(tester, _playing());
-    await openSmooth(tester);
-    await tap(tester, find.text('MEMC'));
-    expect(player.compared, [RightHalf.memc]);
-    for (final next in [null, RightHalf.film, RightHalf.dis, RightHalf.memc]) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-      expect(player.compared.last, next);
-    }
   });
 
   testWidgets('says what it is made of, and whose film the demo is', (tester) async {
@@ -532,27 +489,6 @@ void main() {
         await report(tester, _playing(second: ++second, smoothing: made, shown: 60));
       }
     }
-
-    testWidgets('the comparison is named and can be turned off where it stands', (tester) async {
-      store.values = {..._known(), 'level': '720/4'};
-      await open(tester, video: _film);
-      await play(tester, 1);
-      for (var i = 0; i < 2; i++) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-        await tester.pumpAndSettle();
-      }
-      expect(player.compared.last, RightHalf.dis);
-      await play(tester, 5, ms: 25, leftOut: 30);
-      expect(find.textContaining('comparison computes'), findsNothing); // not at the first bad second
-      await play(tester, 3, ms: 25, leftOut: 30);
-      final notice = find.textContaining('comparison computes a second picture');
-      expect(notice, findsOneWidget);
-      expect(tester.getRect(notice).top, greaterThan(56)); // below the bar with its buttons
-      expect(tester.getRect(notice).bottom, lessThan(300));
-      await tap(tester, find.text('Turn off comparison'));
-      expect(player.compared.last, isNull);
-      expect(notice, findsNothing);
-    });
 
     testWidgets('a level that is too much is named once, and goes away by itself', (tester) async {
       store.values = {..._known(), 'level': '720/4'};
@@ -843,7 +779,6 @@ void main() {
           seen,
           containsAll([
             l10n.quality,
-            l10n.halves,
             l10n.speed,
             l10n.repeat,
             l10n.soundDelay,

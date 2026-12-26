@@ -57,7 +57,7 @@ kernels or of Slang, because Safari refuses WGSL that Chrome takes. What we know
 
 ## Other methods beside the network
 
-`Player.compare('film' | 'dis' | 'memc')` fills the right half of the picture with the film as it is, or with what DIS or MEMC make of the same two frames. Both are `src/engine/vulkan/opponents.cpp` and `src/engine/shaders/opponents`,
+`Rife.interpolate` can fill the right half of the picture with what DIS or MEMC make of the same two frames. Both are `src/engine/vulkan/opponents.cpp` and `src/engine/shaders/opponents`,
 as in the program: `plan.wasm` has the one, `opponents.js` the other in WGSL, loaded when a method is first chosen. WGSL has atomic access only to memory that is declared for it, hence `SHARED`, `ADD`, `MIN` and `READ` in `common.slang`.
 
 ## Files

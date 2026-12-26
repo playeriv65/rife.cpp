@@ -9,13 +9,7 @@ void main() {
   for (final one in cases) {
     test('${one['name']}', () {
       double number(String name) => (one[name]! as num).toDouble();
-      final why = Shortfall.of(
-        missed: number('missed'),
-        busy: number('busy'),
-        others: number('others'),
-        compares: one['compares']! as bool,
-        tooSlow: one['tooSlow']! as bool,
-      );
+      final why = Shortfall.of(missed: number('missed'), busy: number('busy'), others: number('others'));
       expect(why?.name, one['says']);
     });
   }

@@ -20,7 +20,6 @@ PLACES = {
         'plugin/rifecpp.dll',
         'library/bin/rife.dll',
         'library/bin/rife-cuda.dll',
-        'kit/rife-kit.dll',
     ),
     'linux-x64': (
         'program/rife',
@@ -110,9 +109,9 @@ def test_the_kit_comes_without_the_packages_of_the_engine(made):
         f'RIFE-Kit-{KIT}-linux-x64.tar.gz',
         f'RIFE-Kit-{KIT}-mpv-sources.tar.xz',
     }
-    assert signed == {'RIFE-Kit.exe', 'rife.exe', 'rife-kit.dll', 'rife-cuda.dll'}
+    assert signed == {'RIFE-Kit.exe', 'rife.exe', 'rife.dll', 'rife-cuda.dll'}
     portable = inside(files[f'RIFE-Kit-{KIT}-windows-x64-portable.zip'])
-    assert {'RIFE-Kit.exe', 'tools/rife.exe', 'player/rife-kit.dll', 'player/mpv.exe'} <= portable
+    assert {'RIFE-Kit.exe', 'tools/rife.exe', 'player/rife.dll', 'player/mpv.exe'} <= portable
 
 
 def test_links_of_a_packed_text_lead_to_its_version(made):

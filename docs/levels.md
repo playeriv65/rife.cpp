@@ -58,19 +58,8 @@ The time of one new frame is in the [README](../README.md#speed). The site reads
 | Radeon 780M | 8.4 | 9.0 |
 | Snapdragon 8 Elite Gen 5 | 17.9 | 18.9 |
 
-## What a picture in two halves costs
+## When new frames are missing
 
-RIFE Kit can show another picture in the right half: the film as it is, or new frames by another method ([vulkan.md](vulkan.md#two-other-methods-beside-the-network)). Quadro RTX 6000 at full load, 2026-12-26, ms on the GPU for one new frame, mean / P99 of 200, 24 to 60 fps:
-
-| frames, level | new frames everywhere | film | DIS | MEMC |
-|---|---:|---:|---:|---:|
-| 1080p, 360/3 | 0.82 / 0.85 | 0.82 / 0.85 | 1.68 / 1.80 | 1.68 / 1.85 |
-| 1080p, 720/4 | 1.04 / 1.10 | 1.13 / 1.14 | 1.77 / 1.89 | 1.90 / 1.97 |
-| 4K, 480/3 | 2.50 / 2.72 | 3.11 / 6.03 | 4.28 / 4.37 | 4.97 / 5.16 |
-| 4K, 1080/4 | 2.85 / 3.21 | 3.02 / 3.63 | 4.53 / 4.77 | 5.25 / 5.39 |
-
-- The film costs one copy of the picture, on the processor in the players for computers. DIS and MEMC find the motion themselves, in their half and 128 pixels around it, which takes about as long as the network. The network does not
-  compute its output for that half, but the motion for all of the picture.
 - Two videos at once take twice the time of one.
 - If new frames are missing for some seconds and the preset is at its fastest level, the picture says why, once per video: the GPU is named only if the measured time of the new frames fills 95% of the time that there is
   (`app/lib/src/model/shortfall.dart`, for the extension `web/src/shortfall.ts`).

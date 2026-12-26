@@ -49,14 +49,13 @@ export class Cover {
   private box = '';
   private on = true;
   private kept: Kept = {};
-  state: State = { now: { is: 'waiting' }, choice: { chosen: 'balanced', of: {}, halves: false } };
+  state: State = { now: { is: 'waiting' }, choice: { chosen: 'balanced', of: {} } };
   private readonly missing = new ShortfallWatch();
   private counted = 0;
   busy = 0; // share of its time that the GPU needs for our new frames
   private next?: Now['is']; // seen once: a moment of waiting is no change
   private readonly bar = new Bar({
     choose: (level) => this.files.choose(level),
-    compare: (on) => this.compare(on),
     off: () => this.files.off(),
     open: () => this.files.open(),
   });
@@ -80,11 +79,6 @@ export class Cover {
     return this.video ? remains(this.video) : 0;
   }
 
-  // The original in the right half
-  compare(on: boolean): void {
-    void this.player?.compare(on ? 'film' : undefined).then(() => this.look());
-  }
-
   // `files.kept` may say something else now
   async choose(): Promise<void> {
     this.kept = await this.files.kept();
@@ -106,7 +100,7 @@ export class Cover {
   private look(): void {
     const { player, video, kept } = this;
     const { level = 'balanced' } = kept;
-    const choice: Choice = { chosen: level, of: {}, halves: player?.halves === 'film' };
+    const choice: Choice = { chosen: level, of: {} };
     if (player && video && !player.stopped) {
       choice.of = Object.fromEntries(presets.map((preset) => [preset, player.levelOf(this.wanted(player, preset))]));
       const status = player.status();
@@ -128,7 +122,7 @@ export class Cover {
     if (!this.missing.second(lowest ? late : 0)) return;
     const { busy } = this;
     const others = await this.files.others();
-    const why = shortfall({ missed: late, busy, others, compares: false, tooSlow: false }); // the original in a half takes nothing
+    const why = shortfall({ missed: late, busy, others });
     if (player !== this.player || !why || !this.missing.says(why)) return;
     const percent = (share: number) => `${Math.round(100 * share)}%`;
     console.info(
@@ -170,9 +164,8 @@ export class Cover {
       this.look();
     }
     if (this.player && this.video) this.follow(this.video, now);
-    const halves = this.player?.halves === 'film' && this.canvas!.style.visibility === 'visible';
     // Without a video only the page itself says that it waits, not its frames too
-    if (this.video || self === top) this.bar.follow(this.video?.getBoundingClientRect(), now, halves);
+    if (this.video || self === top) this.bar.follow(this.video?.getBoundingClientRect(), now);
   };
 
   private async begin(video: HTMLVideoElement): Promise<void> {

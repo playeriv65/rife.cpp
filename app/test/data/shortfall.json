@@ -1,12 +1,9 @@
 [
-  {"name": "every new frame is there", "missed": 0.03, "busy": 0.99, "others": 0, "compares": true, "tooSlow": false, "says": null},
-  {"name": "the level alone is too much", "missed": 0.2, "busy": 1.3, "others": 0, "compares": false, "tooSlow": false, "says": "level"},
-  {"name": "the comparison makes it too much", "missed": 0.2, "busy": 1.1, "others": 0, "compares": true, "tooSlow": false, "says": "comparison"},
-  {"name": "it would be too much without the comparison", "missed": 0.4, "busy": 1.9, "others": 0, "compares": true, "tooSlow": true, "says": "level"},
-  {"name": "two videos, each of which has room alone", "missed": 0.2, "busy": 0.6, "others": 0.5, "compares": false, "tooSlow": false, "says": "videos"},
-  {"name": "two videos, whose work makes each other's longer", "missed": 0.2, "busy": 1.1, "others": 0.9, "compares": false, "tooSlow": false, "says": "videos"},
-  {"name": "two videos with room for both: late for another reason", "missed": 0.2, "busy": 0.4, "others": 0.3, "compares": false, "tooSlow": false, "says": "late"},
-  {"name": "the GPU has time, the picture is late", "missed": 0.3, "busy": 0.4, "others": 0, "compares": false, "tooSlow": false, "says": "late"},
-  {"name": "the same while comparing", "missed": 0.3, "busy": 0.7, "others": 0, "compares": true, "tooSlow": false, "says": "late"},
-  {"name": "another video that hardly counts", "missed": 0.2, "busy": 1.2, "others": 0.02, "compares": false, "tooSlow": false, "says": "level"}
+  {"name": "every new frame is there", "missed": 0.03, "busy": 0.99, "others": 0, "says": null},
+  {"name": "the level alone is too much", "missed": 0.2, "busy": 1.3, "others": 0, "says": "level"},
+  {"name": "two videos, each of which has room alone", "missed": 0.2, "busy": 0.6, "others": 0.5, "says": "videos"},
+  {"name": "two videos, whose work makes each other's longer", "missed": 0.2, "busy": 1.1, "others": 0.9, "says": "videos"},
+  {"name": "two videos with room for both: late for another reason", "missed": 0.2, "busy": 0.4, "others": 0.3, "says": "late"},
+  {"name": "the GPU has time, the picture is late", "missed": 0.3, "busy": 0.4, "others": 0, "says": "late"},
+  {"name": "another video that hardly counts", "missed": 0.2, "busy": 1.2, "others": 0.02, "says": "level"}
 ]

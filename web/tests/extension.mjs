@@ -123,17 +123,10 @@ const cases = {
       await bar.press('.bar');
       await bar.press('Balanced');
       await bar.says(/ · Balanced · /, 2);
-      // The original beside the new frames
-      await bar.press('Split view');
-      await bar.until(bar.halves, (now) => now.join() === 'New frames,Original', 3);
-      await bar.shot('halves');
       await page.evaluate(`document.querySelector('video').pause()`);
       await bar.says(/^RIFEPaused, original picture$/, 2);
-      await bar.until(bar.halves, (now) => !now.length, 0);
       await page.evaluate(`document.querySelector('video').play()`);
       await bar.says(wide, 3);
-      await bar.press('Split view');
-      await bar.until(bar.halves, (now) => !now.length, 3);
       if (await got()) throw new Error('the page got what was meant for the panel');
       await bar.click(300, 200, 2);
       if ((await got()) !== 'click ,click ,dblclick ') throw new Error('clicks beside the bar do not reach the page');
@@ -177,13 +170,11 @@ const cases = {
       await popup.press('#presets button');
       for (let i = 0; i < 40 && (await level()) !== '360/3'; ++i) await sleep(250);
       if ((await kept()).level !== 'smooth') throw new Error('the choice is not kept');
-      await popup.press('#halves button');
-      await bar.until(bar.halves, (now) => now.length === 2, 3);
       await popup.close();
       // Opened again it shows what is
       await popup.open();
-      const all = `$('#on').ariaChecked + $('#halves button').ariaChecked + $('[aria-pressed=true]').textContent`;
-      await popup.until(all, (now) => /^truetrueSmooth/.test(now), 2);
+      const all = `$('#on').ariaChecked + $('[aria-pressed=true]').textContent`;
+      await popup.until(all, (now) => /^trueSmooth/.test(now), 2);
       await popup.says(/^24 → [3-6]\d fps · 360 lines, block 3/, 2);
       // Both follow whoever was last. The browser closes the popup when somebody clicks in the page
       await popup.close();

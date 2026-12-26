@@ -274,7 +274,6 @@ String? changeText(L10n l10n, SpeedChange? change, int lines, int fps) {
 
 /// Why new frames are missing.
 String shortfallText(L10n l10n, Shortfall why) => switch (why) {
-  Shortfall.comparison => l10n.comparisonTooMuch,
   Shortfall.videos => l10n.videosTooMuch,
   Shortfall.level => l10n.levelTooMuch,
   Shortfall.late => l10n.framesLate,

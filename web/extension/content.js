@@ -63,7 +63,6 @@ export function watch() {
 
 chrome.runtime.onMessage.addListener(({ name, value }, _, answer) => {
   if (name === 'look' && cover?.video) answer(look());
-  if (name === 'compare') cover?.compare(value);
   if (name === 'stop') stop();
   if (name === 'quiet') answer(quiet);
   if (name === 'busy' && cover?.busy) answer(cover.busy);
