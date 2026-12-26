@@ -67,6 +67,8 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
   <img alt="Radeon 780M 上 1080p 补一帧的毫秒数：ncnn 105.5，ONNX Runtime（DirectML）77.4，rife.cpp 18.2 到 2.5" src="docs/images/speed-light.zh.svg">
 </picture>
 
+在 Quadro RTX 6000 上，同一个原版网络补一帧：rife.cpp 2.6 ms，TensorRT 6.4，ONNX Runtime（CUDA）15.1，PyTorch 16.6，ncnn 19.7，2026-12-26 测得。[测法](docs/vulkan.md#beside-other-engines-on-one-card-2026-12-26)。
+
 ## 哪些地方是近似的
 
 补出的画面和原版 PyTorch 代码的结果不会逐位相同：

@@ -67,6 +67,8 @@ Other programs on the same laptop, all with the original RIFE 4.25 lite, 2026-12
   <img alt="Milliseconds for one new frame at 1080p on a Radeon 780M: ncnn 105.5, ONNX Runtime with DirectML 77.4, rife.cpp 18.2 to 2.5" src="docs/images/speed-light.svg">
 </picture>
 
+On a Quadro RTX 6000 the same original network takes 2.6 ms per new frame with rife.cpp, 6.4 with TensorRT, 15.1 with ONNX Runtime and CUDA, 16.6 with PyTorch and 19.7 with ncnn, 2026-12-26: [how it was measured](docs/vulkan.md#beside-other-engines-on-one-card-2026-12-26).
+
 ## What is approximate
 
 The new frames are not bit for bit those of the original PyTorch code:

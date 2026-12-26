@@ -236,6 +236,34 @@ MB: through memory for one new frame with 6 MB of cache, `bench/budget.py`.
 - Right pictures: 62.8 dB and more to PyTorch in fp32 on a Quadro RTX 6000, 61.8 without matrix steps, 62.1 on Mesa's Vulkan for the CPU, on two trained networks, 1080p from 360 lines to all and 4K from 720 lines to all, 8 and 10 bits. In plain arithmetic the
   sums of `encoder.1` have fp32 for these networks: with fp16 a 4K film came to 59.3 dB.
 
+## Beside other engines on one card (2026-12-26)
+
+Quadro RTX 6000 (Turing, 2018), Linux, driver 550.120, one after the other within 25 minutes. One new 1080p frame at the time 0.5, pictures on the GPU before and after, ms from the submission to the end of the wait for the GPU, after 3 s of warming up.
+As in a video, the features of the older frame are there already; in the last column both frames' features are computed.
+
+| | version | frames | mean | P90 | P95 | P99 | largest | both frames |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| **the original RIFE 4.25 lite, fp16** | | | | | | | | |
+| ncnn, Vulkan | 20261020 | 300 | 19.7 | 20.8 | 21.6 | 22.8 | 27.4 | 21.3 |
+| PyTorch, eager | 2.13 | 300 | 16.6 | 16.6 | 16.6 | 16.6 | 16.9 | 18.4 |
+| ONNX Runtime, CUDA | 1.29 | 300 | 15.1 | 15.2 | 15.2 | 15.2 | 15.3 | 16.8 |
+| TensorRT, its own API | 10.13 | 1000 | 6.40 | 6.42 | 6.43 | 6.44 | 6.75 | 7.19 |
+| rife.cpp, Vulkan, `all/4` | this one | 2000 | 2.60 | 2.66 | 2.68 | 2.71 | 2.83 | 2.97 |
+| **the bundled model, 4.25.lite-exits** | | | | | | | | |
+| rife.cpp, Vulkan, `all/4` | this one | 4000 | 2.15 | 2.22 | 2.24 | 2.27 | 2.48 | 2.54 |
+| rife.cpp, Vulkan, `720/4` | this one | 4000 | 1.41 | 1.48 | 1.51 | 1.54 | 1.82 | 1.64 |
+| rife.cpp, Vulkan, `720/3` | this one | 4000 | 1.02 | 1.03 | 1.04 | 1.08 | 1.24 | 1.33 |
+| rife.cpp, Vulkan, `480/3` | this one | 4000 | 0.85 | 0.87 | 0.89 | 0.93 | 1.43 | 1.01 |
+
+- The models for ncnn, ONNX Runtime and TensorRT are our own conversions: steps that belong together are merged, and pictures are sampled only where a block looks. ncnn has no Vulkan layer that samples pictures, so it got one of ours.
+- PyTorch runs the released code in the way of its option `--fp16`. That and TensorRT's own choice of fp16 round the positions of the samples: 45 dB to fp32. With positions in fp32, 75 dB and more, they take 23.3 and 7.67 ms.
+  TensorRT 11.5 needs 10.2 ms here. The others: ncnn 70 dB, ONNX Runtime 79, rife.cpp 65 and more.
+- rife.cpp got three full planes (YUV 4:4:4, 8 bits), as much as the RGB of the others in fp16. Its network sees the luma only: for the original network the filters of the three colours are added up. That run is with `--off all` and the bilinear filter,
+  as the original samples. With 4:2:0, as in most videos, the five lines are 2.57, 2.03, 1.28, 0.89 and 0.73 ms.
+- By the timestamps of the GPU, which the tables of the levels show, 4:4:4 takes 2.36, 1.93, 1.19, 0.91 and 0.73 ms; the rest is submitting and waking up.
+- With CUDA (`backend=cuda`) and 4:2:0 the five are 2.48, 1.85, 1.07, 0.78 and 0.64 ms.
+- The driver runs the memory at 6.5 GHz for programs with CUDA and at 7 GHz for those with Vulkan.
+
 ## Data-centre cards (2026-12-23)
 
 V100, A40, A100, H100 and L40S, driver 580.196.11, `bench --levels`, 1200 frames per level. The build is from before small layers shared tiles among up to 8 waves and before the present
