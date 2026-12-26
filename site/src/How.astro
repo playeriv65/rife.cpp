@@ -27,7 +27,7 @@ const last = pictures.length - 1;
             src={picture}
             alt={t.states[i]!}
             widths={[1000, 1600, 2368]}
-            sizes="(max-width: 800px) 180vw, max(1120px, 100vh)"
+            sizes="(max-width: 960px) 180vw, max(1120px, 100vh)"
             quality={picture === flow ? 88 : 80}
           />
           {picture === flow && (

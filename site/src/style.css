@@ -928,7 +928,7 @@ h2 + .text + ul,
   }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 960px) {
   body {
     font-size: 17px;
   }
