@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { free, Page, start } from '../tools/browser.mjs';
 import { serve } from '../tools/serve.mjs';
-import { App } from './app.mjs';
+import { App, receiver } from './app.mjs';
 import { Ball, Popup } from './extension_parts.mjs';
 import { players } from './players.mjs';
 
@@ -317,6 +317,40 @@ const cases = {
       await popup.press('#on');
       for (let i = 0; i < 20 && (await there()); ++i) await sleep(50);
       return 'off';
+    },
+  },
+  // The button for a report opens RIFE Kit with what the page has written down; needs RIFE_REPORTS_ADDRESS, whatever it says, here and for the page
+  report: {
+    page: html(video('id="v"').replace('film.webm', 'film.webm?secret=1')),
+    see: [[...middle, ours]],
+    async then({ page, popup }) {
+      await page.evaluate(`(() => { const start = performance.now(); while (performance.now() - start < 400); })()`);
+      await sleep(3000);
+      await popup.open();
+      const picture = await popup.page.send('Page.captureScreenshot', { format: 'png' });
+      if (process.env.RIFE_PICTURES) writeFileSync(join(process.env.RIFE_PICTURES, 'report_popup.png'), Buffer.from(picture.data, 'base64'));
+      await popup.press('#report');
+      popup.page = undefined;
+      const kit = new App(await Page.find(chrome.port, ({ url }) => url.endsWith('/index.html?report'), { seconds: 5, log: () => {} }), {
+        shots: process.env.RIFE_PICTURES,
+      });
+      await kit.page.evaluate(receiver);
+      await kit.ready();
+      await kit.sees('Versions'); // the page has a heading with the next name too
+      await kit.click('Videos on web pages');
+      await kit.shot('report_videos');
+      await kit.click('Back');
+      await kit.click('Send');
+      await kit.sees('Open an issue');
+      const { about, platform, videos } = await kit.page.evaluate('report');
+      kit.page.send('Page.close').catch(() => {});
+      await page.send('Page.bringToFront');
+      await sleep(500); // the next popup belongs to the tab in front
+      console.log(videos);
+      if (about !== 'video on a page' || platform !== 'extension') throw new Error(`about ${about}, from ${platform}`);
+      for (const part of [/^site: a computer nearby/, /new, film 1280x720, 2[34]\.\d+ fps, chosen \w+, level \d+\/\d/, /page held up \d+ times/])
+        if (!part.test(videos)) throw new Error(`the report has no ${part}`);
+      if (/secret|localhost/.test(videos)) throw new Error('the report has the address of the page');
     },
   },
   protected: {

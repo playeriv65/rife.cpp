@@ -1,5 +1,6 @@
 // What the panel asks for, in the popup and at the ball (src/panel.ts); the icon of the button; the home page; and the scripts for the sites on which videos get new frames by themselves, or on which the ball shows
 import { measured } from './engine/choice.js';
+import { keep, records } from './records.js';
 import { change, kept, onChange } from './settings.js';
 import { look, show, start, stop, send, toTop } from './tab.js';
 
@@ -49,6 +50,9 @@ const acts = {
   stop,
   level: (_, level) => change({ level }),
   settings: () => chrome.runtime.openOptionsPage(),
+  report: () => chrome.tabs.create({ url: `${chrome.runtime.getManifest().options_ui.page}?report` }), // the home page, with the sheet open
+  records,
+  keep: (_, text) => keep(text),
   async allow(tab, origins) {
     if (!(await request(origins))) return;
     await stop(tab); // a smaller video of the page

@@ -1,6 +1,7 @@
 // In every frame of the page that the extension may enter, but in a world of its own. Whether new frames are on is known here and nowhere else. In the page itself, not its frames, there is the ball too
 import { measured } from './engine/choice.js';
 import { chosen, readable, visibleArea } from './engine/page.js';
+import { record } from './engine/record.js';
 import { address, change, kept, onChange, times } from './settings.js';
 
 let on = false;
@@ -9,6 +10,7 @@ let quiet = false; // turned off by hand: until the page is loaded again nothing
 let late = 0; // s that the sound stays late by after switching off
 let ball;
 let hidden = false; // the ball was closed: until the page is loaded again
+const written = record(); // for a report
 const file = (name) => fetch(new URL(name, import.meta.url));
 const ask = (name, value) => chrome.runtime.sendMessage({ ask: name, value }).catch(() => undefined);
 const extension = {
@@ -17,6 +19,7 @@ const extension = {
   kept,
   known: times,
   above: () => ball?.raise(),
+  seen: (...all) => written.seen(...all),
   others: async () => (await ask('busy')) ?? 0,
 };
 onChange((now, before) => {
@@ -101,6 +104,7 @@ export function watch() {
 chrome.runtime.onMessage.addListener(({ name, value }, _, answer) => {
   if (name === 'look' && cover?.video) answer(look());
   if (name === 'stop') stop();
+  if (name === 'record' && written.used) answer(written.text());
   if (self !== top) return;
   if (name === 'quiet') answer(quiet);
   if (name === 'busy' && cover?.busy) answer(cover.busy);
@@ -110,4 +114,7 @@ chrome.runtime.onMessage.addListener(({ name, value }, _, answer) => {
     void show();
   }
 });
-addEventListener('pagehide', () => cover && ask('button', false));
+addEventListener('pagehide', () => {
+  if (cover) void ask('button', false);
+  if (written.used) void ask('keep', written.text());
+});

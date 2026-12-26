@@ -59,8 +59,11 @@ class PanelApp extends StatefulWidget {
   /// `web` or the kind of system, and the system with its version, for reports.
   final String platform, system;
 
-  /// Asks for a report from outside of the interface, each with what to call when its sheet is closed.
-  final Stream<void Function()>? reportAsked;
+  /// Asks for a report from outside of the interface.
+  final Stream<AskedReport>? reportAsked;
+
+  /// See [Reporter].
+  final Future<String> Function()? videosOfPages;
   const PanelApp({
     super.key,
     required this.rife,
@@ -80,6 +83,7 @@ class PanelApp extends StatefulWidget {
     this.platform = '',
     this.system = '',
     this.reportAsked,
+    this.videosOfPages,
   });
 
   @override
@@ -118,6 +122,7 @@ class _PanelAppState extends State<PanelApp> {
       program: 'RIFE Kit $version',
       platform: widget.platform,
       system: widget.system,
+      videosOfPages: widget.videosOfPages,
     ),
     _ => null,
   };
@@ -173,7 +178,7 @@ class _PanelAppState extends State<PanelApp> {
     child: Reporting(
       reporter: _reporter,
       files: widget.files,
-      child: AskedReport(
+      child: ReportsAsked(
         asked: widget.reportAsked,
         child: Scaffold(
           body: HomePage(

@@ -10,6 +10,7 @@ import 'package:rife_panel/src/state/log.dart';
 import 'package:rife_panel/src/state/logged_rife.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
+import 'package:rife_panel/src/ui/report.dart';
 
 import '../support/memory_log.dart';
 import '../support/memory_player.dart';
@@ -26,7 +27,7 @@ void main() {
   late MemoryLog lines;
   late MemoryReports reports;
   late PinnedFiles files;
-  late StreamController<void Function()> asked;
+  late StreamController<AskedReport> asked;
   setUpAll(loadRoboto);
   setUp(() {
     rife = MemoryRife();
@@ -37,7 +38,13 @@ void main() {
     asked = StreamController();
   });
 
-  Future<void> open(WidgetTester tester, {bool address = true, String? video, bool start = true}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    String? videos,
+    bool address = true,
+    String? video,
+    bool start = true,
+  }) async {
     tester.view
       ..physicalSize = const Size(1200, 900)
       ..devicePixelRatio = 1;
@@ -53,6 +60,7 @@ void main() {
         platform: 'windows',
         system: 'windows 11',
         reportAsked: asked.stream,
+        videosOfPages: videos == null ? null : () async => videos,
         rife: LoggedRife(rife, log),
         files: files,
         player: player,
@@ -174,7 +182,7 @@ void main() {
   testWidgets('from the log over a web page', (tester) async {
     await open(tester);
     var closed = 0;
-    asked.add(() => closed++);
+    asked.add((about: 'log', closed: () => closed++));
     await tester.pumpAndSettle();
     await tap(tester, 'Send');
     expect(find.text('Sent'), findsOneWidget);
@@ -183,6 +191,20 @@ void main() {
     await tap(tester, 'Close');
     expect(find.text('Sent'), findsNothing);
     expect(closed, 1);
+  });
+
+  testWidgets('from the popup of the extension, with the videos of other pages', (tester) async {
+    asked.add((about: 'video on a page', closed: () {})); // before there is anything to listen
+    await open(
+      tester,
+      videos: 'site: www.example.com\nvideo: new, film 1920x1080, at https://www.example.com/watch?v=1',
+    );
+    await tap(tester, 'Videos on web pages');
+    expect(find.textContaining('site: www.example.com'), findsOneWidget);
+    await tap(tester, Icons.arrow_back);
+    await tap(tester, 'Send');
+    expect(reports.sent.single['about'], 'video on a page');
+    expect(reports.sent.single['videos'], 'site: www.example.com\nvideo: new, film 1920x1080, at <link>');
   });
 
   testWidgets('the times of the levels go along, and why there are none', (tester) async {

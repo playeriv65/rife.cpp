@@ -12,6 +12,7 @@ import 'src/state/logged_rife.dart';
 import 'src/state/preferences.dart';
 import 'src/ui/about.dart';
 import 'src/ui/app.dart';
+import 'src/ui/report.dart';
 import 'src/web/picture.dart';
 import 'src/web/site.dart';
 import 'src/web/web_files.dart';
@@ -45,9 +46,12 @@ Future<Widget> start(List<String> arguments) async {
     ..start('RIFE Kit $version, $system')
     ..catchErrors();
   page.cleanWith(log.cleaner.call);
-  final asked = StreamController<void Function()>.broadcast();
-  final sends = _reports.isNotEmpty && !packed; // a page of the extension belongs to another site
-  if (sends) page.onSend(asked.add);
+  final asked = StreamController<AskedReport>();
+  if (_reports.isNotEmpty) {
+    page.onSend((closed) => asked.add((about: 'log', closed: closed)));
+    // The popup of the extension opens the page with this in the address
+    if (Uri.base.queryParameters.containsKey('report')) asked.add((about: 'video on a page', closed: () {}));
+  }
   final picture = Picture(), files = WebFiles(), film = siteFile(_demo);
   final (demo, _) = await (
     packed ? Future.value(false) : window.fetch(film.toJS, RequestInit(method: 'HEAD')).toDart.then((it) => it.ok),
@@ -65,9 +69,10 @@ Future<Widget> start(List<String> arguments) async {
     browser: true,
     extension: packed,
     log: log,
-    reports: sends ? const WebReports(_reports) : null,
+    reports: _reports.isEmpty ? null : const WebReports(_reports),
+    videosOfPages: packed ? videosOfPages : null,
     reportAsked: asked.stream,
-    platform: 'web',
+    platform: packed ? 'extension' : 'web',
     system: system,
     rife: LoggedRife(WebRife(version), log),
     files: files,

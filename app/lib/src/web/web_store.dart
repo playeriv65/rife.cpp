@@ -58,6 +58,9 @@ class ExtensionStore implements Store {
   }
 }
 
+/// What was written down about the videos on the pages of others (web/extension/records.js), for a report.
+Future<String> videosOfPages() async => ((await _send({'ask': 'records'}.jsify()!).toDart) as JSString?)?.toDart ?? '';
+
 @JS('chrome.storage.local')
 external _StorageArea get _storage;
 

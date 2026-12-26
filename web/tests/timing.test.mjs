@@ -77,11 +77,12 @@ test('turns at which the picture rightly stays are served', () => {
   for (let i = 0; i < 180; ++i) turns.add((i * 1000) / 60, i % 5 === 0 ? 'given' : i % 5 < 3 ? 'new' : 'kept', 7);
   assert.equal(Math.round(turns.over(3000).served), 60);
   assert.equal(turns.over(3000).late, 0);
-  for (let i = 180; i < 300; ++i) turns.add((i * 1000) / 60, i % 4 ? 'new' : 'late', 9);
+  for (let i = 180; i < 300; ++i) turns.add((i * 1000) / 60, i % 4 ? 'new' : i % 8 ? 'missed' : 'behind', 9);
   const now = turns.over(5000);
   assert.ok(Math.abs(now.late - 0.25) < 0.01 && Math.abs(now.served - 45) < 1 && now.ms === 9);
   for (let i = 300; i < 480; ++i) turns.add((i * 1000) / 60, 'kept');
   assert.equal(turns.over(8000).ms, 9); // of the last new frame
+  assert.deepEqual([turns.over(8000).missed, turns.over(8000).behind], [15, 15]); // since the start
 });
 
 test('the clock runs evenly although frames are told in steps of the screen', () => {

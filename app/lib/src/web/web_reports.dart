@@ -14,17 +14,12 @@ class WebReports implements Reports {
     final Response answer;
     try {
       final packed = Blob([report.toJS].toJS).stream().pipeThrough(CompressionStream('gzip') as ReadableWritablePair);
+      // Without a type, for which the browser would first ask the server when the page is that of the extension
       final body = await Response(packed).arrayBuffer().toDart;
       answer = await window
           .fetch(
             _address.toJS,
-            RequestInit(
-              method: 'POST',
-              body: body,
-              credentials: 'omit',
-              headers: {'Content-Type': 'application/gzip'}.jsify()! as HeadersInit,
-              signal: AbortSignal.timeout(30000),
-            ),
+            RequestInit(method: 'POST', body: body, credentials: 'omit', signal: AbortSignal.timeout(30000)),
           )
           .toDart;
     } on Object {

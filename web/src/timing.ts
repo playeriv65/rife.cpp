@@ -97,13 +97,14 @@ export function shownAt(frames: Seen[], time: number): Shown | undefined {
 
 // What the turns of a player came to, those of the last SPAN ms: a turn is served when the picture that belongs there is on the screen, also if it was there before, because the video
 // repeats a frame or goes to another scene
-export type Turn = 'new' | 'given' | 'kept' | 'late'; // a new frame, one of the video, the same picture as before, or none in time: the GPU
-// still worked, or the page was not asked for a picture
+export type Turn = 'new' | 'given' | 'kept' | 'missed' | 'behind'; // a new frame, one of the video, the same picture as before, or none in time: `behind`, the GPU
+// still worked, or `missed`, the page was not asked for a picture
 export class Turns {
   static readonly SPAN = 2000;
   private all: { at: number; kind: Turn; ms: number }[] = [];
   private from = 0;
   private last = 0;
+  private readonly late = { missed: 0, behind: 0 }; // since the start
 
   begin(now: number): void {
     this.from = now;
@@ -112,17 +113,19 @@ export class Turns {
   add(at: number, kind: Turn, ms = 0): void {
     this.all.push({ at, kind, ms });
     if (kind === 'new') this.last = ms;
+    if (kind === 'missed' || kind === 'behind') ++this.late[kind];
   }
   // served: turns per second; late: the share of those that were not; ms and p95 of a new frame, those of the last one while there are none
-  over(now: number): { served: number; late: number; ms: number; p95: number } {
+  over(now: number): { served: number; late: number; missed: number; behind: number; ms: number; p95: number } {
     const since = Math.max(now - Turns.SPAN, this.from);
     this.all = this.all.filter(({ at }) => at >= since);
-    const served = this.all.filter(({ kind }) => kind !== 'late').length;
+    const served = this.all.filter(({ kind }) => kind !== 'missed' && kind !== 'behind').length;
     const times = this.all.filter(({ kind }) => kind === 'new').map(({ ms }) => ms);
     times.sort((x, y) => x - y);
     return {
       served: served / ((now - since) / 1000 || 1),
       late: this.all.length ? 1 - served / this.all.length : 0,
+      ...this.late,
       ms: times.length ? times.reduce((x, y) => x + y) / times.length : this.last,
       p95: times[Math.floor(0.95 * times.length)] ?? this.last,
     };

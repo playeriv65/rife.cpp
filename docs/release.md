@@ -151,7 +151,7 @@ A program that is built without an address has no button, so nothing is offered 
    echo '{"format":1,"log":"a try"}' | gzip | curl --data-binary @- https://rifecpp.playeriv65.com/report
    ```
 4. On GitHub (Settings, Secrets and variables, Actions, Variables) `RIFE_REPORTS_ADDRESS` with `https://rifecpp.playeriv65.com/report`. The next packages of the Kit and the next site have the button. `app/tool/build_android.sh` and
-   `tools/ci.sh panel` take the same name from the environment.
+   `tools/ci.sh panel` take the same name from the environment, and the extension needs it for `app/tool/build_page.sh` and for `web/extension/build.mjs`.
 
 A new `reports.py`: copy it again, `sudo systemctl restart rife-reports`. The reports are in `/var/lib/rife-reports`; leave the folder out of backups that are kept for longer than 180 days.
 

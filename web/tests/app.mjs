@@ -4,6 +4,16 @@ import { join } from 'node:path';
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
+// Takes the report instead of the server that the page was built with
+export const receiver = `(() => {
+  const { fetch } = window;
+  window.fetch = async (to, init) => {
+    if (init?.method !== 'POST') return fetch(to, init);
+    window.report = await new Response(new Blob([init.body]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+    return new Response('{"number": "K7Q2MX"}');
+  };
+})()`;
+
 export class App {
   // log: what the page has written so far. shots: a folder for pictures
   constructor(page, { log = [], shots } = {}) {

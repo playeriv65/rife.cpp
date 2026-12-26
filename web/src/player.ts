@@ -12,6 +12,8 @@ export interface Status {
   source: number; // frames per second of the video as it plays; 0 while unknown
   served: number; // pictures per second of the last seconds that had what belongs there: a new frame, one of the video, or the same as before where the video repeats one
   late: number; // those that had not, because the GPU still worked or the browser did not get to the page, share of 1
+  missed: number; // of these since the start: the browser did not get to the page
+  behind: number; // and here the GPU still worked
   level: string; // its name
   ms: number; // of the GPU per new frame
   p95: number;
@@ -256,12 +258,14 @@ export class Player {
   }
 
   status(): Status {
-    const { served, late, ms, p95 } = this.turns.over(performance.now());
+    const { served, late, missed, behind, ms, p95 } = this.turns.over(performance.now());
     return {
       visible: this.visible,
       source: this.delay.rate * this.video.playbackRate,
       served,
       late,
+      missed,
+      behind,
       level: this.rife.levels[this.level].name,
       ms,
       p95,
@@ -414,7 +418,7 @@ export class Player {
     if (at === undefined || !this.helps) return;
     // A page that is held up once says nothing of the level. One that the browser does not get to in time, again and again, shares the GPU with too much
     for (let missed = 1; missed < due && this.visible; ++missed) {
-      this.turns.add(now, 'late');
+      this.turns.add(now, 'missed');
       if (!stalled) this.rife.turn(true);
     }
     const step = 1 / this.rate;
@@ -444,7 +448,7 @@ export class Player {
     }
     const full = this.busy >= MOST || (this.busy >= AHEAD && (this.busy + 1) * this.took > 1000 * this.pace);
     if (full || !this.rife.planesOf(what.a.id) || !this.rife.planesOf(what.b.id)) {
-      this.turns.add(now, 'late');
+      this.turns.add(now, 'behind');
       this.rife.turn(true);
       return;
     }

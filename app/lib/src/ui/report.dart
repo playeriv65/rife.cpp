@@ -69,18 +69,21 @@ class ReportButton extends StatelessWidget {
   }
 }
 
+/// Where a report is asked for, and what to call when its sheet is closed.
+typedef AskedReport = ({String about, void Function() closed});
+
 /// Opens the sheet when something outside of the interface asks for it, as the log over a web page does.
-class AskedReport extends StatefulWidget {
-  final Stream<void Function()>? asked;
+class ReportsAsked extends StatefulWidget {
+  final Stream<AskedReport>? asked;
   final Widget child;
-  const AskedReport({super.key, required this.asked, required this.child});
+  const ReportsAsked({super.key, required this.asked, required this.child});
 
   @override
-  State<AskedReport> createState() => _AskedReportState();
+  State<ReportsAsked> createState() => _ReportsAskedState();
 }
 
-class _AskedReportState extends State<AskedReport> {
-  StreamSubscription<void Function()>? _asked;
+class _ReportsAskedState extends State<ReportsAsked> {
+  StreamSubscription<AskedReport>? _asked;
 
   @override
   void initState() {
@@ -88,9 +91,9 @@ class _AskedReportState extends State<AskedReport> {
     _asked = widget.asked?.listen(_show);
   }
 
-  Future<void> _show(void Function() closed) async {
-    await Reporting.of(context)?.open(context, 'log');
-    closed();
+  Future<void> _show(AskedReport asked) async {
+    await Reporting.of(context)?.open(context, asked.about);
+    asked.closed();
   }
 
   @override
@@ -219,10 +222,11 @@ class _SheetState extends State<_Sheet> {
 
   /// The parts of the report with their texts, as they are sent.
   Map<String, String> _parts(L10n l10n) {
-    const own = {'devices', 'benchmark', 'rates', 'settings', 'log'};
+    const own = {'videos', 'devices', 'benchmark', 'rates', 'settings', 'log'};
     String text(Object? value) => const JsonEncoder.withIndent('  ').convert(value);
     final report = widget.report;
     return {
+      if (report['videos'] case final String videos) l10n.pageVideos: videos,
       l10n.reportLog: report['log']! as String,
       l10n.gpu: text(report['devices']),
       if (report.containsKey('benchmark') || report.containsKey('rates'))
@@ -281,7 +285,7 @@ class _SheetState extends State<_Sheet> {
           ),
         ),
         const SizedBox(height: 16),
-        Text(l10n.whatIsSent),
+        Text([l10n.whatIsSent, if (widget.report['videos'] != null) l10n.sitesAreSent].join('\n')),
         const SizedBox(height: 4),
         for (final part in parts)
           ListTile(

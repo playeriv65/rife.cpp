@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { free, Page, start } from '../tools/browser.mjs';
 import { serve } from '../tools/serve.mjs';
-import { App } from './app.mjs';
+import { App, receiver } from './app.mjs';
 
 const [folder, shots] = process.argv.slice(2).map((p) => resolve(p));
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -43,6 +43,7 @@ async function open(script = '', query = '') {
   return app;
 }
 const film = (expression) => `(() => { const v = document.querySelector('video'); return ${expression}; })()`;
+// Where the demo begins again the element is seen for a quarter of a second
 const frames = `document.querySelector('canvas[style*="visible"]')`;
 
 // A browser whose GPU has room for so many MB, all devices together, and counts a buffer or image until it is destroyed or its page is gone, as WebKit does:
@@ -95,16 +96,6 @@ const refusing = (which) => `(() => {
     if (!(${which})) return createComputePipelineAsync.call(this, d);
     refused.add(d.label);
     return Promise.reject(new GPUPipelineError('refused', { reason: 'internal' }));
-  };
-})()`;
-
-// Takes the report instead of the server that the page was built with
-const receiver = `(() => {
-  const { fetch } = window;
-  window.fetch = async (to, init) => {
-    if (init?.method !== 'POST') return fetch(to, init);
-    window.report = await new Response(new Blob([init.body]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
-    return new Response('{"number": "K7Q2MX"}');
   };
 })()`;
 
@@ -228,7 +219,7 @@ const TESTS = {
     await app.tap('看演示');
     await app.until(frames, 'a new frame', 120);
     await sleep(9000);
-    assert(await app.page.evaluate(frames.replace('document', '!!document')));
+    await app.until(frames, 'new frames after the better levels', 2);
     return app;
   },
   full: () => tight('full'),
@@ -263,7 +254,7 @@ async function tight(way) {
   await app.tap('看演示');
   await app.until(frames, 'a new frame', 120);
   await sleep(12000);
-  assert(await app.page.evaluate(`!!${frames}`));
+  await app.until(frames, 'new frames after the better levels', 2);
   console.log(await app.page.evaluate('JSON.stringify(gpu)'));
   return app;
 }

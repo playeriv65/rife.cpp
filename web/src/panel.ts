@@ -81,6 +81,7 @@ const HTML = `
     <div class="soft" id="time"><div class="row"><span></span><span id="ms"></span></div><div id="bar"><i></i></div></div>
     <div class="row" id="own"><label id="itself"><span></span><br /><span class="soft"></span></label><button id="site" role="switch" aria-labelledby="itself"></button></div>
     <div class="row" id="floats"><label id="floating"></label><button id="ball" role="switch" aria-labelledby="floating"></button></div>
+    <button class="text" id="report"></button>
   </main>`;
 
 const put = (e: Element, text: string) => e.textContent === text || (e.textContent = text);
@@ -96,14 +97,17 @@ export class Panel {
   private page: Page = {};
   private kept: Kept = {};
 
-  // popup: the ball can be switched on there; the ball itself has its own ways to be closed
+  // popup: the ball can be switched on there; the ball itself has its own ways to be closed. reports: they have somewhere to go
   constructor(
     private readonly act: Act,
     popup = false,
+    reports = false,
   ) {
     const { $ } = this;
     $('#presets').append(...this.buttons);
     $('#floats').hidden = !popup;
+    $('#report').hidden = !reports;
+    $('#report').onclick = () => act('report');
     $('#on').onclick = () => act(this.page.on ? 'stop' : 'start');
     $('#allow').onclick = () => act('allow', [this.page.elsewhere]);
     $('#site').onclick = () => {
@@ -169,6 +173,7 @@ export class Panel {
     $('#site').ariaChecked = `${!!sites[top?.host ?? '']}`;
     put($('#floating'), t('floating'));
     $('#ball').ariaChecked = `${kept.ball !== false && !top?.hidden}`;
+    put($('#report'), t('sendReport'));
     $('#settings').ariaLabel = t('settings');
   }
 }

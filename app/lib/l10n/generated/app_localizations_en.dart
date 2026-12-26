@@ -1112,7 +1112,10 @@ class L10nEn extends L10n {
 
   @override
   String get whatIsSent =>
-      'This is sent. No names of files, no paths, no user name, nothing of your videos. Open a line to read it.';
+      'This is sent. No names of files, no paths, no user name, no address or title of a video. Open a line to read it.';
+
+  @override
+  String get sitesAreSent => 'Of videos on web pages the name of the site goes along, as in www.example.com.';
 
   @override
   String get reportLog => 'Log';

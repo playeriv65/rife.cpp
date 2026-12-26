@@ -1102,7 +1102,10 @@ class L10nZh extends L10n {
   String get whatHappened => '发生了什么？（可不填）';
 
   @override
-  String get whatIsSent => '会发送下面这些，点开能看到全文。不含文件名、路径、用户名和视频内容。';
+  String get whatIsSent => '会发送下面这些，点开能看到全文。不含文件名、路径、用户名，也不含视频的地址和标题。';
+
+  @override
+  String get sitesAreSent => '网页视频会附上网站名，比如 www.example.com。';
 
   @override
   String get reportLog => '日志';

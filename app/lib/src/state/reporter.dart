@@ -15,6 +15,10 @@ class Reporter {
 
   /// The version of this program, `web` or the kind of system, and the system with its version.
   final String _program, _platform, _system;
+
+  /// What the extension of a browser has written down about the videos on other pages; null elsewhere.
+  final Future<String> Function()? _videosOfPages;
+  String _videos = '';
   Reporter(
     this._reports,
     this.log,
@@ -23,16 +27,18 @@ class Reporter {
     required this._program,
     required this._platform,
     required this._system,
+    this._videosOfPages,
   });
 
   /// Of the settings only these go along; the others are films that were played, or in the report already.
   static const _settings = ['language', 'smooth', 'level', 'fps', 'model', 'volume', 'boost'];
 
   /// Soon after the start the GPU and its times are not known yet. A GPU that never answers is a reason for a report, so this waits for a moment only.
-  Future<void> ready() => (
+  Future<void> ready() => [
     _devices.loading,
     _devices.speedTest.known,
-  ).wait.timeout(const Duration(seconds: 3), onTimeout: () => (null, null));
+    if (_videosOfPages case final videos?) videos().then((text) => _videos = text),
+  ].wait.timeout(const Duration(seconds: 3), onTimeout: () => const []);
 
   /// What a report would have now. [about]: the code of the error that it was asked for at, or the page.
   Json collect(String about) {
@@ -55,6 +61,7 @@ class Reporter {
       'devices': [
         for (final device in _devices.all) {...device.json}..removeWhere((key, _) => key == 'uuid' || key == 'ok'),
       ],
+      'videos': _videos.isEmpty ? null : _videos,
       'benchmark': test.report,
       'rates': test.rates?.json,
       'settings': {for (final name in _settings) name: ?_preferences[name]},

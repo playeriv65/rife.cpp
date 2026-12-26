@@ -19,6 +19,7 @@ export interface Extension {
   kept: () => Promise<Kept>;
   known: Known;
   above: () => void; // something of ours lies over everything now, also over the ball
+  seen: (now: Now, chosen: string, video?: HTMLVideoElement, status?: Status) => void; // twice a second, for a report
   others: () => Promise<number>; // `busy` of the covers in other windows
 }
 
@@ -102,6 +103,7 @@ export class Cover {
       this.next = now?.is;
     }
     this.state = { ...this.state, choice };
+    this.files.seen(this.state.now ?? { is: 'preparing' }, level, video, player && !player.stopped ? player.status() : undefined);
   }
   // Says once why new frames are missing, if they are for some seconds
   private async second(player: Player, status: Status, chosen: string): Promise<void> {

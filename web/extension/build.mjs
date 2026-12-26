@@ -1,4 +1,5 @@
 // Puts the extension together: node extension/build.mjs FOLDER MODEL.gguf, after `npm run build` and ../app/tool/build_page.sh. The folder can then be loaded in chrome://extensions.
+// With RIFE_REPORTS_ADDRESS, the one that the page was built with, the popup has a button for a report (docs/release.md).
 // Its home page is RIFE Kit as a web page, and the engine and the model are there once, for that page and for those with videos
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -11,8 +12,20 @@ const root = join(from, '../..');
 const page = join(root, 'app/build/page');
 if (!existsSync(page)) throw new Error('build the page first: app/tool/build_page.sh');
 mkdirSync(join(to, 'files'), { recursive: true });
-for (const name of ['manifest.json', 'popup.html', 'popup.js', 'background.js', 'content.js', 'sites.js', 'everywhere.js', 'settings.js', 'tab.js'])
+for (const name of [
+  'manifest.json',
+  'popup.html',
+  'popup.js',
+  'background.js',
+  'content.js',
+  'sites.js',
+  'everywhere.js',
+  'settings.js',
+  'tab.js',
+  'records.js',
+])
   cpSync(join(from, name), join(to, name));
+writeFileSync(join(to, 'reports.js'), `export const reports = ${!!process.env.RIFE_REPORTS_ADDRESS};\n`);
 cpSync(join(from, 'icons'), join(to, 'icons'), { recursive: true });
 cpSync(join(from, '../dist'), join(to, 'engine'), { recursive: true });
 

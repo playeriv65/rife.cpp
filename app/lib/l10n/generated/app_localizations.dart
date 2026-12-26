@@ -2075,8 +2075,14 @@ abstract class L10n {
   /// No description provided for @whatIsSent.
   ///
   /// In en, this message translates to:
-  /// **'This is sent. No names of files, no paths, no user name, nothing of your videos. Open a line to read it.'**
+  /// **'This is sent. No names of files, no paths, no user name, no address or title of a video. Open a line to read it.'**
   String get whatIsSent;
+
+  /// No description provided for @sitesAreSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Of videos on web pages the name of the site goes along, as in www.example.com.'**
+  String get sitesAreSent;
 
   /// No description provided for @reportLog.
   ///
