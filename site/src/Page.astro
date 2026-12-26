@@ -29,6 +29,7 @@ const LONGEST = Math.max(...compared.others.map(({ ms }) => ms)); // both charts
 const charts = [
   {
     title: t.others,
+    measures: t.wall,
     bars: [
       ...compared.others.map((bar) => ({ ...bar, own: false })),
       { name: t.original, ms: compared.same, own: true },
@@ -36,7 +37,7 @@ const charts = [
       { name: t.own(t.presets[1]!), ms: compared.balanced, own: true },
     ],
   },
-  { title: t.speed, bars: speeds.map(({ device, ms }) => ({ name: device, ms, own: true })) },
+  { title: t.speed, measures: t.gpu, bars: speeds.map(({ device, ms }) => ({ name: device, ms, own: true })) },
 ];
 ---
 
@@ -101,9 +102,11 @@ const charts = [
       <section class="speed">
         <h2>{t.fast}</h2>
         <div class="charts">
-          {charts.map(({ title, bars }) => (
+          {charts.map(({ title, measures, bars }) => (
             <div>
-              <h3>{title}</h3>
+              <h3>
+                {title} <span>{measures}</span>
+              </h3>
               <dl class="bars">
                 {bars.map(({ name, ms, own }) => (
                   <div class:list={[own && 'own']}>
@@ -137,12 +140,7 @@ const charts = [
         </ul>
       </section>
 
-      <section class="adjusts">
-        <h2>{t.levels}</h2>
-        <p class="text">{t.levelsAbout}</p>
-        <Levels />
-        <p class="quiet">{t.each}</p>
-      </section>
+      <Levels />
 
       <section class="kit night">
         <h2>RIFE Kit</h2>
@@ -157,7 +155,7 @@ const charts = [
             </a>
           )}
         </p>
-        <Image src={player} alt="" widths={[480, 760, 1200]} sizes="(max-width: 1168px) 100vw, 1120px" />
+        <Image src={player} alt="" widths={[780, 1510, 2160, 2536]} sizes="min(100vw, 1510px)" quality={84} />
       </section>
 
       <How />

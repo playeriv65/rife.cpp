@@ -1,0 +1,34 @@
+---
+// The frame of slides, a button with a line for each and one to pause; steps.ts makes them play. `as`: the element, whose class says what a step shows. `first`: the step without scripts
+// and with less motion wished for. `seconds`: how long each lasts
+import type { Language } from './release';
+import { texts } from './texts';
+interface Props extends astroHTML.JSX.HTMLAttributes {
+  as: `rife-${string}`;
+  label: string;
+  names: string[];
+  seconds: number[];
+  first: number;
+}
+const { as: name, label, names, seconds, first, ...rest } = Astro.props;
+const Element = name as 'div'; // the type of an element of our own
+const { film } = texts[Astro.currentLocale as Language];
+---
+
+<Element class="steps" data-play={film.play} data-pause={film.pause} {...rest}>
+  <div class="frame">
+    <slot />
+  </div>
+  <div class="choice" role="group" aria-label={label}>
+    {names.map((step, i) => (
+      <button type="button" aria-pressed={i === first ? 'true' : 'false'} style={`--seconds: ${seconds[i]}s`}>
+        {step}
+      </button>
+    ))}
+    <button type="button" class="run">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path />
+      </svg>
+    </button>
+  </div>
+</Element>
