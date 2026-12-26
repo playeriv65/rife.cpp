@@ -40,7 +40,7 @@ class ExtensionStore implements Store {
   final _own = <String>[]; // written here, and not yet told by the browser, which tells everybody
   final _changes = StreamController<Json>.broadcast();
 
-  /// What the bar over a video, or a second home page, has written.
+  /// What the panel in another page, or a second home page, has written.
   Stream<Json> get changes => _changes.stream;
 
   @override
@@ -72,3 +72,9 @@ extension type _StorageArea._(JSObject _) implements JSObject {
   external JSPromise<JSObject> get(String name);
   external JSPromise<JSAny?> set(JSObject values);
 }
+
+/// Asks the service worker (`everywhere` in web/extension/background.js), which writes into the store what the user has answered.
+void showEverywhere(bool on) => _send({'ask': 'everywhere', 'value': on}.jsify()!);
+
+@JS('chrome.runtime.sendMessage')
+external JSPromise<JSAny?> _send(JSAny message);

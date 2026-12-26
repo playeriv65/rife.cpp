@@ -8,17 +8,16 @@ const words = `<track default kind="captions" srclang="en" src="words.vtt">`;
 const box = '<div id="box" style="width:960px;height:540px"></div>';
 
 export function players(html) {
-  // Our bar is where the player has nothing to press. The picture is ours, and over it are the player's own things: at the bottom its controls when the mouse has moved, in `over` its subtitles or bullet comments, in the
+  // The picture is ours, and over it are the player's own things: at the bottom its controls when the mouse has moved, in `over` its subtitles or bullet comments, in the
   // window and on full screen, entered as the player does it
   const player = (page, { over, full, ready }) => ({
     page,
     ready,
     see: [[480, 230, ours]],
-    async then({ page, see, bar }) {
+    async then({ page, see, ball }) {
       const move = (x) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: 300 });
       await move(300);
       await see([[10, 480, 'covered', 940, 58], ...(over ? [over] : [])], 3);
-      await bar.free();
       if (!full) return;
       const { innerWidth: w, innerHeight: h } = await page.evaluate('({ innerWidth, innerHeight })');
       await page.evaluate(`void (${full})`);
@@ -26,7 +25,10 @@ export function players(html) {
       const [bottom] = await page.evaluate('[innerHeight]');
       await move(500);
       await see([[w - 100, bottom >> 1, ours], [10, bottom - 60, 'covered', w - 20, 58], ...(over ? [[0, 0, 'covered', w >> 1, bottom - 100]] : [])], 3);
-      await bar.free();
+      // The ball goes with the controls of the player
+      await ball.state(['out', 'away']);
+      await ball.shot('full');
+      await ball.state('gone', 8);
     },
   });
   return {

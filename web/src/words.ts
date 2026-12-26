@@ -1,4 +1,4 @@
-// What the bar over a video (bar.ts) and the popup (extension/popup.js) say: from what the player tells to a line of text
+// What the panel and the ball of the extension (panel.ts, ball.ts) say: from what the player tells to a line of text
 import { labels, type Language } from './labels.js';
 import type { Status } from './player.js';
 import type { Shortfall } from './shortfall.js';
@@ -25,7 +25,6 @@ const OWN = {
     protected: 'This video is protected against copying, no new frames',
     insecure: 'This page does not use https, so the browser allows no new frames',
     too_slow: 'This GPU is too slow for this video ({ms} ms per frame), playing without new frames',
-    turnOff: 'Turn off',
     addFrames: 'Add frames',
     none: 'There is no video on this page',
     closed: 'Does not work on this page',
@@ -35,6 +34,10 @@ const OWN = {
     unmeasured: 'This device has not been measured yet',
     perFrame: 'GPU per new frame',
     itself: 'Start by itself on this site',
+    floating: 'Floating ball',
+    hideHere: 'Hide on this page',
+    never: 'Never show the ball',
+    hidden: 'The ball is hidden on this page',
   },
   zh: {
     waiting: '正在等这个网页出现视频',
@@ -44,7 +47,6 @@ const OWN = {
     protected: '视频受版权保护，无法补帧',
     insecure: '这个网页没有用 https，浏览器不允许补帧',
     too_slow: '这块显卡放这个视频太慢（一个新画面 {ms} 毫秒），按原样播放',
-    turnOff: '关闭补帧',
     addFrames: '补帧',
     none: '这个页面没有视频',
     closed: '在这个页面上不能用',
@@ -54,6 +56,10 @@ const OWN = {
     unmeasured: '这台设备还没有测速',
     perFrame: '显卡做一个新画面',
     itself: '在这个网站自动开启',
+    floating: '悬浮球',
+    hideHere: '在这个页面隐藏',
+    never: '不再显示悬浮球',
+    hidden: '悬浮球已在这个页面隐藏',
   },
 };
 const PRESETS: Record<string, string> = { smooth: 'smoothPreset', balanced: 'balanced', quality: 'quality' };
@@ -104,17 +110,15 @@ export function now(status: Status, { paused, ended }: Pick<HTMLVideoElement, 'p
   return { is: 'loading' }; // or a jump, or the end of its pictures before that of its sound
 }
 
-// rates: for a small video. level: where the preset and the time stand by themselves
-export function line(now: Now, language: Language, only?: 'rates' | 'level'): string {
+const rates = (now: Now & { is: 'new' }, language: Language): string =>
+  say(language, 'rateChange', { source: Math.round(now.source), shown: Math.round(now.seen) });
+
+// Beside the presets and the time, which the panel shows by themselves
+export function line(now: Now, language: Language): string {
   const t = (name: string, values?: Record<string, string | number>) => say(language, name, values);
   switch (now.is) {
-    case 'new': {
-      const rate = t('rateChange', { source: Math.round(now.source), shown: Math.round(now.seen) });
-      const chosen = now.chosen in PRESETS ? nameOf(language, now.chosen) : t('byHand');
-      const level = nameOf(language, now.level);
-      const all = [rate, chosen, level, t('milliseconds', { ms: now.ms.toFixed(1) })];
-      return [...(only === 'rates' ? [rate] : only === 'level' ? [rate, level] : all), ...(now.slow ? [t('tooSlow')] : [])].join(' · ');
-    }
+    case 'new':
+      return [rates(now, language), nameOf(language, now.level), ...(now.slow ? [t('tooSlow')] : [])].join(' · ');
     case 'preparing':
       return [t('preparing'), ...(now.needed ? [t('compiling', { done: now.done!, needed: now.needed })] : [])].join(' · ');
     case 'enough':
@@ -131,3 +135,7 @@ export function line(now: Now, language: Language, only?: 'rates' | 'level'): st
       return t(now.is);
   }
 }
+
+// The ball says it alone: `24 → 60 fps · Balanced`, or why there are no new frames
+export const message = (now: Now, language: Language): string =>
+  now.is === 'new' ? `${rates(now, language)} · ${now.chosen in PRESETS ? nameOf(language, now.chosen) : say(language, 'byHand')}` : line(now, language);

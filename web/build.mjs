@@ -125,9 +125,9 @@ function plan() {
   );
 }
 
-// What the bar over a video says with the words of RIFE Kit (src/words.ts)
+// What the extension says in pages with the words of RIFE Kit (src/words.ts)
 const TEXTS = [
-  ...['smoothPreset', 'balanced', 'quality', 'byHand', 'levelLines', 'levelAll', 'rateChange', 'milliseconds', 'tooSlow', 'preparing', 'compiling'],
+  ...['smoothPreset', 'balanced', 'quality', 'byHand', 'levelLines', 'levelAll', 'rateChange', 'tooSlow', 'preparing', 'compiling'],
   ...['enough', 'notSmooth', 'errorNotReadable', 'errorNoWebGpu', 'settings', 'ofMilliseconds', 'measure'],
   ...['videosTooMuch', 'levelTooMuch', 'framesLate', 'useSmooth'],
 ];

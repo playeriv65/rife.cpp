@@ -5,54 +5,79 @@ import { Page } from '../tools/browser.mjs';
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-// The bar over the video, used with mouse and keys
-const root = `(document.querySelector('rife-bar') ?? document.fullscreenElement?.shadowRoot?.querySelector('rife-bar'))?.shadowRoot`;
-export class Bar {
+// The ball at the side of the window and its panel, used with mouse, finger and keys
+const root = `(document.querySelector('rife-ball') ?? document.fullscreenElement?.shadowRoot?.querySelector('rife-ball'))?.shadowRoot`;
+export class Ball {
   constructor(page, name) {
     Object.assign(this, { page, name });
   }
-  panel = () => this.page.evaluate(`${root}.querySelector('.panel').textContent`);
-  pressed = `${root}.querySelector('.panel [aria-pressed=true]')?.textContent ?? ''`;
-  note = `${root}?.querySelector('.note:not([hidden])')?.textContent ?? ''`;
   async until(expression, wanted, seconds) {
     let now;
     for (let i = 0; i <= 20 * seconds; ++i, await sleep(50)) {
       const found = await this.page.evaluate(expression);
-      if (wanted(found)) return;
+      if (wanted(found)) return found;
       now = found || now;
     }
-    throw new Error(`the bar: ${JSON.stringify(now)} after ${seconds} s`);
+    throw new Error(`the ball: ${JSON.stringify(now)} after ${seconds} s`);
   }
-  says(text, seconds) {
-    return this.until(`${root}?.querySelector('.seen .bar')?.textContent`, (now) => text.test(now ?? ''), seconds);
+  // Where it stands, once it stands
+  async place() {
+    const now = () =>
+      this.page.evaluate(
+        `(() => { const { x, y, width } = ${root}.querySelector('.ball').getBoundingClientRect(); return { x: Math.round(x), y: Math.round(y), width }; })()`,
+      );
+    let [before, place] = [undefined, undefined];
+    for (let i = 0; i < 20 && (i < 3 || JSON.stringify(place) !== JSON.stringify(before)); ++i, await sleep(150)) [before, place] = [place, await now()];
+    return place;
   }
-  seen(wanted, seconds) {
-    return this.until(`!!${root}?.querySelector('.seen')`, (now) => now === wanted, seconds);
-  }
-  there = () => this.page.evaluate(`!!document.querySelector('rife-bar')`);
-  open = () => this.page.evaluate(`!${root}.querySelector('.panel').hidden`);
-  async move(x, y) {
-    await this.page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-  }
-  async click(x, y, times = 1) {
+  // `out`, `away` (at the side, a third is seen), `gone`, or `none` without an element
+  state = (wanted, seconds = 0.5) =>
+    this.until(
+      `(() => { const b = ${root}?.querySelector('.ball'); return !b ? 'none' : b.matches('.gone') ? 'gone' : b.matches('.away') ? 'away' : 'out'; })()`,
+      (now) => [wanted].flat().includes(now),
+      seconds,
+    );
+  shows = (what) => this.page.evaluate(`!!${root}?.querySelector('${what}')?.checkVisibility({ opacityProperty: true })`);
+  text = (what) => this.page.evaluate(`${root}?.querySelector('${what}')?.textContent`);
+  open = () => this.page.evaluate(`!!${root}?.querySelector('.whole:not([hidden])')`); // it comes softly
+  notes = (wanted, seconds) => this.until(`${root}?.querySelector('.note:not([hidden])')?.textContent ?? ''`, (now) => wanted.test(now), seconds);
+  says = (wanted, seconds) => this.until(`${root}?.querySelector('.whole:not([hidden]) #line')?.textContent ?? ''`, (now) => wanted.test(now), seconds);
+  on = `${root}?.querySelector('#on').ariaChecked`;
+  pressed = `${root}?.querySelector('[aria-pressed=true]')?.textContent ?? ''`;
+  mouse = (type, x, y, more) => this.page.send('Input.dispatchMouseEvent', { type, x, y, ...more });
+  move = (x, y) => this.mouse('mouseMoved', x, y);
+  async click(x, y, times = 1, button = 'left') {
     await this.move(x, y);
     for (let clickCount = 1; clickCount <= times; ++clickCount)
-      for (const type of ['mousePressed', 'mouseReleased']) await this.page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount });
+      for (const type of ['mousePressed', 'mouseReleased']) await this.mouse(type, x, y, { button, clickCount });
   }
-  // A class, or the text that a button begins with. The mouse has to find it
-  async press(what) {
-    const found =
-      what[0] === '.'
-        ? `${root}.querySelector('${what}')`
-        : `[...${root}.querySelectorAll('.panel button, .note button')].find((e) => e.textContent.startsWith('${what}'))`;
+  async middle(what) {
     const at = await this.page.evaluate(
-      `(() => { const e = ${found}; e?.scrollIntoView({ block: 'nearest' }); const r = e?.getBoundingClientRect(); return r && [r.x + r.width / 2, r.y + r.height / 2]; })()`,
+      `(() => { const e = ${root}?.querySelector('${what}'); e?.scrollIntoView({ block: 'nearest' }); const r = e?.getBoundingClientRect(); return r?.width && [r.x + r.width / 2, r.y + r.height / 2]; })()`,
     );
-    if (!at) throw new Error(`the bar has no ${what}`);
-    await this.move(...at);
-    await this.seen(true, 0.5);
-    await this.click(...at);
+    if (!at) throw new Error(`the ball has no ${what}`);
+    return at;
+  }
+  // Brings the mouse to it first, which lets it out
+  async reach() {
+    const [x, y] = await this.middle('.main');
+    const width = await this.page.evaluate('innerWidth');
+    await this.move(Math.min(Math.max(x, 2), width - 2), y); // most of it is outside of the window
+    await this.state('out');
+    await sleep(300);
+    return this.middle('.main');
+  }
+  async press(what = '.main', times = 1, button = 'left') {
+    if (what === '.main' || what === '.close') await this.reach();
+    await this.click(...(await this.middle(what)), times, button);
     await sleep(100);
+  }
+  async drag(x, y, then) {
+    const [from, down] = await this.reach();
+    await this.mouse('mousePressed', from, down, { button: 'left', clickCount: 1 });
+    for (let i = 1; i <= 10; ++i, await sleep(16)) await this.mouse('mouseMoved', from + ((x - from) * i) / 10, down + ((y - down) * i) / 10, { buttons: 1 });
+    await then?.();
+    await this.mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
   }
   async key(key) {
     const code = { Tab: 9, Enter: 13, Escape: 27 }[key];
@@ -66,27 +91,19 @@ export class Bar {
       });
     await sleep(100);
   }
-  // Nothing of the page that can be pressed lies below it
-  async free() {
-    const below = await this.page.evaluate(`(() => {
-      const { x, y, width, height } = ${root}.querySelector('.bar').getBoundingClientRect();
-      const found = new Set();
-      for (let i = 0; i <= 20; ++i)
-        for (let j = 0; j <= 4; ++j)
-          for (const e of document.elementsFromPoint(x + (i / 20) * width, y + (j / 4) * height))
-            if ((e.matches('button, a, input, [role=button], [role=slider], [role=menuitem]') || (e.localName !== 'rife-bar' && e.offsetHeight < 60 && getComputedStyle(e).cursor === 'pointer')) && e.checkVisibility({ opacityProperty: true })) found.add(e.outerHTML.slice(0, 80));
-      return [...found];
-    })()`);
-    if (below.length) throw new Error(`below the bar are ${below}`);
-    await this.shot('player');
+  async touch(ms) {
+    const [x, y] = await this.middle('.main');
+    await this.page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await sleep(ms);
+    await this.page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(100);
   }
   async shot(what) {
     if (!process.env.RIFE_PICTURES) return;
     const { data } = await this.page.send('Page.captureScreenshot', { format: 'png' });
-    writeFileSync(join(process.env.RIFE_PICTURES, `bar_${this.name}_${what}.png`), Buffer.from(data, 'base64'));
+    writeFileSync(join(process.env.RIFE_PICTURES, `ball_${this.name}_${what}.png`), Buffer.from(data, 'base64'));
   }
 }
-
 // The popup of the toolbar's button, which the browser opens as for a click on it
 export class Popup {
   constructor(chrome, ids, targetId) {

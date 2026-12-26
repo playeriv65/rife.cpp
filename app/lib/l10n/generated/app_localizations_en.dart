@@ -302,6 +302,15 @@ class L10nEn extends L10n {
   String get pageVideosAbout => 'The extension\'s button in the toolbar opens the switch for new frames';
 
   @override
+  String get ball => 'Floating ball';
+
+  @override
+  String get ballShown => 'Show the ball where the extension is used';
+
+  @override
+  String get ballEverywhere => 'Show the ball on all pages with a video';
+
+  @override
   String get sites => 'Sites where new frames start by themselves';
 
   @override

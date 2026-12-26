@@ -23,6 +23,9 @@ class SettingsPage extends StatefulWidget {
 
   /// See [PanelApp.browser].
   final bool browser;
+
+  /// See [PanelApp.onEverywhere].
+  final ValueChanged<bool>? onEverywhere;
   const SettingsPage({
     super.key,
     required this.models,
@@ -30,6 +33,7 @@ class SettingsPage extends StatefulWidget {
     required this.tuning,
     required this.demo,
     required this.browser,
+    required this.onEverywhere,
   });
 
   @override
@@ -97,6 +101,20 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           ),
+          if (widget.onEverywhere case final onEverywhere?) ...[
+            const SizedBox(height: 28),
+            Text(l10n.ball, style: titles),
+            _Choice(
+              text: l10n.ballShown,
+              on: widget.preferences['ball'] != false,
+              onChanged: (on) => widget.preferences['ball'] = on,
+            ),
+            _Choice(
+              text: l10n.ballEverywhere,
+              on: widget.preferences['everywhere'] == true && widget.preferences['ball'] != false,
+              onChanged: onEverywhere,
+            ),
+          ],
           // Of the extension, chosen in the popup of its button; what is left here is what its service worker registers (web/extension/background.js)
           if (widget.preferences['sites'] case final Map<String, Object?> sites when sites.isNotEmpty) ...[
             const SizedBox(height: 28),
@@ -137,6 +155,18 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
   }
+}
+
+/// A switch with its text.
+class _Choice extends StatelessWidget {
+  final String text;
+  final bool on;
+  final ValueChanged<bool> onChanged;
+  const _Choice({required this.text, required this.on, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) =>
+      SwitchListTile(title: Text(text), value: on, onChanged: onChanged, contentPadding: EdgeInsets.zero);
 }
 
 /// One entry for the tuning: what it is, how far it is, and what it has gained.

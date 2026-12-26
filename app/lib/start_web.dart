@@ -57,7 +57,7 @@ Future<Widget> start(List<String> arguments) async {
   final Preferences preferences;
   if (packed) {
     final store = ExtensionStore(name);
-    preferences = await Preferences.load(store, changes: store.changes); // the bar over a video has the same choice
+    preferences = await Preferences.load(store, changes: store.changes); // the panel in other pages has the same choice
   } else {
     preferences = await Preferences.load(const WebStore(name));
   }
@@ -77,6 +77,7 @@ Future<Widget> start(List<String> arguments) async {
     demo: demo ? film : null,
     // In a tab of its own: a film goes on here
     onDownloads: () => window.open(downloads(preferences.language), '_blank'),
+    onEverywhere: packed ? showEverywhere : null,
   );
 }
 

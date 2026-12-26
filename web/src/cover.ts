@@ -1,25 +1,23 @@
 // New frames over the video of a page that knows nothing of them: an element that lies on the <video> and goes where it goes. The page may replace the video, load another
 // one or another size, scroll to the next, or put it on full screen
-import { Bar, type Choice } from './bar.js';
-import { wanted, type Kept } from './choice.js';
+import { wanted, type Choice, type Kept } from './choice.js';
 import { chosen, depth, place, readable } from './page.js';
 import { play, type Player, type Status } from './player.js';
-import { shortfall, ShortfallWatch } from './shortfall.js';
+import { shortfall, ShortfallWatch, type Shortfall } from './shortfall.js';
 import { remains } from './sound.js';
-import { languageOf, manual, now as seenNow, presets, type Language, type Now } from './words.js';
+import { manual, now as seenNow, presets, type Now } from './words.js';
 
 export interface State {
   now: Now;
   choice: Choice;
+  missing?: { why: Shortfall; smooth: boolean; at: number }; // said once, at that time (Date.now). smooth: another preset would help
 }
 // What the cover needs of the extension
 export interface Extension {
   model: () => Promise<ArrayBuffer>;
   plan: () => Promise<WebAssembly.Module>;
   kept: () => Promise<Kept>;
-  choose: (level: string) => void; // keeps it; `choose` of the cover is called then
-  off: () => void;
-  open: () => void; // the home page
+  above: () => void; // something of ours lies over everything now, also over the ball
   others: () => Promise<number>; // `busy` of the covers in other windows
 }
 
@@ -54,11 +52,6 @@ export class Cover {
   private counted = 0;
   busy = 0; // share of its time that the GPU needs for our new frames
   private next?: Now['is']; // seen once: a moment of waiting is no change
-  private readonly bar = new Bar({
-    choose: (level) => this.files.choose(level),
-    off: () => this.files.off(),
-    open: () => this.files.open(),
-  });
 
   constructor(
     private readonly files: Extension,
@@ -75,7 +68,6 @@ export class Cover {
     this.on = false;
     for (const event of ['pointermove', 'pointerdown', 'keydown']) removeEventListener(event, this.touched, { capture: true });
     this.leave();
-    this.bar.remove();
     return this.video ? remains(this.video) : 0;
   }
 
@@ -92,11 +84,8 @@ export class Cover {
   private get lines(): number {
     return Math.min(this.video!.videoWidth, this.video!.videoHeight);
   }
-  private get language(): Language {
-    return languageOf(this.kept.language ?? navigator.language);
-  }
 
-  // What the bar says of this moment
+  // What there is to say of this moment
   private look(): void {
     const { player, video, kept } = this;
     const { level = 'balanced' } = kept;
@@ -109,8 +98,7 @@ export class Cover {
       if (now && ([this.state.now.is, this.next].includes(now.is) || (this.state.now.is === 'preparing' && now.is === 'new'))) this.state.now = now;
       this.next = now?.is;
     }
-    this.state = { now: this.state.now, choice };
-    this.bar.tell(this.state.now, choice, this.language);
+    this.state = { ...this.state, choice };
   }
   // Says once why new frames are missing, if they are for some seconds
   private async second(player: Player, status: Status, chosen: string): Promise<void> {
@@ -128,7 +116,8 @@ export class Cover {
     console.info(
       `RIFE: new frames are missing (${why}): ${percent(late)} late, ${level}, ${ms.toFixed(1)} ms per new frame, GPU ${percent(busy)}, other videos ${percent(others)}`,
     );
-    this.bar.missing(why, why !== 'late' && manual(this.language, chosen) !== undefined && player.levelOf(this.wanted(player, 'smooth')) !== level);
+    const smooth = why !== 'late' && manual('en', chosen) !== undefined && player.levelOf(this.wanted(player, 'smooth')) !== level;
+    this.state = { ...this.state, missing: { why, smooth, at: Date.now() } };
   }
   private say(now: Now): void {
     this.state = { ...this.state, now };
@@ -164,8 +153,6 @@ export class Cover {
       this.look();
     }
     if (this.player && this.video) this.follow(this.video, now);
-    // Without a video only the page itself says that it waits, not its frames too
-    if (this.video || self === top) this.bar.follow(this.video?.getBoundingClientRect(), now);
   };
 
   private async begin(video: HTMLVideoElement): Promise<void> {
@@ -215,7 +202,7 @@ export class Cover {
       this.lay(video, full);
       this.box = box;
     }
-    const controls = video.controls && now - this.moved < SHOWN ? CONTROLS : 0;
+    const controls = (video.controls || full) && now - this.moved < SHOWN ? CONTROLS : 0; // on full screen every <video> has them
     const clip = controls ? `inset(0 0 ${controls}px 0)` : 'none';
     if (this.canvas!.style.clipPath !== clip) this.canvas!.style.clipPath = clip;
     this.subtitles(video, controls, height);
@@ -233,7 +220,7 @@ export class Cover {
         host.popover = 'manual';
         document.body.append(host); // the place in the page has no meaning there, but styles of ancestors would
         host.showPopover();
-        this.bar.raise();
+        this.files.above();
       }
       set({ all: 'initial', position: 'fixed', inset: '0', width: '100%', height: '100%', display: 'block', overflow: 'visible', 'pointer-events': 'none' });
       return;

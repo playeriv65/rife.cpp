@@ -18,6 +18,7 @@ void main() {
   late MemoryRife rife;
   late MemoryStore store;
   late int downloads;
+  late List<bool> everywhere;
   late StreamController<Json> others;
   setUpAll(loadRoboto);
   setUp(() {
@@ -25,6 +26,7 @@ void main() {
     store = MemoryStore();
     others = StreamController.broadcast(sync: true);
     downloads = 0;
+    everywhere = [];
   });
 
   Future<void> open(WidgetTester tester, {Size size = const Size(1280, 800), String language = 'en'}) async {
@@ -45,6 +47,7 @@ void main() {
         browser: true,
         extension: true,
         onDownloads: () => ++downloads,
+        onEverywhere: everywhere.add,
       ),
     );
     await tester.pumpAndSettle();
@@ -114,6 +117,29 @@ void main() {
     expect(store.values['sites'], {
       'b.example': ['https://b.example/*', 'https://player.example/*'],
     });
+  });
+
+  testWidgets('the ball can be switched off, and on for all pages, for which the browser is asked first', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    bool on(String text) => tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, text)).value;
+    const all = 'Show the ball on all pages with a video';
+    expect(on('Show the ball where the extension is used'), isTrue);
+    expect(on(all), isFalse);
+    await tester.tap(find.text(all));
+    await tester.pumpAndSettle();
+    expect(everywhere, [true]);
+    expect(on(all), isFalse); // nobody has answered yet
+    others.add({...store.values, 'everywhere': true});
+    await tester.pumpAndSettle();
+    expect(on(all), isTrue);
+    await tester.tap(find.text('Show the ball where the extension is used'));
+    await tester.pumpAndSettle();
+    expect(store.values['ball'], isFalse);
+    expect(on(all), isFalse);
   });
 
   testWidgets('every level can be named, and stays named', (tester) async {

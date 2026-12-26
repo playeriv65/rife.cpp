@@ -620,6 +620,24 @@ abstract class L10n {
   /// **'The extension\'s button in the toolbar opens the switch for new frames'**
   String get pageVideosAbout;
 
+  /// No description provided for @ball.
+  ///
+  /// In en, this message translates to:
+  /// **'Floating ball'**
+  String get ball;
+
+  /// No description provided for @ballShown.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the ball where the extension is used'**
+  String get ballShown;
+
+  /// No description provided for @ballEverywhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the ball on all pages with a video'**
+  String get ballEverywhere;
+
   /// No description provided for @sites.
   ///
   /// In en, this message translates to:

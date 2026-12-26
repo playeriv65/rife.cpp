@@ -11,7 +11,7 @@ const root = join(from, '../..');
 const page = join(root, 'app/build/page');
 if (!existsSync(page)) throw new Error('build the page first: app/tool/build_page.sh');
 mkdirSync(join(to, 'files'), { recursive: true });
-for (const name of ['manifest.json', 'popup.html', 'popup.js', 'background.js', 'content.js', 'sites.js', 'settings.js', 'tab.js'])
+for (const name of ['manifest.json', 'popup.html', 'popup.js', 'background.js', 'content.js', 'sites.js', 'everywhere.js', 'settings.js', 'tab.js'])
   cpSync(join(from, name), join(to, name));
 cpSync(join(from, 'icons'), join(to, 'icons'), { recursive: true });
 cpSync(join(from, '../dist'), join(to, 'engine'), { recursive: true });

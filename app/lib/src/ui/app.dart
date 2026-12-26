@@ -42,6 +42,9 @@ class PanelApp extends StatefulWidget {
   /// Opens the page with the packages; null where the program is one of them.
   final VoidCallback? onDownloads;
 
+  /// Asks the browser for all sites, so that the ball of the extension shows on every page with a video, or gives them back; null: this is not the extension.
+  final ValueChanged<bool>? onEverywhere;
+
   /// A video to play at once.
   final String? video;
 
@@ -69,6 +72,7 @@ class PanelApp extends StatefulWidget {
     this.browser = false,
     this.extension = false,
     this.onDownloads,
+    this.onEverywhere,
     this.video,
     this.demo,
     this.log,
@@ -191,6 +195,7 @@ class _PanelAppState extends State<PanelApp> {
             extension: widget.extension,
             testsItself: _testsItself,
             onDownloads: widget.onDownloads,
+            onEverywhere: widget.onEverywhere,
             models: _models,
           ),
         ),

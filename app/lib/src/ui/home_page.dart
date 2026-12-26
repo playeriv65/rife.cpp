@@ -84,6 +84,9 @@ class HomePage extends StatefulWidget {
 
   /// See [PanelApp.onDownloads].
   final VoidCallback? onDownloads;
+
+  /// See [PanelApp.onEverywhere].
+  final ValueChanged<bool>? onEverywhere;
   const HomePage({
     super.key,
     required this.rife,
@@ -102,6 +105,7 @@ class HomePage extends StatefulWidget {
     required this.extension,
     required this.testsItself,
     required this.onDownloads,
+    required this.onEverywhere,
   });
 
   @override
@@ -299,6 +303,7 @@ class _HomePageState extends State<HomePage> {
             tuning: widget.tuning,
             demo: widget.playback.demo != null,
             browser: widget.browser,
+            onEverywhere: widget.onEverywhere,
           ),
           (_, _, final failure?) => ErrorView(errorText(l10n, failure), failure.code),
           (_, final catalog?, _) => _workshop(l10n, catalog),

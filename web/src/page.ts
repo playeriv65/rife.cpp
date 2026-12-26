@@ -1,9 +1,25 @@
 // Videos of other people's pages: which one is meant, whether it can be read, and where a picture over it belongs
 
+// The components of a page can only be found by looking at all of its elements. On a large page that takes a while, so it is done for 1% of the time at most
+const SHARE = 100;
+const OFTEN = 500; // ms
+let components: ShadowRoot[] = [];
+let next = 0;
+function look(): void {
+  const start = performance.now();
+  if (start < next) return;
+  components = [];
+  const into = (root: Document | ShadowRoot): void => {
+    for (const { shadowRoot } of root.querySelectorAll('*')) if (shadowRoot) (components.push(shadowRoot), into(shadowRoot));
+  };
+  into(document);
+  const end = performance.now();
+  next = end + Math.max(OFTEN, SHARE * (end - start)) - OFTEN / 10;
+}
 // All of them, also inside of the components of the page
-function* videos(root: Document | ShadowRoot): Generator<HTMLVideoElement> {
-  yield* root.querySelectorAll('video');
-  for (const { shadowRoot } of root.querySelectorAll('*')) if (shadowRoot) yield* videos(shadowRoot);
+function videos(root: Document): HTMLVideoElement[] {
+  look();
+  return [root, ...components].flatMap((r) => [...r.querySelectorAll('video')]);
 }
 
 // CSS pixels of an element that are inside of the window
