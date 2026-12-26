@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { pipeline } from '../dist/gpu.js';
+
+const lists = await Promise.all(['kernels', 'rates', 'opponents'].map(async (file) => (await import(`../dist/${file}.js`)).kernels));
+
+test('no kernel has what Safari refuses though WGSL has it: an empty statement', () => {
+  for (const kernels of lists) for (const [name, { wgsl }] of Object.entries(kernels)) assert.doesNotMatch(wgsl, /[;{}]\s*;/, name);
+});
+
+// The largest sizes that WebKit takes: GlobalVariableRewriter.cpp in Source/WebGPU/WGSL
+test('the variables of a function have less than 8 KB', () => {
+  const bytes = (type) => {
+    const [, length, of] = /^vec(\d)<(\w+)>$/.exec(type) ?? [, 1, type];
+    if (/^[fiu](16|32)$|^bool$/.test(of)) return (length === '3' ? 4 : Number(length)) * (of === 'f16' ? 2 : 4);
+    const [, item, count] = /^array<(.*), \(?i32\((\d+)\)\)?>$/.exec(type) ?? [];
+    return item ? bytes(item) * Number(count) : 64; // a structure
+  };
+  for (const kernels of lists)
+    for (const [name, { wgsl }] of Object.entries(kernels))
+      for (const body of wgsl.split(/^fn /m)) {
+        const sum = [...body.matchAll(/^var (?!<)\w+ : ([^=;]+?)(?: =.*)?;$/gm)].reduce((n, [, type]) => n + bytes(type), 0);
+        assert(sum < 8192, `${name}: ${sum}`);
+      }
+});
+
+test('the form of a kernel without 16-bit arithmetic can take the place of the other', () => {
+  for (const kernels of lists)
+    for (const [name, { bindings, constants, textures }] of Object.entries(kernels)) {
+      const plain = kernels[`${name}_fp32_only`];
+      if (plain) assert.deepEqual({ bindings, constants, textures }, { bindings: plain.bindings, constants: plain.constants, textures: plain.textures }, name);
+    }
+});
+
+test('a pipeline that fails says which, why, and what the compiler has said', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const device = {
+    pushErrorScope() {},
+    popErrorScope: async () => null,
+    createShaderModule: () => ({ getCompilationInfo: async () => ({ messages: [{ lineNum: 78, linePos: 73, message: 'Not a valid statement' }] }) }),
+    createComputePipelineAsync: () => Promise.reject(Object.assign(new Error(''), { name: 'GPUPipelineError', reason: 'validation' })),
+  };
+  await assert.rejects(pipeline(device, 'cells 64x36', '', { layout: 'auto' }), {
+    name: 'GPUPipelineError',
+    message: 'cells 64x36 (validation): line 78:73: Not a valid statement',
+  });
+});

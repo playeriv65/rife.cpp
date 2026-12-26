@@ -1,7 +1,7 @@
 // What RIFE Kit asks of the engine in a browser (app/lib/src/web/engine.dart), beside the player: the actions `device.*` of docs/cli.md, and from tools.ts those `video.*`
 import { describe as facts, rates as measured, type Facts, type Rates } from './device.js';
 import { play as start, type Player } from './player.js';
-import { causeOf, open } from './gpu.js';
+import { causeOf, open, PIPELINE } from './gpu.js';
 import { needs, Rife, type Source } from './rife.js';
 import { levels as levelsOf, renewed as renew, sizeOf, type Found, type Timed } from './plan.js';
 import { load, type File } from './store.js';
@@ -88,19 +88,24 @@ export async function presets(
         counts[rife.levels[level].name] = count;
         told(JSON.stringify({ kernels: counts }));
       };
-      // Without room for all of them they are compiled when they are timed
-      await Promise.all([...levels].map((level) => rife.prepare(level, (...count) => compiled(level, count)))).catch((e) => reopen(e, 'kernels'));
+      // One that this browser cannot compile fails again when its turn has come. Without room for all of them they are compiled when they are timed
+      await Promise.all([...levels].map((level) => rife.prepare(level, (...count) => compiled(level, count)))).catch(
+        async (e) => void (e.name === PIPELINE || (await reopen(e, 'kernels'))),
+      );
     }
     const grey: Source = () => {};
     const items = new Map<number, Timed & { gpu_mean_ms: number }>();
     let last: (Timed & { gpu_mean_ms: number }) | undefined;
     let id = 0;
+    let refused: unknown; // a level that this browser cannot compile: the others are for it to use
     const time = async (level: number, longer: boolean): Promise<number> => {
       try {
         return await timed(level, longer);
       } catch (e) {
         last = undefined;
-        await reopen(e, `level ${rife.levels[level].name}`);
+        const cause = await causeOf(device, e);
+        if ((cause as Error).name === PIPELINE) refused = cause;
+        else await reopen(e, `level ${rife.levels[level].name}`);
         return TOO_LONG; // so the search goes on with faster ones
       }
     };
@@ -135,6 +140,7 @@ export async function presets(
       if (counts && last) items.set(level, last);
       told(JSON.stringify({ sizes: [size(known)] }));
     });
+    if (!items.size && refused) throw refused;
     return { json: JSON.stringify(size(found)), place: found.place };
   } catch (e) {
     throw signal.aborted ? e : await causeOf(device, e);

@@ -1,6 +1,6 @@
 // Plays the frames of a <video> with new ones between them on a canvas of its own. The video element goes on by itself and stays the source of picture, sound and time;
 // the canvas runs a little behind it, because a new frame needs the next one too, and the sound is held back by as much.
-import { causeOf, open, small } from './gpu.js';
+import { causeOf, open, PIPELINE, small } from './gpu.js';
 import { needs, Rife, type Options, type Source, type Wish } from './rife.js';
 import type { Size, Timed } from './plan.js';
 import { Screen } from './screen.js';
@@ -168,7 +168,7 @@ export class Player {
       () => {
         if (this.compiles === asked) this.wish = wish;
       },
-      (e) => this.fail(e),
+      (e) => (e.name === PIPELINE ? undefined : this.fail(e)), // of that level alone: the one before goes on
     ));
   }
   // The level that `wanted` stands for
@@ -212,7 +212,7 @@ export class Player {
     private readonly canvas: HTMLCanvasElement,
   ) {
     [this.width, this.height] = [video.videoWidth, video.videoHeight];
-    this.screen = new Screen(rife, canvas);
+    this.screen = new Screen(rife, canvas, (e) => this.fail(e));
     this.sound = new Sound(video);
     const offset = HELD_UP / AWAY;
     const seen = [{ opacity: 1 }, { opacity: 1, offset }, { opacity: 0, offset }, { opacity: 0 }];

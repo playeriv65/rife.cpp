@@ -1,5 +1,5 @@
 // RIFE frame interpolation on WebGPU. One object is the network on one device for one size of video.
-import { holds } from './gpu.js';
+import { holds, pipeline } from './gpu.js';
 import { kernels } from './kernels.js';
 import {
   Plan,
@@ -50,8 +50,9 @@ const ROW = 256;
 interface Kernel {
   key: string;
   layout: GPUBindGroupLayout;
-  compiled: Promise<void>;
+  compiled: Promise<void>; // done with it, however it went
   pipeline?: GPUComputePipeline;
+  failure?: Error;
 }
 interface Launch {
   role: string;
@@ -96,6 +97,7 @@ export class Rife {
   private readonly images = new Map<number | string, GPUTexture>(); // by number, or `memory:at` as a kernel names it that writes it
   private readonly launches = new Map<number, Launch>();
   private readonly compiled = new Map<string, Kernel>();
+  private readonly asked = new Map<number, Set<Kernel>>(); // by level: the kernels that came with it, not with one before
   private last?: Promise<unknown>; // calm: the kernel that was asked for before
   private readonly sampler: GPUSampler;
   private readonly nothing: GPUTexture;
@@ -153,14 +155,18 @@ export class Rife {
     return rife;
   }
 
-  // Compiles all that a level needs; `interpolate` is for levels that are ready. told: how many kernels are done, of those that it needs and those asked for before
+  // Compiles all that a level needs; `interpolate` is for levels that are ready. Kernels of other levels may fail: then only those cannot
+  // be used. told: how many kernels are done, of those that it needs and those asked for before
   async prepare(level: number, told?: (done: number, needed: number) => void): Promise<void> {
+    const before = new Set(this.compiled.values());
     this.plan.prepare(level);
     const all = [...this.compiled.values()];
+    if (!this.asked.has(level)) this.asked.set(level, new Set(all.filter((k) => !before.has(k))));
     let done = 0;
     told?.(done, all.length);
     await Promise.all(all.map((k) => k.compiled.then(() => told?.(++done, all.length))));
     await holds(this.device);
+    for (const { pipeline, failure } of this.asked.get(level)!) if (!pipeline) throw failure;
   }
   // From now on one kernel after the other is compiled, as with the option `calm`
   calm(): void {
@@ -174,6 +180,7 @@ export class Rife {
       this.others ??= (await import('./opponents.js')).kernels;
       this.plan.prepareBeside(number, area);
       await Promise.all([...this.compiled.values()].map((k) => k.compiled));
+      for (const { pipeline, failure } of this.compiled.values()) if (!pipeline) throw failure;
     }
     this.plan.beside(number, area);
   }
@@ -320,7 +327,7 @@ export class Rife {
       this.args.set(s.args, n * ROW);
       if (stamps instanceof Stamps) end();
       pass ??= encoder.beginComputePass(stamps.next(l.role, l.kernel.key));
-      if (!l.kernel.pipeline) throw new Error('this level is not prepared');
+      if (!l.kernel.pipeline) throw l.kernel.failure ?? new Error('this level is not prepared');
       pass.setPipeline(l.kernel.pipeline);
       pass.setBindGroup(0, l.group, [n++ * ROW]);
       pass.dispatchWorkgroups(...s.groups);
@@ -343,7 +350,9 @@ export class Rife {
   }
 
   private launch(id: number, name: string, constants: number[], binds: Binding[], role: string): void {
-    const source = this.source(name);
+    // The second form is for a compiler that fails at 16-bit arithmetic though the device has it
+    const forms = [...(this.half ? [name] : []), `${name}_fp32_only`].map((form) => kernels[form] ?? this.others?.[form]).filter(Boolean);
+    const [source] = forms;
     if (!source) throw new Error(`there is no kernel ${name}`);
     const values: Record<string, number> = Object.fromEntries(source.constants.map((c) => [c, constants[c]]));
     for (const t of source.textures) {
@@ -351,7 +360,7 @@ export class Rife {
       [values[`WIDTH_${t}`], values[`HEIGHT_${t}`]] = [width, height];
     }
     const key = `${name} ${constants.join(' ')}${source.textures.map((t) => ` ${values[`WIDTH_${t}`]}x${values[`HEIGHT_${t}`]}`).join('')}`;
-    if (!this.compiled.has(key)) this.compiled.set(key, this.compile(key, source, values, binds.length));
+    if (!this.compiled.has(key)) this.compiled.set(key, this.compile(key, forms, values, binds.length));
     const kernel = this.compiled.get(key)!;
     const entries: GPUBindGroupEntry[] = [];
     for (const [slot, kind] of Object.entries(source.bindings)) {
@@ -374,14 +383,10 @@ export class Rife {
     this.launches.set(id, { role, kernel, group: this.device.createBindGroup({ label: key, layout: kernel.layout, entries }) });
   }
 
-  private source(name: string) {
-    const known = this.half ? name : `${name}_fp32_only`;
-    return kernels[known] ?? this.others?.[known];
-  }
-
-  private compile(key: string, { wgsl, bindings }: (typeof kernels)[string], constants: Record<string, number>, binds: number): Kernel {
+  // forms: of one kernel, with the same bindings and constants; the first one that this browser can compile
+  private compile(key: string, forms: (typeof kernels)[string][], constants: Record<string, number>, binds: number): Kernel {
     const visibility = GPUShaderStage.COMPUTE;
-    const entries = Object.entries(bindings).map(([slot, kind]): GPUBindGroupLayoutEntry => {
+    const entries = Object.entries(forms[0].bindings).map(([slot, kind]): GPUBindGroupLayoutEntry => {
       const binding = Number(slot);
       if (kind === 'sampler') return { binding, visibility, sampler: {} };
       if (kind === 'read') return { binding, visibility, buffer: { type: 'read-only-storage' } };
@@ -392,12 +397,20 @@ export class Rife {
       return { binding, visibility, texture: {} };
     });
     const layout = this.device.createBindGroupLayout({ label: key, entries });
-    const compute = { module: this.device.createShaderModule({ label: key, code: texels(wgsl, this.wide) }), constants };
-    const make = () =>
-      this.device.createComputePipelineAsync({ label: key, layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute });
-    const pipeline = this.last ? this.last.then(make) : make();
-    if (this.last) this.last = pipeline;
-    const made: Kernel = { key, layout, compiled: pipeline.then((p) => void (made.pipeline = p)) };
+    const made: Kernel = { key, layout, compiled: Promise.resolve() };
+    const make = async () => {
+      const how = { layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }), constants };
+      for (const { wgsl } of forms) {
+        try {
+          made.pipeline = await pipeline(this.device, key, texels(wgsl, this.wide), how);
+          return;
+        } catch (e) {
+          made.failure ??= e as Error;
+        }
+      }
+    };
+    made.compiled = this.last ? this.last.then(make) : make();
+    if (this.last) this.last = made.compiled;
     return made;
   }
 }

@@ -1,5 +1,5 @@
 // What a GPU is and does, as a browser sees it: for the page "This device" of RIFE Kit. Names as in the actions device.describe and device.rates (docs/cli.md).
-import { open, small } from './gpu.js';
+import { open, PIPELINE, pipeline as compiled, small } from './gpu.js';
 import { kernels } from './rates.js';
 
 export interface Facts {
@@ -84,7 +84,7 @@ export async function rates(adapter: GPUAdapter): Promise<Rates> {
   // work: of one launch of `groups` groups. Returns work per millisecond, the best of some launches that are long enough
   const rate = async (name: string, n: number, m: number, groups: number, work: number): Promise<number> => {
     const { wgsl, bindings } = kernels[device.features.has('shader-f16') ? name : `${name}_fp32_only`];
-    const pipeline = await device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: wgsl }) } });
+    const pipeline = await compiled(device, name, wgsl, { layout: 'auto' });
     const all = [from, to, constants, args];
     const entries = Object.keys(bindings).map((b) => ({ binding: Number(b), resource: { buffer: all[Number(b)] } }));
     const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries });
@@ -103,11 +103,16 @@ export async function rates(adapter: GPUAdapter): Promise<Rates> {
     const [n, groups] = [256, 64];
     const adds = groups * 256 * n * 128 * 2;
     const fp32 = await rate('probe_mad32_256', n, 0, groups, adds); // first: a GPU that has rested takes some time to its highest clock
+    // A browser that cannot compile it computes with 32 bits (rife.ts)
+    const refused = (e: Error) => {
+      if (e.name !== PIPELINE) throw e;
+    };
+    const fp16 = device.features.has('shader-f16') && (await rate('probe_mad16_256', n, 0, groups, adds).catch(refused));
     return {
       read_gb_s: (await rate('probe_read', items, 1, items / 8192, BIG)) / 1e6,
       write_gb_s: (await rate('probe_write', items, 0, items / 256, BIG)) / 1e6,
       copy_gb_s: (await rate('probe_copy', items, 0, items / 256, 2 * BIG)) / 1e6,
-      ...(device.features.has('shader-f16') && { fp16_tflops: (await rate('probe_mad16_256', n, 0, groups, adds)) / 1e9 }),
+      ...(fp16 && { fp16_tflops: fp16 / 1e9 }),
       fp32_tflops: fp32 / 1e9,
     };
   } finally {

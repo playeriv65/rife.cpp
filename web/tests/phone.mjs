@@ -84,6 +84,20 @@ const phone = (megabytes, way) => `(() => {
   };
 })()`;
 
+// A browser whose compiler refuses the pipelines d for which `which` is true
+const refusing = (which) => `(() => {
+  const { createShaderModule, createComputePipelineAsync } = GPUDevice.prototype;
+  window.refused = new Set();
+  GPUDevice.prototype.createShaderModule = function (d) {
+    return Object.assign(createShaderModule.call(this, d), { code: d.code });
+  };
+  GPUDevice.prototype.createComputePipelineAsync = function (d) {
+    if (!(${which})) return createComputePipelineAsync.call(this, d);
+    refused.add(d.label);
+    return Promise.reject(new GPUPipelineError('refused', { reason: 'internal' }));
+  };
+})()`;
+
 // The button of the log that folds it
 const LAST = `(() => { const b = [...document.querySelectorAll('#log button')].at(-1)?.getBoundingClientRect(); return b && JSON.stringify([b.x + 9, b.y + 9]); })()`;
 
@@ -133,6 +147,32 @@ const TESTS = {
     return app;
   },
   // Without room for all levels the test still says what the others are, and the demo goes on with what fits
+  // A compiler that fails at 16-bit arithmetic: the kernels without it take their place
+  async plain() {
+    const app = await open(refusing(`d.compute.module.code.includes('enable f16')`));
+    await app.sees('可以运行 RIFE');
+    await app.tap('测速');
+    await app.sees('重新测', 300);
+    assert((await app.page.evaluate('refused.size')) > 5);
+    return app;
+  },
+  // One that fails at a kernel of the best levels: the others are measured and used
+  async level() {
+    const app = await open(refusing("d.label.startsWith('b4_')"), '?log');
+    await app.tap('收起', 60, LAST);
+    await app.sees('可以运行 RIFE');
+    await app.tap('测速');
+    await app.sees('重新测', 300);
+    const said = await app.page.evaluate(`document.querySelector('#log pre').textContent`);
+    assert.match(said, /b4_\w+ .*\(internal\): refused/);
+    await app.shot('phone_7_level');
+    await app.tap('播放器');
+    await app.tap('看演示');
+    await app.until(frames, 'a new frame', 120);
+    await sleep(9000);
+    assert(await app.page.evaluate(frames.replace('document', '!!document')));
+    return app;
+  },
   full: () => tight('full'),
   lost: () => tight('lost'),
   // The GPU goes away in the middle of a film

@@ -127,6 +127,11 @@ void main() {
     expect(copied, contains('| write_gb_s | 64.3 |'));
     expect(copied, contains('| 720/4 | 6.6 | 9.5 | 150 | yes | yes |'));
     expect(copied, contains('- 120 fps: smooth 360/3, balanced 480/3, quality 720/3'));
+    await tap(tester, '重新测');
+    rife.speedTests.last.fail('internal');
+    await tester.pumpAndSettle();
+    await tap(tester, '复制为文本');
+    expect(copied, contains('- the test failed: message of internal'));
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 

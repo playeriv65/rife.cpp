@@ -32,6 +32,33 @@ export async function holds(device: GPUDevice): Promise<void> {
   if (failure) throw failure;
 }
 
+// A pipeline that cannot be made says which one it is and why: a browser's own error is often empty (WebKit), and what its compiler says is told elsewhere.
+// label: name of the kernel and the values of its constants
+export async function pipeline(
+  device: GPUDevice,
+  label: string,
+  code: string,
+  { layout, constants }: { layout: GPUPipelineLayout | 'auto'; constants?: Record<string, number> },
+): Promise<GPUComputePipeline> {
+  // These errors are the pipeline's: the device goes on, and whoever watches it need not know
+  device.pushErrorScope('out-of-memory');
+  device.pushErrorScope('validation');
+  const module = device.createShaderModule({ label, code });
+  const made = device.createComputePipelineAsync({ label, layout, compute: { module, constants } });
+  const scopes = [device.popErrorScope(), device.popErrorScope()].map((scope) => scope.catch(() => null));
+  return made.catch(async (e: GPUPipelineError) => {
+    throw await refused(label, module, e.reason, [e, ...(await Promise.all(scopes))]);
+  });
+}
+export const PIPELINE = 'GPUPipelineError'; // the name of the error above
+export async function refused(label: string, module: GPUShaderModule, reason: string, errors: ({ message: string } | null)[]): Promise<Error> {
+  const { messages } = await module.getCompilationInfo().catch(() => ({ messages: [] }));
+  const said = new Set([...messages.map((m) => `line ${m.lineNum}:${m.linePos}: ${m.message}`), ...errors.map((e) => e?.message)].filter(Boolean));
+  const error = Object.assign(new Error(`${label} (${reason}): ${[...said].join('; ') || 'the browser gives no reason'}`), { name: PIPELINE });
+  console.warn(error.message);
+  return error;
+}
+
 // Why something was thrown that needed the device: work that waits fails a little before the browser says that the device is gone
 export async function causeOf(device: GPUDevice, e: unknown): Promise<unknown> {
   if (!failures.has(device)) await new Promise((done) => setTimeout(done, 200));

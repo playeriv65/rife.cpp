@@ -27,6 +27,9 @@ function kinds(wgsl) {
   return found;
 }
 
+// Slang makes a variable of every value. Safari refuses a function whose variables have more than 8 KB together, so what never changes is written as a value
+const changed = (wgsl, name) => new RegExp(`^[ (]*${name}\\b[^=;]*=(?!=)|&\\(*${name}\\b`, 'm').test(wgsl);
+
 async function kernel(name, file, defines) {
   const { stdout } = await run(
     tool('RIFE_SLANGC'),
@@ -56,8 +59,14 @@ async function kernel(name, file, defines) {
       return `vec2<u32>(WIDTH_${binding[texture]}, HEIGHT_${binding[texture]})`;
     })
     .replace(/(?:i32\()?\b77000(\d)\b\)?/g, (_, id) => (sizes.add(id), `SIZE_${id}`)) // GROUP_CONSTANT in common.slang
+    .replace(
+      /var (\w+) : u32;\s+var (\w+) : u32;\s+\{var dim = vec2<u32>\((\w+), (\w+)\);\(\(\1\)\) = dim.x;\(\(\2\)\) = dim.y;\};/g,
+      'let $1 : u32 = $3;\nlet $2 : u32 = $4;',
+    )
+    .replace(/\};$/gm, '}') // Safari up to 27.2 takes no empty statement in the body of a loop
     .replace(/\n\s*\n/g, '\n')
-    .replace(/^ +/gm, '');
+    .replace(/^ +/gm, '')
+    .replace(/^var (\w+)( : (?:\w+|vec\d<\w+>) = )/gm, (all, name, rest) => (changed(stdout, name) ? all : `let ${name}${rest}`));
   const constants = [...sizes].map((id) => `@id(${id}) override SIZE_${id} : i32;\n`);
   for (const b of textures) constants.push(`override WIDTH_${b} : u32;\noverride HEIGHT_${b} : u32;\n`);
   const wgsl = code.replace(/^(enable [^\n]*\n)?/, (first) => first + constants.join(''));

@@ -1,4 +1,5 @@
 // Frames of a <video> into the planes of the network, and planes onto a canvas. Planes are Y, U, V of BT.709 in full range, colour in the middle of 2 x 2 pixels.
+import { refused } from './gpu.js';
 import type { Rife } from './rife.js';
 
 const VERTEX = /* wgsl */ `
@@ -69,6 +70,7 @@ export class Screen {
   constructor(
     private readonly rife: Rife,
     canvas: HTMLCanvasElement | OffscreenCanvas,
+    failed: (e: Error) => void,
   ) {
     const { device, planes } = rife;
     [canvas.width, canvas.height] = [planes[0].width, planes[0].height];
@@ -87,12 +89,19 @@ export class Screen {
       Uint32Array,
     );
     const pipeline = (code: string, entryPoint: string, formats: GPUTextureFormat[]) => {
-      const module = device.createShaderModule({ code });
-      return device.createRenderPipeline({
+      device.pushErrorScope('validation');
+      const module = device.createShaderModule({ label: entryPoint, code });
+      const made = device.createRenderPipeline({
+        label: entryPoint,
         layout: 'auto',
         vertex: { module },
         fragment: { module, entryPoint, targets: formats.map((f) => ({ format: f })) },
       });
+      void device.popErrorScope().then(
+        async (e) => e && failed(await refused(entryPoint, module, 'validation', [e])),
+        () => {}, // the device is gone, which it says itself
+      );
+      return made;
     };
     this.luma = pipeline(PLANES, 'luma', ['r8unorm']);
     this.colour = pipeline(PLANES, 'colour', ['r8unorm', 'r8unorm']);

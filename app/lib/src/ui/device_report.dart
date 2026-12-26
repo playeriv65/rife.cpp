@@ -24,6 +24,7 @@ String deviceReport(Device device, SpeedTest test) {
     '- kernels: ${device.kernels}',
     if (device.missing case final missing?) '- does not run: $missing',
     if (test.wrong case final wrong?) '- ${wrong.message}',
+    if (test.failure case final failure?) '- the test failed: ${failure.message}',
     if (test.busy) '- the computer was busy while it was measured',
     '',
     '| feature | | value | use |',
