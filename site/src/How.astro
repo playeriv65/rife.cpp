@@ -1,47 +1,155 @@
 ---
-// Two frames of a film with a ball in motion, and the new one between them; the three shapes are those of the icon
-import { texts } from './texts';
+// How a new frame comes about, in four pictures that follow each other by themselves while they are seen: a frame of the film, the motion, the next frame, and the new
+// one, which is put together from pieces of both (tiles.ts). A button, an arrow key or a swipe chooses one and it stays; with less motion wished for, and without scripts, the new frame is shown
+import { Image } from 'astro:assets';
+import arrows from './assets/moment/arrows.svg?raw';
+import first from './assets/moment/first.webp';
+import flow from './assets/moment/flow.webp';
+import made from './assets/moment/new.webp';
+import second from './assets/moment/second.webp';
+import tiles from './assets/moment/tiles.bin?url';
+import wheel from './assets/moment/wheel.webp';
 import type { Language } from './release';
+import { texts } from './texts';
 const t = texts[Astro.currentLocale as Language];
+const pictures = [first, flow, second, made];
+const last = pictures.length - 1;
 ---
 
-<svg class="how" viewBox="0 0 1120 250" role="img" aria-label={t.frames.join(' – ')}>
-  <defs>
-    <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M0 0 8 4 0 8z"></path>
-    </marker>
-  </defs>
-  <g class="film">
-    <rect x="1" y="1" width="320" height="180" rx="10"></rect>
-    <rect x="799" y="1" width="320" height="180" rx="10"></rect>
-  </g>
-  <rect class="new" x="400" y="1" width="320" height="180" rx="10"></rect>
-  <g class="was">
-    <circle cx="70" cy="130" r="26"></circle>
-    <circle cx="1050" cy="52" r="26"></circle>
-  </g>
-  <g class="ghost">
-    <circle cx="470" cy="130" r="25"></circle>
-    <circle cx="650" cy="52" r="25"></circle>
-  </g>
-  <circle class="ball" cx="560" cy="91" r="26"></circle>
-  <g class="path">
-    <path d="M497 118 530 104"></path>
-    <path d="M623 64 590 78"></path>
-  </g>
-  <g class="step">
-    <path d="M330 91h60"></path>
-    <path d="M790 91h-60"></path>
-  </g>
-  <g class="text">
-    <text x="161" y="218">
-      {t.frames[0]}
-    </text>
-    <text x="560" y="218">
-      {t.frames[1]}
-    </text>
-    <text x="959" y="218">
-      {t.frames[2]}
-    </text>
-  </g>
-</svg>
+<section class="how night">
+  <h2>{t.how}</h2>
+  <p class="text">{t.howAbout}</p>
+  <rife-steps data-play={t.film.play} data-pause={t.film.pause} data-tiles={tiles}>
+    <div class="pictures">
+      {pictures.map((picture, i) => (
+        <div class:list={[i === last && 'on']}>
+          <Image
+            src={picture}
+            alt={t.states[i]!}
+            widths={[1000, 1600, 2368]}
+            sizes="(max-width: 800px) 180vw, max(1120px, 100vh)"
+            quality={picture === flow ? 88 : 80}
+          />
+          {picture === flow && (
+            <>
+              <Fragment set:html={arrows} />
+              <p>
+                <Image src={wheel} alt="" width={56} height={56} densities={[1, 2]} />
+                {t.wheel}
+              </p>
+            </>
+          )}
+          {picture === made && <p class="made">{t.made}</p>}
+        </div>
+      ))}
+    </div>
+    <div class="choice" role="group" aria-label={t.how}>
+      {t.states.map((name, i) => (
+        <button type="button" aria-pressed={i === last ? 'true' : 'false'}>
+          {name}
+        </button>
+      ))}
+      <button type="button" class="run">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path></path>
+        </svg>
+      </button>
+    </div>
+  </rife-steps>
+</section>
+
+<script>
+  import { SECONDS, Tiles } from './tiles';
+
+  class Steps extends HTMLElement {
+    pictures = [...this.querySelectorAll('.pictures > div')];
+    buttons = [...this.querySelectorAll<HTMLElement>('.choice button:not(.run)')];
+    run = this.querySelector<HTMLElement>('.run')!;
+    at = this.pictures.length - 1;
+    tiles: Tiles | undefined;
+    frame = 0;
+
+    connectedCallback() {
+      this.auto(!matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if (this.classList.contains('auto')) this.show(0);
+      const near = new IntersectionObserver(
+        ([at]) => {
+          if (!at!.isIntersecting || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+          near.disconnect();
+          const [first, , next] = this.pictures.map((e) => e.querySelector('img')!);
+          for (const image of this.querySelectorAll('img')) image.loading = 'eager';
+          Tiles.load(this.dataset['tiles']!, first!, next!).then(
+            (tiles) => (this.tiles = tiles),
+            () => {}, // without WebGL the new frame fades in like the others
+          );
+        },
+        { rootMargin: '100% 0%' },
+      );
+      near.observe(this);
+      new IntersectionObserver(([at]) => this.classList.toggle('seen', at!.intersectionRatio >= 0.6), { threshold: 0.6 }).observe(
+        this.querySelector('.pictures')!,
+      );
+      this.buttons.forEach((button, i) => {
+        button.onclick = () => this.choose(i);
+        button.onanimationend = () => this.show(i + 1); // the line under it is full
+      });
+      this.run.onclick = () => this.auto(!this.classList.contains('auto'));
+      this.onkeydown = ({ key }) => {
+        if (key !== 'ArrowLeft' && key !== 'ArrowRight') return;
+        this.choose(this.at + (key === 'ArrowRight' ? 1 : -1));
+        this.buttons[this.at]!.focus();
+      };
+      let from: number | undefined;
+      this.addEventListener('pointerdown', (e) => (from = e.pointerType === 'touch' ? e.clientX : undefined));
+      this.addEventListener('pointercancel', () => (from = undefined)); // the page is being scrolled
+      this.addEventListener('pointerup', ({ clientX }) => {
+        if (from !== undefined && Math.abs(clientX - from) > 40) this.choose(this.at + (clientX < from ? 1 : -1));
+        from = undefined;
+      });
+    }
+    auto(on: boolean) {
+      this.classList.toggle('auto', on);
+      this.run.setAttribute('aria-label', (on ? this.dataset['pause'] : this.dataset['play'])!);
+      this.run.querySelector('path')!.setAttribute('d', on ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M8 5v14l11-7z');
+    }
+    choose(n: number) {
+      this.auto(false);
+      this.show(n);
+    }
+    show(n: number) {
+      const { pictures, buttons, at } = this;
+      this.at = (n + pictures.length) % pictures.length;
+      const builds = this.at === pictures.length - 1 && !!this.tiles;
+      if (this.at === at && !builds) return;
+      this.end();
+      pictures.forEach((e, i) => ((e.className = i === this.at ? 'on' : i === at ? 'was' : ''), buttons[i]!.setAttribute('aria-pressed', `${i === this.at}`)));
+      if (builds) this.build(this.tiles!);
+    }
+    // The new frame lies under the tiles from the start. They stand still while the line under the button does
+    build(tiles: Tiles) {
+      this.classList.add('building');
+      this.querySelector('.pictures')!.append(tiles.canvas);
+      tiles.fit();
+      const { width, height } = this.querySelector('.pictures')!.getBoundingClientRect();
+      let [time, last] = [0, performance.now()];
+      const step = () => {
+        const now = performance.now();
+        const [line] = this.buttons.at(-1)!.getAnimations({ subtree: true });
+        if (this.classList.contains('seen') && (!this.classList.contains('auto') || line?.playState === 'running')) time += Math.min(0.05, (now - last) / 1000);
+        last = now;
+        const box = this.querySelector('.pictures')!.getBoundingClientRect();
+        if (time >= SECONDS || box.width !== width || box.height !== height) return this.end();
+        this.classList.toggle('made', time > SECONDS - 0.6);
+        tiles.draw(time);
+        this.frame = requestAnimationFrame(step);
+      };
+      step();
+    }
+    end() {
+      cancelAnimationFrame(this.frame);
+      this.tiles?.canvas.remove();
+      this.classList.remove('building', 'made');
+    }
+  }
+  customElements.define('rife-steps', Steps);
+</script>

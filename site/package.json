@@ -1,7 +1,7 @@
 {
   "name": "rife-site",
   "version": "0.1.0",
-  "description": "The page with the packages of RIFE Kit",
+  "description": "The page of rife.cpp, with the packages of RIFE Kit",
   "license": "Apache-2.0",
   "type": "module",
   "private": true,

@@ -24,7 +24,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `example` | a program of somebody else, built outside of this repository | installed library |
 | `web` | WebGPU: TypeScript library, page and browser extension (`web/README.md`) | `src/engine/webgpu` and the kernels, at build time |
 | `app` | panel; runs the program, has no logic of its own | - |
-| `site` | the product page (Astro, static, zh and en) and the scripts that put it, RIFE Kit in the browser, the packages and the models together (`build.mjs`) and copy them to a server (`publish.sh`): docs/release.md | what it announces, read from `models/models.json`, `docs/release_notes.md`, `docs/levels.md` and the packages |
+| `site` | the page of rife.cpp, with one section about RIFE Kit (Astro, static, zh and en; motion follows the scrolling and is left out where less is wished for) and the scripts that put it, RIFE Kit in the browser, the packages and the models together (`build.mjs`) and copy them to a server (`publish.sh`): docs/release.md | what it announces, read from `models/models.json`, `docs/kit_release_notes.md`, `docs/levels.md`, `docs/android.md`, `docs/plan.md`, `README.md` and the packages |
 
 - What the engine needs or uses of a GPU is decided and named in one place, `vulkan.cpp` (`describe`, `missing`, `features_of`); `rife_describe_gpu`, `device.describe` and the page "This device" only pass it on.
   With `RIFE_OPPONENTS` (CMake) `opponents.cpp` makes the two methods that RIFE Kit shows beside the network, DIS and MEMC (shaders/opponents, docs/vulkan.md). The library `rife` never has them.

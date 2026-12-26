@@ -24,6 +24,16 @@ The network on WebGPU: a TypeScript library, a page that plays a local video wit
 which buffers, images and launches it is asked for; `src/plan.ts` reads that list and `src/rife.ts` makes WebGPU objects of it. The kernels are those of `src/engine/shaders`, translated to WGSL by Slang when this
 folder is built. What a launch reads, its tiling and the choice of the level are therefore decided in one place for both APIs.
 
+New frames over a `<video>` whose metadata is loaded, on a `<canvas>` that lies over it:
+
+```js
+import { play } from './dist/player.js';
+
+const model = await (await fetch('rife-4.25.lite-exits.gguf')).arrayBuffer();
+const plan = await WebAssembly.compileStreaming(fetch('dist/plan.wasm'));
+await play({ video, canvas, model, plan });
+```
+
 ## Build
 
 Node 22, Slang (version in `cmake/shaders.cmake`), the Vulkan headers and Emscripten 4 or later; their places come from the environment or `.env` (`.env.example`).

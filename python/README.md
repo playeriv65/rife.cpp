@@ -13,6 +13,13 @@ for picture in between.frames(pictures, factor=2.5):  # a whole video, 24 to 60 
     ...
 ```
 
+From the source code, beside its folder:
+
+```
+curl -O --output-dir rife.cpp/models https://rifecpp.playeriv65.com/files/models-20261223/rife-4.25.lite-exits.gguf
+python -m pip install ./rife.cpp/python
+```
+
 In a stream every picture is used twice or more. As a `rife.Picture` it goes to the GPU once; `bgr=True` is for those of OpenCV, and `out` for memory that is there already:
 
 ```python

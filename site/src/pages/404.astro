@@ -1,6 +1,6 @@
 ---
 // What the server shows for an address that is not there, in both languages
-import icon from '../../../app/icon/icon.svg?raw';
+import Bar from '../Bar.astro';
 import '../style.css';
 import { texts } from '../texts';
 ---
@@ -11,14 +11,11 @@ import { texts } from '../texts';
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
     <meta name="color-scheme" content="light dark" />
-    <title>RIFE Kit</title>
+    <title>rife.cpp</title>
   </head>
   <body>
-    <header>
-      <Fragment set:html={icon} />
-      <h1>RIFE Kit</h1>
-    </header>
-    <main>
+    <Bar />
+    <main class="missing">
       <p class="what">{texts.zh.missing}</p>
       <p>
         <a href="/">{texts.zh.back}</a>

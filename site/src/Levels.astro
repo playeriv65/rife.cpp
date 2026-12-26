@@ -1,0 +1,97 @@
+---
+// The network, and where the three presets cut it: the picture that it sees gets smaller, and the last of its five blocks is left out. In every block the motion that it
+// has found by then, between the frames of How.astro. Changes by itself while it is seen, until somebody chooses
+import { Image } from 'astro:assets';
+import made from './assets/moment/new.webp';
+import picture from './assets/moment/first.webp';
+import { presets, type Language } from './release';
+import { texts } from './texts';
+const t = texts[Astro.currentLocale as Language];
+const files = import.meta.glob<{ default: ImageMetadata }>('./assets/moment/exit?.webp', { eager: true });
+const blocks = [32, 16, 8, 4, 1].map((scale, k) => ({ scale, motion: files[`./assets/moment/exit${k}.webp`]!.default }));
+const FIRST = 1;
+---
+
+<rife-levels
+  data-presets={JSON.stringify(presets)}
+  data-lines={t.lines('*')}
+  class:list={[presets[FIRST]!.block < 4 && 'cut']}
+  style={`--part: ${presets[FIRST]!.lines / 1080}`}
+>
+  <div class="choice" role="group" aria-label={t.levels}>
+    {t.presets.map((name, i) => (
+      <button type="button" aria-pressed={i === FIRST ? 'true' : 'false'}>
+        {name}
+      </button>
+    ))}
+  </div>
+  <div class="network">
+    <div class="in">
+      <div class="sees">
+        <Image src={picture} alt="" widths={[400]} quality={80} loading="lazy" />
+      </div>
+      <p>{t.sees}</p>
+      <p class="quiet lines">{t.lines(`${presets[FIRST]!.lines}`)}</p>
+    </div>
+    <div class="blocks">
+      {blocks.map(({ scale, motion }) => (
+        <div>
+          <img src={motion.src} width={motion.width} height={motion.height} alt="" loading="lazy" />
+          <p>1/{scale}</p>
+        </div>
+      ))}
+    </div>
+    <div class="out">
+      <Image src={made} alt="" widths={[400]} quality={80} loading="lazy" />
+      <p>{t.states.at(-1)}</p>
+      <p class="quiet">1080p</p>
+    </div>
+  </div>
+  <p class="number">
+    <span>{presets[FIRST]!.ms.toFixed(1)}</span>
+    <small>ms</small>
+  </p>
+</rife-levels>
+
+<script>
+  class Levels extends HTMLElement {
+    presets = JSON.parse(this.dataset['presets']!) as { lines: number; block: number; ms: number }[];
+    buttons = [...this.querySelectorAll('button')];
+    time = this.querySelector('.number span')!;
+    still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    at = 1;
+    timer = 0;
+    count = 0;
+
+    connectedCallback() {
+      this.buttons.forEach((button, i) => (button.onclick = () => (this.stop(), (this.still = true), this.show(i))));
+      new IntersectionObserver(([at]) => (this.stop(), at!.isIntersecting && !this.still && this.go()), { threshold: 0.6 }).observe(
+        this.querySelector('.network')!,
+      );
+    }
+    go() {
+      this.timer = window.setInterval(() => this.show((this.at + 1) % this.presets.length), 4000);
+    }
+    stop() {
+      clearInterval(this.timer);
+    }
+    show(n: number) {
+      const { lines, block, ms } = this.presets[n]!;
+      this.at = n;
+      this.buttons.forEach((e, i) => e.setAttribute('aria-pressed', `${i === n}`));
+      this.classList.toggle('cut', block < 4);
+      this.style.setProperty('--part', `${lines / 1080}`);
+      this.querySelector('.lines')!.textContent = this.dataset['lines']!.replace('*', `${lines}`);
+      cancelAnimationFrame(this.count);
+      const [from, began] = [Number(this.time.textContent), performance.now()];
+      const all = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600;
+      const step = () => {
+        const p = all ? Math.min(1, (performance.now() - began) / all) : 1;
+        this.time.textContent = (from + (ms - from) * p).toFixed(1);
+        if (p < 1) this.count = requestAnimationFrame(step);
+      };
+      step();
+    }
+  }
+  customElements.define('rife-levels', Levels);
+</script>

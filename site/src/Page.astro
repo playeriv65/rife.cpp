@@ -2,16 +2,19 @@
 import { getRelativeLocaleUrl } from 'astro:i18n';
 import { Image } from 'astro:assets';
 import icon from '../../app/icon/icon.svg?raw';
+import Bar from './Bar.astro';
 import Film from './Film.astro';
 import How from './How.astro';
-import { between, changes, kit, measured, models, packages, speeds, type File, type Language } from './release';
+import Levels from './Levels.astro';
+import inter from './assets/inter.woff2?url';
+import { againstAnchor, changes, compared, kit, laptop4K, models, packages, phoneWatts, speeds, type File, type Language } from './release';
 import './style.css';
 import { texts } from './texts';
 
 const language = Astro.currentLocale as Language;
 const other = language === 'zh' ? 'en' : 'zh';
 const t = texts[language];
-const pictures = import.meta.glob<{ default: ImageMetadata }>('./assets/*_*.webp', { eager: true });
+const player = import.meta.glob<{ default: ImageMetadata }>('./assets/*_player.webp', { eager: true })[`./assets/${language}_player.webp`]!.default;
 const REPOSITORY = 'https://github.com/playeriv65/rife.cpp';
 const programs =
   packages &&
@@ -22,7 +25,19 @@ const programs =
     { text: t.android, file: packages.programs.android },
   ].flatMap(({ text, file }) => (file ? [{ text, file }] : []));
 const megabytes = ({ bytes }: File) => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
-const share = (ms: number) => `${(100 * ms) / between}%`;
+const LONGEST = Math.max(...compared.others.map(({ ms }) => ms)); // both charts have one scale
+const charts = [
+  {
+    title: t.others,
+    bars: [
+      ...compared.others.map((bar) => ({ ...bar, own: false })),
+      { name: t.original, ms: compared.same, own: true },
+      { name: t.own(t.presets[2]!), ms: compared.quality, own: true },
+      { name: t.own(t.presets[1]!), ms: compared.balanced, own: true },
+    ],
+  },
+  { title: t.speed, bars: speeds.map(({ device, ms }) => ({ name: device, ms, own: true })) },
+];
 ---
 
 <!doctype html>
@@ -31,8 +46,12 @@ const share = (ms: number) => `${(100 * ms) / between}%`;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
     <meta name="color-scheme" content="light dark" />
-    <title>RIFE Kit</title>
+    <title>rife.cpp</title>
     <meta name="description" content={t.what} />
+    <meta property="og:image" content={new URL('/social.jpg', Astro.site)} />
+    <meta property="og:title" content="rife.cpp" />
+    <meta property="og:description" content={t.what} />
+    <link rel="preload" href={inter} as="font" type="font/woff2" crossorigin />
     <link rel="icon" type="image/svg+xml" href={`data:image/svg+xml,${encodeURIComponent(icon)}`} />
     {(['zh', 'en'] as const).map((l) => (
       <link rel="alternate" hreflang={l} href={new URL(getRelativeLocaleUrl(l), Astro.site)} />
@@ -43,94 +62,129 @@ const share = (ms: number) => `${(100 * ms) / between}%`;
     </script>}
   </head>
   <body>
-    <header>
-      <Fragment set:html={icon} />
-      <h1>RIFE Kit</h1>
+    <Bar>
+      <a class="button later" href={kit}>
+        {t.openKit}
+      </a>
       <a href={getRelativeLocaleUrl(other)} hreflang={other} lang={other === 'zh' ? 'zh-CN' : 'en'}>
         {t.other}
       </a>
-    </header>
+    </Bar>
     <main>
-      <p class="what">{t.what}</p>
-      <p class="start">
-        <a class="button" href={kit}>
-          {t.open}
-        </a>
-        {packages && (
-          <a class="button soft" href="#download">
-            {t.download}
+      <section class="opening night">
+        <Fragment set:html={icon} />
+        <h1>rife.cpp</h1>
+        <p class="what">{t.what}</p>
+        <dl class="facts">
+          {t.facts(laptop4K, phoneWatts).map(([value, unit, about]) => (
+            <div>
+              <dt>{about}</dt>
+              <dd class:list={['number', !unit && 'names']}>
+                {value}
+                {unit && <small>{unit}</small>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p class="start">
+          <a class="button" href={kit}>
+            {t.openKit}
           </a>
-        )}
-        <span class="quiet">{t.needs}</span>
-      </p>
+          <a class="button soft" href={REPOSITORY}>
+            GitHub
+          </a>
+        </p>
+      </section>
+
       <Film />
 
-      <section>
-        <h2>{t.features}</h2>
-        {t.shown.map(([name, title, text]) => (
-          <div class="shown">
+      <section class="speed">
+        <h2>{t.fast}</h2>
+        <div class="charts">
+          {charts.map(({ title, bars }) => (
             <div>
               <h3>{title}</h3>
-              <p>{text}</p>
-            </div>
-            <Image src={pictures[`./assets/${language}_${name}.webp`]!.default} alt={title} widths={[480, 760, 1200]} sizes="(max-width: 800px) 100vw, 760px" />
-          </div>
-        ))}
-      </section>
-
-      <section>
-        <h2>{t.speed}</h2>
-        <p class="text">{t.speedAbout(String(between), measured)}</p>
-        <table>
-          <thead>
-            <tr>
-              <td></td>
-              <td class="scale">
-                <span>0</span>
-                <span>{between} ms</span>
-              </td>
-              <th scope="col">{t.mean}</th>
-              <th scope="col">{t.p99}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {speeds.map(({ device, mean, p99 }) => (
-              <tr>
-                <th scope="row">{device}</th>
-                <td>
-                  <div class="bar">
-                    <i style={`width: ${share(mean)}`} />
-                    <b style={`left: ${share(p99)}`} />
+              <dl class="bars">
+                {bars.map(({ name, ms, own }) => (
+                  <div class:list={[own && 'own']}>
+                    <dt>{name}</dt>
+                    <dd>
+                      <i style={`--share: ${(ms / LONGEST).toFixed(4)}`} />
+                      {ms.toFixed(1)} ms
+                    </dd>
                   </div>
-                </td>
-                <td>{mean.toFixed(1)} ms</td>
-                <td>{p99.toFixed(1)} ms</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p class="text">{t.runs}</p>
+                ))}
+              </dl>
+            </div>
+          ))}
+        </div>
+        <p>
+          <a href={`${REPOSITORY}/blob/main/docs/vulkan.md#${againstAnchor}`}>{t.measured}</a>
+        </p>
       </section>
 
-      <section>
-        <h2>{t.how}</h2>
-        <How />
-        <ol>
-          {t.steps.map(([title, text]) => (
+      <section class="places raised">
+        <h2>{t.everywhere}</h2>
+        <p class="text">{t.everywhereAbout}</p>
+        <ul>
+          {t.places.map(([kind, name, devices]) => (
             <li>
-              <h3>{title}</h3>
-              <p>{text}</p>
+              <i class={kind} aria-hidden="true" />
+              <h3>{name}</h3>
+              <p>{devices}</p>
             </li>
           ))}
-        </ol>
-        <p class="text">{t.levels}</p>
+        </ul>
+      </section>
+
+      <section class="adjusts">
+        <h2>{t.levels}</h2>
+        <p class="text">{t.levelsAbout}</p>
+        <Levels />
+        <p class="quiet">{t.each}</p>
+      </section>
+
+      <section class="kit night">
+        <h2>RIFE Kit</h2>
+        <p class="about">{t.kit}</p>
+        <p class="start">
+          <a class="button" href={kit}>
+            {t.open}
+          </a>
+          {packages && (
+            <a class="button soft" href="#download">
+              {t.download}
+            </a>
+          )}
+        </p>
+        <Image src={player} alt="" widths={[480, 760, 1200]} sizes="(max-width: 1168px) 100vw, 1120px" />
+      </section>
+
+      <How />
+
+      <section class="raised developers">
+        <h2>{t.developers}</h2>
+        <dl class="ways">
+          {t.ways.map(([path, name, about]) => (
+            <div>
+              <dt>
+                <a href={`${REPOSITORY}/blob/main/${path}`}>{name}</a>
+              </dt>
+              <dd>{about}</dd>
+            </div>
+          ))}
+        </dl>
+        <p class="links">
+          {t.links.map(([path, text]) => (
+            <a href={path.startsWith('#') ? REPOSITORY + path : `${REPOSITORY}/blob/main/${path}`}>{text}</a>
+          ))}
+        </p>
       </section>
 
       {packages && programs && (
         <section id="download">
           <h2>
-            {t.download}
-            <span> {packages.version}</span>
+            RIFE Kit <span>{packages.version}</span>
           </h2>
           <ul>
             {programs.map(({ text, file }) => (
@@ -139,7 +193,7 @@ const share = (ms: number) => `${(100 * ms) / between}%`;
                   <h3>{text}</h3>
                   <p class="quiet">{file.name}</p>
                 </div>
-                <a class="button soft" href={file.address} download aria-label={`${t.download} ${file.name}`}>
+                <a class="button soft" href={file.address} download aria-label={`${t.download} ${file.name}, ${megabytes(file)}`}>
                   {megabytes(file)}
                 </a>
               </li>
@@ -171,9 +225,8 @@ const share = (ms: number) => `${(100 * ms) / between}%`;
 
       <section id={packages ? undefined : 'download'}>
         <h2>{t.models}</h2>
-        <p class="text">{t.inside}</p>
         <ul>
-          {models.map(({ name, date, tags, description, publisher, license, file }) => (
+          {models.map(({ name, tags, description, publisher, license, file }) => (
             <li>
               <div>
                 <h3>
@@ -184,50 +237,30 @@ const share = (ms: number) => `${(100 * ms) / between}%`;
                 </h3>
                 <p>{description[language === 'zh' ? 'zh-CN' : 'en-US']}</p>
                 <p class="quiet">
-                  {date} · {license} · <a href={publisher.url}>{t.publishers[publisher.name] ?? publisher.name}</a>
+                  {license} · <a href={publisher.url}>{t.publishers[publisher.name] ?? publisher.name}</a>
                 </p>
               </div>
-              <a class="button soft" href={file.address} download aria-label={`${t.download} ${file.name}`}>
+              <a class="button soft" href={file.address} download aria-label={`${t.download} ${file.name}, ${megabytes(file)}`}>
                 {megabytes(file)}
               </a>
             </li>
           ))}
         </ul>
-        <details>
-          <summary>{t.sums}</summary>
-          {models.map(({ file }) => (
-            <p class="sum">
-              {file.name}
-              <br />
-              {file.sha256}
-            </p>
-          ))}
-        </details>
       </section>
 
       <section class="last">
-        <div>
-          <h2>{t.developers}</h2>
-          <p class="links">
-            {t.links.map(([path, text]) => (
-              <a href={path ? `${REPOSITORY}/blob/main/${path}` : REPOSITORY}>{text}</a>
-            ))}
-          </p>
-        </div>
-        <div>
-          <h2>{t.credits}</h2>
+        <h2>{t.credits}</h2>
+        <p>
+          {t.rife[0]} <a href="https://github.com/hzwer/Practical-RIFE">RIFE</a>
+          {language === 'en' && ' '}
+          {t.rife[1]}
+        </p>
+        {packages && (
           <p>
-            {t.rife[0]} <a href="https://github.com/hzwer/Practical-RIFE">RIFE</a>
-            {language === 'en' && ' '}
-            {t.rife[1]}
+            {t.player}{' '}
+            {packages.sources.map(({ address, name }, i) => [i > 0 && ', ', <a href={address}>{name.includes('android') ? 'Android' : 'Windows'}</a>])}
           </p>
-          {packages && (
-            <p>
-              {t.player}{' '}
-              {packages.sources.map(({ address, name }, i) => [i > 0 && ', ', <a href={address}>{name.includes('android') ? 'Android' : 'Windows'}</a>])}
-            </p>
-          )}
-        </div>
+        )}
       </section>
     </main>
   </body>

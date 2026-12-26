@@ -84,7 +84,7 @@ the draft. The portable zip is made from the signed programs. The configurations
 
 # The site
 
-https://rifecpp.playeriv65.com is static: `/` the product page, `/kit/` RIFE Kit in the browser, `/files/` packages and models under the names of their releases. The workflow `site` builds and copies it when a release of RIFE Kit or of models is published, and by hand;
+https://rifecpp.playeriv65.com is static: `/` the page of rife.cpp, which leads to RIFE Kit, `/kit/` RIFE Kit in the browser, `/files/` packages and models under the names of their releases. The workflow `site` builds and copies it when a release of RIFE Kit or of models is published, and by hand;
 without the secrets below it says so and does nothing. Before the first release of RIFE Kit the page offers no packages. A file under `/files/` never changes and is never deleted; pages and catalog come after the files, and the pages change in one step.
 
 By hand, with Flutter, Node 24, uv, web/dist (`web/README.md`) and `npm ci` in `site`:

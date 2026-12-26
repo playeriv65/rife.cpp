@@ -1,0 +1,18 @@
+---
+// The thin bar that stays at the top. What is `later` in it comes once the buttons of the opening are out of sight
+import icon from '../../app/icon/icon.svg?raw';
+---
+
+<header class="night">
+  <a class="name" href={Astro.url.pathname.startsWith('/en') ? '/en/' : '/'}>
+    <Fragment set:html={icon} />
+    rife.cpp
+  </a>
+  <slot />
+</header>
+
+<script>
+  const start = document.querySelector('.opening .start');
+  const later = document.querySelector('.later');
+  if (start && later) new IntersectionObserver(([at]) => later.classList.toggle('hidden', at!.isIntersecting), { rootMargin: '-52px 0px 0px' }).observe(start);
+</script>
