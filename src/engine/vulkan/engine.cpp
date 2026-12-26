@@ -694,7 +694,6 @@ void VulkanEngine::State::hand_over(const Job& job, const rife_output& out) cons
 #ifdef RIFE_OPPONENTS
 // Records: an area of the planes in frames.output by another method
 void VulkanEngine::State::compute_beside(Recording& work, const int slots[2], const rife_frame& a, const rife_frame& b, float t, const Beside& beside) {
-  if (!opponents) opponents = std::make_unique<Opponents>(vk, frames);
   const uint64_t ids[] = {a.id, b.id};
   for (const Launch& l : opponents->beside(beside.method, slots, ids, t, a.full_range != 0, a.chroma_location, beside.area)) work.add(l);
 }
@@ -725,7 +724,13 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
   if (wanted != run)
     for (const Launch& l : network.flow_at(slots[0], slots[1], ran_at, speed.block)) work.add(l);
   run = wanted;
-  for (const Launch& l : network.output(slots[0], slots[1], t, ran_at, speed.block, a.chroma_location)) work.add(l);
+#ifdef RIFE_OPPONENTS
+  if (beside && !opponents) opponents = std::make_unique<Opponents>(vk, frames);
+  const int columns = beside ? opponents->others(beside->area) : 0;
+#else
+  constexpr int columns = 0;
+#endif
+  for (const Launch& l : network.output(slots[0], slots[1], t, ran_at, speed.block, a.chroma_location, columns)) work.add(l);
 #ifdef RIFE_OPPONENTS
   if (beside) compute_beside(work, slots, a, b, t, *beside);
 #else

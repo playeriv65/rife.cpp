@@ -326,11 +326,11 @@ Program Network::flow_at(int i, int j, float run, int last) {
   return at_time(p, run);
 }
 
-Program Network::output(int i, int j, float t, float run, int last, int chroma_location) {
+Program Network::output(int i, int j, float t, float run, int last, int chroma_location, int columns) {
   const Shown shown{corrects(run), run != t, chroma_location};
-  const std::string key =
-      "output " + std::to_string(last) + (shown.corrected ? " corrected" : "") + (shown.moved ? " moved" : "") + " chroma " + std::to_string(chroma_location);
-  return at_time(pair_part(i, j, key, [&](Program& q) { output(q, last, i, j, shown); }), t);
+  const std::string key = "output " + std::to_string(last) + (shown.corrected ? " corrected" : "") + (shown.moved ? " moved" : "") + " chroma " +
+                          std::to_string(chroma_location) + " columns " + std::to_string(columns);
+  return at_time(pair_part(i, j, key, [&](Program& q) { output(q, last, i, j, shown, columns); }), t);
 }
 
 // The parts are kept and used later. Without what a derived class does when a frame really comes
@@ -939,7 +939,7 @@ void Network::correct(Program& p, int last, int slot0, int slot1) {
 
 // The planes of the output frame, those of the same size in one launch. Those of another size take turns with them, kRows of the frame at a time: flow and mask
 // are then still in the cache (docs/vulkan.md). Not tried on Adreno
-void Network::output(Program& p, int last, int slot0, int slot1, Shown shown) {
+void Network::output(Program& p, int last, int slot0, int slot1, Shown shown, int columns) {
   const int slots[] = {slot0, slot1};
   std::vector<std::pair<Launch, const Frames::Plane*>> whole;
   for (int first = 0, count; first < 3; first += count) {
@@ -951,7 +951,8 @@ void Network::output(Program& p, int last, int slot0, int slot1, Shown shown) {
     std::vector<int> constants = flow_sources(last, shown.corrected, shown.corrected ? 0 : -1, binds, a.flow);
     constants.insert(constants.end(), {filter, 4 / plane.bytes, count, shown.moved});
     a.h = plane.size.h, a.w = plane.size.w;
-    whole.emplace_back(vk.launch(Kernel("output", constants), "output frame", binds, a, ::tiles(plane.row_words, 16)), &plane);
+    const int words = columns ? std::min(plane.row_words, ::tiles(::tiles(columns, 1 << plane.sub_x), 4 / plane.bytes)) : plane.row_words;
+    whole.emplace_back(vk.launch(Kernel("output", constants), "output frame", binds, a, ::tiles(words, 16)), &plane);
     whole.back().first.time_at = offsetof(OutputArgs, flow) + offsetof(FlowArgs, t);
   }
   constexpr int kRows = 64;

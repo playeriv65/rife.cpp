@@ -1,6 +1,7 @@
 // The methods that RIFE Kit shows beside the network, from the literature: optical flow (DIS) and motion compensation in blocks (MEMC). Kernels:
 // src/engine/shaders/opponents. Only in builds with RIFE_OPPONENTS.
 #pragma once
+#include <algorithm>
 #include <map>
 #include <string>
 #include <vector>
@@ -16,6 +17,11 @@ class Opponents {
   Opponents(Vulkan& vk, const Frames& frames);
   // An area of the output at time t between the frames ids[] in slots[]: what is still missing for it. The motion is found once per pair
   Program beside(rife_method method, const int slots[2], const uint64_t ids[2], float t, bool full_range, int chroma_location, const rife_area& area);
+  // How many columns of the frame are left for the network, as in Network::output
+  int others(const rife_area& area) const {
+    const Size& all = frames_.plane[0].size;
+    return area.y <= 0 && area.height >= all.h && area.x + area.width >= all.w ? std::max(area.x, 1) : 0;
+  }
   void forget();  // other frames have the same ids now
 
   // Its steps. The frame in `slot` is new

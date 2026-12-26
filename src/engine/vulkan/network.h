@@ -140,7 +140,8 @@ class Network {
   // motion
   static constexpr float kMiddle = 0.5f;
   virtual Program flow_at(int i, int j, float run, int last);
-  Program output(int i, int j, float t, float run, int last, int chroma_location);
+  // columns: only so many of the frame are needed, 0: all; a few more may be written
+  Program output(int i, int j, float t, float run, int last, int chroma_location, int columns = 0);
   // Launches with all kernels that a new frame and an output after block `last` may need, only to have them compiled before
   Program every_kernel(int last);
   // Call it when the GPU has the launches of the calls above: does what another unit computes of them, and returns when that is done
@@ -227,7 +228,7 @@ class Network {
   std::vector<int> flow_sources(int last, bool stored, int level, std::vector<Bind>& binds, FlowArgs& a);
   void measure(Program& p, int last);
   void correct(Program& p, int last, int slot0, int slot1);
-  void output(Program& p, int last, int slot0, int slot1, Shown shown);
+  void output(Program& p, int last, int slot0, int slot1, Shown shown, int columns);
 
   Vulkan& vk;
   PackedWeights& weights;

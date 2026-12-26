@@ -210,7 +210,7 @@ class Player {
     const Run wanted = {speed.sized, speed.block, a, b, ran_at};
     if (wanted != run_) add(network.flow_at(slots[0], slots[1], ran_at, speed.block));
     run_ = wanted;
-    add(network.output(slots[0], slots[1], t, ran_at, speed.block, chroma_location_));
+    add(network.output(slots[0], slots[1], t, ran_at, speed.block, chroma_location_, beside_.method ? opponents_->others(beside_.area) : 0));
     if (beside_.method) add(opponents_->beside(beside_.method, slots, pair, t, full_range, chroma_location_, beside_.area));
     return finished();
   }

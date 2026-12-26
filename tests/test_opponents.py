@@ -91,11 +91,14 @@ def test_the_motion_is_found(kit, small_model, method, kind, bits):
         assert error < 0.2 * without, (plane, error, without)
 
 
+@pytest.mark.parametrize(
+    'area', [(322, 34, 201, 160), (322, 0, W - 322, H)]
+)  # the second: the network makes only the rest
 @pytest.mark.parametrize('method', METHODS)
-def test_only_the_area_changes(kit, small_model, method):
+def test_only_the_area_changes(kit, small_model, method, area):
     films = scene(0), scene(2)
     a, b = (frame(film, i + 1) for i, film in enumerate(films))
-    x, y, w, h = area = (322, 34, 201, 160)
+    x, y, w, h = area
     with kit.open(small_model, Video(W, H, 8, 1, 1)) as network:
         plain, whole = network.interpolate(a, b, level=0), beside(network, method, a, b)
         made = beside(network, method, a, b, area=area)
