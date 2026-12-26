@@ -45,6 +45,45 @@ async function open(script = '', query = '') {
 const film = (expression) => `(() => { const v = document.querySelector('video'); return ${expression}; })()`;
 const frames = `document.querySelector('canvas[style*="visible"]')`;
 
+// A browser whose GPU has room for so many MB, all devices together, and counts a buffer or image until it is destroyed or its page is gone, as WebKit does:
+// a device that is destroyed frees nothing. What does not fit makes an error (`full`) or ends the device (`lost`). gpu.lose() ends the present one
+const phone = (megabytes, way) => `(() => {
+  const gpu = (window.gpu = { used: 0, most: 0, refused: 0 });
+  const { requestDevice } = GPUAdapter.prototype;
+  GPUAdapter.prototype.requestDevice = async function (d) {
+    const device = await requestDevice.call(this, d);
+    let lose;
+    const lost = new Promise((done) => (lose = done));
+    const destroy = device.destroy.bind(device);
+    let ours = false;
+    device.lost.then((info) => ours || lose(info));
+    Object.defineProperty(device, 'lost', { value: lost });
+    gpu.lose = () => ((ours = true), destroy(), lose({ reason: 'unknown', message: 'Device lost.' }));
+    const kept = (make, bytes) => (d) => {
+      const size = bytes(d);
+      if (gpu.used + size > ${megabytes} * 2 ** 20) {
+        ++gpu.refused;
+        if ('${way}' === 'lost') setTimeout(gpu.lose);
+        else device.dispatchEvent(new GPUUncapturedErrorEvent('uncapturederror', { error: new GPUOutOfMemoryError('Allocation failure.') }));
+        return make(d);
+      }
+      const object = make(d);
+      gpu.most = Math.max(gpu.most, (gpu.used += size));
+      const end = object.destroy.bind(object);
+      let there = true;
+      object.destroy = () => ((gpu.used -= there ? size : 0), (there = false), end());
+      return object;
+    };
+    const VALUES = { r: 1, rg: 2, rgba: 4 };
+    device.createBuffer = kept(device.createBuffer.bind(device), (d) => d.size);
+    device.createTexture = kept(device.createTexture.bind(device), ({ size: [w, h], format }) => {
+      const [, values, bits] = /^(rgba|rg|r)(\\d+)/.exec(format);
+      return (w * h * VALUES[values] * bits) / 8;
+    });
+    return device;
+  };
+})()`;
+
 // The button of the log that folds it
 const LAST = `(() => { const b = [...document.querySelectorAll('#log button')].at(-1)?.getBoundingClientRect(); return b && JSON.stringify([b.x + 9, b.y + 9]); })()`;
 
@@ -53,6 +92,7 @@ const TESTS = {
   async quality() {
     const app = await open('', '?log');
     await app.tap('收起', 60, LAST);
+    await app.sees('可以运行 RIFE'); // the button waits for the GPU
     await app.tap('测速');
     await app.sees('重新测', 200);
     await app.shot('phone_1_measured');
@@ -75,7 +115,60 @@ const TESTS = {
     await app.shot('phone_4_log');
     return app;
   },
+  // The whole test of the speed and the demo fit into 300 MB, and nothing is left behind
+  async room() {
+    const app = await open(phone(300, 'full'));
+    await app.sees('可以运行 RIFE'); // the button waits for the GPU
+    await app.tap('测速');
+    await app.sees('重新测', 200);
+    const test = await app.page.evaluate('({ ...gpu })');
+    assert.equal(test.used, 0);
+    await app.tap('播放器');
+    await app.tap('看演示');
+    await app.until(frames, 'a new frame', 120);
+    await sleep(9000);
+    const { used, most, refused } = await app.page.evaluate('({ ...gpu })');
+    console.log(`at most ${mb(test.most)} while the speed is tested; ${mb(used)} with the demo, at most ${mb(most)}`);
+    assert.equal(refused, 0);
+    return app;
+  },
+  // Without room for all levels the test still says what the others are, and the demo goes on with what fits
+  full: () => tight('full'),
+  lost: () => tight('lost'),
+  // The GPU goes away in the middle of a film
+  async again() {
+    const app = await open(phone(1000, 'full'));
+    await app.tap('播放器');
+    await app.tap('看演示');
+    await app.until(frames, 'a new frame', 120);
+    await sleep(3000);
+    await app.page.evaluate('gpu.lose()');
+    await app.until(`!${frames}`, 'the film as it is');
+    await app.until(`document.body.innerText.includes('已换成更省的方式')`, 'what happened');
+    await app.shot('phone_5_again');
+    await app.until(frames, 'a new frame after that', 120);
+    return app;
+  },
 };
+const mb = (bytes) => `${Math.round(bytes / 2 ** 20)} MB`;
+async function tight(way) {
+  const app = await open(phone(90, way));
+  await app.sees('可以运行 RIFE'); // the button waits for the GPU
+  await app.tap('测速');
+  await app.sees('重新测', 200);
+  assert(!(await app.page.evaluate(app.place('显存不足'))));
+  const [test] = Object.values(JSON.parse(await app.page.evaluate(`localStorage.getItem('rife-kit')`)).speed);
+  console.log(way, JSON.stringify(test.sizes));
+  await app.shot(`phone_6_${way}`);
+  assert(await app.page.evaluate('gpu.refused'));
+  await app.tap('播放器');
+  await app.tap('看演示');
+  await app.until(frames, 'a new frame', 120);
+  await sleep(12000);
+  assert(await app.page.evaluate(`!!${frames}`));
+  console.log(await app.page.evaluate('JSON.stringify(gpu)'));
+  return app;
+}
 
 let code = 0;
 const chosen = process.env.RIFE_TESTS && process.env.RIFE_TESTS.split(',');

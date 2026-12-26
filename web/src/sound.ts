@@ -48,6 +48,9 @@ export class Sound {
   // Only after a click or key in the page: before, browsers let no AudioContext run, and the element would fall silent
   private connect(): Line | undefined {
     if (this.video.muted || !navigator.userActivation?.hasBeenActive) return undefined;
+    // An iPhone whose switch is on silent plays a film aloud, but not what goes through an AudioContext, unless the page says that it is a player
+    const { audioSession } = navigator as { audioSession?: { type: string } };
+    if (audioSession) audioSession.type = 'playback';
     const context = this.make();
     const delay = context.createDelay(1);
     try {

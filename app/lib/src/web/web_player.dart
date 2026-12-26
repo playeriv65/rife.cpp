@@ -253,6 +253,11 @@ class WebPlayer implements Player {
     _apply();
   }
 
+  /// How often the GPU has given up in this page (Engine.play), and since when the present network runs.
+  int _less = 0;
+  static const _most = 3;
+  DateTime? _since;
+
   /// A network fits one size of video, and stays for the next film of that size.
   Future<void> _prepare() async {
     final model = _model;
@@ -263,12 +268,13 @@ class WebPlayer implements Player {
     _made = wanted;
     FramePlayer? made;
     try {
-      made = await (await engine).play(_video, _picture.newCanvas(), ModelFile.parse(model)).toDart;
+      made = await (await engine).play(_video, _picture.newCanvas(), ModelFile.parse(model), _less).toDart;
     } on Object catch (error) {
       if (_made == wanted) _complain(error);
       return;
     }
     if (_made != wanted) return made.stop();
+    _since = DateTime.now();
     _frames = made..onerror = ((JSAny error) => _made == wanted ? _complain(error) : null).toJS;
     _apply();
   }
@@ -281,9 +287,10 @@ class WebPlayer implements Player {
 
   void _complain(Object error) {
     _drop();
+    final (name, message) = thrown(error);
+    if (name == 'device_failed' && _less < _most) return unawaited(_again());
     if (_complained) return;
     _complained = true;
-    final (name, message) = thrown(error);
     _reports?.addError(
       PlayerException(switch (name) {
         'NotSupportedError' => 'no_webgpu',
@@ -291,6 +298,25 @@ class WebPlayer implements Player {
         _ => 'not_smooth',
       }, message),
     );
+  }
+
+  /// Another device after the GPU was lost or full. The film goes on meanwhile, as it is. Phones take the GPU from a page that is not seen: that says nothing of its size.
+  Future<void> _again() async {
+    final long = _since != null && DateTime.now().difference(_since!) > const Duration(seconds: 30);
+    _since = null;
+    if (document.visibilityState == 'hidden') {
+      final seen = Completer<void>();
+      document.addEventListener(
+        'visibilitychange',
+        ((Event _) => seen.complete()).toJS,
+        AddEventListenerOptions(once: true),
+      );
+      await seen.future;
+    } else if (!long) {
+      ++_less;
+      _picture.say(_texts.lessForGpu);
+    }
+    await _prepare();
   }
 
   void _apply() {

@@ -108,6 +108,7 @@
   "recommended": "Recommended",
   "loweredTo": "Now {level}, to keep up",
   "@loweredTo": {"placeholders": {"level": {"type": "String"}}},
+  "lessForGpu": "The GPU gave up. New frames go on with less for it to do",
   "sameLevel": "Same as {presets}",
   "@sameLevel": {"placeholders": {"presets": {"type": "String"}}},
   "handTooSlow": "This level takes longer than there is time here, so some frames are left out. A preset keeps up.",

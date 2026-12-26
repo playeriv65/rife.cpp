@@ -319,6 +319,9 @@ class L10nZh extends L10n {
   }
 
   @override
+  String get lessForGpu => '显卡撑不住，已换成更省的方式';
+
+  @override
   String sameLevel(String presets) {
     return '与$presets相同';
   }

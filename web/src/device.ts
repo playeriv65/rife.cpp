@@ -1,4 +1,5 @@
 // What a GPU is and does, as a browser sees it: for the page "This device" of RIFE Kit. Names as in the actions device.describe and device.rates (docs/cli.md).
+import { open, small } from './gpu.js';
 import { kernels } from './rates.js';
 
 export interface Facts {
@@ -34,29 +35,29 @@ export function describe({ info, features, limits }: GPUAdapter): Facts {
 }
 
 export interface Rates {
-  read_gb_s: number; // memory, 64 MB; a copy counts both directions
+  read_gb_s: number; // memory, 64 MB, on a phone 32; a copy counts both directions
   write_gb_s: number;
   copy_gb_s: number;
   fp16_tflops?: number; // multiply-adds, two operations each
   fp32_tflops: number;
 }
 
-const BIG = 1 << 26; // bytes
 const LEAST = 20; // ms of a launch: browsers round times to 0.1 ms, and tell none at all without `timestamp-query`
 
 export async function rates(adapter: GPUAdapter): Promise<Rates> {
   const wanted: GPUFeatureName[] = ['shader-f16', 'timestamp-query'];
   const { maxComputeInvocationsPerWorkgroup, maxComputeWorkgroupSizeX } = adapter.limits;
-  const device = await adapter.requestDevice({
+  const device = await open(adapter, {
     requiredFeatures: wanted.filter((f) => adapter.features.has(f)),
     requiredLimits: { maxComputeInvocationsPerWorkgroup, maxComputeWorkgroupSizeX },
   });
+  const BIG = small() ? 1 << 25 : 1 << 26; // bytes: more than any cache
   const buffer = (size: number, usage: number) => device.createBuffer({ label: 'rates', size, usage: usage | GPUBufferUsage.COPY_DST });
   const [from, to] = [buffer(BIG, GPUBufferUsage.STORAGE), buffer(BIG, GPUBufferUsage.STORAGE)];
   const [args, constants] = [buffer(32, GPUBufferUsage.UNIFORM), buffer(512, GPUBufferUsage.UNIFORM)];
-  const noise = new Uint32Array(BIG / 4); // pairs of fp16 between 0.5 and 1, so that no sum grows too large
+  const noise = new Uint32Array((1 << 20) / 4); // pairs of fp16 between 0.5 and 1, so that no sum grows too large
   for (let i = 0, z = 1; i < noise.length; ++i) noise[i] = 0x38003800 | (((z = (Math.imul(z, 1664525) + 1013904223) >>> 0) >>> 6) & 0x03ff03ff);
-  device.queue.writeBuffer(from, 0, noise);
+  for (let at = 0; at < BIG; at += noise.byteLength) device.queue.writeBuffer(from, at, noise);
   device.queue.writeBuffer(constants, 0, new Float32Array(128).fill(0.75));
 
   const milliseconds = async (pipeline: GPUComputePipeline, group: GPUBindGroup, groups: number, repeats: number) => {

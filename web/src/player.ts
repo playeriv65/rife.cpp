@@ -1,5 +1,6 @@
 // Plays the frames of a <video> with new ones between them on a canvas of its own. The video element goes on by itself and stays the source of picture, sound and time;
 // the canvas runs a little behind it, because a new frame needs the next one too, and the sound is held back by as much.
+import { causeOf, open, small } from './gpu.js';
 import { needs, Rife, type Options, type Source, type Wish } from './rife.js';
 import type { Size, Timed } from './plan.js';
 import { Screen } from './screen.js';
@@ -39,20 +40,35 @@ const SLOWLY = 0.02; // the picture runs at most by so much faster or slower tha
 const SPAN = 2000; // ms that `status` counts
 const EVENTS = ['seeking', 'pause', 'emptied', 'ended', 'waiting', 'enterpictureinpicture'];
 
+// What is left out when the GPU had no room or gave up: better levels than the first one, then lines of the picture
+const LESS = [{}, { first: true }, { first: true, lines: 720 }, { first: true, lines: 480 }];
+
+// The size of our picture: on a phone no larger than its screen, which would only show less of it and keep more. Even, for the planes of colour
+export function sizeOf(width: number, height: number, screen?: { width: number; height: number }, lines = Infinity): { width: number; height: number } {
+  const [long, short] = screen ? [Math.max(screen.width, screen.height), Math.min(screen.width, screen.height)] : [Infinity, Infinity];
+  const share = Math.min(1, long / Math.max(width, height), short / Math.min(width, height), lines / Math.min(width, height));
+  const even = (n: number) => 2 * Math.round((n * share) / 2);
+  return share < 1 ? { width: even(width), height: even(height) } : { width, height };
+}
+
 // Everything for a video whose size is known: a device, the network, the player. It begins with the lowest level; the better ones are compiled and measured while the video
-// plays, by a second network, because measuring takes the place of the frames that are held. The canvas gets the size of the video
+// plays, by a second network, because measuring takes the place of the frames that are held. A phone has no room for two: there the element is seen for that moment. The
+// canvas gets the size of the picture. less: how often the GPU has given up with this video, 0 to 3
 export async function play(
   given: Pick<Options, 'model' | 'plan'> & {
     video: HTMLVideoElement;
     canvas: HTMLCanvasElement;
+    less?: number;
     told?: (done: number, needed: number) => void; // kernels, until the first new frame can be made
   },
 ): Promise<Player> {
-  const { video, canvas, model, plan, told } = given;
+  const { video, canvas, model, plan, told, less = 0 } = given;
   const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('This browser has no WebGPU', { cause: { is: 'no_webgpu' } });
-  const device = await adapter.requestDevice(needs(adapter));
-  const options = { model, plan, video: { width: video.videoWidth, height: video.videoHeight, rgb: false }, fullRange: true };
+  const { first = false, lines } = LESS[less] as { first?: boolean; lines?: number };
+  const pixels = small() ? { width: screen.width * devicePixelRatio, height: screen.height * devicePixelRatio } : undefined;
+  const device = await open(adapter, needs(adapter));
+  const options = { model, plan, video: { ...sizeOf(video.videoWidth, video.videoHeight, pixels, lines), rgb: false }, fullRange: true };
   try {
     const rife = await Rife.open(device, options);
     const most = 2 * SHARE * (1000 / 60); // twice what a frame may take: a GPU that has been idle is slow at first
@@ -61,26 +77,39 @@ export async function play(
       throw new Error(`This GPU is too slow for this video: ${Math.round(alone[0])} ms per frame`, { cause: { is: 'too_slow', ms: alone[0] } });
     rife.choose(alone);
     const player = new Player(rife, video, canvas);
-    device.onuncapturederror = ({ error }) => player.fail(error);
-    void device.lost.then(({ reason, message }) => reason === 'destroyed' || player.fail(new Error(message)));
-    void better(rife, options, alone, most)
+    const fail = async (e: unknown) => player.fail(await causeOf(device, e));
+    device.onuncapturederror = ({ error }) => void fail(error);
+    void device.lost.then(({ reason, message }) => void (reason === 'destroyed' || fail(new Error(message))));
+    void (first ? Promise.resolve() : small() ? betterAlone(player, rife, alone, most) : better(rife, options, alone, most))
       .catch((e) => player.stopped || console.warn(e)) // the levels that are there go on
       .finally(() => setTimeout(() => (player.settled = true), SPAN));
     return player;
   } catch (e) {
+    const cause = await causeOf(device, e);
     device.destroy();
-    throw e;
+    throw cause;
   }
 }
 
+const another = (rife: Rife, alone: number[], most: number) => rife.levels[alone.length]?.automatic && alone[alone.length - 1] <= most;
+
 async function better(rife: Rife, options: Options, alone: number[], most: number): Promise<void> {
   const other = await Rife.open(rife.device, { ...options, calm: true });
-  while (rife.levels[alone.length]?.automatic && alone[alone.length - 1] <= most) {
+  while (another(rife, alone, most)) {
     alone.push(await other.time(alone.length, REST));
     await rife.prepare(alone.length - 1); // the browser still has these pipelines
     rife.choose(alone);
   }
   other.destroy();
+}
+
+async function betterAlone(player: Player, rife: Rife, alone: number[], most: number): Promise<void> {
+  rife.calm();
+  while (another(rife, alone, most) && !player.stopped) {
+    await rife.prepare(alone.length);
+    alone.push(await player.aside(() => rife.time(alone.length)));
+    rife.choose(alone);
+  }
 }
 
 export class Player {
@@ -113,6 +142,19 @@ export class Player {
   private helps = false; // new frames are wanted for this rate, and the video is on the page
   private makes = true;
   settled = false;
+  private busyElsewhere = false;
+  private readonly width: number; // of the video
+  private readonly height: number;
+  // The network does something else for a moment, and the element is seen
+  async aside<T>(work: () => Promise<T>): Promise<T> {
+    this.busyElsewhere = true;
+    this.interrupted();
+    try {
+      return await work();
+    } finally {
+      this.busyElsewhere = false;
+    }
+  }
   private wish: Wish = { level: Infinity, stays: false };
   // The level for the next frames, by name (Plan.find). One that stays is used as soon as its kernels are compiled; until then the one before goes on
   set wanted(name: string) {
@@ -169,6 +211,7 @@ export class Player {
     private readonly video: HTMLVideoElement,
     private readonly canvas: HTMLCanvasElement,
   ) {
+    [this.width, this.height] = [video.videoWidth, video.videoHeight];
     this.screen = new Screen(rife, canvas);
     this.sound = new Sound(video);
     const offset = HELD_UP / AWAY;
@@ -265,7 +308,7 @@ export class Player {
     const frames = presentedFrames - this.presented;
     this.presented = presentedFrames;
     // Another size: the network for it is not here yet
-    if (this.video.paused || this.video.seeking || this.video.videoWidth !== this.canvas.width || this.video.videoHeight !== this.canvas.height) return;
+    if (this.busyElsewhere || this.video.paused || this.video.seeking || this.video.videoWidth !== this.width || this.video.videoHeight !== this.height) return;
     const newest = this.waiting[this.waiting.length - 1] ?? this.frames[this.frames.length - 1];
     if (newest && mediaTime <= newest.time) this.interrupted();
     this.clock.told(mediaTime, now, this.video.playbackRate);

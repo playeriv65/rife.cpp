@@ -650,6 +650,12 @@ abstract class L10n {
   /// **'Now {level}, to keep up'**
   String loweredTo(String level);
 
+  /// No description provided for @lessForGpu.
+  ///
+  /// In en, this message translates to:
+  /// **'The GPU gave up. New frames go on with less for it to do'**
+  String get lessForGpu;
+
   /// No description provided for @sameLevel.
   ///
   /// In en, this message translates to:

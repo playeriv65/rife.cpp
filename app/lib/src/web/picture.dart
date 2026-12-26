@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -93,6 +94,16 @@ class Picture {
         )..textContent = name,
       );
     }
+  }
+
+  /// A line at the upper edge of the film, for some seconds.
+  void say(String text) {
+    final line = _div(
+      'position:absolute;left:50%;top:var(--names);transform:translateX(-50%);width:max-content;max-width:88%;padding:8px 14px;border-radius:10px;'
+      'background:#000c;color:#fff;font:14px/1.4 system-ui,sans-serif;text-align:center',
+    )..textContent = text;
+    _frame.append(line);
+    Timer(const Duration(seconds: 6), () => line.remove());
   }
 
   List<String> _above = const [], _below = const [];

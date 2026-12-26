@@ -93,6 +93,7 @@
   "allLevels": "所有级别",
   "recommended": "推荐",
   "loweredTo": "为了跟上，现在用 {level}",
+  "lessForGpu": "显卡撑不住，已换成更省的方式",
   "sameLevel": "与{presets}相同",
   "handTooSlow": "这一级在这台电脑上来不及做完，会漏掉一些新画面。选预设就能跟上。",
   "allTooSlow": "这台电脑连最快的一级也来不及做完，会漏掉一些新画面。",

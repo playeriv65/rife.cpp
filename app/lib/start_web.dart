@@ -17,7 +17,11 @@ import 'src/web/web_rife.dart';
 import 'src/web/web_store.dart';
 import 'src/web/web_window.dart';
 
-const _demo = 'models-20261226/tears-of-steel.mp4'; // the release of DEMO in kit.yml
+/// The release of DEMO in kit.yml. The second one is for iPhones before the 15 Pro and others that do not decode AV1.
+String get _demo {
+  final av1 = HTMLVideoElement().canPlayType('video/mp4; codecs="av01.0.08M.08"').isNotEmpty;
+  return 'models-20261226/tears-of-steel${av1 ? '' : '-h264'}.mp4';
+}
 
 Future<Widget> start(List<String> arguments) async {
   urlStrategy = null; // the app has no addresses of its own

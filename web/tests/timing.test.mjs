@@ -210,3 +210,18 @@ test('the rate of a video is known from times in ms, also where a frame was left
     assert.equal(Math.round(delay.rate), rate);
   }
 });
+
+test('a phone gets pictures no larger than its screen, others those of the video', async () => {
+  const { sizeOf } = await import('../dist/player.js');
+  const phone = { width: 1170, height: 2532 };
+  for (const [video, screen, lines, wanted] of [
+    [[3840, 2160], undefined, undefined, [3840, 2160]],
+    [[3840, 2160], phone, undefined, [2080, 1170]],
+    [[2160, 3840], phone, undefined, [1170, 2080]],
+    [[1920, 1080], phone, undefined, [1920, 1080]],
+    [[1920, 856], phone, 720, [1614, 720]],
+  ]) {
+    const { width, height } = sizeOf(...video, screen, lines);
+    assert.deepEqual([width, height], wanted);
+  }
+});

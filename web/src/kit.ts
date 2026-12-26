@@ -1,6 +1,7 @@
 // What RIFE Kit asks of the engine in a browser (app/lib/src/web/engine.dart), beside the player: the actions `device.*` of docs/cli.md, and from tools.ts those `video.*`
 import { describe as facts, rates as measured, type Facts, type Rates } from './device.js';
 import { play as start, type Player } from './player.js';
+import { causeOf, open } from './gpu.js';
 import { needs, Rife, type Source } from './rife.js';
 import { levels as levelsOf, renewed as renew, sizeOf, type Found } from './plan.js';
 import { load, type File } from './store.js';
@@ -40,9 +41,9 @@ export async function describe(): Promise<Facts & { browser: string; missing?: s
 
 export const rates = async (): Promise<Rates> => measured(await adapter());
 
-export async function play(video: HTMLVideoElement, canvas: HTMLCanvasElement, model: File): Promise<Player> {
+export async function play(video: HTMLVideoElement, canvas: HTMLCanvasElement, model: File, less: number): Promise<Player> {
   await adapter(); // before the model is fetched
-  return start({ video, canvas, model: await load(model), plan: await plan() });
+  return start({ video, canvas, less, model: await load(model), plan: await plan() });
 }
 
 // What `model.list` says of the levels of a model that is in the browser
@@ -53,6 +54,7 @@ export const renewed = async (file: File, sizes: string): Promise<string> => JSO
 
 const RISES = 200; // ms at the start of a level, in which the clock rises
 const LOOK = 250; // ms
+const TOO_LONG = 1000; // ms
 const AHEAD = 6; // frames on their way: with few the GPU waits for the browser and lowers its clock
 
 // One of the `sizes` of `device.presets`, as JSON, for one size of video: times levels with grey frames that lie on the GPU, only as many as it needs. hint: `place` of the size before, else -1.
@@ -63,9 +65,22 @@ export async function presets(
   signal: AbortSignal,
   told: (json: string) => void,
 ): Promise<{ json: string; place: number }> {
-  const device = await (await adapter()).requestDevice(needs(await adapter()));
+  const [options, own] = [{ model: await load(file), plan: await plan(), video: { width, height, rgb: false }, fullRange: true }, await adapter()];
+  let device = await open(own, needs(own));
+  let failures = 0;
+  // After the GPU gave up: a new device, if that was the reason for `e`
+  const reopen = async (e: unknown, doing: string) => {
+    const cause = await causeOf(device, e);
+    if (signal.aborted || (cause as Error).name !== 'device_failed' || ++failures > 3) throw cause;
+    console.warn(`${height} lines, ${doing}: ${(cause as Error).message}`);
+    device.destroy();
+    const again = await adapter();
+    device = await open(again, needs(again));
+    rife = await Rife.open(device, options);
+  };
+  let rife: Rife;
   try {
-    const rife = await Rife.open(device, { model: await load(file), plan: await plan(), video: { width, height, rgb: false }, fullRange: true });
+    rife = await Rife.open(device, options);
     if (hint < 0) {
       const counts: Record<string, [number, number]> = {};
       const levels = new Set(['smooth', 'balanced', 'quality'].map((preset) => rife.find(preset).level));
@@ -73,12 +88,21 @@ export async function presets(
         counts[rife.levels[level].name] = count;
         told(JSON.stringify({ kernels: counts }));
       };
-      await Promise.all([...levels].map((level) => rife.prepare(level, (...count) => compiled(level, count))));
+      // Without room for all of them they are compiled when they are timed
+      await Promise.all([...levels].map((level) => rife.prepare(level, (...count) => compiled(level, count)))).catch((e) => reopen(e, 'kernels'));
     }
     const grey: Source = () => {};
     const items = new Map<number, { level: string; gpu_mean_ms: number; gpu_p99_ms: number }>();
     let id = 0;
-    const time = async (level: number, longer: boolean) => {
+    const time = async (level: number, longer: boolean): Promise<number> => {
+      try {
+        return await timed(level, longer);
+      } catch (e) {
+        await reopen(e, `level ${rife.levels[level].name}`);
+        return TOO_LONG; // so the search goes on with faster ones
+      }
+    };
+    const timed = async (level: number, longer: boolean) => {
       told(JSON.stringify({ timing: { lines: height, level: rife.levels[level].name } }));
       await rife.prepare(level);
       const begin = performance.now();
@@ -104,8 +128,11 @@ export async function presets(
     };
     const names = rife.levels.map((level) => level.name);
     const size = (found: Found) => sizeOf(height, [...items.values()], names, found);
-    const found = await rife.search(hint, time, (known) => told(JSON.stringify({ sizes: [size(known)] })));
+    const searches = rife; // its plan remembers, also when its device is gone
+    const found = await searches.search(hint, time, (known) => told(JSON.stringify({ sizes: [size(known)] })));
     return { json: JSON.stringify(size(found)), place: found.place };
+  } catch (e) {
+    throw signal.aborted ? e : await causeOf(device, e);
   } finally {
     device.destroy();
   }

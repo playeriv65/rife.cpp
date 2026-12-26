@@ -33,7 +33,9 @@ extension type Engine._(JSObject _) implements JSObject {
   @JS('Frames')
   external JSFunction get _frames;
   Frames frames(String input, FrameChoice choice) => _frames.callAsConstructor<Frames>(input.toJS, choice);
-  external JSPromise<FramePlayer> play(HTMLVideoElement video, HTMLCanvasElement canvas, ModelFile model);
+
+  /// [less]: 0 to 3, how often the GPU has given up; each time it gets less to do.
+  external JSPromise<FramePlayer> play(HTMLVideoElement video, HTMLCanvasElement canvas, ModelFile model, int less);
 }
 
 extension type ModelFile._(JSObject _) implements JSObject {
@@ -96,6 +98,9 @@ extension type FrameStatus._(JSObject _) implements JSObject {
   external bool get enough;
   external bool get settled;
 }
+
+/// Whether a finger is what this device is used with: a phone or a tablet, which has far less memory for a page.
+final bool byFinger = window.matchMedia('(pointer: coarse)').matches;
 
 /// What JavaScript threw: its name, like `AbortError`, and its message.
 (String, String) thrown(Object error) {

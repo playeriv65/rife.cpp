@@ -197,7 +197,7 @@ class WebRife implements Rife {
   ) async {
     final lines = [
       1080,
-      if (!brief) ...const [1440, 2160],
+      if (!brief && !byFinger) ...const [1440, 2160], // a phone plays larger films in the size of its screen
     ];
     final sizes = <Json>[];
     var hint = -1;

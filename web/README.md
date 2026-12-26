@@ -15,6 +15,7 @@ The network on WebGPU: a TypeScript library, a page that plays a local video wit
 | `src/kit.ts`    | what RIFE Kit calls (`app/lib/src/web`), with the timing of all levels; `src/store.ts` keeps the model files in the browser                            |
 | `src/choice.ts` | the level that was chosen in RIFE Kit, for the videos of other pages                                                                                   |
 | `src/tools.ts`  | new frames for a file, slow motion, what a file is, pictures for the comparison: each in a worker (`work.ts`, `convert.ts`, `film.ts`)                 |
+| `src/gpu.ts`    | opens a device that gives its memory back, and says whether it is lost or full                                                                         |
 | `src/log.ts`    | `/kit/?log`: what the browser and its GPU are, what is allocated, what takes long and what fails, written over the page, for phones without a debugger |
 | `demo/`         | the page: choose a video and a model file                                                                                                              |
 | `extension/`    | Manifest V3. The popup of its button puts a canvas over the largest video of the page. Its home page is RIFE Kit                                       |
@@ -40,7 +41,7 @@ node -e "import('./tools/serve.mjs').then((m) => m.serve(8000, '.'))"     # http
 NVIDIA's driver the flags `--enable-features=Vulkan --use-angle=vulkan --disable-vulkan-surface`. With `RIFE_PLAYERS`, a folder with `npm install video.js@8 hls.js dplayer artplayer artplayer-plugin-danmuku plyr media-chrome`,
 also pages with these players.
 `tests/kit.mjs FOLDER VIDEO` uses RIFE Kit as a web page (the folder that `app/tool/build_web.sh` wrote), or as the home page of the extension (its folder), with mouse and files.
-`tests/phone.mjs FOLDER` uses that page on what looks like a phone, with fingers and without full screen.
+`tests/phone.mjs FOLDER` uses that page on what looks like a phone, with fingers, without full screen, and with a GPU that has little memory or goes away.
 
 ## Other methods beside the network
 
@@ -111,6 +112,24 @@ does not give an element its own output back: after switching off, the sound sta
 NVIDIA under Linux from driver 615.71 on (older ones: `--enable-dawn-features=vulkan_enable_f16_on_nvidia`), and has switched it off on AMD under Windows in its main branch until AMD's compiler is repaired (Dawn d13cac883).
 
 A video can be read if the page may read it itself: not when it comes from another site without CORS, and not when it is protected (DRM). The extension says so and leaves it alone.
+
+## On a phone
+
+A browser there ends a page or its GPU long before the memory is full; WebKit names no limit. `small()` in `src/gpu.ts` is a device that is used with fingers. MB of buffers and images, without the canvas, counted with `?log` (Chrome, 2026-12-26):
+
+|                                       | before | now |
+| ------------------------------------- | ------ | --- |
+| test of the speed, at most at once    | 280    | 125 |
+| the same with what WebKit holds on to | 870    | 125 |
+| demo, 1920x856, at most               | 273    | 145 |
+
+- **WebKit keeps the memory of a device that was destroyed** until the garbage collector finds its buffers and images ([Device.mm](https://github.com/WebKit/WebKit/blob/main/Source/WebGPU/WebGPU/Device.mm)). `open` in `src/gpu.ts` destroys them with the device, on every computer.
+- The speed is tested at 1080p only, the better levels are timed by the network that plays, for which the film is seen as it is for a moment, and pictures are no larger than the screen.
+- When memory is short or the GPU is lost, `play` is called again with `less`: the first level alone, then 720 and 480 lines. A test of the speed takes such a level as too slow. A GPU that was lost while the page was not seen starts again as before.
+- WebKit ends the GPU process when a submit takes 3 s ([Queue.mm](https://github.com/WebKit/WebKit/blob/main/Source/WebGPU/WebGPU/Queue.mm)). One new frame is one submit; `?log` names those above 100 ms.
+- Safari 26 has `shader-f16` everywhere, `float32-filterable` where Metal filters such images, `texture-formats-tier1` since a later 26.x ([HardwareCapabilities.mm](https://github.com/WebKit/WebKit/blob/main/Source/WebGPU/WebGPU/HardwareCapabilities.mm)). With neither of the last two there are no new frames, and the page says so.
+- On an iPhone only a `<video>` can be on full screen, without our canvas: there is no button for it, and the film has the whole page.
+- WebKit has WebGPU on Apple's systems only, so no browser on Linux stands in for Safari.
 
 ## Speed
 

@@ -319,6 +319,9 @@ class L10nEn extends L10n {
   }
 
   @override
+  String get lessForGpu => 'The GPU gave up. New frames go on with less for it to do';
+
+  @override
   String sameLevel(String presets) {
     return 'Same as $presets';
   }

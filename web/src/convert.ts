@@ -18,6 +18,7 @@ import {
 import type { InputAudioTrack, StreamTargetChunk, VideoCodec } from './mediabunny.js';
 import { Failure, type Film, Pictures, sizes, type Picture } from './film.js';
 import { type Fraction, type NewRate, Shown, value } from './new_rate.js';
+import { open } from './gpu.js';
 import { needs, Rife, type Source } from './rife.js';
 import { Stretch } from './stretch.js';
 
@@ -190,7 +191,7 @@ class Between {
   static async open(engine: Engine, first: Picture, job: Job): Promise<Between> {
     const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) throw new DOMException('This browser has no WebGPU', 'NotSupportedError');
-    const device = await adapter.requestDevice(needs(adapter));
+    const device = await open(adapter, needs(adapter));
     const { width, height, bits, color } = first;
     // chromaLocation 0: at the left pixel. That is what H.264 and its successors mean unless a file says otherwise, and browsers do not tell
     const options = { video: { width, height, rgb: false, bits }, fullRange: color.fullRange === true, chromaLocation: 0, realtime: false, off: job.off };

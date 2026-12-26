@@ -1,4 +1,5 @@
 // RIFE frame interpolation on WebGPU. One object is the network on one device for one size of video.
+import { holds } from './gpu.js';
 import { kernels } from './kernels.js';
 import {
   Plan,
@@ -148,6 +149,7 @@ export class Rife {
     });
     rife.layout = rife.plan.layout();
     rife.levels.push(...rife.layout.levels);
+    await holds(device);
     return rife;
   }
 
@@ -158,6 +160,11 @@ export class Rife {
     let done = 0;
     told?.(done, all.length);
     await Promise.all(all.map((k) => k.compiled.then(() => told?.(++done, all.length))));
+    await holds(this.device);
+  }
+  // From now on one kernel after the other is compiled, as with the option `calm`
+  calm(): void {
+    this.last ??= Promise.resolve();
   }
 
   // An area of every new frame is made by another method from now on, from the same two frames; without a method all of it is the network's. Takes a while the first time
