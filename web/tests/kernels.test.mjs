@@ -8,6 +8,12 @@ test('no kernel has what Safari refuses though WGSL has it: an empty statement',
   for (const kernels of lists) for (const [name, { wgsl }] of Object.entries(kernels)) assert.doesNotMatch(wgsl, /[;{}]\s*;/, name);
 });
 
+// An Adreno 750 reaches 0.41 TFLOPS with it and 1.74 with 32 bits: its fused operation has 32 bits, so every value is converted there and back
+test('no kernel asks for the fused multiply-add of 16-bit values', () => {
+  for (const kernels of lists)
+    for (const [name, { wgsl }] of Object.entries(kernels)) if (wgsl.includes('enable f16')) assert.doesNotMatch(wgsl, /\bfma\(/, name);
+});
+
 // The largest sizes that WebKit takes: GlobalVariableRewriter.cpp in Source/WebGPU/WGSL
 test('the variables of a function have less than 8 KB', () => {
   const bytes = (type) => {

@@ -15,6 +15,11 @@ typedef uint Stored_uint;
 typedef uint2 Stored_uint2;
 typedef uint4 Stored_uint4;
 #endif
+#if defined(WEB) && !defined(NO_FP16)
+// Adreno GPUs before the 800s have a fused multiply-add of 32 bits only: WGSL's fma of 16-bit values converts all of them there and back, a quarter of the speed.
+// Written apart the two become one instruction on every GPU
+#define fma(x, y, z) ((x) * (y) + (z))
+#endif
 #include "args.h"
 #ifdef EMULATE
 #define EXACT

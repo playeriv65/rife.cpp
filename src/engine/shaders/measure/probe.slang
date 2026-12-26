@@ -71,8 +71,8 @@ void main(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex, uint3 group
   if (s.x == 1234.5) o[lane] = uint4(s);
 
 #elif PROBE == MAD16 || PROBE == MAD32
-  // n x 128 multiply-adds per lane with one constant operand (the value that is compared exists in fp16, else the compiler removes everything). fp16 in
-  // groups of 256 lanes: 98% of the peak rate on the Adreno
+  // n x 128 multiply-adds per lane of values in registers (the one that is compared exists in fp16, else the compiler removes everything). A constant that is
+  // converted to fp16 at every use would cost NVIDIA half of the rate. fp16 in groups of 256 lanes
 #if PROBE == MAD16
   typedef half4 V;
 #else
@@ -83,9 +83,11 @@ void main(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex, uint3 group
     u[i] = V(x[lane + i]);
     v[i] = V(i);
   }
+  V k[8];
+  UNROLL for (int i = 0; i < 8; ++i) k[i] = V(c.k[i]);
   [loop] for (int i = 0; i < a.n; ++i)
     UNROLL for (int r = 0; r < 8; ++r)
-      UNROLL for (int j = 0; j < 4; ++j) v[j] = fma(V(u[r & 3][j]), V(c.k[r * 4 + j]), v[j]);
+      UNROLL for (int j = 0; j < 4; ++j) v[j] = fma(V(u[r & 3][j]), k[r], v[j]);
   v[0] += v[1] + v[2] + v[3];
   if (float(v[0].x + v[0].y + v[0].z + v[0].w) == 1234.0) o[0] = uint4(1);
 
