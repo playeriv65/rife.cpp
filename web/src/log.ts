@@ -289,13 +289,32 @@ export function onSend(open: (closed: () => void) => void): void {
   ask = open;
   fold(unfolded);
 }
+// The model and the plan are those of the page, from beside it
+const why = button(chinese ? '为什么慢' : 'Why slow', async () => {
+  why.disabled = true;
+  try {
+    const { causes } = await import('./causes.js');
+    const files = new URL('../../files/', document.baseURI);
+    const { models } = (await (await fetch(new URL('models.json', files))).json()) as { models: { tags: string[]; url: string }[] };
+    const model = models.find(({ tags }) => tags.includes('recommended'))!.url.split('/releases/download/')[1];
+    const [bytes, plan] = await Promise.all([
+      fetch(new URL(model, files)).then((a) => a.arrayBuffer()),
+      WebAssembly.compileStreaming(fetch(new URL('plan.wasm', import.meta.url))),
+    ]);
+    await causes(bytes, plan, write);
+    write('done');
+  } catch (e) {
+    write(`error: ${said([e])}`);
+  }
+  why.disabled = false;
+});
 // Folded it is one small button at the left edge, where RIFE Kit has nothing to press
 let unfolded = true;
 const handle = button('', () => fold(!unfolded));
 function fold(open: boolean): void {
   unfolded = open;
   panel.style.cssText = `${PLACE}${open ? 'right:0;top:0;max-height:45%;padding-top:env(safe-area-inset-top)' : 'top:42%;opacity:.7;border-radius:0 10px 10px 0'}`;
-  box.style.display = copy.style.display = open ? '' : 'none';
+  box.style.display = copy.style.display = why.style.display = open ? '' : 'none';
   share.style.display = open && 'share' in navigator ? '' : 'none';
   send.style.display = open && ask ? '' : 'none';
   handle.textContent = open ? (chinese ? '收起' : 'Fold') : chinese ? '日志' : 'Log';

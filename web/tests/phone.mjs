@@ -190,6 +190,17 @@ const TESTS = {
     return app;
   },
   // Without room for all levels the test still says what the others are, and the demo goes on with what fits
+  // The button of the log that says where the time goes
+  async why() {
+    const app = await open('', '?log');
+    const all = `document.querySelector('#log pre').textContent`;
+    await app.until(`[...document.querySelectorAll('#log button')].find((b) => b.textContent === '为什么慢')?.click() ?? true`, 'the button');
+    await app.until(`/page: done\\n| error: /.test(${all})`, 'the last line', 240);
+    const said = await app.page.evaluate(all);
+    console.log(said.slice(said.indexOf('why ')).replace(/^.*  \+ .*\n/gm, ''));
+    assert.doesNotMatch(said, / error: /);
+    return app;
+  },
   // A compiler that fails at 16-bit arithmetic: the kernels without it take their place
   async plain() {
     const app = await open(refusing(`d.compute.module.code.includes('enable f16')`));

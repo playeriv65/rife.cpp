@@ -156,6 +156,9 @@ async function used(safari) {
     await app.until(`document.querySelector('canvas[style*="visible"]')`, 'a new frame', 180);
     await sleep(5000);
     console.log('the speed is tested and the demo has new frames');
+    await app.click('本机');
+    await safari.evaluate(`[...document.querySelectorAll('#log button')].find((b) => /^(Why slow|为什么慢)$/.test(b.textContent)).click()`);
+    await app.until(`/page: done\\n| error: /.test(${log})`, 'why it takes as long', 300);
   } catch (e) {
     ++failures;
     console.log(`FAILED: ${e.message}`);

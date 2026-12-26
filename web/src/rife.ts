@@ -231,6 +231,55 @@ export class Rife {
     return shared && fast ? ms + (await this.interpolate(a, b, t, level, record, timings)) : ms;
   }
 
+  // For causes.ts, without timestamps: what every launch of a new frame takes, by many of it in a row, at least `ms` of them
+  async each(level: number, ms = 12): Promise<{ launches: number; kernels: Timing[] }> {
+    const { device } = this;
+    const all: Timing[] = [];
+    const steps = this.steps(level);
+    for (const s of steps) {
+      const { role, kernel, group } = this.launches.get(s.launch)!;
+      device.queue.writeBuffer(this.argsBuffer, 0, s.args as Uint8Array<ArrayBuffer>);
+      const run = async (times: number) => {
+        const encoder = device.createCommandEncoder();
+        const pass = encoder.beginComputePass();
+        pass.setPipeline(kernel.pipeline!);
+        pass.setBindGroup(0, group, [0]);
+        for (let i = 0; i < times; ++i) pass.dispatchWorkgroups(...s.groups);
+        pass.end();
+        const start = performance.now();
+        device.queue.submit([encoder.finish()]);
+        await device.queue.onSubmittedWorkDone();
+        return performance.now() - start;
+      };
+      let times = 8;
+      let took = await run(times);
+      for (; took < ms && times < 4096; took = await run(times)) times *= 2;
+      all.push({ role, kernel: kernel.key, ms: ((await run(2 * times)) - (await run(times))) / times });
+    }
+    this.forget();
+    return { launches: steps.length, kernels: all };
+  }
+  // The launches of a new frame, and what it takes to put them into commands that nobody runs
+  recordOnly(level: number): void {
+    const encoder = this.device.createCommandEncoder();
+    const steps = this.steps(level);
+    const pass = encoder.beginComputePass();
+    for (const s of steps) {
+      const { kernel, group } = this.launches.get(s.launch)!;
+      pass.setPipeline(kernel.pipeline!);
+      pass.setBindGroup(0, group, [0]);
+      pass.dispatchWorkgroups(...s.groups);
+    }
+    pass.end();
+    encoder.finish();
+    this.forget();
+  }
+  // Of a frame that follows another, whose half is done
+  private steps(level: number) {
+    this.plan.interpolate(0, 1, 0.5, level, this.fullRange);
+    return this.plan.interpolate(1, 2, 0.5, level, this.fullRange).filter((s) => 'launch' in s);
+  }
+
   // Which level the next frame takes: the best one up to `best` that has kept to `most` milliseconds per new frame, of those that are worth their time. It needs to know what a frame takes alone (`choose`)
   // and what those that were shown took
   pick(most: number, best = Infinity): number {

@@ -56,3 +56,11 @@ jobs:
       # A runner is a virtual machine, where WebKit has WebGPU only if this is set (Source/WebGPU/WebGPU/HardwareCapabilities.mm, isSupportedEnvironment)
       - run: sudo safaridriver --enable && defaults write -g WebKitAllowWebGPUOnVMs -bool true
       - run: node web/tests/webkit.mjs page
+      - name: Where the time goes, in Chrome on the same Mac
+        if: ${{ !cancelled() }}
+        env:
+          RIFE_CHROME: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+          RIFE_CHROME_FLAGS: --enable-unsafe-webgpu --ignore-gpu-blocklist
+          RIFE_CHROME_WINDOW: 1
+          RIFE_TESTS: why
+        run: node web/tests/phone.mjs page
