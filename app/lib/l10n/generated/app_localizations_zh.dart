@@ -409,7 +409,7 @@ class L10nZh extends L10n {
   String get madeWith => '用 rife.cpp 补帧，用 mpv 播放。';
 
   @override
-  String get aboutDemo => '演示片段选自 Tears of Steel，有剪裁、缩小，没有声音。';
+  String get aboutDemo => '演示片段选自 Tears of Steel，缩小过，没有声音。';
 
   @override
   String get memc => 'MEMC（按公开论文实现）';

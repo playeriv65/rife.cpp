@@ -809,7 +809,7 @@ abstract class L10n {
   /// No description provided for @aboutDemo.
   ///
   /// In en, this message translates to:
-  /// **'The demo is an excerpt of Tears of Steel, cropped, smaller and without sound.'**
+  /// **'The demo is an excerpt of Tears of Steel, smaller and without sound.'**
   String get aboutDemo;
 
   /// No description provided for @memc.

@@ -411,7 +411,7 @@ class L10nEn extends L10n {
   String get madeWith => 'New frames by rife.cpp, playback by mpv.';
 
   @override
-  String get aboutDemo => 'The demo is an excerpt of Tears of Steel, cropped, smaller and without sound.';
+  String get aboutDemo => 'The demo is an excerpt of Tears of Steel, smaller and without sound.';
 
   @override
   String get memc => 'MEMC (built from published papers)';

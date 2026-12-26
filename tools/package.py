@@ -31,7 +31,7 @@ OURS = {
 }
 DEFAULT_MODEL = 'rife-4.25.lite-exits.gguf'
 # The demo: the name in the release with the models and in the folder `demo`, SHA-256
-DEMO = 'tears-of-steel.mp4', 'fe6eed2eb85936b752279ec8c5b5a6c20ce5e2868f77b5ae40f3ec3260210f1b'
+DEMO = 'tears-of-steel.mp4', 'daa30fba4399e71b007fb34c183b7f469399f8eb8d3b793d0785ba8781a131c2'
 
 
 def version(what):

@@ -91,6 +91,7 @@ By hand, with Flutter, Node 24, uv, web/dist (`web/README.md`) and `npm ci` in `
 
 ```
 gh release download models-20261223 --dir releases/models-20261223
+gh release download models-20261226 --dir releases/models-20261226   # the demo
 gh release download kit-v0.1.0 --dir releases/kit-v0.1.0   # once it is published
 node site/build.mjs releases out                       # all of it; a server may give out this folder as it is
 site/publish.sh out server:/srv/rifecpp                # `server`: a name that ssh knows

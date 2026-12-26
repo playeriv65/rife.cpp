@@ -119,7 +119,7 @@
   "playDemo": "看演示",
   "about": "关于",
   "madeWith": "用 rife.cpp 补帧，用 mpv 播放。",
-  "aboutDemo": "演示片段选自 Tears of Steel，有剪裁、缩小，没有声音。",
+  "aboutDemo": "演示片段选自 Tears of Steel，缩小过，没有声音。",
   "memc": "MEMC（按公开论文实现）",
   "models": "模型",
   "modelsOffline": "连不上 GitHub，下面是程序自带的列表。",

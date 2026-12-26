@@ -20,10 +20,10 @@ Microsoft Visual C++ runtime
 
 {demo}"""
 # The credit is worded as https://mango.blender.org/sharing asks for it
-DEMO = """demo/tears-of-steel.mp4, 17 seconds of the film Tears of Steel
+DEMO = """demo/tears-of-steel.mp4, 10 seconds of the film Tears of Steel
     (CC) Blender Foundation | mango.blender.org
     Creative Commons Attribution 3.0: https://creativecommons.org/licenses/by/3.0/
-    Changed: an excerpt, cut at the sides, half as large as the original in 4K, encoded again, without sound
+    Changed: an excerpt, half as large as the film in 4K, encoded again, without sound
 """
 
 

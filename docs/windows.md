@@ -50,7 +50,7 @@ folder and the parts of others stay as they are. Steps: `docs/release.md`, polic
 | mpv, built by `players/mpv/build_windows.sh` | 0.42.0 with small changes; it and the 15 libraries in it: `players/mpv/sources.txt` | LGPL 2.1 or later; the libraries LGPL, MIT, BSD, Apache 2.0 and others as free | `RIFE-Kit-<version>-mpv-sources.tar.xz` beside the packages |
 | FFmpeg for the tools, built by `app/tool/build_ffmpeg.sh` | 9.1, with dav1d 1.5.4, libvpl 2.17.0 | LGPL 2.1; BSD; MIT | https://github.com/FFmpeg/FFmpeg |
 | Flutter, `desktop_drop`, `file_selector` | 3.47.7 and `app/pubspec.lock` | BSD, Apache 2.0 | https://github.com/flutter/flutter |
-| 17 seconds of the film Tears of Steel, (CC) Blender Foundation, mango.blender.org | cropped, 1920x856, AV1, no sound | CC BY 3.0 | https://media.xiph.org/tearsofsteel/tearsofsteel-4k-tiff/ |
+| 10 seconds of the film Tears of Steel, (CC) Blender Foundation, mango.blender.org | 1920x856, AV1, no sound | CC BY 3.0 | https://mango.blender.org/download/ |
 | Microsoft Visual C++ runtime | of the build | not open source; Microsoft allows programs to bring it along | - |
 
 yt-dlp is not in the packages; mpv uses one that is installed.

@@ -15,7 +15,7 @@ on:
 permissions:
   contents: read
 env:
-  DEMO: models-20261223 # release of this repository with the demo
+  DEMO: models-20261226 # release of this repository with the demo
   GH_TOKEN: ${{ github.token }}
   VK_ICD_FILENAMES: none # no network but where a step names Mesa's Vulkan for the CPU
   # Signing by SignPath Foundation, docs/release.md. Until the secret exists the steps for it are left out and everything goes on unsigned; also in

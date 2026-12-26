@@ -17,7 +17,7 @@ import 'src/web/web_rife.dart';
 import 'src/web/web_store.dart';
 import 'src/web/web_window.dart';
 
-const _demo = 'models-20261223/tears-of-steel.mp4'; // the release of DEMO in kit.yml
+const _demo = 'models-20261226/tears-of-steel.mp4'; // the release of DEMO in kit.yml
 
 Future<Widget> start(List<String> arguments) async {
   urlStrategy = null; // the app has no addresses of its own
