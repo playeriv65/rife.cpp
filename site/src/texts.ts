@@ -26,7 +26,11 @@ const en = {
       'Writes a video with 60 frames per second or another rate, or in slow motion, with its sound. Several files wait in a queue.',
     ],
     ['compare', 'Comparison', 'Two videos in one picture with a divider, or side by side, in step.'],
-    ['home', 'Set for your graphics card', 'RIFE Kit opens with the page “This device”, times the graphics card and picks a level for each of the three settings.'],
+    [
+      'home',
+      'Set for your graphics card',
+      'RIFE Kit opens with the page “This device”, times the graphics card and picks a level for each of the three settings.',
+    ],
     ['device', 'This device', 'What every level takes at 1080p, 1440p and 4K, and which abilities of the graphics card are used.'],
   ] as [string, string, string][],
   speed: 'Speed',
