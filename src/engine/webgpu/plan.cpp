@@ -450,7 +450,7 @@ EXPORT(rife_web_search_in) int rife_web_search_in(const char* model, uint32_t by
   });
 }
 EXPORT(rife_web_search_next) int rife_web_search_next() { return search->next(); }
-EXPORT(rife_web_search_took) void rife_web_search_took(int level, double ms) { search->took(level, ms); }
+EXPORT(rife_web_search_took) int rife_web_search_took(int level, double ms) { return search->took(level, ms); }
 EXPORT(rife_web_search_close) int rife_web_search_close(double ms) { return PresetSearch::is_close(ms); }
 EXPORT(rife_web_search_settled) int rife_web_search_settled(int preset, int fps) { return search->settled(static_cast<Preset>(preset), fps); }
 EXPORT(rife_web_search_found) int rife_web_search_found(int preset, int fps) { return search->of(static_cast<Preset>(preset), fps); }

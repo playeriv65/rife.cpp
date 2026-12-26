@@ -3,7 +3,7 @@ import { describe as facts, rates as measured, type Facts, type Rates } from './
 import { play as start, type Player } from './player.js';
 import { causeOf, open } from './gpu.js';
 import { needs, Rife, type Source } from './rife.js';
-import { levels as levelsOf, renewed as renew, sizeOf, type Found } from './plan.js';
+import { levels as levelsOf, renewed as renew, sizeOf, type Found, type Timed } from './plan.js';
 import { load, type File } from './store.js';
 
 export { has, load, remove } from './store.js';
@@ -92,12 +92,14 @@ export async function presets(
       await Promise.all([...levels].map((level) => rife.prepare(level, (...count) => compiled(level, count)))).catch((e) => reopen(e, 'kernels'));
     }
     const grey: Source = () => {};
-    const items = new Map<number, { level: string; gpu_mean_ms: number; gpu_p99_ms: number }>();
+    const items = new Map<number, Timed & { gpu_mean_ms: number }>();
+    let last: (Timed & { gpu_mean_ms: number }) | undefined;
     let id = 0;
     const time = async (level: number, longer: boolean): Promise<number> => {
       try {
         return await timed(level, longer);
       } catch (e) {
+        last = undefined;
         await reopen(e, `level ${rife.levels[level].name}`);
         return TOO_LONG; // so the search goes on with faster ones
       }
@@ -123,13 +125,16 @@ export async function presets(
       await Promise.all(waiting);
       times.sort((x, y) => x - y);
       const p99 = times[Math.ceil(0.99 * times.length) - 1];
-      items.set(level, { level: rife.levels[level].name, gpu_mean_ms: times.reduce((x, y) => x + y, 0) / times.length, gpu_p99_ms: p99 });
+      last = { level: rife.levels[level].name, gpu_mean_ms: times.reduce((x, y) => x + y, 0) / times.length, gpu_p99_ms: p99 };
       return p99;
     };
     const names = rife.levels.map((level) => level.name);
     const size = (found: Found) => sizeOf(height, [...items.values()], names, found);
     const searches = rife; // its plan remembers, also when its device is gone
-    const found = await searches.search(hint, time, (known) => told(JSON.stringify({ sizes: [size(known)] })));
+    const found = await searches.search(hint, time, (known, level, counts) => {
+      if (counts && last) items.set(level, last);
+      told(JSON.stringify({ sizes: [size(known)] }));
+    });
     return { json: JSON.stringify(size(found)), place: found.place };
   } catch (e) {
     throw signal.aborted ? e : await causeOf(device, e);

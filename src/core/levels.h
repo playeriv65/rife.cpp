@@ -104,22 +104,32 @@ inline double ms_for_a_new_frame(int fps) {
 }
 
 // Finds out what the presets are on a GPU, with few levels timed: a better one takes longer, so for each limit the next one is in the middle of those that are
-// still in question. Whoever times them asks for `next` until there is none
+// still in question. Whoever times them asks for `next` until there is none. Other programs on the GPU make times longer, never shorter: a level that takes
+// longer than a better one was disturbed, and is timed again
 class PresetSearch {
  public:
   static constexpr int kRates[] = {60, 120};
 
   // hint: `place` of the search for another size of frames, where this one begins; -1: none
-  PresetSearch(const Levels& levels, int hint) : some_(levels.automatic), took_(some_.size()), hint_(hint) {}
+  PresetSearch(const Levels& levels, int hint) : some_(levels.automatic), took_(some_.size()), looks_(some_.size()), hint_(hint) {}
 
   int next() const {  // -1: everything is known
+    for (size_t n = 0; n < some_.size(); ++n)
+      for (size_t better = n + 1; better < some_.size(); ++better)
+        if (took_[better] > 0 && took_[better] < took_[n] && looks_[n] < kLooks) return some_[n];
     for (const double limit : limits()) {
       const auto [fits, fails] = around(limit);
       if (fails - fits > 1) return some_[hint_ > fits && hint_ < fails ? hint_ : (fits + fails) / 2];
     }
     return -1;
   }
-  void took(int level, double ms) { took_[std::find(some_.begin(), some_.end(), level) - some_.begin()] = ms; }  // that 99 in 100 new frames need at most
+  // ms: that 99 in 100 new frames need at most. Whether this counts, being the shortest time of the level so far
+  bool took(int level, double ms) {
+    const auto n = std::find(some_.begin(), some_.end(), level) - some_.begin();
+    if (looks_[n]++ && ms >= took_[n]) return false;
+    took_[n] = ms;
+    return true;
+  }
   // Whether such a time is so near to a limit that a longer look is worth it
   static bool is_close(double ms) {
     const std::vector<double> all = limits();
@@ -137,6 +147,7 @@ class PresetSearch {
   int place() const { return std::max(0, around(limits()[0]).first); }
 
  private:
+  static constexpr int kLooks = 3;  // at a level at most: somebody waits
   static std::vector<double> limits() {
     std::vector<double> all;
     for (const int fps : kRates)
@@ -155,6 +166,7 @@ class PresetSearch {
 
   std::vector<int> some_;
   std::vector<double> took_;  // 0: not timed
+  std::vector<int> looks_;
   int hint_;
 };
 

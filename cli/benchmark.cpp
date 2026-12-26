@@ -267,8 +267,11 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
         return at_share(gpu.ms, 0.99);
       };
       if (PresetSearch::is_close(look(load)) && longer > 0) look(longer);
-      search.took(level, at_share(gpu.ms, 0.99));
-      items.push_back(on_gpu(Json().add("level", film->network.name(level)), gpu));
+      if (search.took(level, at_share(gpu.ms, 0.99))) {
+        items.erase(std::remove_if(items.begin(), items.end(), [&](const Json& item) { return item["level"].string() == film->network.name(level); }),
+                    items.end());
+        items.push_back(on_gpu(Json().add("level", film->network.name(level)), gpu));
+      }
       Json::Array known = sizes;
       known.push_back(size(false));
       run.tell("sizes", known);

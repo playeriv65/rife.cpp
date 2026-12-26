@@ -255,8 +255,8 @@ export class Rife {
   find(name: string): Wish {
     return this.plan.find(name);
   }
-  search(hint: number, time: (level: number, longer: boolean) => Promise<number>, told?: (found: Found) => void): Promise<Found> {
-    return this.plan.search(hint, time, told);
+  search(...all: Parameters<Plan['search']>): Promise<Found> {
+    return this.plan.search(...all);
   }
   // The presets of this size of video by the times of its levels
   presetsBy(items: Timed[]): Size['presets'] {

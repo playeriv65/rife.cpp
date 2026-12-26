@@ -57,10 +57,13 @@ def test_names(core, size, name, level, stays):
     assert (None if n < 0 else text(size[1][n]), bool(found.value)) == (level, stays)
 
 
-def search(core, size, took, hint=-1):
-    """Balanced and quality at 60 and at 120 frames per second, and which levels were timed"""
-    found, keeps_up, asked, place = (c.c_int * 6)(), (c.c_int * 2)(), (c.c_int * 9)(), c.c_int(hint)
-    n = core.find_presets(*given(size), (c.c_double * len(took))(*took), c.byref(place), found, keeps_up, asked)
+def search(core, size, *looks, hint=-1):
+    """Balanced and quality at 60 and at 120 frames per second, and which levels were timed. `looks`: what the levels take the first time, the second time, ..."""
+    found, keeps_up, asked, place = (c.c_int * 6)(), (c.c_int * 2)(), (c.c_int * 20)(), c.c_int(hint)
+    took = [ms for look in looks for ms in look]
+    n = core.find_presets(
+        *given(size), (c.c_double * len(took))(*took), len(looks), c.byref(place), found, keeps_up, asked
+    )
     names = [text(size[1][level]) for level in found]
     assert names[0] == names[3] == text(size[1][0])  # smooth is always the fastest one
     return names[1:3], names[4:], list(keeps_up), [text(size[1][level]) for level in asked[:n]], place.value
@@ -102,7 +105,7 @@ def test_balanced_is_better_than_smooth_where_there_is_time(core, size, took, ba
     ],
 )
 def test_a_search_begins_where_the_one_before_ended(core, took, hint, timed):
-    assert search(core, UHD, took, hint)[3] == timed
+    assert search(core, UHD, took, hint=hint)[3] == timed
 
 
 def test_the_search_finds_what_timing_all_of_them_finds(core):
@@ -110,10 +113,26 @@ def test_the_search_finds_what_timing_all_of_them_finds(core):
     steps = (1.5, 2.9, 5, 11, 19, 30)
     for took in itertools.combinations_with_replacement(steps, 4):
         for hint in range(-1, 4):
-            at_60, at_120, _, timed, place = search(core, UHD, (*took, 99), hint)
+            at_60, at_120, _, timed, place = search(core, UHD, (*took, 99), hint=hint)
             best = lambda limit: max([0, *(n for n in range(4) if took[n] <= limit)])  # noqa: B023
             expected = [text(UHD[1][best(1000 / 48 * share)]) for share in (0.45, 0.6, 0.225, 0.3)]
             assert at_60 + at_120 == expected and len(timed) == len(set(timed)) and place == best(12.5)
+
+
+def test_a_level_that_is_slower_than_a_better_one_is_timed_again(core):
+    """More work cannot be faster: other programs used the GPU meanwhile. A Radeon 780M, 4K, with somebody at the computer"""
+    disturbed, quiet = [8.5, 7.4, 11.1, 20, 99], [6.1, 7.4, 11.1, 20, 99]
+    at_60, at_120, _, timed, _ = search(core, UHD, disturbed, quiet, hint=1)
+    assert timed == ['720/3', '1080/3', '1080/4', '480/3', '480/3']
+    assert (at_60, at_120) == (['720/3', '1080/3'], ['480/3', '480/3'])
+
+
+def test_the_shortest_of_three_looks_counts(core):
+    looks = [9, 13, 6, 20, 99], [4.5, 14, 6, 20, 99], [9, 5, 6, 20, 99]
+    at_60, at_120, _, timed, _ = search(core, UHD, *looks, hint=2)
+    assert timed == ['1080/3', '1080/4', '480/3', '480/3', '720/3', '720/3', '720/3']
+    assert (at_60, at_120) == (['1080/3', '1080/3'], ['480/3', '1080/3'])
+    assert search(core, UHD, looks[0], hint=2)[3].count('480/3') == 3  # and then it stays
 
 
 def test_a_model_without_one_of_the_levels(core):

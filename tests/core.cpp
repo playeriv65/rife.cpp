@@ -131,11 +131,12 @@ EXPORT int find_level(int frame, const int* levels, int count, const char* name,
   return wish.level;
 }
 // The presets at 60 and 120 frames per second on a GPU that takes so many ms, and the levels that were timed for it, in `asked`; returns how many. hint and
-// place as in PresetSearch
-EXPORT int find_presets(int frame, const int* levels, int count, const double* took, int* hint, int* presets, int* keeps_up, int* asked) {
+// place as in PresetSearch. took: of all levels for every one of the `looks`, the last of which stands for those that follow
+EXPORT int find_presets(int frame, const int* levels, int count, const double* took, int looks, int* hint, int* presets, int* keeps_up, int* asked) {
   PresetSearch search(levels_of(frame, levels, count), *hint);
+  std::vector<int> looked(count);
   int n = 0;
-  for (int level = 0; (level = search.next()) >= 0; asked[n++] = level) search.took(level, took[level]);
+  for (int level = 0; (level = search.next()) >= 0; asked[n++] = level) search.took(level, took[std::min(looked[level]++, looks - 1) * count + level]);
   for (const int fps : PresetSearch::kRates) {
     for (const Preset p : {SMOOTH, BALANCED, QUALITY}) *presets++ = search.of(p, fps);
     *keeps_up++ = search.keeps_up(fps);

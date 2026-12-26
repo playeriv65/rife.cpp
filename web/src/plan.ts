@@ -89,7 +89,7 @@ export interface Exports {
   rife_web_search(hint: number): void;
   rife_web_search_in(model: number, bytes: number, lines: number): number;
   rife_web_search_next(): number;
-  rife_web_search_took(level: number, ms: number): void;
+  rife_web_search_took(level: number, ms: number): number;
   rife_web_search_close(ms: number): number;
   rife_web_search_settled(preset: number, fps: number): number;
   rife_web_search_found(preset: number, fps: number): number;
@@ -286,20 +286,30 @@ export class Plan {
   }
   // Times levels until it is known what the presets are here (PresetSearch of src/core/levels.h). Without a hint the fastest level too, because people want to know
   // how fast it is; it is the last one, as the first times have the start of the page in them, and by this one it would look as if nothing keeps up.
-  // time: ms of a new frame, for a short or a longer look. told: gets what is known after every level
-  async search(hint: number, time: (level: number, longer: boolean) => Promise<number>, told?: (found: Found) => void): Promise<Found> {
+  // time: ms of a new frame, for a short or a longer look. told: gets what is known after every level, and whether the last time of this one counts
+  async search(
+    hint: number,
+    time: (level: number, longer: boolean) => Promise<number>,
+    told?: (found: Found, level: number, counts: boolean) => void,
+  ): Promise<Found> {
     const { wasm } = this;
     const timed = new Set<number>();
     const look = async (level: number) => {
       const ms = await time(level, false);
-      wasm.rife_web_search_took(level, wasm.rife_web_search_close(ms) ? await time(level, true) : ms);
+      const counts = !!wasm.rife_web_search_took(level, wasm.rife_web_search_close(ms) ? await time(level, true) : ms);
       timed.add(level);
-      told?.(foundIn(wasm, false));
+      told?.(foundIn(wasm, false), level, counts);
+    };
+    const all = async () => {
+      for (let level = wasm.rife_web_search_next(); level >= 0; level = wasm.rife_web_search_next()) await look(level);
     };
     wasm.rife_web_search(hint);
-    for (let level = wasm.rife_web_search_next(); level >= 0; level = wasm.rife_web_search_next()) await look(level);
+    await all();
     const fastest = this.find('smooth').level;
-    if (hint < 0 && !timed.has(fastest)) await look(fastest);
+    if (hint < 0 && !timed.has(fastest)) {
+      await look(fastest);
+      await all();
+    }
     return foundIn(wasm, true);
   }
   // The presets by times of before, by the number of a level: the rule may have changed since
