@@ -34,7 +34,7 @@ const en = {
     `A film with 24 frames per second leaves ${ms} ms between two frames. The bars show how much of it the new frames take: 1080p to 60 fps at 720 lines, block 4, measured on ${date} with the engine in Vulkan. In a browser it takes longer, because browsers do not reach the matrix units of a graphics card.`,
   mean: 'mean',
   p99: '99 of 100 below',
-  runs: 'The engine needs a graphics chip with Vulkan 1.3 and 16-bit arithmetic. Tested in December 2026: Quadro RTX 6000, Tesla V100, A40, L40S, H100 and RTX PRO 6000 (Blackwell) under Linux, Radeon 780M under Windows, Snapdragon 8 Elite Gen 5.',
+  runs: 'Tested in December 2026: Quadro RTX 6000, Tesla V100, A40, L40S, H100 and RTX PRO 6000 (Blackwell) under Linux, Radeon 780M under Windows, Snapdragon 8 Elite Gen 5.',
   how: 'How it works',
   steps: [
     ['Motion', 'A neural network compares two frames of the film and finds where every point moves.'],
@@ -92,7 +92,7 @@ const zh: typeof en = {
     `24 帧的影片，两帧之间有 ${ms} 毫秒。横条表示补帧用掉多少：1080p 补到 60 帧，720 行 4 级，${date} 用 Vulkan 引擎实测。浏览器用不到显卡的矩阵单元，用时更长。`,
   mean: '平均',
   p99: '99% 的帧不超过',
-  runs: 'Vulkan 引擎需要显卡支持 Vulkan 1.3 和 16 位运算。2026 年 12 月测试过：Linux 上的 Quadro RTX 6000、Tesla V100、A40、L40S、H100、RTX PRO 6000（Blackwell），Windows 上的 Radeon 780M，骁龙 8 Elite Gen 5。',
+  runs: '2026 年 12 月测试过：Linux 上的 Quadro RTX 6000、Tesla V100、A40、L40S、H100、RTX PRO 6000（Blackwell），Windows 上的 Radeon 780M，骁龙 8 Elite Gen 5。',
   how: '工作方式',
   steps: [
     ['找运动', '神经网络比较影片的前后两帧，找出每一处移动到了哪里。'],
