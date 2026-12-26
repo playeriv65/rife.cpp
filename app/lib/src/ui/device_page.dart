@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -11,6 +13,7 @@ import 'device_report.dart';
 import 'labels.dart';
 import 'level_table.dart';
 import 'preparation.dart';
+import 'room.dart';
 
 /// What this computer has for new frames, and how fast it makes them; in the extension also what the videos of other pages get. Everything comes through the
 /// port `Rife`, so that the page also works in a browser (test/architecture).
@@ -65,13 +68,24 @@ class _Facts extends StatelessWidget {
     final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final table = device?.missing != null || test.levelNames.isEmpty ? null : LevelTable(test);
+        final table = device?.missing != null || test.levelNames.isEmpty
+            ? null
+            : LevelTable(test, fps: page.playback.fps);
         final about = [if (device case final device?) _about(l10n, device)];
         final engine = [if (device case final device?) _engine(l10n, device, textTheme, colorScheme)];
         // Below the others, because they are not known from the start
         final rates = [if (test.rates case final rates?) _rates(l10n, rates)];
+        // Room for text comes before room around it
+        final side = constraints.maxWidth < 720 ? 16.0 : 28.0;
+        final width = constraints.maxWidth - 2 * side;
+        // A line of facts: a name and its value
+        final facts =
+            widthOf(context, ['VK_KHR_cooperative_matrix, fp16'], textTheme.bodySmall) +
+            16 +
+            widthOf(context, ['16x16x16  ·  ${l10n.useYes}']);
+        final rest = table == null ? 0.0 : width - LevelTable.roomFor(context, test) - _Columns.gap;
         return ListView(
-          padding: EdgeInsets.all(constraints.maxWidth < 480 ? 16 : 28),
+          padding: EdgeInsets.all(side),
           children: [
             if (devices.all.length > 1)
               Padding(
@@ -103,27 +117,34 @@ class _Facts extends StatelessWidget {
               pages: page.choosesForPages ? page.playback : null,
             ),
             const SizedBox(height: 16),
-            if (constraints.maxWidth >= 1500)
-              _Columns(
-                widths: const [LevelTable.width, 440],
+            if (table != null && rest >= facts)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: _Columns.gap,
                 children: [
-                  [
-                    ?table,
-                    _Columns(widths: const [430, 430], children: [about, rates]),
-                  ],
-                  engine,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 28,
+                      children: [
+                        table,
+                        _Columns([about, rates]),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: math.min(rest, 440),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: engine),
+                  ),
                 ],
               )
             else ...[
               if (table != null) ...[table, const SizedBox(height: 28)],
-              if (constraints.maxWidth >= 720)
-                _Columns(
-                  widths: const [460, 460],
-                  children: [
-                    [...about, ...rates],
-                    engine,
-                  ],
-                )
+              if (width >= 2 * facts + _Columns.gap)
+                _Columns([
+                  [...about, ...rates],
+                  engine,
+                ])
               else
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -271,24 +292,21 @@ class _Facts extends StatelessWidget {
   );
 }
 
-/// Columns side by side, each no wider than it needs.
+/// Columns side by side, as wide as the page together.
 class _Columns extends StatelessWidget {
-  final List<double> widths;
+  static const gap = 32.0;
+
   final List<List<Widget>> children;
-  const _Columns({required this.widths, required this.children});
+  const _Columns(this.children);
 
   @override
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: 40,
+    spacing: gap,
     children: [
-      for (final (i, column) in children.indexed)
-        Flexible(
-          flex: widths[i].round(),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: widths[i]),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 28, children: column),
-          ),
+      for (final column in children)
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 28, children: column),
         ),
     ],
   );

@@ -516,7 +516,7 @@ class L10nEn extends L10n {
 
   @override
   String bestPicture(String size) {
-    return 'Best picture there is at $size';
+    return 'Best picture at $size';
   }
 
   @override
@@ -533,14 +533,28 @@ class L10nEn extends L10n {
   }
 
   @override
-  String slowerNow(int percent) {
-    return 'New frames take $percent% longer now, presets adapted';
+  String slowerPreset(int percent, String preset, String level) {
+    return 'The GPU is about $percent% slower than when last measured; $preset is now $level';
   }
 
   @override
-  String fasterNow(int percent) {
-    return 'New frames take $percent% less time now, presets adapted';
+  String slowerPresets(int percent) {
+    return 'The GPU is about $percent% slower than when last measured; the presets were chosen anew';
   }
+
+  @override
+  String fasterPreset(int percent, String preset, String level) {
+    return 'The GPU is about $percent% faster than when last measured; $preset is now $level';
+  }
+
+  @override
+  String fasterPresets(int percent) {
+    return 'The GPU is about $percent% faster than when last measured; the presets were chosen anew';
+  }
+
+  @override
+  String get slowerReasons =>
+      'Usual reasons: the computer runs on battery or saves power, or another program uses the GPU.';
 
   @override
   String get measureAgain => 'Measure again';
@@ -558,7 +572,13 @@ class L10nEn extends L10n {
   String get p99Ms => 'P99 ms';
 
   @override
-  String get p99About => '99 of 100 new frames take no longer';
+  String get p99About => '99 of 100 frames take no longer';
+
+  @override
+  String get tableAbout => 'Blue: the levels that the presets use. Times are for one new frame';
+
+  @override
+  String get levelEmpty => 'Not timed, no preset needs it';
 
   @override
   String rateAbout(String fps) {

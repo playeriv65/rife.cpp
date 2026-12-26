@@ -514,7 +514,7 @@ class L10nZh extends L10n {
 
   @override
   String bestPicture(String size) {
-    return '已是 $size 画质最好的一级';
+    return '$size 最好的画质';
   }
 
   @override
@@ -531,14 +531,27 @@ class L10nZh extends L10n {
   }
 
   @override
-  String slowerNow(int percent) {
-    return '新画面比上次多用 $percent% 的时间，预设已调整';
+  String slowerPreset(int percent, String preset, String level) {
+    return '显卡现在比上次测时慢约 $percent%，$preset换成了 $level';
   }
 
   @override
-  String fasterNow(int percent) {
-    return '新画面比上次少用 $percent% 的时间，预设已调整';
+  String slowerPresets(int percent) {
+    return '显卡现在比上次测时慢约 $percent%，已重新选档';
   }
+
+  @override
+  String fasterPreset(int percent, String preset, String level) {
+    return '显卡现在比上次测时快约 $percent%，$preset换成了 $level';
+  }
+
+  @override
+  String fasterPresets(int percent) {
+    return '显卡现在比上次测时快约 $percent%，已重新选档';
+  }
+
+  @override
+  String get slowerReasons => '常见原因：电脑在用电池、处于省电模式，或有别的程序在用显卡。';
 
   @override
   String get measureAgain => '重新测';
@@ -556,7 +569,13 @@ class L10nZh extends L10n {
   String get p99Ms => 'P99 毫秒';
 
   @override
-  String get p99About => '100 个新画面里有 99 个不超过这个时间';
+  String get p99About => '100 张里有 99 张不超过这个时间';
+
+  @override
+  String get tableAbout => '蓝色是三个预设用的级别，时间是补一张新画面要多久';
+
+  @override
+  String get levelEmpty => '没有测，预设用不到';
 
   @override
   String rateAbout(String fps) {

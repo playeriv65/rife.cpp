@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import 'room.dart';
 
 enum Tool {
   interpolate('video.interpolate', Icons.animation),
@@ -45,7 +46,10 @@ class ToolsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      final l10n = L10n.of(context);
       final others = [for (final tool in Tool.values.skip(1)) _card(tool)];
+      final names = [for (final tool in Tool.values.skip(1)) tool.label(l10n)];
+      final needed = _Card.around + widthOf(context, names, Theme.of(context).textTheme.titleMedium);
       return SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -53,7 +57,7 @@ class ToolsPage extends StatelessWidget {
           spacing: 16,
           children: [
             _card(Tool.values.first, large: true),
-            if (constraints.maxWidth >= 640)
+            if (constraints.maxWidth - 2 * 24 >= others.length * (needed + 16) - 16)
               IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -83,6 +87,9 @@ class _Card extends StatelessWidget {
   final bool large;
   final bool highlighted;
   final VoidCallback onOpen;
+
+  /// Of a card that is not large, beside its texts.
+  static const around = 20 + 32 + 20 + 20.0;
   const _Card({super.key, required this.tool, required this.large, required this.highlighted, required this.onOpen});
 
   @override

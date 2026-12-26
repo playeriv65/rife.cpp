@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
@@ -7,14 +9,13 @@ import '../state/devices.dart';
 import '../state/playback.dart';
 import '../state/speed_test.dart';
 import 'labels.dart';
+import 'level_table.dart';
+import 'room.dart';
 import 'timing_sign.dart';
 
 /// How far the program has prepared itself for a GPU: for each preset whether its kernels are compiled and timed, and its time against the limit.
 /// Or why it cannot make new frames. Its height is the same from the first picture on.
 class Preparation extends StatelessWidget {
-  /// Room for three cells beside each other, in letters of the normal size; with a button to choose each of them they need more.
-  static const _width = 900.0, _widthToChoose = 980.0;
-
   final Devices devices;
 
   /// null: it is not known yet, or there is none.
@@ -40,7 +41,6 @@ class Preparation extends StatelessWidget {
     builder: (context, constraints) {
       final l10n = L10n.of(context);
       final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
-      final width = MediaQuery.textScalerOf(context).scale(pages == null ? _width : _widthToChoose);
       return Card.outlined(
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
@@ -59,7 +59,7 @@ class Preparation extends StatelessWidget {
                   ],
                 ),
               ),
-            _presets(context, l10n, wide: constraints.maxWidth >= width),
+            _presets(context, l10n, constraints.maxWidth),
             if (pages case final pages?) ...[
               const Divider(height: 1),
               Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _ByHand(pages)),
@@ -71,11 +71,14 @@ class Preparation extends StatelessWidget {
   );
 
   /// What the times are, and a cell for each preset. Where the GPU cannot make new frames, why, in the same room.
-  Widget _presets(BuildContext context, L10n l10n, {required bool wide}) {
+  Widget _presets(BuildContext context, L10n l10n, double width) {
     final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
     final soft = textTheme.bodySmall!.copyWith(color: colorScheme.onSurfaceVariant);
     final trouble = _trouble(l10n, devices, device, test);
-    final change = test.change;
+    final chooses = pages != null;
+    final roomy = 3 * _Cell.roomFor(context, l10n, chooses: chooses),
+        tight = 3 * _Cell.roomFor(context, l10n, chooses: chooses, tight: true);
+    final wide = width >= tight + 2; // the lines between them
     final cells = [
       for (final preset in Preset.values)
         _Cell(
@@ -83,6 +86,7 @@ class Preparation extends StatelessWidget {
           test.stateOf(preset, fps: fps),
           fps: fps,
           running: test.progress != null,
+          tight: wide && width < roomy + 2,
           selected: pages == null ? null : pages!.preset == preset,
           onChosen: () => pages!.preset = preset,
         ),
@@ -92,25 +96,17 @@ class Preparation extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-          child: Flex(
-            direction: wide ? Axis.horizontal : Axis.vertical,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: wide ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 16,
             children: [
               Text('${SpeedTest.lines}p, ${l10n.fps('$fps')}', style: soft),
-              Text(
-                change == null
-                    ? l10n.timeAndLimit
-                    : change > 1
-                    ? l10n.slowerNow((100 * (change - 1)).round())
-                    : l10n.fasterNow((100 * (1 - change)).round()),
-                style: change == null ? soft : soft.copyWith(color: colorScheme.onSurface),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              Text(l10n.timeAndLimit, style: soft),
             ],
           ),
         ),
+        if (changeText(l10n, test.change, SpeedTest.lines, fps) case final change?)
+          Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 0), child: ChangeNote(test.change!, change)),
         if (wide)
           IntrinsicHeight(
             child: Row(
@@ -303,6 +299,9 @@ class _Cell extends StatelessWidget {
   final int fps;
   final bool running;
 
+  /// Everything in a line of its own.
+  final bool tight;
+
   /// null: there is nothing to choose.
   final bool? selected;
   final VoidCallback onChosen;
@@ -311,16 +310,38 @@ class _Cell extends StatelessWidget {
     this.state, {
     required this.fps,
     required this.running,
+    required this.tight,
     required this.selected,
     required this.onChosen,
   });
+
+  static const _sign = 18.0 + 8, _button = 20.0 + 8;
+  static double _side({required bool tight}) => tight ? 10 : 16;
+  static TextStyle _small(BuildContext context) => Theme.of(context).textTheme.bodySmall!;
+
+  /// How wide it has to be for the longest texts that can stand in it.
+  static double roomFor(BuildContext context, L10n l10n, {required bool chooses, bool tight = false}) {
+    final texts = Theme.of(context).textTheme;
+    final name =
+        _sign +
+        (chooses ? _button : 0) +
+        widthOf(context, [for (final preset in Preset.values) presetLabel(l10n, preset)], texts.titleSmall);
+    final level = widthOf(context, [l10n.levelLines('1080', '4')]);
+    final ms = widthOf(context, [l10n.milliseconds('88.8 / 88.8')], texts.bodyMedium);
+    final note = widthOf(context, [l10n.compiling(88, 88), l10n.notMeasured, l10n.measuringNow], _small(context));
+    final best = widthOf(context, [l10n.bestPicture('${SpeedTest.lines}p')], _small(context));
+    return 2 * _side(tight: tight) +
+        (tight
+            ? [name, level, ms, note].reduce(math.max)
+            : math.max(name + 12 + level, ms + 12 + math.max(note, best)));
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
     final theme = Theme.of(context);
     final ThemeData(:colorScheme, :textTheme) = theme;
-    final soft = textTheme.bodySmall!.copyWith(color: colorScheme.onSurfaceVariant);
+    final soft = _small(context).copyWith(color: colorScheme.onSurfaceVariant);
     final (sign, word) = _signOf(l10n, state, running: running);
     final ready = state.readiness == Readiness.ready;
     final limit = SpeedTest.msFor(fps);
@@ -330,63 +351,71 @@ class _Cell extends StatelessWidget {
     };
     final change = MediaQuery.disableAnimationsOf(context) ? Duration.zero : TimingSign.change;
     final label = presetLabel(l10n, preset);
+    final name = [
+      if (selected case final selected?)
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: Icon(
+            selected ? Icons.radio_button_checked : Icons.radio_button_off,
+            size: 20,
+            color: selected ? colorScheme.primary : colorScheme.onSurfaceVariant,
+          ),
+        ),
+      TimingSign(sign, size: 18, label: word),
+      const SizedBox(width: 8),
+      Text(label, style: textTheme.titleSmall),
+    ];
+    final level = Text(
+      state.level == null ? '' : levelLabel(l10n, state.level!),
+      style: TextStyle(color: colorScheme.onSurfaceVariant),
+      textAlign: tight ? TextAlign.start : TextAlign.end,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    final time = AnimatedDefaultTextStyle(
+      duration: change,
+      style: textTheme.bodyMedium!.copyWith(
+        color: ready ? (state.keepsUp ? colorScheme.onSurface : colorScheme.error) : colorScheme.outline,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+      child: Text(l10n.milliseconds('${state.p99Ms?.toStringAsFixed(1) ?? '–'} / ${limit.toStringAsFixed(1)}')),
+    );
+    final about = Text(
+      note,
+      style: sign == Sign.no ? soft.copyWith(color: colorScheme.error) : soft,
+      textAlign: tight ? TextAlign.start : TextAlign.end,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    final side = _side(tight: tight);
     final cell = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+      padding: EdgeInsets.fromLTRB(side, 8, side, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         spacing: 4,
         children: [
-          Row(
-            children: [
-              if (selected case final selected?)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Icon(
-                    selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                    size: 20,
-                    color: selected ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              TimingSign(sign, size: 18, label: word),
-              const SizedBox(width: 8),
-              Text(label, style: textTheme.titleSmall),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  state.level == null ? '' : levelLabel(l10n, state.level!),
-                  style: TextStyle(color: colorScheme.onSurfaceVariant),
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          Row(
-            spacing: 12,
-            children: [
-              AnimatedDefaultTextStyle(
-                duration: change,
-                style: textTheme.bodyMedium!.copyWith(
-                  color: ready ? (state.keepsUp ? colorScheme.onSurface : colorScheme.error) : colorScheme.outline,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-                child: Text(
-                  l10n.milliseconds('${state.p99Ms?.toStringAsFixed(1) ?? '–'} / ${limit.toStringAsFixed(1)}'),
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  note,
-                  style: sign == Sign.no ? soft.copyWith(color: colorScheme.error) : soft,
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
+          if (tight) ...[
+            Row(children: name),
+            level,
+            time,
+            about,
+          ] else ...[
+            Row(
+              children: [
+                ...name,
+                const SizedBox(width: 12),
+                Expanded(child: level),
+              ],
+            ),
+            Row(
+              spacing: 12,
+              children: [
+                time,
+                Expanded(child: about),
+              ],
+            ),
+          ],
           const SizedBox(height: 2),
           _Bar(
             share: (state.p99Ms ?? 0) / limit,

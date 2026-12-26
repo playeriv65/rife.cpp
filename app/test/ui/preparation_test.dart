@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
+import 'package:rife_panel/src/ui/device_page.dart';
 import 'package:rife_panel/src/ui/level_table.dart';
 import 'package:rife_panel/src/ui/preparation.dart';
 import 'package:rife_panel/src/ui/timing_sign.dart';
@@ -187,7 +188,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.bySemanticsLabel('1080 lines, block 3, 4K, 60: Unknown, 120: Unknown'), findsOneWidget);
-    expect(find.byTooltip('Not timed, follows from the other levels'), findsNWidgets(3));
+    expect(find.byTooltip('Not timed, follows from the other levels'), findsNWidgets(2));
     expect(
       tester.widgetList<TimingSign>(inside(table, find.byType(TimingSign))).where((sign) => sign.pale),
       hasLength(4),
@@ -214,7 +215,7 @@ void main() {
 
   testWidgets('quality says that there is no better picture, unless it is held back by the time', (tester) async {
     await open(tester);
-    const best = 'Best picture there is at 1080p';
+    const best = 'Best picture at 1080p';
     expect(find.text(best), findsNothing);
     await finish(tester);
     expect(find.text(best), findsOneWidget);
@@ -261,22 +262,83 @@ void main() {
     expect(said(), contains('This GPU computes wrong pictures'));
   });
 
-  testWidgets('new presets are said in a line', (tester) async {
-    await open(tester);
+  /// A start at which the GPU turns out to have another speed than when it was measured, by this factor.
+  Future<void> another(WidgetTester tester, double slowdown, {String language = 'en'}) async {
+    store.values = const {};
+    await open(tester, language: language);
     await finish(tester);
-    await open(tester);
+    await open(tester, language: language);
     for (var i = 0; i < 2; i++) {
-      await finish(tester, slowdown: 2);
+      await finish(tester, slowdown: slowdown);
     }
-    expect(find.text('New frames take 100% longer now, presets adapted'), findsOneWidget);
-    await tester.tap(find.text('Measure again'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('presets adapted'), findsNothing);
-    expect(rife.speedTests.last.arguments, isNot(contains('extent')));
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(rife.speedTests.last.aborted, isTrue);
-    expect(signs(tester, strip), {Sign.yes: 3});
+  }
+
+  for (final (language, slowdown, above, others) in [
+    (
+      'zh',
+      1.4,
+      '显卡现在比上次测时慢约 29%，画质换成了 720 行 3 级',
+      ['1440p  ·  显卡现在比上次测时慢约 29%，画质换成了 720 行 3 级', '4K  ·  显卡现在比上次测时慢约 29%，平衡换成了 480 行 3 级'],
+    ),
+    (
+      'en',
+      1.4,
+      'The GPU is about 29% slower than when last measured; Quality is now 720 lines, block 3',
+      [
+        '1440p  ·  The GPU is about 29% slower than when last measured; Quality is now 720 lines, block 3',
+        '4K  ·  The GPU is about 29% slower than when last measured; Balanced is now 480 lines, block 3',
+      ],
+    ),
+    ('zh', 2.0, '显卡现在比上次测时慢约 50%，已重新选档', ['1440p  ·  显卡现在比上次测时慢约 50%，已重新选档', '4K  ·  显卡现在比上次测时慢约 50%，已重新选档']),
+    (
+      'zh',
+      0.7,
+      '显卡现在比上次测时快约 43%，平衡换成了 720 行 4 级',
+      ['1440p  ·  显卡现在比上次测时快约 43%，平衡换成了 1080 行 3 级', '4K  ·  显卡现在比上次测时快约 43%，画质换成了 1080 行 3 级'],
+    ),
+    (
+      'en',
+      0.7,
+      'The GPU is about 43% faster than when last measured; Balanced is now 720 lines, block 4',
+      [
+        '1440p  ·  The GPU is about 43% faster than when last measured; Balanced is now 1080 lines, block 3',
+        '4K  ·  The GPU is about 43% faster than when last measured; Quality is now 1080 lines, block 3',
+      ],
+    ),
+  ]) {
+    testWidgets('new presets are said where they stand, $language, $slowdown times as long', (tester) async {
+      await another(tester, slowdown, language: language);
+      final said = find.byType(ChangeNote);
+      List<String> texts(Finder where) => [
+        for (final note in tester.widgetList<ChangeNote>(inside(where, said))) note.text,
+      ];
+      expect(texts(strip), [above]);
+      expect(texts(table), others);
+      final reasons = find.byTooltip(RegExp('^(常见原因|Usual reasons)'));
+      expect(reasons, slowdown > 1 ? findsWidgets : findsNothing);
+      await tester.tap(find.text(language == 'en' ? 'Measure again' : '重新测'));
+      await tester.pumpAndSettle();
+      expect(said, findsNothing);
+      expect(rife.speedTests.last.arguments, isNot(contains('extent')));
+      await tester.tap(find.text(language == 'en' ? 'Cancel' : '取消'));
+      await tester.pumpAndSettle();
+      expect(rife.speedTests.last.aborted, isTrue);
+      expect(signs(tester, strip), {Sign.yes: 3});
+    });
+  }
+
+  testWidgets('a changed preset that the page does not show is not said', (tester) async {
+    await another(tester, 1.17); // only films at 120 have other presets now, except for those of 1440p
+    expect(inside(strip, find.byType(ChangeNote)), findsNothing);
+  });
+
+  testWidgets('the table says what the blue and the empty cells are', (tester) async {
+    await open(tester, language: 'zh');
+    await finish(tester, leftOut: {'2160 480/3'});
+    expect(inside(table, find.text('蓝色是三个预设用的级别，时间是补一张新画面要多久')), findsOneWidget);
+    expect(inside(table, find.text('–')), findsNWidgets(3 * 2 + 1)); // every size has four of the six levels
+    expect(find.byTooltip('没有测，预设用不到'), findsNWidgets(7));
+    expect(find.byTooltip('100 张里有 99 张不超过这个时间'), findsNWidgets(3));
   });
 
   testWidgets('a GPU that is too slow, a wrong picture, a failure and a missing network are said in the same room', (
@@ -338,12 +400,30 @@ void main() {
       await finish(tester);
       expect(tester.getRect(table).bottom, lessThan(800));
     });
-    for (final size in const [Size(1040, 700), Size(1010, 640), Size(700, 600), Size(360, 740), Size(860, 420)]) {
-      for (final slowdown in [1.0, 9.0]) {
-        testWidgets('it fits at $size in $language, $slowdown times as slow', (tester) async {
-          await open(tester, size: size, language: language);
-          await finish(tester, slowdown: slowdown);
-          expect(tester.takeException(), isNull);
+    for (final width in const [360.0, 520.0, 600.0, 750.0, 860.0, 1200.0, 1600.0]) {
+      for (final letters in const [1.0, 1.3]) {
+        testWidgets('it fits and fills $width in $language, letters x $letters', (tester) async {
+          for (final (slowdown, extension) in const [(1.0, false), (9.0, true)]) {
+            store.values = const {};
+            tester.platformDispatcher.textScaleFactorTestValue = letters;
+            await open(tester, size: Size(width, 1500), language: language, extension: extension, phone: width < 600);
+            tester.platformDispatcher.textScaleFactorTestValue = letters;
+            await tester.pumpAndSettle();
+            await finish(tester, slowdown: slowdown);
+            expect(tester.takeException(), isNull);
+            final page = tester.getRect(find.byType(DevicePage)), side = page.width < 720 ? 16 : 28;
+            expect(tester.getRect(table).left, page.left + side);
+            final lines = tester.getRect(table).width;
+            if (page.width < 1000) expect(lines, page.width - 2 * side);
+            // One beside the other wherever that fits
+            final presets = [
+              for (final name in language == 'en' ? ['Smooth', 'Quality'] : ['流畅', '画质'])
+                tester.getRect(inside(strip, find.text(name)).first),
+            ];
+            if (lines >= 520 * letters) expect(presets[0].top, presets[1].top);
+            expect(find.byType(SegmentedButton<int>), lines >= 560 * letters ? findsNothing : anything);
+            if (lines < 400) expect(find.byType(SegmentedButton<int>), findsOneWidget);
+          }
         });
       }
     }
@@ -354,6 +434,10 @@ void main() {
     ('1280', const Size(1280, 800)),
     ('1920', const Size(1920, 1080)),
     ('400', const Size(400, 860)),
+    ('520', const Size(520, 860)),
+    ('600', const Size(600, 800)),
+    ('750', const Size(750, 800)),
+    ('860', const Size(860, 800)),
   ]) {
     for (final language in ['zh', 'en']) {
       for (final brightness in Brightness.values) {
@@ -416,6 +500,12 @@ void main() {
     rife.speedTests.last.fail('device_failed');
     await tester.pumpAndSettle();
     await shot(tester, 'failure_zh');
+  });
+  testWidgets('pictures: another speed', (tester) async {
+    for (final language in ['zh', 'en']) {
+      await another(tester, 1.4, language: language);
+      await shot(tester, 'change_$language');
+    }
   });
   testWidgets('pictures: a sign that changes', (tester) async {
     await open(tester, language: 'zh', brightness: Brightness.dark, moves: true);

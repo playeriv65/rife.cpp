@@ -1001,7 +1001,7 @@ abstract class L10n {
   /// No description provided for @bestPicture.
   ///
   /// In en, this message translates to:
-  /// **'Best picture there is at {size}'**
+  /// **'Best picture at {size}'**
   String bestPicture(String size);
 
   /// No description provided for @stop.
@@ -1022,17 +1022,35 @@ abstract class L10n {
   /// **'Memory {rate} GB/s'**
   String memoryNow(String rate);
 
-  /// No description provided for @slowerNow.
+  /// No description provided for @slowerPreset.
   ///
   /// In en, this message translates to:
-  /// **'New frames take {percent}% longer now, presets adapted'**
-  String slowerNow(int percent);
+  /// **'The GPU is about {percent}% slower than when last measured; {preset} is now {level}'**
+  String slowerPreset(int percent, String preset, String level);
 
-  /// No description provided for @fasterNow.
+  /// No description provided for @slowerPresets.
   ///
   /// In en, this message translates to:
-  /// **'New frames take {percent}% less time now, presets adapted'**
-  String fasterNow(int percent);
+  /// **'The GPU is about {percent}% slower than when last measured; the presets were chosen anew'**
+  String slowerPresets(int percent);
+
+  /// No description provided for @fasterPreset.
+  ///
+  /// In en, this message translates to:
+  /// **'The GPU is about {percent}% faster than when last measured; {preset} is now {level}'**
+  String fasterPreset(int percent, String preset, String level);
+
+  /// No description provided for @fasterPresets.
+  ///
+  /// In en, this message translates to:
+  /// **'The GPU is about {percent}% faster than when last measured; the presets were chosen anew'**
+  String fasterPresets(int percent);
+
+  /// No description provided for @slowerReasons.
+  ///
+  /// In en, this message translates to:
+  /// **'Usual reasons: the computer runs on battery or saves power, or another program uses the GPU.'**
+  String get slowerReasons;
 
   /// No description provided for @measureAgain.
   ///
@@ -1067,8 +1085,20 @@ abstract class L10n {
   /// No description provided for @p99About.
   ///
   /// In en, this message translates to:
-  /// **'99 of 100 new frames take no longer'**
+  /// **'99 of 100 frames take no longer'**
   String get p99About;
+
+  /// No description provided for @tableAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'Blue: the levels that the presets use. Times are for one new frame'**
+  String get tableAbout;
+
+  /// No description provided for @levelEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Not timed, no preset needs it'**
+  String get levelEmpty;
 
   /// No description provided for @rateAbout.
   ///

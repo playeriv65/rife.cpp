@@ -11,6 +11,20 @@ import '../ports/rife.dart';
 import 'models.dart';
 import 'preferences.dart';
 
+/// The GPU has another speed than when it was last measured.
+class SpeedChange {
+  /// How many times as long it takes for a frame.
+  final double slowdown;
+
+  /// The presets that are another level now, by the lines of the picture and frames per second.
+  final Map<(int lines, int fps, Preset), String> _levels;
+  const SpeedChange(this.slowdown, this._levels);
+
+  Map<Preset, String> at(int lines, int fps) => {
+    for (final preset in Preset.values) preset: ?_levels[(lines, fps, preset)],
+  };
+}
+
 /// Finds out once per computer and model how fast it makes new frames, and which levels of the network the presets are on it. The results count for one GPU with its
 /// driver, one model and one version of the program; when any of them changes the test runs again. Computers lower their clock and people change settings, so
 /// every later start takes a brief look: it renews the times of 1080p, and where the GPU has another speed now the whole test follows. It keeps the GPU busy, so it
@@ -93,9 +107,9 @@ class SpeedTest extends ChangeNotifier {
   };
   DateTime? get at => DateTime.tryParse('${_latest?['at']}');
 
-  /// How many times as long as before the GPU takes for a frame, when that has changed the presets at this start.
-  double? get change => _change;
-  double? _change;
+  /// When it has changed the presets at this start.
+  SpeedChange? get change => _change;
+  SpeedChange? _change;
 
   /// What the test that runs has said so far (docs/cli.md): compiled and needed kernels of levels, the level that is being timed, and the sizes with what was found.
   Json? _kernels, _timing;
@@ -359,7 +373,12 @@ class SpeedTest extends ChangeNotifier {
     final after = _result;
     if (after == null || identical(after, before) || abort.isCompleted) return;
     final slowdown = _slowdown(before, after);
-    if (slowdown.isFinite && !mapEquals(_presetsOf(before), _presetsOf(after))) _change = slowdown;
+    final old = _presetsOf(before);
+    final other = {
+      for (final MapEntry(key: place, value: level) in _presetsOf(after).entries)
+        if (old[place] != level) place: level,
+    };
+    if (slowdown.isFinite && other.isNotEmpty) _change = SpeedChange(slowdown, other);
   }
 
   /// How many times as long the levels take in [after] that were timed both times.
@@ -373,7 +392,7 @@ class SpeedTest extends ChangeNotifier {
     return logs.isEmpty ? double.infinity : math.exp(logs.reduce((a, b) => a + b) / logs.length);
   }
 
-  static Map<Object, String> _presetsOf(Json result) => {
+  static Map<(int, int, Preset), String> _presetsOf(Json result) => {
     for (final size in _sizesOf(result).map(SizeSpeeds.fromJson))
       for (final fps in const [60, 120])
         for (final preset in Preset.values) (size.lines, fps, preset): size.of(preset, fps: fps),

@@ -126,7 +126,8 @@ void main() {
       expect(computer.rife.speedTests.last.arguments, isNot(contains('extent')));
       await computer.finish(slowdown: slowdown);
       expect(computer.rows, rows);
-      expect(computer.test.change, changes ? closeTo(slowdown, 0.01) : null);
+      expect(computer.test.change?.slowdown, changes ? closeTo(slowdown, 0.01) : null);
+      expect(computer.test.change?.at(1080, 60), changes ? {Preset.quality: '720/3', Preset.balanced: '480/3'} : null);
       expect(computer.rife.speedTests, hasLength(2));
 
       await computer.start(); // the new speed is the usual one now
