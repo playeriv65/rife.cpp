@@ -295,8 +295,9 @@ def test_a_comparison_has_the_film_in_its_right_half(rife, clips, tmp_path, clip
         numbers[name] = (made[half].mean((1, 2)) - film[0][half[1:]].mean()) / step
     source = np.arange(len(made)) / 60 * (24 if bits == 10 else 24000 / 1001)
     # Not the last frames: they stand still, and the encoder leaves a change of one step out
-    np.testing.assert_allclose(numbers['right'][:-3], np.floor(source + 1e-3)[:-3], atol=0.6)
-    assert (numbers['left'] - numbers['right'] > 0.6).sum() > 40  # the stand-in shows the nearer frame
+    # The nearest frame, the later one in the middle; the stand-in for the network shows the nearer one too
+    for half in ('left', 'right'):
+        np.testing.assert_allclose(numbers[half][:-3], np.floor(source + 0.55)[:-3], atol=0.6)
     line = made[:, :, middle : middle + 2]
     assert abs(line.mean() - white) < 12 * step and line.std() < 12 * step
 
@@ -454,6 +455,7 @@ def test_presets_of_this_computer(rife, monkeypatch, ms, timed, presets):
         assert (at_60['keeps_up'], at_120['keeps_up']) == (ms == 10, ms == 10)
 
 
+@pytest.mark.alone
 def test_a_brief_look_at_the_presets(rife, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '10')
     begin = time.monotonic()

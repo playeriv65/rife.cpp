@@ -205,7 +205,7 @@ on stderr says it before the work begins.
 | `video.interpolate` | `fps` | `60` | frames per second (`60`, `24000/1001`; `23.976`, `29.97` and `59.94` mean the exact ones) or a multiple (`2x`). Higher or lower than that of the video: every frame of the result is the one of its time, new where the video has none, and the length stays |
 | | `format` | `source` | `source`: below; `editing`: ProRes 422 HQ with 10 bits in a `.mov` file (or `.mkv`, if `output` says so), compressed sound as PCM with 24 bits, PCM as it is. Large, about 220 Mbit/s for 1080p with 30 frames per second |
 | | `model`, `level`, `device` | `4.25.lite-exits`, `quality`, first | `level`: `smooth`, `balanced` or `quality`, at 1080p 360/3, 720/3 and 720/4; or the most lines that the network sees and the block after which it stops: `720/4`, `all/4` ([levels.md](levels.md)). A size of video without that level takes the best one that is no larger |
-| `video.compare` | as above, and `right` | `film` | the left half as `video.interpolate` makes it, a line, and in the right half at every moment the last frame of the video |
+| `video.compare` | as above, and `right` | `film` | the left half as `video.interpolate` makes it, a line, and in the right half at every moment the nearest frame of the video |
 | `video.slow_motion` | `slowdown` | `2` | the video takes this many times as long; examples 2, 4, 8 |
 | | `sound` | `slow` | `slow` (same pitch), `keep` (plays at its own speed and ends early), `none` |
 | | `fps`, `format` | that of the input, `source` | as above |

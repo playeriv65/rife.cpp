@@ -222,11 +222,11 @@ Json interpolate(const Job& job, const Run& run) {
     const Shown what = shown_at(t, moves);
     const bool compute = what == Shown::kNew;
     std::shared_ptr<const Picture> shown = what == Shown::kSecond ? b : a;
-    made.push_back(
-        std::async(compute ? std::launch::async : std::launch::deferred, [&, a, b, t, compute, shown = std::move(shown), plain = t >= 1 - kNear ? b : a] {
-          const std::shared_ptr<const Picture> frame = compute ? between.at(*a, *b, t) : shown;
-          return job.compare ? between.beside(*frame, *plain, white) : frame;
-        }));
+    // `plain` is the nearest frame, b in the middle: files round times, so that the middle can be a little before 0.5
+    made.push_back(std::async(compute ? std::launch::async : std::launch::deferred, [&, a, b, t, compute, shown = std::move(shown), plain = t < 0.45 ? a : b] {
+      const std::shared_ptr<const Picture> frame = compute ? between.at(*a, *b, t) : shown;
+      return job.compare ? between.beside(*frame, *plain, white) : frame;
+    }));
     if (made.size() > 3) write_oldest();
   }
   while (!made.empty() && !cancelled()) write_oldest();

@@ -32,7 +32,8 @@ case ${1:?part} in
     uv run pytest -q -ra --durations=6 tests/test_mpv.py tests/test_sync.py # need the time to themselves
     ;;
   lint)
-    uv run ruff check . && uv run ruff format --check .
+    uv run ruff check .
+    uv run ruff format --check .
     uvx clang-format==20.1.8 --dry-run --Werror $(git ls-files '*.c' '*.cpp' '*.h')
     configure -DRIFE_CUDA=ON -DRIFE_NVCC=nvcc # which is not run
     # these need the SDKs of Android and of a Snapdragon's DSP, and Emscripten

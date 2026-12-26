@@ -681,7 +681,7 @@ def test_kernels_are_counted_while_they_are_compiled(opened):
             return network.ready(level)
 
         assert wait(ready)
-        done, needed = zip(*(counts for counts in seen if counts[1]))
+        done, needed = zip(*(counts for counts in seen if counts[1]), strict=True)
         assert done[-1] == needed[-1] > 5 and len(set(needed)) == 1
         assert list(done) == sorted(done)
 
