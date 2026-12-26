@@ -31,6 +31,15 @@ class FileStore implements Store {
     // Whole or not at all, also when the program is ended in the middle
     final next = File('${_file.path}.new');
     await next.writeAsString(jsonEncode(values), flush: true);
-    await next.rename(_file.path);
+    for (var tries = 1; ; tries++) {
+      try {
+        await next.rename(_file.path);
+        return;
+      } on PathAccessException {
+        // Windows refuses while another program reads the file, such as a virus scanner
+        if (tries == 20) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+    }
   }
 }
