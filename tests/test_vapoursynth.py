@@ -218,6 +218,19 @@ def test_script_for_mpv_lazy_chooses_the_rate(rife, small_model, source, display
     assert variables['clip'].fps == rate
 
 
+@pytest.mark.parametrize(
+    'found, used', [({'240': 'all/0', '480': 'max-all/1'}, 'all/0'), ({'8': 'all/0', '16': 'all/1'}, 'all/1')]
+)
+def test_the_script_takes_a_preset_by_the_lines_of_the_video(rife, small_model, tmp_path, found, used):
+    script, status = (ROOT / 'players/mpv-lazy/MEMC_RIFE_VK.vpy').read_text(encoding='utf-8'), tmp_path / 'status'
+    clip = video(range(9)).std.AssumeFPS(fpsnum=24, fpsden=1)
+    options = json.dumps({'Model': str(small_model), 'Status': str(status), 'Level': found, 'Load': 0})
+    variables = {'video_in': clip, 'container_fps': 24.0, 'display_fps': 60, 'user_data': options}
+    exec(compile(script, 'MEMC_RIFE_VK.vpy', 'exec'), variables)
+    variables.pop('clip').get_frame(1)
+    assert json.loads(status.read_text())['level'] == used
+
+
 def test_the_script_says_that_nothing_is_to_do(rife, small_model, tmp_path):
     """And what the filter before leaves behind does not take that back"""
     script, status = (ROOT / 'players/mpv-lazy/MEMC_RIFE_VK.vpy').read_text(encoding='utf-8'), tmp_path / 'status'

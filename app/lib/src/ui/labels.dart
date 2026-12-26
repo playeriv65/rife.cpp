@@ -187,6 +187,11 @@ String errorText(L10n l10n, RifeException error) => switch (error.code) {
   'program_too_old' => l10n.errorProgramTooOld,
   'curl_missing' => l10n.errorCurlMissing,
   'codec_unknown' => l10n.errorCodecUnknown,
+  'player_running' => l10n.errorPlayerRunning,
+  'parts_missing' => l10n.errorPartsMissing,
+  'setup_damaged' => l10n.errorSetupDamaged,
+  'plugin_not_loaded' => l10n.errorPluginNotLoaded,
+  'no_new_frames' || 'player_failed' => l10n.errorNoNewFrames,
   'sound_unknown' => l10n.errorSoundUnknown,
   _ => error.message,
 };

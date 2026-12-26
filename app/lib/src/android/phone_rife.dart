@@ -30,6 +30,7 @@ class PhoneRife implements Rife {
     String action,
     Map<String, Object> arguments, {
     bool replace = false,
+    bool dryRun = false,
     void Function(RunProgress)? onProgress,
     void Function(List<String>)? onNotKept,
     void Function(Json fields)? onFields,
@@ -45,6 +46,7 @@ class PhoneRife implements Rife {
         action,
         given,
         replace: replace,
+        dryRun: dryRun,
         onProgress: onProgress,
         onNotKept: onNotKept,
         onFields: onFields,
@@ -63,6 +65,7 @@ class PhoneRife implements Rife {
         action,
         given,
         replace: replace,
+        dryRun: dryRun,
         onProgress: (progress) {
           _phone.work(title, progress.fraction, cancel: cancel);
           onProgress?.call(progress);

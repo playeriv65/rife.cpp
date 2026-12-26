@@ -21,6 +21,9 @@ import 'src/ui/app.dart';
 /// [arguments]: a video to play.
 Future<Widget> start(List<String> arguments) => Platform.isAndroid ? _onPhone() : _onDesktop(arguments.firstOrNull);
 
+/// The page of the browser extension in the store; empty until it is there.
+const _extension = String.fromEnvironment('EXTENSION_STORE');
+
 String? _demo(Folders folders) => File(folders.demo).existsSync() ? folders.demo : null;
 
 Future<Widget> _onDesktop(String? video) async {
@@ -33,6 +36,8 @@ Future<Widget> _onDesktop(String? video) async {
     preferences: await Preferences.load(FileStore.of(folders)),
     video: video,
     demo: _demo(folders),
+    setsUpPlayers: Platform.isWindows,
+    onExtension: _extension.isEmpty ? null : () => Process.start('explorer.exe', [_extension]),
   );
 }
 

@@ -189,6 +189,22 @@ wheels = [
 ]
 
 [[package]]
+name = "lupa"
+version = "2.9"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/05/35/93b5f5a0475c7512c35f580bc8476c1098f41348cf5e5606a67a797e960c/lupa-2.9.tar.gz", hash = "sha256:885a3c95ff7fad998bced6c576c69fa69ce6e245239a209be4693e9c8110fd6f", size = 6377893, upload-time = "2026-12-17T09:45:51.299Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d4/b1/5f61eebf5e3454c4391c40fe9070c039f709245d1fa80936a779a109445f/lupa-2.9-cp312-abi3-macosx_10_13_x86_64.whl", hash = "sha256:7a61a605f25955277bfdc7055e0656574f4298d90e3312d2374fd1991e53e63b", size = 2754144, upload-time = "2026-12-17T09:43:58.466Z" },
+    { url = "https://files.pythonhosted.org/packages/86/c2/bbe0de57475789e7945d3ab2d3f4ec826e3e66b57972d98bcf2e7c601302/lupa-2.9-cp312-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:5b2edd872d65aeb70678827dd5acda361627365add46317e18bbba97b217f8a1", size = 4555901, upload-time = "2026-12-17T09:44:15.834Z" },
+    { url = "https://files.pythonhosted.org/packages/ba/ae/f27adaae16a49decd90ddb1f36914d4757af01ad2197e904eea9d34da82d/lupa-2.9-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:0c3881d11fb341a5f7ef3c5d3a353e0528bb879f2cca857f6e2b7674d9c27785", size = 4561002, upload-time = "2026-12-17T09:44:24.57Z" },
+    { url = "https://files.pythonhosted.org/packages/3e/bb/3e3feb7b6e165ae03e5e4b374dd55410e13e2ce63f961d422376224bbeb5/lupa-2.9-cp312-cp312-win_amd64.whl", hash = "sha256:5ee6bb99a6b5c358ea316146cfb72535c62181c9e58f82686dffe1bd21e1eda4", size = 4222129, upload-time = "2026-12-17T09:44:26.817Z" },
+    { url = "https://files.pythonhosted.org/packages/9e/05/1751c0c79f1e26bad8c38741c47243ce49d9b0b32c40d4c114ee69dc3440/lupa-2.9-cp39-abi3-macosx_10_9_x86_64.whl", hash = "sha256:4bd43f3e40991f39bfa5c11749ca17ee07115fe832524be0498f3f18cf667884", size = 2754412, upload-time = "2026-12-17T09:45:10.458Z" },
+    { url = "https://files.pythonhosted.org/packages/46/d8/8e4e49ff49d5cb1250e2035add23481ddd38fa74ba59c783476752f613d7/lupa-2.9-cp39-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:a1bf981e1bc5c8461fe6c62c7d52d2e3006bf6f33a6c239184e6a50742209f9e", size = 4559458, upload-time = "2026-12-17T09:45:27.987Z" },
+    { url = "https://files.pythonhosted.org/packages/41/fe/55e3863ca02718e284364e8d049facc83824f9a3498b98235968548f7233/lupa-2.9-pp312-pypy312_pp80-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:b97304a5e3d4b65d8b3ff0867746adb9cbf0d7e817707fb54e29fbb6a8592ec0", size = 4438392, upload-time = "2026-12-17T09:45:47.323Z" },
+    { url = "https://files.pythonhosted.org/packages/92/fe/33132765c599c2fc15ed5795ac4c9bdc6b1773bf6028bb6b227c00082b58/lupa-2.9-pp312-pypy312_pp80-win_amd64.whl", hash = "sha256:fb4718cfe3e36f6d61a440bea969618886c83b249544ce5bb36556cdca8db7d3", size = 4219244, upload-time = "2026-12-17T09:45:49.163Z" },
+]
+
+[[package]]
 name = "markupsafe"
 version = "3.0.4"
 source = { registry = "https://pypi.org/simple" }
@@ -481,6 +497,7 @@ cu130 = [
     { name = "torch", version = "2.13.0+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "platform_machine == 'AMD64' or platform_machine == 'x86_64'" },
 ]
 dev = [
+    { name = "lupa", marker = "platform_machine == 'AMD64' or platform_machine == 'x86_64' or (extra == 'group-14-rife-cpp-tools-cpu' and extra == 'group-14-rife-cpp-tools-cu130')" },
     { name = "pytest", marker = "platform_machine == 'AMD64' or platform_machine == 'x86_64' or (extra == 'group-14-rife-cpp-tools-cpu' and extra == 'group-14-rife-cpp-tools-cu130')" },
     { name = "pytest-xdist", marker = "platform_machine == 'AMD64' or platform_machine == 'x86_64' or (extra == 'group-14-rife-cpp-tools-cpu' and extra == 'group-14-rife-cpp-tools-cu130')" },
     { name = "ruff", marker = "platform_machine == 'AMD64' or platform_machine == 'x86_64' or (extra == 'group-14-rife-cpp-tools-cpu' and extra == 'group-14-rife-cpp-tools-cu130')" },
@@ -497,6 +514,7 @@ requires-dist = [
 cpu = [{ name = "torch", specifier = "==2.13.0", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "rife-cpp-tools", group = "cpu" } }]
 cu130 = [{ name = "torch", specifier = "==2.13.0", index = "https://download.pytorch.org/whl/cu130", conflict = { package = "rife-cpp-tools", group = "cu130" } }]
 dev = [
+    { name = "lupa", specifier = ">=2.4" },
     { name = "pytest", specifier = ">=9" },
     { name = "pytest-xdist", specifier = ">=3.9.0" },
     { name = "ruff", specifier = ">=0.14" },

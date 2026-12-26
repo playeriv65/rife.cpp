@@ -53,8 +53,35 @@ Exit status: 0 done; 1 the action failed; 2 not run (wrong arguments, a program,
 | `download_damaged` | 1 | what arrived is not the file of the catalog; it is deleted |
 | `program_too_old` | 1 | the model needs a newer version of this program |
 | `model_built_in` | 1 | the model came with the program and cannot be removed |
+| `player_missing` | 2 | no player that this program knows is in the folder |
+| `player_unsuitable` | 2 | the player cannot be set up; the message has the `reason` of `player.list` |
+| `parts_missing` | 2 | what goes into players is not beside this program |
+| `player_running` | 1 | a program of the player runs; it has to be closed first, nothing is changed |
+| `not_set_up` | 1 or 2 | this program has changed nothing in the player |
+| `setup_damaged` | 1 | the record of the setup or a copy of an earlier file is not what it was; nothing is changed |
+| `player_failed` | 1 | `player.check`: the player did not start |
+| `plugin_not_loaded` | 1 | `player.check`: the player has not loaded `rifecpp.dll`, which may be blocked or damaged |
+| `no_new_frames` | 1 | `player.check`: the player made none; the message has its own reason |
 | `cancelled` | 1 | |
 | `internal` | 1 | |
+
+## Players
+
+New frames in a video player of the user (Windows). `player` is the folder of the player, the `id` of an item of `player.list`.
+
+| action | |
+|---|---|
+| `player.list` | players in the usual folders, those that are installed and those that run; with `folder` only the ones in it. `name`, `kind` (`mpv_lazy`, `mpv`, `potplayer`, `mpc_hc`, `mpc_be`), `state`, `running`, `others`: scripts for new frames that its settings start with every video. Set up: `version` of this program that did it, and `setup` with `model`, `level`, `start`, `key`, `status_key` |
+| `player.setup` | plugin, model, script, options and keys. `known`: the `sizes` of `device.presets`, then a preset is the level that was measured on this computer |
+| `player.restore` | the files are again what they were, byte for byte |
+| `player.check` | the player plays 12 made-up frames without a window: `new_frames`, `mean_ms` |
+
+`state`: `ready`; `set_up`; `update`, set up by an older version; `unfinished`, interrupted, `player.restore` takes it back; `needs` and `impossible`, with a `reason`: `vapoursynth` (this build has none), `plugin_folder` (no `vs-plugins`),
+`settings` (no `portable_config`), `scripts_off` (`load-scripts=no`), `setup_damaged`, `program_too_old`, `no_safe_way` ([windows.md](windows.md#players-of-others)).
+
+With `--dry-run` `player.setup` and `player.restore` write nothing. Both return `changes`: `file`, `change` (`add`, `replace`, `edit`, `remove`, `restore`), of `edit` the lines `added` and `removed`, and `changed_since` where somebody else has changed a file of ours, which is lost.
+
+Only files in the folder of the player change. Before the first one a record and copies of the files of before go to `portable_config/rife-kit`. In the file with the keys our lines stand between `# >>> RIFE Kit` and `# <<< RIFE Kit`; a key that has a function there is not taken. If a file cannot be written, everything is taken back.
 
 ## Progress and cancel
 

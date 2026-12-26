@@ -70,6 +70,9 @@ class SpeedTest extends ChangeNotifier {
   Json? get _latest => _result?['now'] as Json? ?? _result;
   static List<Json> _sizesOf(Json? result) => (result?['sizes'] as List? ?? const []).cast<Json>();
 
+  /// `sizes` of the whole test, for actions that ask for them.
+  List<Json> get measured => _sizesOf(_result);
+
   /// For every size of picture, the smallest first; none before the test.
   List<SizeSpeeds> get sizes => _renewed(_sizesOf(_result?['now'] as Json?));
 

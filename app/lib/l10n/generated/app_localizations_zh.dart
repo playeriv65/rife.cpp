@@ -1060,4 +1060,176 @@ class L10nZh extends L10n {
 
   @override
   String get errorDeviceBusy => '其他程序正在使用显卡，没有做任何改动。关掉它们再试。';
+
+  @override
+  String get setUpPlayers => '接入播放器';
+
+  @override
+  String get setUpPlayersAbout => '让你已有的播放器也能补帧，比如 mpv-lazy';
+
+  @override
+  String get noPlayers => '没有找到播放器。';
+
+  @override
+  String get chooseFolder => '选择文件夹';
+
+  @override
+  String get chooseFolderAbout => '列表里没有你的播放器时用';
+
+  @override
+  String get noPlayerThere => '这个文件夹里没有 RIFE Kit 认识的播放器。';
+
+  @override
+  String get setUp => '接入';
+
+  @override
+  String setUpPlayer(String name) {
+    return '接入 $name';
+  }
+
+  @override
+  String get renew => '更新';
+
+  @override
+  String get change => '更改';
+
+  @override
+  String get check => '检查';
+
+  @override
+  String get restore => '还原';
+
+  @override
+  String restorePlayer(String name) {
+    return '还原 $name';
+  }
+
+  @override
+  String get apply => '应用';
+
+  @override
+  String get playerReady => '已找到，可以接入';
+
+  @override
+  String get playerSetUp => '已接入';
+
+  @override
+  String get playerUpdate => '已接入，RIFE Kit 里有更新的版本';
+
+  @override
+  String get playerUnfinished => '上次接入中断了，请先还原。';
+
+  @override
+  String get playerWorking => '正在用它放一段测试画面，第一次可能要几分钟';
+
+  @override
+  String playerWorks(int count) {
+    return '可以用了：测试画面里出现了 $count 个新画面';
+  }
+
+  @override
+  String playerKey(String key) {
+    return '播放时按 $key 开关补帧';
+  }
+
+  @override
+  String playerStatusKey(String key) {
+    return '按 $key 看状态';
+  }
+
+  @override
+  String otherScript(String name) {
+    return '$name 会随视频自动启动。同一时间只能有一个补帧脚本。';
+  }
+
+  @override
+  String otherReplaced(String name) {
+    return 'RIFE 补帧时 $name 会让位，文件不删。';
+  }
+
+  @override
+  String otherStays(String name) {
+    return '$name 照旧自动启动，按键后换成 RIFE。';
+  }
+
+  @override
+  String get needsVapourSynth => '这个版本没有 VapourSynth。mpv-lazy 请下载名字里不带 noVS 的包。';
+
+  @override
+  String get needsPluginFolder => '没有 vs-plugins 文件夹，不支持这个版本。';
+
+  @override
+  String get needsSettings => '播放器旁边没有 portable_config 文件夹。';
+
+  @override
+  String get needsScripts => '它的设置里关闭了脚本（load-scripts=no）。';
+
+  @override
+  String get setUpByNewer => '它是由更新版本的 RIFE Kit 接入的。';
+
+  @override
+  String get noSafeWay => 'RIFE Kit 还不能接入这个播放器。';
+
+  @override
+  String get speedOrQuality => '流畅还是画质';
+
+  @override
+  String get whenItRuns => '什么时候补帧';
+
+  @override
+  String get startAlways => '打开视频就补';
+
+  @override
+  String get startWithKey => '按键后才补';
+
+  @override
+  String get whatChanges => '播放器文件夹里的改动';
+
+  @override
+  String get nothingChanges => '没有改动';
+
+  @override
+  String get canBeRestored => '“还原”会让这些文件和接入前完全一样。';
+
+  @override
+  String get fileAdded => '新增';
+
+  @override
+  String get fileReplaced => '替换';
+
+  @override
+  String get fileEdited => '修改';
+
+  @override
+  String get fileRemoved => '删除';
+
+  @override
+  String get fileRestored => '还原';
+
+  @override
+  String get changedSince => '这个文件后来被改过，改动会丢失。';
+
+  @override
+  String get browserExtension => '浏览器扩展';
+
+  @override
+  String get browserExtensionAbout => '给网页里的视频补帧';
+
+  @override
+  String get openStore => '打开商店页面';
+
+  @override
+  String get errorPlayerRunning => '播放器正开着，请关掉后再试。';
+
+  @override
+  String get errorPartsMissing => '本程序缺少播放器用的文件，请重新安装 RIFE Kit。';
+
+  @override
+  String get errorSetupDamaged => '接入记录已损坏，RIFE Kit 不会再改动它。';
+
+  @override
+  String get errorNoNewFrames => '已接入，但测试画面里没有出现新画面。';
+
+  @override
+  String get errorPluginNotLoaded => '已接入，但播放器没能加载补帧插件，rifecpp.dll 可能被安全软件拦截了。';
 }

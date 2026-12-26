@@ -211,6 +211,7 @@ class _NoProgram extends MemoryRife {
     String action,
     Map<String, Object> arguments, {
     bool replace = false,
+    bool dryRun = false,
     void Function(RunProgress)? onProgress,
     void Function(List<String>)? onNotKept,
     void Function(Json fields)? onFields,

@@ -24,6 +24,9 @@ class WebFiles implements Files {
     return multiple ? files : files.take(1).toList();
   }
 
+  @override
+  Future<String?> pickFolder() async => null;
+
   /// `blob:<number>#<name>`: the browser finds the file by the number, and its name goes with it.
   @override
   String take(XFile file) {

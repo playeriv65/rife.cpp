@@ -1068,4 +1068,178 @@ class L10nEn extends L10n {
 
   @override
   String get errorDeviceBusy => 'Other programs are using the GPU. Nothing has changed; close them and try again.';
+
+  @override
+  String get setUpPlayers => 'Set up players';
+
+  @override
+  String get setUpPlayersAbout => 'New frames in the player that you have, such as mpv-lazy';
+
+  @override
+  String get noPlayers => 'No player was found.';
+
+  @override
+  String get chooseFolder => 'Choose a folder';
+
+  @override
+  String get chooseFolderAbout => 'If your player is missing here';
+
+  @override
+  String get noPlayerThere => 'There is no player in this folder that RIFE Kit knows.';
+
+  @override
+  String get setUp => 'Set up';
+
+  @override
+  String setUpPlayer(String name) {
+    return 'Set up $name';
+  }
+
+  @override
+  String get renew => 'Update';
+
+  @override
+  String get change => 'Change';
+
+  @override
+  String get check => 'Check';
+
+  @override
+  String get restore => 'Restore';
+
+  @override
+  String restorePlayer(String name) {
+    return 'Restore $name';
+  }
+
+  @override
+  String get apply => 'Apply';
+
+  @override
+  String get playerReady => 'Found, can be set up';
+
+  @override
+  String get playerSetUp => 'Set up';
+
+  @override
+  String get playerUpdate => 'Set up; RIFE Kit has a newer version for it';
+
+  @override
+  String get playerUnfinished => 'The setup was interrupted. Restore the player first.';
+
+  @override
+  String get playerWorking => 'Playing a short test clip. The first time takes up to a few minutes.';
+
+  @override
+  String playerWorks(int count) {
+    return 'It works: the test clip had $count new frames';
+  }
+
+  @override
+  String playerKey(String key) {
+    return '$key turns new frames on and off';
+  }
+
+  @override
+  String playerStatusKey(String key) {
+    return '$key shows what they do';
+  }
+
+  @override
+  String otherScript(String name) {
+    return '$name starts with every video. Only one script can make new frames at a time.';
+  }
+
+  @override
+  String otherReplaced(String name) {
+    return '$name makes way for it while RIFE runs; it stays in place.';
+  }
+
+  @override
+  String otherStays(String name) {
+    return '$name starts as before; the key switches to RIFE.';
+  }
+
+  @override
+  String get needsVapourSynth =>
+      'This version lacks VapourSynth. Of mpv-lazy take the package without \"noVS\" in its name.';
+
+  @override
+  String get needsPluginFolder => 'It has no folder vs-plugins; its version is not supported.';
+
+  @override
+  String get needsSettings => 'It has no folder portable_config beside it.';
+
+  @override
+  String get needsScripts => 'Scripts are turned off in its settings (load-scripts=no).';
+
+  @override
+  String get setUpByNewer => 'A newer RIFE Kit has set it up.';
+
+  @override
+  String get noSafeWay => 'RIFE Kit cannot set this player up yet.';
+
+  @override
+  String get speedOrQuality => 'Speed or quality';
+
+  @override
+  String get whenItRuns => 'New frames';
+
+  @override
+  String get startAlways => 'With every video';
+
+  @override
+  String get startWithKey => 'After pressing the key';
+
+  @override
+  String get whatChanges => 'What changes in its folder';
+
+  @override
+  String get nothingChanges => 'Nothing';
+
+  @override
+  String get canBeRestored => '\"Restore\" brings back exactly what was there before.';
+
+  @override
+  String get fileAdded => 'New';
+
+  @override
+  String get fileReplaced => 'Replaced';
+
+  @override
+  String get fileEdited => 'Edited';
+
+  @override
+  String get fileRemoved => 'Removed';
+
+  @override
+  String get fileRestored => 'Restored';
+
+  @override
+  String get changedSince => 'Somebody has changed this file since. That will be lost.';
+
+  @override
+  String get browserExtension => 'Browser extension';
+
+  @override
+  String get browserExtensionAbout => 'New frames for videos on web pages';
+
+  @override
+  String get openStore => 'Open the store';
+
+  @override
+  String get errorPlayerRunning => 'The player is open. Close it and try again.';
+
+  @override
+  String get errorPartsMissing => 'Files for players are missing beside this program. Install RIFE Kit again.';
+
+  @override
+  String get errorSetupDamaged => 'The notes about the setup are damaged, so RIFE Kit changes nothing there.';
+
+  @override
+  String get errorNoNewFrames => 'It is set up, but no new frames came in the test clip.';
+
+  @override
+  String get errorPluginNotLoaded =>
+      'It is set up, but the player did not load the plugin. Security software may have blocked rifecpp.dll.';
 }

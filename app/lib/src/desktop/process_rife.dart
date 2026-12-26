@@ -37,12 +37,13 @@ class ProcessRife implements Rife {
     String action,
     Map<String, Object> arguments, {
     bool replace = false,
+    bool dryRun = false,
     void Function(RunProgress)? onProgress,
     void Function(List<String>)? onNotKept,
     void Function(Json fields)? onFields,
     Future<void>? abort,
   }) async {
-    final process = await _start(action, arguments, ['--progress', if (replace) '--yes']);
+    final process = await _start(action, arguments, ['--progress', if (replace) '--yes', if (dryRun) '--dry-run']);
     unawaited(abort?.then((_) => process.stdin.close()));
     final other = <String>[]; // what a crash leaves behind
     final (output, _) = await (

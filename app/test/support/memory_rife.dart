@@ -102,6 +102,13 @@ class MemoryRife implements Rife {
   /// What `device.describe` says of the tuning of the first GPU.
   Json? tuned;
 
+  /// Answers the actions about players.
+  FutureOr<Object> Function(String action, Map<String, Object> arguments, {required bool dryRun}) players = (
+    _,
+    _, {
+    required dryRun,
+  }) => {'items': const <Object>[]};
+
   Json probe = {'width': 320, 'height': 180, 'fps': 24.0, 'duration_s': 3.0};
 
   @override
@@ -109,6 +116,7 @@ class MemoryRife implements Rife {
     String action,
     Map<String, Object> arguments, {
     bool replace = false,
+    bool dryRun = false,
     void Function(RunProgress)? onProgress,
     void Function(List<String>)? onNotKept,
     void Function(Json fields)? onFields,
@@ -134,6 +142,7 @@ class MemoryRife implements Rife {
     }
     if (action == 'device.rates') return _json({'ok': true, ...contract.rates});
     if (action == 'video.probe') return probe;
+    if (action.startsWith('player.')) return _json(await players(action, arguments, dryRun: dryRun));
     if (arguments['known'] case final String known) {
       return _json({
         'sizes': [for (final size in (jsonDecode(known) as List).cast<Json>()) contract.presetsBy(size)],

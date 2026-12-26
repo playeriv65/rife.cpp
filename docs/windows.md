@@ -15,13 +15,28 @@ Without questions: `setup.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=<folder> /TASKS
 | folder | |
 |---|---|
 | `RIFE-Kit.exe`, `data`, DLLs | the panel (Flutter) |
-| `tools` | `rife`, ffmpeg, the model that comes along |
+| `tools` | `rife`, ffmpeg, the model that comes along; in `players` the VapourSynth plugin and the scripts that `rife player.setup` puts into players |
 | `player` | our mpv (`players/mpv`) with its settings, and `rife-kit.dll`, which it loads: `rife.dll` with the two methods of the comparison (`RIFE_OPPONENTS`) |
 | `demo` | the film behind "Play the demo" with its license |
 | `licenses` | what is in the package, with versions and licenses |
 
 There is no batch file: the panel sets the folders for the programs that it starts, and starts them without a console window. `app/window_test/test_package.py`
 installs, plays, updates and removes both packages in CI and fails if any other window appears or anything stays behind.
+
+## Players of others
+
+`rife player.*` ([cli.md](cli.md#players)) and the page "Set up players". Read on 2026-12-26:
+
+| player | |
+|---|---|
+| mpv-lazy ([mpv_PlayKit](https://github.com/hooke007/mpv_PlayKit)) | set up. Its package has VapourSynth and Python inside, which load every plugin in `vs-plugins`; the one with `noVS` in its name lacks them |
+| another mpv | set up if it is a portable one: `VSScript.dll`, `vs-plugins` and `portable_config` beside `mpv.exe` |
+| PotPlayer | not yet. It is closed source. It takes VapourSynth scripts in a dialog, but nobody documents under which name that is saved or where it looks for Python and VapourSynth, so nothing of it is written |
+| MPC-HC, MPC-BE | not yet. They have no VapourSynth of their own |
+
+The three last ones take DirectShow filters, and [VapourSynth Filter](https://github.com/CrendKing/avisynth_filter) (MIT) is one. Its settings are documented: `vapoursynth_filter.ini` beside the player, or the registry. It needs
+an installed VapourSynth, its installer registers it with Windows, and the player has to be told to use it, in PotPlayer by hand
+([a guide of others](https://github.com/Coffecient/potplayer-rife-setup)). So that is a way with some clicks left, not tried here.
 
 ## What Windows says about a program without a signature
 

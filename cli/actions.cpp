@@ -14,6 +14,7 @@
 #include "media.h"
 #include "models.h"
 #include "pictures.h"
+#include "players.h"
 #include "process.h"
 #include "rife.h"
 
@@ -470,6 +471,8 @@ const Parameter kFormat{
 const Parameter kRight{"right", Parameter::kString, "what the right half shows; film: the last frame of the video", "film", false, {"film"}, {}, ""};
 const Parameter kWebp{"webp_quality", Parameter::kNumber, "of WebP files; 100: without loss", 100, false, {}, {}, "", 0, 100};
 
+const Parameter kPlayer{"player", Parameter::kString, "folder of the player", {}, true, {}, {}, "player.list"};
+
 // These and those of computing_of
 std::vector<Parameter> and_computing(std::vector<Parameter> own) {
   own.insert(own.end(), {kModel, kLevel, kDevice, kOff, kFilter, kArithmetic, kBackend});
@@ -586,6 +589,26 @@ const std::vector<Action>& actions() {
        true,
        {{"model", Parameter::kString, "network to delete", {}, true, {}, {}, "model.list"}},
        remove_model},
+      {"player.list",
+       "Video players on this computer, and whether they can have or already have new frames from this program.",
+       false,
+       {{"folder", Parameter::kString, "look only in this one and two levels of folders in it", {}, false, {}, {}, ""}},
+       list_players},
+      {"player.setup",
+       "Puts the plugin, a model and the keys into a player, or renews them. player.restore takes everything back. With --dry-run: what would change.",
+       true,
+       {kPlayer,
+        kModel,
+        kLevel,
+        {"start", Parameter::kString, "always: every video gets new frames; key: after a key is pressed", "always", false, {"always", "key"}, {}, ""},
+        {"known", Parameter::kString, "sizes of a result of device.presets as JSON: the presets become what was measured there", {}, false, {}, {}, ""}},
+       set_up_player},
+      {"player.restore", "Makes the files of a player what they were before player.setup.", true, {kPlayer}, restore_player},
+      {"player.check",
+       "Lets a player that is set up play a short clip without a window, and counts the new frames.",
+       false,
+       {kPlayer, {"seconds", Parameter::kNumber, "after which it is stopped", 180, false, {}, {}, "", 1, 3600}},
+       check_player},
   };
   return all;
 }

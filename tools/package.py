@@ -27,7 +27,7 @@ SYSTEMS = 'windows-x64', 'linux-x64'
 REPOSITORY = 'https://github.com/playeriv65/rife.cpp'
 OURS = {
     'engine': ['rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-cuda.dll'],
-    'kit': ['RIFE-Kit.exe', 'rife.exe', 'rife-kit.dll', 'rife-cuda.dll'],
+    'kit': ['RIFE-Kit.exe', 'rife.exe', 'rife-kit.dll', 'rife-cuda.dll', 'rifecpp.dll'],
 }
 DEFAULT_MODEL = 'rife-4.25.lite-exits.gguf'
 # The demo: the name in the release with the models and in the folder `demo`, SHA-256
@@ -145,6 +145,11 @@ def kit(native, system, parts, assets, work):
     finish(whole, whole / 'tools/models', assets, 'kit')
     add_demo(whole, assets)
     if system == 'windows-x64':
+        # What `rife player.setup` puts into the players of others
+        players = whole / 'tools/players'
+        shutil.copytree(native / 'plugin', players)
+        for name in ('MEMC_RIFE_VK.vpy', 'rife.lua'):
+            shutil.copy(ROOT / 'players/mpv-lazy' / name, players)
         player.add(whole, parts / 'mpv-windows-x64', native / 'kit/rife-kit.dll', version('kit'))
         (whole / 'user').mkdir()  # app/lib/src/desktop/folders.dart: all that is written stays in there
         whole.rename(whole.with_name(f'{whole.name}-portable'))

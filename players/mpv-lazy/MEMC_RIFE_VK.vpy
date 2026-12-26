@@ -56,6 +56,9 @@ def output_rate(display):
 
 
 clip = video_in  # noqa: F821
+if isinstance(Level, dict):  # what a preset was found to be on this computer, by the lines of the video up to which it counts
+    sizes = sorted(Level, key=int)
+    Level = Level[next((size for size in sizes if int(size) >= min(clip.width, clip.height)), sizes[-1])]
 source, display = container_fps, Display or display_fps or 0  # noqa: F821
 display = display if display > 0 else 0  # mpv says NaN where a screen has no refresh rate
 rate = output_rate(display) if Fps_Out == "auto" else display if Fps_Out == "display" else Fps_Out

@@ -19,12 +19,13 @@ class RifeException implements Exception {
 /// The program `rife`: runs actions by id. A process on the desktop; in a browser it would be a WebAssembly module.
 abstract interface class Rife {
   /// Runs [action] and returns its result, or throws a [RifeException]. Completing [abort] cancels it. An existing output is
-  /// replaced only with [replace]. [onNotKept] hears before the work begins what of the input the result will not have: `alpha`, `4:4:4`,
+  /// replaced only with [replace]; with [dryRun] nothing is written, and the result is the plan. [onNotKept] hears before the work begins what of the input the result will not have: `alpha`, `4:4:4`,
   /// `12 bit`, `subtitles`. [onFields]: everything that a line of the progress says; what else than the progress, stands in docs/cli.md.
   Future<Json> run(
     String action,
     Map<String, Object> arguments, {
     bool replace = false,
+    bool dryRun = false,
     void Function(RunProgress)? onProgress,
     void Function(List<String>)? onNotKept,
     void Function(Json fields)? onFields,

@@ -5,6 +5,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../model/smoothing.dart';
 import '../ports/files.dart';
 import '../ports/rife.dart';
 import '../state/catalog.dart';
@@ -13,6 +14,7 @@ import '../state/job_queue.dart';
 import '../state/models.dart';
 import '../state/options.dart';
 import '../state/playback.dart';
+import '../state/players.dart';
 import '../state/preferences.dart';
 import '../state/tuning.dart';
 import 'compare_page.dart';
@@ -21,6 +23,7 @@ import 'drop_area.dart';
 import 'labels.dart';
 import 'options_form.dart';
 import 'player/play_page.dart';
+import 'players_page.dart';
 import 'queue_list.dart';
 import 'settings_page.dart';
 import 'theme.dart';
@@ -66,6 +69,12 @@ class HomePage extends StatefulWidget {
   /// null in a browser.
   final Tuning? tuning;
 
+  /// null where no players are set up.
+  final Players? players;
+
+  /// See [PanelApp.onExtension].
+  final VoidCallback? onExtension;
+
   final List<Section> sections;
 
   /// The first page.
@@ -94,6 +103,8 @@ class HomePage extends StatefulWidget {
     required this.devices,
     required this.models,
     required this.tuning,
+    required this.players,
+    required this.onExtension,
     required this.sections,
     required this.start,
     required this.barBelow,
@@ -187,7 +198,7 @@ class _HomePageState extends State<HomePage> {
       return;
     }
     files = [for (final file in files) XFile(widget.files.take(file), name: file.name)];
-    final tool = _tool ?? _toolAt(at);
+    final tool = _tool == Tool.players ? Tool.interpolate : _tool ?? _toolAt(at);
     setState(() => _tool = tool);
     switch (tool) {
       case Tool.interpolate || Tool.slowMotion:
@@ -206,6 +217,8 @@ class _HomePageState extends State<HomePage> {
             _ => Comparison(original: files.first),
           },
         );
+      case Tool.players:
+        break;
     }
   }
 
@@ -352,6 +365,10 @@ class _HomePageState extends State<HomePage> {
         Expanded(
           child: switch (_tool) {
             null => ToolsPage(
+              tools: [
+                for (final tool in Tool.values)
+                  if (tool != Tool.players || widget.players != null) tool,
+              ],
               target: _drag == null ? null : _toolAt(_drag),
               onOpen: (tool) => setState(() => _tool = tool),
             ),
@@ -413,6 +430,12 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ],
+            ),
+            Tool.players => PlayersPage(
+              players: widget.players!,
+              files: widget.files,
+              preset: widget.playback.preset ?? Preset.balanced,
+              onExtension: widget.onExtension,
             ),
             Tool.compare => ComparePage(
               rife: widget.rife,
