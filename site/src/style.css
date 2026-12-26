@@ -271,20 +271,24 @@ h3 {
 .facts dt {
   font-size: 17px;
   line-height: 1.4;
+  white-space: pre-line;
 }
 .facts .number {
   display: flex;
   align-items: baseline;
   height: 72px;
   color: var(--accent);
-  font-size: 58px;
+  font-size: clamp(46px, 5vw, 58px);
+  font-variant-numeric: normal;
+  white-space: nowrap;
   letter-spacing: -0.045em;
 }
-.facts .names {
-  align-items: center;
-  font-size: 25px;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+.facts .near {
+  margin: 0 5px 0 0;
+}
+/* `Cross-platform` is as large as the numbers beside it */
+.facts:lang(en) {
+  grid-template-columns: 1fr 1fr auto 1fr;
 }
 
 /* The film */
@@ -1080,8 +1084,8 @@ h2 + .text + ul,
     color: #fff;
   }
   .facts {
-    grid-template-columns: 1fr 1fr;
-    gap: 18px 24px;
+    grid-template-columns: 1.14fr 1fr;
+    gap: 18px 16px;
     margin: 28px 0 4px;
   }
   .facts > div {
@@ -1091,11 +1095,25 @@ h2 + .text + ul,
     height: 54px;
     font-size: min(42px, 12vw);
   }
-  .facts .names {
-    font-size: 19px;
+  .facts:lang(en) {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .facts:lang(en) > div {
+    flex: 0 0 calc(50% - 8px);
+  }
+  .facts:lang(en) > div:nth-child(3) {
+    flex-basis: calc(67% - 8px);
+  }
+  .facts:lang(en) > div:nth-child(4) {
+    flex-basis: calc(33% - 8px);
+  }
+  .facts:lang(en) .number {
+    height: 42px;
+    font-size: min(7.9vw, 42px);
   }
   .facts dt {
-    font-size: 15px;
+    font-size: 14px;
   }
   .bars div {
     grid-template-columns: 1fr;

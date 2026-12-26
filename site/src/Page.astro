@@ -80,10 +80,11 @@ const charts = [
         <p class="headline">{t.headline}</p>
         <p class="what">{t.what}</p>
         <dl class="facts">
-          {t.facts(laptop4K, phoneWatts).map(([value, unit, about]) => (
+          {t.facts(laptop4K, phoneWatts).map(([near, value, unit, about]) => (
             <div>
               <dt>{about}</dt>
-              <dd class:list={['number', !unit && 'names']}>
+              <dd class="number">
+                {near && <small class="near">{near}</small>}
                 {value}
                 {unit && <small>{unit}</small>}
               </dd>

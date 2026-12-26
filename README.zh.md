@@ -21,7 +21,10 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 | `rife.cpp-<版本>-mpv-...` | 滤镜，用于带 VapourSynth 的 mpv |
 | `rife.cpp-<版本>-comfyui.zip` | ComfyUI 节点，还需要 Python 包 |
 
-显卡驱动更新到较新的版本即可；Linux 还要装 `libvulkan1`（Fedora 上叫 `vulkan-loader`）。
+显卡驱动更新到较新的版本即可。引擎本身没有其他依赖，只有两样东西可能要另装：
+
+- **ffmpeg**：只有用命令行程序处理视频文件时需要（[安装方法](#第一条命令)）；处理图片，以及使用 C 库、Python 包和滤镜都不需要。
+- **Vulkan 加载器**：Windows 上由显卡驱动自带，Linux 上随 Mesa 驱动（AMD、Intel）一起安装。Ubuntu 上使用 NVIDIA 驱动时，如果缺少，安装 `libvulkan1`（Fedora 上叫 `vulkan-loader`）。
 
 ## 第一条命令
 

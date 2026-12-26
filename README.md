@@ -21,7 +21,10 @@ It comes as a command line program, a C library, a Python package, a filter for 
 | `rife.cpp-<version>-mpv-...` | filter for an mpv with VapourSynth |
 | `rife.cpp-<version>-comfyui.zip` | node for ComfyUI, needs the Python package |
 
-It runs on GPUs with a current driver; on Linux also install the package `libvulkan1` (Fedora: `vulkan-loader`).
+It runs on GPUs with a current driver. The engine has no other dependencies; two things around it can be missing:
+
+- **ffmpeg** is only needed for video files on the command line ([installation](#first-command)), not for pictures, and not for the library, the Python package or the filter.
+- **The Vulkan loader** comes with the graphics driver on Windows, and with the packages of Mesa (AMD, Intel) on Linux. With NVIDIA's driver on Ubuntu, install `libvulkan1` if it is missing (Fedora: `vulkan-loader`).
 
 ## First command
 
