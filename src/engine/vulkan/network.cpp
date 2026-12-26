@@ -592,7 +592,7 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
                     ConvArgs a, int k) {
   const int CO = mode == "features" ? 4 : 8;
   // Blocks that read means of the features see what fp16 sums lose in this layer: 59 instead of 62 dB (4K film, 720 lines), for 2% of a frame
-  const bool wide = weights.model.area_inputs && name == "encoder.1";
+  const bool wide = vk.d.fp16 && weights.model.area_inputs && name == "encoder.1";
   constexpr int kRows = 4;  // P in plain.slang
   a.chunks = in.channels / 8, a.cs = in.next / 8;
   const auto off = [&a](int i) { return a.off[i / 4][i % 4]; };
@@ -606,7 +606,7 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
   int across = parts == 1 ? 32 : a.w <= 16 ? a.w : 8, outs = 1;
   if (given[0]) across = given[0], parts = given[1];
   const bool pointers = in.buf.address && !given[2];
-  while (parts > 1 && static_cast<size_t>(across) * parts * kRows * CO * (wide ? 4 : 2) > vk.d.group_memory) parts /= 2;
+  while (parts > 1 && static_cast<size_t>(across) * parts * kRows * CO * (wide || !vk.d.fp16 ? 4 : 2) > vk.d.group_memory) parts /= 2;
   // Tiles of outputs that read the same pixels. AMD's waves load a filter once for all lanes, if the group has only one tile and the lanes do not share it
   for (int i = 2; (parts > 1 || pointers) && across * parts * i <= 128; ++i)
     if (tiles % i == 0) outs = i;

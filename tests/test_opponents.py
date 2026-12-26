@@ -1,6 +1,7 @@
 """The methods beside the network (RIFE_OPPONENTS), on scenes whose motion is known: is it found, and does nothing else of the picture change?"""
 
 import ctypes as c
+import os
 
 import numpy as np
 import pytest
@@ -19,14 +20,19 @@ class Area(c.Structure):
     _fields_ = [(name, c.c_int) for name in ('x', 'y', 'width', 'height')]
 
 
-@pytest.fixture(scope='module')
-def kit():
-    library = Library(built('rife-kit' if GPU else 'rife_emulated'))
-    pictures = [c.POINTER(Frame)] * 2
-    library.lib.rife_interpolate_beside.argtypes = [
-        c.c_void_p, *pictures, c.c_float, c.c_int, c.c_int, Area, c.POINTER(Output)
-    ]  # fmt: skip
-    return library
+@pytest.fixture(scope='module', params=[''] if GPU else ['', 'shaderFloat16'], ids=lambda lacks: lacks and 'no fp16')
+def kit(request):
+    with pytest.MonkeyPatch.context() as environment:
+        if request.param:
+            environment.setenv('RIFE_LACKS', request.param)
+        library = Library(
+            built(('rife_faulty' if os.environ.get('RIFE_LACKS') else 'rife-kit') if GPU else 'rife_emulated')
+        )
+        pictures = [c.POINTER(Frame)] * 2
+        library.lib.rife_interpolate_beside.argtypes = [
+            c.c_void_p, *pictures, c.c_float, c.c_int, c.c_int, Area, c.POINTER(Output)
+        ]  # fmt: skip
+        yield library
 
 
 def beside(network, method, a, b, t=0.5, area=(0, 0, W, H)):

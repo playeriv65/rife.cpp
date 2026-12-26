@@ -1184,11 +1184,23 @@ abstract class L10n {
   /// **'Computes in plain arithmetic, 1.4 to 2 times slower than with matrix units.'**
   String get pathPlain;
 
+  /// No description provided for @pathFp32.
+  ///
+  /// In en, this message translates to:
+  /// **'Computes in plain 32-bit arithmetic: this GPU has neither matrix units nor 16-bit arithmetic.'**
+  String get pathFp32;
+
   /// No description provided for @featureFp16.
   ///
   /// In en, this message translates to:
   /// **'16-bit arithmetic'**
   String get featureFp16;
+
+  /// No description provided for @featureFp16Storage.
+  ///
+  /// In en, this message translates to:
+  /// **'16-bit values in memory'**
+  String get featureFp16Storage;
 
   /// No description provided for @featureMatrix.
   ///

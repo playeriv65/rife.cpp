@@ -82,6 +82,7 @@ String kindLabel(L10n l10n, String kind) => switch (kind) {
 
 String featureLabel(L10n l10n, Feature feature) => switch (feature.id) {
   'fp16' => l10n.featureFp16,
+  'fp16_storage' => l10n.featureFp16Storage,
   'matrix' => l10n.featureMatrix,
   'matrix_int8' => l10n.featureMatrixInt8,
   'cubic' => l10n.featureCubic,
@@ -106,6 +107,7 @@ String useLabel(L10n l10n, Feature feature) => switch (feature.use) {
 String pathText(L10n l10n, Device device) => switch (device.kernels.split(' ')) {
   ['matrix', final shape] => l10n.pathMatrix(shape),
   _ when device.browser != null => l10n.pathBrowser,
+  _ when device.features.any((f) => f.id == 'fp16' && !f.present) => l10n.pathFp32,
   _ => device.has('matrix') ? l10n.pathPlainUnused : l10n.pathPlain,
 };
 

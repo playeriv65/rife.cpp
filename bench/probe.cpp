@@ -20,7 +20,7 @@ static int run(int gpu) {
     const struct {
       const char* name;
       Launch l;
-    } work[] = {{"multiply-add", vk.launch("probe_mad16_256", "", rates.constants, Args{256}, 1536)},
+    } work[] = {{"multiply-add", vk.launch(vk.d.fp16 ? "probe_mad16_256" : "probe_mad32_256", "", rates.constants, Args{256}, 1536)},
                 {"read 64 MB", vk.launch("probe_read", "", ab, Args{4 << 20, 1}, 512)}};
     for (const auto& w : work) {
       Sampled s(rates.clock, {w.l}, 40);
@@ -43,12 +43,13 @@ static int run(int gpu) {
     }
   }
   const auto mad = [&](const char* kind, int lanes, int groups) { return rates.multiply_add(kind, lanes, groups); };
-  const double two = mad("mad16", 128, 768).value, one = mad("mad16", 64, 1536).value, fp16 = mad("mad16", 256, 384).value;
+  const auto fp16 = [&](int lanes, int groups) { return vk.d.fp16 ? mad("mad16", lanes, groups).value : 0; };
+  const double two = fp16(128, 768), one = fp16(64, 1536), wide = fp16(256, 384);
   const auto [full, full_mhz] = mad("mad32", 256, 384);
   printf(
       "{\"probe\": \"multiply-add\", \"fp16_tflops\": %.2f, \"fp16_groups_of_two_waves\": %.2f, \"fp16_groups_of_one_wave\": %.2f, \"fp32_tflops\": %.2f, "
       "\"mhz\": %.0f}\n",
-      fp16, two, one, full, full_mhz);
+      wide, two, one, full, full_mhz);
   printf("{\"probe\": \"empty launch and barrier\", \"us\": %.2f}\n", best({vk.launch("probe_empty", "", ab, Args{0}, 1)}, 500) * 1e3);
   if (rates.has_matrix()) {
     const auto [held, mhz] = rates.matrix("probe_mm", {64});

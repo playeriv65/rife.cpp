@@ -1,18 +1,19 @@
 # Kernels of the engine: name, file (.slang), defines. Read by cmake/shaders.cmake: one SPIR-V module per line, compiled with
 #   slangc <file>.slang -target spirv -profile spirv_1_6 -entry main -stage compute -O0 -D<define> ...
 # -O0 on purpose: Slang optimizes with spirv-opt, which passes matrices through OpPhi, and the compiler of the Adreno driver crashes on that.
+# ALSO_FP32: also as <name>_fp32_only, compiled with NO_FP16 for GPUs without 16-bit arithmetic (docs/vulkan.md). Kernels without it that such a GPU runs compute nothing with 16 bits.
 
 # every GPU
-input_n0               input        NLEV=0
-input_n1               input        NLEV=1
-input_n2               input        NLEV=2
-input_n3               input        NLEV=3
+input_n0               input        NLEV=0 ALSO_FP32
+input_n1               input        NLEV=1 ALSO_FP32
+input_n2               input        NLEV=2 ALSO_FP32
+input_n3               input        NLEV=3 ALSO_FP32
 # for blocks that read means
-average_luma           average      CHANNELS=1
-average_features       average      CHANNELS=4
-input_area_n0          input        AREA=1 NLEV=0
-input_area_n1          input        AREA=1 NLEV=1
-input_area_n2          input        AREA=1 NLEV=2
+average_luma           average      CHANNELS=1 ALSO_FP32
+average_features       average      CHANNELS=4 ALSO_FP32
+input_area_n0          input        AREA=1 NLEV=0 ALSO_FP32
+input_area_n1          input        AREA=1 NLEV=1 ALSO_FP32
+input_area_n2          input        AREA=1 NLEV=2 ALSO_FP32
 
 # a new frame
 unpack                 unpack
@@ -23,15 +24,15 @@ pack_32                pack         BITS16=1 FLOAT32=1
 pack_16                pack         BITS16=1
 scale                  scale
 scale_16               scale        BITS16=1
-reduce_y               reduce
-reduce_rgb             reduce       RGB=1
-pyramid_y              pyramid
-pyramid_rgb            pyramid      RGB=1
-coefficients_1         coefficients PLANES=1
-coefficients_2         coefficients PLANES=2
-coefficients_3         coefficients PLANES=3
+reduce_y               reduce ALSO_FP32
+reduce_rgb             reduce       RGB=1 ALSO_FP32
+pyramid_y              pyramid ALSO_FP32
+pyramid_rgb            pyramid      RGB=1 ALSO_FP32
+coefficients_1         coefficients PLANES=1 ALSO_FP32
+coefficients_2         coefficients PLANES=2 ALSO_FP32
+coefficients_3         coefficients PLANES=3 ALSO_FP32
 
-correct                correct
+correct                correct ALSO_FP32
 cells                  cells
 motion                 motion
 output                 output
@@ -69,9 +70,9 @@ conv_cell_16x8         conv         M=16 N=8 ROWS=1 STAGE=0 MODE=4
 encoder_rows           encoder      ROWS=1 FP32=1
 places_rows            places       ROWS=1
 b4_head_conv_pairs     head         CONV_MAP=1 PAIRS=1
-b4_head_conv_fp32      head         CONV_MAP=1 FP32=1
+b4_head_conv_fp32      head         CONV_MAP=1 FP32=1 ALSO_FP32
 b4_stem_conv_pairs     head         IMAGE_STEM=1 CONV_MAP=1 PAIRS=1
-b4_stem_conv_fp32      head         IMAGE_STEM=1 CONV_MAP=1 FP32=1
+b4_stem_conv_fp32      head         IMAGE_STEM=1 CONV_MAP=1 FP32=1 ALSO_FP32
 b4_head8_conv_pairs    head         CONV_MAP=1 EIGHT=1 PAIRS=1
 b4_head8_conv_fp32     head         CONV_MAP=1 EIGHT=1 FP32=1
 
@@ -109,23 +110,23 @@ conv_cell_8x16         conv         M=8 N=16 STAGE=0 MODE=4
 places_8x16            places       M=8 N=16
 
 # no matrix step. Slang unrolls the loops of the wide one: AMD's driver leaves one, and the kernel takes 7 times as long
-plain_lrelu            plain        MODE=0
+plain_lrelu            plain        MODE=0 ALSO_FP32
 plain_lrelu_wide       plain        MODE=0 WIDE=1 CONSTANT_FILTER=1
-plain_res              plain        MODE=1
-plain_last             plain        MODE=2
-plain_flow             plain        MODE=3
-plain_cell             plain        MODE=4
-plain_features         plain        MODE=5
+plain_res              plain        MODE=1 ALSO_FP32
+plain_last             plain        MODE=2 ALSO_FP32
+plain_flow             plain        MODE=3 ALSO_FP32
+plain_cell             plain        MODE=4 ALSO_FP32
+plain_features         plain        MODE=5 ALSO_FP32
 # the same for NVIDIA
-plain_lrelu_pointers   plain        MODE=0 POINTERS=1
+plain_lrelu_pointers   plain        MODE=0 POINTERS=1 ALSO_FP32
 plain_lrelu_wide_pointers plain       MODE=0 WIDE=1 POINTERS=1
-plain_res_pointers     plain        MODE=1 POINTERS=1
-plain_last_pointers    plain        MODE=2 POINTERS=1
-plain_flow_pointers    plain        MODE=3 POINTERS=1
-plain_cell_pointers    plain        MODE=4 POINTERS=1
-plain_features_pointers plain        MODE=5 POINTERS=1
+plain_res_pointers     plain        MODE=1 POINTERS=1 ALSO_FP32
+plain_last_pointers    plain        MODE=2 POINTERS=1 ALSO_FP32
+plain_flow_pointers    plain        MODE=3 POINTERS=1 ALSO_FP32
+plain_cell_pointers    plain        MODE=4 POINTERS=1 ALSO_FP32
+plain_features_pointers plain        MODE=5 POINTERS=1 ALSO_FP32
 enc0_conv_pairs        planes       KIND=0 CONV_MAP=1 PAIRS=1
-enc0_conv_fp32         planes       KIND=0 CONV_MAP=1 FP32=1
+enc0_conv_fp32         planes       KIND=0 CONV_MAP=1 FP32=1 ALSO_FP32
 
 # plain arithmetic per pixel: Encoder and full-resolution block. Adreno, a layer in launches of 8 or 16 output channels
 margins                margins

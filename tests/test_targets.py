@@ -73,3 +73,26 @@ def test_the_wide_plain_kernel_leaves_no_loop_to_unroll():
             controls.append(words[at + 3])
         at += length
     assert controls and not any(c & unroll for c in controls)
+
+
+def test_kernels_without_16_bit_arithmetic():
+    """A module that declares Float16 is an error on a GPU without it, whatever the module does. All kernels that such a GPU gets: those with a set of their own,
+    and those without, which then must not need one"""
+    build = Path(os.environ.get('RIFE_BUILD', ROOT / 'build'))
+    float16, int16, uniform16 = 9, 22, 4434
+    declared = {}
+    for file in (*build.glob('rife_kernels/*.h'), *build.glob('rife_opponent_kernels/*.h')):
+        words = [int(w, 16) for w in re.findall(r'0x[0-9a-f]+', file.read_text())]
+        found, at = set(), 5  # behind the header
+        while words[at] & 0xFFFF == 17:  # OpCapability
+            found.add(words[at + 1])
+            at += 2
+        declared[file.stem] = found
+    fp32 = {n.removesuffix('_fp32_only') for n in declared if n.endswith('_fp32_only')}
+    assert {'reduce_y', 'pyramid_y', 'coefficients_1', 'correct', 'input_n3', 'plain_res', 'b4_head_conv_fp32'} <= fp32
+    assert not [n for n in fp32 if declared[f'{n}_fp32_only'] & {float16, int16, uniform16}]
+    # What only matrix units, Adreno's constant registers or filters in fp16 ask for
+    elsewhere = re.compile(
+        rf'{MATRIX}|sum_.*|input8_.*|reduce8_.*|.*_pairs|b4_head8_.*|plain_lrelu_wide.*|enc0|enc3.*|enc_conv_8|b4_[a-z0-9_]*'
+    )
+    assert not [n for n, found in declared.items() if float16 in found and n not in fp32 and not elsewhere.fullmatch(n)]

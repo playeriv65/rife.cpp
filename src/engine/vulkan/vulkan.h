@@ -235,6 +235,7 @@ class Vulkan {
   void add_descriptor_pool();
   void dispatch(VkCommandBuffer c, const Launch& l) const;
   void lay_out(Pipe& p, const Kernel& kernel, const std::vector<Bind>& binds, size_t args);
+  const Spirv& code_of(const std::string& kernel) const;
   void compile(Pipe& p, const Kernel& kernel, VkPipelineCreateFlags watched) const;
   void open_cache(const std::string& folder, const uint8_t* uuid);
   void save_cache();

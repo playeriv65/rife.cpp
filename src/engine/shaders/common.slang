@@ -3,11 +3,17 @@
 //
 // EXACT: filtered samples computed from single texels in fp32 instead of the sampler's (8 fraction bits); tells filter error from mistakes.
 // EMULATE: the matrix step written out per lane, for GPUs without it (tests on the server). Implies EXACT.
-#ifdef NO_FP16  // for browsers without `shader-f16`: arithmetic in fp32; what is stored are pairs of fp16 all the same
+#ifdef NO_FP16  // for GPUs and browsers without 16-bit arithmetic: computed in fp32; what is stored are values of fp16 all the same
 #define half float
 #define half2 float2
 #define half3 float3
 #define half4 float4
+typedef float16_t Stored_half;  // what PICTURE has in memory: it may be written there, but not computed with
+typedef vector<float16_t, 2> Stored_half2;
+typedef vector<float16_t, 4> Stored_half4;
+typedef uint Stored_uint;
+typedef uint2 Stored_uint2;
+typedef uint4 Stored_uint4;
 #endif
 #include "args.h"
 #ifdef EMULATE
@@ -132,7 +138,11 @@ OF_IMAGE float4 gathered(Map t, float2 u) {
 #define PICTURE(slot, T, texel, kind, name) BIND(slot) [format(kind)] WTexture2D<texel> name
 #define PUT(name, at, pitch, v) name.Store(uint2(at), v)
 #else
+#ifdef NO_FP16
+#define PICTURE(slot, T, texel, kind, name) BIND(slot) RWStructuredBuffer<Stored_##T> name
+#else
 #define PICTURE(slot, T, texel, kind, name) BIND(slot) RWStructuredBuffer<T> name
+#endif
 #define PUT(name, at, pitch, v) name[(at).y * (pitch) + (at).x] = v
 #endif
 

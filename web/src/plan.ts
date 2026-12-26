@@ -22,6 +22,7 @@ export interface Settings {
   networkHeight: number; // rife_options: the network sees at most so many lines; 0: as the levels say
   off: number; // rife_part of include/rife.h
   nvidia: boolean; // the kernels per pixel sum up in fp32, and tiles of outputs share a group
+  fp16: boolean; // 16-bit arithmetic
   busy: number; // groups of 64 lanes that keep the GPU busy
   groupMemory: number;
   chromaLocation: number; // rife_frame of include/rife.h
@@ -170,6 +171,7 @@ export class Plan {
       settings.networkHeight,
       settings.off,
       Number(settings.nvidia),
+      Number(settings.fp16),
       settings.busy,
       settings.groupMemory,
       settings.chromaLocation,

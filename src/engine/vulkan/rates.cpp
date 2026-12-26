@@ -107,13 +107,13 @@ rife_rates Engine::measure(int gpu, bool plain, bool briefly) {
   Vulkan vk(gpu, "", true, plain);
   Rates rates(vk);
   rates.least_ms = briefly ? 100 : 400;  // a laptop takes some time to its highest clock
-  const Rates::Rate fp16 = rates.multiply_add("mad16", 256, 384);
+  const Rates::Rate widest = rates.multiply_add(vk.d.fp16 ? "mad16" : "mad32", 256, 384);
   const Rates::Memory memory = rates.memory(65536, rates.ab, briefly);
   rife_rates r{};
-  r.fp16_tflops = fp16.value, r.megahertz = fp16.mhz;
+  (vk.d.fp16 ? r.fp16_tflops : r.fp32_tflops) = widest.value, r.megahertz = widest.mhz;
   r.read_gb_s = memory.read.value, r.write_gb_s = memory.write.value, r.copy_gb_s = memory.copy.value;
   if (briefly) return r;
-  r.fp32_tflops = rates.multiply_add("mad32", 256, 384).value;
+  if (vk.d.fp16) r.fp32_tflops = rates.multiply_add("mad32", 256, 384).value;
   if (rates.has_matrix()) r.matrix_tflops = rates.matrix("probe_mm", {64, 0, 0, 0, 0, 0}).value;
   if (vk.d.integers && vk.d.bytes) r.matrix_int8_tops = rates.matrix("probe_mm8", {64, 0, 0, 0, 0, 0}).value;
   r.gsamples_s = rates.samples(VK_FORMAT_R8G8B8A8_UNORM, 4, Vulkan::LINEAR).value;

@@ -30,6 +30,8 @@ pytestmark = [
 
 CACHED = GPU and BACKEND == 'vulkan'  # Mesa's for the CPU keeps nothing, and CUDA compiles nothing
 
+LACKS = os.environ.get('RIFE_LACKS')
+
 # For what does not depend on the shape of the matrix step
 one_step = pytest.mark.parametrize('engine', [None if GPU else '16'], indirect=True)
 
@@ -38,13 +40,17 @@ one_step = pytest.mark.parametrize('engine', [None if GPU else '16'], indirect=T
     scope='module',
     params=[None]
     if GPU
-    else ['16', '16 fp32', '16 rows', '16 columns', '64', 'plain', 'plain fp32', 'plain registers'],
+    else ['16', '16 fp32', '16 rows', '16 columns', '64', 'plain', 'plain fp32', 'plain registers', 'no fp16'],
 )
 def engine(request):
-    """The library, for one shape of the matrix step, and with the kernels per pixel of NVIDIA (fp32)"""
-    if not GPU:
-        os.environ['RIFE_STEP'] = request.param
-    return Library(built('rife' if GPU else 'rife_emulated'), BACKEND)
+    """The library, for one shape of the matrix step, and with the kernels per pixel of NVIDIA (fp32). RIFE_LACKS=shaderFloat16 beside RIFE_GPU: that GPU as if it
+    had no 16-bit arithmetic"""
+    with pytest.MonkeyPatch.context() as environment:
+        if request.param == 'no fp16':
+            environment.setenv('RIFE_LACKS', 'shaderFloat16')
+        elif request.param:
+            environment.setenv('RIFE_STEP', request.param)
+        yield Library(built(('rife_faulty' if LACKS else 'rife') if GPU else 'rife_emulated'), BACKEND)
 
 
 def untrained(path, push=0, seed=0, structure=None, **options):
@@ -272,11 +278,12 @@ def test_every_kind_of_plain_kernels_runs(tmp_path, monkeypatch, model):
     """So that the tests of `engine` do not compute with the same ones three times: they round at different places"""
     a, b = (p.astype(np.uint16) << 8 for p in pictures(2, 101, 203))
     made = []
-    for step in ('plain', 'plain fp32', 'plain registers'):
+    for step in ('plain', 'plain fp32', 'plain registers', 'no fp16'):
         monkeypatch.setenv('RIFE_STEP', step)
+        monkeypatch.setenv('RIFE_LACKS', 'shaderFloat16' if step == 'no fp16' else '')
         with Library(built('rife_emulated')).open(model, Video(203, 101, 16, 0, 0, 1), cache=tmp_path) as network:
             made.append(np.stack(network.interpolate(rgb(a, 1), rgb(b, 2), 0.5)))
-    assert not any(np.array_equal(made[i], made[j]) for i, j in ((0, 1), (0, 2), (1, 2)))
+    assert not any(np.array_equal(made[i], made[j]) for i, j in itertools.combinations(range(4), 2))
 
 
 @one_step

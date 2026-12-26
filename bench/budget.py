@@ -251,7 +251,7 @@ def rates(path, mhz):
             elif d.get('probe') == 'multiply-add':
                 r['mads'] = d['fp32_tflops'] * 1e12 / 2 * clock
                 r['steps'] = (
-                    d['fp16_tflops'] * 1e12 / 2 / 4096 * clock
+                    (d['fp16_tflops'] or d['fp32_tflops']) * 1e12 / 2 / 4096 * clock
                 )  # without matrix units; with them their own rate follows
             elif 'matrix steps' in d.get('probe', ''):
                 r['steps'] = d['on_registers_tflops'] * 1e12 / 2 / 4096 * clock

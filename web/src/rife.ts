@@ -117,8 +117,9 @@ export class Rife {
       networkHeight: options.networkHeight ?? 0,
       off: options.off ?? 0,
       nvidia: device.adapterInfo?.vendor === 'nvidia',
+      fp16: rife.half,
       busy: options.busy ?? 140,
-      groupMemory: (rife.half ? 1 : 0.5) * Math.min(device.limits.maxComputeWorkgroupStorageSize, 64 * device.limits.maxComputeInvocationsPerWorkgroup),
+      groupMemory: Math.min(device.limits.maxComputeWorkgroupStorageSize, 64 * device.limits.maxComputeInvocationsPerWorkgroup),
       chromaLocation: options.chromaLocation ?? 1,
     };
     rife.plan = await Plan.open(options.plan, options.model, options.video, settings, {

@@ -625,7 +625,9 @@ int run(const Options& o) {
   std::printf("\"frame\": \"%dx%d\", \"bits\": %d, \"network_lines\": %d, %s}\n", clip.video.width, clip.video.height, clip.video.bits,
               picture_size(clip.video, clip.lines, 0, model.padding()).h, temperatures().c_str());
   std::printf("{\"off\": [%s], \"output_filter\": \"%s\", \"arithmetic\": \"%s\"}\n", parts(o.off).c_str(), Model::kFilters[model.filter],
-              model.int8 ? "int8" : "fp16");
+              model.int8  ? "int8"
+              : vk.d.fp16 ? "fp16"
+                          : "fp32");
   std::fflush(stdout);
   if (o.levels > 0) {
     time_levels(vk, model, clip, o.levels, o.off);

@@ -625,7 +625,14 @@ class L10nEn extends L10n {
   String get pathPlain => 'Computes in plain arithmetic, 1.4 to 2 times slower than with matrix units.';
 
   @override
+  String get pathFp32 =>
+      'Computes in plain 32-bit arithmetic: this GPU has neither matrix units nor 16-bit arithmetic.';
+
+  @override
   String get featureFp16 => '16-bit arithmetic';
+
+  @override
+  String get featureFp16Storage => '16-bit values in memory';
 
   @override
   String get featureMatrix => 'Matrix units';

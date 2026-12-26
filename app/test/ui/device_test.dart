@@ -2,10 +2,14 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rife_panel/l10n/generated/app_localizations.dart';
+import 'package:rife_panel/src/model/device.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
 import 'package:rife_panel/src/ui/device_page.dart';
+import 'package:rife_panel/src/ui/labels.dart';
 
+import '../support/contract.dart';
 import '../support/memory_player.dart';
 import '../support/memory_rife.dart';
 import '../support/pinned_files.dart';
@@ -108,9 +112,17 @@ void main() {
     await open(tester);
     await tester.tap(find.widgetWithText(ChoiceChip, 'NVIDIA GeForce GTX 750'));
     await tester.pumpAndSettle();
-    expect(find.text('RIFE cannot run here: the driver has no shaderFloat16'), findsOneWidget);
+    expect(find.text('RIFE cannot run here: the driver has no storageBuffer16BitAccess'), findsOneWidget);
     expect(find.text('Missing'), findsOneWidget);
     expect(find.text('Measure'), findsNothing);
+  });
+
+  test('a GPU without 16-bit arithmetic computes with 32', () {
+    final json = {...describe('0'), 'kernels': 'plain'};
+    json['features'] = [
+      {'id': 'fp16', 'name': '', 'technical': 'shaderFloat16', 'value': '', 'present': false, 'use': 'not_used'},
+    ];
+    expect(pathText(lookupL10n(const Locale('en')), Device.fromJson(json)), contains('plain 32-bit arithmetic'));
   });
 
   testWidgets('the text for an issue has everything', (tester) async {

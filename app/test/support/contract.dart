@@ -279,7 +279,8 @@ Map<String, Object> describe(String device) => {
     'memory_gb': 7.93,
     'runs': true,
     'features': [
-      _feature('fp16', 'shaderFloat16, storageBuffer16BitAccess', 'needed'),
+      _feature('fp16', 'shaderFloat16', 'used'),
+      _feature('fp16_storage', 'storageBuffer16BitAccess', 'needed'),
       _feature('matrix', 'VK_KHR_cooperative_matrix, fp16', 'used', value: '16x16x16'),
       _feature('matrix_int8', 'VK_KHR_cooperative_matrix, int8', 'on_request', value: '16x16x16'),
       _feature('cubic', 'VK_EXT_filter_cubic', 'not_used', present: false),
@@ -292,9 +293,10 @@ Map<String, Object> describe(String device) => {
     'vulkan': '1.4.303',
     'memory_gb': 2,
     'runs': false,
-    'missing': 'the driver has no shaderFloat16',
+    'missing': 'the driver has no storageBuffer16BitAccess',
     'features': [
-      _feature('fp16', 'shaderFloat16, storageBuffer16BitAccess', 'needed', present: false),
+      _feature('fp16', 'shaderFloat16', 'not_used', present: false),
+      _feature('fp16_storage', 'storageBuffer16BitAccess', 'needed', present: false),
       _feature('matrix', 'VK_KHR_cooperative_matrix, fp16', 'not_used', present: false),
     ],
   },

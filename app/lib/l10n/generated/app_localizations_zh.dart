@@ -622,7 +622,13 @@ class L10nZh extends L10n {
   String get pathPlain => '用普通运算，比有矩阵单元时慢 1.4 到 2 倍。';
 
   @override
+  String get pathFp32 => '用 32 位普通运算：这块显卡没有矩阵单元，也没有 16 位运算。';
+
+  @override
   String get featureFp16 => '16 位运算';
+
+  @override
+  String get featureFp16Storage => '内存中的 16 位数值';
 
   @override
   String get featureMatrix => '矩阵单元';

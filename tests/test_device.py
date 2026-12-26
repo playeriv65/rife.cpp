@@ -25,9 +25,10 @@ def test_describes_the_device():
     assert tuple(map(int, device['vulkan'].split('.')))[:2] >= (1, 3)
     assert device['memory_gb'] > 0.1
     features = {f['id']: f for f in device['features']}
-    assert list(features) == ['fp16', 'matrix', 'matrix_int8', 'cubic', 'on_chip', 'subgroups', 'timestamps']
+    assert list(features) == ['fp16', 'fp16_storage', 'matrix', 'matrix_int8', 'cubic', 'on_chip', 'subgroups', 'timestamps']
     assert all(f['name'] and f['technical'] for f in features.values())
-    assert features['fp16']['present'] and features['fp16']['use'] == 'needed'
+    assert features['fp16']['present'] and features['fp16']['use'] == 'used'
+    assert features['fp16_storage']['present'] and features['fp16_storage']['use'] == 'needed'
     assert features['timestamps']['use'] == 'needed' and features['timestamps']['value'].endswith(' ns')
     assert (features['matrix']['use'] == 'used') == device['kernels'].startswith('matrix')
     if not GPU:
@@ -54,6 +55,6 @@ try:
 except RuntimeError as e:
     print(e)
 """
-    lacks = {**os.environ, 'RIFE_LACKS': 'shaderFloat16 scalarBlockLayout'}
+    lacks = {**os.environ, 'RIFE_LACKS': 'shaderFloat16 storageBuffer16BitAccess scalarBlockLayout'}
     said = subprocess.run([sys.executable, '-c', asks], capture_output=True, text=True, env=lacks, check=True).stdout
-    assert said.strip().endswith('cannot run the network: the driver has no shaderFloat16, scalarBlockLayout')
+    assert said.strip().endswith('cannot run the network: the driver has no storageBuffer16BitAccess, scalarBlockLayout')

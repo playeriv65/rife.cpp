@@ -102,7 +102,7 @@ class Clock {
   Clock& operator=(const Clock&) = delete;
 
   bool follows() const { return vk.instruments.cycles && vk.instruments.queue && !vk.d.chip_memory; }  // on the phone this way read 0 MHz
-  bool launched() const { return !follows() && vk.d.chip_memory; }
+  bool launched() const { return !follows() && vk.d.chip_memory && vk.d.fp16; }
 
   void start(double ms) {                                                // follows the work for at least `ms`, unless that takes more than kMarks marks
     const int marks = std::min(kMarks, 64 + static_cast<int>(ms * 40));  // 25 us each at the highest clock and alone on its unit; less often under load

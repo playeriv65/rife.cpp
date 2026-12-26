@@ -166,19 +166,19 @@ struct Features {
   Features(const Features&) = delete;
   Features& operator=(const Features&) = delete;
 };
-// Every feature that the kernels need is asked for; a GPU without one of them is refused
-#define NEEDED(X) \
-  X(f11, storageBuffer16BitAccess) X(f12, shaderFloat16) X(f12, scalarBlockLayout) X(f13, maintenance4) X(f.features, shaderStorageImageExtendedFormats)
+// Every feature that the kernels need is asked for; a GPU without one of them is refused. Without shaderFloat16 it gets the plain kernels in fp32
+#define NEEDED(X) X(f11, storageBuffer16BitAccess) X(f12, scalarBlockLayout) X(f13, maintenance4) X(f.features, shaderStorageImageExtendedFormats)
 #define NEEDED_FOR_MATRICES(X) X(f12, vulkanMemoryModel) X(f12, vulkanMemoryModelDeviceScope) X(f13, subgroupSizeControl) X(f13, computeFullSubgroups)
 
 void ask_for_features(VkInstance instance_, VkPhysicalDevice p, Features& have) {
   INSTANCE(GetPhysicalDeviceFeatures2);
   GetPhysicalDeviceFeatures2(p, &have.f);
-#ifdef RIFE_EMULATED
+#ifdef RIFE_FAULTS
   if (const char* const lacks = std::getenv("RIFE_LACKS")) {  // names of features, for tests
 #define X(where, feature) \
   if (std::strstr(lacks, #feature)) have.where.feature = VK_FALSE;
     NEEDED(X)
+    X(f12, shaderFloat16)
 #undef X
   }
 #endif
@@ -253,6 +253,10 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, bool plain = false) {
     steps.resize(n, {VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR});
     GetPhysicalDeviceCooperativeMatrixPropertiesKHR(p, &n, steps.data());
   }
+  Features have;
+  ask_for_features(instance_, p, have);
+  const bool fp16 = have.f12.shaderFloat16;
+  plain |= !fp16;
   const int least = static_cast<int>(p13.minSubgroupSize), most = static_cast<int>(p13.maxSubgroupSize);
   Device d;
 #ifdef RIFE_EMULATED
@@ -269,6 +273,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, bool plain = false) {
   if (!d.matrix || d.lanes < least || d.lanes > most) d.matrix = false, d.plain = true, d.M = d.N = 16, d.K = {16}, d.lanes = 32;
   d.made_by(prop.properties.vendorID, most, p12.shaderRoundingModeRTEFloat16);
 #endif
+  if (!fp16) d.only_fp32();
   if (const uint32_t n = amd.shaderEngineCount * amd.shaderArraysPerEngineCount * amd.computeUnitsPerShaderArray * amd.simdPerComputeUnit)
     d.busy = static_cast<int>(6 * n);
   if (nv.shaderSMCount) d.busy = static_cast<int>(5 * nv.shaderSMCount);
@@ -327,7 +332,8 @@ std::vector<Engine::Feature> features_of(const Device& d, const Features& have, 
   };
   const std::string lanes = std::to_string(d.least_lanes) + (d.most_lanes > d.least_lanes ? " to " + std::to_string(d.most_lanes) : "");
   return {
-      {"fp16", "16-bit arithmetic", "shaderFloat16, storageBuffer16BitAccess", "", have.f12.shaderFloat16 && have.f11.storageBuffer16BitAccess, RIFE_NEEDED},
+      {"fp16", "16-bit arithmetic", "shaderFloat16", "", d.fp16, d.fp16 ? RIFE_USED : RIFE_NOT_USED},
+      {"fp16_storage", "16-bit storage", "storageBuffer16BitAccess", "", have.f11.storageBuffer16BitAccess != 0, RIFE_NEEDED},
       {"matrix", "matrix units", "VK_KHR_cooperative_matrix, fp16", fp16, !fp16.empty(), d.plain ? RIFE_NOT_USED : RIFE_USED},
       {"matrix_int8", "8-bit matrix units", "VK_KHR_cooperative_matrix, int8", int8, !int8.empty(), d.integers ? RIFE_ON_REQUEST : RIFE_NOT_USED},
       {"cubic", "cubic sampler", "VK_EXT_filter_cubic", "", filters_cubic, d.cubic ? RIFE_ON_REQUEST : RIFE_NOT_USED},
@@ -429,6 +435,7 @@ void Vulkan::create_device() {
     NEEDED_FOR_MATRICES(X)
   }
 #undef X
+  f12.shaderFloat16 = d.fp16;
   f12.bufferDeviceAddress = d.addresses;
   if (have.f12.shaderInt8 && have.f12.storageBuffer8BitAccess) f12.shaderInt8 = f12.storageBuffer8BitAccess = VK_TRUE, d.bytes = true;  // for models in 8 bit
   f12.uniformAndStorageBuffer8BitAccess = d.bytes && have.f12.uniformAndStorageBuffer8BitAccess;  // the capability that slangc declares for them
@@ -963,8 +970,15 @@ std::vector<uint32_t> rounding(const Spirv& kernel) {
 
 }  // namespace
 
+const Spirv& Vulkan::code_of(const std::string& kernel) const {
+  auto it = d.fp16 ? kernels.end() : kernels.find(kernel + "_fp32_only");  // those without another one do not compute with 16 bits
+  if (it == kernels.end()) it = kernels.find(kernel);
+  if (it == kernels.end()) throw Failure(RIFE_FAILED, "there is no kernel " + kernel);
+  return it->second;
+}
+
 void Vulkan::lay_out(Pipe& p, const Kernel& kernel, const std::vector<Bind>& binds, size_t args) {
-  if (!kernels.count(kernel.name)) throw Failure(RIFE_FAILED, "there is no kernel " + kernel.name);
+  code_of(kernel.name);  // or an error
   std::vector<VkDescriptorSetLayoutBinding> b;
   for (const Bind& x : binds) b.push_back({static_cast<uint32_t>(b.size()), x.type, 1, VK_SHADER_STAGE_COMPUTE_BIT, x.is_fixed ? &x.image.sampler : nullptr});
   const VkDescriptorSetLayoutCreateInfo si = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, static_cast<uint32_t>(b.size()), b.data()};
@@ -979,7 +993,7 @@ void Vulkan::lay_out(Pipe& p, const Kernel& kernel, const std::vector<Bind>& bin
 
 // On a thread of the compiler, several at once: Vulkan lets them share the cache
 void Vulkan::compile(Pipe& p, const Kernel& kernel, VkPipelineCreateFlags watched) const {
-  const Spirv& code = kernels.at(kernel.name);
+  const Spirv& code = code_of(kernel.name);
   const std::vector<uint32_t> rounds = d.asks_to_round ? rounding(code) : std::vector<uint32_t>();
   const VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, nullptr, 0, rounds.empty() ? code.bytes : rounds.size() * 4,
                                        rounds.empty() ? code.code : rounds.data()};
