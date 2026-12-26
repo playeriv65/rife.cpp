@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rife_panel/src/model/action.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
 import 'package:rife_panel/src/ui/preparation.dart';
@@ -15,10 +18,12 @@ void main() {
   late MemoryRife rife;
   late MemoryStore store;
   late int downloads;
+  late StreamController<Json> others;
   setUpAll(loadRoboto);
   setUp(() {
     rife = MemoryRife();
     store = MemoryStore();
+    others = StreamController.broadcast(sync: true);
     downloads = 0;
   });
 
@@ -36,7 +41,7 @@ void main() {
         files: PinnedFiles(),
         player: MemoryPlayer(),
         window: MemoryWindow()..pictureBelow = true,
-        preferences: await Preferences.load(store),
+        preferences: await Preferences.load(store, changes: others.stream),
         browser: true,
         extension: true,
         onDownloads: () => ++downloads,
@@ -53,6 +58,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Finder chosen(String text) => find.byWidgetPredicate(
+    (widget) => widget is Semantics && widget.properties.checked == true && widget.properties.label == text,
+  );
+
   testWidgets('begins with the choice, above the tools, and prepares itself', (tester) async {
     await open(tester);
     expect(rife.speedTests, hasLength(1));
@@ -67,14 +76,25 @@ void main() {
     await open(tester);
     rife.speedTests.last.finishTest();
     await tester.pumpAndSettle();
-    Finder chosen(String text) => find.byWidgetPredicate(
-      (widget) => widget is Semantics && widget.properties.checked == true && widget.properties.label == text,
-    );
     expect(chosen('Balanced'), findsOneWidget);
     await tap(tester, 'Smooth');
     expect(store.values['level'], 'smooth');
     expect(chosen('Smooth'), findsOneWidget);
     expect(chosen('Balanced'), findsNothing);
+  });
+
+  testWidgets('follows what is chosen over a video, and keeps it', (tester) async {
+    await open(tester);
+    rife.speedTests.last.finishTest();
+    await tester.pumpAndSettle();
+    others.add({...store.values, 'level': 'quality'});
+    await tester.pumpAndSettle();
+    expect(chosen('Quality'), findsOneWidget);
+    expect(chosen('Balanced'), findsNothing);
+    others.add({...store.values, 'level': 'all/4', 'language': 'zh'});
+    await tester.pumpAndSettle();
+    expect(chosen('画质'), findsNothing);
+    expect(find.text('网页视频'), findsOneWidget);
   });
 
   testWidgets('every level can be named, and stays named', (tester) async {

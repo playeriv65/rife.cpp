@@ -34,7 +34,13 @@ Future<Widget> start(List<String> arguments) async {
     _loadLetters(),
   ).wait;
   const name = 'rife-kit';
-  final preferences = await Preferences.load(packed ? const ExtensionStore(name) : const WebStore(name));
+  final Preferences preferences;
+  if (packed) {
+    final store = ExtensionStore(name);
+    preferences = await Preferences.load(store, changes: store.changes); // the bar over a video has the same choice
+  } else {
+    preferences = await Preferences.load(const WebStore(name));
+  }
   return PanelApp(
     browser: true,
     extension: packed,

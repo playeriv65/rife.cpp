@@ -2,6 +2,7 @@
 // in other pages
 export interface Kept {
   level?: string; // `smooth`, `balanced`, `quality`, or a level by hand: `720/4`
+  language?: string; // of the texts; none: that of the browser
   speed?: Record<string, Test | null>; // by GPU, browser, model and version
 }
 interface Test {

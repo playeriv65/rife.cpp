@@ -24,15 +24,17 @@ const call = async (tabId, name, frameIds) => {
 };
 const largest = (all) => all.reduce((x, y) => (y.area > (x?.area ?? 0) ? y : x), undefined);
 
+async function off(id) {
+  const late = Math.max(...(await call(id, 'stop')).map((f) => f.late));
+  show(id, '', late > 0.08 ? 'New frames are off. The sound may stay late until the page is loaded again' : TITLE);
+}
+
 async function clicked({ id }) {
   const site = asked.get(id);
   asked.delete(id);
   if (site) await chrome.permissions.request({ origins: [site] });
   const there = await call(id, 'look');
-  if (there.some((f) => f.on)) {
-    const late = Math.max(...(await call(id, 'stop')).map((f) => f.late));
-    return show(id, '', late > 0.08 ? 'New frames are off. The sound may stay late until the page is loaded again' : TITLE);
-  }
+  if (there.some((f) => f.on)) return off(id);
   const closed = [];
   for (const f of there.flatMap((f) => f.frames)) if (!(await chrome.permissions.contains({ origins: [f.site] }))) closed.push(f);
   const video = largest(there);
@@ -47,4 +49,8 @@ async function clicked({ id }) {
 
 chrome.action.onClicked.addListener((tab) => clicked(tab).catch((e) => show(tab.id, '!', e.message)));
 chrome.runtime.onInstalled.addListener(({ reason }) => void (reason === 'install' && chrome.runtime.openOptionsPage()));
-chrome.runtime.onMessage.addListener((state, { tab }) => void (tab && told(tab.id, state)));
+chrome.runtime.onMessage.addListener(({ ask, ...state }, { tab }) => {
+  if (ask === 'open') void chrome.runtime.openOptionsPage();
+  else if (ask === 'off') void off(tab.id);
+  else if (tab) told(tab.id, state);
+});

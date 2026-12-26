@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../model/action.dart';
@@ -8,9 +10,23 @@ class Preferences extends ChangeNotifier {
   final Store _store;
   final Json _values;
   Future<void> _writing = Future.value();
-  Preferences._(this._store, this._values);
+  final _outside = StreamController<void>.broadcast(sync: true);
+  Preferences._(this._store, this._values, Stream<Json>? changes) {
+    changes?.listen((values) {
+      _values
+        ..clear()
+        ..addAll(values);
+      _outside.add(null);
+      notifyListeners();
+    });
+  }
 
-  static Future<Preferences> load(Store store) async => Preferences._(store, await store.read());
+  /// [changes]: what others write into the same [store].
+  static Future<Preferences> load(Store store, {Stream<Json>? changes}) async =>
+      Preferences._(store, await store.read(), changes);
+
+  /// When others have changed something.
+  Stream<void> get outside => _outside.stream;
 
   Object? operator [](String name) => _values[name];
 

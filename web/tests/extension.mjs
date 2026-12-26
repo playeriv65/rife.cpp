@@ -20,7 +20,10 @@ function extension(sites) {
   const edit = (name, change) => writeFileSync(join(folder, name), change(readFileSync(join(folder, name), 'utf8')));
   edit('manifest.json', (m) => JSON.stringify({ ...JSON.parse(m), ...sites }));
   edit('content.js', (s) => `${s}\nexport const level = () => cover?.player?.status().level;`); // what no page needs to know
-  edit('engine/screen.js', (s) => s.replace(/return vec4f\(r, .*;/, 'return vec4f(1.0, 0.0, 1.0, 1.0);'));
+  edit('engine/bar.js', (s) => s.replace(`mode: 'closed'`, `mode: 'open'`));
+  if (!process.env.RIFE_AS_IT_IS)
+    // for pictures to look at
+    edit('engine/screen.js', (s) => s.replace(/return vec4f\(r, .*;/, 'return vec4f(1.0, 0.0, 1.0, 1.0);'));
   return folder;
 }
 const folders = [extension({ optional_host_permissions: ['http://127.0.0.1/*'] }), extension({ host_permissions: ['http://127.0.0.1/*'] })]; // before and after the user has said yes
@@ -46,12 +49,101 @@ const [middle, low, right] = [
   [480, 520],
   [1700, 270],
 ];
+const wide = /^RIFE24 → [3-6]\d fps · Balanced · \d+ lines, block [34] · \d+\.\d ms( · Too slow)?$/;
 const ours = 'magenta';
 const green = 'green';
+
+// On full screen the bar lies above everything, and can be pressed
+async function overFull(bar, page) {
+  await bar.move(600, 400);
+  await bar.seen(true, 0.5);
+  await bar.press('.bar');
+  if (!(await bar.open())) throw new Error('the bar cannot be pressed on full screen');
+  await bar.shot(`full_${await page.evaluate('document.fullscreenElement.localName')}`);
+  await bar.press('.bar');
+}
 
 // see(points, seconds): waits until the page looks like that, [x, y, colour]..., y below 0 from the bottom; a colour that begins with ! must not be there. [x, y, 'covered', width, height]: in this part of
 // the page something lies over our picture
 const cases = {
+  bar: {
+    page: html(
+      `${box(video() + bar)}<input id="i"><script>window.got = []; for (const e of ['click', 'dblclick', 'keydown', 'keyup', 'wheel']) document.addEventListener(e, (x) => got.push(e + ' ' + (x.key ?? '')))</script>`,
+    ),
+    async early({ bar }) {
+      await bar.says(/^RIFEPreparing new frames · Compiling \d+ \/ \d+$/, 5);
+    },
+    see: [[...middle, ours]],
+    async then({ page, see, bar, level, kept }) {
+      await kept({ level: 'balanced' });
+      const got = () => page.evaluate('got.splice(0).join()');
+      for (let i = 0; i < 10; ++i, await sleep(1000)) await bar.move(300, 300 + (i % 2)); // the better levels are ready by then
+      await bar.says(wide, 5);
+      const [lines, block] = (await level()).split('/');
+      await bar.says(new RegExp(` · ${lines} lines, block ${block} · `), 1);
+      await bar.shot('wide');
+      await bar.seen(false, 20); // after the levels have stopped changing
+      await bar.move(300, 300);
+      await bar.seen(true, 0.5);
+      await bar.seen(false, 4);
+      // A click opens the panel and reaches nothing of the page; beside the bar everything does
+      await bar.move(300, 300);
+      await bar.press('.bar');
+      await bar.shot('panel');
+      if (await got()) throw new Error('the page got a click on the bar');
+      await bar.press('360 lines, block 3');
+      for (let i = 0; i < 40 && (await level()) !== '360/3'; ++i) await sleep(250);
+      await bar.says(/ · By hand · 360 lines, block 3 · /, 5);
+      if ((await kept()).level !== '360/3') throw new Error('the level is not kept');
+      await bar.press('Balanced');
+      await bar.says(/ · Balanced · /, 2);
+      // The original beside the new frames
+      await bar.press('Split view');
+      await bar.until(bar.halves, (now) => now.join() === 'New frames,Original', 3);
+      await bar.shot('halves');
+      await page.evaluate(`document.querySelector('video').pause()`);
+      await bar.says(/^RIFEPaused, original picture$/, 2);
+      await bar.until(bar.halves, (now) => !now.length, 0);
+      await page.evaluate(`document.querySelector('video').play()`);
+      await bar.says(wide, 3);
+      await bar.press('Split view');
+      await bar.until(bar.halves, (now) => !now.length, 3);
+      if (await got()) throw new Error('the page got what was meant for the panel');
+      await bar.click(300, 200, 2);
+      if ((await got()) !== 'click ,click ,dblclick ') throw new Error('clicks beside the bar do not reach the page');
+      if (await bar.open()) throw new Error('the panel stays open');
+      // By keys: the bar comes after everything of the page
+      await page.evaluate('i.focus()');
+      await bar.key('Tab');
+      await got();
+      await bar.seen(true, 0.5);
+      for (const key of ['Enter', 'Tab', 'Tab', 'Tab', 'Enter']) await bar.key(key);
+      await bar.says(/ · Quality · /, 3);
+      await bar.key('Escape');
+      if (await bar.open()) throw new Error('Escape does not close the panel');
+      if (await got()) throw new Error('the page got the keys');
+      await kept({ level: 'balanced' });
+      await bar.says(/ · Balanced · /, 3); // from the home page
+      await kept({ level: 'balanced', language: 'zh' });
+      await bar.says(/^RIFE24 → [3-6]\d 帧\/秒 · 平衡 · \d+ 行 [34] 级 · [\d.]+ 毫秒( · 跟不上)?$/, 3);
+      await bar.press('.bar');
+      await bar.shot('panel_zh');
+      await kept({ level: 'balanced' });
+      await bar.press('Turn off');
+      for (let i = 0; i < 20 && (await bar.there()); ++i) await sleep(50);
+      await see([[...middle, `!${ours}`]], 1);
+      return 'off';
+    },
+  },
+  bar_small: {
+    page: html(video().replace('width:960px;height:540px', 'width:320px;height:180px')),
+    see: [[160, 90, ours]],
+    async then({ bar }) {
+      await bar.says(/^RIFE24 → [3-6]\d fps( · Too slow)?$/, 5);
+      await bar.press('.bar');
+      await bar.shot('small');
+    },
+  },
   own: {
     page: html(box(video() + bar)),
     see: [
@@ -61,7 +153,10 @@ const cases = {
   },
   // The strictest rules that a site can give its own scripts
   strict: {
-    page: html(video(), `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self'; style-src 'unsafe-inline'">`),
+    page: html(
+      video(),
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self'; style-src 'unsafe-inline'; require-trusted-types-for 'script'">`,
+    ),
     see: [[...middle, ours]],
   },
   component: {
@@ -85,12 +180,29 @@ const cases = {
       await see([[...middle, ours]], 8);
     },
   },
-  closed: { page: html(video('', `http://localhost:${elsewhere}/data/film.webm`)), badge: '!' }, // another site that does not allow others to read
+  closed: {
+    page: html(video('', `http://localhost:${elsewhere}/data/film.webm`)),
+    badge: '!', // another site that does not allow others to read
+    async then({ bar }) {
+      await bar.says(/^RIFEThe site does not let other pages read this video/, 1);
+      await bar.shot('closed');
+    },
+  },
+  // No https, so the browser offers no WebGPU
+  insecure: {
+    page: html(video()),
+    host: 'insecure.test',
+    badge: '!',
+    async then({ bar }) {
+      await bar.says(/^RIFEThis page does not use https/, 1);
+    },
+  },
   // The click comes before the video
   later: {
     page: html(box('')),
     badge: '…',
-    async then({ page, see }) {
+    async then({ page, see, bar: their }) {
+      await their.says(/^RIFEWaiting for a video on this page$/, 1);
       await page.evaluate(`box.innerHTML = ${JSON.stringify(video() + bar)}`);
       await see(
         [
@@ -142,7 +254,7 @@ const cases = {
   container_full: {
     page: html(box(video().replace('width:960px;height:540px', 'width:100%;height:100%') + bar)),
     see: [[...middle, ours]],
-    async then({ page, see }) {
+    async then({ page, see, bar: their }) {
       await page.evaluate('box.requestFullscreen()');
       await see(
         [
@@ -151,6 +263,7 @@ const cases = {
         ],
         2,
       );
+      await overFull(their, page);
       await page.evaluate('document.exitFullscreen()');
       await see(
         [
@@ -164,7 +277,7 @@ const cases = {
   video_full: {
     page: html(box(video() + bar)),
     see: [[...middle, ours]],
-    async then({ page, see }) {
+    async then({ page, see, bar: their }) {
       await page.evaluate(`document.querySelector('video').requestFullscreen()`);
       await see(
         [
@@ -173,6 +286,7 @@ const cases = {
         ],
         2,
       );
+      await overFull(their, page);
       await page.evaluate('document.exitFullscreen()');
       await see(
         [
@@ -364,8 +478,94 @@ writeFileSync(join(pages, 'none.html'), html(''));
 for (const [name, { page }] of Object.entries(cases)) writeFileSync(join(pages, `${name}.html`), page);
 
 const servers = await Promise.all([here, elsewhere].map((port) => serve(port, pages, process.env.RIFE_PLAYERS)));
-const chrome = await start(['--enable-unsafe-extension-debugging', '--window-size=1920,1080', '--autoplay-policy=no-user-gesture-required', '--mute-audio']);
+const chrome = await start([
+  '--enable-unsafe-extension-debugging',
+  '--window-size=1920,1080',
+  '--autoplay-policy=no-user-gesture-required',
+  '--mute-audio',
+  '--host-resolver-rules=MAP insecure.test 127.0.0.1',
+]);
 const failed = [];
+
+// The bar over the video, used with mouse and keys
+const root = `(document.querySelector('rife-bar') ?? document.fullscreenElement?.shadowRoot?.querySelector('rife-bar'))?.shadowRoot`;
+class Bar {
+  constructor(page, name) {
+    Object.assign(this, { page, name });
+  }
+  halves = `[...${root}.querySelectorAll('.half:not([hidden])')].map((e) => e.textContent)`;
+  async until(expression, wanted, seconds) {
+    let now;
+    for (let i = 0; i <= 20 * seconds; ++i, await sleep(50)) {
+      const found = await this.page.evaluate(expression);
+      if (wanted(found)) return;
+      now = found ?? now;
+    }
+    throw new Error(`the bar: ${JSON.stringify(now)} after ${seconds} s`);
+  }
+  says(text, seconds) {
+    return this.until(`${root}?.querySelector('.seen .bar')?.textContent`, (now) => text.test(now ?? ''), seconds);
+  }
+  seen(wanted, seconds) {
+    return this.until(`!!${root}?.querySelector('.seen')`, (now) => now === wanted, seconds);
+  }
+  there = () => this.page.evaluate(`!!document.querySelector('rife-bar')`);
+  open = () => this.page.evaluate(`!${root}.querySelector('.panel').hidden`);
+  async move(x, y) {
+    await this.page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  }
+  async click(x, y, times = 1) {
+    await this.move(x, y);
+    for (let clickCount = 1; clickCount <= times; ++clickCount)
+      for (const type of ['mousePressed', 'mouseReleased']) await this.page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount });
+  }
+  // A class, or the text that a button begins with. The mouse has to find it
+  async press(what) {
+    const found =
+      what[0] === '.' ? `${root}.querySelector('${what}')` : `[...${root}.querySelectorAll('.panel button')].find((e) => e.textContent.startsWith('${what}'))`;
+    const at = await this.page.evaluate(
+      `(() => { const e = ${found}; e?.scrollIntoView({ block: 'nearest' }); const r = e?.getBoundingClientRect(); return r && [r.x + r.width / 2, r.y + r.height / 2]; })()`,
+    );
+    if (!at) throw new Error(`the bar has no ${what}`);
+    await this.move(...at);
+    await this.seen(true, 0.5);
+    await this.click(...at);
+    await sleep(100);
+  }
+  async key(key) {
+    const code = { Tab: 9, Enter: 13, Escape: 27 }[key];
+    for (const type of ['keyDown', 'keyUp'])
+      await this.page.send('Input.dispatchKeyEvent', {
+        type,
+        key,
+        code: key,
+        windowsVirtualKeyCode: code,
+        ...(key === 'Enter' && type === 'keyDown' && { text: '\r' }),
+      });
+    await sleep(100);
+  }
+  // Nothing of the page that can be pressed lies below it
+  async free() {
+    const below = await this.page.evaluate(`(() => {
+      const { x, y, width, height } = ${root}.querySelector('.bar').getBoundingClientRect();
+      const found = new Set();
+      for (let i = 0; i <= 20; ++i)
+        for (let j = 0; j <= 4; ++j)
+          for (const e of document.elementsFromPoint(x + (i / 20) * width, y + (j / 4) * height))
+            if (e.matches('button, a, input, [role=button], [role=slider], [role=menuitem]') && e.checkVisibility({ opacityProperty: true })) found.add(e.outerHTML.slice(0, 80));
+      return [...found];
+    })()`);
+    if (below.length) throw new Error(`below the bar are ${below}`);
+    await this.shot('player');
+  }
+  async shot(what) {
+    if (!process.env.RIFE_PICTURES) return;
+    const { data } = await this.page.send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(join(process.env.RIFE_PICTURES, `bar_${this.name}_${what}.png`), Buffer.from(data, 'base64'));
+  }
+}
+const levelIn = (url) => `chrome.tabs.query({}).then((tabs) => chrome.scripting.executeScript({
+  target: { tabId: tabs.find((t) => t.url === '${url}').id }, args: [chrome.runtime.getURL('content.js')], func: (url) => import(url).then((content) => content.level()) })).then(([{ result }]) => result)`;
 
 // The home page: it prepares itself for this GPU, and what is chosen there is what videos on other pages get, at once
 const isHome =
@@ -373,6 +573,7 @@ const isHome =
   ({ type, url }) =>
     type === 'page' && url === `chrome-extension://${id}/index.html`;
 async function home(app, [id, other]) {
+  if (process.env.NOHOME) return app.page.close();
   try {
     await app.page.send('Page.enable');
     await app.page.send('Page.bringToFront');
@@ -393,8 +594,7 @@ async function home(app, [id, other]) {
     const { targetInfos } = await chrome.call('Target.getTargets', { filter: [{ type: 'tab' }] });
     await chrome.call('Extensions.triggerAction', { id, targetId: targetInfos.find((t) => t.url.endsWith('/own.html')).targetId });
     const worker = await Page.find(chrome.port, (t) => t.type === 'service_worker' && t.url.includes(id), { log: () => {} });
-    const level = `chrome.tabs.query({ url: 'http://localhost/*' }).then(([{ id }]) => chrome.scripting.executeScript({
-      target: { tabId: id }, args: [chrome.runtime.getURL('content.js')], func: (url) => import(url).then((content) => content.level()) })).then(([{ result }]) => result)`;
+    const level = levelIn(`http://localhost:${here}/data/own.html`);
     const uses = async (wanted, seconds) => {
       let now;
       for (let i = 0; i < 4 * seconds; ++i, await sleep(250)) if ((now = await worker.evaluate(level)) === wanted) return;
@@ -414,9 +614,19 @@ async function home(app, [id, other]) {
     await page.send('Page.bringToFront');
     await uses(found.quality, 40); // a better level is tried after 10 s in which the one before kept up
     if ((await kept()).level !== 'quality') throw new Error('the choice is not kept');
+    // The other way round: the home page follows the bar over the video, which opens it when none is there
+    const bar = new Bar(page, 'home');
+    await bar.move(300, 300);
+    await bar.press('.bar');
+    await bar.press('Smooth');
+    await uses(found.smooth, 5);
+    const chosen = `[...document.querySelectorAll('flt-semantics[aria-checked=true]')].map((e) => e.getAttribute('aria-label') ?? e.textContent).join()`;
+    await app.page.send('Page.bringToFront');
+    await app.until(`/^Smooth/.test(${chosen})`, 'the choice of the bar on the home page', 5);
     await app.page.close();
 
-    await worker.evaluate('chrome.runtime.openOptionsPage()'); // what "Options" in the button's menu does
+    await page.send('Page.bringToFront');
+    await bar.press('Open RIFE');
     await (await Page.find(chrome.port, isHome(id), { seconds: 5 })).close();
     worker.socket.close();
     await chrome.call('Extensions.loadUnpacked', { path: folders[1] }); // an update opens nothing
@@ -441,8 +651,8 @@ try {
   await homes[1].close();
   await home(new App(homes[0], { shots: process.env.RIFE_PICTURES }), ids);
   for (const name of names.length ? names : Object.keys(cases)) {
-    const { ready, badge = 'on', see: first = [], then } = cases[name];
-    const page = await Page.open(chrome.port, `http://localhost:${here}/data/${name}.html`, { log: () => {} });
+    const { ready, badge = 'on', host = 'localhost', see: first = [], early, then } = cases[name];
+    const page = await Page.open(chrome.port, `http://${host}:${here}/data/${name}.html`, { log: () => {} });
     await page.send('Page.bringToFront');
     const { targetInfos } = await chrome.call('Target.getTargets', { filter: [{ type: 'tab' }] });
     const targetId = targetInfos.find((t) => t.url.endsWith(`/${name}.html`)).targetId;
@@ -486,19 +696,35 @@ try {
         await sleep(50);
       }
     };
+    const inWorker = async (expression) => {
+      const worker = await Page.find(chrome.port, (t) => t.type === 'service_worker' && t.url.includes(ids[used]), { log: () => {} });
+      const result = await worker.evaluate(expression);
+      worker.socket.close();
+      return result;
+    };
+    const level = () => inWorker(levelIn(targetInfos.find((t) => t.targetId === targetId).url));
+    // What RIFE Kit keeps, and what it writes
+    const kept = async (more) => {
+      const all = JSON.parse((await inWorker(`chrome.storage.local.get('rife-kit').then((all) => all['rife-kit'])`)) ?? '{}');
+      if (!more) return all;
+      const { language, ...rest } = all;
+      return inWorker(`chrome.storage.local.set({ 'rife-kit': ${JSON.stringify(JSON.stringify({ ...rest, ...more }))} })`);
+    };
+    const bar = new Bar(page, name);
     try {
       await page.evaluate(
         `new Promise((done) => { const f = () => (${ready ?? `[...document.querySelectorAll('video')].every((v) => !v.src || v.readyState > 1)`} ? done() : setTimeout(f, 50)); f(); })`,
       );
       const from = performance.now();
-      const text = await click();
+      const pressed = click();
+      await early?.({ bar });
+      const text = await pressed;
       if (text !== badge) throw new Error(`the button says "${text}", not "${badge}"`);
       if (first.length) await see(first, 8);
       seconds.first = +((performance.now() - from) / 1000).toFixed(1);
-      await then?.({ page, see, click });
+      if ((await then?.({ page, see, click, bar, level, kept })) !== 'off' && badge === 'on') await click(); // off again: nothing stays in the page
       if (badge === 'on') {
-        await click(); // off again: nothing stays in the page
-        const left = () => page.evaluate(`document.querySelectorAll('rife-frames').length`);
+        const left = () => page.evaluate(`document.querySelectorAll('rife-frames, rife-bar').length`);
         for (let i = 0; i < 20 && (await left()); ++i) await sleep(50);
         if (await left()) throw new Error('something stays in the page');
       }

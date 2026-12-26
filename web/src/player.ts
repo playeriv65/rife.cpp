@@ -8,6 +8,8 @@ import { Delay, every, MediaClock, nearest, NEARLY, Phase, refreshRate, shownAt,
 export type RightHalf = 'film' | 'dis' | 'memc';
 
 export interface Status {
+  visible: boolean; // our pictures are seen, not the element
+  source: number; // frames per second of the video as it plays; 0 while unknown
   shown: number; // new frames per second of the last seconds, and frames of the video as they are
   given: number; // both together are the pictures per second
   late: number; // pictures of the screen that came while the GPU still worked, share of 1
@@ -31,17 +33,24 @@ const EVENTS = ['seeking', 'pause', 'emptied', 'ended', 'waiting', 'enterpicture
 
 // Everything for a video whose size is known: a device, the network, the player. It begins with the lowest level; the better ones are compiled and measured while the video
 // plays, by a second network, because measuring takes the place of the frames that are held. The canvas gets the size of the video
-export async function play(given: Pick<Options, 'model' | 'plan'> & { video: HTMLVideoElement; canvas: HTMLCanvasElement }): Promise<Player> {
-  const { video, canvas, model, plan } = given;
+export async function play(
+  given: Pick<Options, 'model' | 'plan'> & {
+    video: HTMLVideoElement;
+    canvas: HTMLCanvasElement;
+    told?: (done: number, needed: number) => void; // kernels, until the first new frame can be made
+  },
+): Promise<Player> {
+  const { video, canvas, model, plan, told } = given;
   const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
-  if (!adapter) throw new Error('This browser has no WebGPU');
+  if (!adapter) throw new Error('This browser has no WebGPU', { cause: { is: 'no_webgpu' } });
   const device = await adapter.requestDevice(needs(adapter));
   const options = { model, plan, video: { width: video.videoWidth, height: video.videoHeight, rgb: false }, fullRange: true };
   try {
     const rife = await Rife.open(device, options);
     const most = 2 * SHARE * (1000 / 60); // twice what a frame may take: a GPU that has been idle is slow at first
-    const alone = [await rife.time(0)];
-    if (alone[0] > most) throw new Error(`This GPU is too slow for this video: ${Math.round(alone[0])} ms per frame`);
+    const alone = [await rife.time(0, 0, told)];
+    if (alone[0] > most)
+      throw new Error(`This GPU is too slow for this video: ${Math.round(alone[0])} ms per frame`, { cause: { is: 'too_slow', ms: alone[0] } });
     rife.choose(alone);
     const player = new Player(rife, video, canvas);
     device.onuncapturederror = ({ error }) => player.fail(error);
@@ -85,6 +94,7 @@ export class Player {
   private busy = 0;
   private last = '';
   private drew = 0; // when the canvas last got what belongs there
+  private seen = 0; // since when the canvas is
   private helps = false; // new frames are wanted for this rate, and the video is on the page
   private makes = true;
   settled = false;
@@ -103,6 +113,13 @@ export class Player {
       },
       (e) => this.fail(e),
     ));
+  }
+  get levels(): string[] {
+    return this.rife.levels.map(({ name }) => name);
+  }
+  // The level that `wanted` stands for
+  levelOf(wanted: string): string {
+    return this.levels[this.rife.find(wanted).level];
   }
   private compiles?: Promise<void>;
   private right?: RightHalf;
@@ -146,14 +163,18 @@ export class Player {
   }
 
   status(): Status {
-    const since = performance.now() - SPAN;
+    const now = performance.now();
+    const since = Math.max(now - SPAN, this.seen);
+    const span = (now - since) / 1000 || 1;
     while (this.counts.length && this.counts[0].at < since) this.counts.shift();
     const of = (kind: string) => this.counts.filter((c) => c.kind === kind);
     const made = of('new');
     const times = made.map((c) => c.ms).sort((x, y) => x - y);
     return {
-      shown: (1000 * made.length) / SPAN,
-      given: (1000 * of('given').length) / SPAN,
+      visible: this.visible,
+      source: this.delay.rate * this.video.playbackRate,
+      shown: made.length / span,
+      given: of('given').length / span,
       late: of('late').length / Math.max(1, this.counts.length),
       level: this.rife.levels[this.level].name,
       ms: made.reduce((x, c) => x + c.ms, 0) / Math.max(1, made.length),
@@ -197,7 +218,11 @@ export class Player {
     this.counts.push({ at: now, kind, ms });
     this.show(true);
   }
+  private get visible(): boolean {
+    return this.canvas.style.visibility === 'visible';
+  }
   private show(on: boolean): void {
+    if (on && !this.visible) this.seen = performance.now();
     this.canvas.style.visibility = on ? 'visible' : 'hidden';
   }
   // The element itself shows what it has now, until frames follow each other again
@@ -268,7 +293,7 @@ export class Player {
   private readonly drawn = (now: number): void => {
     if (!this.running) return;
     requestAnimationFrame(this.drawn);
-    if (this.canvas.style.visibility === 'visible') this.ticks.push(now);
+    if (this.visible) this.ticks.push(now);
     else this.ticks = [];
     if (this.ticks.length > 30) {
       this.step = every((this.refresh = refreshRate(this.ticks)));
@@ -276,12 +301,11 @@ export class Player {
     }
     ++this.tick;
     if (this.tick % this.step || this.video.paused) return;
-    if (this.canvas.style.visibility === 'visible' && now - this.drew > Math.max(STILL, (4000 * this.gap) / this.video.playbackRate)) return this.interrupted();
+    if (this.visible && now - this.drew > Math.max(STILL, (4000 * this.gap) / this.video.playbackRate)) return this.interrupted();
     const at = this.clock.at(now);
     if (at === undefined || !this.helps) return;
     const step = this.step / this.refresh;
-    const visible = this.canvas.style.visibility === 'visible';
-    this.held = visible ? this.held + Math.max(-SLOWLY * step, Math.min(SLOWLY * step, this.hold - this.held)) : this.hold;
+    this.held = this.visible ? this.held + Math.max(-SLOWLY * step, Math.min(SLOWLY * step, this.hold - this.held)) : this.hold;
     const reached = at - this.held * this.video.playbackRate;
     while (this.waiting.length && this.waiting[0].time < reached + step / 2) {
       const { time, planes } = this.waiting.shift()!;

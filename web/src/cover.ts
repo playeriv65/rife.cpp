@@ -1,17 +1,24 @@
 // New frames over the video of a page that knows nothing of them: an element that lies on the <video> and goes where it goes. The page may replace the video, load another
 // one or another size, scroll to the next, or put it on full screen
+import { Bar, type Choice } from './bar.js';
+import { wanted, type Kept } from './choice.js';
 import { chosen, depth, place, readable } from './page.js';
 import { play, type Player } from './player.js';
 import { remains } from './sound.js';
+import { languageOf, line, now as seenNow, presets, type Language, type Now } from './words.js';
 
 export interface State {
   on: 'yes' | 'waiting' | 'no'; // waiting: for a video that can be seen
   problem?: string; // why not
 }
-export interface Files {
+// What the cover needs of the extension
+export interface Extension {
   model: () => Promise<ArrayBuffer>;
   plan: () => Promise<WebAssembly.Module>;
-  level: (lines: number) => Promise<string>; // for a video with so many, as Player.wanted takes it
+  kept: () => Promise<Kept>;
+  choose: (level: string) => void; // keeps it; `choose` of the cover is called then
+  off: () => void;
+  open: () => void; // the home page
 }
 
 const LOOK = 500; // ms between two looks at which video is meant
@@ -39,14 +46,24 @@ export class Cover {
   private moved = -Infinity;
   private box = '';
   private on = true;
+  private kept: Kept = {};
+  private now: Now = { is: 'waiting' };
+  private next?: Now['is']; // seen once: a moment of waiting is no change
+  private readonly bar = new Bar({
+    choose: (level) => this.files.choose(level),
+    compare: (on) => void this.player?.compare(on ? 'film' : undefined).then(() => this.look()),
+    off: () => this.files.off(),
+    open: () => this.files.open(),
+  });
 
   constructor(
-    private readonly files: Files,
+    private readonly files: Extension,
     private readonly told: (state: State) => void,
   ) {
     this.words.style.cssText = 'position:absolute;left:5%;right:5%;text-align:center;color:#fff;font-family:sans-serif;white-space:pre-line';
     for (const event of ['pointermove', 'pointerdown', 'keydown']) addEventListener(event, this.touched, { capture: true, passive: true });
     if (!chosen(document)) told({ on: 'waiting' }); // it may still be loading, or an advertisement comes first
+    void this.choose();
     this.watch(performance.now());
   }
 
@@ -55,15 +72,44 @@ export class Cover {
     this.on = false;
     for (const event of ['pointermove', 'pointerdown', 'keydown']) removeEventListener(event, this.touched, { capture: true });
     this.leave();
+    this.bar.remove();
     return this.video ? remains(this.video) : 0;
   }
 
-  // `files.level` may say something else now
+  // `files.kept` may say something else now
   async choose(): Promise<void> {
-    const { player, video } = this;
-    if (!player || !video) return;
-    const level = await this.files.level(Math.min(video.videoWidth, video.videoHeight));
-    if (player === this.player) player.wanted = level;
+    this.kept = await this.files.kept();
+    if (this.player) this.player.wanted = wanted(this.kept, this.lines);
+    this.look();
+  }
+  private get lines(): number {
+    return Math.min(this.video!.videoWidth, this.video!.videoHeight);
+  }
+  private get language(): Language {
+    return languageOf(this.kept.language ?? navigator.language);
+  }
+
+  // What the bar says of this moment
+  private look(): void {
+    const { player, video, kept } = this;
+    const { level = 'balanced' } = kept;
+    const choice: Choice = { chosen: level, levels: [], of: {}, halves: player?.halves === 'film' };
+    if (player && video && !player.stopped) {
+      choice.levels = player.levels;
+      choice.of = Object.fromEntries(presets.map((preset) => [preset, player.levelOf(wanted({ ...kept, level: preset }, this.lines))]));
+      const now = seenNow(player.status(), video, level);
+      if (now && ([this.now.is, this.next].includes(now.is) || this.now.is === 'preparing')) this.now = now;
+      this.next = now?.is;
+    }
+    this.bar.tell(this.now, choice, this.language);
+  }
+  private say(now: Now): void {
+    this.now = now;
+    this.look();
+  }
+  private refuse(now: Now): void {
+    this.say(now);
+    this.told({ on: 'no', problem: line(now, this.language) });
   }
 
   private readonly touched = (e: Event): void => {
@@ -82,34 +128,45 @@ export class Cover {
         this.video = video;
         this.tried = what;
         if (video) void this.begin(video);
-        else this.told({ on: 'waiting' });
+        else {
+          this.say({ is: 'waiting' });
+          this.told({ on: 'waiting' });
+        }
       } else if (this.player && !this.host.isConnected) this.box = ''; // the page has cleared its surroundings
       this.box &&= `${this.box} `; // styles can change without the size
+      this.look();
     }
     if (this.player && this.video) this.follow(this.video, now);
+    const halves = this.player?.halves === 'film' && this.canvas!.style.visibility === 'visible';
+    // Without a video only the page itself says that it waits, not its frames too
+    if (this.video || self === top) this.bar.follow(this.video?.getBoundingClientRect(), now, halves);
   };
 
   private async begin(video: HTMLVideoElement): Promise<void> {
     const turn = ++this.turn;
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'display:block;width:100%;height:100%';
+    this.say({ is: 'preparing' });
+    const told = (done: number, needed: number) => turn === this.turn && this.say({ is: 'preparing', done, needed });
+    const failed = (e: Error) => this.refuse((e.cause as Now | undefined) ?? { is: 'failed', message: e.message ?? `${e}` });
     try {
-      const problem = readable(video);
-      if (problem) throw new Error(problem);
+      const problem = navigator.gpu ? readable(video) : isSecureContext ? 'no_webgpu' : 'insecure';
+      if (problem) return this.refuse({ is: problem });
       const [model, plan] = await Promise.all([this.files.model(), this.files.plan()]);
       if (turn !== this.turn) return;
-      const player = await play({ video, canvas, model, plan });
+      const player = await play({ video, canvas, model, plan, told });
       if (turn !== this.turn) return player.stop();
       [this.player, this.canvas] = [player, canvas];
       this.inside.replaceChildren(canvas, this.words);
       player.onerror = (e) => {
-        if (turn === this.turn) this.leave();
-        this.told({ on: 'no', problem: String((e as Error).message ?? e) });
+        if (turn !== this.turn) return;
+        this.leave();
+        failed(e as Error);
       };
       await this.choose();
       if (turn === this.turn) this.told({ on: 'yes' });
     } catch (e) {
-      if (turn === this.turn) this.told({ on: 'no', problem: (e as Error).message });
+      if (turn === this.turn) failed(e as Error);
     }
   }
 
@@ -148,6 +205,7 @@ export class Cover {
         host.popover = 'manual';
         document.body.append(host); // the place in the page has no meaning there, but styles of ancestors would
         host.showPopover();
+        this.bar.raise();
       }
       set({ all: 'initial', position: 'fixed', inset: '0', width: '100%', height: '100%', display: 'block', overflow: 'visible', 'pointer-events': 'none' });
       return;

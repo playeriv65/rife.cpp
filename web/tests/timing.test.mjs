@@ -190,3 +190,12 @@ test('new frames are for videos between 10 frames per second and the rate of the
   ])
     assert.equal(worthwhile(1 / rate / speed, 1 / shown), worth, `${rate} frames per second at speed ${speed}`);
 });
+
+test('the rate of a video is known from times in ms, also where a frame was left out', () => {
+  for (const rate of [24, 25, 30, 60]) {
+    const delay = new Delay();
+    assert.equal(delay.rate, 0);
+    for (let i = 0; i < 40; ++i) if (i !== 36) delay.arrived(Math.round((1000 * i) / rate) / 1000);
+    assert.equal(Math.round(delay.rate), rate);
+  }
+});

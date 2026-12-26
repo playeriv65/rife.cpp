@@ -25,14 +25,14 @@ export function chosen(root: Document, present?: HTMLVideoElement): HTMLVideoEle
 }
 
 // Why the pixels of a video cannot be read, if so. Protected videos stay as they are
-export function readable(video: HTMLVideoElement): string | undefined {
-  if (video.mediaKeys) return 'This video is protected';
+export function readable(video: HTMLVideoElement): 'protected' | 'unreadable' | undefined {
+  if (video.mediaKeys) return 'protected';
   const probe = new OffscreenCanvas(1, 1).getContext('2d')!;
   try {
     probe.drawImage(video, 0, 0, 1, 1);
     probe.getImageData(0, 0, 1, 1);
   } catch {
-    return 'The site does not let other programs read this video';
+    return 'unreadable';
   }
   return undefined;
 }

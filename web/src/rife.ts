@@ -210,9 +210,10 @@ export class Rife {
   took(level: number, a: number, b: number, ms: number): void {
     if (this.alone[level]) this.plan.took(level, a, b, ms, performance.now());
   }
-  // Makes a level ready and times it alone, with grey pictures: ms per new frame. The frames that were held are gone afterwards. rest: ms between two, for others
-  async time(level: number, rest = 0): Promise<number> {
-    await this.prepare(level);
+  // Makes a level ready and times it alone, with grey pictures: ms per new frame. The frames that were held are gone afterwards. rest: ms between two, for others.
+  // told: as for `prepare`
+  async time(level: number, rest = 0, told?: (done: number, needed: number) => void): Promise<number> {
+    await this.prepare(level, told);
     const grey: Source = () => {};
     let least = Infinity;
     for (let i = 0; i < 6; ++i) {

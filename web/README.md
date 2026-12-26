@@ -8,6 +8,7 @@ The network on WebGPU: a TypeScript library, a page that plays a local video wit
 | `src/player.ts` | `play({ video, canvas, model, plan })`: a `<video>` with new frames on a canvas over it, the sound in time with the picture                            |
 | `src/device.ts` | `describe(adapter)`, `rates(adapter)`: for the page "This device" of RIFE Kit, with the names of `device.describe` and `device.rates`                  |
 | `src/cover.ts`  | `new Cover(files, told)`: new frames over the video of a page that knows nothing of them                                                               |
+| `src/bar.ts`    | the bar and the panel over such a video; `src/words.ts` is what it says                                                                                |
 | `src/page.ts`   | which video of a page is meant, whether it can be read, where in the page something belongs that lies over it                                          |
 | `src/sound.ts`  | the sound waits for the picture                                                                                                                        |
 | `src/timing.ts` | which frame is shown when; knows no browser                                                                                                            |
@@ -76,8 +77,16 @@ list that scrolls. If the page shows no video yet, it waits for one.
   drawn for a quarter of a second or four frames.
 - **Left alone:** protected videos, videos from another site without CORS, pages without https (no WebGPU there).
 
+**The bar** at the top right of the video says that new frames are on: frames per second of the video and those that are seen, the preset, the level in use, mean ms per new frame. While kernels are compiled it counts them, and when the original is shown it says why. It stays 4 s after
+a change of state or level, 12 s with a problem, all the time while it compiles, and comes back when the mouse moves over the video. Videos under 480 pixels get the rates alone. A click opens the panel: preset, level by hand, the original in the right half, off, the home page.
+
+- The corner is the one where video.js, DPlayer, ArtPlayer, Plyr, media-chrome and the browser's own controls have nothing to press; `tests/extension.mjs` looks below the bar for that.
+- `rife-bar` is a popover of its own: nothing of the page covers it, and only its buttons take the mouse. Clicks on it and keys for it do not reach the page; a click with the mouse leaves the keys with the page.
+- On full screen the browser gives input only to what is inside of the full element, so the bar goes into it. A `<video>` on full screen cannot hold it: the mouse then reaches the video, and `through` in `src/bar.ts` brings clicks to the button that is seen there. Keys cannot.
+- Texts that RIFE Kit has too, among them the names of presets and levels, are taken from `app/lib/l10n` by `build.mjs`; its own ones are in `src/words.ts`. English and Chinese, by the language that was chosen in RIFE Kit, else that of the browser.
+
 **The home page** is RIFE Kit (`app/lib/start_web.dart`) in the package of the extension. "Options" in the button's menu opens it, and the first installation does. It times this GPU at its first start and looks briefly at every later one, as the program does. Smooth, balanced, quality or a level by hand:
-the choice and the times lie in `chrome.storage.local` under `rife-kit`, as the JSON that the page of the site keeps in `localStorage`, and `src/choice.ts` makes the level for a video of them. A video that plays follows a change at once. A preset gets faster while
+the choice and the times lie in `chrome.storage.local` under `rife-kit`, as the JSON that the page of the site keeps in `localStorage`, and `src/choice.ts` makes the level for a video of them. The bar writes the same choice. A video that plays and an open home page follow a change at once. A preset gets faster while
 the GPU does not keep up; a level by hand stays. Engine and model are in the package once, for both. Of Flutter it has only what Chrome uses, `skwasm` and WebAssembly; of the letters for names of files those for Chinese, which cover 98% of the common Japanese ones and 94% of the traditional ones, and for Korean.
 28 MB: model 11, Flutter 11.5 with 5.3 of letters, engine 3.8.
 

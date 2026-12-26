@@ -8,23 +8,25 @@ const words = `<track default kind="captions" srclang="en" src="words.vtt">`;
 const box = '<div id="box" style="width:960px;height:540px"></div>';
 
 export function players(html) {
-  // The picture is ours, and over it are the player's own things: at the bottom its controls when the mouse has moved, in `over` its subtitles or bullet comments, in the
+  // Our bar is where the player has nothing to press. The picture is ours, and over it are the player's own things: at the bottom its controls when the mouse has moved, in `over` its subtitles or bullet comments, in the
   // window and on full screen, entered as the player does it
   const player = (page, { over, full, ready }) => ({
     page,
     ready,
     see: [[480, 230, ours]],
-    async then({ page, see }) {
+    async then({ page, see, bar }) {
       const move = (x) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: 300 });
       await move(300);
       await see([[10, 480, 'covered', 940, 58], ...(over ? [over] : [])], 3);
+      await bar.free();
       if (!full) return;
       const { innerWidth: w, innerHeight: h } = await page.evaluate('({ innerWidth, innerHeight })');
       await page.evaluate(`void (${full})`);
       await see([[w - 100, h >> 1, ours]], 3);
       const [bottom] = await page.evaluate('[innerHeight]');
       await move(500);
-      await see([[w - 100, bottom >> 1, ours], [10, bottom - 60, 'covered', w - 20, 58], ...(over ? [[0, 0, 'covered', w, bottom - 100]] : [])], 3);
+      await see([[w - 100, bottom >> 1, ours], [10, bottom - 60, 'covered', w - 20, 58], ...(over ? [[0, 0, 'covered', w >> 1, bottom - 100]] : [])], 3);
+      await bar.free();
     },
   });
   return {
@@ -38,13 +40,13 @@ export function players(html) {
     dplayer: player(
       html(`${box}${script('dplayer/dist/DPlayer.min.js')}<script>const p = new DPlayer({ container: box, autoplay: true, loop: true, mutex: false, volume: 0, video: { url: 'film.webm' }, danmaku: { id: 'a', api: '/data/' } });
         p.video.muted = true; p.play(); setInterval(() => p.danmaku.draw({ text: 'A bullet comment that goes by', color: '#ffffff', type: 'right' }), 700)</script>`),
-      { over: [0, 0, 'covered', 960, 150], full: `p.fullScreen.request('browser')` },
+      { over: [0, 0, 'covered', 500, 150], full: `p.fullScreen.request('browser')` },
     ),
     artplayer: player(
       html(`${box}${script('artplayer/dist/artplayer.js')}${script('artplayer-plugin-danmuku/dist/artplayer-plugin-danmuku.js')}<script>
         const p = new Artplayer({ container: box, url: 'film.webm', muted: true, autoplay: true, loop: true, fullscreen: true,
           plugins: [artplayerPluginDanmuku({ danmuku: Array.from({ length: 40 }, (_, i) => ({ text: 'A bullet comment that goes by', time: i * 0.3, mode: 0, color: '#ffffff' })) })] })</script>`),
-      { over: [0, 0, 'covered', 960, 150], full: 'p.fullscreen = true' },
+      { over: [0, 0, 'covered', 500, 150], full: 'p.fullscreen = true' },
     ),
     plyr: player(
       html(

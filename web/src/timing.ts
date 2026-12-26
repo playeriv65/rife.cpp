@@ -85,13 +85,19 @@ export class Delay {
   reset(): void {
     this.last = undefined;
   }
+  // Frames per second, 0 while unknown: the mean, because some files round their times to ms; without the gaps where a frame was left out
+  get rate(): number {
+    const whole = this.gaps.filter((gap) => gap < this.seconds);
+    return whole.length ? whole.length / whole.reduce((x, y) => x + y) : 0;
+  }
 }
 
 // Whether new frames help: not when the screen shows every frame already, and not for slides, where the picture would be far behind. gap, step: s between frames as they are
 // played, and between pictures of the screen
 export const NEARLY = 1.1;
+export const SLIDES = 0.105;
 export function worthwhile(gap: number, step: number): boolean {
-  return gap > NEARLY * step && gap < 0.105;
+  return gap > NEARLY * step && gap < SLIDES;
 }
 
 // Moves the pictures of the screen by a part of a step to where frames of the video are, if the rates allow it: at 30 frames per second on a screen with 60 every second

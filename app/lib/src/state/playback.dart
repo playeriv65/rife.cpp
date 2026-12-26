@@ -90,7 +90,14 @@ class Playback extends ChangeNotifier {
       _drag = drag;
       _changed();
     });
-    _outside = [?handheld?.interruptions.listen((_) => pause()), ?handheld?.enlarged.listen((_) => small = false)];
+    _outside = [
+      _preferences.outside.listen((_) {
+        if (_limit.climbing) _limit = _newLimit();
+        _changed();
+      }),
+      ?handheld?.interruptions.listen((_) => pause()),
+      ?handheld?.enlarged.listen((_) => small = false),
+    ];
     // A video that the program was started with comes first
     _idle = Timer(Duration.zero, _test);
   }

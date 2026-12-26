@@ -116,11 +116,29 @@ function plan() {
   );
 }
 
+// What the bar over a video says with the words of RIFE Kit (src/words.ts)
+const TEXTS = [
+  ...['smoothPreset', 'balanced', 'quality', 'byHand', 'levelLines', 'levelAll', 'rateChange', 'milliseconds', 'tooSlow', 'preparing', 'compiling'],
+  ...['enough', 'notSmooth', 'errorNotReadable', 'errorNoWebGpu', 'halves', 'filmAsItIs'],
+];
+function labels() {
+  const of = (language) => {
+    const all = JSON.parse(readFileSync(join(root, `app/lib/l10n/intl_${language}.arb`), 'utf8'));
+    const missing = TEXTS.find((name) => !all[name]);
+    if (missing) throw new Error(`app/lib/l10n has no ${missing}`);
+    return TEXTS.map((name) => [name, all[name]]);
+  };
+  const both = Object.fromEntries(['en', 'zh'].map((language) => [language, Object.fromEntries(of(language))]));
+  const icon = readFileSync(join(root, 'app/icon/icon.svg'), 'utf8').trim();
+  writeFileSync(join(dist, 'labels.js'), `export const labels = ${JSON.stringify(both)};\nexport const icon = ${JSON.stringify(icon)};\n`);
+}
+
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist);
 // A library of others, as they publish it: license and source in NOTICE
 copyFileSync(join(web, 'node_modules/mediabunny/dist/bundles/mediabunny.min.mjs'), join(dist, 'mediabunny.js'));
 copyFileSync(join(web, 'node_modules/mediabunny/LICENSE'), join(dist, 'mediabunny-LICENSE.txt'));
+labels();
 await Promise.all([
   kernels('kernels.txt', WANTED, 'kernels.js'),
   kernels('measure/kernels.txt', RATES, 'rates.js'),
