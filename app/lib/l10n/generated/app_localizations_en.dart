@@ -370,7 +370,7 @@ class L10nEn extends L10n {
 
   @override
   String measuredBusy(String gpu) {
-    return 'Time per new frame on $gpu. The computer was busy, so this is measured again at the next start.';
+    return 'Time per new frame on $gpu. The computer was busy then, so it may be too long.';
   }
 
   @override

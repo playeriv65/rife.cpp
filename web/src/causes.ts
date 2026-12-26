@@ -6,26 +6,20 @@ import { needs, Rife, type Source } from './rife.js';
 
 const VIDEO = { width: 1920, height: 1080, rgb: false };
 const LEVEL = 0; // the first level, which every GPU gets
-const AHEAD = 6; // as kit.ts
+const AHEAD = 6; // as speed.ts
 const grey: Source = () => {};
 const p99 = (all: number[]) => [...all].sort((x, y) => x - y)[Math.ceil(0.99 * all.length) - 1];
-const text = (ms: number) => ms.toFixed(ms < 1 ? 3 : 2);
+const text = (ms: number) => (Number.isNaN(ms) ? '?' : ms.toFixed(ms < 1 ? 3 : 2)); // ?: too few frames in this time
 const mean = (all: number[]) => all.reduce((x, y) => x + y, 0) / all.length;
 
-interface Made {
-  at: number;
-  took: number; // since it was asked for
-  gpu: number;
-}
 // Frames one after the other for some ms. rest: ms that the GPU has nothing to do after each. Returns when each one was done, and its timestamps if there are any
-async function frames(rife: Rife, span: number, ahead = AHEAD, rest = 0): Promise<Made[]> {
-  const made: Made[] = [];
+async function frames(rife: Rife, span: number, ahead = AHEAD, rest = 0): Promise<{ at: number; gpu: number }[]> {
+  const made: { at: number; gpu: number }[] = [];
   const waiting: Promise<unknown>[] = [];
   const begin = performance.now();
   for (let id = 0; performance.now() - begin < span; ++id) {
-    const start = performance.now();
     const one = rife.interpolate({ id, source: grey }, { id: id + 1, source: grey }, 0.5, LEVEL);
-    waiting.push(one.then((gpu) => made.push({ at: performance.now() - begin, took: performance.now() - start, gpu })));
+    waiting.push(one.then((gpu) => made.push({ at: performance.now() - begin, gpu })));
     if (waiting.length >= ahead) await waiting.shift();
     if (rest) await new Promise((done) => setTimeout(done, rest));
   }
@@ -36,7 +30,7 @@ async function frames(rife: Rife, span: number, ahead = AHEAD, rest = 0): Promis
 // ms per frame of those that were done from `from` on
 function rate(made: { at: number }[], from: number, to = Infinity): number {
   const all = made.filter(({ at }) => at >= from && at < to);
-  return (all[all.length - 1].at - all[0].at) / (all.length - 1);
+  return all.length < 2 ? NaN : (all[all.length - 1].at - all[0].at) / (all.length - 1);
 }
 
 async function opened(model: ArrayBuffer, plan: WebAssembly.Module, change: (wanted: GPUDeviceDescriptor) => void = () => {}): Promise<Rife> {
@@ -63,8 +57,14 @@ export async function causes(model: ArrayBuffer, plan: WebAssembly.Module, told:
   const long = await frames(rife, 3000);
   const steady = rate(long, 2000);
   told(`1 clock: after a rest of 1 s ${text(rate(long, 0, 200))} in the first 0.2 s, ${text(rate(long, 200, 450))} until 0.45 s, ${text(steady)} after 2 s`);
-  const tested = long.filter(({ at }) => at >= 200 && at < 450).map((f) => f.gpu || f.took / AHEAD);
-  told(`  the speed test would say ${text(p99(tested))}, its P99 of ${tested.length} frames, whose mean is ${text(mean(tested))}`);
+  await new Promise((done) => setTimeout(done, 1000));
+  let id = 0;
+  const speed = rife.speedTest(true);
+  const tested = await speed.times(() => rife.interpolate({ id: id++, source: grey }, { id, source: grey }, 0.5, LEVEL), 250);
+  told(
+    `  the speed test after such a rest: mean ${text(mean(tested))}, P99 ${text(p99(tested))} of ${tested.length} frames${speed.settled ? '' : ', the times never stayed the same'}`,
+  );
+  rife.forget();
   const paused = await frames(rife, 1500, 1, 25);
   const gpu = long.filter(({ at }) => at >= 2000).map((f) => f.gpu);
   if (gpu[0]) {

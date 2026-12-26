@@ -170,6 +170,7 @@ final _levels = [
 /// quality of 1080p. brief: with `extent=brief`. leftOut: levels like `2160 1080/4` that were not timed.
 Map<String, Object> presets({
   double cpuMs = 0.8,
+  bool settled = true,
   double slowdown = 1,
   bool brief = false,
   Set<String> leftOut = const {},
@@ -184,6 +185,7 @@ Map<String, Object> presets({
   });
   return {
     if (!brief) 'cpu_mean_ms': cpuMs,
+    'settled': settled,
     'rates': {'read_gb_s': 86.0 / slowdown, 'fp16_tflops': 4.79 / slowdown, 'megahertz': 2252 / slowdown},
     'sizes': [
       size(1080, {'360/3': 2.6, '480/3': 3.1, '720/3': 5.2, '720/4': 9.5}),

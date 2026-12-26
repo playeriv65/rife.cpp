@@ -18,6 +18,7 @@
 #include "../../core/intervals.h"
 #include "../../core/levels.h"
 #include "../../core/new_rate.h"
+#include "../../core/warm_up.h"
 #include "../vulkan/network.h"
 #include "../vulkan/opponents.h"
 
@@ -456,6 +457,13 @@ EXPORT(rife_web_search_settled) int rife_web_search_settled(int preset, int fps)
 EXPORT(rife_web_search_found) int rife_web_search_found(int preset, int fps) { return search->of(static_cast<Preset>(preset), fps); }
 EXPORT(rife_web_search_keeps_up) int rife_web_search_keeps_up(int fps) { return search->keeps_up(fps); }
 EXPORT(rife_web_search_place) int rife_web_search_place() { return search->place(); }
+
+// When a speed test begins to count, ../../core/warm_up.h. now: ms of any clock
+std::unique_ptr<WarmUp> warm_up;
+EXPORT(rife_web_warm_up) void rife_web_warm_up(int first, double tick) { warm_up = std::make_unique<WarmUp>(first != 0, tick); }
+EXPORT(rife_web_warm_up_begin) void rife_web_warm_up_begin(double now, double span) { warm_up->begin(now, span, 101); }
+EXPORT(rife_web_warm_up_add) int rife_web_warm_up_add(double ms, double now) { return warm_up->add(ms, now); }
+EXPORT(rife_web_warm_up_settled) int rife_web_warm_up_settled() { return warm_up->settled(); }
 
 // The choice of the level while a video plays, ../../core/choice.h. ms: of one new frame per level when nothing else runs, 0 where it is not known; now: ms of
 // any clock

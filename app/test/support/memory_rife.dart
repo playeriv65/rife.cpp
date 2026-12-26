@@ -25,12 +25,19 @@ class PendingRun {
 
   /// The speed test ends. [slowdown]: of the GPU since the times of the contract.
   /// [leftOut]: levels like `2160 1080/4` that it did not have to time.
-  void finishTest({double cpuMs = 0.8, double slowdown = 1, Set<String> leftOut = const {}}) => _result.complete(
-    MemoryRife._json({
-      'ok': true,
-      ...contract.presets(cpuMs: cpuMs, slowdown: slowdown, brief: arguments['extent'] == 'brief', leftOut: leftOut),
-    }),
-  );
+  void finishTest({double cpuMs = 0.8, bool settled = true, double slowdown = 1, Set<String> leftOut = const {}}) =>
+      _result.complete(
+        MemoryRife._json({
+          'ok': true,
+          ...contract.presets(
+            cpuMs: cpuMs,
+            settled: settled,
+            slowdown: slowdown,
+            brief: arguments['extent'] == 'brief',
+            leftOut: leftOut,
+          ),
+        }),
+      );
 
   /// It says how many kernels of each level, or of the `test_picture`, are compiled.
   void compiles(Map<String, List<int>> kernels) => onFields!(MemoryRife._json({'progress': 0, 'kernels': kernels}));

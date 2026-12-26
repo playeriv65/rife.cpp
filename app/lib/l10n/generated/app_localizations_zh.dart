@@ -368,7 +368,7 @@ class L10nZh extends L10n {
 
   @override
   String measuredBusy(String gpu) {
-    return '$gpu 做一个新画面的时间。测的时候电脑很忙，下次启动会再测一次。';
+    return '$gpu 做一个新画面的时间。测的时候电脑很忙，可能偏慢。';
   }
 
   @override

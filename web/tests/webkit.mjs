@@ -25,7 +25,7 @@ async function probe(put) {
   const engine = new URL('engine/', document.baseURI).href;
   const [{ needs, Rife }, { rates }, { models }] = await Promise.all([
     import(`${engine}rife.js`),
-    import(`${engine}device.js`),
+    import(`${engine}kit.js`),
     fetch(new URL('../../files/models.json', document.baseURI)).then((a) => a.json()),
   ]);
   const { url } = models.find((m) => m.tags.includes('recommended'));
@@ -58,24 +58,25 @@ async function probe(put) {
     const levels = [];
     try {
       const rife = await Rife.open(device, { model, plan, video: { width: 1920, height: 1080, rgb: false }, fullRange: true, calm: true });
-      for (const [i, { name }] of rife.levels.entries())
+      for (const [i, { name }] of rife.levels.entries()) {
+        await put({ ...said, now: `${name} without [${without}]`, levels, errors, pipelines: took.length });
         levels.push(
           await rife.time(i).then(
             (ms) => `${name}: ${ms.toFixed(1)} ms`,
             (e) => (errors.push(`${name}: ${e.name}: ${e.message}`), `${name}: failed`),
           ),
         );
+      }
       rife.destroy();
     } catch (e) {
       errors.push(`${e.name}: ${e.message}`);
     }
     device.destroy();
     console.warn = warn;
-    await put(said); // how far it came
     said.tries.push({ without, levels, errors: [...new Set(errors)], pipelines: took.length, slowest: took.sort(([a], [b]) => b - a).slice(0, 5) });
   }
   await put(said);
-  said.rates = await rates(await open()).catch((e) => `${e.name}: ${e.message}`);
+  said.rates = await rates().catch((e) => `${e.name}: ${e.message}`);
   return put({ ...said, done: true });
 }
 const result = join(folder, 'webkit.json');
@@ -156,7 +157,10 @@ async function used(safari) {
     await app.until(`document.querySelector('canvas[style*="visible"]')`, 'a new frame', 180);
     await sleep(5000);
     console.log('the speed is tested and the demo has new frames');
-    await app.click('本机');
+    console.log(await safari.evaluate(log));
+    await safari.to(`${home}data/kit/index.html?log`);
+    await app.ready();
+    await app.sees('可以运行 RIFE');
     await safari.evaluate(`[...document.querySelectorAll('#log button')].find((b) => /^(Why slow|为什么慢)$/.test(b.textContent)).click()`);
     await app.until(`/page: done\\n| error: /.test(${log})`, 'why it takes as long', 300);
   } catch (e) {

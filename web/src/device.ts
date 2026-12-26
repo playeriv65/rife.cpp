@@ -1,6 +1,7 @@
 // What a GPU is and does, as a browser sees it: for the page "This device" of RIFE Kit. Names as in the actions device.describe and device.rates (docs/cli.md).
 import { open, PIPELINE, pipeline as compiled, small } from './gpu.js';
 import { kernels } from './rates.js';
+import type { SpeedTest } from './speed.js';
 
 export interface Facts {
   vendor: string; // browsers tell the vendor and the family, not the name of the GPU or its driver
@@ -44,7 +45,8 @@ export interface Rates {
 
 const LEAST = 20; // ms of a launch: browsers round times to 0.1 ms, and tell none at all without `timestamp-query`
 
-export async function rates(adapter: GPUAdapter): Promise<Rates> {
+// speed: warms the GPU up
+export async function rates(adapter: GPUAdapter, speed: SpeedTest): Promise<Rates> {
   const wanted: GPUFeatureName[] = ['shader-f16', 'timestamp-query'];
   const { maxComputeInvocationsPerWorkgroup, maxComputeWorkgroupSizeX } = adapter.limits;
   const device = await open(adapter, {
@@ -81,6 +83,7 @@ export async function rates(adapter: GPUAdapter): Promise<Rates> {
     return stamps ? Number(end - begin) / 1e6 : wall;
   };
 
+  let warm = false;
   // work: of one launch of `groups` groups. Returns work per millisecond, the best of some launches that are long enough
   const rate = async (name: string, n: number, m: number, groups: number, work: number): Promise<number> => {
     const { wgsl, bindings } = kernels[device.features.has('shader-f16') ? name : `${name}_fp32_only`];
@@ -89,6 +92,8 @@ export async function rates(adapter: GPUAdapter): Promise<Rates> {
     const entries = Object.keys(bindings).map((b) => ({ binding: Number(b), resource: { buffer: all[Number(b)] } }));
     const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries });
     device.queue.writeBuffer(args, 0, new Int32Array([n, m, 0, 0, 0, 0, 0, 0]));
+    if (!warm) await speed.times(() => milliseconds(pipeline, group, groups, 1), 0);
+    warm = true;
     let repeats = 1;
     let ms = await milliseconds(pipeline, group, groups, repeats);
     while (ms < LEAST && repeats < 4096) {
@@ -102,7 +107,7 @@ export async function rates(adapter: GPUAdapter): Promise<Rates> {
     const items = BIG / 16;
     const [n, groups] = [256, 64];
     const adds = groups * 256 * n * 128 * 2;
-    const fp32 = await rate('probe_mad32_256', n, 0, groups, adds); // first: a GPU that has rested takes some time to its highest clock
+    const fp32 = await rate('probe_mad32_256', n, 0, groups, adds);
     // A browser that cannot compile it computes with 32 bits (rife.ts)
     const refused = (e: Error) => {
       if (e.name !== PIPELINE) throw e;

@@ -399,18 +399,20 @@ void main() {
     expect(rife.speedTests, hasLength(2));
   });
 
-  testWidgets('results of a busy computer are used and not kept', (tester) async {
-    await open(tester);
-    await wait(tester);
-    rife.speedTests.last.finishTest(cpuMs: 9);
-    await tester.pumpAndSettle();
-    files.next = [_film];
-    await tap(tester, find.text('Open file'));
-    await report(tester, _playing());
-    await openSmooth(tester);
-    expect(find.textContaining('The computer was busy'), findsOneWidget);
-    expect((store.values['speed'] as Json?)?.values.nonNulls ?? const [], isEmpty);
-  });
+  for (final (cpuMs, settled) in [(9.0, true), (0.8, false)]) {
+    testWidgets('results of a busy ${settled ? 'computer are used and not' : 'GPU are used and'} kept', (tester) async {
+      await open(tester);
+      await wait(tester);
+      rife.speedTests.last.finishTest(cpuMs: cpuMs, settled: settled);
+      await tester.pumpAndSettle();
+      files.next = [_film];
+      await tap(tester, find.text('Open file'));
+      await report(tester, _playing());
+      await openSmooth(tester);
+      expect(find.textContaining('The computer was busy'), findsOneWidget);
+      expect((store.values['speed'] as Json?)?.values.nonNulls ?? const [], hasLength(settled ? 0 : 1));
+    });
+  }
 
   testWidgets('the details show the times and choose a level by hand', (tester) async {
     await open(tester, video: _film);

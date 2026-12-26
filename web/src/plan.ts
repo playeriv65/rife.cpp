@@ -1,5 +1,7 @@
 // The plan of the network: src/engine/webgpu/plan.cpp in WebAssembly. It says what buffers, images and launches there are, and which of them a new frame takes.
 
+import { SpeedTest } from './speed.js';
+
 export interface Host {
   buffer(id: number, bytes: number): void;
   image(id: number, width: number, height: number, format: number, memory: number, at: number): void; // plan.cpp
@@ -95,6 +97,10 @@ export interface Exports {
   rife_web_search_found(preset: number, fps: number): number;
   rife_web_search_keeps_up(fps: number): number;
   rife_web_search_place(): number;
+  rife_web_warm_up(first: number, tick: number): void;
+  rife_web_warm_up_begin(now: number, span: number): void;
+  rife_web_warm_up_add(ms: number, now: number): number;
+  rife_web_warm_up_settled(): number;
   rife_web_took(level: number, a: number, b: number, ms: number, now: number): void;
   rife_web_turn(late: number, now: number): void;
   rife_web_pick(most: number, best: number, now: number): number;
@@ -312,6 +318,9 @@ export class Plan {
       await all();
     }
     return foundIn(wasm, true);
+  }
+  speedTest(first: boolean): SpeedTest {
+    return new SpeedTest(this.wasm, first);
   }
   // The presets by times of before, by the number of a level: the rule may have changed since
   presetsBy(times: Map<number, number>): Found {

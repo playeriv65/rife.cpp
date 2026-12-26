@@ -737,7 +737,7 @@ abstract class L10n {
   /// No description provided for @measuredBusy.
   ///
   /// In en, this message translates to:
-  /// **'Time per new frame on {gpu}. The computer was busy, so this is measured again at the next start.'**
+  /// **'Time per new frame on {gpu}. The computer was busy then, so it may be too long.'**
   String measuredBusy(String gpu);
 
   /// No description provided for @notSmooth.

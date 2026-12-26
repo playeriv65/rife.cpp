@@ -81,8 +81,8 @@ class SpeedTest extends ChangeNotifier {
   /// The results of a busy computer: forgotten with the program, and the test runs again at its next start.
   Json? _doubtful;
 
-  /// Whether the computer had other work while it was tested.
-  bool get busy => _doubtful != null;
+  /// Whether the computer had other work while it was tested. Where only the GPU had some the results are kept: nobody knows when it will have none.
+  bool get busy => _doubtful != null || _result?['settled'] == false;
 
   /// `sizes`, `rates` and `at` of the whole test, and in `now` the same of the last brief look after it.
   Json? get _result => (_preferences['speed'] as Json?)?[_key] as Json? ?? _doubtful;
@@ -350,6 +350,7 @@ class SpeedTest extends ChangeNotifier {
         'rates': ?result['rates'],
         'at': _clock().toIso8601String(),
         'cpu': ?result['cpu_mean_ms'],
+        if (result['settled'] == false) 'settled': false,
       };
     } on RifeException catch (e) {
       switch (e.code) {
@@ -376,7 +377,7 @@ class SpeedTest extends ChangeNotifier {
   /// A brief look. Its times replace those before, unless the GPU has another speed now.
   Future<bool> _hasChanged(String model, Completer<void> abort, double share) async {
     final result = await _ask(model, abort, share, briefly: true);
-    if (result == null) return false;
+    if (result == null || result['settled'] == false) return false;
     // Against the whole test and not the look before, else small changes would never add up
     if ((_slowdown(_result!, result) - 1).abs() > _noise) return true;
     _store({..._result!, 'now': result});

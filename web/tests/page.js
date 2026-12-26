@@ -1,5 +1,6 @@
 // What the tests and measurements do inside of the browser
-import { describe, rates } from '../dist/device.js';
+import { describe } from '../dist/device.js';
+import { rates } from '../dist/kit.js';
 import { kernels } from '../dist/kernels.js';
 import { play } from '../dist/player.js';
 import { convert as converted } from '../dist/convert.js';
@@ -100,7 +101,7 @@ export async function frames(folder) {
 
 export async function facts() {
   const adapter = await navigator.gpu.requestAdapter();
-  return { ...describe(adapter), rates: await rates(await navigator.gpu.requestAdapter()) };
+  return { ...describe(adapter), rates: await rates() };
 }
 
 const tail = (v) => {
@@ -117,12 +118,13 @@ const tail = (v) => {
 // The two first frames of a case in turn, every one of them new to the engine: `one`, a new frame and one output in the middle; `film`, 24 to 60 fps, the mean of the
 // GPU's time per interval with two or one outputs. ms on the GPU; `wall`: per interval, with `ahead`
 // of them on their way: with few the GPU waits for the browser and lowers its clock
-export async function bench(folder, { levels, count = 200, kernels: profile = false, warm = 60, ahead = 2, ...more }) {
+export async function bench(folder, { levels, count = 200, kernels: profile = false, ahead = 2, ...more }) {
   const { options } = await (await fetch(`${folder}/case.json`)).json();
   const rife = await open(folder, { ...options, ...more });
   const data = [0, 1].map(async (i) => stored(rife, new Uint8Array(await bytes(`${folder}/${i}.bin`))));
   const sources = await Promise.all(data);
   const made = {};
+  const speed = rife.speedTest(true);
   for (const level of levels) {
     await rife.prepare(level);
     const { height, block } = rife.levels[level];
@@ -142,7 +144,7 @@ export async function bench(folder, { levels, count = 200, kernels: profile = fa
     };
     const one = () => [0.5];
     const film = (i) => (i % 2 ? [0.2, 0.6] : [0.4, 0.8]);
-    await series(warm, one);
+    await speed.times(() => rife.interpolate(frame(id), frame(++id), 0.5, level), 0);
     const start = performance.now();
     const ms = await series(count, one);
     const wall = (performance.now() - start) / count;

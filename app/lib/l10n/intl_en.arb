@@ -125,7 +125,7 @@
   "@heavy": {"placeholders": {"percent": {"type": "int"}}},
   "tooSlow": "Too slow",
   "missedFrames": "Came too late",
-  "measuredBusy": "Time per new frame on {gpu}. The computer was busy, so this is measured again at the next start.",
+  "measuredBusy": "Time per new frame on {gpu}. The computer was busy then, so it may be too long.",
   "@measuredBusy": {"placeholders": {"gpu": {"type": "String"}}},
   "notSmooth": "New frames failed, playing without them",
   "smoothOn": "Smooth motion on",

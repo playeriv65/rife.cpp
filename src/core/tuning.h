@@ -1,18 +1,9 @@
 // What times say about ways to compute the same: which one is faster beyond the noise.
 #pragma once
 #include <algorithm>
-#include <cmath>
 #include <vector>
 
 #include "times.h"
-
-// Whether times of the same work belong to a GPU that does nothing else and keeps its clock
-inline bool steady(const std::vector<double>& ms) {
-  constexpr double kNear = 0.05, kMost = 0.2;  // of the middle one; share of those that are farther from it
-  const double middle = at_share(ms, 0.5);
-  const auto off = std::count_if(ms.begin(), ms.end(), [&](double t) { return std::abs(t - middle) > kNear * middle; });
-  return !ms.empty() && static_cast<double>(off) <= kMost * static_cast<double>(ms.size());
-}
 
 // Whether something is faster, from its times as shares of those of the other one, each pair taken at the same moment
 inline bool faster(const std::vector<double>& shares, double margin) {

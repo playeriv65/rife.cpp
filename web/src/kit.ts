@@ -3,7 +3,8 @@ import { describe as facts, rates as measured, type Facts, type Rates } from './
 import { play as start, type Player } from './player.js';
 import { causeOf, open, PIPELINE } from './gpu.js';
 import { needs, Rife, type Source } from './rife.js';
-import { levels as levelsOf, renewed as renew, sizeOf, type Found, type Timed } from './plan.js';
+import { levels as levelsOf, renewed as renew, sizeOf, start as instance, type Found, type Timed } from './plan.js';
+import { SpeedTest } from './speed.js';
 import { load, type File } from './store.js';
 
 export { has, load, remove } from './store.js';
@@ -39,7 +40,7 @@ export async function describe(): Promise<Facts & { browser: string; missing?: s
   }
 }
 
-export const rates = async (): Promise<Rates> => measured(await adapter());
+export const rates = async (): Promise<Rates> => measured(await adapter(), new SpeedTest(await instance(await plan()), false));
 
 export async function play(video: HTMLVideoElement, canvas: HTMLCanvasElement, model: File, less: number): Promise<Player> {
   await adapter(); // before the model is fetched
@@ -52,19 +53,17 @@ export const levels = async (file: File): Promise<string> => levelsOf(await plan
 // `device.presets` with `known`
 export const renewed = async (file: File, sizes: string): Promise<string> => JSON.stringify(await renew(await plan(), await load(file), JSON.parse(sizes)));
 
-const RISES = 200; // ms at the start of a level, in which the clock rises
-const LOOK = 250; // ms
+const LOOK = 250; // ms at a level at least, and three times as long near a limit
 const TOO_LONG = 1000; // ms
-const AHEAD = 6; // frames on their way: with few the GPU waits for the browser and lowers its clock
 
 // One of the `sizes` of `device.presets`, as JSON, for one size of video: times levels with grey frames that lie on the GPU, only as many as it needs. hint: `place` of the size before, else -1.
-// told: gets the fields of the progress as JSON: `kernels`, only without a hint, `timing`, and in `sizes` this size alone
+// settled: other programs did not disturb it. told: gets the fields of the progress as JSON: `kernels`, only without a hint, `timing`, and in `sizes` this size alone
 export async function presets(
   file: File,
   { width, height, hint }: { width: number; height: number; hint: number },
   signal: AbortSignal,
   told: (json: string) => void,
-): Promise<{ json: string; place: number }> {
+): Promise<{ json: string; place: number; settled: boolean }> {
   const [options, own] = [{ model: await load(file), plan: await plan(), video: { width, height, rgb: false }, fullRange: true }, await adapter()];
   let device = await open(own, needs(own));
   let failures = 0;
@@ -97,6 +96,7 @@ export async function presets(
     const items = new Map<number, Timed & { gpu_mean_ms: number }>();
     let last: (Timed & { gpu_mean_ms: number }) | undefined;
     let id = 0;
+    const speed = rife.speedTest(hint < 0);
     let refused: unknown; // a level that this browser cannot compile: the others are for it to use
     const time = async (level: number, longer: boolean): Promise<number> => {
       try {
@@ -112,22 +112,8 @@ export async function presets(
     const timed = async (level: number, longer: boolean) => {
       told(JSON.stringify({ timing: { lines: height, level: rife.levels[level].name } }));
       await rife.prepare(level);
-      const begin = performance.now();
-      const times: number[] = [];
-      const waiting: Promise<unknown>[] = [];
-      const one = async () => {
-        const start = performance.now();
-        const [a, b] = [id++, id].map((i) => ({ id: i, source: grey }));
-        const ms = await rife.interpolate(a, b, 0.5, level);
-        const now = performance.now();
-        if (now - begin > RISES) times.push(ms || (now - start) / AHEAD);
-      };
-      while (performance.now() - begin < RISES + (longer ? 3 : 1) * LOOK || times.length < 8) {
-        signal.throwIfAborted();
-        waiting.push(one());
-        if (waiting.length >= AHEAD) await waiting.shift();
-      }
-      await Promise.all(waiting);
+      const work = () => rife.interpolate({ id: id++, source: grey }, { id, source: grey }, 0.5, level);
+      const times = await speed.times(work, (longer ? 3 : 1) * LOOK, signal);
       times.sort((x, y) => x - y);
       const p99 = times[Math.ceil(0.99 * times.length) - 1];
       last = { level: rife.levels[level].name, gpu_mean_ms: times.reduce((x, y) => x + y, 0) / times.length, gpu_p99_ms: p99 };
@@ -141,7 +127,7 @@ export async function presets(
       told(JSON.stringify({ sizes: [size(known)] }));
     });
     if (!items.size && refused) throw refused;
-    return { json: JSON.stringify(size(found)), place: found.place };
+    return { json: JSON.stringify(size(found)), place: found.place, settled: speed.settled };
   } catch (e) {
     throw signal.aborted ? e : await causeOf(device, e);
   } finally {

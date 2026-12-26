@@ -176,8 +176,12 @@ const TESTS = {
   async room() {
     const app = await open(phone(300, 'full'));
     await app.sees('可以运行 RIFE'); // the button waits for the GPU
+    const begin = performance.now();
     await app.tap('测速');
     await app.sees('重新测', 200);
+    const [{ sizes }] = Object.values(JSON.parse(await app.page.evaluate(`localStorage.getItem('rife-kit')`)).speed);
+    const items = sizes[0].items.map((i) => `${i.level} ${i.gpu_mean_ms.toFixed(2)} / ${i.gpu_p99_ms.toFixed(2)}`);
+    console.log(`the test took ${((performance.now() - begin) / 1000).toFixed(1)} s; ms, mean / P99: ${items.join(', ')}`);
     const test = await app.page.evaluate('({ ...gpu })');
     assert.equal(test.used, 0);
     await app.tap('播放器');

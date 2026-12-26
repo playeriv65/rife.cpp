@@ -18,6 +18,8 @@ import {
   type Wish,
 } from './plan.js';
 
+import type { SpeedTest } from './speed.js';
+
 export type { Area, Change, Found, Level, Plane, Video, Wish } from './plan.js';
 
 // How a frame gets into the planes of the network, textures of the format r8unorm, or r16float with the codes of more bits: commands for `encoder`, or writes to the queue
@@ -254,7 +256,8 @@ export class Rife {
       let times = 8;
       let took = await run(times);
       for (; took < ms && times < 4096; took = await run(times)) times *= 2;
-      all.push({ role, kernel: kernel.key, ms: ((await run(2 * times)) - (await run(times))) / times });
+      const least = async (n: number) => Math.min(await run(n), await run(n), await run(n));
+      all.push({ role, kernel: kernel.key, ms: ((await least(2 * times)) - (await least(times))) / times });
     }
     this.forget();
     return { launches: steps.length, kernels: all };
@@ -317,6 +320,9 @@ export class Rife {
   }
   search(...all: Parameters<Plan['search']>): Promise<Found> {
     return this.plan.search(...all);
+  }
+  speedTest(first: boolean): SpeedTest {
+    return this.plan.speedTest(first);
   }
   // The presets of this size of video by the times of its levels
   presetsBy(items: Timed[]): Size['presets'] {

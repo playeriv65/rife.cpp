@@ -9,6 +9,7 @@
 
 #include "../../core/failure.h"
 #include "../../core/tuning.h"
+#include "../../core/warm_up.h"
 #include "measure.h"
 #include "network.h"
 

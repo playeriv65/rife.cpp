@@ -200,7 +200,7 @@ class WebRife implements Rife {
       if (!brief && !byFinger) ...const [1440, 2160], // a phone plays larger films in the size of its screen
     ];
     final sizes = <Json>[];
-    var hint = -1;
+    var hint = -1, settled = true;
     final fields = <String, Object?>{};
     // Those of the engine are about one size, and each stays until there is a newer one
     void told(String json) {
@@ -221,6 +221,7 @@ class WebRife implements Rife {
         break;
       }
       hint = found.place;
+      settled = settled && found.settled;
       sizes.add(jsonDecode(found.json) as Json);
       onFields?.call({
         ...fields,
@@ -229,7 +230,7 @@ class WebRife implements Rife {
       onProgress?.call((fraction: (i + 1) / lines.length, remaining: null));
     }
     final rates = ((await (await engine).rates().toDart).dartify()! as Map).cast<String, Object?>();
-    return {'cpu_mean_ms': 0, 'sizes': sizes, 'rates': rates};
+    return {'cpu_mean_ms': 0, 'settled': settled, 'sizes': sizes, 'rates': rates};
   }
 
   Future<List<Json>> _list({required bool all}) async => [

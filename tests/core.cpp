@@ -12,6 +12,7 @@
 #include "../src/core/new_rate.h"
 #include "../src/core/timeline.h"
 #include "../src/core/tuning.h"
+#include "../src/core/warm_up.h"
 #include "../src/engine/vulkan/compiler.h"
 #include "../src/engine/vulkan/steps.h"
 
@@ -184,6 +185,11 @@ EXPORT int fastest_way_of(const double* times, int rounds, int ways) {
   return static_cast<int>(fastest_way(all));
 }
 EXPORT int is_steady(const double* ms, int count) { return steady({ms, ms + count}); }
+EXPORT WarmUp* warm_up_new(int first, double tick) { return new WarmUp(first != 0, tick); }
+EXPORT void warm_up_delete(WarmUp* w) { delete w; }
+EXPORT void warm_up_begin(WarmUp* w, double now, double span) { w->begin(now, span, 101); }
+EXPORT int warm_up_add(WarmUp* w, double ms, double now) { return w->add(ms, now); }
+EXPORT int warm_up_settled(const WarmUp* w) { return w->settled(); }
 EXPORT void cut_of(const char* layer, int places, int* cut) {
   Cuts cuts;
   cuts.layers["res 24 24"] = {{1000, {2, 4, 2}}, {2800, {0, 0, 0}}};

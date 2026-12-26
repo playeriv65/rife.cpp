@@ -48,20 +48,6 @@ def test_the_fastest_way(core, times, way):
 
 
 @pytest.mark.parametrize(
-    'ms, steady',
-    [
-        ([1, 1.01, 0.99] * 5, 1),
-        ([1] * 9 + [2], 1),  # one hiccup
-        ([1, 1.4] * 5, 0),  # another program computes now and then
-        ([2 - i / 10 for i in range(10)], 0),  # the clock still rises
-        ([], 0),
-    ],
-)
-def test_a_quiet_gpu(core, ms, steady):
-    assert core.is_steady(doubles(ms), len(ms)) == steady
-
-
-@pytest.mark.parametrize(
     'layer, places, cut',
     [
         ('res 24 24', 1000, (2, 4, 2)),
