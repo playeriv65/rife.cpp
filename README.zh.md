@@ -46,9 +46,9 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 ## 速度
 
-1080p 补一帧，显卡计算的平均用时，单位毫秒。读写视频、内存和显存之间的拷贝另算。
+1080p 算一张新画面，显卡计算的平均用时，单位毫秒。和放视频时一样，前一帧算过的部分直接沿用。读写视频、内存和显存之间的拷贝另算。
 
-| `level` | Radeon 780M（笔记本核显） | Quadro RTX 6000（2018 年） | Tesla V100（2017 年），没用矩阵单元 | L40S |
+| `level` | Radeon 780M（笔记本核显，1.4 GHz） | Quadro RTX 6000（2018 年） | Tesla V100（2017 年），没用矩阵单元 | L40S |
 |---|---:|---:|---:|---:|
 | `all/4` | 14.4 | 1.83 | 2.74 | 0.85 |
 | `720/4`，默认 | 7.4 | 1.08 | 1.65 | 0.52 |
@@ -56,18 +56,18 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 | `480/3` | 3.0 | 0.62 | 1.00 | 0.32 |
 | `360/3` | 2.4 | 0.53 | 0.90 | 0.28 |
 
-用源代码里的测速程序 `bench` 在满载下测得：Quadro 和 L40S 是 2026-12-25，780M（Windows）和 V100 是 2026-12-23，当时的版本还没有最后几处改动。P95、P99 和更多显卡见 [docs/vulkan.md](docs/vulkan.md)。
-从 0.2 版起，NVIDIA RTX 20 系及以后的显卡可以用 `backend=cuda`，画面相同，用时少 3%～13%：[docs/cuda.md](docs/cuda.md)。
-24 帧补到 60 帧时，每个新画面有 20.8 ms 可用。级别写成“网络最多看到的行数/算到第几级”；`all/4` 是整幅画面跑完整个网络，看起来不比 `720/4` 好。常用的有三个名字：`level=smooth`（360/3）、`balanced`（720/3）、`quality`（720/4），播放时按显卡的速度决定。见 [docs/levels.md](docs/levels.md)。
+用源代码里的测速程序 `bench` 在满载下测得：Quadro 和 L40S 是 2026-12-25，780M（Windows）和 V100 是 2026-12-23，当时的版本还没有最后几处改动。780M 的频率取决于笔记本：2.7 GHz 时 `720/4` 用 5.1 ms。P95、P99 和更多显卡见 [docs/vulkan.md](docs/vulkan.md)。
+从 0.2 版起，NVIDIA RTX 20 系及以后的显卡可以用 `backend=cuda`，画面只有舍入误差的差别。在 Quadro RTX 6000、A40 和 L40S 上用时少 3%～13%：[docs/cuda.md](docs/cuda.md)。
+24 帧补到 60 帧时，每个新画面有 20.8 ms 可用。级别写成“网络最多看到的行数/算到第几级”；`all/4` 是整幅画面跑完整个网络；1080p 下它的 LPIPS（衡量看得见的误差）不比 `720/4` 好。常用的有三个名字：`level=smooth`（360/3）、`balanced`（720/3）、`quality`（720/4），播放时按显卡的速度决定。见 [docs/levels.md](docs/levels.md)。
 
-和其他程序的对比：同一台笔记本，2026-12-22 测得，都用原版 RIFE 4.25 lite。它比现在自带的模型重，自带模型的用时见上表。ncnn 和 ONNX Runtime 的模型由我们转换；`all/4` 和它们一样，在原尺寸上跑完整个网络。
+和其他程序的对比：同一台笔记本，网络都是 RIFE 4.25 lite，比现在自带的模型重，自带模型的用时见上表。ncnn 和 ONNX Runtime 用原版权重，由我们转换，实际耗时，2026-12-05 测得。rife.cpp 用我们微调过的权重，网络只看亮度，显卡计算时间，2026-12-22 测得。`all/4` 和它们一样，在原尺寸上跑完整个网络。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.zh.svg">
-  <img alt="Radeon 780M 上 1080p 补一帧的毫秒数：ncnn 105.5，ONNX Runtime（DirectML）77.4，rife.cpp 18.2 到 2.5" src="docs/images/speed-light.zh.svg">
+  <img alt="Radeon 780M 上 1080p 算一张新画面的毫秒数：ncnn 105.5，ONNX Runtime（DirectML）77.4，rife.cpp 18.2 到 2.5" src="docs/images/speed-light.zh.svg">
 </picture>
 
-在 Quadro RTX 6000 上，同一个原版网络补一帧：rife.cpp 2.6 ms，TensorRT 6.4，ONNX Runtime（CUDA）15.1，PyTorch 16.6，ncnn 19.7，2026-12-26 测得。[测法](docs/vulkan.md#beside-other-engines-on-one-card-2026-12-26)。
+在 Quadro RTX 6000 上，用原版 RIFE 4.25 lite 算一张 1080p 新画面的实际耗时：rife.cpp 2.6 ms，TensorRT 6.4，ONNX Runtime（CUDA）15.1，PyTorch 16.6，ncnn 19.7，2026-12-26 测得。[测法](docs/vulkan.md#beside-other-engines-on-one-card-2026-12-26)。
 
 ## 哪些地方是近似的
 
@@ -89,7 +89,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 | Linux 上 Mesa 的 CPU 版 Vulkan | 正确 | 本版本 |
 | Windows 上 Mesa 的 CPU 版 Vulkan：命令行程序和 Python 包 | 只试了一张简单的测试图，正确 | 本版本 |
 | Linux 上的 NVIDIA H100 | 正确 | 2026-12-24 的版本 |
-| Windows 上的 Radeon 780M | 正确 | 2026-12-23 的版本 |
+| Windows 上的 Radeon 780M | 正确 | 2026-12-26 的版本 |
 | 骁龙 8 Elite Gen 5，只测了库 | 正确 | 2026-12-23 的版本 |
 
 在别的设备上试过的话，欢迎[告诉我们结果](https://github.com/playeriv65/rife.cpp/issues/new/choose)。

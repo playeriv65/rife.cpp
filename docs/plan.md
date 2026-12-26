@@ -1,6 +1,6 @@
 # Plan of rife.cpp 0.1
 
-One library that computes the frames between two video frames with RIFE, on any GPU with Vulkan. First use: real-time playback in mpv through VapourSynth, as mpv-lazy users do it. Default weights: Practical-RIFE
+One library that computes the frames between two video frames with RIFE, on GPUs with Vulkan. First use: real-time playback in mpv through VapourSynth, as mpv-lazy users do it. Default weights: Practical-RIFE
 4.25.lite, fine-tuned so that early blocks also give good frames. Aim: several times faster than ncnn, a download of 11 MB per model instead
 of the 2.7 GB TensorRT package, no engine build of 1 to 10 minutes for every new resolution.
 
@@ -111,7 +111,7 @@ The same panel, actions and tests as on the desktop (decided 2026-12-23). What d
 | platform view | once, as the first in the best case ([Hybrid Composition++](https://docs.flutter.dev/platform-integration/android/platform-views), experimental, API 34, Vulkan only); on other phones twice | rests, or shares the main thread | as the first | as the first |
 
 No frame crosses the CPU: the decoder's `AHardwareBuffer` goes to the network, its output to mpv's OpenGL (`players/mpv/patches/0003`). mpv maps HDR to SDR there for now. What `bench/screen` shows is still to be won: it hands the
-network's buffers to the display without drawing and takes 2.1 W where a player takes 2.9 W (`docs/android.md`). That needs a video output of mpv that does the same, with subtitles on a second surface, and only a surface of its own
+network's buffers to the display without drawing and takes 2.1 W for the whole phone (1080p, 24 to 60) where a player takes 2.9 W (`docs/android.md`). That needs a video output of mpv that does the same, with subtitles on a second surface, and only a surface of its own
 allows it.
 
 **mpv runs in the process of the app**, because no other process can draw into its window; Dart starts it with FFI (`app/android/native/mpv_host.c`, 100 lines, which also hand over the surface when it comes and goes). They speak over mpv's JSON

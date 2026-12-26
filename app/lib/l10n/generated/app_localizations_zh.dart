@@ -654,10 +654,10 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get pathPlainUnused => '用普通运算，慢 1.4 到 2 倍。引擎还不能用这种矩阵单元。';
+  String get pathPlainUnused => '用普通运算，用时是矩阵单元的 1.2 到 1.5 倍。引擎还不能用这种矩阵单元。';
 
   @override
-  String get pathPlain => '用普通运算，比有矩阵单元时慢 1.4 到 2 倍。';
+  String get pathPlain => '用普通运算，用时是矩阵单元的 1.2 到 1.5 倍。';
 
   @override
   String get pathFp32 => '用 32 位普通运算：这块显卡没有矩阵单元，也没有 16 位运算。';
@@ -1049,7 +1049,7 @@ class L10nZh extends L10n {
 
   @override
   String tuningGain(String size, String level, String before, String after) {
-    return '$size $level：每帧 $before → $after ms';
+    return '$size $level：每个新画面 $before → $after ms';
   }
 
   @override

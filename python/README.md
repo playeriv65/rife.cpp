@@ -23,6 +23,6 @@ between(before, now, 2 / 3, out=second)
 
 Tensors of PyTorch work as well and give tensors. `rife.devices()` lists the GPUs.
 
-`rife.Interpolator(backend='cuda')` computes the same pictures through CUDA, on NVIDIA GPUs from the RTX 20 series on; `device` is then the number that CUDA gives the GPU. Tensors on that GPU stay there: nothing is copied to the computer's memory and back.
+`rife.Interpolator(backend='cuda')` computes the same pictures, but for rounding, through CUDA, on NVIDIA GPUs from the RTX 20 series on; `device` is then the number that CUDA gives the GPU. Tensors on that GPU stay there: nothing is copied to the computer's memory and back.
 
 Apache-2.0; the weights are MIT, from [Practical-RIFE](https://github.com/hzwer/Practical-RIFE) with copyright by hzwer.

@@ -1,6 +1,6 @@
 # The engine for CUDA
 
-The same network with the same model files, levels, options and pictures as [the one for Vulkan](vulkan.md), for NVIDIA GPUs only. Vulkan is the default.
+The same network with the same model files, levels and options as [the one for Vulkan](vulkan.md), for NVIDIA GPUs only. The pictures differ by rounding only, 70 dB between the two. Vulkan is the default.
 
 | | |
 |---|---|
@@ -25,7 +25,7 @@ middle = between(first, second)  # tensors [height, width, 3] on cuda:0; so is t
 
 ## Speed
 
-1080p with 8 bits, a new frame and one output frame, time on the GPU in ms, `bench` and `bench_cuda` in turn (Vulkan, CUDA, CUDA, Vulkan) on the same clip, 2,300 to 17,000 frames each, 2026-12-25.
+1080p with 8 bits, time on the GPU for one new frame in ms (the features of the older frame are there), `bench` and `bench_cuda` in turn (Vulkan, CUDA, CUDA, Vulkan) on the same clip, 2,300 to 17,000 frames each, 2026-12-25.
 Shares: of the memory bandwidth and of the matrix arithmetic that `bench/probe` reaches on that card, counted by `bench/budget.py`.
 
 | card | level | | mean | P95 | P99 | memory | arithmetic |

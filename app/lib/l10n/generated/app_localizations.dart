@@ -1235,13 +1235,13 @@ abstract class L10n {
   /// No description provided for @pathPlainUnused.
   ///
   /// In en, this message translates to:
-  /// **'Computes in plain arithmetic, 1.4 to 2 times slower. The engine cannot use these matrix units yet.'**
+  /// **'Computes in plain arithmetic, which takes 1.2 to 1.5 times as long. The engine cannot use these matrix units yet.'**
   String get pathPlainUnused;
 
   /// No description provided for @pathPlain.
   ///
   /// In en, this message translates to:
-  /// **'Computes in plain arithmetic, 1.4 to 2 times slower than with matrix units.'**
+  /// **'Computes in plain arithmetic, which takes 1.2 to 1.5 times as long as matrix units.'**
   String get pathPlain;
 
   /// No description provided for @pathFp32.
@@ -1955,7 +1955,7 @@ abstract class L10n {
   /// No description provided for @tuningHint.
   ///
   /// In en, this message translates to:
-  /// **'Tune once: a few percent faster'**
+  /// **'Tune once: up to a few percent faster'**
   String get tuningHint;
 
   /// No description provided for @tune.
@@ -1979,7 +1979,7 @@ abstract class L10n {
   /// No description provided for @tuningGain.
   ///
   /// In en, this message translates to:
-  /// **'{size} {level}: {before} → {after} ms per frame'**
+  /// **'{size} {level}: {before} → {after} ms per new frame'**
   String tuningGain(String size, String level, String before, String after);
 
   /// No description provided for @tuningNothing.

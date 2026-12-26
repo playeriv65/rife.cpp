@@ -18,7 +18,7 @@ Build: `bench/README.md`; with the DSP of a Snapdragon: `docs/hexagon.md`. Measu
 ## In an app
 
 An ordinary app may use both the DSP and the limit for the GPU's clock: tried with `bench` as an app (`bench/app`, target 36, no permission) on 2026-12-22. 1080p, 720 lines, block 4, 24 to 60: 9.5 ms per source
-frame, 15.9 at 700 MHz, the same pictures as from the shell. SELinux refuses it the device files of the DSP (`/dev/fastrpc-cdsp`); Qualcomm's library then gets them from a service of the system,
+frame, of 41.7, 15.9 at 700 MHz, the same pictures as from the shell. SELinux refuses it the device files of the DSP (`/dev/fastrpc-cdsp`); Qualcomm's library then gets them from a service of the system,
 `vendor.qti.hardware.dsp.IDspService`. On a phone without that service, or whose `/vendor/etc/public.libraries.txt` lacks `libcdsprpc.so`, the GPU works alone. The app needs
 
 - `<uses-native-library android:name="libcdsprpc.so" android:required="false" />` in its manifest,
@@ -72,10 +72,10 @@ A player has 41.7 ms per source frame of a film, so the GPU need not run at 1200
 Android's performance hints do not change that: a session with a target of 31 ms that prefers efficiency took 3.66 W, without it 3.64 W. What works is a profile that a process may register with the kernel
 driver, without root: `rife_options.gpu_megahertz`. A process can do it once.
 
-The whole phone, on its battery, with a film of 24 frames per second from its decoder, shown at 60 Hz (`bench/screen`, 2026-12-23); 40 s, two passes in opposite order; screen at 96 nits, a dark film. No
-frame of 1920 was late in any row:
+The whole phone, on its battery, with a film of 24 frames per second from its decoder, shown at 60 Hz (`bench/screen`, 2026-12-23); 40 s, two passes in opposite order; screen at 96 nits, a dark film; GPU and DSP together. `bench/screen`
+hands the new frames to the display without drawing them; a player takes more, see below. No frame of 1920 was late in any row:
 
-| level | GPU at most | ms per source frame, of 41.7: mean, P90, P95, P99, max | W |
+| level | GPU at most | ms per source frame, of 41.7: mean, P90, P95, P99, max | W, whole phone |
 |---|---:|---|---:|
 | 1080p as it is | | | 0.6 |
 | 1080p, 720 lines, block 4 | 1200 MHz | 10.8, 11.2, 11.3, 12.0, 19 | 2.8 |
@@ -90,7 +90,7 @@ frame of 1920 was late in any row:
 
 In a player (mpvEx with `players/mpv`'s filter, which also draws the picture with the GPU), 12 minutes each at the best level of then (4K: 1080 lines, block 3), one behind the other, without a pause to cool:
 
-| | GPU at most | ms per source frame: mean, P90, P95, P99, max | late | W | glass at the end |
+| | GPU at most | ms per source frame, of 41.7: mean, P90, P95, P99, max | late | W, whole phone | glass at the end |
 |---|---:|---|---:|---:|---:|
 | 1080p (1920 x 800) | 700 MHz | 25.7, 27.2, 27.8, 30.2, 35 | 0 of 16835 | 2.9 | 32 C |
 | 4K, output with 1272 lines | 700 MHz | 33.5, 37.4, 38.3, 39.9, 52 | 48 of 17078 | 3.9 | 36 C |
@@ -101,7 +101,7 @@ keeps some frames ahead: the screen dropped none.
 
 Below 700 MHz little is left to save (500 MHz: 0 to 0.1 W). What the screen can add: all white it takes the phone to 0.7 W at 96 nits and to 1.6 W at 465 nits.
 
-GPU alone, black screen, 1080p, 720 lines, block 4, a run of the network for every output: 4.6 W, 22.3 ms at 1200 MHz; at 700 MHz 344 of 1920 frames were late. With the DSP: 3.0 W, 12.6 ms and 2.3 W,
+GPU alone, black screen, 1080p, 720 lines, block 4, a run of the network for every output: 4.6 W, 22.3 ms per source frame at 1200 MHz; at 700 MHz 344 of 1920 frames were late. With the DSP: 3.0 W, 12.6 ms and 2.3 W,
 21.1 ms.
 
 Tried without gain: sleeping instead of waiting for the DSP with a stopped core takes 0.1 s of CPU time per second instead of 0.2 to 0.3, but no less power, and P99 gets 2 ms longer.

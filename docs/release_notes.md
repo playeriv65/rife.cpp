@@ -1,6 +1,6 @@
 rife.cpp computes new frames between the frames of a video with [RIFE](https://github.com/hzwer/Practical-RIFE), on GPUs with a current driver. 中文见下方。
 
-**New in 0.2**: an engine for CUDA beside the one for Vulkan, for NVIDIA GPUs from the RTX 20 series on: `backend=cuda` computes the same pictures in 3 to 13% less time, and tensors of PyTorch stay on the GPU ([docs/cuda.md](https://github.com/playeriv65/rife.cpp/blob/v0.2.0/docs/cuda.md)). Vulkan stays the default.
+**New in 0.2**: an engine for CUDA beside the one for Vulkan, for NVIDIA GPUs from the RTX 20 series on: `backend=cuda` computes the same pictures but for rounding, in 3 to 13% less time on a Quadro RTX 6000, an A40 and an L40S, and tensors of PyTorch stay on the GPU ([docs/cuda.md](https://github.com/playeriv65/rife.cpp/blob/v0.2.0/docs/cuda.md)). Vulkan stays the default.
 
 | | Windows x64 | Linux x64 |
 |---|---|---|
@@ -31,7 +31,7 @@ Unpack, then in a terminal in that folder (Windows: `.\rife`):
 | Mesa's Vulkan for the processor, Linux | right | this one |
 | the same under Windows: program and Python package | a simple test picture only: right | this one |
 | NVIDIA H100 under Linux | right | a build of 2026-12-24 |
-| Radeon 780M under Windows | right | a build of 2026-12-23 |
+| Radeon 780M under Windows | right | a build of 2026-12-26 |
 | Snapdragon 8 Elite Gen 5, the library | right | a build of 2026-12-23 |
 
 **Known limits**
@@ -55,7 +55,7 @@ rife.cpp 用 [RIFE](https://github.com/hzwer/Practical-RIFE) 给视频补帧，�
 ./rife -i clip.mp4 -o out.mp4 -r 60      一段视频，需要 ffmpeg
 ```
 
-**0.2 新增** CUDA 引擎，用于 NVIDIA RTX 20 系及以后的显卡：`backend=cuda`，画面相同，用时少 3%～13%，PyTorch 张量可以一直留在显存里（[docs/cuda.md](https://github.com/playeriv65/rife.cpp/blob/v0.2.0/docs/cuda.md)）。默认仍是 Vulkan。
+**0.2 新增** CUDA 引擎，用于 NVIDIA RTX 20 系及以后的显卡：`backend=cuda`，画面只有舍入误差的差别，在 Quadro RTX 6000、A40 和 L40S 上用时少 3%～13%，PyTorch 张量可以一直留在显存里（[docs/cuda.md](https://github.com/playeriv65/rife.cpp/blob/v0.2.0/docs/cuda.md)）。默认仍是 Vulkan。
 
 **ffmpeg** 不在包里，处理图片用不到它。Windows 用 `winget install Gyan.FFmpeg` 安装，装完重开终端；Debian、Ubuntu 用 `sudo apt install ffmpeg`；也可以直接把 `ffmpeg` 和 `ffprobe` 放在 `rife` 旁边。
 
@@ -71,7 +71,7 @@ rife.cpp 用 [RIFE](https://github.com/hzwer/Practical-RIFE) 给视频补帧，�
 | Linux 上 Mesa 的 CPU 版 Vulkan | 正确 | 本版本 |
 | Windows 上 Mesa 的 CPU 版 Vulkan：命令行程序和 Python 包 | 只试了一张简单的测试图，正确 | 本版本 |
 | Linux 上的 NVIDIA H100 | 正确 | 2026-12-24 的版本 |
-| Windows 上的 Radeon 780M | 正确 | 2026-12-23 的版本 |
+| Windows 上的 Radeon 780M | 正确 | 2026-12-26 的版本 |
 | 骁龙 8 Elite Gen 5，只测了库 | 正确 | 2026-12-23 的版本 |
 
 **已知限制**

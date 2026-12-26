@@ -180,7 +180,7 @@ Next steps, in the order of expected gain (estimates from the budget, not measur
 
 ## The levels, 1080p frames, ms (2026-12-22)
 
-As they ship (`docs/levels.md` says what each part is worth). One new frame / the two between two source frames, 24 to 60 fps. Quadro and 780M: `bench --levels`, mean of 100 and of 200 frames, P95
+The network of 2026-12-22, whose features had the full size; the bundled model is in the next table. One new frame / the two between two source frames, 24 to 60 fps. Quadro and 780M: `bench --levels`, mean of 100 and of 200 frames, P95
 at most 5% above; the clip needs the last step of the correction in half of the picture. The phone's numbers are of the kernels before the local correction, on its GPU alone.
 
 | level | Quadro RTX 6000 | Radeon 780M, 1.4 to 1.5 GHz | OnePlus 15, 1.2 GHz |
@@ -191,7 +191,7 @@ at most 5% above; the clip needs the last step of the correction in half of the 
 | 720 lines, block 4 | 1.76 / 2.01 | 9.2 / 10.6 | |
 | all lines, block 4 | 3.36 | 18.2 | 17.5 |
 
-4K frames on the 780M, one new frame: 7.4 ms at 480 lines and block 3, 9.1 at 720, 12.9 at 1080, 69 for the whole network at all lines.
+4K frames on the 780M at 1.4 GHz, one new frame: 7.4 ms at 480 lines and block 3, 9.1 at 720, 12.9 at 1080, 69 for the whole network at all lines. The two between two source frames, 24 to 60 fps, take 11.4 ms together at 720 lines and block 3.
 
 ### With features at half resolution
 
@@ -206,6 +206,9 @@ for the 780M's cache.
 | 720 lines, block 3 | 123 -> 100 | 0.90 (0.91) -> 0.86 (0.87) | 1.05 -> 1.01 | 4.8 (5.2) -> 4.6 (4.9) | 5.8 -> 5.5 |
 | 720 lines, block 4 | 250 -> 181 | 1.68 (1.69) -> 1.38 (1.40) | 1.94 -> 1.53 | 9.0 (9.6) -> 7.4 (8.7) | 10.0 -> 8.4 |
 | all lines, block 4 | 503 -> 348 | 3.19 (3.24) -> 2.50 (2.57) | | 18.2 (18.8) -> 14.4 (14.9) | |
+
+The 780M ran at 1.4 to 1.5 GHz there. At 2.7 GHz the bundled model takes for one new frame (2026-12-26, 2 x 100 frames, mean / P95 / P99):
+1.7 / 1.8 / 1.8 ms at 360 lines, 2.1 / 2.1 / 2.1 at 480, 3.1 / 3.2 / 3.3 at 720 lines and block 3, 5.1 / 5.4 / 5.5 with block 4, 10.0 / 10.2 / 10.9 at all lines and block 4.
 
 With 4 instead of 8 ResConvs in block 4, 720 lines take 1.19 ms on the Quadro and 6.4 on the 780M (157 MB), all lines 2.07 and 11.8 (294 MB).
 
@@ -341,7 +344,7 @@ Quadro RTX 6000 3.58 / 4.36 -> 1.08 / 1.52 (0.88 / 1.42).
 - **How near it is.** Block 4 multiplies at 27 of 28.3 TFLOPS. The ResConvs of block 0 need 17 us each and would need 2 for the arithmetic: a launch with its barrier takes 1.6, the rest is waiting for loads and
   for the sums of others. Small kernels in CUDA on the same card end at 10. Reading the filter of the next layer ahead saves 2.5% of a frame, which is not in.
 
-That loop on a Radeon 780M, driver 26.12.1 on Windows, 2026-12-26, 1080p: one new frame, `bench --plain --levels`, old and new in turn, 200 frames each (all lines, before: 100), ms, mean / P90 / P95 / P99 / max:
+That loop on a Radeon 780M, driver 26.12.1 on Windows, 2026-12-26, 1080p, 2.7 GHz, a network with means as inputs and 4 ResConvs in block 4, not the bundled one: one new frame, `bench --plain --levels`, old and new in turn, 200 frames each (all lines, before: 100), ms, mean / P90 / P95 / P99 / max:
 
 | | before | now |
 |---|---:|---:|
@@ -351,7 +354,7 @@ That loop on a Radeon 780M, driver 26.12.1 on Windows, 2026-12-26, 1080p: one ne
 | 720 lines, block 4 | 8.16 / 8.26 / 8.32 / 8.41 / 8.44 | 5.64 / 5.84 / 5.88 / 5.95 / 6.07 |
 | all lines, block 4 | 16.67 / 16.86 / 16.91 / 17.21 / 17.31 | 11.07 / 11.47 / 11.64 / 11.84 / 11.90 |
 
-The pictures are the same, 64.9 dB and more to PyTorch at 720 and all lines. With matrix steps 720 lines take 3.0 ms with block 3 and 4.3 with block 4.
+The pictures are the same, 64.9 dB and more to PyTorch at 720 and all lines. With matrix steps 720 lines take 3.0 ms with block 3 and 4.3 with block 4. On a Quadro RTX 6000 the plain kernels take 1.2 to 1.5 times as long as those with matrix steps (next table and "Matrix steps as NVIDIA's lanes hold them").
 
 ### Without fp16 arithmetic
 

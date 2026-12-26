@@ -10,18 +10,19 @@ correction of the flow and the B-spline output, on 13 sets of videos. A level is
 | more | 480/3, 720/3, 1080/3, 1080/4 | all/4 |
 
 All levels are there for playback and for files alike. Those of the second column are taken without being asked for, because each looks better than the one before it; the table `worth()` in `src/core/levels.h` holds them.
+The model file of 2026-12-23 has no 1080/4 for frames of more than 1440 lines; there 1080/3 is its last one.
 
-- **1080p**: the whole picture looks no better than 720 lines. With the weights of 2026-12-23 it takes 14.4 instead of 7.4 ms on a Radeon 780M, and over 4237 pairs LPIPS has the same mean, 0.0399. It is the
+- **1080p**: by LPIPS the whole picture is no better than 720 lines. With the weights of 2026-12-23 it takes 14.4 instead of 7.4 ms for one new frame on a Radeon 780M at 1.4 GHz, and over 4237 pairs LPIPS has the same mean, 0.0399. It is the
   better one in the slow films of UVG (-6.4%), the worse one in DAVIS (+3.3%), and within 1.6% in seven other sets.
-- **4K**: the same with 1080 lines, on 243 frames from films and Inter4K (2026-12-25). LPIPS and FloLPIPS against all/4, in percent with the standard error, + is worse:
+- **4K**: the same with 1080 lines, on 1000 frames from films and Inter4K (2026-12-25). LPIPS and FloLPIPS against all/4, in percent with the standard error, + is worse:
 
 | 4K | LPIPS | FloLPIPS |
 |---|---:|---:|
-| 480/3 | +2.9 ± 0.6 | +0.6 ± 1.8 |
-| 720/3 | +1.5 ± 0.5 | -1.5 ± 1.7 |
-| 720/4 | +0.9 ± 0.5 | -2.6 ± 1.7 |
-| 1080/3 | +0.5 ± 0.4 | -3.0 ± 1.6 |
-| 1080/4 | -0.3 ± 0.4 | -3.7 ± 1.6 |
+| 480/3 | +3.0 ± 0.5 | -0.4 ± 0.9 |
+| 720/3 | +1.3 ± 0.4 | -2.4 ± 0.8 |
+| 720/4 | +0.7 ± 0.5 | -3.3 ± 0.8 |
+| 1080/3 | +0.3 ± 0.3 | -3.1 ± 0.9 |
+| 1080/4 | -0.4 ± 0.3 | -3.7 ± 0.9 |
 
 ## The three presets
 
@@ -42,24 +43,25 @@ People choose `smooth`, `balanced` or `quality`. Which levels these are depends 
 - Only levels that are asked for become ready, the wanted one first and then the faster ones that a preset may fall back to (docs/vulkan.md, "The first start").
 - While a film plays the level of a preset is chosen by time only (`src/core/choice.h`): the mean of the new frames between two source frames, nine in ten of the last 3 seconds. A better one is tried after 10 seconds, because a GPU with
   little to do lowers its clock and makes every level look slow. Choosing by the motion in the picture gained nothing.
-- Times of a benchmark are those of full load. At the pace of a film a GPU lowers its clock: what takes a Radeon 780M 11.4 ms in a benchmark (4K, 720 lines, block 3, 24 to 60 fps) keeps it busy for 24 to
-  28 of every 41.7 ms. So in playback the choice uses only times that were measured while the film plays.
+- Times of a benchmark are those of full load. At the pace of a film a GPU lowers its clock: the work between two frames of the film, about two new frames, takes a Radeon 780M 11.4 ms in a benchmark (4K, 720 lines, block 3, 24 to 60 fps) and keeps it
+  busy for 24 to 29 of the 41.7 ms when the film plays. One new frame of it alone takes 9.1 ms in a benchmark. So in playback the choice uses only times that were measured while the film plays.
 
 ## In a film, on three devices
 
-720 lines, block 4 at 1080p, 24 to 60 fps: ms for the work between two frames of the film, for which there are 41.7. All measured, 2026-12-23; the Radeon and the Quadro with `bench --levels`, 100 pairs of
-frames at full load, the phone while it plays on its battery, 1920 frames of the film with the GPU at 700 MHz at most ([android.md](android.md)). The site reads this table.
+720 lines, block 4 at 1080p, 24 to 60 fps: ms for all the work between two frames of the film, two new frames on average, for which there are 41.7. All measured, 2026-12-23; the Quadro again on 2026-12-26. The Radeon and the Quadro
+with `bench --levels` at full load, the Radeon at 1.4 GHz; the phone, GPU and DSP together, while it plays on its battery, 1920 frames of the film with the GPU at 700 MHz at most ([android.md](android.md)).
+The time of one new frame is in the [README](../README.md#speed). The site reads this table.
 
-| device | mean | P99 |
+| device | ms per frame of the film, of 41.7: mean | P99 |
 |---|---:|---:|
-| Quadro RTX 6000 (2018) | 1.5 | 1.6 |
+| Quadro RTX 6000 (2018) | 1.2 | 1.2 |
 | Radeon 780M | 8.4 | 9.0 |
 | Snapdragon 8 Elite Gen 5 | 17.9 | 18.9 |
 
 ## What each part of the engine is worth
 
 The engine does more than the network alone. Every part can be turned off on its own (`rife_options.off` and `output_filter` in `include/rife.h`, `off` and `output_filter` of the program, the plugin and the Python package, `--off` and `--filter` of bench); with all of them
-off it computes what PyTorch does from the same weights. The table says what changes when a part is off, at 1080p. ms: for one new frame / for the two between two source frames, 24 to 60 fps. LPIPS:
+off it computes what PyTorch does from the same weights. The table says what changes when a part is off, at 1080p, measured on 2026-12-22 with the network of then, which was heavier than the present one; the 780M at 1.4 to 1.5 GHz. ms: for one new frame / for the two between two source frames, 24 to 60 fps. LPIPS:
 over 115 pairs of X4K1000FPS, Inter4K and UVG, at 480 / 720 lines, block 3; + is worse.
 
 | off | Radeon 780M, 480 lines, block 3 | 780M, 720 lines, block 4 | Quadro RTX 6000, 480 lines, block 3 | Quadro, 720 lines, block 4 | LPIPS |
@@ -81,7 +83,7 @@ over 115 pairs of X4K1000FPS, Inter4K and UVG, at 480 / 720 lines, block 3; + is
 `rife_options.arithmetic` "int8" (`--arithmetic int8` of bench) computes the network with maps and most filters in 8 bits ([model_file.md](model_file.md)). It is off by default and needs a model file that holds both; the published ones do
 not yet. Its kernels need the matrix step 16 x 16 x 16 on fp16 and
 on 8-bit integers. The Radeon 780M has both. NVIDIA's drivers have the one on integers only with 32 input channels (550 on a Quadro RTX 6000, 595 on an RTX PRO 6000): there
-int8 is refused. ms, both kinds in turn at 1.4 GHz, 1080p, all parts on:
+int8 is refused. ms, both kinds in turn at 1.4 GHz, 1080p, all parts on, the network of 2026-12-22; "24 to 60" is the work between two frames of the film, of 41.7 ms:
 
 | Radeon 780M | one new frame, fp16 | int8 | 24 to 60, fp16 | int8 |
 |---|---:|---:|---:|---:|

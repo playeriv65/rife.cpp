@@ -657,10 +657,10 @@ class L10nEn extends L10n {
 
   @override
   String get pathPlainUnused =>
-      'Computes in plain arithmetic, 1.4 to 2 times slower. The engine cannot use these matrix units yet.';
+      'Computes in plain arithmetic, which takes 1.2 to 1.5 times as long. The engine cannot use these matrix units yet.';
 
   @override
-  String get pathPlain => 'Computes in plain arithmetic, 1.4 to 2 times slower than with matrix units.';
+  String get pathPlain => 'Computes in plain arithmetic, which takes 1.2 to 1.5 times as long as matrix units.';
 
   @override
   String get pathFp32 =>
@@ -1044,7 +1044,7 @@ class L10nEn extends L10n {
       'Finds the fastest way for every layer of the network on this GPU. The picture stays the same, new frames come up to a few percent faster. Takes one to a few minutes; close games and videos first, and plug a laptop in.';
 
   @override
-  String get tuningHint => 'Tune once: a few percent faster';
+  String get tuningHint => 'Tune once: up to a few percent faster';
 
   @override
   String get tune => 'Tune';
@@ -1057,7 +1057,7 @@ class L10nEn extends L10n {
 
   @override
   String tuningGain(String size, String level, String before, String after) {
-    return '$size $level: $before → $after ms per frame';
+    return '$size $level: $before → $after ms per new frame';
   }
 
   @override

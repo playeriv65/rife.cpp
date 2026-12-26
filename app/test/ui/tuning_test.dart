@@ -11,7 +11,7 @@ import '../support/pinned_files.dart';
 import '../support/roboto.dart';
 
 void main() {
-  const hint = 'Tune once: a few percent faster';
+  const hint = 'Tune once: up to a few percent faster';
   late MemoryRife rife;
   late MemoryStore store;
   setUpAll(loadRoboto);
@@ -100,13 +100,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.text(
-        '1080p All lines, block 4: 2.00 → 1.90 ms per frame  ·  4K All lines, block 4: 8.00 → 7.60 ms per frame',
+        '1080p All lines, block 4: 2.00 → 1.90 ms per new frame  ·  4K All lines, block 4: 8.00 → 7.60 ms per new frame',
       ),
       findsOneWidget,
     );
     await tap(tester, 'Back to default');
     await tester.pumpAndSettle();
-    expect(find.textContaining('ms per frame'), findsNothing);
+    expect(find.textContaining('ms per new frame'), findsNothing);
     expect(find.text('Tune'), findsOneWidget);
   });
 

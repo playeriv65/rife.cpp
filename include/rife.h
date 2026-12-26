@@ -91,8 +91,8 @@ typedef struct rife_options {
                       // then the faster ones that rife_pick_level may need instead. 0: for files. Every level is made ready when it is first asked for
   const char* cache;  // directory for the compiled kernels, which makes the next start fast; NULL: the user's cache directory
   // Android with an Adreno GPU: it stays at or below this clock while it works for this process. Its driver asks for the highest one whenever it computes; a
-  // lower one saves up to 40% of the power (docs/hexagon.md). The system takes it once: the first value of a process counts until its end. 0: as the driver
-  // wants
+  // lower one saves 25 to 30% of the phone's power (docs/android.md). The system takes it once: the first value of a process counts until its end. 0: as the
+  // driver wants
   int gpu_megahertz;
   int off;                    // sum of the parts (rife_part) that are turned off
   const char* output_filter;  // with which the output samples the frames: "bspline9", "catmull_rom" or "bilinear"; NULL: that of the model file
