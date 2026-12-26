@@ -29,6 +29,7 @@ class Structure(NamedTuple):
     output_stride: int = 1
     resconvs: tuple = (8, 8, 8, 8, 8)
     area_inputs: bool = False
+    reduction_width: float = 1
 
 
 def tiles(n, size):
@@ -74,10 +75,11 @@ class Frame:
 
     def new_frame(self, step):
         px, net = self.px, self.net
+        reach = self.structure.reduction_width * step if step > 1 else 1
         self.add('smaller luma', {'y 1': px}, {'luma/2 1': px / 2, 'luma/4 1': px / 8}, samples=px / 4)
         self.add('coefficients', {'y 1': px}, {'coefficients 1': 2 * px}, samples=px * 640 / 1792)
         self.add('coefficients', {'uv 1': px / 2}, {'coefficients uv 1': px}, samples=px / 2 * 640 / 1792)
-        self.add('luma picture', {'y 1': px}, {'picture 1': 2 * net}, samples=net * math.ceil(step) ** 2)
+        self.add('luma picture', {'y 1': px}, {'picture 1': 2 * net}, samples=net * math.ceil(reach) ** 2)
         groups = net / 4 / (12 * 22)  # of encoder.slang
         self.add(
             'encoder',
@@ -291,7 +293,12 @@ def report(head, block, roles, ms, rate, cache, time):
     lines = next(n for n in (360, 480, 540, 720, 864, 1080, min(h, w)) if tiles(n, 128) * 128 >= head['network_lines'])
     s = head['structure']
     structure = Structure(
-        s['feature_stride'], s['image_stem'][-1], s['output_stride'][-1], s['resconvs'], s.get('area_inputs', False)
+        s['feature_stride'],
+        s['image_stem'][-1],
+        s['output_stride'][-1],
+        s['resconvs'],
+        s.get('area_inputs', False),
+        s.get('reduction_width', 1),
     )
     narrow = 'CUDA' in head['driver'] or head['matrix_step'].startswith('16 x 8')
     frame = Frame(h, w, lines, block, time, int(head['matrix_step'].split()[0]), narrow, structure)

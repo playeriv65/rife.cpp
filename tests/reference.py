@@ -70,6 +70,7 @@ class Reference:
         blocks = [1] * len(self.scales)
         self.feature_stride = value('rife.feature_stride') if 'rife.feature_stride' in f.fields else 1
         self.area_inputs = 'rife.area_inputs' in f.fields and value('rife.area_inputs') == 1
+        self.reduction_width = value('rife.reduction_width') if 'rife.reduction_width' in f.fields else 1
         strides = value('rife.block.output_stride') if 'rife.block.output_stride' in f.fields else blocks
         self.grids = [s * o for s, o in zip(self.scales, strides, strict=True)]  # of what the blocks return
         self.levels = list(zip(value('rife.level.lines'), value('rife.level.block'), strict=True))
@@ -190,7 +191,8 @@ class Reference:
         def picture(x):
             if not (rgb or full_range):  # black is 16 and white 235 of 255
                 x = (x * (2**bits - 1) / 2 ** (bits - 8) - 16) / 219
-            return (triangle(h, nh).to(x) @ x @ triangle(w, nw).to(x).T).clamp(0, 1)[None, None]
+            rows, columns = (triangle(n, m, self.reduction_width).to(x) for n, m in ((h, nh), (w, nw)))
+            return (rows @ x @ columns.T).clamp(0, 1)[None, None]
 
         def network(run):
             maps = self.maps(picture(luma[0]), picture(luma[1]), run, last)
@@ -474,9 +476,10 @@ def sample(x, v, u):
     return F.grid_sample(x, grid[None], 'bilinear', 'border', align_corners=False)
 
 
-def triangle(n, m):
-    """[m, n]: n pixels resized to m with a triangle as wide as two of the new pixels; bilinear when that is more pixels than before"""
+def triangle(n, m, width=1):
+    """[m, n]: n pixels resized to m with a triangle `width` times as wide as two of the new pixels; bilinear when those are not fewer than before"""
     step = n / m
     centre = (torch.arange(m, dtype=torch.float64)[:, None] + 0.5) * step
-    share = (1 - (torch.arange(n, dtype=torch.float64) + 0.5 - centre).abs() / max(step, 1)).clamp(min=0)
+    reach = width * step if step > 1 else 1
+    share = (1 - (torch.arange(n, dtype=torch.float64) + 0.5 - centre).abs() / reach).clamp(min=0)
     return share / share.sum(1, keepdim=True)

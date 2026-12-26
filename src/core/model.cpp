@@ -5,6 +5,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <stdexcept>
 
 #include "failure.h"
@@ -38,12 +39,13 @@ class Reader {
   size_t at_;
 };
 
-enum : uint32_t { kUint32 = 4, kString = 8, kArray = 9 };                // of values
+enum : uint32_t { kUint32 = 4, kFloat32 = 6, kString = 8, kArray = 9 };  // of values
 enum : uint32_t { kF32 = 0, kF16 = 1, kI8 = 24, kI16 = 25, kI32 = 26 };  // of tensors
 
 struct Values {
   std::map<std::string, std::string> strings;
   std::map<std::string, std::vector<int>> numbers;
+  std::map<std::string, float> fractions;
 
   const std::string& string(const std::string& key) const {
     const auto it = strings.find(key);
@@ -69,6 +71,10 @@ Values read_values(Reader& r, uint64_t count) {
     uint32_t type = r.number<uint32_t>();
     if (type == kString) {
       values.strings[key] = r.string();
+      continue;
+    }
+    if (type == kFloat32) {
+      values.fractions[key] = r.number<float>();
       continue;
     }
     uint64_t n = 1;
@@ -202,6 +208,14 @@ Model::Model(std::vector<char> file, const std::string& name_for_errors) try : f
     const int area = v.number("rife.area_inputs");
     if (area != 0 && area != 1) throw std::runtime_error("rife.area_inputs is " + std::to_string(area) + ", this version reads 0 and 1");
     area_inputs = area == 1;
+  }
+  if (const auto it = v.fractions.find("rife.reduction_width"); it != v.fractions.end()) {
+    reduction_width = it->second;
+    if (!(reduction_width >= 1 && reduction_width <= 4)) {
+      std::ostringstream s;
+      s << "rife.reduction_width is " << reduction_width << ", this version reads 1 to 4";
+      throw std::runtime_error(s.str());
+    }
   }
   size_t next = 0;
   for (size_t k = 0; k < scale.size(); ++k) {

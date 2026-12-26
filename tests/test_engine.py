@@ -50,7 +50,9 @@ def engine(request):
 def untrained(path, push=0, seed=0, structure=None, **options):
     """The architecture of 4.25.lite, with fewer and dilated ResConvs. `push`: a motion along x that it always adds, in 1 / 32 pixels. `structure`: random_state"""
     structure = {'resconvs': 3, **(structure or {})}  # of the last block
-    options['area_inputs'] = structure.pop('area_inputs', False)  # convert.write
+    for key in ('area_inputs', 'reduction_width'):  # convert.write
+        if key in structure:
+            options[key] = structure.pop(key)
     dilations = [[1, 2, 3]] * 4 + [[1] * structure.pop('resconvs')]
     tensors = layers(random_state((192, 128, 96, 64, 24), [len(d) for d in dilations], seed, **structure))
     flow = tensors['block.0.last.bias'].view(13, 4)
@@ -191,6 +193,30 @@ def test_a_network_with_only_luma_at_full_resolution(engine, luma_only, tmp_path
                         *(torch.from_numpy(x) / 255 for x in (a, b)), t, level, lines, rgb=True, off=off
                     )
                     assert psnr(made, expected, 255) > 55, (off, level, t)
+
+
+@one_step
+@pytest.mark.parametrize('h, w, lines', [(513, 300, 120), (600, 1066, 480), (128, 256, 0), (100, 256, 0)])
+def test_a_wider_filter_for_the_reduced_picture(engine, tmp_path, monkeypatch, h, w, lines):
+    """Only where the frame has more pixels than the network's picture. Smooth pictures would hide it, and small flows too"""
+    if GPU:
+        monkeypatch.setattr(reference, 'sample', sampler.sample)
+        monkeypatch.setattr(reference, 'warp', sampler.warp)
+    a, b = pictures(2, h, w, 0.3)
+    tensors = layers(random_state((32, 16), 2))
+    for k in range(2):
+        tensors[f'block.{k}.last.weight'] *= 10
+    made, expected = [], []
+    for width in (1, 1.2):
+        path = tmp_path / f'{width}.gguf'
+        write(path, tensors, 'width', [8, 4], None, 'bspline9', [(0, 1)], **ABOUT, reduction_width=width)
+        options = {'gpu': engine.gpu(GPU) if GPU else 0, 'cache': tmp_path, 'off': ALL_PARTS}
+        with engine.open(path, Video(w, h, 8, 0, 0, 1), network_height=lines, **options) as network:
+            made.append(network.interpolate(rgb(a, 1), rgb(b, 2), 0.5, 0))
+        planes = (torch.from_numpy(x) / 255 for x in (a, b))
+        expected.append(Reference(path).planes(*planes, 0.5, 0, lines, rgb=True, off=ALL_PARTS))
+    right, other = psnr(made[1], expected[1], 255), psnr(made[1], expected[0], 255)
+    assert right > 50 and (other < right - 6 if lines else other == right), (right, other)
 
 
 @pytest.mark.parametrize(

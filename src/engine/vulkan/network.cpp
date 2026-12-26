@@ -507,10 +507,12 @@ void Network::reduce(Program& p, int slot, bool full_range) {
   const auto ratio = [](int a, int b) { return static_cast<float>(a) / static_cast<float>(b); };
   ReduceArgs a = {};
   a.step = {ratio(shown.w, W), ratio(shown.h, H)}, a.size = {static_cast<float>(shown.w), static_cast<float>(shown.h)};
+  const auto reach = [&](float step) { return step > 1 ? weights.model.reduction_width * step : 1.f; };
+  a.reach = {reach(a.step[0]), reach(a.step[1])};
   // limited range: black is 16 and white 235 of 255
   a.range = full_range ? float2{frames.gain, 0} : float2{frames.gain * frames.codes / static_cast<float>(219 << (frames.video.bits - 8)), -16.f / 219};
   a.h = H, a.w = W, a.pitch = static_cast<int>(slots[slot].luma.pitch / slots[slot].luma.texel);
-  a.pairs = static_cast<int>(std::ceil(std::max({a.step[0], a.step[1], 1.f})));  // the triangle covers at most ceil(2 x its reach) centres of texels
+  a.pairs = static_cast<int>(std::ceil(std::max(a.reach[0], a.reach[1])));  // the triangle covers at most ceil(2 x its reach) centres of texels
   const Img* planes = frames.slot[slot].plane;
   p.push_back(vk.launch(std::string(eight() ? "reduce8" : "reduce") + (frames.video.rgb ? "_rgb" : "_y"), "luma picture",
                         {tex(planes[0]), tex(planes[1]), tex(planes[2]), slots[slot].luma_memory}, a, ::tiles(W, 16), ::tiles(H, 8)));

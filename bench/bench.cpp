@@ -616,10 +616,12 @@ int run(const Options& o) {
     for (const Block& b : model.blocks) s += (s.empty() ? "" : ", ") + std::to_string(value(b));
     return s;
   };
-  std::printf("\"structure\": {\"feature_stride\": %d, \"image_stem\": [%s], \"output_stride\": [%s], \"resconvs\": [%s], \"area_inputs\": %s}, ",
-              model.feature_stride, of_blocks([](const Block& b) { return static_cast<int>(b.image_stem); }).c_str(),
-              of_blocks([](const Block& b) { return b.output_stride; }).c_str(),
-              of_blocks([](const Block& b) { return static_cast<int>(b.dilations.size()); }).c_str(), model.area_inputs ? "true" : "false");
+  std::printf(
+      "\"structure\": {\"feature_stride\": %d, \"image_stem\": [%s], \"output_stride\": [%s], \"resconvs\": [%s], \"area_inputs\": %s, \"reduction_width\": "
+      "%g}, ",
+      model.feature_stride, of_blocks([](const Block& b) { return static_cast<int>(b.image_stem); }).c_str(),
+      of_blocks([](const Block& b) { return b.output_stride; }).c_str(), of_blocks([](const Block& b) { return static_cast<int>(b.dilations.size()); }).c_str(),
+      model.area_inputs ? "true" : "false", model.reduction_width);
   std::printf("\"frame\": \"%dx%d\", \"bits\": %d, \"network_lines\": %d, %s}\n", clip.video.width, clip.video.height, clip.video.bits,
               picture_size(clip.video, clip.lines, 0, model.padding()).h, temperatures().c_str());
   std::printf("{\"off\": [%s], \"output_filter\": \"%s\", \"arithmetic\": \"%s\"}\n", parts(o.off).c_str(), Model::kFilters[model.filter],

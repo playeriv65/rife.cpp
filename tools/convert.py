@@ -70,6 +70,7 @@ def write(
     check_stages=None,
     int8=None,
     area_inputs=False,
+    reduction_width=1,
 ):
     """`dilations`: a list per block, default 1 everywhere. `levels`: (lines, last block) of every
     speed, fastest first, or (most lines of the frame, lines, last block) for models with speeds of their own for every size of frames;
@@ -77,7 +78,7 @@ def write(
     2026-12-22. `check`: the numbers that a GPU is checked with (`checked`), computed with
     the parts `check_parts` of the engine (rife_part), and `check_stages` those of the maps on the way to it. `int8`: file with the tensors of the same network in 8 bit
     (scripts/int8/export.py of the research repository). `area_inputs`: the blocks were trained on means of pictures and features over the pixels of their
-    grids; the weights do not show it."""
+    grids; the weights do not show it. `reduction_width`: the filter that makes the network's picture from a larger frame is so many times as wide as usual."""
     blocks = range(1 + max(int(n.split('.')[1]) for n in tensors if n.startswith('block.')))
     kernel = lambda n: tensors[n + '.weight'].shape[-1]  # the transposed layers have 4, those that take their place 3
     res = [sum(re.fullmatch(rf'block\.{k}\.res\.\d+\.weight', n) is not None for n in tensors) for k in blocks]
@@ -96,6 +97,8 @@ def write(
     f.add_uint32('rife.feature_stride', 1 if kernel('encoder.3') == 4 else 2)
     if area_inputs:
         f.add_uint32('rife.area_inputs', 1)
+    if reduction_width != 1:
+        f.add_float32('rife.reduction_width', reduction_width)
     lists = {
         'rife.block.scale': scales,
         'rife.block.entry': [tensors[f'block.{k}.entry.0.weight'].shape[0] for k in blocks],

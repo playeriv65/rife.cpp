@@ -3,7 +3,7 @@
 `src/engine/shaders` has the kernels (Slang) and `args.h` the data layout, `src/engine/vulkan` the host side: `vulkan` is a thin layer over the API that owns what it makes,
 `weights` packs the layers in the order of the kernels, `network` prepares the launches, `engine` moves frames in and out. `bench` measures all of it (bench/README.md). The engine for CUDA shares the host side: [cuda.md](cuda.md).
 
-- The network sees the luma of a frame, resized to multiples of 128 with a triangle filter (`reduce.slang`); width and height may be scaled a little differently.
+- The network sees the luma of a frame, resized to multiples of 128 with a triangle filter (`reduce.slang`), whose width the model file may change (`rife.reduction_width`); width and height may be scaled a little differently.
 - The planes of the output are sampled from the planes of the frames, with flow and mask enlarged from the maps of the blocks to the pixels of each plane (`output.slang`, `flow.slang`); chroma planes keep
   their place relative to the luma. The model file names the filter. For the cubic B-spline `coefficients.slang` prepares every new frame, and four bilinear samples make one of its 16 taps.
 - Before that `correct.slang` makes the flow fit the two frames better, on their full-size luma: steps of least squares at 1/2 and 1/1 resolution, from 1/4 on if the frame has 1.8 times the

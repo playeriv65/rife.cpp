@@ -87,6 +87,12 @@ def main():
     ap.add_argument('--name', help='of a weights file')
     ap.add_argument('--license', default='Apache-2.0')
     ap.add_argument('--output-filter', choices=('bspline9', 'catmull_rom'), help='default: that of the training')
+    ap.add_argument(
+        '--reduction-width',
+        type=float,
+        default=1,
+        help="filter of the network's picture, in those of the training, where the frame is larger (docs/model_file.md)",
+    )
     ap.add_argument('--int8', help='file with the same network in 8 bit (scripts/int8/export.py there)')
     ap.add_argument('--date', default=datetime.date.today().isoformat())
     a = ap.parse_args()
@@ -119,7 +125,7 @@ def main():
 
     def file(path, output_filter, levels, write=write):
         about = {'date': a.date, 'unfinished': run, 'description': note, 'license': a.license, 'int8': a.int8}
-        about['area_inputs'] = area_inputs
+        about |= {'area_inputs': area_inputs, 'reduction_width': a.reduction_width}
         scales = recipe['student_scale']['default']
         write(path, layers(state), name, scales, dilations, output_filter, levels, **about)
 

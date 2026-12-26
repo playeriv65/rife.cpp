@@ -67,6 +67,7 @@ inline int lane_order(int tap, int input, int output) {
 
 struct ReduceArgs {
   float2 step, size;       // frame pixels per picture pixel, and in the frame: x, y
+  float2 reach;            // half the width of the filter, in frame pixels
   float2 range;            // luma = sample * x + y
   int h, w, pitch;         // of the picture; fp16 values per row
   int pairs;               // filtered samples along an axis

@@ -64,6 +64,19 @@ def test_refuses_an_impossible_structure(library, tmp_path, monkeypatch, key, va
         library.open(tmp_path / 'm.gguf', VIDEO)
 
 
+def test_reads_how_wide_the_filter_of_the_reduced_picture_is(library, tmp_path):
+    path = tmp_path / 'm.gguf'
+    for width, message in ((None, None), (1.2, None), (0.5, 'rife.reduction_width is 0.5'), (float('nan'), 'is nan')):
+        options = {} if width is None else {'reduction_width': width}
+        write(path, layers(random_state((32, 16), 2)), 'width', [4, 2], **options, **ABOUT)
+        assert ('rife.reduction_width' in gguf.GGUFReader(path).fields) == (width is not None)
+        if message:
+            with pytest.raises(RuntimeError, match=message):
+                library.open(path, VIDEO)
+        else:
+            library.open(path, VIDEO).close()
+
+
 def broken(path, tmp_path, change):
     data = bytearray(path.read_bytes())
     out = tmp_path / 'broken.gguf'

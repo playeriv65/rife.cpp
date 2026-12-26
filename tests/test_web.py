@@ -62,7 +62,11 @@ def test_fast_motion_in_a_file_has_a_run_for_every_output(tmp_path):
         assert [psnr(made, way, 255) > 50 for way in ways] == [False, True], call
 
 
-@pytest.mark.parametrize('structure', [{}, LUMA_ONLY, AVERAGED], ids=['full', 'luma only', 'averages'])
+@pytest.mark.parametrize(
+    'structure',
+    [{}, LUMA_ONLY, AVERAGED, {**AVERAGED, 'reduction_width': 1.2}],
+    ids=['full', 'luma only', 'averages', 'wider filter'],
+)
 @pytest.mark.parametrize('h, w, lines', [(102, 204, 0), (514, 300, 120)])
 @pytest.mark.parametrize('off', [ALL_PARTS, 0])
 def test_every_level_computes_the_network(tmp_path, structure, h, w, lines, off):
