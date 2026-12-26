@@ -238,6 +238,27 @@ def test_it_takes_the_socket_of_systemd(reports, tmp_path):
     assert len(reports.files()) == 1
 
 
+def test_the_list_has_the_video_of_a_page(reports, send):
+    videos = """site: www.example.com, screen 2560x1440 x1.5
+2026-12-26 10:00:00.000Z video: new, film 1920x1080, 41 of 60
+2026-12-26 10:01:00.000Z video: new, film 1920x1080, 58 of 60
+2026-12-26 10:01:09.000Z video: failed: Device lost.
+
+site: other.example.com
+2026-12-26 09:00:00.000Z video: new, film 640x360"""
+    send(packed({**REPORT, 'platform': 'extension', 'videos': videos}))
+    out = run(reports, 'list')[1]
+    assert 'extension' in out and 'site: www.example.com' in out and '58 of 60' in out
+    assert 'first error: video: failed: Device lost.' in out
+    assert 'other.example.com' not in out and '41 of 60' not in out
+
+
+def test_the_page_of_the_extension_may_read_the_answer(send):
+    connection = http.client.HTTPConnection('127.0.0.1', send.port, timeout=10)
+    connection.request('POST', '/report', packed(REPORT), {'Origin': 'chrome-extension://abc'})
+    assert connection.getresponse().getheader('Access-Control-Allow-Origin') == '*'
+
+
 def test_the_table_of_devices(reports, send):
     send(packed({**REPORT, 'benchmark': {**REPORT['benchmark'], 'sizes': []}}))
     time.sleep(0.05)  # files of one moment have no order
@@ -264,6 +285,7 @@ def test_what_a_stranger_wrote_does_nothing_to_the_terminal(reports, send):
     bad = '\x1b]0;x\x07\x1b[2J\u202e\r\n\x9b31m'
     odd = {'format': 1, 'log': bad, 'said': bad, 'program': [bad], 'system': {'a': bad}, 'about': 7, bad: bad}
     odd |= {
+        'videos': [bad],
         'devices': [None],
         'benchmark': {
             'device': [bad],

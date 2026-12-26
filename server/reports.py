@@ -147,6 +147,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_response(status)
             self.send_header('Content-Type', 'application/json')
             self.send_header('Content-Length', str(len(body)))
+            self.send_header(
+                'Access-Control-Allow-Origin', '*'
+            )  # the page of the browser extension is of another origin
             self.end_headers()
             self.wfile.write(body)
         except OSError:
@@ -267,6 +270,13 @@ def first_error(log):
     return re.sub(r'^\S+ \S+Z ', '', next(found, ''))
 
 
+def video_lines(text):
+    """Of the extension: the page that was looked at first, and the last that its player said."""
+    first = re.split(r'\n(?=site: )', text)[0].splitlines()
+    new = [line for line in first if ' video: new, ' in line][-1:]
+    return [f'  {plain(line, 400)}' for line in first[:1] + [re.sub(r'^\S+ \S+Z ', '', line) for line in new]]
+
+
 def show_list(arguments):
     blocks = []
     for file in files()[::-1][: arguments.count]:
@@ -282,7 +292,13 @@ def show_list(arguments):
         ]
         said = plain(report.get('said') or '', 300)
         lines = ['  '.join(first), f'  from {plain(report.get("about") or "-", 24)}' + (f': {said}' if said else '')]
-        if error := first_error(report['log']) or at(report, 'benchmark', 'error'):
+        if videos := report.get('videos'):
+            lines += video_lines(str(videos))
+        if (
+            error := first_error(str(report.get('videos') or ''))
+            or first_error(report['log'])
+            or at(report, 'benchmark', 'error')
+        ):
             lines.append(f'  first error: {plain(error, 200)}')
         for size in (1080, 1440, 2160):
             if times := speeds(report.get('benchmark'), size):
