@@ -2,7 +2,7 @@
 import { createReadStream, mkdirSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { dirname, extname, join, normalize } from 'node:path';
+import { dirname, extname, join, posix } from 'node:path';
 
 const TYPES = {
   '.html': 'text/html',
@@ -20,7 +20,7 @@ const TYPES = {
 export function serve(port, data, players) {
   const web = join(import.meta.dirname, '..');
   const server = createServer(async (request, answer) => {
-    const path = normalize(decodeURIComponent(new URL(request.url, 'http://localhost').pathname));
+    const path = posix.normalize(decodeURIComponent(new URL(request.url, 'http://localhost').pathname).replaceAll('\\', '/'));
     const file = path.startsWith('/data/')
       ? join(data, path.slice(6))
       : players && path.startsWith('/players/')
