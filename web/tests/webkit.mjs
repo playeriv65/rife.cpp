@@ -60,10 +60,13 @@ const probe = async (without, width, height) => {
   try {
     const rife = await Rife.open(device, { model, plan, video: { width, height, rgb: false }, fullRange: true });
     for (const [i, { name }] of rife.levels.entries()) {
-      const failed = await rife.prepare(i).then(
-        () => rife.time(i).then((ms) => `${ms.toFixed(1)} ms`),
-        (e) => `${e.name}: ${e.message}`,
-      ).catch((e) => `ran, ${e.name}: ${e.message}`);
+      const failed = await rife
+        .prepare(i)
+        .then(
+          () => rife.time(i).then((ms) => `${ms.toFixed(1)} ms`),
+          (e) => `${e.name}: ${e.message}`,
+        )
+        .catch((e) => `ran, ${e.name}: ${e.message}`);
       levels.push(`${name}: ${failed}`);
     }
     rife.destroy();
@@ -113,7 +116,12 @@ try {
       const slowest = pipelines.filter((p) => p.ms).sort((a, b) => b.ms - a.ms);
       console.log(`\n== 1920x1080 without [${without}], has ${features.join(' ')}\n${pipelines.length} pipelines, ${failed.length} failed`);
       for (const line of [...levels, ...errors, ...failed.map((p) => `FAILED ${p.name}\n   ${p.error}`)]) console.log(line);
-      console.log(`slowest: ${slowest.slice(0, 5).map((p) => `${p.name} ${p.ms} ms`).join(', ')}`);
+      console.log(
+        `slowest: ${slowest
+          .slice(0, 5)
+          .map((p) => `${p.name} ${p.ms} ms`)
+          .join(', ')}`,
+      );
       if (failed.length || errors.length) process.exitCode = 1;
     }
   await shot('done');
