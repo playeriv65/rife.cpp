@@ -34,7 +34,7 @@ def prepare(folder):
         return 3
     run('uv', 'sync', '-q', '--locked')
     headers = run('uv', 'run', 'vapoursynth', 'get-include', capture_output=True, text=True).stdout.strip()
-    run('cmake', '-S', '.', '-B', 'build', '-DCMAKE_BUILD_TYPE=Release', '-DRIFE_TESTS=ON', '-DRIFE_VAPOURSYNTH=ON', f'-DRIFE_VAPOURSYNTH_INCLUDE={headers}')  # fmt: skip
+    run('cmake', '-S', '.', '-B', 'build', '-DCMAKE_BUILD_TYPE=Release', '-DRIFE_TESTS=ON', '-DRIFE_BENCH=ON', '-DRIFE_VAPOURSYNTH=ON', f'-DRIFE_VAPOURSYNTH_INCLUDE={headers}')  # fmt: skip
     run('cmake', '--build', 'build', '--parallel', 16)
     return 0
 
