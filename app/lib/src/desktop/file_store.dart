@@ -28,6 +28,9 @@ class FileStore implements Store {
   @override
   Future<void> write(Json values) async {
     await _file.parent.create(recursive: true);
-    await _file.writeAsString(jsonEncode(values), flush: true);
+    // Whole or not at all, also when the program is ended in the middle
+    final next = File('${_file.path}.new');
+    await next.writeAsString(jsonEncode(values), flush: true);
+    await next.rename(_file.path);
   }
 }
