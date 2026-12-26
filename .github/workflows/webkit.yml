@@ -1,37 +1,58 @@
-# RIFE Kit in Safari, on a Mac and in the simulator of an iPhone, started by hand: what WebKit's compiler says to our kernels (web/tests/webkit.mjs)
+# RIFE Kit as a web page in Safari on a Mac, started by hand (web/tests/webkit.mjs): after a change of the kernels or of Slang, whose WGSL Chrome may take and
+# Safari refuse
 name: webkit
 on:
   workflow_dispatch:
-    inputs:
-      address:
-        description: The page of RIFE Kit
-        default: https://rifecpp.playeriv65.com/kit/
 permissions:
   contents: read
+env:
+  GH_TOKEN: ${{ github.token }}
 
 jobs:
+  page:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Models and demo
+        run: |
+          for tag in $(jq -r '.models[].url | split("/")[-2]' models/models.json | sort -u) $(sed -n 's/^  DEMO: \([^ ]*\).*/\1/p' .github/workflows/kit.yml); do gh release download "$tag" --dir "releases/$tag"; done
+          echo "FLUTTER_VERSION=$(sed -n 's/.*FLUTTER_VERSION: "\(.*\)"/\1/p' .github/workflows/app.yml)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: subosito/flutter-action@1508160852fb97248640997f7cfb38da241df0ba # v2.9.1
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - name: The engine for browsers
+        run: |
+          git clone -q --depth 1 https://github.com/emscripten-core/emsdk && emsdk/emsdk install 7.0.5 > /dev/null && emsdk/emsdk activate 7.0.5 && source emsdk/emsdk_env.sh
+          cmake -S . -B build # downloads Slang and the headers of Vulkan
+          export RIFE_SLANGC=$(ls "$PWD"/build/_downloads/slang-*/bin/slangc) RIFE_VULKAN_HEADERS=$(ls -d "$PWD"/build/_downloads/vulkan-headers-*/*/include) RIFE_EMCC=em++
+          cd web && npm ci && npm run build && npm test
+      - run: app/tool/build_web.sh releases page
+      - uses: actions/upload-artifact@v7
+        with:
+          name: page
+          path: page
+
   safari:
+    needs: page
     strategy:
       fail-fast: false
       matrix:
         os: [macos-26, xcode-27]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    env:
-      ADDRESS: ${{ inputs.address }}
     steps:
       - uses: actions/checkout@v7
-      - run: sudo safaridriver --enable && system_profiler SPDisplaysDataType
-      - name: Safari on the Mac
-        run: node web/tests/webkit.mjs "$ADDRESS" shots
-      - name: Safari on an iPhone
-        if: ${{ !cancelled() }}
-        run: |
-          read -r version phone < <(xcrun simctl list -j devices available | jq -r '.devices | to_entries[] | select(.key | test("iOS")) | (.key | capture("iOS-(?<v>.*)").v | gsub("-"; ".")) as $v | .value[] | select(.name | test("^iPhone 1")) | "\($v) \(.udid)"' | sort -V | tail -1)
-          xcrun simctl boot "$phone" && xcrun simctl bootstatus "$phone" -b | tail -1
-          RIFE_IOS=$version node web/tests/webkit.mjs "$ADDRESS" shots
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+      - uses: actions/download-artifact@v8
         with:
-          name: shots-${{ matrix.os }}
-          path: shots
+          name: page
+          path: page
+      # A runner is a virtual machine, where WebKit has WebGPU only if this is set (Source/WebGPU/WebGPU/HardwareCapabilities.mm, isSupportedEnvironment)
+      - run: sudo safaridriver --enable && defaults write -g WebKitAllowWebGPUOnVMs -bool true
+      - run: node web/tests/webkit.mjs page

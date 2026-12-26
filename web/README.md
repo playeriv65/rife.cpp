@@ -51,6 +51,8 @@ node -e "import('./tools/serve.mjs').then((m) => m.serve(8000, '.'))"     # http
 NVIDIA's driver the flags `--enable-features=Vulkan --use-angle=vulkan --disable-vulkan-surface`. With `RIFE_PLAYERS`, a folder with `npm install video.js@8 hls.js dplayer artplayer artplayer-plugin-danmuku plyr media-chrome`,
 also pages with these players.
 `tests/kit.mjs FOLDER VIDEO` uses RIFE Kit as a web page (the folder that `app/tool/build_web.sh` wrote), or as the home page of the extension (its folder), with mouse and files.
+`tests/webkit.mjs FOLDER` tries the same page in Safari on a Mac, with what its compiler says to every kernel. The workflow `webkit`, started by hand, does so on GitHub's machines: run it after a change of the
+kernels or of Slang, because Safari refuses WGSL that Chrome takes. What we know of that is in `tests/kernels.test.mjs`.
 `tests/phone.mjs FOLDER` uses that page on what looks like a phone, with fingers, without full screen, and with a GPU that has little memory or goes away.
 
 ## Other methods beside the network
