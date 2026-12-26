@@ -79,27 +79,26 @@ export function nameOf(language: Language, level: string): string {
 export const manual = (language: Language, level: string): string | undefined =>
   level in PRESETS ? undefined : `${say(language, 'byHand')} · ${nameOf(language, level)}`;
 
-// undefined: a moment between two states, or nothing is known yet
-export function now(status: Status, { paused, readyState }: Pick<HTMLVideoElement, 'paused' | 'readyState'>, chosen: string): Now | undefined {
-  const { visible, given, rate, level, ms, source, enough } = status;
+// undefined: nothing is known yet
+export function now(status: Status, { paused, ended }: Pick<HTMLVideoElement, 'paused' | 'ended'>, chosen: string): Now | undefined {
+  const { visible, served, rate, level, ms, source, enough } = status;
   if (visible) {
-    if (!status.shown || !rate) return undefined;
-    const seen = status.shown + given;
+    if (!served || !rate) return undefined;
     return {
       is: 'new',
       chosen,
       level,
       source,
-      seen: seen < (1 - FEW) * rate ? seen : rate,
+      seen: served < (1 - FEW) * rate ? served : rate,
       ms,
       allowed: 1000 / rate,
       slow: status.settled && status.late > FEW,
     };
   }
-  if (paused) return { is: 'paused' };
+  if (paused || ended) return { is: 'paused' };
   if (enough) return { is: 'enough', source };
   if (source > 0 && source <= 1 / SLIDES) return { is: 'few' };
-  return readyState < 3 ? { is: 'loading' } : undefined;
+  return { is: 'loading' }; // or a jump, or the end of its pictures before that of its sound
 }
 
 // rates: for a small video. level: where the preset and the time stand by themselves

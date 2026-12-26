@@ -96,6 +96,7 @@ export interface Exports {
   rife_web_search_keeps_up(fps: number): number;
   rife_web_search_place(): number;
   rife_web_took(level: number, a: number, b: number, ms: number, now: number): void;
+  rife_web_turn(late: number, now: number): void;
   rife_web_pick(most: number, best: number, now: number): number;
   rife_web_beside(method: number, x: number, y: number, width: number, height: number): void;
   rife_web_prepare_beside(method: number, x: number, y: number, width: number, height: number): number;
@@ -327,6 +328,9 @@ export class Plan {
   }
   took(level: number, a: number, b: number, ms: number, now: number): void {
     this.wasm.rife_web_took(level, a, b, ms, now);
+  }
+  turn(late: boolean, now: number): void {
+    this.wasm.rife_web_turn(Number(late), now);
   }
   pick(most: number, best: number, now: number): number {
     return this.wasm.rife_web_pick(most, best, now);

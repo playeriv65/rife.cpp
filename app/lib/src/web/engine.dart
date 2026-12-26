@@ -89,7 +89,7 @@ extension type FramePlayer._(JSObject _) implements JSObject {
 }
 
 extension type FrameStatus._(JSObject _) implements JSObject {
-  external double get shown;
+  external double get served;
   external double get late;
   external String get level;
   external double get ms;

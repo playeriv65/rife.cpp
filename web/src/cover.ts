@@ -104,7 +104,7 @@ export class Cover {
     if (player && video && !player.stopped) {
       choice.of = Object.fromEntries(presets.map((preset) => [preset, player.levelOf(this.wanted(player, preset))]));
       const now = seenNow(player.status(), video, level);
-      if (now && ([this.state.now.is, this.next].includes(now.is) || this.state.now.is === 'preparing')) this.state.now = now;
+      if (now && ([this.state.now.is, this.next].includes(now.is) || (this.state.now.is === 'preparing' && now.is === 'new'))) this.state.now = now;
       this.next = now?.is;
     }
     this.state = { now: this.state.now, choice };

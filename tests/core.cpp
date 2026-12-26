@@ -121,6 +121,7 @@ EXPORT int compiler_wait(Compiler* c, Asked* a, int number) {  // 0: it failed
 }
 EXPORT int compiler_stop(Compiler* c) { return c->stop(); }
 
+EXPORT void choice_turn(LevelChoice* c, int late, double seconds) { c->turn(late, at(seconds)); }
 EXPORT void choice_ready(LevelChoice* c, int level, double alone) { c->ready(level, alone); }
 EXPORT double choice_milliseconds(LevelChoice* c, int level) { return c->milliseconds(level); }
 

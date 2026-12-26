@@ -14,6 +14,42 @@ export function refreshRate(times: number[]): number {
   return 1000 / gaps[gaps.length >> 2];
 }
 
+// Which pictures of the screen get a new one of ours, from the times at which the page is asked for them. A page that is busy is not asked for all of them, so
+// what comes too late does not push back what follows: every second one of those that do come would be too few
+export class Beat {
+  private static readonly AWAY = 1000; // ms: nobody sees the page, or it has just begun
+  private times: number[] = [];
+  private next = -Infinity;
+  private owed = 0; // a turn that passed, which the next picture of the page makes up for if it comes before another turn is due
+  refresh = 60; // of the screen, not known yet
+  step = 1; // pictures of the screen per picture of ours
+
+  // How many of our turns are due: 0 not yet, 1 now, more when some have passed for which the page was not asked. counts: the pictures of the page come as often as those
+  // of the screen
+  due(now: number, counts: boolean): number {
+    if (counts) this.times.push(now);
+    else this.times = [];
+    if (this.times.length > 30) {
+      this.step = every((this.refresh = refreshRate(this.times)));
+      this.times = [];
+    }
+    const picture = 1000 / this.refresh;
+    const period = this.step * picture;
+    const behind = now - this.next;
+    const { owed } = this;
+    this.owed = 0;
+    if (this.step > 1 && behind < -picture / 2) return owed;
+    if (behind <= picture / 2 || behind > Beat.AWAY) {
+      this.next = now + period;
+      return 1 + (behind > Beat.AWAY ? 0 : owed);
+    }
+    const turns = 1 + Math.floor((behind + picture / 4) / period);
+    this.next += turns * period;
+    this.owed = turns > 1 && this.step > 1 ? 1 : 0;
+    return turns + owed - this.owed;
+  }
+}
+
 // The time in the video at a moment. The browser tells it with every frame, but rounded to the pictures of the screen: 24 frames per second come after 33 and 50 ms in
 // turn on a screen with 60. So the clock runs evenly and only leans towards what it is told
 export class MediaClock {
@@ -57,6 +93,40 @@ export function shownAt(frames: Seen[], time: number): Shown | undefined {
   if (b.change === 'same') return { frame: a };
   if (b.change === 'cut') return { frame: t < 0.5 ? a : b };
   return { a, b, t };
+}
+
+// What the turns of a player came to, those of the last SPAN ms: a turn is served when the picture that belongs there is on the screen, also if it was there before, because the video
+// repeats a frame or goes to another scene
+export type Turn = 'new' | 'given' | 'kept' | 'late'; // a new frame, one of the video, the same picture as before, or none in time: the GPU
+// still worked, or the page was not asked for a picture
+export class Turns {
+  static readonly SPAN = 2000;
+  private all: { at: number; kind: Turn; ms: number }[] = [];
+  private from = 0;
+  private last = 0;
+
+  begin(now: number): void {
+    this.from = now;
+  }
+  // ms: of the GPU, for a new frame
+  add(at: number, kind: Turn, ms = 0): void {
+    this.all.push({ at, kind, ms });
+    if (kind === 'new') this.last = ms;
+  }
+  // served: turns per second; late: the share of those that were not; ms and p95 of a new frame, those of the last one while there are none
+  over(now: number): { served: number; late: number; ms: number; p95: number } {
+    const since = Math.max(now - Turns.SPAN, this.from);
+    this.all = this.all.filter(({ at }) => at >= since);
+    const served = this.all.filter(({ kind }) => kind !== 'late').length;
+    const times = this.all.filter(({ kind }) => kind === 'new').map(({ ms }) => ms);
+    times.sort((x, y) => x - y);
+    return {
+      served: served / ((now - since) / 1000 || 1),
+      late: this.all.length ? 1 - served / this.all.length : 0,
+      ms: times.length ? times.reduce((x, y) => x + y) / times.length : this.last,
+      p95: times[Math.floor(0.95 * times.length)] ?? this.last,
+    };
+  }
 }
 
 // What a player without new frames would have beside a new one at t between a and b: the frame that is nearest in time, b in the middle. Containers round times, so the

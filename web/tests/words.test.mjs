@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { line, manual, nameOf, now } from '../dist/words.js';
 
-const playing = { visible: true, late: 0, shown: 36, given: 24, rate: 60, level: '720/4', ms: 5.84, source: 23.98, enough: false, settled: true };
-const video = { paused: false, readyState: 4 };
+const playing = { visible: true, late: 0, served: 60, rate: 60, level: '720/4', ms: 5.84, source: 23.98, enough: false, settled: true };
+const video = { paused: false, ended: false };
 const frames = (more, state) => now({ ...playing, ...more }, { ...video, ...state }, 'balanced');
 
 test('every state has its text in both languages', () => {
@@ -15,7 +15,7 @@ test('every state has its text in both languages', () => {
       '24 → 60 fps · By hand · All lines, block 4 · 5.8 ms',
     ],
     [
-      frames({ shown: 20, late: 0.3 }),
+      frames({ served: 44, late: 0.3 }),
       '24 → 44 帧/秒 · 平衡 · 720 行 4 级 · 5.8 毫秒 · 跟不上',
       '24 → 44 fps · Balanced · 720 lines, block 4 · 5.8 ms · Too slow',
     ],
@@ -48,7 +48,7 @@ test('every state has its text in both languages', () => {
 
 test('a small video gets the rate alone, and that the GPU is too slow', () => {
   assert.equal(line(frames(), 'zh', 'rates'), '24 → 60 帧/秒');
-  assert.equal(line(frames({ shown: 20, late: 0.3 }), 'en', 'rates'), '24 → 44 fps · Too slow');
+  assert.equal(line(frames({ served: 44, late: 0.3 }), 'en', 'rates'), '24 → 44 fps · Too slow');
 });
 
 test('beside the presets the level stands with the rate, and a level by hand is named as such', () => {
@@ -59,15 +59,15 @@ test('beside the presets the level stands with the rate, and a level by hand is 
 });
 
 test('what is seen follows from what the player says', () => {
-  const original = { visible: false, shown: 0, given: 0 };
-  assert.equal(frames({ shown: 34 }).seen, 60); // counted over two seconds
+  const original = { visible: false, served: 0 };
+  assert.equal(frames({ served: 58 }).seen, 60); // counted over two seconds
   assert.equal(frames({ late: 0.3, settled: false }).slow, false); // the compiler is still at work
-  assert.equal(frames({ shown: 0, given: 0 }), undefined); // the first picture is on its way
+  assert.equal(frames({ served: 0 }), undefined); // the first picture is on its way
   assert.equal(frames(original, { paused: true }).is, 'paused');
   assert.equal(frames({ ...original, source: 60, enough: true }).is, 'enough');
   assert.equal(frames({ ...original, source: 6 }).is, 'few');
-  assert.equal(frames(original, { readyState: 2 }).is, 'loading');
-  assert.equal(frames(original), undefined); // a jump
+  assert.equal(frames(original, { ended: true }).is, 'paused');
+  assert.equal(frames(original).is, 'loading');
 });
 
 test('levels have the names of RIFE Kit', () => {

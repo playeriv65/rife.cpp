@@ -39,7 +39,7 @@ People choose `smooth`, `balanced` or `quality`. Which levels these are depends 
 - `rife device.presets` measures it ([cli.md](cli.md)). The fastest level of 1080p is always timed. A better level takes longer, so it searches: the middle level first, then the ones above or below it, until each limit lies between two levels. 4K begins with the level at
   which the size before ended, and a time within 15% of a limit gets a longer look.
 - Without such a test, as with files, a preset has a fixed meaning: `quality` is the last level of the second column (720/4, 1080/4), `balanced` 720/3, `smooth` the first one.
-- In playback a preset moves to a faster level while the GPU does not keep up. A level that is named, such as `all/4`, stays: if it takes too long, some new frames are left out.
+- In playback a preset moves to a faster level while the GPU does not keep up. In a browser that is also when more than one in ten pictures come too late while the times of the network are short, because the page and other programs use the same GPU. A level that is named, such as `all/4`, stays: if it takes too long, some new frames are left out.
 - Only levels that are asked for become ready, the wanted one first and then the faster ones that a preset may fall back to (docs/vulkan.md, "The first start").
 - While a film plays the level of a preset is chosen by time only (`src/core/choice.h`): the mean of the new frames between two source frames, nine in ten of the last 3 seconds. A better one is tried after 10 seconds, because a GPU with
   little to do lowers its clock and makes every level look slow. Choosing by the motion in the picture gained nothing.

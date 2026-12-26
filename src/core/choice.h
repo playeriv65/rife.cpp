@@ -7,13 +7,18 @@
 // tried when the present one has kept to the time for a while, and a level stays until it takes a quarter more than that. When one fails, the next try waits,
 // twice as long each time.
 //
+// These times are not all that the GPU does: the picture of a browser and other programs come on top. A player that shows frames as they get ready says of
+// every turn whether there was one in time (`turn`). A level at which more than a few are late takes too long, whatever its times say.
+//
 // Levels become ready one after the other while the film plays. Only those are used; one that is wanted and has just become ready is used at once if it fits.
 // Not every level is worth its time: only those of Levels::automatic are chosen, whatever a film can also be told to use.
 #pragma once
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <utility>
 #include <vector>
 
 #include "times.h"
@@ -43,6 +48,13 @@ class LevelChoice {
     while (now - pairs.front().at > kWindow) pairs.pop_front();
   }
 
+  // It was time for a picture. late: there was none, because the GPU still worked
+  void turn(bool late, Time now) {
+    if (now - since_ < kRamp) return;
+    turns_.push_back({now, late});
+    while (now - turns_.front().first > kTurns) turns_.pop_front();
+  }
+
   // What a new frame of the level takes, nine in ten; 0 before it is ready
   double milliseconds(int level) const {
     if (measured(level)) return slow_end(level);
@@ -65,10 +77,11 @@ class LevelChoice {
       if (level < 0) return used_ = -1;
       if (level != used_) use(level, now);
     }
-    if (!measured(used_)) return used_;
+    const bool leaves_out = left_out(now);
+    if (!measured(used_) && !leaves_out) return used_;
     Level& used = levels_[used_];
     const double now_takes = milliseconds(used_);
-    if (now_takes > most * kMore) {
+    if (now_takes > most * kMore || leaves_out) {
       if (used_ == automatic_.front()) return used_;
       const int lower = fitting(most, used_ - 1);
       if (lower < 0) return -1;
@@ -89,6 +102,9 @@ class LevelChoice {
   static constexpr Duration kWindow = std::chrono::seconds(3), kRamp = std::chrono::milliseconds(500), kSettled = std::chrono::seconds(10),
                             kProven = std::chrono::seconds(30), kFirstWait = std::chrono::seconds(20), kLongestWait = std::chrono::minutes(5);
   static constexpr size_t kEnough = 24;  // pairs, a second of film
+  static constexpr Duration kTurns = std::chrono::seconds(1);
+  static constexpr size_t kEnoughTurns = 24;
+  static constexpr double kFew = 0.1;  // of the turns: one that is late now and then, as when a window changes, says nothing of the level
   static constexpr double kMore = 1.25;
 
   struct Pair {
@@ -114,8 +130,15 @@ class LevelChoice {
     for (const Pair& p : levels_[level].pairs) means.push_back(p.ms / p.frames);
     return at_share(std::move(means), 0.9);
   }
+  bool left_out(Time now) const {
+    const auto recent = std::find_if(turns_.begin(), turns_.end(), [&](const auto& t) { return now - t.first <= kTurns; });
+    const auto late = std::count_if(recent, turns_.end(), [](const auto& t) { return t.second; });
+    const auto all = turns_.end() - recent;
+    return all >= static_cast<std::ptrdiff_t>(kEnoughTurns) && late > kFew * all;
+  }
   void use(int level, Time now) {
     levels_[level].pairs.clear();  // those of an earlier time are of no use
+    turns_.clear();
     used_ = level, since_ = now;
   }
 
@@ -124,4 +147,5 @@ class LevelChoice {
   int used_ = -1;
   bool changed_ = false;  // a level has become ready
   Time since_;
+  std::deque<std::pair<Time, bool>> turns_;  // of the level in use: whether they were late
 };

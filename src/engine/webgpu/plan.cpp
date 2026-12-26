@@ -466,6 +466,7 @@ LevelChoice::Time at(double now) {
   return LevelChoice::Time(std::chrono::duration_cast<LevelChoice::Time::duration>(std::chrono::duration<double, std::milli>(now)));
 }
 EXPORT(rife_web_took) void rife_web_took(int level, uint32_t a, uint32_t b, double ms, double now) { choice->add(level, a, b, ms, at(now)); }
+EXPORT(rife_web_turn) void rife_web_turn(int late, double now) { choice->turn(late, at(now)); }
 EXPORT(rife_web_pick) int rife_web_pick(double most, int best, double now) { return choice->pick(most, best, at(now)); }
 
 // Files with a new frame rate, ../../core/new_rate.h; these need no network

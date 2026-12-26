@@ -2,6 +2,7 @@
 
 import ctypes as c
 from collections import Counter
+from itertools import pairwise
 
 import pytest
 from conftest import built
@@ -33,6 +34,7 @@ def core():
     lib.choice_delete.argtypes = [c.c_void_p]
     lib.choice_pick.argtypes = [c.c_void_p, c.c_double, c.c_int, c.c_double]
     lib.choice_add.argtypes = [c.c_void_p, c.c_int, c.c_uint64, c.c_double, c.c_double]
+    lib.choice_turn.argtypes = [c.c_void_p, c.c_int, c.c_double]
     lib.choice_ready.argtypes = [c.c_void_p, c.c_int, c.c_double]
     lib.choice_milliseconds.argtypes = [c.c_void_p, c.c_int]
     lib.choice_milliseconds.restype = c.c_double
@@ -169,3 +171,41 @@ def test_a_level_that_becomes_too_slow_before_a_faster_one_is_ready(core):
     core.choice_ready(choice, 1, 5)  # 12.5 at the clock of now
     assert core.choice_pick(choice, BUDGET, 2, 2.4) == 1
     core.choice_delete(choice)
+
+
+def turns(core, choice, begin, end, late):
+    """A player that shows 60 pictures per second, of which some are late: late(now, level) is their share. The times of the others are always short. The levels with
+    the time at which each began"""
+    used, owed = [], 0.0
+    for n in range(int(begin * 60), int(end * 60)):
+        now = n / 60
+        level = core.choice_pick(choice, BUDGET, 3, now)
+        if not used or used[-1][1] != level:
+            used.append((now, level))
+        owed += late(now, level)
+        core.choice_turn(choice, owed >= 1, now)
+        if owed >= 1:
+            owed -= 1
+        elif n % 2:  # the others are frames of the film
+            core.choice_add(choice, level, int(now * 24), 7, now)
+    return used
+
+
+def test_late_frames_lower_the_level_whatever_their_times_say(core):
+    """The GPU has time by its own clock, but the browser and other programs take the rest"""
+    choice = new_choice(core, [6, 8, 10, 11])
+    used = turns(core, choice, 0, 5, lambda now, level: 0)
+    assert [level for _, level in used] == [3]
+    used = turns(core, choice, 5, 60, lambda now, level: (0, 0.2, 0.3, 0.4)[level])
+    core.choice_delete(choice)
+    assert used[1][0] < 6  # within a second
+    lasted = {level: [b - a for (a, k), (b, _) in pairwise(used) if k == level] for level in range(4)}
+    assert max(max(lasted[level], default=0) for level in (1, 2, 3)) < 1.01
+    assert sum(lasted[0]) + 60 - used[-1][0] > 45
+
+
+def test_a_few_late_frames_change_nothing(core):
+    choice = new_choice(core, [6, 8, 10, 11])
+    used = turns(core, choice, 0, 60, lambda now, level: 0.05)
+    core.choice_delete(choice)
+    assert [level for _, level in used] == [3]

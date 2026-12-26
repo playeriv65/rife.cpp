@@ -345,7 +345,7 @@ class WebPlayer implements Player {
     final address = _address;
     final moves = address != null && _video.videoWidth > 0;
     final status = moves ? _frames?.status() : null;
-    final made = status != null && status.rate > 0 && status.shown > 0;
+    final made = status != null && status.rate > 0 && status.served > 0;
     final right = made ? RightHalf.values.asNameMap()[_frames?.halves] : null;
     _picture.halves(switch (right) {
       null => null,

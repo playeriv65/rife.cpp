@@ -239,6 +239,10 @@ export class Rife {
   took(level: number, a: number, b: number, ms: number): void {
     if (this.alone[level]) this.plan.took(level, a, b, ms, performance.now());
   }
+  // It was time for a picture. late: there was none, because the GPU still worked; `pick` looks at that too
+  turn(late: boolean): void {
+    this.plan.turn(late, performance.now());
+  }
   // Makes a level ready and times it alone, with grey pictures: ms per new frame. The frames that were held are gone afterwards. rest: ms between two, for others.
   // told: as for `prepare`
   async time(level: number, rest = 0, told?: (done: number, needed: number) => void): Promise<number> {

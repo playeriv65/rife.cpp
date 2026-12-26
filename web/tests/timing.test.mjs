@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Delay, every, MediaClock, nearest, Phase, refreshRate, shownAt, worthwhile } from '../dist/timing.js';
+import { Beat, Delay, every, MediaClock, nearest, Phase, refreshRate, shownAt, Turns, worthwhile } from '../dist/timing.js';
 
 test('new frames come at the rate nearest to 60 that divides the screen', () => {
   for (const [refresh, shown] of [
@@ -24,6 +24,64 @@ test('one late picture does not change the refresh rate', () => {
   // On the way to full screen most pictures are late, and the screen is still the same
   const late = [16.7, 50, 33.3, 16.7, 50, 66.7, 16.7, 33.3];
   assert.equal(Math.round(refreshRate(late.reduce((all, gap) => [...all, all.at(-1) + gap], [0]))), 60);
+});
+
+// What becomes of 10 s when the page is asked for a picture after these gaps in turn, in pictures of the screen: ours per second, those that were missed, ms between ours
+function beats(refresh, gaps) {
+  const beat = new Beat();
+  const times = [];
+  let missed = 0;
+  for (let i = 0, picture = 0; picture < 10 * refresh; ++i) {
+    picture += gaps[i % gaps.length];
+    const now = (1000 * picture) / refresh;
+    const due = beat.due(now, true);
+    if (due && now > 2000) (times.push(now), (missed += due - 1));
+  }
+  return { rate: times.length / 8, missed: missed / 8, gaps: times.slice(1).map((t, i) => t - times[i]) };
+}
+const near = (x, y, by = 1) => assert.ok(Math.abs(x - y) <= by, `${x} and not ${y}`);
+
+test('a page that is not asked for every picture of the screen still shows as many of ours as it can', () => {
+  for (const [refresh, rate] of [
+    [60, 60],
+    [59.94, 60],
+    [120, 60],
+    [119.88, 60],
+    [144, 72],
+  ]) {
+    const { rate: ours, missed, gaps } = beats(refresh, [1]);
+    near(ours, rate);
+    assert.equal(missed, 0);
+    assert.ok(Math.max(...gaps) < 17);
+  }
+  near(beats(120, [1, 2]).rate, 60); // 80 per second: every second one would be 40
+  near(beats(120, [1, 1, 2]).rate, 60, 2);
+  near(beats(120, [2]).rate, 60);
+  // As a page with 90 moving texts over a video is asked: 52 per second
+  const busy = beats(120, [1, 2, 4, 1, 3, 3, 2, 1, 4, 2]);
+  near(busy.rate, 48, 2);
+  near(busy.rate + busy.missed, 60, 1.5);
+});
+
+test('turns that passed while nobody saw the page are not missed', () => {
+  const beat = new Beat();
+  beat.due(0, true);
+  assert.equal(beat.due(60000, true), 1);
+  assert.equal(beat.due(60050, true), 3);
+});
+
+test('turns at which the picture rightly stays are served', () => {
+  const turns = new Turns();
+  turns.begin(0);
+  // Drawn on twos: every second frame of the video is the one before it
+  for (let i = 0; i < 180; ++i) turns.add((i * 1000) / 60, i % 5 === 0 ? 'given' : i % 5 < 3 ? 'new' : 'kept', 7);
+  assert.equal(Math.round(turns.over(3000).served), 60);
+  assert.equal(turns.over(3000).late, 0);
+  for (let i = 180; i < 300; ++i) turns.add((i * 1000) / 60, i % 4 ? 'new' : 'late', 9);
+  const now = turns.over(5000);
+  assert.ok(Math.abs(now.late - 0.25) < 0.01 && Math.abs(now.served - 45) < 1 && now.ms === 9);
+  for (let i = 300; i < 480; ++i) turns.add((i * 1000) / 60, 'kept');
+  assert.equal(turns.over(8000).ms, 9); // of the last new frame
 });
 
 test('the clock runs evenly although frames are told in steps of the screen', () => {
