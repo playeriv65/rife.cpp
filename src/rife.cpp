@@ -281,7 +281,7 @@ rife_wish rife_find_level(const rife* r, const char* name) {
   return guarded(
       [&] {
         require(name, "an argument is NULL");
-        const Levels::Wish wish = (r ? r->levels : Levels({{}})).find(name);
+        const Levels::Wish wish = (r ? r->levels : Levels(std::vector<Level>(1))).find(name);
         require(wish.level >= 0, "\"" + std::string(name) + "\" is no level: " + kLevelHelp);
         return rife_wish{wish.level, wish.stays};
       },

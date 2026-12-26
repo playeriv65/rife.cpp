@@ -196,7 +196,7 @@ Computing computing_of(const Arguments& a) {
   }
   const auto given = [&](const char* name) { return a.has(name) ? a.text(name) : std::string(); };
   const std::string level = a.has("level") ? a.text("level") : kPresets[QUALITY];
-  if (Levels({{}}).find(level).level < 0) throw Error("bad_argument", "level=" + level + " is not " + kLevelHelp, kNotRun);
+  if (Levels(std::vector<Level>(1)).find(level).level < 0) throw Error("bad_argument", "level=" + level + " is not " + kLevelHelp, kNotRun);
   return {file_of_model(a.text("model")),
           gpu_of(a),
           level,

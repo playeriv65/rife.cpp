@@ -107,3 +107,11 @@ def test_a_model_without_one_of_the_levels(core):
     """The others are still compared"""
     some = (0, ((480, 3), (720, 3), (1080, 3), (0, 4)))
     assert search(core, some, [1, 1, 1, 1])[0] == ['1080/3', '1080/3']
+
+
+@pytest.mark.parametrize(
+    'name, level, stays', [('smooth', 0, False), ('720/4', 0, True), ('max-all/4', 0, False), ('best', -1, False)]
+)
+def test_a_name_without_a_network(library, name, level, stays):
+    wish = library.lib.rife_find_level(None, name.encode())
+    assert (wish.level, bool(wish.stays)) == (level, stays)
