@@ -13,7 +13,7 @@ void main() {
     final file = File('${folder.path}/panel.json');
     final store = FileStore(file);
     await store.write({'smooth': true});
-    var writing = true;
+    var writing = true, read = 0;
     final writes = () async {
       for (var i = 0; i < 200; i++) {
         await store.write({'smooth': true, 'text': 'x' * 20000, 'i': i});
@@ -21,10 +21,16 @@ void main() {
       writing = false;
     }();
     while (writing) {
-      expect(jsonDecode(file.readAsStringSync()), containsPair('smooth', true));
+      try {
+        expect(jsonDecode(file.readAsStringSync()), containsPair('smooth', true));
+        read++;
+      } on PathAccessException {
+        // Windows lets nobody open a file at the moment when another one takes its place
+      }
       await Future<void>.delayed(Duration.zero);
     }
     await writes;
+    expect(read, greaterThan(0));
     expect((await store.read())['i'], 199);
     expect(folder.listSync(), hasLength(1));
   });
