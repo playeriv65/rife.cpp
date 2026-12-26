@@ -85,19 +85,9 @@ class Tuner {
     return p;
   }
 
-  // Until the clock of the GPU has risen: some take seconds. `work` is the same each time
-  void warm(Stamped& work) {
-    const Clock::time_point begin = Clock::now();
-    const double least = warmed ? 0.3 : 2;
-    std::vector<double> ms;
-    do {
-      ms.push_back(total(work.run()));
-      if (const size_t n = ms.size(); n >= 20 && seconds_since(begin) > least && steady({ms.end() - 20, ms.end()})) {
-        warmed = true;
-        return;
-      }
-    } while (ms.size() < 40 || seconds_since(begin) < 4 * least + 2);
-    busy();
+  void warm(Stamped& work) {  // the same each time
+    keep_busy(warm_up, [&] { return std::vector<double>{total(work.run())}; });
+    if (!warm_up.settled()) busy();
   }
   static double total(const std::vector<double>& ms) { return std::accumulate(ms.begin(), ms.end(), 0.); }
   [[noreturn]] static void busy() { throw Failure(RIFE_BUSY, "other programs use the GPU, or its clock does not settle; nothing is changed"); }
@@ -221,7 +211,7 @@ class Tuner {
   std::vector<Shown> levels;
   Cuts cuts;
   int steps = 0;
-  bool warmed = false;
+  WarmUp warm_up;
 };
 
 }  // namespace

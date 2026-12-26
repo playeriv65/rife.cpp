@@ -149,17 +149,21 @@ time, without a video or a player. Its items, the fastest level first:
 | `cpu_mean_ms` | the part of these times that is not work of the GPU: copies and waiting. Large on a busy computer |
 | `gpu_mean_ms`, `gpu_p95_ms`, `gpu_p99_ms` | work of the GPU for a new frame when it never waits. Measured before the rest for half of `seconds`, in five rounds with the levels in turn, so that a change of the clock meets all of them. It is the mean over the new frames between the same two source frames, because the first of them pays for what the others share |
 
+Every speed test keeps the GPU busy until its times stay the same, and only then begins to count: after a pause the clock rises in steps. `settled` beside `items`, and in the result of `device.presets`, is false
+where they never did, because other programs used the GPU; the times may be too long then.
+
 `gpu_mhz` holds an Adreno GPU at or below a clock, as a player on a phone does (`rife_options.gpu_megahertz`); other GPUs take no notice of it.
 
 A level keeps up if `gpu_p95_ms` is well below the time per new frame, 20.8 ms for the 48 new ones per second of 24 to 60. The other times do not tell that: a GPU that rests between frames lowers its clock, and
 then even the fastest level takes long.
 
-`device.presets` finds out what the presets `smooth`, `balanced` and `quality` are for `model` on `device` ([levels.md](levels.md)), in five to ten seconds. It times only the levels that it has to, at full load. With `extent=brief` it looks
-at 1080p only and for a shorter time, two seconds with kernels that are compiled: enough to see whether the GPU is still as fast as it was.
+`device.presets` finds out what the presets `smooth`, `balanced` and `quality` are for `model` on `device` ([levels.md](levels.md)), in about ten seconds. It times only the levels that it has to, at full load. With `extent=brief` it looks
+at 1080p only and for a shorter time, five seconds with kernels that are compiled: enough to see whether the GPU is still as fast as it was.
 
 | | |
 |---|---|
 | `cpu_mean_ms` | as above, for 1080p; not with `brief` |
+| `settled` | as above |
 | `rates` | `read_gb_s`, `fp16_tflops` and `megahertz` as above, at this moment; not with CUDA |
 | `sizes` | for frames of 1080, 1440 and 2160 lines, each with `lines`, `items` and `presets` |
 | `items` | the levels that were timed, in that order: `level`, `gpu_mean_ms`, `gpu_p99_ms` of a new frame |

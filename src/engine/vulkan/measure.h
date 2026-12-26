@@ -1,12 +1,14 @@
 // Times of launches by the GPU's own timestamps, and the clock of its cores while it works.
 #pragma once
 #include <algorithm>
+#include <chrono>
 #include <map>
 #include <numeric>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "../../core/warm_up.h"
 #include "vulkan.h"
 
 const std::map<std::string, Spirv>& measuring_kernels();  // of src/engine/shaders/measure
@@ -17,6 +19,15 @@ inline double median(std::vector<double> v) {
 }
 
 inline double mean(const std::vector<double>& v) { return v.empty() ? 0 : std::accumulate(v.begin(), v.end(), 0.0) / static_cast<double>(v.size()); }
+
+// Keeps the GPU busy until its times count. run: does the work and returns its ms, of once or several times
+template <class F>
+void keep_busy(WarmUp& w, F run) {
+  const auto now = [] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+  w.begin(now(), 0, 1);
+  for (bool counts = false; !counts;)
+    for (const double ms : run()) counts = w.add(ms, now()) != WarmUp::WARM;
+}
 
 // A program that is recorded once and submitted many times, with timestamps behind the launches for which `mark` says so; without marks, behind every
 // launch that others wait for

@@ -162,10 +162,16 @@ void upload(Vulkan& vk, const Clip& c, Frames& frames) {  // both frames, into t
   }
 }
 
+std::vector<double> ms_of(const std::vector<Sampled::Sample>& samples) {
+  std::vector<double> ms;
+  for (const Sampled::Sample& s : samples) ms.push_back(s.ms);
+  return ms;
+}
+
 // Every level at the size of the clip, a line each. The most wanted ones come first
 void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double seconds, int off) {
   const double end = now_ms() + seconds * 1e3;
-  double warm = 0;  // until then nothing counts: the clock rises under load, on some GPUs for seconds
+  WarmUp warm_up;
   Clock clock(vk);
   PackedWeights weights(vk, model);
   std::map<bool, std::unique_ptr<Frames>> frames;                           // by the filter of the output: B-spline or Catmull-Rom
@@ -187,9 +193,7 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
     }
     constexpr int kTogether = 20, kTimes = 5;
     Sampled many(clock, p, kTogether);
-    if (warm == 0) warm = now_ms() + 3000;
-    do many.run();
-    while (now_ms() < warm);
+    keep_busy(warm_up, [&] { return ms_of(many.run()); });
     std::vector<double> ms, mhz;
     for (int i = 0; i < kTimes; ++i)
       for (const auto& f : many.run()) {
@@ -288,13 +292,15 @@ class Bench {
   // From the start of a submission to its end: the timestamps of the GPU do not say what it waited for
   void time_calls(double seconds) {
     for (const int last : clip.blocks) {
-      std::vector<double> wall;
-      for (const double end = now_ms() + seconds * 1e3; now_ms() < end;) {
+      const auto call = [&] {
         const Program q = new_frame_and_output(last);
         const double start = now_ms();
         run(q);
-        wall.push_back(now_ms() - start);
-      }
+        return now_ms() - start;
+      };
+      keep_busy(warm_up, [&] { return std::vector<double>{call()}; });
+      std::vector<double> wall;
+      for (const double end = now_ms() + seconds * 1e3; now_ms() < end;) wall.push_back(call());
       if (wall.empty()) return;
       std::printf("{\"frame\": \"new frame + output, GPU and DSP\", \"block\": %d, %s}\n", last, mean_and_tail(wall).c_str());
       std::fflush(stdout);
@@ -373,7 +379,7 @@ class Bench {
         auto sampled = std::make_unique<Sampled>(clock, p, 8);
         auto one = std::make_unique<Timed>(vk, p, 1);
         exits.push_back({what, last, p.size(), std::move(sampled), std::move(one), record_us(last), {}, {}});
-        exits.back().many->run();
+        keep_busy(warm_up, [&] { return ms_of(exits.back().many->run()); });
       }
     const double end = now_ms() + seconds * 1e3 * static_cast<double>(exits.size());
     while (now_ms() < end)
@@ -416,7 +422,7 @@ class Bench {
     for (const float t : {0.4f, 0.8f}) append(p, opponents.output(method, 0, 1, t, false, 0, right));
     time_kernels(p, 0);
     Sampled many(clock, p, 10);
-    many.run();
+    keep_busy(warm_up, [&] { return ms_of(many.run()); });
     std::vector<double> ms, mhz;
     while (ms.size() < 1000)
       for (const auto& one : many.run()) ms.push_back(one.ms), mhz.push_back(one.mhz);
@@ -437,7 +443,8 @@ class Bench {
         for (size_t i = 0; i < l.kernel.constants.size(); ++i) s += (i ? ", " : "") + std::to_string(l.kernel.constants[i]);
         cut[key(l)] = s + "]";
       }
-    Sampled sampled(clock, p, 4, true);  // the last of four, with the clock and the caches of steady work
+    Sampled sampled(clock, p, 4, true);  // the last of four, with the caches of steady work
+    keep_busy(warm_up, [&] { return std::vector<double>{sampled.run().back().ms}; });
     std::vector<double> whole;
     std::map<std::string, std::vector<std::pair<double, double>>> runs;  // {MHz, us}
     for (int i = 0; i < 60; ++i) {
@@ -586,6 +593,7 @@ class Bench {
   Frames frames;
   PackedWeights weights;
   Clock clock;
+  WarmUp warm_up;
 #ifdef RIFE_HEXAGON
   std::unique_ptr<Hexagon> dsp;
 #endif

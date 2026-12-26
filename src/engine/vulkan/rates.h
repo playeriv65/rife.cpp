@@ -17,7 +17,7 @@ class Rates {
   struct Memory {
     Rate read, write, copy;  // GB/s
   };
-  explicit Rates(Vulkan& vulkan);
+  explicit Rates(Vulkan& vulkan, bool first = true);  // first: as for WarmUp
 
   // TFLOPS. kind: mad16 or mad32
   Rate multiply_add(const std::string& kind, int lanes, int groups);
@@ -28,7 +28,7 @@ class Rates {
   // Billion samples per second of an image of 1920 x 1088
   Rate samples(VkFormat format, int texel, Vulkan::SamplerKind kind);
 
-  // ms of a repetition, the fastest of several runs that take `least_ms` together: the clock rises under load
+  // ms of a repetition, the fastest of several runs that take `least_ms` together, once the GPU is warm
   Rate best(const Program& p, int reps);
   // An image that does not compress: zeros cost no bandwidth
   Img filled(int w, int h, VkFormat format, int texel, bool linear = false);
@@ -41,7 +41,9 @@ class Rates {
 
  private:
   static constexpr size_t kBig = size_t{64} << 20;
-  std::vector<uint16_t> noise_;          // fp16 values from 0.5 to 1
+  std::vector<uint16_t> noise_;  // fp16 values from 0.5 to 1
+  WarmUp warm_up_;
+  bool warm_ = false;
   Rate fast(const Launch& l, int reps);  // `best`, with fewer repetitions where one takes long
   // The rate of `work` per group, with so many groups that a launch takes some tenths of a millisecond: a slow GPU would work for seconds on all of them
   template <class F>

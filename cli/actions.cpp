@@ -561,7 +561,7 @@ const std::vector<Action>& actions() {
         kDevice,
         {"extent",
          Parameter::kString,
-         "brief: 1080p only, with short looks; about two seconds, once the kernels are compiled",
+         "brief: 1080p only, with short looks; about five seconds, once the kernels are compiled",
          "all",
          false,
          {"all", "brief"},

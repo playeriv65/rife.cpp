@@ -13,7 +13,7 @@ std::vector<uint16_t> noise(size_t n) {
 
 }  // namespace
 
-Rates::Rates(Vulkan& vulkan)
+Rates::Rates(Vulkan& vulkan, bool first)
     : vk(vulkan),
       clock(vulkan),
       a(vulkan.buffer(kBig)),
@@ -21,13 +21,16 @@ Rates::Rates(Vulkan& vulkan)
       half(vulkan.buffer(512)),
       ab{a, b},
       constants{a, b, Bind::uniform(half)},
-      noise_(noise(kBig / 2)) {
+      noise_(noise(kBig / 2)),
+      warm_up_(first) {
   vk.upload(a, noise_.data(), kBig);
   vk.upload(half, noise_.data(), 512);
 }
 
 Rates::Rate Rates::best(const Program& p, int reps) {
   Sampled t(clock, Timed::repeated(p, reps), 1);
+  if (!warm_) keep_busy(warm_up_, [&] { return std::vector<double>{t.run()[0].ms}; });
+  warm_ = true;
   Rate r{1e9, 0};
   double total = 0;
   for (int i = 0; i < 2 || (i < 6 && total < 400) || total < least_ms; ++i) {
@@ -105,8 +108,8 @@ Rates::Rate Rates::samples(VkFormat format, int texel, Vulkan::SamplerKind kind)
 
 rife_rates Engine::measure(int gpu, bool plain, bool briefly) {
   Vulkan vk(gpu, "", true, plain);
-  Rates rates(vk);
-  rates.least_ms = briefly ? 100 : 400;  // a laptop takes some time to its highest clock
+  Rates rates(vk, !briefly);
+  rates.least_ms = briefly ? 100 : 400;
   const Rates::Rate widest = rates.multiply_add(vk.d.fp16 ? "mad16" : "mad32", 256, 384);
   const Rates::Memory memory = rates.memory(65536, rates.ab, briefly);
   rife_rates r{};

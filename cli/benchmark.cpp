@@ -7,7 +7,6 @@
 #include <deque>
 #include <functional>
 #include <future>
-#include <map>
 #include <memory>
 #include <numeric>
 #include <set>
@@ -18,6 +17,7 @@
 #include "../src/core/model.h"
 #include "../src/core/timeline.h"
 #include "../src/core/times.h"
+#include "../src/core/warm_up.h"
 #include "network.h"
 
 namespace {
@@ -48,17 +48,29 @@ class Film {
     for (auto& o : outputs_) o.resize(pictures_[0].size());
   }
 
-  // How long the GPU works for a new frame when it never waits and keeps its highest clock: the mean over the new frames between the same two source frames, of
-  // which the first pays for what the others share
-  std::vector<double> without_pause(int level, double ms) {
-    constexpr int64_t kLeast = 4;  // pairs of source frames
-    std::map<int64_t, Times> pairs;
+  // How long the GPU works for a new frame when it never waits and keeps its highest clock, for `span` ms at least: the mean over the new frames between the
+  // same two source frames, of which the first pays for what the others share
+  std::vector<double> without_pause(int level, WarmUp& warm_up, double span, int enough) {
+    std::vector<double> means;
+    Times pair;
+    int64_t of = 0;
+    WarmUp::Step state = WarmUp::WARM;
     std::deque<std::pair<int64_t, std::future<double>>> made;
-    const auto finish_oldest = [&] { pairs[made.front().first].add(made.front().second.get(), 0), made.pop_front(); };
-    const Clock::time_point begin = Clock::now();
+    const auto finish_oldest = [&] {
+      const int64_t first = made.front().first;
+      const double ms = made.front().second.get();
+      made.pop_front();
+      if (first != of && state != WarmUp::ENOUGH) {
+        state = warm_up.add(pair.mean(), ms_since({}));
+        if (state != WarmUp::WARM) means.push_back(pair.mean());
+      }
+      if (first != of) pair = {}, of = first;
+      pair.add(ms, 0);
+    };
+    warm_up.begin(ms_since({}), span, enough);
     int64_t call = 0;
     Position at{};
-    for (int64_t n = 0; at = step.at(n), (at.t > 0 || at.frame < kLeast || ms_since(begin) < ms) && !cancelled(); ++n) {
+    for (int64_t n = 0; at = step.at(n), state != WarmUp::ENOUGH && !cancelled(); ++n) {
       if (at.t == 0) continue;
       if (made.size() == std::size(outputs_)) finish_oldest();
       made.emplace_back(at.frame,
@@ -66,8 +78,6 @@ class Film {
     }
     while (!made.empty()) finish_oldest();
     shown_ += at.frame + 2;
-    std::vector<double> means;
-    for (const auto& [first, times] : pairs) means.push_back(times.mean());
     return means;
   }
 
@@ -119,7 +129,7 @@ class Film {
   int64_t shown_ = 0;             // source frames before those of this part
 };
 
-constexpr double kWarm = 60;  // ms of a first turn, which wakes the GPU up and does not count
+constexpr int kEnough = 101;  // times of a level: one that is slow does not decide what 99 in 100 keep to
 
 Json described(const Computing& c, const Network& network) {
   const rife_gpu& gpu = described_gpu(c.backend, c.gpu);
@@ -143,14 +153,14 @@ Json benchmark(const Benchmark& b, const Run& run) {
   std::iota(every.begin(), every.end(), 0);
   film.network.prepare(every);
   const Clock::time_point begin = Clock::now();
-  const double whole = 1.5 * b.seconds * levels;
-  const auto progress = [&] { run.progress(std::min(1., ms_since(begin) / 1e3 / whole), std::max(0., whole - ms_since(begin) / 1e3)); };
   constexpr int kRounds = 5;  // the levels in turn, several times: whatever changes the clock changes it for all of them
+  const double whole = 2 + (1.5 * b.seconds + 0.3 * kRounds) * levels;
+  const auto progress = [&] { run.progress(std::min(1., ms_since(begin) / 1e3 / whole), std::max(0., whole - ms_since(begin) / 1e3)); };
   std::vector<Times> gpu(levels);
-  for (int round = 0; round <= kRounds; ++round)
+  WarmUp warm_up;
+  for (int round = 0; round < kRounds; ++round)
     for (int level = 0; level < levels && !cancelled(); ++level, progress())
-      for (const double ms : film.without_pause(level, round ? 500 * b.seconds / kRounds : kWarm))
-        if (round) gpu[level].add(ms, 0);
+      for (const double ms : film.without_pause(level, warm_up, 500 * b.seconds / kRounds, kEnough / kRounds + 1)) gpu[level].add(ms, 0);
 
   Json::Array items;
   for (int level = 0; level < levels; ++level) {
@@ -170,7 +180,7 @@ Json benchmark(const Benchmark& b, const Run& run) {
                            gpu[level]));
   }
   run.progress(1, 0);
-  return described(b.computing, film.network).add("items", items);
+  return described(b.computing, film.network).add("settled", warm_up.settled()).add("items", items);
 }
 
 namespace {
@@ -232,12 +242,13 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
   const Model model(c.model);
   Json result;
   Json::Array sizes;
-  double processor = 0, done = 0, whole = static_cast<double>(all.size()) * 3 * (kWarm + load) + play;  // done and whole: ms of work, about
+  double processor = 0, done = 0, whole = static_cast<double>(all.size()) * 3 * load + play;  // done and whole: ms of work, about
   const auto progress = [&](double ms) {
     done += ms, whole = std::max(whole, done);
     run.progress(done / whole, (whole - done) / 1e3);
   };
 
+  WarmUp warm_up(!briefly);
   int hint = -1;
   for (const int lines : all) {
     const bool first = lines == all[0];
@@ -259,10 +270,9 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
     const auto look_at = [&](int level) {
       run.tell("timing", Json().add("lines", lines).add("level", film->network.name(level)));
       film->network.prepare({level});
-      film->without_pause(level, kWarm), progress(kWarm);
       Times gpu;
       const auto look = [&](double ms) {
-        for (const double x : film->without_pause(level, ms)) gpu.add(x, 0);
+        for (const double x : film->without_pause(level, warm_up, ms, kEnough)) gpu.add(x, 0);
         progress(ms);
         return at_share(gpu.ms, 0.99);
       };
@@ -299,5 +309,6 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
   if (c.backend == "vulkan") result.add("rates", rates_of(c.gpu));
   run.progress(1, 0);
   if (!briefly) result.add("cpu_mean_ms", processor);
+  result.add("settled", warm_up.settled());
   return result.add("sizes", sizes);
 }
