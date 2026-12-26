@@ -191,7 +191,7 @@ at most 5% above; the clip needs the last step of the correction in half of the 
 | 720 lines, block 4 | 1.76 / 2.01 | 9.2 / 10.6 | |
 | all lines, block 4 | 3.36 | 18.2 | 17.5 |
 
-4K frames on the 780M at 1.4 GHz, one new frame: 7.4 ms at 480 lines and block 3, 9.1 at 720, 12.9 at 1080, 69 for the whole network at all lines. The two between two source frames, 24 to 60 fps, take 11.4 ms together at 720 lines and block 3.
+4K frames on the 780M, one new frame: 7.4 ms at 480 lines and block 3, 9.1 at 720, 12.9 at 1080, 69 for the whole network at all lines, all at 1.4 to 1.5 GHz. The two between two source frames, 24 to 60 fps, take 11.4 ms together at 720 lines and block 3.
 
 ### With features at half resolution
 
