@@ -303,11 +303,26 @@ Quadro RTX 6000 3.58 / 4.36 -> 1.08 / 1.52 (0.88 / 1.42).
 - **What was slow.** A lane computed all outputs of one pixel: block 0 had 60 lanes for a GPU that holds 160,000, each with 108 loads one after the other, and every value of a filter was loaded for a single
   multiply-add. Now a lane computes 4 pixels times 8 channels, so a value of the map serves 8 sums and one of the filter 4 (the register tiles of [CLBlast](https://github.com/CNugteren/CLBlast)'s matrix
   product); up to 32 lanes share a sum and add up in group memory; and a load takes 16 bytes. The ResConvs of block 0 take 135 instead of 1140 us at 720 lines, those of block 3 180 instead of 811.
-- **Pointers.** NVIDIA's driver checks the bounds of a bound buffer in the code of the kernel, ten instructions per load. Through buffer addresses there are none: 8% of a frame. On AMD and Adreno pointers are
-  the slower way.
+- **Pointers.** NVIDIA's driver checks the bounds of a bound buffer in the code of the kernel, ten instructions per load. Through buffer addresses there are none: 8% of a frame.
+  Adreno and AMD keep bound buffers. On a Radeon 780M pointers make the ResConvs of blocks 0 to 2 up to 28% slower and layers of the encoder up to 19% faster, whole frames take the same time or up to 4% more. The images and
+  constant registers of Adreno take 10 to 22% more there.
+- **A loop that AMD's compiler left.** In networks with means as inputs `encoder.1` has sums in fp32 (`plain_lrelu_wide`). The driver was asked to unroll its loops, left one, and the kernel chose the values of the map
+  by comparing indices, with 1880 `v_cndmask_b16`: 2.99 instead of 0.43 ms at 720 lines. Now Slang unrolls them (`CONSTANT_FILTER` in `kernels.txt`). The other plain kernels gain nothing from that.
 - **How near it is.** Block 4 multiplies at 27 of 28.3 TFLOPS. The ResConvs of block 0 need 17 us each and would need 2 for the arithmetic: a launch with its barrier takes 1.6, the rest is waiting for loads and
   for the sums of others. Small kernels in CUDA on the same card end at 10. Reading the filter of the next layer ahead saves 2.5% of a frame, which is not in.
 - **GPUs that have no fp16 arithmetic** (GeForce GTX 10 and older) are refused. Half-size values in memory and fp32 in the registers would run there; the arithmetic in the kernels has one type for both today.
+
+That loop on a Radeon 780M, driver 26.12.1 on Windows, 2026-12-26, 1080p: one new frame, `bench --plain --levels`, old and new in turn, 200 frames each (all lines, before: 100), ms, mean / P90 / P95 / P99 / max:
+
+| | before | now |
+|---|---:|---:|
+| 360 lines, block 3 | 2.63 / 2.71 / 2.72 / 2.75 / 2.76 | 1.93 / 2.00 / 2.01 / 2.03 / 2.08 |
+| 480 lines, block 3 | 3.84 / 3.94 / 4.00 / 4.26 / 4.37 | 2.63 / 2.80 / 2.93 / 3.09 / 4.42 |
+| 720 lines, block 3 | 6.69 / 6.79 / 6.83 / 6.90 / 7.00 | 4.16 / 4.31 / 4.38 / 4.55 / 4.55 |
+| 720 lines, block 4 | 8.16 / 8.26 / 8.32 / 8.41 / 8.44 | 5.64 / 5.84 / 5.88 / 5.95 / 6.07 |
+| all lines, block 4 | 16.67 / 16.86 / 16.91 / 17.21 / 17.31 | 11.07 / 11.47 / 11.64 / 11.84 / 11.90 |
+
+The pictures are the same, 64.9 dB and more to PyTorch at 720 and all lines. With matrix steps 720 lines take 3.0 ms with block 3 and 4.3 with block 4.
 
 ## Two other methods beside the network
 

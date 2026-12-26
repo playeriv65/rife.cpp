@@ -59,3 +59,17 @@ def test_kernels_for_other_apis(target, tmp_path):
         failed = {n: e for n, e in zip(kernels, pool.map(compiled, kernels), strict=True) if e}
     print(f'{target}: {len(kernels) - len(failed)} of {len(kernels)} kernels. {WHY[target]}:', *failed)
     assert failed.keys() == {n for n in kernels if LEFT_OUT[target].fullmatch(n)}, failed
+
+
+def test_the_wide_plain_kernel_leaves_no_loop_to_unroll():
+    """A driver of AMD left one that it was asked to unroll, and chose every value of the filter by comparing its index: 7 times as slow"""
+    build = Path(os.environ.get('RIFE_BUILD', ROOT / 'build'))
+    words = [int(w, 16) for w in re.findall(r'0x[0-9a-f]+', (build / 'rife_kernels/plain_lrelu_wide.h').read_text())]
+    loop_merge, unroll = 246, 1
+    controls, at = [], 5  # behind the header
+    while at < len(words):
+        length, instruction = words[at] >> 16, words[at] & 0xFFFF
+        if instruction == loop_merge:
+            controls.append(words[at + 3])
+        at += length
+    assert controls and not any(c & unroll for c in controls)

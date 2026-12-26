@@ -108,9 +108,9 @@ conv_flow_8x16         conv         M=8 N=16 STAGE=0 MODE=3
 conv_cell_8x16         conv         M=8 N=16 STAGE=0 MODE=4
 places_8x16            places       M=8 N=16
 
-# no matrix step
+# no matrix step. Slang unrolls the loops of the wide one: AMD's driver leaves one, and the kernel takes 7 times as long
 plain_lrelu            plain        MODE=0
-plain_lrelu_wide       plain        MODE=0 WIDE=1
+plain_lrelu_wide       plain        MODE=0 WIDE=1 CONSTANT_FILTER=1
 plain_res              plain        MODE=1
 plain_last             plain        MODE=2
 plain_flow             plain        MODE=3
