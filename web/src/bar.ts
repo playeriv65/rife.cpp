@@ -28,22 +28,22 @@ sheet.replaceSync(`
     align-items: flex-end; gap: 6px; font: 12px/16px system-ui, 'Microsoft YaHei UI', 'PingFang SC', sans-serif; color: var(--text); opacity: 0; }
   .at.seen { opacity: 1; }
   .at.seen > * { pointer-events: auto; }
-  button { font: inherit; color: inherit; background: none; border: 0; margin: 0; text-align: start; cursor: pointer; }
+  button { font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; margin: 0; text-align: start; cursor: pointer; }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .bar { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 4px 8px 4px 6px; background: var(--card); border: 1px solid var(--edge);
+  .bar { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 4px 8px 4px 6px; background: var(--card); border: 1px solid var(--edge); border-radius: 8px;
     font-variant-numeric: tabular-nums; }
   .bar:hover { background: #121719; }
   .bar b { font-weight: 600; }
   svg { width: 14px; height: 14px; flex: none; }
   .panel { width: 220px; max-width: 100%; max-height: calc(var(--room) - var(--down, 12px)); overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--card);
-    border: 1px solid var(--edge); }
+    border: 1px solid var(--edge); border-radius: 10px; }
   .panel button { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 10px; }
   .panel button:hover { background: var(--raised); }
   .panel button[aria-pressed='true'] { background: #86d2e92e; color: var(--accent); }
   .panel small { font: inherit; color: var(--soft); }
   .panel p { margin: 6px 10px; color: var(--accent); }
   .panel hr { border: 0; border-top: 1px solid var(--edge); margin: 6px 4px; }
-  .half { position: absolute; top: calc(var(--top) + 46px); padding: 3px 8px; background: var(--card); color: var(--text); font: 12px/16px system-ui, sans-serif; }
+  .half { position: absolute; top: calc(var(--top) + 46px); padding: 3px 8px; border-radius: 6px; background: var(--card); color: var(--text); font: 12px/16px system-ui, sans-serif; }
   .half.left { right: calc(50% + 8px); }
   .half.right { left: calc(50% + 8px); }
   [hidden] { display: none !important; }
