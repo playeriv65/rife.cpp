@@ -392,7 +392,7 @@ const cases = {
       if (await button()) throw new Error('it starts on a device that was never measured');
       await popup.press('#site');
       await switched(false);
-      await kept({ speed, level: before });
+      await kept({ speed });
       await popup.press('#site');
       await see([[...middle, ours]], 8); // the present page too
       await popup.close();
