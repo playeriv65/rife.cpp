@@ -38,8 +38,9 @@ abstract interface class Player {
   /// Where it plays now, several times a second and at once after a jump.
   ValueListenable<Duration> get position;
 
-  /// Plays a file or a link, again and again with [loop], and then without the others of its folder. Without a [start] it goes on where the file was left.
-  Future<void> open(String address, {Duration? start, bool loop = false});
+  /// Plays a file or a link, again and again with [loop], and then without the others of its folder.
+  /// [grows]: the file is still being written and will be this long. Without a [start] it goes on where the file was left.
+  Future<void> open(String address, {Duration? start, bool loop = false, Duration? grows});
 
   /// Runs a command of mpv (https://mpv.io/manual/stable/#list-of-input-commands) without a message of its own on the picture; returns its
   /// answer, which most do not have.

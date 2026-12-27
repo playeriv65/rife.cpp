@@ -429,6 +429,10 @@ class L10nEn extends L10n {
   String get halvesStay => 'Computed once: the next time it plays at once.';
 
   @override
+  String get halvesWait =>
+      'This device is too slow to play while it computes. It plays from the beginning when all is computed.';
+
+  @override
   String get tryAgain => 'Try again';
 
   @override

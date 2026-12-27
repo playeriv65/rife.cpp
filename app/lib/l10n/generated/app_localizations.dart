@@ -842,6 +842,12 @@ abstract class L10n {
   /// **'Computed once: the next time it plays at once.'**
   String get halvesStay;
 
+  /// No description provided for @halvesWait.
+  ///
+  /// In en, this message translates to:
+  /// **'This device is too slow to play while it computes. It plays from the beginning when all is computed.'**
+  String get halvesWait;
+
   /// No description provided for @tryAgain.
   ///
   /// In en, this message translates to:

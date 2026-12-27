@@ -427,6 +427,9 @@ class L10nZh extends L10n {
   String get halvesStay => '只算这一次，以后直接播放。';
 
   @override
+  String get halvesWait => '这台设备来不及边算边播，算完后从头播放。';
+
+  @override
   String get tryAgain => '重试';
 
   @override

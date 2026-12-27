@@ -20,6 +20,12 @@ class MemoryPlayer implements Player {
 
   /// Whether the last one plays again and again.
   bool loops = false;
+
+  /// Whether it has a file as soon as it was asked for it.
+  bool fast = true;
+
+  /// How long the last one will be, if it is still being written.
+  Duration? grows;
   final List<String> keys = [];
 
   /// The commands of mpv, in their order.
@@ -62,10 +68,11 @@ class MemoryPlayer implements Player {
   }
 
   @override
-  Future<void> open(String address, {Duration? start, bool loop = false}) async {
+  Future<void> open(String address, {Duration? start, bool loop = false, Duration? grows}) async {
     loops = loop;
+    this.grows = grows;
     opened.add((address: address, start: start));
-    status!.add(PlayerStatus(address: address, position: start ?? Duration.zero));
+    if (fast) status!.add(PlayerStatus(address: address, position: start ?? Duration.zero));
   }
 
   @override

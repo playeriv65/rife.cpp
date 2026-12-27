@@ -53,7 +53,7 @@ class ComparingPage extends StatelessWidget {
                   style: const TextStyle(fontFeatures: Look.figures),
                 ),
                 Text(
-                  l10n.halvesStay,
+                  comparison.tooSlow ? l10n.halvesWait : l10n.halvesStay,
                   textAlign: TextAlign.center,
                   style: TextStyle(color: colorScheme.onSurfaceVariant),
                 ),

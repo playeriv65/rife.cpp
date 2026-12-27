@@ -18,22 +18,36 @@ void main() {
   ]..sort();
 
   test('what was computed is found again, as long as the set is the same', () async {
-    expect(await store.find('one', 'dis.mp4'), isNull);
-    final output = File(store.output('one', 'dis.mp4'))..writeAsStringSync('x'); // its folder is there
-    expect(await store.find('one', 'dis.mp4'), output.path);
-    expect(await store.find('one', 'memc.mp4'), isNull);
-    expect(files(), ['dis.mp4']);
-    expect(await store.find('two', 'dis.mp4'), isNull);
+    expect(await store.find('one', 'dis'), isNull);
+    final output = File(store.output('one', 'dis'))..writeAsStringSync('x'); // its folder is there
+    expect(await store.find('one', 'dis'), output.path);
+    expect(await store.find('one', 'memc'), isNull);
+    expect(files(), ['dis.mkv']);
+    expect(await store.find('two', 'dis'), isNull);
     expect(files(), isEmpty);
   });
 
   test('what a crash left half done is deleted, what another window writes is not', () async {
-    await store.find('one', 'dis.mp4');
-    File(store.output('one', 'dis.part.mp4'))
+    await store.find('one', 'dis');
+    File(await store.growing('one', 'dis') as String)
       ..writeAsStringSync('x')
       ..setLastModifiedSync(DateTime.now().subtract(const Duration(hours: 2)));
-    File(store.output('one', 'memc.part.mp4')).writeAsStringSync('x');
-    expect(await store.find('one', 'dis.mp4'), isNull);
-    expect(files(), ['memc.part.mp4']);
+    File(await store.growing('one', 'memc') as String).writeAsStringSync('x');
+    expect(await store.find('one', 'dis'), isNull);
+    expect(files(), ['memc.part.mkv']);
+  });
+
+  test('the oldest ones make room for a new one', () async {
+    final small = ComparisonFolder(p.join(folder.path, 'all'), room: 25);
+    await small.find('one', 'a');
+    for (final (i, name) in ['a', 'b', 'c'].indexed) {
+      File(small.output('one', name))
+        ..writeAsStringSync('0123456789')
+        ..setLastModifiedSync(DateTime.now().subtract(Duration(minutes: 10 - i)));
+    }
+    expect(await small.find('one', 'a'), isNotNull); // it plays, and nothing new comes
+    expect(files(), ['a.mkv', 'b.mkv', 'c.mkv']);
+    expect(await small.find('one', 'd'), isNull);
+    expect(files(), ['b.mkv', 'c.mkv']);
   });
 }

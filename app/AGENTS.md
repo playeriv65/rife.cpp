@@ -80,8 +80,9 @@ reports (`model/media.dart`) and keep none of their own, so that keys and button
 - Where a video goes on is mpv's `watch-later`; the list on the first page is `state/recent.dart`.
 - `app_window.*` in linux/runner and windows/runner makes the native window for the picture. It lets all input through to Flutter.
 - The demo is `demo/tears-of-steel.mp4` beside the program; without it there is no button.
-- **A comparison in halves exists for the demo only** (`state/demo_comparison.dart`): `video.compare` computes it before it plays, and it stays in `comparisons` of the cache, in a browser among its own files (`ComparisonStore`). The folder is named by demo, model and version of RIFE Kit:
-  with another one the old files go. `Playback.compares`: such a film has its new frames already, so nothing makes any while it plays. Computing during playback is what this replaced; do not bring it back.
+- **A comparison in halves exists for the demo only** (`state/demo_comparison.dart`): `video.compare` computes it once, and it stays in `comparisons` of the cache, in a browser among its own files (`ComparisonStore`). The folder is named by demo, model and version of RIFE Kit:
+  with another one the old files go. `Playback.compares`: such a film has its new frames already, so the player makes none.
+  It plays while it is written (`ComparisonStore.growing`: mpv's `appending://`, `MediaSource` in a browser) if the first second of computing says that the rest will be there in time, else when it is whole; that is decided once for every computing.
 - Linux needs X11 (or XWayland) and mpv 0.40 or newer with Lua; an mpv without X11, like that of conda-forge, opens no window.
 - New frames (`desktop/new_frames.dart`): our mpv (`players/mpv`) has the filter `rife`, which takes commands and says how it does as metadata. An mpv of the system on Linux uses the filter `vapoursynth`
   with the script of mpv-lazy (`players/mpv-lazy`) and two files. Without VapourSynth, plugin or GPU the video plays as it is and the panel says why; mpv tells that only in its log (`user_filter_wrapper`, `vf`).

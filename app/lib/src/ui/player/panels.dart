@@ -154,18 +154,20 @@ class PanelCard extends StatelessWidget {
     return [
       Heading(l10n.rightHalf),
       Pills(
-        choices: {for (final right in RightHalf.values) right: rightName(l10n, right)},
+        choices: {null: l10n.off, for (final right in RightHalf.values) right: rightName(l10n, right)},
         selected: shown?.right,
-        onChosen: (right) => comparison.show(right: right),
+        onChosen: (right) => right == null ? comparison.off() : comparison.show(right: right),
       ),
-      Heading(l10n.quality),
-      for (final MapEntry(key: level, value: preset) in comparison.levels.entries)
-        Choice(
-          label: preset == null ? l10n.byHand : presetLabel(l10n, preset),
-          below: levelLabel(l10n, level),
-          selected: shown?.level == level,
-          onTap: () => comparison.show(level: level),
-        ),
+      if (shown != null) ...[
+        Heading(l10n.quality),
+        for (final MapEntry(key: level, value: preset) in comparison.levels.entries)
+          Choice(
+            label: preset == null ? l10n.byHand : presetLabel(l10n, preset),
+            below: levelLabel(l10n, level),
+            selected: shown.level == level,
+            onTap: () => comparison.show(level: level),
+          ),
+      ],
     ];
   }
 

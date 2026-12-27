@@ -98,16 +98,12 @@ class _WelcomeState extends State<Welcome> {
                           if (widget.playback.demo != null)
                             OutlinedButton.icon(
                               style: const ButtonStyle(padding: padding),
-                              onPressed: widget.playback.openDemo,
+                              onPressed: switch (widget.comparison) {
+                                final comparison? when !_hasNoWebGpu => comparison.open,
+                                _ => widget.playback.openDemo,
+                              },
                               icon: const Icon(Icons.play_circle_outline),
                               label: Text(l10n.playDemo),
-                            ),
-                          if (widget.comparison case final comparison? when !_hasNoWebGpu)
-                            OutlinedButton.icon(
-                              style: const ButtonStyle(padding: padding),
-                              onPressed: comparison.show,
-                              icon: const Icon(Icons.vertical_split),
-                              label: Text(l10n.halves),
                             ),
                         ],
                       ),

@@ -681,9 +681,7 @@ class _BottomBar extends StatelessWidget {
         ),
         ButtonGroup(
           children: [
-            if (comparison?.shown case final halves?)
-              open(Panel.comparison, Icons.vertical_split, label: width >= 560 ? rightName(l10n, halves.right) : null)
-            else ...[
+            if (!controls.playback.compares) ...[
               PictureButton(
                 icon: Icons.auto_awesome_motion,
                 label: width >= 560
@@ -698,6 +696,13 @@ class _BottomBar extends StatelessWidget {
               ),
               if (width >= 1000) act(Act.performance, Icons.insights, l10n.performance, selected: controls.performance),
             ],
+            if (comparison case final comparison? when comparison.offered)
+              open(
+                Panel.comparison,
+                Icons.vertical_split,
+                label: width >= 560 && comparison.shown != null ? rightName(l10n, comparison.shown!.right) : null,
+                selected: comparison.shown != null,
+              ),
           ],
         ),
         ButtonGroup(

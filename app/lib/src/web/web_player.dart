@@ -112,7 +112,7 @@ class WebPlayer implements Player {
   static const _sounds = ['.mp3', '.m4a', '.aac', '.flac', '.ogg', '.oga', '.opus', '.wav'];
 
   @override
-  Future<void> open(String address, {Duration? start, bool loop = false}) async {
+  Future<void> open(String address, {Duration? start, bool loop = false, Duration? grows}) async {
     for (final name in _own) {
       _values.remove(name);
     }

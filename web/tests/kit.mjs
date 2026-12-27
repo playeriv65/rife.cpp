@@ -135,27 +135,38 @@ async function more(app, words, name) {
   await app.go(words.player);
 }
 
-// The demo in two halves: computed, stopped, and there again after the page was loaded anew
+// The demo in two halves: played while it is computed or afterwards, off and on again, stopped, and there again after the page was loaded anew
 async function halves(app, name) {
-  const file = `(() => { const v = document.querySelector('video'); return v?.currentTime > 0.2 && v.loop && !v.paused && v.src; })()`;
-  await app.click('左右对比');
-  await app.sees('只算这一次');
+  const v = `const v = document.querySelector('video')`;
+  const plays = `(() => { ${v}; return v?.currentTime > 0.2 && !v.paused && v.src; })()`;
+  const whole = `(() => { ${v}; return v?.loop && !v.paused && v.src; })()`;
+  await app.click('看演示');
+  await app.sees('左右对比');
   await app.shot(`${name}_17_computing`);
-  const began = Date.now();
-  await app.until(file, 'the comparison', 200);
-  console.log(`the demo in two halves after ${((Date.now() - began) / 1000).toFixed(1)} s`);
-  await app.wake();
+  const began = Date.now(),
+    seconds = () => ((Date.now() - began) / 1000).toFixed(1);
+  await app.until(plays, 'the comparison', 200);
   await app.sees('补帧\n');
   await app.shot(`${name}_18_halves`);
-  await app.click('左右对比', 60, `${app.place('左右对比, 原片')} || ${app.place('左右对比')}`);
+  console.log(`the demo in two halves after ${seconds()} s`);
+  await app.until(whole, 'the whole comparison', 60);
+  console.log(`from its file after ${seconds()} s`);
+  const panel = async () => {
+    await app.wake();
+    if (!(await app.page.evaluate(app.place('MEMC')))) await app.click('左右对比');
+  };
+  await panel();
+  await app.click('关');
+  await app.until(`(() => { ${v}; return v?.src.includes('/files/'); })()`, 'the demo as it is');
+  await panel();
   await app.click('DIS');
   await app.click('取消');
-  assert(await app.page.evaluate(file));
+  await app.until(plays, 'the demo that goes on');
   await app.page.send('Page.reload');
   await app.ready();
   await app.go('播放器');
-  await app.click('左右对比');
-  await app.until(file, 'the stored comparison', 10);
+  await app.click('看演示');
+  await app.until(whole, 'the stored comparison', 10);
   await app.key('q', 'KeyQ');
 }
 

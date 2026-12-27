@@ -38,6 +38,7 @@ extension type Engine._(JSObject _) implements JSObject {
     AbortSignal signal,
   );
   external JSPromise<JSString?> compared(String set, String file);
+  external JSString? growing(String set, String file);
   external void save(String output, String name);
   external JSPromise<JSAny?> release(String output);
   @JS('Frames')

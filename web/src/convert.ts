@@ -7,6 +7,7 @@ import {
   canEncodeVideo,
   EncodedAudioPacketSource,
   EncodedPacketSink,
+  EncodedVideoPacketSource,
   MkvOutputFormat,
   Mp4OutputFormat,
   Output,
@@ -15,7 +16,7 @@ import {
   VideoSample,
   VideoSampleSource,
 } from './mediabunny.js';
-import type { InputAudioTrack, StreamTargetChunk, VideoCodec } from './mediabunny.js';
+import type { InputAudioTrack, StreamTargetChunk, VideoCodec, VideoEncodingConfig } from './mediabunny.js';
 import { Failure, type Film, Pictures, sizes, type Picture } from './film.js';
 import { type Fraction, type NewRate, Shown, value } from './new_rate.js';
 import { open } from './gpu.js';
@@ -107,6 +108,24 @@ async function encoder(own: VideoCodec, format: Mp4OutputFormat | MkvOutputForma
         return { codec, bits: deep ? bits : 8, config: { codec, quality, fullCodecString, ...(compares && { keyFrameInterval: KEY_FRAMES }) } };
     }
   throw new Failure('no_encoder', `this browser encodes no video of ${width} x ${height}`);
+}
+
+// A second file, of what `config` encodes: mp4 in pieces, each of which can be played as soon as it is there
+async function inPieces(
+  codec: VideoCodec,
+  frameRate: number,
+  typed: (type: string) => void,
+  part: (data: Uint8Array<ArrayBuffer>) => void,
+  config: VideoEncodingConfig,
+): Promise<Output> {
+  const to = new WritableStream<StreamTargetChunk>({ write: ({ data }) => part(data.slice()) });
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'fragmented', minimumFragmentDuration: KEY_FRAMES }), target: new StreamTarget(to) });
+  const source = new EncodedVideoPacketSource(codec);
+  output.addVideoTrack(source, { frameRate });
+  config.onEncodedPacket = (packet, meta) => source.add(packet, meta);
+  await output.start();
+  void output.getMimeType().then(typed);
+  return output;
 }
 
 // The sound of a file, as far as the picture is
@@ -300,6 +319,9 @@ export async function convert(
   told: (progress: Told) => void,
   without: (what: string[]) => void, // before the work begins, what is not kept, if there is anything
   signal: AbortSignal,
+  // For a comparison: what is encoded, also in pieces that a player takes while the file is written
+  grows: (type: string, seconds: number) => void = () => {},
+  part: (data: Uint8Array<ArrayBuffer>) => void = () => {},
 ): Promise<Made> {
   const { rates } = engine;
   const slowdown = job.slowdown ?? 1;
@@ -307,6 +329,7 @@ export async function convert(
   const pictures = new Pictures(film);
   let output: Output | undefined;
   let between: Between | undefined;
+  let growing: Output | undefined; // the same for a player
   const writing: Promise<VideoSample>[] = [];
   try {
     let a: Picture | undefined;
@@ -324,6 +347,7 @@ export async function convert(
     const lost = notKept(film, first, chosen.bits);
     if (lost.length) without(lost);
     const aspect = await film.video.getPixelAspectRatio();
+    if (job.right) growing = await inPieces(chosen.codec, value(rate), (type) => grows(type, film.seconds), part, chosen.config);
     const source = new VideoSampleSource(chosen.config);
     output.addVideoTrack(source, {
       transformationMatrix: await film.video.getTransformationMatrix(),
@@ -359,16 +383,17 @@ export async function convert(
     };
     const own = sizes(first.width, first.height, first.bits).planes;
 
-    const begin = performance.now();
+    let begin = 0; // when the first one was there: kernels are compiled before that
     let written = 0;
     const writeOldest = async () => {
       const one = await writing.shift()!;
       await source.add(one);
       one.close();
       const fraction = Math.min(1, ++written / expected);
+      if (written === 1) begin = performance.now();
       const at = start + written / value(rate);
       for (const s of sounds) await s.until(at);
-      told({ fraction, remaining: written < 10 ? undefined : ((performance.now() - begin) / 1000) * (1 / fraction - 1) });
+      told({ fraction, remaining: written < 10 ? undefined : ((performance.now() - begin) / 1000 / (written - 1)) * Math.max(0, expected - written) });
     };
 
     let follows: boolean | undefined; // a and b
@@ -401,6 +426,7 @@ export async function convert(
     source.close();
     for (const s of sounds) await s.until(Infinity);
     await output.finalize();
+    await growing?.finalize();
     told({ fraction: 1, remaining: 0 });
     return {
       name: nameOf(name, job, rate),
@@ -412,6 +438,7 @@ export async function convert(
     };
   } catch (e) {
     await output?.cancel().catch(() => {});
+    await growing?.cancel().catch(() => {});
     throw e;
   } finally {
     for (const one of await Promise.allSettled(writing)) if (one.status === 'fulfilled') one.value.close();

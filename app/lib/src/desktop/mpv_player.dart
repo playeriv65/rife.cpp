@@ -110,7 +110,7 @@ class MpvPlayer implements Player {
     double? shown;
     final complaint = StringBuffer(); // of the filter that makes the new frames
     var untrusted = false;
-    void tell() => status.add(_status(values, frames, shown, _host.screen));
+    void tell() => status.add(_status(values, frames, shown, _host.screen, _grows));
     Future<void> look() async {
       final at = await connection.property('time-pos');
       if (at is num) _position.value = seconds(at);
@@ -185,24 +185,30 @@ class MpvPlayer implements Player {
       last = second;
       if (_connection != connection) return;
       tell();
-      _work.tell(_status(values, frames, shown, _host.screen).busy);
+      _work.tell(_status(values, frames, shown, _host.screen, _grows).busy);
     });
     return status.stream;
   }
 
-  static PlayerStatus _status(Map<String, Object?> values, Said frames, double? shown, Screen? screen) {
+  static PlayerStatus _status(
+    Map<String, Object?> values,
+    Said frames,
+    double? shown,
+    Screen? screen,
+    Duration? grows,
+  ) {
     num number(String name) => values[name] as num? ?? 0;
     // On X11 an mpv in the window of another program does not know the size of the screen
     final display = PlatformDispatcher.instance.displays.firstOrNull;
     final moves = values['current-tracks/video/image'] != true; // not the cover of a song
     return PlayerStatus(
-      address: values['path'] as String?,
+      address: (values['path'] as String?)?.replaceFirst(_appended, ''),
       title: values['media-title'] as String? ?? '',
       paused: values['pause'] == true,
       ended: values['eof-reached'] == true,
       fullScreen: values['fullscreen'] == true,
       position: seconds(number('time-pos')),
-      duration: seconds(number('duration')),
+      duration: grows ?? seconds(number('duration')),
       width: moves ? number('width').toInt() : 0,
       height: moves ? number('height').toInt() : 0,
       sourceFps: number('container-fps').toDouble(),
@@ -229,13 +235,20 @@ class MpvPlayer implements Player {
   @override
   ValueListenable<Duration> get position => _position;
 
+  /// How mpv is told that a file grows: at the end of what is there it waits for more.
+  static const _appended = 'appending://';
+
+  /// How long the file will be that is still being written.
+  Duration? _grows;
+
   @override
-  Future<void> open(String address, {Duration? start, bool loop = false}) async {
+  Future<void> open(String address, {Duration? start, bool loop = false, Duration? grows}) async {
     _position.value = start ?? Duration.zero;
+    _grows = grows;
     final title = await _host.titleOf(address);
     await _command([
       'loadfile',
-      address,
+      grows == null ? address : '$_appended$address',
       'replace',
       -1,
       [
@@ -244,7 +257,7 @@ class MpvPlayer implements Player {
         // The answer to `resume-playback` is asked before `start` is looked at
         if (start != null) 'resume-playback=no',
         'loop-file=${loop ? 'inf' : 'no'}',
-        if (loop) 'autocreate-playlist=no',
+        if (loop || grows != null) 'autocreate-playlist=no',
         if (title != null) 'force-media-title=%${utf8.encode(title).length}%$title',
       ].join(','),
     ]);

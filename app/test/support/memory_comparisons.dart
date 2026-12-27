@@ -12,4 +12,9 @@ class MemoryComparisons implements ComparisonStore {
 
   @override
   String output(String set, String file) => '$set/$file';
+
+  /// Whether a file can be played while it is written.
+  bool shows = true;
+  @override
+  Future<String?> growing(String set, String file) async => shows ? '$set/$file.part' : null;
 }

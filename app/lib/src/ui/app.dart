@@ -166,7 +166,7 @@ class _PanelAppState extends State<PanelApp> {
       onShow: widget.log?.show,
       onExitRequested: () async {
         _models.cancelAll();
-        _comparison?.cancel();
+        _comparison?.end();
         _tuning?.cancel();
         await (_queue.cancelAll(), _playback.quit()).wait;
         widget.log?.end();

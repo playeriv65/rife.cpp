@@ -7,7 +7,7 @@ import { play } from '../dist/player.js';
 import { convert as converted } from '../dist/convert.js';
 import { Film } from '../dist/film.js';
 import { NewRate } from '../dist/new_rate.js';
-import { compare, compared, Frames, interpolate, probe, release } from '../dist/tools.js';
+import { compare, compared, Frames, growing, interpolate, probe, release } from '../dist/tools.js';
 import { needs, Rife, texels } from '../dist/rife.js';
 
 const bytes = async (url) => (await fetch(url)).arrayBuffer();
@@ -445,7 +445,7 @@ export async function tool(folder, name, job, { cancelAt } = {}) {
   }
 }
 
-// A comparison as RIFE Kit keeps it: is it there before and after it was made, and once more for other films?
+// A comparison as RIFE Kit keeps it: is it there before and after it was made, can it be played from the first pieces on, do the oldest ones make room, and once more for other films?
 export async function comparison(folder, name, job) {
   const input = new URL(`${folder}/${name}`, location.href).href;
   const model = await modelOf(folder);
@@ -456,11 +456,41 @@ export async function comparison(folder, name, job) {
   const cancelled = await compare(input, model, job, set, file, (fraction) => fraction >= 0.2 && cancel.abort(), cancel.signal).catch((e) => e.name);
   const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('rife-kit-comparisons');
   const parts = await Array.fromAsync((await directory.getDirectoryHandle(set)).keys());
-  const made = await compare(input, model, job, set, file, () => {}, new AbortController().signal);
+  const video = Object.assign(document.createElement('video'), { muted: true });
+  const ended = new Promise((done, failed) => {
+    video.onended = done;
+    video.onerror = () => failed(new Error(video.error.message));
+  });
+  let whole = false;
+  const early = new Promise((told) => (video.onloadeddata = () => told(!whole)));
+  const play = () => {
+    const url = video.src ? undefined : growing(set, file);
+    if (!url) return;
+    video.src = url;
+    void video.play();
+  };
+  const made = await compare(input, model, job, set, file, play, new AbortController().signal);
+  whole = true;
+  const grown = { early: await early, another: growing(set, 'another.mp4') ?? null };
+  await ended;
+  grown.length = video.currentTime;
   const kept = await compared(set, file);
   const same = !!kept && (await bytesOf(kept)) === (await bytesOf(made));
+  // Three of 100 MB, and one more is wanted
+  const own = await directory.getDirectoryHandle(set);
+  const names = async () => (await Array.fromAsync(own.keys())).sort();
+  for (const name of ['a.mp4', 'b.mp4', 'c.mp4']) {
+    const to = await (await own.getFileHandle(name, { create: true })).createWritable();
+    await to.truncate(100e6);
+    await to.close();
+    await new Promise((done) => setTimeout(done, 20));
+  }
+  await compared(set, 'b.mp4'); // it is there: nothing goes
+  const full = await names();
+  await compared(set, 'd.mp4');
+  const room = await names();
   const other = !!(await compared('other', file));
-  return { before, cancelled, parts, after: !!kept, same, other, sets: await Array.fromAsync(directory.keys()) };
+  return { before, cancelled, parts, after: !!kept, same, grown, full, room, other, sets: await Array.fromAsync(directory.keys()) };
 }
 
 // Pictures as the comparison of two files takes them: the mean of every one, and how long they took

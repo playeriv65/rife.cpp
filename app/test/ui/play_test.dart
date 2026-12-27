@@ -44,13 +44,16 @@ PlayerStatus _playing({
   ({double page, double gpu})? lateBecause,
   ({double ms, bool ownThread})? behind,
   Media media = const Media(),
+  Duration? position,
+  bool ended = false,
 }) => PlayerStatus(
+  ended: ended,
   address: address,
   title: 'a film',
   screen: screen,
   width: height * 16 ~/ 9,
   height: height,
-  position: Duration(seconds: second),
+  position: position ?? Duration(seconds: second),
   sourceFps: sourceFps,
   fps: smoothing == null ? sourceFps : 60,
   fullScreen: fullScreen,
@@ -277,67 +280,81 @@ void main() {
     ]);
   });
 
-  testWidgets('the demo plays again and again', (tester) async {
-    await open(tester);
-    expect(find.text('Play the demo'), findsNothing); // it is not there
-    await tester.pumpWidget(const SizedBox());
-    await open(tester, demo: true);
-    await tap(tester, find.text('Play the demo'));
-    expect(player.opened.single.address, _demo);
-    expect(player.loops, isTrue);
-    await report(tester, _playing(address: _demo));
-    files.next = ['/v/b.mkv'];
-    await tap(tester, find.byIcon(Icons.video_library_outlined));
-    await tap(tester, find.text('Open file'));
-    await report(tester, _playing());
-    expect(player.loops, isFalse);
-  });
-
   group('the demo in two halves', () {
-    final entry = find.text('Split view');
-    Future<void> play(WidgetTester tester) =>
-        report(tester, _playing(address: player.opened.last.address, height: 856, sourceFps: 60));
+    final entry = find.text('Play the demo'), halves = find.byIcon(Icons.vertical_split);
+    Future<void> play(WidgetTester tester, {bool ended = false}) => report(
+      tester,
+      _playing(
+        address: player.opened.last.address,
+        height: 856,
+        sourceFps: 60,
+        position: player.position.value,
+        ended: ended,
+      ),
+    );
     setUp(() {
       rife.probe = {'width': 1920, 'height': 856, 'fps': 24.0, 'duration_s': 10.0};
       store.values = _known();
     });
 
-    testWidgets('is computed once and then plays as a film without new frames', (tester) async {
+    Future<PendingRun> choose(WidgetTester tester, Finder choice) async {
+      await tester.tap(choice);
+      await tester.pump();
+      await tester.pump();
+      return rife.runs.last;
+    }
+
+    /// So much of it is computed after so many seconds.
+    Future<void> compute(WidgetTester tester, double fraction, double after) async {
+      final remaining = Duration(microseconds: (1e6 * after * (1 / fraction - 1)).round());
+      rife.runs.last.onProgress!((fraction: fraction, remaining: remaining));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    Future<String> finish(WidgetTester tester) async {
+      final output = rife.runs.last.arguments['output']! as String;
+      comparisons.there.add(output);
+      rife.runs.last.finish(output);
+      await tester.pumpAndSettle();
+      return output;
+    }
+
+    testWidgets('plays while a fast computer computes it, and from then on as it is', (tester) async {
       await open(tester);
       expect(entry, findsNothing); // the demo is not there
       await tester.pumpWidget(const SizedBox());
       await open(tester, demo: true);
-      await tester.tap(entry);
-      await tester.pump();
-      await tester.pump();
-      final run = rife.runs.single;
+      final run = await choose(tester, entry);
       expect((run.action, run.replace), ('video.compare', true));
       expect(run.arguments, containsPair('input', _demo));
       expect(run.arguments, containsPair('right', 'film'));
       expect(run.arguments, containsPair('level', '720/3')); // that of the preset, on this GPU
       expect(find.textContaining('720 lines, 4 blocks'), findsOneWidget);
-      run.onProgress!((fraction: 0.4, remaining: const Duration(seconds: 7)));
-      await tester.pump();
-      expect(find.text('0:07 left'), findsOneWidget);
-      expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 0.4);
+      await compute(tester, 0.1, 0.5); // too early to know
       expect(player.opened, isEmpty);
-
+      await compute(tester, 0.2, 1);
       final output = run.arguments['output']! as String;
-      comparisons.there.add(output);
-      run.finish(output);
-      await tester.pumpAndSettle();
-      expect(player.opened.single.address, output);
-      expect(player.loops, isTrue);
+      expect(player.opened.single, (address: '$output.part', start: Duration.zero));
+      expect((player.loops, player.grows), (false, const Duration(seconds: 10)));
       await play(tester);
       expect(player.smoothed.nonNulls, isEmpty);
       expect(find.text('Original'), findsNWidgets(2));
       expect(find.textContaining('720 lines, 4 blocks'), findsOneWidget);
       expect(find.byIcon(Icons.auto_awesome_motion), findsNothing);
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab); // nothing to turn off
-      await tester.pumpAndSettle();
-      expect(store.values['smooth'], isNull);
 
-      // The next time it is there; a film that is opened then has new frames
+      // It is whole before the film is at its end, and is played on to there
+      await compute(tester, 1, 5);
+      player.position.value = const Duration(seconds: 3);
+      await finish(tester);
+      expect(player.opened, hasLength(1));
+      player.position.value = const Duration(seconds: 10);
+      await play(tester, ended: true);
+      expect(player.opened.last, (address: output, start: Duration.zero));
+      expect((player.loops, player.grows), (true, null));
+      await tester.pumpAndSettle();
+
+      // The next time it is there; a film that is opened then has new frames and no halves
       await tester.sendKeyEvent(LogicalKeyboardKey.keyQ);
       player.status!.add(const PlayerStatus());
       await tester.pumpAndSettle();
@@ -351,74 +368,216 @@ void main() {
       await report(tester, _playing());
       expect(player.smoothed.last, isNotNull);
       expect(player.loops, isFalse);
-      expect(find.byIcon(Icons.vertical_split), findsNothing);
+      expect(halves, findsNothing);
     });
 
-    testWidgets('shows another method or level, on from the same moment', (tester) async {
+    testWidgets('waits on a slow computer, says so and plays from the beginning', (tester) async {
       await open(tester, demo: true);
-      Future<String> choose(Finder choice) async {
-        await tester.tap(choice);
-        await tester.pump();
-        await tester.pump();
-        final run = rife.runs.last;
-        run.finish(run.arguments['output']! as String);
-        await tester.pumpAndSettle();
-        await play(tester);
-        return '${run.arguments['right']} ${run.arguments['level']}';
-      }
-
-      expect(await choose(entry), 'film 720/3');
-      player.position.value = const Duration(seconds: 4);
-      await tap(tester, find.byIcon(Icons.vertical_split));
-      expect(await choose(find.text('MEMC')), 'memc 720/3');
-      expect(player.opened.last.start, const Duration(seconds: 4));
-      expect(find.text('MEMC (built from published papers)'), findsOneWidget);
-      await tap(tester, find.byIcon(Icons.vertical_split));
-      expect(await choose(find.text('Smooth')), 'memc 360/3');
-      expect(find.textContaining('360 lines, 4 blocks'), findsWidgets);
+      await choose(tester, entry);
+      expect(find.textContaining('Computed once'), findsOneWidget);
+      await compute(tester, 0.05, 1.2); // kernels come first
+      expect(find.textContaining('This device is too slow'), findsNothing);
+      await compute(tester, 0.1, 2.2);
+      expect(find.textContaining('This device is too slow'), findsOneWidget);
+      expect(find.text('0:19 left'), findsOneWidget);
+      expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 0.1);
+      await compute(tester, 0.9, 6); // for this one it stays so
+      expect(player.opened, isEmpty);
+      final output = await finish(tester);
+      expect(player.opened.single, (address: output, start: Duration.zero));
+      expect(player.loops, isTrue);
     });
 
-    testWidgets('can be cancelled, and what was there before is there again', (tester) async {
+    testWidgets('shows how far it is until the player has the film', (tester) async {
+      player.fast = false;
       await open(tester, demo: true);
-      await tester.tap(entry);
-      await tester.pump();
-      await tester.pump();
-      await tap(tester, find.text('Cancel'));
-      expect(rife.runs.single.aborted, isTrue);
-      expect(entry, findsOneWidget);
-      expect(find.text('Play the demo'), findsOneWidget);
-
-      await tester.tap(entry);
-      await tester.pump();
-      await tester.pump();
-      rife.runs.last.finish('film.mp4');
-      await tester.pumpAndSettle();
+      await choose(tester, entry);
+      await compute(tester, 0.2, 1);
+      expect(player.opened, hasLength(1));
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.textContaining('720 lines, 4 blocks'), findsOneWidget);
       await play(tester);
-      await tap(tester, find.byIcon(Icons.vertical_split));
-      await tester.tap(find.text('DIS'));
-      await tester.pump();
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(halves, findsOneWidget);
+    });
+
+    testWidgets('can be cancelled while the player opens it', (tester) async {
+      player.fast = false;
+      await open(tester, demo: true);
+      final run = await choose(tester, entry);
+      await compute(tester, 0.2, 1);
+      await tap(tester, find.text('Cancel'));
+      expect(run.aborted, isTrue);
+      expect(player.opened.last, (address: _demo, start: Duration.zero));
+    });
+
+    testWidgets('stops once when the computing falls behind', (tester) async {
+      await open(tester, demo: true);
+      await choose(tester, entry);
+      await compute(tester, 0.2, 1);
+      await play(tester);
+      player.position.value = const Duration(seconds: 1);
+      await compute(tester, 0.21, 2); // something else needs the computer
+      player.position.value = const Duration(milliseconds: 1700);
       await tester.pump();
       expect(player.commands, contains(equals(['set_property', 'pause', true])));
-      player.commands.clear();
-      await tap(tester, find.text('Cancel'));
+      expect(find.textContaining('This device is too slow'), findsOneWidget);
+      await compute(tester, 0.9, 5);
       expect(player.opened, hasLength(1));
+      final output = await finish(tester);
+      expect(player.opened.last, (address: output, start: Duration.zero));
+    });
+
+    testWidgets('waits when the player cannot play a file that is not whole', (tester) async {
+      await open(tester, demo: true);
+      await choose(tester, entry);
+      await compute(tester, 0.2, 1);
+      player.status!.addError(const PlayerException('unplayable', ''));
+      await tester.pump();
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      final output = await finish(tester);
+      expect(player.opened.last, (address: output, start: Duration.zero));
+    });
+
+    testWidgets('does not call a computer slow because somebody goes forward in the film', (tester) async {
+      await open(tester, demo: true);
+      await choose(tester, entry);
+      await compute(tester, 0.2, 1);
+      await play(tester);
+      player.position.value = const Duration(seconds: 7);
+      await tester.pump();
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.textContaining('This device is too slow'), findsNothing);
+    });
+
+    testWidgets('waits where a file can only be played when it is whole', (tester) async {
+      comparisons.shows = false;
+      await open(tester, demo: true);
+      await choose(tester, entry);
+      await compute(tester, 0.2, 1);
+      await compute(tester, 0.5, 2.5);
+      expect(player.opened, isEmpty);
+      expect(find.textContaining('This device is too slow'), findsNothing);
+      await finish(tester);
+      expect(player.opened, hasLength(1));
+    });
+
+    testWidgets('changes to another method, level or none, on from the same moment if it is there', (tester) async {
+      await open(tester, demo: true);
+      await choose(tester, entry);
+      final film = await finish(tester);
+      await play(tester);
+      const moment = Duration(seconds: 4);
+      player.position.value = moment;
+      await tap(tester, halves);
+      var run = await choose(tester, find.text('MEMC'));
+      expect((run.arguments['right'], run.arguments['level']), ('memc', '720/3'));
+      await compute(tester, 0.2, 1);
+      expect(player.opened.last.start, Duration.zero); // nothing else is there yet
+      await play(tester);
+      expect(find.text('MEMC (built from published papers)'), findsOneWidget);
+
+      // A third one while that is computed: it is given up
+      await tap(tester, halves);
+      final given = run;
+      run = await choose(tester, find.text('Smooth'));
+      expect(given.aborted, isTrue);
+      expect((run.arguments['right'], run.arguments['level']), ('memc', '360/3'));
+      await finish(tester);
+      await play(tester);
+
+      player.position.value = moment;
+      await tap(tester, halves);
+      await tap(tester, find.text('Off'));
+      expect(player.opened.last, (address: _demo, start: moment));
+      expect(player.loops, isTrue);
+      await play(tester);
+      expect(player.smoothed.last, isNotNull);
+      expect(find.byIcon(Icons.auto_awesome_motion), findsOneWidget);
+      expect(find.textContaining('MEMC ('), findsNothing);
+
+      final runs = rife.runs.length;
+      await choose(tester, find.text('Original')); // the panel stays
+      expect(rife.runs, hasLength(runs + 1)); // of the level that was chosen last
+      await finish(tester);
+      await play(tester);
+      player.position.value = moment;
+      await tap(tester, halves);
+      await tap(tester, find.text('Balanced'));
+      expect(rife.runs, hasLength(runs + 1));
+      expect(player.opened.last, (address: film, start: moment));
+    });
+
+    testWidgets('can be cancelled: what was there before is there again, or the demo as it is', (tester) async {
+      await open(tester, demo: true);
+      final run = await choose(tester, entry);
+      await tap(tester, find.text('Cancel'));
+      expect(run.aborted, isTrue);
+      expect(player.opened.last, (address: _demo, start: Duration.zero));
+      await play(tester);
+      await tap(tester, halves);
+      await choose(tester, find.text('Original'));
+      await finish(tester);
+      await play(tester);
+
+      await tap(tester, halves);
+      await choose(tester, find.text('DIS'));
+      expect(player.commands, contains(equals(['set_property', 'pause', true])));
+      player.commands.clear();
+      final opened = player.opened.length;
+      await tap(tester, find.text('Cancel'));
+      expect(player.opened, hasLength(opened));
       expect(player.commands, [
         ['set_property', 'pause', false],
       ]);
       expect(find.text('Original'), findsWidgets);
+
+      // One that played before it was whole is not there again
+      await tap(tester, halves);
+      await choose(tester, find.text('DIS'));
+      await compute(tester, 0.2, 1);
+      await play(tester);
+      await tap(tester, halves);
+      await choose(tester, find.text('MEMC'));
+      await tap(tester, find.text('Cancel'));
+      expect(player.opened.last.address, _demo);
+    });
+
+    testWidgets('makes new frames for the next film, and not for the one that plays until then', (tester) async {
+      await open(tester, demo: true);
+      await choose(tester, entry);
+      final film = await finish(tester);
+      await play(tester);
+      player.fast = false;
+      await tap(tester, halves);
+      await tap(tester, find.text('Off'));
+      expect(player.opened.last.address, _demo);
+      await report(tester, _playing(address: film, height: 856, sourceFps: 60));
+      expect(player.smoothed.nonNulls, isEmpty);
+      await play(tester);
+      expect(player.smoothed.last, isNotNull);
+    });
+
+    testWidgets('ends the computing when the film is closed', (tester) async {
+      await open(tester, demo: true);
+      final run = await choose(tester, entry);
+      await compute(tester, 0.2, 1);
+      await play(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyQ);
+      player.status!.add(const PlayerStatus());
+      await tester.pumpAndSettle();
+      expect(run.aborted, isTrue);
+      expect(entry, findsOneWidget);
+      expect(player.opened, hasLength(1));
     });
 
     testWidgets('says why there is none, and tries it again', (tester) async {
       await open(tester, demo: true);
-      await tester.tap(entry);
-      await tester.pump();
-      await tester.pump();
+      await choose(tester, entry);
       rife.runs.last.fail('disk_full');
       await tester.pumpAndSettle();
       expect(find.text(lookupL10n(const Locale('en')).errorDiskFull), findsOneWidget);
-      await tester.tap(find.text('Try again'));
-      await tester.pump();
-      await tester.pump();
+      await choose(tester, find.text('Try again'));
       expect(rife.runs, hasLength(2));
       expect(rife.runs.last.arguments, rife.runs.first.arguments);
     });

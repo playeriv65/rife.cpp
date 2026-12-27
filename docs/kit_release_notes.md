@@ -11,7 +11,7 @@ The first release of RIFE Kit: video frame interpolation with [RIFE](https://git
 The model comes along. More and newer ones: the page "Settings" of RIFE Kit, or `rife model.list which=all` and `rife model.download`. The program `rife` for the command line is in the folder `tools`.
 `sha256sum.txt` has the checksums of all files. The engine alone, for programs: [rife.cpp](https://github.com/playeriv65/rife.cpp).
 
-"Split view" on the page of the player shows the demo in two halves: new frames on the left, and on the right the film as it is, optical flow (DIS), or motion compensation as in TV chips (MEMC, from published papers). It is computed once, some seconds long, and then plays at any speed or frame by frame.
+"Play the demo" shows it in two halves: new frames on the left, and on the right the film as it is, optical flow (DIS), or motion compensation as in TV chips (MEMC, from published papers); a button below the picture changes or ends that. A computer that is fast enough plays it while it is computed, and the next time it is there. It plays in a loop, at any speed or frame by frame.
 
 RIFE Kit brings a short demo, an excerpt of Tears of Steel, (CC) Blender Foundation | mango.blender.org, CC BY 3.0.
 
@@ -36,7 +36,7 @@ RIFE Kit 的第一个版本：用 [RIFE](https://github.com/hzwer/Practical-RIFE
 
 自带模型。更多、更新的模型在 RIFE Kit 的“设置”页，或者用 `rife model.list which=all` 和 `rife model.download`。命令行程序 `rife` 在 `tools` 文件夹里。所有文件的校验值在 `sha256sum.txt`。只要引擎，给程序用：[rife.cpp](https://github.com/playeriv65/rife.cpp)。
 
-播放器页的“左右对比”把演示片段分成两半：左边补帧，右边是原片、光流法（DIS）或电视芯片那类运动补偿（MEMC，按公开论文实现）。第一次先算几秒，以后直接循环播放，可以放慢，也可以逐帧看。
+点“看演示”，画面分成两半：左边补帧，右边是原片、光流法（DIS）或电视芯片那类运动补偿（MEMC，按公开论文实现），画面下方的按钮可以换，也可以关掉。设备够快就边算边播，以后直接播放。片段循环播放，可以放慢，也可以逐帧看。
 
 RIFE Kit 带一小段演示，选自 Tears of Steel，(CC) Blender Foundation | mango.blender.org，CC BY 3.0。
 

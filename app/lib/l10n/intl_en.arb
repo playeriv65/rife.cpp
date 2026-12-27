@@ -146,6 +146,7 @@
   "halves": "Split view",
   "rightHalf": "Right half",
   "halvesStay": "Computed once: the next time it plays at once.",
+  "halvesWait": "This device is too slow to play while it computes. It plays from the beginning when all is computed.",
   "tryAgain": "Try again",
   "playDemo": "Play the demo",
   "about": "About",

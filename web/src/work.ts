@@ -23,7 +23,9 @@ export type Answer =
   | { done: Facts | Made | ArrayBuffer | undefined }
   | { failed: { name: string; message: string } }
   | { fraction: number; remaining?: number }
-  | { notKept: string[] };
+  | { notKept: string[] }
+  | { grows: string; seconds: number } // the type of what `part`s make, a second file for the player
+  | { part: Uint8Array<ArrayBuffer> };
 
 const stop = new AbortController();
 let shots: AsyncGenerator<ArrayBuffer, void, unknown> | undefined;
@@ -103,6 +105,8 @@ async function answer(asked: Asked): Promise<Facts | Made | ArrayBuffer | undefi
           (told) => postMessage(told satisfies Answer),
           (notKept) => postMessage({ notKept } satisfies Answer),
           stop.signal,
+          (grows, seconds) => postMessage({ grows, seconds } satisfies Answer),
+          (part) => postMessage({ part } satisfies Answer),
         );
         whole = true;
         return made;

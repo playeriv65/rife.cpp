@@ -9,7 +9,7 @@ import { SpeedTest } from './speed.js';
 import { load, type File } from './store.js';
 
 export { has, load, remove } from './store.js';
-export { compare, compared, Frames, interpolate, probe, release, save } from './tools.js';
+export { compare, compared, Frames, growing, interpolate, probe, release, save } from './tools.js';
 
 const plan = () => (compiled ??= WebAssembly.compileStreaming(fetch(new URL('plan.wasm', import.meta.url))));
 let compiled: Promise<WebAssembly.Module> | undefined;

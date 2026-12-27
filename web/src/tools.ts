@@ -10,11 +10,14 @@ class Work {
   private waiting?: PromiseWithResolvers<unknown>;
   told: (fraction: number, remaining?: number) => void = () => {};
   without: (notKept: string[]) => void = () => {};
+  growing?: Growing;
 
   constructor() {
     this.worker.onmessage = ({ data }: MessageEvent<Answer>) => {
       if ('fraction' in data) return this.told(data.fraction, data.remaining);
       if ('notKept' in data) return this.without(data.notKept);
+      if ('grows' in data) return this.growing?.begin(data.grows, data.seconds);
+      if ('part' in data) return this.growing?.add(data.part);
       const waiting = this.waiting;
       this.waiting = undefined;
       if ('done' in data) waiting?.resolve(data.done);
@@ -34,6 +37,57 @@ class Work {
   end(): void {
     this.worker.terminate();
     this.waiting?.reject(new DOMException('stopped', 'AbortError'));
+  }
+}
+
+// A video that a page can play while it is written: takes the pieces that work.ts tells
+class Growing {
+  private readonly source = new MediaSource();
+  private readonly parts: Uint8Array<ArrayBuffer>[] = [];
+  private buffer?: SourceBuffer;
+  private type = '';
+  private seconds = 0;
+  private whole = false;
+  readonly url = URL.createObjectURL(this.source);
+  asked = false;
+
+  constructor() {
+    this.source.addEventListener('sourceopen', () => this.go());
+  }
+  begin(type: string, seconds: number): void {
+    [this.type, this.seconds] = [type, seconds];
+    this.go();
+  }
+  add(part: Uint8Array<ArrayBuffer>): void {
+    this.parts.push(part);
+    this.go();
+  }
+  end(): void {
+    this.whole = true;
+    this.go();
+  }
+  // The film is not played any more, or never was
+  close(): void {
+    this.parts.length = 0;
+    URL.revokeObjectURL(this.url);
+  }
+  get playable(): boolean {
+    return MediaSource.isTypeSupported(this.type);
+  }
+  private go(): void {
+    if (this.source.readyState !== 'open' || !this.type || this.buffer?.updating) return;
+    if (!this.buffer) {
+      this.source.duration = this.seconds;
+      this.buffer = this.source.addSourceBuffer(this.type);
+      this.buffer.addEventListener('updateend', () => this.go());
+    }
+    const part = this.parts.shift();
+    try {
+      if (part) this.buffer.appendBuffer(part);
+      else if (this.whole) this.source.endOfStream();
+    } catch {
+      this.source.endOfStream('decode'); // more than this browser keeps: the player says that it cannot play it
+    }
   }
 }
 
@@ -86,9 +140,11 @@ async function write(
   progress: (fraction: number, remaining?: number) => void,
   notKept: (what: string[]) => void,
   signal: AbortSignal,
+  growing?: Growing,
 ): Promise<{ done: Made; url: string; size: number }> {
   signal.throwIfAborted();
   const work = new Work();
+  work.growing = growing;
   [work.told, work.without] = [progress, notKept];
   const stop = () => work.stop();
   signal.addEventListener('abort', stop);
@@ -132,6 +188,7 @@ export async function interpolate(
 
 // `video.compare` for a film of the site. Its results stay in the browser, those that belong together in one `set`
 const COMPARISONS = 'rife-kit-comparisons';
+const ROOM = 240 * 2 ** 20; // bytes that stay beside a new one, which has up to 60 MB: 300 MB in all
 export async function compare(
   input: string,
   model: File,
@@ -141,18 +198,42 @@ export async function compare(
   progress: (fraction: number, remaining?: number) => void,
   signal: AbortSignal,
 ): Promise<string> {
-  return (await write([`${COMPARISONS}/${set}`, file], input, file, model, job, progress, () => {}, signal)).url;
+  grows?.of.close();
+  const of = 'MediaSource' in globalThis ? new Growing() : undefined; // iPhones have none
+  grows = of && { name: `${set}/${file}`, of };
+  try {
+    return (await write([`${COMPARISONS}/${set}`, file], input, file, model, job, progress, () => {}, signal, of)).url;
+  } finally {
+    of?.end();
+    if (!of?.asked) of?.close();
+  }
+}
+let grows: { name: string; of: Growing } | undefined;
+
+// The address of the comparison that is computed now, for a player; nothing where this browser cannot play it before it is whole
+export function growing(set: string, file: string): string | undefined {
+  if (grows?.name !== `${set}/${file}` || !grows.of.playable) return undefined;
+  grows.of.asked = true;
+  return grows.of.url;
 }
 
-// The address of a comparison that is there. Deletes all of other sets, and what a page that is gone has not finished: what is being written cannot be deleted
+// The address of a comparison that is there. Deletes all of other sets, what a page that is gone has not finished (what is being written cannot be deleted), and the oldest ones where there would be too much with one more
 export async function compared(set: string, file: string): Promise<string | undefined> {
   const all = await folderAt(COMPARISONS);
   for await (const old of all.keys()) if (old !== set) await all.removeEntry(old, { recursive: true }).catch(console.warn);
   const own = await folderAt(`${COMPARISONS}/${set}`);
-  let there = false;
-  for await (const name of own.keys()) {
-    there ||= name === file;
+  const others: { name: string; size: number; at: number }[] = [];
+  for await (const [name, handle] of own.entries()) {
     if (name.endsWith(PART)) await own.removeEntry(name).catch(console.warn);
+    else {
+      const { size, lastModified: at } = await (handle as FileSystemFileHandle).getFile();
+      others.push({ name, size, at });
+    }
+  }
+  const there = others.some(({ name }) => name === file);
+  if (!there) {
+    let size = 0;
+    for (const one of others.sort((a, b) => b.at - a.at)) if ((size += one.size) > ROOM) await own.removeEntry(one.name).catch(console.warn);
   }
   return there ? (await addressOf(`${COMPARISONS}/${set}`, file, kindOf(file))).url : undefined;
 }

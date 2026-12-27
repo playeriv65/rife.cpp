@@ -142,6 +142,7 @@ std::vector<std::string> encode_command(const Job& job, const Choice& choice, do
   add({"-map_metadata", "1"});
   add(choice.encoder.options(v, !job.right.empty()));
   add({"-pix_fmt", choice.pixels});
+  if (!job.right.empty() && end == ".mkv") add({"-cluster_time_limit", "200", "-flush_packets", "1"});  // RIFE Kit plays it while it is written
   const bool full = prores && v.range == "pc";  // ProRes cannot say so, and players would take it for the usual range
   if (full) add({"-vf", "scale=in_range=pc:out_range=tv"});
   tags(full ? "tv" : v.range);
@@ -214,12 +215,14 @@ Json interpolate(const Job& job, const Run& run) {
   // Output frames in their order, computed by up to three threads: one copies in, one computes, one copies out
   std::deque<std::future<std::shared_ptr<const Picture>>> made;
   int64_t written = 0;
-  const Clock::time_point begin = Clock::now();
+  Clock::time_point begin;  // when the first one was there: kernels are compiled before that
   const auto write_oldest = [&] {
     sink.write(made.front().get()->data);
     made.pop_front();
+    if (!written) begin = Clock::now();
     const double done = std::min(1., static_cast<double>(++written) / static_cast<double>(std::max<int64_t>(frames, 1)));
-    run.progress(done, written < 10 ? -1 : seconds_since(begin) * (1 - done) / done);
+    const double each = seconds_since(begin) / static_cast<double>(std::max<int64_t>(written - 1, 1));
+    run.progress(done, written < 10 ? -1 : each * static_cast<double>(std::max<int64_t>(frames - written, 0)));
   };
   const int white = white_of(v);
   bool compared = false, moves = false;  // a and b

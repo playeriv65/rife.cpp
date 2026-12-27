@@ -51,6 +51,9 @@ class Playback extends ChangeNotifier {
   Future<void>? _ended;
   PlayerStatus _status = const PlayerStatus();
   String? _asked;
+
+  /// The film that the player still has after it was asked for another one.
+  String? _former;
   PlayerException? _error;
   PlayerException? _notSmooth;
 
@@ -292,18 +295,19 @@ class Playback extends ChangeNotifier {
 
   static const _subtitles = ['.srt', '.ass', '.ssa', '.vtt', '.sub', '.sup', '.idx'];
 
-  /// Plays a file or a link, on from where it was left; subtitles are added to the video that plays.
-  Future<void> open(String address, {Duration? start, bool compares = false}) async {
+  /// Plays a file or a link, on from where it was left; subtitles are added to the video that plays. [grows]: see [Player.open].
+  Future<void> open(String address, {Duration? start, bool compares = false, Duration? grows}) async {
     _log?.cleaner.hide(address);
     if (_status.address != null && _subtitles.any(address.toLowerCase().endsWith)) return addSubtitles(address);
     await _remember();
     _error = null;
     _asked = address;
+    _former = _status.address == address ? null : _status.address;
     _compares = compares;
     _endTest();
     try {
       await (_started ??= _start());
-      await player.open(address, start: start, loop: address == demo || compares);
+      await player.open(address, start: start, loop: address == demo || (compares && grows == null), grows: grows);
       // A phone has no room for anything beside a film
       if (handheld != null) await player.command(['set_property', 'fullscreen', true]);
     } on PlayerException catch (e) {
@@ -421,6 +425,7 @@ class Playback extends ChangeNotifier {
           null when _silent <= _longestSilence => status.withSmoothing(before),
           _ => status,
         };
+        if (status.address != _former) _former = null;
         if (another || resized) _limit = _newLimit(); // the size decides what the presets are
         if (second) _second();
         _changed();
@@ -522,8 +527,9 @@ class Playback extends ChangeNotifier {
       player.limit(limit.$1, gap: limit.$2);
     }
     final model = models.current?.file;
-    // The size of the video decides about the level, so it is known first
-    final wants = model != null && smooth && speedTest.wrong == null && _notSmooth == null && _status.width > 0;
+    // The size of the video decides about the level, so it is known first. A filter that fails while a video is opened ends it
+    final known = _status.width > 0 && _former == null;
+    final wants = model != null && smooth && speedTest.wrong == null && _notSmooth == null && known;
     final rate = byHand == null && _limit.exhausted && _status.suits(48) ? 48 : fps;
     final wanted = wants ? (_status.screen, model, rate == 60 ? null : rate) : null;
     if (wanted == _told) return;

@@ -254,8 +254,14 @@ def test_a_comparison_has_two_halves(folder, results):
 
 
 def test_a_comparison_stays_until_there_is_another_set(results):
-    """It is there with its name once it is whole; what was cancelled is not, and leaves nothing"""
-    assert results['stored'] == {
+    """It is there with its name once it is whole, and plays before that; what was cancelled is not, and leaves nothing. The oldest ones make room"""
+    stored = dict(results['stored'])
+    grown = stored.pop('grown')
+    assert grown.pop('length') == pytest.approx(2.4, abs=0.1)
+    assert grown == {'early': True, 'another': None}
+    assert stored.pop('full') == ['a.mp4', 'b.mp4', 'c.mp4', 'film.mp4']
+    assert stored.pop('room') == ['b.mp4', 'c.mp4']
+    assert stored == {
         'before': False, 'cancelled': 'AbortError', 'parts': [], 'after': True, 'same': True, 'other': False, 'sets': ['other']
     }  # fmt: skip
 
