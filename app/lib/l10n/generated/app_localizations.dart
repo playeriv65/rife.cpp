@@ -722,6 +722,78 @@ abstract class L10n {
   /// **'Time per new frame on {gpu}'**
   String measuredOn(String gpu);
 
+  /// No description provided for @processorLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Device'**
+  String get processorLabel;
+
+  /// No description provided for @processorPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Computed by the processor, slower than a GPU and with more power.'**
+  String get processorPath;
+
+  /// No description provided for @processorHeavy.
+  ///
+  /// In en, this message translates to:
+  /// **'New frames keep the processor busy for {percent}% of the time. A faster level draws less power.'**
+  String processorHeavy(int percent);
+
+  /// No description provided for @processorLevelTooMuch.
+  ///
+  /// In en, this message translates to:
+  /// **'This level is more than the processor has time for, so some new frames are left out.'**
+  String get processorLevelTooMuch;
+
+  /// No description provided for @processorVideosTooMuch.
+  ///
+  /// In en, this message translates to:
+  /// **'The processor makes new frames for two videos at once, more than it has time for.'**
+  String get processorVideosTooMuch;
+
+  /// No description provided for @processorHandTooSlow.
+  ///
+  /// In en, this message translates to:
+  /// **'The processor is too slow for this level, so some new frames are left out. A preset suits it better.'**
+  String get processorHandTooSlow;
+
+  /// No description provided for @processorAllTooSlow.
+  ///
+  /// In en, this message translates to:
+  /// **'The processor is too slow even for the fastest level, so some new frames are left out.'**
+  String get processorAllTooSlow;
+
+  /// No description provided for @processorSlower.
+  ///
+  /// In en, this message translates to:
+  /// **'The processor is about {percent}% slower than when last measured; the presets were chosen anew'**
+  String processorSlower(int percent);
+
+  /// No description provided for @processorFaster.
+  ///
+  /// In en, this message translates to:
+  /// **'The processor is about {percent}% faster than when last measured; the presets were chosen anew'**
+  String processorFaster(int percent);
+
+  /// No description provided for @processorSlowerReasons.
+  ///
+  /// In en, this message translates to:
+  /// **'Usual reasons: the computer runs on battery or saves power, or another program uses the processor.'**
+  String get processorSlowerReasons;
+
+  /// No description provided for @processorFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The computation stopped, possibly for lack of memory.'**
+  String get processorFailed;
+
+  /// No description provided for @processorMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'There is no usable GPU, and the processor does not support AVX2. Update the graphics driver.'**
+  String get processorMissing;
+
   /// No description provided for @heavy.
   ///
   /// In en, this message translates to:

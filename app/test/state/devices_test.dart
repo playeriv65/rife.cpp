@@ -6,6 +6,7 @@ import 'package:rife_panel/src/state/devices.dart';
 import 'package:rife_panel/src/state/models.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 
+import '../support/contract.dart' as contract;
 import '../support/memory_rife.dart';
 
 /// The first GPU has matrix units that nobody has tried.
@@ -70,5 +71,27 @@ void main() {
     expect(devices.all.first.kernels, 'plain');
     expect(devices.failure, isNull);
     expect(rife.calls, once);
+  });
+
+  test('the test finds what a job would use: the processor in place of a GPU with wrong pictures', () async {
+    final rife = MemoryRife()..devices.add(contract.processor);
+    final devices = await _devices(rife);
+    final [gpu, _, processor] = devices.all;
+    expect((devices.used, devices.testOf(gpu)), (gpu, devices.speedTest));
+    devices.speedTest.run(rates: true);
+    await pumpEventQueue();
+    expect(rife.speedTests.single.arguments, isNot(contains('device')));
+    rife.speedTests.single.finishTest(onProcessor: true);
+    await pumpEventQueue();
+    expect((devices.speedTest.processor, devices.speedTest.gpu), (true, 'Ryzen 7'));
+    expect((devices.used, devices.chosen, devices.testOf(processor)), (processor, processor, devices.speedTest));
+    expect(devices.speedTest.rates, isNull);
+
+    // The GPU can still be asked by its number, and has no results from the processor
+    final ofGpu = devices.testOf(gpu);
+    ofGpu.run();
+    await pumpEventQueue();
+    expect((ofGpu.processor, ofGpu.sizes.length), (false, 0));
+    expect(rife.speedTests.last.arguments['device'], '0');
   });
 }

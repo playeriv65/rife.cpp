@@ -10,6 +10,7 @@ import '../state/playback.dart';
 import '../state/speed_test.dart';
 import '../state/tuning.dart';
 import 'device_report.dart';
+import 'device_texts.dart';
 import 'labels.dart';
 import 'level_table.dart';
 import 'pages_level.dart';
@@ -211,7 +212,7 @@ class _Facts extends StatelessWidget {
       if (test.busy) Text(l10n.busyWhenMeasured, style: Theme.of(context).textTheme.bodySmall),
       if (page.tuning case final tuning?
           when tuning.reminds &&
-              device == devices.all.firstOrNull &&
+              device == devices.used &&
               test.progress == null &&
               test.failure == null &&
               test.sizes.isNotEmpty)
@@ -257,7 +258,7 @@ class _Facts extends StatelessWidget {
   }
 
   Widget _about(L10n l10n, Device device) => _Section(
-    title: l10n.gpu,
+    title: DeviceTexts(l10n, processor: device.isProcessor).label,
     rows: [
       if (device.kind case final kind?) _Row(l10n.kind, value: kindLabel(l10n, kind)),
       if (device.memoryGb case final memory?)

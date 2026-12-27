@@ -133,7 +133,7 @@ constexpr int kEnough = 101;  // times of a level: one that is slow does not dec
 
 Json described(const Computing& c, const Network& network) {
   const rife_gpu& gpu = described_gpu(c.backend, network.gpu());
-  Json result = Json().add("device", gpu.name).add("kernels", network.kernels());
+  Json result = Json().add("device", gpu.name).add("processor", network.gpu() == RIFE_PROCESSOR).add("kernels", network.kernels());
   const Model model(c.model);
   for (const rife_check& k : checks_of(gpu))
     if (k.model == model.name + " " + model.date && k.kernels == network.kernels() && !std::strcmp(k.result, "right")) result.add("check_db", k.db);

@@ -200,6 +200,8 @@ With `known`, `sizes` of an earlier result as JSON, nothing is timed: the result
 
 A player hands the level on as `max-720/4`: from this one down, whatever the GPU keeps up with.
 
+Without `device`, `device.benchmark` and `device.presets` use what every other action would: `device` of the result is its name, and `processor` says whether it is the processor.
+
 Whatever makes frames computes one picture first when a model is new to a GPU, its driver or this version of the program; its right values are in the model file. `check_db` says how close this GPU came, 60 and more are
 usual. Under 50 the kernels without matrix units are tried, which `kernels` of the result then names, and if those are wrong too the processor computes, or, with `device` given, the action fails with `wrong_picture` ([vulkan.md](vulkan.md)). A model file without these values is
 not checked, and `check_db` is left out.

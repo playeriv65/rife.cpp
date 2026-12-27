@@ -13,7 +13,7 @@ class Devices extends ChangeNotifier {
   final Preferences _preferences;
   final Models _models;
 
-  /// That of the first GPU, which the tools and the player use.
+  /// That of [used].
   final SpeedTest speedTest;
   final Map<Device, SpeedTest> _others = {};
 
@@ -23,25 +23,38 @@ class Devices extends ChangeNotifier {
   Devices(this._rife, this._preferences, this._models, {this._onTested})
     : speedTest = SpeedTest(_rife, _preferences, _models, onTested: _onTested) {
     _loading = _load();
+    speedTest.addListener(_tested);
   }
 
   /// The best one first.
   List<Device> get all => _all;
   List<Device> _all = const [];
 
+  /// The one that computes where nobody has chosen, for the tools and the player: the first one, or the processor in place of a GPU that computes wrong pictures.
+  Device? get used => speedTest.processor ? _all.where((device) => device.isProcessor).firstOrNull : _all.firstOrNull;
+
+  /// Whoever shows [used] has to know when the test makes it another one.
+  void _tested() {
+    if (_shown == used) return;
+    _shown = used;
+    notifyListeners();
+  }
+
+  Device? _shown;
+
   /// Why there is none.
   RifeException? get failure => _failure;
   RifeException? _failure;
 
   /// The one that is looked at.
-  Device? get chosen => _chosen;
+  Device? get chosen => _chosen ?? used;
   Device? _chosen;
   set chosen(Device? device) {
     _chosen = device;
     notifyListeners();
   }
 
-  SpeedTest testOf(Device device) => device == _all.first
+  SpeedTest testOf(Device device) => device == used
       ? speedTest
       : _others.putIfAbsent(
           device,
@@ -52,7 +65,7 @@ class Devices extends ChangeNotifier {
 
   /// That which [test] is about.
   Device? deviceOf(SpeedTest test) =>
-      test == speedTest ? _all.firstOrNull : _others.entries.where((other) => other.value == test).firstOrNull?.key;
+      test == speedTest ? used : _others.entries.where((other) => other.value == test).firstOrNull?.key;
 
   late final Future<void> _loading;
   Future<void> get loading => _loading;
@@ -61,7 +74,7 @@ class Devices extends ChangeNotifier {
   Future<void> measureRates() async {
     await _loading;
     if (_disposed) return;
-    if (_chosen case final device?) testOf(device).run(rates: true);
+    if (chosen case final device?) testOf(device).run(rates: true);
   }
 
   /// Ends the tests of the GPUs that the player does not use; it ends the other one itself.
@@ -87,7 +100,6 @@ class Devices extends ChangeNotifier {
     try {
       final items = ((await _rife.run('device.list', const {}))['items']! as List).cast<Json>();
       _all = [for (final item in items) Device.fromJson(await _describe(item['id']! as String))];
-      _chosen = _all.firstOrNull;
       if (_all.isEmpty) _failure = const RifeException('no_device', '');
     } on RifeException catch (e) {
       _failure = e;

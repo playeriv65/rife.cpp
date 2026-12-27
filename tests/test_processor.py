@@ -102,7 +102,7 @@ def test_it_is_described_and_timed(rife, computer):
         'runs': True,
     }
     found = rife('device.presets', extent='brief')
-    assert found['device'] == 'stub processor' and found['sizes'] and 'rates' not in found
+    assert (found['device'], found['processor']) == ('stub processor', True) and found['sizes'] and 'rates' not in found
     assert 'only GPUs' in rife('device.rates', status=1)['message']
 
 

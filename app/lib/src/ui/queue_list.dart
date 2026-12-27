@@ -1,9 +1,11 @@
 import 'package:cross_file/cross_file.dart';
 import 'package:flutter/material.dart';
 
+import '../model/device.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../state/catalog.dart';
 import '../state/job_queue.dart';
+import '../state/speed_test.dart';
 import '../state/options.dart';
 import 'labels.dart';
 import 'report.dart';
@@ -17,8 +19,10 @@ class QueueList extends StatelessWidget {
 
   /// Whether results are saved from here and not files already ([PanelApp.browser]).
   final bool browser;
+  final SpeedTest speedTest;
   const QueueList({
     super.key,
+    required this.speedTest,
     required this.queue,
     required this.catalog,
     required this.onCompare,
@@ -37,6 +41,11 @@ class QueueList extends StatelessWidget {
       ],
     ),
   );
+
+  bool _onProcessor(Job job) => switch (job.arguments['device']) {
+    null => speedTest.processor,
+    final device => device == Device.processorId,
+  };
 
   Widget _row(BuildContext context, Job job) {
     final l10n = L10n.of(context);
@@ -59,7 +68,7 @@ class QueueList extends StatelessWidget {
                 switch (job.state) {
                   Running(:final progress) => LinearProgressIndicator(value: progress?.fraction),
                   Failed(:final error) => SelectableText(
-                    errorText(l10n, error),
+                    errorText(l10n, error, processor: _onProcessor(job)),
                     style: quiet?.copyWith(color: colorScheme.error),
                   ),
                   Waiting() => Text(_summary(l10n, job), style: quiet, overflow: TextOverflow.ellipsis),

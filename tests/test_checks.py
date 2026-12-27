@@ -18,11 +18,16 @@ MATRIX, PLAIN = 'matrix 16x16x16', 'plain'
 UNTRIED = {'RIFE_STUB_KERNELS': PLAIN, 'RIFE_STUB_UNTRIED': MATRIX}  # a GPU of an architecture that nobody has tested
 
 
+def write_model(path):
+    """The stand-in returns the nearer frame, so the first one is right for it. For players/mpv/test_filter.py this file is a program that writes one"""
+    right = check.packed(check.frame(0))
+    write(path, layers(random_state((32, 16), 2)), 'checked', [4, 2], levels=[(0, 0), (0, 1)], check=right, **ABOUT)
+
+
 @pytest.fixture(scope='module')
 def model(tmp_path_factory):
-    """The stand-in returns the nearer frame, so the first one is right for it"""
     path = tmp_path_factory.mktemp('model') / 'checked.gguf'
-    write(path, layers(random_state((32, 16), 2)), 'checked', [4, 2], check=check.packed(check.frame(0)), **ABOUT)
+    write_model(path)
     return path
 
 
@@ -195,7 +200,7 @@ def computed(model, folder, *values, faults):
 def test_the_processor_replaces_a_gpu_with_wrong_pictures(model, tmp_path):
     for faults in ('plain=wrong', 'plain=wrong'):  # now, and when it is known
         said, lines = computed(model, tmp_path, faults=faults)
-        assert (said['device'], said['check_db']) == ('stub processor', 99) and len(lines) == 1
+        assert (said['device'], said['processor'], said['check_db']) == ('stub processor', True, 99) and len(lines) == 1
         assert 'stub (none 1) computes wrong pictures' in lines[0] and lines[0].endswith('computes: stub processor')
 
 
@@ -331,3 +336,7 @@ def test_only_untried_matrices_are_tried(attempt):
     status, _, told = attempt('matrix=crash plain=crash', RIFE_STUB_KERNELS=MATRIX, RIFE_STUB_UNTRIED='')
     assert (status, told['kernels']) == (0, MATRIX) and 'checks' not in told
     assert attempt('matrix=crash', RIFE_STUB_DRIVER='none 2', seconds=30)[2]['kernels'] == PLAIN
+
+
+if __name__ == '__main__':
+    write_model(sys.argv[1])

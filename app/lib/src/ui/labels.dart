@@ -7,7 +7,6 @@ import '../model/action.dart';
 import '../model/comparison.dart';
 import '../model/device.dart';
 import '../model/player_status.dart';
-import '../model/shortfall.dart';
 import '../model/smoothing.dart';
 import '../ports/player.dart';
 import '../ports/rife.dart';
@@ -15,12 +14,13 @@ import '../state/devices.dart';
 import '../state/options.dart';
 import '../state/playback.dart';
 import '../state/speed_test.dart';
+import 'device_texts.dart';
 
-String paramLabel(L10n l10n, Param param) => switch (param.name) {
+String paramLabel(L10n l10n, Param param, Options options) => switch (param.name) {
   'fps' => l10n.frameRate,
   'model' => l10n.model,
   'level' => l10n.quality,
-  'device' => l10n.gpu,
+  'device' => DeviceTexts(l10n, processor: options['device'] == Device.processorId).label,
   'slowdown' => l10n.slowdown,
   'sound' => l10n.sound,
   'format' => l10n.format,
@@ -124,7 +124,7 @@ String pathText(L10n l10n, Device device) => switch (device.kernels.split(' ')) 
   ['matrix', final shape] => l10n.pathMatrix(shape),
   _ when device.browser != null => l10n.pathBrowser,
   _ when device.features.any((f) => f.id == 'fp16' && !f.present) => l10n.pathFp32,
-  _ => device.has('matrix') ? l10n.pathPlainUnused : l10n.pathPlain,
+  _ => device.has('matrix') ? l10n.pathPlainUnused : DeviceTexts(l10n, processor: device.isProcessor).plainPath,
 };
 
 /// Frames per second of the video, and with new frames those that the viewer sees: `24 → 60 fps`.
@@ -174,11 +174,12 @@ String playerErrorText(L10n l10n, PlayerException error, Playback playback) => s
   _ => l10n.playerEnded,
 };
 
-String errorText(L10n l10n, RifeException error) => switch (error.code) {
+/// [processor]: whether that computed.
+String errorText(L10n l10n, RifeException error, {bool processor = false}) => switch (error.code) {
   'program_missing' => l10n.errorProgramMissing,
   'ffmpeg_missing' => l10n.errorFfmpegMissing,
   'model_missing' => l10n.errorModelMissing,
-  'no_device' => l10n.errorNoDevice,
+  'no_device' => DeviceTexts.none(l10n),
   'no_webgpu' => l10n.errorNoWebGpu,
   'no_encoder' => l10n.errorNoEncoder,
   'input_missing' => l10n.errorInputMissing,
@@ -187,7 +188,7 @@ String errorText(L10n l10n, RifeException error) => switch (error.code) {
   'output_exists' => l10n.errorOutputExists,
   'output_unwritable' => l10n.errorOutputUnwritable,
   'disk_full' => l10n.errorDiskFull,
-  'device_failed' => l10n.errorDeviceFailed,
+  'device_failed' => DeviceTexts(l10n, processor: processor).failed,
   'device_busy' => l10n.errorDeviceBusy,
   'wrong_picture' => l10n.errorWrongPicture,
   'no_connection' => l10n.errorNoConnection,
@@ -211,7 +212,7 @@ String errorText(L10n l10n, RifeException error) => switch (error.code) {
         code: 'no_device',
         text: l10n.cannotRun(device!.missing!),
       ),
-      final failure? => (code: failure.code, text: errorText(l10n, failure)),
+      final failure? => (code: failure.code, text: errorText(l10n, failure, processor: test.processor)),
       _ => test.noModel ? (code: 'no_model', text: l10n.errorModelMissing) : null,
     };
 
@@ -282,24 +283,18 @@ String heightText(L10n l10n, double percent) => switch (percent.round()) {
   final height => '$height%',
 };
 
-/// That the GPU has another speed than when it was last measured, if that has changed a preset for videos at [fps]; null: nothing.
+/// That the GPU or the processor has another speed than when it was last measured, if that has changed a preset for videos at [fps]; null: nothing.
 String? changeText(L10n l10n, SpeedTest test, int fps) {
   final change = test.change;
   if (change == null || test.levelSizes.every((lines) => change.at(lines, fps).isEmpty)) return null;
   final slowdown = change.slowdown;
   final percent = (100 * (slowdown > 1 ? 1 - 1 / slowdown : 1 / slowdown - 1)).round();
   if (percent == 0) return null;
-  return slowdown > 1 ? l10n.slowerPresets(percent) : l10n.fasterPresets(percent);
+  final texts = DeviceTexts(l10n, processor: test.processor);
+  return slowdown > 1 ? texts.slower(percent) : texts.faster(percent);
 }
 
 String rightLabel(L10n l10n, RightHalf right) => right == RightHalf.memc ? l10n.memc : rightName(l10n, right);
 
 /// The same for a button.
 String rightName(L10n l10n, RightHalf right) => right == RightHalf.film ? l10n.filmAsItIs : right.name.toUpperCase();
-
-/// Why new frames are missing.
-String shortfallText(L10n l10n, Shortfall why) => switch (why) {
-  Shortfall.videos => l10n.videosTooMuch,
-  Shortfall.level => l10n.levelTooMuch,
-  Shortfall.late => l10n.framesLate,
-};

@@ -20,7 +20,7 @@ class Tuning extends ChangeNotifier {
   }
 
   /// The GPU, if the engine runs there. For the processor there is nothing to choose from.
-  Device? get _gpu => switch (_devices.all.firstOrNull) {
+  Device? get _gpu => switch (_devices.used) {
     final gpu? when gpu.missing == null && !gpu.isProcessor => gpu,
     _ => null,
   };

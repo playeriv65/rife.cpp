@@ -5,9 +5,11 @@ import 'package:flutter/services.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../model/action.dart';
+import '../model/device.dart';
 import '../ports/files.dart';
 import '../ports/reports.dart';
 import '../state/reporter.dart';
+import 'device_texts.dart';
 
 /// Shows what would be sent, and sends it.
 class ReportSheet extends StatefulWidget {
@@ -64,7 +66,12 @@ class _ReportSheetState extends State<ReportSheet> {
     return {
       if (report['videos'] case final String videos) l10n.pageVideos: videos,
       l10n.reportLog: report['log']! as String,
-      l10n.gpu: text(report['devices']),
+      DeviceTexts(
+        l10n,
+        processor: (report['devices']! as List).cast<Json>().firstOrNull?['id'] == Device.processorId,
+      ).label: text(
+        report['devices'],
+      ),
       if (report.containsKey('benchmark') || report.containsKey('rates'))
         l10n.reportTest: text({'benchmark': ?report['benchmark'], 'rates': ?report['rates']}),
       l10n.settings: text(report['settings']),

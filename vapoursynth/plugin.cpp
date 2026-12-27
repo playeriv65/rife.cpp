@@ -139,6 +139,7 @@ struct Filter {
   VSVideoInfo in, out;
   rife_video video;
   std::unique_ptr<Network> network;
+  int gpu;                 // that computes, or RIFE_PROCESSOR
   uint64_t ids;            // of the first source frame
   Step step{1, 2};         // source frames per output frame, unless by_time
   bool target = false;     // the output rate is given, not the factor
@@ -279,6 +280,15 @@ int pick_level(const Filter& d, const std::optional<Duration>& shown, const std:
   return rife_pick_level(d.network->get(), ms, wish);
 }
 
+std::string quoted(const std::string& text) {  // for JSON
+  std::string s = "\"";
+  for (const char c : text) {
+    if (c == '"' || c == '\\') s += '\\';
+    s += static_cast<unsigned char>(c) < ' ' ? ' ' : c;
+  }
+  return s + '"';
+}
+
 std::string status_of(const Filter& d) {
   Times t;
   int left_out = 0, level = 0;
@@ -289,18 +299,9 @@ std::string status_of(const Filter& d) {
       t.ms.push_back(o.ms), t.late += o.late, level = o.level;
   }
   char line[256];
-  std::snprintf(line, sizeof(line), R"({"new_frames": true, "level": "%s", "mean_ms": %.2f, "p95_ms": %.2f, "late": %.4f, "left_out": %d, "frames": %zu})",
+  std::snprintf(line, sizeof(line), R"({"new_frames": true, "level": "%s", "mean_ms": %.2f, "p95_ms": %.2f, "late": %.4f, "left_out": %d, "frames": %zu, )",
                 rife_level_name(d.network->get(), level), t.mean(), at_share(t.ms, 0.95), t.late_share(), left_out, d.seen.ms.size());
-  return line;
-}
-
-std::string quoted(const std::string& text) {  // for JSON
-  std::string s = "\"";
-  for (const char c : text) {
-    if (c == '"' || c == '\\') s += '\\';
-    s += static_cast<unsigned char>(c) < ' ' ? ' ' : c;
-  }
-  return s + '"';
+  return line + ("\"device\": " + quoted(rife_gpu_name(d.gpu))) + ", \"processor\": " + (d.gpu == RIFE_PROCESSOR ? "true}" : "false}");
 }
 
 // Once per second, by way of another file, so that a reader never sees half of it
@@ -598,6 +599,7 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
       say(instead_of_gpu()), wrong.insert(model);
       options.gpu = RIFE_PROCESSOR, d->network = Network::open(options, d->video);
     }
+    d->gpu = options.gpu;
     d->levels.resize(rife_levels(d->network->get()));
     d->level = rife_find_level(d->network->get(), text("level", "quality").c_str()), d->now = d->level;
     if (d->level.level < 0) throw std::runtime_error(rife_error());

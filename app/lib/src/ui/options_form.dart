@@ -53,7 +53,10 @@ class _OptionsFormState extends State<OptionsForm> {
           TableRow(
             key: ValueKey(param.name),
             children: [
-              Padding(padding: const EdgeInsets.only(right: 24), child: Text(paramLabel(L10n.of(context), param))),
+              Padding(
+                padding: const EdgeInsets.only(right: 24),
+                child: Text(paramLabel(L10n.of(context), param, _options)),
+              ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Align(alignment: Alignment.centerLeft, child: _choices(param)),

@@ -17,6 +17,7 @@ import '../../state/controls.dart';
 import '../../state/demo_comparison.dart';
 import '../../state/playback.dart';
 import '../../state/touch.dart';
+import '../device_texts.dart';
 import '../labels.dart';
 import 'comparing.dart';
 import 'fingers.dart';
@@ -776,7 +777,10 @@ class _ShortfallNotice extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           spacing: 8,
           children: [
-            Text(shortfallText(l10n, why), style: const TextStyle(color: Look.text, fontSize: 13.5, height: 1.4)),
+            Text(
+              DeviceTexts(l10n, processor: playback.speedTest.processor).shortfall(why),
+              style: const TextStyle(color: Look.text, fontSize: 13.5, height: 1.4),
+            ),
             if (playback.smoothHelps)
               TextButton(
                 style: TextButton.styleFrom(foregroundColor: Look.accent, minimumSize: const Size(0, 36)),

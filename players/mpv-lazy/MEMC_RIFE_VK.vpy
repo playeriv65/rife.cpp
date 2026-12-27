@@ -21,7 +21,7 @@ Model = "4.25.lite-exits"
 Level = "quality"
 Sc_Mode = 1
 Load = 0.7
-Gpu = 0
+Gpu = "auto"
 Log = ""
 Status = ""
 Limit = ""
@@ -35,7 +35,7 @@ Limit = ""
 ## <"smooth"|"balanced"|"quality"|"720/4" 这样的一档> 流畅、平衡、画质三个预设，跟不上时会自动降档。也可以自己指定：网络看到的画面最多几行，算到第几级为止，如 "720/4"、"1080/3"、"all/4"（全部行），指定后不会自动换档，跟不上就少补几帧
 ## <0|1> 场景切换检测，0 为禁用
 ## 浮点，补帧最多占用显卡的时间比例。模型有多个速度档，据此逐帧选档
-## 使用的显卡序号，0 为排序一号，名称列表见 core.rifecpp.Devices()
+## <"auto"|序号> 计算设备。"auto" 为自动选择显卡，没有可用的显卡时由处理器计算；也可以填显卡序号，名称列表见 core.rifecpp.Devices()，-1 为处理器
 ## 文件路径，每段播放结束时写一行：每个新画面耗时的平均值、P90、P95、P99、最大值和超时比例。"" 为不写
 ## 文件路径，播放时每秒重写一次最近两秒的状态（JSON），结束时删除；不需要补帧时内容是 {"new_frames": false}。"" 为不写
 ## 文件路径，给播放器等程序随时调整用，每 0.1 秒看一次。里面写当时要用的档位，写法同 Level；"max-720/4" 为从这一档往下自动选；"none" 为暂停做新画面；后面可以再写一个数，如 "balanced 0.4"，让显卡在每段计算之后空出 0.4 倍的时间给别的程序画图。没有文件则按 Level。"" 为不看
@@ -81,6 +81,9 @@ if Status:
 if Limit:
     options["limit"] = Limit
 
+if Gpu != "auto":
+    options["gpu_id"] = Gpu
+
 makes_frames = rate == "2x" or rate > source * 1.01
 if Status:  # else nobody could tell a video that needs no new frames from one that is not ready yet
     Path(Status).unlink(missing_ok=True) if makes_frames else Path(Status).write_text('{"new_frames": false}\n')
@@ -93,7 +96,6 @@ if makes_frames:
         max_height=Screen_H,
         realtime=Load,
         level=Level,
-        gpu_id=Gpu,
         **options,
     )
 

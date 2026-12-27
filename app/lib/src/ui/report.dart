@@ -178,7 +178,7 @@ class ReportDialogsState extends State<ReportDialogs> {
   void _look() {
     final l10n = L10n.of(context);
     final ReportDialogs(:devices, :tuning, :playback, :comparison, :queue, :models) = widget;
-    for (final device in {devices.all.firstOrNull, devices.chosen}) {
+    for (final device in {devices.used, devices.chosen}) {
       final test = device == null ? devices.speedTest : devices.testOf(device);
       if (troubleOf(l10n, devices, device, test) case (:final code, :final text)?) failed(code, text);
     }
@@ -194,7 +194,7 @@ class ReportDialogsState extends State<ReportDialogs> {
         if (job.state case Failed(:final error)) error,
       for (final model in models.all) models.error(model),
     ].nonNulls) {
-      failed(error.code, errorText(l10n, error));
+      failed(error.code, errorText(l10n, error, processor: devices.speedTest.processor));
     }
     _next();
   }

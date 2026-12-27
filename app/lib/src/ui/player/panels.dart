@@ -12,6 +12,7 @@ import '../../state/controls.dart';
 import '../../state/demo_comparison.dart';
 import '../../state/playback.dart';
 import '../../state/recent.dart';
+import '../device_texts.dart';
 import '../labels.dart';
 import '../report.dart';
 import 'key_names.dart';
@@ -184,6 +185,7 @@ class PanelCard extends StatelessWidget {
   List<Widget> _smooth(L10n l10n) {
     final Playback(:status, :speeds, :speedTest, :preset, :byHand) = _playback;
     final busy = status.busy;
+    final texts = DeviceTexts(l10n, processor: speedTest.processor);
     return [
       Toggle(l10n.smooth, on: _playback.smooth, onChanged: (_) => controls.act(Act.smooth)),
       Text(
@@ -229,9 +231,10 @@ class PanelCard extends StatelessWidget {
       if (_playback.levels != null) _ByHand(_playback),
       for (final note in [
         if (_playback.lowered case final level?) l10n.loweredTo(levelLabel(l10n, level)),
-        if (byHand != null && (_playback.keepsUp(byHand) == false || _playback.motion == Motion.slow)) l10n.handTooSlow,
-        if (byHand == null && speeds?.keepsUp(fps: _playback.fps) == false) l10n.allTooSlow,
-        if (busy > 0.5) l10n.heavy((100 * busy).round().clamp(0, 100)),
+        if (byHand != null && (_playback.keepsUp(byHand) == false || _playback.motion == Motion.slow))
+          texts.handTooSlow,
+        if (byHand == null && speeds?.keepsUp(fps: _playback.fps) == false) texts.allTooSlow,
+        if (busy > 0.5) texts.heavy((100 * busy).round().clamp(0, 100)),
         if (speedTest.gpu case final gpu? when speeds != null)
           speedTest.busy ? l10n.measuredBusy(gpu) : l10n.measuredOn(gpu),
       ])

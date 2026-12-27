@@ -362,6 +362,54 @@ class L10nEn extends L10n {
   }
 
   @override
+  String get processorLabel => 'Device';
+
+  @override
+  String get processorPath => 'Computed by the processor, slower than a GPU and with more power.';
+
+  @override
+  String processorHeavy(int percent) {
+    return 'New frames keep the processor busy for $percent% of the time. A faster level draws less power.';
+  }
+
+  @override
+  String get processorLevelTooMuch =>
+      'This level is more than the processor has time for, so some new frames are left out.';
+
+  @override
+  String get processorVideosTooMuch =>
+      'The processor makes new frames for two videos at once, more than it has time for.';
+
+  @override
+  String get processorHandTooSlow =>
+      'The processor is too slow for this level, so some new frames are left out. A preset suits it better.';
+
+  @override
+  String get processorAllTooSlow =>
+      'The processor is too slow even for the fastest level, so some new frames are left out.';
+
+  @override
+  String processorSlower(int percent) {
+    return 'The processor is about $percent% slower than when last measured; the presets were chosen anew';
+  }
+
+  @override
+  String processorFaster(int percent) {
+    return 'The processor is about $percent% faster than when last measured; the presets were chosen anew';
+  }
+
+  @override
+  String get processorSlowerReasons =>
+      'Usual reasons: the computer runs on battery or saves power, or another program uses the processor.';
+
+  @override
+  String get processorFailed => 'The computation stopped, possibly for lack of memory.';
+
+  @override
+  String get processorMissing =>
+      'There is no usable GPU, and the processor does not support AVX2. Update the graphics driver.';
+
+  @override
   String heavy(int percent) {
     return 'New frames keep the GPU busy for $percent% of the time. A faster level draws less power.';
   }

@@ -231,6 +231,32 @@ def test_the_script_takes_a_preset_by_the_lines_of_the_video(rife, small_model, 
     assert json.loads(status.read_text())['level'] == used
 
 
+@pytest.mark.parametrize(
+    'gpus, chosen, device, processor',
+    [('', {}, 'stub', False), ('none', {}, 'stub processor', True), ('', {'Gpu': -1}, 'stub processor', True)],
+)
+def test_the_script_leaves_the_device_to_the_plugin(small_model, tmp_path, gpus, chosen, device, processor):
+    """In a process of its own: the list of GPUs is read once. Who computes is in the status, and in the log if nobody has chosen the processor"""
+    status = tmp_path / 'status'
+    options = {'Model': str(small_model), 'Status': str(status), 'Load': 0, 'Sc_Mode': 0, **chosen}
+    code = f"""
+import vapoursynth as vs
+vs.core.add_log_handler(lambda kind, text: 'RIFE' in text and print(text))
+vs.core.std.LoadPlugin({str(built('rifecpp_stub'))!r})
+like = dict(width=64, height=64, format=vs.YUV420P8, length=1, fpsnum=24, fpsden=1)
+clip = vs.core.std.Splice([vs.core.std.BlankClip(**like, color=[grey, 128, 128]) for grey in range(40, 130, 10)])
+names = dict(video_in=clip, container_fps=24.0, display_fps=60, user_data={json.dumps(options)!r})
+exec(open({str(ROOT / 'players/mpv-lazy/MEMC_RIFE_VK.vpy')!r}, encoding='utf-8').read(), names)
+names['clip'].get_frame(1)
+print(open({str(status)!r}, encoding='utf-8').read())
+"""
+    env = {**os.environ, 'RIFE_STUB_GPUS': gpus, 'XDG_CACHE_HOME': str(tmp_path), 'LOCALAPPDATA': str(tmp_path)}
+    said = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, env=env, check=True).stdout
+    now = json.loads(re.search(r'^\{.*', said, re.M)[0])
+    assert (now['device'], now['processor']) == (device, processor)
+    assert said.count('the processor computes: stub processor') == (processor and not chosen)
+
+
 def test_the_script_says_that_nothing_is_to_do(rife, small_model, tmp_path):
     """And what the filter before leaves behind does not take that back"""
     script, status = (ROOT / 'players/mpv-lazy/MEMC_RIFE_VK.vpy').read_text(encoding='utf-8'), tmp_path / 'status'
@@ -303,6 +329,8 @@ def test_the_level_that_is_wanted(rife, tmp_path, monkeypatch):
                 'p95_ms': ms,
                 'late': 0,
                 'left_out': 0,
+                'device': 'stub',
+                'processor': False,
                 'frames': 1,
             }
             del clip

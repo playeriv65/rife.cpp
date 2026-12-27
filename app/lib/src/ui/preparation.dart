@@ -5,6 +5,7 @@ import '../model/device.dart';
 import '../model/smoothing.dart';
 import '../state/devices.dart';
 import '../state/speed_test.dart';
+import 'device_texts.dart';
 import 'labels.dart';
 import 'report.dart';
 import 'timing_sign.dart';
@@ -51,7 +52,10 @@ class PreparationNote extends StatelessWidget {
         ],
       );
       if (trouble == null && change != null && test.change!.slowdown > 1) {
-        line = Tooltip(message: l10n.slowerReasons, child: line);
+        line = Tooltip(
+          message: DeviceTexts(l10n, processor: test.processor).slowerReasons,
+          child: line,
+        );
       }
     }
     return ConstrainedBox(
@@ -73,7 +77,7 @@ class PreparationLine extends StatelessWidget {
     builder: (context, _) {
       final l10n = L10n.of(context);
       final test = devices.speedTest;
-      final trouble = troubleOf(l10n, devices, devices.all.firstOrNull, test);
+      final trouble = troubleOf(l10n, devices, devices.used, test);
       final next = test.progress == null
           ? null
           : Preset.values.where((preset) => test.stateOf(preset, fps: fps).readiness != Readiness.ready).firstOrNull;

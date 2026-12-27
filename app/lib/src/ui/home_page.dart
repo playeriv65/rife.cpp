@@ -397,6 +397,7 @@ class _HomePageState extends State<HomePage> {
         ConstrainedBox(
           constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.4),
           child: QueueList(
+            speedTest: widget.devices.speedTest,
             queue: widget.queue,
             catalog: catalog,
             onCompare: _compare,

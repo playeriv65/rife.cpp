@@ -32,6 +32,7 @@ class PendingRun {
     double slowdown = 1,
     Set<String> leftOut = const {},
     Map<String, double> p99 = const {},
+    bool onProcessor = false,
   }) => _result.complete(
     MemoryRife._json({
       'ok': true,
@@ -42,6 +43,7 @@ class PendingRun {
         brief: arguments['extent'] == 'brief',
         leftOut: leftOut,
         p99: p99,
+        onProcessor: onProcessor,
       ),
     }),
   );

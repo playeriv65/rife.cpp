@@ -361,6 +361,48 @@ class L10nZh extends L10n {
   }
 
   @override
+  String get processorLabel => '计算设备';
+
+  @override
+  String get processorPath => '由处理器计算，速度低于显卡，耗电更多。';
+
+  @override
+  String processorHeavy(int percent) {
+    return '补帧占用处理器 $percent% 的时间，使用更快的级别可以省电。';
+  }
+
+  @override
+  String get processorLevelTooMuch => '该级别超出处理器的速度，部分新画面缺失。';
+
+  @override
+  String get processorVideosTooMuch => '处理器正在同时为两个视频补帧，速度不足。';
+
+  @override
+  String get processorHandTooSlow => '处理器速度不足以使用该级别，部分新画面会缺失。建议改用预设。';
+
+  @override
+  String get processorAllTooSlow => '处理器速度不足，使用最快的级别仍会缺失部分新画面。';
+
+  @override
+  String processorSlower(int percent) {
+    return '处理器比上次测速时慢约 $percent%，已重新选择级别';
+  }
+
+  @override
+  String processorFaster(int percent) {
+    return '处理器比上次测速时快约 $percent%，已重新选择级别';
+  }
+
+  @override
+  String get processorSlowerReasons => '常见原因：电脑使用电池供电、处于省电模式，或其他程序正在占用处理器。';
+
+  @override
+  String get processorFailed => '计算中断，可能是内存不足。';
+
+  @override
+  String get processorMissing => '没有可用的显卡，处理器也不支持 AVX2。请更新显卡驱动。';
+
+  @override
   String heavy(int percent) {
     return '补帧占用显卡 $percent% 的时间，使用更快的级别可以省电。';
   }

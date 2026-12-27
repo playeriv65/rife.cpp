@@ -81,7 +81,7 @@ class Reporter {
     'template': 'bug.yml',
     'report': number,
     'device': [
-      if (_devices.all.firstOrNull case final device?) [device.name, ?device.driver].join(' '),
+      if (_devices.used case final device?) [device.name, ?device.driver].join(' '),
       _system,
     ].join(', '),
   });

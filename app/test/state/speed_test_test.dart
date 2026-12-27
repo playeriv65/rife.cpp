@@ -52,7 +52,7 @@ void main() {
   test('the first start compiles, measures, and the presets become ready one after the other', () async {
     await computer.start();
     final run = computer.rife.speedTests.single;
-    expect(run.arguments, {'model': '4.25.lite-exits', 'device': '0'});
+    expect(run.arguments, {'model': '4.25.lite-exits'});
     expect(computer.rows, ['waiting 360/3', 'waiting 720/3', 'waiting 720/4']);
 
     run.compiles({

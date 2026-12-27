@@ -14,10 +14,10 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  filters/user_filters.h            |    1 +
  meson.build                       |    9 +
  meson.options                     |    1 +
- video/filter/rife_frames.h        |   87 ++
+ video/filter/rife_frames.h        |   90 ++
  video/filter/rife_frames_memory.c |  148 +++
- video/filter/vf_rife.c            | 1388 +++++++++++++++++++++++++++++
- 7 files changed, 1637 insertions(+)
+ video/filter/vf_rife.c            | 1428 +++++++++++++++++++++++++++++
+ 7 files changed, 1680 insertions(+)
  create mode 100644 video/filter/rife_frames.h
  create mode 100644 video/filter/rife_frames_memory.c
  create mode 100644 video/filter/vf_rife.c
@@ -82,10 +82,10 @@ index 3211082..5ea868a 100644
  option('win32-threads', type: 'feature', value: 'auto', description: 'win32 native threading')
 diff --git a/video/filter/rife_frames.h b/video/filter/rife_frames.h
 new file mode 100644
-index 0000000..cbc6635
+index 0000000..2abc9c2
 --- /dev/null
 +++ b/video/filter/rife_frames.h
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,90 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -131,6 +131,9 @@ index 0000000..cbc6635
 +    double (*level_milliseconds)(const rife *, int);
 +    rife_status (*set_gap)(rife *, float);
 +    const char *(*error)(void);
++    rife_status (*error_code)(void);
++    int (*best_gpu)(void);
++    const rife_gpu *(*describe_gpu)(int);
 +};
 +
 +// Where the pictures are that librife reads and writes
@@ -329,10 +332,10 @@ index 0000000..b179ba6
 +};
 diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
 new file mode 100644
-index 0000000..a67cd87
+index 0000000..051b659
 --- /dev/null
 +++ b/video/filter/vf_rife.c
-@@ -0,0 +1,1388 @@
+@@ -0,0 +1,1428 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -397,12 +400,13 @@ index 0000000..a67cd87
 +enum { AHEAD = 3, LONGEST_START = 12 }; // frames, see `starting`
 +enum { STEPS = 4000 }; // of 1/20 ms, for the times of all source frames
 +enum { KEEP = 60 }; // seconds, see `kept`
++enum { ANY_GPU = -2 }; // nobody has chosen one
 +
 +struct opts {
 +    char *library;
 +    char *model;
 +    char *cache;
-+    int gpu;
++    int gpu; // of rife_options, or ANY_GPU
 +    double fps;
 +    double display;
 +    char *level; // for rife_find_level
@@ -443,6 +447,7 @@ index 0000000..a67cd87
 +    struct priv *p;
 +    rife_video video;
 +    rife *r;
++    int gpu; // that `r` computes on
 +    char *error;
 +};
 +
@@ -465,6 +470,7 @@ index 0000000..a67cd87
 +    // worker only
 +    rife *r;
 +    rife_video video;    // that `r` and the output buffers were made for
++    int gpu;             // that `r` computes on
 +    bool waits;          // no level of `r` that keeps up is ready yet
 +    struct source last;
 +    double fps;          // output frames per second of the video; 0: no new ones
@@ -514,6 +520,7 @@ index 0000000..a67cd87
 +    int num_ms, at_ms, num_frame_ms, at_frame_ms;
 +    int64_t made, passed, left_out;
 +    char level[16];               // in use
++    const rife_gpu *device;       // that computes, NULL before there is a network
 +    double source_fps, output_fps, interval_ms;
 +};
 +
@@ -613,21 +620,43 @@ index 0000000..a67cd87
 +    return out;
 +}
 +
++// Where nobody has chosen a GPU and none runs the engine, or it computes wrong
++// pictures, the processor takes its place
++static void open_network(struct opening *o)
++{
++    struct priv *p = o->p;
++    bool any = p->opts->gpu == ANY_GPU;
++    o->gpu = any ? p->lib.best_gpu() : p->opts->gpu;
++    rife_options options = {
++        .model = p->model,
++        .gpu = o->gpu,
++        .network_height = p->opts->network_lines,
++        .realtime = 1,
++        .gpu_megahertz = p->opts->gpu_mhz,
++        .cache = p->cache,
++    };
++    const char *why = "no GPU here runs the engine";
++    o->r = p->lib.create(&options, &o->video);
++    if (!o->r && any && p->lib.error_code() == RIFE_WRONG_PICTURE &&
++        !p->lib.describe_gpu(RIFE_PROCESSOR)->missing) {
++        why = talloc_strdup(o, p->lib.error());
++        o->gpu = options.gpu = RIFE_PROCESSOR;
++        o->r = p->lib.create(&options, &o->video);
++    }
++    if (!o->r) {
++        o->error = talloc_strdup(o, p->lib.error());
++    } else if (any && o->gpu == RIFE_PROCESSOR) {
++        MP_INFO(p, "%s; the processor computes: %s\n", why,
++                p->lib.describe_gpu(o->gpu)->name);
++    }
++}
++
 +static MP_THREAD_VOID opener(void *arg)
 +{
 +    struct opening *o = arg;
 +    struct priv *p = o->p;
 +    mp_thread_set_name("vf/rife/open");
-+    o->r = p->lib.create(&(rife_options){
-+        .model = p->model,
-+        .gpu = p->opts->gpu,
-+        .network_height = p->opts->network_lines,
-+        .realtime = 1,
-+        .gpu_megahertz = p->opts->gpu_mhz,
-+        .cache = p->cache,
-+    }, &o->video);
-+    if (!o->r)
-+        o->error = talloc_strdup(o, p->lib.error());
++    open_network(o);
 +    mp_mutex_lock(&p->lock);
 +    p->opened = true;
 +    mp_cond_broadcast(&p->wakeup);
@@ -671,6 +700,7 @@ index 0000000..a67cd87
 +static struct {
 +    mp_static_mutex lock;
 +    rife *r;
++    int gpu;
 +    void (*destroy)(rife *r);
 +    rife_video video;
 +    char *key;
@@ -712,11 +742,12 @@ index 0000000..a67cd87
 +}
 +#endif
 +
-+static void keep(struct priv *p, rife *r, const rife_video *v)
++static void keep(struct priv *p, rife *r, int gpu, const rife_video *v)
 +{
 +    mp_mutex_lock(&kept.lock);
 +    drop_kept();
 +    kept.r = r;
++    kept.gpu = gpu;
 +    kept.destroy = p->lib.destroy;
 +    kept.video = *v;
 +    kept.key = talloc_strdup(NULL, p->key);
@@ -743,6 +774,7 @@ index 0000000..a67cd87
 +    rife *r = NULL;
 +    if (kept.r && same_video(&kept.video, v) && !strcmp(kept.key, p->key)) {
 +        r = kept.r;
++        p->gpu = kept.gpu;
 +        kept.r = NULL;
 +    }
 +    drop_kept();
@@ -754,7 +786,7 @@ index 0000000..a67cd87
 +{
 +    struct opening *o = end_opening(p);
 +    if (o && o->r)
-+        keep(p, o->r, &o->video);
++        keep(p, o->r, o->gpu, &o->video);
 +    talloc_free(o);
 +    mp_image_unrefp(&p->last.img);
 +    p->shown = NULL;
@@ -763,7 +795,7 @@ index 0000000..a67cd87
 +        mp_cond_wait(&p->wakeup, &p->lock);
 +    mp_mutex_unlock(&p->lock);
 +    if (p->r)
-+        keep(p, p->r, &p->video);
++        keep(p, p->r, p->gpu, &p->video);
 +    p->r = NULL;
 +    p->video = (rife_video){0};
 +}
@@ -800,6 +832,7 @@ index 0000000..a67cd87
 +               p->video.width, p->video.height, p->video.bits);
 +    mp_mutex_lock(&p->lock);
 +    p->credit = 0;
++    p->device = p->lib.describe_gpu(p->gpu);
 +    mp_mutex_unlock(&p->lock);
 +    return true;
 +}
@@ -836,6 +869,7 @@ index 0000000..a67cd87
 +        return true;
 +    struct opening *o = end_opening(p);
 +    p->r = o->r;
++    p->gpu = o->gpu;
 +    p->video = o->video;
 +    if (!o->r)
 +        fail(p, o->error);
@@ -1506,6 +1540,11 @@ index 0000000..a67cd87
 +    // In a second of the video. Those that show nothing new are not put out
 +    NUMBER("fps", "%.3f", p->output_fps);
 +    mp_tags_set_str(t, "level", p->level);
++    if (p->device) {
++        bool processor = p->device == p->lib.describe_gpu(RIFE_PROCESSOR);
++        mp_tags_set_str(t, "device", p->device->name);
++        mp_tags_set_str(t, "processor", processor ? "yes" : "no");
++    }
 +    // For all new frames between two of the video, copies included
 +    memcpy(ms, p->ms, sizeof(ms));
 +    double mean = sort_times(ms, p->num_ms);
@@ -1596,6 +1635,9 @@ index 0000000..a67cd87
 +    LOAD(level_milliseconds, "rife_level_milliseconds")
 +    LOAD(set_gap, "rife_set_gap")
 +    LOAD(error, "rife_error")
++    LOAD(error_code, "rife_error_code")
++    LOAD(best_gpu, "rife_best_gpu")
++    LOAD(describe_gpu, "rife_describe_gpu")
 +#undef LOAD
 +    p->lib = l;
 +    return true;
@@ -1695,7 +1737,7 @@ index 0000000..a67cd87
 +    {"library", OPT_STRING(library)},
 +    {"model", OPT_STRING(model), .flags = M_OPT_FILE},
 +    {"cache", OPT_STRING(cache), .flags = M_OPT_FILE},
-+    {"gpu", OPT_INT(gpu), M_RANGE(0, 99)},
++    {"gpu", OPT_CHOICE(gpu, {"auto", ANY_GPU}), M_RANGE(RIFE_PROCESSOR, 99)},
 +    {"fps", OPT_DOUBLE(fps), M_RANGE(0, 1000)},
 +    {"display", OPT_DOUBLE(display), M_RANGE(0, 1000)},
 +    {"level", OPT_STRING(level)},
@@ -1714,6 +1756,7 @@ index 0000000..a67cd87
 +        .priv_size = sizeof(OPT_BASE_STRUCT),
 +        .priv_defaults = &(const OPT_BASE_STRUCT) {
 +            .library = LIBRARY,
++            .gpu = ANY_GPU,
 +            .level = "quality",
 +            .share = 0.7,
 +        },

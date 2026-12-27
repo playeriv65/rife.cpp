@@ -4,8 +4,8 @@ For computers without a GPU that runs the engine: the same network with the same
 
 | | |
 |---|---|
-| used | where nobody has chosen a device, and no GPU runs the engine or the one that would be taken computes the test picture of the model wrongly ([vulkan.md](vulkan.md#is-the-picture-right)). A line says so: on stderr of `rife`, in the log of VapourSynth and of the Python package. A software driver for Vulkan does not count as a GPU |
-| ask for it | program: `device=cpu`, short form `-g -1`; C: `rife_options.gpu = RIFE_PROCESSOR`; VapourSynth: `gpu_id=-1`; Python: `rife.Interpolator(device=-1)` |
+| used | where nobody has chosen a device, and no GPU runs the engine or the one that would be taken computes the test picture of the model wrongly ([vulkan.md](vulkan.md#is-the-picture-right)). A line says so: on stderr of `rife`, in the log of VapourSynth, of the filter in our mpv and of the Python package; `processor` in the results of `device.benchmark` and `device.presets` and in the status of the plugin and of the filter is true. A software driver for Vulkan does not count as a GPU |
+| ask for it | program: `device=cpu`, short form `-g -1`; C: `rife_options.gpu = RIFE_PROCESSOR`; VapourSynth: `gpu_id=-1`; the filter in our mpv: `gpu=-1`; Python: `rife.Interpolator(device=-1)` |
 | needed | an x86-64 processor with AVX2, FMA and F16C: Intel from Haswell (2013) on, except most Pentium and Celeron, AMD from Zen on. On others the program runs as before and says what is missing |
 | threads | one per core that the process may use, at most 16; of four cores and more one is left to the player and the system. To leave more cores to others, start the program on fewer (`taskset`, `start /affinity`): `cores` of `rife device.describe device=cpu` says how many it sees |
 | file | no file of its own; it adds 0.3 MB to the program |

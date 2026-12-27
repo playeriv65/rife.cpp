@@ -88,6 +88,7 @@ local function describe()
     if now then
         text = text .. ('\n级别：%s（所选：%s）    每个新画面 %.1f 毫秒，95%% 不超过 %.1f    迟到 %.0f%%，跳过 %d')
             :format(name_of(now.level), name_of(level), now.mean_ms, now.p95_ms, 100 * now.late, now.left_out)
+        if now.processor then text = text .. '\n由处理器计算：' .. now.device end
     end
     return text
 end

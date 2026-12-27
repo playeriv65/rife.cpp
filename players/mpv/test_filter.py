@@ -1,6 +1,7 @@
 """The filter `rife` in mpv, without a GPU: the library is the stand-in of the tests, which makes frames out of nothing.
 
-uv run pytest players/mpv --mpv=<mpv with the patches> --library=build/librife_stub_shared.so --model=<file>"""
+PYTHONPATH=tools uv run python tests/test_checks.py build/stub.gguf
+uv run pytest players/mpv --mpv=<mpv with the patches> --library=build/librife_stub_shared.so --model=build/stub.gguf"""
 
 import json
 import re
@@ -203,6 +204,34 @@ def test_the_film_goes_on_when_the_gpu_fails(play, film, monkeypatch, smaller):
     assert mpv['video-out-params/w'] == 320  # not made smaller, as that is work of the GPU too
     times = [float(t) for t in re.findall(r'pts_time:([0-9.]+)', mpv.log.read_text())]
     assert len(times) > 100 and max(b - a for a, b in zip(times, times[1:], strict=False)) < 0.05
+
+
+@pytest.mark.parametrize(
+    'gpus, faults, chosen, device, says',
+    [
+        ('', '', {}, 'stub', None),
+        ('none', '', {}, 'stub processor', 'no GPU here runs the engine'),
+        ('old', '', {}, 'stub processor', 'no GPU here runs the engine'),
+        ('', 'plain=wrong', {}, 'stub processor', 'computes wrong pictures'),
+        ('', '', {'gpu': -1}, 'stub processor', None),
+        ('old', '', {'gpu': 0}, None, 'scalarBlockLayout'),  # one that was asked for is not replaced
+        ('', 'plain=wrong', {'gpu': 0}, None, 'computes wrong pictures'),
+    ],
+)
+def test_the_processor_computes_where_no_gpu_can(play, film, tmp_path, monkeypatch, gpus, faults, chosen, device, says):
+    monkeypatch.setenv('RIFE_STUB_GPUS', gpus)
+    monkeypatch.setenv('RIFE_STUB_FAULTS', faults)
+    mpv = play(film('24'), display=60, cache=tmp_path / 'cache', **chosen)
+    mpv.reaches('working' if device else 'failed')
+    on_processor = device == 'stub processor'
+    if device:
+        mpv.command('loadfile', str(film('25')))  # which takes the network over
+        assert mpv.until(lambda: mpv.said.get('source-fps') == '25.000' and mpv.said['state'] == 'working')
+        assert (mpv.said['device'], mpv.said['processor']) == (device, 'yes' if on_processor else 'no')
+    lines = re.findall('.*the processor computes: stub processor', mpv.log.read_text())
+    assert len(lines) == (on_processor and not chosen)
+    if says:
+        assert says in (lines[0] if lines else mpv.said['error'])
 
 
 def test_the_film_goes_on_while_the_network_is_compiled(play, film, monkeypatch):

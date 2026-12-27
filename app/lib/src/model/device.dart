@@ -95,7 +95,8 @@ class Device {
       ];
 
   /// The processor of the computer, which computes where no GPU can.
-  bool get isProcessor => id == 'cpu';
+  bool get isProcessor => id == processorId;
+  static const processorId = 'cpu';
 
   bool has(String feature) => features.any((f) => f.id == feature && f.present);
 }

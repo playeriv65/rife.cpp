@@ -616,7 +616,7 @@ void main() {
   testWidgets('the speed test runs at the first start, and its result is used', (tester) async {
     await open(tester);
     await wait(tester);
-    expect(rife.speedTests.single.arguments, {'model': '4.25.lite-exits', 'device': '0'});
+    expect(rife.speedTests.single.arguments, {'model': '4.25.lite-exits'});
     rife.speedTests.last.finishTest();
     await tester.pumpAndSettle();
     files.next = [_film];
@@ -627,7 +627,7 @@ void main() {
     // The next start of the program knows it
     final speed = (store.values['speed']! as Json).entries.single;
     expect(speed.key, 'a AMD 26.10.1 4.25.lite-exits 2026-12-22 0.1.0');
-    expect((speed.value! as Json).keys, ['sizes', 'rates', 'at']);
+    expect((speed.value! as Json).keys, ['sizes', 'device', 'processor', 'rates', 'at']);
     await tester.pumpWidget(const SizedBox());
     await open(tester);
     await wait(tester);
@@ -940,7 +940,7 @@ void main() {
       rife.speedTests.single.finishTest();
       await show(tester);
       await tap(tester, find.text('Use'));
-      expect(rife.speedTests.last.arguments, {'model': 'nightly', 'device': '0'});
+      expect(rife.speedTests.last.arguments, {'model': 'nightly'});
       rife.speedTests.last.finishTest();
       await tester.pumpAndSettle();
       expect((store.values['speed']! as Json).keys.last, 'a AMD 26.10.1 nightly 2026-12-22 0.1.0');

@@ -11,7 +11,7 @@ import '../ports/rife.dart';
 import 'models.dart';
 import 'preferences.dart';
 
-/// The GPU has another speed than when it was last measured.
+/// The GPU, or the processor, has another speed than when it was last measured.
 class SpeedChange {
   /// How many times as long it takes for a frame.
   final double slowdown;
@@ -34,7 +34,7 @@ class SpeedTest extends ChangeNotifier {
   final Preferences _preferences;
   final Models _models;
 
-  /// The GPU, by its number; null: the one that is used where none is chosen.
+  /// The GPU, by its number; null: what the program takes where none is chosen, for the tools and the player too.
   final String? _device;
   final DateTime Function() _clock;
 
@@ -67,8 +67,11 @@ class SpeedTest extends ChangeNotifier {
   String? get _key => _computer == null || _model == null ? null : '$_computer $_model $_version';
   String? _gpu, _driver;
 
-  /// The name of the tested GPU.
-  String? get gpu => _gpu;
+  /// The name of what was tested: the GPU, or the processor in its place.
+  String? get gpu => _result?['device'] as String? ?? _gpu;
+
+  /// Whether the processor computes: there is no GPU for it, or the test has found that it computes wrong pictures.
+  bool get processor => _result?['processor'] as bool? ?? _id == Device.processorId;
 
   String? _id;
 
@@ -263,7 +266,7 @@ class SpeedTest extends ChangeNotifier {
   Json? get report => _result == null && (_wrong ?? _failure) == null
       ? null
       : {
-          'device': ?_gpu,
+          'device': ?gpu,
           'driver': ?_driver,
           'model': ?_model,
           'busy': busy,
@@ -285,7 +288,7 @@ class SpeedTest extends ChangeNotifier {
 
   /// What the GPU reaches in small kernels, whatever the model; null before the test.
   Rates? get rates => _allRates == null ? null : Rates.fromJson({..._allRates!, ...?now?.json});
-  Json? get _allRates => (_preferences['rates'] as Json?)?['$_computer $_version'] as Json?;
+  Json? get _allRates => processor ? null : (_preferences['rates'] as Json?)?['$_computer $_version'] as Json?;
 
   /// Whether the GPU has the time for new frames of a level.
   static bool keepsUp(Speed speed, {int fps = 60}) => speed.p99Ms <= msFor(fps);
@@ -335,7 +338,7 @@ class SpeedTest extends ChangeNotifier {
     }
     if (look && await _hasChanged(model.id, abort, share)) await _adapt(model.id, abort, share);
     _found = null;
-    if (small && !abort.isCompleted) {
+    if (small && !processor && !abort.isCompleted) {
       notifyListeners();
       await _measureRates(abort.future);
     }
@@ -352,7 +355,7 @@ class SpeedTest extends ChangeNotifier {
     try {
       final result = await _rife.run(
         'device.presets',
-        {'model': model, 'device': _id!, if (briefly) 'extent': 'brief'},
+        {'model': model, 'device': ?_device, if (briefly) 'extent': 'brief'},
         onProgress: (progress) => _show(share * progress.fraction),
         onFields: (fields) {
           _kernels = fields['kernels'] as Json?;
@@ -370,6 +373,8 @@ class SpeedTest extends ChangeNotifier {
       _looked = true;
       return {
         'sizes': result['sizes'],
+        'device': ?result['device'],
+        'processor': ?result['processor'],
         'rates': ?result['rates'],
         'at': _clock().toIso8601String(),
         'cpu': ?result['cpu_mean_ms'],
@@ -518,9 +523,11 @@ class SpeedTest extends ChangeNotifier {
       _gpu = gpu['name'] as String?;
       _driver = gpu['driver'] as String?;
       _id = gpu['id'] as String?;
-      _computer = '${gpu['uuid']} ${gpu['driver']}';
+      // By its number it has results of its own: without one they may be those of the processor in its place
+      _computer = [gpu['uuid'], gpu['driver'], if (_device != null) 'by number'].join(' ');
       _version = program['version'] as String?;
       await _models.ready;
+      _modelChanged(); // the list may have come before this test was made
       _asked = true;
       await _renew();
     } on RifeException {

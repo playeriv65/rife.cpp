@@ -95,6 +95,18 @@ void main() {
     expect(rife.speedTests, hasLength(4));
   });
 
+  testWidgets('the page is about the processor where it replaces a GPU', (tester) async {
+    rife.devices.add(processor);
+    await open(tester);
+    rife.speedTests.last.finishTest(onProcessor: true);
+    await tester.pumpAndSettle();
+    expect(find.text('Computed by the processor, slower than a GPU and with more power.'), findsOneWidget);
+    expect(find.text('Device'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'AMD Radeon 780M'));
+    await tester.pumpAndSettle();
+    expect(find.text('Computed by the processor, slower than a GPU and with more power.'), findsNothing);
+  });
+
   testWidgets('another GPU says what it lacks', (tester) async {
     await open(tester);
     await tester.tap(find.widgetWithText(ChoiceChip, 'NVIDIA GeForce GTX 750'));
