@@ -212,7 +212,7 @@ class WebRife implements Rife {
     }
 
     for (final (i, height) in lines.indexed) {
-      final size = FrameSize(width: height * 16 ~/ 9, height: height, hint: hint, compare: !brief && i == 0);
+      final size = FrameSize(width: height * 16 ~/ 9, height: height, hint: hint, brief: brief);
       final SizeTimes found;
       try {
         found = await (await engine).presets(model, size, signal, told.toJS).toDart;

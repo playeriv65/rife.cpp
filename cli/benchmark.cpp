@@ -248,7 +248,7 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
     run.progress(done / whole, (whole - done) / 1e3);
   };
 
-  WarmUp warm_up(!briefly);
+  WarmUp warm_up(!briefly, 0, briefly);
   int hint = -1;
   for (const int lines : all) {
     const bool first = lines == all[0];

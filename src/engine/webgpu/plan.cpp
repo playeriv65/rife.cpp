@@ -460,7 +460,7 @@ EXPORT(rife_web_search_place) int rife_web_search_place() { return search->place
 
 // When a speed test begins to count, ../../core/warm_up.h. now: ms of any clock
 std::unique_ptr<WarmUp> warm_up;
-EXPORT(rife_web_warm_up) void rife_web_warm_up(int first, double tick) { warm_up = std::make_unique<WarmUp>(first != 0, tick); }
+EXPORT(rife_web_warm_up) void rife_web_warm_up(int first, double tick, int brief) { warm_up = std::make_unique<WarmUp>(first != 0, tick, brief != 0); }
 EXPORT(rife_web_warm_up_begin) void rife_web_warm_up_begin(double now, double span) { warm_up->begin(now, span, 101); }
 EXPORT(rife_web_warm_up_add) int rife_web_warm_up_add(double ms, double now) { return warm_up->add(ms, now); }
 EXPORT(rife_web_warm_up_settled) int rife_web_warm_up_settled() { return warm_up->settled(); }

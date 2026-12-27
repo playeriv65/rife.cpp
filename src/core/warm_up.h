@@ -21,15 +21,15 @@ class WarmUp {
  public:
   enum Step { WARM, COUNT, ENOUGH };  // the time does not count; it does; it is the last one that has to
 
-  // first: nothing has kept this GPU busy before. tick: as for `steady`
-  explicit WarmUp(bool first = true, double tick = 0) : first_(first), tick_(tick) {}
+  // first: nothing has kept this GPU busy before. tick: as for `steady`. brief: a few times are enough, and other programs are not waited for
+  explicit WarmUp(bool first = true, double tick = 0, bool brief = false) : first_(first), brief_(brief), tick_(tick) {}
 
   // Something else is timed from now on, for `span` ms and with `enough` times that count, but where it takes long not for more than kLongest. now: ms of any
   // clock
   void begin(double now, double span, int enough) {
     least_ = first_ ? kFirst : paused_ || now - last_ > kPause ? kAfterPause : kNext;
-    most_ = settled_ ? 4 * least_ + 2000 : least_;  // somebody waits: other programs will not be gone at the next level
-    begun_ = now, span_ = span, enough_ = enough, counted_ = 0, counts_ = false;
+    most_ = settled_ && !brief_ ? 4 * least_ + 2000 : least_;  // somebody waits: other programs will not be gone at the next level
+    begun_ = now, span_ = span, enough_ = brief_ ? kFew : enough, counted_ = 0, counts_ = false;
     latest_.clear();
   }
   Step add(double ms, double now) {
@@ -57,7 +57,9 @@ class WarmUp {
   static constexpr int kFew = 8;
   static constexpr double kLongest = 2000;
 
-  bool first_, paused_ = true, settled_ = true, counts_ = false;
+  bool first_;
+  const bool brief_;
+  bool paused_ = true, settled_ = true, counts_ = false;
   const double tick_;
   double least_ = 0, most_ = 0, begun_ = 0, last_ = 0, span_ = 0;
   int enough_ = 0, counted_ = 0;

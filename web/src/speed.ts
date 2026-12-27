@@ -5,12 +5,13 @@ const AHEAD = 6; // on their way: with few the GPU waits for the browser and low
 const TICK = 0.1; // ms: browsers round to it
 
 export class SpeedTest {
-  // first: nothing has kept the GPU busy before
+  // first: nothing has kept the GPU busy before. brief: a few times are enough
   constructor(
     private readonly wasm: Pick<Exports, 'rife_web_warm_up' | 'rife_web_warm_up_begin' | 'rife_web_warm_up_add' | 'rife_web_warm_up_settled'>,
     first: boolean,
+    brief = false,
   ) {
-    wasm.rife_web_warm_up(Number(first), TICK);
+    wasm.rife_web_warm_up(Number(first), TICK, Number(brief));
   }
 
   // ms of the work, which says itself how long the GPU took, or 0 where the browser does not tell. span: ms that count at least

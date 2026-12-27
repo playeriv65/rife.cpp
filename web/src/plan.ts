@@ -97,7 +97,7 @@ export interface Exports {
   rife_web_search_found(preset: number, fps: number): number;
   rife_web_search_keeps_up(fps: number): number;
   rife_web_search_place(): number;
-  rife_web_warm_up(first: number, tick: number): void;
+  rife_web_warm_up(first: number, tick: number, brief: number): void;
   rife_web_warm_up_begin(now: number, span: number): void;
   rife_web_warm_up_add(ms: number, now: number): number;
   rife_web_warm_up_settled(): number;

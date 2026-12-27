@@ -185,7 +185,7 @@ EXPORT int fastest_way_of(const double* times, int rounds, int ways) {
   return static_cast<int>(fastest_way(all));
 }
 EXPORT int is_steady(const double* ms, int count) { return steady({ms, ms + count}); }
-EXPORT WarmUp* warm_up_new(int first, double tick) { return new WarmUp(first != 0, tick); }
+EXPORT WarmUp* warm_up_new(int first, double tick, int brief) { return new WarmUp(first != 0, tick, brief != 0); }
 EXPORT void warm_up_delete(WarmUp* w) { delete w; }
 EXPORT void warm_up_begin(WarmUp* w, double now, double span) { w->begin(now, span, 101); }
 EXPORT int warm_up_add(WarmUp* w, double ms, double now) { return w->add(ms, now); }

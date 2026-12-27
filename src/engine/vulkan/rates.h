@@ -17,7 +17,7 @@ class Rates {
   struct Memory {
     Rate read, write, copy;  // GB/s
   };
-  explicit Rates(Vulkan& vulkan, bool first = true);  // first: as for WarmUp
+  explicit Rates(Vulkan& vulkan, bool warm = false);  // warm: something has just kept the GPU busy
 
   // TFLOPS. kind: mad16 or mad32
   Rate multiply_add(const std::string& kind, int lanes, int groups);
@@ -42,8 +42,7 @@ class Rates {
  private:
   static constexpr size_t kBig = size_t{64} << 20;
   std::vector<uint16_t> noise_;  // fp16 values from 0.5 to 1
-  WarmUp warm_up_;
-  bool warm_ = false;
+  bool warm_;
   Rate fast(const Launch& l, int reps);  // `best`, with fewer repetitions where one takes long
   // The rate of `work` per group, with so many groups that a launch takes some tenths of a millisecond: a slow GPU would work for seconds on all of them
   template <class F>

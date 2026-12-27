@@ -48,9 +48,9 @@ extension type ModelFile._(JSObject _) implements JSObject {
   }
 }
 
-/// hint: `place` of the size before, else -1. compare: which form of the kernels is the faster one.
+/// hint: `place` of the size before, else -1.
 extension type FrameSize._(JSObject _) implements JSObject {
-  external factory FrameSize({int width, int height, int hint, bool compare});
+  external factory FrameSize({int width, int height, int hint, bool brief});
 }
 
 /// One of the `sizes` of `device.presets`, as JSON.

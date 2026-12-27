@@ -71,16 +71,17 @@ const mean = (all: number[]) => all.reduce((x, y) => x + y, 0) / all.length;
 let forms: Forms | undefined; // of the last whole test on this page
 
 // One of the `sizes` of `device.presets`, as JSON, for one size of video: times levels with grey frames that lie on the GPU, only as many as it needs. hint: `place` of the size before, else -1.
-// compare: which form of the kernels is the faster one; else it is known from before. settled: other programs did not disturb it. told: gets the fields of the progress as JSON: `kernels`, only without a hint, `timing`, and in `sizes` this size alone
+// brief: a look at whether the GPU is as fast as in the last whole test, which has found out which form of the kernels is the faster one. settled: other programs did not disturb it. told: gets the fields of the progress as JSON: `kernels`, only without a hint, `timing`, and in `sizes` this size alone
 export async function presets(
   file: File,
-  { width, height, hint, compare }: { width: number; height: number; hint: number; compare: boolean },
+  { width, height, hint, brief }: { width: number; height: number; hint: number; brief: boolean },
   signal: AbortSignal,
   told: (json: string) => void,
 ): Promise<{ json: string; place: number; settled: boolean; forms?: string }> {
   const [options, own] = [{ model: await load(file), plan: await plan(), video: { width, height, rgb: false }, fullRange: true }, await adapter()];
-  if (compare) forms = undefined;
-  let fp16 = compare || (forms ? faster(forms) : half(await kept()));
+  const first = hint < 0 && !brief; // of a whole test
+  if (first) forms = undefined;
+  let fp16 = first || (forms ? faster(forms) : half(await kept()));
   let device = await open(own, needs(own, fp16));
   let failures = 0;
   // After the GPU gave up: a new device, if that was the reason for `e`
@@ -99,7 +100,7 @@ export async function presets(
   };
   const grey: Source = () => {};
   let id = 0;
-  const speed = new SpeedTest(await instance(options.plan), hint < 0);
+  const speed = new SpeedTest(await instance(options.plan), first, brief);
   const times = (level: number, span: number) =>
     speed.times(() => rife.interpolate({ id: id++, source: grey }, { id, source: grey }, 0.5, level), span, signal);
   // Both forms make frames at the first level, that with 16 bits last: mostly it is the one that stays
@@ -115,7 +116,7 @@ export async function presets(
   let rife: Rife;
   try {
     rife = await Rife.open(device, options);
-    if (compare && own.features.has('shader-f16')) {
+    if (first && own.features.has('shader-f16')) {
       forms = await timeForms().catch(async (e) => void (await reopen(e, 'the two forms of the kernels')));
       if (!faster(forms)) await use(false);
     }

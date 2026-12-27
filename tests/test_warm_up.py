@@ -12,7 +12,7 @@ WARM, COUNT, ENOUGH = range(3)
 def core():
     core = c.CDLL(str(built('rife_core')))
     core.warm_up_new.restype = c.c_void_p
-    core.warm_up_new.argtypes = c.c_int, c.c_double
+    core.warm_up_new.argtypes = c.c_int, c.c_double, c.c_int
     core.warm_up_delete.argtypes = core.warm_up_settled.argtypes = (c.c_void_p,)
     core.warm_up_begin.argtypes = core.warm_up_add.argtypes = c.c_void_p, c.c_double, c.c_double
     return core
@@ -59,8 +59,8 @@ class Gpu:
 class Test:
     __test__ = False
 
-    def __init__(self, core, gpu, first=1, tick=0.0):
-        self.core, self.gpu, self.warm_up = core, gpu, core.warm_up_new(first, tick)
+    def __init__(self, core, gpu, first=1, tick=0.0, brief=0):
+        self.core, self.gpu, self.warm_up = core, gpu, core.warm_up_new(first, tick, brief)
 
     def time(self, span=250):
         """What counts, and ms until then"""
@@ -115,6 +115,17 @@ def test_other_programs(core):
     test = Test(core, gpu)
     assert round(test.time()[1], -2) == 10000 and not test.settled
     assert round(test.time()[1], -2) == 300 and not test.settled
+
+
+@pytest.mark.parametrize('frame', [1, 12])
+def test_a_brief_look(core, frame):
+    """At every start of a program: a few times are enough, and nobody waits for other programs to end"""
+    quiet, disturbed = Gpu(frame), Gpu(frame, slow_for=0, noise=lambda n: 1 + 0.5 * (n // 3 % 2))
+    for gpu, settled in ((quiet, True), (disturbed, False)):
+        test = Test(core, gpu, first=0, brief=1)
+        counted = [len(test.time(120)[0]) for _ in range(2)]
+        assert gpu.now < 1800 and min(counted) >= 8
+        assert test.settled == settled
 
 
 def test_a_browser_that_rounds(core):

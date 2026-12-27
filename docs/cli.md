@@ -158,7 +158,7 @@ A level keeps up if `gpu_p95_ms` is well below the time per new frame, 20.8 ms f
 then even the fastest level takes long.
 
 `device.presets` finds out what the presets `smooth`, `balanced` and `quality` are for `model` on `device` ([levels.md](levels.md)), in about ten seconds. It times only the levels that it has to, at full load. With `extent=brief` it looks
-at 1080p only and for a shorter time, five seconds with kernels that are compiled: enough to see whether the GPU is still as fast as it was.
+at 1080p only and for a shorter time, two seconds with kernels that are compiled: enough to see whether the GPU is still as fast as it was.
 
 | | |
 |---|---|
