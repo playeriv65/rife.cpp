@@ -23,7 +23,7 @@ cmake --build "$made/rife" --parallel "${RIFE_JOBS:-$(nproc)}" --target rife rif
 [ -z "${RIFE_HEXAGON_SDK:-}" ] || cp "$made"/rife/librife_dsp_v*.so "$libs/"
 cp "$player"/lib/arm64-v8a/*.so "$libs/"
 "$bin/aarch64-linux-android31-clang" -shared -O2 -Wall -Wextra -Werror -fvisibility=hidden -s -I"$player/include" -o "$libs/libmpv_host.so" \
-  "$app/android/native/mpv_host.c" -L"$libs" -lmpv -lavcodec
+  "$app/native/mpv_host.c" -L"$libs" -lmpv -lavcodec
 
 cp "$app/player/mpv.conf" "$program/player/settings/"
 cp "$model" "$program/models/"

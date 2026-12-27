@@ -1,11 +1,11 @@
 // The real mpv in this process, on a computer without a screen: options, connection, end and a second start.
-//   cc -shared -fPIC -I<include of mpv> android/native/mpv_host.c -o libmpv_host.so -L<libraries> -lmpv && KIT_MPV_HOST=libmpv_host.so flutter test test/android
+//   cc -shared -fPIC -I<include of mpv> native/mpv_host.c -o libmpv_host.so -L<libraries> -lmpv && KIT_MPV_HOST=libmpv_host.so flutter test test/desktop/mpv_library_test.dart
 
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:rife_panel/src/android/mpv_library.dart';
+import 'package:rife_panel/src/desktop/mpv_library.dart';
 import 'package:rife_panel/src/desktop/folders.dart';
 import 'package:rife_panel/src/desktop/mpv_player.dart';
 import 'package:rife_panel/src/model/player_status.dart';
@@ -26,12 +26,13 @@ void main() {
   MpvLibrary mpv(Map<String, String> settings) => MpvLibrary(
     folders,
     library: library!,
+    engine: 'librife.so',
     settings: settings,
     certificates: Future.value('/no/file'),
     nameOf: (address) async => 'A film.mp4',
     screen: const Screen(width: 2772, height: 1272, rate: 120),
   );
-  const silent = {'ao': 'null', 'hwdec': 'no', 'autocreate-playlist': 'no'};
+  const silent = {'vo': 'null', 'ao': 'null', 'hwdec': 'no', 'autocreate-playlist': 'no'};
 
   test('plays, says what it does, ends and starts again', () async {
     final player = MpvPlayer(mpv(silent), folders);

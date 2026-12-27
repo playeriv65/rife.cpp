@@ -562,6 +562,21 @@ class L10nZh extends L10n {
   String get settings => '设置';
 
   @override
+  String get settingsMenu => '设置…';
+
+  @override
+  String get fileMenu => '文件';
+
+  @override
+  String get openMenu => '打开…';
+
+  @override
+  String get viewMenu => '显示';
+
+  @override
+  String get windowMenu => '窗口';
+
+  @override
   String get language => '语言';
 
   @override

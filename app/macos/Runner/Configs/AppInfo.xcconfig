@@ -1,0 +1,5 @@
+// The name of the program and of its folder; app/tool/build_macos.sh knows it too
+PRODUCT_NAME = RIFE Kit
+// As on the other systems (linux/CMakeLists.txt), but Apple allows no underscore
+PRODUCT_BUNDLE_IDENTIFIER = com.playeriv65.rife-kit
+PRODUCT_COPYRIGHT = Copyright 2026 playeriv65, Apache License 2.0

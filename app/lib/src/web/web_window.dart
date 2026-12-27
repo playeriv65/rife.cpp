@@ -21,6 +21,8 @@ class WebWindow implements AppWindow {
   Future<void> placePicture(Rect? place) async => _picture.place(place);
   @override
   Stream<Drag> get drags => const Stream.empty();
+  @override
+  Stream<bool> get fullScreens => const Stream.empty();
 
   @override
   Future<void> setFullScreen(bool on) async {

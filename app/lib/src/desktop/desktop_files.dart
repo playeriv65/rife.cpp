@@ -29,6 +29,8 @@ class DesktopFiles implements Files {
     path = p.normalize(path); // Explorer takes no slashes, which a list of mpv can have
     if (Platform.isWindows) {
       await Process.start('explorer.exe', ['/select,', path]);
+    } else if (Platform.isMacOS) {
+      await Process.start('open', ['-R', path]);
     } else {
       await Process.start('xdg-open', [p.dirname(path)]);
     }
@@ -37,7 +39,7 @@ class DesktopFiles implements Files {
   @override
   Future<void> browse(Uri page) => Platform.isWindows
       ? Process.start('rundll32.exe', ['url.dll,FileProtocolHandler', '$page'])
-      : Process.start('xdg-open', ['$page']);
+      : Process.start(Platform.isMacOS ? 'open' : 'xdg-open', ['$page']);
 
   @override
   Future<void> release(String path) async {}

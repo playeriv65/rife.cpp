@@ -13,4 +13,13 @@ void main() {
     expect(kernels(p.join('user', 'cache'), {cache: p.join('user', 'cache')}), p.join('user', 'cache', 'rife.cpp'));
     expect(kernels(p.join('system', 'rife-kit')), p.join('system', 'rife.cpp'));
   });
+
+  test('on a Mac everything has the place that Apple gives it', () {
+    final folders = Folders.mac('/Users/a', '/Applications/RIFE Kit.app/Contents');
+    expect(folders.settings, '/Users/a/Library/Application Support/RIFE Kit');
+    expect(folders.cache, '/Users/a/Library/Caches/RIFE Kit');
+    expect(folders.tool('rife', 'tools'), '/Applications/RIFE Kit.app/Contents/Resources/tools/rife');
+    // Where `rife` looks, which asks XDG_CACHE_HOME first
+    expect(folders.kernels, '${folders.environment['XDG_CACHE_HOME']}/rife.cpp');
+  }, skip: Platform.isWindows);
 }

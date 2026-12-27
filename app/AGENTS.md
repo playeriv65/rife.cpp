@@ -9,8 +9,8 @@ parameter of the program appears here by itself; `lib/src/ui/labels.dart` has it
 | `ports` | what the platform has to bring: `Rife` runs actions, `Files` chooses and shows files, `Player` plays a video in a `AppWindow` of our window, `Store` keeps settings |
 | `state` | devices, catalog, chosen options, queue, pictures to show, playback, speed test; `ChangeNotifier`, no widgets |
 | `ui` | widgets |
-| `android` | the same for a phone or tablet: `Phone` asks the part in Kotlin (`android/app/src/main/kotlin`), `MpvLibrary` runs mpv in this process (`android/native/mpv_host.c`). What both have in common is in `desktop` |
-| `desktop` | the ports with processes and dialogs; the only place for `dart:io`. `Folders` says where everything is and where it may write |
+| `android` | the same for a phone or tablet: `Phone` asks the part in Kotlin (`android/app/src/main/kotlin`), `PhoneMpv` has mpv's settings there. What both have in common is in `desktop` |
+| `desktop` | the ports with processes and dialogs; the only place for `dart:io`. `Folders` says where everything is and where it may write. `MpvLibrary` runs mpv in this process (`native/mpv_host.c`), for Android and macOS |
 | `web` | the ports in a browser, on the engine of `../web`; the only place for `dart:js_interop` and `package:web` |
 
 `main.dart` starts `start_web.dart` in a browser and `start_native.dart` elsewhere.
@@ -20,13 +20,14 @@ and `device.presets`; `flutter build web -t test/support/device_page_alone.dart`
 
 ```
 flutter test                                                            # with stand-ins, no ffmpeg needed
-uvx --with psutil,pynput,pillow,python-xlib pytest window_test --panel=<RIFE Kit>   # the built panel with a real mpv, mouse and keys; takes over the screen
+uvx --with psutil,pynput,pillow,python-xlib pytest window_test --panel=<RIFE Kit>   # (on a Mac pyobjc-framework-ApplicationServices for python-xlib) the built panel with a real mpv, mouse and keys; takes over the screen
 RIFE_FFMPEG=<ffmpeg> xvfb-run flutter test integration_test -d linux    # window, processes and videos are real
   RIFE_PROGRAM=<rife>                                                   # the real program instead of the stand-in
   PANEL_SHOTS=<folder> PANEL_CLIP=<video>                               # screenshots of every page
 DEVICE_SHOTS=<folder> CJK_FONT=<font> flutter test test/ui/preparation_test.dart   # pictures of the page "This device" in all states
 tool/build_ffmpeg.sh <work folder> <output folder>                      # the ffmpeg that ships for Windows
 tool/build_android.sh <player> <model.gguf>                               # the APK (docs/android.md)
+tool/build_macos.sh <player> <model.gguf> [demo.mp4]                    # RIFE Kit.app and its disk image, on a Mac (docs/macos.md)
 tool/build_page.sh                                                      # the web page without the engine, in build/page
 tool/build_web.sh <releases> <output folder>                            # the same with engine and models, after `npm run build` in ../web
 CHROME_EXECUTABLE=<chrome> flutter test --platform chrome test/web        # its ports
@@ -42,6 +43,13 @@ uv run icon/make.py                                                     # the ic
 - `test/support/playback_bench.dart` lets things happen to the playback by name (opened, late, jump, pause, minutes pass) without a player or waiting: the place for a new case about its states.
 - A filter, encoder or muxer that the program starts to use has to be added to `tool/build_ffmpeg.sh`; CI runs the panel with that build on Windows.
 - Closing standard input is the only way to cancel that works on Windows and after a crash of the panel; never `kill` the program, its ffmpeg would go on.
+
+## On a Mac
+
+- docs/macos.md. The window's part is `macos/Runner/AppWindow.swift`, which answers what `NativeWindow` asks. Dart runs on the main thread there: whatever changes the size of the window waits until Dart's call has been answered (`afterDart`), or Flutter stands still for a second.
+- Nothing in mpv may wait for the main thread, for the same reason (`players/mpv/patches/0004`).
+- `.github/workflows/macos.yml` is the Mac: pages, package, player. Its GPU is a virtual one: MoltenVK crashes there with textures in heaps, hence `MVK_CONFIG_USE_MTLHEAP=0`, and its times say nothing.
+- Keys are written as elsewhere in `Act`; `Ctrl` there is Cmd on a Mac (`ui/player/key_names.dart`).
 
 ## In a browser
 

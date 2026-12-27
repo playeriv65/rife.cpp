@@ -3,10 +3,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-import 'src/android/licenses.dart';
-import 'src/android/mpv_library.dart';
 import 'src/android/phone.dart';
 import 'src/android/phone_files.dart';
+import 'src/android/phone_mpv.dart';
 import 'src/android/phone_rife.dart';
 import 'src/desktop/comparison_folder.dart';
 import 'src/desktop/desktop_files.dart';
@@ -14,7 +13,9 @@ import 'src/desktop/file_log.dart';
 import 'src/desktop/file_store.dart';
 import 'src/desktop/folders.dart';
 import 'src/desktop/http_reports.dart';
+import 'src/desktop/licenses.dart';
 import 'src/desktop/mpv_host.dart';
+import 'src/desktop/mpv_library.dart';
 import 'src/desktop/mpv_player.dart';
 import 'src/desktop/native_window.dart';
 import 'src/desktop/process_rife.dart';
@@ -26,7 +27,8 @@ import 'src/ui/about.dart';
 import 'src/ui/app.dart';
 
 /// [arguments]: a video to play.
-Future<Widget> start(List<String> arguments) => Platform.isAndroid ? _onPhone() : _onDesktop(arguments.firstOrNull);
+Future<Widget> start(List<String> arguments) =>
+    Platform.isAndroid ? _onPhone() : _onDesktop(arguments.where((a) => !a.startsWith('-')).firstOrNull);
 
 /// The page of the browser extension in the store; empty until it is there.
 const _extension = String.fromEnvironment('EXTENSION_STORE');
@@ -54,6 +56,8 @@ Demo? _demo(Folders folders) {
 Future<Widget> _onDesktop(String? video) async {
   final folders = Folders.find(), system = _system();
   final log = _log(folders, system);
+  if (Platform.isMacOS) LicenseRegistry.addLicense(() => licensesOf(folders));
+  final window = NativeWindow(onEnding: log.end, pictureBelow: Platform.isMacOS);
   return PanelApp(
     log: log,
     reports: _reports,
@@ -61,16 +65,39 @@ Future<Widget> _onDesktop(String? video) async {
     system: system,
     rife: LoggedRife(ProcessRife.of(folders, said: (line) => log.add('rife', line)), log),
     files: DesktopFiles(),
-    player: MpvPlayer(MpvProcess(folders), folders, said: (line) => log.add('mpv', line)),
-    window: NativeWindow(onEnding: log.end),
+    player: MpvPlayer(
+      Platform.isMacOS ? _mpvOnMac(folders) : MpvProcess(folders),
+      folders,
+      said: (line) => log.add('mpv', line),
+    ),
+    window: window,
     preferences: await Preferences.load(FileStore.of(folders)),
-    video: video,
+    video: video ?? (Platform.isMacOS ? await window.firstHanded() : null),
+    handed: window.handed,
+    menuBar: Platform.isMacOS,
     demo: _demo(folders),
-    comparisons: ComparisonFolder(folders.comparisons),
+    // The other methods have no engine for Metal
+    comparisons: Platform.isMacOS ? null : ComparisonFolder(folders.comparisons),
     setsUpPlayers: Platform.isWindows,
     onExtension: _extension.isEmpty ? null : () => Process.start('explorer.exe', [_extension]),
   );
 }
+
+/// Below what Flutter draws, in a view of the window (macos/Runner/AppWindow.swift). The libraries are in the bundle's folder `Frameworks`.
+MpvLibrary _mpvOnMac(Folders folders) => MpvLibrary(
+  folders,
+  library: '@rpath/libmpv_host.dylib',
+  engine: '@rpath/librife.dylib',
+  settings: const {
+    'vo': 'gpu-next',
+    'gpu-api': 'vulkan',
+    'gpu-context': 'macembed',
+    'force-window': 'yes',
+    'ao': 'coreaudio',
+  },
+  drawsInPicture: true,
+  secondProgram: folders.tool('glance', 'player'),
+);
 
 Future<Widget> _onPhone() async {
   final phone = await Phone.find();
@@ -80,7 +107,9 @@ Future<Widget> _onPhone() async {
   final mpv = MpvLibrary(
     folders,
     library: 'libmpv_host.so',
-    settings: MpvLibrary.settingsFor(folders),
+    engine: 'librife.so',
+    settings: PhoneMpv.settingsFor(folders),
+    megahertz: PhoneMpv.megahertz,
     certificates: phone.certificates,
     nameOf: phone.nameOf,
     screen: phone.screen,

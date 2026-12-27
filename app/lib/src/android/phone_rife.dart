@@ -7,7 +7,7 @@ import 'package:path/path.dart' as p;
 import '../../l10n/generated/app_localizations.dart';
 import '../model/action.dart';
 import '../ports/rife.dart';
-import 'mpv_library.dart';
+import 'phone_mpv.dart';
 import 'phone.dart';
 
 /// The program `rife` on a phone, where [_rife] starts it: it gets paths instead of the addresses that Android's picker gives, and works on while another
@@ -39,7 +39,7 @@ class PhoneRife implements Rife {
     final given = {
       for (final MapEntry(:key, :value) in arguments.entries) key: value is String ? await _fileOf(value) : value,
       // As fast as in the player
-      if (action == 'device.presets') 'gpu_mhz': MpvLibrary.megahertz,
+      if (action == 'device.presets') 'gpu_mhz': PhoneMpv.megahertz,
     };
     if (!_makesVideos.contains(action)) {
       return _rife.run(

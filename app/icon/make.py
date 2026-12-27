@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["pillow", "resvg-py"]
 # ///
-"""Makes the icons of Windows, Linux, Android and the browser extension from icon.svg: uv run icon/make.py"""
+"""Makes the icons of Windows, Linux, macOS, Android and the browser extension from icon.svg: uv run icon/make.py"""
 
 import io
 from pathlib import Path
@@ -40,3 +40,8 @@ for density, scale in {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi
     inner = render(round(46 * scale))
     whole.paste(inner, (round(31 * scale),) * 2)
     whole.save(folder / 'ic_launcher_foreground.png')
+# macOS draws no shape around an icon, but expects one: a plate of 824 in 1024 with round corners, for which the drawing has no room of its own
+plate = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#ECEFF2"/>
+</linearGradient></defs><rect x="100" y="100" width="824" height="824" rx="185" fill="url(#g)"/><svg x="288" y="288" width="448" height="448" {drawing.split('<svg', 1)[1]}</svg>"""
+for size in 16, 32, 64, 128, 256, 512, 1024:
+    render(size, plate).save(app / f'macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_{size}.png')

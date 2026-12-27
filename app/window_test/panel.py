@@ -5,6 +5,7 @@ import os
 import socket
 import subprocess
 import sys
+from pathlib import Path
 
 import desktop
 import psutil
@@ -26,6 +27,12 @@ def make_clip(file, size='1280x720', seconds=20):
 class Panel:
     def __init__(self, program, video):
         self.process = psutil.Popen([program, str(video)])
+        if desktop.MAC:  # mpv is in the same process
+            self.player = self.process
+            assert eventually(desktop.panel, 30), 'the window did not open'
+            desktop.to_front()
+            socket_of = Path.home() / f'Library/Caches/RIFE Kit/rife-kit-{self.process.pid}-0'
+            return self.connect(str(socket_of))
         self.player = eventually(self._player)
         assert self.player, 'the panel did not start mpv'
         assert eventually(desktop.panel), 'the window did not open'
@@ -97,7 +104,9 @@ class Panel:
     def shown(self):
         """The size at which mpv draws"""
         d = self['osd-dimensions']
-        return d['w'], d['h']
+        # On a Mac windows and mouse are counted in points
+        scale = desktop.scale() if desktop.MAC else 1
+        return round(d['w'] / scale), round(d['h'] / scale)
 
     def fills(self):
         """Whether mpv's window ends at the right and bottom edge of ours and mpv draws in its size"""

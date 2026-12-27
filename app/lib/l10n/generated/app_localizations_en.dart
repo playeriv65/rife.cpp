@@ -571,6 +571,21 @@ class L10nEn extends L10n {
   String get settings => 'Settings';
 
   @override
+  String get settingsMenu => 'Settings…';
+
+  @override
+  String get fileMenu => 'File';
+
+  @override
+  String get openMenu => 'Open…';
+
+  @override
+  String get viewMenu => 'View';
+
+  @override
+  String get windowMenu => 'Window';
+
+  @override
   String get language => 'Language';
 
   @override

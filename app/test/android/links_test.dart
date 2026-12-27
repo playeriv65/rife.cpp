@@ -9,8 +9,9 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:rife_panel/src/android/mpv_library.dart';
+import 'package:rife_panel/src/android/phone_mpv.dart';
 import 'package:rife_panel/src/desktop/folders.dart';
+import 'package:rife_panel/src/desktop/mpv_library.dart';
 import 'package:rife_panel/src/desktop/mpv_player.dart';
 import 'package:rife_panel/src/model/player_status.dart';
 import 'package:rife_panel/src/ports/player.dart';
@@ -19,7 +20,7 @@ import 'package:rife_panel/src/ports/player.dart';
 class _Program extends MpvLibrary {
   final String program;
   _Program(this.program, super.folders, {required super.settings, required super.certificates})
-    : super(library: '', nameOf: (_) async => null);
+    : super(library: '', engine: 'librife.so', nameOf: (_) async => null);
 
   @override
   Future<({Future<String> ended})> start(Map<String, String> options, int picture) async {
@@ -159,7 +160,7 @@ void main() {
       _Program(
         program!,
         folders,
-        settings: {...MpvLibrary.settingsFor(folders), 'hwdec': 'no', 'ao': 'null'},
+        settings: {...PhoneMpv.settingsFor(folders), 'hwdec': 'no', 'ao': 'null'},
         certificates: Future.value(p.join(folder.path, 'certificates.pem')),
       ),
       folders,

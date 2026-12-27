@@ -1,6 +1,6 @@
-// mpv inside the app: Android gives no program a place in the window of another one. Dart starts it (mpv_library.dart) and speaks to it over mpv's JSON
-// connection as on the desktop; the surface of the film comes and goes with the activity and is handed over here, because the system takes it back as soon as
-// surfaceDestroyed returns.
+// mpv inside the app: Android and macOS give no program a place in the window of another one. Dart starts it (lib/src/desktop/mpv_library.dart) and speaks to it
+// over mpv's JSON connection as on the other systems. On macOS the options say into which view mpv draws. On Android the surface of the film comes and goes with
+// the activity and is handed over here, because the system takes it back as soon as surfaceDestroyed returns.
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stdio.h>
@@ -10,14 +10,14 @@
 #ifdef __ANDROID__
 #include <jni.h>
 #include <libavcodec/jni.h>
-#else  // for test/android/mpv_library_test.dart, without a picture
-typedef void *jobject;
 #endif
 
 typedef void (*ended_fn)(int unused);
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static mpv_handle *mpv;
+
+#ifdef __ANDROID__
 static jobject surface;
 static char size[32] = "0x0";
 
@@ -34,7 +34,6 @@ static void show(void) {
   mpv_set_property_string(mpv, "force-window", "yes");
 }
 
-#ifdef __ANDROID__
 jint JNI_OnLoad(JavaVM *vm, void *reserved) {
   (void)reserved;
   av_jni_set_java_vm(vm, NULL);
@@ -105,7 +104,9 @@ __attribute__((visibility("default"))) char *kit_mpv_start(const char *const *op
     goto done;
   }
   pthread_detach(thread);
+#ifdef __ANDROID__
   show();
+#endif
 done:
   pthread_mutex_unlock(&lock);
   return wrong;

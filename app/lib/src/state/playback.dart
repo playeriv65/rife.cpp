@@ -107,6 +107,10 @@ class Playback extends ChangeNotifier {
       _changed();
     });
     _outside = [
+      // mpv says whether the film has the whole screen, so that buttons and keys agree with it
+      window.fullScreens.listen((on) {
+        if (on != _status.fullScreen) player.command(['set_property', 'fullscreen', on]);
+      }),
       _preferences.outside.listen((_) {
         if (_limit.climbing) _limit = _newLimit();
         _changed();

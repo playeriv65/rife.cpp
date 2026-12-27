@@ -115,7 +115,7 @@ No frame crosses the CPU: the decoder's `AHardwareBuffer` goes to the network, i
 network's buffers to the display without drawing and takes 2.1 W for the whole phone (1080p, 24 to 60) where a player takes 2.9 W (`docs/android.md`). That needs a video output of mpv that does the same, with subtitles on a second surface, and only a surface of its own
 allows it.
 
-**mpv runs in the process of the app**, because no other process can draw into its window; Dart starts it with FFI (`app/android/native/mpv_host.c`, 100 lines, which also hand over the surface when it comes and goes). They speak over mpv's JSON
+**mpv runs in the process of the app**, because no other process can draw into its window; Dart starts it with FFI (`app/native/mpv_host.c`, 100 lines, which also hand over the surface when it comes and goes). They speak over mpv's JSON
 connection, a socket in the app's private folder, as on the desktop: `MpvPlayer`, its states and its tests are the same code. Calls of `mpv_command` would need a second translation of every command and event, for a few messages per second.
 
 **`rife` and FFmpeg stay programs.** Android lets an app start programs from the folder of its own libraries, so they are packed as `librife_program.so` and `libffmpeg.so`, and `ProcessRife` is that of the desktop: progress,
@@ -125,6 +125,11 @@ notification. Such a service may run [6 hours a day](https://developer.android.c
 **Files** come from the system's picker, "Open with" and "Share" as `content://` addresses; the player needs no permission. mpv opens these addresses itself (FFmpeg's protocol `content`), and the permission is kept, so that the
 list of the last films works later. `rife` is another process and cannot open them: when a tool is used for the first time the app asks for the permission to read videos and passes on their paths. Android lets an app write new videos into the usual folders, so the
 result lies beside its source as on the desktop, and the gallery is told about it.
+
+## RIFE Kit on macOS
+
+As on Android: mpv in the process of the app, drawing into a view of its own below a transparent Flutter view, with `rife` and FFmpeg as programs beside it (decided 2026-12-27). What was compared, how it is built and how it opens: [macos.md](macos.md). There is no package to download yet: it has run on a Mac of GitHub, whose
+GPU is a virtual one, and no person has used it.
 
 ## WebGPU and WebAssembly
 

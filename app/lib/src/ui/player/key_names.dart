@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
+import '../../model/act.dart';
 
 /// The names of mpv for keys that write nothing.
 final _names = {
@@ -41,13 +44,17 @@ final _names = {
     key: 'F${i + 1}',
 };
 
-/// What mpv calls the key of [event] with those that are held beside it, as in its input.conf: `Ctrl+LEFT`; null for a key without a name.
+/// Whether the keys are those of a Mac, where Cmd does what Ctrl does elsewhere. A browser there keeps Cmd for itself.
+bool get _mac => !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+
+/// What mpv calls the key of [event] with those that are held beside it, as in its input.conf: `Ctrl+LEFT`; null for a key without a name,
+/// and on a Mac for one with Cmd that belongs to a menu. There Cmd is called Ctrl.
 String? keyName(KeyEvent event) {
   final HardwareKeyboard(:isControlPressed, :isAltPressed, :isMetaPressed, :isShiftPressed) = HardwareKeyboard.instance;
   final label = event.logicalKey.keyLabel;
   final special = _names[event.logicalKey];
   // With Ctrl or Alt nothing is written, and mpv calls the key by its small letter
-  final written = isControlPressed || isAltPressed ? label.toLowerCase() : event.character;
+  final written = isControlPressed || isAltPressed || _mac && isMetaPressed ? label.toLowerCase() : event.character;
   final key =
       special ??
       switch (written) {
@@ -56,6 +63,10 @@ String? keyName(KeyEvent event) {
         _ => null,
       };
   if (key == null) return null;
+  if (_mac && isMetaPressed) {
+    final name = ['Ctrl+', if (isShiftPressed) 'Shift+', key].join();
+    return isControlPressed || isAltPressed || Act.of(name) == null ? null : name;
+  }
   return [
     if (isControlPressed) 'Ctrl+',
     if (isAltPressed) 'Alt+',
@@ -65,7 +76,7 @@ String? keyName(KeyEvent event) {
   ].join();
 }
 
-/// The same for people: `Ctrl + ←`.
+/// The same for people: `Ctrl + ←`, on a Mac `⌘←`.
 String keyText(String name) {
   const symbols = {
     'LEFT': '←',
@@ -83,5 +94,14 @@ String keyText(String name) {
   final [...held, last] = name == '+' || name.endsWith('++')
       ? [...name.split('+').where((e) => e != ''), '+']
       : name.split('+');
+  if (_mac) {
+    const signs = {'BS': '⌫', 'PGUP': '⇞', 'PGDWN': '⇟'};
+    return [
+      if (held.contains('Alt')) '⌥',
+      if (held.contains('Shift')) '⇧',
+      if (held.contains('Ctrl')) '⌘',
+      signs[last] ?? symbols[last] ?? (held.isEmpty ? last : last.toUpperCase()),
+    ].join();
+  }
   return [...held, symbols[last] ?? last].join(' + ');
 }

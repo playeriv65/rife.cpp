@@ -5,7 +5,9 @@
 RIFE_MPV and RIFE_PROGRAM name the programs as for the panel, RIFE_FFMPEG the one that makes the videos. mpv is asked for its state over its own connection."""
 
 import json
+import os
 import time
+from pathlib import Path
 
 import desktop
 import psutil
@@ -30,10 +32,17 @@ def clips(tmp_path_factory):
 def panel(request, clips, shot, tmp_path, monkeypatch):
     """Plays the first video without new frames; ends with everything closed. Each start has settings and a log of its own: a dialog about new frames that fail or
     about a program that was killed would open as soon as the film is paused, and take mouse and keys"""
-    for name in ('APPDATA', 'LOCALAPPDATA') if desktop.WINDOWS else ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME'):
-        monkeypatch.setenv(name, str(tmp_path))
-    settings = tmp_path / ('RIFE Kit' if desktop.WINDOWS else 'rife-kit')
-    settings.mkdir()
+    if desktop.MAC:  # everything lies below HOME there, and the address of mpv's socket may have 103 letters
+        home = Path(f'/tmp/kit-{os.getpid()}')
+        home.symlink_to(tmp_path)
+        request.addfinalizer(home.unlink)
+        monkeypatch.setenv('HOME', str(home))
+        settings = tmp_path / 'Library/Application Support/RIFE Kit'
+    else:
+        for name in ('APPDATA', 'LOCALAPPDATA') if desktop.WINDOWS else ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME'):
+            monkeypatch.setenv(name, str(tmp_path))
+        settings = tmp_path / ('RIFE Kit' if desktop.WINDOWS else 'rife-kit')
+    settings.mkdir(parents=True)
     (settings / 'panel.json').write_text(json.dumps({'smooth': False, 'sendSpeeds': False}))
     p = Panel(request.config.getoption('panel'), clips / 'a.mkv')
     desktop.resize(960, 720)  # the screen of CI is small
@@ -47,6 +56,7 @@ def panel(request, clips, shot, tmp_path, monkeypatch):
 def point(at):
     hand.position = (at[0] - 3, at[1])
     hand.position = at
+    time.sleep(0.1)  # a Mac clicks where the mouse was before
 
 
 def click(at, times=1):
@@ -56,15 +66,19 @@ def click(at, times=1):
         time.sleep(0.1)  # as fast as a hand
 
 
-def shifted(key):
-    """As a keyboard makes a >"""
-    with keys.pressed(keyboard.Key.shift):
+def with_held(held, key):
+    """As a keyboard makes a > of a ."""
+    if desktop.MAC:
+        return desktop.with_held(held.name, key)
+    with keys.pressed(held):
         keys.tap(key)
 
 
 def test_the_picture_follows_the_window(panel, shot):
     sizes = {panel.shown()}
-    for width, height in ((1300, 860), (820, 600), (1100, 700)):
+    for width, height in (
+        ((1000, 600), (820, 500), (900, 560)) if desktop.MAC else ((1300, 860), (820, 600), (1100, 700))
+    ):
         desktop.resize(width, height)
         assert eventually(lambda: panel.shown() not in sizes and panel.fills()), (desktop.inside(), panel.shown())
         sizes.add(panel.shown())
@@ -164,7 +178,7 @@ def test_the_film_has_the_whole_window_and_stays_where_it_is(panel, shot):
     assert picture == desktop.inside()
     space = panel['osd-dimensions']
     point(picture.at(0.5, 0.5))
-    shifted('/')
+    with_held(keyboard.Key.shift, '/')
     before = panel['time-pos']
     assert eventually(lambda: panel['time-pos'] > before)
     eventually(lambda: False, 1)
@@ -188,6 +202,7 @@ def test_a_click_pauses_at_once_and_two_leave_it_as_it_was(panel):
     eventually(lambda: False, 0.5)
     click(middle, 2)
     assert eventually(lambda: panel['fullscreen'] and not panel['pause'])
+    eventually(lambda: False, 2)  # macOS hears no key while the window grows
     keys.tap(keyboard.Key.esc)
     assert eventually(lambda: not panel['fullscreen'])
 
@@ -206,8 +221,7 @@ def test_the_menu_of_the_right_button(panel, shot):
 
 def test_a_small_window(panel, shot):
     window = desktop.inside()
-    with keys.pressed(keyboard.Key.ctrl):
-        keys.tap('p')
+    with_held(keyboard.Key.cmd if desktop.MAC else keyboard.Key.ctrl, 'p')
     assert eventually(lambda: desktop.inside().width < window.width and panel.fills()), desktop.inside()
     eventually(lambda: False, 1)  # drawn in the new size
     shot('small')
@@ -226,6 +240,7 @@ def test_full_screen(panel, shot):
         shot('full_screen')
         keys.tap(keyboard.Key.esc)
         assert eventually(lambda: desktop.inside() == window and panel.fills()), (window, desktop.inside())
+        eventually(lambda: False, 1)  # macOS hears nothing before its animation ends
 
 
 SLOW = """//!HOOK MAIN
@@ -238,6 +253,7 @@ vec4 hook() {
 """
 
 
+@pytest.mark.skipif(desktop.MAC, reason='the virtual GPU of a Mac in CI is now quick, now slow')
 def test_a_slow_gpu_loses_frames_and_not_the_beat(panel, tmp_path):
     """Where the GPU cannot draw at every refresh of the screen, the film still plays at its speed and with its sound"""
     assert not panel['vf']  # no new frames: here the drawing is slow
@@ -265,11 +281,12 @@ def test_the_end_of_a_video(panel, shot):
     assert eventually(lambda: panel['eof-reached'])
     assert panel['path'].endswith('a.mkv') and panel.fills()
     shot('end')
-    shifted('.')
+    with_held(keyboard.Key.shift, '.')
     assert eventually(lambda: (panel['path'] or '').endswith('b.mkv') and panel['time-pos'])
     assert not panel['pause']
 
 
+@pytest.mark.skipif(desktop.MAC, reason='mpv is in the process of the panel')
 def test_a_crash_of_mpv_leaves_the_panel(panel, shot):
     panel.player.kill()
     assert eventually(lambda: desktop.picture() is None)

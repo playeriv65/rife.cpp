@@ -135,9 +135,12 @@ class MemoryWindow implements AppWindow {
   bool onTop = false;
   Uint8List? copied;
   final dragged = StreamController<Drag>.broadcast(sync: true);
+  final turned = StreamController<bool>.broadcast(sync: true);
 
   @override
   Stream<Drag> get drags => dragged.stream;
+  @override
+  Stream<bool> get fullScreens => turned.stream;
   @override
   Future<int?> createPicture() async => picture;
   @override

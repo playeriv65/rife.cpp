@@ -21,7 +21,7 @@ def shot(request):
     def take(name=None):
         from PIL import ImageGrab
 
-        image = ImageGrab.grab(xdisplay=None if sys.platform == 'win32' else os.environ['DISPLAY'])
+        image = ImageGrab.grab(xdisplay=os.environ['DISPLAY'] if sys.platform == 'linux' else None)
         if name and (folder := request.config.getoption('shots')):
             image.save(f'{folder}/{name}.png')
         return image

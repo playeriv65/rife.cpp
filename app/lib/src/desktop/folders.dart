@@ -23,6 +23,9 @@ class Folders {
   /// The folders that the system has for this. If there is a folder `user` beside the program, as in the packed one for
   /// Windows, everything stays in that: a copy of the program takes its settings along and leaves nothing behind.
   factory Folders.find() {
+    if (Platform.isMacOS) {
+      return Folders.mac(Platform.environment['HOME']!, File(Platform.resolvedExecutable).parent.parent.path);
+    }
     final program = File(Platform.resolvedExecutable).parent.path;
     final user = p.join(program, 'user');
     if (Directory(user).existsSync()) {
@@ -44,6 +47,17 @@ class Folders {
       program: program,
       settings: folder('APPDATA', 'XDG_CONFIG_HOME', '.config'),
       cache: folder('LOCALAPPDATA', 'XDG_CACHE_HOME', '.cache'),
+    );
+  }
+
+  /// On a Mac what belongs to the program is in its bundle, whose folder [contents] is, and nobody may write there.
+  factory Folders.mac(String home, String contents) {
+    final caches = p.join(home, 'Library', 'Caches');
+    return Folders(
+      program: p.join(contents, 'Resources'),
+      settings: p.join(home, 'Library', 'Application Support', 'RIFE Kit'),
+      cache: p.join(caches, 'RIFE Kit'),
+      environment: {'XDG_CACHE_HOME': caches}, // without it `rife` takes ~/.cache, as on Linux
     );
   }
 

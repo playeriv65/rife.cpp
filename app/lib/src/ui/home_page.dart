@@ -22,6 +22,7 @@ import 'compare_page.dart';
 import 'device_page.dart';
 import 'drop_area.dart';
 import 'labels.dart';
+import 'menu_bar.dart';
 import 'options_form.dart';
 import 'player/play_page.dart';
 import 'players_page.dart';
@@ -96,6 +97,12 @@ class HomePage extends StatefulWidget {
   /// See [PanelApp.onDownloads].
   final VoidCallback? onDownloads;
 
+  /// See [PanelApp.handed].
+  final Stream<String>? handed;
+
+  /// See [PanelApp.menuBar].
+  final bool menuBar;
+
   /// See [PanelApp.reportAsked].
   final Stream<AskedReport>? reportAsked;
 
@@ -121,6 +128,8 @@ class HomePage extends StatefulWidget {
     required this.testsItself,
     required this.onDownloads,
     required this.reportAsked,
+    required this.handed,
+    required this.menuBar,
   });
 
   @override
@@ -146,7 +155,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _load();
-    _handed = widget.playback.handheld?.handed.listen((film) {
+    _handed = (widget.handed ?? widget.playback.handheld?.handed)?.listen((film) {
       _select(Section.player);
       widget.playback.open(film);
     });
@@ -268,7 +277,20 @@ class _HomePageState extends State<HomePage> {
       comparison: widget.comparison,
       queue: widget.queue,
       models: widget.models,
-      child: Builder(builder: (context) => Material(child: _page(context))),
+      child: Builder(
+        builder: (context) {
+          final page = Material(child: _page(context));
+          return widget.menuBar
+              ? AppMenuBar(
+                  sections: widget.sections,
+                  onSection: _select,
+                  onOpen: _pick,
+                  playback: widget.playback,
+                  child: page,
+                )
+              : page;
+        },
+      ),
     ),
   );
 

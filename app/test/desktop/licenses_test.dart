@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:rife_panel/src/android/licenses.dart';
+import 'package:rife_panel/src/desktop/licenses.dart';
 import 'package:rife_panel/src/desktop/folders.dart';
 
 void main() {

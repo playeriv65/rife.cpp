@@ -56,6 +56,12 @@ class PanelApp extends StatefulWidget {
   /// A video to play at once.
   final String? video;
 
+  /// Films that the system hands over later, for which people chose this program there.
+  final Stream<String>? handed;
+
+  /// Whether the system shows menus of this program outside of its window.
+  final bool menuBar;
+
   /// The film that comes with the program; null where it is missing.
   final Demo? demo;
 
@@ -89,6 +95,8 @@ class PanelApp extends StatefulWidget {
     this.setsUpPlayers = false,
     this.onExtension,
     this.video,
+    this.handed,
+    this.menuBar = false,
     this.demo,
     this.comparisons,
     this.log,
@@ -222,6 +230,8 @@ class _PanelAppState extends State<PanelApp> {
         body: HomePage(
           rife: widget.rife,
           reportAsked: widget.reportAsked,
+          handed: widget.handed,
+          menuBar: widget.menuBar,
           files: widget.files,
           preferences: widget.preferences,
           catalog: _catalog,

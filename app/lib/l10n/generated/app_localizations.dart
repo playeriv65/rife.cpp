@@ -1088,6 +1088,36 @@ abstract class L10n {
   /// **'Settings'**
   String get settings;
 
+  /// No description provided for @settingsMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings…'**
+  String get settingsMenu;
+
+  /// No description provided for @fileMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get fileMenu;
+
+  /// No description provided for @openMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Open…'**
+  String get openMenu;
+
+  /// No description provided for @viewMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get viewMenu;
+
+  /// No description provided for @windowMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Window'**
+  String get windowMenu;
+
   /// No description provided for @language.
   ///
   /// In en, this message translates to:

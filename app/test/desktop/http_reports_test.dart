@@ -1,5 +1,10 @@
 // The app against the receiver of ../server, as a process.
 
+@OnPlatform({
+  'mac-os': Skip('the receiver runs on Linux; on a Mac Python looks for the name of the computer for half a minute'),
+})
+library;
+
 import 'dart:convert';
 import 'dart:io';
 

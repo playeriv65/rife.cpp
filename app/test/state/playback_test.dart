@@ -95,6 +95,15 @@ void main() {
     expect(bench.player.limits.toSet(), {'max-480/3'});
   });
 
+  bench('the full screen of the system is that of the film', (bench) {
+    ['open', 'found'].forEach(bench.happens);
+    bench.window.turned.add(true);
+    expect(bench.player.commands.last, ['set_property', 'fullscreen', true]);
+    final before = bench.player.commands.length;
+    bench.window.turned.add(false); // mpv has not said yes yet, so there is nothing to change
+    expect(bench.player.commands, hasLength(before));
+  });
+
   group('the speed test', () {
     bench('runs once, on the start page', (bench) {
       bench.happens('wait');

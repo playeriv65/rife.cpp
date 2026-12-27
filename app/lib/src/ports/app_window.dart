@@ -19,6 +19,9 @@ abstract interface class AppWindow {
   /// Every change of what the user drags; nothing where the system does not say it.
   Stream<Drag> get drags;
 
+  /// Tells when a person makes the window cover the whole screen, or ends it, by a button or menu of the system; nothing where there is none.
+  Stream<bool> get fullScreens;
+
   /// Whether the window covers the whole screen.
   Future<void> setFullScreen(bool on);
 
