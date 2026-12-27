@@ -245,14 +245,26 @@ abstract class L10n {
   /// No description provided for @levelLines.
   ///
   /// In en, this message translates to:
-  /// **'{lines} lines, {blocks} blocks'**
+  /// **'{lines} lines, {blocks}'**
   String levelLines(String lines, String blocks);
 
   /// No description provided for @levelAll.
   ///
   /// In en, this message translates to:
-  /// **'All lines, {blocks} blocks'**
+  /// **'All lines, {blocks}'**
   String levelAll(String blocks);
+
+  /// No description provided for @fourBlocks.
+  ///
+  /// In en, this message translates to:
+  /// **'4 blocks'**
+  String get fourBlocks;
+
+  /// No description provided for @fiveBlocks.
+  ///
+  /// In en, this message translates to:
+  /// **'5 blocks'**
+  String get fiveBlocks;
 
   /// No description provided for @gpu.
   ///

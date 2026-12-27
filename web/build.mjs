@@ -131,7 +131,7 @@ function plan() {
 
 // What the extension says in pages with the words of RIFE Kit (src/words.ts)
 const TEXTS = [
-  ...['smoothPreset', 'balanced', 'quality', 'byHand', 'levelLines', 'levelAll', 'rateChange', 'tooSlow', 'preparing', 'compiling'],
+  ...['smoothPreset', 'balanced', 'quality', 'byHand', 'levelLines', 'levelAll', 'fourBlocks', 'fiveBlocks', 'rateChange', 'tooSlow', 'preparing', 'compiling'],
   ...['enough', 'notSmooth', 'errorNotReadable', 'errorNoWebGpu', 'settings', 'ofMilliseconds', 'measure'],
   ...[
     'framesPerSecond',

@@ -94,13 +94,19 @@ class L10nZh extends L10n {
 
   @override
   String levelLines(String lines, String blocks) {
-    return '$lines 行 $blocks 个模块';
+    return '$lines 行$blocks';
   }
 
   @override
   String levelAll(String blocks) {
-    return '全部行 $blocks 个模块';
+    return '全部行$blocks';
   }
+
+  @override
+  String get fourBlocks => '四模块';
+
+  @override
+  String get fiveBlocks => '五模块';
 
   @override
   String get gpu => '显卡';

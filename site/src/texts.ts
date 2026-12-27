@@ -128,7 +128,7 @@ const zh: typeof en = {
   levelsAbout: '根据设备性能调整输入分辨率和模块数量，无需更换模型。',
   sees: '网络输入',
   lines: (n) => `${n} / 1080 行`,
-  cut: (lines, blocks) => `${lines}\u00a0行，${blocks}\u00a0个模块`,
+  cut: (lines, blocks) => `${lines}\u00a0行${blocks === 5 ? '五' : '四'}模块`,
   each: '生成一帧 1080p，Radeon 780M',
   kit: '实时补帧播放器与视频转换工具。使用 Flutter 跨平台构建，支持 Vulkan 和 WebGPU 后端。',
   setup: 'Windows 安装包',

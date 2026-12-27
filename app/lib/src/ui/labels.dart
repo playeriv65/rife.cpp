@@ -77,10 +77,12 @@ String sizeLabel(int lines) => lines == 2160 ? '4K' : '${lines}p';
 
 /// `720 lines, 5 blocks` for `720/4`: the blocks are counted from 0, and 4 is the last one that runs.
 String levelLabel(L10n l10n, String level) => switch (level.split('/')) {
-  ['all', final block] => l10n.levelAll('${int.parse(block) + 1}'),
-  [final lines, final block] => l10n.levelLines(lines, '${int.parse(block) + 1}'),
+  ['all', final block] => l10n.levelAll(_blocks(l10n, block)),
+  [final lines, final block] => l10n.levelLines(lines, _blocks(l10n, block)),
   _ => level,
 };
+
+String _blocks(L10n l10n, String block) => block == '4' ? l10n.fiveBlocks : l10n.fourBlocks;
 
 String kindLabel(L10n l10n, String kind) => switch (kind) {
   'discrete' => l10n.discrete,

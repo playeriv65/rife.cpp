@@ -69,7 +69,7 @@ export function say(language: Language, name: string, values: Record<string, str
 export function nameOf(language: Language, level: string): string {
   if (level in PRESETS) return say(language, PRESETS[level]);
   const [lines, block] = level.split('/');
-  const blocks = +block + 1; // counted from 0
+  const blocks = say(language, block === '4' ? 'fiveBlocks' : 'fourBlocks'); // counted from 0
   return lines === 'all' ? say(language, 'levelAll', { blocks }) : say(language, 'levelLines', { lines, blocks });
 }
 
