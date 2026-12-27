@@ -494,7 +494,9 @@ void Vulkan::stamp(VkCommandBuffer c, VkQueryPool pool, uint32_t i) const {
 std::vector<uint64_t> Vulkan::ticks(VkQueryPool pool, uint32_t n) const {
   std::vector<uint64_t> t;
   const auto& stamps = handle<Stamps*>(pool)->stamps;
-  for (uint32_t i = 0; i < n; ++i) t.push_back(static_cast<uint64_t>((stamps[i].end ? stamps[i].work.GPUEndTime : stamps[i].work.GPUStartTime) * 1e9));
+  // Submissions may overlap, so that the later one seems to end first; whoever subtracts two times expects them in order, as from Vulkan
+  for (uint32_t i = 0; i < n; ++i)
+    t.push_back(std::max(t.empty() ? 0 : t.back(), static_cast<uint64_t>((stamps[i].end ? stamps[i].work.GPUEndTime : stamps[i].work.GPUStartTime) * 1e9)));
   return t;
 }
 
