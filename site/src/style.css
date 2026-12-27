@@ -457,7 +457,7 @@ figcaption a {
   --far: light-dark(#dfe6ec, #2c343b);
   --good: light-dark(#1b7a3d, #7fd49a);
 }
-.places ul {
+.places .text + ul {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 32px;
@@ -541,16 +541,6 @@ path.shade {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-/* The sign: Flutter's CircularProgressIndicator, and AnimatedSwitcher with easeOutBack in 250 ms */
-.ring {
-  opacity: 0;
-}
-.ring circle {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 4.4;
-  stroke-dasharray: 1 360;
-}
 .check circle {
   fill: var(--good);
 }
@@ -559,59 +549,6 @@ path.shade {
   stroke: var(--pane);
   stroke-width: 4.4;
 }
-.waits .check {
-  opacity: 0;
-}
-.waits .ring {
-  opacity: 1;
-}
-.timed .ring {
-  animation: sign 0.25s calc(1.6s + 0.5s * var(--i)) reverse both;
-}
-.timed .check {
-  animation: sign 0.25s calc(1.6s + 0.5s * var(--i)) both;
-}
-.timed .ring circle {
-  animation:
-    turn 1.568s linear 3,
-    arc 1.333s 3;
-}
-@keyframes sign {
-  from {
-    opacity: 0;
-    scale: 0.3;
-    animation-timing-function: cubic-bezier(0.175, 0.885, 0.32, 1.275);
-  }
-  to {
-    opacity: 1;
-    scale: 1;
-  }
-}
-@keyframes turn {
-  from {
-    rotate: -90deg;
-  }
-  to {
-    rotate: 270deg;
-  }
-}
-@keyframes arc {
-  from {
-    stroke-dasharray: 1 360;
-    stroke-dashoffset: 0;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  50% {
-    stroke-dasharray: 270 360;
-    stroke-dashoffset: 0;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  to {
-    stroke-dasharray: 1 360;
-    stroke-dashoffset: -269;
-  }
-}
-
 /* Slides with their buttons (Steps.astro), one window at most */
 .slides {
   display: flex;
@@ -986,7 +923,6 @@ details ~ p {
 .part {
   margin: 56px 0 10px;
 }
-h2 + .text + ul,
 .part + .text + ul {
   margin-top: 16px;
 }
@@ -1219,7 +1155,7 @@ h2 + .text + ul,
   .bars div {
     grid-template-columns: 1fr;
   }
-  .places ul {
+  .places .text + ul {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 36px 10px;
     margin-top: 44px;
