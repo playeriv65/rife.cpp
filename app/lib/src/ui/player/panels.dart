@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../model/act.dart';
+import '../../model/comparison.dart';
 import '../../model/file_facts.dart';
 import '../../model/media.dart';
 import '../../model/player_status.dart';
 import '../../model/smoothing.dart';
 import '../../ports/files.dart';
 import '../../state/controls.dart';
+import '../../state/demo_comparison.dart';
 import '../../state/playback.dart';
 import '../../state/recent.dart';
 import '../labels.dart';
@@ -21,6 +23,7 @@ typedef Pick = Future<void> Function(void Function(String file) use, {FileKind k
 
 String panelLabel(L10n l10n, Panel panel) => switch (panel) {
   Panel.smooth => l10n.smooth,
+  Panel.comparison => l10n.halves,
   Panel.sound => l10n.sound,
   Panel.subtitles => l10n.subtitles,
   Panel.speed => l10n.playback,
@@ -38,11 +41,14 @@ String trackText(L10n l10n, Track track, int number) {
 }
 
 /// The speeds that are chosen with one click.
-const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+const speeds = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
 /// The open panel: everything about one subject at once, beside the film that goes on.
 class PanelCard extends StatelessWidget {
   final Controls controls;
+
+  /// See [PlayPage.comparison].
+  final DemoComparison? comparison;
   final Pick pick;
 
   /// What [Panel.more] holds: the panels whose buttons have no room.
@@ -50,7 +56,14 @@ class PanelCard extends StatelessWidget {
 
   /// null: as wide as there is room, a sheet at the edge of a phone.
   final double? width;
-  const PanelCard({super.key, required this.controls, required this.pick, required this.folded, this.width = 320});
+  const PanelCard({
+    super.key,
+    required this.controls,
+    required this.comparison,
+    required this.pick,
+    required this.folded,
+    this.width = 320,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -123,6 +136,7 @@ class PanelCard extends StatelessWidget {
 
   List<Widget> _content(BuildContext context, L10n l10n, Panel panel) => switch (panel) {
     Panel.smooth => _smooth(l10n),
+    Panel.comparison => _halves(l10n, comparison!),
     Panel.sound => _sound(l10n),
     Panel.subtitles => _subtitles(l10n),
     Panel.speed => _speed(l10n),
@@ -133,6 +147,27 @@ class PanelCard extends StatelessWidget {
     Panel.details => [_Details(playback: _playback)],
     Panel.more => const [],
   };
+
+  /// Another choice is computed first, if it is not there yet.
+  List<Widget> _halves(L10n l10n, DemoComparison comparison) {
+    final shown = comparison.shown;
+    return [
+      Heading(l10n.rightHalf),
+      Pills(
+        choices: {for (final right in RightHalf.values) right: rightName(l10n, right)},
+        selected: shown?.right,
+        onChosen: (right) => comparison.show(right: right),
+      ),
+      Heading(l10n.quality),
+      for (final MapEntry(key: level, value: preset) in comparison.levels.entries)
+        Choice(
+          label: preset == null ? l10n.byHand : presetLabel(l10n, preset),
+          below: levelLabel(l10n, level),
+          selected: shown?.level == level,
+          onTap: () => comparison.show(level: level),
+        ),
+    ];
+  }
 
   /// The presets before this one that are the same level on this computer.
   String? _sameAs(L10n l10n, Preset preset) {

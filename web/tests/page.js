@@ -6,7 +6,7 @@ import { play } from '../dist/player.js';
 import { convert as converted } from '../dist/convert.js';
 import { Film } from '../dist/film.js';
 import { NewRate } from '../dist/new_rate.js';
-import { Frames, interpolate, probe, release } from '../dist/tools.js';
+import { compare, compared, Frames, interpolate, probe, release } from '../dist/tools.js';
 import { needs, Rife, texels } from '../dist/rife.js';
 
 const bytes = async (url) => (await fetch(url)).arrayBuffer();
@@ -362,13 +362,17 @@ export async function encoded(folder, name, job) {
 // Several calls of these functions in one page, which compiles the kernels once: [[FUNCTION, ...ARGUMENTS]...]
 export async function each(folder, calls) {
   const made = [];
-  for (const [f, ...rest] of calls) made.push(await { encoded, tool, shots }[f](folder, ...rest));
+  for (const [f, ...rest] of calls) made.push(await { comparison, encoded, shots, tool }[f](folder, ...rest));
   return made;
+}
+async function modelOf(folder) {
+  const url = `${folder}/model.gguf`;
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await bytes(url)));
+  return { url, sha256: [...hash].map((b) => b.toString(16).padStart(2, '0')).join('') };
 }
 export async function tool(folder, name, job, { cancelAt } = {}) {
   const url = new URL(`${folder}/${name}`, location.href).href;
-  const model = await bytes(`${folder}/model.gguf`);
-  const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', model))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const model = await modelOf(folder);
   // As a file that somebody has chosen
   const input = URL.createObjectURL(await (await fetch(url)).blob());
   const facts = await probe(input);
@@ -391,7 +395,7 @@ export async function tool(folder, name, job, { cancelAt } = {}) {
     };
     let toldFirst = null; // what is not kept, if it is told before everything else
     const notKept = (what) => (toldFirst = told.length ? 'too late' : what);
-    const made = await interpolate(input, name, { url: `${folder}/model.gguf`, sha256 }, job, progress, notKept, cancel.signal);
+    const made = await interpolate(input, name, model, job, progress, notKept, cancel.signal);
     const end = performance.now();
     await fetch(`${folder}/out/${encodeURIComponent(made.name)}`, { method: 'PUT', body: await (await fetch(made.output)).blob() });
     const kept = await files();
@@ -410,6 +414,24 @@ export async function tool(folder, name, job, { cancelAt } = {}) {
   } catch (e) {
     return { failed: e.name, message: e.message, facts, told: told.length, left: await files() };
   }
+}
+
+// A comparison as RIFE Kit keeps it: is it there before and after it was made, and once more for other films?
+export async function comparison(folder, name, job) {
+  const input = new URL(`${folder}/${name}`, location.href).href;
+  const model = await modelOf(folder);
+  const [set, file] = ['one', 'film.mp4'];
+  const bytesOf = async (url) => (await (await fetch(url)).blob()).size;
+  const before = !!(await compared(set, file));
+  const cancel = new AbortController();
+  const cancelled = await compare(input, model, job, set, file, (fraction) => fraction >= 0.2 && cancel.abort(), cancel.signal).catch((e) => e.name);
+  const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('rife-kit-comparisons');
+  const parts = await Array.fromAsync((await directory.getDirectoryHandle(set)).keys());
+  const made = await compare(input, model, job, set, file, () => {}, new AbortController().signal);
+  const kept = await compared(set, file);
+  const same = !!kept && (await bytesOf(kept)) === (await bytesOf(made));
+  const other = !!(await compared('other', file));
+  return { before, cancelled, parts, after: !!kept, same, other, sets: await Array.fromAsync(directory.keys()) };
 }
 
 // Pictures as the comparison of two files takes them: the mean of every one, and how long they took

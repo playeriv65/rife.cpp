@@ -4,7 +4,7 @@ import { type Facts, Failure, Film } from './film.js';
 import { VideoSampleSink } from './mediabunny.js';
 import type { StreamTargetChunk } from './mediabunny.js';
 import { NewRate } from './new_rate.js';
-import { load, RESULTS, type File } from './store.js';
+import { folderAt, load, PART, type File } from './store.js';
 
 export interface Shots {
   start: number; // s
@@ -35,10 +35,13 @@ interface Access {
   write(data: Uint8Array, options: { at: number }): number;
   close(): void;
 }
+// The file has its name when it is whole
 async function write(folder: string, file: string): Promise<{ to: WritableStream<StreamTargetChunk>; close(keep: boolean): Promise<void> }> {
-  const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(RESULTS, { create: true });
-  const directory = await root.getDirectoryHandle(folder, { create: true });
-  const handle = (await directory.getFileHandle(file, { create: true })) as FileSystemFileHandle & { createSyncAccessHandle(): Promise<Access> };
+  const directory = await folderAt(folder);
+  const handle = (await directory.getFileHandle(file + PART, { create: true })) as FileSystemFileHandle & {
+    createSyncAccessHandle(): Promise<Access>;
+    move(name: string): Promise<void>;
+  };
   const access = await handle.createSyncAccessHandle();
   return {
     to: new WritableStream({
@@ -48,7 +51,8 @@ async function write(folder: string, file: string): Promise<{ to: WritableStream
     }),
     async close(keep) {
       access.close();
-      if (!keep) await directory.removeEntry(file);
+      if (keep) await handle.move(file);
+      else await directory.removeEntry(file + PART);
     },
   };
 }

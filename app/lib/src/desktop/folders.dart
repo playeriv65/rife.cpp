@@ -59,6 +59,9 @@ class Folders {
   String get kernels =>
       p.join(environment[Platform.isWindows ? 'LOCALAPPDATA' : 'XDG_CACHE_HOME'] ?? p.dirname(cache), 'rife.cpp');
 
+  /// The demo beside other methods, computed.
+  String get comparisons => p.join(cache, 'comparisons');
+
   /// A short film that shows what new frames do.
   String get demo => p.join(program, 'demo', 'tears-of-steel.mp4');
 

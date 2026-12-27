@@ -1,4 +1,4 @@
-// New frames for a file: `video.interpolate` and `video.slow_motion` of docs/cli.md, as cli/interpolate.cpp does them.
+// New frames for a file: `video.interpolate`, `video.compare` and `video.slow_motion` of docs/cli.md, as cli/interpolate.cpp does them.
 import {
   AudioSample,
   AudioSampleSink,
@@ -26,6 +26,7 @@ export interface Job {
   fps?: string; // as `rife` takes it; the present rate if not said
   slowdown?: number;
   sound?: 'slow' | 'keep' | 'none'; // with slowdown
+  right?: 'film' | 'dis' | 'memc'; // what the right half shows instead
   level: string; // Plan.find
   off?: number; // rife_part of include/rife.h
 }
@@ -50,8 +51,9 @@ export interface Made {
 // The end of a file's name decides what is written: what `rife` does without `output`
 export const kindOf = (name: string): 'mp4' | 'mkv' => (/\.(mp4|m4v|mov)$/i.test(name) ? 'mp4' : 'mkv');
 const short = (n: number) => `${Math.round(100 * n) / 100}`;
-function nameOf(name: string, { slowdown }: Job, rate: Fraction): string {
-  return `${name.replace(/\.[^.]*$/, '')}_${slowdown ? `slow${short(slowdown)}x` : `${short(value(rate))}fps`}.${kindOf(name)}`;
+function nameOf(name: string, { slowdown, right }: Job, rate: Fraction): string {
+  const made = slowdown ? `slow${short(slowdown)}x` : `${short(value(rate))}fps${right ? `_${right}` : ''}`;
+  return `${name.replace(/\.[^.]*$/, '')}_${made}.${kindOf(name)}`;
 }
 
 function rateOf(job: Job, film: Film, rates: NewRate): Fraction {
@@ -79,6 +81,9 @@ const halves = (data: Uint8Array) =>
 
 const OUTPUTS = 4; // new frames on their way through GPU and encoder at a time
 
+// Of the browsers' own encoders; a comparison is looked at frame by frame, forwards and backwards
+const FINE = 10;
+const KEY_FRAMES = 0.5; // s
 // Quantizers that nobody sees, and bits per pixel for encoders that know rates only
 const QUANTIZER: Partial<Record<VideoCodec, number>> = { avc: 18, hevc: 18, av1: 24, vp9: 20 };
 const BITS = 0.16;
@@ -89,17 +94,17 @@ const DEEP: Partial<Record<VideoCodec, (large: boolean) => string>> = {
   vp9: (large) => `vp09.02.${large ? 61 : 52}.10`,
 };
 
-async function encoder(own: VideoCodec, format: Mp4OutputFormat | MkvOutputFormat, { width, height, bits }: Picture, rate: number) {
+async function encoder(own: VideoCodec, format: Mp4OutputFormat | MkvOutputFormat, { width, height, bits }: Picture, rate: number, compares: boolean) {
   const known = format.getSupportedVideoCodecs();
   const codecs = [...new Set<VideoCodec>([own, 'avc', 'hevc', 'av1', 'vp9'])].filter((c) => known.includes(c) && c in QUANTIZER);
   for (const deep of bits > 8 ? [true, false] : [false])
     for (const codec of codecs) {
       if (deep && !DEEP[codec]) continue;
       const bitrate = Math.round(width * height * Math.min(rate, 60) * BITS);
-      const quality = new Quality({ quantizer: QUANTIZER[codec], bitrate, bitrateMode: 'variable' });
+      const quality = new Quality({ quantizer: compares ? FINE : QUANTIZER[codec], bitrate: compares ? 3 * bitrate : bitrate, bitrateMode: 'variable' });
       const fullCodecString = deep ? DEEP[codec]!(width * height > 4096 * 2304) : undefined;
       if (await canEncodeVideo(codec, { width, height, quality, fullCodecString }))
-        return { codec, bits: deep ? bits : 8, config: { codec, quality, fullCodecString } };
+        return { codec, bits: deep ? bits : 8, config: { codec, quality, fullCodecString, ...(compares && { keyFrameInterval: KEY_FRAMES }) } };
     }
   throw new Failure('no_encoder', `this browser encodes no video of ${width} x ${height}`);
 }
@@ -200,6 +205,10 @@ class Between {
     device.onuncapturederror = ({ error }) => (made.wrong ??= new Failure('device_failed', error.message));
     void device.lost.then(({ message }) => (made.wrong ??= new Failure('device_failed', message)));
     await rife.prepare(made.level);
+    if (job.right && job.right !== 'film') {
+      const x = middle(width);
+      await rife.beside(job.right, { x, y: 0, width: width - x, height });
+    }
     return made;
   }
   wrong?: Error;
@@ -243,6 +252,25 @@ class Between {
   close(): void {
     this.rife.device.destroy();
   }
+}
+
+// Where the right half begins, as in src/core/halves.h
+const middle = (width: number) => (width >> 2) * 2;
+
+// A picture with a white line in the middle and, if there is one, the right half of `plain`
+function halve(data: Uint8Array<ArrayBuffer>, layout: PlaneLayout[], { width, height, bits, color }: Picture, plain?: Picture): Uint8Array<ArrayBuffer> {
+  const sample = bits > 8 ? 2 : 1;
+  sizes(width, height, bits).planes.forEach((own, i) => {
+    const from = (i ? middle(width) >> 1 : middle(width)) * sample;
+    const [n, value] = i ? [1, 128] : [2, color.fullRange ? 255 : 235];
+    for (let y = 0; y < own.height; ++y) {
+      const [at, row] = [layout[i].offset + y * layout[i].stride, own.offset + y * own.stride];
+      if (plain) data.set(plain.data.subarray(row + from, row + own.stride), at + from);
+      if (sample === 1) data.fill(value, at + from, at + from + n);
+      else new Uint16Array(data.buffer, data.byteOffset + at + from, n).fill(value << (bits - 8));
+    }
+  });
+  return data;
 }
 
 // What of the video the result will not have, in the words and the order of `rife`
@@ -292,7 +320,7 @@ export async function convert(
 
     const format = kindOf(name) === 'mp4' ? new Mp4OutputFormat({ fastStart: false }) : new MkvOutputFormat();
     output = new Output({ format, target: new StreamTarget(to, { chunked: true, chunkSize: 4 << 20 }) });
-    const chosen = await encoder((await film.video.getCodec())!, format, first, value(rate));
+    const chosen = await encoder(job.right ? 'avc' : (await film.video.getCodec())!, format, first, value(rate), !!job.right);
     const lost = notKept(film, first, chosen.bits);
     if (lost.length) without(lost);
     const aspect = await film.video.getPixelAspectRatio();
@@ -360,8 +388,12 @@ export async function convert(
       if (t === undefined) break;
       const what = rates.shown(t, t > 0 && !!a && !!b && (follows ??= between.follows(a, b)));
       const one = n;
-      if (what === Shown.New) writing.push(between.at(a!, b!, t, (planes, layout) => sample(one, planes, layout)));
-      else writing.push(Promise.resolve(sample(one, (what === Shown.First ? a : b)!.data, own)));
+      // The film shows the nearest frame, b in the middle: files round times, so that the middle can be a little before 0.5
+      const plain = job.right === 'film' ? (t < 0.45 ? a : b) : undefined;
+      const made = (data: Uint8Array<ArrayBuffer>, layout: PlaneLayout[]) => sample(one, job.right ? halve(data, layout, first, plain) : data, layout);
+      const shown = (what === Shown.First ? a : b)!;
+      if (what === Shown.New) writing.push(between.at(a!, b!, t, made));
+      else writing.push(Promise.resolve(made(job.right ? shown.data.slice() : shown.data, own)));
       writing.at(-1)!.catch(() => {}); // it is told when its turn has come
       if (writing.length > OUTPUTS) await writeOldest();
     }

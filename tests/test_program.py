@@ -264,7 +264,8 @@ def test_a_person_reads_what_is_not_kept(program, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize('clip, bits, white', [('film.mkv', 8, 235), ('hdr.mkv', 10, 572)])  # 203 cd/m2, BT.2408
-def test_a_comparison_has_the_film_in_its_right_half(rife, clips, tmp_path, clip, bits, white):
+@pytest.mark.parametrize('right', ['film', 'dis', 'memc'])
+def test_a_comparison_has_something_else_in_its_right_half(rife, clips, tmp_path, clip, bits, white, right):
     def luma(path):
         format = 'gray' if bits == 8 else 'gray10le'
         raw = run(
@@ -286,7 +287,8 @@ def test_a_comparison_has_the_film_in_its_right_half(rife, clips, tmp_path, clip
         return np.frombuffer(raw, 'u1' if bits == 8 else '<u2').reshape(-1, H, W).astype(float)
 
     film = luma(clips / clip)
-    result = rife('video.compare', input=clips / clip, output=tmp_path / 'out.mkv')
+    result = rife('video.compare', input=clips / clip, right=right, output=tmp_path / 'out.mkv')
+    assert result['codec'] == 'h264'
     made = luma(result['output'])
     assert len(made) == result['frames'] and result['fps'] == 60
     middle, step = W // 2, 2 ** (bits - 8)
@@ -296,8 +298,12 @@ def test_a_comparison_has_the_film_in_its_right_half(rife, clips, tmp_path, clip
     source = np.arange(len(made)) / 60 * (24 if bits == 10 else 24000 / 1001)
     # Not the last frames: they stand still, and the encoder leaves a change of one step out
     # The nearest frame, the later one in the middle; the stand-in for the network shows the nearer one too
-    for half in ('left', 'right'):
-        np.testing.assert_allclose(numbers[half][:-3], np.floor(source + 0.55)[:-3], atol=0.6)
+    nearest = np.floor(source + 0.55)
+    # For the other methods it shows the farther one
+    farther, new = 2 * np.floor(source) + 1 - nearest, source != np.round(source)
+    other = nearest if right == 'film' else np.where(new, farther, nearest)
+    for half, expected in (('left', nearest), ('right', other)):
+        np.testing.assert_allclose(numbers[half][:-3], expected[:-3], atol=0.6)
     line = made[:, :, middle : middle + 2]
     assert abs(line.mean() - white) < 12 * step and line.std() < 12 * step
 

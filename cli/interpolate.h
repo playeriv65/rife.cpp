@@ -16,7 +16,7 @@ struct Job {
   double slowdown = 1;   // the output lasts this many times as long
   std::string sound;     // slow, keep or none; ignored without slowdown
   bool editing = false;  // the result is for a program that edits
-  bool compare = false;  // the right half shows the film without new frames
+  std::string right;     // what the right half shows instead, see kRight; empty: new frames like the left one
 };
 Json interpolate(const Job& job, const Run& run);
 

@@ -824,6 +824,24 @@ abstract class L10n {
   /// **'Split view'**
   String get halves;
 
+  /// No description provided for @rightHalf.
+  ///
+  /// In en, this message translates to:
+  /// **'Right half'**
+  String get rightHalf;
+
+  /// No description provided for @halvesStay.
+  ///
+  /// In en, this message translates to:
+  /// **'Computed once: the next time it plays at once.'**
+  String get halvesStay;
+
+  /// No description provided for @tryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get tryAgain;
+
   /// No description provided for @playDemo.
   ///
   /// In en, this message translates to:

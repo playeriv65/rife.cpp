@@ -58,12 +58,12 @@ kernels or of Slang, because Safari refuses WGSL that Chrome takes. What we know
 
 ## Other methods beside the network
 
-`Rife.interpolate` can fill the right half of the picture with what DIS or MEMC make of the same two frames. Both are `src/engine/vulkan/opponents.cpp` and `src/engine/shaders/opponents`,
+`compare` in `tools.ts` writes a video whose right half has what DIS or MEMC make of the same two frames. Both are `src/engine/vulkan/opponents.cpp` and `src/engine/shaders/opponents`,
 as in the program: `plan.wasm` has the one, `opponents.js` the other in WGSL, loaded when a method is first chosen. WGSL has atomic access only to memory that is declared for it, hence `SHARED`, `ADD`, `MIN` and `READ` in `common.slang`.
 
 ## Files
 
-`tools.ts` does what `rife video.interpolate`, `video.slow_motion`, `video.probe` and `video.frames` do (docs/cli.md). [Mediabunny](https://github.com/Vanilagy/mediabunny) (MPL-2.0) reads and writes the containers; it is the only library here, stays
+`tools.ts` does what `rife video.interpolate`, `video.compare`, `video.slow_motion`, `video.probe` and `video.frames` do (docs/cli.md). [Mediabunny](https://github.com/Vanilagy/mediabunny) (MPL-2.0) reads and writes the containers; it is the only library here, stays
 a file of its own as its makers publish it, and is loaded when the first file is opened.
 
 - **Which frame is shown when** is one piece of code for both, `src/core/new_rate.h`, and so are cuts and repeated frames (`src/core/compare.h`) and which outputs share a run of the network (`src/core/intervals.h`): `plan.wasm` has them.

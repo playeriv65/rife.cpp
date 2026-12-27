@@ -9,7 +9,7 @@ import 'package:flutter/scheduler.dart';
 import '../../ports/player.dart';
 
 /// What can lie on the picture at the same moment, from the lowest to the highest.
-enum Layer { performance, bottomBar, topBar, middle, notice, panel, glance, menu, submenu, tooltip }
+enum Layer { names, performance, bottomBar, topBar, middle, notice, panel, glance, menu, submenu, tooltip }
 
 /// The layers on the picture of [player], null where it lies below what Flutter draws. [phone]: fingers use it. Its place is that of the render object of [picture].
 class PictureLayers {

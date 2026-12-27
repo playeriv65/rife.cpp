@@ -3,6 +3,7 @@
 #include <chrono>
 #include <thread>
 
+#include "../src/core/halves.h"
 #include "action.h"
 
 const rife_gpu& described_gpu(const std::string& backend, int gpu) {
@@ -50,6 +51,16 @@ void Network::prepare(const std::vector<int>& levels, const std::function<void()
   }
 }
 
-void Network::interpolate(const rife_frame& a, const rife_frame& b, double t, int level, rife_output& out) const {
+void Network::interpolate(const rife_frame& a, const rife_frame& b, double t, int level, rife_output& out, int beside) const {
+#ifdef RIFE_OPPONENTS
+  if (beside) {
+    const rife_area half = {middle(video_), 0, video_.width - middle(video_), video_.height};
+    if (rife_interpolate_beside(r_, &a, &b, static_cast<float>(t), level, static_cast<rife_method>(beside), half, &out))
+      throw Error("device_failed", rife_error());
+    return;
+  }
+#else
+  (void)beside;
+#endif
   if (rife_interpolate(r_, &a, &b, static_cast<float>(t), level, &out)) throw Error("device_failed", rife_error());
 }

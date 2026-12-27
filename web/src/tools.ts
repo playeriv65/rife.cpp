@@ -2,7 +2,7 @@
 // page saves them, so that a long film does not have to fit into the memory.
 import { kindOf, type Job, type Made } from './convert.js';
 import type { Facts } from './film.js';
-import { RESULTS, type File } from './store.js';
+import { folderAt, PART, RESULTS, type File } from './store.js';
 import type { Answer, Asked, Shots } from './work.js';
 
 class Work {
@@ -50,15 +50,14 @@ export async function probe(input: string): Promise<Facts> {
 let own: Promise<string> | undefined;
 let made = 0;
 const results = new Map<string, string>(); // by URL: names in the folder
-const root = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(RESULTS, { create: true });
 
 const folder = (): Promise<string> =>
   (own ??= (async () => {
     const name = crypto.randomUUID();
     await new Promise<void>((held) => void navigator.locks.request(`${RESULTS} ${name}`, () => (held(), new Promise(() => {}))));
     const alive = new Set((await navigator.locks.query()).held?.map((l) => l.name));
-    for await (const old of (await root()).keys())
-      if (!alive.has(`${RESULTS} ${old}`)) await (await root()).removeEntry(old, { recursive: true }).catch(console.warn);
+    for await (const old of (await folderAt(RESULTS)).keys())
+      if (!alive.has(`${RESULTS} ${old}`)) await (await folderAt(RESULTS)).removeEntry(old, { recursive: true }).catch(console.warn);
     return name;
   })());
 
@@ -77,6 +76,37 @@ export interface Result extends Made {
   size_mb: number;
 }
 
+// Lets a worker write FOLDER/FILE. name: of the input
+async function write(
+  [folder, file]: [string, string],
+  input: string,
+  name: string,
+  model: File,
+  job: Job,
+  progress: (fraction: number, remaining?: number) => void,
+  notKept: (what: string[]) => void,
+  signal: AbortSignal,
+): Promise<{ done: Made; url: string; size: number }> {
+  signal.throwIfAborted();
+  const work = new Work();
+  [work.told, work.without] = [progress, notKept];
+  const stop = () => work.stop();
+  signal.addEventListener('abort', stop);
+  try {
+    const from = { ...model, url: new URL(model.url, document.baseURI).href }; // a worker has another base
+    const done = await work.ask<Made>({ do: 'convert', input, folder, file, name, model: from, job });
+    return { done, ...(await addressOf(folder, file, kindOf(name))) };
+  } finally {
+    signal.removeEventListener('abort', stop);
+    work.end();
+  }
+}
+async function addressOf(folder: string, file: string, kind: string): Promise<{ url: string; size: number }> {
+  const whole = await (await (await folderAt(folder)).getFileHandle(file)).getFile();
+  // The browser goes by the type and not by the content
+  return { url: URL.createObjectURL(whole.slice(0, whole.size, kind === 'mp4' ? 'video/mp4' : 'video/x-matroska')), size: whole.size };
+}
+
 // name: of the input
 export async function interpolate(
   input: string,
@@ -87,28 +117,44 @@ export async function interpolate(
   notKept: (what: string[]) => void, // before the work begins, in the words of docs/cli.md; not called if everything is kept
   signal: AbortSignal,
 ): Promise<Result> {
-  signal.throwIfAborted();
-  const [file, into] = [`${++made}`, await folder()];
-  const work = new Work();
-  [work.told, work.without] = [progress, notKept];
-  const stop = () => work.stop();
-  signal.addEventListener('abort', stop);
+  const file = `${++made}`;
+  const work = {};
   keep(work, true);
   try {
-    if (signal.aborted) stop();
-    const from = { ...model, url: new URL(model.url, document.baseURI).href }; // a worker has another base
-    const done = await work.ask<Made>({ do: 'convert', input, folder: into, file, name, model: from, job });
-    const whole = await (await (await (await root()).getDirectoryHandle(into)).getFileHandle(file)).getFile();
-    // The browser goes by the type and not by the content
-    const url = URL.createObjectURL(whole.slice(0, whole.size, kindOf(name) === 'mp4' ? 'video/mp4' : 'video/x-matroska'));
+    const { done, url, size } = await write([`${RESULTS}/${await folder()}`, file], input, name, model, job, progress, notKept, signal);
     results.set(url, file);
     keep(url, true);
-    return { ...done, output: url, size_mb: whole.size / 1e6 };
+    return { ...done, output: url, size_mb: size / 1e6 };
   } finally {
-    signal.removeEventListener('abort', stop);
     keep(work, false);
-    work.end();
   }
+}
+
+// `video.compare` for a film of the site. Its results stay in the browser, those that belong together in one `set`
+const COMPARISONS = 'rife-kit-comparisons';
+export async function compare(
+  input: string,
+  model: File,
+  job: Job,
+  set: string,
+  file: string,
+  progress: (fraction: number, remaining?: number) => void,
+  signal: AbortSignal,
+): Promise<string> {
+  return (await write([`${COMPARISONS}/${set}`, file], input, file, model, job, progress, () => {}, signal)).url;
+}
+
+// The address of a comparison that is there. Deletes all of other sets, and what a page that is gone has not finished: what is being written cannot be deleted
+export async function compared(set: string, file: string): Promise<string | undefined> {
+  const all = await folderAt(COMPARISONS);
+  for await (const old of all.keys()) if (old !== set) await all.removeEntry(old, { recursive: true }).catch(console.warn);
+  const own = await folderAt(`${COMPARISONS}/${set}`);
+  let there = false;
+  for await (const name of own.keys()) {
+    there ||= name === file;
+    if (name.endsWith(PART)) await own.removeEntry(name).catch(console.warn);
+  }
+  return there ? (await addressOf(`${COMPARISONS}/${set}`, file, kindOf(file))).url : undefined;
 }
 
 // Among the downloads of the browser
@@ -126,7 +172,7 @@ export async function release(output: string): Promise<void> {
   results.delete(output);
   keep(output, false);
   URL.revokeObjectURL(output);
-  await (await (await root()).getDirectoryHandle(await folder())).removeEntry(file);
+  await (await folderAt(`${RESULTS}/${await folder()}`)).removeEntry(file);
 }
 
 // Pictures of a video, `fps` per second from `start` on, as RGBA in rows without gaps; nothing at the end

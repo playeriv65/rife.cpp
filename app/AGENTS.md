@@ -52,7 +52,7 @@ uv run icon/make.py                                                     # the ic
   Subtitles are text of the page, so they have the fonts of the system.
 - `WebPlayer` takes the commands and properties of mpv that the app uses and says the same back, so state and controls know no difference. What a `<video>` does not have it keeps itself.
 - A file is known as `blob:<number>#<name>`; it is gone with the page, so it does not go into `Recent`. Where a film goes on is kept by name and length.
-- `Rife` answers with the actions `device.*`, `model.*`, `video.probe`, `video.interpolate`, `video.slow_motion` and with `frames`; `test/web/web_rife_test.dart` holds their options against the contract of `rife`. GitHub sends no CORS headers with the files of a release (seen 2026-12-23), so a page cannot read them: the site has them in `files/`, in folders named
+- `Rife` answers with the actions `device.*`, `model.*`, `video.probe`, `video.interpolate`, `video.slow_motion`, `video.compare` and with `frames`; `test/web/web_rife_test.dart` holds their options against the contract of `rife`. GitHub sends no CORS headers with the files of a release (seen 2026-12-23), so a page cannot read them: the site has them in `files/`, in folders named
   like the releases (`web/site.dart`), and once read they stay in the browser. Where the site is says `rel="home"` in `index.html`; `build_web.sh` writes it, so the page can also have a site of its own.
 - All but `index.html` lies in a folder named by its content, to which `<base>` leads, so browsers may keep it for good. `Uri.base` is the address of the page and not that folder: use `document.baseURI`.
 - Nothing comes from other sites while it runs, which `kit.mjs` checks: `build_page.sh` puts Flutter's renderer, the letters of all texts (76 KB, from the `.arb` files and the sources) and Noto's pieces for other letters beside it.
@@ -80,6 +80,8 @@ reports (`model/media.dart`) and keep none of their own, so that keys and button
 - Where a video goes on is mpv's `watch-later`; the list on the first page is `state/recent.dart`.
 - `app_window.*` in linux/runner and windows/runner makes the native window for the picture. It lets all input through to Flutter.
 - The demo is `demo/tears-of-steel.mp4` beside the program; without it there is no button.
+- **A comparison in halves exists for the demo only** (`state/demo_comparison.dart`): `video.compare` computes it before it plays, and it stays in `comparisons` of the cache, in a browser among its own files (`ComparisonStore`). The folder is named by demo, model and version of RIFE Kit:
+  with another one the old files go. `Playback.compares`: such a film has its new frames already, so nothing makes any while it plays. Computing during playback is what this replaced; do not bring it back.
 - Linux needs X11 (or XWayland) and mpv 0.40 or newer with Lua; an mpv without X11, like that of conda-forge, opens no window.
 - New frames (`desktop/new_frames.dart`): our mpv (`players/mpv`) has the filter `rife`, which takes commands and says how it does as metadata. An mpv of the system on Linux uses the filter `vapoursynth`
   with the script of mpv-lazy (`players/mpv-lazy`) and two files. Without VapourSynth, plugin or GPU the video plays as it is and the panel says why; mpv tells that only in its log (`user_filter_wrapper`, `vf`).

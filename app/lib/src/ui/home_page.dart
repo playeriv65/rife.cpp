@@ -12,6 +12,7 @@ import '../state/devices.dart';
 import '../state/job_queue.dart';
 import '../state/models.dart';
 import '../state/options.dart';
+import '../state/demo_comparison.dart';
 import '../state/playback.dart';
 import '../state/preferences.dart';
 import '../state/tuning.dart';
@@ -61,6 +62,7 @@ class HomePage extends StatefulWidget {
   final Future<Catalog> catalog;
   final JobQueue queue;
   final Playback playback;
+  final DemoComparison? comparison;
   final Devices devices;
   final Models models;
 
@@ -95,6 +97,7 @@ class HomePage extends StatefulWidget {
     required this.catalog,
     required this.queue,
     required this.playback,
+    required this.comparison,
     required this.devices,
     required this.models,
     required this.tuning,
@@ -283,6 +286,7 @@ class _HomePageState extends State<HomePage> {
         child: switch ((_section, _catalog, _failure)) {
           (Section.player, _, _) => PlayPage(
             playback: widget.playback,
+            comparison: widget.comparison,
             files: widget.files,
             highlighted: _drag != null,
             browser: widget.browser,

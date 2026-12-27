@@ -420,6 +420,15 @@ class L10nEn extends L10n {
   String get halves => 'Split view';
 
   @override
+  String get rightHalf => 'Right half';
+
+  @override
+  String get halvesStay => 'Computed once: the next time it plays at once.';
+
+  @override
+  String get tryAgain => 'Try again';
+
+  @override
   String get playDemo => 'Play the demo';
 
   @override

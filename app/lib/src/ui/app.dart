@@ -3,6 +3,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../model/comparison.dart';
+import '../ports/comparison_store.dart';
 import '../ports/files.dart';
 import '../ports/handheld.dart';
 import '../ports/player.dart';
@@ -10,6 +12,7 @@ import '../ports/reports.dart';
 import '../ports/rife.dart';
 import '../ports/app_window.dart';
 import '../state/catalog.dart';
+import '../state/demo_comparison.dart';
 import '../state/devices.dart';
 import '../state/job_queue.dart';
 import '../state/log.dart';
@@ -48,8 +51,11 @@ class PanelApp extends StatefulWidget {
   /// A video to play at once.
   final String? video;
 
-  /// See [Playback.demo].
-  final String? demo;
+  /// The film that comes with the program; null where it is missing.
+  final Demo? demo;
+
+  /// Where comparisons of it stay; null: there are none.
+  final ComparisonStore? comparisons;
 
   final Log? log;
 
@@ -78,6 +84,7 @@ class PanelApp extends StatefulWidget {
     this.onEverywhere,
     this.video,
     this.demo,
+    this.comparisons,
     this.log,
     this.reports,
     this.platform = '',
@@ -108,11 +115,22 @@ class _PanelAppState extends State<PanelApp> {
     widget.preferences,
     _devices.speedTest,
     _models,
-    demo: widget.demo,
+    demo: widget.demo?.address,
     handheld: widget.handheld,
     testsItself: _testsItself,
     log: widget.log,
   );
+  late final _comparison = switch (widget) {
+    PanelApp(:final demo?, :final comparisons?) => DemoComparison(
+      widget.rife,
+      _playback,
+      _models,
+      comparisons,
+      demo,
+      version,
+    ),
+    _ => null,
+  };
   late final _reporter = switch (widget) {
     PanelApp(:final reports?, :final log?) => Reporter(
       reports,
@@ -140,6 +158,7 @@ class _PanelAppState extends State<PanelApp> {
       onShow: widget.log?.show,
       onExitRequested: () async {
         _models.cancelAll();
+        _comparison?.cancel();
         _tuning?.cancel();
         await (_queue.cancelAll(), _playback.quit()).wait;
         widget.log?.end();
@@ -152,6 +171,7 @@ class _PanelAppState extends State<PanelApp> {
   void dispose() {
     _lifecycle.dispose();
     _queue.dispose();
+    _comparison?.dispose();
     _playback.dispose();
     _tuning?.dispose();
     _devices.dispose();
@@ -188,6 +208,7 @@ class _PanelAppState extends State<PanelApp> {
             catalog: _catalog,
             queue: _queue,
             playback: _playback,
+            comparison: _comparison,
             devices: _devices,
             tuning: _tuning,
             sections: [

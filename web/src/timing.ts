@@ -132,12 +132,6 @@ export class Turns {
   }
 }
 
-// What a player without new frames would have beside a new one at t between a and b: the frame that is nearest in time, b in the middle. Containers round times, so the
-// middle is a little before 0.5
-export function nearest<T>(a: T, b: T, t: number): T {
-  return t < 0.45 ? a : b;
-}
-
 // How far the picture is behind the latest frame at the moment when that one arrives. The network holds three frames. The picture is between two of them, so one gap is the
 // least, until the next frame is there, and two are the most, since then the first of the three is needed: in the middle frames may come half a gap too soon or too late.
 // It follows the usual gap between frames, because every change is a jump of the picture

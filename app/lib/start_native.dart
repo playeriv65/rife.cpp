@@ -8,6 +8,7 @@ import 'src/android/mpv_library.dart';
 import 'src/android/phone.dart';
 import 'src/android/phone_files.dart';
 import 'src/android/phone_rife.dart';
+import 'src/desktop/comparison_folder.dart';
 import 'src/desktop/desktop_files.dart';
 import 'src/desktop/file_log.dart';
 import 'src/desktop/file_store.dart';
@@ -17,6 +18,7 @@ import 'src/desktop/mpv_host.dart';
 import 'src/desktop/mpv_player.dart';
 import 'src/desktop/native_window.dart';
 import 'src/desktop/process_rife.dart';
+import 'src/model/comparison.dart';
 import 'src/state/log.dart';
 import 'src/state/logged_rife.dart';
 import 'src/state/preferences.dart';
@@ -41,7 +43,10 @@ Log _log(Folders folders, String system, {bool endsHidden = false}) {
     ..catchErrors();
 }
 
-String? _demo(Folders folders) => File(folders.demo).existsSync() ? folders.demo : null;
+Demo? _demo(Folders folders) {
+  final film = File(folders.demo);
+  return film.existsSync() ? (address: film.path, version: '${film.lengthSync()}') : null;
+}
 
 Future<Widget> _onDesktop(String? video) async {
   final folders = Folders.find(), system = _system();
@@ -58,6 +63,7 @@ Future<Widget> _onDesktop(String? video) async {
     preferences: await Preferences.load(FileStore.of(folders)),
     video: video,
     demo: _demo(folders),
+    comparisons: ComparisonFolder(folders.comparisons),
   );
 }
 
@@ -92,5 +98,6 @@ Future<Widget> _onPhone() async {
     handheld: phone,
     video: await phone.opened,
     demo: _demo(folders),
+    comparisons: ComparisonFolder(folders.comparisons),
   );
 }

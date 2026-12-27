@@ -94,7 +94,7 @@ class _PictureMenuState extends State<PictureMenu> {
         ),
       ],
       [
-        act(Act.smooth, l10n.smooth, on: playback.smooth),
+        if (!playback.compares) act(Act.smooth, l10n.smooth, on: playback.smooth),
         _Line(
           l10n.sound,
           more: [

@@ -28,6 +28,16 @@ extension type Engine._(JSObject _) implements JSObject {
     JSFunction notKept,
     AbortSignal signal,
   );
+  external JSPromise<JSString> compare(
+    String input,
+    ModelFile model,
+    Conversion job,
+    String set,
+    String file,
+    JSFunction progress,
+    AbortSignal signal,
+  );
+  external JSPromise<JSString?> compared(String set, String file);
   external void save(String output, String name);
   external JSPromise<JSAny?> release(String output);
   @JS('Frames')
@@ -66,6 +76,7 @@ extension type Conversion._(JSObject _) implements JSObject {
   external set fps(String fps);
   external set slowdown(num times);
   external set sound(String kind);
+  external set right(String half);
 }
 
 /// `Frames` of web/src/tools.ts: the pictures of a video one after the other, null at the end.

@@ -48,8 +48,16 @@ void draw_line(const rife_video& v, int white, uint8_t* picture) {
 // The network for the frames of one job
 class Between {
  public:
-  Between(const Computing& c, const rife_video& kind, int full_range, int chroma_location)
-      : kind_(kind), full_range_(full_range), chroma_location_(chroma_location), network_(c, kind_, false), level_(network_.level(c.level)) {}
+  // right: Job::right
+  Between(const Computing& c, const rife_video& kind, int full_range, int chroma_location, const std::string& right = "")
+      : kind_(kind),
+        full_range_(full_range),
+        chroma_location_(chroma_location),
+        network_(c, kind_, false),
+        level_(network_.level(c.level)),
+        beside_(right == "dis"    ? 1
+                : right == "memc" ? 2
+                                  : 0) {}
 
   // Whether there is anything to compute between them
   bool moves(const Picture& a, const Picture& b) const {
@@ -62,16 +70,18 @@ class Between {
     out->data.resize(a.data.size());
     rife_output o{};
     planes(kind_, out->data.data(), o);
-    network_.interpolate(frame(a), frame(b), t, level_, o);
+    network_.interpolate(frame(a), frame(b), t, level_, o, beside_);
     return out;
   }
-  // `made` with the right half of `plain` and a line before it
-  std::shared_ptr<const Picture> beside(const Picture& made, const Picture& plain, int white) const {
+  // `made` with a line in the middle; the film: with the right half of `plain`
+  std::shared_ptr<const Picture> halved(const Picture& made, const Picture& plain, int white) const {
     auto out = std::make_shared<Picture>(made);
-    rife_output o{};
-    planes(kind_, out->data.data(), o);
-    const rife_frame from = frame(plain);
-    take_right_half(kind_, from.plane, from.stride, o);
+    if (!beside_) {
+      rife_output o{};
+      planes(kind_, out->data.data(), o);
+      const rife_frame from = frame(plain);
+      take_right_half(kind_, from.plane, from.stride, o);
+    }
     draw_line(kind_, white, out->data.data());
     return out;
   }
@@ -87,7 +97,7 @@ class Between {
   rife_video kind_;
   int full_range_, chroma_location_;
   Network network_;
-  int level_;
+  int level_, beside_;
 };
 
 std::vector<std::string> encode_command(const Job& job, const Choice& choice, double start) {
@@ -130,7 +140,7 @@ std::vector<std::string> encode_command(const Job& job, const Choice& choice, do
     }
   }
   add({"-map_metadata", "1"});
-  add(choice.encoder.options(v));
+  add(choice.encoder.options(v, !job.right.empty()));
   add({"-pix_fmt", choice.pixels});
   const bool full = prores && v.range == "pc";  // ProRes cannot say so, and players would take it for the usual range
   if (full) add({"-vf", "scale=in_range=pc:out_range=tv"});
@@ -151,7 +161,8 @@ Json interpolate(const Job& job, const Run& run) {
   const Choice& choice = job.choice;
   const std::vector<std::string> lost = not_kept(v, choice, end_of(job.output));
   if (!lost.empty() && run.not_kept && !run.dry_run) run.not_kept(lost);
-  const Between between(job.computing, {v.width, v.height, v.bits, v.subsample_x, v.subsample_y, 0, 0, 0, 0}, v.range == "pc", chroma_location_of(v));
+  const Between between(job.computing, {v.width, v.height, v.bits, v.subsample_x, v.subsample_y, 0, 0, 0, 0}, v.range == "pc", chroma_location_of(v),
+                        job.right);
 
   Json result;
   const auto report = [&](double size_mb) {
@@ -225,7 +236,7 @@ Json interpolate(const Job& job, const Run& run) {
     // `plain` is the nearest frame, b in the middle: files round times, so that the middle can be a little before 0.5
     made.push_back(std::async(compute ? std::launch::async : std::launch::deferred, [&, a, b, t, compute, shown = std::move(shown), plain = t < 0.45 ? a : b] {
       const std::shared_ptr<const Picture> frame = compute ? between.at(*a, *b, t) : shown;
-      return job.compare ? between.beside(*frame, *plain, white) : frame;
+      return job.right.empty() ? frame : between.halved(*frame, *plain, white);
     }));
     if (made.size() > 3) write_oldest();
   }

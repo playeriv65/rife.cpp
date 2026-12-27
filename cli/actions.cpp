@@ -265,7 +265,9 @@ void choose_output(Job& job, const Arguments& a, const Run& run, const std::stri
     throw Error("bad_argument", "output=" + a.text("output") + " needs an ending that says the kind of file, such as .mp4 or .mkv", kNotRun);
   if (job.editing && named && end != ".mov" && end != ".mkv") throw Error("bad_argument", "format=editing writes .mov or .mkv files", kNotRun);
   if (named) job.output = output_of(a, run, addition, end);  // tells what is wrong with it before encoders are tried
-  job.choice = choose_encoder(job.video, job.editing, end, !named);
+  Video like = job.video;
+  if (!job.right.empty() && like.bits == 8) like.codec = "h264";  // to be played, which every computer does
+  job.choice = choose_encoder(like, job.editing, end, !named);
   if (named) return;
   if (job.choice.encoder.codec == "prores" && (job.editing || end_of(job.input) != ".mkv")) end = ".mov";
   job.output = output_of(a, run, addition, end);
@@ -273,18 +275,18 @@ void choose_output(Job& job, const Arguments& a, const Run& run, const std::stri
 
 std::string short_text(double v) { return Json(std::round(v * 100) / 100).text(); }
 
-Json change_rate(const Arguments& a, const Run& run, bool compare) {
+Json change_rate(const Arguments& a, const Run& run, const std::string& right) {
   Job job = job_of(a);
-  job.compare = compare;
+  job.right = right;
   job.fps = rate_given(a.text("fps"), job.video.fps);
   if (!changes(job.fps, job.video.fps, job.video.grid)) {
     throw Error("rate_reached", "the video has " + short_text(job.video.fps.value()) + " frames per second already, so every frame would stay as it is");
   }
-  choose_output(job, a, run, "_" + short_text(job.fps.value()) + (compare ? "fps_compare" : "fps"));
+  choose_output(job, a, run, "_" + short_text(job.fps.value()) + (right.empty() ? "fps" : "fps_" + right));
   return interpolate(job, run);
 }
-Json interpolate_video(const Arguments& a, const Run& run) { return change_rate(a, run, false); }
-Json compare_video(const Arguments& a, const Run& run) { return change_rate(a, run, true); }
+Json interpolate_video(const Arguments& a, const Run& run) { return change_rate(a, run, ""); }
+Json compare_video(const Arguments& a, const Run& run) { return change_rate(a, run, a.text("right")); }
 
 Json slow_video(const Arguments& a, const Run& run) {
   Job job = job_of(a);
@@ -467,7 +469,19 @@ const Parameter kFormat{
     {"source", "editing"},
     {},
     ""};
-const Parameter kRight{"right", Parameter::kString, "what the right half shows; film: the last frame of the video", "film", false, {"film"}, {}, ""};
+const Parameter kRight{
+    "right",
+    Parameter::kString,
+    "what the right half shows; film: the nearest frame of the video; dis: new frames by optical flow; memc: by motion compensation in blocks",
+    "film",
+    false,
+#ifdef RIFE_OPPONENTS
+    {"film", "dis", "memc"},
+#else
+    {"film"},
+#endif
+    {},
+    ""};
 const Parameter kWebp{"webp_quality", Parameter::kNumber, "of WebP files; 100: without loss", 100, false, {}, {}, "", 0, 100};
 
 // These and those of computing_of
@@ -482,7 +496,7 @@ const std::vector<Action>& actions() {
   static const std::vector<Action> all = {
       {"video.interpolate", "Gives a video another frame rate, higher or lower, with new frames for the times that it has none for.", true,
        and_computing({kInput, kOutput, kFps, kFormat}), interpolate_video},
-      {"video.compare", "Raises the frame rate in the left half of a video only; the right half shows it as it is.", true,
+      {"video.compare", "Raises the frame rate of a video in its left half; the right half shows it as it is, or new frames by another method.", true,
        and_computing({kInput, kOutput, kFps, kRight}), compare_video},
       {"video.slow_motion", "Makes a video last longer and fills it with new frames.", true,
        and_computing(

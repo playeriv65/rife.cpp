@@ -21,12 +21,13 @@ import 'package:rife_panel/src/ui/player/play_page.dart';
 import 'package:rife_panel/src/ui/player/video_view.dart';
 
 import '../support/contract.dart' as contract;
+import '../support/memory_comparisons.dart';
 import '../support/memory_player.dart';
 import '../support/memory_rife.dart';
 import '../support/pinned_files.dart';
 import '../support/roboto.dart';
 
-const _film = '/v/a.mkv';
+const _film = '/v/a.mkv', _demo = '/kit/demo.mp4';
 
 PlayerStatus _playing({
   String address = _film,
@@ -86,6 +87,7 @@ void main() {
   late MemoryWindow window;
   late MemoryRife rife;
   late MemoryStore store;
+  late MemoryComparisons comparisons;
   setUpAll(loadRoboto);
   setUp(() {
     files = PinnedFiles();
@@ -93,9 +95,10 @@ void main() {
     window = MemoryWindow();
     rife = MemoryRife();
     store = MemoryStore();
+    comparisons = MemoryComparisons();
   });
 
-  Future<void> open(WidgetTester tester, {String? video, String? demo, Size size = const Size(1200, 720)}) async {
+  Future<void> open(WidgetTester tester, {String? video, bool demo = false, Size size = const Size(1200, 720)}) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
@@ -108,7 +111,8 @@ void main() {
         window: window,
         preferences: await Preferences.load(store),
         video: video,
-        demo: demo,
+        demo: demo ? (address: _demo, version: '1') : null,
+        comparisons: comparisons,
       ),
     );
     await tester.pumpAndSettle();
@@ -271,11 +275,11 @@ void main() {
     await open(tester);
     expect(find.text('Play the demo'), findsNothing); // it is not there
     await tester.pumpWidget(const SizedBox());
-    await open(tester, demo: _film);
+    await open(tester, demo: true);
     await tap(tester, find.text('Play the demo'));
-    expect(player.opened.single.address, _film);
+    expect(player.opened.single.address, _demo);
     expect(player.loops, isTrue);
-    await report(tester, _playing());
+    await report(tester, _playing(address: _demo));
     files.next = ['/v/b.mkv'];
     await tap(tester, find.byIcon(Icons.video_library_outlined));
     await tap(tester, find.text('Open file'));
@@ -283,8 +287,139 @@ void main() {
     expect(player.loops, isFalse);
   });
 
+  group('the demo in two halves', () {
+    final entry = find.text('Split view');
+    Future<void> play(WidgetTester tester) =>
+        report(tester, _playing(address: player.opened.last.address, height: 856, sourceFps: 60));
+    setUp(() {
+      rife.probe = {'width': 1920, 'height': 856, 'fps': 24.0, 'duration_s': 10.0};
+      store.values = _known();
+    });
+
+    testWidgets('is computed once and then plays as a film without new frames', (tester) async {
+      await open(tester);
+      expect(entry, findsNothing); // the demo is not there
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, demo: true);
+      await tester.tap(entry);
+      await tester.pump();
+      await tester.pump();
+      final run = rife.runs.single;
+      expect((run.action, run.replace), ('video.compare', true));
+      expect(run.arguments, containsPair('input', _demo));
+      expect(run.arguments, containsPair('right', 'film'));
+      expect(run.arguments, containsPair('level', '720/3')); // that of the preset, on this GPU
+      expect(find.textContaining('720 lines, block 3'), findsOneWidget);
+      run.onProgress!((fraction: 0.4, remaining: const Duration(seconds: 7)));
+      await tester.pump();
+      expect(find.text('0:07 left'), findsOneWidget);
+      expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 0.4);
+      expect(player.opened, isEmpty);
+
+      final output = run.arguments['output']! as String;
+      comparisons.there.add(output);
+      run.finish(output);
+      await tester.pumpAndSettle();
+      expect(player.opened.single.address, output);
+      expect(player.loops, isTrue);
+      await play(tester);
+      expect(player.smoothed.nonNulls, isEmpty);
+      expect(find.text('Original'), findsNWidgets(2));
+      expect(find.textContaining('720 lines, block 3'), findsOneWidget);
+      expect(find.byIcon(Icons.auto_awesome_motion), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab); // nothing to turn off
+      await tester.pumpAndSettle();
+      expect(store.values['smooth'], isNull);
+
+      // The next time it is there; a film that is opened then has new frames
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyQ);
+      player.status!.add(const PlayerStatus());
+      await tester.pumpAndSettle();
+      expect(store.values['recent'], isNull);
+      await tap(tester, entry);
+      expect(rife.runs, hasLength(1));
+      expect(player.opened.last.address, output);
+      files.next = [_film];
+      await tap(tester, find.byIcon(Icons.video_library_outlined));
+      await tap(tester, find.text('Open file'));
+      await report(tester, _playing());
+      expect(player.smoothed.last, isNotNull);
+      expect(player.loops, isFalse);
+      expect(find.byIcon(Icons.vertical_split), findsNothing);
+    });
+
+    testWidgets('shows another method or level, on from the same moment', (tester) async {
+      await open(tester, demo: true);
+      Future<String> choose(Finder choice) async {
+        await tester.tap(choice);
+        await tester.pump();
+        await tester.pump();
+        final run = rife.runs.last;
+        run.finish(run.arguments['output']! as String);
+        await tester.pumpAndSettle();
+        await play(tester);
+        return '${run.arguments['right']} ${run.arguments['level']}';
+      }
+
+      expect(await choose(entry), 'film 720/3');
+      player.position.value = const Duration(seconds: 4);
+      await tap(tester, find.byIcon(Icons.vertical_split));
+      expect(await choose(find.text('MEMC')), 'memc 720/3');
+      expect(player.opened.last.start, const Duration(seconds: 4));
+      expect(find.text('MEMC (built from published papers)'), findsOneWidget);
+      await tap(tester, find.byIcon(Icons.vertical_split));
+      expect(await choose(find.text('Smooth')), 'memc 360/3');
+      expect(find.textContaining('360 lines, block 3'), findsWidgets);
+    });
+
+    testWidgets('can be cancelled, and what was there before is there again', (tester) async {
+      await open(tester, demo: true);
+      await tester.tap(entry);
+      await tester.pump();
+      await tester.pump();
+      await tap(tester, find.text('Cancel'));
+      expect(rife.runs.single.aborted, isTrue);
+      expect(entry, findsOneWidget);
+      expect(find.text('Play the demo'), findsOneWidget);
+
+      await tester.tap(entry);
+      await tester.pump();
+      await tester.pump();
+      rife.runs.last.finish('film.mp4');
+      await tester.pumpAndSettle();
+      await play(tester);
+      await tap(tester, find.byIcon(Icons.vertical_split));
+      await tester.tap(find.text('DIS'));
+      await tester.pump();
+      await tester.pump();
+      expect(player.commands, contains(equals(['set_property', 'pause', true])));
+      player.commands.clear();
+      await tap(tester, find.text('Cancel'));
+      expect(player.opened, hasLength(1));
+      expect(player.commands, [
+        ['set_property', 'pause', false],
+      ]);
+      expect(find.text('Original'), findsWidgets);
+    });
+
+    testWidgets('says why there is none, and tries it again', (tester) async {
+      await open(tester, demo: true);
+      await tester.tap(entry);
+      await tester.pump();
+      await tester.pump();
+      rife.runs.last.fail('disk_full');
+      await tester.pumpAndSettle();
+      expect(find.text(lookupL10n(const Locale('en')).errorDiskFull), findsOneWidget);
+      await tester.tap(find.text('Try again'));
+      await tester.pump();
+      await tester.pump();
+      expect(rife.runs, hasLength(2));
+      expect(rife.runs.last.arguments, rife.runs.first.arguments);
+    });
+  });
+
   testWidgets('says what it is made of, and whose film the demo is', (tester) async {
-    await open(tester, demo: _film);
+    await open(tester, demo: true);
     await tap(tester, find.text('Settings'));
     await tester.drag(find.byType(ListView), const Offset(0, -2000));
     await tester.pumpAndSettle();

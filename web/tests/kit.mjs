@@ -135,6 +135,30 @@ async function more(app, words, name) {
   await app.go(words.player);
 }
 
+// The demo in two halves: computed, stopped, and there again after the page was loaded anew
+async function halves(app, name) {
+  const file = `(() => { const v = document.querySelector('video'); return v?.currentTime > 0.2 && v.loop && !v.paused && v.src; })()`;
+  await app.click('左右对比');
+  await app.sees('只算这一次');
+  await app.shot(`${name}_17_computing`);
+  const began = Date.now();
+  await app.until(file, 'the comparison', 200);
+  console.log(`the demo in two halves after ${((Date.now() - began) / 1000).toFixed(1)} s`);
+  await app.wake();
+  await app.sees('补帧\n');
+  await app.shot(`${name}_18_halves`);
+  await app.click('左右对比', 60, `${app.place('左右对比, 原片')} || ${app.place('左右对比')}`);
+  await app.click('DIS');
+  await app.click('取消');
+  assert(await app.page.evaluate(file));
+  await app.page.send('Page.reload');
+  await app.ready();
+  await app.go('播放器');
+  await app.click('左右对比');
+  await app.until(file, 'the stored comparison', 10);
+  await app.key('q', 'KeyQ');
+}
+
 // A file with new frames, saved and beside the original; another one that is stopped
 async function tools(app, words, name) {
   const into = join(files, name);
@@ -221,6 +245,7 @@ try {
       await app.sees(words.open);
       if (language === 'zh' && size === SIZES.wide) await more(app, words, name);
       if (size === SIZES.wide) await tools(app, words, name);
+      if (plays && language === 'zh' && size === SIZES.wide && existsSync(join(page_, 'files'))) await halves(app, name); // with the demo
       if (plays && !extension && size === SIZES.wide) {
         await app.go(words.device);
         await app.click(words.measure);

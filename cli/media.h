@@ -63,7 +63,8 @@ class Source {
 
 struct Encoder {
   std::string codec, name;
-  std::vector<std::string> options(const Video& video) const;
+  // compared: the loss must not be seen in a comparison, and players step back through it
+  std::vector<std::string> options(const Video& video, bool compared = false) const;
 };
 
 struct Choice {

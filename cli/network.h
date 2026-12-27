@@ -40,7 +40,7 @@ Compiled compiled(const rife* r, int level);
 
 class Network {
  public:
-  Network(const Computing& c, const rife_video& video, bool realtime) : r_(open(c, video, realtime)) {}
+  Network(const Computing& c, const rife_video& video, bool realtime) : r_(open(c, video, realtime)), video_(video) {}
   ~Network() { rife_close(r_); }
   Network(const Network&) = delete;
   Network& operator=(const Network&) = delete;
@@ -52,9 +52,11 @@ class Network {
   std::string name(int level) const { return rife_level_name(r_, level); }
   int level(const std::string& name) const { return rife_find_level(r_, name.c_str()).level; }
   std::string kernels() const { return rife_kernels(r_); }
-  void interpolate(const rife_frame& a, const rife_frame& b, double t, int level, rife_output& out) const;
+  // beside: another method for the right half (rife_method), or 0
+  void interpolate(const rife_frame& a, const rife_frame& b, double t, int level, rife_output& out, int beside = 0) const;
 
  private:
   static rife* open(const Computing& c, const rife_video& video, bool realtime);
   rife* r_;
+  rife_video video_;
 };

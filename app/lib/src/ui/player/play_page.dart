@@ -5,15 +5,20 @@ import '../../model/player_status.dart';
 import '../../ports/files.dart';
 import '../../ports/player.dart';
 import '../../state/devices.dart';
+import '../../state/demo_comparison.dart';
 import '../../state/playback.dart';
 import '../labels.dart';
 import '../report.dart';
+import 'comparing.dart';
 import 'controls_view.dart';
 import 'welcome.dart';
 
 /// Plays a video: the first page, the picture with its controls, or why there is none.
 class PlayPage extends StatelessWidget {
   final Playback playback;
+
+  /// null: there is no demo.
+  final DemoComparison? comparison;
   final Files files;
 
   /// Whether a file is being dragged over the window.
@@ -29,6 +34,7 @@ class PlayPage extends StatelessWidget {
   const PlayPage({
     super.key,
     required this.playback,
+    required this.comparison,
     required this.files,
     required this.highlighted,
     required this.browser,
@@ -39,11 +45,13 @@ class PlayPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: playback,
+    listenable: Listenable.merge([playback, comparison]),
     builder: (context, _) => switch (playback) {
+      _ when comparison?.waits ?? false => ComparingPage(comparison: comparison!),
       Playback(:final error?) => _Trouble(playback: playback, error: error, onPick: onPick),
       Playback(status: PlayerStatus(address: null)) => Welcome(
         playback: playback,
+        comparison: comparison,
         highlighted: highlighted,
         browser: browser,
         devices: devices,
@@ -53,7 +61,7 @@ class PlayPage extends StatelessWidget {
       _ => PopScope(
         canPop: false,
         onPopInvokedWithResult: (_, _) => playback.controls.back(),
-        child: ControlsView(playback: playback, files: files),
+        child: ControlsView(playback: playback, comparison: comparison, files: files),
       ),
     },
   );

@@ -36,7 +36,7 @@ class Playback extends ChangeNotifier {
   /// What was played before.
   final Recent recent;
 
-  /// A short film that comes with the program; null where it is missing.
+  /// The address of a short film that comes with the program; null where it is missing.
   final String? demo;
 
   /// Whether the speed test may run without being asked for. In a browser it would load a network that nobody has asked for yet.
@@ -132,12 +132,16 @@ class Playback extends ChangeNotifier {
   final List<double> times = [];
 
   /// Whether new frames are wanted.
-  bool get smooth => _preferences['smooth'] != false;
+  bool get smooth => !_compares && _preferences['smooth'] != false;
   set smooth(bool on) {
     _preferences['smooth'] = on;
     _notSmooth = null;
     _changed();
   }
+
+  /// Whether the video is a comparison ([DemoComparison]): it has its new frames already, and plays again and again.
+  bool get compares => _compares && _status.address != null;
+  bool _compares = false;
 
   /// Whether the window is a small one above all others.
   bool get small => _small;
@@ -289,16 +293,17 @@ class Playback extends ChangeNotifier {
   static const _subtitles = ['.srt', '.ass', '.ssa', '.vtt', '.sub', '.sup', '.idx'];
 
   /// Plays a file or a link, on from where it was left; subtitles are added to the video that plays.
-  Future<void> open(String address, {Duration? start}) async {
+  Future<void> open(String address, {Duration? start, bool compares = false}) async {
     _log?.cleaner.hide(address);
     if (_status.address != null && _subtitles.any(address.toLowerCase().endsWith)) return addSubtitles(address);
     await _remember();
     _error = null;
     _asked = address;
+    _compares = compares;
     _endTest();
     try {
       await (_started ??= _start());
-      await player.open(address, start: start, loop: address == demo);
+      await player.open(address, start: start, loop: address == demo || compares);
       // A phone has no room for anything beside a film
       if (handheld != null) await player.command(['set_property', 'fullscreen', true]);
     } on PlayerException catch (e) {
@@ -319,7 +324,7 @@ class Playback extends ChangeNotifier {
   }
 
   /// Plays the video on that the player crashed with.
-  Future<void> resume() => open(_status.address!, start: _status.position);
+  Future<void> resume() => open(_status.address!, start: _status.position, compares: _compares);
 
   /// Shows what new frames do.
   Future<void> openDemo() => open(demo!, start: Duration.zero);
@@ -355,7 +360,7 @@ class Playback extends ChangeNotifier {
   Future<void> _remember() async {
     final PlayerStatus(:address, :title, :duration, :ended, media: Media(:volume)) = _status;
     if (address != null && volume != _preferences['volume']) _preferences['volume'] = volume;
-    if (address == null || address == demo || _error != null || duration <= Duration.zero) return;
+    if (address == null || address == demo || _compares || _error != null || duration <= Duration.zero) return;
     final at = player.position.value;
     final left = duration - at;
     final within =
@@ -370,6 +375,12 @@ class Playback extends ChangeNotifier {
   /// For the time in which something else takes the place of the picture.
   Future<void> pause() async {
     if (_status.playing) await player.command(['set_property', 'pause', true]);
+  }
+
+  /// For something else that needs the whole GPU.
+  void makeRoom() {
+    _endTest();
+    pause();
   }
 
   /// Another app has taken the place of this one. A window on a computer plays on when it is covered, a phone does not.

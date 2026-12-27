@@ -11,7 +11,7 @@ import '../ports/player.dart';
 import 'playback.dart';
 
 /// What can be open beside the picture, one at a time.
-enum Panel { smooth, sound, subtitles, speed, chapters, picture, files, keys, details, more }
+enum Panel { smooth, comparison, sound, subtitles, speed, chapters, picture, files, keys, details, more }
 
 /// The controls on the picture: when they show, what is open, and what they and the keys do.
 class Controls extends ChangeNotifier {
@@ -282,6 +282,8 @@ class Controls extends ChangeNotifier {
         playback.onTop = !playback.onTop;
       case Act.details:
         toggle(Panel.details);
+      case Act.smooth || Act.performance when playback.compares:
+        break; // there is nothing of that
       case Act.smooth:
         playback.smooth = !playback.smooth;
         show(Shows.smooth);

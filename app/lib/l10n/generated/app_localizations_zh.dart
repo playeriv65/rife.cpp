@@ -418,6 +418,15 @@ class L10nZh extends L10n {
   String get halves => '左右对比';
 
   @override
+  String get rightHalf => '右半边';
+
+  @override
+  String get halvesStay => '只算这一次，以后直接播放。';
+
+  @override
+  String get tryAgain => '重试';
+
+  @override
   String get playDemo => '看演示';
 
   @override

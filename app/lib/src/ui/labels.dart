@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 
 import '../../l10n/generated/app_localizations.dart';
 import '../model/action.dart';
+import '../model/comparison.dart';
 import '../model/device.dart';
 import '../model/player_status.dart';
 import '../model/shortfall.dart';
@@ -271,6 +272,11 @@ String? changeText(L10n l10n, SpeedChange? change, int lines, int fps) {
   final (name, now) = (presetLabel(l10n, preset), levelLabel(l10n, level));
   return slowdown > 1 ? l10n.slowerPreset(percent, name, now) : l10n.fasterPreset(percent, name, now);
 }
+
+String rightLabel(L10n l10n, RightHalf right) => right == RightHalf.memc ? l10n.memc : rightName(l10n, right);
+
+/// The same for a button.
+String rightName(L10n l10n, RightHalf right) => right == RightHalf.film ? l10n.filmAsItIs : right.name.toUpperCase();
 
 /// Why new frames are missing.
 String shortfallText(L10n l10n, Shortfall why) => switch (why) {

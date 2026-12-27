@@ -14,9 +14,11 @@ import '../../model/shortfall.dart';
 import '../../model/smoothing.dart';
 import '../../ports/files.dart';
 import '../../state/controls.dart';
+import '../../state/demo_comparison.dart';
 import '../../state/playback.dart';
 import '../../state/touch.dart';
 import '../labels.dart';
+import 'comparing.dart';
 import 'fingers.dart';
 import 'key_names.dart';
 import 'menu.dart';
@@ -31,8 +33,11 @@ import 'video_view.dart';
 /// in one panel, [Panel.more].
 class ControlsView extends StatefulWidget {
   final Playback playback;
+
+  /// See [PlayPage.comparison].
+  final DemoComparison? comparison;
   final Files files;
-  const ControlsView({super.key, required this.playback, required this.files});
+  const ControlsView({super.key, required this.playback, required this.comparison, required this.files});
 
   @override
   State<ControlsView> createState() => _ControlsViewState();
@@ -192,7 +197,19 @@ class _ControlsViewState extends State<ControlsView> {
                 ),
               },
             ),
-            if (_controls.performance)
+            if (widget.comparison?.shown case final halves?)
+              Positioned(
+                top: MediaQuery.paddingOf(context).top + HalfNames.topIn(size, widget.playback.status),
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: OnPicture(
+                    layer: Layer.names,
+                    child: HalfNames(halves: halves),
+                  ),
+                ),
+              ),
+            if (_controls.performance && !widget.playback.compares)
               Positioned(
                 top: 60,
                 left: 12,
@@ -213,7 +230,7 @@ class _ControlsViewState extends State<ControlsView> {
               shown: shown,
               layer: Layer.bottomBar,
               alignment: Alignment.bottomCenter,
-              child: _BottomBar(controls: _controls, folded: folded, width: size.width),
+              child: _BottomBar(controls: _controls, comparison: widget.comparison, folded: folded, width: size.width),
             ),
             // Below the bar with its buttons, far from subtitles
             if (widget.playback.shortfall case final why?)
@@ -241,7 +258,7 @@ class _ControlsViewState extends State<ControlsView> {
                   child: OnPicture(
                     key: ValueKey(panel),
                     layer: Layer.panel,
-                    child: PanelCard(controls: _controls, pick: _pick, folded: folded),
+                    child: PanelCard(controls: _controls, comparison: widget.comparison, pick: _pick, folded: folded),
                   ),
                 ),
               ),
@@ -267,7 +284,14 @@ class _ControlsViewState extends State<ControlsView> {
       alignment: upright ? Alignment.bottomCenter : Alignment.centerRight,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: width, maxHeight: upright ? size.height * 0.62 : size.height),
-        child: PanelCard(key: ValueKey(panel), controls: _controls, pick: _pick, folded: folded, width: null),
+        child: PanelCard(
+          key: ValueKey(panel),
+          controls: _controls,
+          comparison: widget.comparison,
+          pick: _pick,
+          folded: folded,
+          width: null,
+        ),
       ),
     );
   }
@@ -491,7 +515,7 @@ class _TopBar extends StatelessWidget {
           Expanded(
             child: Text.rich(
               TextSpan(
-                text: status.title,
+                text: controls.playback.compares ? l10n.halves : status.title,
                 children: [
                   if (entries.length > 1)
                     TextSpan(
@@ -558,7 +582,8 @@ class _BottomBar extends StatelessWidget {
   final Controls controls;
   final List<Panel> folded;
   final double width;
-  const _BottomBar({required this.controls, required this.folded, required this.width});
+  final DemoComparison? comparison;
+  const _BottomBar({required this.controls, required this.comparison, required this.folded, required this.width});
 
   @override
   Widget build(BuildContext context) => _Shade(
@@ -656,19 +681,23 @@ class _BottomBar extends StatelessWidget {
         ),
         ButtonGroup(
           children: [
-            PictureButton(
-              icon: Icons.auto_awesome_motion,
-              label: width >= 560
-                  ? _rate(l10n, wide: width >= 760)
-                  : PictureScope.onPhone(context)
-                  ? null
-                  : _quality(l10n), // a browser on a phone: the icon alone does not say that there is a choice
-              name: '${l10n.smooth}  ·  ${motionText(l10n, controls.playback)}',
-              color: controls.playback.motion == Motion.failed ? const Color(0xFFFFB4AB) : null,
-              selected: controls.panel == Panel.smooth || status.smoothing != null,
-              onTap: () => controls.toggle(Panel.smooth),
-            ),
-            if (width >= 1000) act(Act.performance, Icons.insights, l10n.performance, selected: controls.performance),
+            if (comparison?.shown case final halves?)
+              open(Panel.comparison, Icons.vertical_split, label: width >= 560 ? rightName(l10n, halves.right) : null)
+            else ...[
+              PictureButton(
+                icon: Icons.auto_awesome_motion,
+                label: width >= 560
+                    ? _rate(l10n, wide: width >= 760)
+                    : PictureScope.onPhone(context)
+                    ? null
+                    : _quality(l10n), // a browser on a phone: the icon alone does not say that there is a choice
+                name: '${l10n.smooth}  ·  ${motionText(l10n, controls.playback)}',
+                color: controls.playback.motion == Motion.failed ? const Color(0xFFFFB4AB) : null,
+                selected: controls.panel == Panel.smooth || status.smoothing != null,
+                onTap: () => controls.toggle(Panel.smooth),
+              ),
+              if (width >= 1000) act(Act.performance, Icons.insights, l10n.performance, selected: controls.performance),
+            ],
           ],
         ),
         ButtonGroup(

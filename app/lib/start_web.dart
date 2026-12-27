@@ -15,6 +15,7 @@ import 'src/ui/app.dart';
 import 'src/ui/report.dart';
 import 'src/web/picture.dart';
 import 'src/web/site.dart';
+import 'src/web/web_comparisons.dart';
 import 'src/web/web_files.dart';
 import 'src/web/web_log.dart';
 import 'src/web/web_player.dart';
@@ -52,9 +53,9 @@ Future<Widget> start(List<String> arguments) async {
     // The popup of the extension opens the page with this in the address
     if (Uri.base.queryParameters.containsKey('report')) asked.add((about: 'video on a page', closed: () {}));
   }
-  final picture = Picture(), files = WebFiles(), film = siteFile(_demo);
+  final picture = Picture(), files = WebFiles(), film = _demo, address = siteFile(film);
   final (demo, _) = await (
-    packed ? Future.value(false) : window.fetch(film.toJS, RequestInit(method: 'HEAD')).toDart.then((it) => it.ok),
+    packed ? Future.value(false) : window.fetch(address.toJS, RequestInit(method: 'HEAD')).toDart.then((it) => it.ok),
     _loadLetters(),
   ).wait;
   const name = 'rife-kit';
@@ -79,7 +80,8 @@ Future<Widget> start(List<String> arguments) async {
     player: WebPlayer(picture, files),
     window: WebWindow(picture),
     preferences: preferences,
-    demo: demo ? film : null,
+    demo: demo ? (address: address, version: film.replaceAll('/', ' ')) : null,
+    comparisons: const WebComparisons(),
     // In a tab of its own: a film goes on here
     onDownloads: () => window.open(downloads(preferences.language), '_blank'),
     onEverywhere: packed ? showEverywhere : null,

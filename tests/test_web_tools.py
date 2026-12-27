@@ -149,6 +149,7 @@ def loudest_pitch(path):
 SAME = [('film ü.mp4', '60'), ('film.mkv', '2x'), ('late.mp4', '60'), ('varying.mkv', '60'), ('silent.webm', '50')]
 KEPT = ['full.mp4', 'turned.mov', 'narrow.mkv', 'deep.webm']
 SLOW = ['slow', 'keep', 'none']
+RIGHT = ['film', 'dis', 'memc']
 
 
 @pytest.fixture(scope='module')
@@ -162,6 +163,8 @@ def results(folder):
             ('slow', kind): ('tool', 'late.mp4', {'slowdown': 2 + i, 'sound': kind, **best})
             for i, kind in enumerate(SLOW)
         },
+        **{('right', right): ('tool', 'full.mp4', {'fps': '60', 'right': right, **best}) for right in RIGHT},
+        'stored': ('comparison', 'full.mp4', {'fps': '60', 'right': 'film', **best}),
         **{('lost', name): ('tool', name, {'fps': '30', **best}) for name in LOST},
         'cancelled': ('tool', 'film.mkv', {'fps': '240', **best}, {'cancelAt': 0.2}),
         'reached': ('tool', 'film.mkv', {'fps': '1x', **best}),
@@ -223,6 +226,38 @@ def test_slow_motion(folder, results, kind):
         length, pitch = loudest_pitch(path)
         assert length == pytest.approx(2 * slowdown if kind == 'slow' else 2, abs=0.08)
         assert pitch == pytest.approx(440, abs=1.5)
+
+
+def luma(path):
+    raw = run(FFMPEG, '-v', 'error', '-i', path, '-pix_fmt', 'gray', '-f', 'rawvideo', '-')
+    return np.frombuffer(raw, np.uint8).reshape(-1, H, W).astype(float)
+
+
+def test_a_comparison_has_two_halves(folder, results):
+    """The film shows its nearest frame, the other methods make new ones; a white line is before them, and the left half is always the same"""
+    film, made = luma(folder / 'full.mp4'), {}
+    for right in RIGHT:
+        result = results['right', right]
+        assert result.get('name') == f'full_60fps_{right}.mp4' and result['codec'] == 'h264', result
+        made[right] = luma(folder / 'out' / result['name'])
+        assert len(made[right]) == result['frames']
+        assert made[right][:, :, W // 2 : W // 2 + 2].mean() > 245
+    source = np.arange(result['frames'] - 3) / 60 * 24000 / 1001
+    nearest = film[np.floor(source + 0.55).astype(int)]
+    between = np.abs(source - np.round(source)) > 0.1
+    away = lambda a, b, half: np.abs(a[: len(source)] - b)[between][:, :, half].mean()
+    left, other = slice(0, W // 2 - 8), slice(W // 2 + 8, W)
+    assert away(made['film'], nearest, other) < 1 < away(made['film'], nearest, left)
+    for right in ('dis', 'memc'):
+        assert away(made[right], made['film'][: len(source)], left) < 1
+        assert away(made[right], nearest, other) > 1, right  # which ones they make: test_web.py
+
+
+def test_a_comparison_stays_until_there_is_another_set(results):
+    """It is there with its name once it is whole; what was cancelled is not, and leaves nothing"""
+    assert results['stored'] == {
+        'before': False, 'cancelled': 'AbortError', 'parts': [], 'after': True, 'same': True, 'other': False, 'sets': ['other']
+    }  # fmt: skip
 
 
 @pytest.mark.parametrize('name', LOST)

@@ -9,6 +9,7 @@ import '../model/video_info.dart';
 import '../ports/rife.dart';
 import 'engine.dart';
 import 'site.dart';
+import 'web_comparisons.dart';
 
 /// The actions of docs/cli.md that the app uses, done by the engine for browsers.
 class WebRife implements Rife {
@@ -67,6 +68,8 @@ class WebRife implements Rife {
         case 'video.interpolate' || 'video.slow_motion':
           final all = withDefaults(action, arguments, await _recommendedId);
           return await _interpolate(all, onProgress, onNotKept, aborter.signal, await _named(all['model']));
+        case 'video.compare':
+          return await _compare(arguments, onProgress, aborter.signal, await _named(arguments['model']));
         case 'model.list':
           return {'items': await _list(all: arguments['which'] == 'all')};
         case 'model.download':
@@ -163,6 +166,28 @@ class WebRife implements Rife {
     };
   }
 
+  static JSFunction _telling(void Function(RunProgress)? onProgress) {
+    void told(double fraction, [double? remaining]) =>
+        onProgress?.call((fraction: fraction, remaining: remaining == null ? null : seconds(remaining)));
+    return told.toJS;
+  }
+
+  /// `output`: that of [WebComparisons].
+  static Future<Json> _compare(
+    Json arguments,
+    void Function(RunProgress)? onProgress,
+    AbortSignal signal,
+    ModelFile model,
+  ) async {
+    final [set, file] = (arguments['output']! as String).split('/');
+    final job = Conversion(level: arguments['level']! as String)
+      ..fps = '60'
+      ..right = arguments['right']! as String;
+    final input = arguments['input']! as String;
+    final made = await (await engine).compare(input, model, job, set, file, _telling(onProgress), signal).toDart;
+    return {'output': WebComparisons.named(made.toDart, file)};
+  }
+
   static Future<Json> _interpolate(
     Json arguments,
     void Function(RunProgress)? onProgress,
@@ -178,11 +203,11 @@ class WebRife implements Rife {
         ..slowdown = times
         ..sound = arguments['sound']! as String;
     }
-    void told(double fraction, [double? remaining]) =>
-        onProgress?.call((fraction: fraction, remaining: remaining == null ? null : seconds(remaining)));
     void lost(JSArray<JSString> what) => onNotKept?.call([for (final one in what.toDart) one.toDart]);
     final name = Uri.decodeComponent(Uri.parse(input).fragment);
-    final made = await (await engine).interpolate(input, name, model, job, told.toJS, lost.toJS, signal).toDart;
+    final made = await (await engine)
+        .interpolate(input, name, model, job, _telling(onProgress), lost.toJS, signal)
+        .toDart;
     final result = (made.dartify()! as Map).cast<String, Object?>();
     return {...result, 'output': '${result['output']}#${Uri.encodeComponent(result['name']! as String)}'};
   }

@@ -169,7 +169,7 @@ void main() {
         await shot(tester, '$device-$language-film');
         expect(tester.getRect(find.byType(VideoView)), Offset.zero & size);
         final controls = controlsOf(tester);
-        for (final panel in Panel.values.where((panel) => panel != Panel.keys)) {
+        for (final panel in Panel.values.where((panel) => panel != Panel.keys && panel != Panel.comparison)) {
           controls.toggle(panel);
           await tester.pumpAndSettle();
           if (find.byType(PanelCard).evaluate().isEmpty) continue;

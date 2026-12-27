@@ -244,6 +244,7 @@ class MpvPlayer implements Player {
         // The answer to `resume-playback` is asked before `start` is looked at
         if (start != null) 'resume-playback=no',
         'loop-file=${loop ? 'inf' : 'no'}',
+        if (loop) 'autocreate-playlist=no',
         if (title != null) 'force-media-title=%${utf8.encode(title).length}%$title',
       ].join(','),
     ]);

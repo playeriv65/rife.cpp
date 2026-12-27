@@ -5,6 +5,15 @@ export interface File {
 }
 const NAME = 'rife-models';
 export const RESULTS = 'rife-kit'; // the folder of tools.ts in the browser's own files
+
+export const PART = '.part'; // the end of the name of a file that is still written
+
+// A folder in those files, like RESULTS/NAME
+export async function folderAt(path: string): Promise<FileSystemDirectoryHandle> {
+  let folder = await navigator.storage.getDirectory();
+  for (const name of path.split('/')) folder = await folder.getDirectoryHandle(name, { create: true });
+  return folder;
+}
 // A file in the package of the extension is on this computer as it is, and the Cache API does not take its address
 const packed = ({ url }: File) => new URL(url, location.href).protocol === 'chrome-extension:';
 const key = ({ url, sha256 }: File) => `${new URL(url, location.href).href}?${sha256}`;

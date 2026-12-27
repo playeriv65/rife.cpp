@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../state/devices.dart';
+import '../../state/demo_comparison.dart';
 import '../../state/playback.dart';
 import '../../state/recent.dart';
 import '../labels.dart';
@@ -13,6 +14,9 @@ import 'path_text.dart';
 /// The page before a video is open.
 class Welcome extends StatefulWidget {
   final Playback playback;
+
+  /// See [PlayPage.comparison].
+  final DemoComparison? comparison;
 
   /// Whether a file is being dragged over the window.
   final bool highlighted;
@@ -27,6 +31,7 @@ class Welcome extends StatefulWidget {
   const Welcome({
     super.key,
     required this.playback,
+    required this.comparison,
     required this.highlighted,
     required this.browser,
     required this.devices,
@@ -94,8 +99,15 @@ class _WelcomeState extends State<Welcome> {
                             OutlinedButton.icon(
                               style: const ButtonStyle(padding: padding),
                               onPressed: widget.playback.openDemo,
-                              icon: const Icon(Icons.vertical_split),
+                              icon: const Icon(Icons.play_circle_outline),
                               label: Text(l10n.playDemo),
+                            ),
+                          if (widget.comparison case final comparison? when !_hasNoWebGpu)
+                            OutlinedButton.icon(
+                              style: const ButtonStyle(padding: padding),
+                              onPressed: comparison.show,
+                              icon: const Icon(Icons.vertical_split),
+                              label: Text(l10n.halves),
                             ),
                         ],
                       ),

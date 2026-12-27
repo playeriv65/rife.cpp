@@ -299,32 +299,33 @@ const std::vector<Encoder>& encoders() {
 
 }  // namespace
 
-std::vector<std::string> Encoder::options(const Video& video) const {
+std::vector<std::string> Encoder::options(const Video& video, bool compared) const {
   const auto ends = [&](const char* s) { return name.size() > std::strlen(s) && name.compare(name.size() - std::strlen(s), std::string::npos, s) == 0; };
   std::vector<std::string> o = {"-c:v", name};
   const auto add = [&](std::vector<std::string> more) { o.insert(o.end(), more.begin(), more.end()); };
   if (name == "prores_ks")
     add({"-profile:v", "hq"});
   else if (name == "libx264")
-    add({"-preset", "medium", "-crf", "16"});
+    compared ? add({"-preset", "veryfast", "-crf", "5"}) : add({"-preset", "medium", "-crf", "16"});
   else if (name == "libx265")
-    add({"-preset", "fast", "-crf", "17", "-x265-params", "log-level=error"});
+    add({"-preset", "fast", "-crf", compared ? "8" : "17", "-x265-params", "log-level=error"});
   else if (name == "libsvtav1")
-    add({"-preset", "8", "-crf", "20"});
+    add({"-preset", "8", "-crf", compared ? "8" : "20"});
   else if (name == "libaom-av1")
-    add({"-cpu-used", "6", "-row-mt", "1", "-b:v", "0", "-crf", "20"});
+    add({"-cpu-used", "6", "-row-mt", "1", "-b:v", "0", "-crf", compared ? "8" : "20"});
   else if (name == "libvpx-vp9")
-    add({"-row-mt", "1", "-b:v", "0", "-crf", "20"});
+    add({"-row-mt", "1", "-b:v", "0", "-crf", compared ? "8" : "20"});
   else if (ends("_nvenc"))
-    add({"-preset", "p5", "-rc", "vbr", "-b:v", "0", "-cq", "19"});
+    add({"-preset", "p5", "-rc", "vbr", "-b:v", "0", "-cq", compared ? "12" : "19"});
   else if (ends("_amf"))
-    add({"-quality", "quality", "-rc", "cqp", "-qp_i", "18", "-qp_p", "18"});
+    add({"-quality", "quality", "-rc", "cqp", "-qp_i", compared ? "12" : "18", "-qp_p", compared ? "12" : "18"});
   else if (ends("_qsv"))
-    add({"-global_quality", "18"});
+    add({"-global_quality", compared ? "12" : "18"});
   else if (ends("_videotoolbox"))
-    add({"-q:v", "75"});
+    add({"-q:v", compared ? "90" : "75"});
   else  // knows bit rates only
-    add({"-b:v", std::to_string(std::llround(video.width * video.height * std::min(video.fps.value(), 60.) * 0.16))});
+    add({"-b:v", std::to_string(std::llround(video.width * video.height * std::min(video.fps.value(), 60.) * (compared ? 0.48 : 0.16)))});
+  if (compared) add({"-g", "30"});
   if (codec == "hevc") add({"-tag:v", "hvc1"});  // Apple's players want it; ignored in Matroska
   return o;
 }
