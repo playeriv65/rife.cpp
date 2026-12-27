@@ -130,7 +130,7 @@ def pytest_runtest_makereport(item):
     report = yield
     if report.skipped and (part := os.environ.get('RIFE_SKIPS')):
         may = tomllib.loads((ROOT / 'tests/skips.toml').read_text())[part]
-        name = item.nodeid.rpartition('/')[2]
+        name = f'{item.path.name}::{item.nodeid.partition("::")[2]}'
         if not {name, name.partition('[')[0]} & may.keys():
             report.outcome, report.longrepr = (
                 'failed',
