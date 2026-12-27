@@ -1,5 +1,5 @@
 // RIFE Kit as a web page (the folder that app/tool/build_web.sh writes) on what looks like a phone: 390 x 844 with 3 pixels per point, fingers, no full screen.
-// node tests/phone.mjs FOLDER [SHOTS]. It needs a GPU and RIFE_CHROME_WINDOW, as tests/kit.mjs
+// node tests/phone.mjs FOLDER [SHOTS]. It needs a GPU and RIFE_CHROME_WINDOW, as tests/kit.mjs; RIFE_TESTS=opens does not
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { free, Page, start } from '../tools/browser.mjs';
@@ -121,6 +121,12 @@ const placeOf = (name) =>
   `(() => { const b = [...document.querySelectorAll('#log button')].find((b) => b.offsetWidth && b.textContent === '${name}')?.getBoundingClientRect(); return b && JSON.stringify([b.x + 9, b.y + 9]); })()`;
 
 const TESTS = {
+  // The page has all of its files and knows the GPU. The only test here that needs none: GitHub runs it
+  async opens() {
+    const app = await open();
+    await app.sees('可以运行 RIFE');
+    return app;
+  },
   // The choice of the quality is one tap away while a film plays, and the log says what the page holds
   async quality() {
     const app = await open('', '?log');

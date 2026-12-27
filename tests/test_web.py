@@ -33,6 +33,16 @@ def browser(function, folder, *arguments):
     return json.loads(done.stdout)
 
 
+@pytest.fixture(scope='session', autouse=True)
+def gpu(tmp_path_factory):
+    """Chrome on the processor has only the kernels for fp32: where a GPU is meant, its results would say nothing of those that GPUs run"""
+    if 'RIFE_GPU' in os.environ or 'RIFE_CHROME_FLAGS' in os.environ:
+        found = browser('gpu', tmp_path_factory.mktemp('gpu'))
+        assert not found['software'] and found['architecture'] != 'swiftshader', (
+            f'a GPU is meant (RIFE_GPU, RIFE_CHROME_FLAGS: both are needed), and Chrome has {found}'
+        )
+
+
 def test_every_kernel_compiles(tmp_path):
     failed = browser('compile', tmp_path)['failed']
     assert not failed, failed

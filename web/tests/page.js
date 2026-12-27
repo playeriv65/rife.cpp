@@ -128,6 +128,10 @@ export async function frames(folder) {
   return calls.length;
 }
 
+export async function gpu() {
+  return describe(await navigator.gpu.requestAdapter());
+}
+
 export async function facts() {
   const adapter = await navigator.gpu.requestAdapter();
   return { ...describe(adapter), rates: await rates() };
