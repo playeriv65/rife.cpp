@@ -56,6 +56,8 @@ RULES = [  # folder, what its files may include beside the standard library and 
 SYSTEM = {
     'windows.h',
     'shellapi.h',
+    'shlobj.h',
+    'tlhelp32.h',
     'winhttp.h',
     'io.h',
     'fcntl.h',

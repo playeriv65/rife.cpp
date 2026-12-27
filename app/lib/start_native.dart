@@ -28,6 +28,9 @@ import 'src/ui/app.dart';
 /// [arguments]: a video to play.
 Future<Widget> start(List<String> arguments) => Platform.isAndroid ? _onPhone() : _onDesktop(arguments.firstOrNull);
 
+/// The page of the browser extension in the store; empty until it is there.
+const _extension = String.fromEnvironment('EXTENSION_STORE');
+
 /// The address for reports is given when the program is built (docs/release.md, "Reports"). Without one there are none.
 const _address = String.fromEnvironment('REPORTS');
 final _reports = _address.isEmpty ? null : HttpReports(Uri.parse(_address));
@@ -64,6 +67,8 @@ Future<Widget> _onDesktop(String? video) async {
     video: video,
     demo: _demo(folders),
     comparisons: ComparisonFolder(folders.comparisons),
+    setsUpPlayers: Platform.isWindows,
+    onExtension: _extension.isEmpty ? null : () => Process.start('explorer.exe', [_extension]),
   );
 }
 

@@ -40,7 +40,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: parts
-      - run: python3 tools/package.py model models && gh release download "$DEMO" --pattern tears-of-steel.mp4 --dir models
+      - run: python3 tools/package.py model models && python3 tools/package.py runtime models && gh release download "$DEMO" --pattern tears-of-steel.mp4 --dir models
       - run: python3 tools/package.py build kit parts models work
       - run: python3 tools/package.py take kit work unsigned
       - run: |

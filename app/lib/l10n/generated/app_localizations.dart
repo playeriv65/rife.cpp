@@ -2227,6 +2227,372 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'RIFE Kit did not close properly last time.'**
   String get crashed;
+
+  /// No description provided for @setUpPlayers.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up players'**
+  String get setUpPlayers;
+
+  /// No description provided for @setUpPlayersAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'New frames in the player that you have, such as mpv-lazy or PotPlayer'**
+  String get setUpPlayersAbout;
+
+  /// No description provided for @noPlayers.
+  ///
+  /// In en, this message translates to:
+  /// **'No player was found.'**
+  String get noPlayers;
+
+  /// No description provided for @chooseFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a folder'**
+  String get chooseFolder;
+
+  /// No description provided for @chooseFolderAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'If your player is missing here'**
+  String get chooseFolderAbout;
+
+  /// No description provided for @noPlayerThere.
+  ///
+  /// In en, this message translates to:
+  /// **'There is no player in this folder that RIFE Kit knows.'**
+  String get noPlayerThere;
+
+  /// No description provided for @setUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up'**
+  String get setUp;
+
+  /// No description provided for @setUpPlayer.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up {name}'**
+  String setUpPlayer(String name);
+
+  /// No description provided for @renew.
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get renew;
+
+  /// No description provided for @change.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get change;
+
+  /// No description provided for @check.
+  ///
+  /// In en, this message translates to:
+  /// **'Check'**
+  String get check;
+
+  /// No description provided for @restore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get restore;
+
+  /// No description provided for @restorePlayer.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore {name}'**
+  String restorePlayer(String name);
+
+  /// No description provided for @apply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get apply;
+
+  /// No description provided for @playerReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Found, can be set up'**
+  String get playerReady;
+
+  /// No description provided for @playerSetUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up'**
+  String get playerSetUp;
+
+  /// No description provided for @playerUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up; RIFE Kit has a newer version for it'**
+  String get playerUpdate;
+
+  /// No description provided for @playerUnfinished.
+  ///
+  /// In en, this message translates to:
+  /// **'The setup was interrupted. Restore the player first.'**
+  String get playerUnfinished;
+
+  /// No description provided for @playerWorking.
+  ///
+  /// In en, this message translates to:
+  /// **'Playing a short test clip. The first time takes up to a few minutes.'**
+  String get playerWorking;
+
+  /// No description provided for @playerWorks.
+  ///
+  /// In en, this message translates to:
+  /// **'It works: the test clip had {count} new frames'**
+  String playerWorks(int count);
+
+  /// No description provided for @playerKey.
+  ///
+  /// In en, this message translates to:
+  /// **'{key} turns new frames on and off'**
+  String playerKey(String key);
+
+  /// No description provided for @playerStatusKey.
+  ///
+  /// In en, this message translates to:
+  /// **'{key} shows what they do'**
+  String playerStatusKey(String key);
+
+  /// No description provided for @otherScript.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} starts with every video. Only one script can make new frames at a time.'**
+  String otherScript(String name);
+
+  /// No description provided for @otherReplaced.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} makes way for it while RIFE runs; it stays in place.'**
+  String otherReplaced(String name);
+
+  /// No description provided for @otherStays.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} starts as before; the key switches to RIFE.'**
+  String otherStays(String name);
+
+  /// No description provided for @needsVapourSynth.
+  ///
+  /// In en, this message translates to:
+  /// **'This version lacks VapourSynth. Of mpv-lazy take the package without \"noVS\" in its name.'**
+  String get needsVapourSynth;
+
+  /// No description provided for @needsPluginFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'It has no folder vs-plugins; its version is not supported.'**
+  String get needsPluginFolder;
+
+  /// No description provided for @needsSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'It has no folder portable_config beside it.'**
+  String get needsSettings;
+
+  /// No description provided for @needsRegistry.
+  ///
+  /// In en, this message translates to:
+  /// **'It keeps its settings in an INI file, which is not supported yet. Turn that off in its preferences (\"Store settings into .ini file\") and look again.'**
+  String get needsRegistry;
+
+  /// No description provided for @needsScripts.
+  ///
+  /// In en, this message translates to:
+  /// **'Scripts are turned off in its settings (load-scripts=no).'**
+  String get needsScripts;
+
+  /// No description provided for @setUpByNewer.
+  ///
+  /// In en, this message translates to:
+  /// **'A newer RIFE Kit has set it up.'**
+  String get setUpByNewer;
+
+  /// No description provided for @noSafeWay.
+  ///
+  /// In en, this message translates to:
+  /// **'RIFE Kit cannot set this player up yet.'**
+  String get noSafeWay;
+
+  /// No description provided for @speedOrQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed or quality'**
+  String get speedOrQuality;
+
+  /// No description provided for @whenItRuns.
+  ///
+  /// In en, this message translates to:
+  /// **'New frames'**
+  String get whenItRuns;
+
+  /// No description provided for @startAlways.
+  ///
+  /// In en, this message translates to:
+  /// **'With every video'**
+  String get startAlways;
+
+  /// No description provided for @startWithKey.
+  ///
+  /// In en, this message translates to:
+  /// **'After pressing the key'**
+  String get startWithKey;
+
+  /// No description provided for @startInMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'After turning it on in its menu'**
+  String get startInMenu;
+
+  /// No description provided for @playerMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'\"Enable VapourSynth processing\" in its menu turns new frames on and off'**
+  String get playerMenu;
+
+  /// No description provided for @filesAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 new file} other{{count} new files}}'**
+  String filesAdded(int count);
+
+  /// No description provided for @filesChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 file changed} other{{count} files changed}}'**
+  String filesChanged(int count);
+
+  /// No description provided for @filesRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 file removed} other{{count} files removed}}'**
+  String filesRemoved(int count);
+
+  /// No description provided for @filesRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 file restored} other{{count} files restored}}'**
+  String filesRestored(int count);
+
+  /// No description provided for @settingsChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'its settings changed'**
+  String get settingsChanged;
+
+  /// No description provided for @canBeRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'can be restored'**
+  String get canBeRestored;
+
+  /// No description provided for @changesInAll.
+  ///
+  /// In en, this message translates to:
+  /// **'{changes}'**
+  String changesInAll(String changes);
+
+  /// No description provided for @fileSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get fileSettings;
+
+  /// No description provided for @nothingChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing'**
+  String get nothingChanges;
+
+  /// No description provided for @fileAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'New'**
+  String get fileAdded;
+
+  /// No description provided for @fileReplaced.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced'**
+  String get fileReplaced;
+
+  /// No description provided for @fileEdited.
+  ///
+  /// In en, this message translates to:
+  /// **'Edited'**
+  String get fileEdited;
+
+  /// No description provided for @fileRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed'**
+  String get fileRemoved;
+
+  /// No description provided for @fileRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored'**
+  String get fileRestored;
+
+  /// No description provided for @changedSince.
+  ///
+  /// In en, this message translates to:
+  /// **'Somebody has changed this file since. That will be lost.'**
+  String get changedSince;
+
+  /// No description provided for @browserExtension.
+  ///
+  /// In en, this message translates to:
+  /// **'Browser extension'**
+  String get browserExtension;
+
+  /// No description provided for @browserExtensionAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'New frames for videos on web pages'**
+  String get browserExtensionAbout;
+
+  /// No description provided for @openStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the store'**
+  String get openStore;
+
+  /// No description provided for @errorPlayerRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'The player is open. Close it and try again.'**
+  String get errorPlayerRunning;
+
+  /// No description provided for @errorPartsMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Files for players are missing beside this program. Install RIFE Kit again.'**
+  String get errorPartsMissing;
+
+  /// No description provided for @errorSetupDamaged.
+  ///
+  /// In en, this message translates to:
+  /// **'The notes about the setup are damaged, so RIFE Kit changes nothing there.'**
+  String get errorSetupDamaged;
+
+  /// No description provided for @errorNoNewFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'It is set up, but no new frames came in the test clip.'**
+  String get errorNoNewFrames;
+
+  /// No description provided for @errorPluginNotLoaded.
+  ///
+  /// In en, this message translates to:
+  /// **'It is set up, but the player did not load the plugin. Security software may have blocked rifecpp.dll.'**
+  String get errorPluginNotLoaded;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

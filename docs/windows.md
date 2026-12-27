@@ -15,13 +15,37 @@ Without questions: `setup.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=<folder> /TASKS
 | folder | |
 |---|---|
 | `RIFE-Kit.exe`, `data`, DLLs | the panel (Flutter) |
-| `tools` | `rife`, ffmpeg, the model that comes along |
+| `tools` | `rife`, ffmpeg, the model that comes along; in `players` the VapourSynth plugin and the scripts that `rife player.setup` puts into players |
 | `player` | our mpv (`players/mpv`) with its settings, and `rife.dll`, which it loads |
 | `demo` | the film behind "Play the demo" with its license |
 | `licenses` | what is in the package, with versions and licenses |
 
 There is no batch file: the panel sets the folders for the programs that it starts, and starts them without a console window. `app/window_test/test_package.py`
 installs, plays, updates and removes both packages in CI and fails if any other window appears or anything stays behind.
+
+## Players of others
+
+`rife player.*` ([cli.md](cli.md#players)) and the page "Set up players". Read on 2026-12-26, PotPlayer tried on 2026-12-27:
+
+| player | |
+|---|---|
+| mpv-lazy ([mpv_PlayKit](https://github.com/hooke007/mpv_PlayKit)) | set up. Its package has VapourSynth and Python inside, which load every plugin in `vs-plugins`; the one with `noVS` in its name lacks them |
+| another mpv | set up if it is a portable one: `VSScript.dll`, `vs-plugins` and `portable_config` beside `mpv.exe` |
+| PotPlayer, 64 bit | set up, with VapourSynth and Python put beside it. Tried with 25.05.14, see below |
+| PotPlayer, 32 bit | not yet: there is no `rifecpp.dll` of 32 bit |
+| MPC-HC, MPC-BE | not yet. They have no VapourSynth of their own |
+
+PotPlayer is closed source and nobody documents this, so it was found by trying:
+
+- It loads `VSScript.dll`, Python and `vs-plugins` from its own folder; nothing has to be installed or registered.
+- It keeps the text of the script in the registry, not its place: `VapoursynthScript`, and `VapoursynthUse` = 1 turns it on.
+- The script gets `video_in` without a rate, `container_fps` and `display_fps`. `_DurationNum` / `_DurationDen` of a frame hold its time, not how long it lasts. A script that believes them makes frames that are never shown, so ours sets the
+  rate from `container_fps` first. For a film with a variable rate that is only the mean.
+- With `UseIni` = 1 it keeps its settings in an INI file. That is not supported.
+
+All of these players take DirectShow filters, and [VapourSynth Filter](https://github.com/CrendKing/avisynth_filter) (MIT) is one. Its settings are documented: `vapoursynth_filter.ini` beside the player, or the registry. It needs
+an installed VapourSynth, its installer registers it with Windows, and the player has to be told to use it, in PotPlayer by hand
+([a guide of others](https://github.com/Coffecient/potplayer-rife-setup)). So that is a way with some clicks left, not tried here.
 
 ## What Windows says about a program without a signature
 
@@ -51,6 +75,8 @@ folder and the parts of others stay as they are. Steps: `docs/release.md`, polic
 | FFmpeg for the tools, built by `app/tool/build_ffmpeg.sh` | 9.1, with dav1d 1.5.4, libvpl 2.17.0 | LGPL 2.1; BSD; MIT | https://github.com/FFmpeg/FFmpeg |
 | Flutter, `desktop_drop`, `file_selector` | 3.47.7 and `app/pubspec.lock` | BSD, Apache 2.0 | https://github.com/flutter/flutter |
 | 10 seconds of the film Tears of Steel, (CC) Blender Foundation, mango.blender.org | 1920x856, AV1, no sound | CC BY 3.0 | https://mango.blender.org/download/ |
+| VapourSynth, for PotPlayer: its portable package | R72 | LGPL 2.1 | https://github.com/vapoursynth/vapoursynth |
+| Python, for PotPlayer: the embeddable package | 3.12.10 | PSF License | https://www.python.org/downloads/release/python-31210/ |
 | Microsoft Visual C++ runtime | of the build | not open source; Microsoft allows programs to bring it along | - |
 
 yt-dlp is not in the packages; mpv uses one that is installed.

@@ -1,5 +1,6 @@
 """tools/package.py: what the release of the engine and that of RIFE Kit hold, and that the texts about them name files that exist."""
 
+import io
 import re
 import subprocess
 import sys
@@ -57,6 +58,21 @@ def made(tmp_path, monkeypatch):
     write(assets / package.DEMO[0])
     monkeypatch.setattr(package, 'DEMO', (package.DEMO[0], package.checksum((assets / package.DEMO[0]).read_bytes())))
 
+    wheel = io.BytesIO()
+    with zipfile.ZipFile(wheel, 'w') as z:
+        for name in package.WHEEL[1]:
+            z.writestr(name, name)
+    small = {}
+    for address, (_, places) in package.RUNTIME.items():
+        file = assets / address.rsplit('/', 1)[1]
+        with zipfile.ZipFile(file, 'w') as z:
+            for name in places:
+                z.writestr(name, name)
+            if 'vapoursynth' in address:
+                z.writestr(package.WHEEL[0], wheel.getvalue())
+        small[address] = package.checksum(file.read_bytes()), places
+    monkeypatch.setattr(package, 'RUNTIME', small)
+
     def make(what):
         work, out = tmp_path / f'{what}-work', tmp_path / f'{what}-out'
         package.build(what, parts, assets, work)
@@ -109,9 +125,13 @@ def test_the_kit_comes_without_the_packages_of_the_engine(made):
         f'RIFE-Kit-{KIT}-linux-x64.tar.gz',
         f'RIFE-Kit-{KIT}-mpv-sources.tar.xz',
     }
-    assert signed == {'RIFE-Kit.exe', 'rife.exe', 'rife.dll', 'rife-cuda.dll'}
+    assert signed == {'RIFE-Kit.exe', 'rife.exe', 'rife.dll', 'rife-cuda.dll', 'rifecpp.dll'}
     portable = inside(files[f'RIFE-Kit-{KIT}-windows-x64-portable.zip'])
     assert {'RIFE-Kit.exe', 'tools/rife.exe', 'player/rife.dll', 'player/mpv.exe'} <= portable
+    ours = {n.removeprefix('tools/players/') for n in portable if n.startswith('tools/players/')}
+    assert {n for n in ours if '/' not in n} == {'rifecpp.dll', 'MEMC_RIFE_VK.vpy', 'rife.lua'}
+    places = [*package.WHEEL[1].values(), *(place for _, all in package.RUNTIME.values() for place in all.values())]
+    assert {n for n in ours if '/' in n} == {f'potplayer/{place}' for place in places}
 
 
 def test_links_of_a_packed_text_lead_to_its_version(made):

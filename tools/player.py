@@ -15,6 +15,8 @@ FFmpeg, for the tools in the folder tools (LGPL 2.1), with dav1d (BSD) and libvp
     https://github.com/FFmpeg/FFmpeg
 Flutter and packages of Dart (BSD, MIT, Apache 2.0)
     their texts are packed in data/flutter_assets/NOTICES.Z
+VapourSynth R72 (LGPL 2.1), https://github.com/vapoursynth/vapoursynth, and Python 3.12 (PSF License), https://www.python.org,
+for PotPlayer. They are in tools/players/potplayer, their licenses in the folder rife-kit/licenses there
 Microsoft Visual C++ runtime
     its terms allow programs to bring it along
 

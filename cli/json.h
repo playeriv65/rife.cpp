@@ -27,6 +27,7 @@ class Json {
     return *this;
   }
   bool is_null() const { return std::holds_alternative<std::monostate>(value_); }
+  bool is_text() const { return std::holds_alternative<std::string>(value_); }
   const Object& object() const { return std::get<Object>(value_); }
   const Array& array() const { return std::get<Array>(value_); }
   const std::string& string() const { return std::get<std::string>(value_); }

@@ -6,7 +6,10 @@ import 'room.dart';
 enum Tool {
   interpolate('video.interpolate', Icons.animation),
   slowMotion('video.slow_motion', Icons.slow_motion_video),
-  compare(null, Icons.compare);
+  compare(null, Icons.compare),
+
+  /// New frames in the players that the user has.
+  players(null, Icons.extension_outlined);
 
   /// The action whose options the tool shows.
   final String? action;
@@ -17,6 +20,7 @@ enum Tool {
     interpolate => l10n.interpolate,
     slowMotion => l10n.slowMotion,
     compare => l10n.compare,
+    players => l10n.setUpPlayers,
   };
 
   /// What goes in and what comes out.
@@ -24,19 +28,22 @@ enum Tool {
     interpolate => l10n.interpolateAbout,
     slowMotion => l10n.slowMotionAbout,
     compare => l10n.compareAbout,
+    players => l10n.setUpPlayersAbout,
   };
 }
 
 /// The list of tools. A file can be dropped on one of them.
 class ToolsPage extends StatelessWidget {
+  final List<Tool> tools;
+
   /// The tool that would get the file that is being dragged.
   final Tool? target;
   final ValueChanged<Tool> onOpen;
-  const ToolsPage({super.key, required this.target, required this.onOpen});
+  const ToolsPage({super.key, required this.tools, required this.target, required this.onOpen});
 
-  /// The tool whose card is at [place] in the window.
+  /// The tool for files whose card is at [place] in the window.
   static Tool? toolAt(Offset place) {
-    for (final tool in Tool.values) {
+    for (final tool in Tool.values.where((tool) => tool != Tool.players)) {
       final card = GlobalObjectKey(tool).currentContext?.findRenderObject() as RenderBox?;
       if (card != null && card.size.contains(card.globalToLocal(place))) return tool;
     }
@@ -47,8 +54,8 @@ class ToolsPage extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final l10n = L10n.of(context);
-      final others = [for (final tool in Tool.values.skip(1)) _card(tool)];
-      final names = [for (final tool in Tool.values.skip(1)) tool.label(l10n)];
+      final others = [for (final tool in tools.skip(1)) _card(tool)];
+      final names = [for (final tool in tools.skip(1)) tool.label(l10n)];
       final needed = _Card.around + widthOf(context, names, Theme.of(context).textTheme.titleMedium);
       return SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -56,7 +63,7 @@ class ToolsPage extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 16,
           children: [
-            _card(Tool.values.first, large: true),
+            _card(tools.first, large: true),
             if (constraints.maxWidth - 2 * 24 >= others.length * (needed + 16) - 16)
               IntrinsicHeight(
                 child: Row(

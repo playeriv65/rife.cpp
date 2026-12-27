@@ -16,7 +16,7 @@ class LoggedRife implements Rife {
   static const _known = {..._files, 'ok', 'uuid', 'features'};
 
   /// Parameters and results that name files.
-  static const _files = {'input', 'output', 'first', 'second', 'names'};
+  static const _files = {'input', 'output', 'first', 'second', 'names', 'player', 'folder'};
 
   /// Lists are asked for again and again; only their failures count.
   static bool _isWork(String action) =>
@@ -30,6 +30,7 @@ class LoggedRife implements Rife {
     String action,
     Map<String, Object> arguments, {
     bool replace = false,
+    bool dryRun = false,
     void Function(RunProgress)? onProgress,
     void Function(List<String>)? onNotKept,
     void Function(Json fields)? onFields,
@@ -55,6 +56,7 @@ class LoggedRife implements Rife {
         action,
         arguments,
         replace: replace,
+        dryRun: dryRun,
         onProgress: onProgress,
         onNotKept: onNotKept,
         onFields: onFields,

@@ -19,6 +19,9 @@ class DesktopFiles implements Files {
   }
 
   @override
+  Future<String?> pickFolder() => getDirectoryPath();
+
+  @override
   String take(XFile file) => file.path;
 
   @override

@@ -118,10 +118,11 @@ configure_file(cmake/catalog.cpp.in catalog.cpp @ONLY)
 # rife_program(<target> <library>)
 function(rife_program name library)
   add_executable(${name} cli/main.cpp cli/actions.cpp cli/arguments.cpp cli/benchmark.cpp cli/download.cpp cli/interpolate.cpp cli/json.cpp cli/letters.cpp
-                 cli/media.cpp cli/models.cpp cli/network.cpp cli/pictures.cpp cli/process.cpp ${PROJECT_BINARY_DIR}/catalog.cpp)
+                 cli/media.cpp cli/models.cpp cli/network.cpp cli/pictures.cpp cli/player_setup.cpp cli/players.cpp
+                 cli/process.cpp ${PROJECT_BINARY_DIR}/catalog.cpp)
   target_link_libraries(${name} PRIVATE ${library} rife_pictures)
   if(WIN32)
-    target_link_libraries(${name} PRIVATE shell32 winhttp)
+    target_link_libraries(${name} PRIVATE advapi32 ole32 shell32 winhttp)
   elseif(NOT APPLE)
     target_link_options(${name} PRIVATE -static-libstdc++ -static-libgcc)
   endif()

@@ -18,6 +18,7 @@ import '../state/job_queue.dart';
 import '../state/log.dart';
 import '../state/models.dart';
 import '../state/playback.dart';
+import '../state/players.dart';
 import '../state/preferences.dart';
 import '../state/reporter.dart';
 import '../state/speed_reports.dart';
@@ -45,6 +46,12 @@ class PanelApp extends StatefulWidget {
 
   /// Opens the page with the packages; null where the program is one of them.
   final VoidCallback? onDownloads;
+
+  /// Whether other players on this computer can be set up from here.
+  final bool setsUpPlayers;
+
+  /// Opens the page of the browser extension in the store; null as long as there is none.
+  final VoidCallback? onExtension;
 
   /// A video to play at once.
   final String? video;
@@ -79,6 +86,8 @@ class PanelApp extends StatefulWidget {
     this.browser = false,
     this.extension = false,
     this.onDownloads,
+    this.setsUpPlayers = false,
+    this.onExtension,
     this.video,
     this.demo,
     this.comparisons,
@@ -106,6 +115,7 @@ class _PanelAppState extends State<PanelApp> {
   );
   late final _devices = Devices(widget.rife, widget.preferences, _models, onTested: (test) => _speeds?.tested(test));
   late final _tuning = widget.browser ? null : Tuning(widget.rife, widget.preferences, _models, _devices);
+  late final _players = widget.setsUpPlayers ? Players(widget.rife, _models, _devices.speedTest) : null;
   late final _playback = Playback(
     widget.player,
     widget.window,
@@ -182,6 +192,7 @@ class _PanelAppState extends State<PanelApp> {
     _comparison?.dispose();
     _playback.dispose();
     _tuning?.dispose();
+    _players?.dispose();
     _devices.dispose();
     _models.dispose();
     super.dispose();
@@ -219,6 +230,8 @@ class _PanelAppState extends State<PanelApp> {
           comparison: _comparison,
           devices: _devices,
           tuning: _tuning,
+          players: _players,
+          onExtension: widget.onExtension,
           sections: [
             for (final section in Section.values)
               if (section != Section.downloads || widget.onDownloads != null) section,

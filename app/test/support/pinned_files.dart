@@ -11,6 +11,10 @@ class PinnedFiles implements Files {
   Future<List<XFile>> pick({bool multiple = true, FileKind kind = FileKind.video}) async =>
       next.take(multiple ? next.length : 1).map(XFile.new).toList();
 
+  String? folder;
+  @override
+  Future<String?> pickFolder() async => folder;
+
   @override
   String take(XFile file) => file.path;
 

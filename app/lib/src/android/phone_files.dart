@@ -20,6 +20,9 @@ class PhoneFiles implements Files {
       _phone.pick(_types[kind]!, multiple: multiple);
 
   @override
+  Future<String?> pickFolder() async => null;
+
+  @override
   String take(XFile file) => file.path;
 
   @override

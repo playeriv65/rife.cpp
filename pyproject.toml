@@ -6,7 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = ["gguf>=0.17", "numpy>=2.3"]
 
 [dependency-groups]
-dev = ["pytest>=9", "pytest-xdist>=3.9.0", "ruff>=0.14", "vapoursynth>=79"]
+dev = ["lupa>=2.4", "pytest>=9", "pytest-xdist>=3.9.0", "ruff>=0.14", "vapoursynth>=79"]
 cpu = ["torch==2.13.0"]
 cu130 = ["torch==2.13.0"]
 

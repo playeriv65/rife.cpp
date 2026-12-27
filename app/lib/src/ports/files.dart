@@ -6,6 +6,9 @@ enum FileKind { video, sound, subtitles }
 abstract interface class Files {
   Future<List<XFile>> pick({bool multiple = true, FileKind kind = FileKind.video});
 
+  /// A folder on this computer; null where a program sees none, or if nothing was chosen.
+  Future<String?> pickFolder();
+
   /// What the player opens [file] by, one that was chosen or dropped.
   String take(XFile file);
 

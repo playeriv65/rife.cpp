@@ -1176,4 +1176,213 @@ class L10nZh extends L10n {
 
   @override
   String get crashed => 'RIFE Kit 上次未正常关闭。';
+
+  @override
+  String get setUpPlayers => '接入播放器';
+
+  @override
+  String get setUpPlayersAbout => '为已有的播放器添加补帧，例如 mpv-lazy、PotPlayer';
+
+  @override
+  String get noPlayers => '未找到播放器。';
+
+  @override
+  String get chooseFolder => '选择文件夹';
+
+  @override
+  String get chooseFolderAbout => '列表中没有所需的播放器时使用';
+
+  @override
+  String get noPlayerThere => '该文件夹中没有 RIFE Kit 支持的播放器。';
+
+  @override
+  String get setUp => '接入';
+
+  @override
+  String setUpPlayer(String name) {
+    return '接入 $name';
+  }
+
+  @override
+  String get renew => '更新';
+
+  @override
+  String get change => '更改';
+
+  @override
+  String get check => '检查';
+
+  @override
+  String get restore => '还原';
+
+  @override
+  String restorePlayer(String name) {
+    return '还原 $name';
+  }
+
+  @override
+  String get apply => '应用';
+
+  @override
+  String get playerReady => '已找到，可以接入';
+
+  @override
+  String get playerSetUp => '已接入';
+
+  @override
+  String get playerUpdate => '已接入，RIFE Kit 中有更新的版本';
+
+  @override
+  String get playerUnfinished => '上次接入中断，请先还原。';
+
+  @override
+  String get playerWorking => '正在播放一段测试画面，首次可能需要几分钟';
+
+  @override
+  String playerWorks(int count) {
+    return '接入成功：测试画面中生成了 $count 个新画面';
+  }
+
+  @override
+  String playerKey(String key) {
+    return '播放时按 $key 开关补帧';
+  }
+
+  @override
+  String playerStatusKey(String key) {
+    return '按 $key 查看状态';
+  }
+
+  @override
+  String otherScript(String name) {
+    return '$name 会随视频自动启动。同一时间只能有一个补帧脚本。';
+  }
+
+  @override
+  String otherReplaced(String name) {
+    return 'RIFE 补帧时将停用 $name，其文件会保留。';
+  }
+
+  @override
+  String otherStays(String name) {
+    return '$name 仍会自动启动，按键后切换为 RIFE。';
+  }
+
+  @override
+  String get needsVapourSynth => '此版本不含 VapourSynth。mpv-lazy 请下载名称中不带 noVS 的包。';
+
+  @override
+  String get needsPluginFolder => '缺少 vs-plugins 文件夹，不支持此版本。';
+
+  @override
+  String get needsSettings => '播放器所在位置缺少 portable_config 文件夹。';
+
+  @override
+  String get needsRegistry => '该播放器的设置保存在 INI 文件中，暂不支持。请在其参数选项中取消“保存设置到 INI 文件”，然后返回此页。';
+
+  @override
+  String get needsScripts => '该播放器的设置中关闭了脚本（load-scripts=no）。';
+
+  @override
+  String get setUpByNewer => '该播放器由更新版本的 RIFE Kit 接入。';
+
+  @override
+  String get noSafeWay => '暂不支持此播放器。';
+
+  @override
+  String get speedOrQuality => '流畅或画质';
+
+  @override
+  String get whenItRuns => '何时补帧';
+
+  @override
+  String get startAlways => '打开视频时';
+
+  @override
+  String get startWithKey => '按键后';
+
+  @override
+  String get startInMenu => '在播放器菜单中开启后';
+
+  @override
+  String get playerMenu => '播放器菜单中的“使用 VapourSynth”可开关补帧';
+
+  @override
+  String filesAdded(int count) {
+    return '加 $count 个文件';
+  }
+
+  @override
+  String filesChanged(int count) {
+    return '改 $count 个文件';
+  }
+
+  @override
+  String filesRemoved(int count) {
+    return '删 $count 个文件';
+  }
+
+  @override
+  String filesRestored(int count) {
+    return '恢复 $count 个文件';
+  }
+
+  @override
+  String get settingsChanged => '改它的设置';
+
+  @override
+  String get canBeRestored => '可以还原';
+
+  @override
+  String changesInAll(String changes) {
+    return '会$changes';
+  }
+
+  @override
+  String get fileSettings => '设置';
+
+  @override
+  String get nothingChanges => '没有改动';
+
+  @override
+  String get fileAdded => '新增';
+
+  @override
+  String get fileReplaced => '替换';
+
+  @override
+  String get fileEdited => '修改';
+
+  @override
+  String get fileRemoved => '删除';
+
+  @override
+  String get fileRestored => '还原';
+
+  @override
+  String get changedSince => '该文件后来被修改过，这些修改将丢失。';
+
+  @override
+  String get browserExtension => '浏览器扩展';
+
+  @override
+  String get browserExtensionAbout => '为网页视频补帧';
+
+  @override
+  String get openStore => '打开商店页面';
+
+  @override
+  String get errorPlayerRunning => '播放器正在运行，请关闭后重试。';
+
+  @override
+  String get errorPartsMissing => '缺少接入播放器所需的文件，请重新安装 RIFE Kit。';
+
+  @override
+  String get errorSetupDamaged => '接入记录已损坏，RIFE Kit 不会再修改该播放器。';
+
+  @override
+  String get errorNoNewFrames => '已接入，但测试画面中没有出现新画面。';
+
+  @override
+  String get errorPluginNotLoaded => '已接入，但播放器未能加载补帧插件，rifecpp.dll 可能已被安全软件拦截。';
 }

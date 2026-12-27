@@ -2,15 +2,17 @@
 
   python tools/package.py tag <what>                             the tag of its release, by the version in include/rife.h or app/pubspec.yaml
   python tools/package.py model <folder>                         downloads the model that the packages bring, as models/models.json says
+  python tools/package.py runtime <folder>                       downloads VapourSynth and Python, which RIFE Kit puts into PotPlayer
   python tools/package.py build <what> <parts> <assets> <work>   the folder of every package
   python tools/package.py take <what> <work> <unsigned>          copies of our own files for Windows, those that may be signed
   python tools/package.py put <what> <signed> <work>             puts them back, signed
   python tools/package.py pack <what> <parts> <work> <output>    the archives
 
 <parts> has what the jobs of .github/workflows/native.yml and app.yml made: native-<system>/native.tar with `program`, `plugin` and `library` (and `kit`, the library of our player), the Python packages
-(*.whl), and for the Kit the packed panel and mpv-windows-x64 with what players/mpv/build_windows.sh makes. <assets> has the model, and the demo of RIFE Kit. Prints a table of the packages with their sizes."""
+(*.whl), and for the Kit the packed panel and mpv-windows-x64 with what players/mpv/build_windows.sh makes. <assets> has the model, and for RIFE Kit the demo, VapourSynth and Python. Prints a table of the packages with their sizes."""
 
 import hashlib
+import io
 import json
 import re
 import shutil
@@ -27,11 +29,54 @@ SYSTEMS = 'windows-x64', 'linux-x64'
 REPOSITORY = 'https://github.com/playeriv65/rife.cpp'
 OURS = {
     'engine': ['rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-cuda.dll'],
-    'kit': ['RIFE-Kit.exe', 'rife.exe', 'rife.dll', 'rife-cuda.dll'],
+    'kit': ['RIFE-Kit.exe', 'rife.exe', 'rife.dll', 'rife-cuda.dll', 'rifecpp.dll'],
 }
 DEFAULT_MODEL = 'rife-4.25.lite-exits.gguf'
 # The demo: the name in the release with the models and in the folder `demo`, SHA-256
 DEMO = 'tears-of-steel.mp4', 'daa30fba4399e71b007fb34c183b7f469399f8eb8d3b793d0785ba8781a131c2'
+
+# What PotPlayer needs to run a script: address, SHA-256, and its files with their places in the folder of the player. R72 is the last
+# VapourSynth whose VSScript.dll also has the interface from before R55; PotPlayer 25.05.14 was tried with it, and does not say which of them it asks for
+RUNTIME = {
+    'https://github.com/vapoursynth/vapoursynth/releases/download/R72/VapourSynth64-Portable-R72.zip': (
+        'a521a4201fc6ba453df02fc7a2995bcda21c0b3a190d457a3890c373c57bbd5d',
+        {
+            'VSScript.dll': 'VSScript.dll',
+            'portable.vs': 'portable.vs',
+            'msvcp140.dll': 'msvcp140.dll',
+            'vs-coreplugins/AvsCompat.dll': 'vs-coreplugins/AvsCompat.dll',
+        },
+    ),
+    'https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip': (
+        '4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3',
+        {
+            **{
+                name: name
+                for name in (
+                    'python.exe',
+                    'python3.dll',
+                    'python312.dll',
+                    'python312.zip',
+                    'python312._pth',
+                    'vcruntime140.dll',
+                    'vcruntime140_1.dll',
+                    '_ctypes.pyd',
+                    'libffi-8.dll',
+                )
+            },
+            'LICENSE.txt': 'rife-kit/licenses/python.txt',
+        },
+    ),
+}
+# In the first of them
+WHEEL = (
+    'wheel/vapoursynth-72-cp312-abi3-win_amd64.whl',
+    {
+        'vapoursynth.pyd': 'Lib/site-packages/vapoursynth.pyd',
+        'vapoursynth-72.data/data/Lib/site-packages/vapoursynth.dll': 'Lib/site-packages/vapoursynth.dll',
+        'vapoursynth-72.dist-info/licenses/COPYING.LESSER': 'rife-kit/licenses/vapoursynth.txt',
+    },
+)
 
 
 def version(what):
@@ -57,6 +102,38 @@ def model(folder):
     if (found := checksum(data)) != entry['sha256']:
         raise SystemExit(f'{entry["url"]} is another file: {found}')
     (folder / DEFAULT_MODEL).write_bytes(data)
+
+
+def runtime(folder):
+    for address, (expected, _) in RUNTIME.items():
+        with urllib.request.urlopen(address) as r:
+            data = r.read()
+        if (found := checksum(data)) != expected:
+            raise SystemExit(f'{address} is another file: {found}')
+        (folder / address.rsplit('/', 1)[1]).write_bytes(data)
+
+
+def add_runtime(players, assets):
+    """VapourSynth and Python, laid out as they go into the folder of PotPlayer"""
+
+    def put(packed, places):
+        for name, place in places.items():
+            to = players / 'potplayer' / place
+            to.parent.mkdir(parents=True, exist_ok=True)
+            to.write_bytes(packed.read(name))
+
+    for address, (expected, places) in RUNTIME.items():
+        data = (assets / address.rsplit('/', 1)[1]).read_bytes()
+        if (found := checksum(data)) != expected:
+            raise SystemExit(f'{address} is another file: {found}')
+        with zipfile.ZipFile(io.BytesIO(data)) as packed:
+            put(packed, places)
+            if WHEEL[0] in packed.namelist():
+                with zipfile.ZipFile(io.BytesIO(packed.read(WHEEL[0]))) as wheel:
+                    put(wheel, WHEEL[1])
+    # Where Python looks for modules, as VapourSynth's own script for portable folders has it
+    with (players / 'potplayer/python312._pth').open('a', encoding='utf-8', newline='') as f:
+        f.write('Lib\\site-packages\r\n')
 
 
 def archive(folder, out):
@@ -145,6 +222,12 @@ def kit(native, system, parts, assets, work):
     finish(whole, whole / 'tools/models', assets, 'kit')
     add_demo(whole, assets)
     if system == 'windows-x64':
+        # What `rife player.setup` puts into the players of others
+        players = whole / 'tools/players'
+        shutil.copytree(native / 'plugin', players)
+        for name in ('MEMC_RIFE_VK.vpy', 'rife.lua'):
+            shutil.copy(ROOT / 'players/mpv-lazy' / name, players)
+        add_runtime(players, assets)
         player.add(whole, parts / 'mpv-windows-x64', native / 'library/bin/rife.dll', version('kit'))
         (whole / 'user').mkdir()  # app/lib/src/desktop/folders.dart: all that is written stays in there
         whole.rename(whole.with_name(f'{whole.name}-portable'))
@@ -205,8 +288,8 @@ if __name__ == '__main__':
     step, *rest = sys.argv[1:]
     if step == 'tag':
         print(tag(*rest))
-    elif step == 'model':
-        model(Path(*rest))
+    elif step in ('model', 'runtime'):
+        {'model': model, 'runtime': runtime}[step](Path(*rest))
     else:
         what, *folders = rest
         {'build': build, 'take': take, 'put': put, 'pack': pack}[step](what, *map(Path, folders))
