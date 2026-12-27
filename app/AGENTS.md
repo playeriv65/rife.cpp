@@ -27,6 +27,7 @@ RIFE_FFMPEG=<ffmpeg> xvfb-run flutter test integration_test -d linux    # window
 DEVICE_SHOTS=<folder> CJK_FONT=<font> flutter test test/ui/preparation_test.dart   # pictures of the page "This device" in all states
 tool/build_ffmpeg.sh <work folder> <output folder>                      # the ffmpeg that ships for Windows
 tool/build_android.sh <player> <model.gguf>                               # the APK (docs/android.md)
+python test/android/pixels/pixels.py <folder> <model.gguf>               # HDR and SDR values on a phone (docs/android.md, "HDR")
 tool/build_macos.sh <player> <model.gguf> [demo.mp4]                    # RIFE Kit.app and its disk image, on a Mac (docs/macos.md)
 tool/build_page.sh                                                      # the web page without the engine, in build/page
 tool/build_web.sh <releases> <output folder>                            # the same with engine and models, after `npm run build` in ../web

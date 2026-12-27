@@ -107,13 +107,22 @@ The same panel, actions and tests as on the desktop (decided 2026-12-23). What d
 
 | | drawn by the GPU per frame, behind the network | Flutter, while only the film moves | HDR | pace |
 |---|---|---|---|---|
-| **surface of its own** | once, by mpv | rests | possible: the surface can have a colour space of its own | mpv's, and the surface asks the screen for 60 Hz |
+| **surface of its own** | once, by mpv | rests | as it is: the surface has the colour space of the film | mpv's, and the surface asks the screen for 60 Hz |
 | texture in Flutter | twice: mpv into the texture, Flutter onto the screen | draws every frame of the film | lost, Flutter's surface is SDR with 8 bits | that of Flutter's frames |
 | platform view | once, as the first in the best case ([Hybrid Composition++](https://docs.flutter.dev/platform-integration/android/platform-views), experimental, API 34, Vulkan only); on other phones twice | rests, or shares the main thread | as the first | as the first |
 
-No frame crosses the CPU: the decoder's `AHardwareBuffer` goes to the network, its output to mpv's OpenGL (`players/mpv/patches/0003`). mpv maps HDR to SDR there for now. What `bench/screen` shows is still to be won: it hands the
+No frame crosses the CPU: the decoder's `AHardwareBuffer` goes to the network, its output to mpv's OpenGL (`players/mpv/patches/0003`). What `bench/screen` shows is still to be won: it hands the
 network's buffers to the display without drawing and takes 2.1 W for the whole phone (1080p, 24 to 60) where a player takes 2.9 W (`docs/android.md`). That needs a video output of mpv that does the same, with subtitles on a second surface, and only a surface of its own
 allows it.
+
+**HDR10 and HLG reach the screen as they are** (`docs/android.md`, "HDR"): for such a film mpv's OpenGL context makes a surface with 10 bits and the film's colour space (`players/mpv/patches/0005`), as
+[Media3](https://github.com/androidx/media/blob/release/libraries/common/src/main/java/androidx/media3/common/util/GlUtil.java) does for its effects. Decided 2026-12-27 between
+
+| | values | drawn by the GPU per frame | subtitles | what it needs |
+|---|---|---|---|---|
+| **OpenGL surface with the colour space of the film** | those of the film, dithered to 10 bits | once, as for SDR | mpv's, white at 203 cd/m² | 200 lines in mpv's Android context |
+| Vulkan swapchain with `vo=gpu-next` | the same | once | the same | libplacebo with Vulkan, and a new way for the decoder's buffers |
+| the network's buffers straight to the display (`ASurfaceTransaction`, as `bench/screen`) | those of the film | none | on a second surface | a video output of its own for mpv; also saves the power named above, for SDR too |
 
 **mpv runs in the process of the app**, because no other process can draw into its window; Dart starts it with FFI (`app/native/mpv_host.c`, 100 lines, which also hand over the surface when it comes and goes). They speak over mpv's JSON
 connection, a socket in the app's private folder, as on the desktop: `MpvPlayer`, its states and its tests are the same code. Calls of `mpv_command` would need a second translation of every command and event, for a few messages per second.
@@ -137,7 +146,10 @@ State on 2026-12-23: the network runs in Chrome and is right on NVIDIA under Lin
 - Radeon 780M and OnePlus 15: right pictures, speed beside Vulkan, the canvas on a real screen, sound. Aim: 1080p from 24 to 60 at 720 lines with block 4 on the 780M;
 - the picture appears after about 5 s, most of them compiling every level: start with the first one and compile the others while it plays, as the Vulkan engine does (docs/vulkan.md, "The first start");
 - Firefox (naga knows no `bitcast` between `u32` and `vec2<f16>`; the kernels for fp32 do without) and Safari;
-- video with 10 bits and HDR in the player; files have it.
+- video with 10 bits and HDR in the player; files have it. In Chrome 159 `importExternalTexture`, which the player reads frames with, maps PQ and HLG to SDR in steps of 8 bits, whatever `colorSpace` says (greys of the whole range end at
+  0.79), so frames would have to go the way that files take: `VideoFrame.copyTo` gives the planes with 10 bits. A canvas takes `rgba16float` with [`toneMapping: { mode: 'extended' }`](https://developer.chrome.com/blog/new-in-webgpu-129), in
+  `srgb` or `display-p3` and not in PQ: the shader has to turn PQ or HLG into light, 203 cd/m² into 1, and BT.2020 into P3. What the screen then does with values above its present maximum can only be judged on one with HDR, above all the
+  step to the `<video>` itself, which is seen while it pauses. About 250 lines in `screen.ts`, `drawing.ts` and `player.ts`.
 
 **Why the plan is compiled and not written again.** Which maps a launch reads, tilings, packing of the weights and the shared run between two frames are 1100 lines of C++ that change every week. A second set in
 TypeScript would have to follow each change; as WebAssembly it is the same code, for 130 KB. The C interface stays blocking: the browser does not use it.

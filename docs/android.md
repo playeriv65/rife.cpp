@@ -51,6 +51,29 @@ libraries. So whoever passes the APK on
 - gives the texts of the licenses with it: they are in the APK (`assets/program/licenses`), and the app shows them ("View licenses" in its "About");
 - offers the sources as they were compiled, with the patches and the script that builds them: `mpv-sources.tar.xz`, which `build_android.sh` makes, beside the APK in the release.
 
+### HDR
+
+A film in HDR10 (PQ) or HLG gets a surface with 10 bits, BT.2020 and its transfer function, and its static metadata go along; nothing is mapped, the display does that. This needs Android 13 and a screen that names the kind among its
+HDR types; mpv maps it to SDR otherwise, as before. A film in SDR has the surface that it always had. Dolby Vision and the changing metadata of HDR10+ are not passed on. `FilmView.kt` asks the screen, mpv's option `android-surface-hdr` hears it.
+
+Seen on a OnePlus 15 (Android 16, screen with HDR10, HLG, HDR10+ and Dolby Vision) on 2026-12-27:
+
+- `dumpsys SurfaceFlinger`: the film's layer is `BT2020_PQ` with `hdr metadata types=3` (mastering display and light level), format RGBA_1010102, composed by the display itself (`DEVICE`). While it is there the panel goes from 21 to 103 nits for SDR white
+  of the film, and the system dims the controls of the app by the same factor (`dimmingRatio` 0.2), so they stay as bright as before. A film in SDR has `V0_SRGB` and no dimming.
+- Values, of 1023: patches of 32 greys and 16 colours at most 0.5 off, 0.9 in frames that the network passes on, and 1.7 in new ones: the filter of the output (`coefficients.slang`) computes in fp16, which moves 6% of the codes of 10 bits to the next one, and none of 8 bits; a ramp through all codes keeps every code. Frames of a film that the network only passes on are 0.3 off in the mean, P99 1.3.
+- 24 to 60 frames per second at 1080p, 720 lines, block 4, 3671 pictures in 61 s: 16.7 ms apart in the mean, P90, P95 and P99 16.6, max 33. The 20 longer ones are none of the network's: the screen runs at 60.2 Hz, so one refresh in 4.4 s
+  has no new picture, and the test film has a cut in its time stamps every 10 s. The same film mapped to SDR: 19 and 20.
+- Power of the whole phone at that level, a dark film: 1.9 W in HDR and 2.1 W mapped to SDR, 5 passes each. Two more passes in HDR took 3.0 W from beginning to end, without late frames; why is not known, the highest clock of the GPU
+  (see "Power") is the first thing to look at.
+- 4K at 24 frames per second plays with 60 as well; with the preset "Balanced" the player goes down to 480 lines there, in SDR as in HDR.
+
+`app/test/android/pixels` checks this on a phone without showing anything: the surface is one that can be read, and patches of known values are compared with what the system would get.
+
+```
+app/test/android/pixels/build.sh app/build/android/lib/arm64-v8a <player>/include out
+python app/test/android/pixels/pixels.py out models/rife-4.25.lite-exits.gguf
+```
+
 ### Links
 
 `https://` works in "Open link", from "Share" (a text with a link in it) and from "Open with" (a link to a video). FFmpeg checks the certificate against the authorities that Android trusts, and the app says when it is wrong. Android keeps

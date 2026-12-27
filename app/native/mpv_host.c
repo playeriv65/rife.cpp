@@ -19,7 +19,7 @@ static mpv_handle *mpv;
 
 #ifdef __ANDROID__
 static jobject surface;
-static char size[32] = "0x0";
+static char size[32] = "0x0", hdr[16] = "no";
 
 // Must hold the lock. mpv lets go of the old surface before this returns
 static void show(void) {
@@ -30,6 +30,7 @@ static void show(void) {
   int64_t wid = (int64_t)(intptr_t)surface;
   mpv_set_property(mpv, "wid", MPV_FORMAT_INT64, &wid);
   mpv_set_property_string(mpv, "android-surface-size", size);
+  mpv_set_property_string(mpv, "android-surface-hdr", hdr);
   mpv_set_property_string(mpv, "vo", "gpu");
   mpv_set_property_string(mpv, "force-window", "yes");
 }
@@ -46,9 +47,13 @@ JNIEXPORT void JNICALL Java_com_playeriv65_rife_1kit_FilmView_setContext(JNIEnv 
   av_jni_set_android_app_ctx((*env)->NewGlobalRef(env, context), NULL);
 }
 
-JNIEXPORT void JNICALL Java_com_playeriv65_rife_1kit_FilmView_setSurface(JNIEnv *env, jclass cls, jobject next) {
+// `kinds`: what HDR its screen can show, as mpv's option has it
+JNIEXPORT void JNICALL Java_com_playeriv65_rife_1kit_FilmView_setSurface(JNIEnv *env, jclass cls, jobject next, jstring kinds) {
   (void)cls;
   pthread_mutex_lock(&lock);
+  const char *text = (*env)->GetStringUTFChars(env, kinds, NULL);
+  snprintf(hdr, sizeof hdr, "%s", text);
+  (*env)->ReleaseStringUTFChars(env, kinds, text);
   jobject old = surface;
   surface = next ? (*env)->NewGlobalRef(env, next) : NULL;
   show();

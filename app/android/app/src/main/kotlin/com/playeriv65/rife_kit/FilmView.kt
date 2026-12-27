@@ -2,6 +2,7 @@ package com.playeriv65.rife_kit
 
 import android.content.Context
 import android.os.Build
+import android.view.Display
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -38,14 +39,26 @@ class FilmView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
   override fun surfaceCreated(holder: SurfaceHolder) {
     // 24, 30 and 60 frames per second all go into 120 or 60 refreshes. The screen need not be faster for a film
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) holder.surface.setFrameRate(60f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
-    setSurface(holder.surface)
+    setSurface(holder.surface, hdr())
     waiting.forEach { it() }
     waiting.clear()
   }
 
   override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = setSize(width, height)
 
-  override fun surfaceDestroyed(holder: SurfaceHolder) = setSurface(null)
+  override fun surfaceDestroyed(holder: SurfaceHolder) = setSurface(null, "no")
+
+  /**
+   * What the screen can show, for mpv's android-surface-hdr; other films are mapped to SDR by mpv. Before Android 13 the system does not show PQ from
+   * OpenGL right (GlUtil.java of Media3).
+   */
+  private fun hdr(): String {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return "no"
+    @Suppress("DEPRECATION") // its successor, of the display's mode, also names what the user has switched off
+    val types = display?.hdrCapabilities?.supportedHdrTypes ?: intArrayOf()
+    val kinds = listOfNotNull("pq".takeIf { Display.HdrCapabilities.HDR_TYPE_HDR10 in types }, "hlg".takeIf { Display.HdrCapabilities.HDR_TYPE_HLG in types })
+    return kinds.joinToString("+").ifEmpty { "no" }
+  }
 
   companion object {
     init {
@@ -54,7 +67,7 @@ class FilmView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
 
     @JvmStatic private external fun setContext(context: Context)
 
-    @JvmStatic private external fun setSurface(surface: Surface?)
+    @JvmStatic private external fun setSurface(surface: Surface?, hdr: String)
 
     @JvmStatic private external fun setSize(width: Int, height: Int)
   }
