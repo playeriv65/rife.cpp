@@ -376,7 +376,10 @@ class WebPlayer implements Player {
       ),
       smoothing: made ? Smoothing(level: status.level, meanMs: status.ms, p95Ms: status.p95) : null,
       enough: status?.enough ?? false,
-      shown: made && status.settled ? fps * (1 - status.late) : null,
+      shown: made ? fps * (1 - status.late) : null,
+      settled: status?.settled ?? true,
+      lateBecause: made ? (page: status.turns.missed, gpu: status.turns.behind) : null,
+      behind: made ? (ms: 1000 * status.delay, ownThread: status.apart) : null,
       media: Media.of({
         ..._values,
         'track-list': [

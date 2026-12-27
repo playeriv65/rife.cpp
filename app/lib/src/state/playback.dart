@@ -287,7 +287,7 @@ class Playback extends ChangeNotifier {
     if (!smooth) return Motion.off;
     if (_status.enough) return Motion.enough;
     if (_status.smoothing == null) return _status.ended ? Motion.off : Motion.preparing;
-    return _status.seen < 0.95 * _status.fps ? Motion.slow : Motion.smooth;
+    return _status.settled && _status.seen < 0.95 * _status.fps ? Motion.slow : Motion.smooth;
   }
 
   static const _subtitles = ['.srt', '.ass', '.ssa', '.vtt', '.sub', '.sup', '.idx'];
@@ -450,18 +450,18 @@ class Playback extends ChangeNotifier {
 
   /// A second of the video was played.
   void _second() {
-    final PlayerStatus(:smoothing, :shown, :late) = _status;
+    final PlayerStatus(:smoothing, :shown, :late, :settled) = _status;
     if (++_played % 30 == 0) _remember(); // a crash or the end of the system asks for nothing
     if (smoothing == null) return;
     times.add(smoothing.meanMs);
     if (times.length > 60) times.removeAt(0);
     if (levels == null) models.again(); // a browser has read the network now
-    if (shown == null || _drag != Drag.none || byHand != null) {
+    if (shown == null || !settled || _drag != Drag.none || byHand != null) {
       _limit.disturbed();
     } else {
       _limit.second(late, levels?.automatic.indexOf(smoothing.level) ?? 0);
     }
-    shown == null || _drag != Drag.none ? _watch.disturbed() : unawaited(_lookForShortfall());
+    shown == null || !settled || _drag != Drag.none ? _watch.disturbed() : unawaited(_lookForShortfall());
   }
 
   void _changed() {

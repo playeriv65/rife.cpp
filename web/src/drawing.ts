@@ -4,7 +4,7 @@ import { wanted, type Kept } from './choice.js';
 import { causeOf, open, PIPELINE } from './gpu.js';
 import { needs, Rife, type Options, type Source, type Wish } from './rife.js';
 import { Screen } from './screen.js';
-import { Beat, Delay, MediaClock, NEARLY, Phase, shownAt, Slack, Turns, worthwhile, type Seen } from './timing.js';
+import { Beat, Delay, MediaClock, NEARLY, Phase, shownAt, Slack, Turns, worthwhile, type Seen, type PerSecond } from './timing.js';
 
 export interface Status {
   visible: boolean; // our pictures are seen, not the element
@@ -13,6 +13,7 @@ export interface Status {
   late: number; // those that had not, because the GPU still worked or the browser did not get to the page, share of 1
   missed: number; // of these since the start: the browser did not get to the page, or not to the worker
   behind: number; // and here the GPU still worked
+  turns: PerSecond; // of the last seconds
   level: string; // its name
   ms: number; // of the GPU per new frame
   p95: number;
@@ -269,7 +270,7 @@ export class Drawing {
   }
 
   status(): Status {
-    const { served, late, missed, behind, ms, p95 } = this.turns.over(performance.now());
+    const { served, late, missed, behind, ms, p95, turns } = this.turns.over(performance.now());
     return {
       visible: this.seen,
       source: this.delay.rate * this.rated,
@@ -277,6 +278,7 @@ export class Drawing {
       late,
       missed,
       behind,
+      turns,
       level: this.rife.levels[this.level].name,
       ms,
       p95,

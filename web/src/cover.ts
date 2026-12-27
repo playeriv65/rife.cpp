@@ -2,15 +2,15 @@
 // one or another size, scroll to the next, or put it on full screen
 import { type Choice, type Kept } from './choice.js';
 import { chosen, depth, place, readable } from './page.js';
+import { Monitor } from './monitor.js';
 import { play, type Known, type Player, type Status } from './player.js';
-import { shortfall, ShortfallWatch, type Shortfall } from './shortfall.js';
+import { shortfall, ShortfallWatch } from './shortfall.js';
 import { remains } from './sound.js';
-import { manual, now as seenNow, type Now } from './words.js';
+import { languageOf, now as seenNow, type Now } from './words.js';
 
 export interface State {
   now?: Now; // undefined: it begins, which is not worth a word for a moment
   choice: Choice;
-  missing?: { why: Shortfall; smooth: boolean; at: number }; // said once, at that time (Date.now). smooth: another preset would help
 }
 // What the cover needs of the extension
 export interface Extension {
@@ -18,7 +18,6 @@ export interface Extension {
   plan: () => Promise<WebAssembly.Module>;
   kept: () => Promise<Kept>;
   known: Known;
-  above: () => void; // something of ours lies over everything now, also over the ball
   seen: (now: Now, chosen: string, video?: HTMLVideoElement, status?: Status) => void; // twice a second, for a report
   others: () => Promise<number>; // `busy` of the covers in other windows
 }
@@ -26,6 +25,7 @@ export interface Extension {
 const QUICK = 500; // ms that a start may take before it is spoken of
 const LOOK = 500; // ms between two looks at which video is meant
 const MOVES = ['scroll', 'resize', 'fullscreenchange', 'transitionend'];
+const WRITE = 950; // ms: every second look
 const CONTROLS = 96; // CSS pixels at the bottom for the browser's own controls and their shade
 const SHOWN = 3500; // ms that these stay after the last movement
 // What the page does to its video holds for the cover too. Its size and place are measured
@@ -42,6 +42,7 @@ export class Cover {
   private readonly inside = this.host.attachShadow({ mode: 'closed' });
   private canvas?: HTMLCanvasElement;
   private readonly words = document.createElement('div');
+  private readonly monitor = new Monitor();
   video?: HTMLVideoElement;
   private player?: Player;
   private turn = 0; // of `begin`: only the last one counts
@@ -55,6 +56,7 @@ export class Cover {
   state: State = { now: { is: 'waiting' }, choice: { chosen: 'balanced', of: {} } };
   private readonly missing = new ShortfallWatch();
   private counted = 0;
+  private wrote = -Infinity;
   busy = 0; // share of its time that the GPU needs for our new frames
   private next?: Now['is']; // seen once: a moment of waiting is no change
 
@@ -83,6 +85,7 @@ export class Cover {
   // `files.kept` may say something else now
   async choose(): Promise<void> {
     this.kept = await this.files.kept();
+    if (!this.kept.monitor) this.monitor.hide();
     this.missing.disturbed();
     if (this.player) this.player.choose(this.kept);
     this.look();
@@ -96,17 +99,18 @@ export class Cover {
     if (player && video && !player.stopped) {
       const status = player.status();
       choice.of = status.presets;
-      if (performance.now() - this.counted >= 1000) void this.second(player, status, level);
+      if (performance.now() - this.counted >= 1000) void this.second(player, status);
       const now = seenNow(status, video, level);
       const before = this.state.now?.is;
       if (now && ([before, this.next].includes(now.is) || ((!before || before === 'preparing') && now.is === 'new'))) this.state.now = now;
       this.next = now?.is;
     }
     this.state = { ...this.state, choice };
+    this.write();
     this.files.seen(this.state.now ?? { is: 'preparing' }, level, video, player && !player.stopped ? player.status() : undefined);
   }
-  // Says once why new frames are missing, if they are for some seconds
-  private async second(player: Player, status: Status, chosen: string): Promise<void> {
+  // Writes down once why new frames are missing, if they are for some seconds
+  private async second(player: Player, status: Status): Promise<void> {
     const { visible, settled, rate, source, late, ms, level, lowest } = status;
     this.counted = performance.now();
     const plays = visible && settled && rate > 0;
@@ -121,8 +125,15 @@ export class Cover {
     console.info(
       `RIFE: new frames are missing (${why}): ${percent(late)} late, ${level}, ${ms.toFixed(1)} ms per new frame, GPU ${percent(busy)}, other videos ${percent(others)}`,
     );
-    const smooth = why !== 'late' && manual('en', chosen) !== undefined && status.presets.smooth !== level;
-    this.state = { ...this.state, missing: { why, smooth, at: Date.now() } };
+  }
+  private write(): void {
+    const { player, video, kept } = this;
+    if (performance.now() - this.wrote < WRITE) return;
+    this.wrote = performance.now();
+    const { now = { is: 'preparing' } as Now } = this.state;
+    const status = player && !player.stopped ? player.status() : undefined;
+    if (video)
+      this.monitor.draw(now, status, { width: video.videoWidth, height: video.videoHeight }, languageOf(kept.language ?? navigator.language), !!kept.monitor);
   }
   private say(now: Now): void {
     this.state = { ...this.state, now };
@@ -172,6 +183,7 @@ export class Cover {
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'display:block;width:100%;height:100%';
     this.missing.begin();
+    this.monitor.begin();
     this.state = { ...this.state, now: undefined };
     const from = performance.now();
     const told = (done: number, needed: number) => turn === this.turn && performance.now() - from >= QUICK && this.say({ is: 'preparing', done, needed });
@@ -185,7 +197,7 @@ export class Cover {
       const player = await play({ video, canvas, model, plan, told, known: this.files.known, apart: true });
       if (turn !== this.turn) return player.stop();
       [this.player, this.canvas] = [player, canvas];
-      this.inside.replaceChildren(canvas, this.words);
+      this.inside.replaceChildren(canvas, this.words, this.monitor.element);
       player.onerror = (e) => {
         if (turn !== this.turn) return;
         this.leave();
@@ -240,7 +252,6 @@ export class Cover {
         host.popover = 'manual';
         document.body.append(host); // the place in the page has no meaning there, but styles of ancestors would
         host.showPopover();
-        this.files.above();
       }
       set({ all: 'initial', position: 'fixed', inset: '0', width: '100%', height: '100%', display: 'block', overflow: 'visible', 'pointer-events': 'none' });
       return;

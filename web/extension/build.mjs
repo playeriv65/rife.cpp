@@ -12,18 +12,7 @@ const root = join(from, '../..');
 const page = join(root, 'app/build/page');
 if (!existsSync(page)) throw new Error('build the page first: app/tool/build_page.sh');
 mkdirSync(join(to, 'files'), { recursive: true });
-for (const name of [
-  'manifest.json',
-  'popup.html',
-  'popup.js',
-  'background.js',
-  'content.js',
-  'sites.js',
-  'everywhere.js',
-  'settings.js',
-  'tab.js',
-  'records.js',
-])
+for (const name of ['manifest.json', 'popup.html', 'popup.js', 'background.js', 'content.js', 'sites.js', 'settings.js', 'tab.js', 'records.js'])
   cpSync(join(from, name), join(to, name));
 writeFileSync(join(to, 'reports.js'), `export const reports = ${!!process.env.RIFE_REPORTS_ADDRESS};\n`);
 cpSync(join(from, 'icons'), join(to, 'icons'), { recursive: true });

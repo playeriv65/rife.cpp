@@ -302,15 +302,6 @@ class L10nZh extends L10n {
   String get pageVideosAbout => '点工具栏上的扩展图标，打开补帧开关';
 
   @override
-  String get ball => '悬浮球';
-
-  @override
-  String get ballShown => '显示悬浮球';
-
-  @override
-  String get ballEverywhere => '在所有网站的视频页面显示悬浮球';
-
-  @override
   String get sites => '自动开启补帧的网站';
 
   @override
@@ -368,6 +359,18 @@ class L10nZh extends L10n {
 
   @override
   String get missedFrames => '没赶上的画面';
+
+  @override
+  String get lateBecause => '网页 / 显卡太忙';
+
+  @override
+  String get behindFilm => '比原片晚';
+
+  @override
+  String get ownThread => '独立线程';
+
+  @override
+  String get pageThread => '网页线程';
 
   @override
   String measuredBusy(String gpu) {

@@ -76,8 +76,5 @@ extension type _StorageArea._(JSObject _) implements JSObject {
   external JSPromise<JSAny?> set(JSObject values);
 }
 
-/// Asks the service worker (`everywhere` in web/extension/background.js), which writes into the store what the user has answered.
-void showEverywhere(bool on) => _send({'ask': 'everywhere', 'value': on}.jsify()!);
-
 @JS('chrome.runtime.sendMessage')
 external JSPromise<JSAny?> _send(JSAny message);

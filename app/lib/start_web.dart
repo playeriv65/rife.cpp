@@ -84,7 +84,6 @@ Future<Widget> start(List<String> arguments) async {
     comparisons: const WebComparisons(),
     // In a tab of its own: a film goes on here
     onDownloads: () => window.open(downloads(preferences.language), '_blank'),
-    onEverywhere: packed ? showEverywhere : null,
   );
 }
 

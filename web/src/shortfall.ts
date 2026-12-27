@@ -1,4 +1,4 @@
-// Why new frames are missing in a picture, for the ball in a page. As app/lib/src/model/shortfall.dart, which RIFE Kit uses in a browser too; both are tested with
+// Why new frames are missing in a picture, written down for a report. As app/lib/src/model/shortfall.dart, which RIFE Kit uses in a browser too; both are tested with
 // app/test/data/shortfall.json
 export type Shortfall = 'videos' | 'level' | 'late';
 

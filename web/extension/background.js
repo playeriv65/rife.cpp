@@ -1,11 +1,10 @@
-// What the panel asks for, in the popup and at the ball (src/panel.ts); the icon of the button; the home page; and the scripts for the sites on which videos get new frames by themselves, or on which the ball shows
+// What the popup asks for (src/panel.ts); the icon of the button; the home page; and the scripts for the sites on which videos get new frames by themselves
 import { measured } from './engine/choice.js';
 import { keep, records } from './records.js';
 import { change, kept, onChange } from './settings.js';
-import { look, show, start, stop, send, toTop } from './tab.js';
+import { look, start, stop, send, toTop } from './tab.js';
 
 const ON = 'RIFE: on'; // the title of the button
-const [EVERYWHERE] = chrome.runtime.getManifest().optional_host_permissions ?? [];
 const all = (sites = {}) => [...new Set(Object.values(sites).flat())];
 const allowed = (origins) => chrome.permissions.contains({ origins });
 let last = Promise.resolve(); // one after the other
@@ -13,32 +12,26 @@ const then = (what) => (last = last.then(what).catch(console.warn));
 
 // The browser keeps registered scripts over a restart, not over an update of the extension
 async function register() {
-  const { sites, ball, everywhere } = await kept();
   const matches = [];
-  for (const site of all(sites)) if (await allowed([site])) matches.push(site);
-  const put = async (id, matches) => {
-    const [there] = await chrome.scripting.getRegisteredContentScripts({ ids: [id] });
-    if (!matches.length) return there && chrome.scripting.unregisterContentScripts({ ids: [id] });
-    const script = { id, js: [`${id}.js`], matches, allFrames: true };
-    return there ? chrome.scripting.updateContentScripts([script]) : chrome.scripting.registerContentScripts([script]);
-  };
-  await put('sites', matches);
-  await put('everywhere', everywhere && ball !== false && (await allowed([EVERYWHERE])) ? [EVERYWHERE] : []);
+  for (const site of all((await kept()).sites)) if (await allowed([site])) matches.push(site);
+  const ids = ['sites'];
+  const [there] = await chrome.scripting.getRegisteredContentScripts({ ids });
+  if (!matches.length) return there && chrome.scripting.unregisterContentScripts({ ids });
+  const script = { id: 'sites', js: ['sites.js'], matches, allFrames: true };
+  await (there ? chrome.scripting.updateContentScripts([script]) : chrome.scripting.registerContentScripts([script]));
 }
 onChange((now, before) => {
-  const of = ({ sites, ball, everywhere }) => JSON.stringify([sites, ball, everywhere]);
-  if (of(now) === of(before)) return;
+  if (JSON.stringify(now.sites) === JSON.stringify(before.sites)) return;
   const gone = all(before.sites).filter((site) => !all(now.sites).includes(site));
   void then(register);
   if (gone.length) void then(() => chrome.permissions.remove({ origins: gone }));
 });
 chrome.permissions.onRemoved.addListener(() =>
   then(async () => {
-    const { sites = {}, everywhere } = await kept();
+    const { sites = {} } = await kept();
     const left = [];
     for (const [host, needed] of Object.entries(sites)) if (await allowed(needed)) left.push([host, needed]);
     if (left.length < Object.keys(sites).length) await change({ sites: Object.fromEntries(left) });
-    if (everywhere && !(await allowed([EVERYWHERE]))) await change({ everywhere: false });
   }),
 );
 
@@ -66,24 +59,7 @@ const acts = {
     await change({ sites: origins ? { ...sites, [host]: origins } : others });
     if (origins && measured(settings)) await then(() => start(tab));
   },
-  show: (tab) => show(tab),
-  place: (_, ballAt) => change({ ballAt }),
-  async ball(tab, on) {
-    await change({ ball: on });
-    if (on && tab) await show(tab, true);
-  },
-  async everywhere(_, on) {
-    if (on) {
-      if (!(await request([EVERYWHERE]))) return;
-      await change({ everywhere: true, ball: true });
-      for (const { id } of await chrome.tabs.query({ url: EVERYWHERE })) await show(id).catch(() => {}); // the pages that are open
-      return;
-    }
-    const origins = all((await kept()).sites);
-    await change({ everywhere: false });
-    await chrome.permissions.remove({ origins: [EVERYWHERE] });
-    if (origins.length) await request(origins); // the browser asked for these before, so it does not ask again
-  },
+  monitor: (_, monitor) => change({ monitor }),
   busy: (tab) => busyBeside(tab),
   quiet: (tab) => toTop(tab, 'quiet').then((quiet) => !!quiet),
   // The button has its colours while there are new frames, and is grey on all other tabs. The browser forgets both with the page

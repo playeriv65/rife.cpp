@@ -40,6 +40,9 @@ PlayerStatus _playing({
   Smoothing? smoothing,
   bool enough = false,
   double? shown,
+  bool settled = true,
+  ({double page, double gpu})? lateBecause,
+  ({double ms, bool ownThread})? behind,
   Media media = const Media(),
 }) => PlayerStatus(
   address: address,
@@ -55,6 +58,9 @@ PlayerStatus _playing({
   smoothing: smoothing,
   enough: enough,
   shown: shown,
+  settled: settled,
+  lateBecause: lateBecause,
+  behind: behind,
   duration: const Duration(minutes: 10),
   media: media,
 );
@@ -835,6 +841,27 @@ void main() {
     expect(player.smoothed.last, isNull);
     expect(find.byType(VideoView), findsOneWidget);
     expect(find.text('No attribute rifecpp'), findsOneWidget);
+  });
+
+  testWidgets('the performance panel says why pictures are late, where a player tells it', (tester) async {
+    await open(tester, video: _film);
+    const smoothing = Smoothing(level: '360/3', meanMs: 5, p95Ms: 6);
+    await report(
+      tester,
+      _playing(
+        smoothing: smoothing,
+        shown: 45,
+        lateBecause: (page: 11.6, gpu: 3),
+        behind: (ms: 84.2, ownThread: false),
+      ),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+    await tester.pumpAndSettle();
+    expect(find.text('15 per second'), findsOneWidget);
+    expect(find.text('12 / 3 per second'), findsOneWidget);
+    expect(find.text('84 ms · page'), findsOneWidget);
+    await report(tester, _playing(second: 2, smoothing: smoothing, shown: 45));
+    expect(find.text('Page / GPU busy'), findsNothing);
   });
 
   for (final language in ['en', 'zh']) {

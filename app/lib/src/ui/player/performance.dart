@@ -17,8 +17,19 @@ class Performance extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
-    final PlayerStatus(:smoothing, :sourceFps, :allowedMs, :seen, :fps, :media, :width, :height, :shown) =
-        playback.status;
+    final PlayerStatus(
+      :smoothing,
+      :sourceFps,
+      :allowedMs,
+      :seen,
+      :fps,
+      :media,
+      :width,
+      :height,
+      :shown,
+      :lateBecause,
+      :behind,
+    ) = playback.status;
     final made = smoothing != null;
     final known =
         media.codec != null; // a browser does not tell how it decodes, and counts frames as dropped that lie under ours
@@ -68,6 +79,13 @@ class Performance extends StatelessWidget {
               _Row(l10n.newFrames, l10n.perSecond('${status(playback).newFps.round()}')),
               _Row(l10n.level, levelLabel(l10n, smoothing.level)),
               _Row(l10n.missedFrames, l10n.perSecond('$lost'), warns: lost > 0),
+              if (lateBecause case (:final page, :final gpu))
+                _Row(l10n.lateBecause, l10n.perSecond('${page.round()} / ${gpu.round()}')),
+              if (behind case (:final ms, :final ownThread))
+                _Row(
+                  l10n.behindFilm,
+                  '${l10n.milliseconds('${ms.round()}')} · ${ownThread ? l10n.ownThread : l10n.pageThread}',
+                ),
             ] else ...[
               const SizedBox(height: 6),
               Text(motionText(l10n, playback), style: const TextStyle(color: Look.soft)),

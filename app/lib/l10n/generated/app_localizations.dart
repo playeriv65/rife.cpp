@@ -620,24 +620,6 @@ abstract class L10n {
   /// **'The extension\'s button in the toolbar opens the switch for new frames'**
   String get pageVideosAbout;
 
-  /// No description provided for @ball.
-  ///
-  /// In en, this message translates to:
-  /// **'Floating ball'**
-  String get ball;
-
-  /// No description provided for @ballShown.
-  ///
-  /// In en, this message translates to:
-  /// **'Show the ball where the extension is used'**
-  String get ballShown;
-
-  /// No description provided for @ballEverywhere.
-  ///
-  /// In en, this message translates to:
-  /// **'Show the ball on all pages with a video'**
-  String get ballEverywhere;
-
   /// No description provided for @sites.
   ///
   /// In en, this message translates to:
@@ -739,6 +721,30 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Came too late'**
   String get missedFrames;
+
+  /// No description provided for @lateBecause.
+  ///
+  /// In en, this message translates to:
+  /// **'Page / GPU busy'**
+  String get lateBecause;
+
+  /// No description provided for @behindFilm.
+  ///
+  /// In en, this message translates to:
+  /// **'Behind the film'**
+  String get behindFilm;
+
+  /// No description provided for @ownThread.
+  ///
+  /// In en, this message translates to:
+  /// **'own thread'**
+  String get ownThread;
+
+  /// No description provided for @pageThread.
+  ///
+  /// In en, this message translates to:
+  /// **'page'**
+  String get pageThread;
 
   /// No description provided for @measuredBusy.
   ///

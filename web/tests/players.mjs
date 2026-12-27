@@ -14,7 +14,7 @@ export function players(html) {
     page,
     ready,
     see: [[480, 230, ours]],
-    async then({ page, see, ball }) {
+    async then({ page, see }) {
       const move = (x) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: 300 });
       await move(300);
       await see([[10, 480, 'covered', 940, 58], ...(over ? [over] : [])], 3);
@@ -25,10 +25,6 @@ export function players(html) {
       const [bottom] = await page.evaluate('[innerHeight]');
       await move(500);
       await see([[w - 100, bottom >> 1, ours], [10, bottom - 60, 'covered', w - 20, 58], ...(over ? [[0, 0, 'covered', w >> 1, bottom - 100]] : [])], 3);
-      // The ball goes with the controls of the player
-      await ball.state(['out', 'away']);
-      await ball.shot('full');
-      await ball.state('gone', 8);
     },
   });
   return {

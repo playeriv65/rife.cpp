@@ -86,6 +86,15 @@ class PlayerStatus {
   /// Frames that reached the screen in the last second of playback; null after a jump or a pause.
   final double? shown;
 
+  /// Whether what is missing says something of the level; not while the browser still compiles others.
+  final bool settled;
+
+  /// Pictures per second that came too late because the page had no turn, and because the GPU still worked on others; null where nobody tells it.
+  final ({double page, double gpu})? lateBecause;
+
+  /// How far the picture is behind the video, and whether a thread of its own draws it; null where nobody tells it.
+  final ({double ms, bool ownThread})? behind;
+
   final Media media;
 
   /// Milliseconds that a new frame may take so that all of them are made.
@@ -136,6 +145,9 @@ class PlayerStatus {
     smoothing: smoothing,
     enough: enough,
     shown: shown,
+    settled: settled,
+    lateBecause: lateBecause,
+    behind: behind,
     media: media,
   );
 
@@ -155,6 +167,9 @@ class PlayerStatus {
     this.smoothing,
     this.enough = false,
     this.shown,
+    this.settled = true,
+    this.lateBecause,
+    this.behind,
     this.media = const Media(),
   });
 }

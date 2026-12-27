@@ -302,15 +302,6 @@ class L10nEn extends L10n {
   String get pageVideosAbout => 'The extension\'s button in the toolbar opens the switch for new frames';
 
   @override
-  String get ball => 'Floating ball';
-
-  @override
-  String get ballShown => 'Show the ball where the extension is used';
-
-  @override
-  String get ballEverywhere => 'Show the ball on all pages with a video';
-
-  @override
   String get sites => 'Sites where new frames start by themselves';
 
   @override
@@ -369,6 +360,18 @@ class L10nEn extends L10n {
 
   @override
   String get missedFrames => 'Came too late';
+
+  @override
+  String get lateBecause => 'Page / GPU busy';
+
+  @override
+  String get behindFilm => 'Behind the film';
+
+  @override
+  String get ownThread => 'own thread';
+
+  @override
+  String get pageThread => 'page';
 
   @override
   String measuredBusy(String gpu) {

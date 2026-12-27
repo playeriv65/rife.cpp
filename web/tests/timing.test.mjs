@@ -83,6 +83,7 @@ test('turns at which the picture rightly stays are served', () => {
   for (let i = 300; i < 480; ++i) turns.add((i * 1000) / 60, 'kept');
   assert.equal(turns.over(8000).ms, 9); // of the last new frame
   assert.deepEqual([turns.over(8000).missed, turns.over(8000).behind], [15, 15]); // since the start
+  assert.deepEqual(now.turns, { drawn: 45, kept: 0, missed: 7.5, behind: 7.5 });
 });
 
 test('the clock runs evenly although frames are told in steps of the screen', () => {

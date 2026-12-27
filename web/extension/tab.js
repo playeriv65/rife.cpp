@@ -40,8 +40,3 @@ export async function start(tab) {
   await call(tab, 'start', area ? frame : undefined);
 }
 export const stop = (tab) => send(tab, 'stop');
-// The ball, in the page itself. hand: also where it was closed
-export const show = async (tab, hand = false) => {
-  await call(tab, 'show', 0).catch(() => {});
-  if (hand) await toTop(tab, 'show', true);
-};

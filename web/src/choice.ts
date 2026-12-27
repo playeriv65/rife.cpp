@@ -7,9 +7,7 @@ export interface Kept {
   language?: string; // of the texts; none: that of the browser
   speed?: Record<string, Test | null>; // by GPU, browser, model and version
   sites?: Record<string, string[]>; // web/extension/settings.js
-  ball?: boolean; // false: the ball never shows (ball.ts)
-  ballAt?: { side: 'left' | 'right'; height: number }; // of its middle, share of the window
-  everywhere?: boolean; // the ball shows on all pages with a video, which the browser has allowed
+  monitor?: boolean; // the numbers of the player are written on the video (monitor.ts)
 }
 // What plays over a video (cover.ts)
 export interface Choice {

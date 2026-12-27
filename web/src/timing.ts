@@ -104,6 +104,12 @@ export function shownAt(frames: Seen[], time: number): Shown | undefined {
 // repeats a frame or goes to another scene
 export type Turn = 'new' | 'given' | 'kept' | 'missed' | 'behind'; // a new frame, one of the video, the same picture as before, or none in time: `behind`, the GPU
 // still worked, or `missed`, the page was not asked for a picture
+export interface PerSecond {
+  drawn: number; // another picture than before
+  kept: number; // the same one, because the video repeats it
+  missed: number;
+  behind: number;
+}
 export class Turns {
   static readonly SPAN = 2000;
   private all: { at: number; kind: Turn; ms: number }[] = [];
@@ -121,18 +127,21 @@ export class Turns {
     if (kind === 'missed' || kind === 'behind') ++this.late[kind];
   }
   // served: turns per second; late: the share of those that were not; ms and p95 of a new frame, those of the last one while there are none
-  over(now: number): { served: number; late: number; missed: number; behind: number; ms: number; p95: number } {
+  over(now: number): { served: number; late: number; missed: number; behind: number; ms: number; p95: number; turns: PerSecond } {
     const since = Math.max(now - Turns.SPAN, this.from);
     this.all = this.all.filter(({ at }) => at >= since);
     const served = this.all.filter(({ kind }) => kind !== 'missed' && kind !== 'behind').length;
+    const seconds = (now - since) / 1000 || 1;
+    const per = (...kinds: Turn[]) => this.all.filter(({ kind }) => kinds.includes(kind)).length / seconds;
     const times = this.all.filter(({ kind }) => kind === 'new').map(({ ms }) => ms);
     times.sort((x, y) => x - y);
     return {
-      served: served / ((now - since) / 1000 || 1),
+      served: served / seconds,
       late: this.all.length ? 1 - served / this.all.length : 0,
       ...this.late,
       ms: times.length ? times.reduce((x, y) => x + y) / times.length : this.last,
       p95: times[Math.floor(0.95 * times.length)] ?? this.last,
+      turns: { drawn: per('new', 'given'), kept: per('kept'), missed: per('missed'), behind: per('behind') },
     };
   }
 }

@@ -1,7 +1,6 @@
-// The panel of the extension: the switch, what is seen now, the presets, the time per new frame, the site. The popup of the toolbar's button (extension/popup.js) and the ball in the page
-// (ball.ts) show the same one. It keeps nothing: `draw` gets what the page and the settings say, and `act` tells background.js what to do
+// The panel of the extension: the switch, what is seen now, the presets, the time per new frame, the site. The popup of the toolbar's button (extension/popup.js) shows
+// it. It keeps nothing: `draw` gets what the page and the settings say, and `act` tells background.js what to do
 import { measured, wanted, type Choice, type Kept } from './choice.js';
-import type { State } from './cover.js';
 import { icon } from './labels.js';
 import { languageOf, line, manual, nameOf, presets, say, type Now } from './words.js';
 
@@ -10,7 +9,6 @@ export interface Page {
   on?: boolean;
   now?: Now;
   choice?: Choice;
-  missing?: State['missing'];
   problem?: 'protected' | 'unreadable'; // of a video without new frames
   lines?: number; // of the video
   area?: number; // that is seen of it; 0: there is none
@@ -18,15 +16,15 @@ export interface Page {
   address?: string; // of the frame with the video
   elsewhere?: string; // the address of a larger frame that the extension may not enter
   closed?: boolean; // no extension may be here
-  top?: { host?: string; address: string; hidden: boolean }; // host: only where new frames could start by themselves; hidden: the ball was closed here
+  top?: { host?: string; address: string }; // host: only where new frames could start by themselves
 }
 export type Act = (name: string, value?: unknown) => unknown;
 
 export const sheet = new CSSStyleSheet();
 sheet.replaceSync(`
-  .panel, .ball { --surface: #ffffff; --card: #f3f3f3; --text: #1a1a1a; --soft: #5c5c5c; --edge: #d6d6d6; --accent: #1d62dc; --on: #fff; --chosen: #dce8fc; --warn: #b25e00; }
+  .panel { --surface: #ffffff; --card: #f3f3f3; --text: #1a1a1a; --soft: #5c5c5c; --edge: #d6d6d6; --accent: #1d62dc; --on: #fff; --chosen: #dce8fc; --warn: #b25e00; }
   @media (prefers-color-scheme: dark) {
-    .panel, .ball { --surface: #0e0e0e; --card: #1a1a1a; --text: #f0f0f0; --soft: #ababab; --edge: #363636; --accent: #7dabff; --on: #05204f; --chosen: #1c2f52; --warn: #ffb95c; }
+    .panel { --surface: #0e0e0e; --card: #1a1a1a; --text: #f0f0f0; --soft: #ababab; --edge: #363636; --accent: #7dabff; --on: #05204f; --chosen: #1c2f52; --warn: #ffb95c; }
     /* the icon of the program on a dark ground */
     header path:first-child { fill: #a9b6bf; }
     header path:last-child { fill: #4b8bff; }
@@ -61,7 +59,7 @@ sheet.replaceSync(`
   #presets button:hover { background: var(--card); }
   #presets button:focus-visible { outline-offset: -2px; }
   #presets button[aria-pressed='true'] { background: var(--chosen); color: var(--text); font-weight: 600; }
-  #presets small { display: block; font-size: 11px; line-height: 15px; font-weight: 400; color: var(--soft); }
+  #presets small { display: block; text-wrap: balance; font-size: 11px; line-height: 15px; font-weight: 400; color: var(--soft); }
   #bar { height: 4px; margin-top: 6px; overflow: hidden; border-radius: 2px; background: var(--edge); }
   #bar i { display: block; height: 100%; background: var(--accent); }
   @media (prefers-reduced-motion) { * { transition: none !important; } }
@@ -79,8 +77,8 @@ const HTML = `
     <div class="soft"><div id="presets"></div><p id="manual"></p></div>
     <div class="row soft" id="unmeasured"><span></span><button class="text" id="measure"></button></div>
     <div class="soft" id="time"><div class="row"><span></span><span id="ms"></span></div><div id="bar"><i></i></div></div>
+    <div class="row"><label id="watches"></label><button id="monitor" role="switch" aria-labelledby="watches"></button></div>
     <div class="row" id="own"><label id="itself"><span></span><br /><span class="soft"></span></label><button id="site" role="switch" aria-labelledby="itself"></button></div>
-    <div class="row" id="floats"><label id="floating"></label><button id="ball" role="switch" aria-labelledby="floating"></button></div>
     <button class="text" id="report"></button>
   </main>`;
 
@@ -97,15 +95,13 @@ export class Panel {
   private page: Page = {};
   private kept: Kept = {};
 
-  // popup: the ball can be switched on there; the ball itself has its own ways to be closed. reports: they have somewhere to go
+  // reports: they have somewhere to go
   constructor(
     private readonly act: Act,
-    popup = false,
     reports = false,
   ) {
     const { $ } = this;
     $('#presets').append(...this.buttons);
-    $('#floats').hidden = !popup;
     $('#report').hidden = !reports;
     $('#report').onclick = () => act('report');
     $('#on').onclick = () => act(this.page.on ? 'stop' : 'start');
@@ -116,7 +112,7 @@ export class Panel {
       if (this.kept.sites?.[host!]) act('site', { host });
       else act('site', { host, origins: [...new Set([top!.address, address, elsewhere].filter(Boolean))] });
     };
-    $('#ball').onclick = (e) => act('ball', (e.currentTarget as HTMLElement).ariaChecked !== 'true');
+    $('#monitor').onclick = (e) => act('monitor', (e.currentTarget as HTMLElement).ariaChecked !== 'true');
     for (const name of ['#settings', '#measure']) $(name).onclick = () => act('settings');
   }
   private readonly $ = (selector: string) => this.element.querySelector<HTMLButtonElement>(selector)!;
@@ -162,17 +158,17 @@ export class Panel {
     const runs = on && now?.is === 'new' ? now : undefined;
     $('#time').hidden = !runs;
     if (runs) {
-      put($('#time span'), `${t('perFrame')} · ${t(runs.apart ? 'apart' : 'inPage')}`);
+      put($('#time span'), t('perNewFrame'));
       put($('#ms'), t('ofMilliseconds', { ms: runs.ms.toFixed(1), allowed: runs.allowed.toFixed(1) }));
       $('#bar i').style.width = `${Math.min(100, (100 * runs.ms) / runs.allowed)}%`;
     }
 
+    put($('#watches'), t('monitor'));
+    $('#monitor').ariaChecked = `${!!kept.monitor}`;
     $('#own').hidden = !top?.host;
     put($('#itself span'), t('itself'));
     put($('#itself .soft'), top?.host ?? '');
     $('#site').ariaChecked = `${!!sites[top?.host ?? '']}`;
-    put($('#floating'), t('floating'));
-    $('#ball').ariaChecked = `${kept.ball !== false && !top?.hidden}`;
     put($('#report'), t('sendReport'));
     $('#settings').ariaLabel = t('settings');
   }

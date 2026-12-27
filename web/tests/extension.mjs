@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { free, Page, start } from '../tools/browser.mjs';
 import { serve } from '../tools/serve.mjs';
 import { App, receiver } from './app.mjs';
-import { Ball, Popup } from './extension_parts.mjs';
+import { Popup } from './extension_parts.mjs';
 import { players } from './players.mjs';
 
 const [model, ...names] = process.argv.slice(2);
@@ -20,15 +20,13 @@ function extension(sites) {
   execFileSync(process.execPath, [join(import.meta.dirname, '../extension/build.mjs'), folder, model]);
   const edit = (name, change) => writeFileSync(join(folder, name), change(readFileSync(join(folder, name), 'utf8')));
   edit('manifest.json', (m) => JSON.stringify({ ...JSON.parse(m), ...sites }));
-  edit('content.js', (s) => `${s}\nexport const level = () => cover?.player?.status().level;\nexport const served = () => cover?.player?.status().served;`); // what no page needs to know
+  edit(
+    'content.js',
+    (s) =>
+      `${s}\nexport const level = () => cover?.player?.status().level;\nexport const served = () => cover?.player?.status().served;\nexport const apart = () => cover?.player?.status().apart;`,
+  ); // what no page needs to know
   edit('content.js', (s) => s.replace(`=== 'https:'`, `=== 'http:'`)); // the pages of this test
-  // A page of this name has a GPU that is too slow
-  edit('engine/cover.js', (s) =>
-    s
-      .replace(`mode: 'closed'`, `mode: 'open'`)
-      .replace('this.second(player, status, level)', `this.second(player, document.title === 'slow' ? { ...status, late: 0.3, ms: 30 } : status, level)`),
-  );
-  edit('engine/ball.js', (s) => s.replace(`mode: 'closed'`, `mode: 'open'`));
+  edit('engine/cover.js', (s) => s.replace(`mode: 'closed'`, `mode: 'open'`));
   if (!process.env.RIFE_AS_IT_IS)
     // for pictures to look at
     edit('engine/screen.js', (s) => s.replace(/return vec4f\(r, .*;/, 'return vec4f(1.0, 0.0, 1.0, 1.0);'));
@@ -64,212 +62,12 @@ const runs = /^24 → [3-6]\d fps · \d+ lines, [45] blocks( · Too slow)?$/;
 const ours = 'magenta';
 const green = 'green';
 
-// On full screen the ball comes and goes with the mouse, lies above everything, and can be pressed
-async function overFull(ball, page) {
-  await ball.state('gone', 8);
-  await ball.move(600, 400);
-  await ball.state(['out', 'away']);
-  await ball.press();
-  if (!(await ball.open())) throw new Error('the ball cannot be pressed on full screen');
-  await ball.shot(`full_${await page.evaluate('document.fullscreenElement.localName')}`);
-  await ball.press('#presets button');
-  await ball.until(ball.pressed, (now) => now.startsWith('Smooth'), 2);
-  await ball.press();
-  if (await ball.open()) throw new Error('a second click does not close the panel');
-  const { y } = await ball.place();
-  await ball.drag(200, 300);
-  const at = await ball.place();
-  if (at.x !== 8 || at.y !== 280) throw new Error(`dragged on full screen it goes to ${JSON.stringify(at)}`);
-  await ball.drag(1500, y + 20);
-  await ball.move(600, 400);
-  await ball.state('gone', 5);
-}
-
 // see(points, seconds): waits until the page looks like that, [x, y, colour]..., y below 0 from the bottom; a colour that begins with ! must not be there. [x, y, 'covered', width, height]: in this part of
 // the page something lies over our picture
 const timed = Object.entries({ '360/3': 4, '480/3': 9, '720/3': 12 }).map(([level, ms]) => ({ level, gpu_mean_ms: ms, gpu_p99_ms: ms }));
 const presets = [{ fps: 60, smooth: '360/3', balanced: '480/3', quality: '720/3' }];
 const speed = { a: { at: '2026', sizes: [{ lines: 1080, items: timed, presets }] } }; // of a test in RIFE Kit
 const cases = {
-  // The ball by itself: a page with a video on which new frames are off
-  ball: {
-    page: html(
-      `${box(video() + bar)}<input id="i"><script>window.got = []; for (const e of ['click', 'dblclick', 'keydown', 'keyup', 'wheel']) document.addEventListener(e, (x) => got.push(e + ' ' + (x.key ?? '')))</script>`,
-    ),
-    starts: false,
-    button: false,
-    async then({ page, see, ball, kept, popup, button }) {
-      await kept({ level: 'balanced', ball: undefined, ballAt: undefined });
-      if (await page.evaluate(`!!document.querySelector('rife-ball')`)) throw new Error('it is there before anybody has opened the popup');
-      await popup.open();
-      await ball.state('out', 2);
-      await popup.close();
-      const got = () => page.evaluate('got.splice(0).join()');
-      const [w, h] = await page.evaluate('[innerWidth, innerHeight]');
-      const at = async (x, y) => {
-        const now = await ball.place();
-        if (Math.abs(now.x - x) > 1 || Math.abs(now.y - y) > 1) throw new Error(`it is at ${now.x}, ${now.y} and not ${x}, ${y}`);
-      };
-      const start = 0.58 * h - 20;
-      await ball.move(300, 300);
-      await at(w - 48, start);
-      if (await ball.shows('.mark')) throw new Error('a mark without a problem');
-      // Without the mouse it hides
-      await ball.state('away', 3);
-      await at(w - 48 + 34.67, start);
-      await ball.shot('away');
-      await ball.move(w - 40, start - 20); // near
-      await ball.state('out');
-      await at(w - 48, start);
-      await ball.shot('out');
-      // Dragged and let go: to the nearer side, at that height. That is no click
-      await ball.drag(500, 200, () => ball.shot('drag'));
-      await at(8, 180);
-      if (await ball.open()) throw new Error('dragging opens the panel');
-      await ball.state('away', 3);
-      await at(8 - 34.67, 180);
-      await ball.shot('left');
-      const { ballAt } = await kept();
-      if (ballAt.side !== 'left' || Math.abs(ballAt.height - 200 / h) > 0.01) throw new Error(`kept ${JSON.stringify(ballAt)}`);
-      // The window becomes small, and large again
-      await page.send('Emulation.setDeviceMetricsOverride', { width: 700, height: 300, deviceScaleFactor: 1, mobile: false });
-      await at(8 - 34.67, (200 / h) * 300 - 20);
-      await page.send('Emulation.clearDeviceMetricsOverride');
-      await at(8 - 34.67, 180);
-      // Into the corner
-      await ball.drag(w - 2, h - 2);
-      await at(w - 48, h - 48);
-      await ball.drag(w - 30, 300);
-      await at(w - 48, 280);
-      // 3 pixels are a click. The page hears nothing of it, and all that is beside
-      await got();
-      const [x, y] = await ball.reach();
-      await ball.mouse('mousePressed', x, y, { button: 'left', clickCount: 1 });
-      await ball.mouse('mouseMoved', x + 2, y + 2, { buttons: 1 });
-      await ball.mouse('mouseReleased', x + 2, y + 2, { button: 'left', clickCount: 1 });
-      await sleep(200);
-      if (!(await ball.open())) throw new Error('a click does not open the panel');
-      await ball.shot('panel_right');
-      if (await got()) throw new Error('the page got a click on the ball');
-      await ball.click(300, 200, 2);
-      if ((await got()) !== 'click ,click ,dblclick ') throw new Error('clicks beside the ball do not reach the page');
-      if (await ball.open()) throw new Error('the panel stays open');
-      // By keys: the ball comes after everything of the page
-      await page.evaluate('i.focus()');
-      await ball.key('Tab');
-      await got();
-      await ball.state('out');
-      await ball.key('Enter');
-      if (!(await ball.open())) throw new Error('Enter does not open the panel');
-      await ball.key('Escape');
-      if (await ball.open()) throw new Error('Escape does not close the panel');
-      if (await got()) throw new Error('the page got the keys');
-      // A finger that stays offers to close it, a short touch opens the panel
-      await ball.touch(50);
-      if (!(await ball.open())) throw new Error('a touch does not open the panel');
-      await ball.click(300, 200);
-      await ball.touch(700);
-      if (await ball.open()) throw new Error('a long touch opens the panel');
-      if (!(await ball.shows('.close'))) throw new Error('a long touch offers no cross');
-      // Twice: on, and off
-      await ball.press('.main', 2);
-      await see([[...middle, ours]], 10);
-      if (!(await button())) throw new Error('the button is grey');
-      if (await ball.open()) throw new Error('a double click leaves the panel open');
-      await ball.notes(/^24 → [3-6]\d fps · Balanced$/, 3);
-      await ball.shot('note');
-      await ball.notes(/^$/, 4);
-      if (!(await ball.shows('.on .ring'))) throw new Error('no ring');
-      // Closed by the cross: the frames go on, the popup brings it back
-      await ball.press('.close');
-      await ball.notes(/^The ball is hidden on this page.*Never show the ball$/, 1);
-      await ball.shot('closed');
-      await ball.state('gone');
-      await ball.click(300, 200);
-      await ball.state('none');
-      await see([[...middle, ours]], 0.5);
-      await popup.open();
-      await sleep(700);
-      if (await page.evaluate(`!!document.querySelector('rife-ball')`)) throw new Error('it comes back by itself');
-      await popup.until(`$('#ball').ariaChecked`, (now) => now === 'false', 1);
-      await popup.press('#ball');
-      await ball.state('out', 2);
-      await popup.until(`$('#ball').ariaChecked`, (now) => now === 'true', 1);
-      await popup.close();
-      // The other button of the mouse. Never again, also after loading the page
-      await ball.press('.main', 1, 'right');
-      await ball.notes(/^Hide on this pageNever show the ball$/, 1);
-      await ball.shot('menu');
-      await ball.press('.note button:last-child');
-      await ball.state('none');
-      if ((await kept()).ball !== false) throw new Error('that is not kept');
-      await see([[...middle, ours]], 0.5);
-      await popup.open();
-      await sleep(700);
-      await ball.state('none');
-      await popup.press('#on');
-      await popup.until(`$('#on').ariaChecked`, (now) => now === 'false', 2);
-      await popup.press('#ball');
-      await ball.state('out', 2);
-      await popup.close();
-      await ball.press('.main', 2);
-      await see([[...middle, ours]], 10);
-      await ball.press('.main', 2);
-      await see([[...middle, `!${ours}`]], 1);
-      return 'off';
-    },
-  },
-  // Its panel, while there are new frames
-  panel: {
-    page: html(box(video() + bar)),
-    async early({ popup }) {
-      await popup.says(/^(Preparing new frames · Compiling \d+ \/ \d+|24 → \d+ fps · .*)$/, 5); // the browser may still have all kernels
-    },
-    see: [[...middle, ours]],
-    async then({ page, see, ball, level, kept }) {
-      await kept({ level: 'balanced' });
-      await sleep(8000); // the better levels are ready by then
-      await ball.press();
-      await ball.says(runs, 5);
-      const [lines, block] = (await level()).split('/');
-      await ball.says(new RegExp(` · ${lines} lines, ${+block + 1} blocks`), 1);
-      if (!/^\d+\.\d of 1[67]\.\d ms$/.test(await ball.text('#ms'))) throw new Error(`the time is ${await ball.text('#ms')}`);
-      await ball.shot('runs');
-      await ball.press('#presets button');
-      await ball.until(ball.pressed, (now) => now.startsWith('Smooth'), 2);
-      if ((await kept()).level !== 'smooth') throw new Error('the choice is not kept');
-      await kept({ level: '360/3' }); // by hand, in RIFE Kit
-      for (let i = 0; i < 40 && (await level()) !== '360/3'; ++i) await sleep(250);
-      await ball.until(`(${ball.pressed}) || 'none'`, (now) => now === 'none', 2);
-      if ((await ball.text('#manual')) !== 'By hand · 360 lines, 4 blocks') throw new Error(`the panel says ${await ball.text('#manual')}`);
-      // Why new frames are missing, and what helps
-      await kept({ level: '720/4' });
-      await ball.press();
-      await page.evaluate(`document.title = 'slow'`);
-      await ball.notes(/^This level is more than the GPU has time for, so some new frames are left out\.Switch to Smooth$/, 20);
-      await ball.shot('missing');
-      await ball.press('.note button');
-      await page.evaluate(`document.title = 'page'`);
-      if (await ball.shows('.note')) throw new Error('the note stays');
-      await ball.press();
-      await ball.until(ball.pressed, (now) => now.startsWith('Smooth'), 2);
-      await ball.press('#presets button:nth-child(2)');
-      await ball.until(ball.pressed, (now) => now.startsWith('Balanced'), 2);
-      await page.evaluate(`document.querySelector('video').pause()`);
-      await ball.says(/^Paused, original picture$/, 2);
-      await page.evaluate(`document.querySelector('video').play()`);
-      await ball.says(runs, 3);
-      await kept({ language: 'zh' });
-      await ball.says(/^24 → [3-6]\d 帧\/秒 · \d+ 行 [45] 个模块( · 跟不上)?$/, 3);
-      await ball.shot('zh');
-      await kept({});
-      await ball.says(runs, 3);
-      await ball.press('#on');
-      await see([[...middle, `!${ours}`]], 1);
-      await ball.until(`${ball.on}`, (now) => now === 'false', 1);
-      return 'off';
-    },
-  },
   // The popup, with two videos of which the larger one is meant
   popup: {
     page: html(`<video muted loop autoplay style="width:240px" src="small.webm"></video>${box(video() + bar)}`),
@@ -277,12 +75,15 @@ const cases = {
       [480, 400, ours],
       [100, 60, `!${ours}`],
     ],
-    async then({ page, ball, level, kept, popup, button }) {
+    async early({ popup }) {
+      await popup.says(/^(Preparing new frames · Compiling \d+ \/ \d+|24 → \d+ fps · .*)$/, 5); // the browser may still have all kernels
+    },
+    async then({ page, level, kept, popup, button }) {
       const there = () => page.evaluate(`!!document.querySelector('rife-frames')`);
       await kept({ level: 'balanced' });
       await popup.open();
-      await popup.says(/^24 → [3-6]\d fps · \d+ lines, [45] blocks( · Too slow)?$/, 5);
-      if (!/^\d+\.\d of 1[67]\.\d ms$/.test(await popup.text('#ms'))) throw new Error(`the time is ${await popup.text('#ms')}`);
+      await popup.says(runs, 5);
+      if (!/^\d+\.\d of 20\.\d ms$/.test(await popup.text('#ms'))) throw new Error(`the time is ${await popup.text('#ms')}`);
       await popup.press('#presets button');
       for (let i = 0; i < 40 && (await level()) !== '360/3'; ++i) await sleep(250);
       if ((await kept()).level !== 'smooth') throw new Error('the choice is not kept');
@@ -292,17 +93,19 @@ const cases = {
       const all = `$('#on').ariaChecked + $('[aria-pressed=true]').textContent`;
       await popup.until(all, (now) => /^trueSmooth/.test(now), 2);
       await popup.says(/^24 → [3-6]\d fps · 360 lines, 4 blocks/, 2);
-      // Both follow whoever was last. The browser closes the popup when somebody clicks in the page
-      await popup.close();
-      await ball.press();
-      await ball.press('#presets button:last-child');
-      await popup.open();
+      await popup.press('#presets button:last-child');
       await popup.until(`$('[aria-pressed=true]')?.textContent`, (now) => now?.startsWith('Quality'), 2);
       await popup.press('#presets button');
-      await ball.until(ball.pressed, (now) => now.startsWith('Smooth'), 2);
+      await popup.until(`$('[aria-pressed=true]')?.textContent`, (now) => now?.startsWith('Smooth'), 2);
       await kept({ level: '720/4' }); // by hand, in RIFE Kit
       await popup.until(`$('#manual').textContent + !$('[aria-pressed=true]')`, (now) => now === 'By hand · 720 lines, 5 blockstrue', 2);
-      await kept({ level: 'balanced' });
+      await kept({ level: 'balanced', language: 'zh' });
+      await popup.says(/^24 → [3-6]\d 帧\/秒 · \d+ 行 [45] 个模块( · 跟不上)?$/, 3);
+      await kept({});
+      await page.evaluate(`document.querySelector('video:not([src^=small])').pause()`);
+      await popup.says(/^Paused, original picture$/, 2);
+      await page.evaluate(`document.querySelector('video:not([src^=small])').play()`);
+      await popup.says(runs, 3);
       await popup.press('#on');
       for (let i = 0; i < 20 && (await there()); ++i) await sleep(50);
       await popup.until(`$('#on').ariaChecked`, (now) => now === 'false', 2);
@@ -317,6 +120,65 @@ const cases = {
       await popup.press('#on');
       for (let i = 0; i < 20 && (await there()); ++i) await sleep(50);
       return 'off';
+    },
+  },
+  // The numbers of the player on the video, in the window and on full screen: `Show performance monitor` in the popup
+  monitor: {
+    page: html(box(video())),
+    see: [
+      [...middle, ours],
+      [14, 20, ours],
+    ],
+    async then({ page, see, popup, kept }) {
+      const box = `document.querySelector('rife-frames').shadowRoot.lastElementChild`;
+      await popup.open();
+      await popup.press('#monitor');
+      await popup.until(`$('#monitor').ariaChecked`, (now) => now === 'true', 2);
+      await popup.close();
+      if (!(await kept()).monitor) throw new Error('it is not kept');
+      await sleep(3000);
+      const text = await page.evaluate(`${box}.innerText`);
+      const wanted = [
+        /^24\s+→\s+\d+\s+fps\s/,
+        /Per new frame\s+[\d.]+ of 20.8 ms/,
+        /New frames\s+48 per second/,
+        /Level\s+\d+ lines, \d blocks/,
+        /Came too late\s+\d+ per second/,
+        /Page \/ GPU busy\s+\d+ \/ \d+ per second/,
+        /Behind the film\s+\d+ ms · own thread/,
+        /Video\s+1280 × 720/,
+      ];
+      for (const one of wanted) if (!one.test(text)) throw new Error(`no ${one} in ${JSON.stringify(text)}`);
+      if (process.env.RIFE_PICTURES) {
+        const { data } = await page.send('Page.captureScreenshot', { format: 'png' });
+        writeFileSync(join(process.env.RIFE_PICTURES, 'monitor.png'), Buffer.from(data, 'base64'));
+      }
+      await see(
+        [
+          [14, 20, `!${ours}`],
+          [...middle, ours],
+        ],
+        1,
+      );
+      if (await page.evaluate(`document.elementFromPoint(20, 20).localName !== 'video'`)) throw new Error('it takes the mouse');
+      // One change per second, whatever happens on the page
+      const changes = await page.evaluate(`new Promise((done) => {
+        let n = 0;
+        new MutationObserver(() => ++n).observe(${box}, { subtree: true, childList: true, characterData: true, attributes: true });
+        setTimeout(() => done(n), 5000);
+      })`);
+      if (changes < 3 || changes > 6) throw new Error(`${changes} changes in 5 s`);
+      await page.evaluate(`document.querySelector('video').requestFullscreen()`);
+      await see(
+        [
+          [...right, ours],
+          [14, 20, `!${ours}`],
+        ],
+        3,
+      );
+      await page.evaluate('document.exitFullscreen()');
+      await kept({ monitor: false });
+      await see([[14, 20, ours]], 3);
     },
   },
   // The button for a report opens RIFE Kit with what the page has written down; needs RIFE_REPORTS_ADDRESS, whatever it says, here and for the page
@@ -348,7 +210,11 @@ const cases = {
       await sleep(500); // the next popup belongs to the tab in front
       console.log(videos);
       if (about !== 'video on a page' || platform !== 'extension') throw new Error(`about ${about}, from ${platform}`);
-      for (const part of [/^site: a computer nearby/, /new, film 1280x720, 2[34]\.\d+ fps, chosen \w+, level \d+\/\d/, /page held up \d+ times/])
+      for (const part of [
+        /^site: a computer nearby/,
+        /new, film 1280x720, 2[34]\.\d+ fps, drawn in a worker, chosen \w+, level \d+\/\d/,
+        /page held up \d+ times/,
+      ])
         if (!part.test(videos)) throw new Error(`the report has no ${part}`);
       if (/secret|localhost/.test(videos)) throw new Error('the report has the address of the page');
     },
@@ -422,71 +288,6 @@ const cases = {
       await see([[...middle, `!${ours}`]], 0.5);
     },
   },
-  // The ball on all pages with a video: the switch in the settings of RIFE Kit. The second extension has the permission already
-  everywhere: {
-    page: html(box('')),
-    starts: false,
-    button: false,
-    async then({ page, ball, kept, popup, registered, worker }) {
-      // As the home page asks for it, at a click
-      const act = async (on) => {
-        await popup.open(1);
-        await popup.page.evaluate(`chrome.runtime.sendMessage({ ask: 'everywhere', value: ${on} })`);
-        await popup.close();
-      };
-      const again = async () => {
-        await page.send('Page.reload');
-        await sleep(1500);
-      };
-      const put = (what) => page.evaluate(`box.innerHTML = ${JSON.stringify(what)}`);
-      const loaded = () => page.evaluate(`performance.getEntriesByType('resource').filter((e) => e.name.startsWith('chrome-extension')).length`);
-      await kept({ sites: undefined, ball: undefined, everywhere: undefined }, 1);
-      await worker(`void (globalThis.really = chrome.permissions.request, chrome.permissions.request = async () => false)`);
-      await act(true);
-      await sleep(500);
-      if ((await kept()).everywhere || (await registered()).length) throw new Error('kept after a no');
-      await worker(`void (chrome.permissions.request = really)`);
-      await act(true);
-      await sleep(1000);
-      if (!(await kept()).everywhere || (await registered()).join() !== 'http://*/*') throw new Error(`registered for ${await registered()}`);
-      await again();
-      if (await loaded()) throw new Error('a page without a video gets more than the small script');
-      await put(video().replace('width:960px;height:540px', 'width:160px;height:90px'));
-      await sleep(1500);
-      if (await loaded()) throw new Error('a small video is taken for one');
-      await put(video());
-      await ball.state('out', 3);
-      // The next page of the site without loading it
-      await put('');
-      await ball.state('gone', 3);
-      await put(video('', 'small.webm'));
-      await ball.state(['out', 'away'], 3);
-      // A video in a component of the page
-      await again();
-      await page.evaluate(`box.attachShadow({ mode: 'open' }).innerHTML = ${JSON.stringify(video())}`);
-      await ball.click(5, 600);
-      await ball.state(['out', 'away'], 5);
-      // One in a frame of another site
-      await again();
-      await put(`<iframe src="http://127.0.0.1:${elsewhere}/data/own.html" style="width:1000px;height:600px;border:0"></iframe>`);
-      await ball.state('out', 8);
-      // `Never` ends it, and the switch for the ball brings it back
-      await kept({ ball: false });
-      await sleep(700);
-      if ((await registered()).length) throw new Error('the script is still there for nobody');
-      await ball.state('none');
-      await kept({ ball: true });
-      await sleep(700);
-      if ((await registered()).length !== 1) throw new Error('the script does not come back');
-      await act(false);
-      await sleep(700);
-      if ((await kept()).everywhere || (await registered()).length) throw new Error('still registered');
-      await again();
-      await put(video());
-      await sleep(1500);
-      await ball.state('none');
-    },
-  },
   // A second start begins with the level of the first one and times nothing
   again: {
     page: html(video()),
@@ -523,17 +324,20 @@ const cases = {
       [...low, green],
     ],
     // Drawn in a worker, so a page that is held up by its own scripts does not hold up the pictures
-    async then({ page, popup, served }) {
-      await popup.open();
-      await popup.until(`$('#time span').textContent`, (now) => now === 'GPU per new frame · in a worker', 3);
-      await popup.close();
-      await page.evaluate(`setInterval(() => { const t = performance.now(); while (performance.now() - t < 150); }, 400)`);
+    async then({ page, served, apart }) {
+      if (!(await apart())) throw new Error('it is drawn in the page');
+      await sleep(8000); // the other levels are ready by then
+      const mean = async () => {
+        let all = 0;
+        for (let i = 0; i < 6; ++i, await sleep(1000)) all += (await served()) / 6;
+        return all;
+      };
+      const before = await mean();
+      await page.evaluate(`globalThis.held = setInterval(() => { const t = performance.now(); while (performance.now() - t < 150); }, 400), 0`);
       await sleep(15000); // the picture goes further behind, slowly
-      const [ours, theirs] = await Promise.all([
-        served(),
-        page.evaluate(`new Promise((done) => { let n = 0; const f = () => (++n, requestAnimationFrame(f)); f(); setTimeout(() => done(n / 3), 3000); })`),
-      ]);
-      if (ours < 1.25 * theirs) throw new Error(`${ours} pictures per second of ours while the page had ${theirs}`);
+      const after = await mean(); // drawn in the page it would be half of it
+      await page.evaluate('clearInterval(held)');
+      if (after < 0.8 * before) throw new Error(`${after} pictures per second while the page is held up, ${before} before`);
     },
   },
   // The strictest rules that a site can give its own scripts
@@ -544,10 +348,8 @@ const cases = {
     ),
     see: [[...middle, ours]],
     // They allow no worker either
-    async then({ popup }) {
-      await popup.open();
-      await popup.until(`$('#time span').textContent`, (now) => now === 'GPU per new frame · in the page', 3);
-      await popup.close();
+    async then({ apart }) {
+      if (await apart()) throw new Error('there is a worker');
     },
   },
   component: {
@@ -576,12 +378,9 @@ const cases = {
     page: html(video('', `http://localhost:${elsewhere}/data/film.webm`)),
     button: false, // another site that does not allow others to read
     line: /^The site does not let other pages read this video/,
-    async then({ ball }) {
-      await ball.notes(/^The site does not let other pages read this video/, 1);
-      if (!(await ball.shows('.mark'))) throw new Error('no mark for the problem');
-      await ball.shot('problem');
-      await ball.press();
-      await ball.says(/^The site does not let other pages read this video/, 1);
+    async then({ popup }) {
+      await popup.open();
+      await popup.says(/^The site does not let other pages read this video/, 1);
     },
   },
   // No https, so the browser offers no WebGPU
@@ -589,8 +388,9 @@ const cases = {
     page: html(video()),
     host: 'insecure.test',
     button: false,
-    async then({ ball }) {
-      await ball.notes(/^This page does not use https/, 1);
+    async then({ popup }) {
+      await popup.open();
+      await popup.says(/^This page does not use https/, 1);
     },
   },
   // The click comes before the video
@@ -598,10 +398,10 @@ const cases = {
     page: html(box('')),
     button: false,
     line: /^There is no video on this page$/,
-    async then({ page, see, ball }) {
-      await ball.press();
-      await ball.says(/^Waiting for a video on this page$/, 1);
-      await ball.press();
+    async then({ page, see, popup }) {
+      await popup.open();
+      await popup.says(/^Waiting for a video on this page$/, 1);
+      await popup.close();
       await page.evaluate(`box.innerHTML = ${JSON.stringify(video() + bar)}`);
       await see(
         [
@@ -653,7 +453,7 @@ const cases = {
   container_full: {
     page: html(box(video().replace('width:960px;height:540px', 'width:100%;height:100%') + bar)),
     see: [[...middle, ours]],
-    async then({ page, see, ball }) {
+    async then({ page, see }) {
       await page.evaluate('box.requestFullscreen()');
       await see(
         [
@@ -662,7 +462,6 @@ const cases = {
         ],
         2,
       );
-      await overFull(ball, page);
       await page.evaluate('document.exitFullscreen()');
       await see(
         [
@@ -676,7 +475,7 @@ const cases = {
   video_full: {
     page: html(box(video() + bar)),
     see: [[...middle, ours]],
-    async then({ page, see, ball }) {
+    async then({ page, see }) {
       await page.evaluate(`document.querySelector('video').requestFullscreen()`);
       await see(
         [
@@ -685,7 +484,7 @@ const cases = {
         ],
         2,
       );
-      await ball.move(500, 300); // the browser's own controls come, also without `controls`
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 500, y: 300 }); // the browser's own controls come, also without `controls`
       await see(
         [
           [...middle, ours],
@@ -693,7 +492,6 @@ const cases = {
         ],
         1,
       );
-      await overFull(ball, page);
       await page.evaluate('document.exitFullscreen()');
       await see(
         [
@@ -977,18 +775,19 @@ async function home(app, [id, other]) {
     await page.send('Page.bringToFront');
     await uses(found.quality, 90); // a better level is tried after 10 s in which the one before kept up, and again after 20 s if it left out pictures
     if ((await kept()).level !== 'quality') throw new Error('the choice is not kept');
-    // The other way round: the home page follows the panel at the ball, which opens it when none is there
-    const ball = new Ball(page, 'home');
-    await ball.press();
-    await ball.press('#presets button');
+    // The other way round: the home page follows the popup, which opens it when none is there
+    await popup.open();
+    await popup.press('#presets button');
     await uses(found.smooth, 5);
     const chosen = `[...document.querySelectorAll('flt-semantics[aria-checked=true]')].map((e) => e.getAttribute('aria-label') ?? e.textContent).join()`;
     await app.page.send('Page.bringToFront');
-    await app.until(`/^Smooth/.test(${chosen})`, 'the choice of the panel on the home page', 5);
+    await app.until(`/^Smooth/.test(${chosen})`, 'the choice of the popup on the home page', 5);
     await app.page.close();
 
     await page.send('Page.bringToFront');
-    await ball.press('#settings');
+    await popup.open();
+    void popup.page.evaluate(`$('#settings').click()`).catch(() => {}); // it closes
+    popup.page = undefined;
     await (await Page.find(chrome.port, isHome(id), { seconds: 5 })).close();
     await chrome.call('Extensions.loadUnpacked', { path: folders[1] }); // an update opens nothing
     await sleep(2000);
@@ -1062,6 +861,7 @@ try {
     };
     const level = () => worker(levelIn(targetInfos.find((t) => t.targetId === targetId).url));
     const served = () => worker(levelIn(targetInfos.find((t) => t.targetId === targetId).url, 'served'));
+    const apart = () => worker(levelIn(targetInfos.find((t) => t.targetId === targetId).url, 'apart'));
     // What RIFE Kit keeps, and what it writes
     const kept = async (more, which = used) => {
       used = which;
@@ -1071,7 +871,6 @@ try {
       return worker(`chrome.storage.local.set({ 'rife-kit': ${JSON.stringify(JSON.stringify({ ...rest, ...more }))} })`);
     };
     const registered = () => worker(`chrome.scripting.getRegisteredContentScripts().then((all) => all.flatMap((s) => s.matches))`);
-    const ball = new Ball(page, name);
     try {
       await page.evaluate(
         `new Promise((done) => { const f = () => (${ready ?? `[...document.querySelectorAll('video')].every((v) => !v.src || v.readyState > 1)`} ? done() : setTimeout(f, 50)); f(); })`,
@@ -1085,7 +884,7 @@ try {
       if (colours !== wanted) throw new Error(`the button has ${colours ? 'its' : 'no'} colours`);
       if (first.length) await see(first, 8);
       seconds.first = +((performance.now() - from) / 1000).toFixed(1);
-      if ((await then?.({ page, see, click, ball, level, served, kept, popup, button, registered, worker })) !== 'off' && wanted) await click(); // off again: nothing stays in the page
+      if ((await then?.({ page, see, click, level, served, apart, kept, popup, button, registered, worker })) !== 'off' && wanted) await click(); // off again: nothing stays in the page
       if (wanted) {
         const left = () => page.evaluate(`document.querySelectorAll('rife-frames').length`);
         for (let i = 0; i < 20 && (await left()); ++i) await sleep(50);

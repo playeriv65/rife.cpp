@@ -1,0 +1,4 @@
+[
+  { "name": "all pictures are there", "source": 24, "rate": 60, "late": 0, "fps": 60, "seen": 60, "new_fps": 48, "allowed_ms": 20.8333, "lost": 0 },
+  { "name": "some are late", "source": 29.97, "rate": 59.94, "late": 0.25, "fps": 60, "seen": 45, "new_fps": 45.015, "allowed_ms": 22.2148, "lost": 15 }
+]

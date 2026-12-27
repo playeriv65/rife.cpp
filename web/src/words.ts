@@ -1,14 +1,14 @@
-// What the panel and the ball of the extension (panel.ts, ball.ts) say: from what the player tells to a line of text
+// What the panel and the monitor of the extension (panel.ts, monitor.ts) say: from what the player tells to a line of text
 import { labels, type Language } from './labels.js';
+import { figures } from './figures.js';
 import type { Status } from './player.js';
-import type { Shortfall } from './shortfall.js';
 import { SLIDES } from './timing.js';
 
 export type { Language } from './labels.js';
 
 // What is seen now: new frames, or why the video is as it was
 export type Now =
-  | { is: 'new'; chosen: string; level: string; source: number; seen: number; ms: number; allowed: number; slow: boolean; apart: boolean }
+  | { is: 'new'; chosen: string; level: string; source: number; seen: number; ms: number; allowed: number; slow: boolean }
   | { is: 'preparing'; done?: number; needed?: number } // kernels
   | { is: 'waiting' | 'paused' | 'loading' | 'few' | 'protected' | 'unreadable' | 'insecure' | 'no_webgpu' }
   | { is: 'enough'; source: number }
@@ -32,14 +32,8 @@ const OWN = {
     allow: 'Allow',
     late: 'The sound may stay late until the page is loaded again',
     unmeasured: 'This device has not been measured yet',
-    perFrame: 'GPU per new frame',
-    apart: 'in a worker',
-    inPage: 'in the page',
+    monitor: 'Show performance monitor',
     itself: 'Start by itself on this site',
-    floating: 'Floating ball',
-    hideHere: 'Hide on this page',
-    never: 'Never show the ball',
-    hidden: 'The ball is hidden on this page',
   },
   zh: {
     waiting: '正在等这个网页出现视频',
@@ -56,14 +50,8 @@ const OWN = {
     allow: '允许',
     late: '声音可能会晚一点，重新加载页面后恢复',
     unmeasured: '这台设备还没有测速',
-    perFrame: '显卡做一个新画面',
-    apart: '独立线程',
-    inPage: '网页线程',
+    monitor: '显示性能监控',
     itself: '在这个网站自动开启',
-    floating: '悬浮球',
-    hideHere: '在这个页面隐藏',
-    never: '不再显示悬浮球',
-    hidden: '悬浮球已在这个页面隐藏',
   },
 };
 const PRESETS: Record<string, string> = { smooth: 'smoothPreset', balanced: 'balanced', quality: 'quality' };
@@ -89,13 +77,10 @@ export function nameOf(language: Language, level: string): string {
 export const manual = (language: Language, level: string): string | undefined =>
   level in PRESETS ? undefined : `${say(language, 'byHand')} · ${nameOf(language, level)}`;
 
-// Why new frames are missing
-const MISSING: Record<Shortfall, string> = { videos: 'videosTooMuch', level: 'levelTooMuch', late: 'framesLate' };
-export const missing = (language: Language, why: Shortfall): string => say(language, MISSING[why]);
-
 // undefined: nothing is known yet
 export function now(status: Status, { paused, ended }: Pick<HTMLVideoElement, 'paused' | 'ended'>, chosen: string): Now | undefined {
   const { visible, served, rate, level, ms, source, enough } = status;
+  const { seen, fps, allowedMs } = figures(status);
   if (visible) {
     if (!served || !rate) return undefined;
     return {
@@ -103,11 +88,10 @@ export function now(status: Status, { paused, ended }: Pick<HTMLVideoElement, 'p
       chosen,
       level,
       source,
-      seen: status.settled && served < (1 - FEW) * rate ? served : rate, // while the compiler works it is not the final rate
+      seen: seen < (1 - FEW) * fps ? seen : fps,
       ms,
-      allowed: 1000 / rate,
+      allowed: allowedMs,
       slow: status.settled && status.late > FEW,
-      apart: status.apart,
     };
   }
   if (paused || ended) return { is: 'paused' };
@@ -141,7 +125,3 @@ export function line(now: Now, language: Language): string {
       return t(now.is);
   }
 }
-
-// The ball says it alone: `24 → 60 fps · Balanced`, or why there are no new frames
-export const message = (now: Now, language: Language): string =>
-  now.is === 'new' ? `${rates(now, language)} · ${now.chosen in PRESETS ? nameOf(language, now.chosen) : say(language, 'byHand')}` : line(now, language);

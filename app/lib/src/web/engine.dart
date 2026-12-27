@@ -107,6 +107,14 @@ extension type FrameStatus._(JSObject _) implements JSObject {
   external double get rate;
   external bool get enough;
   external bool get settled;
+  external double get delay;
+  external bool get apart;
+  external TurnsPerSecond get turns;
+}
+
+extension type TurnsPerSecond._(JSObject _) implements JSObject {
+  external double get missed;
+  external double get behind;
 }
 
 /// Whether a finger is what this device is used with: a phone or a tablet, which has far less memory for a page.
