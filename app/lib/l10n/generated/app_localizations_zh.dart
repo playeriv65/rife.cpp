@@ -1309,17 +1309,17 @@ class L10nZh extends L10n {
 
   @override
   String filesAdded(int count) {
-    return '加 $count 个文件';
+    return '新增 $count 个文件';
   }
 
   @override
   String filesChanged(int count) {
-    return '改 $count 个文件';
+    return '修改 $count 个文件';
   }
 
   @override
   String filesRemoved(int count) {
-    return '删 $count 个文件';
+    return '删除 $count 个文件';
   }
 
   @override
@@ -1328,14 +1328,14 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get settingsChanged => '改它的设置';
+  String get settingsChanged => '修改播放器设置';
 
   @override
-  String get canBeRestored => '可以还原';
+  String get canBeRestored => '可还原';
 
   @override
   String changesInAll(String changes) {
-    return '会$changes';
+    return '将$changes';
   }
 
   @override

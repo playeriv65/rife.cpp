@@ -84,9 +84,9 @@ local function describe()
     local file = io.open(status)
     local now = file and utils.parse_json(file:read('*a'))
     if file then file:close() end
-    if now and not now.new_frames then return text .. '\n片源帧率已经够高，不需要补帧' end
+    if now and not now.new_frames then return text .. '\n片源帧率已足够高，无需补帧' end
     if now then
-        text = text .. ('\n档位：%s（选的是%s）    每个新画面 %.1f 毫秒，95%% 不超过 %.1f    迟到 %.0f%%，略过 %d')
+        text = text .. ('\n级别：%s（所选：%s）    每个新画面 %.1f 毫秒，95%% 不超过 %.1f    迟到 %.0f%%，跳过 %d')
             :format(name_of(now.level), name_of(level), now.mean_ms, now.p95_ms, 100 * now.late, now.left_out)
     end
     return text
@@ -119,6 +119,6 @@ end)
 mp.register_script_message('level', function(name)
     level, on = name, true
     apply()
-    mp.osd_message('补帧档位：' .. name_of(name), 2)
+    mp.osd_message('补帧级别：' .. name_of(name), 2)
 end)
 if on then apply() end

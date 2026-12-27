@@ -336,7 +336,7 @@ void main() {
       await tester.tap(find.text('接入').first);
       await tester.pumpAndSettle();
       await shot(tester, 'setup_${brightness.name}');
-      await tap(tester, '会加 5 个文件，改 1 个文件，可以还原');
+      await tap(tester, '将新增 5 个文件，修改 1 个文件，可还原');
       await shot(tester, 'setup_open_${brightness.name}');
       await tap(tester, '接入');
       await shot(tester, 'works_${brightness.name}');
