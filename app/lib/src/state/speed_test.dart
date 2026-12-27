@@ -55,6 +55,9 @@ class SpeedTest extends ChangeNotifier {
   /// Times of the same GPU in the same state differ by less than this share.
   static const _noise = 0.15;
 
+  /// Longer than another level by this factor is no accident of the last digits.
+  static const _clearly = 1.1;
+
   /// ms for a new frame of film: at 60 every second one of its 24 frames is shown and 48 are new, at 120 all are shown and 96 are new.
   static double msFor(int fps) => 1000 / (fps == 60 ? 48 : fps - 24);
 
@@ -303,10 +306,20 @@ class SpeedTest extends ChangeNotifier {
     }
   }
 
+  /// Whether a level took clearly longer than a better one in the whole test: something disturbed it. A test that was made for this reason is believed.
+  bool get _isDoubtful =>
+      _result?['repeated'] != true &&
+      _sizesOf(_result).map(SizeSpeeds.fromJson).any((size) {
+        final order = _models.current?.levelsFor(size.lines)?.automatic ?? const <String>[];
+        final times = [for (final level in order) ?size.levels[level]?.p99Ms];
+        return times.indexed.any((one) => times.skip(one.$1 + 1).any((better) => one.$2 > _clearly * better));
+      });
+
   Future<void> _run(bool again, bool withRates) async {
     final model = _models.current;
     if (_over || _key == null || model == null) return;
-    final presets = again || !_tried && _result == null, look = !presets && !_looked && _result != null;
+    final doubted = !_tried && _isDoubtful;
+    final presets = again || doubted || !_tried && _result == null, look = !presets && !_looked && _result != null;
     final small = withRates && (again || _allRates == null);
     if (!presets && !look && !small) return;
     final abort = _abort = Completer();
@@ -315,7 +328,7 @@ class SpeedTest extends ChangeNotifier {
     final before = testedAt;
     if (presets) {
       _change = null;
-      await _findPresets(model.id, abort, share);
+      await _findPresets(model.id, abort, share, repeated: doubted);
     }
     if (look && await _hasChanged(model.id, abort, share)) await _adapt(model.id, abort, share);
     _found = null;
@@ -372,12 +385,12 @@ class SpeedTest extends ChangeNotifier {
     }
   }
 
-  Future<void> _findPresets(String model, Completer<void> abort, double share) async {
+  Future<void> _findPresets(String model, Completer<void> abort, double share, {bool repeated = false}) async {
     _tried = true;
     if (await _ask(model, abort, share) case final result?) {
       final busy = (result.remove('cpu')! as num) > msFor(60) / 4;
       _doubtful = busy ? result : null;
-      _store(busy ? null : result);
+      _store(busy ? null : {...result, if (repeated) 'repeated': true});
     }
   }
 

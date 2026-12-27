@@ -17,7 +17,7 @@ enum Preset { SMOOTH, BALANCED, QUALITY };
 constexpr const char* kPresets[] = {"smooth", "balanced", "quality"};
 
 // Of the time that there is for a new frame, for 99 in 100 of them. The rest is for the player, other programs and a GPU that gets warm
-constexpr double kShares[] = {0, 0.45, 0.6};  // smooth is always the fastest level
+constexpr double kShares[] = {0, 0.45, 0.6};  // smooth is always the fastest level, by its time
 
 // The levels that are taken without being asked for, by the measured quality of their pictures, the best one last. More time without a better picture is left
 // out: such a level has to be named. `balanced`: this preset where nobody has timed the GPU
@@ -136,14 +136,17 @@ class PresetSearch {
     return std::any_of(all.begin(), all.end(), [&](double limit) { return std::abs(ms / limit - 1) < 0.15; });
   }
 
-  // Whether no other level can change what `of` says of this one
+  // Whether no other level can change what `of` says of this one; smooth can still become a better level that turns out to be as fast
   bool settled(Preset p, int fps) const {
     const auto [fits, fails] = around(kShares[p] * ms_for_a_new_frame(fps));
     return p == SMOOTH ? took_[0] > 0 : fails - fits <= 1;
   }
-  int of(Preset p, int fps) const { return some_[p == SMOOTH ? 0 : std::max(0, around(kShares[p] * ms_for_a_new_frame(fps)).first)]; }
+  int of(Preset p, int fps) const {
+    const int fits = p == SMOOTH ? -1 : around(kShares[p] * ms_for_a_new_frame(fps)).first;
+    return some_[fits < 0 ? fastest() : fits];
+  }
   // Whether the fastest level is fast enough. One that nobody had to time is
-  bool keeps_up(int fps) const { return took_[0] <= ms_for_a_new_frame(fps); }
+  bool keeps_up(int fps) const { return took_[fastest()] <= ms_for_a_new_frame(fps); }
   int place() const { return std::max(0, around(limits()[0]).first); }
 
  private:
@@ -153,6 +156,13 @@ class PresetSearch {
     for (const int fps : kRates)
       for (const Preset p : {QUALITY, BALANCED}) all.push_back(kShares[p] * ms_for_a_new_frame(fps));
     return all;
+  }
+  // By the times, and the best one of those that take the same; the first one as long as nobody has timed it
+  int fastest() const {
+    int level = 0;
+    for (int n = 1; n < static_cast<int>(some_.size()); ++n)
+      if (took_[n] > 0 && took_[n] <= took_[level]) level = n;
+    return level;
   }
   // The last level that is known to fit and the first one that is known not to
   std::pair<int, int> around(double limit) const {

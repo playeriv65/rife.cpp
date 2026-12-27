@@ -23,8 +23,8 @@ class _Computer {
     await pumpEventQueue();
   }
 
-  Future<void> finish({double slowdown = 1}) async {
-    rife.speedTests.last.finishTest(slowdown: slowdown);
+  Future<void> finish({double slowdown = 1, Map<String, double> p99 = const {}}) async {
+    rife.speedTests.last.finishTest(slowdown: slowdown, p99: p99);
     await pumpEventQueue();
   }
 
@@ -273,6 +273,32 @@ void main() {
       ((kept[1] as Map)['presets'] as List).first,
       containsPair('balanced', '720/3'),
     ); // the extension reads them there
+  });
+
+  test('kept times in which a better level is clearly faster are measured again as a whole, once', () async {
+    Future<void> with4K(double ms) async {
+      computer = _Computer();
+      await computer.start();
+      await computer.finish(p99: {'2160 480/3': ms});
+      await computer.start();
+    }
+
+    await with4K(8.2); // 720/3 took 7.9
+    expect(computer.rife.speedTests.single.arguments['extent'], 'brief');
+    await with4K(9);
+    final again = computer.rife.speedTests.single;
+    expect(again.arguments, isNot(contains('extent')));
+    await computer.finish();
+    expect(computer.test.sizes.last.levels['480/3']!.p99Ms, 6.7);
+    await computer.start();
+    expect(computer.rife.speedTests.single.arguments['extent'], 'brief');
+
+    // One that finds the same again is believed
+    await with4K(9);
+    await computer.finish(p99: {'2160 480/3': 9});
+    expect(computer.test.sizes.last.levels['480/3']!.p99Ms, 9);
+    await computer.start();
+    expect(computer.rife.speedTests.single.arguments['extent'], 'brief');
   });
 
   test('a preset whose level takes too long is ready and does not keep up', () async {

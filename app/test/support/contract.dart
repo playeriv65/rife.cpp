@@ -167,20 +167,22 @@ final _levels = [
 ];
 
 /// What `device.presets` finds: times like those of a Radeon 780M, at 1440p and 4K in the order of the search. [slowdown]: of the GPU; 2 and more make 720/3 the
-/// quality of 1080p. brief: with `extent=brief`. leftOut: levels like `2160 1080/4` that were not timed.
+/// quality of 1080p. brief: with `extent=brief`. leftOut: levels like `2160 1080/4` that were not timed. p99: ms of such levels.
 Map<String, Object> presets({
   double cpuMs = 0.8,
   bool settled = true,
   double slowdown = 1,
   bool brief = false,
   Set<String> leftOut = const {},
+  Map<String, double> p99 = const {},
 }) {
-  Map<String, Object> size(int lines, Map<String, double> p99) => presetsBy({
+  Map<String, Object> size(int lines, Map<String, double> times) => presetsBy({
     'lines': lines,
     'items': [
-      for (final MapEntry(key: level, value: ms) in p99.entries)
+      for (final MapEntry(key: level, value: usual) in times.entries)
         if (!leftOut.contains('$lines $level'))
-          {'level': level, 'gpu_mean_ms': ms * 0.7 * slowdown, 'gpu_p99_ms': ms * slowdown},
+          if (p99['$lines $level'] ?? usual case final ms)
+            {'level': level, 'gpu_mean_ms': ms * 0.7 * slowdown, 'gpu_p99_ms': ms * slowdown},
     ],
   });
   return {
@@ -201,7 +203,8 @@ Map<String, Object> presets({
 Map<String, Object> presetsBy(Map<String, Object?> size) {
   final items = [...(size['items']! as List).cast<Map<String, Object?>>()]
     ..sort((a, b) => (a['gpu_p99_ms']! as num).compareTo(b['gpu_p99_ms']! as num));
-  final fastest = size['lines'] == 1080 ? '360/3' : '480/3';
+  final first = size['lines'] == 1080 ? '360/3' : '480/3';
+  final fastest = items.any((item) => item['level'] == first) ? items.first['level']! : first;
   return {
     'lines': size['lines']!,
     'items': size['items']!,

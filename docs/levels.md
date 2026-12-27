@@ -37,7 +37,8 @@ People choose `smooth`, `balanced` or `quality`. Which levels these are depends 
 - There are 20.8 ms for a new frame of a film with 24 frames per second at 60, and 10.4 ms at 120. Where no level is that fast the fastest one is taken. A preset is another level for 1080p, 1440p and 4K.
 - Times that were measured once stay valid when this rule changes: `rife device.presets known=...` says what the presets are by them, without a GPU. RIFE Kit asks for that at every start, and the browser extension for every video.
 - `rife device.presets` measures it ([cli.md](cli.md)). The fastest level of 1080p is always timed. A better level takes longer, so it searches: the middle level first, then the ones above or below it, until each limit lies between two levels. 4K begins with the level at
-  which the size before ended, and a time within 15% of a limit gets a longer look.
+  which the size before ended, and a time within 15% of a limit gets a longer look. A level that takes longer than a better one was disturbed and is timed up to three times. Where that stays so, `smooth` is the level with the shortest time, so no preset is slower than a better one.
+- RIFE Kit measures kept times again, once, in which a level takes over 10% longer than a better one.
 - Without such a test, as with files, a preset has a fixed meaning: `quality` is the last level of the second column (720/4, 1080/4), `balanced` 720/3, `smooth` the first one.
 - In playback a preset moves to a faster level while the GPU does not keep up. In a browser that is also when more than one in ten pictures come too late while the times of the network are short, because the page and other programs use the same GPU. A level that is named, such as `all/4`, stays: if it takes too long, some new frames are left out.
 - Only levels that are asked for become ready, the wanted one first and then the faster ones that a preset may fall back to (docs/vulkan.md, "The first start").
