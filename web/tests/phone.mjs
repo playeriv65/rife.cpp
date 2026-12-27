@@ -47,9 +47,10 @@ const film = (expression) => `(() => { const v = document.querySelector('video')
 const frames = `document.querySelector('canvas[style*="visible"]')`;
 
 // A browser whose GPU has room for so many MB, all devices together, and counts a buffer or image until it is destroyed or its page is gone, as WebKit does:
-// a device that is destroyed frees nothing. What does not fit makes an error (`full`) or ends the device (`lost`). gpu.lose() ends the present one
+// a device that is destroyed frees nothing. What does not fit makes an error (`full`) or ends the device (`lost`). gpu.lose() ends the last one that is not destroyed
 const phone = (megabytes, way) => `(() => {
   const gpu = (window.gpu = { used: 0, most: 0, refused: 0 });
+  const alive = [];
   const { requestDevice } = GPUAdapter.prototype;
   GPUAdapter.prototype.requestDevice = async function (d) {
     const device = await requestDevice.call(this, d);
@@ -59,7 +60,10 @@ const phone = (megabytes, way) => `(() => {
     let ours = false;
     device.lost.then((info) => ours || lose(info));
     Object.defineProperty(device, 'lost', { value: lost });
-    gpu.lose = () => ((ours = true), destroy(), lose({ reason: 'unknown', message: 'Device lost.' }));
+    const end = () => ((ours = true), destroy(), lose({ reason: 'unknown', message: 'Device lost.' }));
+    alive.push(end);
+    void lost.then(() => alive.splice(alive.indexOf(end), 1));
+    gpu.lose = () => alive.at(-1)();
     const kept = (make, bytes) => (d) => {
       const size = bytes(d);
       if (gpu.used + size > ${megabytes} * 2 ** 20) {
@@ -82,6 +86,17 @@ const phone = (megabytes, way) => `(() => {
       return (w * h * VALUES[values] * bits) / 8;
     });
     return device;
+  };
+})()`;
+
+// A browser that sets the memory of a group to zero before each group, as slowly as WebKit. `asked`: the kernels that it had to compile
+const zeroing = `(() => {
+  window.asked = new Set();
+  const { createShaderModule } = GPUDevice.prototype;
+  GPUDevice.prototype.createShaderModule = function (d) {
+    asked.add(d.label);
+    if (!d.label.startsWith('sharing memory')) return createShaderModule.call(this, d);
+    return createShaderModule.call(this, { ...d, code: d.code.replace('let place =', 'for (var i = 0u; i < 20000u && lane == 0u; i += 1u) { shared_values[i % 512u] = vec4<f32>(places[i % 512u].x); }\\n  workgroupBarrier();\\n  let place =') });
   };
 })()`;
 
@@ -141,6 +156,7 @@ const TESTS = {
     await app.sees('重新测', 300);
     await app.page.send('Page.navigate', { url: `${home}data/kit/index.html?log` });
     await app.ready();
+    await app.sees('重新测'); // the page knows its GPU
     await app.tap('发送报告', 60, placeOf('发送报告'));
     await app.tap('发送');
     await app.sees('去 GitHub 提问题'); // it was sent
@@ -220,6 +236,27 @@ const TESTS = {
     console.log(said.slice(said.indexOf('why ')).replace(/^.*  \+ .*\n/gm, ''));
     assert.doesNotMatch(said, / error: /);
     return app;
+  },
+  // Where the memory of a group is slow, what its lanes share lies in a buffer; else in that memory. The description of the device says which
+  async sharing() {
+    for (const [browser, wanted] of [
+      [zeroing, true],
+      [zeroing.replace('20000u', '0u'), false],
+    ]) {
+      const app = await open(browser);
+      await app.sees('可以运行 RIFE');
+      await app.tap('播放器');
+      await app.tap('看演示');
+      await app.until(frames, 'a new frame', 120);
+      const asked = await app.page.evaluate('[...asked]');
+      const shared = asked.filter((name) => /^(correct|plain_\w*_in_buffer)/.test(name));
+      const said = await app.page.evaluate(`import('./engine/kit.js').then((kit) => kit.describe()).then(JSON.stringify)`);
+      console.log(said);
+      assert.equal(JSON.parse(said).shared_in, wanted ? 'buffer' : 'memory');
+      assert(shared.length > 1 && shared.every((name) => /_in_buffer/.test(name) === wanted), shared.join(', '));
+      if (wanted) await app.page.close();
+      else return app;
+    }
   },
   // A compiler that fails at 16-bit arithmetic: the kernels without it take their place
   async plain() {

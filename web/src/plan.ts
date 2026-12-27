@@ -27,6 +27,7 @@ export interface Settings {
   fp16: boolean; // 16-bit arithmetic
   busy: number; // groups of 64 lanes that keep the GPU busy
   groupMemory: number;
+  sharedInBuffer: boolean; // sharing.ts
   chromaLocation: number; // rife_frame of include/rife.h
 }
 export interface Plane {
@@ -225,6 +226,7 @@ export class Plan {
       Number(settings.fp16),
       settings.busy,
       settings.groupMemory,
+      Number(settings.sharedInBuffer),
       settings.chromaLocation,
     ];
     const list = wasm.rife_web_memory(4 * values.length);

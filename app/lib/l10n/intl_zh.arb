@@ -320,6 +320,7 @@
   "pathBrowser": "用普通运算。浏览器用不到显卡的矩阵单元，电脑版更快。",
   "featureSmallImages": "写入 16 位图像",
   "featureGroupMemory": "工作组内存",
+  "featureSharedIn": "工作组共享的数据放在",
   "gigabytes": "{size} GB",
   "tuning": "显卡调优",
   "tuningAbout": "为网络的每一层找出这块显卡上最快的算法。画面不变，补帧最多快几个百分点。需要一到几分钟；先关掉游戏和视频，笔记本插上电源。",

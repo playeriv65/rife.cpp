@@ -18,6 +18,7 @@ import {
   type Wish,
 } from './plan.js';
 
+import { sharing } from './sharing.js';
 import type { SpeedTest } from './speed.js';
 
 export type { Area, Change, Found, Level, Plane, Video, Wish } from './plan.js';
@@ -36,6 +37,7 @@ export interface Options {
   networkHeight?: number;
   off?: number;
   busy?: number;
+  sharedInBuffer?: boolean; // where the lanes of a group share their sums; what is faster if not said
   calm?: boolean; // compiles one kernel after the other, which leaves the GPU to a video that plays
   fullRange?: boolean; // of the planes: black is 0 and white 255, not 16 and 235
   chromaLocation?: number; // where the samples of U and V lie, rife_frame of include/rife.h; 1 if not said, the middle of 2 x 2 pixels
@@ -140,6 +142,7 @@ export class Rife {
       fp16: rife.half,
       busy: options.busy ?? 140,
       groupMemory: Math.min(device.limits.maxComputeWorkgroupStorageSize, 64 * device.limits.maxComputeInvocationsPerWorkgroup),
+      sharedInBuffer: options.sharedInBuffer ?? (await sharing(device)).shared_in === 'buffer',
       chromaLocation: options.chromaLocation ?? 1,
     };
     rife.plan = await Plan.open(options.plan, options.model, options.video, settings, {

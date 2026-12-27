@@ -353,6 +353,18 @@ class WebRife implements Rife {
           'used',
           value: '${(facts['group_memory']! as num) ~/ 1024} KB',
         ),
+        if (facts case {
+          'shared_in': final String place,
+          'group_memory_ns': final num memory,
+          'group_buffer_ns': final num buffer,
+        })
+          feature(
+            'shared_in',
+            'values that a workgroup shares lie in',
+            'var<workgroup> / var<storage>',
+            'used',
+            value: '$place: ${memory.round()} / ${buffer.round()} ns',
+          ),
       ],
     };
   }

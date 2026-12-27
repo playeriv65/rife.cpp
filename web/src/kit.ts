@@ -4,6 +4,7 @@ import { play as start, type Player } from './player.js';
 import { causeOf, open, PIPELINE } from './gpu.js';
 import { needs, Rife, type Source } from './rife.js';
 import { levels as levelsOf, renewed as renew, sizeOf, start as instance, type Found, type Timed } from './plan.js';
+import { found, sharing, type Sharing } from './sharing.js';
 import { SpeedTest } from './speed.js';
 import { load, type File } from './store.js';
 
@@ -29,12 +30,18 @@ function browser(): string {
   return name ? `${name === 'Version' ? 'Safari' : name} ${version}` : '';
 }
 
-export async function describe(): Promise<Facts & { browser: string; missing?: string }> {
+export async function describe(): Promise<Facts & Partial<Sharing> & { browser: string; missing?: string }> {
   const gpu = await adapter();
   const all = { ...facts(gpu), browser: browser() };
   try {
-    needs(gpu);
-    return all;
+    const descriptor = needs(gpu);
+    if (found) return { ...all, ...(await found) };
+    const device = await open(gpu, descriptor);
+    try {
+      return { ...all, ...(await sharing(device)) };
+    } finally {
+      device.destroy();
+    }
   } catch (e) {
     return { ...all, missing: (e as Error).message };
   }

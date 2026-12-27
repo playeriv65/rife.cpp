@@ -7,7 +7,11 @@
 //   CELL  flow and mask from a plain 3x3 convolution, on the grid of the map
 //   FEATURES  the Encoder's output, 4 channels: 3x3 (taps = 9), or transposed 4x4 stride 2, a tile for each of the four pixels of a cell from its 2 x 2 taps
 #include "common.slang"
+#ifdef IN_BUFFER
+ARGS(ConvArgs, 8);
+#else
 ARGS(ConvArgs, 7);
+#endif
 #include "conv_map.slang"
 #if MODE == FEATURES
 #define CO 4
@@ -45,7 +49,15 @@ typealias Acc = float4;
 #else
 typealias Acc = half4;
 #endif
-groupshared Acc shared_sums[SUMS];  // [tile of outputs][part][row][4 channels][lane]
+// [tile of outputs][part][row][4 channels][lane]
+#ifdef IN_BUFFER
+BIND(7) RWStructuredBuffer<Acc> places;
+static int place;
+#define SHARED_SUM(i) places[place + (i)]
+#else
+groupshared Acc shared_sums[SUMS];
+#define SHARED_SUM(i) shared_sums[i]
+#endif
 // Through pointers a load is one instruction; from a bound buffer NVIDIA's driver puts ten before it that check the bounds
 #ifdef POINTERS
 #define X_AT(i) loadAligned<16>(a.x_at + (i))
@@ -125,6 +137,9 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   const int parity = tile * CO / (a.cout / 4), filter_at = tile * steps * 4 * G;
   const int2 corner = int2(parity & 1, parity >> 1);  // of the 2 x 2 taps of a transposed convolution
   const bool inside = px < a.w && tile * CO < a.cout;
+#ifdef IN_BUFFER
+  place = ((int(group.z) * ((a.h + P - 1) / P) + int(group.y)) * ((a.w + TILES - 1) / TILES) + int(group.x)) * SUMS;
+#endif
   Acc s[P][G];
   UNROLL for (int p = 0; p < P; ++p)
     UNROLL for (int g = 0; g < G; ++g) s[p][g] = Acc(0);
@@ -155,8 +170,8 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   }
   if (PARTS > 1) {
     UNROLL for (int p = 0; p < P; ++p)
-      UNROLL for (int g = 0; g < G; ++g) shared_sums[(((out * PARTS + part) * P + p) * G + g) * TILES + lane] = s[p][g];
-    GroupMemoryBarrierWithGroupSync();
+      UNROLL for (int g = 0; g < G; ++g) SHARED_SUM((((out * PARTS + part) * P + p) * G + g) * TILES + lane) = s[p][g];
+    wait_for_group();
   }
   if (!inside) return;
   if (PARTS == 1) {
@@ -170,7 +185,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   [loop] for (int p = part; p < P; p += PARTS) {
     float4 v[2] = {float4(0), float4(0)};
     [loop] for (int q = 0; q < PARTS; ++q)
-      UNROLL for (int g = 0; g < G; ++g) v[g] += float4(shared_sums[(((out * PARTS + q) * P + p) * G + g) * TILES + lane]);
+      UNROLL for (int g = 0; g < G; ++g) v[g] += float4(SHARED_SUM((((out * PARTS + q) * P + p) * G + g) * TILES + lane));
     store(px, py + p, tile, v);
   }
 }

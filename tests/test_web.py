@@ -69,13 +69,15 @@ def test_fast_motion_in_a_file_has_a_run_for_every_output(tmp_path):
 )
 @pytest.mark.parametrize('h, w, lines', [(102, 204, 0), (514, 300, 120)])
 @pytest.mark.parametrize('off', [ALL_PARTS, 0])
-def test_every_level_computes_the_network(tmp_path, structure, h, w, lines, off):
+@pytest.mark.parametrize('in_buffer', [False, True], ids=['group memory', 'buffer'])
+def test_every_level_computes_the_network(tmp_path, structure, h, w, lines, off, in_buffer):
     model = untrained(tmp_path / 'model.gguf', structure=structure)
     frames = list(video(2, h, w))
     for i, planes in enumerate(frames):
         (tmp_path / f'{i}.bin').write_bytes(b''.join(p.tobytes() for p in planes))
     calls = [{'a': 0, 'b': 1, 't': t, 'level': level} for level in (0, 1) for t in (0.5, 0.2)]
     options = {'video': {'width': w, 'height': h, 'rgb': False}, 'networkHeight': lines, 'off': off, 'realtime': False}
+    options['sharedInBuffer'] = in_buffer  # what the lanes of a group share (web/src/sharing.ts)
     (tmp_path / 'case.json').write_text(json.dumps({'options': options, 'frames': 2, 'calls': calls}))
     assert browser('frames', tmp_path) == len(calls)
     reference = Reference(model)

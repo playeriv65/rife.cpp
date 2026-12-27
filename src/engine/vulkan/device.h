@@ -38,7 +38,7 @@ struct Device : MatrixSteps {
   bool asks_to_round = false;
   bool cubic = false;             // the sampler has a Catmull-Rom filter, for some formats (Vulkan::filters)
   size_t group_memory = 0;        // bytes per work-group
-  bool shared_in_buffer = false;  // what the lanes of a group share in correct.slang lies in a buffer
+  bool shared_in_buffer = false;  // what the lanes of a group share in correct.slang and plain.slang lies in a buffer
   bool code_images = false;       // images of frames with 16 bits per sample hold the codes in fp16, not in UNORM: WebGPU does not filter that
   bool asked = false;             // which values a lane holds (Network::ask_places, ask_rows)
   bool filter_rows = false;       // of the steps 16 x 8 it holds B by rows too, else by columns (matrix.slang)

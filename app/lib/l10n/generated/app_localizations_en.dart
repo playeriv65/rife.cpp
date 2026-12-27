@@ -1076,6 +1076,9 @@ class L10nEn extends L10n {
   String get featureGroupMemory => 'Workgroup memory';
 
   @override
+  String get featureSharedIn => 'Values that a workgroup shares lie in';
+
+  @override
   String gigabytes(String size) {
     return '$size GB';
   }

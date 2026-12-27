@@ -102,6 +102,7 @@ String featureLabel(L10n l10n, Feature feature) => switch (feature.id) {
   'dsp' => l10n.featureDsp,
   'small_images' => l10n.featureSmallImages,
   'group_memory' => l10n.featureGroupMemory,
+  'shared_in' => l10n.featureSharedIn,
   _ => feature.name,
 };
 

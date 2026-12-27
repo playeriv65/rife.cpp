@@ -627,10 +627,17 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
     if (mode == "last")
       for (const Img& to : g[k]) binds.push_back(Bind::part(level[k], to.at));
   }
-  p.push_back(
-      vk.launch(Kernel("plain_" + mode + (wide ? "_wide" : "") + (pointers ? "_pointers" : ""),
-                       {a.chunks, across * parts * outs, across, parts, outs, dense && parts == 1, parts == 1 ? 1 : across * parts * outs * kRows * CO / 4}),
-                role, binds, a, ::tiles(a.w, across), ::tiles(a.h, kRows), tiles / outs));
+  const int shared_sums = parts == 1 ? 1 : across * parts * outs * kRows * CO / 4, gx = ::tiles(a.w, across), gy = ::tiles(a.h, kRows), gz = tiles / outs;
+  const bool in_buffer = parts > 1 && vk.d.shared_in_buffer;
+  if (in_buffer) {
+    const size_t bytes = size_t{16} * shared_sums * gx * gy * gz;  // the kernel may have to sum in fp32 (web/src/rife.ts)
+    if (shared.size < bytes) shared = vk.buffer(bytes);
+    binds.resize(7, binds[0]);  // the kernel does not name those between
+    binds.emplace_back(shared);
+  }
+  p.push_back(vk.launch(Kernel("plain_" + mode + (wide ? "_wide" : "") + (pointers ? "_pointers" : "") + (in_buffer ? "_in_buffer" : ""),
+                               {a.chunks, across * parts * outs, across, parts, outs, dense && parts == 1, shared_sums}),
+                        role, binds, a, gx, gy, gz));
 }
 
 // One layer. rows: the output channels in the order of the kernel. out: nullptr for a `last`, which writes the maps of block k
@@ -933,8 +940,8 @@ void Network::correct(Program& p, int last, int slot0, int slot1) {
     a.pitch = static_cast<int>(frames.correction[l].pitch / 4);
     a.s = static_cast<float>(1 << l), a.per_pixel = 1 / a.s, a.gain = l || frames.video.rgb ? 1 : frames.gain;  // the planes hold codes
     a.damping = kDamping, a.limit = kFarthest[l] / a.s;
-    p.push_back(vk.launch(Kernel("correct", constants), "correction 1/" + std::to_string(1 << l), binds, a, ::tiles(::tiles(a.w, 4) * 4, CORRECT_W),
-                          ::tiles(::tiles(a.h, 4) * 4, CORRECT_H)));
+    p.push_back(vk.launch(Kernel(vk.d.shared_in_buffer ? "correct_in_buffer" : "correct", constants), "correction 1/" + std::to_string(1 << l), binds, a,
+                          ::tiles(::tiles(a.w, 4) * 4, CORRECT_W), ::tiles(::tiles(a.h, 4) * 4, CORRECT_H)));
     p.back().time_at = offsetof(CorrectArgs, flow) + offsetof(FlowArgs, t);
   }
 }

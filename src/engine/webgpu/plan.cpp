@@ -243,7 +243,7 @@ class Player {
 
   static Vulkan& set(Vulkan& vk, const Device& d) {
     vk.d.fp16 = d.fp16, vk.d.fp32 = d.fp32, vk.d.addresses = d.addresses, vk.d.busy = d.busy, vk.d.group_memory = d.group_memory,
-    vk.d.code_images = vk.d.shared_in_buffer = true;
+    vk.d.shared_in_buffer = d.shared_in_buffer, vk.d.code_images = true;
     return vk;
   }
 
@@ -325,16 +325,16 @@ struct Settings {
   rife_video video;
   int realtime, network_height, off;  // rife_options
   int nvidia;                         // Device::made_by
-  int fp16, busy, group_memory;
+  int fp16, busy, group_memory, shared_in_buffer;
   int chroma_location;  // rife_frame
 };
 EXPORT(rife_web_open) int rife_web_open(const char* model, uint32_t bytes, const int* values) {
   return failed([&] {
     Settings s;
-    static_assert(sizeof(Settings) == 17 * sizeof(int));
+    static_assert(sizeof(Settings) == 18 * sizeof(int));
     std::memcpy(&s, values, sizeof(s));
     Device d;
-    d.made_by(s.nvidia ? NVIDIA : 0, 0, false), d.fp16 = s.fp16, d.busy = s.busy, d.group_memory = s.group_memory;
+    d.made_by(s.nvidia ? NVIDIA : 0, 0, false), d.fp16 = s.fp16, d.busy = s.busy, d.group_memory = s.group_memory, d.shared_in_buffer = s.shared_in_buffer;
     player =
         std::make_unique<Player>(Model(std::vector<char>(model, model + bytes), "given"), s.video, d, s.realtime, s.network_height, s.off, s.chroma_location);
   });

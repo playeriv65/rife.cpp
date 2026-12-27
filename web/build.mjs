@@ -18,6 +18,8 @@ const run = promisify(execFile);
 const WANTED =
   /^(input_(area_)?n\d|average_\w+|reduce_\w+|pyramid_\w+|coefficients_\d|correct|cells|motion|output|plain_[a-z_]+|enc0_conv_\w+|b4_(head|stem)_conv_\w+)$/;
 
+const IN_BUFFER = /^(correct|plain_.*)$/;
+
 const RATES = /^probe_(read|write|copy|mad16_256|mad32_256)$/; // for src/device.ts
 
 function kinds(wgsl) {
@@ -81,6 +83,8 @@ async function kernels(list, wanted, to) {
     .split('\n')
     .map((l) => l.replace(/#.*/, '').trim().split(/\s+/))
     .filter(([name, file]) => file && wanted.test(name) && !name.endsWith('_pointers'))
+    // What a group shares in a buffer (common.slang): the plan asks for that form or the other
+    .flatMap((line) => (IN_BUFFER.test(line[0]) ? [line, [`${line[0]}_in_buffer`, line[1], ...line.slice(2), 'IN_BUFFER']] : [line]))
     .flatMap(([name, file, ...defines]) => [
       [name, file, defines],
       [`${name}_fp32_only`, file, [...defines, 'NO_FP16']],

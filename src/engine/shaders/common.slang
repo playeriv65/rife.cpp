@@ -43,6 +43,16 @@ typedef uint4 Stored_uint4;
 #endif
 #endif
 #define BIND(slot) [[vk::binding(slot)]]
+// What the lanes of a group share lies in its memory, or with IN_BUFFER in a buffer, where every group has a place: WebKit sets the memory of a group to zero
+// before each group, one element after the other, which can take longer than the work (web/src/sharing.ts chooses)
+#ifdef IN_BUFFER
+[ForceInline]
+void wait_for_group() {  // Slang's barrier for buffers is one for images too, which not every browser has
+  __intrinsic_asm "storageBarrier(); workgroupBarrier()";
+}
+#else
+#define wait_for_group GroupMemoryBarrierWithGroupSync
+#endif
 #if defined(WEB) || defined(METAL)
 #define UNIFORM(T) ConstantBuffer<T>  // of vectors of 16 bytes only: they lie the same way everywhere
 #ifdef WEB

@@ -137,14 +137,24 @@ A browser there ends a page or its GPU long before the memory is full; WebKit na
 
 |                                       | before | now |
 | ------------------------------------- | ------ | --- |
-| test of the speed, at most at once    | 280    | 142 |
-| the same with what WebKit holds on to | 870    | 142 |
-| demo, 1920x856, at most               | 273    | 159 |
+| test of the speed, at most at once    | 280    | 125 |
+| the same with what WebKit holds on to | 870    | 125 |
+| demo, 1920x856, at most               | 273    | 145 |
 
 - **WebKit keeps the memory of a device that was destroyed** until the garbage collector finds its buffers and images ([Device.mm](https://github.com/WebKit/WebKit/blob/main/Source/WebGPU/WebGPU/Device.mm)). `open` in `src/gpu.ts` destroys them with the device, on every computer.
 - The speed is tested at 1080p only, the better levels are timed by the network that plays, for which the film is seen as it is for a moment, and pictures are no larger than the screen.
 - When memory is short or the GPU is lost, `play` is called again with `less`: the first level alone, then 720 and 480 lines. A test of the speed takes such a level as too slow. A GPU that was lost while the page was not seen starts again as before.
-- **WebKit sets the memory that a group shares to zero before every group**, one element after the other, also for groups that stop at once ([GlobalVariableRewriter.cpp](https://github.com/WebKit/WebKit/blob/main/Source/WebGPU/WGSL/GlobalVariableRewriter.cpp)). The correction of the flow keeps it in a buffer instead, with a place for every group: a frame in Safari 27 on GitHub's Mac 8.0 -> 6.7 ms (1080p, grey frames, 360 lines, block 3), 8.3 -> 7.3 with every group at work; 17 MB at 1080p. The convolutions still have it.
+- **WebKit sets the memory that a group shares to zero before every group**, one element after the other, also for groups that stop at once ([GlobalVariableRewriter.cpp](https://github.com/WebKit/WebKit/blob/main/Source/WebGPU/WGSL/GlobalVariableRewriter.cpp)). There the correction and the convolutions keep it in a buffer instead, with a place for every group. `src/sharing.ts` does the same work both ways once per page and takes the faster one; `describe` says which (`shared_in`). ms per new frame, 1080p, grey frames, 360 lines, block 3:
+
+  |                              | group memory | buffer |
+  | ---------------------------- | ------------ | ------ |
+  | Safari 27 on GitHub's Mac    | 8.0          | 5.4    |
+  | the same, all groups correct | 8.4          | 6.0    |
+  | Chrome on the same Mac       | 3.7          | 3.9    |
+  | the same, all groups correct | 3.9          | 4.4    |
+
+  The buffer takes 17 MB at 1080p.
+
 - WebKit ends the GPU process when a submit takes 3 s ([Queue.mm](https://github.com/WebKit/WebKit/blob/main/Source/WebGPU/WebGPU/Queue.mm)). One new frame is one submit; `?log` names those above 100 ms.
 - Safari 26 has `shader-f16` everywhere, `float32-filterable` where Metal filters such images, `texture-formats-tier1` since a later 26.x ([HardwareCapabilities.mm](https://github.com/WebKit/WebKit/blob/main/Source/WebGPU/WebGPU/HardwareCapabilities.mm)). With neither of the last two there are no new frames, and the page says so.
 - On an iPhone only a `<video>` can be on full screen, without our canvas: there is no button for it, and the film has the whole page.

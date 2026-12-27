@@ -2012,6 +2012,12 @@ abstract class L10n {
   /// **'Workgroup memory'**
   String get featureGroupMemory;
 
+  /// No description provided for @featureSharedIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Values that a workgroup shares lie in'**
+  String get featureSharedIn;
+
   /// No description provided for @gigabytes.
   ///
   /// In en, this message translates to:

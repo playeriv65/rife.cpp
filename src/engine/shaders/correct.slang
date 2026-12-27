@@ -9,7 +9,7 @@
 // leaves. For every group of the full-resolution step it writes the mean of that over the group's place, and there the group looks before it reads anything else.
 #define CONSTANT_FILTER
 #include "common.slang"
-#ifdef WEB
+#ifdef IN_BUFFER
 ARGS(CorrectArgs, 12);
 #else
 ARGS(CorrectArgs, 11);
@@ -27,9 +27,7 @@ BIND(10) RWStructuredBuffer<float> left;      // per group of the full-resolutio
 static const int NX = CORRECT_W / 4, NY = CORRECT_H / 4, BX = NX + 1, BY = NY + 1;  // windows and sums of a group
 static const int TX = 4 * BX + 2, TY = 4 * BY + 2;                                  // pixels: those of the sums, and one more on every side for the differences
 
-#ifdef WEB
-// WebKit sets the memory of a group to zero before each group, one element after the other, which took longer than the step, most of all where groups stop at once.
-// Here every group has a place in a buffer instead
+#ifdef IN_BUFFER
 struct Shared {
   uint2 seen[TX / 2 * TY];
   float4 sums[BX * BY][2];
@@ -41,12 +39,7 @@ static int place;
 #define sums places[place].sums
 #define squares places[place].squares
 #define remains places[place].remains
-[ForceInline]
-void wait() {  // Slang's barrier for buffers is one for images too, which not every browser has
-  __intrinsic_asm "storageBarrier(); workgroupBarrier()";
-}
 #else
-#define wait GroupMemoryBarrierWithGroupSync
 // In vectors: Adreno loads four values as fast as one
 groupshared uint2 seen[TX / 2 * TY];  // two pixels each, a pair of halves: the mean of both frames at time t, less 0.5, and their difference
 groupshared float4 sums[BX * BY][2];
@@ -79,7 +72,7 @@ void put(int2 at, float2 v) {
 void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   const int2 corner = 4 * int2(group.xy) * int2(NX, NY);  // the first pixel that belongs to this group
   const float t = a.flow.t;
-#ifdef WEB
+#ifdef IN_BUFFER
   place = int(group.y) * (((a.w + 3) / 4 + NX - 1) / NX) + int(group.x);
 #endif
   const int2 n = int2(int(index) % NX, int(index) / NX), to = corner / 4 + n;
@@ -124,7 +117,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
     seen[row + column] = uint2(pair[0], pair[1]);
     seen[row + TX / 2 + column] = uint2(pair[2], pair[3]);
   }
-  wait();
+  wait_for_group();
   if (int(index) < BX * BY) {
     const int2 b = int2(int(index) % BX, int(index) / BX);
     half2 v[6][6];
@@ -151,7 +144,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
     sums[index][1] = q;
     if (LEVEL == 1) squares[index] = square;
   }
-  wait();
+  wait_for_group();
   const int b = min(n.y, NY - 1) * BX + n.x;
   const float4 p = (sums[b][0] + sums[b + 1][0] + sums[b + BX][0] + sums[b + BX + 1][0]) * (1.0 / 64.0);
   const float4 q = (sums[b][1] + sums[b + 1][1] + sums[b + BX][1] + sums[b + BX + 1][1]) * (1.0 / 64.0);
@@ -165,7 +158,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
   const float all = (squares[b] + squares[b + 1] + squares[b + BX] + squares[b + BX + 1]) * (1.0 / 64.0) - p.z * p.z;
   const float after = all + 2.0 * (made.x * xr + made.y * yr) + made.x * made.x * (xx - a.damping) + 2.0 * made.x * made.y * xy + made.y * made.y * (yy - a.damping);
   if (int(index) < NX * NY) remains[index] = mine ? sqrt(max(after, 0.0)) : -1.0;
-  wait();
+  wait_for_group();
   if (index >= 4) return;
   const int2 half_ = int2(int(index) & 1, int(index) >> 1);  // of this group's windows, those in its middle count for both sides: a group of the next step
   float sum = 0, count = 0;

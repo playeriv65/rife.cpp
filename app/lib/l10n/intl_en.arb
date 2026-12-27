@@ -369,6 +369,7 @@
   "pathBrowser": "Computes in plain arithmetic. Browsers cannot use the matrix units of a GPU; RIFE Kit for computers is faster.",
   "featureSmallImages": "Writes 16-bit images",
   "featureGroupMemory": "Workgroup memory",
+  "featureSharedIn": "Values that a workgroup shares lie in",
   "gigabytes": "{size} GB",
   "@gigabytes": {"placeholders": {"size": {"type": "String"}}},
   "tuning": "Tuning for this GPU",

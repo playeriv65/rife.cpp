@@ -1068,6 +1068,9 @@ class L10nZh extends L10n {
   String get featureGroupMemory => '工作组内存';
 
   @override
+  String get featureSharedIn => '工作组共享的数据放在';
+
+  @override
   String gigabytes(String size) {
     return '$size GB';
   }

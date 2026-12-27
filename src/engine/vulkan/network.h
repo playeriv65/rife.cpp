@@ -93,7 +93,7 @@ class Frames {
   Buf correction_memory[3];
   Buf left;           // what the step at 1 / 2 leaves, per group of the last step
   int across;         // of them
-  Buf shared;         // what the lanes of a group share in the correction, for each of its groups, where that is no memory of the group
+  Buf shared;         // where that is no memory of the group: what the lanes share in the correction, for every group of it
   float gain, codes;  // args.h
   float one;          // the code that a sample of 1 stands for
   bool cubic;         // the sampler has the output's filter for these images
@@ -245,5 +245,6 @@ class Network {
   Img before[kMaxBlocks];        // args.h
   Buf before_memory[kMaxBlocks];
   Buf sums;
+  Buf shared;         // where that is no memory of the group: the sums that the lanes share, for every group of a launch of plain.slang
   Cuts::Cut given{};  // of the layer that is being prepared
 };
