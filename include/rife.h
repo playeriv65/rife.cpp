@@ -99,9 +99,10 @@ typedef struct rife_options {
   const char* arithmetic;     // "fp16", or "int8": maps and most filters with 8 bits, which is faster on some GPUs and close to fp16 (docs/levels.md). Needs a
                               // model file that holds both and the matrix step 16 x 16 x 16 on fp16 and on 8-bit integers,
                               // which GPUs of AMD have and those of NVIDIA do not; NULL: fp16
-  const char* backend;        // "vulkan", or "cuda" for NVIDIA GPUs from the generation Turing on: the same pictures through NVIDIA's own interface. It is a
-                              // second file, librife-cuda.so or rife-cuda.dll, beside this one, and `gpu` then counts the GPUs as CUDA does
-                              // (rife_cuda_gpu_count). Where it cannot run rife_open fails; NULL: vulkan (docs/cuda.md)
+  const char*
+      backend;  // "vulkan" (in the library for Apple's systems "metal", docs/metal.md), or "cuda" for NVIDIA GPUs from the generation Turing on: the same
+                // pictures through NVIDIA's own interface. It is a second file, librife-cuda.so or rife-cuda.dll, beside this one, and `gpu` then counts the
+                // GPUs as CUDA does (rife_cuda_gpu_count). Where it cannot run rife_open fails; NULL: what this library is built with (docs/cuda.md)
 } rife_options;
 
 // One network on one GPU for one kind of video

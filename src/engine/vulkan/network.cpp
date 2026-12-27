@@ -536,7 +536,7 @@ void Network::average(Program& p, int slot, bool of_features) {
 }
 
 void Network::features(Program& p, int slot) {
-#ifdef RIFE_CUDA
+#if defined(RIFE_CUDA) || defined(RIFE_METAL)
   return tensor_features(p, slot);
 #endif
   const int stride = weights.model.feature_stride;
@@ -647,7 +647,7 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
   const int places = in.h * in.w;
   const size_t first = p.size();
   given = eight() ? Cuts::Cut{} : vk.d.cuts.of(layer, places);  // timed with fp16
-#ifdef RIFE_CUDA
+#if defined(RIFE_CUDA) || defined(RIFE_METAL)
   tensor(p, mode, role, name, in, out, r, off, k);
 #else
   matrix(p, mode, role, name, in, out, r, off, k, next_dilation);

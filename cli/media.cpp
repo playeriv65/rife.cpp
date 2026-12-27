@@ -11,6 +11,8 @@
 #include "action.h"
 #ifdef _WIN32
 #include <windows.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -83,6 +85,12 @@ std::string own_folder() {
   std::wstring file(32768, 0);
   file.resize(GetModuleFileNameW(nullptr, file.data(), static_cast<DWORD>(file.size())));
   return fs::path(file).parent_path().u8string();
+#elif defined(__APPLE__)
+  std::string file(4096, '\0');
+  uint32_t size = static_cast<uint32_t>(file.size());
+  if (_NSGetExecutablePath(file.data(), &size)) return "";
+  std::error_code none;
+  return fs::canonical(file.c_str(), none).parent_path().string();
 #else
   std::error_code none;
   return fs::read_symlink("/proc/self/exe", none).parent_path().string();

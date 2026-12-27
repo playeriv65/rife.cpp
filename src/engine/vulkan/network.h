@@ -212,7 +212,7 @@ class Network {
                   const std::vector<int>& parts, int strip);
   void plain(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
              ConvArgs a, int k);
-  // The same for CUDA, ../cuda/layers.cpp
+  // The same for CUDA, ../cuda/layers.cpp, and for Metal, ../metal/layers.cpp
   void tensor(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
               const std::vector<int>& off, int k);
   void tensor_features(Program& p, int slot);

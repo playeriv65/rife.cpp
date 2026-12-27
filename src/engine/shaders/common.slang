@@ -99,6 +99,13 @@ OF_IMAGE float4 bilinear(Map t, float2 u) {
 #endif
 }
 
+// The first value of a texel inside of the image
+#ifdef METAL  // for Load Slang 2026.24 writes code that mixes up place and sampler; in the centre of a texel a sample is its value
+#define TEXEL_OF(t, c) t.SampleLevel(float2(c) + 0.5, 0).x
+#else
+#define TEXEL_OF(t, c) t.Load(int3(c, 0)).x
+#endif
+
 // The value of texel c, zero outside of the image. `t` comes with a sampler that does that
 OF_IMAGE float texel_or_zero(Map t, int2 c) {
 #ifdef WEB

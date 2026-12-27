@@ -1,0 +1,44 @@
+# The engine for Metal
+
+The same network with the same model files, levels and options as [the one for Vulkan](vulkan.md), for the GPUs of Apple. On a Mac the library and the program are built with it, and there is no Vulkan in them.
+
+| | |
+|---|---|
+| ask for it | nothing to do: on Apple's systems it is the default. By name: `rife_options.backend = "metal"`, `backend=metal`, `rife.Interpolator(backend='metal')` |
+| needed | a GPU from Apple7 on (M1, A14), macOS 13 |
+| size | `librife.dylib` 1.1 MB, 0.35 MB of it kernels; the program `rife` 2.5 MB. They need nothing but the system |
+| not there | models with the arithmetic `int8`, `rife_measure_gpu`, `rife_interpolate_beside`, the plugin for VapourSynth and players |
+
+The right pictures were tried on the virtual Macs of GitHub (an M1, macOS 26), 2026-12-27: all of `tests/test_engine.py`, and the default model at 1080p and 480 lines, 67.5 dB from PyTorch in fp32, no value more than one step of 255 away.
+The program turns a folder of pictures into twice as many there, and Metal's own validation finds no access outside of a buffer or of the memory of a group.
+No real Mac and no iPhone has run it yet, so there are no times: those of a virtual GPU say nothing about a device.
+
+## How it is built
+
+- The C++ of the Vulkan engine (`engine.cpp`, `network.cpp`, `tune.cpp`, `weights.cpp` in `src/engine/vulkan`) is compiled with another body of its class `Vulkan`: `src/engine/metal/metal.mm`, on Apple's framework. The headers of Vulkan are needed
+  for the names of types, nothing of Vulkan is linked.
+- 30 kernels are the Slang files of the other engines, translated by `slangc` (`kernels.txt`, `build.py`): inputs, pyramids, corrections, output, conversion of frames and the first convolution of block 4. What Vulkan calls specialization
+  constants are Metal's function constants, with the same numbers.
+- Two are written for Apple's GPUs, on `simdgroup_matrix` of 8 x 8: the convolutions (`conv.metal`) and the encoder (`encoder.metal`). Slang has no such type. A map has all channels of a pixel side by side, a SIMD-group computes up to 32 pixels and 32 channels at a time
+  and loads every matrix once for all of them. In a small map several SIMD-groups share a tile, or most cores would have nothing to do. Layers are fused as in the other engines.
+- The sums are in fp32. On the virtual M1 they took as long as sums in fp16 (`SUM` in `matrix.h`), and are more exact.
+- Maps, weights and frames are in memory that processor and GPU share. A frame is still copied in and out once.
+- Xcode compiles all kernels into one library for macOS 13 or iOS 16, which is a part of the binary. When a video is opened the system makes pipelines of them, 32 for the default model in about a second on the virtual Mac.
+- Whether a GPU has the matrix step is read from its family. A virtual one does not name its family, so a kernel is compiled there to find out.
+
+Building: `cmake -S . -B build && cmake --build build` with Xcode; versions from 26 on may ask for `xcodebuild -downloadComponent MetalToolchain` first. For iOS add `-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DRIFE_CLI=OFF`.
+`.github/workflows/metal.yml` builds and tests on a Mac of GitHub. It compares with a reference whose sampler is that of Apple: places between texels in 1/256, as on NVIDIA, but weights that are multiplied exactly (`tests/sampler.py`).
+
+## What a real device has to tell
+
+- Times, and with them the shape of the convolutions: `Network::tensor` in `layers.cpp` chooses the cut by the number of cores, from published figures and not from measurements. `rife device.tune` is to find the best one of a device, and the rule should become what it finds. On the virtual Mac it ends with `device_busy`, because the times there do not settle.
+- Sums in fp16 against fp32, above all on the A14.
+- Power, heat, and the clock under a steady load.
+- The time until the pipelines are ready, the first time and later. If it is long, `MTLBinaryArchive` can keep them.
+
+## Later
+
+- A `CVPixelBuffer`, `IOSurface` or `MTLTexture` as a frame, without a copy: `Vulkan::on_gpu`, `copy_in` and `copy_out` in `metal.mm` are the place, as CUDA uses them for tensors.
+- Metal 4 tensors on the neural accelerators in the GPU of M5 and A19 (family Apple10): another file beside `conv.metal`, chosen in `Network::tensor`.
+- A test app for an iPhone. It has to be built on a Mac of GitHub as an unsigned `.ipa`, which the owner of the phone signs with an own Apple ID and installs from Windows (such a signature lasts 7 days). It needs the static library, a model and a clip as
+  resources, a screen that stays on, and the results as text to share: `bench` as an app. To try other kernels without building it again it can take Metal source as text (`newLibraryWithSource`) in place of the library inside.

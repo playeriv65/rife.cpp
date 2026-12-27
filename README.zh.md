@@ -134,7 +134,7 @@ mpv --vf=vapoursynth=script.vpy video.mkv
 
 ## 还没发布的
 
-RIFE Kit：给同一个引擎加上窗口，有处理视频的工具和播放器。Android：库已经能在手机上运行（[docs/android.md](docs/android.md)），还没有下载。浏览器版见 [web](web/README.md)。macOS 在计划中。
+RIFE Kit：给同一个引擎加上窗口，有处理视频的工具和播放器。Android：库已经能在手机上运行（[docs/android.md](docs/android.md)），还没有下载。浏览器版见 [web](web/README.md)。macOS：引擎和命令行程序可以从源码编译，2026-12-27 在 GitHub 的虚拟 M1 上测试通过（[docs/metal.md](docs/metal.md)），还没有下载。
 
 ## 编译
 
@@ -145,7 +145,7 @@ cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<VapourSynt
 cmake --build build --config Release --parallel 8
 ```
 
-加上 `-DRIFE_CUDA=ON` 会同时编译 CUDA 引擎（[docs/cuda.md](docs/cuda.md)）。
+加上 `-DRIFE_CUDA=ON` 会同时编译 CUDA 引擎（[docs/cuda.md](docs/cuda.md)）。在 Apple 芯片的 Mac 上，同样的命令编译的是 Metal 引擎，代替 Vulkan（[docs/metal.md](docs/metal.md)）。
 
 默认模型用 `rife model.download model=4.25.lite-exits` 下载。内核的说明见 [docs/vulkan.md](docs/vulkan.md)。
 

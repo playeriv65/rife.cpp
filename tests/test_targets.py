@@ -1,5 +1,5 @@
 """The kernels as WGSL for WebGPU and as Metal source, by the compiler that makes the SPIR-V. web/ runs those
-that go on WebGPU (test_web.py); there is no engine for Metal yet, this keeps the way open."""
+that go on WebGPU (test_web.py), src/engine/metal those in its kernels.txt, on a Mac (.github/workflows/metal.yml)."""
 
 import os
 import re
@@ -16,7 +16,7 @@ MATRIX = r'conv_.*\d+x\d+|places_.*|conv8_.*|encoder8?_.*'  # what computes with
 LEFT_OUT = {'wgsl': re.compile(MATRIX + '|reduce8_.*'), 'metal': re.compile(MATRIX)}
 WHY = {
     'wgsl': 'WGSL has neither matrix steps nor buffers of 8-bit values',
-    'metal': 'Metal has steps of 8 x 8 x 8 only, and no way to reach the sums that a lane holds',
+    'metal': 'Metal has steps of 8 x 8 x 8 only, src/engine/metal has kernels of its own for them',
 }
 
 

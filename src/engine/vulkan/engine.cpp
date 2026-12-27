@@ -233,7 +233,7 @@ VulkanEngine::State::State(const Model& model, const rife_options& options, cons
 #ifdef __ANDROID__
   if (options.gpu_megahertz > 0) limit_clock(options.gpu_megahertz);
 #endif
-#ifdef RIFE_CUDA
+#if defined(RIFE_CUDA) || defined(RIFE_METAL)
   if (model.int8) vk.refuse("models with the arithmetic int8 need the backend vulkan");
 #endif
   if (const Device& d = vk.d; model.int8 && !(d.bytes && d.integers && d.fused_encoder()))

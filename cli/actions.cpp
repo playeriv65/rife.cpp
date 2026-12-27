@@ -100,7 +100,7 @@ Json describe_device(const Arguments& a, const Run&) {
 Json try_device(const Arguments& a, const Run& run) {
   const std::string model = file_of_model(a.text("model"));
   const int gpu = gpu_of(a);
-  described_gpu("vulkan", gpu);
+  described_gpu(kBackendHere, gpu);
   if (run.dry_run) return Json();
   std::thread([most = a.number("seconds")] {
     std::this_thread::sleep_for(std::chrono::duration<double>(most));
@@ -109,13 +109,13 @@ Json try_device(const Arguments& a, const Run& run) {
   rife_options options = {};
   options.model = model.c_str(), options.gpu = gpu;
   if (rife_try_kernels(&options)) throw Error("device_failed", rife_error());
-  return device_item(gpu, described_gpu("vulkan", gpu));
+  return device_item(gpu, described_gpu(kBackendHere, gpu));
 }
 
 Json tune_device(const Arguments& a, const Run& run) {
   const std::string model = file_of_model(a.text("model"));
   const int gpu = gpu_of(a);
-  const rife_gpu& g = described_gpu("vulkan", gpu);
+  const rife_gpu& g = described_gpu(kBackendHere, gpu);
   if (run.dry_run) return Json().add("items", Json::Array());
   rife_options options = {};
   options.model = model.c_str(), options.gpu = gpu, options.realtime = 1;
@@ -138,7 +138,7 @@ Json tune_device(const Arguments& a, const Run& run) {
 }
 
 Json untune_device(const Arguments& a, const Run& run) {
-  if (const rife_gpu& g = described_gpu("vulkan", gpu_of(a)); !run.dry_run && rife_untune(&g, nullptr)) throw Error("output_unwritable", rife_error());
+  if (const rife_gpu& g = described_gpu(kBackendHere, gpu_of(a)); !run.dry_run && rife_untune(&g, nullptr)) throw Error("output_unwritable", rife_error());
   return Json::Object();
 }
 
@@ -410,9 +410,9 @@ const Parameter kClock{
 const Parameter kBackend{"backend",
                          Parameter::kString,
                          "what computes: cuda is for NVIDIA GPUs only, has its own file beside this program, and counts the devices itself (docs/cuda.md)",
-                         "vulkan",
+                         kBackendHere,
                          false,
-                         {"vulkan", "cuda"},
+                         {kBackendHere, "cuda"},
                          {},
                          "",
                          0,

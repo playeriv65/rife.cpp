@@ -301,4 +301,6 @@ class Vulkan {
 
   struct Cuda;  // what the body for CUDA has instead of the above (../cuda/cuda.cpp)
   std::shared_ptr<Cuda> cuda_;
+  struct Metal;  // the same for Metal (../metal/metal.mm)
+  std::shared_ptr<Metal> metal_;
 };

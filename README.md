@@ -134,7 +134,7 @@ With `realtime` a preset takes a faster level while the film plays when the GPU 
 
 ## Coming
 
-RIFE Kit, the same engine with a window around it: tools and a player. Android: the library runs on a phone ([docs/android.md](docs/android.md)), there is no download yet. The engine in the browser: [web](web/README.md). macOS is planned.
+RIFE Kit, the same engine with a window around it: tools and a player. Android: the library runs on a phone ([docs/android.md](docs/android.md)), there is no download yet. The engine in the browser: [web](web/README.md). macOS: the engine and the program build from source, tested on a virtual M1 of GitHub on 2026-12-27 ([docs/metal.md](docs/metal.md)); there is no download yet.
 
 ## Build
 
@@ -145,7 +145,7 @@ cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<folder of 
 cmake --build build --config Release --parallel 8
 ```
 
-`-DRIFE_CUDA=ON` also builds the engine for CUDA ([docs/cuda.md](docs/cuda.md)).
+`-DRIFE_CUDA=ON` also builds the engine for CUDA ([docs/cuda.md](docs/cuda.md)). On a Mac with Apple silicon the same commands build the engine for Metal in place of the one for Vulkan ([docs/metal.md](docs/metal.md)).
 
 `rife model.download model=4.25.lite-exits` downloads the default model. The kernels: [docs/vulkan.md](docs/vulkan.md).
 

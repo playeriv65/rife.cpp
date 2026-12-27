@@ -95,6 +95,9 @@ class Tuner {
   // Ways that were the best for some layer of a Quadro RTX 6000, an A40 or an L40S
   std::vector<Cuts::Cut> ways() const {
     const Device& d = vk.d;
+#ifdef RIFE_METAL
+    return {{4, 1, 4}, {4, 2, 4}, {4, 4, 4}, {4, 8, 4}, {2, 1, 4}, {2, 4, 4}, {4, 1, 2}, {4, 4, 2}, {2, 1, 2}, {2, 2, 2}, {2, 8, 2}, {3, 1, 4}, {3, 2, 4}};
+#endif
     if (d.interleaved)
       return {{1, 8, 1}, {2, 8, 1}, {1, 4, 2}, {2, 4, 2}, {1, 2, 2}, {2, 2, 2}, {3, 2, 2}, {4, 2, 2}, {1, 1, 2}, {2, 1, 2}, {3, 1, 2}, {4, 1, 2}};
     if (d.lane_is_row()) return {{1}, {24}, {96}};

@@ -22,7 +22,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .library import BGR, PARTS, RGB, Error, Library, Video, frame
+from .library import BACKEND, BGR, PARTS, RGB, Error, Library, Video, frame
 
 __all__ = ['PARTS', 'Error', 'Interpolator', 'Picture', 'count', 'devices']
 
@@ -34,7 +34,7 @@ IDS = itertools.count()
 
 
 @functools.cache
-def loaded(backend='vulkan'):
+def loaded(backend=BACKEND):
     return Library(HERE / {'win32': 'rife.dll', 'darwin': 'librife.dylib'}.get(sys.platform, 'librife.so'), backend)
 
 
@@ -43,7 +43,7 @@ class Device(NamedTuple):
     uuid: str
 
 
-def devices(backend='vulkan'):
+def devices(backend=BACKEND):
     """The GPUs, the best one first; their places in the list are what `Interpolator(device=...)` takes with the same backend"""
     return [Device(*gpu) for gpu in loaded(backend).gpus()]
 
@@ -131,13 +131,13 @@ class Interpolator:
     which it stops, such as "720/4" or "all/4". `device`: a place in devices(). The network is loaded for the size and type of the first pictures, and
     again when they change. Several threads may use one Interpolator.
 
-    `backend`: "vulkan", or "cuda" for NVIDIA GPUs from the generation Turing on, where the package has the file for it (docs/cuda.md). The pictures are the same.
+    `backend`: "vulkan" (on a Mac "metal"), or "cuda" for NVIDIA GPUs from the generation Turing on, where the package has the file for it (docs/cuda.md). The pictures are the same.
 
     `off`, `output_filter` and `arithmetic` are for studying the engine, docs/levels.md: names of PARTS to leave out, the filter that samples the pictures,
     and "int8" for a network in 8 bit, if the model holds one."""
 
     def __init__(
-        self, model=MODEL, level='quality', device=0, off=(), output_filter=None, arithmetic=None, backend='vulkan'
+        self, model=MODEL, level='quality', device=0, off=(), output_filter=None, arithmetic=None, backend=BACKEND
     ):
         parts = functools.reduce(operator.or_, (PARTS[name] for name in off), 0)
         self.model, self.options = (

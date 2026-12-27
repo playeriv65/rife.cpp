@@ -8,7 +8,7 @@ CODE = [
     p
     for d in ('include', 'src', 'cli', 'vapoursynth', 'tests')
     for p in (ROOT / d).rglob('*')
-    if p.suffix in ('.h', '.cpp') and p.parent.name != 'dsp'  # that is a program for another processor
+    if p.suffix in ('.h', '.cpp', '.mm') and p.parent.name != 'dsp'  # that is a program for another processor
 ]
 
 RULES = [  # folder, what its files may include beside the standard library and their own folder, why
@@ -28,6 +28,10 @@ RULES = [  # folder, what its files may include beside the standard library and 
             'remote.h',
             'rife_dsp.h',
             'cuda_fp16.h',
+            'Foundation/Foundation.h',
+            'Metal/Metal.h',
+            'IOKit/IOKitLib.h',
+            'TargetConditionals.h',
         ],
         'an engine computes, it does not know who asks',
     ),
@@ -61,6 +65,7 @@ SYSTEM = {
     'winhttp.h',
     'io.h',
     'fcntl.h',
+    'mach-o/dyld.h',
     'signal.h',
     'spawn.h',
     'poll.h',
@@ -73,7 +78,7 @@ STANDARD = re.compile(r'^[a-z_0-9]+$|^std(def|int)\.h$')
 
 def includes(path):
     """Files that `path` includes: relative to the repository where they exist there, else as written."""
-    for name in re.findall(r'^\s*#\s*include\s+[<"]([^>"]+)[>"]', path.read_text(encoding='utf-8'), re.M):
+    for name in re.findall(r'^\s*#\s*(?:include|import)\s+[<"]([^>"]+)[>"]', path.read_text(encoding='utf-8'), re.M):
         for base in (path.parent, ROOT / 'include', ROOT / 'src'):
             if (base / name).exists():
                 yield (base / name).resolve().relative_to(ROOT).as_posix()
@@ -98,11 +103,11 @@ def test_includes_point_inwards():
 
 
 def test_only_the_vulkan_engine_speaks_vulkan():
-    """And src/engine/webgpu and cuda, which have other bodies for its class Vulkan"""
+    """And src/engine/webgpu, cuda and metal, which have other bodies for its class Vulkan"""
     outside = [
         p
         for p in CODE
-        if not re.search('src/engine/(vulkan|webgpu|cuda)', p.as_posix())
+        if not re.search('src/engine/(vulkan|webgpu|cuda|metal)', p.as_posix())
         and re.search(r'\bVk[A-Z]|\bvk[A-Z]\w+\(', p.read_text(encoding='utf-8'))
     ]
     assert not outside

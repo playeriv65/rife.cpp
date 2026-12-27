@@ -1,6 +1,7 @@
 """The C interface, include/rife.h, through ctypes, with numpy planes."""
 
 import ctypes as c
+import sys
 import weakref
 
 import numpy as np
@@ -113,10 +114,13 @@ class Error(RuntimeError):
     code = 0  # rife_status
 
 
-class Library:
-    """`backend`: what computes, vulkan or cuda"""
+BACKEND = 'metal' if sys.platform == 'darwin' else 'vulkan'  # what the library of this system computes with
 
-    def __init__(self, path, backend='vulkan'):
+
+class Library:
+    """`backend`: what computes, vulkan (on a Mac metal) or cuda"""
+
+    def __init__(self, path, backend=BACKEND):
         lib = self.lib = c.CDLL(str(path))
         self.backend = backend
         cuda = '_cuda' if backend == 'cuda' else ''

@@ -34,6 +34,18 @@ using End = int;
 constexpr End kNone = -1;
 void close_end(End e) { ::close(e); }
 void end_process(Id id) { ::kill(id, SIGKILL); }
+
+// Both ends are closed in the programs that are started. Apple has no pipe2: there nothing may start between the two steps
+std::mutex starting;
+bool make_pipe(std::array<End, 2>& ends) {
+#ifdef __APPLE__
+  if (::pipe(ends.data())) return false;
+  for (const End e : ends) ::fcntl(e, F_SETFD, FD_CLOEXEC);
+  return true;
+#else
+  return !::pipe2(ends.data(), O_CLOEXEC);
+#endif
+}
 #endif
 
 // The processes that run, for stop_all: without a lock, because a signal handler reads it
@@ -158,6 +170,7 @@ Process::Process(const std::vector<std::string>& command, Stream in, Stream out,
 #else
 
 Process::Process(const std::vector<std::string>& command, Stream in, Stream out, Stream err) : state_(new State) {
+  const std::lock_guard<std::mutex> lock(starting);
   posix_spawn_file_actions_t files;
   posix_spawn_file_actions_init(&files);
   std::array<End, 3> theirs{kNone, kNone, kNone};
@@ -166,7 +179,7 @@ Process::Process(const std::vector<std::string>& command, Stream in, Stream out,
   for (int i = 0; i < 3; ++i) {
     if (streams[i] == kPipe) {
       std::array<int, 2> ends{};
-      if (::pipe2(ends.data(), O_CLOEXEC)) throw std::runtime_error("cannot make a pipe");
+      if (!make_pipe(ends)) throw std::runtime_error("cannot make a pipe");
       *ours[i] = ends[i ? 0 : 1], theirs[i] = ends[i ? 1 : 0];
       posix_spawn_file_actions_adddup2(&files, theirs[i], i);
     } else if (streams[i] == kClosed) {

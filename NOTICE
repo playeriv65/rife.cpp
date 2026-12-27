@@ -67,6 +67,8 @@ https://github.com/KhronosGroup/Vulkan-Headers, Apache License 2.0, Copyright (c
 The optical flow DIS, which RIFE Kit shows beside the network (src/engine/shaders/opponents/dis_*.slang), follows Kroeger et al. 2016 and in its steps and constants
 OpenCV, https://github.com/opencv/opencv, Apache License 2.0, Copyright (c) the OpenCV contributors
 
+The kernels for Metal (src/engine/metal) are our own code. Which two values of a matrix a lane holds follows BaseMMAFrag in MLX, https://github.com/ml-explore/mlx, MIT License, Copyright (c) 2023 Apple Inc.
+
 The program for the Hexagon DSP (src/engine/vulkan/hexagon) is our own code. How that processor's matrix unit and its DMA are used was learnt from two open projects, as docs/hexagon.md lists point by point:
 llama.cpp / ggml, https://github.com/ggml-org/llama.cpp, MIT License, Copyright (c) 2023-2026 The ggml authors
 MNN, https://github.com/alibaba/MNN, Apache License 2.0, Copyright (c) Alibaba Group Holding Limited

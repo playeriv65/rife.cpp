@@ -14,12 +14,14 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path += [str(ROOT / 'tools'), str(ROOT / 'tests'), str(ROOT / 'python')]
 
+from rife.library import BACKEND as OWN  # noqa: E402
 from rife.library import Library  # noqa: E402
 
 # Without RIFE_GPU no test opens a graphics card, and neither does an mpv or ffmpeg that a test starts: NVIDIA's Vulkan driver opens every card of the computer,
 # also those that somebody else works on, whatever CUDA_VISIBLE_DEVICES says
 GPU = os.environ.get('RIFE_GPU')
-BACKEND = os.environ.get('RIFE_BACKEND', 'vulkan')  # with RIFE_GPU: what test_engine.py computes with, vulkan or cuda
+# With RIFE_GPU: what test_engine.py computes with, vulkan or cuda, on a Mac metal
+BACKEND = os.environ.get('RIFE_BACKEND', OWN)
 LAVAPIPE = None  # Mesa's Vulkan for the CPU
 if not GPU:
     given = os.environ.get('VK_ICD_FILENAMES', '')  # 'none': as on a computer without it
@@ -48,7 +50,7 @@ BUILD = Path(os.environ.get('RIFE_BUILD', ROOT / 'build'))
 
 def built(name, program=False):
     """A program, or a library or plugin"""
-    pattern = rf'{name}(\.exe)?' if program else rf'(lib)?{name}\.(so|dll)'
+    pattern = rf'{name}(\.exe)?' if program else rf'(lib)?{name}\.(so|dll|dylib)'
     found = [p for p in BUILD.rglob('*') if re.fullmatch(pattern, p.name) and p.is_file()]
     if not found:
         pytest.fail(f'{name} is not built in {BUILD}')

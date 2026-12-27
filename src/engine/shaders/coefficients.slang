@@ -33,8 +33,8 @@ OF_IMAGE void read(Map x, int2 c, out half4 upper, out half4 lower) {
 #if defined(EXACT)
   const int2 n = size_of(x) - 1;
   UNROLL for (int i = 0; i < 4; ++i) {
-    p[i] = x.Load(int3(clamp(c + int2(i, 0), int2(0), n), 0)).x;
-    q[i] = x.Load(int3(clamp(c + int2(i, 1), int2(0), n), 0)).x;
+    p[i] = TEXEL_OF(x, clamp(c + int2(i, 0), int2(0), n));
+    q[i] = TEXEL_OF(x, clamp(c + int2(i, 1), int2(0), n));
   }
 #else
   const float4 l = gathered(x, float2(c + 1)), r = gathered(x, float2(c) + float2(3, 1));  // lower left, lower right, upper right, upper left

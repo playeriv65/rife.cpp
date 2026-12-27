@@ -1,7 +1,9 @@
-"""The sampler of an NVIDIA GPU for tests/reference.py: a place between texels has 8 fraction bits, and so have the weights of the four texels. Found on a Quadro RTX 6000:
-with exact samples the reference agrees with it to 54.5 dB on pictures with much grain, with rounded places alone to 54.5, with both to 58.7."""
+"""The sampler of a GPU for tests/reference.py. That of NVIDIA: a place between texels has 8 fraction bits, and so have the weights of the four texels. Found on a Quadro RTX 6000:
+with exact samples the reference agrees with it to 54.5 dB on pictures with much grain, with rounded places alone to 54.5, with both to 58.7.
+That of Apple rounds the place in the same way and multiplies the two fractions exactly: samples of one bright texel at 4096 places on an M1."""
 
 import torch
+from conftest import BACKEND
 
 
 def fetch(x, v, u):
@@ -12,7 +14,7 @@ def fetch(x, v, u):
     v, u = rounded(v), rounded(u)
     i, j = v.floor().long(), u.floor().long()
     f, g = v - i, u - j
-    both = rounded(f * g)
+    both = f * g if BACKEND == 'metal' else rounded(f * g)
     below, right = (i + 1).clamp(max=h - 1), (j + 1).clamp(max=w - 1)
     x = x.double()
     return (

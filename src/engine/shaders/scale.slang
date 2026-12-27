@@ -22,7 +22,7 @@ void main(uint3 id : SV_DispatchThreadID) {
     const float down = weight((float(first.y + y) + 0.5 - at.y) / a.step.y);
     [loop] for (int x = 0; x < a.taps; ++x) {
       const float w = down * weight((float(first.x + x) + 0.5 - at.x) / a.step.x);
-      sum += w * whole.Load(int3(clamp(first + int2(x, y), int2(0), int2(a.last_x, a.last_y)), 0)).x;
+      sum += w * TEXEL_OF(whole, clamp(first + int2(x, y), int2(0), int2(a.last_x, a.last_y)));
       weights += w;
     }
   }

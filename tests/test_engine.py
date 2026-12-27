@@ -361,7 +361,7 @@ def unchecked(tmp_path_factory):
 @one_step
 def test_wrong_kernels_for_matrices_are_not_used(engine, unchecked, tmp_path, monkeypatch):
     """The film then has the pictures of the plain ones, and the note says which part of the network was wrong"""
-    if GPU and (BACKEND == 'cuda' or not engine.describe_gpu(engine.gpu(GPU)).contents.kernels.startswith(b'matrix')):
+    if GPU and (BACKEND != 'vulkan' or not engine.describe_gpu(engine.gpu(GPU)).contents.kernels.startswith(b'matrix')):
         pytest.skip('has no such kernels')
     path, _ = unchecked
     faulty = Library(built('rife_faulty')) if GPU else engine
@@ -770,7 +770,7 @@ def test_int8(engine, tmp_path, h, w, lines):
     exact = Integers(path)
     refused = (
         'need the backend vulkan'
-        if BACKEND == 'cuda'
+        if BACKEND != 'vulkan'
         else 'needs the matrix step 16 x 16 x 16 on fp16 and on 8-bit integers'
         if GPU and '16x16x16' not in matrix_steps_on_integers(engine.gpu(GPU))
         else ''

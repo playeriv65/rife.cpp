@@ -1,0 +1,54 @@
+# The engine for Metal: built on a Mac and compared with PyTorch. The GPU of GitHub's Macs is a virtual one on an M1: its pictures count, its times do not
+name: metal
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/metal.yml, CMakeLists.txt, 'cmake/**', 'src/**', 'cli/**', 'include/**', 'tests/**', 'python/rife/**', 'bench/**']
+  workflow_dispatch:
+concurrency:
+  group: metal-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  metal:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+      - run: cmake -S . -B build -G Ninja -DRIFE_TESTS=ON -DRIFE_BENCH=ON
+      - run: cmake --build build
+      - run: ls -l build/librife.*.dylib build/rife build/metal_kernels/rife.metallib && build/rife device.describe
+      - name: Tests of the engine
+        run: |
+          uv venv -q --python 3.12 && uv pip install -q numpy==2.5.5 gguf==0.19.0 pytest==9.2.0 pytest-xdist==3.9.0 torch==2.13.0
+          export RIFE_GPU=$(build/rife device.list | python3 -c 'import json, sys; print(json.load(sys.stdin)["items"][0]["uuid"])')
+          .venv/bin/python -m pytest -q -ra -m engine tests/test_engine.py --durations=5
+      - name: The default model on a film
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg > /dev/null
+          mkdir -p build/models && gh release download models-20261223 -D build/models -p rife-4.25.lite-exits.gguf -p tears-of-steel.mp4
+          .venv/bin/python bench/clip.py build/models/rife-4.25.lite-exits.gguf build/models/tears-of-steel.mp4 --lines 480 --out clip.bin
+          build/bench build/models/rife-4.25.lite-exits.gguf clip.bin --seconds 0.5 | grep -v samples
+      # Without the check of how textures may be used: on this virtual GPU it takes every texture for a wrong one, also in a program of ten lines (macOS 26.7)
+      - name: Every access to memory is inside of its buffer
+        env: {MTL_DEBUG_LAYER: 1, MTL_SHADER_VALIDATION: 1, MTL_SHADER_VALIDATION_REPORT_TO_STDERR: 1, MTL_SHADER_VALIDATION_TEXTURE_USAGE: 0}
+        run: |
+          build/bench build/models/rife-4.25.lite-exits.gguf clip.bin --seconds 0.1 2> report | grep check
+          cat report && ! grep -v 'Validation Enabled' report
+      - name: A folder of pictures
+        run: |
+          mkdir in out && ffmpeg -v error -i build/models/tears-of-steel.mp4 -frames:v 4 in/%02d.png
+          build/rife images.interpolate input=in output=out && test $(ls out | wc -l) = 8
+          build/rife -0 in/01.png -1 in/02.png -o middle.png && cmp middle.png out/00000002.png
+      - name: The program on files, with a stand-in for the network
+        # Without those that need -DRIFE_OPPONENTS and those that measure time, for which this computer is too slow
+        run: .venv/bin/python -m pytest -q -ra -n 3 tests/test_program.py tests/test_letters.py --tb=short -k 'not right_half and not brief_look and not benchmark and not progress_and_cancel'
+      - name: The library for iOS
+        run: |
+          cmake -S . -B build-ios -G Ninja -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DRIFE_CLI=OFF > /dev/null
+          cmake --build build-ios --target rife rife_static && ls -l build-ios/librife*

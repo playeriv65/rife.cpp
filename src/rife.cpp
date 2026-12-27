@@ -56,6 +56,8 @@ void require_buffers_exist(bool given) {
 
 #ifdef RIFE_CUDA
 const char* const kOwn = "cuda";  // the backend of this library itself
+#elif defined(RIFE_METAL)
+const char* const kOwn = "metal";
 #else
 const char* const kOwn = "vulkan";
 #endif
@@ -117,11 +119,11 @@ struct rife {
   }
   rife(const rife_options& o, const rife_video& v) {
     const std::string backend = o.backend ? o.backend : kOwn;
-    require(backend == "vulkan" || backend == "cuda", "backend \"" + backend + "\" is neither vulkan nor cuda");
     if (backend != kOwn) {
 #ifdef RIFE_CUDA
       throw Failure(RIFE_BAD_ARGUMENT, "this library computes with CUDA only");
 #else
+      require(backend == "cuda", "backend \"" + backend + "\" is neither " + kOwn + " nor cuda");
       engine = open_cuda(o, v), kernels = describe_cuda_gpu(o.gpu)->kernels;
       name_levels(Model(o.model), v);
       return;
