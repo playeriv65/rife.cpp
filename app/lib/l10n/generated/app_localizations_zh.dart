@@ -734,6 +734,12 @@ class L10nZh extends L10n {
   String get featureDsp => '带矩阵单元的 DSP';
 
   @override
+  String get featureVectors => '256 位向量';
+
+  @override
+  String get featureCores => '核心';
+
+  @override
   String get useYes => '已使用';
 
   @override

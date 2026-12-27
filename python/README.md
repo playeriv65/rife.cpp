@@ -5,7 +5,7 @@ New pictures between the pictures of a video, computed by the network RIFE. Runs
 ```python
 import rife
 
-between = rife.Interpolator()  # level='quality', device=0
+between = rife.Interpolator()  # level='quality', the first GPU that works
 middle = between(first, second)  # arrays [height, width, 3] in RGB: uint8, uint16, or floats from 0 to 1
 later = between(first, second, time=0.75)
 
@@ -28,7 +28,8 @@ between(before, now, 1 / 3, out=first)
 between(before, now, 2 / 3, out=second)
 ```
 
-Tensors of PyTorch work as well and give tensors. `rife.devices()` lists the GPUs.
+Tensors of PyTorch work as well and give tensors. `rife.devices()` lists the GPUs, and last the processor: `rife.Interpolator(device=-1)` computes with it, and so does an
+Interpolator without `device` where no GPU runs the engine.
 
 `rife.Interpolator(backend='cuda')` computes the same pictures, but for rounding, through CUDA, on NVIDIA GPUs from the RTX 20 series on; `device` is then the number that CUDA gives the GPU. Tensors on that GPU stay there: nothing is copied to the computer's memory and back.
 

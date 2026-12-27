@@ -123,6 +123,14 @@ void main() {
     });
   }
 
+  testWidgets('there is nothing to tune where the processor computes', (tester) async {
+    rife.devices = [contract.processor];
+    await openMeasured(tester);
+    expect(find.text(hint), findsNothing);
+    await tap(tester, 'Settings');
+    expect(find.text('Tuning for this GPU'), findsNothing);
+  });
+
   testWidgets('a busy GPU is said, a cancelled run is not', (tester) async {
     await open(tester);
     await tap(tester, 'Settings');

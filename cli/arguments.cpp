@@ -41,6 +41,7 @@ Arguments::Arguments(const std::vector<Parameter>& parameters, const std::vector
     }
     check(*p, value);
     if (!values_.emplace(name, value).second) refuse(name + " is given twice");
+    given_.insert(name);
   }
   for (const Parameter& p : parameters) {
     if (values_.count(p.name)) continue;

@@ -10,7 +10,7 @@ import torch
 import torch.nn.functional as F
 
 LUMA = (0.2126, 0.7152, 0.0722)
-SHARED_RUN, LOCAL_CORRECTION, CORRECTION, ALL_PARTS = 1, 2, 4, 7  # rife_part
+SHARED_RUN, LOCAL_CORRECTION, CORRECTION, SPARSE_MOTION, ALL_PARTS = 1, 2, 4, 8, 15  # rife_part
 
 
 def warp(x, flow, kernel=None):
@@ -356,6 +356,7 @@ class Flow:
     # The step at full resolution is left out in places of 60 x 28 pixels where the one before it leaves less difference than this: the root of its variance in
     # a window, in the mean of the place
     ENOUGH = 2 / 255
+    HALF = True  # keep the flow in a map of half resolution then, as the engines on GPUs do; the one on the processor has no need to
     DAMPING = 4 / 255**2
     LIMIT = {4: 3.0, 2: 1.5, 1: 1.5}  # pixels of the frame
 
@@ -413,8 +414,7 @@ class Flow:
             if (
                 s == 2
             ):  # from here on the flow so far comes from a map of half resolution, but for the full-resolution block's
-                stored = flow - self.fine(y, x)
-                self.coarse = lambda y, x, stored=stored: sample(stored, y / 2, x / 2)
+                self.keep(flow - self.fine(y, x))
             if s == 2:
                 worth = self.places(left)
             if s == 1:
@@ -439,6 +439,14 @@ class Flow:
         xx, yy = xx - self.DAMPING, yy - self.DAMPING
         left = covariance(r, r) + 2 * (v * xr + w * yr) + v * v * xx + 2 * v * w * xy + w * w * yy
         return u, left.clamp_min(0).sqrt()[0, 0]
+
+    def keep(self, seen):
+        """`seen`: the flow without the full-resolution block's, at the places of the step at 1 / 2"""
+        exact, u = self.coarse, self.u
+        if self.HALF:
+            self.coarse = lambda y, x: sample(seen, y / 2, x / 2)
+        elif u is not None:  # the step at 1 / 4
+            self.coarse = lambda y, x: exact(y, x) + self.shared(sample(u[0], y / u[1], x / u[1]))
 
     def places(self, left):
         """Per place of 15 x 7 windows of the full-resolution step whether it is worth it. 15 x 7 windows of the step at 1 / 2, `left` of each, cover 2 x 2 of them;

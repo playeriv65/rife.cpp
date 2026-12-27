@@ -132,7 +132,7 @@ class Film {
 constexpr int kEnough = 101;  // times of a level: one that is slow does not decide what 99 in 100 keep to
 
 Json described(const Computing& c, const Network& network) {
-  const rife_gpu& gpu = described_gpu(c.backend, c.gpu);
+  const rife_gpu& gpu = described_gpu(c.backend, network.gpu());
   Json result = Json().add("device", gpu.name).add("kernels", network.kernels());
   const Model model(c.model);
   for (const rife_check& k : checks_of(gpu))
@@ -306,7 +306,7 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
     sizes.push_back(size(true));
     run.tell("sizes", sizes);
   }
-  if (c.backend == "vulkan") result.add("rates", rates_of(c.gpu));
+  if (c.backend == "vulkan" && c.gpu != RIFE_PROCESSOR) result.add("rates", rates_of(c.gpu));
   run.progress(1, 0);
   if (!briefly) result.add("cpu_mean_ms", processor);
   result.add("settled", warm_up.settled());

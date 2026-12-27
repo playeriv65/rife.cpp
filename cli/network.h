@@ -31,6 +31,7 @@ std::vector<rife_check> checks_of(const rife_gpu& gpu);
 struct Computing {
   std::string model;  // file
   int gpu = 0;
+  bool named = false;         // by a person: then nothing else replaces it
   std::string level;          // for rife_find_level
   int off = 0;                // rife_options
   std::string output_filter;  // empty: that of the model file
@@ -47,7 +48,7 @@ Compiled compiled(const rife* r, int level);
 
 class Network {
  public:
-  Network(const Computing& c, const rife_video& video, bool realtime) : r_(open(c, video, realtime)), video_(video) {}
+  Network(const Computing& c, const rife_video& video, bool realtime) : gpu_(c.gpu), r_(open(c, video, realtime)), video_(video) {}
   ~Network() { rife_close(r_); }
   Network(const Network&) = delete;
   Network& operator=(const Network&) = delete;
@@ -55,6 +56,7 @@ class Network {
   // Returns when they are ready; stops when the action is cancelled. meanwhile: called again and again
   void prepare(const std::vector<int>& levels, const std::function<void()>& meanwhile = {}) const;
   Compiled compiled(int level) const { return ::compiled(r_, level); }
+  int gpu() const { return gpu_; }  // that computes: the processor in place of one with wrong pictures
   int levels() const { return rife_levels(r_); }
   std::string name(int level) const { return rife_level_name(r_, level); }
   int level(const std::string& name) const { return rife_find_level(r_, name.c_str()).level; }
@@ -63,7 +65,8 @@ class Network {
   void interpolate(const rife_frame& a, const rife_frame& b, double t, int level, rife_output& out, int beside = 0) const;
 
  private:
-  static rife* open(const Computing& c, const rife_video& video, bool realtime);
+  rife* open(const Computing& c, const rife_video& video, bool realtime);
+  int gpu_;
   rife* r_;
   [[maybe_unused]] rife_video video_;
 };

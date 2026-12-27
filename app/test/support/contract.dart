@@ -284,8 +284,20 @@ Map<String, Object> _feature(String id, String technical, String use, {String va
   'use': use,
 };
 
+/// The one of `device.list` on a computer without a GPU, and what `device.describe` says of it.
+const processor = {'id': 'cpu', 'name': 'Ryzen 7', 'uuid': 'cpu', 'driver': 'none', 'kernels': 'avx2'};
+Map<String, Object> _processor() => {
+  ...processor,
+  'kind': 'cpu',
+  'vulkan': '',
+  'memory_gb': 32,
+  'runs': true,
+  'features': [_feature('avx2', 'AVX2, FMA, F16C', 'needed'), _feature('cores', '', 'used', value: '8')],
+};
+
 /// `device.describe`: a GPU with matrix units, and an old one that the engine refuses.
-Map<String, Object> describe(String device) => {
+Map<String, Object> describe(String device) => device == 'cpu' ? _processor() : _gpu(device);
+Map<String, Object> _gpu(String device) => {
   ...lists['device.list']![int.parse(device)],
   if (device == '0') ...{
     'kind': 'integrated',

@@ -266,7 +266,7 @@ void compute(const Model& model, const rife_options& given, CheckNote& note) {
   const rife_video video = {Check::kWidth, Check::kHeight, 8, 1, 1, 0, 0, 0, 0};
   const std::vector<Level> levels = model.levels_for(video.width, video.height);
   const int best = static_cast<int>(levels.size()) - 1;
-  const std::unique_ptr<Engine> engine = Engine::open(model, options, video, note.kernels == kPlain);
+  const std::unique_ptr<Engine> engine = open_engine(model, options, video, note.kernels);
   std::vector<uint8_t> pictures[3] = {Check::frame(0), Check::frame(1)};
   pictures[2].resize(pictures[0].size());
   rife_frame frames[2] = {};
@@ -335,6 +335,13 @@ std::string checked_kernels(const Model& model, const rife_options& options, con
     }
     file.add(line_of(gpu.driver, note));
   }
+}
+
+std::unique_ptr<Engine> open_engine(const Model& model, const rife_options& options, const rife_video& video, const std::string& kernels, const Cuts& cuts) {
+#ifndef RIFE_CUDA
+  if (options.gpu == RIFE_PROCESSOR) return open_cpu(model, options, video);
+#endif
+  return Engine::open(model, options, video, kernels == kPlain, cuts);
 }
 
 Engine::Kernels kernels_of_check() {

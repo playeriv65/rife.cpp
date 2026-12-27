@@ -384,6 +384,11 @@ def test_devices(rife):
     assert core.rifecpp.Devices() == ['stub', 'old']
 
 
+def test_the_processor_computes_if_it_is_asked_for(rife, log):
+    rife(video(range(2)), gpu_id=-1).get_frame(1)
+    assert log().splitlines()[-3:-1] == ['cpu'] + [line for line in log().splitlines() if line.startswith('open')][-1:]
+
+
 @pytest.mark.parametrize('gap, faster', [('', 0), (' 1', 1)])
 def test_a_gap_leaves_less_time_for_a_frame(rife, log, tmp_path, monkeypatch, gap, faster):
     """24 of 29 ms fit, but not when the GPU rests for as long again"""

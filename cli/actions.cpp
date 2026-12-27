@@ -3,11 +3,14 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <mutex>
+#include <numeric>
 #include <regex>
 #include <thread>
 
 #include "../src/core/levels.h"
 #include "../src/core/parts.h"
+#include "../src/core/without_gpu.h"
 #include "action.h"
 #include "benchmark.h"
 #include "interpolate.h"
@@ -24,6 +27,8 @@ namespace {
 
 // ------------------------------------------------------------------------------------------------------------ lists
 
+const char* const kProcessor = "cpu";  // among the ids of the devices
+
 std::string kernels_of(const rife_gpu& g) {
   std::string kernels = g.kernels;
   for (const rife_check& c : checks_of(g))
@@ -33,23 +38,47 @@ std::string kernels_of(const rife_gpu& g) {
 
 Json device_item(int place, const rife_gpu& g) {
   const std::string kernels = kernels_of(g);
-  return Json().add("id", std::to_string(place)).add("name", g.name).add("uuid", g.id).add("driver", g.driver).add("kernels", kernels);
+  return Json()
+      .add("id", place == RIFE_PROCESSOR ? kProcessor : std::to_string(place))
+      .add("name", g.name)
+      .add("uuid", g.id)
+      .add("driver", g.driver)
+      .add("kernels", kernels);
 }
 
 int gpu_of(const Arguments& a) {
+  const bool cuda = a.has("backend") && a.text("backend") == "cuda";
+  if (!a.given("device") && !cuda) {
+    const int best = rife_best_gpu();
+    static std::once_flag once;
+    if (best == RIFE_PROCESSOR) std::call_once(once, [] { std::fprintf(stderr, "%s\n", without_gpu().c_str()); });
+    return best;
+  }
   const std::string& device = a.text("device");
+  if (device == kProcessor && !cuda) return RIFE_PROCESSOR;
   if (device.empty() || device.size() > 2 || device.find_first_not_of("0123456789") != std::string::npos) {
     throw Error("no_device", "there is no device " + device + "; `rife device.list` lists them", kNotRun);
   }
   return std::stoi(device);
 }
 
+// The first one is what is taken where nobody chooses
 Json list_devices(const Arguments& a, const Run&) {
   const std::string& backend = a.text("backend");
-  const int n = backend == "cuda" ? rife_cuda_gpu_count() : rife_gpu_count();
-  if (n < 0) throw Error("no_device", rife_error(), kNotRun);
+  const bool cuda = backend == "cuda";
+  const int n = cuda ? rife_cuda_gpu_count() : rife_gpu_count();
+  const std::string why = n < 0 ? rife_error() : "";
+  std::vector<int> order(std::max(n, 0));
+  std::iota(order.begin(), order.end(), 0);
+  if (!cuda) {
+    const int best = rife_best_gpu();
+    if (best != RIFE_PROCESSOR && !rife_describe_gpu(RIFE_PROCESSOR)->missing) order.push_back(RIFE_PROCESSOR);
+    order.erase(std::remove(order.begin(), order.end(), best), order.end());
+    if (best < std::max(n, 0)) order.insert(order.begin(), best);
+  }
+  if (n < 0 && order.empty()) throw Error("no_device", why, kNotRun);
   Json::Array items;
-  for (int i = 0; i < n; ++i) items.push_back(device_item(i, described_gpu(backend, i)));
+  for (const int i : order) items.push_back(device_item(i, described_gpu(backend, i)));
   return Json().add("items", items);
 }
 
@@ -200,6 +229,7 @@ Computing computing_of(const Arguments& a) {
   if (Levels(std::vector<Level>(1)).find(level).level < 0) throw Error("bad_argument", "level=" + level + " is not " + kLevelHelp, kNotRun);
   return {file_of_model(a.text("model")),
           gpu_of(a),
+          a.given("device") || a.text("backend") == "cuda",
           level,
           off,
           given("output_filter"),
@@ -404,7 +434,8 @@ const Parameter kLevel{
     {},
     {"smooth", "balanced", "quality", "720/4", "all/4"},
     ""};
-const Parameter kDevice{"device", Parameter::kString, "GPU", "0", false, {}, {}, "device.list"};
+const Parameter kDevice{"device", Parameter::kString, "GPU, or cpu for the processor; without a choice the first of device.list", "0", false, {},
+                        {},       "device.list"};
 const Parameter kClock{
     "gpu_mhz", Parameter::kInteger, "an Adreno GPU stays at or below this clock, which saves power; 0: as its driver wants", 0, false, {}, {}, "", 0, 10000};
 const Parameter kBackend{"backend",
@@ -420,7 +451,7 @@ const Parameter kBackend{"backend",
                          true};
 const Parameter kOff{"off",
                      Parameter::kString,
-                     "parts of the engine to leave out, with commas between them: shared_run, local_correction, correction; or all, "
+                     "parts of the engine to leave out, with commas between them: shared_run, local_correction, correction, sparse_motion; or all, "
                      "which computes what PyTorch computes (docs/levels.md)",
                      "",
                      false,
@@ -542,8 +573,8 @@ const std::vector<Action>& actions() {
         {"width", Parameter::kInteger, "of the pictures; default: that of the video", {}, false, {}, {}, "", 1, 16384},
         {"height", Parameter::kInteger, "of the pictures; default: that of the video", {}, false, {}, {}, "", 1, 16384}},
        video_frames},
-      {"device.list", "GPUs that can make frames.", false, {kBackend}, list_devices},
-      {"device.describe", "What a GPU is, what of it the engine uses, and what it lacks.", false, {kDevice, kBackend}, describe_device},
+      {"device.list", "GPUs that can make frames, and the processor. The first one does where no device is chosen.", false, {kBackend}, list_devices},
+      {"device.describe", "What a GPU or the processor is, what of it the engine uses, and what it lacks.", false, {kDevice, kBackend}, describe_device},
       {"device.try",
        "Computes the test picture of a model with the matrix units of a GPU on which nobody has tried them. If it is right they are used from then on.",
        false,

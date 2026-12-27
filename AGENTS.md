@@ -13,6 +13,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `src/engine` | port `engine.h`: the network on a GPU; `vulkan/` implements it | core |
 | `src/engine/cuda`, `loaded.cpp` | the C++ of the Vulkan engine once more, on CUDA, as a library of its own; `loaded.cpp` opens it on request (docs/cuda.md) | engine, core, `vulkan/` |
 | `src/engine/metal` | the C++ of the Vulkan engine once more, on Metal; on a Mac it is what the library is built with (docs/metal.md) | engine, core, `vulkan/` |
+| `src/engine/cpu` | the network on the processor, for computers without a usable GPU, a part of the library; `avx2.cpp` alone is compiled for newer processors and includes nothing of the C++ library (docs/cpu.md) | engine, core, `vulkan/weights.h` |
 | `src/engine/webgpu` | the plan of the Vulkan engine as WebAssembly for `web/`: it writes down buffers and launches instead of making them | engine, core |
 | `src/engine/vulkan/hexagon` | convolutions on a Snapdragon's DSP, for Android builds with its SDK (docs/hexagon.md); `dsp/` is a program of its own for that processor | engine, FastRPC |
 | `src/rife.cpp` | the C interface: checks, exceptions to return values | core, `engine.h`, `checked.h`, `tuned.h` |

@@ -1,9 +1,12 @@
 #include "network.h"
 
 #include <chrono>
+#include <cstdio>
+#include <mutex>
 #include <thread>
 
 #include "../src/core/halves.h"
+#include "../src/core/without_gpu.h"
 #include "action.h"
 
 const rife_gpu& described_gpu(const std::string& backend, int gpu) {
@@ -20,8 +23,14 @@ std::vector<rife_check> checks_of(const rife_gpu& gpu) {
 
 rife* Network::open(const Computing& c, const rife_video& video, bool realtime) {
   const auto given = [](const std::string& s) { return s.empty() ? nullptr : s.c_str(); };
-  const rife_options options{c.model.c_str(), c.gpu, 0, realtime, nullptr, c.gpu_mhz, c.off, given(c.output_filter), given(c.arithmetic), c.backend.c_str()};
+  rife_options options{c.model.c_str(), c.gpu, 0, realtime, nullptr, c.gpu_mhz, c.off, given(c.output_filter), given(c.arithmetic), c.backend.c_str()};
   if (rife* const r = rife_open(&options, &video)) return r;
+  if (!c.named && processor_instead()) {
+    static std::once_flag once;
+    std::call_once(once, [] { std::fprintf(stderr, "%s\n", instead_of_gpu().c_str()); });
+    options.gpu = gpu_ = RIFE_PROCESSOR;
+    if (rife* const r = rife_open(&options, &video)) return r;
+  }
   const int why = rife_error_code();
   throw Error(why == RIFE_BAD_ARGUMENT ? "bad_argument"
               : why == RIFE_BAD_MODEL  ? "model_missing"

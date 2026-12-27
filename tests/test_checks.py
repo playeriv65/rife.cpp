@@ -176,21 +176,72 @@ def test_the_program_tells_it(start, model, tmp_path):
 
     assert 'checks' not in rife('device.describe')[1]
     size = 'width=64', 'height=64', 'seconds=0.1'
-    status, said = rife('device.benchmark', f'model={model}', *size)
+    status, said = rife('device.benchmark', f'model={model}', 'device=0', *size)
     assert (status, said['error']['code']) == (1, 'wrong_picture')
     first, second = rife('device.describe')[1]['checks']
     assert (first['model'], first['kernels'], first['result']) == ('checked 2026-12-22', MATRIX, 'wrong')
     assert first['db'] < 50 and second['kernels'] == PLAIN
 
 
-def test_a_player_shows_the_film_as_it_is(model, tmp_path):
-    """The plugin gives the clip back, and the reason to its status file; who converts a film gets the error"""
-    status = tmp_path / 'status'
-    code = f"""
+def computed(model, folder, *values, faults):
+    """What `device.benchmark` says, and its lines for a person"""
+    program = built('rife_program_stub', program=True)
+    env = {**os.environ, 'XDG_CACHE_HOME': str(folder), 'LOCALAPPDATA': str(folder), 'RIFE_STUB_FAULTS': faults}
+    command = [program, 'device.benchmark', f'model={model}', 'width=64', 'height=64', 'seconds=0.1', *values]
+    done = subprocess.run(command, capture_output=True, text=True, env=env, check=False)
+    return json.loads(done.stdout), [line for line in done.stderr.splitlines() if 'the processor computes' in line]
+
+
+def test_the_processor_replaces_a_gpu_with_wrong_pictures(model, tmp_path):
+    for faults in ('plain=wrong', 'plain=wrong'):  # now, and when it is known
+        said, lines = computed(model, tmp_path, faults=faults)
+        assert (said['device'], said['check_db']) == ('stub processor', 99) and len(lines) == 1
+        assert 'stub (none 1) computes wrong pictures' in lines[0] and lines[0].endswith('computes: stub processor')
+
+
+def test_it_does_not_replace_a_gpu_that_was_asked_for(model, tmp_path):
+    said, lines = computed(model, tmp_path, 'device=0', faults='plain=wrong')
+    assert said['error']['code'] == 'wrong_picture' and not lines
+
+
+def test_a_processor_with_wrong_pictures_is_an_error(model, tmp_path):
+    said, _ = computed(model, tmp_path, faults='plain=wrong cpu=wrong')
+    assert said['error']['code'] == 'wrong_picture' and 'stub processor' in said['error']['message']
+
+
+def in_vapoursynth(model, folder, code, **environment):
+    env = {**os.environ, 'XDG_CACHE_HOME': str(folder), 'LOCALAPPDATA': str(folder), **environment}
+    code = (
+        f"""
 import vapoursynth as vs
+vs.core.add_log_handler(lambda kind, text: 'RIFE' in text and print(text))
 vs.core.std.LoadPlugin({str(built('rifecpp_stub'))!r})
 clip = vs.core.std.BlankClip(width=64, height=64, format=vs.YUV420P8, length=5, fpsnum=24, fpsden=1)
 options = dict(model={str(model)!r}, fps_num=60, fps_den=1)
+"""
+        + code
+    )
+    return subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, env=env, check=True).stdout
+
+
+def test_a_film_goes_on_with_the_processor(model, tmp_path):
+    """Also behind a seek, when the script runs again; that is said once"""
+    log = tmp_path / 'log'
+    code = """
+for _ in range(3):
+    made = clip.rifecpp.RIFE(**options)
+    assert made.fps == 60 and made.get_frame(1)
+    del made
+"""
+    said = in_vapoursynth(model, tmp_path, code, RIFE_STUB_FAULTS='plain=wrong', RIFE_STUB_LOG=str(log))
+    assert said.count('the processor computes: stub processor') == 1 and 'wrong pictures' in said
+    assert len([line for line in log.read_text().splitlines() if line.startswith('open 64x64')]) == 1
+
+
+def test_a_player_shows_the_film_as_it_is(model, tmp_path):
+    """Where the processor cannot replace the GPU. The plugin gives the clip back, and the reason to its status file; who converts a film gets the error"""
+    status = tmp_path / 'status'
+    code = f"""
 made = clip.rifecpp.RIFE(**options, realtime=1, status={str(status)!r})
 assert made.fps == 24 and made.num_frames == 5 and made.get_frame(1)
 try:
@@ -198,9 +249,7 @@ try:
 except vs.Error as e:
     print(e)
 """
-    env = {**os.environ, 'XDG_CACHE_HOME': str(tmp_path), 'LOCALAPPDATA': str(tmp_path)}
-    env |= {'RIFE_STUB_FAULTS': 'plain=wrong'}
-    said = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, env=env, check=True).stdout
+    said = in_vapoursynth(model, tmp_path, code, RIFE_STUB_FAULTS='plain=wrong', RIFE_STUB_CPU='lacks AVX2')
     assert 'wrong pictures' in said
     told = json.loads(status.read_text())
     assert told['new_frames'] is False and 'wrong pictures' in told['error']

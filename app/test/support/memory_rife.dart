@@ -113,6 +113,9 @@ class MemoryRife implements Rife {
   int asked = 0;
   bool offline = false;
 
+  /// What `device.list` answers.
+  List<Json> devices = [...contract.lists['device.list']!];
+
   /// What `device.describe` says of the tuning of the first GPU.
   Json? tuned;
 
@@ -145,6 +148,7 @@ class MemoryRife implements Rife {
         if (offline) 'not_refreshed': 'x',
       });
     }
+    if (action == 'device.list') return _json({'items': devices});
     if (contract.lists[action] case final items?) return _json({'items': items});
     if (action == 'device.describe') {
       final id = arguments['device']! as String;

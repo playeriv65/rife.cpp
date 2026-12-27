@@ -58,7 +58,7 @@ frame (its encoder) + one output frame, ms on the GPU, the exits measured in tur
 A driver that computes wrongly reports nothing. So `rife_open` computes the test picture of the model file (640 x 360, best level) when a model is new to a GPU, its driver or this version of the library (`src/checked.cpp`):
 
 1. With the matrix kernels if the GPU has such, 50 dB or more: right, and remembered. Wrong, or an error of the driver: the same with the plain kernels.
-2. Those wrong too: `RIFE_WRONG_PICTURE`, now and at every later start, until driver, library or model change. The program says `wrong_picture`; in playback the plugin for VapourSynth returns the film as it is, and so does our mpv.
+2. Those wrong too: `RIFE_WRONG_PICTURE`, now and at every later start, until driver, library or model change. If nobody has named this GPU, the program, the plugin for VapourSynth and the Python package take the processor instead and say so ([cpu.md](cpu.md)). Else the program says `wrong_picture`; in playback the plugin returns the film as it is, and so does our mpv.
 3. Before each check a line says that it has begun. Where the next start finds it without an end, and no program that still computes, the driver or the program has crashed: no matrix kernels any more, for any model. The plain
    ones get a second try, as a person may have ended the program, and then `RIFE_WRONG_PICTURE`. A program that exits in the ordinary way takes its line back.
 4. Errors with every kind of kernels, such as no memory left, are reported and not remembered.

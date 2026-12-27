@@ -3,7 +3,9 @@
 // after the other as on a GPU, at the best level and proportionally less at the others. RIFE_STUB_PREPARE is how many seconds it takes to make a level ready:
 // first the one that is asked for, then those below it, then those above. Without it all are ready at once.
 // RIFE_STUB_KERNELS, RIFE_STUB_UNTRIED and RIFE_STUB_DRIVER are what the GPU says of itself; RIFE_STUB_FAULTS, such as "matrix=wrong plain=crash", are what
-// its kernels do. RIFE_STUB_BUSY: rife_tune finds other programs on the GPU.
+// its kernels do, "cpu=wrong" what the processor does. RIFE_STUB_GPUS: "none", "no Vulkan", "old" for only the one
+// that does not run the engine, "software" for one that is a program on the processor. RIFE_STUB_CPU: what the processor lacks.
+// RIFE_STUB_BUSY: rife_tune finds other programs on the GPU.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -26,7 +28,8 @@
 
 class StubEngine : public Engine {
  public:
-  StubEngine(const Model& model, const rife_options& options, const rife_video& video, bool plain);
+  // faulty: which of RIFE_STUB_FAULTS are its own
+  StubEngine(const Model& model, const rife_options& options, const rife_video& video, const std::string& faulty);
   ~StubEngine() override;
   double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) override;
   double pass(const rife_frame& a, const rife_output& out) override;
@@ -114,9 +117,8 @@ void log(const char* format, Args... args) {
 
 }  // namespace
 
-StubEngine::StubEngine(const Model& model, const rife_options& options, const rife_video& video, bool plain) : state_(new State) {
-  const std::string kernels = environment("RIFE_STUB_KERNELS") + environment("RIFE_STUB_UNTRIED"), faults = environment("RIFE_STUB_FAULTS");
-  const std::string own = !plain && kernels.find("matrix") != std::string::npos ? "matrix=" : "plain=";
+StubEngine::StubEngine(const Model& model, const rife_options& options, const rife_video& video, const std::string& faulty) : state_(new State) {
+  const std::string faults = environment("RIFE_STUB_FAULTS"), own = faulty + "=";
   if (const size_t at = faults.find(own); at != std::string::npos) state_->fault = faults.substr(at + own.size(), faults.find(' ', at) - at - own.size());
   state_->video = video, state_->levels = Levels(model.levels_for(video.width, video.height)),
   state_->ms = std::max(1e-3, std::atof(environment("RIFE_STUB_MS").c_str()));
@@ -132,8 +134,10 @@ StubEngine::StubEngine(const Model& model, const rife_options& options, const ri
 StubEngine::~StubEngine() { log("close%s\n", ""); }
 
 std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video, bool plain, const Cuts& cuts) {
+  if (const std::string missing = gpus()[options.gpu].missing; !missing.empty()) throw Failure(RIFE_NO_DEVICE, missing);
   if (cuts.any()) log("tuned%s\n", "");
-  return std::make_unique<StubEngine>(model, options, video, plain);
+  const std::string kernels = environment("RIFE_STUB_KERNELS") + environment("RIFE_STUB_UNTRIED");
+  return std::make_unique<StubEngine>(model, options, video, !plain && kernels.find("matrix") != std::string::npos ? "matrix" : "plain");
 }
 
 double StubEngine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) {
@@ -200,18 +204,37 @@ double StubEngine::milliseconds(int level) const {
 
 std::vector<Engine::Gpu> Engine::gpus() {
   const std::string kernels = environment("RIFE_STUB_KERNELS"), driver = environment("RIFE_STUB_DRIVER");
-  return {{"stub",
-           "0",
-           driver.empty() ? "none 1" : driver,
-           kernels.empty() ? "none" : kernels,
-           "other",
-           "1.3.0",
-           size_t{8} << 30,
-           "",
-           {{"matrix", "matrix units", "none", "16x16x16", true, RIFE_NOT_USED}},
-           environment("RIFE_STUB_UNTRIED")},
-          {"old", "1", "none 1", "plain", "other", "1.1.0", size_t{1} << 30, "the driver has no scalarBlockLayout; update the graphics driver", {}, ""}};
+  std::vector<Gpu> all = {
+      {"stub",
+       "0",
+       driver.empty() ? "none 1" : driver,
+       kernels.empty() ? "none" : kernels,
+       "other",
+       "1.3.0",
+       size_t{8} << 30,
+       "",
+       {{"matrix", "matrix units", "none", "16x16x16", true, RIFE_NOT_USED}},
+       environment("RIFE_STUB_UNTRIED")},
+      {"old", "1", "none 1", "plain", "other", "1.1.0", size_t{1} << 30, "the driver has no scalarBlockLayout; update the graphics driver", {}, ""}};
+  const std::string which = environment("RIFE_STUB_GPUS");
+  if (which == "no Vulkan") throw Failure(RIFE_NO_DEVICE, "Vulkan does not start");
+  if (which == "none") all.clear();
+  if (which == "old") all.erase(all.begin());
+  if (which == "software") all.pop_back(), all[0].kind = "cpu";
+  return all;
 }
+
+#ifndef RIFE_CUDA
+std::unique_ptr<Engine> open_cpu(const Model& model, const rife_options& options, const rife_video& video) {
+  if (const std::string missing = describe_cpu().missing; !missing.empty()) throw Failure(RIFE_NO_DEVICE, missing);
+  log("cpu%s\n", "");
+  return std::make_unique<StubEngine>(model, options, video, "cpu");
+}
+const Engine::Gpu& describe_cpu() {
+  static const Engine::Gpu one = {"stub processor", "cpu", "none 1", "avx2", "cpu", "", size_t{16} << 30, environment("RIFE_STUB_CPU"), {}, ""};
+  return one;
+}
+#endif
 
 Tuning Engine::tune(const Model& model, const rife_options&, bool, const std::vector<rife_video>& videos, const std::function<bool(double)>& progress) {
   if (!environment("RIFE_STUB_BUSY").empty()) throw Failure(RIFE_BUSY, "other programs use the GPU");

@@ -1,6 +1,7 @@
 // Whether a GPU computes right pictures: found out with the test picture of the model file before a network is opened there for the first time, and remembered
 // in the folder for the cache, one file per GPU. A driver that computes wrongly reports nothing, and one that crashes would do so at every start.
 #pragma once
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -13,6 +14,10 @@ constexpr char kPlain[] = "plain";  // Engine::Gpu::kernels without matrix units
 // The kernels to compute with: those of the GPU, or the plain ones if those are wrong, fail or have crashed. Throws RIFE_WRONG_PICTURE if none is left. `model`
 // is as the file has it. Those that nobody has tried on such a GPU only count after a right picture, which with `try_new` it computes
 std::string checked_kernels(const Model& model, const rife_options& options, const Engine::Gpu& gpu, bool try_new = false);
+
+// The engine that the options name, of this library
+std::unique_ptr<Engine> open_engine(const Model& model, const rife_options& options, const rife_video& video, const std::string& kernels,
+                                    const Cuts& cuts = {});
 
 // Of a test picture that this process computes now, else 0 of 0; rife_level_kernels
 Engine::Kernels kernels_of_check();

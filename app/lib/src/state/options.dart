@@ -16,7 +16,9 @@ class Options {
     final param = action[name], list = catalog.lists[param?.valuesFrom];
     // What was chosen may have been removed since
     final gone = list != null && list.isNotEmpty && item(param!, _chosen[name]) == null;
-    return _chosen.containsKey(name) && !gone ? _chosen[name] : param?.defaultValue;
+    if (_chosen.containsKey(name) && !gone) return _chosen[name];
+    // Where nobody chooses the program takes the first device, which is the processor if no GPU works
+    return name == 'device' ? list?.firstOrNull?.id ?? param?.defaultValue : param?.defaultValue;
   }
 
   void operator []=(String name, Object? value) => _chosen[name] = value;
@@ -33,5 +35,9 @@ class Options {
   /// The parameters with something to choose.
   Iterable<Param> get shown => action.params.where((p) => !_fromPage.contains(p.name) && values(p).length > 1);
 
-  Map<String, Object> get arguments => {for (final param in shown) param.name: ?this[param.name]};
+  /// Without a device that nobody has chosen: the program may then take the processor where the GPU computes wrong pictures.
+  Map<String, Object> get arguments => {
+    for (final param in shown)
+      if (param.name != 'device' || _chosen.containsKey('device')) param.name: ?this[param.name],
+  };
 }

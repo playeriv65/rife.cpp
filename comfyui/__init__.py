@@ -7,10 +7,10 @@ import torch
 
 
 def device(backend):
-    """The GPU that ComfyUI uses, among those of Vulkan or CUDA"""
+    """The GPU that ComfyUI uses, among those of Vulkan or CUDA; None: any, or the processor"""
     used = management.get_torch_device()
     uuid = str(torch.cuda.get_device_properties(used).uuid) if used.type == 'cuda' else None
-    return next((i for i, d in enumerate(rife.devices(backend)) if d.uuid == uuid), 0)
+    return next((i for i, d in enumerate(rife.devices(backend)) if d.uuid == uuid), None)
 
 
 # The presets and every level of docs/levels.md

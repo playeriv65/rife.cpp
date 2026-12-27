@@ -20,7 +20,7 @@
 | `status` | file with one line of JSON about the last two seconds, written anew every second and deleted when the filter ends: `new_frames` (true; false after the GPU has failed, with the reason in `error`: the film goes on without them), `level` (now in use), `mean_ms`, `p95_ms`, `late` (0 to 1), `left_out`; and `frames`, the new ones since the start |
 | `limit` | file in which another program says what it wants for now; looked at ten times per second while new frames are made. A level as in `level`, instead of it, for example a faster one when pictures come late to the screen. `none`: no new frames, the nearest one of the clip instead, for example while the window is resized. A second word is a gap for `rife_set_gap`, so that other programs can draw between pieces of a frame: `max-720/3 0.4`. Without the file `level` counts |
 
-`off` and `output_filter` are for studying the engine: parts to leave out (`shared_run`, `local_correction`, `correction`, with commas between them, or `all`) and the filter that samples the frames (`bspline9`,
+`off` and `output_filter` are for studying the engine: parts to leave out (`shared_run`, `local_correction`, `correction`, `sparse_motion`, with commas between them, or `all`) and the filter that samples the frames (`bspline9`,
 `catmull_rom`, `bilinear`). [docs/levels.md](../docs/levels.md) says what each is worth.
 
 Install: `rifecpp.dll` or `rifecpp.so` and the folder `models` go together into a folder that VapourSynth loads plugins from: `<site-packages>/vapoursynth/plugins` in new versions, `vs-plugins` in the portable ones that mpv-lazy

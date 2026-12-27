@@ -104,6 +104,16 @@ void main() {
     expect(find.text('Measure'), findsNothing);
   });
 
+  test('the features of the processor have names', () {
+    final features = Device.fromJson(describe('cpu')).features;
+    for (final (language, names) in [
+      ('zh', ['256 位向量', '核心']),
+      ('en', ['256-bit vectors', 'Cores']),
+    ]) {
+      expect([for (final feature in features) featureLabel(lookupL10n(Locale(language)), feature)], names);
+    }
+  });
+
   test('a GPU without 16-bit arithmetic computes with 32', () {
     final json = {...describe('0'), 'kernels': 'plain'};
     json['features'] = [

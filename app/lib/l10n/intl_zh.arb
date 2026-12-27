@@ -216,6 +216,8 @@
   "featureSubgroups": "SIMD 宽度",
   "featureTimestamps": "GPU 计时器",
   "featureDsp": "带矩阵单元的 DSP",
+  "featureVectors": "256 位向量",
+  "featureCores": "核心",
   "useYes": "已使用",
   "useOnRequest": "可选",
   "useNo": "未使用",

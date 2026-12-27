@@ -33,10 +33,10 @@ const char* const kUsage =
     "  -f names    of the pictures in the folder (default: %08d.png)\n"
     "  -q quality  of webp files (default: 100, without loss)\n"
     "  -m model    a name that `rife model.list` prints\n"
-    "  -g gpu      a number that -l prints (default: 0, the fastest one)\n"
+    "  -g gpu      a number that -l prints (default: the fastest one); -1: the processor\n"
     "  -u          a smaller picture for the network: faster, for 4K\n"
     "  -v          a line for every picture that is written\n"
-    "  -l          prints the GPUs\n"
+    "  -l          prints the GPUs and the processor\n"
     "  -h          prints this\n"
     "\n"
     "Files that exist are replaced, but never the source. For other programs and for agents: `rife guide`.\n";
@@ -85,10 +85,9 @@ std::string model_of(const std::string& given) {
 }
 
 std::string gpu_of(const std::string& given) {
-  if (given.find('-') != std::string::npos) throw Error("no_device", "-g " + given + ": this program computes on GPUs only");
   const std::string first = given.substr(0, given.find(','));
-  if (first != given) note("-g " + given + ": this program uses one GPU, " + first);
-  return first;
+  if (first != given) note("-g " + given + ": this program uses one device, " + first);
+  return first == "-1" ? "cpu" : first;
 }
 
 void run(std::map<char, std::string> given) {
@@ -162,8 +161,11 @@ int run_letters(const std::vector<std::string>& given) {
     }
     if (letters.count('l')) {
       const int n = rife_gpu_count();
-      if (n < 0) throw Error("no_device", rife_error());
+      const std::string why = n < 0 ? rife_error() : "";
+      const bool processor = !rife_describe_gpu(RIFE_PROCESSOR)->missing;
+      if (n < 0 && !processor) throw Error("no_device", why);
       for (int i = 0; i < n; ++i) std::printf("%d: %s\n", i, rife_gpu_name(i));
+      if (processor) std::printf("-1: %s\n", rife_gpu_name(RIFE_PROCESSOR));
       std::fflush(stdout);
       return kDone;
     }

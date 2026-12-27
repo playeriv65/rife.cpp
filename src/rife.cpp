@@ -70,7 +70,11 @@ const std::vector<Engine::Gpu>& gpus() {
 const Engine::Gpu* gpu_at(int gpu) {
   return guarded(
       [&] {
-        require(gpu >= 0 && gpu < static_cast<int>(gpus().size()), "GPU " + std::to_string(gpu) + " does not exist");
+#ifndef RIFE_CUDA
+        if (gpu == RIFE_PROCESSOR) return &describe_cpu();
+#endif
+        const int n = static_cast<int>(gpus().size());
+        require(gpu >= 0 && gpu < n, "GPU " + std::to_string(gpu) + " does not exist, there are " + std::to_string(n));
         return &gpus()[gpu];
       },
       static_cast<const Engine::Gpu*>(nullptr));
@@ -129,12 +133,12 @@ struct rife {
       return;
 #endif
     }
-    const int n = static_cast<int>(gpus().size());
-    if (o.gpu < 0 || o.gpu >= n) throw Failure(RIFE_NO_DEVICE, "GPU " + std::to_string(o.gpu) + " does not exist, there are " + std::to_string(n));
+    const Engine::Gpu* const device = gpu_at(o.gpu);
+    if (!device) throw Failure(RIFE_NO_DEVICE, last_error);
     auto m = std::make_unique<Model>(o.model);
-    kernels = checked_kernels(*m, o, gpus()[o.gpu]);
+    kernels = checked_kernels(*m, o, *device);
     change(*m, o), model = std::move(m);
-    engine = Engine::open(*model, o, v, kernels == kPlain, tuned(gpus()[o.gpu], o.cache, kernels).cuts);
+    engine = open_engine(*model, o, v, kernels, tuned(*device, o.cache, kernels).cuts);
     name_levels(*model, v);
   }
   void name_levels(const Model& m, const rife_video& v) {
@@ -321,6 +325,10 @@ const char* rife_gpu_kernels(int gpu) { return text_of(gpu, &Engine::Gpu::kernel
 const rife_gpu* rife_describe_gpu(int gpu) {
   const Engine::Gpu* const g = gpu_at(gpu);
   if (!g) return nullptr;
+  if (gpu < 0) {
+    static const Description processor(*g);
+    return &processor.gpu;
+  }
   static const std::vector<Description> all = [] {
     std::vector<Description> v;
     v.reserve(gpus().size());
@@ -339,6 +347,25 @@ const rife_gpu* rife_describe_cuda_gpu(int gpu) {
   return guarded([&] { return describe_cuda_gpu(gpu); }, static_cast<const rife_gpu*>(nullptr));
 }
 #endif
+
+int rife_best_gpu(void) {
+#ifndef RIFE_CUDA
+  return guarded(
+      [] {
+        static const std::vector<Engine::Gpu> none;
+        const std::vector<Engine::Gpu>& all = rife_gpu_count() < 0 ? none : gpus();
+        const auto first = [&](bool software) {  // some drivers for Vulkan compute on the processor, far slower than the engine for it
+          const auto it = std::find_if(all.begin(), all.end(), [&](const Engine::Gpu& g) { return g.missing.empty() && (software || g.kind != "cpu"); });
+          return it == all.end() ? RIFE_PROCESSOR : static_cast<int>(it - all.begin());
+        };
+        if (const int gpu = first(false); gpu >= 0 || describe_cpu().missing.empty()) return gpu;
+        return std::max(first(true), 0);
+      },
+      0);
+#else
+  return 0;
+#endif
+}
 
 // What rife_checks has returned in this thread. Not inside of the function: nothing in an exported one may be local to a thread
 static thread_local std::vector<CheckNote> last_notes;
@@ -359,6 +386,7 @@ int rife_checks(const rife_gpu* gpu, const char* cache, const rife_check** check
 static rife_status measured(int gpu, rife_rates* rates, bool briefly) {
   return status([&] {
     require(rates, "an argument is NULL");
+    require(gpu != RIFE_PROCESSOR, "only GPUs are measured");
     *rates = Engine::measure(gpu, gpu >= 0 && gpu < static_cast<int>(gpus().size()) && !matrix_works(gpus()[gpu]), briefly);
   });
 }
@@ -383,6 +411,7 @@ rife_status rife_tune(const rife_options* options, const rife_video* videos, int
     require(!options->backend || !std::strcmp(options->backend, kOwn), "only this library's own backend is tuned");
     const Engine::Gpu* const g = gpu_at(options->gpu);
     if (!g) throw Failure(RIFE_NO_DEVICE, last_error);
+    require(options->gpu != RIFE_PROCESSOR, "only GPUs are tuned");
     const Model model(options->model);
     const std::string kernels = checked_kernels(model, *options, *g);
     const bool plain = kernels == kPlain;

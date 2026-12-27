@@ -1,0 +1,168 @@
+#include "processor.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <fstream>
+#include <set>
+#include <thread>
+#include <vector>
+
+#include "pool.h"
+
+#if defined(__x86_64__) || defined(_M_X64)
+#define RIFE_X86
+#include <xmmintrin.h>
+#ifdef _MSC_VER
+#include <intrin.h>
+#else
+#include <cpuid.h>
+#endif
+#endif
+#ifdef _WIN32
+#include <windows.h>
+#elif defined(__linux__)
+#include <sched.h>
+#include <unistd.h>
+#endif
+
+namespace cpu {
+namespace {
+
+#ifdef RIFE_X86
+struct Registers {
+  uint32_t a = 0, b = 0, c = 0, d = 0;
+};
+Registers ask(uint32_t leaf, uint32_t part = 0) {
+  Registers r;
+#ifdef _MSC_VER
+  int v[4];
+  __cpuidex(v, static_cast<int>(leaf), static_cast<int>(part));
+  r.a = v[0], r.b = v[1], r.c = v[2], r.d = v[3];
+#else
+  __cpuid_count(leaf, part, r.a, r.b, r.c, r.d);
+#endif
+  return r;
+}
+uint64_t kept_registers() {  // by the system when it changes from one program to another
+#ifdef _MSC_VER
+  return _xgetbv(0);
+#else
+  uint32_t low = 0, high = 0;  // NOLINT(misc-const-correctness): the instruction below writes them
+  __asm__("xgetbv" : "=a"(low), "=d"(high) : "c"(0));
+  return static_cast<uint64_t>(high) << 32 | low;
+#endif
+}
+bool has_avx2() {
+  if (ask(0).a < 7) return false;
+  constexpr uint32_t kFma = 1u << 12, kSaved = 1u << 27, kAvx = 1u << 28, kF16c = 1u << 29, kFirst = kFma | kSaved | kAvx | kF16c, kAvx2 = 1u << 5;
+  constexpr uint64_t kXmmAndYmm = 6;
+  return (ask(1).c & kFirst) == kFirst && (kept_registers() & kXmmAndYmm) == kXmmAndYmm && (ask(7).b & kAvx2);
+}
+std::string brand() {
+  constexpr uint32_t kFrom = 0x80000002;
+  if (ask(0x80000000).a < kFrom + 2) return "";
+  std::string name;
+  for (uint32_t leaf = kFrom; leaf < kFrom + 3; ++leaf) {
+    const Registers r = ask(leaf);
+    for (const uint32_t v : {r.a, r.b, r.c, r.d})
+      for (int i = 0; i < 4; ++i) name += static_cast<char>(v >> 8 * i & 255);
+  }
+  name = name.c_str();  // it ends with zeros
+  for (const char* const noise : {"(R)", "(TM)", "(tm)", " Processor", " CPU"})
+    for (size_t at = name.find(noise); at != std::string::npos; at = name.find(noise)) name.erase(at, std::string(noise).size());
+  name.erase(std::unique(name.begin(), name.end(), [](char a, char b) { return a == ' ' && b == ' '; }), name.end());
+  name.erase(0, name.find_first_not_of(' ')), name.erase(name.find_last_not_of(' ') + 1);
+  return name;
+}
+#endif
+
+int cores() {
+#ifdef _WIN32
+  DWORD_PTR mine = 0, all = 0;
+  DWORD bytes = 0;
+  GetLogicalProcessorInformation(nullptr, &bytes);
+  std::vector<SYSTEM_LOGICAL_PROCESSOR_INFORMATION> list(bytes / sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION));
+  if (GetProcessAffinityMask(GetCurrentProcess(), &mine, &all) && !list.empty() && GetLogicalProcessorInformation(list.data(), &bytes)) {
+    const auto n = std::count_if(list.begin(), list.end(), [&](const auto& i) { return i.Relationship == RelationProcessorCore && (i.ProcessorMask & mine); });
+    if (n) return static_cast<int>(n);
+  }
+#elif defined(__linux__)
+  cpu_set_t mine;
+  if (!sched_getaffinity(0, sizeof(mine), &mine)) {
+    std::set<std::string> found;
+    for (int i = 0; i < CPU_SETSIZE; ++i) {
+      if (!CPU_ISSET(i, &mine)) continue;
+      std::string threads;
+      std::ifstream("/sys/devices/system/cpu/cpu" + std::to_string(i) + "/topology/thread_siblings_list") >> threads;
+      found.insert(threads.empty() ? std::to_string(i) : threads);
+    }
+    if (!found.empty()) return static_cast<int>(found.size());
+  }
+#endif
+  return static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+}
+
+size_t memory() {
+#ifdef _WIN32
+  MEMORYSTATUSEX s = {};
+  s.dwLength = sizeof(s);
+  return GlobalMemoryStatusEx(&s) ? static_cast<size_t>(s.ullTotalPhys) : 0;
+#elif defined(__linux__)
+  return static_cast<size_t>(sysconf(_SC_PHYS_PAGES)) * static_cast<size_t>(sysconf(_SC_PAGE_SIZE));
+#else
+  return 0;
+#endif
+}
+
+}  // namespace
+
+const Processor& processor() {
+  static const Processor one = [] {
+    Processor p;
+#ifdef RIFE_X86
+    p.x86 = true, p.name = brand(), p.avx2 = has_avx2();
+#endif
+    if (p.name.empty()) p.name = "Processor";
+    p.cores = cores(), p.memory = memory();
+    return p;
+  }();
+  return one;
+}
+
+const Kernels* kernels() {
+#ifdef RIFE_X86
+  if (processor().avx2) return &avx2();
+#endif
+  return nullptr;
+}
+
+#ifdef RIFE_X86
+void Pool::pause() { _mm_pause(); }
+NoTiny::NoTiny() : before_(_mm_getcsr()) { _mm_setcsr(before_ | 0x8040); }
+NoTiny::~NoTiny() { _mm_setcsr(before_); }
+#else
+void Pool::pause() { std::this_thread::yield(); }
+NoTiny::NoTiny() : before_(0) {}
+NoTiny::~NoTiny() = default;
+#endif
+
+void Pool::live() {
+  const NoTiny none;
+  for (uint32_t seen = 0;;) {
+    for (int i = 0; i < kLooks && turn_ == seen; ++i) pause();
+    if (turn_ == seen) {
+      std::unique_lock<std::mutex> lock(mutex_);
+      wake_.wait(lock, [&] { return turn_ != seen; });
+    }
+    seen = turn_;
+    {
+      const std::lock_guard<std::mutex> lock(mutex_);
+      if (ended_) return;
+    }
+    ++inside_;
+    if (open_) work();
+    --inside_;
+  }
+}
+
+}  // namespace cpu

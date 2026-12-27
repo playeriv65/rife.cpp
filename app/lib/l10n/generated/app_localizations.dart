@@ -1388,6 +1388,18 @@ abstract class L10n {
   /// **'DSP with matrix units'**
   String get featureDsp;
 
+  /// No description provided for @featureVectors.
+  ///
+  /// In en, this message translates to:
+  /// **'256-bit vectors'**
+  String get featureVectors;
+
+  /// No description provided for @featureCores.
+  ///
+  /// In en, this message translates to:
+  /// **'Cores'**
+  String get featureCores;
+
   /// No description provided for @useYes.
   ///
   /// In en, this message translates to:

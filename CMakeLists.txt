@@ -78,11 +78,20 @@ function(rife_opponents name kernels)
   target_compile_definitions(${name} PUBLIC RIFE_OPPONENTS)
 endfunction()
 
+# The engine on the processor. One file is compiled for newer processors than the rest, which asks for them when it runs
+add_library(rife_cpu OBJECT src/engine/cpu/engine.cpp src/engine/cpu/network.cpp src/engine/cpu/processor.cpp)
+target_include_directories(rife_cpu PRIVATE include)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+  target_sources(rife_cpu PRIVATE src/engine/cpu/avx2.cpp)
+  set_source_files_properties(src/engine/cpu/avx2.cpp PROPERTIES COMPILE_OPTIONS "$<IF:$<BOOL:${MSVC}>,/arch:AVX2,-mavx2;-mfma;-mf16c>")
+endif()
+
 # rife_vulkan(<name> <STATIC or SHARED> <kernels>)
 function(rife_vulkan name kind kernels)
   rife_library(${name} ${kind} src/engine/vulkan/compiler.cpp src/engine/vulkan/engine.cpp src/engine/vulkan/network.cpp src/engine/vulkan/rates.cpp
                src/engine/vulkan/tune.cpp src/engine/vulkan/vulkan.cpp src/engine/vulkan/weights.cpp $<TARGET_OBJECTS:${kernels}> $<TARGET_OBJECTS:rife_measuring_kernels>)
   rife_uses_vulkan(${name})
+  target_sources(${name} PRIVATE $<TARGET_OBJECTS:rife_cpu>)
   if(ANDROID)
     target_sources(${name} PRIVATE src/engine/vulkan/android.cpp)
     target_link_libraries(${name} PRIVATE nativewindow)

@@ -4,11 +4,13 @@ import importlib.util
 import sys
 import types
 
+import check
 import numpy as np
 import pytest
 import rife
 import torch
-from conftest import ROOT
+from conftest import ABOUT, ROOT, random_state
+from convert import layers, write
 
 H, W = 90, 160
 FILM_TO_60 = 60 / (24000 / 1001)
@@ -102,7 +104,7 @@ def test_parts_of_the_engine_can_be_turned_off(library, small_model, monkeypatch
     monkeypatch.setattr(rife, 'loaded', lambda backend: library)
     monkeypatch.setenv('RIFE_STUB_LOG', str(tmp_path / 'log'))
     rife.Interpolator(small_model, off=['all', 'correction'], output_filter='bilinear')(picture(0), picture(1))
-    assert ', off 7, filter bilinear' in (tmp_path / 'log').read_text()
+    assert ', off 15, filter bilinear' in (tmp_path / 'log').read_text()
 
 
 def test_refused(between, small_model):
@@ -154,3 +156,24 @@ def test_the_node_for_comfyui(library, small_model, monkeypatch):
     assert out.shape == (8, H, W, 3) and out.dtype == torch.float32
     assert abs(out[4] - images[2]).max() < 1e-4  # at 1.6
     assert len(seen) == 1 + 8
+
+
+def test_the_processor_is_the_last_device(library, small_model, monkeypatch):
+    monkeypatch.setattr(rife, 'loaded', lambda backend: library)
+    assert [d.name for d in rife.devices()] == ['stub', 'old', 'stub processor']
+    assert rife.Interpolator(small_model).options['gpu'] == 0
+    a, b = picture(0), picture(1)
+    np.testing.assert_array_equal(rife.Interpolator(small_model, device=-1)(a, b, 0.7), b)
+
+
+def test_the_processor_replaces_a_gpu_with_wrong_pictures(library, tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(rife, 'loaded', lambda backend: library)
+    path = tmp_path / 'checked.gguf'
+    write(path, layers(random_state((32, 16), 2)), 'checked', [4, 2], check=check.packed(check.frame(0)), **ABOUT)
+    monkeypatch.setenv('XDG_CACHE_HOME', str(tmp_path)), monkeypatch.setenv('LOCALAPPDATA', str(tmp_path))
+    monkeypatch.setenv('RIFE_STUB_FAULTS', 'plain=wrong')
+    a, b = picture(0), picture(1)
+    np.testing.assert_array_equal(rife.Interpolator(path)(a, b, 0.7), b)
+    assert [r.getMessage().endswith('the processor computes: stub processor') for r in caplog.records] == [True]
+    with pytest.raises(rife.Error, match='wrong pictures'):
+        rife.Interpolator(path, device=0)(a, b, 0.7)

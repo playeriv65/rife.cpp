@@ -1,4 +1,4 @@
-// rife.cpp: the frames between two video frames, computed by the network RIFE on a GPU, with Vulkan or CUDA.
+// rife.cpp: the frames between two video frames, computed by the network RIFE on a GPU, with Vulkan or CUDA, or on the processor.
 //
 // A function that fails returns NULL or a status; rife_error() has the reason as text. Strings are UTF-8. Set a structure to zero before you fill it
 // (`= {0}`): zero is what a field that you do not know should have, also one that a later version adds.
@@ -29,7 +29,7 @@ typedef enum rife_status {
   RIFE_OK = 0,
   RIFE_BAD_ARGUMENT = 1,
   RIFE_BAD_MODEL = 2,      // no such file, or not one that this version reads
-  RIFE_NO_DEVICE = 3,      // no such GPU, or one without a feature that the network needs
+  RIFE_NO_DEVICE = 3,      // no such GPU, or one (or a processor) without a feature that the network needs
   RIFE_FAILED = 4,         // out of memory, device lost
   RIFE_WRONG_PICTURE = 5,  // this GPU with this driver computes the test picture of the model wrongly or crashes at it (rife_checks)
   RIFE_BUSY = 6,           // rife_tune: other programs use the GPU, or its clock does not settle
@@ -79,12 +79,17 @@ typedef enum rife_part {
   RIFE_SHARED_RUN = 1,        // outputs between the same two frames share a run of the network, except in fast motion; off: every output has a run for its time
   RIFE_LOCAL_CORRECTION = 2,  // the last step of the correction only where the step before leaves a difference; off: everywhere
   RIFE_CORRECTION = 4,        // the flow is corrected on the full frames
-  RIFE_ALL_PARTS = 7
+  RIFE_SPARSE_MOTION = 8,     // only on the processor: the motion at the time of an output is found for every second pixel of every second row and is linear
+                              // between them; off: for every pixel. GPUs always do the latter
+  RIFE_ALL_PARTS = 15
 } rife_part;
+
+// In place of a GPU: the processor of the computer computes, the same pictures, slower. It needs AVX2 (docs/cpu.md); rife_describe_gpu tells of it too
+#define RIFE_PROCESSOR (-1)
 
 typedef struct rife_options {
   const char* model;   // file made by tools/convert.py
-  int gpu;             // 0 to rife_gpu_count() - 1
+  int gpu;             // 0 to rife_gpu_count() - 1, or RIFE_PROCESSOR
   int network_height;  // the network sees a smaller picture if the video has more lines (pixels of its shorter side); 0: as the levels of the
                        // model say. The output is always sampled from the full frames
   int realtime;       // 1: for playback. A level that is asked for (rife_pick_level, rife_level_ready) is made ready and timed on a thread of low priority, and
@@ -113,8 +118,8 @@ typedef struct rife rife;
 //
 // It does wait the first time that a model runs on a GPU with its driver and this version of the library: then it computes the test picture of the model file,
 // which takes as long as compiling the kernels for it (docs/vulkan.md). If the picture is wrong it takes the kernels without matrix units, and if that is
-// wrong too it fails with RIFE_WRONG_PICTURE: show the video as it is. What it has found lies in the folder of `cache`; a program that cannot write there has
-// it for as long as it runs. Open the network on a thread of its own if a film plays meanwhile
+// wrong too it fails with RIFE_WRONG_PICTURE: show the video as it is, or open RIFE_PROCESSOR if nobody has chosen the GPU. What it has found lies in the
+// folder of `cache`; a program that cannot write there has it for as long as it runs. Open the network on a thread of its own if a film plays meanwhile
 RIFE_API rife* rife_open(const rife_options* options, const rife_video* video);
 RIFE_API void rife_close(rife* r);
 
@@ -224,6 +229,9 @@ RIFE_API const rife_gpu* rife_describe_gpu(int gpu);  // NULL: no such GPU
 // is the same in both. Negative and NULL: no CUDA, see rife_error()
 RIFE_API int rife_cuda_gpu_count(void);
 RIFE_API const rife_gpu* rife_describe_cuda_gpu(int gpu);
+// What to take where nobody has chosen: the first GPU that runs the engine, or RIFE_PROCESSOR if there is none and the processor can. The library never
+// replaces the GPU that it is asked for. Who takes the processor in place of a GPU says so. 0 if nothing here can: opening it says why
+RIFE_API int rife_best_gpu(void);
 
 // A computation of a model's test picture on a GPU with its present driver, by this version of the library
 typedef struct rife_check {

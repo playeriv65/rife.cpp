@@ -590,7 +590,7 @@ def test_benchmark_tells_a_wrong_picture(rife, program, tmp_path, monkeypatch):
     try:
         for right, status in ((first, 0), (second, 1)):
             write(path, layers(random_state((32, 16), 2)), 'checked', [4, 2], check=check.packed(right), **ABOUT)
-            result = rife('device.benchmark', model='checked', width=W, height=H, seconds=0.1, status=status)
+            result = rife('device.benchmark', model='checked', device=0, width=W, height=H, seconds=0.1, status=status)
             assert result.get('check_db') == 99 if status == 0 else result['code'] == 'wrong_picture'
     finally:
         path.unlink()

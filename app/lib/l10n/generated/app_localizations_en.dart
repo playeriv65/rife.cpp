@@ -740,6 +740,12 @@ class L10nEn extends L10n {
   String get featureDsp => 'DSP with matrix units';
 
   @override
+  String get featureVectors => '256-bit vectors';
+
+  @override
+  String get featureCores => 'Cores';
+
+  @override
   String get useYes => 'Used';
 
   @override

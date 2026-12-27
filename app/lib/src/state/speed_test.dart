@@ -513,10 +513,8 @@ class SpeedTest extends ChangeNotifier {
   Future<void> _identify() async {
     try {
       final program = await _rife.run('actions', const {});
-      final test = [for (final action in program['actions']! as List) RifeAction.fromJson(action as Json)]
-          .firstWhere((action) => action.id == 'device.presets');
       final gpus = ((await _rife.run('device.list', const {}))['items']! as List).cast<Json>();
-      final gpu = gpus.firstWhere((gpu) => gpu['id'] == (_device ?? test['device']!.defaultValue));
+      final gpu = _device == null ? gpus.first : gpus.firstWhere((gpu) => gpu['id'] == _device);
       _gpu = gpu['name'] as String?;
       _driver = gpu['driver'] as String?;
       _id = gpu['id'] as String?;

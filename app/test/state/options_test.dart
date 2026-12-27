@@ -16,7 +16,7 @@ void main() {
   List<String> shown(Options options) => [for (final param in options.shown) param.name];
 
   test('the defaults come from the program', () {
-    const network = {'model': '4.25.lite-exits', 'level': 'quality', 'device': '0'};
+    const network = {'model': '4.25.lite-exits', 'level': 'quality'};
     expect(options('video.interpolate').arguments, {'fps': '60', 'format': 'source', ...network});
     expect(options('video.slow_motion').arguments, {'slowdown': 2, 'sound': 'slow', 'format': 'source', ...network});
   });
@@ -24,6 +24,14 @@ void main() {
   test('a list with one entry leaves nothing to choose', () {
     catalog.lists['device.list'] = const [ListItem('0', 'GPU')];
     expect(shown(options('video.interpolate')), ['fps', 'format', 'model', 'level']);
+  });
+
+  test('without a choice the first device is shown, and the program takes it itself', () {
+    catalog.lists['device.list'] = const [ListItem('cpu', 'Processor'), ListItem('0', 'GPU')];
+    final chosen = options('video.interpolate');
+    expect((chosen['device'], chosen.arguments['device']), ('cpu', null));
+    chosen['device'] = '0';
+    expect(chosen.arguments['device'], '0');
   });
 
   test('without a GPU everything else can still be chosen', () async {

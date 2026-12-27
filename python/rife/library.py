@@ -79,7 +79,7 @@ class Gpu(c.Structure):
 
 
 RGB, BGR = 1, 3  # rife_order
-PARTS = {'shared_run': 1, 'local_correction': 2, 'correction': 4, 'all': 7}  # rife_part
+PARTS = {'shared_run': 1, 'local_correction': 2, 'correction': 4, 'sparse_motion': 8, 'all': 15}  # rife_part
 
 
 class Change(c.Structure):
@@ -108,6 +108,10 @@ class Check(c.Structure):
 
 class Wish(c.Structure):
     _fields_ = [('level', c.c_int), ('stays', c.c_int)]
+
+
+PROCESSOR = -1  # in place of a GPU
+WRONG_PICTURE = 5  # rife_status
 
 
 class Error(RuntimeError):

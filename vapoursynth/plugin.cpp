@@ -15,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -26,6 +27,7 @@
 #include "../src/core/parts.h"
 #include "../src/core/timeline.h"
 #include "../src/core/times.h"
+#include "../src/core/without_gpu.h"
 #include "rife.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -574,16 +576,14 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     const int parts = none ? 0 : parts_of(off);
     const char* const filter = api->mapGetData(args, "output_filter", 0, &none);  // null: that of the model
     const char* const arithmetic = api->mapGetData(args, "arithmetic", 0, &none);
-    const rife_options options{model.c_str(),
-                               static_cast<int>(integer("gpu_id", 0)),
-                               static_cast<int>(integer("network_height", 0)),
-                               d->realtime > 0,
-                               nullptr,
-                               0,
-                               parts,
-                               filter,
-                               arithmetic,
-                               nullptr};
+    const bool named = api->mapNumElements(args, "gpu_id") >= 0;
+    static std::mutex wrong_mutex;
+    static std::set<std::string> wrong;  // models that the GPU which nobody has named computes wrongly. A script runs again at every seek
+    const std::lock_guard<std::mutex> lock(wrong_mutex);
+    const int gpu = !named && wrong.count(model) ? RIFE_PROCESSOR : static_cast<int>(integer("gpu_id", rife_best_gpu()));
+    const auto say = [&](const std::string& what) { api->logMessage(mtInformation, ("RIFE: " + what).c_str(), core); };
+    if (gpu == RIFE_PROCESSOR && !named && !wrong.count(model)) say(without_gpu());
+    rife_options options{model.c_str(), gpu, static_cast<int>(integer("network_height", 0)), d->realtime > 0, nullptr, 0, parts, filter, arithmetic, nullptr};
     const auto text = [&](const char* key, const char* otherwise) {
       const char* const v = api->mapGetData(args, key, 0, &none);
       return std::string(none ? otherwise : v);
@@ -591,7 +591,13 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     d->log = text("log", ""), d->status = text("status", ""), d->limit = text("limit", "");
     static std::atomic<uint64_t> filters{0};
     d->ids = filters++ << 32;
-    d->network = Network::open(options, d->video);
+    try {
+      d->network = Network::open(options, d->video);
+    } catch (const WrongPicture&) {
+      if (named || gpu == RIFE_PROCESSOR || !processor_instead()) throw;
+      say(instead_of_gpu()), wrong.insert(model);
+      options.gpu = RIFE_PROCESSOR, d->network = Network::open(options, d->video);
+    }
     d->levels.resize(rife_levels(d->network->get()));
     d->level = rife_find_level(d->network->get(), text("level", "quality").c_str()), d->now = d->level;
     if (d->level.level < 0) throw std::runtime_error(rife_error());

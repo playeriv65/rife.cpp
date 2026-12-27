@@ -254,6 +254,8 @@
   "featureSubgroups": "SIMD width",
   "featureTimestamps": "GPU timer",
   "featureDsp": "DSP with matrix units",
+  "featureVectors": "256-bit vectors",
+  "featureCores": "Cores",
   "useYes": "Used",
   "useOnRequest": "Optional",
   "useNo": "Not used",

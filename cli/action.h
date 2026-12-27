@@ -2,6 +2,7 @@
 #pragma once
 #include <functional>
 #include <map>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -37,12 +38,14 @@ class Arguments {
  public:
   Arguments(const std::vector<Parameter>& parameters, const std::vector<std::string>& given);  // name=value; throws bad_argument
   bool has(const std::string& name) const { return values_.count(name) != 0; }
+  bool given(const std::string& name) const { return given_.count(name) != 0; }
   const std::string& text(const std::string& name) const { return values_.at(name); }  // given or standard
   double number(const std::string& name) const;
   int integer(const std::string& name) const { return static_cast<int>(number(name)); }
 
  private:
   std::map<std::string, std::string> values_;
+  std::set<std::string> given_;
 };
 
 struct Run {

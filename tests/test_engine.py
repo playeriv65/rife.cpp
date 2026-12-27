@@ -1,5 +1,5 @@
-"""The network on the GPU against PyTorch, through the C interface. Mesa's Vulkan for the CPU runs the kernels here, with the matrix step written out; so every shape
-of the step that GPUs have is tested without one. A real GPU: RIFE_GPU=<UUID as nvidia-smi shows it>, and RIFE_BACKEND=cuda for its other engine."""
+"""The network against PyTorch, through the C interface. Mesa's Vulkan for the CPU runs the kernels here, with the matrix step written out; so every shape
+of the step that GPUs have is tested without one. `cpu` is the engine for computers without a GPU. A real GPU: RIFE_GPU=<UUID as nvidia-smi shows it>, and RIFE_BACKEND=cuda for its other engine."""
 
 import itertools
 import json
@@ -19,12 +19,11 @@ import torch
 from codes import write_codes
 from conftest import ABOUT, BACKEND, GPU, LAVAPIPE, ROOT, built, random_state
 from convert import checked, layers, write
-from reference import ALL_PARTS, CORRECTION, LOCAL_CORRECTION, SHARED_RUN, Integers, Reference
-from rife.library import Error, Library, Video, frame
+from reference import ALL_PARTS, CORRECTION, LOCAL_CORRECTION, SHARED_RUN, SPARSE_MOTION, Integers, Reference
+from rife.library import PROCESSOR, Error, Library, Video, frame
 
 pytestmark = [
     pytest.mark.engine,
-    pytest.mark.skipif(not (GPU or LAVAPIPE), reason="needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU"),
 ]
 
 
@@ -33,24 +32,40 @@ CACHED = GPU and BACKEND == 'vulkan'  # Mesa's for the CPU keeps nothing, and CU
 LACKS = os.environ.get('RIFE_LACKS')
 
 # For what does not depend on the shape of the matrix step
-one_step = pytest.mark.parametrize('engine', [None if GPU else '16'], indirect=True)
+one_step = pytest.mark.parametrize('engine', [None] if GPU else ['16', 'cpu'], indirect=True)
+of_vulkan = pytest.mark.parametrize('engine', [None if GPU else '16'], indirect=True)  # and not for the processor
 
 
 @pytest.fixture(
     scope='module',
     params=[None]
     if GPU
-    else ['16', '16 fp32', '16 rows', '16 columns', '64', 'plain', 'plain fp32', 'plain registers', 'no fp16'],
+    else ['16', '16 fp32', '16 rows', '16 columns', '64', 'plain', 'plain fp32', 'plain registers', 'no fp16', 'cpu'],
 )
 def engine(request):
     """The library, for one shape of the matrix step, and with the kernels per pixel of NVIDIA (fp32). RIFE_LACKS=shaderFloat16 beside RIFE_GPU: that GPU as if it
     had no 16-bit arithmetic"""
+    if request.param == 'cpu':
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(reference.Flow, 'HALF', False)
+            yield OnProcessor(built('rife'))
+        return
+    if not (GPU or LAVAPIPE):
+        pytest.skip("needs Mesa's Vulkan for the CPU (lavapipe) or RIFE_GPU")
     with pytest.MonkeyPatch.context() as environment:
         if request.param == 'no fp16':
             environment.setenv('RIFE_LACKS', 'shaderFloat16')
         elif request.param:
             environment.setenv('RIFE_STEP', request.param)
         yield Library(built(('rife_faulty' if LACKS else 'rife') if GPU else 'rife_emulated'), BACKEND)
+
+
+class OnProcessor(Library):
+    """The library whose GPU 0 is the processor"""
+
+    def open(self, model, video, gpu=0, off=0, exact=True, **options):
+        """exact: without the one part that it has beside those of the reference"""
+        return super().open(model, video, gpu=PROCESSOR, off=off | (SPARSE_MOTION if exact else 0), **options)
 
 
 def untrained(path, push=0, seed=0, structure=None, **options):
@@ -132,6 +147,24 @@ def test_blocks_of_every_width(engine, tmp_path, widths):
     assert psnr(made, expected, 255) > 50
 
 
+@pytest.mark.parametrize('engine', [None if GPU else 'cpu'], indirect=True)
+def test_motion_between_every_second_pixel(engine, tmp_path):
+    """The one approximation of the processor, SPARSE_MOTION: at another time than that of the run the motion is linear between places two pixels apart. Close to the reference where
+    motion is smooth, as here; and without it the pictures are others, so the option is there"""
+    if not isinstance(engine, OnProcessor):
+        pytest.skip('only the processor does so')
+    path = tmp_path / 'net.gguf'
+    write(path, layers(random_state((32, 16), 2)), 'smooth', [8, 4], None, 'bspline9', [(0, 0), (0, 1)], **ABOUT)
+    a, b = pictures(2, 360, 640)
+    made = {}
+    for exact in (True, False):
+        with engine.open(path, Video(640, 360, 8, 0, 0, 1), exact=exact) as network:
+            made[exact] = [network.interpolate(rgb(a, 1), rgb(b, 2), t, 1) for t in (0.5, 0.4)]
+    expected = Reference(path).planes(*(torch.from_numpy(x) / 255 for x in (a, b)), 0.4, 1, rgb=True)
+    assert np.array_equal(made[True][0], made[False][0]) and not np.array_equal(made[True][1], made[False][1])
+    assert psnr(made[False][1], expected, 255) > 50
+
+
 def cut_everywhere(cache, library, kernels, cut):
     """The file of `rife_tune` as if this cut were the fastest for every layer"""
     gpu = library.describe_gpu(library.gpu(GPU) if GPU else 0).contents
@@ -148,6 +181,8 @@ def cut_everywhere(cache, library, kernels, cut):
 
 
 def test_every_cut_computes_the_same(engine, opened, tmp_path):
+    if isinstance(engine, OnProcessor):
+        pytest.skip('the processor has no cuts')
     a, b = pictures(2, 128, 256, grain=0.2)
 
     def made():
@@ -226,7 +261,7 @@ def test_a_wider_filter_for_the_reduced_picture(engine, tmp_path, monkeypatch, h
 
 
 @pytest.mark.parametrize(
-    'engine', [None] if GPU else ['16', '64'], indirect=True
+    'engine', [None] if GPU else ['16', '64', 'cpu'], indirect=True
 )  # these keep the grain more exact than plain fp16
 @pytest.mark.parametrize('one', [*AVERAGED, 'resconvs'])
 def test_every_part_of_that_structure_alone(engine, tmp_path, monkeypatch, one):
@@ -358,7 +393,7 @@ def unchecked(tmp_path_factory):
     return path, tensors
 
 
-@one_step
+@of_vulkan
 def test_wrong_kernels_for_matrices_are_not_used(engine, unchecked, tmp_path, monkeypatch):
     """The film then has the pictures of the plain ones, and the note says which part of the network was wrong"""
     if GPU and (BACKEND != 'vulkan' or not engine.describe_gpu(engine.gpu(GPU)).contents.kernels.startswith(b'matrix')):
@@ -395,7 +430,7 @@ def test_wrong_with_every_kernel(engine, unchecked, tmp_path):
         assert ('wrong from' in str(e.value)) == ('check_stages' in stages)
 
 
-@one_step
+@of_vulkan
 @pytest.mark.parametrize('wrong', [False, True])
 def test_bench_ends_with_an_error_at_a_wrong_picture(engine, small_model, tmp_path, wrong):
     """So that a job that is completed on some GPU has shown right pictures there"""
@@ -437,7 +472,7 @@ def test_outputs_share_a_run(opened):
             np.testing.assert_array_equal(show(*call), made)
 
 
-@one_step
+@of_vulkan
 def test_a_gap_changes_only_the_time(opened):
     frames = pictures(5, 128, 256)
     given = lambda i: rgb(frames[i], i)
@@ -677,7 +712,7 @@ def test_playing_begins_before_all_levels_are_ready(opened, tmp_path):
         assert wait(lambda: network.pick_level(1e-6, 1) == 0)  # all are too slow: the fastest one
 
 
-@one_step
+@of_vulkan
 def test_kernels_are_counted_while_they_are_compiled(opened):
     with opened(Video(128, 128, 8, 0, 0, 1), realtime=True) as network:
         level, seen = network.levels() - 1, []
@@ -693,7 +728,7 @@ def test_kernels_are_counted_while_they_are_compiled(opened):
         assert list(done) == sorted(done)
 
 
-@one_step
+@of_vulkan
 def test_closing_does_not_wait_for_the_compiler(engine, model, tmp_path):
     """Nor does a program that ends then crash: the driver may still work on a kernel. What is compiled by then is not lost"""
     script = f"""
@@ -716,7 +751,7 @@ for wait in (0, 0.05, 0.3, 1):
     assert not CACHED or [file.suffix for file in tmp_path.iterdir()] == ['.bin']
 
 
-@one_step
+@of_vulkan
 def test_the_cache_after_an_update_of_the_driver(opened, tmp_path):
     """The driver ignores what another version of it wrote, and what it compiles now takes its place"""
     video = Video(128, 128, 8, 0, 0, 1)
@@ -731,7 +766,7 @@ def test_the_cache_after_an_update_of_the_driver(opened, tmp_path):
     assert all(0.5 * size < file.stat().st_size < 2 * size for file, size in sizes.items())
 
 
-@one_step
+@of_vulkan
 def test_two_programs_with_one_cache(opened, tmp_path):
     """Each adds its kernels to those of the other"""
     a, b = pictures(2, 128, 128)

@@ -37,7 +37,7 @@ Exit status: 0 done; 1 the action failed; 2 not run (wrong arguments, a program,
 | `curl_missing` | 2 | downloads need the program `curl` |
 | `ffmpeg_missing` | 2 | neither `ffmpeg` nor `ffprobe` may be missing |
 | `model_missing` | 2 | no model file, or not one this version reads; `model.download`: the catalog has no such model |
-| `no_device` | 2 | no GPU with Vulkan (or CUDA), or not the one asked for |
+| `no_device` | 2 | no GPU with Vulkan (or CUDA) and no processor that can take its place, or not the one asked for |
 | `no_encoder` | 2 | nothing on this computer encodes the codec |
 | `input_missing` | 1 | |
 | `input_unreadable` | 1 | not a video, or damaged |
@@ -47,7 +47,7 @@ Exit status: 0 done; 1 the action failed; 2 not run (wrong arguments, a program,
 | `disk_full` | 1 | |
 | `device_failed` | 1 | out of memory, or the driver stopped |
 | `device_busy` | 1 | `device.tune`: other programs use the GPU, or its clock does not settle; nothing is changed |
-| `wrong_picture` | 1 | this GPU with this driver computes wrong pictures, or crashed at the check, with every kind of kernels |
+| `wrong_picture` | 1 | the GPU that `device` names computes wrong pictures with its driver, or crashed at the check, with every kind of kernels. Without `device` the processor takes its place, if it can |
 | `ffmpeg_failed` | 1 | the message has ffmpeg's own reason |
 | `no_connection` | 1 | the server cannot be reached, refused, or stopped sending; the message has curl's own reason |
 | `download_damaged` | 1 | what arrived is not the file of the catalog; it is deleted |
@@ -133,7 +133,7 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 
 | action | further fields of an item |
 |---|---|
-| `device.list` | GPUs with Vulkan, the best one first, or with `backend=cuda` those of CUDA in its order; `uuid` stays the same when the order changes; `kernels`: `matrix 16x16x16` (or `16x8x16`, `64x64x16`) where the driver has matrix units that the kernels are written for, else `plain`, which takes 1.2 to 1.5 times as long; also `plain` where the matrix units are wrong or untried ([vulkan.md](vulkan.md)) |
+| `device.list` | GPUs with Vulkan, the best one first, and the processor as `cpu` if it can compute ([cpu.md](cpu.md)). The first item is what is taken where no `device` is given: the processor only comes first if no GPU runs the engine, and a line on stderr then says so. Or with `backend=cuda` those of CUDA in its order; `uuid` stays the same when the order changes; `kernels`: `matrix 16x16x16` (or `16x8x16`, `64x64x16`) where the driver has matrix units that the kernels are written for, else `plain`, which takes 1.2 to 1.5 times as long; also `plain` where the matrix units are wrong or untried ([vulkan.md](vulkan.md)) |
 | `model.list` | `date` (`2026-12-20`), `unfinished`, `description`, `license`, `levels`: what this model has, a list of `lines` (1080, 1440, 2160: frames up to this size), `all` levels, the `automatic` ones among them that are taken without being named, and `smooth`, `balanced`, `quality`: the levels that the presets are without a speed test; more [below](#models). Beside `items`: `unreadable`, messages about files that this version does not read |
 
 `device.describe device=0` says what a GPU is and how the engine runs there: the fields of its item in `device.list` and
@@ -201,7 +201,7 @@ With `known`, `sizes` of an earlier result as JSON, nothing is timed: the result
 A player hands the level on as `max-720/4`: from this one down, whatever the GPU keeps up with.
 
 Whatever makes frames computes one picture first when a model is new to a GPU, its driver or this version of the program; its right values are in the model file. `check_db` says how close this GPU came, 60 and more are
-usual. Under 50 the kernels without matrix units are tried, which `kernels` of the result then names, and if those are wrong too the action fails with `wrong_picture` ([vulkan.md](vulkan.md)). A model file without these values is
+usual. Under 50 the kernels without matrix units are tried, which `kernels` of the result then names, and if those are wrong too the processor computes, or, with `device` given, the action fails with `wrong_picture` ([vulkan.md](vulkan.md)). A model file without these values is
 not checked, and `check_db` is left out.
 
 ### Models
@@ -281,7 +281,7 @@ The letters are those of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-v
 | `-i` with a video, `-r rate` | - | new |
 | `-m` | folder with files for ncnn | a name from `model.list` or a GGUF file. `rife-v4.25-lite` means `4.25.lite-exits`; any other name too, with a line on stderr |
 | `-n`, `-s` | only with models of version 4 | always |
-| `-g` | `-1` is the CPU, `0,1` are two GPUs | `-1` is refused; of several the first one is used, with a line on stderr |
+| `-g` | `-1` is the CPU, `0,1` are two GPUs | `-1` is the processor too ([cpu.md](cpu.md)); of several the first one is used, with a line on stderr |
 | `-j` | threads | no effect |
 | `-u` | motion at half the size | `level=1080/4`: a smaller picture for the network where the video is larger than that |
 | `-x`, `-z` | averages of several runs | no effect, with a line on stderr |

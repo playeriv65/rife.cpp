@@ -19,9 +19,9 @@ class Tuning extends ChangeNotifier {
     _devices.addListener(notifyListeners);
   }
 
-  /// The GPU, if the engine runs there.
+  /// The GPU, if the engine runs there. For the processor there is nothing to choose from.
   Device? get _gpu => switch (_devices.all.firstOrNull) {
-    final gpu? when gpu.missing == null => gpu,
+    final gpu? when gpu.missing == null && !gpu.isProcessor => gpu,
     _ => null,
   };
   bool get possible => _gpu != null && _models.current != null;

@@ -69,3 +69,6 @@ struct Engine::Beside {
 std::unique_ptr<Engine> open_cuda(const rife_options& options, const rife_video& video);
 const rife_gpu* describe_cuda_gpu(int gpu);
 int count_cuda_gpus();
+// The engine on the processor of the computer (cpu/), a part of this library
+std::unique_ptr<Engine> open_cpu(const Model& model, const rife_options& options, const rife_video& video);
+const Engine::Gpu& describe_cpu();

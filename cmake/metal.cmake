@@ -32,6 +32,7 @@ target_include_directories(rife_metal_kernels PRIVATE src/engine/metal)
 function(rife_metal name kind)
   rife_library(${name} ${kind} src/engine/metal/metal.mm src/engine/metal/layers.cpp $<TARGET_OBJECTS:rife_metal_kernels> src/engine/vulkan/compiler.cpp
                src/engine/vulkan/engine.cpp src/engine/vulkan/network.cpp src/engine/vulkan/tune.cpp src/engine/vulkan/weights.cpp)
+  target_sources(${name} PRIVATE $<TARGET_OBJECTS:rife_cpu>)
   target_compile_definitions(${name} PUBLIC RIFE_METAL)
   set_source_files_properties(src/engine/metal/metal.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
   target_link_libraries(${name} PRIVATE "-framework Metal" "-framework Foundation")

@@ -48,7 +48,7 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --statistics          what the driver's compiler says about every kernel
   --code <directory>    also its machine code, one file per kernel
   --plain               the kernels for GPUs without a matrix step
-  --off <parts>         without these parts of the engine (rife_part): shared_run, local_correction, correction; or all. With commas between them
+  --off <parts>         without these parts of the engine (rife_part): shared_run, local_correction, correction, sparse_motion; or all. With commas between them
   --filter <name>       of the output, instead of the model file's: bspline9, catmull_rom, bilinear
   --arithmetic <name>   fp16 (default) or int8, if the model file holds both
   --levels <s>          only this: 100 frames of every level that the network can have for this clip, until so many seconds are over

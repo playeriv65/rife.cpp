@@ -1,4 +1,4 @@
-"""The pictures between two pictures, computed by the network RIFE on a GPU, with Vulkan or CUDA.
+"""The pictures between two pictures, computed by the network RIFE on a GPU, with Vulkan or CUDA, or on the processor.
 
   import rife
   between = rife.Interpolator()
@@ -11,6 +11,7 @@ well and give tensors on the same device; with the backend "cuda" those on its G
 
 import functools
 import itertools
+import logging
 import math
 import operator
 import sys
@@ -22,7 +23,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .library import BACKEND, BGR, PARTS, RGB, Error, Library, Video, frame
+from .library import BACKEND, BGR, PARTS, PROCESSOR, RGB, WRONG_PICTURE, Error, Library, Video, frame
 
 __all__ = ['PARTS', 'Error', 'Interpolator', 'Picture', 'count', 'devices']
 
@@ -44,8 +45,23 @@ class Device(NamedTuple):
 
 
 def devices(backend=BACKEND):
-    """The GPUs, the best one first; their places in the list are what `Interpolator(device=...)` takes with the same backend"""
-    return [Device(*gpu) for gpu in loaded(backend).gpus()]
+    """The GPUs, the best one first; their places in the list are what `Interpolator(device=...)` takes with the same backend. The last one, -1, is the processor, if it can and the
+    backend is not cuda"""
+    library = loaded(backend)
+    processor = backend != 'cuda' and library.describe_gpu(PROCESSOR).contents
+    if not processor or processor.missing:
+        return [Device(*gpu) for gpu in library.gpus()]
+    found = library.gpus() if library.gpu_count() > 0 else []
+    return [Device(*gpu) for gpu in found] + [Device(processor.name.decode(), processor.id.decode())]
+
+
+def best_device(backend):
+    library = loaded(backend)
+    best = 0 if backend == 'cuda' else library.lib.rife_best_gpu()
+    if best == PROCESSOR:
+        name = library.describe_gpu(best).contents.name.decode()
+        logging.getLogger('rife').warning('no GPU here runs the engine; the processor computes: %s', name)
+    return best
 
 
 def count(pictures, factor):
@@ -128,7 +144,7 @@ class Memory:
 
 class Interpolator:
     """`model`: a GGUF file for rife.cpp. `level`: "smooth", "balanced" or "quality", or the most lines that the network sees and the block after
-    which it stops, such as "720/4" or "all/4". `device`: a place in devices(). The network is loaded for the size and type of the first pictures, and
+    which it stops, such as "720/4" or "all/4". `device`: a place in devices(), -1 for the processor; without it the first GPU that runs the engine, or else the processor. The network is loaded for the size and type of the first pictures, and
     again when they change. Several threads may use one Interpolator.
 
     `backend`: "vulkan" (on a Mac "metal"), or "cuda" for NVIDIA GPUs from the generation Turing on, where the package has the file for it (docs/cuda.md). The pictures are the same.
@@ -137,9 +153,11 @@ class Interpolator:
     and "int8" for a network in 8 bit, if the model holds one."""
 
     def __init__(
-        self, model=MODEL, level='quality', device=0, off=(), output_filter=None, arithmetic=None, backend=BACKEND
+        self, model=MODEL, level='quality', device=None, off=(), output_filter=None, arithmetic=None, backend=BACKEND
     ):
         parts = functools.reduce(operator.or_, (PARTS[name] for name in off), 0)
+        self.named = device is not None
+        device = device if self.named else best_device(backend)
         self.model, self.options = (
             model,
             {'gpu': device, 'off': parts, 'output_filter': output_filter, 'arithmetic': arithmetic},
@@ -201,5 +219,16 @@ class Interpolator:
         with self.lock:
             if self.kind != kind:
                 self.network = None  # frees the memory of the last one first
-                self.network, self.kind = self.library.open(self.model, Video(*kind), **self.options), kind
+                self.network, self.kind = self._open(Video(*kind)), kind
             return self.network
+
+    def _open(self, video):
+        try:
+            return self.library.open(self.model, video, **self.options)
+        except Error as e:
+            processor = self.library.describe_gpu(PROCESSOR).contents
+            if self.named or self.library.backend == 'cuda' or e.code != WRONG_PICTURE or processor.missing:
+                raise
+            logging.getLogger('rife').warning('%s; the processor computes: %s', e, processor.name.decode())
+        self.options['gpu'] = PROCESSOR
+        return self.library.open(self.model, video, **self.options)

@@ -85,6 +85,8 @@ over 115 pairs of X4K1000FPS, Inter4K and UVG, at 480 / 720 lines, block 3; + is
 - `local_correction`: in the clip of the table half of the picture gets the last step. Over the 115 pairs it is 35% (P95 75%); the step then takes 0.10 instead of 0.21 ms on the 780M, and in full motion as long
   as before.
 
+- `sparse_motion` is a part of the engine for the processor alone, where it saves 30 of 156 ms on one core for two frames (`480/3`, 1080p, Xeon Gold 5218); what it does to the picture is in [cpu.md](cpu.md#pictures).
+
 ### In 8 bit
 
 `rife_options.arithmetic` "int8" (`--arithmetic int8` of bench) computes the network with maps and most filters in 8 bits ([model_file.md](model_file.md)). It is off by default and needs a model file that holds both; the published ones do

@@ -67,7 +67,6 @@ void main() {
       'format': 'editing',
       'model': 'nightly',
       'level': '720/4',
-      'device': '0',
     });
     expect(find.text('Waiting'), findsOneWidget);
 
