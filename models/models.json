@@ -15,7 +15,7 @@
       "minAppVersion": "0.1.0",
       "description": {
         "en-US": "RIFE 4.25.lite by hzwer, fine-tuned by us for 10 epochs so that it is faster and can stop early. Experimental.",
-        "zh-CN": "hzwer 的 RIFE 4.25.lite，由我们微调 10 轮，更快，也能提前结束。实验性质。"
+        "zh-CN": "基于 hzwer 的 RIFE 4.25.lite 微调，速度更快。"
       },
       "publisher": {
         "name": "rife.cpp, after hzwer",
@@ -36,7 +36,7 @@
       "minAppVersion": "0.1.0",
       "description": {
         "en-US": "Our own network, trained from scratch and still in training. Weak at large motion in 4K.",
-        "zh-CN": "我们从零训练的网络，还没练完。4K 大幅运动偏弱。"
+        "zh-CN": "从零训练的新模型，仍在训练中，4K 大幅运动的效果较弱。"
       },
       "publisher": {
         "name": "rife.cpp",

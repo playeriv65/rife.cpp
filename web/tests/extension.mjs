@@ -100,7 +100,7 @@ const cases = {
       await kept({ level: '720/4' }); // by hand, in RIFE Kit
       await popup.until(`$('#manual').textContent + !$('[aria-pressed=true]')`, (now) => now === 'By hand · 720 lines, 5 blockstrue', 2);
       await kept({ level: 'balanced', language: 'zh' });
-      await popup.says(/^24 → [3-6]\d 帧\/秒 · \d+ 行[四五]模块( · 跟不上)?$/, 3);
+      await popup.says(/^24 → [3-6]\d 帧\/秒 · \d+ 行[四五]模块( · 速度不足)?$/, 3);
       await kept({});
       await page.evaluate(`document.querySelector('video:not([src^=small])').pause()`);
       await popup.says(/^Paused, original picture$/, 2);

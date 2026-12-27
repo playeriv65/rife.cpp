@@ -133,11 +133,11 @@ const TESTS = {
     await app.tap('收起', 60, LAST);
     await app.sees('可以运行 RIFE'); // the button waits for the GPU
     await app.tap('测速');
-    await app.sees('重新测', 200);
+    await app.sees('重新测速', 200);
     await app.shot('phone_1_measured');
     console.log(await app.page.evaluate(`document.querySelector('#log pre').textContent`));
     await app.tap('播放器');
-    await app.tap('看演示');
+    await app.tap('播放演示');
     await app.until(film('v.videoWidth && v.currentTime > 0.5'), 'the demo');
     await app.until(frames, 'a new frame', 120);
     await sleep(9000); // the better levels
@@ -159,13 +159,13 @@ const TESTS = {
     const app = await open(`${receiver}; ${refusing("d.label.startsWith('b4_')")}`);
     await app.sees('可以运行 RIFE');
     await app.tap('测速');
-    await app.sees('不用', 300); // the question about the results stands before the page
+    await app.sees('不发送', 300); // the question about the results stands before the page
     await app.page.send('Page.navigate', { url: `${home}data/kit/index.html?log` });
     await app.ready();
-    await app.sees('重新测'); // the page knows its GPU
+    await app.sees('重新测速'); // the page knows its GPU
     await app.tap('发送报告', 60, placeOf('发送报告'));
     await app.tap('发送');
-    await app.sees('去 GitHub 提问题'); // it was sent
+    await app.sees('在 GitHub 上提交问题'); // it was sent
     await app.shot('phone_8_sent');
     const { log, about, platform, system, benchmark } = await app.page.evaluate('report');
     assert.deepEqual([about, platform], ['log', 'web']);
@@ -191,7 +191,7 @@ const TESTS = {
     await app.page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 2400, deviceScaleFactor: 1, mobile: true });
     await app.sees('可以运行 RIFE');
     await app.tap('测速');
-    await app.sees('不用', 100);
+    await app.sees('不发送', 100);
     await app.shot('phone_9_question');
     assert.equal(await app.page.evaluate('window.report'), undefined);
     const sent = async () => {
@@ -205,8 +205,8 @@ const TESTS = {
     };
     await app.tap('发送');
     console.log(JSON.stringify(await sent()));
-    assert(!(await app.page.evaluate(app.place('不用'))));
-    await app.tap('重新测');
+    assert(!(await app.page.evaluate(app.place('不发送'))));
+    await app.tap('重新测速');
     await sent();
     return app;
   },
@@ -216,14 +216,14 @@ const TESTS = {
     await app.sees('可以运行 RIFE'); // the button waits for the GPU
     const begin = performance.now();
     await app.tap('测速');
-    await app.sees('重新测', 200);
+    await app.sees('重新测速', 200);
     const [{ sizes }] = Object.values(JSON.parse(await app.page.evaluate(`localStorage.getItem('rife-kit')`)).speed);
     const items = sizes[0].items.map((i) => `${i.level} ${i.gpu_mean_ms.toFixed(2)} / ${i.gpu_p99_ms.toFixed(2)}`);
     console.log(`the test took ${((performance.now() - begin) / 1000).toFixed(1)} s; ms, mean / P99: ${items.join(', ')}`);
     const test = await app.page.evaluate('({ ...gpu })');
     assert.equal(test.used, 0);
     await app.tap('播放器');
-    await app.tap('看演示');
+    await app.tap('播放演示');
     await app.until(frames, 'a new frame', 120);
     await sleep(9000);
     const { used, most, refused } = await app.page.evaluate('({ ...gpu })');
@@ -256,7 +256,7 @@ const TESTS = {
       await app.page.send('Page.navigate', { url: `${home}data/kit/index.html?again` });
       await app.ready();
       await app.tap('播放器');
-      await app.tap('看演示');
+      await app.tap('播放演示');
       await app.until(frames, 'a new frame', 120);
       assert(!(await measured()), 'it is known from the visit before');
       const asked = await app.page.evaluate('[...asked]');
@@ -269,7 +269,7 @@ const TESTS = {
       await app.page.send('Page.navigate', { url: `${home}data/kit/index.html` });
       await app.ready();
       await app.tap('测速');
-      await app.sees('重新测', 300);
+      await app.sees('重新测速', 300);
       assert(await measured());
       return app;
     }
@@ -279,7 +279,7 @@ const TESTS = {
     const app = await open(refusing(`d.compute.module.code.includes('enable f16')`));
     await app.sees('可以运行 RIFE');
     await app.tap('测速');
-    await app.sees('重新测', 300);
+    await app.sees('重新测速', 300);
     assert((await app.page.evaluate('refused.size')) > 5);
     return app;
   },
@@ -289,12 +289,12 @@ const TESTS = {
     await app.tap('收起', 60, LAST);
     await app.sees('可以运行 RIFE');
     await app.tap('测速');
-    await app.sees('重新测', 300);
+    await app.sees('重新测速', 300);
     const said = await app.page.evaluate(`document.querySelector('#log pre').textContent`);
     assert.match(said, /b4_\w+ .*\(internal\): refused/);
     await app.shot('phone_7_level');
     await app.tap('播放器');
-    await app.tap('看演示');
+    await app.tap('播放演示');
     await app.until(frames, 'a new frame', 120);
     await sleep(9000);
     await app.until(frames, 'new frames after the better levels', 2);
@@ -306,12 +306,12 @@ const TESTS = {
   async again() {
     const app = await open(phone(1000, 'full'));
     await app.tap('播放器');
-    await app.tap('看演示');
+    await app.tap('播放演示');
     await app.until(frames, 'a new frame', 120);
     await sleep(3000);
     await app.page.evaluate('gpu.lose()');
     await app.until(`!${frames}`, 'the film as it is');
-    await app.until(`document.body.innerText.includes('已换成更省的方式')`, 'what happened');
+    await app.until(`document.body.innerText.includes('已切换到更省资源的方式')`, 'what happened');
     await app.shot('phone_5_again');
     await app.until(frames, 'a new frame after that', 120);
     return app;
@@ -322,14 +322,14 @@ async function tight(way) {
   const app = await open(phone(90, way));
   await app.sees('可以运行 RIFE'); // the button waits for the GPU
   await app.tap('测速');
-  await app.sees('重新测', 200);
+  await app.sees('重新测速', 200);
   assert(!(await app.page.evaluate(app.place('显存不足'))));
   const [test] = Object.values(JSON.parse(await app.page.evaluate(`localStorage.getItem('rife-kit')`)).speed);
   console.log(way, JSON.stringify(test.sizes));
   await app.shot(`phone_6_${way}`);
   assert(await app.page.evaluate('gpu.refused'));
   await app.tap('播放器');
-  await app.tap('看演示');
+  await app.tap('播放演示');
   await app.until(frames, 'a new frame', 120);
   await sleep(12000);
   await app.until(frames, 'new frames after the better levels', 2);

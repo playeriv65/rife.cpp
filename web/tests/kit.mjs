@@ -82,7 +82,7 @@ const WORDS = {
     subtitles: '字幕',
     add: '添加字幕文件',
     measure: '测速',
-    again: '重新测',
+    again: '重新测速',
     more: '更多',
     tools: '工具',
     interpolate: '补帧',
@@ -104,7 +104,7 @@ async function more(app, words, name) {
   const bad = join(files, '旧片 a.avi');
   writeFileSync(bad, 'no video');
   await app.drop(bad);
-  await app.sees('这个浏览器放不了这种格式');
+  await app.sees('浏览器不支持该格式');
   await app.shot(`${name}_8_unknown`);
   const second = join(files, '第二集：开始 b.mp4');
   copyFileSync(video, second);
@@ -140,7 +140,7 @@ async function halves(app, name) {
   const v = `const v = document.querySelector('video')`;
   const plays = `(() => { ${v}; return v?.currentTime > 0.2 && !v.paused && v.src; })()`;
   const whole = `(() => { ${v}; return v?.loop && !v.paused && v.src; })()`;
-  await app.click('看演示');
+  await app.click('播放演示');
   await app.sees('左右对比');
   await app.shot(`${name}_17_computing`);
   const began = Date.now(),
@@ -165,7 +165,7 @@ async function halves(app, name) {
   await app.page.send('Page.reload');
   await app.ready();
   await app.go('播放器');
-  await app.click('看演示');
+  await app.click('播放演示');
   await app.until(whole, 'the stored comparison', 10);
   await app.key('q', 'KeyQ');
 }

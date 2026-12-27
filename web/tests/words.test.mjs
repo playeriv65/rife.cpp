@@ -10,27 +10,27 @@ test('every state has its text in both languages', () => {
   for (const [state, zh, en] of [
     [frames(), '24 → 60 帧/秒 · 720 行五模块', '24 → 60 fps · 720 lines, 5 blocks'],
     [now({ ...playing, level: 'all/4' }, video, 'all/4'), '24 → 60 帧/秒 · 全部行五模块', '24 → 60 fps · All lines, 5 blocks'],
-    [frames({ served: 44, late: 0.3 }), '24 → 42 帧/秒 · 720 行五模块 · 跟不上', '24 → 42 fps · 720 lines, 5 blocks · Too slow'],
+    [frames({ served: 44, late: 0.3 }), '24 → 42 帧/秒 · 720 行五模块 · 速度不足', '24 → 42 fps · 720 lines, 5 blocks · Too slow'],
     [{ is: 'preparing' }, '补帧准备中', 'Preparing new frames'],
     [{ is: 'preparing', done: 12, needed: 47 }, '补帧准备中 · 编译 12 / 47', 'Preparing new frames · Compiling 12 / 47'],
-    [{ is: 'waiting' }, '正在等这个网页出现视频', 'Waiting for a video on this page'],
+    [{ is: 'waiting' }, '正在等待网页中出现视频', 'Waiting for a video on this page'],
     [{ is: 'paused' }, '已暂停，显示原片', 'Paused, original picture'],
     [{ is: 'loading' }, '视频正在加载', 'The video is loading'],
-    [{ is: 'enough', source: 59.94 }, '影片本来就有 60 帧/秒，不用补帧', 'The film already has 60 fps, nothing to add'],
-    [{ is: 'few' }, '视频不到 10 帧/秒，按原样播放', 'The video has fewer than 10 fps, playing without new frames'],
+    [{ is: 'enough', source: 59.94 }, '影片原本就有 60 帧/秒，无需补帧', 'The film already has 60 fps, nothing to add'],
+    [{ is: 'few' }, '视频低于 10 帧/秒，正在播放原片', 'The video has fewer than 10 fps, playing without new frames'],
     [{ is: 'protected' }, '视频受版权保护，无法补帧', 'This video is protected against copying, no new frames'],
     [
       { is: 'unreadable' },
-      '这个网站不让别的网页读取它的视频，不能补帧，按原样播放',
+      '该网站禁止其他网页读取视频，无法补帧，正在播放原片',
       'The site does not let other pages read this video, playing without new frames',
     ],
-    [{ is: 'insecure' }, '这个网页没有用 https，浏览器不允许补帧', 'This page does not use https, so the browser allows no new frames'],
+    [{ is: 'insecure' }, '该网页未使用 https，浏览器不允许补帧', 'This page does not use https, so the browser allows no new frames'],
     [
       { is: 'too_slow', ms: 41.3 },
-      '这块显卡放这个视频太慢（一个新画面 41 毫秒），按原样播放',
+      '显卡速度不足（每个新画面 41 毫秒），正在播放原片',
       'This GPU is too slow for this video (41 ms per frame), playing without new frames',
     ],
-    [{ is: 'failed', message: 'device lost' }, '补帧出错了，按原样播放: device lost', 'New frames failed, playing without them: device lost'],
+    [{ is: 'failed', message: 'device lost' }, '补帧出错，正在播放原片: device lost', 'New frames failed, playing without them: device lost'],
   ]) {
     assert.equal(line(state, 'zh'), zh);
     assert.equal(line(state, 'en'), en);

@@ -19,19 +19,19 @@ class L10nZh extends L10n {
   String get interpolate => '补帧';
 
   @override
-  String get interpolateAbout => '把视频变成 60 帧或其他帧率';
+  String get interpolateAbout => '将视频补到 60 帧或其他帧率';
 
   @override
   String get slowMotion => '慢动作';
 
   @override
-  String get slowMotionAbout => '把视频放慢 2、4、8 倍，补上中间的画面';
+  String get slowMotionAbout => '将视频放慢 2、4、8 倍，并生成中间画面';
 
   @override
   String get compare => '对比';
 
   @override
-  String get compareAbout => '原视频和结果放在一起，逐帧比较';
+  String get compareAbout => '并排显示原视频和结果，逐帧对比';
 
   @override
   String get dropVideos => '把视频拖到这里';
@@ -118,7 +118,7 @@ class L10nZh extends L10n {
   String get sound => '声音';
 
   @override
-  String get soundSlow => '一起放慢';
+  String get soundSlow => '同步放慢';
 
   @override
   String get soundKeep => '原速';
@@ -130,7 +130,7 @@ class L10nZh extends L10n {
   String get format => '格式';
 
   @override
-  String get formatSource => '和原视频一样';
+  String get formatSource => '与原视频相同';
 
   @override
   String get formatEditing => '用于剪辑（ProRes）';
@@ -176,7 +176,7 @@ class L10nZh extends L10n {
   String get save => '保存';
 
   @override
-  String get whatIsCopied => '声音会写进新文件，字幕和章节不会。';
+  String get whatIsCopied => '新文件保留声音，不保留字幕和章节。';
 
   @override
   String get replace => '替换';
@@ -209,34 +209,34 @@ class L10nZh extends L10n {
   String get close => '关闭';
 
   @override
-  String get errorProgramMissing => '本程序旁边没有 rife 程序。';
+  String get errorProgramMissing => '程序文件夹中缺少 rife 程序。';
 
   @override
-  String get errorFfmpegMissing => '本程序旁边没有 ffmpeg。';
+  String get errorFfmpegMissing => '程序文件夹中缺少 ffmpeg。';
 
   @override
   String get errorModelMissing => '模型文件缺失或无法读取。';
 
   @override
-  String get errorNoDevice => '没有找到支持 Vulkan 的显卡，请更新显卡驱动。';
+  String get errorNoDevice => '未找到支持 Vulkan 的显卡，请更新显卡驱动。';
 
   @override
-  String get errorNoEncoder => '这台电脑没有这种编码的编码器。';
+  String get errorNoEncoder => '这台电脑不支持该编码格式。';
 
   @override
-  String get errorInputMissing => '文件已经不在了。';
+  String get errorInputMissing => '文件不存在。';
 
   @override
-  String get errorInputUnreadable => '不是视频，或者文件已损坏。';
+  String get errorInputUnreadable => '文件不是视频，或已损坏。';
 
   @override
-  String get errorRateReached => '视频已经是这个帧率，每一帧都不会变。';
+  String get errorRateReached => '视频已达到该帧率，无需补帧。';
 
   @override
-  String get errorOutputExists => '结果文件已经存在。';
+  String get errorOutputExists => '结果文件已存在。';
 
   @override
-  String get errorOutputUnwritable => '这个文件夹不能写入。';
+  String get errorOutputUnwritable => '无法写入该文件夹。';
 
   @override
   String get errorDiskFull => '磁盘已满。';
@@ -245,7 +245,7 @@ class L10nZh extends L10n {
   String get errorDeviceFailed => '显存不足，或显卡驱动停止响应。';
 
   @override
-  String get errorWrongPicture => '这块显卡算出的画面不对，请更新显卡驱动。';
+  String get errorWrongPicture => '这块显卡的计算结果有误，请更新显卡驱动。';
 
   @override
   String get smooth => '补帧';
@@ -279,7 +279,7 @@ class L10nZh extends L10n {
   String get motion => '帧率';
 
   @override
-  String get lastMinute => '最近一分钟，虚线以下不会迟到';
+  String get lastMinute => '最近一分钟，低于虚线表示按时完成';
 
   @override
   String get opening => '正在打开…';
@@ -289,11 +289,11 @@ class L10nZh extends L10n {
 
   @override
   String enough(String fps) {
-    return '影片本来就有 $fps 帧/秒，不用补帧';
+    return '影片原本就有 $fps 帧/秒，无需补帧';
   }
 
   @override
-  String get notReady => '补帧准备太久，先按原样播放';
+  String get notReady => '补帧准备时间过长，先播放原片';
 
   @override
   String get preparing => '补帧准备中';
@@ -310,7 +310,7 @@ class L10nZh extends L10n {
   String get pageVideos => '网页视频';
 
   @override
-  String get pageVideosAbout => '点工具栏上的扩展图标，打开补帧开关';
+  String get pageVideosAbout => '点击工具栏上的插件图标，打开补帧开关';
 
   @override
   String get sites => '自动开启补帧的网站';
@@ -326,11 +326,11 @@ class L10nZh extends L10n {
 
   @override
   String loweredTo(String level) {
-    return '为了跟上，现在用 $level';
+    return '为保证流畅，当前使用 $level';
   }
 
   @override
-  String get lessForGpu => '显卡撑不住，已换成更省的方式';
+  String get lessForGpu => '显卡负载过高，已切换到更省资源的方式';
 
   @override
   String sameLevel(String presets) {
@@ -338,44 +338,44 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get handTooSlow => '这一级在这台电脑上来不及做完，会漏掉一些新画面。选预设就能跟上。';
+  String get handTooSlow => '显卡速度不足以使用该级别，部分新画面会缺失。建议改用预设。';
 
   @override
-  String get allTooSlow => '这台电脑连最快的一级也来不及做完，会漏掉一些新画面。';
+  String get allTooSlow => '显卡速度不足，使用最快的级别仍会缺失部分新画面。';
 
   @override
-  String get videosTooMuch => '显卡同时在补两个视频，来不及了。';
+  String get videosTooMuch => '显卡正在同时为两个视频补帧，速度不足。';
 
   @override
-  String get levelTooMuch => '这一级超出了显卡的速度，漏掉了一些新画面。';
+  String get levelTooMuch => '该级别超出显卡的速度，部分新画面缺失。';
 
   @override
-  String get framesLate => '有些画面没有按时送到。';
+  String get framesLate => '部分画面未能按时显示。';
 
   @override
-  String get useSmooth => '换到流畅';
+  String get useSmooth => '切换到流畅';
 
   @override
   String measuredOn(String gpu) {
-    return '$gpu 做一个新画面的时间';
+    return '$gpu 生成一个新画面的用时';
   }
 
   @override
   String heavy(int percent) {
-    return '补帧占了显卡 $percent% 的时间。换快一级更省电。';
+    return '补帧占用显卡 $percent% 的时间，使用更快的级别可以省电。';
   }
 
   @override
-  String get tooSlow => '跟不上';
+  String get tooSlow => '速度不足';
 
   @override
-  String get missedFrames => '没赶上的画面';
+  String get missedFrames => '缺失的新画面';
 
   @override
-  String get lateBecause => '网页 / 显卡太忙';
+  String get lateBecause => '原因：网页 / 显卡';
 
   @override
-  String get behindFilm => '比原片晚';
+  String get behindFilm => '相对原片延迟';
 
   @override
   String get ownThread => '独立线程';
@@ -385,11 +385,11 @@ class L10nZh extends L10n {
 
   @override
   String measuredBusy(String gpu) {
-    return '$gpu 做一个新画面的时间。测的时候电脑很忙，可能偏慢。';
+    return '$gpu 生成一个新画面的用时。测速时电脑负载较高，结果可能偏慢。';
   }
 
   @override
-  String get notSmooth => '补帧出错了，按原样播放';
+  String get notSmooth => '补帧出错，正在播放原片';
 
   @override
   String get smoothOn => '补帧：开';
@@ -398,7 +398,7 @@ class L10nZh extends L10n {
   String get smoothOff => '补帧：关';
 
   @override
-  String get playerEnded => '播放器意外退出了。';
+  String get playerEnded => '播放器意外退出。';
 
   @override
   String resume(String time) {
@@ -406,23 +406,23 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get errorPlayerMissing => '播放器 mpv 不在本程序旁边。';
+  String get errorPlayerMissing => '程序文件夹中缺少播放器 mpv。';
 
   @override
-  String get errorNoWindow => '这个桌面不能把播放器放进窗口，需要 X11 或 XWayland。';
+  String get errorNoWindow => '当前桌面环境不支持在窗口中嵌入播放器，需要 X11 或 XWayland。';
 
   @override
-  String get errorUnplayable => '这个文件或链接放不了。';
+  String get errorUnplayable => '无法播放该文件或链接。';
 
   @override
-  String get errorUnplayableLink => '这个链接放不了。视频网站的页面需要程序 yt-dlp。';
+  String get errorUnplayableLink => '无法播放该链接。播放视频网站的页面需要安装 yt-dlp。';
 
   @override
-  String get errorUnplayablePage => '这个链接放不了。需要视频文件本身的链接，视频网站的页面打不开。';
+  String get errorUnplayablePage => '无法播放该链接。请使用视频文件的直接链接，不支持视频网站的页面。';
 
   @override
   String errorUntrusted(String site) {
-    return '$site 的证书无效，可能有人冒充这个网站，链接没有打开。';
+    return '$site 的证书无效，该网站可能是仿冒的，已停止打开链接。';
   }
 
   @override
@@ -435,25 +435,25 @@ class L10nZh extends L10n {
   String get rightHalf => '右半边';
 
   @override
-  String get halvesStay => '只算这一次，以后直接播放。';
+  String get halvesStay => '仅首次播放需要计算。';
 
   @override
-  String get halvesWait => '这台设备来不及边算边播，算完后从头播放。';
+  String get halvesWait => '这台设备无法实时计算，完成后将从头播放。';
 
   @override
   String get tryAgain => '重试';
 
   @override
-  String get playDemo => '看演示';
+  String get playDemo => '播放演示';
 
   @override
   String get about => '关于';
 
   @override
-  String get madeWith => '用 rife.cpp 补帧，用 mpv 播放。';
+  String get madeWith => '使用 rife.cpp 补帧，使用 mpv 播放。';
 
   @override
-  String get aboutDemo => '演示片段选自 Tears of Steel，缩小过，没有声音。';
+  String get aboutDemo => '演示片段选自 Tears of Steel，已缩小，无声音。';
 
   @override
   String get memc => 'MEMC（按公开论文实现）';
@@ -462,7 +462,7 @@ class L10nZh extends L10n {
   String get models => '模型';
 
   @override
-  String get modelsOffline => '连不上 GitHub，下面是程序自带的列表。';
+  String get modelsOffline => '无法连接 GitHub，以下为程序自带的列表。';
 
   @override
   String get builtIn => '自带';
@@ -496,13 +496,13 @@ class L10nZh extends L10n {
   String get update => '更新';
 
   @override
-  String get errorNoConnection => '下载失败，请检查网络和代理。';
+  String get errorNoConnection => '下载失败，请检查网络和代理设置。';
 
   @override
-  String get errorDownloadDamaged => '下载的文件有损坏，已删除，请重试。';
+  String get errorDownloadDamaged => '下载的文件已损坏并删除，请重试。';
 
   @override
-  String get errorProgramTooOld => '这个模型需要更新版本的 RIFE Kit。';
+  String get errorProgramTooOld => '该模型需要更新版本的 RIFE Kit。';
 
   @override
   String get errorCurlMissing => '下载需要 curl 程序。';
@@ -520,14 +520,14 @@ class L10nZh extends L10n {
   String get language => '语言';
 
   @override
-  String get openWith => '打开时显示';
+  String get openWith => '启动时显示';
 
   @override
   String get runsHere => '可以运行 RIFE';
 
   @override
   String cannotRun(String reason) {
-    return '不能运行 RIFE：$reason';
+    return '无法运行 RIFE：$reason';
   }
 
   @override
@@ -548,7 +548,7 @@ class L10nZh extends L10n {
   String get prepared => '就绪';
 
   @override
-  String get notMeasured => '还没测速';
+  String get notMeasured => '尚未测速';
 
   @override
   String get stop => '停止';
@@ -565,22 +565,22 @@ class L10nZh extends L10n {
 
   @override
   String slowerPresets(int percent) {
-    return '显卡现在比上次测时慢约 $percent%，已重新选档';
+    return '显卡比上次测速时慢约 $percent%，已重新选择级别';
   }
 
   @override
   String fasterPresets(int percent) {
-    return '显卡现在比上次测时快约 $percent%，已重新选档';
+    return '显卡比上次测速时快约 $percent%，已重新选择级别';
   }
 
   @override
-  String get slowerReasons => '常见原因：电脑在用电池、处于省电模式，或有别的程序在用显卡。';
+  String get slowerReasons => '常见原因：电脑使用电池供电、处于省电模式，或其他程序正在使用显卡。';
 
   @override
-  String get measureAgain => '重新测';
+  String get measureAgain => '重新测速';
 
   @override
-  String get busyWhenMeasured => '测速时电脑正忙，结果可能偏慢。';
+  String get busyWhenMeasured => '测速时电脑负载较高，结果可能偏慢。';
 
   @override
   String get copyForIssue => '复制为文本';
@@ -592,19 +592,19 @@ class L10nZh extends L10n {
   String get p99Ms => 'P99 毫秒';
 
   @override
-  String get p99About => '100 张里有 99 张不超过这个时间';
+  String get p99About => '99% 的画面用时不超过该值';
 
   @override
   String tableAbout(String fps) {
-    return '蓝色标签是补到 $fps 帧时三个预设用的级别，时间是补一张新画面要多久';
+    return '蓝色标签：补到 $fps 帧时各预设使用的级别；用时：生成一个新画面所需时间';
   }
 
   @override
-  String get levelEmpty => '没有测，预设用不到';
+  String get levelEmpty => '未测速，预设不使用该级别';
 
   @override
   String rateAbout(String fps) {
-    return '24 帧/秒的影片能不能补到 $fps';
+    return '能否将 24 帧/秒的影片补到 $fps 帧/秒';
   }
 
   @override
@@ -613,29 +613,29 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get levelFollows => '没有单独测，由其他级别推出';
+  String get levelFollows => '未单独测速，由其他级别推算';
 
   @override
-  String get levelUnknown => '没有测';
+  String get levelUnknown => '未测速';
 
   @override
   String get allPresets => '所有预设';
 
   @override
   String levelsKeepUp(String fps) {
-    return '所有级别都跟得上 $fps 帧/秒';
+    return '所有级别均可达到 $fps 帧/秒';
   }
 
   @override
   String levelsTooSlow(String fps) {
-    return '所有级别都跟不上 $fps 帧/秒';
+    return '所有级别均无法达到 $fps 帧/秒';
   }
 
   @override
-  String get yes => '跟得上';
+  String get yes => '速度足够';
 
   @override
-  String get no => '跟不上';
+  String get no => '速度不足';
 
   @override
   String get unknown => '未知';
@@ -690,21 +690,21 @@ class L10nZh extends L10n {
   String get cpuKind => '处理器，没有显卡';
 
   @override
-  String get whatIsUsed => '引擎用到的功能';
+  String get whatIsUsed => '引擎使用的功能';
 
   @override
   String pathMatrix(String shape) {
-    return '用矩阵单元（$shape）计算，最快。';
+    return '使用矩阵单元（$shape）计算，速度最快。';
   }
 
   @override
-  String get pathPlainUnused => '用普通运算，用时是矩阵单元的 1.2 到 1.5 倍。引擎还不能用这种矩阵单元。';
+  String get pathPlainUnused => '使用普通运算，用时为矩阵单元的 1.2 到 1.5 倍。引擎尚不支持这种矩阵单元。';
 
   @override
-  String get pathPlain => '用普通运算，用时是矩阵单元的 1.2 到 1.5 倍。';
+  String get pathPlain => '使用普通运算，用时为矩阵单元的 1.2 到 1.5 倍。';
 
   @override
-  String get pathFp32 => '用 32 位普通运算：这块显卡没有矩阵单元，也没有 16 位运算。';
+  String get pathFp32 => '使用 32 位普通运算：这块显卡没有矩阵单元，也不支持 16 位运算。';
 
   @override
   String get featureFp16 => '16 位运算';
@@ -746,7 +746,7 @@ class L10nZh extends L10n {
   String get useMissing => '缺少';
 
   @override
-  String get useAbsent => '没有';
+  String get useAbsent => '不支持';
 
   @override
   String get off => '关';
@@ -836,7 +836,7 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get noSound => '视频没有声音';
+  String get noSound => '视频无声音';
 
   @override
   String get addSound => '添加音频文件';
@@ -854,7 +854,7 @@ class L10nZh extends L10n {
   String get muted => '静音';
 
   @override
-  String get soundOn => '打开声音';
+  String get soundOn => '取消静音';
 
   @override
   String get boost => '音量可超过 100%';
@@ -889,22 +889,22 @@ class L10nZh extends L10n {
   String get repeatVideo => '循环播放';
 
   @override
-  String get repeatSection => '循环一段：起点、终点、关';
+  String get repeatSection => '循环片段：起点、终点、关闭';
 
   @override
-  String get sectionFrom => '从这里开始循环';
+  String get sectionFrom => '设为循环起点';
 
   @override
-  String get sectionTo => '循环到这里';
+  String get sectionTo => '设为循环终点';
 
   @override
-  String get sectionOff => '结束这一段循环';
+  String get sectionOff => '取消片段循环';
 
   @override
   String get aspect => '宽高比';
 
   @override
-  String get cropBars => '切掉黑边，画面比例';
+  String get cropBars => '裁掉黑边，画面比例';
 
   @override
   String get fillWindow => '铺满窗口';
@@ -916,24 +916,24 @@ class L10nZh extends L10n {
   String get screenshot => '截图';
 
   @override
-  String get screenshotFilm => '截图，不带字幕';
+  String get screenshotFilm => '截图，不含字幕';
 
   @override
-  String get withSubtitles => '带字幕';
+  String get withSubtitles => '包含字幕';
 
   @override
-  String get filmOnly => '不带字幕';
+  String get filmOnly => '不含字幕';
 
   @override
   String savedAs(String name) {
-    return '已存到“图片”：$name';
+    return '已保存到“图片”：$name';
   }
 
   @override
   String get notSaved => '截图保存失败';
 
   @override
-  String get inFolder => '这个文件夹里';
+  String get inFolder => '当前文件夹';
 
   @override
   String get recentlyOpened => '最近打开';
@@ -952,7 +952,7 @@ class L10nZh extends L10n {
 
   @override
   String jumpBy(int seconds) {
-    return '跳 $seconds 秒';
+    return '跳转 $seconds 秒';
   }
 
   @override
@@ -998,7 +998,7 @@ class L10nZh extends L10n {
   String get pictureCopied => '画面已复制';
 
   @override
-  String get notCopied => '画面没能复制';
+  String get notCopied => '画面复制失败';
 
   @override
   String get windowOnTop => '窗口置顶';
@@ -1033,7 +1033,7 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get opened => '这次打开的';
+  String get opened => '本次打开';
 
   @override
   String get browser => '浏览器';
@@ -1042,25 +1042,25 @@ class L10nZh extends L10n {
   String get staysHere => '视频在本机播放，不会上传';
 
   @override
-  String get madeWithBrowser => '用 rife.cpp 在浏览器里补帧。视频不会上传。';
+  String get madeWithBrowser => '使用 rife.cpp 在浏览器中补帧，视频不会上传。';
 
   @override
-  String get errorUnknownFormat => '这个浏览器放不了这种格式。MP4（H.264）和 WebM 一般都能放，HEVC 要看浏览器和显卡。电脑版 RIFE Kit 能放几乎所有格式。';
+  String get errorUnknownFormat => '浏览器不支持该格式。MP4（H.264）和 WebM 通常可以播放，HEVC 取决于浏览器和显卡。桌面版 RIFE Kit 支持几乎所有格式。';
 
   @override
-  String get errorCodecUnknown => '这个浏览器解不了这个视频，桌面版可以。';
+  String get errorCodecUnknown => '浏览器无法解码该视频，请使用桌面版。';
 
   @override
-  String get errorSoundUnknown => '这个浏览器处理不了这个视频的声音，桌面版可以。';
+  String get errorSoundUnknown => '浏览器无法处理该视频的声音，请使用桌面版。';
 
   @override
-  String get errorNoWebGpu => '这个浏览器用不了 WebGPU，不能补帧。请换用新版浏览器，并更新显卡驱动。';
+  String get errorNoWebGpu => '浏览器无法使用 WebGPU，因此无法补帧。请使用新版浏览器，并更新显卡驱动。';
 
   @override
-  String get errorNotReadable => '这个网站不让别的网页读取它的视频，不能补帧，按原样播放';
+  String get errorNotReadable => '该网站禁止其他网页读取视频，无法补帧，正在播放原片';
 
   @override
-  String get pathBrowser => '用普通运算。浏览器用不到显卡的矩阵单元，电脑版更快。';
+  String get pathBrowser => '使用普通运算。浏览器无法使用显卡的矩阵单元，桌面版速度更快。';
 
   @override
   String get featureSmallImages => '写入 16 位图像';
@@ -1069,7 +1069,7 @@ class L10nZh extends L10n {
   String get featureGroupMemory => '工作组内存';
 
   @override
-  String get featureSharedIn => '工作组共享的数据放在';
+  String get featureSharedIn => '工作组共享数据的位置';
 
   @override
   String gigabytes(String size) {
@@ -1080,10 +1080,10 @@ class L10nZh extends L10n {
   String get tuning => '显卡调优';
 
   @override
-  String get tuningAbout => '为网络的每一层找出这块显卡上最快的算法。画面不变，补帧最多快几个百分点。需要一到几分钟；先关掉游戏和视频，笔记本插上电源。';
+  String get tuningAbout => '为网络的每一层选择这块显卡上最快的算法。画面不变，补帧速度最多提高几个百分点。需要一到几分钟，请先关闭游戏和视频，笔记本请接通电源。';
 
   @override
-  String get tuningHint => '调优一次，最多能快几个百分点';
+  String get tuningHint => '调优后，速度最多可提高几个百分点';
 
   @override
   String get tune => '开始调优';
@@ -1100,28 +1100,28 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get tuningNothing => '已完成：默认方式在这里已经最快。';
+  String get tuningNothing => '已完成，默认方式已是最快。';
 
   @override
-  String get tuningOld => '驱动或 RIFE Kit 更新过，之前的结果不再使用。';
+  String get tuningOld => '驱动或 RIFE Kit 已更新，之前的调优结果不再使用。';
 
   @override
-  String get errorDeviceBusy => '其他程序正在使用显卡，没有做任何改动。关掉它们再试。';
+  String get errorDeviceBusy => '其他程序正在使用显卡，未做任何改动。请关闭这些程序后重试。';
 
   @override
-  String get speedQuestion => '把这次的测速结果发给我们，帮助改进速度？';
+  String get speedQuestion => '是否发送本次测速结果，帮助我们改进速度？';
 
   @override
-  String get dontSend => '不用';
+  String get dontSend => '不发送';
 
   @override
   String get sendAlways => '以后自动发送';
 
   @override
-  String get speedContent => '看看发送什么';
+  String get speedContent => '查看发送内容';
 
   @override
-  String get speedIsSent => '只发送下面这些，没有日志、文件名和网址。';
+  String get speedIsSent => '仅发送以下内容，不含日志、文件名和网址。';
 
   @override
   String get sendSpeeds => '自动发送测速结果';
@@ -1130,13 +1130,13 @@ class L10nZh extends L10n {
   String get sendReport => '发送报告';
 
   @override
-  String get whatHappened => '发生了什么？（可不填）';
+  String get whatHappened => '问题描述（选填）';
 
   @override
-  String get whatIsSent => '会发送下面这些，点开能看到全文。不含文件名、路径、用户名，也不含视频的地址和标题。';
+  String get whatIsSent => '将发送以下内容，点击可查看全文。不含文件名、路径、用户名，也不含视频的地址和标题。';
 
   @override
-  String get sitesAreSent => '网页视频会附上网站名，比如 www.example.com。';
+  String get sitesAreSent => '网页视频的记录包含网站名，例如 www.example.com。';
 
   @override
   String get reportLog => '日志';
@@ -1148,7 +1148,7 @@ class L10nZh extends L10n {
   String get reportVersions => '版本';
 
   @override
-  String get whereItGoes => '报告发到 RIFE Kit 开发者的服务器，180 天后自动删除。';
+  String get whereItGoes => '报告将发送到 RIFE Kit 开发者的服务器，180 天后自动删除。';
 
   @override
   String get send => '发送';
@@ -1157,13 +1157,13 @@ class L10nZh extends L10n {
   String get sending => '正在发送…';
 
   @override
-  String get reportBusy => '现在收到的报告太多，请过一小时再试。';
+  String get reportBusy => '当前收到的报告过多，请一小时后重试。';
 
   @override
-  String get reportRefused => '服务器没有收下这份报告。';
+  String get reportRefused => '服务器未接受该报告。';
 
   @override
-  String get reportNoConnection => '没有发出去：连不上服务器。请检查网络后再试。';
+  String get reportNoConnection => '发送失败，无法连接服务器。请检查网络后重试。';
 
   @override
   String get reportSent => '已发送';
@@ -1172,8 +1172,8 @@ class L10nZh extends L10n {
   String get copy => '复制';
 
   @override
-  String get openIssue => '去 GitHub 提问题';
+  String get openIssue => '在 GitHub 上提交问题';
 
   @override
-  String get crashed => 'RIFE Kit 上次没有正常关闭。';
+  String get crashed => 'RIFE Kit 上次未正常关闭。';
 }

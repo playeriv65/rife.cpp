@@ -111,7 +111,7 @@ void main() {
     await tap(tester, '选择文件');
     rife.runs.single.fail('output_exists');
     await tester.pumpAndSettle();
-    expect(find.text('结果文件已经存在。'), findsOneWidget);
+    expect(find.text('结果文件已存在。'), findsOneWidget);
     await tap(tester, '替换');
     expect(rife.runs.last.replace, isTrue);
     rife.runs.last.fail('ffmpeg_failed');

@@ -151,9 +151,9 @@ async function used(safari) {
     await safari.evaluate(`[...document.querySelectorAll('#log button')].at(-1).click()`);
     await app.sees('可以运行 RIFE');
     await app.click('测速');
-    await app.sees('重新测', 600);
+    await app.sees('重新测速', 600);
     await app.click('播放器');
-    await app.click('看演示');
+    await app.click('播放演示');
     await app.until(`document.querySelector('canvas[style*="visible"]')`, 'a new frame', 180);
     await sleep(5000);
     console.log('the speed is tested and the demo has new frames');

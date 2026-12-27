@@ -271,9 +271,9 @@ void main() {
   }
 
   for (final (language, slowdown, text) in [
-    ('zh', 1.4, '显卡现在比上次测时慢约 29%，已重新选档'),
+    ('zh', 1.4, '显卡比上次测速时慢约 29%，已重新选择级别'),
     ('en', 1.4, 'The GPU is about 29% slower than when last measured; the presets were chosen anew'),
-    ('zh', 0.7, '显卡现在比上次测时快约 43%，已重新选档'),
+    ('zh', 0.7, '显卡比上次测速时快约 43%，已重新选择级别'),
     ('en', 0.7, 'The GPU is about 43% faster than when last measured; the presets were chosen anew'),
   ]) {
     testWidgets('another speed is said once above the table, $language, $slowdown times as long', (tester) async {
@@ -284,7 +284,7 @@ void main() {
       final reasons = find.byTooltip(RegExp('^(常见原因|Usual reasons)'));
       expect(reasons, slowdown > 1 ? findsOneWidget : findsNothing);
       final place = tester.getRect(table);
-      await tester.tap(find.text(language == 'en' ? 'Measure again' : '重新测'));
+      await tester.tap(find.text(language == 'en' ? 'Measure again' : '重新测速'));
       await tester.pumpAndSettle();
       expect(find.text(text), findsNothing);
       expect(tester.getRect(table), place);
@@ -303,10 +303,10 @@ void main() {
   testWidgets('the table says what the labels and the empty cells are', (tester) async {
     await open(tester, language: 'zh');
     await finish(tester, leftOut: {'2160 480/3'});
-    expect(inside(table, find.text('蓝色标签是补到 60 帧时三个预设用的级别，时间是补一张新画面要多久')), findsOneWidget);
+    expect(inside(table, find.text('蓝色标签：补到 60 帧时各预设使用的级别；用时：生成一个新画面所需时间')), findsOneWidget);
     expect(inside(table, find.text('–')), findsNWidgets(3 * 2 + 1)); // every size has four of the six levels
-    expect(find.byTooltip('没有测，预设用不到'), findsNWidgets(7));
-    expect(find.byTooltip('100 张里有 99 张不超过这个时间'), findsNWidgets(3));
+    expect(find.byTooltip('未测速，预设不使用该级别'), findsNWidgets(7));
+    expect(find.byTooltip('99% 的画面用时不超过该值'), findsNWidgets(3));
   });
 
   testWidgets('a wrong picture, a failure and a missing network are said in the line above the table', (tester) async {
@@ -419,7 +419,7 @@ void main() {
           rife.speedTests.last.finishTest();
           await wait();
           await at('3_done_mixed');
-          await tester.tap(find.text(language == 'en' ? 'Measure again' : '重新测'));
+          await tester.tap(find.text(language == 'en' ? 'Measure again' : '重新测速'));
           await wait();
           rife.speedTests.last.times(2, slowdown: 0.3);
           await wait();
@@ -427,7 +427,7 @@ void main() {
           rife.speedTests.last.finishTest(slowdown: 0.3);
           await wait();
           await at('5_done_all_checks');
-          await tester.tap(find.text(language == 'en' ? 'Measure again' : '重新测'));
+          await tester.tap(find.text(language == 'en' ? 'Measure again' : '重新测速'));
           await tester.pump();
           rife.speedTests.last.finishTest(slowdown: 9);
           await wait();
