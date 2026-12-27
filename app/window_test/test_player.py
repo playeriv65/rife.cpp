@@ -4,6 +4,7 @@
 
 RIFE_MPV and RIFE_PROGRAM name the programs as for the panel, RIFE_FFMPEG the one that makes the videos. mpv is asked for its state over its own connection."""
 
+import json
 import time
 
 import desktop
@@ -26,8 +27,14 @@ def clips(tmp_path_factory):
 
 
 @pytest.fixture
-def panel(request, clips, shot):
-    """Plays the first video; ends with everything closed"""
+def panel(request, clips, shot, tmp_path, monkeypatch):
+    """Plays the first video without new frames; ends with everything closed. Each start has settings and a log of its own: a dialog about new frames that fail or
+    about a program that was killed would open as soon as the film is paused, and take mouse and keys"""
+    for name in ('APPDATA', 'LOCALAPPDATA') if desktop.WINDOWS else ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME'):
+        monkeypatch.setenv(name, str(tmp_path))
+    settings = tmp_path / ('RIFE Kit' if desktop.WINDOWS else 'rife-kit')
+    settings.mkdir()
+    (settings / 'panel.json').write_text(json.dumps({'smooth': False, 'sendSpeeds': False}))
     p = Panel(request.config.getoption('panel'), clips / 'a.mkv')
     desktop.resize(960, 720)  # the screen of CI is small
     if not eventually(lambda: p.fills() and p['time-pos'], 30):
@@ -113,7 +120,6 @@ def test_the_mouse_reaches_the_controls(panel, shot):
 
 def test_a_click_on_the_bar_is_quick_and_a_slow_drag_exact(panel, shot):
     """A click goes to the key frame before it, here one every two seconds"""
-    keys.tap(keyboard.Key.tab)  # the places of the film's own frames
     picture, scale = desktop.picture(), desktop.scale()
     panel.command('set_property', 'pause', True)
 
@@ -234,8 +240,7 @@ vec4 hook() {
 
 def test_a_slow_gpu_loses_frames_and_not_the_beat(panel, tmp_path):
     """Where the GPU cannot draw at every refresh of the screen, the film still plays at its speed and with its sound"""
-    keys.tap(keyboard.Key.tab)  # no new frames: here the drawing is slow
-    assert eventually(lambda: not panel['vf'])
+    assert not panel['vf']  # no new frames: here the drawing is slow
     panel.command('set', 'display-fps-override', '100')
 
     def play(seconds):
