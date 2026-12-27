@@ -134,7 +134,7 @@ void main() {
     await look();
     expect(signs(tester, strip), {Sign.waiting: 3});
     expect(signs(tester, table), {Sign.waiting: 2 * 12});
-    expect(inside(table, find.text('1080 lines, block 4')), findsOneWidget);
+    expect(inside(table, find.text('1080 lines, 5 blocks')), findsOneWidget);
     final height = tester.getSize(table).height;
     final run = rife.speedTests.last;
     run.compiles({
@@ -184,10 +184,10 @@ void main() {
     await open(tester);
     await finish(tester, leftOut: {'2160 480/3', '2160 1080/3'});
     expect(
-      find.bySemanticsLabel('720 lines, block 3, 4K, 7.9 ms, 60: Keeps up, 120: Keeps up, Balanced, Quality'),
+      find.bySemanticsLabel('720 lines, 4 blocks, 4K, 7.9 ms, 60: Keeps up, 120: Keeps up, Balanced, Quality'),
       findsOneWidget,
     );
-    expect(find.bySemanticsLabel('1080 lines, block 3, 4K, 60: Unknown, 120: Unknown'), findsOneWidget);
+    expect(find.bySemanticsLabel('1080 lines, 4 blocks, 4K, 60: Unknown, 120: Unknown'), findsOneWidget);
     expect(find.byTooltip('Not timed, follows from the other levels'), findsNWidgets(2));
     expect(
       tester.widgetList<TimingSign>(inside(table, find.byType(TimingSign))).where((sign) => sign.pale),
@@ -277,32 +277,32 @@ void main() {
     (
       'zh',
       1.4,
-      '显卡现在比上次测时慢约 29%，画质换成了 720 行 3 级',
-      ['1440p  ·  显卡现在比上次测时慢约 29%，画质换成了 720 行 3 级', '4K  ·  显卡现在比上次测时慢约 29%，平衡换成了 480 行 3 级'],
+      '显卡现在比上次测时慢约 29%，画质换成了 720 行 4 个模块',
+      ['1440p  ·  显卡现在比上次测时慢约 29%，画质换成了 720 行 4 个模块', '4K  ·  显卡现在比上次测时慢约 29%，平衡换成了 480 行 4 个模块'],
     ),
     (
       'en',
       1.4,
-      'The GPU is about 29% slower than when last measured; Quality is now 720 lines, block 3',
+      'The GPU is about 29% slower than when last measured; Quality is now 720 lines, 4 blocks',
       [
-        '1440p  ·  The GPU is about 29% slower than when last measured; Quality is now 720 lines, block 3',
-        '4K  ·  The GPU is about 29% slower than when last measured; Balanced is now 480 lines, block 3',
+        '1440p  ·  The GPU is about 29% slower than when last measured; Quality is now 720 lines, 4 blocks',
+        '4K  ·  The GPU is about 29% slower than when last measured; Balanced is now 480 lines, 4 blocks',
       ],
     ),
     ('zh', 2.0, '显卡现在比上次测时慢约 50%，已重新选档', ['1440p  ·  显卡现在比上次测时慢约 50%，已重新选档', '4K  ·  显卡现在比上次测时慢约 50%，已重新选档']),
     (
       'zh',
       0.7,
-      '显卡现在比上次测时快约 43%，平衡换成了 720 行 4 级',
-      ['1440p  ·  显卡现在比上次测时快约 43%，平衡换成了 1080 行 3 级', '4K  ·  显卡现在比上次测时快约 43%，画质换成了 1080 行 3 级'],
+      '显卡现在比上次测时快约 43%，平衡换成了 720 行 5 个模块',
+      ['1440p  ·  显卡现在比上次测时快约 43%，平衡换成了 1080 行 4 个模块', '4K  ·  显卡现在比上次测时快约 43%，画质换成了 1080 行 4 个模块'],
     ),
     (
       'en',
       0.7,
-      'The GPU is about 43% faster than when last measured; Balanced is now 720 lines, block 4',
+      'The GPU is about 43% faster than when last measured; Balanced is now 720 lines, 5 blocks',
       [
-        '1440p  ·  The GPU is about 43% faster than when last measured; Balanced is now 1080 lines, block 3',
-        '4K  ·  The GPU is about 43% faster than when last measured; Quality is now 1080 lines, block 3',
+        '1440p  ·  The GPU is about 43% faster than when last measured; Balanced is now 1080 lines, 4 blocks',
+        '4K  ·  The GPU is about 43% faster than when last measured; Quality is now 1080 lines, 4 blocks',
       ],
     ),
   ]) {

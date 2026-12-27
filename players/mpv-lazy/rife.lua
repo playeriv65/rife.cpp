@@ -10,10 +10,10 @@ local status = mp.command_native({'expand-path', '~~/rife-status.json'})
 local names = {smooth = '流畅', balanced = '平衡', quality = '画质'}
 local on, level, target = true, 'quality', 60
 
--- 720/4 is 720 行 4 级
+-- 720/4 is 720 行 5 个模块: they are counted from 0
 local function name_of(level)
     local lines, block = level:match('^(%w+)/(%d+)$')
-    return names[level] or lines and ('%s 行 %s 级'):format(lines == 'all' and '全部' or lines, block) or level
+    return names[level] or lines and ('%s 行 %d 个模块'):format(lines == 'all' and '全部' or lines, block + 1) or level
 end
 
 local function apply()

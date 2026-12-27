@@ -57,7 +57,7 @@ void main() {
     await tap(tester, '4×');
     await tap(tester, 'For editing (ProRes)');
     await tap(tester, 'RIFE nightly 2026-12-22, unfinished');
-    await tap(tester, '720 lines, block 4');
+    await tap(tester, '720 lines, 5 blocks');
     files.next = ['/v/a.mp4', '/v/b.mp4'];
     await tap(tester, 'Choose files');
     expect(rife.runs.single.action, 'video.interpolate');

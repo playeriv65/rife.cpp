@@ -8,9 +8,9 @@ const frames = (more, state) => now({ ...playing, ...more }, { ...video, ...stat
 
 test('every state has its text in both languages', () => {
   for (const [state, zh, en] of [
-    [frames(), '24 → 60 帧/秒 · 720 行 4 级', '24 → 60 fps · 720 lines, block 4'],
-    [now({ ...playing, level: 'all/4' }, video, 'all/4'), '24 → 60 帧/秒 · 全部行 4 级', '24 → 60 fps · All lines, block 4'],
-    [frames({ served: 44, late: 0.3 }), '24 → 44 帧/秒 · 720 行 4 级 · 跟不上', '24 → 44 fps · 720 lines, block 4 · Too slow'],
+    [frames(), '24 → 60 帧/秒 · 720 行 5 个模块', '24 → 60 fps · 720 lines, 5 blocks'],
+    [now({ ...playing, level: 'all/4' }, video, 'all/4'), '24 → 60 帧/秒 · 全部行 5 个模块', '24 → 60 fps · All lines, 5 blocks'],
+    [frames({ served: 44, late: 0.3 }), '24 → 44 帧/秒 · 720 行 5 个模块 · 跟不上', '24 → 44 fps · 720 lines, 5 blocks · Too slow'],
     [{ is: 'preparing' }, '补帧准备中', 'Preparing new frames'],
     [{ is: 'preparing', done: 12, needed: 47 }, '补帧准备中 · 编译 12 / 47', 'Preparing new frames · Compiling 12 / 47'],
     [{ is: 'waiting' }, '正在等这个网页出现视频', 'Waiting for a video on this page'],
@@ -46,7 +46,7 @@ test('the ball says the rate and the preset, or why there are no new frames', ()
 });
 
 test('a level by hand is named as such', () => {
-  assert.equal(manual('zh', '720/4'), '手动 · 720 行 4 级');
+  assert.equal(manual('zh', '720/4'), '手动 · 720 行 5 个模块');
   assert.equal(manual('zh', 'balanced'), undefined);
   assert.equal(frames().allowed, 1000 / 60);
 });
@@ -66,5 +66,5 @@ test('what is seen follows from what the player says', () => {
 
 test('levels have the names of RIFE Kit', () => {
   assert.equal(nameOf('zh', 'smooth'), '流畅');
-  assert.equal(nameOf('en', '360/3'), '360 lines, block 3');
+  assert.equal(nameOf('en', '360/3'), '360 lines, 4 blocks');
 });

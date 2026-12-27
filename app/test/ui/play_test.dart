@@ -309,7 +309,7 @@ void main() {
       expect(run.arguments, containsPair('input', _demo));
       expect(run.arguments, containsPair('right', 'film'));
       expect(run.arguments, containsPair('level', '720/3')); // that of the preset, on this GPU
-      expect(find.textContaining('720 lines, block 3'), findsOneWidget);
+      expect(find.textContaining('720 lines, 4 blocks'), findsOneWidget);
       run.onProgress!((fraction: 0.4, remaining: const Duration(seconds: 7)));
       await tester.pump();
       expect(find.text('0:07 left'), findsOneWidget);
@@ -325,7 +325,7 @@ void main() {
       await play(tester);
       expect(player.smoothed.nonNulls, isEmpty);
       expect(find.text('Original'), findsNWidgets(2));
-      expect(find.textContaining('720 lines, block 3'), findsOneWidget);
+      expect(find.textContaining('720 lines, 4 blocks'), findsOneWidget);
       expect(find.byIcon(Icons.auto_awesome_motion), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.tab); // nothing to turn off
       await tester.pumpAndSettle();
@@ -369,7 +369,7 @@ void main() {
       expect(find.text('MEMC (built from published papers)'), findsOneWidget);
       await tap(tester, find.byIcon(Icons.vertical_split));
       expect(await choose(find.text('Smooth')), 'memc 360/3');
-      expect(find.textContaining('360 lines, block 3'), findsWidgets);
+      expect(find.textContaining('360 lines, 4 blocks'), findsWidgets);
     });
 
     testWidgets('can be cancelled, and what was there before is there again', (tester) async {
@@ -520,7 +520,7 @@ void main() {
     expect(find.text('24 → 48 fps  ·  Too slow'), findsOneWidget);
     expect(window.shownAt, tester.getRect(find.byType(VideoView)));
     await tap(tester, find.text('By hand'));
-    await tap(tester, find.text('All lines, block 4'));
+    await tap(tester, find.text('All lines, 5 blocks'));
     expect(player.limits.last, 'all/4'); // at once, not step by step, and nothing takes it back
     expect(find.textContaining('This level takes longer'), findsOneWidget);
     for (var second = 5; second < 30; second++) {
@@ -545,11 +545,11 @@ void main() {
     await openSmooth(tester);
     await report(tester, _playing(smoothing: _made('720/3')));
     expect(player.limits.last, 'max-720/3'); // balanced, where nobody has chosen
-    expect(find.text('720 lines, block 3  ·  3.6 ms'), findsOneWidget);
-    expect(find.text('720 lines, block 4  ·  6.6 ms'), findsOneWidget);
+    expect(find.text('720 lines, 4 blocks  ·  3.6 ms'), findsOneWidget);
+    expect(find.text('720 lines, 5 blocks  ·  6.6 ms'), findsOneWidget);
     expect(find.textContaining('Same as'), findsNothing);
     await tap(tester, find.text('By hand'));
-    for (final level in ['360 lines, block 3', '480 lines, block 3', '720 lines, block 4', 'All lines, block 4']) {
+    for (final level in ['360 lines, 4 blocks', '480 lines, 4 blocks', '720 lines, 5 blocks', 'All lines, 5 blocks']) {
       expect(find.widgetWithText(Choice, level), findsWidgets);
     }
     expect(find.text('2.2 ms'), findsOneWidget);
@@ -567,7 +567,7 @@ void main() {
     final preparing = find.text('Preparing new frames'); // in the panel and on its button
     expect(preparing, findsNWidgets(2));
     await report(tester, _playing(smoothing: _made('720/4'), shown: 59.6));
-    expect(find.text('24 → 60 fps  ·  720 lines, block 4'), findsOneWidget);
+    expect(find.text('24 → 60 fps  ·  720 lines, 5 blocks'), findsOneWidget);
     await report(tester, _playing(smoothing: _made('720/4'), shown: 43.2));
     expect(find.text('24 → 43 fps  ·  Too slow'), findsOneWidget);
     await tap(tester, smoothSwitch);

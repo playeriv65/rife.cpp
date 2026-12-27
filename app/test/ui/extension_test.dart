@@ -148,7 +148,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(inPanel(find.byType(ChoiceChip)), findsNothing);
     await tap(tester, 'By hand');
-    await tap(tester, 'All lines, block 4');
+    await tap(tester, 'All lines, 5 blocks');
     expect(store.values['level'], 'all/4');
     await open(tester);
     final chips = tester.widgetList<ChoiceChip>(inPanel(find.byType(ChoiceChip)));
@@ -157,7 +157,7 @@ void main() {
         for (final chip in chips)
           if (chip.selected) (chip.label as Text).data,
       ],
-      ['All lines, block 4'],
+      ['All lines, 5 blocks'],
     );
   });
 

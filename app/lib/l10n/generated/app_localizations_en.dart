@@ -93,13 +93,13 @@ class L10nEn extends L10n {
   String get level => 'Level';
 
   @override
-  String levelLines(String lines, String block) {
-    return '$lines lines, block $block';
+  String levelLines(String lines, String blocks) {
+    return '$lines lines, $blocks blocks';
   }
 
   @override
-  String levelAll(String block) {
-    return 'All lines, block $block';
+  String levelAll(String blocks) {
+    return 'All lines, $blocks blocks';
   }
 
   @override

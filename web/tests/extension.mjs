@@ -60,7 +60,7 @@ const [middle, low, right] = [
   [480, 520],
   [1700, 270],
 ];
-const runs = /^24 → [3-6]\d fps · \d+ lines, block [34]( · Too slow)?$/;
+const runs = /^24 → [3-6]\d fps · \d+ lines, [45] blocks( · Too slow)?$/;
 const ours = 'magenta';
 const green = 'green';
 
@@ -232,7 +232,7 @@ const cases = {
       await ball.press();
       await ball.says(runs, 5);
       const [lines, block] = (await level()).split('/');
-      await ball.says(new RegExp(` · ${lines} lines, block ${block}`), 1);
+      await ball.says(new RegExp(` · ${lines} lines, ${+block + 1} blocks`), 1);
       if (!/^\d+\.\d of 1[67]\.\d ms$/.test(await ball.text('#ms'))) throw new Error(`the time is ${await ball.text('#ms')}`);
       await ball.shot('runs');
       await ball.press('#presets button');
@@ -241,7 +241,7 @@ const cases = {
       await kept({ level: '360/3' }); // by hand, in RIFE Kit
       for (let i = 0; i < 40 && (await level()) !== '360/3'; ++i) await sleep(250);
       await ball.until(`(${ball.pressed}) || 'none'`, (now) => now === 'none', 2);
-      if ((await ball.text('#manual')) !== 'By hand · 360 lines, block 3') throw new Error(`the panel says ${await ball.text('#manual')}`);
+      if ((await ball.text('#manual')) !== 'By hand · 360 lines, 4 blocks') throw new Error(`the panel says ${await ball.text('#manual')}`);
       // Why new frames are missing, and what helps
       await kept({ level: '720/4' });
       await ball.press();
@@ -260,7 +260,7 @@ const cases = {
       await page.evaluate(`document.querySelector('video').play()`);
       await ball.says(runs, 3);
       await kept({ language: 'zh' });
-      await ball.says(/^24 → [3-6]\d 帧\/秒 · \d+ 行 [34] 级( · 跟不上)?$/, 3);
+      await ball.says(/^24 → [3-6]\d 帧\/秒 · \d+ 行 [45] 个模块( · 跟不上)?$/, 3);
       await ball.shot('zh');
       await kept({});
       await ball.says(runs, 3);
@@ -281,7 +281,7 @@ const cases = {
       const there = () => page.evaluate(`!!document.querySelector('rife-frames')`);
       await kept({ level: 'balanced' });
       await popup.open();
-      await popup.says(/^24 → [3-6]\d fps · \d+ lines, block [34]( · Too slow)?$/, 5);
+      await popup.says(/^24 → [3-6]\d fps · \d+ lines, [45] blocks( · Too slow)?$/, 5);
       if (!/^\d+\.\d of 1[67]\.\d ms$/.test(await popup.text('#ms'))) throw new Error(`the time is ${await popup.text('#ms')}`);
       await popup.press('#presets button');
       for (let i = 0; i < 40 && (await level()) !== '360/3'; ++i) await sleep(250);
@@ -291,7 +291,7 @@ const cases = {
       await popup.open();
       const all = `$('#on').ariaChecked + $('[aria-pressed=true]').textContent`;
       await popup.until(all, (now) => /^trueSmooth/.test(now), 2);
-      await popup.says(/^24 → [3-6]\d fps · 360 lines, block 3/, 2);
+      await popup.says(/^24 → [3-6]\d fps · 360 lines, 4 blocks/, 2);
       // Both follow whoever was last. The browser closes the popup when somebody clicks in the page
       await popup.close();
       await ball.press();
@@ -301,7 +301,7 @@ const cases = {
       await popup.press('#presets button');
       await ball.until(ball.pressed, (now) => now.startsWith('Smooth'), 2);
       await kept({ level: '720/4' }); // by hand, in RIFE Kit
-      await popup.until(`$('#manual').textContent + !$('[aria-pressed=true]')`, (now) => now === 'By hand · 720 lines, block 4true', 2);
+      await popup.until(`$('#manual').textContent + !$('[aria-pressed=true]')`, (now) => now === 'By hand · 720 lines, 5 blockstrue', 2);
       await kept({ level: 'balanced' });
       await popup.press('#on');
       for (let i = 0; i < 20 && (await there()); ++i) await sleep(50);
@@ -927,7 +927,7 @@ async function home(app, [id, other]) {
     if (!found || found.smooth === found.quality) throw new Error(`the presets are ${JSON.stringify(found)}`);
     const said = await app.page.evaluate(`[...document.querySelectorAll('flt-semantics')].map((e) => e.getAttribute('aria-label') ?? '').join(' ')`);
     for (const preset of ['smooth', 'balanced', 'quality'])
-      if (!new RegExp(`${preset}\\s.*?${found[preset].split('/')[0]} lines, block.*?[0-9.]+ / 20.8 ms`, 'is').test(said))
+      if (!new RegExp(`${preset}\\s.*?${found[preset].split('/')[0]} lines, \\d blocks.*?[0-9.]+ / 20.8 ms`, 'is').test(said))
         throw new Error(`no figures of ${preset} in ${said}`);
 
     await app.click('Smooth');
@@ -949,7 +949,7 @@ async function home(app, [id, other]) {
     await uses(found.smooth, 0.25);
     await app.page.send('Page.bringToFront');
     await app.click('By hand');
-    await app.click('All lines, block 4');
+    await app.click('All lines, 5 blocks');
     await app.shot('home_by_hand');
     await page.send('Page.bringToFront');
     await uses('all/4', 15);

@@ -93,13 +93,13 @@ class L10nZh extends L10n {
   String get level => '级别';
 
   @override
-  String levelLines(String lines, String block) {
-    return '$lines 行 $block 级';
+  String levelLines(String lines, String blocks) {
+    return '$lines 行 $blocks 个模块';
   }
 
   @override
-  String levelAll(String block) {
-    return '全部行 $block 级';
+  String levelAll(String blocks) {
+    return '全部行 $blocks 个模块';
   }
 
   @override

@@ -100,7 +100,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.text(
-        '1080p All lines, block 4: 2.00 → 1.90 ms per new frame  ·  4K All lines, block 4: 8.00 → 7.60 ms per new frame',
+        '1080p All lines, 5 blocks: 2.00 → 1.90 ms per new frame  ·  4K All lines, 5 blocks: 8.00 → 7.60 ms per new frame',
       ),
       findsOneWidget,
     );

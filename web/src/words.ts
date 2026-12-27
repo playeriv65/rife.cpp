@@ -77,10 +77,11 @@ export function say(language: Language, name: string, values: Record<string, str
 export function nameOf(language: Language, level: string): string {
   if (level in PRESETS) return say(language, PRESETS[level]);
   const [lines, block] = level.split('/');
-  return lines === 'all' ? say(language, 'levelAll', { block }) : say(language, 'levelLines', { lines, block });
+  const blocks = +block + 1; // counted from 0
+  return lines === 'all' ? say(language, 'levelAll', { blocks }) : say(language, 'levelLines', { lines, blocks });
 }
 
-// `By hand · 720 lines, block 4`; undefined for a preset
+// `By hand · 720 lines, 5 blocks`; undefined for a preset
 export const manual = (language: Language, level: string): string | undefined =>
   level in PRESETS ? undefined : `${say(language, 'byHand')} · ${nameOf(language, level)}`;
 

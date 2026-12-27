@@ -75,10 +75,10 @@ String presetsText(L10n l10n, List<Preset> presets) => presets.length == Preset.
 /// A size of video, by its lines.
 String sizeLabel(int lines) => lines == 2160 ? '4K' : '${lines}p';
 
-/// `720 lines, block 4` for `720/4`.
+/// `720 lines, 5 blocks` for `720/4`: the blocks are counted from 0, and 4 is the last one that runs.
 String levelLabel(L10n l10n, String level) => switch (level.split('/')) {
-  ['all', final block] => l10n.levelAll(block),
-  [final lines, final block] => l10n.levelLines(lines, block),
+  ['all', final block] => l10n.levelAll('${int.parse(block) + 1}'),
+  [final lines, final block] => l10n.levelLines(lines, '${int.parse(block) + 1}'),
   _ => level,
 };
 

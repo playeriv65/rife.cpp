@@ -331,7 +331,7 @@ class _Cell extends StatelessWidget {
         _sign +
         (chooses ? _button : 0) +
         widthOf(context, [for (final preset in Preset.values) presetLabel(l10n, preset)], texts.titleSmall);
-    final level = widthOf(context, [l10n.levelLines('1080', '4')]);
+    final level = widthOf(context, [levelLabel(l10n, '1080/4')]);
     final ms = widthOf(context, [l10n.milliseconds('88.8 / 88.8')], texts.bodyMedium);
     final note = widthOf(context, [l10n.compiling(88, 88), l10n.notMeasured, l10n.measuringNow], _small(context));
     final best = widthOf(context, [l10n.bestPicture('${SpeedTest.lines}p')], _small(context));
