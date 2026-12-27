@@ -140,7 +140,7 @@ def test_every_rate_becomes_every_other(rife, tmp_path, source, target):
 
 
 def ffmpeg_with(folder, encoders):
-    """An ffmpeg that has only these encoders for pictures; '8 bit': none of them takes more; 'no HDR': before 9.0"""
+    """An ffmpeg that has only these encoders for pictures; '8 bit': none of them takes more; 'no HDR': before 9.0. For the bash 3.2 of macOS too"""
     folder.mkdir()
     probe = Path(FFMPEG).with_name('ffprobe')
     (folder / 'ffprobe').symlink_to(probe if probe.exists() else shutil.which('ffprobe'))
@@ -149,7 +149,7 @@ def ffmpeg_with(folder, encoders):
 for ((i = 1; i < $#; ++i)); do
   j=$((i + 1))
   [[ "{'8 bit' in encoders} $*" != "True "*lavfi*10*le* ]] || exit 1
-  [[ "{'no HDR' in encoders} ${{!i}}" != "True -"@(mastering_display|content_light) ]] || exit 1
+  [[ {'no HDR' in encoders} != True || " -mastering_display -content_light " != *" ${{!i}} "* ]] || exit 1
   [[ ${{!i}} != -c:v || " {' '.join(encoders)} " == *" ${{!j}} "* ]] || exit 1
 done
 exec {FFMPEG} "$@"
