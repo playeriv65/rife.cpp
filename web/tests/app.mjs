@@ -9,6 +9,7 @@ export const receiver = `(() => {
   const { fetch } = window;
   window.fetch = async (to, init) => {
     if (init?.method !== 'POST') return fetch(to, init);
+    window.address = to;
     window.report = await new Response(new Blob([init.body]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
     return new Response('{"number": "K7Q2MX"}');
   };

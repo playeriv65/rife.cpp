@@ -12,6 +12,7 @@ class ReportException implements Exception {
 
 /// The computer that takes reports: server/reports.py. Nothing else of the program speaks to it.
 abstract interface class Reports {
-  /// Sends [report], a text of JSON, and returns the number that it is kept under, or throws a [ReportException].
-  Future<String> send(String report);
+  /// Sends [report], a text of JSON, and returns the number that it is kept under, or throws a [ReportException]. [speed]: it is what a speed test found and
+  /// nothing else, and is kept apart.
+  Future<String> send(String report, {bool speed = false});
 }

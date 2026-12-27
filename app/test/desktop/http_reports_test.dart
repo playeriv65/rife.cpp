@@ -52,6 +52,14 @@ void main() {
     expect((shown.stdout as String).trim(), '画面是绿的');
   });
 
+  test('a speed arrives, and lies apart', () async {
+    final speed = jsonEncode({'format': 1, 'kind': 'speed', 'device': 'Radeon 780M', 'sizes': const <Object>[]});
+    final number = await reports().send(speed, speed: true);
+    final listed = await Process.run(python, [script, 'speeds'], environment: environment, stdoutEncoding: utf8);
+    expect(listed.stdout, allOf(contains(number), contains('Radeon 780M')));
+    await expectLater(reports().send(speed), failsWith('refused'));
+  });
+
   test('why one does not arrive', () async {
     await expectLater(reports().send('{}'), failsWith('refused'));
     for (var i = 0; i < 9; i++) {

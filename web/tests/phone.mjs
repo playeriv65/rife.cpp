@@ -163,6 +163,31 @@ const TESTS = {
     assert.doesNotMatch(log, /localhost/);
     return app;
   },
+  // What a speed test found goes only after a yes, then each time; the page needs RIFE_REPORTS_ADDRESS too
+  async speed() {
+    const app = await open(receiver);
+    await app.page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 2400, deviceScaleFactor: 1, mobile: true });
+    await app.sees('可以运行 RIFE');
+    await app.tap('测速');
+    await app.sees('不用', 100);
+    await app.shot('phone_9_question');
+    assert.equal(await app.page.evaluate('window.report'), undefined);
+    const sent = async () => {
+      await app.until('window.report', 'what was found', 300);
+      const { address, report } = await app.page.evaluate('({ address, report })');
+      await app.page.evaluate('delete window.report');
+      assert(address.endsWith('?speed'));
+      assert.deepEqual([report.kind, report.platform], ['speed', 'web']);
+      assert(report.sizes[0].items[0].gpu_mean_ms > 0 && !('log' in report));
+      return report;
+    };
+    await app.tap('发送');
+    console.log(JSON.stringify(await sent()));
+    assert(!(await app.page.evaluate(app.place('不用'))));
+    await app.tap('重新测');
+    await sent();
+    return app;
+  },
   // The whole test of the speed and the demo fit into 300 MB, and nothing is left behind
   async room() {
     const app = await open(phone(300, 'full'));

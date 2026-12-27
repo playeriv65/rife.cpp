@@ -10,7 +10,7 @@ class WebReports implements Reports {
   const WebReports(this._address);
 
   @override
-  Future<String> send(String report) async {
+  Future<String> send(String report, {bool speed = false}) async {
     final Response answer;
     try {
       final packed = Blob([report.toJS].toJS).stream().pipeThrough(CompressionStream('gzip') as ReadableWritablePair);
@@ -18,7 +18,7 @@ class WebReports implements Reports {
       final body = await Response(packed).arrayBuffer().toDart;
       answer = await window
           .fetch(
-            _address.toJS,
+            (speed ? '$_address?speed' : _address).toJS,
             RequestInit(method: 'POST', body: body, credentials: 'omit', signal: AbortSignal.timeout(30000)),
           )
           .toDart;

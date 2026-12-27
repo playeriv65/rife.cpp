@@ -37,7 +37,10 @@ class SpeedTest extends ChangeNotifier {
   /// The GPU, by its number; null: the one that is used where none is chosen.
   final String? _device;
   final DateTime Function() _clock;
-  SpeedTest(this._rife, this._preferences, this._models, {this._device, this._clock = DateTime.now}) {
+
+  /// The whole test has ended with results.
+  final void Function(SpeedTest test)? _onTested;
+  SpeedTest(this._rife, this._preferences, this._models, {this._device, this._clock = DateTime.now, this._onTested}) {
     _known = _identify();
     _models.addListener(_modelChanged);
   }
@@ -124,6 +127,9 @@ class SpeedTest extends ChangeNotifier {
   static SizeSpeeds? _of(int lines, List<Json> sizes) =>
       _at(lines, [for (final size in sizes) SizeSpeeds.fromJson(size)]);
   static SizeSpeeds? _at(int lines, List<SizeSpeeds> sizes) => sizes.where((size) => size.lines == lines).firstOrNull;
+
+  /// When the whole test found what is known; null before it.
+  String? get testedAt => _result?['at'] as String?;
 
   /// Whether the test is about all sizes, and not a brief look at [lines].
   bool _whole = false;
@@ -307,6 +313,7 @@ class SpeedTest extends ChangeNotifier {
     final abort = _abort = Completer();
     _show(0);
     final share = small ? 0.6 : 1.0; // of the whole time
+    final before = testedAt;
     if (presets) {
       _change = null;
       await _findPresets(model.id, abort, share);
@@ -319,6 +326,7 @@ class SpeedTest extends ChangeNotifier {
     }
     _abort = null;
     _show(null);
+    if (testedAt != null && testedAt != before) _onTested?.call(this);
   }
 
   Future<Json?> _ask(String model, Completer<void> abort, double share, {bool briefly = false}) async {

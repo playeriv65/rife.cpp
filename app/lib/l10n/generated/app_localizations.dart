@@ -2078,6 +2078,42 @@ abstract class L10n {
   /// **'Other programs are using the GPU. Nothing has changed; close them and try again.'**
   String get errorDeviceBusy;
 
+  /// No description provided for @speedQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Send these results to us, to help make it faster?'**
+  String get speedQuestion;
+
+  /// No description provided for @dontSend.
+  ///
+  /// In en, this message translates to:
+  /// **'No thanks'**
+  String get dontSend;
+
+  /// No description provided for @sendAlways.
+  ///
+  /// In en, this message translates to:
+  /// **'Send automatically from now on'**
+  String get sendAlways;
+
+  /// No description provided for @speedContent.
+  ///
+  /// In en, this message translates to:
+  /// **'See what is sent'**
+  String get speedContent;
+
+  /// No description provided for @speedIsSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Only this is sent: no log, no names of files, no addresses.'**
+  String get speedIsSent;
+
+  /// No description provided for @sendSpeeds.
+  ///
+  /// In en, this message translates to:
+  /// **'Send speed test results'**
+  String get sendSpeeds;
+
   /// No description provided for @sendReport.
   ///
   /// In en, this message translates to:

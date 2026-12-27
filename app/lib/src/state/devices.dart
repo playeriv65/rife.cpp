@@ -17,7 +17,11 @@ class Devices extends ChangeNotifier {
   final SpeedTest speedTest;
   final Map<Device, SpeedTest> _others = {};
 
-  Devices(this._rife, this._preferences, this._models) : speedTest = SpeedTest(_rife, _preferences, _models) {
+  /// A whole test has ended with results.
+  final void Function(SpeedTest test)? _onTested;
+
+  Devices(this._rife, this._preferences, this._models, {this._onTested})
+    : speedTest = SpeedTest(_rife, _preferences, _models, onTested: _onTested) {
     _loading = _load();
   }
 
@@ -39,7 +43,14 @@ class Devices extends ChangeNotifier {
 
   SpeedTest testOf(Device device) => device == _all.first
       ? speedTest
-      : _others.putIfAbsent(device, () => SpeedTest(_rife, _preferences, _models, device: device.id));
+      : _others.putIfAbsent(
+          device,
+          () => SpeedTest(_rife, _preferences, _models, device: device.id, onTested: _onTested),
+        );
+
+  /// That which [test] is about.
+  Device? deviceOf(SpeedTest test) =>
+      test == speedTest ? _all.firstOrNull : _others.entries.where((other) => other.value == test).firstOrNull?.key;
 
   late final Future<void> _loading;
   Future<void> get loading => _loading;

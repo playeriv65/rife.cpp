@@ -222,7 +222,8 @@ void main() {
     rife.speedTests.last.finishTest();
     await tester.pumpAndSettle();
     await tap(tester, 'Send report');
-    await tap(tester, 'Send');
+    await tester.tap(find.text('Send').last); // the page behind it has one too
+    await tester.pumpAndSettle();
     final benchmark = reports.sent.last['benchmark']! as Map;
     expect(benchmark, isNot(contains('error')));
     expect(((benchmark['sizes'] as List).first as Map)['items'], isNotEmpty);

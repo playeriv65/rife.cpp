@@ -162,6 +162,7 @@ A new `reports.py`: copy it again, `sudo systemctl restart rife-reports`. The re
 | | |
 |---|---|
 | `reports list 50` | the newest 50, else 20: number, time, computer with browser, GPU, program, where it was sent, what the person wrote, the first error, milliseconds of every level that was timed |
+| `reports speeds 50` | what speed tests found, apart from the reports, a line for each: time, GPU, driver, computer with browser, version, milliseconds of every level, whether the computer was quiet |
 | `reports show K7Q2MX` | all of it; `reports show K7Q2MX log` the log alone |
 | `reports table` | a line for every GPU with its driver: milliseconds per new frame at every level, 1080p and 4K, and whether the picture is right |
 | `reports delete K7Q2MX` | when somebody asks for it |

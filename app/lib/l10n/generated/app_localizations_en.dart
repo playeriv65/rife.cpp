@@ -1114,6 +1114,24 @@ class L10nEn extends L10n {
   String get errorDeviceBusy => 'Other programs are using the GPU. Nothing has changed; close them and try again.';
 
   @override
+  String get speedQuestion => 'Send these results to us, to help make it faster?';
+
+  @override
+  String get dontSend => 'No thanks';
+
+  @override
+  String get sendAlways => 'Send automatically from now on';
+
+  @override
+  String get speedContent => 'See what is sent';
+
+  @override
+  String get speedIsSent => 'Only this is sent: no log, no names of files, no addresses.';
+
+  @override
+  String get sendSpeeds => 'Send speed test results';
+
+  @override
   String get sendReport => 'Send report';
 
   @override

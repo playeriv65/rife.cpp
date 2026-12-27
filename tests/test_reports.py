@@ -47,9 +47,9 @@ def send(reports):
     server = reports.server(0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
-    def send(body, sender='1.2.3.4', headers=None, method='POST'):
+    def send(body, sender='1.2.3.4', headers=None, method='POST', path='/report'):
         connection = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=10)
-        connection.request(method, '/report', body, {'X-Forwarded-For': sender, **(headers or {})})
+        connection.request(method, path, body, {'X-Forwarded-For': sender, **(headers or {})})
         answer = connection.getresponse()
         return answer.status, json.loads(answer.read() or '{}') if answer.status < 500 and method == 'POST' else {}
 
@@ -110,7 +110,7 @@ def test_a_report_gets_a_number_and_is_found_by_it(reports, send):
 )
 def test_what_is_no_report_is_refused(reports, send, body, status):
     assert send(body)[0] == status
-    assert list(reports.FOLDER.iterdir()) == []
+    assert reports.files() == []
     assert send(packed(REPORT))[0] == 200  # and it goes on
 
 
@@ -135,10 +135,9 @@ def test_one_sender_cannot_fill_it(reports, send):
     assert send(packed(REPORT), sender='5.6.7.8, 1.2.3.4')[0] == 429
 
 
-def test_limits(reports, monkeypatch):
+def test_limits(reports):
     now = [0.0]
-    limits = reports.Limits(lambda: now[0])
-    monkeypatch.setattr(reports, 'PER_DAY', 15)
+    limits = reports.Limits(lambda: now[0], per_day=15)
     for i in range(reports.PER_HOUR):
         limits.take(f'2001:db8:1:2:{i}::1')
     with pytest.raises(reports.Refused):
@@ -259,6 +258,66 @@ def test_the_page_of_the_extension_may_read_the_answer(send):
     assert connection.getresponse().getheader('Access-Control-Allow-Origin') == '*'
 
 
+SPEED = {
+    'format': 1,
+    'kind': 'speed',
+    'platform': 'web',
+    'system': 'Mozilla/5.0 (Linux; Android 10; K) Chrome/159.0.0.0 Mobile Safari/537.36 [Pixel 9, Android 16]',
+    'program': 'RIFE Kit 0.1.0',
+    'engine': '0.1.0',
+    'model': '4.25.lite-exits 2026-12-23',
+    'device': 'Adreno 750',
+    'sizes': [{'lines': 1080, 'items': [{'level': '360/3', 'gpu_mean_ms': 10.3, 'gpu_p99_ms': 11.5}]}],
+    'settled': True,
+    'busy': False,
+}
+
+
+def test_speeds_lie_apart_from_the_reports(reports, send):
+    send(packed(REPORT))
+    for ms in (10.3, 9.1):
+        sizes = [{'lines': 1080, 'items': [{'level': '360/3', 'gpu_mean_ms': ms, 'gpu_p99_ms': 11.5}]}]
+        assert send(packed({**SPEED, 'sizes': sizes}), path='/report?speed')[0] == 200
+        time.sleep(0.05)
+    assert 'Adreno' not in run(reports, 'list')[1] + run(reports, 'table')[1]
+    head, new, old = run(reports, 'speeds')[1].splitlines()
+    for part in ('Adreno 750', 'Pixel 9, Android 16, Chrome 159', '0.1.0', '360/3 9.1', time.strftime('%Y-')):
+        assert part in new
+    assert '360/3 10.3' in old and 'Radeon' not in new + old
+    assert len(run(reports, 'speeds', '1')[1].splitlines()) == 2
+    assert run(reports, 'delete', new.split()[-1])[0] == 0
+    assert len(run(reports, 'speeds')[1].splitlines()) == 2
+
+
+@pytest.mark.parametrize(
+    'more',
+    [{'log': 'x'}, {'said': 'x'}, {'kind': 'report'}, {'uuid': 'x'}, {'sizes': None}, {'system': ['x']}],
+    ids=str,
+)
+def test_a_speed_has_nothing_else(reports, send, more):
+    assert send(packed({**SPEED, **more}), path='/report?speed')[0] == 400
+    assert list(reports.FOLDER.rglob('*.gz')) == []
+
+
+def test_a_speed_is_small(send):
+    assert send(None, headers={'Content-Length': str((16 << 10) + 1)}, path='/report?speed')[0] == 413
+    assert send(packed({**SPEED, 'system': 'x' * (128 << 10)}), path='/report?speed')[0] == 413
+
+
+def test_speeds_leave_room_for_reports(reports, send):
+    while send(packed(SPEED), path='/report?speed')[0] == 200:
+        pass
+    assert send(packed(REPORT))[0] == 200
+
+
+def test_old_speeds_go_too(reports, send):
+    send(packed(SPEED), path='/report?speed')
+    (file,) = reports.files(reports.SPEEDS)
+    os.utime(file, (0, 0))
+    reports.tidy()
+    assert reports.files(reports.SPEEDS) == []
+
+
 def test_the_table_of_devices(reports, send):
     send(packed({**REPORT, 'benchmark': {**REPORT['benchmark'], 'sizes': []}}))
     time.sleep(0.05)  # files of one moment have no order
@@ -279,6 +338,20 @@ def test_the_table_of_devices(reports, send):
     head, *rows = run(reports, 'table')[1].splitlines()
     assert [row.split('  ')[0] for row in rows] == ['Arc B580', 'Radeon 780M', 'no GPU']
     assert 'WRONG' in rows[0] and '3.1 5.0' in rows[1] and 'right' in rows[1]
+
+
+def test_a_speed_of_a_stranger_does_nothing_to_the_terminal(reports, send):
+    bad = '\x1b]0;x\x07\x1b[2J\u202e\r\n\x9b31m'
+    odd = {
+        **SPEED,
+        'device': bad,
+        'system': bad,
+        'program': bad,
+        'sizes': [{'lines': 1080, 'items': [bad, {'level': bad}]}, 7],
+    }
+    assert send(packed(odd), path='/report?speed')[0] == 200
+    out = run(reports, 'speeds')[1]
+    assert not any(c in out for c in '\x1b\x07\x9b\u202e\r') and len(out.splitlines()) == 2
 
 
 def test_what_a_stranger_wrote_does_nothing_to_the_terminal(reports, send):

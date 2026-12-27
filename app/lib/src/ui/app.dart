@@ -20,6 +20,7 @@ import '../state/models.dart';
 import '../state/playback.dart';
 import '../state/preferences.dart';
 import '../state/reporter.dart';
+import '../state/speed_reports.dart';
 import '../state/tuning.dart';
 import 'about.dart';
 import 'home_page.dart';
@@ -107,7 +108,7 @@ class _PanelAppState extends State<PanelApp> {
     widget.preferences,
     () async => (await _catalog).reload(widget.rife, 'model.list'),
   );
-  late final _devices = Devices(widget.rife, widget.preferences, _models);
+  late final _devices = Devices(widget.rife, widget.preferences, _models, onTested: (test) => _speeds?.tested(test));
   late final _tuning = widget.browser ? null : Tuning(widget.rife, widget.preferences, _models, _devices);
   late final _playback = Playback(
     widget.player,
@@ -143,6 +144,17 @@ class _PanelAppState extends State<PanelApp> {
       videosOfPages: widget.videosOfPages,
     ),
     _ => null,
+  };
+  late final SpeedReports? _speeds = switch (widget.reports) {
+    final reports? => SpeedReports(
+      reports,
+      widget.preferences,
+      _devices,
+      program: 'RIFE Kit $version',
+      platform: widget.platform,
+      system: widget.system,
+    ),
+    null => null,
   };
   late final AppLifecycleListener _lifecycle;
 
@@ -197,6 +209,7 @@ class _PanelAppState extends State<PanelApp> {
     ),
     child: Reporting(
       reporter: _reporter,
+      speeds: _speeds,
       files: widget.files,
       child: ReportsAsked(
         asked: widget.reportAsked,

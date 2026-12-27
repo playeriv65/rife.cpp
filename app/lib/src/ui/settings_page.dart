@@ -9,6 +9,7 @@ import 'about.dart';
 import 'home_page.dart';
 import 'labels.dart';
 import 'report.dart';
+import 'speed_question.dart';
 
 /// The language, and the networks that make new frames: which one the player uses, and more of them to download.
 class SettingsPage extends StatefulWidget {
@@ -101,6 +102,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           ),
+          const SpeedSwitch(),
           if (widget.onEverywhere case final onEverywhere?) ...[
             const SizedBox(height: 28),
             Text(l10n.ball, style: titles),

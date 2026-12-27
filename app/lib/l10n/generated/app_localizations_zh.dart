@@ -1105,6 +1105,24 @@ class L10nZh extends L10n {
   String get errorDeviceBusy => '其他程序正在使用显卡，没有做任何改动。关掉它们再试。';
 
   @override
+  String get speedQuestion => '把这次的测速结果发给我们，帮助改进速度？';
+
+  @override
+  String get dontSend => '不用';
+
+  @override
+  String get sendAlways => '以后自动发送';
+
+  @override
+  String get speedContent => '看看发送什么';
+
+  @override
+  String get speedIsSent => '只发送下面这些，没有日志、文件名和网址。';
+
+  @override
+  String get sendSpeeds => '自动发送测速结果';
+
+  @override
   String get sendReport => '发送报告';
 
   @override

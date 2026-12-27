@@ -9,12 +9,14 @@ import '../model/action.dart';
 import '../ports/files.dart';
 import '../ports/reports.dart';
 import '../state/reporter.dart';
+import '../state/speed_reports.dart';
 
 /// Gives the pages below it the way to send a report. A program that was built without an address for them has none, and its [ReportButton]s are empty.
 class Reporting extends InheritedWidget {
   final Reporter? reporter;
+  final SpeedReports? speeds;
   final Files files;
-  const Reporting({super.key, required this.reporter, required this.files, required super.child});
+  const Reporting({super.key, required this.reporter, required this.speeds, required this.files, required super.child});
 
   static Reporting? of(BuildContext context) => switch (context.dependOnInheritedWidgetOfExactType<Reporting>()) {
     final reporting? when reporting.reporter != null => reporting,

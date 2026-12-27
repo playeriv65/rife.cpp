@@ -15,6 +15,7 @@ import 'level_table.dart';
 import 'preparation.dart';
 import 'report.dart';
 import 'room.dart';
+import 'speed_question.dart';
 
 /// What this computer has for new frames, and how fast it makes them; in the extension also what the videos of other pages get. Everything comes through the
 /// port `Rife`, so that the page also works in a browser (test/architecture).
@@ -71,7 +72,13 @@ class _Facts extends StatelessWidget {
       builder: (context, constraints) {
         final table = device?.missing != null || test.levelNames.isEmpty
             ? null
-            : LevelTable(test, fps: page.playback.fps);
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LevelTable(test, fps: page.playback.fps),
+                  SpeedQuestion(test),
+                ],
+              );
         final about = [if (device case final device?) _about(l10n, device)];
         final engine = [if (device case final device?) _engine(l10n, device, textTheme, colorScheme)];
         // Below the others, because they are not known from the start

@@ -11,12 +11,16 @@ class HttpReports implements Reports {
   static const _longest = Duration(seconds: 30);
 
   @override
-  Future<String> send(String report) async {
+  Future<String> send(String report, {bool speed = false}) async {
     final client = HttpClient()
       ..connectionTimeout = _longest
       ..userAgent = 'RIFE Kit';
     try {
-      return await _send(client, gzip.encode(utf8.encode(report))).timeout(_longest);
+      return await _send(
+        client,
+        speed ? _address.replace(query: 'speed') : _address,
+        gzip.encode(utf8.encode(report)),
+      ).timeout(_longest);
     } on ReportException {
       rethrow;
     } on Exception {
@@ -26,8 +30,8 @@ class HttpReports implements Reports {
     }
   }
 
-  Future<String> _send(HttpClient client, List<int> body) async {
-    final request = await client.postUrl(_address);
+  Future<String> _send(HttpClient client, Uri address, List<int> body) async {
+    final request = await client.postUrl(address);
     request.headers.contentType = ContentType('application', 'gzip');
     request.contentLength = body.length;
     request.add(body);

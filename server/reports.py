@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Takes the reports that people send from RIFE Kit, one file each, and shows them to us. Python 3.11, nothing else. Set up: docs/release.md, "Reports"
+"""Takes the reports and the speeds that people send from RIFE Kit, one file each, and shows them to us. Python 3.11, nothing else. Set up: docs/release.md, "Reports"
 
 reports.py serve          answers POST behind the web server, on the socket that systemd gives it, else on 127.0.0.1:8377
 reports.py list [COUNT]   the newest first: time (TZ says where), computer, GPU, what it was sent at, what the person wrote, the first error, times of the levels
 reports.py show NUMBER    all of it; `show NUMBER log` only the log
+reports.py speeds [COUNT] what speed tests found, which people send by themselves once they have said yes: a line for each, the newest first
 reports.py table          a line for every GPU with its driver: times of the levels, and whether its pictures are right
 reports.py delete NUMBER
 
@@ -26,11 +27,18 @@ import time
 import zlib
 
 FOLDER = pathlib.Path(os.environ.get('RIFE_REPORTS', '/var/lib/rife-reports'))
+SPEEDS = FOLDER / 'speeds'
 DAYS = 180
 PACKED, PLAIN = 512 << 10, 3 << 20  # bytes of a report
 PER_HOUR, PER_DAY = 10, 500  # reports from one address, and from all
 ROOM = 1 << 30  # bytes of all reports
 AT_ONCE = 2  # reports that are unpacked, which takes memory
+# Of a speed: it has these, nothing else, and comes to /report?speed
+TEXTS = {'kind', 'platform', 'system', 'program', 'engine', 'model', 'device', 'driver'}
+SPEED = TEXTS | {'format', 'features', 'sizes', 'rates', 'settled', 'busy'}
+SPEED_PACKED, SPEED_PLAIN = 16 << 10, 128 << 10
+SPEEDS_PER_HOUR, SPEEDS_PER_DAY = 30, 5000
+SPEED_ROOM = 100 << 20
 LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'  # none that look alike
 NUMBER = re.compile(f'[{LETTERS}]{{6}}')
 
@@ -40,17 +48,25 @@ class Refused(Exception):
         self.status = status
 
 
-def unpacked(body):
-    """The report in `body`, or `Refused`."""
+def unpacked(body, speed=False):
+    """The report or the speed in `body`, or `Refused`."""
+    longest = SPEED_PLAIN if speed else PLAIN
     unpack = zlib.decompressobj(wbits=31)
     try:
-        plain = unpack.decompress(body, PLAIN)
+        plain = unpack.decompress(body, longest)
         if not unpack.eof or unpack.unused_data:
-            raise Refused(413 if len(plain) == PLAIN else 400)
+            raise Refused(413 if len(plain) == longest else 400)
         report = json.loads(plain.decode('utf-8'), parse_constant=lambda name: 1 / 0)
     except (zlib.error, ValueError, ArithmeticError, RecursionError):
         raise Refused(400) from None
-    if not isinstance(report, dict) or report.get('format') != 1 or not isinstance(report.get('log'), str):
+    if not isinstance(report, dict) or report.get('format') != 1:
+        raise Refused(400)
+    if speed:
+        right = report.keys() <= SPEED and report.get('kind') == 'speed' and isinstance(report.get('sizes'), list)
+        right = right and all(isinstance(report.get(name, ''), str) for name in TEXTS)
+    else:
+        right = isinstance(report.get('log'), str)
+    if not right:
         raise Refused(400)
     return report
 
@@ -58,7 +74,8 @@ def unpacked(body):
 class Limits:
     """Counts in memory only; an address is forgotten after an hour."""
 
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock=time.monotonic, per_hour=PER_HOUR, per_day=PER_DAY):
+        self.per_hour, self.per_day = per_hour, per_day
         self.clock, self.lock = clock, threading.Lock()
         self.hour, self.of = clock(), {}
         self.day, self.all = clock(), 0
@@ -75,35 +92,35 @@ class Limits:
                 self.hour, self.of = now, {}
             if now - self.day >= 86400:
                 self.day, self.all = now, 0
-            if self.of.get(address, 0) >= PER_HOUR or self.all >= PER_DAY:
+            if self.of.get(address, 0) >= self.per_hour or self.all >= self.per_day:
                 raise Refused(429)
             self.of[address] = self.of.get(address, 0) + 1
             self.all += 1
 
 
-def files():
+def files(folder=FOLDER):
     return sorted(
-        (f for f in FOLDER.glob('*.json.gz') if NUMBER.fullmatch(f.name[:-8])), key=lambda f: f.stat().st_mtime
+        (f for f in folder.glob('*.json.gz') if NUMBER.fullmatch(f.name[:-8])), key=lambda f: f.stat().st_mtime
     )
 
 
 def tidy():
     """Deletes what is older than DAYS."""
-    for file in files():
+    for file in files() + files(SPEEDS):
         if file.stat().st_mtime < time.time() - DAYS * 86400:
             file.unlink(missing_ok=True)
 
 
-def keep(report):
+def keep(report, folder, room):
     """Writes it and returns its number."""
     tidy()
-    if sum(f.stat().st_size for f in files()) > ROOM:
+    if sum(f.stat().st_size for f in files(folder)) > room:
         raise Refused(503)
     packed = gzip.compress(json.dumps(report, ensure_ascii=False).encode('utf-8', 'replace'))
     while True:
         number = ''.join(secrets.choice(LETTERS) for _ in range(6))
         try:
-            with open(FOLDER / f'{number}.json.gz', 'xb') as f:
+            with open(folder / f'{number}.json.gz', 'xb') as f:
                 f.write(packed)
             return number
         except FileExistsError:
@@ -115,23 +132,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
     server_version, sys_version = 'reports', ''
 
     def do_POST(self):
+        speed = self.path == '/report?speed'
         try:
-            body = self.body()
+            body = self.body(SPEED_PACKED if speed else PACKED)
             # The web server in front writes the last address itself; those before it are what the sender claims
-            self.server.limits.take(self.headers.get('X-Forwarded-For', '').rsplit(',')[-1].strip())
+            limits = self.server.speed_limits if speed else self.server.limits
+            limits.take(self.headers.get('X-Forwarded-For', '').rsplit(',')[-1].strip())
             with self.server.places:
-                number = keep(unpacked(body))
+                number = keep(unpacked(body, speed), *((SPEEDS, SPEED_ROOM) if speed else (FOLDER, ROOM)))
             self.answer(200, {'number': number})
         except Refused as e:
             self.answer(e.status, {})
         except OSError:  # a full disk, or the sender is gone
             self.answer(503, {})
 
-    def body(self):
+    def body(self, longest):
         length = self.headers.get('Content-Length', '')
         if not re.fullmatch('[0-9]{1,9}', length):
             raise Refused(411)
-        if int(length) > PACKED:
+        if int(length) > longest:
             raise Refused(413)
         body, end = b'', time.monotonic() + 60
         while len(body) < int(length):
@@ -160,14 +179,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 def server(port):
-    FOLDER.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for folder in FOLDER, SPEEDS:
+        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     systemd = os.environ.get('LISTEN_FDS') == '1'
     it = http.server.ThreadingHTTPServer(('127.0.0.1', port), Handler, bind_and_activate=not systemd)
     if systemd:
         it.socket.close()
         it.socket = socket.socket(fileno=3)
     it.daemon_threads = True
-    it.limits, it.places = Limits(), threading.Semaphore(AT_ONCE)
+    it.limits, it.speed_limits = Limits(), Limits(per_hour=SPEEDS_PER_HOUR, per_day=SPEEDS_PER_DAY)
+    it.places = threading.Semaphore(AT_ONCE)
 
     def daily():
         while True:
@@ -191,8 +212,10 @@ def plain(value, longest=None):
 def path_of(number):
     if not NUMBER.fullmatch(number.upper()):
         sys.exit(f'{plain(number)} is no number of a report')
-    file = FOLDER / f'{number.upper()}.json.gz'
-    return file if file.exists() else sys.exit(f'There is no report {number.upper()}')
+    for folder in FOLDER, SPEEDS:
+        if (file := folder / f'{number.upper()}.json.gz').exists():
+            return file
+    sys.exit(f'There is no report {number.upper()}')
 
 
 def read(file):
@@ -313,7 +336,7 @@ def show(arguments):
         report = report.get(arguments.part)
         print(plain(report) if isinstance(report, str) else plain(json.dumps(report, ensure_ascii=False, indent=2)))
         return
-    log = report.pop('log')
+    log = report.pop('log', '')
     print(plain(json.dumps(report, ensure_ascii=False, indent=2)), plain(log), sep='\n\n')
 
 
@@ -337,7 +360,44 @@ def table(_):
         ]
         rows[name, driver] += [picture(report), file.name[:-8]]
     head = ['GPU', 'driver', 'system', '1080p, ms', '4K, ms', 'picture', 'report']
-    rows = [head, *(rows[key] for key in sorted(rows))]
+    columns(head, [rows[key] for key in sorted(rows)])
+
+
+def show_speeds(arguments):
+    rows = []
+    for file in files(SPEEDS)[::-1][: arguments.count]:
+        speed = read(file)
+        rows.append(
+            [
+                time_of(file),
+                plain(speed.get('device') or '-', 40),
+                plain(speed.get('driver') or '-', 24),
+                plain(computer(speed.get('system') or '-'), 60),
+                plain(speed.get('platform') or '-', 10),
+                plain(speed.get('engine') or '-', 12),
+                *(', '.join(' '.join(pair) for pair in speeds(speed, x)) or '-' for x in (1080, 1440, 2160)),
+                'no' if speed.get('busy') is True or speed.get('settled') is False else 'yes',
+                file.name[:-8],
+            ]
+        )
+    head = [
+        'time',
+        'GPU',
+        'driver',
+        'computer',
+        'sent by',
+        'version',
+        '1080p, ms',
+        '1440p, ms',
+        '4K, ms',
+        'quiet',
+        'number',
+    ]
+    columns(head, rows)
+
+
+def columns(head, rows):
+    rows = [head, *rows]
     widths = [max(len(row[i]) for row in rows) for i in range(len(head))]
     for row in rows:
         print('  '.join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)).rstrip())
@@ -352,6 +412,9 @@ def main():
     latest = actions.add_parser('list')
     latest.add_argument('count', nargs='?', type=int, default=20)
     latest.set_defaults(run=show_list)
+    latest = actions.add_parser('speeds')
+    latest.add_argument('count', nargs='?', type=int, default=50)
+    latest.set_defaults(run=show_speeds)
     one = actions.add_parser('show')
     one.add_argument('number')
     one.add_argument('part', nargs='?')
