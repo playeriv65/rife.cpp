@@ -19,19 +19,22 @@ class L10nEn extends L10n {
   String get interpolate => 'Frame interpolation';
 
   @override
-  String get interpolateAbout => 'Turns a video into 60 fps or another frame rate';
+  String get interpolateAbout =>
+      'Turns a video into 60 fps or another frame rate';
 
   @override
   String get slowMotion => 'Slow motion';
 
   @override
-  String get slowMotionAbout => 'Slows a video down 2, 4 or 8 times and fills it with new frames';
+  String get slowMotionAbout =>
+      'Slows a video down 2, 4 or 8 times and fills it with new frames';
 
   @override
   String get compare => 'Compare';
 
   @override
-  String get compareAbout => 'Shows a video and its result together, frame by frame';
+  String get compareAbout =>
+      'Shows a video and its result together, frame by frame';
 
   @override
   String get dropVideos => 'Drop videos here';
@@ -176,7 +179,8 @@ class L10nEn extends L10n {
   String get save => 'Save';
 
   @override
-  String get whatIsCopied => 'Sound goes into the new file. Subtitles and chapters do not.';
+  String get whatIsCopied =>
+      'Sound goes into the new file. Subtitles and chapters do not.';
 
   @override
   String get replace => 'Replace';
@@ -218,7 +222,8 @@ class L10nEn extends L10n {
   String get errorModelMissing => 'The model file is missing or not readable.';
 
   @override
-  String get errorNoDevice => 'No GPU with Vulkan was found. Update the graphics driver.';
+  String get errorNoDevice =>
+      'No GPU with Vulkan was found. Update the graphics driver.';
 
   @override
   String get errorNoEncoder => 'This computer has no encoder for this codec.';
@@ -230,7 +235,8 @@ class L10nEn extends L10n {
   String get errorInputUnreadable => 'Not a video, or damaged.';
 
   @override
-  String get errorRateReached => 'The video has this frame rate already; every frame would stay as it is.';
+  String get errorRateReached =>
+      'The video has this frame rate already; every frame would stay as it is.';
 
   @override
   String get errorOutputExists => 'The result exists already.';
@@ -242,10 +248,12 @@ class L10nEn extends L10n {
   String get errorDiskFull => 'The disk is full.';
 
   @override
-  String get errorDeviceFailed => 'The GPU ran out of memory or its driver stopped.';
+  String get errorDeviceFailed =>
+      'The GPU ran out of memory or its driver stopped.';
 
   @override
-  String get errorWrongPicture => 'This GPU computes wrong pictures. Update the graphics driver.';
+  String get errorWrongPicture =>
+      'This GPU computes wrong pictures. Update the graphics driver.';
 
   @override
   String get smooth => 'Smooth motion';
@@ -293,7 +301,8 @@ class L10nEn extends L10n {
   }
 
   @override
-  String get notReady => 'New frames took too long to begin, playing without them';
+  String get notReady =>
+      'New frames took too long to begin, playing without them';
 
   @override
   String get preparing => 'Preparing new frames';
@@ -305,7 +314,8 @@ class L10nEn extends L10n {
   String get pageVideos => 'Videos on web pages';
 
   @override
-  String get pageVideosAbout => 'The extension\'s button in the toolbar opens the switch for new frames';
+  String get pageVideosAbout =>
+      'The extension\'s button in the toolbar opens the switch for new frames';
 
   @override
   String get sites => 'Sites where new frames start by themselves';
@@ -325,7 +335,8 @@ class L10nEn extends L10n {
   }
 
   @override
-  String get lessForGpu => 'The GPU gave up. New frames go on with less for it to do';
+  String get lessForGpu =>
+      'The GPU gave up. New frames go on with less for it to do';
 
   @override
   String sameLevel(String presets) {
@@ -337,13 +348,16 @@ class L10nEn extends L10n {
       'This level takes longer than there is time here, so some frames are left out. A preset keeps up.';
 
   @override
-  String get allTooSlow => 'Even the fastest level takes longer than there is time here, so some frames are left out.';
+  String get allTooSlow =>
+      'Even the fastest level takes longer than there is time here, so some frames are left out.';
 
   @override
-  String get videosTooMuch => 'The GPU makes new frames for two videos at once, more than it has time for.';
+  String get videosTooMuch =>
+      'The GPU makes new frames for two videos at once, more than it has time for.';
 
   @override
-  String get levelTooMuch => 'This level is more than the GPU has time for, so some new frames are left out.';
+  String get levelTooMuch =>
+      'This level is more than the GPU has time for, so some new frames are left out.';
 
   @override
   String get framesLate => 'Some pictures did not arrive in time.';
@@ -405,13 +419,15 @@ class L10nEn extends L10n {
   String get errorPlayerMissing => 'The player mpv is not beside this program.';
 
   @override
-  String get errorNoWindow => 'This desktop cannot show the player in the window. X11 or XWayland is needed.';
+  String get errorNoWindow =>
+      'This desktop cannot show the player in the window. X11 or XWayland is needed.';
 
   @override
   String get errorUnplayable => 'This file or link cannot be played.';
 
   @override
-  String get errorUnplayableLink => 'This link cannot be played. Pages of video sites need the program yt-dlp.';
+  String get errorUnplayableLink =>
+      'This link cannot be played. Pages of video sites need the program yt-dlp.';
 
   @override
   String get errorUnplayablePage =>
@@ -451,7 +467,8 @@ class L10nEn extends L10n {
   String get madeWith => 'New frames by rife.cpp, playback by mpv.';
 
   @override
-  String get aboutDemo => 'The demo is an excerpt of Tears of Steel, smaller and without sound.';
+  String get aboutDemo =>
+      'The demo is an excerpt of Tears of Steel, smaller and without sound.';
 
   @override
   String get memc => 'MEMC (built from published papers)';
@@ -460,7 +477,8 @@ class L10nEn extends L10n {
   String get models => 'Models';
 
   @override
-  String get modelsOffline => 'GitHub cannot be reached: this is the list that came with the program.';
+  String get modelsOffline =>
+      'GitHub cannot be reached: this is the list that came with the program.';
 
   @override
   String get builtIn => 'Built in';
@@ -494,10 +512,12 @@ class L10nEn extends L10n {
   String get update => 'Update';
 
   @override
-  String get errorNoConnection => 'The download failed. Check the connection and the proxy.';
+  String get errorNoConnection =>
+      'The download failed. Check the connection and the proxy.';
 
   @override
-  String get errorDownloadDamaged => 'The file arrived damaged and was deleted. Try again.';
+  String get errorDownloadDamaged =>
+      'The file arrived damaged and was deleted. Try again.';
 
   @override
   String get errorProgramTooOld => 'This model needs a newer RIFE Kit.';
@@ -612,7 +632,8 @@ class L10nEn extends L10n {
   String get p99About => '99 of 100 frames take no longer';
 
   @override
-  String get tableAbout => 'Blue: the levels that the presets use. Times are for one new frame';
+  String get tableAbout =>
+      'Blue: the levels that the presets use. Times are for one new frame';
 
   @override
   String get levelEmpty => 'Not timed, no preset needs it';
@@ -717,7 +738,8 @@ class L10nEn extends L10n {
       'Computes in plain arithmetic, which takes 1.2 to 1.5 times as long. The engine cannot use these matrix units yet.';
 
   @override
-  String get pathPlain => 'Computes in plain arithmetic, which takes 1.2 to 1.5 times as long as matrix units.';
+  String get pathPlain =>
+      'Computes in plain arithmetic, which takes 1.2 to 1.5 times as long as matrix units.';
 
   @override
   String get pathFp32 =>
@@ -1059,24 +1081,28 @@ class L10nEn extends L10n {
   String get staysHere => 'It plays on this device and is not uploaded';
 
   @override
-  String get madeWithBrowser => 'New frames by rife.cpp in your browser. Videos are not uploaded.';
+  String get madeWithBrowser =>
+      'New frames by rife.cpp in your browser. Videos are not uploaded.';
 
   @override
   String get errorUnknownFormat =>
       'This browser does not know the format of this file. MP4 with H.264 and WebM usually play; HEVC depends on browser and GPU. RIFE Kit for computers plays nearly everything.';
 
   @override
-  String get errorCodecUnknown => 'This browser cannot decode this video. The program can.';
+  String get errorCodecUnknown =>
+      'This browser cannot decode this video. The program can.';
 
   @override
-  String get errorSoundUnknown => 'This browser cannot take over the sound of this video. The program can.';
+  String get errorSoundUnknown =>
+      'This browser cannot take over the sound of this video. The program can.';
 
   @override
   String get errorNoWebGpu =>
-      'This browser offers no WebGPU, which new frames need. Use a current Chrome or Edge and update the graphics driver.';
+      'This browser offers no WebGPU, which new frames need. Use a current browser and update the graphics driver.';
 
   @override
-  String get errorNotReadable => 'The site does not let other pages read this video, playing without new frames';
+  String get errorNotReadable =>
+      'The site does not let other pages read this video, playing without new frames';
 
   @override
   String get pathBrowser =>
@@ -1124,13 +1150,16 @@ class L10nEn extends L10n {
   String get tuningNothing => 'Done: the default is the fastest here already.';
 
   @override
-  String get tuningOld => 'The driver or RIFE Kit has changed, so the earlier result is not used any more.';
+  String get tuningOld =>
+      'The driver or RIFE Kit has changed, so the earlier result is not used any more.';
 
   @override
-  String get errorDeviceBusy => 'Other programs are using the GPU. Nothing has changed; close them and try again.';
+  String get errorDeviceBusy =>
+      'Other programs are using the GPU. Nothing has changed; close them and try again.';
 
   @override
-  String get speedQuestion => 'Send these results to us, to help make it faster?';
+  String get speedQuestion =>
+      'Send these results to us, to help make it faster?';
 
   @override
   String get dontSend => 'No thanks';
@@ -1142,7 +1171,8 @@ class L10nEn extends L10n {
   String get speedContent => 'See what is sent';
 
   @override
-  String get speedIsSent => 'Only this is sent: no log, no names of files, no addresses.';
+  String get speedIsSent =>
+      'Only this is sent: no log, no names of files, no addresses.';
 
   @override
   String get sendSpeeds => 'Send speed test results';
@@ -1158,7 +1188,8 @@ class L10nEn extends L10n {
       'This is sent. No names of files, no paths, no user name, no address or title of a video. Open a line to read it.';
 
   @override
-  String get sitesAreSent => 'Of videos on web pages the name of the site goes along, as in www.example.com.';
+  String get sitesAreSent =>
+      'Of videos on web pages the name of the site goes along, as in www.example.com.';
 
   @override
   String get reportLog => 'Log';
@@ -1170,7 +1201,8 @@ class L10nEn extends L10n {
   String get reportVersions => 'Versions';
 
   @override
-  String get whereItGoes => 'It goes to the server of the developer of RIFE Kit and is deleted after 180 days.';
+  String get whereItGoes =>
+      'It goes to the server of the developer of RIFE Kit and is deleted after 180 days.';
 
   @override
   String get send => 'Send';
@@ -1179,13 +1211,15 @@ class L10nEn extends L10n {
   String get sending => 'Sending…';
 
   @override
-  String get reportBusy => 'Too many reports are arriving. Try again in an hour.';
+  String get reportBusy =>
+      'Too many reports are arriving. Try again in an hour.';
 
   @override
   String get reportRefused => 'The server did not take the report.';
 
   @override
-  String get reportNoConnection => 'Not sent: the server cannot be reached. Check the network and try again.';
+  String get reportNoConnection =>
+      'Not sent: the server cannot be reached. Check the network and try again.';
 
   @override
   String get reportSent => 'Sent';

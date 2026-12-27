@@ -16,6 +16,7 @@ for (const name of ['manifest.json', 'popup.html', 'popup.js', 'background.js', 
   cpSync(join(from, name), join(to, name));
 writeFileSync(join(to, 'reports.js'), `export const reports = ${!!process.env.RIFE_REPORTS_ADDRESS};\n`);
 cpSync(join(from, 'icons'), join(to, 'icons'), { recursive: true });
+cpSync(join(from, '_locales'), join(to, '_locales'), { recursive: true });
 cpSync(join(from, '../dist'), join(to, 'engine'), { recursive: true });
 
 // Of the page what Chrome uses: WebAssembly and the smaller one of Flutter's renderers. Of the letters for names of files those of Chinese, which has nearly all of Japanese too, and of Korean
