@@ -344,6 +344,12 @@ abstract class L10n {
   /// **'{bits} bits per colour'**
   String depth(String bits);
 
+  /// No description provided for @hdrMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'HDR metadata'**
+  String get hdrMetadata;
+
   /// No description provided for @comma.
   ///
   /// In en, this message translates to:

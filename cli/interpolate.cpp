@@ -121,6 +121,7 @@ std::vector<std::string> encode_command(const Job& job, const Choice& choice, do
       if (v.sound[i].rfind("pcm_s", 0) && v.sound[i].rfind("pcm_f", 0)) add({"-c:a:" + std::to_string(i), "pcm_s24le"});
   };
   tags(v.range);
+  if (choice.hdr) add(v.hdr);
   add({"-itsoffset", Json(start * job.slowdown).text(), "-i", "pipe:0", "-i", job.input, "-map", "0:v"});
   if (!slow) {
     add({"-map", "1:a?", "-map_chapters", "1", "-c", "copy"});

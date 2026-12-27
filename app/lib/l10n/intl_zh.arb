@@ -42,6 +42,7 @@
   "alpha": "透明",
   "colourSampling": "{sampling} 色彩采样",
   "depth": "{bits} 位色深",
+  "hdrMetadata": "HDR 元数据",
   "comma": "、",
   "megabytes": "{size} MB",
   "waiting": "等待中",

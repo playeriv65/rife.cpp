@@ -140,7 +140,7 @@ def test_every_rate_becomes_every_other(rife, tmp_path, source, target):
 
 
 def ffmpeg_with(folder, encoders):
-    """An ffmpeg that has only these encoders for pictures; '8 bit': none of them takes more"""
+    """An ffmpeg that has only these encoders for pictures; '8 bit': none of them takes more; 'no HDR': before 9.0"""
     folder.mkdir()
     probe = Path(FFMPEG).with_name('ffprobe')
     (folder / 'ffprobe').symlink_to(probe if probe.exists() else shutil.which('ffprobe'))
@@ -149,6 +149,7 @@ def ffmpeg_with(folder, encoders):
 for ((i = 1; i < $#; ++i)); do
   j=$((i + 1))
   [[ "{'8 bit' in encoders} $*" != "True "*lavfi*10*le* ]] || exit 1
+  [[ "{'no HDR' in encoders} ${{!i}}" != "True -"@(mastering_display|content_light) ]] || exit 1
   [[ ${{!i}} != -c:v || " {' '.join(encoders)} " == *" ${{!j}} "* ]] || exit 1
 done
 exec {FFMPEG} "$@"
@@ -252,6 +253,76 @@ def test_a_file_for_editing(rife, clips, tmp_path):
     result = rife('video.slow_motion', input=clip, output=tmp_path / 'c.mov', format='editing')
     streams, duration = describe(result['output'])
     assert streams['audio']['codec_name'] == 'pcm_s24le' and duration == pytest.approx(6, abs=0.1)
+
+
+def light(path):
+    """Mastering display and light levels, as the first frame has them"""
+    probe = Path(FFMPEG).with_name(Path(FFMPEG).name.replace('ffmpeg', 'ffprobe'))
+    probe = probe if probe.exists() else shutil.which('ffprobe')
+    out = run(probe, '-v', 'error', '-of', 'json', '-select_streams', 'v:0', '-read_intervals', '%+#1', '-show_entries', 'frame_side_data', path)  # fmt: skip
+    both = [d for d in json.loads(out)['frames'][0].get('side_data_list', []) if 'red_x' in d or 'max_content' in d]
+    return {k: float(Fraction(v)) for d in both for k, v in d.items() if k != 'side_data_type'}
+
+
+MASTERING = 'G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50)'
+MASTERED = {
+    'green_x': 0.265, 'green_y': 0.69, 'blue_x': 0.15, 'blue_y': 0.06, 'red_x': 0.68, 'red_y': 0.32,
+    'white_point_x': 0.3127, 'white_point_y': 0.329, 'max_luminance': 1000, 'min_luminance': 0.005,
+}  # fmt: skip
+LEVELS = {'max_content': 1234, 'max_average': 321}
+
+
+@pytest.fixture
+def hdr_clip(tmp_path):
+    def make(x265='', transfer='smpte2084', end='mp4'):
+        """As most files are: only the pictures say it, not the container"""
+        clip = tmp_path / f'clip.{end}'
+        source = f'color=gray:s={W}x{H}:r=24:d=0.3,setparams=range=tv:colorspace=bt2020nc:color_primaries=bt2020:color_trc={transfer}'
+        run(FFMPEG, '-v', 'error', '-f', 'lavfi', '-i', source, '-c:v', 'libx265', '-pix_fmt', 'yuv420p10le', '-x265-params', 'log-level=error' + x265, clip)  # fmt: skip
+        return clip
+
+    return make
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='a shell script stands in for ffmpeg')
+@pytest.mark.parametrize(
+    'encoder, end',
+    [('libx265', 'mp4'), ('libx265', 'mkv'), ('libsvtav1', 'mp4'), ('libsvtav1', 'mkv'), ('libx264', 'mp4'), ('libvpx-vp9', 'mkv'), ('prores_ks', 'mov')],
+)  # fmt: skip
+def test_hdr_keeps_its_light(rife, hdr_clip, tmp_path, monkeypatch, encoder, end):
+    if b'-mastering_display' not in run(FFMPEG, '-hide_banner', '-h', 'long'):
+        pytest.skip('this ffmpeg cannot write it (before 9.0)')
+    clip = hdr_clip(f':master-display={MASTERING}:max-cll=1234,321')
+    assert light(clip) == pytest.approx(MASTERED | LEVELS)
+    monkeypatch.setenv('RIFE_FFMPEG', ffmpeg_with(tmp_path / 'programs', [encoder]))
+    result = rife(
+        'video.interpolate' if end != 'mov' else 'video.slow_motion', input=clip, output=tmp_path / f'out.{end}'
+    )
+    assert result['not_kept'] == []
+    assert light(result['output']) == pytest.approx(MASTERED | LEVELS, rel=2e-3)  # AV1 has steps of its own
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='a shell script stands in for ffmpeg')
+@pytest.mark.parametrize(
+    'x265, transfer, able, lost',
+    [
+        (f':master-display={MASTERING}', 'smpte2084', None, ['HDR metadata']),
+        (':max-cll=1234,321', 'smpte2084', None, ['HDR metadata']),
+        ('', 'smpte2084', None, []),
+        (f':master-display={MASTERING}:max-cll=1234,321', 'bt709', None, []),
+        # each comes alone too, and with HLG; x265 itself writes the zeros
+        (':max-cll=1234,321', 'smpte2084', LEVELS, []),
+        (f':master-display={MASTERING}', 'arib-std-b67', MASTERED | dict.fromkeys(LEVELS, 0), []),
+    ],
+)
+def test_hdr_that_cannot_be_kept_is_named(rife, hdr_clip, tmp_path, monkeypatch, x265, transfer, able, lost):
+    if able and b'-mastering_display' not in run(FFMPEG, '-hide_banner', '-h', 'long'):
+        pytest.skip('this ffmpeg cannot write it (before 9.0)')
+    encoders = ['libx265'] if able else ['libx265', 'no HDR']
+    monkeypatch.setenv('RIFE_FFMPEG', ffmpeg_with(tmp_path / 'programs', encoders))
+    result = rife('video.interpolate', input=hdr_clip(x265, transfer), output=tmp_path / 'out.mp4')
+    assert result['not_kept'] == lost
+    assert light(result['output']) == pytest.approx(able or {})
 
 
 def test_a_person_reads_what_is_not_kept(program, tmp_path, monkeypatch):

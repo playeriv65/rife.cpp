@@ -30,7 +30,8 @@ struct Video {  // the first video stream of a file
   int64_t frames;                                                   // counted from duration and rate where the file does not say
   std::vector<std::string> sound, subtitles;                        // codecs of the streams
   std::string range, matrix, primaries, transfer, chroma_location;  // as ffmpeg names them, empty: not said
-  std::string pixels() const;                                       // ffmpeg's name of its planar format
+  std::vector<std::string> hdr;  // mastering display and MaxCLL / MaxFALL, as options of ffmpeg for its input; empty: not said, or no HDR
+  std::string pixels() const;    // ffmpeg's name of its planar format
 };
 void require_file(const std::string& input);  // throws input_missing
 Video probe(const std::string& input);
@@ -70,12 +71,13 @@ struct Encoder {
 struct Choice {
   Encoder encoder;
   std::string pixels;
+  bool hdr;  // this ffmpeg takes Video::hdr
 };
 // What this computer encodes the result with; `end` is that of its file. Editing formats, and all with `editing`, become ProRes 422 HQ. Else the codec of the
 // video or the next one that keeps the depth, 10 bits for everything above 8, ProRes if there is none, which may need `.mov`; 8 bits only where nothing else is
 // left. Throws no_encoder
 Choice choose_encoder(const Video& video, bool editing, const std::string& end, bool may_become_mov);
-// What of the video the result will not have: alpha, 4:4:4 or 4:2:2, 12 bit, subtitles
+// What of the video the result will not have: alpha, 4:4:4 or 4:2:2, 12 bit, HDR metadata, subtitles
 std::vector<std::string> not_kept(const Video& video, const Choice& choice, const std::string& end);
 bool holds_subtitles(const Video& video, const std::string& end);
 std::string end_of(const std::string& file);  // .mp4, in small letters

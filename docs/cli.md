@@ -233,7 +233,7 @@ program `curl`, on Windows that of the system with the proxy of the system setti
 
 The writing actions take `input` and `output`. Without `output` the file goes beside the input under the input's name with an addition that says what was done. The container is that of the
 input where it can hold the result (mp4, mov, m4v), else mkv. All return `output`, `frames`, `fps`, `duration_s`, `codec`, `size_mb`; a dry run returns the same as estimates and `expected_s`,
-the time the work will take. `not_kept` lists what of the video the result does not have: `alpha`, `4:4:4` or `4:2:2` (the result has less colour), the depth such as `12 bit`, `subtitles`. Without `--progress` a line
+the time the work will take. `not_kept` lists what of the video the result does not have: `alpha`, `4:4:4` or `4:2:2` (the result has less colour), the depth such as `12 bit`, `HDR metadata` (mastering display, MaxCLL and MaxFALL: ffmpeg writes them from 9.0 on), `subtitles`. Without `--progress` a line
 on stderr says it before the work begins.
 
 | action | parameter | default | |
@@ -247,7 +247,7 @@ on stderr says it before the work begins.
 | | `fps`, `format` | that of the input, `source` | as above |
 | | `model`, `level`, `device` | | as above |
 
-The result has the codec and the colour tags of the video. More than 8 bits become 10: where nothing on this computer encodes them with that codec, with H.264, HEVC, AV1 or VP9, and if none does, as ProRes. Only then, or
+The result has the codec, the colour tags and the HDR metadata (mastering display, MaxCLL and MaxFALL) of the video. More than 8 bits become 10: where nothing on this computer encodes them with that codec, with H.264, HEVC, AV1 or VP9, and if none does, as ProRes. Only then, or
 where the file named by `output` cannot hold ProRes, are they 8. ProRes, DNxHD, CineForm and uncompressed 4:2:2 become ProRes 422 HQ. A source with changing
 frame durations is followed by its time stamps; the result has a constant rate. Sound, subtitles and chapters are copied (mp4 and mov hold only subtitles that come from such a file); slow motion drops subtitles and chapters, whose times would be wrong.
 Cuts are not interpolated, and repeated frames are not computed again.

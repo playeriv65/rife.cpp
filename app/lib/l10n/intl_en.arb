@@ -51,6 +51,7 @@
   "@colourSampling": {"placeholders": {"sampling": {"type": "String"}}},
   "depth": "{bits} bits per colour",
   "@depth": {"placeholders": {"bits": {"type": "String"}}},
+  "hdrMetadata": "HDR metadata",
   "comma": ", ",
   "megabytes": "{size} MB",
   "@megabytes": {"placeholders": {"size": {"type": "String"}}},

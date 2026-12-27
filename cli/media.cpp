@@ -78,6 +78,29 @@ void drain(Process& p, std::string& errors) {
   }
 }
 
+// 35400/50000 in steps of 1 / `steps`
+std::string in_steps(const std::string& ratio, double steps) {
+  const size_t slash = ratio.find('/');
+  const double under = slash == std::string::npos ? 1 : std::atof(ratio.c_str() + slash + 1);
+  return std::to_string(under > 0 ? std::llround(std::atof(ratio.c_str()) / under * steps) : 0);
+}
+
+// Video::hdr. Most files have it in the pictures only, so the first one is decoded
+std::vector<std::string> hdr_options(const std::string& input) {
+  const Finished f =
+      run({program("ffprobe"), "-v", "error", "-of", "flat", "-select_streams", "V:0", "-read_intervals", "%+#1", "-show_entries", "frame_side_data", input});
+  std::map<std::string, std::string> last;  // by the last part of the name, which these have for themselves
+  for (const auto& [key, value] : fields(f.out)) last[key.substr(key.rfind('.') + 1)] = value;
+  std::vector<std::string> options;
+  if (last.count("red_x") || last.count("max_luminance")) {  // 0 for the other one is "not known"
+    const auto point = [&](const std::string& name) { return '(' + in_steps(last[name + "_x"], 50000) + ',' + in_steps(last[name + "_y"], 50000) + ')'; };
+    options = {"-mastering_display", 'G' + point("green") + 'B' + point("blue") + 'R' + point("red") + "WP" + point("white_point") + "L(" +
+                                         in_steps(last["max_luminance"], 10000) + ',' + in_steps(last["min_luminance"], 10000) + ')'};
+  }
+  if (last.count("max_content")) options.insert(options.end(), {"-content_light", last["max_content"] + ',' + last["max_average"]});
+  return options;
+}
+
 }  // namespace
 
 std::string own_folder() {
@@ -180,6 +203,7 @@ Video probe(const std::string& input) {
   v.range = text(all, at + "color_range"), v.matrix = text(all, at + "color_space"), v.primaries = text(all, at + "color_primaries");
   v.transfer = text(all, at + "color_transfer"), v.chroma_location = text(all, at + "chroma_location");
   if (v.converted) v.matrix = v.primaries == "bt2020" ? "bt2020nc" : "bt709", v.range = "tv";
+  if (v.transfer == "smpte2084" || v.transfer == "arib-std-b67") v.hdr = hdr_options(input);
   return v;
 }
 
@@ -354,6 +378,14 @@ bool works(const Encoder& e, const std::string& pixels, int width, int height) {
   return f.status == 0 && f.err.find("ncompatible pixel format") == std::string::npos;
 }
 
+// Versions before 9.0 do not know these options, and none takes values out of range
+bool takes(const std::vector<std::string>& hdr) {
+  std::vector<std::string> c = {program("ffmpeg"), "-v", "error"};
+  c.insert(c.end(), hdr.begin(), hdr.end());
+  c.insert(c.end(), {"-f", "lavfi", "-i", "color=s=16x16:d=0.04", "-f", "null", "-"});
+  return run(c).status == 0;
+}
+
 }  // namespace
 
 std::string end_of(const std::string& file) {
@@ -367,13 +399,14 @@ Choice choose_encoder(const Video& video, bool editing, const std::string& end, 
   std::vector<Encoder> here;
   for (const Encoder& e : encoders())
     if (listed.find(' ' + e.name + ' ') != std::string::npos) here.push_back(e);
-  Choice found;
+  Choice found{};
+  found.hdr = !video.hdr.empty() && takes(video.hdr);
   const auto find = [&](const std::vector<std::string>& codecs, const std::vector<std::string>& formats) {
     for (const std::string& c : codecs)
       for (const std::string& pixels : formats)
         for (const Encoder& e : here)
           if (e.codec == c && works(e, pixels, video.width, video.height)) {
-            found = {e, pixels};
+            found.encoder = e, found.pixels = pixels;
             return true;
           }
     return false;
@@ -412,6 +445,7 @@ std::vector<std::string> not_kept(const Video& video, const Choice& choice, cons
   if (!video.subsample_x && rows) lost.emplace_back("4:4:4");
   if (video.subsample_x && !video.subsample_y && half) lost.emplace_back("4:2:2");
   if (video.depth > (has("10") ? 10 : has("16") ? 16 : 8)) lost.push_back(std::to_string(video.depth) + " bit");
+  if (!video.hdr.empty() && !choice.hdr) lost.emplace_back("HDR metadata");
   if (!holds_subtitles(video, end)) lost.emplace_back("subtitles");
   return lost;
 }

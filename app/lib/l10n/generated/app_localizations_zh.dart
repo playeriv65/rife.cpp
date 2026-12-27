@@ -154,6 +154,9 @@ class L10nZh extends L10n {
   }
 
   @override
+  String get hdrMetadata => 'HDR 元数据';
+
+  @override
   String get comma => '、';
 
   @override

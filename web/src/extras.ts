@@ -1,9 +1,11 @@
-// Whether a file has subtitles and chapters, which Mediabunny does not tell. Only the places in which mp4 and Matroska list them are read.
-import { IsobmffInputFormat, MatroskaInputFormat, type InputFormat } from './mediabunny.js';
+// Whether a file has subtitles, chapters and HDR metadata, which Mediabunny does not tell. Only the places in which mp4 and Matroska list them are read, and the
+// first picture.
+import { IsobmffInputFormat, MatroskaInputFormat, type InputFormat, type VideoCodec } from './mediabunny.js';
 
 export interface Extras {
   subtitles: boolean;
   chapters: boolean;
+  light: boolean; // mastering display or MaxCLL and MaxFALL
 }
 
 type Read = (at: number, bytes: number) => Promise<DataView<ArrayBuffer>>; // less at the end of the file
@@ -36,7 +38,7 @@ async function mp4(read: Read): Promise<Extras> {
     if (b.type === 'moov') moov = await read(b.at, b.end - b.at);
     at = b.end;
   }
-  if (!moov) return { subtitles: false, chapters: false };
+  if (!moov) return { subtitles: false, chapters: false, light: false };
   const d = moov;
   const inside = (of: Box[], ...path: string[]): Box[] =>
     path.reduce((all, type, i) => all.filter((b) => b.type === type).flatMap((b) => (i < path.length - 1 ? boxes(d, b.at, b.end) : [b])), of);
@@ -46,7 +48,11 @@ async function mp4(read: Read): Promise<Extras> {
   const chapters = new Set(tracks.flatMap((t) => inside(t, 'tref', 'chap')).map((b) => d.getUint32(b.at)));
   const id = (t: Box[]) => inside(t, 'tkhd').map((b) => d.getUint32(b.at + (d.getUint8(b.at) ? 20 : 12)))[0];
   const texts = tracks.filter((t) => inside(t, 'mdia', 'hdlr').some((b) => ['sbtl', 'subt', 'text', 'clcp'].includes(word(d, b.at + 8))));
-  return { subtitles: texts.some((t) => !chapters.has(id(t))), chapters: chapters.size > 0 || inside(top, 'udta', 'chpl').length > 0 };
+  // Behind the fields that all kinds of pictures have
+  const pictures = tracks.filter((t) => inside(t, 'mdia', 'hdlr').some((b) => word(d, b.at + 8) === 'vide'));
+  const kinds = pictures.flatMap((t) => inside(t, 'mdia', 'minf', 'stbl', 'stsd')).flatMap((b) => boxes(d, b.at + 8, b.end));
+  const light = kinds.some((b) => boxes(d, b.at + 78, b.end).some(({ type }) => ['mdcv', 'clli', 'SmDm', 'CoLL'].includes(type)));
+  return { subtitles: texts.some((t) => !chapters.has(id(t))), chapters: chapters.size > 0 || inside(top, 'udta', 'chpl').length > 0, light };
 }
 
 const SEGMENT = 0x18538067;
@@ -54,6 +60,9 @@ const CLUSTER = 0x1f43b675;
 const TRACKS = 0x1654ae6b;
 const ENTRY = 0xae;
 const TRACK_TYPE = 0x83;
+const VIDEO = 0xe0;
+const COLOUR = 0x55b0;
+const LIGHT = [0x55bc, 0x55bd, 0x55d0]; // MaxCLL, MaxFALL, MasteringMetadata
 const CHAPTERS = 0x1043a770;
 const SEEK_HEAD = 0x114d9b74;
 const SEEK = 0x4dbb;
@@ -87,7 +96,7 @@ function elements(d: DataView, id: number, from = 0, end = d.byteLength): Elemen
 }
 
 async function matroska(read: Read): Promise<Extras> {
-  const found = { subtitles: false, chapters: false };
+  const found = { subtitles: false, chapters: false, light: false };
   for (let at = 0; ;) {
     const head = await read(at, 12);
     if (head.byteLength < 12) return found;
@@ -98,8 +107,11 @@ async function matroska(read: Read): Promise<Extras> {
       const d = await read(e.at, e.end - e.at);
       const number = (n: Element) => Array.from({ length: n.end - n.at }, (_, i) => d.getUint8(n.at + i)).reduce((sum, byte) => sum * 256 + byte, 0);
       const values = (outer: number, inner: number) => elements(d, outer).flatMap((o) => elements(d, inner, o.at, o.end).map(number));
-      if (e.id === TRACKS) found.subtitles = values(ENTRY, TRACK_TYPE).includes(17);
-      else found.chapters ||= values(SEEK, SEEK_ID).includes(CHAPTERS);
+      if (e.id === TRACKS) {
+        found.subtitles = values(ENTRY, TRACK_TYPE).includes(17);
+        const colours = [VIDEO, COLOUR].reduce((all, id) => all.flatMap((o) => elements(d, id, o.at, o.end)), elements(d, ENTRY));
+        found.light = colours.some((c) => LIGHT.some((id) => elements(d, id, c.at, c.end).length > 0));
+      } else found.chapters ||= values(SEEK, SEEK_ID).includes(CHAPTERS);
     }
     at = e.id === SEGMENT ? e.at : e.end;
   }
@@ -114,5 +126,67 @@ export async function extras(url: string, format: InputFormat): Promise<Extras> 
   };
   if (format instanceof IsobmffInputFormat) return mp4(read);
   if (format instanceof MatroskaInputFormat) return matroska(read);
-  return { subtitles: false, chapters: false };
+  return { subtitles: false, chapters: false, light: false };
+}
+
+// Units of H.264 and HEVC, each behind its length in so many bytes; 0: behind 0, 0, 1
+function units(d: Uint8Array, lengthBytes: number): Uint8Array[] {
+  const all: Uint8Array[] = [];
+  if (lengthBytes) {
+    for (let at = 0; at + lengthBytes < d.length;) {
+      const size = d.subarray(at, (at += lengthBytes)).reduce((sum, byte) => sum * 256 + byte, 0);
+      all.push(d.subarray(at, (at += size)));
+    }
+    return all;
+  }
+  const starts: number[] = [];
+  for (let i = 3; i < d.length; ++i) if (d[i - 1] === 1 && !d[i - 2] && !d[i - 3]) starts.push(i);
+  return starts.map((from, i) => d.subarray(from, starts[i + 1] - 3 || d.length));
+}
+
+// Types of the messages in a unit of additional information
+function messages(unit: Uint8Array, header: number): number[] {
+  const d = unit.filter((byte, i) => !(byte === 3 && i > 1 && !unit[i - 1] && !unit[i - 2])); // those only keep 0, 0, 1 from appearing
+  const all: number[] = [];
+  for (let at = header; at + 2 < d.length;) {
+    const number = () => {
+      let sum = 0;
+      while (d[at] === 255) sum += d[at++];
+      return sum + d[at++];
+    };
+    all.push(number());
+    const size = number();
+    at += size;
+  }
+  return all;
+}
+
+// Types of the metadata in the data of an AV1 picture
+function metadata(d: Uint8Array): number[] {
+  const all: number[] = [];
+  for (let at = 0; at < d.length;) {
+    const head = d[at];
+    at += head & 4 ? 2 : 1;
+    let size = d.length - at;
+    if (head & 2) {
+      size = 0;
+      for (let shift = 0, more = true; more; shift += 7) {
+        size += (d[at] & 127) * 2 ** shift;
+        more = d[at++] > 127;
+      }
+    }
+    if (((head >> 3) & 15) === 5) all.push(d[at]);
+    at += size;
+  }
+  return all;
+}
+
+// The same as `light`, in the first picture: most files have it only there. `description`: of WebCodecs
+export function lightIn(codec: VideoCodec, picture: Uint8Array, description?: Uint8Array): boolean {
+  if (codec === 'av1') return metadata(picture).some((type) => type === 1 || type === 2);
+  if (codec !== 'avc' && codec !== 'hevc') return false;
+  const [kind, header, lengths] = codec === 'hevc' ? [(byte: number) => (byte >> 1) & 63, 2, 21] : [(byte: number) => byte & 31, 1, 4];
+  return units(picture, description ? (description[lengths] & 3) + 1 : 0)
+    .filter((unit) => kind(unit[0]) === (codec === 'hevc' ? 39 : 6))
+    .some((unit) => messages(unit, header).some((type) => type === 137 || type === 144));
 }

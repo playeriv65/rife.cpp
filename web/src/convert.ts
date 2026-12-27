@@ -293,11 +293,12 @@ function halve(data: Uint8Array<ArrayBuffer>, layout: PlaneLayout[], { width, he
 }
 
 // What of the video the result will not have, in the words and the order of `rife`
-function notKept({ extras }: Film, { alpha, sampling, bits }: Picture, encoded: number): string[] {
+function notKept({ extras }: Film, { alpha, sampling, bits, color }: Picture, encoded: number): string[] {
   const lost = [];
   if (alpha) lost.push('alpha');
   if (sampling !== '4:2:0') lost.push(sampling);
   if (bits > (encoded > 8 ? 10 : 8)) lost.push(`${bits} bit`);
+  if (extras.light && ['pq', 'hlg'].includes(color.transfer as string)) lost.push('HDR metadata'); // neither WebCodecs nor Mediabunny takes it
   if (extras.subtitles) lost.push('subtitles');
   if (extras.chapters) lost.push('chapters');
   return lost;

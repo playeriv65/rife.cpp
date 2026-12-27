@@ -40,6 +40,7 @@ CLIPS = {
     'deep.webm': (FILM + HDR, *VP9, '-pix_fmt', 'yuv420p10le', *OPUS),
     'full.mp4': (FILM + ',scale=out_range=full:out_color_matrix=bt709', *H264, '-color_range', 'pc', '-colorspace', 'bt709', '-an'),
 }  # fmt: skip
+PQ = ['-vf', 'setparams=color_trc=smpte2084', '-pix_fmt', 'yuv420p10le']
 # What the result does not have, in the words of docs/cli.md
 LOST = {
     'rgb.mp4': (['-c:v', 'libx264rgb', '-qp', 0, '-pix_fmt', 'rgb24'], ['4:4:4']),
@@ -48,6 +49,11 @@ LOST = {
     '422.mp4': ([*H264[:-1], 'yuv422p'], ['4:2:2']),
     '12.webm': ([*VP9, '-pix_fmt', 'yuv420p12le'], ['12 bit']),
     'alpha.webm': (['-c:v', 'libvpx-vp9', '-crf', 5, '-b:v', 0, '-pix_fmt', 'yuva420p'], ['alpha']),
+    # HDR metadata: in the pictures only, as most files have it, and in the container only
+    'light.mp4': (['-c:v', 'libx264', '-qp', 0, *PQ, '-x264-params', 'cll=1234,321'], ['HDR metadata']),
+    'light.mkv': (['-c:v', 'libsvtav1', '-crf', 5, *PQ, '-svtav1-params', 'content-light=1234,321'], ['HDR metadata']),
+    'light box.mp4': ([*VP9, *PQ], ['HDR metadata']),
+    'light box.webm': ([*VP9, *PQ], ['HDR metadata']),
     'text.mkv': ([*H264, '-c:s', 'srt'], ['subtitles']),
     'text.mp4': ([*H264, '-c:s', 'mov_text'], ['subtitles']),
     'chapters.mkv': (H264, ['chapters']),
@@ -108,7 +114,22 @@ def folder(tmp_path_factory, small_model):
         source = f'color=0x{bytes(RED).hex()}:s={W}x{H}:r=24:d=0.4,format=gbrp'
         if 'gbrp10le' not in options and 'rgb24' not in options:
             source += ',scale=out_color_matrix=bt709:out_range=tv,format=yuv444p,setparams=colorspace=bt709'
-        run(FFMPEG, '-v', 'error', '-f', 'lavfi', '-i', source, *text, *chapters, *about, *options, folder / name)
+        light = ['-content_light', '1234,321'] if 'box' in name else []
+        run(
+            FFMPEG,
+            '-v',
+            'error',
+            *light,
+            '-f',
+            'lavfi',
+            '-i',
+            source,
+            *text,
+            *chapters,
+            *about,
+            *options,
+            folder / name,
+        )
     return folder
 
 

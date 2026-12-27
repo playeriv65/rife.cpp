@@ -1,6 +1,6 @@
 // A video file as the tools need it: what it is, and its frames as planes in memory with their exact codes.
-import { extras, type Extras } from './extras.js';
-import { ALL_FORMATS, Input, IsobmffInputFormat, UrlSource, VideoSampleSink } from './mediabunny.js';
+import { extras, type Extras, lightIn } from './extras.js';
+import { ALL_FORMATS, EncodedPacketSink, Input, IsobmffInputFormat, UrlSource, VideoSampleSink } from './mediabunny.js';
 import type { InputAudioTrack, InputVideoTrack, VideoCodec, VideoSample } from './mediabunny.js';
 import type { NewRate, Source } from './new_rate.js';
 
@@ -77,7 +77,12 @@ export class Film {
       // Chrome's frames do not say it
       const rgb = (await video.getColorSpace()).matrix === 'rgb';
       const times = { fps, grid, tick: Math.max(1 / resolution, 1e-6) };
-      return new Film(input, video, sounds, times, seconds, facts, await extras(url, await input.getFormat()), rgb);
+      const more = await extras(url, await input.getFormat());
+      const picture = await new EncodedPacketSink(video).getFirstPacket();
+      const description = (await video.getDecoderConfig())?.description;
+      const bytes = description && (ArrayBuffer.isView(description) ? new Uint8Array(description.buffer, description.byteOffset) : new Uint8Array(description));
+      more.light ||= !!picture && lightIn(codec, picture.data, bytes);
+      return new Film(input, video, sounds, times, seconds, facts, more, rgb);
     } catch (e) {
       input.dispose();
       if (e instanceof Error && e.name === 'UnsupportedInputFormatError') throw new Failure('input_unreadable', 'this is no video file that the page can read');
