@@ -515,6 +515,32 @@ def test_the_progress_names_the_level_that_is_timed(program, monkeypatch):
 
 
 @pytest.mark.alone
+def test_a_long_film_is_not_read_to_describe_it(rife, tmp_path):
+    for name, seconds in ('short.mp4', 1), ('long.mp4', 120):
+        run(
+            FFMPEG,
+            '-v',
+            'error',
+            '-f',
+            'lavfi',
+            '-i',
+            f'testsrc2=s=1280x720:r=60:d={seconds}',
+            '-c:v',
+            'libx264',
+            '-preset',
+            'ultrafast',
+            tmp_path / name,
+        )
+
+    def time_of(name):
+        begin = time.monotonic()
+        rife('video.probe', input=tmp_path / name)
+        return time.monotonic() - begin
+
+    assert time_of('long.mp4') < 2 * time_of('short.mp4') + 0.3
+
+
+@pytest.mark.alone
 def test_benchmark(rife, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '20')
     fast, best = rife('device.benchmark', width=W, height=H, seconds=0.5)['items']

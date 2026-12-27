@@ -121,8 +121,8 @@ Video probe(const std::string& input) {
       "color_primaries,chroma_location,sample_aspect_ratio";
   const std::string entries = "stream=" + stream +
                               ":stream_disposition=attached_pic:stream_tags=alpha_mode:stream_side_data=rotation:format=duration,size"
-                              ":pixel_format=name,log2_chroma_w,log2_chroma_h:pixel_format_flags=alpha,rgb:component=bit_depth";
-  const Finished f = run({program("ffprobe"), "-v", "error", "-of", "flat", "-show_pixel_formats", "-show_entries", entries, input});
+                              ":pixel_format";  // whole: `component` alone also means that of frames, and ffprobe would decode the film
+  const Finished f = run({program("ffprobe"), "-v", "error", "-of", "flat", "-show_entries", entries, input});
   const std::map<std::string, std::string> all = fields(f.out);
   Video v{};
   std::string at;
