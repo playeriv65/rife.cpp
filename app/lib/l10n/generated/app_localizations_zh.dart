@@ -1056,8 +1056,7 @@ class L10nZh extends L10n {
   String get madeWithBrowser => '用 rife.cpp 在浏览器里补帧。视频不会上传。';
 
   @override
-  String get errorUnknownFormat =>
-      '这个浏览器放不了这种格式。MP4（H.264）和 WebM 一般都能放，HEVC 要看浏览器和显卡。电脑版 RIFE Kit 能放几乎所有格式。';
+  String get errorUnknownFormat => '这个浏览器放不了这种格式。MP4（H.264）和 WebM 一般都能放，HEVC 要看浏览器和显卡。电脑版 RIFE Kit 能放几乎所有格式。';
 
   @override
   String get errorCodecUnknown => '这个浏览器解不了这个视频，桌面版可以。';
@@ -1092,8 +1091,7 @@ class L10nZh extends L10n {
   String get tuning => '显卡调优';
 
   @override
-  String get tuningAbout =>
-      '为网络的每一层找出这块显卡上最快的算法。画面不变，补帧最多快几个百分点。需要一到几分钟；先关掉游戏和视频，笔记本插上电源。';
+  String get tuningAbout => '为网络的每一层找出这块显卡上最快的算法。画面不变，补帧最多快几个百分点。需要一到几分钟；先关掉游戏和视频，笔记本插上电源。';
 
   @override
   String get tuningHint => '调优一次，最多能快几个百分点';
