@@ -1,0 +1,343 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: playeriv65 <playeriv65@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 13:49:35 -0600
+Subject: [PATCH 4/4] vo_gpu_next: draw into a view of the program on macOS
+
+---
+ DOCS/man/options.rst                |   3 +
+ meson.build                         |  11 ++
+ meson.options                       |   1 +
+ video/out/gpu/context.c             |   4 +
+ video/out/vulkan/common.h           |   2 +-
+ video/out/vulkan/context_macembed.m | 239 ++++++++++++++++++++++++++++
+ 6 files changed, 259 insertions(+), 1 deletion(-)
+ create mode 100644 video/out/vulkan/context_macembed.m
+
+diff --git a/DOCS/man/options.rst b/DOCS/man/options.rst
+index dddff27f69..a31a136a46 100644
+--- a/DOCS/man/options.rst
++++ b/DOCS/man/options.rst
+@@ -3860,6 +3860,9 @@ Window
+     specially, and mpv will draw on top of the desktop wallpaper and below
+     desktop icons.
+ 
++    On macOS, with ``--gpu-context=macembed``, the ID is interpreted as
++    ``NSView *`` with a ``CAMetalLayer`` for a layer.
++
+     On Android, the ID is interpreted as ``android.view.Surface``. Pass it as a
+     value cast to ``intptr_t``. Use with ``--vo=mediacodec_embed`` and
+     ``--hwdec=mediacodec`` for direct rendering using MediaCodec, or with
+diff --git a/meson.build b/meson.build
+index 52ab6b3409..6229ad7c4e 100644
+--- a/meson.build
++++ b/meson.build
+@@ -1375,6 +1375,17 @@ if features['vulkan'] and features['x11']
+      sources += files('video/out/vulkan/context_xlib.c')
+ endif
+ 
++macembed = get_option('macembed').require(
++    darwin and features['vulkan'],
++    error_message: 'macembed needs macOS and Vulkan!',
++)
++features += {'macembed': macembed.allowed()}
++if features['macembed']
++    add_languages('objc', native: false)
++    dependencies += dependency('appleframeworks', modules: ['AppKit', 'QuartzCore'])
++    sources += files('video/out/vulkan/context_macembed.m')
++endif
++
+ features += {'vk-khr-display': vulkan.type_name() == 'internal' or
+                                cc.has_function('vkCreateDisplayPlaneSurfaceKHR', prefix: '#include <vulkan/vulkan_core.h>',
+                                                dependencies: [vulkan])}
+diff --git a/meson.options b/meson.options
+index 5ea868aedb..b70539020f 100644
+--- a/meson.options
++++ b/meson.options
+@@ -116,6 +116,7 @@ option('macos-11-3-features', type: 'feature', value: 'auto', description: 'macO
+ option('macos-12-features', type: 'feature', value: 'auto', description: 'macOS 12 SDK Features')
+ option('macos-cocoa-cb', type: 'feature', value: 'auto', description: 'macOS libmpv backend')
+ option('macos-media-player', type: 'feature', value: 'auto', description: 'macOS Media Player support')
++option('macembed', type: 'feature', value: 'disabled', description: 'Vulkan in a view of the program that has libmpv in it, macOS')
+ option('macos-touchbar', type: 'feature', value: 'auto', description: 'macOS Touch Bar support')
+ option('macos-bundle-category', type : 'combo', choices : ['video', 'games'], value : 'video', description: 'macOS bundle category')
+ option('swift-build', type: 'feature', value: 'auto', description: 'macOS Swift build tools')
+diff --git a/video/out/gpu/context.c b/video/out/gpu/context.c
+index 60c0641a70..ac330e1190 100644
+--- a/video/out/gpu/context.c
++++ b/video/out/gpu/context.c
+@@ -50,6 +50,7 @@ extern const struct ra_ctx_fns ra_ctx_vulkan_xlib;
+ extern const struct ra_ctx_fns ra_ctx_vulkan_android;
+ extern const struct ra_ctx_fns ra_ctx_vulkan_display;
+ extern const struct ra_ctx_fns ra_ctx_vulkan_mac;
++extern const struct ra_ctx_fns ra_ctx_vulkan_macembed;
+ 
+ /* Direct3D 11 */
+ extern const struct ra_ctx_fns ra_ctx_d3d11;
+@@ -96,6 +97,9 @@ static const struct ra_ctx_fns *const contexts[] = {
+ #if HAVE_COCOA && HAVE_SWIFT
+     &ra_ctx_vulkan_mac,
+ #endif
++#if HAVE_MACEMBED
++    &ra_ctx_vulkan_macembed,
++#endif
+ #endif
+ 
+ // OpenGL contexts:
+diff --git a/video/out/vulkan/common.h b/video/out/vulkan/common.h
+index e75cb228f8..30acf75c9a 100644
+--- a/video/out/vulkan/common.h
++++ b/video/out/vulkan/common.h
+@@ -22,7 +22,7 @@
+ #if HAVE_WIN32_DESKTOP
+ #define VK_USE_PLATFORM_WIN32_KHR
+ #endif
+-#if HAVE_COCOA
++#if HAVE_COCOA || HAVE_MACEMBED
+ #define VK_USE_PLATFORM_METAL_EXT
+ #endif
+ 
+diff --git a/video/out/vulkan/context_macembed.m b/video/out/vulkan/context_macembed.m
+new file mode 100644
+index 0000000000..e9e6ef02cd
+--- /dev/null
++++ b/video/out/vulkan/context_macembed.m
+@@ -0,0 +1,239 @@
++/*
++ * This file is part of mpv.
++ *
++ * mpv is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * mpv is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with mpv.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++// Draws into a view of the program that has libmpv in it. --wid is that view, an NSView with a CAMetalLayer for a layer. Everything else about the window is up
++// to the program; what mpv needs to know of it is asked on the main thread, where AppKit lives, and never waited for: the program may be waiting for mpv there.
++
++#import <AppKit/AppKit.h>
++#import <QuartzCore/QuartzCore.h>
++
++#include "common.h"
++#include "context.h"
++#include "utils.h"
++
++struct state {
++    int width, height;          // of the view, in pixels
++    int screen_width, screen_height;
++    double fps, scale;
++    bool visible;
++};
++
++@interface MpvEmbedded : NSObject {
++    NSView *_view;
++    struct vo *_vo;
++    struct state _state;
++}
++@end
++
++@implementation MpvEmbedded
++
++- (instancetype)initWithView:(NSView *)view vo:(struct vo *)vo
++{
++    if (!(self = [super init]))
++        return nil;
++    _view = view;
++    _vo = vo;
++    // Until the main thread has looked
++    CALayer *layer = view.layer;
++    CGFloat scale = layer.contentsScale;
++    _state = (struct state) {
++        .width = lrint(layer.bounds.size.width * scale),
++        .height = lrint(layer.bounds.size.height * scale),
++        .scale = scale,
++        .visible = true,
++    };
++    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
++    [center addObserver:self selector:@selector(look) name:NSViewFrameDidChangeNotification object:view];
++    // Of any window, because the view may move to another one
++    for (NSNotificationName name in @[NSWindowDidChangeScreenNotification, NSWindowDidChangeBackingPropertiesNotification,
++                                      NSWindowDidChangeOcclusionStateNotification, NSApplicationDidChangeScreenParametersNotification])
++        [center addObserver:self selector:@selector(look) name:name object:nil];
++    [self performSelectorOnMainThread:@selector(look) withObject:nil waitUntilDone:NO];
++    return self;
++}
++
++- (void)look
++{
++    NSWindow *window = _view.window;
++    NSScreen *screen = window.screen;
++    NSSize size = [_view convertSizeToBacking:_view.bounds.size];
++    struct state now = {
++        .width = lrint(size.width),
++        .height = lrint(size.height),
++        .screen_width = lrint(screen.frame.size.width * screen.backingScaleFactor),
++        .screen_height = lrint(screen.frame.size.height * screen.backingScaleFactor),
++        .fps = screen.maximumFramesPerSecond,
++        .scale = window.backingScaleFactor,
++        .visible = window.occlusionState & NSWindowOcclusionStateVisible,
++    };
++    @synchronized (self) {
++        if (!_vo)
++            return;
++        _state = now;
++        vo_wakeup(_vo);
++    }
++}
++
++- (struct state)state
++{
++    @synchronized (self) {
++        return _state;
++    }
++}
++
++- (void)end
++{
++    [NSNotificationCenter.defaultCenter removeObserver:self];
++    @synchronized (self) {
++        _vo = NULL;
++    }
++}
++@end
++
++struct priv {
++    struct mpvk_ctx vk;
++    void *embedded;             // MpvEmbedded, retained
++    struct state told;
++};
++
++static struct state look(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv;
++    return [(__bridge MpvEmbedded *)p->embedded state];
++}
++
++static void macembed_uninit(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv;
++
++    if (p->embedded)
++        [(__bridge MpvEmbedded *)p->embedded end];
++    ra_vk_ctx_uninit(ctx);
++    mpvk_uninit(&p->vk);
++    if (p->embedded)
++        CFRelease(p->embedded);
++    p->embedded = NULL;
++}
++
++static bool check_visible(struct ra_ctx *ctx)
++{
++    return look(ctx).visible;
++}
++
++static bool macembed_init(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv = talloc_zero(ctx, struct priv);
++    struct mpvk_ctx *vk = &p->vk;
++    int msgl = ctx->opts.probing ? MSGL_V : MSGL_ERR;
++
++    if (ctx->vo->opts->WinID == -1) {
++        MP_MSG(ctx, msgl, "This context needs a view, --wid\n");
++        goto fail;
++    }
++    NSView *view = (__bridge NSView *)(void *)(intptr_t)ctx->vo->opts->WinID;
++    if (![view.layer isKindOfClass:CAMetalLayer.class]) {
++        MP_MSG(ctx, msgl, "The layer of the view is no CAMetalLayer\n");
++        goto fail;
++    }
++
++    if (!mpvk_init(vk, ctx, VK_EXT_METAL_SURFACE_EXTENSION_NAME))
++        goto fail;
++
++    MpvEmbedded *embedded = [[MpvEmbedded alloc] initWithView:view vo:ctx->vo];
++    p->embedded = (void *)CFBridgingRetain(embedded);
++
++    VkMetalSurfaceCreateInfoEXT info = {
++        .sType = VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT,
++        .pLayer = (CAMetalLayer *)view.layer,
++    };
++    struct ra_ctx_params params = {
++        .check_visible = check_visible,
++    };
++
++    VkInstance inst = vk->vkinst->instance;
++    VkResult res = vkCreateMetalSurfaceEXT(inst, &info, NULL, &vk->surface);
++    if (res != VK_SUCCESS) {
++        MP_MSG(ctx, msgl, "Failed creating metal surface\n");
++        goto fail;
++    }
++
++    if (!ra_vk_ctx_init(ctx, vk, params, VK_PRESENT_MODE_FIFO_KHR))
++        goto fail;
++
++    return true;
++fail:
++    macembed_uninit(ctx);
++    return false;
++}
++
++static bool macembed_reconfig(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv;
++    struct state now = look(ctx);
++    p->told.width = now.width;
++    p->told.height = now.height;
++    return ra_vk_ctx_resize(ctx, now.width, now.height);
++}
++
++static int macembed_control(struct ra_ctx *ctx, int *events, int request, void *arg)
++{
++    struct priv *p = ctx->priv;
++    struct state now = look(ctx);
++
++    switch (request) {
++    case VOCTRL_CHECK_EVENTS:
++        if (now.width != p->told.width || now.height != p->told.height) {
++            *events |= VO_EVENT_RESIZE | VO_EVENT_EXPOSE;
++            ra_vk_ctx_resize(ctx, now.width, now.height);
++        }
++        if (now.fps != p->told.fps || now.screen_width != p->told.screen_width || now.screen_height != p->told.screen_height)
++            *events |= VO_EVENT_WIN_STATE;
++        if (now.scale != p->told.scale)
++            *events |= VO_EVENT_DPI;
++        if (now.visible && !p->told.visible)
++            *events |= VO_EVENT_EXPOSE;
++        p->told = now;
++        return VO_TRUE;
++    case VOCTRL_GET_DISPLAY_FPS:
++        if (now.fps <= 0)
++            return VO_NOTAVAIL;
++        *(double *)arg = now.fps;
++        return VO_TRUE;
++    case VOCTRL_GET_DISPLAY_RES:
++        if (!now.screen_width)
++            return VO_NOTAVAIL;
++        ((int *)arg)[0] = now.screen_width;
++        ((int *)arg)[1] = now.screen_height;
++        return VO_TRUE;
++    case VOCTRL_GET_HIDPI_SCALE:
++        if (now.scale <= 0)
++            return VO_NOTAVAIL;
++        *(double *)arg = now.scale;
++        return VO_TRUE;
++    }
++    return VO_NOTIMPL;
++}
++
++const struct ra_ctx_fns ra_ctx_vulkan_macembed = {
++    .type           = "vulkan",
++    .name           = "macembed",
++    .description    = "mac/Vulkan (via Metal) in a view of another program",
++    .reconfig       = macembed_reconfig,
++    .control        = macembed_control,
++    .init           = macembed_init,
++    .uninit         = macembed_uninit,
++};
