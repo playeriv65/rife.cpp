@@ -970,34 +970,34 @@ details ~ p {
   margin-top: 12px;
 }
 
-.text :is(p, li) {
+.policy :is(p, li) {
   word-break: normal;
 }
-.text {
+.policy {
   max-width: 720px;
   margin: 0 auto;
   text-align: left;
   padding: 64px var(--side) 96px;
 }
-.text h1 {
+.policy h1 {
   font-size: 32px;
 }
-.text h2 {
+.policy h2 {
   margin: 40px 0 12px;
   text-align: left;
   font-size: 22px;
 }
-.text p,
-.text ul {
+.policy p,
+.policy ul {
   max-width: none;
   margin-top: 12px;
   text-wrap: wrap;
 }
-.text ul {
+.policy ul {
   padding-left: 1.2em;
   list-style: disc;
 }
-.text li {
+.policy li {
   display: list-item;
   padding: 2px 0;
   border: 0;
