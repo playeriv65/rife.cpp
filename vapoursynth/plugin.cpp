@@ -153,8 +153,8 @@ struct Filter {
   std::string wanted;      // its content
   std::mutex limit_mutex;  // for `wanted` and
   std::chrono::steady_clock::time_point next_look;
-  std::atomic<rife_wish> now;           // the level that is wanted, below 0: no new frames
-  std::atomic<float> gap{0};            // rife_set_gap
+  std::atomic<rife_wish> now;  // the level that is wanted, below 0: no new frames
+  std::atomic<float> gap{0};   // rife_set_gap
   std::mutex seen_mutex;
   Times seen;                // of the new frames; late: the GPU took longer than the frame is shown
   std::vector<int> levels;   // how many frames each has made
@@ -230,7 +230,8 @@ struct FreeFrame {
 using Frame = std::unique_ptr<const VSFrame, FreeFrame>;
 
 // The player and its window know what the plugin does not: that pictures come late to the screen, or that somebody drags the window. The file holds the name of
-// the level for now (rife_find_level), or "none" for no new frames and maybe a number for rife_set_gap, "max-720/4 0.4". A look takes less time than a frame by far
+// the level for now (rife_find_level), or "none" for no new frames and maybe a number for rife_set_gap, "max-720/4 0.4". A look takes less time than a frame by
+// far
 void heed(Filter& d, VSCore* core, const VSAPI* api) {
   if (d.limit.empty()) return;
   const std::lock_guard<std::mutex> lock(d.limit_mutex);
