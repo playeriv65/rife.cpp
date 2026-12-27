@@ -147,6 +147,10 @@ Driver traps: matrix kernels that went through `spirv-opt` crash its compiler, m
 without an error, on-chip images need the size and alignment of `VkTileMemoryRequirementsQCOM`. On NVIDIA's Ada (L40S) and Hopper (H100), driver 580.196.11,
 an image over the memory of a buffer must not be cleared as an image ("Data-centre cards"), and needs `VK_IMAGE_USAGE_STORAGE_BIT` even if it is only sampled, else the samples are wrong.
 
+Kernels are compiled with `-O0`, for all GPUs. With Slang's `-O2` (which runs `spirv-opt`) a new frame at 1080p took 1.083 instead of 1.080 ms with 720 lines and block 4 on a Quadro RTX 6000 and 5.33 instead of 5.33 on a Radeon 780M,
+and 0.544 instead of 0.543 and 1.76 instead of 1.80 at 360 lines (the Radeon's clock was 3 to 6% higher in the faster runs). From an empty cache the drivers compile 720 lines in 2.13 instead of 2.23 s and in 1.49 instead of 1.48 s.
+The kernels would be a quarter smaller. 2026-12-27.
+
 ## Where the time goes, ms at 720p / 1080p
 
 | | encoder | block inputs | coarse convolutions | block 4 input + entry.0 | block 4 ResConvs | last | output frame |
