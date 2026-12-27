@@ -123,6 +123,7 @@ Frames::Frames(Vulkan& vk, const rife_video& given, Model::Filter f) : video(com
   }
   const auto groups_at_half = [](int n, int size) { return ::tiles(::tiles(::tiles(n, 2), 4) * 4, size); };
   across = 2 * groups_at_half(v.width, CORRECT_W), left = vk.buffer(static_cast<size_t>(across) * 2 * groups_at_half(v.height, CORRECT_H) * 4);
+  if (vk.d.shared_in_buffer) shared = vk.buffer(left.size / 4 * CORRECT_SHARED);
   output = vk.buffer(words * 4);
   motion = vk.buffer(size_t{4} * kMotions);
 }
@@ -925,6 +926,7 @@ void Network::correct(Program& p, int last, int slot0, int slot1) {
     std::vector<int> constants = flow_sources(last, l == 0, l < first ? l + 1 : -1, binds, a.flow);
     constants.insert(constants.end(), {l, l ? 128 : 256});
     binds.emplace_back(frames.left);
+    if (vk.d.shared_in_buffer) binds.emplace_back(frames.shared);
     a.across = frames.across,
     a.enough = off & RIFE_LOCAL_CORRECTION ? -1 : kEnough * (frames.video.rgb ? 1 : 219.f / 255);  // codes of video: black is 16 and white 235
     a.size = {static_cast<float>(shown.w), static_cast<float>(shown.h)}, a.h = x.h, a.w = x.w;

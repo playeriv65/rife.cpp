@@ -93,6 +93,7 @@ class Frames {
   Buf correction_memory[3];
   Buf left;           // what the step at 1 / 2 leaves, per group of the last step
   int across;         // of them
+  Buf shared;         // what the lanes of a group share in the correction, for each of its groups, where that is no memory of the group
   float gain, codes;  // args.h
   float one;          // the code that a sample of 1 stands for
   bool cubic;         // the sampler has the output's filter for these images

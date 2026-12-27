@@ -50,6 +50,7 @@ typedef uint2 Address;  // the type of a pointer alone makes a kernel ask for th
 static const int ENCODER_H = 12, ENCODER_W = 22;             // encoder.slang: pixels of the half-resolution grid; fits in 32 KB with both maps
 static const int COEFFICIENTS_H = 32, COEFFICIENTS_W = 56;   // coefficients.slang: pixels
 static const int CORRECT_H = 28, CORRECT_W = 60;             // correct.slang: pixels of its resolution
+static const int CORRECT_SHARED = 14016;                     //   bytes that the lanes of a group share, where they lie in a buffer
 static const int MOTIONS_H = 36, MOTIONS_W = 64;             // motion.slang, all groups together: places of the frame
 static const int BILINEAR = 0;                               // FILTER of sampling.slang
 static const int CATMULL_ROM = 1;                            //   from nine bilinear samples

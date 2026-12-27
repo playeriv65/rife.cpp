@@ -242,7 +242,8 @@ class Player {
   using Run = std::tuple<const Sized*, int, uint64_t, uint64_t, float>;  // as State::Run of ../vulkan/engine.cpp
 
   static Vulkan& set(Vulkan& vk, const Device& d) {
-    vk.d.fp16 = d.fp16, vk.d.fp32 = d.fp32, vk.d.addresses = d.addresses, vk.d.busy = d.busy, vk.d.group_memory = d.group_memory, vk.d.code_images = true;
+    vk.d.fp16 = d.fp16, vk.d.fp32 = d.fp32, vk.d.addresses = d.addresses, vk.d.busy = d.busy, vk.d.group_memory = d.group_memory,
+    vk.d.code_images = vk.d.shared_in_buffer = true;
     return vk;
   }
 
