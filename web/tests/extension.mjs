@@ -737,6 +737,10 @@ async function home(app, [id, other]) {
     await app.page.send('Page.enable');
     await app.page.send('Page.bringToFront');
     await app.ready();
+    if (process.env.RIFE_REPORTS_ADDRESS) {
+      await app.sees('No thanks', 120); // it asks whether it may send what the test found
+      await app.key('Escape');
+    }
     await app.sees('Measure again', 120);
     await app.shot('home');
     const kept = async () => JSON.parse(await app.page.evaluate(`chrome.storage.local.get('rife-kit').then((all) => all['rife-kit'])`));

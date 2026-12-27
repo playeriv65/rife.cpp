@@ -1,15 +1,22 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../l10n/generated/app_localizations.dart';
-import '../model/action.dart';
+import '../model/player_status.dart';
 import '../ports/files.dart';
-import '../ports/reports.dart';
+import '../state/demo_comparison.dart';
+import '../state/devices.dart';
+import '../state/job_queue.dart';
+import '../state/models.dart';
+import '../state/playback.dart';
 import '../state/reporter.dart';
 import '../state/speed_reports.dart';
+import '../state/speed_test.dart';
+import '../state/tuning.dart';
+import 'labels.dart';
+import 'report_sheet.dart';
+import 'speed_switch.dart';
 
 /// Gives the pages below it the way to send a report. A program that was built without an address for them has none, and its [ReportButton]s are empty.
 class Reporting extends InheritedWidget {
@@ -18,23 +25,14 @@ class Reporting extends InheritedWidget {
   final Files files;
   const Reporting({super.key, required this.reporter, required this.speeds, required this.files, required super.child});
 
-  static Reporting? of(BuildContext context) => switch (context.dependOnInheritedWidgetOfExactType<Reporting>()) {
+  static Reporting? of(BuildContext context) => switch (context.getInheritedWidgetOfExactType<Reporting>()) {
     final reporting? when reporting.reporter != null => reporting,
     _ => null,
   };
 
-  /// Shows what would be sent. [about]: see [Reporter.collect].
-  Future<void> open(BuildContext context, String about) async {
-    await reporter!.ready();
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (_) => _Sheet(reporter: reporter!, files: files, report: reporter!.collect(about)),
-    );
-  }
-
+  /// It is the same from the start of the program to its end.
   @override
-  bool updateShouldNotify(Reporting old) => reporter != old.reporter;
+  bool updateShouldNotify(Reporting old) => false;
 }
 
 /// What the person can mend alone, or knows already.
@@ -60,52 +58,19 @@ class ReportButton extends StatelessWidget {
   final Widget Function(VoidCallback open, String label)? builder;
   const ReportButton(this.about, {super.key, this.builder});
 
+  /// The look on a page where people search for it.
+  static Widget filled(VoidCallback open, String label) =>
+      FilledButton.tonalIcon(onPressed: open, icon: const Icon(Icons.outgoing_mail), label: Text(label));
+
   @override
   Widget build(BuildContext context) {
     final reporting = Reporting.of(context);
     if (reporting == null || _ordinary.contains(about)) return const SizedBox.shrink();
     final label = L10n.of(context).sendReport;
-    void open() => reporting.open(context, about);
+    void open() => ReportDialogs.of(context)?.open(about);
     return builder?.call(open, label) ??
         TextButton.icon(onPressed: open, icon: const Icon(Icons.outgoing_mail), label: Text(label));
   }
-}
-
-/// Where a report is asked for, and what to call when its sheet is closed.
-typedef AskedReport = ({String about, void Function() closed});
-
-/// Opens the sheet when something outside of the interface asks for it, as the log over a web page does.
-class ReportsAsked extends StatefulWidget {
-  final Stream<AskedReport>? asked;
-  final Widget child;
-  const ReportsAsked({super.key, required this.asked, required this.child});
-
-  @override
-  State<ReportsAsked> createState() => _ReportsAskedState();
-}
-
-class _ReportsAskedState extends State<ReportsAsked> {
-  StreamSubscription<AskedReport>? _asked;
-
-  @override
-  void initState() {
-    super.initState();
-    _asked = widget.asked?.listen(_show);
-  }
-
-  Future<void> _show(AskedReport asked) async {
-    await Reporting.of(context)?.open(context, asked.about);
-    asked.closed();
-  }
-
-  @override
-  void dispose() {
-    _asked?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }
 
 /// An error in the middle of a page.
@@ -130,253 +95,259 @@ class ErrorView extends StatelessWidget {
   );
 }
 
-/// Asks once, after a start that did not come to its end.
-class CrashBar extends StatefulWidget {
-  const CrashBar({super.key});
+/// Where a report is asked for from outside of the interface, as the log over a web page does, and what to call when its sheet is closed.
+typedef AskedReport = ({String about, void Function() closed});
+
+/// Opens every dialog about reports, one at a time: the sheet, and by itself a question after a start that did not come to its end, after a failure that a
+/// report helps with, and after a speed test. A film that plays is not covered: the questions wait until it is paused or closed.
+class ReportDialogs extends StatefulWidget {
+  final Stream<AskedReport>? asked;
+  final Devices devices;
+  final Tuning? tuning;
+  final Playback playback;
+  final DemoComparison? comparison;
+  final JobQueue queue;
+  final Models models;
+  final Widget child;
+  const ReportDialogs({
+    super.key,
+    required this.asked,
+    required this.devices,
+    required this.tuning,
+    required this.playback,
+    required this.comparison,
+    required this.queue,
+    required this.models,
+    required this.child,
+  });
+
+  static ReportDialogsState? of(BuildContext context) => context.findAncestorStateOfType();
 
   @override
-  State<CrashBar> createState() => _CrashBarState();
+  State<ReportDialogs> createState() => ReportDialogsState();
 }
 
-class _CrashBarState extends State<CrashBar> {
-  bool _answered = false;
+class ReportDialogsState extends State<ReportDialogs> {
+  late final Reporting? _reporting = Reporting.of(context);
+  late final Listenable _sources = Listenable.merge([
+    widget.devices,
+    widget.devices.speedTest,
+    widget.tuning,
+    widget.playback,
+    widget.comparison,
+    widget.queue,
+    widget.models,
+    _reporting?.speeds?.unanswered,
+  ]);
+  StreamSubscription<AskedReport>? _outside;
+
+  // What waits for its dialog
+  final _asked = <AskedReport>[];
+  late bool _crashed = _reporting?.reporter!.log.crashed ?? false;
+  final _failures = <({String code, String text})>[];
+
+  /// The codes of the failures that were offered since the start of the program.
+  final _offered = <String>{};
+  bool _open = false;
 
   @override
-  Widget build(BuildContext context) {
-    final reporting = Reporting.of(context);
-    if (_answered || reporting == null || !reporting.reporter!.log.crashed) return const SizedBox.shrink();
-    final l10n = L10n.of(context);
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHigh,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 6, 12, 6),
-          child: Row(
-            spacing: 8,
-            children: [
-              Expanded(child: Text(l10n.crashed)),
-              TextButton(
-                onPressed: () {
-                  setState(() => _answered = true);
-                  reporting.open(context, 'crash');
-                },
-                child: Text(l10n.sendReport),
-              ),
-              IconButton(
-                tooltip: l10n.close,
-                icon: const Icon(Icons.close),
-                onPressed: () => setState(() => _answered = true),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  void initState() {
+    super.initState();
+    _sources.addListener(_look);
+    _outside = widget.asked?.listen((asked) {
+      _asked.add(asked);
+      _next();
+    });
   }
-}
 
-class _Sheet extends StatefulWidget {
-  final Reporter reporter;
-  final Files files;
-
-  /// What is sent: this and the words of the person, nothing else.
-  final Json report;
-  const _Sheet({required this.reporter, required this.files, required this.report});
-
+  /// Also when a dialog or menu above this page is closed.
   @override
-  State<_Sheet> createState() => _SheetState();
-}
-
-class _SheetState extends State<_Sheet> {
-  final _said = TextEditingController();
-
-  /// The part that is read; null: the list.
-  String? _open;
-  bool _sending = false;
-  String? _failure;
-  String? _number;
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    ModalRoute.isCurrentOf(context);
+    _look();
+  }
 
   @override
   void dispose() {
-    _said.dispose();
+    _sources.removeListener(_look);
+    _outside?.cancel();
     super.dispose();
   }
 
-  Future<void> _send() async {
-    setState(() {
-      _sending = true;
-      _failure = null;
-    });
-    String? number, failure;
-    try {
-      number = await widget.reporter.send(widget.report, _said.text);
-    } on ReportException catch (e) {
-      failure = e.code;
+  void _look() {
+    final l10n = L10n.of(context);
+    final ReportDialogs(:devices, :tuning, :playback, :comparison, :queue, :models) = widget;
+    for (final device in {devices.all.firstOrNull, devices.chosen}) {
+      final test = device == null ? devices.speedTest : devices.testOf(device);
+      if (troubleOf(l10n, devices, device, test) case (:final code, :final text)?) failed(code, text);
     }
-    if (!mounted) return;
-    setState(() {
-      _sending = false;
-      _number = number;
-      _failure = failure;
-    });
+    if (playback.error case final error?) {
+      failed(error.code, playerErrorText(l10n, error, playback));
+    } else if (playback.motion == Motion.failed) {
+      failed(playback.failedCode, motionText(l10n, playback));
+    }
+    for (final error in [
+      comparison?.error,
+      tuning?.failure,
+      for (final job in queue.jobs)
+        if (job.state case Failed(:final error)) error,
+      for (final model in models.all) models.error(model),
+    ].nonNulls) {
+      failed(error.code, errorText(l10n, error));
+    }
+    _next();
   }
 
-  /// The parts of the report with their texts, as they are sent.
-  Map<String, String> _parts(L10n l10n) {
-    const own = {'videos', 'devices', 'benchmark', 'rates', 'settings', 'log'};
-    String text(Object? value) => const JsonEncoder.withIndent('  ').convert(value);
-    final report = widget.report;
-    return {
-      if (report['videos'] case final String videos) l10n.pageVideos: videos,
-      l10n.reportLog: report['log']! as String,
-      l10n.gpu: text(report['devices']),
-      if (report.containsKey('benchmark') || report.containsKey('rates'))
-        l10n.reportTest: text({'benchmark': ?report['benchmark'], 'rates': ?report['rates']}),
-      l10n.settings: text(report['settings']),
-      l10n.reportVersions: text({
-        for (final MapEntry(:key, :value) in report.entries)
-          if (!own.contains(key)) key: value,
-      }),
-    };
+  /// Offers a report about a failure, once for each [code].
+  void failed(String code, String text) {
+    if (_ordinary.contains(code) || !_offered.add(code)) return;
+    _failures.add((code: code, text: text));
+    _next();
+  }
+
+  /// Opens the sheet because a person asks for it. [about]: see [Reporter.collect].
+  void open(String about) {
+    if (_open) return;
+    _offered.add(about);
+    _failures.removeWhere((failure) => failure.code == about);
+    _show(() => _sheet(about));
+  }
+
+  Future<void> _show(Future<void> Function() dialog) async {
+    _open = true;
+    await dialog();
+    _open = false;
+    _next();
+  }
+
+  /// A film plays or is about to, or the window is too small for a dialog.
+  bool get _busy {
+    final playback = widget.playback;
+    return playback.small || playback.motion == Motion.opening || (playback.alone && playback.status.playing);
+  }
+
+  /// Opens the next one that waits, not while the page is being built.
+  void _next() => scheduleMicrotask(() {
+    if (_open || !mounted || ModalRoute.isCurrentOf(context) == false) return;
+    if (_asked.isNotEmpty) {
+      final (:about, :closed) = _asked.removeAt(0);
+      _show(() async {
+        await _sheet(about);
+        closed();
+      });
+    } else if (_reporting == null || _busy) {
+      return;
+    } else if (_crashed) {
+      _crashed = false;
+      final l10n = L10n.of(context);
+      _show(() => _offer(l10n.crashed, 'crash', no: l10n.dontSend));
+    } else if (_failures.isNotEmpty) {
+      final (:code, :text) = _failures.removeAt(0);
+      _show(() => _offer(text, code, no: L10n.of(context).close));
+    } else if (_reporting.speeds!.unanswered.value case final test?) {
+      _reporting.speeds!.unanswered.value = null;
+      _show(() => _askForSpeeds(_reporting.speeds!, test));
+    }
+  });
+
+  Future<void> _sheet(String about) async {
+    final Reporting(:reporter!, :files) = _reporting!;
+    await reporter.ready();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => ReportSheet(reporter: reporter, files: files, report: reporter.collect(about)),
+    );
+  }
+
+  Future<void> _offer(String text, String about, {required String no}) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => _Question(text, yes: L10n.of(context).sendReport, no: no),
+    );
+    if (yes ?? false) await _sheet(about);
+  }
+
+  Future<void> _askForSpeeds(SpeedReports speeds, SpeedTest test) async {
+    var always = true;
+    final answer = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final l10n = L10n.of(context);
+        return _Question(
+          l10n.speedQuestion,
+          yes: l10n.send,
+          no: l10n.dontSend,
+          noIsKept: true,
+          children: [
+            StatefulBuilder(
+              builder: (context, setState) => CheckboxListTile(
+                title: Text(l10n.sendAlways, style: Theme.of(context).textTheme.bodyMedium),
+                horizontalTitleGap: 4,
+                value: always,
+                onChanged: (on) => setState(() => always = on!),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+            SpeedContentButton(speeds, test),
+          ],
+        );
+      },
+    );
+    switch (answer) {
+      case true:
+        unawaited(speeds.send(test, always: always));
+      case false:
+        speeds.refuse();
+      case null: // the next test asks again
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context);
-    final parts = _parts(l10n);
-    return Dialog(
-      insetPadding: const EdgeInsets.all(16),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: _open == null ? 480 : 760, maxHeight: 640),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
-          child: switch ((_number, _open)) {
-            (final number?, _) => _thanks(l10n, number),
-            (_, final open?) => _text(l10n, open, parts[open]!),
-            _ => _form(l10n, parts.keys),
-          },
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => widget.child;
+}
 
-  TextStyle? get _title => Theme.of(context).textTheme.titleLarge;
-  TextStyle? get _quiet {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
-    return textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant);
-  }
+/// Asks whether something may be sent. The answer is that of [showDialog]; null: closed without one. No button has the focus, because nobody expects the dialog:
+/// a key that was meant for the page must not send anything.
+class _Question extends StatelessWidget {
+  final String text, yes, no;
 
-  Widget _form(L10n l10n, Iterable<String> parts) => SingleChildScrollView(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  /// Whether [no] is more than closing the dialog, which then has a button of its own.
+  final bool noIsKept;
+  final List<Widget> children;
+  const _Question(this.text, {required this.yes, required this.no, this.noIsKept = false, this.children = const []});
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    insetPadding: const EdgeInsets.all(16),
+    constraints: const BoxConstraints(minWidth: 280, maxWidth: 440),
+    scrollable: true,
+    titlePadding: EdgeInsets.fromLTRB(24, 20, noIsKept ? 12 : 24, 0),
+    title: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(l10n.sendReport, style: _title),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _said,
-          enabled: !_sending,
-          maxLength: 2000,
-          minLines: 1,
-          maxLines: 4,
-          decoration: InputDecoration(
-            labelText: l10n.whatHappened,
-            border: const OutlineInputBorder(),
-            counterText: '',
-          ),
+        Expanded(
+          child: Padding(padding: const EdgeInsets.only(top: 6), child: Text(text)),
         ),
-        const SizedBox(height: 16),
-        Text([l10n.whatIsSent, if (widget.report['videos'] != null) l10n.sitesAreSent].join('\n')),
-        const SizedBox(height: 4),
-        for (final part in parts)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            title: Text(part, style: Theme.of(context).textTheme.bodyMedium),
-            trailing: const Icon(Icons.chevron_right, size: 20),
-            onTap: () => setState(() => _open = part),
+        if (noIsKept)
+          IconButton(
+            tooltip: L10n.of(context).close,
+            icon: const Icon(Icons.close),
+            onPressed: () => Navigator.pop(context),
           ),
-        const SizedBox(height: 8),
-        Text(l10n.whereItGoes, style: _quiet),
-        if (_failure case final failure?)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(switch (failure) {
-              'busy' => l10n.reportBusy,
-              'refused' => l10n.reportRefused,
-              _ => l10n.reportNoConnection,
-            }, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          ),
-        const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          spacing: 8,
-          children: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
-            FilledButton(onPressed: _sending ? null : _send, child: Text(_sending ? l10n.sending : l10n.send)),
-          ],
-        ),
       ],
     ),
-  );
-
-  Widget _text(L10n l10n, String part, String text) {
-    final lines = const LineSplitter().convert(text);
-    return Column(
-      children: [
-        Row(
-          spacing: 8,
-          children: [
-            IconButton(
-              tooltip: l10n.back,
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => setState(() => _open = null),
-            ),
-            Text(part, style: _title),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: SelectionArea(
-            // Only the lines that are seen: a log has thousands
-            child: ListView.builder(
-              itemCount: lines.length,
-              itemBuilder: (context, i) => Text(lines[i], style: _quiet?.copyWith(height: 1.5)),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _thanks(L10n l10n, String number) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(l10n.reportSent, style: _title),
-      const SizedBox(height: 8),
-      Row(
-        children: [
-          SelectableText(number, style: _quiet),
-          IconButton(
-            tooltip: l10n.copy,
-            icon: const Icon(Icons.copy, size: 14),
-            visualDensity: VisualDensity.compact,
-            onPressed: () => Clipboard.setData(ClipboardData(text: number)),
-          ),
-        ],
-      ),
-      const SizedBox(height: 12),
-      Wrap(
-        alignment: WrapAlignment.end,
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          TextButton(onPressed: () => widget.files.browse(widget.reporter.issue(number)), child: Text(l10n.openIssue)),
-          FilledButton(onPressed: () => Navigator.pop(context), child: Text(l10n.close)),
-        ],
-      ),
+    titleTextStyle: Theme.of(context).textTheme.titleMedium,
+    contentPadding: const EdgeInsets.fromLTRB(12, 8, 24, 0), // boxes and buttons have room around what is seen of them
+    content: children.isEmpty
+        ? null
+        : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: children),
+    actionsPadding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context, false), child: Text(no)),
+      FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(yes)),
     ],
   );
 }

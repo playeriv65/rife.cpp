@@ -9,7 +9,7 @@ import 'about.dart';
 import 'home_page.dart';
 import 'labels.dart';
 import 'report.dart';
-import 'speed_question.dart';
+import 'speed_switch.dart';
 
 /// The language, and the networks that make new frames: which one the player uses, and more of them to download.
 class SettingsPage extends StatefulWidget {
@@ -89,14 +89,7 @@ class _SettingsPageState extends State<SettingsPage> {
             'settings',
             builder: (open, label) => Padding(
               padding: const EdgeInsets.only(top: 28),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: FilledButton.tonalIcon(
-                  onPressed: open,
-                  icon: const Icon(Icons.outgoing_mail),
-                  label: Text(label),
-                ),
-              ),
+              child: Align(alignment: Alignment.centerLeft, child: ReportButton.filled(open, label)),
             ),
           ),
           const SpeedSwitch(),

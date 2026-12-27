@@ -45,7 +45,9 @@ class Devices extends ChangeNotifier {
       ? speedTest
       : _others.putIfAbsent(
           device,
-          () => SpeedTest(_rife, _preferences, _models, device: device.id, onTested: _onTested),
+          () =>
+              SpeedTest(_rife, _preferences, _models, device: device.id, onTested: _onTested)
+                ..addListener(notifyListeners),
         );
 
   /// That which [test] is about.

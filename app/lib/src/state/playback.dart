@@ -293,6 +293,9 @@ class Playback extends ChangeNotifier {
     return _status.settled && _status.seen < 0.95 * _status.fps ? Motion.slow : Motion.smooth;
   }
 
+  /// The code of the error behind [Motion.failed].
+  String get failedCode => (speedTest.wrong?.code ?? _notSmooth?.code)!;
+
   static const _subtitles = ['.srt', '.ass', '.ssa', '.vtt', '.sub', '.sup', '.idx'];
 
   /// Plays a file or a link, on from where it was left; subtitles are added to the video that plays. [grows]: see [Player.open].

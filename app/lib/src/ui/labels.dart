@@ -11,6 +11,7 @@ import '../model/shortfall.dart';
 import '../model/smoothing.dart';
 import '../ports/player.dart';
 import '../ports/rife.dart';
+import '../state/devices.dart';
 import '../state/options.dart';
 import '../state/playback.dart';
 import '../state/speed_test.dart';
@@ -195,6 +196,17 @@ String errorText(L10n l10n, RifeException error) => switch (error.code) {
   'sound_unknown' => l10n.errorSoundUnknown,
   _ => error.message,
 };
+
+/// Why [device] cannot make new frames, if so: the code of the error and its text. [test]: that of the device.
+({String code, String text})? troubleOf(L10n l10n, Devices devices, Device? device, SpeedTest test) =>
+    switch (devices.failure ?? test.wrong ?? test.failure) {
+      _ when devices.failure == null && device?.missing != null => (
+        code: 'no_device',
+        text: l10n.cannotRun(device!.missing!),
+      ),
+      final failure? => (code: failure.code, text: errorText(l10n, failure)),
+      _ => test.noModel ? (code: 'no_model', text: l10n.errorModelMissing) : null,
+    };
 
 /// [value] with at most [digits] decimals: `60`, `23.98`.
 String shortNumber(num value, {int digits = 2}) =>

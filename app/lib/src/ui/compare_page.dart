@@ -111,11 +111,20 @@ class _ViewerState extends State<_Viewer> {
         (path: result.path, info: infos[1], slowdown: 1.0),
       ];
       // Files dropped together come in any order; the result has more frames.
-      setState(() => _player = FramePlayer(rife, infos[0].fps > infos[1].fps ? clips.reversed.toList() : clips));
+      final player = FramePlayer(rife, infos[0].fps > infos[1].fps ? clips.reversed.toList() : clips);
+      player.addListener(() {
+        if (player.error case final error?) _offerReport(error);
+      });
+      setState(() => _player = player);
     } on RifeException catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (!mounted) return;
+      setState(() => _error = e);
+      _offerReport(e);
     }
   }
+
+  void _offerReport(RifeException error) =>
+      ReportDialogs.of(context)?.failed(error.code, errorText(L10n.of(context), error));
 
   @override
   void dispose() {

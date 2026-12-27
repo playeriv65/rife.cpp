@@ -1,13 +1,13 @@
-// The question under the results of a speed test: nothing leaves before a yes, and what leaves is what is shown.
+// The question after a speed test: nothing leaves before a yes, and what leaves is what is shown.
 
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rife_panel/src/state/log.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
-import 'package:rife_panel/src/ui/device_page.dart';
 
 import '../support/memory_log.dart';
 import '../support/memory_player.dart';
@@ -28,7 +28,11 @@ void main() {
   });
 
   Future<void> tap(WidgetTester tester, Object what) async {
-    final found = what is IconData ? find.byIcon(what) : find.text(what as String);
+    final found = switch (what) {
+      final IconData icon => find.byIcon(icon),
+      'Close' => find.descendant(of: find.byType(Dialog), matching: find.byTooltip('Close')),
+      _ => find.text(what as String),
+    };
     await tester.ensureVisible(found);
     await tester.pumpAndSettle();
     await tester.tap(found);
@@ -36,7 +40,12 @@ void main() {
   }
 
   /// A start of the program, on the page about the device.
-  Future<void> start(WidgetTester tester, {Size size = const Size(1200, 2000), bool address = true}) async {
+  Future<void> start(
+    WidgetTester tester, {
+    Size size = const Size(1200, 2000),
+    bool address = true,
+    bool device = true,
+  }) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
@@ -58,7 +67,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tap(tester, Icons.memory);
+    if (device) await tap(tester, Icons.memory);
   }
 
   Future<void> finish(WidgetTester tester, {bool settled = true}) async {
@@ -77,9 +86,7 @@ void main() {
     await start(tester);
     expect(find.text(question), findsNothing);
     await finish(tester);
-    expect(find.text(question), findsOneWidget);
-    await again(tester);
-    expect(reports.speeds, isEmpty);
+    expect(find.widgetWithText(Dialog, question), findsOneWidget);
     await tap(tester, 'No thanks');
     expect(find.text(question), findsNothing);
     await again(tester);
@@ -89,6 +96,40 @@ void main() {
     expect(find.text(question), findsNothing);
     expect(reports.speeds, isEmpty);
     expect(reports.sent, isEmpty);
+  });
+
+  testWidgets('closed without an answer it comes again after a later test only', (tester) async {
+    await start(tester);
+    await finish(tester);
+    for (final close in [
+      () => tester.sendKeyEvent(LogicalKeyboardKey.escape),
+      () => tap(tester, 'Close'),
+      () => tester.binding.handlePopRoute(),
+    ]) {
+      expect(find.text(question), findsOneWidget);
+      await close();
+      await tester.pumpAndSettle();
+      expect(find.text(question), findsNothing);
+      await tap(tester, Icons.settings_outlined);
+      await tap(tester, Icons.memory);
+      expect(find.text(question), findsNothing);
+      await again(tester);
+    }
+    await tap(tester, 'Close');
+    await start(tester);
+    await finish(tester); // a brief look
+    expect(find.text(question), findsNothing);
+    expect(reports.speeds, isEmpty);
+  });
+
+  testWidgets('no key that was meant for something else sends', (tester) async {
+    await start(tester);
+    await finish(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(reports.speeds, isEmpty);
+    expect(find.text(question), findsOneWidget);
   });
 
   testWidgets('a yes sends this one and every later whole test, also after a new start', (tester) async {
@@ -127,7 +168,8 @@ void main() {
     await finish(tester, settled: false);
     await tap(tester, 'See what is sent');
     final shown = tester.widget<SelectableText>(find.byType(SelectableText)).data!;
-    await tap(tester, 'Close');
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
     expect(reports.speeds, isEmpty);
     await tap(tester, 'Send');
     final sent = reports.speeds.single;
@@ -161,6 +203,7 @@ void main() {
   testWidgets('the switch in the settings', (tester) async {
     await start(tester);
     await finish(tester);
+    await tap(tester, 'Close');
     SwitchListTile shown() => tester.widget(find.widgetWithText(SwitchListTile, 'Send speed test results'));
     await tap(tester, Icons.settings_outlined);
     expect(shown().value, isFalse);
@@ -168,7 +211,8 @@ void main() {
     expect(shown().value, isTrue);
     expect(reports.speeds, isEmpty, reason: 'only from the next test on');
     await tap(tester, 'See what is sent');
-    await tap(tester, 'Close');
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
     await tap(tester, Icons.memory);
     await again(tester);
     expect(reports.speeds, hasLength(1));
@@ -180,17 +224,23 @@ void main() {
     expect(find.text(question), findsNothing, reason: 'switched off is a no');
   });
 
-  testWidgets('on a phone, and in a program without an address', (tester) async {
-    await start(tester, size: const Size(360, 640));
-    await finish(tester);
-    await tester.scrollUntilVisible(
-      find.text(question),
-      200,
-      scrollable: find.descendant(of: find.byType(DevicePage), matching: find.byType(Scrollable)).first,
-    );
-    await tap(tester, 'Send');
-    expect(reports.speeds, hasLength(1));
-    store = MemoryStore();
+  for (final (size, scale) in const [(Size(360, 640), 1.0), (Size(320, 568), 1.0), (Size(320, 568), 1.5)]) {
+    testWidgets('on a phone of $size with letters x$scale', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      store = MemoryStore({'open_with': 'player'});
+      await start(tester, size: size, device: false);
+      await finish(tester);
+      for (final text in ['No thanks', 'Send']) {
+        expect(find.text(text).hitTestable(), findsOneWidget, reason: 'nobody scrolls for it');
+      }
+      await tap(tester, 'Send automatically from now on');
+      await tap(tester, 'Send');
+      expect(reports.speeds, hasLength(1));
+      expect(find.byType(Dialog), findsNothing);
+    });
+  }
+
+  testWidgets('a program without an address does not ask', (tester) async {
     await start(tester, address: false);
     await finish(tester);
     expect(find.text(question), findsNothing);

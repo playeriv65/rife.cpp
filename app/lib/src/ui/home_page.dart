@@ -87,6 +87,9 @@ class HomePage extends StatefulWidget {
   /// See [PanelApp.onDownloads].
   final VoidCallback? onDownloads;
 
+  /// See [PanelApp.reportAsked].
+  final Stream<AskedReport>? reportAsked;
+
   const HomePage({
     super.key,
     required this.rife,
@@ -106,6 +109,7 @@ class HomePage extends StatefulWidget {
     required this.extension,
     required this.testsItself,
     required this.onDownloads,
+    required this.reportAsked,
   });
 
   @override
@@ -243,7 +247,16 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) => AnimatedTheme(
     // Around a picture everything is dark
     data: panelTheme(_section == Section.player ? Brightness.dark : MediaQuery.platformBrightnessOf(context)),
-    child: Builder(builder: (context) => Material(child: _page(context))),
+    child: ReportDialogs(
+      asked: widget.reportAsked,
+      devices: widget.devices,
+      tuning: widget.tuning,
+      playback: widget.playback,
+      comparison: widget.comparison,
+      queue: widget.queue,
+      models: widget.models,
+      child: Builder(builder: (context) => Material(child: _page(context))),
+    ),
   );
 
   Widget _page(BuildContext context) {
@@ -264,18 +277,7 @@ class _HomePageState extends State<HomePage> {
             children: [
               if (!alone) narrow ? _bar(l10n) : _side(context),
               Expanded(
-                child: SafeArea(
-                  left: false,
-                  top: !alone,
-                  right: !alone,
-                  bottom: false,
-                  child: Column(
-                    children: [
-                      Expanded(child: content!),
-                      if (!alone) const CrashBar(),
-                    ],
-                  ),
-                ),
+                child: SafeArea(left: false, top: !alone, right: !alone, bottom: false, child: content!),
               ),
             ],
           );

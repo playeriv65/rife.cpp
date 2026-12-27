@@ -32,11 +32,11 @@ class PreparationNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
     final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
-    final trouble = _trouble(l10n, devices, device, test);
+    final trouble = troubleOf(l10n, devices, device, test);
     final change = changeText(l10n, test, fps);
     final kernels = Preset.values.map((preset) => test.stateOf(preset, fps: fps).kernels).nonNulls.firstOrNull;
     final (icon, text) = switch ((trouble, change, kernels)) {
-      (final trouble?, _, _) => (Icon(Icons.error_outline, size: 16, color: colorScheme.error), trouble),
+      (final trouble?, _, _) => (Icon(Icons.error_outline, size: 16, color: colorScheme.error), trouble.text),
       (_, final change?, _) => (Icon(Icons.info_outline, size: 16, color: colorScheme.primary), change),
       (_, _, (final done, final needed)) => (null, l10n.compiling(done, needed)),
       _ => (null, null),
@@ -73,13 +73,13 @@ class PreparationLine extends StatelessWidget {
     builder: (context, _) {
       final l10n = L10n.of(context);
       final test = devices.speedTest;
-      final trouble = _trouble(l10n, devices, devices.all.firstOrNull, test);
+      final trouble = troubleOf(l10n, devices, devices.all.firstOrNull, test);
       final next = test.progress == null
           ? null
           : Preset.values.where((preset) => test.stateOf(preset, fps: fps).readiness != Readiness.ready).firstOrNull;
       if (trouble == null && next == null) return const SizedBox.shrink();
       final (sign, word) = trouble != null
-          ? (null, trouble)
+          ? (null, trouble.text)
           : _signOf(l10n, test.stateOf(next!, fps: fps), running: true);
       return Row(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -91,25 +91,12 @@ class PreparationLine extends StatelessWidget {
             TimingSign(sign, size: 18, label: word),
           if (next != null && trouble == null) Text(presetLabel(l10n, next)),
           Flexible(child: Text(word)),
-          if (trouble != null)
-            ReportButton(
-              (devices.failure ?? test.wrong ?? test.failure)?.code ?? (test.noModel ? 'no_model' : 'no_device'),
-            ),
+          if (trouble != null) ReportButton(trouble.code),
         ],
       );
     },
   );
 }
-
-/// Why [device] cannot make new frames, if so.
-String? _trouble(L10n l10n, Devices devices, Device? device, SpeedTest test) => switch (devices.failure) {
-  final failure? => errorText(l10n, failure),
-  _ when device?.missing != null => l10n.cannotRun(device!.missing!),
-  _ => switch (test.wrong ?? test.failure) {
-    final failure? => errorText(l10n, failure),
-    _ => test.noModel ? l10n.errorModelMissing : null,
-  },
-};
 
 /// How far a preset is, as a sign and in a word. [running]: a test is under way.
 (Sign, String) _signOf(L10n l10n, PresetState state, {required bool running}) => switch (state) {

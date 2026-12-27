@@ -159,7 +159,7 @@ const TESTS = {
     const app = await open(`${receiver}; ${refusing("d.label.startsWith('b4_')")}`);
     await app.sees('可以运行 RIFE');
     await app.tap('测速');
-    await app.sees('重新测', 300);
+    await app.sees('不用', 300); // the question about the results stands before the page
     await app.page.send('Page.navigate', { url: `${home}data/kit/index.html?log` });
     await app.ready();
     await app.sees('重新测'); // the page knows its GPU

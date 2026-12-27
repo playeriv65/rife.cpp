@@ -198,14 +198,14 @@ class PanelCard extends StatelessWidget {
           ),
       if (_playback.motion == Motion.failed)
         ReportButton(
-          _playback.speedTest.wrong?.code ?? _playback.notSmooth?.code ?? 'not_smooth',
+          _playback.failedCode,
           builder: (open, label) => Padding(
             padding: const EdgeInsets.only(top: 10),
             child: PanelButton(
               icon: Icons.outgoing_mail,
               label: label,
               onTap: () {
-                // The film would go on behind the dialog
+                // The film would go on behind the sheet
                 _playback.pause();
                 if (status.fullScreen) controls.act(Act.fullScreen);
                 open();

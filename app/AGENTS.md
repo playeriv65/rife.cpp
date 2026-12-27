@@ -94,8 +94,10 @@ reports (`model/media.dart`) and keep none of their own, so that keys and button
 - The log (`state/log.dart`) hears the panel, `rife` (`LoggedRife`), mpv and the playback, a line for a change and one a minute. No name of a file, film, site or person may get into it: `Cleaner` takes them out of every line before it is
   written, `mpvLine` drops what parts of mpv say that speak of the film, and whoever opens a file calls `Cleaner.hide` first. A new source of lines gets its cases in `test/model/cleaner_test.dart`.
 - "Send report" (`ui/report.dart`, `state/reporter.dart`) sends exactly what it shows, to the address given by `--dart-define=REPORTS=...`; without one there is no button. An error gets one with `ReportButton(code)`.
-  `state/speed_reports.dart` sends what a speed test found, to the same address with `?speed`, and only after a yes (`ui/speed_question.dart`); it names each value that goes along.
-  In the extension the popup opens the home page with `?report`, and the sheet has what the pages with videos wrote down (`../web/src/record.ts`).
+  `ReportDialogs` in the same file is the only place that opens dialogs about reports, one at a time: after a start that did not come to its end, after a failure (once per code and start, not for what a person can mend alone), after a speed test. None opens
+  over a film that plays. A new source of errors goes into its `_look`; an error that only a page knows is given to `failed`.
+  `state/speed_reports.dart` sends what a speed test found, to the same address with `?speed`, and only after a yes; it names each value that goes along.
+  In the extension the popup opens the home page with `?report`, and the sheet (`ui/report_sheet.dart`) has what the pages with videos wrote down (`../web/src/record.ts`).
   `test/desktop/http_reports_test.dart` sends to the real receiver, `../server/reports.py`.
 - In a browser there is one log for the app, the page and its GPU: `../web/src/log.ts`, which `web/web_log.dart` writes into. `?log` shows it over the page. `RIFE_TESTS=report node ../web/tests/phone.mjs <page>` sends one from there.
 - Settings of the panel: `panel.json` in `%APPDATA%/rife.cpp`, on Linux in `~/.config/rife.cpp`, and in the folder `user` beside the program where there is one (portable).

@@ -29,34 +29,33 @@ class SpeedReports {
   /// true: each whole test is sent when it ends. false: never, and nobody asks. null: not answered yet.
   static const _automatic = 'sendSpeeds';
 
-  /// When the test ran that was answered for alone.
-  static const _answered = 'speedAnswered';
-
   /// That of the first GPU, as an example of what is sent.
   SpeedTest get test => _devices.speedTest;
 
   Listenable get changes => _preferences;
   bool get automatic => _preferences[_automatic] == true;
-  set automatic(bool on) => _preferences[_automatic] = on;
+  set automatic(bool on) {
+    _preferences[_automatic] = on;
+    unanswered.value = null;
+  }
 
-  /// Whether to ask below the results of this [test].
-  bool asks(SpeedTest test) =>
-      _preferences[_automatic] == null &&
-      test.progress == null &&
-      test.testedAt != null &&
-      test.testedAt != _preferences[_answered];
+  /// The last test that ended without anybody having said whether its results may be sent; null once a dialog has asked.
+  final ValueNotifier<SpeedTest?> unanswered = ValueNotifier(null);
 
   void refuse() => automatic = false;
 
   /// [always]: and each later one by itself.
   Future<void> send(SpeedTest test, {required bool always}) {
     if (always) automatic = true;
-    _preferences[_answered] = test.testedAt;
     return _send(test);
   }
 
   void tested(SpeedTest test) {
-    if (automatic) unawaited(_send(test));
+    if (automatic) {
+      unawaited(_send(test));
+    } else if (_preferences[_automatic] == null) {
+      unanswered.value = test;
+    }
   }
 
   /// All that goes along; null before a test. Named one by one, so that nothing else can slip in.

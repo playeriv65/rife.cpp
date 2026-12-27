@@ -60,6 +60,9 @@ sheet.replaceSync(`
   #presets button:focus-visible { outline-offset: -2px; }
   #presets button[aria-pressed='true'] { background: var(--chosen); color: var(--text); font-weight: 600; }
   #presets small { display: block; text-wrap: balance; font-size: 11px; line-height: 15px; font-weight: 400; color: var(--soft); }
+  #report { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 16px; background: var(--chosen); font-weight: 500; }
+  #report svg { flex: none; width: 18px; height: 18px; }
+  #report:hover { box-shadow: inset 0 0 0 1px var(--accent); }
   #bar { height: 4px; margin-top: 6px; overflow: hidden; border-radius: 2px; background: var(--edge); }
   #bar i { display: block; height: 100%; background: var(--accent); }
   @media (prefers-reduced-motion) { * { transition: none !important; } }
@@ -79,7 +82,7 @@ const HTML = `
     <div class="soft" id="time"><div class="row"><span></span><span id="ms"></span></div><div id="bar"><i></i></div></div>
     <div class="row"><label id="watches"></label><button id="monitor" role="switch" aria-labelledby="watches"></button></div>
     <div class="row" id="own"><label id="itself"><span></span><br /><span class="soft"></span></label><button id="site" role="switch" aria-labelledby="itself"></button></div>
-    <button class="text" id="report"></button>
+    <button id="report"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="3.5" width="14" height="11" rx="1.5" /><path d="m2.5 5 6.5 5 6.5-5" /></svg><span></span></button>
   </main>`;
 
 const put = (e: Element, text: string) => e.textContent === text || (e.textContent = text);
@@ -169,7 +172,7 @@ export class Panel {
     put($('#itself span'), t('itself'));
     put($('#itself .soft'), top?.host ?? '');
     $('#site').ariaChecked = `${!!sites[top?.host ?? '']}`;
-    put($('#report'), t('sendReport'));
+    put($('#report span'), t('sendReport'));
     $('#settings').ariaLabel = t('settings');
   }
 }

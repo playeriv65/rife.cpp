@@ -16,7 +16,6 @@ import 'pages_level.dart';
 import 'preparation.dart';
 import 'report.dart';
 import 'room.dart';
-import 'speed_question.dart';
 
 /// What this computer has for new frames, and how fast it makes them; in the extension also what the videos of other pages get. Everything comes through the
 /// port `Rife`, so that the page also works in a browser (test/architecture).
@@ -73,13 +72,7 @@ class _Facts extends StatelessWidget {
       builder: (context, constraints) {
         final table = device?.missing != null || test.levelNames.isEmpty
             ? null
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  LevelTable(test, fps: page.playback.fps),
-                  SpeedQuestion(test),
-                ],
-              );
+            : LevelTable(test, fps: page.playback.fps);
         final about = [if (device case final device?) _about(l10n, device)];
         final engine = [if (device case final device?) _engine(l10n, device, textTheme, colorScheme)];
         // Below the others, because they are not known from the start
@@ -200,6 +193,7 @@ class _Facts extends StatelessWidget {
           icon: const Icon(Icons.speed),
           label: Text(test.sizes.isEmpty ? l10n.measure : l10n.measureAgain),
         ),
+      const ReportButton('device', builder: ReportButton.filled),
       OutlinedButton.icon(
         onPressed: device == null
             ? null
@@ -214,7 +208,6 @@ class _Facts extends StatelessWidget {
         icon: const Icon(Icons.copy),
         label: Text(l10n.copyForIssue),
       ),
-      const ReportButton('device'),
       if (test.busy) Text(l10n.busyWhenMeasured, style: Theme.of(context).textTheme.bodySmall),
       if (page.tuning case final tuning?
           when tuning.reminds &&
