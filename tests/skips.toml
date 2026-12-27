@@ -6,6 +6,8 @@
 "test_letters.py::test_against_the_released_program" = "needs half a gigabyte of another project; the names and times have tests of their own"
 "test_program.py::test_picture_and_sound_keep_their_distance[mp4-sound]" = "needs an ffmpeg after 6.1, as Windows has"
 "test_program.py::test_picture_and_sound_keep_their_distance[mp4-picture]" = "the same"
+"test_program.py::test_hdr_keeps_its_light" = "needs an ffmpeg from 9.0 on; the Mac has one"
+"test_program.py::test_hdr_that_cannot_be_kept_is_named" = "the same, for the two cases in which it is kept"
 "test_release.py::test_no_runtime_of_visual_c" = "belongs to Windows"
 "test_processor.py::test_one_core_is_left_to_others" = "needs five cores, a computer of GitHub has four"
 
@@ -19,6 +21,8 @@
 "test_models.py::test_without_curl" = "Windows always has it"
 "test_program.py::test_pictures_come_without_examining_the_video" = "a shell script stands in for ffmpeg"
 "test_program.py::test_nothing_is_lost_in_silence" = "the same"
+"test_program.py::test_hdr_keeps_its_light" = "the same"
+"test_program.py::test_hdr_that_cannot_be_kept_is_named" = "the same"
 "test_release.py::test_only_the_c_library" = "belongs to Linux"
 "test_vapoursynth.py::test_a_player_that_ends_closes_the_network_first" = "Windows ends the threads of a process before its libraries clean up"
 "test_targets.py::test_kernels_for_other_apis" = "the compiler does the same on Linux"
