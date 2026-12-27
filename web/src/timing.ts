@@ -24,6 +24,11 @@ export class Beat {
   refresh = 60; // of the screen, not known yet
   step = 1; // pictures of the screen per picture of ours
 
+  // Turns come from a clock, `rate` per second, and every one gets a picture
+  clocked(rate: number): void {
+    [this.refresh, this.step] = [rate, 1];
+  }
+
   // How many of our turns are due: 0 not yet, 1 now, more when some have passed for which the page was not asked. counts: the pictures of the page come as often as those
   // of the screen
   due(now: number, counts: boolean): number {
@@ -158,6 +163,33 @@ export class Delay {
   get rate(): number {
     const whole = this.gaps.filter((gap) => gap < this.seconds);
     return whole.length ? whole.length / whole.reduce((x, y) => x + y) : 0;
+  }
+}
+
+// How much more the picture is to be behind because the page is held up again and again, by scripts of its own when the mouse moves for example: the browser tells of frames only when the page has a turn.
+// What happens once is not worth it. The way there is slow, so that the sound can follow unheard
+export class Slack {
+  static readonly MOST = 0.25; // s
+  private static readonly SPEED = 0.01; // the change per second
+  private static readonly UNSEEN = 0.005; // s that a frame may be missing
+  private static readonly SPAN = 10000; // ms
+  private needs: { at: number; need: number }[] = [];
+  seconds = 0;
+
+  // A frame arrives when the one before it is `need` s old: the picture had to be behind by as much to go on until now
+  arrived(at: number, need: number): void {
+    this.needs.push({ at, need });
+  }
+  // At every picture. delay: s that it is behind anyway; gap: s between frames; may: more delay does no harm; step: s since the last picture
+  follow(now: number, delay: number, gap: number, may: boolean, step: number): void {
+    this.needs = this.needs.filter(({ at }) => now - at < Slack.SPAN);
+    let [first, second] = [0, 0];
+    for (const { need } of this.needs) {
+      if (need > first) [first, second] = [need, first];
+      else if (need > second) second = need;
+    }
+    const wanted = may && second > delay + Slack.UNSEEN ? Math.min(second - delay + gap / 2, Slack.MOST) : 0;
+    this.seconds += Math.max(-Slack.SPEED * step, Math.min(Slack.SPEED * step, wanted - this.seconds));
   }
 }
 

@@ -39,6 +39,12 @@ export class Sound {
     return Math.min(LONGEST, Math.max(0, line.device - picture));
   }
 
+  // Whether the element is heard and cannot be put off: then a picture that is later still would be seen to be
+  get audible(): boolean {
+    const { muted, volume } = this.video;
+    return !muted && volume > 0 && lines.get(this.video)?.context.state !== 'running';
+  }
+
   // The picture is the element's again. What remains behind it is the device; only another page takes that away
   stop(): void {
     const line = lines.get(this.video);

@@ -15,6 +15,7 @@ const status = {
   delay: 0.1,
   missed: 0,
   behind: 0,
+  apart: true,
 };
 const film = { videoWidth: 1920, videoHeight: 1080 };
 const playing = { is: 'new', chosen: 'balanced', level: '480/3' };
@@ -41,7 +42,7 @@ test('a line for what changes, and one a minute', () => {
   assert.equal(lines().length, 2);
   assert.equal(
     lines()[1].replace(/^\S+ \S+ /, ''),
-    'video: new, film 1920x1080, 29.97 fps, chosen balanced, level 480/3, 58.2 of 60 turns per second served, 3% late, since the last line 12 never came and 4 found the GPU at work, 7.1 ms per new frame, P95 9.0, 100 ms behind the film, page held up 2 times, 220 ms together, 140 ms the longest',
+    'video: new, film 1920x1080, 29.97 fps, drawn in a worker, chosen balanced, level 480/3, 58.2 of 60 turns per second served, 3% late, since the last line 12 never came and 4 found the GPU at work, 7.1 ms per new frame, P95 9.0, 100 ms behind the film, page held up 2 times, 220 ms together, 140 ms the longest',
   );
   for (; now < 70_000; now += 500) it.seen(playing, 'balanced', film, { ...status, missed: 13, behind: 4 });
   assert.match(lines()[2], /since the last line 1 never came and 0 found/);

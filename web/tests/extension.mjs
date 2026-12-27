@@ -20,7 +20,7 @@ function extension(sites) {
   execFileSync(process.execPath, [join(import.meta.dirname, '../extension/build.mjs'), folder, model]);
   const edit = (name, change) => writeFileSync(join(folder, name), change(readFileSync(join(folder, name), 'utf8')));
   edit('manifest.json', (m) => JSON.stringify({ ...JSON.parse(m), ...sites }));
-  edit('content.js', (s) => `${s}\nexport const level = () => cover?.player?.status().level;`); // what no page needs to know
+  edit('content.js', (s) => `${s}\nexport const level = () => cover?.player?.status().level;\nexport const served = () => cover?.player?.status().served;`); // what no page needs to know
   edit('content.js', (s) => s.replace(`=== 'https:'`, `=== 'http:'`)); // the pages of this test
   // A page of this name has a GPU that is too slow
   edit('engine/cover.js', (s) =>
@@ -522,6 +522,19 @@ const cases = {
       [...middle, ours],
       [...low, green],
     ],
+    // Drawn in a worker, so a page that is held up by its own scripts does not hold up the pictures
+    async then({ page, popup, served }) {
+      await popup.open();
+      await popup.until(`$('#time span').textContent`, (now) => now === 'GPU per new frame · in a worker', 3);
+      await popup.close();
+      await page.evaluate(`setInterval(() => { const t = performance.now(); while (performance.now() - t < 150); }, 400)`);
+      await sleep(15000); // the picture goes further behind, slowly
+      const [ours, theirs] = await Promise.all([
+        served(),
+        page.evaluate(`new Promise((done) => { let n = 0; const f = () => (++n, requestAnimationFrame(f)); f(); setTimeout(() => done(n / 3), 3000); })`),
+      ]);
+      if (ours < 1.25 * theirs) throw new Error(`${ours} pictures per second of ours while the page had ${theirs}`);
+    },
   },
   // The strictest rules that a site can give its own scripts
   strict: {
@@ -530,6 +543,12 @@ const cases = {
       `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self'; style-src 'unsafe-inline'; require-trusted-types-for 'script'">`,
     ),
     see: [[...middle, ours]],
+    // They allow no worker either
+    async then({ popup }) {
+      await popup.open();
+      await popup.until(`$('#time span').textContent`, (now) => now === 'GPU per new frame · in the page', 3);
+      await popup.close();
+    },
   },
   component: {
     page: html(`<div id="a"></div><script>a.attachShadow({mode:'open'}).innerHTML=${JSON.stringify(box(video() + bar))}</script>`),
@@ -906,8 +925,8 @@ async function inWorker(id, expression) {
     workers.set(id, await Page.find(chrome.port, (t) => t.type === 'service_worker' && t.url.includes(id), { seconds: 10, log: () => {} }));
   return workers.get(id).evaluate(expression);
 }
-const levelIn = (url) => `chrome.tabs.query({}).then((tabs) => chrome.scripting.executeScript({
-  target: { tabId: tabs.find((t) => t.url === '${url}').id }, args: [chrome.runtime.getURL('content.js')], func: (url) => import(url).then((content) => content.level()) })).then(([{ result }]) => result)`;
+const levelIn = (url, what = 'level') => `chrome.tabs.query({}).then((tabs) => chrome.scripting.executeScript({
+  target: { tabId: tabs.find((t) => t.url === '${url}').id }, args: [chrome.runtime.getURL('content.js')], func: (url) => import(url).then((content) => content.${what}()) })).then(([{ result }]) => result)`;
 
 // The home page: it prepares itself for this GPU, and what is chosen there is what videos on other pages get, at once
 const isHome =
@@ -1042,6 +1061,7 @@ try {
       }
     };
     const level = () => worker(levelIn(targetInfos.find((t) => t.targetId === targetId).url));
+    const served = () => worker(levelIn(targetInfos.find((t) => t.targetId === targetId).url, 'served'));
     // What RIFE Kit keeps, and what it writes
     const kept = async (more, which = used) => {
       used = which;
@@ -1065,7 +1085,7 @@ try {
       if (colours !== wanted) throw new Error(`the button has ${colours ? 'its' : 'no'} colours`);
       if (first.length) await see(first, 8);
       seconds.first = +((performance.now() - from) / 1000).toFixed(1);
-      if ((await then?.({ page, see, click, ball, level, kept, popup, button, registered, worker })) !== 'off' && wanted) await click(); // off again: nothing stays in the page
+      if ((await then?.({ page, see, click, ball, level, served, kept, popup, button, registered, worker })) !== 'off' && wanted) await click(); // off again: nothing stays in the page
       if (wanted) {
         const left = () => page.evaluate(`document.querySelectorAll('rife-frames').length`);
         for (let i = 0; i < 20 && (await left()); ++i) await sleep(50);

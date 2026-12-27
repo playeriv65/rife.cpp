@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Beat, Delay, every, MediaClock, Phase, refreshRate, shownAt, Turns, worthwhile } from '../dist/timing.js';
+import { Beat, Delay, every, MediaClock, Phase, Slack, refreshRate, shownAt, Turns, worthwhile } from '../dist/timing.js';
 
 test('new frames come at the rate nearest to 60 that divides the screen', () => {
   for (const [refresh, shown] of [
@@ -261,4 +261,29 @@ test('a phone gets pictures no larger than its screen, others those of the video
     const { width, height } = sizeOf(...video, screen, lines);
     assert.deepEqual([width, height], wanted);
   }
+});
+
+test('the picture goes further behind for a page that is held up again and again, and only then', () => {
+  // Frames of 25 per second, for some seconds; the page has no turn for `held` ms every `each` ms
+  const after = (seconds, { held = 0, each = 500, may = true, slack = new Slack(), from = 0 } = {}) => {
+    let newest = from;
+    for (let now = from; now < from + 1000 * seconds; ++now) {
+      if (now % each >= held && now - newest >= 40) {
+        slack.arrived(now, (now - newest) / 1000);
+        newest = now - (now % 40);
+      }
+      slack.follow(now, 0.06, 0.04, may, 0.001);
+    }
+    return slack;
+  };
+  assert.equal(after(20).seconds, 0);
+  assert.equal(after(20, { held: 15 }).seconds, 0);
+  assert.equal(after(9, { held: 150, each: 60000 }).seconds, 0); // once
+  assert.equal(after(30, { held: 150, may: false }).seconds, 0);
+  const slack = after(5, { held: 150 });
+  assert.ok(slack.seconds > 0.04 && slack.seconds < 0.051, `${slack.seconds}`); // 1% slower than the video
+  after(20, { held: 150, slack, from: 5000 });
+  assert.ok(slack.seconds > 0.1 && slack.seconds < 0.2, `${slack.seconds}`);
+  assert.equal(after(40, { slack, from: 25000 }).seconds, 0);
+  assert.equal(after(60, { held: 450 }).seconds, Slack.MOST);
 });

@@ -8,7 +8,7 @@ export type { Language } from './labels.js';
 
 // What is seen now: new frames, or why the video is as it was
 export type Now =
-  | { is: 'new'; chosen: string; level: string; source: number; seen: number; ms: number; allowed: number; slow: boolean }
+  | { is: 'new'; chosen: string; level: string; source: number; seen: number; ms: number; allowed: number; slow: boolean; apart: boolean }
   | { is: 'preparing'; done?: number; needed?: number } // kernels
   | { is: 'waiting' | 'paused' | 'loading' | 'few' | 'protected' | 'unreadable' | 'insecure' | 'no_webgpu' }
   | { is: 'enough'; source: number }
@@ -33,6 +33,8 @@ const OWN = {
     late: 'The sound may stay late until the page is loaded again',
     unmeasured: 'This device has not been measured yet',
     perFrame: 'GPU per new frame',
+    apart: 'in a worker',
+    inPage: 'in the page',
     itself: 'Start by itself on this site',
     floating: 'Floating ball',
     hideHere: 'Hide on this page',
@@ -55,6 +57,8 @@ const OWN = {
     late: '声音可能会晚一点，重新加载页面后恢复',
     unmeasured: '这台设备还没有测速',
     perFrame: '显卡做一个新画面',
+    apart: '独立线程',
+    inPage: '网页线程',
     itself: '在这个网站自动开启',
     floating: '悬浮球',
     hideHere: '在这个页面隐藏',
@@ -103,6 +107,7 @@ export function now(status: Status, { paused, ended }: Pick<HTMLVideoElement, 'p
       ms,
       allowed: 1000 / rate,
       slow: status.settled && status.late > FEW,
+      apart: status.apart,
     };
   }
   if (paused || ended) return { is: 'paused' };

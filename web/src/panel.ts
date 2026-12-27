@@ -162,7 +162,7 @@ export class Panel {
     const runs = on && now?.is === 'new' ? now : undefined;
     $('#time').hidden = !runs;
     if (runs) {
-      put($('#time span'), t('perFrame'));
+      put($('#time span'), `${t('perFrame')} · ${t(runs.apart ? 'apart' : 'inPage')}`);
       put($('#ms'), t('ofMilliseconds', { ms: runs.ms.toFixed(1), allowed: runs.allowed.toFixed(1) }));
       $('#bar i').style.width = `${Math.min(100, (100 * runs.ms) / runs.allowed)}%`;
     }

@@ -76,7 +76,7 @@ export class Screen {
     [canvas.width, canvas.height] = [planes[0].width, planes[0].height];
     this.context = canvas.getContext('webgpu') as GPUCanvasContext;
     const format = navigator.gpu.getPreferredCanvasFormat();
-    this.context.configure({ device, format, alphaMode: 'opaque' });
+    this.opaque(true);
     this.linear = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     const uniform = (values: number[], T: typeof Float32Array | typeof Uint32Array) => {
       const buffer = device.createBuffer({ size: 4 * values.length, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -111,6 +111,17 @@ export class Screen {
     this.fromOutput = device.createBindGroup({ layout: this.made.getBindGroupLayout(0), entries });
   }
 
+  // Without it the canvas shows nothing of its own, and what lies below it is seen
+  opaque(on: boolean): void {
+    const { device } = this.rife;
+    this.context.configure({ device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: on ? 'opaque' : 'premultiplied' });
+    if (on) return;
+    const encoder = device.createCommandEncoder();
+    const view = this.context.getCurrentTexture().createView();
+    encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store' }] }).end();
+    device.queue.submit([encoder.finish()]);
+  }
+
   // A Source for Rife.take. The video's frame is read when the commands run, so it may be closed after they are submitted
   read(encoder: GPUCommandEncoder, frame: VideoFrame | HTMLVideoElement, planes: GPUTexture[]): void {
     const { device } = this.rife;
@@ -124,7 +135,7 @@ export class Screen {
   }
 
   // The same for later: the planes on the GPU, because a VideoFrame would keep one of the few pictures of the decoder. `free` gives them back
-  keep(video: HTMLVideoElement): GPUTexture[] {
+  keep(video: VideoFrame | HTMLVideoElement): GPUTexture[] {
     const { device, planes } = this.rife;
     const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC;
     const kept =

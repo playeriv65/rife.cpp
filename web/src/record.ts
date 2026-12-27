@@ -64,9 +64,10 @@ export class Record {
       size && `film ${size}`,
     ];
     if (status) {
-      const { source, served, rate, late, level, ms, p95, delay, settled, missed, behind } = status;
+      const { source, served, rate, late, level, ms, p95, delay, settled, missed, behind, apart } = status;
       parts.push(
         `${source.toFixed(2)} fps`,
+        apart ? 'drawn in a worker' : 'drawn in the page',
         `chosen ${chosen}`,
         `level ${level}${settled ? '' : ' (not all are ready)'}`,
         `${served.toFixed(1)} of ${rate.toFixed(0)} turns per second served, ${(100 * late).toFixed(0)}% late`,
