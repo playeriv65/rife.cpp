@@ -36,7 +36,9 @@ RIFE Kit 的第一个版本：用 [RIFE](https://github.com/hzwer/Practical-RIFE
 
 自带模型。更多、更新的模型在 RIFE Kit 的“设置”页，或者用 `rife model.list which=all` 和 `rife model.download`。命令行程序 `rife` 在 `tools` 文件夹里。所有文件的校验值在 `sha256sum.txt`。只要引擎，给程序用：[rife.cpp](https://github.com/playeriv65/rife.cpp)。
 
-RIFE Kit 带一小段演示，选自 Tears of Steel，(CC) Blender Foundation | mango.blender.org，CC BY 3.0：左边补帧，右边原片。放别的影片时按 C 键也能这样对比，再按还可以把右半边换成光流法（DIS）和电视芯片那类运动补偿（MEMC，按公开论文实现），都是边放边算。
+播放器页的“左右对比”把演示片段分成两半：左边补帧，右边是原片、光流法（DIS）或电视芯片那类运动补偿（MEMC，按公开论文实现）。第一次先算几秒，以后直接循环播放，可以放慢，也可以逐帧看。
+
+RIFE Kit 带一小段演示，选自 Tears of Steel，(CC) Blender Foundation | mango.blender.org，CC BY 3.0。
 
 **测试过：** Linux 上的 NVIDIA，Windows 上的 Radeon 780M。画面不对或驱动停止响应请[告诉我们](https://github.com/playeriv65/rife.cpp/issues/new/choose)，`rife device.benchmark` 会检查这两点。
 
