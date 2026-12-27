@@ -351,7 +351,6 @@ class SpeedTest extends ChangeNotifier {
         'at': _clock().toIso8601String(),
         'cpu': ?result['cpu_mean_ms'],
         if (result['settled'] == false) 'settled': false,
-        'forms': ?result['forms'],
       };
     } on RifeException catch (e) {
       switch (e.code) {

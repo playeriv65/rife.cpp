@@ -98,31 +98,6 @@ const refusing = (which) => `(() => {
   };
 })()`;
 
-// Without timestamps, and what a device with 16-bit arithmetic does takes 5 ms longer. `opened`: whether the devices had it
-const slow16 = `(() => {
-  window.opened = [];
-  const { requestDevice } = GPUAdapter.prototype;
-  GPUAdapter.prototype.requestDevice = async function (d) {
-    const device = await requestDevice.call(this, { ...d, requiredFeatures: d.requiredFeatures.filter((f) => f !== 'timestamp-query') });
-    const half = device.features.has('shader-f16');
-    opened.push(half);
-    const createBuffer = device.createBuffer.bind(device);
-    let free = 0;
-    device.createBuffer = (d) => {
-      const buffer = createBuffer(d);
-      const mapAsync = buffer.mapAsync.bind(buffer);
-      if (half) buffer.mapAsync = async (...all) => {
-        await mapAsync(...all);
-        const now = performance.now();
-        free = Math.max(now, free) + 5;
-        await new Promise((done) => setTimeout(done, free - now));
-      };
-      return buffer;
-    };
-    return device;
-  };
-})()`;
-
 // Takes the report instead of the server that the page was built with
 const receiver = `(() => {
   const { fetch } = window;
@@ -183,7 +158,6 @@ const TESTS = {
     assert.deepEqual([about, platform], ['log', 'web']);
     assert.match(system, /^Mozilla/);
     assert(benchmark.sizes[0].items.length);
-    assert(benchmark.forms.fp16 > 0 && benchmark.forms.fp32 > 0);
     for (const part of [
       /^GPU: /m,
       /^features: /m,
@@ -238,22 +212,6 @@ const TESTS = {
     await app.tap('测速');
     await app.sees('重新测', 300);
     assert((await app.page.evaluate('refused.size')) > 5);
-    return app;
-  },
-  // A GPU that is slow with 16 bits, as an Adreno 750 was with other kernels: the test finds that out, and the film gets the others
-  async slow() {
-    const app = await open(slow16);
-    await app.sees('可以运行 RIFE');
-    await app.tap('测速');
-    await app.sees('重新测', 300);
-    const [{ forms }] = Object.values(JSON.parse(await app.page.evaluate(`localStorage.getItem('rife-kit')`)).speed);
-    console.log(`ms with 16 and with 32 bits: ${forms.fp16.toFixed(2)}, ${forms.fp32.toFixed(2)}`);
-    assert(forms.fp16 > 1.5 * forms.fp32);
-    await app.page.evaluate('opened.length = 0');
-    await app.tap('播放器');
-    await app.tap('看演示');
-    await app.until(frames, 'a new frame', 120);
-    assert.deepEqual([...new Set(await app.page.evaluate('opened'))], [false]);
     return app;
   },
   // One that fails at a kernel of the best levels: the others are measured and used

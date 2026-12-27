@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { half, measured, wanted } from '../dist/choice.js';
+import { measured, wanted } from '../dist/choice.js';
 
 const size = (lines, smooth, balanced, quality) => ({
   lines,
@@ -35,14 +35,6 @@ test('nothing chosen is the balanced one, as in RIFE Kit', () => {
 test('without a test the engine says what a preset is', () => assert.equal(wanted({ level: 'quality', speed: { a: null } }, 1080), 'quality'));
 
 test('a level by hand stays', () => assert.equal(wanted({ level: 'all/4', speed: { a: late } }, 1080), 'all/4'));
-
-test('the form of the kernels that was the faster one in the last test is used, the one with 16 bits before any', () => {
-  const slow = { ...late, forms: { fp16: 10.3, fp32: 5.1 } };
-  assert.equal(half({ speed: { a: { ...early, forms: { fp16: 2, fp32: 3 } }, b: slow, c: null } }), false);
-  assert.equal(half({ speed: { a: { ...slow, forms: { fp16: 0.9, fp32: 1 } } } }), true);
-  assert.equal(half({ speed: { a: late } }), true);
-  assert.equal(half({}), true);
-});
 
 test('a device counts as measured once there is a test', () => {
   assert.equal(measured({ speed: { a: null, b: late } }), true);

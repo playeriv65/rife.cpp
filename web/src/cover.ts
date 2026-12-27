@@ -1,7 +1,7 @@
 // New frames over the video of a page that knows nothing of them: an element that lies on the <video> and goes where it goes. The page may replace the video, load another
 // one or another size, scroll to the next, or put it on full screen
 import { Bar, type Choice } from './bar.js';
-import { half, wanted, type Kept } from './choice.js';
+import { wanted, type Kept } from './choice.js';
 import { chosen, depth, place, readable } from './page.js';
 import { play, type Player, type Status } from './player.js';
 import { shortfall, ShortfallWatch } from './shortfall.js';
@@ -181,7 +181,7 @@ export class Cover {
       if (problem) return this.refuse({ is: problem });
       const [model, plan] = await Promise.all([this.files.model(), this.files.plan()]);
       if (turn !== this.turn) return;
-      const player = await play({ video, canvas, model, plan, told, half: half(this.kept) });
+      const player = await play({ video, canvas, model, plan, told });
       if (turn !== this.turn) return player.stop();
       [this.player, this.canvas] = [player, canvas];
       this.inside.replaceChildren(canvas, this.words);

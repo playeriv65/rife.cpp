@@ -58,9 +58,6 @@ extension type SizeTimes._(JSObject _) implements JSObject {
   external String get json;
   external int get place;
   external bool get settled;
-
-  /// `Forms` of web/src/choice.ts, as JSON.
-  external String? get forms;
 }
 
 /// `Job` of web/src/convert.ts.
