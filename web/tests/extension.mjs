@@ -742,10 +742,14 @@ async function home(app, [id, other]) {
     const kept = async () => JSON.parse(await app.page.evaluate(`chrome.storage.local.get('rife-kit').then((all) => all['rife-kit'])`));
     const found = Object.values((await kept()).speed)[0].sizes[0].presets.find(({ fps }) => fps === 60);
     if (!found || found.smooth === found.quality) throw new Error(`the presets are ${JSON.stringify(found)}`);
-    const said = await app.page.evaluate(`[...document.querySelectorAll('flt-semantics')].map((e) => e.getAttribute('aria-label') ?? '').join(' ')`);
-    for (const preset of ['smooth', 'balanced', 'quality'])
-      if (!new RegExp(`${preset}\\s.*?${found[preset].split('/')[0]} lines, \\d blocks.*?[0-9.]+ / 20.8 ms`, 'is').test(said))
+    const said = await app.page.evaluate(
+      `[...document.querySelectorAll('flt-semantics, flt-semantics *')].map((e) => e.getAttribute('aria-label') ?? (e.children.length ? '' : e.textContent)).join('\\n')`,
+    );
+    for (const preset of ['smooth', 'balanced', 'quality']) {
+      const [lines, block] = found[preset].split('/');
+      if (!new RegExp(`^${lines} lines, ${+block + 1} blocks, 1080p, [0-9.]+ ms, .*(${preset}|All presets)`, 'im').test(said))
         throw new Error(`no figures of ${preset} in ${said}`);
+    }
 
     await app.click('Smooth');
     const page = await Page.open(chrome.port, `http://localhost:${here}/data/own.html`, { log: () => {} });

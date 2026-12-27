@@ -6,7 +6,7 @@ import 'package:rife_panel/src/model/action.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
 import 'package:rife_panel/src/ui/level_table.dart';
-import 'package:rife_panel/src/ui/preparation.dart';
+import 'package:rife_panel/src/ui/pages_level.dart';
 
 import '../support/memory_player.dart';
 import '../support/memory_rife.dart';
@@ -50,7 +50,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  final panel = find.byType(Preparation);
+  final panel = find.byType(PagesLevel);
   Finder inPanel(Finder finder) => find.descendant(of: panel, matching: finder);
   Future<void> tap(WidgetTester tester, String text) async {
     await tester.ensureVisible(inPanel(find.text(text)));
@@ -69,7 +69,7 @@ void main() {
     expect(tester.getRect(panel).bottom, lessThan(tester.getRect(find.byType(LevelTable)).top));
     rife.speedTests.last.finishTest();
     await tester.pumpAndSettle();
-    expect(inPanel(find.byIcon(Icons.check_circle)), findsNWidgets(3));
+    expect(inPanel(find.byIcon(Icons.check_circle)), findsNothing); // the table says how fast they are
   });
 
   testWidgets('a preset is kept for the pages, balanced is the first one', (tester) async {
@@ -120,19 +120,20 @@ void main() {
     await open(tester);
     rife.speedTests.last.finishTest();
     await tester.pumpAndSettle();
-    expect(inPanel(find.byType(ChoiceChip)), findsNothing);
+    double above() => tester.getRect(find.byType(LevelTable)).top - tester.getRect(panel).top;
+    final height = above();
     await tap(tester, 'By hand');
-    await tap(tester, 'All lines, 5 blocks');
+    await tester.tap(find.text('All lines, 5 blocks'));
+    await tester.pumpAndSettle();
     expect(store.values['level'], 'all/4');
+    expect(chosen('By hand: All lines, 5 blocks'), findsOneWidget);
+    expect(chosen('Balanced'), findsNothing);
+    expect(above(), height);
     await open(tester);
-    final chips = tester.widgetList<ChoiceChip>(inPanel(find.byType(ChoiceChip)));
-    expect(
-      [
-        for (final chip in chips)
-          if (chip.selected) (chip.label as Text).data,
-      ],
-      ['All lines, 5 blocks'],
-    );
+    expect(chosen('By hand: All lines, 5 blocks'), findsOneWidget);
+    await tap(tester, 'Smooth');
+    expect(chosen('By hand'), findsNothing);
+    expect(store.values['level'], 'smooth');
   });
 
   testWidgets('an entry leads to the version for computers', (tester) async {
@@ -141,7 +142,7 @@ void main() {
     expect(downloads, 1);
   });
 
-  for (final size in const [Size(1280, 800), Size(700, 600), Size(360, 740)]) {
+  for (final size in const [Size(1280, 800), Size(700, 600), Size(360, 740), Size(320, 740)]) {
     for (final language in ['en', 'zh']) {
       testWidgets('it fits at $size in $language', (tester) async {
         await open(tester, size: size, language: language);

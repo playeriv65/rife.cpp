@@ -135,9 +135,7 @@ class PresetState {
   /// Whether the GPU has the time for new frames of this level.
   final bool keepsUp;
 
-  /// Whether more time would give no better picture: every better level is one that has to be named.
-  final bool isBest;
-  const PresetState(this.readiness, {this.level, this.p99Ms, this.kernels, this.keepsUp = true, this.isBest = false});
+  const PresetState(this.readiness, {this.level, this.p99Ms, this.kernels, this.keepsUp = true});
 }
 
 /// What making new frames has cost in the last [seconds], as the plugin says.

@@ -81,7 +81,7 @@ class HomePage extends StatefulWidget {
   /// See [PanelApp.extension].
   final bool extension;
 
-  /// See [Preparation].
+  /// Whether it times the GPU without being asked.
   final bool testsItself;
 
   /// See [PanelApp.onDownloads].

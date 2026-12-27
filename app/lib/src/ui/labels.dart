@@ -263,17 +263,14 @@ String heightText(L10n l10n, double percent) => switch (percent.round()) {
   final height => '$height%',
 };
 
-/// That the GPU has another speed than when it was last measured, and what that has changed for videos of so many [lines] at [fps]; null: nothing.
-String? changeText(L10n l10n, SpeedChange? change, int lines, int fps) {
-  final presets = change?.at(lines, fps) ?? const {};
-  if (presets.isEmpty) return null;
-  final slowdown = change!.slowdown;
+/// That the GPU has another speed than when it was last measured, if that has changed a preset for videos at [fps]; null: nothing.
+String? changeText(L10n l10n, SpeedTest test, int fps) {
+  final change = test.change;
+  if (change == null || test.levelSizes.every((lines) => change.at(lines, fps).isEmpty)) return null;
+  final slowdown = change.slowdown;
   final percent = (100 * (slowdown > 1 ? 1 - 1 / slowdown : 1 / slowdown - 1)).round();
   if (percent == 0) return null;
-  if (presets.length > 1) return slowdown > 1 ? l10n.slowerPresets(percent) : l10n.fasterPresets(percent);
-  final MapEntry(key: preset, value: level) = presets.entries.single;
-  final (name, now) = (presetLabel(l10n, preset), levelLabel(l10n, level));
-  return slowdown > 1 ? l10n.slowerPreset(percent, name, now) : l10n.fasterPreset(percent, name, now);
+  return slowdown > 1 ? l10n.slowerPresets(percent) : l10n.fasterPresets(percent);
 }
 
 String rightLabel(L10n l10n, RightHalf right) => right == RightHalf.memc ? l10n.memc : rightName(l10n, right);

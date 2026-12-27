@@ -620,6 +620,12 @@ abstract class L10n {
   /// **'By hand'**
   String get byHand;
 
+  /// No description provided for @byHandLevel.
+  ///
+  /// In en, this message translates to:
+  /// **'By hand: {level}'**
+  String byHandLevel(String level);
+
   /// No description provided for @pageVideos.
   ///
   /// In en, this message translates to:
@@ -1040,12 +1046,6 @@ abstract class L10n {
   /// **'Measure'**
   String get measure;
 
-  /// No description provided for @timeAndLimit.
-  ///
-  /// In en, this message translates to:
-  /// **'Time per new frame (P99) / limit'**
-  String get timeAndLimit;
-
   /// No description provided for @compiling.
   ///
   /// In en, this message translates to:
@@ -1070,12 +1070,6 @@ abstract class L10n {
   /// **'Not measured'**
   String get notMeasured;
 
-  /// No description provided for @bestPicture.
-  ///
-  /// In en, this message translates to:
-  /// **'Best picture at {size}'**
-  String bestPicture(String size);
-
   /// No description provided for @stop.
   ///
   /// In en, this message translates to:
@@ -1094,23 +1088,11 @@ abstract class L10n {
   /// **'Memory {rate} GB/s'**
   String memoryNow(String rate);
 
-  /// No description provided for @slowerPreset.
-  ///
-  /// In en, this message translates to:
-  /// **'The GPU is about {percent}% slower than when last measured; {preset} is now {level}'**
-  String slowerPreset(int percent, String preset, String level);
-
   /// No description provided for @slowerPresets.
   ///
   /// In en, this message translates to:
   /// **'The GPU is about {percent}% slower than when last measured; the presets were chosen anew'**
   String slowerPresets(int percent);
-
-  /// No description provided for @fasterPreset.
-  ///
-  /// In en, this message translates to:
-  /// **'The GPU is about {percent}% faster than when last measured; {preset} is now {level}'**
-  String fasterPreset(int percent, String preset, String level);
 
   /// No description provided for @fasterPresets.
   ///
@@ -1163,8 +1145,8 @@ abstract class L10n {
   /// No description provided for @tableAbout.
   ///
   /// In en, this message translates to:
-  /// **'Blue: the levels that the presets use. Times are for one new frame'**
-  String get tableAbout;
+  /// **'Blue labels: the levels of the three presets at {fps} fps. Times are for one new frame'**
+  String tableAbout(String fps);
 
   /// No description provided for @levelEmpty.
   ///

@@ -143,12 +143,12 @@ class SpeedTest extends ChangeNotifier {
   /// The sizes that have them, by their lines.
   List<int> get levelSizes => [for (final size in _models.current?.levels ?? const <SizeLevels>[]) size.lines];
 
-  /// The presets that are this [level] at 60 frames per second. While the test runs those of the test before stay until there is a new one.
-  List<Preset> presetsAt(int lines, String level) {
+  /// The presets that are this [level] at [fps] frames per second. While the test runs those of the test before stay until there is a new one.
+  List<Preset> presetsAt(int lines, String level, {required int fps}) {
     final known = _at(lines, sizes), now = _whole && _found != null ? _of(lines, _found!) : null;
     return [
       for (final preset in Preset.values)
-        if ((now?.foundOf(preset) ?? known?.foundOf(preset)) == level) preset,
+        if ((now?.foundOf(preset, fps: fps) ?? known?.foundOf(preset, fps: fps)) == level) preset,
     ];
   }
 
@@ -210,7 +210,6 @@ class SpeedTest extends ChangeNotifier {
         p99Ms: speed?.p99Ms,
         kernels: kernels,
         keepsUp: speed == null || keepsUp(speed, fps: fps),
-        isBest: level != null && level == here?.automatic.last,
       );
     }
 

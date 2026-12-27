@@ -250,16 +250,6 @@ void main() {
     expect((computer.rife.speedTests.length, computer.test.rates!.writeGbS), (1, 64.3));
   });
 
-  test('no better picture is there only at the last level that is worth its time', () async {
-    await computer.start();
-    await computer.finish();
-    expect([for (final preset in Preset.values) computer.test.stateOf(preset).isBest], [false, false, true]);
-    computer.test.again(rates: false);
-    await pumpEventQueue();
-    await computer.finish(slowdown: 2);
-    expect(computer.test.stateOf(Preset.quality).isBest, isFalse);
-  });
-
   test('presets that another rule made are worked out again from the times, without a new test', () async {
     // As a program with 0.3 instead of 0.45 for balanced has kept them
     final old = contract.presets();
@@ -273,8 +263,10 @@ void main() {
     };
     await computer.start();
     expect(computer.rife.speedTests.single.arguments['extent'], 'brief');
-    expect(computer.test.presetsAt(1440, '720/3'), [Preset.balanced]);
-    expect(computer.test.presetsAt(2160, '720/3'), [Preset.balanced, Preset.quality]);
+    expect(computer.test.presetsAt(1440, '720/3', fps: 60), [Preset.balanced]);
+    expect(computer.test.presetsAt(2160, '720/3', fps: 60), [Preset.balanced, Preset.quality]);
+    expect(computer.test.presetsAt(2160, '720/3', fps: 120), isEmpty);
+    expect(computer.test.presetsAt(2160, '480/3', fps: 120), Preset.values);
     expect(computer.test.at, DateTime(2026, 12, 25, 12));
     final kept = ((computer.store.values['speed']! as Map).values.single as Map)['sizes'] as List;
     expect(

@@ -15,7 +15,7 @@ import 'timing_sign.dart';
 class LevelTable extends StatefulWidget {
   final SpeedTest test;
 
-  /// Frames per second for which the presets of 1080p stand above the table, and what has changed about them.
+  /// Frames per second for which the presets stand in it.
   final int fps;
   const LevelTable(this.test, {super.key, required this.fps});
 
@@ -60,8 +60,7 @@ class _Widths {
         widthOf(context, [l10n.level], head),
       ),
       math.max(widthOf(context, ['88.8']), widthOf(context, [l10n.p99Ms], head)),
-      // With a common sign beside the rate
-      widthOf(context, [for (final fps in _rates) '$fps'], head) + 4 + 16 + (beside ? 16 : 8),
+      widthOf(context, [for (final fps in _rates) '$fps'], head) + Verdict.around + (beside ? 8 : 0),
       tags,
       beside: beside,
     );
@@ -85,11 +84,12 @@ class _LevelTableState extends State<LevelTable> {
       final widths = constraints.maxWidth >= roomy.all ? roomy : tight;
       final wide = constraints.maxWidth >= tight.all;
       final chosen = sizes.contains(_chosen) ? _chosen! : sizes.first;
+      final shown = wide ? sizes : [chosen];
       final width = math.max(constraints.maxWidth, widths.gap * 2 + widths.names + (wide ? 0 : widths.times));
       final spare = width - (wide ? widths.all : widths.gap * 2 + widths.names + widths.times);
       // Every column gets its part of what is left, so that the lines end where the page does
       final names = widths.gap + widths.names * (1 + spare / (width - spare));
-      final group = (width - widths.gap - names) / (wide ? sizes.length : 1);
+      final group = (width - widths.gap - names) / shown.length;
       final table = SizedBox(
         width: width,
         child: Row(
@@ -97,16 +97,21 @@ class _LevelTableState extends State<LevelTable> {
           children: [
             SizedBox(
               width: names,
-              child: _Names(test, widths, lines: wide ? null : chosen),
+              child: _Names(test, widths, fps: widget.fps, lines: wide ? null : chosen),
             ),
-            for (final lines in wide ? sizes : [chosen])
+            for (final (i, lines) in shown.indexed)
               SizedBox(
                 key: ValueKey(lines),
-                width: group,
-                child: _Group(test: test, lines: lines, widths: widths, named: wide),
+                width: group + (i == shown.length - 1 ? widths.gap : 0),
+                child: _Group(
+                  test: test,
+                  fps: widget.fps,
+                  lines: lines,
+                  widths: widths,
+                  tagged: wide,
+                  end: i == shown.length - 1 ? widths.gap : 0,
+                ),
               ),
-            // The colour of a line reaches its end
-            _End(test, widths, lines: wide ? sizes.last : chosen, named: wide),
           ],
         ),
       );
@@ -116,12 +121,7 @@ class _LevelTableState extends State<LevelTable> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
         children: [
-          Text(l10n.tableAbout, style: soft),
-          for (final lines in wide ? sizes : [chosen])
-            // The presets above the table say it of theirs
-            if ((lines, 60) != (SpeedTest.lines, widget.fps))
-              if (changeText(l10n, test.change, lines, 60) case final change?)
-                ChangeNote(test.change!, '${sizeLabel(lines)}  ·  $change'),
+          Text(l10n.tableAbout('${widget.fps}'), style: soft),
           if (!wide)
             Align(
               alignment: Alignment.centerLeft,
@@ -143,34 +143,11 @@ class _LevelTableState extends State<LevelTable> {
   );
 }
 
-/// That the GPU has another speed now, and the usual reasons if it is slower.
-class ChangeNote extends StatelessWidget {
-  final SpeedChange change;
-  final String text;
-  const ChangeNote(this.change, this.text, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
-    final note = Row(
-      spacing: 6,
-      children: [
-        Icon(Icons.info_outline, size: 16, color: colorScheme.primary),
-        Expanded(
-          child: Text(text, style: textTheme.bodySmall!.copyWith(color: colorScheme.onSurface)),
-        ),
-      ],
-    );
-    return change.slowdown > 1 ? Tooltip(message: L10n.of(context).slowerReasons, child: note) : note;
-  }
-}
-
 /// The height of a line, which grows with the letters. Where the presets stand below something there are two.
 double _height(BuildContext context, {bool twoLines = false}) =>
     MediaQuery.textScalerOf(context).scale(twoLines ? 42 : 28);
 
-BoxDecoration _line(BuildContext context, {Color? color}) => BoxDecoration(
-  color: color,
+BoxDecoration _line(BuildContext context) => BoxDecoration(
   border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant, width: 0.5)),
 );
 
@@ -182,10 +159,11 @@ TextStyle _head(BuildContext context) {
 class _Names extends StatelessWidget {
   final SpeedTest test;
   final _Widths widths;
+  final int fps;
 
   /// The only size that is shown, whose presets stand here; null: all sizes are.
   final int? lines;
-  const _Names(this.test, this.widths, {required this.lines});
+  const _Names(this.test, this.widths, {required this.fps, required this.lines});
 
   @override
   Widget build(BuildContext context) {
@@ -200,7 +178,7 @@ class _Names extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (lines == null) SizedBox(height: _height(context)),
+        SizedBox(height: _height(context)),
         cell(Text(l10n.level, style: _head(context))),
         for (final level in test.levelNames)
           if (lines == null)
@@ -210,7 +188,7 @@ class _Names extends StatelessWidget {
               twoLines: !widths.beside,
             )
           else
-            _named(context, l10n, cell, level, test.presetsAt(lines!, level)),
+            _named(context, l10n, cell, level, test.presetsAt(lines!, level, fps: fps)),
       ],
     );
   }
@@ -223,7 +201,7 @@ class _Names extends StatelessWidget {
     List<Preset> presets,
   ) => cell(
     twoLines: true,
-    decoration: _line(context, color: _tint(Theme.of(context).colorScheme, presets)),
+    decoration: _line(context),
     ExcludeSemantics(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -234,44 +212,30 @@ class _Names extends StatelessWidget {
   );
 }
 
-/// The right edge of the table.
-class _End extends StatelessWidget {
-  final SpeedTest test;
-  final _Widths widths;
-  final int lines;
-  final bool named;
-  const _End(this.test, this.widths, {required this.lines, required this.named});
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: widths.gap,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(height: _height(context) * (named ? 2 : 1)),
-        for (final level in test.levelNames)
-          Container(
-            height: _height(context, twoLines: !widths.beside || !named),
-            decoration: _line(context, color: _tint(Theme.of(context).colorScheme, test.presetsAt(lines, level))),
-          ),
-      ],
-    ),
-  );
-}
-
 const _rates = [60, 120];
 
 /// The columns of one size of video.
 class _Group extends StatelessWidget {
   final SpeedTest test;
+  final int fps;
   final int lines;
   final _Widths widths;
 
-  /// Whether its size stands above it, and its presets are here.
-  final bool named;
-  const _Group({required this.test, required this.lines, required this.widths, required this.named});
+  /// Whether its presets stand here.
+  final bool tagged;
 
-  bool get _beside => named && widths.beside;
+  /// Room behind it.
+  final double end;
+  const _Group({
+    required this.test,
+    required this.fps,
+    required this.lines,
+    required this.widths,
+    required this.tagged,
+    required this.end,
+  });
+
+  bool get _beside => tagged && widths.beside;
 
   /// The columns of a line. The number and the presets take what the signs leave, each its part.
   Widget _columns({required Widget number, required Widget Function(int fps) sign, Widget? tags}) => Row(
@@ -288,38 +252,27 @@ class _Group extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final head = _head(context);
     final common = {for (final fps in _rates) fps: test.agreedAt(lines, fps)};
-    // One sign for the size, if there is a place for it
-    final whole = named && common.values.toSet().length == 1 ? common.values.first : null;
+    // One sign for the size, or else one for a rate
+    final whole = common.values.toSet().length == 1 ? common.values.first : null;
     String agreed(bool keepsUp, String fps) => keepsUp ? l10n.levelsKeepUp(fps) : l10n.levelsTooSlow(fps);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (named)
-          Container(
-            height: _height(context),
-            padding: EdgeInsets.only(left: widths.gap),
-            alignment: Alignment.centerLeft,
-            child: Row(
-              children: [
-                Text(sizeLabel(lines), style: textTheme.titleSmall),
-                CommonSign(whole, label: (keepsUp) => agreed(keepsUp, _rates.join(' / '))),
-                Folded(
-                  open: whole != null,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: ExcludeSemantics(
-                      child: Text(
-                        _rates.join(' / '),
-                        style: head.copyWith(color: Theme.of(context).colorScheme.outline),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        SizedBox(
+        Container(
           height: _height(context),
+          // The name stands where the columns begin, and what is around it before them
+          padding: EdgeInsets.only(left: widths.gap - Verdict.side),
+          alignment: Alignment.centerLeft,
+          child: Verdict(
+            sizeLabel(lines),
+            whole,
+            style: textTheme.titleSmall!,
+            label: (keepsUp) => agreed(keepsUp, _rates.join(' / ')),
+          ),
+        ),
+        Container(
+          height: _height(context),
+          padding: EdgeInsets.only(right: end),
           child: _columns(
             number: Align(
               alignment: Alignment.centerRight,
@@ -329,17 +282,13 @@ class _Group extends StatelessWidget {
               ),
             ),
             sign: (fps) => Center(
-              child: Folded(
-                open: whole == null,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Tooltip(
-                      message: l10n.rateAbout('$fps'),
-                      child: Text('$fps', style: head),
-                    ),
-                    CommonSign(common[fps], label: (keepsUp) => agreed(keepsUp, '$fps')),
-                  ],
+              child: Tooltip(
+                message: l10n.rateAbout('$fps'),
+                child: Verdict(
+                  '$fps',
+                  whole == null ? common[fps] : null,
+                  style: head,
+                  label: (keepsUp) => agreed(keepsUp, '$fps'),
                 ),
               ),
             ),
@@ -353,7 +302,7 @@ class _Group extends StatelessWidget {
   Widget _row(BuildContext context, L10n l10n, String level, Map<int, bool?> common) {
     final colors = Theme.of(context).colorScheme;
     final state = test.levelState(lines, level);
-    final presets = state == null ? const <Preset>[] : test.presetsAt(lines, level);
+    final presets = state == null ? const <Preset>[] : test.presetsAt(lines, level, fps: fps);
     final done = state?.timing == Timing.done;
     final speed = state?.speed;
     final ms = speed?.p99Ms.toStringAsFixed(1);
@@ -437,8 +386,9 @@ class _Group extends StatelessWidget {
     );
     return Container(
       height: _height(context, twoLines: !_beside),
-      decoration: _line(context, color: _tint(colors, presets)),
-      child: _beside || !named
+      padding: EdgeInsets.only(right: end),
+      decoration: _line(context),
+      child: _beside || !tagged
           ? times
           : Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -457,10 +407,6 @@ class _Group extends StatelessWidget {
     );
   }
 }
-
-/// Behind the levels that are presets.
-Color? _tint(ColorScheme colors, List<Preset> presets) =>
-    presets.isEmpty ? null : colors.secondaryContainer.withValues(alpha: 0.5);
 
 /// Which presets a level is, each a small label.
 class _Tags extends StatelessWidget {

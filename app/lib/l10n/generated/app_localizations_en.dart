@@ -302,6 +302,11 @@ class L10nEn extends L10n {
   String get byHand => 'By hand';
 
   @override
+  String byHandLevel(String level) {
+    return 'By hand: $level';
+  }
+
+  @override
   String get pageVideos => 'Videos on web pages';
 
   @override
@@ -535,9 +540,6 @@ class L10nEn extends L10n {
   String get measure => 'Measure';
 
   @override
-  String get timeAndLimit => 'Time per new frame (P99) / limit';
-
-  @override
   String compiling(int done, int needed) {
     return 'Compiling $done / $needed';
   }
@@ -550,11 +552,6 @@ class L10nEn extends L10n {
 
   @override
   String get notMeasured => 'Not measured';
-
-  @override
-  String bestPicture(String size) {
-    return 'Best picture at $size';
-  }
 
   @override
   String get stop => 'Stop';
@@ -570,18 +567,8 @@ class L10nEn extends L10n {
   }
 
   @override
-  String slowerPreset(int percent, String preset, String level) {
-    return 'The GPU is about $percent% slower than when last measured; $preset is now $level';
-  }
-
-  @override
   String slowerPresets(int percent) {
     return 'The GPU is about $percent% slower than when last measured; the presets were chosen anew';
-  }
-
-  @override
-  String fasterPreset(int percent, String preset, String level) {
-    return 'The GPU is about $percent% faster than when last measured; $preset is now $level';
   }
 
   @override
@@ -612,7 +599,9 @@ class L10nEn extends L10n {
   String get p99About => '99 of 100 frames take no longer';
 
   @override
-  String get tableAbout => 'Blue: the levels that the presets use. Times are for one new frame';
+  String tableAbout(String fps) {
+    return 'Blue labels: the levels of the three presets at $fps fps. Times are for one new frame';
+  }
 
   @override
   String get levelEmpty => 'Not timed, no preset needs it';

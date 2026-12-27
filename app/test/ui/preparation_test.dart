@@ -1,4 +1,4 @@
-// How the program prepares itself: the presets and the table of all levels on its first page, a line on that of the player.
+// How the program prepares itself: the table of all levels on its first page with a line above it, a line on that of the player.
 //   DEVICE_SHOTS=<folder> CJK_FONT=<font> flutter test test/ui/preparation_test.dart      also pictures of it
 
 import 'dart:io';
@@ -103,7 +103,7 @@ void main() {
     });
   }
 
-  final strip = find.byType(Preparation), table = find.byType(LevelTable);
+  final note = find.byType(PreparationNote), table = find.byType(LevelTable);
   Finder inside(Finder parent, Finder finder) => find.descendant(of: parent, matching: finder);
 
   /// How many signs of each kind there are.
@@ -120,31 +120,33 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// What stands together with a sign for all levels, and whether they keep up.
+  Map<String, bool> verdicts(WidgetTester tester) => {
+    for (final one in tester.widgetList<Verdict>(inside(table, find.byType(Verdict)))) one.text: ?one.keepsUp,
+  };
+
   testWidgets('everything is there from the start, and nothing moves until it is done', (tester) async {
     await open(tester);
     expect(rife.speedTests, hasLength(1)); // at once
-    final places = <(Rect, double)>{};
+    final places = <Rect>{};
     Future<void> look() async {
       await tester.pumpAndSettle();
-      final lines = tester.getRect(table);
-      places.add((tester.getRect(strip), lines.top));
+      places.add(tester.getRect(table));
       expect(tester.takeException(), isNull);
     }
 
     await look();
-    expect(signs(tester, strip), {Sign.waiting: 3});
     expect(signs(tester, table), {Sign.waiting: 2 * 12});
     expect(inside(table, find.text('1080 lines, 5 blocks')), findsOneWidget);
-    final height = tester.getSize(table).height;
     final run = rife.speedTests.last;
     run.compiles({
       'test_picture': [23, 38],
     });
     await look();
-    expect(inside(strip, find.text('Compiling 23 / 38')), findsNWidgets(3));
+    expect(inside(note, find.text('Compiling 23 / 38')), findsOneWidget);
     run.times(0);
     await look();
-    expect(signs(tester, strip), {Sign.running: 1, Sign.waiting: 2});
+    expect(inside(note, find.byType(Text)), findsNothing);
     expect(signs(tester, table), {Sign.running: 2, Sign.waiting: 22});
     run.times(3);
     await look();
@@ -154,28 +156,35 @@ void main() {
     await finish(tester);
     await look();
     expect(places, hasLength(1));
-    expect(tester.getSize(table).height, height);
-    expect(signs(tester, strip), {Sign.yes: 3});
-    expect(inside(strip, find.text('9.5 / 20.8 ms')), findsOneWidget);
+    expect(inside(note, find.byType(Text)), findsNothing);
     expect(find.textContaining('Memory 86 GB/s · 4.79 TFLOPS · measured '), findsOneWidget);
   });
 
-  testWidgets('where all levels of a size agree there is one sign for them', (tester) async {
+  testWidgets('where all levels of a size agree one sign stands with its name, else with the rate', (tester) async {
     await open(tester);
     rife.speedTests.last.times(3);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel(RegExp('^All levels')), findsNothing);
+    expect(verdicts(tester), isEmpty);
     await finish(tester);
-    // 1080p: all for both rates, beside the size. 1440p: all at 60, beside the 60. The rest differs
+    expect(verdicts(tester), {'1080p': true, '60': true}); // 1440p at 60; the rest differs
     expect(find.bySemanticsLabel('All levels keep up at 60 / 120 fps'), findsOneWidget);
     expect(find.bySemanticsLabel('All levels keep up at 60 fps'), findsOneWidget);
     expect(signs(tester, table), {Sign.yes: 1 + 1 + 2 + 3 + 2, Sign.no: 2 + 1 + 2});
     expect(inside(table, find.text('9.5')), findsOneWidget); // the times stay
+    // The rates have their place below every size
+    for (final text in ['P99 ms', '60', '120']) {
+      final heads = inside(table, find.text(text));
+      expect(heads, findsNWidgets(3));
+      expect({for (var i = 0; i < 3; i++) tester.getRect(heads.at(i)).center.dy}, hasLength(1));
+      expect(tester.getRect(heads.first).top, greaterThan(tester.getRect(find.text('1080p')).bottom));
+    }
     await tester.tap(find.text('Measure again'));
     await tester.pumpAndSettle();
+    expect(verdicts(tester), isEmpty);
     expect(signs(tester, table), {Sign.waiting: 24});
     expect(inside(table, find.text('9.5')), findsOneWidget); // until there is a new one
     await finish(tester, slowdown: 9);
+    expect(verdicts(tester), {'1080p': false, '1440p': false, '4K': false});
     expect(find.bySemanticsLabel('No level keeps up at 60 / 120 fps'), findsNWidgets(3));
     expect(signs(tester, table), {Sign.no: 3});
   });
@@ -213,21 +222,9 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('quality says that there is no better picture, unless it is held back by the time', (tester) async {
-    await open(tester);
-    const best = 'Best picture at 1080p';
-    expect(find.text(best), findsNothing);
-    await finish(tester);
-    expect(find.text(best), findsOneWidget);
-    await tester.tap(find.text('Measure again'));
-    await tester.pumpAndSettle();
-    await finish(tester, slowdown: 2);
-    expect(find.text(best), findsNothing);
-  });
-
   testWidgets('the page of the player has one line, while something is not ready', (tester) async {
     await open(tester, player: true);
-    expect(strip, findsNothing);
+    expect(note, findsNothing);
     final line = find.byType(PreparationLine);
     String said() => [for (final text in tester.widgetList<Text>(inside(line, find.byType(Text)))) text.data].join(' ');
     final all = [said()];
@@ -273,81 +270,46 @@ void main() {
     }
   }
 
-  for (final (language, slowdown, above, others) in [
-    (
-      'zh',
-      1.4,
-      '显卡现在比上次测时慢约 29%，画质换成了 720 行四模块',
-      ['1440p  ·  显卡现在比上次测时慢约 29%，画质换成了 720 行四模块', '4K  ·  显卡现在比上次测时慢约 29%，平衡换成了 480 行四模块'],
-    ),
-    (
-      'en',
-      1.4,
-      'The GPU is about 29% slower than when last measured; Quality is now 720 lines, 4 blocks',
-      [
-        '1440p  ·  The GPU is about 29% slower than when last measured; Quality is now 720 lines, 4 blocks',
-        '4K  ·  The GPU is about 29% slower than when last measured; Balanced is now 480 lines, 4 blocks',
-      ],
-    ),
-    ('zh', 2.0, '显卡现在比上次测时慢约 50%，已重新选档', ['1440p  ·  显卡现在比上次测时慢约 50%，已重新选档', '4K  ·  显卡现在比上次测时慢约 50%，已重新选档']),
-    (
-      'zh',
-      0.7,
-      '显卡现在比上次测时快约 43%，平衡换成了 720 行五模块',
-      ['1440p  ·  显卡现在比上次测时快约 43%，平衡换成了 1080 行四模块', '4K  ·  显卡现在比上次测时快约 43%，画质换成了 1080 行四模块'],
-    ),
-    (
-      'en',
-      0.7,
-      'The GPU is about 43% faster than when last measured; Balanced is now 720 lines, 5 blocks',
-      [
-        '1440p  ·  The GPU is about 43% faster than when last measured; Balanced is now 1080 lines, 4 blocks',
-        '4K  ·  The GPU is about 43% faster than when last measured; Quality is now 1080 lines, 4 blocks',
-      ],
-    ),
+  for (final (language, slowdown, text) in [
+    ('zh', 1.4, '显卡现在比上次测时慢约 29%，已重新选档'),
+    ('en', 1.4, 'The GPU is about 29% slower than when last measured; the presets were chosen anew'),
+    ('zh', 0.7, '显卡现在比上次测时快约 43%，已重新选档'),
+    ('en', 0.7, 'The GPU is about 43% faster than when last measured; the presets were chosen anew'),
   ]) {
-    testWidgets('new presets are said where they stand, $language, $slowdown times as long', (tester) async {
+    testWidgets('another speed is said once above the table, $language, $slowdown times as long', (tester) async {
       await another(tester, slowdown, language: language);
-      final said = find.byType(ChangeNote);
-      List<String> texts(Finder where) => [
-        for (final note in tester.widgetList<ChangeNote>(inside(where, said))) note.text,
-      ];
-      expect(texts(strip), [above]);
-      expect(texts(table), others);
+      expect(inside(note, find.text(text)), findsOneWidget);
+      expect(find.textContaining(text), findsOneWidget);
+      expect(tester.getRect(note).bottom, lessThanOrEqualTo(tester.getRect(table).top));
       final reasons = find.byTooltip(RegExp('^(常见原因|Usual reasons)'));
-      expect(reasons, slowdown > 1 ? findsWidgets : findsNothing);
+      expect(reasons, slowdown > 1 ? findsOneWidget : findsNothing);
+      final place = tester.getRect(table);
       await tester.tap(find.text(language == 'en' ? 'Measure again' : '重新测'));
       await tester.pumpAndSettle();
-      expect(said, findsNothing);
+      expect(find.text(text), findsNothing);
+      expect(tester.getRect(table), place);
       expect(rife.speedTests.last.arguments, isNot(contains('extent')));
       await tester.tap(find.text(language == 'en' ? 'Cancel' : '取消'));
       await tester.pumpAndSettle();
       expect(rife.speedTests.last.aborted, isTrue);
-      expect(signs(tester, strip), {Sign.yes: 3});
     });
   }
 
-  testWidgets('a changed preset that the page does not show is not said', (tester) async {
-    await another(tester, 1.17); // only films at 120 have other presets now, except for those of 1440p
-    expect(inside(strip, find.byType(ChangeNote)), findsNothing);
+  testWidgets('another speed that changes no preset is not said', (tester) async {
+    await another(tester, 1.17);
+    expect(inside(note, find.byType(Text)), findsNothing);
   });
 
-  testWidgets('the table says what the blue and the empty cells are', (tester) async {
+  testWidgets('the table says what the labels and the empty cells are', (tester) async {
     await open(tester, language: 'zh');
     await finish(tester, leftOut: {'2160 480/3'});
-    expect(inside(table, find.text('蓝色是三个预设用的级别，时间是补一张新画面要多久')), findsOneWidget);
+    expect(inside(table, find.text('蓝色标签是补到 60 帧时三个预设用的级别，时间是补一张新画面要多久')), findsOneWidget);
     expect(inside(table, find.text('–')), findsNWidgets(3 * 2 + 1)); // every size has four of the six levels
     expect(find.byTooltip('没有测，预设用不到'), findsNWidgets(7));
     expect(find.byTooltip('100 张里有 99 张不超过这个时间'), findsNWidgets(3));
   });
 
-  testWidgets('a GPU that is too slow, a wrong picture, a failure and a missing network are said in the same room', (
-    tester,
-  ) async {
-    await open(tester);
-    final place = tester.getRect(strip);
-    await finish(tester, slowdown: 9);
-    expect(inside(strip, find.text('Too slow')), findsNWidgets(3));
+  testWidgets('a wrong picture, a failure and a missing network are said in the line above the table', (tester) async {
     for (final (code, text) in [
       ('wrong_picture', 'This GPU computes wrong pictures'),
       ('device_failed', 'The GPU ran out of memory or its driver stopped'),
@@ -356,13 +318,11 @@ void main() {
       await open(tester);
       rife.speedTests.last.fail(code);
       await tester.pumpAndSettle();
-      expect(inside(strip, find.textContaining(text)), findsOneWidget);
-      expect(inside(strip, find.byType(TimingSign)).hitTestable(), findsNothing);
-      expect(tester.getRect(strip), place);
+      expect(inside(note, find.textContaining(text)), findsOneWidget);
     }
     rife.models = [];
     await open(tester);
-    expect(inside(strip, find.textContaining('The model file is missing')), findsOneWidget);
+    expect(inside(note, find.textContaining('The model file is missing')), findsOneWidget);
   });
 
   testWidgets('a browser says what it knows and starts nothing', (tester) async {
@@ -370,14 +330,13 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     expect(rife.speedTests, isEmpty);
     expect(find.text('AMD Radeon 780M'), findsWidgets);
-    expect(inside(strip, find.text('Not measured')), findsNWidgets(3));
     expect(signs(tester, table), {Sign.unknown: 24});
     await tester.tap(find.text('Measure'));
     await tester.pumpAndSettle();
     await finish(tester);
-    expect(signs(tester, strip), {Sign.yes: 3});
+    expect(verdicts(tester), {'1080p': true, '60': true});
     await open(tester, browser: true); // the next visit
-    expect(signs(tester, strip), {Sign.yes: 3});
+    expect(verdicts(tester), {'1080p': true, '60': true});
   });
 
   testWidgets('a narrow window shows one size at a time', (tester) async {
@@ -385,6 +344,7 @@ void main() {
     await finish(tester);
     expect(inside(table, find.text('9.5')), findsOneWidget);
     expect(inside(table, find.text('24.5')), findsNothing);
+    expect(verdicts(tester), {'1080p': true});
     await tester.ensureVisible(find.text('4K'));
     await tester.tap(find.text('4K'));
     await tester.pumpAndSettle();
@@ -400,8 +360,8 @@ void main() {
       await finish(tester);
       expect(tester.getRect(table).bottom, lessThan(800));
     });
-    for (final width in const [360.0, 520.0, 600.0, 750.0, 860.0, 1200.0, 1600.0]) {
-      for (final letters in const [1.0, 1.3]) {
+    for (final width in const [320.0, 360.0, 520.0, 600.0, 750.0, 860.0, 1200.0, 1600.0]) {
+      for (final letters in const [1.0, 1.3, 2.0]) {
         testWidgets('it fits and fills $width in $language, letters x $letters', (tester) async {
           for (final (slowdown, extension) in const [(1.0, false), (9.0, true)]) {
             store.values = const {};
@@ -415,12 +375,6 @@ void main() {
             expect(tester.getRect(table).left, page.left + side);
             final lines = tester.getRect(table).width;
             if (page.width < 1000) expect(lines, page.width - 2 * side);
-            // One beside the other wherever that fits
-            final presets = [
-              for (final name in language == 'en' ? ['Smooth', 'Quality'] : ['流畅', '画质'])
-                tester.getRect(inside(strip, find.text(name)).first),
-            ];
-            if (lines >= 520 * letters) expect(presets[0].top, presets[1].top);
             expect(find.byType(SegmentedButton<int>), lines >= 560 * letters ? findsNothing : anything);
             if (lines < 400) expect(find.byType(SegmentedButton<int>), findsOneWidget);
           }
@@ -434,6 +388,7 @@ void main() {
     ('1280', const Size(1280, 800)),
     ('1920', const Size(1920, 1080)),
     ('400', const Size(400, 860)),
+    ('320', const Size(320, 860)),
     ('520', const Size(520, 860)),
     ('600', const Size(600, 800)),
     ('750', const Size(750, 800)),

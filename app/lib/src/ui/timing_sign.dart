@@ -98,27 +98,55 @@ class Folded extends StatelessWidget {
   );
 }
 
-/// One sign for all, in place of one for each; nothing as long as they differ.
-class CommonSign extends StatelessWidget {
+/// A name with one sign for all that belongs to it, together in a frame of the sign's colour; only the name as long as they differ, in the same place.
+class Verdict extends StatelessWidget {
+  static const side = 5.0, _gap = 4.0, _sign = 16.0;
+
+  /// What it takes beside the name.
+  static const around = 2 * side + _gap + _sign;
+
+  final String text;
   final bool? keepsUp;
+  final TextStyle style;
   final String Function(bool keepsUp) label;
-  const CommonSign(this.keepsUp, {super.key, required this.label});
+  const Verdict(this.text, this.keepsUp, {super.key, required this.style, required this.label});
 
   @override
-  Widget build(BuildContext context) => Folded(
-    open: keepsUp != null,
-    child: Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: keepsUp == null
-          ? const SizedBox.square(dimension: 16)
-          : Tooltip(
-              message: label(keepsUp!),
-              excludeFromSemantics: true,
-              child: Semantics(
-                container: true,
-                child: TimingSign(keepsUp! ? Sign.yes : Sign.no, size: 16, label: label(keepsUp!)),
-              ),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = keepsUp == false ? theme.colorScheme.error : goodColor(theme);
+    return AnimatedContainer(
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : TimingSign.change * 2,
+      margin: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: side - 1), // and the line around it
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: keepsUp == null ? 0 : 0.14),
+        border: Border.all(color: color.withValues(alpha: keepsUp == null ? 0 : 1)),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(text, style: style, maxLines: 1),
+          Folded(
+            open: keepsUp != null,
+            child: Padding(
+              padding: const EdgeInsets.only(left: _gap),
+              child: switch (keepsUp) {
+                null => const SizedBox.square(dimension: _sign),
+                final keepsUp => Tooltip(
+                  message: label(keepsUp),
+                  excludeFromSemantics: true,
+                  child: Semantics(
+                    container: true,
+                    child: TimingSign(keepsUp ? Sign.yes : Sign.no, size: _sign, label: label(keepsUp)),
+                  ),
+                ),
+              },
             ),
-    ),
-  );
+          ),
+        ],
+      ),
+    );
+  }
 }

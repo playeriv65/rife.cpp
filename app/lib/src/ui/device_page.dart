@@ -12,6 +12,7 @@ import '../state/tuning.dart';
 import 'device_report.dart';
 import 'labels.dart';
 import 'level_table.dart';
+import 'pages_level.dart';
 import 'preparation.dart';
 import 'report.dart';
 import 'room.dart';
@@ -116,15 +117,10 @@ class _Facts extends StatelessWidget {
             _figures(context, l10n, textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant)),
             const SizedBox(height: 12),
             _buttons(context, l10n),
-            const SizedBox(height: 16),
-            Preparation(
-              devices: devices,
-              device: device,
-              test: test,
-              fps: page.playback.fps,
-              pages: page.choosesForPages ? page.playback : null,
-            ),
-            const SizedBox(height: 16),
+            if (page.choosesForPages) ...[const SizedBox(height: 16), PagesLevel(page.playback)],
+            const SizedBox(height: 12),
+            PreparationNote(devices: devices, device: device, test: test, fps: page.playback.fps),
+            const SizedBox(height: 8),
             if (table != null && rest >= facts)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,

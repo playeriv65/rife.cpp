@@ -302,6 +302,11 @@ class L10nZh extends L10n {
   String get byHand => '手动';
 
   @override
+  String byHandLevel(String level) {
+    return '手动：$level';
+  }
+
+  @override
   String get pageVideos => '网页视频';
 
   @override
@@ -532,9 +537,6 @@ class L10nZh extends L10n {
   String get measure => '测速';
 
   @override
-  String get timeAndLimit => '每个新画面用时（P99）/ 上限';
-
-  @override
   String compiling(int done, int needed) {
     return '编译 $done / $needed';
   }
@@ -547,11 +549,6 @@ class L10nZh extends L10n {
 
   @override
   String get notMeasured => '还没测速';
-
-  @override
-  String bestPicture(String size) {
-    return '$size 最好的画质';
-  }
 
   @override
   String get stop => '停止';
@@ -567,18 +564,8 @@ class L10nZh extends L10n {
   }
 
   @override
-  String slowerPreset(int percent, String preset, String level) {
-    return '显卡现在比上次测时慢约 $percent%，$preset换成了 $level';
-  }
-
-  @override
   String slowerPresets(int percent) {
     return '显卡现在比上次测时慢约 $percent%，已重新选档';
-  }
-
-  @override
-  String fasterPreset(int percent, String preset, String level) {
-    return '显卡现在比上次测时快约 $percent%，$preset换成了 $level';
   }
 
   @override
@@ -608,7 +595,9 @@ class L10nZh extends L10n {
   String get p99About => '100 张里有 99 张不超过这个时间';
 
   @override
-  String get tableAbout => '蓝色是三个预设用的级别，时间是补一张新画面要多久';
+  String tableAbout(String fps) {
+    return '蓝色标签是补到 $fps 帧时三个预设用的级别，时间是补一张新画面要多久';
+  }
 
   @override
   String get levelEmpty => '没有测，预设用不到';
