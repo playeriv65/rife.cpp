@@ -26,7 +26,7 @@ Remembered remembered(const std::string& gpu_id, const std::string& driver, cons
   if (!std::getline(f, line)) return r;
   std::istringstream head(line);
   std::getline(head, text, '\t'), std::getline(head, version, '\t'), std::getline(head, r.kernels, '\t');
-  if (text != driver || version != rife_version()) {
+  if (text != on_one_line(driver) || version != rife_version()) {
     r.old = true, r.kernels.clear();
     return r;
   }
@@ -50,7 +50,7 @@ void remember(const Engine::Gpu& gpu, const char* cache, const std::string& kern
   std::error_code wrong;
   fs::create_directories(file.parent_path(), wrong);
   std::ofstream f(part, std::ios::binary);
-  f << gpu.driver << '\t' << rife_version() << '\t' << kernels << '\n';
+  f << on_one_line(gpu.driver) << '\t' << rife_version() << '\t' << kernels << '\n';
   for (const auto& [layer, cuts] : tuning.cuts.layers)
     for (const auto& [places, c] : cuts) f << "cut\t" << layer << '\t' << places << '\t' << c[0] << '\t' << c[1] << '\t' << c[2] << '\n';
   for (const rife_gain& g : tuning.gains)

@@ -15,3 +15,10 @@ inline std::string cache_folder(const std::string& given) {
 #endif
   return "";
 }
+
+// For files with a line for each fact: Qualcomm's name of a driver has line breaks
+inline std::string on_one_line(std::string text) {
+  for (char& c : text)
+    if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+  return text;
+}

@@ -122,6 +122,11 @@ def test_another_driver_is_checked_again(start):
     assert start(RIFE_STUB_DRIVER='none 2') == (MATRIX, 1)
 
 
+def test_a_driver_whose_name_has_lines(start):
+    """Adreno: 'Driver Build: ..., Date: 12/03/25\\nCompiler Version: ...'"""
+    assert [start(RIFE_STUB_DRIVER='Build: 1\nBranch:\t') for _ in range(2)] == [(MATRIX, 1), (MATRIX, 0)]
+
+
 def test_two_programs_at_the_same_time(start, tmp_path):
     """The second one waits for the first: it has not crashed"""
     first = start(wait=False, RIFE_STUB_MS='1500', RIFE_STUB_LOG=str(tmp_path / 'other'))

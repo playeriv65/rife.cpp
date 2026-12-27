@@ -107,6 +107,12 @@ def test_tuning_of_another_driver_or_other_kernels_is_not_used(rife, other):
         assert rife('device.describe', **other)[0]['tuned'] == {'current': False, 'items': []}
 
 
+def test_a_driver_whose_name_has_lines(rife):
+    adreno = {'RIFE_STUB_DRIVER': 'Build: 1\nBranch:\t'}
+    rife('device.tune', **adreno)
+    assert rife('device.describe', **adreno)[0]['tuned']['current']
+
+
 def test_a_busy_gpu_keeps_what_it_has(rife):
     before = rife('device.tune')[0]['items']
     assert rife('device.tune', RIFE_STUB_BUSY='1')[0]['error']['code'] == 'device_busy'

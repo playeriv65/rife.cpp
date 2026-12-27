@@ -125,22 +125,20 @@ std::string line_of(const std::string& driver, const CheckNote& n) {
   std::string line;
   char db[16];
   std::snprintf(db, sizeof(db), "%.1f", n.db);
-  for (std::string part : {driver, std::string(rife_version()), n.weights, n.model, n.kernels, n.result, std::string(db), n.detail}) {
-    for (char& c : part)
-      if (c == '\t' || c == '\n' || c == '\r') c = ' ';
-    line += (line.empty() ? "" : "\t") + part;
-  }
+  for (const std::string& part : {driver, std::string(rife_version()), n.weights, n.model, n.kernels, n.result, std::string(db), n.detail})
+    line += (line.empty() ? "" : "\t") + on_one_line(part);
   return line;
 }
 
 std::vector<CheckNote> read(const Notes& file, const std::string& driver) {
   std::vector<CheckNote> all;
+  const std::string here = on_one_line(driver);
   for (const std::string& line : file.lines()) {
     std::vector<std::string> part;
     std::istringstream s(line);
     for (std::string p; std::getline(s, p, '\t');) part.push_back(p);
     part.resize(8);
-    if (part[0] == driver && part[1] == rife_version()) all.push_back({part[3], part[4], part[5], std::strtod(part[6].c_str(), nullptr), part[7], part[2]});
+    if (part[0] == here && part[1] == rife_version()) all.push_back({part[3], part[4], part[5], std::strtod(part[6].c_str(), nullptr), part[7], part[2]});
   }
   return all;
 }
