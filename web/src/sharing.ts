@@ -29,7 +29,9 @@ const FORMS = {
 };
 
 const LEAST = 3; // ms of the faster form: Safari rounds times to 1 ms
-export let found: Promise<Sharing> | undefined; // a page has one GPU
+let found: Promise<Sharing> | undefined; // a page has one GPU
+// before: what was found out at an earlier time, so that nothing is measured now; none: it is measured again
+export const know = (before?: Sharing) => void (found = before && Promise.resolve(before));
 export const sharing = (device: GPUDevice): Promise<Sharing> =>
   (found ??= measure(device).catch((e) => {
     found = undefined;

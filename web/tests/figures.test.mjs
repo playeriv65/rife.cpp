@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { figures, rateOf, seenOf } from '../dist/figures.js';
 
-for (const { name, fps, seen, new_fps, allowed_ms, lost, ...status } of JSON.parse(readFileSync(new URL('../../app/test/data/figures.json', import.meta.url), 'utf8')))
+for (const { name, fps, seen, new_fps, allowed_ms, lost, ...status } of JSON.parse(
+  readFileSync(new URL('../../app/test/data/figures.json', import.meta.url), 'utf8'),
+))
   test(`figures: ${name}`, () => {
     const now = figures(status);
     assert.deepEqual([now.fps, now.seen, now.lost], [fps, seen, lost]);

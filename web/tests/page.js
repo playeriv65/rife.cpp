@@ -1,5 +1,6 @@
 // What the tests and measurements do inside of the browser
 import { describe } from '../dist/device.js';
+import { begin } from '../dist/drawing.js';
 import { rates } from '../dist/kit.js';
 import { kernels } from '../dist/kernels.js';
 import { play } from '../dist/player.js';
@@ -24,6 +25,34 @@ export async function open(folder, options) {
   const gpu = await device();
   const [model, plan] = await Promise.all([bytes(`${folder}/model.gguf`), WebAssembly.compileStreaming(fetch('/dist/plan.wasm'))]);
   return Rife.open(gpu, { model, plan, ...options });
+}
+
+// Starts of new frames, each with what the one before has kept: whether they measured where a group shares its sums, and what they kept. The third has a record without it
+export async function starts(folder) {
+  const { know } = await import('../dist/sharing.js');
+  const [model, plan] = await Promise.all([bytes(`${folder}/model.gguf`), WebAssembly.compileStreaming(fetch('/dist/plan.wasm'))]);
+  const { createShaderModule } = GPUDevice.prototype;
+  let measured;
+  GPUDevice.prototype.createShaderModule = function (d) {
+    measured ||= !!d.label?.startsWith('sharing');
+    return createShaderModule.call(this, d);
+  };
+  const place = { seen() {}, wants() {}, behind() {}, failed: (e) => console.log(`WebGPU: ${e.message}`) };
+  const all = [];
+  let kept;
+  for (const without of [false, false, true, false]) {
+    if (without) delete kept.sharing;
+    know(); // as in a page that has just been opened
+    measured = false;
+    const known = { get: async () => kept, keep: (_, times) => (kept = structuredClone(times)) };
+    const before = kept;
+    const canvas = document.createElement('canvas');
+    const drawing = await begin({ model, plan, width: 128, height: 128, first: false, phone: false }, canvas, place, known);
+    while (kept === before) await new Promise((done) => setTimeout(done, 50));
+    drawing.stop();
+    all.push([measured, kept.sharing?.shared_in]);
+  }
+  return all;
 }
 
 // Every kernel on its own, with the values of its constants that stand in the source: what the compiler of this browser says to it

@@ -133,7 +133,20 @@ function plan() {
 const TEXTS = [
   ...['smoothPreset', 'balanced', 'quality', 'byHand', 'levelLines', 'levelAll', 'rateChange', 'tooSlow', 'preparing', 'compiling'],
   ...['enough', 'notSmooth', 'errorNotReadable', 'errorNoWebGpu', 'settings', 'ofMilliseconds', 'measure'],
-  ...['framesPerSecond', 'perNewFrame', 'newFrames', 'perSecond', 'level', 'missedFrames', 'video', 'milliseconds', 'lateBecause', 'behindFilm', 'ownThread', 'pageThread'],
+  ...[
+    'framesPerSecond',
+    'perNewFrame',
+    'newFrames',
+    'perSecond',
+    'level',
+    'missedFrames',
+    'video',
+    'milliseconds',
+    'lateBecause',
+    'behindFilm',
+    'ownThread',
+    'pageThread',
+  ],
   'sendReport',
 ];
 function labels() {

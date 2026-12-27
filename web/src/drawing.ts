@@ -4,6 +4,7 @@ import { wanted, type Kept } from './choice.js';
 import { causeOf, open, PIPELINE } from './gpu.js';
 import { needs, Rife, type Options, type Source, type Wish } from './rife.js';
 import { Screen } from './screen.js';
+import { know, sharing, type Sharing } from './sharing.js';
 import { Beat, Delay, MediaClock, NEARLY, Phase, shownAt, Slack, Turns, worthwhile, type Seen, type PerSecond } from './timing.js';
 
 export interface Status {
@@ -52,6 +53,7 @@ export interface Times {
   at: number; // Date.now() when it was measured
   alone: number[]; // ms per level, see Rife.choose
   level: string; // the last one that was chosen
+  sharing: Sharing;
 }
 export interface Known {
   get(of: string): Promise<Times | undefined>;
@@ -88,11 +90,14 @@ export async function begin(
   const device = await open(adapter, needs(adapter));
   const options = { model, plan, video: { width, height, rgb: false }, fullRange: true };
   try {
-    const rife = await Rife.open(device, options);
     const most = 2 * SHARE * (1000 / 60); // twice what a frame may take: a GPU that has been idle is slow at first
     const { vendor, architecture, device: name, description } = adapter.info;
     const of = [vendor, architecture, name, description, navigator.userAgent, model.byteLength, `${width}x${height}`].join(' ');
-    const before = first ? undefined : await known?.get(of);
+    const kept = await known?.get(of);
+    if (kept?.sharing) know(kept.sharing);
+    const before = first ? undefined : kept;
+    const rife = await Rife.open(device, options);
+    const shared = await sharing(device);
     const level = rife.levels.findIndex((l) => l.name === before?.level);
     const alone: number[] = [];
     const goesOn = !!before?.alone[level];
@@ -118,9 +123,9 @@ export async function begin(
       if (goesOn && Date.now() - before!.at < AGAIN) await ready(drawing, rife, before!.alone);
       else {
         await (phone ? betterAlone(drawing, rife, alone, most, goesOn) : better(drawing, rife, options, alone, most, goesOn));
-        times = { at: Date.now(), alone, level: '' };
+        times = { at: Date.now(), alone, level: '', sharing: shared };
       }
-      drawing.chooses((level) => known?.keep(of, { ...times!, level }));
+      drawing.chooses((level) => known?.keep(of, { ...times!, level, sharing: shared }));
     };
     void others()
       .catch((e) => drawing.stopped || console.warn(e)) // the levels that are there go on

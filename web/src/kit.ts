@@ -4,7 +4,7 @@ import { play as start, type Player } from './player.js';
 import { causeOf, open, PIPELINE } from './gpu.js';
 import { needs, Rife, type Source } from './rife.js';
 import { levels as levelsOf, renewed as renew, sizeOf, start as instance, type Found, type Timed } from './plan.js';
-import { found, sharing, type Sharing } from './sharing.js';
+import { know, sharing, type Sharing } from './sharing.js';
 import { SpeedTest } from './speed.js';
 import { load, type File } from './store.js';
 
@@ -30,15 +30,30 @@ function browser(): string {
   return name ? `${name === 'Version' ? 'Safari' : name} ${version}` : '';
 }
 
+// Where a group shares its sums (sharing.ts), for the next visit: by version, browser and GPU
+const SHARING = 'rife-kit.sharing';
+const placeOf = ({ info }: GPUAdapter) => {
+  const { chrome } = globalThis as { chrome?: { runtime?: { getManifest?(): { version: string } } } }; // the page of the extension; that of the site has another address with every version
+  return [chrome?.runtime?.getManifest?.().version, import.meta.url, navigator.userAgent, info.vendor, info.architecture, info.description].join(' ');
+};
+const remembered = (gpu: GPUAdapter): Sharing | undefined => JSON.parse(localStorage.getItem(SHARING) ?? '{}')[placeOf(gpu)];
+const remember = (gpu: GPUAdapter, found: Sharing) => localStorage.setItem(SHARING, JSON.stringify({ [placeOf(gpu)]: found }));
+
 export async function describe(): Promise<Facts & Partial<Sharing> & { browser: string; missing?: string }> {
   const gpu = await adapter();
   const all = { ...facts(gpu), browser: browser() };
   try {
     const descriptor = needs(gpu);
-    if (found) return { ...all, ...(await found) };
+    const before = remembered(gpu);
+    if (before) {
+      know(before);
+      return { ...all, ...before };
+    }
     const device = await open(gpu, descriptor);
     try {
-      return { ...all, ...(await sharing(device)) };
+      const found = await sharing(device);
+      remember(gpu, found);
+      return { ...all, ...found };
     } finally {
       device.destroy();
     }
@@ -86,7 +101,10 @@ export async function presets(
   };
   let rife: Rife;
   try {
+    const whole = hint < 0 && !brief;
+    if (whole) know();
     rife = await Rife.open(device, options);
+    if (whole) remember(own, await sharing(device));
     if (hint < 0) {
       const counts: Record<string, [number, number]> = {};
       const levels = new Set(['smooth', 'balanced', 'quality'].map((preset) => rife.find(preset).level));
@@ -103,7 +121,7 @@ export async function presets(
     const items = new Map<number, Timed & { gpu_mean_ms: number }>();
     let last: (Timed & { gpu_mean_ms: number }) | undefined;
     let id = 0;
-    const speed = new SpeedTest(await instance(options.plan), hint < 0 && !brief, brief);
+    const speed = new SpeedTest(await instance(options.plan), whole, brief);
     let refused: unknown; // a level that this browser cannot compile: the others are for it to use
     const time = async (level: number, longer: boolean): Promise<number> => {
       try {

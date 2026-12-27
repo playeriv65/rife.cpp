@@ -62,6 +62,13 @@ def test_fast_motion_in_a_file_has_a_run_for_every_output(tmp_path):
         assert [psnr(made, way, 255) > 50 for way in ways] == [False, True], call
 
 
+def test_where_a_group_shares_its_sums_is_measured_once(tmp_path):
+    untrained(tmp_path / 'model.gguf')
+    starts = browser('starts', tmp_path)
+    assert [measured for measured, _ in starts] == [True, False, True, False], starts
+    assert all(place in ('memory', 'buffer') for _, place in starts)
+
+
 @pytest.mark.parametrize(
     'structure',
     [{}, LUMA_ONLY, AVERAGED, {**AVERAGED, 'reduction_width': 1.2}],

@@ -237,25 +237,35 @@ const TESTS = {
     assert.doesNotMatch(said, / error: /);
     return app;
   },
-  // Where the memory of a group is slow, what its lanes share lies in a buffer; else in that memory. The description of the device says which
+  // Where the memory of a group is slow, what its lanes share lies in a buffer; else in that memory. That is measured once for all visits, and again with a whole test
   async sharing() {
     for (const [browser, wanted] of [
       [zeroing, true],
       [zeroing.replace('20000u', '0u'), false],
     ]) {
       const app = await open(browser);
+      const measured = () => app.page.evaluate(`[...asked].some((name) => name.startsWith('sharing'))`);
       await app.sees('可以运行 RIFE');
+      assert(await measured());
+      await app.page.send('Page.navigate', { url: `${home}data/kit/index.html?again` });
+      await app.ready();
       await app.tap('播放器');
       await app.tap('看演示');
       await app.until(frames, 'a new frame', 120);
+      assert(!(await measured()), 'it is known from the visit before');
       const asked = await app.page.evaluate('[...asked]');
       const shared = asked.filter((name) => /^(correct|plain_\w*_in_buffer)/.test(name));
-      const said = await app.page.evaluate(`import('./engine/kit.js').then((kit) => kit.describe()).then(JSON.stringify)`);
-      console.log(said);
-      assert.equal(JSON.parse(said).shared_in, wanted ? 'buffer' : 'memory');
-      assert(shared.length > 1 && shared.every((name) => /_in_buffer/.test(name) === wanted), shared.join(', '));
-      if (wanted) await app.page.close();
-      else return app;
+      assert(shared.length && shared.every((name) => /_in_buffer/.test(name) === wanted), shared.join(', '));
+      if (wanted) {
+        await app.page.close();
+        continue;
+      }
+      await app.page.send('Page.navigate', { url: `${home}data/kit/index.html` });
+      await app.ready();
+      await app.tap('测速');
+      await app.sees('重新测', 300);
+      assert(await measured());
+      return app;
     }
   },
   // A compiler that fails at 16-bit arithmetic: the kernels without it take their place
