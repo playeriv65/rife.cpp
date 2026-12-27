@@ -86,6 +86,7 @@ const en = {
     ['LICENSE', 'Apache License 2.0'],
   ] as [string, string][],
   credits: 'Credits',
+  privacy: 'Privacy policy of the browser extension',
   rife: ['The network architecture is', 'by hzwer et al.; the default model is fine-tuned from 4.25.lite.'],
   player: 'RIFE Kit uses mpv for playback and FFmpeg for reading and writing files. Source code of the versions in the packages:',
 };
@@ -163,6 +164,7 @@ const zh: typeof en = {
     ['LICENSE', '许可证 Apache 2.0'],
   ],
   credits: '致谢',
+  privacy: '浏览器插件隐私政策',
   rife: ['网络架构来自 hzwer 等人的', '，默认模型基于 4.25.lite 微调。'],
   player: 'RIFE Kit 使用 mpv 播放视频，使用 FFmpeg 读写文件。安装包所含版本的源代码：',
 };

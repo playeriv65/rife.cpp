@@ -252,6 +252,9 @@ const charts = [
             {packages.sources.map(({ address, name }, i) => [i > 0 && ', ', <a href={address}>{name.includes('android') ? 'Android' : 'Windows'}</a>])}
           </p>
         )}
+        <p>
+          <a href={`${getRelativeLocaleUrl(language)}privacy/`}>{t.privacy}</a>
+        </p>
       </section>
     </main>
   </body>
