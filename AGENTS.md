@@ -13,7 +13,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `src/engine` | port `engine.h`: the network on a GPU; `vulkan/` implements it | core |
 | `src/engine/cuda`, `loaded.cpp` | the C++ of the Vulkan engine once more, on CUDA, as a library of its own; `loaded.cpp` opens it on request (docs/cuda.md) | engine, core, `vulkan/` |
 | `src/engine/metal` | the C++ of the Vulkan engine once more, on Metal; on a Mac it is what the library is built with (docs/metal.md) | engine, core, `vulkan/` |
-| `src/engine/cpu` | the network on the processor, for computers without a usable GPU, a part of the library; `avx2.cpp` alone is compiled for newer processors and includes nothing of the C++ library (docs/cpu.md) | engine, core, `vulkan/weights.h` |
+| `src/engine/cpu` | the network on the processor, for computers without a usable GPU, a part of the library; its loops are written once in `loops.h`; `avx2.cpp` and `neon.cpp` compile them for x86 and ARM, the first alone for newer processors, and include nothing of the C++ library (docs/cpu.md) | engine, core, `vulkan/weights.h` |
 | `src/engine/webgpu` | the plan of the Vulkan engine as WebAssembly for `web/`: it writes down buffers and launches instead of making them | engine, core |
 | `src/engine/vulkan/hexagon` | convolutions on a Snapdragon's DSP, for Android builds with its SDK (docs/hexagon.md); `dsp/` is a program of its own for that processor | engine, FastRPC |
 | `src/rife.cpp` | the C interface: checks, exceptions to return values | core, `engine.h`, `checked.h`, `tuned.h` |
@@ -58,7 +58,7 @@ uv build --wheel python                   # the Python package; takes the defaul
 ```
 
 - `tools/ci.sh` holds the checks of the workflows; run them on a computer of your own while working. GitHub runs on main, pull requests and by hand, and computes no network: the tests marked `engine` run only with
-  `tools/ci.sh engine`, on a computer with many processors or a GPU (`docs/release.md`).
+  `tools/ci.sh engine`, on a computer with many processors or a GPU (`docs/release.md`). The job `arm` (Linux on ARM) is the exception: it runs a part of them, `tools/ci.sh arm`.
 
 - Logic (states of playback, status line, speed test, choice of level and rate, queue, times, command line) begins with a table of cases that fails, and every
   bug with a test that shows it; the clock is passed in, so that no test waits. One case per behaviour. Shaders, looks and speed are tried first.

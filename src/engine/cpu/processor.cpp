@@ -17,6 +17,8 @@
 #else
 #include <cpuid.h>
 #endif
+#elif defined(__aarch64__) && defined(__linux__) && !defined(__ANDROID__)
+#define RIFE_NEON
 #endif
 #ifdef _WIN32
 #include <windows.h>
@@ -122,6 +124,9 @@ const Processor& processor() {
 #ifdef RIFE_X86
     p.x86 = true, p.name = brand(), p.avx2 = has_avx2();
 #endif
+#ifdef RIFE_NEON
+    p.neon = true, p.name = "ARM processor";  // the system knows a number and no name
+#endif
     if (p.name.empty()) p.name = "Processor";
     p.cores = cores(), p.memory = memory();
     return p;
@@ -133,6 +138,9 @@ const Kernels* kernels() {
 #ifdef RIFE_X86
   if (processor().avx2) return &avx2();
 #endif
+#ifdef RIFE_NEON
+  return &neon();
+#endif
   return nullptr;
 }
 
@@ -140,6 +148,16 @@ const Kernels* kernels() {
 void Pool::pause() { _mm_pause(); }
 NoTiny::NoTiny() : before_(_mm_getcsr()) { _mm_setcsr(before_ | 0x8040); }
 NoTiny::~NoTiny() { _mm_setcsr(before_); }
+#elif defined(RIFE_NEON)
+void Pool::pause() { __asm__ volatile("isb"); }  // about as long as the pause of x86; `yield` does nothing on most
+NoTiny::NoTiny() : before_(0) {
+  uint64_t state = 0;  // NOLINT(misc-const-correctness): the instruction below writes it
+  __asm__ volatile("mrs %0, fpcr" : "=r"(state));
+  before_ = static_cast<unsigned>(state);
+  constexpr uint64_t kTinyIsZero = 1u << 24;
+  __asm__ volatile("msr fpcr, %0" : : "r"(state | kTinyIsZero));
+}
+NoTiny::~NoTiny() { __asm__ volatile("msr fpcr, %0" : : "r"(static_cast<uint64_t>(before_))); }
 #else
 void Pool::pause() { std::this_thread::yield(); }
 NoTiny::NoTiny() : before_(0) {}

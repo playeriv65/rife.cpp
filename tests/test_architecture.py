@@ -26,6 +26,7 @@ RULES = [  # folder, what its files may include beside the standard library and 
             'unistd.h',
             'windows.h',
             'sched.h',
+            'arm_neon.h',
             'cpuid.h',
             'intrin.h',
             'immintrin.h',

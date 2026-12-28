@@ -6,11 +6,11 @@ For computers without a GPU that runs the engine: the same network with the same
 |---|---|
 | used | where nobody has chosen a device, and no GPU runs the engine or the one that would be taken computes the test picture of the model wrongly ([vulkan.md](vulkan.md#is-the-picture-right)). A line says so: on stderr of `rife`, in the log of VapourSynth, of the filter in our mpv and of the Python package; `processor` in the results of `device.benchmark` and `device.presets` and in the status of the plugin and of the filter is true. A software driver for Vulkan does not count as a GPU |
 | ask for it | program: `device=cpu`, short form `-g -1`; C: `rife_options.gpu = RIFE_PROCESSOR`; VapourSynth: `gpu_id=-1`; the filter in our mpv: `gpu=-1`; Python: `rife.Interpolator(device=-1)` |
-| needed | an x86-64 processor with AVX2, FMA and F16C: Intel from Haswell (2013) on, except most Pentium and Celeron, AMD from Zen on. On others the program runs as before and says what is missing |
+| needed | an x86-64 processor with AVX2, FMA and F16C: Intel from Haswell (2013) on, except most Pentium and Celeron, AMD from Zen on. On others the program runs as before and says what is missing. Or a processor of ARM with 64 bits under Linux |
 | threads | one per core that the process may use, at most 16; of four cores and more one is left to the player and the system. To leave more cores to others, start the program on fewer (`taskset`, `start /affinity`): `cores` of `rife device.describe device=cpu` says how many it sees |
 | file | no file of its own; it adds 0.3 MB to the program |
 
-A GPU that somebody has asked for is never replaced: opening it fails and says why, as before. Programs that use the C library decide it themselves: `rife_open` fails with `RIFE_WRONG_PICTURE`, and they may open `RIFE_PROCESSOR` then. Not there: the arithmetic `int8`, the picture in two halves by two methods, processors of ARM.
+A GPU that somebody has asked for is never replaced: opening it fails and says why, as before. Programs that use the C library decide it themselves: `rife_open` fails with `RIFE_WRONG_PICTURE`, and they may open `RIFE_PROCESSOR` then. Not there: the arithmetic `int8`, the picture in two halves by two methods, processors of ARM under Windows, macOS and Android.
 
 ## Pictures
 
@@ -44,13 +44,23 @@ many cores, and of 4 and more it leaves one free. "Before": the first version of
 | `720/3` | 8 | 31.8 | 33.2 | 33.7 | 38.2 | 41.5 |  |
 | `720/4` | 8 | 55.9 | 59.1 | 60.6 | 64.8 | 66.5 |  |
 
+On ARM, Neoverse-N1 (2019), measured alike with a clip of Tears of Steel, 2026-12-28:
+
+| `level` | cores | mean | P90 | P95 | P99 | most |
+|---|---:|---:|---:|---:|---:|---:|
+| `360/3` | 2 | 107.3 | 110.1 | 110.5 | 111.2 | 111.8 |
+| `480/3` | 2 | 124.3 | 127.0 | 128.3 | 130.0 | 132.9 |
+
+Where the motion is so fast that every new frame needs a run of its own, a frame of the film takes 215 to 280 ms there with `480/3`, in place of about 130.
+
 `rife device.presets device=cpu` finds the presets, as for a GPU; in playback the levels are timed like those of a GPU, and a film that is too much for the processor gets fewer new frames.
 
 ## Where things are
 
 `src/engine/cpu`: `engine.cpp` keeps frames, runs and levels by the same rules as the Vulkan engine (`src/core`); `network.cpp` says which loops run in which order; `kernels.h` lists the loops, which are plain C functions
-over plain data; `avx2.cpp` has them for AVX2. That file alone is compiled for newer processors, and nothing of the C++ library may be in it: the linker could take such a function for the whole program, which then would not start on an
-older processor (`tests/test_processor.py`). Another processor, such as ARM with NEON, needs another file with the same list and a line in `processor.cpp`.
+over plain data; `loops.h` has them, written once with Intel's names for vectors of 8 numbers. `avx2.cpp` compiles them for AVX2, `neon.cpp` for ARM, where `neon.h` makes
+those vectors out of two of 4 numbers. `avx2.cpp` alone is compiled for newer processors, and nothing of the C++ library may be in it: the linker could take such a function for the whole program, which then would not start on an
+older processor (`tests/test_processor.py`). Another kind of processor needs a file like `neon.h` and a line in `processor.cpp`.
 
 Where the time goes, and what was done about it:
 
@@ -61,3 +71,6 @@ Where the time goes, and what was done about it:
 - No instruction gathers numbers from memory: since 2023 the microcode of Intel makes it slow on many processors (Gather Data Sampling).
 
 oneDNN was tried for the convolutions: with everything left out but what this network needs, it adds 9.8 MB, and its loops were not needed to reach these times.
+
+The 16-bit arithmetic of newer processors of ARM is not used. It could make the convolutions up to twice as fast, and they are a quarter of the time on Neoverse-N1 (`480/3`, one core): at most 12% of the whole, for a second
+form of the filters and less exact sums. Their products of 8-bit numbers have no use here, as nothing is computed with 8 bits.

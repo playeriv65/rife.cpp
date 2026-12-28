@@ -84,7 +84,8 @@ typedef enum rife_part {
   RIFE_ALL_PARTS = 15
 } rife_part;
 
-// In place of a GPU: the processor of the computer computes, the same pictures, slower. It needs AVX2 (docs/cpu.md); rife_describe_gpu tells of it too
+// In place of a GPU: the processor of the computer computes, the same pictures, slower. It needs AVX2, or Linux on ARM (docs/cpu.md); rife_describe_gpu tells
+// of it too
 #define RIFE_PROCESSOR (-1)
 
 typedef struct rife_options {

@@ -1,5 +1,5 @@
-// The loops of the engine on the processor, one set per instruction set (avx2.cpp). Only plain data crosses this border: a file that is compiled for newer
-// processors must not hold functions of the C++ library, which the linker could take for the whole program.
+// The loops of the engine on the processor, written once (loops.h) and compiled for every instruction set (avx2.cpp, neon.cpp). Only plain data crosses this
+// border: a file that is compiled for newer processors must not hold functions of the C++ library, which the linker could take for the whole program.
 //
 // A place of a map is the middle of a square, as in PyTorch with align_corners=False: place i of a map with squares of g pixels is at (i + 0.5) g.
 #pragma once
@@ -24,7 +24,7 @@ struct Plane {
 };
 
 // One layer for places in a row: every output is the sum over taps and inputs. A panel is 16 outputs, or 8, or 4 where the inputs are a multiple of 8
-constexpr int kPanel = 16, kPlaces = 6;  // outputs; places that are computed at once
+constexpr int kPanel = 16, kPlaces = 6;  // outputs; places that are best computed in multiples of this number
 struct Conv {
   const float* x;
   ptrdiff_t x_step;  // from place to place
@@ -175,5 +175,6 @@ struct Kernels {
 constexpr int kFitW = 16, kFitH = 8;
 
 const Kernels& avx2();
+const Kernels& neon();
 
 }  // namespace cpu

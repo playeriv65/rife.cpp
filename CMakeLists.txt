@@ -84,6 +84,8 @@ target_include_directories(rife_cpu PRIVATE include)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
   target_sources(rife_cpu PRIVATE src/engine/cpu/avx2.cpp)
   set_source_files_properties(src/engine/cpu/avx2.cpp PROPERTIES COMPILE_OPTIONS "$<IF:$<BOOL:${MSVC}>,/arch:AVX2,-mavx2;-mfma;-mf16c>")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+  target_sources(rife_cpu PRIVATE src/engine/cpu/neon.cpp)
 endif()
 
 # rife_vulkan(<name> <STATIC or SHARED> <kernels>)

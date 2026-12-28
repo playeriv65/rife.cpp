@@ -14,7 +14,7 @@ cu130 = ["torch==2.13.0"]
 package = false
 default-groups = ["dev", "cpu"]
 conflicts = [[{ group = "cpu" }, { group = "cu130" }]]
-environments = ["platform_machine == 'x86_64' or platform_machine == 'AMD64'"]
+environments = ["platform_machine == 'x86_64' or platform_machine == 'AMD64'", "platform_machine == 'aarch64' and sys_platform == 'linux'"]
 
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu", group = "cpu" }, { index = "pytorch-cu130", group = "cu130" }]

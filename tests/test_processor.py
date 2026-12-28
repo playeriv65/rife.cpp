@@ -116,12 +116,14 @@ def test_letters_of_the_other_program(program, folder, computer, tmp_path):
 
 
 @pytest.mark.skipif(os.name == 'nt' or not shutil.which('nm'), reason='needs nm')
-def test_nothing_of_the_file_for_newer_processors_can_be_taken_by_others():
+def test_nothing_of_the_file_for_one_kind_of_processor_can_be_taken_by_others():
     """A function of the C++ library in it could become that of the whole program, which then would not start on older processors"""
-    (compiled,) = BUILD.glob('CMakeFiles/rife_cpu.dir/**/avx2.cpp.o')
+    (compiled,) = (p for kind in ('avx2', 'neon') for p in BUILD.glob(f'CMakeFiles/rife_cpu.dir/**/{kind}.cpp.o'))
     symbols = subprocess.run(['nm', '-C', compiled], capture_output=True, text=True, check=True).stdout.splitlines()
     shared = [line for line in symbols if line.split()[-2 if line.startswith(' ') else 1] not in 'tbrdnN']
-    assert [line.split(maxsplit=2)[2] for line in shared if 'U' not in line.split()[:2]] == ['cpu::avx2()'], shared
+    assert [line.split(maxsplit=2)[2] for line in shared if 'U' not in line.split()[:2]] == [
+        f'cpu::{compiled.name.partition(".")[0]}()'
+    ], shared
 
 
 @pytest.mark.skipif(not hasattr(os, 'sched_setaffinity'), reason='needs the affinity of Linux')

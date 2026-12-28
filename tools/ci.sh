@@ -1,5 +1,5 @@
 #!/bin/bash
-# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target] | test | engine | windows | playback | lint | panel | page | web | site
+# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target] | test | engine | arm | windows | playback | lint | panel | page | web | site
 # RIFE_JOBS: processes at a time. RIFE_BUILD: the build folder, which the tests read too. The caller brings the tools, as the workflows do.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,6 +22,10 @@ case ${1:?part} in
   engine) # every kernel set and size: on a GPU (RIFE_GPU), or on Mesa's Vulkan for the CPU with many processors. Not on GitHub
     LP_NUM_THREADS=${LP_NUM_THREADS:-1} OMP_NUM_THREADS=1 uv run pytest -q -ra -n "$jobs" -m engine --durations=12
     ;;
+  arm) # Linux on ARM: the network on the processor, and a few pictures on Mesa's Vulkan. On GitHub too, as nobody has such a computer at hand
+    LP_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run pytest -q -ra -n "$jobs" -m engine --durations=6 tests/test_engine.py \
+      -k "cpu or (16 and (every_level or planes_of_a_video) and not fp32 and not rows and not columns)"
+    ;;
   windows) # the engine, the program and the plugin for Windows, compiled with zig on Linux: what MSVC would refuse shows here mostly
     cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/zig.cmake" -DRIFE_TARGET=x86_64-windows-gnu -DRIFE_TESTS=ON \
       -DRIFE_BENCH=ON -DRIFE_OPPONENTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include)" -DRIFE_CUDA=ON
@@ -36,9 +40,9 @@ case ${1:?part} in
     uv run ruff format --check .
     uvx clang-format==20.1.8 --dry-run --Werror $(git ls-files '*.c' '*.cpp' '*.h')
     configure -DRIFE_CUDA=ON -DRIFE_NVCC=nvcc # which is not run
-    # these need the SDKs of Android and of a Snapdragon's DSP, and Emscripten
+    # these need the SDKs of Android and of a Snapdragon's DSP, Emscripten, and a processor of ARM
     git ls-files 'src/*.cpp' 'cli/*.cpp' 'vapoursynth/*.cpp' 'tests/*.cpp' 'bench/*.cpp' |
-      grep -vE 'bench/app/|hexagon/(hexagon|network).cpp|vulkan/android.cpp|bench/screen/|bench/buffers.cpp|engine/webgpu/' | xargs -P "$jobs" -n 2 clang-tidy -p "$build" --quiet
+      grep -vE 'bench/app/|hexagon/(hexagon|network).cpp|vulkan/android.cpp|bench/screen/|bench/buffers.cpp|engine/webgpu/|cpu/neon.cpp' | xargs -P "$jobs" -n 2 clang-tidy -p "$build" --quiet
     ;;
   panel) # Linux: needs Flutter, GTK 3 and xvfb. RIFE_REPORTS_ADDRESS: where RIFE Kit sends reports (docs/release.md); without it, it sends none
     cd app

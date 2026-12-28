@@ -33,7 +33,7 @@
 "test_site.py::test_a_copy_that_breaks_off_announces_nothing" = "the same"
 "test_site.py::test_a_place_that_is_not_there" = "the same"
 "test_processor.py::test_one_core_is_left_to_others" = "needs the affinity of Linux"
-"test_processor.py::test_nothing_of_the_file_for_newer_processors_can_be_taken_by_others" = "reads a table of names with nm; the file is the same on Linux"
+"test_processor.py::test_nothing_of_the_file_for_one_kind_of_processor_can_be_taken_by_others" = "reads a table of names with nm; the file is the same on Linux"
 "test_players.py::test_a_folder_that_refuses_leaves_nothing_half_done" = "folders that refuse are made on Linux"
 "test_players.py::test_a_player_that_runs_is_left_alone" = "a copy of `sleep` stands in for the player"
 "test_players.py::test_every_potplayer_has_to_be_closed" = "the same"
@@ -41,3 +41,15 @@
 "test_players.py::test_checks_the_script_that_potplayer_has" = "a script stands in for Python"
 
 [playback]
+
+[arm]
+"test_model.py::test_holds_every_released_weight" = "as on Linux"
+"test_model.py::test_reference_equals_the_release" = "as on Linux"
+"test_letters.py::test_against_the_released_program" = "as on Linux"
+"test_program.py::test_picture_and_sound_keep_their_distance[mp4-sound]" = "as on Linux"
+"test_program.py::test_picture_and_sound_keep_their_distance[mp4-picture]" = "as on Linux"
+"test_program.py::test_hdr_keeps_its_light" = "as on Linux"
+"test_program.py::test_hdr_that_cannot_be_kept_is_named" = "as on Linux"
+"test_release.py::test_no_runtime_of_visual_c" = "as on Linux"
+"test_processor.py::test_one_core_is_left_to_others" = "as on Linux"
+"test_engine.py::test_every_cut_computes_the_same" = "the processor has no cuts"
