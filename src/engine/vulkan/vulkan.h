@@ -1,6 +1,7 @@
 // Vulkan compute on one GPU. The loader of the system is opened at run time. Everything that is made here belongs to the object and is released with it, so
 // the handles below can be copied freely. Errors are exceptions (Failure).
 #pragma once
+#include <array>
 #include <cstdio>
 #include <filesystem>
 #include <functional>
@@ -222,8 +223,9 @@ class Vulkan {
     int lanes = 0;                                                 // set it for waves of this size in kernels that leave it to the driver; needs `sized`
     bool sized = false;                                            // the driver lets a kernel choose
     std::function<void(const std::string& key, double ms)> watch;  // called when a thread begins to compile a kernel, with -1, and when it has it
-    std::function<void(Kernel&)> change;                           // what kernels get other constants than the engine gives them
-    VkQueue queue = VK_NULL_HANDLE;                                // runs beside the other one
+    // Other kernels, constants, waves and groups than the engine gives a launch
+    std::function<void(Kernel&, std::array<uint32_t, 3>& groups, const std::vector<Bind>&, const std::vector<char>& args)> change;
+    VkQueue queue = VK_NULL_HANDLE;  // runs beside the other one
     uint32_t family = 0;
   } instruments;
   PFN_vkVoidFunction function(const char* name) const;  // of the device; nullptr without

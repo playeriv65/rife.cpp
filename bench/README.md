@@ -55,7 +55,13 @@ and says everything three times: in the output of the test, lines with `RIFE` in
 
 `bench/lab` is an app that works through a list of cases by itself, for a phone in somebody else's hands or in a farm such as Firebase Test Lab. It never uses the GPU: every case is a program of its own with a limit of time, so that a
 driver that crashes or hangs costs one case, and after each one its output is on the disk and in the system's log. `bench/lab/cases.txt` is the list: facts about the GPU; the picture and the time of every level; if a picture is wrong,
-which kernel and what helps, and the first other way that is right stands in for the usual one from there on; then other ways to compute the same; the time to compile; the same first case again; and frames without a pause until 40 minutes are over. `prove.txt` has cases that crash and hang on purpose, to try the app itself.
+which kernel and what helps, and the first other way that is right stands in for the usual one from there on; then other ways to compute the same; the time to compile; the same first case again; and frames without a pause until 40 minutes are over.
+`prove.txt` has cases that crash and hang on purpose, to try the app itself. `search.txt` times the levels, and lets the GPU look for faster ways to compute them, in 40 minutes.
+
+`bench MODEL CLIP --plain --search 780 --found f` is that search, for any GPU without matrix units (`bench/lab/search.h`): maps in buffers or images and the size of the waves for the whole network first; then layer by layer, the most
+expensive one first, the shape of the kernel (rows and channels per lane, `bench/lab/shaders/any.slang`), its arithmetic, the order of its loops, groups and waves. A way that writes another map than the engine's own is left out. The same work again and
+again tells how much slower the GPU has become by its heat, and the search waits for it. In the end the network made of the best ways runs in turn with the usual one. `f` has what was found, for `--found f` in every other
+measurement, and `f.jsonl` all that was tried: started again, a search that the driver ended goes on behind the way at which it did. The search ends itself (status 3) when a driver takes more than 30 s for one way, and leaves that way out when it is started again. `in_images` is what a layer would take with its maps in images, which the engine has for the full-resolution block only.
 
 ```
 cmake -S . -B build-phone ... -DRIFE_BENCH=ON -DRIFE_CLI=ON -DANDROID_PLATFORM=android-29      as above, for Android 10 and later
@@ -63,7 +69,7 @@ python bench/lab/scene.py scene                                                 
 python bench/clip.py model.gguf 'scene/%d.ppm' --lines 720 --out data/hd720.bin                   hd360: --lines 360 --blocks 3; hd720_off, hd360_off: also --off 4
 bench/lab/build.sh build-phone data lab.apk                                                       data: these four and model.gguf
                                                                                                   with web/dist in data/web (web/README.md) also the engine for browsers, in a WebView
-adb install lab.apk && adb shell am start -n rifecpp.lab/.Lab --ei scenario 1                     2: prove.txt; --es only 'facts|time_.*': these cases only
+adb install lab.apk && adb shell am start -n rifecpp.lab/.Lab --ei scenario 1                     2: prove.txt, 3: search.txt; --es only 'facts|time_.*': these cases only
 adb pull /sdcard/Android/data/rifecpp.lab/files/lab && python bench/lab/table.py lab
 gcloud firebase test android run --type game-loop --app lab.apk --scenario-numbers 1 --timeout 45m --device model=...,version=... --no-record-video --no-performance-metrics \
   --directories-to-pull /sdcard/Android/data/rifecpp.lab/files/lab

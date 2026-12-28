@@ -173,6 +173,7 @@ of the wait for the GPU, mean / P99:
 | device | GPU, driver | 720/4 | 720/3 | 360/3 |
 |---|---|---:|---:|---:|
 | Pixel 10 (Tensor G5) | PowerVR DXT-48-1536, 25.1@6794074 | 72.0 / 76.3 | 43.9 / 46.0 | 20.5 / 22.6 |
+| Galaxy S24 (Exynos 2400) | Xclipse 940, 24.0.545 | 516.3 / 534.0 | 458.2 / 469.4 | 131.0 / 132.8 |
 | Galaxy Tab S10+ (MT6989), hot | Mali-G720-Immortalis MC12, r44p1 | 290.9 / 356.2 | 175.8 / 199.4 | 49.9 / 55.0 |
 
 - The tablet was hot before the first time was taken (thermal status 4, GPU at 0.8 to 1.2 of 1.3 GHz). 6 minutes without a pause: 365 to 378 ms.
@@ -180,5 +181,7 @@ of the wait for the GPU, mean / P99:
   Mali the ResConvs of block 4 take 7.8 ms that way and 113.7 from buffers. The engine does not choose it there yet.
 - Mali, r44p1: no memory is both coherent and cached. And the driver refused `plain.slang` as long as a function in it got an array and changed it; Arm's offline compiler (2026.5) crashed at the same kernels for the G57, G68, G77 and G78.
   It takes a kernel as SPIR-V with its constants (`malioc --vulkan --compute --spirv -c Mali-G68 -S 0=2 ...`), so kernels can be tried for every Mali without one.
+- Xclipse: the driver computes in waves of 64 lanes unless it is asked for others. With 32 (`bench --as lanes=32`) the GPU takes 213 instead of 516 ms at 720/4 and 150 instead of 458 at 720/3, the pictures stay right. The engine does not ask for
+  them yet. Images make no difference there. The WebView has no WebGPU adapter.
 - PowerVR: after `bench --tune` the driver crashed whenever it read its own cache of compiled kernels; the engine drops the file after such a start. Its time stamps belong to whole submissions, so times of single kernels mean nothing there.
   A video with rows of 1916 pixels is refused ("whole groups of four texels per row"): not solved.

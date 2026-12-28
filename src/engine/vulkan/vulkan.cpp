@@ -374,6 +374,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, bool plain = false) {
   if (nv.shaderSMCount) d.busy = static_cast<int>(5 * nv.shaderSMCount);
   d.name = prop.properties.deviceName;
   d.tick_ns = prop.properties.limits.timestampPeriod, d.group_memory = prop.properties.limits.maxComputeSharedMemorySize;
+  d.group_lanes = static_cast<int>(std::min(prop.properties.limits.maxComputeWorkGroupInvocations, prop.properties.limits.maxComputeWorkGroupSize[0]));
   d.cubic = d.matrix && has("VK_EXT_filter_cubic");
   INSTANCE(GetPhysicalDeviceMemoryProperties);
   VkPhysicalDeviceMemoryProperties memory;
@@ -1024,7 +1025,8 @@ void Vulkan::add_descriptor_pool() {
 Launch Vulkan::launch(const Kernel& given, const std::string& role, const std::vector<Bind>& binds, const std::vector<char>& args, uint32_t gx, uint32_t gy,
                       uint32_t gz) {
   Kernel kernel = given;
-  if (instruments.change) instruments.change(kernel);
+  std::array<uint32_t, 3> groups = {gx, gy, gz};
+  if (instruments.change) instruments.change(kernel, groups, binds, args);
   const std::string key = kernel.key();
   auto it = pipes_.find(key);
   if (it == pipes_.end()) {
@@ -1043,7 +1045,7 @@ Launch Vulkan::launch(const Kernel& given, const std::string& role, const std::v
   } else if (!behind) {
     hurry(it->second);
   }
-  Launch l{kernel, role, &it->second, VK_NULL_HANDLE, args, {gx, gy, gz}};
+  Launch l{kernel, role, &it->second, VK_NULL_HANDLE, args, {groups[0], groups[1], groups[2]}};
   VkResult done = VK_ERROR_OUT_OF_POOL_MEMORY;
   for (int attempt = 0; attempt < 2 && (done == VK_ERROR_OUT_OF_POOL_MEMORY || done == VK_ERROR_FRAGMENTED_POOL); ++attempt) {
     if (attempt || sets_.empty()) add_descriptor_pool();
@@ -1135,7 +1137,7 @@ void Vulkan::compile(Pipe& p, const Kernel& kernel, VkPipelineCreateFlags watche
                                                                     static_cast<uint32_t>(lanes)};
   const VkPipelineShaderStageCreateFlags full = d.matrix && kernel.lanes ? VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT : 0;
   const VkPipelineShaderStageCreateInfo stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-                                                 (d.matrix || instruments.lanes) && lanes ? &wave : nullptr,
+                                                 lanes && (d.matrix || instruments.lanes || (instruments.sized && kernel.lanes)) ? &wave : nullptr,
                                                  full,
                                                  VK_SHADER_STAGE_COMPUTE_BIT,
                                                  m,

@@ -30,6 +30,9 @@
 #include "../src/engine/metal/kernels.h"
 #endif
 #include "clip.h"
+#ifdef RIFE_SEARCH
+#include "lab/search.h"
+#endif
 
 namespace {
 
@@ -61,6 +64,8 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
                         for the same frames; the levels of README.md, or with --block the one of the clip or of --lines
   --at-most <s>         ends --end-to-end earlier at a level that takes longer
   --submissions <n>     of --end-to-end: a frame in so many pieces, each waited for before the next one
+  --search <s>          only this: for so many seconds the fastest ways to compute the layers of the first level of the clip (lab/search.h); with --found
+  --found <file>        what a search has found: it writes there, all others compute that way
   --one-by-one          only this: every launch of a new frame submitted alone, and how long the driver takes to compile every kernel, with a line before each.
                         Where a driver crashes or hangs the last lines name the kernel
   --as <what>           tries other ways that the engine has on this GPU, with commas between them: fp32 (no 16-bit arithmetic), fp32_sums, registers (large
@@ -119,20 +124,20 @@ double uptime() { return std::atof(read_word("/proc/uptime").c_str()); }  // s
 double cpu_ms() { return static_cast<double>(std::clock()) * 1e3 / CLOCKS_PER_SEC; }
 
 struct Options {
-  std::string model, clip, gpu, code, filter, arithmetic, without, beside, cut, source, as, pictures, cache = ".";
+  std::string model, clip, gpu, code, filter, arithmetic, without, beside, cut, source, as, pictures, found, cache = ".";
   int off = 0;
   double seconds = 2, sustained = 0, period = 0, levels = 0, end_to_end = 0, play = 0, corner = -1, block = -1, lines = -1, gpu_mhz = 0, on_chip = 0,
-         at_most = 1e9, submissions = 1;
+         at_most = 1e9, submissions = 1, search = 0;
   bool gpu_only = false, untested_dsp = false, kernels = false, tune = false, statistics = false, plain = false, one_by_one = false;
 
   Options(int argc, char** argv) {
     std::map<std::string, std::string*> texts = {
-        {"--gpu", &gpu},       {"--code", &code}, {"--cache", &cache},   {"--off", &without}, {"--filter", &filter},    {"--arithmetic", &arithmetic},
-        {"--beside", &beside}, {"--cut", &cut},   {"--source", &source}, {"--as", &as},       {"--pictures", &pictures}};
+        {"--gpu", &gpu},       {"--code", &code}, {"--cache", &cache},   {"--off", &without}, {"--filter", &filter},     {"--arithmetic", &arithmetic},
+        {"--beside", &beside}, {"--cut", &cut},   {"--source", &source}, {"--as", &as},       {"--pictures", &pictures}, {"--found", &found}};
     std::map<std::string, double*> numbers = {
-        {"--seconds", &seconds},       {"--sustained", &sustained}, {"--period", &period},          {"--levels", &levels},   {"--play", &play},
-        {"--corner", &corner},         {"--block", &block},         {"--gpu-mhz", &gpu_mhz},        {"--on-chip", &on_chip}, {"--lines", &lines},
-        {"--end-to-end", &end_to_end}, {"--at-most", &at_most},     {"--submissions", &submissions}};
+        {"--seconds", &seconds},       {"--sustained", &sustained}, {"--period", &period},           {"--levels", &levels},   {"--play", &play},
+        {"--corner", &corner},         {"--block", &block},         {"--gpu-mhz", &gpu_mhz},         {"--on-chip", &on_chip}, {"--lines", &lines},
+        {"--end-to-end", &end_to_end}, {"--at-most", &at_most},     {"--submissions", &submissions}, {"--search", &search}};
     std::map<std::string, bool*> switches = {{"--kernels", &kernels},      {"--tune", &tune},         {"--statistics", &statistics},
                                              {"--plain", &plain},          {"--gpu-only", &gpu_only}, {"--untested-dsp", &untested_dsp},
                                              {"--one-by-one", &one_by_one}};
@@ -204,7 +209,7 @@ void take(Vulkan& vk, const std::string& ways) {
     else
       throw std::runtime_error("this GPU has no " + way + (value ? "=" + std::to_string(value) : ""));
   }
-  if (parts || sums || no_rows) vk.instruments.change = [=](Kernel& k) { change(k, parts, sums, no_rows); };
+  if (parts || sums || no_rows) vk.instruments.change = [=](Kernel& k, auto&&...) { change(k, parts, sums, no_rows); };
 }
 
 void append(Program& p, const Program& q) { p.insert(p.end(), q.begin(), q.end()); }
@@ -781,6 +786,9 @@ int run(const Options& o) {
   Vulkan vk(find_gpu(o.gpu), o.cache, true);
   vk.d.plain |= o.plain;
   take(vk, o.as);
+#ifdef RIFE_SEARCH
+  if (!o.found.empty() && !o.search) Found::read(o.found).use(vk);
+#endif
 #ifdef __ANDROID__
   if (o.gpu_mhz > 0) limit_clock(static_cast<int>(o.gpu_mhz));
 #endif
@@ -817,6 +825,13 @@ int run(const Options& o) {
     time_end_to_end(vk, model, clip, levels, static_cast<int>(o.end_to_end), o.off, o.cut, o.at_most, static_cast<int>(o.submissions));
     return 0;
   }
+#ifdef RIFE_SEARCH
+  if (o.search > 0) {
+    if (o.found.empty()) throw std::runtime_error("--search needs --found");
+    Search(vk, model, clip.video, clip.lines, clip.blocks[0], o.off, o.found, vk.d.group_lanes, [&](Frames& f) { upload(vk, clip, f); }).run(o.search);
+    return 0;
+  }
+#endif
   if (o.one_by_one) return one_by_one(vk, model, clip, o.off), 0;
   const double start = now_ms();
   Bench bench(vk, model, clip, o.off, !o.gpu_only, o.untested_dsp, static_cast<int>(o.corner), o.on_chip);

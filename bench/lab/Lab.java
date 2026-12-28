@@ -45,7 +45,8 @@ public class Lab extends Activity {
     super.onCreate(state);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     Intent intent = getIntent();
-    String list = intent.getIntExtra("scenario", 1) == 2 ? "prove.txt" : "cases.txt";
+    int scenario = intent.getIntExtra("scenario", 1);
+    String list = scenario == 3 ? "search.txt" : scenario == 2 ? "prove.txt" : "cases.txt";
     begun = SystemClock.elapsedRealtime();
     end = begun + intent.getIntExtra("minutes", DEFAULT_MINUTES) * 60_000L;
     new Thread(() -> {

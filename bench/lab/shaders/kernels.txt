@@ -1,0 +1,61 @@
+# Kernels of `bench --search`, format of src/engine/shaders/kernels.txt: any_<rows per lane>x<output channels per lane>_<arithmetic>
+any_1x4_fma     any  P=1 CO=4 SUM=0
+any_1x4_mad     any  P=1 CO=4 SUM=1
+any_1x4_half    any  P=1 CO=4 SUM=0 HALVES=1
+any_1x4_sum32   any  P=1 CO=4 SUM=2
+any_1x4_fp32    any  P=1 CO=4 SUM=3
+any_1x8_fma     any  P=1 CO=8 SUM=0
+any_1x8_mad     any  P=1 CO=8 SUM=1
+any_1x8_half    any  P=1 CO=8 SUM=0 HALVES=1
+any_1x8_sum32   any  P=1 CO=8 SUM=2
+any_1x8_fp32    any  P=1 CO=8 SUM=3
+any_1x16_fma    any  P=1 CO=16 SUM=0
+any_1x16_mad    any  P=1 CO=16 SUM=1
+any_1x16_half   any  P=1 CO=16 SUM=0 HALVES=1
+any_1x16_sum32  any  P=1 CO=16 SUM=2
+any_1x16_fp32   any  P=1 CO=16 SUM=3
+any_2x4_fma     any  P=2 CO=4 SUM=0
+any_2x4_mad     any  P=2 CO=4 SUM=1
+any_2x4_half    any  P=2 CO=4 SUM=0 HALVES=1
+any_2x4_sum32   any  P=2 CO=4 SUM=2
+any_2x4_fp32    any  P=2 CO=4 SUM=3
+any_2x8_fma     any  P=2 CO=8 SUM=0
+any_2x8_mad     any  P=2 CO=8 SUM=1
+any_2x8_half    any  P=2 CO=8 SUM=0 HALVES=1
+any_2x8_sum32   any  P=2 CO=8 SUM=2
+any_2x8_fp32    any  P=2 CO=8 SUM=3
+any_2x16_fma    any  P=2 CO=16 SUM=0
+any_2x16_mad    any  P=2 CO=16 SUM=1
+any_2x16_half   any  P=2 CO=16 SUM=0 HALVES=1
+any_2x16_sum32  any  P=2 CO=16 SUM=2
+any_2x16_fp32   any  P=2 CO=16 SUM=3
+any_4x4_fma     any  P=4 CO=4 SUM=0
+any_4x4_mad     any  P=4 CO=4 SUM=1
+any_4x4_half    any  P=4 CO=4 SUM=0 HALVES=1
+any_4x4_sum32   any  P=4 CO=4 SUM=2
+any_4x4_fp32    any  P=4 CO=4 SUM=3
+any_4x8_fma     any  P=4 CO=8 SUM=0
+any_4x8_mad     any  P=4 CO=8 SUM=1
+any_4x8_half    any  P=4 CO=8 SUM=0 HALVES=1
+any_4x8_sum32   any  P=4 CO=8 SUM=2
+any_4x8_fp32    any  P=4 CO=8 SUM=3
+any_4x16_fma    any  P=4 CO=16 SUM=0
+any_4x16_mad    any  P=4 CO=16 SUM=1
+any_4x16_half   any  P=4 CO=16 SUM=0 HALVES=1
+any_4x16_sum32  any  P=4 CO=16 SUM=2
+any_4x16_fp32   any  P=4 CO=16 SUM=3
+any_8x4_fma     any  P=8 CO=4 SUM=0
+any_8x4_mad     any  P=8 CO=4 SUM=1
+any_8x4_half    any  P=8 CO=4 SUM=0 HALVES=1
+any_8x4_sum32   any  P=8 CO=4 SUM=2
+any_8x4_fp32    any  P=8 CO=4 SUM=3
+any_8x8_fma     any  P=8 CO=8 SUM=0
+any_8x8_mad     any  P=8 CO=8 SUM=1
+any_8x8_half    any  P=8 CO=8 SUM=0 HALVES=1
+any_8x8_sum32   any  P=8 CO=8 SUM=2
+any_8x8_fp32    any  P=8 CO=8 SUM=3
+# The 3x3 layers of the blocks as those of the full-resolution block on Adreno: maps in images, the filter of 8 or 16 output channels in a uniform buffer
+images_64_8     images  KIND=2 CI=16 CO=2 STRIDE=1 RESIDUAL=1
+images_64_16    images  KIND=2 CI=16 CO=4 STRIDE=1 RESIDUAL=1
+images_96_8     images  KIND=2 CI=24 CO=2 STRIDE=1 RESIDUAL=1
+images_128_8    images  KIND=2 CI=32 CO=2 STRIDE=1 RESIDUAL=1

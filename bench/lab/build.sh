@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The package for phones that are far away (README.md): build.sh <build directory for the phone> <folder> <out.apk>
-# The folder has model.gguf and the clips that cases.txt names; cases.txt and prove.txt of this folder go along unless it has its own.
+# The folder has model.gguf and the clips that cases.txt names; cases.txt, search.txt and prove.txt of this folder go along unless it has its own.
 # ANDROID_NDK, ANDROID_SDK (with platforms/android-36 and build-tools) and JAVA_HOME: .env.example. The key is made for this and kept beside the APK
 set -euo pipefail
 build=$1 data=$2 out=$(realpath "$3") here=$(cd "$(dirname "$0")" && pwd)

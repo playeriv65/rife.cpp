@@ -492,6 +492,32 @@ def test_bench_tries_other_ways_and_names_the_kernels(small_model, tmp_path):
     assert (tmp_path / '0_1.yuv').stat().st_size == size
 
 
+@pytest.mark.skipif(not GPU, reason="bench has no kernels for Mesa's Vulkan")
+@pytest.mark.skipif(BACKEND != 'vulkan', reason='only the engine for Vulkan has it')
+def test_a_search_goes_on_behind_the_way_that_a_driver_did_not_survive(small_model, tmp_path):
+    clip, found, log = tmp_path / 'clip.bin', tmp_path / 'found', tmp_path / 'found.jsonl'
+    rng = np.random.default_rng(1)
+    planes = rng.integers(0, 256, 3 * check.W * check.H * 3 // 2, dtype=np.uint8).tobytes()
+    clip.write_bytes(f'clip {check.W} {check.H} 8 1 1 0 0 0.5 1\n'.encode() + planes)
+
+    def bench(*options):
+        command = [built('bench', program=True), small_model, clip, '--gpu', GPU, '--cache', tmp_path, '--plain']
+        r = subprocess.run([*command, '--found', found, *options], capture_output=True, text=True, check=False)
+        assert r.returncode == 0, r.stderr
+        return [json.loads(line) for line in r.stdout.splitlines()]
+
+    search = lambda: [json.loads(line) for line in (bench('--search', '8'), log.read_text().splitlines())[1]]
+    said = search()
+    assert said[-1]['compared'] and said[-1]['db_to_usual'] > 50 and not any('wrong' in x for x in said)
+    assert len({x['checked'].split()[1] for x in said if 'checked' in x}) > 5  # kernels
+    way = next(x['ran'] for x in said if 'ran' in x)
+    log.write_text(json.dumps({'tries': way}) + '\n')
+    said = search()
+    assert said[2]['dead'] == way and way not in [x.get('tries') for x in said[1:]]
+    found.write_text('all 0 0\n')
+    assert any('begins' in x for x in bench('--one-by-one'))
+
+
 @one_step
 def test_large_pictures_have_a_run_for_every_time(opened, model):
     """All other tests have small ones, whose outputs at any time come from one run in the middle."""
