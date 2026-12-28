@@ -57,13 +57,14 @@ class ToolsPage extends StatelessWidget {
       final others = [for (final tool in tools.skip(1)) _card(tool)];
       final names = [for (final tool in tools.skip(1)) tool.label(l10n)];
       final needed = _Card.around + widthOf(context, names, Theme.of(context).textTheme.titleMedium);
+      final first = widthOf(context, tools.first.label(l10n).split(' '), Theme.of(context).textTheme.headlineSmall);
       return SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 16,
           children: [
-            _card(tools.first, large: true),
+            _card(tools.first, large: true, above: constraints.maxWidth - 2 * 24 < _Card.aroundLarge + first),
             if (constraints.maxWidth - 2 * 24 >= others.length * (needed + 16) - 16)
               IntrinsicHeight(
                 child: Row(
@@ -80,7 +81,8 @@ class ToolsPage extends StatelessWidget {
     },
   );
 
-  Widget _card(Tool tool, {bool large = false}) => _Card(
+  Widget _card(Tool tool, {bool large = false, bool above = false}) => _Card(
+    above: above,
     key: GlobalObjectKey(tool),
     tool: tool,
     large: large,
@@ -95,14 +97,42 @@ class _Card extends StatelessWidget {
   final bool highlighted;
   final VoidCallback onOpen;
 
+  /// Whether the icon stands above the texts, because a word has no room beside it.
+  final bool above;
+
   /// Of a card that is not large, beside its texts.
   static const around = 20 + 32 + 20 + 20.0;
-  const _Card({super.key, required this.tool, required this.large, required this.highlighted, required this.onOpen});
+
+  /// The same of the large one.
+  static const aroundLarge = 32 + 56 + 28 + 32.0;
+  const _Card({
+    super.key,
+    required this.tool,
+    required this.large,
+    required this.highlighted,
+    required this.above,
+    required this.onOpen,
+  });
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
     final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
+    final name = large && !above ? textTheme.headlineSmall : textTheme.titleMedium;
+    final texts = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
+      children: [
+        Text(tool.label(l10n), style: name),
+        Text(
+          tool.about(l10n),
+          style: (large ? textTheme.bodyLarge : textTheme.bodyMedium)?.copyWith(color: colorScheme.onSurfaceVariant),
+        ),
+      ],
+    );
+    final icon = Icon(tool.icon, size: large ? 56 : 32, color: colorScheme.primary);
+    final gap = large ? 28.0 : 20.0;
     return Card.outlined(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -111,28 +141,15 @@ class _Card extends StatelessWidget {
         onTap: onOpen,
         child: Padding(
           padding: EdgeInsets.all(large ? 32 : 20),
-          child: Row(
-            spacing: large ? 28 : 20,
-            children: [
-              Icon(tool.icon, size: large ? 56 : 32, color: colorScheme.primary),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
+          child: above
+              ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: gap / 2, children: [icon, texts])
+              : Row(
+                  spacing: gap,
                   children: [
-                    Text(tool.label(l10n), style: large ? textTheme.headlineSmall : textTheme.titleMedium),
-                    Text(
-                      tool.about(l10n),
-                      style: (large ? textTheme.bodyLarge : textTheme.bodyMedium)?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
+                    icon,
+                    Expanded(child: texts),
                   ],
                 ),
-              ),
-            ],
-          ),
         ),
       ),
     );

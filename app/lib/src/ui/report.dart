@@ -10,6 +10,7 @@ import '../state/devices.dart';
 import '../state/job_queue.dart';
 import '../state/models.dart';
 import '../state/playback.dart';
+import '../state/preferences.dart';
 import '../state/reporter.dart';
 import '../state/speed_reports.dart';
 import '../state/speed_test.dart';
@@ -37,7 +38,16 @@ class Reporting extends InheritedWidget {
 
 /// What the person can mend alone, or knows already.
 const _ordinary = {
-  ...{'output_exists', 'rate_reached', 'input_missing', 'output_unwritable', 'disk_full', 'no_connection', 'cancelled'},
+  ...{
+    'output_exists',
+    'rate_reached',
+    'dolby_vision_only',
+    'input_missing',
+    'output_unwritable',
+    'disk_full',
+    'no_connection',
+    'cancelled',
+  },
   ...{
     'curl_missing',
     'ffmpeg_missing',
@@ -99,9 +109,12 @@ class ErrorView extends StatelessWidget {
 typedef AskedReport = ({String about, void Function() closed});
 
 /// Opens every dialog about reports, one at a time: the sheet, and by itself a question after a start that did not come to its end, after a failure that a
-/// report helps with, and after a speed test. A film that plays is not covered: the questions wait until it is paused or closed.
+/// report helps with, and after a speed test. No question comes over a film, paused or not: they wait until it is closed, if need be until the next start.
 class ReportDialogs extends StatefulWidget {
   final Stream<AskedReport>? asked;
+
+  /// Keeps the questions that nobody has seen yet.
+  final Preferences preferences;
   final Devices devices;
   final Tuning? tuning;
   final Playback playback;
@@ -112,6 +125,7 @@ class ReportDialogs extends StatefulWidget {
   const ReportDialogs({
     super.key,
     required this.asked,
+    required this.preferences,
     required this.devices,
     required this.tuning,
     required this.playback,
@@ -143,16 +157,36 @@ class ReportDialogsState extends State<ReportDialogs> {
 
   // What waits for its dialog
   final _asked = <AskedReport>[];
-  late bool _crashed = _reporting?.reporter!.log.crashed ?? false;
   final _failures = <({String code, String text})>[];
+
+  /// The code of a start that did not come to its end, which has no text of its own.
+  static const _crash = 'crash';
+
+  /// Under which name [Preferences] keeps [_failures].
+  static const _kept = 'questions';
 
   /// The codes of the failures that were offered since the start of the program.
   final _offered = <String>{};
   bool _open = false;
 
+  /// The dialog of a question, while there is one; [_interrupted]: whether a film took its place.
+  BuildContext? _question;
+  bool _interrupted = false;
+
   @override
   void initState() {
     super.initState();
+    if (_reporting case Reporting(:final reporter!)) {
+      if (reporter.log.crashed) _failures.add((code: _crash, text: ''));
+      for (final one in widget.preferences[_kept] as List<Object?>? ?? const []) {
+        if (one case {'code': final String code, 'text': final String text}
+            when !_failures.any((f) => f.code == code)) {
+          _failures.add((code: code, text: text));
+        }
+      }
+      _offered.addAll([for (final (:code, text: _) in _failures) code]);
+      if (reporter.log.crashed) _keep();
+    }
     _sources.addListener(_look);
     _outside = widget.asked?.listen((asked) {
       _asked.add(asked);
@@ -196,13 +230,39 @@ class ReportDialogsState extends State<ReportDialogs> {
     ].nonNulls) {
       failed(error.code, errorText(l10n, error, processor: devices.speedTest.processor));
     }
+    if (_question case final question? when _busy && !_interrupted) {
+      _interrupted = true;
+      // Not while the page is being built
+      scheduleMicrotask(() {
+        final route = question.mounted ? ModalRoute.of(question) : null;
+        if (route == null || !route.isActive) return;
+        // With what it has opened itself
+        Navigator.of(question)
+          ..popUntil((one) => one == route)
+          ..pop();
+      });
+    }
     _next();
+  }
+
+  /// Not at once, because the page may be being built.
+  void _keep() => scheduleMicrotask(
+    () => widget.preferences[_kept] = [
+      for (final (:code, :text) in _failures) {'code': code, 'text': text},
+    ],
+  );
+
+  void _forget(String code) {
+    final before = _failures.length;
+    _failures.removeWhere((failure) => failure.code == code);
+    if (_failures.length < before) _keep();
   }
 
   /// Offers a report about a failure, once for each [code].
   void failed(String code, String text) {
-    if (_ordinary.contains(code) || !_offered.add(code)) return;
+    if (_reporting == null || _ordinary.contains(code) || !_offered.add(code)) return;
     _failures.add((code: code, text: text));
+    _keep();
     _next();
   }
 
@@ -210,7 +270,7 @@ class ReportDialogsState extends State<ReportDialogs> {
   void open(String about) {
     if (_open) return;
     _offered.add(about);
-    _failures.removeWhere((failure) => failure.code == about);
+    _forget(about);
     _show(() => _sheet(about));
   }
 
@@ -221,10 +281,10 @@ class ReportDialogsState extends State<ReportDialogs> {
     _next();
   }
 
-  /// A film plays or is about to, or the window is too small for a dialog.
+  /// A film is open or about to be, or the window is too small for a dialog.
   bool get _busy {
     final playback = widget.playback;
-    return playback.small || playback.motion == Motion.opening || (playback.alone && playback.status.playing);
+    return playback.small || playback.alone || (playback.asked != null && playback.error == null);
   }
 
   /// Opens the next one that waits, not while the page is being built.
@@ -238,18 +298,22 @@ class ReportDialogsState extends State<ReportDialogs> {
       });
     } else if (_reporting == null || _busy) {
       return;
-    } else if (_crashed) {
-      _crashed = false;
+    } else if (_failures.firstOrNull case (:final code, :final text)?) {
       final l10n = L10n.of(context);
-      _show(() => _offer(l10n.crashed, 'crash', no: l10n.dontSend));
-    } else if (_failures.isNotEmpty) {
-      final (:code, :text) = _failures.removeAt(0);
-      _show(() => _offer(text, code, no: L10n.of(context).close));
+      final crashed = code == _crash;
+      _show(() => _offer(crashed ? l10n.crashed : text, code, no: crashed ? l10n.dontSend : l10n.close));
     } else if (_reporting.speeds!.unanswered.value case final test?) {
-      _reporting.speeds!.unanswered.value = null;
       _show(() => _askForSpeeds(_reporting.speeds!, test));
     }
   });
+
+  /// Shows a dialog that nobody asked for. Returns its answer, and whether it was one: a film can take its place, and then it comes again.
+  Future<({bool? answer, bool asked})> _ask(WidgetBuilder dialog) async {
+    _interrupted = false;
+    final answer = await showDialog<bool>(context: context, builder: (context) => dialog(_question = context));
+    _question = null;
+    return (answer: answer, asked: !_interrupted);
+  }
 
   Future<void> _sheet(String about) async {
     final Reporting(:reporter!, :files) = _reporting!;
@@ -262,40 +326,38 @@ class ReportDialogsState extends State<ReportDialogs> {
   }
 
   Future<void> _offer(String text, String about, {required String no}) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (context) => _Question(text, yes: L10n.of(context).sendReport, no: no),
-    );
-    if (yes ?? false) await _sheet(about);
+    final (:answer, :asked) = await _ask((context) => _Question(text, yes: L10n.of(context).sendReport, no: no));
+    if (!asked) return;
+    _forget(about);
+    if (answer ?? false) await _sheet(about);
   }
 
   Future<void> _askForSpeeds(SpeedReports speeds, SpeedTest test) async {
     var always = true;
-    final answer = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        final l10n = L10n.of(context);
-        return _Question(
-          l10n.speedQuestion,
-          yes: l10n.send,
-          no: l10n.dontSend,
-          noIsKept: true,
-          children: [
-            StatefulBuilder(
-              builder: (context, setState) => CheckboxListTile(
-                title: Text(l10n.sendAlways, style: Theme.of(context).textTheme.bodyMedium),
-                horizontalTitleGap: 4,
-                value: always,
-                onChanged: (on) => setState(() => always = on!),
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: EdgeInsets.zero,
-              ),
+    final (:answer, :asked) = await _ask((context) {
+      final l10n = L10n.of(context);
+      return _Question(
+        l10n.speedQuestion,
+        yes: l10n.send,
+        no: l10n.dontSend,
+        noIsKept: true,
+        children: [
+          StatefulBuilder(
+            builder: (context, setState) => CheckboxListTile(
+              title: Text(l10n.sendAlways, style: Theme.of(context).textTheme.bodyMedium),
+              horizontalTitleGap: 4,
+              value: always,
+              onChanged: (on) => setState(() => always = on!),
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero,
             ),
-            SpeedContentButton(speeds, test),
-          ],
-        );
-      },
-    );
+          ),
+          SpeedContentButton(speeds, test),
+        ],
+      );
+    });
+    if (!asked) return;
+    if (speeds.unanswered.value == test) speeds.unanswered.value = null;
     switch (answer) {
       case true:
         unawaited(speeds.send(test, always: always));

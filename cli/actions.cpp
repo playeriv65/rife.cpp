@@ -275,6 +275,10 @@ Job job_of(const Arguments& a) {
   Job job;
   job.input = a.text("input");
   job.video = probe(job.input);
+  if (job.video.dolby_vision == DolbyVision::kAlone) {
+    throw Error("dolby_vision_only",
+                job.input + " has only colours of Dolby Vision (profile 5, or another one without a compatible picture), which would be wrong in the result");
+  }
   job.computing = computing_of(a);
   return job;
 }

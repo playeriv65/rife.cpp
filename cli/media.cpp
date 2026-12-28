@@ -85,20 +85,28 @@ std::string in_steps(const std::string& ratio, double steps) {
   return std::to_string(under > 0 ? std::llround(std::atof(ratio.c_str()) / under * steps) : 0);
 }
 
-// Video::hdr. Most files have it in the pictures only, so the first one is decoded
-std::vector<std::string> hdr_options(const std::string& input) {
+// What the first picture says of its light: Video::hdr, hdr10_plus and dolby_vision. Most files have it in the pictures only
+void look_at_light(const std::string& input, Video& v) {
   const Finished f =
       run({program("ffprobe"), "-v", "error", "-of", "flat", "-select_streams", "V:0", "-read_intervals", "%+#1", "-show_entries", "frame_side_data", input});
   std::map<std::string, std::string> last;  // by the last part of the name, which these have for themselves
-  for (const auto& [key, value] : fields(f.out)) last[key.substr(key.rfind('.') + 1)] = value;
-  std::vector<std::string> options;
+  bool dolby_vision = false;
+  for (const auto& [key, value] : fields(f.out)) {
+    last[key.substr(key.rfind('.') + 1)] = value;
+    if (value.find("SMPTE2094-40") != std::string::npos) v.hdr10_plus = true;
+    if (value.rfind("Dolby Vision", 0) == 0) dolby_vision = true;
+  }
+  if (dolby_vision && v.dolby_vision == DolbyVision::kNone) {  // the container does not say it. The profile goes by the rule of ffmpeg, dovi_rpu.c
+    const bool alone = text(last, "vdr_rpu_profile") == "0" && text(last, "bl_video_full_range_flag") == "1";
+    v.dolby_vision = alone ? DolbyVision::kAlone : DolbyVision::kBeside;
+  }
+  if (v.transfer != "smpte2084" && v.transfer != "arib-std-b67") return;
   if (last.count("red_x") || last.count("max_luminance")) {  // 0 for the other one is "not known"
     const auto point = [&](const std::string& name) { return '(' + in_steps(last[name + "_x"], 50000) + ',' + in_steps(last[name + "_y"], 50000) + ')'; };
-    options = {"-mastering_display", 'G' + point("green") + 'B' + point("blue") + 'R' + point("red") + "WP" + point("white_point") + "L(" +
-                                         in_steps(last["max_luminance"], 10000) + ',' + in_steps(last["min_luminance"], 10000) + ')'};
+    v.hdr = {"-mastering_display", 'G' + point("green") + 'B' + point("blue") + 'R' + point("red") + "WP" + point("white_point") + "L(" +
+                                       in_steps(last["max_luminance"], 10000) + ',' + in_steps(last["min_luminance"], 10000) + ')'};
   }
-  if (last.count("max_content")) options.insert(options.end(), {"-content_light", last["max_content"] + ',' + last["max_average"]});
-  return options;
+  if (last.count("max_content")) v.hdr.insert(v.hdr.end(), {"-content_light", last["max_content"] + ',' + last["max_average"]});
 }
 
 }  // namespace
@@ -150,9 +158,10 @@ Video probe(const std::string& input) {
   const std::string stream =
       "codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate,time_base,duration,nb_frames,color_range,color_space,color_transfer,"
       "color_primaries,chroma_location,sample_aspect_ratio";
-  const std::string entries = "stream=" + stream +
-                              ":stream_disposition=attached_pic:stream_tags=alpha_mode:stream_side_data=rotation:format=duration,size"
-                              ":pixel_format";  // whole: `component` alone also means that of frames, and ffprobe would decode the film
+  const std::string entries =
+      "stream=" + stream +
+      ":stream_disposition=attached_pic:stream_tags=alpha_mode:stream_side_data=rotation,dv_profile,dv_bl_signal_compatibility_id:format=duration,size"
+      ":pixel_format";  // whole: `component` alone also means that of frames, and ffprobe would decode the film
   const Finished f = run({program("ffprobe"), "-v", "error", "-of", "flat", "-show_entries", entries, input});
   const std::map<std::string, std::string> all = fields(f.out);
   Video v{};
@@ -161,6 +170,14 @@ Video probe(const std::string& input) {
     const std::string s = "streams.stream." + std::to_string(i) + '.', type = text(all, s + "codec_type");
     if (type == "audio") v.sound.push_back(text(all, s + "codec_name"));
     if (type == "subtitle") v.subtitles.push_back(text(all, s + "codec_name"));
+    for (int k = 0; k < 8; ++k) {
+      const std::string side = s + "side_data_list.side_data." + std::to_string(k) + '.';
+      const int profile = static_cast<int>(number(all, side + "dv_profile"));
+      if (!profile) continue;
+      // Profiles 10 and 20 can be compatible. For the ones before, 0 can also mean that the record is an old one, which does not say it
+      const bool alone = profile == 5 || (profile >= 10 && !number(all, side + "dv_bl_signal_compatibility_id"));
+      v.dolby_vision = alone ? DolbyVision::kAlone : DolbyVision::kBeside;
+    }
     if (type == "video" && at.empty() && !number(all, s + "disposition.attached_pic")) at = s;
   }
   if (f.status || at.empty()) throw Error("input_unreadable", input + " is not a video that ffmpeg reads: " + last_lines(f.err));
@@ -203,7 +220,7 @@ Video probe(const std::string& input) {
   v.range = text(all, at + "color_range"), v.matrix = text(all, at + "color_space"), v.primaries = text(all, at + "color_primaries");
   v.transfer = text(all, at + "color_transfer"), v.chroma_location = text(all, at + "chroma_location");
   if (v.converted) v.matrix = v.primaries == "bt2020" ? "bt2020nc" : "bt709", v.range = "tv";
-  if (v.transfer == "smpte2084" || v.transfer == "arib-std-b67") v.hdr = hdr_options(input);
+  if (v.transfer == "smpte2084" || v.transfer == "arib-std-b67" || (v.transfer.empty() && v.depth > 8)) look_at_light(input, v);
   return v;
 }
 
@@ -446,6 +463,8 @@ std::vector<std::string> not_kept(const Video& video, const Choice& choice, cons
   if (video.subsample_x && !video.subsample_y && half) lost.emplace_back("4:2:2");
   if (video.depth > (has("10") ? 10 : has("16") ? 16 : 8)) lost.push_back(std::to_string(video.depth) + " bit");
   if (!video.hdr.empty() && !choice.hdr) lost.emplace_back("HDR metadata");
+  if (video.hdr10_plus) lost.emplace_back("HDR10+");
+  if (video.dolby_vision != DolbyVision::kNone) lost.emplace_back("Dolby Vision");
   if (!holds_subtitles(video, end)) lost.emplace_back("subtitles");
   return lost;
 }

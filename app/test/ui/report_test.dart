@@ -30,6 +30,8 @@ void main() {
   late MemoryReports reports;
   late PinnedFiles files;
   late StreamController<AskedReport> asked;
+  late StreamController<String> handed;
+  late MemoryStore store;
   setUpAll(loadRoboto);
   setUp(() {
     rife = MemoryRife();
@@ -38,6 +40,14 @@ void main() {
     reports = MemoryReports();
     files = PinnedFiles();
     asked = StreamController();
+    handed = StreamController.broadcast();
+    store = MemoryStore({
+      'recent': [
+        {'address': _film, 'title': 'To Live', 'position': 1, 'duration': 2},
+      ],
+      'smooth': true,
+      'secret': 'x',
+    });
   });
 
   Future<void> open(
@@ -54,8 +64,10 @@ void main() {
     tester.platformDispatcher.localesTestValue = [const Locale('en')];
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     final log = Log(lines)..start('test');
+    if (asked.hasListener) asked = StreamController();
     await tester.pumpWidget(
       PanelApp(
+        key: UniqueKey(), // a new start
         log: log,
         reports: address ? reports : null,
         platform: 'windows',
@@ -66,15 +78,8 @@ void main() {
         files: files,
         player: player,
         window: MemoryWindow(),
-        preferences: await Preferences.load(
-          MemoryStore({
-            'recent': [
-              {'address': _film, 'title': 'To Live', 'position': 1, 'duration': 2},
-            ],
-            'smooth': true,
-            'secret': 'x',
-          }),
-        ),
+        preferences: await Preferences.load(store),
+        handed: handed.stream,
         video: video,
       ),
     );
@@ -86,6 +91,19 @@ void main() {
     final above = find.descendant(of: find.byType(Dialog), matching: found);
     await tester.tap(above.evaluate().isEmpty ? found : above);
     await tester.pumpAndSettle();
+  }
+
+  const plays = PlayerStatus(address: _film, width: 1920, height: 1080, position: Duration(seconds: 1));
+  Future<void> report(WidgetTester tester, PlayerStatus status) async {
+    player.status!.add(status);
+    await tester.pumpAndSettle();
+  }
+
+  /// The person closes the film.
+  Future<void> closeFilm(WidgetTester tester) async {
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pump();
+    await report(tester, const PlayerStatus());
   }
 
   testWidgets('from the page about the device to the issue', (tester) async {
@@ -185,12 +203,45 @@ void main() {
       expect(find.widgetWithText(Dialog, crashed), findsOneWidget);
     });
 
-    testWidgets('a film comes first', (tester) async {
+    testWidgets('a film comes first, also when it is paused or at its end', (tester) async {
       await open(tester, video: _film);
       expect(find.byType(Dialog), findsNothing);
-      player.status!.add(const PlayerStatus(address: _film, width: 1920, height: 1080, ended: true));
-      await tester.pumpAndSettle();
+      for (final status in [
+        plays,
+        const PlayerStatus(address: _film, width: 1920, height: 1080, position: Duration(seconds: 1), paused: true),
+        const PlayerStatus(address: _film, width: 1920, height: 1080, ended: true),
+      ]) {
+        await report(tester, status);
+        expect(find.byType(Dialog), findsNothing);
+      }
+      await closeFilm(tester);
       expect(find.widgetWithText(Dialog, crashed), findsOneWidget);
+      expect(reports.sent, isEmpty);
+    });
+
+    testWidgets('a film that is opened from outside takes the place of the question, which comes back', (tester) async {
+      await open(tester);
+      expect(find.widgetWithText(Dialog, crashed), findsOneWidget);
+      handed.add(_film);
+      await tester.pumpAndSettle();
+      await report(tester, plays);
+      expect(find.byType(Dialog), findsNothing);
+      await closeFilm(tester);
+      expect(find.widgetWithText(Dialog, crashed), findsOneWidget);
+      await tap(tester, 'No thanks');
+      expect(find.byType(Dialog), findsNothing);
+    });
+
+    testWidgets('a film that is open until the program ends leaves the question to the next start', (tester) async {
+      await open(tester, video: _film);
+      await report(tester, plays);
+      Log(lines).end();
+      await open(tester);
+      expect(find.widgetWithText(Dialog, crashed), findsOneWidget);
+      await tap(tester, 'No thanks');
+      Log(lines).end();
+      await open(tester);
+      expect(find.byType(Dialog), findsNothing, reason: 'asked once');
     });
   });
 
@@ -234,21 +285,63 @@ void main() {
     expect(dialog, findsOneWidget);
   });
 
-  testWidgets('new frames that fail wait until the film is paused', (tester) async {
-    await open(tester, video: _film);
-    const film = PlayerStatus(address: _film, width: 1920, height: 1080, position: Duration(seconds: 1));
-    player.status!
-      ..add(film)
-      ..addError(const PlayerException('not_smooth', 'no filter'));
-    await tester.pumpAndSettle();
-    expect(find.byType(Dialog), findsNothing);
-    player.status!.add(
-      const PlayerStatus(address: _film, width: 1920, height: 1080, position: Duration(seconds: 1), paused: true),
+  group('new frames that fail', () {
+    const paused = PlayerStatus(
+      address: _film,
+      width: 1920,
+      height: 1080,
+      position: Duration(seconds: 1),
+      paused: true,
     );
-    await tester.pumpAndSettle();
-    expect(find.byType(Dialog), findsOneWidget);
-    await tap(tester, 'Close');
-    expect(find.byType(Dialog), findsNothing);
+    Future<void> fail(WidgetTester tester) async {
+      await open(tester, video: _film);
+      await report(tester, plays);
+      player.status!.addError(const PlayerException('not_smooth', 'no filter'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
+      await report(tester, paused);
+      expect(find.byType(Dialog), findsNothing);
+    }
+
+    testWidgets('are asked about when the film is closed, and the space key is that of the film', (tester) async {
+      await fail(tester);
+      player.commands.clear();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(player.commands, isNotEmpty);
+      await closeFilm(tester);
+      expect(find.byType(Dialog), findsOneWidget);
+      await tap(tester, 'Close');
+      expect(find.byType(Dialog), findsNothing);
+      expect(reports.sent, isEmpty);
+    });
+
+    testWidgets('are asked about at the next start, before a film', (tester) async {
+      await fail(tester);
+      Log(lines).end();
+      await open(tester);
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(reports.sent, isEmpty);
+      await tap(tester, 'Send report');
+      await tap(tester, 'Send');
+      expect(reports.sent.single['about'], 'not_smooth');
+      await tap(tester, 'Close');
+      Log(lines).end();
+      await open(tester);
+      expect(find.byType(Dialog), findsNothing);
+    });
+
+    testWidgets('or behind the film with which that start begins', (tester) async {
+      await fail(tester);
+      Log(lines).end();
+      await open(tester, video: _film);
+      await report(tester, plays);
+      expect(find.byType(Dialog), findsNothing);
+      await closeFilm(tester);
+      expect(find.byType(Dialog), findsOneWidget);
+      await tap(tester, 'Close');
+      expect(find.byType(Dialog), findsNothing);
+    });
   });
 
   testWidgets('conversions: nothing for what a person can mend, one dialog after the other for the rest', (

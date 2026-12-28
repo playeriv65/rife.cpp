@@ -9,6 +9,7 @@ import '../state/speed_test.dart';
 import '../state/options.dart';
 import 'labels.dart';
 import 'report.dart';
+import 'room.dart';
 
 class QueueList extends StatelessWidget {
   final JobQueue queue;
@@ -51,59 +52,64 @@ class QueueList extends StatelessWidget {
     final l10n = L10n.of(context);
     final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
     final quiet = textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant);
+    final List<Widget> side = switch (job.state) {
+      Waiting() => [Text(l10n.waiting, style: quiet)],
+      Running(progress: (fraction: _, :final remaining?)) => [Text(l10n.remaining(timeText(remaining)), style: quiet)],
+      Running() => const [],
+      Done(:final output) => [
+        TextButton(onPressed: () => onCompare(job, output), child: Text(l10n.compare)),
+        TextButton(onPressed: () => onShow(output), child: Text(browser ? l10n.save : l10n.openFolder)),
+      ],
+      Failed(:final error) => [
+        if (error.code == 'output_exists') TextButton(onPressed: () => queue.replace(job), child: Text(l10n.replace)),
+        ReportButton(error.code),
+      ],
+    };
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 10, 12, 10),
-      child: Row(
-        spacing: 8,
-        children: [
-          Expanded(
-            child: Column(
-              spacing: 4,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(switch (job.state) {
-                  Done(:final output) => output.name,
-                  _ => job.input.name,
-                }, overflow: TextOverflow.ellipsis),
-                switch (job.state) {
-                  Running(:final progress) => LinearProgressIndicator(value: progress?.fraction),
-                  Failed(:final error) => SelectableText(
-                    errorText(l10n, error, processor: _onProcessor(job)),
-                    style: quiet?.copyWith(color: colorScheme.error),
-                  ),
-                  Waiting() => Text(_summary(l10n, job), style: quiet, overflow: TextOverflow.ellipsis),
-                  Done(:final duration, :final megabytes) => Text(
-                    '${timeText(duration)} · ${l10n.megabytes(shortNumber(megabytes, digits: 1))}',
-                    style: quiet,
-                  ),
-                },
-                if (job.notKept.isNotEmpty && job.state is! Failed)
-                  Text(notKeptText(l10n, job.notKept), style: quiet?.copyWith(color: colorScheme.error)),
-              ],
-            ),
-          ),
-          ...switch (job.state) {
-            Waiting() => [Text(l10n.waiting, style: quiet)],
-            Running(progress: (fraction: _, :final remaining?)) => [
-              Text(l10n.remaining(timeText(remaining)), style: quiet),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Large letters leave no room for the texts beside the buttons
+          final below = constraints.maxWidth < 240 * lettersOf(context);
+          return Row(
+            spacing: 8,
+            children: [
+              Expanded(
+                child: Column(
+                  spacing: 4,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(switch (job.state) {
+                      Done(:final output) => output.name,
+                      _ => job.input.name,
+                    }, overflow: TextOverflow.ellipsis),
+                    switch (job.state) {
+                      Running(:final progress) => LinearProgressIndicator(value: progress?.fraction),
+                      Failed(:final error) => SelectableText(
+                        errorText(l10n, error, processor: _onProcessor(job)),
+                        style: quiet?.copyWith(color: colorScheme.error),
+                      ),
+                      Waiting() => Text(_summary(l10n, job), style: quiet, overflow: TextOverflow.ellipsis),
+                      Done(:final duration, :final megabytes) => Text(
+                        '${timeText(duration)} · ${l10n.megabytes(shortNumber(megabytes, digits: 1))}',
+                        style: quiet,
+                      ),
+                    },
+                    if (job.notKept.isNotEmpty && job.state is! Failed)
+                      Text(notKeptText(l10n, job.notKept), style: quiet?.copyWith(color: colorScheme.error)),
+                    if (below && side.isNotEmpty) Wrap(spacing: 8, children: side),
+                  ],
+                ),
+              ),
+              if (!below) ...side,
+              IconButton(
+                tooltip: job.state is Running ? l10n.cancel : l10n.remove,
+                icon: const Icon(Icons.close),
+                onPressed: () => onRemove(job),
+              ),
             ],
-            Running() => const [],
-            Done(:final output) => [
-              TextButton(onPressed: () => onCompare(job, output), child: Text(l10n.compare)),
-              TextButton(onPressed: () => onShow(output), child: Text(browser ? l10n.save : l10n.openFolder)),
-            ],
-            Failed(:final error) => [
-              if (error.code == 'output_exists')
-                TextButton(onPressed: () => queue.replace(job), child: Text(l10n.replace)),
-              ReportButton(error.code),
-            ],
-          },
-          IconButton(
-            tooltip: job.state is Running ? l10n.cancel : l10n.remove,
-            icon: const Icon(Icons.close),
-            onPressed: () => onRemove(job),
-          ),
-        ],
+          );
+        },
       ),
     );
   }

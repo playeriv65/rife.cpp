@@ -81,7 +81,12 @@ export class Film {
       const picture = await new EncodedPacketSink(video).getFirstPacket();
       const description = (await video.getDecoderConfig())?.description;
       const bytes = description && (ArrayBuffer.isView(description) ? new Uint8Array(description.buffer, description.byteOffset) : new Uint8Array(description));
-      more.light ||= !!picture && lightIn(codec, picture.data, bytes);
+      if (picture) {
+        const { light, plus, vision } = lightIn(codec, picture.data, bytes);
+        more.light ||= light;
+        more.plus = plus;
+        more.vision ??= vision;
+      }
       return new Film(input, video, sounds, times, seconds, facts, more, rgb);
     } catch (e) {
       input.dispose();

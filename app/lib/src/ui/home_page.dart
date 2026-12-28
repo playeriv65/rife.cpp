@@ -271,6 +271,7 @@ class _HomePageState extends State<HomePage> {
     data: panelTheme(_section == Section.player ? Brightness.dark : MediaQuery.platformBrightnessOf(context)),
     child: ReportDialogs(
       asked: widget.reportAsked,
+      preferences: widget.preferences,
       devices: widget.devices,
       tuning: widget.tuning,
       playback: widget.playback,
@@ -435,7 +436,7 @@ class _HomePageState extends State<HomePage> {
   Widget _toolPage(L10n l10n, Tool tool) => Column(
     children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 24, 0), // the arrow in line with what is below
+        padding: const EdgeInsets.fromLTRB(16, 12, 0, 0), // the arrow in line with what is below
         child: Row(
           spacing: 4,
           children: [
@@ -444,7 +445,7 @@ class _HomePageState extends State<HomePage> {
               icon: const Icon(Icons.arrow_back),
               onPressed: () => setState(() => _tool = null),
             ),
-            Text(tool.label(l10n), style: Theme.of(context).textTheme.titleLarge),
+            Expanded(child: Text(tool.label(l10n), style: Theme.of(context).textTheme.titleLarge)),
           ],
         ),
       ),

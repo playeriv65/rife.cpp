@@ -41,6 +41,7 @@ Exit status: 0 done; 1 the action failed; 2 not run (wrong arguments, a program,
 | `no_encoder` | 2 | nothing on this computer encodes the codec |
 | `input_missing` | 1 | |
 | `input_unreadable` | 1 | not a video, or damaged |
+| `dolby_vision_only` | 1 | the picture has only colours of Dolby Vision and would be wrong without its data: profile 5, and 10 and 20 without a compatible picture; nothing is written |
 | `rate_reached` | 1 | the video has the wanted frame rate already, so every frame would stay as it is |
 | `output_exists` | 1 | |
 | `output_unwritable` | 1 | |
@@ -233,7 +234,7 @@ program `curl`, on Windows that of the system with the proxy of the system setti
 
 The writing actions take `input` and `output`. Without `output` the file goes beside the input under the input's name with an addition that says what was done. The container is that of the
 input where it can hold the result (mp4, mov, m4v), else mkv. All return `output`, `frames`, `fps`, `duration_s`, `codec`, `size_mb`; a dry run returns the same as estimates and `expected_s`,
-the time the work will take. `not_kept` lists what of the video the result does not have: `alpha`, `4:4:4` or `4:2:2` (the result has less colour), the depth such as `12 bit`, `HDR metadata` (mastering display, MaxCLL and MaxFALL: ffmpeg writes them from 9.0 on), `subtitles`. Without `--progress` a line
+the time the work will take. `not_kept` lists what of the video the result does not have: `alpha`, `4:4:4` or `4:2:2` (the result has less colour), the depth such as `12 bit`, `HDR metadata` (mastering display, MaxCLL and MaxFALL: ffmpeg writes them from 9.0 on), `HDR10+` and `Dolby Vision` (data that change with the picture; what is left is the HDR10, HLG or SDR picture that they belong to), `subtitles`. Without `--progress` a line
 on stderr says it before the work begins.
 
 | action | parameter | default | |

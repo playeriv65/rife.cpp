@@ -1,11 +1,25 @@
-// Whether a file has subtitles, chapters and HDR metadata, which Mediabunny does not tell. Only the places in which mp4 and Matroska list them are read, and the
+// Whether a file has subtitles, chapters and data about its light, which Mediabunny does not tell. Only the places in which mp4 and Matroska list them are read, and the
 // first picture.
 import { IsobmffInputFormat, MatroskaInputFormat, type InputFormat, type VideoCodec } from './mediabunny.js';
 
-export interface Extras {
+export interface Light {
+  light: boolean; // mastering display or MaxCLL and MaxFALL
+  plus: boolean; // HDR10+
+  // Dolby Vision. beside: with a picture that others show as HDR10, HLG or SDR; alone: the picture has colours of its own and is wrong without the data
+  vision?: 'beside' | 'alone';
+}
+export interface Extras extends Light {
   subtitles: boolean;
   chapters: boolean;
-  light: boolean; // mastering display or MaxCLL and MaxFALL
+}
+const NOTHING: Extras = { subtitles: false, chapters: false, light: false, plus: false };
+
+const RECORDS = ['dvcC', 'dvvC', 'dvwC'];
+// The record of Dolby Vision in a container, at `at`. As `probe` in cli/media.cpp: before profile 10 a missing compatibility can also mean an old record
+function visionOf(d: DataView, at: number, end: number): 'beside' | 'alone' {
+  const profile = d.getUint8(at + 2) >> 1;
+  const compatible = end - at > 4 && d.getUint8(at + 4) >> 4 > 0;
+  return profile === 5 || (profile >= 10 && !compatible) ? 'alone' : 'beside';
 }
 
 type Read = (at: number, bytes: number) => Promise<DataView<ArrayBuffer>>; // less at the end of the file
@@ -38,7 +52,7 @@ async function mp4(read: Read): Promise<Extras> {
     if (b.type === 'moov') moov = await read(b.at, b.end - b.at);
     at = b.end;
   }
-  if (!moov) return { subtitles: false, chapters: false, light: false };
+  if (!moov) return NOTHING;
   const d = moov;
   const inside = (of: Box[], ...path: string[]): Box[] =>
     path.reduce((all, type, i) => all.filter((b) => b.type === type).flatMap((b) => (i < path.length - 1 ? boxes(d, b.at, b.end) : [b])), of);
@@ -51,8 +65,15 @@ async function mp4(read: Read): Promise<Extras> {
   // Behind the fields that all kinds of pictures have
   const pictures = tracks.filter((t) => inside(t, 'mdia', 'hdlr').some((b) => word(d, b.at + 8) === 'vide'));
   const kinds = pictures.flatMap((t) => inside(t, 'mdia', 'minf', 'stbl', 'stsd')).flatMap((b) => boxes(d, b.at + 8, b.end));
-  const light = kinds.some((b) => boxes(d, b.at + 78, b.end).some(({ type }) => ['mdcv', 'clli', 'SmDm', 'CoLL'].includes(type)));
-  return { subtitles: texts.some((t) => !chapters.has(id(t))), chapters: chapters.size > 0 || inside(top, 'udta', 'chpl').length > 0, light };
+  const about = kinds.flatMap((b) => boxes(d, b.at + 78, b.end));
+  const record = about.find(({ type }) => RECORDS.includes(type));
+  return {
+    subtitles: texts.some((t) => !chapters.has(id(t))),
+    chapters: chapters.size > 0 || inside(top, 'udta', 'chpl').length > 0,
+    light: about.some(({ type }) => ['mdcv', 'clli', 'SmDm', 'CoLL'].includes(type)),
+    plus: false, // only the pictures say it
+    vision: record && visionOf(d, record.at, record.end),
+  };
 }
 
 const SEGMENT = 0x18538067;
@@ -63,6 +84,9 @@ const TRACK_TYPE = 0x83;
 const VIDEO = 0xe0;
 const COLOUR = 0x55b0;
 const LIGHT = [0x55bc, 0x55bd, 0x55d0]; // MaxCLL, MaxFALL, MasteringMetadata
+const ADDITION = 0x41e4; // BlockAdditionMapping, with BlockAddIDType and BlockAddIDExtraData
+const ADDITION_TYPE = 0x41e7;
+const ADDITION_DATA = 0x41ed;
 const CHAPTERS = 0x1043a770;
 const SEEK_HEAD = 0x114d9b74;
 const SEEK = 0x4dbb;
@@ -96,7 +120,7 @@ function elements(d: DataView, id: number, from = 0, end = d.byteLength): Elemen
 }
 
 async function matroska(read: Read): Promise<Extras> {
-  const found = { subtitles: false, chapters: false, light: false };
+  const found = { ...NOTHING };
   for (let at = 0; ;) {
     const head = await read(at, 12);
     if (head.byteLength < 12) return found;
@@ -110,6 +134,11 @@ async function matroska(read: Read): Promise<Extras> {
       if (e.id === TRACKS) {
         found.subtitles = values(ENTRY, TRACK_TYPE).includes(17);
         const colours = [VIDEO, COLOUR].reduce((all, id) => all.flatMap((o) => elements(d, id, o.at, o.end)), elements(d, ENTRY));
+        for (const a of elements(d, ENTRY).flatMap((o) => elements(d, ADDITION, o.at, o.end))) {
+          const [type] = elements(d, ADDITION_TYPE, a.at, a.end);
+          const [data] = elements(d, ADDITION_DATA, a.at, a.end);
+          if (type && data && RECORDS.includes(word(d, type.end - 4))) found.vision = visionOf(d, data.at, data.end);
+        }
         found.light = colours.some((c) => LIGHT.some((id) => elements(d, id, c.at, c.end).length > 0));
       } else found.chapters ||= values(SEEK, SEEK_ID).includes(CHAPTERS);
     }
@@ -126,7 +155,7 @@ export async function extras(url: string, format: InputFormat): Promise<Extras> 
   };
   if (format instanceof IsobmffInputFormat) return mp4(read);
   if (format instanceof MatroskaInputFormat) return matroska(read);
-  return { subtitles: false, chapters: false, light: false };
+  return NOTHING;
 }
 
 // Units of H.264 and HEVC, each behind its length in so many bytes; 0: behind 0, 0, 1
@@ -144,26 +173,31 @@ function units(d: Uint8Array, lengthBytes: number): Uint8Array[] {
   return starts.map((from, i) => d.subarray(from, starts[i + 1] - 3 || d.length));
 }
 
-// Types of the messages in a unit of additional information
-function messages(unit: Uint8Array, header: number): number[] {
+interface Message {
+  type: number;
+  data: Uint8Array;
+}
+
+// The messages in a unit of additional information
+function messages(unit: Uint8Array, header: number): Message[] {
   const d = unit.filter((byte, i) => !(byte === 3 && i > 1 && !unit[i - 1] && !unit[i - 2])); // those only keep 0, 0, 1 from appearing
-  const all: number[] = [];
+  const all: Message[] = [];
   for (let at = header; at + 2 < d.length;) {
     const number = () => {
       let sum = 0;
       while (d[at] === 255) sum += d[at++];
       return sum + d[at++];
     };
-    all.push(number());
+    const type = number();
     const size = number();
-    at += size;
+    all.push({ type, data: d.subarray(at, (at += size)) });
   }
   return all;
 }
 
-// Types of the metadata in the data of an AV1 picture
-function metadata(d: Uint8Array): number[] {
-  const all: number[] = [];
+// The metadata in the data of an AV1 picture
+function metadata(d: Uint8Array): Message[] {
+  const all: Message[] = [];
   for (let at = 0; at < d.length;) {
     const head = d[at];
     at += head & 4 ? 2 : 1;
@@ -175,18 +209,38 @@ function metadata(d: Uint8Array): number[] {
         more = d[at++] > 127;
       }
     }
-    if (((head >> 3) & 15) === 5) all.push(d[at]);
+    if (((head >> 3) & 15) === 5) all.push({ type: d[at], data: d.subarray(at + 1, at + size) });
     at += size;
   }
   return all;
 }
 
-// The same as `light`, in the first picture: most files have it only there. `description`: of WebCodecs
-export function lightIn(codec: VideoCodec, picture: Uint8Array, description?: Uint8Array): boolean {
-  if (codec === 'av1') return metadata(picture).some((type) => type === 1 || type === 2);
-  if (codec !== 'avc' && codec !== 'hevc') return false;
-  const [kind, header, lengths] = codec === 'hevc' ? [(byte: number) => (byte >> 1) & 63, 2, 21] : [(byte: number) => byte & 31, 1, 4];
-  return units(picture, description ? (description[lengths] & 3) + 1 : 0)
-    .filter((unit) => kind(unit[0]) === (codec === 'hevc' ? 39 : 6))
-    .some((unit) => messages(unit, header).some((type) => type === 137 || type === 144));
+// How the messages of a maker begin (ITU-T T.35): the United States, the maker, and what it is
+const PLUS = [0xb5, 0, 0x3c, 0, 1, 4]; // SMPTE ST 2094-40
+const VISION = [0xb5, 0, 0x3b, 0, 0, 8, 0];
+const starts = (d: Uint8Array, with_: number[]) => with_.every((byte, i) => d[i] === byte);
+
+// What the first picture says: most files have it only there. `description`: of WebCodecs
+export function lightIn(codec: VideoCodec, picture: Uint8Array, description?: Uint8Array): Light {
+  if (codec === 'av1') {
+    const all = metadata(picture);
+    const makers = all.filter(({ type }) => type === 4);
+    return {
+      light: all.some(({ type }) => type === 1 || type === 2),
+      plus: makers.some(({ data }) => starts(data, PLUS)),
+      vision: makers.some(({ data }) => starts(data, VISION)) ? 'beside' : undefined,
+    };
+  }
+  if (codec !== 'avc' && codec !== 'hevc') return { light: false, plus: false };
+  const hevc = codec === 'hevc';
+  const kind = (unit: Uint8Array) => (hevc ? (unit[0] >> 1) & 63 : unit[0] & 31);
+  const all = units(picture, description ? (description[hevc ? 21 : 4] & 3) + 1 : 0);
+  const said = all.filter((unit) => kind(unit) === (hevc ? 39 : 6)).flatMap((unit) => messages(unit, hevc ? 2 : 1));
+  // Behind the header and a byte 0x19: 6 bits of type, 11 of format, 4 of the profile, which is 0 for colours of its own
+  const vision = hevc && all.find((unit) => kind(unit) === 62 && unit[2] === 0x19);
+  return {
+    light: said.some(({ type }) => type === 137 || type === 144),
+    plus: said.some(({ type, data }) => type === 4 && starts(data, PLUS)),
+    vision: vision ? ((vision[5] >> 3) & 15 ? 'beside' : 'alone') : undefined,
+  };
 }

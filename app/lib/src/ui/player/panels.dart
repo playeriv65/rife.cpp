@@ -377,18 +377,13 @@ class PanelCard extends StatelessWidget {
       onChosen: (speed) => controls.set(Setting.speed, speed),
     ),
     Heading(l10n.oneFrame),
-    Row(
-      spacing: 6,
-      children: [
-        for (final (act, icon, name) in [
-          (Act.frameBack, Icons.keyboard_arrow_left, l10n.previousFrame),
-          (Act.frameForward, Icons.keyboard_arrow_right, l10n.nextFrame),
-        ])
-          Expanded(
-            child: PanelButton(icon: icon, label: name, onTap: () => controls.act(act)),
-          ),
-      ],
-    ),
+    PanelButtons([
+      for (final (act, icon, name) in [
+        (Act.frameBack, Icons.keyboard_arrow_left, l10n.previousFrame),
+        (Act.frameForward, Icons.keyboard_arrow_right, l10n.nextFrame),
+      ])
+        PanelButton(icon: icon, label: name, onTap: () => controls.act(act)),
+    ]),
     Heading(l10n.repeat),
     Toggle(l10n.repeatVideo, on: _media.repeats, onChanged: (_) => controls.act(Act.repeat)),
   ];
@@ -447,15 +442,10 @@ class PanelCard extends StatelessWidget {
       ],
       if (controls.can(Act.screenshot)) ...[
         Heading(l10n.screenshot),
-        Row(
-          spacing: 6,
-          children: [
-            for (final (act, name) in [(Act.screenshot, l10n.withSubtitles), (Act.screenshotFilm, l10n.filmOnly)])
-              Expanded(
-                child: PanelButton(icon: Icons.photo_camera_outlined, label: name, onTap: () => controls.act(act)),
-              ),
-          ],
-        ),
+        PanelButtons([
+          for (final (act, name) in [(Act.screenshot, l10n.withSubtitles), (Act.screenshotFilm, l10n.filmOnly)])
+            PanelButton(icon: Icons.photo_camera_outlined, label: name, onTap: () => controls.act(act)),
+        ]),
       ],
     ];
   }
@@ -501,10 +491,11 @@ class PanelCard extends StatelessWidget {
       for (final (label, keys) in acts.where((line) => line.$2.every(controls.can)))
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 3.5),
-          child: Row(
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
             spacing: 12,
             children: [
-              Expanded(child: Text(label)),
+              Text(label),
               Text(keys.map((act) => keyText(act.keys.first)).join('   '), style: const TextStyle(color: Look.soft)),
             ],
           ),

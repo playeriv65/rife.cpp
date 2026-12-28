@@ -325,6 +325,114 @@ def test_hdr_that_cannot_be_kept_is_named(rife, hdr_clip, tmp_path, monkeypatch,
     assert light(result['output']) == pytest.approx(able or {})
 
 
+# What follows a picture of Dolby Vision, without its header: made by `dovi_tool generate` (2.3.5) for profiles 5 and 8.1
+RPU = {
+    5: '190809004061b6506f003ff801ffc00fffd0000008000006800000400000340000030200000301a2000031f06912000fc5b04432000010bea57000000300008000000300800000042b9'
+       'fea3fea3fea342b9fea3fea3fea342b9ffff000000300000300000300064200f80e1530100a0000030000030000030024180fa000040fa0064002f4c74380',
+    8: '19080908406136506f003ff801ffc00fffd0000008000006800000400000340000030200000301a2566000035ea2566f9fceb1c256644ca00000100000030080000003008000000301c'
+       '36224301860a5e308e0514000001a63e5affff000000300000300000300060200f80e1530100a0000030000030000030024180fa000040fa00640a3c503f380',
+}  # fmt: skip
+
+
+def hdr10_plus():
+    """The message of a picture with one window (SMPTE ST 2094-40): the brightness of the screen, that of the picture, no curve"""
+    fields = [(1, 2), (400, 27), (0, 1), *[(5000, 17)] * 3, (1000, 17), (0, 4), (300, 10), (0, 1), (0, 1), (0, 1)]
+    bits = ''.join(f'{value:0{n}b}' for value, n in fields)
+    bits += '0' * (-len(bits) % 8)
+    data = bytes.fromhex('b5003c00010401') + int(bits, 2).to_bytes(len(bits) // 8, 'big')
+    escaped = re.sub(rb'\x00\x00(?=[\x00-\x03])', b'\0\0\3', bytes([4, len(data)]) + data)
+    return b'\x4e\1' + escaped + b'\x80'
+
+
+def with_record(mp4, profile, compatible):
+    """The file with the box that names the profile of Dolby Vision"""
+    record = bytes([1, 0, profile << 1, 1 << 3 | 0b101, compatible << 4]) + bytes(19)
+    box = (8 + len(record)).to_bytes(4, 'big') + (b'dvcC' if profile < 8 else b'dvvC') + record
+    data = mp4.read_bytes()
+    at = data.index(b'hvcC') - 4
+    data = data[:at] + box + data[at:]
+    for name in (
+        b'moov',
+        b'trak',
+        b'mdia',
+        b'minf',
+        b'stbl',
+        b'stsd',
+        b'hev1',
+    ):  # behind the pictures, whose places stay
+        size = data.rindex(name) - 4
+        data = (
+            data[:size]
+            + (int.from_bytes(data[size : size + 4], 'big') + len(box)).to_bytes(4, 'big')
+            + data[size + 4 :]
+        )
+    mp4.write_bytes(data)
+
+
+@pytest.fixture
+def dynamic_clip(hdr_clip, tmp_path):
+    def make(end, plus, rpu, record, transfer='smpte2084'):
+        """HDR10+ and Dolby Vision as they are in films: with every picture, and Dolby Vision in the container too"""
+        run(FFMPEG, '-v', 'error', '-i', hdr_clip(':bframes=0', transfer), '-c', 'copy', '-y', tmp_path / 'plain.hevc')
+        units = re.split(rb'\x00{2,3}\x01', (tmp_path / 'plain.hevc').read_bytes())[1:]
+        after = [b'\x7c\1' + bytes.fromhex(RPU[rpu])] if rpu else []
+        stream = []
+        for unit in units:
+            picture = unit[0] >> 1 < 32
+            stream += [*([hdr10_plus()] if plus and picture else []), unit, *(after if picture else [])]
+        raw, boxed, clip = tmp_path / 'raw.hevc', tmp_path / 'boxed.mp4', tmp_path / f'film.{end}'
+        raw.write_bytes(b''.join(b'\0\0\0\1' + unit for unit in stream))
+        run(FFMPEG, '-v', 'error', '-r', 24, '-i', raw, '-c', 'copy', '-tag:v', 'hev1', '-y', boxed)
+        if record:
+            with_record(boxed, *record)
+        run(FFMPEG, '-v', 'error', '-i', boxed, '-c', 'copy', '-strict', 'unofficial', '-y', clip)
+        return clip
+
+    return make
+
+
+@pytest.mark.parametrize(
+    'end, plus, rpu, record, transfer, lost',
+    [
+        ('mp4', True, None, None, 'smpte2084', ['HDR10+']),
+        ('mkv', True, None, None, 'smpte2084', ['HDR10+']),
+        ('mp4', False, 8, (8, 1), 'smpte2084', ['Dolby Vision']),
+        ('mkv', True, 8, (8, 1), 'smpte2084', ['HDR10+', 'Dolby Vision']),
+        ('mp4', False, 8, (8, 4), 'arib-std-b67', ['Dolby Vision']),
+        ('mp4', False, 8, (8, 0), 'smpte2084', ['Dolby Vision']),  # old records are too short to name what it is compatible with
+        ('ts', False, 8, None, 'smpte2084', ['Dolby Vision']),  # only the pictures say it
+        ('mp4', False, None, None, 'smpte2084', []),
+    ],
+)  # fmt: skip
+def test_hdr_that_changes_with_the_picture_is_named(
+    rife, dynamic_clip, tmp_path, end, plus, rpu, record, transfer, lost
+):
+    clip = dynamic_clip(end, plus, rpu, record, transfer)
+    plan = rife('video.interpolate', '--dry-run', input=clip, output=tmp_path / 'out.mkv')
+    assert plan['not_kept'] == lost
+    assert rife('video.interpolate', input=clip, output=tmp_path / 'out.mkv')['not_kept'] == lost
+
+
+@pytest.mark.parametrize(
+    'end, rpu, record, transfer',
+    [
+        ('mp4', 5, (5, 0), 'unknown'),
+        ('mkv', 5, (5, 0), 'smpte2084'),  # since 2023 with the names of PQ and BT.2020
+        ('mp4', None, (10, 0), 'unknown'),
+        ('ts', 5, None, 'unknown'),
+    ],
+)
+def test_dolby_vision_without_other_colours_is_refused(rife, dynamic_clip, tmp_path, end, rpu, record, transfer):
+    clip = dynamic_clip(end, False, rpu, record, transfer)
+    before = sorted(tmp_path.iterdir())
+    for action in ('video.interpolate', 'video.slow_motion', 'video.compare'):
+        for options in ([], ['--dry-run']):
+            error = rife(action, *options, input=clip, output=tmp_path / 'out.mkv', status=1)
+            assert error['code'] == 'dolby_vision_only' and 'Dolby Vision' in error['message']
+    assert sorted(tmp_path.iterdir()) == before
+    assert rife('video.probe', input=clip)['codec'] == 'hevc'
+
+
 def test_a_person_reads_what_is_not_kept(program, tmp_path, monkeypatch):
     monkeypatch.setenv('RIFE_FFMPEG', FFMPEG)
     clip = tmp_path / 'clip.mov'

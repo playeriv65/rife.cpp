@@ -157,6 +157,9 @@ class L10nEn extends L10n {
   String get hdrMetadata => 'HDR metadata';
 
   @override
+  String get dolbyVision => 'Dolby Vision';
+
+  @override
   String get comma => ', ';
 
   @override
@@ -231,6 +234,10 @@ class L10nEn extends L10n {
 
   @override
   String get errorInputUnreadable => 'Not a video, or damaged.';
+
+  @override
+  String get errorDolbyVisionOnly =>
+      'This Dolby Vision video has no HDR10, HLG or SDR base layer (profile 5, for example). The colours of the result would be wrong, so it was not converted.';
 
   @override
   String get errorRateReached => 'The video has this frame rate already; every frame would stay as it is.';

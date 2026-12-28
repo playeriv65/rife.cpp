@@ -157,6 +157,9 @@ class L10nZh extends L10n {
   String get hdrMetadata => 'HDR 元数据';
 
   @override
+  String get dolbyVision => '杜比视界';
+
+  @override
   String get comma => '、';
 
   @override
@@ -231,6 +234,9 @@ class L10nZh extends L10n {
 
   @override
   String get errorInputUnreadable => '文件不是视频，或已损坏。';
+
+  @override
+  String get errorDolbyVisionOnly => '该杜比视界视频不含兼容 HDR10、HLG 或 SDR 的基础层（例如 Profile 5），转换后颜色会出错，因此未进行转换。';
 
   @override
   String get errorRateReached => '视频已达到该帧率，无需补帧。';

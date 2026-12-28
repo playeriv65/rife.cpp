@@ -139,14 +139,11 @@ class _ViewerState extends State<_Viewer> {
     final player = _player;
     if (player == null) {
       return switch (_error) {
-        final error? => Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        final error? => Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
-          children: [
-            Flexible(child: Text(errorText(l10n, error))),
-            ReportButton(error.code),
-            close,
-          ],
+          children: [Text(errorText(l10n, error)), ReportButton(error.code), close],
         ),
         null => const SizedBox.shrink(),
       };
@@ -159,91 +156,103 @@ class _ViewerState extends State<_Viewer> {
       },
       child: Focus(
         autofocus: true,
-        child: Column(
-          spacing: 8,
-          children: [
-            Expanded(
-              child: FrameView(
-                player: player,
-                sideBySide: _sideBySide,
-                captions: [for (final clip in player.clips) l10n.fps(shortNumber(clip.info.fps / clip.slowdown))],
+        child: LayoutBuilder(
+          builder: (context, constraints) => Column(
+            spacing: 8,
+            children: [
+              Expanded(
+                child: FrameView(
+                  player: player,
+                  sideBySide: _sideBySide,
+                  captions: [for (final clip in player.clips) l10n.fps(shortNumber(clip.info.fps / clip.slowdown))],
+                ),
               ),
-            ),
-            ListenableBuilder(
-              listenable: player,
-              builder: (context, _) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Slider(
-                    max: (player.length - 1).toDouble(),
-                    value: player.position.toDouble(),
-                    onChanged: (value) {
-                      player.pause();
-                      player.seek(value.round());
-                    },
-                  ),
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 16,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: l10n.previousFrame,
-                            icon: const Icon(Icons.skip_previous),
-                            onPressed: () => player.step(-1),
-                          ),
-                          IconButton(
-                            tooltip: player.playing ? l10n.pause : l10n.play,
-                            icon: Icon(player.playing ? Icons.pause : Icons.play_arrow),
-                            onPressed: player.playing ? player.pause : player.play,
-                          ),
-                          IconButton(
-                            tooltip: l10n.nextFrame,
-                            icon: const Icon(Icons.skip_next),
-                            onPressed: () => player.step(1),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(timeText(player.timeOf(player.position), fraction: true)),
+              // Large letters in a small window need more than there is
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: constraints.maxHeight / 2),
+                child: SingleChildScrollView(
+                  child: ListenableBuilder(
+                    listenable: player,
+                    builder: (context, _) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Slider(
+                          max: (player.length - 1).toDouble(),
+                          value: player.position.toDouble(),
+                          onChanged: (value) {
+                            player.pause();
+                            player.seek(value.round());
+                          },
+                        ),
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 16,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: l10n.previousFrame,
+                                  icon: const Icon(Icons.skip_previous),
+                                  onPressed: () => player.step(-1),
+                                ),
+                                IconButton(
+                                  tooltip: player.playing ? l10n.pause : l10n.play,
+                                  icon: Icon(player.playing ? Icons.pause : Icons.play_arrow),
+                                  onPressed: player.playing ? player.pause : player.play,
+                                ),
+                                IconButton(
+                                  tooltip: l10n.nextFrame,
+                                  icon: const Icon(Icons.skip_next),
+                                  onPressed: () => player.step(1),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(timeText(player.timeOf(player.position), fraction: true)),
+                              ],
+                            ),
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              children: [
+                                SegmentedButton(
+                                  showSelectedIcon: false,
+                                  segments: [
+                                    for (final (speed, label) in const [(1.0, '1×'), (0.5, '½×'), (0.25, '¼×')])
+                                      ButtonSegment(value: speed, label: Text(label)),
+                                  ],
+                                  selected: {player.speed},
+                                  onSelectionChanged: (speeds) => player.speed = speeds.single,
+                                ),
+                                SegmentedButton(
+                                  showSelectedIcon: false,
+                                  segments: [
+                                    ButtonSegment(value: false, icon: const Icon(Icons.compare), tooltip: l10n.divider),
+                                    ButtonSegment(
+                                      value: true,
+                                      icon: const Icon(Icons.view_column),
+                                      tooltip: l10n.sideBySide,
+                                    ),
+                                  ],
+                                  selected: {_sideBySide},
+                                  onSelectionChanged: (modes) => setState(() => _sideBySide = modes.single),
+                                ),
+                                close,
+                              ],
+                            ),
+                          ],
+                        ),
+                        if (player.error case final error?) ...[
+                          Text(errorText(l10n, error), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                          ReportButton(error.code),
                         ],
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 8,
-                        children: [
-                          SegmentedButton(
-                            showSelectedIcon: false,
-                            segments: [
-                              for (final (speed, label) in const [(1.0, '1×'), (0.5, '½×'), (0.25, '¼×')])
-                                ButtonSegment(value: speed, label: Text(label)),
-                            ],
-                            selected: {player.speed},
-                            onSelectionChanged: (speeds) => player.speed = speeds.single,
-                          ),
-                          SegmentedButton(
-                            showSelectedIcon: false,
-                            segments: [
-                              ButtonSegment(value: false, icon: const Icon(Icons.compare), tooltip: l10n.divider),
-                              ButtonSegment(value: true, icon: const Icon(Icons.view_column), tooltip: l10n.sideBySide),
-                            ],
-                            selected: {_sideBySide},
-                            onSelectionChanged: (modes) => setState(() => _sideBySide = modes.single),
-                          ),
-                          close,
-                        ],
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                  if (player.error case final error?) ...[
-                    Text(errorText(l10n, error), style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                    ReportButton(error.code),
-                  ],
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

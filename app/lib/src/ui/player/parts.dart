@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../model/act.dart';
+import '../room.dart';
 import 'key_names.dart';
 import 'on_picture.dart';
 import 'path_text.dart';
@@ -491,6 +492,9 @@ class PanelButton extends StatelessWidget {
   final VoidCallback? onTap;
   const PanelButton({super.key, required this.icon, required this.label, required this.onTap});
 
+  /// Beside the text: its edges, the icon and the gap between them.
+  static const around = 2 * 14 + 18 + 8.0;
+
   @override
   Widget build(BuildContext context) => ExcludeFocus(
     child: TextButton.icon(
@@ -506,4 +510,25 @@ class PanelButton extends StatelessWidget {
       label: Text(label),
     ),
   );
+}
+
+/// Buttons of the same width beside each other, or below each other where a word has no room.
+class PanelButtons extends StatelessWidget {
+  final List<PanelButton> buttons;
+  const PanelButtons(this.buttons, {super.key});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final words = [for (final button in buttons) ...button.label.split(' ')];
+      final least = widthOf(context, words, Theme.of(context).textTheme.labelLarge) + PanelButton.around;
+      return constraints.maxWidth < buttons.length * (least + _gap) - _gap
+          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: _gap, children: buttons)
+          : Row(
+              spacing: _gap,
+              children: [for (final button in buttons) Expanded(child: button)],
+            );
+    },
+  );
+  static const _gap = 6.0;
 }

@@ -8,6 +8,7 @@ import '../../state/recent.dart';
 import '../labels.dart';
 import '../preparation.dart';
 import '../report.dart';
+import '../room.dart';
 import 'link_field.dart';
 import 'path_text.dart';
 
@@ -55,76 +56,88 @@ class _WelcomeState extends State<Welcome> {
       duration: const Duration(milliseconds: 150),
       color: widget.highlighted ? colorScheme.primaryContainer : colorScheme.surface,
       padding: const EdgeInsets.all(24),
-      child: Column(
-        children: [
-          Expanded(
-            child: Center(
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    const CustomPaint(size: Size.square(88), painter: _Mark()),
-                    const SizedBox(height: 28),
-                    if (widget.playback.handheld == null) ...[
-                      Text(l10n.dropVideo, style: textTheme.headlineSmall),
-                      if (widget.browser) ...[
-                        const SizedBox(height: 8),
-                        Text(l10n.staysHere, style: TextStyle(color: colorScheme.onSurfaceVariant)),
-                      ],
+      child: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          children: [
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      const CustomPaint(size: Size.square(88), painter: _Mark()),
                       const SizedBox(height: 28),
-                    ],
-                    if (_linking)
-                      SizedBox(
-                        width: 480,
-                        child: LinkField(onOpen: widget.playback.open, onClose: () => setState(() => _linking = false)),
-                      )
-                    else
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        alignment: WrapAlignment.center,
-                        children: [
-                          FilledButton.icon(
-                            style: const ButtonStyle(padding: padding),
-                            onPressed: widget.onPick,
-                            icon: const Icon(Icons.folder_open),
-                            label: Text(l10n.openFile),
+                      if (widget.playback.handheld == null) ...[
+                        Text(l10n.dropVideo, style: textTheme.headlineSmall),
+                        if (widget.browser) ...[
+                          const SizedBox(height: 8),
+                          Text(l10n.staysHere, style: TextStyle(color: colorScheme.onSurfaceVariant)),
+                        ],
+                        const SizedBox(height: 28),
+                      ],
+                      if (_linking)
+                        SizedBox(
+                          width: 480,
+                          child: LinkField(
+                            onOpen: widget.playback.open,
+                            onClose: () => setState(() => _linking = false),
                           ),
-                          OutlinedButton.icon(
-                            style: const ButtonStyle(padding: padding),
-                            onPressed: () => setState(() => _linking = true),
-                            icon: const Icon(Icons.link),
-                            label: Text(l10n.openLink),
-                          ),
-                          if (widget.playback.demo != null)
+                        )
+                      else
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            FilledButton.icon(
+                              style: const ButtonStyle(padding: padding),
+                              onPressed: widget.onPick,
+                              icon: const Icon(Icons.folder_open),
+                              label: Text(l10n.openFile),
+                            ),
                             OutlinedButton.icon(
                               style: const ButtonStyle(padding: padding),
-                              onPressed: switch (widget.comparison) {
-                                final comparison? when !_hasNoWebGpu => comparison.open,
-                                _ => widget.playback.openDemo,
-                              },
-                              icon: const Icon(Icons.play_circle_outline),
-                              label: Text(l10n.playDemo),
+                              onPressed: () => setState(() => _linking = true),
+                              icon: const Icon(Icons.link),
+                              label: Text(l10n.openLink),
                             ),
-                        ],
-                      ),
-                    if (widget.playback.recent.all case final all when all.isNotEmpty) ...[
-                      const SizedBox(height: 40),
-                      SizedBox(
-                        width: 560,
-                        child: _Recent(playback: widget.playback, seen: all.take(5).toList()),
-                      ),
+                            if (widget.playback.demo != null)
+                              OutlinedButton.icon(
+                                style: const ButtonStyle(padding: padding),
+                                onPressed: switch (widget.comparison) {
+                                  final comparison? when !_hasNoWebGpu => comparison.open,
+                                  _ => widget.playback.openDemo,
+                                },
+                                icon: const Icon(Icons.play_circle_outline),
+                                label: Text(l10n.playDemo),
+                              ),
+                          ],
+                        ),
+                      if (widget.playback.recent.all case final all when all.isNotEmpty) ...[
+                        const SizedBox(height: 40),
+                        SizedBox(
+                          width: 560,
+                          child: _Recent(playback: widget.playback, seen: all.take(5).toList()),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-          ListenableBuilder(
-            listenable: widget.devices,
-            builder: (context, _) =>
-                _hasNoWebGpu ? _noWebGpu(l10n) : PreparationLine(devices: widget.devices, fps: widget.playback.fps),
-          ),
-        ],
+            // Large letters in a small window need more than there is
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: constraints.maxHeight / 2),
+              child: SingleChildScrollView(
+                child: ListenableBuilder(
+                  listenable: widget.devices,
+                  builder: (context, _) => _hasNoWebGpu
+                      ? _noWebGpu(l10n)
+                      : PreparationLine(devices: widget.devices, fps: widget.playback.fps),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -153,65 +166,69 @@ class _Recent extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
     final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 12, bottom: 6),
-          child: Text(l10n.recentlyOpened, style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant)),
-        ),
-        for (final (:address, :title, :position, :duration) in seen)
-          InkWell(
-            onTap: () => playback.open(address),
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 5, 2, 5),
-              child: Row(
-                spacing: 12,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                        PathText(
-                          placeText(address, title),
-                          style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (position > Duration.zero) ...[
-                    SizedBox(
-                      width: 72,
-                      child: LinearProgressIndicator(
-                        value: position.inSeconds / duration.inSeconds,
-                        minHeight: 3,
-                        borderRadius: BorderRadius.circular(2),
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 12, bottom: 6),
+            child: Text(l10n.recentlyOpened, style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant)),
+          ),
+          for (final (:address, :title, :position, :duration) in seen)
+            InkWell(
+              onTap: () => playback.open(address),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 5, 2, 5),
+                child: Row(
+                  spacing: 12,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          PathText(
+                            placeText(address, title),
+                            style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                          ),
+                        ],
                       ),
                     ),
-                    SizedBox(
-                      width: 56,
-                      child: Text(
-                        timeText(position),
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                          color: colorScheme.onSurfaceVariant,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                    if (position > Duration.zero) ...[
+                      // With large letters the name needs the room
+                      if (lettersOf(context) < 1.5 || constraints.maxWidth >= 480)
+                        SizedBox(
+                          width: 72,
+                          child: LinearProgressIndicator(
+                            value: position.inSeconds / duration.inSeconds,
+                            minHeight: 3,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      SizedBox(
+                        width: 56 * lettersOf(context),
+                        child: Text(
+                          timeText(position),
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            color: colorScheme.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
+                    ],
+                    IconButton(
+                      onPressed: () => playback.forget(address),
+                      tooltip: l10n.remove,
+                      icon: const Icon(Icons.close, size: 16),
                     ),
                   ],
-                  IconButton(
-                    onPressed: () => playback.forget(address),
-                    tooltip: l10n.remove,
-                    icon: const Icon(Icons.close, size: 16),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }

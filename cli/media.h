@@ -15,6 +15,12 @@
 std::string program(const char* name);  // ffmpeg or ffprobe: RIFE_FFMPEG and its folder, beside this program, in the folders of PATH; throws ffmpeg_missing
 std::string own_folder();
 
+enum class DolbyVision {
+  kNone,
+  kBeside,  // its data lie beside a picture that others show as HDR10, HLG or SDR
+  kAlone,   // the picture has colours of its own (IPT-PQ-c2) and is wrong without the data: profile 5, and 10 and 20 with compatibility 0
+};
+
 struct Video {  // the first video stream of a file
   std::string codec;
   int width, height;  // as shown: rotated, square pixels
@@ -31,6 +37,8 @@ struct Video {  // the first video stream of a file
   std::vector<std::string> sound, subtitles;                        // codecs of the streams
   std::string range, matrix, primaries, transfer, chroma_location;  // as ffmpeg names them, empty: not said
   std::vector<std::string> hdr;  // mastering display and MaxCLL / MaxFALL, as options of ffmpeg for its input; empty: not said, or no HDR
+  bool hdr10_plus;               // it has data for every scene, which no encoder here is given
+  DolbyVision dolby_vision;      // the same
   std::string pixels() const;    // ffmpeg's name of its planar format
 };
 void require_file(const std::string& input);  // throws input_missing
@@ -77,7 +85,7 @@ struct Choice {
 // video or the next one that keeps the depth, 10 bits for everything above 8, ProRes if there is none, which may need `.mov`; 8 bits only where nothing else is
 // left. Throws no_encoder
 Choice choose_encoder(const Video& video, bool editing, const std::string& end, bool may_become_mov);
-// What of the video the result will not have: alpha, 4:4:4 or 4:2:2, 12 bit, HDR metadata, subtitles
+// What of the video the result will not have: alpha, 4:4:4 or 4:2:2, 12 bit, HDR metadata, HDR10+, Dolby Vision, subtitles
 std::vector<std::string> not_kept(const Video& video, const Choice& choice, const std::string& end);
 bool holds_subtitles(const Video& video, const std::string& end);
 std::string end_of(const std::string& file);  // .mp4, in small letters

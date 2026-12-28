@@ -11,6 +11,7 @@ import '../ports/files.dart';
 import '../ports/rife.dart';
 import '../state/players.dart';
 import 'labels.dart';
+import 'room.dart';
 
 /// The players that the user has, and one button for each: new frames in them.
 class PlayersPage extends StatefulWidget {
@@ -211,6 +212,32 @@ class _Row extends StatelessWidget {
   final List<Widget> buttons;
   const _Row({required this.title, this.place, required this.lines, required this.buttons});
 
+  /// The name with the place behind it, or below where that has no room.
+  Widget _heading(TextTheme textTheme, ColorScheme colorScheme) => LayoutBuilder(
+    builder: (context, constraints) {
+      final name = Text(title, style: textTheme.titleMedium);
+      if (place == null) return name;
+      final folder = Text(
+        place!,
+        overflow: TextOverflow.ellipsis,
+        style: textTheme.bodySmall!.copyWith(color: colorScheme.onSurfaceVariant),
+      );
+      final least =
+          widthOf(context, [title], textTheme.titleMedium) + 12 + widthOf(context, [r'C:\folder'], folder.style);
+      return constraints.maxWidth < least
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, folder])
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              spacing: 12,
+              children: [
+                name,
+                Expanded(child: folder),
+              ],
+            );
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
@@ -223,25 +250,7 @@ class _Row extends StatelessWidget {
             final text = Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 4,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  spacing: 12,
-                  children: [
-                    Text(title, style: textTheme.titleMedium),
-                    if (place case final place?)
-                      Expanded(
-                        child: Text(
-                          place,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodySmall!.copyWith(color: colorScheme.onSurfaceVariant),
-                        ),
-                      ),
-                  ],
-                ),
-                ...lines,
-              ],
+              children: [_heading(textTheme, colorScheme), ...lines],
             );
             final side = Wrap(spacing: 8, runSpacing: 8, children: buttons);
             return constraints.maxWidth < 560
@@ -318,7 +327,7 @@ class _SetupDialogState extends State<_SetupDialog> {
                 children: [
                   for (final always in const [true, false])
                     ChoiceChip(
-                      label: Text(_startText(l10n, widget.player, always: always)),
+                      label: chipText(_startText(l10n, widget.player, always: always)),
                       selected: always == _always,
                       onSelected: (_) => _set(always: always),
                     ),

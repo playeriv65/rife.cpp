@@ -99,7 +99,7 @@ class _Facts extends StatelessWidget {
                   children: [
                     for (final each in devices.all)
                       ChoiceChip(
-                        label: Text(each.name),
+                        label: chipText(each.name),
                         selected: each == device,
                         onSelected: (_) => devices.chosen = each,
                       ),

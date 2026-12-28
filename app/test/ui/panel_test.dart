@@ -70,9 +70,9 @@ void main() {
     });
     expect(find.text('Waiting'), findsOneWidget);
 
-    rife.runs.single.onNotKept!(['alpha', '4:4:4', '12 bit', 'HDR metadata']);
+    rife.runs.single.onNotKept!(['alpha', '4:4:4', '12 bit', 'HDR metadata', 'HDR10+', 'Dolby Vision']);
     await settle(tester);
-    const lost = 'Not kept: transparency, 4:4:4 colour, 12 bits per colour, HDR metadata';
+    const lost = 'Not kept: transparency, 4:4:4 colour, 12 bits per colour, HDR metadata, HDR10+, Dolby Vision';
     expect(find.text(lost), findsOneWidget);
     rife.runs.single.finish('/v/a_96fps.mp4');
     await settle(tester);

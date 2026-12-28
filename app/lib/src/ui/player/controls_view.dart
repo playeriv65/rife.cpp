@@ -19,6 +19,7 @@ import '../../state/playback.dart';
 import '../../state/touch.dart';
 import '../device_texts.dart';
 import '../labels.dart';
+import '../room.dart';
 import 'comparing.dart';
 import 'fingers.dart';
 import 'key_names.dart';
@@ -56,7 +57,9 @@ class _ControlsViewState extends State<ControlsView> {
   };
   final _focus = FocusNode();
   static const _fade = Duration(milliseconds: 140);
-  double get _barHeight => _touch == null ? 86 : 106 + MediaQuery.paddingOf(context).bottom;
+  double _barHeight(double width) =>
+      (_touch == null ? 86 : 106 + MediaQuery.paddingOf(context).bottom) +
+      (_BottomBar.timeApart(context, width) ? MediaQuery.textScalerOf(context).scale(20) : 0);
 
   @override
   void initState() {
@@ -148,15 +151,15 @@ class _ControlsViewState extends State<ControlsView> {
 
   Widget _view(BuildContext context, Size size) {
     final shown = _controls.shown;
-    final folded = _foldedAt(size.width);
-    _controls.covered = math.min(0.4, _barHeight / math.max(1, size.height));
+    final folded = _foldedAt(size.width, lettersOf(context));
+    _controls.covered = math.min(0.4, _barHeight(size.width) / math.max(1, size.height));
     final small = size.height < 420;
     // The panel lies over the film, which stays as it is. That for subtitles is above them
     final low = small
         ? 8.0
         : _controls.panel == Panel.subtitles
         ? size.height * 0.3
-        : _barHeight + 4;
+        : _barHeight(size.width) + 4;
     return MouseRegion(
       cursor: shown ? SystemMouseCursors.basic : SystemMouseCursors.none,
       onHover: (event) => event.delta == Offset.zero ? null : _controls.wake(),
@@ -318,9 +321,9 @@ class _ControlsViewState extends State<ControlsView> {
       );
 
   /// The panels whose buttons a window of this width has no room for.
-  static List<Panel> _foldedAt(double width) => [
+  static List<Panel> _foldedAt(double width, double letters) => [
     if (width < 560) Panel.sound,
-    if (width < 640) Panel.speed,
+    if (width < 640 * letters) Panel.speed, // its button can have a text
     if (width < 860) ...[Panel.picture, Panel.chapters],
   ];
 
@@ -598,13 +601,43 @@ class _BottomBar extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: SeekBar(controls: controls),
           ),
+          if (timeApart(context, width))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+              child: Align(alignment: Alignment.centerLeft, child: _time()),
+            ),
           _buttons(context),
         ],
       ),
     ),
   );
 
+  /// Whether the buttons leave no room for the time, which then stands above them.
+  static bool timeApart(BuildContext context, double width) {
+    final letters = lettersOf(context);
+    return letters > 1 && width < 400 * letters;
+  }
+
+  Widget _time() => ListenableBuilder(
+    listenable: controls.playback.player.position,
+    builder: (context, _) => Text(
+      [
+        timeText(controls.dragged ?? controls.playback.player.position.value),
+        if (controls.playback.status.duration > Duration.zero) timeText(controls.playback.status.duration),
+      ].join(' / '),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        color: Look.text,
+        fontSize: 13,
+        shadows: [Shadow(blurRadius: 6)],
+        fontFeatures: Look.figures,
+      ),
+    ),
+  );
+
   Widget _buttons(BuildContext context) {
+    final letters = lettersOf(context);
     final l10n = L10n.of(context);
     final status = controls.playback.status;
     final media = status.media;
@@ -661,33 +694,15 @@ class _BottomBar extends StatelessWidget {
               if (width >= 720) const SizedBox(width: 8),
             ],
           ),
-        Expanded(
-          child: ListenableBuilder(
-            listenable: controls.playback.player.position,
-            builder: (context, _) => Text(
-              [
-                timeText(controls.dragged ?? controls.playback.player.position.value),
-                if (status.duration > Duration.zero) timeText(status.duration),
-              ].join(' / '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Look.text,
-                fontSize: 13,
-                shadows: [Shadow(blurRadius: 6)],
-                fontFeatures: Look.figures,
-              ),
-            ),
-          ),
-        ),
+        Expanded(child: timeApart(context, width) ? const SizedBox.shrink() : _time()),
         ButtonGroup(
           children: [
             if (!controls.playback.compares) ...[
               PictureButton(
                 icon: Icons.auto_awesome_motion,
-                label: width >= 560
-                    ? _rate(l10n, wide: width >= 760)
-                    : PictureScope.onPhone(context)
+                label: width >= 560 * letters
+                    ? _rate(l10n, wide: width >= 760 * letters)
+                    : PictureScope.onPhone(context) || width < 300 * letters
                     ? null
                     : _quality(l10n), // a browser on a phone: the icon alone does not say that there is a choice
                 name: '${l10n.smooth}  ·  ${motionText(l10n, controls.playback)}',
@@ -701,7 +716,9 @@ class _BottomBar extends StatelessWidget {
               open(
                 Panel.comparison,
                 Icons.vertical_split,
-                label: width >= 560 && comparison.shown != null ? rightName(l10n, comparison.shown!.right) : null,
+                label: width >= 560 * letters && comparison.shown != null
+                    ? rightName(l10n, comparison.shown!.right)
+                    : null,
                 selected: comparison.shown != null,
               ),
           ],

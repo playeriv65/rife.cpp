@@ -82,20 +82,32 @@ class PreparationLine extends StatelessWidget {
           ? null
           : Preset.values.where((preset) => test.stateOf(preset, fps: fps).readiness != Readiness.ready).firstOrNull;
       if (trouble == null && next == null) return const SizedBox.shrink();
-      final (sign, word) = trouble != null
-          ? (null, trouble.text)
-          : _signOf(l10n, test.stateOf(next!, fps: fps), running: true);
+      if (trouble != null) {
+        return Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                Icon(Icons.error_outline, size: 18, color: Theme.of(context).colorScheme.error),
+                Flexible(child: Text(trouble.text)),
+              ],
+            ),
+            ReportButton(trouble.code),
+          ],
+        );
+      }
+      final (sign, word) = _signOf(l10n, test.stateOf(next!, fps: fps), running: true);
       return Row(
         mainAxisAlignment: MainAxisAlignment.center,
         spacing: 8,
         children: [
-          if (sign == null)
-            Icon(Icons.error_outline, size: 18, color: Theme.of(context).colorScheme.error)
-          else
-            TimingSign(sign, size: 18, label: word),
-          if (next != null && trouble == null) Text(presetLabel(l10n, next)),
+          TimingSign(sign, size: 18, label: word),
+          Text(presetLabel(l10n, next)),
           Flexible(child: Text(word)),
-          if (trouble != null) ReportButton(trouble.code),
         ],
       );
     },

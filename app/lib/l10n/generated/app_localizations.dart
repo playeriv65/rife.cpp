@@ -350,6 +350,12 @@ abstract class L10n {
   /// **'HDR metadata'**
   String get hdrMetadata;
 
+  /// No description provided for @dolbyVision.
+  ///
+  /// In en, this message translates to:
+  /// **'Dolby Vision'**
+  String get dolbyVision;
+
   /// No description provided for @comma.
   ///
   /// In en, this message translates to:
@@ -493,6 +499,12 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Not a video, or damaged.'**
   String get errorInputUnreadable;
+
+  /// No description provided for @errorDolbyVisionOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This Dolby Vision video has no HDR10, HLG or SDR base layer (profile 5, for example). The colours of the result would be wrong, so it was not converted.'**
+  String get errorDolbyVisionOnly;
 
   /// No description provided for @errorRateReached.
   ///

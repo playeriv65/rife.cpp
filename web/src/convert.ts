@@ -299,6 +299,8 @@ function notKept({ extras }: Film, { alpha, sampling, bits, color }: Picture, en
   if (sampling !== '4:2:0') lost.push(sampling);
   if (bits > (encoded > 8 ? 10 : 8)) lost.push(`${bits} bit`);
   if (extras.light && ['pq', 'hlg'].includes(color.transfer as string)) lost.push('HDR metadata'); // neither WebCodecs nor Mediabunny takes it
+  if (extras.plus) lost.push('HDR10+');
+  if (extras.vision) lost.push('Dolby Vision');
   if (extras.subtitles) lost.push('subtitles');
   if (extras.chapters) lost.push('chapters');
   return lost;
@@ -324,6 +326,8 @@ export async function convert(
   grows: (type: string, seconds: number) => void = () => {},
   part: (data: Uint8Array<ArrayBuffer>) => void = () => {},
 ): Promise<Made> {
+  if (film.extras.vision === 'alone')
+    throw new Failure('dolby_vision_only', 'the picture has only colours of Dolby Vision, which would be wrong in the result');
   const { rates } = engine;
   const slowdown = job.slowdown ?? 1;
   const rate = rateOf(job, film, rates);
