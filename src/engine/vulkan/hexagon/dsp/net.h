@@ -11,14 +11,15 @@ typedef struct NetDesc {
   int32_t H, W;  // the network's picture with its padding
   int32_t blocks;
   int32_t scale[MAX_BLOCKS], mid[MAX_BLOCKS], width[MAX_BLOCKS], res[MAX_BLOCKS], dilation[MAX_BLOCKS][MAX_RES];
-  Plane luma, features;               // of the frame in slot 0: 1 and 4 fp16 per pixel
+  Plane luma, features;               // of the frame in slot 0: 1 fp16 per pixel, and 4 for every second one of both directions
   uint32_t luma_slot, features_slot;  // bytes from a slot to the next one
   uint32_t weights, weight_bytes;     // ../filters.h
   // Input of a block: [parity of row and column: 4][h / 2][w / 2][32] fp16, pitch of a row, cat_plane bytes per parity. The full-resolution block starts behind
   // entry.0, its input `half` is [H / 2][W / 2][16] fp16
   Plane cat[MAX_BLOCKS], half;
   uint32_t cat_plane[MAX_BLOCKS];
-  // Output: flow (4 fp16 per pixel), mask (1), features (2 planes of 4; not from the full-resolution block)
+  // Output: flow (4 fp16 per pixel of the block's grid), mask (1), features (2 planes of 4). The full-resolution block has no features, and the rest on a
+  // quarter of its grid
   Plane flow[MAX_BLOCKS], mask[MAX_BLOCKS], g[MAX_BLOCKS][2];
 } NetDesc;
 

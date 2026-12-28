@@ -60,7 +60,7 @@ typedef struct {            // a DMA transfer
   Flag* set[2];
 } Move;
 
-enum { SCRATCH = 16 << 10 };  // a full-resolution block needs 8 bytes per column of the picture, the encoder 2 and two vectors
+enum { SCRATCH = 16 << 10 };  // the encoder needs 2 bytes per column of the picture and two vectors
 enum { MAX_CONVS = 80, MAX_MAPS = 120, QUEUE = 32 };
 enum { TASKS = 11, WORKS = 21, MOVES = 6, FLAGS = 70 };  // at most, per row of the picture
 typedef struct {
@@ -414,51 +414,47 @@ static void activate_pairs(const Work* j, uint8_t* scratch) {
   finish(j);
   set(&raw->used[y]);
 }
-// A lane's channels 0-15 and 16-31 are 32 consecutive bytes each of the output rows a and b. From four tiles at a time come whole vectors
-static inline __attribute__((always_inline)) void untile(const HVX_Vector* restrict v, int cols, HVX_Vector bias, uint8_t* restrict a, uint8_t* restrict b) {
-  for (int c0 = 0; c0 < cols; c0 += 4) {
-    const int c = c0 + 4 <= cols ? c0 : cols - 4;
-    const HVX_Vector* t = v + 16 * c;
-    TILE_VECTORS(p) {
-#define ROW(i) Q6_Vh_vdeal_Vh(biased(t[p + 16 * (i)], bias))
-      const HVX_VectorPair l = Q6_W_vshuff_VVR(ROW(1), ROW(0), -32), r = Q6_W_vshuff_VVR(ROW(3), ROW(2), -32);
-#undef ROW
-      const HVX_VectorPair even = Q6_W_vshuff_VVR(Q6_V_lo_W(r), Q6_V_lo_W(l), -64), odd = Q6_W_vshuff_VVR(Q6_V_hi_W(r), Q6_V_hi_W(l), -64);
-      const int at = (c + 2 * p * cols) * 32, next = at + cols * 32;
-      *(HVX_UVector*)(a + at) = Q6_V_lo_W(even), *(HVX_UVector*)(a + next) = Q6_V_lo_W(odd);
-      if (b) *(HVX_UVector*)(b + at) = Q6_V_hi_W(even), *(HVX_UVector*)(b + next) = Q6_V_hi_W(odd);
+// Bytes of a row that give_lanes writes: it goes up to a vector beyond the end
+static inline int room_of(int bytes) { return (bytes + 2 * VLEN - 1) / VLEN * VLEN; }
+// Of every lane of a row of tiles, `bytes` (2 to 16) of its channels from byte `from` on, one lane behind the other in `row`. From four tiles at a time comes
+// half a vector; what a whole one writes behind that is overwritten by the next. So the places of the row are taken in order, the odd lanes by way of `scratch`
+static inline __attribute__((always_inline)) void give_lanes(const Map* m, int y, HVX_Vector bias, int from, int bytes, uint8_t* row, uint8_t* scratch) {
+  const HVX_Vector* v = (const HVX_Vector*)cell(m, y, 0);
+  const int cols = m->cols, lane = cols * bytes;
+  for (int p = 0; p < 16; ++p, row += 2 * lane) {
+    for (int c0 = 0; c0 < cols; c0 += 4) {
+      const int c = c0 + 4 <= cols ? c0 : cols - 4;
+      const HVX_Vector* t = v + 16 * c + p;
+      V4 x;
+      EACH(i) x.v[i] = Q6_V_vror_VR(Q6_Vh_vdeal_Vh(biased(t[16 * i], bias)), from);
+      const HVX_VectorPair l = Q6_W_vshuff_VVR(x.v[1], x.v[0], -bytes), r = Q6_W_vshuff_VVR(x.v[3], x.v[2], -bytes);
+      *(HVX_UVector*)(row + c * bytes) = Q6_V_lo_W(Q6_W_vshuff_VVR(Q6_V_lo_W(r), Q6_V_lo_W(l), -2 * bytes));
+      *(HVX_UVector*)(scratch + c * bytes) = Q6_V_lo_W(Q6_W_vshuff_VVR(Q6_V_hi_W(r), Q6_V_hi_W(l), -2 * bytes));
     }
+    for (int i = 0; i < lane; i += VLEN) *(HVX_UVector*)(row + lane + i) = *(const HVX_UVector*)(scratch + i);
   }
 }
-// Rows 2 y and 2 y + 1 of the features or the flow of the frame's pixels
-static void give_pixels(const Work* j, uint8_t* scratch) {
+// A row of the features: 4 values of each of a lane's two pixels
+static void give_features(const Work* j, uint8_t* scratch) {
   const Map *m = j->in, *out = j->out;
   const int y = j->y;
   wait_for(&m->raw[y]);
-  for (int i = 0; i < 2 && 2 * y >= out->ring; ++i) wait_for(&out->used[2 * y + i - out->ring]);
-  untile((HVX_Vector*)cell(m, y, 0), m->cols, j->bias[0], cell(out, 2 * y, 0), cell(out, 2 * y + 1, 0));
-  asm_sync();
+  if (y >= out->ring) wait_for(&out->used[y - out->ring]);
+  give_lanes(m, y, j->bias[0], 0, 16, cell(out, y, 0), scratch);
+  finish(j);
   set(&m->used[y]);
-  for (int i = 0; i < 2; ++i) set(&out->ready[2 * y + i]);
 }
-// The masks of the frame's pixels: a cell has 4 rows of 4
-static void give_masks(const Work* j, uint8_t* scratch) {
+// A row of flow and mask of the full-resolution block, 4 values and 1 per lane; the mask has its place behind the flow's row
+static void give_cells(const Work* j, uint8_t* scratch) {
   const Map *m = j->in, *out = j->out;
   const int y = j->y;
   wait_for(&m->raw[y]);
-  for (int i = 0; i < 4 && 4 * y >= out->ring; ++i) wait_for(&out->used[4 * y + i - out->ring]);
-  untile((HVX_Vector*)cell(m, y, 0), m->cols, j->bias[0], scratch, 0);
-  const HVX_Vector* v = (const HVX_Vector*)scratch;
-  HVX_Vector* row[4];
-  for (int i = 0; i < 4; ++i) row[i] = (HVX_Vector*)cell(out, 4 * y + i, 0);
-  for (int n = out->width / 64; n; --n, v += 4) {  // 16 cells
-    const HVX_VectorPair a = Q6_W_vdeal_VVR(v[1], v[0], -8), b = Q6_W_vdeal_VVR(v[3], v[2], -8);
-    const HVX_VectorPair even = Q6_W_vdeal_VVR(Q6_V_lo_W(b), Q6_V_lo_W(a), -8), odd = Q6_W_vdeal_VVR(Q6_V_hi_W(b), Q6_V_hi_W(a), -8);
-    *row[0]++ = Q6_V_lo_W(even), *row[1]++ = Q6_V_lo_W(odd), *row[2]++ = Q6_V_hi_W(even), *row[3]++ = Q6_V_hi_W(odd);
-  }
-  asm_sync();
+  if (y >= out->ring) wait_for(&out->used[y - out->ring]);
+  uint8_t* const row = cell(out, y, 0);
+  give_lanes(m, y, j->bias[0], 0, 8, row, scratch);
+  give_lanes(m, y, j->bias[0], 8, 2, row + room_of(out->width * 8), scratch);
+  finish(j);
   set(&m->used[y]);
-  for (int i = 0; i < 4; ++i) set(&out->ready[4 * y + i]);
 }
 // The output of entry.0, 16 values per pixel, as the pairs (2 x - 1, 2 x)
 static void take_half(const Work* j, uint8_t* scratch) {
@@ -832,7 +828,7 @@ static void build_encoder(void) {
   if (C < 4 || W * 2 + 2 * VLEN > SCRATCH) full = true;
   Map* luma = new_rows(H, RING, W * 2, W);
   luma->base = chip(luma->ring * luma->pitch);
-  Map *in[4], *raw[4], *out = new_rows(H, 2 * RING, W * 8, W);
+  Map *in[4], *raw[4], *out = new_rows(G, RING, room_of(W / 2 * 8), W / 2);
   Conv* k[4];
   for (int i = 0; i < 4; ++i) {
     in[i] = i ? new_map(G, C + 1, 1, RING, 0, 32 * C) : new_map(H, (C + 6) / 7, 1, 2 * RING, 0, 32 * C);
@@ -860,10 +856,10 @@ static void build_encoder(void) {
       if (i < 3)
         new_work(activate_pairs, raw[i], in[i + 1], k[i]->bias, y);
       else
-        new_work(give_pixels, raw[3], out, k[3]->bias, y);
+        new_work(give_features, raw[3], out, k[3]->bias, y);
     }
   }
-  for (int y = 0; y < H; ++y) rows_out(out, y, d->features, W * 8, d->features_slot)->tell = y == H - 1;
+  for (int y = 0; y < G; ++y) rows_out(out, y, d->features, W / 2 * 8, d->features_slot)->tell = y == G - 1;
   end_stage(s);
 }
 
@@ -873,22 +869,20 @@ static void build_full_resolution(int k) {
   Stage* s = begin_stage(k + 1);
   enum { RING = 9, LAG = 5, TAKE_RING = 18, AHEAD = 4, DELAY = 2 };
   const int H = d->H, W = d->W, G = H / 4, C = W / 128, n = d->res[k];
-  if (d->width[k] > 32 || d->mid[k] > 16 || C < 4 || W * 8 > SCRATCH) full = true;
+  if (d->width[k] > 32 || d->mid[k] > 16 || C < 4) full = true;
   Map *half = new_rows(H / 2, TAKE_RING, W / 2 * 32, W / 2), *in = new_map(H / 2, C + 1, 1, TAKE_RING, 0, 32 * C + 1);
   half->base = chip(half->ring * half->pitch);
   Map* x[MAX_RES + 1];
   for (int j = 0; j <= n; ++j) x[j] = new_map(G, C, 1, RING, 1, 32 * C);
-  Map *flow = new_map(2 * G, C, 1, 2 * RING, 0, 32 * C), *mask = new_map(G, C, 1, RING, 0, 32 * C);
-  Map *flow_out = new_rows(H, 4 * RING, W * 8, W), *mask_out = new_rows(H, 4 * RING, W * 2, W);
-  flow_out->base = chip(flow_out->ring * flow_out->pitch), mask_out->base = chip(mask_out->ring * mask_out->pitch);
-  Conv* layer[MAX_RES + 4];
+  Map *raw = new_map(G, C, 1, RING, 0, 32 * C), *out = new_rows(G, 2 * RING, room_of(W / 4 * 8) + room_of(W / 4 * 2), W / 4);
+  out->base = chip(out->ring * out->pitch);
+  Conv* layer[MAX_RES + 2];
   layer[0] = new_conv(in, x[0], (Conv){.row0 = -1, .nrows = 3, .ncols = 2, .istride = 2});
   for (int j = 0; j < n; ++j) {
     if (d->dilation[k][j] != 1) full = true;
     layer[j + 1] = new_conv(x[j], x[j + 1], (Conv){.row0 = -1, .nrows = 3, .col0 = -1, .ncols = 3});
   }
-  for (int p = 0; p < 2; ++p) layer[n + 1 + p] = new_conv(x[n], flow, (Conv){.row0 = p - 1, .nrows = 2, .col0 = -1, .ncols = 3, .orows = 2, .oy = p});
-  layer[n + 3] = new_conv(x[n], mask, (Conv){.row0 = -1, .nrows = 3, .col0 = -1, .ncols = 3});
+  layer[n + 1] = new_conv(x[n], raw, (Conv){.row0 = -1, .nrows = 3, .col0 = -1, .ncols = 3});
   Move* first = &net->move[IN][net->moves[IN]];
   rows_in(half, d->half, half->pitch, 0);
   for (int y = 0; y < H / 2; ++y) {
@@ -901,12 +895,8 @@ static void build_full_resolution(int k) {
       if (y < 0 || y >= G) continue;
       if (j == 0)
         new_task(layer[0], y, G, 1, y ? 2 * y - 1 : 0, y == G - 1 ? 2 * G : 2 * y + 1);
-      else if (j <= n)
+      else
         new_task(layer[j], y, G, 1, used0, used1);
-      else {
-        for (int p = 0; p < 2; ++p) new_task(layer[n + 1 + p], y, G, 1, 0, 0);
-        new_task(layer[n + 3], y, G, 1, used0, used1);
-      }
     }
   for (int t = -AHEAD; t < G + (n + 1) * LAG + DELAY; ++t) {
     for (int i = 0; i < 2 && t + AHEAD < G; ++i) new_work(take_half, half, in, 0, 2 * (t + AHEAD) + i);
@@ -915,15 +905,14 @@ static void build_full_resolution(int k) {
       if (y < 0 || y >= G) continue;
       if (j <= n)
         new_work(activate, x[j], x[j], layer[j]->bias, y);
-      else {
-        for (int p = 0; p < 2; ++p) new_work(give_pixels, flow, flow_out, layer[n + 1 + p]->bias, 2 * y + p);
-        new_work(give_masks, mask, mask_out, layer[n + 3]->bias, y);
-      }
+      else
+        new_work(give_cells, raw, out, layer[j]->bias, y);
     }
   }
-  for (int y = 0; y < H; y += 4) {
-    for (int i = 0; i < 4; ++i) rows_out(flow_out, y + i, d->flow[k], W * 8, 0);
-    for (int i = 0; i < 4; ++i) rows_out(mask_out, y + i, d->mask[k], W * 2, 0)->tell = y + i == H - 1 ? k + 1 : 0;
+  for (int y = 0; y < G; ++y) {
+    rows_out(out, y, d->flow[k], W / 4 * 8, 0)->set[0] = 0;
+    Move* v = rows_out(out, y, d->mask[k], W / 4 * 2, 0);
+    v->src = (const uint8_t*)v->src + room_of(W / 4 * 8), v->tell = y == G - 1 ? k + 1 : 0;
   }
   end_stage(s);
 }

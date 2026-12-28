@@ -1,9 +1,12 @@
 # GPU and Hexagon DSP together (Snapdragon)
 
-An Android build with `-DRIFE_HEXAGON_SDK=<Hexagon SDK 6.6 with its tools>` computes the network's convolutions on the compute DSP and samples on the GPU: luma picture, inputs of the blocks, output
-frame. The library then uses it on every device that has this DSP and the GPU engine alone on all others (`Hexagon::usable`); without the option nothing of this is compiled. `librife_dsp_v81.so` from
-the build directory goes into the folder of the library, an app also needs `<uses-native-library android:name="libcdsprpc.so" android:required="false"/>`. Code: `src/engine/vulkan/hexagon`, the program for the DSP in `dsp/`. Written for and measured on the OnePlus 15 (SM8850, Hexagon v81, Adreno 840);
-the DSP library runs in an unsigned process, no root. First version, probes and the attempt to do everything on the DSP: repository RIFE, branch `task/hexagon`, docs/hexagon.md.
+An Android build with `-DRIFE_HEXAGON_SDK=<Hexagon SDK 6.6 with its tools>` computes the network's convolutions on the compute DSP and samples on the GPU: luma picture, inputs of the blocks (that of
+block 4 with its first convolution), output frame. The library then uses it on every device that has this DSP and the GPU engine alone on all others (`Hexagon::usable`); without the option nothing of
+this is compiled. It computes networks of the present structure ([model_file.md](model_file.md)): features at half resolution, a block 4 with an image stem and its flow and mask on the grid of its
+ResConvs, any number of ResConvs up to 8, inputs from means or not. Others run on the GPU alone. `librife_dsp_v81.so` from the build directory goes into the folder of the library, an app also needs
+`<uses-native-library android:name="libcdsprpc.so" android:required="false"/>`. Code: `src/engine/vulkan/hexagon`, the program for the DSP in `dsp/`. Written for and measured on the OnePlus 15
+(SM8850, Hexagon v81, Adreno 840); the DSP library runs in an unsigned process, no root. First version, probes and the attempt to do everything on the DSP: repository RIFE, branch `task/hexagon`,
+docs/hexagon.md.
 
 ## Which devices
 
@@ -17,7 +20,7 @@ clocks differ between generations. To try one takes a phone or tablet with USB d
 It says whether the DSP can be used (generation, on-chip memory, a product of the matrix unit in fp16, which some chips lack) and whether the output frames are right. Then the cable is unplugged, and it
 measures videos with 24 frames per second at 60: time, late frames, power and temperature of the GPU alone at all levels of 1080p and 4K, and of the DSP. If its frames are right, the generation goes
 from `kUntested` to `kTested` in `hexagon.cpp`. On v81 the programs for v73, v75 and v79 compute the right frames too, in 7.9, 6.5 and 6.5 ms
-per new frame and output instead of 6.5 (1080p, network 720 lines, block 4).
+per new frame and output instead of 6.5 (1080p, network 720 lines, block 4, the network before 2026-12-23).
 
 | Hexagon | chips, on-chip memory [1] | fp16 matrix unit for a process without root | here |
 |---|---|---|---|
@@ -57,13 +60,37 @@ filters of the blocks 0 and 1.
 
 The blocks 0 and 1 in fp16 on HVX would take 3 ms at 480 lines instead of 0.1.
 
-## Playback and power
+## Speed
 
-Measured before the outputs of an interval shared a run of the network, at the highest clock of the GPU and with a black screen. The state of today, with a real film on the screen: `docs/android.md`.
+The published model (`rife-4.25.lite-exits` of 2026-12-23), 1080p, bear of DAVIS, on 2026-12-28, the same minutes for both; DSP at voltage level 2. The pictures: luma 63.5 dB against PyTorch, 62.7 to
+63.2 with the GPU alone.
 
-`bench --play 24` or `30`: a video with that many frames per second at 60, everything between two frames computed when the later one is there; `rife-4.25.lite-exits` with the correction of the flow and
-B-spline output, DSP at voltage level 2. ms per source frame, of which there are 41.7 or 33.3; W above the 0.5 W that the phone takes with the black screen alone (`bench/energy.sh`, on the battery, two
-passes in opposite order):
+ms from the submission to the end of the work. At full load it is one new frame with one output, and the GPU runs at 1225 MHz; "24 to 60" is `bench --play 24` with the GPU at 700 MHz at most, all the
+work between two frames of the film, for which there are 41.7 ms (480 of them, 240 at 360/3; none was late):
+
+| level | | mean | P90 | P95 | P99 | max |
+|---|---|---:|---:|---:|---:|---:|
+| 360/3, full load | GPU alone | 3.05 | 3.31 | 3.56 | 6.48 | 10.2 |
+| | GPU and DSP | **2.45** | 2.68 | 2.71 | 2.81 | 4.4 |
+| 720/3, full load | GPU alone | 5.29 | 5.67 | 8.04 | 8.58 | 9.9 |
+| | GPU and DSP | **3.72** | 3.95 | 3.99 | 4.07 | 4.2 |
+| 720/4, full load | GPU alone | 7.64 | 9.99 | 10.3 | 10.9 | 12.5 |
+| | GPU and DSP | **5.19** | 5.33 | 5.38 | 5.49 | 6.0 |
+| 360/3, 24 to 60 | GPU alone | 10.6 | 13.1 | 14.0 | 16.4 | 24.3 |
+| | GPU and DSP | **7.0** | 7.3 | 7.6 | 9.4 | 16.3 |
+| 720/3, 24 to 60 | GPU alone | 14.8 | 18.2 | 19.3 | 22.0 | 28.2 |
+| | GPU and DSP | **8.5** | 8.8 | 9.0 | 11.3 | 20.6 |
+| 720/4, 24 to 60 | GPU alone | 20.3 | 23.2 | 23.7 | 26.6 | 27.9 |
+| | GPU and DSP | **10.1** | 10.4 | 10.6 | 12.8 | 18.1 |
+
+(P90 to P99 of "24 to 60": the worse one of two times 10 s.) The processor works 80 to 160 ms per second instead of 30 to 50: a thread waits for the DSP. A network with means as inputs and 4 ResConvs
+in block 4, not the published one: 3.72 and 4.79 ms at full load, 720/3 and 720/4.
+
+## Power of the network before 2026-12-23
+
+It computed features and block 4 at full resolution, had no shared run for the outputs of an interval, and the DSP does not run it any more. Measured at the highest clock of the GPU and with a black
+screen, `bench --play 24` or `30`, with the correction of the flow and B-spline output, DSP at voltage level 2. ms per source frame, of which there are 41.7 or 33.3; W above the 0.5 W that the phone
+takes with the black screen alone (`bench/energy.sh`, on the battery, two passes in opposite order):
 
 | level | 24 to 60 | 30 to 60 |
 |---|---:|---:|
@@ -90,6 +117,7 @@ warmer. That is too much for a film; `docs/android.md` says what helps. 30 s lat
 - The seam in the engine: `HexagonNetwork` overrides `features`, `coarse_block` and `full_resolution_block` of `Network`; what follows the blocks (correction of the flow, output) is the
   engine's; `Vulkan::share` puts everything that `Vulkan::images` makes into memory
   that the DSP sees; a `Launch` may wait for events and write a word; `Network::meanwhile` runs the DSP after the submission. All maps between blocks are the engine's own images.
+- Where the blocks read means, the GPU makes those of the features when the DSP has the encoder ready.
 - The full-resolution block works in strips: the GPU writes its input 45 rows at a time while the DSP computes behind it. The other maps are handed over whole.
 
 ## Convolutions on the matrix unit (HMX)

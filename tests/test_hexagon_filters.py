@@ -57,7 +57,7 @@ THREE = (-1, 0, 1)
 @pytest.fixture(scope='module')
 def network(tmp_path_factory):
     """Its tensors, and the filters of a model with encoder, one coarse block and the full-resolution block"""
-    tensors = layers(random_state((192, 128, 96, 64, 24), 3))
+    tensors = layers(random_state((192, 128, 96, 64, 24), 3, feature_stride=2, image_stem=True, output_stride=4))
     path = tmp_path_factory.mktemp('model') / 'net.gguf'
     write(path, tensors, 'untrained', [32, 16, 8, 4, 1], [[1, 2, 3]] * 4 + [[1, 1, 1]], levels=[(0, 4)], **ABOUT)
     call = ctypes.CDLL(str(built('hexagon_filters'))).hexagon_filters_of
@@ -75,7 +75,7 @@ def test_every_filter_is_the_layer(network):
     want = [leaky(F.conv2d(luma, g['encoder.0.weight'], g['encoder.0.bias'], 2, 1))]
     for i in (1, 2):
         want.append(leaky(F.conv2d(want[-1], g[f'encoder.{i}.weight'], g[f'encoder.{i}.bias'], 1, 1)))
-    want.append(F.conv_transpose2d(want[-1], g['encoder.3.weight'], g['encoder.3.bias'], 2, 1))
+    want.append(F.conv2d(want[-1], g['encoder.3.weight'], g['encoder.3.bias'], 1, 1))
     w, b = r.layer(7, 3)  # a filter for each of 7 output pairs that share a tile of 32 columns from 28 b - 1 on
     rows = F.pad(luma[0, 0], (1, 32, 1, 1))
     for c in range(32):
@@ -88,7 +88,8 @@ def test_every_filter_is_the_layer(network):
         got = convolve(pairs(want[i - 1][0], 1), *r.layer(1, 6), THREE, (0, 1))
         close(leaky(got)[:, :, :32], pairs(want[i][0], 0))
     got = convolve(pairs(want[2][0], 1), *r.layer(1, 6), THREE, (0, 1))[:, :, :32]
-    close(got.view(2, 4, 4, 8, 32).permute(2, 3, 0, 4, 1).reshape(4, 16, 128), want[3][0])
+    close(got[:8].view(2, 4, 8, 32).permute(1, 2, 3, 0).reshape(4, 8, 64), want[3][0])
+    assert got[8:].abs().max() == 0
 
     # coarse blocks
     for k, width in enumerate((192, 128, 96, 64)):
@@ -126,9 +127,7 @@ def test_every_filter_is_the_layer(network):
         x = leaky(F.conv2d(x, g[f'block.4.res.{j}.weight'], g[f'block.4.res.{j}.bias'], 1, 1) + x)
         got = leaky(convolve(got, *r.layer(1, 9), THREE, THREE))
         close(got[:24], x[0])
-    want = F.pixel_shuffle(F.conv_transpose2d(x, g['block.4.last.weight'], g['block.4.last.bias'], 2, 1), 2)[0]
-    flow = torch.stack([convolve(got, *r.layer(1, 6), rows, THREE) for rows in ((-1, 0), (0, 1))])
-    close(flow.view(2, 2, 4, 4, 16, 32).permute(3, 4, 0, 1, 5, 2).reshape(4, 64, 128), want[:4])
-    mask = convolve(got, *r.layer(1, 9), THREE, THREE)[:16].view(4, 4, 16, 32)
-    close(mask.permute(2, 0, 3, 1).reshape(64, 128), want[4])
+    got = convolve(got, *r.layer(1, 9), THREE, THREE)
+    close(got[:5], F.conv2d(x, g['block.4.last.weight'], g['block.4.last.bias'], 1, 1)[0, :5])
+    assert got[5:].abs().max() == 0
     assert r.at == len(r.blob)

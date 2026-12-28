@@ -145,4 +145,4 @@ b4_last                last
 b4_last_cell           last         ONE_PER_CELL=1
 
 # before the DSP of a Snapdragon
-b4_head_rows           head         ROWS=1
+b4_stem_rows           head         IMAGE_STEM=1 ROWS=1

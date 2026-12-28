@@ -47,10 +47,11 @@ void describe(NetDesc& d, const Model& model, Size picture) {
 }  // namespace
 
 bool HexagonNetwork::fits(const Hexagon& dsp, const Model& model, Size picture) {
-  // Its programs read features of full resolution, and write flow and mask of the last block so
-  if (model.feature_stride != 1 || model.area_inputs) return false;
+  // Its programs write features at half resolution. A full-resolution block has an image stem, whose filters the GPU has, and flow and mask on the grid of its
+  // ResConvs
+  if (model.feature_stride != 2) return false;
   for (const Block& b : model.blocks)
-    if (b.image_stem || b.output_stride != 1) return false;
+    if (b.scale == 1 && !(b.image_stem && b.output_stride == 4)) return false;
   NetDesc d = {};
   describe(d, model, picture);
   return dsp.fits(d);
@@ -86,8 +87,12 @@ struct HexagonNetwork::Events {
 
 size_t HexagonNetwork::memory(const Model& model, Size picture) {
   const size_t pixels = static_cast<size_t>(picture.h) * picture.w;
-  size_t bytes = pixels * (2 + 8) * SLOTS + hexagon_filters(model).size() * 2;
-  for (const Block& b : model.blocks) bytes += b.scale == 1 ? pixels * (8 + 2) + pixels / 4 * 32 : pixels / b.scale / b.scale * (3 * 8 + 2 + 64);
+  size_t bytes = pixels * 2 * SLOTS + pixels / 4 * 8 * SLOTS + hexagon_filters(model).size() * 2;
+  for (const Block& b : model.blocks) {
+    const size_t grid = pixels / b.scale / b.scale;
+    bytes += b.scale == 1 ? pixels / 16 * (8 + 2) + pixels / 4 * 32 : grid * (3 * 8 + 2 + 64);
+    if (model.area_inputs && b.scale > 1) bytes += grid * ((2 + 8) * SLOTS + 8);  // means of every frame, and the flow that the block has read
+  }
   return bytes + bytes / 16 + (1 << 20);  // rows and maps start at round addresses
 }
 
@@ -145,7 +150,10 @@ Program HexagonNetwork::encode(int slot, bool full_range) {
   events->reset(vk.dev, events->features[slot]);
   return Network::encode(slot, full_range);
 }
-void HexagonNetwork::features(Program& p, int slot) { tell(p, WORD_LUMA + slot * WORD_STEP, 1); }
+void HexagonNetwork::features(Program& p, int slot) {
+  tell(p, WORD_LUMA + slot * WORD_STEP, 1);
+  if (weights.model.area_inputs) wait(p, {events->features[slot]});  // their means come next
+}
 
 Program HexagonNetwork::flow_at(int i, int j, float run, int last) {
   last_ = last;
@@ -167,7 +175,7 @@ void HexagonNetwork::coarse_block(Program& p, int k, bool last, int slot0, int s
 void HexagonNetwork::full_resolution_block(Program& p, int k, int slot0, int slot1) {
   wait(p, {events->blocks[k - 1]});
   for (int y = 0; y < H / 2; y += HEAD_ROWS) {
-    head(p, k, slot0, slot1, "b4_head_rows", rows, W / 2, 0, 0, y, HEAD_ROWS);
+    head(p, k, slot0, slot1, "b4_stem_rows", rows, W / 2, 0, 0, y, HEAD_ROWS);
     tell(p, WORD_INPUT, input_word(d, k, y));
   }
   wait(p, {events->blocks[k]}), tell(p, kWordSeen, 1);

@@ -660,7 +660,8 @@ class Bench {
 
   // How long the driver takes for the kernels of all exits; nearly nothing when --cache holds them
   void compile(double start) {
-    for (const int last : clip.blocks) interval(last);
+    frames.prepare(1);
+    for (const int last : clip.blocks) net->every_kernel(last);  // not the launches of a frame: the DSP would wait for that one
     const size_t kernels = vk.pipelines().size();
     std::printf("{\"kernels\": %zu, \"compiled_s\": %.2f}\n", kernels, (now_ms() - start) / 1e3);
     std::fflush(stdout);
