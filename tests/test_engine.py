@@ -466,6 +466,7 @@ def test_bench_times_new_frames_end_to_end(small_model, tmp_path):
 
 
 @pytest.mark.skipif(not GPU, reason="bench has no kernels for Mesa's Vulkan")
+@pytest.mark.skipif(BACKEND != 'vulkan', reason='only the engine for Vulkan has them')
 def test_bench_tries_other_ways_and_names_the_kernels(small_model, tmp_path):
     """What the package for phones that are far away does (bench/lab)"""
     clip = tmp_path / 'clip.bin'

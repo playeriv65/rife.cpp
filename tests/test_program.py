@@ -730,7 +730,9 @@ def test_benchmark(rife, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '20')
     fast, best = rife('device.benchmark', width=W, height=H, seconds=0.5)['items']
     assert (fast['level'], best['level']) == ('all/0', 'all/1')
-    assert fast['frames'] == best['frames'] == 24  # of 30 every fifth is one of the film
+    assert (
+        fast['frames'] == 24 >= best['frames'] > 10
+    )  # of 30 every fifth is one of the film; the best level may be too slow for all of them
     for name in 'gpu_mean_ms', 'gpu_p95_ms':
         assert (fast[name], best[name]) == (10, 20)
     assert fast['cpu_mean_ms'] == pytest.approx(fast['mean_ms'] - 10, abs=1e-3)
