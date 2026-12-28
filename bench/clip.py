@@ -32,6 +32,7 @@ def main():
     ap.add_argument('--lines', type=int, default=0, help="of the network's picture; 0: those of the frames")
     ap.add_argument('--time', type=float, default=0.5)
     ap.add_argument('--blocks', type=int, nargs='+', default=[4, 3], help='last blocks')
+    ap.add_argument('--off', type=int, default=0, help='sum of the parts of the engine (rife_part) that are left out')
     ap.add_argument('--device', default='cpu', help='where PyTorch runs')
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
@@ -55,11 +56,14 @@ def main():
     ]
     reference = Reference(a.model, a.device)
     reference.levels = [(0, k) for k in a.blocks]
+    head = 'clip', w, h, bits, sx, sy, 0, a.lines, a.time, *a.blocks, *(('off', a.off) if a.off else ())
     with open(a.out, 'wb') as f:
-        f.write((' '.join(map(str, ('clip', w, h, bits, sx, sy, 0, a.lines, a.time, *a.blocks))) + '\n').encode())
+        f.write((' '.join(map(str, head)) + '\n').encode())
         f.write(raw)
         for level in range(len(a.blocks)):
-            for p in reference.planes(pieces[:3], pieces[3:], a.time, level, a.lines, bits=bits, shared=True):
+            for p in reference.planes(
+                pieces[:3], pieces[3:], a.time, level, a.lines, bits=bits, shared=True, off=a.off
+            ):
                 f.write((p.clamp(0, 1) * (2**bits - 1)).round().cpu().numpy().astype(video.dtype).tobytes())
 
 

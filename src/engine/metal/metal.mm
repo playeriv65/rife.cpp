@@ -146,6 +146,11 @@ MTLPixelFormat format_of(VkFormat f) {
   }
 }
 
+std::string& source_text() {
+  static std::string text;
+  return text;
+}
+
 NSArray<id<MTLDevice>>* devices() {
 #if TARGET_OS_OSX
   static NSArray<id<MTLDevice>>* const all = MTLCopyAllDevices();
@@ -195,6 +200,16 @@ id<MTLLibrary> library_on(id<MTLDevice> device) {
   return library;
 }
 
+id<MTLLibrary> source_on(id<MTLDevice> device) {  // of metal_source; nil without
+  if (source_text().empty()) return nil;
+  MTLCompileOptions* const options = [MTLCompileOptions new];
+  options.languageVersion = MTLLanguageVersion3_0;  // as build.py
+  NSError* error = nil;
+  const id<MTLLibrary> library = [device newLibraryWithSource:@(source_text().c_str()) options:options error:&error];
+  if (!library) fail("compiling the text", error);
+  return library;
+}
+
 id<MTLComputePipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> library, const Kernel& kernel, NSError** error) {
   MTLFunctionConstantValues* const constants = [MTLFunctionConstantValues new];
   for (size_t i = 0; i < kernel.constants.size(); ++i) [constants setConstantValue:&kernel.constants[i] type:MTLDataTypeInt atIndex:i];
@@ -218,10 +233,12 @@ std::string missing_on(id<MTLDevice> device) {
 
 }  // namespace
 
+void metal_source(const std::string& text) { source_text() = text; }
+
 struct Vulkan::Metal {
   id<MTLDevice> device;
   id<MTLCommandQueue> queue;
-  id<MTLLibrary> library;
+  id<MTLLibrary> library, source;
   std::map<int, id<MTLSamplerState>> samplers;
   std::vector<std::unique_ptr<Memory>> memory;
   std::vector<std::unique_ptr<Picture>> pictures;
@@ -236,6 +253,7 @@ struct Vulkan::Metal {
     const std::lock_guard<std::mutex> lock(pipelines_mutex);
     return pipelines.at(p);
   }
+  id<MTLLibrary> with(const Kernel& kernel) const { return [source.functionNames containsObject:@(kernel.name.c_str())] ? source : library; }
 };
 
 std::vector<Engine::Gpu> Vulkan::gpus() {
@@ -260,7 +278,7 @@ Vulkan::Vulkan(int gpu, const std::string&, bool, bool) : metal_(std::make_share
       if (id_of(device) == wanted) m.device = device;
     d.name = text_of(m.device.name), d.driver = system_version();
     if (const std::string why = missing_on(m.device); !why.empty()) refuse(why);
-    m.queue = [m.device newCommandQueue], m.library = library_on(m.device);
+    m.queue = [m.device newCommandQueue], m.library = library_on(m.device), m.source = source_on(m.device);
     const int cores = cores_of(m.device);
     d.units = cores ? cores : 5;  // a phone does not tell; those from A14 on have 4 to 6
     d.busy = 6 * d.units, d.M = 32, d.N = 8, d.K = {8}, d.lanes = 32, d.matrix = d.asked = d.interleaved = true, d.tick_ns = 1;
@@ -318,12 +336,19 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
     end = aligned(end + i.pitch * h, kPage);
     made.push_back(i);
   }
+#if TARGET_OS_SIMULATOR  // images over a buffer only take memory there that the processor does not see
+  constexpr MTLStorageMode storage = MTLStorageModePrivate;
+  metal_->memory.push_back(std::make_unique<Memory>(Memory{[metal_->device newBufferWithLength:end options:MTLResourceStorageModePrivate]}));
+  whole->b = handle<VkBuffer>(metal_->memory.back().get()), whole->size = end;
+#else
+  constexpr MTLStorageMode storage = MTLStorageModeShared;
   *whole = buffer(end);
+#endif
   @autoreleasepool {
     for (size_t k = 0; k < made.size(); ++k) {
       Img& i = made[k];
       MTLTextureDescriptor* const t = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format_of(texels[k].format) width:w height:h mipmapped:NO];
-      t.storageMode = MTLStorageModeShared, t.usage = MTLTextureUsageShaderRead;
+      t.storageMode = storage, t.usage = MTLTextureUsageShaderRead;
       const id<MTLTexture> texture = [handle<Memory*>(whole->b)->buffer newTextureWithDescriptor:t offset:i.at bytesPerRow:i.pitch];
       if (!texture) fail("no image over a buffer", nil);
       metal_->pictures.push_back(std::make_unique<Picture>(Picture{texture, w, h, i.texel}));
@@ -414,7 +439,7 @@ Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::
         [m = metal_, &pipe, kernel, lanes, own] {
           @autoreleasepool {
             NSError* error = nil;
-            const id<MTLComputePipelineState> made = pipeline(m->device, m->library, kernel, &error);
+            const id<MTLComputePipelineState> made = pipeline(m->device, m->with(kernel), kernel, &error);
             if (!made) fail("the kernel " + kernel.key(), error);
             if (own && made.threadExecutionWidth != 32) fail("the kernel " + kernel.key() + " does not run 32 lanes at a time", nil);
             if (static_cast<int>(made.maxTotalThreadsPerThreadgroup) < lanes) fail("the kernel " + kernel.key() + " needs too many registers", nil);

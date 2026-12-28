@@ -26,6 +26,9 @@
 #ifdef RIFE_HEXAGON
 #include "../src/engine/vulkan/hexagon/network.h"
 #endif
+#ifdef RIFE_METAL
+#include "../src/engine/metal/kernels.h"
+#endif
 #include "clip.h"
 
 namespace {
@@ -38,6 +41,8 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --seconds <s>         of measuring per exit, 2
   --kernels             the time of every layer
   --tune                finds the fastest cuts of the layers first, as `rife device.tune`, and times with them
+  --cut <a,b,c>         every layer in this way (Cuts in src/core/cuts.h)
+  --source <file>       Metal: kernels in its language, in place of those of the same name
   --sustained <s>       frame after frame, a line every 10 s; with --period <ms> one frame every so many ms, as in playback
   --play <24|30>        for --seconds: such a video at 60 frames per second. What lies between two frames is computed at once when the later one is there
   --corner <0-6>        voltage level of the DSP, where the device has one that the engine uses (src/engine/vulkan/hexagon/hexagon.h)
@@ -53,7 +58,7 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --arithmetic <name>   fp16 (default) or int8, if the model file holds both
   --levels <s>          only this: 100 frames of every level that the network can have for this clip, until so many seconds are over
   --end-to-end <n>      only this: n new frames one by one, each from the submission to the end of the wait for the GPU, and beside it the time of the GPU
-                        for the same frames; the levels of README.md, or the one of --lines and --block
+                        for the same frames; the levels of README.md, or with --block the one of the clip or of --lines
   --cache <directory>   of the compiled kernels, the current one
   --beside <name>       only this, in builds with RIFE_OPPONENTS: 1000 intervals of 24 to 60 frames per second in which dis or memc makes the right half
 )";
@@ -105,15 +110,15 @@ double uptime() { return std::atof(read_word("/proc/uptime").c_str()); }  // s
 double cpu_ms() { return static_cast<double>(std::clock()) * 1e3 / CLOCKS_PER_SEC; }
 
 struct Options {
-  std::string model, clip, gpu, code, filter, arithmetic, without, beside, cache = ".";
+  std::string model, clip, gpu, code, filter, arithmetic, without, beside, cut, source, cache = ".";
   int off = 0;
   double seconds = 2, sustained = 0, period = 0, levels = 0, end_to_end = 0, play = 0, corner = -1, block = -1, lines = -1, gpu_mhz = 0, on_chip = 0;
   bool gpu_only = false, untested_dsp = false, kernels = false, tune = false, statistics = false, plain = false;
 
   Options(int argc, char** argv) {
-    std::map<std::string, std::string*> texts = {{"--gpu", &gpu},      {"--code", &code},     {"--cache", &cache},
-                                                 {"--off", &without},  {"--filter", &filter}, {"--arithmetic", &arithmetic},
-                                                 {"--beside", &beside}};
+    std::map<std::string, std::string*> texts = {{"--gpu", &gpu},       {"--code", &code},     {"--cache", &cache},
+                                                 {"--off", &without},   {"--filter", &filter}, {"--arithmetic", &arithmetic},
+                                                 {"--beside", &beside}, {"--cut", &cut},       {"--source", &source}};
     std::map<std::string, double*> numbers = {{"--seconds", &seconds}, {"--sustained", &sustained}, {"--period", &period},        {"--levels", &levels},
                                               {"--play", &play},       {"--corner", &corner},       {"--block", &block},          {"--gpu-mhz", &gpu_mhz},
                                               {"--on-chip", &on_chip}, {"--lines", &lines},         {"--end-to-end", &end_to_end}};
@@ -225,8 +230,19 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
   if (now_ms() > end) std::printf("{\"stopped\": \"%.0f s are over\"}\n", seconds);
 }
 
+// Every layer of `p` in the same way, for networks that are made or cut again from now on
+void cut(Vulkan& vk, const Program& p, const std::string& way) {
+  std::array<int, 3> c{};
+  if (std::sscanf(way.c_str(), "%d,%d,%d", &c[0], &c[1], &c[2]) != 3) throw std::runtime_error("--cut needs three numbers with commas between them");
+  Cuts all;
+  for (const Launch& l : p)
+    if (!l.layer.empty()) all.layers[l.layer][l.places] = c;
+  vk.d.cuts = all;
+}
+
 // One new frame of each level, submitted alone
-void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std::vector<std::pair<int, int>>& levels, int count, int off) {
+void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std::vector<std::pair<int, int>>& levels, int count, int off,
+                     const std::string& way) {
   WarmUp warm_up;
   Clock clock(vk);
   PackedWeights weights(vk, model);
@@ -234,11 +250,16 @@ void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std
   upload(vk, clip, frames);
   for (const auto& [lines, last] : levels) {
     Network net(vk, weights, frames, picture_size(clip.video, lines, 0, model.padding()), off);
+    const auto new_frame = [&, last = last] {
+      Program p = frames.prepare(1);
+      append(p, net.encode(1, false));
+      append(p, net.flow_at(0, 1, 0.5f, last));
+      append(p, net.output(0, 1, 0.5f, 0.5f, last, 0));
+      return p;
+    };
+    if (!way.empty()) cut(vk, new_frame(), way), net.cut_again();
     vk.run(net.encode(0, false));
-    Program p = frames.prepare(1);
-    append(p, net.encode(1, false));
-    append(p, net.flow_at(0, 1, 0.5f, last));
-    append(p, net.output(0, 1, 0.5f, 0.5f, last, 0));
+    const Program p = new_frame();
     Timed one(vk, p, 1);
     Sampled with_clock(clock, p, 20);
     keep_busy(warm_up, [&] { return std::vector<double>{one.ms()}; });
@@ -394,6 +415,13 @@ class Bench {
     std::fflush(stdout);
   }
 
+  void cut(const std::string& way) {
+    Program all;
+    for (const int last : clip.blocks) append(all, new_frame_and_output(last));
+    ::cut(vk, all, way);
+    net->cut_again();
+  }
+
   void time_frames(double seconds) {  // the exits in turn, `seconds` each
     struct Exit {
       std::string what;
@@ -516,8 +544,8 @@ class Bench {
         const double rest = period - wall.back();
         if (rest > 0) std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(rest));
       }
-      std::printf("{\"%s\": %d, \"s\": %.0f, \"frames\": %zu, \"gpu_ms\": %.3f, \"p95_ms\": %.3f, \"wall_ms\": %.3f, ", period > 0 ? "paced" : "sustained",
-                  last, s, gpu.size(), median(gpu), at_share(gpu, 0.95), median(wall));
+      std::printf("{\"%s\": %d, \"s\": %.0f, \"frames\": %zu, \"gpu_ms\": %.3f, \"p95_ms\": %.3f, \"wall_ms\": %.3f, \"wall\": {%s}, ",
+                  period > 0 ? "paced" : "sustained", last, s, gpu.size(), median(gpu), at_share(gpu, 0.95), median(wall), mean_and_tail(wall).c_str());
       if (period <= 0) std::printf("\"mhz\": %.0f, ", with_clock.run()[0].mhz);  // in paced runs the clock kernel would raise the clock
       std::printf("%s}\n", temperatures().c_str());
       std::fflush(stdout);
@@ -642,6 +670,13 @@ int run(const Options& o) {
   Model model(o.model);
   if (!o.filter.empty()) model.filter = Model::filter_named(o.filter);
   if (!o.arithmetic.empty()) model.choose_arithmetic(o.arithmetic);
+#ifdef RIFE_METAL
+  std::ifstream source(o.source);
+  if (!o.source.empty() && !source) throw std::runtime_error("no file " + o.source);
+  metal_source(std::string(std::istreambuf_iterator<char>(source), {}));
+#else
+  if (!o.source.empty()) throw std::runtime_error("--source is for Metal");
+#endif
   Vulkan vk(find_gpu(o.gpu), o.cache, true);
   vk.d.plain |= o.plain;
 #ifdef __ANDROID__
@@ -676,17 +711,18 @@ int run(const Options& o) {
   }
   if (o.end_to_end > 0) {
     std::vector<std::pair<int, int>> levels = {{360, 3}, {480, 3}, {720, 3}, {720, 4}, {0, 4}};
-    if (o.lines >= 0) levels = {{clip.lines, clip.blocks[0]}};
-    time_end_to_end(vk, model, clip, levels, static_cast<int>(o.end_to_end), o.off);
+    if (o.lines >= 0 || o.block >= 0) levels = {{clip.lines, clip.blocks[0]}};
+    time_end_to_end(vk, model, clip, levels, static_cast<int>(o.end_to_end), o.off, o.cut);
     return 0;
   }
   const double start = now_ms();
   Bench bench(vk, model, clip, o.off, !o.gpu_only, o.untested_dsp, static_cast<int>(o.corner), o.on_chip);
   bench.compile(start);
+  if (!o.cut.empty()) bench.cut(o.cut);
 #ifdef RIFE_OPPONENTS
   if (!o.beside.empty()) return bench.beside(o.beside), bench.statistics(o.code), 0;
 #endif
-  const bool as_clip = !o.off && o.filter.empty() && o.lines < 0;  // else the clip has other pictures
+  const bool as_clip = o.off == clip.off && o.filter.empty() && o.lines < 0;  // else the clip has other pictures
   if (as_clip) bench.check();
   if (o.play > 0) {
     for (const int last : clip.blocks) bench.play(last, static_cast<int>(o.play), o.seconds);

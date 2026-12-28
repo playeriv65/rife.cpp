@@ -1,0 +1,110 @@
+# bench as an app for iPhones (bench/iphone): an .ipa without a signature, and a run in the simulator, whose GPU is the virtual one of GitHub's Mac: its pictures
+# count, its times do not
+name: iphone
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/iphone.yml, 'bench/iphone/**']
+  workflow_dispatch:
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env: {DEVELOPER_DIR: /Applications/Xcode_26.2.app} # the one that Firebase Test Lab has
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the number of the build is that of the commits
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+      - name: Build
+        run: |
+          ios="-G Ninja -DRIFE_BENCH=ON -DRIFE_CLI=OFF -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DCMAKE_OSX_ARCHITECTURES=arm64"
+          cmake -S . -B build-ios $ios > /dev/null && cmake --build build-ios --target rifetest
+          cmake -S . -B build-simulator $ios -DCMAKE_OSX_SYSROOT=iphonesimulator > /dev/null && cmake --build build-simulator --target rifetest
+          cmake -S . -B build -G Ninja -DRIFE_BENCH=ON -DRIFE_CLI=OFF > /dev/null && cmake --build build --target bench
+      - name: Clips, with the pictures that PyTorch computes
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg > /dev/null
+          uv venv -q --python 3.12 && uv pip install -q numpy==2.5.5 gguf==0.19.0 torch==2.13.0
+          mkdir clips && gh release download models-20261223 -D clips -p rife-4.25.lite-exits.gguf -p tears-of-steel.mp4
+          clip() { .venv/bin/python bench/clip.py clips/rife-4.25.lite-exits.gguf clips/tears-of-steel.mp4 --lines "$@" --out clips/$1.bin; }
+          clip 720 --blocks 4 3 && clip 480 --blocks 3 && clip 360 --blocks 3
+          plain() { .venv/bin/python bench/clip.py clips/rife-4.25.lite-exits.gguf clips/tears-of-steel.mp4 --off 4 --lines "$@" --out clips/$1-uncorrected.bin; }
+          plain 720 --blocks 4 3 && plain 360 --blocks 3
+      - name: The packages
+        run: |
+          bench/iphone/build.sh build-ios clips/rife-4.25.lite-exits.gguf clips out
+          bench/iphone/build.sh build-simulator clips/rife-4.25.lite-exits.gguf clips simulator
+          ls -l out/rife-test.ipa out/Payload/rifetest.app && shasum -a 256 out/rife-test.ipa && vtool -show-build out/Payload/rifetest.app/rifetest && otool -L out/Payload/rifetest.app/rifetest
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rife-test-ipa
+          path: out/rife-test.ipa
+      - name: The tests for a device farm
+        run: |
+          which xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q xcodegen > /dev/null
+          bench/iphone/tests.sh build-ios out tests
+          unzip -l tests/rife-test.zip && plutil -p tests/derived/Build/Products/*.xctestrun && codesign -dvv tests/derived/Build/Products/Debug-iphoneos/rifetest.app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tests
+          path: tests/rife-test.zip
+      - name: Kernels as text on the Mac, with sums in fp32 and fp16
+        run: |
+          kernels=out/Payload/rifetest.app/kernels.metal
+          (echo '#define SUM half' && cat $kernels) > fp16.metal
+          for options in '' "--source $kernels" '--source fp16.metal' '--cut 2,4,4'; do
+            echo "== $options" && build/bench clips/rife-4.25.lite-exits.gguf clips/360.bin --seconds 0 $options
+          done
+          ! build/bench clips/rife-4.25.lite-exits.gguf clips/360.bin --source LICENSE
+      - name: In the simulator
+        run: |
+          xcrun simctl list devices available | grep iPhone
+          device=$(xcrun simctl list devices available | grep -m1 -oE '\([0-9A-F-]{36}\)' | tr -d '()')
+          xcrun simctl boot "$device" && xcrun simctl bootstatus "$device" > /dev/null
+          xcrun simctl install "$device" simulator/Payload/rifetest.app
+          mkdir screens
+          id=com.playeriv65.rifetest log=$(xcrun simctl get_app_container "$device" $id data)/Documents/log.txt
+          (echo '// bench 360 --source text.metal --block 3 --end-to-end 20' && cat out/Payload/rifetest.app/kernels.metal) > "$PWD/try.metal"
+          shot() { xcrun simctl io "$device" screenshot "screens/$1.png" 2> /dev/null; }
+          wait_for() { for i in $(seq 60); do sleep 5; if tail -1 "$log" | grep -q '"done"'; then return; fi; xcrun simctl spawn "$device" launchctl list | grep -q $id || { echo 'the app has ended'; return 1; }; done; echo 'not done'; }
+          xcrun simctl launch "$device" $id && sleep 5 && shot start
+          for run in speed "$PWD/try.metal" variants; do
+            name=$(basename "$run")
+            xcrun simctl terminate "$device" $id || true; : > "$log"
+            xcrun simctl launch "$device" $id -run "$run" -AppleLanguages "$([ $name = speed ] && echo '(zh-Hans)' || echo '(en)')"
+            sleep 6; shot "$name-at-work"; wait_for || true; sleep 2; shot "$name"
+            echo "== $name" && cat "$log" && cp "$log" "screens/$name.log"
+          done
+          cp ~/Library/Logs/DiagnosticReports/rifetest* screens/ 2> /dev/null || true
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: screens
+          path: screens
+      - name: A run of the tests in the simulator, with a crash and a case without an end
+        if: ${{ !cancelled() }}
+        run: |
+          bench/iphone/tests.sh build-simulator simulator simulator-tests
+          device=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl uninstall "$device" com.playeriv65.rifetest || true
+          TEST_RUNNER_RIFE_MINUTES=20 TEST_RUNNER_RIFE_FAULTS=1 xcodebuild test-without-building -xctestrun simulator-tests/derived/Build/Products/*.xctestrun \
+            -destination "id=$device" -resultBundlePath run.xcresult > run.log 2>&1 || true
+          grep -E "^RIFE|^Test [Cc]ase|Restarting|error:" run.log | cut -c1-400
+          xcrun xcresulttool export attachments --path run.xcresult --output-path attachments && ls attachments | wc -l
+          test $(grep -cE "Test [Cc]ase.*failed" run.log) -le 3 && grep -q "test080_steady.*passed" run.log
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: simulator
+          path: |
+            run.log
+            attachments

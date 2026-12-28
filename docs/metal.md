@@ -31,6 +31,8 @@ Building: `cmake -S . -B build && cmake --build build` with Xcode; versions from
 
 ## What a real device has to tell
 
+`bench` as an app for iPhones measures the first, second and fourth of these, and tries other kernels from a text without a new build (`bench/README.md`).
+
 - Times, and with them the shape of the convolutions: `Network::tensor` in `layers.cpp` chooses the cut by the number of cores, from published figures and not from measurements. `rife device.tune` is to find the best one of a device, and the rule should become what it finds. On the virtual Mac it ends with `device_busy`, because the times there do not settle.
 - Sums in fp16 against fp32, above all on the A14.
 - Power, heat, and the clock under a steady load.
@@ -40,5 +42,3 @@ Building: `cmake -S . -B build && cmake --build build` with Xcode; versions from
 
 - A `CVPixelBuffer`, `IOSurface` or `MTLTexture` as a frame, without a copy: `Vulkan::on_gpu`, `copy_in` and `copy_out` in `metal.mm` are the place, as CUDA uses them for tensors.
 - Metal 4 tensors on the neural accelerators in the GPU of M5 and A19 (family Apple10): another file beside `conv.metal`, chosen in `Network::tensor`.
-- A test app for an iPhone. It has to be built on a Mac of GitHub as an unsigned `.ipa`, which the owner of the phone signs with an own Apple ID and installs from Windows (such a signature lasts 7 days). It needs the static library, a model and a clip as
-  resources, a screen that stays on, and the results as text to share: `bench` as an app. To try other kernels without building it again it can take Metal source as text (`newLibraryWithSource`) in place of the library inside.

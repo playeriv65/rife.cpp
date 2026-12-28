@@ -3,3 +3,9 @@ Language: Cpp
 Standard: c++17
 ColumnLimit: 160
 IncludeBlocks: Preserve
+---
+BasedOnStyle: Google
+Language: ObjC
+Standard: c++17
+ColumnLimit: 160
+IncludeBlocks: Preserve

@@ -13,3 +13,7 @@ struct MetalKernel {
 const std::map<std::string, MetalKernel>& metal_kernels();
 extern const uint64_t metal_library[];
 extern const size_t metal_library_bytes;
+
+// For measurements: every engine opened from now on compiles this text in Metal's language and takes the kernels that it has instead of those of the same name
+// in the library, with the same arguments. Empty: the library alone
+void metal_source(const std::string& text);

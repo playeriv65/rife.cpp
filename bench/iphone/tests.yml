@@ -1,0 +1,40 @@
+# The project of the tests, for xcodegen: the app of build.sh once more, so that Xcode packs it with its tests. tests.sh puts it beside the
+# sources and `made`, the finished app; BUILD: the folder of cmake
+name: rifetest
+options: {bundleIdPrefix: com.playeriv65, deploymentTarget: {iOS: "16.0"}}
+settings:
+  ENABLE_DEBUG_DYLIB: NO # the tests call functions of the program
+  CODE_SIGNING_ALLOWED: NO # Xcode asks for the profile of an account; tests.sh signs
+  CLANG_ENABLE_OBJC_ARC: YES
+  CLANG_CXX_LANGUAGE_STANDARD: c++17
+  CLANG_WARN_COMMA: NO
+  GCC_OPTIMIZATION_LEVEL: 2
+  ARCHS: arm64
+targets:
+  rifetest:
+    type: application
+    platform: iOS
+    sources:
+      - app.mm
+      - {path: made, buildPhase: resources, excludes: [Info.plist, rifetest, kernels.metal]} # Xcode would compile the last one
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.playeriv65.rifetest
+      INFOPLIST_FILE: made/Info.plist
+      OTHER_LDFLAGS: ["${BUILD}/librifebench.a", "${BUILD}/librife_static.a", -framework, UIKit, -framework, Metal, -framework, UniformTypeIdentifiers, -framework, Foundation]
+  tests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [tests.mm]
+    dependencies: [{target: rifetest}]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.playeriv65.rifetest.tests
+      GENERATE_INFOPLIST_FILE: YES
+      OTHER_LDFLAGS: [-framework, UIKit, -framework, Metal]
+schemes:
+  tests:
+    build: {targets: {rifetest: all, tests: [test]}}
+    test:
+      targets: [tests]
+      config: Debug
+      debugEnabled: false # nothing between the app and Metal
+      disableMainThreadChecker: true

@@ -13,6 +13,7 @@ struct Clip {
   rife_video video{};
   int lines = 0;            // of the network's picture
   float time = 0;           // of the output frame
+  int off = 0;              // the parts of the engine (rife_part) without which the expected frames are made
   std::vector<int> blocks;  // the last ones, an expected frame for each
   std::vector<std::vector<char>> frames, expected;
 
@@ -30,6 +31,7 @@ struct Clip {
     head >> word >> video.width >> video.height >> video.bits >> video.subsample_x >> video.subsample_y >> video.rgb >> lines >> time;
     if (!head || word != "clip") throw std::runtime_error(path + " is not a file of clip.py");
     for (int k = 0; head >> k;) blocks.push_back(k);
+    head.clear(), head >> word >> off;  // "off 4", if parts are missing
     const auto half = [](int n, int s) { return static_cast<size_t>((n + s) >> s); };
     const size_t samples = static_cast<size_t>(video.width) * video.height + 2 * half(video.width, video.subsample_x) * half(video.height, video.subsample_y);
     for (size_t i = 0; i < 2 + blocks.size(); ++i) {
