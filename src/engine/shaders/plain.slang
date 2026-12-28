@@ -92,6 +92,7 @@ groupshared Acc shared_sums[SUMS];
 // what is the same for all of them
 int tap_at(int2 t) { return (t.x == 0 ? a.off[0].x : t.x == 2 ? a.off[0].y : 0) + (t.y == 0 ? a.off[0].z : t.y == 2 ? a.off[0].w : 0); }
 
+[ForceInline]  // Arm's compiler for the Mali-G57, G68, G77 and G78 crashes when a function gets an array and changes it
 void store(int px, int py, int tile, float4 v[2]) {
   if (py >= a.h) return;
   UNROLL for (int g = 0; g < G; ++g) v[g] += b[tile * G + g];
