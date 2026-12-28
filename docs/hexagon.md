@@ -86,6 +86,16 @@ work between two frames of the film, for which there are 41.7 ms (480 of them, 2
 (P90 to P99 of "24 to 60": the worse one of two times 10 s.) The processor works 80 to 160 ms per second instead of 30 to 50: a thread waits for the DSP. A network with means as inputs and 4 ResConvs
 in block 4, not the published one: 3.72 and 4.79 ms at full load, 720/3 and 720/4.
 
+Power at the pace of a film, W above the black screen alone, which took 0.57 to 0.68 W: `bench/energy.sh`, on the battery, 30 s per case, two passes in opposite order, 24 to 60, the GPU at 700 MHz at most:
+
+| level | GPU alone | GPU and DSP |
+|---|---:|---:|
+| 360/3 | 0.51 (0.59, 0.43) | 0.55 (0.54, 0.57) |
+| 720/3 | 0.67 (0.68, 0.66) | 0.73 (0.78, 0.68) |
+| 720/4 | 1.10 (1.09, 1.10) | **0.96** (1.00, 0.93) |
+
+So the DSP saves power at 720/4 only; at the other two the difference is that of the passes. What it gives there is time: a third to a half less per source frame.
+
 ## Power of the network before 2026-12-23
 
 It computed features and block 4 at full resolution, had no shared run for the outputs of an interval, and the DSP does not run it any more. Measured at the highest clock of the GPU and with a black
