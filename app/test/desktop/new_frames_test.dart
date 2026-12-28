@@ -106,6 +106,22 @@ void main() {
       expect(mpv.commands.last, ['vf-command', 'rife', 'speed', '2.0']);
     });
 
+    test('is made again when it was taken out before mpv had answered', () async {
+      final first = filter.start(mpv, screen, model: '/m/a.gguf');
+      await filter.stop(mpv);
+      await first;
+      mpv.commands.clear();
+      await filter.start(mpv, screen, model: '/m/a.gguf');
+      expect(mpv.commands.first.take(2), ['set_property', 'vf']);
+    });
+
+    test('hears what changes before mpv has answered', () async {
+      final start = filter.start(mpv, screen, model: '/m/a.gguf');
+      await filter.limit(mpv, '480/3');
+      await start;
+      expect(mpv.commands.last, ['vf-command', 'rife', 'level', '480/3']);
+    });
+
     test('says how it does', () async {
       for (final (metadata, expected) in [
         (null, (enough: false, error: null, level: null)),

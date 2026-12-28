@@ -80,6 +80,15 @@ class RifeFilter implements NewFrames {
       return true;
     }
     _wanted['display'] = '${screen.rate}';
+    // Before mpv answers: until then the filter may be taken out again, or change
+    final made = _made = (screen, model, fps);
+    _told = {
+      'enabled': 'yes',
+      'gap': '0.0',
+      'speed': '1.0',
+      for (final name in ['level', 'display']) name: _wanted[name]!,
+    };
+    _leftOut.clear();
     final taken = await mpv.command([
       'set_property',
       'vf',
@@ -102,15 +111,10 @@ class RifeFilter implements NewFrames {
         },
       ],
     ]);
-    _leftOut.clear();
-    if (!taken) return false;
-    _made = (screen, model, fps);
-    _told = {
-      'enabled': 'yes',
-      'gap': '0.0',
-      'speed': '1.0',
-      for (final name in ['level', 'display']) name: _wanted[name]!,
-    };
+    if (!taken) {
+      if (_made == made) _made = null;
+      return false;
+    }
     await _tell(mpv);
     return true;
   }
