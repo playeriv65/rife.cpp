@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -9,6 +10,7 @@
 #include <fstream>
 #include <memory>
 #include <random>
+#include <thread>
 
 #include "../../core/cache.h"
 #include "../../core/failure.h"
@@ -57,6 +59,7 @@ bool lacks(const char* name) {
 }
 #else
 uint32_t pretended() { return ~0u; }
+bool lacks(const char*) { return false; }
 #endif
 
 // One for the whole process, and never destroyed: with the last instance the loader unloads the drivers, and NVIDIA's for Linux cannot be loaded more than
@@ -468,6 +471,10 @@ Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments, bool pl
     phys_ = all[gpu];
     INSTANCE(GetPhysicalDeviceMemoryProperties);
     GetPhysicalDeviceMemoryProperties(phys_, &mem_);
+#ifdef RIFE_FAULTS
+    for (VkMemoryType& t : mem_.memoryTypes)
+      if (lacks("HOST_CACHED")) t.propertyFlags &= ~static_cast<VkMemoryPropertyFlags>(VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
+#endif
     d = describe(instance_, phys_, plain);
 
     const Driver driver(instance_, phys_);
@@ -516,6 +523,7 @@ void Vulkan::create_device() {
     NEEDED_FOR_MATRICES(X)
   }
 #undef X
+  if (instruments.wanted && have.waves.subgroupSizeControl) wanted.waves.subgroupSizeControl = VK_TRUE, instruments.sized = true;
   wanted.small.shaderFloat16 = d.fp16;
   wanted.address.bufferDeviceAddress = d.addresses;
   if (have.small.shaderInt8 && have.storage8.storageBuffer8BitAccess)  // for models in 8 bit
@@ -603,6 +611,7 @@ void Vulkan::destroy() {
 
 VkPipelineCache Vulkan::make_cache(const std::vector<char>& data) const {
   const VkPipelineCacheCreateInfo ci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, nullptr, 0, data.size(), data.data()};
+  if (!data.empty() && lacks("pipeline cache")) std::abort();
   VkPipelineCache c = VK_NULL_HANDLE;
   check(CreatePipelineCache(dev, &ci, nullptr, &c), "pipeline cache");  // the driver ignores what another version wrote
   return c;
@@ -622,13 +631,26 @@ fs::file_time_type written(const fs::path& file) {
 
 }  // namespace
 
+// A driver may crash at what it has written itself (PowerVR DXT-48-1536, 25.1@6794074). The file beside the cache is there while the driver reads it: if it
+// stays, a program has died at that, and the next one compiles anew
+VkPipelineCache Vulkan::read_cache(const fs::path& file) const {
+  const fs::path mark = fs::path(file) += ".reading";
+  std::error_code ignored;
+  for (int i = 0; i < 20 && fs::exists(mark, ignored); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));  // by another program, right now?
+  if (fs::exists(mark, ignored)) fs::remove(file, ignored);
+  const std::vector<char> data = content(file);
+  if (!data.empty()) std::ofstream(mark).flush();
+  const VkPipelineCache c = make_cache(data);
+  fs::remove(mark, ignored);
+  return c;
+}
+
 void Vulkan::open_cache(const std::string& folder, const uint8_t* device) {
-  std::vector<char> old;
   if (!folder.empty()) {
     cache_file_ = folder + "/pipelines-" + uuid_text(device) + ".bin";
-    cache_seen_ = written(fs::u8path(cache_file_)), old = content(fs::u8path(cache_file_));
+    cache_seen_ = written(fs::u8path(cache_file_));
   }
-  cache_ = make_cache(old);
+  cache_ = folder.empty() ? make_cache({}) : read_cache(fs::u8path(cache_file_));
   GetPipelineCacheData(dev, cache_, &cached_, nullptr);  // what the driver took of it
 }
 
@@ -640,7 +662,7 @@ void Vulkan::save_cache() {
   const fs::path file = fs::u8path(cache_file_);
   VkPipelineCache all = cache_;
   if (const auto now = written(file); now != cache_seen_ && now != fs::file_time_type()) {  // another program has saved its kernels since: keep them
-    all = make_cache(content(file));
+    all = read_cache(file);
     MergePipelineCaches(dev, all, 1, &cache_);
     GetPipelineCacheData(dev, all, &n, nullptr);
   }
@@ -663,11 +685,11 @@ void Vulkan::save_cache() {
 
 // ------------------------------------------------------------------------------------------------------------ memory
 
-int Vulkan::memory_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid) const {
-  for (const VkMemoryPropertyFlags no : {avoid, VkMemoryPropertyFlags{0}})
+int Vulkan::memory_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags like, VkMemoryPropertyFlags avoid) const {
+  for (const auto& [also, no] : {std::pair(like, avoid), std::pair(VkMemoryPropertyFlags{0}, VkMemoryPropertyFlags{0})})
     for (uint32_t i = 0; i < mem_.memoryTypeCount; ++i) {
       const VkMemoryPropertyFlags p = mem_.memoryTypes[i].propertyFlags;
-      if ((bits >> i & 1) && (p & want) == want && !(p & (no | VK_MEMORY_PROPERTY_PROTECTED_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT)))
+      if ((bits >> i & 1) && (p & (want | also)) == (want | also) && !(p & (no | VK_MEMORY_PROPERTY_PROTECTED_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT)))
         return static_cast<int>(i);
     }
   throw Failure(RIFE_FAILED, d.name + " has no memory of the needed kind");
@@ -684,7 +706,7 @@ VkDeviceMemory Vulkan::allocate(size_t size, uint32_t type) {
 
 Vulkan::Place Vulkan::on_gpu(const VkMemoryRequirements& r) {
   constexpr size_t kPiece = size_t{32} << 20;
-  const uint32_t type = static_cast<uint32_t>(memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT));
+  const uint32_t type = static_cast<uint32_t>(memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT));
   if (r.size > kPiece / 4) return {allocate(r.size, type), 0};
   auto& [free, left] = pieces_[type];
   const size_t alignment = std::max(static_cast<size_t>(r.alignment), granularity_), skip = (alignment - free.at % alignment) % alignment;
@@ -726,8 +748,9 @@ Buf Vulkan::buffer(size_t size, bool host) {
     barrier(c);
     return b;
   }
-  constexpr VkMemoryPropertyFlags kMapped = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
-  const VkDeviceMemory m = allocate(r.size, static_cast<uint32_t>(memory_type(r.memoryTypeBits, kMapped)));
+  // Every driver has coherent memory; reading it is slow where it is not cached too, as on Mali-G720
+  constexpr VkMemoryPropertyFlags kMapped = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+  const VkDeviceMemory m = allocate(r.size, static_cast<uint32_t>(memory_type(r.memoryTypeBits, kMapped, VK_MEMORY_PROPERTY_HOST_CACHED_BIT)));
   check(BindBufferMemory(dev, b.b, m, 0), "buffer");
   void* p = nullptr;
   check(MapMemory(dev, m, 0, VK_WHOLE_SIZE, 0, &p), "buffer");
@@ -998,8 +1021,10 @@ void Vulkan::add_descriptor_pool() {
   sets_.push_back(p);
 }
 
-Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::vector<Bind>& binds, const std::vector<char>& args, uint32_t gx, uint32_t gy,
+Launch Vulkan::launch(const Kernel& given, const std::string& role, const std::vector<Bind>& binds, const std::vector<char>& args, uint32_t gx, uint32_t gy,
                       uint32_t gz) {
+  Kernel kernel = given;
+  if (instruments.change) instruments.change(kernel);
   const std::string key = kernel.key();
   auto it = pipes_.find(key);
   if (it == pipes_.end()) {
@@ -1012,7 +1037,8 @@ Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::
       throw;
     }
     const VkPipelineCreateFlags watched = (instruments.statistics ? VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR : 0) |
-                                          (instruments.statistics && instruments.code ? VK_PIPELINE_CREATE_CAPTURE_INTERNAL_REPRESENTATIONS_BIT_KHR : 0);
+                                          (instruments.statistics && instruments.code ? VK_PIPELINE_CREATE_CAPTURE_INTERNAL_REPRESENTATIONS_BIT_KHR : 0) |
+                                          (instruments.unoptimized ? VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT : 0);
     p.compiled = compiler_->add([this, &p, kernel, watched] { compile(p, kernel, watched); }, !behind);
   } else if (!behind) {
     hurry(it->second);
@@ -1104,19 +1130,22 @@ void Vulkan::compile(Pipe& p, const Kernel& kernel, VkPipelineCreateFlags watche
   std::vector<VkSpecializationMapEntry> entries;
   for (uint32_t i = 0; i < kernel.constants.size(); ++i) entries.push_back({i, i * 4, 4});
   const VkSpecializationInfo constants = {static_cast<uint32_t>(entries.size()), entries.data(), entries.size() * 4, kernel.constants.data()};
-  const int lanes = kernel.lanes ? kernel.lanes : d.pixel_lanes;
+  const int lanes = kernel.lanes ? kernel.lanes : instruments.lanes ? instruments.lanes : d.pixel_lanes;
   const VkPipelineShaderStageRequiredSubgroupSizeCreateInfo wave = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO, nullptr,
                                                                     static_cast<uint32_t>(lanes)};
   const VkPipelineShaderStageCreateFlags full = d.matrix && kernel.lanes ? VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT : 0;
   const VkPipelineShaderStageCreateInfo stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-                                                 d.matrix && lanes ? &wave : nullptr,
+                                                 (d.matrix || instruments.lanes) && lanes ? &wave : nullptr,
                                                  full,
                                                  VK_SHADER_STAGE_COMPUTE_BIT,
                                                  m,
                                                  "main",
                                                  entries.empty() ? nullptr : &constants};
   const VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, nullptr, watched, stage, p.layout, VK_NULL_HANDLE, 0};
+  if (instruments.watch) instruments.watch(kernel.key(), -1);
+  const auto start = std::chrono::steady_clock::now();
   const VkResult done = CreateComputePipelines(dev, cache_, 1, &ci, nullptr, &p.p);
+  if (instruments.watch) instruments.watch(kernel.key(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
   DestroyShaderModule(dev, m, nullptr);
   check(done, what);
 }

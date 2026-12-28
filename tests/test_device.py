@@ -73,6 +73,7 @@ OPTIONAL = (
             'storageBuffer16BitAccess, scalarBlockLayout',
         ),
         ('1.0', '', 'Vulkan 1.1'),
+        ('1.3', 'HOST_CACHED', None),  # Mali-G720, driver r44p1: no memory is both coherent and cached
     ],
 )
 def test_runs_where_the_features_are(small_model, version, lacks, missing):
@@ -104,3 +105,25 @@ except RuntimeError as e:
         assert last.endswith('cannot run the network: ' + why)
     else:
         assert ['', last] == said() and last.endswith(' plain') and why == ''
+
+
+@pytest.mark.skipif(bool(GPU), reason='a GPU has what it has')
+def test_a_driver_that_crashes_at_its_own_cache_does_so_once(small_model, tmp_path):
+    """PowerVR DXT-48-1536, driver 25.1@6794074: every start crashed, until somebody deleted the file"""
+    opens = f"""
+import sys
+sys.path.insert(0, {str(ROOT / 'python')!r})
+from rife.library import Library, Video
+library = Library({str(built('rife_emulated'))!r})
+open(f'{tmp_path}/pipelines-{{library.describe_gpu(0).contents.id.decode()}}.bin', 'ab').write(bytes(int(sys.argv[1])))
+library.open({str(small_model)!r}, Video(64, 64, 8, 0, 0, 1), cache={str(tmp_path)!r}).close()
+"""
+
+    def crashes(size, **environment):
+        done = subprocess.run([sys.executable, '-c', opens, str(size)], capture_output=True, text=True, env={**os.environ, 'RIFE_STEP': 'plain', **environment}, check=False)  # fmt: skip
+        return done.returncode != 0
+
+    fault = {'RIFE_LACKS': 'pipeline cache'}
+    assert not crashes(100)
+    assert [crashes(size, **fault) for size in (100, 0)] == [True, False]
+    assert not crashes(100) and not list(tmp_path.glob('*.reading'))

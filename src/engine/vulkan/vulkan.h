@@ -215,10 +215,15 @@ class Vulkan {
 
   struct Instruments {
     bool wanted = false;
-    bool cycles = false;             // kernels can read the clock of the cores
-    bool statistics = false;         // the driver's compiler can be asked for its numbers
-    bool code = false;               // set it to keep the machine code of the kernels that are compiled from then on
-    VkQueue queue = VK_NULL_HANDLE;  // runs beside the other one
+    bool cycles = false;                                           // kernels can read the clock of the cores
+    bool statistics = false;                                       // the driver's compiler can be asked for its numbers
+    bool code = false;                                             // set it to keep the machine code of the kernels that are compiled from then on
+    bool unoptimized = false;                                      // set it to have the driver compile them without optimizing
+    int lanes = 0;                                                 // set it for waves of this size in kernels that leave it to the driver; needs `sized`
+    bool sized = false;                                            // the driver lets a kernel choose
+    std::function<void(const std::string& key, double ms)> watch;  // called when a thread begins to compile a kernel, with -1, and when it has it
+    std::function<void(Kernel&)> change;                           // what kernels get other constants than the engine gives them
+    VkQueue queue = VK_NULL_HANDLE;                                // runs beside the other one
     uint32_t family = 0;
   } instruments;
   PFN_vkVoidFunction function(const char* name) const;  // of the device; nullptr without
@@ -240,7 +245,8 @@ class Vulkan {
   void open_cache(const std::string& folder, const uint8_t* uuid);
   void save_cache();
   VkPipelineCache make_cache(const std::vector<char>& data) const;
-  int memory_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid = 0) const;
+  VkPipelineCache read_cache(const std::filesystem::path& file) const;
+  int memory_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags like = 0, VkMemoryPropertyFlags avoid = 0) const;
   struct Place {
     VkDeviceMemory memory;
     size_t at;
