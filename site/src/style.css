@@ -400,12 +400,7 @@ figcaption a {
 }
 .charts h3 {
   font-size: 19px;
-}
-.charts span {
-  margin-left: 8px;
-  color: var(--quiet);
-  font-size: 16px;
-  font-weight: 400;
+  text-wrap: balance;
 }
 .bars {
   display: grid;
@@ -1128,10 +1123,6 @@ details ~ p {
   .cut .blocks > div:last-child {
     outline-offset: 2px;
     translate: 0 8px;
-  }
-  .charts span {
-    display: inline-block;
-    margin-left: 0;
   }
   h3 small {
     margin-left: 0;

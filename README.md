@@ -61,18 +61,16 @@ GPU time for one new frame at 1080p, in ms, mean. What was computed for the olde
 | `480/3` | 3.0 | 0.62 | 1.00 | 0.32 |
 | `360/3` | 2.4 | 0.53 | 0.90 | 0.28 |
 
-Measured at full load with the program `bench` of the source code: the Quadro and the L40S on 2026-12-25, the 780M (Windows) and the V100 on 2026-12-23, with builds from before some of the last changes. The clock of the 780M depends on the laptop: at 2.7 GHz `720/4` takes 5.1 ms. [docs/vulkan.md](docs/vulkan.md) has the P95 and P99 and more cards.
+Measured at full load with the program `bench` of the source code: the Quadro and the L40S on 2026-12-25, the 780M (Windows) and the V100 on 2026-12-23, with builds from before some of the last changes. The clock of the 780M depends on the laptop: at 2.7 GHz `720/4` takes 5.1 ms. [docs/vulkan.md](docs/vulkan.md) has the P95 and P99, more cards, and the [end-to-end times](docs/vulkan.md#one-new-frame-end-to-end-2026-12-28) with submitting and waiting.
 On NVIDIA GPUs from the RTX 20 series on, `backend=cuda` computes the same pictures but for rounding, from version 0.2 on. On a Quadro RTX 6000, an A40 and an L40S it took 3 to 13% less time: [docs/cuda.md](docs/cuda.md).
 From 24 to 60 frames per second there are 20.8 ms for each new frame. A level is the most lines of the picture that the network sees, and the block after which it stops; `all/4` is the whole network on the whole picture; at 1080p its LPIPS, a measure of visible errors, is no better than that of `720/4`. By name there are three: `level=smooth` (360/3), `balanced` (720/3) and `quality` (720/4); in playback they follow the speed of the GPU. [docs/levels.md](docs/levels.md)
 
-Other programs on the same laptop, all with the network of RIFE 4.25 lite, which is heavier than the bundled model; the times of that one are in the table above. ncnn and ONNX Runtime ran the original weights in our own conversions, wall clock, 2026-12-05. rife.cpp ran weights fine-tuned by us, for which the network sees the brightness only, GPU time, 2026-12-22. `all/4` runs the whole network at full resolution, as the others do.
+Beside other programs on a Quadro RTX 6000, end to end: from the submission of a new frame to the end of the wait for the GPU, 2026-12-26. The first five run the original RIFE 4.25 lite, the last two the bundled model: [how it was measured](docs/vulkan.md#beside-other-engines-on-one-card-2026-12-26).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.svg">
-  <img alt="Milliseconds for one new frame at 1080p on a Radeon 780M: ncnn 105.5, ONNX Runtime with DirectML 77.4, rife.cpp 18.2 to 2.5" src="docs/images/speed-light.svg">
+  <img alt="Milliseconds for one new frame at 1080p on a Quadro RTX 6000: ncnn 19.7, PyTorch 16.6, ONNX Runtime with CUDA 15.1, TensorRT 6.4, rife.cpp 2.6 with the same model, 1.4 and 1.0 with its own" src="docs/images/speed-light.svg">
 </picture>
-
-On a Quadro RTX 6000 the original RIFE 4.25 lite takes, wall clock for one new frame at 1080p, 2.6 ms with rife.cpp, 6.4 with TensorRT, 15.1 with ONNX Runtime and CUDA, 16.6 with PyTorch and 19.7 with ncnn, 2026-12-26: [how it was measured](docs/vulkan.md#beside-other-engines-on-one-card-2026-12-26).
 
 ## What is approximate
 

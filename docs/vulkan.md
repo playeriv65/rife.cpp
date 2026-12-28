@@ -197,6 +197,8 @@ at most 5% above; the clip needs the last step of the correction in half of the 
 
 4K frames on the 780M, one new frame: 7.4 ms at 480 lines and block 3, 9.1 at 720, 12.9 at 1080, 69 for the whole network at all lines, all at 1.4 to 1.5 GHz. The two between two source frames, 24 to 60 fps, take 11.4 ms together at 720 lines and block 3.
 
+The original network of RIFE 4.25 lite on the same laptop, in our own conversions, end to end, 2026-12-05: 105.5 ms with ncnn, 77.4 with ONNX Runtime and DirectML.
+
 ### With features at half resolution
 
 A network whose features have half the width and height of the picture and whose block 4 computes on a quarter of it (`rife.feature_stride` 2, `rife.block.image_stem`, `rife.block.output_stride` 4 in
@@ -243,6 +245,44 @@ MB: through memory for one new frame with 6 MB of cache, `bench/budget.py`.
 - Right pictures: 62.8 dB and more to PyTorch in fp32 on a Quadro RTX 6000, 61.8 without matrix steps, 62.1 on Mesa's Vulkan for the CPU, on two trained networks, 1080p from 360 lines to all and 4K from 720 lines to all, 8 and 10 bits. In plain arithmetic the
   sums of `encoder.1` have fp32 for these networks: with fp16 a 4K film came to 59.3 dB.
 
+## One new frame, end to end (2026-12-28)
+
+What the front page of the site gives: ms from the submission of one new frame to the end of the wait for the GPU, 1080p, at the time 0.5, one frame after the other at full load after warming up. As in a video, what was computed for the older frame is
+kept. The frames are in the memory of the GPU before and after and have three full planes (YUV 4:4:4, 8 bits), as much as the RGB that the other engines of the next section get, so that one card has one number everywhere.
+Reading and writing the video and copies between main memory and the GPU are not in it. `bench --end-to-end` with the bundled model, `4.25.lite-exits`:
+
+| device | level | mean | P90 | P95 | P99 | largest |
+|---|---|---:|---:|---:|---:|---:|
+| Radeon 780M | `all/4` | 11.1 | 11.4 | 11.5 | 12.7 | 15.8 |
+| Radeon 780M | `720/4` | 6.2 | 6.4 | 6.6 | 8.0 | 22.7 |
+| Radeon 780M | `720/3` | 3.9 | 4.1 | 4.2 | 5.2 | 12.4 |
+| Radeon 780M | `480/3` | 2.9 | 3.0 | 3.0 | 3.2 | 4.3 |
+| Radeon 780M | `360/3` | 2.6 | 3.0 | 3.6 | 5.0 | 12.4 |
+| Quadro RTX 6000 | `all/4` | 2.15 | 2.22 | 2.24 | 2.27 | 2.48 |
+| Quadro RTX 6000 | `720/4` | 1.41 | 1.48 | 1.51 | 1.54 | 1.82 |
+| Quadro RTX 6000 | `720/3` | 1.02 | 1.03 | 1.04 | 1.08 | 1.24 |
+| Quadro RTX 6000 | `480/3` | 0.85 | 0.87 | 0.89 | 0.93 | 1.43 |
+| Quadro RTX 6000 | `360/3` | 0.73 | 0.75 | 0.75 | 0.79 | 1.32 |
+| L40S | `all/4` | 0.98 | 0.99 | 0.99 | 0.99 | 1.95 |
+| L40S | `720/4` | 0.65 | 0.65 | 0.65 | 0.65 | 1.96 |
+| L40S | `720/3` | 0.49 | 0.49 | 0.49 | 0.49 | 1.97 |
+| L40S | `480/3` | 0.43 | 0.43 | 0.43 | 0.43 | 1.97 |
+| L40S | `360/3` | 0.39 | 0.39 | 0.39 | 0.40 | 1.97 |
+| Snapdragon 8 Elite Gen 5 | `all/4` | 14.6 | 17.1 | 17.3 | 17.6 | 17.8 |
+| Snapdragon 8 Elite Gen 5 | `720/4` | 8.3 | 10.8 | 11.1 | 11.5 | 12.1 |
+| Snapdragon 8 Elite Gen 5 | `720/3` | 6.0 | 8.4 | 8.8 | 9.1 | 9.6 |
+| Snapdragon 8 Elite Gen 5 | `480/3` | 4.6 | 6.9 | 7.5 | 8.0 | 8.2 |
+| Snapdragon 8 Elite Gen 5 | `360/3` | 3.8 | 4.2 | 6.6 | 7.1 | 7.2 |
+
+- 300 frames each on the Radeon and the phone, 1000 on the L40S. The Quadro has the numbers of the next section (2026-12-26, 4000 frames), but for `360/3` (2000 frames); the other four took 4 to 10% less when they were repeated on 2026-12-28.
+- The Radeon (laptop, Windows, driver 26.12.1) ran at 2.7 GHz. On other days the same laptop ran at 1.4 to 1.5 GHz; by the GPU's timestamps `720/4` in 4:2:0 took 7.4 instead of 5.1 ms there ("With features at half resolution").
+- The phone (OnePlus 15, GPU alone at its normal 1.2 GHz) needs 0.9 to 1.8 ms of its time for submitting and waking up, the Radeon 0.2 to 0.4, the Quadro 0.1 to 0.2, the L40S 0.03.
+- With 4:2:0, as in most videos, `720/3` takes 3.4 ms on the Radeon, 0.89 on the Quadro, 0.42 on the L40S and 5.2 on the phone.
+
+4K on the Radeon 780M, `720/3`, 4:4:4: 9.4 ms, P90 9.7, P95 9.8, P99 11.5, largest 24.8. With 4:2:0 6.7, 6.8, 7.3, 9.1 and 32.4 ms.
+
+The other tables of levels on this page, but for the next one, show the time of the GPU alone, by its timestamps.
+
 ## Beside other engines on one card (2026-12-26)
 
 Quadro RTX 6000 (Turing, 2018), Linux, driver 550.120, one after the other within 25 minutes. One new 1080p frame at the time 0.5, pictures on the GPU before and after, ms from the submission to the end of the wait for the GPU, after 3 s of warming up.
@@ -267,7 +307,7 @@ As in a video, the features of the older frame are there already; in the last co
   TensorRT 11.5 needs 10.2 ms here. The others: ncnn 70 dB, ONNX Runtime 79, rife.cpp 65 and more.
 - rife.cpp got three full planes (YUV 4:4:4, 8 bits), as much as the RGB of the others in fp16. Its network sees the luma only: for the original network the filters of the three colours are added up. That run is with `--off all` and the bilinear filter,
   as the original samples. With 4:2:0, as in most videos, the five lines are 2.57, 2.03, 1.28, 0.89 and 0.73 ms.
-- By the timestamps of the GPU, which the tables of the levels show, 4:4:4 takes 2.36, 1.93, 1.19, 0.91 and 0.73 ms; the rest is submitting and waking up.
+- By the timestamps of the GPU 4:4:4 takes 2.36, 1.93, 1.19, 0.91 and 0.73 ms; the rest is submitting and waking up.
 - With CUDA (`backend=cuda`) and 4:2:0 the five are 2.48, 1.85, 1.07, 0.78 and 0.64 ms.
 - The driver runs the memory at 6.5 GHz for programs with CUDA and at 7 GHz for those with Vulkan.
 

@@ -61,18 +61,16 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 | `480/3` | 3.0 | 0.62 | 1.00 | 0.32 |
 | `360/3` | 2.4 | 0.53 | 0.90 | 0.28 |
 
-用源代码里的测速程序 `bench` 在满载下测得：Quadro 和 L40S 是 2026-12-25，780M（Windows）和 V100 是 2026-12-23，当时的版本还没有最后几处改动。780M 的频率取决于笔记本：2.7 GHz 时 `720/4` 用 5.1 ms。P95、P99 和更多显卡见 [docs/vulkan.md](docs/vulkan.md)。
+用源代码里的测速程序 `bench` 在满载下测得：Quadro 和 L40S 是 2026-12-25，780M（Windows）和 V100 是 2026-12-23，当时的版本还没有最后几处改动。780M 的频率取决于笔记本：2.7 GHz 时 `720/4` 用 5.1 ms。P95、P99、更多显卡，以及包含提交和等待的[端到端用时](docs/vulkan.md#one-new-frame-end-to-end-2026-12-28)见 [docs/vulkan.md](docs/vulkan.md)。
 从 0.2 版起，NVIDIA RTX 20 系及以后的显卡可以用 `backend=cuda`，画面只有舍入误差的差别。在 Quadro RTX 6000、A40 和 L40S 上用时少 3%～13%：[docs/cuda.md](docs/cuda.md)。
 24 帧补到 60 帧时，每个新画面有 20.8 ms 可用。级别写成“网络最多看到的行数/算到第几级”；`all/4` 是整幅画面跑完整个网络；1080p 下它的 LPIPS（衡量看得见的误差）不比 `720/4` 好。常用的有三个名字：`level=smooth`（360/3）、`balanced`（720/3）、`quality`（720/4），播放时按显卡的速度决定。见 [docs/levels.md](docs/levels.md)。
 
-和其他程序的对比：同一台笔记本，网络都是 RIFE 4.25 lite，比现在自带的模型重，自带模型的用时见上表。ncnn 和 ONNX Runtime 用原版权重，由我们转换，实际耗时，2026-12-05 测得。rife.cpp 用我们微调过的权重，网络只看亮度，显卡计算时间，2026-12-22 测得。`all/4` 和它们一样，在原尺寸上跑完整个网络。
+和其他程序的对比：Quadro RTX 6000，端到端用时，从提交一张新画面到等显卡算完，2026-12-26。前五项跑原版 RIFE 4.25 lite，后两项是自带的模型。[测法](docs/vulkan.md#beside-other-engines-on-one-card-2026-12-26)。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.zh.svg">
-  <img alt="Radeon 780M 上 1080p 算一张新画面的毫秒数：ncnn 105.5，ONNX Runtime（DirectML）77.4，rife.cpp 18.2 到 2.5" src="docs/images/speed-light.zh.svg">
+  <img alt="Quadro RTX 6000 上 1080p 算一张新画面的毫秒数：ncnn 19.7，PyTorch 16.6，ONNX Runtime（CUDA）15.1，TensorRT 6.4，rife.cpp 用相同模型 2.6，用自带模型 1.4 和 1.0" src="docs/images/speed-light.zh.svg">
 </picture>
-
-在 Quadro RTX 6000 上，用原版 RIFE 4.25 lite 算一张 1080p 新画面的实际耗时：rife.cpp 2.6 ms，TensorRT 6.4，ONNX Runtime（CUDA）15.1，PyTorch 16.6，ncnn 19.7，2026-12-26 测得。[测法](docs/vulkan.md#beside-other-engines-on-one-card-2026-12-26)。
 
 ## 哪些地方是近似的
 
