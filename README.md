@@ -2,7 +2,7 @@
 
 [中文](README.zh.md)
 
-A blazing-fast RIFE inference engine. Open source, no dependencies. Real-time 4K frame interpolation on integrated graphics.
+A fast RIFE implementation in C++. Open source, no dependencies. Real-time 4K frame interpolation on integrated graphics.
 
 Puts new frames between the frames of a video, computed on your GPU: 24 frames per second become 60, or a clip turns into slow motion.
 

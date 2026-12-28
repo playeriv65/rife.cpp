@@ -1,8 +1,8 @@
 import type { Language } from './release';
 
 const en = {
-  headline: 'A blazing-fast RIFE inference engine',
-  what: 'Open source, no dependencies. Real-time 4K frame interpolation on integrated graphics.',
+  headline: 'A fast RIFE implementation in C++',
+  what: 'Command line, C++, Python and mpv. Open source, no dependencies. Real-time 4K frame interpolation on integrated graphics.',
   openKit: 'Open RIFE Kit',
   open: 'Open in the browser',
   download: 'Download',
@@ -91,8 +91,8 @@ const en = {
   player: 'RIFE Kit uses mpv for playback and FFmpeg for reading and writing files. Source code of the versions in the packages:',
 };
 const zh: typeof en = {
-  headline: '极速 RIFE 推理引擎',
-  what: '开源，无依赖。核显即可实时补帧 4K 视频。',
+  headline: 'RIFE 的高性能 C++ 实现',
+  what: '支持命令行、C++、Python 和 mpv 调用。开源，无依赖。核显即可实时补帧 4K 视频。',
   openKit: '打开 RIFE Kit',
   open: '在浏览器中打开',
   download: '下载',
