@@ -51,6 +51,26 @@ and says everything three times: in the output of the test, lines with `RIFE` in
 
     gcloud firebase test ios run --type xctest --test rife-test.zip --device model=iphonese3,version=26.3 --xcode-version 26.2 --timeout 45m --no-record-video
 
+## A phone that is far away
+
+`bench/lab` is an app that works through a list of cases by itself, for a phone in somebody else's hands or in a farm such as Firebase Test Lab. It never uses the GPU: every case is a program of its own with a limit of time, so that a
+driver that crashes or hangs costs one case, and after each one its output is on the disk and in the system's log. `bench/lab/cases.txt` is the list: facts about the GPU; the picture and the time of every level; if a picture is wrong,
+which kernel and what helps, and the first other way that is right stands in for the usual one from there on; then other ways to compute the same; the time to compile; the same first case again; and frames without a pause until 40 minutes are over. `prove.txt` has cases that crash and hang on purpose, to try the app itself.
+
+```
+cmake -S . -B build-phone ... -DRIFE_BENCH=ON -DRIFE_CLI=ON -DANDROID_PLATFORM=android-29      as above, for Android 10 and later
+python bench/lab/scene.py scene                                                                   two made-up frames
+python bench/clip.py model.gguf 'scene/%d.ppm' --lines 720 --out data/hd720.bin                   hd360: --lines 360 --blocks 3; hd720_off, hd360_off: also --off 4
+bench/lab/build.sh build-phone data lab.apk                                                       data: these four and model.gguf
+                                                                                                  with web/dist in data/web (web/README.md) also the engine for browsers, in a WebView
+adb install lab.apk && adb shell am start -n rifecpp.lab/.Lab --ei scenario 1                     2: prove.txt; --es only 'facts|time_.*': these cases only
+adb pull /sdcard/Android/data/rifecpp.lab/files/lab && python bench/lab/table.py lab
+gcloud firebase test android run --type game-loop --app lab.apk --scenario-numbers 1 --timeout 45m --device model=...,version=... --no-record-video --no-performance-metrics \
+  --directories-to-pull /sdcard/Android/data/rifecpp.lab/files/lab
+```
+
+The limits are for the picture of that scene. A clip with thin lines or a fine grid falls below 55 dB with the rounding of fp16 alone.
+
 `bench` compares its output frames with the clip first and ends with an error when one is wrong (below 55 dB), before it measures anything; `--levels` and `--beside` do not compare.
 `bench` without arguments lists its options. `phone.sh` and `pc.sh` copy the programs to a phone or a Windows computer, run them there and bring the log back; their settings
 are in `.env.example`.

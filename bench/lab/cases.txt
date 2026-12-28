@@ -1,0 +1,94 @@
+# name | limit in s, 0: all that is left | pause before it in s, up to four times as long while the system says that it is hot | what must be so: a (ended well), !a, a~text (its output has this) | program and arguments
+# First what is worth most. Until a GPU is in `tested` (vulkan.cpp) the engine takes the plain kernels there, hence --plain; its matrix kernels are a variant.
+facts          |  30 |  0 |       | facts
+describe       |  60 |  0 |       | rife device.describe device=0
+
+# The pictures of every level against those of PyTorch, with the correction of the flow and without. If the usual way fails, the first other one that is right
+# stands for it from there on: {way} is its --as, {way,} the same in front of another one, and `picture` counts as right; `usual` says whether it was
+picture        | 200 |  0 |       | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --pictures {out}
+else_sums      | 120 |  0 | !picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --pictures {out} --as sums
+else_no_rows   | 120 |  0 | !picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --pictures {out} --as no_rows
+else_parts     | 120 |  0 | !picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --pictures {out} --as parts
+else_noopt     | 200 |  0 | !picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --pictures {out} --as unoptimized
+else_fp32      | 120 |  0 | !picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --pictures {out} --as fp32
+else_images    | 120 |  0 | !picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --pictures {out} --as registers
+picture_360    | 120 |  0 |       | bench model.gguf hd360.bin --plain --gpu-only --seconds 0 --pictures {out} {way}
+picture_720_off| 120 |  0 |       | bench model.gguf hd720_off.bin --plain --gpu-only --seconds 0 --off correction {way}
+picture_360_off| 120 |  0 |       | bench model.gguf hd360_off.bin --plain --gpu-only --seconds 0 --off correction {way}
+
+# A new frame from its submission to the end of the wait
+time_720_4     | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 40 --lines 720 --block 4 {way}
+time_720_3     | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 40 --lines 720 --block 3 {way}
+time_360_3     | 100 | 30 |       | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 40 --lines 360 --block 3 {way}
+time_720_4_off | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --lines 720 --block 4 --off correction {way}
+time_720_3_off | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --lines 720 --block 3 --off correction {way}
+time_360_3_off | 100 | 30 |       | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 25 --lines 360 --block 3 --off correction {way}
+
+# If the usual way fails: which kernel, and do the other ways of computing it help
+steps_720      | 240 |  0 | !usual | bench model.gguf hd720.bin --plain --one-by-one --cache {out}
+steps_360      | 240 |  0 | !usual | bench model.gguf hd360.bin --plain --one-by-one --cache {out}
+wrong_fp32     | 150 |  0 | !usual | bench model.gguf hd360.bin --gpu-only --seconds 0 --as fp32
+wrong_noopt    | 200 |  0 | !usual | bench model.gguf hd360.bin --plain --gpu-only --seconds 0 --as unoptimized
+wrong_both     | 200 |  0 | !usual | bench model.gguf hd360.bin --gpu-only --seconds 0 --as fp32,unoptimized
+wrong_sums     | 150 |  0 | !usual | bench model.gguf hd360.bin --plain --gpu-only --seconds 0 --as fp32_sums
+wrong_images   | 150 |  0 | !usual | bench model.gguf hd360.bin --plain --gpu-only --seconds 0 --as registers
+wrong_sums_full| 150 |  0 | !usual | bench model.gguf hd360.bin --plain --gpu-only --seconds 0 --as sums
+wrong_no_rows  | 150 |  0 | !usual | bench model.gguf hd360.bin --plain --gpu-only --seconds 0 --as no_rows
+wrong_parts    | 150 |  0 | !usual | bench model.gguf hd360.bin --plain --gpu-only --seconds 0 --as parts
+wrong_catmull  | 150 |  0 | !usual | bench model.gguf hd360.bin --plain --gpu-only --seconds 0 --filter catmull_rom
+
+# The matrix units, where the driver has them
+matrix         | 240 | 10 | facts~"matrix" | bench model.gguf hd720.bin --gpu-only --seconds 2
+matrix_time    | 100 | 15 | matrix | bench model.gguf hd720.bin --end-to-end 1000 --at-most 25 --lines 720 --block 4
+matrix_steps   | 240 |  0 | facts~"matrix", !matrix | bench model.gguf hd360.bin --one-by-one --cache {out}
+
+# WebGPU in a WebView: the adapter, a computation, a picture; then the engine of web/, where the folder has web/dist
+webview        |  60 |  0 |       | webview webgpu.html
+webview_speed  | 150 | 15 | webview~"computes":true | webview webgpu.html?speed
+
+# What the GPU can do, and where the time goes
+probe          | 150 | 15 |       | probe
+layers         | 120 | 30 | picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 1 --kernels --block 4 {way}
+# Frames of the decoder and of the screen without a copy (docs/android.md)
+buffers        | 200 |  5 |       | buffers model.gguf
+
+# How long the driver compiles: every kernel alone, without a cache and with the one that this leaves
+compile_cold   | 240 |  0 | picture | bench model.gguf hd720.bin --plain --one-by-one --cache {out} {way}
+compile_warm   | 120 |  0 | compile_cold | bench model.gguf hd720.bin --plain --one-by-one --cache {out} {way}
+# The program of the command line as a user calls it; it takes minutes where a GPU is slow
+default        | 240 |  0 |       | rife device.benchmark model=model.gguf device=0 seconds=4 --progress
+try_matrix     | 130 |  0 | describe~"untried"  | rife device.try model=model.gguf device=0
+checks         |  60 |  0 |       | rife device.describe device=0
+
+# The other ways that the engine has, picture and time of each; 2 s for each of four programs
+way_fp32       | 120 | 10 |       | bench model.gguf hd720.bin --gpu-only --as {way,}fp32
+way_sums       | 120 | 10 |       | bench model.gguf hd720.bin --plain --gpu-only --as {way,}fp32_sums
+way_images     | 120 | 10 |       | bench model.gguf hd720.bin --plain --gpu-only --as {way,}registers
+layers_images  | 120 | 10 | way_images  | bench model.gguf hd720.bin --plain --gpu-only --as {way,}registers --seconds 0 --kernels --block 4
+time_720_4_images |  60 | 30 | way_images | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --lines 720 --block 4 --as {way,}registers
+time_720_3_images |  60 | 30 | way_images | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --lines 720 --block 3 --as {way,}registers
+time_360_3_images |  60 | 30 | way_images | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 25 --lines 360 --block 3 --as {way,}registers
+way_sums_full  | 120 | 10 | usual | bench model.gguf hd720.bin --plain --gpu-only --as {way,}sums
+way_no_rows    | 120 | 10 | usual | bench model.gguf hd720.bin --plain --gpu-only --as {way,}no_rows
+way_parts      | 120 | 10 | usual | bench model.gguf hd720.bin --plain --gpu-only --as {way,}parts
+way_noopt      | 180 | 10 |       | bench model.gguf hd720.bin --plain --gpu-only --as {way,}unoptimized
+way_busy40     | 120 | 10 |       | bench model.gguf hd720.bin --plain --gpu-only --as {way,}busy=40
+way_busy500    | 120 | 10 |       | bench model.gguf hd720.bin --plain --gpu-only --as {way,}busy=500
+way_wave16     | 120 | 10 |       | bench model.gguf hd720.bin --plain --gpu-only --as {way,}lanes=16
+way_wave32     | 120 | 10 |       | bench model.gguf hd720.bin --plain --gpu-only --as {way,}lanes=32
+way_wave64     | 120 | 10 |       | bench model.gguf hd720.bin --plain --gpu-only --as {way,}lanes=64
+way_wave128    | 120 | 10 |       | bench model.gguf hd720.bin --plain --gpu-only --as {way,}lanes=128
+way_4_submits  |  80 | 10 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 15 --lines 720 --block 4 --submissions 4 {way}
+way_16_submits |  80 | 10 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 15 --lines 720 --block 4 --submissions 16 {way}
+way_catmull    |  80 | 10 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 15 --lines 720 --block 4 --filter catmull_rom {way}
+way_bilinear   |  80 | 10 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 15 --lines 720 --block 4 --filter bilinear {way}
+tune           | 300 | 30 | picture | bench model.gguf hd720.bin --plain --gpu-only --tune --block 4 {way}
+
+# As in a film, then the first times once more, then without a pause until the end
+compiler       | 120 |  0 | picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --block 4 --statistics {way}
+time_480_3     | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --lines 480 --block 3 {way}
+time_all_4     | 150 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --lines 0 --block 4 {way}
+film_720_3     | 100 | 30 |       | bench model.gguf hd720.bin --plain --gpu-only --play 24 --seconds 60 --block 3 {way}
+film_720_4     | 100 | 30 |       | bench model.gguf hd720.bin --plain --gpu-only --play 24 --seconds 60 --block 4 {way}
+again_720_4    | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 40 --lines 720 --block 4 {way}
+steady_720_4   |   0 | 30 |       | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --block 4 --sustained {left} {way}

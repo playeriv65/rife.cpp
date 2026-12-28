@@ -1,0 +1,15 @@
+# Whether the lab survives what a driver may do, in a minute: programs that crash, hang and fail. The last one still has to run,
+# in the way that made the first right picture
+facts    |  20 | 0 |            | facts
+crash    |  20 | 0 |            | facts crash
+hang     |   8 | 0 |            | facts hang
+fail     |  20 | 0 |            | facts fail
+no_file  |  20 | 0 |            | bench model.gguf nothing.bin
+narrowed |  20 | 0 | !crash     | facts
+left_out |  20 | 0 | !facts     | facts
+describe |  30 | 0 | facts~"gpu"| rife device.describe device=0
+picture  |  20 | 0 |            | bench model.gguf nothing.bin
+else_parts | 120 | 0 | !picture   | bench model.gguf hd360.bin --plain --gpu-only --seconds 0 --as parts
+else_sums | 120 | 0 | !picture  | bench model.gguf hd360.bin --plain --gpu-only --seconds 0 --as sums
+webview  |  60 | 0 |            | webview webgpu.html
+last     | 120 | 0 | picture, !usual | bench model.gguf hd360.bin --plain --gpu-only --seconds 1 --pictures {out} --as {way,}busy=40

@@ -1,0 +1,59 @@
+<!doctype html><meta name=viewport content="width=device-width"><title>WebGPU</title><style>body{margin:0;background:#111}canvas{display:block;width:100vw}</style><canvas id=c width=256 height=256></canvas>
+<script type=module>
+// Whether a WebView has WebGPU: the adapter, a computation, a picture, and with ?speed our engine (../../web) for a new frame. Every line goes out at once
+const say = (x) => lab.say(JSON.stringify(x));
+const about = async () => {
+  const o = { secure: isSecureContext, gpu: !!globalThis.navigator.gpu };
+  const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+  if (!a) return { ...o, adapter: null };
+  const { vendor, architecture, device, description, isFallbackAdapter, subgroupMinSize, subgroupMaxSize } = a.info;
+  const features = [...a.features].sort();
+  return { ...o, adapter: { vendor, architecture, device, description, isFallbackAdapter, subgroupMinSize, subgroupMaxSize }, f16: features.includes('shader-f16'), subgroups: features.includes('subgroups'), features };
+};
+const compute = async (d) => {
+  const module = d.createShaderModule({ code: '@group(0) @binding(0) var<storage, read_write> x: array<u32>; @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) i: vec3u) { x[i.x] = x[i.x] * 3 + 1; }' });
+  const pipeline = await d.createComputePipelineAsync({ layout: 'auto', compute: { module } });
+  const n = 4096, x = d.createBuffer({ size: 4 * n, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }), back = d.createBuffer({ size: 4 * n, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  d.queue.writeBuffer(x, 0, Uint32Array.from({ length: n }, (_, i) => i));
+  const e = d.createCommandEncoder(), p = e.beginComputePass();
+  p.setPipeline(pipeline); p.setBindGroup(0, d.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: x } }] })); p.dispatchWorkgroups(n / 64); p.end();
+  e.copyBufferToBuffer(x, 0, back, 0, 4 * n); d.queue.submit([e.finish()]);
+  await back.mapAsync(GPUMapMode.READ);
+  return new Uint32Array(back.getMappedRange()).every((v, i) => v === 3 * i + 1);
+};
+// Four colours, looked at in a copy of the canvas
+const draw = async (d) => {
+  const canvas = document.getElementById('c'), context = canvas.getContext('webgpu'), format = navigator.gpu.getPreferredCanvasFormat();
+  context.configure({ device: d, format });
+  const module = d.createShaderModule({ code: `@vertex fn v(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32(i & 1) * 4 - 1, f32(i >> 1) * 4 - 1, 0, 1); }
+    @fragment fn f(@builtin(position) p: vec4f) -> @location(0) vec4f { return vec4f(select(0., 1., p.x > 128), select(0., 1., p.y > 128), .5, 1); }` });
+  const pipeline = await d.createRenderPipelineAsync({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format }] } });
+  const e = d.createCommandEncoder(), p = e.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' }] });
+  p.setPipeline(pipeline); p.draw(3); p.end(); d.queue.submit([e.finish()]);
+  const copy = new OffscreenCanvas(256, 256).getContext('2d'); copy.drawImage(canvas, 0, 0);
+  await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+  const seen = [[64, 64], [192, 64], [64, 192], [192, 192]].map(([x, y]) => [...copy.getImageData(x, y, 1, 1).data]);
+  return { format, seen, right: seen.every(([r, g, b], i) => r === 255 * (i & 1) && g === 255 * (i >> 1) && Math.abs(b - 128) < 2) };
+};
+let status = 1;
+try {
+  say({ agent: navigator.userAgent });
+  const o = await about(); say(o);
+  const w = new Worker(URL.createObjectURL(new Blob([`const about=${about};about().catch((e)=>String(e)).then(postMessage)`])));
+  say({ worker: await new Promise((done) => { w.onmessage = (e) => done(e.data.adapter ?? e.data); w.onerror = (e) => done(`error ${e.message}`); setTimeout(done, 8000, 'no answer'); }) });
+  if (!o.adapter) throw new Error('no adapter');
+  const d = await (await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })).requestDevice();
+  d.onuncapturederror = (e) => say({ error: e.error.message });
+  const computes = await compute(d); say({ computes });
+  const draws = await draw(d); say({ draws });
+  status = computes && draws.right ? 0 : 1;
+  if (location.search === '?speed') {
+    const kit = await import('/web/dist/kit.js');
+    const file = { url: '/model.gguf', sha256: '' };
+    file.sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await (await fetch(file.url)).arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const r = await kit.presets(file, { width: 1920, height: 1080, hint: -1, brief: false }, new AbortController().signal, (t) => t.includes('"kernels"') || lab.say(t));
+    say({ speed: JSON.parse(r.json), settled: r.settled });
+  }
+} catch (e) { say({ error: `${e}`, stack: e?.stack }); status = 1; }
+lab.done(status);
+</script>

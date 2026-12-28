@@ -465,6 +465,32 @@ def test_bench_times_new_frames_end_to_end(small_model, tmp_path):
         assert times['end_to_end'][value] > times['gpu'][value] > 0
 
 
+@pytest.mark.skipif(not GPU, reason="bench has no kernels for Mesa's Vulkan")
+def test_bench_tries_other_ways_and_names_the_kernels(small_model, tmp_path):
+    """What the package for phones that are far away does (bench/lab)"""
+    clip = tmp_path / 'clip.bin'
+    size = check.W * check.H * 3 // 2
+    clip.write_bytes(f'clip {check.W} {check.H} 8 1 1 0 0 0.5 1\n'.encode() + bytes(3 * size))
+
+    def bench(*options):
+        command = [built('bench', program=True), small_model, clip, '--gpu', GPU, '--cache', tmp_path, *options]
+        return subprocess.run(command, capture_output=True, text=True, check=False)
+
+    r = bench('--plain', '--one-by-one')
+    said = [json.loads(line) for line in r.stdout.splitlines()]
+    ran = {x['begins'] for x in said if 'begins' in x}
+    assert r.returncode == 0 and all(x['ran_ms'] > 0 for x in said if 'begins' in x)
+    assert ran == {x['compiled'] for x in said if 'compiled' in x} == {x['compiles'] for x in said if 'compiles' in x}
+    assert '"arithmetic": "fp32"' in bench('--as', 'fp32,unoptimized', '--one-by-one').stdout
+    assert all(
+        '"compiled": "plain_lrelu' in bench('--as', way, '--plain', '--one-by-one').stdout
+        for way in ('parts', 'sums', 'no_rows')
+    )
+    assert 'no nonsense' in bench('--as', 'nonsense').stderr
+    bench('--seconds', '0', '--pictures', tmp_path)
+    assert (tmp_path / '0_1.yuv').stat().st_size == size
+
+
 @one_step
 def test_large_pictures_have_a_run_for_every_time(opened, model):
     """All other tests have small ones, whose outputs at any time come from one run in the middle."""

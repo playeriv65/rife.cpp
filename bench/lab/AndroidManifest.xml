@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="rifecpp.lab" android:versionCode="1" android:versionName="1">
+  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <!-- The programs are files of their own, so they must be unpacked -->
+  <application android:label="rife lab" android:debuggable="true" android:extractNativeLibs="true" android:hasCode="true">
+    <activity android:name=".Lab" android:exported="true" android:launchMode="singleTop" android:screenOrientation="portrait"
+        android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|density" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <!-- "Game loop" of Firebase Test Lab -->
+      <intent-filter>
+        <action android:name="com.google.intent.action.TEST_LOOP" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="application/javascript" />
+      </intent-filter>
+    </activity>
+    <activity android:name=".Web" android:process=":web" android:exported="false" android:hardwareAccelerated="true" android:screenOrientation="portrait"
+        android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|density" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+  </application>
+</manifest>

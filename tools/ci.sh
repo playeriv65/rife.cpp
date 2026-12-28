@@ -42,7 +42,7 @@ case ${1:?part} in
     configure -DRIFE_CUDA=ON -DRIFE_NVCC=nvcc # which is not run
     # these need the SDKs of Android and of a Snapdragon's DSP, Emscripten, and a processor of ARM
     git ls-files 'src/*.cpp' 'cli/*.cpp' 'vapoursynth/*.cpp' 'tests/*.cpp' 'bench/*.cpp' |
-      grep -vE 'bench/app/|hexagon/(hexagon|network).cpp|vulkan/android.cpp|bench/screen/|bench/buffers.cpp|engine/webgpu/|cpu/neon.cpp' | xargs -P "$jobs" -n 2 clang-tidy -p "$build" --quiet
+      grep -vE 'bench/app/|bench/lab/|hexagon/(hexagon|network).cpp|vulkan/android.cpp|bench/screen/|bench/buffers.cpp|engine/webgpu/|cpu/neon.cpp' | xargs -P "$jobs" -n 2 clang-tidy -p "$build" --quiet
     ;;
   panel) # Linux: needs Flutter, GTK 3 and xvfb. RIFE_REPORTS_ADDRESS: where RIFE Kit sends reports (docs/release.md); without it, it sends none
     cd app

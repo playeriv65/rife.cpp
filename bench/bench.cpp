@@ -59,6 +59,15 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --levels <s>          only this: 100 frames of every level that the network can have for this clip, until so many seconds are over
   --end-to-end <n>      only this: n new frames one by one, each from the submission to the end of the wait for the GPU, and beside it the time of the GPU
                         for the same frames; the levels of README.md, or with --block the one of the clip or of --lines
+  --at-most <s>         ends --end-to-end earlier at a level that takes longer
+  --submissions <n>     of --end-to-end: a frame in so many pieces, each waited for before the next one
+  --one-by-one          only this: every launch of a new frame submitted alone, and how long the driver takes to compile every kernel, with a line before each.
+                        Where a driver crashes or hangs the last lines name the kernel
+  --as <what>           tries other ways that the engine has on this GPU, with commas between them: fp32 (no 16-bit arithmetic), fp32_sums, registers (large
+                        maps as images, filters in uniform buffers), unoptimized (by the driver), lanes=<n> of a wave,
+                        busy=<n> (Device::busy: how a layer is cut), and for the plain convolutions parts (a sum is always shared by lanes), sums (the
+                        memory of the group at full length, used or not) and no_rows (no kernel that walks a filter by its rows)
+  --pictures <folder>   writes the frames that are compared, as they are in memory, planes without gaps
   --cache <directory>   of the compiled kernels, the current one
   --beside <name>       only this, in builds with RIFE_OPPONENTS: 1000 intervals of 24 to 60 frames per second in which dis or memc makes the right half
 )";
@@ -110,20 +119,23 @@ double uptime() { return std::atof(read_word("/proc/uptime").c_str()); }  // s
 double cpu_ms() { return static_cast<double>(std::clock()) * 1e3 / CLOCKS_PER_SEC; }
 
 struct Options {
-  std::string model, clip, gpu, code, filter, arithmetic, without, beside, cut, source, cache = ".";
+  std::string model, clip, gpu, code, filter, arithmetic, without, beside, cut, source, as, pictures, cache = ".";
   int off = 0;
-  double seconds = 2, sustained = 0, period = 0, levels = 0, end_to_end = 0, play = 0, corner = -1, block = -1, lines = -1, gpu_mhz = 0, on_chip = 0;
-  bool gpu_only = false, untested_dsp = false, kernels = false, tune = false, statistics = false, plain = false;
+  double seconds = 2, sustained = 0, period = 0, levels = 0, end_to_end = 0, play = 0, corner = -1, block = -1, lines = -1, gpu_mhz = 0, on_chip = 0,
+         at_most = 1e9, submissions = 1;
+  bool gpu_only = false, untested_dsp = false, kernels = false, tune = false, statistics = false, plain = false, one_by_one = false;
 
   Options(int argc, char** argv) {
-    std::map<std::string, std::string*> texts = {{"--gpu", &gpu},       {"--code", &code},     {"--cache", &cache},
-                                                 {"--off", &without},   {"--filter", &filter}, {"--arithmetic", &arithmetic},
-                                                 {"--beside", &beside}, {"--cut", &cut},       {"--source", &source}};
-    std::map<std::string, double*> numbers = {{"--seconds", &seconds}, {"--sustained", &sustained}, {"--period", &period},        {"--levels", &levels},
-                                              {"--play", &play},       {"--corner", &corner},       {"--block", &block},          {"--gpu-mhz", &gpu_mhz},
-                                              {"--on-chip", &on_chip}, {"--lines", &lines},         {"--end-to-end", &end_to_end}};
-    std::map<std::string, bool*> switches = {{"--kernels", &kernels}, {"--tune", &tune},         {"--statistics", &statistics},
-                                             {"--plain", &plain},     {"--gpu-only", &gpu_only}, {"--untested-dsp", &untested_dsp}};
+    std::map<std::string, std::string*> texts = {
+        {"--gpu", &gpu},       {"--code", &code}, {"--cache", &cache},   {"--off", &without}, {"--filter", &filter},    {"--arithmetic", &arithmetic},
+        {"--beside", &beside}, {"--cut", &cut},   {"--source", &source}, {"--as", &as},       {"--pictures", &pictures}};
+    std::map<std::string, double*> numbers = {
+        {"--seconds", &seconds},       {"--sustained", &sustained}, {"--period", &period},          {"--levels", &levels},   {"--play", &play},
+        {"--corner", &corner},         {"--block", &block},         {"--gpu-mhz", &gpu_mhz},        {"--on-chip", &on_chip}, {"--lines", &lines},
+        {"--end-to-end", &end_to_end}, {"--at-most", &at_most},     {"--submissions", &submissions}};
+    std::map<std::string, bool*> switches = {{"--kernels", &kernels},      {"--tune", &tune},         {"--statistics", &statistics},
+                                             {"--plain", &plain},          {"--gpu-only", &gpu_only}, {"--untested-dsp", &untested_dsp},
+                                             {"--one-by-one", &one_by_one}};
     const std::vector<std::string> words(argv + 1, argv + argc);
     for (size_t i = 0; i < words.size(); ++i) {
       const std::string& o = words[i];
@@ -152,6 +164,47 @@ int find_gpu(const std::string& text) {
   for (size_t i = 0; i < all.size(); ++i)
     if (all[i].name.find(text) != std::string::npos || ("GPU-" + all[i].id).find(text) != std::string::npos) return static_cast<int>(i);
   throw std::runtime_error("no GPU with " + text + " in its name");
+}
+
+// Constants of plain.slang that only the kernel itself has to agree about
+void change(Kernel& k, bool parts, bool sums, bool no_rows) {
+  if (k.name.rfind("plain_", 0) != 0) return;
+  int &group = k.constants.at(1), &shared = k.constants.at(3), &rows = k.constants.at(5), &length = k.constants.at(6);
+  if (parts && shared == 1) group *= 2, shared = 2;
+  if (no_rows || shared > 1) rows = 0;
+  if (sums || shared > 1) length = group * 4 * (k.name.rfind("plain_features", 0) == 0 ? 1 : 2);
+}
+
+// The other ways of the engine that `--as` names. Before the first kernel is made
+void take(Vulkan& vk, const std::string& ways) {
+  std::istringstream all(ways);
+  bool parts = false, sums = false, no_rows = false;
+  for (std::string way; std::getline(all, way, ',');) {
+    const size_t sign = way.find('=');
+    const int value = sign == std::string::npos ? 0 : std::atoi(way.c_str() + sign + 1);
+    way.resize(std::min(sign, way.size()));
+    if (way == "fp32")
+      vk.d.plain = true, vk.d.only_fp32();
+    else if (way == "fp32_sums")
+      vk.d.fp32 = true;
+    else if (way == "registers")
+      vk.d.constant_registers = true;
+    else if (way == "unoptimized")
+      vk.instruments.unoptimized = true;
+    else if (way == "parts")
+      parts = true;
+    else if (way == "sums")
+      sums = true;
+    else if (way == "no_rows")
+      no_rows = true;
+    else if (way == "busy" && value > 0)
+      vk.d.busy = value;
+    else if (way == "lanes" && vk.instruments.sized && value >= vk.d.least_lanes && value <= vk.d.most_lanes)
+      vk.instruments.lanes = value;
+    else
+      throw std::runtime_error("this GPU has no " + way + (value ? "=" + std::to_string(value) : ""));
+  }
+  if (parts || sums || no_rows) vk.instruments.change = [=](Kernel& k) { change(k, parts, sums, no_rows); };
 }
 
 void append(Program& p, const Program& q) { p.insert(p.end(), q.begin(), q.end()); }
@@ -242,7 +295,7 @@ void cut(Vulkan& vk, const Program& p, const std::string& way) {
 
 // One new frame of each level, submitted alone
 void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std::vector<std::pair<int, int>>& levels, int count, int off,
-                     const std::string& way) {
+                     const std::string& way, double at_most, int submissions) {
   WarmUp warm_up;
   Clock clock(vk);
   PackedWeights weights(vk, model);
@@ -260,13 +313,23 @@ void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std
     if (!way.empty()) cut(vk, new_frame(), way), net.cut_again();
     vk.run(net.encode(0, false));
     const Program p = new_frame();
-    Timed one(vk, p, 1);
+    std::vector<std::unique_ptr<Timed>> pieces;
+    for (int i = 0; i < submissions; ++i) {
+      const auto from = [&](int n) { return p.begin() + static_cast<ptrdiff_t>(p.size() * n / submissions); };
+      pieces.push_back(std::make_unique<Timed>(vk, Program(from(i), from(i + 1)), 1));
+    }
+    const auto frame = [&] {
+      double ms = 0;
+      for (const auto& piece : pieces) ms += piece->ms();
+      return ms;
+    };
     Sampled with_clock(clock, p, 20);
-    keep_busy(warm_up, [&] { return std::vector<double>{one.ms()}; });
+    keep_busy(warm_up, [&] { return std::vector<double>{frame()}; });
     std::vector<double> whole, gpu, mhz;
-    for (int i = 0; i < count; ++i) {
+    const double begun = now_ms();
+    for (int i = 0; i < count && now_ms() - begun < at_most * 1e3; ++i) {
       const double start = now_ms();
-      gpu.push_back(one.ms());
+      gpu.push_back(frame());
       whole.push_back(now_ms() - start);
     }
     for (const auto& s : with_clock.run())  // not beside the frames that count: the clock is read by a kernel, which may miss some
@@ -275,6 +338,36 @@ void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std
                 mean_and_tail(gpu).c_str(), mean(mhz), temperatures().c_str());
     std::fflush(stdout);
   }
+}
+
+// Which launch does a driver not survive? A new frame, launch by launch
+void one_by_one(Vulkan& vk, const Model& model, const Clip& clip, int off) {
+  vk.instruments.watch = [](const std::string& key, double ms) {
+    if (ms < 0)
+      std::printf("{\"compiles\": \"%s\"}\n", key.c_str());
+    else
+      std::printf("{\"compiled\": \"%s\", \"ms\": %.1f}\n", key.c_str(), ms);
+    std::fflush(stdout);
+  };
+  PackedWeights weights(vk, model);
+  Frames frames(vk, clip.video, model.filter);
+  upload(vk, clip, frames);
+  Network net(vk, weights, frames, picture_size(clip.video, clip.lines, 0, model.padding()), off);
+  const auto run = [&](const Program& p) {
+    vk.pipelines();  // all that were asked for are compiled
+    for (const Launch& l : p) {
+      std::printf("{\"begins\": \"%s\", \"role\": \"%s\", \"groups\": [%u, %u, %u]", l.kernel.key().c_str(), l.role.c_str(), l.groups[0], l.groups[1],
+                  l.groups[2]);
+      std::fflush(stdout);
+      const double start = now_ms();
+      vk.run({l});
+      std::printf(", \"ran_ms\": %.2f}\n", now_ms() - start);
+      std::fflush(stdout);
+    }
+  };
+  run(frames.prepare(0)), run(net.encode(0, false)), run(frames.prepare(1)), run(net.encode(1, false));
+  const int last = clip.blocks[0];
+  run(net.flow_at(0, 1, 0.5f, last)), run(net.output(0, 1, 0.5f, 0.5f, last, 0));
 }
 
 class Bench {
@@ -303,7 +396,7 @@ class Bench {
     run(net->encode(0, false));
   }
 
-  void check() {
+  void check(const std::string& pictures) {
     constexpr double kRight = 55;  // dB. GPUs that compute the network right are at 62 and more
     bool right = true;
     for (size_t e = 0; e < clip.blocks.size(); ++e) {
@@ -313,6 +406,7 @@ class Bench {
       std::vector<char> made(frames.words * 4);
       vk.download(frames.output, made.data(), made.size());
       const char* expected = clip.expected[e].data();
+      if (!pictures.empty()) write(pictures + "/" + std::to_string(clip.lines) + "_" + std::to_string(clip.blocks[e]) + ".yuv", made);
       std::printf("{\"check\": \"output frame\", \"block\": %d", clip.blocks[e]);
       for (int p = 0; p < 3; ++p) {
         const Frames::Plane& plane = frames.plane[p];
@@ -334,6 +428,13 @@ class Bench {
       std::fflush(stdout);
     }
     if (!right) throw std::runtime_error("the picture is wrong: less than 55 dB");
+  }
+
+  void write(const std::string& path, const std::vector<char>& made) const {
+    std::ofstream f(path, std::ios::binary);
+    for (const Frames::Plane& p : frames.plane)
+      for (int y = 0; y < p.size.h; ++y) f.write(&made[(p.at + static_cast<size_t>(y) * p.row_words) * 4], static_cast<std::streamsize>(p.size.w) * p.bytes);
+    if (!f) throw std::runtime_error("cannot write " + path);
   }
 
   bool with_dsp() const {
@@ -679,6 +780,7 @@ int run(const Options& o) {
 #endif
   Vulkan vk(find_gpu(o.gpu), o.cache, true);
   vk.d.plain |= o.plain;
+  take(vk, o.as);
 #ifdef __ANDROID__
   if (o.gpu_mhz > 0) limit_clock(static_cast<int>(o.gpu_mhz));
 #endif
@@ -712,9 +814,10 @@ int run(const Options& o) {
   if (o.end_to_end > 0) {
     std::vector<std::pair<int, int>> levels = {{360, 3}, {480, 3}, {720, 3}, {720, 4}, {0, 4}};
     if (o.lines >= 0 || o.block >= 0) levels = {{clip.lines, clip.blocks[0]}};
-    time_end_to_end(vk, model, clip, levels, static_cast<int>(o.end_to_end), o.off, o.cut);
+    time_end_to_end(vk, model, clip, levels, static_cast<int>(o.end_to_end), o.off, o.cut, o.at_most, static_cast<int>(o.submissions));
     return 0;
   }
+  if (o.one_by_one) return one_by_one(vk, model, clip, o.off), 0;
   const double start = now_ms();
   Bench bench(vk, model, clip, o.off, !o.gpu_only, o.untested_dsp, static_cast<int>(o.corner), o.on_chip);
   bench.compile(start);
@@ -723,10 +826,10 @@ int run(const Options& o) {
   if (!o.beside.empty()) return bench.beside(o.beside), bench.statistics(o.code), 0;
 #endif
   const bool as_clip = o.off == clip.off && o.filter.empty() && o.lines < 0;  // else the clip has other pictures
-  if (as_clip) bench.check();
+  if (as_clip) bench.check(o.pictures);
   if (o.play > 0) {
     for (const int last : clip.blocks) bench.play(last, static_cast<int>(o.play), o.seconds);
-    if (as_clip) bench.check();  // still right after all the pauses
+    if (as_clip) bench.check("");  // still right after all the pauses
     return 0;
   }
   if (bench.with_dsp()) return bench.time_calls(o.seconds), 0;

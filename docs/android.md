@@ -164,3 +164,21 @@ What was tried for the ResConvs, 1080p with 480 lines, block 3, ms per new frame
 
 The engine has 8 x 4 from buffers now, with the sums split over several lanes, which none of these had. Next: multiply and add apart instead of `fma`, which may be what the driver has to imitate in fp16, and sums in fp32. On an Adreno 840 without its matrix instructions
 the first changes nothing, and the second takes 5% longer.
+
+## Phones and tablets of a device farm
+
+`bench/lab` on 2026-12-28, 1080p with 8 bits, the plain kernels. Pictures against PyTorch: every level right, with the correction of the flow and without (66 dB and more, a wrong one is below 55). Times in ms per new frame, from the submission to the end
+of the wait for the GPU, mean / P99:
+
+| device | GPU, driver | 720/4 | 720/3 | 360/3 |
+|---|---|---:|---:|---:|
+| Pixel 10 (Tensor G5) | PowerVR DXT-48-1536, 25.1@6794074 | 72.0 / 76.3 | 43.9 / 46.0 | 20.5 / 22.6 |
+| Galaxy Tab S10+ (MT6989), hot | Mali-G720-Immortalis MC12, r44p1 | 290.9 / 356.2 | 175.8 / 199.4 | 49.9 / 55.0 |
+
+- The tablet was hot before the first time was taken (thermal status 4, GPU at 0.8 to 1.2 of 1.3 GHz). 6 minutes without a pause: 365 to 378 ms.
+- **Images are faster on both** (`bench --as registers`: large maps as images, filters in uniform buffers, as on Adreno), with the same pictures: 129 instead of 280 ms on the Mali at 720/4, 57.5 instead of 72.0 on the PowerVR. On the
+  Mali the ResConvs of block 4 take 7.8 ms that way and 113.7 from buffers. The engine does not choose it there yet.
+- Mali, r44p1: no memory is both coherent and cached. And the driver refused `plain.slang` as long as a function in it got an array and changed it; Arm's offline compiler (2026.5) crashed at the same kernels for the G57, G68, G77 and G78.
+  It takes a kernel as SPIR-V with its constants (`malioc --vulkan --compute --spirv -c Mali-G68 -S 0=2 ...`), so kernels can be tried for every Mali without one.
+- PowerVR: after `bench --tune` the driver crashed whenever it read its own cache of compiled kernels; the engine drops the file after such a start. Its time stamps belong to whole submissions, so times of single kernels mean nothing there.
+  A video with rows of 1916 pixels is refused ("whole groups of four texels per row"): not solved.
