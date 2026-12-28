@@ -176,6 +176,7 @@ EXPORT Intervals* intervals_new(int off, int realtime, int width, int height) {
 }
 EXPORT void intervals_delete(Intervals* i) { delete i; }
 EXPORT int intervals_alone(Intervals* i, uint64_t a, uint64_t b, float t) { return i->alone(a, b, t); }
+EXPORT int intervals_will_share(Intervals* i, uint64_t a) { return i->will_share(a); }
 EXPORT int intervals_moved(Intervals* i, uint64_t a, uint64_t b, double pixels) { return i->moved(a, b, pixels); }
 
 // times: round after round

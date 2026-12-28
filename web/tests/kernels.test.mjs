@@ -30,6 +30,18 @@ test('the variables of a function have less than 8 KB', () => {
       }
 });
 
+// Chrome's parser stops at 128
+test('no expression has more than 64 brackets in each other', () => {
+  for (const kernels of lists)
+    for (const [name, { wgsl }] of Object.entries(kernels)) {
+      let [depth, most] = [0, 0];
+      for (const c of wgsl)
+        if ('(['.includes(c)) most = Math.max(most, ++depth);
+        else if (')]'.includes(c)) --depth;
+      assert(most <= 64, `${name}: ${most}`);
+    }
+});
+
 test('the form of a kernel without 16-bit arithmetic can take the place of the other', () => {
   for (const kernels of lists)
     for (const [name, { bindings, constants, textures }] of Object.entries(kernels)) {

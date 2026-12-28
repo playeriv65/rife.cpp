@@ -28,6 +28,7 @@ export interface Settings {
   busy: number; // groups of 64 lanes that keep the GPU busy
   groupMemory: number;
   sharedInBuffer: boolean; // sharing.ts
+  mapsInImages: boolean; // the large maps of the encoder and the last block, and their filters in uniform buffers (planes.slang)
   chromaLocation: number; // rife_frame of include/rife.h
 }
 export interface Plane {
@@ -81,6 +82,8 @@ export interface Exports {
   rife_web_prepare(level: number): number;
   rife_web_forget(): void;
   rife_web_interpolate(a: number, b: number, t: number, level: number, fullRange: number, steps: number): number;
+  rife_web_ahead(a: number, b: number, level: number, fullRange: number, steps: number): number;
+  rife_web_begun(): number;
   rife_web_take(id: number, level: number, fullRange: number, steps: number): number;
   rife_web_seen(id: number, cells: number): void;
   rife_web_change(a: number, b: number): number;
@@ -227,6 +230,7 @@ export class Plan {
       settings.busy,
       settings.groupMemory,
       Number(settings.sharedInBuffer),
+      Number(settings.mapsInImages),
       settings.chromaLocation,
     ];
     const list = wasm.rife_web_memory(4 * values.length);
@@ -262,6 +266,12 @@ export class Plan {
   // The arguments of the launches are only there until the next call of the plan
   interpolate(a: number, b: number, t: number, level: number, fullRange: boolean): Step[] {
     return this.steps(this.wasm.rife_web_interpolate(a, b, t, level, Number(fullRange), this.cell));
+  }
+  ahead(a: number, b: number, level: number, fullRange: boolean): Step[] {
+    return this.steps(this.wasm.rife_web_ahead(a, b, level, Number(fullRange), this.cell));
+  }
+  get begun(): boolean {
+    return !!this.wasm.rife_web_begun();
   }
   take(id: number, level: number, fullRange: boolean): Step[] {
     return this.steps(this.wasm.rife_web_take(id, level, Number(fullRange), this.cell));
@@ -321,8 +331,8 @@ export class Plan {
     }
     return foundIn(wasm, true);
   }
-  speedTest(first: boolean): SpeedTest {
-    return new SpeedTest(this.wasm, first);
+  speedTest(first: boolean, brief = false): SpeedTest {
+    return new SpeedTest(this.wasm, first, brief);
   }
   // The presets by times of before, by the number of a level: the rule may have changed since
   presetsBy(times: Map<number, number>): Found {

@@ -311,6 +311,16 @@ const Program& Network::pair_part(int i, int j, const std::string& key, const st
 }
 
 Program Network::flow_at(int i, int j, float run, int last) {
+  Program p = blocks_at(i, j, run, last);
+  const Program end = finish(i, j, run, last);
+  p.insert(p.end(), end.begin(), end.end());
+  return p;
+}
+
+// Only with the correction: then the outputs read what that has stored, and of the blocks no more than the mask
+bool Network::splits(float run, int last) const { return vk.d.ahead && corrects(run) && (scales[last] > 1 || weights.model.blocks[last].output_grid() > 1); }
+
+Program Network::blocks_at(int i, int j, float run, int last) {
   Program p;
   const auto add = [&](const std::string& key, const std::function<void(Program&)>& make) {
     const Program& q = pair_part(i, j, key, make);
@@ -322,9 +332,26 @@ Program Network::flow_at(int i, int j, float run, int last) {
     else
       add(at(k) + (k == last ? "last" : ""), [&](Program& q) { coarse_block(q, k, k == last, i, j); });
   }
-  add("motion " + std::to_string(last), [&](Program& q) { measure(q, last); });
-  if (corrects(run)) add("correction " + std::to_string(last), [&](Program& q) { correct(q, last, i, j); });
   return at_time(p, run);
+}
+
+Program Network::finish(int i, int j, float run, int last) {
+  Program p = pair_part(i, j, "motion " + std::to_string(last), [&](Program& q) { measure(q, last); });
+  if (!corrects(run)) return at_time(p, run);
+  const Program& q = pair_part(i, j, "correction " + std::to_string(last), [&](Program& c) {
+    correct(c, last, i, j);
+    if (!splits(run, last)) return;
+    const Img &from = mask[last], &to = shown_mask(last);
+    c.push_back(
+        vk.launch("keep", "mask", {tex(from), kept_memory[last]}, KeepArgs{from.h, from.w, half_at(to.pitch)}, ::tiles(from.w, 16), ::tiles(from.h, 8)));
+  });
+  p.insert(p.end(), q.begin(), q.end());
+  return at_time(p, run);
+}
+
+const Img& Network::shown_mask(int last) {
+  if (!kept[last].i) kept[last] = vk.images(mask[last].w, mask[last].h, {{VK_FORMAT_R16_SFLOAT, 2}}, &kept_memory[last])[0];
+  return kept[last];
 }
 
 Program Network::output(int i, int j, float t, float run, int last, int chroma_location, int columns) {
@@ -493,7 +520,8 @@ const Network::ConvMap& Network::map(const std::string& n, int hh, int ww, int c
 // One 3x3 layer of planes.slang: on Adreno, whose constant registers hold a part of the filter, launches of parts[i] output channels
 void Network::plane_conv(Program& p, const std::string& kernel, const std::string& role, const std::string& name, const PlaneMap& in, const PlaneMap& out,
                          const std::vector<int>& parts, int strip) {
-  strips(p, out.h, strip, static_cast<int>(parts.size()), [&](int l, int y, int rows) {
+  // In order the strips would wait for each other, which costs more than reading the map again
+  strips(p, out.h, vk.d.in_order ? out.h : strip, static_cast<int>(parts.size()), [&](int l, int y, int rows) {
     int first = 0;
     for (int i = 0; i < l; ++i) first += parts[i];
     const PlaneArgs a = {out.h, out.w, y, in.pitch, out.pitch, first / 8};
@@ -955,7 +983,7 @@ void Network::output(Program& p, int last, int slot0, int slot1, Shown shown, in
     const Frames::Plane& plane = frames.plane[first];
     count = frames.together(first);
     OutputArgs a = {};
-    std::vector<Bind> binds = {frames.output, tex(mask[last])};
+    std::vector<Bind> binds = {frames.output, tex(shown.corrected && splits(kMiddle, last) ? shown_mask(last) : mask[last])};
     const int filter = frames.planes(first, slots, shown.chroma_location, true, binds, a);
     std::vector<int> constants = flow_sources(last, shown.corrected, shown.corrected ? 0 : -1, binds, a.flow);
     constants.insert(constants.end(), {filter, 4 / plane.bytes, count, shown.moved});

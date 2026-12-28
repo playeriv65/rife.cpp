@@ -202,6 +202,28 @@ The memory reads 645 GB/s in Chrome and 639 in Vulkan, plain arithmetic does 15.
 Shares of what this card reaches (`bench/budget.py`, 6 MB of cache; 75, 93 and 132 MB per new frame at the three levels): memory 12 to 13% with f16 and 9 to 10% with fp32, arithmetic 37, 59 and 87% with f16 and 29, 45 and
 59% with fp32. Block 4 is held up by arithmetic, not by the memory.
 
+### An Adreno 840 against the program
+
+OnePlus 15, Android 16, Chrome 159 and the WebView 159, 1920x1080 with 8 bits, 720 lines and block 3, warmed up at 1200 MHz, 2026-12-28. GPU ms for one new frame and one output:
+
+|                                             | ms   |
+| ------------------------------------------- | ---- |
+| Vulkan, matrix instructions                 | 4.20 |
+| Vulkan, plain kernels                       | 5.46 |
+| Chrome and WebView, all maps in buffers     | 7.77 |
+| Chrome, large maps in images (`sharing.ts`) | 6.48 |
+
+In the same two forms 360 lines, block 3 take 3.42 and 3.07 ms, 720 lines, block 4 13.0 and 9.2. The Quadro (1.25 and 1.70 ms) and a Radeon 780M (6.0 and 8.9) keep the buffers and their times.
+
+- **The plain convolutions wait for the cache, not for arithmetic.** A lane loads 192 bytes for 256 multiply-adds. The 5.3 billion of a frame make 4.0 GB, which take 4.7 ms at the 838 GB/s that WebGPU reaches there; they take 5.2. The arithmetic alone would take 1.9 ms at 5.7 TFLOPS.
+- So the encoder, a third of the frame, has the form that the program has on Adreno: maps in `rgba32uint` images and filters in uniform buffers, which the driver keeps in registers (`planes.slang`). 2.42 -> 1.13 ms, 0.87 in the program. Which form is faster is measured once per GPU, with one layer.
+- Lanes with 8 rows of pixels instead of 4 load a third less for a multiply-add and are slower all the same: the ResConvs took 3.16 instead of 2.81 ms.
+- What remains against the plain kernels of the program: the inputs of the blocks, the output and the correction. The program reads sparse samples from images in rows and has the cubic filter of the driver; WebGPU has neither.
+- **The clock falls when a page draws.** Computing alone at the pace of a film keeps 1200 MHz. With a render pass or a canvas in the same page the GPU goes down to a fraction of it, and the same run takes 25 to 33 ms. The time of single frames at the start says nothing for that reason:
+  before a video is refused the GPU is kept busy for two seconds (`Rife.timeBusy`).
+- **A run of the network in front of an output held up the pictures behind it.** It begins when its later frame arrives now, in three parts with pictures between them (`Rife.ahead`, `Rife.goOn`). A copy of the mask lets the outputs of the interval before go on; the pictures are the same, bit for bit.
+  A film of 24 frames per second, 90 pictures, in the WebView, before and after: P95 27.0 and 16.8 ms, P99 29.2 and 23.5, pictures left out because the GPU was behind 8.5 and 3.0%. The whole run in one part: P95 24.5 ms, 9.4%.
+
 ## Start and playback
 
 Same card and browser, fp32, 1080p. Until the first new frame could be made: 10.8 s at the very first start, when all five levels were compiled and measured before, 4.5 s now; 5.9 and 2.4 s when Chrome or the driver knew the kernels. The better

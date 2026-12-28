@@ -141,6 +141,10 @@ class Network {
   // motion
   static constexpr float kMiddle = 0.5f;
   virtual Program flow_at(int i, int j, float run, int last);
+  // The same in two parts, where `splits` says so (Device::ahead). While the first one computes and until the second one, outputs of the run before may follow
+  bool splits(float run, int last) const;
+  Program blocks_at(int i, int j, float run, int last);
+  Program finish(int i, int j, float run, int last);
   // columns: only so many of the frame are needed, 0: all; a few more may be written
   Program output(int i, int j, float t, float run, int last, int chroma_location, int columns = 0);
   // Launches with all kernels that a new frame and an output after block `last` may need, only to have them compiled before
@@ -195,6 +199,7 @@ class Network {
   void ask_rows();
   bool coarse() const;
   bool corrects(float run) const;
+  const Img& shown_mask(int last);                                                                          // what the outputs read: with Device::ahead a copy
   bool eight() const { return weights.model.int8; }                                                         // luma, features and maps with 8 bit
   std::string arithmetic() const { return vk.d.constant_registers ? "" : vk.d.fp32 ? "_fp32" : "_pairs"; }  // common.slang
   const Program& part(const std::string& key, const std::function<void(Program&)>& make);
@@ -240,6 +245,8 @@ class Network {
   std::map<std::string, ConvMap> maps;
   Slot slots[Frames::kSlots];
   Img flow[kMaxBlocks], mask[kMaxBlocks], g[kMaxBlocks][2];
+  Img kept[kMaxBlocks];  // a copy of the mask, shown_mask
+  Buf kept_memory[kMaxBlocks];
   PlaneMap half[2], quarter[2];  // 16 channels at 1/2, 24 at 1/4 resolution
   Buf level[kMaxBlocks];         // the memory of flow, g and mask of a block
   Img before[kMaxBlocks];        // args.h

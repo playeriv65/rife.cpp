@@ -56,6 +56,20 @@ export async function starts(folder) {
   return all;
 }
 
+// A GPU that does single frames in `alone` ms, and in `busy` ms after it has worked for a while: what `begin` says to it
+export async function verdict(folder, { alone, busy }) {
+  const [model, plan] = await Promise.all([bytes(`${folder}/model.gguf`), WebAssembly.compileStreaming(fetch('/dist/plan.wasm'))]);
+  Rife.prototype.time = async () => alone;
+  Rife.prototype.timeBusy = async () => busy;
+  const place = { seen() {}, wants() {}, behind() {}, failed: (e) => console.log(`WebGPU: ${e.message}`) };
+  try {
+    (await begin({ model, plan, width: 128, height: 128, first: true, phone: false }, document.createElement('canvas'), place)).stop();
+    return 'plays';
+  } catch (e) {
+    return e.cause?.is ?? e.message;
+  }
+}
+
 // Every kernel on its own, with the values of its constants that stand in the source: what the compiler of this browser says to it
 export async function compile() {
   const gpu = await device();
@@ -77,6 +91,9 @@ export async function compile() {
   }
   return { failed, took };
 }
+
+// A level by its number or its name, 720/3
+const numberOf = (rife, level) => (typeof level === 'string' ? rife.levels.findIndex((l) => l.name === level) : level);
 
 export function planes(rife, data) {
   let at = 0;
@@ -111,7 +128,7 @@ async function read(rife, call) {
   return made;
 }
 
-// case.json: { options: Options, frames: number, calls: [{ a, b, t, level, beside }] }, frames in I.bin; the results go to out/N
+// case.json: { options: Options, frames: number, calls: [{ a, b, t, level, beside, ahead }] }, ahead: the frame after b comes before the call, true: and what it needs is begun, frames in I.bin; the results go to out/N
 export async function frames(folder) {
   const { options, frames: count, calls } = await (await fetch(`${folder}/case.json`)).json();
   const rife = await open(folder, options);
@@ -120,8 +137,13 @@ export async function frames(folder) {
   console.log(`compiled in ${Math.round(performance.now() - start)} ms; levels ${JSON.stringify(rife.levels)}`);
   const sources = [];
   for (let i = 0; i < count; ++i) sources.push({ id: i, source: planes(rife, new Uint8Array(await bytes(`${folder}/${i}.bin`))) });
-  for (const [i, { a, b, t, level, beside }] of calls.entries()) {
+  for (const [i, { a, b, t, level, beside, ahead }] of calls.entries()) {
     if (beside) await rife.beside(beside.method, beside.area);
+    if (ahead !== undefined) {
+      rife.take(sources[b + 1], level);
+      if (ahead && !rife.ahead(b, b + 1, level)) throw new Error('nothing was begun');
+      if (ahead) await rife.goOn();
+    }
     const made = await read(rife, (record) => rife.interpolate(sources[a], sources[b], t, level, record));
     await fetch(`${folder}/out/${i}`, { method: 'PUT', body: made });
   }
@@ -151,7 +173,7 @@ const tail = (v) => {
 
 // The two first frames of a case in turn, every one of them new to the engine: `one`, a new frame and one output in the middle; `film`, 24 to 60 fps, the mean of the
 // GPU's time per interval with two or one outputs. ms on the GPU; `wall`: per interval, with `ahead`
-// of them on their way: with few the GPU waits for the browser and lowers its clock
+// of them on their way: with few the GPU waits for the browser and lowers its clock. `alone`: end to end, one frame after the other. levels: numbers or names, 720/3
 export async function bench(folder, { levels, count = 200, kernels: profile = false, ahead = 2, ...more }) {
   const { options } = await (await fetch(`${folder}/case.json`)).json();
   const rife = await open(folder, { ...options, ...more });
@@ -159,7 +181,8 @@ export async function bench(folder, { levels, count = 200, kernels: profile = fa
   const sources = await Promise.all(data);
   const made = {};
   const speed = rife.speedTest(true);
-  for (const level of levels) {
+  for (const wanted of levels) {
+    const level = numberOf(rife, wanted);
     await rife.prepare(level);
     const { height, block } = rife.levels[level];
     let id = 0;
@@ -183,6 +206,13 @@ export async function bench(folder, { levels, count = 200, kernels: profile = fa
     const ms = await series(count, one);
     const wall = (performance.now() - start) / count;
     const result = (made[`${height} lines, block ${block}`] = { one: tail(ms), wall: +wall.toFixed(3) });
+    const alone = [];
+    for (let i = 0; i < count; ++i) {
+      const start = performance.now();
+      await rife.interpolate(frame(id), frame(++id), 0.5, level);
+      alone.push(performance.now() - start);
+    }
+    result.alone = tail(alone);
     await series(10, film);
     result.film = tail(await series(count, film));
     if (!profile) continue;
@@ -197,6 +227,49 @@ export async function bench(folder, { levels, count = 200, kernels: profile = fa
   }
   rife.device.destroy();
   return made;
+}
+
+// A film of `fps` frames per second at `rate`, computed when each frame comes, as bench --play does: per interval ms of the GPU, and until all is done.
+// draw: every output goes on a canvas too, in the `same` commands or `apart`
+export async function paced(folder, { level: name, fps = 24, rate = 60, seconds = 10, draw, ...more }) {
+  const { options } = await (await fetch(`${folder}/case.json`)).json();
+  const rife = await open(folder, { ...options, ...more });
+  const sources = await Promise.all([0, 1].map(async (i) => stored(rife, new Uint8Array(await bytes(`${folder}/${i}.bin`)))));
+  const level = numberOf(rife, name);
+  await rife.prepare(level);
+  const { width, height } = rife.planes[0];
+  const canvas = Object.assign(document.createElement('canvas'), { width, height, style: 'width: 100vw' });
+  document.body.append(canvas);
+  const screen = draw && new Screen(rife, canvas, (e) => console.log(`${e}`));
+  const show = (encoder) => screen.showOutput(encoder);
+  const made = async (a, b, t) => {
+    const one = rife.interpolate(a, b, t, level, draw === 'same' ? show : undefined);
+    if (draw === 'apart') {
+      const encoder = rife.device.createCommandEncoder();
+      show(encoder);
+      rife.device.queue.submit([encoder.finish()]);
+    }
+    return one;
+  };
+  const [first, second, all, wall] = [[], [], [], []];
+  const begin = performance.now();
+  const warm = 3 * fps;
+  for (let i = 0; i < seconds * fps + warm; ++i) {
+    const due = begin + (i * 1000) / fps;
+    while (performance.now() < due) await new Promise((done) => setTimeout(done, Math.max(0, due - performance.now() - 1)));
+    const frame = (id) => ({ id, source: sources[id & 1] });
+    const times = [];
+    for (let n = Math.ceil((i * rate) / fps + 1e-6); n < ((i + 1) * rate) / fps - 1e-6; ++n) times.push((n * fps) / rate - i);
+    const start = performance.now();
+    const ms = await Promise.all(times.map((t) => made(frame(i), frame(i + 1), t)));
+    if (i < warm) continue;
+    wall.push(performance.now() - start);
+    all.push(ms.reduce((x, y) => x + y, 0));
+    first.push(ms[0]);
+    second.push(...ms.slice(1));
+  }
+  rife.device.destroy();
+  return { [`paced ${name}`]: { interval: tail(all), run: tail(first), output: tail(second), wall: tail(wall) } };
 }
 
 // Every texture of a call, as fp32 numbers in out/NAME-WIDTHxHEIGHT-FORMAT: to find the first map that is wrong
@@ -230,10 +303,11 @@ export async function textures(folder, level = 0) {
 }
 
 // Where the host's time goes, ms per call: recording and submitting, until the GPU is done, and the same for a submission of nothing
-export async function host(folder, { level = 1, count = 100 } = {}) {
+export async function host(folder, { level: wanted = 1, count = 100 } = {}) {
   const { options } = await (await fetch(`${folder}/case.json`)).json();
   const rife = await open(folder, options);
   const data = await Promise.all([0, 1].map(async (i) => stored(rife, new Uint8Array(await bytes(`${folder}/${i}.bin`)))));
+  const level = numberOf(rife, wanted);
   await rife.prepare(level);
   const made = { record: [], done: [], gpu: [], uploads: [], nothing: [], map: [] };
   const small = rife.device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });

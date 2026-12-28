@@ -114,6 +114,9 @@ struct ConvArgs {
   int feature_pitch;       // conv8.slang: values per row of the feature maps; level_at.yz counts from the start of the memory in values of 8 bits
   Address x_at, f_at;      // plain.slang: the input map and the filter
 };
+struct KeepArgs {
+  int h, w, pitch;         // of the image; values per row of the copy
+};
 struct EncoderArgs {
   int h, w;                // half-resolution grid
   int pitch;               // fp16 values per row of the features

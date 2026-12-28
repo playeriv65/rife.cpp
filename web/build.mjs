@@ -16,7 +16,7 @@ const run = promisify(execFile);
 
 // The kernels that the plan can ask for: those without matrix units, for 8 bits per sample
 const WANTED =
-  /^(input_(area_)?n\d|average_\w+|reduce_\w+|pyramid_\w+|coefficients_\d|correct|cells|motion|output|plain_[a-z_]+|enc0_conv_\w+|b4_(head|stem)_conv_\w+)$/;
+  /^(input_(area_)?n\d|average_\w+|reduce_\w+|pyramid_\w+|coefficients_\d|correct|cells|motion|keep|output|plain_[a-z_]+|enc0_conv_\w+|b4_(head|stem)_conv_\w+|enc0|enc3\w*|enc_conv_8|b4_(head|stem|last\w*|conv1_\d+|res_8))$/;
 
 const IN_BUFFER = /^(correct|plain_.*)$/;
 
@@ -31,6 +31,33 @@ function kinds(wgsl) {
 
 // Slang makes a variable of every value. Safari refuses a function whose variables have more than 8 KB together, so what never changes is written as a value
 const changed = (wgsl, name) => new RegExp(`^[ (]*${name}\\b[^=;]*=(?!=)|&\\(*${name}\\b`, 'm').test(wgsl);
+
+// Slang writes a sum of many products as one expression, a bracket in a bracket for every product, and Chrome's parser stops at 128: the inner ones get names
+const DEEPEST = 24;
+function named(line, number) {
+  const before = [];
+  const open = [{ text: '', deep: 0, plain: false }];
+  for (const c of line) {
+    const [now] = open;
+    if ('(['.includes(c)) open.unshift({ text: c, deep: 0, plain: c === '(' && !/[\w>)\]]$/.test(now.text) });
+    else if (')]'.includes(c)) {
+      const { text, deep, plain } = open.shift();
+      const [now] = open;
+      const call = /\bfma$/.test(now.text) ? 'fma' : '';
+      const whole = (plain || call) && deep >= DEEPEST;
+      const name = `sum_${number}_${before.length}`;
+      if (whole) before.push(`let ${name} = ${call}${text}${c};\n`);
+      now.text = whole ? now.text.slice(0, now.text.length - call.length) + name : now.text + text + c;
+      now.deep = Math.max(now.deep, whole ? 0 : deep + 1);
+    } else now.text += c;
+  }
+  return before.join('') + open[0].text;
+}
+const shallow = (wgsl) =>
+  wgsl
+    .split('\n')
+    .map((line, i) => (/^[^@{}]*;$/.test(line) ? named(line, i) : line))
+    .join('\n');
 
 async function kernel(name, file, defines) {
   const { stdout } = await run(
@@ -71,7 +98,7 @@ async function kernel(name, file, defines) {
     .replace(/^var (\w+)( : (?:\w+|vec\d<\w+>) = )/gm, (all, name, rest) => (changed(stdout, name) ? all : `let ${name}${rest}`));
   const constants = [...sizes].map((id) => `@id(${id}) override SIZE_${id} : i32;\n`);
   for (const b of textures) constants.push(`override WIDTH_${b} : u32;\noverride HEIGHT_${b} : u32;\n`);
-  const wgsl = code.replace(/^(enable [^\n]*\n)?/, (first) => first + constants.join(''));
+  const wgsl = shallow(code).replace(/^(enable [^\n]*\n)?/, (first) => first + constants.join(''));
   return [
     name,
     { wgsl, constants: [...wgsl.matchAll(/@id\((\d+)\) override/g)].map((m) => Number(m[1])), textures: [...textures].map(Number), bindings: kinds(wgsl) },

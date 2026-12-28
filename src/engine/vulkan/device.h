@@ -44,6 +44,7 @@ struct Device : MatrixSteps {
   bool asked = false;             // which values a lane holds (Network::ask_places, ask_rows)
   bool filter_rows = false;       // of the steps 16 x 8 it holds B by rows too, else by columns (matrix.slang)
   bool in_order = false;          // WebGPU: every launch waits for the one before it, also those that write other parts of a buffer
+  bool ahead = false;             // the network computes the next interval while outputs of this one are still to come: they read a copy of the mask
   // CUDA (../cuda): a map has all channels of a pixel side by side, and conv.cu computes the convolutions
   bool interleaved = false;
   int generation = 0, units = 0;  // 75, 80, ...: major and minor number of its kernels; multiprocessors

@@ -35,6 +35,14 @@ class Intervals {
     return now->alone;
   }
 
+  // Whether the outputs of the interval that begins with frame `a` will share a run, as far as one can tell when its later frame has just arrived. The interval
+  // before it is still shown then, so the one before that says how many outputs there are
+  bool will_share(uint64_t a) const {
+    const Interval* const shown = ending(a);
+    const Interval* const done = shown ? ending(shown->a) : nullptr;
+    return !never_shared_ && done && done->times.size() > 1 && std::max(shown->motion, done->motion) <= kFast;
+  }
+
   // A run has found so much motion, in pixels of the frame. True: in this file the outputs of the interval have runs of their own from now on, and one that has
   // shared this run is made again
   bool moved(uint64_t a, uint64_t b, double pixels) {

@@ -38,9 +38,24 @@ export interface Options {
   off?: number;
   busy?: number;
   sharedInBuffer?: boolean; // where the lanes of a group share their sums; what is faster if not said
+  mapsInImages?: boolean; // large maps as images; what is faster if not said
   calm?: boolean; // compiles one kernel after the other, which leaves the GPU to a video that plays
   fullRange?: boolean; // of the planes: black is 0 and white 255, not 16 and 235
   chromaLocation?: number; // where the samples of U and V lie, rife_frame of include/rife.h; 1 if not said, the middle of 2 x 2 pixels
+}
+
+const PARTS = 3; // of a run that is begun early
+// Of about the same work, as far as the number of groups tells it
+export function parts(steps: Step[], count: number): Step[][] {
+  const work = steps.map((s) => ('slot' in s ? 0 : s.groups[0] * s.groups[1] * s.groups[2]));
+  const all = work.reduce((x, y) => x + y, 0);
+  const made: Step[][] = Array.from({ length: count }, () => []);
+  let done = 0;
+  steps.forEach((s, i) => {
+    made[Math.min(count - 1, Math.floor((count * (done + work[i] / 2)) / all))].push(s);
+    done += work[i];
+  });
+  return made.filter((part) => part.length);
 }
 
 const enum Kind {
@@ -48,7 +63,7 @@ const enum Kind {
   Sampled = 1,
   StorageImage = 3,
 }
-const FORMATS: Record<number, GPUTextureFormat> = { 9: 'r8unorm', 70: 'r16float', 76: 'r16float', 83: 'rg16float', 97: 'rgba16float' }; // of VkFormat; codes of 16 bits are in fp16, which is exact up to 11: WebGPU does not filter r16unorm
+const FORMATS: Record<number, GPUTextureFormat> = { 9: 'r8unorm', 70: 'r16float', 76: 'r16float', 83: 'rg16float', 97: 'rgba16float', 107: 'rgba32uint' }; // of VkFormat; codes of 16 bits are in fp16, which is exact up to 11: WebGPU does not filter r16unorm
 const ROW = 256;
 
 interface Kernel {
@@ -114,6 +129,7 @@ export class Rife {
   private args: Uint8Array<ArrayBuffer>;
   private argsBuffer: GPUBuffer;
   private readonly jobs: Job[] = []; // that no call uses
+  private begun: { a: number; parts: Step[][] } = { a: -1, parts: [] }; // `ahead`
   private layout!: Layout;
   private plan!: Plan;
 
@@ -134,6 +150,8 @@ export class Rife {
   static async open(device: GPUDevice, options: Options): Promise<Rife> {
     const rife = new Rife(device, options.calm);
     rife.fullRange = options.fullRange ?? false;
+    const asked = options.sharedInBuffer === undefined || options.mapsInImages === undefined;
+    const fast = asked ? await sharing(device) : undefined;
     const settings: Settings = {
       realtime: options.realtime ?? true,
       networkHeight: options.networkHeight ?? 0,
@@ -142,7 +160,8 @@ export class Rife {
       fp16: rife.half,
       busy: options.busy ?? 140,
       groupMemory: Math.min(device.limits.maxComputeWorkgroupStorageSize, 64 * device.limits.maxComputeInvocationsPerWorkgroup),
-      sharedInBuffer: options.sharedInBuffer ?? (await sharing(device)).shared_in === 'buffer',
+      sharedInBuffer: options.sharedInBuffer ?? fast!.shared_in === 'buffer',
+      mapsInImages: options.mapsInImages ?? fast!.maps_in === 'images',
       chromaLocation: options.chromaLocation ?? 1,
     };
     rife.plan = await Plan.open(options.plan, options.model, options.video, settings, {
@@ -210,6 +229,25 @@ export class Rife {
     return ms;
   }
 
+  // Behind `take`, while pictures between earlier frames are still to come: the network computes what lies between a and b already, for the calls of `interpolate` that follow.
+  // The GPU does one job after the other, and a picture must not wait for all of that: every call of `goOn` gives it a part, and the first `interpolate` the rest.
+  // Whether there is something to do
+  ahead(a: number, b: number, level: number): boolean {
+    const steps = this.plan.ahead(a, b, level, this.fullRange);
+    const own = steps.map((s) => ('slot' in s ? s : { ...s, args: s.args.slice() })); // the next call of the plan writes over them
+    this.begun = { a, parts: parts(own, PARTS) };
+    return this.begun.parts.length > 0;
+  }
+  // Returns the milliseconds that the part took, 0 if there is none
+  async goOn(): Promise<number> {
+    const steps = this.begun.parts.shift();
+    if (!steps) return 0;
+    const encoder = this.device.createCommandEncoder();
+    const job = this.job();
+    this.record(encoder, steps, [], job);
+    return (await this.submit(encoder, job, this.buffers.get(this.layout.motion)!)).ms;
+  }
+
   // Instead of `take`, where the first plane of a frame is at hand, in rows without gaps
   look(id: number, luma: Uint8Array): void {
     this.plan.look(id, luma);
@@ -223,6 +261,9 @@ export class Rife {
   // and all of them together take longer
   async interpolate(a: Frame, b: Frame, t: number, level: number, record?: (encoder: GPUCommandEncoder) => void, timings?: Timing[]): Promise<number> {
     const steps = this.plan.interpolate(a.id, b.id, t, level, this.fullRange);
+    if (a.id !== this.begun.a && !this.plan.begun) this.begun.parts = [];
+    const before: Promise<number>[] = [];
+    while (a.id === this.begun.a && this.begun.parts.length) before.push(this.goOn());
     const shared = this.plan.shared(t);
     const encoder = this.device.createCommandEncoder();
     const job = this.job();
@@ -230,7 +271,8 @@ export class Rife {
     this.record(encoder, steps, [a, b], stamps ?? job);
     record?.(encoder);
     stamps?.end(encoder);
-    const { ms, data } = await this.submit(encoder, job, this.buffers.get(this.layout.motion)!);
+    const { ms: own, data } = await this.submit(encoder, job, this.buffers.get(this.layout.motion)!);
+    const ms = (await Promise.all(before)).reduce((x, y) => x + y, own);
     const fast = this.plan.moved(a.id, b.id, data.reduce((x, y) => x + y, 0) / data.length);
     if (stamps) timings.push(...(await stamps.read()));
     return shared && fast ? ms + (await this.interpolate(a, b, t, level, record, timings)) : ms;
@@ -313,6 +355,15 @@ export class Rife {
     this.forget();
     return least;
   }
+  // The same without pauses, until the GPU has raised its clock, which takes two seconds: while a video plays, an Adreno 840 does single frames at a fifth of it
+  async timeBusy(level: number): Promise<number> {
+    await this.prepare(level);
+    const grey: Source = () => {};
+    let id = 0;
+    const all = await this.speedTest(true, true).times(() => this.interpolate({ id: id++, source: grey }, { id, source: grey }, 0.5, level), 0);
+    this.forget();
+    return Math.min(...all);
+  }
   // What a new frame takes alone at the levels from the first one on; `pick` chooses among these, which have to be prepared, but not among those with 0. used: it begins with this one
   choose(alone: number[], used = -1): void {
     this.alone = [...alone];
@@ -328,8 +379,8 @@ export class Rife {
   search(...all: Parameters<Plan['search']>): Promise<Found> {
     return this.plan.search(...all);
   }
-  speedTest(first: boolean): SpeedTest {
-    return this.plan.speedTest(first);
+  speedTest(first: boolean, brief?: boolean): SpeedTest {
+    return this.plan.speedTest(first, brief);
   }
   // The presets of this size of video by the times of its levels
   presetsBy(items: Timed[]): Size['presets'] {
@@ -357,6 +408,7 @@ export class Rife {
 
   forget(): void {
     this.held.length = 0;
+    this.begun.parts = [];
     this.plan.forget();
   }
 
@@ -460,7 +512,7 @@ export class Rife {
       if (kind === 'uniform') return { binding, visibility, buffer: { type: 'uniform', hasDynamicOffset: binding >= binds } };
       const storage = /^texture_storage_2d<(\w+)/.exec(kind);
       if (storage) return { binding, visibility, storageTexture: { format: this.format(storage[1] as GPUTextureFormat) } };
-      return { binding, visibility, texture: {} };
+      return { binding, visibility, texture: { sampleType: kind === 'texture_2d<u32>' ? 'uint' : 'float' } };
     });
     const layout = this.device.createBindGroupLayout({ label: key, entries });
     const made: Kernel = { key, layout, compiled: Promise.resolve() };

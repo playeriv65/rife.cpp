@@ -16,15 +16,20 @@ def intervals():
     lib.intervals_delete.argtypes = [c.c_void_p]
     lib.intervals_alone.argtypes = [c.c_void_p, c.c_uint64, c.c_uint64, c.c_float]
     lib.intervals_moved.argtypes = [c.c_void_p, c.c_uint64, c.c_uint64, c.c_double]
+    lib.intervals_will_share.argtypes = [c.c_void_p, c.c_uint64]
     made = []
 
     def play(steps, *, off=0, realtime=True, size=(1920, 1080)):
-        """steps: (a, b, time) of an output, or (a, b, 'moved', pixels). What the calls return"""
+        """steps: (a, b, time) of an output, or (a, b, 'moved', pixels), or (a, 'will share'). What the calls return"""
         i = lib.intervals_new(off, realtime, *size)
         made.append(i)
-        return [
-            bool(lib.intervals_moved(i, *s[:2], s[3]) if s[2] == 'moved' else lib.intervals_alone(i, *s)) for s in steps
-        ]
+
+        def call(s):
+            if s[1] == 'will share':
+                return lib.intervals_will_share(i, s[0])
+            return lib.intervals_moved(i, *s[:2], s[3]) if s[2] == 'moved' else lib.intervals_alone(i, *s)
+
+        return [bool(call(s)) for s in steps]
 
     yield play
     for i in made:
@@ -72,6 +77,23 @@ def intervals():
 )
 def test_who_has_a_run_of_its_own(intervals, steps, given, alone):
     assert intervals(steps, **given) == alone
+
+
+@pytest.mark.parametrize(
+    ('steps', 'given', 'shares'),
+    [
+        ([(1, 2, 0.4), (1, 2, 0.8), (2, 3, 0.2)], {}, True),
+        ([(1, 2, 0.4), (1, 2, 0.8), (2, 3, 0.2)], {'off': SHARED_RUN}, False),
+        ([(1, 2, 0.5), (2, 3, 0.5)], {}, False),  # one output each
+        ([(1, 2, 0.4), (1, 2, 0.8)], {}, False),  # how many outputs the last one has is not known yet
+        ([(1, 2, 0.4), (1, 2, 0.8), (1, 2, 'moved', FAST), (2, 3, 0.2)], {}, False),
+        ([(1, 2, 0.4), (1, 2, 0.8), (2, 3, 0.2), (2, 3, 'moved', FAST)], {}, False),
+        ([], {}, False),
+    ],
+)
+def test_whether_the_next_interval_will_share_a_run(intervals, steps, given, shares):
+    """Asked when its later frame has just arrived, while the one from 2 to 3 is still shown"""
+    assert intervals([*steps, (3, 'will share')], **given)[-1] is shares
 
 
 def test_backwards_before_the_motion_is_known(intervals):

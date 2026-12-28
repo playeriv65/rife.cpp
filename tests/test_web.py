@@ -72,6 +72,29 @@ def test_fast_motion_in_a_file_has_a_run_for_every_output(tmp_path):
         assert [psnr(made, way, 255) > 50 for way in ways] == [False, True], call
 
 
+@pytest.mark.parametrize(('alone', 'busy', 'says'), [(5, 99, 'plays'), (30, 8, 'plays'), (30, 25, 'too_slow')])
+def test_a_gpu_is_refused_only_once_its_clock_has_risen(tmp_path, alone, busy, says):
+    untrained(tmp_path / 'model.gguf')
+    assert browser('verdict', tmp_path, {'alone': alone, 'busy': busy}) == says
+
+
+def test_a_run_begun_early_changes_no_picture(tmp_path):
+    """The blocks for the next interval run while outputs of this one are still made"""
+    untrained(tmp_path / 'model.gguf')
+    for i, planes in enumerate(video(5, 514, 300)):
+        (tmp_path / f'{i}.bin').write_bytes(b''.join(p.tobytes() for p in planes))
+    made = []
+    for ahead in (False, True):
+        calls = [{'a': i, 'b': i + 1, 't': t, 'level': 0} for i in range(4) for t in (0.2, 0.6)]
+        calls[3]['ahead'] = calls[5]['ahead'] = ahead  # the last output of an interval
+        options = {'video': {'width': 300, 'height': 514, 'rgb': False}, 'realtime': True}
+        (tmp_path / 'case.json').write_text(json.dumps({'options': options, 'frames': 5, 'calls': calls}))
+        assert browser('frames', tmp_path) == len(calls)
+        made.append([(tmp_path / f'out/{i}').read_bytes() for i in range(len(calls))])
+    assert [a == b for a, b in zip(*made, strict=True)] == [True] * 8
+    assert len(set(made[0])) == 8
+
+
 def test_where_a_group_shares_its_sums_is_measured_once(tmp_path):
     untrained(tmp_path / 'model.gguf')
     starts = browser('starts', tmp_path)
@@ -86,15 +109,19 @@ def test_where_a_group_shares_its_sums_is_measured_once(tmp_path):
 )
 @pytest.mark.parametrize('h, w, lines', [(102, 204, 0), (514, 300, 120)])
 @pytest.mark.parametrize('off', [ALL_PARTS, 0])
-@pytest.mark.parametrize('in_buffer', [False, True], ids=['group memory', 'buffer'])
-def test_every_level_computes_the_network(tmp_path, structure, h, w, lines, off, in_buffer):
+@pytest.mark.parametrize(
+    'way',
+    [{'sharedInBuffer': False}, {'sharedInBuffer': True}, {'mapsInImages': True}],
+    ids=['group memory', 'buffer', 'images'],
+)
+def test_every_level_computes_the_network(tmp_path, structure, h, w, lines, off, way):
     model = untrained(tmp_path / 'model.gguf', structure=structure)
     frames = list(video(2, h, w))
     for i, planes in enumerate(frames):
         (tmp_path / f'{i}.bin').write_bytes(b''.join(p.tobytes() for p in planes))
     calls = [{'a': 0, 'b': 1, 't': t, 'level': level} for level in (0, 1) for t in (0.5, 0.2)]
     options = {'video': {'width': w, 'height': h, 'rgb': False}, 'networkHeight': lines, 'off': off, 'realtime': False}
-    options['sharedInBuffer'] = in_buffer  # what the lanes of a group share (web/src/sharing.ts)
+    options.update(way)  # what the lanes of a group share, and the large maps (web/src/sharing.ts)
     (tmp_path / 'case.json').write_text(json.dumps({'options': options, 'frames': 2, 'calls': calls}))
     assert browser('frames', tmp_path) == len(calls)
     reference = Reference(model)

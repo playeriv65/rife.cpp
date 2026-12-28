@@ -66,6 +66,7 @@ const SHARE = 0.6; // of the time between two pictures that the GPU may work for
 const REST = 50; // ms between two measurements while the video plays
 const AHEAD = 2; // calls on their way; more only if the GPU does them within one picture: on full screen the browser's own work on it lies in between
 const MOST = 4;
+const REPEATS = 24; // frames
 const STILL = 250; // ms, or four gaps between frames: when the video has given nothing new to draw for so long, the element itself is shown
 const GONE = 1000; // ms
 const STALL = 50; // ms: what a picture takes longer is the browser's, as on the way to full screen, and the video had no turn
@@ -111,6 +112,7 @@ export async function begin(
       );
     } else {
       alone.push(await rife.time(0, 0, told));
+      if (alone[0] > most) alone[0] = await rife.timeBusy(0);
       if (alone[0] > most)
         throw new Error(`This GPU is too slow for this video: ${Math.round(alone[0])} ms per frame`, { cause: { is: 'too_slow', ms: alone[0] } });
       rife.choose(alone);
@@ -207,6 +209,7 @@ export class Drawing {
   private wants = true; // what the page knows of that
   private makes = true;
   private elsewhere = false;
+  private repeats = 0; // frames for which no run is begun early, because one before them was a repeated one
   private pending = 0; // ms of the frames that were taken since the last new one
   private running = true;
   private timer = 0; // gives the turns instead of the screen
@@ -430,7 +433,19 @@ export class Drawing {
         } catch {
           // Too late to be compared: then it follows
         }
+        this.repeats = frame.change === 'same' ? REPEATS : this.repeats - 1;
       })
+      .catch((e) => this.fail(e));
+    // Between a frame and the same one again the network has nothing to do, and that is known too late
+    if (!before || !this.seen || this.repeats > 0) return;
+    if (this.rife.ahead(before.id, frame.id, this.level)) this.goOn();
+  }
+
+  // A part of the run that was begun, behind every picture: so none waits for all of it
+  private goOn(): void {
+    this.rife
+      .goOn()
+      .then((ms) => void (this.pending += ms))
       .catch((e) => this.fail(e));
   }
 
@@ -543,7 +558,8 @@ export class Drawing {
       .then((told) => {
         const ready = performance.now();
         // Not every browser tells it: then it is the time since the GPU had nothing else to do
-        const all = (this.took = told ? told + this.pending : ready - Math.max(asked, this.done));
+        this.took = told || ready - Math.max(asked, this.done);
+        const all = told ? told + this.pending : this.took;
         this.done = ready;
         this.pending = 0;
         this.rife.took(level, a.id, b.id, all);
@@ -551,5 +567,6 @@ export class Drawing {
       })
       .catch((e) => this.fail(e))
       .finally(() => --this.busy);
+    this.goOn();
   }
 }

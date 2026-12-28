@@ -149,7 +149,7 @@ class Player {
   void forget() {
     std::fill(std::begin(held_), std::end(held_), kNone);
     for (const auto& n : networks_) std::fill(std::begin(n->encoded), std::end(n->encoded), kNone);
-    run_ = {}, intervals_ = {off_, realtime_, frames.video}, cells_.clear();
+    run_ = begun_ = {}, intervals_ = {off_, realtime_, frames.video}, cells_.clear();
     if (opponents_) opponents_->forget();
   }
 
@@ -209,12 +209,39 @@ class Player {
     Network& network = this->network(*speed.sized);
     const float ran_at = intervals_.alone(a, b, t) ? t : Network::kMiddle;
     const Run wanted = {speed.sized, speed.block, a, b, ran_at};
-    if (wanted != run_) add(network.flow_at(slots[0], slots[1], ran_at, speed.block));
+    if (wanted != run_ && wanted == begun_)
+      add(network.finish(slots[0], slots[1], ran_at, speed.block));
+    else if (wanted != run_)
+      add(network.flow_at(slots[0], slots[1], ran_at, speed.block));
+    if (wanted != run_) begun_ = {};
     run_ = wanted;
     add(network.output(slots[0], slots[1], t, ran_at, speed.block, chroma_location_, beside_.method ? opponents_->others(beside_.area) : 0));
     if (beside_.method) add(opponents_->beside(beside_.method, slots, pair, t, full_range, chroma_location_, beside_.area));
     return finished();
   }
+
+  // The frame b has just arrived, and outputs of the interval before are still to come: what the network can compute of the next interval already, so that its
+  // first output does not have to wait for a whole run. No steps if that is not possible or probably of no use
+  const std::vector<HostStep>& ahead(uint64_t a, uint64_t b, int level, bool full_range) {
+    steps_.clear(), launches_.clear();
+    const Speed& speed = speeds[level];
+    const Run wanted = {speed.sized, speed.block, a, b, Network::kMiddle};
+    const uint64_t pair[] = {a, b};
+    int slots[2];
+    for (const int i : {0, 1}) slots[i] = static_cast<int>(std::find(std::begin(held_), std::end(held_), pair[i]) - std::begin(held_));
+    if (slots[0] == Frames::kSlots || slots[1] == Frames::kSlots || wanted == run_ || wanted == begun_ || !intervals_.will_share(a)) return steps_;
+    Network& network = this->network(*speed.sized);
+    if (!network.splits(Network::kMiddle, speed.block)) return steps_;
+    for (const int i : {0, 1}) encode(*speed.sized, slots[i], pair[i], full_range);
+    add(network.blocks_at(slots[0], slots[1], Network::kMiddle, speed.block));
+    begun_ = wanted;
+    // Without the correction an output reads what the blocks have just written over
+    if (std::get<0>(run_) == speed.sized && !network.splits(std::get<4>(run_), std::get<1>(run_))) run_ = {};
+    return finished();
+  }
+
+  // Whether what `ahead` gave last is still of use
+  bool begun() const { return begun_ != Run{}; }
 
   // Whether the last output, of the time t, shares a run in a file: `moved` says whether that was right
   bool shared(float t) const { return !realtime_ && std::get<float>(run_) != t; }
@@ -243,7 +270,7 @@ class Player {
 
   static Vulkan& set(Vulkan& vk, const Device& d) {
     vk.d.fp16 = d.fp16, vk.d.fp32 = d.fp32, vk.d.addresses = d.addresses, vk.d.busy = d.busy, vk.d.group_memory = d.group_memory,
-    vk.d.shared_in_buffer = d.shared_in_buffer, vk.d.code_images = true;
+    vk.d.shared_in_buffer = d.shared_in_buffer, vk.d.ahead = d.ahead, vk.d.constant_registers = d.constant_registers, vk.d.code_images = true;
     return vk;
   }
 
@@ -292,7 +319,7 @@ class Player {
   const bool realtime_;
   const int off_, chroma_location_;
   uint64_t held_[Frames::kSlots], used_[Frames::kSlots] = {}, came_[Frames::kSlots] = {}, calls_ = 0;
-  Run run_;
+  Run run_, begun_;  // whose flow the outputs read; whose blocks have run since, but no more
   Intervals intervals_;
   std::deque<std::pair<uint64_t, Cells>> cells_;
   std::vector<HostStep> steps_;
@@ -325,16 +352,17 @@ struct Settings {
   rife_video video;
   int realtime, network_height, off;  // rife_options
   int nvidia;                         // Device::made_by
-  int fp16, busy, group_memory, shared_in_buffer;
+  int fp16, busy, group_memory, shared_in_buffer, maps_in_images;
   int chroma_location;  // rife_frame
 };
 EXPORT(rife_web_open) int rife_web_open(const char* model, uint32_t bytes, const int* values) {
   return failed([&] {
     Settings s;
-    static_assert(sizeof(Settings) == 18 * sizeof(int));
+    static_assert(sizeof(Settings) == 19 * sizeof(int));
     std::memcpy(&s, values, sizeof(s));
     Device d;
-    d.made_by(s.nvidia ? NVIDIA : 0, 0, false), d.fp16 = s.fp16, d.busy = s.busy, d.group_memory = s.group_memory, d.shared_in_buffer = s.shared_in_buffer;
+    d.made_by(s.nvidia ? NVIDIA : 0, 0, false), d.fp16 = s.fp16, d.busy = s.busy, d.group_memory = s.group_memory, d.shared_in_buffer = s.shared_in_buffer,
+                                                d.constant_registers = s.maps_in_images, d.ahead = s.realtime;
     player =
         std::make_unique<Player>(Model(std::vector<char>(model, model + bytes), "given"), s.video, d, s.realtime, s.network_height, s.off, s.chroma_location);
   });
@@ -376,6 +404,10 @@ int steps_of(const HostStep** steps, F f) {
 EXPORT(rife_web_interpolate) int rife_web_interpolate(uint32_t a, uint32_t b, float t, int level, int full_range, const HostStep** steps) {
   return steps_of(steps, [&]() -> auto& { return player->interpolate(a, b, t, level, full_range); });
 }
+EXPORT(rife_web_ahead) int rife_web_ahead(uint32_t a, uint32_t b, int level, int full_range, const HostStep** steps) {
+  return steps_of(steps, [&]() -> auto& { return player->ahead(a, b, level, full_range); });
+}
+EXPORT(rife_web_begun) int rife_web_begun() { return player->begun(); }
 EXPORT(rife_web_beside) void rife_web_beside(int method, int x, int y, int width, int height) {
   player->beside(static_cast<rife_method>(method), {x, y, width, height});
 }

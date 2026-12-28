@@ -16,7 +16,11 @@ struct Filter { Quad f[TAPS][6][GROUPS]; BIAS(GROUPS); };  // [tap][input group]
 BIND(0) Packed x;
 BIND(1) UNIFORM(Filter) k;
 BIND(2) [format("rgba16f")] WTexture2D<float4> flow;
+#ifdef WEB  // as PICTURE in common.slang
+BIND(3) [format("r32f")] WTexture2D<float> mask_map;
+#else
 BIND(3) [format("r16f")] WTexture2D<float> mask_map;
+#endif
 
 [shader("compute")]
 [numthreads(16, 8, 1)]
