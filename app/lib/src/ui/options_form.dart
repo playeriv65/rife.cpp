@@ -24,7 +24,7 @@ class _OptionsFormState extends State<OptionsForm> {
     final screen = View.of(context).display.refreshRate.round();
     return Wrap(
       spacing: 8,
-      runSpacing: 8,
+      runSpacing: lineGap(context, 8),
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         for (final (value, label) in [

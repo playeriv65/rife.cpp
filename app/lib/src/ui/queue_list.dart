@@ -21,6 +21,9 @@ class QueueList extends StatelessWidget {
   /// Whether results are saved from here and not files already ([PanelApp.browser]).
   final bool browser;
   final SpeedTest speedTest;
+
+  /// Beside it.
+  final double margin;
   const QueueList({
     super.key,
     required this.speedTest,
@@ -30,6 +33,7 @@ class QueueList extends StatelessWidget {
     required this.onShow,
     required this.onRemove,
     required this.browser,
+    required this.margin,
   });
 
   @override
@@ -66,11 +70,12 @@ class QueueList extends StatelessWidget {
       ],
     };
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 10, 12, 10),
+      padding: EdgeInsets.fromLTRB(margin, 10, margin - aroundIcon(context), 10),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          // Large letters leave no room for the texts beside the buttons
-          final below = constraints.maxWidth < 240 * lettersOf(context);
+          // Buttons leave no room for the texts beside them on a phone, and other texts none for large letters
+          final buttons = job.state is Done || job.state is Failed;
+          final below = constraints.maxWidth < (buttons ? 400 : 240) * lettersOf(context);
           return Row(
             spacing: 8,
             children: [
@@ -97,7 +102,8 @@ class QueueList extends StatelessWidget {
                     },
                     if (job.notKept.isNotEmpty && job.state is! Failed)
                       Text(notKeptText(l10n, job.notKept), style: quiet?.copyWith(color: colorScheme.error)),
-                    if (below && side.isNotEmpty) Wrap(spacing: 8, children: side),
+                    if (below && side.isNotEmpty)
+                      if (buttons) inLine(Wrap(spacing: 8, children: side)) else Wrap(spacing: 8, children: side),
                   ],
                 ),
               ),

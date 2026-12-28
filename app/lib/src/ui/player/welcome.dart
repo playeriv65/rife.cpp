@@ -51,7 +51,9 @@ class _WelcomeState extends State<Welcome> {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
     final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
-    const padding = WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 24, vertical: 18));
+    final padding = WidgetStatePropertyAll(
+      EdgeInsets.symmetric(horizontal: 24, vertical: widget.playback.handheld == null ? 18 : 14),
+    );
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
       color: widget.highlighted ? colorScheme.primaryContainer : colorScheme.surface,
@@ -89,20 +91,20 @@ class _WelcomeState extends State<Welcome> {
                           alignment: WrapAlignment.center,
                           children: [
                             FilledButton.icon(
-                              style: const ButtonStyle(padding: padding),
+                              style: ButtonStyle(padding: padding),
                               onPressed: widget.onPick,
                               icon: const Icon(Icons.folder_open),
                               label: Text(l10n.openFile),
                             ),
                             OutlinedButton.icon(
-                              style: const ButtonStyle(padding: padding),
+                              style: ButtonStyle(padding: padding),
                               onPressed: () => setState(() => _linking = true),
                               icon: const Icon(Icons.link),
                               label: Text(l10n.openLink),
                             ),
                             if (widget.playback.demo != null)
                               OutlinedButton.icon(
-                                style: const ButtonStyle(padding: padding),
+                                style: ButtonStyle(padding: padding),
                                 onPressed: switch (widget.comparison) {
                                   final comparison? when !_hasNoWebGpu => comparison.open,
                                   _ => widget.playback.openDemo,
@@ -196,8 +198,8 @@ class _Recent extends StatelessWidget {
                       ),
                     ),
                     if (position > Duration.zero) ...[
-                      // With large letters the name needs the room
-                      if (lettersOf(context) < 1.5 || constraints.maxWidth >= 480)
+                      // Without it the name has more room
+                      if (constraints.maxWidth >= 320 + 80 * lettersOf(context))
                         SizedBox(
                           width: 72,
                           child: LinearProgressIndicator(

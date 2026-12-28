@@ -31,7 +31,11 @@ class DropArea extends StatelessWidget {
         child: Column(
           spacing: 16,
           children: [
-            if (label case final label?) Text(label, style: textTheme.titleMedium),
+            if (label case final label?)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text(label, style: textTheme.titleMedium, textAlign: TextAlign.center),
+              ),
             FilledButton(onPressed: onPick, child: Text(button)),
           ],
         ),

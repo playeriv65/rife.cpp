@@ -178,7 +178,7 @@ class _Names extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(height: _height(context)),
+        if (lines == null) SizedBox(height: _height(context)),
         cell(Text(l10n.level, style: _head(context))),
         for (final level in test.levelNames)
           if (lines == null)
@@ -252,24 +252,25 @@ class _Group extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final head = _head(context);
     final common = {for (final fps in _rates) fps: test.agreedAt(lines, fps)};
-    // One sign for the size, or else one for a rate
-    final whole = common.values.toSet().length == 1 ? common.values.first : null;
+    // One sign for the size, or else one for a rate; the only size has its name in the button above
+    final whole = tagged && common.values.toSet().length == 1 ? common.values.first : null;
     String agreed(bool keepsUp, String fps) => keepsUp ? l10n.levelsKeepUp(fps) : l10n.levelsTooSlow(fps);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          height: _height(context),
-          // The name stands where the columns begin, and what is around it before them
-          padding: EdgeInsets.only(left: widths.gap - Verdict.side),
-          alignment: Alignment.centerLeft,
-          child: Verdict(
-            sizeLabel(lines),
-            whole,
-            style: textTheme.titleSmall!,
-            label: (keepsUp) => agreed(keepsUp, _rates.join(' / ')),
+        if (tagged)
+          Container(
+            height: _height(context),
+            // The name stands where the columns begin, and what is around it before them
+            padding: EdgeInsets.only(left: widths.gap - Verdict.side),
+            alignment: Alignment.centerLeft,
+            child: Verdict(
+              sizeLabel(lines),
+              whole,
+              style: textTheme.titleSmall!,
+              label: (keepsUp) => agreed(keepsUp, _rates.join(' / ')),
+            ),
           ),
-        ),
         Container(
           height: _height(context),
           padding: EdgeInsets.only(right: end),

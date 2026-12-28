@@ -46,6 +46,7 @@ ThemeData panelTheme(Brightness brightness) {
     fontFamilyFallback: const ['Microsoft YaHei UI', 'PingFang SC', 'Noto Sans CJK SC'],
     chipTheme: const ChipThemeData(showCheckmark: false),
     tooltipTheme: const TooltipThemeData(waitDuration: Duration(milliseconds: 500)),
-    visualDensity: VisualDensity.compact,
+    // Close together for a mouse, large enough for a finger
+    visualDensity: VisualDensity.adaptivePlatformDensity,
   );
 }

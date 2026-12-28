@@ -28,6 +28,7 @@ import 'player/play_page.dart';
 import 'players_page.dart';
 import 'queue_list.dart';
 import 'report.dart';
+import 'room.dart';
 import 'settings_page.dart';
 import 'theme.dart';
 import 'tools_page.dart';
@@ -280,7 +281,7 @@ class _HomePageState extends State<HomePage> {
       models: widget.models,
       child: Builder(
         builder: (context) {
-          final page = Material(child: _page(context));
+          final page = _page(context);
           return widget.menuBar
               ? AppMenuBar(
                   sections: widget.sections,
@@ -307,15 +308,30 @@ class _HomePageState extends State<HomePage> {
         builder: (context, content) {
           final alone = _section == Section.player && widget.playback.alone;
           final narrow = widget.barBelow && MediaQuery.sizeOf(context).width < 600;
-          return Flex(
-            direction: narrow ? Axis.vertical : Axis.horizontal,
-            verticalDirection: VerticalDirection.up, // the bar is the first, and below
-            children: [
-              if (!alone) narrow ? _bar(l10n) : _side(context),
-              Expanded(
-                child: SafeArea(left: false, top: !alone, right: !alone, bottom: false, child: content!),
+          return Scaffold(
+            bottomNavigationBar: narrow && !alone ? _bar(l10n) : null,
+            body: Builder(
+              builder: (context) => Row(
+                children: [
+                  if (!narrow && !alone) _side(context),
+                  Expanded(
+                    // Beside the sections nothing is covered at the left
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeLeft: !narrow && !alone,
+                      child: SafeArea(
+                        left: !alone,
+                        top: !alone,
+                        right: !alone,
+                        // The other pages scroll on below it
+                        bottom: !alone && _section == Section.player,
+                        child: content!,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           );
         },
         child: switch ((_section, _catalog, _failure)) {
@@ -414,13 +430,14 @@ class _HomePageState extends State<HomePage> {
               target: _drag == null ? null : _toolAt(_drag),
               onOpen: (tool) => setState(() => _tool = tool),
             ),
-            final tool => _toolPage(l10n, tool),
+            final tool => _toolPage(context, l10n, tool, margin: pageMargin(context, constraints.maxWidth)),
           },
         ),
         ConstrainedBox(
           constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.4),
           child: QueueList(
             speedTest: widget.devices.speedTest,
+            margin: pageMargin(context, constraints.maxWidth),
             queue: widget.queue,
             catalog: catalog,
             onCompare: _compare,
@@ -433,10 +450,10 @@ class _HomePageState extends State<HomePage> {
     ),
   );
 
-  Widget _toolPage(L10n l10n, Tool tool) => Column(
+  Widget _toolPage(BuildContext context, L10n l10n, Tool tool, {required double margin}) => Column(
     children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 0, 0), // the arrow in line with what is below
+        padding: EdgeInsets.fromLTRB(margin - aroundIcon(context), 12, 0, 0), // the arrow in line with what is below
         child: Row(
           spacing: 4,
           children: [
@@ -451,7 +468,8 @@ class _HomePageState extends State<HomePage> {
       ),
       Expanded(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+          // A list goes on to the edge below
+          padding: EdgeInsets.fromLTRB(margin, 12, margin, _options.containsKey(tool) ? 0 : margin),
           child: switch (tool) {
             Tool.interpolate || Tool.slowMotion => CustomScrollView(
               slivers: [
@@ -465,11 +483,14 @@ class _HomePageState extends State<HomePage> {
                 const SliverToBoxAdapter(child: SizedBox(height: 24)),
                 SliverFillRemaining(
                   hasScrollBody: false,
-                  child: DropArea(
-                    label: widget.playback.handheld == null ? l10n.dropVideos : null,
-                    button: l10n.chooseFiles,
-                    highlighted: _drag != null,
-                    onPick: () => _pick(multiple: true),
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: margin),
+                    child: DropArea(
+                      label: widget.playback.handheld == null ? l10n.dropVideos : null,
+                      button: l10n.chooseFiles,
+                      highlighted: _drag != null,
+                      onPick: () => _pick(multiple: true),
+                    ),
                   ),
                 ),
               ],

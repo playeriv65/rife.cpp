@@ -58,8 +58,8 @@ class _ControlsViewState extends State<ControlsView> {
   final _focus = FocusNode();
   static const _fade = Duration(milliseconds: 140);
   double _barHeight(double width) =>
-      (_touch == null ? 86 : 106 + MediaQuery.paddingOf(context).bottom) +
-      (_BottomBar.timeApart(context, width) ? MediaQuery.textScalerOf(context).scale(20) : 0);
+      (_touch == null ? 86 : 110 + MediaQuery.paddingOf(context).bottom) +
+      (_BottomBar.timeApart(context, width, phone: _touch != null) ? MediaQuery.textScalerOf(context).scale(20) : 0);
 
   @override
   void initState() {
@@ -215,12 +215,29 @@ class _ControlsViewState extends State<ControlsView> {
               ),
             if (_controls.performance && !widget.playback.compares)
               Positioned(
-                top: 60,
-                left: 12,
+                top: (_touch == null ? 0 : MediaQuery.paddingOf(context).top) + 60,
+                left: (_touch == null ? 0 : MediaQuery.paddingOf(context).left) + 12,
                 child: IgnorePointer(
                   child: OnPicture(
                     layer: Layer.performance,
-                    child: Performance(playback: widget.playback),
+                    // Smaller on a phone that lies, and with large letters
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: math.max(
+                          0,
+                          size.width - 24 - (_touch == null ? 0 : MediaQuery.paddingOf(context).horizontal),
+                        ),
+                        maxHeight: math.max(
+                          0,
+                          size.height - 68 - (_touch == null ? 0 : MediaQuery.paddingOf(context).vertical),
+                        ),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.topLeft,
+                        child: Performance(playback: widget.playback),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -240,7 +257,7 @@ class _ControlsViewState extends State<ControlsView> {
             if (widget.playback.shortfall case final why?)
               Positioned(
                 top: (_touch == null ? 0 : MediaQuery.paddingOf(context).top) + 60,
-                right: 12,
+                right: (_touch == null ? 0 : MediaQuery.paddingOf(context).right) + 12,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: math.min(380, size.width - 24)),
                   child: OnPicture(
@@ -295,6 +312,7 @@ class _ControlsViewState extends State<ControlsView> {
           pick: _pick,
           folded: folded,
           width: null,
+          edges: EdgeInsets.only(right: edges.right, bottom: edges.bottom),
         ),
       ),
     );
@@ -593,7 +611,9 @@ class _BottomBar extends StatelessWidget {
   Widget build(BuildContext context) => _Shade(
     up: false,
     child: Padding(
-      padding: MediaQuery.paddingOf(context).copyWith(top: 0) + const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      padding:
+          MediaQuery.paddingOf(context).copyWith(top: 0) +
+          EdgeInsets.fromLTRB(12, PictureScope.onPhone(context) ? 0 : 10, 12, 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -601,7 +621,7 @@ class _BottomBar extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: SeekBar(controls: controls),
           ),
-          if (timeApart(context, width))
+          if (timeApart(context, width, phone: PictureScope.onPhone(context)))
             Padding(
               padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
               child: Align(alignment: Alignment.centerLeft, child: _time()),
@@ -613,9 +633,9 @@ class _BottomBar extends StatelessWidget {
   );
 
   /// Whether the buttons leave no room for the time, which then stands above them.
-  static bool timeApart(BuildContext context, double width) {
+  static bool timeApart(BuildContext context, double width, {required bool phone}) {
     final letters = lettersOf(context);
-    return letters > 1 && width < 400 * letters;
+    return phone ? width < 440 * letters : letters > 1 && width < 400 * letters;
   }
 
   Widget _time() => ListenableBuilder(
@@ -694,7 +714,9 @@ class _BottomBar extends StatelessWidget {
               if (width >= 720) const SizedBox(width: 8),
             ],
           ),
-        Expanded(child: timeApart(context, width) ? const SizedBox.shrink() : _time()),
+        Expanded(
+          child: timeApart(context, width, phone: PictureScope.onPhone(context)) ? const SizedBox.shrink() : _time(),
+        ),
         ButtonGroup(
           children: [
             if (!controls.playback.compares) ...[

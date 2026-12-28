@@ -7,5 +7,8 @@ import 'package:path/path.dart' as p;
 Future<void> loadRoboto() async {
   final fonts = p.join(Platform.environment['FLUTTER_ROOT']!, 'bin', 'cache', 'artifacts', 'material_fonts');
   final font = File(p.join(fonts, 'Roboto-Regular.ttf')).readAsBytesSync();
-  await (FontLoader('Roboto')..addFont(Future.value(ByteData.sublistView(font)))).load();
+  // Under the name of the font on Windows, too
+  for (final name in const ['Roboto', 'Segoe UI']) {
+    await (FontLoader(name)..addFont(Future.value(ByteData.sublistView(font)))).load();
+  }
 }

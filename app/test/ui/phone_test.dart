@@ -1,15 +1,9 @@
 // The panel on a phone and on a tablet: fingers instead of a mouse, bars below, panels as sheets.
-//   PHONE_SHOTS=<folder> flutter test test/ui/phone_test.dart      also a picture of every page
-
-import 'dart:io';
-import 'dart:ui' as ui;
+//   PICTURES=<folder> flutter test test/ui/phone_test.dart      also a picture of every page
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
 import 'package:rife_panel/src/model/media.dart';
 import 'package:rife_panel/src/model/player_status.dart';
 import 'package:rife_panel/src/model/smoothing.dart';
@@ -24,8 +18,8 @@ import 'package:rife_panel/src/ui/player/video_view.dart';
 import '../support/memory_handheld.dart';
 import '../support/memory_player.dart';
 import '../support/memory_rife.dart';
+import '../support/pictures.dart';
 import '../support/pinned_files.dart';
-import '../support/roboto.dart';
 
 const _sizes = {
   'phone': Size(412, 915),
@@ -75,20 +69,7 @@ void main() {
   late MemoryWindow window;
   late PinnedFiles files;
   final app = GlobalKey();
-  setUpAll(() async {
-    await loadRoboto();
-    if (Platform.environment['PHONE_SHOTS'] == null) return;
-    for (final (name, file) in [
-      (
-        'MaterialIcons',
-        '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-      ),
-      if (Platform.environment['CJK_FONT'] case final font?) ('Roboto', font),
-    ]) {
-      final bytes = ByteData.sublistView(File(file).readAsBytesSync());
-      await (FontLoader(name)..addFont(Future.value(bytes))).load();
-    }
-  });
+  setUpAll(loadFonts);
   setUp(() {
     player = MemoryPlayer();
     phone = MemoryHandheld();
@@ -131,15 +112,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> shot(WidgetTester tester, String name) async {
-    final folder = Platform.environment['PHONE_SHOTS'];
-    if (folder == null) return;
-    await tester.runAsync(() async {
-      final image = await (app.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 2);
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      File(p.join(folder, '$name.png')).writeAsBytesSync(bytes!.buffer.asUint8List());
-    });
-  }
+  Future<void> shot(WidgetTester tester, String name) => takePicture(tester, app, name);
 
   Future<void> plays(WidgetTester tester, PlayerStatus status) async {
     player.status!.add(status);

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
@@ -56,16 +58,20 @@ class ToolsPage extends StatelessWidget {
       final l10n = L10n.of(context);
       final others = [for (final tool in tools.skip(1)) _card(tool)];
       final names = [for (final tool in tools.skip(1)) tool.label(l10n)];
-      final needed = _Card.around + widthOf(context, names, Theme.of(context).textTheme.titleMedium);
+      // The sentence below a name needs more than a short name
+      final needed =
+          _Card.around +
+          math.max(widthOf(context, names, Theme.of(context).textTheme.titleMedium), 120 * lettersOf(context));
+      final margin = pageMargin(context, constraints.maxWidth);
       final first = widthOf(context, tools.first.label(l10n).split(' '), Theme.of(context).textTheme.headlineSmall);
       return SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(margin),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 16,
           children: [
-            _card(tools.first, large: true, above: constraints.maxWidth - 2 * 24 < _Card.aroundLarge + first),
-            if (constraints.maxWidth - 2 * 24 >= others.length * (needed + 16) - 16)
+            _card(tools.first, large: true, above: constraints.maxWidth - 2 * margin < _Card.aroundLarge + first),
+            if (constraints.maxWidth - 2 * margin >= others.length * (needed + 16) - 16)
               IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

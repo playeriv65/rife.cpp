@@ -57,6 +57,9 @@ class PanelCard extends StatelessWidget {
 
   /// null: as wide as there is room, a sheet at the edge of a phone.
   final double? width;
+
+  /// What the system covers of it.
+  final EdgeInsets edges;
   const PanelCard({
     super.key,
     required this.controls,
@@ -64,6 +67,7 @@ class PanelCard extends StatelessWidget {
     required this.pick,
     required this.folded,
     this.width = 320,
+    this.edges = EdgeInsets.zero,
   });
 
   @override
@@ -86,7 +90,7 @@ class PanelCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 8, 8, 0),
+                padding: EdgeInsets.fromLTRB(18, 8, 8 + edges.right, 0),
                 child: Row(
                   children: [
                     Expanded(
@@ -109,7 +113,7 @@ class PanelCard extends StatelessWidget {
                   key: ValueKey(panel),
                   shrinkWrap: true,
                   primary: false,
-                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 18) + edges,
                   children: panel == Panel.more
                       ? [
                           for (final (i, one) in folded.indexed) ...[

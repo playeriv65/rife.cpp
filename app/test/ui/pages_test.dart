@@ -1,6 +1,9 @@
-// Every page with the letters of the system at double size, in narrow and wide windows and all languages: nothing is wider or higher than its place.
+// Every page in narrow and wide windows and all languages, with the letters of the system at double size and with the bars and the camera of a phone: nothing is
+// wider or higher than its place, or behind what the system shows.
+//   PICTURES=<folder> flutter test test/ui/pages_test.dart      also a picture of every page; DARK=1: of the dark ones
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -20,28 +23,53 @@ import '../support/memory_log.dart';
 import '../support/memory_player.dart';
 import '../support/memory_reports.dart';
 import '../support/memory_rife.dart';
+import '../support/pictures.dart';
 import '../support/pinned_files.dart';
-import '../support/roboto.dart';
 import 'phone_test.dart' show controlsOf, film, filmAddress;
 
 enum _Kind { computer, phone, browser, extension }
 
+/// What the system covers of a phone with these bars, and what is left of it beside a film, which hides them.
+typedef _Edges = ({EdgeInsets page, EdgeInsets film});
+const _Edges _none = (page: EdgeInsets.zero, film: EdgeInsets.zero);
+const _Edges _gestures = (page: EdgeInsets.only(top: 40, bottom: 16), film: EdgeInsets.only(top: 40));
+const _Edges _buttons = (page: EdgeInsets.only(top: 40, bottom: 48), film: EdgeInsets.only(top: 40));
+const _Edges _lyingGestures = (page: EdgeInsets.only(left: 40, top: 24, bottom: 16), film: EdgeInsets.only(left: 40));
+
+/// The camera at the other side, where the panels are.
+const _Edges _lyingOver = (page: EdgeInsets.only(right: 40, top: 24, bottom: 16), film: EdgeInsets.only(right: 40));
+const _Edges _lyingButtons = (page: EdgeInsets.only(left: 40, top: 24, right: 48), film: EdgeInsets.only(left: 40));
+const _Edges _tablet = (page: EdgeInsets.only(top: 24, bottom: 48), film: EdgeInsets.zero);
+
+/// The size of the window, what it is, how large the letters are, and what the system covers.
 const _windows = [
-  (Size(320, 568), _Kind.phone),
-  (Size(412, 915), _Kind.phone),
-  (Size(915, 412), _Kind.phone),
-  (Size(360, 740), _Kind.phone),
-  (Size(600, 960), _Kind.phone),
-  (Size(700, 300), _Kind.phone),
-  (Size(400, 800), _Kind.browser),
-  (Size(400, 800), _Kind.extension),
-  (Size(500, 400), _Kind.computer),
-  (Size(800, 600), _Kind.computer),
-  (Size(1000, 640), _Kind.computer),
-  (Size(1280, 720), _Kind.computer),
-  (Size(1920, 1080), _Kind.computer),
-  (Size(1280, 720), _Kind.browser),
+  (Size(363, 792), _Kind.phone, 1.0, _gestures),
+  (Size(412, 915), _Kind.phone, 1.0, _buttons),
+  (Size(792, 363), _Kind.phone, 1.0, _lyingGestures),
+  (Size(792, 364), _Kind.phone, 1.0, _lyingOver),
+  (Size(915, 412), _Kind.phone, 1.0, _lyingButtons),
+  (Size(712, 1138), _Kind.phone, 1.0, _tablet),
+  (Size(320, 568), _Kind.phone, 2.0, _none),
+  (Size(412, 915), _Kind.phone, 2.0, _gestures),
+  (Size(915, 412), _Kind.phone, 2.0, _lyingGestures),
+  (Size(360, 740), _Kind.phone, 2.0, _buttons),
+  (Size(600, 960), _Kind.phone, 2.0, _tablet),
+  (Size(700, 300), _Kind.phone, 2.0, _none),
+  (Size(400, 800), _Kind.browser, 2.0, _none),
+  (Size(400, 800), _Kind.extension, 2.0, _none),
+  (Size(500, 400), _Kind.computer, 2.0, _none),
+  (Size(800, 600), _Kind.computer, 2.0, _none),
+  (Size(1000, 640), _Kind.computer, 2.0, _none),
+  (Size(1280, 720), _Kind.computer, 2.0, _none),
+  (Size(1920, 1080), _Kind.computer, 2.0, _none),
+  (Size(1280, 720), _Kind.browser, 2.0, _none),
 ];
+
+/// The height that Android asks for. Short choices beside each other may be narrower: seven speeds are one line.
+const _finger = MinimumTapTargetGuideline(
+  size: Size(36, 48),
+  link: 'https://support.google.com/accessibility/android/answer/7101858',
+);
 
 /// Players in every state that has texts or buttons of its own.
 List<Map<String, Object>> _players() => [
@@ -67,11 +95,14 @@ List<Map<String, Object>> _players() => [
 ];
 
 void main() {
-  setUpAll(loadRoboto);
+  setUpAll(loadFonts);
 
-  for (final (size, kind) in _windows) {
+  for (final (size, kind, letters, edges) in _windows) {
     for (final locale in L10n.supportedLocales) {
-      testWidgets('${kind.name} ${size.width.round()} x ${size.height.round()} in $locale', (tester) async {
+      final name = '${kind.name} ${size.width.round()} x ${size.height.round()}, letters ${letters.round()}, $locale';
+      final system = kind == _Kind.computer ? TargetPlatform.windows : TargetPlatform.android;
+      testWidgets(name, variant: TargetPlatformVariant.only(system), (tester) async {
+        final app = GlobalKey();
         final l10n = lookupL10n(locale);
         final rife = MemoryRife(), files = PinnedFiles(), handheld = MemoryHandheld(), mpv = MemoryPlayer();
         addTearDown(handheld.close);
@@ -80,15 +111,25 @@ void main() {
         tester.view
           ..physicalSize = size
           ..devicePixelRatio = 1;
+        void cover(EdgeInsets edges) {
+          final padding = FakeViewPadding(left: edges.left, top: edges.top, right: edges.right, bottom: edges.bottom);
+          tester.view
+            ..padding = padding
+            ..viewPadding = padding;
+        }
+
+        cover(edges.page);
+        final semantics = tester.ensureSemantics();
         addTearDown(tester.view.reset);
         tester.platformDispatcher
-          ..textScaleFactorTestValue = 2
+          ..textScaleFactorTestValue = letters
+          ..platformBrightnessTestValue = Platform.environment['DARK'] == null ? Brightness.light : Brightness.dark
           ..localesTestValue = [locale]
           ..accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
         addTearDown(tester.platformDispatcher.clearAllTestValues);
 
         // All of them at once, each with its page
-        var page = 'start';
+        var page = 'start', taken = 0;
         final wrong = <String>[];
         Future<void> rest() async {
           // Not until all is still: bars without a value turn for ever
@@ -101,9 +142,21 @@ void main() {
           page = at;
           await act?.call();
           await rest();
+          await takePicture(tester, app, '$name, ${'${taken++}'.padLeft(2, '0')} $at');
           if (tester.takeException() case final error?) wrong.add('$page: ${'$error'.split('\n').first}');
-          for (final text in tester.renderObjectList<RenderParagraph>(find.byType(RichText))) {
+          for (final element in find.byType(RichText).evaluate()) {
+            final text = element.renderObject! as RenderParagraph;
             if (!text.hasSize) continue; // of a page below
+            // What scrolls is behind a bar for a moment, but not at its end; letters of twice the size may scroll sideways
+            final EdgeInsets(:left, :top, :right, :bottom) = MediaQueryData.fromView(tester.view).padding;
+            final place = MatrixUtils.transformRect(text.getTransformTo(null), Offset.zero & text.size),
+                scrolls = Scrollable.maybeOf(element) != null;
+            if (place.top < size.height &&
+                ((!scrolls || letters == 1) && (place.left < left || place.right > size.width - right) ||
+                    !scrolls && place.top < top ||
+                    (!scrolls || at.endsWith('end')) && place.bottom > size.height - bottom)) {
+              wrong.add('$page: behind what the system shows, "${text.text.toPlainText()}" at $place');
+            }
             if (text.size.width < 1 && text.text.toPlainText().trim().isNotEmpty) {
               wrong.add('$page: no room for "${text.text.toPlainText()}"');
             }
@@ -111,7 +164,11 @@ void main() {
             if (text.overflow == TextOverflow.ellipsis) continue;
             final said = text.text.toPlainText();
             // Nor names that somebody else has given, or the words on the pictures of a comparison, which are cut with them
-            final given = said.contains('.mkv') || RegExp(r'\w{20}').hasMatch(said) || said == l10n.fps('24');
+            final given =
+                said.contains('.mkv') ||
+                said.contains('.vpy') ||
+                RegExp(r'\w{20}').hasMatch(said) ||
+                said == l10n.fps('24');
             if (given || said.length < 2) continue;
             // Chinese breaks behind every sign
             if (text.softWrap && RegExp('[\u4e00-\u9fff]').hasMatch(said)) continue;
@@ -119,6 +176,16 @@ void main() {
                 ? text.getMinIntrinsicWidth(double.infinity)
                 : text.getMaxIntrinsicWidth(double.infinity);
             if (needed > text.size.width + 1) wrong.add('$page: too narrow for "${text.text.toPlainText()}"');
+          }
+          if (find.byType(NavigationBar).evaluate().isNotEmpty) {
+            final height = tester.getSize(find.byType(NavigationBar)).height;
+            final below = MediaQueryData.fromView(tester.view).padding.bottom;
+            if (height != 80 + below) wrong.add('$page: the bar below is $height high');
+          }
+          // A text that can be selected is no button
+          if (kind == _Kind.phone && letters == 1 && at != 'about') {
+            final large = await _finger.evaluate(tester);
+            if (!large.passed) wrong.add('$page: too small for a finger, ${large.reason}');
           }
           for (final dialog = find.byType(Dialog); dialog.evaluate().isNotEmpty; await rest()) {
             Navigator.of(tester.element(dialog.last)).pop();
@@ -141,6 +208,20 @@ void main() {
           await tester.pump();
         }
 
+        /// The end of the longest list, where the last line is above what the system covers.
+        Future<void> end() async {
+          for (final list in find.byType(Scrollable).evaluate().toList()) {
+            if (!list.mounted) continue; // it was in another one that has scrolled
+            final position = ((list as StatefulElement).state as ScrollableState).position;
+            if (position.axis == Axis.horizontal) continue;
+            // A list learns how long it is on the way
+            while (position.pixels < position.maxScrollExtent) {
+              position.jumpTo(position.maxScrollExtent);
+              await tester.pump();
+            }
+          }
+        }
+
         Future<void> tap(Finder what) async {
           if (what.evaluate().isEmpty) await scroll(what);
           await tester.ensureVisible(what.first);
@@ -152,34 +233,37 @@ void main() {
         }
 
         await tester.pumpWidget(
-          PanelApp(
-            log: Log(MemoryLog())..start('test'),
-            reports: MemoryReports(),
-            reportAsked: asked.stream,
-            rife: rife,
-            files: files,
-            player: mpv,
-            window: MemoryWindow(),
-            demo: (address: '/kit/demo.mp4', version: '1'),
-            comparisons: MemoryComparisons(),
-            preferences: await Preferences.load(
-              MemoryStore({
-                'recent': [
-                  {
-                    'address': '/v/a.mkv',
-                    'title': 'A film with a long name (2024).mkv',
-                    'position': 4200,
-                    'duration': 6720,
-                  },
-                ],
-              }),
+          RepaintBoundary(
+            key: app,
+            child: PanelApp(
+              log: Log(MemoryLog())..start('test'),
+              reports: MemoryReports(),
+              reportAsked: asked.stream,
+              rife: rife,
+              files: files,
+              player: mpv,
+              window: MemoryWindow(),
+              demo: (address: '/kit/demo.mp4', version: '1'),
+              comparisons: MemoryComparisons(),
+              preferences: await Preferences.load(
+                MemoryStore({
+                  'recent': [
+                    {
+                      'address': '/v/a.mkv',
+                      'title': 'A film with a long name (2024).mkv',
+                      'position': 4200,
+                      'duration': 6720,
+                    },
+                  ],
+                }),
+              ),
+              handheld: kind == _Kind.phone ? handheld : null,
+              browser: kind == _Kind.browser || kind == _Kind.extension,
+              extension: kind == _Kind.extension,
+              onDownloads: kind == _Kind.browser || kind == _Kind.extension ? () {} : null,
+              setsUpPlayers: kind == _Kind.computer,
+              onExtension: kind == _Kind.computer ? () {} : null,
             ),
-            handheld: kind == _Kind.phone ? handheld : null,
-            browser: kind == _Kind.browser || kind == _Kind.extension,
-            extension: kind == _Kind.extension,
-            onDownloads: kind == _Kind.browser || kind == _Kind.extension ? () {} : null,
-            setsUpPlayers: kind == _Kind.computer,
-            onExtension: kind == _Kind.computer ? () {} : null,
           ),
         );
         await look('device');
@@ -193,6 +277,8 @@ void main() {
         if (rife.speedTests.last.aborted) await look('device, asked', () => tap(find.text(l10n.measure)));
         await look('question about the times', () async => rife.speedTests.last.finishTest());
         await look('device, measured');
+        await look('device, end', end);
+        await look('device, copied', () => tap(find.text(l10n.copyForIssue)));
         await scroll();
         await look('device, slower', () => tap(find.text(l10n.measureAgain)));
         await look('question', () async => rife.speedTests.last.fail('device_failed'));
@@ -202,8 +288,17 @@ void main() {
         await look('player, failed', () => tap(player));
         await scroll();
         await look('player, link', () => tap(find.byIcon(Icons.link)));
+        if (kind == _Kind.phone) {
+          await look('player, keyboard', () async {
+            tester.view.viewInsets = FakeViewPadding(bottom: size.height * 0.4);
+            cover(edges.page.copyWith(bottom: 0));
+          });
+          tester.view.viewInsets = FakeViewPadding.zero;
+          cover(edges.page);
+        }
 
         await look('settings', () => tap(settings));
+        await look('settings, end', end);
         await scroll();
         await look('about', () => tap(find.text(l10n.about)));
 
@@ -213,6 +308,7 @@ void main() {
           final card = find.text(tool.label(l10n));
           if (card.evaluate().isEmpty) continue;
           await look(tool.name, () => tap(card));
+          await look('${tool.name}, end', end);
           await scroll();
           switch (tool) {
             case Tool.interpolate:
@@ -236,6 +332,7 @@ void main() {
               );
               await look('jobs, one failed', () async => rife.runs.last.fail('no_encoder'));
               await look('jobs, one is there', () async => rife.runs.last.fail('output_exists'));
+              await look('jobs, end', end);
               await scroll();
             case Tool.compare:
               files.next = ['/v/A film with a long name (2024) 1080p.mkv'];
@@ -248,6 +345,7 @@ void main() {
         }
         await look('player again', () => tap(player));
         await look('film', () async {
+          cover(edges.film);
           final close = find.byIcon(Icons.close);
           if (find.byIcon(Icons.folder_open).evaluate().isEmpty) await tap(close);
           await rest();
@@ -259,9 +357,12 @@ void main() {
         final controls = controlsOf(tester);
         for (final panel in Panel.values) {
           await look('film, ${panel.name}', () async => controls.toggle(panel));
+          await look('film, ${panel.name}, end', end);
           await scroll();
           await look('film', () async => controls.toggle(null));
         }
+        await look('film, performance', () async => controls.togglePerformance());
+        semantics.dispose();
         expect(wrong, isEmpty, reason: wrong.join('\n'));
       });
     }

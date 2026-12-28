@@ -6,6 +6,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../state/speed_reports.dart';
 import '../state/speed_test.dart';
 import 'report.dart';
+import 'room.dart';
 
 /// The switch in the settings.
 class SpeedSwitch extends StatelessWidget {
@@ -26,7 +27,7 @@ class SpeedSwitch extends StatelessWidget {
             onChanged: (on) => speeds.automatic = on,
             contentPadding: EdgeInsets.zero,
           ),
-          SpeedContentButton(speeds, speeds.test),
+          inLine(SpeedContentButton(speeds, speeds.test)),
         ],
       ),
     );

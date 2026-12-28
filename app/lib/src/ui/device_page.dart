@@ -88,14 +88,14 @@ class _Facts extends StatelessWidget {
             widthOf(context, ['16x16x16  ·  ${l10n.useYes}']);
         final rest = table == null ? 0.0 : width - LevelTable.roomFor(context, test) - _Columns.gap;
         return ListView(
-          padding: EdgeInsets.all(side),
+          padding: EdgeInsets.all(side) + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
           children: [
             if (devices.all.length > 1)
               Padding(
                 padding: const EdgeInsets.only(bottom: 16),
                 child: Wrap(
                   spacing: 8,
-                  runSpacing: 8,
+                  runSpacing: lineGap(context, 8),
                   children: [
                     for (final each in devices.all)
                       ChoiceChip(
@@ -112,7 +112,7 @@ class _Facts extends StatelessWidget {
             const SizedBox(height: 12),
             _buttons(context, l10n),
             if (page.choosesForPages) ...[const SizedBox(height: 16), PagesLevel(page.playback)],
-            const SizedBox(height: 12),
+            SizedBox(height: lineGap(context, 12)),
             PreparationNote(devices: devices, device: device, test: test, fps: page.playback.fps),
             const SizedBox(height: 8),
             if (table != null && rest >= facts)
@@ -178,7 +178,7 @@ class _Facts extends StatelessWidget {
 
   Widget _buttons(BuildContext context, L10n l10n) => Wrap(
     spacing: 12,
-    runSpacing: 12,
+    runSpacing: lineGap(context, 12),
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
       if (test.progress case final progress?) ...[
@@ -224,7 +224,7 @@ class _Facts extends StatelessWidget {
             IconButton(
               tooltip: l10n.close,
               iconSize: 18,
-              visualDensity: VisualDensity.compact,
+              visualDensity: Theme.of(context).visualDensity,
               icon: const Icon(Icons.close),
               onPressed: tuning.dismiss,
             ),
@@ -357,30 +357,34 @@ class _Row extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: colorScheme.outlineVariant, width: 0.5)),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 16,
-        children: [
-          Expanded(
-            flex: 3,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label),
-                if (detail case final detail?)
-                  Text(detail, style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant)),
-              ],
-            ),
-          ),
-          Expanded(
-            flex: 2,
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: TextStyle(color: color, fontFeatures: const [FontFeature.tabularFigures()]),
-            ),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Large letters leave no room for the value beside the name
+          final below = constraints.maxWidth < 240 * lettersOf(context);
+          final names = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label),
+              if (detail case final detail?)
+                Text(detail, style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant)),
+            ],
+          );
+          final number = Text(
+            value,
+            textAlign: below ? TextAlign.start : TextAlign.end,
+            style: TextStyle(color: color, fontFeatures: const [FontFeature.tabularFigures()]),
+          );
+          return below
+              ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [names, number])
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 16,
+                  children: [
+                    Expanded(flex: 3, child: names),
+                    Expanded(flex: 2, child: number),
+                  ],
+                );
+        },
       ),
     );
   }

@@ -9,6 +9,7 @@ import 'about.dart';
 import 'home_page.dart';
 import 'labels.dart';
 import 'report.dart';
+import 'room.dart';
 import 'speed_switch.dart';
 
 /// The language, and the networks that make new frames: which one the player uses, and more of them to download.
@@ -54,82 +55,86 @@ class _SettingsPageState extends State<SettingsPage> {
     final titles = Theme.of(context).textTheme.titleMedium;
     return ListenableBuilder(
       listenable: Listenable.merge([widget.models, widget.preferences]),
-      builder: (context, _) => ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          Text(l10n.language, style: titles),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final MapEntry(key: code, value: name) in _languages.entries)
-                ChoiceChip(
-                  label: Text(name),
-                  selected: code == l10n.localeName,
-                  onSelected: (_) => widget.preferences.chosenLanguage = code,
-                ),
-            ],
-          ),
-          const SizedBox(height: 28),
-          Text(l10n.openWith, style: titles),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final section in Section.starts)
-                ChoiceChip(
-                  label: Text(section.label(l10n, extension: false)),
-                  selected: section == Section.startOf(widget.preferences),
-                  onSelected: (_) => widget.preferences[Section.startKey] = section.name,
-                ),
-            ],
-          ),
-          // Not below the models, where nobody on a phone would look
-          ReportButton(
-            'settings',
-            builder: (open, label) => Padding(
-              padding: const EdgeInsets.only(top: 28),
-              child: Align(alignment: Alignment.centerLeft, child: ReportButton.filled(open, label)),
-            ),
-          ),
-          const SpeedSwitch(),
-          // Of the extension, chosen in the popup of its button; what is left here is what its service worker registers (web/extension/background.js)
-          if (widget.preferences['sites'] case final Map<String, Object?> sites when sites.isNotEmpty) ...[
-            const SizedBox(height: 28),
-            Text(l10n.sites, style: titles),
-            for (final site in sites.keys)
-              Row(
-                children: [
-                  Expanded(child: Text(site)),
-                  TextButton(
-                    onPressed: () => widget.preferences['sites'] = {...sites}..remove(site),
-                    child: Text(l10n.remove),
+      builder: (context, _) => LayoutBuilder(
+        builder: (context, constraints) => ListView(
+          padding:
+              EdgeInsets.all(pageMargin(context, constraints.maxWidth)) +
+              EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+          children: [
+            Text(l10n.language, style: titles),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final MapEntry(key: code, value: name) in _languages.entries)
+                  ChoiceChip(
+                    label: Text(name),
+                    selected: code == l10n.localeName,
+                    onSelected: (_) => widget.preferences.chosenLanguage = code,
                   ),
-                ],
-              ),
-          ],
-          if (widget.tuning case final tuning?) _Tuning(tuning),
-          const SizedBox(height: 28),
-          Text(l10n.models, style: titles),
-          const SizedBox(height: 8),
-          if (widget.models.offline)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(l10n.modelsOffline, style: muted),
+              ],
             ),
-          for (final model in widget.models.all) _Row(models: widget.models, model: model),
-          const SizedBox(height: 28),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              OutlinedButton(
-                onPressed: () => showAbout(context, demo: widget.demo, browser: widget.browser),
-                child: Text(l10n.about),
+            const SizedBox(height: 28),
+            Text(l10n.openWith, style: titles),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final section in Section.starts)
+                  ChoiceChip(
+                    label: Text(section.label(l10n, extension: false)),
+                    selected: section == Section.startOf(widget.preferences),
+                    onSelected: (_) => widget.preferences[Section.startKey] = section.name,
+                  ),
+              ],
+            ),
+            // Not below the models, where nobody on a phone would look
+            ReportButton(
+              'settings',
+              builder: (open, label) => Padding(
+                padding: const EdgeInsets.only(top: 28),
+                child: Align(alignment: Alignment.centerLeft, child: ReportButton.filled(open, label)),
               ),
+            ),
+            const SpeedSwitch(),
+            // Of the extension, chosen in the popup of its button; what is left here is what its service worker registers (web/extension/background.js)
+            if (widget.preferences['sites'] case final Map<String, Object?> sites when sites.isNotEmpty) ...[
+              const SizedBox(height: 28),
+              Text(l10n.sites, style: titles),
+              for (final site in sites.keys)
+                Row(
+                  children: [
+                    Expanded(child: Text(site)),
+                    TextButton(
+                      onPressed: () => widget.preferences['sites'] = {...sites}..remove(site),
+                      child: Text(l10n.remove),
+                    ),
+                  ],
+                ),
             ],
-          ),
-        ],
+            if (widget.tuning case final tuning?) _Tuning(tuning),
+            const SizedBox(height: 28),
+            Text(l10n.models, style: titles),
+            const SizedBox(height: 8),
+            if (widget.models.offline)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(l10n.modelsOffline, style: muted),
+              ),
+            for (final model in widget.models.all) _Row(models: widget.models, model: model),
+            const SizedBox(height: 28),
+            Wrap(
+              spacing: 12,
+              runSpacing: lineGap(context, 12),
+              children: [
+                OutlinedButton(
+                  onPressed: () => showAbout(context, demo: widget.demo, browser: widget.browser),
+                  child: Text(l10n.about),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -186,7 +191,7 @@ class _Tuning extends StatelessWidget {
             else
               Wrap(
                 spacing: 8,
-                runSpacing: 8,
+                runSpacing: lineGap(context, 8),
                 children: [
                   FilledButton.tonal(
                     onPressed: tuning.run,
@@ -216,6 +221,7 @@ class _Row extends StatelessWidget {
     final used = model.id == models.current?.id;
     final progress = models.progress(model);
     return Card.outlined(
+      margin: const EdgeInsets.symmetric(vertical: 4),
       color: used ? colorScheme.secondaryContainer : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -265,7 +271,7 @@ class _Row extends StatelessWidget {
             else if (used || model.file != null || model.offered)
               Wrap(
                 spacing: 8,
-                runSpacing: 8,
+                runSpacing: lineGap(context, 8),
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (used)

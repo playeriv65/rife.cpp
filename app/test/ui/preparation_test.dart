@@ -344,7 +344,8 @@ void main() {
     await finish(tester);
     expect(inside(table, find.text('9.5')), findsOneWidget);
     expect(inside(table, find.text('24.5')), findsNothing);
-    expect(verdicts(tester), {'1080p': true});
+    expect(find.text('1080p'), findsOneWidget); // the button, and no heading that repeats it
+    expect(verdicts(tester), {'60': true, '120': true});
     await tester.ensureVisible(find.text('4K'));
     await tester.tap(find.text('4K'));
     await tester.pumpAndSettle();

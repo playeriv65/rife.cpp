@@ -40,7 +40,7 @@ uv run icon/make.py                                                     # the ic
 - People who do not program get RIFE Kit: `RIFE-Kit.exe`, on Linux `rife-kit`. What is for developers is called rife.cpp, and the command line program `rife`. The version is that of `CMakeLists.txt` (`test/version_test.dart`).
 - To run the program itself under xvfb on a server without a session bus, set `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent`: GTK waits 25 s for the session bus there before it opens a window.
 - A circle that turns never lets `pumpAndSettle` return: tests of a speed test that says which level it times ask for less motion (`disableAnimations`), as people can in their system.
-- `test/ui/large_text_test.dart` goes through every page with letters of twice the size, from 320 pixels on, in all languages: a new page or tool belongs there. `ui/room.dart` has what a layout asks about them.
+- `test/ui/pages_test.dart` goes through every page with letters of twice the size, from 320 pixels on, and with the bars and the camera of a phone, in all languages: a new page or tool belongs there, and `PICTURES=<folder>` shows them. `ui/room.dart` has what a layout asks about them.
 - `ReportDialogs` never asks over a film, paused or not. What waits lies in the preferences (`questions`), so that the next start can ask.
 - `test/support/fake_rife.dart` follows the contract; change both together.
 - `test/support/playback_bench.dart` lets things happen to the playback by name (opened, late, jump, pause, minutes pass) without a player or waiting: the place for a new case about its states.

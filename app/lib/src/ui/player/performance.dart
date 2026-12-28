@@ -6,6 +6,7 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../model/player_status.dart';
 import '../../state/playback.dart';
 import '../labels.dart';
+import '../room.dart';
 import 'parts.dart';
 
 /// How the new frames do, to be read at a glance: the frame rates, the time of a new frame against the time that there is, and what came too
@@ -35,7 +36,7 @@ class Performance extends StatelessWidget {
         media.codec != null; // a browser does not tell how it decodes, and counts frames as dropped that lie under ours
     final lost = shown == null ? 0 : math.max(0, (fps - seen).round());
     return Container(
-      width: 268,
+      width: 268 * lettersOf(context),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
       decoration: BoxDecoration(
         color: Look.card,

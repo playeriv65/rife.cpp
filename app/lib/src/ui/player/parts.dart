@@ -17,8 +17,11 @@ abstract final class Look {
   static const accent = Color(0xFF7DABFF);
   static const onAccent = Color(0xFF05204F);
   static const radius = 14.0;
-  static const _button = 40.0, _finger = 46.0;
-  static double button(BuildContext context) => PictureScope.onPhone(context) ? _finger : _button;
+  static const _button = 40.0, finger = 48.0;
+  static double button(BuildContext context) => height(context, _button);
+
+  /// Of something that is pressed: [mouse] high, and what a finger needs on a phone.
+  static double height(BuildContext context, double mouse) => PictureScope.onPhone(context) ? finger : mouse;
   static const figures = [FontFeature.tabularFigures()];
 }
 
@@ -233,7 +236,7 @@ class Choice extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 36),
+        constraints: BoxConstraints(minHeight: Look.height(context, 36)),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: selected ? Look.accent.withValues(alpha: 0.16) : null,
@@ -288,7 +291,7 @@ class Pills<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Wrap(
     spacing: 6,
-    runSpacing: 6,
+    runSpacing: PictureScope.onPhone(context) ? 0 : 6,
     children: [
       for (final MapEntry(key: value, value: label) in choices.entries)
         Semantics(
@@ -299,8 +302,9 @@ class Pills<T> extends StatelessWidget {
             onTap: () => onChosen(value),
             borderRadius: BorderRadius.circular(8),
             child: Container(
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 34),
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+              constraints: BoxConstraints(minWidth: 36, minHeight: PictureScope.onPhone(context) ? 40 : 34),
+              margin: EdgeInsets.symmetric(vertical: PictureScope.onPhone(context) ? 4 : 0),
+              padding: EdgeInsets.symmetric(horizontal: 9, vertical: PictureScope.onPhone(context) ? 10 : 7),
               decoration: BoxDecoration(
                 color: value == selected ? Look.accent : Look.raised,
                 borderRadius: BorderRadius.circular(8),
@@ -335,7 +339,7 @@ class Toggle extends StatelessWidget {
       onTap: () => onChanged(!on),
       borderRadius: BorderRadius.circular(8),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 40),
+        constraints: BoxConstraints(minHeight: Look.height(context, 40)),
         child: Row(
           children: [
             Expanded(child: Text(label)),
@@ -393,7 +397,7 @@ class Amount extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: SizedBox(
-            height: 26,
+            height: PictureScope.onPhone(context) ? 34 : 26,
             child: Row(
               children: [
                 Expanded(child: Text(label)),
@@ -409,11 +413,11 @@ class Amount extends StatelessWidget {
         ),
         Row(
           children: [
-            _Small(Icons.remove, l10n.less(label), keys?.$1, () => _to(value - step)),
+            _Small(Icons.remove, l10n.less(label), keys?.$1, () => _to(value - step), side: Alignment.centerLeft),
             Expanded(
               child: ThinSlider(value: value, min: min, max: max, label: label, filled: min >= 0, onChanged: _to),
             ),
-            _Small(Icons.add, l10n.more(label), keys?.$2, () => _to(value + step)),
+            _Small(Icons.add, l10n.more(label), keys?.$2, () => _to(value + step), side: Alignment.centerRight),
           ],
         ),
       ],
@@ -426,7 +430,10 @@ class _Small extends StatelessWidget {
   final String name;
   final Act? act;
   final VoidCallback onTap;
-  const _Small(this.icon, this.name, this.act, this.onTap);
+
+  /// Where the sign is in the room for a finger.
+  final Alignment side;
+  const _Small(this.icon, this.name, this.act, this.onTap, {this.side = Alignment.center});
 
   @override
   Widget build(BuildContext context) => Named(
@@ -437,8 +444,11 @@ class _Small extends StatelessWidget {
       canRequestFocus: false,
       radius: 16,
       onTap: onTap,
-      child: Padding(
+      child: Container(
+        width: Look.height(context, 28),
+        height: Look.height(context, 28),
         padding: const EdgeInsets.all(5),
+        alignment: side,
         child: Icon(icon, size: 18, color: Look.soft, semanticLabel: name),
       ),
     ),
