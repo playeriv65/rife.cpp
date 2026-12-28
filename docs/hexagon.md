@@ -145,7 +145,7 @@ warmer. That is too much for a film; `docs/android.md` says what helps. 30 s lat
   work listed too early makes all threads sit in front of a row that is not there yet; HVX loops over two maps need four vectors from load to store by hand, else the compiler fills no latency.
 
 A picture must be 512 to about 2000 columns wide with its padding, and its maps and the largest layer must fit the on-chip memory. `Hexagon::fits` asks the DSP; pictures without room are computed by the
-GPU alone: of 1080p video none, of 4K films in wide format (3840 x 1600) the ones with 1080 lines. That is with 8 MB. In 4 MB there is room for 360 and 480 lines (block 3), at the same speed: on the OnePlus
+GPU alone: with the network before 2026-12-23, of 1080p video none, of 4K films in wide format (3840 x 1600) the ones with 1080 lines. That is with 8 MB. Also with that network: in 4 MB there is room for 360 and 480 lines (block 3), at the same speed: on the OnePlus
 15 with `bench --on-chip 4`, 1080p, 24 to 60, 480 lines 4.89 ms per source frame instead of 4.85, P99 6.11 instead of 6.12; 360 lines 4.50 and 4.49. 720 lines need about 6 MB: 6.57 ms per frame instead of 6.41.
 
 ## Where the instructions are documented
