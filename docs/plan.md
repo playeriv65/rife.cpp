@@ -146,10 +146,7 @@ State on 2026-12-23: the network runs in Chrome and is right on NVIDIA under Lin
 - Radeon 780M and OnePlus 15: right pictures, speed beside Vulkan, the canvas on a real screen, sound. Aim: 1080p from 24 to 60 at 720 lines with block 4 on the 780M;
 - the picture appears after about 5 s, most of them compiling every level: start with the first one and compile the others while it plays, as the Vulkan engine does (docs/vulkan.md, "The first start");
 - Firefox (naga knows no `bitcast` between `u32` and `vec2<f16>`; the kernels for fp32 do without) and Safari;
-- video with 10 bits and HDR in the player; files have it. In Chrome 159 `importExternalTexture`, which the player reads frames with, maps PQ and HLG to SDR in steps of 8 bits, whatever `colorSpace` says (greys of the whole range end at
-  0.79), so frames would have to go the way that files take: `VideoFrame.copyTo` gives the planes with 10 bits. A canvas takes `rgba16float` with [`toneMapping: { mode: 'extended' }`](https://developer.chrome.com/blog/new-in-webgpu-129), in
-  `srgb` or `display-p3` and not in PQ: the shader has to turn PQ or HLG into light, 203 cd/m² into 1, and BT.2020 into P3. What the screen then does with values above its present maximum can only be judged on one with HDR, above all the
-  step to the `<video>` itself, which is seen while it pauses. About 250 lines in `screen.ts`, `drawing.ts` and `player.ts`.
+- HDR10 and HLG in the player are there (`web/README.md`, "HDR"); to be tried with decoders in hardware on Windows and macOS. SDR with 10 bits is still read with 8.
 
 **Why the plan is compiled and not written again.** Which maps a launch reads, tilings, packing of the weights and the shared run between two frames are 1100 lines of C++ that change every week. A second set in
 TypeScript would have to follow each change; as WebAssembly it is the same code, for 130 KB. The C interface stays blocking: the browser does not use it.

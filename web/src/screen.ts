@@ -1,6 +1,7 @@
 // Frames of a <video> into the planes of the network, and planes onto a canvas. Planes are Y, U, V of BT.709 in full range, colour in the middle of 2 x 2 pixels.
 import { refused } from './gpu.js';
-import type { Rife } from './rife.js';
+import { CANVAS, Reader, show, type Hdr, type Loaded } from './hdr.js';
+import type { Rife, Source } from './rife.js';
 
 const VERTEX = /* wgsl */ `
 @vertex fn whole(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {
@@ -66,16 +67,18 @@ export class Screen {
   private readonly given: GPURenderPipeline;
   private readonly fromOutput: GPUBindGroup;
   private readonly spare: GPUTexture[][] = [];
+  private readonly reader?: Reader; // of a film in HDR
 
   constructor(
     private readonly rife: Rife,
     canvas: HTMLCanvasElement | OffscreenCanvas,
     failed: (e: Error) => void,
+    private readonly hdr?: Hdr,
   ) {
     const { device, planes } = rife;
     [canvas.width, canvas.height] = [planes[0].width, planes[0].height];
     this.context = canvas.getContext('webgpu') as GPUCanvasContext;
-    const format = navigator.gpu.getPreferredCanvasFormat();
+    const { format } = this.kind;
     this.opaque(true);
     this.linear = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     const uniform = (values: number[], T: typeof Float32Array | typeof Uint32Array) => {
@@ -105,16 +108,21 @@ export class Screen {
     };
     this.luma = pipeline(PLANES, 'luma', ['r8unorm']);
     this.colour = pipeline(PLANES, 'colour', ['r8unorm', 'r8unorm']);
-    this.made = pipeline(SHOW, 'new_frame', [format]);
-    this.given = pipeline(SHOW, 'frame', [format]);
+    const shown = hdr ? show(hdr) : SHOW;
+    this.made = pipeline(shown, 'new_frame', [format]);
+    this.given = pipeline(shown, 'frame', [format]);
+    if (hdr) this.reader = new Reader(device, planes[0].width, planes[0].height, hdr.matrix);
     const entries = [layout, rife.output].map((buffer, binding) => ({ binding, resource: { buffer } }));
     this.fromOutput = device.createBindGroup({ layout: this.made.getBindGroupLayout(0), entries });
   }
 
+  private get kind(): Pick<GPUCanvasConfiguration, 'format' | 'colorSpace' | 'toneMapping'> {
+    return this.hdr ? CANVAS : { format: navigator.gpu.getPreferredCanvasFormat() };
+  }
   // Without it the canvas shows nothing of its own, and what lies below it is seen
   opaque(on: boolean): void {
     const { device } = this.rife;
-    this.context.configure({ device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: on ? 'opaque' : 'premultiplied' });
+    this.context.configure({ device, ...this.kind, alphaMode: on ? 'opaque' : 'premultiplied' });
     if (on) return;
     const encoder = device.createCommandEncoder();
     const view = this.context.getCurrentTexture().createView();
@@ -134,15 +142,22 @@ export class Screen {
     draw(this.colour, planes.slice(1));
   }
 
+  // The same for a film in HDR; the frame may be closed when this returns
+  load(frame: VideoFrame): Promise<Loaded> {
+    return this.reader!.read(frame);
+  }
+
   // The same for later: the planes on the GPU, because a VideoFrame would keep one of the few pictures of the decoder. `free` gives them back
-  keep(video: VideoFrame | HTMLVideoElement): GPUTexture[] {
+  keep(source: Source): GPUTexture[] {
     const { device, planes } = this.rife;
     const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC;
     const kept =
       this.spare.pop() ??
-      planes.map(({ width, height }) => device.createTexture({ label: 'frame that waits for the sound', size: [width, height], format: 'r8unorm', usage }));
+      planes.map(({ width, height }) =>
+        device.createTexture({ label: 'frame that waits for the sound', size: [width, height], format: this.hdr ? 'r16float' : 'r8unorm', usage }),
+      );
     const encoder = device.createCommandEncoder();
-    this.read(encoder, video, kept);
+    source(encoder, kept);
     device.queue.submit([encoder.finish()]);
     return kept;
   }
@@ -161,6 +176,10 @@ export class Screen {
     const entries = [this.linear, ...planes.map((p) => p.createView())].map((resource, i) => ({ binding: 2 + i, resource }));
     this.draw(encoder, this.given, device.createBindGroup({ layout: this.given.getBindGroupLayout(0), entries }), [this.context.getCurrentTexture()]);
     device.queue.submit([encoder.finish()]);
+  }
+
+  close(): void {
+    this.reader?.close();
   }
 
   private draw(encoder: GPUCommandEncoder, pipeline: GPURenderPipeline, group: GPUBindGroup, targets: GPUTexture[]): void {

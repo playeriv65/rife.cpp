@@ -10,6 +10,7 @@ The network on WebGPU: a TypeScript library, a page that plays a local video wit
 | `src/cover.ts`  | `new Cover(files, told)`: new frames over the video of a page that knows nothing of them                                                                                                                                                         |
 | `src/panel.ts`  | what the popup shows; `src/monitor.ts` is the performance monitor on the video, `src/words.ts` is what both say                                                                                                                                  |
 | `src/page.ts`   | which video of a page is meant, whether it can be read, where in the page something belongs that lies over it                                                                                                                                    |
+| `src/hdr.ts`    | films in HDR10 and HLG as they are: whether that can be, their frames with 10 bits, light on the canvas (see "HDR")                                                                                                                              |
 | `src/sound.ts`  | the sound waits for the picture                                                                                                                                                                                                                  |
 | `src/timing.ts` | which frame is shown when; knows no browser                                                                                                                                                                                                      |
 | `src/kit.ts`    | what RIFE Kit calls (`app/lib/src/web`), with the timing of all levels; `src/store.ts` keeps the model files in the browser                                                                                                                      |
@@ -119,6 +120,31 @@ the GPU does not keep up; a level by hand stays. Engine and model are in the pac
 **Sound.** Sound and picture are as far apart as without the extension. The element lets its sound start early by what the sound device takes, and loses that when the sound goes through an `AudioContext`, the only way to delay it. So the sound
 waits for the delay of our picture less what the device takes (`getOutputTimestamp`); if the device takes longer, as wireless headphones do, frames are kept and the picture waits. Changes are followed at 1% (sound) and 2% (picture). Chrome
 does not give an element its own output back: after switching off, the sound stays late by what the device takes until the page is loaded again; the popup then says so. If the page uses the sound itself, or nobody has clicked in it yet, the sound is not touched.
+
+## HDR
+
+On a screen with HDR (`dynamic-range: high`) a film in HDR10 (PQ) or HLG with BT.2020 is shown as it is, its new frames too. Everywhere else, and for every film in SDR, nothing changes: those are read with `importExternalTexture`, which has
+8 bits and maps HDR to SDR. The network sees Y, U and V of the film's own PQ or HLG with 10 bits, as in the program.
+
+- **Which way a frame is read** follows from what it is. Decoders in software hand out planes with 10 bits (`copyTo`). Pictures of decoders in hardware have none for pages (Chrome names their format `RGBA` or none): WebGL 2 takes them as a texture of fp16 without a
+  conversion of colours (`UNPACK_COLORSPACE_CONVERSION_WEBGL`), which has all 10 bits on Android. A canvas cannot pass them on in fp16 quickly, so Y, U and V are packed into the 8 bits of an ordinary one and unpacked in WebGPU.
+- **What WebGL gives is looked at first**, with a `<video>` of one small picture in HEVC whose codes are known. Chrome on Android makes RGB of BT.2020 with the matrix of BT.601: that is undone. A browser that gives something else, or decodes no HEVC, shows the film as before (Chrome under Linux in a window: no HEVC).
+  With the wrong matrix the purest colours are cut off: 0 to 0.8% of the pixels in ten films, Y there wrong by 1 to 2 codes of 1023 in the mean.
+- **The canvas** has `rgba16float` in Display P3 with `toneMapping: { mode: 'extended' }`. 1 is 203 cd/m²; what is brighter than the screen can be is the browser's to decide, there is no curve of ours. HLG is taken for 1000 cd/m².
+- **Not passed on:** HDR metadata, Dolby Vision and HDR10+. Turned films are shown as before.
+
+ms per frame of the film until it is on the GPU in WebGPU, one after the other without pause, Chrome 159, OnePlus 15, HEVC, 2026-12-28; the last column is `importExternalTexture`, which SDR takes. A film with 24 frames per second leaves 41.7 ms for all:
+
+| film                                   | HDR  | SDR |
+| -------------------------------------- | ---- | --- |
+| 1280x720                               | 3.8  | 0.8 |
+| 1920x1080                              | 9.8  | 0.6 |
+| 3840x2160, for a picture of 1080 lines | 15.5 | 0.3 |
+
+The page itself needs 0.8 to 1.4 ms of that. The same as a canvas in fp16 (`copyExternalImageToTexture`) took 15.7 at 1080p. The way over the planes (VP9 in 10 bits, Quadro RTX 6000 under Linux, the same day) takes 4.8 ms at 1080p and 13.9 at 2160p.
+
+On the OnePlus 15 Android lays the player's canvas on the screen as HDR (4.9 times the light of white in SDR), and greys of PQ and HLG are the same as in the `<video>` of the film, also those brighter than white. Saturated colours differ from it a
+little when the player pauses and the `<video>` shows: Chrome shows that one with the matrix of BT.601, ours are those of the film. What decoders in hardware give on Windows and macOS is not known.
 
 ## What a browser needs
 

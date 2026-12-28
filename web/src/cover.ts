@@ -1,6 +1,7 @@
 // New frames over the video of a page that knows nothing of them: an element that lies on the <video> and goes where it goes. The page may replace the video, load another
 // one or another size, scroll to the next, or put it on full screen
 import { type Choice, type Kept } from './choice.js';
+import { highRange } from './hdr.js';
 import { chosen, depth, place, readable } from './page.js';
 import { Monitor } from './monitor.js';
 import { play, type Known, type Player, type Status } from './player.js';
@@ -152,7 +153,7 @@ export class Cover {
     if (!this.on) return;
     this.timer = setTimeout(this.watch, LOOK);
     const video = chosen(document, this.video);
-    const what = video && `${video.currentSrc} ${video.videoWidth}x${video.videoHeight} ${!!video.mediaKeys}`;
+    const what = video && `${video.currentSrc} ${video.videoWidth}x${video.videoHeight} ${!!video.mediaKeys} ${highRange()}`;
     if (video !== this.video || (video && what !== this.tried)) {
       this.leave();
       this.video = video;

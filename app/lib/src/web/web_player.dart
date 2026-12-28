@@ -85,6 +85,8 @@ class WebPlayer implements Player {
     for (final event in ['play', 'pause', 'ended', 'waiting', 'playing', 'durationchange']) {
       on(event, _tell);
     }
+    // The window went to a screen with HDR, or away from it
+    window.matchMedia('(dynamic-range: high)').addEventListener('change', ((Event _) => unawaited(_prepare())).toJS);
     document.addEventListener(
       'fullscreenchange',
       ((Event _) {
@@ -222,7 +224,7 @@ class WebPlayer implements Player {
   FramePlayer? _frames;
 
   /// What [_frames] was made for.
-  (String, int, int)? _made;
+  (String, int, int, String)? _made;
   String? _level = Preset.quality.name;
   bool _complained = false;
 
@@ -250,11 +252,19 @@ class WebPlayer implements Player {
   static const _most = 3;
   DateTime? _since;
 
-  /// A network fits one size of video, and stays for the next film of that size.
+  /// A network fits one size of video and one kind of light, and stays for the next film like that.
   Future<void> _prepare() async {
     final model = _model;
     if (model == null || _address == null || _video.videoWidth == 0) return;
-    final wanted = (model, _video.videoWidth, _video.videoHeight);
+    final address = _address;
+    final String light;
+    try {
+      light = (await (await engine).hdr(_video).toDart).toDart;
+    } on Object catch (error) {
+      return _complain(error);
+    }
+    if (_address != address || _model != model) return;
+    final wanted = (model, _video.videoWidth, _video.videoHeight, light);
     if (wanted == _made) return _apply();
     _drop();
     _made = wanted;

@@ -45,6 +45,9 @@ extension type Engine._(JSObject _) implements JSObject {
   external JSFunction get _frames;
   Frames frames(String input, FrameChoice choice) => _frames.callAsConstructor<Frames>(input.toJS, choice);
 
+  /// `pq` or `hlg` for a film in HDR that this browser and this screen can show as it is, else empty. On a screen with HDR it is told when the first picture is there.
+  external JSPromise<JSString> hdr(HTMLVideoElement video);
+
   /// [less]: 0 to 3, how often the GPU has given up; each time it gets less to do.
   external JSPromise<FramePlayer> play(HTMLVideoElement video, HTMLCanvasElement canvas, ModelFile model, int less);
 }

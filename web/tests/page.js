@@ -9,6 +9,7 @@ import { Film } from '../dist/film.js';
 import { NewRate } from '../dist/new_rate.js';
 import { compare, compared, Frames, growing, interpolate, probe, release } from '../dist/tools.js';
 import { needs, Rife, texels } from '../dist/rife.js';
+import { Screen } from '../dist/screen.js';
 
 const bytes = async (url) => (await fetch(url)).arrayBuffer();
 
@@ -290,6 +291,104 @@ function drawn() {
     host.destroy();
     return data;
   };
+}
+
+// Two frames of FOLDER/FILE and a new one between them, as the canvas gets them: `points` of each as RGB, as the canvas has them. hdr: as in hdr.ts; way: how the frames are read, else as the player does.
+// With `whole` the pictures go to out/given and out/new, as fp32 RGBA or 8 bits per channel
+export async function shown(folder, { file, hdr, way, points = [], whole }) {
+  const { configure } = GPUCanvasContext.prototype;
+  GPUCanvasContext.prototype.configure = function (c) {
+    return configure.call(this, { ...c, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+  };
+  const video = Object.assign(document.createElement('video'), { src: `${folder}/${file}`, muted: true });
+  document.body.append(video);
+  const event = (name) => new Promise((done, failed) => ((video[`on${name}`] = done), (video.onerror = () => failed(new Error(video.error.message)))));
+  await event('loadeddata');
+  const [width, height] = [video.videoWidth, video.videoHeight];
+  const rife = await open(folder, { video: { width, height, rgb: false, bits: hdr ? 10 : 8 }, fullRange: true });
+  await rife.prepare(0);
+  const canvas = document.createElement('canvas');
+  const screen = new Screen(rife, canvas, (e) => console.log(`WebGPU: ${e.message}`), hdr);
+  const context = canvas.getContext('webgpu');
+  const colors = [];
+  for (const [id, time] of [0, 0.25].entries()) {
+    video.currentTime = time;
+    await event('seeked');
+    const frame = new VideoFrame(video);
+    colors.push({ format: frame.format, ...frame.colorSpace.toJSON() });
+    const source = hdr
+      ? (await (way ? screen.reader.read(frame, way === 'texture') : screen.load(frame))).source
+      : (encoder, planes) => screen.read(encoder, frame, planes);
+    await rife.take({ id, source }, 0);
+    frame.close();
+  }
+  const read = async (texture, name) => {
+    const [half, blue] = [texture.format === 'rgba16float', texture.format === 'bgra8unorm'];
+    const row = Math.ceil((width * (half ? 8 : 4)) / 256) * 256;
+    const host = rife.device.createBuffer({ size: row * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const encoder = rife.device.createCommandEncoder();
+    encoder.copyTextureToBuffer({ texture }, { buffer: host, bytesPerRow: row }, [width, height]);
+    rife.device.queue.submit([encoder.finish()]);
+    await host.mapAsync(GPUMapMode.READ);
+    const data = host.getMappedRange().slice(0);
+    host.destroy();
+    if (whole) await fetch(`${folder}/out/${name}`, { method: 'PUT', body: data });
+    const value = (bits) => (bits >> 15 ? -1 : 1) * (bits & 0x7c00 ? 2 ** (((bits >> 10) & 31) - 15) * (1 + (bits & 1023) / 1024) : (bits & 1023) * 2 ** -24);
+    const [halves, codes] = [new Uint16Array(data), new Uint8Array(data)];
+    const at = (x, y, c) => (half ? value(halves[(y * row) / 2 + 4 * x + c]) : codes[y * row + 4 * x + (blue ? 2 - c : c)] / 255);
+    return points.map(([x, y]) => [0, 1, 2].map((c) => at(x, y, c)));
+  };
+  screen.showFrame(rife.planesOf(1));
+  const given = await read(context.getCurrentTexture(), 'given');
+  let texture;
+  const held = (id) => ({ id, source: () => {} });
+  const making = rife.interpolate(held(0), held(1), 0.5, 0, (encoder) => {
+    screen.showOutput(encoder);
+    texture = context.getCurrentTexture();
+  });
+  const made = await read(texture, 'new');
+  await making;
+  rife.device.destroy();
+  return { colors, given, new: made, canvas: context.getConfiguration()?.toneMapping?.mode };
+}
+
+// Plays a film in a page whose screen has HDR or not, in the page and in a worker: what the canvas is in the end, and whether new frames came
+export async function ranges(folder, file) {
+  const media = window.matchMedia;
+  const { configure } = GPUCanvasContext.prototype;
+  const made = {};
+  for (const high of [true, false])
+    for (const apart of [false, true]) {
+      window.matchMedia = (query) => (query === '(dynamic-range: high)' ? { matches: high } : media.call(window, query));
+      let format;
+      GPUCanvasContext.prototype.configure = function (c) {
+        if (this.canvas instanceof HTMLCanvasElement) format = c.format;
+        return configure.call(this, c);
+      };
+      const video = Object.assign(document.createElement('video'), { src: `${folder}/${file}`, muted: true, loop: true });
+      const canvas = document.createElement('canvas');
+      for (const e of [video, canvas]) e.style = 'position:absolute;left:0;top:0;width:640px';
+      document.body.append(video, canvas);
+      await new Promise((done) => (video.onloadedmetadata = done));
+      const [model, plan] = await Promise.all([bytes(`${folder}/model.gguf`), WebAssembly.compileStreaming(fetch('/dist/plan.wasm'))]);
+      const player = await play({ video, canvas, model, plan, apart });
+      let failed;
+      player.onerror = (e) => (failed = e.message);
+      player.wanted = player.status().presets.smooth;
+      await video.play();
+      let new_ = 0;
+      for (const until = performance.now() + 6000; performance.now() < until && new_ < 5 && !failed;) {
+        await new Promise((done) => setTimeout(done, 250));
+        if (player.status().ms > 0) ++new_;
+      }
+      made[`${high ? 'high' : 'standard'} ${apart ? 'worker' : 'page'}`] = { format, failed, frames: new_ > 0, apart: player.status().apart };
+      player.stop();
+      video.remove();
+      canvas.remove();
+    }
+  window.matchMedia = media;
+  GPUCanvasContext.prototype.configure = configure;
+  return made;
 }
 
 // Plays a video of the folder in which a white disc moves by `speed` pixels a second over something darker, and looks where it is in every picture that is drawn: how

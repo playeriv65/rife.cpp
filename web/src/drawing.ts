@@ -2,6 +2,7 @@
 // holds it up, or, where that cannot be, in the page itself
 import { wanted, type Kept } from './choice.js';
 import { causeOf, open, PIPELINE } from './gpu.js';
+import { BITS, type Hdr } from './hdr.js';
 import { needs, Rife, type Options, type Source, type Wish } from './rife.js';
 import { Screen } from './screen.js';
 import { know, sharing, type Sharing } from './sharing.js';
@@ -46,6 +47,7 @@ export interface Given extends Pick<Options, 'model' | 'plan'> {
   height: number;
   first: boolean; // the first level only
   phone: boolean; // no room for two networks
+  hdr?: Hdr; // the film is, and it is to be seen so
 }
 
 // What is known of a GPU, a browser and a size of video from an earlier time: a start then needs only the level that was used last, and measures nothing
@@ -84,15 +86,15 @@ export async function begin(
   known?: Known,
   told?: (done: number, needed: number) => void,
 ): Promise<Drawing> {
-  const { model, plan, width, height, first, phone } = given;
+  const { model, plan, width, height, first, phone, hdr } = given;
   const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('This browser has no WebGPU', { cause: { is: 'no_webgpu' } });
   const device = await open(adapter, needs(adapter));
-  const options = { model, plan, video: { width, height, rgb: false }, fullRange: true };
+  const options = { model, plan, video: { width, height, rgb: false, bits: hdr ? BITS : 8 }, fullRange: true };
   try {
     const most = 2 * SHARE * (1000 / 60); // twice what a frame may take: a GPU that has been idle is slow at first
     const { vendor, architecture, device: name, description } = adapter.info;
-    const of = [vendor, architecture, name, description, navigator.userAgent, model.byteLength, `${width}x${height}`].join(' ');
+    const of = [vendor, architecture, name, description, navigator.userAgent, model.byteLength, `${width}x${height}`, ...(hdr ? ['HDR'] : [])].join(' ');
     const kept = await known?.get(of);
     if (kept?.sharing) know(kept.sharing);
     const before = first ? undefined : kept;
@@ -113,7 +115,7 @@ export async function begin(
         throw new Error(`This GPU is too slow for this video: ${Math.round(alone[0])} ms per frame`, { cause: { is: 'too_slow', ms: alone[0] } });
       rife.choose(alone);
     }
-    const drawing = new Drawing(rife, canvas, place, goesOn ? level : 0);
+    const drawing = new Drawing(rife, canvas, place, goesOn ? level : 0, hdr);
     const fail = async (e: unknown) => drawing.fail(await causeOf(device, e));
     device.onuncapturederror = ({ error }) => void fail(error);
     void device.lost.then(({ reason, message }) => void (reason === 'destroyed' || fail(new Error(message))));
@@ -183,6 +185,7 @@ export class Drawing {
   private frames: Seen[] = [];
   private next = 1; // number of the next frame
   private readonly waiting: { time: number; planes: GPUTexture[] }[] = []; // frames that are kept because their time has not come
+  private loading: Promise<unknown> = Promise.resolve();
   private hold = 0; // s that they are to wait for the sound
   private audible = false; // the sound of the video is heard and cannot be put off
   private held = 0; // s that they do wait; it follows slowly
@@ -221,9 +224,10 @@ export class Drawing {
     private readonly canvas: HTMLCanvasElement | OffscreenCanvas,
     private readonly place: Place,
     public level = 0, // that is in use
+    private readonly hdr?: Hdr,
   ) {
     this.picked = level;
-    this.screen = new Screen(rife, canvas, (e) => this.fail(e));
+    this.screen = new Screen(rife, canvas, (e) => this.fail(e), hdr);
     this.presets();
     requestAnimationFrame(this.turn);
   }
@@ -320,6 +324,7 @@ export class Drawing {
     if (!this.running) return;
     this.running = false;
     clearTimeout(this.timer);
+    this.screen.close();
     this.rife.destroy();
     this.rife.device.destroy();
   }
@@ -379,7 +384,7 @@ export class Drawing {
     for (const { planes } of this.waiting.splice(0)) this.screen.free(planes);
   }
 
-  // source: is read before this returns; none if frames are of no use
+  // source: is read before this returns; none if frames are of no use; for HDR a VideoFrame
   arrived({ time, now, frames, rate }: Arrived, source?: VideoFrame | HTMLVideoElement): void {
     if (!this.running || this.elsewhere) return;
     this.rated = rate;
@@ -391,8 +396,23 @@ export class Drawing {
     this.help(this.makes && worthwhile(this.gap / rate, this.pace));
     this.behind();
     if (!this.helps || !source) return;
+    if (this.hdr) return this.loaded(time, source as VideoFrame);
+    this.enter(time, (encoder, planes) => this.screen.read(encoder, source, planes));
+  }
+  // The planes of a film in HDR can take some ms to come; the frames keep their order
+  private loaded(time: number, frame: VideoFrame): void {
+    const { cuts } = this;
+    const loading = this.screen.load(frame);
+    this.loading = Promise.all([loading, this.loading])
+      .then(([{ source, drop }]) => {
+        if (this.running && cuts === this.cuts) this.enter(time, source);
+        else drop();
+      })
+      .catch((e) => this.fail(e));
+  }
+  private enter(time: number, source: Source): void {
     if (this.hold || this.held || this.slack.seconds || this.waiting.length) this.waiting.push({ time, planes: this.screen.keep(source) });
-    else this.take(time, (encoder, planes) => this.screen.read(encoder, source, planes));
+    else this.take(time, source);
   }
 
   // Gives a frame to the network

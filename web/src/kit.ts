@@ -2,6 +2,7 @@
 import { describe as facts, rates as measured, type Facts, type Rates } from './device.js';
 import { play as start, type Player } from './player.js';
 import { causeOf, open, PIPELINE } from './gpu.js';
+import { hdrOf } from './hdr.js';
 import { needs, Rife, type Source } from './rife.js';
 import { levels as levelsOf, renewed as renew, sizeOf, start as instance, type Found, type Timed } from './plan.js';
 import { know, sharing, type Sharing } from './sharing.js';
@@ -63,6 +64,9 @@ export async function describe(): Promise<Facts & Partial<Sharing> & { browser: 
 }
 
 export const rates = async (): Promise<Rates> => measured(await adapter(), new SpeedTest(await instance(await plan()), false));
+
+// What a film is in that a video shows, if it can be shown so here: '' is SDR, or as SDR
+export const hdr = async (video: HTMLVideoElement): Promise<string> => (await hdrOf(video))?.transfer ?? '';
 
 export async function play(video: HTMLVideoElement, canvas: HTMLCanvasElement, model: File, less: number): Promise<Player> {
   await adapter(); // before the model is fetched

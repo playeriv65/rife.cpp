@@ -5,6 +5,7 @@ import type { Kept } from './choice.js';
 import { begin, HELD_UP, type Arrived, type Drawing, type Given, type Known, type Status as Drawn } from './drawing.js';
 import type { Asked, Told } from './drawing_worker.js';
 import { small } from './gpu.js';
+import { hdrOf } from './hdr.js';
 import type { Options } from './rife.js';
 import { Sound } from './sound.js';
 
@@ -122,8 +123,9 @@ export async function play(
   const { first = false, lines } = LESS[less] as { first?: boolean; lines?: number };
   const phone = small();
   const pixels = phone ? { width: screen.width * devicePixelRatio, height: screen.height * devicePixelRatio } : undefined;
-  const all = { model, plan, first, phone, ...sizeOf(video.videoWidth, video.videoHeight, pixels, lines) };
-  const player = new Player(video, canvas);
+  const hdr = await hdrOf(video);
+  const all = { model, plan, first, phone, hdr, ...sizeOf(video.videoWidth, video.videoHeight, pixels, lines) };
+  const player = new Player(video, canvas, !!hdr);
   const remote = apart ? await Remote.open() : undefined;
   if (remote) await remote.begin(all, canvas, player.tells, known, told);
   player.begin(remote ?? (await begin(all, canvas, player.here(), known, told)));
@@ -146,6 +148,7 @@ export class Player {
   constructor(
     private readonly video: HTMLVideoElement,
     private readonly canvas: HTMLCanvasElement,
+    private readonly hdr: boolean, // its frames are
   ) {
     [this.width, this.height] = [video.videoWidth, video.videoHeight];
     this.sound = new Sound(video);
@@ -229,12 +232,13 @@ export class Player {
     if (video.paused || video.seeking || video.videoWidth !== this.width || video.videoHeight !== this.height) return;
     if (video.matches(':picture-in-picture')) return;
     try {
-      const source = !this.wants ? undefined : this.away ? video : new VideoFrame(video);
+      const source = !this.wants ? undefined : this.away && !this.hdr ? video : new VideoFrame(video);
       // A page that was held up is told late
       (this.far!.arrived as (frame: Arrived, source?: VideoFrame | HTMLVideoElement) => void)(
         { time: mediaTime, now: Math.min(now, expectedDisplayTime || now), frames, rate: video.playbackRate },
         source,
       );
+      if (this.away && source instanceof VideoFrame) source.close();
     } catch (e) {
       this.tells.failed(e);
     }
