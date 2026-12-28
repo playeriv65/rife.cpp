@@ -247,7 +247,7 @@ MB: through memory for one new frame with 6 MB of cache, `bench/budget.py`.
 
 ## One new frame, end to end (2026-12-28)
 
-What the front page of the site gives: ms from the submission of one new frame to the end of the wait for the GPU, 1080p, at the time 0.5, one frame after the other at full load after warming up. As in a video, what was computed for the older frame is
+What the README and the front page of the site give: ms from the submission of one new frame to the end of the wait for the GPU, 1080p, at the time 0.5, one frame after the other at full load after warming up. As in a video, what was computed for the older frame is
 kept. The frames are in the memory of the GPU before and after and have three full planes (YUV 4:4:4, 8 bits), as much as the RGB that the other engines of the next section get, so that one card has one number everywhere.
 Reading and writing the video and copies between main memory and the GPU are not in it. `bench --end-to-end` with the bundled model, `4.25.lite-exits`:
 
@@ -263,6 +263,11 @@ Reading and writing the video and copies between main memory and the GPU are not
 | Quadro RTX 6000 | `720/3` | 1.02 | 1.03 | 1.04 | 1.08 | 1.24 |
 | Quadro RTX 6000 | `480/3` | 0.85 | 0.87 | 0.89 | 0.93 | 1.43 |
 | Quadro RTX 6000 | `360/3` | 0.73 | 0.75 | 0.75 | 0.79 | 1.32 |
+| Tesla V100 | `all/4` | 3.01 | 3.02 | 3.02 | 3.03 | 3.12 |
+| Tesla V100 | `720/4` | 1.92 | 1.93 | 1.93 | 1.94 | 3.06 |
+| Tesla V100 | `720/3` | 1.46 | 1.47 | 1.47 | 1.48 | 3.02 |
+| Tesla V100 | `480/3` | 1.28 | 1.29 | 1.29 | 1.30 | 3.27 |
+| Tesla V100 | `360/3` | 1.08 | 1.08 | 1.09 | 1.09 | 1.94 |
 | L40S | `all/4` | 0.98 | 0.99 | 0.99 | 0.99 | 1.95 |
 | L40S | `720/4` | 0.65 | 0.65 | 0.65 | 0.65 | 1.96 |
 | L40S | `720/3` | 0.49 | 0.49 | 0.49 | 0.49 | 1.97 |
@@ -274,10 +279,10 @@ Reading and writing the video and copies between main memory and the GPU are not
 | Snapdragon 8 Elite Gen 5 | `480/3` | 4.6 | 6.9 | 7.5 | 8.0 | 8.2 |
 | Snapdragon 8 Elite Gen 5 | `360/3` | 3.8 | 4.2 | 6.6 | 7.1 | 7.2 |
 
-- 300 frames each on the Radeon and the phone, 1000 on the L40S. The Quadro has the numbers of the next section (2026-12-26, 4000 frames), but for `360/3` (2000 frames); the other four took 4 to 10% less when they were repeated on 2026-12-28.
+- 300 frames each on the Radeon and the phone, 1000 on the V100 and the L40S. The Quadro has the numbers of the next section (2026-12-26, 4000 frames), but for `360/3` (2000 frames); the other four took 4 to 10% less when they were repeated on 2026-12-28.
 - The Radeon (laptop, Windows, driver 26.12.1) ran at 2.7 GHz. On other days the same laptop ran at 1.4 to 1.5 GHz; by the GPU's timestamps `720/4` in 4:2:0 took 7.4 instead of 5.1 ms there ("With features at half resolution").
-- The phone (OnePlus 15, GPU alone at its normal 1.2 GHz) needs 0.9 to 1.8 ms of its time for submitting and waking up, the Radeon 0.2 to 0.4, the Quadro 0.1 to 0.2, the L40S 0.03.
-- With 4:2:0, as in most videos, `720/3` takes 3.4 ms on the Radeon, 0.89 on the Quadro, 0.42 on the L40S and 5.2 on the phone.
+- The phone (OnePlus 15, GPU alone at its normal 1.2 GHz) needs 0.9 to 1.8 ms of its time for submitting and waking up, the Radeon 0.2 to 0.4, the Quadro 0.1 to 0.2, the V100 0.04 to 0.15, the L40S 0.03.
+- With 4:2:0, as in most videos, `720/3` takes 3.4 ms on the Radeon, 0.89 on the Quadro, 1.35 on the V100, 0.42 on the L40S and 5.2 on the phone.
 
 4K on the Radeon 780M, `720/3`, 4:4:4: 9.4 ms, P90 9.7, P95 9.8, P99 11.5, largest 24.8. With 4:2:0 6.7, 6.8, 7.3, 9.1 and 32.4 ms.
 

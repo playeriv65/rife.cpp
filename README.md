@@ -51,17 +51,17 @@ There is a long form with more:
 
 ## Speed
 
-GPU time for one new frame at 1080p, in ms, mean. What was computed for the older of the two frames is kept, as in a video. Reading and writing the video and copies to and from the GPU come on top.
+One new frame at 1080p, end to end: ms from the submission to the end of the wait for the GPU, mean. What was computed for the older of the two frames is kept, as in a video. The frames are in the memory of the GPU before and after; reading and writing the video and copies to and from the GPU come on top.
 
-| `level` | Radeon 780M, laptop, at 1.4 GHz | Quadro RTX 6000 (2018) | Tesla V100 (2017), no matrix units used | L40S |
+| `level` | Radeon 780M, laptop, at 2.7 GHz | Quadro RTX 6000 (2018) | Tesla V100 (2017), no matrix units used | L40S |
 |---|---:|---:|---:|---:|
-| `all/4` | 14.4 | 1.83 | 2.74 | 0.85 |
-| `720/4`, the default | 7.4 | 1.08 | 1.65 | 0.52 |
-| `720/3` | 4.6 | 0.79 | 1.19 | 0.38 |
-| `480/3` | 3.0 | 0.62 | 1.00 | 0.32 |
-| `360/3` | 2.4 | 0.53 | 0.90 | 0.28 |
+| `all/4` | 11.1 | 2.15 | 3.01 | 0.98 |
+| `720/4`, the default | 6.2 | 1.41 | 1.92 | 0.65 |
+| `720/3` | 3.9 | 1.02 | 1.46 | 0.49 |
+| `480/3` | 2.9 | 0.85 | 1.28 | 0.43 |
+| `360/3` | 2.6 | 0.73 | 1.08 | 0.39 |
 
-Measured at full load with the program `bench` of the source code: the Quadro and the L40S on 2026-12-25, the 780M (Windows) and the V100 on 2026-12-23, with builds from before some of the last changes. The clock of the 780M depends on the laptop: at 2.7 GHz `720/4` takes 5.1 ms. [docs/vulkan.md](docs/vulkan.md) has the P95 and P99, more cards, and the [end-to-end times](docs/vulkan.md#one-new-frame-end-to-end-2026-12-28) with submitting and waiting.
+Measured one frame after the other at full load with the program `bench` of the source code, 2026-12-26 and 2026-12-28, with three full planes (4:4:4); a video in 4:2:0 takes less. The clock of the 780M depends on the laptop: at 1.4 GHz the GPU needs 1.5 times as long. [docs/vulkan.md](docs/vulkan.md#one-new-frame-end-to-end-2026-12-28) has the P95 and P99, a phone and more cards.
 On NVIDIA GPUs from the RTX 20 series on, `backend=cuda` computes the same pictures but for rounding, from version 0.2 on. On a Quadro RTX 6000, an A40 and an L40S it took 3 to 13% less time: [docs/cuda.md](docs/cuda.md).
 From 24 to 60 frames per second there are 20.8 ms for each new frame. A level is the most lines of the picture that the network sees, and the block after which it stops; `all/4` is the whole network on the whole picture; at 1080p its LPIPS, a measure of visible errors, is no better than that of `720/4`. By name there are three: `level=smooth` (360/3), `balanced` (720/3) and `quality` (720/4); in playback they follow the speed of the GPU. [docs/levels.md](docs/levels.md)
 
