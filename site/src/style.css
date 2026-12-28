@@ -316,6 +316,10 @@ rife-film span {
   border-radius: 14px;
   background: #0e0e0ecc;
   pointer-events: none;
+  transition: opacity 0.2s;
+}
+rife-film span.hidden {
+  opacity: 0;
 }
 rife-film .ours {
   left: 14px;
@@ -1017,7 +1021,7 @@ details ~ p {
 /* Motion, all of it driven by scrolling; without it the page is the same, standing still */
 @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
   .film {
-    height: calc(100svh - 52px + 100vh);
+    height: calc(100svh - 52px + 200vh);
   }
   .film > div {
     position: sticky;

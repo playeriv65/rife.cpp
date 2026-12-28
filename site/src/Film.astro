@@ -1,5 +1,5 @@
 ---
-// The film beside itself with new frames. It scrolls in, then the page stands still while scrolling moves the divider, then the page goes on. Both are one video, ours above the original, so they cannot get out of step; the script draws a part of each.
+// The film beside itself with new frames. It scrolls in, then the page stands still while scrolling makes the part with new frames larger, from nothing to the whole picture, then the page goes on. Both are one video, ours above the original, so they cannot get out of step; the script draws a part of each.
 import { Image } from 'astro:assets';
 import large from './assets/film_1296.mp4?url';
 import small from './assets/film_864.mp4?url';
@@ -44,6 +44,8 @@ const t = texts[Astro.currentLocale as Language].film;
     canvas = this.querySelector('canvas')!;
     range = this.querySelector('input')!;
     button = this.querySelector('button')!;
+    ours = this.querySelector<HTMLElement>('.ours')!;
+    original = this.querySelector<HTMLElement>('.original')!;
     // By the visitor, or by the system's wish for less motion
     paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
     seen = false;
@@ -73,13 +75,13 @@ const t = texts[Astro.currentLocale as Language].film;
       this.name();
       this.draw();
     }
-    // How far the page has scrolled while the film is held, 0 to 1, leads the divider from the centre to the left, to the right and back. A hand on it counts for more
+    // How far the page has scrolled while the film is held leads the divider from the left edge to the right one, with a short rest at both ends. A hand on it counts for more. A film that is not held stays half and half
     follow() {
       if (this.touched) return;
       const [all, held] = [this.closest('figure')!, this.parentElement!];
       const way = all.offsetHeight - held.offsetHeight;
-      const t = way > 0 ? Math.min(1, Math.max(0, (parseFloat(getComputedStyle(held).top) - all.getBoundingClientRect().top) / way)) : 0;
-      this.range.value = `${50 - 38 * Math.sin(2 * Math.PI * t)}`;
+      const t = (parseFloat(getComputedStyle(held).top) - all.getBoundingClientRect().top) / way;
+      this.range.value = way > 0 ? `${Math.min(100, Math.max(0, ((t - 0.08) / 0.82) * 100))}` : '50';
       this.draw();
     }
     run() {
@@ -95,6 +97,13 @@ const t = texts[Astro.currentLocale as Language].film;
     draw() {
       const { video, canvas, range } = this;
       this.style.setProperty('--at', `${range.value}%`);
+      // A name goes when its part is too narrow for it
+      const share = Number(range.value) / 100;
+      for (const [name, part] of [
+        [this.ours, share],
+        [this.original, 1 - share],
+      ] as const)
+        name.classList.toggle('hidden', part * this.offsetWidth < name.offsetWidth + 40);
       if (video.readyState < 2) return;
       const [width, height] = [video.videoWidth, video.videoHeight / 2];
       if (canvas.width !== width) [canvas.width, canvas.height] = [width, height];
