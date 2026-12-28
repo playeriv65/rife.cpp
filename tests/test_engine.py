@@ -450,6 +450,21 @@ def test_bench_ends_with_an_error_at_a_wrong_picture(engine, small_model, tmp_pa
     assert (r.returncode, 'wrong' in r.stderr) == (int(wrong), wrong), r.stdout + r.stderr
 
 
+@pytest.mark.skipif(not GPU, reason="bench has no kernels for Mesa's Vulkan")
+def test_bench_times_new_frames_end_to_end(small_model, tmp_path):
+    """The time around the submission holds that of the GPU, for the same frames"""
+    clip = tmp_path / 'clip.bin'
+    size = check.W * check.H * 3 // 2
+    clip.write_bytes(f'clip {check.W} {check.H} 8 1 1 0 0 0.5 1\n'.encode() + bytes(3 * size))
+    level = ['--lines', '0', '--block', '1', '--end-to-end', '30']
+    command = [built('bench', program=True), small_model, clip, '--gpu', GPU, *level, '--cache', tmp_path]
+    r = subprocess.run(command, capture_output=True, text=True, check=True)
+    (times,) = [line for line in map(json.loads, r.stdout.splitlines()) if 'end_to_end' in line]
+    assert times['end_to_end']['count'] == times['gpu']['count'] == 30
+    for value in ('mean_ms', 'p90_ms', 'p95_ms', 'p99_ms', 'max_ms'):
+        assert times['end_to_end'][value] > times['gpu'][value] > 0
+
+
 @one_step
 def test_large_pictures_have_a_run_for_every_time(opened, model):
     """All other tests have small ones, whose outputs at any time come from one run in the middle."""

@@ -52,6 +52,8 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --filter <name>       of the output, instead of the model file's: bspline9, catmull_rom, bilinear
   --arithmetic <name>   fp16 (default) or int8, if the model file holds both
   --levels <s>          only this: 100 frames of every level that the network can have for this clip, until so many seconds are over
+  --end-to-end <n>      only this: n new frames one by one, each from the submission to the end of the wait for the GPU, and beside it the time of the GPU
+                        for the same frames; the levels of README.md, or the one of --lines and --block
   --cache <directory>   of the compiled kernels, the current one
   --beside <name>       only this, in builds with RIFE_OPPONENTS: 1000 intervals of 24 to 60 frames per second in which dis or memc makes the right half
 )";
@@ -95,7 +97,7 @@ std::string temperatures() {
 // Of times in ms, as members of a JSON object
 std::string mean_and_tail(const std::vector<double>& ms) {
   char s[200];
-  std::snprintf(s, sizeof(s), "\"count\": %zu, \"mean_ms\": %.2f, \"p90_ms\": %.2f, \"p95_ms\": %.2f, \"p99_ms\": %.2f, \"max_ms\": %.2f", ms.size(), mean(ms),
+  std::snprintf(s, sizeof(s), "\"count\": %zu, \"mean_ms\": %.3f, \"p90_ms\": %.3f, \"p95_ms\": %.3f, \"p99_ms\": %.3f, \"max_ms\": %.3f", ms.size(), mean(ms),
                 at_share(ms, 0.9), at_share(ms, 0.95), at_share(ms, 0.99), at_share(ms, 1));
   return s;
 }
@@ -105,16 +107,16 @@ double cpu_ms() { return static_cast<double>(std::clock()) * 1e3 / CLOCKS_PER_SE
 struct Options {
   std::string model, clip, gpu, code, filter, arithmetic, without, beside, cache = ".";
   int off = 0;
-  double seconds = 2, sustained = 0, period = 0, levels = 0, play = 0, corner = -1, block = -1, lines = -1, gpu_mhz = 0, on_chip = 0;
+  double seconds = 2, sustained = 0, period = 0, levels = 0, end_to_end = 0, play = 0, corner = -1, block = -1, lines = -1, gpu_mhz = 0, on_chip = 0;
   bool gpu_only = false, untested_dsp = false, kernels = false, tune = false, statistics = false, plain = false;
 
   Options(int argc, char** argv) {
     std::map<std::string, std::string*> texts = {{"--gpu", &gpu},      {"--code", &code},     {"--cache", &cache},
                                                  {"--off", &without},  {"--filter", &filter}, {"--arithmetic", &arithmetic},
                                                  {"--beside", &beside}};
-    std::map<std::string, double*> numbers = {{"--seconds", &seconds}, {"--sustained", &sustained}, {"--period", &period}, {"--levels", &levels},
-                                              {"--play", &play},       {"--corner", &corner},       {"--block", &block},   {"--gpu-mhz", &gpu_mhz},
-                                              {"--on-chip", &on_chip}, {"--lines", &lines}};
+    std::map<std::string, double*> numbers = {{"--seconds", &seconds}, {"--sustained", &sustained}, {"--period", &period},        {"--levels", &levels},
+                                              {"--play", &play},       {"--corner", &corner},       {"--block", &block},          {"--gpu-mhz", &gpu_mhz},
+                                              {"--on-chip", &on_chip}, {"--lines", &lines},         {"--end-to-end", &end_to_end}};
     std::map<std::string, bool*> switches = {{"--kernels", &kernels}, {"--tune", &tune},         {"--statistics", &statistics},
                                              {"--plain", &plain},     {"--gpu-only", &gpu_only}, {"--untested-dsp", &untested_dsp}};
     const std::vector<std::string> words(argv + 1, argv + argc);
@@ -221,6 +223,37 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
   single(false, true);
   single(true, false);
   if (now_ms() > end) std::printf("{\"stopped\": \"%.0f s are over\"}\n", seconds);
+}
+
+// One new frame of each level, submitted alone
+void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std::vector<std::pair<int, int>>& levels, int count, int off) {
+  WarmUp warm_up;
+  Clock clock(vk);
+  PackedWeights weights(vk, model);
+  Frames frames(vk, clip.video, model.filter);
+  upload(vk, clip, frames);
+  for (const auto& [lines, last] : levels) {
+    Network net(vk, weights, frames, picture_size(clip.video, lines, 0, model.padding()), off);
+    vk.run(net.encode(0, false));
+    Program p = frames.prepare(1);
+    append(p, net.encode(1, false));
+    append(p, net.flow_at(0, 1, 0.5f, last));
+    append(p, net.output(0, 1, 0.5f, 0.5f, last, 0));
+    Timed one(vk, p, 1);
+    Sampled with_clock(clock, p, 20);
+    keep_busy(warm_up, [&] { return std::vector<double>{one.ms()}; });
+    std::vector<double> whole, gpu, mhz;
+    for (int i = 0; i < count; ++i) {
+      const double start = now_ms();
+      gpu.push_back(one.ms());
+      whole.push_back(now_ms() - start);
+    }
+    for (const auto& s : with_clock.run())  // not beside the frames that count: the clock is read by a kernel, which may miss some
+      if (s.mhz > 0) mhz.push_back(s.mhz);
+    std::printf("{\"lines\": %d, \"block\": %d, \"end_to_end\": {%s}, \"gpu\": {%s}, \"mhz\": %.0f, %s}\n", lines, last, mean_and_tail(whole).c_str(),
+                mean_and_tail(gpu).c_str(), mean(mhz), temperatures().c_str());
+    std::fflush(stdout);
+  }
 }
 
 class Bench {
@@ -639,6 +672,12 @@ int run(const Options& o) {
   std::fflush(stdout);
   if (o.levels > 0) {
     time_levels(vk, model, clip, o.levels, o.off);
+    return 0;
+  }
+  if (o.end_to_end > 0) {
+    std::vector<std::pair<int, int>> levels = {{360, 3}, {480, 3}, {720, 3}, {720, 4}, {0, 4}};
+    if (o.lines >= 0) levels = {{clip.lines, clip.blocks[0]}};
+    time_end_to_end(vk, model, clip, levels, static_cast<int>(o.end_to_end), o.off);
     return 0;
   }
   const double start = now_ms();

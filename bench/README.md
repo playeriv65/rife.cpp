@@ -42,5 +42,6 @@ As an ordinary app, to see what a phone allows one (docs/android.md): `bench/app
 are in `.env.example`.
 
 - `bench MODEL CLIP --levels 60` prints a line for every level that the network can have at the size of the clip.
+- `bench MODEL CLIP --end-to-end 300` times the levels of README.md as a program meets them: every new frame from its submission to the end of the wait for the GPU.
 - Every time comes with the clock of the GPU where that can be read: laptops and phones change it by a factor of two.
 - To compare two versions of a kernel build two `bench` and run them in turn (`ROUNDS=4 pc.sh run ...`): the clock drifts more than kernels differ.
