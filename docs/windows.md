@@ -18,6 +18,7 @@ Without questions: `setup.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=<folder> /TASKS
 | `tools` | `rife`, ffmpeg, the model that comes along; in `players` the VapourSynth plugin and the scripts that `rife player.setup` puts into players |
 | `player` | our mpv (`players/mpv`) with its settings, and `rife.dll`, which it loads |
 | `demo` | the film behind "Play the demo" with its license |
+| `extension` | the browser extension without its model, which is in `tools` |
 | `licenses` | what is in the package, with versions and licenses |
 
 There is no batch file: the panel sets the folders for the programs that it starts, and starts them without a console window. `app/window_test/test_package.py`
@@ -46,6 +47,32 @@ PotPlayer is closed source and nobody documents this, so it was found by trying:
 All of these players take DirectShow filters, and [VapourSynth Filter](https://github.com/CrendKing/avisynth_filter) (MIT) is one. Its settings are documented: `vapoursynth_filter.ini` beside the player, or the registry. It needs
 an installed VapourSynth, its installer registers it with Windows, and the player has to be told to use it, in PotPlayer by hand
 ([a guide of others](https://github.com/Coffecient/potplayer-rife-setup)). So that is a way with some clicks left, not tried here.
+
+## The extension in the browsers of others
+
+The page "Browser extension" (`app/lib/src/state/browser_extension.dart`, `app/lib/src/desktop/desktop_browsers.dart`) finds Chrome and Edge by the
+[App Paths](https://learn.microsoft.com/windows/win32/shell/app-registration) of Windows. Tried on 2026-12-28 with Chrome and Edge 159.
+
+What browsers allow on Windows, read on 2026-12-28:
+
+- Chrome takes an extension from another program only out of the Chrome Web Store, by an entry in the registry, and asks the person before it turns it on; files of an extension (`.crx`) that lie on the computer are refused
+  ([Chrome](https://developer.chrome.com/docs/extensions/how-to/distribute/install-extensions)).
+- Edge documents the same entry for Edge Add-ons and for the Chrome Web Store, below `HKEY_LOCAL_MACHINE`, which needs the rights of an administrator
+  ([Edge](https://learn.microsoft.com/microsoft-edge/extensions/developer-guide/alternate-distribution-options)).
+- A person can load a folder in both, with "Developer mode" on ([Edge](https://learn.microsoft.com/microsoft-edge/extensions/getting-started/extension-sideloading)). Chrome has taken the switch `--load-extension` out
+  ([announcement](https://groups.google.com/a/chromium.org/g/chromium-extensions/c/1-g8EFx2BBY/m/S0ET5wPjCAAJ)), and `chrome://extensions` on the command line opens an empty page: the address has to be pasted.
+
+So, as long as the extension is in no store:
+
+1. RIFE Kit copies the folder to `extension` beside its settings and puts the model into it. The browser loads it from there at every start, so it has to stay.
+2. It copies the address of the page of extensions, opens a new window of the browser, whose address bar has the focus, and shows the four steps that are left.
+3. It writes `kit.json` into the folder, with a port of this computer and a random word. When the browser has loaded the extension, its service worker sends the word there (`tellKit` in `web/extension/background.js`); the page then says that it is installed, and the
+   file goes. Nothing of the browser is read or changed.
+
+A newer RIFE Kit offers to replace the files; the browser reads them at its next start.
+
+Once it is in a store: build with `--dart-define=CHROME_STORE=<address>` or `EDGE_STORE=<address>`. The browser then has one button, which opens that page in it. The entry in the registry would save no step: it needs an administrator, a restart of the browser and the same yes.
+The pictures in `app/assets/browsers` show the pages of Chrome 159 and Edge 159. Edge has its switch in a menu when its window is narrow.
 
 ## What Windows says about a program without a signature
 

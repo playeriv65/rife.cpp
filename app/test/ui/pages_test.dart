@@ -17,6 +17,7 @@ import 'package:rife_panel/src/state/controls.dart';
 import 'package:rife_panel/src/ui/report.dart';
 import 'package:rife_panel/src/ui/tools_page.dart';
 
+import '../support/memory_browsers.dart';
 import '../support/memory_comparisons.dart';
 import '../support/memory_handheld.dart';
 import '../support/memory_log.dart';
@@ -262,7 +263,7 @@ void main() {
               extension: kind == _Kind.extension,
               onDownloads: kind == _Kind.browser || kind == _Kind.extension ? () {} : null,
               setsUpPlayers: kind == _Kind.computer,
-              onExtension: kind == _Kind.computer ? () {} : null,
+              browsers: kind == _Kind.computer ? MemoryBrowsers() : null,
             ),
           ),
         );
@@ -340,6 +341,10 @@ void main() {
               await look('compare, two', () => tap(find.text(l10n.chooseFile).last));
             case Tool.players:
               await look('set up a player', () => tap(find.text(l10n.setUp)));
+            case Tool.browsers:
+              await look('install the extension', () => tap(find.text(l10n.install)));
+              await look('install the extension, end', end);
+              await scroll();
             case Tool.slowMotion:
           }
         }

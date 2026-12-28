@@ -1444,6 +1444,58 @@ class L10nZh extends L10n {
   String get openStore => '打开商店页面';
 
   @override
+  String get noBrowsers => '未找到 Chrome 或 Microsoft Edge。';
+
+  @override
+  String get browserReady => '已找到，可以安装';
+
+  @override
+  String get install => '安装';
+
+  @override
+  String get installAgain => '重新安装';
+
+  @override
+  String get extensionInstalled => '已安装，点击浏览器工具栏上的扩展图标即可打开补帧';
+
+  @override
+  String get extensionOld => '当前版本的 RIFE Kit 带有更新的扩展。';
+
+  @override
+  String get extensionRenewed => '扩展已更新，重启浏览器后生效。';
+
+  @override
+  String stepAddress(String browser) {
+    return '在新打开的 $browser 窗口按 Ctrl+V，再按回车（地址已复制）';
+  }
+
+  @override
+  String get copyAddress => '复制地址';
+
+  @override
+  String stepDeveloper(String browser) {
+    String _temp0 = intl.Intl.selectLogic(browser, {'edge': '打开“开发人员模式”', 'other': '打开“开发者模式”'});
+    return '$_temp0';
+  }
+
+  @override
+  String stepLoad(String browser) {
+    String _temp0 = intl.Intl.selectLogic(browser, {'edge': '点击“加载解压缩的扩展”', 'other': '点击“加载未打包的扩展程序”'});
+    return '$_temp0';
+  }
+
+  @override
+  String get stepFolder => '在这里复制文件夹，粘贴到弹出的窗口，再点击“选择文件夹”';
+
+  @override
+  String get copyFolder => '复制文件夹';
+
+  @override
+  String waitingForBrowser(String browser) {
+    return '正在等待 $browser';
+  }
+
+  @override
   String get errorPlayerRunning => '播放器正在运行，请关闭后重试。';
 
   @override

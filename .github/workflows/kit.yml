@@ -29,8 +29,44 @@ jobs:
   native:
     uses: ./.github/workflows/native.yml
 
+  # The browser extension, which RIFE Kit for Windows brings with it
+  extension:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "FLUTTER_VERSION=$(sed -n 's/.*FLUTTER_VERSION: "\(.*\)"/\1/p' .github/workflows/app.yml)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: subosito/flutter-action@1508160852fb97248640997f7cfb38da241df0ba # v2.9.1
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - uses: mymindstorm/setup-emsdk@c0f39b967594b2b09f069eecfd219642f522b596 # v9
+        with:
+          version: 7.0.5
+      - name: The engine for browsers
+        run: |
+          cmake -S . -B build # downloads Slang and the headers of Vulkan
+          export RIFE_SLANGC=$(ls "$PWD"/build/_downloads/slang-*/bin/slangc) RIFE_VULKAN_HEADERS=$(ls -d "$PWD"/build/_downloads/vulkan-headers-*/*/include) RIFE_EMCC=em++
+          cd web && npm ci && npm run build
+      - run: |
+          python3 tools/package.py model models
+          app/tool/build_page.sh
+          node web/extension/build.mjs extension models/*.gguf
+        env:
+          RIFE_REPORTS_ADDRESS: ${{ vars.RIFE_REPORTS_ADDRESS }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: extension
+          path: extension
+          if-no-files-found: error
+
   packages:
-    needs: [panel, native]
+    needs: [panel, native, extension]
     runs-on: ubuntu-24.04
     defaults:
       run:

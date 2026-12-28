@@ -10,6 +10,7 @@ import '../model/smoothing.dart';
 import '../ports/files.dart';
 import '../ports/rife.dart';
 import '../state/players.dart';
+import 'found_row.dart';
 import 'labels.dart';
 import 'room.dart';
 
@@ -20,16 +21,7 @@ class PlayersPage extends StatefulWidget {
 
   /// What the player of this program uses, which a player begins with.
   final Preset preset;
-
-  /// Opens the page of the browser extension in the store; null as long as there is none.
-  final VoidCallback? onExtension;
-  const PlayersPage({
-    super.key,
-    required this.players,
-    required this.files,
-    required this.preset,
-    required this.onExtension,
-  });
+  const PlayersPage({super.key, required this.players, required this.files, required this.preset});
 
   @override
   State<PlayersPage> createState() => _PlayersPageState();
@@ -90,15 +82,6 @@ class _PlayersPageState extends State<PlayersPage> {
             if (all.isEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(l10n.noPlayers)),
           ] else
             const Padding(padding: EdgeInsets.only(bottom: 12), child: LinearProgressIndicator()),
-          if (widget.onExtension case final open?)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _Row(
-                title: l10n.browserExtension,
-                lines: [Text(l10n.browserExtensionAbout, style: muted)],
-                buttons: [FilledButton(onPressed: open, child: Text(l10n.openStore))],
-              ),
-            ),
           Wrap(
             spacing: 12,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -122,7 +105,7 @@ class _PlayersPageState extends State<PlayersPage> {
     final busy = _players.busy == player.id;
     final checked = _players.checkOf(player);
     VoidCallback? free(VoidCallback act) => _players.busy == null ? act : null;
-    return _Row(
+    return FoundRow(
       title: player.name,
       place: player.id,
       lines: [
@@ -203,71 +186,6 @@ String _startText(L10n l10n, FoundPlayer player, {required bool always}) => alwa
     : player.hasMenu
     ? l10n.startInMenu
     : l10n.startWithKey;
-
-/// A player, or something else that can have new frames.
-class _Row extends StatelessWidget {
-  final String title;
-  final String? place;
-  final List<Widget> lines;
-  final List<Widget> buttons;
-  const _Row({required this.title, this.place, required this.lines, required this.buttons});
-
-  /// The name with the place behind it, or below where that has no room.
-  Widget _heading(TextTheme textTheme, ColorScheme colorScheme) => LayoutBuilder(
-    builder: (context, constraints) {
-      final name = Text(title, style: textTheme.titleMedium);
-      if (place == null) return name;
-      final folder = Text(
-        place!,
-        overflow: TextOverflow.ellipsis,
-        style: textTheme.bodySmall!.copyWith(color: colorScheme.onSurfaceVariant),
-      );
-      final least =
-          widthOf(context, [title], textTheme.titleMedium) + 12 + widthOf(context, [r'C:\folder'], folder.style);
-      return constraints.maxWidth < least
-          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, folder])
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              spacing: 12,
-              children: [
-                name,
-                Expanded(child: folder),
-              ],
-            );
-    },
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
-    return Card.outlined(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final text = Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 4,
-              children: [_heading(textTheme, colorScheme), ...lines],
-            );
-            final side = Wrap(spacing: 8, runSpacing: 8, children: buttons);
-            return constraints.maxWidth < 560
-                ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [text, side])
-                : Row(
-                    spacing: 16,
-                    children: [
-                      Expanded(child: text),
-                      side,
-                    ],
-                  );
-          },
-        ),
-      ),
-    );
-  }
-}
 
 /// Quality, when it runs, and what changes in the folder of the player. Nothing is written before the button.
 class _SetupDialog extends StatefulWidget {

@@ -31,3 +31,5 @@ dev_dependencies:
 flutter:
   generate: true
   uses-material-design: true
+  assets:
+    - assets/browsers/ # their pages of extensions, with the places to press

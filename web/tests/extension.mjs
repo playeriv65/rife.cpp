@@ -3,6 +3,7 @@
 // With RIFE_PLAYERS, a folder with node_modules of the players in tests/players.mjs, the pages with these too
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { free, Page, start } from '../tools/browser.mjs';
@@ -812,10 +813,18 @@ try {
   await Page.open(chrome.port, `http://localhost:${here}/empty`); // a tab that stays: with the last one Chrome ends, and the home page takes the empty one
   const ids = [];
   const homes = []; // which open by themselves
+  // RIFE Kit waits for the first one alone
+  const heard = [];
+  const kit = createServer(({ method, url }, answer) => (heard.push(`${method} ${url}`), answer.end())).listen(0, '127.0.0.1');
+  await new Promise((done) => kit.once('listening', done));
+  servers.push(kit);
+  writeFileSync(join(folders[0], 'kit.json'), JSON.stringify({ port: kit.address().port, word: 'loaded' }));
   for (const path of folders) {
     ids.push((await chrome.call('Extensions.loadUnpacked', { path })).id);
     homes.push(await Page.find(chrome.port, isHome(ids.at(-1)), { seconds: 10, log: () => {} }));
   }
+  if (`${heard}` !== 'POST /loaded') throw new Error(`RIFE Kit has heard ${heard}`);
+  console.log('ok     kit');
   await homes[1].close();
   await inWorker(ids[1], '0'); // while it is there
   await home(new App(homes[0], { shots: process.env.RIFE_PICTURES }), ids);

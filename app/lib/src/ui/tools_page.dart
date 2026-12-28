@@ -11,7 +11,13 @@ enum Tool {
   compare(null, Icons.compare),
 
   /// New frames in the players that the user has.
-  players(null, Icons.extension_outlined);
+  players(null, Icons.extension_outlined),
+
+  /// The same in the browsers.
+  browsers(null, Icons.public);
+
+  /// Whether it takes films.
+  bool get takesFiles => this != players && this != browsers;
 
   /// The action whose options the tool shows.
   final String? action;
@@ -23,6 +29,7 @@ enum Tool {
     slowMotion => l10n.slowMotion,
     compare => l10n.compare,
     players => l10n.setUpPlayers,
+    browsers => l10n.browserExtension,
   };
 
   /// What goes in and what comes out.
@@ -31,6 +38,7 @@ enum Tool {
     slowMotion => l10n.slowMotionAbout,
     compare => l10n.compareAbout,
     players => l10n.setUpPlayersAbout,
+    browsers => l10n.browserExtensionAbout,
   };
 }
 
@@ -45,7 +53,7 @@ class ToolsPage extends StatelessWidget {
 
   /// The tool for files whose card is at [place] in the window.
   static Tool? toolAt(Offset place) {
-    for (final tool in Tool.values.where((tool) => tool != Tool.players)) {
+    for (final tool in Tool.values.where((tool) => tool.takesFiles)) {
       final card = GlobalObjectKey(tool).currentContext?.findRenderObject() as RenderBox?;
       if (card != null && card.size.contains(card.globalToLocal(place))) return tool;
     }

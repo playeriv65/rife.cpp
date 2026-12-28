@@ -148,7 +148,6 @@ void main() {
     String language = 'en',
     Brightness brightness = Brightness.light,
     bool possible = true,
-    VoidCallback? onExtension,
     bool page = true,
   }) async {
     tester.view
@@ -170,7 +169,6 @@ void main() {
           window: MemoryWindow(),
           preferences: await Preferences.load(MemoryStore({'open_with': 'tools', 'level': 'quality'})),
           setsUpPlayers: possible,
-          onExtension: onExtension,
         ),
       ),
     );
@@ -304,15 +302,9 @@ void main() {
     expect(find.text(_folder), findsOneWidget);
   });
 
-  testWidgets('only where it is possible, and the extension once it is in the store', (tester) async {
+  testWidgets('only where it is possible', (tester) async {
     await open(tester, possible: false, page: false);
     expect(find.text('Set up players'), findsNothing);
-    await open(tester);
-    expect(find.text('Browser extension'), findsNothing);
-    var opened = 0;
-    await open(tester, onExtension: () => opened++);
-    await tap(tester, 'Open the store');
-    expect(opened, 1);
   });
 
   for (final brightness in Brightness.values) {

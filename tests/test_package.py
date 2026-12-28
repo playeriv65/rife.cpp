@@ -54,6 +54,8 @@ def made(tmp_path, monkeypatch):
         write(panel / 'player/settings/rife.vpy')
     for name in ('mpv.exe', 'mpv-sources.tar.xz', 'licenses/mpv.txt'):
         write(parts / 'mpv-windows-x64' / name)
+    for name in ('manifest.json', 'files/models.json', 'files/model.gguf'):
+        write(parts / 'extension' / name)
     write(assets / package.DEFAULT_MODEL)
     write(assets / package.DEMO[0])
     monkeypatch.setattr(package, 'DEMO', (package.DEMO[0], package.checksum((assets / package.DEMO[0]).read_bytes())))
@@ -128,6 +130,10 @@ def test_the_kit_comes_without_the_packages_of_the_engine(made):
     assert signed == {'RIFE-Kit.exe', 'rife.exe', 'rife.dll', 'rife-cuda.dll', 'rifecpp.dll'}
     portable = inside(files[f'RIFE-Kit-{KIT}-windows-x64-portable.zip'])
     assert {'RIFE-Kit.exe', 'tools/rife.exe', 'player/rife.dll', 'player/mpv.exe'} <= portable
+    assert {n for n in portable if n.startswith('extension/')} == {
+        'extension/manifest.json',
+        'extension/files/models.json',
+    }
     ours = {n.removeprefix('tools/players/') for n in portable if n.startswith('tools/players/')}
     assert {n for n in ours if '/' not in n} == {'rifecpp.dll', 'MEMC_RIFE_VK.vpy', 'rife.lua'}
     places = [*package.WHEEL[1].values(), *(place for _, all in package.RUNTIME.values() for place in all.values())]
