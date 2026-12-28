@@ -90,7 +90,8 @@ class Film {
     Played played;
     const auto count = static_cast<int64_t>(seconds * fps);
     const Clock::time_point first = Clock::now();
-    for (int64_t n = 0; n < count && !cancelled(); ++n) {
+    // A GPU that is too slow does not get to all of them
+    for (int64_t n = 0; n < count && (played.calls.ms.empty() || ms_since(first) < 1e3 * seconds) && !cancelled(); ++n) {
       const Position at = step.at(n);
       if (at.t == 0) continue;  // shown as it is
       std::this_thread::sleep_until(first + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(static_cast<double>(n) / fps)));

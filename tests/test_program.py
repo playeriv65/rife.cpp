@@ -741,6 +741,9 @@ def test_benchmark(rife, monkeypatch):
         )
     assert fast['late'] < 0.5 and best['late'] == 1  # a frame is shown for 16.7 ms
 
+    late = rife('device.benchmark', width=W, height=H, seconds=0.5, fps=240)['items'][1]
+    assert 10 < late['frames'] <= 26  # half a second of them, though 108 belong to it
+
 
 def test_a_device_is_described_and_measured(rife):
     device = rife('device.describe')
