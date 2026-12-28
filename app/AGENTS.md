@@ -72,6 +72,11 @@ uv run icon/make.py                                                     # the ic
 - What a tool makes lies in the browser's own files until its line in the queue is removed (`Files.release`) or the page is gone; `Files.show` saves it. Before that the browser asks when the page is closed (`web/src/tools.ts`).
 - A film with a codec that Chrome does not know loads as sound alone: `videoWidth` 0 means the wrong format, not a song.
 
+## The extension in browsers
+
+The page `ui/browsers_page.dart` with `state/browser_extension.dart` and the port `Browsers`: docs/windows.md, "The extension in the browsers of others". The browser's own questions and switches are left to the person, policies and the profiles of browsers are not touched. A new
+browser gets a line in `BrowserKind`, two pictures in `assets/browsers`, and has to be tried.
+
 ## The player
 
 The real mpv runs inside our window (`--wid`), with its own settings in `player/` and commands over its JSON IPC; its picture never passes through Flutter. mpv holds the state: the controls show what mpv

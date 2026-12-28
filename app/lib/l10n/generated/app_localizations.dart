@@ -2696,6 +2696,90 @@ abstract class L10n {
   /// **'Open the store'**
   String get openStore;
 
+  /// No description provided for @noBrowsers.
+  ///
+  /// In en, this message translates to:
+  /// **'Neither Chrome nor Microsoft Edge was found.'**
+  String get noBrowsers;
+
+  /// No description provided for @browserReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Found, can be installed'**
+  String get browserReady;
+
+  /// No description provided for @install.
+  ///
+  /// In en, this message translates to:
+  /// **'Install'**
+  String get install;
+
+  /// No description provided for @installAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Install again'**
+  String get installAgain;
+
+  /// No description provided for @extensionInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed. Its button in the browser\'s toolbar turns new frames on'**
+  String get extensionInstalled;
+
+  /// No description provided for @extensionOld.
+  ///
+  /// In en, this message translates to:
+  /// **'This version of RIFE Kit has a newer extension.'**
+  String get extensionOld;
+
+  /// No description provided for @extensionRenewed.
+  ///
+  /// In en, this message translates to:
+  /// **'The extension is updated. Restart the browser to use it.'**
+  String get extensionRenewed;
+
+  /// No description provided for @stepAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'In the new {browser} window, press Ctrl+V and Enter: the address is already copied'**
+  String stepAddress(String browser);
+
+  /// No description provided for @copyAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy the address'**
+  String get copyAddress;
+
+  /// No description provided for @stepDeveloper.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on \"Developer mode\"'**
+  String stepDeveloper(String browser);
+
+  /// No description provided for @stepLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Press \"Load unpacked\"'**
+  String stepLoad(String browser);
+
+  /// No description provided for @stepFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy the folder here, paste it into the window that has opened, and press \"Select Folder\"'**
+  String get stepFolder;
+
+  /// No description provided for @copyFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy the folder'**
+  String get copyFolder;
+
+  /// No description provided for @waitingForBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for {browser}'**
+  String waitingForBrowser(String browser);
+
   /// No description provided for @errorPlayerRunning.
   ///
   /// In en, this message translates to:

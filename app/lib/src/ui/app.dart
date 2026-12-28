@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../model/comparison.dart';
+import '../model/found_browser.dart';
+import '../ports/browsers.dart';
 import '../ports/comparison_store.dart';
 import '../ports/files.dart';
 import '../ports/handheld.dart';
@@ -11,6 +13,7 @@ import '../ports/player.dart';
 import '../ports/reports.dart';
 import '../ports/rife.dart';
 import '../ports/app_window.dart';
+import '../state/browser_extension.dart';
 import '../state/catalog.dart';
 import '../state/demo_comparison.dart';
 import '../state/devices.dart';
@@ -50,8 +53,11 @@ class PanelApp extends StatefulWidget {
   /// Whether other players on this computer can be set up from here.
   final bool setsUpPlayers;
 
-  /// Opens the page of the browser extension in the store; null as long as there is none.
-  final VoidCallback? onExtension;
+  /// The browsers that can have our extension; null where it is not put into them.
+  final Browsers? browsers;
+
+  /// See [BrowserExtension.stores].
+  final Map<BrowserKind, String> stores;
 
   /// A video to play at once.
   final String? video;
@@ -93,7 +99,8 @@ class PanelApp extends StatefulWidget {
     this.extension = false,
     this.onDownloads,
     this.setsUpPlayers = false,
-    this.onExtension,
+    this.browsers,
+    this.stores = const {},
     this.video,
     this.handed,
     this.menuBar = false,
@@ -124,6 +131,10 @@ class _PanelAppState extends State<PanelApp> {
   late final _devices = Devices(widget.rife, widget.preferences, _models, onTested: (test) => _speeds?.tested(test));
   late final _tuning = widget.browser ? null : Tuning(widget.rife, widget.preferences, _models, _devices);
   late final _players = widget.setsUpPlayers ? Players(widget.rife, _models, _devices.speedTest) : null;
+  late final _browserExtension = switch (widget.browsers) {
+    final browsers? => BrowserExtension(browsers, widget.preferences, stores: widget.stores),
+    null => null,
+  };
   late final _playback = Playback(
     widget.player,
     widget.window,
@@ -201,6 +212,7 @@ class _PanelAppState extends State<PanelApp> {
     _playback.dispose();
     _tuning?.dispose();
     _players?.dispose();
+    _browserExtension?.dispose();
     _devices.dispose();
     _models.dispose();
     super.dispose();
@@ -240,7 +252,7 @@ class _PanelAppState extends State<PanelApp> {
         devices: _devices,
         tuning: _tuning,
         players: _players,
-        onExtension: widget.onExtension,
+        browserExtension: _browserExtension,
         sections: [
           for (final section in Section.values)
             if (section != Section.downloads || widget.onDownloads != null) section,

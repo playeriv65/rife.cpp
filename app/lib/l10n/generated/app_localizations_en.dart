@@ -1483,6 +1483,57 @@ class L10nEn extends L10n {
   String get openStore => 'Open the store';
 
   @override
+  String get noBrowsers => 'Neither Chrome nor Microsoft Edge was found.';
+
+  @override
+  String get browserReady => 'Found, can be installed';
+
+  @override
+  String get install => 'Install';
+
+  @override
+  String get installAgain => 'Install again';
+
+  @override
+  String get extensionInstalled => 'Installed. Its button in the browser\'s toolbar turns new frames on';
+
+  @override
+  String get extensionOld => 'This version of RIFE Kit has a newer extension.';
+
+  @override
+  String get extensionRenewed => 'The extension is updated. Restart the browser to use it.';
+
+  @override
+  String stepAddress(String browser) {
+    return 'In the new $browser window, press Ctrl+V and Enter: the address is already copied';
+  }
+
+  @override
+  String get copyAddress => 'Copy the address';
+
+  @override
+  String stepDeveloper(String browser) {
+    return 'Turn on \"Developer mode\"';
+  }
+
+  @override
+  String stepLoad(String browser) {
+    return 'Press \"Load unpacked\"';
+  }
+
+  @override
+  String get stepFolder =>
+      'Copy the folder here, paste it into the window that has opened, and press \"Select Folder\"';
+
+  @override
+  String get copyFolder => 'Copy the folder';
+
+  @override
+  String waitingForBrowser(String browser) {
+    return 'Waiting for $browser';
+  }
+
+  @override
   String get errorPlayerRunning => 'The player is open. Close it and try again.';
 
   @override

@@ -76,8 +76,18 @@ chrome.runtime.onMessage.addListener(({ ask, value, of }, { tab }, answer) => {
   return true; // the answer comes later
 });
 
+// RIFE Kit writes kit.json beside this file while somebody loads the extension from its folder, and waits for the word in it (app/lib/src/desktop/desktop_browsers.dart). In the package of a store
+// there is none. Nothing else is sent
+async function tellKit() {
+  const file = await fetch('kit.json').catch(() => undefined);
+  if (!file?.ok) return;
+  const { port, word } = await file.json();
+  await fetch(`http://127.0.0.1:${port}/${word}`, { method: 'POST', mode: 'no-cors' });
+}
+
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === 'install') void chrome.runtime.openOptionsPage();
+  void tellKit().catch(console.warn);
   void then(register);
 });
 chrome.runtime.onStartup.addListener(() => then(register)); // a permission may have gone while the browser was closed

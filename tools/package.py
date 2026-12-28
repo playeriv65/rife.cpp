@@ -9,7 +9,7 @@
   python tools/package.py pack <what> <parts> <work> <output>    the archives
 
 <parts> has what the jobs of .github/workflows/native.yml and app.yml made: native-<system>/native.tar with `program`, `plugin` and `library` (and `kit`, the library of our player), the Python packages
-(*.whl), and for the Kit the packed panel and mpv-windows-x64 with what players/mpv/build_windows.sh makes. <assets> has the model, and for RIFE Kit the demo, VapourSynth and Python. Prints a table of the packages with their sizes."""
+(*.whl), and for the Kit the packed panel, mpv-windows-x64 with what players/mpv/build_windows.sh makes, and extension, the folder of web/extension/build.mjs. <assets> has the model, and for RIFE Kit the demo, VapourSynth and Python. Prints a table of the packages with their sizes."""
 
 import hashlib
 import io
@@ -229,6 +229,8 @@ def kit(native, system, parts, assets, work):
             shutil.copy(ROOT / 'players/mpv-lazy' / name, players)
         add_runtime(players, assets)
         player.add(whole, parts / 'mpv-windows-x64', native / 'library/bin/rife.dll', version('kit'))
+        # What RIFE Kit puts into the browsers of others, which takes the model from `tools` (app/lib/src/desktop/desktop_browsers.dart)
+        shutil.copytree(parts / 'extension', whole / 'extension', ignore=shutil.ignore_patterns('*.gguf'))
         (whole / 'user').mkdir()  # app/lib/src/desktop/folders.dart: all that is written stays in there
         whole.rename(whole.with_name(f'{whole.name}-portable'))
 

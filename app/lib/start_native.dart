@@ -8,6 +8,7 @@ import 'src/android/phone_files.dart';
 import 'src/android/phone_mpv.dart';
 import 'src/android/phone_rife.dart';
 import 'src/desktop/comparison_folder.dart';
+import 'src/desktop/desktop_browsers.dart';
 import 'src/desktop/desktop_files.dart';
 import 'src/desktop/file_log.dart';
 import 'src/desktop/file_store.dart';
@@ -20,6 +21,7 @@ import 'src/desktop/mpv_player.dart';
 import 'src/desktop/native_window.dart';
 import 'src/desktop/process_rife.dart';
 import 'src/model/comparison.dart';
+import 'src/model/found_browser.dart';
 import 'src/state/log.dart';
 import 'src/state/logged_rife.dart';
 import 'src/state/preferences.dart';
@@ -30,8 +32,11 @@ import 'src/ui/app.dart';
 Future<Widget> start(List<String> arguments) =>
     Platform.isAndroid ? _onPhone() : _onDesktop(arguments.where((a) => !a.startsWith('-')).firstOrNull);
 
-/// The page of the browser extension in the store; empty until it is there.
-const _extension = String.fromEnvironment('EXTENSION_STORE');
+/// The pages of the browser extension in the stores, given when the program is built; empty until it is there. Without one the page of the tools shows how to load it from a folder.
+const _stores = {
+  BrowserKind.chrome: String.fromEnvironment('CHROME_STORE'),
+  BrowserKind.edge: String.fromEnvironment('EDGE_STORE'),
+};
 
 /// The address for reports is given when the program is built (docs/release.md, "Reports"). Without one there are none.
 const _address = String.fromEnvironment('REPORTS');
@@ -79,7 +84,11 @@ Future<Widget> _onDesktop(String? video) async {
     // The other methods have no engine for Metal
     comparisons: Platform.isMacOS ? null : ComparisonFolder(folders.comparisons),
     setsUpPlayers: Platform.isWindows,
-    onExtension: _extension.isEmpty ? null : () => Process.start('explorer.exe', [_extension]),
+    browsers: Platform.isWindows ? DesktopBrowsers(folders) : null,
+    stores: {
+      for (final MapEntry(:key, :value) in _stores.entries)
+        if (value.isNotEmpty) key: value,
+    },
   );
 }
 
