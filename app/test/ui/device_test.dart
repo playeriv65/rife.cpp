@@ -134,6 +134,40 @@ void main() {
     expect(pathText(lookupL10n(const Locale('en')), Device.fromJson(json)), contains('plain 32-bit arithmetic'));
   });
 
+  test('a phone says whether its NPU computes too', () {
+    Device phone(String use) => Device.fromJson({
+      ...describe('0'),
+      'features': [
+        {
+          'id': 'dsp',
+          'name': 'NPU',
+          'technical': 'Hexagon',
+          'value': 'v81, 8 MB',
+          'present': true,
+          'use': use,
+          if (use == 'not_used') 'why': 'the DSP does not work',
+        },
+      ],
+    });
+    for (final (language, both, alone) in [
+      ('zh', 'GPU 和 NPU 一起计算，速度最快。', '仅使用 GPU 计算，未使用 NPU。'),
+      (
+        'en',
+        'Computes on the GPU and the NPU together, the fastest way.',
+        'Computes on the GPU alone, without the NPU.',
+      ),
+    ]) {
+      final l10n = lookupL10n(Locale(language));
+      expect(
+        [
+          for (final use in ['used', 'not_used']) pathText(l10n, phone(use)),
+        ],
+        [both, alone],
+      );
+    }
+    expect([phone('used').whyNoNpu, phone('not_used').whyNoNpu], [null, 'the DSP does not work']);
+  });
+
   testWidgets('the text for an issue has everything', (tester) async {
     String? copied;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {

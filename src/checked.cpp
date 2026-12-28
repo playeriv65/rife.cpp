@@ -119,6 +119,9 @@ class Notes {
 };
 
 constexpr char kBegun[] = "begun", kStopped[] = "stopped", kRight[] = "right", kWrong[] = "wrong", kFailed[] = "failed", kUnfinished[] = "unfinished";
+constexpr char kNotStarted[] = "not started", kLost[] = "lost";  // of a DSP: both may pass, another program may have it
+constexpr int kLosses = 3;                                       // after so many it is not used any more
+constexpr char kBeside[] = " + ";
 
 // A line: driver, version of the library, weights, model, kernels, result, dB, detail
 std::string line_of(const std::string& driver, const CheckNote& n) {
@@ -143,7 +146,7 @@ std::vector<CheckNote> read(const Notes& file, const std::string& driver) {
   return all;
 }
 
-// The present state of each check: a later line of the same weights and kernels takes the place of the one before, except of unfinished ones
+// The present state of each check: a later line of the same weights and kernels takes the place of the one before, except of unfinished and lost ones
 std::vector<CheckNote> settled(const std::vector<CheckNote>& lines) {
   std::vector<CheckNote> all;
   for (CheckNote n : lines) {
@@ -156,7 +159,7 @@ std::vector<CheckNote> settled(const std::vector<CheckNote>& lines) {
     // it ends the one that began last
     if (const auto last = std::find_if(all.rbegin(), all.rend(), same); last != all.rend()) all.erase(std::next(last).base());
     if (n.result == kStopped) continue;
-    all.erase(std::remove_if(all.begin(), all.end(), same), all.end());
+    all.erase(std::remove_if(all.begin(), all.end(), [&](const CheckNote& o) { return same(o) && o.result != kLost; }), all.end());
     all.push_back(n);
   }
   return all;
@@ -202,7 +205,7 @@ std::string weights_of(const Model& m) {
   return text;
 }
 
-bool matrix(const std::string& kernels) { return kernels.rfind("matrix", 0) == 0; }
+bool matrix(const std::string& kernels) { return kernels.rfind("matrix", 0) == 0 && !with_dsp(kernels); }
 
 bool matrix_unfinished(const std::vector<CheckNote>& notes) {
   return std::any_of(notes.begin(), notes.end(), [](const CheckNote& n) { return matrix(n.kernels) && n.result == kUnfinished; });
@@ -213,16 +216,18 @@ bool right_once(const std::vector<CheckNote>& notes, const std::string& kernels)
   return std::any_of(notes.begin(), notes.end(), [&](const CheckNote& n) { return n.kernels == kernels && n.result == kRight; });
 }
 
-// The first of `kinds` that is right or can be tried. A crash counts for every model: matrix units get no second try, but the last kind does, as a person may
-// have ended the program
+// The first of `kinds` that is right or can be tried. A crash counts for every model: matrix units and a DSP get no second try, but the last kind does, as a
+// person may have ended the program
 struct Choice {
   std::string kernels;
   bool right;
 };
 std::optional<Choice> choose(const std::vector<CheckNote>& notes, const std::vector<std::string>& kinds, const std::string& weights) {
   for (const std::string& k : kinds) {
-    const auto known =
-        std::find_if(notes.begin(), notes.end(), [&](const auto& n) { return n.weights == weights && n.kernels == k && n.result != kUnfinished; });
+    if (std::count_if(notes.begin(), notes.end(), [&](const auto& n) { return n.kernels == k && n.result == kLost; }) >= kLosses) continue;
+    const auto known = std::find_if(notes.begin(), notes.end(), [&](const auto& n) {
+      return n.weights == weights && n.kernels == k && n.result != kUnfinished && n.result != kLost && n.result != kNotStarted;
+    });
     if (known != notes.end() && known->result == kRight) return Choice{k, true};
     const auto crashes = std::count_if(notes.begin(), notes.end(), [&](const auto& n) { return n.kernels == k && n.result == kUnfinished; });
     if (known == notes.end() && crashes < (k == kinds.back() ? 2 : 1)) return Choice{k, false};
@@ -264,7 +269,17 @@ void compute(const Model& model, const rife_options& given, CheckNote& note) {
   const rife_video video = {Check::kWidth, Check::kHeight, 8, 1, 1, 0, 0, 0, 0};
   const std::vector<Level> levels = model.levels_for(video.width, video.height);
   const int best = static_cast<int>(levels.size()) - 1;
-  const std::unique_ptr<Engine> engine = open_engine(model, options, video, note.kernels);
+  std::unique_ptr<Engine> engine;
+  try {
+    engine = open_engine(model, options, video, note.kernels);
+  } catch (const DspFailure& e) {
+    note.result = kNotStarted, note.detail = e.what();
+    return;
+  }
+  if (with_dsp(note.kernels) && !engine->with_dsp()) {  // it does not compute such models
+    note.result = kStopped;
+    return;
+  }
   std::vector<uint8_t> pictures[3] = {Check::frame(0), Check::frame(1)};
   pictures[2].resize(pictures[0].size());
   rife_frame frames[2] = {};
@@ -291,7 +306,7 @@ void compute(const Model& model, const rife_options& given, CheckNote& note) {
     why += (why.empty() ? "" : "; ") + n.kernels + ": ";
     if (n.result == kUnfinished)
       why += "the program ended meanwhile";
-    else if (n.result == kFailed)
+    else if (n.result == kFailed || n.result == kLost || n.result == kNotStarted)
       why += n.detail;
     else
       why += std::to_string(std::lround(n.db)) + " dB instead of " + std::to_string(std::lround(Check::kRight)) + " and more" +
@@ -302,12 +317,26 @@ void compute(const Model& model, const rife_options& given, CheckNote& note) {
 
 }  // namespace
 
-std::string checked_kernels(const Model& model, const rife_options& options, const Engine::Gpu& gpu, bool try_new) {
+bool with_dsp(const std::string& kernels) { return kernels.find(kBeside) != std::string::npos; }
+std::string without_dsp(const std::string& kernels) { return kernels.substr(0, kernels.find(kBeside)); }
+
+void note_dsp_failure(const Model& model, const rife_options& options, const Engine::Gpu& gpu, const std::string& kernels, bool started,
+                      const std::string& why) {
+  Notes file(gpu.id, options.cache ? options.cache : "");
+  file.lock();
+  CheckNote note = {model.name + " " + model.date, kernels, kBegun, 0, "", weights_of(model)};
+  file.add(line_of(gpu.driver, note));
+  note.result = started ? kLost : kNotStarted, note.detail = why;
+  file.add(line_of(gpu.driver, note));
+}
+
+std::string checked_kernels(const Model& model, const rife_options& options, const Engine::Gpu& gpu, Kinds which) {
   Notes file(gpu.id, options.cache ? options.cache : "");
   const auto notes = [&] { return settled(read(file, gpu.driver)); };
-  std::vector<std::string> kinds = {!gpu.untried.empty() && (try_new || right_once(notes(), gpu.untried)) ? gpu.untried : gpu.kernels};
+  std::vector<std::string> kinds = {!gpu.untried.empty() && (which == Kinds::kUntried || right_once(notes(), gpu.untried)) ? gpu.untried : gpu.kernels};
   if (matrix(kinds.front())) kinds.emplace_back(kPlain);
   if (model.check.empty()) return matrix_unfinished(notes()) ? kinds.back() : kinds.front();  // nothing to compare with
+  if (which == Kinds::kAll && !gpu.dsp.empty()) kinds.insert(kinds.begin(), kinds.front() + kBeside + gpu.dsp);
   const std::string weights = weights_of(model);
   if (const auto known = choose(notes(), kinds, weights); known && known->right) return known->kernels;
   for (file.lock();;) {
@@ -329,9 +358,10 @@ std::string checked_kernels(const Model& model, const rife_options& options, con
         for (const std::string& k : kinds) note.kernels = k, file.add(stopped(note));
         throw;
       }
-      note.result = kFailed, note.detail = e.what();
+      note.result = dynamic_cast<const DspFailure*>(&e) ? kLost : kFailed, note.detail = e.what();
     }
     file.add(line_of(gpu.driver, note));
+    if (with_dsp(note.kernels) && note.result != kRight) kinds.erase(kinds.begin());  // now the GPU alone, whatever a next try may give
   }
 }
 
@@ -339,7 +369,7 @@ std::unique_ptr<Engine> open_engine(const Model& model, const rife_options& opti
 #ifndef RIFE_CUDA
   if (options.gpu == RIFE_PROCESSOR) return open_cpu(model, options, video);
 #endif
-  return Engine::open(model, options, video, kernels == kPlain, cuts);
+  return Engine::open(model, options, video, without_dsp(kernels) == kPlain, with_dsp(kernels), cuts);
 }
 
 Engine::Kernels kernels_of_check() {

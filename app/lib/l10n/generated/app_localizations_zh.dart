@@ -764,6 +764,12 @@ class L10nZh extends L10n {
   }
 
   @override
+  String get pathNpu => 'GPU 和 NPU 一起计算，速度最快。';
+
+  @override
+  String get pathWithoutNpu => '仅使用 GPU 计算，未使用 NPU。';
+
+  @override
   String get pathPlainUnused => '使用普通运算，用时为矩阵单元的 1.2 到 1.5 倍。引擎尚不支持这种矩阵单元。';
 
   @override
@@ -797,7 +803,7 @@ class L10nZh extends L10n {
   String get featureTimestamps => 'GPU 计时器';
 
   @override
-  String get featureDsp => '带矩阵单元的 DSP';
+  String get featureDsp => 'NPU';
 
   @override
   String get featureVectors => '256 位向量';

@@ -17,8 +17,9 @@ struct Tuning {  // what rife_tune has found
 
 class Engine {
  public:
-  // plain: without matrix units, although the GPU has some
-  static std::unique_ptr<Engine> open(const Model& model, const rife_options& options, const rife_video& video, bool plain, const Cuts& cuts = {});
+  // plain: without matrix units, although the GPU has some. dsp: together with Gpu::dsp; if that does not start or stops later, this and every function that
+  // computes throw DspFailure, and the engine only does what needs no network any more
+  static std::unique_ptr<Engine> open(const Model& model, const rife_options& options, const rife_video& video, bool plain, bool dsp, const Cuts& cuts = {});
   virtual ~Engine() = default;
   struct Beside;  // rife_interpolate_beside: method and area
   // See rife_interpolate; returns the GPU time in milliseconds, copies included
@@ -26,6 +27,7 @@ class Engine {
   virtual double pass(const rife_frame& a, const rife_output& out) = 0;       // rife_pass; also the time
   virtual rife_change compare(const rife_frame& a, const rife_frame& b) = 0;  // rife_compare on the GPU
   virtual bool ready(int level) = 0;                                          // rife_level_ready
+  virtual bool with_dsp() const { return false; }                             // it was asked for, and has room for this model and size of video
   struct Kernels {
     int done, needed;
   };
@@ -50,6 +52,7 @@ class Engine {
     std::string missing;  // empty: it runs the engine
     std::vector<Feature> features;
     std::string untried;  // kernels with matrix units that nobody has seen compute rightly on such a GPU, while `kernels` are the plain ones
+    std::string dsp;      // a signal processor that computes beside it, with a number made of the program for it: "Hexagon v81 1f3a5c7e"; empty: none
   };
   static std::vector<Gpu> gpus();
   static rife_rates measure(int gpu, bool plain, bool briefly);  // see rife_measure_gpu

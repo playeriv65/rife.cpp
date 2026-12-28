@@ -1436,6 +1436,18 @@ abstract class L10n {
   /// **'Computes on the matrix units ({shape}), the fastest way.'**
   String pathMatrix(String shape);
 
+  /// No description provided for @pathNpu.
+  ///
+  /// In en, this message translates to:
+  /// **'Computes on the GPU and the NPU together, the fastest way.'**
+  String get pathNpu;
+
+  /// No description provided for @pathWithoutNpu.
+  ///
+  /// In en, this message translates to:
+  /// **'Computes on the GPU alone, without the NPU.'**
+  String get pathWithoutNpu;
+
   /// No description provided for @pathPlainUnused.
   ///
   /// In en, this message translates to:
@@ -1505,7 +1517,7 @@ abstract class L10n {
   /// No description provided for @featureDsp.
   ///
   /// In en, this message translates to:
-  /// **'DSP with matrix units'**
+  /// **'NPU'**
   String get featureDsp;
 
   /// No description provided for @featureVectors.

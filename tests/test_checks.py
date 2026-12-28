@@ -343,5 +343,144 @@ def test_only_untried_matrices_are_tried(attempt):
     assert attempt('matrix=crash', RIFE_STUB_DRIVER='none 2', seconds=30)[2]['kernels'] == PLAIN
 
 
+# ------------------------------------------------------------------------------------------- a DSP beside the GPU (docs/hexagon.md)
+HEXAGON = {'RIFE_STUB_DSP': 'Hexagon v81 1a2b3c4d'}
+BOTH = f'{MATRIX} + {HEXAGON["RIFE_STUB_DSP"]}'
+
+
+def results(checks):
+    return [(kernels, result) for _, kernels, result, _, _ in checks()]
+
+
+def test_the_dsp_is_checked_and_used(start):
+    assert [start(**HEXAGON) for _ in range(2)] == [(BOTH, 1), (BOTH, 0)]
+
+
+def test_a_dsp_that_does_not_start(start, checks):
+    """The GPU computes alone, and the next film asks again: another program may have had it"""
+    assert start('dsp=absent', **HEXAGON) == (MATRIX, 1)
+    assert start('dsp=absent', **HEXAGON) == (MATRIX, 0)
+    assert checks()[-1][1:3] == (BOTH, 'not started') and checks()[-1][4] == 'the "DSP" does not start'
+    assert start(**HEXAGON) == (BOTH, 1)
+    assert start('dsp=absent', **HEXAGON) == (MATRIX, 0)  # after a right picture too
+
+
+@pytest.mark.parametrize('fault', ['wrong', 'error', 'crash'])
+def test_the_gpu_alone_comes_before_the_plain_kernels(start, fault):
+    first = start(f'dsp={fault}', **HEXAGON)
+    assert first == (('', 1) if fault == 'crash' else (MATRIX, 2))
+    assert start(f'dsp={fault}', **HEXAGON) == (MATRIX, 1 if fault == 'crash' else 0)
+    assert start(**HEXAGON) == (MATRIX, 0)
+
+
+def test_a_dsp_and_matrices_with_wrong_pictures(start):
+    assert start('dsp=wrong matrix=wrong', **HEXAGON) == (PLAIN, 3)
+
+
+def test_the_gpu_alone_does_not_answer_for_the_dsp(start):
+    assert start() == (MATRIX, 1)
+    assert start('dsp=wrong', **HEXAGON) == (MATRIX, 1)
+
+
+def test_another_program_for_the_dsp_is_checked_again(start):
+    start('dsp=wrong', **HEXAGON)
+    assert start(RIFE_STUB_DSP='Hexagon v81 ffffffff') == (f'{MATRIX} + Hexagon v81 ffffffff', 1)
+
+
+def test_a_model_that_the_dsp_does_not_compute(start, small_model):
+    assert start('dsp=other', **HEXAGON) == (MATRIX, 2)
+    assert start(model=small_model, **HEXAGON) == (MATRIX, 0)  # nor one without a picture to check it with
+
+
+FILM = f"""
+import sys, time
+import numpy as np
+sys.path[:0] = [{str(ROOT / 'python')!r}, {str(ROOT / 'tests')!r}]
+from concurrent.futures import ThreadPoolExecutor
+from rife.library import Library, Video, frame
+model, cache, realtime = sys.argv[1:]
+video = Video(64, 64, 8, 1, 1, 0)
+net = Library({str(built('rife_stub_shared'))!r}).open(model, video, cache=cache, realtime=realtime == '1')
+planes = [[np.full(s, 5 * n, video.dtype) for s in video.shapes()] for n in range(40)]
+frames = [frame(p, n) for n, p in enumerate(planes)]
+levels, longest = [], 0
+def show(n):
+    global longest
+    begun = time.monotonic()
+    level = net.pick_level(1000, 1)
+    levels.append(level)
+    if level >= 0:
+        out = net.interpolate(frames[n], frames[n + 1], 0.25, level)
+        assert (out[0] == 5 * n).all()
+    longest = max(longest, time.monotonic() - begun)
+    time.sleep(0.02)
+print(net.kernels())
+with ThreadPoolExecutor(3) as threads:
+    list(threads.map(show, range(39)))
+print(net.kernels())
+print(levels[0], levels.count(-1), levels[-1], longest)
+"""
+
+
+@pytest.fixture
+def film(model, tmp_path):
+    def film(realtime, faults='dsp=lost', **environment):
+        env = {**os.environ, 'RIFE_STUB_KERNELS': MATRIX, 'RIFE_STUB_FAULTS': faults, 'RIFE_STUB_LOSE': '6'}
+        command = [sys.executable, '-c', FILM, model, tmp_path / 'cache', str(int(realtime))]
+        done = subprocess.run(command, capture_output=True, text=True, env=env | HEXAGON | environment, check=False)
+        assert not done.returncode, done.stderr
+        before, after, numbers = done.stdout.splitlines()
+        return before, after, [float(n) for n in numbers.split()], done.stderr
+
+    return film
+
+
+@pytest.mark.parametrize('realtime', [True, False])
+def test_a_film_goes_on_when_the_dsp_stops(film, checks, realtime):
+    before, after, (first, _, last, _), said = film(realtime)
+    assert (before, after, first, last) == (BOTH, MATRIX, 1, 1)
+    assert said.count('the "DSP" is gone; the GPU goes on alone') == 1
+    assert results(checks) == [(BOTH, 'lost'), (MATRIX, 'right')]
+
+
+def test_a_film_does_not_wait_for_the_gpu_alone(film):
+    """Whose test picture takes a while: meanwhile the film is shown as it is"""
+    _, after, (_, unready, last, longest), _ = film(True, RIFE_STUB_MS='150', RIFE_STUB_LOSE='2')
+    assert after == MATRIX and unready > 2 and last == 1 and longest < 1.2
+
+
+def test_a_film_when_the_gpu_alone_fails_too(film, start, checks):
+    """The reason comes back as an error, not as a crash"""
+    with pytest.raises(AssertionError, match='computes wrong pictures'):
+        film(True, 'dsp=lost matrix=wrong plain=wrong')
+
+
+def test_a_dsp_that_stops_in_every_film_is_given_up(film, start, checks):
+    assert [film(False)[0] for _ in range(4)] == [BOTH, BOTH, BOTH, MATRIX]
+    assert results(checks).count((BOTH, 'lost')) == 3
+    assert start(**HEXAGON) == (MATRIX, 0)
+
+
+def test_the_program_tells_whether_the_dsp_is_used(model, tmp_path):
+    program = built('rife_program_stub', program=True)
+
+    def told(faults):
+        env = {
+            **os.environ,
+            'XDG_CACHE_HOME': str(tmp_path),
+            'LOCALAPPDATA': str(tmp_path),
+            'RIFE_STUB_KERNELS': MATRIX,
+        }
+        env |= {'RIFE_STUB_FAULTS': faults, **HEXAGON}
+        film = [program, 'device.benchmark', f'model={model}', 'width=64', 'height=64', 'seconds=0.1']
+        used = json.loads(subprocess.run(film, capture_output=True, env=env, check=True).stdout)['kernels']
+        described = subprocess.run([program, 'device.describe'], capture_output=True, env=env, check=True).stdout
+        dsp = next(f for f in json.loads(described)['features'] if f['id'] == 'dsp')
+        return used, dsp['use'], dsp.get('why')
+
+    assert told('dsp=absent') == (MATRIX, 'not_used', 'the "DSP" does not start')
+    assert told('') == (BOTH, 'used', None)
+
+
 if __name__ == '__main__':
     write_model(sys.argv[1])

@@ -23,6 +23,7 @@ String deviceReport(Device device, SpeedTest test) {
       '- driver ${device.driver}, Vulkan ${device.vulkan}',
     '- kernels: ${device.kernels}',
     if (device.missing case final missing?) '- does not run: $missing',
+    if (device.whyNoNpu case final why?) '- NPU not used: $why',
     if (test.wrong case final wrong?) '- ${wrong.message}',
     if (test.failure case final failure?) '- the test failed: ${failure.message}',
     if (test.busy) '- the computer was busy while it was measured',

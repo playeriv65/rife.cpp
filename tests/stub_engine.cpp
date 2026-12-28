@@ -5,7 +5,8 @@
 // RIFE_STUB_KERNELS, RIFE_STUB_UNTRIED and RIFE_STUB_DRIVER are what the GPU says of itself; RIFE_STUB_FAULTS, such as "matrix=wrong plain=crash", are what
 // its kernels do, "cpu=wrong" what the processor does. RIFE_STUB_GPUS: "none", "no Vulkan", "old" for only the one
 // that does not run the engine, "software" for one that is a program on the processor. RIFE_STUB_CPU: what the processor lacks.
-// RIFE_STUB_BUSY: rife_tune finds other programs on the GPU.
+// RIFE_STUB_DSP is the signal processor beside the GPU, "dsp=" in RIFE_STUB_FAULTS what the two do together; also "absent": it does not start, "other": it has
+// no room, and "lost": it stops, after RIFE_STUB_LOSE frames of a film. RIFE_STUB_BUSY: rife_tune finds other programs on the GPU.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -17,6 +18,7 @@
 #include <mutex>
 #include <thread>
 
+#include "../src/core/check.h"
 #include "../src/core/choice.h"
 #include "../src/core/compare.h"
 #include "../src/core/failure.h"
@@ -40,6 +42,7 @@ class StubEngine : public Engine {
   int pick(double most, int best) override;
   bool stop() override;
   void set_gap(float gap) override;
+  bool with_dsp() const override;
   std::vector<float> stages(int, uint64_t) override { return {}; }
 
  private:
@@ -52,6 +55,8 @@ struct StubEngine::State {
   Levels levels;
   double ms;
   std::string fault;  // of its kernels: wrong, error, crash or hang
+  bool dsp = false;
+  std::atomic<int> until{INT_MAX};  // calls until the DSP is gone
   std::mutex gpu, choice_mutex;
   std::unique_ptr<LevelChoice> choice;
 
@@ -120,6 +125,12 @@ void log(const char* format, Args... args) {
 StubEngine::StubEngine(const Model& model, const rife_options& options, const rife_video& video, const std::string& faulty) : state_(new State) {
   const std::string faults = environment("RIFE_STUB_FAULTS"), own = faulty + "=";
   if (const size_t at = faults.find(own); at != std::string::npos) state_->fault = faults.substr(at + own.size(), faults.find(' ', at) - at - own.size());
+  state_->dsp = faulty == "dsp" && state_->fault != "other";
+  if (state_->fault == "absent") throw DspFailure("the \"DSP\" does not start");
+  if (state_->fault == "lost") {
+    const std::string frames = environment("RIFE_STUB_LOSE");
+    if (frames.empty() || video.width != Check::kWidth) state_->until = std::atoi(frames.c_str());
+  }
   state_->video = video, state_->levels = Levels(model.levels_for(video.width, video.height)),
   state_->ms = std::max(1e-3, std::atof(environment("RIFE_STUB_MS").c_str()));
   if (const std::string fail = environment("RIFE_STUB_FAIL"); !fail.empty()) state_->left = std::atoi(fail.c_str());
@@ -133,15 +144,16 @@ StubEngine::StubEngine(const Model& model, const rife_options& options, const ri
 
 StubEngine::~StubEngine() { log("close%s\n", ""); }
 
-std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video, bool plain, const Cuts& cuts) {
+std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video, bool plain, bool dsp, const Cuts& cuts) {
   if (const std::string missing = gpus()[options.gpu].missing; !missing.empty()) throw Failure(RIFE_NO_DEVICE, missing);
   if (cuts.any()) log("tuned%s\n", "");
   const std::string kernels = environment("RIFE_STUB_KERNELS") + environment("RIFE_STUB_UNTRIED");
-  return std::make_unique<StubEngine>(model, options, video, !plain && kernels.find("matrix") != std::string::npos ? "matrix" : "plain");
+  return std::make_unique<StubEngine>(model, options, video, dsp ? "dsp" : !plain && kernels.find("matrix") != std::string::npos ? "matrix" : "plain");
 }
 
 double StubEngine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) {
   state_->work();
+  if (state_->until-- <= 0) throw DspFailure("the \"DSP\" is gone");
   {
     const std::lock_guard<std::mutex> lock(state_->gpu);
     std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(state_->takes(level)));
@@ -182,6 +194,8 @@ Engine::Kernels StubEngine::kernels(int level) const {
 
 bool StubEngine::stop() { return false; }
 
+bool StubEngine::with_dsp() const { return state_->dsp; }
+
 int StubEngine::pick(double most, int best) {
   const std::lock_guard<std::mutex> lock(state_->choice_mutex);
   state_->ask(best);
@@ -203,7 +217,7 @@ double StubEngine::milliseconds(int level) const {
 }
 
 std::vector<Engine::Gpu> Engine::gpus() {
-  const std::string kernels = environment("RIFE_STUB_KERNELS"), driver = environment("RIFE_STUB_DRIVER");
+  const std::string kernels = environment("RIFE_STUB_KERNELS"), driver = environment("RIFE_STUB_DRIVER"), dsp = environment("RIFE_STUB_DSP");
   std::vector<Gpu> all = {
       {"stub",
        "0",
@@ -214,8 +228,10 @@ std::vector<Engine::Gpu> Engine::gpus() {
        size_t{8} << 30,
        "",
        {{"matrix", "matrix units", "none", "16x16x16", true, RIFE_NOT_USED}},
-       environment("RIFE_STUB_UNTRIED")},
-      {"old", "1", "none 1", "plain", "other", "1.1.0", size_t{1} << 30, "the driver has no scalarBlockLayout; update the graphics driver", {}, ""}};
+       environment("RIFE_STUB_UNTRIED"),
+       dsp},
+      {"old", "1", "none 1", "plain", "other", "1.1.0", size_t{1} << 30, "the driver has no scalarBlockLayout; update the graphics driver", {}, "", ""}};
+  if (!dsp.empty()) all[0].features.push_back({"dsp", "NPU", "Hexagon", "v81, 8 MB", true, RIFE_USED});
   const std::string which = environment("RIFE_STUB_GPUS");
   if (which == "no Vulkan") throw Failure(RIFE_NO_DEVICE, "Vulkan does not start");
   if (which == "none") all.clear();
@@ -231,7 +247,7 @@ std::unique_ptr<Engine> open_cpu(const Model& model, const rife_options& options
   return std::make_unique<StubEngine>(model, options, video, "cpu");
 }
 const Engine::Gpu& describe_cpu() {
-  static const Engine::Gpu one = {"stub processor", "cpu", "none 1", "avx2", "cpu", "", size_t{16} << 30, environment("RIFE_STUB_CPU"), {}, ""};
+  static const Engine::Gpu one = {"stub processor", "cpu", "none 1", "avx2", "cpu", "", size_t{16} << 30, environment("RIFE_STUB_CPU"), {}, "", ""};
   return one;
 }
 #endif

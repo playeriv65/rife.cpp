@@ -11,9 +11,19 @@
 
 constexpr char kPlain[] = "plain";  // Engine::Gpu::kernels without matrix units
 
-// The kernels to compute with: those of the GPU, or the plain ones if those are wrong, fail or have crashed. Throws RIFE_WRONG_PICTURE if none is left. `model`
-// is as the file has it. Those that nobody has tried on such a GPU only count after a right picture, which with `try_new` it computes
-std::string checked_kernels(const Model& model, const rife_options& options, const Engine::Gpu& gpu, bool try_new = false);
+// "matrix 64x64x16 + Hexagon v81 1f3a5c7e": the kernels of the GPU, and what computes beside them (Engine::Gpu::dsp)
+bool with_dsp(const std::string& kernels);
+std::string without_dsp(const std::string& kernels);
+
+enum class Kinds { kAll, kGpuAlone, kUntried };  // kUntried: also Engine::Gpu::untried, of which the first right picture is computed
+
+// What to compute with: the GPU's kernels together with the DSP, else they alone, else the plain ones: the first that is not wrong, does not fail and has not
+// crashed. Throws RIFE_WRONG_PICTURE if none is left. `model` is as the file has it. A model without a test picture gets no DSP
+std::string checked_kernels(const Model& model, const rife_options& options, const Engine::Gpu& gpu, Kinds which = Kinds::kAll);
+
+// Remembers for rife_checks that the DSP of these kernels did not start for a film, or has stopped in one. It gets its test picture again before the next film
+void note_dsp_failure(const Model& model, const rife_options& options, const Engine::Gpu& gpu, const std::string& kernels, bool started,
+                      const std::string& why);
 
 // The engine that the options name, of this library
 std::unique_ptr<Engine> open_engine(const Model& model, const rife_options& options, const rife_video& video, const std::string& kernels,

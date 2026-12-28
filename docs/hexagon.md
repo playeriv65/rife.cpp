@@ -1,12 +1,29 @@
 # GPU and Hexagon DSP together (Snapdragon)
 
 An Android build with `-DRIFE_HEXAGON_SDK=<Hexagon SDK 6.6 with its tools>` computes the network's convolutions on the compute DSP and samples on the GPU: luma picture, inputs of the blocks (that of
-block 4 with its first convolution), output frame. The library then uses it on every device that has this DSP and the GPU engine alone on all others (`Hexagon::usable`); without the option nothing of
+block 4 with its first convolution), output frame. The library then uses it on every device that has this DSP and the GPU engine alone on all others (`Hexagon::usable`), or where it fails (below); without the option nothing of
 this is compiled. It computes networks of the present structure ([model_file.md](model_file.md)): features at half resolution, a block 4 with an image stem and its flow and mask on the grid of its
 ResConvs, any number of ResConvs up to 8, inputs from means or not. Others run on the GPU alone. `librife_dsp_v81.so` from the build directory goes into the folder of the library, an app also needs
 `<uses-native-library android:name="libcdsprpc.so" android:required="false"/>`. Code: `src/engine/vulkan/hexagon`, the program for the DSP in `dsp/`. Written for and measured on the OnePlus 15
 (SM8850, Hexagon v81, Adreno 840); the DSP library runs in an unsigned process, no root. First version, probes and the attempt to do everything on the DSP: repository RIFE, branch `task/hexagon`,
 docs/hexagon.md.
+
+## When it fails
+
+The GPU then computes alone. The reason is in the log (logcat, tag `rife`) and in `device.describe`: `why` of the feature `dsp`, and the `checks`.
+
+- **At the start.** The DSP is checked with the test picture of the model like the matrix kernels of the GPU ([vulkan.md](vulkan.md)). The order is: GPU and DSP, the GPU alone, its plain kernels. What is remembered names the DSP and a
+  number made of its program (`matrix 64x64x16 + Hexagon v81 1f3a5c7e`), so neither the picture of the GPU alone nor that of another build answers for it. A wrong picture is final until library or driver change.
+- **It does not start**, perhaps because another program has it: this film goes without, the next one asks again.
+- **While a film plays** its call returns an error, or no answer comes for a second. The process on the DSP is then ended, and a second engine for the GPU alone is made ready on a thread; until then `rife_pick_level` returns -1 and
+  the film shows its own frames. A program that converts a film waits instead and gets every new frame. The next film checks the DSP again; after three such failures it stays off.
+
+`tests/test_checks.py` does all this with a stand-in for the engine. On a phone: a build of the program with `-DCMAKE_CXX_FLAGS=-DRIFE_FAULTS` ends the process on the DSP after as many calls as `RIFE_DSP_ENDS` says.
+
+## In packages
+
+The APK of RIFE Kit is built on a computer of one's own ([release.md](release.md)); with `RIFE_HEXAGON_SDK` set `app/tool/build_android.sh` compiles the program for the DSP too. GitHub has no part in it, and the SDK is not in this repository. The package gets `librife_dsp_v81.so`, the one that is used, compiled from
+`dsp/`. No library of the SDK goes along: `libc.so` and `libgcc.so` are on the DSP of the phone. What the SDK adds to the file is the code that its compiler and `qaic` generate, so read its terms before such a package goes to others.
 
 ## Which devices
 
@@ -95,6 +112,15 @@ Power at the pace of a film, W above the black screen alone, which took 0.57 to 
 | 720/4 | 1.10 (1.09, 1.10) | **0.96** (1.00, 0.93) |
 
 So the DSP saves power at 720/4 only; at the other two the difference is that of the passes. What it gives there is time: a third to a half less per source frame.
+
+The same on 2026-12-29 without a limit for the clock, two passes of 25 s:
+
+| level | GPU alone | | GPU and DSP | |
+|---|---:|---:|---:|---:|
+| 720/3 | 8.6 ms | 1.48 W (1.42, 1.54) | 5.5 ms | **1.16 W** (1.04, 1.27) |
+| 720/4 | 11.2 ms | 2.32 W (2.27, 2.36) | 6.9 ms | **1.44 W** (1.36, 1.52) |
+
+At the high clock the DSP saves 22 and 38%. The least power is that at 700 MHz.
 
 ## Power of the network before 2026-12-23
 

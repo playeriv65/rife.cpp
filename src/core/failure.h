@@ -9,3 +9,8 @@ struct Failure : std::runtime_error {
   Failure(rife_status code, const std::string& message) : std::runtime_error(message), code(code) {}
   rife_status code;
 };
+
+// The signal processor beside the GPU does not start, or has stopped: the same can be computed without it
+struct DspFailure : Failure {
+  explicit DspFailure(const std::string& message) : Failure(RIFE_FAILED, message) {}
+};

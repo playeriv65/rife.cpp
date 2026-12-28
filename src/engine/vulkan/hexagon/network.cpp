@@ -1,6 +1,7 @@
 #include "network.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <exception>
@@ -18,14 +19,15 @@ namespace {
 constexpr int kWordSeen = WORD_FEATURES + SLOTS * WORD_STEP;  // from the GPU to the host: it is behind its last wait
 
 // Sleeps until the word has the value: the core wakes when another unit writes its cache line, at the latest after the 100 us of the kernel's event stream. A
-// loop without it would keep a core at full power
-void wait_for(const uint32_t* word, uint32_t value) {
-  constexpr auto kLimit = std::chrono::seconds(3);
+// loop without it would keep a core at full power. over: nobody will write it any more
+void wait_for(const uint32_t* word, uint32_t value, const std::atomic<bool>& over) {
+  constexpr auto kLimit = std::chrono::seconds(1);  // the work of a frame is over in 0.05
   const auto start = std::chrono::steady_clock::now();
   for (;;) {
     uint32_t now = 0;  // NOLINT(misc-const-correctness): the instructions below write it
     asm volatile("ldaxr %w0, [%1]\n cmp %w0, %w2\n b.hs 1f\n wfe\n 1:" : "=&r"(now) : "r"(word), "r"(value) : "cc", "memory");
     if (now >= value) return;
+    if (over) throw Failure(RIFE_FAILED, "the DSP has stopped");
     if (std::chrono::steady_clock::now() - start > kLimit) throw Failure(RIFE_FAILED, "GPU and DSP wait for each other");
   }
 }
@@ -186,7 +188,8 @@ void HexagonNetwork::meanwhile() {
   const int last = last_;
   encodes.clear(), last_ = -1;
   if (slots_now.empty() && last < 0) return;
-  std::exception_ptr failed;
+  std::string failed, stuck;
+  std::atomic<bool> over{false};
   std::thread work([&] {
     try {
       for (size_t i = 0; i < slots_now.size(); ++i) {
@@ -194,20 +197,20 @@ void HexagonNetwork::meanwhile() {
         dsp.run(index, 0, all ? last + 1 : 0, slots_now[i]);
       }
       if (slots_now.empty() && last >= 0) dsp.run(index, 1, last + 1, 0);
-    } catch (...) {
-      failed = std::current_exception();
+    } catch (const std::exception& e) {
+      failed = e.what(), over = true;
     }
   });
-  std::exception_ptr stuck;
   try {
-    for (const int slot : slots_now) wait_for(word(WORD_FEATURES + slot * WORD_STEP), 1), events->set(vk.dev, events->features[slot]);
-    for (int k = 0; k <= last; ++k) wait_for(word(WORD_OUTPUT), k + 1), events->set(vk.dev, events->blocks[k]);
-    if (last >= 0) wait_for(word(kWordSeen), 1);
-  } catch (...) {
-    stuck = std::current_exception();
-    events->each([&](VkEvent& e) { events->set(vk.dev, e); });  // so that the GPU comes to an end
+    for (const int slot : slots_now) wait_for(word(WORD_FEATURES + slot * WORD_STEP), 1, over), events->set(vk.dev, events->features[slot]);
+    for (int k = 0; k <= last; ++k) wait_for(word(WORD_OUTPUT), k + 1, over), events->set(vk.dev, events->blocks[k]);
+    if (last >= 0) wait_for(word(kWordSeen), 1, over);
+  } catch (const std::exception& e) {
+    stuck = e.what();
+    events->each([&](VkEvent& event) { events->set(vk.dev, event); });  // so that the GPU comes to an end
+    if (!over) dsp.lose(stuck);
   }
   work.join();
-  for (const std::exception_ptr& e : {failed, stuck})
-    if (e) std::rethrow_exception(e);
+  if (!failed.empty() || !stuck.empty()) dsp.lose(failed.empty() ? stuck : failed);
+  dsp.require();
 }

@@ -54,7 +54,7 @@ class Device {
   final double? memoryGb;
   final String? browser;
 
-  /// The convolutions it runs: `matrix 16x16x16` or `plain`.
+  /// The convolutions it runs: `matrix 16x16x16` or `plain`, with an NPU beside it `matrix 64x64x16 + Hexagon v81 1f3a5c7e`.
   final String kernels;
 
   /// `discrete`, `integrated`, `virtual`, `cpu` or `other`; null: a browser does not tell.
@@ -99,6 +99,13 @@ class Device {
   static const processorId = 'cpu';
 
   bool has(String feature) => features.any((f) => f.id == feature && f.present);
+
+  /// Whether the NPU computes together with the GPU.
+  bool get usesNpu => features.any((f) => f.id == 'dsp' && f.present && f.use == Use.used);
+
+  /// Why not, where it has failed.
+  String? get whyNoNpu =>
+      [for (final feature in (json['features']! as List).cast<Json>()) ?feature['why'] as String?].firstOrNull;
 }
 
 /// What a GPU reaches in small kernels: the result of `device.rates`. Null: it does not have that.

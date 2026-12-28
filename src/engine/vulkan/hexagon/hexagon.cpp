@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <iterator>
+#include <sstream>
 #include <string>
 
 #include "../../../core/failure.h"
@@ -35,13 +37,19 @@ void check(int error, const char* what) {
 }
 constexpr int kTested[] = {81}, kUntested[] = {73, 75, 79};  // cmake/hexagon.cmake builds a program for each
 
-// The driver looks for that program in this variable's folders: that of this library, unless the caller has set it
-void find_program() {
+// The driver looks for that program in this variable's folders, with ; between them: that of this library, unless the caller has set it
+std::string folders() {
+  if (const char* const given = std::getenv("ADSP_LIBRARY_PATH")) return given;
   Dl_info me;
   char path[4096];
-  if (std::getenv("ADSP_LIBRARY_PATH") || !dladdr(reinterpret_cast<void*>(&find_program), &me) || !realpath(me.dli_fname, path)) return;
+  if (!dladdr(reinterpret_cast<void*>(&folders), &me) || !realpath(me.dli_fname, path)) return "";
   const std::string file = path;
-  setenv("ADSP_LIBRARY_PATH", file.substr(0, file.rfind('/')).c_str(), 0);
+  return file.substr(0, file.rfind('/'));
+}
+
+void end_process() {
+  remote_rpc_process_clean_params own = {CDSP_DOMAIN_ID};
+  if (const auto control = driver<decltype(&remote_session_control)>("remote_session_control")) control(FASTRPC_REMOTE_PROCESS_KILL, &own, sizeof(own));
 }
 
 }  // namespace
@@ -82,14 +90,30 @@ bool Hexagon::usable(bool untested) {
   return u.open && (among(kTested) || (untested && among(kUntested)));
 }
 
+std::string Hexagon::program() { return "librife_dsp_v" + std::to_string(unit().generation) + ".so"; }
+
+std::string Hexagon::program_id() {
+  std::istringstream all(folders());
+  for (std::string folder; std::getline(all, folder, ';');) {
+    std::ifstream file(folder + "/" + program(), std::ios::binary);
+    if (!file) continue;
+    uint32_t h = 2166136261u;  // FNV-1a
+    for (std::istreambuf_iterator<char> c(file), end; c != end; ++c) h = (h ^ static_cast<unsigned char>(*c)) * 16777619u;
+    char text[9];
+    std::snprintf(text, sizeof(text), "%08x", static_cast<unsigned>(h));
+    return text;
+  }
+  return "";
+}
+
 Hexagon::Hexagon(int corner, uint32_t on_chip) {
-  find_program();
+  setenv("ADSP_LIBRARY_PATH", folders().c_str(), 0);
   remote_rpc_control_unsigned_module own = {CDSP_DOMAIN_ID, 1};
   check(needed<decltype(&remote_session_control)>("remote_session_control")(DSPRPC_CONTROL_UNSIGNED_MODULE, &own, sizeof(own)),
         "it takes no programs of others");
-  const std::string program = "librife_dsp_v" + std::to_string(unit().generation) + ".so";
-  check(rife_dsp_open(("file:///" + program + "?rife_dsp_skel_handle_invoke&_modver=1.0&_dom=cdsp").c_str(), &session_),
-        (program + " does not start; it belongs into the folder of this library, or into one that ADSP_LIBRARY_PATH names").c_str());
+  const std::string file = program();
+  check(rife_dsp_open(("file:///" + file + "?rife_dsp_skel_handle_invoke&_modver=1.0&_dom=cdsp").c_str(), &session_),
+        (file + " does not start; it belongs into the folder of this library, or into one that ADSP_LIBRARY_PATH names").c_str());
   try {
     remote_rpc_control_latency latency = {RPC_ADAPTIVE_QOS, 100};
     check(needed<decltype(&remote_handle64_control)>("remote_handle64_control")(session_, DSPRPC_CONTROL_LATENCY, &latency, sizeof(latency)), "latency");
@@ -125,6 +149,16 @@ Hexagon::~Hexagon() {
   if (const auto free = driver<void (*)(void*)>("rpcmem_free")) free(memory);
 }
 
+void Hexagon::lose(const std::string& why) {
+  if (lost_) return;
+  why_ = why, lost_ = true;
+  end_process();
+}
+
+void Hexagon::require() const {
+  if (lost_) throw DspFailure(why_);
+}
+
 int Hexagon::load(size_t description) {
   int network = -1;
   check(rife_dsp_load(session_, static_cast<uint32_t>(dma_buf), static_cast<uint32_t>(description), &network), "the network does not fit");
@@ -133,6 +167,11 @@ int Hexagon::load(size_t description) {
 
 std::vector<double> Hexagon::run(int network, int first, int last, int slot) const {
   std::vector<double> us(size_t{3} * (last - first + 1));
+#ifdef RIFE_FAULTS
+  // To see on a phone what follows: RIFE_DSP_ENDS is the number of calls after which its process there ends
+  static std::atomic<int> calls{0};
+  if (const char* const most = std::getenv("RIFE_DSP_ENDS"); most && ++calls > std::atoi(most)) end_process();
+#endif
   check(rife_dsp_run(session_, network, static_cast<uint32_t>(first), static_cast<uint32_t>(last), static_cast<uint32_t>(slot), us.data(),
                      static_cast<int>(us.size())),
         "it stopped");

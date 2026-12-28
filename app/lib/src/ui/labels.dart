@@ -123,6 +123,8 @@ String useLabel(L10n l10n, Feature feature) => switch (feature.use) {
 
 /// Which kernels the engine runs on [device], and why.
 String pathText(L10n l10n, Device device) => switch (device.kernels.split(' ')) {
+  _ when device.usesNpu => l10n.pathNpu,
+  _ when device.has('dsp') => l10n.pathWithoutNpu,
   ['matrix', final shape] => l10n.pathMatrix(shape),
   _ when device.browser != null => l10n.pathBrowser,
   _ when device.features.any((f) => f.id == 'fp16' && !f.present) => l10n.pathFp32,

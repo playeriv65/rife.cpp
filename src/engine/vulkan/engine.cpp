@@ -79,7 +79,7 @@ class Sleeper {
 
 class VulkanEngine : public Engine {
  public:
-  VulkanEngine(const Model& model, const rife_options& options, const rife_video& video, bool plain, const Cuts& cuts);
+  VulkanEngine(const Model& model, const rife_options& options, const rife_video& video, bool plain, bool dsp, const Cuts& cuts);
   ~VulkanEngine() override;
   double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) override;
   double pass(const rife_frame& a, const rife_output& out) override;
@@ -88,6 +88,7 @@ class VulkanEngine : public Engine {
   Kernels kernels(int level) const override;
   double milliseconds(int level) const override;
   int pick(double most, int best) override;
+  bool with_dsp() const override;
   bool stop() override;
   void set_gap(float gap) override;
   std::vector<float> stages(int level, uint64_t a) override;
@@ -110,7 +111,7 @@ struct VulkanEngine::State {
   static constexpr uint32_t kStamps = 512;
   using Turn = std::pair<uint64_t, float>;  // number of the first frame, time
 
-  State(const Model& model, const rife_options& options, const rife_video& v, bool plain, const Cuts& cuts);
+  State(const Model& model, const rife_options& options, const rife_video& v, bool plain, bool with_dsp, const Cuts& cuts);
   ~State();
   Job& take(Turn turn);
   void give_back(Job& job);
@@ -221,7 +222,7 @@ struct VulkanEngine::State {
   std::thread preparing;
 };
 
-VulkanEngine::State::State(const Model& model, const rife_options& options, const rife_video& v, bool plain, const Cuts& cuts)
+VulkanEngine::State::State(const Model& model, const rife_options& options, const rife_video& v, bool plain, bool with_dsp, const Cuts& cuts)
     : vk(options.gpu, options.cache ? options.cache : "", false, plain),
       frames(vk, v, model.filter),
       weights(vk, model),
@@ -240,16 +241,25 @@ VulkanEngine::State::State(const Model& model, const rife_options& options, cons
     vk.refuse("the arithmetic int8 needs the matrix step 16 x 16 x 16 on fp16 and on 8-bit integers");
   const Levels levels(model.levels_for(v.width, v.height));
 #ifdef RIFE_HEXAGON
-  if (Hexagon::usable()) {
-    dsp = std::make_unique<Hexagon>();
-    size_t bytes = 0;
-    for (const int l : levels.automatic) {  // it has not much memory
-      const Size size = picture_size(v, levels.all[l].lines, options.network_height, model.padding());
-      if (std::find(on_dsp.begin(), on_dsp.end(), size) == on_dsp.end() && HexagonNetwork::fits(*dsp, model, size))
-        on_dsp.push_back(size), bytes += HexagonNetwork::memory(model, size);
+  if (with_dsp) {
+    try {
+      dsp = std::make_unique<Hexagon>();
+      size_t bytes = 0;
+      for (const int l : levels.automatic) {  // it has not much memory
+        const Size size = picture_size(v, levels.all[l].lines, options.network_height, model.padding());
+        if (std::find(on_dsp.begin(), on_dsp.end(), size) == on_dsp.end() && HexagonNetwork::fits(*dsp, model, size))
+          on_dsp.push_back(size), bytes += HexagonNetwork::memory(model, size);
+      }
+      if (bytes)
+        dsp->allocate(bytes), vk.share(dsp->dma_buf, dsp->size);
+      else
+        dsp.reset();
+    } catch (const std::exception& e) {
+      throw DspFailure(e.what());
     }
-    if (bytes) dsp->allocate(bytes), vk.share(dsp->dma_buf, dsp->size);
   }
+#else
+  (void)with_dsp;
 #endif
   for (const Level& l : levels.all) {
     const Size size = picture_size(v, l.lines, options.network_height, model.padding());
@@ -320,7 +330,12 @@ std::unique_ptr<Network> VulkanEngine::State::make_network(Size picture) {
       explicit Sharing(Vulkan& v) : vk(v) { vk.sharing = true; }
       ~Sharing() { vk.sharing = false; }
     } const sharing(vk);
-    return std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture, off);
+    try {
+      return std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture, off);
+    } catch (const std::exception& e) {
+      dsp->lose(e.what());
+      dsp->require();
+    }
   }
 #endif
   return std::make_unique<Network>(vk, weights, frames, picture, off);
@@ -362,13 +377,21 @@ void VulkanEngine::State::give_back(Job& job) {
   jobs_change.notify_all();
 }
 
-VulkanEngine::VulkanEngine(const Model& model, const rife_options& options, const rife_video& video, bool plain, const Cuts& cuts)
-    : state_(new State(model, options, video, plain, cuts)) {}
+VulkanEngine::VulkanEngine(const Model& model, const rife_options& options, const rife_video& video, bool plain, bool dsp, const Cuts& cuts)
+    : state_(new State(model, options, video, plain, dsp, cuts)) {}
 
 VulkanEngine::~VulkanEngine() = default;
 
-std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video, bool plain, const Cuts& cuts) {
-  return std::make_unique<VulkanEngine>(model, options, video, plain, cuts);
+std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video, bool plain, bool dsp, const Cuts& cuts) {
+  return std::make_unique<VulkanEngine>(model, options, video, plain, dsp, cuts);
+}
+
+bool VulkanEngine::with_dsp() const {
+#ifdef RIFE_HEXAGON
+  return state_->dsp != nullptr;
+#else
+  return false;
+#endif
 }
 
 bool VulkanEngine::stop() {
@@ -597,7 +620,12 @@ double VulkanEngine::State::run_and_wait(Recording& work, std::unique_lock<std::
     try {
       if (meanwhile) meanwhile();
     } catch (...) {
-      vk.wait(work.job.done);  // the job may be used again
+      const std::exception_ptr why = std::current_exception();
+      try {
+        vk.wait(work.job.done);  // the job may be used again
+      } catch (const std::exception&) {
+        std::rethrow_exception(why);  // what stopped the other unit comes first
+      }
       throw;
     }
     lock.unlock();
@@ -704,6 +732,9 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
                                     const Beside* beside) {
   Speed& speed = speeds[level];
   std::unique_lock<std::mutex> lock(order);
+#ifdef RIFE_HEXAGON
+  if (dsp) dsp->require();
+#endif
   if (!compiled(speed)) make(speed, false);
   Network& network = *speed.sized->network;
   ++calls;
@@ -870,6 +901,9 @@ int VulkanEngine::pick(double most, int best) {
   State& s = *state_;
   if (!s.choice) return best;
   const std::lock_guard<std::mutex> lock(s.choice_mutex);
+#ifdef RIFE_HEXAGON
+  if (s.dsp) s.dsp->require();
+#endif
   const int level = s.choice->pick(most, best, std::chrono::steady_clock::now());
   std::vector<int> some = s.choice->up_to(best);
   best = some.back();
@@ -882,9 +916,13 @@ std::vector<Engine::Gpu> Engine::gpus() {
   std::vector<Gpu> all = Vulkan::gpus();
 #ifdef RIFE_HEXAGON
   const Hexagon::Unit unit = Hexagon::unit();
-  const std::string what = unit.generation ? "v" + std::to_string(unit.generation) + ", " + std::to_string(unit.on_chip >> 20) + " MB" : "";
-  for (Gpu& g : all)
-    g.features.push_back({"dsp", "signal processor with matrix units", "Hexagon", what, unit.generation > 0, Hexagon::usable() ? RIFE_USED : RIFE_NOT_USED});
+  const std::string generation = "v" + std::to_string(unit.generation), program = Hexagon::usable() ? Hexagon::program_id() : "";
+  std::string what = unit.generation ? generation + ", " + std::to_string(unit.on_chip >> 20) + " MB" : "";
+  if (Hexagon::usable() && program.empty()) what += ", without " + Hexagon::program();
+  for (Gpu& g : all) {
+    if (!program.empty()) g.dsp = "Hexagon " + generation + " " + program;
+    g.features.push_back({"dsp", "NPU", "Hexagon", what, unit.generation > 0, program.empty() ? RIFE_NOT_USED : RIFE_USED});
+  }
 #endif
   return all;
 }

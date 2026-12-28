@@ -160,7 +160,9 @@ typedef struct rife_wish {
 // "max-720/4": the same from this level down, for programs that have timed the GPU. "720/4": this one and no other; if this size of video does not have it, the
 // best one that is no larger
 RIFE_API rife_wish rife_find_level(const rife* r, const char* name);
-RIFE_API const char* rife_kernels(const rife* r);  // what it computes with, as rife_gpu_kernels says it: "plain" also where the matrix units failed the check
+// What it computes with, as rife_gpu_kernels says it: "plain" also where the matrix units failed the check. With the DSP of a Snapdragon beside the GPU
+// "matrix 64x64x16 + Hexagon v81 1f3a5c7e", until that stops: then the GPU goes on alone (docs/hexagon.md)
+RIFE_API const char* rife_kernels(const rife* r);
 // Whether a call with this level will not have to wait for its kernels: 1, or 0 and it is made ready next. Returns at once; ask again. -1: it cannot be made
 // ready
 RIFE_API int rife_level_ready(rife* r, int level);
@@ -238,9 +240,11 @@ RIFE_API int rife_best_gpu(void);
 typedef struct rife_check {
   const char* model;    // its name and date
   const char* kernels;  // see rife_gpu_kernels
-  const char* result;   // "right"; "wrong"; "failed": the driver gave an error; "unfinished": the program ended, perhaps in the driver, or it still runs
-  double db;            // of a right or wrong picture: how close it is, 60 and more are usual, under 50 is wrong
-  const char* detail;   // wrong: from which part of the network on, if the model file has values for them; failed: the error
+  // "right"; "wrong"; "failed": the driver gave an error; "unfinished": the program ended, perhaps in the driver, or it still runs. Of a DSP also
+  // "not started", and "lost": it stopped, perhaps while a film played
+  const char* result;
+  double db;           // of a right or wrong picture: how close it is, 60 and more are usual, under 50 is wrong
+  const char* detail;  // wrong: from which part of the network on, if the model file has values for them; failed, not started, lost: the error
 } rife_check;
 // What is known of a GPU of either backend, the oldest first, for people and for reports. Returns how many; `cache` as in rife_options. They stay until the
 // next call in this thread

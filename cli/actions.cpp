@@ -29,11 +29,25 @@ namespace {
 
 const char* const kProcessor = "cpu";  // among the ids of the devices
 
+bool with_dsp(const std::string& kernels) { return kernels.find(" + ") != std::string::npos; }
+
 std::string kernels_of(const rife_gpu& g) {
   std::string kernels = g.kernels;
-  for (const rife_check& c : checks_of(g))
-    if (!std::strcmp(c.result, "right")) kernels = c.kernels;  // those of the last film
+  for (const rife_check& c : checks_of(g))  // those of the last film; a check without the DSP does not end its use
+    if (!std::strcmp(c.result, "right") && (!with_dsp(kernels) || with_dsp(c.kernels))) kernels = c.kernels;
   return kernels;
+}
+
+// Of the DSP, as the checks have found it. Returns why it is not used, if they know
+std::string use_dsp(const rife_gpu& g, rife_feature& f) {
+  std::string why;
+  for (const rife_check& c : checks_of(g))
+    if (with_dsp(c.kernels)) why = *c.detail ? c.detail : !std::strcmp(c.result, "unfinished") ? "the program ended during the check" : c.result;
+  if (with_dsp(kernels_of(g)))
+    f.present = 1, f.use = RIFE_USED, why.clear();
+  else if (!why.empty())
+    f.use = RIFE_NOT_USED;
+  return why;
 }
 
 Json device_item(int place, const rife_gpu& g) {
@@ -104,8 +118,10 @@ Json describe_device(const Arguments& a, const Run&) {
   for (int i = 0; i < g->feature_count; ++i) {
     rife_feature f = g->features[i];
     if (g->untried && !std::strcmp(f.id, "matrix") && kernels_of(*g) == g->untried) f.use = RIFE_USED;  // by now
+    const std::string why = std::strcmp(f.id, "dsp") ? "" : use_dsp(*g, f);
     features.push_back(
         Json().add("id", f.id).add("name", f.name).add("technical", f.technical).add("value", f.value).add("present", f.present != 0).add("use", kUses[f.use]));
+    if (!why.empty()) features.back().add("why", why);
   }
   Json result =
       device_item(gpu, *g).add("kind", g->kind).add("vulkan", g->vulkan).add("memory_gb", static_cast<double>(g->memory) / (1 << 30)).add("runs", !g->missing);

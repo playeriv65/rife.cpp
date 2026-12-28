@@ -43,7 +43,7 @@ RULES = [  # folder, what its files may include beside the standard library and 
     ),
     (
         'src/rife.cpp',
-        ['include/rife.h', 'src/checked.h', 'src/tuned.h', 'src/core/', 'src/engine/engine.h'],
+        ['include/rife.h', 'src/checked.h', 'src/tuned.h', 'src/core/', 'src/engine/engine.h', 'android/log.h'],
         'the C interface chooses no engine, the build does',
     ),
     (

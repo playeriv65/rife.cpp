@@ -4,14 +4,20 @@
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 
 #include "checked.h"
 #include "core/failure.h"
@@ -106,13 +112,73 @@ struct Description {
 
 }  // namespace
 
+namespace {
+
+// Engines that are closed while the driver still compiles kernels, which nothing can stop and which takes seconds on some GPUs: each ends on a thread of its
+// own. The process waits for them at its exit, as the driver may not go before they are done; on Windows threads end before libraries clean up
+class Closing {
+ public:
+  static void add(std::function<void()> close) {
+    static Closing* all;
+    static std::once_flag made;
+    std::call_once(made, [] { all = new Closing; });  // never destroyed, a thread may still look at it
+    {
+      const std::lock_guard<std::mutex> lock(all->mutex_);
+      ++all->count_;
+    }
+#ifndef _WIN32
+    // Every time: handlers run in reverse order, and a compiler registers those of its own parts when it first needs them
+    std::atexit([] {
+      std::unique_lock<std::mutex> lock(all->mutex_);
+      all->change_.wait(lock, [] { return !all->count_; });
+    });
+#endif
+    std::thread([close = std::move(close)] {
+      close();
+      {
+        const std::lock_guard<std::mutex> lock(all->mutex_);
+        --all->count_;
+      }
+      all->change_.notify_all();
+    }).detach();
+  }
+
+ private:
+  std::mutex mutex_;
+  std::condition_variable change_;
+  int count_ = 0;
+};
+
+}  // namespace
+
 struct rife {
-  std::unique_ptr<const Model> model;  // none: the other library has it
-  std::unique_ptr<Engine> engine;
+  std::shared_ptr<const Model> model;  // none: the other library has it
   Levels levels;
   std::vector<std::string> names;  // of the levels
-  std::string kernels;
-  std::atomic<int> in_use{-1};  // the last level that rife_pick_level chose
+  std::string kernels, alone;      // what it computes with; since the DSP has failed
+  std::atomic<int> in_use{-1};     // the last level that rife_pick_level chose
+
+  rife(const rife_options& o, const rife_video& v);
+  ~rife() {
+    if (replacing_.joinable()) replacing_.join();
+  }
+  rife(const rife&) = delete;
+  rife& operator=(const rife&) = delete;
+
+  double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Engine::Beside* beside);
+  bool ready(int level);
+  int pick(double milliseconds, int level);
+  void set_gap(float gap);
+  const char* computes_with() const { return state_ == kWhole ? kernels.c_str() : alone.c_str(); }
+  // For what does not need the network
+  std::shared_ptr<Engine> engine() const {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    return engine_;
+  }
+  // Nothing more is prepared. Whether the destructor has to wait
+  bool stop() { return engine()->stop() || state_ == kReplacing; }
+
+ private:
   static void change(Model& m, const rife_options& o) {
     try {
       if (o.output_filter) m.filter = Model::filter_named(o.output_filter);
@@ -121,31 +187,173 @@ struct rife {
       throw Failure(RIFE_BAD_ARGUMENT, e.what());
     }
   }
-  rife(const rife_options& o, const rife_video& v) {
-    const std::string backend = o.backend ? o.backend : kOwn;
-    if (backend != kOwn) {
-#ifdef RIFE_CUDA
-      throw Failure(RIFE_BAD_ARGUMENT, "this library computes with CUDA only");
-#else
-      require(backend == "cuda", "backend \"" + backend + "\" is neither " + kOwn + " nor cuda");
-      engine = open_cuda(o, v), kernels = describe_cuda_gpu(o.gpu)->kernels;
-      name_levels(Model(o.model), v);
-      return;
-#endif
-    }
-    const Engine::Gpu* const device = gpu_at(o.gpu);
-    if (!device) throw Failure(RIFE_NO_DEVICE, last_error);
-    auto m = std::make_unique<Model>(o.model);
-    kernels = checked_kernels(*m, o, *device);
-    change(*m, o), model = std::move(m);
-    engine = open_engine(*model, o, v, kernels, tuned(*device, o.cache, kernels).cuts);
-    name_levels(*model, v);
-  }
   void name_levels(const Model& m, const rife_video& v) {
     levels = Levels(m.levels_for(v.width, v.height));
     for (const Level& l : levels.all) names.push_back(name_of(l));
   }
+  std::shared_ptr<Engine> opened(const std::string& with);
+  void lose_dsp(const std::shared_ptr<Engine>& old, const std::string& why);
+  void replace(const std::string& why);
+  std::shared_ptr<Engine> after_loss();
+
+  // A DSP that fails while a film plays: another engine for the GPU alone takes the place of the first one, which goes on to pass frames until then
+  enum State { kWhole, kReplacing, kReplaced };
+  std::atomic<State> state_{kWhole};
+  std::exception_ptr failure_;  // why there is no other engine
+  mutable std::mutex mutex_;    // of these and of the engine's place
+  std::condition_variable change_;
+  std::thread replacing_;
+  std::atomic<float> gap_{0};
+  std::shared_ptr<Engine> engine_;
+
+  rife_options options_;  // with these texts, as the caller's may go
+  std::string file_, cache_, filter_, arithmetic_;
+  rife_video video_;
+  const Engine::Gpu* device_ = nullptr;
 };
+
+static void warn(const std::string& text) {
+#ifdef __ANDROID__
+  __android_log_write(ANDROID_LOG_WARN, "rife", text.c_str());
+#else
+  std::fprintf(stderr, "rife: %s\n", text.c_str());
+#endif
+}
+
+rife::rife(const rife_options& o, const rife_video& v)
+    : options_(o),
+      file_(o.model),
+      cache_(o.cache ? o.cache : ""),
+      filter_(o.output_filter ? o.output_filter : ""),
+      arithmetic_(o.arithmetic ? o.arithmetic : ""),
+      video_(v) {
+  const std::string backend = o.backend ? o.backend : kOwn;
+  if (backend != kOwn) {
+#ifdef RIFE_CUDA
+    throw Failure(RIFE_BAD_ARGUMENT, "this library computes with CUDA only");
+#else
+    require(backend == "cuda", "backend \"" + backend + "\" is neither " + kOwn + " nor cuda");
+    engine_ = open_cuda(o, v), kernels = describe_cuda_gpu(o.gpu)->kernels;
+    name_levels(Model(o.model), v);
+    return;
+#endif
+  }
+  device_ = gpu_at(o.gpu);
+  if (!device_) throw Failure(RIFE_NO_DEVICE, last_error);
+  options_.model = file_.c_str(), options_.backend = nullptr;
+  options_.cache = o.cache ? cache_.c_str() : nullptr;
+  options_.output_filter = o.output_filter ? filter_.c_str() : nullptr, options_.arithmetic = o.arithmetic ? arithmetic_.c_str() : nullptr;
+  auto m = std::make_shared<Model>(o.model);
+  kernels = checked_kernels(*m, o, *device_);
+  change(*m, o), model = std::move(m);
+  try {
+    engine_ = opened(kernels);
+  } catch (const DspFailure& e) {
+    warn(std::string(e.what()) + "; the GPU computes alone");
+    const Model whole(file_);  // as it is checked, without the options
+    note_dsp_failure(whole, o, *device_, kernels, false, e.what());
+    kernels = checked_kernels(whole, o, *device_, Kinds::kGpuAlone), engine_ = opened(kernels);
+  }
+  if (!engine_->with_dsp()) kernels = without_dsp(kernels);  // it has no room for this size of video
+  name_levels(*model, v);
+}
+
+std::shared_ptr<Engine> rife::opened(const std::string& with) {
+  // It reads the model until it is gone, which may be after this object
+  const auto close = [model = model](Engine* e) {
+    if (e->stop())
+      Closing::add([model, e] { delete e; });
+    else
+      delete e;
+  };
+  return {open_engine(*model, options_, video_, with, tuned(*device_, options_.cache, without_dsp(with)).cuts).release(), close};
+}
+
+void rife::lose_dsp(const std::shared_ptr<Engine>& old, const std::string& why) {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  if (state_ != kWhole || engine_ != old) return;
+  alone = without_dsp(kernels), state_ = kReplacing, in_use = -1;
+  replacing_ = std::thread([this, why] { replace(why); });
+}
+
+void rife::replace(const std::string& why) {
+  std::shared_ptr<Engine> next;
+  std::exception_ptr failure;
+  try {
+    warn(why + "; the GPU goes on alone");
+    const Model whole(file_);
+    note_dsp_failure(whole, options_, *device_, kernels, true, why);
+    next = opened(checked_kernels(whole, options_, *device_, Kinds::kGpuAlone));
+    next->set_gap(gap_);
+  } catch (...) {
+    failure = std::current_exception();
+  }
+  {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    if (next) engine_.swap(next);
+    failure_ = failure, state_ = kReplaced;
+  }
+  change_.notify_all();
+}
+
+// The engine that has taken the other one's place. Waits for it, unless a film plays: nothing then
+std::shared_ptr<Engine> rife::after_loss() {
+  std::unique_lock<std::mutex> lock(mutex_);
+  if (!options_.realtime) change_.wait(lock, [&] { return state_ == kReplaced; });
+  if (failure_) std::rethrow_exception(failure_);
+  return state_ == kReplaced ? engine_ : nullptr;
+}
+
+double rife::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Engine::Beside* beside) {
+  if (state_ == kWhole) {
+    const std::shared_ptr<Engine> e = engine();
+    try {
+      return e->interpolate(a, b, t, level, out, beside);
+    } catch (const DspFailure& why) {
+      lose_dsp(e, why.what());
+    }
+  }
+  const std::shared_ptr<Engine> next = after_loss();
+  // A film goes on with its own frames until the kernels for the GPU alone are there
+  if (!next || (options_.realtime && !next->ready(level))) return engine()->pass(t < 0.5f ? a : b, out);
+  return next->interpolate(a, b, t, level, out, beside);
+}
+
+bool rife::ready(int level) {
+  if (state_ == kWhole) {
+    const std::shared_ptr<Engine> e = engine();
+    try {
+      return e->ready(level);
+    } catch (const DspFailure& why) {
+      lose_dsp(e, why.what());
+    }
+  }
+  const std::shared_ptr<Engine> next = after_loss();
+  return next && next->ready(level);
+}
+
+int rife::pick(double milliseconds, int level) {
+  if (state_ == kWhole) {
+    const std::shared_ptr<Engine> e = engine();
+    try {
+      return e->pick(milliseconds, level);
+    } catch (const DspFailure& why) {
+      lose_dsp(e, why.what());
+    }
+  }
+  std::shared_ptr<Engine> next;
+  try {
+    next = after_loss();
+  } catch (const std::exception&) {
+    return level;  // whoever computes with it gets the reason
+  }
+  return next ? next->pick(milliseconds, level) : -1;
+}
+
+void rife::set_gap(float gap) {
+  gap_ = gap;
+  engine()->set_gap(gap);
+}
 
 static void require_level(const rife* r, int level) {
   require(level >= 0 && level < r->levels.size(), "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels.size()));
@@ -170,48 +378,9 @@ rife* rife_open(const rife_options* options, const rife_video* video) {
       static_cast<rife*>(nullptr));
 }
 
-namespace {
-
-// Networks that are closed while the driver still compiles kernels, which nothing can stop and which takes seconds on some GPUs: each ends on a thread of its
-// own. The process waits for them at its exit, as the driver may not go before they are done; on Windows threads end before libraries clean up
-class Closing {
- public:
-  static void add(rife* r) {
-    static Closing* all;
-    static std::once_flag made;
-    std::call_once(made, [] { all = new Closing; });  // never destroyed, a thread may still look at it
-    {
-      const std::lock_guard<std::mutex> lock(all->mutex_);
-      ++all->count_;
-    }
-#ifndef _WIN32
-    // Every time: handlers run in reverse order, and a compiler registers those of its own parts when it first needs them
-    std::atexit([] {
-      std::unique_lock<std::mutex> lock(all->mutex_);
-      all->change_.wait(lock, [] { return !all->count_; });
-    });
-#endif
-    std::thread([r] {
-      delete r;
-      {
-        const std::lock_guard<std::mutex> lock(all->mutex_);
-        --all->count_;
-      }
-      all->change_.notify_all();
-    }).detach();
-  }
-
- private:
-  std::mutex mutex_;
-  std::condition_variable change_;
-  int count_ = 0;
-};
-
-}  // namespace
-
 void rife_close(rife* r) {
-  if (r && r->engine->stop())
-    Closing::add(r);
+  if (r && r->stop())
+    Closing::add([r] { delete r; });
   else
     delete r;
 }
@@ -221,7 +390,7 @@ int rife_level_ready(rife* r, int level) {
       [&] {
         require(r, "an argument is NULL");
         require_level(r, level);
-        return r->engine->ready(level) ? 1 : 0;
+        return r->ready(level) ? 1 : 0;
       },
       -1);
 }
@@ -230,12 +399,12 @@ rife_status rife_level_kernels(const rife* r, int level, int* done, int* needed)
   return status([&] {
     require(done && needed, "an argument is NULL");
     if (r) require_level(r, level);
-    const Engine::Kernels k = r ? r->engine->kernels(level) : kernels_of_check();
+    const Engine::Kernels k = r ? r->engine()->kernels(level) : kernels_of_check();
     *done = k.done, *needed = k.needed;
   });
 }
 
-// make(engine): the frame, and how long it took
+// make(): the frame, and how long it took
 template <class F>
 static rife_status interpolated(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out, F make) {
   return status([&] {
@@ -243,22 +412,22 @@ static rife_status interpolated(rife* r, const rife_frame* a, const rife_frame* 
     require_buffers_exist(a->buffer || b->buffer || out->buffer);
     require(t >= 0 && t <= 1, "t is not between 0 and 1");
     require_level(r, level);
-    out->milliseconds = make(*r->engine);
+    out->milliseconds = make();
   });
 }
 
 rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out) {
-  return interpolated(r, a, b, t, level, out, [&](Engine& e) { return e.interpolate(*a, *b, t, level, *out, nullptr); });
+  return interpolated(r, a, b, t, level, out, [&] { return r->interpolate(*a, *b, t, level, *out, nullptr); });
 }
 
 #ifdef RIFE_OPPONENTS
 rife_status rife_interpolate_beside(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_method method, rife_area area,
                                     rife_output* out) {
-  return interpolated(r, a, b, t, level, out, [&](Engine& e) {
+  return interpolated(r, a, b, t, level, out, [&] {
     require(method == RIFE_DIS || method == RIFE_MEMC, "there is no such method");
     require(area.x >= 0 && area.y >= 0 && area.width > 0 && area.height > 0, "the area is empty or begins outside of the picture");
     const Engine::Beside beside = {method, area};
-    return e.interpolate(*a, *b, t, level, *out, &beside);
+    return r->interpolate(*a, *b, t, level, *out, &beside);
   });
 }
 #endif
@@ -267,7 +436,7 @@ rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out) {
   return status([&] {
     require(r && a && out, "an argument is NULL");
     require_buffers_exist(a->buffer || out->buffer);
-    out->milliseconds = r->engine->pass(*a, *out);
+    out->milliseconds = r->engine()->pass(*a, *out);
   });
 }
 
@@ -275,7 +444,7 @@ rife_status rife_compare_on_gpu(rife* r, const rife_frame* a, const rife_frame* 
   return status([&] {
     require(r && a && b && change, "an argument is NULL");
     require_buffers_exist(a->buffer || b->buffer);
-    *change = r->engine->compare(*a, *b);
+    *change = r->engine()->compare(*a, *b);
   });
 }
 
@@ -294,13 +463,13 @@ rife_wish rife_find_level(const rife* r, const char* name) {
       rife_wish{-1, 0});
 }
 
-const char* rife_kernels(const rife* r) { return r->kernels.c_str(); }
+const char* rife_kernels(const rife* r) { return r->computes_with(); }
 
-double rife_level_milliseconds(const rife* r, int level) { return level < 0 || level >= r->levels.size() ? 0 : r->engine->milliseconds(level); }
+double rife_level_milliseconds(const rife* r, int level) { return level < 0 || level >= r->levels.size() ? 0 : r->engine()->milliseconds(level); }
 
 int rife_pick_level(rife* r, double milliseconds, rife_wish wish) {
   const int level = std::clamp(wish.level, 0, r->levels.size() - 1);
-  if (!wish.stays) return r->in_use = r->engine->pick(milliseconds, level);
+  if (!wish.stays) return r->in_use = r->pick(milliseconds, level);
   if (r->in_use != level && rife_level_ready(r, level)) r->in_use = level;  // also if it cannot be made ready: whoever computes with it gets the reason
   return r->in_use;
 }
@@ -309,7 +478,7 @@ rife_status rife_set_gap(rife* r, float gap) {
   return status([&] {
     require(r, "an argument is NULL");
     require(gap >= 0 && gap <= 10, "the gap is a share of the work, 0 to 10");
-    r->engine->set_gap(gap);
+    r->set_gap(gap);
   });
 }
 
@@ -400,8 +569,8 @@ rife_status rife_try_kernels(const rife_options* options) {
     if (!g) throw Failure(RIFE_NO_DEVICE, last_error);
     if (g->untried.empty()) return;
     const Model model(options->model);
-    checked_kernels(model, *options, *g);  // the plain ones first: a film that is opened meanwhile then waits for nothing
-    checked_kernels(model, *options, *g, true);
+    checked_kernels(model, *options, *g, Kinds::kGpuAlone);  // the plain ones first: a film that is opened meanwhile then waits for nothing
+    checked_kernels(model, *options, *g, Kinds::kUntried);
   });
 }
 
@@ -413,12 +582,12 @@ rife_status rife_tune(const rife_options* options, const rife_video* videos, int
     if (!g) throw Failure(RIFE_NO_DEVICE, last_error);
     require(options->gpu != RIFE_PROCESSOR, "only GPUs are tuned");
     const Model model(options->model);
-    const std::string kernels = checked_kernels(model, *options, *g);
+    const std::string kernels = checked_kernels(model, *options, *g, Kinds::kGpuAlone);
     const bool plain = kernels == kPlain;
     const std::vector<rife_video> all(videos, videos + count);
     const Tuning found = Engine::tune(model, *options, plain, all, [&](double done) { return !progress || progress(user, done); });
     for (const rife_video& v : all) {  // the next film finds its kernels in the cache
-      const std::unique_ptr<Engine> engine = Engine::open(model, *options, v, plain, found.cuts);
+      const std::unique_ptr<Engine> engine = Engine::open(model, *options, v, plain, false, found.cuts);
       for (int l = static_cast<int>(model.levels_for(v.width, v.height).size()); l-- > 0;)
         while (!engine->ready(l)) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }

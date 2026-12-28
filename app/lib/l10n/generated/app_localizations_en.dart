@@ -775,6 +775,12 @@ class L10nEn extends L10n {
   }
 
   @override
+  String get pathNpu => 'Computes on the GPU and the NPU together, the fastest way.';
+
+  @override
+  String get pathWithoutNpu => 'Computes on the GPU alone, without the NPU.';
+
+  @override
   String get pathPlainUnused =>
       'Computes in plain arithmetic, which takes 1.2 to 1.5 times as long. The engine cannot use these matrix units yet.';
 
@@ -810,7 +816,7 @@ class L10nEn extends L10n {
   String get featureTimestamps => 'GPU timer';
 
   @override
-  String get featureDsp => 'DSP with matrix units';
+  String get featureDsp => 'NPU';
 
   @override
   String get featureVectors => '256-bit vectors';

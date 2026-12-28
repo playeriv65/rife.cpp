@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds RIFE Kit for Android (arm64), on Linux:
 #   ANDROID_HOME=<SDK> ANDROID_NDK=<NDK r29> JAVA_HOME=<JDK 17> tool/build_android.sh <player> <model.gguf> [release|debug]
-# <player>: the output folder of players/mpv/build_android.sh. With RIFE_HEXAGON_SDK set, the DSP of a Snapdragon is used too (docs/hexagon.md).
+# <player>: the output folder of players/mpv/build_android.sh. With RIFE_HEXAGON_SDK set, the DSP of a Snapdragon is used too (docs/hexagon.md): v81, the
+# generation that src/engine/vulkan/hexagon/hexagon.cpp calls tested.
 # RIFE_REPORTS_ADDRESS: where reports go (docs/release.md); without it the app sends none.
 # The APK is in build/app/outputs/flutter-apk, signed with the debug key of this computer: for tests, not for others.
 set -euo pipefail
@@ -20,7 +21,7 @@ cmake -S "$app/.." -B "$made/rife" -G Ninja -DCMAKE_BUILD_TYPE=Release -DANDROID
 cmake --build "$made/rife" --parallel "${RIFE_JOBS:-$(nproc)}" --target librife.so rife_program > /dev/null  # for Ninja "rife" is the program
 "$bin/llvm-strip" -o "$libs/librife.so" "$made/rife/librife.so"
 "$bin/llvm-strip" -o "$libs/librife_program.so" "$made/rife/rife"  # Android unpacks only names like these
-[ -z "${RIFE_HEXAGON_SDK:-}" ] || cp "$made"/rife/librife_dsp_v*.so "$libs/"
+[ -z "${RIFE_HEXAGON_SDK:-}" ] || cp "$made/rife/librife_dsp_v81.so" "$libs/"
 cp "$player"/lib/arm64-v8a/*.so "$libs/"
 "$bin/aarch64-linux-android31-clang" -shared -O2 -Wall -Wextra -Werror -fvisibility=hidden -s -I"$player/include" -o "$libs/libmpv_host.so" \
   "$app/native/mpv_host.c" -L"$libs" -lmpv -lavcodec
