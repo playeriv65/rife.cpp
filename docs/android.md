@@ -116,8 +116,10 @@ tabs, incognito tabs, bookmarks, history, search suggestions, downloads, the pag
   frames, and the app says so.
 - **The video of a page is shown by our own player wherever that is possible**, below the WebView, which gets a transparent hole there (`web/webview/native`). The page's <video> goes on unseen: it has the sound, the time, the browser's own controls and the
   words of a <track>. The player follows its clock with small changes of speed. While the page scrolls, jumps or changes its size, and whenever the player fails, the hole closes and the page's own picture is there. mpv loads the same address, with the
-  referrer, name and cookies of the browser; from a stream (Media Source Extensions) it gets the pieces that the page hands to its own player, fragmented MP4 or WebM.
-- **WebGPU in the page makes the frames where the player cannot**: videos in a frame of another page, `http:` and `data:` addresses, streams that a worker of the page makes, mirrored or turned ones, those that mpv cannot open or that show nothing within 10 s.
+  referrer, name and cookies of the browser; from a stream (Media Source Extensions) it gets the pictures that the page hands to its own player, fragmented MP4 or WebM, as they come: `fragments.js` and `clusters.js`
+  make small fragments of their own of them, which begin at every key frame, as live pages cut theirs anywhere. mpv decodes from the key frame to where the page is (`players/mpv/patches/0007`).
+- **WebGPU in the page makes the frames where the player cannot**: videos in a frame of another page, `http:` and `data:` addresses, streams that a worker of the page makes, mirrored or turned ones, those that mpv cannot open, that show nothing within 5 s or fall
+  behind twice in that time. An address that does not answer or whose connection breaks is asked once more.
   Nobody has to choose. Before the first new frames the browser holds the clock of the GPU at 700 MHz for the process of the app, see "Power".
 - The player has the levels of RIFE Kit's speed test, WebGPU times itself. A tab that is not seen has no player: it stops its video and gives the memory back. Opening the browser ends a speed test and pauses the film of the player.
 - **What a page can get from it, if its process were taken over:** the engine, the model, preset, language and monitor, and that our player opens an `https:` address. It can change nothing but the times that the engine keeps of itself.

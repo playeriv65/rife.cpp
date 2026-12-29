@@ -18,40 +18,42 @@ const film = (...more) =>
 const near = (a, b) => assert.ok(Math.abs(a - b) < 0.1, `${a} is not ${b}`);
 const byTime = ['-cluster_time_limit', '2000'];
 
-test('appends of a WebM that are cut anywhere give the same pieces', { skip: !ffmpeg }, () => {
-  const all = film('-c:a', 'libopus', ...byTime);
-  const whole = new Clusters().push(all);
-  assert.ok(whole[0].init);
-  const pieces = whole.slice(1);
-  assert.equal(pieces.filter((p) => p.init).length, 0);
-  near(pieces[0].start, 0);
-  near(pieces.at(-1).end, 6);
-  for (const [n, piece] of pieces.entries()) if (n) near(piece.start, pieces[n - 1].end);
-  assert.equal(pieces[0].key, true);
-  for (const size of [7, 1000, 65536]) {
-    const cut = new Clusters();
-    const found = [];
-    for (let at = 0; at < all.length; at += size) found.push(...cut.push(all.slice(at, at + size)));
-    assert.deepEqual(found, whole);
+const cutIn = (all, size, cut = new Clusters()) => {
+  const found = [];
+  for (let at = 0; at < all.length; at += size) found.push(...cut.push(all.slice(at, at + size)));
+  return found;
+};
+const played = (pieces) =>
+  `${execFileSync(ffmpeg, ['-v', 'error', '-f', 'webm', '-i', 'pipe:0', '-map', '0:v', '-f', 'framemd5', '-'], { input: Buffer.concat(pieces) })}`
+    .split('\n')
+    .filter((line) => /^0,/.test(line))
+    .map((line) => line.split(',').at(-1).trim());
+
+test('a film goes on from every key frame, wherever clusters and appends are cut', { skip: !ffmpeg }, () => {
+  const pictures = played([film('-an')]);
+  assert.equal(pictures.length, 144);
+  for (const kind of [byTime, ['-cluster_time_limit', '700'], ['-live', '1', ...byTime]]) {
+    const all = film('-c:a', 'libopus', ...kind);
+    for (const size of [7, 1000, 65536, all.length]) {
+      const [head, ...pieces] = cutIn(all, size);
+      assert.ok(head.init);
+      assert.equal(pieces.filter((p) => p.init).length, 0);
+      for (const [n, piece] of pieces.entries()) if (n) near(piece.start, pieces[n - 1].end);
+      near(pieces[0].start, 0);
+      near(pieces.at(-1).end, 6);
+      const keys = pieces.filter((p) => p.key);
+      assert.deepEqual(keys.map((p) => Math.round(p.start)), [0, 2, 4]); // prettier-ignore
+      assert.deepEqual(played([head.init, ...pieces.map((p) => p.bytes)]), pictures);
+      assert.deepEqual(played([head.init, ...pieces.slice(pieces.indexOf(keys[1])).map((p) => p.bytes)]), pictures.slice(48));
+    }
   }
 });
 
-test('the head and any cluster with a key frame are a film of their own', { skip: !ffmpeg }, () => {
-  const [head, ...pieces] = new Clusters().push(film('-an', ...byTime));
-  const from = pieces.findIndex((p, n) => n && p.key);
-  assert.ok(from > 0);
-  const input = Buffer.concat([head.init, ...pieces.slice(from).map((p) => p.bytes)]);
-  const count = execFileSync(ffmpeg, ['-v', 'error', '-f', 'webm', '-i', 'pipe:0', '-f', 'framehash', '-'], { input });
-  const frames = `${count}`.split('\n').filter((line) => /^0,/.test(line)).length;
-  near(frames / 24, 6 - pieces[from].start);
-});
-
-test('a live stream has clusters without a length', { skip: !ffmpeg }, () => {
-  const all = film('-an', '-live', '1', ...byTime);
-  const found = new Clusters().push(all).slice(1);
-  assert.ok(found.length >= 2);
-  near(found[0].start, 0);
-  near(found[1].start, found[0].end);
+test('the pictures of a long cluster are there as they come', { skip: !ffmpeg }, () => {
+  const all = film('-an', '-cluster_time_limit', '60000', '-cluster_size_limit', '100000000', '-g', '1000');
+  const found = new Clusters().push(all.slice(0, all.length * 0.6));
+  assert.equal(found.length, 2);
+  assert.ok(found[1].key && found[1].end > 2, `until ${found[1].end}`);
 });
 
 test('after a reset a cluster can follow at once', { skip: !ffmpeg }, () => {

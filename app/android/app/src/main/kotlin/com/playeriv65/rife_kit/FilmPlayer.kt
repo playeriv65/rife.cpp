@@ -1,6 +1,7 @@
 package com.playeriv65.rife_kit
 
 import java.io.OutputStream
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -40,17 +41,18 @@ data class FilmSettings(val model: String, val kernels: String, val certificates
 }
 
 /** One video of the page. [address]: null for one that the page puts together itself, whose pieces follow. [headers]: what the browser would say to the site. */
-class Film(val n: Int, val address: String?, val width: Int, val height: Int, var clock: PageClock, var place: FilmPlace, val headers: Headers) {
+class Film(val n: Int, val address: String?, var width: Int, var height: Int, var clock: PageClock, var place: FilmPlace, val headers: Headers) {
   class Headers(val agent: String, val referrer: String, val cookies: String)
 
   val parts = if (address == null) FilmParts() else null
   var shows = false
   var ready = false // the player stands or runs where it should
   var lead = LEAD
-  var first = 0.0 // where a stream has to go to before it is ready
   var offset = 0.0 // s that the page puts a stream later than its pieces say
   var opened = false
   var waits = 0.0 // since when for a picture, in ms
+  var again = false // the site was asked a second time
+  var fell = Double.NEGATIVE_INFINITY // when the player was last too far from the page by itself, in ms
 
   companion object {
     const val LEAD = 0.5 // s of the video
@@ -130,12 +132,23 @@ class FilmPlayer(
     }
     if (!film.opened) return load(film)
     if (!before.runs) film.waits = works.now
-    if (before.jumps(next)) return jump(film)
+    if (before.jumps(next)) {
+      film.waits = works.now
+      return jump(film)
+    }
     if (film.ready && before.runs != next.runs) {
       player["pause"] = if (next.runs) "no" else "yes"
       follower.reset()
       if (next.runs) shown(film)
     }
+  }
+
+  /** The page goes on in another quality. */
+  fun sized(n: Int, width: Int, height: Int) {
+    val film = of(n)?.takeIf { it.width != width || it.height != height } ?: return
+    film.width = width
+    film.height = height
+    tune(film)
   }
 
   fun moved(n: Int, place: FilmPlace) {
@@ -176,7 +189,7 @@ class FilmPlayer(
     val film = film ?: return
     when {
       event == "playback-restart" -> restarted(film)
-      event.startsWith("unplayable ") -> fail(film, "$event $complaint")
+      event.startsWith("unplayable ") -> if (!askAgain(film)) fail(film, "$event $complaint")
     }
   }
 
@@ -218,9 +231,9 @@ class FilmPlayer(
   }
 
   private fun waits(film: Film) {
+    if (film.shows) film.waits = works.now
     hide(film)
     film.ready = false
-    film.waits = works.now
     follower.reset()
     player!!["pause"] = "yes"
   }
@@ -232,15 +245,15 @@ class FilmPlayer(
       waits(film)
       film.opened = true
       player!!["demuxer-lavf-format"] = ""
-      player!!.command("loadfile", film.address, "replace", "-1", "start=$target")
+      player!!.command("loadfile", film.address, "replace", "-1", "start=${seconds(target)}")
       return
     }
     val parts = film.parts!!
-    val first = parts.from(target)
+    // A live page may have less than that ahead: the player waits for the rest
+    val first = parts.from(target) ?: parts.from(now(film))
     film.opened = first != null
     if (first != null || film.ready) waits(film)
     if (first == null) return // the next piece asks again
-    film.first = target
     film.offset = first.offset
     player!!["demuxer-lavf-format"] = if (first.webm) "" else "mov" // mpv has a reader of its own for WebM
     val address = pipe { to ->
@@ -248,13 +261,21 @@ class FilmPlayer(
         works.later(0) { if (this.film === film) works.later(max(0, ((end - now(film)) * 1000).toLong())) { if (this.film === film) load(film) } }
       }
     }
-    player!!.command("loadfile", address, "replace", "-1")
+    player!!.command("loadfile", address, "replace", "-1", "start=${seconds(max(0.0, target - film.offset))}")
+  }
+
+  /** A connection may break, or never answer, and the next one works. */
+  private fun askAgain(film: Film): Boolean {
+    if (film.address == null || film.again || film.shows) return false
+    film.again = true
+    load(film)
+    return true
   }
 
   private fun jump(film: Film) {
     if (film.parts != null) return load(film) // a pipe has no way back
     waits(film)
-    player!!.command("seek", "${ahead(film)}", "absolute+exact")
+    player!!.command("seek", seconds(ahead(film)), "absolute+exact")
   }
 
   /** The picture of the place that it was sent to is there. */
@@ -262,19 +283,6 @@ class FilmPlayer(
     val player = player!!
     if (film.ready) return
     val at = at(film) ?: return
-    if (film.first > at + NEAR) {
-      // The stream begins at a key frame; the way from there is within what the player holds, once it knows that it can go there: it does at the next key frame
-      val held = (HELD.find(player["demuxer-cache-state"].orEmpty())?.groupValues?.get(1)?.toDouble() ?: 0.0) + film.offset
-      val target = ahead(film)
-      if (held < target) {
-        film.waits = works.now // the player does what it can: the rest of the stream is not there yet
-        return works.later(OFTEN / 2) { if (this.film === film) restarted(film) }
-      }
-      player.command("seek", "${target - film.offset}", "absolute+exact")
-      film.first = 0.0
-      return
-    }
-    film.first = 0.0
     val ahead = at - now(film)
     if (!film.clock.runs) {
       if (abs(ahead) > NEAR) return jump(film)
@@ -282,8 +290,8 @@ class FilmPlayer(
       return shown(film)
     }
     if (ahead < 0) {
-      if (film.lead >= MOST_LEAD) return fail(film, "too slow")
-      film.lead *= 2
+      film.lead = (film.lead - ahead / film.clock.rate) * 1.25
+      if (film.lead > MOST_LEAD) return fail(film, "too slow")
       return jump(film)
     }
     film.ready = true
@@ -303,12 +311,19 @@ class FilmPlayer(
     if (count % 10 == 9) look(film, player)
     if (this.film !== film || !film.clock.runs) return
     if (!film.ready) {
-      if (works.now - film.waits > PATIENCE) fail(film, "no picture $complaint")
+      val waited = works.now - film.waits
+      if (waited > PATIENCE) fail(film, "no picture $complaint")
+      else if (waited > PATIENCE / 2 && player["file-format"] == null) askAgain(film)
       return
     }
     if (player["pause"] != "no") return
     val at = at(film) ?: return
-    val factor = follower.speed(at, now(film)) ?: return jump(film)
+    val factor = follower.speed(at, now(film))
+    if (factor == null) {
+      if (works.now - film.fell < FALLS) return fail(film, "falls behind")
+      film.fell = works.now
+      return jump(film)
+    }
     val wanted = film.clock.rate * factor
     if (wanted != speed) player["speed"] = "$wanted"
     speed = wanted
@@ -350,14 +365,17 @@ class FilmPlayer(
 
   companion object {
     private const val FILTER = "@rife"
-    private val HELD = Regex(""""seekable-ranges":\s*\[\{"start":[^,]*,"end":([^}]*)\}""")
     const val RATE = 60 // Hz, what the surface asks the screen for
     private const val MOST_LEAD = 4.0
     private const val NEAR = 0.06
     private const val OFTEN = 100L // ms
-    private const val PATIENCE = 10_000.0 // ms without a picture while the page plays
+    private const val PATIENCE = 5000.0 // ms without a picture while the page plays, which shows its own meanwhile
+    private const val FALLS = 5000.0 // ms in which this may happen once
 
     private val SITE = Regex("^https?://[^/?#]+")
+
+    /** For mpv, which takes a minus as "from the end". */
+    private fun seconds(time: Double) = "%.3f".format(Locale.ROOT, time)
 
     /** What a browser says of the page to another address, by the page's rule. */
     fun referrer(rule: String, page: String, to: String): String {

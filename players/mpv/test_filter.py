@@ -4,6 +4,7 @@ PYTHONPATH=tools uv run python tests/test_checks.py build/stub.gguf
 uv run pytest players/mpv --mpv=<mpv with the patches> --library=build/librife_stub_shared.so --model=build/stub.gguf"""
 
 import json
+import os
 import re
 import socket
 import subprocess
@@ -314,3 +315,17 @@ def test_jumps_and_the_end(play, film):
     mpv.command('set_property', 'pause', False)
     mpv.command('seek', 10, 'absolute')
     mpv.shows(60)
+
+
+def test_a_stream_begins_at_its_target(play, film, tmp_path):
+    """One key frame at its beginning, and no more of it for now: nothing says how far mpv could go in what it holds"""
+    whole = film('24', extra=('-x264-params', 'keyint=9999:scenecut=0'))
+    stream = tmp_path / 'stream'
+    os.mkfifo(stream)
+    mpv = play(film('24'), display=60)
+    mpv.command('loadfile', str(stream), 'replace', -1, 'start=20')
+    with open(stream, 'wb', buffering=0) as to:
+        to.write(whole.read_bytes()[: whole.stat().st_size // 2])
+        assert mpv.until(lambda: (mpv['time-pos'] or 0) >= 20, 5), mpv['time-pos']
+        assert mpv['time-pos'] < 23
+        mpv.shows(60)

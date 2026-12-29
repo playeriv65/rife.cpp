@@ -1,4 +1,9 @@
 [
-  { "name": "Hongguo", "chinese": "红果短剧", "address": "https://hongguoduanju.com/?tab=feed", "desktop": true },
-  { "name": "YouTube", "address": "https://m.youtube.com/" }
+  { "name": "YouTube", "address": "https://m.youtube.com/" },
+  { "name": "Instagram", "address": "https://www.instagram.com/reels/" },
+  { "name": "Weibo", "chinese": "微博", "address": "https://m.weibo.cn/" },
+  { "name": "RedNote", "chinese": "小红书", "address": "https://www.xiaohongshu.com/explore" },
+  { "name": "Reddit", "address": "https://www.reddit.com/" },
+  { "name": "Douyu", "chinese": "斗鱼", "address": "https://m.douyu.com/" },
+  { "name": "Vimeo", "address": "https://vimeo.com/" }
 ]

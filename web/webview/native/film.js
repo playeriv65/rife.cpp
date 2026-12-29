@@ -2,7 +2,7 @@
 // before. The app follows its time with the same video in its own player and shows that below the page; here is the hole through which it is seen. Whenever the two cannot agree (a jump, a page that moves, an
 // error) the hole is closed, and there is the page's own picture, at the right time.
 //
-// To the app (`ask`, one argument): film.open { n, address | parts, referrer, size, clock, place }, film.clock { n, clock }, film.place { n, place }, film.close { n }; pieces of a stream as bytes: the length of a
+// To the app (`ask`, one argument): film.open { n, address | parts, referrer, size, clock, place }, film.clock { n, clock, size }, film.place { n, place }, film.close { n }; pieces of a stream as bytes: the length of a
 // JSON head (little endian), the head { n, init | start, end, key, offset, webm }, the piece.
 // From the app (`told.film`): { n, state: 'shows' | 'hidden' | 'failed' | 'measured', place, why, filter }: `filter` is what the filter of mpv says of itself (players/mpv/README.md). Neither names Android, so an extension could speak the same to a program.
 import { chosen } from '../../dist/page.js';
@@ -84,7 +84,7 @@ export class Film {
   #tell() {
     const { n, video } = this.#film;
     this.#film.told = performance.now();
-    void this.#app.ask('film.clock', { n, clock: clockOf(video) });
+    void this.#app.ask('film.clock', { n, clock: clockOf(video), size: [video.videoWidth, video.videoHeight] });
   }
 
   #look = () => {

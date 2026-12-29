@@ -98,7 +98,13 @@ class WebFilm(context: Context, private val agent: () -> String, private val coo
         val film = Film(n, address, shape.getInt(0), shape.getInt(1), clockOf(said), place, headers)
         works.post { player.open(film) }
       }
-      "film.clock" -> works.post { player.clock(n, clockOf(said)) }
+      "film.clock" -> {
+        val shape = said.getJSONArray("size")
+        works.post {
+          player.sized(n, shape.getInt(0), shape.getInt(1))
+          player.clock(n, clockOf(said))
+        }
+      }
       "film.place" -> {
         val place = placeOf(said)
         if (visibility == View.VISIBLE) put(place)
@@ -191,7 +197,8 @@ class WebFilm(context: Context, private val agent: () -> String, private val coo
         // As in lib/src/android/phone_mpv.dart and player/mpv.conf
         "hwdec" to "mediacodec", "vd-queue-enable" to "no", "display-fps-override" to "${FilmPlayer.RATE}",
         "profile" to "fast", "scale" to "lanczos", "cscale" to "bilinear", "dscale" to "hermite", "correct-downscaling" to "yes", "dither" to "fruit",
-        "demuxer-max-bytes" to "64MiB", "demuxer-max-back-bytes" to "16MiB", "cache" to "yes", "rebase-start-time" to "no",
+        "demuxer-max-bytes" to "64MiB", "demuxer-max-back-bytes" to "16MiB", // A stream goes on as soon as there is more of it
+        "cache" to "yes", "cache-pause" to "no", "rebase-start-time" to "no",
         "keep-open" to "always", "keep-open-pause" to "no", "hr-seek" to "yes",
         "tls-ca-file" to settings.certificates, "tls-verify" to "yes",
       ),

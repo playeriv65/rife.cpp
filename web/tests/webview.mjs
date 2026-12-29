@@ -32,6 +32,11 @@ execFileSync(process.env.RIFE_FFMPEG ?? 'ffmpeg', [
   ...['-v', 'error', '-i', join(work, 'film.mp4'), '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-g', '24'],
   ...['-cluster_time_limit', '1000', join(work, 'film.webm')],
 ]);
+// As it comes from sites that cut the stream where the network does: 0.4 s each, the key frames anywhere in them, pictures out of their order
+execFileSync(process.env.RIFE_FFMPEG ?? 'ffmpeg', [
+  ...['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x192:rate=24', '-t', '20', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '55', '-bf', '3'],
+  ...['-frag_duration', '400000', '-movflags', 'empty_moov+default_base_moof', join(work, 'small.mp4')],
+]);
 // Short films held upright, of the sizes and rates that one follows on another in: the second does with the network of the first, the last does not
 const SHORT = [
   [180, 320, 24],
@@ -130,6 +135,17 @@ Object.assign(PAGES, {
   ],
   '/film_turned': [around('src="/film.mp4" style="transform:scaleX(-1)"', '')],
 });
+// VP9 for the first seconds, then the same buffer goes on with H.264, as YouTube does it when the quality changes
+const changes = `const m = new MediaSource(); v.src = URL.createObjectURL(m); m.onsourceopen = async () => { const b = m.addSourceBuffer('video/webm; codecs="vp9"'); const get = async (url) => (await fetch(url)).arrayBuffer();
+  const add = async (all) => { b.appendBuffer(all); await new Promise((done) => (b.onupdateend = done)); }; const all = await get('/film.webm'); await add(all.slice(0, all.byteLength / 4)); b.abort(); await new Promise((done) => setTimeout(done, 1500));
+  b.changeType('${codec}'); await add(await get('/film.mp4')); };`;
+// A live stream: its times are those of the day, and the browser itself brings them to where the page is
+const live = pieces.replace('const all =', "b.mode = 'sequence'; const all =").replace('/film.mp4', '/small.mp4');
+// Films for the thumb: the page lies behind the player, but its header and buttons over it; a black layer that no finger finds; the picture is larger than the window
+const thumb = `<!doctype html><title>x</title><style>body{margin:0;background:#fff}#app{position:relative;height:600px;background:#000}#dark{position:absolute;inset:0;background:#000;pointer-events:none}
+header{position:fixed;left:0;top:0;width:100%;height:48px;background:#08f;z-index:3}#player{position:absolute;left:0;top:-12px;width:800px;height:624px;overflow:hidden}video{width:100%;height:100%;object-fit:cover;pointer-events:none}</style>
+<div id="app"><header></header><div id="dark"></div></div><div id="player"><video id="v" src="/film.mp4" muted loop autoplay playsinline></video></div>`;
+Object.assign(PAGES, { '/film_changes': [around('', changes)], '/film_live': [around('', live)], '/film_thumb': [thumb] });
 Object.assign(PAGES, { '/film': [around('src="/film.mp4"', '')], '/film_parts': [around('', pieces), strict('')] });
 
 const LINK =
@@ -212,6 +228,14 @@ class App {
   }
   // The next question about a film after what was heard until now
   next = (name, is = () => true, seconds = 10) => until(() => this.films.find(([what, value]) => what === name && is(value))?.[1], name, seconds);
+  // The pieces of a stream that the app has got
+  async pieces(are, seconds = 10) {
+    const [contextId] = this.frames.keys();
+    const all = async () => (await this.page.send('Runtime.evaluate', { contextId, expression: 'rifeParts', returnByValue: true })).result.value;
+    return until(async () => ((found) => are(found) && found)(await all()), 'the pieces', seconds).catch(async (e) => {
+      throw new Error(`${e.message}; ${JSON.stringify((await all()).slice(-3))}`);
+    });
+  }
   // The player has the picture: the hole opens
   async shows({ n, place }) {
     this.say('film', { n, state: 'shows', place });
@@ -378,35 +402,50 @@ const all = {
     const app = await App.open(chrome, `${here}/film_parts`, { film: true });
     const [, open] = await until(() => app.films.find(([what]) => what === 'open'), 'open', 10);
     assert.deepEqual([open.address, open.parts], [undefined, true]);
-    const [frame] = app.frames.keys();
-    const found = await until(
-      async () => {
-        const { result } = await app.page.send('Runtime.evaluate', { contextId: frame, expression: 'rifeParts', returnByValue: true });
-        return result.value.length === 21 && result.value;
-      },
-      'all pieces',
-      10,
-    );
+    const found = await app.pieces((all) => all.at(-1)?.end > 19.9);
     assert.equal(found[0].init, true);
     assert.deepEqual(
-      found.slice(1).map((p) => Math.round(p.start)),
+      found.filter((p) => p.key).map((p) => Math.round(p.start)),
       [...Array(20).keys()],
     );
-    assert.ok(found.every((p) => p.n === open.n && p.length > 100));
+    assert.ok(found.every((p) => p.n === open.n && p.length > 50));
+    return app;
+  },
+  // Pieces of any size, wherever the page cuts them, follow each other by the time of the page, and begin at every key frame
+  async film_live(chrome) {
+    const app = await App.open(chrome, `${here}/film_live`, { film: true });
+    await app.next('open');
+    const found = await app.pieces((all) => all.at(-1)?.end > 19.9);
+    assert.equal(found[0].init, true);
+    const pieces = found.slice(1);
+    pieces.forEach((p, n) => n && assert.ok(Math.abs(p.start - pieces[n - 1].end) < 0.01, `${p.start} after ${pieces[n - 1].end}`));
+    assert.deepEqual(pieces.filter((p) => p.key).map((p) => Math.round((p.start * 24) / 55)), [...Array(9).keys()]); // prettier-ignore
+    assert.ok(pieces[0].start < 0.2);
+    return app;
+  },
+  // Another format in the same buffer
+  async film_changes(chrome) {
+    const app = await App.open(chrome, `${here}/film_changes`, { film: true });
+    const { n } = await app.next('open');
+    const found = await app.pieces((all) => all.at(-1)?.end > 19.9);
+    assert.deepEqual([...new Set(found.filter((p) => !p.init).map((p) => p.webm))], [true, false]);
+    assert.equal(found.filter((p) => p.init).length, 2);
+    assert.ok(!app.films.some(([what]) => what === 'close') && found.every((p) => p.n === n));
+    return app;
+  },
+  async film_thumb(chrome) {
+    const app = await App.open(chrome, `${here}/film_thumb`, { film: true });
+    const open = await app.next('open');
+    assert.equal(open.place.top, -12);
+    const HERE = [[400, 24], [10, 60], [400, 300], [700, 560]]; // prettier-ignore
+    await app.shows(open);
+    assert.deepEqual(await app.colors(HERE), ['0,136,255', '0,255,0', '0,255,0', '0,255,0']);
     return app;
   },
   async film_webm(chrome) {
     const app = await App.open(chrome, `${here}/film_webm`, { film: true });
     const { n } = await app.next('open');
-    const [frame] = app.frames.keys();
-    const found = await until(
-      async () => {
-        const { result } = await app.page.send('Runtime.evaluate', { contextId: frame, expression: 'rifeParts', returnByValue: true });
-        return result.value.at(-1)?.end > 19.9 && result.value;
-      },
-      'all pieces',
-      10,
-    );
+    const found = await app.pieces((all) => all.at(-1)?.end > 19.9);
     assert.equal(found[0].init, true);
     assert.ok(found.slice(1).every((p) => p.n === n && p.webm && p.length > 50));
     return app;
@@ -579,6 +618,15 @@ const all = {
     say();
     await until(async () => (await app.page.evaluate(box)) === 20, 'the monitor', 5);
     assert.notDeepEqual(await app.colors([[60, 60]]), ['0,255,0']);
+    // On a small one, of which the upper edge is out of sight, it leaves the lower edge to the time bar of the page
+    app.films.length = 0;
+    await app.page.evaluate("document.getElementById('b').style.top = '-40px'; v.style.cssText = 'width: 302px; height: 170px'");
+    await app.shows({ n: open.n, place: (await app.next('place', ({ place }) => place.height === 170)).place });
+    say();
+    await wait(300);
+    const [upper, ...lower] = await app.colors([[60, 30], ...[110, 130, 150].map((y) => [200, y])]);
+    assert.notEqual(upper, '0,255,0');
+    assert.deepEqual(lower, Array(3).fill('0,255,0'));
     await app.page.evaluate('v.src = "/short0.mp4"');
     await until(async () => (await app.page.evaluate(box)) === null, 'gone with the film', 5);
     return app;

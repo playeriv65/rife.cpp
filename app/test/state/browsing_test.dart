@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rife_panel/src/model/smoothing.dart';
+import 'package:rife_panel/src/model/web_site.dart';
 import 'package:rife_panel/src/state/browsing.dart';
 import 'package:rife_panel/src/state/models.dart';
 import 'package:rife_panel/src/state/preferences.dart';
@@ -41,10 +42,12 @@ void main() {
 
   test('an icon on the home screen that starts the app waits for the list of sites', () async {
     browsing.dispose();
-    pages.calls.clear();
-    browsing = memoryBrowsing(parts, preferences)..show('https://hongguoduanju.com/?tab=feed');
+    pages
+      ..calls.clear()
+      ..list = const [WebSite('Films', 'https://films.com/', desktop: true)];
+    browsing = memoryBrowsing(parts, preferences)..show('https://films.com/?tab=feed');
     await pumpEventQueue();
-    expect(pages.calls, ['open 1 https://hongguoduanju.com/?tab=feed, desktop']);
+    expect(pages.calls, ['open 1 https://films.com/?tab=feed, desktop']);
     expect(pages.shown, 1);
   });
 

@@ -1,15 +1,26 @@
-// What a page hands to a SourceBuffer, cut into pieces that a player outside of the page can begin and go on with: fragmented MP4 (ISO/IEC 14496-12). A page may cut its appends anywhere
+// What a page hands to a SourceBuffer, cut into pieces that a player outside of the page can begin and go on with: fragmented MP4 (ISO/IEC 14496-12). A page may cut its appends anywhere, and a fragment may be
+// long, or have its key frame in the middle: each piece is a fragment of its own with the pictures that have come so far, and begins anew at every key frame
 const HEAD = 8;
+const LATER = 0x10000; // sample_is_non_sync_sample: needs others before it
 const view = (bytes) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 const name = (bytes, at) => String.fromCharCode(...bytes.subarray(at, at + 4));
 
-function* boxes(bytes) {
+// The size of the box at a place and of its head; undefined: there is more to come
+function sizeOf(bytes, at) {
+  if (bytes.length - at < HEAD) return;
   const data = view(bytes);
-  for (let at = 0; at + HEAD <= bytes.length;) {
-    let size = data.getUint32(at);
-    let head = HEAD;
-    if (size === 1) [size, head] = [Number(data.getBigUint64(at + 8)), 16];
-    if (size < head) return;
+  let [size, head] = [data.getUint32(at), HEAD];
+  if (size === 1) {
+    if (bytes.length - at < 16) return;
+    [size, head] = [Number(data.getBigUint64(at + 8)), 16];
+  }
+  if (size < head) throw new Error('not a fragmented MP4');
+  return { size, head };
+}
+function* boxes(bytes) {
+  for (let at = 0; at < bytes.length;) {
+    const { size, head } = sizeOf(bytes, at) ?? {};
+    if (!size) return;
     yield { type: name(bytes, at + 4), body: bytes.subarray(at + head, at + size) };
     at += size;
   }
@@ -25,111 +36,161 @@ function trackOf(moov) {
     const [mdhd] = inside(trak, 'mdia', 'mdhd');
     const id = view(tkhd).getUint32(tkhd[0] ? 20 : 12);
     const trex = inside(moov, 'mvex', 'trex').find((b) => view(b).getUint32(4) === id);
-    return { id, scale: view(mdhd).getUint32(mdhd[0] ? 20 : 12), duration: trex ? view(trex).getUint32(12) : 0, flags: trex ? view(trex).getUint32(20) : 0 };
+    const [entry, duration, size, flags] = trex ? [8, 12, 16, 20].map((at) => view(trex).getUint32(at)) : [1, 0, 0, 0];
+    return { id, scale: view(mdhd).getUint32(mdhd[0] ? 20 : 12), entry, duration, size, flags };
   }
 }
 
-// From when to when a fragment shows pictures, in seconds, and whether one can begin with it; nothing if it has none
-function times(moof, track) {
+// The pictures of a fragment: { at, size, time, long, flags, shift, entry }; `at`: from the beginning of the moof; times as they are decoded, in ticks, `shift` later they are seen
+function samplesOf(moof, track) {
+  const found = [];
   for (const traf of inside(moof, 'traf')) {
     const [tfhd] = inside(traf, 'tfhd');
-    const head = view(tfhd);
-    if (head.getUint32(4) !== track.id) continue;
-    let { duration, flags } = track;
-    const has = head.getUint32(0) & 0xffffff;
-    let at = 8 + (has & 0x1 ? 8 : 0) + (has & 0x2 ? 4 : 0);
-    if (has & 0x8) [duration, at] = [head.getUint32(at), at + 4];
-    if (has & 0x10) at += 4;
-    if (has & 0x20) flags = head.getUint32(at);
     const [tfdt] = inside(traf, 'tfdt');
-    if (!tfdt) return;
-    let decoded = tfdt[0] ? Number(view(tfdt).getBigUint64(4)) : view(tfdt).getUint32(4);
-    let [from, to, key] = [Infinity, -Infinity, undefined];
+    const head = view(tfhd);
+    if (head.getUint32(4) !== track.id || !tfdt) continue;
+    const own = { ...track };
+    const has = head.getUint32(0);
+    let p = 8 + (has & 0x1 ? 8 : 0);
+    for (const [bit, what] of Object.entries({ 0x2: 'entry', 0x8: 'duration', 0x10: 'size', 0x20: 'flags' }))
+      if (has & bit) ((own[what] = head.getUint32(p)), (p += 4));
+    let time = tfdt[0] ? Number(view(tfdt).getBigUint64(4)) : view(tfdt).getUint32(4);
+    let at = moof.length + 2 * HEAD; // where nothing says it: behind the head of the mdat
     for (const trun of inside(traf, 'trun')) {
       const run = view(trun);
-      const own = run.getUint32(0) & 0xffffff;
-      let p = 8 + (own & 0x1 ? 4 : 0);
-      const first = own & 0x4 ? run.getUint32(p) : undefined;
-      if (own & 0x4) p += 4;
+      const has = run.getUint32(0);
+      let p = 8;
+      const next = () => run.getInt32((p += 4) - 4);
+      if (has & 0x1) at = next();
+      const first = has & 0x4 ? next() >>> 0 : undefined;
       for (let n = 0; n < run.getUint32(4); ++n) {
-        let [long, kind, shift] = [duration, flags, 0];
-        if (own & 0x100) [long, p] = [run.getUint32(p), p + 4];
-        if (own & 0x200) p += 4;
-        if (own & 0x400) [kind, p] = [run.getUint32(p), p + 4];
-        if (n === 0 && first !== undefined) kind = first;
-        if (own & 0x800) [shift, p] = [run.getInt32(p), p + 4];
-        key ??= !(kind & 0x10000);
-        from = Math.min(from, decoded + shift);
-        to = Math.max(to, decoded + shift + long);
-        decoded += long;
+        const long = has & 0x100 ? next() >>> 0 : own.duration;
+        const size = has & 0x200 ? next() >>> 0 : own.size;
+        const said = has & 0x400 ? next() >>> 0 : own.flags;
+        const shift = has & 0x800 ? next() : 0;
+        found.push({ at, size, time, long, shift, flags: n ? said : (first ?? said), entry: own.entry });
+        at += size;
+        time += long;
       }
     }
-    return key === undefined ? undefined : { start: from / track.scale, end: to / track.scale, key };
   }
+  // Where all are said to be key frames nobody has said anything: one can begin with the first of them
+  if (found.every(({ flags }) => !(flags & LATER))) for (const s of found.slice(1)) s.flags |= LATER;
+  return found;
 }
 
-const join = (parts) => {
+export const join = (parts) => {
   const all = new Uint8Array(parts.reduce((sum, p) => sum + p.length, 0));
   let at = 0;
   for (const p of parts) (all.set(p, at), (at += p.length));
   return all;
 };
+const words = (...all) => {
+  const bytes = new Uint8Array(4 * all.length);
+  all.forEach((word, n) => view(bytes).setUint32(4 * n, word)); // the last 32 bits, also of a negative one
+  return bytes;
+};
+const box = (type, ...parts) => {
+  const body = join(parts);
+  return join([words(HEAD + body.length), new TextEncoder().encode(type), body]);
+};
+// A fragment with these pictures alone
+function fragment(id, samples, pictures) {
+  const [{ time, entry }] = samples;
+  const moof = (data) =>
+    box(
+      'moof',
+      box('mfhd', words(0, 1)),
+      box(
+        'traf',
+        box('tfhd', words(0x020002, id, entry)), // default-base-is-moof
+        box('tfdt', words(0x01000000, Math.floor(time / 2 ** 32), time % 2 ** 32)),
+        box('trun', words(0x01000f01, samples.length, data, ...samples.flatMap((s) => [s.long, s.size, s.flags, s.shift]))),
+      ),
+    );
+  return join([moof(moof(0).length + HEAD), box('mdat', ...pictures)]);
+}
 
 export class Fragments {
-  #waiting = [];
-  #length = 0;
-  #need = HEAD;
+  #rest = new Uint8Array(); // not yet read
+  #place = 0; // of these, from the beginning of the last moof
+  #left = 0; // bytes of the mdat that is being read
+  #samples = []; // of this fragment, that are still to come
   #type; // the file's ftyp, which belongs to what follows
-  #moof;
   #track;
+  #shift; // ticks from decoding a picture to its time, as a key frame has it: with it the pieces follow each other without a gap, in whatever order their pictures are seen
 
   // The pieces that these bytes complete: { init: bytes } or { bytes, start, end, key }
   push(bytes) {
-    this.#waiting.push(bytes);
-    this.#length += bytes.length;
+    const all = this.#rest.length ? join([this.#rest, bytes]) : bytes;
     const found = [];
-    while (this.#length >= this.#need) {
-      const all = this.#waiting.length === 1 ? this.#waiting[0] : join(this.#waiting);
-      this.#waiting = [all];
-      let size = view(all).getUint32(0);
-      if (size === 1 && all.length < 16) {
-        this.#need = 16;
-        break;
+    let at = 0;
+    const go = (length) => ((at += length), (this.#place += length));
+    for (;;) {
+      if (this.#left) {
+        const [samples, pictures] = [[], []];
+        const end = this.#place + this.#left;
+        const from = at - this.#place;
+        while (this.#samples.length && this.#samples[0].at + this.#samples[0].size <= Math.min(end, all.length - from)) {
+          const s = this.#samples.shift();
+          samples.push(s);
+          pictures.push(all.subarray(from + s.at, from + s.at + s.size));
+        }
+        found.push(...this.#pieces(samples, pictures));
+        const next = Math.min(this.#samples[0]?.at ?? end, end, all.length - from) - this.#place;
+        if (next < 0) throw new Error('not a fragmented MP4');
+        go(next);
+        this.#left -= next;
+        if (this.#left) break;
+        continue;
       }
-      if (size === 1) size = Number(view(all).getBigUint64(8));
-      if (size < HEAD) throw new Error('not a fragmented MP4');
-      this.#need = size;
-      if (all.length < size) break;
-      const piece = this.#box(all.slice(0, size));
-      if (piece) found.push(piece);
-      const rest = all.subarray(size);
-      this.#waiting = rest.length ? [rest] : [];
-      this.#length = rest.length;
-      this.#need = HEAD;
+      const { size, head } = sizeOf(all, at) ?? {};
+      if (!size) break;
+      const type = name(all, at + 4);
+      if (type === 'mdat') {
+        go(head);
+        this.#left = size - head;
+        continue;
+      }
+      if (all.length - at < size) break;
+      const init = this.#box(type, all.slice(at, at + size), head);
+      if (init) found.push(init);
+      go(size);
     }
+    this.#rest = all.slice(at);
     return found;
   }
 
-  #box(bytes) {
-    const [box] = boxes(bytes);
-    if (box.type === 'ftyp') this.#type = bytes;
-    if (box.type === 'moov') {
-      this.#track = trackOf(box.body);
+  #box(type, bytes, head) {
+    if (type === 'ftyp') this.#type = bytes;
+    if (type === 'moov') {
+      [this.#track, this.#shift, this.#samples] = [trackOf(bytes.subarray(head)), undefined, []];
       return this.#track && { init: join([this.#type ?? new Uint8Array(), bytes]) };
     }
-    if (box.type === 'moof') this.#moof = bytes;
-    if (box.type !== 'mdat' || !this.#moof || !this.#track) return;
-    const moof = this.#moof;
-    this.#moof = undefined;
-    const when = times([...boxes(moof)][0].body, this.#track);
-    return when && { ...when, bytes: join([moof, bytes]) };
+    if (type === 'moof') [this.#samples, this.#place] = [this.#track ? samplesOf(bytes.subarray(head), this.#track) : [], 0];
+  }
+
+  // Nobody can begin before the first key frame
+  *#pieces(samples, pictures) {
+    for (let n = 0; n < samples.length;) {
+      const key = !(samples[n].flags & LATER);
+      let end = n + 1;
+      while (end < samples.length && samples[end].flags & LATER) ++end;
+      if (key) this.#shift ??= samples[n].shift;
+      if (this.#shift !== undefined) {
+        const { time, long } = samples[end - 1];
+        const { id, scale } = this.#track;
+        const [start, stop] = [samples[n].time, time + long].map((ticks) => (ticks + this.#shift) / scale);
+        yield { start, end: stop, key, bytes: fragment(id, samples.slice(n, end), pictures.slice(n, end)) };
+      }
+      n = end;
+    }
   }
 
   // The page begins anew, in the middle of a box or not
   reset() {
-    this.#waiting = [];
-    this.#length = 0;
-    this.#need = HEAD;
-    this.#moof = undefined;
+    this.#rest = new Uint8Array();
+    this.#left = 0;
+    this.#samples = [];
   }
 }

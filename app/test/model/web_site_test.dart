@@ -24,7 +24,7 @@ void main() {
     final sites = WebSite.listFrom(File('../web/webview/sites/sites.json').readAsStringSync());
     expect(sites.every((site) => site.address.startsWith('https://') && site.host.contains('.')), isTrue);
     expect(sites.map((site) => site.host).toSet(), hasLength(sites.length));
-    expect(sites.first.nameIn('zh'), '红果短剧');
-    expect(sites.first.nameIn('en'), 'Hongguo');
+    final douyu = sites.singleWhere((site) => site.host == 'douyu.com');
+    expect((douyu.nameIn('zh'), douyu.nameIn('en')), ('斗鱼', 'Douyu'));
   });
 }

@@ -20,12 +20,14 @@ class FilmParts(private val most: Long = MOST) {
   private var closed = false
 
   @Synchronized fun begin(bytes: ByteArray) {
-    init = bytes
+    if (!init.contentEquals(bytes)) init = bytes
   }
 
   @Synchronized fun add(part: Part) {
     part.init = init
-    parts.values.filter { it.start < part.end - EDGE && it.end > part.start + EDGE }.forEach(::remove) // the same place in another quality
+    // The same place in another quality
+    val before = parts.floorKey(part.start) ?: part.start
+    parts.subMap(before, true, maxOf(before, part.end - EDGE), false).values.filter { it.end > part.start + EDGE }.forEach(::remove)
     parts.put(part.start, part)?.let { size -= it.bytes.size }
     size += part.bytes.size
     while (size > most && parts.size > 1) remove(if (part.start > parts.firstKey()) parts.firstEntry().value else parts.lastEntry().value)
@@ -48,7 +50,7 @@ class FilmParts(private val most: Long = MOST) {
   /** What follows [part], once the page has it; null when it is of another kind, or nothing more comes. */
   @Synchronized private fun after(part: Part): Part? {
     while (!closed) {
-      parts.higherEntry(part.start + EDGE)?.value?.takeIf { it.start - part.end < GAP }?.let { return if (it.goesWith(part)) it else null }
+      parts.higherEntry(maxOf(part.start, part.end - EDGE))?.value?.takeIf { it.start - part.end < GAP }?.let { return if (it.goesWith(part)) it else null }
       (this as Object).wait()
     }
     return null
@@ -78,7 +80,7 @@ class FilmParts(private val most: Long = MOST) {
 
   private companion object {
     const val MOST = 96L shl 20
-    const val EDGE = 0.01 // s
+    const val EDGE = 0.004 // s, less than any picture is seen
     const val GAP = 0.2
   }
 }

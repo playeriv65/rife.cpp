@@ -7,6 +7,7 @@ import { line, nameOf, say, type Language, type Now } from './words.js';
 const SECONDS = 60; // that the bars show
 const [WIDTH, BARS] = [234, 44]; // CSS pixels of these
 const HEIGHT = 340; // more than it has with all of its rows
+const BAR = 56; // that stay free at the lower edge of a small video: there the page has its time bar
 const SOFT = '#b0b0b0';
 const ACCENT = '#7dabff';
 const WARN = '#ffc145';
@@ -53,11 +54,11 @@ export class Monitor {
       this.unit,
     );
     const card = make(
-      'box-sizing:border-box;padding:12px 16px 14px;border:1px solid #ffffff1f;border-radius:14px;background:#16161699',
+      'box-sizing:border-box;max-height:100%;overflow:hidden;padding:12px 16px 14px;border:1px solid #ffffff1f;border-radius:14px;background:#16161699',
       ...[top, time, share, this.bars, this.why, ...others],
     );
     this.element = make(
-      `display:none;position:absolute;left:8px;top:8px;width:268px;height:${HEIGHT}px;max-width:calc(100% - 16px);max-height:calc(100% - 16px);contain:strict;pointer-events:none;color:#f2f2f2;text-align:start;white-space:nowrap;font:13px/20px Roboto,system-ui,'Microsoft YaHei UI','PingFang SC',sans-serif;font-variant-numeric:tabular-nums`,
+      `display:none;position:absolute;left:8px;top:8px;width:268px;height:${HEIGHT}px;max-width:calc(100% - 16px);max-height:calc(100% - ${8 + BAR}px);contain:strict;pointer-events:none;color:#f2f2f2;text-align:start;white-space:nowrap;font:13px/20px Roboto,system-ui,'Microsoft YaHei UI','PingFang SC',sans-serif;font-variant-numeric:tabular-nums`,
       card,
     );
   }

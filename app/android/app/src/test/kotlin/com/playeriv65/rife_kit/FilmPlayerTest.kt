@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** A page and a player that are not there, with a clock that goes only when the test says so. */
-private class Bench(private val opens: Double = 200.0, first: FilmSettings? = SETTINGS) : Works, Mpv {
+private class Bench(var opens: Double = 200.0, first: FilmSettings? = SETTINGS) : Works, Mpv {
   private class Work(val at: Double, val n: Int, val what: () -> Unit)
 
   override var now = 1000.0
@@ -49,14 +49,20 @@ private class Bench(private val opens: Double = 200.0, first: FilmSettings? = SE
       from = to
       since = now
       values["time-pos"] = "there"
+      values["file-format"] = "mp4"
       film.happened("playback-restart")
     }
+  }
+
+  /** It stood still that long, in seconds. */
+  fun falls(by: Double) {
+    from -= by
   }
 
   override fun command(vararg words: String): Boolean {
     commands += words.joinToString(" ")
     when (words[0]) {
-      "loadfile" -> move(words.getOrNull(4)?.substringAfter("start=")?.toDouble() ?: streamed)
+      "loadfile" -> values.remove("file-format").also { move(words[4].substringAfter("start=").toDouble()) }
       "seek" -> move(words[1].toDouble())
       "stop" -> ++asked
     }
@@ -78,7 +84,6 @@ private class Bench(private val opens: Double = 200.0, first: FilmSettings? = SE
     else -> values[name]
   }
 
-  var streamed = 0.0 // where the first piece of a stream is, by its own time
   val stream = ByteArrayOutputStream()
 
   val said = mutableListOf<FilmSaid>()
@@ -128,7 +133,7 @@ class FilmPlayerTest {
   @Test fun `it opens ahead, waits for the page and is shown in step with it`() {
     val b = Bench()
     b.open()
-    assertTrue(b.commands.any { it == "loadfile https://a.com/film.mp4 replace -1 start=10.5" })
+    assertTrue(b.commands.any { it == "loadfile https://a.com/film.mp4 replace -1 start=10.500" })
     assertEquals(emptyList<String>(), b.states)
     b.plays(2.0)
     assertEquals(listOf("shows"), b.states)
@@ -146,12 +151,54 @@ class FilmPlayerTest {
     assertEquals(listOf("failed", "over"), far.states)
   }
 
+  @Test fun `a site that does not answer, or whose connection breaks, is asked once more`() {
+    val silent = Bench(opens = 1e6)
+    silent.open()
+    silent.plays(2.0)
+    silent.opens = 200.0
+    silent.plays(2.0)
+    val broken = Bench(opens = 1e6)
+    broken.open()
+    broken.plays(0.5)
+    broken.opens = 200.0
+    broken.film.happened("unplayable loading failed")
+    broken.plays(1.0)
+    for (b in listOf(silent, broken)) {
+      assertEquals(listOf("shows"), b.states)
+      assertEquals(2, b.commands.count { it.startsWith("loadfile") })
+      assertEquals(0.0, b.off, 0.02)
+    }
+  }
+
   @Test fun `a video that is never there leaves it to the page`() {
     val b = Bench(opens = 1e6)
     b.open()
-    b.plays(11.0)
+    b.plays(4.5)
+    assertEquals(emptyList<String>(), b.states)
+    b.plays(1.0)
     assertEquals(listOf("failed", "over"), b.states)
     assertNull(b.film.film)
+  }
+
+  @Test fun `a player that falls behind catches up once, and then leaves it to the page`() {
+    val b = Bench()
+    b.open()
+    b.plays(2.0)
+    b.falls(1.0)
+    b.plays(2.0)
+    assertEquals(listOf("shows", "hidden", "shows"), b.states)
+    b.falls(1.0)
+    b.plays(1.0)
+    assertEquals(listOf("failed", "over"), b.states.takeLast(2))
+  }
+
+  @Test fun `another quality of the page is another level`() {
+    val b = Bench()
+    b.open(width = 640, height = 360)
+    b.film.sized(1, 640, 360)
+    assertFalse(b.commands.any { "level" in it })
+    b.film.sized(1, 1920, 1080)
+    assertEquals("vf-command @rife level max-720/3", b.commands.last())
   }
 
   @Test fun `a pause stands, and goes on without a jump`() {
@@ -251,7 +298,7 @@ class FilmPlayerTest {
     val unplayable = Bench()
     unplayable.open()
     unplayable.film.happened("log error ffmpeg: https: 403")
-    unplayable.film.happened("unplayable loading failed")
+    repeat(2) { unplayable.film.happened("unplayable loading failed") }
     assertEquals("unplayable loading failed log error ffmpeg: https: 403", unplayable.said.first { it.state == "failed" }.why)
     for ((filter, why) in listOf("""{"state":"failed","error":"no memory"}""" to "no memory", """{"state":"enough"}""" to "enough")) {
       val b = Bench()
@@ -294,31 +341,32 @@ class FilmPlayerTest {
 
   @Test fun `a stream begins with its piece and by the time of the page`() {
     val b = Bench()
-    b.streamed = 0.0
     b.open(address = null)
     b.film.begins(1, byteArrayOf(9))
     b.film.part(4.0, 6.0, offset = 10.0)
     assertFalse(b.commands.any { it.startsWith("loadfile") })
     b.film.part(10.0, 14.0, offset = 10.0, webm = true)
-    assertTrue(b.commands.any { it == "loadfile fdclose://7 replace -1" })
+    assertTrue(b.commands.any { it == "loadfile fdclose://7 replace -1 start=0.500" })
     assertEquals("", b.values["demuxer-lavf-format"])
-    // What mpv holds after its last key frame it cannot be sent to yet
-    b.values["demuxer-cache-time"] = "4"
-    b.values["demuxer-cache-state"] = """{"cache-end":4.0,"seekable-ranges":[{"start":0.0,"end":0.4}]}"""
-    b.plays(12.0)
-    assertFalse(b.commands.any { it.startsWith("seek") })
-    assertFalse("failed" in b.states)
-    b.values["demuxer-cache-state"] = """{"cache-end":4.0,"seekable-ranges":[{"start":0.0,"end":20.0}]}"""
     b.plays(2.0)
-    assertEquals(12.5, b.commands.single { it.startsWith("seek") }.split(" ")[1].toDouble(), 0.3)
-    assertEquals("shows", b.states.last())
+    assertEquals(listOf("shows"), b.states)
+    assertEquals(0.0, b.off + 10.0, 0.02)
     assertEquals(10.0, b.film.film!!.offset, 0.0)
+  }
+
+  @Test fun `a live page has little ahead, and its times are those of the day`() {
+    val b = Bench()
+    val day = 1.8e9
+    b.open(address = null)
+    b.film.begins(1, byteArrayOf(9))
+    b.film.part(9.0, 10.2, offset = -day)
+    assertTrue(b.commands.any { it == "loadfile fdclose://7 replace -1 start=1800000010.500" })
   }
 
   @Test fun `a stream whose pieces do not come leaves it to the page`() {
     val b = Bench()
     b.open(address = null)
-    b.plays(11.0)
+    b.plays(6.0)
     assertEquals(listOf("failed", "over"), b.states)
   }
 
@@ -330,5 +378,37 @@ class FilmPlayerTest {
     assertEquals("", FilmPlayer.referrer("no-referrer", page, "https://a.com/film.mp4"))
     assertEquals("a=1; path=/; domain=v.a.com\nb=x=y; path=/; domain=v.a.com", FilmPlayer.cookiesFor("https://v.a.com:8443/film.mp4", "a=1; b=x=y"))
     assertEquals("", FilmPlayer.cookiesFor("https://a.com/", null))
+  }
+}
+
+class FilmPartsTest {
+  private fun part(start: Double, end: Double, name: Int, key: Boolean = false) = FilmParts.Part(start, end, key, 0.0, false, byteArrayOf(name.toByte()))
+
+  private fun FilmParts.all(time: Double): List<Int> {
+    val out = ByteArrayOutputStream()
+    write(from(time)!!, out) { close() }
+    return out.toByteArray().map { it.toInt() }
+  }
+
+  @Test fun `pictures that come one by one follow each other`() {
+    val parts = FilmParts()
+    parts.begin(byteArrayOf(9))
+    for (n in 0 until 240) parts.add(part(n / 120.0, (n + 1) / 120.0 + if (n % 3 == 0) 0.001 else -0.001, n % 100, key = n % 120 == 0))
+    parts.begin(byteArrayOf(9)) // the same again changes nothing
+    parts.add(part(2.0, 2.1, 77))
+    parts.begin(byteArrayOf(8))
+    parts.add(part(2.1, 2.2, 78, key = true)) // another kind: the end of this stream
+    assertEquals(listOf(9) + (120 until 240).map { it % 100 } + 77, parts.all(1.5))
+    assertEquals(listOf(9), parts.all(0.5).take(1))
+  }
+
+  @Test fun `another quality takes the place of the one before`() {
+    val parts = FilmParts()
+    parts.begin(byteArrayOf(9))
+    for (n in 0 until 6) parts.add(part(n.toDouble(), n + 1.0, n, key = n % 2 == 0))
+    parts.begin(byteArrayOf(8))
+    for (n in 2 until 6) parts.add(part(n.toDouble(), n + 1.0, 10 + n, key = n % 2 == 0))
+    assertEquals(listOf(9, 0, 1), parts.all(1.5))
+    assertEquals(8, FilmParts().run { begin(byteArrayOf(8)); add(part(0.0, 1.0, 1, key = true)); from(0.5)!!.init[0].toInt() })
   }
 }

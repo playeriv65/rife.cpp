@@ -29,7 +29,10 @@ class FilmMonitor {
     }
     const numbers = numbersOf(filter, Math.max(0, left - this.#left));
     this.#left = left;
-    const { left: x, top: y, width, height } = video.getBoundingClientRect();
+    // What is seen of the video
+    const box = video.getBoundingClientRect();
+    const [x, y] = [box.left, box.top].map((at) => Math.max(0, at));
+    const [width, height] = [Math.min(innerWidth, box.right) - x, Math.min(innerHeight, box.bottom) - y];
     const px = { all: 'initial', position: 'fixed', left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`, 'pointer-events': 'none' };
     for (const [k, v] of Object.entries(px)) this.#host.style.setProperty(k, v, 'important');
     // What came to the top last lies above: a video on full screen, or this

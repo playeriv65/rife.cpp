@@ -59,6 +59,9 @@ class MemoryWebPages implements WebPages {
   final gone = StreamController<int>.broadcast();
   late bool Function(int tab, String host) starts;
   late int Function(int opener) opens;
+
+  /// In the place of the sites of the package.
+  List<WebSite>? list;
   int? shown;
   bool covered = false;
 
@@ -89,7 +92,8 @@ class MemoryWebPages implements WebPages {
   Future<void> end() => [icon.close(), told.close(), signs.close(), links.close(), offered.close(), gone.close()].wait;
 
   @override
-  Future<List<WebSite>> get sites async => WebSite.listFrom(File('../web/webview/sites/sites.json').readAsStringSync());
+  Future<List<WebSite>> get sites async =>
+      list ?? WebSite.listFrom(File('../web/webview/sites/sites.json').readAsStringSync());
   @override
   Future<String?> get opened async => null;
   @override

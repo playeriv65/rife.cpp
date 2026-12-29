@@ -46,17 +46,32 @@ const covers = (e) => {
   return opacity === '1' && (/^rgb\(/.test(backgroundColor) || e.matches('img, canvas'));
 };
 
-// What nobody sees behind a video, as something else covers it there, and the rest of what lies behind
+// Fingers go through much of what is seen, and also through many a video: for this question they do not
+const TOUCHED = new CSSStyleSheet();
+TOUCHED.replaceSync('*, ::before, ::after { pointer-events: auto !important }');
+
+// What nobody sees behind a video, as something else covers it there, the rest of what lies behind, and what holds something that lies over the video: the header of a page, for example
 function behind(video) {
+  document.adoptedStyleSheets.push(TOUCHED);
+  try {
+    return look(video);
+  } finally {
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== TOUCHED);
+  }
+}
+function look(video) {
   const { left, top, right, bottom, width, height } = video.getBoundingClientRect();
   const seen = new Set();
   const covered = new Set();
+  const holds = new Set();
   const covering = new Map([[video, covers(video)]]);
   for (const x of POINTS)
     for (const y of POINTS) {
       const all = document.elementsFromPoint(left + x * width, top + y * height);
+      const own = all.indexOf(video);
+      for (const e of all.slice(0, Math.max(0, own))) for (let p = up(e); p && !holds.has(p); p = up(p)) holds.add(p);
       let under = covering.get(video);
-      for (const e of all.slice(all.indexOf(video) + 1 || all.length)) {
+      for (const e of all.slice(own + 1 || all.length)) {
         (under ? covered : seen).add(e);
         if (!covering.has(e)) covering.set(e, covers(e));
         under ||= covering.get(e);
@@ -68,7 +83,7 @@ function behind(video) {
       Math.max(box.left, 0) < left || Math.max(box.top, 0) < top || Math.min(box.right, innerWidth) > right || Math.min(box.bottom, innerHeight) > bottom;
     if (beside || seen.has(e)) (covered.delete(e), seen.add(e));
   }
-  return { seen, covered };
+  return { seen, covered, holds };
 }
 
 export class Hole {
@@ -82,21 +97,23 @@ export class Hole {
     const place = pictureOf(video);
     const above = new Set();
     for (let e = up(video); e; e = up(e)) above.add(e);
-    const { seen, covered } = behind(video);
+    const { seen, covered, holds } = behind(video);
     // Behind a hole the browser draws all that is there, and it has not much memory for that: a cut of each element inside of another one takes it all, and so does what nobody could see
     const outermost = (all) => {
       const others = new Set([...all].filter((e) => !above.has(e)));
-      return [...others].filter((e) => !others.has(e.parentElement));
+      return [...others].filter((e) => !holds.has(e) && !(others.has(e.parentElement) && !holds.has(e.parentElement)));
     };
     for (const e of outermost(covered)) this.#set(e, 'opacity', '0');
     for (const e of outermost(seen)) this.#set(e, 'clip-path', without(this.#within(e, place)));
     const root = document.documentElement;
     const { body } = document;
-    const colors = new Map([video, ...above].map((e) => [e, getComputedStyle(e).backgroundColor]));
+    const behindAndOver = [...seen, ...covered].filter((e) => holds.has(e) && !above.has(e)); // only their own color goes
+    const all = [video, ...above, ...behindAndOver];
+    const colors = new Map(all.map((e) => [e, getComputedStyle(e).backgroundColor]));
     const pictured = (e) => getComputedStyle(e).backgroundImage !== 'none';
     // The color of the page as a whole is that of <html>, or else of <body>, or else white
     const whole = [root, body].find((e) => e && (!clear(getComputedStyle(e).backgroundColor) || pictured(e)));
-    for (const e of [video, ...above]) {
+    for (const e of all) {
       if (e === root || e === whole) continue;
       if (clear(colors.get(e)) && !pictured(e)) continue;
       if (covered.has(e)) this.#set(e, 'background', 'none');

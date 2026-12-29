@@ -4,6 +4,7 @@ import { Clusters } from './clusters.js';
 import { Fragments } from './fragments.js';
 
 const KEPT = 64 << 20; // bytes for each video; the oldest go first
+const EDGE = 0.004; // s, less than any picture is seen
 
 (() => {
   if (!globalThis.MediaSource) return;
@@ -19,6 +20,10 @@ const KEPT = 64 << 20; // bytes for each video; the oldest go first
 
   class Track {
     constructor(type) {
+      this.is(type);
+    }
+    // Also in the middle: a page may go on in another format (changeType)
+    is(type) {
       this.webm = /^video\/webm/.test(type);
       this.cut = this.webm ? new Clusters() : new Fragments();
     }
@@ -32,7 +37,11 @@ const KEPT = 64 << 20; // bytes for each video; the oldest go first
       if (this.broken) return;
       try {
         const bytes = (ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data)).slice();
-        for (const piece of this.cut.push(bytes)) this.#take(piece, buffer.timestampOffset);
+        const pieces = this.cut.push(bytes);
+        const take = () => pieces.forEach((piece) => this.#take(piece, buffer.timestampOffset));
+        // In this mode the browser itself chooses the offset, while it reads the bytes
+        if (buffer.mode === 'sequence') buffer.addEventListener('update', take, { once: true });
+        else take();
       } catch (e) {
         this.broken = true; // not what it says it is
         this.parts = [];
@@ -46,9 +55,10 @@ const KEPT = 64 << 20; // bytes for each video; the oldest go first
         return;
       }
       const part = { bytes: piece.bytes, start: piece.start + offset, end: piece.end + offset, key: piece.key, offset, webm: this.webm, of: this.init };
-      this.parts = this.parts.filter((p) => p.end <= part.start + 0.01 || p.start >= part.end - 0.01); // the same place once more, in another quality
-      const at = this.parts.findIndex((p) => p.start > part.start);
-      this.parts.splice(at < 0 ? this.parts.length : at, 0, part);
+      // Most follow the last one; or it is the same place once more, in another quality
+      if (this.parts.at(-1)?.end > part.start + EDGE) this.parts = this.parts.filter((p) => p.end <= part.start + EDGE || p.start >= part.end - EDGE);
+      const at = this.parts.findLastIndex((p) => p.start < part.start) + 1;
+      this.parts.splice(at, 0, part);
       this.size = this.parts.reduce((sum, p) => sum + p.bytes.length, 0);
       while (this.size > KEPT && this.parts.length > 1) this.size -= this.parts.shift().bytes.length;
       for (const tell of this.listeners) tell(part);
@@ -77,6 +87,7 @@ const KEPT = 64 << 20; // bytes for each video; the oldest go first
     known.set(source, track);
   });
   after(SourceBuffer, 'appendBuffer', (buffer, _, [data]) => tracks.get(buffer)?.add(buffer, data));
+  after(SourceBuffer, 'changeType', (buffer, _, [type]) => tracks.get(buffer)?.is(type));
   after(SourceBuffer, 'abort', (buffer) => tracks.get(buffer)?.cut.reset());
 
   // The script of the app in its own world asks for a video by its address and hears of every piece, those from before first

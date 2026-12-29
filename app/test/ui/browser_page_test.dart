@@ -76,20 +76,20 @@ void main() {
 
   testWidgets('a site is opened, gets new frames at once and goes to the home screen', (tester) async {
     await open(tester);
-    await tester.tap(find.text('红果短剧'));
+    await tester.tap(find.text('微博'));
     await tester.pump();
-    expect(pages.calls, ['open 1 https://hongguoduanju.com/?tab=feed, desktop']);
+    expect(pages.calls, ['open 1 https://m.weibo.cn/']);
     expect(pages.settings, {'level': 'smooth'});
-    expect(pages.starts(1, 'hongguoduanju.com'), isTrue);
+    expect(pages.starts(1, 'm.weibo.cn'), isTrue);
 
-    await loaded(tester, 'https://hongguoduanju.com/player/1');
-    expect(find.text('hongguoduanju.com'), findsOneWidget);
+    await loaded(tester, 'https://m.weibo.cn/detail/1');
+    expect(find.text('weibo.cn'), findsOneWidget);
     expect(pages.placed!.width, 400);
     pages.calls.clear();
     await choose(tester, '添加到桌面');
     expect(pages.covered, isFalse);
     await press(tester, find.byTooltip('刷新'));
-    expect(pages.calls, ['pin 红果短剧 https://hongguoduanju.com/player/1', 'reload']);
+    expect(pages.calls, ['pin 微博 https://m.weibo.cn/detail/1', 'reload']);
   });
 
   testWidgets('the page is where it will be, also while its route slides in', (tester) async {
