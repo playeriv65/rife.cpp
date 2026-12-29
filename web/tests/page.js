@@ -1,8 +1,9 @@
 // What the tests and measurements do inside of the browser
-import { describe } from '../dist/device.js';
 import { begin } from '../dist/drawing.js';
+import { describe } from '../dist/facts.js';
 import { rates } from '../dist/kit.js';
 import { kernels } from '../dist/kernels.js';
+import { kernels as opponents } from '../dist/opponents.js';
 import { play } from '../dist/player.js';
 import { convert as converted } from '../dist/convert.js';
 import { Film } from '../dist/film.js';
@@ -77,7 +78,7 @@ export async function compile() {
   const took = {};
   const half = gpu.features.has('shader-f16');
   const wide = !gpu.features.has('texture-formats-tier1');
-  for (const [name, { wgsl: source, constants, textures }] of Object.entries(kernels)) {
+  for (const [name, { wgsl: source, constants, textures }] of Object.entries(await kernels())) {
     if (!half && !name.endsWith('_fp32_only')) continue;
     const wgsl = texels(source, wide);
     const start = performance.now();
@@ -138,7 +139,7 @@ export async function frames(folder) {
   const sources = [];
   for (let i = 0; i < count; ++i) sources.push({ id: i, source: planes(rife, new Uint8Array(await bytes(`${folder}/${i}.bin`))) });
   for (const [i, { a, b, t, level, beside, ahead }] of calls.entries()) {
-    if (beside) await rife.beside(beside.method, beside.area);
+    if (beside) await rife.beside(beside.method, beside.area, await opponents());
     if (ahead !== undefined) {
       rife.take(sources[b + 1], level);
       if (ahead && !rife.ahead(b, b + 1, level)) throw new Error('nothing was begun');

@@ -766,11 +766,11 @@ async function home(app, [id, other]) {
     await app.page.send('Page.enable');
     await app.page.send('Page.bringToFront');
     await app.ready();
-    if (process.env.RIFE_REPORTS_ADDRESS) {
-      await app.sees('No thanks', 120); // it asks whether it may send what the test found
-      await app.key('Escape');
-    }
-    await app.sees('Measure again', 120);
+    // A page that was built with an address for reports asks first whether it may send what the test found, and nothing behind the question has a name
+    const asks = app.place('No thanks');
+    await app.sees('Measure again', 120, `${asks} || ${app.place('Measure again')}`);
+    if (await app.page.evaluate(asks)) await app.key('Escape');
+    await app.sees('Measure again', 5);
     await app.shot('home');
     const kept = async () => JSON.parse(await app.page.evaluate(`chrome.storage.local.get('rife-kit').then((all) => all['rife-kit'])`));
     const found = Object.values((await kept()).speed)[0].sizes[0].presets.find(({ fps }) => fps === 60);

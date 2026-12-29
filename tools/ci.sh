@@ -64,6 +64,7 @@ case ${1:?part} in
     npm ci
     npx prettier --check .
     npm run build
+    npm run package
     npm test
     node webview/build.mjs "$(mktemp -d)"
     ;;

@@ -29,7 +29,6 @@ const script = (file, name, more) =>
     target: 'chrome146',
     legalComments: 'none',
     define: { VERSION: JSON.stringify(version) },
-    external: ['./opponents.js'],
     logOverride: { 'empty-import-meta': 'silent' }, // only for files beside the script, which are not asked for here
     plugins: [places],
     ...more,

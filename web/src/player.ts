@@ -35,11 +35,19 @@ export const holds = (open: Size, next: Size): boolean =>
 
 const EVENTS = ['seeking', 'pause', 'emptied', 'ended', 'waiting', 'enterpictureinpicture'];
 const ANSWERS = 3000; // ms in which a worker has to say that it can draw
+const WORKER = 'drawing_worker.js';
 const AWAY = 10000; // ms that the animation below lasts, and then stays
 
 // What of a Drawing the page uses, wherever that is
 type Far = Pick<Drawing, 'arrived' | 'cutAt' | 'sound' | 'choose' | 'stop'> & { status(): Drawn } & { on: boolean; wanted: string };
 type Tells = { seen(on: boolean, cut: number): void; wants(on: boolean): void; behind(seconds: number): void; failed(e: unknown): void };
+
+// The part of an extension in a page may start no worker from its own files, nor a page from those of another site, but one of the page that reads them. A bundler that puts
+// everything into the files of the page (webpack) leaves `file:` here
+const elsewhere = async (): Promise<string | undefined> => {
+  const here = new URL(import.meta.url);
+  return here.origin === location.origin || here.protocol === 'file:' ? undefined : `import ${JSON.stringify(new URL(WORKER, here).href)};`;
+};
 
 // A Drawing in a worker. There a page that is held up holds up nothing but the arrival of frames
 class Remote implements Far {
@@ -50,13 +58,12 @@ class Remote implements Far {
   // None if there may be no worker in this page, as on YouTube, whose rules for scripts forbid it, or if a worker of this browser cannot draw with WebGPU
   // source: gives the text of the worker, where its file has no address
   static async open(source?: () => Promise<string>): Promise<Remote | undefined> {
-    const url = source ? undefined : new URL('drawing_worker.js', import.meta.url).href;
-    // The part of an extension in a page may start none from its own files, but one of the page that reads them
-    const text = url ? new URL(url).origin !== location.origin && `import ${JSON.stringify(url)};` : await source!();
+    const text = await (source ?? elsewhere)();
     const made = text ? URL.createObjectURL(new Blob([text], { type: 'text/javascript' })) : undefined;
     let worker: Worker | undefined;
     try {
-      worker = new Worker(made ?? url!, { type: 'module' });
+      // Bundlers find the file of the worker by this very form
+      worker = made ? new Worker(made, { type: 'module' }) : new Worker(new URL('./drawing_worker.js', import.meta.url), { type: 'module' });
       const able = await new Promise<boolean>((done) => {
         worker!.onmessage = ({ data }) => done(data.able);
         worker!.onerror = (e) => (e.preventDefault(), done(false));

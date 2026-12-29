@@ -1,6 +1,6 @@
 // RIFE frame interpolation on WebGPU. One object is the network on one device for one size of video.
 import { holds, pipeline } from './gpu.js';
-import { kernels } from './kernels.js';
+import { kernels, type Kernels } from './kernels.js';
 import {
   Plan,
   sizeOf,
@@ -121,7 +121,7 @@ export class Rife {
   private last?: Promise<unknown>; // calm: the kernel that was asked for before
   private readonly sampler: GPUSampler;
   private readonly nothing: GPUTexture;
-  private others?: typeof kernels; // of the methods beside the network
+  private kernels!: Kernels;
   private readonly half: boolean;
   private readonly wide: boolean; // r32float for r16float
   private fullRange = false;
@@ -151,6 +151,7 @@ export class Rife {
   static async open(device: GPUDevice, options: Options): Promise<Rife> {
     const rife = new Rife(device, options.calm);
     rife.fullRange = options.fullRange ?? false;
+    rife.kernels = await kernels();
     const asked = options.sharedInBuffer === undefined || options.mapsInImages === undefined;
     const fast = asked ? await sharing(device) : undefined;
     const settings: Settings = {
@@ -198,11 +199,16 @@ export class Rife {
     this.last ??= Promise.resolve();
   }
 
-  // An area of every new frame is made by another method from now on, from the same two frames; without a method all of it is the network's. Takes a while the first time
-  async beside(method?: 'dis' | 'memc', area: Area = { x: 0, y: 0, width: this.planes[0].width, height: this.planes[0].height }): Promise<void> {
+  // An area of every new frame is made by another method from now on, from the same two frames; without a method all of it is the network's. Takes a while the first time.
+  // others: the kernels of the methods, opponents.js
+  async beside(
+    method?: 'dis' | 'memc',
+    area: Area = { x: 0, y: 0, width: this.planes[0].width, height: this.planes[0].height },
+    others?: Kernels,
+  ): Promise<void> {
     const number = method ? { dis: 1, memc: 2 }[method] : 0;
     if (method) {
-      this.others ??= (await import('./opponents.js')).kernels;
+      this.kernels = { ...this.kernels, ...others };
       this.plan.prepareBeside(number, area);
       await Promise.all([...this.compiled.values()].map((k) => k.compiled));
       for (const { pipeline, failure } of this.compiled.values()) if (!pipeline) throw failure;
@@ -470,7 +476,7 @@ export class Rife {
 
   private launch(id: number, name: string, constants: number[], binds: Binding[], role: string): void {
     // The second form is for a compiler that fails at 16-bit arithmetic though the device has it
-    const forms = [...(this.half ? [name] : []), `${name}_fp32_only`].map((form) => kernels[form] ?? this.others?.[form]).filter(Boolean);
+    const forms = [...(this.half ? [name] : []), `${name}_fp32_only`].map((form) => this.kernels[form]).filter(Boolean);
     const [source] = forms;
     if (!source) throw new Error(`there is no kernel ${name}`);
     const values: Record<string, number> = Object.fromEntries(source.constants.map((c) => [c, constants[c]]));
@@ -503,7 +509,7 @@ export class Rife {
   }
 
   // forms: of one kernel, with the same bindings and constants; the first one that this browser can compile
-  private compile(key: string, forms: (typeof kernels)[string][], constants: Record<string, number>, binds: number): Kernel {
+  private compile(key: string, forms: Kernels[string][], constants: Record<string, number>, binds: number): Kernel {
     const visibility = GPUShaderStage.COMPUTE;
     const entries = Object.entries(forms[0].bindings).map(([slot, kind]): GPUBindGroupLayoutEntry => {
       const binding = Number(slot);

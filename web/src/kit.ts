@@ -1,5 +1,6 @@
 // What RIFE Kit asks of the engine in a browser (app/lib/src/web/engine.dart), beside the player: the actions `device.*` of docs/cli.md, and from tools.ts those `video.*`
-import { describe as facts, rates as measured, type Facts, type Rates } from './device.js';
+import { rates as measured, type Rates } from './device.js';
+import { describe as facts, type Facts } from './facts.js';
 import { play as start, type Player } from './player.js';
 import { causeOf, open, PIPELINE } from './gpu.js';
 import { hdrOf } from './hdr.js';

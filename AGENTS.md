@@ -38,6 +38,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 - A change of `network.cpp` or of a kernel without matrix steps also changes the browser: build `web/` and run `tests/test_web.py`.
 - A change of `engine.cpp`, `network.cpp`, `weights.cpp`, `vulkan.h` or of a kernel without matrix steps also changes the engine for CUDA: build with `-DRIFE_CUDA=ON`, run `tests/test_cuda.py` and, with `RIFE_BACKEND=cuda`, `tests/test_engine.py` on an NVIDIA GPU.
   A new kernel gets its line in `src/engine/cuda/kernels.txt`.
+- What programs of others may use of `web/` is exported by `web/src/index.ts`, the package for npm, and by nothing else: after a change there or of how the worker, `plan.wasm` or the kernels are found, run `web/tests/npm.mjs`.
 - The same holds for the engine for Metal, with `src/engine/metal/kernels.txt`; `.github/workflows/metal.yml` builds and tests it on a Mac of GitHub. A constant there is one of the pipeline, but the size of a group is fixed.
 - The build links one engine; the one for CUDA is a second library that is opened when it is asked for by name. There is no registry of engines and no fallback: a device without a needed feature is refused with a message. Two sets of convolution kernels, with matrix steps and in plain arithmetic (GPUs without usable
   matrices, or where nobody has tested them), are chosen when the device is opened, and `device.list` names the choice. An architecture on which the matrix kernels were right gets its line in `tested` of `vulkan.cpp`. On the others

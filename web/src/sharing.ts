@@ -43,9 +43,10 @@ async function layers(device: GPUDevice, kept: { destroy(): void }[]): Promise<R
     kept.push(made);
     return made;
   };
+  const all = await kernels();
   const compiled = (name: string, values: number[] = []) => {
     const form = device.features.has('shader-f16') ? name : `${name}_fp32_only`;
-    const { wgsl, constants } = kernels[form];
+    const { wgsl, constants } = all[form];
     return pipeline(device, form, wgsl, { layout: 'auto', constants: Object.fromEntries(constants.map((i) => [i, values[i]])) });
   };
   const bound = (made: GPUComputePipeline, resources: Record<number, GPUBindingResource>) =>

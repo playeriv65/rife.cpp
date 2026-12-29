@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pipeline } from '../dist/gpu.js';
 
-const lists = await Promise.all(['kernels', 'rates', 'opponents'].map(async (file) => (await import(`../dist/${file}.js`)).kernels));
+const lists = await Promise.all(['kernels', 'rates', 'opponents'].map(async (file) => (await import(`../dist/${file}.js`)).kernels()));
 
 test('no kernel has what Safari refuses though WGSL has it: an empty statement', () => {
   for (const kernels of lists) for (const [name, { wgsl }] of Object.entries(kernels)) assert.doesNotMatch(wgsl, /[;{}]\s*;/, name);

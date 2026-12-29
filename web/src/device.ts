@@ -1,39 +1,7 @@
-// What a GPU is and does, as a browser sees it: for the page "This device" of RIFE Kit. Names as in the actions device.describe and device.rates (docs/cli.md).
+// How fast a GPU is, as a browser sees it: for the page "This device" of RIFE Kit. Names as in the action device.rates (docs/cli.md).
 import { open, PIPELINE, pipeline as compiled, small } from './gpu.js';
 import { kernels } from './rates.js';
 import type { SpeedTest } from './speed.js';
-
-export interface Facts {
-  vendor: string; // browsers tell the vendor and the family, not the name of the GPU or its driver
-  architecture: string;
-  description: string;
-  software: boolean; // no GPU: WebGPU runs on the processor
-  fp16: boolean;
-  subgroups?: [number, number]; // lanes of the smallest and the largest wave
-  timestamps: boolean;
-  small_images: boolean; // kernels write images of one and two 16-bit values
-  storage_buffers: number; // per kernel
-  storage_textures: number;
-  group_memory: number; // bytes
-  group_lanes: number;
-}
-
-export function describe({ info, features, limits }: GPUAdapter): Facts {
-  return {
-    vendor: info.vendor,
-    architecture: info.architecture,
-    description: info.description,
-    software: info.isFallbackAdapter,
-    fp16: features.has('shader-f16'),
-    ...(features.has('subgroups') && { subgroups: [info.subgroupMinSize, info.subgroupMaxSize] as [number, number] }),
-    timestamps: features.has('timestamp-query'),
-    small_images: features.has('texture-formats-tier1'),
-    storage_buffers: limits.maxStorageBuffersPerShaderStage,
-    storage_textures: limits.maxStorageTexturesPerShaderStage,
-    group_memory: limits.maxComputeWorkgroupStorageSize,
-    group_lanes: limits.maxComputeInvocationsPerWorkgroup,
-  };
-}
 
 export interface Rates {
   read_gb_s: number; // memory, 64 MB, on a phone 32; a copy counts both directions
@@ -83,13 +51,14 @@ export async function rates(adapter: GPUAdapter, speed: SpeedTest): Promise<Rate
     return stamps ? Number(end - begin) / 1e6 : wall;
   };
 
+  const all = await kernels();
   let warm = false;
   // work: of one launch of `groups` groups. Returns work per millisecond, the best of some launches that are long enough
   const rate = async (name: string, n: number, m: number, groups: number, work: number): Promise<number> => {
-    const { wgsl, bindings } = kernels[device.features.has('shader-f16') ? name : `${name}_fp32_only`];
+    const { wgsl, bindings } = all[device.features.has('shader-f16') ? name : `${name}_fp32_only`];
     const pipeline = await compiled(device, name, wgsl, { layout: 'auto' });
-    const all = [from, to, constants, args];
-    const entries = Object.keys(bindings).map((b) => ({ binding: Number(b), resource: { buffer: all[Number(b)] } }));
+    const buffers = [from, to, constants, args];
+    const entries = Object.keys(bindings).map((b) => ({ binding: Number(b), resource: { buffer: buffers[Number(b)] } }));
     const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries });
     device.queue.writeBuffer(args, 0, new Int32Array([n, m, 0, 0, 0, 0, 0, 0]));
     if (!warm) await speed.times(() => milliseconds(pipeline, group, groups, 1), 0);

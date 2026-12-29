@@ -1,4 +1,5 @@
 // Model files of the site, kept in the browser (Cache API) once they were read: the next film needs no network. A file is known by its URL and hash, so an update is another one.
+/** A model file of a site */
 export interface File {
   url: string;
   sha256: string;
@@ -24,7 +25,7 @@ export async function remove(file: File): Promise<void> {
   await (await caches.open(NAME)).delete(key(file));
 }
 
-// From the browser, else from the network. progress: 0 to 1
+/** From the browser, else from the network, and then kept in the browser (Cache API). progress: 0 to 1 */
 export async function load(file: File, progress?: (share: number) => void, signal?: AbortSignal): Promise<ArrayBuffer> {
   if (packed(file)) return (await fetch(file.url)).arrayBuffer();
   const cache = await caches.open(NAME);

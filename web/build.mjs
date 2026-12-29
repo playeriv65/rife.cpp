@@ -122,7 +122,7 @@ async function kernels(list, wanted, to) {
   };
   await Promise.all(Array.from({ length: Math.min(8, availableParallelism()) }, next));
   made.sort();
-  writeFileSync(join(dist, to), `export const kernels = ${JSON.stringify(Object.fromEntries(made))};\n`);
+  writeFileSync(join(dist, to), `const all = ${JSON.stringify(Object.fromEntries(made))};\nexport const kernels = async () => all;\n`);
 }
 
 function plan() {

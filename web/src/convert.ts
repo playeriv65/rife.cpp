@@ -226,7 +226,8 @@ class Between {
     await rife.prepare(made.level);
     if (job.right && job.right !== 'film') {
       const x = middle(width);
-      await rife.beside(job.right, { x, y: 0, width: width - x, height });
+      const { kernels } = await import('./opponents.js');
+      await rife.beside(job.right, { x, y: 0, width: width - x, height }, await kernels());
     }
     return made;
   }

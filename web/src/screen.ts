@@ -3,7 +3,7 @@ import { refused } from './gpu.js';
 import { CANVAS, Reader, show, type Hdr, type Loaded } from './hdr.js';
 import type { Rife, Source } from './rife.js';
 
-const VERTEX = /* wgsl */ `
+export const VERTEX = /* wgsl */ `
 @vertex fn whole(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {
   return vec4f(vec2f(f32(i & 1u), f32(i >> 1u)) * 4.0 - 1.0, 0.0, 1.0);
 }`;
@@ -22,19 +22,21 @@ struct Colour { @location(0) u : f32, @location(1) v : f32 }
   let c = yuv(p.xy * 2.0);
   return Colour(c.y, c.z);
 }`;
-const SHOW = /* wgsl */ `${VERTEX}
+// The planes that the network has made: `code` is one sample of them
+export const MADE = /* wgsl */ `
 struct Plane { width : u32, height : u32, at : u32, words : u32 }
 @group(0) @binding(0) var<uniform> planes : array<Plane, 3>;
+@group(0) @binding(1) var<storage, read> made : array<u32>;
+fn code(i : u32, p : vec2i) -> f32 {
+  let q = vec2u(clamp(p, vec2i(0), vec2i(i32(planes[i].width), i32(planes[i].height)) - 1));
+  return f32((made[planes[i].at + q.y * planes[i].words + q.x / 4u] >> (q.x % 4u * 8u)) & 255u) / 255.0;
+}`;
+const SHOW = /* wgsl */ `${VERTEX}${MADE}
 fn rgb(y : f32, uv : vec2f) -> vec4f {
   let c = uv - 128.0 / 255.0;
   let r = y + 1.5748 * c.y;
   let b = y + 1.8556 * c.x;
   return vec4f(r, (y - 0.2126 * r - 0.0722 * b) / 0.7152, b, 1.0);
-}
-@group(0) @binding(1) var<storage, read> made : array<u32>;
-fn code(i : u32, p : vec2i) -> f32 {
-  let q = vec2u(clamp(p, vec2i(0), vec2i(i32(planes[i].width), i32(planes[i].height)) - 1));
-  return f32((made[planes[i].at + q.y * planes[i].words + q.x / 4u] >> (q.x % 4u * 8u)) & 255u) / 255.0;
 }
 @fragment fn new_frame(@builtin(position) p : vec4f) -> @location(0) vec4f {
   let at = p.xy * 0.5 - 0.5;

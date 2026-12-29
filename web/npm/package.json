@@ -1,0 +1,35 @@
+{
+  "name": "rife.cpp",
+  "description": "RIFE frame interpolation in the browser, on WebGPU: the picture between two pictures, and videos with more frames per second",
+  "keywords": [
+    "rife",
+    "frame-interpolation",
+    "video",
+    "webgpu",
+    "wasm",
+    "fps"
+  ],
+  "license": "Apache-2.0",
+  "homepage": "https://rifecpp.playeriv65.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/playeriv65/rife.cpp.git",
+    "directory": "web"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "NOTICE"
+  ],
+  "sideEffects": [
+    "./dist/drawing_worker.js"
+  ]
+}
