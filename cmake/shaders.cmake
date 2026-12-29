@@ -30,7 +30,7 @@ if(failed OR NOT found MATCHES "${RIFE_SLANG_VERSION}")
 endif()
 
 # rife_kernels(<target> <directory> <function> [<define> ...]): an object library with the kernels that <directory>/kernels.txt names, compiled with the
-# defines, as the result of <function>, a map from their names
+# defines, as the result of <function>, a map from their names. They lie in it as one piece, compressed (pack_kernels.cmake)
 function(rife_kernels target source function)
   set(engine ${PROJECT_SOURCE_DIR}/src/engine)
   set(out ${CMAKE_CURRENT_BINARY_DIR}/${target})
@@ -58,32 +58,23 @@ function(rife_kernels target source function)
       list(APPEND defines -D${define})
     endforeach()
     add_custom_command(
-      OUTPUT ${out}/${name}.h
-      COMMAND ${RIFE_SLANGC} ${source}/${file}.slang -target spirv -profile spirv_1_3 -entry main -stage compute -O0 -Wno-41012 -I ${engine}/shaders ${defines}
-              -source-embed-style u32 -source-embed-name spirv_${name} -o ${out}/${name}.h
-      COMMAND ${CMAKE_COMMAND} -DFILE=${out}/${name}.h -P ${PROJECT_SOURCE_DIR}/cmake/narrow_capability.cmake
-      DEPENDS ${sources} ${PROJECT_SOURCE_DIR}/cmake/narrow_capability.cmake
+      OUTPUT ${out}/${name}.spv
+      COMMAND ${RIFE_SLANGC} ${source}/${file}.slang -target spirv -profile spirv_1_3 -entry main -stage compute -O0 -obfuscate -Wno-41012 -I ${engine}/shaders ${defines}
+              -o ${out}/${name}.spv
+      DEPENDS ${sources}
       COMMENT "Kernel ${name}"
       VERBATIM)
-    list(APPEND headers ${out}/${name}.h)
-    string(APPEND includes "#include \"${name}.h\"\n")
-    string(APPEND entries "      {\"${name}\", {spirv_${name}, sizeof(spirv_${name})}},\n")
+    list(APPEND names ${name})
+    list(APPEND files ${out}/${name}.spv)
   endforeach()
-  file(CONFIGURE OUTPUT ${out}/kernels.cpp @ONLY CONTENT [[
-#include "@PROJECT_SOURCE_DIR@/src/engine/vulkan/kernels.h"
-
-#include <cstdint>
-
-namespace {
-@includes@}  // namespace
-
-const std::map<std::string, Spirv>& @function@() {
-  static const std::map<std::string, Spirv> all = {
-@entries@  };
-  return all;
-}
-]])
-  add_library(${target} OBJECT ${out}/kernels.cpp ${headers})
+  list(JOIN names , names)
+  add_custom_command(
+    OUTPUT ${out}/kernels.cpp
+    COMMAND ${CMAKE_COMMAND} -DNAMES=${names} -DFUNCTION=${function} -DINCLUDE=${engine}/vulkan/unpack.h -P ${PROJECT_SOURCE_DIR}/cmake/pack_kernels.cmake
+    WORKING_DIRECTORY ${out}
+    DEPENDS ${files} ${PROJECT_SOURCE_DIR}/cmake/pack_kernels.cmake
+    VERBATIM)
+  add_library(${target} OBJECT ${out}/kernels.cpp)
 endfunction()
 
 if(NOT RIFE_VULKAN_HEADERS)

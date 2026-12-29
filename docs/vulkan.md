@@ -151,6 +151,11 @@ Kernels are compiled with `-O0`, for all GPUs. With Slang's `-O2` (which runs `s
 and 0.544 instead of 0.543 and 1.76 instead of 1.80 at 360 lines (the Radeon's clock was 3 to 6% higher in the faster runs). From an empty cache the drivers compile 720 lines in 2.13 instead of 2.23 s and in 1.49 instead of 1.48 s.
 The kernels would be a quarter smaller. 2026-12-27.
 
+They lie in the library compressed together, by CMake with xz (`cmake/pack_kernels.cmake`), as most of them are variants of a few: 4.7 MB become 0.5, and a kernel more costs 1 to 6 KB. So there is no option to leave some out: without all
+those that only GPUs of AMD, Intel and NVIDIA run, and the ones for 8 bits, a library for phones would be 0.3 MB smaller. `librife.so` for Android (arm64, stripped) went from 6.0 to 1.8 MB, and from 1.8 to 1.1 as a part of an APK. `unpack.cpp` reads them
+when a GPU is opened, on a thread beside the start of the driver: 50 to 75 ms on a Xeon Gold 5218, once per process, and 4.5 MB of memory. The first new frame comes as early as before (0.39 s from the start of the library on a Quadro
+RTX 6000 with compiled kernels, 10 starts of each in turn). 2026-12-29.
+
 ## Where the time goes, ms at 720p / 1080p
 
 | | encoder | block inputs | coarse convolutions | block 4 input + entry.0 | block 4 ResConvs | last | output frame |

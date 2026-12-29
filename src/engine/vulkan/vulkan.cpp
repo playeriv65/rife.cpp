@@ -478,6 +478,7 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
 Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments, bool plain) {
   instruments.wanted = with_instruments;
   try {
+    unpacking_ = std::async(std::launch::async, kernels.begin()->second.all);
     instance_ = the_instance();
     const std::vector<VkPhysicalDevice> all = sorted_devices(instance_);
     if (gpu < 0 || gpu >= static_cast<int>(all.size())) throw Failure(RIFE_NO_DEVICE, "GPU " + std::to_string(gpu) + " does not exist");
@@ -1102,17 +1103,25 @@ void Vulkan::bind(const Launch& l, const std::vector<Bind>& binds) const {
 namespace {
 
 // The kernel as the driver gets it. Slang names the constants that hold the size of a group (LocalSizeId), for which a driver needs maintenance4: here their
-// values take that place. And Slang has no word for values that become fp16 by rounding to the nearest one (`round`)
-std::vector<uint32_t> adapted(const Spirv& kernel, const std::vector<int>& constants, bool round) {
+// values take that place. It declares UniformAndStorageBuffer16BitAccess for every storage buffer of fp16: no kernel has 16-bit values in a uniform buffer, so
+// StorageBuffer16BitAccess is what they need, and all that some drivers have (Adreno). And Float16 for the type alone, also where nothing is computed with it
+// (without `fp16`). It has no word for values that become fp16 by rounding to the nearest one (`round`)
+std::vector<uint32_t> adapted(const Spirv& kernel, const std::vector<int>& constants, bool fp16, bool round) {
   constexpr uint32_t kHeader = 5, kExtension = 10, kEntryPoint = 15, kExecutionMode = 16, kCapability = 17, kConstant = 43, kSpecConstant = 50, kDecorate = 71,
-                     kExecutionModeId = 331, kSpecId = 1, kLocalSize = 17, kLocalSizeId = 38, kRoundingModeRTE = 4467, kMode = 4462, kSpirv14 = 0x10400;
-  std::vector<uint32_t> code(kernel.code, kernel.code + kernel.bytes / 4);
+                     kExecutionModeId = 331, kSpecId = 1, kLocalSize = 17, kLocalSizeId = 38, kRoundingModeRTE = 4467, kMode = 4462, kSpirv14 = 0x10400,
+                     kShader = 1, kFloat16 = 9, kStorage16 = 4433, kUniformAndStorage16 = 4434;
+  const uint32_t* const from = kernel.all().data() + kernel.at;
+  std::vector<uint32_t> code(from, from + kernel.words);
   size_t capabilities = kHeader, entry = 0, size = 0;  // behind the capabilities; the entry point; the size of a group
   std::map<uint32_t, uint32_t> number, value;          // of a constant
   for (size_t i = kHeader; i < code.size() && code[i] >> 16; i += code[i] >> 16) {
     const uint32_t* const at = &code[i];
     const uint32_t kind = *at & 0xffff;
-    if (kind == kCapability) capabilities = i + 2;
+    if (kind == kCapability) {
+      capabilities = i + 2;
+      if (at[1] == kUniformAndStorage16) code[i + 1] = kStorage16;
+      if (at[1] == kFloat16 && !fp16) code[i + 1] = kShader;  // which it has already
+    }
     if (kind == kEntryPoint) entry = i;
     if (kind == kExecutionModeId && at[2] == kLocalSizeId) size = i;
     if (kind == kDecorate && at[2] == kSpecId) number[at[1]] = at[3];
@@ -1159,7 +1168,7 @@ void Vulkan::lay_out(Pipe& p, const Kernel& kernel, const std::vector<Bind>& bin
 
 // On a thread of the compiler, several at once: Vulkan lets them share the cache
 void Vulkan::compile(Pipe& p, const Kernel& kernel, VkPipelineCreateFlags watched) const {
-  const std::vector<uint32_t> code = adapted(code_of(kernel.name), kernel.constants, d.asks_to_round);
+  const std::vector<uint32_t> code = adapted(code_of(kernel.name), kernel.constants, d.fp16, d.asks_to_round);
   const VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, nullptr, 0, code.size() * 4, code.data()};
   const std::string what = "compiling the kernel " + kernel.key();
   VkShaderModule m = VK_NULL_HANDLE;

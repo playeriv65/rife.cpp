@@ -63,7 +63,7 @@ def test_kernels_for_other_apis(target, tmp_path):
 
 def instructions(kernel):
     """Of a compiled kernel's SPIR-V: number and operands of each"""
-    words = [int(w, 16) for w in re.findall(r'0x[0-9a-f]+', kernel.read_text())]
+    words = memoryview(kernel.read_bytes()).cast('I')
     at = 5  # behind the header
     while at < len(words):
         length = words[at] >> 16
@@ -75,7 +75,7 @@ def test_the_wide_plain_kernel_leaves_no_loop_to_unroll():
     """A driver of AMD left one that it was asked to unroll, and chose every value of the filter by comparing its index: 7 times as slow"""
     build = Path(os.environ.get('RIFE_BUILD', ROOT / 'build'))
     loop_merge, unroll = 246, 1
-    controls = [x[2] for kind, x in instructions(build / 'rife_kernels/plain_lrelu_wide.h') if kind == loop_merge]
+    controls = [x[2] for kind, x in instructions(build / 'rife_kernels/plain_lrelu_wide.spv') if kind == loop_merge]
     assert controls and not any(c & unroll for c in controls)
 
 
@@ -83,7 +83,7 @@ def test_no_function_of_a_kernel_gets_an_array():
     """Arm's compiler for the Mali-G57, G68, G77 and G78 crashed at one that changed its own"""
     build = Path(os.environ.get('RIFE_BUILD', ROOT / 'build'))
     array, pointer, function = 28, 32, 33
-    kernels = list((build / 'rife_kernels').glob('*.h'))
+    kernels = list((build / 'rife_kernels').glob('*.spv'))
     found = set()
     for kernel in kernels:
         arrays = set()  # and pointers to them

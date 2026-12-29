@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -312,6 +313,7 @@ class Vulkan {
   std::mutex cache_mutex_;  // of the following, for save_cache
   size_t cached_ = 0;       // bytes
   std::filesystem::file_time_type cache_seen_;
+  std::future<const std::vector<uint32_t>&> unpacking_;  // the kernels, on a thread of its own while the driver starts
   std::shared_ptr<Compiler> compiler_;
   size_t granularity_ = 1;                               // of memory between a buffer and an image
   std::map<uint32_t, std::pair<Place, size_t>> pieces_;  // per type of memory: free from here, bytes left

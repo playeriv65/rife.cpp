@@ -4,9 +4,10 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <vector>
 
 struct Spirv {
-  const uint32_t* code;
-  size_t bytes;
+  const std::vector<uint32_t>& (*all)();  // unpacks at the first call
+  size_t at, words;                       // of this kernel in `all`
 };
 const std::map<std::string, Spirv>& embedded_kernels();

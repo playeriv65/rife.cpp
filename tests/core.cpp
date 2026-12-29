@@ -1,4 +1,5 @@
 // For the tests of what needs no GPU: test_timeline.py, which goes through two hours of frames, test_choice.py, test_intervals.py, test_compiler.py, ...
+#include <cstring>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -16,6 +17,7 @@
 #include "../src/engine/copies.h"
 #include "../src/engine/vulkan/compiler.h"
 #include "../src/engine/vulkan/steps.h"
+#include "../src/engine/vulkan/unpack.h"
 
 #ifdef _WIN32
 #define EXPORT extern "C" __declspec(dllexport)
@@ -208,4 +210,12 @@ EXPORT void copy_rows(char* to, int64_t to_stride, const char* from, int64_t fro
   for (int i = 0; i < callers; ++i)
     threads.emplace_back([&, i] { copies.copy(to + i * to_stride * rows, to_stride, from, from_stride, static_cast<size_t>(bytes), rows); });
   for (std::thread& t : threads) t.join();
+}
+
+EXPORT int unpack_xz(const uint8_t* packed, size_t size, uint8_t* out, size_t bytes) try {
+  const std::vector<uint32_t> words = unpacked(packed, size, bytes / 4);
+  std::memcpy(out, words.data(), bytes);
+  return 1;
+} catch (const std::exception&) {
+  return 0;
 }
