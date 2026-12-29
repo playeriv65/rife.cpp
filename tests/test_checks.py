@@ -393,7 +393,7 @@ def test_a_model_that_the_dsp_does_not_compute(start, small_model):
 
 
 FILM = f"""
-import sys, time
+import os, sys, time
 import numpy as np
 sys.path[:0] = [{str(ROOT / 'python')!r}, {str(ROOT / 'tests')!r}]
 from concurrent.futures import ThreadPoolExecutor
@@ -403,22 +403,25 @@ video = Video(64, 64, 8, 1, 1, 0)
 net = Library({str(built('rife_stub_shared'))!r}).open(model, video, cache=cache, realtime=realtime == '1')
 planes = [[np.full(s, 5 * n, video.dtype) for s in video.shapes()] for n in range(40)]
 frames = [frame(p, n) for n, p in enumerate(planes)]
-levels, longest = [], 0
+levels = []
 def show(n):
-    global longest
-    begun = time.monotonic()
     level = net.pick_level(1000, 1)
     levels.append(level)
     if level >= 0:
         out = net.interpolate(frames[n], frames[n + 1], 0.25, level)
         assert (out[0] == 5 * n).all()
-    longest = max(longest, time.monotonic() - begun)
     time.sleep(0.02)
 print(net.kernels())
 with ThreadPoolExecutor(3) as threads:
     list(threads.map(show, range(39)))
+unready = levels.count(-1)
+if 'RIFE_STUB_HOLD' in os.environ:
+    os.remove(os.environ['RIFE_STUB_HOLD'])
+show(38)
+while levels[-1] < 0:  # a film that plays does not wait: it goes on until the GPU alone is there
+    show(38)
 print(net.kernels())
-print(levels[0], levels.count(-1), levels[-1], longest)
+print(levels[0], unready, levels[-1])
 """
 
 
@@ -427,7 +430,9 @@ def film(model, tmp_path):
     def film(realtime, faults='dsp=lost', **environment):
         env = {**os.environ, 'RIFE_STUB_KERNELS': MATRIX, 'RIFE_STUB_FAULTS': faults, 'RIFE_STUB_LOSE': '6'}
         command = [sys.executable, '-c', FILM, model, tmp_path / 'cache', str(int(realtime))]
-        done = subprocess.run(command, capture_output=True, text=True, env=env | HEXAGON | environment, check=False)
+        done = subprocess.run(
+            command, capture_output=True, text=True, env=env | HEXAGON | environment, check=False, timeout=60
+        )
         assert not done.returncode, done.stderr
         before, after, numbers = done.stdout.splitlines()
         return before, after, [float(n) for n in numbers.split()], done.stderr
@@ -437,16 +442,17 @@ def film(model, tmp_path):
 
 @pytest.mark.parametrize('realtime', [True, False])
 def test_a_film_goes_on_when_the_dsp_stops(film, checks, realtime):
-    before, after, (first, _, last, _), said = film(realtime)
+    before, after, (first, _, last), said = film(realtime)
     assert (before, after, first, last) == (BOTH, MATRIX, 1, 1)
     assert said.count('the "DSP" is gone; the GPU goes on alone') == 1
     assert results(checks) == [(BOTH, 'lost'), (MATRIX, 'right')]
 
 
-def test_a_film_does_not_wait_for_the_gpu_alone(film):
-    """Whose test picture takes a while: meanwhile the film is shown as it is"""
-    _, after, (_, unready, last, longest), _ = film(True, RIFE_STUB_MS='150', RIFE_STUB_LOSE='2')
-    assert after == MATRIX and unready > 2 and last == 1 and longest < 1.2
+def test_a_film_does_not_wait_for_the_gpu_alone(film, tmp_path):
+    """Its test picture is held back until the whole film has been shown, as it is: a call that waited for it would never return"""
+    (tmp_path / 'hold').touch()
+    _, after, (_, unready, last), _ = film(True, RIFE_STUB_LOSE='2', RIFE_STUB_HOLD=str(tmp_path / 'hold'))
+    assert after == MATRIX and unready > 2 and last == 1
 
 
 def test_a_film_when_the_gpu_alone_fails_too(film, start, checks):

@@ -6,7 +6,8 @@
 // its kernels do, "cpu=wrong" what the processor does. RIFE_STUB_GPUS: "none", "no Vulkan", "old" for only the one
 // that does not run the engine, "software" for one that is a program on the processor. RIFE_STUB_CPU: what the processor lacks.
 // RIFE_STUB_DSP is the signal processor beside the GPU, "dsp=" in RIFE_STUB_FAULTS what the two do together; also "absent": it does not start, "other": it has
-// no room, and "lost": it stops, after RIFE_STUB_LOSE frames of a film. RIFE_STUB_BUSY: rife_tune finds other programs on the GPU.
+// no room, and "lost": it stops, after RIFE_STUB_LOSE frames of a film. While the file RIFE_STUB_HOLD exists, the GPU alone does not finish a test picture.
+// RIFE_STUB_BUSY: rife_tune finds other programs on the GPU.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -14,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -174,6 +176,10 @@ double StubEngine::interpolate(const rife_frame& given_a, const rife_frame& give
   const rife_frame a = state_->lying(given_a), b = state_->lying(given_b);
   state_->work();
   if (state_->until-- <= 0) throw DspFailure("the \"DSP\" is gone");
+  if (state_->video.width == Check::kWidth && !state_->dsp) {
+    std::error_code ignored;
+    while (std::filesystem::exists(environment("RIFE_STUB_HOLD"), ignored)) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
   {
     const std::lock_guard<std::mutex> lock(state_->gpu);
     std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(state_->takes(level)));
