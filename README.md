@@ -109,7 +109,7 @@ The new frames are not bit for bit those of the original PyTorch code:
 ./rife model.download model=nightly
 ```
 
-`tools/convert.py` in the source code makes a model file from a `flownet.pkl` of RIFE 4.25 or 4.25.lite.
+`tools/convert.py` in the source code makes a model file from the `flownet.pkl` of the original RIFE 4.25.lite.
 
 ## In programs and players
 

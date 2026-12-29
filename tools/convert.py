@@ -1,4 +1,4 @@
-"""Makes a model file for rife.cpp from the weights of RIFE 4.25 or 4.25.lite, or of a network of the same family.
+"""Makes a model file for rife.cpp from the weights of RIFE 4.25.lite, or of a network of the same family.
 
   python tools/convert.py train_log/flownet.pkl rife-4.25.lite.gguf --name "Practical-RIFE 4.25.lite" --date 2024-10-20 --scales 32 16 8 4 1
 
