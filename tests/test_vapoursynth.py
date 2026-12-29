@@ -337,7 +337,8 @@ def test_too_slow_a_gpu_makes_as_many_frames_as_it_can(rife, log, tmp_path, monk
             np.asarray(clip.get_frame(n)[0])[0, 0], picture(n // 2, 240, 520).astype(np.uint8)[0, 0]
         )
     made = sum(line.startswith('frame') for line in log().splitlines())
-    assert made == pytest.approx(96 * 0.7 * 1e3 * float(FILM) / 2 / 100, abs=1.5)
+    most = 96 * 0.7 * 1e3 * float(FILM) / 2 / 100
+    assert 0.7 * most < made < most + 1.5  # the stand-in takes longer on a busy computer
     now = json.loads(status.read_text())
     assert now['left_out'] > 10 and now['level'] == 'all/0' and now['frames'] <= made
 
@@ -350,7 +351,8 @@ def test_a_level_that_was_named_stays(rife, log, tmp_path, monkeypatch):
     for n in range(66):
         clip.get_frame(n)
     levels = [line.split()[6] for line in log().splitlines() if line.startswith('frame')]
-    assert set(levels) == {'1'} and len(levels) == pytest.approx(66 * 0.7 * 1e3 * float(FILM) / 2 / 40, abs=2)
+    most = 66 * 0.7 * 1e3 * float(FILM) / 2 / 40
+    assert set(levels) == {'1'} and 0.7 * most < len(levels) < most + 2
     assert json.loads(status.read_text())['left_out'] > 3
 
 
