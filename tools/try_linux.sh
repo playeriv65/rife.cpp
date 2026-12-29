@@ -13,7 +13,7 @@ echo "glibc $(ldd --version | sed -n '1s/.* //p')"
 python=$(command -v python3.14 python3.13 python3.12 python3.11 python3.10 | head -1)
 "$python" -m venv venv && venv/bin/pip install -q "$packages"/rife_cpp-*-manylinux*_"$(uname -m)".whl pillow
 library=$(echo rife.cpp-*-library-$system)
-cc "$library/example/between.c" -o between $(PKG_CONFIG_PATH=$library/lib/pkgconfig pkg-config --cflags --libs rife) -Wl,-rpath,"$PWD/$library/lib"
+cc "$library/example/between.c" -o between $(PKG_CONFIG_PATH=$library/lib/pkgconfig pkg-config --cflags --libs rifecpp) -Wl,-rpath,"$PWD/$library/lib"
 rife=$(find . -name rife -type f -perm -u+x | head -1)
 plugin=$(find . -name rifecpp.so)
 if ldd "$plugin" | grep "not found"; then exit 1; fi

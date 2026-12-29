@@ -113,7 +113,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 ## 在程序和播放器里使用
 
-**C 和 C++**：接口都在 [include/rife.h](include/rife.h)；CMake 用 `rife::rife`，pkg-config 用 `rife`。[例子](example)
+**C 和 C++**：接口都在 [include/rife.h](include/rife.h)；CMake 用 `find_package(rifecpp)` 和 `rifecpp::rifecpp`，pkg-config 用 `rifecpp`。[例子](example)
 
 **Python**：安装 wheel 后，`rife.Interpolator()(first, second)` 输入输出都是 numpy 数组，不需要 PyTorch。[python](python/README.md)
 

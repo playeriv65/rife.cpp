@@ -113,7 +113,7 @@ The new frames are not bit for bit those of the original PyTorch code:
 
 ## In programs and players
 
-**C and C++**: [include/rife.h](include/rife.h) is the whole interface; CMake finds the library as `rife::rife`, pkg-config as `rife`. [An example](example)
+**C and C++**: [include/rife.h](include/rife.h) is the whole interface; CMake finds the library with `find_package(rifecpp)` as `rifecpp::rifecpp`, pkg-config as `rifecpp`. [An example](example)
 
 **Python**: install the wheel; `rife.Interpolator()(first, second)` takes and returns numpy arrays, without PyTorch. [python](python/README.md)
 

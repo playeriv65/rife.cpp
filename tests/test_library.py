@@ -28,10 +28,10 @@ def with_cmake(installed, folder):
 
 def with_pkg_config(installed, folder):
     env = {**os.environ, 'PKG_CONFIG_PATH': str(installed / 'lib/pkgconfig')}
-    flags = run('pkg-config', '--cflags', '--libs', 'rife', env=env).decode().split()
+    flags = run('pkg-config', '--cflags', '--libs', 'rifecpp', env=env).decode().split()
     folder.mkdir()
     run('cc', '-Wall', '-Wextra', '-Werror', ROOT / 'example/between.c', '-o', folder / 'between', *flags)
-    assert run('pkg-config', '--modversion', 'rife', env=env).decode().strip() == Library(built('rife')).version()
+    assert run('pkg-config', '--modversion', 'rifecpp', env=env).decode().strip() == Library(built('rife')).version()
     return folder / 'between'
 
 
@@ -72,10 +72,16 @@ def test_the_example(installed, compiled, small_model, tmp_path):
 def test_beside_another_library_with_a_rife_h(installed, tmp_path):
     """Such as rife-ncnn-vulkan"""
     env = {**os.environ, 'PKG_CONFIG_PATH': str(installed / 'lib/pkgconfig')}
-    flags = run('pkg-config', '--cflags', 'rife', env=env).decode().split()
+    flags = run('pkg-config', '--cflags', 'rifecpp', env=env).decode().split()
     (tmp_path / 'rife.h').write_text('typedef int another;\n')
     (tmp_path / 'both.c').write_text('#include <rife.h>\n#include <rife/rife.h>\nanother n = RIFE_OK;\n')
     run('cc', '-c', f'-I{tmp_path}', *flags, tmp_path / 'both.c', '-o', tmp_path / 'both.o')
+
+
+def test_the_package_leaves_the_name_rife_to_others(installed):
+    """rife-ncnn-vulkan installs a CMake package `rife`"""
+    assert [p.name for p in (installed / 'lib/cmake').iterdir()] == ['rifecpp']
+    assert [p.name for p in (installed / 'lib/pkgconfig').iterdir()] == ['rifecpp.pc']
 
 
 @pytest.mark.skipif(WINDOWS, reason='reads a table of ELF')

@@ -1,6 +1,6 @@
 # The release of the engine, tag v<version>, started by hand; with `draft` also a draft of it. RIFE Kit has releases of its own: kit.yml
 #   rife.cpp-<version>-program-<system>  the command line program `rife` with the model
-#   rife.cpp-<version>-library-<system>  the C interface for other programs: header, shared library, CMake package, rife.pc, an example, the model
+#   rife.cpp-<version>-library-<system>  the C interface for other programs: header, shared library, CMake package, rifecpp.pc, an example, the model
 #   rife_cpp-<version>-py3-none-<system>.whl  Python package with library and model
 #   rife.cpp-<version>-mpv-<system>      VapourSynth plugin, model, scripts for mpv-lazy
 #   rife.cpp-<version>-comfyui           node for ComfyUI, which needs the Python package
