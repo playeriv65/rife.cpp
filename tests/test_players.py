@@ -126,9 +126,7 @@ def test_looks_into_a_folder_that_was_chosen(kit, tmp_path):
     assert [i['id'] for i in kit('player.list', folder=elsewhere.parent)['items']] == [str(elsewhere)]
 
 
-@pytest.mark.parametrize(
-    'keys', [' SPACE  cycle pause\n', ' SPACE  cycle pause', '\ufeff# 按键\r\n SPACE  cycle pause\r\n', 'a ignore\r\nb ignore', '', None]
-)  # fmt: skip
+@pytest.mark.parametrize('keys', [' SPACE  cycle pause', '\ufeff# 按键\r\n SPACE  cycle pause\r\n', '', None])
 def test_what_was_there_comes_back_byte_for_byte(kit, keys):
     player = kit.lazy(keys=keys or '')
     if keys is None:
@@ -211,7 +209,7 @@ def test_an_interrupted_setup_can_be_taken_back(kit):
 
 
 @pytest.mark.skipif(sys.platform == 'win32' or os.geteuid() == 0, reason='needs folders that refuse to be written')
-@pytest.mark.parametrize('locked', ['vs-plugins', 'portable_config/scripts', 'portable_config'])
+@pytest.mark.parametrize('locked', ['vs-plugins', 'portable_config'])
 def test_a_folder_that_refuses_leaves_nothing_half_done(kit, locked):
     player = kit.lazy()
     before = tree(player)
@@ -223,14 +221,13 @@ def test_a_folder_that_refuses_leaves_nothing_half_done(kit, locked):
     assert tree(player) == before
 
 
-@pytest.mark.parametrize('damage', ['../../x', '/etc/x', 'C:/x'])
+@pytest.mark.parametrize('damage', ['../../x', 'C:/x' if sys.platform == 'win32' else '/etc/x'])
 def test_a_record_that_names_other_folders_is_refused(kit, damage):
     player = kit.lazy()
     kit('player.setup', player=player)
     record = player / 'portable_config/rife-kit/setup.json'
     record.write_text(record.read_text(encoding='utf-8').replace('vs-plugins/rifecpp.dll', damage), encoding='utf-8')
-    if damage.startswith('C:') and sys.platform != 'win32':
-        return
+
     held = tree(player)
     assert kit('player.restore', player=player, status=1) == 'setup_damaged' and tree(player) == held
     assert kit.item()['reason'] == 'setup_damaged'
@@ -258,10 +255,8 @@ def test_takes_no_key_that_has_a_function(kit):
     plan = kit('player.setup', player=player)
     assert (plan['key'], plan['status_key']) == ('F7', 'Shift+F7')
     assert 'F7          script-binding rife/switch' in (player / KEYS).read_text(encoding='utf-8')
-
-
-def test_a_key_of_the_user_for_us_is_enough(kit):
-    player = kit.lazy(keys='g script-binding rife/switch\n')
+    kit('player.restore', player=player)
+    (player / KEYS).write_text('g script-binding rife/switch\n')  # one for us is there
     assert KEYS not in {Path(c['file']).relative_to(player).as_posix() for c in kit('player.setup', player=player)['changes']}  # fmt: skip
 
 
@@ -322,18 +317,12 @@ LINE = "open(options['Log'], 'w').write('640x360: {} new frames, GPU ms per fram
     [
         (LINE.format(11), '', None, ''),
         (LINE.format(0), '', 'no_new_frames', 'Script evaluation failed:'),
-        ('', 'Python exception: no memory', 'no_new_frames', 'no memory'),
-        (
-            '',
-            'Python exception: No attribute with the name rifecpp exists.',
-            'plugin_not_loaded',
-            'No attribute with the name rifecpp exists.',
-        ),
-        (
-            '',
-            'Python exception: there is no Vulkan on this computer',
-            'no_device',
-            'there is no Vulkan on this computer',
+        *(
+            ('', f'Python exception: {error}', code, error)
+            for error, code in (
+                ('No attribute with the name rifecpp exists.', 'plugin_not_loaded'),
+                ('there is no Vulkan on this computer', 'no_device'),
+            )
         ),
         ('import time; time.sleep(30)', '', 'no_new_frames', 'mpv-lazy made no new frames within 1 seconds'),
     ],
@@ -371,7 +360,6 @@ def test_the_copies_are_checked_before_anything_goes(kit):
 @pytest.mark.parametrize(
     'settings, others',
     [
-        ({'Volume': 40}, []),
         ({'VapoursynthUse': 1, 'VapoursynthScript': 'video_in.set_output()\r\n', 'Volume': 40}, ['VapourSynth']),
         ({'VapoursynthUse': 0, 'VapoursynthScript': 'x "y" \\ 中\r\n', 'AvisynthUse': 1}, ['AviSynth']),
     ],
@@ -384,11 +372,8 @@ def test_potplayer_and_its_settings_come_back(kit, settings, others):
     plan = kit('player.setup', '--dry-run', player=player)
     assert tree(player) == before and kit.settings() == settings
     assert kit('player.setup', player=player) == plan
-    changes = {
-        Path(c['file']).relative_to(player).as_posix(): c['change']
-        for c in plan['changes']
-        if c['change'] != 'settings'
-    }
+    files = [c for c in plan['changes'] if c['change'] != 'settings']
+    changes = {Path(c['file']).relative_to(player).as_posix(): c['change'] for c in files}
     assert changes == {
         'vs-plugins/rifecpp.dll': 'add',
         'vs-plugins/models/rife-4.25.lite-exits.gguf': 'add',

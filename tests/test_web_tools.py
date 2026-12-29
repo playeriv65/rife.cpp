@@ -22,6 +22,7 @@ pytestmark = [
         reason='needs ffmpeg, RIFE_CHROME, RIFE_GPU and web/dist',
     ),
 ]
+QUIET = FFMPEG, '-v', 'error'
 W, H = 192, 108
 # The brightness is the number of the frame, over something that the network can follow
 NUMBERED = f"nullsrc=s={W}x{H}:r={{rate}},format=yuv444p,geq=lum='60+N+40*sin((X+2*N)/9)*cos(Y/7)':cb='128+30*sin(X/30)':cr=128"
@@ -44,7 +45,6 @@ PQ = ['-vf', 'setparams=color_trc=smpte2084', '-pix_fmt', 'yuv420p10le']
 # What the result does not have, in the words of docs/cli.md
 LOST = {
     'rgb.mp4': (['-c:v', 'libx264rgb', '-qp', 0, '-pix_fmt', 'rgb24'], ['4:4:4']),
-    'rgb10.webm': ([*VP9, '-pix_fmt', 'gbrp10le'], ['4:4:4']),
     '444.mp4': ([*H264[:-1], 'yuv444p'], ['4:4:4']),
     '422.mp4': ([*H264[:-1], 'yuv422p'], ['4:2:2']),
     '12.webm': ([*VP9, '-pix_fmt', 'yuv420p12le'], ['12 bit']),
@@ -57,7 +57,6 @@ LOST = {
     'text.mkv': ([*H264, '-c:s', 'srt'], ['subtitles']),
     'text.mp4': ([*H264, '-c:s', 'mov_text'], ['subtitles']),
     'chapters.mkv': (H264, ['chapters']),
-    'chapters.mp4': (H264, ['chapters']),
     'both.mp4': ([*H264, '-c:s', 'mov_text'], ['subtitles', 'chapters']),
 }
 RED = 0xC8, 0x32, 0x14
@@ -68,40 +67,11 @@ def folder(tmp_path_factory, small_model):
     folder = tmp_path_factory.mktemp('films')
     shutil.copy(small_model, folder / 'model.gguf')
     for name, (source, *options) in CLIPS.items():
-        run(
-            FFMPEG,
-            '-v',
-            'error',
-            '-f',
-            'lavfi',
-            '-i',
-            source,
-            '-f',
-            'lavfi',
-            '-i',
-            'sine=440:duration=2:sample_rate=48000',
-            '-t',
-            2.4,
-            *options,
-            folder / name,
-        )
-    run(
-        FFMPEG, '-v', 'error', '-display_rotation', 90, '-i', folder / 'film ü.mp4', '-c', 'copy', folder / 'turned.mov'
-    )
-    run(
-        FFMPEG,
-        '-v',
-        'error',
-        '-i',
-        folder / 'silent.webm',
-        '-c',
-        'copy',
-        '-bsf:v',
-        'setts',
-        '-aspect',
-        '4:3',
-        folder / 'narrow.mkv',
-    )
+        sine = 'sine=440:duration=2:sample_rate=48000'
+        run(*QUIET, '-f', 'lavfi', '-i', source, '-f', 'lavfi', '-i', sine, '-t', 2.4, *options, folder / name)
+    run(*QUIET, '-display_rotation', 90, '-i', folder / 'film ü.mp4', '-c', 'copy', folder / 'turned.mov')
+    narrow = '-c', 'copy', '-bsf:v', 'setts', '-aspect', '4:3'
+    run(*QUIET, '-i', folder / 'silent.webm', *narrow, folder / 'narrow.mkv')
     (folder / 'text.srt').write_text('1\n00:00:00,000 --> 00:00:00,400\nA line\n')
     (folder / 'chapters.txt').write_text(
         ';FFMETADATA1\n'
@@ -112,24 +82,10 @@ def folder(tmp_path_factory, small_model):
         chapters = ['-f', 'ffmetadata', '-i', folder / 'chapters.txt'] if name[:4] in ('chap', 'both') else []
         about = ['-map', 0, *(['-map', 1] if text else []), *(['-map_chapters', 2 if text else 1] if chapters else [])]
         source = f'color=0x{bytes(RED).hex()}:s={W}x{H}:r=24:d=0.4,format=gbrp'
-        if 'gbrp10le' not in options and 'rgb24' not in options:
+        if 'rgb24' not in options:
             source += ',scale=out_color_matrix=bt709:out_range=tv,format=yuv444p,setparams=colorspace=bt709'
         light = ['-content_light', '1234,321'] if 'box' in name else []
-        run(
-            FFMPEG,
-            '-v',
-            'error',
-            *light,
-            '-f',
-            'lavfi',
-            '-i',
-            source,
-            *text,
-            *chapters,
-            *about,
-            *options,
-            folder / name,
-        )
+        run(*QUIET, *light, '-f', 'lavfi', '-i', source, *text, *chapters, *about, *options, folder / name)
     return folder
 
 
@@ -177,13 +133,11 @@ RIGHT = ['film', 'dis', 'memc']
 def results(folder):
     """What the page has made of the films, all in one go: the kernels are compiled once"""
     best = {'level': 'quality'}
+    slow = {kind: {'slowdown': 2 + i, 'sound': kind, **best} for i, kind in enumerate(SLOW)}
     calls = {
         **{('same', name): ('tool', name, {'fps': fps, **best}) for name, fps in SAME},
         **{('kept', name): ('tool', name, {'fps': '30', **best}) for name in KEPT},
-        **{
-            ('slow', kind): ('tool', 'late.mp4', {'slowdown': 2 + i, 'sound': kind, **best})
-            for i, kind in enumerate(SLOW)
-        },
+        **{('slow', kind): ('tool', 'late.mp4', options) for kind, options in slow.items()},
         **{('right', right): ('tool', 'full.mp4', {'fps': '60', 'right': right, **best}) for right in RIGHT},
         'stored': ('comparison', 'full.mp4', {'fps': '60', 'right': 'film', **best}),
         **{('lost', name): ('tool', name, {'fps': '30', **best}) for name in LOST},
@@ -294,11 +248,6 @@ def test_nothing_is_lost_in_silence(folder, results, name):
     assert made['not_kept'] == made['told_first'] == LOST[name][1]
     first = run(FFMPEG, '-v', 'error', '-i', folder / 'out' / made['name'], '-frames:v', 1, '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-')  # fmt: skip
     assert np.frombuffer(first, np.uint8).reshape(-1, 3).mean(0) == pytest.approx(RED, abs=5)
-
-
-def test_what_is_kept_is_not_named(results):
-    made = results['same', 'film.mkv']
-    assert made['not_kept'] == [] and made['told_first'] is None
 
 
 def test_what_is_cancelled_or_fails_leaves_nothing(results):

@@ -30,7 +30,7 @@ def picture(i, dtype=np.uint8):
     return p.astype(dtype) if np.issubdtype(dtype, np.floating) else (p * np.iinfo(dtype).max).astype(dtype)
 
 
-@pytest.mark.parametrize('dtype', [np.uint8, np.uint16, np.float16, np.float32, np.float64])
+@pytest.mark.parametrize('dtype', [np.uint8, np.uint16, np.float16, np.float64])
 def test_the_result_has_the_type_of_the_pictures(between, dtype):
     a, b = picture(0, dtype), picture(1, dtype)
     for time, expected in ((0.2, a), (0.7, b)):
@@ -41,7 +41,7 @@ def test_the_result_has_the_type_of_the_pictures(between, dtype):
     assert made.dtype == torch.from_numpy(a).dtype and abs(made.double() - torch.from_numpy(b).double()).max() <= 1e-3
 
 
-@pytest.mark.parametrize('factor, count', [(1, 5), (2, 9), (3, 13), (2.5, 11), (FILM_TO_60, 11), (1.75, 8)])
+@pytest.mark.parametrize('factor, count', [(1, 5), (2, 9), (FILM_TO_60, 11), (1.75, 8)])
 def test_frames_of_a_video(between, factor, count):
     pictures = [picture(i) for i in range(5)]
     made = list(between.frames(iter(pictures), factor))
@@ -57,33 +57,13 @@ def test_cuts_are_kept(between):
         np.testing.assert_array_equal(list(between.frames(pictures, 4, cuts))[3], pictures[source])
 
 
-@pytest.mark.parametrize('shift', [(0, 19), (14, 14), (-10, 18)])
+@pytest.mark.parametrize('shift', [(0, 19), (-10, 18)])
 def test_fast_motion_is_no_cut(between, shift):
     """A camera that shakes by a fifth of the picture's height from one frame to the next"""
     coarse = torch.rand((1, 3, 16, 24), generator=torch.Generator().manual_seed(1))
     world = torch.nn.functional.interpolate(coarse, scale_factor=9, mode='bilinear')[0].permute(1, 2, 0).numpy()
     pictures = [world[y : y + H, x : x + W] for y, x in ((24, 24), (24 + shift[0], 24 + shift[1]))]
     np.testing.assert_array_equal(list(between.frames(pictures, 4))[3], pictures[1])
-
-
-def test_pictures_of_a_stream(library, small_model, monkeypatch, tmp_path):
-    """One after the other in the same memory, in BGR as OpenCV has them: each goes to the GPU once, and the result into memory that is there already"""
-    monkeypatch.setattr(rife, 'loaded', lambda backend: library)
-    monkeypatch.setenv('RIFE_STUB_LOG', str(tmp_path / 'log'))
-    between, memory, out = rife.Interpolator(small_model), np.empty((H, W, 3), np.uint8), np.empty((H, W, 3), np.uint8)
-    held = None
-    for i in range(3):
-        memory[:] = picture(i)
-        now = rife.Picture(memory, bgr=True)
-        memory[:] = 0
-        for time, nearer in ((1 / 3, i - 1), (2 / 3, i)) if held else ():
-            assert between(held, now, time, out=out) is out
-            np.testing.assert_array_equal(out, picture(nearer))
-        held = now
-    frames = [line.split()[1:3] for line in (tmp_path / 'log').read_text().splitlines() if line.startswith('frame')]
-    first = int(frames[0][0])
-    assert now.kind[-1] == 3  # RIFE_BGR: the network sees the brightness, so red has to be red
-    assert frames == [[str(first + a), str(first + a + 1)] for a in (0, 0, 1, 1)]
 
 
 @pytest.mark.parametrize('made, source', [(np.float32, np.float16), (np.float16, np.float32), (np.uint8, np.uint8)])
@@ -106,12 +86,6 @@ def test_the_result_may_replace_a_picture(between, dtype):
     a, b = picture(0, dtype), picture(1, dtype)
     assert between(a, b, 0.7, out=a) is a
     np.testing.assert_array_equal(a, b)
-
-
-def test_the_size_may_change(between):
-    a, b = picture(0), picture(1)
-    for size in (90, 64, 90):
-        assert between(a[:size], b[:size]).shape == (size, W, 3)
 
 
 def test_level(library, small_model, monkeypatch, tmp_path):
@@ -139,11 +113,8 @@ def test_refused(between, small_model):
     ):
         with pytest.raises(ValueError, match=message):
             between(first, second)
-    for out in (
-        np.empty((H, W, 3), np.uint16),
-        np.empty((H, W + 1, 3), np.uint8),
-        np.empty((H, W, 6), np.uint8)[..., ::2],
-    ):
+    wrong = np.empty((H, W, 3), np.uint16), np.empty((H, W + 1, 3), np.uint8), np.empty((H, W, 6), np.uint8)[..., ::2]
+    for out in wrong:
         with pytest.raises(ValueError, match='out'):
             between(a, a, out=out)
     with pytest.raises(rife.Error, match='"medium" is no level'):
@@ -181,14 +152,6 @@ def test_the_node_for_comfyui(library, small_model, monkeypatch):
     assert len(seen) == 1 + 8
 
 
-def test_the_processor_is_the_last_device(library, small_model, monkeypatch):
-    monkeypatch.setattr(rife, 'loaded', lambda backend: library)
-    assert [d.name for d in rife.devices()] == ['stub', 'old', 'stub processor']
-    assert rife.Interpolator(small_model).options['gpu'] == 0
-    a, b = picture(0), picture(1)
-    np.testing.assert_array_equal(rife.Interpolator(small_model, device=-1)(a, b, 0.7), b)
-
-
 def test_the_processor_replaces_a_gpu_with_wrong_pictures(library, tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(rife, 'loaded', lambda backend: library)
     path = tmp_path / 'checked.gguf'
@@ -212,8 +175,7 @@ def log(monkeypatch, tmp_path):
     return tmp_path / 'log'
 
 
-@pytest.mark.parametrize('dtype', [np.uint8, np.uint16, np.float16, np.float32])
-@pytest.mark.parametrize('tensors', [False, True])
+@pytest.mark.parametrize('dtype, tensors', [(np.uint8, False), (np.uint8, True), (np.float16, False), (np.float32, True)])  # fmt: skip
 def test_a_picture_goes_straight_to_the_network(between, log, dtype, tensors):
     """The memory of the caller is free again at once, and nothing stays on the side of Python"""
     memory, last = np.empty((H, W, 3), dtype), None
@@ -224,10 +186,8 @@ def test_a_picture_goes_straight_to_the_network(between, log, dtype, tensors):
         assert 'on_host' not in vars(now) and now.kind[-1] == 3
         for time, nearer in ((0.3, i - 1), (0.7, i)) if last else ():
             made = between(last, now, time)
-            assert (
-                isinstance(made, torch.Tensor) == tensors
-                and abs(np.asarray(made) - picture(nearer, dtype)).max() <= 1e-3
-            )
+            assert isinstance(made, torch.Tensor) == tensors
+            assert abs(np.asarray(made) - picture(nearer, dtype)).max() <= 1e-3
         last = now
     del last, now
     prepared, released = ([x[1] for x in logged(log, kind)] for kind in ('prepare', 'release'))

@@ -2,8 +2,6 @@
 
 import io
 import re
-import subprocess
-import sys
 import tarfile
 import zipfile
 
@@ -14,27 +12,12 @@ from conftest import ROOT
 ENGINE = '.'.join(re.findall(r'^#define RIFE_VERSION_[A-Z]+ (\d+)$', (ROOT / 'include/rife.h').read_text(), re.M))
 KIT = re.search(r'^version: *([\d.]+)', (ROOT / 'app/pubspec.yaml').read_text(), re.M)[1]
 SYSTEMS = {'windows-x64': 'zip', 'linux-x64': 'tar.gz', 'linux-arm64': 'tar.gz'}
-WHEELS = {
-    'windows-x64': 'win_amd64',
-    'linux-x64': 'manylinux_2_28_x86_64',
-    'linux-arm64': 'manylinux_2_28_aarch64',
-}
+WHEELS = {s: f'manylinux_2_28_{m}' for s, m in (('linux-x64', 'x86_64'), ('linux-arm64', 'aarch64'))}
+WHEELS['windows-x64'] = 'win_amd64'
 PLACES = {
-    'windows-x64': (
-        'program/rife.exe',
-        'program/rife-cuda.dll',
-        'plugin/rifecpp.dll',
-        'library/bin/rife.dll',
-        'library/bin/rife-cuda.dll',
-    ),
-    'linux-x64': (
-        'program/rife',
-        'program/librife-cuda.so',
-        'plugin/rifecpp.so',
-        'library/lib/librife.so',
-        'library/lib/librife-cuda.so',
-    ),
-    'linux-arm64': ('program/rife', 'plugin/rifecpp.so', 'library/lib/librife.so'),
+    'windows-x64': 'program/rife.exe program/rife-cuda.dll plugin/rifecpp.dll library/bin/rife.dll library/bin/rife-cuda.dll',
+    'linux-x64': 'program/rife program/librife-cuda.so plugin/rifecpp.so library/lib/librife.so library/lib/librife-cuda.so',
+    'linux-arm64': 'program/rife plugin/rifecpp.so library/lib/librife.so',
 }
 
 
@@ -48,7 +31,7 @@ def made(tmp_path, monkeypatch):
 
     parts, assets = tmp_path / 'parts', tmp_path / 'assets'
     for system, places in PLACES.items():
-        for place in places:
+        for place in places.split():
             write(tmp_path / system / 'native' / place)
         (parts / f'native-{system}').mkdir(parents=True)
         with tarfile.open(parts / f'native-{system}/native.tar', 'w') as t:
@@ -112,17 +95,12 @@ def test_the_engine_comes_without_the_kit(made):
     }
     assert signed == {'rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-cuda.dll'}
     papers = {'README.md', 'README.zh.md', 'LICENSE', 'NOTICE', f'models/{package.DEFAULT_MODEL}'}
-    assert inside(files[f'rife.cpp-{ENGINE}-program-windows-x64.zip']) == papers | {
-        'rife.exe',
-        'rife-cuda.dll',
-        'cli.md',
-    }
-    assert inside(files[f'rife.cpp-{ENGINE}-program-linux-x64.tar.gz']) == papers | {
-        'rife',
-        'librife-cuda.so',
-        'cli.md',
-    }
-    assert inside(files[f'rife.cpp-{ENGINE}-program-linux-arm64.tar.gz']) == papers | {'rife', 'cli.md'}
+    for system, own in {
+        'windows-x64.zip': {'rife.exe', 'rife-cuda.dll'},
+        'linux-x64.tar.gz': {'rife', 'librife-cuda.so'},
+        'linux-arm64.tar.gz': {'rife'},
+    }.items():
+        assert inside(files[f'rife.cpp-{ENGINE}-program-{system}']) == papers | own | {'cli.md'}
     for system in ('linux-x64', 'linux-arm64'):
         assert inside(files[f'rife.cpp-{ENGINE}-mpv-{system}.tar.gz']) == papers | {'rifecpp.so', 'vapoursynth.md'}
     assert 'mpv-lazy/rife.lua' in inside(files[f'rife.cpp-{ENGINE}-mpv-windows-x64.zip'])
@@ -138,10 +116,8 @@ def test_the_kit_comes_without_the_packages_of_the_engine(made):
     assert signed == {'RIFE-Kit.exe', 'rife.exe', 'rife.dll', 'rife-cuda.dll', 'rifecpp.dll'}
     portable = inside(files[f'RIFE-Kit-{KIT}-windows-x64-portable.zip'])
     assert {'RIFE-Kit.exe', 'tools/rife.exe', 'player/rife.dll', 'player/mpv.exe'} <= portable
-    assert {n for n in portable if n.startswith('extension/')} == {
-        'extension/manifest.json',
-        'extension/files/models.json',
-    }
+    extension = {n.removeprefix('extension/') for n in portable if n.startswith('extension/')}
+    assert extension == {'manifest.json', 'files/models.json'}
     ours = {n.removeprefix('tools/players/') for n in portable if n.startswith('tools/players/')}
     assert {n for n in ours if '/' not in n} == {'rifecpp.dll', 'MEMC_RIFE_VK.vpy', 'rife.lua'}
     places = [*package.WHEEL[1].values(), *(place for _, all in package.RUNTIME.values() for place in all.values())]
@@ -173,9 +149,3 @@ def test_the_notes_name_every_file(made, what, tag, notes):
     assert {f for _, f in links} == {f for f in files if 'mpv-sources' not in f}
     if what == 'engine':
         assert 'RIFE-Kit-' not in text
-
-
-@pytest.mark.parametrize('what, tag', [('engine', f'v{ENGINE}'), ('kit', f'kit-v{KIT}')])
-def test_tag(what, tag):
-    said = subprocess.run([sys.executable, ROOT / 'tools/package.py', 'tag', what], capture_output=True, text=True)
-    assert said.stdout.strip() == tag

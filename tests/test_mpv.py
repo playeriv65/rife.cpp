@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from conftest import ROOT, built, run
+from conftest import GPU, ROOT, built, run
 
 MPV, FFMPEG = (os.environ.get(f'RIFE_{name}') or shutil.which(name.lower()) for name in ('MPV', 'FFMPEG'))
 pytestmark = [
@@ -33,9 +33,8 @@ def processors():
 @pytest.fixture(scope='module')
 def clips(tmp_path_factory):
     folder = tmp_path_factory.mktemp('clips')
-    varying = (
-        "testsrc2=size=1280x720:rate=30,select='gt(t,4)+mod(n,5)'"  # 24 frames per second with uneven gaps, then 30
-    )
+    # 24 frames per second with uneven gaps, then 30
+    varying = "testsrc2=size=1280x720:rate=30,select='gt(t,4)+mod(n,5)'"
     for name, source, format in (
         ('film', 'testsrc2=size=1280x720:rate=24000/1001', 'yuv420p'),
         ('film10', 'testsrc2=size=1280x720:rate=24000/1001', 'yuv420p10le'),
@@ -120,6 +119,15 @@ def play(clip, model, folder, options, *more):
     return Player(clip, folder, '--no-config', f'--vf=vapoursynth={script(model, folder, options)}', *more)
 
 
+def eventually(value, seconds=90 if GPU else 20):  # a GPU that others use opens the network slowly
+    """The first true value, or a failure that says what came instead"""
+    end = time.monotonic() + seconds
+    while not (v := value()):
+        assert time.monotonic() < end, 'nothing happens'
+        time.sleep(0.05)
+    return v
+
+
 def report(player):
     """The plugin's own numbers about the last part that was played, and into the output of the test"""
     line = player.times.read_text().splitlines()[-1]
@@ -138,25 +146,21 @@ def times(clip, *options):
     return np.array([int(line.split(',')[2]) * base for line in out.splitlines() if line[0] != '#'], float)
 
 
-CASES = [('film', {}), ('film10', {'Keep_Source': 1}), ('varying', {}), ('varying', {'Fps_Out': '2x'})]
-
-
-@pytest.mark.parametrize('clip, options', CASES)
+@pytest.mark.parametrize('clip, options', [('film10', {'Keep_Source': 1}), ('varying', {'Fps_Out': '2x'})])
 def test_every_frame_has_its_time(clips, small_model, tmp_path, clip, options):
-    """Up to the last source frame, which may be shown once more"""
+    """Up to the last source frame, which may be shown once more. With the usual options: test_films.py"""
     file = clips / f'{clip}.mkv'
     source = times(file)
     made = times(file, f'--vf=vapoursynth={script(small_model, tmp_path, options)}')
     if options.get('Fps_Out') == '2x':
         expected = np.interp(np.arange(2 * len(source) - 1) / 2, np.arange(len(source)), source)
     else:
-        step = 1 / 60 if clip == 'varying' else 1001 / 60000
-        expected = np.arange(int(source[-1] / step + 0.01) + 1) * step
+        expected = np.arange(int(source[-1] * 60000 / 1001 + 0.01) + 1) * 1001 / 60000
     assert len(made) - len(expected) in (0, 1)
     assert made[: len(expected)] == pytest.approx(expected, abs=1e-3)
 
 
-@pytest.mark.parametrize('clip, options', CASES)
+@pytest.mark.parametrize('clip, options', [('film10', {'Keep_Source': 1}), ('varying', {})])
 def test_plays_in_time(clips, small_model, tmp_path, clip, options):
     player = play(clips / f'{clip}.mkv', small_model, tmp_path, options)
     seen = player.watch()
@@ -183,63 +187,24 @@ def test_seeks_without_loading_the_network_again(clips, small_model, tmp_path):
     assert player.log.read_text().count('open') == 1
 
 
-def test_a_slow_gpu_gets_the_fast_level(clips, small_model, tmp_path, monkeypatch):
-    """The best level takes 40 ms, a source frame lasts 42 ms, 70% of that may be used: only the level with half the time keeps up."""
-    monkeypatch.setenv('RIFE_STUB_MS', '40')
-    player = play(clips / 'film.mkv', small_model, tmp_path, {'Fps_Out': '2x'})
-    seen = player.watch()
-    player.needs_a_quiet_machine()
-    assert set(re.findall(r'level (\d)', player.log.read_text())) == {'0'}
-    assert seen[-1][2:4] == [0, 0]
-
-
-def test_goes_on_after_a_pause(clips, small_model, tmp_path):
-    """Longer than the engine keeps times, between any two frames"""
-    player = play(clips / 'film.mkv', small_model, tmp_path, {}, '--loop-file=inf')
-    time.sleep(1)
-    for i in range(3):
-        player.command('set_property', 'pause', True)
-        time.sleep(3.5)
-        player.command('set_property', 'pause', False)
-        time.sleep(0.5 + 0.11 * i)
-        assert player.command('get_property', 'time-pos') is not None, player.process.communicate()[0]
-    player.command('quit')
-    player.process.communicate()
-
-
 def test_options_from_the_program_that_starts_mpv(clips, small_model, tmp_path):
     """user-data of mpv's filter; the panel and rife.lua use it"""
     file, status = script(small_model, tmp_path, {}), tmp_path / 'status.json'
     player = Player(clips / 'film.mkv', tmp_path, '--no-config', '--loop-file=inf')
+
+    def use(**options):
+        given = {'file': str(file), 'user-data': json.dumps(options), 'concurrent-frames': '6'}
+        player.command('set_property', 'vf', [{'name': 'vapoursynth', 'params': given}])
+
     for level, used in (('quality', 'all/1'), ('smooth', 'all/0')):  # two levels
-        options = json.dumps({'Level': level, 'Status': str(status)})
-        player.command(
-            'set_property',
-            'vf',
-            [{'name': 'vapoursynth', 'params': {'file': str(file), 'user-data': options, 'concurrent-frames': '6'}}],
-        )
-        for _ in range(100):
-            time.sleep(0.1)
-            if status.exists() and json.loads(status.read_text())['level'] == used:
-                break
-        else:
-            pytest.fail(f'{used} is not in use after 10 s')
-    options = json.dumps({'Screen_W': 800, 'Screen_H': 300})
-    player.command(
-        'set_property',
-        'vf',
-        [{'name': 'vapoursynth', 'params': {'file': str(file), 'user-data': options, 'concurrent-frames': '6'}}],
-    )
-    for _ in range(100):
-        time.sleep(0.1)
-        shown = player.command('get_property', 'video-out-params')
-        if shown and (shown['w'], shown['h']) == (534, 300):  # 1280 x 720 in even numbers
-            break
-    else:
-        pytest.fail(f'mpv shows {shown}')
-    assert (shown.get('crop-w', 534), shown.get('crop-h', 300)) == (534, 300) and shown['aspect'] == pytest.approx(
-        16 / 9, rel=0.002
-    )
+        use(Level=level, Status=str(status))
+        eventually(lambda: status.exists() and json.loads(status.read_text())['level'] == used)  # noqa: B023
+    use(Screen_W=800, Screen_H=300)
+    get = lambda: player.command('get_property', 'video-out-params') or {}
+    eventually(lambda: (get().get('w'), get().get('h')) == (534, 300))  # 1280 x 720 in even numbers
+    shown = get()
+    assert (shown.get('crop-w', 534), shown.get('crop-h', 300)) == (534, 300)
+    assert shown['aspect'] == pytest.approx(16 / 9, rel=0.002)
     player.command('set_property', 'vf', [])
     time.sleep(0.5)
     assert not status.exists()

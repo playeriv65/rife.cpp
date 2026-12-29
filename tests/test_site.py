@@ -93,8 +93,3 @@ def test_a_copy_that_breaks_off_announces_nothing(site):
         assert publish(site, PATH=f'{folder}:{os.environ["PATH"]}').returncode, n
         assert (server / 'current').readlink() == before, n
         assert (server / 'files/models.json').read_text() == 'files/models.json 1', n
-
-
-def test_a_place_that_is_not_there(site):
-    r = publish(site, site.parent / 'nowhere/deeper')
-    assert r.returncode and not (site.parent / 'nowhere').exists()

@@ -41,13 +41,14 @@ def write_ppm(path, planes):
 
 
 @pytest.mark.parametrize(
-    'compiled',
+    'compiled, computes',
     [
-        with_cmake,
-        pytest.param(with_pkg_config, marks=pytest.mark.skipif(WINDOWS or not shutil.which('pkg-config'), reason='needs pkg-config')),
+        pytest.param(with_cmake, False, id='with_cmake'),
+        pytest.param(with_pkg_config, False, id='with_pkg_config', marks=pytest.mark.skipif(WINDOWS or not shutil.which('pkg-config'), reason='needs pkg-config')),
+        pytest.param(with_cmake, True, id='picture', marks=[pytest.mark.engine, pytest.mark.skipif(not LAVAPIPE, reason="needs Mesa's Vulkan for the CPU")]),
     ],
 )  # fmt: skip
-def test_the_example(installed, compiled, small_model, tmp_path):
+def test_the_example(installed, compiled, computes, small_model, tmp_path):
     program = compiled(installed, tmp_path / 'program')
     generator = np.random.default_rng(0)
     planes = [[generator.integers(0, 256, (90, 160), np.uint8) for _ in range(3)] for _ in range(2)]
@@ -57,7 +58,8 @@ def test_the_example(installed, compiled, small_model, tmp_path):
     env = {**os.environ, 'PATH': path, 'LD_LIBRARY_PATH': str(installed / 'lib')}
     model = shutil.copy(small_model, tmp_path / 'small.gguf')  # main() of C gets no UTF-8 on Windows
     command = [program, model, *(tmp_path / f'{n}.ppm' for n in ('a', 'b', 'out'))]
-    if not LAVAPIPE:  # it runs, and says what is missing
+    if not computes:  # it runs, and says what is missing
+        env |= dict.fromkeys(('VK_ICD_FILENAMES', 'VK_DRIVER_FILES'), 'none')
         r = subprocess.run(command, capture_output=True, text=True, env=env)
         assert r.returncode == 1 and r.stderr.startswith('rife_open: ')
         return

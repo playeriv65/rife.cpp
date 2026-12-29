@@ -64,16 +64,7 @@ def film_in(folder, transfer):
     planes = [
         np.kron(grid[..., i], np.ones((H // ROWS // n, W // COLUMNS // n), np.uint16)) for i, n in enumerate((1, 2, 2))
     ]
-    how = [
-        '-color_primaries',
-        'bt2020',
-        '-color_trc',
-        TRANSFER[transfer],
-        '-colorspace',
-        'bt2020nc',
-        '-color_range',
-        'tv',
-    ]
+    how = f'-color_primaries bt2020 -color_trc {TRANSFER[transfer]} -colorspace bt2020nc -color_range tv'.split()
     raw = ['-f', 'rawvideo', '-pix_fmt', 'yuv420p10le', '-s', f'{W}x{H}', '-r', '24', *how, '-i', '-']
     vp9 = ['-c:v', 'libvpx-vp9', '-profile:v', '2', '-lossless', '1', '-cpu-used', '8', *how]
     film = b''.join(p.astype('<u2').tobytes() for p in planes) * 12

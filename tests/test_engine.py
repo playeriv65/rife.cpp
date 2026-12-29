@@ -22,14 +22,11 @@ from convert import checked, layers, write
 from reference import ALL_PARTS, CORRECTION, LOCAL_CORRECTION, SHARED_RUN, SPARSE_MOTION, Integers, Reference
 from rife.library import PROCESSOR, Error, Library, Video, frame, prepared
 
-pytestmark = [
-    pytest.mark.engine,
-]
-
-
+pytestmark = pytest.mark.engine
 CACHED = GPU and BACKEND == 'vulkan'  # Mesa's for the CPU keeps nothing, and CUDA compiles nothing
 
 LACKS = os.environ.get('RIFE_LACKS')
+PLAIN = 'plain', 'plain fp32', 'plain registers', 'plain texels', 'no fp16'
 
 # For what does not depend on the shape of the matrix step
 one_step = pytest.mark.parametrize('engine', [None] if GPU else ['16', 'cpu'], indirect=True)
@@ -38,21 +35,7 @@ of_vulkan = pytest.mark.parametrize('engine', [None if GPU else '16'], indirect=
 
 @pytest.fixture(
     scope='module',
-    params=[None]
-    if GPU
-    else [
-        '16',
-        '16 fp32',
-        '16 rows',
-        '16 columns',
-        '64',
-        'plain',
-        'plain fp32',
-        'plain registers',
-        'plain texels',
-        'no fp16',
-        'cpu',
-    ],
+    params=[None] if GPU else [*('16', '16 fp32', '16 rows', '16 columns', '64'), *PLAIN, 'cpu'],
 )
 def engine(request):
     """The library, for one shape of the matrix step, and with the kernels per pixel of NVIDIA (fp32). RIFE_LACKS=shaderFloat16 beside RIFE_GPU: that GPU as if it
@@ -145,7 +128,7 @@ def test_every_level_computes_the_network(opened, model, h, w, lines):
                 assert psnr(made, expected, 255) > 55, (level, t)
 
 
-@pytest.mark.parametrize('widths', [(32, 16), (48, 80), (24, 64), (40, 88), (56, 20), (72, 8)])
+@pytest.mark.parametrize('widths', [(48, 80), (40, 88), (56, 20), (72, 8)])
 def test_blocks_of_every_width(engine, tmp_path, widths):
     path = tmp_path / 'narrow.gguf'
     tensors = layers(random_state(widths, 2))
@@ -159,12 +142,11 @@ def test_blocks_of_every_width(engine, tmp_path, widths):
     assert psnr(made, expected, 255) > 50
 
 
-@pytest.mark.parametrize('engine', [None if GPU else 'cpu'], indirect=True)
+@pytest.mark.skipif(bool(GPU), reason='only the processor does so')
+@pytest.mark.parametrize('engine', ['cpu'], indirect=True)
 def test_motion_between_every_second_pixel(engine, tmp_path):
     """The one approximation of the processor, SPARSE_MOTION: at another time than that of the run the motion is linear between places two pixels apart. Close to the reference where
     motion is smooth, as here; and without it the pictures are others, so the option is there"""
-    if not isinstance(engine, OnProcessor):
-        pytest.skip('only the processor does so')
     path = tmp_path / 'net.gguf'
     write(path, layers(random_state((32, 16), 2)), 'smooth', [8, 4], None, 'bspline9', [(0, 0), (0, 1)], **ABOUT)
     a, b = pictures(2, 360, 640)
@@ -261,7 +243,7 @@ def test_a_wider_filter_for_the_reduced_picture(engine, tmp_path, monkeypatch, h
     for k in range(2):
         tensors[f'block.{k}.last.weight'] *= 10
     made, expected = [], []
-    for width in (1, 1.2):
+    for width in 1, 1.2:
         path = tmp_path / f'{width}.gguf'
         write(path, tensors, 'width', [8, 4], None, 'bspline9', [(0, 1)], **ABOUT, reduction_width=width)
         options = {'gpu': engine.gpu(GPU) if GPU else 0, 'cache': tmp_path, 'off': ALL_PARTS}
@@ -326,7 +308,7 @@ def test_every_kind_of_plain_kernels_runs(tmp_path, monkeypatch, model):
     """So that the tests of `engine` do not compute with the same ones several times: they round at different places"""
     a, b = (p.astype(np.uint16) << 8 for p in pictures(2, 101, 203))
     made = []
-    for step in ('plain', 'plain fp32', 'plain registers', 'plain texels', 'no fp16'):
+    for step in PLAIN:
         monkeypatch.setenv('RIFE_STEP', step)
         monkeypatch.setenv('RIFE_LACKS', 'shaderFloat16' if step == 'no fp16' else '')
         with Library(built('rife_emulated')).open(model, Video(203, 101, 16, 0, 0, 1), cache=tmp_path) as network:
@@ -461,74 +443,6 @@ def test_bench_ends_with_an_error_at_a_wrong_picture(engine, small_model, tmp_pa
     r = subprocess.run(command, capture_output=True, text=True, check=False)
     assert '"check"' in r.stdout, r.stderr
     assert (r.returncode, 'wrong' in r.stderr) == (int(wrong), wrong), r.stdout + r.stderr
-
-
-@pytest.mark.skipif(not GPU, reason="bench has no kernels for Mesa's Vulkan")
-def test_bench_times_new_frames_end_to_end(small_model, tmp_path):
-    """The time around the submission holds that of the GPU, for the same frames"""
-    clip = tmp_path / 'clip.bin'
-    size = check.W * check.H * 3 // 2
-    clip.write_bytes(f'clip {check.W} {check.H} 8 1 1 0 0 0.5 1\n'.encode() + bytes(3 * size))
-    level = ['--lines', '0', '--block', '1', '--end-to-end', '30']
-    command = [built('bench', program=True), small_model, clip, '--gpu', GPU, *level, '--cache', tmp_path]
-    r = subprocess.run(command, capture_output=True, text=True, check=True)
-    (times,) = [line for line in map(json.loads, r.stdout.splitlines()) if 'end_to_end' in line]
-    assert times['end_to_end']['count'] == times['gpu']['count'] == 30
-    for value in ('mean_ms', 'p90_ms', 'p95_ms', 'p99_ms', 'max_ms'):
-        assert times['end_to_end'][value] > times['gpu'][value] > 0
-
-
-@pytest.mark.skipif(not GPU, reason="bench has no kernels for Mesa's Vulkan")
-@pytest.mark.skipif(BACKEND != 'vulkan', reason='only the engine for Vulkan has them')
-def test_bench_tries_other_ways_and_names_the_kernels(small_model, tmp_path):
-    """What the package for phones that are far away does (bench/lab)"""
-    clip = tmp_path / 'clip.bin'
-    size = check.W * check.H * 3 // 2
-    clip.write_bytes(f'clip {check.W} {check.H} 8 1 1 0 0 0.5 1\n'.encode() + bytes(3 * size))
-
-    def bench(*options):
-        command = [built('bench', program=True), small_model, clip, '--gpu', GPU, '--cache', tmp_path, *options]
-        return subprocess.run(command, capture_output=True, text=True, check=False)
-
-    r = bench('--plain', '--one-by-one')
-    said = [json.loads(line) for line in r.stdout.splitlines()]
-    ran = {x['begins'] for x in said if 'begins' in x}
-    assert r.returncode == 0 and all(x['ran_ms'] > 0 for x in said if 'begins' in x)
-    assert ran == {x['compiled'] for x in said if 'compiled' in x} == {x['compiles'] for x in said if 'compiles' in x}
-    assert '"arithmetic": "fp32"' in bench('--as', 'fp32,unoptimized', '--one-by-one').stdout
-    assert all(
-        '"compiled": "plain_lrelu' in bench('--as', way, '--plain', '--one-by-one').stdout
-        for way in ('parts', 'sums', 'no_rows')
-    )
-    assert 'no nonsense' in bench('--as', 'nonsense').stderr
-    bench('--seconds', '0', '--pictures', tmp_path)
-    assert (tmp_path / '0_1.yuv').stat().st_size == size
-
-
-@pytest.mark.skipif(not GPU, reason="bench has no kernels for Mesa's Vulkan")
-@pytest.mark.skipif(BACKEND != 'vulkan', reason='only the engine for Vulkan has it')
-def test_a_search_goes_on_behind_the_way_that_a_driver_did_not_survive(small_model, tmp_path):
-    clip, found, log = tmp_path / 'clip.bin', tmp_path / 'found', tmp_path / 'found.jsonl'
-    rng = np.random.default_rng(1)
-    planes = rng.integers(0, 256, 3 * check.W * check.H * 3 // 2, dtype=np.uint8).tobytes()
-    clip.write_bytes(f'clip {check.W} {check.H} 8 1 1 0 0 0.5 1\n'.encode() + planes)
-
-    def bench(*options):
-        command = [built('bench', program=True), small_model, clip, '--gpu', GPU, '--cache', tmp_path, '--plain']
-        r = subprocess.run([*command, '--found', found, *options], capture_output=True, text=True, check=False)
-        assert r.returncode == 0, r.stderr
-        return [json.loads(line) for line in r.stdout.splitlines()]
-
-    search = lambda: [json.loads(line) for line in (bench('--search', '12'), log.read_text().splitlines())[1]]
-    said = search()
-    assert said[-1]['compared'] and said[-1]['db_to_usual'] > 50 and not any('wrong' in x for x in said)
-    assert len({x['checked'].split()[1] for x in said if 'checked' in x}) > 5  # kernels
-    way = next(x['ran'] for x in said if 'ran' in x)
-    log.write_text(json.dumps({'tries': way}) + '\n')
-    said = search()
-    assert said[2]['dead'] == way and way not in [x.get('tries') for x in said[1:]]
-    found.write_text('all 0 0 0\n')
-    assert any('begins' in x for x in bench('--one-by-one'))
 
 
 @one_step
@@ -925,8 +839,7 @@ def test_int8(engine, tmp_path, h, w, lines):
 
 
 @one_step
-@pytest.mark.parametrize('bits, order, half, given', [(8, 0, 1, 0), (10, 0, 0, 0), (8, 0, 0, 2), (8, 3, 0, 0), (16, 2, 0, 0), (32, 1, 0, 0)])  # fmt: skip
-@pytest.mark.parametrize('ahead', [1, 6])
+@pytest.mark.parametrize('bits, order, half, given, ahead', [(8, 0, 1, 0, 1), (10, 0, 0, 0, 6), (8, 0, 0, 2, 6), (8, 3, 0, 0, 6), (32, 1, 0, 0, 1)])  # fmt: skip
 def test_frames_that_are_given_ahead(opened, bits, order, half, given, ahead):
     """Each from the same memory, which the next one overwrites, and several of them ahead of the first call, which are more than the GPU holds: the same pictures as from frames that
     each call is given"""

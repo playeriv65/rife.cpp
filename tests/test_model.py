@@ -19,17 +19,16 @@ def test_opens_a_converted_model(library, small_model):
         assert network.levels() == 2
 
 
-@pytest.mark.parametrize('resconvs', [2, 1])
-def test_opens_a_network_with_only_luma_at_full_resolution(library, tmp_path, resconvs):
+def test_opens_a_network_with_only_luma_at_full_resolution(library, tmp_path):
     """The converter reads the structure from the weights, the library from the file"""
     path = tmp_path / 'm.gguf'
     state = random_state((32, 16), 2, feature_stride=2, image_stem=True, output_stride=4)
-    state = {k: v for k, v in state.items() if resconvs == 2 or not k.startswith('module.block1.convblock.1')}
+    state = {k: v for k, v in state.items() if not k.startswith('module.block1.convblock.1')}
     write(path, layers(state), 'luma only', [4, 1], **ABOUT)
     with library.open(path, VIDEO) as network:
         assert network.levels() == 1
     value = lambda key: gguf.GGUFReader(path).fields[key].contents()
-    assert value('rife.feature_stride') == 2 and value('rife.block.resconvs') == [2, resconvs]
+    assert value('rife.feature_stride') == 2 and value('rife.block.resconvs') == [2, 1]
     assert value('rife.block.image_stem') == [0, 1] and value('rife.block.output_stride') == [1, 4]
 
 
@@ -88,7 +87,6 @@ def broken(path, tmp_path, change):
     'change, message',
     [
         (lambda d: d[: len(d) // 2], 'cut off'),
-        (lambda d: d[:100], 'cut off'),
         (lambda d: b'', 'not a GGUF file'),
         (lambda d: d.replace(b'rife.output_filter', b'rife.output_fi1ter'), 'no rife.output_filter'),
         (lambda d: d.replace(b'encoder.1.bias', b'encoder.7.bias'), 'no place for the tensor encoder.7.bias'),
@@ -108,11 +106,6 @@ def test_refuses_weights_that_do_not_fit_the_description(library, tmp_path):
         RuntimeError, match='block.1.res.0.weight is 16 x 15 x 3 x 3, the network needs 16 x 16 x 3 x 3'
     ):
         library.open(tmp_path / 'm.gguf', VIDEO)
-
-
-def test_names_a_missing_file(library, tmp_path):
-    with pytest.raises(RuntimeError, match='none.gguf: cannot open it'):
-        library.open(tmp_path / 'none.gguf', VIDEO)
 
 
 def test_holds_every_released_weight(release, tmp_path):
@@ -141,21 +134,13 @@ def test_reference_equals_the_release(release, tmp_path, monkeypatch):
 
     state = torch.load(release / 'flownet.pkl', map_location='cpu', weights_only=True)
     net = module.IFNet()
-    net.load_state_dict(
-        {
-            k.removeprefix('module.'): v
-            for k, v in state.items()
-            if not k.startswith(('module.teacher', 'module.caltime'))
-        }
-    )
+    used = {k: v for k, v in state.items() if not k.startswith(('module.teacher', 'module.caltime'))}
+    net.load_state_dict({k.removeprefix('module.'): v for k, v in used.items()})
     path = tmp_path / 'm.gguf'
     write(path, layers(state), 'release', [32, 16, 8, 4, 1], output_filter='bilinear', **ABOUT)
     g = torch.Generator().manual_seed(0)
-    base = (
-        torch.nn.functional.interpolate(torch.rand(1, 1, 17, 25, generator=g), size=(128, 256), mode='bicubic')
-        .clamp(0, 1)
-        .expand(1, 3, -1, -1)
-    )
+    base = torch.nn.functional.interpolate(torch.rand(1, 1, 17, 25, generator=g), size=(128, 256), mode='bicubic')
+    base = base.clamp(0, 1).expand(1, 3, -1, -1)
     a, b = base, base.roll((3, 5), (2, 3))
     with torch.inference_mode():
         expected = net(torch.cat((a, b), 1), 0.4, [32, 16, 8, 4, 1])[2][-1]

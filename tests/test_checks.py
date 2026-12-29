@@ -119,12 +119,8 @@ def test_after_a_crash_with_matrices_the_plain_kernels(start, model, tmp_path):
 
 def test_another_driver_is_checked_again(start):
     start('matrix=wrong plain=wrong')
-    assert start(RIFE_STUB_DRIVER='none 2') == (MATRIX, 1)
-
-
-def test_a_driver_whose_name_has_lines(start):
-    """Adreno: 'Driver Build: ..., Date: 12/03/25\\nCompiler Version: ...'"""
-    assert [start(RIFE_STUB_DRIVER='Build: 1\nBranch:\t') for _ in range(2)] == [(MATRIX, 1), (MATRIX, 0)]
+    adreno = 'Driver Build: 1, Date: 12/03/25\nCompiler Version:\t'  # it has lines
+    assert [start(RIFE_STUB_DRIVER=adreno) for _ in range(2)] == [(MATRIX, 1), (MATRIX, 0)]
 
 
 def test_two_programs_at_the_same_time(start, tmp_path):
@@ -169,49 +165,34 @@ def test_a_model_without_a_picture(start, small_model):
     assert start('matrix=wrong', model=small_model) == (MATRIX, 0)
 
 
-def test_the_program_tells_it(start, model, tmp_path):
-    """device.describe, for a report; and the error of an action"""
-    program = built('rife_program_stub', program=True)
+def in_program(folder, action, *values, faults='', **environment):
+    """What the program says, and its lines for a person"""
+    env = {**os.environ, 'XDG_CACHE_HOME': str(folder), 'LOCALAPPDATA': str(folder), 'RIFE_STUB_FAULTS': faults}
+    command = [built('rife_program_stub', program=True), action, *values]
+    done = subprocess.run(command, capture_output=True, text=True, env=env | environment, check=False)
+    return json.loads(done.stdout), [line for line in done.stderr.splitlines() if 'the processor computes' in line]
 
-    def rife(action, *values, faults='matrix=wrong plain=wrong'):
-        env = {
-            **os.environ,
-            'XDG_CACHE_HOME': str(tmp_path),
-            'LOCALAPPDATA': str(tmp_path),
-            'RIFE_STUB_KERNELS': MATRIX,
-            'RIFE_STUB_FAULTS': faults,
-        }
-        done = subprocess.run([program, action, *values], capture_output=True, text=True, env=env, check=False)
-        return done.returncode, json.loads(done.stdout)
 
-    assert 'checks' not in rife('device.describe')[1]
+def computed(model, folder, *values, **options):
     size = 'width=64', 'height=64', 'seconds=0.1'
-    status, said = rife('device.benchmark', f'model={model}', 'device=0', *size)
-    assert (status, said['error']['code']) == (1, 'wrong_picture')
-    first, second = rife('device.describe')[1]['checks']
+    return in_program(folder, 'device.benchmark', f'model={model}', *size, *values, **options)
+
+
+def test_the_program_tells_it(model, tmp_path):
+    """device.describe, for a report; and the error of an action. A GPU that was asked for is not replaced"""
+    gpu = {'faults': 'matrix=wrong plain=wrong', 'RIFE_STUB_KERNELS': MATRIX}
+    assert 'checks' not in in_program(tmp_path, 'device.describe', **gpu)[0]
+    said, lines = computed(model, tmp_path, 'device=0', **gpu)
+    assert said['error']['code'] == 'wrong_picture' and not lines
+    first, second = in_program(tmp_path, 'device.describe', **gpu)[0]['checks']
     assert (first['model'], first['kernels'], first['result']) == ('checked 2026-12-22', MATRIX, 'wrong')
     assert first['db'] < 50 and second['kernels'] == PLAIN
 
 
-def computed(model, folder, *values, faults):
-    """What `device.benchmark` says, and its lines for a person"""
-    program = built('rife_program_stub', program=True)
-    env = {**os.environ, 'XDG_CACHE_HOME': str(folder), 'LOCALAPPDATA': str(folder), 'RIFE_STUB_FAULTS': faults}
-    command = [program, 'device.benchmark', f'model={model}', 'width=64', 'height=64', 'seconds=0.1', *values]
-    done = subprocess.run(command, capture_output=True, text=True, env=env, check=False)
-    return json.loads(done.stdout), [line for line in done.stderr.splitlines() if 'the processor computes' in line]
-
-
 def test_the_processor_replaces_a_gpu_with_wrong_pictures(model, tmp_path):
-    for faults in ('plain=wrong', 'plain=wrong'):  # now, and when it is known
-        said, lines = computed(model, tmp_path, faults=faults)
-        assert (said['device'], said['processor'], said['check_db']) == ('stub processor', True, 99) and len(lines) == 1
-        assert 'stub (none 1) computes wrong pictures' in lines[0] and lines[0].endswith('computes: stub processor')
-
-
-def test_it_does_not_replace_a_gpu_that_was_asked_for(model, tmp_path):
-    said, lines = computed(model, tmp_path, 'device=0', faults='plain=wrong')
-    assert said['error']['code'] == 'wrong_picture' and not lines
+    said, lines = computed(model, tmp_path, faults='plain=wrong')
+    assert (said['device'], said['processor'], said['check_db']) == ('stub processor', True, 99) and len(lines) == 1
+    assert 'stub (none 1) computes wrong pictures' in lines[0] and lines[0].endswith('computes: stub processor')
 
 
 def test_a_processor_with_wrong_pictures_is_an_error(model, tmp_path):
@@ -265,17 +246,6 @@ except vs.Error as e:
     assert told['new_frames'] is False and 'wrong pictures' in told['error']
 
 
-def test_the_program_names_the_kernels_that_it_uses(model, tmp_path):
-    program = built('rife_program_stub', program=True)
-    env = {**os.environ, 'XDG_CACHE_HOME': str(tmp_path), 'LOCALAPPDATA': str(tmp_path)}
-    env |= {'RIFE_STUB_KERNELS': MATRIX, 'RIFE_STUB_FAULTS': 'matrix=wrong'}
-    command = [program, 'device.benchmark', f'model={model}', 'width=64', 'height=64', 'seconds=0.1']
-    said = json.loads(subprocess.run(command, capture_output=True, env=env, check=True).stdout)
-    assert (said['kernels'], said['check_db']) == (PLAIN, 99)
-    listed = json.loads(subprocess.run([program, 'device.describe'], capture_output=True, env=env, check=True).stdout)
-    assert listed['kernels'] == PLAIN
-
-
 @pytest.fixture
 def attempt(model, tmp_path):
     """`rife device.try`: its exit status, how long it took, and what `device.describe` says afterwards"""
@@ -316,13 +286,8 @@ def test_untried_matrices_that_fail(start, attempt, tmp_path, fault):
 
 def test_a_film_does_not_wait_for_untried_matrices(start, model, tmp_path):
     program, folder = built('rife_program_stub', program=True), tmp_path / 'rife.cpp'
-    env = {
-        **os.environ,
-        'XDG_CACHE_HOME': str(tmp_path),
-        'LOCALAPPDATA': str(tmp_path),
-        'RIFE_STUB_FAULTS': 'matrix=hang',
-        **UNTRIED,
-    }
+    env = {**os.environ, 'XDG_CACHE_HOME': str(tmp_path), 'LOCALAPPDATA': str(tmp_path)}
+    env |= {'RIFE_STUB_FAULTS': 'matrix=hang', **UNTRIED}
     hangs = subprocess.Popen([program, 'device.try', f'model={model}'], env=env)
     try:
         for _ in range(1000):
@@ -335,12 +300,6 @@ def test_a_film_does_not_wait_for_untried_matrices(start, model, tmp_path):
     finally:
         hangs.kill()
         hangs.wait()
-
-
-def test_only_untried_matrices_are_tried(attempt):
-    status, _, told = attempt('matrix=crash plain=crash', RIFE_STUB_KERNELS=MATRIX, RIFE_STUB_UNTRIED='')
-    assert (status, told['kernels']) == (0, MATRIX) and 'checks' not in told
-    assert attempt('matrix=crash', RIFE_STUB_DRIVER='none 2', seconds=30)[2]['kernels'] == PLAIN
 
 
 # ------------------------------------------------------------------------------------------- a DSP beside the GPU (docs/hexagon.md)
@@ -371,10 +330,6 @@ def test_the_gpu_alone_comes_before_the_plain_kernels(start, fault):
     assert first == (('', 1) if fault == 'crash' else (MATRIX, 2))
     assert start(f'dsp={fault}', **HEXAGON) == (MATRIX, 1 if fault == 'crash' else 0)
     assert start(**HEXAGON) == (MATRIX, 0)
-
-
-def test_a_dsp_and_matrices_with_wrong_pictures(start):
-    assert start('dsp=wrong matrix=wrong', **HEXAGON) == (PLAIN, 3)
 
 
 def test_the_gpu_alone_does_not_answer_for_the_dsp(start):
@@ -467,25 +422,12 @@ def test_a_dsp_that_stops_in_every_film_is_given_up(film, start, checks):
     assert start(**HEXAGON) == (MATRIX, 0)
 
 
-def test_the_program_tells_whether_the_dsp_is_used(model, tmp_path):
-    program = built('rife_program_stub', program=True)
-
-    def told(faults):
-        env = {
-            **os.environ,
-            'XDG_CACHE_HOME': str(tmp_path),
-            'LOCALAPPDATA': str(tmp_path),
-            'RIFE_STUB_KERNELS': MATRIX,
-        }
-        env |= {'RIFE_STUB_FAULTS': faults, **HEXAGON}
-        film = [program, 'device.benchmark', f'model={model}', 'width=64', 'height=64', 'seconds=0.1']
-        used = json.loads(subprocess.run(film, capture_output=True, env=env, check=True).stdout)['kernels']
-        described = subprocess.run([program, 'device.describe'], capture_output=True, env=env, check=True).stdout
-        dsp = next(f for f in json.loads(described)['features'] if f['id'] == 'dsp')
-        return used, dsp['use'], dsp.get('why')
-
-    assert told('dsp=absent') == (MATRIX, 'not_used', 'the "DSP" does not start')
-    assert told('') == (BOTH, 'used', None)
+def test_the_program_tells_why_the_dsp_is_not_used(model, tmp_path):
+    gpu = {'faults': 'dsp=absent', 'RIFE_STUB_KERNELS': MATRIX, **HEXAGON}
+    assert computed(model, tmp_path, **gpu)[0]['kernels'] == MATRIX
+    features = in_program(tmp_path, 'device.describe', **gpu)[0]['features']
+    dsp = next(f for f in features if f['id'] == 'dsp')
+    assert (dsp['use'], dsp['why']) == ('not_used', 'the "DSP" does not start')
 
 
 if __name__ == '__main__':

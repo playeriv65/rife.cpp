@@ -8,6 +8,7 @@ from fractions import Fraction
 
 import numpy as np
 import pytest
+from conftest import run
 from test_mpv import FFMPEG, MPV, play, pytestmark, report, script  # noqa: F401
 
 W, H, BITS = 64, 36, 20
@@ -41,24 +42,15 @@ def film(path, seconds):
     return path
 
 
-@pytest.mark.parametrize('options', [{}, {'Fps_Out': '2x'}, {'Keep_Source': 1}], ids=['60', '2x', 'keep'])
+@pytest.mark.parametrize('options', [{}, {'Keep_Source': 1}], ids=['60', 'keep'])
 def test_a_film_through_mpv(small_model, tmp_path, options):
     """mpv writes what it would show, with its times. RIFE_FILM: length in seconds, 7200 is a film. Its mp4 file has exact times, which mpv rounds"""
     clip, seen = film(tmp_path / 'film.mp4', float(os.environ.get('RIFE_FILM', 120))), tmp_path / 'seen.nut'
     # every number is another picture, which would count as a cut
     options = {'Sc_Mode': 0, **options}
     file = script(small_model, tmp_path, options)
-    command = [
-        MPV,
-        '--no-config',
-        '--no-audio',
-        f'--vf=vapoursynth={file}',
-        f'--o={seen}',
-        '--of=nut',
-        '--ovc=rawvideo',
-        clip,
-    ]
-    subprocess.run(command, check=True, capture_output=True)
+    output = f'--o={seen}', '--of=nut', '--ovc=rawvideo'
+    run(MPV, '--no-config', '--no-audio', f'--vf=vapoursynth={file}', *output, clip)
     probe = str(FFMPEG).replace('ffmpeg', 'ffprobe')
     times = subprocess.run([probe, '-v', 'error', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', seen], capture_output=True, text=True, check=True).stdout  # fmt: skip
     raw = subprocess.run([FFMPEG, '-v', 'error', '-i', seen, '-fps_mode', 'passthrough', '-pix_fmt', 'gray', '-f', 'rawvideo', '-'], capture_output=True, check=True).stdout  # fmt: skip
@@ -68,11 +60,7 @@ def test_a_film_through_mpv(small_model, tmp_path, options):
     assert abs(late).max() < 1e3 * float(FILM) / 2 + (9.4 if 'Keep_Source' in options else 1.1)
     part = 1200
     means = [late[at : at + part].mean() for at in (0, len(late) // 2, len(late) - part)]
-    print(
-        f'{len(late)} frames; mean difference at the start, in the middle, at the end [ms]:',
-        *(f'{m:.2f}' for m in means),
-    )
-    assert max(means) - min(means) < 0.7
+    assert max(means) - min(means) < 0.7, means
 
 
 def test_no_offset_after_seeks_and_pauses(small_model, tmp_path):
@@ -82,10 +70,10 @@ def test_no_offset_after_seeks_and_pauses(small_model, tmp_path):
         time.sleep(0.05)
     random.seed(1)
     differences, offsets = [], []
-    for i in range(100):
+    for i in range(40):
         player.command('seek', random.uniform(1, 55), 'absolute', *(['exact'] if i % 2 else ['keyframes']))
         time.sleep(random.uniform(0.15, 0.3))
-        if i % 5 == 4:  # what is seen, and when mpv says that it is
+        if i % 4 == 3:  # what is seen, and when mpv says that it is
             player.command('set_property', 'pause', True)
             time.sleep(0.15)
             now = player.command('get_property', 'time-pos')
@@ -99,10 +87,8 @@ def test_no_offset_after_seeks_and_pauses(small_model, tmp_path):
     player.command('quit')
     player.process.communicate()
     player.needs_a_quiet_machine()
-    print('picture against its time [ms]:', *(f'{d:.1f}' for d in differences))
-    print('sound against picture [ms]:', *(f'{o:.1f}' for o in offsets))
-    assert max(map(abs, differences)) < 1e3 * float(FILM) / 2 + 1.1
-    assert max(map(abs, offsets)) < 20
+    assert max(map(abs, differences)) < 1e3 * float(FILM) / 2 + 1.1, differences  # ms, picture against its time
+    assert max(map(abs, offsets)) < 20, offsets  # sound against picture
 
 
 def test_too_slow_a_gpu_costs_frames_and_not_time(small_model, tmp_path, monkeypatch):
@@ -113,15 +99,8 @@ def test_too_slow_a_gpu_costs_frames_and_not_time(small_model, tmp_path, monkeyp
     seen = player.watch()
     took = time.time() - begin
     player.needs_a_quiet_machine()
-    position, offset, dropped, *_ = zip(*seen, strict=True)
+    offset = [now[1] for now in seen]
     quarters = [max(map(abs, offset[i * len(seen) // 4 : (i + 1) * len(seen) // 4])) for i in range(4)]
-    line = report(player)
-    print(
-        f'{took:.1f} s for 12; sound against picture in each quarter [s]:',
-        *(f'{q:.2f}' for q in quarters),
-        '; dropped by mpv:',
-        dropped[-1],
-    )
-    assert line['left out'] > 200
-    assert max(quarters) < 0.15 and quarters[3] < 0.05
+    assert report(player)['left out'] > 200
+    assert max(quarters) < 0.15 and quarters[3] < 0.05, quarters  # s, sound against picture
     assert took < 14

@@ -8,8 +8,8 @@ import time
 
 import pytest
 from conftest import GPU, ROOT, run
-from test_films import FILMS, eventually, make  # noqa: F401
-from test_mpv import FFMPEG, Player, script
+from test_films import FILMS, make  # noqa: F401
+from test_mpv import FFMPEG, Player, eventually, script
 
 pytestmark = [
     pytest.mark.screen,

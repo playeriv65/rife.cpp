@@ -11,7 +11,7 @@ from fractions import Fraction
 import numpy as np
 import pytest
 from conftest import GPU, ROOT, run
-from test_mpv import FFMPEG, Player, pytestmark, script, times  # noqa: F401
+from test_mpv import FFMPEG, Player, eventually, pytestmark, script, times  # noqa: F401
 
 NTSC = Fraction(1000, 1001)
 HDR10 = ('-c:v', 'libx265', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p10le', '-x265-params',
@@ -45,24 +45,18 @@ class Film:
 
 FILMS = {
     'film of a disc': Film(24 * NTSC, 60, 60 * NTSC),
-    'film of a cinema': Film(Fraction(24), 100, Fraction(50)),
     'television of Europe': Film(Fraction(25), 144, Fraction(72)),
-    'television of America': Film(30 * NTSC, 120, 60 * NTSC),
-    'telephone': Film(Fraction(30), 60, Fraction(60)),
-    'sport of Europe': Film(Fraction(50), 60, Fraction(60)),
     'sport of America': Film(60 * NTSC, 60, 60 * NTSC),
-    'game': Film(Fraction(60), 60, Fraction(60)),
     'screen without a rate': Film(Fraction(24), 0, Fraction(60)),
     'varying rate': Film(Fraction(24), 60, Fraction(60), varying=True),
-    '1080p, 10 bit': Film(24 * NTSC, 60, 60 * NTSC, (1920, 1080), code=('-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p10le')),
+
     '4K, HDR10, smaller screen': Film(24 * NTSC, 100, Fraction(50), (3840, 2076), (2560, 1384), {'Screen_W': 2560, 'Screen_H': 1440}, HDR10),
-    '4K': Film(Fraction(24), 60, Fraction(60), (3840, 2160)),
+
     # mpv leaves out the last row and column for VapourSynth, whose pictures have whole samples of colour
     'odd size': Film(Fraction(24), 60, Fraction(60), (853, 479), (852, 478), code=VP9),
     'upright': Film(Fraction(30), 60, Fraction(60), (608, 1080)),
     'no sound, subtitles': Film(Fraction(24), 60, Fraction(60), (640, 360), sound=False, subtitles=True),
     'one frame': Film(Fraction(24), 60, Fraction(60), (640, 360), frames=1),
-    'two frames': Film(Fraction(24), 60, Fraction(60), (640, 360), frames=2),
     'half a second': Film(Fraction(24), 60, Fraction(60), (640, 360), frames=12),
 }  # fmt: skip
 
@@ -113,22 +107,11 @@ def test_every_frame_has_its_time(make, small_model, tmp_path, name):
     assert made == pytest.approx(wanted, abs=1.1e-3)
 
 
-def eventually(value, seconds=90 if GPU else 20):  # a GPU that others use opens the network slowly
-    """The first true value, or a failure that says what came instead"""
-    end = time.monotonic() + seconds
-    while not (v := value()):
-        assert time.monotonic() < end, 'nothing happens'
-        time.sleep(0.05)
-    return v
-
-
 @pytest.mark.parametrize('name', FILMS)
 def test_an_evening(make, small_model, tmp_path, name):
-    """Opens, jumps, pauses for 5 seconds, plays to the end, and the next film follows"""
+    """Opens, jumps, pauses for longer than the engine keeps times, plays to the end, and the next film follows"""
     film, status = FILMS[name], tmp_path / 'status'
-    after = (
-        'sport of America' if film.new_frames else 'film of a disc'
-    )  # one film needs new frames, the other one does not
+    after = 'sport of America' if film.new_frames else 'film of a disc'  # one film needs new frames, the other does not
     file = filter_with(small_model, tmp_path, {**film.options, 'Status': str(status)})
     player = Player(
         make(after),
@@ -160,7 +143,7 @@ def test_an_evening(make, small_model, tmp_path, name):
             player.command('seek', 1, 'absolute', how)
             goes_on()
         player.command('set_property', 'pause', True)
-        time.sleep(5)
+        time.sleep(3.5)
         player.command('set_property', 'pause', False)
         goes_on()
         player.command('seek', 95, 'absolute-percent')

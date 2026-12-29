@@ -46,8 +46,8 @@ jobs:
           build/rife images.interpolate input=in output=out && test $(ls out | wc -l) = 8
           build/rife -0 in/01.png -1 in/02.png -o middle.png && cmp middle.png out/00000002.png
       - name: The program on files, with a stand-in for the network
-        # Without those that need -DRIFE_OPPONENTS and those that measure time, for which this computer is too slow
-        run: .venv/bin/python -m pytest -q -ra -n 3 tests/test_program.py tests/test_letters.py --tb=short -k 'not right_half and not brief_look and not benchmark and not progress_and_cancel'
+        # Without the one that needs -DRIFE_OPPONENTS
+        run: .venv/bin/python -m pytest -q -ra -n 3 tests/test_program.py tests/test_letters.py --tb=short -k 'not right_half'
       - name: The library for iOS
         run: |
           cmake -S . -B build-ios -G Ninja -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DRIFE_CLI=OFF > /dev/null

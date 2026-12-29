@@ -5,11 +5,12 @@ import json
 import os
 import re
 import subprocess
+from fractions import Fraction
 
 import numpy as np
 import pytest
 from conftest import LAVAPIPE, run
-from test_program import FFMPEG, program, pytestmark  # noqa: F401
+from test_program import FFMPEG, ffprobe, program, pytestmark  # noqa: F401
 
 W, H, N = 160, 90, 5
 NAMES = [f'f_{i + 1:03}.png' for i in range(N)]
@@ -18,11 +19,8 @@ NAMES = [f'f_{i + 1:03}.png' for i in range(N)]
 def picture(i):
     """Stripes that move by 3 pixels, [H, W, 3]"""
     y, x = np.mgrid[:H, :W]
-    return (
-        np.stack([100 + 60 * np.sin((x - 3 * i) / 9 + c) * np.cos(y / 7) for c in range(3)], -1)
-        .round()
-        .astype(np.uint8)
-    )
+    colours = [100 + 60 * np.sin((x - 3 * i) / 9 + c) * np.cos(y / 7) for c in range(3)]
+    return np.stack(colours, -1).round().astype(np.uint8)
 
 
 def write(path, pictures):
@@ -65,8 +63,8 @@ def plan(count):
 
 @pytest.mark.parametrize(
     'options, count, name',
-    [([], 10, '%08d.png'), (['-n', 7, '-f', '%04d.jpg'], 7, '%04d.jpg'), (['-n12', '-vf', 'webp'], 12, '%08d.webp'), (['-n', 3], 3, '%08d.png')],
-)  # fmt: skip
+    [([], 10, '%08d.png'), (['-n', 7, '-f', '%04d.jpg'], 7, '%04d.jpg'), (['-n3', '-vf', 'webp'], 3, '%08d.webp')],
+)
 def test_a_folder(rife, folder, options, count, name):
     lines = rife('-v', '-i', 'in', '-o', 'out/', *options)
     files = [name % (i + 1) for i in range(count)]
@@ -95,7 +93,7 @@ def test_pictures_of_two_scenes_are_not_mixed_in_a_folder(rife, folder):
     write(folder / 'in/f_002.png', [np.random.default_rng(0).integers(0, 255, (H, W, 3), np.uint8)])
     rife(
         '-i', 'in', '-o', 'out', '-n', 20
-    )  # t = 0, 0.25, 0.5, 0.75: the stand-in alone would show the second one from 0.5 on
+    )  # t = 0, 0.25, ...: the stand-in alone would show the second one from 0.5 on
     assert all((read(folder / f'out/{i:08}.png') == picture(0)).all() for i in (1, 2, 3, 4))
     assert (read(folder / 'out/00000009.png') == picture(2)).all()
 
@@ -152,44 +150,16 @@ def test_what_only_the_other_program_can_do(rife, folder):
 
 def test_a_video(rife, folder):
     write(folder / 'in/f_006.png', [picture(9)])
-    run(
-        FFMPEG,
-        '-v',
-        'error',
-        '-framerate',
-        24,
-        '-i',
-        folder / 'in/f_%03d.png',
-        '-pix_fmt',
-        'yuv420p',
-        folder / 'clip.mkv',
-    )
+    run(FFMPEG, '-v', 'error', '-framerate', 24, '-i', folder / 'in/f_%03d.png', '-pix_fmt', 'yuv420p', folder / 'clip.mkv')  # fmt: skip
 
     def frames(*options):
         assert rife('-i', 'clip.mkv', '-o', 'out.mkv', *options) == []
-        shown = run(
-            FFMPEG,
-            '-v',
-            'error',
-            '-i',
-            folder / 'out.mkv',
-            '-fps_mode',
-            'passthrough',
-            '-pix_fmt',
-            'gray',
-            '-f',
-            'rawvideo',
-            '-',
-        )
-        rate = re.search(
-            r'([\d.]+) fps', subprocess.run([FFMPEG, '-i', folder / 'out.mkv'], capture_output=True, text=True).stderr
-        )[1]
-        return len(shown) // (W * H), float(rate)
+        (video,) = ffprobe(folder / 'out.mkv', 'stream=nb_read_packets,avg_frame_rate', '-count_packets')['streams']
+        return int(video['nb_read_packets']), Fraction(video['avg_frame_rate'])
 
     assert frames() == (12, 48)
     assert frames('-r', 60) == (15, 60)
     assert frames('-n', 16) == (16, 64)
-    assert frames('-r', 12) == (3, 12)
     assert rife('-i', 'clip.mkv', '-o', 'out.mkv', '-r', 24, status=255)
     assert rife('-i', 'none.mkv', '-o', 'out.mkv', status=255)
 
@@ -201,11 +171,8 @@ def test_the_actions_behind_it(program, folder):  # noqa: F811
         result = json.loads(r.stdout)
         return result if result['ok'] else result['error']['code']
 
-    assert call('images.interpolate', '--dry-run', input='in', output='out') == {
-        'ok': True,
-        'output': 'out',
-        'frames': 2 * N,
-    }
+    plan = {'ok': True, 'output': 'out', 'frames': 2 * N}
+    assert call('images.interpolate', '--dry-run', input='in', output='out') == plan
     assert not (folder / 'out').exists()
     assert call('images.interpolate', input='in', output='out', count=6)['frames'] == 6
     assert call('images.interpolate', input='in', output='out') == 'output_exists'

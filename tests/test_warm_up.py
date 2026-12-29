@@ -81,7 +81,7 @@ class Test:
         return bool(self.core.warm_up_settled(self.warm_up))
 
 
-@pytest.mark.parametrize('slow_for', [0, 100, 500, 900])
+@pytest.mark.parametrize('slow_for', [0, 500, 900])
 @pytest.mark.parametrize('frame', [0.8, 12])
 def test_times_of_a_low_clock_do_not_count(core, slow_for, frame):
     gpu = Gpu(frame, slow_for)

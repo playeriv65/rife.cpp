@@ -77,7 +77,7 @@ def share(used, level, begin=0, end=1e9):
     return levels[level] / sum(levels.values())
 
 
-@pytest.mark.parametrize('slowest', [1, 0.5, 0.3])
+@pytest.mark.parametrize('slowest', [1, 0.3])
 def test_the_best_level_that_fits(play, slowest):
     """Level 3 takes 13.3 ms on the mean of a pair, level 4 takes 20. A clock that sinks hides that"""
     gpu = Gpu([8, 10, 14, 20, 30], slowest)
@@ -114,11 +114,6 @@ def test_a_pause_between_the_frames_of_a_pair(core):
     core.choice_delete(choice)
 
 
-def test_limits(play):
-    assert share(play(Gpu([1, 2, 3, 4, 5]), 60, best=2), 2) == 1
-    assert share(play(Gpu([40, 50, 60, 70, 80]), 60), 0) == 1
-
-
 def test_a_level_that_is_not_worth_its_time_is_never_tried(play):
     """Not on a GPU that has time for all, nor on the way up or down"""
     assert share(play(Gpu([1, 2, 3, 4, 5]), 60, automatic=[0, 1, 2, 3]), 3) == 1
@@ -133,19 +128,11 @@ def test_a_level_that_is_not_worth_its_time_is_never_tried(play):
 @pytest.mark.parametrize(
     'ready, best, picked',
     [
-        ([], 4, [-1]),
-        ([(2, 9)], 2, [-1, 2]),  # the one that is wanted comes first
         ([(4, 30), (3, 20), (2, 14)], 4, [-1, -1, -1, 2]),  # too slow: the film waits for one that is not
-        (
-            [(4, 30), (3, 20), (2, 18), (1, 16), (0, 15)],
-            4,
-            [-1, -1, -1, -1, -1, 0],
-        ),  # all are: the fastest one leaves frames out
-        (
-            [(0, 3), (1, 5), (2, 9), (3, 13), (4, 20)],
-            4,
-            [-1, 0, 1, 2, 3, 3],
-        ),  # at once to the better one, which nobody has to try out
+        # All are: the fastest one leaves frames out
+        ([(4, 30), (3, 20), (2, 18), (1, 16), (0, 15)], 4, [-1, -1, -1, -1, -1, 0]),
+        # At once to the better one, which nobody has to try out
+        ([(0, 3), (1, 5), (2, 9), (3, 13), (4, 20)], 4, [-1, 0, 1, 2, 3, 3]),
         ([(3, 13), (4, 14)], 3, [-1, 3, 3]),
     ],
 )

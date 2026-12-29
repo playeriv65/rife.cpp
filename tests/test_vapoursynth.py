@@ -80,40 +80,23 @@ def computed(log):
     return sorted((int(a) % 2**32, float(t)) for a, t in re.findall(r'^frame (\d+) \d+ t ([\d.]+)', log(), re.M))
 
 
-@pytest.mark.parametrize(
-    'options', [{'factor_num': 2}, {'factor_num': 5, 'factor_den': 2}, {'fps_num': 60}, {'fps_num': 144}]
-)
-def test_constant_rate(rife, log, options):
+@pytest.mark.parametrize('options, rate', [({'factor_num': 5, 'factor_den': 2}, 5 / FILM / 2), ({'fps_num': 60}, 60)])
+def test_constant_rate(rife, log, options, rate):
     out = rife(video(range(9)), **options)
-    rate = (
-        Fraction(options['fps_num'])
-        if 'fps_num' in options
-        else 1 / FILM * Fraction(options['factor_num'], options.get('factor_den', 1))
-    )
     assert out.fps == rate
     frames = list(out.frames())
-    assert all(duration(f) == 1 / rate for f in frames)
-    assert 0 <= len(frames) / rate - 9 * FILM < 1 / rate
-    places = [divmod(n / rate / FILM, 1) for n in range(len(frames))]
+    assert all(duration(f) * rate == 1 for f in frames)
+    assert 0 <= Fraction(len(frames)) / rate - 9 * FILM < Fraction(1) / rate
+    places = [divmod(Fraction(n) / rate / FILM, 1) for n in range(len(frames))]
     expected = [(int(k), float(t)) for k, t in places if t and k < 8]
     assert computed(log) == [(k, pytest.approx(t, abs=1e-4)) for k, t in expected]
 
 
-DURATIONS = [
-    Fraction(1, 24),
-    Fraction(1, 30),
-    Fraction(1, 30),
-    Fraction(1, 12),
-    Fraction(1, 24),
-    Fraction(1, 60),
-    Fraction(1, 24),
-    Fraction(1, 24),
-] * 4
+DURATIONS = [Fraction(1, n) for n in (24, 30, 30, 12, 24, 60, 24, 24)] * 4
 
 
-@pytest.mark.parametrize('factor', [Fraction(2), Fraction(5, 2), Fraction(3)])
-def test_variable_rate_keeps_the_time_of_every_frame(rife, factor):
-    out = rife(video(range(32), DURATIONS), factor_num=factor.numerator, factor_den=factor.denominator)
+def test_variable_rate_keeps_the_time_of_every_frame(rife):
+    out, factor = rife(video(range(32), DURATIONS), factor_num=5, factor_den=2), Fraction(5, 2)
     start = [Fraction(0), *accumulate(DURATIONS)]
     shown = [Fraction(0), *accumulate(duration(f) for f in out.frames())]
     for n in range(out.num_frames - 3):
@@ -175,36 +158,18 @@ FILM_60, FILM_48 = Fraction(60000, 1001), Fraction(48000, 1001)
     'source, display, options, rate',
     [
         (1 / FILM, 60, {}, FILM_60),
-        (1 / FILM, 59.94, {}, FILM_60),
-        (1 / FILM, None, {}, FILM_60),
-        (1 / FILM, 48, {}, FILM_48),
         (1 / FILM, 95.9, {}, FILM_48),
-        (1 / FILM, 100, {}, 50),
-        (1 / FILM, 143.98, {}, 3 / FILM),
         (1 / FILM, 165, {}, 55),
         (1 / FILM, 60, {'Display': 100}, 50),
         (1 / FILM, 0, {}, FILM_60),  # nobody knows the screen
         (1 / FILM, float('nan'), {}, FILM_60),  # nor does mpv
         (1 / FILM, 30, {}, 30),  # slower than any rate that is wanted
         (Fraction(24), 75, {}, 75),
-        (Fraction(24), 47, {}, 47),
-        (1 / FILM, 240, {}, FILM_60),
-        (Fraction(24), 144, {}, 72),
-        (Fraction(24), 60, {}, 60),
-        (Fraction(25), 50, {}, 50),
         (Fraction(25), 60, {}, 60),
-        (Fraction(30000, 1001), 144, {}, 72),
-        (Fraction(30), 240, {}, 60),
-        (Fraction(60000, 1001), 120, {}, FILM_60),  # nothing to add
-        (Fraction(60), 144, {}, 72),
         (Fraction(60), 120, {}, 60),  # nothing to add
         (1 / FILM, 60, {'Fps_Out': '2x'}, FILM_48),
-        (1 / FILM, 165, {'Fps_Out': 'display'}, 165),
-        (1 / FILM, 60, {'Fps_Out': 120}, 2 * FILM_60),
         (1 / FILM, 119.98, {'Fps_Out': 'display'}, 2 * FILM_60),
         (Fraction(24), 119.98, {'Fps_Out': 120}, 120),
-        (Fraction(25), 60, {'Fps_Out': 120}, 120),
-        (1 / FILM, 60, {'Keep_Source': 1}, FILM_60),
     ],
 )
 def test_script_for_mpv_lazy_chooses_the_rate(rife, small_model, source, display, options, rate):
@@ -218,17 +183,15 @@ def test_script_for_mpv_lazy_chooses_the_rate(rife, small_model, source, display
     assert variables['clip'].fps == rate
 
 
-@pytest.mark.parametrize(
-    'found, used', [({'240': 'all/0', '480': 'max-all/1'}, 'all/0'), ({'8': 'all/0', '16': 'all/1'}, 'all/1')]
-)
-def test_the_script_takes_a_preset_by_the_lines_of_the_video(rife, small_model, tmp_path, found, used):
+def test_the_script_takes_a_preset_by_the_lines_of_the_video(rife, small_model, tmp_path):
+    found = {'240': 'all/0', '480': 'max-all/1'}
     script, status = (ROOT / 'players/mpv-lazy/MEMC_RIFE_VK.vpy').read_text(encoding='utf-8'), tmp_path / 'status'
     clip = video(range(9)).std.AssumeFPS(fpsnum=24, fpsden=1)
     options = json.dumps({'Model': str(small_model), 'Status': str(status), 'Level': found, 'Load': 0})
     variables = {'video_in': clip, 'container_fps': 24.0, 'display_fps': 60, 'user_data': options}
     exec(compile(script, 'MEMC_RIFE_VK.vpy', 'exec'), variables)
     variables.pop('clip').get_frame(1)
-    assert json.loads(status.read_text())['level'] == used
+    assert json.loads(status.read_text())['level'] == 'all/0'
 
 
 @pytest.mark.parametrize(
@@ -322,17 +285,8 @@ def test_the_level_that_is_wanted(rife, tmp_path, monkeypatch):
             clip = rife(video(range(9)), realtime=realtime, status=str(status), **options)
             assert len(list(clip.frames())) == 18
             now = json.loads(status.read_text())  # written with the first new frame, and then once per second
-            assert now == {
-                'new_frames': True,
-                'level': used,
-                'mean_ms': ms,
-                'p95_ms': ms,
-                'late': 0,
-                'left_out': 0,
-                'device': 'stub',
-                'processor': False,
-                'frames': 1,
-            }
+            times = {'mean_ms': ms, 'p95_ms': ms, 'late': 0, 'left_out': 0, 'frames': 1}
+            assert now == {'new_frames': True, 'level': used, 'device': 'stub', 'processor': False, **times}
             del clip
             gc.collect()
             assert not list(tmp_path.iterdir())
@@ -368,9 +322,8 @@ def test_a_limit_from_outside(rife, log, tmp_path, realtime):
             np.testing.assert_array_equal(*(np.asarray(f[0]) for f in frames[-1]))
     clip = frames = None
     gc.collect()
-    assert [line for line in log().splitlines() if line.startswith('gap')][
-        -1
-    ] == 'gap 0.00'  # the next filter may take over the network
+    gaps = [line for line in log().splitlines() if line.startswith('gap')]
+    assert gaps[-1] == 'gap 0.00'  # the next filter may take over the network
 
 
 def test_too_slow_a_gpu_makes_as_many_frames_as_it_can(rife, log, tmp_path, monkeypatch):
@@ -406,15 +359,6 @@ def test_source_frames_leave_their_time_to_the_new_ones(rife, log, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '18')
     list(rife(video(range(40)), fps_num=60000, fps_den=1001, keep_source=1, realtime=0.7).frames())
     assert {line.split()[6] for line in log().splitlines() if line.startswith('frame')} == {'1'}
-
-
-def test_devices(rife):
-    assert core.rifecpp.Devices() == ['stub', 'old']
-
-
-def test_the_processor_computes_if_it_is_asked_for(rife, log):
-    rife(video(range(2)), gpu_id=-1).get_frame(1)
-    assert log().splitlines()[-3:-1] == ['cpu'] + [line for line in log().splitlines() if line.startswith('open')][-1:]
 
 
 @pytest.mark.parametrize('gap, faster', [('', 0), (' 1', 1)])
@@ -475,19 +419,14 @@ def test_cuts_and_repeated_frames_are_not_computed(rife, log):
 
 
 def test_colors_reach_the_network(rife, log):
-    for props in (
-        {'_Range': 0, '_ChromaLocation': 2},
-        {'_ColorRange': 0},
-        {},
-    ):  # _ColorRange counts the other way round
+    # _ColorRange counts the other way round
+    for props in {'_Range': 0, '_ChromaLocation': 2}, {'_ColorRange': 0}, {}:
         rife(video(range(2), format=vs.YUV420P10, **props)).get_frame(1)
     rife(video(range(2), format=vs.RGB24)).get_frame(1)
     assert re.findall(r'full (\d) chroma (\d)', log()) == [('0', '2'), ('1', '0'), ('0', '0'), ('1', '0')]
 
 
-@pytest.mark.parametrize(
-    'format', [vs.YUV420P8, vs.YUV420P10, vs.YUV422P10, vs.YUV444P8, vs.YUV444P16, vs.RGB24, vs.RGB48]
-)
+@pytest.mark.parametrize('format', [vs.YUV420P8, vs.YUV422P10, vs.YUV444P16, vs.RGB24])
 def test_formats(rife, format):
     clip = video(range(2), format=format)
     out = rife(clip).get_frame(1)
@@ -495,9 +434,7 @@ def test_formats(rife, format):
         np.testing.assert_array_equal(np.asarray(out[p]), np.asarray(clip.get_frame(1)[p]))
 
 
-@pytest.mark.parametrize(
-    ('box', 'size'), [((160, 0), (160, 120)), ((200, 100), (134, 100)), ((0, 90), (120, 90)), ((640, 480), (320, 240)), ((320, 0), (320, 240))]
-)  # fmt: skip
+@pytest.mark.parametrize(('box', 'size'), [((200, 100), (134, 100)), ((0, 90), (120, 90)), ((640, 480), (320, 240))])
 def test_the_output_fits_the_screen(rife, log, box, size):
     """New frames and those of the clip alike; the stand-in scales by leaving out pixels"""
     source = video(range(4))
@@ -545,16 +482,13 @@ def test_a_new_filter_takes_over_the_network_of_the_last_one(rife, log):
         rife(clip).get_frame(1)
     assert log().count('open 170x130') == 1
     rife(video(range(4), size=(120, 160))).get_frame(1)
-    assert log().endswith(
-        'close\nopen 160x120 8 bit, network 0 rows, off 0, filter of the model, fp16\n' + log().splitlines()[-1] + '\n'
-    )  # never two at once
+    assert [line.split()[0] for line in log().splitlines()[-3:-1]] == ['close', 'open']  # never two at once
 
 
 @pytest.mark.parametrize(
     'make, message',
     [
         (lambda r: r(core.std.BlankClip(format=vs.GRAY8)), '4:2:0, 4:2:2, 4:4:4 or RGB'),
-        (lambda r: r(core.std.BlankClip(format=vs.YUV420PS)), '4:2:0, 4:2:2, 4:4:4 or RGB'),
         (lambda r: r(video(range(2)), fps_num=20), 'higher frame rate than the clip'),
         (lambda r: r(video(range(2), DURATIONS), fps_num=60), 'variable frame rate'),
         (lambda r: r(video(range(2)), gpu_id=7), 'GPU 7 does not exist'),

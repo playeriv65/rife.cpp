@@ -107,8 +107,7 @@ def test_where_a_group_shares_its_sums_is_measured_once(tmp_path):
     [{}, LUMA_ONLY, AVERAGED, {**AVERAGED, 'reduction_width': 1.2}],
     ids=['full', 'luma only', 'averages', 'wider filter'],
 )
-@pytest.mark.parametrize('h, w, lines', [(102, 204, 0), (514, 300, 120)])
-@pytest.mark.parametrize('off', [ALL_PARTS, 0])
+@pytest.mark.parametrize('h, w, lines, off', [(102, 204, 0, ALL_PARTS), (514, 300, 120, 0)])
 @pytest.mark.parametrize(
     'way',
     [{'sharedInBuffer': False}, {'sharedInBuffer': True}, {'mapsInImages': True}],

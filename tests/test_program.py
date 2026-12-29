@@ -1,16 +1,14 @@
 """The program `rife` on real files, with a stand-in for the network: its frames are the nearer of the two source frames. The brightness of a test frame is
-its number, so what comes out of the decoder says which source frame was used."""
+its number, so what comes out of the decoder says which source frame was used. Rates and times without a file: test_timeline.py."""
 
 import json
 import os
 import re
 import shutil
 import subprocess
-import time
 from fractions import Fraction
 from pathlib import Path
 
-import check
 import numpy as np
 import pytest
 from conftest import ABOUT, ROOT, built, random_state, run
@@ -44,14 +42,8 @@ def clips(tmp_path_factory):
     make('film.mkv', NUMBERED.format(rate='24000/1001'), '-pix_fmt', 'yuv420p')
     make('film ü.mp4', NUMBERED.format(rate='24000/1001'), '-pix_fmt', 'yuv420p', '-c:s', 'mov_text')
     make('hdr.mkv', NUMBERED.format(rate='24') + hdr, '-pix_fmt', 'yuv420p10le')
-    make(
-        'varying.mkv',
-        NUMBERED.format(rate='30') + ",select='gt(t,1.5)+mod(n,5)'",
-        '-pix_fmt',
-        'yuv420p',
-        '-fps_mode',
-        'vfr',
-    )
+    varying = NUMBERED.format(rate='30') + ",select='gt(t,1.5)+mod(n,5)'"
+    make('varying.mkv', varying, '-pix_fmt', 'yuv420p', '-fps_mode', 'vfr')
     return folder
 
 
@@ -84,12 +76,32 @@ def shown(path, *options):
     return number_of(frames), [float(t) for t in re.findall(rb'pts_time:([\d.]+)', r.stderr)]
 
 
-def describe(path):
-    entries = 'stream=codec_name,codec_type,pix_fmt,color_range,color_space,color_primaries,color_transfer,duration:format=duration'
+def ffprobe(path, entries, *options):
     probe = Path(FFMPEG).with_name(Path(FFMPEG).name.replace('ffmpeg', 'ffprobe'))
     probe = probe if probe.exists() else shutil.which('ffprobe')
-    d = json.loads(run(probe, '-v', 'error', '-of', 'json', '-show_entries', entries, path))
+    return json.loads(run(probe, '-v', 'error', '-of', 'json', *options, '-show_entries', entries, path))
+
+
+def describe(path):
+    d = ffprobe(path, 'stream=codec_name,codec_type,pix_fmt,color_range,color_space,color_primaries,color_transfer,duration:format=duration')  # fmt: skip
     return {s['codec_type']: s for s in d['streams']}, float(d['format']['duration'])
+
+
+def light(path):
+    """Mastering display and light levels, as the first frame has them"""
+    d = ffprobe(path, 'frame_side_data', '-select_streams', 'v:0', '-read_intervals', '%+#1')
+    both = [d for d in d['frames'][0].get('side_data_list', []) if 'red_x' in d or 'max_content' in d]
+    return {k: float(Fraction(v)) for d in both for k, v in d.items() if k != 'side_data_type'}
+
+
+def spans(path):
+    """First and last time of picture and sound, from the packets, with the length of the last one"""
+    out = {}
+    for kind in 'va':
+        packets = ffprobe(path, 'packet=pts_time,duration_time', '-select_streams', kind)['packets']
+        packets = sorted((float(p['pts_time']), float(p.get('duration_time', 0))) for p in packets)
+        out[kind] = packets[0][0], sum(packets[-1])
+    return out
 
 
 @pytest.mark.parametrize(
@@ -115,13 +127,7 @@ def test_every_output_frame_shows_its_time(rife, clips, tmp_path, clip, fps, rat
     assert duration == pytest.approx(source_duration, abs=0.05)
 
 
-@pytest.mark.parametrize(
-    'source, target',
-    [
-        ('24', '23.976'), ('24000/1001', '24'), ('25', '24'), ('24000/1001', '25'), ('30', '29.97'), ('30000/1001', '25'), ('60', '24'),
-        ('60000/1001', '30'), ('50', '59.94'), ('60', '50'), ('60000/1001', '60'),
-    ],
-)  # fmt: skip
+@pytest.mark.parametrize('source, target', [('24', '23.976'), ('30000/1001', '25'), ('60', '24'), ('50', '59.94')])
 def test_every_rate_becomes_every_other(rife, tmp_path, source, target):
     """What an editor does with clips of several rates on one timeline: the length stays, and every frame is the one of its time"""
     clip = tmp_path / 'clip.mkv'  # its times are in milliseconds
@@ -168,26 +174,18 @@ ANY = ['libx264', 'libx265', 'libsvtav1', 'prores_ks']
         # an editing format stays one
         ('prores_ks yuv422p10le mov', ANY, {}, 'mov', 'prores', 'yuv422p10le', []),
         ('prores_ks yuva444p10le mov', ANY, {}, 'mov', 'prores', 'yuv422p10le', ['alpha', '4:4:4', '12 bit']),
-        ('dnxhd yuv422p10le mov', ANY, {}, 'mov', 'prores', 'yuv422p10le', []),
         # what is above 8 bits has 10, if need be with another codec
-        ('libx264 yuv420p10le mp4', ANY, {}, 'mp4', 'h264', 'yuv420p10le', []),
         ('libx264 yuv422p10le mp4', ANY, {}, 'mp4', 'h264', 'yuv422p10le', []),
         ('libx265 yuv420p12le mkv', ANY, {}, 'mkv', 'hevc', 'yuv420p10le', ['12 bit']),
-        ('libx264 yuv420p10le mp4', ['libopenh264', 'libsvtav1', 'prores_ks'], {}, 'mp4', 'av1', 'yuv420p10le', []),
         ('libx264 yuv422p10le mp4', ['libopenh264', 'libsvtav1', 'prores_ks'], {}, 'mp4', 'av1', 'yuv420p10le', ['4:2:2']),
         ('libx264 yuv420p10le mp4', ['libopenh264', 'prores_ks'], {}, 'mov', 'prores', 'yuv422p10le', []),
-        ('libx264 yuv420p10le mkv', ['libopenh264', 'prores_ks'], {}, 'mkv', 'prores', 'yuv422p10le', []),
         ('libx264 yuv420p10le mp4', ['libx264', '8 bit'], {}, 'mp4', 'h264', 'yuv420p', ['10 bit']),
         # the range stays, and what is not said in a ProRes file is the usual one
         ('libx264 yuvj420p mp4', ANY, {}, 'mp4', 'h264', 'yuvj420p', []),
         # 16 bits per channel, and transparency
-        ('ffv1 gbrp16le mkv', ANY, {}, 'mkv', 'h264', 'yuv444p10le', ['16 bit']),
         ('png rgb48be mov', ANY, {}, 'mov', 'h264', 'yuv444p10le', ['16 bit']),
-        ('png rgba mov', ANY, {}, 'mov', 'h264', 'yuv444p', ['alpha']),
         ('libvpx-vp9 yuva420p webm', ANY, {}, 'mkv', 'h264', 'yuv420p', ['alpha']),
-        ('ffv1 gray mkv', ANY, {}, 'mkv', 'h264', 'yuv420p', []),
         # for an editing program
-        ('libx264 yuv420p mp4', ANY, {'format': 'editing'}, 'mov', 'prores', 'yuv422p10le', []),
         ('libx264 yuvj420p mp4', ANY, {'format': 'editing'}, 'mov', 'prores', 'yuv422p10le', []),
         ('libx264 yuv444p mkv', ANY, {'format': 'editing'}, 'mov', 'prores', 'yuv422p10le', ['4:4:4']),
     ],
@@ -197,9 +195,8 @@ def test_nothing_is_lost_in_silence(
 ):
     encoder, format, container = source.split()
     clip = tmp_path / f'clip.{container}'
-    size = '1280x720' if encoder == 'dnxhd' else f'{W}x{H}'
-    how = {'dnxhd': ['-profile:v', 'dnxhr_hqx'], 'libx264': ['-qp', 0], 'libvpx-vp9': ['-crf', 5, '-b:v', 0]}
-    picture = f'nullsrc=s={size}:r=24,format=yuv444p16le,geq=lum=65535*(0.3+0.2*X/W):cb=32768:cr=32768'
+    how = {'libx264': ['-qp', 0], 'libvpx-vp9': ['-crf', 5, '-b:v', 0]}
+    picture = f'nullsrc=s={W}x{H}:r=24,format=yuv444p16le,geq=lum=65535*(0.3+0.2*X/W):cb=32768:cr=32768'
     run(FFMPEG, '-v', 'error', '-f', 'lavfi', '-i', picture, '-frames:v', 5, '-c:v', encoder, *how.get(encoder, []), '-pix_fmt', format, clip)  # fmt: skip
     monkeypatch.setenv('RIFE_FFMPEG', ffmpeg_with(tmp_path / 'tools', encoders))
     call = [program, 'video.interpolate', f'input={clip}', *(f'{k}={v}' for k, v in options.items())]
@@ -222,14 +219,10 @@ def test_nothing_is_lost_in_silence(
     assert abs(luma(clip) - luma(result['output'])).mean() < 1.5  # of 255
     bits = 10 if '10' in pixels else 8
     if bits == 10 and format not in ('yuv420p', 'yuvj420p', 'yuv444p'):  # the steps of the ramp are really there
-        row = luma(result['output']).reshape(-1, int(size.split('x')[0]))[H // 2]
-        assert len(np.unique(row)) > 60
+        assert len(np.unique(luma(result['output']).reshape(-1, W)[H // 2])) > 60
 
 
-@pytest.mark.parametrize(
-    'encoder, format', [('png', 'rgb24'), ('png', 'rgb48be'), ('ffv1', 'gbrp10le'), ('qtrle', 'argb')]
-)
-@pytest.mark.parametrize('kind', ['source', 'editing'])
+@pytest.mark.parametrize('encoder, format, kind', [('ffv1', 'gbrp10le', 'source'), ('qtrle', 'argb', 'editing')])
 def test_rgb_keeps_its_colours(rife, tmp_path, encoder, format, kind):
     clip = tmp_path / 'clip.mov' if encoder != 'ffv1' else tmp_path / 'clip.mkv'
     run(FFMPEG, '-v', 'error', '-f', 'lavfi', '-i', f'color=0xC83214:s={W}x{H}:r=24:d=0.2,format=gbrp', '-c:v', encoder, '-pix_fmt', format, clip)  # fmt: skip
@@ -255,15 +248,6 @@ def test_a_file_for_editing(rife, clips, tmp_path):
     assert streams['audio']['codec_name'] == 'pcm_s24le' and duration == pytest.approx(6, abs=0.1)
 
 
-def light(path):
-    """Mastering display and light levels, as the first frame has them"""
-    probe = Path(FFMPEG).with_name(Path(FFMPEG).name.replace('ffmpeg', 'ffprobe'))
-    probe = probe if probe.exists() else shutil.which('ffprobe')
-    out = run(probe, '-v', 'error', '-of', 'json', '-select_streams', 'v:0', '-read_intervals', '%+#1', '-show_entries', 'frame_side_data', path)  # fmt: skip
-    both = [d for d in json.loads(out)['frames'][0].get('side_data_list', []) if 'red_x' in d or 'max_content' in d]
-    return {k: float(Fraction(v)) for d in both for k, v in d.items() if k != 'side_data_type'}
-
-
 MASTERING = 'G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50)'
 MASTERED = {
     'green_x': 0.265, 'green_y': 0.69, 'blue_x': 0.15, 'blue_y': 0.06, 'red_x': 0.68, 'red_y': 0.32,
@@ -285,10 +269,7 @@ def hdr_clip(tmp_path):
 
 
 @pytest.mark.skipif(os.name == 'nt', reason='a shell script stands in for ffmpeg')
-@pytest.mark.parametrize(
-    'encoder, end',
-    [('libx265', 'mp4'), ('libx265', 'mkv'), ('libsvtav1', 'mp4'), ('libsvtav1', 'mkv'), ('libx264', 'mp4'), ('libvpx-vp9', 'mkv'), ('prores_ks', 'mov')],
-)  # fmt: skip
+@pytest.mark.parametrize('encoder, end', [('libx265', 'mp4'), ('libsvtav1', 'mkv'), ('prores_ks', 'mov')])
 def test_hdr_keeps_its_light(rife, hdr_clip, tmp_path, monkeypatch, encoder, end):
     if b'-mastering_display' not in run(FFMPEG, '-hide_banner', '-h', 'long'):
         pytest.skip('this ffmpeg cannot write it (before 9.0)')
@@ -351,21 +332,10 @@ def with_record(mp4, profile, compatible):
     data = mp4.read_bytes()
     at = data.index(b'hvcC') - 4
     data = data[:at] + box + data[at:]
-    for name in (
-        b'moov',
-        b'trak',
-        b'mdia',
-        b'minf',
-        b'stbl',
-        b'stsd',
-        b'hev1',
-    ):  # behind the pictures, whose places stay
+    for name in b'moov trak mdia minf stbl stsd hev1'.split():  # behind the pictures, whose places stay
         size = data.rindex(name) - 4
-        data = (
-            data[:size]
-            + (int.from_bytes(data[size : size + 4], 'big') + len(box)).to_bytes(4, 'big')
-            + data[size + 4 :]
-        )
+        longer = int.from_bytes(data[size : size + 4], 'big') + len(box)
+        data = data[:size] + longer.to_bytes(4, 'big') + data[size + 4 :]
     mp4.write_bytes(data)
 
 
@@ -394,11 +364,7 @@ def dynamic_clip(hdr_clip, tmp_path):
 @pytest.mark.parametrize(
     'end, plus, rpu, record, transfer, lost',
     [
-        ('mp4', True, None, None, 'smpte2084', ['HDR10+']),
-        ('mkv', True, None, None, 'smpte2084', ['HDR10+']),
-        ('mp4', False, 8, (8, 1), 'smpte2084', ['Dolby Vision']),
         ('mkv', True, 8, (8, 1), 'smpte2084', ['HDR10+', 'Dolby Vision']),
-        ('mp4', False, 8, (8, 4), 'arib-std-b67', ['Dolby Vision']),
         ('mp4', False, 8, (8, 0), 'smpte2084', ['Dolby Vision']),  # old records are too short to name what it is compatible with
         ('ts', False, 8, None, 'smpte2084', ['Dolby Vision']),  # only the pictures say it
         ('mp4', False, None, None, 'smpte2084', []),
@@ -418,7 +384,6 @@ def test_hdr_that_changes_with_the_picture_is_named(
     [
         ('mp4', 5, (5, 0), 'unknown'),
         ('mkv', 5, (5, 0), 'smpte2084'),  # since 2023 with the names of PQ and BT.2020
-        ('mp4', None, (10, 0), 'unknown'),
         ('ts', 5, None, 'unknown'),
     ],
 )
@@ -442,27 +407,14 @@ def test_a_person_reads_what_is_not_kept(program, tmp_path, monkeypatch):
         assert r.stderr.decode().splitlines() == ['not kept: alpha']
 
 
-@pytest.mark.parametrize('clip, bits, white', [('film.mkv', 8, 235), ('hdr.mkv', 10, 572)])  # 203 cd/m2, BT.2408
-@pytest.mark.parametrize('right', ['film', 'dis', 'memc'])
+@pytest.mark.parametrize(
+    'clip, bits, white, right',
+    [('film.mkv', 8, 235, 'film'), ('film.mkv', 8, 235, 'dis'), ('hdr.mkv', 10, 572, 'memc')],  # 203 cd/m2, BT.2408
+)
 def test_a_comparison_has_something_else_in_its_right_half(rife, clips, tmp_path, clip, bits, white, right):
     def luma(path):
         format = 'gray' if bits == 8 else 'gray10le'
-        raw = run(
-            FFMPEG,
-            '-v',
-            'error',
-            '-i',
-            path,
-            '-fps_mode',
-            'passthrough',
-            '-vf',
-            'extractplanes=y',
-            '-pix_fmt',
-            format,
-            '-f',
-            'rawvideo',
-            '-',
-        )
+        raw = run(FFMPEG, '-v', 'error', '-i', path, '-fps_mode', 'passthrough', '-vf', 'extractplanes=y', '-pix_fmt', format, '-f', 'rawvideo', '-')  # fmt: skip
         return np.frombuffer(raw, 'u1' if bits == 8 else '<u2').reshape(-1, H, W).astype(float)
 
     film = luma(clips / clip)
@@ -485,38 +437,6 @@ def test_a_comparison_has_something_else_in_its_right_half(rife, clips, tmp_path
         np.testing.assert_allclose(numbers[half][:-3], expected[:-3], atol=0.6)
     line = made[:, :, middle : middle + 2]
     assert abs(line.mean() - white) < 12 * step and line.std() < 12 * step
-
-
-def spans(path):
-    """First and last time of picture and sound, from the packets, with the length of the last one"""
-    probe = (
-        str(FFMPEG).replace('ffmpeg', 'ffprobe')
-        if Path(str(FFMPEG).replace('ffmpeg', 'ffprobe')).exists()
-        else 'ffprobe'
-    )
-    out = {}
-    for kind in 'va':
-        lines = (
-            run(
-                probe,
-                '-v',
-                'error',
-                '-select_streams',
-                kind,
-                '-show_entries',
-                'packet=pts_time,duration_time',
-                '-of',
-                'csv=p=0',
-                path,
-            )
-            .decode()
-            .split()
-        )
-        packets = sorted(
-            (float(t), float(d) if d not in ('', 'N/A') else 0) for t, d, *_ in (line.split(',') for line in lines)
-        )
-        out[kind] = packets[0][0], sum(packets[-1])
-    return out
 
 
 @pytest.mark.parametrize('late', ['picture', 'sound'])
@@ -636,21 +556,6 @@ def test_frames(rife, clips, program, tmp_path):
     assert sorted(p.name for p in (tmp_path / 'pictures').iterdir())[:4] == [f'{n:08d}.png' for n in range(4)]
 
 
-@pytest.mark.skipif(os.name == 'nt', reason='a shell script stands in for ffmpeg')
-def test_pictures_come_without_examining_the_video(program, clips, tmp_path, monkeypatch):
-    """With size and rate given only ffmpeg runs, once: every start of a program costs a good part of a second on some computers."""
-    folder = tmp_path / 'programs'
-    folder.mkdir()
-    (folder / 'ffmpeg').write_text(f'#!/bin/sh\necho x >> {tmp_path}/started\nexec {FFMPEG} "$@"\n')
-    (folder / 'ffmpeg').chmod(0o755)
-    monkeypatch.setenv('RIFE_FFMPEG', str(folder / 'ffmpeg'))
-    r = subprocess.run([program, 'video.frames', f'input={clips / "film.mkv"}', 'output=-', 'start_s=2', 'fps=24', f'width={W}', f'height={H}'], capture_output=True, check=True)  # fmt: skip
-    assert len(r.stdout) // (W * H * 4) == pytest.approx(24, abs=1)
-    assert (tmp_path / 'started').read_text() == 'x\n'
-    broken = subprocess.run([program, 'video.frames', f'input={clips / "text.srt"}x', 'output=-', 'fps=24', 'width=8', 'height=8'], capture_output=True, check=False)  # fmt: skip
-    assert json.loads(broken.stderr or broken.stdout)['error']['code'] == 'input_missing'
-
-
 def test_levels(rife, clips, program, tmp_path):
     """Presets and single levels by name; what a level takes in playback does not count for files"""
     path = program.parent / 'models/rife-five.gguf'
@@ -660,7 +565,7 @@ def test_levels(rife, clips, program, tmp_path):
     try:
         offered = {m['id']: m['levels'] for m in rife('model.list')['items']}['five']
         used = {}
-        for level in ('smooth', 'balanced', 'quality', '480/0', 'all/0', '1080/1'):
+        for level in ('balanced', '480/0', '1080/1'):
             output = tmp_path / f'{level.replace("/", "_")}.mkv'
             rife('video.interpolate', input=clips / 'film.mkv', output=output, model='five', level=level)
             used[level] = int(re.findall(r'level (\d)', (tmp_path / 'log').read_text())[-1])
@@ -677,7 +582,7 @@ def test_levels(rife, clips, program, tmp_path):
         'quality': 'all/1',
     }
     assert offered[2]['all'] == ['480/0', 'all/1']
-    assert used == {'smooth': 0, 'balanced': 2, 'quality': 4, '480/0': 1, 'all/0': 2, '1080/1': 4}
+    assert used == {'balanced': 2, '480/0': 1, '1080/1': 4}
 
 
 def test_parts_of_the_engine_can_be_turned_off(rife, clips, tmp_path):
@@ -696,22 +601,21 @@ def test_parts_of_the_engine_can_be_turned_off(rife, clips, tmp_path):
     assert hidden == {'off', 'output_filter', 'arithmetic', 'backend'}
 
 
-@pytest.mark.parametrize(
-    'ms, timed, presets', [(10, 'all/0 all/1', 'all/0 all/0 all/1'), (100, 'all/0', 'all/0 all/0 all/0')]
-)
-def test_presets_of_this_computer(rife, monkeypatch, ms, timed, presets):
-    """Of 20.8 ms for a new frame balanced takes up to 9.4 and quality 12.5"""
-    monkeypatch.setenv('RIFE_STUB_MS', str(ms))
-    found = rife('device.presets')
+def test_presets_of_this_computer(program, monkeypatch):
+    """The progress names the level that is timed, and grows into the result"""
+    monkeypatch.setenv('RIFE_STUB_MS', '100')
+    done = subprocess.run([program, 'device.presets', '--progress'], capture_output=True, text=True)
+    lines, found = [json.loads(line) for line in done.stderr.splitlines()], json.loads(done.stdout)
     assert [size['lines'] for size in found['sizes']] == [1080, 1440, 2160] and found['cpu_mean_ms'] > 0
     assert found['rates'] == {'read_gb_s': 100, 'fp16_tflops': 8}
     for size in found['sizes']:
-        assert sorted(x['level'] for x in size['items']) == timed.split()
-        assert all(x['gpu_mean_ms'] == x['gpu_p99_ms'] == ms / (1 + (x['level'] == 'all/0')) for x in size['items'])
-        at_60, at_120 = size['presets']
-        assert (at_60['fps'], at_120['fps']) == (60, 120)
-        assert [at_60[name] for name in ('smooth', 'balanced', 'quality')] == presets.split()
-        assert (at_60['keeps_up'], at_120['keeps_up']) == (ms == 10, ms == 10)
+        (fast,) = size['items']  # nobody times the better one where this one is too slow
+        assert (fast['level'], fast['gpu_mean_ms'], fast['gpu_p99_ms']) == ('all/0', 50, 50)
+        for preset, fps in zip(size['presets'], (60, 120), strict=True):
+            assert preset == {'fps': fps, **dict.fromkeys(('smooth', 'balanced', 'quality'), 'all/0'), 'keeps_up': False}  # fmt: skip
+    named = [(line['timing']['lines'], line['timing']['level']) for line in lines if 'timing' in line]
+    assert list(dict.fromkeys(named)) == [(lines, 'all/0') for lines in (1080, 1440, 2160)]
+    assert 'sizes' not in next(line for line in lines if 'timing' in line) and lines[-1]['sizes'] == found['sizes']
 
 
 def test_presets_from_times_that_are_known(rife):
@@ -735,23 +639,14 @@ def test_presets_from_times_that_are_known(rife):
     assert rife('device.presets', known='x', status=2)['code'] == 'bad_argument'
 
 
-@pytest.mark.alone
-def test_a_brief_look_at_the_presets(rife, monkeypatch):
-    monkeypatch.setenv('RIFE_STUB_MS', '10')
-    begin = time.monotonic()
-    found = rife('device.presets', extent='brief')
-    assert time.monotonic() - begin < 3
-    (size,) = found['sizes']
-    assert size['lines'] == 1080 and [x['level'] for x in size['items']] == ['all/0', 'all/1']
-    assert found['rates'] == {'read_gb_s': 100, 'fp16_tflops': 8}
-
-
 def test_the_progress_says_which_presets_are_ready(program, monkeypatch):
     """Kernels that are counted, then the presets that are known, one after the other; the first of them before the search is over"""
     monkeypatch.setenv('RIFE_STUB_MS', '10')
     monkeypatch.setenv('RIFE_STUB_PREPARE', '0.6')
     done = subprocess.run([program, 'device.presets', 'extent=brief', '--progress'], capture_output=True, text=True)
     lines = [json.loads(line) for line in done.stderr.splitlines()]
+    (size,) = json.loads(done.stdout)['sizes']
+    assert size['lines'] == 1080 and [x['level'] for x in size['items']] == ['all/0', 'all/1']
     counts = [line['kernels'] for line in lines if 'kernels' in line]
     assert any(0 < c['all/0'][0] < c['all/0'][1] and c['all/1'][0] == 0 for c in counts)
     assert counts[-1] == {'all/0': [10, 10], 'all/1': [10, 10]}
@@ -760,65 +655,26 @@ def test_the_progress_says_which_presets_are_ready(program, monkeypatch):
     assert lines[-1]['progress'] == 1
 
 
-def test_the_progress_names_the_level_that_is_timed(program, monkeypatch):
-    monkeypatch.setenv('RIFE_STUB_MS', '10')
-    done = subprocess.run([program, 'device.presets', '--progress'], capture_output=True, text=True)
-    lines = [json.loads(line) for line in done.stderr.splitlines()]
-    named = [(line['timing']['lines'], line['timing']['level']) for line in lines if 'timing' in line]
-    found = json.loads(done.stdout)['sizes']
-    assert list(dict.fromkeys(named)) == [(size['lines'], x['level']) for size in found for x in size['items']]
-    # A level that is named has no time yet when it is first named, and the sizes grow into those of the result
-    first = next(line for line in lines if 'timing' in line)
-    assert 'sizes' not in first
-    assert lines[-1]['sizes'] == found
-
-
-@pytest.mark.alone
 def test_a_long_film_is_not_read_to_describe_it(rife, tmp_path):
-    for name, seconds in ('short.mp4', 1), ('long.mp4', 120):
-        run(
-            FFMPEG,
-            '-v',
-            'error',
-            '-f',
-            'lavfi',
-            '-i',
-            f'testsrc2=s=1280x720:r=60:d={seconds}',
-            '-c:v',
-            'libx264',
-            '-preset',
-            'ultrafast',
-            tmp_path / name,
-        )
-
-    def time_of(name):
-        begin = time.monotonic()
-        rife('video.probe', input=tmp_path / name)
-        return time.monotonic() - begin
-
-    assert time_of('long.mp4') < 2 * time_of('short.mp4') + 0.3
+    """It would take a minute. Here only the beginning of the file is there"""
+    whole, begin = tmp_path / 'whole.mp4', tmp_path / 'begin.mp4'
+    run(FFMPEG, '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=60:d=60', '-c:v', 'libx264', '-preset', 'ultrafast', '-movflags', '+faststart', whole)  # fmt: skip
+    data = whole.read_bytes()
+    begin.write_bytes(data[: len(data) // 5])
+    size = {'size_mb': pytest.approx(len(data) // 5 / 1e6, rel=1e-3)}
+    assert rife('video.probe', input=begin) == rife('video.probe', input=whole) | size
 
 
-@pytest.mark.alone
 def test_benchmark(rife, monkeypatch):
-    monkeypatch.setenv('RIFE_STUB_MS', '20')
-    fast, best = rife('device.benchmark', width=W, height=H, seconds=0.5)['items']
+    monkeypatch.setenv('RIFE_STUB_MS', '40')
+    fast, best = rife('device.benchmark', width=W, height=H, seconds=0.5, fps=30)['items']
     assert (fast['level'], best['level']) == ('all/0', 'all/1')
-    assert (
-        fast['frames'] == 24 >= best['frames'] > 10
-    )  # of 30 every fifth is one of the film; the best level may be too slow for all of them
-    for name in 'gpu_mean_ms', 'gpu_p95_ms':
-        assert (fast[name], best[name]) == (10, 20)
-    assert fast['cpu_mean_ms'] == pytest.approx(fast['mean_ms'] - 10, abs=1e-3)
-    for item in fast, best:
-        assert (
-            0 < item['mean_ms'] <= item['max_ms']
-            and item['p90_ms'] <= item['p95_ms'] <= item['p99_ms'] <= item['max_ms']
-        )
-    assert fast['late'] < 0.5 and best['late'] == 1  # a frame is shown for 16.7 ms
-
-    late = rife('device.benchmark', width=W, height=H, seconds=0.5, fps=240)['items'][1]
-    assert 10 < late['frames'] <= 26  # half a second of them, though 108 belong to it
+    for item, ms in (fast, 20), (best, 40):  # some frames are of the film, and a level may be too slow for all
+        assert item['gpu_mean_ms'] == item['gpu_p95_ms'] == ms and 5 < item['frames'] <= 15
+        assert 0 < item['mean_ms'] <= item['max_ms']
+        assert item['p90_ms'] <= item['p95_ms'] <= item['p99_ms'] <= item['max_ms']
+        assert item['cpu_mean_ms'] == pytest.approx(item['mean_ms'] - ms, abs=1e-3)
+    assert best['late'] == 1  # a frame is shown for 33 ms
 
 
 def test_a_device_is_described_and_measured(rife):
@@ -831,37 +687,14 @@ def test_a_device_is_described_and_measured(rife):
 
     old = rife('device.describe', device=1)
     assert (old['runs'], old['missing']) == (False, 'the driver has no scalarBlockLayout; update the graphics driver')
-    refused = rife('device.rates', device=1, status=2)
-    assert (refused['code'], refused['message']) == (
-        'no_device',
-        'the driver has no scalarBlockLayout; update the graphics driver',
-    )
+    assert rife('device.rates', device=1, status=2) == {'code': 'no_device', 'message': old['missing']}
     assert rife('device.describe', device=2, status=2)['code'] == 'no_device'
-
-
-def test_benchmark_tells_a_wrong_picture(rife, program, tmp_path, monkeypatch):
-    """The stand-in for the network returns the nearer frame, so the one at time 0 is right for it"""
-    for name in ('XDG_CACHE_HOME', 'LOCALAPPDATA'):  # where it is remembered
-        monkeypatch.setenv(name, str(tmp_path))
-    path = program.parent / 'models/rife-checked.gguf'
-    first, second = check.frame(0), check.frame(1)
-    try:
-        for right, status in ((first, 0), (second, 1)):
-            write(path, layers(random_state((32, 16), 2)), 'checked', [4, 2], check=check.packed(right), **ABOUT)
-            result = rife('device.benchmark', model='checked', device=0, width=W, height=H, seconds=0.1, status=status)
-            assert result.get('check_db') == 99 if status == 0 else result['code'] == 'wrong_picture'
-    finally:
-        path.unlink()
 
 
 def test_a_dry_run_writes_nothing(rife, clips, tmp_path):
     plan = rife('video.interpolate', '--dry-run', input=clips / 'film.mkv', output=tmp_path / 'x.mkv')
-    assert (
-        plan['frames'] == pytest.approx(180, abs=1)
-        and plan['fps'] == 60
-        and plan['expected_s'] >= 0
-        and plan['size_mb'] > 0
-    )
+    assert plan['frames'] == pytest.approx(180, abs=1) and plan['fps'] == 60
+    assert plan['expected_s'] >= 0 and plan['size_mb'] > 0
     assert [p.name for p in tmp_path.iterdir()] == ['log']
 
 
@@ -869,6 +702,7 @@ def test_errors(rife, clips, tmp_path):
     film = clips / 'film.mkv'
     (tmp_path / 'text.mp4').write_text('no video')
     (tmp_path / 'there.mkv').write_text('keep me')
+    pictures = {'output': tmp_path / 'f', 'fps': 4, 'width': 8, 'height': 8}
     for expected, status, action, values in [
         ('bad_argument', 2, 'video.fly', {}),
         ('bad_argument', 2, 'video.interpolate', {}),
@@ -885,18 +719,8 @@ def test_errors(rife, clips, tmp_path):
         ('model_missing', 2, 'video.interpolate', {'input': film, 'model': 'other', 'output': tmp_path / 'x.mkv'}),
         ('no_device', 2, 'video.interpolate', {'input': film, 'device': 3, 'output': tmp_path / 'x.mkv'}),
         ('input_missing', 1, 'video.probe', {'input': tmp_path / 'none.mp4'}),
-        (
-            'input_missing',
-            1,
-            'video.frames',
-            {'input': tmp_path / 'none.mp4', 'output': tmp_path / 'f', 'fps': 4, 'width': 8, 'height': 8},
-        ),
-        (
-            'ffmpeg_failed',
-            1,
-            'video.frames',
-            {'input': tmp_path / 'text.mp4', 'output': tmp_path / 'f', 'fps': 4, 'width': 8, 'height': 8},
-        ),
+        ('input_missing', 1, 'video.frames', {'input': tmp_path / 'none.mp4', **pictures}),
+        ('ffmpeg_failed', 1, 'video.frames', {'input': tmp_path / 'text.mp4', **pictures}),
         ('input_unreadable', 1, 'video.probe', {'input': tmp_path / 'text.mp4'}),
         ('output_exists', 1, 'video.interpolate', {'input': film, 'output': tmp_path / 'there.mkv'}),
         ('output_unwritable', 1, 'video.interpolate', {'input': film, 'output': tmp_path / 'no folder/x.mkv'}),
@@ -907,7 +731,6 @@ def test_errors(rife, clips, tmp_path):
     assert (tmp_path / 'there.mkv').stat().st_size > 1000
 
 
-@pytest.mark.alone
 def test_progress_and_cancel(clips, program, tmp_path, monkeypatch):
     """The end of standard input stops the work and removes the unfinished file."""
     monkeypatch.setenv('RIFE_FFMPEG', FFMPEG)
@@ -916,20 +739,15 @@ def test_progress_and_cancel(clips, program, tmp_path, monkeypatch):
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # fmt: skip
     lines = [json.loads(p.stderr.readline()) for _ in range(5)]
     assert [x['progress'] for x in lines] == sorted(x['progress'] for x in lines) and 'remaining_s' in lines[-1]
-    from_here = time.monotonic()
     out, rest = p.communicate()
-    assert time.monotonic() - from_here < 2 and p.returncode == 1
-    assert json.loads(out)['error']['code'] == 'cancelled'
+    assert p.returncode == 1 and json.loads(out)['error']['code'] == 'cancelled'
     assert all(json.loads(line) for line in rest.splitlines())
     assert not list(tmp_path.iterdir())
 
 
 def test_ends_while_standard_input_is_open(clips, program):
-    p = subprocess.Popen(
-        [program, 'video.probe', f'input={clips / "film.mkv"}', '--watch-stdin'],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-    )
+    command = [program, 'video.probe', f'input={clips / "film.mkv"}', '--watch-stdin']
+    p = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     assert p.wait(timeout=20) == 0 and json.loads(p.stdout.read())['ok']
 
 

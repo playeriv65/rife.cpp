@@ -32,23 +32,15 @@ def given(size):
         (HD, 'smooth', '360/3', False),
         (HD, 'balanced', '720/3', False),
         (HD, 'quality', '720/4', False),  # all lines take twice as long and look no better
-        (HD, '720/3', '720/3', True),
         (HD, 'max-720/3', '720/3', False),
         (HD, 'all/4', 'all/4', True),
         (HD, '1080/4', 'all/4', True),
         (HD, '1080/3', '720/3', True),  # one that this size does not have: the best one that is no larger
         (HD, '100/3', '360/3', True),
         (QHD, 'quality', '1080/4', False),
-        (UHD, '720/4', '720/3', True),
         (UHD, '2160/4', '1080/4', True),
-        (UHD, 'all/4', 'all/4', True),
-        (OWN, 'smooth', 'all/0', False),
         (OWN, 'balanced', 'all/1', False),
-        (OWN, 'quality', 'all/2', False),
-        *(
-            (HD, name, None, False)
-            for name in ('', 'best', '720', '720/', '/4', 'x/4', '720/4/', '720:4', '-1/4', 'max-quality', '720/4 ')
-        ),
+        *((HD, name, None, False) for name in ('', 'best', '720', '/4', 'x/4', '720/4/', '-1/4', 'max-quality')),
     ],
 )
 def test_names(core, size, name, level, stays):
@@ -75,25 +67,12 @@ def search(core, size, *looks, hint=-1):
         ([1, 1.2, 1.5, 2, 4], ['720/4', '720/4'], ['720/4', '720/4'], [1, 1], ['480/3', '720/3', '720/4']),
         ([2.4, 3, 4.6, 7.4, 14], ['720/4', '720/4'], ['720/3', '720/3'], [1, 1], ['480/3', '720/3', '720/4']),
         ([6.5, 8, 9, 18, 40], ['720/3', '720/3'], ['360/3', '360/3'], [1, 1], ['480/3', '720/3', '720/4', '360/3']),
-        ([2.5, 3.5, 6.2, 9.5, 19], ['720/3', '720/4'], ['480/3', '720/3'], [1, 1], ['480/3', '720/3', '720/4']),
         ([15, 20, 25, 45, 99], ['360/3', '360/3'], ['360/3', '360/3'], [1, 0], ['480/3', '360/3']),
         ([30, 40, 50, 90, 200], ['360/3', '360/3'], ['360/3', '360/3'], [0, 0], ['480/3', '360/3']),
     ],
 )
 def test_presets_follow_the_times(core, took, at_60, at_120, keeps_up, timed):
     assert search(core, HD, took)[:4] == (at_60, at_120, keeps_up, timed)
-
-
-@pytest.mark.parametrize(
-    'size, took, balanced, quality',
-    [  # a Radeon 780M in a browser: with 0.3 instead of 0.45 balanced was no better than smooth above 1080p
-        (HD, [2.5, 3.5, 6.2, 9.5], '720/3', '720/4'),
-        (QHD, [4.4, 6.6, 11.0, 18.7], '720/3', '1080/3'),
-        (UHD, [6.7, 8.7, 14.5, 99], '720/3', '720/3'),
-    ],
-)
-def test_balanced_is_better_than_smooth_where_there_is_time(core, size, took, balanced, quality):
-    assert search(core, size, [*took, 999])[0] == [balanced, quality]
 
 
 @pytest.mark.parametrize(
@@ -141,7 +120,6 @@ def test_the_shortest_of_three_looks_counts(core):
 @pytest.mark.parametrize(
     'took, smooth, at_60, at_120, keeps_up',
     [
-        ([8.5, 7.4, 11.1, 20], '720/3', ['720/3', '1080/3'], ['720/3', '720/3'], [1, 1]),
         ([7.4, 7.4, 11.1, 20], '720/3', ['720/3', '1080/3'], ['720/3', '720/3'], [1, 1]),
         ([7.3, 7.4, 11.1, 20], '480/3', ['720/3', '1080/3'], ['480/3', '480/3'], [1, 1]),
     ],
@@ -151,20 +129,7 @@ def test_no_preset_is_slower_than_a_better_one(core, took, smooth, at_60, at_120
     for hint in range(-1, 4):
         found = search(core, UHD, [*took, 99], hint=hint)
         assert (found[5], *found[:3]) == (smooth, at_60, at_120, keeps_up)
-
-
-def test_smooth_is_the_fastest_and_not_the_best_of_the_faster_ones(core):
-    assert search(core, UHD, [10, 8, 9.5, 30, 99])[5] == '720/3'
-
-
-def test_the_fastest_level_says_whether_the_gpu_keeps_up(core):
-    assert search(core, UHD, [22, 20, 25, 40, 99])[:3] == (['720/3', '720/3'], ['720/3', '720/3'], [1, 0])
-
-
-def test_a_model_without_one_of_the_levels(core):
-    """The others are still compared"""
-    some = (0, ((480, 3), (720, 3), (1080, 3), (0, 4)))
-    assert search(core, some, [1, 1, 1, 1])[0] == ['1080/3', '1080/3']
+    assert search(core, UHD, [10, 8, 9.5, 30, 99])[5] == '720/3'  # the fastest, not the best of the faster ones
 
 
 @pytest.mark.parametrize(

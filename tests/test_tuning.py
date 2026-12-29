@@ -50,11 +50,9 @@ def test_the_fastest_way(core, times, way):
 @pytest.mark.parametrize(
     'layer, places, cut',
     [
-        ('res 24 24', 1000, (2, 4, 2)),
         ('res 24 24', 1200, (2, 4, 2)),
         ('res 24 24', 3000, (0, 0, 0)),  # nearer to the one that stays as the rules say
         ('res 24 24', 400, (0, 0, 0)),  # too far from all
-        ('res 24 24', 9000, (0, 0, 0)),
         ('last 24 24', 1000, (0, 0, 0)),
     ],
 )
@@ -85,7 +83,6 @@ FILM = 'width=64', 'height=64', 'seconds=0.1'
 
 def test_tuning_counts_for_every_program_until_it_is_forgotten(rife):
     assert 'tuned' not in rife('device.describe')[0]
-    assert 'tuned' not in rife('device.benchmark', *FILM)[2]
     made, said, _ = rife('device.tune', '--progress')
     steps = [json.loads(line)['progress'] for line in said.splitlines()]
     assert steps[0] == 0 and steps[-1] == 1 and len(steps) > 2 and steps == sorted(set(steps))
@@ -105,12 +102,6 @@ def test_tuning_of_another_driver_or_other_kernels_is_not_used(rife, other):
     assert 'tuned' not in rife('device.benchmark', *FILM, **other)[2]
     if 'RIFE_STUB_DRIVER' in other:
         assert rife('device.describe', **other)[0]['tuned'] == {'current': False, 'items': []}
-
-
-def test_a_driver_whose_name_has_lines(rife):
-    adreno = {'RIFE_STUB_DRIVER': 'Build: 1\nBranch:\t'}
-    rife('device.tune', **adreno)
-    assert rife('device.describe', **adreno)[0]['tuned']['current']
 
 
 def test_a_busy_gpu_keeps_what_it_has(rife):

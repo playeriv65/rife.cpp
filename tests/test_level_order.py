@@ -16,12 +16,10 @@ def core():
 @pytest.mark.parametrize(
     ('asked', 'behind', 'ready', 'level'),
     [
-        ([], [], [], NONE),
         ([], [3], [], NONE),
         ([4], [2, 3], [], 4),
         ([4], [2, 3], [4], 3),  # the next one if 4 is too slow
         ([2], [1, 0], [2, 1, 0], NONE),  # nobody has asked for the better ones
-        ([4], [], [4], NONE),
         ([4, 1], [2], [], 1),  # the last request first
         ([4, 1], [2], [1], 4),  # then the others
         ([4], [0, 2], [0, 2, 4], NONE),

@@ -39,15 +39,8 @@ def opened(tmp_path):
 
 
 def between(program, folder, *options):
-    command = [
-        program,
-        'images.between',
-        'first=in/f_001.png',
-        'second=in/f_002.png',
-        'output=out.png',
-        '--yes',
-        *options,
-    ]
+    pictures = 'first=in/f_001.png', 'second=in/f_002.png', 'output=out.png'
+    command = [program, 'images.between', *pictures, '--yes', *options]
     return subprocess.run(command, cwd=folder, capture_output=True, text=True, check=False)
 
 
@@ -56,7 +49,6 @@ def between(program, folder, *options):
     [
         ('', ['0', '1', 'cpu'], False, None),
         ('old', ['cpu', '0'], True, 'old: the driver has no scalarBlockLayout'),
-        ('none', ['cpu'], True, 'there is none'),
         ('no Vulkan', ['cpu'], True, 'Vulkan does not start'),
         ('software', ['cpu', '0'], True, 'is software'),
     ],
@@ -96,11 +88,8 @@ def test_a_processor_that_cannot(rife, program, folder, computer, tmp_path):
 def test_it_is_described_and_timed(rife, computer):
     computer('none')
     assert rife('device.list')['items'] == [PROCESSOR]
-    assert {k: v for k, v in rife('device.describe').items() if k in ('id', 'kind', 'runs')} == {
-        'id': 'cpu',
-        'kind': 'cpu',
-        'runs': True,
-    }
+    device = rife('device.describe')
+    assert (device['id'], device['kind'], device['runs']) == ('cpu', 'cpu', True)
     found = rife('device.presets', extent='brief')
     assert (found['device'], found['processor']) == ('stub processor', True) and found['sizes'] and 'rates' not in found
     assert 'only GPUs' in rife('device.rates', status=1)['message']

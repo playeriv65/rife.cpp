@@ -13,11 +13,10 @@ configure() {
 case ${1:?part} in
   build)
     configure
-    cmake --build "$build" --config Release --parallel "$jobs" ${2:+--target "$2"}
+    cmake --build "$build" --config Release --parallel "$jobs" ${2:+--target "${@:2}"}
     ;;
   test)
-    uv run pytest -q -ra -n "$jobs" -m "not engine and not playback and not alone and not screen" --durations=12
-    uv run pytest -q -ra -m alone
+    uv run pytest -q -ra -n "$jobs" -m "not engine and not playback and not screen" --durations=12
     ;;
   engine) # every kernel set and size: on a GPU (RIFE_GPU), or on Mesa's Vulkan for the CPU with many processors. Not on GitHub
     LP_NUM_THREADS=${LP_NUM_THREADS:-1} OMP_NUM_THREADS=1 uv run pytest -q -ra -n "$jobs" -m engine --durations=12

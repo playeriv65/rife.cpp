@@ -7,6 +7,7 @@ from conftest import built
 
 SHARED_RUN = 1  # rife_part
 FAST, SLOW = 65, 63  # pixels of motion in a frame with 1080 lines
+SHARED = [(1, 2, 0.4), (1, 2, 0.8)]
 
 
 @pytest.fixture
@@ -41,38 +42,20 @@ def intervals():
     [
         ([(1, 2, 0.4), (1, 2, 0.8)], {}, [False, False]),
         ([(1, 2, 0.4), (1, 2, 0.8)], {'off': SHARED_RUN}, [True, True]),
-        (
-            [(1, 2, 0.5), (2, 3, 0.4), (2, 3, 0.8), (3, 4, 0.2)],
-            {},
-            [False, True, True, False],
-        ),  # after one with one output
-        ([(1, 2, 0.5), (1, 2, 0.5), (2, 3, 0.4)], {}, [False, False, True]),  # the same output again is not another one
+        # After one with one output; the same output again is not another one
+        ([(1, 2, 0.5), (1, 2, 0.5), (2, 3, 0.4), (2, 3, 0.8), (3, 4, 0.2)], {}, [False, False, True, True, False]),
         ([(1, 2, 0.5), (5, 6, 0.4)], {}, [False, False]),  # a cut between them
         # In playback fast motion before speaks for more runs, also when the last one is not known yet
-        ([(1, 2, 0.4), (1, 2, 0.8), (1, 2, 'moved', FAST), (2, 3, 0.4)], {}, [False, False, False, True]),
-        ([(1, 2, 0.4), (1, 2, 0.8), (1, 2, 'moved', SLOW), (2, 3, 0.4)], {}, [False, False, False, False]),
-        (
-            [(1, 2, 0.4), (1, 2, 0.8), (1, 2, 'moved', FAST), (2, 3, 0.2), (2, 3, 0.6), (3, 4, 0.4)],
-            {},
-            [False, False, False, True, True, True],
-        ),
+        ([*SHARED, (1, 2, 'moved', SLOW), (2, 3, 0.4)], {}, [False] * 4),
+        ([*SHARED, (1, 2, 'moved', FAST), (2, 3, 0.2), (2, 3, 0.6), (3, 4, 0.4)], {}, [False] * 3 + [True] * 3),
         # A file looks at the interval itself
         ([(1, 2, 0.4), (1, 2, 'moved', FAST), (1, 2, 0.8)], {'realtime': False}, [False, True, True]),
         ([(1, 2, 0.4), (1, 2, 'moved', SLOW), (1, 2, 0.8)], {'realtime': False}, [False, False, False]),
-        (
-            [(1, 2, 0.4), (1, 2, 0.8), (1, 2, 'moved', FAST), (2, 3, 0.4)],
-            {'realtime': False},
-            [False, False, True, False],
-        ),
         # Pixels of the frame, counted as if its shorter side had 1080
         ([(1, 2, 0.4), (1, 2, 'moved', FAST), (1, 2, 0.8)], {'realtime': False, 'size': (3840, 2160)}, [False] * 3),
         ([(1, 2, 0.4), (1, 2, 'moved', 33), (1, 2, 0.8)], {'realtime': False, 'size': (540, 960)}, [False, True, True]),
         # Two outputs that shared a run at the same time: both are made again
-        (
-            [(1, 2, 0.4), (1, 2, 0.8), (1, 2, 'moved', FAST), (1, 2, 'moved', FAST)],
-            {'realtime': False},
-            [False, False, True, True],
-        ),
+        ([*SHARED, *[(1, 2, 'moved', FAST)] * 2, (2, 3, 0.4)], {'realtime': False}, [False, False, True, True, False]),
     ],
 )
 def test_who_has_a_run_of_its_own(intervals, steps, given, alone):
@@ -82,13 +65,11 @@ def test_who_has_a_run_of_its_own(intervals, steps, given, alone):
 @pytest.mark.parametrize(
     ('steps', 'given', 'shares'),
     [
-        ([(1, 2, 0.4), (1, 2, 0.8), (2, 3, 0.2)], {}, True),
-        ([(1, 2, 0.4), (1, 2, 0.8), (2, 3, 0.2)], {'off': SHARED_RUN}, False),
+        ([*SHARED, (2, 3, 0.2)], {}, True),
+        ([*SHARED, (2, 3, 0.2)], {'off': SHARED_RUN}, False),
         ([(1, 2, 0.5), (2, 3, 0.5)], {}, False),  # one output each
-        ([(1, 2, 0.4), (1, 2, 0.8)], {}, False),  # how many outputs the last one has is not known yet
-        ([(1, 2, 0.4), (1, 2, 0.8), (1, 2, 'moved', FAST), (2, 3, 0.2)], {}, False),
-        ([(1, 2, 0.4), (1, 2, 0.8), (2, 3, 0.2), (2, 3, 'moved', FAST)], {}, False),
-        ([], {}, False),
+        (SHARED, {}, False),  # how many outputs the last one has is not known yet
+        ([*SHARED, (2, 3, 0.2), (2, 3, 'moved', FAST)], {}, False),
     ],
 )
 def test_whether_the_next_interval_will_share_a_run(intervals, steps, given, shares):

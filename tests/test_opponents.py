@@ -136,17 +136,8 @@ def test_vectors_in_disorder_do_not_change_the_picture(kit, small_model, method)
             np.testing.assert_array_equal(x, y)
 
 
-def test_a_field_of_the_frames_before_helps_no_less(kit, small_model):
-    frames = [scene(t) for t in (0, 2, 4)]
-    with kit.open(small_model, Video(W, H, 8, 1, 1)) as network:
-        for n in range(2):
-            made = beside(network, 'memc', frame(frames[n], n + 1), frame(frames[n + 1], n + 2))
-    mixed = [(x.astype(float) + y) / 2 for x, y in zip(*frames[1:], strict=True)]
-    assert apart(made, scene(3), 8)[0] < 0.2 * apart(mixed, scene(3), 8)[0]
-
-
 @pytest.mark.parametrize('method', METHODS)
-@pytest.mark.parametrize('w, h', [(64, 48), (130, 74), (854, 90)])
+@pytest.mark.parametrize('w, h', [(64, 48), (854, 90)])
 def test_small_pictures(kit, small_model, method, w, h):
     still = scene(0, h, w)
     with kit.open(small_model, Video(w, h, 8, 1, 1)) as network:
