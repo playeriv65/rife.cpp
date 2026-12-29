@@ -236,6 +236,27 @@ which there are 41.7; W of the whole phone on its battery, by the current that i
 - The DSP computes the levels that the presets take. A level named by hand beside them, such as all lines of a 1080p film (`all/4`), runs on the GPU alone: 30 ms, P99 38, 8 of 1201 late.
 - The process on the DSP was ended in the middle of a film: 0.7 s without new frames when the kernels for the GPU alone were cached, 5.7 s when they were not. The film played on, and the next one used the DSP again.
 
+### What the app adds to the engine
+
+One film (1080p, 24 frames per second, sound at volume 0), the same 120 s of it, 720/4 on GPU and DSP to 60 per second, fixed brightness, clock at 726 MHz or below, no charger, 2026-12-29. Two rows each, in turns, 0.01 to 0.07 W apart. W of the whole phone,
+from the battery's current, scaled to its charge counter. ms per source frame, of 41.7; no frame was late:
+
+| | without new frames | with | difference | ms: mean, P95, P99, max | GPU alone: difference |
+|---|---:|---:|---:|---|---:|
+| engine alone, frames in memory, black screen (`bench --play`) | 0.48 | 1.46 | **0.98** | 9.6, 11.0, 12.1, 12 | 1.18 |
+| decoder, engine and display (`bench/screen`) | 0.56 | 1.87 | **1.31** | 12.0, 13.1, 14.2, 38 | |
+| RIFE Kit's player | 0.76 | 2.20 | **1.44** | 13.8, 16.6, 18.7, 31 | 1.71 |
+| RIFE Kit's browser, a page on the phone, full screen | 0.75 | 2.32 | **1.57** | 14.5, 17.5, 19.6, 32 | |
+
+So the player takes 0.46 W more for new frames than the engine alone:
+
+- 0.13 W: 60 pictures per second on the display instead of 24. The decoder's buffers shown again (`bench/screen --again`), no work for the GPU.
+- 0.20 W: frames in and out of buffers of the system, which `bench/screen` has too. Copies in place of the new frames take 0.42 W by themselves, though the GPU works for less than a tenth of the time.
+- 0.13 W: what the player does beyond that. The GPU is busy a third of the time, not a sixth: mpv draws every picture once more. The display composes everything itself (no frame by the system's GPU), and Flutter draws once a second.
+
+The browser takes 0.14 W more than the player: the page's own video goes on unseen, so two decoders run, with 0.25 s more of CPU time per second.
+The screen ran at 90 Hz in these rows; at 60 Hz the player took the same in 20 s each (0.76 and 2.21 W).
+
 ## An Adreno without matrix instructions
 
 Adreno 732 (Snapdragon 7+ Gen 3), driver 762.36, measured on a Xiaomi Pad 7 on 2026-12-23. It has no `VK_KHR_cooperative_matrix`, so `plain.slang` computes the

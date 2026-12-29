@@ -37,10 +37,12 @@ namespace {
 
 const char* const kUsage = R"(show.sh <video.mp4> <seconds> <frames per second> [options]     without a model: the video as it is, frame by frame
   --model <file>     new frames so that there are 60 per second
-  --level <n>        speed of the model for playback, 0 is the fastest; default: the best one
+  --level <level>    speed of the model for playback, by number, 0 is the fastest, or by name, 720/4; default: the best one
   --network <lines>  rife_options.network_height
   --height <lines>   the frames are scaled down to this many; a phone's screen has fewer than a 4K video
   --mhz <n>          rife_options.gpu_megahertz
+  --again            60 per second without the network, what these pictures cost by themselves: with --model a copy of the frame before in place of every new
+                     one, without it the buffer of the decoder once more
   --jumps <n>        then so many jumps in the video, each until the first new frame after it is there, and the library closed and opened again
   --unturned         the display controller cannot turn the new frames: the system's GPU does it, as a player would that draws them itself
 Per source frame: ms from its turn until the new frames after it are there; late: more than its time. screen: ms from one picture to the next one there)";
@@ -200,6 +202,7 @@ class Screen {  // the video lies on its side, as wide as the phone is long
     ASurfaceTransaction_setGeometry(t, layer_, {0, 0, static_cast<int>(d.width), static_cast<int>(d.height)}, to_,
                                     d.width > d.height ? ANATIVEWINDOW_TRANSFORM_ROTATE_90 : ANATIVEWINDOW_TRANSFORM_IDENTITY);
     ASurfaceTransaction_setDesiredPresentTime(t, when);
+    ASurfaceTransaction_setFrameRate(t, layer_, 60, ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);  // as a player for films does
     struct Sent {
       Screen* screen;
       Shared keep;
@@ -264,10 +267,10 @@ std::string text(const Times& t) {
 }
 
 struct Options {
-  std::string video, model;
+  std::string video, model, level;
   double seconds = 0;
-  int fps = 0, level = -1, network = 0, height = 0, mhz = 0, jumps = 0;
-  bool turned = true;
+  int fps = 0, network = 0, height = 0, mhz = 0, jumps = 0;
+  bool turned = true, again = false;
 
   explicit Options(const std::vector<std::string>& a) {
     if (a.size() < 3) std::printf("%s\n", kUsage), _exit(1);
@@ -277,18 +280,21 @@ struct Options {
         turned = false;
         continue;
       }
+      if (a[i] == "--again") {
+        again = true;
+        continue;
+      }
       NEED(i + 1 < a.size());
       const std::string &o = a[i], &v = a[++i];
       if (o == "--model") {
         model = v;
         continue;
       }
-      int* const to = o == "--level"     ? &level
-                      : o == "--network" ? &network
-                      : o == "--height"  ? &height
-                      : o == "--mhz"     ? &mhz
-                      : o == "--jumps"   ? &jumps
-                                         : nullptr;
+      if (o == "--level") {
+        level = v;
+        continue;
+      }
+      int* const to = o == "--network" ? &network : o == "--height" ? &height : o == "--mhz" ? &mhz : o == "--jumps" ? &jumps : nullptr;
       if (!to) std::printf("error: what is %s?\n%s\n", o.c_str(), kUsage), _exit(1);
       *to = std::stoi(v);
     }
@@ -300,13 +306,15 @@ int play(ASurfaceControl* layer, int screen_w, int screen_h, const Options& o) {
   const int h = o.height ? o.height : decoder.height, w = o.height ? decoder.width * h / decoder.height / 2 * 2 : decoder.width;
   rife* r = nullptr;
   std::vector<AHardwareBuffer*> buffers(12);
-  const int level = o.level;
+  int level = 0;
   const auto open_library = [&] {
     const rife_video v = {w, h, 8, 1, 1, 0, decoder.width, decoder.height, 0};
     rife_options ro = {};
     ro.model = o.model.c_str(), ro.network_height = o.network, ro.gpu_megahertz = o.mhz, ro.realtime = 1, ro.cache = ".";
     r = rife_open(&ro, &v);
     if (!r) std::printf("error: %s\n", rife_error()), _exit(1);
+    const bool named = o.level.find('/') != std::string::npos;
+    level = o.level.empty() ? rife_levels(r) - 1 : named ? rife_find_level(r, o.level.c_str()).level : std::stoi(o.level);
   };
   if (!o.model.empty()) {
     open_library();
@@ -323,11 +331,12 @@ int play(ASurfaceControl* layer, int screen_w, int screen_h, const Options& o) {
     rife_frame a = {}, b = {};
     rife_output out = {};
     a.id = frame->id, a.buffer = frame->buffer, b.id = next->id, b.buffer = next->buffer, out.buffer = to;
-    if (rife_interpolate(r, &a, &b, t, level < 0 ? rife_levels(r) - 1 : level, &out)) std::printf("error: %s\n", rife_error()), _exit(1);
+    if (o.again ? rife_pass(r, &a, &out) : rife_interpolate(r, &a, &b, t, level, &out)) std::printf("error: %s\n", rife_error()), _exit(1);
   };
   if (r)
     for (const float t : {0.2f, 0.4f, 0.4f}) between(t, buffers[0]);  // compiles the kernels
 
+  const bool sixty = r || o.again;
   const double source = 1e9 / o.fps, output = 1e9 / 60;  // ns
   const int64_t start = now() + 200000000, delay = static_cast<int64_t>(2 * source);
   Times work;
@@ -337,13 +346,14 @@ int play(ASurfaceControl* layer, int screen_w, int screen_h, const Options& o) {
     const double at = static_cast<double>(n) * source;
     const int64_t turn = start + static_cast<int64_t>(at);
     std::this_thread::sleep_until(Clock::time_point(std::chrono::nanoseconds(turn)));
-    if (!r) screen.show(frame->buffer, frame, start + delay + static_cast<int64_t>(std::ceil(at / output) * output));
-    for (; r && static_cast<double>(shown) * output < at + source - 1000; ++shown) {
+    if (!sixty) screen.show(frame->buffer, frame, start + delay + static_cast<int64_t>(std::ceil(at / output) * output));
+    for (; sixty && static_cast<double>(shown) * output < at + source - 1000; ++shown) {
       const double t = (static_cast<double>(shown) * output - at) / source;
       const int64_t when = start + delay + static_cast<int64_t>(static_cast<double>(shown) * output);
       AHardwareBuffer* const to = buffers[shown % static_cast<int64_t>(buffers.size())];
-      if (t > 0.01) between(static_cast<float>(t), to);
-      t > 0.01 ? screen.show(to, nullptr, when) : screen.show(frame->buffer, frame, when);
+      const bool is_new = r && t > 0.01;
+      if (is_new) between(static_cast<float>(t), to);
+      is_new ? screen.show(to, nullptr, when) : screen.show(frame->buffer, frame, when);
     }
     work.add(static_cast<double>(now() - turn) / 1e6, source / 1e6);
     frame = next, next = decoder.next();
@@ -351,9 +361,12 @@ int play(ASurfaceControl* layer, int screen_w, int screen_h, const Options& o) {
     double up = 0;
     std::ifstream("/proc/uptime") >> up;
     const double s = static_cast<double>(now() - line) / 1e9;
-    std::printf("{\"play\": \"%d%s\", \"s\": %d, %s, \"cpu_ms_per_s\": %.1f, \"screen\": {%s}, \"uptime\": [%.1f, %.1f]}\n", o.fps, r ? " to 60" : "",
-                static_cast<int>((n + 1) / o.fps), text(work).c_str(), static_cast<double>(std::clock() - cpu) * 1e3 / CLOCKS_PER_SEC / s,
-                text(screen.gaps(r ? 25 : 1500. / o.fps)).c_str(), up - s, up);
+    std::printf("{\"play\": \"%d%s\", \"level\": \"%s\", \"s\": %d, %s, \"cpu_ms_per_s\": %.1f, \"screen\": {%s}, \"uptime\": [%.1f, %.1f]}\n", o.fps,
+                !sixty    ? ""
+                : o.again ? " again to 60"
+                          : " to 60",
+                r ? rife_level_name(r, level) : "", static_cast<int>((n + 1) / o.fps), text(work).c_str(),
+                static_cast<double>(std::clock() - cpu) * 1e3 / CLOCKS_PER_SEC / s, text(screen.gaps(sixty ? 25 : 1500. / o.fps)).c_str(), up - s, up);
     work = Times(), cpu = std::clock(), line = now();
   }
   for (int i = 0; r && i < o.jumps; ++i) {

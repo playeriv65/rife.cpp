@@ -26,7 +26,7 @@ On the phone's screen, with its decoder, nothing installed (docs/android.md):
 
 ```
 bench/screen/build.sh build-phone out && cp build-phone/librife_dsp_v81.so model.gguf film.mp4 out/ && adb push out/. /data/local/tmp/screen/
-adb shell sh /data/local/tmp/screen/show.sh film.mp4 40 24 --model model.gguf --level 3 --mhz 700
+adb shell sh /data/local/tmp/screen/show.sh film.mp4 40 24 --model model.gguf --level 720/4 --mhz 700      --again: as many pictures, but no network
 ```
 
 `./clock model.gguf` on the phone: does the GPU stay at the clock that it was asked for when another program uses it (docs/android.md, "The clock").
