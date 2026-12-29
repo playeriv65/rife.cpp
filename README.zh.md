@@ -102,7 +102,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 ## 模型
 
-自带 `4.25.lite-exits`：RIFE 4.25.lite，由我们微调 10 轮，更快，也能提前结束。它是实验性的原型。从头训练的模型以后发布，`nightly` 是它还没练完的版本。
+自带 `4.25.lite-exits`：RIFE 4.25.lite，由我们微调 10 轮，更快，也能提前结束。它是实验性的原型。从头训练的模型以后发布，`nightly` 是它还没练完的版本。只要模型、不要引擎，可以用 [RIFE-Next](https://github.com/playeriv65/RIFE-Next)，支持 PyTorch、ONNX 和 LiteRT。
 
 ```
 ./rife model.list which=all

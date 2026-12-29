@@ -102,7 +102,7 @@ The new frames are not bit for bit those of the original PyTorch code:
 
 ## Model
 
-`4.25.lite-exits` comes along: RIFE 4.25.lite, fine-tuned by us for 10 epochs so that it is faster and can stop early. It is an experimental prototype. A model trained from scratch comes later; `nightly` is an unfinished state of it.
+`4.25.lite-exits` comes along: RIFE 4.25.lite, fine-tuned by us for 10 epochs so that it is faster and can stop early. It is an experimental prototype. A model trained from scratch comes later; `nightly` is an unfinished state of it. The model without the engine, for PyTorch, ONNX and LiteRT: [RIFE-Next](https://github.com/playeriv65/RIFE-Next).
 
 ```
 ./rife model.list which=all
