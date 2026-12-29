@@ -26,5 +26,7 @@ void main() {
     expect(sites.map((site) => site.host).toSet(), hasLength(sites.length));
     final douyu = sites.singleWhere((site) => site.host == 'douyu.com');
     expect((douyu.nameIn('zh'), douyu.nameIn('en')), ('斗鱼', 'Douyu'));
+    // Douyin's page for phones stays empty
+    expect(sites.singleWhere((site) => site.host == 'douyin.com').desktop, isTrue);
   });
 }
