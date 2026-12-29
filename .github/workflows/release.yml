@@ -5,6 +5,7 @@
 #   rife.cpp-<version>-mpv-<system>      VapourSynth plugin, model, scripts for mpv-lazy
 #   rife.cpp-<version>-comfyui           node for ComfyUI, which needs the Python package
 # and sha256sum.txt over all of them.
+# When the release is published, its Python packages go to PyPI as they are, by trusted publishing: no secret in this repository.
 name: release
 on:
   workflow_dispatch:
@@ -13,6 +14,8 @@ on:
         description: Make a draft of the release with the packages. Its tag comes into being when a person publishes it
         type: boolean
         default: false
+  release:
+    types: [published]
 permissions:
   contents: read
 env:
@@ -23,7 +26,8 @@ env:
   SIGNPATH_API_TOKEN: ${{ inputs.draft && secrets.SIGNPATH_API_TOKEN || '' }}
 
 jobs:
-  native:
+  native: # the jobs that need it are left out with it
+    if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/native.yml
 
   packages:
@@ -134,3 +138,16 @@ jobs:
           gh release create "$tag" files/* --draft --target "$GITHUB_SHA" --title "rife.cpp ${tag#*v}" --notes-file docs/release_notes.md
           # Only now, when the new one is complete
           for id in $earlier; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
+
+  pypi:
+    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - run: |
+          gh release download "${{ github.event.release.tag_name }}" -R "$GITHUB_REPOSITORY" -D dist -p '*.whl' -p sha256sum.txt
+          cd dist && sha256sum --check --strict --ignore-missing sha256sum.txt && rm sha256sum.txt
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
