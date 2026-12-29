@@ -420,6 +420,21 @@ rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, 
   return interpolated(r, a, b, t, level, out, [&] { return r->interpolate(*a, *b, t, level, *out, nullptr); });
 }
 
+rife_status rife_prepare(rife* r, const rife_frame* frame, int level) {
+  return status([&] {
+    require(r && frame, "an argument is NULL");
+    require(frame->plane[0] && !frame->buffer, "only a frame in the memory of the computer can be prepared");
+    require_level(r, level);
+    const std::shared_ptr<Engine> e = r->engine();
+    require(!e->with_dsp(), "frames cannot be prepared for an NPU");
+    e->prepare(*frame, level);
+  });
+}
+
+void rife_release(rife* r, uint64_t id) {
+  if (r) r->engine()->release(id);
+}
+
 #ifdef RIFE_OPPONENTS
 rife_status rife_interpolate_beside(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_method method, rife_area area,
                                     rife_output* out) {

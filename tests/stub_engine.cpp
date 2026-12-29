@@ -24,6 +24,7 @@
 #include "../src/core/failure.h"
 #include "../src/core/levels.h"
 #include "../src/engine/engine.h"
+#include "../src/engine/prepared.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -34,6 +35,8 @@ class StubEngine : public Engine {
   StubEngine(const Model& model, const rife_options& options, const rife_video& video, const std::string& faulty);
   ~StubEngine() override;
   double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) override;
+  void prepare(const rife_frame& f, int level) override;
+  void release(uint64_t id) override;
   double pass(const rife_frame& a, const rife_output& out) override;
   rife_change compare(const rife_frame& a, const rife_frame& b) override;
   bool ready(int level) override;
@@ -51,6 +54,12 @@ class StubEngine : public Engine {
 };
 
 struct StubEngine::State {
+  Copies copies;
+  Prepared<HostCopy> prepared;
+  rife_frame lying(const rife_frame& f) {
+    const HostCopy* const copy = prepared.find(f);
+    return copy ? copy->frame : f;
+  }
   rife_video video;
   Levels levels;
   double ms;
@@ -151,7 +160,18 @@ std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& opt
   return std::make_unique<StubEngine>(model, options, video, dsp ? "dsp" : !plain && kernels.find("matrix") != std::string::npos ? "matrix" : "plain");
 }
 
-double StubEngine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) {
+void StubEngine::prepare(const rife_frame& f, int level) {
+  state_->prepared.add(f.id).take(state_->video, f, state_->copies);
+  log("prepare %u level %d\n", static_cast<unsigned>(f.id), level);
+}
+
+void StubEngine::release(uint64_t id) {
+  state_->prepared.release(id);
+  log("release %u\n", static_cast<unsigned>(id));
+}
+
+double StubEngine::interpolate(const rife_frame& given_a, const rife_frame& given_b, float t, int level, const rife_output& out, const Beside* beside) {
+  const rife_frame a = state_->lying(given_a), b = state_->lying(given_b);
   state_->work();
   if (state_->until-- <= 0) throw DspFailure("the \"DSP\" is gone");
   {
@@ -202,14 +222,18 @@ int StubEngine::pick(double most, int best) {
   return state_->choice->pick(most, best, std::chrono::steady_clock::now());
 }
 
-double StubEngine::pass(const rife_frame& a, const rife_output& out) {
+double StubEngine::pass(const rife_frame& given, const rife_output& out) {
+  const rife_frame a = state_->lying(given);
   state_->work();
   state_->show(a, out);
   log("pass %u\n", static_cast<unsigned>(a.id));
   return state_->takes(0) / 4;
 }
 
-rife_change StubEngine::compare(const rife_frame& a, const rife_frame& b) { return rife_compare(&state_->video, &a, &b); }
+rife_change StubEngine::compare(const rife_frame& given_a, const rife_frame& given_b) {
+  const rife_frame a = state_->lying(given_a), b = state_->lying(given_b);
+  return rife_compare(&state_->video, &a, &b);
+}
 
 double StubEngine::milliseconds(int level) const {
   const std::lock_guard<std::mutex> lock(state_->choice_mutex);

@@ -20,7 +20,7 @@ from codes import write_codes
 from conftest import ABOUT, BACKEND, GPU, LAVAPIPE, ROOT, built, random_state
 from convert import checked, layers, write
 from reference import ALL_PARTS, CORRECTION, LOCAL_CORRECTION, SHARED_RUN, SPARSE_MOTION, Integers, Reference
-from rife.library import PROCESSOR, Error, Library, Video, frame
+from rife.library import PROCESSOR, Error, Library, Video, frame, prepared
 
 pytestmark = [
     pytest.mark.engine,
@@ -689,6 +689,22 @@ def test_samples_of_a_pixel_side_by_side(engine, opened, order, bits, given):
 
 
 @one_step
+def test_floating_point_is_computed_as_the_nearest_of_16_bits(opened):
+    """And comes back as these divided by the largest, on every GPU: some round otherwise when they write into an image"""
+    h, w = 400, 600  # more than one thread copies
+    given = [np.random.default_rng(i).random((h, w, 3), np.float32) for i in range(2)]
+    codes = [np.floor(p * np.float32(65535) + np.float32(0.5)).astype(np.uint16) for p in given]
+    made = []
+    for bits, pictures_ in ((16, codes), (32, given)):
+        frames = [frame([p], i, full_range=1) for i, p in enumerate(pictures_)]
+        with opened(Video(w, h, bits, 0, 0, 1, order=1)) as network:
+            made.append((network.passed(frames[0])[0], network.interpolate(*frames, 0.4, 0)[0]))
+    np.testing.assert_array_equal(made[0][0], codes[0])
+    for code, got in zip(*made, strict=True):
+        np.testing.assert_array_equal(got, code * np.float32(1 / 65535))
+
+
+@one_step
 def test_a_single_output_has_a_run_of_its_own(opened, model):
     """50 to 60 frames per second: one output between two frames; the second interval knows from the first"""
     frames = pictures(3, 128, 256)
@@ -700,11 +716,14 @@ def test_a_single_output_has_a_run_of_its_own(opened, model):
 
 
 @one_step
-def test_frames_are_told_apart_by_their_numbers(opened):
-    """In any order and from several threads at once, a pair gives the same picture as alone."""
+@pytest.mark.parametrize('order', [0, 1])
+def test_frames_are_told_apart_by_their_numbers(opened, order):
+    """In any order and from several threads at once, a pair gives the same picture as alone. Planes, and samples of a pixel side by side, which take other ways"""
     frames = pictures(5, 128, 256)
+    rgb = (lambda p, i: frame([p], i, full_range=1)) if order else globals()['rgb']
+    frames = [np.stack(list(p), -1) if order else p for p in frames]
     pairs = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 4), (4, 0), (2, 1)]
-    with opened(Video(256, 128, 8, 0, 0, 1)) as network:
+    with opened(Video(256, 128, 8, 0, 0, 1, order=order)) as network:
         alone = [
             np.stack(network.interpolate(rgb(frames[a], 100 + 10 * i), rgb(frames[b], 101 + 10 * i)))
             for i, (a, b) in enumerate(pairs)
@@ -903,3 +922,91 @@ def test_int8(engine, tmp_path, h, w, lines):
                 planes = (torch.from_numpy(x) / 255 for x in (a, b))
                 expected = exact.planes(*planes, t, level, lines, rgb=True, off=ALL_PARTS)
                 assert psnr(made, expected, 255) > 45, (level, t)
+
+
+@one_step
+@pytest.mark.parametrize('bits, order, half, given', [(8, 0, 1, 0), (10, 0, 0, 0), (8, 0, 0, 2), (8, 3, 0, 0), (16, 2, 0, 0), (32, 1, 0, 0)])  # fmt: skip
+@pytest.mark.parametrize('ahead', [1, 6])
+def test_frames_that_are_given_ahead(opened, bits, order, half, given, ahead):
+    """Each from the same memory, which the next one overwrites, and several of them ahead of the first call, which are more than the GPU holds: the same pictures as from frames that
+    each call is given"""
+    h, w, most = 128, 256, {32: 1}.get(bits, 2**bits - 1)
+    video = Video(w // (given or 1), h // (given or 1), bits, half, half, int(not half), *(w, h) if given else (0, 0), order=order)  # fmt: skip
+    sources = []
+    for p in pictures(8, h, w):
+        planes = [x.astype(float) / 255 for x in p]
+        if order:
+            planes = [np.stack([*planes, planes[0]][: 3 if order in (1, 3) else 4], -1)]
+        planes = [x[::2, ::2] if half and i else x for i, x in enumerate(planes)]
+        sources.append(
+            [np.ascontiguousarray((x * most).round() if bits < 32 else x).astype(video.dtype) for x in planes]
+        )
+    memory = [np.empty_like(x) for x in sources[0]]
+    with opened(video) as network:
+        plain = lambda i: frame(sources[i], 100 + i, video.rgb)
+        there = lambda i: prepared(i, video.rgb)
+        calls = [(i, t) for i in range(7) for t in (0.3, 0.6)]
+        expected = [network.interpolate(plain(i), plain(i + 1), t, 0) for i, t in calls]
+        passed, change = network.passed(plain(0)), network.compare(plain(0), plain(1))
+        given_until = 0
+        for (i, t), planes in zip(calls, expected, strict=True):
+            while given_until <= min(i + ahead, 7):
+                for to, x in zip(memory, sources[given_until], strict=True):
+                    to[:] = x
+                network.prepare(frame(memory, given_until, video.rgb), 0)
+                for x in memory:
+                    x[:] = 0
+                given_until += 1
+            if (i, t) == (0, 0.3):
+                np.testing.assert_array_equal(network.passed(there(0))[0], passed[0])
+                assert network.compare(there(0), there(1)).cut == change.cut
+            made = network.interpolate(there(i), there(i + 1), t, 0)
+            for x, y in zip(made, planes, strict=True):
+                np.testing.assert_array_equal(x, y)
+            if t == 0.6:
+                network.release(i)
+
+
+@one_step
+def test_frames_that_are_given_ahead_in_any_order(opened):
+    """From several threads, with a gap, for another level than the one they are used with, and some that nobody uses"""
+    sources = pictures(6, 128, 256)
+    with opened(Video(256, 128, 8, 0, 0, 1)) as network:
+        best = network.levels() - 1
+        expected = [
+            network.interpolate(rgb(sources[i], 100 + 10 * i), rgb(sources[i + 1], 101 + 10 * i), 0.4, 0)
+            for i in range(5)
+        ]
+        numbers = itertools.count(1000)
+
+        def compute(n):
+            i, a, b, unused = n % 5, next(numbers), next(numbers), next(numbers)
+            network.prepare(rgb(sources[i], a), best if n % 3 else 0)
+            network.prepare(rgb(sources[0], unused), 0)
+            network.prepare(rgb(sources[i + 1], b), 0)
+            made = network.interpolate(prepared(a, 1), prepared(b, 1), 0.4, 0)
+            for x in (a, b, unused):
+                network.release(x)
+            return all((x == y).all() for x, y in zip(made, expected[i], strict=True))
+
+        for gap in (0, 0.4):
+            network.set_gap(gap)
+            with ThreadPoolExecutor(6) as threads:
+                assert all(threads.map(compute, range(30)))
+
+
+@one_step
+def test_frames_that_were_not_given_ahead(opened, engine):
+    """Are refused, and what is there stays as it is"""
+    a, b = pictures(2, 128, 256)
+    with opened(Video(256, 128, 8, 0, 0, 1)) as network:
+        expected = network.interpolate(rgb(a, 11), rgb(b, 12), 0.4, 0)
+        network.release(7)
+        network.prepare(rgb(a, 1), 0)
+        for call in (lambda: network.interpolate(prepared(1, 1), prepared(2, 1), 0.4, 0), lambda: network.prepare(rgb(b, 1), 0)):  # fmt: skip
+            with pytest.raises(Error, match='not prepared|prepared already'):
+                call()
+        np.testing.assert_array_equal(network.interpolate(prepared(1, 1), rgb(b, 2), 0.4, 0), expected)
+        network.release(1)
+        with pytest.raises(Error, match='not prepared'):
+            network.interpolate(prepared(1, 1), rgb(b, 2), 0.4, 0)

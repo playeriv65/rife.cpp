@@ -14,8 +14,10 @@ import itertools
 import logging
 import math
 import operator
+import os
 import sys
 import threading
+import weakref
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -23,7 +25,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .library import BACKEND, BGR, PARTS, PROCESSOR, RGB, WRONG_PICTURE, Error, Library, Video, frame
+from .library import BACKEND, BGR, PARTS, PROCESSOR, RGB, WRONG_PICTURE, Error, Library, Video, frame, prepared
 
 __all__ = ['PARTS', 'Error', 'Interpolator', 'Picture', 'count', 'devices']
 
@@ -37,6 +39,23 @@ IDS = itertools.count()
 @functools.cache
 def loaded(backend=BACKEND):
     return Library(HERE / {'win32': 'rife.dll', 'darwin': 'librife.dylib'}.get(sys.platform, 'librife.so'), backend)
+
+
+@functools.cache
+def copying():
+    """Threads for `copy`; more do not get more out of the memory"""
+    return ThreadPoolExecutor(min(8, (os.cpu_count() or 2) // 2 or 1), 'rife-copy')
+
+
+def copy(to, source):
+    """The array in the memory of another one of the same shape, and with its type: in pieces of about 1 MB on several threads"""
+    rows = max(1, len(to) * 2**20 // max(1, to.nbytes, source.nbytes))
+    pieces = [slice(n, n + rows) for n in range(0, len(to), rows)]
+    if len(pieces) < 2:
+        np.copyto(to, source, 'unsafe')
+    else:
+        list(copying().map(lambda piece: np.copyto(to[piece], source[piece], 'unsafe'), pieces))
+    return to
 
 
 class Device(NamedTuple):
@@ -70,9 +89,22 @@ def count(pictures, factor):
 
 
 class Picture:
-    """A copy of a picture for an Interpolator, which takes it to the GPU once, however often it is used. `bgr`: blue comes first, as in OpenCV"""
+    """A copy of a picture for an Interpolator, which takes it to the GPU once, however often it is used. `bgr`: blue comes first, as in OpenCV. Where the Interpolator is known,
+    its method `picture` is faster"""
+
+    network = None  # that has the picture, for those of Interpolator.picture
 
     def __init__(self, source, bgr=False):
+        self._take(source, bgr, kept=True)
+
+    @classmethod
+    def lent(cls, source, bgr=False):
+        """For one call, during which the source stays as it is: without a copy where its memory can be read as it lies there"""
+        picture = cls.__new__(cls)
+        picture._take(source, bgr, kept=False)
+        return picture
+
+    def _take(self, source, bgr, kept):
         self.source = source
         torch = sys.modules.get('torch')
         self.torch = torch if torch and isinstance(source, torch.Tensor) else None
@@ -91,11 +123,13 @@ class Picture:
                 f'a picture is [height, width, 3] with uint8, uint16 or floating point, not {list(shape)} with {self.dtype}'
             )
         self.bits = 32 if self.floating else 8 * size
+        self.sample = np.dtype(np.float32) if self.floating else np.dtype(f'u{size}')  # as the library has them
         self.shape = tuple(shape)
         if self.gpu is not None:
-            self.on_gpu = source.detach().to(torch.float32 if self.floating else self.dtype, copy=True).contiguous()
+            self.on_gpu = source.detach().to(torch.float32 if self.floating else self.dtype, copy=kept).contiguous()
         else:
-            self.on_host = np.array(array, np.float32 if self.floating else None, order='C')
+            as_it_is = not kept and array.dtype == self.sample and array.flags.c_contiguous
+            self.on_host = array if as_it_is else copy(np.empty(array.shape, self.sample), array)
         self.kind = (self.shape[1], self.shape[0], self.bits, 0, 0, 1, 0, 0, BGR if bgr else RGB)
 
     @functools.cached_property
@@ -104,10 +138,19 @@ class Picture:
 
     def frame(self, gpu):
         """For a network that reads the memory of this GPU, None: only of the computer"""
+        if self.network:
+            return prepared(self.id, full_range=1)
         if self.gpu is None or self.gpu != gpu:
             return frame([self.on_host], self.id, full_range=1)
         self.torch.cuda.synchronize(self.gpu)  # what PyTorch still computes for it
         return frame([Memory(self.on_gpu)], self.id, full_range=1)
+
+    def prepare(self, network, level):
+        """Moves into the memory of the network, for as long as this picture lives"""
+        network.prepare(self.frame(None), level)
+        self.network = network
+        weakref.finalize(self, network.release, self.id).atexit = False
+        del self.on_host  # of the caller, or a copy
 
     def filled(self, compute, gpu, out=None):
         """A picture like this one, in the memory of `out` if that is given. `compute` gets the memory for its samples"""
@@ -122,15 +165,19 @@ class Picture:
             samples = out if direct else self.torch.empty_like(self.on_gpu)
             compute(Memory(samples))
         else:
-            direct = out is not None and not (self.torch and out.is_cuda) and self.on_host.dtype == self.dtype
-            samples = (out.numpy() if self.torch else out) if direct else np.empty_like(self.on_host)
+            direct = out is not None and not (self.torch and out.is_cuda) and self.sample == self.dtype
+            samples = (out.numpy() if self.torch else out) if direct else np.empty(self.shape, self.sample)
             compute(samples)
-            samples = self.torch.from_numpy(samples) if self.torch else samples
+            if not self.torch:
+                if samples.dtype == self.dtype:
+                    return samples
+                return copy(np.empty(self.shape, self.dtype) if out is None else out, samples)
+            samples = self.torch.from_numpy(samples)
         if out is not None:
             if not direct:
                 out[...] = samples
             return out
-        return samples.to(self.source) if self.torch else samples.astype(self.dtype, copy=False)
+        return samples.to(self.source)
 
 
 class Memory:
@@ -165,13 +212,30 @@ class Interpolator:
         self.library = loaded(backend)
         self.gpu = device if backend == 'cuda' else None  # whose memory the network reads
         self.level = level
-        self.network, self.kind, self.lock = None, None, threading.Lock()
+        self.network, self.lock = None, threading.Lock()
+        self.networks = (
+            weakref.WeakValueDictionary()
+        )  # by the kind of their pictures: the last one, and those that still have pictures
 
     def __call__(self, first, second, time=0.5, out=None):
         """The picture at `time`: 0 is the first, 1 the second one. `out`: memory for it, an array like them. Who wants several pictures between the same two, or has a stream of
         them, gives each as a Picture"""
-        first, second = (p if isinstance(p, Picture) else Picture(p) for p in (first, second))
+        first, second = (p if isinstance(p, Picture) else Picture.lent(p) for p in (first, second))
         return self._between(first, second, time, out)
+
+    def picture(self, source, bgr=False):
+        """The picture in the memory of the network, for several calls, as a stream has them: copied once, straight to where the GPU reads it, which begins to work on it at once.
+        `source` is free again when this returns. `bgr`: blue comes first, as in OpenCV.
+
+        Any number may be alive. The GPU holds the last three, and takes an older one again from the memory of the computer when a call needs it. When a picture is gone, the
+        next one takes its memory. Pictures belong to this Interpolator, and those of a size or type that it has left keep their network until they are gone. A tensor that is on
+        the GPU of the backend "cuda" is copied there"""
+        if self.gpu is not None and getattr(source, 'is_cuda', False) and source.device.index == self.gpu:
+            return Picture(source, bgr)
+        picture = Picture.lent(source, bgr)
+        network = self._opened(picture.kind)
+        picture.prepare(network, network.find_level(self.level).level)
+        return picture
 
     def frames(self, pictures, factor=2, cuts=True):
         """The pictures of an iterable with new ones in between, `factor` times as many: number n, from 0 on, is at n / factor, up to the last one. Any factor from 1 on, as 60 /
@@ -183,11 +247,11 @@ class Interpolator:
         with ThreadPoolExecutor(3) as threads:  # one copies in, one computes, one copies out
             waiting = deque()
             for i, source in enumerate(pictures):
-                b = Picture(source)
+                b = self.picture(source)
                 while a is not None and (t := n / factor - (i - 1)) < 1 - NEAR:
                     waiting.append(threads.submit(self._shown, a, b, t, cuts))
                     n += 1
-                    if len(waiting) > 3:
+                    if len(waiting) > 6:  # with factor 2 half of them are there already
                         yield waiting.popleft().result()
                 a = b
             while waiting:
@@ -199,7 +263,7 @@ class Interpolator:
         if t < NEAR:
             return a.source
         if a.kind == b.kind:
-            if self.gpu is not None and a.gpu == b.gpu == self.gpu:
+            if a.network or (self.gpu is not None and a.gpu == b.gpu == self.gpu):
                 change = self._opened(a.kind).compare(a.frame(self.gpu), b.frame(self.gpu))
             else:
                 change = self.library.compare(Video(*a.kind), a.frame(None), b.frame(None))
@@ -211,16 +275,19 @@ class Interpolator:
         if a.kind != b.kind:
             raise ValueError('the two pictures differ in size or type')
         network = self._opened(a.kind)
+        if not {a.network, b.network} <= {None, network}:
+            raise ValueError('a picture belongs to another Interpolator')
         level = network.find_level(self.level).level
         frames = a.frame(self.gpu), b.frame(self.gpu)
         return a.filled(lambda made: network.interpolate(*frames, time, level, [made]), self.gpu, out)
 
     def _opened(self, kind):
         with self.lock:
-            if self.kind != kind:
+            if not (network := self.networks.get(kind)):
                 self.network = None  # frees the memory of the last one first
-                self.network, self.kind = self._open(Video(*kind)), kind
-            return self.network
+                self.networks[kind] = network = self._open(Video(*kind))
+            self.network = network
+            return network
 
     def _open(self, video):
         try:

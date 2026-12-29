@@ -242,7 +242,7 @@ void Vulkan::refuse(const std::string& why) const { throw Failure(RIFE_NO_DEVICE
 
 // ------------------------------------------------------------------------------------------------------------ memory
 
-Buf Vulkan::buffer(size_t size, bool host) {
+Buf Vulkan::buffer(size_t size, bool host, bool) {
   const Cuda::Here here(*cuda_);
   Buf b;
   b.size = std::max<size_t>(size, 16);
@@ -476,6 +476,10 @@ void Vulkan::enqueue(VkCommandBuffer c, VkFence done) {
 }
 void Vulkan::submit(VkCommandBuffer c, VkFence done) { enqueue(c, done); }
 void Vulkan::send_setup() {}
+// Copies beside the computing (Device::copies_beside): not here
+void Vulkan::send(Lane, VkCommandBuffer, const std::vector<VkSemaphore>&, VkSemaphore, VkFence) {}
+VkSemaphore Vulkan::semaphore() { return VK_NULL_HANDLE; }
+VkCommandBuffer Vulkan::copying(const Buf&, const Buf&, size_t) { return VK_NULL_HANDLE; }
 void Vulkan::wait(VkFence done) const {
   const Cuda::Here here(*cuda_);
   CHECK(EventSynchronize(handle<Fence*>(done)->event));

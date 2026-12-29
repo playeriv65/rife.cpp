@@ -26,13 +26,17 @@ curl -O --output-dir rife.cpp/models https://rifecpp.playeriv65.com/files/models
 python -m pip install ./rife.cpp/python
 ```
 
-In a stream every picture is used twice or more. As a `rife.Picture` it goes to the GPU once; `bgr=True` is for those of OpenCV, and `out` for memory that is there already:
+In a stream every picture is used twice or more. `between.picture` copies it once, straight to where the GPU reads it, which starts on it while you do something else; `array` is free again when it returns. `bgr=True` is for pictures of OpenCV, and `out` for memory that is there already:
 
 ```python
-now = rife.Picture(array, bgr=True)
+now = between.picture(array, bgr=True)
 between(before, now, 1 / 3, out=first)
 between(before, now, 2 / 3, out=second)
 ```
+
+Pictures with 8 bits are the fastest. Floating point is computed with 16 bits. Memory that has been used before, as `out`, saves the time in which the system makes new one.
+
+Any number of pictures may be alive; the GPU holds the last three, the others are in the computer's memory. `rife.Picture(array)` is a copy that no Interpolator has yet, for programs that make their pictures before it.
 
 Tensors of PyTorch work as well and give tensors. `rife.devices()` lists the GPUs, and last the processor: `rife.Interpolator(device=-1)` computes with it, and so does an
 Interpolator without `device` where no GPU runs the engine.

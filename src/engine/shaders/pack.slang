@@ -21,7 +21,7 @@ void main(uint3 id : SV_DispatchThreadID) {
 #ifdef FLOAT32
   [loop] for (int n = 0; n < PIXELS * a.samples; ++n) {
     const uint code = words[n % a.samples] >> bits * (n / a.samples) & most;
-    packed[c.y * a.pitch + c.x * PIXELS * a.samples + n] = bit_cast<uint>(float(code) / 65535.0);
+    packed[c.y * a.pitch + c.x * PIXELS * a.samples + n] = bit_cast<uint>(float(code) * (1.0 / 65535.0));  // from_codes of copies.h, the same bits
   }
 #else
   [loop] for (int k = 0; k < a.samples; ++k) {

@@ -116,10 +116,10 @@ Frames::Frames(Vulkan& vk, const rife_video& given, Model::Filter f) : video(com
   }
   if (v.order) {
     const Plane& p = plane[0];
-    samples = Samples(v).of_a_pixel, packed_bytes = given.bits / 8 > 2 ? 4 : sample;
-    packed_pitch = ::tiles(p.given.w * samples * packed_bytes, 4), packed_output_pitch = p.row_words * samples * (packed_bytes / sample);
-    bytes = static_cast<size_t>(packed_pitch) * p.given.h * 4;
-    packed = vk.buffer(bytes), packed_output = vk.buffer(static_cast<size_t>(packed_output_pitch) * p.size.h * 4);
+    samples = Samples(v).of_a_pixel, packed_bytes = given.bits / 8 > 2 ? 4 : sample, host_bytes = sample;
+    bytes = static_cast<size_t>(packed_pitch(host_bytes)) * p.given.h * 4, output_bytes = static_cast<size_t>(packed_output_pitch(host_bytes)) * p.size.h * 4;
+    const size_t larger = packed_bytes / host_bytes;
+    packed = vk.buffer(bytes * larger), packed_output = vk.buffer(output_bytes * larger);
   }
   const auto groups_at_half = [](int n, int size) { return ::tiles(::tiles(::tiles(n, 2), 4) * 4, size); };
   across = 2 * groups_at_half(v.width, CORRECT_W), left = vk.buffer(static_cast<size_t>(across) * 2 * groups_at_half(v.height, CORRECT_H) * 4);
@@ -146,29 +146,33 @@ Program Frames::shrink(int s, int which) {
 
 static std::string suffix(int bytes) { return bytes == 1 ? "" : "_" + std::to_string(8 * bytes); }
 
-const Program& Frames::unpack(int s) {
-  Program& p = unpack_[s];
+int Frames::packed_pitch(int sample) const { return ::tiles(plane[0].given.w * samples * sample, 4); }
+int Frames::packed_output_pitch(int sample) const { return plane[0].row_words * samples * (sample / plane[0].bytes); }
+
+const Program& Frames::unpack(int s, int sample, const Buf& from) {
+  Program& p = unpack_[{s, sample, from.b}];
   if (!p.empty()) return p;
   const Size n = plane[0].given;
-  const PackArgs a = {{}, n.h, n.w, 0, packed_pitch, samples, Samples(video).blue_first ? 2 : 0, 0};
+  const PackArgs a = {{}, n.h, n.w, 0, packed_pitch(sample), samples, Samples(video).blue_first ? 2 : 0, 0};
   const Img* const to = scaled() ? whole : slot[s].plane;
-  p.push_back(vk_.launch("unpack" + suffix(packed_bytes), "unpack", {packed, to[0], to[1], to[2]}, a, ::tiles(n.w, 16), ::tiles(n.h, 8)));
+  p.push_back(vk_.launch("unpack" + suffix(sample), "unpack", {from, to[0], to[1], to[2]}, a, ::tiles(n.w, 16), ::tiles(n.h, 8)));
   return p;
 }
 
-const Program& Frames::pack() {
-  if (!pack_.empty()) return pack_;
+const Program& Frames::pack(int sample, const Buf& to) {
+  Program& p = pack_[{sample, to.b}];
+  if (!p.empty()) return p;
   const Plane& n = plane[0];
   const PackArgs a = {{n.at, plane[1].at, plane[2].at, 0},
                       n.size.h,
                       n.size.w,
                       n.row_words,
-                      packed_output_pitch,
+                      packed_output_pitch(sample),
                       samples,
                       Samples(video).blue_first ? 2 : 0,
                       static_cast<int>(static_cast<uint32_t>(codes) * (n.bytes == 1 ? 0x01010101u : 0x00010001u))};
-  pack_.push_back(vk_.launch("pack" + suffix(packed_bytes), "pack", {output, packed_output}, a, ::tiles(n.row_words, 16), ::tiles(n.size.h, 8)));
-  return pack_;
+  p.push_back(vk_.launch("pack" + suffix(sample), "pack", {output, to}, a, ::tiles(n.row_words, 16), ::tiles(n.size.h, 8)));
+  return p;
 }
 
 Program Frames::scale(int s, int chroma_location) {

@@ -15,8 +15,10 @@
 #include <set>
 #include <thread>
 #include <tuple>
+#include <utility>
 #ifdef _WIN32
 #include <windows.h>
+#undef CreateSemaphore  // a function of Vulkan has this name too
 #endif
 
 #include "../../core/check.h"
@@ -26,6 +28,8 @@
 #include "../../core/intervals.h"
 #include "../../core/level_order.h"
 #include "../../core/levels.h"
+#include "../copies.h"
+#include "../prepared.h"
 #include "network.h"
 #ifdef RIFE_OPPONENTS
 #include "opponents.h"
@@ -38,14 +42,6 @@
 #endif
 
 namespace {
-
-void copy_rows(char* to, ptrdiff_t to_stride, const char* from, ptrdiff_t from_stride, size_t bytes, int rows) {
-  if (to_stride == from_stride && static_cast<size_t>(to_stride) == bytes) {
-    std::memcpy(to, from, bytes * rows);
-    return;
-  }
-  for (int y = 0; y < rows; ++y) std::memcpy(to + y * to_stride, from + y * from_stride, bytes);
-}
 
 constexpr uint64_t kNone = ~uint64_t{0};
 using Clock = std::chrono::steady_clock;
@@ -82,6 +78,8 @@ class VulkanEngine : public Engine {
   VulkanEngine(const Model& model, const rife_options& options, const rife_video& video, bool plain, bool dsp, const Cuts& cuts);
   ~VulkanEngine() override;
   double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) override;
+  void prepare(const rife_frame& f, int level) override;
+  void release(uint64_t id) override;
   double pass(const rife_frame& a, const rife_output& out) override;
   rife_change compare(const rife_frame& a, const rife_frame& b) override;
   bool ready(int level) override;
@@ -102,10 +100,19 @@ struct VulkanEngine::State {
   struct Job {  // what one call needs of its own, so that a call can copy while another one computes
     Buf in[2], out, motion, cells;
     std::vector<VkCommandBuffer> pieces;  // of the commands of a call; one without a gap
-    VkFence done;
+    // With Device::copies_beside: `in` and `out` once more in the memory of the GPU, made when they are first needed, and what brings one to the other
+    Buf near_in[2], near_out;
+    VkCommandBuffer bring[2] = {}, fetch = VK_NULL_HANDLE;
+    VkSemaphore arrived[2] = {}, made = VK_NULL_HANDLE;
+    VkFence done = VK_NULL_HANDLE;
     VkQueryPool times;
     bool busy = false;
     int number = 0;
+  };
+  // A frame that was given ahead. Its samples lie in job.in[0]; the job is that of its own upload
+  struct Ahead {
+    Job job;
+    bool runs = false;  // the upload was submitted, and nobody has waited for it
   };
   static constexpr int kJobs = 3;
   static constexpr uint32_t kStamps = 512;
@@ -121,15 +128,18 @@ struct VulkanEngine::State {
     ~GiveBack() { s.give_back(job); }
   };
   int slot_of(uint64_t id, int keep, bool& is_new);
+  void write(char* to, const rife_frame& f);
+  void prepare(Ahead& its, const rife_frame& f, int level);
+  Prepared<Ahead> ahead;
   class Recording;
   int place(Recording& work, int i, const rife_frame& f, int keep);
   void deliver(Recording& work, const rife_output& out, int chroma_location);
-  void submit(const Recording& work);
+  void submit(Recording& work);
   void submit_pieces(const Recording& work, std::unique_lock<std::mutex>& lock);
   double run_and_wait(Recording& work, std::unique_lock<std::mutex>& lock, const std::function<void()>& meanwhile = {});
   template <class F>
   void each_plane(const rife_output& out, const F& f) const;
-  void hand_over(const Job& job, const rife_output& out) const;
+  void hand_over(const Job& job, const rife_output& out);
   // Of a pair the one that is kept goes first, so that the other one does not push it out
   int first_of(const rife_frame& a, const rife_frame& b) const {
     return a.id != b.id && std::find(std::begin(held), std::end(held), b.id) != std::end(held) ? 1 : 0;
@@ -142,6 +152,7 @@ struct VulkanEngine::State {
 
   std::unique_ptr<Network> make_network(Size picture);
 
+  Copies copies;
   Vulkan vk;
   Frames frames;
   PackedWeights weights;
@@ -203,7 +214,7 @@ struct VulkanEngine::State {
   std::unique_ptr<LevelChoice> choice;  // with options.realtime
 
   // With options.realtime a thread makes the levels ready: first one that somebody asks for, then the others, and times each of them
-  void prepare();
+  void prepare_levels();
   bool step();
   double time_alone(int level);
   void rest(std::chrono::duration<double, std::milli> ms);
@@ -274,13 +285,13 @@ VulkanEngine::State::State(const Model& model, const rife_options& options, cons
     Job& j = jobs[i];
     j.number = i;
     for (Buf& b : j.in) b = vk.buffer(frames.bytes, true);
-    j.out = vk.buffer(frames.samples ? frames.packed_output.size : frames.words * 4, true), j.motion = vk.buffer(frames.motion.size, true);
+    j.out = vk.buffer(frames.samples ? frames.output_bytes : frames.words * 4, true), j.motion = vk.buffer(frames.motion.size, true);
     j.done = vk.fence(), j.times = vk.timestamps(kStamps);
   }
   requests = std::make_unique<LevelOrder>(static_cast<int>(speeds.size()));
   if (!realtime) return;
   choice = std::make_unique<LevelChoice>(std::vector<double>(speeds.size()), levels.automatic);
-  preparing = std::thread([this] { prepare(); });
+  preparing = std::thread([this] { prepare_levels(); });
 }
 
 VulkanEngine::State::~State() {
@@ -308,7 +319,7 @@ void VulkanEngine::State::make(Speed& speed, bool behind) {
   if (!speed.sized->network) speed.sized->network = make_network(speed.sized->size);
   Program all = frames.prepare(0);
   const auto add = [&](const Program& p) { all.insert(all.end(), p.begin(), p.end()); };
-  if (frames.samples) add(frames.unpack(0)), add(frames.pack());
+  if (frames.samples) add(frames.unpack(0, frames.host_bytes, frames.packed)), add(frames.pack(frames.host_bytes, frames.packed_output));
   if (frames.scaled()) add(frames.scale(0, 0));
   if (realtime) add(frames.shrink(0, 0));
   add(speed.sized->network->every_kernel(speed.block));
@@ -341,14 +352,14 @@ std::unique_ptr<Network> VulkanEngine::State::make_network(Size picture) {
   return std::make_unique<Network>(vk, weights, frames, picture, off);
 }
 
-// The slot that holds the frame, or the one that was not needed for the longest time
+// The slot that holds the frame, or the one that was not needed for the longest time, of a pair the earlier frame
 int VulkanEngine::State::slot_of(uint64_t id, int keep, bool& is_new) {
   int slot = -1;
   for (int s = 0; s < Frames::kSlots; ++s)
     if (held[s] == id) slot = s;
   is_new = slot < 0;
   for (int s = 0; is_new && s < Frames::kSlots; ++s)
-    if (s != keep && (slot < 0 || used[s] < used[slot])) slot = s;
+    if (s != keep && (slot < 0 || std::pair(used[s], held[s]) < std::pair(used[slot], held[slot]))) slot = s;
   held[slot] = id, used[slot] = calls;
   return slot;
 }
@@ -409,7 +420,7 @@ void VulkanEngine::State::rest(std::chrono::duration<double, std::milli> ms) {
   stop_change.wait_for(lock, ms, [&] { return stopped; });
 }
 
-void VulkanEngine::State::prepare() {
+void VulkanEngine::State::prepare_levels() {
   try {
     while (step()) {
     }
@@ -476,7 +487,11 @@ bool VulkanEngine::State::step() {
 // programs may be using the GPU. The others are timed beside the film, whose frames go first and which gets most of the time; the clock of the GPU may be
 // another one by then, so they are compared with the first one
 double VulkanEngine::State::time_alone(int level) {
-  if (grey.empty()) grey.assign(frames.bytes, 64), unseen.resize(frames.bytes);
+  if (grey.empty()) {
+    size_t bytes = 0;
+    for (const Frames::Plane& p : frames.plane) bytes += static_cast<size_t>(p.given.w) * p.given.h * std::max(p.bytes, frames.packed_bytes);
+    grey.assign(frames.samples == 4 ? bytes / 3 * 4 : bytes, 64), unseen.resize(grey.size());
+  }
   rife_frame a{}, b{};
   rife_output o{};
   for (int i = 0; i < 3; ++i) {
@@ -509,7 +524,22 @@ double VulkanEngine::State::time_alone(int level) {
 // so calls in pieces are timed launch by launch, for the next one. All of it with `order`
 class VulkanEngine::State::Recording {
  public:
-  Recording(Vulkan& vulkan, Job& j, bool in_pieces) : job(j), cut(in_pieces), vk(vulkan) { begin(); }
+  // copies_beside: frames with the samples of a pixel side by side may take the queues that only copy, and their time does not count
+  Recording(Vulkan& vulkan, Job& j, bool in_pieces, bool copies_beside)
+      : job(j), cut(in_pieces), beside(copies_beside && !cut && vulkan.d.copies_beside), vk(vulkan) {
+    begin();
+  }
+  ~Recording() {
+    if (arrive.empty()) return;  // else something failed before the work was submitted: the next call finds frames that have arrived and semaphores at rest
+    try {
+      vk.send(Vulkan::kCompute, VK_NULL_HANDLE, arrive, VK_NULL_HANDLE, job.done);
+      vk.wait(job.done);
+    } catch (const std::exception&) {
+      return;  // the device is lost
+    }
+  }
+  Recording(const Recording&) = delete;
+  Recording& operator=(const Recording&) = delete;
   VkCommandBuffer commands() const { return job.pieces[pieces - 1]; }  // for copies: the next launch may be in another piece
 
   void add(const Launch& l) {
@@ -540,6 +570,14 @@ class VulkanEngine::State::Recording {
   Job& job;
   const bool cut;
   size_t pieces = 0;
+  const bool beside;
+  // The frame is on its way while the rest is recorded
+  void bring(const Job& of, int i) {
+    vk.send(Vulkan::kIn, of.bring[i], {}, of.arrived[i], VK_NULL_HANDLE);
+    arrive.push_back(of.arrived[i]);
+  }
+  std::vector<VkSemaphore> arrive;  // what the GPU has to wait for
+  bool fetches = false;
 
  private:
   struct Part {  // between two timestamps, of which `end` is the second one
@@ -568,12 +606,17 @@ class VulkanEngine::State::Recording {
 };
 
 // In one, behind the pieces of the calls before
-void VulkanEngine::State::submit(const Recording& work) {
+void VulkanEngine::State::submit(Recording& work) {
   {
     std::unique_lock<std::mutex> l(turn_mutex);
     turn_change.wait(l, [&] { return turn == next_turn; });
   }
-  vk.submit(work.job.pieces.front(), work.job.done);
+  Job& job = work.job;
+  if (work.arrive.empty() && !work.fetches) return vk.submit(job.pieces.front(), job.done);
+  vk.send_setup();
+  vk.send(Vulkan::kCompute, job.pieces.front(), std::exchange(work.arrive, {}), work.fetches ? job.made : VK_NULL_HANDLE,
+          work.fetches ? VK_NULL_HANDLE : job.done);
+  if (work.fetches) vk.send(Vulkan::kOut, job.fetch, {job.made}, VK_NULL_HANDLE, job.done);
 }
 
 // Opens `lock`, of `order`, waits for the turn of the call and then for the GPU: a piece starts when the one before is done and the gap behind it is over
@@ -635,29 +678,60 @@ double VulkanEngine::State::run_and_wait(Recording& work, std::unique_lock<std::
   return work.finish();
 }
 
+// The samples of a frame, one plane behind the other, to where the GPU takes them from: as they are, or floating point as codes of 16 bits
+void VulkanEngine::State::write(char* to, const rife_frame& f) {
+  const char* const from = static_cast<const char*>(f.plane[0]);
+  if (frames.samples) {
+    const int rows = frames.plane[0].given.h;
+    const size_t n = static_cast<size_t>(frames.plane[0].given.w) * frames.samples, pitch = static_cast<size_t>(frames.packed_pitch(frames.host_bytes)) * 4;
+    if (frames.host_bytes == frames.packed_bytes) return copies.copy(to, static_cast<ptrdiff_t>(pitch), from, f.stride[0], n * frames.host_bytes, rows);
+    return copies.share(rows, n * frames.packed_bytes, [&](int first, int last) {
+      for (int y = first; y < last; ++y) to_codes(reinterpret_cast<uint16_t*>(to + y * pitch), reinterpret_cast<const float*>(from + y * f.stride[0]), n);
+    });
+  }
+  for (int p = 0; p < 3; ++p) {
+    const Frames::Plane& plane = frames.plane[p];
+    const size_t row = static_cast<size_t>(plane.given.w) * plane.bytes;
+    copies.copy(to, static_cast<ptrdiff_t>(row), static_cast<const char*>(f.plane[p]), f.stride[p], row, plane.given.h);
+    to += row * plane.given.h;
+  }
+}
+
 // Records: the frame into a slot, if none has it. `i`: 0 or 1, a job takes two; keep: the slot of the other one
 int VulkanEngine::State::place(Recording& work, int i, const rife_frame& f, int keep) {
-  const bool there = vk.on_gpu(f.plane[0], f.stride[0]);
+  Ahead* const given = ahead.find(f);
+  const bool there = !given && vk.on_gpu(f.plane[0], f.stride[0]);
   bool is_new = false;
   const int slot = slot_of(f.id, keep, is_new);
   if (!is_new) return slot;
-  const Job& job = work.job;
+  // Where its samples lie on the side of the computer
+  Job& job = given ? given->job : work.job;
+  if (given) i = 0;
+  if (!given && !there && !f.buffer) write(job.in[i].host, f);
   const VkCommandBuffer c = work.commands();
 #ifdef __ANDROID__
-  if (f.buffer) system_buffers().read(c, job.number, i, f.buffer, slot);
+  if (f.buffer) system_buffers().read(c, work.job.number, i, f.buffer, slot);
 #endif
   size_t at = 0;
   if (frames.samples && !f.buffer) {
     const Frames::Plane& plane = frames.plane[0];
-    const size_t row = static_cast<size_t>(plane.given.w) * frames.samples * frames.packed_bytes, pitch = static_cast<size_t>(frames.packed_pitch) * 4;
+    const int sample = there ? frames.packed_bytes : frames.host_bytes;
+    const size_t n = static_cast<size_t>(plane.given.w) * frames.samples, pitch = static_cast<size_t>(frames.packed_pitch(sample)) * 4;
+    const Buf* source = &frames.packed;
     if (there) {
-      vk.copy_in(c, f.plane[0], f.stride[0], frames.packed, pitch, row, plane.given.h);
+      vk.copy_in(c, f.plane[0], f.stride[0], frames.packed, pitch, n * sample, plane.given.h);
+      vk.barrier(c);
+    } else if (work.beside && &job == &work.job) {
+      if (!job.near_in[i].b) {
+        job.near_in[i] = vk.buffer(frames.bytes, false, false), job.arrived[i] = vk.semaphore();
+        job.bring[i] = vk.copying(job.in[i], job.near_in[i], frames.bytes);
+      }
+      source = &job.near_in[i], work.bring(job, i);
     } else {
-      copy_rows(job.in[i].host, static_cast<ptrdiff_t>(pitch), static_cast<const char*>(f.plane[0]), f.stride[0], row, plane.given.h);
       vk.copy(c, job.in[i], frames.packed, frames.bytes);
+      vk.barrier(c);
     }
-    vk.barrier(c);
-    for (const Launch& l : frames.unpack(slot)) work.add(l);
+    for (const Launch& l : frames.unpack(slot, sample, *source)) work.add(l);
   }
   for (int p = 0; p < 3 && !frames.samples && !f.buffer; ++p) {
     const Frames::Plane& plane = frames.plane[p];
@@ -667,7 +741,6 @@ int VulkanEngine::State::place(Recording& work, int i, const rife_frame& f, int 
       vk.copy_in(c, f.plane[p], f.stride[p], to);
       continue;
     }
-    copy_rows(job.in[i].host + at, static_cast<ptrdiff_t>(row), static_cast<const char*>(f.plane[p]), f.stride[p], row, plane.given.h);
     vk.copy(c, job.in[i], at, to);
     at += row * plane.given.h;
   }
@@ -687,11 +760,22 @@ void VulkanEngine::State::deliver(Recording& work, const rife_output& out, int c
   (void)chroma_location;
 #endif
   if (out.buffer) return;
+  const bool there = vk.on_gpu(out.plane[0], out.stride[0]);
+  Job& job = work.job;
+  if (frames.samples && !there && work.beside) {
+    if (!job.near_out.b) {
+      job.near_out = vk.buffer(job.out.size, false, false), job.made = vk.semaphore();
+      job.fetch = vk.copying(job.near_out, job.out, job.out.size);
+    }
+    work.fetches = true;
+    for (const Launch& l : frames.pack(frames.host_bytes, job.near_out)) work.add(l);
+    return;
+  }
   if (frames.samples)
-    for (const Launch& l : frames.pack()) work.add(l);
+    for (const Launch& l : frames.pack(there ? frames.packed_bytes : frames.host_bytes, frames.packed_output)) work.add(l);
   const Buf& from = frames.samples ? frames.packed_output : frames.output;
   vk.barrier(work.commands());
-  if (!vk.on_gpu(out.plane[0], out.stride[0])) return vk.copy(work.commands(), from, work.job.out, work.job.out.size);
+  if (!there) return vk.copy(work.commands(), from, job.out, job.out.size);
   each_plane(out, [&](void* to, ptrdiff_t stride, size_t at, size_t pitch, size_t row, int rows) {
     vk.copy_out(work.commands(), from, at, pitch, to, stride, row, rows);
   });
@@ -703,7 +787,7 @@ void VulkanEngine::State::each_plane(const rife_output& out, const F& f) const {
   for (int p = 0; p < (frames.samples ? 1 : 3); ++p) {
     const Frames::Plane& plane = frames.plane[p];
     if (frames.samples)
-      f(out.plane[0], out.stride[0], 0, static_cast<size_t>(frames.packed_output_pitch) * 4,
+      f(out.plane[0], out.stride[0], 0, static_cast<size_t>(frames.packed_output_pitch(frames.packed_bytes)) * 4,
         static_cast<size_t>(plane.size.w) * frames.samples * frames.packed_bytes, plane.size.h);
     else
       f(out.plane[p], out.stride[p], static_cast<size_t>(plane.at) * 4, static_cast<size_t>(plane.row_words) * 4,
@@ -712,10 +796,17 @@ void VulkanEngine::State::each_plane(const rife_output& out, const F& f) const {
 }
 
 // The planes that `deliver` has left in the job's memory, when it is done
-void VulkanEngine::State::hand_over(const Job& job, const rife_output& out) const {
+void VulkanEngine::State::hand_over(const Job& job, const rife_output& out) {
   if (out.buffer || vk.on_gpu(out.plane[0], out.stride[0])) return;
-  each_plane(out, [&](void* to, ptrdiff_t stride, size_t at, size_t pitch, size_t row, int rows) {
-    copy_rows(static_cast<char*>(to), stride, job.out.host + at, static_cast<ptrdiff_t>(pitch), row, rows);
+  each_plane(out, [&](void* memory, ptrdiff_t stride, size_t at, size_t pitch, size_t row, int rows) {
+    char* const to = static_cast<char*>(memory);
+    const char* const from = job.out.host + at;
+    if (!frames.samples || frames.host_bytes == frames.packed_bytes) return copies.copy(to, stride, from, static_cast<ptrdiff_t>(pitch), row, rows);
+    const size_t codes = static_cast<size_t>(frames.packed_output_pitch(frames.host_bytes)) * 4;
+    copies.share(rows, row, [&](int first, int last) {
+      for (int y = first; y < last; ++y)
+        from_codes(reinterpret_cast<float*>(to + y * stride), reinterpret_cast<const uint16_t*>(from + y * codes), row / sizeof(float));
+    });
   });
 }
 
@@ -738,7 +829,7 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
   if (!compiled(speed)) make(speed, false);
   Network& network = *speed.sized->network;
   ++calls;
-  Recording work(vk, job, gap > 0 && network.only_gpu());
+  Recording work(vk, job, gap > 0 && network.only_gpu(), !realtime);
   int slots[2] = {-1, -1};
   const rife_frame* const pair[2] = {&a, &b};
   const int first = first_of(a, b);
@@ -778,6 +869,7 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
 
 double VulkanEngine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) {
   State& s = *state_;
+  s.ahead.find(a), s.ahead.find(b);  // or it throws, before anything is changed
   if (!s.requests->any()) s.request(level, {});
   State::Job& job = s.take({a.id, t});
   const State::GiveBack give_back{s, job};
@@ -813,13 +905,56 @@ Engine::Kernels VulkanEngine::kernels(int level) const {
           static_cast<int>(speed.kernels.size())};
 }
 
+void VulkanEngine::prepare(const rife_frame& f, int level) {
+  State& s = *state_;
+  if (s.vk.on_gpu(f.plane[0], f.stride[0])) throw Failure(RIFE_BAD_ARGUMENT, "only a frame in the memory of the computer can be prepared");
+  if (!s.requests->any()) s.request(level, {});
+  State::Ahead& its = s.ahead.add(f.id);
+  try {
+    s.prepare(its, f, level);
+  } catch (...) {
+    s.ahead.release(f.id);
+    throw;
+  }
+}
+
+void VulkanEngine::release(uint64_t id) { state_->ahead.release(id); }
+
+// The frame into its place, and from there with its features into a slot. Nobody waits for that: later calls are behind it
+void VulkanEngine::State::prepare(Ahead& its, const rife_frame& f, int level) {
+  Job& job = its.job;
+  if (std::exchange(its.runs, false)) vk.wait(job.done);  // for the frame before
+  if (!job.done) {
+    const std::lock_guard<std::mutex> lock(order);
+    job.in[0] = vk.buffer(frames.bytes, true), job.times = vk.timestamps(kStamps), job.done = vk.fence();
+  }
+  write(job.in[0].host, f);
+  Speed& speed = speeds[level];
+  std::unique_lock<std::mutex> lock(order);
+  if (!compiled(speed)) make(speed, false);
+  ++calls;
+  Network& network = *speed.sized->network;
+  Recording work(vk, job, gap > 0 && network.only_gpu(), !realtime);
+  rife_frame there = f;
+  std::fill(std::begin(there.plane), std::end(there.plane), nullptr);
+  const int slot = place(work, 0, there, -1);
+  for (const Launch& l : network.encode(slot, f.full_range != 0)) work.add(l);
+  speed.sized->encoded[slot] = f.id;
+  if (work.cut) {
+    run_and_wait(work, lock);
+    return;
+  }
+  work.end(), submit(work);
+  its.runs = true;
+}
+
 double VulkanEngine::pass(const rife_frame& a, const rife_output& out) {
   State& s = *state_;
   State::Job& job = s.take({a.id, 0.f});
   const State::GiveBack give_back{s, job};
   std::unique_lock<std::mutex> lock(s.order);
   ++s.calls;
-  State::Recording work(s.vk, job, s.gap > 0);
+  State::Recording work(s.vk, job, s.gap > 0, !s.realtime);
   const int slot = s.place(work, 0, a, -1);
   for (int p = 0; p < 3; ++p) {
     const Frames::Plane& plane = s.frames.plane[p];
@@ -836,11 +971,12 @@ double VulkanEngine::pass(const rife_frame& a, const rife_output& out) {
 rife_change VulkanEngine::compare(const rife_frame& a, const rife_frame& b) {
   State& s = *state_;
   Vulkan& vk = s.vk;
+  s.ahead.find(a), s.ahead.find(b);
   State::Job& job = s.take({a.id, 0.f});
   const State::GiveBack give_back{s, job};
-  const std::lock_guard<std::mutex> lock(s.order);
+  std::unique_lock<std::mutex> lock(s.order);
   ++s.calls;
-  State::Recording work(vk, job, false);
+  State::Recording work(vk, job, false, !s.realtime);
   int slots[2] = {-1, -1};
   bool measured[2] = {};
   const rife_frame* const pair[2] = {&a, &b};
@@ -856,14 +992,21 @@ rife_change VulkanEngine::compare(const rife_frame& a, const rife_frame& b) {
     vk.copy(work.commands(), s.frames.cells, job.cells, s.frames.cells.size);
   }
   work.end();
-  if (measured[0] || measured[1]) s.submit(work), vk.wait(job.done);
-  const Cells empty(s.frames.video);
+  Cells both[2];
   for (int i = 0; i < 2; ++i)
-    if (measured[i]) {
-      const float* const from = reinterpret_cast<const float*>(job.cells.host) + static_cast<size_t>(i) * empty.h * empty.w;
-      s.cells[slots[i]] = Cells(s.frames.video, from), s.cells_of[slots[i]] = pair[i]->id;
-    }
-  return ::compare(s.cells[slots[0]], s.cells[slots[1]]);
+    if (!measured[i]) both[i] = s.cells[slots[i]];
+  if (measured[0] || measured[1]) {
+    s.submit(work);
+    lock.unlock();  // others record meanwhile, and may take the slots
+    vk.wait(job.done);
+    const Cells empty(s.frames.video);
+    for (int i = 0; i < 2; ++i)
+      if (measured[i]) both[i] = Cells(s.frames.video, reinterpret_cast<const float*>(job.cells.host) + static_cast<size_t>(i) * empty.h * empty.w);
+    lock.lock();
+    for (int i = 0; i < 2; ++i)
+      if (measured[i] && s.held[slots[i]] == pair[i]->id) s.cells[slots[i]] = both[i], s.cells_of[slots[i]] = pair[i]->id;
+  }
+  return ::compare(both[0], both[1]);
 }
 
 double VulkanEngine::milliseconds(int level) const {

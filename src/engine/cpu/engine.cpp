@@ -16,6 +16,7 @@
 #include "../../core/level_order.h"
 #include "../../core/levels.h"
 #include "../engine.h"
+#include "../prepared.h"
 #include "network.h"
 #include "processor.h"
 
@@ -66,7 +67,8 @@ class CpuEngine : public Engine {
   CpuEngine(const CpuEngine&) = delete;
   CpuEngine& operator=(const CpuEngine&) = delete;
 
-  double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) override {
+  double interpolate(const rife_frame& given_a, const rife_frame& given_b, float t, int level, const rife_output& out, const Beside* beside) override {
+    const rife_frame a = lying(given_a), b = lying(given_b);
     if (beside) throw Failure(RIFE_BAD_ARGUMENT, "the picture in two halves is only made with Vulkan");
     if (!requests_->any()) request(level, {});
     const double ms = compute(a, b, t, level, &out);
@@ -76,13 +78,25 @@ class CpuEngine : public Engine {
     }
     return ms;
   }
-  double pass(const rife_frame& a, const rife_output& out) override {
+  void prepare(const rife_frame& f, int) override {
+    HostCopy& copy = prepared_.add(f.id);
+    try {
+      copy.take(given_, f, copies_);
+    } catch (...) {
+      prepared_.release(f.id);
+      throw;
+    }
+  }
+  void release(uint64_t id) override { prepared_.release(id); }
+  double pass(const rife_frame& given, const rife_output& out) override {
+    const rife_frame a = lying(given);
     const Turn turn(*this, a.id, 0);
     const Clock::time_point begin = Clock::now();
     frames_.pass(a, out);
     return ms_since(begin);
   }
-  rife_change compare(const rife_frame& a, const rife_frame& b) override {
+  rife_change compare(const rife_frame& given_a, const rife_frame& given_b) override {
+    const rife_frame a = lying(given_a), b = lying(given_b);
     const Turn turn(*this, a.id, 0);
     return ::compare(frames_.cells(a), frames_.cells(b));
   }
@@ -126,6 +140,11 @@ class CpuEngine : public Engine {
   }
 
  private:
+  // With the planes of its copy, if it is prepared
+  rife_frame lying(const rife_frame& f) {
+    const HostCopy* const copy = prepared_.find(f);
+    return copy ? copy->frame : f;
+  }
   struct Sized {  // the network for one size of its picture, made when a level first needs it
     cpu::Picture size;
     std::unique_ptr<cpu::Network> network;
@@ -283,6 +302,8 @@ class CpuEngine : public Engine {
     return unseen_out_;
   }
 
+  Copies copies_;
+  Prepared<HostCopy> prepared_;
   const cpu::Kernels& kernels_;
   cpu::Pool pool_;
   cpu::Weights weights_;

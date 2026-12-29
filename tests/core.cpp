@@ -13,6 +13,7 @@
 #include "../src/core/timeline.h"
 #include "../src/core/tuning.h"
 #include "../src/core/warm_up.h"
+#include "../src/engine/copies.h"
 #include "../src/engine/vulkan/compiler.h"
 #include "../src/engine/vulkan/steps.h"
 
@@ -196,4 +197,15 @@ EXPORT void cut_of(const char* layer, int places, int* cut) {
   cuts.layers["res 24 24"] = {{1000, {2, 4, 2}}, {2800, {0, 0, 0}}};
   const Cuts::Cut found = cuts.of(layer, places);
   std::copy(found.begin(), found.end(), cut);
+}
+
+EXPORT void codes_of(const float* from, uint16_t* to, int64_t n) { to_codes(to, from, static_cast<size_t>(n)); }
+EXPORT void samples_of(const uint16_t* from, float* to, int64_t n) { from_codes(to, from, static_cast<size_t>(n)); }
+// Several callers at once
+EXPORT void copy_rows(char* to, int64_t to_stride, const char* from, int64_t from_stride, int64_t bytes, int rows, int callers) {
+  Copies copies;
+  std::vector<std::thread> threads;
+  for (int i = 0; i < callers; ++i)
+    threads.emplace_back([&, i] { copies.copy(to + i * to_stride * rows, to_stride, from, from_stride, static_cast<size_t>(bytes), rows); });
+  for (std::thread& t : threads) t.join();
 }

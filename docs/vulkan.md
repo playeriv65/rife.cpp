@@ -288,6 +288,40 @@ Reading and writing the video and copies between main memory and the GPU are not
 
 The other tables of levels on this page, but for the next one, show the time of the GPU alone, by its timestamps.
 
+## Between the memory of the computer and the GPU (2026-12-29)
+
+1080p RGB, level `quality` (720/4), ms per new frame, one new picture in and one out, through the Python package. Quadro RTX 6000 (PCIe 3.0 x16) beside a Xeon Gold 5218, 0.2.0 and the present state in turn. The engine alone takes 1.4.
+
+| | | float32 | 8 bits |
+|---|---|---:|---:|
+| three calls at a time, memory for the output used before | 0.2.0 | 10.0 | 3.6 |
+| | now | 3.6 | 2.1 |
+| the same, output memory new to the process | 0.2.0 | 17.9 | |
+| | now | 9.5 | |
+| one call after the other | 0.2.0 | 20.4 | 7.7 |
+| | now | 5.9 | 3.8 |
+
+The first two rows also copy the older picture into the output, as a program does that makes a video. What is left beside the engine, for a picture of 24.9 MB in floating point or 6.2 MB in bytes:
+
+| | float32 | 8 bits | limit |
+|---|---:|---:|---|
+| the caller's picture into memory from which the GPU takes it | 0.6 | 0.1 | memory of the computer, 8 threads, awake |
+| over PCIe, in each direction | 1.0 | 0.5 | 12 to 13 GB/s |
+| the new frame into the caller's memory | 0.6 | 0.1 | as above |
+| the commands of a call | 0.5 | 0.5 | about 80 launches, one thread |
+| memory new to the process | 2 | | page faults of the system, and as much again when it is given back |
+
+- `rife_prepare` (in Python `Interpolator.picture`) copies a frame once, into the memory from which it goes to the GPU, which starts on it at once; the caller waits for the copy alone. A picture used to be copied by Python first and then again by the call that needed it.
+- NVIDIA's cards have queues that only copy. The way in, the way out and the network then run at the same time, and with several calls at a time only the longest of the three counts.
+- One thread copies 5 GB/s: 4.6 ms for a picture in floating point. `src/engine/copies.h` shares the rows among up to 8 threads; more gain nothing.
+- Floating point goes over PCIe as the 16 bits that the engine computes with, half as much. The processor converts while it copies. Samples are the nearest of the 65536 codes on every GPU now; NVIDIA's took the one below for 3% of random samples
+  when it wrote them into an image. Floating point made from 8 or 16 bits gives the same bits as before; other pictures differ by up to 0.001 of the range where they are noisy, as the network amplifies a change of one code.
+- Huge pages (`madvise`) for the output save a third of the page faults where memory is free, and take over a second per picture where it is not. Not used.
+
+Radeon 780M, whose memory is that of the processor, `quality`, three calls at a time: float32 13.0 -> 11.2, 8 bits 8.2 -> 8.2. With pauses the same GPU takes longer for the same work: at 720/3 a new frame takes 5.2 ms of it flat out, at 2.6 GHz, and
+10.1 with 30 calls per second. Unpacking, packing and copies are 0.8 and 1.1 of that. The kernels that calculate most take three times as long, those that wait for memory 1.0 to 1.4 times, so it is the core clock, which falls in the pauses. A Quadro RTX 6000
+does the same: 2.1 and 5.4 ms.
+
 ## Beside other engines on one card (2026-12-26)
 
 Quadro RTX 6000 (Turing, 2018), Linux, driver 550.120, one after the other within 25 minutes. One new 1080p frame at the time 0.5, pictures on the GPU before and after, ms from the submission to the end of the wait for the GPU, after 3 s of warming up.

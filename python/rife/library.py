@@ -86,6 +86,11 @@ class Change(c.Structure):
     _fields_ = [('cut', c.c_float), ('brightest', c.c_float)]
 
 
+def prepared(id, full_range=0, chroma_location=0):
+    """The frame that Network.prepare was given with this number"""
+    return Frame(id, full_range=full_range, chroma_location=chroma_location)
+
+
 def frame(planes, id=0, full_range=0, chroma_location=0):
     """The planes are referenced, not copied: keep them."""
     planes = [planes] * 3 if isinstance(planes, np.ndarray) else planes
@@ -150,6 +155,8 @@ class Library:
         lib.rife_pick_level.argtypes = [c.c_void_p, c.c_double, Wish]
         lib.rife_level_milliseconds.argtypes = [c.c_void_p, c.c_int]
         lib.rife_set_gap.argtypes = [c.c_void_p, c.c_float]
+        lib.rife_prepare.argtypes = [c.c_void_p, c.POINTER(Frame), c.c_int]
+        lib.rife_release.restype, lib.rife_release.argtypes = None, [c.c_void_p, c.c_uint64]
         pictures = [c.POINTER(Frame), c.POINTER(Frame)]
         lib.rife_interpolate.argtypes = [c.c_void_p, *pictures, c.c_float, c.c_int, c.POINTER(Output)]
 
@@ -285,6 +292,14 @@ class Network:
         if self.lib.rife_pass(self.handle, c.byref(a), c.byref(target)):
             raise self.library.error()
         return out
+
+    def prepare(self, a, level):
+        """Copies the frame, whose memory is free again. From then on it is `prepared(id)`, until it is released"""
+        if self.lib.rife_prepare(self.handle, c.byref(a), level):
+            raise self.library.error()
+
+    def release(self, id):
+        self.lib.rife_release(self.handle, id)
 
     def interpolate(self, a, b, t=0.5, level=None, out=None):
         """`out`: arrays for the planes, else new ones"""

@@ -16,6 +16,7 @@
 #include "../../core/failure.h"
 #ifdef _WIN32
 #include <windows.h>
+#undef CreateSemaphore  // a function of Vulkan has this name too
 #else
 #include <dlfcn.h>
 #include <unistd.h>
@@ -573,12 +574,17 @@ void Vulkan::create_device() {
 #endif
   family_ = static_cast<uint32_t>(computes_only >= 0 ? computes_only : computes);
 
-  const float priority = 1;
+  constexpr VkQueueFlags kWork = VK_QUEUE_COMPUTE_BIT | VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_TRANSFER_BIT;
+  for (uint32_t i = 0; d.vendor == NVIDIA && i < families.size() && !d.copies_beside; ++i)
+    if ((families[i].queueFlags & kWork) == VK_QUEUE_TRANSFER_BIT && families[i].queueCount > 1) d.copies_beside = true, copies_ = i;
+
+  const float priority = 1, both[] = {1, 1};
   std::vector<VkDeviceQueueCreateInfo> queues = {{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr, 0, family_, 1, &priority}};
   if (instruments.wanted && family_ != static_cast<uint32_t>(computes)) {
     instruments.family = static_cast<uint32_t>(computes);
     queues.push_back({VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr, 0, instruments.family, 1, &priority});
   }
+  if (d.copies_beside) queues.push_back({VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr, 0, copies_, 2, both});
   const VkDeviceCreateInfo ci = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &f,         0,      static_cast<uint32_t>(queues.size()), queues.data(), 0, nullptr,
                                  static_cast<uint32_t>(use.size()),    use.data(), nullptr};
 #ifdef __ANDROID__
@@ -599,7 +605,8 @@ void Vulkan::create_device() {
         GetDeviceProcAddr(dev, driver.version < VK_API_VERSION_1_2 ? "vkGetBufferDeviceAddressKHR" : "vkGetBufferDeviceAddress"));
   CmdBindTileMemoryQCOM = reinterpret_cast<PFN_vkCmdBindTileMemoryQCOM>(GetDeviceProcAddr(dev, "vkCmdBindTileMemoryQCOM"));
   GetDeviceQueue(dev, family_, 0, &queue_);
-  if (queues.size() > 1) GetDeviceQueue(dev, instruments.family, 0, &instruments.queue);
+  for (uint32_t i = 0; d.copies_beside && i < 2; ++i) GetDeviceQueue(dev, copies_, i, &beside_[i]);
+  if (instruments.wanted && family_ != static_cast<uint32_t>(computes)) GetDeviceQueue(dev, instruments.family, 0, &instruments.queue);
   const VkCommandPoolCreateInfo pi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, nullptr, VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, family_};
   check(CreateCommandPool(dev, &pi, nullptr, &pool_), "command pool");
   for (uint32_t i = 0; tile && i < mem_.memoryTypeCount; ++i)
@@ -618,11 +625,13 @@ void Vulkan::destroy() {
     // every function below was found, or nothing of its kind was made
     for (const VkQueryPool q : queries_) DestroyQueryPool(dev, q, nullptr);
     for (const VkFence x : fences_) DestroyFence(dev, x, nullptr);
+    for (const VkSemaphore s : semaphores_) DestroySemaphore(dev, s, nullptr);
     for (const auto& [name, p] : pipes_)
       DestroyPipeline(dev, p.p, nullptr), DestroyPipelineLayout(dev, p.layout, nullptr), DestroyDescriptorSetLayout(dev, p.set, nullptr);
     if (cache_) DestroyPipelineCache(dev, cache_, nullptr);
     for (const VkDescriptorPool p : sets_) DestroyDescriptorPool(dev, p, nullptr);
     if (pool_) DestroyCommandPool(dev, pool_, nullptr);
+    if (copies_pool_) DestroyCommandPool(dev, copies_pool_, nullptr);
     for (const auto& [kind, s] : samplers_) DestroySampler(dev, s, nullptr);
     for (const VkImageView v : views_) DestroyImageView(dev, v, nullptr);
     for (const VkImage i : images_) DestroyImage(dev, i, nullptr);
@@ -747,14 +756,16 @@ Vulkan::Place Vulkan::on_gpu(const VkMemoryRequirements& r) {
 VkBuffer Vulkan::make_buffer(size_t size, VkBufferUsageFlags usage, bool shared) {
   const VkExternalMemoryBufferCreateInfo dma_buf = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO, nullptr,
                                                     VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
-  const VkBufferCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, shared ? &dma_buf : nullptr, 0, size, usage, VK_SHARING_MODE_EXCLUSIVE, 0, nullptr};
+  const uint32_t families[] = {family_, copies_};
+  const VkSharingMode mode = d.copies_beside ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE;
+  const VkBufferCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, shared ? &dma_buf : nullptr, 0, size, usage, mode, d.copies_beside ? 2u : 0u, families};
   VkBuffer b = VK_NULL_HANDLE;
   check(CreateBuffer(dev, &ci, nullptr, &b), "buffer");
   buffers_.push_back(b);
   return b;
 }
 
-Buf Vulkan::buffer(size_t size, bool host) {
+Buf Vulkan::buffer(size_t size, bool host, bool clear) {
   constexpr VkBufferUsageFlags kCopies = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
   Buf b;
   b.size = aligned(size, 256);
@@ -767,6 +778,7 @@ Buf Vulkan::buffer(size_t size, bool host) {
     check(BindBufferMemory(dev, b.b, p.memory, p.at), "buffer");
     const VkBufferDeviceAddressInfo ai = {VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, nullptr, b.b};
     if (d.addresses) b.address = GetBufferDeviceAddress(dev, &ai);
+    if (!clear) return b;
     const VkCommandBuffer c = setup();
     CmdFillBuffer(c, b.b, 0, VK_WHOLE_SIZE, 0);
     barrier(c);
@@ -1261,10 +1273,38 @@ std::vector<uint64_t> Vulkan::ticks(VkQueryPool pool, uint32_t n) const {
 
 void Vulkan::end(VkCommandBuffer c) const { check(EndCommandBuffer(c), "command buffer"); }
 
-void Vulkan::enqueue(VkCommandBuffer c, VkFence done) {
-  const VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, 0, nullptr, nullptr, 1, &c, 0, nullptr};
+void Vulkan::enqueue(VkCommandBuffer c, VkFence done) { send(kCompute, c, {}, VK_NULL_HANDLE, done); }
+
+void Vulkan::send(Lane lane, VkCommandBuffer c, const std::vector<VkSemaphore>& after, VkSemaphore then, VkFence done) {
+  const std::vector<VkPipelineStageFlags> stages(after.size(), VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+  const VkSubmitInfo si = {
+      VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, static_cast<uint32_t>(after.size()), after.data(), stages.data(), c ? 1u : 0u, &c, then ? 1u : 0u, &then};
   const std::lock_guard<std::mutex> lock(queue_mutex_);
-  check(QueueSubmit(queue_, 1, &si, done), "starting work on the GPU");
+  check(QueueSubmit(lane == kCompute ? queue_ : beside_[lane - kIn], 1, &si, done), "starting work on the GPU");
+}
+
+VkSemaphore Vulkan::semaphore() {
+  const VkSemaphoreCreateInfo ci = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+  VkSemaphore s = VK_NULL_HANDLE;
+  check(CreateSemaphore(dev, &ci, nullptr, &s), "semaphore");
+  semaphores_.push_back(s);
+  return s;
+}
+
+VkCommandBuffer Vulkan::copying(const Buf& from, const Buf& to, size_t bytes) {
+  if (!copies_pool_) {
+    const VkCommandPoolCreateInfo pi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, nullptr, VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, copies_};
+    check(CreateCommandPool(dev, &pi, nullptr, &copies_pool_), "command pool");
+  }
+  const VkCommandBufferAllocateInfo ai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, copies_pool_, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
+  VkCommandBuffer c = VK_NULL_HANDLE;
+  check(AllocateCommandBuffers(dev, &ai, &c), "command buffer");
+  begin(c, false);
+  copy(c, from, to, bytes);
+  const VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT};
+  CmdPipelineBarrier(c, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &b, 0, nullptr, 0, nullptr);
+  end(c);
+  return c;
 }
 
 void Vulkan::submit(VkCommandBuffer c, VkFence done) {

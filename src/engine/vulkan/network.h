@@ -59,12 +59,12 @@ class Frames {
   };
   Frames(Vulkan& vk, const rife_video& video, Model::Filter filter);
   Program shrink(int s, int which);  // the frame in slot `s` as `cells` (../../core/compare.h), of which there are two
-  // The frame in slot `s` is new. `unpack` first, if it is in `packed`, then `scale`, if its planes are in `whole`
-  const Program& unpack(int s);
+  // The frame in slot `s` is new. `unpack` first, if the samples of a pixel lie side by side, then `scale`, if its planes are in `whole`
+  const Program& unpack(int s, int sample, const Buf& from);  // bytes of a sample there: `packed_bytes` or `host_bytes`
   bool scaled() const { return !(plane[0].given == plane[0].size); }
   Program scale(int s, int chroma_location);
   Program prepare(int s);
-  const Program& pack();                                                                             // `output` to `packed_output`
+  const Program& pack(int sample, const Buf& to);                                                    // `output` with the samples of a pixel side by side
   kernel_arguments::float2 chroma_shift(int location) const;                                         // OutputArgs, for planes 1 and 2
   int together(int first) const { return first || plane[1].size == plane[0].size ? 3 - first : 1; }  // planes from `first` on that have its size
 
@@ -78,8 +78,11 @@ class Frames {
   Plane plane[3];
   size_t words;  // of the output
   size_t bytes;  // of a frame in the host's memory, planes and rows without gaps
-  // With the samples of a pixel side by side (rife_order), else 0: bytes of a sample, samples of a pixel, words per row of a given frame and of the output
-  int packed_bytes = 0, samples = 0, packed_pitch = 0, packed_output_pitch = 0;
+  // With the samples of a pixel side by side (rife_order), else 0: samples of a pixel; bytes of a sample where the caller has it, and on the way through the
+  // memory of the engine that the host sees: floating point goes as the 16 bits that are computed with, which halves the way between host and GPU
+  int samples = 0, packed_bytes = 0, host_bytes = 0;
+  size_t output_bytes = 0;                                                    // of an output on that way
+  int packed_pitch(int sample) const, packed_output_pitch(int sample) const;  // words per row of a given frame and of the output
   Buf packed, packed_output;
   struct Slot {
     Img plane[3], coefficients[3];  // args.h; the latter for a B-spline, by the first plane of an image
@@ -105,7 +108,8 @@ class Frames {
   Vulkan& vk_;
   Program prepared_[kSlots], shrink_[kSlots][2];
   std::map<std::pair<int, int>, Program> scale_;
-  Program unpack_[kSlots], pack_;
+  std::map<std::tuple<int, int, VkBuffer>, Program> unpack_;
+  std::map<std::pair<int, VkBuffer>, Program> pack_;
 };
 
 template <class Args>

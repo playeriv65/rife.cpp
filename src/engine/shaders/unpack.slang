@@ -8,7 +8,7 @@ BIND(3) TEXEL RWTexture2D<float> blue;
 
 float sample(int row, int n) {
 #if defined(FLOAT32)
-  return saturate(bit_cast<float>(packed[row + n]));
+  return round(saturate(bit_cast<float>(packed[row + n])) * 65535.0) / 65535.0;  // to_codes of copies.h: images of some GPUs do not take the nearest code
 #elif defined(BITS16)
   return float(packed[row + (n >> 1)] >> 16 * (n & 1) & 0xffff) / 65535.0;
 #else

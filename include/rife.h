@@ -59,7 +59,8 @@ struct AHardwareBuffer;  // of Android
 // A frame in the caller's memory, which must stay unchanged during the call it is given to.
 typedef struct rife_frame {
   uint64_t id;           // the same number means the same picture: it is copied and encoded once and kept for the next calls
-  const void* plane[3];  // with the backend "cuda" also memory of CUDA on the GPU of the network, in which everything has been written (docs/cuda.md)
+  const void* plane[3];  // all NULL: the frame is prepared (rife_prepare). With the backend "cuda" also memory of CUDA on the GPU of the network, in which
+                         // everything has been written (docs/cuda.md)
   ptrdiff_t stride[3];   // bytes from row to row
   int full_range;
   int chroma_location;             // of smaller planes, ITU-T H.273: 0 left, 1 centre, 2 top left, 3 top, 4 bottom left, 5 bottom
@@ -69,7 +70,7 @@ typedef struct rife_frame {
 typedef struct rife_output {
   void* plane[3];  // may be memory of CUDA too, whatever the frames are in; the call returns when it is written
   ptrdiff_t stride[3];
-  double milliseconds;             // set by the call: how long the GPU worked for it, copies included
+  double milliseconds;             // set by the call: how long the GPU worked for it, copies included unless other units do them meanwhile
   struct AHardwareBuffer* buffer;  // Android, instead of `plane`: R8G8B8A8, or R10G10B10A2 for more than 8 bits; docs/android.md
 } rife_output;
 
@@ -130,6 +131,20 @@ RIFE_API void rife_close(rife* r);
 //
 // May be called from several threads at once; the calls then overlap their copying and computing.
 RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out);
+
+// Gives a frame ahead of the calls that need it, such as when a decoder or a camera has it: it is copied once, straight into memory that the GPU reads, and the
+// GPU begins to compute its features for this level. The call returns as soon as the frame is copied, and the caller's memory is free for the next one. From
+// then on the frame is named by its `id` alone, with planes that are NULL, in every function that takes frames and a `rife*`, until rife_release. All other
+// fields stay as they were given here.
+//
+// Any number of frames may be prepared at a time. Each has its own memory on the side of the computer, which the next one takes over when it is released, so
+// that a stream allocates nothing. The GPU holds the three frames that were prepared or used last. An older one is uploaded and computed again when a
+// call needs it, so prepare no more than two ahead of the calls. A frame that no call ever uses is released like any other.
+//
+// The processor (RIFE_PROCESSOR) only copies ahead. Not for frames that lie in the memory of the GPU already, nor together with an NPU: RIFE_BAD_ARGUMENT.
+// Like rife_interpolate it waits while the level is not ready. From any thread
+RIFE_API rife_status rife_prepare(rife* r, const rife_frame* frame, int level);
+RIFE_API void rife_release(rife* r, uint64_t id);  // when no call that uses the frame runs any more. Numbers of frames that are not prepared do nothing
 
 #ifdef RIFE_OPPONENTS
 // Only in the library of RIFE Kit, for its picture in two halves: an area of the new frame comes from another method, made on the GPU at the same time

@@ -54,7 +54,7 @@ Vulkan::Vulkan(int, const std::string&, bool, bool) {
 }
 Vulkan::~Vulkan() = default;
 
-Buf Vulkan::buffer(size_t size, bool) {
+Buf Vulkan::buffer(size_t size, bool, bool) {
   Buf b;
   b.size = std::max<size_t>(tiles(static_cast<int>(size), 16) * 16, 16), b.b = handle<VkBuffer>(++made);
   host_buffer(made, b.size);

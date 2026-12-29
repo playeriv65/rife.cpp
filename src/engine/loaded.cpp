@@ -39,7 +39,7 @@ Handle open_library() {
 void* find(Handle library, const char* name) { return dlsym(library, name); }
 #endif
 
-#define NETWORK(X) X(open) X(close) X(level_ready) X(level_kernels) X(interpolate) X(pass) X(level_milliseconds) X(pick_level) X(set_gap)
+#define NETWORK(X) X(open) X(close) X(level_ready) X(level_kernels) X(interpolate) X(prepare) X(release) X(pass) X(level_milliseconds) X(pick_level) X(set_gap)
 #define FUNCTIONS(X) NETWORK(X) X(compare_on_gpu) X(gpu_count) X(describe_gpu) X(error_code) X(error)
 
 struct Library {
@@ -78,6 +78,8 @@ class Loaded : public Engine {
     library().require(library().interpolate(there_, &a, &b, t, level, &o) == RIFE_OK);
     return o.milliseconds;
   }
+  void prepare(const rife_frame& f, int level) override { library().require(library().prepare(there_, &f, level) == RIFE_OK); }
+  void release(uint64_t id) override { library().release(there_, id); }
   double pass(const rife_frame& a, const rife_output& out) override {
     rife_output o = out;
     library().require(library().pass(there_, &a, &o) == RIFE_OK);

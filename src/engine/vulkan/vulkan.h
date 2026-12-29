@@ -29,7 +29,7 @@
   X(DestroyCommandPool) X(AllocateCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer) X(CmdPipelineBarrier) \
   X(CmdBindPipeline) X(CmdBindDescriptorSets) X(CmdPushConstants) X(CmdDispatch) X(CmdCopyBuffer) X(CmdCopyBufferToImage) X(CmdCopyImageToBuffer) \
   X(CmdFillBuffer) X(CmdClearColorImage) X(CreateQueryPool) X(DestroyQueryPool) X(GetQueryPoolResults) X(CmdResetQueryPool) X(CmdWriteTimestamp) \
-  X(QueueSubmit) X(CmdWaitEvents) X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences)
+  X(QueueSubmit) X(CmdWaitEvents) X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences) X(CreateSemaphore) X(DestroySemaphore)
 // clang-format on
 
 struct Buf {
@@ -138,7 +138,8 @@ class Vulkan {
   Vulkan& operator=(const Vulkan&) = delete;
 
   // ---------------------------------------------------------------------------------------------------------- memory
-  Buf buffer(size_t size, bool host = false);  // zeroed, unless host: in the memory of the host, mapped
+  // host: in the memory of the host, mapped; else zeroed, unless `clear` is false: for what a copy or a kernel fills before anybody reads it
+  Buf buffer(size_t size, bool host = false, bool clear = true);
   // Images are in the layout of the kernels and zeroed, unless on chip. linear: rows of texels. The driver's own tiling is read from memory in blocks of 256
   // bytes and more, which costs a kernel that picks a few texels out of every block most of its bandwidth
   Img image(int w, int h, VkFormat format, int texel, bool linear = false, size_t* chip = nullptr);
@@ -206,6 +207,12 @@ class Vulkan {
   void send_setup();
   void enqueue(VkCommandBuffer c, VkFence done);
   void wait(VkFence done) const;  // and resets it
+  // With Device::copies_beside two more queues, which copy while the first one computes, one for each direction. Work for one of the three: starts when all of
+  // `after` are signalled, signals `then`; c may be none; a semaphore is waited for once each time it is signalled
+  enum Lane { kCompute, kIn, kOut };
+  void send(Lane lane, VkCommandBuffer c, const std::vector<VkSemaphore>& after, VkSemaphore then, VkFence done);
+  VkSemaphore semaphore();
+  VkCommandBuffer copying(const Buf& from, const Buf& to, size_t bytes);  // for the lanes kIn and kOut, to be sent again and again
 #ifdef __ANDROID__
   // An Adreno's driver asks for the highest clock whenever a program computes. After this it does not, and the GPU works at about this clock unless it has too
   // much to do
@@ -287,8 +294,8 @@ class Vulkan {
 
   VkInstance instance_ = VK_NULL_HANDLE;
   VkPhysicalDevice phys_ = VK_NULL_HANDLE;
-  VkQueue queue_ = VK_NULL_HANDLE;
-  uint32_t family_ = 0;
+  VkQueue queue_ = VK_NULL_HANDLE, beside_[2] = {};
+  uint32_t family_ = 0, copies_ = 0;  // of the first queue, of the other two
   bool system_buffers_ = false;
   VkPhysicalDeviceMemoryProperties mem_{};
   int tile_type_ = -1;
@@ -316,7 +323,8 @@ class Vulkan {
   VkCommandBuffer own_ = VK_NULL_HANDLE;  // for run
   VkFence own_done_ = VK_NULL_HANDLE;
   // To be released
-  VkCommandPool pool_ = VK_NULL_HANDLE;
+  VkCommandPool pool_ = VK_NULL_HANDLE, copies_pool_ = VK_NULL_HANDLE;
+  std::vector<VkSemaphore> semaphores_;
   std::vector<VkDescriptorPool> sets_;  // the last one has room
   std::map<int, VkSampler> samplers_;
   std::vector<VkBuffer> buffers_;
