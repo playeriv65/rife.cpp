@@ -301,6 +301,8 @@ The other tables of levels on this page, but for the next one, show the time of 
 | one call after the other | 0.2.0 | 20.4 | 7.7 |
 | | 0.2.1 | 5.9 | 3.8 |
 
+The wheels of the two releases, in turn on the same computer beside other work, two runs each: float32 9.0 -> 4.5, with new memory 16.3 -> 10.3, one after the other 16.2 -> 6.1; 8 bits 3.3 -> 2.1 and 6.2 -> 3.8.
+
 The first two rows also copy the older picture into the output, as a program does that makes a video. What is left beside the engine, for a picture of 24.9 MB in floating point or 6.2 MB in bytes:
 
 | | float32 | 8 bits | limit |
@@ -315,7 +317,7 @@ The first two rows also copy the older picture into the output, as a program doe
 - NVIDIA's cards have queues that only copy. The way in, the way out and the network then run at the same time, and with several calls at a time only the longest of the three counts.
 - One thread copies 5 GB/s: 4.6 ms for a picture in floating point. `src/engine/copies.h` shares the rows among up to 8 threads; more gain nothing.
 - Floating point goes over PCIe as the 16 bits that the engine computes with, half as much. The processor converts while it copies. Samples are the nearest of the 65536 codes on every GPU now; NVIDIA's took the one below for 3% of random samples
-  when it wrote them into an image. Floating point made from 8 or 16 bits gives the same bits as before; other pictures differ by up to 0.001 of the range where they are noisy, as the network amplifies a change of one code.
+  when it wrote them into an image. Floating point made from 8 or 16 bits gives the same bits as before; other pictures differ by up to 0.0012 of the range where they are noisy, as the network amplifies a change of one code.
 - Huge pages (`madvise`) for the output save a third of the page faults where memory is free, and take over a second per picture where it is not. Not used.
 
 Radeon 780M, whose memory is that of the processor, `quality`, three calls at a time: float32 13.0 -> 11.2, 8 bits 8.2 -> 8.2. With pauses the same GPU takes longer for the same work: at 720/3 a new frame takes 5.2 ms of it flat out, at 2.6 GHz, and
