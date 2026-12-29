@@ -64,9 +64,9 @@ EXPORT void unround(int64_t* num, int64_t* den, int64_t frames) {
 
 // The same for a file that is written with another rate: numbers of the output frames' source frames and how far each is on the way to the next one; returns
 // how many
-EXPORT int64_t by_file(const double* times, int64_t frames, const int64_t* fps, const int64_t* grid, double tick, const int64_t* rate, double slowdown,
-                       int64_t* frame, double* t) {
-  NewRate output({fps[0], fps[1]}, {grid[0], grid[1]}, tick, {rate[0], rate[1]}, slowdown);
+EXPORT int64_t by_file(const double* times, int64_t frames, const int64_t* fps, const int64_t* grid, double tick, const int64_t* rate, const char* curve,
+                       double from, double to, int64_t* frame, double* t, double* near_enough) {
+  NewRate output({fps[0], fps[1]}, {grid[0], grid[1]}, tick, {rate[0], rate[1]}, SpeedCurve(speed_points(curve, 0)), from, to);
   int64_t read = 0;
   for (int64_t n = 0;; ++n) {
     for (; output.wants(n); ++read) {
@@ -77,7 +77,17 @@ EXPORT int64_t by_file(const double* times, int64_t frames, const int64_t* fps, 
     }
     const std::optional<Position> p = output.at(n);
     if (!p) return n;
-    frame[n] = p->frame, t[n] = p->t;
+    frame[n] = p->frame, t[n] = p->t, near_enough[n] = output.near_enough(n);
+  }
+}
+// The curve at `count` times: speed, time in the output, and from there back. 0: the text is no curve
+EXPORT int speed_curve(const char* text, double seconds, int64_t count, const double* source, double* speed, double* output, double* back) {
+  try {
+    const SpeedCurve curve(speed_points(text, seconds));
+    for (int64_t i = 0; i < count; ++i) speed[i] = curve.speed(source[i]), output[i] = curve.output(source[i]), back[i] = curve.source(output[i]);
+    return 1;
+  } catch (const Failure&) {
+    return 0;
   }
 }
 EXPORT int shown_at(double t, int follows) { return static_cast<int>(shown_at(t, follows != 0)); }

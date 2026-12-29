@@ -1,5 +1,6 @@
 // New frames for a whole video, and new pictures between others.
 #pragma once
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -13,10 +14,12 @@ struct Job {
   Choice choice;
   Computing computing;
   Fraction fps;          // of the output
-  double slowdown = 1;   // the output lasts this many times as long
-  std::string sound;     // slow, keep or none; ignored without slowdown
-  bool editing = false;  // the result is for a program that edits
-  std::string right;     // what the right half shows instead, see kRight; empty: new frames like the left one
+  bool retimed = false;  // with these:
+  SpeedCurve curve{1};
+  double from = 0, to = std::numeric_limits<double>::infinity();  // s of the video that are used; the curve begins at `from`
+  std::string sound;                                              // keep: at its own speed; none; else with the picture, same pitch
+  bool editing = false;                                           // the result is for a program that edits
+  std::string right;                                              // what the right half shows instead, see kRight; empty: new frames like the left one
 };
 Json interpolate(const Job& job, const Run& run);
 

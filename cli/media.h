@@ -35,6 +35,7 @@ struct Video {  // the first video stream of a file
   double duration_s, size_mb;
   int64_t frames;                                                   // counted from duration and rate where the file does not say
   std::vector<std::string> sound, subtitles;                        // codecs of the streams
+  std::vector<int> channels;                                        // of the sound
   std::string range, matrix, primaries, transfer, chroma_location;  // as ffmpeg names them, empty: not said
   std::vector<std::string> hdr;  // mastering display and MaxCLL / MaxFALL, as options of ffmpeg for its input; empty: not said, or no HDR
   bool hdr10_plus;               // it has data for every scene, which no encoder here is given

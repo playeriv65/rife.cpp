@@ -518,7 +518,7 @@ EXPORT(rife_web_rate) int rife_web_rate(const char* text, const Fraction* own, c
 }
 std::unique_ptr<NewRate> file;
 EXPORT(rife_web_file) void rife_web_file(const Fraction* fps, const Fraction* grid, double tick, const Fraction* rate, double slowdown) {
-  file = std::make_unique<NewRate>(*fps, *grid, tick, *rate, slowdown);
+  file = std::make_unique<NewRate>(*fps, *grid, tick, *rate, SpeedCurve(1 / slowdown));
 }
 EXPORT(rife_web_file_expected) double rife_web_file_expected(double seconds) { return static_cast<double>(file->expected(seconds)); }
 EXPORT(rife_web_file_add) void rife_web_file_add(double time) { file->add(time); }

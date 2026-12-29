@@ -247,11 +247,42 @@ on stderr says it before the work begins.
 | | `sound` | `slow` | `slow` (same pitch), `keep` (plays at its own speed and ends early), `none` |
 | | `fps`, `format` | that of the input, `source` | as above |
 | | `model`, `level`, `device` | | as above |
+| `video.speed` | `curve` | | [below](#speed-curves) |
+| | `from`, `to` | the whole video | seconds of the video, between which the result lies |
+| | `sound` | `follow` | `follow` (with the picture, same pitch), `none` |
+| | `fps`, `format`, `model`, `level`, `device` | as `video.slow_motion` | |
 
 The result has the codec, the colour tags and the HDR metadata (mastering display, MaxCLL and MaxFALL) of the video. More than 8 bits become 10: where nothing on this computer encodes them with that codec, with H.264, HEVC, AV1 or VP9, and if none does, as ProRes. Only then, or
 where the file named by `output` cannot hold ProRes, are they 8. ProRes, DNxHD, CineForm and uncompressed 4:2:2 become ProRes 422 HQ. A source with changing
-frame durations is followed by its time stamps; the result has a constant rate. Sound, subtitles and chapters are copied (mp4 and mov hold only subtitles that come from such a file); slow motion drops subtitles and chapters, whose times would be wrong.
+frame durations is followed by its time stamps; the result has a constant rate. Sound, subtitles and chapters are copied (mp4 and mov hold only subtitles that come from such a file); `video.slow_motion` and `video.speed` drop subtitles and chapters, whose times would be wrong.
 Cuts are not interpolated, and repeated frames are not computed again.
+
+### Speed curves
+
+```
+rife video.speed input=jump.mp4 curve="0:1 2:0.25 4:1" fps=60     normal speed, a quarter of it after 2 s, normal again from 4 s on
+rife video.speed input=jump.mp4 curve=hero from=12 to=16
+rife video.speed input=jump.mp4 curve=curve.json                  {"points": [[0, 1], ["50%", 0.25], ["100%", 1]]}
+```
+
+A point is `time:speed`. The time is one of the video, in seconds from `from` on or in percent of the part that is used; `0.25` is a quarter of the normal speed, `2` twice, from 0.05 to 20. Before the first point and after the last one the speed stays. Between
+two points it changes smoothly and never leaves their range; to hold a speed, give it two points. The curve is that of the logarithm: from 1 to 1/4 as from 1 to 4.
+
+| shape | points |
+|---|---|
+| `hero`, into slow motion and back | `30%:1 42%:0.25 58%:0.25 70%:1` |
+| `bullet`, the same between fast parts | `25%:3 42%:0.25 58%:0.25 75%:3` |
+| `jump`, over a part in the middle | `40%:1 50%:6 60%:1` |
+| `ease_in`, out of slow motion | `0%:0.25 50%:1` |
+| `ease_out`, into slow motion | `50%:1 100%:0.25` |
+
+Where the speed is above 1, frames of the video are left out, and one that is at most a tenth of a frame from the wanted time is shown as it is. Everywhere else frames are new.
+The video is read from its beginning, also with `from`.
+
+Sound is put together from pieces of 21 ms and is at most 19 ms of the video away from the picture. Down to about half speed little is lost. At a quarter, speech is drawn out and sounds metallic, and a short sound such as a drum or a clap is heard several times; below that it is
+an effect rather than sound, and `sound=none` with music is usually better. Above twice the speed syllables are missing. AAC with 192 kbit/s, or PCM with 24 bits where the video becomes ProRes; 48 kHz.
+
+Programs that build on this repository find the curve in `src/core/speed_curve.h`, which needs only the standard library.
 
 | action | parameter | default | |
 |---|---|---|---|

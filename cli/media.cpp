@@ -157,7 +157,7 @@ Video probe(const std::string& input) {
   require_file(input);
   const std::string stream =
       "codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,r_frame_rate,time_base,duration,nb_frames,color_range,color_space,color_transfer,"
-      "color_primaries,chroma_location,sample_aspect_ratio";
+      "color_primaries,chroma_location,sample_aspect_ratio,channels";
   const std::string entries =
       "stream=" + stream +
       ":stream_disposition=attached_pic:stream_tags=alpha_mode:stream_side_data=rotation,dv_profile,dv_bl_signal_compatibility_id:format=duration,size"
@@ -168,7 +168,7 @@ Video probe(const std::string& input) {
   std::string at;
   for (int i = 0; all.count("streams.stream." + std::to_string(i) + ".codec_type"); ++i) {
     const std::string s = "streams.stream." + std::to_string(i) + '.', type = text(all, s + "codec_type");
-    if (type == "audio") v.sound.push_back(text(all, s + "codec_name"));
+    if (type == "audio") v.sound.push_back(text(all, s + "codec_name")), v.channels.push_back(static_cast<int>(number(all, s + "channels")));
     if (type == "subtitle") v.subtitles.push_back(text(all, s + "codec_name"));
     for (int k = 0; k < 8; ++k) {
       const std::string side = s + "side_data_list.side_data." + std::to_string(k) + '.';

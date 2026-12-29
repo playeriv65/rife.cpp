@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <mutex>
 #include <numeric>
 #include <regex>
@@ -339,13 +341,49 @@ Json change_rate(const Arguments& a, const Run& run, const std::string& right) {
 Json interpolate_video(const Arguments& a, const Run& run) { return change_rate(a, run, ""); }
 Json compare_video(const Arguments& a, const Run& run) { return change_rate(a, run, a.text("right")); }
 
-Json slow_video(const Arguments& a, const Run& run) {
-  Job job = job_of(a);
-  job.slowdown = a.number("slowdown");
+Json retime_video(Job job, const Arguments& a, const Run& run, const std::string& addition) {
   job.sound = a.text("sound");
   job.fps = a.has("fps") ? rate_given(a.text("fps"), job.video.fps) : job.video.fps;
-  choose_output(job, a, run, "_slow" + short_text(job.slowdown) + "x");
+  choose_output(job, a, run, addition);
   return interpolate(job, run);
+}
+
+Json slow_video(const Arguments& a, const Run& run) {
+  Job job = job_of(a);
+  job.retimed = true, job.curve = SpeedCurve(1 / a.number("slowdown"));
+  return retime_video(std::move(job), a, run, "_slow" + short_text(a.number("slowdown")) + "x");
+}
+
+// The text of a curve, or a file {"points": [[0, 1], ["50%", 0.25]]} as the same text
+std::string curve_text(const std::string& given) {
+  if (end_of(given) != ".json") return given;
+  require_file(given);
+  std::ifstream file(fs::u8path(given));
+  std::string text;
+  try {
+    const Json curve = Json::read({std::istreambuf_iterator<char>(file), {}});
+    for (const Json& p : curve["points"].array()) {
+      const Json& time = p.array().at(0);
+      text += (time.is_text() ? time.string() : time.text()) + ':' + p.array().at(1).text() + ' ';
+    }
+  } catch (const std::exception&) {
+    throw Error("bad_argument", given + R"( is not like {"points": [[0, 1], [2, 0.25], ["100%", 1]]})", kNotRun);
+  }
+  return text;
+}
+
+Json change_speed(const Arguments& a, const Run& run) {
+  Job job = job_of(a);
+  job.retimed = true, job.from = a.number("from");
+  if (a.has("to")) job.to = a.number("to");
+  const double seconds = std::min(job.to, job.video.duration_s) - job.from;
+  if (seconds <= 0) throw Error("bad_argument", "nothing of the video lies between from and to", kNotRun);
+  try {
+    job.curve = SpeedCurve(speed_points(curve_text(a.text("curve")), seconds));
+  } catch (const Failure& e) {
+    throw Error("bad_argument", e.what(), kNotRun);
+  }
+  return retime_video(std::move(job), a, run, "_speed");
 }
 
 // ------------------------------------------------------------------------------------------------------------ picture files
@@ -511,6 +549,9 @@ const Parameter kFps{"fps",
                      {},
                      {"23.976", "24", "25", "29.97", "30", "50", "59.94", "60", "2x", "4x"},
                      ""};
+const Parameter kSameFps{
+    "fps", Parameter::kString, "frames per second of the result, or a multiple of the present rate; default: the present rate", {}, false, {}, {"60", "2x"},
+    ""};
 const Parameter kFormat{
     "format",
     Parameter::kString,
@@ -558,16 +599,28 @@ const std::vector<Action>& actions() {
             kOutput,
             {"slowdown", Parameter::kNumber, "the video takes this many times as long", 2, false, {}, {"2", "4", "8"}, "", 1.01, 100},
             {"sound", Parameter::kString, "slow: with the picture, same pitch; keep: at its own speed; none", "slow", false, {"slow", "keep", "none"}, {}, ""},
-            {"fps",
-             Parameter::kString,
-             "frames per second of the result, or a multiple of the present rate; default: the present rate",
-             {},
-             false,
-             {},
-             {"60", "2x"},
-             ""},
+            kSameFps,
             kFormat}),
        slow_video},
+      {"video.speed", "Changes the speed of a video along a curve: slow motion with new frames, fast motion, and what lies between.", true,
+       and_computing(
+           {kInput,
+            kOutput,
+            {"curve",
+             Parameter::kString,
+             "points time:speed with spaces between them, in seconds or percent of the part that is used, speeds from 0.05 to 20; or a shape by name; or a "
+             ".json file (docs/cli.md)",
+             {},
+             true,
+             {},
+             {"hero", "bullet", "jump", "ease_in", "ease_out", "0:1 2:0.25 4:1"},
+             ""},
+            {"from", Parameter::kNumber, "s of the video at which the result begins; the times of the curve count from there", 0, false, {}, {}, ""},
+            {"to", Parameter::kNumber, "s of the video at which the result ends; default: its end", {}, false, {}, {}, ""},
+            {"sound", Parameter::kString, "follow: with the picture, same pitch; none", "follow", false, {"follow", "none"}, {}, ""},
+            kSameFps,
+            kFormat}),
+       change_speed},
       {"images.interpolate", "Makes more pictures of a folder of them, in the order of their names, with new ones in between.", true,
        and_computing({{"input", Parameter::kString, "folder with png, jpg or webp files", {}, true, {}, {}, ""},
                       {"output", Parameter::kString, "folder to write to", {}, true, {}, {}, ""},

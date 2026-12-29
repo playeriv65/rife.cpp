@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
 #include <future>
 #include <map>
 #include <thread>
@@ -12,6 +13,7 @@
 #include "network.h"
 #include "pictures.h"
 #include "rife.h"
+#include "sound.h"
 
 namespace {
 
@@ -100,9 +102,32 @@ class Between {
   int level_, beside_;
 };
 
-std::vector<std::string> encode_command(const Job& job, const Choice& choice, double start) {
+// Sound that goes with the picture at its changing speed, in files of its own beside the result until that is complete
+class Retimed {
+ public:
+  std::vector<std::string> files;
+  Retimed() = default;
+  Retimed(const Retimed&) = delete;
+  Retimed& operator=(const Retimed&) = delete;
+  ~Retimed() {
+    std::error_code none;
+    for (const std::string& f : files) std::filesystem::remove(std::filesystem::u8path(f), none);
+  }
+  void make(const Job& job) {
+    const bool pcm = job.choice.encoder.codec == "prores";
+    for (size_t i = 0; i < job.video.sound.size(); ++i) {
+      files.push_back(job.output + ".sound" + std::to_string(i) + ".mka");
+      retime_sound(
+          job.input, static_cast<int>(i), job.video.channels[i], [&](double t) { return job.from + job.curve.source(t); }, job.to,
+          pcm ? std::vector<std::string>{"-c:a", "pcm_s24le"} : std::vector<std::string>{"-c:a", "aac", "-b:a", "192k"}, files.back());
+    }
+  }
+};
+
+// lead: how long the sound is heard before the first picture
+std::vector<std::string> encode_command(const Job& job, const Choice& choice, double lead, const std::vector<std::string>& sounds) {
   const Video& v = job.video;
-  const bool slow = job.slowdown != 1, prores = choice.encoder.codec == "prores";
+  const bool prores = choice.encoder.codec == "prores";
   const std::string end = end_of(job.output);
   std::vector<std::string> c = {"-f",         "rawvideo",    "-pix_fmt", v.pixels(), "-video_size", std::to_string(v.width) + 'x' + std::to_string(v.height),
                                 "-framerate", job.fps.text()};
@@ -122,22 +147,20 @@ std::vector<std::string> encode_command(const Job& job, const Choice& choice, do
   };
   tags(v.range);
   if (choice.hdr) add(v.hdr);
-  add({"-itsoffset", Json(start * job.slowdown).text(), "-i", "pipe:0", "-i", job.input, "-map", "0:v"});
-  if (!slow) {
+  add({"-itsoffset", Json(lead).text(), "-i", "pipe:0", "-i", job.input});
+  for (const std::string& s : sounds) add({"-i", s});
+  add({"-map", "0:v"});
+  if (!job.retimed) {
     add({"-map", "1:a?", "-map_chapters", "1", "-c", "copy"});
     keep_sound();
     if (holds_subtitles(v, end)) add({"-map", "1:s?"});
     if (end == ".mkv") add({"-map", "1:t?"});
-  } else if (job.sound != "none" && !v.sound.empty()) {  // subtitles and chapters would come at the wrong time
-    add({"-map", "1:a?", "-map_chapters", "-1"});
-    if (job.sound == "keep") {
-      keep_sound();
-    } else {
-      std::string filter;
-      const int halves = static_cast<int>(std::log2(job.slowdown));  // one atempo goes down to 0.5
-      for (int i = 0; i < halves; ++i) filter += "atempo=0.5,";
-      add({"-af", filter + "atempo=" + Json(std::pow(2, halves) / job.slowdown).text()});
-      prores ? add({"-c:a", "pcm_s24le"}) : add({"-c:a", "aac", "-b:a", "192k"});
+  } else {  // subtitles and chapters would come at the wrong time
+    add({"-map_chapters", "-1"});
+    if (job.sound == "keep") add({"-map", "1:a?"}), keep_sound();
+    for (size_t i = 0; i < sounds.size(); ++i) {
+      const std::string n = std::to_string(i);
+      add({"-map", std::to_string(i + 2) + ":a", "-c:a:" + n, "copy", "-map_metadata:s:a:" + n, "1:s:a:" + n});
     }
   }
   add({"-map_metadata", "1"});
@@ -158,7 +181,7 @@ double seconds_since(Clock::time_point t) { return std::chrono::duration<double>
 Json interpolate(const Job& job, const Run& run) {
   const Video& v = job.video;
   const double rate = job.fps.value();
-  NewRate times(v.fps, v.grid, v.tick, job.fps, job.slowdown);
+  NewRate times(v.fps, v.grid, v.tick, job.fps, job.curve, job.from, job.to);
   int64_t frames = times.expected(v.duration_s);
   const Choice& choice = job.choice;
   const std::vector<std::string> lost = not_kept(v, choice, end_of(job.output));
@@ -187,19 +210,17 @@ Json interpolate(const Job& job, const Run& run) {
       for (int i = 1; i <= 4; ++i) between.at(*a, *b, i / 5.);
       each = seconds_since(from) / 4;
     }
-    // The frames that lie between two of the video; the pattern repeats long before the end of these
-    const double step = v.fps.value() / job.slowdown / rate;
-    int64_t between_two = 0;
-    constexpr int64_t kSome = 10000;
-    for (int64_t n = 0; n < kSome; ++n) {
-      const double t = static_cast<double>(n) * step - std::floor(static_cast<double>(n) * step);
-      between_two += t > kNear && t < 1 - kNear;
+    // The frames that lie between two of the video, if its frames all last the same time
+    int64_t made = 0;
+    for (int64_t n = 0; n < frames; ++n) {
+      const double place = (job.from + job.curve.source(static_cast<double>(n) / rate)) * v.fps.value();
+      made += shown_at(place - std::floor(place), true, times.near_enough(n)) == Shown::kNew;
     }
-    const double made = static_cast<double>(frames) * static_cast<double>(between_two) / static_cast<double>(kSome);
+    const double longer = static_cast<double>(frames) / rate / v.duration_s;
     // 422 HQ has 220 Mbit/s at 1920 x 1080 and 29.97 frames per second, others go by the video
     report(choice.encoder.codec == "prores" ? 220. / 8 / 29.97 * v.width * v.height / (1920 * 1080) * static_cast<double>(frames)
-                                            : v.size_mb * job.slowdown * std::sqrt(rate / v.fps.value() * job.slowdown));
-    return result.add("expected_s", made * each + v.duration_s / 20);
+                                            : v.size_mb * longer * std::sqrt(rate / v.fps.value() * longer));
+    return result.add("expected_s", static_cast<double>(made) * each + v.duration_s / 20);
   }
 
   Source source(job.input, v);
@@ -210,8 +231,9 @@ Json interpolate(const Job& job, const Run& run) {
   };
   read();
   if (!b) throw Error("input_unreadable", job.input + " has no frame that ffmpeg can decode");
-  const double start = b->time;
-  Sink sink(encode_command(job, choice, start), job.output);
+  Retimed sound;
+  if (job.retimed && job.sound != "keep" && job.sound != "none") sound.make(job);
+  Sink sink(encode_command(job, choice, times.lead(), sound.files), job.output);
 
   // Output frames in their order, computed by up to three threads: one copies in, one computes, one copies out
   std::deque<std::future<std::shared_ptr<const Picture>>> made;
@@ -234,7 +256,7 @@ Json interpolate(const Job& job, const Run& run) {
     if (!at) break;
     const double t = at->t;
     if (t > kNear && !compared) moves = between.moves(*a, *b), compared = true;
-    const Shown what = shown_at(t, moves);
+    const Shown what = shown_at(t, moves, times.near_enough(n));
     const bool compute = what == Shown::kNew;
     std::shared_ptr<const Picture> shown = what == Shown::kSecond ? b : a;
     // `plain` is the nearest frame, b in the middle: files round times, so that the middle can be a little before 0.5

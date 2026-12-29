@@ -2,6 +2,7 @@
 microseconds, rounded; the sound follows the exact time stamps of the file."""
 
 import ctypes as c
+import itertools
 from fractions import Fraction
 
 import numpy as np
@@ -119,17 +120,17 @@ def test_a_clip_with_a_rate(timeline):
             assert abs(late).max() < (float(step) / 2 + 1e-9 if keep else 1e-6)
 
 
-def by_file(timeline, times, fps, rate, grid=None, tick=1e-3, slowdown=1):
-    """Source frame and way to the next one [0, 1) of every output frame of a file"""
+def by_file(timeline, times, fps, rate, grid=None, tick=1e-3, curve='0:1', between=(0, np.inf), slowest=1):
+    """Source frame and way to the next one [0, 1) of every output frame of a file, and how close to a frame that one is shown"""
     times = array(times, float)
-    count = int((times[-1] - times[0] + 1) * slowdown * float(rate)) + 2
-    frame, t = np.zeros(count, np.int64), np.zeros(count)
+    count = int((times[-1] - times[0] + 1) / slowest * float(rate)) + 2
+    frame, t, near = np.zeros(count, np.int64), np.zeros(count), np.zeros(count)
     pair = lambda f: pointer(array([Fraction(f).numerator, Fraction(f).denominator]))  # noqa: E731
     timeline.by_file.restype = c.c_int64
     n = timeline.by_file(
-        pointer(times), c.c_int64(len(times)), pair(fps), pair(grid or fps), c.c_double(tick), pair(rate), c.c_double(slowdown), pointer(frame), pointer(t),
+        pointer(times), c.c_int64(len(times)), pair(fps), pair(grid or fps), c.c_double(tick), pair(rate), curve.encode(), *map(c.c_double, between), pointer(frame), pointer(t), pointer(near),
     )  # fmt: skip
-    return frame[:n], t[:n]
+    return frame[:n], t[:n], near[:n]
 
 
 @pytest.mark.parametrize('start', [0, 1.4])
@@ -137,7 +138,8 @@ def by_file(timeline, times, fps, rate, grid=None, tick=1e-3, slowdown=1):
 def test_a_file_of_constant_rate(timeline, start, rate, slowdown):
     """Times that the file has rounded to milliseconds count as the exact ones"""
     fps = 1 / FILM
-    frame, t = by_file(timeline, start + stamps([FILM] * 479, 1000), fps, rate, slowdown=slowdown)
+    speed = 1 / slowdown
+    frame, t, _ = by_file(timeline, start + stamps([FILM] * 479, 1000), fps, rate, curve=f'0:{speed}', slowest=speed)
     exact = [n / Fraction(rate) / Fraction(slowdown) * fps for n in range(10000)]
     exact = [e for e in exact if e < 480]
     assert len(frame) == len(exact)
@@ -146,15 +148,84 @@ def test_a_file_of_constant_rate(timeline, start, rate, slowdown):
 
 def test_a_file_of_varying_rate(timeline):
     times = [0, 0.1, 0.2, 1.2, 1.25]
-    frame, t = by_file(timeline, times, Fraction(4), 20, grid=1000)
+    frame, t, _ = by_file(timeline, times, Fraction(4), 20, grid=1000)
     assert len(frame) == 30  # the last frame lasts as long as one does in the mean
     assert np.interp(frame + t, range(5), times)[:25] == pytest.approx(np.arange(25) / 20)
     assert (frame[25:] == 4).all() and (t[25:] == 0).all()
 
 
 def test_a_file_of_one_frame(timeline):
-    frame, t = by_file(timeline, [3.0], Fraction(25), 50)
+    frame, t, _ = by_file(timeline, [3.0], Fraction(25), 50)
     assert (list(frame), list(t)) == ([0, 0], [0, 0])
+
+
+def curve_at(timeline, text, source, seconds=0):
+    """Speed at these times of the source, their times in the output, and from there back; None: not a curve"""
+    source = array(source, float)
+    speed, output, back = (np.zeros(len(source)) for _ in range(3))
+    results = map(pointer, (source, speed, output, back))
+    good = timeline.speed_curve(text.encode(), c.c_double(seconds), c.c_int64(len(source)), *results)
+    return (speed, output, back) if good else None
+
+
+def test_a_speed_curve_stays_between_its_points(timeline):
+    points = np.array([(0.5, 1), (2, 0.25), (2.5, 0.25), (3, 1), (4, 20), (9, 0.05)])
+    text = ' '.join(f'{t}:{v}' for t, v in points)
+    source = np.linspace(0, 12, 12001)
+    speed, _, _ = curve_at(timeline, text, source)
+    assert np.interp(points[:, 0], source, speed) == pytest.approx(points[:, 1], rel=1e-9)
+    assert (speed[source <= 0.5] == 1).all() and speed[source >= 9] == pytest.approx(0.05)
+    for (t0, v0), (t1, v1) in itertools.pairwise(points):
+        steps = np.diff(speed[(source >= t0) & (source <= t1)])
+        assert (steps * np.sign(v1 - v0) >= -1e-12).all() if v0 != v1 else abs(steps).max() < 1e-12
+    assert abs(np.diff(np.log(speed))).max() < 0.01  # no jump
+
+
+def test_the_time_of_a_speed_curve_is_its_integral(timeline):
+    """After two hours as exact as at the beginning"""
+    text, places = '0:1 3:0.05 5:20 3600:0.5 7200:3', (0, 3, 5, 3600, 7200)
+    source = np.linspace(0, 7200, 7201)
+    _, output, back = curve_at(timeline, text, source)
+    assert back == pytest.approx(source, abs=1e-9)
+    summed = [0]
+    for a, b in itertools.pairwise(places):  # Simpson
+        slowness = 1 / curve_at(timeline, text, np.linspace(a, b, 200001))[0]
+        summed.append(
+            summed[-1]
+            + (b - a) / 6e5 * (slowness[0] + slowness[-1] + 4 * slowness[1::2].sum() + 2 * slowness[2:-1:2].sum())
+        )
+    assert output[list(places)] == pytest.approx(summed, abs=1e-8)
+
+
+@pytest.mark.parametrize(
+    'text, ends',
+    [
+        ('0:1 2:0.25', (1, 0.25)), ('50%:2 5.5:4', (2, 4)), ('hero', (1, 1)), ('ease_in', (0.25, 1)), ('', None), ('fast', None), ('2:1 1:1', None),
+        ('0:0', None), ('0:21', None), ('0:1:2', None), ('-1:1', None), ('1', None), ('0:1x', None), ('nan:1', None),
+    ],
+)  # fmt: skip
+def test_a_speed_curve_as_people_write_it(timeline, text, ends):
+    """At the beginning and the end of 10 s"""
+    curve = curve_at(timeline, text, [0, 10], seconds=10)
+    assert curve is None if ends is None else curve[0] == pytest.approx(ends)
+
+
+@pytest.mark.parametrize('start, between', [(0, (0, np.inf)), (0.31, (0, np.inf)), (0.31, (0.8, 3.1))])
+def test_a_file_with_a_speed_curve(timeline, start, between):
+    """Frames of changing length, the first one perhaps later than the sound: every output frame is at the time of the curve, and in
+    fast parts a source frame within a tenth of one is good enough"""
+    times = np.cumsum([start, *([0.04, 0.03, 0.05] * 40)])
+    text = '0:1 1:0.2 1.5:0.2 2:6 3:1'
+    frame, t, near = by_file(timeline, times, Fraction(25), 50, grid=1000, curve=text, between=between, slowest=0.2)
+    fine = np.linspace(0, min(times[-1] + 1 / 25, between[1]) - between[0], 100001)
+    speed, output, _ = curve_at(timeline, text, fine)
+    lead = np.ceil(np.interp(max(start - between[0], 0), fine, output) * 50 - 1e-6) / 50
+    assert len(frame) == np.ceil((output[-1] - lead) * 50 - 1e-6)
+    wanted = np.interp(lead + np.arange(len(frame)) / 50, output, fine)
+    shown = np.interp(frame + t, range(len(times)), times) - between[0]
+    assert shown == pytest.approx(np.minimum(wanted, times[-1] - between[0]), abs=1e-5)
+    fast = np.interp(wanted, fine, speed) > 1
+    assert (near[~fast] == 1e-3).all() and near[fast].max() == 0.1
 
 
 def test_what_is_shown_between_two_frames(timeline):

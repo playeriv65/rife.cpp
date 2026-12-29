@@ -549,6 +549,80 @@ def test_slow_motion(rife, clips, tmp_path):
     )[0].keys() == {'video'}
 
 
+def test_a_speed_curve(rife, clips, tmp_path):
+    """Picture and sound of a film whose frames last differently: both are at the time of the curve, to the end, and the pitch stays"""
+    sound = tmp_path / 'sound.wav'  # 440 Hz, and 3 kHz instead for 0.1 s from every whole second on
+    run(
+        FFMPEG,
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'aevalsrc=0.5*sin(2*PI*t*if(lt(mod(t\\,1)\\,0.1)\\,3000\\,440)):d=3:s=44100',
+        sound,
+    )
+    clip = tmp_path / 'clip.mkv'
+    run(
+        FFMPEG,
+        '-v',
+        'error',
+        '-i',
+        clips / 'varying.mkv',
+        '-i',
+        sound,
+        '-map',
+        '0:v',
+        '-map',
+        '1:a',
+        '-c:v',
+        'copy',
+        '-c:a',
+        'pcm_s16le',
+        clip,
+    )
+    file = tmp_path / 'curve.json'
+    file.write_text('{"points": [[0, 2], [1, 0.5], [1.5, 0.5], ["100%", 1]]}')
+    result = rife('video.speed', input=clip, output=tmp_path / 'out.mkv', curve=file, fps=60, format='editing')
+
+    points = np.array([(0, 2), (1, 0.5), (1.5, 0.5), (3, 1)])  # each of them a turn of the curve, so level there
+    source = np.linspace(0, 3, 30001)
+    i = np.clip(np.searchsorted(points[:, 0], source, 'right') - 1, 0, 2)
+    x = (source - points[i, 0]) / (points[i + 1, 0] - points[i, 0])
+    speed = np.exp(np.log(points[i, 1]) + x * x * (3 - 2 * x) * np.log(points[i + 1, 1] / points[i, 1]))
+    output = np.concatenate([[0], np.cumsum(np.diff(source) / 2 * (1 / speed[1:] + 1 / speed[:-1]))])
+    assert result['duration_s'] == pytest.approx(output[-1], abs=1 / 30)
+
+    numbers, times = shown(clip)
+    made, made_times = shown(result['output'])
+    wanted = np.interp(made_times, output, source)
+    nearest = np.abs(np.subtract.outer(wanted, times))
+    shown_by = np.where(
+        nearest < nearest.min(1, keepdims=True) + 2e-3, np.abs(np.subtract.outer(made, numbers)), np.inf
+    )
+    assert shown_by.min(1).max() < 0.7
+
+    heard = subprocess.run([FFMPEG, '-v', 'error', '-i', result['output'], '-ac', '1', '-ar', '48000', '-f', 'f32le', '-'], capture_output=True, check=True)  # fmt: skip
+    heard = np.frombuffer(heard.stdout, np.float32)
+    assert len(heard) / 48000 == pytest.approx(output[-1], abs=0.05)
+    high = np.convolve(np.abs(np.convolve(heard, [1, -2, 1], 'same')), np.ones(480) / 480, 'same') > 0.02
+    starts = np.flatnonzero(np.diff(high.astype(int)) == 1) / 48000
+    assert starts == pytest.approx(np.interp((1, 2), source, output), abs=0.05)
+    end = heard[-24000:-4800]
+    assert np.abs(np.fft.rfft(end * np.hanning(len(end)))).argmax() * 48000 / len(end) == pytest.approx(440, abs=3)
+    assert [p.name for p in tmp_path.glob('out*')] == ['out.mkv']
+
+
+def test_a_part_with_a_speed_curve(rife, clips, tmp_path):
+    result = rife(
+        'video.speed', input=clips / 'film.mkv', output=tmp_path / 'x.mkv', curve='0:0.5', **{'from': 1, 'to': 2}
+    )
+    numbers, _ = shown(result['output'])
+    assert numbers == pytest.approx(24 + np.arange(48) / 2, abs=1.2)
+    streams, duration = describe(result['output'])
+    assert duration == pytest.approx(2, abs=0.05) and streams.keys() == {'video', 'audio'}
+
+
 def test_frames(rife, clips, program, tmp_path):
     """Picture n is the one that a player shows at start_s + n / fps."""
     r = subprocess.run([program, 'video.frames', f'input={clips / "film.mkv"}', 'output=-', 'start_s=1.02', 'fps=60', f'width={W}', f'height={H}'], capture_output=True, check=True)  # fmt: skip
@@ -805,6 +879,9 @@ def test_errors(rife, clips, tmp_path):
         ('bad_argument', 2, 'video.interpolate', {'input': film, 'format': 'editing', 'output': tmp_path / 'x.mp4'}),
         ('bad_argument', 2, 'video.interpolate', {'input': film, 'level': 'low'}),
         ('bad_argument', 2, 'video.slow_motion', {'input': film, 'slowdown': 0.5}),
+        ('bad_argument', 2, 'video.speed', {'input': film, 'curve': '0:1 2:30'}),
+        ('bad_argument', 2, 'video.speed', {'input': film, 'curve': 'hero', 'from': 4}),
+        ('input_missing', 1, 'video.speed', {'input': film, 'curve': 'none.json'}),
         ('model_missing', 2, 'video.interpolate', {'input': film, 'model': 'other', 'output': tmp_path / 'x.mkv'}),
         ('no_device', 2, 'video.interpolate', {'input': film, 'device': 3, 'output': tmp_path / 'x.mkv'}),
         ('input_missing', 1, 'video.probe', {'input': tmp_path / 'none.mp4'}),
