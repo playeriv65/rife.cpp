@@ -28,6 +28,7 @@ import 'src/model/found_browser.dart';
 import 'src/state/log.dart';
 import 'src/state/logged_rife.dart';
 import 'src/state/preferences.dart';
+import 'src/state/recent.dart';
 import 'src/state/site_icons.dart';
 import 'src/state/web_library.dart';
 import 'src/ui/about.dart';
@@ -133,6 +134,8 @@ Future<Widget> _onPhone() async {
     environment: folders.environment,
     said: (line) => log.add('rife', line),
   );
+  final preferences = await Preferences.load(FileStore.of(folders));
+  await Recent(preferences).check(phone.readable);
   return PanelApp(
     log: log,
     reports: _reports,
@@ -142,7 +145,7 @@ Future<Widget> _onPhone() async {
     files: PhoneFiles(phone),
     player: MpvPlayer(mpv, folders, said: (line) => log.add('mpv', line)),
     window: NativeWindow(pictureBelow: true),
-    preferences: await Preferences.load(FileStore.of(folders)),
+    preferences: preferences,
     handheld: phone,
     browserParts: (
       pages: PhoneWebPages(kernels: folders.kernels, certificates: phone.certificates, megahertz: PhoneMpv.megahertz),

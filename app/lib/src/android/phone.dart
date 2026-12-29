@@ -104,6 +104,10 @@ class Phone implements Handheld {
 
   Future<String?> nameOf(String address) => _channel.invokeMethod('name', address);
 
+  /// Those of the films of other apps that this one may still read, now that it has started again.
+  Future<List<String>> readable(List<String> addresses) async =>
+      (await _channel.invokeListMethod<String>('readable', addresses))!;
+
   /// The path of the film at [address] for another program, or null if it is not on this phone or may not be read. Asks for the permission the first
   /// time.
   Future<String?> fileOf(String address) => _channel.invokeMethod('file', address);

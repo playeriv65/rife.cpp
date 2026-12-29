@@ -14,6 +14,7 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Process
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Base64
@@ -56,6 +57,7 @@ class Phone(private val activity: MainActivity, private val channel: MethodChann
       "handed" -> result.success(handedOver(activity.intent))
       "pick" -> pick(call.argument<List<String>>("types")!!, call.argument<Boolean>("multiple")!!, result)
       "name" -> result.success(nameOf(Uri.parse(call.arguments as String)))
+      "readable" -> result.success(call.arguments<List<String>>()!!.filter { mayRead(Uri.parse(it)) })
       "file" -> withPermission { result.success(fileOf(Uri.parse(call.arguments as String))) }
       // Tells the gallery and other apps about it, and returns its address for them
       "publish" -> MediaScannerConnection.scanFile(activity, arrayOf(call.arguments as String), null) { _, uri ->
@@ -145,6 +147,12 @@ class Phone(private val activity: MainActivity, private val channel: MethodChann
         activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
       }.getOrNull()
     }
+
+  /** What another app hands over may be read until this one ends, unless that app lets it be kept (see `described`). */
+  private fun mayRead(uri: Uri) =
+    activity.checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED ||
+      // Of the gallery's videos the app may read all, once the user has allowed it
+      uri.authority == MediaStore.AUTHORITY && "video" in uri.pathSegments && activity.checkSelfPermission(wanted[0]) == PackageManager.PERMISSION_GRANTED
 
   private fun described(uri: Uri): Map<String, String?> {
     // So that the list of the last films works tomorrow too; what another app hands over cannot always be kept

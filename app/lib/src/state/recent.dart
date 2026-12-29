@@ -46,6 +46,17 @@ class Recent {
         ..._entries.where((entry) => !same(entry['address']! as String, address)),
       ].take(_longest).toList();
 
+  /// Leaves out the films of other apps (`content://`) that this one may not read any more; [readable] says which of them it may.
+  Future<void> check(Future<List<String>> Function(List<String> addresses) readable) async {
+    final given = [
+      for (final (:address, title: _, position: _, duration: _) in all)
+        if (address.startsWith('content://')) address,
+    ];
+    if (given.isEmpty) return;
+    final may = {...await readable(given)};
+    given.where((address) => !may.contains(address)).forEach(remove);
+  }
+
   void remove(String address) =>
       _preferences['recent'] = _entries.where((entry) => !same(entry['address']! as String, address)).toList();
 }
