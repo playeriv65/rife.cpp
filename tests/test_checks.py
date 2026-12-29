@@ -450,9 +450,9 @@ def test_a_film_does_not_wait_for_the_gpu_alone(film):
 
 
 def test_a_film_when_the_gpu_alone_fails_too(film, start, checks):
-    """The reason comes back as an error, not as a crash"""
+    """The reason comes back as an error, not as a crash. Without `realtime` the film waits for it, else it may be over before"""
     with pytest.raises(AssertionError, match='computes wrong pictures'):
-        film(True, 'dsp=lost matrix=wrong plain=wrong')
+        film(False, 'dsp=lost matrix=wrong plain=wrong')
 
 
 def test_a_dsp_that_stops_in_every_film_is_given_up(film, start, checks):
