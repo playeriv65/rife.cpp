@@ -701,7 +701,7 @@ def test_floating_point_is_computed_as_the_nearest_of_16_bits(opened):
             made.append((network.passed(frames[0])[0], network.interpolate(*frames, 0.4, 0)[0]))
     np.testing.assert_array_equal(made[0][0], codes[0])
     for code, got in zip(*made, strict=True):
-        np.testing.assert_array_equal(got, code * np.float32(1 / 65535))
+        np.testing.assert_array_max_ulp(got, code * np.float32(1 / 65535))  # processors of ARM differ in the last bit
 
 
 @one_step
