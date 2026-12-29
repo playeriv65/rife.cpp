@@ -211,6 +211,10 @@ class MpvPlayer implements Player {
       duration: grows ?? seconds(number('duration')),
       width: moves ? number('width').toInt() : 0,
       height: moves ? number('height').toInt() : 0,
+      turned: switch (values['video-out-params']) {
+        {'rotate': final num angle} => angle % 180 == 90,
+        _ => false,
+      },
       sourceFps: number('container-fps').toDouble(),
       fps: number('estimated-vf-fps') * (values['speed'] as num? ?? 1).toDouble(),
       screen:

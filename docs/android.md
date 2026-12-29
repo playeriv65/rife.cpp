@@ -257,6 +257,8 @@ So the player takes 0.46 W more for new frames than the engine alone:
 The browser takes 0.14 W more than the player: the page's own video goes on unseen, so two decoders run, with 0.25 s more of CPU time per second.
 The screen ran at 90 Hz in these rows; at 60 Hz the player took the same in 20 s each (0.76 and 2.21 W).
 
+Since then mpv draws a film with its own pixels, or as large as on a screen of 1920 x 1080 if it is smaller, and the display scales that to the 1272 lines of the screen (`FilmSurface.kt`), in the player and in the browser: 1.96 instead of 2.13 W, GPU busy 12 instead of 15%, no late frame (1080p, 720/4, 30 s each, A B A B, the same day). A 4K film is still drawn with all lines of the screen.
+
 ## An Adreno without matrix instructions
 
 Adreno 732 (Snapdragon 7+ Gen 3), driver 762.36, measured on a Xiaomi Pad 7 on 2026-12-23. It has no `VK_KHR_cooperative_matrix`, so `plain.slang` computes the

@@ -41,6 +41,7 @@ class WebFilm(context: Context, private val agent: () -> String, private val coo
   private val main = Handler(Looper.getMainLooper())
   private var surface: Surface? = null
   private var size = 0 to 0
+  private var shape = 0 to 0 // of the video
   private var available = false
   private var open = false // through the page
   private var asked = 0 // videos
@@ -86,6 +87,7 @@ class WebFilm(context: Context, private val agent: () -> String, private val coo
       "film.open" -> {
         val place = placeOf(said)
         ++asked
+        shape = shapeOf(said)
         put(place)
         // The WebView answers only in this thread
         val address = said.optString("address").ifEmpty { null }
@@ -94,14 +96,17 @@ class WebFilm(context: Context, private val agent: () -> String, private val coo
           FilmPlayer.referrer(said.getString("referrer"), said.getString("page"), address.orEmpty()),
           address?.let { FilmPlayer.cookiesFor(it, cookies().getCookie(it)) }.orEmpty(),
         )
-        val shape = said.getJSONArray("size")
-        val film = Film(n, address, shape.getInt(0), shape.getInt(1), clockOf(said), place, headers)
+        val film = Film(n, address, shape.first, shape.second, clockOf(said), place, headers)
         works.post { player.open(film) }
       }
       "film.clock" -> {
-        val shape = said.getJSONArray("size")
+        val next = shapeOf(said)
+        if (next != shape && next.first > 0) {
+          shape = next
+          fit()
+        }
         works.post {
-          player.sized(n, shape.getInt(0), shape.getInt(1))
+          player.sized(n, next.first, next.second)
           player.clock(n, clockOf(said))
         }
       }
@@ -129,6 +134,8 @@ class WebFilm(context: Context, private val agent: () -> String, private val coo
   }
 
   private fun clockOf(said: JSONObject) = said.getJSONObject("clock").run { PageClock(getDouble("time"), getDouble("at"), getDouble("rate"), getBoolean("runs")) }
+
+  private fun shapeOf(said: JSONObject) = said.getJSONArray("size").run { getInt(0) to getInt(1) }
 
   private fun placeOf(said: JSONObject) = said.getJSONObject("place").run { FilmPlace(getDouble("left"), getDouble("top"), getDouble("width"), getDouble("height"), getString("fit")) }
 
@@ -158,7 +165,13 @@ class WebFilm(context: Context, private val agent: () -> String, private val coo
 
   private fun put(place: FilmPlace) {
     layoutParams = FrameLayout.LayoutParams(place.width.roundToInt(), place.height.roundToInt()).apply { setMargins(place.left.roundToInt(), place.top.roundToInt(), 0, 0) }
+    fit()
     visibility = View.VISIBLE
+  }
+
+  private fun fit() {
+    val (width, height) = filmSurface(layoutParams.width, layoutParams.height, shape.first, shape.second)
+    if (width > 0 && height > 0) holder.setFixedSize(width, height)
   }
 
   override fun surfaceCreated(holder: SurfaceHolder) {

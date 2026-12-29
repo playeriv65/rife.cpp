@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rife_panel/src/model/player_status.dart';
 import 'package:rife_panel/src/ports/app_window.dart';
 
+import '../support/memory_handheld.dart';
 import '../support/playback_bench.dart';
 
 /// What the line about the frame rate says after an event (column) in a state (row); - where it cannot come.
@@ -102,6 +103,20 @@ void main() {
     final before = bench.player.commands.length;
     bench.window.turned.add(false); // mpv has not said yes yet, so there is nothing to change
     expect(bench.player.commands, hasLength(before));
+  });
+
+  test('a phone hears how large a film is as it is seen', () {
+    fakeAsync((time) {
+      final phone = MemoryHandheld();
+      final bench = PlaybackBench(time, handheld: phone);
+      ['open', 'sound'].forEach(bench.happens);
+      expect(phone.sizes, isEmpty);
+      ['open', 'found', 'jump', 'open', 'made'].forEach(bench.happens);
+      expect(phone.sizes, [(1920, 1080)]);
+      bench.player.status!.add(const PlayerStatus(address: 'v3', width: 1920, height: 1080, turned: true));
+      time.flushMicrotasks();
+      expect(phone.sizes.last, (1080, 1920));
+    });
   });
 
   group('the speed test', () {

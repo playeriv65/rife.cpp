@@ -143,6 +143,8 @@ class MainActivity : FlutterActivity() {
     if (!small) phone.enlarged()
   }
 
+  fun filmIs(width: Int, height: Int) = film.filmIs(width, height)
+
   /** While a film plays the screen stays on. */
   fun keepScreenOn(on: Boolean) =
     if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

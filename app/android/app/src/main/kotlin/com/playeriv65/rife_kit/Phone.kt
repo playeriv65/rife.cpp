@@ -83,6 +83,11 @@ class Phone(private val activity: MainActivity, private val channel: MethodChann
         setPlaying(call.arguments as Boolean)
         result.success(null)
       }
+      "film" -> {
+        val (width, height) = call.arguments<List<Int>>()!!
+        activity.filmIs(width, height)
+        result.success(null)
+      }
       "volume" -> result.success(sound.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble() / sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
       "setVolume" -> {
         val steps = sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC)

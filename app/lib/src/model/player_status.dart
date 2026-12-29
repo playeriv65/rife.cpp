@@ -70,6 +70,9 @@ class PlayerStatus {
   final int width;
   final int height;
 
+  /// Whether they are shown with a quarter turn, by the file or by the user: a film that was made with a phone held upright.
+  final bool turned;
+
   /// Frames per second of the video, and after the filters.
   final double sourceFps;
   final double fps;
@@ -139,6 +142,7 @@ class PlayerStatus {
     duration: duration,
     width: width,
     height: height,
+    turned: turned,
     sourceFps: sourceFps,
     fps: fps,
     screen: screen,
@@ -161,6 +165,7 @@ class PlayerStatus {
     this.duration = Duration.zero,
     this.width = 0,
     this.height = 0,
+    this.turned = false,
     this.sourceFps = 0,
     this.fps = 0,
     this.screen = const Screen(),

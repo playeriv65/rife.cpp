@@ -12,6 +12,9 @@ abstract interface class Handheld {
   /// While a film plays the screen stays on, and other players are asked to be quiet.
   Future<void> playing(bool on);
 
+  /// Width and height of the film, as it is seen: its surface needs no more pixels than that.
+  Future<void> filmIs(int width, int height);
+
   /// Of everything that the phone plays, 0 to 1.
   Future<double> get volume;
   Future<void> setVolume(double volume);

@@ -131,6 +131,9 @@ class Phone implements Handheld {
   Future<void> playing(bool on) => _channel.invokeMethod('playing', on);
 
   @override
+  Future<void> filmIs(int width, int height) => _channel.invokeMethod('film', [width, height]);
+
+  @override
   Future<double> get volume async => (await _channel.invokeMethod<double>('volume'))!;
   @override
   Future<void> setVolume(double volume) => _channel.invokeMethod('setVolume', volume);

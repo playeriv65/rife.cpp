@@ -83,6 +83,9 @@ class Playback extends ChangeNotifier {
   String? _network;
   (String?, double)? _toldLimit;
 
+  /// Width and height of the last film, as [handheld] was told.
+  (int, int)? _seen;
+
   Drag _drag = Drag.none;
   late final StreamSubscription<Drag> _drags;
   late final List<StreamSubscription<void>> _outside;
@@ -417,6 +420,9 @@ class Playback extends ChangeNotifier {
         if (status.title != _status.title) window.setTitle(status.title.isEmpty ? _name : '${status.title} – $_name');
         final another = status.address != _status.address;
         if (status.playing != _status.playing) handheld?.playing(status.playing);
+        final seen = status.turned ? (status.height, status.width) : (status.width, status.height);
+        if (status.width > 0 && seen != _seen) handheld?.filmIs(seen.$1, seen.$2);
+        if (status.width > 0) _seen = seen;
         final resized = status.width > 0 && (status.width != _status.width || status.height != _status.height);
         if (another) {
           _watch.begin();

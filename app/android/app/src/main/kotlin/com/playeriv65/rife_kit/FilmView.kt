@@ -12,6 +12,8 @@ import android.widget.FrameLayout
 /** Where mpv draws the film: a layer of its own of the system, below that of Flutter, which leaves a hole there. */
 class FilmView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
   private val waiting = mutableListOf<() -> Unit>()
+  private var size = 0 to 0 // of the view
+  private var film = 0 to 0
 
   init {
     setContext(context.applicationContext)
@@ -28,7 +30,19 @@ class FilmView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
 
   fun place(left: Int, top: Int, width: Int, height: Int) {
     layoutParams = FrameLayout.LayoutParams(width, height).apply { setMargins(left, top, 0, 0) }
+    size = width to height
+    fit()
     visibility = View.VISIBLE
+  }
+
+  fun filmIs(width: Int, height: Int) {
+    film = width to height
+    fit()
+  }
+
+  private fun fit() {
+    val (width, height) = filmSurface(size.first, size.second, film.first, film.second)
+    if (width > 0 && height > 0) holder.setFixedSize(width, height)
   }
 
   /** Without a surface mpv decodes nothing for it. */

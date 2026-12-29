@@ -13,6 +13,9 @@ class MemoryHandheld implements Handheld {
   /// Every change of whether a film plays.
   final List<bool> played = [];
 
+  /// Width and height of the films, as they are seen.
+  final List<(int, int)> sizes = [];
+
   Future<void> close() => [films.close(), calls.close(), larger.close()].wait;
 
   @override
@@ -23,6 +26,8 @@ class MemoryHandheld implements Handheld {
   Stream<void> get enlarged => larger.stream;
   @override
   Future<void> playing(bool on) async => played.add(on);
+  @override
+  Future<void> filmIs(int width, int height) async => sizes.add((width, height));
   @override
   Future<double> get volume async => loud;
   @override
