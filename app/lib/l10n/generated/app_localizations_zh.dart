@@ -1595,6 +1595,9 @@ class L10nZh extends L10n {
   String get webDownloads => '下载内容';
 
   @override
+  String get showMonitor => '显示性能监控';
+
+  @override
   String get noDownloads => '还没有下载';
 
   @override

@@ -353,6 +353,10 @@ class Browsing extends ChangeNotifier {
     unawaited(pages.pin(site?.nameIn(language) ?? host, address!, icons.of(host)));
   }
 
+  /// The performance monitor over the videos of all pages, as in the extension.
+  bool get monitor => _preferences['monitor'] == true;
+  set monitor(bool on) => _preferences['monitor'] = on;
+
   bool get bookmarked => library.isBookmark(address!);
   set bookmarked(bool on) {
     library.setBookmark(address!, _tab.title, on: on);

@@ -8,6 +8,7 @@ import '../../model/web_site.dart';
 import '../../ports/web_pages.dart';
 import '../../state/browsing.dart';
 import '../player/video_view.dart';
+import '../room.dart';
 import 'found_pages.dart';
 import 'kept_pages.dart';
 import 'site_sign.dart';
@@ -135,11 +136,12 @@ class _BrowserPageState extends State<BrowserPage> {
   Future<void> _menu() async {
     _focus.unfocus();
     final l10n = L10n.of(context), language = Localizations.localeOf(context).languageCode;
-    final Browsing(:address, :offersIncognito) = _browsing;
+    final Browsing(:address, :offersIncognito, :monitor) = _browsing;
     final chosen = await _over(
       () => _sheet<VoidCallback>((context) {
+        final large = lettersOf(context) > 1.5; // the words need the room of the icons
         Widget line(IconData icon, String text, VoidCallback what, {bool? on}) => ListTile(
-          leading: Icon(icon),
+          leading: large ? null : Icon(icon),
           title: Text(text),
           trailing: on == null
               ? null
@@ -170,6 +172,8 @@ class _BrowserPageState extends State<BrowserPage> {
           line(Icons.bookmarks_outlined, l10n.bookmarks, () => _over(() => _push(BookmarksPage(_browsing)))),
           line(Icons.history, l10n.history, () => _over(() => _push(HistoryPage(_browsing)))),
           line(Icons.download_outlined, l10n.webDownloads, () => _over(() => _push(DownloadsPage(_browsing)))),
+          const Divider(),
+          line(Icons.speed, l10n.showMonitor, () => _browsing.monitor = !monitor, on: monitor),
         ];
       }),
     );

@@ -481,6 +481,7 @@
   "clearHistoryQuestion": "清空全部历史记录？",
   "clear": "清空",
   "webDownloads": "下载内容",
+  "showMonitor": "显示性能监控",
   "noDownloads": "还没有下载",
   "downloadQuestion": "下载这个文件？",
   "downloadStarted": "正在下载 {name}",

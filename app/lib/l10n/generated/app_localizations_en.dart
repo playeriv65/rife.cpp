@@ -1635,6 +1635,9 @@ class L10nEn extends L10n {
   String get webDownloads => 'Downloads';
 
   @override
+  String get showMonitor => 'Show performance monitor';
+
+  @override
   String get noDownloads => 'No downloads yet';
 
   @override

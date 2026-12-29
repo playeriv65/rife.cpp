@@ -60,6 +60,20 @@ void main() {
     await press(tester, find.text(text));
   }
 
+  testWidgets('the performance monitor has one switch for all pages, which is kept', (tester) async {
+    await open(tester);
+    await choose(tester, '显示性能监控');
+    expect(pages.settings, {'level': 'smooth', 'monitor': true});
+    expect(preferences['monitor'], isTrue);
+    expect(pages.covered, isFalse);
+
+    await press(tester, find.byTooltip('菜单'));
+    final line = find.widgetWithText(ListTile, '显示性能监控');
+    expect(tester.widget<Switch>(find.descendant(of: line, matching: find.byType(Switch))).value, isTrue);
+    await press(tester, line);
+    expect(pages.settings, {'level': 'smooth', 'monitor': false});
+  });
+
   testWidgets('a site is opened, gets new frames at once and goes to the home screen', (tester) async {
     await open(tester);
     await tester.tap(find.text('红果短剧'));

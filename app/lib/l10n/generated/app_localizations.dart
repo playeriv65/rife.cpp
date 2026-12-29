@@ -2978,6 +2978,12 @@ abstract class L10n {
   /// **'Downloads'**
   String get webDownloads;
 
+  /// No description provided for @showMonitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Show performance monitor'**
+  String get showMonitor;
+
   /// No description provided for @noDownloads.
   ///
   /// In en, this message translates to:

@@ -551,6 +551,7 @@
   "clearHistoryQuestion": "Clear the whole history?",
   "clear": "Clear",
   "webDownloads": "Downloads",
+  "showMonitor": "Show performance monitor",
   "noDownloads": "No downloads yet",
   "downloadQuestion": "Download this file?",
   "downloadStarted": "Downloading {name}",
