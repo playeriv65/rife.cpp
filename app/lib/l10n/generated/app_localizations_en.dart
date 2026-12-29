@@ -669,11 +669,12 @@ class L10nEn extends L10n {
   String get p99Ms => 'P99 ms';
 
   @override
-  String get p99About => '99 of 100 frames take no longer';
+  String get p99About =>
+      'Time per new frame when 24 fps become 60, the mean over the two between the same source frames. The first takes most of it, the second shares its work. 99 of 100 are no longer';
 
   @override
   String tableAbout(String fps) {
-    return 'Blue labels: the levels of the three presets at $fps fps. Times are for one new frame';
+    return 'Blue labels: the levels of the three presets at $fps fps. Times: mean per new frame, 24 to 60 fps';
   }
 
   @override

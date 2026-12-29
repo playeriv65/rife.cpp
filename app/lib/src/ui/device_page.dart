@@ -113,7 +113,14 @@ class _Facts extends StatelessWidget {
             _buttons(context, l10n),
             if (page.choosesForPages) ...[const SizedBox(height: 16), PagesLevel(page.playback)],
             SizedBox(height: lineGap(context, 12)),
-            PreparationNote(devices: devices, device: device, test: test, fps: page.playback.fps),
+            PreparationNote(
+              devices: devices,
+              device: device,
+              test: test,
+              fps: page.playback.fps,
+              // On a phone the reminder has a line of its own above it, which comes and goes too
+              keepsRoom: width >= 600 || _reminded == null,
+            ),
             const SizedBox(height: 8),
             if (table != null && rest >= facts)
               Row(
@@ -176,6 +183,18 @@ class _Facts extends StatelessWidget {
     return DateUtils.isSameDay(at, DateTime.now()) ? time : '${texts.formatShortMonthDay(at)} $time';
   }
 
+  /// null: nothing reminds of the tuning now.
+  Tuning? get _reminded => switch (page.tuning) {
+    final tuning?
+        when tuning.reminds &&
+            device == devices.used &&
+            test.progress == null &&
+            test.failure == null &&
+            test.sizes.isNotEmpty =>
+      tuning,
+    _ => null,
+  };
+
   Widget _buttons(BuildContext context, L10n l10n) => Wrap(
     spacing: 12,
     runSpacing: lineGap(context, 12),
@@ -210,12 +229,7 @@ class _Facts extends StatelessWidget {
         label: Text(l10n.copyForIssue),
       ),
       if (test.busy) Text(l10n.busyWhenMeasured, style: Theme.of(context).textTheme.bodySmall),
-      if (page.tuning case final tuning?
-          when tuning.reminds &&
-              device == devices.used &&
-              test.progress == null &&
-              test.failure == null &&
-              test.sizes.isNotEmpty)
+      if (_reminded case final tuning?)
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [

@@ -21,12 +21,16 @@ class PreparationNote extends StatelessWidget {
 
   /// Frames per second that films get.
   final int fps;
+
+  /// Whether there is room for a line while it has nothing to say, so that the page does not move when it does.
+  final bool keepsRoom;
   const PreparationNote({
     super.key,
     required this.devices,
     required this.device,
     required this.test,
     required this.fps,
+    required this.keepsRoom,
   });
 
   @override
@@ -59,7 +63,7 @@ class PreparationNote extends StatelessWidget {
       }
     }
     return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: MediaQuery.textScalerOf(context).scale(20)),
+      constraints: BoxConstraints(minHeight: keepsRoom ? MediaQuery.textScalerOf(context).scale(20) : 0),
       child: line,
     );
   }

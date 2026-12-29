@@ -1259,13 +1259,13 @@ abstract class L10n {
   /// No description provided for @p99About.
   ///
   /// In en, this message translates to:
-  /// **'99 of 100 frames take no longer'**
+  /// **'Time per new frame when 24 fps become 60, the mean over the two between the same source frames. The first takes most of it, the second shares its work. 99 of 100 are no longer'**
   String get p99About;
 
   /// No description provided for @tableAbout.
   ///
   /// In en, this message translates to:
-  /// **'Blue labels: the levels of the three presets at {fps} fps. Times are for one new frame'**
+  /// **'Blue labels: the levels of the three presets at {fps} fps. Times: mean per new frame, 24 to 60 fps'**
   String tableAbout(String fps);
 
   /// No description provided for @levelEmpty.

@@ -303,10 +303,10 @@ void main() {
   testWidgets('the table says what the labels and the empty cells are', (tester) async {
     await open(tester, language: 'zh');
     await finish(tester, leftOut: {'2160 480/3'});
-    expect(inside(table, find.text('蓝色标签：补到 60 帧时各预设使用的级别；用时：生成一个新画面所需时间')), findsOneWidget);
+    expect(inside(table, find.text('蓝色标签：补到 60 帧时各预设使用的级别；用时：24 帧补到 60 帧时，平均每个新画面')), findsOneWidget);
     expect(inside(table, find.text('–')), findsNWidgets(3 * 2 + 1)); // every size has four of the six levels
     expect(find.byTooltip('未测速，预设不使用该级别'), findsNWidgets(7));
-    expect(find.byTooltip('99% 的画面用时不超过该值'), findsNWidgets(3));
+    expect(find.byTooltip('99% 的情况不超过该值'), findsNWidgets(3));
   });
 
   testWidgets('a wrong picture, a failure and a missing network are said in the line above the table', (tester) async {
@@ -346,11 +346,13 @@ void main() {
     expect(inside(table, find.text('24.5')), findsNothing);
     expect(find.text('1080p'), findsOneWidget); // the button, and no heading that repeats it
     expect(verdicts(tester), {'60': true, '120': true});
+    expect(inside(table, find.text('1080 lines, 5 blocks')), findsNothing); // a level of larger videos
     await tester.ensureVisible(find.text('4K'));
     await tester.tap(find.text('4K'));
     await tester.pumpAndSettle();
     expect(inside(table, find.text('9.5')), findsNothing);
     expect(inside(table, find.text('24.5')), findsOneWidget);
+    expect(inside(table, find.text('1080 lines, 5 blocks')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

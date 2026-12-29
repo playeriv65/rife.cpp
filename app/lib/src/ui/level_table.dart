@@ -180,7 +180,7 @@ class _Names extends StatelessWidget {
       children: [
         if (lines == null) SizedBox(height: _height(context)),
         cell(Text(l10n.level, style: _head(context))),
-        for (final level in test.levelNames)
+        for (final level in _levelsOf(test, lines))
           if (lines == null)
             cell(
               ExcludeSemantics(child: Text(levelLabel(l10n, level), maxLines: 1)),
@@ -213,6 +213,10 @@ class _Names extends StatelessWidget {
 }
 
 const _rates = [60, 120];
+
+/// The levels that have a line: of the only size that is shown its own, else those of all sizes.
+Iterable<String> _levelsOf(SpeedTest test, int? lines) =>
+    test.levelNames.where((level) => lines == null || test.levelState(lines, level) != null);
 
 /// The columns of one size of video.
 class _Group extends StatelessWidget {
@@ -295,7 +299,7 @@ class _Group extends StatelessWidget {
             ),
           ),
         ),
-        for (final level in test.levelNames) _row(context, l10n, level, common),
+        for (final level in _levelsOf(test, tagged ? null : lines)) _row(context, l10n, level, common),
       ],
     );
   }
