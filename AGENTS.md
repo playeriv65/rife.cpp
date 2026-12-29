@@ -62,10 +62,13 @@ uv build --wheel python                   # the Python package; takes the defaul
 - `tools/ci.sh` holds the checks of the workflows; run them on a computer of your own while working. GitHub runs on main, pull requests and by hand, and computes no network: the tests marked `engine` run only with
   `tools/ci.sh engine`, on a computer with many processors or a GPU (`docs/release.md`). The job `arm` (Linux on ARM) is the exception: it runs a part of them, `tools/ci.sh arm`.
 
-- Logic (states of playback, status line, speed test, choice of level and rate, queue, times, command line) begins with a table of cases that fails, and every
-  bug with a test that shows it; the clock is passed in, so that no test waits. One case per behaviour. Shaders, looks and speed are tried first.
+- What deserves a test: right pictures against the reference; what a user of C, Python, the command line or a player relies on; what lost data, crashed or stopped playback;
+  downloads and signatures. Before writing one, name the fault that no other test finds. Not: texts, colours, sizes, positions, the order of calls, the stand-ins themselves.
+- Where: one test per behaviour, on the lowest level that shows it (`tests/core.cpp` before the program, the program before the app), and not again above it. A new case is a line
+  in a table that exists, and only for a new path in the code; a bug gets a test if no general one can hold it. No test waits: the clock is passed in. Logic begins with the
+  test that fails; shaders, looks and speed are tried first. What takes over 5 s or compiles something says why.
 - Paths of this machine (released weights, mpv, ffmpeg) come from `.env`, see `.env.example`; tests without them are skipped.
-- clang-tidy may need `--extra-arg=-resource-dir=$(clang++ -print-resource-dir)`. With a CUDA build of torch: `uv sync --no-group cpu --group cu130`.
+- `tools/ci.sh lint` runs clang-tidy 23 once per file. By hand it may need `--extra-arg=-resource-dir=$(clang++ -print-resource-dir)`. With a CUDA build of torch: `uv sync --no-group cpu --group cu130`.
 - Tests that play in real time are skipped when other programs kept the processors busy meanwhile; `pytest -rs` says so. Run them on a quiet machine after changes of the plugin.
 - The picture of the network is checked against `tests/reference.py`, which is checked against the released PyTorch code.
 
