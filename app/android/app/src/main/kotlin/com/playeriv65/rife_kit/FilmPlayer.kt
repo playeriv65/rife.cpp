@@ -3,6 +3,8 @@ package com.playeriv65.rife_kit
 import java.io.OutputStream
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -28,7 +30,21 @@ interface Works {
 }
 
 /** Where a video lies in the view of its page, in pixels, and how it fits in there (`object-fit` of CSS). */
-data class FilmPlace(val left: Double, val top: Double, val width: Double, val height: Double, val fit: String)
+data class FilmPlace(val left: Double, val top: Double, val width: Double, val height: Double, val fit: String) {
+  /**
+   * The pixels for it in a view of the size [room]: left, top, width and height. One more on each side than it touches, as the browser rounds the hole in the page in
+   * its own way: beside a film that is smaller than the hole the white ground of the page would show as a line. At the edge of [room] there is nothing to hide.
+   */
+  fun pixels(room: Pair<Int, Int>): List<Int> {
+    fun side(from: Double, size: Double, room: Int): Pair<Int, Int> {
+      val (first, end) = floor(from).toInt() to ceil(from + size).toInt()
+      return (if (first > 0) first - 1 else first) to (if (end < room) end + 1 else end)
+    }
+    val (left, right) = side(this.left, width, room.first)
+    val (top, bottom) = side(this.top, height, room.second)
+    return listOf(left, top, right - left, bottom - top)
+  }
+}
 
 /** How the player makes new frames, as the settings of RIFE Kit have it. [levels]: by the lines of a video, the smallest first; a larger one takes the last. */
 data class FilmSettings(val model: String, val kernels: String, val certificates: String, val megahertz: Int, val levels: List<Pair<Int, String>>) {

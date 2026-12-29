@@ -24,4 +24,11 @@ class FilmSurfaceTest {
     assertEquals(2772 to 1272, of(2772, 1272, 0 to 0))
     assertEquals(0 to 0, of(0, 0, 1920 to 1080))
   }
+
+  @Test fun `no line of the page shows beside a film`() {
+    val room = 1272 to 2176
+    assertEquals(listOf(0, 729, 1272, 718), FilmPlace(0.0, 730.53, 1271.98, 714.94, "contain").pixels(room))
+    assertEquals(listOf(-3, 9, 101, 52), FilmPlace(-3.0, 10.0, 100.0, 50.0, "fill").pixels(room))
+    assertEquals(listOf(0, 0, 1272, 2176), FilmPlace(0.0, 0.0, 1272.0, 2176.0, "contain").pixels(room))
+  }
 }

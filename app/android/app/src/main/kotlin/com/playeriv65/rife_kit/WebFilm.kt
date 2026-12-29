@@ -19,7 +19,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
-import kotlin.math.roundToInt
 import org.json.JSONObject
 
 /**
@@ -190,7 +189,8 @@ class WebFilm(context: Context, private val agent: () -> String, private val coo
       visibility = View.VISIBLE
       return
     }
-    layoutParams = FrameLayout.LayoutParams(place.width.roundToInt(), place.height.roundToInt()).apply { setMargins(place.left.roundToInt(), place.top.roundToInt(), 0, 0) }
+    val (left, top, width, height) = place.pixels((parent as View).run { this.width to this.height })
+    layoutParams = FrameLayout.LayoutParams(width, height).apply { setMargins(left, top, 0, 0) }
     fit()
     visibility = View.VISIBLE
   }

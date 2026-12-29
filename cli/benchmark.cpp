@@ -249,7 +249,7 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
   // Every size gets the same part of it, and three levels are what most sizes need
   const auto progress = [&](int looks) {
     const double done = (static_cast<double>(sizes.size()) + std::min(0.9, looks / 4.)) / static_cast<double>(all.size());
-    run.progress(done, ms_since(begin) / 1e3 * (1 / done - 1));
+    run.progress(done, done > 0 ? ms_since(begin) / 1e3 * (1 / done - 1) : -1);
   };
 
   WarmUp warm_up(!briefly, 0, briefly);
@@ -276,6 +276,7 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
     };
     const auto look_at = [&](int level) {
       run.tell("timing", Json().add("lines", lines).add("level", film->network.name(level)));
+      progress(looks);
       film->network.prepare({level});
       Times gpu;
       bool steady = true;
