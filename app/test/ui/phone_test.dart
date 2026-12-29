@@ -13,6 +13,7 @@ import 'package:rife_panel/src/state/controls.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
 import 'package:rife_panel/src/ui/browser/browser_page.dart';
+import 'package:rife_panel/src/ui/browser/tabs_page.dart';
 import 'package:rife_panel/src/ui/player/controls_view.dart';
 import 'package:rife_panel/src/ui/player/panels.dart';
 import 'package:rife_panel/src/ui/player/video_view.dart';
@@ -179,6 +180,35 @@ void main() {
     }
     expect(find.byType(BrowserPage), findsOneWidget);
     expect(rife.speedTests.single.aborted, isTrue);
+  });
+
+  testWidgets('what is opened from outside comes in front of the pages of the browser', (tester) async {
+    final pages = MemoryWebPages();
+    addTearDown(pages.end);
+    await open(tester, _sizes['phone']!, browser: await memoryBrowser(pages));
+    // Not until all is still: the page loads for ever
+    Future<void> settle() async {
+      for (var i = 0; i < 3; ++i) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+    }
+
+    pages.icon.add('https://a.com/');
+    await settle();
+    await tester.tap(find.byTooltip('Tabs'));
+    await settle();
+    expect(find.byType(TabsPage), findsOneWidget);
+    pages.icon.add('https://b.com/');
+    await settle();
+    expect(find.byType(TabsPage), findsNothing);
+    expect(find.byType(BrowserPage), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Tabs'));
+    await settle();
+    phone.films.add(filmAddress);
+    await settle();
+    expect(find.byType(TabsPage), findsNothing);
+    expect(find.byType(BrowserPage), findsNothing);
   });
 
   testWidgets('fingers on the film', (tester) async {

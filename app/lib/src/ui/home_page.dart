@@ -160,14 +160,16 @@ class _HomePageState extends State<HomePage> {
 
   StreamSubscription<String>? _handed, _asked;
 
-  /// While the browser is open.
+  /// While the browser is open: that, and its page.
   Browsing? _browsing;
+  Route<void>? _browser;
 
   @override
   void initState() {
     super.initState();
     _load();
     _handed = (widget.handed ?? widget.playback.handheld?.handed)?.listen((film) {
+      _leaveBrowser();
       _select(Section.player);
       widget.playback.open(film);
     });
@@ -224,9 +226,23 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  /// Closes what [page] has opened over itself.
+  void _uncover(Route<void> page) => Navigator.of(context).popUntil((one) => one == page);
+
+  void _leaveBrowser() {
+    final browser = _browser;
+    if (browser == null) return;
+    _uncover(browser);
+    Navigator.of(context).pop();
+  }
+
   /// Opens the browser, with [address] or its first page.
   Future<void> _browse([String? address]) async {
-    if (_browsing case final open?) return address == null ? null : open.show(address);
+    if (_browsing case final open?) {
+      if (address == null) return;
+      _uncover(_browser!);
+      return open.show(address);
+    }
     if (!mounted) return;
     _select(Section.tools);
     widget.playback.makeRoom(); // the videos of pages need the GPU too
@@ -237,8 +253,8 @@ class _HomePageState extends State<HomePage> {
       widget.playback.speedTest,
     );
     if (address != null) browsing.show(address);
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => BrowserPage(browsing: browsing)));
-    _browsing = null;
+    await Navigator.of(context).push(_browser = MaterialPageRoute(builder: (_) => BrowserPage(browsing: browsing)));
+    _browsing = _browser = null;
     browsing.dispose();
   }
 
