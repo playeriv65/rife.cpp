@@ -290,16 +290,16 @@ The other tables of levels on this page, but for the next one, show the time of 
 
 ## Between the memory of the computer and the GPU (2026-12-29)
 
-1080p RGB, level `quality` (720/4), ms per new frame, one new picture in and one out, through the Python package. Quadro RTX 6000 (PCIe 3.0 x16) beside a Xeon Gold 5218, 0.2.0 and the present state in turn. The engine alone takes 1.4.
+1080p RGB, level `quality` (720/4), ms per new frame, one new picture in and one out, through the Python package. Quadro RTX 6000 (PCIe 3.0 x16) beside a Xeon Gold 5218, 0.2.0 and 0.2.1 in turn. The engine alone takes 1.4.
 
 | | | float32 | 8 bits |
 |---|---|---:|---:|
 | three calls at a time, memory for the output used before | 0.2.0 | 10.0 | 3.6 |
-| | now | 3.6 | 2.1 |
+| | 0.2.1 | 3.6 | 2.1 |
 | the same, output memory new to the process | 0.2.0 | 17.9 | |
-| | now | 9.5 | |
+| | 0.2.1 | 9.5 | |
 | one call after the other | 0.2.0 | 20.4 | 7.7 |
-| | now | 5.9 | 3.8 |
+| | 0.2.1 | 5.9 | 3.8 |
 
 The first two rows also copy the older picture into the output, as a program does that makes a video. What is left beside the engine, for a picture of 24.9 MB in floating point or 6.2 MB in bytes:
 

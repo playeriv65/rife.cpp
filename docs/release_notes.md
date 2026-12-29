@@ -1,103 +1,65 @@
-The first public release of rife.cpp. It computes new frames between the frames of a video with [RIFE](https://github.com/hzwer/Practical-RIFE), on GPUs with a current driver, or on the processor. 中文见下方。
+Pictures go to the GPU and back faster, and programs can hand them over ahead of time. The rest is as in [0.2.0](https://github.com/playeriv65/rife.cpp/releases/tag/v0.2.0), whose notes say how to start. 中文见下方。
 
 | | Windows x64 | Linux x64 | Linux ARM64 |
 |---|---|---|---|
-| **Command line program `rife`**: videos, folders of pictures; takes the arguments of rife-ncnn-vulkan, with [few differences](https://github.com/playeriv65/rife.cpp/blob/v0.2.0/docs/cli.md#short-form) | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.0/rife.cpp-0.2.0-program-windows-x64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.0/rife.cpp-0.2.0-program-linux-x64.tar.gz) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.0/rife.cpp-0.2.0-program-linux-arm64.tar.gz) |
-| C and C++ library | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.0/rife.cpp-0.2.0-library-windows-x64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.0/rife.cpp-0.2.0-library-linux-x64.tar.gz) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.0/rife.cpp-0.2.0-library-linux-arm64.tar.gz) |
-| Python 3.10 and later | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.0/rife_cpp-0.2.0-py3-none-win_amd64.whl) | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.0/rife_cpp-0.2.0-py3-none-manylinux_2_28_x86_64.whl) | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.0/rife_cpp-0.2.0-py3-none-manylinux_2_28_aarch64.whl) |
-| Filter for mpv with VapourSynth | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.0/rife.cpp-0.2.0-mpv-windows-x64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.0/rife.cpp-0.2.0-mpv-linux-x64.tar.gz) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.0/rife.cpp-0.2.0-mpv-linux-arm64.tar.gz) |
-| Node for ComfyUI, needs the wheel | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.0/rife.cpp-0.2.0-comfyui.zip) | the same | the same |
+| **Command line program `rife`**: videos, folders of pictures; takes the arguments of rife-ncnn-vulkan, with [few differences](https://github.com/playeriv65/rife.cpp/blob/v0.2.1/docs/cli.md#short-form) | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.1/rife.cpp-0.2.1-program-windows-x64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.1/rife.cpp-0.2.1-program-linux-x64.tar.gz) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.1/rife.cpp-0.2.1-program-linux-arm64.tar.gz) |
+| C and C++ library | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.1/rife.cpp-0.2.1-library-windows-x64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.1/rife.cpp-0.2.1-library-linux-x64.tar.gz) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.1/rife.cpp-0.2.1-library-linux-arm64.tar.gz) |
+| Python 3.10 and later | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.1/rife_cpp-0.2.1-py3-none-win_amd64.whl) | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.1/rife_cpp-0.2.1-py3-none-manylinux_2_28_x86_64.whl) | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.1/rife_cpp-0.2.1-py3-none-manylinux_2_28_aarch64.whl) |
+| Filter for mpv with VapourSynth | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.1/rife.cpp-0.2.1-mpv-windows-x64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.1/rife.cpp-0.2.1-mpv-linux-x64.tar.gz) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.1/rife.cpp-0.2.1-mpv-linux-arm64.tar.gz) |
+| Node for ComfyUI, needs the wheel | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v0.2.1/rife.cpp-0.2.1-comfyui.zip) | the same | the same |
 
-Unpack, then in a terminal in that folder (Windows: `.\rife`):
+Python: `python -m pip install -U rife-cpp`.
 
-```
-./rife -i frames/ -o out/                a folder of png, jpg or webp files, twice as many
-./rife -i clip.mp4 -o out.mp4 -r 60      a video, needs ffmpeg
-```
+**Faster in the Python package and the node for ComfyUI.** 1080p RGB, level `quality`, ms per new frame with all copies, Quadro RTX 6000, 2026-12-29. The engine alone takes 1.4 ms of it.
 
-**ffmpeg** is not in the packages. Pictures work without it. Windows: `winget install Gyan.FFmpeg`, then a new terminal; Debian and Ubuntu: `sudo apt install ffmpeg`. Or put `ffmpeg` and `ffprobe` beside `rife`.
+| | 0.2.0 | 0.2.1 |
+|---|---:|---:|
+| float32, three calls at a time | 10.0 | 3.6 |
+| the same, into new memory for every frame, as the node for ComfyUI | 17.9 | 9.5 |
+| float32, one call after the other | 20.4 | 5.9 |
+| 8 bits, three calls at a time | 3.6 | 2.1 |
+| 8 bits, one call after the other | 7.7 | 3.8 |
 
-**New since 2026-12-26**
+On a Radeon 780M, three calls at a time, float32 went from 13.0 to 11.2 ms; 8 bits stayed at 8.2 (2026-12-29). [How it was measured](https://github.com/playeriv65/rife.cpp/blob/v0.2.1/docs/vulkan.md#between-the-memory-of-the-computer-and-the-gpu-2026-12-29).
 
-- **Without a usable GPU the processor computes**, if it has AVX2 or is one of ARM under Linux. `device=cpu` asks for it. A film from 24 to 60 frames per second at 1080p has 41.7 ms per frame of the film; on four cores of a Xeon Gold 5218 the level `360/3` took 39.1 ms on average, P95 43.0 (2026-12-27, [docs/cpu.md](https://github.com/playeriv65/rife.cpp/blob/v0.2.0/docs/cpu.md)).
-- **Packages for Linux on ARM64**.
-- **HDR**: new files from HDR10 and HLG videos keep the mastering display and MaxCLL, with ffmpeg 9.0 or later ([docs/cli.md](https://github.com/playeriv65/rife.cpp/blob/v0.2.0/docs/cli.md)).
-- **The speed test** warms the GPU up until the times stay the same, and only then counts.
+**New functions**
 
-**CUDA**, on NVIDIA GPUs from the RTX 20 series on, in the packages for x64: `backend=cuda` computes the same pictures as Vulkan but for rounding, in 3 to 13% less time on a Quadro RTX 6000, an A40 and an L40S (2026-12-25), and tensors of PyTorch stay on the GPU ([docs/cuda.md](https://github.com/playeriv65/rife.cpp/blob/v0.2.0/docs/cuda.md)). Vulkan is the default.
+- Python: `Interpolator.picture(array)` copies a picture once, straight to where the GPU reads it, which starts on it at once. It replaces `rife.Picture(array)` in a stream; that one still works ([example](https://github.com/playeriv65/rife.cpp/blob/v0.2.1/python/README.md)).
+- C: `rife_prepare` and `rife_release` in [`rife.h`](https://github.com/playeriv65/rife.cpp/blob/v0.2.1/include/rife.h) do the same. Programs made for 0.2.0 run with this library as they are.
 
-**The model** comes along: RIFE 4.25.lite, fine-tuned by us for 10 epochs. It is an experimental prototype. A model trained from scratch comes later; `rife model.list which=all` shows what there is.
+**Also changed**
 
-**Linux** needs glibc 2.28 (Debian 10, Ubuntu 20.04) or later and the Vulkan loader (`libvulkan1`, on Fedora `vulkan-loader`).
+- Pictures in floating point go to the GPU with 16 bits. Those made from 8 or 16 bits give the same new frames as before; others differ from 0.2.0 by up to 0.001 of the range.
+- Arm's Mali GPUs, with the library built for Android: a new frame at 1080p, level `quality`, takes 13.7 instead of 278 ms on a Galaxy Tab S10+ and 90 instead of 1311 on a Lenovo Tab P12 (2026-12-28 and 29, [docs/android.md](https://github.com/playeriv65/rife.cpp/blob/v0.2.1/docs/android.md#phones-and-tablets-of-a-device-farm)).
 
-**Tested on**
-
-| device | pictures compared with PyTorch | date |
-|---|---|---|
-| Quadro RTX 6000, Linux | right | 2026-12-29 |
-| RTX PRO 6000 (Blackwell), L40S, Tesla V100, Linux | right | 2026-12-28 |
-| A40, Linux | right | 2026-12-25 |
-| H100, Linux | right | 2026-12-24 |
-| Radeon 780M, Windows | right | 2026-12-26 |
-| Snapdragon 8 Elite Gen 5, Android, the library | right | 2026-12-28 |
-| without a GPU: processors with AVX2, and of ARM (a virtual computer of GitHub), Linux | right | 2026-12-29 |
-| Mesa's Vulkan for the processor, Linux, x64 and ARM64 | right | 2026-12-29 |
-| the same under Windows: program and Python package | a simple test picture only: right | 2026-12-29 |
-
-**Known limits**
-
-- The files for Windows are not signed, so SmartScreen may warn at the first start.
-- On a new GPU, or after an update of its driver, the first start compiles the kernels, which takes seconds.
-- 0.x: functions and files may change between 0.2 and 0.3, not within 0.2.
-
-Wrong pictures or a crash: [tell us](https://github.com/playeriv65/rife.cpp/issues/new/choose). `rife device.benchmark` checks whether a GPU computes right and how fast it is. `sha256sum.txt` has the checksums. License: Apache-2.0, the weights MIT, parts of others in `NOTICE`.
+Wrong pictures or a crash: [tell us](https://github.com/playeriv65/rife.cpp/issues/new/choose). `sha256sum.txt` has the checksums. License: Apache-2.0, the weights MIT, parts of others in `NOTICE`.
 
 ---
 
 ## 中文
 
-rife.cpp 的第一个公开版本：用 [RIFE](https://github.com/hzwer/Practical-RIFE) 给视频补帧，显卡驱动更新到较新的版本即可，没有显卡也能用处理器算。下载见上面的表：命令行程序 `rife`（参数和 rife-ncnn-vulkan 相同，[少数不同之处](https://github.com/playeriv65/rife.cpp/blob/v0.2.0/docs/cli.md#short-form)）、C/C++ 库、Python 包、mpv（VapourSynth）滤镜、ComfyUI 节点（还需要 Python 包）。
+图片进出显卡更快了，程序也可以提前把图片交给显卡。其余和 [0.2.0](https://github.com/playeriv65/rife.cpp/releases/tag/v0.2.0) 相同，用法见那一版的说明。下载见上面的表；Python 包用 `python -m pip install -U rife-cpp` 更新。
 
-解压后在该文件夹里打开终端（Windows 上写 `.\rife`）：
+**Python 包和 ComfyUI 节点更快。** 1080p RGB，`quality` 级，每个新帧的毫秒数，包含所有拷贝，Quadro RTX 6000，2026-12-29。其中引擎本身用 1.4 ms。
 
-```
-./rife -i frames/ -o out/                一个文件夹的 png、jpg 或 webp，张数翻倍
-./rife -i clip.mp4 -o out.mp4 -r 60      一段视频，需要 ffmpeg
-```
+| | 0.2.0 | 0.2.1 |
+|---|---:|---:|
+| float32，同时三个调用 | 10.0 | 3.6 |
+| 同上，每个新帧写进新分配的内存，ComfyUI 节点就是这样 | 17.9 | 9.5 |
+| float32，一个接一个调用 | 20.4 | 5.9 |
+| 8 位，同时三个调用 | 3.6 | 2.1 |
+| 8 位，一个接一个调用 | 7.7 | 3.8 |
 
-**2026-12-26 以来新增**
+Radeon 780M 上同时三个调用时，float32 从 13.0 降到 11.2 ms，8 位仍是 8.2 ms（2026-12-29）。[测量方法](https://github.com/playeriv65/rife.cpp/blob/v0.2.1/docs/vulkan.md#between-the-memory-of-the-computer-and-the-gpu-2026-12-29)。
 
-- **没有可用的显卡时由处理器计算**，需要支持 AVX2，或是 Linux 下的 ARM 处理器；也可以用 `device=cpu` 指定。1080p 从 24 帧补到 60 帧，原片每帧有 41.7 ms 可用；`360/3` 级在 Xeon Gold 5218 的四个核心上平均用 39.1 ms，P95 为 43.0 ms（2026-12-27，[docs/cpu.md](https://github.com/playeriv65/rife.cpp/blob/v0.2.0/docs/cpu.md)）。
-- **Linux ARM64 的安装包**。
-- **HDR**：HDR10 和 HLG 视频补帧后保留母版显示器信息和 MaxCLL，需要 ffmpeg 9.0 或更新的版本（[docs/cli.md](https://github.com/playeriv65/rife.cpp/blob/v0.2.0/docs/cli.md)）。
-- **测速**会先让显卡热身，等用时稳定后才开始计时。
+**新函数**
 
-**CUDA**：NVIDIA RTX 20 系及以后的显卡可以用 `backend=cuda`，在 x64 的安装包里。画面和 Vulkan 只有舍入误差的差别，在 Quadro RTX 6000、A40 和 L40S 上用时少 3%～13%（2026-12-25），PyTorch 张量可以一直留在显存里（[docs/cuda.md](https://github.com/playeriv65/rife.cpp/blob/v0.2.0/docs/cuda.md)）。默认是 Vulkan。
+- Python：`Interpolator.picture(array)` 只拷贝一次，直接放到显卡读取的地方，显卡立刻开始计算。处理连续画面时用它代替 `rife.Picture(array)`，后者仍然可用（[例子](https://github.com/playeriv65/rife.cpp/blob/v0.2.1/python/README.md)）。
+- C：[`rife.h`](https://github.com/playeriv65/rife.cpp/blob/v0.2.1/include/rife.h) 里的 `rife_prepare` 和 `rife_release` 作用相同。为 0.2.0 编译的程序可以直接换用这个库。
 
-**ffmpeg** 不在包里，处理图片用不到它。Windows 用 `winget install Gyan.FFmpeg` 安装，装完重开终端；Debian、Ubuntu 用 `sudo apt install ffmpeg`；也可以直接把 `ffmpeg` 和 `ffprobe` 放在 `rife` 旁边。
+**其他变化**
 
-**模型**已包含在内：RIFE 4.25.lite，由我们微调 10 轮，是实验性的原型。从头训练的模型以后发布，`rife model.list which=all` 可以看到现有的模型。
+- 浮点图片以 16 位送进显卡。由 8 位或 16 位转换来的图片，结果和以前相同；其他图片和 0.2.0 最多相差取值范围的 0.001。
+- Arm 的 Mali 显卡，使用为 Android 编译的库：1080p、`quality` 级的一个新帧，Galaxy Tab S10+ 从 278 ms 降到 13.7 ms，Lenovo Tab P12 从 1311 ms 降到 90 ms（2026-12-28 和 29 日，[docs/android.md](https://github.com/playeriv65/rife.cpp/blob/v0.2.1/docs/android.md#phones-and-tablets-of-a-device-farm)）。
 
-**Linux** 需要 glibc 2.28（Debian 10、Ubuntu 20.04）或更新的版本，以及 Vulkan 加载器（`libvulkan1`，Fedora 上叫 `vulkan-loader`）。
-
-**在哪些设备上测过**
-
-| 设备 | 和 PyTorch 结果对比 | 日期 |
-|---|---|---|
-| Quadro RTX 6000，Linux | 正确 | 2026-12-29 |
-| RTX PRO 6000（Blackwell）、L40S、Tesla V100，Linux | 正确 | 2026-12-28 |
-| A40，Linux | 正确 | 2026-12-25 |
-| H100，Linux | 正确 | 2026-12-24 |
-| Radeon 780M，Windows | 正确 | 2026-12-26 |
-| 骁龙 8 Elite Gen 5，Android，只测了库 | 正确 | 2026-12-28 |
-| 不用显卡，由处理器计算：支持 AVX2 的处理器和 ARM 处理器（GitHub 的虚拟机），Linux | 正确 | 2026-12-29 |
-| Mesa 的 CPU 版 Vulkan，Linux，x64 和 ARM64 | 正确 | 2026-12-29 |
-| Mesa 的 CPU 版 Vulkan，Windows：命令行程序和 Python 包 | 只试了一张简单的测试图，正确 | 2026-12-29 |
-
-**已知限制**
-
-- Windows 的文件没有签名，第一次运行时 SmartScreen 可能会警告。
-- 换了显卡或更新驱动之后，第一次启动要编译内核，需要几秒。
-- 0.x 阶段，0.2 到 0.3 之间接口和文件可能变化，0.2 之内不变。
-
-画面不对或者崩溃，请[告诉我们](https://github.com/playeriv65/rife.cpp/issues/new/choose)。`rife device.benchmark` 会检查显卡算得对不对、有多快。校验值在 `sha256sum.txt`。许可证 Apache-2.0，权重 MIT，用到的其他项目见 `NOTICE`。
+画面不对或者崩溃，请[告诉我们](https://github.com/playeriv65/rife.cpp/issues/new/choose)。校验值在 `sha256sum.txt`。许可证 Apache-2.0，权重 MIT，用到的其他项目见 `NOTICE`。

@@ -4,6 +4,7 @@ import functools
 import hashlib
 import http.server
 import json
+import re
 import shutil
 import socket
 import subprocess
@@ -16,9 +17,11 @@ import pytest
 from catalog import facts
 from conftest import ABOUT, ROOT, built, random_state
 from convert import layers, write
+from package import version
 
 pytestmark = pytest.mark.skipif(not shutil.which('curl'), reason='needs curl')
 FIRST, LATER = '2026-12-22', '2026-12-24'
+NEXT = re.sub(r'\d+$', lambda n: str(int(n[0]) + 1), version('engine'))  # of the program
 
 
 class Server(http.server.SimpleHTTPRequestHandler):
@@ -175,7 +178,7 @@ def test_an_update_is_the_same_model_with_a_later_date(rife):
     assert rife.states(which='all') == {'first': 'built_in'}
 
 
-@pytest.mark.parametrize('need', ['0.2.1', '0.10', '1.0.0'])
+@pytest.mark.parametrize('need', [NEXT, '0.10', '1.0.0'])
 def test_a_model_for_a_newer_program_is_shown_and_not_downloaded(rife, need):
     rife.offer(rife.entry('extra', minAppVersion=need))
     item = rife('model.list', which='all')['items'][1]

@@ -157,6 +157,9 @@ def test_links_of_a_packed_text_lead_to_its_version(made):
             links = re.findall(r'\]\(([^)]+)\)|(?:src|srcset|href)="([^"]+)"', text)
             assert links and all(re.match('https://|#', a or b) for a, b in links), paper
     assert f'https://github.com/playeriv65/rife.cpp/blob/v{ENGINE}/include/rife.h' in text or paper == 'cli.md'
+    with zipfile.ZipFile(files[f'rife.cpp-{ENGINE}-comfyui.zip']) as z:
+        text = z.read(f'rife.cpp-{ENGINE}-comfyui/rife-cpp/README.md').decode()
+    assert f'https://github.com/playeriv65/rife.cpp/blob/v{ENGINE}/docs/cuda.md' in text and '](../' not in text
 
 
 @pytest.mark.parametrize(

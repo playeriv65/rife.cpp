@@ -247,6 +247,7 @@ def build(what, parts, assets, work):
     if what == 'engine':
         node = work / f'rife.cpp-{version("engine")}-comfyui'
         shutil.copytree(ROOT / 'comfyui', node / 'rife-cpp', ignore=shutil.ignore_patterns('__pycache__'))
+        add_paper(ROOT / 'comfyui/README.md', node / 'rife-cpp/README.md', 'engine')
         for paper in ('LICENSE', 'NOTICE'):
             shutil.copy(ROOT / paper, node / 'rife-cpp')
 
