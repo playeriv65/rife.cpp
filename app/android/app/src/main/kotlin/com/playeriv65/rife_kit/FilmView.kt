@@ -79,6 +79,9 @@ class FilmView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
       System.loadLibrary("mpv_host")
     }
 
+    /** The player ends, before the Dart that started it does. */
+    @JvmStatic external fun end()
+
     @JvmStatic private external fun setContext(context: Context)
 
     @JvmStatic private external fun setSurface(surface: Surface?, hdr: String)

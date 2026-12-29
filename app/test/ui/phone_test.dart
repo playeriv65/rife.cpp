@@ -209,11 +209,10 @@ void main() {
     await toBrowser();
     expect(pages.calls.last, contains('https://m.weibo.cn/'));
     pages.say('https://m.weibo.cn/', title: 'Weibo');
-    await back(); // from the page to the sites
-    expect(find.byType(BrowserPage), findsOneWidget);
     await back();
     expect(find.byType(BrowserPage), findsNothing);
     expect(chosen(), 1);
+    expect(parts.library.tabs.single.address, 'https://m.weibo.cn/');
 
     await tester.tap(find.text('Tools'));
     await tester.pumpAndSettle();

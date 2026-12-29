@@ -75,9 +75,13 @@ class MainActivity : FlutterActivity() {
     phone.onPermissions(request)
   }
 
+  /** "Back" on the last page: as Android does it for apps without pages of their own, the app stays as it is behind the home screen. */
+  override fun popSystemNavigator() = moveTaskToBack(true)
+
   override fun onDestroy() {
     web.close()
     phone.close()
+    FilmView.end()
     super.onDestroy()
   }
 

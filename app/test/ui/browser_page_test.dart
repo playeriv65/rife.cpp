@@ -144,7 +144,7 @@ void main() {
     expect(pages.settings!['level'], 'quality');
   });
 
-  testWidgets('back leaves the full screen, then the page, then the site', (tester) async {
+  testWidgets('back leaves the full screen, then the page', (tester) async {
     await open(tester);
     browsing.open('https://x.com');
     await tester.pump();
@@ -158,10 +158,7 @@ void main() {
     await back();
     await loaded(tester, 'https://x.com/a', back: true);
     await back();
-    await loaded(tester, 'https://x.com/');
-    await back();
-    expect(pages.calls.skip(1), ['leaveFull', 'back', 'drop 1']);
-    expect(find.text('YouTube'), findsOneWidget);
+    expect(pages.calls.skip(1), ['leaveFull', 'back']);
   });
 
   testWidgets('words that are typed are searched for, with suggestions', (tester) async {

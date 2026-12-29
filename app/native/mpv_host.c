@@ -15,7 +15,10 @@
 typedef void (*ended_fn)(int unused);
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t gone = PTHREAD_COND_INITIALIZER;
 static mpv_handle *mpv;
+static int runs;  // from its start until nothing is left of it
+static ended_fn told;  // null: whoever started mpv is not there any more
 
 #ifdef __ANDROID__
 static jobject surface;
@@ -69,10 +72,20 @@ JNIEXPORT void JNICALL Java_com_playeriv65_rife_1kit_FilmView_setSize(JNIEnv *en
   pthread_mutex_unlock(&lock);
 }
 
+// The activity ends and with it the Dart that started mpv; the process may live on for the next activity
+JNIEXPORT void JNICALL Java_com_playeriv65_rife_1kit_FilmView_end(JNIEnv *env, jclass cls) {
+  (void)env, (void)cls;
+  pthread_mutex_lock(&lock);
+  told = NULL;
+  if (mpv) mpv_command_string(mpv, "quit");
+  pthread_mutex_unlock(&lock);
+}
+
 #endif
 
 // Until `quit`, whoever says it
-static void *watch(void *ended) {
+static void *watch(void *unused) {
+  (void)unused;
   while (mpv_wait_event(mpv, -1)->event_id != MPV_EVENT_SHUTDOWN) {
   }
   pthread_mutex_lock(&lock);
@@ -80,7 +93,11 @@ static void *watch(void *ended) {
   mpv = NULL;
   pthread_mutex_unlock(&lock);
   mpv_terminate_destroy(over);
-  ((ended_fn)ended)(0);
+  pthread_mutex_lock(&lock);
+  if (told) told(0);
+  told = NULL, runs = 0;
+  pthread_cond_broadcast(&gone);
+  pthread_mutex_unlock(&lock);
   return NULL;
 }
 
@@ -88,7 +105,8 @@ static void *watch(void *ended) {
 __attribute__((visibility("default"))) char *kit_mpv_start(const char *const *options, int count, ended_fn ended) {
   char *wrong = NULL;
   pthread_mutex_lock(&lock);
-  if (mpv || !(mpv = mpv_create())) {
+  while (runs && !told) pthread_cond_wait(&gone, &lock);  // that of an activity before this one
+  if (runs || !(mpv = mpv_create())) {
     pthread_mutex_unlock(&lock);
     asprintf(&wrong, "mpv runs already or cannot start");
     return wrong;
@@ -102,13 +120,14 @@ __attribute__((visibility("default"))) char *kit_mpv_start(const char *const *op
     if (code < 0) asprintf(&wrong, "%s", mpv_error_string(code));
   }
   pthread_t thread;
-  if (!wrong && pthread_create(&thread, NULL, watch, (void *)ended)) asprintf(&wrong, "no thread for mpv");
+  if (!wrong && pthread_create(&thread, NULL, watch, NULL)) asprintf(&wrong, "no thread for mpv");
   if (wrong) {
     mpv_terminate_destroy(mpv);
     mpv = NULL;
     goto done;
   }
   pthread_detach(thread);
+  told = ended, runs = 1;
 #ifdef __ANDROID__
   show();
 #endif

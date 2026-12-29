@@ -107,7 +107,7 @@ class _BrowserPageState extends State<BrowserPage> {
     } else if (page?.back ?? false) {
       unawaited(_browsing.pages.back());
     } else {
-      _browsing.home();
+      Navigator.of(context).pop(); // the tab stays as it is for the next time
     }
   }
 
