@@ -410,7 +410,7 @@ class L10nEn extends L10n {
 
   @override
   String get processorSlowerReasons =>
-      'Usual reasons: the computer runs on battery or saves power, or another program uses the processor.';
+      'Usual reasons: the device runs on battery or saves power, or another program uses the processor.';
 
   @override
   String get processorFailed => 'The computation stopped, possibly for lack of memory.';
@@ -444,7 +444,7 @@ class L10nEn extends L10n {
 
   @override
   String measuredBusy(String gpu) {
-    return 'Time per new frame on $gpu. The computer was busy then, so it may be too long.';
+    return 'Time per new frame on $gpu. The device was busy then, so it may be too long.';
   }
 
   @override
@@ -651,13 +651,13 @@ class L10nEn extends L10n {
 
   @override
   String get slowerReasons =>
-      'Usual reasons: the computer runs on battery or saves power, or another program uses the GPU.';
+      'Usual reasons: the device runs on battery or saves power, or another program uses the GPU.';
 
   @override
   String get measureAgain => 'Measure again';
 
   @override
-  String get busyWhenMeasured => 'The computer was busy while it was measured.';
+  String get busyWhenMeasured => 'The device was busy while it was measured.';
 
   @override
   String get copyForIssue => 'Copy as text';

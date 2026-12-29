@@ -403,7 +403,7 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get processorSlowerReasons => '常见原因：电脑使用电池供电、处于省电模式，或其他程序正在占用处理器。';
+  String get processorSlowerReasons => '常见原因：设备使用电池供电、处于省电模式，或其他程序正在占用处理器。';
 
   @override
   String get processorFailed => '计算中断，可能是内存不足。';
@@ -436,7 +436,7 @@ class L10nZh extends L10n {
 
   @override
   String measuredBusy(String gpu) {
-    return '$gpu 生成一个新画面的用时。测速时电脑负载较高，结果可能偏慢。';
+    return '$gpu 生成一个新画面的用时。测速时设备负载较高，结果可能偏慢。';
   }
 
   @override
@@ -640,13 +640,13 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get slowerReasons => '常见原因：电脑使用电池供电、处于省电模式，或其他程序正在使用显卡。';
+  String get slowerReasons => '常见原因：设备使用电池供电、处于省电模式，或其他程序正在使用显卡。';
 
   @override
   String get measureAgain => '重新测速';
 
   @override
-  String get busyWhenMeasured => '测速时电脑负载较高，结果可能偏慢。';
+  String get busyWhenMeasured => '测速时设备负载较高，结果可能偏慢。';
 
   @override
   String get copyForIssue => '复制为文本';

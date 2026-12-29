@@ -666,7 +666,7 @@ void main() {
       await tap(tester, find.text('Open file'));
       await report(tester, _playing());
       await openSmooth(tester);
-      expect(find.textContaining('The computer was busy'), findsOneWidget);
+      expect(find.textContaining('The device was busy'), findsOneWidget);
       expect((store.values['speed'] as Json?)?.values.nonNulls ?? const [], hasLength(settled ? 0 : 1));
     });
   }

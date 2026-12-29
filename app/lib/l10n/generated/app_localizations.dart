@@ -797,7 +797,7 @@ abstract class L10n {
   /// No description provided for @processorSlowerReasons.
   ///
   /// In en, this message translates to:
-  /// **'Usual reasons: the computer runs on battery or saves power, or another program uses the processor.'**
+  /// **'Usual reasons: the device runs on battery or saves power, or another program uses the processor.'**
   String get processorSlowerReasons;
 
   /// No description provided for @processorFailed.
@@ -857,7 +857,7 @@ abstract class L10n {
   /// No description provided for @measuredBusy.
   ///
   /// In en, this message translates to:
-  /// **'Time per new frame on {gpu}. The computer was busy then, so it may be too long.'**
+  /// **'Time per new frame on {gpu}. The device was busy then, so it may be too long.'**
   String measuredBusy(String gpu);
 
   /// No description provided for @notSmooth.
@@ -1223,7 +1223,7 @@ abstract class L10n {
   /// No description provided for @slowerReasons.
   ///
   /// In en, this message translates to:
-  /// **'Usual reasons: the computer runs on battery or saves power, or another program uses the GPU.'**
+  /// **'Usual reasons: the device runs on battery or saves power, or another program uses the GPU.'**
   String get slowerReasons;
 
   /// No description provided for @measureAgain.
@@ -1235,7 +1235,7 @@ abstract class L10n {
   /// No description provided for @busyWhenMeasured.
   ///
   /// In en, this message translates to:
-  /// **'The computer was busy while it was measured.'**
+  /// **'The device was busy while it was measured.'**
   String get busyWhenMeasured;
 
   /// No description provided for @copyForIssue.
