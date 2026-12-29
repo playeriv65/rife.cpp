@@ -51,7 +51,7 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --corner <0-6>        voltage level of the DSP, where the device has one that the engine uses (src/engine/vulkan/hexagon/hexagon.h)
   --on-chip <MB>        of the DSP's memory, as if it had no more
   --gpu-only            without it
-  --gpu-mhz <n>         Android with an Adreno: not above this clock
+  --gpu-mhz <n>         Android with an Adreno: at about this clock
   --untested-dsp        also on a generation of the DSP that nobody has tried yet (docs/hexagon.md)
   --statistics          what the driver's compiler says about every kernel
   --code <directory>    also its machine code, one file per kernel
@@ -794,7 +794,7 @@ int run(const Options& o) {
   if (!o.found.empty() && !o.search) Found::read(o.found).use(vk);
 #endif
 #ifdef __ANDROID__
-  if (o.gpu_mhz > 0) limit_clock(static_cast<int>(o.gpu_mhz));
+  if (o.gpu_mhz > 0) vk.ask_for_clock(static_cast<int>(o.gpu_mhz));
 #endif
   vk.instruments.code = !o.code.empty();
   const Device& d = vk.d;

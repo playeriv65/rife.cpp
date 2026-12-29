@@ -457,7 +457,7 @@ const Parameter kLevel{
 const Parameter kDevice{"device", Parameter::kString, "GPU, or cpu for the processor; without a choice the first of device.list", "0", false, {},
                         {},       "device.list"};
 const Parameter kClock{
-    "gpu_mhz", Parameter::kInteger, "an Adreno GPU stays at or below this clock, which saves power; 0: as its driver wants", 0, false, {}, {}, "", 0, 10000};
+    "gpu_mhz", Parameter::kInteger, "an Adreno GPU works at about this clock, which saves power; 0: as its driver wants", 0, false, {}, {}, "", 0, 10000};
 const Parameter kBackend{"backend",
                          Parameter::kString,
                          "what computes: cuda is for NVIDIA GPUs only, has its own file beside this program, and counts the devices itself (docs/cuda.md)",

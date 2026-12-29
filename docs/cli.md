@@ -180,7 +180,7 @@ time, without a video or a player. Its items, the fastest level first:
 Every speed test keeps the GPU busy until its times stay the same, and only then begins to count: after a pause the clock rises in steps. `settled` beside `items`, and in the result of `device.presets`, is false
 where they never did, because other programs used the GPU; the times may be too long then.
 
-`gpu_mhz` holds an Adreno GPU at or below a clock, as a player on a phone does (`rife_options.gpu_megahertz`); other GPUs take no notice of it.
+`gpu_mhz` holds an Adreno GPU at a clock, as a player on a phone does (`rife_options.gpu_megahertz`); other GPUs take no notice of it.
 
 A level keeps up if `gpu_p95_ms` is well below the time per new frame, 20.8 ms for the 48 new ones per second of 24 to 60. The other times do not tell that: a GPU that rests between frames lowers its clock, and
 then even the fastest level takes long.

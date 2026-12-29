@@ -2,11 +2,12 @@
 #pragma once
 #include <map>
 #include <memory>
+#include <set>
 
 #include "network.h"
 
-// The GPU stays at or below this clock while it works for this process, if its kernel driver is that of an Adreno. Only the first call of a process counts
-void limit_clock(int megahertz);
+// All of this process, for whatever it uses the GPU
+std::set<DriverContext> driver_contexts();
 
 class SystemBuffers {
  public:

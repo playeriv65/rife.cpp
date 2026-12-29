@@ -147,8 +147,8 @@ JNIEXPORT void JNICALL NAME(wake)(JNIEnv *env, jclass cls, jlong at) {
   mpv_wakeup(((struct client *)(intptr_t)at)->mpv);
 }
 
-// The lowest and the highest clock of a Qualcomm GPU for this process, as limit_clock in src/engine/vulkan/android.cpp sets the highest one. What the driver says, as errno: it takes one profile for each process,
-// only while the GPU is awake, and then answers EINVAL to every other one. ENODEV: another GPU
+// The lowest and the highest clock of a Qualcomm GPU for this process, as ask_at_most in src/engine/vulkan/android.cpp sets the highest one. What the driver says, as errno: it takes one profile for each process,
+// only while the GPU is awake, and then answers EINVAL to every other one. ENODEV: another GPU. The GPU drops it while another program uses it, and until it has slept
 JNIEXPORT jint JNICALL NAME(holdClock)(JNIEnv *env, jclass cls, jint megahertz) {
   (void)env, (void)cls;
   uint32_t attributes[14]; // struct kgsl_dcvs_attrs: the lowest, the highest ...

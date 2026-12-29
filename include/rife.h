@@ -96,9 +96,9 @@ typedef struct rife_options {
   int realtime;       // 1: for playback. A level that is asked for (rife_pick_level, rife_level_ready) is made ready and timed on a thread of low priority, and
                       // then the faster ones that rife_pick_level may need instead. 0: for files. Every level is made ready when it is first asked for
   const char* cache;  // directory for the compiled kernels, which makes the next start fast; NULL: the user's cache directory
-  // Android with an Adreno GPU: it stays at or below this clock while it works for this process. Its driver asks for the highest one whenever it computes; a
-  // lower one saves 25 to 30% of the phone's power (docs/android.md). The system takes it once: the first value of a process counts until its end. 0: as the
-  // driver wants
+  // Android with an Adreno GPU: it works at about this clock, and not above it while no other program uses it. Its driver asks for the highest one whenever a
+  // program computes; a lower one saves 25 to 30% of the phone's power (docs/android.md). As a limit the system takes the first value of a process until its
+  // end. 0: as the driver wants
   int gpu_megahertz;
   int off;                    // sum of the parts (rife_part) that are turned off
   const char* output_filter;  // with which the output samples the frames: "bspline9", "catmull_rom" or "bilinear"; NULL: that of the model file

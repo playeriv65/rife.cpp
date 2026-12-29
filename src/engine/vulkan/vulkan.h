@@ -8,7 +8,9 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "../engine.h"
@@ -116,6 +118,15 @@ inline std::string uuid_text(const uint8_t* u) {
   return s;
 }
 
+#ifdef __ANDROID__
+// What a Vulkan device is to the kernel driver of an Adreno, and the open file that it belongs to
+struct DriverContext {
+  int file;
+  uint32_t id;
+  bool operator<(const DriverContext& o) const { return std::tie(file, id) < std::tie(o.file, o.id); }
+};
+#endif
+
 class Vulkan {
  public:
   static std::vector<Engine::Gpu> gpus();  // the best one first
@@ -195,6 +206,11 @@ class Vulkan {
   void send_setup();
   void enqueue(VkCommandBuffer c, VkFence done);
   void wait(VkFence done) const;  // and resets it
+#ifdef __ANDROID__
+  // An Adreno's driver asks for the highest clock whenever a program computes. After this it does not, and the GPU works at about this clock unless it has too
+  // much to do
+  void ask_for_clock(int megahertz);
+#endif
   // Records, submits, waits. meanwhile: called when the GPU has it
   void run(const std::function<void(VkCommandBuffer)>& f, const std::function<void()>& meanwhile = {});
   void run(const Program& p, const std::function<void()>& meanwhile = {}) {
@@ -258,6 +274,9 @@ class Vulkan {
   // What new things need once: recorded now, submitted together before the next work
   VkCommandBuffer setup();
   std::mutex queue_mutex_;
+#ifdef __ANDROID__
+  std::set<DriverContext> contexts_;  // of `dev`
+#endif
   VkBuffer make_buffer(size_t size, VkBufferUsageFlags usage, bool shared = false);
   VkImage make_image(int w, int h, VkFormat format, bool linear, VkImageUsageFlags usage, bool shared = false);
   size_t take_shared(size_t size, size_t alignment);

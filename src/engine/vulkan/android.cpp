@@ -6,12 +6,16 @@
 #include <vulkan/vulkan_android.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cstring>
+#include <filesystem>
 #include <iterator>
 #include <string>
 
 #include "../../core/failure.h"
 #include "../shaders/args.h"
+
+namespace fs = std::filesystem;
 
 namespace {
 constexpr size_t kKept = 48;  // a decoder has up to 20 buffers, a screen a few
@@ -22,10 +26,29 @@ F function(const Vulkan& vk, const char* name) {
 }
 }  // namespace
 
-// Qualcomm's kernel driver lets a process register one profile for the clock of the GPU: include/uapi/linux/msm_kgsl.h, KGSL_PROP_DCVS_PROFILE. The call goes
-// through the file that the Vulkan driver has open
-void limit_clock(int megahertz) {
-  constexpr uint32_t kProfile = 0x33;
+// Requests to Qualcomm's kernel driver: include/uapi/linux/msm_kgsl.h, IOCTL_KGSL_SETPROPERTY. They return an errno
+static int set_property(int file, uint32_t type, void* value, size_t bytes) {
+  struct {
+    uint32_t type;
+    void* value;
+    size_t bytes;
+  } property = {type, value, bytes};
+  return ioctl(file, _IOW(0x09, 0x32, property), &property) ? errno : 0;
+}
+
+// The GPU does not go below a share of its highest clock, in percent, while it works for this context. Lasts as long as the context
+static int ask_at_least(const DriverContext& context, const uint32_t* percent) {
+  struct {
+    uint32_t type, context;
+    const void* data;
+    size_t bytes;
+  } constraint = {1, context.id, percent, sizeof(*percent)};                 // KGSL_CONSTRAINT_PWRLEVEL
+  return set_property(context.file, 0x12, &constraint, sizeof(constraint));  // KGSL_PROP_PWR_CONSTRAINT
+}
+
+// The GPU does not go above this clock while it works for this process alone. The driver takes that once, and only while the GPU is awake: else it says 0 and
+// forgets it
+static int ask_at_most(int file, int megahertz) {
   uint32_t attributes[14];                                                // struct kgsl_dcvs_attrs: the second one is the highest clock in MHz
   std::fill(std::begin(attributes), std::end(attributes), ~uint32_t{0});  // not used
   attributes[1] = static_cast<uint32_t>(megahertz);
@@ -33,18 +56,72 @@ void limit_clock(int megahertz) {
     uint64_t attributes;
     uint32_t bytes, padding;
   } profile = {reinterpret_cast<uintptr_t>(attributes), sizeof(attributes), 0};
-  struct {
-    uint32_t type;
-    void* value;
-    size_t bytes;
-  } property = {kProfile, &profile, sizeof(profile)};
-  for (int file = 0; file < 1024; ++file) {
-    char name[64];
-    const ssize_t length = readlink(("/proc/self/fd/" + std::to_string(file)).c_str(), name, sizeof(name));
-    if (length <= 0 || std::string(name, length) != "/dev/kgsl-3d0") continue;
-    ioctl(file, _IOW(0x09, 0x32, property), &property);  // IOCTL_KGSL_SETPROPERTY; an error leaves the clock as it was
-    return;
+  return set_property(file, 0x33, &profile, sizeof(profile));  // KGSL_PROP_DCVS_PROFILE
+}
+
+std::set<DriverContext> driver_contexts() {
+  constexpr uint32_t kMost = 1024;  // the driver has 819
+  std::set<DriverContext> all;
+  std::error_code none;
+  for (const auto& entry : fs::directory_iterator("/proc/self/fd", none)) {
+    if (fs::read_symlink(entry.path(), none) != "/dev/kgsl-3d0") continue;
+    const int file = std::stoi(entry.path().filename().string());
+    // A request without data changes nothing. The driver looks for the context first (EINVAL), then for the data (EFAULT)
+    for (uint32_t id = 1; id < kMost; ++id)
+      if (ask_at_least({file, id}, nullptr) == EFAULT) all.insert({file, id});
   }
+  return all;
+}
+
+void Vulkan::ask_for_clock(int megahertz) {
+  constexpr int kHighest = 1200;  // MHz, of an Adreno 840; no program can ask the driver for it
+  const uint32_t percent = static_cast<uint32_t>(std::clamp(100 * megahertz / kHighest, 2, 100));
+  const auto ask_all = [&] { return std::all_of(contexts_.begin(), contexts_.end(), [&](const DriverContext& c) { return !ask_at_least(c, &percent); }); };
+  // Older GPUs know the lowest and the highest clock only: there the driver goes on as it wants
+  if (contexts_.empty() || !ask_all()) return;
+
+  // The Vulkan driver asks for the highest clock with every submission that computes, until the queue has drawn once: a pass with an attachment that it clears.
+  // Then it takes its last request back, so ours comes after it. A limit alone is not enough: the GPU drops it as soon as another program uses it, and until it
+  // has slept, which it does not while a film plays (docs/android.md)
+  constexpr uint32_t kSize = 16;
+  constexpr VkFormat kFormat = VK_FORMAT_R8G8B8A8_UNORM;
+  const VkImage image = make_image(kSize, kSize, kFormat, false, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
+  VkMemoryRequirements needed;
+  GetImageMemoryRequirements(dev, image, &needed);
+  const Place place = on_gpu(needed);
+  check(BindImageMemory(dev, image, place.memory, place.at), "image");
+  const VkImageView attachment = view(image, kFormat);
+
+  const VkAttachmentDescription cleared = {0,
+                                           kFormat,
+                                           VK_SAMPLE_COUNT_1_BIT,
+                                           VK_ATTACHMENT_LOAD_OP_CLEAR,
+                                           VK_ATTACHMENT_STORE_OP_STORE,
+                                           VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                                           VK_ATTACHMENT_STORE_OP_DONT_CARE,
+                                           VK_IMAGE_LAYOUT_UNDEFINED,
+                                           VK_IMAGE_LAYOUT_GENERAL};
+  const VkAttachmentReference first = {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+  const VkSubpassDescription subpass = {0, VK_PIPELINE_BIND_POINT_GRAPHICS, 0, nullptr, 1, &first, nullptr, nullptr, 0, nullptr};
+  const VkRenderPassCreateInfo pi = {VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, nullptr, 0, 1, &cleared, 1, &subpass, 0, nullptr};
+  VkRenderPass pass = VK_NULL_HANDLE;
+  check(::function<PFN_vkCreateRenderPass>(*this, "vkCreateRenderPass")(dev, &pi, nullptr, &pass), "render pass");
+  const VkFramebufferCreateInfo fi = {VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, nullptr, 0, pass, 1, &attachment, kSize, kSize, 1};
+  VkFramebuffer frame = VK_NULL_HANDLE;
+  const VkResult made = ::function<PFN_vkCreateFramebuffer>(*this, "vkCreateFramebuffer")(dev, &fi, nullptr, &frame);
+  if (made == VK_SUCCESS) {
+    run([&](VkCommandBuffer c) {
+      const VkClearValue black = {};
+      const VkRenderPassBeginInfo bi = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, nullptr, pass, frame, {{0, 0}, {kSize, kSize}}, 1, &black};
+      ::function<PFN_vkCmdBeginRenderPass>(*this, "vkCmdBeginRenderPass")(c, &bi, VK_SUBPASS_CONTENTS_INLINE);
+      ::function<PFN_vkCmdEndRenderPass>(*this, "vkCmdEndRenderPass")(c);
+    });
+    ::function<PFN_vkDestroyFramebuffer>(*this, "vkDestroyFramebuffer")(dev, frame, nullptr);
+  }
+  ::function<PFN_vkDestroyRenderPass>(*this, "vkDestroyRenderPass")(dev, pass, nullptr);
+  check(made, "framebuffer");
+  ask_all();
+  ask_at_most(contexts_.begin()->file, megahertz);  // the GPU has just worked and is awake
 }
 
 struct SystemBuffers::Imported {

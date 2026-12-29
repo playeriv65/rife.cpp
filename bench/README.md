@@ -29,6 +29,8 @@ bench/screen/build.sh build-phone out && cp build-phone/librife_dsp_v81.so model
 adb shell sh /data/local/tmp/screen/show.sh film.mp4 40 24 --model model.gguf --level 3 --mhz 700
 ```
 
+`./clock model.gguf` on the phone: does the GPU stay at the clock that it was asked for when another program uses it (docs/android.md, "The clock").
+
 `./buffers model.gguf` on the phone: is a frame in a buffer of the system the one that the library puts into memory, upright and turned.
 
 The list before a release, on the phone's battery: `python bench/check_phone.py build-phone out model.gguf clip.bin film.mp4 film4k.mp4`.

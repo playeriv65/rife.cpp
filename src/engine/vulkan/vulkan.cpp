@@ -20,6 +20,9 @@
 #include <dlfcn.h>
 #include <unistd.h>
 #endif
+#ifdef __ANDROID__
+#include "android.h"
+#endif
 
 namespace fs = std::filesystem;
 
@@ -555,6 +558,9 @@ void Vulkan::create_device() {
     computes = i;
     if (!(families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT)) computes_only = i;
   }
+#ifdef __ANDROID__
+  if (d.vendor == QUALCOMM) computes_only = -1;  // both families are the same to the kernel driver, and ask_for_clock has to draw
+#endif
   family_ = static_cast<uint32_t>(computes_only >= 0 ? computes_only : computes);
 
   const float priority = 1;
@@ -565,7 +571,14 @@ void Vulkan::create_device() {
   }
   const VkDeviceCreateInfo ci = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &f,         0,      static_cast<uint32_t>(queues.size()), queues.data(), 0, nullptr,
                                  static_cast<uint32_t>(use.size()),    use.data(), nullptr};
+#ifdef __ANDROID__
+  const std::set<DriverContext> others = driver_contexts();
+#endif
   check(CreateDevice(phys_, &ci, nullptr, &dev), "opening " + d.name);
+#ifdef __ANDROID__
+  for (const DriverContext& c : driver_contexts())
+    if (!others.count(c)) contexts_.insert(c);
+#endif
 #define X(name)                                                              \
   name = reinterpret_cast<PFN_vk##name>(GetDeviceProcAddr(dev, "vk" #name)); \
   if (!name) refuse("the driver has no vk" #name);

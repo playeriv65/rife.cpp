@@ -69,8 +69,7 @@ Seen on a OnePlus 15 (Android 16, screen with HDR10, HLG, HDR10+ and Dolby Visio
 - 24 to 60 frames per second at 1080p, 720 lines, block 4, 3671 pictures in 61 s: 16.7 ms apart in the mean, P90, P95 and P99 16.6, max 33. The 20 longer ones are none of the network's: the screen runs at 60.2 Hz, so one refresh in 4.4 s
   has no new picture, and the test film has a cut in its time stamps every 10 s. The same film mapped to SDR: 19 and 20.
 - Power of the whole phone at that level, a dark film: 1.9 W in HDR and 2.1 W mapped to SDR, 5 passes each. Two more passes in HDR took 3.0 W from beginning to end, without late frames.
-  On 2026-12-28 one of four passes in HDR (three dark, one bright) did again, at 3.0 W instead of 1.9 to 2.0: the GPU was busy 20% of the time instead of 45% with the same frames, so it probably ran above the limit of its clock (see "Power"). Why the limit
-  did not hold is not known. Without new frames: 0.7 W in HDR, 0.8 to 0.9 W mapped to SDR, one pass each for a dark and a bright film.
+  That was the GPU at 1200 MHz in spite of its limit (see "The clock"), not HDR. Without new frames: 0.7 W in HDR, 0.8 to 0.9 W mapped to SDR, one pass each for a dark and a bright film.
 - 4K at 24 frames per second plays with 60 as well; with the preset "Balanced" the player goes down to 480 lines there, in SDR as in HDR.
 
 `app/test/android/pixels` checks this on a phone without showing anything: the surface is one that can be read, and patches of known values are compared with what the system would get.
@@ -141,9 +140,44 @@ tabs, incognito tabs, bookmarks, history, search suggestions, downloads, the pag
 
 A player has 41.7 ms per source frame of a film, so the GPU need not run at 1200 MHz. But Qualcomm's Vulkan driver asks for the highest clock whenever it computes (seen in the kernel's trace events), and
 Android's performance hints do not change that: a session with a target of 31 ms that prefers efficiency took 3.66 W, without it 3.64 W. What works is a profile that a process may register with the kernel
-driver, without root: `rife_options.gpu_megahertz`. A process can do it once, and by the published driver ([`adreno_set_dcvs_profile`](https://github.com/qualcomm-linux/kgsl/blob/gfx-kernel.le.0.0/adreno.c)) nothing takes the profile
-back before the process ends. The same profile can hold a lowest clock. RIFE Kit's
-browser does, 700 MHz as the lowest and the highest (`WebPages.hold`): the clock falls when a page draws, and WebGPU is late. If the app's player has shown a film before, its profile without a lowest clock stays.
+driver, without root, and a way to keep the Vulkan driver from asking: `rife_options.gpu_megahertz`, next section.
+
+### The clock
+
+What `Vulkan::ask_for_clock` (`src/engine/vulkan/android.cpp`) does, once for each engine, and why. Read in the kernel driver that OnePlus publishes for this phone
+([graphics-kernel](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850/tree/oneplus/sm8850_b_16.0.0_oneplus_15/vendor/qcom/opensource/graphics-kernel)) and tried on it on 2026-12-28 and 29:
+
+- **A limit for the process** (`KGSL_PROP_DCVS_PROFILE`, 700 MHz gives 646). `adreno_set_dcvs_profile` takes one per process, and `EINVAL` answers every later request. While the GPU sleeps it answers 0 and forgets it, so the engine asks
+  when the GPU has just worked.
+- **The limit is dropped as soon as another program uses the GPU**, and stays dropped after that program has ended, until the GPU has slept for about 80 ms. During a film it never does, so the film ran at 1200 MHz to its end. Half a second of work by
+  a second process did it in 14 of 15 films, opening the notifications in some. The app cannot ask again (`EINVAL`), and a new context of the app does not bring the limit back.
+- **The Vulkan driver asks for the highest clock** with every submission in which a kernel runs (`KGSL_PROP_PWR_CONSTRAINT`), whatever the queue, its priority, the size of the work or the kind of command buffer. It stops for good
+  when the queue has drawn once: a render pass with an attachment that it clears; an empty one, a copy or a blit does not count. So the engine draws 16 x 16 pixels at the start, in the queue that can do both.
+- **Then it asks for its own clock**: `KGSL_PROP_PWR_CONSTRAINT` takes a share of the highest clock in percent, as the lowest one for a context. 58% gives 726 MHz where the limit does not hold. Without this the clock falls to 380 MHz between frames,
+  and a new frame takes 19 ms instead of 14. After another program the clock comes back by itself in 1 to 3 s
+  when the work comes every 17 to 36 ms, as in a film; with one piece of 8 ms every 40 or 50 ms it stayed at 967 MHz or above in the shell, and why is not known.
+- GPUs whose clock the kernel sets, not the GPU's own controller, take no percentage. There the engine leaves the driver as it is.
+- `VK_QCOM_queue_perf_hint` is made for this; the driver of this phone (0842.21) does not have it.
+
+`bench/clock` checks it with a second process: before this 14 ms per new frame became 6.4 after the other program and stayed there. The clock can be read without root: `kgsl_buslevel` and `kgsl_pwrlevel` in `/sys/kernel/tracing/events/kgsl` carry the
+level, 0 for 1200 MHz, 5 for 726 and 6 for 646.
+
+In RIFE Kit on 2026-12-29, 1080p from 24 to 60 with 720 lines and block 4 on GPU and DSP, a second program working for half a second at the start of each film. The first two rows: 12 films of 9 s, ms per source frame from the player's report, which
+came for 8 and 10 of them (P95 and P99: the mean of the reports). Watts: films of 40 to 50 s at a fixed brightness, disturbed in
+the same way or by the notifications; before, the three of six in which that took effect; after, all six:
+
+| | films at 1200 MHz | GPU busy | ms per source frame, of 41.7: mean, P95, P99, max | late | W, whole phone |
+|---|---:|---:|---|---:|---|
+| limit alone | 12 of 12 | 20% | 11.0, 23.2, 33.0, 43 | 1 of 1925 | 3.24 (3.19 to 3.32, three films) |
+| as it is now | 0 of 12 | 33% | 14.1, 22.8, 33.3, 51 | 3 of 2407 | 2.53 (2.38 to 2.99, six films) |
+
+Without a disturbance the limit alone holds too, at 2.4 and 2.7 W. Ten minutes of playback: battery 30.9 to 31.3 C, glass 32 C, no sample above 726 MHz, distances between the pictures in the first and the last two minutes the same (mean 16.7, P95 and
+P99 16.6, max 33 ms).
+
+RIFE Kit's browser takes the limit for the process with 700 MHz as the lowest and the highest clock (`WebPages.hold`), because WebGPU is late when a page draws and the clock falls. Another program ends that too, until the GPU has slept. If the app's
+player has shown a film before, its limit without a lowest clock stays.
+
+### Measured
 
 The whole phone, on its battery, with a film of 24 frames per second from its decoder, shown at 60 Hz (`bench/screen`, 2026-12-23); 40 s, two passes in opposite order; screen at 96 nits, a dark film; GPU and DSP together. `bench/screen`
 hands the new frames to the display without drawing them; a player takes more, see below. No frame of 1920 was late in any row:
