@@ -50,6 +50,11 @@ RULES = [  # folder, what its files may include beside the standard library and 
         ['include/rife.h', 'src/core/', 'src/engine/engine.h', 'windows.h', 'fcntl.h', 'sys/file.h', 'unistd.h'],
         'it knows an engine and a file, which only the system can lock',
     ),
+    (
+        'src/gpu_alone',
+        ['include/rife.h', 'src/core/', 'src/engine/engine.h', 'src/tuned.h'],
+        'it stands in for engines and for the tuning',
+    ),
     ('src/tuned', ['include/rife.h', 'src/core/', 'src/engine/engine.h'], 'it knows an engine and a file'),
     (
         'vapoursynth',

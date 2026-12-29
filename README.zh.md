@@ -137,7 +137,7 @@ mpv --vf=vapoursynth=script.vpy video.mkv
 
 ## 还没发布的
 
-RIFE Kit：给同一个引擎加上窗口，有处理视频的工具和播放器。Android：库已经能在手机上运行（[docs/android.md](docs/android.md)），还没有下载。浏览器版见 [web](web/README.md)。macOS：引擎和命令行程序可以从源码编译，2026-12-27 在 GitHub 的虚拟 M1 上测试通过（[docs/metal.md](docs/metal.md)），还没有下载。
+RIFE Kit：给同一个引擎加上窗口，有处理视频的工具和播放器。Android：库已经能在手机上运行（[docs/android.md](docs/android.md)），还没有下载；给应用用的小库（Kotlin 和 Java）见 [android](android/README.md)。浏览器版见 [web](web/README.md)。macOS：引擎和命令行程序可以从源码编译，2026-12-27 在 GitHub 的虚拟 M1 上测试通过（[docs/metal.md](docs/metal.md)），还没有下载。
 
 ## 编译
 

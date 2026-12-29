@@ -22,6 +22,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `vapoursynth` | plugin | C interface, core |
 | `cli` | the program: one table of actions, one dispatcher; ffmpeg as source and sink of frames; `letters.cpp` is the short form in the letters of rife-ncnn-vulkan | C interface, core |
 | `cli/player_setup.cpp` | sets a player of the user up and takes it back: files in one folder, nothing of the system, which is in `players.cpp` | standard library, core |
+| `android` | the library for apps, Kotlin and Java: one small file with the engine and its functions for both (`cmake/android.cmake`) | C interface |
 | `python` | Python package: `rife/library.py` is the C interface through ctypes, also for the tests; `rife/__init__.py` takes pictures | the shared library |
 | `dart` | Dart package: `lib/src/rife.g.dart` is made from the C interface, `interpolator.dart` takes pictures, `hook/build.dart` fetches the library of the release | the shared library |
 | `comfyui` | node for ComfyUI | the Python package |

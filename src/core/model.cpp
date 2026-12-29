@@ -4,11 +4,10 @@
 #include <climits>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <stdexcept>
 
 #include "failure.h"
+#include "files.h"
 
 namespace {
 
@@ -88,13 +87,11 @@ Values read_values(Reader& r, uint64_t count) {
 
 [[noreturn]] void fail(const std::string& file, const std::string& why) { throw Failure(RIFE_BAD_MODEL, "model file " + file + ": " + why); }
 
-std::vector<char> read_file(const std::string& path) {
-  std::ifstream f(std::filesystem::u8path(path), std::ios::binary | std::ios::ate);
-  if (!f) fail(path, "cannot open it");
-  std::vector<char> file(static_cast<size_t>(f.tellg()));
-  f.seekg(0);
-  if (!f.read(file.data(), static_cast<std::streamsize>(file.size()))) fail(path, "cannot read it");
-  return file;
+std::vector<char> content(const std::string& path) {
+  const std::filesystem::path at = std::filesystem::u8path(path);
+  std::optional<std::vector<char>> file = read_file(at);
+  if (!file) fail(path, open_file(at, false) ? "cannot read it" : "cannot open it");
+  return *std::move(file);
 }
 
 std::string text(const std::vector<int>& shape) {
@@ -176,7 +173,7 @@ void Model::choose_arithmetic(const std::string& name) {
   if (int8 && !has_int8) throw std::runtime_error("the model file does not hold the network in 8 bit");
 }
 
-Model::Model(const std::string& path) : Model(read_file(path), path) {}
+Model::Model(const std::string& path) : Model(content(path), path) {}
 
 Model::Model(std::vector<char> file, const std::string& name_for_errors) try : file_(std::move(file)) {
   if (file_.size() < 4 || std::memcmp(file_.data(), "GGUF", 4) != 0) throw std::runtime_error("it is not a GGUF file");
@@ -212,11 +209,8 @@ Model::Model(std::vector<char> file, const std::string& name_for_errors) try : f
   }
   if (const auto it = v.fractions.find("rife.reduction_width"); it != v.fractions.end()) {
     reduction_width = it->second;
-    if (!(reduction_width >= 1 && reduction_width <= 4)) {
-      std::ostringstream s;
-      s << "rife.reduction_width is " << reduction_width << ", this version reads 1 to 4";
-      throw std::runtime_error(s.str());
-    }
+    if (!(reduction_width >= 1 && reduction_width <= 4))
+      throw std::runtime_error("rife.reduction_width is " + std::to_string(reduction_width) + ", this version reads 1 to 4");
   }
   if (const auto it = v.strings.find("rife.input"); it != v.strings.end()) {
     if (it->second != "luma" && it->second != "rgb") throw std::runtime_error("rife.input is " + it->second + ", this version reads luma and rgb");

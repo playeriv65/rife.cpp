@@ -4,6 +4,7 @@
 #   rife_cpp-<version>-py3-none-<system>.whl  Python package with library and model
 #   rife.cpp-<version>-mpv-<system>      VapourSynth plugin, model, scripts for mpv-lazy
 #   rife.cpp-<version>-comfyui           node for ComfyUI, which needs the Python package
+#   rife-android.aar, .pom, -sources.jar  the library for apps on Android; JitPack takes it from here (android/jitpack.sh)
 # and sha256sum.txt over all of them.
 # When the release is published, its Python packages go to PyPI as they are, by trusted publishing: no secret in this repository.
 name: release
@@ -29,6 +30,29 @@ jobs:
   native: # the jobs that need it are left out with it
     if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/native.yml
+
+  android:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 17}
+      - uses: gradle/actions/setup-gradle@v5
+        with: {gradle-version: 9.3.1}
+      - run: sudo apt-get update -q && sudo apt-get install -yq ninja-build && "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "platforms;android-36"
+      - run: gradle testDebugUnitTest publishAllPublicationsToFolderRepository
+      - run: | # without the version in their names, which the address of the release has
+          mkdir files && cd build/maven/com/playeriv65/rife-android/*/
+          for end in .aar .pom -sources.jar; do cp rife-android-*[0-9]$end "$GITHUB_WORKSPACE/android/files/rife-android$end"; done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: android/files
+          if-no-files-found: error
 
   packages:
     needs: native
@@ -120,7 +144,7 @@ jobs:
 
   draft:
     if: inputs.draft
-    needs: [packages, linux-clean, windows-clean]
+    needs: [packages, android, linux-clean, windows-clean]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -128,7 +152,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          pattern: packages
+          pattern: '{packages,android}'
           merge-multiple: true
           path: files
       - name: The draft, in place of an earlier one

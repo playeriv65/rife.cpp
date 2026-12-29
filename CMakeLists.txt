@@ -12,6 +12,7 @@ option(RIFE_VAPOURSYNTH "Build the VapourSynth plugin; needs the headers of Vapo
 option(RIFE_OPPONENTS "Also other methods than the network, to compare it with: in the program and the measuring programs" OFF)
 option(RIFE_CUDA "Build the engine for CUDA, a library beside `rife` for NVIDIA GPUs (cmake/cuda.cmake)" OFF)
 option(RIFE_METAL "The engine for the GPUs of Apple in place of the one for Vulkan (cmake/metal.cmake)" ${APPLE})
+option(RIFE_ANDROID "Build the small library that android/ packs for apps (cmake/android.cmake)" OFF)
 option(RIFE_BENCH "Build the measuring programs, bench/README.md" OFF)
 set(RIFE_HEXAGON_SDK "" CACHE PATH "Hexagon SDK 6.6 with its tools: Android library that also uses the DSP of a Snapdragon (src/engine/vulkan/hexagon)")
 option(RIFE_TESTS "Build the libraries that the tests load" OFF)
@@ -172,6 +173,10 @@ function(rife_describe target file type description)
 endfunction()
 if(MSVC)
   enable_language(RC)
+endif()
+
+if(RIFE_ANDROID)
+  include(cmake/android.cmake)
 endif()
 
 rife_engine(rife SHARED)

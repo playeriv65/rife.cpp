@@ -7,13 +7,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <memory>
 #include <random>
 #include <thread>
 
 #include "../../core/cache.h"
 #include "../../core/failure.h"
+#include "../../core/files.h"
 #ifdef _WIN32
 #include <windows.h>
 #undef CreateSemaphore  // a function of Vulkan has this name too
@@ -665,10 +665,6 @@ VkPipelineCache Vulkan::make_cache(const std::vector<char>& data) const {
 
 namespace {
 
-std::vector<char> content(const fs::path& file) {
-  std::ifstream f(file, std::ios::binary);
-  return {std::istreambuf_iterator<char>(f), {}};
-}
 fs::file_time_type written(const fs::path& file) {
   std::error_code none;
   const auto t = fs::last_write_time(file, none);
@@ -684,8 +680,8 @@ VkPipelineCache Vulkan::read_cache(const fs::path& file) const {
   std::error_code ignored;
   for (int i = 0; i < 20 && fs::exists(mark, ignored); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));  // by another program, right now?
   if (fs::exists(mark, ignored)) fs::remove(file, ignored);
-  const std::vector<char> data = content(file);
-  if (!data.empty()) std::ofstream(mark).flush();
+  const std::vector<char> data = read_file(file).value_or(std::vector<char>());
+  if (!data.empty()) write_file(mark, {});
   const VkPipelineCache c = make_cache(data);
   fs::remove(mark, ignored);
   return c;
@@ -715,15 +711,14 @@ void Vulkan::save_cache() {
   n += n / 4 + (size_t{1} << 20);  // for kernels that are compiled meanwhile
   std::vector<char> data(n);
   const VkResult read = GetPipelineCacheData(dev, all, &n, data.data());
+  data.resize(n);
   if (all != cache_) DestroyPipelineCache(dev, all, nullptr);
   if (read < 0) return;
   // Renamed when complete, as another program may read it; under a name of its own, as another one may write too
   std::error_code ignored;
   const fs::path part = fs::u8path(cache_file_ + '.' + std::to_string(std::random_device()()) + ".part");
   fs::create_directories(file.parent_path(), ignored);
-  std::ofstream f(part, std::ios::binary);
-  const bool complete = static_cast<bool>(f.write(data.data(), static_cast<std::streamsize>(n)));
-  f.close();
+  const bool complete = write_file(part, data);
   if (complete) fs::rename(part, file, ignored);
   if (!complete || ignored) return void(fs::remove(part, ignored));
   cached_ = n, cache_seen_ = written(file);

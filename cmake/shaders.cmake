@@ -29,9 +29,10 @@ if(failed OR NOT found MATCHES "${RIFE_SLANG_VERSION}")
   message(FATAL_ERROR "${RIFE_SLANGC} is not Slang ${RIFE_SLANG_VERSION}: ${found}")
 endif()
 
-# rife_kernels(<target> <directory> <function> [<define> ...]): an object library with the kernels that <directory>/kernels.txt names, compiled with the
-# defines, as the result of <function>, a map from their names. They lie in it as one piece, compressed (pack_kernels.cmake)
+# rife_kernels(<target> <directory> <function> [<define> ...] [WITHOUT <names>]): an object library with the kernels that <directory>/kernels.txt names, compiled with the
+# defines, as the result of <function>, a map from their names; without those whose names match the expression. They lie in it as one piece, compressed (pack_kernels.cmake)
 function(rife_kernels target source function)
+  cmake_parse_arguments(PARSE_ARGV 3 arg "" WITHOUT "")
   set(engine ${PROJECT_SOURCE_DIR}/src/engine)
   set(out ${CMAKE_CURRENT_BINARY_DIR}/${target})
   file(MAKE_DIRECTORY ${out})
@@ -50,11 +51,14 @@ function(rife_kernels target source function)
       continue()
     endif()
     list(POP_FRONT line name file)
-    if(file STREQUAL "places" AND "EMULATE=1" IN_LIST ARGN) # asks a driver that has the matrix step
+    if(file STREQUAL "places" AND "EMULATE=1" IN_LIST arg_UNPARSED_ARGUMENTS) # asks a driver that has the matrix step
+      continue()
+    endif()
+    if(arg_WITHOUT AND name MATCHES "${arg_WITHOUT}")
       continue()
     endif()
     list(TRANSFORM line PREPEND -D OUTPUT_VARIABLE defines)
-    foreach(define IN LISTS ARGN)
+    foreach(define IN LISTS arg_UNPARSED_ARGUMENTS)
       list(APPEND defines -D${define})
     endforeach()
     add_custom_command(

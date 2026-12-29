@@ -139,7 +139,7 @@ With `realtime` a preset takes a faster level while the film plays when the GPU 
 
 ## Coming
 
-RIFE Kit, the same engine with a window around it: tools and a player. Android: the library runs on a phone ([docs/android.md](docs/android.md)), there is no download yet. The engine in the browser: [web](web/README.md). macOS: the engine and the program build from source, tested on a virtual M1 of GitHub on 2026-12-27 ([docs/metal.md](docs/metal.md)); there is no download yet.
+RIFE Kit, the same engine with a window around it: tools and a player. Android: the library runs on a phone ([docs/android.md](docs/android.md)), there is no download yet; for apps there is a small package for Kotlin and Java, [android](android/README.md). The engine in the browser: [web](web/README.md). macOS: the engine and the program build from source, tested on a virtual M1 of GitHub on 2026-12-27 ([docs/metal.md](docs/metal.md)); there is no download yet.
 
 ## Build
 

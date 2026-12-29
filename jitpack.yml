@@ -1,0 +1,3 @@
+# https://jitpack.io makes com.github.playeriv65:rife.cpp:<tag> of the package that lies in the release of that tag (docs/release.md): its computers need not build the engine
+install:
+  - android/jitpack.sh

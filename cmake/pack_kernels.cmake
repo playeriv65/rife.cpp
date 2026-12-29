@@ -5,7 +5,7 @@ set(at 0)
 foreach(name IN LISTS names)
   file(SIZE ${name}.spv bytes)
   math(EXPR words "${bytes} / 4")
-  string(APPEND entries "      {\"${name}\", {code, ${at}, ${words}}},\n")
+  string(APPEND entries "    {\"${name}\", ${at}, ${words}},\n")
   math(EXPR at "${at} + ${words}")
 endforeach()
 list(TRANSFORM names APPEND .spv)
@@ -24,8 +24,16 @@ static const std::vector<uint32_t>& code() {
 }
 
 const std::map<std::string, Spirv>& ${FUNCTION}() {
-  static const std::map<std::string, Spirv> all = {
+  static constexpr struct {
+    const char* name;
+    uint32_t at, words;
+  } kKernels[] = {
 ${entries}  };
+  static const std::map<std::string, Spirv> all = [] {
+    std::map<std::string, Spirv> m;
+    for (const auto& k : kKernels) m[k.name] = {code, k.at, k.words};
+    return m;
+  }();
   return all;
 }
 ")

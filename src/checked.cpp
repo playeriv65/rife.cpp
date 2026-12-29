@@ -8,16 +8,15 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <map>
 #include <mutex>
 #include <optional>
-#include <sstream>
 #include <thread>
 
 #include "core/cache.h"
 #include "core/check.h"
 #include "core/failure.h"
+#include "core/files.h"
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -29,6 +28,17 @@
 namespace fs = std::filesystem;
 
 namespace {
+
+// The last part is what follows the last `at`
+std::vector<std::string> split(const std::string& text, char at) {
+  std::vector<std::string> all(1);
+  for (const char c : text)
+    if (c == at)
+      all.emplace_back();
+    else
+      all.back() += c;
+  return all;
+}
 
 // Lines that are only ever added, which survive a crash of the program and of the system. While a check runs its program holds a lock, which the system takes
 // back from a program that ends, whatever ends it: a check without an end and without a lock has crashed
@@ -43,9 +53,9 @@ class Notes {
   Notes& operator=(const Notes&) = delete;
 
   std::vector<std::string> lines() const {
-    std::vector<std::string> all;
-    std::ifstream f(fs::u8path(path_), std::ios::binary);
-    for (std::string line; std::getline(f, line) && !f.eof();) all.push_back(line);  // one without an end is being written
+    const std::vector<char> text = read_file(fs::u8path(path_)).value_or(std::vector<char>());
+    std::vector<std::string> all = split({text.begin(), text.end()}, '\n');
+    all.pop_back();  // what is behind the last end of a line is being written
     const std::lock_guard<std::mutex> lock(mutex());
     const std::vector<std::string>& own = unwritten()[key_];
     all.insert(all.end(), own.begin(), own.end());
@@ -137,9 +147,7 @@ std::vector<CheckNote> read(const Notes& file, const std::string& driver) {
   std::vector<CheckNote> all;
   const std::string here = on_one_line(driver);
   for (const std::string& line : file.lines()) {
-    std::vector<std::string> part;
-    std::istringstream s(line);
-    for (std::string p; std::getline(s, p, '\t');) part.push_back(p);
+    std::vector<std::string> part = split(line, '\t');
     part.resize(8);
     if (part[0] == here && part[1] == rife_version()) all.push_back({part[3], part[4], part[5], std::strtod(part[6].c_str(), nullptr), part[7], part[2]});
   }
@@ -216,8 +224,15 @@ bool right_once(const std::vector<CheckNote>& notes, const std::string& kernels)
   return std::any_of(notes.begin(), notes.end(), [&](const CheckNote& n) { return n.kernels == kernels && n.result == kRight; });
 }
 
-// The first of `kinds` that is right or can be tried. A crash counts for every model: matrix units and a DSP get no second try, but the last kind does, as a
-// person may have ended the program
+// Android ends programs whenever it wants memory, which looks like a crash
+#ifdef __ANDROID__
+constexpr int kTries = 2;
+#else
+constexpr int kTries = 1;
+#endif
+
+// The first of `kinds` that is right or can be tried. A crash counts for every model: matrix units and a DSP get no second try but on Android, and the last
+// kind does everywhere, as a person may have ended the program
 struct Choice {
   std::string kernels;
   bool right;
@@ -230,7 +245,7 @@ std::optional<Choice> choose(const std::vector<CheckNote>& notes, const std::vec
     });
     if (known != notes.end() && known->result == kRight) return Choice{k, true};
     const auto crashes = std::count_if(notes.begin(), notes.end(), [&](const auto& n) { return n.kernels == k && n.result == kUnfinished; });
-    if (known == notes.end() && crashes < (k == kinds.back() ? 2 : 1)) return Choice{k, false};
+    if (known == notes.end() && crashes < (k == kinds.back() ? 2 : kTries)) return Choice{k, false};
   }
   return std::nullopt;
 }

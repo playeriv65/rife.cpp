@@ -85,6 +85,18 @@ An APK of the Kit is made on a computer of one's own (`docs/android.md`): put it
 Start the workflow with `draft`. It asks SignPath for the programs, and in the workflow `kit` a second time for the installer made from them; **you** confirm in SignPath within three hours, or the run fails and can be started again. Then publish
 the draft. The portable zip is made from the signed programs. The configurations in `.signpath` follow SignPath's documentation and could not be tried without an account.
 
+## The library for apps on Android
+
+The release holds it as `rife-android.aar`, `.pom` and `-sources.jar`. Apps get it from there by [JitPack](https://docs.jitpack.io/building/), which runs `android/jitpack.sh` when somebody asks for a tag the first time. No account is needed:
+
+```
+repositories { maven("https://jitpack.io") }
+dependencies { implementation("com.github.playeriv65:rife.cpp:v<version>") }
+```
+
+Maven Central would also have it, for apps that take nothing else: **you** register at https://central.sonatype.com the name `com.playeriv65` (a TXT record of the domain) or `io.github.playeriv65` (by the login with GitHub) and make a GPG key. It asks for a signature of every
+file and a `-javadoc.jar`, which may be a placeholder. What is published there stays for good.
+
 # The site
 
 https://rifecpp.playeriv65.com is static: `/` the page of rife.cpp, which leads to RIFE Kit, `/kit/` RIFE Kit in the browser, `/files/` packages and models under the names of their releases. The workflow `site` builds and copies it when a release of RIFE Kit or of models is published, and by hand;

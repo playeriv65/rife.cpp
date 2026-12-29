@@ -15,6 +15,27 @@ Build: `bench/README.md`; with the DSP of a Snapdragon: `docs/hexagon.md`. Measu
   A kernel writes whole blocks of 16 x 16 pixels of that buffer: the GPU keeps it compressed, and with blocks that two groups share the turned output of 1272 lines took 1.3 ms at 1200 MHz instead of 0.3.
 - Checked by `bench/buffers.cpp`, and with frames of a 1080p and a 4K film on all levels, turned or not: against the way through the CPU, converted to RGB, no value is off by a whole code.
 
+## The library for apps
+
+`android/` ([README](../android/README.md)) packs one library for Kotlin and Java, `librife_jni.so`, made by `cmake/android.cmake`. arm64 only, as the engine has not been built for phones with 32 bits; `Rife.isSupported` is false where the library is missing.
+An emulator or a Chromebook with x86-64 would need another 0.6 MB; add `x86_64` to `abiFilters` for it. What makes it small, bytes in an APK on 2026-12-29:
+
+| | bytes | what it costs |
+|---|---:|---|
+| `librife.so` of 0.2.1 with its kernels compressed | 1,090,629 | |
+| the engine and its functions for Kotlin in one file; without the network on the processor, CUDA, tuning and measuring; without the kernels for the matrix units of AMD, NVIDIA and Intel, 8 bits, NVIDIA's pointers and the DSP | 777,597 | nothing: no phone and no function of the package reaches them |
+| `-Oz` | 714,148 | the processor only copies pictures |
+| files without the streams of C++, and no names of C++ in the message of a crash | 600,524 | `_ZN7Failure` in place of `Failure` |
+| `-flto`, equal functions once | 566,284 | the link takes a minute |
+
+The kernels are 325 KB of that. Exceptions stay: the engine reports every error by them, their tables are 60 KB.
+
+- **Who has it as a dependency** gets no permission, no network, no Google service and no code but this, `kotlinx-coroutines-core`, `androidx.annotation` and the library of Kotlin. The model is not in it.
+- **F-Droid** accepts packages with compiled code of a free license from Maven Central and JitPack, but no `.aar` or `.so` among the sources of an app ([inclusion policy](https://f-droid.org/docs/Inclusion_Policy/), `allowed_repos` in its
+  [scanner](https://gitlab.com/fdroid/fdroidserver/-/blob/master/fdroidserver/scanner.py)). The library is the same, byte for byte, when it is built in another folder: it has no build id and no path. From source it needs the NDK and
+  the compiler Slang, a program of the Khronos Group under Apache-2.0 with LLVM exceptions, which CMake downloads and checks.
+- `LICENSE` and `NOTICE` lie in the package.
+
 ## In an app
 
 An ordinary app may use both the DSP and the limit for the GPU's clock: tried with `bench` as an app (`bench/app`, target 36, no permission) on 2026-12-22. 1080p, 720 lines, block 4, 24 to 60: 9.5 ms per source
