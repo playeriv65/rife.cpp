@@ -35,6 +35,7 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg ${{ matrix.name == 'arm' && 'mesa-vulkan-drivers' || '' }}
       - if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
+        timeout-minutes: 3 # it takes half a minute, or hangs
       - if: matrix.name == 'playback' # mpv and VapourSynth of this version
         run: |
           curl -sSfL https://micro.mamba.pm/api/micromamba/linux-64/2.3.3 | tar -xj -C "$RUNNER_TEMP" bin/micromamba
