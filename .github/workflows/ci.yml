@@ -52,7 +52,9 @@ jobs:
         uses: dart-lang/setup-dart@v1
         with:
           sdk: 3.13.5
-      - run: tools/ci.sh build ${{ matrix.name == 'playback' && 'rifecpp_stub' || '' }}
+      - run: tools/ci.sh build ${{ matrix.name == 'playback' && 'rifecpp_stub' || matrix.name != 'arm' && env.WITHOUT_ENGINE || '' }}
+        env: # what is shipped and what the tests need that do not compute the network
+          WITHOUT_ENGINE: rife rife_program rifecpp rife_core rife_stub_shared rife_stub_cuda rife_program_stub rifecpp_stub hexagon_filters
       - if: matrix.name != 'playback'
         run: tools/ci.sh test
         timeout-minutes: 15

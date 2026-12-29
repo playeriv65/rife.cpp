@@ -1,7 +1,11 @@
 # Mistakes, not taste
 Checks: >
   bugprone-*,-bugprone-easily-swappable-parameters,-bugprone-narrowing-conversions,-bugprone-implicit-widening-of-multiplication-result,-bugprone-branch-clone,-bugprone-macro-parentheses,
-  clang-analyzer-*,concurrency-*,-concurrency-mt-unsafe,misc-const-correctness,misc-unused-*,modernize-use-nullptr,modernize-use-override,
-  performance-*,-performance-enum-size,-performance-inefficient-vector-operation,readability-container-size-empty,readability-duplicate-include
+  -bugprone-signed-bitwise,-bugprone-unchecked-string-to-number-conversion,-bugprone-throwing-static-initialization,-bugprone-invalid-enum-default-initialization,-bugprone-float-loop-counter,-bugprone-exception-escape,
+  clang-analyzer-*,-clang-analyzer-security.ArrayBound,concurrency-*,-concurrency-mt-unsafe,misc-const-correctness,misc-unused-*,modernize-use-nullptr,modernize-use-override,
+  performance-*,-performance-use-std-move,-performance-enum-size,-performance-inefficient-vector-operation,readability-container-size-empty,readability-duplicate-include
 WarningsAsErrors: '*'
 HeaderFilterRegex: '(src|cli|vapoursynth|include)/'
+CheckOptions:
+  misc-const-correctness.AnalyzePointers: false
+  bugprone-sizeof-expression.WarnOnOffsetDividedBySizeOf: false

@@ -291,7 +291,7 @@ bool Network::coarse() const { return frames.plane[0].size.h * 5 >= H * 9; }
 bool Network::corrects(float run) const { return !(off & RIFE_CORRECTION) && (run == kMiddle || coarse()); }
 
 const Program& Network::part(const std::string& key, const std::function<void(Program&)>& make) {
-  auto it = parts.find(key);
+  const auto it = parts.find(key);
   if (it != parts.end()) return it->second;
   Program p;
   make(p);

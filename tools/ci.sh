@@ -1,5 +1,5 @@
 #!/bin/bash
-# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target] | test | engine | arm | windows | playback | lint | panel | page | web | site
+# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target ...] | test | engine | arm | windows | playback | lint | panel | page | web | site
 # RIFE_JOBS: processes at a time. RIFE_BUILD: the build folder, which the tests read too. The caller brings the tools, as the workflows do.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -39,9 +39,18 @@ case ${1:?part} in
     uv run ruff format --check .
     uvx clang-format==20.1.8 --dry-run --Werror $(git ls-files '*.c' '*.cpp' '*.h')
     configure -DRIFE_CUDA=ON -DRIFE_NVCC=nvcc # which is not run
+    # Every file once, not once for each library that it is part of: with the most definitions
+    uv run python - "$build/compile_commands.json" <<'END'
+import json, sys
+once = {}
+for command in sorted(json.load(open(sys.argv[1])), key=lambda c: c['command'].count(' -D')):
+    once[command['file']] = command
+json.dump(list(once.values()), open(sys.argv[1], 'w'))
+END
     # these need the SDKs of Android and of a Snapdragon's DSP, Emscripten, and a processor of ARM
     git ls-files 'src/*.cpp' 'cli/*.cpp' 'vapoursynth/*.cpp' 'tests/*.cpp' 'bench/*.cpp' |
-      grep -vE 'bench/app/|bench/lab/|hexagon/(hexagon|network).cpp|vulkan/android.cpp|bench/screen/|bench/buffers.cpp|engine/webgpu/|cpu/neon.cpp' | xargs -P "$jobs" -n 2 clang-tidy -p "$build" --quiet
+      grep -vE 'bench/app/|bench/lab/|hexagon/(hexagon|network).cpp|vulkan/android.cpp|bench/screen/|bench/buffers.cpp|engine/webgpu/|cpu/neon.cpp' |
+      xargs -P "$jobs" -n 1 uvx clang-tidy==23.1.8 -p "$build" --quiet
     ;;
   panel) # Linux: needs Flutter, GTK 3 and xvfb. RIFE_REPORTS_ADDRESS: where RIFE Kit sends reports (docs/release.md); without it, it sends none
     cd app
