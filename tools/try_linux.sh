@@ -1,17 +1,18 @@
 #!/bin/bash
-# Uses the packages for Linux on a system that has nothing but them: tools/try_linux.sh <folder with the packages> [<file of Vulkan's driver>]
+# Uses the packages for Linux and this processor on a system that has nothing but them: tools/try_linux.sh <folder with the packages> [<file of Vulkan's driver>]
 # With a driver, such as Mesa's for the CPU, Python package, C library and program have to compute the same picture; with none everything has to load and to say
 # what is missing.
 set -euo pipefail
+case $(uname -m) in x86_64) system=linux-x64 ;; aarch64) system=linux-arm64 ;; esac
 packages=$(readlink -f "$1") tools=$(dirname "$(readlink -f "$0")") icd=${2:-}
 [ -z "$icd" ] || export VK_ICD_FILENAMES=$icd VK_DRIVER_FILES=$icd
 work=$(mktemp -d) && cd "$work" && trap 'rm -r "$work"' EXIT
-for p in "$packages"/*-linux-x64.tar.gz; do tar -xzf "$p"; done
+for p in "$packages"/*-$system.tar.gz; do tar -xzf "$p"; done
 echo "glibc $(ldd --version | sed -n '1s/.* //p')"
 
 python=$(command -v python3.14 python3.13 python3.12 python3.11 python3.10 | head -1)
-"$python" -m venv venv && venv/bin/pip install -q "$packages"/rife_cpp-*-manylinux*.whl pillow
-library=$(echo rife.cpp-*-library-linux-x64)
+"$python" -m venv venv && venv/bin/pip install -q "$packages"/rife_cpp-*-manylinux*_"$(uname -m)".whl pillow
+library=$(echo rife.cpp-*-library-$system)
 cc "$library/example/between.c" -o between $(PKG_CONFIG_PATH=$library/lib/pkgconfig pkg-config --cflags --libs rife) -Wl,-rpath,"$PWD/$library/lib"
 rife=$(find . -name rife -type f -perm -u+x | head -1)
 plugin=$(find . -name rifecpp.so)

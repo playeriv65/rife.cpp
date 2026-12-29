@@ -1,6 +1,6 @@
 # rife-cpp
 
-New pictures between the pictures of a video, computed by the network RIFE. Runs on GPUs with a current driver, tested on NVIDIA and AMD; no PyTorch, nothing to compile. The model is in the package.
+New pictures between the pictures of a video, computed by the network RIFE: the Python package of [rife.cpp](https://github.com/playeriv65/rife.cpp). Runs on GPUs with a current driver, tested on NVIDIA and AMD, or on the processor; no PyTorch, nothing to compile. The model is in the package.
 
 ```python
 import rife
@@ -13,7 +13,13 @@ for picture in between.frames(pictures, factor=2.5):  # a whole video, 24 to 60 
     ...
 ```
 
-From the source code, beside its folder:
+For Windows (x64) and Linux (x64 and ARM64, glibc 2.28 or later), Python 3.10 or later:
+
+```
+python -m pip install rife-cpp
+```
+
+The same wheels are in the [releases](https://github.com/playeriv65/rife.cpp/releases/latest). From the source code, beside its folder:
 
 ```
 curl -O --output-dir rife.cpp/models https://rifecpp.playeriv65.com/files/models-20261223/rife-4.25.lite-exits.gguf
@@ -31,6 +37,6 @@ between(before, now, 2 / 3, out=second)
 Tensors of PyTorch work as well and give tensors. `rife.devices()` lists the GPUs, and last the processor: `rife.Interpolator(device=-1)` computes with it, and so does an
 Interpolator without `device` where no GPU runs the engine.
 
-`rife.Interpolator(backend='cuda')` computes the same pictures, but for rounding, through CUDA, on NVIDIA GPUs from the RTX 20 series on; `device` is then the number that CUDA gives the GPU. Tensors on that GPU stay there: nothing is copied to the computer's memory and back.
+`rife.Interpolator(backend='cuda')` computes the same pictures, but for rounding, through CUDA, on NVIDIA GPUs from the RTX 20 series on, on x64; `device` is then the number that CUDA gives the GPU. Tensors on that GPU stay there: nothing is copied to the computer's memory and back.
 
 Apache-2.0; the weights are MIT, from [Practical-RIFE](https://github.com/hzwer/Practical-RIFE) with copyright by hzwer.

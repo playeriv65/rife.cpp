@@ -25,8 +25,8 @@ They come out independently; the Kit brings the engine of its commit. GitHub's "
 
 - Set the version and the links of the notes, commit, and start the workflow with `draft`: it builds and tests the packages and makes a draft in place of an earlier one. Nobody else sees that; the tag comes into being when it is published.
 - Publish the engine: `gh release edit v0.2.0 --draft=false --latest`. The Kit: `gh release edit kit-v0.1.0 --draft=false --latest=false`.
-- When the engine is published, the workflow `release` runs once more and sends the two wheels of that release to PyPI as `rife-cpp`, by [trusted publishing](https://docs.pypi.org/trusted-publishers/): owner `playeriv65`, repository
-  `rife.cpp`, workflow `release.yml`, environment `pypi`. A version on PyPI can never be replaced.
+- When the engine is published, the workflow `release` runs once more and sends the three wheels of that release to PyPI as `rife-cpp`, by [trusted publishing](https://docs.pypi.org/trusted-publishers/): owner `playeriv65`, repository
+  `rife.cpp`, workflow `release.yml`, environment `pypi`. A version on PyPI can never be replaced. A run that broke off can be started again: it sends only what is missing.
 - The workflow `site` runs when a release of the Kit or of models is published, not for the engine; its page shows the part "What changed" / "变化" of the Kit's notes.
 
 # From here to signed releases

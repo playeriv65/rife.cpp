@@ -25,7 +25,7 @@ from pathlib import Path
 import player
 
 ROOT = Path(__file__).resolve().parents[1]
-SYSTEMS = 'windows-x64', 'linux-x64'
+SYSTEMS = {'engine': ('windows-x64', 'linux-x64', 'linux-arm64'), 'kit': ('windows-x64', 'linux-x64')}
 REPOSITORY = 'https://github.com/playeriv65/rife.cpp'
 OURS = {
     'engine': ['rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-cuda.dll'],
@@ -236,7 +236,7 @@ def kit(native, system, parts, assets, work):
 
 
 def build(what, parts, assets, work):
-    for system in SYSTEMS:
+    for system in SYSTEMS[what]:
         shutil.unpack_archive(parts / f'native-{system}/native.tar', work, filter='data')
         native = work / 'native'
         if what == 'engine':

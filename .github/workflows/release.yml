@@ -78,17 +78,22 @@ jobs:
   # The packages for Linux on a system that has nothing but them, the loader of Vulkan, a compiler and Python; then with Mesa's Vulkan for the processor
   linux-clean:
     needs: packages
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
     container: rockylinux/rockylinux:9
     steps:
-      - run: dnf install -yq vulkan-loader mesa-vulkan-drivers gcc pkgconf-pkg-config python3.12 python3.12-pip diffutils findutils tar gzip
+      # For ARM only the repository `devel` has Mesa's Vulkan
+      - run: dnf install -yq --enablerepo=devel vulkan-loader mesa-vulkan-drivers gcc pkgconf-pkg-config python3.12 python3.12-pip diffutils findutils tar gzip
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: packages
           path: packages
       - run: tools/try_linux.sh packages
-      - run: tools/try_linux.sh packages /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+      - run: tools/try_linux.sh packages /usr/share/vulkan/icd.d/lvp_icd.$(uname -m).json
 
   # Program and Python package for Windows on Mesa's Vulkan for the processor: they start and compute the right pictures
   windows-clean:
@@ -147,7 +152,18 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - run: |
-          gh release download "${{ github.event.release.tag_name }}" -R "$GITHUB_REPOSITORY" -D dist -p '*.whl' -p sha256sum.txt
-          cd dist && sha256sum --check --strict --ignore-missing sha256sum.txt && rm sha256sum.txt
+      - name: Our wheels of this release, each as its line in sha256sum.txt says
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D release -p "rife_cpp-${TAG#v}-py3-none-*.whl" -p sha256sum.txt
+          mkdir dist && cd release
+          grep "  rife_cpp-.*\.whl$" sha256sum.txt > wheels.txt
+          [ "$(wc -l < wheels.txt)" = 3 ]
+          [ "$(ls -- *.whl | wc -l)" = 3 ]
+          sha256sum --check --strict wheels.txt
+          mv -- *.whl ../dist/
+      # A second run after one that broke off sends only what PyPI does not have yet
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true

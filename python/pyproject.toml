@@ -5,12 +5,30 @@ build-backend = "scikit_build_core.build"
 [project]
 name = "rife-cpp"
 dynamic = ["version"]
-description = "The pictures between two pictures: RIFE frame interpolation on GPUs with Vulkan"
+description = "The pictures between two pictures: RIFE frame interpolation on GPUs, with Vulkan or CUDA, and on the processor"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24"]
-urls.Source = "https://github.com/playeriv65/rife.cpp"
+authors = [{ name = "playeriv65" }]
+keywords = ["frame interpolation", "RIFE", "video", "slow motion", "Vulkan", "CUDA"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: GPU",
+  "Intended Audience :: Developers",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: C++",
+  "Programming Language :: Python :: 3",
+  "Topic :: Multimedia :: Video",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.urls]
+Homepage = "https://rifecpp.playeriv65.com"
+Source = "https://github.com/playeriv65/rife.cpp"
+Issues = "https://github.com/playeriv65/rife.cpp/issues"
+"Release notes" = "https://github.com/playeriv65/rife.cpp/releases"
 
 [tool.scikit-build]
 wheel.packages = ["rife"]

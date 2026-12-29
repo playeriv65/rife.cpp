@@ -11,7 +11,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 ## 下载
 
-**[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)**，支持 Windows 和 Linux（x64），已带模型。
+**[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)**，支持 Windows（x64）和 Linux（x64、ARM64），已带模型。
 
 | 文件 | |
 |---|---|
@@ -86,14 +86,17 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 ## 在哪些设备上测过
 
-| 设备 | 和 PyTorch 结果对比 | 测试的版本 |
+| 设备 | 和 PyTorch 结果对比 | 日期 |
 |---|---|---|
-| Linux 上的 NVIDIA：Quadro RTX 6000、Tesla V100、A40、L40S、RTX PRO 6000（Blackwell） | 正确 | 本版本 |
-| Linux 上 Mesa 的 CPU 版 Vulkan | 正确 | 本版本 |
-| Windows 上 Mesa 的 CPU 版 Vulkan：命令行程序和 Python 包 | 只试了一张简单的测试图，正确 | 本版本 |
-| Linux 上的 NVIDIA H100 | 正确 | 2026-12-24 的版本 |
-| Windows 上的 Radeon 780M | 正确 | 2026-12-26 的版本 |
-| 骁龙 8 Elite Gen 5，只测了库 | 正确 | 2026-12-23 的版本 |
+| Quadro RTX 6000，Linux | 正确 | 2026-12-29 |
+| RTX PRO 6000（Blackwell）、L40S、Tesla V100，Linux | 正确 | 2026-12-28 |
+| A40，Linux | 正确 | 2026-12-25 |
+| H100，Linux | 正确 | 2026-12-24 |
+| Radeon 780M，Windows | 正确 | 2026-12-26 |
+| 骁龙 8 Elite Gen 5，Android，只测了库 | 正确 | 2026-12-28 |
+| 不用显卡，由处理器计算：支持 AVX2 的处理器和 ARM 处理器（GitHub 的虚拟机），Linux | 正确 | 2026-12-29 |
+| Mesa 的 CPU 版 Vulkan，Linux，x64 和 ARM64 | 正确 | 2026-12-29 |
+| Mesa 的 CPU 版 Vulkan，Windows：命令行程序和 Python 包 | 只试了一张简单的测试图，正确 | 2026-12-29 |
 
 在别的设备上试过的话，欢迎[告诉我们结果](https://github.com/playeriv65/rife.cpp/issues/new/choose)。
 

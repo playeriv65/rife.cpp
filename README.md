@@ -11,7 +11,7 @@ It comes as a command line program, a C library, a Python package, a filter for 
 
 ## Download
 
-**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows and Linux (x64). The model comes along.
+**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows (x64) and Linux (x64, ARM64). The model comes along.
 
 | file | |
 |---|---|
@@ -86,14 +86,17 @@ The new frames are not bit for bit those of the original PyTorch code:
 
 ## Tested on
 
-| device | pictures compared with PyTorch | version |
+| device | pictures compared with PyTorch | date |
 |---|---|---|
-| NVIDIA under Linux: Quadro RTX 6000, Tesla V100, A40, L40S, RTX PRO 6000 (Blackwell) | right | this one |
-| Mesa's Vulkan for the processor, Linux | right | this one |
-| the same under Windows: program and Python package | a simple test picture only: right | this one |
-| NVIDIA H100 under Linux | right | a build of 2026-12-24 |
-| Radeon 780M under Windows | right | a build of 2026-12-26 |
-| Snapdragon 8 Elite Gen 5, the library | right | a build of 2026-12-23 |
+| Quadro RTX 6000, Linux | right | 2026-12-29 |
+| RTX PRO 6000 (Blackwell), L40S, Tesla V100, Linux | right | 2026-12-28 |
+| A40, Linux | right | 2026-12-25 |
+| H100, Linux | right | 2026-12-24 |
+| Radeon 780M, Windows | right | 2026-12-26 |
+| Snapdragon 8 Elite Gen 5, Android, the library | right | 2026-12-28 |
+| without a GPU: processors with AVX2, and of ARM (a virtual computer of GitHub), Linux | right | 2026-12-29 |
+| Mesa's Vulkan for the processor, Linux, x64 and ARM64 | right | 2026-12-29 |
+| the same under Windows: program and Python package | a simple test picture only: right | 2026-12-29 |
 
 [Tell us](https://github.com/playeriv65/rife.cpp/issues/new/choose) how it runs on other devices.
 

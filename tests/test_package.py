@@ -13,7 +13,12 @@ from conftest import ROOT
 
 ENGINE = '.'.join(re.findall(r'^#define RIFE_VERSION_[A-Z]+ (\d+)$', (ROOT / 'include/rife.h').read_text(), re.M))
 KIT = re.search(r'^version: *([\d.]+)', (ROOT / 'app/pubspec.yaml').read_text(), re.M)[1]
-SYSTEMS = {'windows-x64': 'zip', 'linux-x64': 'tar.gz'}
+SYSTEMS = {'windows-x64': 'zip', 'linux-x64': 'tar.gz', 'linux-arm64': 'tar.gz'}
+WHEELS = {
+    'windows-x64': 'win_amd64',
+    'linux-x64': 'manylinux_2_28_x86_64',
+    'linux-arm64': 'manylinux_2_28_aarch64',
+}
 PLACES = {
     'windows-x64': (
         'program/rife.exe',
@@ -29,6 +34,7 @@ PLACES = {
         'library/lib/librife.so',
         'library/lib/librife-cuda.so',
     ),
+    'linux-arm64': ('program/rife', 'plugin/rifecpp.so', 'library/lib/librife.so'),
 }
 
 
@@ -47,8 +53,9 @@ def made(tmp_path, monkeypatch):
         (parts / f'native-{system}').mkdir(parents=True)
         with tarfile.open(parts / f'native-{system}/native.tar', 'w') as t:
             t.add(tmp_path / system / 'native', 'native')
-        tag = 'win_amd64' if 'windows' in system else 'manylinux_2_28_x86_64'
-        write(parts / f'wheel-{system}/rife_cpp-{ENGINE}-py3-none-{tag}.whl')
+        write(parts / f'wheel-{system}/rife_cpp-{ENGINE}-py3-none-{WHEELS[system]}.whl')
+        if 'arm64' in system:  # RIFE Kit is not made for it
+            continue
         panel = parts / f'RIFE-Kit-{KIT}-{system}.{SYSTEMS[system]}'  # a folder: the jobs' archives arrive unpacked
         write(panel / ('RIFE-Kit.exe' if 'windows' in system else 'RIFE-Kit'))
         write(panel / 'player/settings/rife.vpy')
@@ -101,8 +108,7 @@ def test_the_engine_comes_without_the_kit(made):
     assert set(files) == {
         *(f'rife.cpp-{ENGINE}-{kind}-{system}.{end}' for kind in kinds for system, end in SYSTEMS.items()),
         f'rife.cpp-{ENGINE}-comfyui.zip',
-        f'rife_cpp-{ENGINE}-py3-none-win_amd64.whl',
-        f'rife_cpp-{ENGINE}-py3-none-manylinux_2_28_x86_64.whl',
+        *(f'rife_cpp-{ENGINE}-py3-none-{tag}.whl' for tag in WHEELS.values()),
     }
     assert signed == {'rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-cuda.dll'}
     papers = {'README.md', 'README.zh.md', 'LICENSE', 'NOTICE', f'models/{package.DEFAULT_MODEL}'}
@@ -116,7 +122,9 @@ def test_the_engine_comes_without_the_kit(made):
         'librife-cuda.so',
         'cli.md',
     }
-    assert inside(files[f'rife.cpp-{ENGINE}-mpv-linux-x64.tar.gz']) == papers | {'rifecpp.so', 'vapoursynth.md'}
+    assert inside(files[f'rife.cpp-{ENGINE}-program-linux-arm64.tar.gz']) == papers | {'rife', 'cli.md'}
+    for system in ('linux-x64', 'linux-arm64'):
+        assert inside(files[f'rife.cpp-{ENGINE}-mpv-{system}.tar.gz']) == papers | {'rifecpp.so', 'vapoursynth.md'}
     assert 'mpv-lazy/rife.lua' in inside(files[f'rife.cpp-{ENGINE}-mpv-windows-x64.zip'])
 
 
