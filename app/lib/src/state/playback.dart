@@ -120,9 +120,25 @@ class Playback extends ChangeNotifier {
       }),
       ?handheld?.interruptions.listen((_) => pause()),
       ?handheld?.enlarged.listen((_) => small = false),
+      ?handheld?.shrunk.listen((_) {
+        if (_status.address == null || _small) return; // a video of a page, or asked for here
+        _small = true;
+        controls.sleep();
+        notifyListeners();
+      }),
     ];
+    _preferences.addListener(_tellSmall);
+    _tellSmall();
     // A video that the program was started with comes first
     _idle = Timer(Duration.zero, _test);
+  }
+
+  static const smallKey = 'small_at_home';
+  static bool shrinks(Preferences preferences) => preferences[smallKey] != false;
+  bool? _shrinks;
+  void _tellSmall() {
+    final now = shrinks(_preferences);
+    if (now != _shrinks) handheld?.smallAtHome(_shrinks = now);
   }
 
   void _test() => _testsItself ? speedTest.run() : speedTest.end();
@@ -572,6 +588,7 @@ class Playback extends ChangeNotifier {
     for (final one in _outside) {
       one.cancel();
     }
+    _preferences.removeListener(_tellSmall);
     speedTest.removeListener(_changed);
     models.removeListener(_changed);
     controls.dispose();

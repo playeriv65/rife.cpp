@@ -41,6 +41,9 @@ import 'tools_page.dart';
 enum Section {
   device(Icons.memory),
   player(Icons.play_circle_outline),
+
+  /// New frames in the videos of web sites, on a phone: a page over the others.
+  browser(Icons.public),
   tools(Icons.grid_view),
 
   /// Leads to another page.
@@ -58,6 +61,7 @@ enum Section {
   String label(L10n l10n, {required bool extension}) => switch (this) {
     tools => l10n.tools,
     player => l10n.player,
+    browser => l10n.webBrowser,
     device => l10n.thisDevice,
     downloads => extension ? l10n.desktop : l10n.download,
     settings => l10n.settings,
@@ -212,6 +216,11 @@ class _HomePageState extends State<HomePage> {
 
   void _select(Section section) {
     if (section == Section.downloads) return widget.onDownloads!();
+    if (section == Section.browser) return unawaited(_browse());
+    _show(section);
+  }
+
+  void _show(Section section) {
     if (section == Section.player) {
       widget.devices.endOthers();
       widget.tuning?.cancel();
@@ -236,7 +245,7 @@ class _HomePageState extends State<HomePage> {
     Navigator.of(context).pop();
   }
 
-  /// Opens the browser, with [address] or its first page.
+  /// Opens the browser, with [address] or as it was left. Whoever leaves it is where they were before.
   Future<void> _browse([String? address]) async {
     if (_browsing case final open?) {
       if (address == null) return;
@@ -244,7 +253,8 @@ class _HomePageState extends State<HomePage> {
       return open.show(address);
     }
     if (!mounted) return;
-    _select(Section.tools);
+    final before = _section;
+    _show(Section.browser);
     widget.playback.makeRoom(); // the videos of pages need the GPU too
     final browsing = _browsing = Browsing(
       widget.browserParts!,
@@ -256,6 +266,7 @@ class _HomePageState extends State<HomePage> {
     await Navigator.of(context).push(_browser = MaterialPageRoute(builder: (_) => BrowserPage(browsing: browsing)));
     _browsing = _browser = null;
     browsing.dispose();
+    if (mounted && _section == Section.browser) _show(before);
   }
 
   /// [at]: where they were dropped.
@@ -289,7 +300,7 @@ class _HomePageState extends State<HomePage> {
             _ => Comparison(original: files.first),
           },
         );
-      case Tool.players || Tool.browser || Tool.browsers:
+      case Tool.players || Tool.browsers:
         break;
     }
   }
@@ -411,7 +422,9 @@ class _HomePageState extends State<HomePage> {
             tuning: widget.tuning,
             demo: widget.playback.demo != null,
             browser: widget.browser,
+            phone: widget.playback.handheld != null,
           ),
+          (Section.browser, _, _) => const SizedBox.shrink(), // behind its page
           (_, _, final failure?) => ErrorView(errorText(l10n, failure), failure.code),
           (_, final catalog?, _) => _workshop(l10n, catalog),
           _ => const SizedBox.shrink(),
@@ -481,13 +494,12 @@ class _HomePageState extends State<HomePage> {
                   if (switch (tool) {
                     Tool.players => widget.players != null,
                     Tool.browsers => widget.browserExtension != null,
-                    Tool.browser => widget.browserParts != null,
                     _ => true,
                   })
                     tool,
               ],
               target: _drag == null ? null : _toolAt(_drag),
-              onOpen: (tool) => tool == Tool.browser ? _browse() : setState(() => _tool = tool),
+              onOpen: (tool) => setState(() => _tool = tool),
             ),
             final tool => _toolPage(context, l10n, tool, margin: pageMargin(context, constraints.maxWidth)),
           },
@@ -560,7 +572,6 @@ class _HomePageState extends State<HomePage> {
               preset: widget.playback.preset ?? Preset.balanced,
             ),
             Tool.browsers => BrowsersPage(widget.browserExtension!),
-            Tool.browser => const SizedBox.shrink(), // a page of its own
             Tool.compare => ComparePage(
               rife: widget.rife,
               comparison: _comparison,

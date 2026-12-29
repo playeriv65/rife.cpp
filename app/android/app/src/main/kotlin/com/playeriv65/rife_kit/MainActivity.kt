@@ -4,6 +4,7 @@ import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Bundle
 import android.util.Rational
 import android.view.ViewGroup
@@ -26,6 +27,7 @@ class MainActivity : FlutterActivity() {
   private lateinit var phone: Phone
   private lateinit var web: WebPages
   private var dark = false // a film is behind the bars
+  val small = SmallWindow { setPictureInPictureParams(smallWindow()) }
 
   /** Flutter's view is transparent and a layer above the window. */
   override fun getBackgroundMode() = BackgroundMode.transparent
@@ -44,6 +46,7 @@ class MainActivity : FlutterActivity() {
   override fun onCreate(state: Bundle?) {
     super.onCreate(state)
     findViewById<ViewGroup>(android.R.id.content).addView(film, 0)
+    film.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placed() }
     findViewById<ViewGroup>(android.R.id.content).addView(web) // above Flutter's view for the fingers, below it for the eyes
   }
 
@@ -97,7 +100,7 @@ class MainActivity : FlutterActivity() {
         result.success(null)
       }
       "setSmall" -> {
-        (call.arguments as Double?)?.let(::setSmall)
+        if (call.arguments != null) enterPictureInPictureMode(smallWindow())
         result.success(null)
       }
       "setDark" -> {
@@ -132,18 +135,26 @@ class MainActivity : FlutterActivity() {
     requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
   }
 
-  /** Android takes 0.42 to 2.39 as the ratio of a small window. */
-  private fun setSmall(ratio: Double) {
-    val taken = ratio.coerceIn(0.42, 2.39)
-    enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational((taken * 1000).roundToInt(), 1000)).build())
+  private fun smallWindow(): PictureInPictureParams {
+    val place = Rect().takeIf { (if (small.pageFilm != null) web.film else film)?.getGlobalVisibleRect(it) == true } // from where it shrinks
+    return PictureInPictureParams.Builder().setAspectRatio(Rational((small.ratio * 1000).roundToInt(), 1000)).setAutoEnterEnabled(small.byItself).setSourceRectHint(place).build()
+  }
+
+  /** A film has another place in the window. */
+  fun placed() {
+    if (small.byItself && !isInPictureInPictureMode) setPictureInPictureParams(smallWindow())
   }
 
   override fun onPictureInPictureModeChanged(small: Boolean, configuration: Configuration) {
     super.onPictureInPictureModeChanged(small, configuration)
-    if (!small) phone.enlarged()
+    if (small) phone.shrunk() else phone.enlarged()
+    web.small(small)
   }
 
-  fun filmIs(width: Int, height: Int) = film.filmIs(width, height)
+  fun filmIs(width: Int, height: Int) {
+    small.film = width to height
+    film.filmIs(width, height)
+  }
 
   /** While a film plays the screen stays on. */
   fun keepScreenOn(on: Boolean) =

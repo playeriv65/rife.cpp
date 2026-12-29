@@ -96,7 +96,10 @@ exec qemu-aarch64-static -L <image> -E ANDROID_DNS_MODE=local -E LD_LIBRARY_PATH
 
 ### Browser
 
-Browsers on Android take no extension of ours, so "Browser" among the tools is one with new frames in the videos of web sites: the code of the browser extension (`web/webview`, [web/README.md](../web/README.md)) in Android's WebView. It has
+A film that plays goes on in a small window when the user goes to the home screen (`SmallWindow.kt`, picture in picture that Android enters by itself), in the player and in the browser, where our picture fills the window and the page keeps its
+size behind it. The settings have a switch for it. Android asks nobody at that moment, so it is told whenever something begins or ends to play.
+
+Browsers on Android take no extension of ours, so "Browser" in the bar is one with new frames in the videos of web sites: the code of the browser extension (`web/webview`, [web/README.md](../web/README.md)) in Android's WebView. It has
 tabs, incognito tabs, bookmarks, history, search suggestions, downloads, the page for computers, icons on the home screen, and a first page with sites (`web/webview/sites`).
 
 | | |

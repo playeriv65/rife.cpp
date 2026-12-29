@@ -311,46 +311,46 @@ void main() {
         await scroll();
         await look('about', () => tap(find.text(l10n.about)));
 
+        if (kind == _Kind.phone) {
+          await look('browser', () => tap(find.byIcon(Icons.public)));
+          await look('browser, page', () async {
+            await tap(find.text('YouTube'));
+            web.say(
+              'https://m.youtube.com/watch?v=0123456789',
+              title: 'A film with a long name',
+              back: true,
+              makes: true,
+            );
+          });
+          await look('browser, menu', () => tap(find.byTooltip(l10n.menu)));
+          await look('browser, menu, end', end);
+          await look('browser, bookmark', () => tap(find.text(l10n.addBookmark)));
+          await look('browser, tabs', () => tap(find.byTooltip(l10n.tabs)));
+          await tap(find.byTooltip(l10n.back));
+          await rest();
+          for (final list in [l10n.bookmarks, l10n.history, l10n.webDownloads]) {
+            await tap(find.byTooltip(l10n.menu));
+            await rest();
+            await look('browser, $list', () => tap(find.text(list).last));
+            await tap(find.byTooltip(l10n.back));
+            await rest();
+          }
+          await look('browser, no https', () async => web.say('https://m.youtube.com/', problem: 'no_https'));
+          await look('browser, old WebView', () async => web.say('https://m.youtube.com/', problem: 'old'));
+          await look('browser, incognito', () async {
+            await tap(find.byTooltip(l10n.menu));
+            await rest();
+            await tap(find.text(l10n.incognitoTab));
+          });
+          await tap(find.byIcon(Icons.close));
+          await rest();
+        }
+
         for (final tool in Tool.values) {
           await look('tools', () => tap(tools));
           await scroll();
           final card = find.text(tool.label(l10n));
           if (card.evaluate().isEmpty) continue;
-          if (tool == Tool.browser) {
-            await look('browser', () => tap(card));
-            await look('browser, page', () async {
-              await tap(find.text('YouTube'));
-              web.say(
-                'https://m.youtube.com/watch?v=0123456789',
-                title: 'A film with a long name',
-                back: true,
-                makes: true,
-              );
-            });
-            await look('browser, menu', () => tap(find.byTooltip(l10n.menu)));
-            await look('browser, menu, end', end);
-            await look('browser, bookmark', () => tap(find.text(l10n.addBookmark)));
-            await look('browser, tabs', () => tap(find.byTooltip(l10n.tabs)));
-            await tap(find.byTooltip(l10n.back));
-            await rest();
-            for (final list in [l10n.bookmarks, l10n.history, l10n.webDownloads]) {
-              await tap(find.byTooltip(l10n.menu));
-              await rest();
-              await look('browser, $list', () => tap(find.text(list).last));
-              await tap(find.byTooltip(l10n.back));
-              await rest();
-            }
-            await look('browser, no https', () async => web.say('https://m.youtube.com/', problem: 'no_https'));
-            await look('browser, old WebView', () async => web.say('https://m.youtube.com/', problem: 'old'));
-            await look('browser, incognito', () async {
-              await tap(find.byTooltip(l10n.menu));
-              await rest();
-              await tap(find.text(l10n.incognitoTab));
-            });
-            await tap(find.byIcon(Icons.close));
-            await rest();
-            continue;
-          }
           await look(tool.name, () => tap(card));
           await look('${tool.name}, end', end);
           await scroll();
@@ -389,7 +389,6 @@ void main() {
               await look('install the extension, end', end);
               await scroll();
             case Tool.slowMotion:
-            case Tool.slowMotion || Tool.browser:
           }
         }
         await look('player again', () => tap(player));

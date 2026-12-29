@@ -27,7 +27,7 @@ test('every state has its text in both languages', () => {
     [{ is: 'insecure' }, '该网页未使用 https，浏览器不允许补帧', 'This page does not use https, so the browser allows no new frames'],
     [
       { is: 'too_slow', ms: 41.3 },
-      '显卡速度不足（每个新画面 41 毫秒），正在播放原片',
+      'GPU 速度不足（每个新画面 41 毫秒），正在播放原片',
       'This GPU is too slow for this video (41 ms per frame), playing without new frames',
     ],
     [{ is: 'failed', message: 'device lost' }, '补帧出错，正在播放原片: device lost', 'New frames failed, playing without them: device lost'],

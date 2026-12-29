@@ -42,7 +42,7 @@ const OWN = {
     few: '视频低于 10 帧/秒，正在播放原片',
     protected: '视频受版权保护，无法补帧',
     insecure: '该网页未使用 https，浏览器不允许补帧',
-    too_slow: '显卡速度不足（每个新画面 {ms} 毫秒），正在播放原片',
+    too_slow: 'GPU 速度不足（每个新画面 {ms} 毫秒），正在播放原片',
     addFrames: '补帧',
     none: '该页面没有视频',
     closed: '无法在该页面使用',

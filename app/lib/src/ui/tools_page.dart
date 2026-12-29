@@ -14,17 +14,14 @@ enum Tool {
   players(null, Icons.extension_outlined),
 
   /// The same in the browsers.
-  browsers(null, Icons.public),
-
-  /// New frames in the videos of web sites, on a phone.
-  browser(null, Icons.public);
+  browsers(null, Icons.public);
 
   /// The action whose options the tool shows.
   final String? action;
   final IconData icon;
 
   /// Whether files can be given to it.
-  bool get takesFiles => this != players && this != browsers && this != browser;
+  bool get takesFiles => this != players && this != browsers;
   const Tool(this.action, this.icon);
 
   String label(L10n l10n) => switch (this) {
@@ -33,7 +30,6 @@ enum Tool {
     compare => l10n.compare,
     players => l10n.setUpPlayers,
     browsers => l10n.browserExtension,
-    browser => l10n.webBrowser,
   };
 
   /// What goes in and what comes out.
@@ -43,7 +39,6 @@ enum Tool {
     compare => l10n.compareAbout,
     players => l10n.setUpPlayersAbout,
     browsers => l10n.browserExtensionAbout,
-    browser => l10n.webBrowserAbout,
   };
 }
 

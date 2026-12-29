@@ -9,6 +9,12 @@ abstract interface class Handheld {
   /// The small window became the whole screen again, or was closed.
   Stream<void> get enlarged;
 
+  /// The system has made the window small, because the user has left it.
+  Stream<void> get shrunk;
+
+  /// Whether that may happen: only while a film or a video of a page plays.
+  Future<void> smallAtHome(bool on);
+
   /// While a film plays the screen stays on, and other players are asked to be quiet.
   Future<void> playing(bool on);
 

@@ -168,6 +168,88 @@ void main() {
     }
   }
 
+  testWidgets('the browser has a place of its own below, and "back" leads to where one was', (tester) async {
+    final pages = MemoryWebPages(), size = _sizes['phone']!;
+    addTearDown(pages.end);
+    final parts = await memoryBrowser(pages);
+    await open(tester, size, browser: parts);
+    final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(
+      [for (final one in bar.destinations) (one as NavigationDestination).label],
+      ['This device', 'Player', 'Browser', 'Tools', 'Settings'],
+    );
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    Future<void> toBrowser() async {
+      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Browser')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1)); // a page that loads never settles
+      expect(find.byType(BrowserPage), findsOneWidget);
+    }
+
+    Future<void> back() async {
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+
+    int chosen() => tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+    await toBrowser();
+    await tester.tap(find.text('Weibo'));
+    await tester.pump();
+    pages.say('https://m.weibo.cn/', title: 'Weibo');
+    await tester.pumpAndSettle();
+    phone.films.add(filmAddress); // the browser closes, its tab stays
+    await tester.pumpAndSettle();
+    expect(find.byType(BrowserPage), findsNothing);
+    await tester.binding.handlePopRoute();
+    player.status!.add(const PlayerStatus());
+    await tester.pumpAndSettle();
+    expect(chosen(), 1);
+
+    await toBrowser();
+    expect(pages.calls.last, contains('https://m.weibo.cn/'));
+    pages.say('https://m.weibo.cn/', title: 'Weibo');
+    await back(); // from the page to the sites
+    expect(find.byType(BrowserPage), findsOneWidget);
+    await back();
+    expect(find.byType(BrowserPage), findsNothing);
+    expect(chosen(), 1);
+
+    await tester.tap(find.text('Tools'));
+    await tester.pumpAndSettle();
+    expect(find.text('Browser'), findsOneWidget); // only in the bar
+  });
+
+  testWidgets('a film goes on in a small window when the user goes to the home screen', (tester) async {
+    await open(tester, _sizes['phone-wide']!, video: filmAddress);
+    await plays(tester, film());
+    expect(phone.shrinks, isTrue);
+    void go(List<AppLifecycleState> states) => states.forEach(tester.binding.handleAppLifecycleStateChanged);
+    player.commands.clear();
+    phone.smaller.add(null);
+    await tester.pump();
+    go([AppLifecycleState.inactive, AppLifecycleState.hidden]);
+    await tester.pumpAndSettle();
+    final playback = tester.widget<ControlsView>(find.byType(ControlsView)).playback;
+    expect(playback.small, isTrue);
+    expect(window.small, isNull); // Android has done it already
+    expect(playback.controls.shown, isFalse);
+    expect(player.commands, isNot(contains(equals(['set_property', 'pause', true]))));
+
+    phone.larger.add(null);
+    await tester.pumpAndSettle();
+    expect(playback.small, isFalse);
+  });
+
+  testWidgets('the small window by itself can be switched off', (tester) async {
+    await open(tester, _sizes['phone']!);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(SwitchListTile, 'Go on in a small window on the home screen'));
+    await tester.pumpAndSettle();
+    expect(phone.shrinks, isFalse);
+  });
+
   testWidgets('the browser has the GPU for itself', (tester) async {
     final rife = MemoryRife(), pages = MemoryWebPages();
     addTearDown(pages.end);

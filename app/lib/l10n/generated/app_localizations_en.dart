@@ -1065,6 +1065,9 @@ class L10nEn extends L10n {
   String get smallWindow => 'Small window on top';
 
   @override
+  String get smallAtHome => 'Go on in a small window on the home screen';
+
+  @override
   String get normalWindow => 'Normal window';
 
   @override
@@ -1557,9 +1560,6 @@ class L10nEn extends L10n {
 
   @override
   String get webBrowser => 'Browser';
-
-  @override
-  String get webBrowserAbout => 'New frames in the videos of web sites';
 
   @override
   String get addressOrSearch => 'Address or search';

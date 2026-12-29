@@ -109,6 +109,21 @@ def test_a_level_that_is_slower_than_a_better_one_is_timed_again(core):
     assert (at_60, at_120) == (['720/3', '1080/3'], ['480/3', '480/3'])
 
 
+@pytest.mark.parametrize(
+    'quick, p99, open_',
+    [  # an idle OnePlus 15, whose times never stay the same for long
+        (2.8, 4.06, 0),  # 720/4 at 1080p: fast enough for everything either way
+        (4.8, 5.39, 0),
+        (5.1, 7.26, 1),  # quality at 120 frames per second needs 6.25
+        (13, 40, 0),  # too slow either way
+        (9, 13, 1),
+    ],
+)
+def test_a_disturbance_counts_where_it_may_have_changed_a_preset(core, quick, p99, open_):
+    core.presets_hang_on.argtypes = c.c_double, c.c_double
+    assert core.presets_hang_on(quick, p99) == open_
+
+
 def test_the_shortest_of_three_looks_counts(core):
     looks = [9, 13, 6, 20, 99], [4.5, 14, 6, 20, 99], [9, 5, 6, 20, 99]
     at_60, at_120, _, timed, _, _ = search(core, UHD, *looks, hint=2)

@@ -11,6 +11,7 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.widget.FrameLayout
@@ -34,6 +35,9 @@ class WebFilm(context: Context, private val agent: () -> String, private val coo
 
     /** Before the first picture is to be seen through the page, and when there are no more. */
     fun shows(on: Boolean)
+
+    /** The width and height of the video while it plays and is seen, else null. */
+    fun plays(shape: Pair<Int, Int>?)
   }
 
   private val threads = HandlerThread("web film").apply { start() }
@@ -45,6 +49,9 @@ class WebFilm(context: Context, private val agent: () -> String, private val coo
   private var available = false
   private var open = false // through the page
   private var asked = 0 // videos
+  private var runs = false // the page's own
+  private var fills = false // the window, wherever the page has it
+  private var place: FilmPlace? = null // in the page
 
   /** Pictures of it are, or were a moment ago, to be seen in the page. */
   val seen get() = open
@@ -88,6 +95,8 @@ class WebFilm(context: Context, private val agent: () -> String, private val coo
         val place = placeOf(said)
         ++asked
         shape = shapeOf(said)
+        runs = clockOf(said).runs
+        tell()
         put(place)
         // The WebView answers only in this thread
         val address = said.optString("address").ifEmpty { null }
@@ -105,6 +114,8 @@ class WebFilm(context: Context, private val agent: () -> String, private val coo
           shape = next
           fit()
         }
+        runs = clockOf(said).runs
+        tell()
         works.post {
           player.sized(n, next.first, next.second)
           player.clock(n, clockOf(said))
@@ -159,18 +170,38 @@ class WebFilm(context: Context, private val agent: () -> String, private val coo
     if (on == open) return
     open = on
     told.shows(on)
+    tell()
+  }
+
+  private fun tell() = told.plays(shape.takeIf { open && runs })
+
+  /** For a small window, which has the shape of the video. */
+  fun fill(on: Boolean) {
+    fills = on
+    place?.let(::put)
   }
 
   // The view
 
   private fun put(place: FilmPlace) {
+    this.place = place
+    if (fills) {
+      layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+      visibility = View.VISIBLE
+      return
+    }
     layoutParams = FrameLayout.LayoutParams(place.width.roundToInt(), place.height.roundToInt()).apply { setMargins(place.left.roundToInt(), place.top.roundToInt(), 0, 0) }
     fit()
     visibility = View.VISIBLE
   }
 
+  override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+    super.onSizeChanged(width, height, oldWidth, oldHeight)
+    if (fills) post(::fit)
+  }
+
   private fun fit() {
-    val (width, height) = filmSurface(layoutParams.width, layoutParams.height, shape.first, shape.second)
+    val (width, height) = if (fills) filmSurface(this.width, this.height, shape.first, shape.second) else filmSurface(layoutParams.width, layoutParams.height, shape.first, shape.second)
     if (width > 0 && height > 0) holder.setFixedSize(width, height)
   }
 

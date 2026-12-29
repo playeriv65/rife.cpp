@@ -109,7 +109,7 @@ class L10nZh extends L10n {
   String get fiveBlocks => '五模块';
 
   @override
-  String get gpu => '显卡';
+  String get gpu => 'GPU';
 
   @override
   String get slowdown => '放慢';
@@ -224,7 +224,7 @@ class L10nZh extends L10n {
   String get errorModelMissing => '模型文件缺失或无法读取。';
 
   @override
-  String get errorNoDevice => '未找到支持 Vulkan 的显卡，请更新显卡驱动。';
+  String get errorNoDevice => '未找到支持 Vulkan 的 GPU，请更新 GPU 驱动。';
 
   @override
   String get errorNoEncoder => '这台电脑不支持该编码格式。';
@@ -251,10 +251,10 @@ class L10nZh extends L10n {
   String get errorDiskFull => '磁盘已满。';
 
   @override
-  String get errorDeviceFailed => '显存不足，或显卡驱动停止响应。';
+  String get errorDeviceFailed => '显存不足，或 GPU 驱动停止响应。';
 
   @override
-  String get errorWrongPicture => '这块显卡的计算结果有误，请更新显卡驱动。';
+  String get errorWrongPicture => '这块 GPU 的计算结果有误，请更新 GPU 驱动。';
 
   @override
   String get smooth => '补帧';
@@ -339,7 +339,7 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get lessForGpu => '显卡负载过高，已切换到更省资源的方式';
+  String get lessForGpu => 'GPU 负载过高，已切换到更省资源的方式';
 
   @override
   String sameLevel(String presets) {
@@ -347,16 +347,16 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get handTooSlow => '显卡速度不足以使用该级别，部分新画面会缺失。建议改用预设。';
+  String get handTooSlow => 'GPU 速度不足以使用该级别，部分新画面会缺失。建议改用预设。';
 
   @override
-  String get allTooSlow => '显卡速度不足，使用最快的级别仍会缺失部分新画面。';
+  String get allTooSlow => 'GPU 速度不足，使用最快的级别仍会缺失部分新画面。';
 
   @override
-  String get videosTooMuch => '显卡正在同时为两个视频补帧，速度不足。';
+  String get videosTooMuch => 'GPU 正在同时为两个视频补帧，速度不足。';
 
   @override
-  String get levelTooMuch => '该级别超出显卡的速度，部分新画面缺失。';
+  String get levelTooMuch => '该级别超出 GPU 的速度，部分新画面缺失。';
 
   @override
   String get framesLate => '部分画面未能按时显示。';
@@ -373,7 +373,7 @@ class L10nZh extends L10n {
   String get processorLabel => '计算设备';
 
   @override
-  String get processorPath => '由处理器计算，速度低于显卡，耗电更多。';
+  String get processorPath => '由处理器计算，速度低于 GPU，耗电更多。';
 
   @override
   String processorHeavy(int percent) {
@@ -409,11 +409,11 @@ class L10nZh extends L10n {
   String get processorFailed => '计算中断，可能是内存不足。';
 
   @override
-  String get processorMissing => '没有可用的显卡，处理器也不支持 AVX2。请更新显卡驱动。';
+  String get processorMissing => '没有可用的 GPU，处理器也不支持 AVX2。请更新 GPU 驱动。';
 
   @override
   String heavy(int percent) {
-    return '补帧占用显卡 $percent% 的时间，使用更快的级别可以省电。';
+    return '补帧占用 GPU $percent% 的时间，使用更快的级别可以省电。';
   }
 
   @override
@@ -423,7 +423,7 @@ class L10nZh extends L10n {
   String get missedFrames => '缺失的新画面';
 
   @override
-  String get lateBecause => '原因：网页 / 显卡';
+  String get lateBecause => '原因：网页 / GPU';
 
   @override
   String get behindFilm => '相对原片延迟';
@@ -631,16 +631,16 @@ class L10nZh extends L10n {
 
   @override
   String slowerPresets(int percent) {
-    return '显卡比上次测速时慢约 $percent%，已重新选择级别';
+    return 'GPU 比上次测速时慢约 $percent%，已重新选择级别';
   }
 
   @override
   String fasterPresets(int percent) {
-    return '显卡比上次测速时快约 $percent%，已重新选择级别';
+    return 'GPU 比上次测速时快约 $percent%，已重新选择级别';
   }
 
   @override
-  String get slowerReasons => '常见原因：设备使用电池供电、处于省电模式，或其他程序正在使用显卡。';
+  String get slowerReasons => '常见原因：设备使用电池供电、处于省电模式，或其他程序正在使用 GPU。';
 
   @override
   String get measureAgain => '重新测速';
@@ -744,16 +744,16 @@ class L10nZh extends L10n {
   String get driver => '驱动';
 
   @override
-  String get discrete => '独立显卡';
+  String get discrete => '独立 GPU';
 
   @override
-  String get integrated => '核显';
+  String get integrated => '集成 GPU';
 
   @override
-  String get virtualGpu => '虚拟显卡';
+  String get virtualGpu => '虚拟 GPU';
 
   @override
-  String get cpuKind => '处理器，没有显卡';
+  String get cpuKind => '处理器，没有 GPU';
 
   @override
   String get whatIsUsed => '引擎使用的功能';
@@ -776,7 +776,7 @@ class L10nZh extends L10n {
   String get pathPlain => '使用普通运算，用时为矩阵单元的 1.2 到 1.5 倍。';
 
   @override
-  String get pathFp32 => '使用 32 位普通运算：这块显卡没有矩阵单元，也不支持 16 位运算。';
+  String get pathFp32 => '使用 32 位普通运算：这块 GPU 没有矩阵单元，也不支持 16 位运算。';
 
   @override
   String get featureFp16 => '16 位运算';
@@ -1052,6 +1052,9 @@ class L10nZh extends L10n {
   String get smallWindow => '小窗置顶';
 
   @override
+  String get smallAtHome => '回到桌面时用小窗继续播放';
+
+  @override
   String get normalWindow => '恢复窗口';
 
   @override
@@ -1123,7 +1126,7 @@ class L10nZh extends L10n {
   String get madeWithBrowser => '使用 rife.cpp 在浏览器中补帧，视频不会上传。';
 
   @override
-  String get errorUnknownFormat => '浏览器不支持该格式。MP4（H.264）和 WebM 通常可以播放，HEVC 取决于浏览器和显卡。桌面版 RIFE Kit 支持几乎所有格式。';
+  String get errorUnknownFormat => '浏览器不支持该格式。MP4（H.264）和 WebM 通常可以播放，HEVC 取决于浏览器和 GPU。桌面版 RIFE Kit 支持几乎所有格式。';
 
   @override
   String get errorCodecUnknown => '浏览器无法解码该视频，请使用桌面版。';
@@ -1132,13 +1135,13 @@ class L10nZh extends L10n {
   String get errorSoundUnknown => '浏览器无法处理该视频的声音，请使用桌面版。';
 
   @override
-  String get errorNoWebGpu => '浏览器无法使用 WebGPU，因此无法补帧。请使用新版浏览器，并更新显卡驱动。';
+  String get errorNoWebGpu => '浏览器无法使用 WebGPU，因此无法补帧。请使用新版浏览器，并更新 GPU 驱动。';
 
   @override
   String get errorNotReadable => '该网站禁止其他网页读取视频，无法补帧，正在播放原片';
 
   @override
-  String get pathBrowser => '使用普通运算。浏览器无法使用显卡的矩阵单元，桌面版速度更快。';
+  String get pathBrowser => '使用普通运算。浏览器无法使用 GPU 的矩阵单元，桌面版速度更快。';
 
   @override
   String get featureSmallImages => '写入 16 位图像';
@@ -1155,10 +1158,10 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get tuning => '显卡调优';
+  String get tuning => 'GPU 调优';
 
   @override
-  String get tuningAbout => '为网络的每一层选择这块显卡上最快的算法。画面不变，补帧速度最多提高几个百分点。需要一到几分钟，请先关闭游戏和视频，笔记本请接通电源。';
+  String get tuningAbout => '为网络的每一层选择这块 GPU 上最快的算法。画面不变，补帧速度最多提高几个百分点。需要一到几分钟，请先关闭游戏和视频，笔记本请接通电源。';
 
   @override
   String get tuningHint => '调优后，速度最多可提高几个百分点';
@@ -1184,7 +1187,7 @@ class L10nZh extends L10n {
   String get tuningOld => '驱动或 RIFE Kit 已更新，之前的调优结果不再使用。';
 
   @override
-  String get errorDeviceBusy => '其他程序正在使用显卡，未做任何改动。请关闭这些程序后重试。';
+  String get errorDeviceBusy => '其他程序正在使用 GPU，未做任何改动。请关闭这些程序后重试。';
 
   @override
   String get speedQuestion => '是否发送本次测速结果，帮助我们改进速度？';
@@ -1518,9 +1521,6 @@ class L10nZh extends L10n {
 
   @override
   String get webBrowser => '浏览器';
-
-  @override
-  String get webBrowserAbout => '看网页视频时自动补帧';
 
   @override
   String get addressOrSearch => '输入网址或搜索';

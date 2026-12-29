@@ -90,14 +90,14 @@ const en = {
 };
 const zh: typeof en = {
   headline: 'RIFE 的高性能 C++ 实现',
-  what: '支持命令行、C++、Python 和 mpv 调用。开源，无依赖。核显即可实时补帧 4K 视频。',
+  what: '支持命令行、C++、Python 和 mpv 调用。开源，无依赖。集成 GPU 即可实时补帧 4K 视频。',
   openKit: '打开 RIFE Kit',
   open: '在浏览器中打开',
   download: '下载',
   other: 'English',
   film: { ours: '补帧后 60 fps', original: '原片 24 fps', divider: '补帧和原片的分界线', pause: '暂停', play: '播放' },
   facts: (ms, watts) => [
-    ['', ms, 'ms', '核显生成一帧 4K 画面'],
+    ['', ms, 'ms', '集成 GPU 生成一帧 4K 画面'],
     ['', watts, 'W', '手机 1080p 实时补帧，整机功耗'],
     ['', '跨平台', '', '使用 Vulkan\n支持 NVIDIA、AMD、高通'],
     ['约', '13', 'MB', '程序与模型总大小'],

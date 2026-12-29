@@ -65,6 +65,7 @@ class WebTab(private val all: WebPages, val id: Int, val incognito: Boolean) : P
     if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) WebSettingsCompat.setRequestedWithHeaderOriginAllowList(view.settings, emptySet())
     film = if (PageLink.possible) WebFilm(all.context, { view.settings.userAgentString }, ::cookies, this) else null
     film?.let(room::addView)
+    film?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> all.placed(this) }
     room.setBackgroundColor(Color.WHITE) // what a page without a color of its own has behind it
     room.addView(view, MATCH_PARENT, MATCH_PARENT)
     link = if (film != null) PageLink(view, this, film) else null
@@ -228,6 +229,16 @@ class WebTab(private val all: WebPages, val id: Int, val incognito: Boolean) : P
 
   override fun said(what: JSONObject) {
     link?.tell("film", what)
+  }
+
+  override fun plays(shape: Pair<Int, Int>?) = all.plays(this, shape)
+
+  /** Only the film is seen, in the whole window; the page behind it keeps [page], its size. null: as always. */
+  fun small(page: Pair<Int, Int>?) {
+    view.layoutParams = page?.let { FrameLayout.LayoutParams(it.first, it.second) } ?: FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+    view.alpha = if (page == null) 1f else 0f
+    room.setBackgroundColor(if (page == null) Color.WHITE else Color.BLACK)
+    film?.fill(page != null)
   }
 
   override fun shows(on: Boolean) {

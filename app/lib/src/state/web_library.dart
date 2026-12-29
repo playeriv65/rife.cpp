@@ -26,7 +26,7 @@ class WebLibrary extends ChangeNotifier {
   List<WebDownload> get downloads => List.unmodifiable(_downloads);
 
   /// The tabs of last time, and which one was seen.
-  late final List<WebPage> tabs = _read('tabs', WebPage.from);
+  List<WebPage> get tabs => _read('tabs', WebPage.from);
   int get tab => _values['tab'] is int ? _values['tab']! as int : 0;
   void keepTabs(List<WebPage> tabs, int tab) {
     _values['tab'] = tab;

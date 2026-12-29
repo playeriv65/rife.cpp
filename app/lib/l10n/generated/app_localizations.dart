@@ -1976,6 +1976,12 @@ abstract class L10n {
   /// **'Small window on top'**
   String get smallWindow;
 
+  /// No description provided for @smallAtHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Go on in a small window on the home screen'**
+  String get smallAtHome;
+
   /// No description provided for @normalWindow.
   ///
   /// In en, this message translates to:
@@ -2827,12 +2833,6 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Browser'**
   String get webBrowser;
-
-  /// No description provided for @webBrowserAbout.
-  ///
-  /// In en, this message translates to:
-  /// **'New frames in the videos of web sites'**
-  String get webBrowserAbout;
 
   /// No description provided for @addressOrSearch.
   ///

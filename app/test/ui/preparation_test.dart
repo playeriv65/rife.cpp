@@ -271,9 +271,9 @@ void main() {
   }
 
   for (final (language, slowdown, text) in [
-    ('zh', 1.4, '显卡比上次测速时慢约 29%，已重新选择级别'),
+    ('zh', 1.4, 'GPU 比上次测速时慢约 29%，已重新选择级别'),
     ('en', 1.4, 'The GPU is about 29% slower than when last measured; the presets were chosen anew'),
-    ('zh', 0.7, '显卡比上次测速时快约 43%，已重新选择级别'),
+    ('zh', 0.7, 'GPU 比上次测速时快约 43%，已重新选择级别'),
     ('en', 0.7, 'The GPU is about 43% faster than when last measured; the presets were chosen anew'),
   ]) {
     testWidgets('another speed is said once above the table, $language, $slowdown times as long', (tester) async {

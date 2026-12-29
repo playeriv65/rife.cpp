@@ -7,6 +7,7 @@
 #include <deque>
 #include <functional>
 #include <future>
+#include <map>
 #include <memory>
 #include <numeric>
 #include <set>
@@ -250,6 +251,7 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
   };
 
   WarmUp warm_up(!briefly, 0, briefly);
+  bool settled = true;
   int hint = -1;
   for (const int lines : all) {
     const bool first = lines == all[0];
@@ -257,6 +259,7 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
     const Levels levels(model.levels_for(film->video.width, film->video.height));
     PresetSearch search(levels, hint);
     Json::Array items;
+    std::map<int, bool> disturbed;  // the levels by whether other programs may have changed a preset
     // What is known of this size so far; the presets only if no other level can change them, or nothing else will be timed
     const auto size = [&](bool over) {
       Json::Array presets;
@@ -272,13 +275,23 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
       run.tell("timing", Json().add("lines", lines).add("level", film->network.name(level)));
       film->network.prepare({level});
       Times gpu;
-      const auto look = [&](double ms) {
-        for (const double x : film->without_pause(level, warm_up, ms, kEnough)) gpu.add(x, 0);
+      bool steady = true;
+      const auto look = [&](Times& all, double ms) {
+        for (const double x : film->without_pause(level, warm_up, ms, kEnough)) all.add(x, 0);
         progress(ms);
-        return at_share(gpu.ms, 0.99);
+        return at_share(all.ms, 0.99);
       };
-      if (PresetSearch::is_close(look(load)) && longer > 0) look(longer);
+      const auto open = [&] { return PresetSearch::hangs_on(at_share(gpu.ms, 0.1), at_share(gpu.ms, 0.99)); };
+      const bool close = PresetSearch::is_close(look(gpu, load));
+      steady = warm_up.steady_now();
+      if (close && longer > 0) look(gpu, longer), steady = steady && warm_up.steady_now();
+      // What disturbed it may be over: other programs make times longer, never shorter
+      for (int again = 0; !briefly && again < 2 && open() && !cancelled(); ++again) {
+        Times next;
+        if (look(next, load) < at_share(gpu.ms, 0.99)) gpu = std::move(next), steady = warm_up.steady_now();
+      }
       if (search.took(level, at_share(gpu.ms, 0.99))) {
+        disturbed[level] = !steady && open();
         items.erase(std::remove_if(items.begin(), items.end(), [&](const Json& item) { return item["level"].string() == film->network.name(level); }),
                     items.end());
         items.push_back(on_gpu(Json().add("level", film->network.name(level)), gpu));
@@ -303,6 +316,7 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
     for (int level = 0; (level = search.next()) >= 0 && !cancelled();) look_at(level);
     if (cancelled()) return result;
     if (first) result = described(c, film->network);
+    for (const auto& [level, was] : disturbed) settled = settled && !was;
     hint = search.place();
     sizes.push_back(size(true));
     run.tell("sizes", sizes);
@@ -310,6 +324,7 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
   if (c.backend == "vulkan" && c.gpu != RIFE_PROCESSOR) result.add("rates", rates_of(c.gpu));
   run.progress(1, 0);
   if (!briefly) result.add("cpu_mean_ms", processor);
-  result.add("settled", warm_up.settled());
+  // Whoever takes a brief look compares its times with those before, not only the presets
+  result.add("settled", briefly ? warm_up.settled() : settled);
   return result.add("sizes", sizes);
 }

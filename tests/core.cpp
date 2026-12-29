@@ -204,6 +204,8 @@ EXPORT void warm_up_delete(WarmUp* w) { delete w; }
 EXPORT void warm_up_begin(WarmUp* w, double now, double span) { w->begin(now, span, 101); }
 EXPORT int warm_up_add(WarmUp* w, double ms, double now) { return w->add(ms, now); }
 EXPORT int warm_up_settled(const WarmUp* w) { return w->settled(); }
+EXPORT int warm_up_steady_now(const WarmUp* w) { return w->steady_now(); }
+EXPORT int presets_hang_on(double quick, double ms) { return PresetSearch::hangs_on(quick, ms); }
 EXPORT void cut_of(const char* layer, int places, int* cut) {
   Cuts cuts;
   cuts.layers["res 24 24"] = {{1000, {2, 4, 2}}, {2800, {0, 0, 0}}};

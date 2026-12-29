@@ -31,6 +31,8 @@ class Phone implements Handheld {
           _handed.add(_given(call.arguments as Map<Object?, Object?>).address);
         case 'interrupted':
           _interruptions.add(null);
+        case 'shrunk':
+          _shrunk.add(null);
         case 'enlarged':
           _enlarged.add(null);
         case 'cancelled':
@@ -126,6 +128,13 @@ class Phone implements Handheld {
   /// "Cancel" in that notification.
   Stream<void> get cancelled => _cancelled.stream;
   final _cancelled = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get shrunk => _shrunk.stream;
+  final _shrunk = StreamController<void>.broadcast();
+
+  @override
+  Future<void> smallAtHome(bool on) => _channel.invokeMethod('smallAtHome', on);
 
   @override
   Future<void> playing(bool on) => _channel.invokeMethod('playing', on);

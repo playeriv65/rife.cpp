@@ -264,7 +264,12 @@ class _PanelAppState extends State<PanelApp> {
         browserParts: widget.browserParts,
         sections: [
           for (final section in Section.values)
-            if (section != Section.downloads || widget.onDownloads != null) section,
+            if (switch (section) {
+              Section.downloads => widget.onDownloads != null,
+              Section.browser => widget.browserParts != null,
+              _ => true,
+            })
+              section,
         ],
         start: widget.video == null ? Section.startOf(widget.preferences) : Section.player,
         barBelow: widget.browser || widget.handheld != null,

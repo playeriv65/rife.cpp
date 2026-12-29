@@ -177,8 +177,9 @@ time, without a video or a player. Its items, the fastest level first:
 | `cpu_mean_ms` | the part of these times that is not work of the GPU: copies and waiting. Large on a busy computer |
 | `gpu_mean_ms`, `gpu_p95_ms`, `gpu_p99_ms` | work of the GPU for a new frame when it never waits. Measured before the rest for half of `seconds`, in five rounds with the levels in turn, so that a change of the clock meets all of them. It is the mean over the new frames between the same two source frames, because the first of them pays for what the others share |
 
-Every speed test keeps the GPU busy until its times stay the same, and only then begins to count: after a pause the clock rises in steps. `settled` beside `items`, and in the result of `device.presets`, is false
-where they never did, because other programs used the GPU; the times may be too long then.
+Every speed test keeps the GPU busy until its times stay the same, and only then begins to count: after a pause the clock rises in steps. `settled` beside `items` is false
+where they never did, because other programs used the GPU; the times may be too long then. In the result of `device.presets` it is false only if that may have changed a preset: a level's times did not stay the same,
+three looks at it found the same, and one of the limits for the presets lies between the times of its quick new frames (10%) and its slow ones (P99). With `extent=brief` it is as beside `items`.
 
 `gpu_mhz` holds an Adreno GPU at a clock, as a player on a phone does (`rife_options.gpu_megahertz`); other GPUs take no notice of it.
 

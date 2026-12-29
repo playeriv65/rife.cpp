@@ -55,6 +55,10 @@ class WebPages(private val activity: MainActivity, private val channel: MethodCh
   private var films: FilmSettings? = null
   private var broken = 0L // when a page went last
   private var megahertz: Int? = null // until it is held
+  private var small = false // only the film of the page is seen
+
+  /** Of the page that is seen. */
+  val film get() = shown?.film
 
   init {
     visibility = GONE
@@ -93,8 +97,9 @@ class WebPages(private val activity: MainActivity, private val channel: MethodCh
       "picture" -> return picture(result)
       "place" -> {
         val (left, top, width, height) = call.arguments<List<Double>>()!!.map { (it * scale).roundToInt() }
-        place = LayoutParams(width, height).apply { setMargins(left, top, 0, 0) }
-        if (full == null) layoutParams = place
+        // The page stays as large as it was behind a small window: it is not to change for that
+        if (!small) place = LayoutParams(width, height).apply { setMargins(left, top, 0, 0) }
+        if (full == null && !small) layoutParams = place
       }
       "cover" -> covered = call.arguments as Boolean
       "frames" -> shown?.setFrames(call.arguments as Boolean)
@@ -141,6 +146,8 @@ class WebPages(private val activity: MainActivity, private val channel: MethodCh
   private fun show(tab: WebTab?) {
     if (shown != tab) {
       leaveFull()
+      small(false)
+      activity.small.pageFilm = null
       shown?.rest()
       shown?.room?.visibility = GONE
       shown = tab
@@ -227,7 +234,26 @@ class WebPages(private val activity: MainActivity, private val channel: MethodCh
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean = !(covered && full == null) && super.dispatchTouchEvent(event)
 
-  fun isFull(tab: WebTab) = full?.tab == tab
+  /** Whether nothing of the browser is around it. */
+  fun isFull(tab: WebTab) = full?.tab == tab || small && shown == tab
+
+  /** What [tab] says of its film: its shape while it plays, else null. */
+  fun plays(tab: WebTab, shape: Pair<Int, Int>?) {
+    if (tab == shown) activity.small.pageFilm = shape
+  }
+
+  fun placed(tab: WebTab) {
+    if (tab == shown) activity.placed()
+  }
+
+  /** The window has become a small one, or is large again. A film on full screen fills it anyway. */
+  fun small(on: Boolean) {
+    if (on == small || on && (full != null || film?.seen != true)) return
+    small = on
+    shown?.small(if (on) place.width to place.height else null)
+    layoutParams = if (on) LayoutParams(MATCH_PARENT, MATCH_PARENT) else place
+    shown?.tell()
+  }
 
   fun enterFull(tab: WebTab, view: View, callback: WebChromeClient.CustomViewCallback) {
     full = Full(tab, view, callback)

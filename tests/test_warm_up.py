@@ -13,7 +13,7 @@ def core():
     core = c.CDLL(str(built('rife_core')))
     core.warm_up_new.restype = c.c_void_p
     core.warm_up_new.argtypes = c.c_int, c.c_double, c.c_int
-    core.warm_up_delete.argtypes = core.warm_up_settled.argtypes = (c.c_void_p,)
+    core.warm_up_delete.argtypes = core.warm_up_settled.argtypes = core.warm_up_steady_now.argtypes = (c.c_void_p,)
     core.warm_up_begin.argtypes = core.warm_up_add.argtypes = c.c_void_p, c.c_double, c.c_double
     return core
 

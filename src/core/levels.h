@@ -136,6 +136,12 @@ class PresetSearch {
     return std::any_of(all.begin(), all.end(), [&](double limit) { return std::abs(ms / limit - 1) < 0.15; });
   }
 
+  // Whether the presets would be others if all new frames took as long as the quickest: a limit lies between those times. quick, ms: that 10 and 99 in 100 need
+  static bool hangs_on(double quick, double ms) {
+    const std::vector<double> all = limits();
+    return std::any_of(all.begin(), all.end(), [&](double limit) { return quick <= limit && limit < ms; });
+  }
+
   // Whether no other level can change what `of` says of this one; smooth can still become a better level that turns out to be as fast
   bool settled(Preset p, int fps) const {
     const auto [fits, fails] = around(kShares[p] * ms_for_a_new_frame(fps));

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../model/network.dart';
 import '../state/models.dart';
+import '../state/playback.dart';
 import '../state/preferences.dart';
 import '../state/tuning.dart';
 import 'about.dart';
@@ -26,6 +27,9 @@ class SettingsPage extends StatefulWidget {
   /// See [PanelApp.browser].
   final bool browser;
 
+  /// Whether the system can make the window small.
+  final bool phone;
+
   const SettingsPage({
     super.key,
     required this.models,
@@ -33,6 +37,7 @@ class SettingsPage extends StatefulWidget {
     required this.tuning,
     required this.demo,
     required this.browser,
+    required this.phone,
   });
 
   @override
@@ -88,6 +93,16 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
               ],
             ),
+            if (widget.phone)
+              Padding(
+                padding: const EdgeInsets.only(top: 20),
+                child: SwitchListTile(
+                  title: Text(l10n.smallAtHome),
+                  value: Playback.shrinks(widget.preferences),
+                  onChanged: (on) => widget.preferences[Playback.smallKey] = on,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
             // Not below the models, where nobody on a phone would look
             ReportButton(
               'settings',

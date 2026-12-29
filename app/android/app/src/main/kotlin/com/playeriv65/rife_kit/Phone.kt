@@ -83,6 +83,10 @@ class Phone(private val activity: MainActivity, private val channel: MethodChann
         setPlaying(call.arguments as Boolean)
         result.success(null)
       }
+      "smallAtHome" -> {
+        activity.small.allowed = call.arguments as Boolean
+        result.success(null)
+      }
       "film" -> {
         val (width, height) = call.arguments<List<Int>>()!!
         activity.filmIs(width, height)
@@ -104,6 +108,9 @@ class Phone(private val activity: MainActivity, private val channel: MethodChann
       else -> result.notImplemented()
     }
   }
+
+  /** The system has made the window small. */
+  fun shrunk() = channel.invokeMethod("shrunk", null)
 
   /** The film has the whole screen again, or its small window was closed. */
   fun enlarged() = channel.invokeMethod("enlarged", null)
@@ -237,6 +244,7 @@ class Phone(private val activity: MainActivity, private val channel: MethodChann
     if (on == playing) return
     playing = on
     activity.keepScreenOn(on)
+    activity.small.filmPlays = on
     if (on) {
       sound.requestAudioFocus(focus)
       activity.registerReceiver(unplugged, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))

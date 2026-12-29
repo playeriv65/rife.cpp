@@ -42,12 +42,14 @@ class WarmUp {
     latest_.push_back(ms);
     const bool alike = latest_.size() == kAlike && steady(latest_, tick_);
     if (now - begun_ < (alike ? least_ : most_)) return WARM;
-    settled_ = settled_ && alike, first_ = false;
+    alike_ = alike, settled_ = settled_ && alike, first_ = false;
     counts_ = true, begun_ = now;
     return WARM;
   }
   // Whether the times stayed the same every time before they counted: else other programs use the GPU
   bool settled() const { return settled_; }
+  // The same of what was begun last
+  bool steady_now() const { return alike_; }
 
  private:
   // ms of work at least. The clock stands still on its way too, for up to 0.4 s, so 20 times alike are not enough
@@ -59,7 +61,7 @@ class WarmUp {
 
   bool first_;
   const bool brief_;
-  bool paused_ = true, settled_ = true, counts_ = false;
+  bool paused_ = true, settled_ = true, alike_ = true, counts_ = false;
   const double tick_;
   double least_ = 0, most_ = 0, begun_ = 0, last_ = 0, span_ = 0;
   int enough_ = 0, counted_ = 0;
