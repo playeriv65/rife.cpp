@@ -70,8 +70,9 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
                         Where a driver crashes or hangs the last lines name the kernel
   --as <what>           tries other ways that the engine has on this GPU, with commas between them: fp32 (no 16-bit arithmetic), fp32_sums, registers (large
                         maps as images, filters in uniform buffers), unoptimized (by the driver), lanes=<n> of a wave,
-                        busy=<n> (Device::busy: how a layer is cut), and for the plain convolutions parts (a sum is always shared by lanes), sums (the
-                        memory of the group at full length, used or not) and no_rows (no kernel that walks a filter by its rows)
+                        busy=<n> (Device::busy: how a layer is cut), and for the plain convolutions texels (map and filter through images), buffers (without),
+                        parts (a sum is always shared by lanes), sums (the memory of the group at full length, used or not) and no_rows (no kernel that
+                        walks a filter by its rows)
   --pictures <folder>   writes the frames that are compared, as they are in memory, planes without gaps
   --cache <directory>   of the compiled kernels, the current one
   --beside <name>       only this, in builds with RIFE_OPPONENTS: 1000 intervals of 24 to 60 frames per second in which dis or memc makes the right half
@@ -194,6 +195,10 @@ void take(Vulkan& vk, const std::string& ways) {
       vk.d.fp32 = true;
     else if (way == "registers")
       vk.d.constant_registers = true;
+    else if (way == "texels")
+      vk.d.texels = true;
+    else if (way == "buffers")
+      vk.d.texels = vk.d.constant_registers = false;
     else if (way == "unoptimized")
       vk.instruments.unoptimized = true;
     else if (way == "parts")

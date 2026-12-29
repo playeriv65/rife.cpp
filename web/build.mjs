@@ -109,7 +109,7 @@ async function kernels(list, wanted, to) {
   const lines = readFileSync(join(shaders, list), 'utf8')
     .split('\n')
     .map((l) => l.replace(/#.*/, '').trim().split(/\s+/))
-    .filter(([name, file]) => file && wanted.test(name) && !name.endsWith('_pointers'))
+    .filter(([name, file]) => file && wanted.test(name) && !/_(pointers|texels)$/.test(name))
     // What a group shares in a buffer (common.slang): the plan asks for that form or the other
     .flatMap((line) => (IN_BUFFER.test(line[0]) ? [line, [`${line[0]}_in_buffer`, line[1], ...line.slice(2), 'IN_BUFFER']] : [line]))
     .flatMap(([name, file, ...defines]) => [

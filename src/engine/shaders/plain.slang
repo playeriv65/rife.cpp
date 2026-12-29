@@ -4,6 +4,8 @@
 // Lanes that follow each other have pixels that follow each other, and the same filter: what a wave loads at a time lies in few lines of the cache.
 //   LRELU, RES  3x3, bias, leaky ReLU, residual      LAST  the 16 values of a level pixel in two tiles      FLOW  only flow and mask, one tile
 //   WIDE  a define: the sums in fp32
+//   TEXELS  a define: map and filter are read through images over their buffers, for the Mali: per clock a core loads 16 bytes of a buffer for one lane, or
+//           several texels of 16 bytes
 //   CELL  flow and mask from a plain 3x3 convolution, on the grid of the map
 //   FEATURES  the Encoder's output, 4 channels: 3x3 (taps = 9), or transposed 4x4 stride 2, a tile for each of the four pixels of a cell from its 2 x 2 taps
 #include "common.slang"
@@ -26,8 +28,14 @@ GROUP_CONSTANT(1, GROUP, 128);                // TILES * PARTS * OUTS
 [[vk::constant_id(3)]] const int PARTS = 1;
 [[vk::constant_id(4)]] const int OUTS = 1;    // tiles of CO output channels per group: they read the same pixels
 [[vk::constant_id(5)]] const int ROWS = 0;    // 1: a 3x3 filter whose taps are neighbours
+// f: [CO output channels][tap][chunk][4 input channels][4 output channels][input channel][output channel] fp16
+#ifdef TEXELS
+BIND(0) Packed x;
+BIND(1) Packed f;
+#else
 BIND(0) StructuredBuffer<uint4> x;
-BIND(1) StructuredBuffer<uint4> f;  // [CO output channels][tap][chunk][4 input channels][4 output channels][input channel][output channel] fp16
+BIND(1) StructuredBuffer<uint4> f;
+#endif
 BIND(2) StructuredBuffer<float4> b;
 #if MODE < LAST
 BIND(3) RWStructuredBuffer<uint4> o;
@@ -62,6 +70,10 @@ groupshared Acc shared_sums[SUMS];
 #ifdef POINTERS
 #define X_AT(i) loadAligned<16>(a.x_at + (i))
 #define F_AT(i) loadAligned<16>(a.f_at + (i))
+#elif defined(TEXELS)
+// Places in the map are row * 65536 + column here, which can be added up as those in a buffer
+#define X_AT(i) x.Load(int3((i) & 0xffff, (i) >> 16, 0))
+#define F_AT(i) f.Load(int3((i) % FILTER_TEXELS, (i) / FILTER_TEXELS, 0))
 #else
 #define X_AT(i) x[i]
 #define F_AT(i) f[i]

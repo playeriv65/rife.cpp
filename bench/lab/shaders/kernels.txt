@@ -54,8 +54,23 @@ any_8x8_mad     any  P=8 CO=8 SUM=1
 any_8x8_half    any  P=8 CO=8 SUM=0 HALVES=1
 any_8x8_sum32   any  P=8 CO=8 SUM=2
 any_8x8_fp32    any  P=8 CO=8 SUM=3
+# with maps and filters in images, for a network that has them there
+any_1x4_texels  any  P=1 CO=4 SUM=0 TEXELS=1
+any_1x8_texels  any  P=1 CO=8 SUM=0 TEXELS=1
+any_1x16_texels any  P=1 CO=16 SUM=0 TEXELS=1
+any_2x4_texels  any  P=2 CO=4 SUM=0 TEXELS=1
+any_2x8_texels  any  P=2 CO=8 SUM=0 TEXELS=1
+any_2x16_texels any  P=2 CO=16 SUM=0 TEXELS=1
+any_4x4_texels  any  P=4 CO=4 SUM=0 TEXELS=1
+any_4x8_texels  any  P=4 CO=8 SUM=0 TEXELS=1
+any_4x16_texels any  P=4 CO=16 SUM=0 TEXELS=1
+any_8x4_texels  any  P=8 CO=4 SUM=0 TEXELS=1
+any_8x8_texels  any  P=8 CO=8 SUM=0 TEXELS=1
 # The 3x3 layers of the blocks as those of the full-resolution block on Adreno: maps in images, the filter of 8 or 16 output channels in a uniform buffer
 images_64_8     images  KIND=2 CI=16 CO=2 STRIDE=1 RESIDUAL=1
 images_64_16    images  KIND=2 CI=16 CO=4 STRIDE=1 RESIDUAL=1
 images_96_8     images  KIND=2 CI=24 CO=2 STRIDE=1 RESIDUAL=1
 images_128_8    images  KIND=2 CI=32 CO=2 STRIDE=1 RESIDUAL=1
+images_64_8_pairs  images  KIND=2 CI=16 CO=2 STRIDE=1 RESIDUAL=1 PAIRS=1
+images_96_8_pairs  images  KIND=2 CI=24 CO=2 STRIDE=1 RESIDUAL=1 PAIRS=1
+images_128_8_pairs images  KIND=2 CI=32 CO=2 STRIDE=1 RESIDUAL=1 PAIRS=1

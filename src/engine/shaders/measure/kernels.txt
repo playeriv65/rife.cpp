@@ -4,6 +4,7 @@ probe_read             probe     PROBE=1
 probe_write            probe     PROBE=2
 probe_copy             probe     PROBE=3
 probe_sample           probe     PROBE=4
+probe_texels           probe     PROBE=6
 probe_stride           probe     PROBE=5
 probe_mad16_64         probe     PROBE=10 LOCAL=64
 probe_mad16_128        probe     PROBE=10 LOCAL=128

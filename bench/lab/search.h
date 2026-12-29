@@ -87,6 +87,7 @@ inline void compute(const Way& w, Kernel& k, std::array<uint32_t, 3>& groups, co
 // What has been found, a line each; a file of it tells every other measurement of bench to compute that way (--found)
 struct Found {
   bool images = false;  // Device::constant_registers
+  bool texels = false;  // Device::texels
   int lanes = 0;        // of the waves of all other kernels
   std::map<std::string, Way> layers;
 
@@ -96,14 +97,15 @@ struct Found {
     for (std::string line, what; std::getline(file, line);) {
       std::istringstream s(line);
       s >> what;
-      if (what == "all") s >> f.images >> f.lanes;
+      if (what == "all") s >> f.images >> f.texels >> f.lanes;
       if (what == "layer") s >> what >> f.layers[what];
     }
     return f;
   }
+  std::string maps() const { return std::string(images ? "images" : "buffers") + (texels ? " and texels" : ""); }
   void write(const std::string& path) const {
     std::ofstream file(path + ".part");
-    file << "all " << images << ' ' << lanes << '\n';
+    file << "all " << images << ' ' << texels << ' ' << lanes << '\n';
     for (const auto& [key, way] : layers) file << "layer " << key << ' ' << way.text() << '\n';
     file.close();
     std::filesystem::rename(path + ".part", path);
@@ -111,7 +113,7 @@ struct Found {
   // Before a network is made
   void use(Vulkan& vk) const {
     vk.kernels.insert(search_kernels().begin(), search_kernels().end());
-    vk.d.plain = true, vk.d.constant_registers = images;
+    vk.d.plain = true, vk.d.constant_registers = images, vk.d.texels = texels;
     vk.instruments.change = [f = *this](Kernel& k, std::array<uint32_t, 3>& groups, const std::vector<Bind>&, const std::vector<char>& args) {
       if (!k.lanes) k.lanes = f.lanes;
       if (!is_plain(k)) return;
@@ -238,7 +240,7 @@ class Search {
   std::unique_ptr<Whole> whole(const Found& f) {
     auto w = std::make_unique<Whole>();
     w->f = f, f.use(vk);
-    Made& m = made[f.images];
+    Made& m = made[{f.images, f.texels}];
     if (!m.net) {
       m.frames = std::make_unique<Frames>(vk, video, model.filter), m.weights = std::make_unique<PackedWeights>(vk, model);
       upload(*m.frames);
@@ -255,17 +257,17 @@ class Search {
     return w;
   }
 
-  // Maps in buffers or images, and the size of all waves
+  // Maps in buffers or images, how the plain kernels read theirs, and the size of all waves
   void whole_network() {
     std::vector<std::unique_ptr<Whole>> all;
     std::vector<int> sizes = {0};
     sizes.insert(sizes.end(), waves.begin(), waves.end());
-    for (const bool images : {false, true})
+    for (const int kind : {0, 1, 2, 3})
       for (const int lanes : sizes) {
-        if (images && !vk.d.fp16) continue;
+        if (kind && !vk.d.fp16) continue;
         Found f;
-        f.images = images, f.lanes = lanes;
-        const std::string id = std::string(images ? "images" : "buffers") + " in waves of " + std::to_string(lanes);
+        f.images = kind & 1, f.texels = kind & 2, f.lanes = lanes;
+        const std::string id = f.maps() + " in waves of " + std::to_string(lanes);
         if (dead.count(id)) continue;
         tries(id, 4 * kPatience);  // some dozens of kernels
         try {
@@ -279,7 +281,7 @@ class Search {
     const std::vector<double> ms = in_turn(all, 5);
     size_t best = 0;
     for (size_t i = 0; i < all.size(); ++i) {
-      say("{\"whole\": \"%s\", \"waves\": %d, \"ms\": %.3f}", all[i]->f.images ? "images" : "buffers", all[i]->f.lanes, ms[i]);
+      say("{\"whole\": \"%s\", \"waves\": %d, \"ms\": %.3f}", all[i]->f.maps().c_str(), all[i]->f.lanes, ms[i]);
       if (ms[i] < ms[best] * 0.99) best = i;
     }
     found = all.at(best)->f, found.write(file);
@@ -323,7 +325,7 @@ class Search {
     vk.run(frame->p);
     layers.clear();
     Found usual;
-    usual.images = found.images, usual.lanes = found.lanes, usual.use(vk);
+    usual.images = found.images, usual.texels = found.texels, usual.lanes = found.lanes, usual.use(vk);
     const auto change = vk.instruments.change;
     vk.instruments.change = [&](Kernel& k, std::array<uint32_t, 3>& groups, const std::vector<Bind>& binds, const std::vector<char>& args) {
       change(k, groups, binds, args);
@@ -360,7 +362,7 @@ class Search {
   Launch launch(const Layer& l, const Way& w) {
     Kernel k = l.kernel;
     std::array<uint32_t, 3> g{};
-    if (w.kernel == "plain") k.name = "plain_" + l.c.mode + (l.kernel.name.find("_wide") != std::string::npos ? "_wide" : "");
+    if (w.kernel == "plain") k.name = "plain_" + l.c.mode + (l.kernel.name.find("_wide") != std::string::npos ? "_wide" : "") + (found.texels ? "_texels" : "");
     compute(w, k, g, l.c);
     return vk.launch(k, l.c.key(), l.binds, l.args, g[0], g[1], g[2]);
   }
@@ -523,7 +525,7 @@ class Search {
     if (ms.empty()) return;
     std::mt19937 random(1);
     const std::vector<int> two = {1, 2, 4, 8, 16, 32, 64};
-    const char* const kinds[] = {"fma", "mad", "half", "sum32", "fp32"};
+    const std::vector<std::string> kinds = found.texels ? std::vector<std::string>{"texels"} : std::vector<std::string>{"fma", "mad", "half", "sum32", "fp32"};
     const auto shapes = [] {
       std::vector<std::string> s;
       for (const int p : {1, 2, 4, 8})
@@ -531,7 +533,7 @@ class Search {
           if (p * c <= 64) s.push_back(std::to_string(p) + "x" + std::to_string(c) + "_");
       return s;
     }();
-    const auto kind_of = [](const Way& w) { return w.kernel == "plain" ? std::string("fma") : w.kernel.substr(w.kernel.find('_') + 1); };
+    const auto kind_of = [&](const Way& w) { return w.kernel == "plain" ? kinds[0] : w.kernel.substr(w.kernel.find('_') + 1); };
     const auto shape_name = [](const Way& w) { return w.kernel == "plain" ? std::string("4x8_") : w.kernel.substr(0, w.kernel.find('_') + 1); };
     // One property after the other, all others as in the best way so far, until a whole turn finds nothing
     for (double before = 1e9; time_left() && best()->second < 0.995 * before;) {
@@ -543,7 +545,7 @@ class Search {
           w.tiles = std::max(1, w.tiles / 2), look(w);
         }
         flush();
-        for (const char* const kind : kinds) {
+        for (const std::string& kind : kinds) {
           Way w = best()->first;
           w.kernel = shape_name(w) + kind, look(w);
         }
@@ -606,7 +608,7 @@ class Search {
             if (!waves.empty()) w.lanes = waves[random() % waves.size()];
             break;
           default:
-            if (l.c.any()) w.kernel = shapes[random() % shapes.size()] + kinds[random() % 5];
+            if (l.c.any()) w.kernel = shapes[random() % shapes.size()] + kinds[random() % kinds.size()];
         }
       const size_t before = ms.size() + batch.size();
       look(w);
@@ -652,7 +654,7 @@ class Search {
   std::set<std::string> dead, finished;     // ways; layers
   std::map<std::string, std::vector<uint16_t>> maps;
   std::map<std::string, Program> launches;  // of every way that was tried
-  std::map<bool, Made> made;
+  std::map<std::pair<bool, bool>, Made> made;
   Buf zeros;
   VkCommandBuffer commands;
   VkQueryPool stamps;

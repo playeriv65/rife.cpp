@@ -2,7 +2,9 @@
 // it.
 //   P    rows of pixels that a lane computes            CO     output channels: 4, 8 or 16
 //   SUM  0 fma, 1 multiply and add, 2 sums in fp32, 3 everything in fp32 (with NO_FP16)
+//   TEXELS  map and filter are images over their buffers, as in plain.slang
 //   HALVES  the buffers hold vectors of four fp16 values, not of four words
+#define CONSTANT_FILTER  // Slang unrolls: Arm's compiler for the Mali-G68 would leave the inner loops
 #include "common.slang"
 ARGS(ConvArgs, 7);
 #define G (CO / 4)
@@ -26,7 +28,18 @@ typealias Acc = float4;
 #else
 typealias Acc = V;
 #endif
-#ifdef HALVES
+#ifdef TEXELS
+BIND(0) Packed x;
+BIND(1) Packed f;
+#define TEXEL_x(i) x.Load(int3((i) & 0xffff, (i) >> 16, 0))
+#define TEXEL_f(i) f.Load(int3((i) % FILTER_TEXELS, (i) / FILTER_TEXELS, 0))
+#define PAIR(from, i, a, b)           \
+  {                                   \
+    const uint4 r_ = TEXEL_##from(i); \
+    a = V(unpack4(r_.xy));            \
+    b = V(unpack4(r_.zw));            \
+  }
+#elif defined(HALVES)
 BIND(0) StructuredBuffer<half4> x;
 BIND(1) StructuredBuffer<half4> f;
 #define PAIR(from, i, a, b) \

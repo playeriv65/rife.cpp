@@ -119,6 +119,14 @@ plain_last             plain        MODE=2 ALSO_FP32
 plain_flow             plain        MODE=3 ALSO_FP32
 plain_cell             plain        MODE=4 ALSO_FP32
 plain_features         plain        MODE=5 ALSO_FP32
+# the same with maps and filters in images. Unrolled by Slang: Arm's compiler for the Mali-G68 leaves the inner loops else
+plain_lrelu_texels     plain        MODE=0 TEXELS=1 CONSTANT_FILTER=1
+plain_lrelu_wide_texels plain        MODE=0 WIDE=1 TEXELS=1 CONSTANT_FILTER=1
+plain_res_texels       plain        MODE=1 TEXELS=1 CONSTANT_FILTER=1
+plain_last_texels      plain        MODE=2 TEXELS=1 CONSTANT_FILTER=1
+plain_flow_texels      plain        MODE=3 TEXELS=1 CONSTANT_FILTER=1
+plain_cell_texels      plain        MODE=4 TEXELS=1 CONSTANT_FILTER=1
+plain_features_texels  plain        MODE=5 TEXELS=1 CONSTANT_FILTER=1
 # the same for NVIDIA
 plain_lrelu_pointers   plain        MODE=0 POINTERS=1 ALSO_FP32
 plain_lrelu_wide_pointers plain       MODE=0 WIDE=1 POINTERS=1

@@ -56,6 +56,7 @@ static const int BILINEAR = 0;                               // FILTER of sampli
 static const int CATMULL_ROM = 1;                            //   from nine bilinear samples
 static const int CATMULL_ROM_SAMPLER = 2;                    //   the sampler's own (Adreno)
 static const int BSPLINE = 3;                                //   from four bilinear samples of the coefficients (coefficients.slang)
+static const int FILTER_TEXELS = 256;                        // plain.slang with TEXELS: a row of the filter's image
 static const int MOST_TILES = 8;                             // conv.slang with ROWS: tiles of output channels per wave
 
 // Where the filter of encoder.slang with ROWS has the value of a tap, an input and an output channel, 16 each. Two taps are two matrix steps; every lane loads 8

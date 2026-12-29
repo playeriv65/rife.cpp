@@ -110,7 +110,7 @@ std::vector<VkPhysicalDevice> sorted_devices(VkInstance instance_) {
 #ifdef RIFE_EMULATED
 // For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16, 8x8, 8x16 or plain, and
 // "16 fp32" or "plain fp32" with the kernels per pixel as on NVIDIA, "16 rows" and "16 columns" with its matrix steps too, "plain registers" as an Adreno
-// without matrix steps
+// without matrix steps, "plain texels" with maps and filters read as images
 Device emulated(bool plain) {
   Device d;
   const char* const given = std::getenv("RIFE_STEP");
@@ -121,11 +121,12 @@ Device emulated(bool plain) {
   if (const size_t n = step.find(" rows"); n != std::string::npos) step.resize(n), d.fp32 = d.filter_rows = rows = true;
   if (const size_t n = step.find(" columns"); n != std::string::npos) step.resize(n), d.fp32 = rows = true;
   if (const size_t n = step.find(" registers"); n != std::string::npos) step.resize(n), d.constant_registers = true;
+  if (const size_t n = step.find(" texels"); n != std::string::npos) step.resize(n), d.texels = true;
   d.M = step == "64" ? 64 : step.compare(0, 2, "8x") == 0 ? 8 : 16;
   d.N = step == "8x8" ? 8 : step == "8x16" ? 16 : d.M;
   d.lanes = d.M == 64 ? 64 : d.M == 16 ? 32 : d.N;
   d.fp32_sums = step != "64";
-  d.plain = step == "plain", d.addresses = !d.constant_registers, d.constant_registers |= d.lane_is_row();
+  d.plain = step == "plain", d.addresses = !d.constant_registers && !d.texels, d.constant_registers |= d.lane_is_row();
   d.integers = d.M == 16 && !d.plain && !rows;
   if (rows) d.N = 8, d.K = {16, 8};
   d.busy = 40;  // the small pictures of the tests then have layers of every cut
@@ -333,12 +334,14 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, bool plain = false) {
   VkPhysicalDeviceFloatControlsProperties floats = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FLOAT_CONTROLS_PROPERTIES};
   VkPhysicalDeviceShaderCorePropertiesAMD amd = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CORE_PROPERTIES_AMD};
   VkPhysicalDeviceShaderSMBuiltinsPropertiesNV nv = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_SM_BUILTINS_PROPERTIES_NV};
+  VkPhysicalDeviceShaderCoreBuiltinsPropertiesARM arm = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CORE_BUILTINS_PROPERTIES_ARM};
   constexpr uint32_t kNever = ~0u;  // only an extension
   driver.chain(prop, wave, VK_API_VERSION_1_1, "");
   driver.chain(prop, waves, VK_API_VERSION_1_3, "VK_EXT_subgroup_size_control");
   driver.chain(prop, floats, VK_API_VERSION_1_2, "VK_KHR_shader_float_controls");
   driver.chain(prop, amd, kNever, "VK_AMD_shader_core_properties");
   driver.chain(prop, nv, kNever, "VK_NV_shader_sm_builtins");
+  driver.chain(prop, arm, kNever, "VK_ARM_shader_core_builtins");
   const auto has = [&](const char* name) { return driver.has(name); };
   GetPhysicalDeviceProperties2(p, &prop);
   std::vector<VkCooperativeMatrixPropertiesKHR> steps;
@@ -375,9 +378,14 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, bool plain = false) {
   if (const uint32_t n = amd.shaderEngineCount * amd.shaderArraysPerEngineCount * amd.computeUnitsPerShaderArray * amd.simdPerComputeUnit)
     d.busy = static_cast<int>(6 * n);
   if (nv.shaderSMCount) d.busy = static_cast<int>(5 * nv.shaderSMCount);
+  if (arm.shaderCoreCount) d.busy = std::max(1, static_cast<int>(arm.shaderCoreCount * arm.shaderWarpsPerCore) * most / 64);  // all lanes that its cores hold
   d.name = prop.properties.deviceName;
   d.tick_ns = prop.properties.limits.timestampPeriod, d.group_memory = prop.properties.limits.maxComputeSharedMemorySize;
   d.group_lanes = static_cast<int>(std::min(prop.properties.limits.maxComputeWorkGroupInvocations, prop.properties.limits.maxComputeWorkGroupSize[0]));
+  d.image_size = static_cast<int>(prop.properties.limits.maxImageDimension2D);
+#ifdef RIFE_EMULATED
+  d.image_size = 500;  // the pictures of the tests then have maps of both kinds
+#endif
   d.cubic = d.matrix && has("VK_EXT_filter_cubic");
   INSTANCE(GetPhysicalDeviceMemoryProperties);
   VkPhysicalDeviceMemoryProperties memory;
@@ -527,6 +535,8 @@ void Vulkan::create_device() {
     NEEDED_FOR_MATRICES(X)
   }
 #undef X
+  d.sets_lanes = d.sets_lanes && have.waves.subgroupSizeControl && d.pixel_lanes >= d.least_lanes;
+  if (d.sets_lanes) wanted.waves.subgroupSizeControl = VK_TRUE;
   if (instruments.wanted && have.waves.subgroupSizeControl) wanted.waves.subgroupSizeControl = VK_TRUE, instruments.sized = true;
   wanted.small.shaderFloat16 = d.fp16;
   wanted.address.bufferDeviceAddress = d.addresses;
@@ -1149,13 +1159,14 @@ void Vulkan::compile(Pipe& p, const Kernel& kernel, VkPipelineCreateFlags watche
   const VkPipelineShaderStageRequiredSubgroupSizeCreateInfo wave = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO, nullptr,
                                                                     static_cast<uint32_t>(lanes)};
   const VkPipelineShaderStageCreateFlags full = d.matrix && kernel.lanes ? VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT : 0;
-  const VkPipelineShaderStageCreateInfo stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-                                                 lanes && (d.matrix || instruments.lanes || (instruments.sized && kernel.lanes)) ? &wave : nullptr,
-                                                 full,
-                                                 VK_SHADER_STAGE_COMPUTE_BIT,
-                                                 m,
-                                                 "main",
-                                                 entries.empty() ? nullptr : &constants};
+  const VkPipelineShaderStageCreateInfo stage = {
+      VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+      lanes && (d.matrix || d.sets_lanes || instruments.lanes || (instruments.sized && kernel.lanes)) ? &wave : nullptr,
+      full,
+      VK_SHADER_STAGE_COMPUTE_BIT,
+      m,
+      "main",
+      entries.empty() ? nullptr : &constants};
   const VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, nullptr, watched, stage, p.layout, VK_NULL_HANDLE, 0};
   if (instruments.watch) instruments.watch(kernel.key(), -1);
   const auto start = std::chrono::steady_clock::now();

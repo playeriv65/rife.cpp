@@ -73,6 +73,14 @@ static int run(int gpu) {
   printf("{\"probe\": \"group memory\", \"read_gb_s\": %.0f}\n",
          768 * 256.0 * 256 * 16 * 16 / best({vk.launch("probe_shared", "", ab, Args{256}, 768)}, 4) / 1e6);
 
+  for (const bool linear : {true, false}) {
+    constexpr int S = 1024;
+    const Img i = rates.filled(S, S, VK_FORMAT_R32G32B32A32_UINT, 16, linear);
+    const Launch l = vk.launch("probe_texels", "", {Bind(i, vk.sampler(Vulkan::NEAREST)), rates.b}, Args{0, 0, S, S}, S / 16, S / 16);
+    printf("{\"probe\": \"texels of 16 bytes\", \"tiling\": \"%s\", \"gtexels_s\": %.0f}\n", linear ? "rows" : "driver's", S * S * 16. / best({l}, 4) / 1e6);
+    fflush(stdout);
+  }
+
   const struct {
     const char* name;
     VkFormat f;

@@ -11,7 +11,7 @@
 #include "../../core/cuts.h"
 #include "steps.h"
 
-enum Vendor : uint32_t { AMD = 0x1002, NVIDIA = 0x10de, QUALCOMM = 0x5143, INTEL = 0x8086 };
+enum Vendor : uint32_t { AMD = 0x1002, NVIDIA = 0x10de, QUALCOMM = 0x5143, INTEL = 0x8086, SAMSUNG = 0x144d, ARM = 0x13b5, IMAGINATION = 0x1010 };
 
 // Its matrix steps are on fp16, held by one wave of `lanes`
 struct Device : MatrixSteps {
@@ -27,13 +27,19 @@ struct Device : MatrixSteps {
   bool plain = false;     // no matrix step: plain.slang
   bool fp16 = true;       // it computes with 16 bits; else the plain kernels do so in fp32, on maps that are fp16 all the same (NO_FP16 in common.slang)
   int pixel_lanes = 0;    // wave of the kernels that work per pixel; 0: as the driver likes (Intel's decides by the registers a kernel needs)
-  bool fp32 = false;      // the kernels that work per pixel sum up in fp32 (FP32 in common.slang)
+  // Without matrix steps the driver chooses the waves of every kernel, unless this is set: on a Xclipse 940 it takes 64 lanes, and 32 are 2.4 times as fast
+  bool sets_lanes = false;
+  bool fp32 = false;  // the kernels that work per pixel sum up in fp32 (FP32 in common.slang)
   // Adreno's hold a part of a filter: large maps (Encoder, full-resolution block) are images, and their layers launches of 8 or 16 output channels
   // (planes.slang)
   bool constant_registers = false;
   // plain.slang reads its buffers through pointers: NVIDIA's driver puts the checks of the bounds into the code of a kernel, 8% of a frame on a V100. On AMD
   // and Adreno the loads from buffers that are bound are the faster ones, by up to 25% of a layer
   bool addresses = false;
+  // plain.slang reads map and filter through images over their buffers (TEXELS): an Arm core loads 16 bytes of a buffer per clock, for one lane, or several
+  // texels of 16. 20 times as fast on a Mali-G720
+  bool texels = false;
+  int image_size = 0;  // the most texels of an image in a row and in a column: a larger map is read as a buffer
   // The driver cuts off what becomes fp16, unless a kernel asks it to round: NVIDIA's. That doubled the error of the flow
   bool asks_to_round = false;
   bool cubic = false;             // the sampler has a Catmull-Rom filter, for some formats (Vulkan::filters)
@@ -60,11 +66,12 @@ struct Device : MatrixSteps {
 
   // What no driver tells and is measured per vendor; the members say why
   void made_by(uint32_t vendor, int widest_wave, bool can_round) {
-    addresses = fp32 = vendor == NVIDIA, constant_registers = vendor == QUALCOMM, asks_to_round = vendor == NVIDIA && can_round;
-    pixel_lanes = vendor == INTEL ? 0 : std::min(64, widest_wave);
+    addresses = fp32 = vendor == NVIDIA, constant_registers = vendor == QUALCOMM || vendor == IMAGINATION, asks_to_round = vendor == NVIDIA && can_round;
+    if (vendor == ARM) texels = true, busy = 32;  // two cores with 1024 lanes each: describe() asks the newer drivers
+    pixel_lanes = vendor == INTEL ? 0 : std::min(vendor == SAMSUNG ? 32 : 64, widest_wave), sets_lanes = vendor == SAMSUNG;
   }
   // For a GPU without 16-bit arithmetic there are the kernels on buffers, with filters in fp32
-  void only_fp32() { fp16 = constant_registers = false, fp32 = true; }
+  void only_fp32() { fp16 = constant_registers = texels = false, fp32 = true; }
   std::string shape() const { return std::to_string(M) + "x" + std::to_string(N); }      // in the names of the kernels
   std::string kernels() const { return plain ? "plain" : "matrix " + shape() + "x16"; }  // for people
   // 16 x 8 x 16 and 16 x 8 x 8: NVIDIA's. Their kernels want the values where its lanes have them (ROWS in matrix.slang)

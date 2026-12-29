@@ -388,6 +388,10 @@ Quadro RTX 6000 3.58 / 4.36 -> 1.08 / 1.52 (0.88 / 1.42).
 - **Pointers.** NVIDIA's driver checks the bounds of a bound buffer in the code of the kernel, ten instructions per load. Through buffer addresses there are none: 8% of a frame.
   Adreno and AMD keep bound buffers. On a Radeon 780M pointers make the ResConvs of blocks 0 to 2 up to 28% slower and layers of the encoder up to 19% faster, whole frames take the same time or up to 4% more. The images and
   constant registers of Adreno take 10 to 22% more there.
+- **Arm: through the texture unit.** Per clock a core of a Mali loads 16 bytes of a buffer, for one lane, and several texels of 16 bytes. So `plain.slang` reads maps and filters there through images over the same buffers (`TEXELS`,
+  `Device::texels`), a new frame takes a seventh to a twentieth of the time (docs/android.md). Its lanes share a sum only where a layer has too few of them for the cores: another wave computes while one waits. With 8 rows per lane each texel serves twice as many
+  sums, but the registers do not suffice on the older cores (G57: 12 instead of 35 billion multiply-adds per second in the ResConvs of block 3).
+  A linear image needs two rows: of one with a single row Arm's drivers give a wrong pitch. On a Quadro RTX 6000 images take 1.3 to 1.5 times as long as pointers.
 - **A loop that AMD's compiler left.** In networks with means as inputs `encoder.1` has sums in fp32 (`plain_lrelu_wide`). The driver was asked to unroll its loops, left one, and the kernel chose the values of the map
   by comparing indices, with 1880 `v_cndmask_b16`: 2.99 instead of 0.43 ms at 720 lines. Now Slang unrolls them (`CONSTANT_FILTER` in `kernels.txt`). The other plain kernels gain nothing from that.
 - **How near it is.** Block 4 multiplies at 27 of 28.3 TFLOPS. The ResConvs of block 0 need 17 us each and would need 2 for the arithmetic: a launch with its barrier takes 1.6, the rest is waiting for loads and

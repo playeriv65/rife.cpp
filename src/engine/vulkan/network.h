@@ -29,6 +29,8 @@ class PackedWeights {
   template <class T>
   const Buf& get(const std::string& name, const std::function<std::vector<T>()>& make);  // made once per name
   Layer layer(const std::string& name) const;
+  // The same as an image, FILTER_TEXELS texels of 16 bytes per row
+  const Img& texels(const std::string& name, const std::function<std::vector<uint16_t>()>& make);
   Bind constants(const std::string& layer_name, const std::string& part, const std::function<std::vector<float>(const Layer&)>& make);
   Bind fragment(const std::string& layer_name, const Rows& r, const std::vector<int>& steps = {});
   Bind bias(const std::string& layer_name, const Rows& r);
@@ -40,6 +42,7 @@ class PackedWeights {
  private:
   Vulkan& vk_;
   std::map<std::string, Buf> buffers_;
+  std::map<std::string, Img> images_;
 };
 
 // The frames that are kept on the GPU, and the output frame. All have three planes: Y, U, V or R, G, B. What is computed from a frame alone, whatever the size
@@ -171,6 +174,7 @@ class Network {
     bool parity = false, on_chip = false, copies = false, plain = false;  // plain: for plain.slang
     size_t bytes = 0;
     int size = 2;  // bytes per value
+    Img im;        // the memory of `buf` as texels of 8 channels, with Device::texels
     Buf rest;      // 8 more channels in fp16: what a block of a network in 8 bit reads
     // Pixel offset of the tap (dy, dx) of a 3x3 or 2x2 filter from the output pixel, for an output of the same grid
     int tap(int dy, int dx) const { return dy * pitch + dx + (copies ? (dx < 0 ? 0 : dx > 0 ? 2 : 1) * plane : 0); }

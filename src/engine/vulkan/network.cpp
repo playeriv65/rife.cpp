@@ -434,6 +434,20 @@ const Buf& PackedWeights::get(const std::string& name, const std::function<std::
   }
   return p;
 }
+const Img& PackedWeights::texels(const std::string& name, const std::function<std::vector<uint16_t>()>& make) {
+  const auto it = images_.find(name);
+  if (it != images_.end()) return it->second;
+  const std::vector<uint16_t> v = make();
+  // Two rows at least: of an image with one the Mali's drivers do not tell how long it is
+  const size_t row = size_t{8} * FILTER_TEXELS, rows = std::max((v.size() + row - 1) / row, size_t{2});
+  Buf& memory = buffers_[name + ".texels"];
+  const Img i = vk_.images(FILTER_TEXELS, static_cast<int>(rows), {{VK_FORMAT_R32G32B32A32_UINT, 16}}, &memory)[0];
+  std::vector<uint16_t> all((i.at + rows * i.pitch) / 2);
+  for (size_t y = 0; y * row < v.size(); ++y)
+    std::copy(v.begin() + y * row, v.begin() + std::min((y + 1) * row, v.size()), all.begin() + (i.at + y * i.pitch) / 2);
+  vk_.upload(memory, all.data(), all.size() * 2);
+  return images_.emplace(name, i).first->second;
+}
 Layer PackedWeights::layer(const std::string& name) const {
   if (name.size() < 5 || name.compare(name.size() - 5, 5, ".last") != 0) return Layer(model, name);
   // behind the full-resolution block comes no other block that would read its features
@@ -490,6 +504,7 @@ Network::ConvMap Network::shape(int hh, int ww, int channels, int margin, bool p
   m.copies = !m.plain && !vk.d.interleaved && !parity && !chip && ::tiles(hh * ww, M) * 4 < ::tiles(hh * (ww + margin) - margin, M) * 3;
   m.pitch = ww + (m.copies ? 0 : margin), m.base = margin * m.pitch + margin;
   m.plane = ::tiles(hh * m.pitch + 2 * m.base + 2 * M, 64) * 64;  // the last matrix load may start anywhere before the last pixel
+  if (m.plain && vk.d.texels) m.pitch = ::tiles(ww + 2 * margin, 16) * 16, m.base = margin * m.pitch + margin, m.plane = (hh + 2 * margin) * m.pitch;
   const int planes = parity ? 4 : m.copies ? 3 : 1;
   // a lane that holds a whole pixel writes its channels in one piece, 8 at a time; else the 16 x 16 values of a step lie together
   const int pixel = ::tiles(channels, 8) * 8;
@@ -511,7 +526,13 @@ const Network::ConvMap& Network::map(const std::string& n, int hh, int ww, int c
   const auto it = maps.find(n);
   if (it != maps.end()) return it->second;
   ConvMap m = shape(hh, ww, channels, margin, parity, chip, size, plain);
-  m.buf = chip ? vk.tile_buffer(m.bytes, *chip) : vk.buffer(m.bytes);
+  const int high = static_cast<int>(m.bytes / 16) / m.pitch + 8;  // all planes and channels, and a lane may begin at the last row
+  if (m.plain && vk.d.texels && std::max(m.pitch, high) <= vk.d.image_size) {
+    m.im = vk.images(m.pitch, high, {{VK_FORMAT_R32G32B32A32_UINT, 16}}, &m.buf)[0];
+    if (m.im.at || m.im.pitch != size_t{16} * m.pitch) vk.refuse("its images have gaps between the rows");
+  } else {
+    m.buf = chip ? vk.tile_buffer(m.bytes, *chip) : vk.buffer(m.bytes);
+  }
   return maps.emplace(n, m).first->second;
 }
 
@@ -622,27 +643,44 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
   const int CO = mode == "features" ? 4 : 8;
   // Blocks that read means of the features see what fp16 sums lose in this layer: 59 instead of 62 dB (4K film, 720 lines), for 2% of a frame
   const bool wide = vk.d.fp16 && weights.model.area_inputs && name == "encoder.1";
-  constexpr int kRows = 4;  // P in plain.slang
   a.chunks = in.channels / 8, a.cs = in.next / 8;
   const auto off = [&a](int i) { return a.off[i / 4][i % 4]; };
   a.off[0] = a.taps == 9 ? int4{off(3), off(5), off(1), off(7)} : int4{off(2), off(13), off(1), off(14)};
   // Lanes share a sum, so that none has more than about 9 steps in a row, each of which waits for the one before, and small layers get more lanes still. Where
   // the taps are neighbours and the map keeps the whole GPU busy, a lane walks the filter alone: the pixels of a column share what they load
+  const bool texels = in.im.i;
+  constexpr int kRows = 4;  // P in plain.slang
   const int steps = a.taps * a.chunks, tiles = ::tiles(a.cout, CO), lanes = ::tiles(a.h, kRows) * a.w * tiles, enough = vk.d.busy * 64;
-  const bool dense = a.taps == 9 && a.off[0][0] == -1 && a.off[0][1] == 1 && a.off[0][2] == -a.pitch && a.off[0][3] == a.pitch;
+  const bool dense = !texels && a.taps == 9 && a.off[0][0] == -1 && a.off[0][1] == 1 && a.off[0][2] == -a.pitch && a.off[0][3] == a.pitch;
   int parts = 1;
-  while (!(dense && lanes >= enough) && parts < 32 && (steps >= parts * 12 || lanes * parts * 5 < enough * 2)) parts *= 2;
-  int across = parts == 1 ? 32 : a.w <= 16 ? a.w : 8, outs = 1;
+  if (texels)  // a Mali has other waves to compute while one waits: lanes only share a sum where there are too few of them
+    while (parts < 32 && lanes * parts * 5 < enough * 3) parts *= 2;
+  else
+    while (!(dense && lanes >= enough) && parts < 32 && (steps >= parts * 12 || lanes * parts * 5 < enough * 2)) parts *= 2;
+  int across = parts == 1 && !texels ? 32 : a.w <= 16 ? a.w : 8, outs = 1;
   if (given[0]) across = given[0], parts = given[1];
-  const bool pointers = in.buf.address && !given[2];
+  const bool pointers = in.buf.address && !texels && !given[2];
   while (parts > 1 && static_cast<size_t>(across) * parts * kRows * CO * (wide || !vk.d.fp16 ? 4 : 2) > vk.d.group_memory) parts /= 2;
   // Tiles of outputs that read the same pixels. AMD's waves load a filter once for all lanes, if the group has only one tile and the lanes do not share it
-  for (int i = 2; (parts > 1 || pointers) && across * parts * i <= 128; ++i)
+  for (int i = 2; (parts > 1 || pointers || texels) && across * parts * i <= 128; ++i)
     if (tiles % i == 0) outs = i;
-  const Buf& f = weights.get<uint16_t>(name + ".w" + std::to_string(r.size()), [&] { return plain_filter(weights.layer(name), r, CO); });
+  const std::string filter = name + ".w" + std::to_string(r.size());
+  const auto pack = [&] { return plain_filter(weights.layer(name), r, CO); };
   const Buf& b = weights.get<float>(name + ".b" + std::to_string(r.size()), [&] { return biases(weights.layer(name), r, CO); });
-  a.x_at = in.buf.address, a.f_at = f.address;
-  std::vector<Bind> binds = {in.buf, f, b};
+  std::vector<Bind> binds;
+  if (texels) {  // places as row * 65536 + column
+    const auto place = [&](int i) {
+      const int row = static_cast<int>(std::floor(static_cast<double>(i) / in.pitch + 0.5));
+      return row * 65536 + i - row * in.pitch;
+    };
+    for (int i = 0; i < 4; ++i) a.off[0][i] = place(a.off[0][i]);
+    a.base = place(a.base), a.pitch = 65536, a.cs = place(a.cs);
+    binds = {tex(in.im, Vulkan::NEAREST), tex(weights.texels(filter, pack), Vulkan::NEAREST), b};
+  } else {
+    const Buf& f = weights.get<uint16_t>(filter, pack);
+    a.x_at = in.buf.address, a.f_at = f.address;
+    binds = {in.buf, f, b};
+  }
   if (out) {
     a.obase = out->base, a.opitch = out->pitch, a.oplane = out->parity ? out->plane : 0, a.ocs = out->next / 8;
     binds.emplace_back(out->buf);
@@ -663,9 +701,10 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
     binds.resize(7, binds[0]);  // the kernel does not name those between
     binds.emplace_back(shared);
   }
-  p.push_back(vk.launch(Kernel("plain_" + mode + (wide ? "_wide" : "") + (pointers ? "_pointers" : "") + (in_buffer ? "_in_buffer" : ""),
-                               {a.chunks, across * parts * outs, across, parts, outs, dense && parts == 1, shared_sums}),
-                        role, binds, a, gx, gy, gz));
+  p.push_back(
+      vk.launch(Kernel("plain_" + mode + (wide ? "_wide" : "") + (pointers ? "_pointers" : "") + (texels ? "_texels" : "") + (in_buffer ? "_in_buffer" : ""),
+                       {a.chunks, across * parts * outs, across, parts, outs, dense && parts == 1, shared_sums}),
+                role, binds, a, gx, gy, gz));
 }
 
 // One layer. rows: the output channels in the order of the kernel. out: nullptr for a `last`, which writes the maps of block k

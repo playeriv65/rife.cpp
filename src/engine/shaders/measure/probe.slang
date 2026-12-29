@@ -9,6 +9,7 @@ ARGS(ProbeArgs, 3);
 #define COPY 3
 #define SAMPLE 4
 #define STRIDE 5
+#define TEXELS 6
 #define MAD16 10
 #define MAD32 11
 #define SHARED 12
@@ -21,6 +22,8 @@ ARGS(ProbeArgs, 3);
 #endif
 #if PROBE == SAMPLE || PROBE == STRIDE
 BIND(0) Map img;
+#elif PROBE == TEXELS
+BIND(0) Packed img;
 #else
 BIND(0) StructuredBuffer<uint4> x;
 #endif
@@ -64,6 +67,12 @@ void main(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex, uint3 group
     s += img.SampleLevel(u, 0);
   }
   if (s.x == 1234.5) o[lane] = uint4(s);
+
+#elif PROBE == TEXELS  // one lane per pixel, 16 texels of 16 bytes around it, as convolutions read their maps
+  const int2 p = int2(group.xy) * 16 + int2(lane & 15, lane >> 4);
+  uint4 s = uint4(0);
+  UNROLL for (int k = 0; k < 16; ++k) s ^= img.Load(int3(min(p + int2(k & 3, k >> 2), int2(a.w, a.h) - 1), 0));
+  if (s.x == 0x12345678u) o[lane] = s;
 
 #elif PROBE == STRIDE  // one sample per lane, lanes n texels apart
   const float2 p = float2(int2(group.xy) * 16 + int2(lane & 15, lane >> 4)) * float(a.n) + float2(a.dx, a.dy);

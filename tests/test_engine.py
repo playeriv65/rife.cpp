@@ -40,7 +40,19 @@ of_vulkan = pytest.mark.parametrize('engine', [None if GPU else '16'], indirect=
     scope='module',
     params=[None]
     if GPU
-    else ['16', '16 fp32', '16 rows', '16 columns', '64', 'plain', 'plain fp32', 'plain registers', 'no fp16', 'cpu'],
+    else [
+        '16',
+        '16 fp32',
+        '16 rows',
+        '16 columns',
+        '64',
+        'plain',
+        'plain fp32',
+        'plain registers',
+        'plain texels',
+        'no fp16',
+        'cpu',
+    ],
 )
 def engine(request):
     """The library, for one shape of the matrix step, and with the kernels per pixel of NVIDIA (fp32). RIFE_LACKS=shaderFloat16 beside RIFE_GPU: that GPU as if it
@@ -311,15 +323,15 @@ def test_matrix_steps_of_intel(tmp_path, monkeypatch, step, structure):
 
 @pytest.mark.skipif(bool(GPU), reason='a GPU has its own kind')
 def test_every_kind_of_plain_kernels_runs(tmp_path, monkeypatch, model):
-    """So that the tests of `engine` do not compute with the same ones three times: they round at different places"""
+    """So that the tests of `engine` do not compute with the same ones several times: they round at different places"""
     a, b = (p.astype(np.uint16) << 8 for p in pictures(2, 101, 203))
     made = []
-    for step in ('plain', 'plain fp32', 'plain registers', 'no fp16'):
+    for step in ('plain', 'plain fp32', 'plain registers', 'plain texels', 'no fp16'):
         monkeypatch.setenv('RIFE_STEP', step)
         monkeypatch.setenv('RIFE_LACKS', 'shaderFloat16' if step == 'no fp16' else '')
         with Library(built('rife_emulated')).open(model, Video(203, 101, 16, 0, 0, 1), cache=tmp_path) as network:
             made.append(np.stack(network.interpolate(rgb(a, 1), rgb(b, 2), 0.5)))
-    assert not any(np.array_equal(made[i], made[j]) for i, j in itertools.combinations(range(4), 2))
+    assert not any(np.array_equal(made[i], made[j]) for i, j in itertools.combinations(range(len(made)), 2))
 
 
 @one_step
@@ -507,7 +519,7 @@ def test_a_search_goes_on_behind_the_way_that_a_driver_did_not_survive(small_mod
         assert r.returncode == 0, r.stderr
         return [json.loads(line) for line in r.stdout.splitlines()]
 
-    search = lambda: [json.loads(line) for line in (bench('--search', '8'), log.read_text().splitlines())[1]]
+    search = lambda: [json.loads(line) for line in (bench('--search', '12'), log.read_text().splitlines())[1]]
     said = search()
     assert said[-1]['compared'] and said[-1]['db_to_usual'] > 50 and not any('wrong' in x for x in said)
     assert len({x['checked'].split()[1] for x in said if 'checked' in x}) > 5  # kernels
@@ -515,7 +527,7 @@ def test_a_search_goes_on_behind_the_way_that_a_driver_did_not_survive(small_mod
     log.write_text(json.dumps({'tries': way}) + '\n')
     said = search()
     assert said[2]['dead'] == way and way not in [x.get('tries') for x in said[1:]]
-    found.write_text('all 0 0\n')
+    found.write_text('all 0 0 0\n')
     assert any('begins' in x for x in bench('--one-by-one'))
 
 

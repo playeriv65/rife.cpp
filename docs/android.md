@@ -271,21 +271,31 @@ the first changes nothing, and the second takes 5% longer.
 
 ## Phones and tablets of a device farm
 
-`bench/lab` on 2026-12-28, 1080p with 8 bits, the plain kernels. Pictures against PyTorch: every level right, with the correction of the flow and without (66 dB and more, a wrong one is below 55). Times in ms per new frame, from the submission to the end
-of the wait for the GPU, mean / P99:
+`bench/lab` on 2026-12-28 and 29, 1080p with 8 bits, the plain kernels. Pictures against PyTorch: every level right (64 dB and more, a wrong one is below 55). Times in ms per new frame, from the submission to the end of the wait for the
+GPU, mean / P99. "Before": maps and filters in buffers, waves as the driver likes. 24 to 60 frames per second leave 20.8 ms for a new frame:
 
-| device | GPU, driver | 720/4 | 720/3 | 360/3 |
-|---|---|---:|---:|---:|
-| Pixel 10 (Tensor G5) | PowerVR DXT-48-1536, 25.1@6794074 | 72.0 / 76.3 | 43.9 / 46.0 | 20.5 / 22.6 |
-| Galaxy S24 (Exynos 2400) | Xclipse 940, 24.0.545 | 516.3 / 534.0 | 458.2 / 469.4 | 131.0 / 132.8 |
-| Galaxy Tab S10+ (MT6989), hot | Mali-G720-Immortalis MC12, r44p1 | 290.9 / 356.2 | 175.8 / 199.4 | 49.9 / 55.0 |
+| device | GPU, driver | | 720/4 | 720/3 | 360/3 |
+|---|---|---|---:|---:|---:|
+| Galaxy Tab S10+ (MT6989) | Mali-G720-Immortalis MC12, r44p1 | before | 278.3 / 288.3 | 168.4 / 172.4 | 48.9 / 50.5 |
+| | | now | 13.7 / 15.1 | 9.3 / 10.5 | 5.7 / 6.4 |
+| Lenovo Tab P12 (MT6877) | Mali-G68 MC4, r49p1 | before | 1310.5 / 1332.2 | 611.8 / 612.9 | 196.8 / 205.0 |
+| | | now | 89.7 / 91.6 | 56.3 / 57.5 | 26.7 / 27.4 |
+| Galaxy A15 5G | Mali-G57 MC2, r38p1 | before | 2444.5 / 2448.9 | 1458.1 / 1461.0 | 413.1 / 414.1 |
+| | | the search | 402.5 / 405.6 | | 69.0 / 70.1 |
+| Pixel 10 (Tensor G5) | PowerVR DXT-48-1536, 25.1@6794074 | before | 72.0 / 76.3 | 43.9 / 46.0 | 20.5 / 22.6 |
+| | | now | 57.5 / 60.5 | 39.3 / 41.4 | 18.6 / 21.1 |
+| Galaxy S24 (Exynos 2400) | Xclipse 940, 24.0.545 | before | 516.3 / 534.0 | 458.2 / 469.4 | 131.0 / 132.8 |
 
-- The tablet was hot before the first time was taken (thermal status 4, GPU at 0.8 to 1.2 of 1.3 GHz). 6 minutes without a pause: 365 to 378 ms.
-- **Images are faster on both** (`bench --as registers`: large maps as images, filters in uniform buffers, as on Adreno), with the same pictures: 129 instead of 280 ms on the Mali at 720/4, 57.5 instead of 72.0 on the PowerVR. On the
-  Mali the ResConvs of block 4 take 7.8 ms that way and 113.7 from buffers. The engine does not choose it there yet.
+- **Mali: maps and filters through the texture unit** ("Without a matrix unit" in docs/vulkan.md). On the G68 large maps as images with filters in uniform buffers, as on Adreno, take 219.5 ms at 720/4 instead of 89.7. The A15 ran the kernels
+  that a search of 20 minutes found; those of the engine have been changed after that run.
+- **PowerVR: large maps as images**, filters in uniform buffers, as on Adreno (timed with `bench --as registers`).
+- **Xclipse: waves of 32.** The driver computes in waves of 64 lanes unless it is asked for others. With 32 the GPU takes 213 instead of 516 ms at 720/4 and 150 instead of 458 at 720/3 (`bench --as lanes=32`), and the engine asks for them now.
+  Images make no difference there. The WebView has no WebGPU adapter.
+- **Under permanent load** the Tab S10+ at 720/4 takes 14.6 / 16.3 ms in the first minute and 16.0 / 17.3 in the seventh, from 21 C on; the Tab P12 keeps its times.
+- **How far from the limit.** For 256 multiply-adds a lane loads 12 texels of 16 bytes. `probe` gets 41 billion of those per second on the G720, which is 870 billion multiply-adds: its large layers reach 700 to 900, the small ones of
+  blocks 0 to 2 160 to 370, and all 7.1 billion of a frame at 720/4 would take 8.1 of the 13.7 ms. The G68 has 110 billion multiply-adds per second in `probe`; its layers reach 45 to 65, and at 360/3 the network
+  alone needs 9.3 of the 26.7 ms. A search of 10 minutes for every layer makes whole frames 3 to 4% faster on both, so the engine does not search.
 - Mali, r44p1: no memory is both coherent and cached. And the driver refused `plain.slang` as long as a function in it got an array and changed it; Arm's offline compiler (2026.5) crashed at the same kernels for the G57, G68, G77 and G78.
   It takes a kernel as SPIR-V with its constants (`malioc --vulkan --compute --spirv -c Mali-G68 -S 0=2 ...`), so kernels can be tried for every Mali without one.
-- Xclipse: the driver computes in waves of 64 lanes unless it is asked for others. With 32 (`bench --as lanes=32`) the GPU takes 213 instead of 516 ms at 720/4 and 150 instead of 458 at 720/3, the pictures stay right. The engine does not ask for
-  them yet. Images make no difference there. The WebView has no WebGPU adapter.
 - PowerVR: after `bench --tune` the driver crashed whenever it read its own cache of compiled kernels; the engine drops the file after such a start. Its time stamps belong to whole submissions, so times of single kernels mean nothing there.
   A video with rows of 1916 pixels is refused ("whole groups of four texels per row"): not solved.
