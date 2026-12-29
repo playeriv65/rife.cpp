@@ -28,7 +28,9 @@ grep -q '"check"' result.txt || { echo "The GPU cannot be used, see the last lin
 echo "== the DSP" | tee -a result.txt # generation, on-chip memory, a product of the matrix unit, the picture
 run 1080p.bin --untested-dsp --seconds 1
 dsp=no
-if ! grep -q '"used": true' result.txt; then
+if grep -q '"room": false' result.txt; then
+  echo "The DSP has too little memory for this picture." | tee -a result.txt
+elif ! grep -q '"used": true' result.txt; then
   echo "The DSP is not one of those that there is a program for, or closed to apps." | tee -a result.txt
 elif [ "$(grep -c '"check"' result.txt)" = 1 ]; then
   echo "The DSP cannot be used, see the last line." | tee -a result.txt

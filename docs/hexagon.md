@@ -103,42 +103,45 @@ work between two frames of the film, for which there are 41.7 ms (480 of them, 2
 (P90 to P99 of "24 to 60": the worse one of two times 10 s.) The processor works 80 to 160 ms per second instead of 30 to 50: a thread waits for the DSP. A network with means as inputs and 4 ResConvs
 in block 4, not the published one: 3.72 and 4.79 ms at full load, 720/3 and 720/4.
 
-Power at the pace of a film, W above the black screen alone, which took 0.57 to 0.68 W: `bench/energy.sh`, on the battery, 30 s per case, two passes in opposite order, 24 to 60, the GPU at 700 MHz at most:
+At 4K with 1080 lines and a network with means as inputs and 4 ResConvs in block 4, at full load, one new frame with one output, 2026-12-29:
 
-| level | GPU alone | GPU and DSP |
-|---|---:|---:|
-| 360/3 | 0.51 (0.59, 0.43) | 0.55 (0.54, 0.57) |
-| 720/3 | 0.67 (0.68, 0.66) | 0.73 (0.78, 0.68) |
-| 720/4 | 1.10 (1.09, 1.10) | **0.96** (1.00, 0.93) |
+| block | | mean | P90 | P95 | P99 | max |
+|---|---|---:|---:|---:|---:|---:|
+| 3 | GPU alone | 12.2 | 14.5 | 14.8 | 15.4 | 16.8 |
+| | GPU and DSP | **9.0** | 9.1 | 9.1 | 9.3 | 9.6 |
+| 4 | GPU alone | 15.3 | 17.7 | 18.0 | 18.9 | 20.2 |
+| | GPU and DSP | **10.7** | 10.8 | 11.0 | 13.1 | 14.9 |
 
-So the DSP saves power at 720/4 only; at the other two the difference is that of the passes. What it gives there is time: a third to a half less per source frame.
+## Power
 
-The same on 2026-12-29 without a limit for the clock, two passes of 25 s:
+At the pace of a film, 24 to 60, W above the black screen alone, which took 0.57 to 0.87 W: `bench/energy.sh`, on the battery, 25 to 30 s per case, two passes in opposite order (in brackets), 2026-12-28 and 29. ms per source
+frame, of which there are 41.7; none was late. 720 lines: 1080p, the published model; 1080 lines: 4K, the other network:
 
-| level | GPU alone | | GPU and DSP | |
-|---|---:|---:|---:|---:|
-| 720/3 | 8.6 ms | 1.48 W (1.42, 1.54) | 5.5 ms | **1.16 W** (1.04, 1.27) |
-| 720/4 | 11.2 ms | 2.32 W (2.27, 2.36) | 6.9 ms | **1.44 W** (1.36, 1.52) |
+| level | GPU at most | | W | mean | P90 | P95 | P99 | max |
+|---|---:|---|---:|---:|---:|---:|---:|---:|
+| 360/3 | 700 MHz | GPU alone | 0.51 (0.59, 0.43) | 10.5 | 12.8 | 13.8 | 15.8 | 29.5 |
+| | | GPU and DSP | 0.55 (0.54, 0.57) | 7.0 | 7.3 | 7.6 | 9.4 | 16.1 |
+| 720/3 | 700 MHz | GPU alone | 0.67 (0.68, 0.66) | 15.0 | 17.8 | 18.8 | 20.7 | 29.5 |
+| | | GPU and DSP | 0.73 (0.78, 0.68) | 8.5 | 8.8 | 8.9 | 10.0 | 17.4 |
+| | 1200 MHz | GPU alone | 1.48 (1.42, 1.54) | 8.6 | 11.7 | 12.4 | 15.2 | 29.0 |
+| | | GPU and DSP | 1.16 (1.04, 1.27) | 5.5 | 5.9 | 6.1 | 7.2 | 16.5 |
+| 720/4 | 700 MHz | GPU alone | 1.10 (1.09, 1.10) | 20.1 | 23.0 | 23.4 | 25.0 | 31.5 |
+| | | GPU and DSP | 0.96 (1.00, 0.93) | 10.1 | 10.4 | 10.9 | 12.6 | 19.0 |
+| | 1200 MHz | GPU alone | 2.32 (2.27, 2.36) | 11.2 | 14.0 | 14.7 | 17.3 | 29.3 |
+| | | GPU and DSP | 1.44 (1.36, 1.52) | 6.9 | 7.2 | 7.4 | 8.9 | 21.4 |
+| 1080/3, 4K | 700 MHz | GPU alone | 2.30 (2.33, 2.28) | 30.2 | 33.5 | 34.3 | 36.5 | 37.6 |
+| | | GPU and DSP | 2.12 (2.14, 2.11) | 20.7 | 21.6 | 22.4 | 24.2 | 25.3 |
+| | 1200 MHz | GPU alone | 3.96 (3.84, 4.08) | 16.8 | 19.6 | 21.0 | 23.0 | 40.7 |
+| | | GPU and DSP | 3.21 (3.24, 3.17) | 12.4 | 12.6 | 12.9 | 14.4 | 25.9 |
 
-At the high clock the DSP saves 22 and 38%. The least power is that at 700 MHz.
+- At 700 MHz the DSP saves little power: 13% at 720/4, 8% at 4K, nothing at 720/3 and 360/3, where the difference is that of the passes. At 1200 MHz it saves 19 to 38%.
+- 700 MHz takes less than 1200 MHz at every level, with the DSP or without it.
+- What the DSP always gives is time: 26 to 50% less in the mean, 34 to 53% at P99.
 
-## Power of the network before 2026-12-23
+## Measured with the network before 2026-12-23
 
-It computed features and block 4 at full resolution, had no shared run for the outputs of an interval, and the DSP does not run it any more. Measured at the highest clock of the GPU and with a black
-screen, `bench --play 24` or `30`, with the correction of the flow and B-spline output, DSP at voltage level 2. ms per source frame, of which there are 41.7 or 33.3; W above the 0.5 W that the phone
-takes with the black screen alone (`bench/energy.sh`, on the battery, two passes in opposite order):
+It computed features and block 4 at full resolution, and the DSP does not run it any more. What was decided with it:
 
-| level | 24 to 60 | 30 to 60 |
-|---|---:|---:|
-| 1080p, network 720 lines, block 4 | 12.7 ms, 2.78 W | 7.3 ms, 2.00 W |
-| 4K, 1080 lines, block 3 | 16.5 ms, 4.18 W | 9.9 ms, 3.23 W |
-| 4K, 1080 lines, block 4 | 25.8 ms, 6.90 W | 14.6 ms, 4.67 W |
-| the GPU alone: 4K, 1080 lines, block 3 | 23.2 ms, 5.51 W | |
-
-Ten minutes of 4K, 1080 lines, block 4, 24 to 60: every 10 s mean 25.7 ms, no late frame; the whole phone took 8.0 W after a minute and 8.3 W after ten, the glass had 45.8 C and was still getting
-warmer. That is too much for a film; `docs/android.md` says what helps. 30 s later the phone had lowered the clock of the GPU: 36.4 ms, P95 39.7 ms, 32 of 3600 frames late, but 5.7 W.
-
-- The output frame has the same distance to PyTorch as that of the GPU alone (luma 63-72 dB).
 - Catmull-Rom instead of B-spline: 0.2 W less at 1080p, 0.6 to 1.2 W at 4K.
 - **Voltage level of the DSP**, 1080p, network 1080 lines, block 4, 30 to 60 (first version, no correction, Catmull-Rom): level 0, the highest, 4.45 W, 9.8 ms; 4 3.42 W, 10.5 ms; 2 (SVS) **2.96 W**,
   11.7 ms; 1 3.18 W, 14.8 ms. At 4K, 24 to 60: 4 5.34 W, 2 5.08 W, 1 4.99 W. So level 2 is the default.
@@ -171,8 +174,8 @@ warmer. That is too much for a film; `docs/android.md` says what helps. 30 s lat
   work listed too early makes all threads sit in front of a row that is not there yet; HVX loops over two maps need four vectors from load to store by hand, else the compiler fills no latency.
 
 A picture must be 512 to about 2000 columns wide with its padding, and its maps and the largest layer must fit the on-chip memory. `Hexagon::fits` asks the DSP; pictures without room are computed by the
-GPU alone: with the network before 2026-12-23, of 1080p video none, of 4K films in wide format (3840 x 1600) the ones with 1080 lines. That is with 8 MB. Also with that network: in 4 MB there is room for 360 and 480 lines (block 3), at the same speed: on the OnePlus
-15 with `bench --on-chip 4`, 1080p, 24 to 60, 480 lines 4.89 ms per source frame instead of 4.85, P99 6.11 instead of 6.12; 360 lines 4.50 and 4.49. 720 lines need about 6 MB: 6.57 ms per frame instead of 6.41.
+GPU alone. In 8 MB there is room for 1080 lines of a 4K video (16:9), tried with the network with means. In 4 MB, tried on the OnePlus 15 with `bench --on-chip`, the published model at 1080p has room at 360 lines, at the same speed (2.43 ms
+per new frame and output, P99 2.77), and none at 720 lines: those need 6 MB (3.71 and 5.14 ms with block 3 and 4, as with 8 MB). `bench` then says `"room": false` and computes with the GPU alone.
 
 ## Where the instructions are documented
 

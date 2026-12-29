@@ -382,12 +382,15 @@ class Bench {
     const Size picture = picture_size(c.video, c.lines, 0, model.padding());
 #ifdef RIFE_HEXAGON
     const Hexagon::Unit u = Hexagon::unit();
-    const bool used = use_dsp && Hexagon::usable(untested);
-    std::printf("{\"dsp\": \"v%d\", \"on_chip_mb\": %.1f, \"open\": %s, \"used\": %s}\n", u.generation, u.on_chip / 1048576., u.open ? "true" : "false",
-                used ? "true" : "false");
-    if (used) {
+    bool room = true;
+    if (use_dsp && Hexagon::usable(untested)) {
       dsp = std::make_unique<Hexagon>(corner < 0 ? Hexagon::kEconomical : corner, static_cast<uint32_t>(on_chip * (1 << 20)));
-      if (!HexagonNetwork::fits(*dsp, model, picture)) throw std::runtime_error("the DSP has no room for this picture: --gpu-only");
+      room = HexagonNetwork::fits(*dsp, model, picture);
+      if (!room) dsp.reset();  // the GPU alone, as in the engine
+    }
+    std::printf("{\"dsp\": \"v%d\", \"on_chip_mb\": %.1f, \"open\": %s, \"room\": %s, \"used\": %s}\n", u.generation, u.on_chip / 1048576.,
+                u.open ? "true" : "false", room ? "true" : "false", dsp ? "true" : "false");
+    if (dsp) {
       dsp->allocate(HexagonNetwork::memory(model, picture));
       vk.share(dsp->dma_buf, dsp->size);
       vk.sharing = true;
