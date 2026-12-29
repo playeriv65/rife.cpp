@@ -352,7 +352,7 @@ class _BrowserPageState extends State<BrowserPage> {
         enabledBorder: border,
         focusedBorder: border.copyWith(borderSide: BorderSide(color: colorScheme.primary, width: 2)),
         constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
-        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
         hintText: l10n.addressOrSearch,
         prefixIcon: Padding(
           padding: const EdgeInsets.only(left: 14, right: 10),

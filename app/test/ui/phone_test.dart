@@ -272,6 +272,16 @@ void main() {
     expect(find.textContaining('certificate of b.example'), findsOneWidget);
   });
 
+  testWidgets('nothing shines through a sheet, which lies over the bar', (tester) async {
+    await open(tester, const Size(412, 915), video: filmAddress);
+    await plays(tester, film());
+    controlsOf(tester).toggle(Panel.sound);
+    await tester.pumpAndSettle();
+    final boxes = find.descendant(of: find.byType(PanelCard), matching: find.byType(DecoratedBox));
+    final color = (tester.widgetList<DecoratedBox>(boxes).first.decoration as BoxDecoration).color!;
+    expect(color.a, 1);
+  });
+
   testWidgets('"back" closes a panel, then the film', (tester) async {
     await open(tester, const Size(915, 412), video: filmAddress);
     await plays(tester, film());

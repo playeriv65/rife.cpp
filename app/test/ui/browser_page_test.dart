@@ -92,6 +92,18 @@ void main() {
     expect(pages.calls, ['pin 微博 https://m.weibo.cn/detail/1', 'reload']);
   });
 
+  testWidgets('the field for the address is filled as high on the first page as on a site', (tester) async {
+    await open(tester);
+    double high() => tester
+        .getSize(find.descendant(of: find.byType(InputDecorator), matching: find.byType(CustomPaint)).first)
+        .height;
+    final first = high();
+    browsing.open('https://x.com');
+    await loaded(tester, 'https://x.com/');
+    expect(first, kMinInteractiveDimension);
+    expect(high(), first);
+  });
+
   testWidgets('the page is where it will be, also while its route slides in', (tester) async {
     await open(tester);
     browsing.open('https://x.com');

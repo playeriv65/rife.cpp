@@ -77,7 +77,8 @@ class PanelCard extends StatelessWidget {
     return Container(
       width: width,
       decoration: BoxDecoration(
-        color: Look.card,
+        // A sheet lies over the bar with its buttons, which would shine through
+        color: width == null ? Look.card.withValues(alpha: 1) : Look.card,
         borderRadius: BorderRadius.circular(Look.radius),
         border: Border.all(color: Look.edge),
       ),

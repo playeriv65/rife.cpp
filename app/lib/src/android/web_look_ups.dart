@@ -71,7 +71,8 @@ class IconFiles implements IconStore {
   @override
   Future<Uint8List?> read(String host) async {
     try {
-      return await _file(host).readAsBytes();
+      final icon = await _file(host).readAsBytes();
+      return isPicture(icon) ? icon : null;
     } on FileSystemException {
       return null;
     }
@@ -91,16 +92,29 @@ class IconFiles implements IconStore {
       site,
       agent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/159.0.0.0 Safari/537.36',
     );
-    final named = page == null ? null : iconIn(utf8.decode(page, allowMalformed: true));
-    final icon = site.resolve(named ?? '/favicon.ico');
-    return icon.isScheme('https') ? _ask(icon) : null;
+    for (final icon in iconsOf(site, page == null ? '' : utf8.decode(page, allowMalformed: true))) {
+      final bytes = await _ask(icon);
+      if (bytes != null && isPicture(bytes)) return bytes;
+    }
+    return null;
   }
 }
 
-/// The largest sign that a page names in its head, but no drawing (SVG), which Flutter does not show.
-String? iconIn(String page) {
-  String? best;
-  var size = -1;
+/// Whether [bytes] begin as PNG, JPEG, GIF, WebP or ICO do. Some sites answer with a page that says that there is nothing.
+bool isPicture(Uint8List bytes) {
+  bool begins(List<int> start, [int at = 0]) =>
+      bytes.length >= at + start.length && start.indexed.every((one) => bytes[at + one.$1] == one.$2);
+  return begins(const [0x89, 0x50, 0x4E, 0x47]) ||
+      begins(const [0xFF, 0xD8, 0xFF]) ||
+      begins('GIF8'.codeUnits) ||
+      begins('WEBP'.codeUnits, 8) ||
+      begins(const [0, 0, 1, 0]);
+}
+
+/// Where the sign of [site] may be: what [page] names in its head, the largest first, but no drawing (SVG), which Flutter does not show; then the usual
+/// places, where a page for phones (`m.`) may have none of its own.
+List<Uri> iconsOf(Uri site, String page) {
+  final named = <(int, String)>[];
   for (final found in RegExp('<link\\b[^>]*>', caseSensitive: false).allMatches(page)) {
     final link = found[0]!;
     String? value(String name) {
@@ -113,8 +127,12 @@ String? iconIn(String page) {
     final signs = kinds.contains('icon') || kinds.contains('apple-touch-icon');
     if (href == null || !signs || href.contains('.svg')) continue;
     final given = int.tryParse(value('sizes')?.toLowerCase().split('x').first ?? '');
-    final side = given ?? (kinds.contains('apple-touch-icon') ? 180 : 0);
-    if (side > size) (best, size) = (href.replaceAll('&amp;', '&'), side);
+    named.add((given ?? (kinds.contains('apple-touch-icon') ? 180 : 0), href.replaceAll('&amp;', '&')));
   }
-  return best;
+  named.sort((a, b) => b.$1.compareTo(a.$1));
+  return {
+    for (final (_, href) in named) site.resolve(href),
+    site.resolve('/favicon.ico'),
+    if (site.host.startsWith('m.')) site.replace(host: 'www.${site.host.substring(2)}').resolve('/favicon.ico'),
+  }.where((icon) => icon.isScheme('https')).toList();
 }
