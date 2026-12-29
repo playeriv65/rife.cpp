@@ -12,6 +12,9 @@ const ACCENT = '#7dabff';
 const WARN = '#ffc145';
 const colourOf = (share: number) => (share > 0.9 ? WARN : ACCENT); // yellow when there is little room
 
+// Those of our player in RIFE Kit for Android (webview/native) come without the last three
+export type Numbers = Pick<Status, 'source' | 'rate' | 'late' | 'level' | 'ms'> & Partial<Pick<Status, 'turns' | 'delay' | 'apart'>>;
+
 const make = (style: string, ...inside: HTMLElement[]) => {
   const e = document.createElement('div');
   e.style.cssText = style;
@@ -67,7 +70,7 @@ export class Monitor {
     this.times.length = 0;
   }
   // Once a second. Without a status, or without new frames, it says why
-  draw(now: Now, status: Status | undefined, { width, height }: { width: number; height: number }, language: Language, seen: boolean): void {
+  draw(now: Now, status: Numbers | undefined, { width, height }: { width: number; height: number }, language: Language, seen: boolean): void {
     const t = (name: string, values?: Record<string, string | number>) => say(language, name, values);
     const runs = now.is === 'new' && !!status && status.rate > 0;
     if (runs) this.times.push(status.ms);
@@ -92,8 +95,9 @@ export class Monitor {
     this.row(1, t('newFrames'), t('perSecond', { count: Math.round(all.newFps) }));
     this.row(2, t('level'), nameOf(language, level));
     this.row(3, t('missedFrames'), t('perSecond', { count: all.lost }), all.lost > 0);
-    this.row(4, t('lateBecause'), t('perSecond', { count: `${Math.round(turns.missed)} / ${Math.round(turns.behind)}` }));
-    this.row(5, t('behindFilm'), `${t('milliseconds', { ms: Math.round(1000 * delay) })} · ${t(apart ? 'ownThread' : 'pageThread')}`);
+    for (const [n, known] of [turns, delay].entries()) if (known === undefined) show(this.rows[4 + n], { display: 'none' });
+    if (turns) this.row(4, t('lateBecause'), t('perSecond', { count: `${Math.round(turns.missed)} / ${Math.round(turns.behind)}` }));
+    if (delay !== undefined) this.row(5, t('behindFilm'), `${t('milliseconds', { ms: Math.round(1000 * delay) })} · ${t(apart ? 'ownThread' : 'pageThread')}`);
   }
 
   private row(i: number, name: string, value: string, warns = false): void {

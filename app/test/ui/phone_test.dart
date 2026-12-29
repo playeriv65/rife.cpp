@@ -8,9 +8,11 @@ import 'package:rife_panel/src/model/media.dart';
 import 'package:rife_panel/src/model/player_status.dart';
 import 'package:rife_panel/src/model/smoothing.dart';
 import 'package:rife_panel/src/ports/player.dart';
+import 'package:rife_panel/src/state/browsing.dart';
 import 'package:rife_panel/src/state/controls.dart';
 import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
+import 'package:rife_panel/src/ui/browser/browser_page.dart';
 import 'package:rife_panel/src/ui/player/controls_view.dart';
 import 'package:rife_panel/src/ui/player/panels.dart';
 import 'package:rife_panel/src/ui/player/video_view.dart';
@@ -18,6 +20,7 @@ import 'package:rife_panel/src/ui/player/video_view.dart';
 import '../support/memory_handheld.dart';
 import '../support/memory_player.dart';
 import '../support/memory_rife.dart';
+import '../support/memory_web_pages.dart';
 import '../support/pictures.dart';
 import '../support/pinned_files.dart';
 
@@ -78,7 +81,14 @@ void main() {
   });
   tearDown(() => phone.close());
 
-  Future<void> open(WidgetTester tester, Size size, {String? video, String language = 'en'}) async {
+  Future<void> open(
+    WidgetTester tester,
+    Size size, {
+    String? video,
+    String language = 'en',
+    MemoryRife? rife,
+    BrowserParts? browser,
+  }) async {
     const ratio = 2.0;
     final edges = _edges(size) * ratio;
     final padding = FakeViewPadding(left: edges.left, top: edges.top, right: edges.right, bottom: edges.bottom);
@@ -92,7 +102,7 @@ void main() {
       RepaintBoundary(
         key: app,
         child: PanelApp(
-          rife: MemoryRife(),
+          rife: rife ?? MemoryRife(),
           files: files,
           player: player,
           window: window,
@@ -105,6 +115,7 @@ void main() {
             }),
           ),
           handheld: phone,
+          browserParts: browser,
           video: video,
         ),
       ),
@@ -155,6 +166,20 @@ void main() {
       });
     }
   }
+
+  testWidgets('the browser has the GPU for itself', (tester) async {
+    final rife = MemoryRife(), pages = MemoryWebPages();
+    addTearDown(pages.end);
+    await open(tester, _sizes['phone']!, rife: rife, browser: await memoryBrowser(pages));
+    expect(rife.speedTests.single.aborted, isFalse);
+    pages.icon.add('https://a.com/');
+    // Not until all is still: the page loads for ever
+    for (var i = 0; i < 3; ++i) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(find.byType(BrowserPage), findsOneWidget);
+    expect(rife.speedTests.single.aborted, isTrue);
+  });
 
   testWidgets('fingers on the film', (tester) async {
     const size = Size(915, 412);

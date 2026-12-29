@@ -54,6 +54,15 @@ uv run icon/make.py                                                     # the ic
 - `.github/workflows/macos.yml` is the Mac: pages, package, player. Its GPU is a virtual one: MoltenVK crashes there with textures in heaps, hence `MVK_CONFIG_USE_MTLHEAP=0`, and its times say nothing.
 - Keys are written as elsewhere in `Act`; `Ctrl` there is Cmd on a Mac (`ui/player/key_names.dart`).
 
+## Browser on Android
+
+- docs/android.md, "Browser". The scripts in the pages are those of the extension: change them in `../web`, never here. A new question of theirs to the app goes into `PageLink.kt` and into its stand-in in `../web/tests/webview.mjs`; it may not give a page
+  more than it has now without a reason.
+- The sites are in `../web/webview/sites`; a site is listed after its videos were seen with new frames on a phone.
+- What Flutter shows over the page gets the finger only through `_over` of `ui/browser/browser_page.dart`; without it the page does.
+- What a page may not see (history, bookmarks, tabs) is never shown in a WebView.
+- `cd android && ./gradlew :app:testDebugUnitTest` runs the tests of the Kotlin part, after one `flutter build apk`.
+
 ## In a browser
 
 - The home page of the browser extension is the same page in its package (`PanelApp.extension`, `packed` in `web/site.dart`; web/README.md): its page "This device" also has the choice for the videos of other pages, it tests the GPU by itself, has one model, and keeps its settings where the extension reads them (`ExtensionStore`).

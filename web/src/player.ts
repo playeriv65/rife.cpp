@@ -14,13 +14,23 @@ export type Status = Drawn & { apart: boolean }; // apart: drawn in a worker
 
 const LESS = [{}, { first: true }, { first: true, lines: 720 }, { first: true, lines: 480 }];
 
+export type Size = { width: number; height: number };
+
 // The size of our picture: on a phone no larger than its screen, which would only show less of it and keep more. Even, for the planes of colour
-export function sizeOf(width: number, height: number, screen?: { width: number; height: number }, lines = Infinity): { width: number; height: number } {
+export function sizeOf(width: number, height: number, screen?: { width: number; height: number }, lines = Infinity): Size {
   const [long, short] = screen ? [Math.max(screen.width, screen.height), Math.min(screen.width, screen.height)] : [Infinity, Infinity];
   const share = Math.min(1, long / Math.max(width, height), short / Math.min(width, height), lines / Math.min(width, height));
   const even = (n: number) => 2 * Math.round((n * share) / 2);
   return share < 1 ? { width: even(width), height: even(height) } : { width, height };
 }
+
+// Whether a network that is open for one size of picture does for another one too: it has the same shape, and is not so much smaller that the GPU would work for nothing
+const NEAR = 0.75; // 576 lines where 720 are open
+export const holds = (open: Size, next: Size): boolean =>
+  next.width <= open.width &&
+  next.height <= open.height &&
+  next.height >= NEAR * open.height &&
+  Math.abs((next.width * open.height) / (next.height * open.width) - 1) < 0.01;
 
 const EVENTS = ['seeking', 'pause', 'emptied', 'ended', 'waiting', 'enterpictureinpicture'];
 const ANSWERS = 3000; // ms in which a worker has to say that it can draw
@@ -37,14 +47,15 @@ class Remote implements Far {
   private constructor(private readonly worker: Worker) {}
 
   // None if there may be no worker in this page, as on YouTube, whose rules for scripts forbid it, or if a worker of this browser cannot draw with WebGPU
-  static async open(): Promise<Remote | undefined> {
-    const url = new URL('drawing_worker.js', import.meta.url).href;
-    let from = url;
+  // source: gives the text of the worker, where its file has no address
+  static async open(source?: () => Promise<string>): Promise<Remote | undefined> {
+    const url = source ? undefined : new URL('drawing_worker.js', import.meta.url).href;
     // The part of an extension in a page may start none from its own files, but one of the page that reads them
-    if (new URL(url).origin !== location.origin) from = URL.createObjectURL(new Blob([`import ${JSON.stringify(url)};`], { type: 'text/javascript' }));
+    const text = url ? new URL(url).origin !== location.origin && `import ${JSON.stringify(url)};` : await source!();
+    const made = text ? URL.createObjectURL(new Blob([text], { type: 'text/javascript' })) : undefined;
     let worker: Worker | undefined;
     try {
-      worker = new Worker(from, { type: 'module' });
+      worker = new Worker(made ?? url!, { type: 'module' });
       const able = await new Promise<boolean>((done) => {
         worker!.onmessage = ({ data }) => done(data.able);
         worker!.onerror = (e) => (e.preventDefault(), done(false));
@@ -54,7 +65,7 @@ class Remote implements Far {
     } catch {
       // The browser says it at once
     } finally {
-      if (from !== url) URL.revokeObjectURL(from);
+      if (made) URL.revokeObjectURL(made);
     }
     worker?.terminate();
     return undefined;
@@ -108,13 +119,13 @@ class Remote implements Far {
   stop = (): void => this.ask({ do: 'stop' });
 }
 
-// Everything for a video whose size is known (`begin` in drawing.ts). The canvas gets the size of the picture. less: how often the GPU has given up with this video, 0 to 3; apart: in a worker, if that can be
+// Everything for a video whose size is known (`begin` in drawing.ts). The canvas gets the size of the picture. less: how often the GPU has given up with this video, 0 to 3; apart: in a worker, if that can be, or the text of it
 export async function play(
   given: Pick<Options, 'model' | 'plan'> & {
     video: HTMLVideoElement;
     canvas: HTMLCanvasElement;
     less?: number;
-    apart?: boolean;
+    apart?: boolean | (() => Promise<string>);
     known?: Known;
     told?: (done: number, needed: number) => void; // kernels, until the first new frame can be made
   },
@@ -122,11 +133,14 @@ export async function play(
   const { video, canvas, model, plan, told, known, less = 0, apart = false } = given;
   const { first = false, lines } = LESS[less] as { first?: boolean; lines?: number };
   const phone = small();
-  const pixels = phone ? { width: screen.width * devicePixelRatio, height: screen.height * devicePixelRatio } : undefined;
   const hdr = await hdrOf(video);
-  const all = { model, plan, first, phone, hdr, ...sizeOf(video.videoWidth, video.videoHeight, pixels, lines) };
-  const player = new Player(video, canvas, !!hdr);
-  const remote = apart ? await Remote.open() : undefined;
+  const picture = ({ videoWidth, videoHeight }: HTMLVideoElement) => {
+    const pixels = phone ? { width: screen.width * devicePixelRatio, height: screen.height * devicePixelRatio } : undefined;
+    return sizeOf(videoWidth, videoHeight, pixels, lines);
+  };
+  const player = new Player(video, canvas, !!hdr, picture);
+  const all = { model, plan, first, phone, hdr, ...player.size };
+  const remote = apart ? await Remote.open(apart === true ? undefined : apart) : undefined;
   if (remote) await remote.begin(all, canvas, player.tells, known, told);
   player.begin(remote ?? (await begin(all, canvas, player.here(), known, told)));
   return player;
@@ -134,9 +148,12 @@ export async function play(
 
 export class Player {
   private far?: Far;
-  private readonly sound: Sound;
-  private readonly width: number; // of the video
-  private readonly height: number;
+  private sound!: Sound;
+  private width!: number; // of the video
+  private height!: number;
+  readonly size: Size; // of our picture
+  private turn = 0; // of `goTo` and `rest`: only the last one counts
+  private follows = false; // the frames of `video`
   private presented = 0; // frames of the video so far
   private cut = 0; // how often the video went elsewhere
   private wants = true;
@@ -146,18 +163,45 @@ export class Player {
   onerror: (e: unknown) => void = (e) => console.error(e);
 
   constructor(
-    private readonly video: HTMLVideoElement,
+    private video: HTMLVideoElement,
     private readonly canvas: HTMLCanvasElement,
     private readonly hdr: boolean, // its frames are
+    private readonly picture: (video: HTMLVideoElement) => Size,
   ) {
-    [this.width, this.height] = [video.videoWidth, video.videoHeight];
-    this.sound = new Sound(video);
+    this.size = picture(video);
     this.show(false);
   }
   begin(far: Far): void {
     this.far = far;
-    for (const event of EVENTS) this.video.addEventListener(event, this.interrupted);
-    this.video.requestVideoFrameCallback(this.arrived);
+    this.follow(this.video);
+  }
+  private follow(video: HTMLVideoElement): void {
+    [this.video, this.width, this.height] = [video, video.videoWidth, video.videoHeight];
+    this.sound = new Sound(video);
+    this.follows = true;
+    this.presented = 0;
+    for (const event of EVENTS) video.addEventListener(event, this.interrupted);
+    this.next(++this.turn);
+  }
+  private next(turn: number): void {
+    this.video.requestVideoFrameCallback((now, told) => turn === this.turn && this.arrived(now, told));
+  }
+  // Lets go of the video; everything stays ready for another one
+  rest(): void {
+    ++this.turn;
+    if (!this.follows) return;
+    this.follows = false;
+    for (const event of EVENTS) this.video.removeEventListener(event, this.interrupted);
+    this.sound.stop();
+    this.interrupted();
+  }
+  // Goes on with another video, if the network does for it too
+  async goTo(video: HTMLVideoElement): Promise<boolean> {
+    this.rest();
+    const { turn } = this;
+    if (this.hdr || (await hdrOf(video)) || turn !== this.turn || !this.running || !holds(this.size, this.picture(video))) return false;
+    this.follow(video);
+    return true;
   }
 
   // What a Drawing tells
@@ -206,11 +250,9 @@ export class Player {
   }
   stop(): void {
     if (!this.running) return;
+    this.rest();
     this.running = false;
-    this.show(false);
     this.away?.cancel();
-    for (const event of EVENTS) this.video.removeEventListener(event, this.interrupted);
-    this.sound.stop();
     this.far?.stop();
   }
 
@@ -219,13 +261,12 @@ export class Player {
   }
   private readonly interrupted = (): void => {
     this.show(false);
-    this.far!.cutAt(++this.cut);
+    this.far?.cutAt(++this.cut);
   };
 
-  private readonly arrived = (now: number, { mediaTime, presentedFrames, expectedDisplayTime }: VideoFrameCallbackMetadata): void => {
-    if (!this.running) return;
+  private arrived(now: number, { mediaTime, presentedFrames, expectedDisplayTime }: VideoFrameCallbackMetadata): void {
     const { video } = this;
-    video.requestVideoFrameCallback(this.arrived);
+    this.next(this.turn);
     const frames = presentedFrames - this.presented;
     this.presented = presentedFrames;
     // Another size: the network for it is not here yet
@@ -243,5 +284,5 @@ export class Player {
       this.tells.failed(e);
     }
     this.far!.sound(this.sound.follow(this.behind), this.sound.audible);
-  };
+  }
 }

@@ -2821,6 +2821,258 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'It is set up, but the player did not load the plugin. Security software may have blocked rifecpp.dll.'**
   String get errorPluginNotLoaded;
+
+  /// No description provided for @webBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Browser'**
+  String get webBrowser;
+
+  /// No description provided for @webBrowserAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'New frames in the videos of web sites'**
+  String get webBrowserAbout;
+
+  /// No description provided for @addressOrSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Address or search'**
+  String get addressOrSearch;
+
+  /// No description provided for @reload.
+  ///
+  /// In en, this message translates to:
+  /// **'Reload'**
+  String get reload;
+
+  /// No description provided for @forward.
+  ///
+  /// In en, this message translates to:
+  /// **'Forward'**
+  String get forward;
+
+  /// No description provided for @sitesPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Sites'**
+  String get sitesPage;
+
+  /// No description provided for @addNewFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'Add new frames'**
+  String get addNewFrames;
+
+  /// No description provided for @desktopPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Page for computers'**
+  String get desktopPage;
+
+  /// No description provided for @addToHomeScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to home screen'**
+  String get addToHomeScreen;
+
+  /// No description provided for @webViewOld.
+  ///
+  /// In en, this message translates to:
+  /// **'No new frames: update “Android System WebView” first'**
+  String get webViewOld;
+
+  /// No description provided for @webNoHttps.
+  ///
+  /// In en, this message translates to:
+  /// **'This site does not work with https'**
+  String get webNoHttps;
+
+  /// No description provided for @tabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Tabs'**
+  String get tabs;
+
+  /// No description provided for @newTab.
+  ///
+  /// In en, this message translates to:
+  /// **'New tab'**
+  String get newTab;
+
+  /// No description provided for @incognitoTab.
+  ///
+  /// In en, this message translates to:
+  /// **'New incognito tab'**
+  String get incognitoTab;
+
+  /// No description provided for @incognito.
+  ///
+  /// In en, this message translates to:
+  /// **'Incognito'**
+  String get incognito;
+
+  /// No description provided for @incognitoAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'Pages opened here stay out of the history. Their cookies are deleted when the last incognito tab is closed. Downloads and bookmarks are kept.'**
+  String get incognitoAbout;
+
+  /// No description provided for @bookmarks.
+  ///
+  /// In en, this message translates to:
+  /// **'Bookmarks'**
+  String get bookmarks;
+
+  /// No description provided for @addBookmark.
+  ///
+  /// In en, this message translates to:
+  /// **'Add bookmark'**
+  String get addBookmark;
+
+  /// No description provided for @removeBookmark.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove bookmark'**
+  String get removeBookmark;
+
+  /// No description provided for @noBookmarks.
+  ///
+  /// In en, this message translates to:
+  /// **'No bookmarks yet'**
+  String get noBookmarks;
+
+  /// No description provided for @history.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get history;
+
+  /// No description provided for @noHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'No pages yet'**
+  String get noHistory;
+
+  /// No description provided for @clearHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear history'**
+  String get clearHistory;
+
+  /// No description provided for @clearHistoryQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the whole history?'**
+  String get clearHistoryQuestion;
+
+  /// No description provided for @clear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get clear;
+
+  /// No description provided for @webDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads'**
+  String get webDownloads;
+
+  /// No description provided for @noDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'No downloads yet'**
+  String get noDownloads;
+
+  /// No description provided for @downloadQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Download this file?'**
+  String get downloadQuestion;
+
+  /// No description provided for @downloadStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {name}'**
+  String downloadStarted(String name);
+
+  /// No description provided for @downloadRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'This file cannot be downloaded'**
+  String get downloadRefused;
+
+  /// No description provided for @downloadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get downloadFailed;
+
+  /// No description provided for @downloadGone.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted'**
+  String get downloadGone;
+
+  /// No description provided for @noAppForFile.
+  ///
+  /// In en, this message translates to:
+  /// **'No app on this phone opens this file'**
+  String get noAppForFile;
+
+  /// No description provided for @today.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get today;
+
+  /// No description provided for @yesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get yesterday;
+
+  /// No description provided for @copyLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get copyLink;
+
+  /// No description provided for @openInNewTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in new tab'**
+  String get openInNewTab;
+
+  /// No description provided for @openInIncognito.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in incognito tab'**
+  String get openInIncognito;
+
+  /// No description provided for @menu.
+  ///
+  /// In en, this message translates to:
+  /// **'Menu'**
+  String get menu;
+
+  /// No description provided for @webCertificate.
+  ///
+  /// In en, this message translates to:
+  /// **'The certificate of this site is not valid'**
+  String get webCertificate;
+
+  /// No description provided for @closeTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Close tab'**
+  String get closeTab;
+
+  /// No description provided for @insertText.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get insertText;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

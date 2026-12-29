@@ -36,6 +36,7 @@ back soon and show the copy of `rife_pass`, else the decoder stops when the play
 
 ```
 ANDROID_NDK=<r29> players/mpv/build_android.sh <work folder> <player>
+(cd web && npm ci && npm run build)      # web/README.md
 ANDROID_HOME=<SDK> ANDROID_NDK=<r29> JAVA_HOME=<JDK 17> app/tool/build_android.sh <player> models/rife-4.25.lite-exits.gguf
 ```
 
@@ -46,6 +47,7 @@ The SDK needs the platform 36, the build tools and the same NDK as `ndk/29.0.142
 | mpv as `libmpv.so`, with libass, FreeType, FriBidi, HarfBuzz, Little CMS, libplacebo and uchardet in it | `players/mpv/sources.txt`, with our patches | LGPL 2.1 or later; the libraries LGPL, FTL, ISC and MIT |
 | FFmpeg: seven libraries `libav*.so`, `libsw*.so`, and the programs `libffmpeg.so`, `libffprobe.so`, with dav1d and Mbed TLS | the same | LGPL 3 or later, without GPL parts (version 3 because of Mbed TLS); BSD; Apache 2.0 |
 | Flutter and its packages | 3.47.7 and `app/pubspec.lock` | BSD, Apache 2.0 |
+| androidx.webkit | `app/android/app/build.gradle.kts` | Apache 2.0 |
 
 Built with `-Dgpl=false`, mpv is under the LGPL on Android as on Windows. There it runs in the process of the app, which stays under the Apache License: `libmpv_host.so` and mpv's filter only load `libmpv.so` and `librife.so` as shared
 libraries. So whoever passes the APK on
@@ -93,11 +95,55 @@ with `libmpv_host.so`, is the program; `KIT_MPV_PROGRAM` is a script that starts
 exec qemu-aarch64-static -L <image> -E ANDROID_DNS_MODE=local -E LD_LIBRARY_PATH=<libraries of the APK>:/apex/com.android.{art,i18n,os.statsd,neuralnetworks,media}/lib64 mpv_main "$@"    # one path for each
 ```
 
+### Browser
+
+Browsers on Android take no extension of ours, so "Browser" among the tools is one with new frames in the videos of web sites: the code of the browser extension (`web/webview`, [web/README.md](../web/README.md)) in Android's WebView. It has
+tabs, incognito tabs, bookmarks, history, search suggestions, downloads, the page for computers, icons on the home screen, and a first page with sites (`web/webview/sites`).
+
+| | |
+|---|---|
+| `ui/browser` | the interface; history, bookmarks, downloads and tabs are pages of Flutter, never web pages, so no site can read them |
+| `state/browsing.dart` | the tabs, and what the user wants of each site |
+| `state/web_library.dart` | what is kept, in `browser.json` |
+| `android/web_look_ups.dart` | what the app itself asks: suggestions of Bing, and the signs of the sites on the first page |
+| `WebPages.kt`, `WebTab.kt` | all pages, of which one is seen, and the page of a tab |
+| `PageLink.kt` | the way between a page and the app |
+| `WebFilm.kt`, `FilmPlayer.kt`, `MpvClient.kt` | the video of a page in our own player: the view with its surface, how it keeps step with the page (tested without a phone), and mpv through `native/mpv_client.c` |
+| `FilmParts.kt`, `FilmClock.kt` | the pieces of a stream, and the two clocks |
+| `Incognito.kt`, `WebFiles.kt`, `WebShortcuts.kt` | the profile of incognito tabs, downloads by Android's own DownloadManager, icons on the home screen |
+
+- **The page lies in the window, as the film does**, and Flutter leaves a hole there: a view inside of Flutter's would be drawn by Flutter once more, or wait for it with every picture. For the fingers it is above Flutter's view, but while a menu, a dialog or another page of ours is open (`WebPages.cover`).
+- **Pages cannot reach our code.** Scripts and the way to the app are in a JavaScript world of their own (`addJavaScriptOnEvent`, `addWebMessageListener`; feature `JS_INJECTION_IN_FRAME_AND_WORLD`). An older WebView shows the page without new
+  frames, and the app says so.
+- **The video of a page is shown by our own player wherever that is possible**, below the WebView, which gets a transparent hole there (`web/webview/native`). The page's <video> goes on unseen: it has the sound, the time, the browser's own controls and the
+  words of a <track>. The player follows its clock with small changes of speed. While the page scrolls, jumps or changes its size, and whenever the player fails, the hole closes and the page's own picture is there. mpv loads the same address, with the
+  referrer, name and cookies of the browser; from a stream (Media Source Extensions) it gets the pieces that the page hands to its own player, fragmented MP4 or WebM.
+- **WebGPU in the page makes the frames where the player cannot**: videos in a frame of another page, `http:` and `data:` addresses, streams that a worker of the page makes, mirrored or turned ones, those that mpv cannot open or that show nothing within 10 s.
+  Nobody has to choose. Before the first new frames the browser holds the clock of the GPU at 700 MHz for the process of the app, see "Power".
+- The player has the levels of RIFE Kit's speed test, WebGPU times itself. A tab that is not seen has no player: it stops its video and gives the memory back. Opening the browser ends a speed test and pauses the film of the player.
+- **What a page can get from it, if its process were taken over:** the engine, the model, preset, language and monitor, and that our player opens an `https:` address. It can change nothing but the times that the engine keeps of itself.
+- **The rules of the page (CSP) hold for our scripts too**, other than in an extension. So each script is one file that the app runs, model and `plan.wasm` come as messages, and the worker is started from its text; where a page forbids that, the page
+  itself draws. A page that forbids WebAssembly gets no new frames.
+- **Page for computers**: some sites lead people with a phone to their app. `web/webview/sites` says which open as on a computer, and what they wear to fit the window; a button does it for any other site. The browser still says that it is a WebView.
+- **The page for computers is 1280 wide** (`web/webview/wide.js`), or most sites would show their narrow layout, some with a smaller video.
+- **Four pages stay in memory**; another tab loads its page again when it is chosen, as all do after a start.
+- **Incognito tabs** have a WebView profile of their own (feature `MULTI_PROFILE`; without it there are none). It is emptied with the last of them and deleted at the next start. They come into no list, what is typed there is sent nowhere before it is
+  a search, and what is chosen for a site there is forgotten.
+- What is typed goes to Bing for suggestions, where it is searched for too; addresses do not.
+- A page opens a new tab only after a touch. A file is loaded after a yes.
+- `JavaScriptReplyProxy.executeJavaScript` needs a receiver: WebView 159 calls it also when it is null, and the app falls (`PageLinkTest.kt`).
+- https only; no file access, no camera, no microphone. The WebView's statistics for Google are off, and sites are not told the name of the app where the WebView allows that.
+- Google refuses its login in a WebView ([its rule](https://developers.google.com/identity/protocols/oauth2/policies)), so YouTube works without an account only.
+- Films with copy protection stay as they are.
+- The debug build opens an address by `am start -n com.playeriv65.rife_kit/.MainActivity -a com.playeriv65.rife_kit.SITE -d <address>`, as an icon on the home screen does; its pages have a debugger then.
+
 ## Power
 
 A player has 41.7 ms per source frame of a film, so the GPU need not run at 1200 MHz. But Qualcomm's Vulkan driver asks for the highest clock whenever it computes (seen in the kernel's trace events), and
 Android's performance hints do not change that: a session with a target of 31 ms that prefers efficiency took 3.66 W, without it 3.64 W. What works is a profile that a process may register with the kernel
-driver, without root: `rife_options.gpu_megahertz`. A process can do it once.
+driver, without root: `rife_options.gpu_megahertz`. A process can do it once, and by the published driver ([`adreno_set_dcvs_profile`](https://github.com/qualcomm-linux/kgsl/blob/gfx-kernel.le.0.0/adreno.c)) nothing takes the profile
+back before the process ends. The same profile can hold a lowest clock. RIFE Kit's
+browser does, 700 MHz as the lowest and the highest (`WebPages.hold`): the clock falls when a page draws, and WebGPU is late. If the app's player has shown a film before, its profile without a lowest clock stays.
 
 The whole phone, on its battery, with a film of 24 frames per second from its decoder, shown at 60 Hz (`bench/screen`, 2026-12-23); 40 s, two passes in opposite order; screen at 96 nits, a dark film; GPU and DSP together. `bench/screen`
 hands the new frames to the display without drawing them; a player takes more, see below. No frame of 1920 was late in any row:

@@ -9,6 +9,7 @@ import '../model/smoothing.dart';
 import '../ports/files.dart';
 import '../ports/rife.dart';
 import '../state/browser_extension.dart';
+import '../state/browsing.dart';
 import '../state/catalog.dart';
 import '../state/devices.dart';
 import '../state/job_queue.dart';
@@ -20,6 +21,7 @@ import '../state/players.dart';
 import '../state/preferences.dart';
 import '../state/tuning.dart';
 import 'browsers_page.dart';
+import 'browser/browser_page.dart';
 import 'compare_page.dart';
 import 'device_page.dart';
 import 'drop_area.dart';
@@ -82,6 +84,9 @@ class HomePage extends StatefulWidget {
   /// null where the extension is not put into browsers.
   final BrowserExtension? browserExtension;
 
+  /// See [PanelApp.browserParts].
+  final BrowserParts? browserParts;
+
   final List<Section> sections;
 
   /// The first page.
@@ -123,6 +128,7 @@ class HomePage extends StatefulWidget {
     required this.tuning,
     required this.players,
     required this.browserExtension,
+    required this.browserParts,
     required this.sections,
     required this.start,
     required this.barBelow,
@@ -152,7 +158,10 @@ class _HomePageState extends State<HomePage> {
   Offset? _drag;
   Comparison _comparison = const Comparison();
 
-  StreamSubscription<String>? _handed;
+  StreamSubscription<String>? _handed, _asked;
+
+  /// While the browser is open.
+  Browsing? _browsing;
 
   @override
   void initState() {
@@ -162,6 +171,10 @@ class _HomePageState extends State<HomePage> {
       _select(Section.player);
       widget.playback.open(film);
     });
+    if (widget.browserParts?.pages case final pages?) {
+      _asked = pages.asked.listen(_browse);
+      pages.opened.then((address) => address == null ? null : _browse(address));
+    }
     widget.playback.window.setDark(_section == Section.player);
     _measureRates(_section);
   }
@@ -169,6 +182,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _handed?.cancel();
+    _asked?.cancel();
     super.dispose();
   }
 
@@ -210,6 +224,24 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  /// Opens the browser, with [address] or its first page.
+  Future<void> _browse([String? address]) async {
+    if (_browsing case final open?) return address == null ? null : open.show(address);
+    if (!mounted) return;
+    _select(Section.tools);
+    widget.playback.makeRoom(); // the videos of pages need the GPU too
+    final browsing = _browsing = Browsing(
+      widget.browserParts!,
+      widget.preferences,
+      widget.playback.models,
+      widget.playback.speedTest,
+    );
+    if (address != null) browsing.show(address);
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => BrowserPage(browsing: browsing)));
+    _browsing = null;
+    browsing.dispose();
+  }
+
   /// [at]: where they were dropped.
   void _open(List<XFile> files, {Offset? at}) {
     if (files.isEmpty) return;
@@ -241,7 +273,7 @@ class _HomePageState extends State<HomePage> {
             _ => Comparison(original: files.first),
           },
         );
-      case Tool.players || Tool.browsers:
+      case Tool.players || Tool.browser || Tool.browsers:
         break;
     }
   }
@@ -433,12 +465,13 @@ class _HomePageState extends State<HomePage> {
                   if (switch (tool) {
                     Tool.players => widget.players != null,
                     Tool.browsers => widget.browserExtension != null,
+                    Tool.browser => widget.browserParts != null,
                     _ => true,
                   })
                     tool,
               ],
               target: _drag == null ? null : _toolAt(_drag),
-              onOpen: (tool) => setState(() => _tool = tool),
+              onOpen: (tool) => tool == Tool.browser ? _browse() : setState(() => _tool = tool),
             ),
             final tool => _toolPage(context, l10n, tool, margin: pageMargin(context, constraints.maxWidth)),
           },
@@ -511,6 +544,7 @@ class _HomePageState extends State<HomePage> {
               preset: widget.playback.preset ?? Preset.balanced,
             ),
             Tool.browsers => BrowsersPage(widget.browserExtension!),
+            Tool.browser => const SizedBox.shrink(), // a page of its own
             Tool.compare => ComparePage(
               rife: widget.rife,
               comparison: _comparison,

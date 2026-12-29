@@ -13,6 +13,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
+import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -23,25 +24,43 @@ class MainActivity : FlutterActivity() {
   private lateinit var film: FilmView
   private lateinit var channel: MethodChannel
   private lateinit var phone: Phone
+  private lateinit var web: WebPages
+  private var dark = false // a film is behind the bars
 
   /** Flutter's view is transparent and a layer above the window. */
   override fun getBackgroundMode() = BackgroundMode.transparent
+
+  /** Without this a transparent view of Flutter is a part of the window, and the pages of the browser, which come after it, would hide our menus. */
+  override fun getRenderMode() = RenderMode.surface
 
   override fun configureFlutterEngine(engine: FlutterEngine) {
     super.configureFlutterEngine(engine)
     film = FilmView(this)
     channel = MethodChannel(engine.dartExecutor.binaryMessenger, "app_window").apply { setMethodCallHandler(::onWindow) }
+    web = WebPages(this, MethodChannel(engine.dartExecutor.binaryMessenger, "web_page"))
     phone = Phone(this, MethodChannel(engine.dartExecutor.binaryMessenger, "phone"))
   }
 
   override fun onCreate(state: Bundle?) {
     super.onCreate(state)
     findViewById<ViewGroup>(android.R.id.content).addView(film, 0)
+    findViewById<ViewGroup>(android.R.id.content).addView(web) // above Flutter's view for the fingers, below it for the eyes
+  }
+
+  override fun onStart() {
+    super.onStart()
+    web.wake()
+  }
+
+  override fun onStop() {
+    web.rest()
+    super.onStop()
   }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     phone.handOver(intent)
+    web.handOver(intent)
   }
 
   override fun onActivityResult(request: Int, result: Int, data: Intent?) {
@@ -54,6 +73,7 @@ class MainActivity : FlutterActivity() {
   }
 
   override fun onDestroy() {
+    web.close()
     phone.close()
     super.onDestroy()
   }
@@ -81,10 +101,8 @@ class MainActivity : FlutterActivity() {
         result.success(null)
       }
       "setDark" -> {
-        WindowCompat.getInsetsController(window, window.decorView).run {
-          isAppearanceLightStatusBars = !(call.arguments as Boolean)
-          isAppearanceLightNavigationBars = !(call.arguments as Boolean)
-        }
+        dark = call.arguments as Boolean
+        setBars()
         result.success(null)
       }
       "setTitle" -> result.success(null)
@@ -92,7 +110,21 @@ class MainActivity : FlutterActivity() {
     }
   }
 
-  private fun setFullScreen(on: Boolean) {
+  /** Light signs in the system's bars above a film, and where the system is dark. */
+  private fun setBars() {
+    val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    WindowCompat.getInsetsController(window, window.decorView).run {
+      isAppearanceLightStatusBars = !(dark || night)
+      isAppearanceLightNavigationBars = !(dark || night)
+    }
+  }
+
+  override fun onConfigurationChanged(configuration: Configuration) {
+    super.onConfigurationChanged(configuration)
+    setBars()
+  }
+
+  fun setFullScreen(on: Boolean) {
     val bars = WindowCompat.getInsetsController(window, window.decorView)
     bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     if (on) bars.hide(WindowInsetsCompat.Type.systemBars()) else bars.show(WindowInsetsCompat.Type.systemBars())

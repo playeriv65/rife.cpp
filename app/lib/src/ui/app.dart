@@ -14,6 +14,7 @@ import '../ports/reports.dart';
 import '../ports/rife.dart';
 import '../ports/app_window.dart';
 import '../state/browser_extension.dart';
+import '../state/browsing.dart';
 import '../state/catalog.dart';
 import '../state/demo_comparison.dart';
 import '../state/devices.dart';
@@ -59,6 +60,9 @@ class PanelApp extends StatefulWidget {
   /// See [BrowserExtension.stores].
   final Map<BrowserKind, String> stores;
 
+  /// For the browser among the tools; null where there is none.
+  final BrowserParts? browserParts;
+
   /// A video to play at once.
   final String? video;
 
@@ -101,6 +105,7 @@ class PanelApp extends StatefulWidget {
     this.setsUpPlayers = false,
     this.browsers,
     this.stores = const {},
+    this.browserParts,
     this.video,
     this.handed,
     this.menuBar = false,
@@ -253,6 +258,7 @@ class _PanelAppState extends State<PanelApp> {
         tuning: _tuning,
         players: _players,
         browserExtension: _browserExtension,
+        browserParts: widget.browserParts,
         sections: [
           for (final section in Section.values)
             if (section != Section.downloads || widget.onDownloads != null) section,

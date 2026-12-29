@@ -13,6 +13,7 @@ and is five times as large (3.2 MB of `libavformat.so` instead of 0.6). On Windo
 | `patches/0003` | Android: `rife_frames_android.c` and a change to `hwdec_aimagereader.c`, buffers that decoder, network and video output share |
 | `patches/0004` | macOS: the context `macembed`, with which mpv draws with Vulkan (MoltenVK) into a view of the program that it runs in (`--wid`: an `NSView` with a `CAMetalLayer`) |
 | `patches/0005` | Android: a surface in HDR for films in HDR (`context_android.c`), option `android-surface-hdr` |
+| `patches/0006` | Android: a new surface for a new size. A paused video is drawn only once then, and showed a corner of its picture, enlarged |
 | `sources.txt` | everything in our mpv for Windows, Android and macOS: version, license, address |
 | `build_android.sh` | the libmpv for RIFE Kit on Android with FFmpeg's libraries and programs, on Linux with the NDK, in about 5 minutes: `ANDROID_NDK=<r29> ./build_android.sh <work> <output>` |
 | `build_macos.sh` | the libmpv for RIFE Kit on macOS with FFmpeg's libraries and programs and MoltenVK, on a Mac: `./build_macos.sh <work> <output>` |

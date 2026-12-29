@@ -25,7 +25,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `python` | Python package: `rife/library.py` is the C interface through ctypes, also for the tests; `rife/__init__.py` takes pictures | the shared library |
 | `comfyui` | node for ComfyUI | the Python package |
 | `example` | a program of somebody else, built outside of this repository | installed library |
-| `web` | WebGPU: TypeScript library, page and browser extension (`web/README.md`) | `src/engine/webgpu` and the kernels, at build time |
+| `web` | WebGPU: TypeScript library, page, browser extension, and its code for the browser of RIFE Kit on Android (`web/README.md`) | `src/engine/webgpu` and the kernels, at build time |
 | `app` | panel; runs the program, has no logic of its own | - |
 | `server` | the receiver of the reports that people send from RIFE Kit, one file of Python for the server of the site, and its systemd units (docs/release.md, "Reports") | - |
 | `site` | the page of rife.cpp, with one section about RIFE Kit (Astro, static, zh and en; motion follows the scrolling and is left out where less is wished for) and the scripts that put it, RIFE Kit in the browser, the packages and the models together (`build.mjs`) and copy them to a server (`publish.sh`): docs/release.md | what it announces, read from `models/models.json`, `docs/kit_release_notes.md`, `docs/levels.md`, `docs/android.md`, `docs/plan.md`, `README.md` and the packages |

@@ -2,6 +2,7 @@
 import { measured } from './engine/choice.js';
 import { chosen, readable, visibleArea } from './engine/page.js';
 import { record } from './engine/record.js';
+import { files } from './files.js';
 import { address, kept, onChange, times } from './settings.js';
 
 let on = false;
@@ -9,11 +10,9 @@ let cover;
 let quiet = false; // turned off by hand: until the page is loaded again nothing starts by itself
 let late = 0; // s that the sound stays late by after switching off
 const written = record(); // for a report
-const file = (name) => fetch(new URL(name, import.meta.url));
 const ask = (name, value) => chrome.runtime.sendMessage({ ask: name, value }).catch(() => undefined);
 const extension = {
-  model: () => file('files/model.gguf').then((r) => r.arrayBuffer()),
-  plan: () => WebAssembly.compileStreaming(file('engine/plan.wasm')),
+  ...files,
   kept,
   known: times,
   seen: (...all) => written.seen(...all),

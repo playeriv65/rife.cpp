@@ -65,6 +65,7 @@ case ${1:?part} in
     npx prettier --check .
     npm run build
     npm test
+    node webview/build.mjs "$(mktemp -d)"
     ;;
   site) # the product page, with packages that are empty; Node 22.23 or later. All of the site: site/build.mjs
     files=$(mktemp -d) && mkdir "$files/kit-v0.0.0"

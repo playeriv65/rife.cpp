@@ -1515,4 +1515,132 @@ class L10nZh extends L10n {
 
   @override
   String get errorPluginNotLoaded => '已接入，但播放器未能加载补帧插件，rifecpp.dll 可能已被安全软件拦截。';
+
+  @override
+  String get webBrowser => '浏览器';
+
+  @override
+  String get webBrowserAbout => '看网页视频时自动补帧';
+
+  @override
+  String get addressOrSearch => '输入网址或搜索';
+
+  @override
+  String get reload => '刷新';
+
+  @override
+  String get forward => '前进';
+
+  @override
+  String get sitesPage => '网站';
+
+  @override
+  String get addNewFrames => '补帧';
+
+  @override
+  String get desktopPage => '电脑版网页';
+
+  @override
+  String get addToHomeScreen => '添加到桌面';
+
+  @override
+  String get webViewOld => '无法补帧：请先更新“Android System WebView”';
+
+  @override
+  String get webNoHttps => '该网站不支持 https';
+
+  @override
+  String get tabs => '标签页';
+
+  @override
+  String get newTab => '新标签页';
+
+  @override
+  String get incognitoTab => '新无痕标签页';
+
+  @override
+  String get incognito => '无痕浏览';
+
+  @override
+  String get incognitoAbout => '这里打开的网页不会留在历史记录里，关闭最后一个无痕标签页时会清除 Cookie。下载的文件和书签会保留。';
+
+  @override
+  String get bookmarks => '书签';
+
+  @override
+  String get addBookmark => '添加书签';
+
+  @override
+  String get removeBookmark => '移除书签';
+
+  @override
+  String get noBookmarks => '还没有书签';
+
+  @override
+  String get history => '历史记录';
+
+  @override
+  String get noHistory => '还没有浏览记录';
+
+  @override
+  String get clearHistory => '清空历史记录';
+
+  @override
+  String get clearHistoryQuestion => '清空全部历史记录？';
+
+  @override
+  String get clear => '清空';
+
+  @override
+  String get webDownloads => '下载内容';
+
+  @override
+  String get noDownloads => '还没有下载';
+
+  @override
+  String get downloadQuestion => '下载这个文件？';
+
+  @override
+  String downloadStarted(String name) {
+    return '正在下载 $name';
+  }
+
+  @override
+  String get downloadRefused => '无法下载这个文件';
+
+  @override
+  String get downloadFailed => '下载失败';
+
+  @override
+  String get downloadGone => '已删除';
+
+  @override
+  String get noAppForFile => '手机上没有能打开此文件的应用';
+
+  @override
+  String get today => '今天';
+
+  @override
+  String get yesterday => '昨天';
+
+  @override
+  String get copyLink => '复制链接';
+
+  @override
+  String get openInNewTab => '在新标签页中打开';
+
+  @override
+  String get openInIncognito => '在无痕标签页中打开';
+
+  @override
+  String get menu => '菜单';
+
+  @override
+  String get webCertificate => '该网站的证书无效';
+
+  @override
+  String get closeTab => '关闭标签页';
+
+  @override
+  String get insertText => '填入地址栏';
 }

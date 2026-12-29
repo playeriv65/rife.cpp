@@ -3,6 +3,7 @@
 #   ANDROID_HOME=<SDK> ANDROID_NDK=<NDK r29> JAVA_HOME=<JDK 17> tool/build_android.sh <player> <model.gguf> [release|debug]
 # <player>: the output folder of players/mpv/build_android.sh. With RIFE_HEXAGON_SDK set, the DSP of a Snapdragon is used too (docs/hexagon.md): v81, the
 # generation that src/engine/vulkan/hexagon/hexagon.cpp calls tested.
+# The engine for web sites comes from web/, built before (`npm run build` there); Node has to be in the PATH.
 # RIFE_REPORTS_ADDRESS: where reports go (docs/release.md); without it the app sends none.
 # The APK is in build/app/outputs/flutter-apk, signed with the debug key of this computer: for tests, not for others.
 set -euo pipefail
@@ -25,6 +26,12 @@ cmake --build "$made/rife" --parallel "${RIFE_JOBS:-$(nproc)}" --target librife.
 cp "$player"/lib/arm64-v8a/*.so "$libs/"
 "$bin/aarch64-linux-android31-clang" -shared -O2 -Wall -Wextra -Werror -fvisibility=hidden -s -I"$player/include" -o "$libs/libmpv_host.so" \
   "$app/native/mpv_host.c" -L"$libs" -lmpv -lavcodec
+
+# The player for the videos of web pages (MpvClient.kt)
+"$bin/aarch64-linux-android31-clang" -shared -O2 -Wall -Wextra -Werror -fvisibility=hidden -s -I"$player/include" -o "$libs/libmpv_client.so" \
+  "$app/native/mpv_client.c" -L"$libs" -lmpv -lavcodec
+
+node "$app/../web/webview/build.mjs" "$made/assets/web"
 
 cp "$app/player/mpv.conf" "$program/player/settings/"
 cp "$model" "$program/models/"

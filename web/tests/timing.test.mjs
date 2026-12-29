@@ -288,3 +288,15 @@ test('the picture goes further behind for a page that is held up again and again
   assert.equal(after(40, { slack, from: 25000 }).seconds, 0);
   assert.equal(after(60, { held: 450 }).seconds, Slack.MOST);
 });
+
+test('a network stays open for the next video if it has the same shape and is not much smaller', async () => {
+  const { holds } = await import('../dist/player.js');
+  const open = { width: 720, height: 1280 };
+  const next = (width, height) => holds(open, { width, height });
+  assert.equal(next(720, 1280), true);
+  assert.equal(next(576, 1024), true);
+  assert.equal(next(1080, 1920), false); // would lose lines
+  assert.equal(next(360, 640), false); // work for nothing
+  assert.equal(next(720, 960), false);
+  assert.equal(next(1280, 720), false);
+});

@@ -50,6 +50,8 @@
             </intent-filter>
         </activity>
         <service android:name=".WorkService" android:exported="false" android:foregroundServiceType="dataSync|mediaProcessing" />
+        <!-- The WebView of the system tells Google nothing of how it is used -->
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
         <meta-data android:name="flutterEmbedding" android:value="2" />
     </application>
 </manifest>

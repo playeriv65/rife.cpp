@@ -58,18 +58,19 @@ class _VideoViewState extends State<VideoView> {
       // The place is known after the layout, which runs again whenever the size changes
       WidgetsBinding.instance.addPostFrameCallback(_place);
       return widget.window.pictureBelow
-          ? const CustomPaint(painter: _Hole(), child: SizedBox.expand())
+          ? const CustomPaint(painter: Hole(), child: SizedBox.expand())
           : const ColoredBox(color: Colors.black, child: SizedBox.expand());
     },
   );
 }
 
-class _Hole extends CustomPainter {
-  const _Hole();
+/// Shows what lies below Flutter in the window.
+class Hole extends CustomPainter {
+  const Hole();
 
   @override
   void paint(Canvas canvas, Size size) => canvas.drawRect(Offset.zero & size, Paint()..blendMode = BlendMode.clear);
 
   @override
-  bool shouldRepaint(_Hole old) => false;
+  bool shouldRepaint(Hole old) => false;
 }

@@ -2,11 +2,14 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:path/path.dart' as p;
 
 import 'src/android/phone.dart';
 import 'src/android/phone_files.dart';
 import 'src/android/phone_mpv.dart';
 import 'src/android/phone_rife.dart';
+import 'src/android/phone_web_pages.dart';
+import 'src/android/web_look_ups.dart';
 import 'src/desktop/comparison_folder.dart';
 import 'src/desktop/desktop_browsers.dart';
 import 'src/desktop/desktop_files.dart';
@@ -25,6 +28,8 @@ import 'src/model/found_browser.dart';
 import 'src/state/log.dart';
 import 'src/state/logged_rife.dart';
 import 'src/state/preferences.dart';
+import 'src/state/site_icons.dart';
+import 'src/state/web_library.dart';
 import 'src/ui/about.dart';
 import 'src/ui/app.dart';
 
@@ -139,6 +144,12 @@ Future<Widget> _onPhone() async {
     window: NativeWindow(pictureBelow: true),
     preferences: await Preferences.load(FileStore.of(folders)),
     handheld: phone,
+    browserParts: (
+      pages: PhoneWebPages(kernels: folders.kernels, certificates: phone.certificates, megahertz: PhoneMpv.megahertz),
+      library: await WebLibrary.load(FileStore(File(p.join(folders.settings, 'browser.json')))),
+      icons: SiteIcons(IconFiles(folders)),
+      suggestions: BingSuggestions(),
+    ),
     video: await phone.opened,
     demo: _demo(folders),
     comparisons: ComparisonFolder(folders.comparisons),

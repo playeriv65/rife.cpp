@@ -17,6 +17,7 @@ export interface State {
 export interface Extension {
   model: () => Promise<ArrayBuffer>;
   plan: () => Promise<WebAssembly.Module>;
+  worker?: () => Promise<string>; // `apart` of `play`
   kept: () => Promise<Kept>;
   known: Known;
   seen: (now: Now, chosen: string, video?: HTMLVideoElement, status?: Status) => void; // twice a second, for a report
@@ -25,6 +26,7 @@ export interface Extension {
 
 const QUICK = 500; // ms that a start may take before it is spoken of
 const LOOK = 500; // ms between two looks at which video is meant
+const ALONE = 20; // looks without a video, after which the network gives its memory back
 const MOVES = ['scroll', 'resize', 'fullscreenchange', 'transitionend'];
 const WRITE = 950; // ms: every second look
 const CONTROLS = 96; // CSS pixels at the bottom for the browser's own controls and their shade
@@ -45,7 +47,9 @@ export class Cover {
   private readonly words = document.createElement('div');
   private readonly monitor = new Monitor();
   video?: HTMLVideoElement;
-  private player?: Player;
+  private player?: Player; // stays open from one video to the next
+  private opens?: Promise<unknown>; // one is on its way
+  private alone = 0; // looks without a video
   private turn = 0; // of `begin`: only the last one counts
   private tried?: string; // the video that was begun with: another source or size is another one
   private timer = 0;
@@ -78,8 +82,8 @@ export class Cover {
     for (const event of ['pointermove', 'pointerdown', 'keydown']) removeEventListener(event, this.touched, { capture: true });
     clearTimeout(this.timer);
     for (const event of MOVES) removeEventListener(event, this.follows, { capture: true });
-    this.sizes.disconnect();
-    this.leave();
+    ++this.turn;
+    this.close();
     return this.video ? remains(this.video) : 0;
   }
 
@@ -158,12 +162,14 @@ export class Cover {
       this.leave();
       this.video = video;
       this.tried = what;
+      this.alone = 0;
       if (video) void this.begin(video);
       else {
         this.say({ is: 'waiting' });
         this.told(false);
       }
-    } else if (this.player && !this.host.isConnected) this.box = ''; // the page has cleared its surroundings
+    } else if (!video && ++this.alone === ALONE) this.close();
+    else if (this.player && !this.host.isConnected) this.box = ''; // the page has cleared its surroundings
     this.box &&= `${this.box} `; // styles can change without the size
     this.look();
     this.follows();
@@ -181,8 +187,6 @@ export class Cover {
 
   private async begin(video: HTMLVideoElement): Promise<void> {
     const turn = ++this.turn;
-    const canvas = document.createElement('canvas');
-    canvas.style.cssText = 'display:block;width:100%;height:100%';
     this.missing.begin();
     this.monitor.begin();
     this.state = { ...this.state, now: undefined };
@@ -192,16 +196,24 @@ export class Cover {
     const failed = (e: Error) => this.refuse((e.cause as Now | undefined) ?? { is: 'failed', message: e.message ?? `${e}` });
     try {
       const problem = navigator.gpu ? readable(video) : isSecureContext ? 'no_webgpu' : 'insecure';
-      if (problem) return this.refuse({ is: problem });
-      const [model, plan] = await Promise.all([this.files.model(), this.files.plan()]);
+      if (problem) {
+        this.close();
+        return this.refuse({ is: problem });
+      }
+      // Where people swipe from one short video to the next, the one before may still be opening
+      await this.opens?.catch(() => {});
       if (turn !== this.turn) return;
-      const player = await play({ video, canvas, model, plan, told, known: this.files.known, apart: true });
-      if (turn !== this.turn) return player.stop();
-      [this.player, this.canvas] = [player, canvas];
-      this.inside.replaceChildren(canvas, this.words, this.monitor.element);
-      player.onerror = (e) => {
+      const goesOn = this.player && !this.player.stopped && (await this.player.goTo(video));
+      if (turn !== this.turn) return;
+      if (!goesOn) {
+        this.close();
+        await (this.opens = this.open(video, told));
         if (turn !== this.turn) return;
-        this.leave();
+      }
+      this.player!.onerror = (e) => {
+        if (turn !== this.turn) return;
+        ++this.turn;
+        this.close();
         failed(e as Error);
       };
       await this.choose();
@@ -216,10 +228,26 @@ export class Cover {
     }
   }
 
-  private leave(): void {
-    ++this.turn;
+  private async open(video: HTMLVideoElement, told: (done: number, needed: number) => void): Promise<void> {
+    const [model, plan] = await Promise.all([this.files.model(), this.files.plan()]);
+    if (!this.on) return;
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'display:block;width:100%;height:100%';
+    const player = await play({ video, canvas, model, plan, told, known: this.files.known, apart: this.files.worker ?? true });
+    if (!this.on) return player.stop();
+    if (video !== this.video) player.rest();
+    [this.player, this.canvas] = [player, canvas];
+    this.inside.replaceChildren(canvas, this.words, this.monitor.element);
+  }
+
+  private close(): void {
+    this.leave();
     this.player?.stop();
     this.player = this.canvas = undefined;
+  }
+  // The video is no longer the one; what is open stays so
+  private leave(): void {
+    this.player?.rest();
     this.busy = 0;
     this.box = '';
     this.sizes.disconnect();

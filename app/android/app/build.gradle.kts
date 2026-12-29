@@ -31,6 +31,8 @@ android {
     androidResources { noCompress += "gguf" }
     packaging { jniLibs { useLegacyPackaging = true } }
 
+    testOptions { unitTests.isReturnDefaultValues = true }
+
     buildTypes {
         release {
             // For our own tests. A release is signed with a key that is not in this repository
@@ -43,6 +45,11 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+dependencies {
+    implementation("androidx.webkit:webkit:1.18.0")
+    testImplementation("junit:junit:4.13.2")
 }
 
 flutter {

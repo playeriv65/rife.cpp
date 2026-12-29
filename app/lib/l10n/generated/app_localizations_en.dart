@@ -1554,4 +1554,133 @@ class L10nEn extends L10n {
   @override
   String get errorPluginNotLoaded =>
       'It is set up, but the player did not load the plugin. Security software may have blocked rifecpp.dll.';
+
+  @override
+  String get webBrowser => 'Browser';
+
+  @override
+  String get webBrowserAbout => 'New frames in the videos of web sites';
+
+  @override
+  String get addressOrSearch => 'Address or search';
+
+  @override
+  String get reload => 'Reload';
+
+  @override
+  String get forward => 'Forward';
+
+  @override
+  String get sitesPage => 'Sites';
+
+  @override
+  String get addNewFrames => 'Add new frames';
+
+  @override
+  String get desktopPage => 'Page for computers';
+
+  @override
+  String get addToHomeScreen => 'Add to home screen';
+
+  @override
+  String get webViewOld => 'No new frames: update “Android System WebView” first';
+
+  @override
+  String get webNoHttps => 'This site does not work with https';
+
+  @override
+  String get tabs => 'Tabs';
+
+  @override
+  String get newTab => 'New tab';
+
+  @override
+  String get incognitoTab => 'New incognito tab';
+
+  @override
+  String get incognito => 'Incognito';
+
+  @override
+  String get incognitoAbout =>
+      'Pages opened here stay out of the history. Their cookies are deleted when the last incognito tab is closed. Downloads and bookmarks are kept.';
+
+  @override
+  String get bookmarks => 'Bookmarks';
+
+  @override
+  String get addBookmark => 'Add bookmark';
+
+  @override
+  String get removeBookmark => 'Remove bookmark';
+
+  @override
+  String get noBookmarks => 'No bookmarks yet';
+
+  @override
+  String get history => 'History';
+
+  @override
+  String get noHistory => 'No pages yet';
+
+  @override
+  String get clearHistory => 'Clear history';
+
+  @override
+  String get clearHistoryQuestion => 'Clear the whole history?';
+
+  @override
+  String get clear => 'Clear';
+
+  @override
+  String get webDownloads => 'Downloads';
+
+  @override
+  String get noDownloads => 'No downloads yet';
+
+  @override
+  String get downloadQuestion => 'Download this file?';
+
+  @override
+  String downloadStarted(String name) {
+    return 'Downloading $name';
+  }
+
+  @override
+  String get downloadRefused => 'This file cannot be downloaded';
+
+  @override
+  String get downloadFailed => 'Failed';
+
+  @override
+  String get downloadGone => 'Deleted';
+
+  @override
+  String get noAppForFile => 'No app on this phone opens this file';
+
+  @override
+  String get today => 'Today';
+
+  @override
+  String get yesterday => 'Yesterday';
+
+  @override
+  String get copyLink => 'Copy link';
+
+  @override
+  String get openInNewTab => 'Open in new tab';
+
+  @override
+  String get openInIncognito => 'Open in incognito tab';
+
+  @override
+  String get menu => 'Menu';
+
+  @override
+  String get webCertificate => 'The certificate of this site is not valid';
+
+  @override
+  String get closeTab => 'Close tab';
+
+  @override
+  String get insertText => 'Edit';
 }
