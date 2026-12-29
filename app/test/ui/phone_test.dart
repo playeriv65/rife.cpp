@@ -282,6 +282,28 @@ void main() {
     expect(color.a, 1);
   });
 
+  testWidgets('the list of the last films does not name the part of Android that a film came from', (tester) async {
+    await open(tester, const Size(412, 915));
+    await tester.tap(find.byIcon(Icons.play_circle_outline));
+    await tester.pumpAndSettle();
+    expect(find.text('A film.mkv'), findsOneWidget);
+    expect(find.text(Uri.parse(filmAddress).host), findsNothing);
+  });
+
+  testWidgets('a film that waited in the background shows how it goes on', (tester) async {
+    await open(tester, const Size(915, 412), video: filmAddress);
+    await plays(tester, film());
+    final controls = controlsOf(tester)..sleep();
+    void go(List<AppLifecycleState> states) => states.forEach(tester.binding.handleAppLifecycleStateChanged);
+    go([AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]);
+    await tester.pump(const Duration(seconds: 10));
+    expect(controls.shown, isFalse);
+    go([AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
+    await tester.pump();
+    expect(controls.shown, isTrue);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('"back" closes a panel, then the film', (tester) async {
     await open(tester, const Size(915, 412), video: filmAddress);
     await plays(tester, film());

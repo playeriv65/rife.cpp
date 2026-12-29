@@ -1,5 +1,6 @@
 [
   { "name": "YouTube", "address": "https://m.youtube.com/" },
+  { "name": "Bilibili", "chinese": "哔哩哔哩", "address": "https://www.bilibili.com/", "desktop": true },
   { "name": "Instagram", "address": "https://www.instagram.com/reels/" },
   { "name": "Douyin", "chinese": "抖音", "address": "https://www.douyin.com/", "desktop": true },
   { "name": "Weibo", "chinese": "微博", "address": "https://m.weibo.cn/" },

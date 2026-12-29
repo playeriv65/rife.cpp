@@ -268,8 +268,10 @@ String fileName(String address) => address.startsWith('blob:')
 String folderOf(String address) =>
     address.contains('://') ? Uri.tryParse(address)?.host ?? '' : p.windows.dirname(address);
 
-/// Where a video is, to tell it from another one with the same [title]: its folder, and its name where the title is another one.
-String placeText(String address, String title) {
+/// Where a video is, to tell it from another one with the same [title]: its folder, and its name where the title is another one. null: Android gives
+/// a file from another app without its folder.
+String? placeText(String address, String title) {
+  if (address.startsWith('content://')) return null;
   final named = [p.windows.basename(address), p.windows.basenameWithoutExtension(address)].contains(title);
   return named || address.contains('://') ? folderOf(address) : address;
 }

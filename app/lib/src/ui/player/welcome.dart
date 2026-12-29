@@ -190,10 +190,8 @@ class _Recent extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          PathText(
-                            placeText(address, title),
-                            style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
-                          ),
+                          if (placeText(address, title) case final place?)
+                            PathText(place, style: textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant)),
                         ],
                       ),
                     ),

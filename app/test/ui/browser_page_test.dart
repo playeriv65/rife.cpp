@@ -216,6 +216,23 @@ void main() {
     expect(pages.covered, isFalse);
   });
 
+  testWidgets('many tabs: two beside each other on a phone, and the one that is open is in sight', (tester) async {
+    await open(tester);
+    tester.view.physicalSize = const Size(363, 792); // of a OnePlus 15
+    for (var i = 1; i <= 13; ++i) {
+      browsing.add(address: 'https://a.com/$i');
+      await loaded(tester, 'https://a.com/$i', title: 'Page $i');
+    }
+    await press(tester, find.byTooltip('标签页'));
+    final last = tester.getRect(find.byKey(ValueKey(browsing.tab.id)));
+    expect(last.width, lessThan(200));
+    expect(last.bottom, lessThanOrEqualTo(792));
+    await press(tester, find.byTooltip('返回').hitTestable());
+    browsing.select(browsing.tabs.first);
+    await press(tester, find.byTooltip('标签页'));
+    expect(find.text('Page 1').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('a file is loaded after a yes', (tester) async {
     await open(tester);
     browsing.open('https://a.com/');

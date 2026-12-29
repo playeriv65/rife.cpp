@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
@@ -6,9 +8,25 @@ import '../room.dart';
 import 'site_sign.dart';
 
 /// All tabs, as they looked when they were left.
-class TabsPage extends StatelessWidget {
+class TabsPage extends StatefulWidget {
   final Browsing browsing;
   const TabsPage(this.browsing, {super.key});
+
+  @override
+  State<TabsPage> createState() => _TabsPageState();
+}
+
+class _TabsPageState extends State<TabsPage> {
+  Browsing get browsing => widget.browsing;
+
+  /// Begins where the open tab is.
+  ScrollController? _scroll;
+
+  @override
+  void dispose() {
+    _scroll?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,17 +56,24 @@ class TabsPage extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final margin = pageMargin(context, constraints.maxWidth);
-              const gap = 12.0;
+              const gap = 12.0, above = 8.0, below = 24.0;
               final width = constraints.maxWidth - 2 * margin;
-              final columns = (width / (170 * lettersOf(context).clamp(1, 1.5))).floor().clamp(1, 6);
+              final columns = ((width + gap) / (150 * lettersOf(context).clamp(1, 1.5) + gap)).floor().clamp(1, 6);
               final side = (width - gap * (columns - 1)) / columns;
+              final height = (side * 1.2).clamp(160.0, 260.0), line = height + gap;
+              final lines = (browsing.tabs.length / columns).ceil();
+              final most = math.max(0.0, above + lines * line - gap + below - constraints.maxHeight);
+              _scroll ??= ScrollController(
+                initialScrollOffset: math.min(most, browsing.tabs.indexOf(browsing.tab) ~/ columns * line),
+              );
               return GridView.builder(
-                padding: EdgeInsets.fromLTRB(margin, 8, margin, 24),
+                controller: _scroll,
+                padding: EdgeInsets.fromLTRB(margin, above, margin, below),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
                   mainAxisSpacing: gap,
                   crossAxisSpacing: gap,
-                  mainAxisExtent: (side * 1.2).clamp(160, 260),
+                  mainAxisExtent: height,
                 ),
                 itemCount: browsing.tabs.length,
                 itemBuilder: (context, i) => _card(context, l10n, browsing.tabs[i]),
