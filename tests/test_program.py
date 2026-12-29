@@ -652,7 +652,10 @@ def test_the_progress_says_which_presets_are_ready(program, monkeypatch):
     assert counts[-1] == {'all/0': [10, 10], 'all/1': [10, 10]}
     known = [set(line['sizes'][0]['presets'][0]) - {'fps', 'keeps_up'} for line in lines if 'sizes' in line]
     assert known[0] == {'smooth'} and known[-1] == {'smooth', 'balanced', 'quality'}
-    assert lines[-1]['progress'] == 1
+    first = next(line for line in lines if 'timing' in line)  # a level is named before it has a time
+    assert first['timing'] == {'lines': 1080, 'level': 'all/0'} and 'sizes' not in first
+    shares = [line['progress'] for line in lines]
+    assert shares == sorted(shares) and shares.index(1) == len(shares) - 1
 
 
 def test_a_long_film_is_not_read_to_describe_it(rife, tmp_path):

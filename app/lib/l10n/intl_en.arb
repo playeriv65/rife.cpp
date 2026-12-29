@@ -205,7 +205,7 @@
   "runsHere": "RIFE runs here",
   "cannotRun": "RIFE cannot run here: {reason}",
   "@cannotRun": {"placeholders": {"reason": {"type": "String"}}},
-  "measuring": "Measuring, about 15 seconds",
+  "measuring": "Measuring",
   "measure": "Measure",
   "compiling": "Compiling {done} / {needed}",
   "@compiling": {"placeholders": {"done": {"type": "int"}, "needed": {"type": "int"}}},

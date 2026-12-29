@@ -1157,7 +1157,7 @@ abstract class L10n {
   /// No description provided for @measuring.
   ///
   /// In en, this message translates to:
-  /// **'Measuring, about 15 seconds'**
+  /// **'Measuring'**
   String get measuring;
 
   /// No description provided for @measure.

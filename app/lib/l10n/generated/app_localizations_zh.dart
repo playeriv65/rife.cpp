@@ -597,7 +597,7 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get measuring => '正在测速，约 15 秒';
+  String get measuring => '正在测速';
 
   @override
   String get measure => '测速';

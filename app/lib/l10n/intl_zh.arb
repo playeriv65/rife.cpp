@@ -177,7 +177,7 @@
   "openWith": "启动时显示",
   "runsHere": "可以运行 RIFE",
   "cannotRun": "无法运行 RIFE：{reason}",
-  "measuring": "正在测速，约 15 秒",
+  "measuring": "正在测速",
   "measure": "测速",
   "compiling": "编译 {done} / {needed}",
   "measuringNow": "测速中",

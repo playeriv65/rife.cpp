@@ -179,14 +179,14 @@ time, without a video or a player. Its items, the fastest level first:
 
 Every speed test keeps the GPU busy until its times stay the same, and only then begins to count: after a pause the clock rises in steps. `settled` beside `items` is false
 where they never did, because other programs used the GPU; the times may be too long then. In the result of `device.presets` it is false only if that may have changed a preset: a level's times did not stay the same,
-three looks at it found the same, and one of the limits for the presets lies between the times of its quick new frames (10%) and its slow ones (P99). With `extent=brief` it is as beside `items`.
+two looks at it found the same, and one of the limits for the presets lies between the times of its quick new frames (10%) and its slow ones (P99). With `extent=brief` it is as beside `items`.
 
 `gpu_mhz` holds an Adreno GPU at a clock, as a player on a phone does (`rife_options.gpu_megahertz`); other GPUs take no notice of it.
 
 A level keeps up if `gpu_p95_ms` is well below the time per new frame, 20.8 ms for the 48 new ones per second of 24 to 60. The other times do not tell that: a GPU that rests between frames lowers its clock, and
 then even the fastest level takes long.
 
-`device.presets` finds out what the presets `smooth`, `balanced` and `quality` are for `model` on `device` ([levels.md](levels.md)), in about ten seconds. It times only the levels that it has to, at full load. With `extent=brief` it looks
+`device.presets` finds out what the presets `smooth`, `balanced` and `quality` are for `model` on `device` ([levels.md](levels.md)), in ten to thirty seconds. It times only the levels that it has to, at full load. With `extent=brief` it looks
 at 1080p only and for a shorter time, two seconds with kernels that are compiled: enough to see whether the GPU is still as fast as it was.
 
 | | |

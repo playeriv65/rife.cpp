@@ -607,7 +607,7 @@ class L10nEn extends L10n {
   }
 
   @override
-  String get measuring => 'Measuring, about 15 seconds';
+  String get measuring => 'Measuring';
 
   @override
   String get measure => 'Measure';

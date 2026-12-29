@@ -68,7 +68,7 @@ void main() {
     expect(find.text('Computes on the matrix units (16x16x16), the fastest way.'), findsOneWidget);
     expect(find.text('16x16x16  ·  Optional'), findsOneWidget);
     expect(find.text('7.9 GB, shared'), findsOneWidget);
-    expect(find.text('Measuring, about 15 seconds'), findsOneWidget);
+    expect(find.text('Measuring'), findsOneWidget);
     await measure(tester);
     expect(find.text('64.3 GB/s'), findsOneWidget);
     expect(find.text('12.2 TOPS'), findsOneWidget);

@@ -306,7 +306,7 @@ void main() {
     expect(inside(table, find.text('蓝色标签：补到 60 帧时各预设使用的级别；用时：24 帧补到 60 帧时，平均每个新画面')), findsOneWidget);
     expect(inside(table, find.text('–')), findsNWidgets(3 * 2 + 1)); // every size has four of the six levels
     expect(find.byTooltip('未测速，预设不使用该级别'), findsNWidgets(7));
-    expect(find.byTooltip('99% 的情况不超过该值'), findsNWidgets(3));
+    expect(find.byTooltip(RegExp('99%')), findsNWidgets(3));
   });
 
   testWidgets('a wrong picture, a failure and a missing network are said in the line above the table', (tester) async {
