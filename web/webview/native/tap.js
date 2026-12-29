@@ -2,9 +2,9 @@
 // again. Nothing of the page changes: every call goes on as it came, and what goes wrong here stays here. Films with copy protection are left alone
 import { Clusters } from './clusters.js';
 import { Fragments } from './fragments.js';
+import { place } from './parts.js';
 
 const KEPT = 64 << 20; // bytes for each video; the oldest go first
-const EDGE = 0.004; // s, less than any picture is seen
 
 (() => {
   if (!globalThis.MediaSource) return;
@@ -55,10 +55,7 @@ const EDGE = 0.004; // s, less than any picture is seen
         return;
       }
       const part = { bytes: piece.bytes, start: piece.start + offset, end: piece.end + offset, key: piece.key, offset, webm: this.webm, of: this.init };
-      // Most follow the last one; or it is the same place once more, in another quality
-      if (this.parts.at(-1)?.end > part.start + EDGE) this.parts = this.parts.filter((p) => p.end <= part.start + EDGE || p.start >= part.end - EDGE);
-      const at = this.parts.findLastIndex((p) => p.start < part.start) + 1;
-      this.parts.splice(at, 0, part);
+      place(this.parts, part);
       this.size = this.parts.reduce((sum, p) => sum + p.bytes.length, 0);
       while (this.size > KEPT && this.parts.length > 1) this.size -= this.parts.shift().bytes.length;
       for (const tell of this.listeners) tell(part);

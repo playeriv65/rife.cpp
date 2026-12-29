@@ -50,6 +50,23 @@ test('a film goes on from every key frame, wherever fragments and appends are cu
   }
 });
 
+test('a film may begin before zero, so that its first picture is seen at zero', { skip: !ffmpeg }, () => {
+  const all = film('-an', ...FRAGMENTS);
+  const pictures = played([all]);
+  const data = new DataView(all.buffer, all.byteOffset);
+  const [head, first] = new Fragments().push(all);
+  let count = 0;
+  for (let at = 0; (at = Buffer.from(all.buffer, all.byteOffset, all.length).indexOf('tfdt', at + 1)) > 0; ++count) {
+    assert.equal(all[at + 4], 1); // 64 bits
+    data.setBigInt64(at + 8, data.getBigInt64(at + 8) - 1024n);
+  }
+  assert.equal(count, 3);
+  const [, ...pieces] = new Fragments().push(all);
+  assert.ok(pieces[0].start < first.start && pieces[0].start > -1, `${pieces[0].start}`);
+  follow(pieces);
+  assert.deepEqual(played([head.init, ...pieces.map((p) => p.bytes)]), pictures);
+});
+
 test('the pictures of a long fragment are there as they come', { skip: !ffmpeg }, () => {
   const all = film('-an', ...FRAGMENTS, '-g', '1000');
   const found = new Fragments().push(all.slice(0, all.length * 0.6));

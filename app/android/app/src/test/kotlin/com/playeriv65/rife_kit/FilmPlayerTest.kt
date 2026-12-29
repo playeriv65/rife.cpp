@@ -402,6 +402,17 @@ class FilmPartsTest {
     assertEquals(listOf(9), parts.all(0.5).take(1))
   }
 
+  @Test fun `a piece that says it ends a picture later than the next one begins stays`() {
+    val parts = FilmParts()
+    parts.begin(byteArrayOf(9))
+    parts.add(part(0.0, 0.2, 1, key = true))
+    parts.add(part(0.167, 0.6, 2))
+    parts.add(part(0.567, 0.7, 3))
+    parts.begin(byteArrayOf(8)) // the end of this stream
+    parts.add(part(0.7, 0.8, 4, key = true))
+    assertEquals(listOf(9, 1, 2, 3), parts.all(0.6))
+  }
+
   @Test fun `another quality takes the place of the one before`() {
     val parts = FilmParts()
     parts.begin(byteArrayOf(9))

@@ -54,7 +54,7 @@ function samplesOf(moof, track) {
     let p = 8 + (has & 0x1 ? 8 : 0);
     for (const [bit, what] of Object.entries({ 0x2: 'entry', 0x8: 'duration', 0x10: 'size', 0x20: 'flags' }))
       if (has & bit) ((own[what] = head.getUint32(p)), (p += 4));
-    let time = tfdt[0] ? Number(view(tfdt).getBigUint64(4)) : view(tfdt).getUint32(4);
+    let time = tfdt[0] ? Number(view(tfdt).getBigInt64(4)) : view(tfdt).getUint32(4);
     let at = moof.length + 2 * HEAD; // where nothing says it: behind the head of the mdat
     for (const trun of inside(traf, 'trun')) {
       const run = view(trun);

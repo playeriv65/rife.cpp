@@ -7,7 +7,9 @@ import java.util.TreeMap
 /** The pieces of a video that a page has given to its own player: a fragmented MP4 or a WebM that can be begun anywhere. */
 class FilmParts(private val most: Long = MOST) {
   /** By the page's time, [offset] later than its own. [key]: it needs no other before it. */
-  class Part(val start: Double, val end: Double, val key: Boolean, val offset: Double, val webm: Boolean, val bytes: ByteArray) {
+  class Part(val start: Double, end: Double, val key: Boolean, val offset: Double, val webm: Boolean, val bytes: ByteArray) {
+    var end = end
+      internal set
     var init = ByteArray(0) // what belongs in front of it
       internal set
 
@@ -25,9 +27,10 @@ class FilmParts(private val most: Long = MOST) {
 
   @Synchronized fun add(part: Part) {
     part.init = init
-    // The same place in another quality
-    val before = parts.floorKey(part.start) ?: part.start
-    parts.subMap(before, true, maxOf(before, part.end - EDGE), false).values.filter { it.end > part.start + EDGE }.forEach(::remove)
+    // It takes the place of those that begin within it, as another quality does; one that begins before it stays, up to there: a site may say that a piece ends a picture later than it does
+    parts.lowerEntry(part.start - EDGE)?.value?.let { it.end = minOf(it.end, part.start) }
+    val from = part.start - EDGE
+    parts.subMap(from, true, maxOf(from, part.end - EDGE), false).values.toList().forEach(::remove)
     parts.put(part.start, part)?.let { size -= it.bytes.size }
     size += part.bytes.size
     while (size > most && parts.size > 1) remove(if (part.start > parts.firstKey()) parts.firstEntry().value else parts.lastEntry().value)

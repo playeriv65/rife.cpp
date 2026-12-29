@@ -1,6 +1,7 @@
 [
   { "name": "YouTube", "address": "https://m.youtube.com/" },
   { "name": "Instagram", "address": "https://www.instagram.com/reels/" },
+  { "name": "Douyin", "chinese": "抖音", "address": "https://www.douyin.com/" },
   { "name": "Weibo", "chinese": "微博", "address": "https://m.weibo.cn/" },
   { "name": "RedNote", "chinese": "小红书", "address": "https://www.xiaohongshu.com/explore" },
   { "name": "Reddit", "address": "https://www.reddit.com/" },
