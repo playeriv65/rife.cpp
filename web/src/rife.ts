@@ -20,6 +20,7 @@ import {
 
 import { sharing } from './sharing.js';
 import type { SpeedTest } from './speed.js';
+import { wait } from './wait.js';
 
 export type { Area, Change, Found, Level, Plane, Video, Wish } from './plan.js';
 
@@ -347,7 +348,7 @@ export class Rife {
     const grey: Source = () => {};
     let least = Infinity;
     for (let i = 0; i < 6; ++i) {
-      if (rest) await new Promise((done) => setTimeout(done, rest));
+      if (rest) await wait(rest);
       const start = performance.now();
       const ms = await this.interpolate({ id: 2 * i, source: grey }, { id: 2 * i + 1, source: grey }, 0.5, level);
       if (i > 1) least = Math.min(least, ms || performance.now() - start);

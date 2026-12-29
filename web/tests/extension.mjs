@@ -59,6 +59,31 @@ const [middle, low, right] = [
   [480, 520],
   [1700, 270],
 ];
+// A page that ends all timers of its window again and again and gets a video only later, then another one. It starts by itself, on a site that the user has chosen
+const endsTimers = (head) => ({
+  page: html(
+    `${box('')}<script>const own = setInterval(() => { for (let i = setTimeout(() => {}); i > 0; --i) if (i !== own) clearTimeout(i); }, 20);</script>`,
+    head,
+  ),
+  starts: false,
+  button: false,
+  async then({ page, see, kept, registered }) {
+    const { sites, ...before } = await kept(undefined, 1);
+    await kept({ speed, sites: { localhost: ['http://localhost/*'] } });
+    try {
+      for (let i = 0; i < 40 && !(await registered()).length; ++i) await sleep(50);
+      await page.send('Page.reload');
+      await sleep(2000);
+      await page.evaluate(`box.innerHTML = ${JSON.stringify(video())}`);
+      await see([[...middle, ours]], 10);
+      await page.evaluate(`box.innerHTML = ${JSON.stringify(video('', 'small.webm'))}`);
+      await see([[...middle, `!${ours}`]], 1);
+      await see([[...middle, ours]], 8);
+    } finally {
+      await kept({ speed: before.speed, sites });
+    }
+  },
+});
 const runs = /^24 → [3-6]\d fps · \d+ lines, [45] blocks( · Too slow)?$/;
 const ours = 'magenta';
 const green = 'green';
@@ -289,6 +314,9 @@ const cases = {
       await see([[...middle, `!${ours}`]], 0.5);
     },
   },
+  timers: endsTimers(),
+  // Nor is there a worker, whose timers would be its own
+  timers_strict: endsTimers(`<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">`),
   // A second start begins with the level of the first one and times nothing
   again: {
     page: html(video()),

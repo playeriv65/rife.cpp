@@ -8,6 +8,7 @@ import { small } from './gpu.js';
 import { hdrOf } from './hdr.js';
 import type { Options } from './rife.js';
 import { Sound } from './sound.js';
+import { wait } from './wait.js';
 
 export type { Known, Times } from './drawing.js';
 export type Status = Drawn & { apart: boolean }; // apart: drawn in a worker
@@ -59,7 +60,7 @@ class Remote implements Far {
       const able = await new Promise<boolean>((done) => {
         worker!.onmessage = ({ data }) => done(data.able);
         worker!.onerror = (e) => (e.preventDefault(), done(false));
-        setTimeout(done, ANSWERS, false);
+        void wait(ANSWERS).then(() => done(false));
       });
       if (able) return new Remote(worker);
     } catch {

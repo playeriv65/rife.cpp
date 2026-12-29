@@ -1,4 +1,5 @@
 // Opens the GPU, and knows when it is gone or full: on a phone both happen while a film plays.
+import { wait } from './wait.js';
 
 const failures = new WeakMap<GPUDevice, DOMException>();
 
@@ -61,6 +62,6 @@ export async function refused(label: string, module: GPUShaderModule, reason: st
 
 // Why something was thrown that needed the device: work that waits fails a little before the browser says that the device is gone
 export async function causeOf(device: GPUDevice, e: unknown): Promise<unknown> {
-  if (!failures.has(device)) await new Promise((done) => setTimeout(done, 200));
+  if (!failures.has(device)) await wait(200);
   return failures.get(device) ?? e;
 }

@@ -1,5 +1,6 @@
 // In every frame of every page, before its own scripts: waits for a video that plays and only then asks the app for the engine (page.js), which is large
 import { chosen } from '../dist/page.js';
+import { wait } from '../dist/wait.js';
 import { app } from './app.js';
 import { Film } from './native/film.js';
 
@@ -20,10 +21,9 @@ if (location.protocol === 'https:' && !app.told.start) {
     film ??= new Film(app, { fails: engine, opens: () => app.content?.stop() });
   };
   const plays = () => !document.hidden && chosen(document)?.paused === false;
-  // Not with setInterval: a page can end all timers, of which all scripts in it share the numbers
   const watch = async () => {
     const own = (round = {});
-    do await scheduler.postTask(() => {}, { delay: OFTEN });
+    do await wait(OFTEN);
     while (own === round && !plays());
     if (own !== round) return;
     wanted ??= await app.ask('starts');

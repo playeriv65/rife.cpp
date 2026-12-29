@@ -7,6 +7,7 @@ import { Monitor } from './monitor.js';
 import { play, type Known, type Player, type Status } from './player.js';
 import { shortfall, ShortfallWatch } from './shortfall.js';
 import { remains } from './sound.js';
+import { wait } from './wait.js';
 import { languageOf, now as seenNow, type Now } from './words.js';
 
 export interface State {
@@ -52,7 +53,6 @@ export class Cover {
   private alone = 0; // looks without a video
   private turn = 0; // of `begin`: only the last one counts
   private tried?: string; // the video that was begun with: another source or size is another one
-  private timer = 0;
   private readonly sizes = new ResizeObserver(() => this.follows());
   private moved = -Infinity;
   private box = '';
@@ -80,7 +80,6 @@ export class Cover {
   stop(): number {
     this.on = false;
     for (const event of ['pointermove', 'pointerdown', 'keydown']) removeEventListener(event, this.touched, { capture: true });
-    clearTimeout(this.timer);
     for (const event of MOVES) removeEventListener(event, this.follows, { capture: true });
     ++this.turn;
     this.close();
@@ -155,7 +154,7 @@ export class Cover {
 
   private readonly watch = (): void => {
     if (!this.on) return;
-    this.timer = setTimeout(this.watch, LOOK);
+    void wait(LOOK).then(this.watch);
     const video = chosen(document, this.video);
     const what = video && `${video.currentSrc} ${video.videoWidth}x${video.videoHeight} ${!!video.mediaKeys} ${highRange()}`;
     if (video !== this.video || (video && what !== this.tried)) {

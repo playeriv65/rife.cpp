@@ -1,6 +1,7 @@
 // Films in HDR10 (PQ) and HLG on a screen with HDR: which of them can be shown so here, their frames as planes with 10 bits, and planes as light on the canvas (web/README.md, "HDR").
 // `importExternalTexture`, which reads all other films, has 8 bits and maps HDR to SDR.
 import type { Source } from './rife.js';
+import { wait } from './wait.js';
 
 export interface Hdr {
   transfer: 'pq' | 'hlg';
@@ -113,7 +114,7 @@ export async function measured(): Promise<Matrix | undefined> {
     await new Promise((done, failed) => {
       video.onloadeddata = done;
       video.onerror = () => failed(new Error(video.error?.message));
-      setTimeout(failed, 3000, new Error('no picture'));
+      void wait(3000).then(() => failed(new Error('no picture')));
       video.src = url;
     });
     frame = new VideoFrame(video);

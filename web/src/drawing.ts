@@ -7,6 +7,7 @@ import { needs, Rife, type Options, type Source, type Wish } from './rife.js';
 import { Screen } from './screen.js';
 import { know, sharing, type Sharing } from './sharing.js';
 import { Beat, Delay, MediaClock, NEARLY, Phase, shownAt, Slack, Turns, worthwhile, type Seen, type PerSecond } from './timing.js';
+import { wait } from './wait.js';
 
 export interface Status {
   visible: boolean; // our pictures are seen, not the element
@@ -133,7 +134,7 @@ export async function begin(
     };
     void others()
       .catch((e) => drawing.stopped || console.warn(e)) // the levels that are there go on
-      .finally(() => setTimeout(() => (drawing.settled = true), Turns.SPAN));
+      .finally(() => wait(Turns.SPAN).then(() => (drawing.settled = true)));
     return drawing;
   } catch (e) {
     const cause = await causeOf(device, e);

@@ -2,6 +2,7 @@
 import { measured } from './engine/choice.js';
 import { chosen, readable, visibleArea } from './engine/page.js';
 import { record } from './engine/record.js';
+import { wait } from './engine/wait.js';
 import { files } from './files.js';
 import { address, kept, onChange, times } from './settings.js';
 
@@ -47,17 +48,18 @@ export function stop() {
 export const allow = () => void (quiet = false);
 
 // Starts by itself with the first video that plays, if the site of the page is one of those that the user has chosen. A frame of another site that such a page needs is on other pages too
-export function watch() {
+export async function watch() {
   const page = new URL([...location.ancestorOrigins].at(-1) ?? location.href).hostname;
-  const look = setInterval(async () => {
-    if (on || quiet) return clearInterval(look);
+  for (;;) {
+    await wait(500);
+    if (on || quiet) return;
     const video = chosen(document);
-    if (!video || video.paused) return;
+    if (!video || video.paused) continue;
     const all = await kept();
-    if (!all.sites?.[page]?.includes(address(location.href)) || !measured(all)) return;
-    if ((await ask('quiet')) || on || quiet) return;
+    if (!all.sites?.[page]?.includes(address(location.href)) || !measured(all)) continue;
+    if ((await ask('quiet')) || on || quiet) continue;
     void start();
-  }, 500);
+  }
 }
 
 chrome.runtime.onMessage.addListener(({ name }, _, answer) => {
