@@ -17,10 +17,19 @@
 
 namespace {
 
+void* open_driver() {
+  constexpr char kName[] = "libcdsprpc.so";
+  if (void* const library = dlopen(kName, RTLD_NOW)) return library;
+  // A program that an app starts from its own folder is not in the app's linker namespace but in that of the system's programs, which get to the libraries of
+  // the phone's maker with this function of the system
+  void* const system = dlopen("libvndksupport.so", RTLD_NOW);
+  const auto load = system ? reinterpret_cast<void* (*)(const char*, int)>(dlsym(system, "android_load_sphal_library")) : nullptr;
+  return load ? load(kName, RTLD_NOW) : nullptr;
+}
 // The driver's library is opened when it is needed, so that this one also loads on phones without it
 template <class F>
 F driver(const char* name) {
-  static void* const library = dlopen("libcdsprpc.so", RTLD_NOW);
+  static void* const library = open_driver();
   return library ? reinterpret_cast<F>(dlsym(library, name)) : nullptr;
 }
 template <class F>

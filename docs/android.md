@@ -24,6 +24,9 @@ frame, of 41.7, 15.9 at 700 MHz, the same pictures as from the shell. SELinux re
 - `<uses-native-library android:name="libcdsprpc.so" android:required="false" />` in its manifest,
 - its libraries unpacked (`extractNativeLibs`), because the DSP's program is read from a file, with `librife_dsp_v81.so` among them.
 
+A program that the app starts from the folder of its libraries, as RIFE Kit does with `rife`, gets the DSP too. The linker does not count it to the app: a file below `/data` follows the rules of the system's programs
+(`/linkerconfig/ld.config.txt`), where `dlopen("libcdsprpc.so")` finds nothing. The library then asks `android_load_sphal_library` of the system's `libvndksupport.so`. Without that the speed test timed the GPU alone.
+
 For players: `rife_compare_on_gpu` tells cuts and repeated pictures from frames in buffers, `rife_pass` puts out a frame as it is in the size and format of the new ones. A decoder has few buffers: give a frame's buffer
 back soon and show the copy of `rife_pass`, else the decoder stops when the player is paused.
 
@@ -129,6 +132,27 @@ GPU alone, black screen, 1080p, 720 lines, block 4, a run of the network for eve
 21.1 ms.
 
 Tried without gain: sleeping instead of waiting for the DSP with a stopped core takes 0.1 s of CPU time per second instead of 0.2 to 0.3, but no less power, and P99 gets 2 ms longer.
+
+### RIFE Kit with the DSP
+
+A film with sound (Tears of Steel, 24 frames per second, cut to 16:9) in the app itself on 2026-12-29, 50 s per row, the level set by hand; the GPU was seen at 646 MHz at the beginning and the end of every row. ms per source frame, of
+which there are 41.7; W of the whole phone on its battery, by the current that it reports:
+
+| film, level | | mean | P90 | P95 | P99 | max | late | GPU busy | W |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1080p, 720/4, to 60, two rows each | GPU alone | 23.1 | 25.8 | 26.4 | 28.5 | 47.8 | 4 of 2401 | 52% | 2.55 |
+| | GPU and DSP | **14.4** | 16.4 | 16.9 | 20.4 | 27.7 | 0 of 2400 | 35% | 2.34 |
+| 4K, 1080/3, to 60 | GPU alone | 27.1 | 31.3 | 32.4 | 36.6 | 46.3 | 5 of 1202 | 63% | 3.23 |
+| | GPU and DSP | **20.6** | 23.4 | 24.1 | 26.4 | 34.1 | 0 of 1200 | 50% | 2.91 |
+| 1080p, 720/3, to 120 | GPU alone | 24.9 | 26.4 | 27.1 | 29.3 | 45.3 | 5 of 1201 | 53% | 2.80 |
+| | GPU and DSP | **19.8** | 20.9 | 21.4 | 25.6 | 27.6 | 0 of 1202 | 40% | 2.85 |
+| 4K, 1080/3, to 120 | GPU alone | 31.3 | 32.8 | 34.6 | 38.7 | 65.4 | 8 of 1202 | 69% | 3.85 |
+| | GPU and DSP | **27.8** | 30.3 | 30.9 | 34.0 | 41.5 | 0 of 1200 | 61% | 3.65 |
+
+- On the screen both look alike at 60: 1% of the distances between two pictures are longer than one refresh with the DSP and without it, as the filter keeps some frames ahead. 120 needed a changed build: the app asks the screen for 60 Hz
+  and offers no 120 on phones, and the screen went on at 60 Hz.
+- The DSP computes the levels that the presets take. A level named by hand beside them, such as all lines of a 1080p film (`all/4`), runs on the GPU alone: 30 ms, P99 38, 8 of 1201 late.
+- The process on the DSP was ended in the middle of a film: 0.7 s without new frames when the kernels for the GPU alone were cached, 5.7 s when they were not. The film played on, and the next one used the DSP again.
 
 ## An Adreno without matrix instructions
 
