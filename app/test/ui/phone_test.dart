@@ -385,6 +385,24 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('nothing is measured while nobody sees it: a phone lowers the clock then', (tester) async {
+    final rife = MemoryRife();
+    await open(tester, _sizes['phone']!, rife: rife);
+    expect(rife.speedTests, hasLength(1));
+    void go(List<AppLifecycleState> states) => states.forEach(tester.binding.handleAppLifecycleStateChanged);
+    go([AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]);
+    await tester.pumpAndSettle();
+    expect(rife.speedTests.single.aborted, isTrue);
+    go([AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
+    await tester.pumpAndSettle();
+    expect(rife.speedTests, hasLength(2));
+    rife.speedTests.last.finishTest();
+    await tester.pumpAndSettle();
+    go([AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
+    await tester.pumpAndSettle();
+    expect(rife.speedTests, hasLength(2)); // it is known now
+  });
+
   testWidgets('"back" closes a panel, then the film', (tester) async {
     await open(tester, const Size(915, 412), video: filmAddress);
     await plays(tester, film());

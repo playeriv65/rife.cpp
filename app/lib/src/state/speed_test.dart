@@ -482,6 +482,21 @@ class SpeedTest extends ChangeNotifier {
     _stop();
   }
 
+  bool _rests = false;
+
+  /// Interrupts the test while nobody sees the program: a phone lowers its clock then, and the times would be those of a slower GPU. [goOn] begins again.
+  void rest() {
+    if (_abort == null) return;
+    _rests = true;
+    _stop();
+  }
+
+  void goOn() {
+    if (!_rests) return;
+    _rests = _tried = _looked = false;
+    unawaited(run());
+  }
+
   void _stop() {
     if (_abort case final abort? when !abort.isCompleted) abort.complete();
   }

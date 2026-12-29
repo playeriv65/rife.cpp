@@ -198,7 +198,7 @@ class _PanelAppState extends State<PanelApp> {
         widget.log?.hidden();
       },
       onShow: () {
-        _playback.controls.wake(); // the film is paused on a phone, and a still picture alone looks as if it hung
+        _playback.show();
         widget.log?.show();
       },
       onExitRequested: () async {

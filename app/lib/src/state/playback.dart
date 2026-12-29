@@ -415,7 +415,15 @@ class Playback extends ChangeNotifier {
 
   /// Another app has taken the place of this one. A window on a computer plays on when it is covered, a phone does not.
   Future<void> hide() async {
-    if (handheld != null && !_small) await pause();
+    if (handheld == null || _small) return;
+    speedTest.rest();
+    await pause();
+  }
+
+  /// This one is back.
+  void show() {
+    controls.wake(); // the film is paused on a phone, and a still picture alone looks as if it hung
+    speedTest.goOn();
   }
 
   Future<void> quit() async {
