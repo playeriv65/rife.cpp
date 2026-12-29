@@ -31,9 +31,13 @@ fi
 venv/bin/python "$tools/try_python.py"
 
 ./between "$library/models/rife-4.25.lite-exits.gguf" a.ppm b.ppm c.ppm
-cmp c.ppm middle.ppm && echo "C: the same picture"
+cmp c.ppm middle.ppm
+echo "C: the same picture"
 
 "$rife" device.list
-"$rife" -0 a.png -1 b.png -o c.png
-venv/bin/python -c "from PIL import Image; assert Image.open('c.png').tobytes() == Image.open('middle.png').tobytes()" && echo "rife: the same picture"
+for one in "0 middle" "-1 processor"; do
+  "$rife" -g ${one% *} -0 a.png -1 b.png -o c.png
+  venv/bin/python -c "from PIL import Image; assert Image.open('c.png').tobytes() == Image.open('${one#* }.png').tobytes()"
+  echo "rife: the same picture, ${one#* }"
+done
 mkdir in && cp a.png b.png in/ && "$rife" -v -i in -o out -n 5

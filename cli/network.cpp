@@ -21,7 +21,7 @@ std::vector<rife_check> checks_of(const rife_gpu& gpu) {
   return {all, all + n};
 }
 
-rife* Network::open(const Computing& c, const rife_video& video, bool realtime) {
+rife* Interpolator::open(const Computing& c, const rife_video& video, bool realtime) {
   const auto given = [](const std::string& s) { return s.empty() ? nullptr : s.c_str(); };
   rife_options options{c.model.c_str(), c.gpu, 0, realtime, nullptr, c.gpu_mhz, c.off, given(c.output_filter), given(c.arithmetic), c.backend.c_str()};
   if (rife* const r = rife_open(&options, &video)) return r;
@@ -46,7 +46,7 @@ Compiled compiled(const rife* r, int level) {
   return c;
 }
 
-void Network::prepare(const std::vector<int>& levels, const std::function<void()>& meanwhile) const {
+void Interpolator::prepare(const std::vector<int>& levels, const std::function<void()>& meanwhile) const {
   for (bool all = false; !all;) {
     all = true;
     for (const int level : levels) {
@@ -60,7 +60,7 @@ void Network::prepare(const std::vector<int>& levels, const std::function<void()
   }
 }
 
-void Network::interpolate(const rife_frame& a, const rife_frame& b, double t, int level, rife_output& out, int beside) const {
+void Interpolator::interpolate(const rife_frame& a, const rife_frame& b, double t, int level, rife_output& out, int beside) const {
 #ifdef RIFE_OPPONENTS
   if (beside) {
     const rife_area half = {middle(video_), 0, video_.width - middle(video_), video_.height};

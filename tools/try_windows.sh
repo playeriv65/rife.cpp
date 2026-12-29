@@ -11,6 +11,9 @@ rife=$(echo "$PWD"/rife.cpp-*/rife.exe)
 python -m venv venv && venv/Scripts/python -m pip install -q "$packages"/rife_cpp-*-win_amd64.whl pillow
 venv/Scripts/python "$tools/try_python.py"
 "$rife" device.list
-"$rife" -0 a.png -1 b.png -o c.png
-venv/Scripts/python -c "from PIL import Image; assert Image.open('c.png').tobytes() == Image.open('middle.png').tobytes()" && echo "rife: the same picture"
+for one in "0 middle" "-1 processor"; do
+  "$rife" -g ${one% *} -0 a.png -1 b.png -o c.png
+  venv/Scripts/python -c "from PIL import Image; assert Image.open('c.png').tobytes() == Image.open('${one#* }.png').tobytes()"
+  echo "rife: the same picture, ${one#* }"
+done
 mkdir in && cp a.png b.png in/ && "$rife" -v -i in -o out -n 5 && ls out

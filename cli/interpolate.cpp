@@ -96,7 +96,7 @@ class Between {
   }
   rife_video kind_;
   int full_range_, chroma_location_;
-  Network network_;
+  Interpolator network_;
   int level_, beside_;
 };
 

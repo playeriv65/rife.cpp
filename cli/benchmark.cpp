@@ -105,7 +105,7 @@ class Film {
   }
 
   const rife_video video;
-  const Network network;
+  const Interpolator network;
   const Step step;
 
  private:
@@ -132,7 +132,7 @@ class Film {
 
 constexpr int kEnough = 101;  // times of a level: one that is slow does not decide what 99 in 100 keep to
 
-Json described(const Computing& c, const Network& network) {
+Json described(const Computing& c, const Interpolator& network) {
   const rife_gpu& gpu = described_gpu(c.backend, network.gpu());
   Json result = Json().add("device", gpu.name).add("processor", network.gpu() == RIFE_PROCESSOR).add("kernels", network.kernels());
   const Model model(c.model);

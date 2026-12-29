@@ -194,6 +194,7 @@ def test_every_cut_computes_the_same(engine, opened, tmp_path):
         cuts = [(8, 32, 0), (0, 0, 1)]
     else:
         cuts = [(1, 0, 0)] if '64x64' in kernels else [(1, 8, 1), (2, 3, 2)]
+        cuts = cuts[:1] if BACKEND == 'cuda' else cuts  # nobody has compiled the other one for it
     used = False
     for cut in cuts:
         cut_everywhere(tmp_path, engine, kernels, cut)
@@ -780,6 +781,7 @@ def test_playing_begins_before_all_levels_are_ready(opened, tmp_path):
         assert wait(lambda: network.pick_level(1e-6, 1) == 0)  # all are too slow: the fastest one
 
 
+@pytest.mark.skipif(BACKEND == 'cuda', reason='its kernels are compiled already')
 @of_vulkan
 def test_kernels_are_counted_while_they_are_compiled(opened):
     with opened(Video(128, 128, 8, 0, 0, 1), realtime=True) as network:

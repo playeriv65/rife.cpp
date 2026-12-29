@@ -46,12 +46,12 @@ struct Compiled {
 };
 Compiled compiled(const rife* r, int level);
 
-class Network {
+class Interpolator {
  public:
-  Network(const Computing& c, const rife_video& video, bool realtime) : gpu_(c.gpu), r_(open(c, video, realtime)), video_(video) {}
-  ~Network() { rife_close(r_); }
-  Network(const Network&) = delete;
-  Network& operator=(const Network&) = delete;
+  Interpolator(const Computing& c, const rife_video& video, bool realtime) : gpu_(c.gpu), r_(open(c, video, realtime)), video_(video) {}
+  ~Interpolator() { rife_close(r_); }
+  Interpolator(const Interpolator&) = delete;
+  Interpolator& operator=(const Interpolator&) = delete;
 
   // Returns when they are ready; stops when the action is cancelled. meanwhile: called again and again
   void prepare(const std::vector<int>& levels, const std::function<void()>& meanwhile = {}) const;

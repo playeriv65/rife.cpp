@@ -117,3 +117,25 @@ def test_only_the_vulkan_engine_speaks_vulkan():
         and re.search(r'\bVk[A-Z]|\bvk[A-Z]\w+\(', p.read_text(encoding='utf-8'))
     ]
     assert not outside
+
+
+def test_a_class_has_a_name_of_its_own():
+    """Program, plugin and engine become one file. Where two classes of one name have each an inline destructor, the linker keeps one of them for both.
+    The engines for CUDA, Metal and WebGPU are not linked with the one for Vulkan, whose names they take on purpose"""
+    found = {}
+    for path in CODE:
+        file = path.relative_to(ROOT).as_posix()
+        if re.match('tests/|src/engine/(webgpu|cuda|metal)/', file):
+            continue
+        space, body = '', False  # the namespace, and whether a function or class is open in it
+        for line in path.read_text(encoding='utf-8').splitlines():
+            if m := re.match(r'namespace (\w*) ?\{$', line):
+                space = f'{m[1] or file}::'
+            elif line.startswith('}  // namespace') or (line == '}' and not body):
+                space = ''
+            else:
+                if m := re.match(r'(?:template <.*> )?(?:class|struct) (\w+)(?!\w|::)[^;{]*\{', line):
+                    found.setdefault(space + m[1], []).append(file)
+                body = bool(re.match(r'\S.*\{$', line)) or (body and not line.startswith('}'))
+    assert len(found) > 50
+    assert {name: files for name, files in found.items() if len(files) > 1} == {}
