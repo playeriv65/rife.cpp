@@ -244,7 +244,7 @@ typedef struct rife_wish {
 // "max-720/4": the same from this level down, for programs that have timed the GPU. "720/4": this one and no other; if this size of video does not have it, the
 // best one that is no larger
 RIFE_API rife_wish rife_find_level(const rife* r, const char* name);
-// What it computes with, as rife_gpu_kernels says it: "plain" also where the matrix units failed the check. With the DSP of a Snapdragon beside the GPU
+// What it computes with, as rife_gpu_kernels says it: slower ones where the fastest failed the check. With the DSP of a Snapdragon beside the GPU
 // "matrix 64x64x16 + Hexagon v81 1f3a5c7e", until that stops: then the GPU goes on alone (docs/hexagon.md)
 RIFE_API const char* rife_kernels(const rife* r);
 // Whether a call with this level will not have to wait for its kernels: 1, or 0 and it is made ready next. Returns at once; ask again. -1: it cannot be made
@@ -268,7 +268,8 @@ RIFE_API int rife_pick_level(rife* r, double milliseconds, rife_wish wish);
 // that are already on their way stay as they are
 RIFE_API rife_status rife_set_gap(rife* r, float gap);
 
-// How different two frames are, from their first plane, in the size of those that come back; takes a fraction of a millisecond.
+// How different two frames are, from their first plane, in the size of those that come back; takes a fraction of a millisecond, on the
+// processor 2 to 3 if they are larger.
 typedef struct rife_change {
   float cut;        // 0: b follows from a by movement; 1: nothing of a helps to predict b. Above about 0.8 they are different scenes
   float brightest;  // largest change of the mean brightness of a small area, in 8-bit steps. Below about 1 they are the same picture
@@ -297,7 +298,7 @@ RIFE_API rife_shown rife_shown_at(double from, double to, double time);
 
 RIFE_API int rife_gpu_count(void);  // negative: no Vulkan, see rife_error()
 RIFE_API const char* rife_gpu_name(int gpu);
-RIFE_API const char* rife_gpu_kernels(int gpu);  // "matrix 16x16x16": those for the matrix units of its driver; "plain": the slower ones for GPUs without
+RIFE_API const char* rife_gpu_kernels(int gpu);  // the fastest for its driver: "matrix 16x16x16" for its matrix units, else "plain", without fp16 "plain fp32"
 RIFE_API const char* rife_gpu_driver(int gpu);   // name and version: "NVIDIA 590.44.01"
 // The number of the GPU that Windows calls by this LUID, 8 bytes: DXGI_ADAPTER_DESC.AdapterLuid, ID3D12Device::GetAdapterLuid. Negative: none that Vulkan has
 RIFE_API int rife_gpu_of_adapter(const void* luid);
@@ -329,7 +330,7 @@ typedef struct rife_gpu {
   const char* missing;  // why the engine does not run there: the exact features; NULL if it does
   const rife_feature* features;
   int feature_count;
-  const char* untried;  // kernels with matrix units that nobody has tried on such a GPU, while `kernels` is "plain" (rife_try_kernels); NULL: none
+  const char* untried;  // always NULL; 0.2.2 and older named kernels here that they did not take by themselves
 } rife_gpu;
 RIFE_API const rife_gpu* rife_describe_gpu(int gpu);  // NULL: no such GPU
 // The same for the backend "cuda", which counts only NVIDIA's, in the order of CUDA and without those that CUDA_VISIBLE_DEVICES leaves out. The `id` of a GPU
@@ -357,9 +358,9 @@ typedef struct rife_check {
 // next call in this thread
 RIFE_API int rife_checks(const rife_gpu* gpu, const char* cache, const rife_check** checks);
 
-// Computes the test picture of the model with the `untried` kernels of the GPU, unless there are none or that has been done, and remembers the result as
-// rife_open does: once it was right, rife_open takes them. The driver may crash or hang meanwhile, so call it in a process of its own that has a time limit, as
-// `rife device.try` does, and before a film plays: where a driver hangs, the system may reset the GPU for all programs. RIFE_OK also if the picture is wrong
+// Computes the test picture of the model as the first rife_open on this GPU does, and remembers the result for it. The driver may crash or hang meanwhile, so a
+// program that has a film to lose calls it before, in a process of its own that has a time limit, as `rife device.try` does. RIFE_WRONG_PICTURE: no kernels are
+// right there
 RIFE_API rife_status rife_try_kernels(const rife_options* options);
 
 // How long a new frame of a level takes on the GPU, without copies: as it is, and with what rife_tune has found, the same if that gains nothing there

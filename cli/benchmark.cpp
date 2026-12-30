@@ -169,7 +169,9 @@ double first_picture(Computing c, int width, int height) {
 
 Json benchmark(const Benchmark& b, const Run& run) {
   Film film(b.computing, b.width, b.height, b.fps);  // first, as it leaves a note where the user's programs look if the pictures are wrong
-  const double first = first_picture(b.computing, b.width, b.height);
+  // With an empty cache the fastest kernels would be tried again, in this process: not where they may have crashed
+  const bool fastest = film.network.kernels() == described_gpu(b.computing.backend, film.network.gpu()).kernels;
+  const double first = fastest ? first_picture(b.computing, b.width, b.height) : 0;
   const int levels = film.network.levels();
   std::vector<int> every(levels);
   std::iota(every.begin(), every.end(), 0);
@@ -202,7 +204,9 @@ Json benchmark(const Benchmark& b, const Run& run) {
                            gpu[level]));
   }
   run.progress(1, 0);
-  return described(b.computing, film.network).add("first_picture_ms", first).add("settled", warm_up.settled()).add("items", items);
+  Json result = described(b.computing, film.network);
+  if (fastest) result.add("first_picture_ms", first);
+  return result.add("settled", warm_up.settled()).add("items", items);
 }
 
 namespace {

@@ -99,6 +99,8 @@ NVIDIA RTX 20 系及以后的显卡可以用 `backend=cuda`，画面只有舍入
 | Mesa 的 CPU 版 Vulkan，Linux，x64 和 ARM64 | 正确 | 2026-12-29 |
 | Mesa 的 CPU 版 Vulkan，Windows：命令行程序和 Python 包 | 只试了一张简单的测试图，正确 | 2026-12-29 |
 
+在一块显卡上第一次启动时，会先用矩阵单元的快速内核算一张测试图。画面不对或驱动出错，就自动换成不用矩阵单元、慢一些的内核（[docs/vulkan.md](docs/vulkan.md)）。
+
 在别的设备上试过的话，欢迎[告诉我们结果](https://github.com/playeriv65/rife.cpp/issues/new/choose)。
 
 ## 模型

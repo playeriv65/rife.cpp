@@ -206,7 +206,7 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
     CHECK(DeviceGetName(name, sizeof(name), device));
     CHECK(DeviceGetUuid(u, device));
     Engine::Gpu g;
-    g.name = name, g.id = uuid_text(u), g.driver = driver_version(), g.kernels = "tensor cores",
+    g.name = name, g.id = uuid_text(u), g.driver = driver_version(), g.kernels = {"tensor cores"},
     g.kind = attribute(device, ATTRIBUTE_INTEGRATED) ? "integrated" : "card";
     CHECK(DeviceTotalMem(&g.memory, device));
     if (generation(device) < kFirst) g.missing = kTooOld;
@@ -215,7 +215,7 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
   return found;
 }
 
-Vulkan::Vulkan(int gpu, const std::string&, bool, bool) : cuda_(std::make_shared<Cuda>()) {
+Vulkan::Vulkan(int gpu, const std::string&, bool, const std::string&) : cuda_(std::make_shared<Cuda>()) {
   Cuda& c = *cuda_;
   c.number = gpu;
   CHECK(DeviceGet(&c.device, gpu));
@@ -502,4 +502,4 @@ const std::map<std::string, Spirv>& embedded_kernels() {
   return none;
 }
 const std::map<std::string, Spirv>& measuring_kernels() { return embedded_kernels(); }
-rife_rates Engine::measure(int, bool, bool) { throw Failure(RIFE_BAD_ARGUMENT, "the rates of a GPU are measured with Vulkan"); }
+rife_rates Engine::measure(int, const std::string&, bool) { throw Failure(RIFE_BAD_ARGUMENT, "the rates of a GPU are measured with Vulkan"); }

@@ -49,7 +49,7 @@ uint32_t made = 0;  // objects so far: their numbers begin with 1
 
 }  // namespace
 
-Vulkan::Vulkan(int, const std::string&, bool, bool) {
+Vulkan::Vulkan(int, const std::string&, bool, const std::string&) {
   d.plain = d.in_order = true, d.M = d.N = 16, d.lanes = 32;  // as Vulkan does for a GPU without matrix units
 }
 Vulkan::~Vulkan() = default;

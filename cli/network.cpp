@@ -1,13 +1,19 @@
 #include "network.h"
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <mutex>
 #include <thread>
 
 #include "../src/core/halves.h"
+#include "../src/core/model.h"
 #include "../src/core/without_gpu.h"
 #include "action.h"
+#include "json.h"
+#include "media.h"
+#include "process.h"
 
 int gpu_count(const std::string& backend) {
   return backend == kBackendHere ? rife_gpu_count() : backend == "cuda" ? rife_cuda_gpu_count() : rife_vulkan_gpu_count();
@@ -25,9 +31,47 @@ std::vector<rife_check> checks_of(const rife_gpu& gpu) {
   return {all, all + n};
 }
 
+namespace {
+
+std::atomic<Compiled> compiled_elsewhere{};  // by the process of check_kernels
+
+bool is_known(const Model& model, const rife_gpu& gpu) {
+  const std::vector<rife_check> checks = checks_of(gpu);
+  return std::any_of(checks.begin(), checks.end(),
+                     [&](const rife_check& c) { return c.model == model.name + " " + model.date && c.result == std::string("right"); });
+}
+
+}  // namespace
+
+void check_kernels(const std::string& model, int gpu) {
+  const rife_gpu* const g = gpu == RIFE_PROCESSOR ? nullptr : rife_describe_gpu(gpu);
+  if (!g || g->missing) return;
+  try {
+    if (const Model file(model); file.check.empty() || is_known(file, *g)) return;
+  } catch (const std::exception&) {
+    return;  // rife_open says what is wrong with the file
+  }
+  for (size_t before = checks_of(*g).size(), now;; before = now) {
+    Process check({own_program(), "device.try", "model=" + model, "device=" + std::to_string(gpu), "--progress"}, Process::kClosed, Process::kClosed,
+                  Process::kPipe);
+    for (std::string line; check.read_line(line);) {
+      if (line.empty() || line[0] != '{') continue;
+      if (const Json said = Json::read(line); said.has("kernels")) {
+        const Json::Array& counts = said["kernels"]["test_picture"].array();
+        compiled_elsewhere = {static_cast<int>(counts[0].integer()), static_cast<int>(counts[1].integer())};
+      }
+    }
+    const int status = check.wait();
+    compiled_elsewhere = Compiled{};
+    now = checks_of(*g).size();
+    if (!status || cancelled() || now == before) return;  // else it has crashed, or its time was over
+  }
+}
+
 rife* Interpolator::open(const Computing& c, const rife_video& video, bool realtime) {
   const auto given = [](const std::string& s) { return s.empty() ? nullptr : s.c_str(); };
   rife_options options{c.model.c_str(), c.gpu, 0, realtime, given(c.cache), c.gpu_mhz, c.off, given(c.output_filter), given(c.arithmetic), c.backend.c_str()};
+  if (c.backend == kBackendHere && c.cache.empty()) check_kernels(c.model, c.gpu);
   if (rife* const r = rife_open(&options, &video)) return r;
   if (!c.named && processor_instead()) {
     static std::once_flag once;
@@ -45,6 +89,7 @@ rife* Interpolator::open(const Computing& c, const rife_video& video, bool realt
 }
 
 Compiled compiled(const rife* r, int level) {
+  if (const Compiled c = compiled_elsewhere; !r && c.needed) return c;
   Compiled c = {};
   if (rife_level_kernels(r, level, &c.done, &c.needed)) throw Error("device_failed", rife_error());
   return c;

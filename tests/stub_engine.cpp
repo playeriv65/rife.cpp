@@ -2,12 +2,12 @@
 // line per engine and per computed frame; RIFE_STUB_FAIL is the number of calls after which every one fails; RIFE_STUB_MS is the time a computation takes, one
 // after the other as on a GPU, at the best level and proportionally less at the others. RIFE_STUB_PREPARE is how many seconds it takes to make a level ready:
 // first the one that is asked for, then those below it, then those above. Without it all are ready at once.
-// RIFE_STUB_KERNELS, RIFE_STUB_UNTRIED and RIFE_STUB_DRIVER are what the GPU says of itself; RIFE_STUB_FAULTS, such as "matrix=wrong plain=crash", are what
-// its kernels do, "cpu=wrong" what the processor does. RIFE_STUB_GPUS: "none", "no Vulkan", "old" for only the one
-// that does not run the engine, "software" for one that is a program on the processor. RIFE_STUB_CPU: what the processor lacks.
-// RIFE_STUB_DSP is the signal processor beside the GPU, "dsp=" in RIFE_STUB_FAULTS what the two do together; also "absent": it does not start, "other": it has
-// no room, and "lost": it stops, after RIFE_STUB_LOSE frames of a film. While the file RIFE_STUB_HOLD exists, the GPU alone does not finish a test picture.
-// RIFE_STUB_BUSY: rife_tune finds other programs on the GPU.
+// RIFE_STUB_KERNELS (the fastest ones; behind those for matrices are the plain ones) and RIFE_STUB_DRIVER are what the GPU says of itself; RIFE_STUB_FAULTS,
+// such as "matrix=wrong plain=crash", are what its kernels do, "cpu=wrong" what the processor does. RIFE_STUB_GPUS: "none", "no Vulkan", "old" for only the one
+// that does not run the engine, "software" for one that is a program on the processor. RIFE_STUB_CPU: what the processor lacks. RIFE_STUB_DSP is the signal
+// processor beside the GPU, "dsp=" in RIFE_STUB_FAULTS what the two do together; also "absent": it does not start, "other": it has no room, and "lost": it
+// stops, after RIFE_STUB_LOSE frames of a film. While the file RIFE_STUB_HOLD exists, the GPU alone does not finish a test picture. RIFE_STUB_BUSY: rife_tune
+// finds other programs on the GPU.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -156,11 +156,15 @@ StubEngine::StubEngine(const Model& model, const rife_options& options, const ri
 
 StubEngine::~StubEngine() { log("close%s\n", ""); }
 
-std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video, bool plain, bool dsp, const Cuts& cuts) {
+std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video, const std::string& kernels, bool dsp,
+                                     const Cuts& cuts) {
   if (const std::string missing = gpus()[options.gpu].missing; !missing.empty()) throw Failure(RIFE_NO_DEVICE, missing);
   if (cuts.any()) log("tuned%s\n", "");
-  const std::string kernels = environment("RIFE_STUB_KERNELS") + environment("RIFE_STUB_UNTRIED");
-  return std::make_unique<StubEngine>(model, options, video, dsp ? "dsp" : !plain && kernels.find("matrix") != std::string::npos ? "matrix" : "plain");
+  return std::make_unique<StubEngine>(model, options, video,
+                                      dsp                               ? "dsp"
+                                      : kernels.rfind("matrix", 0) == 0 ? "matrix"
+                                      : kernels == kPlainFp32           ? "fp32"
+                                                                        : "plain");
 }
 
 void StubEngine::prepare(const rife_frame& f, int level) {
@@ -255,15 +259,14 @@ std::vector<Engine::Gpu> Engine::gpus() {
       {"stub",
        "0",
        driver.empty() ? "none 1" : driver,
-       kernels.empty() ? "none" : kernels,
+       kernels.rfind("matrix", 0) == 0 ? std::vector<std::string>{kernels, kPlain, kPlainFp32} : std::vector<std::string>{kernels.empty() ? "none" : kernels},
        "other",
        "1.3.0",
        size_t{8} << 30,
        "",
-       {{"matrix", "matrix units", "none", "16x16x16", true, RIFE_NOT_USED}},
-       environment("RIFE_STUB_UNTRIED"),
+       {{"matrix", "matrix units", "none", "16x16x16", true, kernels.rfind("matrix", 0) == 0 ? RIFE_USED : RIFE_NOT_USED}},
        dsp},
-      {"old", "1", "none 1", "plain", "other", "1.1.0", size_t{1} << 30, "the driver has no scalarBlockLayout; update the graphics driver", {}, "", ""}};
+      {"old", "1", "none 1", {"plain"}, "other", "1.1.0", size_t{1} << 30, "the driver has no scalarBlockLayout; update the graphics driver", {}, ""}};
   if (!dsp.empty()) all[0].features.push_back({"dsp", "NPU", "Hexagon", "v81, 8 MB", true, RIFE_USED});
   const std::string which = environment("RIFE_STUB_GPUS");
   if (which == "no Vulkan") throw Failure(RIFE_NO_DEVICE, "Vulkan does not start");
@@ -280,12 +283,13 @@ std::unique_ptr<Engine> open_cpu(const Model& model, const rife_options& options
   return std::make_unique<StubEngine>(model, options, video, "cpu");
 }
 const Engine::Gpu& describe_cpu() {
-  static const Engine::Gpu one = {"stub processor", "cpu", "none 1", "avx2", "cpu", "", size_t{16} << 30, environment("RIFE_STUB_CPU"), {}, "", ""};
+  static const Engine::Gpu one = {"stub processor", "cpu", "none 1", {"avx2"}, "cpu", "", size_t{16} << 30, environment("RIFE_STUB_CPU"), {}, ""};
   return one;
 }
 #endif
 
-Tuning Engine::tune(const Model& model, const rife_options&, bool, const std::vector<rife_video>& videos, const std::function<bool(double)>& progress) {
+Tuning Engine::tune(const Model& model, const rife_options&, const std::string&, const std::vector<rife_video>& videos,
+                    const std::function<bool(double)>& progress) {
   if (!environment("RIFE_STUB_BUSY").empty()) throw Failure(RIFE_BUSY, "other programs use the GPU");
   for (int i = 0; i <= 10; ++i) {
     if (!progress(i / 10.)) throw Failure(RIFE_FAILED, "cancelled");
@@ -298,7 +302,7 @@ Tuning Engine::tune(const Model& model, const rife_options&, bool, const std::ve
   return t;
 }
 
-rife_rates Engine::measure(int gpu, bool, bool briefly) {
+rife_rates Engine::measure(int gpu, const std::string&, bool briefly) {
   if (gpu) throw Failure(RIFE_NO_DEVICE, "the driver has no scalarBlockLayout; update the graphics driver");
   if (briefly) return {100, 0, 0, 8, 0, 0, 0, 0, 0};
   return {100, 80, 90, 8, 4, 0, 0, 50, 0};

@@ -57,7 +57,7 @@ compile_cold   | 240 |  0 | picture | bench model.gguf hd720.bin --plain --one-b
 compile_warm   | 120 |  0 | compile_cold | bench model.gguf hd720.bin --plain --one-by-one --cache {out} {way}
 # The program of the command line as a user calls it; it takes minutes where a GPU is slow
 default        | 240 |  0 |       | rife device.benchmark model=model.gguf device=0 seconds=4 --progress
-try_matrix     | 130 |  0 | describe~"untried"  | rife device.try model=model.gguf device=0
+try_kernels    | 130 |  0 |       | rife device.try model=model.gguf device=0
 checks         |  60 |  0 |       | rife device.describe device=0
 
 # The other ways that the engine has, picture and time of each; 2 s for each of four programs

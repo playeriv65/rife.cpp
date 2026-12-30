@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "../../core/cuts.h"
+#include "../engine.h"
 #include "steps.h"
 
 enum Vendor : uint32_t { AMD = 0x1002, NVIDIA = 0x10de, QUALCOMM = 0x5143, INTEL = 0x8086, SAMSUNG = 0x144d, ARM = 0x13b5, IMAGINATION = 0x1010 };
@@ -76,8 +77,8 @@ struct Device : MatrixSteps {
   }
   // For a GPU without 16-bit arithmetic there are the kernels on buffers, with filters in fp32
   void only_fp32() { fp16 = constant_registers = texels = false, fp32 = true; }
-  std::string shape() const { return std::to_string(M) + "x" + std::to_string(N); }      // in the names of the kernels
-  std::string kernels() const { return plain ? "plain" : "matrix " + shape() + "x16"; }  // for people
+  std::string shape() const { return std::to_string(M) + "x" + std::to_string(N); }                          // in the names of the kernels
+  std::string kernels() const { return !plain ? "matrix " + shape() + "x16" : fp16 ? kPlain : kPlainFp32; }  // Engine::Gpu::kernels
   // 16 x 8 x 16 and 16 x 8 x 8: NVIDIA's. Their kernels want the values where its lanes have them (ROWS in matrix.slang)
   bool rows() const { return M == 16 && N == 8; }
   // Every lane of a square 64-wide step holds one row of C, so that it can write a whole pixel; else a lane finds out which values it holds

@@ -194,7 +194,7 @@ RifeStatus rife_interpolate_one_of(
   return RifeStatus.fromValue(_rife_interpolate_one_of(r, a, b, t, level, outputs, out));
 }
 
-/// What it computes with, as rife_gpu_kernels says it: "plain" also where the matrix units failed the check. With the DSP of a Snapdragon beside the GPU
+/// What it computes with, as rife_gpu_kernels says it: slower ones where the fastest failed the check. With the DSP of a Snapdragon beside the GPU
 /// "matrix 64x64x16 + Hexagon v81 1f3a5c7e", until that stops: then the GPU goes on alone (docs/hexagon.md)
 @ffi.Native<ffi.Pointer<ffi.Char> Function(ffi.Pointer<rife>)>()
 external ffi.Pointer<ffi.Char> rife_kernels(ffi.Pointer<rife> r);
@@ -319,9 +319,9 @@ RifeShown rife_shown_at(double from, double to, double time) {
   return RifeShown.fromValue(_rife_shown_at(from, to, time));
 }
 
-/// Computes the test picture of the model with the `untried` kernels of the GPU, unless there are none or that has been done, and remembers the result as
-/// rife_open does: once it was right, rife_open takes them. The driver may crash or hang meanwhile, so call it in a process of its own that has a time limit, as
-/// `rife device.try` does, and before a film plays: where a driver hangs, the system may reset the GPU for all programs. RIFE_OK also if the picture is wrong
+/// Computes the test picture of the model as the first rife_open on this GPU does, and remembers the result for it. The driver may crash or hang meanwhile, so a
+/// program that has a film to lose calls it before, in a process of its own that has a time limit, as `rife device.try` does. RIFE_WRONG_PICTURE: no kernels are
+/// right there
 @ffi.Native<ffi.UnsignedInt Function(ffi.Pointer<rife_options>)>(symbol: 'rife_try_kernels')
 external int _rife_try_kernels(ffi.Pointer<rife_options> options);
 
@@ -330,10 +330,10 @@ RifeStatus rife_try_kernels(ffi.Pointer<rife_options> options) {
 }
 
 /// Times other ways to cut the layers of the network into waves on this very GPU, inside of whole frames of these kinds of video, and remembers in the folder
-/// of `cache` those that are faster beyond the noise: every rife_open of this user takes them from then on, until driver or library change or the next rife_tune.
-/// They add up in another order, so the pictures are rounded differently than before: 63 to 74 dB between both, single samples up to 13 of 255 apart. Seconds
-/// to minutes of full load, so only when a person asks for it, at a quiet moment. progress: called with 0 to 1, returns 0 to stop (RIFE_FAILED), may be NULL.
-/// Whoever fails has changed nothing. Vulkan only
+/// of `cache` those that are faster beyond the noise: every rife_open of this user takes them from then on, until driver or library change or the next
+/// rife_tune. They add up in another order, so the pictures are rounded differently than before: 63 to 74 dB between both, single samples up to 13 of 255 apart.
+/// Seconds to minutes of full load, so only when a person asks for it, at a quiet moment. progress: called with 0 to 1, returns 0 to stop (RIFE_FAILED), may be
+/// NULL. Whoever fails has changed nothing. Vulkan only
 @ffi.Native<
   ffi.UnsignedInt Function(
     ffi.Pointer<rife_options>,
@@ -624,7 +624,8 @@ final class UnnamedUnion$1 extends ffi.Union {
 /// One network on one GPU for one kind of video
 final class rife extends ffi.Opaque {}
 
-/// How different two frames are, from their first plane, in the size of those that come back; takes a fraction of a millisecond.
+/// How different two frames are, from their first plane, in the size of those that come back; takes a fraction of a millisecond, on the
+/// processor 2 to 3 if they are larger.
 final class rife_change extends ffi.Struct {
   /// 0: b follows from a by movement; 1: nothing of a helps to predict b. Above about 0.8 they are different scenes
   @ffi.Float()
@@ -809,7 +810,7 @@ final class rife_gpu extends ffi.Struct {
   @ffi.Int()
   external int feature_count;
 
-  /// kernels with matrix units that nobody has tried on such a GPU, while `kernels` is "plain" (rife_try_kernels); NULL: none
+  /// always NULL; 0.2.2 and older named kernels here that they did not take by themselves
   external ffi.Pointer<ffi.Char> untried;
 
   static ffi.Pointer<rife_gpu> $allocate(

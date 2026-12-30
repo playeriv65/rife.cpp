@@ -100,17 +100,12 @@ struct Description {
   rife_gpu gpu;
   explicit Description(const Engine::Gpu& g) {
     for (const Engine::Feature& f : g.features) features.push_back({f.id.c_str(), f.name.c_str(), f.technical.c_str(), f.value.c_str(), f.present, f.use});
-    gpu = {g.name.c_str(),
-           g.id.c_str(),
-           g.driver.c_str(),
-           g.kernels.c_str(),
-           g.kind.c_str(),
-           g.vulkan.c_str(),
-           g.memory,
-           g.missing.empty() ? nullptr : g.missing.c_str(),
-           features.data(),
-           static_cast<int>(features.size()),
-           g.untried.empty() ? nullptr : g.untried.c_str()};
+    gpu = {g.name.c_str(),   g.id.c_str(),
+           g.driver.c_str(), g.kernels.front().c_str(),
+           g.kind.c_str(),   g.vulkan.c_str(),
+           g.memory,         g.missing.empty() ? nullptr : g.missing.c_str(),
+           features.data(),  static_cast<int>(features.size()),
+           nullptr};
   }
 };
 
@@ -256,13 +251,11 @@ rife::rife(const rife_options& o, const rife_video& v)
     warn(std::string(e.what()) + "; the GPU computes alone");
     const Model whole(file_);  // as it is checked, without the options
     note_dsp_failure(whole, o, *device_, kernels, false, e.what());
-    kernels = checked_kernels(whole, o, *device_, Kinds::kGpuAlone), engine_ = opened(kernels);
+    kernels = checked_kernels(whole, o, *device_, false), engine_ = opened(kernels);
   }
   if (!engine_->with_dsp()) kernels = without_dsp(kernels);  // it has no room for this size of video
-  if (kernels == kPlain && device_->kernels != kPlain && matrix_given_up(*device_, options_.cache))
-    warn(device_->name + " computes with the slower plain kernels in place of " + device_->kernels +
-         ": two programs ended while they checked those. That is forgotten with another driver, or when checks-" + device_->id +
-         ".txt in the folder of the cache is deleted");
+  if (const std::string alone = without_dsp(kernels), why = why_slower(*device_, alone, options_.cache); !why.empty())
+    warn(device_->name + " computes with the kernels \"" + alone + "\", which are slower than \"" + device_->kernels.front() + "\": " + why);
   name_levels(*model, v);
 }
 
@@ -291,7 +284,7 @@ void rife::replace(const std::string& why) {
     warn(why + "; the GPU goes on alone");
     const Model whole(file_);
     note_dsp_failure(whole, options_, *device_, kernels, true, why);
-    next = opened(checked_kernels(whole, options_, *device_, Kinds::kGpuAlone));
+    next = opened(checked_kernels(whole, options_, *device_, false));
     next->set_gap(gap_);
   } catch (...) {
     failure = std::current_exception();
@@ -557,7 +550,10 @@ int rife_gpu_of_adapter(const void* luid) {
 }
 const char* rife_gpu_id(int gpu) { return text_of(gpu, &Engine::Gpu::id); }
 const char* rife_gpu_driver(int gpu) { return text_of(gpu, &Engine::Gpu::driver); }
-const char* rife_gpu_kernels(int gpu) { return text_of(gpu, &Engine::Gpu::kernels); }
+const char* rife_gpu_kernels(int gpu) {
+  const Engine::Gpu* const g = gpu_at(gpu);
+  return g ? g->kernels.front().c_str() : nullptr;
+}
 
 const rife_gpu* rife_describe_gpu(int gpu) {
   const Engine::Gpu* const g = gpu_at(gpu);
@@ -628,7 +624,7 @@ static rife_status measured(int gpu, rife_rates* rates, bool briefly) {
   return status([&] {
     require(rates, "an argument is NULL");
     require(gpu != RIFE_PROCESSOR, "only GPUs are measured");
-    *rates = Engine::measure(gpu, gpu >= 0 && gpu < static_cast<int>(gpus().size()) && !matrix_works(gpus()[gpu]), briefly);
+    *rates = Engine::measure(gpu, gpu >= 0 && gpu < static_cast<int>(gpus().size()) ? usable_kernels(gpus()[gpu]) : "", briefly);
   });
 }
 rife_status rife_measure_gpu(int gpu, rife_rates* rates) { return measured(gpu, rates, false); }
@@ -639,10 +635,7 @@ rife_status rife_try_kernels(const rife_options* options) {
     require(options && options->model, "no model file is given");
     const Engine::Gpu* const g = gpu_at(options->gpu);
     if (!g) throw Failure(RIFE_NO_DEVICE, last_error);
-    if (g->untried.empty()) return;
-    const Model model(options->model);
-    checked_kernels(model, *options, *g, Kinds::kGpuAlone);  // the plain ones first: a film that is opened meanwhile then waits for nothing
-    checked_kernels(model, *options, *g, Kinds::kUntried);
+    checked_kernels(Model(options->model), *options, *g);
   });
 }
 
@@ -654,12 +647,11 @@ rife_status rife_tune(const rife_options* options, const rife_video* videos, int
     if (!g) throw Failure(RIFE_NO_DEVICE, last_error);
     require(options->gpu != RIFE_PROCESSOR, "only GPUs are tuned");
     const Model model(options->model);
-    const std::string kernels = checked_kernels(model, *options, *g, Kinds::kGpuAlone);
-    const bool plain = kernels == kPlain;
+    const std::string kernels = checked_kernels(model, *options, *g, false);
     const std::vector<rife_video> all(videos, videos + count);
-    const Tuning found = Engine::tune(model, *options, plain, all, [&](double done) { return !progress || progress(user, done); });
+    const Tuning found = Engine::tune(model, *options, kernels, all, [&](double done) { return !progress || progress(user, done); });
     for (const rife_video& v : all) {  // the next film finds its kernels in the cache
-      const std::unique_ptr<Engine> engine = Engine::open(model, *options, v, plain, false, found.cuts);
+      const std::unique_ptr<Engine> engine = Engine::open(model, *options, v, kernels, false, found.cuts);
       for (int l = static_cast<int>(model.levels_for(v.width, v.height).size()); l-- > 0;)
         while (!engine->ready(l)) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }

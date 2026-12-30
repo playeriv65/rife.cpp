@@ -14,8 +14,8 @@ from conftest import ABOUT, ROOT, built, random_state
 from convert import layers, write
 from rife.library import Library
 
-MATRIX, PLAIN = 'matrix 16x16x16', 'plain'
-UNTRIED = {'RIFE_STUB_KERNELS': PLAIN, 'RIFE_STUB_UNTRIED': MATRIX}  # a GPU of an architecture that nobody has tested
+LADDER = MATRIX, PLAIN, FP32 = 'matrix 16x16x16', 'plain', 'plain fp32'  # the fastest first
+FAULTS = 'matrix', 'plain', 'fp32'  # their names in RIFE_STUB_FAULTS
 
 
 def write_model(path):
@@ -74,36 +74,59 @@ def test_a_right_picture_is_computed_once(start, checks):
     assert checks() == [('checked 2026-12-22', MATRIX, 'right', 99.0, '')]
 
 
-def test_wrong_with_matrices(start, checks):
-    assert start('matrix=wrong') == (PLAIN, 2)
-    assert start('matrix=wrong') == (PLAIN, 0)
-    assert [c[1:3] for c in checks()] == [(MATRIX, 'wrong'), (PLAIN, 'right')]
+def faults_of(steps, fault):
+    """The first ones of the ladder all fail in this way"""
+    return ' '.join(f'{name}={fault}' for name in FAULTS[:steps])
 
 
-def test_wrong_with_both(start):
-    for opened in (2, 0):
-        said, count = start('matrix=wrong plain=wrong')
-        assert said.startswith('error 5 ') and MATRIX in said and PLAIN in said and count == opened
+@pytest.mark.parametrize('failing', [1, 2])
+@pytest.mark.parametrize(
+    ('fault', 'why'), [('wrong', 'wrong picture'), ('error', 'the "GPU" is gone'), ('crash', 'two programs ended')]
+)
+def test_what_fails_makes_way_for_the_next(start, checks, capfd, fault, why, failing):
+    """An error or a wrong picture at once, a crash when it comes again: somebody may have ended the program. Then it is remembered, and every start says why"""
+    faults = faults_of(failing, fault)
+    crashes = 2 * failing if fault == 'crash' else 0
+    assert [start(faults) for _ in range(crashes)] == [('', 1)] * crashes
+    for opened in (1 if crashes else failing + 1, 0):
+        capfd.readouterr()
+        assert start(faults) == (LADDER[failing], opened)
+        said = capfd.readouterr().err
+        assert said.count(f'"{LADDER[failing]}", which are slower than "{MATRIX}"') == 1 and why in said
+    result = {'error': 'failed', 'crash': 'unfinished'}.get(fault, fault)
+    times = 2 if crashes else 1
+    assert results(checks) == [
+        *[(k, result) for k in LADDER[:failing] for _ in range(times)],
+        (LADDER[failing], 'right'),
+    ]
+    assert start() == (LADDER[failing], 0)
+    assert start(RIFE_STUB_DRIVER='none 2') == (MATRIX, 1)
 
 
-def test_an_error_with_matrices(start, checks):
-    assert start('matrix=error') == (PLAIN, 2)
-    assert start('matrix=error') == (PLAIN, 0)
-    assert checks()[0][2:] == ('failed', 0, 'the "GPU" is gone')
+def test_wrong_with_all(start):
+    for opened in (3, 0):
+        said, count = start(faults_of(3, 'wrong'))
+        assert said.startswith('error 5 ') and all(k in said for k in LADDER) and count == opened
 
 
-def test_an_error_with_both_is_not_remembered(start):
+def test_a_crash_with_all(start):
+    faults = faults_of(3, 'crash')
+    assert [start(faults) for _ in range(6)] == [('', 1)] * 6
+    said, count = start(faults)
+    assert said.startswith('error 5 ') and count == 0
+
+
+def test_an_error_with_all_is_not_remembered(start):
     """Such as no memory left: another program had it"""
-    assert start('matrix=error plain=error')[0].startswith('error 4 ')
+    assert start(faults_of(3, 'error'))[0].startswith('error 4 ')
     assert start() == (MATRIX, 1)
 
 
-def test_a_crash_is_repeated_once(start, checks):
-    both = 'matrix=crash plain=crash'
-    assert [start(both) for _ in range(4)] == [('', 1)] * 4  # twice with each: somebody may have ended the program
-    said, count = start(both)
-    assert said.startswith('error 5 ') and count == 0
-    assert [c[1:3] for c in checks()] == [*[(MATRIX, 'unfinished')] * 2, *[(PLAIN, 'unfinished')] * 2]
+def test_a_crash_is_remembered_when_all_others_have_an_error(start):
+    """These errors are forgotten, the crashes are not"""
+    start('matrix=crash'), start('matrix=crash')
+    assert start('matrix=crash plain=error fp32=error')[0].startswith('error 4 ')
+    assert start() == (PLAIN, 1)
 
 
 def test_a_check_that_was_interrupted_once_costs_nothing(start, checks):
@@ -113,20 +136,16 @@ def test_a_check_that_was_interrupted_once_costs_nothing(start, checks):
     assert [c[1:3] for c in checks()] == [(MATRIX, 'right')]
 
 
-def test_after_two_crashes_with_matrices_the_plain_kernels(start, model, tmp_path, capfd):
-    """And every start says so"""
+def test_crashes_count_for_every_model(start, tmp_path, small_model):
     start('matrix=crash'), start('matrix=crash')
-    assert 'plain' not in capfd.readouterr().err
-    for opened in (1, 0):
-        assert start('matrix=crash') == (PLAIN, opened)
-        assert capfd.readouterr().err.count(f'slower plain kernels in place of {MATRIX}') == 1
     other = tmp_path / 'other.gguf'
     write(other, layers(random_state((32, 16), 2, 1)), 'other', [4, 2], check=check.packed(check.frame(0)) ^ 1, **ABOUT)  # fmt: skip
-    assert start('matrix=crash', model=other) == (PLAIN, 1)  # no crash for every model
+    assert start('matrix=crash', model=other) == (PLAIN, 1)
+    assert start('matrix=crash', model=small_model) == (PLAIN, 0)  # without a picture
 
 
 def test_another_driver_is_checked_again(start):
-    start('matrix=wrong plain=wrong')
+    start(faults_of(3, 'wrong'))
     adreno = 'Driver Build: 1, Date: 12/03/25\nCompiler Version:\t'  # it has lines
     assert [start(RIFE_STUB_DRIVER=adreno) for _ in range(2)] == [(MATRIX, 1), (MATRIX, 0)]
 
@@ -189,11 +208,11 @@ def computed(model, folder, *values, **options):
 
 def test_the_program_tells_it(model, tmp_path):
     """device.describe, for a report; and the error of an action. A GPU that was asked for is not replaced"""
-    gpu = {'faults': 'matrix=wrong plain=wrong', 'RIFE_STUB_KERNELS': MATRIX}
+    gpu = {'faults': faults_of(3, 'wrong'), 'RIFE_STUB_KERNELS': MATRIX}
     assert 'checks' not in in_program(tmp_path, 'device.describe', **gpu)[0]
     said, lines = computed(model, tmp_path, 'device=0', **gpu)
     assert said['error']['code'] == 'wrong_picture' and not lines
-    first, second = in_program(tmp_path, 'device.describe', **gpu)[0]['checks']
+    first, second, _ = in_program(tmp_path, 'device.describe', **gpu)[0]['checks']
     assert (first['model'], first['kernels'], first['result']) == ('checked 2026-12-22', MATRIX, 'wrong')
     assert first['db'] < 50 and second['kernels'] == PLAIN
 
@@ -255,60 +274,53 @@ except vs.Error as e:
     assert told['new_frames'] is False and 'wrong pictures' in told['error']
 
 
-@pytest.fixture
-def attempt(model, tmp_path):
-    """`rife device.try`: its exit status, how long it took, and what `device.describe` says afterwards"""
-    program = built('rife_program_stub', program=True)
-
-    def attempt(faults='', seconds=30, **environment):
-        env = {**os.environ, 'XDG_CACHE_HOME': str(tmp_path), 'LOCALAPPDATA': str(tmp_path)}
-        env |= {'RIFE_STUB_FAULTS': faults, **UNTRIED, **environment}
-        begun = time.monotonic()
-        command = [program, 'device.try', f'model={model}', f'seconds={seconds}']
-        status = subprocess.run(command, env=env, timeout=50, check=False).returncode
-        took = time.monotonic() - begun
-        told = subprocess.run([program, 'device.describe'], capture_output=True, env=env, check=True).stdout
-        return status, took, json.loads(told)
-
-    return attempt
+@pytest.mark.parametrize('failing', [0, 1, 2])
+@pytest.mark.parametrize('fault', ['wrong', 'error', 'crash'])
+def test_the_program_checks_in_a_process_of_its_own(model, tmp_path, fault, failing):
+    """Whatever happens there, the film goes on, one step lower"""
+    gpu = {'faults': faults_of(failing, fault), 'RIFE_STUB_KERNELS': MATRIX}
+    said, _ = computed(model, tmp_path, 'device=0', **gpu)
+    assert said['kernels'] == LADDER[failing]
+    told = in_program(tmp_path, 'device.describe', **gpu)[0]
+    assert told['kernels'] == LADDER[failing]
+    assert len(told['checks']) == 1 + failing * (2 if fault == 'crash' else 1)
+    assert told['features'][0]['use'] == ('not_used' if failing else 'used')
 
 
-def test_untried_matrices_wait_for_a_program_of_their_own(start, attempt, model, tmp_path):
-    folder = tmp_path / 'rife.cpp'
-    assert start(cache=folder, **UNTRIED) == (PLAIN, 1)
-    status, _, told = attempt()
-    assert (status, told['kernels'], told['features'][0]['use']) == (0, MATRIX, 'used') and 'untried' not in told
-    assert start(cache=folder, **UNTRIED) == (MATRIX, 0)
-    other = tmp_path / 'other.gguf'
-    write(other, layers(random_state((32, 16), 2, 1)), 'other', [4, 2], check=check.packed(check.frame(0)) ^ 1, **ABOUT)  # fmt: skip
-    # One right picture is enough to try the next model in a player
-    assert start(cache=folder, model=other, **UNTRIED) == (MATRIX, 1)
-
-
-@pytest.mark.parametrize('fault', ['wrong', 'error', 'crash', 'hang'])
-def test_untried_matrices_that_fail(start, attempt, tmp_path, fault):
-    """No player ever computes with them, and nobody tries them again"""
-    _, took, told = attempt(f'matrix={fault}', seconds=1 if fault == 'hang' else 30)
-    assert took < 20 and told['kernels'] == PLAIN and 'untried' not in told
-    assert start(f'matrix={fault}', cache=tmp_path / 'rife.cpp', **UNTRIED)[0] == PLAIN
-
-
-def test_a_film_does_not_wait_for_untried_matrices(start, model, tmp_path):
-    program, folder = built('rife_program_stub', program=True), tmp_path / 'rife.cpp'
+def test_a_driver_that_hangs(model, tmp_path):
+    """`device.try` ends all the same. After the second time come the next kernels"""
     env = {**os.environ, 'XDG_CACHE_HOME': str(tmp_path), 'LOCALAPPDATA': str(tmp_path)}
-    env |= {'RIFE_STUB_FAULTS': 'matrix=hang', **UNTRIED}
-    hangs = subprocess.Popen([program, 'device.try', f'model={model}'], env=env)
+    env |= {'RIFE_STUB_FAULTS': 'matrix=hang', 'RIFE_STUB_KERNELS': MATRIX}
+    command = [built('rife_program_stub', program=True), 'device.try', f'model={model}', 'device=0', 'seconds=1']
+    for status in (1, 1, 0):
+        assert subprocess.run(command, env=env, capture_output=True, timeout=20, check=False).returncode == status
+    assert computed(model, tmp_path, 'device=0', faults='matrix=hang', RIFE_STUB_KERNELS=MATRIX)[0]['kernels'] == PLAIN
+
+
+def test_how_far_the_other_process_is(model, tmp_path):
+    env = {**os.environ, 'XDG_CACHE_HOME': str(tmp_path), 'LOCALAPPDATA': str(tmp_path)}
+    env |= {'RIFE_STUB_KERNELS': MATRIX, 'RIFE_STUB_MS': '1000'}
+    command = [built('rife_program_stub', program=True), 'device.presets', f'model={model}', 'device=0', '--progress']
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env) as process:
+        assert any('"test_picture"' in line for line in process.stderr)
+        process.kill()
+
+
+@pytest.mark.parametrize(('kernels', 'taken'), [(MATRIX, PLAIN), (PLAIN, PLAIN)])
+def test_a_film_does_not_wait_for_a_program_that_hangs(start, tmp_path, kernels, taken):
+    """It takes the next kernels this time, and what the other one has begun gets its second try later. Without next ones that is now"""
+    gpu = {'RIFE_STUB_KERNELS': kernels}
+    hangs = start('matrix=hang plain=hang', wait=False, **gpu)
     try:
         for _ in range(1000):
-            if any(f'{MATRIX}\tbegun' in p.read_text() for p in folder.glob('checks-*')):
+            if any('begun' in p.read_text() for p in (tmp_path / 'cache').glob('checks-*')):
                 break
             time.sleep(0.01)
-        begun = time.monotonic()
-        assert start(cache=folder, **UNTRIED) == (PLAIN, 0)
-        assert time.monotonic() - begun < 20
+        assert start('matrix=hang', **gpu)[0] == taken
     finally:
         hangs.kill()
         hangs.wait()
+    assert start(**gpu) == (kernels, 0 if kernels == taken else 1)
 
 
 # ------------------------------------------------------------------------------------------- a DSP beside the GPU (docs/hexagon.md)
@@ -424,7 +436,7 @@ def test_a_film_does_not_wait_for_the_gpu_alone(film, tmp_path):
 def test_a_film_when_the_gpu_alone_fails_too(film, start, checks):
     """The reason comes back as an error, not as a crash. Without `realtime` the film waits for it, else it may be over before"""
     with pytest.raises(AssertionError, match='computes wrong pictures'):
-        film(False, 'dsp=lost matrix=wrong plain=wrong')
+        film(False, 'dsp=lost ' + faults_of(3, 'wrong'))
 
 
 def test_a_dsp_that_stops_in_every_film_is_given_up(film, start, checks):

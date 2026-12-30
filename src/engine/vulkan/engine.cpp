@@ -80,7 +80,7 @@ class Sleeper {
 
 class VulkanEngine : public Engine {
  public:
-  VulkanEngine(const Model& model, const rife_options& options, const rife_video& video, bool plain, bool dsp, const Cuts& cuts);
+  VulkanEngine(const Model& model, const rife_options& options, const rife_video& video, const std::string& kernels, bool dsp, const Cuts& cuts);
   ~VulkanEngine() override;
   double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, int outputs, const rife_output& out, const Beside* beside) override;
   void prepare(const rife_frame& f, int level) override;
@@ -129,7 +129,7 @@ struct VulkanEngine::State {
   static constexpr uint32_t kStamps = 512;
   using Turn = std::pair<uint64_t, float>;  // number of the first frame, time
 
-  State(const Model& model, const rife_options& options, const rife_video& v, bool plain, bool with_dsp, const Cuts& cuts);
+  State(const Model& model, const rife_options& options, const rife_video& v, const std::string& kernels, bool with_dsp, const Cuts& cuts);
   ~State();
   Job& take(Turn turn);
   void give_back(Job& job);
@@ -282,8 +282,8 @@ struct VulkanEngine::State {
   std::thread preparing;
 };
 
-VulkanEngine::State::State(const Model& model, const rife_options& options, const rife_video& v, bool plain, bool with_dsp, const Cuts& cuts)
-    : vk(options.gpu, options.cache ? options.cache : "", false, plain),
+VulkanEngine::State::State(const Model& model, const rife_options& options, const rife_video& v, const std::string& kernels, bool with_dsp, const Cuts& cuts)
+    : vk(options.gpu, options.cache ? options.cache : "", false, kernels),
       frames(vk, v, model.filter),
       weights(vk, model),
       intervals(options.off, options.realtime, v),
@@ -437,13 +437,14 @@ void VulkanEngine::State::give_back(Job& job) {
   jobs_change.notify_all();
 }
 
-VulkanEngine::VulkanEngine(const Model& model, const rife_options& options, const rife_video& video, bool plain, bool dsp, const Cuts& cuts)
-    : state_(new State(model, options, video, plain, dsp, cuts)) {}
+VulkanEngine::VulkanEngine(const Model& model, const rife_options& options, const rife_video& video, const std::string& kernels, bool dsp, const Cuts& cuts)
+    : state_(new State(model, options, video, kernels, dsp, cuts)) {}
 
 VulkanEngine::~VulkanEngine() = default;
 
-std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video, bool plain, bool dsp, const Cuts& cuts) {
-  return std::make_unique<VulkanEngine>(model, options, video, plain, dsp, cuts);
+std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video, const std::string& kernels, bool dsp,
+                                     const Cuts& cuts) {
+  return std::make_unique<VulkanEngine>(model, options, video, kernels, dsp, cuts);
 }
 
 bool VulkanEngine::with_dsp() const {

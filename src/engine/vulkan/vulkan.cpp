@@ -342,27 +342,9 @@ std::string missing(const Device& d, const Features& have, const std::vector<VkQ
   return "";
 }
 
-// GPUs on whose architecture somebody has seen right pictures from the kernels with matrix steps (README.md). The others start with the plain ones until a
-// program of its own has tried those (rife_try_kernels): a driver may hang or crash with matrices, and there are reports of that for Intel's
-bool tested(uint32_t vendor, uint32_t device) {
-#ifdef RIFE_EMULATED
-  return true;
-#endif
-  static constexpr struct {
-    uint32_t vendor, first, last;  // numbers of its devices
-  } kTested[] = {
-      {NVIDIA, 0, ~0u},                   // Turing, Ampere, Ada, Hopper and Blackwell, all that have them
-      {AMD, 0x7446, 0x749f},              // RDNA 3: cards
-      {AMD, 0x15bf, 0x15c8},              // and in processors: Radeon 740M to 780M
-      {AMD, 0x1900, 0x1901},              //
-      {QUALCOMM, 0x44000000, 0x44ffffff}  // Adreno 8xx
-  };
-  return std::any_of(std::begin(kTested), std::end(kTested), [&](const auto& t) { return t.vendor == vendor && t.first <= device && device <= t.last; });
-}
-
-// Which kernels it runs: those with matrix steps, if its driver has a step that they are written for, else, or if `plain` is asked for, those in plain
-// arithmetic, which take up to 1.3 times as long
-Device describe(VkInstance instance_, VkPhysicalDevice p, bool plain = false) {
+// With these kernels, of Engine::Gpu::kernels. None are named: the fastest that its driver has what is needed for. Matrix steps, if there is one that they are
+// written for, else plain arithmetic, which takes up to 1.3 times as long
+Device describe(VkInstance instance_, VkPhysicalDevice p, const std::string& kernels = {}) {
   INSTANCE(GetPhysicalDeviceProperties2);
   const Driver driver(instance_, p);
   VkPhysicalDeviceProperties2 prop = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
@@ -391,8 +373,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, bool plain = false) {
   }
   Features have(driver);
   ask_for_features(instance_, p, have);
-  const bool fp16 = have.small.shaderFloat16;
-  plain |= !fp16;
+  const bool fp16 = have.small.shaderFloat16 && kernels != kPlainFp32, plain = !fp16 || kernels == kPlain;
   const int least = static_cast<int>(waves.minSubgroupSize ? waves.minSubgroupSize : wave.subgroupSize),
             most = static_cast<int>(waves.maxSubgroupSize ? waves.maxSubgroupSize : wave.subgroupSize);
   Device d;
@@ -496,17 +477,19 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
   for (const VkPhysicalDevice p : sorted_devices(instance_)) {
     const Driver driver(instance_, p);
     const Identity id(instance_, p, driver);
-    const Device able = describe(instance_, p);
-    const bool known = able.plain || tested(id.vendor, id.device);
-    const Device d = known ? able : describe(instance_, p, true);
     Features have(driver);
     ask_for_features(instance_, p, have);
     const std::vector<VkQueueFamilyProperties> families = families_of(instance_, p);
+    Device d = describe(instance_, p);
+    if (!missing(d, have, families).empty()) d = describe(instance_, p, kPlain);  // which need less
+    std::vector<std::string> kernels = {d.kernels()};
+    if (!d.plain) kernels.emplace_back(kPlain);
+    if (d.fp16) kernels.emplace_back(kPlainFp32);
     const bool cubic = driver.has("VK_EXT_filter_cubic");
     const std::string version = std::to_string(VK_API_VERSION_MAJOR(d.version)) + '.' + std::to_string(VK_API_VERSION_MINOR(d.version)) + '.' +
                                 std::to_string(VK_API_VERSION_PATCH(d.version));
-    all.push_back({d.name, uuid_text(id.uuid), id.driver, d.kernels(), name_of(d.kind), version, d.memory, missing(d, have, families),
-                   features_of(d, have, families, cubic), known || !missing(able, have, families).empty() ? "" : able.kernels()});
+    all.push_back({d.name, uuid_text(id.uuid), id.driver, std::move(kernels), name_of(d.kind), version, d.memory, missing(d, have, families),
+                   features_of(d, have, families, cubic)});
     all.back().luid = id.luid;
 #ifdef _WIN32
     all.back().same_adapter = direct3d::same_gpu;
@@ -515,7 +498,7 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
   return all;
 }
 
-Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments, bool plain) {
+Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments, const std::string& kernels) {
   instruments.wanted = with_instruments;
   try {
     unpacking_ = std::async(std::launch::async, kernels_.begin()->second.all);
@@ -529,7 +512,7 @@ Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments, bool pl
     for (VkMemoryType& t : mem_.memoryTypes)
       if (lacks("HOST_CACHED")) t.propertyFlags &= ~static_cast<VkMemoryPropertyFlags>(VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
 #endif
-    d = describe(instance_, phys_, plain);
+    d = describe(instance_, phys_, kernels);
 
     const Driver driver(instance_, phys_);
     const Identity id(instance_, phys_, driver);

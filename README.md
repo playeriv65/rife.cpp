@@ -100,6 +100,8 @@ The new frames are not bit for bit those of the original PyTorch code:
 | Mesa's Vulkan for the processor, Linux, x64 and ARM64 | right | 2026-12-29 |
 | the same under Windows: program and Python package | a simple test picture only: right | 2026-12-29 |
 
+The first start on a GPU computes a test picture with the fast kernels for its matrix units. If it is wrong or the driver fails, slower kernels that need none take over by themselves ([docs/vulkan.md](docs/vulkan.md)).
+
 [Tell us](https://github.com/playeriv65/rife.cpp/issues/new/choose) how it runs on other devices.
 
 ## Model

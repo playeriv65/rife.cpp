@@ -29,6 +29,9 @@ const rife_gpu& described_gpu(const std::string& backend, int gpu);
 // What is known of the pictures that it computes, the oldest first
 std::vector<rife_check> checks_of(const rife_gpu& gpu);
 
+// Computes the test picture of a model that is new to the GPU in `rife device.try`, a process that may crash or hang at that, until something came of it
+void check_kernels(const std::string& model, int gpu);
+
 // Which network computes, and how
 struct Computing {
   std::string model;  // file

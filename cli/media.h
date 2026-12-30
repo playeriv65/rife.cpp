@@ -13,6 +13,7 @@
 #include "process.h"
 
 std::string program(const char* name);  // ffmpeg or ffprobe: RIFE_FFMPEG and its folder, beside this program, in the folders of PATH; throws ffmpeg_missing
+std::string own_program();              // its file
 std::string own_folder();
 
 enum class DolbyVision {

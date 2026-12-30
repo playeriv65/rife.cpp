@@ -4,6 +4,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
 #include <mutex>
 #include <numeric>
@@ -116,10 +117,13 @@ Json describe_device(const Arguments& a, const Run&) {
   const int gpu = gpu_of(a);
   const rife_gpu* const g = &described_gpu(a.text("backend"), gpu);
   static const char* const kUses[] = {"not_used", "used", "needed", "on_request"};
+  const std::string kernels = kernels_of(*g);
+  const auto given_up = [&](const char* kind) { return !std::strncmp(g->kernels, kind, std::strlen(kind)) && kernels.rfind(kind, 0) != 0; };
   Json::Array features;
   for (int i = 0; i < g->feature_count; ++i) {
     rife_feature f = g->features[i];
-    if (g->untried && !std::strcmp(f.id, "matrix") && kernels_of(*g) == g->untried) f.use = RIFE_USED;  // by now
+    if (f.use == RIFE_USED && ((!std::strcmp(f.id, "matrix") && given_up("matrix")) || (!std::strcmp(f.id, "fp16") && kernels == "plain fp32")))
+      f.use = RIFE_NOT_USED;  // since the checks
     const std::string why = std::strcmp(f.id, "dsp") ? "" : use_dsp(*g, f);
     features.push_back(
         Json().add("id", f.id).add("name", f.name).add("technical", f.technical).add("value", f.value).add("present", f.present != 0).add("use", kUses[f.use]));
@@ -129,15 +133,12 @@ Json describe_device(const Arguments& a, const Run&) {
       device_item(gpu, *g).add("kind", g->kind).add("vulkan", g->vulkan).add("memory_gb", static_cast<double>(g->memory) / (1 << 30)).add("runs", !g->missing);
   if (g->missing) result.add("missing", g->missing);
   Json::Array checks;
-  bool untried = g->untried;
   for (const rife_check& c : checks_of(*g)) {
-    untried = untried && std::strcmp(c.kernels, g->untried) != 0;
     checks.push_back(Json().add("model", c.model).add("kernels", c.kernels).add("result", c.result));
     if (!std::strcmp(c.result, "right") || !std::strcmp(c.result, "wrong")) checks.back().add("db", c.db);
     if (*c.detail) checks.back().add("detail", c.detail);
   }
   if (!checks.empty()) result.add("checks", checks);
-  if (untried) result.add("untried", g->untried);
   const rife_gain* gains = nullptr;
   if (const int n = rife_gains(g, nullptr, &gains)) result.add("tuned", Json().add("current", n > 0).add("items", gain_items(gains, std::max(n, 0))));
   return result.add("features", features);
@@ -155,7 +156,14 @@ Json try_device(const Arguments& a, const Run& run) {
   }).detach();
   rife_options options = {};
   options.model = model.c_str(), options.gpu = gpu;
-  if (rife_try_kernels(&options)) throw Error("device_failed", rife_error());
+  std::future<rife_status> checked = std::async(std::launch::async, [&] {
+    const rife_status s = rife_try_kernels(&options);
+    if (s) throw Error(s == RIFE_WRONG_PICTURE ? "wrong_picture" : "device_failed", rife_error());
+    return s;
+  });
+  while (checked.wait_for(std::chrono::milliseconds(20)) != std::future_status::ready)
+    if (const Compiled k = compiled(nullptr, 0); k.needed) run.tell("kernels", Json().add("test_picture", Json::Array{k.done, k.needed}));
+  checked.get();
   return device_item(gpu, described_gpu(kBackendHere, gpu));
 }
 
@@ -164,6 +172,7 @@ Json tune_device(const Arguments& a, const Run& run) {
   const int gpu = gpu_of(a);
   const rife_gpu& g = described_gpu(kBackendHere, gpu);
   if (run.dry_run) return Json().add("items", Json::Array());
+  check_kernels(model, gpu);
   rife_options options = {};
   options.model = model.c_str(), options.gpu = gpu, options.realtime = 1;
   rife_video videos[2] = {};
@@ -653,7 +662,7 @@ const std::vector<Action>& actions() {
       {"device.list", "GPUs that can make frames, and the processor. The first one does where no device is chosen.", false, {kBackend}, list_devices},
       {"device.describe", "What a GPU or the processor is, what of it the engine uses, and what it lacks.", false, {kDevice, kBackend}, describe_device},
       {"device.try",
-       "Computes the test picture of a model with the matrix units of a GPU on which nobody has tried them. If it is right they are used from then on.",
+       "Computes the test picture of a model on a GPU that is new to it, and finds the fastest kernels with which it is right.",
        false,
        {kModel, kDevice, {"seconds", Parameter::kNumber, "after which the program ends, whatever the driver does", 120, false, {}, {}, "", 0.1, 3600}},
        try_device},

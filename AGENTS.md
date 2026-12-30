@@ -39,10 +39,8 @@ The core is in the middle and knows nothing of the outside; everything else is a
   A new kernel gets its line in `src/engine/cuda/kernels.txt`.
 - What programs of others may use of `web/` is exported by `web/src/index.ts`, the package for npm, and by nothing else: after a change there or of how the worker, `plan.wasm` or the kernels are found, run `web/tests/npm.mjs`.
 - The same holds for the engine for Metal, with `src/engine/metal/kernels.txt`; `.github/workflows/metal.yml` builds and tests it on a Mac of GitHub. A constant there is one of the pipeline, but the size of a group is fixed.
-- The build links one engine; the one for CUDA is a second library that is opened when it is asked for by name. There is no registry of engines and no fallback: a device without a needed feature is refused with a message. Two sets of convolution kernels, with matrix steps and in plain arithmetic (GPUs without usable
-  matrices, or where nobody has tested them), are chosen when the device is opened, and `device.list` names the choice. An architecture on which the matrix kernels were right gets its line in `tested` of `vulkan.cpp`. On the others
-  `rife device.try` tries them first, in a process of its own (docs/vulkan.md).
-  Wrong matrix kernels are the one case in which the plain ones take over (`src/checked.cpp`).
+- The build links one engine; the one for CUDA is a second library that is opened when it is asked for by name. There is no registry of engines and no fallback: a device without a needed feature is refused with a message. The convolution kernels, with matrix steps, plain in fp16 and plain in fp32, are
+  tried in this order on every GPU, whoever made it, and the first with a right test picture are used (`src/checked.cpp`, docs/vulkan.md). That is the one case in which others take over.
 - An operation is defined once, in the table of actions of the program (id, sentence, typed parameters, risk, function). Command line, panel and agents use that table.
 - `tests/stub_engine.cpp` replaces the network in tests about everything around it. It is never shipped.
 - `include/rife.h` is a promise to other programs. Its version is the only one of the project; a change of a function or structure raises the second number (from 1.0 on the first).

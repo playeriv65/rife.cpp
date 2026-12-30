@@ -107,8 +107,8 @@ Rates::Rate Rates::samples(VkFormat format, int texel, Vulkan::SamplerKind kind)
   return r;
 }
 
-rife_rates Engine::measure(int gpu, bool plain, bool briefly) {
-  Vulkan vk(gpu, "", true, plain);
+rife_rates Engine::measure(int gpu, const std::string& kernels, bool briefly) {
+  Vulkan vk(gpu, "", true, kernels);
   Rates rates(vk, briefly);  // which comes after a look at the levels
   rates.least_ms = briefly ? 100 : 400;
   const Rates::Rate widest = rates.multiply_add(vk.d.fp16 ? "mad16" : "mad32", 256, 384);

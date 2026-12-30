@@ -16,11 +16,15 @@ struct Tuning {  // what rife_tune has found
   std::vector<rife_gain> gains;
 };
 
+// Engine::Gpu::kernels without matrix units: in fp16, and all in fp32
+constexpr char kPlain[] = "plain", kPlainFp32[] = "plain fp32";
+
 class Engine {
  public:
-  // plain: without matrix units, although the GPU has some. dsp: together with Gpu::dsp; if that does not start or stops later, this and every function that
-  // computes throw DspFailure, and the engine only does what needs no network any more
-  static std::unique_ptr<Engine> open(const Model& model, const rife_options& options, const rife_video& video, bool plain, bool dsp, const Cuts& cuts = {});
+  // kernels: one of Gpu::kernels. dsp: together with Gpu::dsp; if that does not start or stops later, this and every function that computes throw DspFailure,
+  // and the engine only does what needs no network any more
+  static std::unique_ptr<Engine> open(const Model& model, const rife_options& options, const rife_video& video, const std::string& kernels, bool dsp,
+                                      const Cuts& cuts = {});
   virtual ~Engine() = default;
   struct Beside;  // rife_interpolate_beside: method and area
   // See rife_interpolate_one_of; returns the GPU time in milliseconds, copies included
@@ -53,19 +57,20 @@ class Engine {
     rife_use use;
   };
   struct Gpu {
-    std::string name, id, driver, kernels, kind, vulkan;
+    std::string name, id, driver;
+    std::vector<std::string> kernels;  // that its driver has what is needed for, the fastest first; at least one
+    std::string kind, vulkan;
     size_t memory;
     std::string missing;  // empty: it runs the engine
     std::vector<Feature> features;
-    std::string untried;  // kernels with matrix units that nobody has seen compute rightly on such a GPU, while `kernels` are the plain ones
-    std::string dsp;      // a signal processor that computes beside it, with a number made of the program for it: "Hexagon v81 1f3a5c7e"; empty: none
-    std::string luid{};   // the number of the adapter in Windows, 8 bytes; empty elsewhere
+    std::string dsp;     // a signal processor that computes beside it, with a number made of the program for it: "Hexagon v81 1f3a5c7e"; empty: none
+    std::string luid{};  // the number of the adapter in Windows, 8 bytes; empty elsewhere
     bool (*same_adapter)(const std::string& luid, const void* other) = nullptr;  // whether another adapter of Windows is of a GPU like this one
   };
   static std::vector<Gpu> gpus();
-  static rife_rates measure(int gpu, bool plain, bool briefly);  // see rife_measure_gpu
+  static rife_rates measure(int gpu, const std::string& kernels, bool briefly);  // see rife_measure_gpu
   // See rife_tune. progress: 0 to 1, returns whether to go on
-  static Tuning tune(const Model& model, const rife_options& options, bool plain, const std::vector<rife_video>& videos,
+  static Tuning tune(const Model& model, const rife_options& options, const std::string& kernels, const std::vector<rife_video>& videos,
                      const std::function<bool(double)>& progress);
 };
 

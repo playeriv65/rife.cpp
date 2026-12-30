@@ -342,7 +342,7 @@ const Engine::Gpu& describe_cpu() {
   static const Engine::Gpu one = [] {
     const cpu::Processor& p = cpu::processor();
     Engine::Gpu g = {};
-    g.name = p.name, g.id = "cpu", g.driver = "none", g.kernels = p.avx2 ? "avx2" : p.neon ? "neon" : "none", g.kind = "cpu", g.memory = p.memory;
+    g.name = p.name, g.id = "cpu", g.driver = "none", g.kernels = {p.avx2 ? "avx2" : p.neon ? "neon" : "none"}, g.kind = "cpu", g.memory = p.memory;
     if (!p.x86 && !p.neon)
       g.missing = "the engine for the processor is written for x86-64, and for ARM with 64 bits under Linux";
     else if (p.x86 && !p.avx2)

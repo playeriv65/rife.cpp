@@ -62,11 +62,15 @@ class Notes {
     return all;
   }
 
-  // Waits for another check on this GPU, but not for one that hangs in the driver
-  void lock() {
-    if (!open()) return;
+  // Waits for another check on this GPU, but not for one that hangs in the driver: false
+  bool lock() {
+    if (!open()) return true;
     constexpr std::chrono::milliseconds kStep(10);
-    for (int i = 0; i < 6000 && !try_lock(); ++i) std::this_thread::sleep_for(kStep);
+    for (int i = 0; i < 2000; ++i) {
+      if (try_lock()) return true;
+      std::this_thread::sleep_for(kStep);
+    }
+    return false;
   }
 
   void add(const std::string& line) {
@@ -213,33 +217,30 @@ std::string weights_of(const Model& m) {
   return text;
 }
 
-bool matrix(const std::string& kernels) { return kernels.rfind("matrix", 0) == 0 && !with_dsp(kernels); }
-
 // One check without an end may be that of a program that somebody has ended, or Android, which wants memory
 constexpr int kTries = 2;
-bool matrix_given_up(const std::vector<CheckNote>& notes) {
-  return std::count_if(notes.begin(), notes.end(), [](const CheckNote& n) { return matrix(n.kernels) && n.result == kUnfinished; }) >= kTries;
+// With these kernels, for any model
+int64_t crashes(const std::vector<CheckNote>& notes, const std::string& kernels) {
+  return std::count_if(notes.begin(), notes.end(), [&](const CheckNote& n) { return n.kernels == kernels && n.result == kUnfinished; });
+}
+std::string first_without_crashes(const std::vector<CheckNote>& notes, const std::vector<std::string>& kinds) {
+  const auto k = std::find_if(kinds.begin(), kinds.end(), [&](const std::string& kernels) { return crashes(notes, kernels) < kTries; });
+  return k == kinds.end() ? kinds.back() : *k;
 }
 
-// Whether they gave a right picture of any model
-bool right_once(const std::vector<CheckNote>& notes, const std::string& kernels) {
-  return std::any_of(notes.begin(), notes.end(), [&](const CheckNote& n) { return n.kernels == kernels && n.result == kRight; });
-}
-
-// The first of `kinds` that is right or can be tried. A crash counts for every model
+// The first of `kinds` that is right or can be tried. A crash counts for every model. tries: of each, but the last one always has kTries, as nothing follows it
 struct Choice {
   std::string kernels;
   bool right;
 };
-std::optional<Choice> choose(const std::vector<CheckNote>& notes, const std::vector<std::string>& kinds, const std::string& weights) {
+std::optional<Choice> choose(const std::vector<CheckNote>& notes, const std::vector<std::string>& kinds, const std::string& weights, int tries) {
   for (const std::string& k : kinds) {
     if (std::count_if(notes.begin(), notes.end(), [&](const auto& n) { return n.kernels == k && n.result == kLost; }) >= kLosses) continue;
     const auto known = std::find_if(notes.begin(), notes.end(), [&](const auto& n) {
       return n.weights == weights && n.kernels == k && n.result != kUnfinished && n.result != kLost && n.result != kNotStarted;
     });
     if (known != notes.end() && known->result == kRight) return Choice{k, true};
-    const auto crashes = std::count_if(notes.begin(), notes.end(), [&](const auto& n) { return n.kernels == k && n.result == kUnfinished; });
-    if (known == notes.end() && crashes < kTries) return Choice{k, false};
+    if (known == notes.end() && crashes(notes, k) < (k == kinds.back() ? kTries : tries)) return Choice{k, false};
   }
   return std::nullopt;
 }
@@ -339,18 +340,18 @@ void note_dsp_failure(const Model& model, const rife_options& options, const Eng
   file.add(line_of(gpu.driver, note));
 }
 
-std::string checked_kernels(const Model& model, const rife_options& options, const Engine::Gpu& gpu, Kinds which) {
+std::string checked_kernels(const Model& model, const rife_options& options, const Engine::Gpu& gpu, bool dsp) {
   Notes file(gpu.id, options.cache ? options.cache : "");
   const auto notes = [&] { return settled(read(file, gpu.driver)); };
-  std::vector<std::string> kinds = {!gpu.untried.empty() && (which == Kinds::kUntried || right_once(notes(), gpu.untried)) ? gpu.untried : gpu.kernels};
-  if (matrix(kinds.front())) kinds.emplace_back(kPlain);
-  if (model.check.empty()) return matrix_given_up(notes()) ? kinds.back() : kinds.front();  // nothing to compare with
-  if (which == Kinds::kAll && !gpu.dsp.empty()) kinds.insert(kinds.begin(), kinds.front() + kBeside + gpu.dsp);
+  std::vector<std::string> kinds = gpu.kernels;
+  if (model.check.empty()) return first_without_crashes(notes(), kinds);  // nothing to compare with
+  if (dsp && !gpu.dsp.empty()) kinds.insert(kinds.begin(), kinds.front() + kBeside + gpu.dsp);
   const std::string weights = weights_of(model);
-  if (const auto known = choose(notes(), kinds, weights); known && known->right) return known->kernels;
-  for (file.lock();;) {
+  if (const auto known = choose(notes(), kinds, weights, kTries); known && known->right) return known->kernels;
+  const int tries = file.lock() ? kTries : 1;  // another program hangs: what it has begun is left out this time
+  for (;;) {
     const std::vector<CheckNote> all = notes();
-    const std::optional<Choice> next = choose(all, kinds, weights);
+    const std::optional<Choice> next = choose(all, kinds, weights, tries);
     if (!next) refuse(gpu, all, weights);
     if (next->right) return next->kernels;
     CheckNote note = {model.name + " " + model.date, next->kernels, kBegun, 0, "", weights};
@@ -364,7 +365,9 @@ std::string checked_kernels(const Model& model, const rife_options& options, con
       compute(model, options, note);
     } catch (const std::exception& e) {
       if (note.kernels == kinds.back()) {  // no kind runs: that may be for want of memory, and pass
-        for (const std::string& k : kinds) note.kernels = k, file.add(stopped(note));
+        file.add(stopped(note));
+        for (const CheckNote& n : all)
+          if (n.weights == weights && n.result == kFailed) file.add(stopped(n));
         throw;
       }
       note.result = dynamic_cast<const DspFailure*>(&e) ? kLost : kFailed, note.detail = e.what();
@@ -378,7 +381,7 @@ std::unique_ptr<Engine> open_engine(const Model& model, const rife_options& opti
 #ifndef RIFE_CUDA
   if (options.gpu == RIFE_PROCESSOR) return open_cpu(model, options, video);
 #endif
-  return Engine::open(model, options, video, without_dsp(kernels) == kPlain, with_dsp(kernels), cuts);
+  return Engine::open(model, options, video, without_dsp(kernels), with_dsp(kernels), cuts);
 }
 
 Engine::Kernels kernels_of_check() {
@@ -390,9 +393,18 @@ std::vector<CheckNote> notes_of(const std::string& gpu_id, const std::string& dr
   return settled(read(Notes(gpu_id, cache), driver));
 }
 
-bool matrix_given_up(const Engine::Gpu& gpu, const char* cache) { return matrix_given_up(notes_of(gpu.id, gpu.driver, cache ? cache : "")); }
-
-bool matrix_works(const Engine::Gpu& gpu) {
-  const std::vector<CheckNote> notes = notes_of(gpu.id, gpu.driver, "");
-  return !matrix_given_up(notes) && (gpu.untried.empty() || right_once(notes, gpu.untried));
+std::string why_slower(const Engine::Gpu& gpu, const std::string& kernels, const char* cache) {
+  const std::string& first = gpu.kernels.front();
+  if (kernels == first) return "";
+  const std::vector<CheckNote> notes = notes_of(gpu.id, gpu.driver, cache ? cache : "");
+  const auto last =
+      std::find_if(notes.rbegin(), notes.rend(), [&](const CheckNote& n) { return n.kernels == first && (n.result == kWrong || n.result == kFailed); });
+  const std::string why = crashes(notes, first) >= kTries ? "two programs ended while they checked those"
+                          : last == notes.rend()          ? ""
+                          : last->result == kWrong        ? "those compute a wrong picture"
+                                                          : last->detail;
+  if (why.empty()) return "another program checks those now";
+  return why + ". That is forgotten with another driver, or when checks-" + gpu.id + ".txt in the folder of the cache is deleted";
 }
+
+std::string usable_kernels(const Engine::Gpu& gpu) { return first_without_crashes(notes_of(gpu.id, gpu.driver, ""), gpu.kernels); }

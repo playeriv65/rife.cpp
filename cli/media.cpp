@@ -111,22 +111,24 @@ void look_at_light(const std::string& input, Video& v) {
 
 }  // namespace
 
-std::string own_folder() {
+std::string own_program() {
 #ifdef _WIN32
   std::wstring file(32768, 0);
   file.resize(GetModuleFileNameW(nullptr, file.data(), static_cast<DWORD>(file.size())));
-  return fs::path(file).parent_path().u8string();
+  return fs::path(file).u8string();
 #elif defined(__APPLE__)
   std::string file(4096, '\0');
   uint32_t size = static_cast<uint32_t>(file.size());
   if (_NSGetExecutablePath(file.data(), &size)) return "";
   std::error_code none;
-  return fs::canonical(file.c_str(), none).parent_path().string();
+  return fs::canonical(file.c_str(), none).string();
 #else
   std::error_code none;
-  return fs::read_symlink("/proc/self/exe", none).parent_path().string();
+  return fs::read_symlink("/proc/self/exe", none).string();
 #endif
 }
+
+std::string own_folder() { return fs::u8path(own_program()).parent_path().u8string(); }
 
 std::string program(const char* name) {
   const std::string file = kProgramStart + std::string(name) + kProgramEnd;

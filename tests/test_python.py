@@ -181,7 +181,7 @@ def test_the_processor_replaces_a_gpu_with_wrong_pictures(library, tmp_path, mon
     path = tmp_path / 'checked.gguf'
     write(path, layers(random_state((32, 16), 2)), 'checked', [4, 2], check=check.packed(check.frame(0)), **ABOUT)
     monkeypatch.setenv('XDG_CACHE_HOME', str(tmp_path)), monkeypatch.setenv('LOCALAPPDATA', str(tmp_path))
-    monkeypatch.setenv('RIFE_STUB_FAULTS', 'plain=wrong')
+    monkeypatch.setenv('RIFE_STUB_FAULTS', 'matrix=wrong plain=wrong fp32=wrong')
     a, b = picture(0), picture(1)
     np.testing.assert_array_equal(rife.Interpolator(path)(a, b, 0.7), b)
     assert [r.getMessage().endswith('the processor computes: stub processor') for r in caplog.records] == [True]

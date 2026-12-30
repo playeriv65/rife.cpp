@@ -223,9 +223,9 @@ Tuning tune(Vulkan& vk, const Model& model, const std::vector<rife_video>& video
   return Tuner(vk, model, videos, progress).run();
 }
 
-Tuning Engine::tune(const Model& model, const rife_options& options, bool plain, const std::vector<rife_video>& videos,
+Tuning Engine::tune(const Model& model, const rife_options& options, const std::string& kernels, const std::vector<rife_video>& videos,
                     const std::function<bool(double)>& progress) {
-  Vulkan vk(options.gpu, options.cache ? options.cache : "", false, plain);
+  Vulkan vk(options.gpu, options.cache ? options.cache : "", false, kernels);
   vk.keep_no_kernels();
   return ::tune(vk, model, videos, progress);
 }

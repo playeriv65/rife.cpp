@@ -261,7 +261,7 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
   @autoreleasepool {
     for (const id<MTLDevice> device in devices()) {
       Engine::Gpu g;
-      g.name = text_of(device.name), g.id = id_of(device), g.driver = system_version(), g.kernels = "matrix 8x8x8";
+      g.name = text_of(device.name), g.id = id_of(device), g.driver = system_version(), g.kernels = {"matrix 8x8x8"};
       g.kind = device.hasUnifiedMemory ? "integrated" : "card", g.memory = device.recommendedMaxWorkingSetSize, g.missing = missing_on(device);
       found.push_back(g);
     }
@@ -270,7 +270,7 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
   return found;
 }
 
-Vulkan::Vulkan(int gpu, const std::string&, bool, bool) : metal_(std::make_shared<Metal>()) {
+Vulkan::Vulkan(int gpu, const std::string&, bool, const std::string&) : metal_(std::make_shared<Metal>()) {
   @autoreleasepool {
     Metal& m = *metal_;
     const std::string wanted = gpus().at(gpu).id;
@@ -564,4 +564,4 @@ const std::map<std::string, Spirv>& embedded_kernels() {
   return none;
 }
 const std::map<std::string, Spirv>& measuring_kernels() { return embedded_kernels(); }
-rife_rates Engine::measure(int, bool, bool) { throw Failure(RIFE_BAD_ARGUMENT, "the rates of a GPU are measured with Vulkan"); }
+rife_rates Engine::measure(int, const std::string&, bool) { throw Failure(RIFE_BAD_ARGUMENT, "the rates of a GPU are measured with Vulkan"); }

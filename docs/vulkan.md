@@ -21,10 +21,9 @@
 - Needed: Vulkan 1.1 (the kernels are SPIR-V 1.3) with `storageBuffer16BitAccess`, `scalarBlockLayout` (core in 1.2, before that `VK_EXT_scalar_block_layout`) and `shaderStorageImageExtendedFormats`. The engine asks for features,
   not for a version, and takes each from the core or from its extension (`Features` in `vulkan.cpp`). Without `shaderFloat16` the kernels compute in fp32 ("Without fp16 arithmetic" below). Matrix steps need
   a driver with Vulkan 1.3, because Slang writes their kernels only as SPIR-V 1.6, and `vulkanMemoryModel`, `vulkanMemoryModelDeviceScope`, `subgroupSizeControl`, `computeFullSubgroups`. Used where the driver has them: `VK_KHR_cooperative_matrix` with a fp16 step of
-  16 x 16 x 16 (on NVIDIA 16 x 8 x 16 and 16 x 8 x 8 for all but the encoder) or 64 x 64 x 16, the cubic filter and the on-chip memory of Qualcomm. Without the matrix step, and on Intel, `plain.slang` computes the convolutions. On Adreno, with
+  16 x 16 x 16 (on NVIDIA 16 x 8 x 16 and 16 x 8 x 8 for all but the encoder) or 64 x 64 x 16, the cubic filter and the on-chip memory of Qualcomm. Without the matrix step `plain.slang` computes the convolutions. On Adreno, with
   it or without, the encoder and the full-resolution block are in `planes.slang`.
-- Matrix steps are used at once on architectures where somebody has seen right pictures: NVIDIA, AMD's RDNA 3 and Adreno 8xx (`tested` in `vulkan.cpp`, by the numbers of the devices). Every other GPU starts with the plain kernels,
-  until its matrix ones have computed a right picture in a process of their own ("An untried GPU" below). Intel's steps (8 x 8 x 16 on Arc A, 8 x 16 x 16 on Xe2 and Xe3) have kernels too, tested in emulation only.
+- Which kernels: the fastest that the driver has what is needed for, on every GPU alike. "Is the picture right?" below says what happens where those fail. Right pictures of matrix steps have been seen on NVIDIA, AMD's RDNA 3 and Adreno 8xx.
 
 # Measured
 
@@ -46,12 +45,16 @@ How long whole frames take, on every device and beside other engines, is in [num
 
 A driver that computes wrongly reports nothing. So `rife_open` computes the test picture of the model file (640 x 360, best level) when a model is new to a GPU, its driver or this version of the library (`src/checked.cpp`):
 
-1. With the matrix kernels if the GPU has such, 50 dB or more: right, and remembered. Wrong, or an error of the driver: the same with the plain kernels. Before both, where there is one, together with the DSP ([hexagon.md](hexagon.md)).
-2. Those wrong too: `RIFE_WRONG_PICTURE`, now and at every later start, until driver, library or model change. If nobody has named this GPU, the program, the plugin for VapourSynth and the Python package take the processor instead and say so ([cpu.md](cpu.md)). Else the program says `wrong_picture`; in playback the plugin returns the film as it is, and so does our mpv.
-3. Before each check a line says that it has begun. Where the next start finds it without an end, and no program that still computes, the driver or the program has crashed, or a person has ended it. Every kind of kernels
-   gets a second try; after two such ends no matrix kernels any more, for any model, which every `rife_open` says on the standard error, and after two with the plain ones `RIFE_WRONG_PICTURE`. A program that exits in the
-   ordinary way takes its line back.
+1. The kernels are tried in this order, as far as the driver has what they need: with matrix units, `plain` in fp16, `plain fp32`; before them, where there is one, together with the DSP ([hexagon.md](hexagon.md)). 50 dB or more: right, used and
+   remembered. A wrong picture, an error of the driver (also a GPU that it has reset), or two programs that ended meanwhile: the next ones, until driver or library change, and every `rife_open` says why on the standard error.
+2. Before each check a line says that it has begun. Where the next start finds it without an end, and no program that still computes, the driver or the program has crashed, or a person has ended it: hence the second try. Such ends count for
+   every model. A program that exits in the ordinary way takes its line back.
+3. None right: `RIFE_WRONG_PICTURE`, now and at every later start, until driver, library or model change. If nobody has named this GPU, the program, the plugin for VapourSynth and the Python package take the processor instead and say so ([cpu.md](cpu.md)). Else the program says `wrong_picture`; in playback the plugin returns the film as it is, and so does our mpv.
 4. Errors with every kind of kernels, such as no memory left, are reported and not remembered.
+5. While another process computes a picture on this GPU the next one waits for it. After 20 s it takes what is left without the kernels that seem to hang there; the last ones it tries all the same.
+
+`rife` lets a process of its own compute it, `rife device.try` (`rife_try_kernels`), so that a crash does not hit a film; that process ends after 120 s whatever the driver does. In somebody else's program the library does it in `rife_open`: a crash takes that
+program down, at most twice for each kind of kernels.
 
 The library owns the file, `checks-<UUID of the GPU>.txt` beside the compiled kernels (`rife_options.cache`), so that all programs of a user share it; delete it to check again. Lines are only added. Without a folder to
 write to the result holds for the process, and a crash cannot be remembered. `rife_checks` and `device.describe` return what is known.
@@ -62,21 +65,15 @@ Vulkan). Not checked: other levels than the best one, RGB, more than 8 bits, `ar
 Cost on a Quadro RTX 6000, 1080p, from `rife_open` until the best level is ready, mean of three: 728 ms with an empty cache without the check, 1077 with it; 444 instead of 220 ms where the kernels are there and only the result is
 new; nothing afterwards. `rife_open` itself takes 775 instead of 80 ms that once. Matrix kernels that are wrong, then plain ones: 1.7 s, start of the program included.
 
-### An untried GPU
+Known reports about matrix units, of other programs:
 
-Where the driver lists steps that the kernels are written for and `tested` does not have the GPU, a crash must not take a player down. `rife device.try` (`rife_try_kernels`) computes the test picture in a process of its
-own, which ends after 120 s whatever the driver does: with the plain kernels, so that a film opened meanwhile waits for nothing, then with the matrix ones. RIFE Kit starts it when it opens and finds `untried` in
-`device.describe`. A right picture is remembered as above, and from the next `rife_open` on every program takes the matrix kernels, also for other models, after the usual check. Wrong, an error, a crash or the end of the
-time: the plain ones, until driver or library change. A library in a player without that program never tries: it computes with the plain ones.
+- Intel: they hang the GPU on [Arrow Lake](https://gitlab.freedesktop.org/mesa/mesa/-/issues/17587) (open, December 2026) and [Meteor Lake](https://gitlab.freedesktop.org/mesa/mesa/-/issues/10376) (2024) with Mesa. For Windows
+  llama.cpp leaves those of Arc A off, [because its tests fail](https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-vulkan/ggml-vulkan.cpp).
+- RDNA 4: AMD's compiler for Windows [ends the program](https://github.com/ggml-org/llama.cpp/issues/32447) with some shaders of llama.cpp, repaired in [Adrenalin 26.12.1](https://github.com/ggml-org/llama.cpp/pull/35074). A
+  [timeout of the GPU](https://gitlab.freedesktop.org/mesa/mesa/-/issues/15389) was in a release candidate of Mesa 26.1.
 
-What the time limit is good for:
-
-- A compiler of the driver that never returns, and a wait that never ends: the process goes, the player has not noticed.
-- Not for freeing the GPU, that is the system's work. Windows resets it when a piece of work does not end within
-  [2 seconds](https://learn.microsoft.com/windows-hardware/drivers/display/timeout-detection-and-recovery), if possible only the unit in question, else the whole GPU, and then other programs lose their work too; the sixth
-  reset within a minute stops the computer. So there is one try, before a film and not beside it. On Linux [the kernel's driver](https://docs.kernel.org/gpu/drm-uapi.html#device-reset) finds the hang and resets, and Vulkan
-  returns `VK_ERROR_DEVICE_LOST`, here an error like any other; on AMD after
-  [2 seconds](https://docs.kernel.org/gpu/amdgpu/module-parameters.html) (`lockup_timeout`), for computing in [older kernels](https://docs.kernel.org/5.17/gpu/amdgpu/module-parameters.html) after a minute, less than the limit.
+A GPU that hangs is reset by the system: Windows does so after [2 seconds](https://learn.microsoft.com/windows-hardware/drivers/display/timeout-detection-and-recovery), Linux
+[for AMD too](https://docs.kernel.org/gpu/amdgpu/module-parameters.html). Vulkan then returns `VK_ERROR_DEVICE_LOST`, an error like any other. Other programs may lose their work on the GPU.
 
 ## The first start
 
