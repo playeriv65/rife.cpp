@@ -31,6 +31,12 @@ class SystemBuffers {
 
  private:
   struct Imported;
+  struct Layout {  // in which a decoder writes its buffers, and what reads it
+    int number;
+    VkSamplerYcbcrConversion conversion;
+    VkSampler sampler;
+  };
+  const Layout& layout(uint64_t external_format);
   const Imported& import(AHardwareBuffer* buffer, bool output);
   VkBufferImageCopy samples(Size n, int pitch) const;  // pitch: words per row
   void own(VkCommandBuffer c, const Imported& b, bool acquire, bool output) const;
@@ -46,9 +52,7 @@ class SystemBuffers {
     bool full_range = false;
   };
   Colours colours_[Frames::kSlots];
-  Launch read_[kJobs][2];
+  std::map<std::tuple<int, int, int>, Launch> read_;          // by job, which of its frames, and layout
   std::map<std::tuple<int, bool, int, bool>, Launch> write_;  // by job, whether it is turned, matrix and range
-  uint64_t layout_ = 0;                                       // of the decoder's buffers; the same for all of a video
-  VkSamplerYcbcrConversion conversion_ = VK_NULL_HANDLE;
-  VkSampler sampler_ = VK_NULL_HANDLE;
+  std::map<uint64_t, Layout> layouts_;                        // another film may come from another decoder
 };

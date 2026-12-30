@@ -6,7 +6,7 @@ Build: `bench/README.md`; with the DSP of a Snapdragon: `docs/hexagon.md`. Measu
 
 `rife_frame.buffer` takes the `AHardwareBuffer` that a video decoder has filled, `rife_output.buffer` one to show or to draw from. No copy passes through the CPU. `src/engine/vulkan/android.cpp`.
 
-- **In**: any 4:2:0 format that the GPU can sample, 8 or 10 bits, the decoder's own compressed ones too; matrix and range come with every buffer, so an engine can go from one film to the next. `full_range` is for a
+- **In**: any 4:2:0 format that the GPU can sample, 8 or 10 bits, the decoder's own compressed ones too; matrix and range come with every buffer, so an engine can go from one film to the next, also when another decoder with another layout of its buffers made that one. `full_range` is for a
   buffer that does not name its range. The buffer may be larger than the frames that are given (`rife_video`), decoders
   round its size up; the frame lies in its top left corner;
   if those that come back are smaller, it is scaled down first. That is how a 4K film should play on a phone: its screen has 1272 lines, so frames of 2160 lines cost 1.8 W more and nobody sees them.

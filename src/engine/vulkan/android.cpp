@@ -140,6 +140,7 @@ struct SystemBuffers::Imported {
   VkImage image = VK_NULL_HANDLE;
   VkImageView view = VK_NULL_HANDLE;
   VkDeviceMemory memory = VK_NULL_HANDLE;
+  const Layout* layout = nullptr;  // of 4:2:0 to read
   uint64_t used = 0;
 };
 
@@ -153,8 +154,35 @@ SystemBuffers::SystemBuffers(Vulkan& vk, const Frames& frames) : vk_(vk), frames
 SystemBuffers::~SystemBuffers() {
   vk_.DeviceWaitIdle(vk_.dev);
   buffers_.clear();
-  if (sampler_) vk_.DestroySampler(vk_.dev, sampler_, nullptr);
-  if (conversion_) function<PFN_vkDestroySamplerYcbcrConversion>(vk_, "vkDestroySamplerYcbcrConversion")(vk_.dev, conversion_, nullptr);
+  for (const auto& [format, l] : layouts_) {
+    if (l.sampler) vk_.DestroySampler(vk_.dev, l.sampler, nullptr);
+    if (l.conversion) function<PFN_vkDestroySamplerYcbcrConversion>(vk_, "vkDestroySamplerYcbcrConversion")(vk_.dev, l.conversion, nullptr);
+  }
+}
+
+const SystemBuffers::Layout& SystemBuffers::layout(uint64_t external_format) {
+  Layout& l = layouts_.try_emplace(external_format, Layout{static_cast<int>(layouts_.size()), VK_NULL_HANDLE, VK_NULL_HANDLE}).first->second;
+  if (l.sampler) return l;
+  const VkExternalFormatANDROID external = {VK_STRUCTURE_TYPE_EXTERNAL_FORMAT_ANDROID, nullptr, external_format};
+  if (!l.conversion) {
+    // Colour where it is stored, between the pixels of the luma: the engine knows itself where it belongs (Network::output)
+    const VkSamplerYcbcrConversionCreateInfo ci = {VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_CREATE_INFO,
+                                                   &external,
+                                                   VK_FORMAT_UNDEFINED,
+                                                   VK_SAMPLER_YCBCR_MODEL_CONVERSION_RGB_IDENTITY,
+                                                   VK_SAMPLER_YCBCR_RANGE_ITU_FULL,
+                                                   {},
+                                                   VK_CHROMA_LOCATION_MIDPOINT,
+                                                   VK_CHROMA_LOCATION_MIDPOINT,
+                                                   VK_FILTER_LINEAR,
+                                                   VK_FALSE};
+    Vulkan::check(function<PFN_vkCreateSamplerYcbcrConversion>(vk_, "vkCreateSamplerYcbcrConversion")(vk_.dev, &ci, nullptr, &l.conversion), "sampler");
+  }
+  const VkSamplerYcbcrConversionInfo use = {VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_INFO, nullptr, l.conversion};
+  VkSamplerCreateInfo si = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, &use, 0, VK_FILTER_LINEAR, VK_FILTER_LINEAR};
+  si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+  Vulkan::check(vk_.CreateSampler(vk_.dev, &si, nullptr, &l.sampler), "sampler");
+  return l;
 }
 
 // What the driver knows of a buffer: its format, and by its data space the matrix and the range
@@ -216,29 +244,8 @@ const SystemBuffers::Imported& SystemBuffers::import(AHardwareBuffer* buffer, bo
   Vulkan::check(vk_.AllocateMemory(vk_.dev, &allocation, nullptr, &b->memory), "memory of a buffer of the system");
   Vulkan::check(vk_.BindImageMemory(vk_.dev, b->image, b->memory, 0), "memory of a buffer of the system");
 
-  if (!known_format) {
-    if (!conversion_) {
-      // Colour where it is stored, between the pixels of the luma: the engine knows itself where it belongs (Network::output)
-      const VkSamplerYcbcrConversionCreateInfo ci = {VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_CREATE_INFO,
-                                                     &external,
-                                                     VK_FORMAT_UNDEFINED,
-                                                     VK_SAMPLER_YCBCR_MODEL_CONVERSION_RGB_IDENTITY,
-                                                     VK_SAMPLER_YCBCR_RANGE_ITU_FULL,
-                                                     {},
-                                                     VK_CHROMA_LOCATION_MIDPOINT,
-                                                     VK_CHROMA_LOCATION_MIDPOINT,
-                                                     VK_FILTER_LINEAR,
-                                                     VK_FALSE};
-      Vulkan::check(function<PFN_vkCreateSamplerYcbcrConversion>(vk_, "vkCreateSamplerYcbcrConversion")(vk_.dev, &ci, nullptr, &conversion_), "sampler");
-      const VkSamplerYcbcrConversionInfo use = {VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_INFO, nullptr, conversion_};
-      VkSamplerCreateInfo si = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, &use, 0, VK_FILTER_LINEAR, VK_FILTER_LINEAR};
-      si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-      Vulkan::check(vk_.CreateSampler(vk_.dev, &si, nullptr, &sampler_), "sampler");
-      layout_ = format.externalFormat;
-    }
-    if (layout_ != format.externalFormat) throw Failure(RIFE_FAILED, "the layout of the buffers has changed within a video");
-  }
-  const VkSamplerYcbcrConversionInfo use = {VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_INFO, nullptr, conversion_};
+  if (!known_format) b->layout = &layout(format.externalFormat);
+  const VkSamplerYcbcrConversionInfo use = {VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_INFO, nullptr, b->layout ? b->layout->conversion : VK_NULL_HANDLE};
   const VkImageViewCreateInfo view = {
       VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, known_format ? nullptr : &use, 0, b->image, VK_IMAGE_VIEW_TYPE_2D, image.format, {},
       {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
@@ -285,16 +292,17 @@ void SystemBuffers::read(VkCommandBuffer c, int job, int which, AHardwareBuffer*
   const Size n = frames_.plane[0].given;
   Img image;
   image.i = b.image, image.v = b.view;
-  const std::vector<Bind> binds = {Bind::fixed(image, sampler_), planes[0], planes[1], planes[2]};
-  Launch& l = read_[job][which];
+  const std::vector<Bind> binds = {Bind::fixed(image, b.layout->sampler), planes[0], planes[1], planes[2]};
+  Launch& l = read_[{job, which, b.layout->number}];
   kernel_arguments::SystemFrameArgs a = {};
   a.inv = {1.f / static_cast<float>(b.size.w), 1.f / static_cast<float>(b.size.h)}, a.h = n.h, a.w = n.w, a.gain = 1 / frames_.gain;
   if (l.pipe) {
     vk_.bind(l, binds);
     std::memcpy(l.args.data(), &a, sizeof(a));
   } else {
-    l = vk_.launch(frames_.plane[0].bytes > 1 ? "system_frame_16" : "system_frame", "frame from the system", binds, a, static_cast<uint32_t>(tiles(n.w, 32)),
-                   static_cast<uint32_t>(tiles(n.h, 16)));
+    // The sampler is a part of the compiled kernel, so every layout has a kernel of its own. The constant only tells them apart: the code has none
+    l = vk_.launch(Kernel(frames_.plane[0].bytes > 1 ? "system_frame_16" : "system_frame", {b.layout->number}), "frame from the system", binds, a,
+                   static_cast<uint32_t>(tiles(n.w, 32)), static_cast<uint32_t>(tiles(n.h, 16)));
   }
   own(c, b, true, false);
   vk_.record(c, l);

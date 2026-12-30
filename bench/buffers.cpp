@@ -42,9 +42,10 @@ float at(const std::vector<uint8_t>& plane, int w, int h, float x, float y) {  /
   return (plane[y0 * w + x0] * (1 - fx) + plane[y0 * w + x1] * fx) * (1 - fy) + (plane[y1 * w + x0] * (1 - fx) + plane[y1 * w + x1] * fx) * fy;
 }
 
-AHardwareBuffer* decoded(const Planes& p, int w, int h) {  // with something else around the frame
+constexpr uint32_t kYv12 = 0x32315659;  // HAL_PIXEL_FORMAT_YV12: Android's decoders on the processor give it
+AHardwareBuffer* decoded(const Planes& p, int w, int h, uint32_t format = AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420) {  // with something else around the frame
   AHardwareBuffer_Desc d = {};
-  d.width = static_cast<uint32_t>(w), d.height = static_cast<uint32_t>(h), d.layers = 1, d.format = AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420;
+  d.width = static_cast<uint32_t>(w), d.height = static_cast<uint32_t>(h), d.layers = 1, d.format = format;
   d.usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN;
   AHardwareBuffer* buffer = nullptr;
   NEED(!AHardwareBuffer_allocate(&d, &buffer));
@@ -62,7 +63,20 @@ AHardwareBuffer* decoded(const Planes& p, int w, int h) {  // with something els
   AHardwareBuffer_unlock(buffer, nullptr);
   return buffer;
 }
-// The frame itself (rife_pass), from memory and from a buffer
+// The most by which the frame that comes back (rife_pass) is off the one that is in the buffer
+int passed(rife* r, const Planes& p, AHardwareBuffer* buffer, uint64_t id) {
+  Planes back(p.w, p.h);
+  rife_output out = {};
+  out.plane[0] = back.y.data(), out.plane[1] = back.u.data(), out.plane[2] = back.v.data(), out.stride[0] = p.w, out.stride[1] = out.stride[2] = p.w / 2;
+  rife_frame f = {};
+  f.id = id, f.buffer = buffer;
+  NEED(!rife_pass(r, &f, &out));
+  int most = 0;
+  const std::vector<uint8_t>* const planes[][2] = {{&p.y, &back.y}, {&p.u, &back.u}, {&p.v, &back.v}};
+  for (const auto& [x, y] : planes)
+    for (size_t i = 0; i < x->size(); ++i) most = std::max(most, std::abs((*x)[i] - (*y)[i]));
+  return most;
+}
 bool given(const char* model, int w, int h, int buffer_w, int buffer_h) {
   const rife_video video = {w, h, 8, 1, 1, 0, 0, 0, 0};
   rife_options options = {};
@@ -71,19 +85,32 @@ bool given(const char* model, int w, int h, int buffer_w, int buffer_h) {
   NEED(r);
   const Planes p = picture(w, h, 0);
   AHardwareBuffer* const buffer = decoded(p, buffer_w, buffer_h);
-  Planes back(w, h);
-  rife_output out = {};
-  out.plane[0] = back.y.data(), out.plane[1] = back.u.data(), out.plane[2] = back.v.data(), out.stride[0] = w, out.stride[1] = out.stride[2] = w / 2;
-  rife_frame f = {};
-  f.id = 1, f.buffer = buffer;
-  NEED(!rife_pass(r, &f, &out));
-  int most = 0;
-  const std::vector<uint8_t>* const planes[][2] = {{&p.y, &back.y}, {&p.u, &back.u}, {&p.v, &back.v}};
-  for (const auto& [x, y] : planes)
-    for (size_t i = 0; i < x->size(); ++i) most = std::max(most, std::abs((*x)[i] - (*y)[i]));
+  const int most = passed(r, p, buffer, 1);
   std::printf("{\"given\": \"%dx%d in %dx%d\", \"largest_difference\": %d}\n", w, h, buffer_w, buffer_h, most);
   AHardwareBuffer_release(buffer), rife_close(r);
   return !most;
+}
+
+// Films from two decoders one after the other in one engine: their buffers have different layouts
+bool layouts(const char* model) {
+  const int w = 1280, h = 720;
+  const rife_video video = {w, h, 8, 1, 1, 0, 0, 0, 0};
+  rife_options options = {};
+  options.model = model, options.cache = ".";
+  rife* const r = rife_open(&options, &video);
+  NEED(r);
+  bool right = true;
+  uint64_t id = 0;
+  for (const uint32_t format : {uint32_t{AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420}, kYv12, uint32_t{AHARDWAREBUFFER_FORMAT_Y8Cb8Cr8_420}}) {
+    const Planes p = picture(w, h, 12 * static_cast<int>(++id));
+    AHardwareBuffer* const buffer = decoded(p, w, h, format);
+    const int most = passed(r, p, buffer, id);
+    std::printf("{\"format\": \"0x%x\", \"largest_difference\": %d}\n", format, most);
+    right &= !most;
+    AHardwareBuffer_release(buffer);
+  }
+  rife_close(r);
+  return right;
 }
 
 AHardwareBuffer* screen(int w, int h) {  // for an output
@@ -94,9 +121,12 @@ AHardwareBuffer* screen(int w, int h) {  // for an output
   NEED(!AHardwareBuffer_allocate(&d, &buffer));
   return buffer;
 }
-// The most by which RGB in a buffer is off that of the planes, by BT.709 or BT.601
-float difference(AHardwareBuffer* buffer, const Planes& planes, bool turned, bool full_range, bool bt601 = false) {
-  const float of_red = bt601 ? 0.299f : 0.2126f, of_blue = bt601 ? 0.114f : 0.0722f;
+struct Matrix {  // luma of red and of blue
+  float red, blue;
+};
+constexpr Matrix kBt601 = {0.299f, 0.114f}, kBt709 = {0.2126f, 0.0722f};
+// The most by which RGB in a buffer is off that of the planes
+float difference(AHardwareBuffer* buffer, const Planes& planes, bool turned, bool full_range, Matrix m) {
   const int w = planes.w, h = planes.h;
   AHardwareBuffer_Desc d = {};
   AHardwareBuffer_describe(buffer, &d);
@@ -108,8 +138,7 @@ float difference(AHardwareBuffer* buffer, const Planes& planes, bool turned, boo
     for (int x = 0; x < w; ++x) {
       const float luma = (planes.y[y * w + x] - black) / light, cb = (at(planes.u, w / 2, h / 2, (x + 0.5f) / 2, (y + 0.5f) / 2) - 128) / colour,
                   cr = (at(planes.v, w / 2, h / 2, (x + 0.5f) / 2, (y + 0.5f) / 2) - 128) / colour;
-      const float red = luma + 2 * (1 - of_red) * cr, blue = luma + 2 * (1 - of_blue) * cb,
-                  green = (luma - of_red * red - of_blue * blue) / (1 - of_red - of_blue);
+      const float red = luma + 2 * (1 - m.red) * cr, blue = luma + 2 * (1 - m.blue) * cb, green = (luma - m.red * red - m.blue * blue) / (1 - m.red - m.blue);
       const size_t place = turned ? size_t{1} * x * d.stride + (h - 1 - y) : size_t{1} * y * d.stride + x;
       const uint8_t* const p = static_cast<const uint8_t*>(pixels) + 4 * place;
       const float wanted[] = {red, green, blue};
@@ -118,8 +147,8 @@ float difference(AHardwareBuffer* buffer, const Planes& planes, bool turned, boo
   AHardwareBuffer_unlock(buffer, nullptr);
   return most;
 }
-// Films of either range one after the other in one engine, as an app plays them. The buffer has no data space, so the driver chooses the matrix, BT.601 on
-// Adreno. Frames in memory are BT.709, also after such a buffer
+// Films of either range one after the other in one engine, as an app plays them. Nobody has named the matrix of these buffers: Adreno's driver says BT.601
+// then. Frames in memory are BT.709, also after such a buffer
 bool ranges(const char* model) {
   const int w = 1920, h = 1080;
   const rife_video video = {w, h, 8, 1, 1, 0, 0, 0, 0};
@@ -141,8 +170,7 @@ bool ranges(const char* model) {
     rife_output out = {};
     out.buffer = shown;
     NEED(!rife_pass(r, &f, &out));
-    float most = difference(shown, p, false, full != 0);
-    if (!from_memory) most = std::min(most, difference(shown, p, false, full != 0, true));
+    const float most = difference(shown, p, false, full != 0, from_memory ? kBt709 : kBt601);
     std::printf("{\"full_range\": %d, \"from_memory\": %d, \"largest_difference\": %.2f}\n", full, from_memory, most);
     right &= most < 1;
   }
@@ -155,6 +183,7 @@ int main(int argc, char** argv) {
   bool right = true;
   const int inputs[][4] = {{1920, 1080, 1920, 1080}, {1920, 1012, 1920, 1024}, {1916, 800, 1920, 816}};  // frame, buffer
   for (const auto& [w, h, buffer_w, buffer_h] : inputs) right &= given(argv[1], w, h, buffer_w, buffer_h);
+  right &= layouts(argv[1]);
   right &= ranges(argv[1]);
   const int sizes[][4] = {{1920, 1080, 1920, 1080}, {3840, 2160, 2260, 1272}, {1280, 718, 1280, 718}};  // of the frames, of the output
   for (const auto& [from_w, from_h, w, h] : sizes) {
@@ -175,7 +204,7 @@ int main(int argc, char** argv) {
       rife_output out = {};
       out.buffer = buffer;
       NEED(!rife_interpolate(r, &a, &b, 0.4f, 0, &out));
-      const float most = difference(buffer, made, turned, false);
+      const float most = difference(buffer, made, turned, false, kBt709);
       AHardwareBuffer_release(buffer);
       std::printf("{\"buffer\": \"%dx%d%s\", \"largest_difference\": %.2f}\n", w, h, turned ? ", turned" : "", most);
       right &= most < 1;
