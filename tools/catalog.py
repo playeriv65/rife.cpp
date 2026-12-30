@@ -1,6 +1,6 @@
 """Enters model files into models/models.json, the catalog that installed programs read (docs/release.md).
 
-python tools/catalog.py models-20261223 models/rife-x.gguf ...     the release of this repository that has the files
+python tools/catalog.py models-20261223 models/rife-x-20261223.gguf ...     the release of this repository that has the files
   --program 0.2.0     the oldest version of rife.cpp that can run them; default: the present one
 
 What the file says goes into the entry. Name, tags, publisher, mirrors and descriptions are written by hand and stay as they are."""
@@ -30,6 +30,7 @@ def facts(file, id, url, program):
         'size': file.stat().st_size,
         'sha256': hashlib.sha256(file.read_bytes()).hexdigest(),
         'minAppVersion': program,
+        'input': value('rife.input') if 'rife.input' in fields else 'luma',  # browsers do not run those that see RGB
         'description': {'en-US': value('general.description')},
     }
 
@@ -44,7 +45,7 @@ def main():
     catalog = json.loads(CATALOG.read_text(encoding='utf-8'))
     models = {m['id']: m for m in catalog['models']}
     for file in a.files:
-        id = re.fullmatch(r'rife-(.+)\.gguf', file.name)[1]
+        id = re.fullmatch(r'(rife-.+?)(-\d{8})?\.gguf', file.name)[1]
         url = f'https://github.com/playeriv65/rife.cpp/releases/download/{a.release}/{file.name}'
         old = models.get(id, {})
         by_hand = {key: old[key] for key in ('name', 'tags', 'publisher', 'mirrors', 'description') if key in old}

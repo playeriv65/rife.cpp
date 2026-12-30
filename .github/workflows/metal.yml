@@ -31,14 +31,14 @@ jobs:
         env: {GH_TOKEN: '${{ github.token }}'}
         run: |
           which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg > /dev/null
-          mkdir -p build/models && gh release download models-20261223 -D build/models -p rife-4.25.lite-exits.gguf -p tears-of-steel.mp4
-          .venv/bin/python bench/clip.py build/models/rife-4.25.lite-exits.gguf build/models/tears-of-steel.mp4 --lines 480 --out clip.bin
-          build/bench build/models/rife-4.25.lite-exits.gguf clip.bin --seconds 0.5 | grep -v samples
+          mkdir -p build/models && gh release download models-20261230 -D build/models -p rife-4.25-lite-enhanced-20261223.gguf && gh release download models-20261223 -D build/models -p tears-of-steel.mp4
+          .venv/bin/python bench/clip.py build/models/rife-4.25-lite-enhanced-20261223.gguf build/models/tears-of-steel.mp4 --lines 480 --out clip.bin
+          build/bench build/models/rife-4.25-lite-enhanced-20261223.gguf clip.bin --seconds 0.5 | grep -v samples
       # Without the check of how textures may be used: on this virtual GPU it takes every texture for a wrong one, also in a program of ten lines (macOS 26.7)
       - name: Every access to memory is inside of its buffer
         env: {MTL_DEBUG_LAYER: 1, MTL_SHADER_VALIDATION: 1, MTL_SHADER_VALIDATION_REPORT_TO_STDERR: 1, MTL_SHADER_VALIDATION_TEXTURE_USAGE: 0}
         run: |
-          build/bench build/models/rife-4.25.lite-exits.gguf clip.bin --seconds 0.1 2> report | grep check
+          build/bench build/models/rife-4.25-lite-enhanced-20261223.gguf clip.bin --seconds 0.1 2> report | grep check
           cat report && ! grep -v 'Validation Enabled' report
       - name: A folder of pictures
         run: |

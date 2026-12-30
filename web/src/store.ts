@@ -1,4 +1,4 @@
-// Model files of the site, kept in the browser (Cache API) once they were read: the next film needs no network. A file is known by its URL and hash, so an update is another one.
+// Model files of the site, kept in the browser (Cache API) once they were read: the next film needs no network. A file is known by its hash, so an update is another one, and the same file at another address is not read again.
 /** A model file of a site */
 export interface File {
   url: string;
@@ -18,19 +18,23 @@ export async function folderAt(path: string): Promise<FileSystemDirectoryHandle>
 // A file in the package of the extension is on this computer as it is, and the Cache API does not take its address
 const packed = ({ url }: File) => new URL(url, location.href).protocol === 'chrome-extension:';
 const key = ({ url, sha256 }: File) => `${new URL(url, location.href).href}?${sha256}`;
+const kept = async (cache: Cache, { sha256 }: File) => (await cache.keys()).find(({ url }) => url.endsWith(`?${sha256}`));
 
-export const has = async (file: File): Promise<boolean> => packed(file) || ('caches' in globalThis && !!(await (await caches.open(NAME)).match(key(file))));
+export const has = async (file: File): Promise<boolean> => packed(file) || ('caches' in globalThis && !!(await kept(await caches.open(NAME), file)));
 
 export async function remove(file: File): Promise<void> {
-  await (await caches.open(NAME)).delete(key(file));
+  const cache = await caches.open(NAME);
+  const there = await kept(cache, file);
+  if (there) await cache.delete(there);
 }
 
 /** From the browser, else from the network, and then kept in the browser (Cache API). progress: 0 to 1 */
 export async function load(file: File, progress?: (share: number) => void, signal?: AbortSignal): Promise<ArrayBuffer> {
   if (packed(file)) return (await fetch(file.url)).arrayBuffer();
   const cache = await caches.open(NAME);
-  const kept = await cache.match(key(file));
-  if (kept) return kept.arrayBuffer();
+  const there = await kept(cache, file);
+  const model = there && (await cache.match(there));
+  if (model) return model.arrayBuffer();
   const failed = (why: unknown) => new DOMException(`${file.url}: ${why}`, 'NetworkError');
   // The browser's own store would keep it a second time
   const answer = await fetch(file.url, { signal, cache: 'no-store' }).catch((e: Error) => {

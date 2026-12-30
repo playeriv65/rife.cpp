@@ -98,7 +98,7 @@ class _Computer {
         'changes': [
           for (final file in [
             r'vs-plugins\rifecpp.dll',
-            r'vs-plugins\models\rife-4.25.lite-exits.gguf',
+            r'vs-plugins\models\rife-4.25-lite-enhanced-20261223.gguf',
             r'portable_config\vs\MEMC_RIFE_VK.vpy',
             r'portable_config\scripts\rife.lua',
             r'portable_config\script-opts\rife.conf',
@@ -211,7 +211,7 @@ void main() {
     expect([for (final (action, _) in computer.done) action], ['player.setup', 'player.check']);
     expect(computer.done.first.$2, {
       'player': _folder,
-      'model': '4.25.lite-exits',
+      'model': 'rife-4.25-lite-enhanced',
       'level': 'balanced',
       'start': 'key',
     });

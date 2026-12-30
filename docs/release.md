@@ -5,10 +5,10 @@
 RIFE Kit and `rife` read the catalog [models/models.json](../models/models.json) from the main branch, so a model is offered as soon as its entry is there, also to programs that are installed already.
 
 1. Make the file, `tools/trained.py` or `tools/convert.py`. A better version of a model keeps its name and gets a later `--date`; else it is a new name. The description must not name runs, computers or people.
-2. Put it into a release of its own that is never changed, as programs compare the checksum: `gh release create models-<date> --prerelease models/rife-<name>.gguf`.
-3. `python tools/catalog.py models-<date> models/rife-<name>.gguf`. For a file that older versions cannot run add `--program <version>`: they show it as needing a newer one. In a new entry write name, tags, publisher and
+2. Its file is called `rife-<name>-<date of the weights>.gguf`; the name of the model in the catalog and for every program is `rife-<name>`. Put it into a release of its own that is never changed, as programs compare the checksum: `gh release create models-<date> --prerelease models/rife-<name>-<date>.gguf`.
+3. `python tools/catalog.py models-<date> models/rife-<name>-<date>.gguf`. For a file that older versions cannot run add `--program <version>`: they show it as needing a newer one. In a new entry write name, tags, publisher and
    descriptions by hand; read those of an old one again.
-4. Commit and push to main. GitHub serves the new list within minutes. Try it: `rife model.list which=all`, `rife model.download model=<name>`.
+4. Commit and push to main. GitHub serves the new list within minutes. Try it: `rife model.list which=all`, `rife model.download model=rife-<name>`.
 5. Start the workflow `site`, which copies file and list to the site.
 
 The packages bring the model `DEFAULT_MODEL` of `tools/package.py`, in the version of the catalog. Fields of the catalog may be added; `schema` rises only when older programs would read it wrongly, and those keep to the copy

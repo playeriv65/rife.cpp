@@ -88,7 +88,7 @@ def make(tmp_path_factory):
 
 def filter_with(small_model, folder, options):
     if GPU:
-        return script(ROOT / 'models/rife-4.25.lite-exits.gguf', folder, options, 'rifecpp')
+        return script(ROOT / 'models/rife-4.25-lite-enhanced-20261223.gguf', folder, options, 'rifecpp')
     return script(small_model, folder, options)
 
 

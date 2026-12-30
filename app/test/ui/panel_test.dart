@@ -56,7 +56,7 @@ void main() {
     await open(tester);
     await tap(tester, '4×');
     await tap(tester, 'For editing (ProRes)');
-    await tap(tester, 'RIFE nightly 2026-12-22, unfinished');
+    await tap(tester, 'Other 2026-12-22, unfinished');
     await tap(tester, '720 lines, 5 blocks');
     files.next = ['/v/a.mp4', '/v/b.mp4'];
     await tap(tester, 'Choose files');
@@ -65,7 +65,7 @@ void main() {
       'input': '/v/a.mp4',
       'fps': '4x',
       'format': 'editing',
-      'model': 'nightly',
+      'model': 'rife-other',
       'level': '720/4',
     });
     expect(find.text('Waiting'), findsOneWidget);

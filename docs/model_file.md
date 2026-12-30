@@ -1,6 +1,6 @@
 # Model file
 
-`rife-<name>.gguf`: [GGUF](https://github.com/ggml-org/ggml/blob/master/docs/gguf.md) version 3, little endian. `tools/convert.py` writes it, `src/core/model.cpp` reads and checks it; `gguf-dump` shows it.
+`rife-<name>-<date>.gguf`; the date is that of the weights and no part of the model's name: [GGUF](https://github.com/ggml-org/ggml/blob/master/docs/gguf.md) version 3, little endian. `tools/convert.py` writes it, `src/core/model.cpp` reads and checks it; `gguf-dump` shows it.
 
 | key | type | |
 |---|---|---|
@@ -46,7 +46,7 @@ With `rife.input` "rgb" the network computes what the PyTorch code of its author
 - One difference is left on purpose: where the optical flow leaves the picture at the right or below, the output repeats the border pixel, and the original reads its black padding there. Frames that are padded by the caller give that too.
 - Not together with `rife.feature_stride` 2, `rife.area_inputs`, `rife.block.image_stem` or 8 bits. Every engine has the kernels but the one for WebGPU, which refuses such a file.
 
-RIFE 4.25.lite against the PyTorch code of its author with fp32, 10 pairs of animation (960x540) and 10 of camera films, 2026-12-29, difference in steps of 255:
+RIFE 4.25 lite against the PyTorch code of its author with fp32, 10 pairs of animation (960x540) and 10 of camera films, 2026-12-29, difference in steps of 255:
 
 | | animation, mean | camera, mean | largest |
 |---|---:|---:|---:|

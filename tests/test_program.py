@@ -24,7 +24,7 @@ NUMBERED = f"nullsrc=s={W}x{H}:r={{rate}},format=yuv444p,geq=lum='60+N+40*sin(X/
 def program(tmp_path_factory, small_model):
     folder = tmp_path_factory.mktemp('program')
     (folder / 'models').mkdir()
-    shutil.copy(small_model, folder / 'models/rife-4.25.lite-exits.gguf')
+    shutil.copy(small_model, folder / 'models/rife-4.25-lite-enhanced-20261223.gguf')
     return Path(shutil.copy(built('rife_program_stub', program=True), folder))
 
 
@@ -563,11 +563,11 @@ def test_levels(rife, clips, program, tmp_path):
     levels = [(frame, *place) for frame, some in places for place in some]
     write(path, layers(random_state((32, 16), 2)), 'five', [4, 2], levels=levels, **ABOUT)
     try:
-        offered = {m['id']: m['levels'] for m in rife('model.list')['items']}['five']
+        offered = {m['id']: m['levels'] for m in rife('model.list')['items']}['rife-five']
         used = {}
         for level in ('balanced', '480/0', '1080/1'):
             output = tmp_path / f'{level.replace("/", "_")}.mkv'
-            rife('video.interpolate', input=clips / 'film.mkv', output=output, model='five', level=level)
+            rife('video.interpolate', input=clips / 'film.mkv', output=output, model='rife-five', level=level)
             used[level] = int(re.findall(r'level (\d)', (tmp_path / 'log').read_text())[-1])
     finally:
         path.unlink()

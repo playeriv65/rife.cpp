@@ -102,14 +102,16 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 ## 模型
 
-自带 `4.25.lite-exits`：RIFE 4.25.lite，由我们微调 10 轮，更快，也能提前结束。它是实验性的原型。从头训练的模型以后发布，`nightly` 是它还没练完的版本。只要模型、不要引擎，可以用 [RIFE-Next](https://github.com/playeriv65/RIFE-Next)，支持 PyTorch、ONNX 和 LiteRT。
+自带 **RIFE 4.25 lite enhanced**：由我们在 RIFE 4.25 lite 的权重上微调 10 轮，更快，也能提前结束。它是实验性的原型。用于 PyTorch、ONNX 和 LiteRT 的版本在 [RIFE-Next](https://github.com/playeriv65/RIFE-Next)。
+
+从 0.2.2 版起可以下载 [hzwer](https://github.com/hzwer/Practical-RIFE) 的原版 **RIFE 4.25 lite**，画面与原版一致，不能在浏览器里用：
 
 ```
 ./rife model.list which=all
-./rife model.download model=nightly
+./rife model.download model=rife-4.25-lite
 ```
 
-源代码里的 `tools/convert.py` 可以把 RIFE 4.25 或 4.25.lite 的 `flownet.pkl` 转成模型文件，画面与原版一致；加上 `--luma` 后网络只看亮度，更快，也能在浏览器里用。
+源代码里的 `tools/convert.py` 可以把 RIFE 4.25 或 4.25 lite 的 `flownet.pkl` 转成模型文件，画面与原版一致；加上 `--luma` 后网络只看亮度，更快，也能在浏览器里用。
 
 ## 在程序和播放器里使用
 
@@ -150,8 +152,8 @@ cmake --build build --config Release --parallel 8
 
 加上 `-DRIFE_CUDA=ON` 会同时编译 CUDA 引擎（[docs/cuda.md](docs/cuda.md)）。在 Apple 芯片的 Mac 上，同样的命令编译的是 Metal 引擎，代替 Vulkan（[docs/metal.md](docs/metal.md)）。
 
-默认模型用 `rife model.download model=4.25.lite-exits` 下载。内核的说明见 [docs/vulkan.md](docs/vulkan.md)。
+默认模型用 `rife model.download model=rife-4.25-lite-enhanced` 下载。内核的说明见 [docs/vulkan.md](docs/vulkan.md)。
 
 ## 许可证
 
-Apache-2.0。`4.25.lite-exits` 的权重是 MIT，源自 hzwer 的权重，版权归 hzwer 所有。使用和参考的其他项目见 [NOTICE](NOTICE)。Windows 的程序还没有签名：[代码签名政策](docs/code_signing.md)。
+Apache-2.0。两个模型的权重是 MIT，版权归 hzwer 所有。使用和参考的其他项目见 [NOTICE](NOTICE)。Windows 的程序还没有签名：[代码签名政策](docs/code_signing.md)。

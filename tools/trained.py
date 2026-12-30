@@ -1,9 +1,9 @@
 """Makes a model file from weights of the research repository, and refuses to write it unless it computes what that repository's network does.
 
-  python tools/trained.py <run folder> --out models/rife-nightly.gguf --note "scores and weak points"             the run's last EMA, or that of --epoch
-  python tools/trained.py weights.pkl --recipe configs/x.toml --name "..." --license MIT --note "..." --out models/rife-x.gguf
+  python tools/trained.py <run folder> --name "..." --note "scores and weak points" --out models/rife-x-20261223.gguf      the run's last EMA, or that of --epoch
+  python tools/trained.py weights.pkl --recipe configs/x.toml --name "..." --license MIT --note "..." --out models/rife-x-20261223.gguf
 
-A run folder makes an unfinished model with the name nightly-<date>. RIFE_RESEARCH: checkout of the research repository."""
+A run folder makes an unfinished model. RIFE_RESEARCH: checkout of the research repository."""
 
 import argparse
 import datetime
@@ -84,7 +84,7 @@ def main():
     ap.add_argument('--note', required=True)
     ap.add_argument('--epoch', type=int, help='of a run folder; default: the last one')
     ap.add_argument('--recipe', help='of a weights file')
-    ap.add_argument('--name', help='of a weights file')
+    ap.add_argument('--name', required=True)
     ap.add_argument('--license', default='Apache-2.0')
     ap.add_argument('--output-filter', choices=('bspline9', 'catmull_rom'), help='default: that of the training')
     ap.add_argument(
@@ -103,10 +103,9 @@ def main():
         )[-1]
         epoch = int(weights.stem.split('_')[1])
         recipe = json.loads((a.source / 'run_config.json').read_text())['recipe']
-        name = 'RIFE nightly'
         note = f'Unfinished network of rife.cpp, still in training; it changes without notice. Epoch {epoch}. {a.note}'
     else:
-        weights, recipe, name, note = a.source, str(Path(a.recipe).resolve()), a.name, a.note
+        weights, recipe, note = a.source, str(Path(a.recipe).resolve()), a.note
     state = {
         k.removeprefix('module.'): v for k, v in torch.load(weights, map_location='cpu', weights_only=True).items()
     }
@@ -127,7 +126,7 @@ def main():
         about = {'date': a.date, 'unfinished': run, 'description': note, 'license': a.license, 'int8': a.int8}
         about |= {'area_inputs': area_inputs, 'reduction_width': a.reduction_width}
         scales = recipe['student_scale']['default']
-        write(path, layers(state), name, scales, dilations, output_filter, levels, **about)
+        write(path, layers(state), a.name, scales, dilations, output_filter, levels, **about)
 
     # Compared as it was trained: with the training's filter, the whole picture, without the engine's own parts
     part = a.out.with_suffix('.part')
@@ -142,7 +141,7 @@ def main():
             f'the file computes another picture than the training network: difference {worst:.4f}, limit {LIMIT}'
         )
     file(a.out, a.output_filter or output_filter, LEVELS, checked)
-    print(f'{a.out}: {name}, {weights}, difference to the training network {worst:.5f}')
+    print(f'{a.out}: {a.name}, {weights}, difference to the training network {worst:.5f}')
 
 
 if __name__ == '__main__':

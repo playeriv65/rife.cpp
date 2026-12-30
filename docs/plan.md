@@ -1,7 +1,7 @@
 # Plan of rife.cpp 0.1
 
-One library that computes the frames between two video frames with RIFE, on GPUs with Vulkan. First use: real-time playback in mpv through VapourSynth, as mpv-lazy users do it. Default weights: Practical-RIFE
-4.25.lite, fine-tuned so that early blocks also give good frames. Aim: several times faster than ncnn, a download of 11 MB per model instead
+One library that computes the frames between two video frames with RIFE, on GPUs with Vulkan. First use: real-time playback in mpv through VapourSynth, as mpv-lazy users do it. Default weights:
+RIFE 4.25 lite, fine-tuned so that early blocks also give good frames. Aim: several times faster than ncnn, a download of 11 MB per model instead
 of the 2.7 GB TensorRT package, no engine build of 1 to 10 minutes for every new resolution.
 
 ## What the users of the existing tools ask for
@@ -65,10 +65,10 @@ The program `rife` holds the only list of operations (`docs/cli.md`): the comman
 
 | name | | |
 |---|---|---|
-| `4.25.lite-exits` | default, an experimental prototype | fine-tuned from the author's 4.25.lite so that block 3 also gives good frames; luma input, features at half resolution, a lighter block 4 |
-| `nightly` | unfinished | our own network from scratch, still in training. Changes without notice; its metadata names epoch, date, scores and weak points |
+| `rife-4.25-lite-enhanced` | default, an experimental prototype | fine-tuned from the author's RIFE 4.25 lite so that block 3 also gives good frames; luma input, features at half resolution, a lighter block 4 |
+| `rife-4.25-lite` | to be downloaded | the author's weights as they are, RGB input; gives the pictures of the original PyTorch code. Not in browsers |
 
-More of them can be downloaded (`docs/release.md`). `tools/trained.py` makes both in one step from the research repository and writes nothing if the file computes another picture than the training network.
+How a model is published: `docs/release.md`. `tools/trained.py` makes the first in one step from the research repository and writes nothing if the file computes another picture than the training network; `tools/convert.py` makes the second.
 
 ## Players
 

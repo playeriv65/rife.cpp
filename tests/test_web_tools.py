@@ -92,7 +92,7 @@ def folder(tmp_path_factory, small_model):
 @pytest.fixture(scope='module')
 def program(folder):
     (folder / 'models').mkdir()
-    shutil.copy(folder / 'model.gguf', folder / 'models/rife-4.25.lite-exits.gguf')
+    shutil.copy(folder / 'model.gguf', folder / 'models/rife-4.25-lite-enhanced-20261223.gguf')
     return Path(shutil.copy(built('rife_program_stub', program=True), folder))
 
 

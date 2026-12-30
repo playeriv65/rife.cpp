@@ -2,20 +2,21 @@
   "schema": 1,
   "models": [
     {
-      "id": "4.25.lite-exits",
-      "name": "RIFE 4.25 lite",
+      "id": "rife-4.25-lite-enhanced",
+      "name": "RIFE 4.25 lite enhanced",
       "date": "2026-12-23",
       "tags": [
         "recommended"
       ],
       "license": "MIT",
-      "url": "https://github.com/playeriv65/rife.cpp/releases/download/models-20261223/rife-4.25.lite-exits.gguf",
+      "url": "https://github.com/playeriv65/rife.cpp/releases/download/models-20261230/rife-4.25-lite-enhanced-20261223.gguf",
       "size": 11197952,
       "sha256": "272865839c49405985e58851e9ffaf49024c0d9509e14db5138dbd6403c9befb",
       "minAppVersion": "0.1.0",
+      "input": "luma",
       "description": {
-        "en-US": "RIFE 4.25.lite by hzwer, fine-tuned by us for 10 epochs so that it is faster and can stop early. Experimental.",
-        "zh-CN": "基于 hzwer 的 RIFE 4.25.lite 微调，速度更快。"
+        "en-US": "RIFE 4.25 lite by hzwer, fine-tuned by us for 10 epochs so that it is faster and can stop early. Experimental.",
+        "zh-CN": "基于 hzwer 的 RIFE 4.25 lite 微调，速度更快。"
       },
       "publisher": {
         "name": "rife.cpp, after hzwer",
@@ -23,24 +24,23 @@
       }
     },
     {
-      "id": "nightly",
-      "name": "RIFE nightly",
-      "date": "2026-12-22",
-      "tags": [
-        "unfinished"
-      ],
-      "license": "Apache-2.0",
-      "url": "https://github.com/playeriv65/rife.cpp/releases/download/models-20261223/rife-nightly.gguf",
-      "size": 11237408,
-      "sha256": "9b5bd2a54f4b8d275618b2742edecac9c795cc01f6eee2d4a1d18c1a0c988086",
-      "minAppVersion": "0.1.0",
+      "id": "rife-4.25-lite",
+      "name": "RIFE 4.25 lite",
+      "date": "2024-10-20",
+      "tags": [],
+      "license": "MIT",
+      "url": "https://github.com/playeriv65/rife.cpp/releases/download/models-20261230/rife-4.25-lite.gguf",
+      "size": 11262432,
+      "sha256": "ce332b378ccbc043a1f8df0e5362e14bf62641fb7e6d6abbc3f0997ceed196ce",
+      "minAppVersion": "0.2.2",
+      "input": "rgb",
       "description": {
-        "en-US": "Our own network, trained from scratch and still in training. Weak at large motion in 4K.",
-        "zh-CN": "从零训练的新模型，仍在训练中，4K 大幅运动的效果较弱。"
+        "en-US": "The original weights by hzwer. Not for browsers.",
+        "zh-CN": "hzwer 的原版权重，不能在浏览器里用。"
       },
       "publisher": {
-        "name": "rife.cpp",
-        "url": "https://github.com/playeriv65/rife.cpp"
+        "name": "hzwer",
+        "url": "https://github.com/hzwer/Practical-RIFE"
       }
     }
   ]

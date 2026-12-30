@@ -48,8 +48,8 @@ class Kit:
             (self.parts / 'potplayer' / name).parent.mkdir(parents=True, exist_ok=True)
             (self.parts / 'potplayer' / name).write_bytes(name.encode())
         self.registry = folder / 'registry.json'
-        for name in ('4.25.lite-exits', 'other'):
-            shutil.copy(model, self.models / f'rife-{name}.gguf')
+        for name in ('rife-4.25-lite-enhanced', 'rife-other'):
+            shutil.copy(model, self.models / f'{name}.gguf')
         monkeypatch.setenv('RIFE_PLAYER_PLACES', str(self.computer))
         monkeypatch.setenv('RIFE_PLAYER_SETTINGS', str(self.registry))
         monkeypatch.setenv('LOCALAPPDATA' if sys.platform == 'win32' else 'XDG_DATA_HOME', str(folder / 'data'))
@@ -155,7 +155,7 @@ def test_what_was_there_comes_back_byte_for_byte(kit, keys):
     changes = {Path(c['file']).relative_to(player).as_posix(): c['change'] for c in plan['changes']}
     assert changes == {
         'vs-plugins/rifecpp.dll': 'add',
-        'vs-plugins/models/rife-4.25.lite-exits.gguf': 'add',
+        'vs-plugins/models/rife-4.25-lite-enhanced.gguf': 'add',
         'portable_config/vs/MEMC_RIFE_VK.vpy': 'replace',
         'portable_config/scripts/rife.lua': 'add',
         'portable_config/script-opts/rife.conf': 'add',
@@ -182,15 +182,15 @@ def test_twice_is_as_once(kit):
     once = tree(player)
     assert kit('player.setup', player=player)['changes'] == []
     assert tree(player) == once
-    changes = kit('player.setup', player=player, level='smooth', start='key', model='other')['changes']
+    changes = kit('player.setup', player=player, level='smooth', start='key', model='rife-other')['changes']
     assert {(Path(c['file']).name, c['change']) for c in changes} == {
         ('rife.conf', 'replace'),
         ('rife-other.gguf', 'add'),
-        ('rife-4.25.lite-exits.gguf', 'remove'),
+        ('rife-4.25-lite-enhanced.gguf', 'remove'),
     }
     assert not any(c.get('changed_since') for c in changes)
     setup = kit.item()['setup']
-    assert setup == {'model': 'other', 'level': 'smooth', 'start': 'key', 'key': 'TAB', 'status_key': 'Shift+TAB'}
+    assert setup == {'model': 'rife-other', 'level': 'smooth', 'start': 'key', 'key': 'TAB', 'status_key': 'Shift+TAB'}
     kit('player.restore', player=player)
     assert tree(player) == before
 
@@ -391,7 +391,7 @@ def test_potplayer_and_its_settings_come_back(kit, settings, others):
     changes = {Path(c['file']).relative_to(player).as_posix(): c['change'] for c in files}
     assert changes == {
         'vs-plugins/rifecpp.dll': 'add',
-        'vs-plugins/models/rife-4.25.lite-exits.gguf': 'add',
+        'vs-plugins/models/rife-4.25-lite-enhanced.gguf': 'add',
         'rife-kit/MEMC_RIFE_VK.vpy': 'add',
         **dict.fromkeys(RUNTIME, 'add'),
         'python.exe': 'replace',

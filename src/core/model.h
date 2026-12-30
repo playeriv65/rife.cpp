@@ -23,9 +23,6 @@ struct Block {
   int output_grid() const { return scale * output_stride; }
 };
 
-// The file of a model: rife-<name>.gguf in `folder` for a name like 4.25.lite, or the path itself (it has a slash or ends in .gguf)
-std::string model_file(const std::string& folder, const std::string& model);
-
 struct Level {
   int frame;  // for frames with at most so many pixels on the shorter side, 0: any
   int lines;  // most pixels on the shorter side of the network's picture, 0: all

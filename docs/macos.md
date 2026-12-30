@@ -8,7 +8,7 @@ On a Mac with Xcode, Flutter 3.47.7, cmake, meson, ninja, pkg-config and GNU tar
 
 ```
 players/mpv/build_macos.sh <work folder> player                             # mpv with our filter, FFmpeg and MoltenVK, about 15 minutes
-app/tool/build_macos.sh player rife-4.25.lite-exits.gguf tears-of-steel.mp4  # RIFE Kit.app and a disk image with it
+app/tool/build_macos.sh player rife-4.25-lite-enhanced-20261223.gguf tears-of-steel.mp4  # RIFE Kit.app and a disk image with it
 ```
 
 `.github/workflows/macos.yml` does the same on a Mac of GitHub, with the tests: pages, tools with the network on the GPU, and the player with real mouse and keys (`app/window_test`).

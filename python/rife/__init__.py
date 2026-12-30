@@ -31,7 +31,7 @@ from .library import BACKEND, BGR, PARTS, PROCESSOR, RGB, WRONG_PICTURE, Error, 
 __all__ = ['PARTS', 'Error', 'Interpolator', 'Picture', 'count', 'devices']
 
 HERE = Path(__file__).parent
-MODEL = HERE / 'rife-4.25.lite-exits.gguf'
+MODEL = HERE / 'rife-4.25-lite-enhanced-20261223.gguf'
 NEAR = 1e-3  # of the time between two pictures: the picture itself is taken
 CUT, SAME = 0.8, 1  # limits for rife_compare, src/core/compare.h
 IDS = itertools.count()

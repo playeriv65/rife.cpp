@@ -270,7 +270,7 @@ MB: through memory for one new frame with 6 MB of cache, `bench/budget.py`.
 
 What the README and the front page of the site give: ms from the submission of one new frame to the end of the wait for the GPU, 1080p, at the time 0.5, one frame after the other at full load after warming up. As in a video, what was computed for the older frame is
 kept. The frames are in the memory of the GPU before and after and have three full planes (YUV 4:4:4, 8 bits), as much as the RGB that the other engines of the next section get, so that one card has one number everywhere.
-Reading and writing the video and copies between main memory and the GPU are not in it. `bench --end-to-end` with the bundled model, `4.25.lite-exits`:
+Reading and writing the video and copies between main memory and the GPU are not in it. `bench --end-to-end` with the bundled model, `rife-4.25-lite-enhanced`:
 
 | device | level | mean | P90 | P95 | P99 | largest |
 |---|---|---:|---:|---:|---:|---:|
@@ -358,7 +358,7 @@ As in a video, the features of the older frame are there already; in the last co
 | ONNX Runtime, CUDA | 1.29 | 300 | 15.1 | 15.2 | 15.2 | 15.2 | 15.3 | 16.8 |
 | TensorRT, its own API | 10.13 | 1000 | 6.40 | 6.42 | 6.43 | 6.44 | 6.75 | 7.19 |
 | rife.cpp, Vulkan, `all/4` | this one | 2000 | 2.60 | 2.66 | 2.68 | 2.71 | 2.83 | 2.97 |
-| **the bundled model, 4.25.lite-exits** | | | | | | | | |
+| **the bundled model, RIFE 4.25 lite enhanced** | | | | | | | | |
 | rife.cpp, Vulkan, `all/4` | this one | 4000 | 2.15 | 2.22 | 2.24 | 2.27 | 2.48 | 2.54 |
 | rife.cpp, Vulkan, `720/4` | this one | 4000 | 1.41 | 1.48 | 1.51 | 1.54 | 1.82 | 1.64 |
 | rife.cpp, Vulkan, `720/3` | this one | 4000 | 1.02 | 1.03 | 1.04 | 1.08 | 1.24 | 1.33 |

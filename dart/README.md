@@ -4,7 +4,7 @@ More pictures per second for a film, an animation or a burst of photos, computed
 
 ```sh
 dart pub add rife_cpp --git-url=https://github.com/playeriv65/rife.cpp --git-path=dart
-curl -Lo model.gguf https://github.com/playeriv65/rife.cpp/releases/download/models-20261223/rife-4.25.lite-exits.gguf
+curl -Lo model.gguf https://github.com/playeriv65/rife.cpp/releases/download/models-20261230/rife-4.25-lite-enhanced-20261223.gguf
 ```
 
 ```dart

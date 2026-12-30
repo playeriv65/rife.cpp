@@ -52,7 +52,7 @@ void main() {
   test('the first start compiles, measures, and the presets become ready one after the other', () async {
     await computer.start();
     final run = computer.rife.speedTests.single;
-    expect(run.arguments, {'model': '4.25.lite-exits'});
+    expect(run.arguments, {'model': 'rife-4.25-lite-enhanced'});
     expect(computer.rows, ['waiting 360/3', 'waiting 720/3', 'waiting 720/4']);
 
     run.compiles({
@@ -258,7 +258,7 @@ void main() {
     }
     computer.store.values = {
       'speed': {
-        'a AMD 26.10.1 4.25.lite-exits 2026-12-22 0.1.0': {...old, 'at': '2026-12-25T12:00:00.000'},
+        'a AMD 26.10.1 rife-4.25-lite-enhanced 2026-12-22 0.1.0': {...old, 'at': '2026-12-25T12:00:00.000'},
       },
     };
     await computer.start();

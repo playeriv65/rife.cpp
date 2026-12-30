@@ -12,7 +12,8 @@ import 'rife.g.dart';
 ///
 /// It is not in this package: ship it as a file of the app or download it at the first start, compare [modelSha256],
 /// and give its path to [Interpolator.new].
-const modelUrl = 'https://github.com/playeriv65/rife.cpp/releases/download/models-20261223/rife-4.25.lite-exits.gguf';
+const modelUrl =
+    'https://github.com/playeriv65/rife.cpp/releases/download/models-20261230/rife-4.25-lite-enhanced-20261223.gguf';
 
 /// The SHA-256 of the file at [modelUrl], in hexadecimal.
 const modelSha256 = '272865839c49405985e58851e9ffaf49024c0d9509e14db5138dbd6403c9befb';

@@ -87,7 +87,7 @@ Smoothing _made(String level, {int leftOut = 0, double ms = 4.2}) =>
 
 /// What the speed test found earlier.
 Json _known() => {
-  'speed': {'a AMD 26.10.1 4.25.lite-exits 2026-12-22 0.1.0': contract.presets()},
+  'speed': {'a AMD 26.10.1 rife-4.25-lite-enhanced 2026-12-22 0.1.0': contract.presets()},
 };
 
 void main() {
@@ -616,7 +616,7 @@ void main() {
   testWidgets('the speed test runs at the first start, and its result is used', (tester) async {
     await open(tester);
     await wait(tester);
-    expect(rife.speedTests.single.arguments, {'model': '4.25.lite-exits'});
+    expect(rife.speedTests.single.arguments, {'model': 'rife-4.25-lite-enhanced'});
     rife.speedTests.last.finishTest();
     await tester.pumpAndSettle();
     files.next = [_film];
@@ -626,7 +626,7 @@ void main() {
 
     // The next start of the program knows it
     final speed = (store.values['speed']! as Json).entries.single;
-    expect(speed.key, 'a AMD 26.10.1 4.25.lite-exits 2026-12-22 0.1.0');
+    expect(speed.key, 'a AMD 26.10.1 rife-4.25-lite-enhanced 2026-12-22 0.1.0');
     expect((speed.value! as Json).keys, ['sizes', 'device', 'processor', 'rates', 'at']);
     await tester.pumpWidget(const SizedBox());
     await open(tester);
@@ -878,11 +878,11 @@ void main() {
       expect(find.text('2027-01-01  ·  12 MB  ·  Not downloaded'), findsOneWidget);
       expect(find.text('2027-02-01  ·  30 MB  ·  Needs RIFE Kit 0.2.0'), findsOneWidget);
       expect(find.text('Sharper.'), findsOneWidget);
-      const exits = 'RIFE 4.25 lite', nightly = 'RIFE nightly, unfinished';
-      expect(button(exits, 'In use'), findsOneWidget);
-      expect(button(exits, 'Remove'), findsNothing);
-      expect(button(nightly, 'Use'), findsOneWidget);
-      expect(button(nightly, 'Remove'), findsOneWidget);
+      const enhanced = 'RIFE 4.25 lite enhanced', other = 'Other, unfinished';
+      expect(button(enhanced, 'In use'), findsOneWidget);
+      expect(button(enhanced, 'Remove'), findsNothing);
+      expect(button(other, 'Use'), findsOneWidget);
+      expect(button(other, 'Remove'), findsOneWidget);
       expect(button('New', 'Download'), findsOneWidget);
       expect(button('Later', 'Download'), findsNothing);
     });
@@ -930,7 +930,7 @@ void main() {
       rife.models.removeLast();
       rife.runs.last.done();
       await tester.pumpAndSettle();
-      expect(button('RIFE 4.25 lite', 'In use'), findsOneWidget);
+      expect(button('RIFE 4.25 lite enhanced', 'In use'), findsOneWidget);
     });
 
     testWidgets('the chosen one goes to the player and is tested', (tester) async {
@@ -940,16 +940,16 @@ void main() {
       rife.speedTests.single.finishTest();
       await show(tester);
       await tap(tester, find.text('Use'));
-      expect(rife.speedTests.last.arguments, {'model': 'nightly'});
+      expect(rife.speedTests.last.arguments, {'model': 'rife-other'});
       rife.speedTests.last.finishTest();
       await tester.pumpAndSettle();
-      expect((store.values['speed']! as Json).keys.last, 'a AMD 26.10.1 nightly 2026-12-22 0.1.0');
+      expect((store.values['speed']! as Json).keys.last, 'a AMD 26.10.1 rife-other 2026-12-22 0.1.0');
 
       await tap(tester, find.text('Player').first);
       files.next = [_film];
       await tap(tester, find.text('Open file'));
       await report(tester, _playing());
-      expect(player.smoothed.single!.model, '/u/nightly.gguf');
+      expect(player.smoothed.single!.model, '/u/other.gguf');
     });
 
     testWidgets('a test that another choice ends leaves no results', (tester) async {
@@ -958,8 +958,8 @@ void main() {
       await show(tester);
       await tap(tester, find.text('Use'));
       expect(rife.speedTests.map((test) => (test.arguments['model'], test.aborted)), [
-        ('4.25.lite-exits', true),
-        ('nightly', false),
+        ('rife-4.25-lite-enhanced', true),
+        ('rife-other', false),
       ]);
       expect(store.values['speed'], isNull);
     });

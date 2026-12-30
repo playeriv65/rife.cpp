@@ -11,6 +11,7 @@
 #include <thread>
 
 #include "../src/core/levels.h"
+#include "../src/core/model_name.h"
 #include "../src/core/parts.h"
 #include "../src/core/without_gpu.h"
 #include "action.h"
@@ -481,7 +482,7 @@ Json video_frames(const Arguments& a, const Run& run) {
 
 const Parameter kInput{"input", Parameter::kString, "video file", {}, true, {}, {}, ""};
 const Parameter kOutput{"output", Parameter::kString, "file to write; default: beside the input, with an addition to its name", {}, false, {}, {}, ""};
-const Parameter kModel{"model", Parameter::kString, "network that makes the frames", "4.25.lite-exits", false, {}, {}, "model.list"};
+const Parameter kModel{"model", Parameter::kString, "network that makes the frames", kDefaultModel, false, {}, {}, "model.list"};
 const Parameter kLevel{
     "level",
     Parameter::kString,

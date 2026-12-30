@@ -34,11 +34,13 @@ class DesktopBrowsers implements Browsers {
   /// What belongs into [folder], by its name there.
   Future<Map<String, File>> _files() async {
     final models = jsonDecode(await File(p.join(_brought, 'files', 'models.json')).readAsString()) as Map;
-    final model = ((models['models'] as List).single as Map)['id'];
+    final model = ((models['models'] as List).single as Map)['id']! as String;
+    final named = RegExp('^${RegExp.escape(model)}(-\\d{8})?\\.gguf\$'); // with the day of its weights
     return {
       await for (final file in Directory(_brought).list(recursive: true))
         if (file is File) p.relative(file.path, from: _brought): file,
-      p.join('files', 'model.gguf'): File(p.join(_folders.program, 'tools', 'models', 'rife-$model.gguf')),
+      await for (final file in Directory(p.join(_folders.program, 'tools', 'models')).list())
+        if (file is File && named.hasMatch(p.basename(file.path))) p.join('files', 'model.gguf'): file,
     };
   }
 

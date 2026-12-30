@@ -24,7 +24,9 @@ def test_every_frame_arrives(make, tmp_path, name):  # noqa: F811
     status, film = tmp_path / 'status', tmp_path / 'film.mkv'
     run(FFMPEG, '-v', 'error', '-stream_loop', 60 // FILMS[name].seconds, '-i', make(name), '-c', 'copy', film)
     size = {'Screen_W': 2560, 'Screen_H': 1440} if FILMS[name].seen else {}
-    file = script(ROOT / 'models/rife-4.25.lite-exits.gguf', tmp_path, {**size, 'Status': str(status)}, 'rifecpp')
+    file = script(
+        ROOT / 'models/rife-4.25-lite-enhanced-20261223.gguf', tmp_path, {**size, 'Status': str(status)}, 'rifecpp'
+    )
     player = Player(film, tmp_path, '--no-config', '--vo=gpu-next', '--gpu-context=x11vk', '--fullscreen', f'--vf=vapoursynth={file}:concurrent-frames=6')  # fmt: skip
     get = lambda name: player.command('get_property', name)
     eventually(lambda: status.exists() and json.loads(status.read_text()).get('new_frames'), 90)

@@ -1,6 +1,6 @@
 # Levels: the speeds of a model
 
-A level is the size of the picture that the network sees together with the block after which it stops. Which ones are worth having was measured on 2026-12-22 with the weights of `4.25.lite-exits`, the
+A level is the size of the picture that the network sees together with the block after which it stops. Which ones are worth having was measured on 2026-12-22 with the first weights of `rife-4.25-lite-enhanced`, the
 correction of the flow and the B-spline output, on 13 sets of videos. A level is taken by itself only if no other one is as good for less work. It is written as lines and block: `720/4`, `all/4`.
 
 | frames | levels, fastest first (lines of the network's picture / last block) | also there, taken only when it is named |

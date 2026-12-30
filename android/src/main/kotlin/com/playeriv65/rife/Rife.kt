@@ -248,8 +248,8 @@ public class Rife internal constructor(private val library: Library, private val
     }
 
     public companion object {
-        /** The network for [open]: RIFE 4.25 lite, retrained. MIT license. */
-        public const val MODEL_URL: String = "https://github.com/playeriv65/rife.cpp/releases/download/models-20261223/rife-4.25.lite-exits.gguf"
+        /** The network for [open]: RIFE 4.25 lite enhanced. MIT license. */
+        public const val MODEL_URL: String = "https://github.com/playeriv65/rife.cpp/releases/download/models-20261230/rife-4.25-lite-enhanced-20261223.gguf"
         public const val MODEL_SHA256: String = "272865839c49405985e58851e9ffaf49024c0d9509e14db5138dbd6403c9befb"
         public const val MODEL_BYTES: Long = 11197952
 

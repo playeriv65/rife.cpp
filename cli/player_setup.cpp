@@ -26,7 +26,7 @@ const char* const kPotPlayer = "PotPlayerMini64.exe";
 const char* const kStatus = "portable_config/rife-status.json";  // rife.lua has it while a video plays
 const char* const kPlugin = "vs-plugins/rifecpp.dll";
 const char* const kKeys = "portable_config/scripts/rife.lua";
-std::string model_path(const std::string& id) { return "vs-plugins/models/rife-" + id + ".gguf"; }  // the plugin looks beside itself
+std::string model_path(const std::string& id) { return "vs-plugins/models/" + id + ".gguf"; }  // the plugin looks beside itself
 const char* const kBegin = "# >>> RIFE Kit";
 const char* const kEnd = "# <<< RIFE Kit";
 

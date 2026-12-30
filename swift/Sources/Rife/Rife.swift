@@ -12,7 +12,7 @@ public enum Rife {
   public static let version = String(cString: rife_version())
 
   /// The default model, 11 MB, as models/models.json has it (tests/test_models.py compares them). It is not in the package: put the file into your app, or download it when the app needs it
-  public static let model = URL(string: "https://github.com/playeriv65/rife.cpp/releases/download/models-20261223/rife-4.25.lite-exits.gguf")!
+  public static let model = URL(string: "https://github.com/playeriv65/rife.cpp/releases/download/models-20261230/rife-4.25-lite-enhanced-20261223.gguf")!
   public static let modelSHA256 = "272865839c49405985e58851e9ffaf49024c0d9509e14db5138dbd6403c9befb"
 }
 

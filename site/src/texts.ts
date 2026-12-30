@@ -58,8 +58,8 @@ const en = {
   models: 'Models',
   // models.json has its own, which installed programs show
   about: {
-    '4.25.lite-exits': 'Fine-tuned from RIFE 4.25.lite by hzwer, for higher speed.',
-    nightly: 'A new model trained from scratch.',
+    'rife-4.25-lite-enhanced': 'Fine-tuned from RIFE 4.25 lite by hzwer, for higher speed.',
+    'rife-4.25-lite': 'The original weights by hzwer. Does not run in browsers.',
   } as Record<string, string>,
   tags: { recommended: 'recommended', unfinished: 'in training' } as Record<string, string>,
   publishers: { 'rife.cpp, after hzwer': "rife.cpp, based on hzwer's model" } as Record<string, string>,
@@ -85,7 +85,7 @@ const en = {
   ] as [string, string][],
   credits: 'Credits',
   privacy: 'Privacy policy of the browser extension',
-  rife: ['The network architecture is', 'by hzwer et al.; the default model is fine-tuned from 4.25.lite.'],
+  rife: ['The network architecture is', 'by hzwer et al.; the default model is fine-tuned from RIFE 4.25 lite.'],
   player: 'RIFE Kit uses mpv for playback and FFmpeg for reading and writing files. Source code of the versions in the packages:',
 };
 const zh: typeof en = {
@@ -136,7 +136,7 @@ const zh: typeof en = {
   github: '从 GitHub 下载',
   changes: '更新内容',
   models: '模型',
-  about: { '4.25.lite-exits': '基于 hzwer 的 RIFE 4.25.lite 微调，速度更快。', nightly: '从零训练的新模型。' },
+  about: { 'rife-4.25-lite-enhanced': '基于 hzwer 的 RIFE 4.25 lite 微调，速度更快。', 'rife-4.25-lite': 'hzwer 的原版权重，不能在浏览器里用。' },
   tags: { recommended: '推荐', unfinished: '训练中' },
   publishers: { 'rife.cpp, after hzwer': 'rife.cpp，基于 hzwer 的模型' },
   sums: '校验码（SHA-256）',
@@ -161,7 +161,7 @@ const zh: typeof en = {
   ],
   credits: '致谢',
   privacy: '浏览器插件隐私政策',
-  rife: ['网络架构来自 hzwer 等人的', '，默认模型基于 4.25.lite 微调。'],
+  rife: ['网络架构来自 hzwer 等人的', '，默认模型基于 RIFE 4.25 lite 微调。'],
   player: 'RIFE Kit 使用 mpv 播放视频，使用 FFmpeg 读写文件。安装包所含版本的源代码：',
 };
 export const texts: Record<Language, typeof en> = { en, zh };

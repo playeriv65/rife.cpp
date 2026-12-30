@@ -31,7 +31,7 @@ OURS = {
     'engine': ['rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-cuda.dll'],
     'kit': ['RIFE-Kit.exe', 'rife.exe', 'rife.dll', 'rife-cuda.dll', 'rifecpp.dll'],
 }
-DEFAULT_MODEL = 'rife-4.25.lite-exits.gguf'
+DEFAULT_MODEL = 'rife-4.25-lite-enhanced-20261223.gguf'
 # The demo: the name in the release with the models and in the folder `demo`, SHA-256
 DEMO = 'tears-of-steel.mp4', 'daa30fba4399e71b007fb34c183b7f469399f8eb8d3b793d0785ba8781a131c2'
 
@@ -96,7 +96,7 @@ def checksum(data):
 
 def model(folder):
     catalog = json.loads((ROOT / 'models/models.json').read_text(encoding='utf-8'))
-    (entry,) = (m for m in catalog['models'] if f'rife-{m["id"]}.gguf' == DEFAULT_MODEL)
+    (entry,) = (m for m in catalog['models'] if m['url'].endswith(f'/{DEFAULT_MODEL}'))
     with urllib.request.urlopen(entry['url']) as r:
         data = r.read()
     if (found := checksum(data)) != entry['sha256']:

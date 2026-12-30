@@ -45,5 +45,5 @@ The tests of the engine behind it need the library for the computer itself, on M
 
 ```
 cmake -S .. -B ../build-jni -DRIFE_ANDROID=ON -DRIFE_CLI=OFF && cmake --build ../build-jni --target rife_jni
-RIFE_STEP="plain texels" gradle testDebugUnitTest -PhostLibrary=$PWD/../build-jni -Pmodel=$PWD/../models/rife-4.25.lite-exits.gguf
+RIFE_STEP="plain texels" gradle testDebugUnitTest -PhostLibrary=$PWD/../build-jni -Pmodel=$PWD/../models/rife-4.25-lite-enhanced-20261223.gguf
 ```

@@ -97,8 +97,8 @@ def test_one_script_for_new_frames_at_a_time(other):
 
 def test_a_preset_is_what_was_measured_here():
     assert Mpv().given['Level'] == 'quality' and 'Model' not in Mpv().given
-    mpv = Mpv(level='balanced', model='nightly', balanced='1080:720/3,2160:480/3')
-    assert mpv.given['Level'] == {'1080': 'max-720/3', '2160': 'max-480/3'} and mpv.given['Model'] == 'nightly'
+    mpv = Mpv(level='balanced', model='rife-x', balanced='1080:720/3,2160:480/3')
+    assert mpv.given['Level'] == {'1080': 'max-720/3', '2160': 'max-480/3'} and mpv.given['Model'] == 'rife-x'
     for level in ('smooth', '720/4'):
         mpv.messages['level'](level)
         assert mpv.given['Level'] == level

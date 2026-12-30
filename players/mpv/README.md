@@ -23,7 +23,7 @@ and is five times as large (3.2 MB of `libavformat.so` instead of 0.6). On Windo
 
 For another system: put `include/rife.h` into `video/filter` of mpv 0.42.0, apply the patches, and build mpv as usual. The filter finds the library as `librife.so`, `librife.dylib` or `rife.dll`, or where `library` says:
 
-    mpv --hwdec=auto-copy --vf=rife:model=rife-4.25.lite-exits.gguf film.mkv
+    mpv --hwdec=auto-copy --vf=rife:model=rife-4.25-lite-enhanced-20261223.gguf film.mkv
 
 | option | |
 |---|---|

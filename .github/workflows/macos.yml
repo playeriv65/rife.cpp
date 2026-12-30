@@ -94,9 +94,9 @@ jobs:
         env: {GH_TOKEN: '${{ github.token }}'}
         run: |
           chmod +x player/bin/*
-          mkdir -p build/models && gh release download models-20261223 -D build/models -p rife-4.25.lite-exits.gguf
+          mkdir -p build/models && gh release download models-20261230 -D build/models -p rife-4.25-lite-enhanced-20261223.gguf
           gh release download models-20261226 -D build/models -p tears-of-steel.mp4
-          app/tool/build_macos.sh player build/models/rife-4.25.lite-exits.gguf build/models/tears-of-steel.mp4
+          app/tool/build_macos.sh player build/models/rife-4.25-lite-enhanced-20261223.gguf build/models/tears-of-steel.mp4
           du -sm "app/build/macos/Build/Products/Release/RIFE Kit.app/Contents"/{Frameworks,Resources/*,MacOS}
       - uses: actions/upload-artifact@v7
         with:

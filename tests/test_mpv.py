@@ -54,7 +54,7 @@ def script(model, folder, options, plugin='rifecpp_stub'):
     plugins = folder / 'vs-plugins'
     (plugins / 'models').mkdir(parents=True)
     shutil.copy(built(plugin), plugins)
-    shutil.copy(model, plugins / 'models/rife-4.25.lite-exits.gguf')
+    shutil.copy(model, plugins / 'models/rife-4.25-lite-enhanced-20261223.gguf')
     file = folder / 'script.vpy'
     load = f'core.std.LoadPlugin({str(plugins / built(plugin).name)!r})'
     file.write_text(f'from vapoursynth import core\n{load}\n{text}', encoding='utf-8')

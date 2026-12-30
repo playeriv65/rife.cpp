@@ -9,11 +9,14 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <thread>
 
+#include "../src/core/files.h"
 #include "../src/core/levels.h"
 #include "../src/core/model.h"
+#include "../src/core/model_name.h"
 #include "../src/core/sha256.h"
 #include "download.h"
 #include "media.h"
@@ -52,6 +55,34 @@ fs::path user_models() {
 #endif
 }
 
+// On 2026-12-30 a model got another name. What earlier versions have downloaded gets it too, known by its content, so that nobody downloads it again
+void rename_downloads() {
+  struct Weights {
+    uintmax_t bytes;
+    const char* sha256;
+  };
+  // Of 2026-12-23 and of the day before: where there are both, the later ones stay
+  static constexpr std::array<Weights, 2> kWeights = {{{11197952, "272865839c49405985e58851e9ffaf49024c0d9509e14db5138dbd6403c9befb"},
+                                                       {11237152, "3aa2af63bf96d067e2b0eb2cfac044f68a0b0f6316618a4d397ad76ce32ddf83"}}};
+  const fs::path to = user_models() / (std::string(kDefaultModel) + ".gguf");
+  std::error_code none;
+  for (const Weights& w : kWeights) {
+    std::vector<fs::path> found;
+    for (const fs::directory_entry& e : fs::directory_iterator(user_models(), none))
+      if (e.path().extension() == ".gguf" && name_of_model(e.path()) != kDefaultModel && e.file_size(none) == w.bytes) found.push_back(e.path());
+    for (const fs::path& file : found) {
+      const std::optional<std::vector<char>> all = read_file(file);
+      Sha256 sum;
+      if (all) sum.add(all->data(), all->size());
+      if (sum.text() != w.sha256) continue;
+      if (fs::exists(to, none))
+        fs::remove(file, none);
+      else
+        fs::rename(file, to, none);
+    }
+  }
+}
+
 struct Installed {
   std::string file;
   Model model;
@@ -61,6 +92,7 @@ struct Installed {
 
 // By their names; of two with the same name the later one, and that of the program if they are the same
 std::map<std::string, Installed> installed(Json::Array& unreadable) {
+  rename_downloads();
   std::map<std::string, Installed> all;
   for (const bool of_user : {false, true}) {
     std::error_code none;
@@ -69,14 +101,14 @@ std::map<std::string, Installed> installed(Json::Array& unreadable) {
       if (name.rfind("rife-", 0) != 0 || e.path().extension() != ".gguf") continue;
       try {
         Installed found{e.path().u8string(), Model(e.path().u8string()), of_user, of_user};
-        const std::string id = name.substr(5, name.size() - 10);
+        const std::string id = name_of_model(e.path());
         const auto other = all.find(id);
         if (other == all.end())
           all.emplace(id, std::move(found));
         else if (other->second.model.date < found.model.date)
           other->second = std::move(found);
         else
-          other->second.removable = true;
+          other->second.removable |= of_user;
       } catch (const std::exception& wrong) {
         unreadable.emplace_back(wrong.what());
       }
@@ -210,7 +242,8 @@ Json item(const Offered& o) {
   return j;
 }
 
-fs::path file_of_user(const std::string& id) { return fs::u8path(model_file(user_models().u8string(), id)).make_preferred(); }
+// One for each model, which an update replaces
+fs::path file_of_user(const std::string& id) { return user_models() / fs::u8path(id + ".gguf"); }
 
 // A file under another name until it is complete, else it goes
 class Part {
@@ -278,7 +311,8 @@ void fetch(const Offered& o, const std::string& address, int patience, const fs:
 std::string file_of_model(const std::string& model) {
   std::string own = model_file(own_models().u8string(), model);
   if (own == model) return own;
-  std::string of_user = file_of_user(model).u8string();
+  rename_downloads();
+  std::string of_user = fs::u8path(model_file(user_models().u8string(), model)).make_preferred().u8string();
   std::error_code none;
   if (!fs::exists(fs::u8path(of_user), none)) return own;
   if (fs::exists(fs::u8path(own), none) && Model(own).date >= Model(of_user).date) return own;
@@ -352,7 +386,7 @@ Json remove_model(const Arguments& a, const Run& run) {
   const auto m = here.find(id);
   if (m == here.end()) throw Error("model_missing", "there is no model " + id, kNotRun);
   if (!m->second.removable) throw Error("model_built_in", id + " belongs to the program");
-  const fs::path file = file_of_user(id);
+  const fs::path file = fs::u8path(model_file(user_models().u8string(), id)).make_preferred();
   std::error_code wrong;
   if (!run.dry_run) fs::remove(file, wrong);
   if (wrong) throw Error("output_unwritable", "cannot remove " + file.u8string() + ": " + wrong.message());

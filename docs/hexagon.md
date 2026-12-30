@@ -79,7 +79,7 @@ The blocks 0 and 1 in fp16 on HVX would take 3 ms at 480 lines instead of 0.1.
 
 ## Speed
 
-The published model (`rife-4.25.lite-exits` of 2026-12-23), 1080p, bear of DAVIS, on 2026-12-28, the same minutes for both; DSP at voltage level 2. The pictures: luma 63.5 dB against PyTorch, 62.7 to
+The published model (`rife-4.25-lite-enhanced` of 2026-12-23), 1080p, bear of DAVIS, on 2026-12-28, the same minutes for both; DSP at voltage level 2. The pictures: luma 63.5 dB against PyTorch, 62.7 to
 63.2 with the GPU alone.
 
 ms from the submission to the end of the work. At full load it is one new frame with one output, and the GPU runs at 1225 MHz; "24 to 60" is `bench --play 24` with the GPU at 700 MHz at most, all the

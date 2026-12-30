@@ -10,7 +10,7 @@ import '../support/contract.dart' as contract;
 void main() {
   test('the options of a page are options of the program, with the same values', () {
     final all = {for (final action in contract.actions) action['id']: action['parameters']! as Json};
-    for (final action in WebRife.actions('4.25.lite-exits')) {
+    for (final action in WebRife.actions('rife-4.25-lite-enhanced')) {
       final program = all[action['id']]!['properties']! as Json;
       final page = (action['parameters']! as Json)['properties']! as Json;
       for (final MapEntry(:key, :value) in page.entries) {

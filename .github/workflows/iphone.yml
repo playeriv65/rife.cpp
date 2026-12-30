@@ -34,15 +34,15 @@ jobs:
         run: |
           which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg > /dev/null
           uv venv -q --python 3.12 && uv pip install -q numpy==2.5.5 gguf==0.19.0 torch==2.13.0
-          mkdir clips && gh release download models-20261223 -D clips -p rife-4.25.lite-exits.gguf -p tears-of-steel.mp4
-          clip() { .venv/bin/python bench/clip.py clips/rife-4.25.lite-exits.gguf clips/tears-of-steel.mp4 --lines "$@" --out clips/$1.bin; }
+          mkdir clips && gh release download models-20261230 -D clips -p rife-4.25-lite-enhanced-20261223.gguf && gh release download models-20261223 -D clips -p tears-of-steel.mp4
+          clip() { .venv/bin/python bench/clip.py clips/rife-4.25-lite-enhanced-20261223.gguf clips/tears-of-steel.mp4 --lines "$@" --out clips/$1.bin; }
           clip 720 --blocks 4 3 && clip 480 --blocks 3 && clip 360 --blocks 3
-          plain() { .venv/bin/python bench/clip.py clips/rife-4.25.lite-exits.gguf clips/tears-of-steel.mp4 --off 4 --lines "$@" --out clips/$1-uncorrected.bin; }
+          plain() { .venv/bin/python bench/clip.py clips/rife-4.25-lite-enhanced-20261223.gguf clips/tears-of-steel.mp4 --off 4 --lines "$@" --out clips/$1-uncorrected.bin; }
           plain 720 --blocks 4 3 && plain 360 --blocks 3
       - name: The packages
         run: |
-          bench/iphone/build.sh build-ios clips/rife-4.25.lite-exits.gguf clips out
-          bench/iphone/build.sh build-simulator clips/rife-4.25.lite-exits.gguf clips simulator
+          bench/iphone/build.sh build-ios clips/rife-4.25-lite-enhanced-20261223.gguf clips out
+          bench/iphone/build.sh build-simulator clips/rife-4.25-lite-enhanced-20261223.gguf clips simulator
           ls -l out/rife-test.ipa out/Payload/rifetest.app && shasum -a 256 out/rife-test.ipa && vtool -show-build out/Payload/rifetest.app/rifetest && otool -L out/Payload/rifetest.app/rifetest
       - uses: actions/upload-artifact@v7
         with:
@@ -62,9 +62,9 @@ jobs:
           kernels=out/Payload/rifetest.app/kernels.metal
           (echo '#define SUM half' && cat $kernels) > fp16.metal
           for options in '' "--source $kernels" '--source fp16.metal' '--cut 2,4,4'; do
-            echo "== $options" && build/bench clips/rife-4.25.lite-exits.gguf clips/360.bin --seconds 0 $options
+            echo "== $options" && build/bench clips/rife-4.25-lite-enhanced-20261223.gguf clips/360.bin --seconds 0 $options
           done
-          ! build/bench clips/rife-4.25.lite-exits.gguf clips/360.bin --source LICENSE
+          ! build/bench clips/rife-4.25-lite-enhanced-20261223.gguf clips/360.bin --source LICENSE
       - name: In the simulator
         run: |
           xcrun simctl list devices available | grep iPhone

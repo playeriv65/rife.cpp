@@ -143,7 +143,7 @@ def test_help_and_version(program):  # noqa: F811
 
 
 def test_what_only_the_other_program_can_do(rife, folder):
-    assert '4.25.lite-exits' in rife('-i', 'in', '-o', 'a', '-m', 'models/rife-v4.6/')[0]
+    assert 'rife-4.25-lite-enhanced' in rife('-i', 'in', '-o', 'a', '-m', 'models/rife-v4.6/')[0]
     assert rife('-i', 'in', '-o', 'b', '-m', 'models/rife-v4.25-lite', '-j', '1:2,2:2', '-u') == []
     assert len(rife('-i', 'in', '-o', 'c', '-xz', '-g', '0,1')) == 2
 

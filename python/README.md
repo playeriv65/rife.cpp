@@ -22,7 +22,7 @@ python -m pip install rife-cpp
 The same wheels are in the [releases](https://github.com/playeriv65/rife.cpp/releases/latest). From the source code, beside its folder:
 
 ```
-curl -O --output-dir rife.cpp/models https://rifecpp.playeriv65.com/files/models-20261223/rife-4.25.lite-exits.gguf
+curl -LO --output-dir rife.cpp/models https://github.com/playeriv65/rife.cpp/releases/download/models-20261230/rife-4.25-lite-enhanced-20261223.gguf
 python -m pip install ./rife.cpp/python
 ```
 

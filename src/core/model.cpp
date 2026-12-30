@@ -154,13 +154,6 @@ std::map<std::string, Expected> network(const Model& m) {
 
 }  // namespace
 
-std::string model_file(const std::string& folder, const std::string& model) {
-  constexpr char kEnd[] = ".gguf";
-  const size_t n = sizeof(kEnd) - 1;
-  const bool path = model.find_first_of("/\\") != std::string::npos || (model.size() > n && !model.compare(model.size() - n, n, kEnd));
-  return path ? model : folder + "/rife-" + model + kEnd;
-}
-
 Model::Filter Model::filter_named(const std::string& name) {
   const auto* const known = std::find(std::begin(kFilters), std::end(kFilters), name);
   if (known == std::end(kFilters)) throw std::runtime_error("unknown output filter " + name);

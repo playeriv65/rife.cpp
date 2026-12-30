@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <map>
 
+#include "../src/core/model_name.h"
 #include "action.h"
 #include "media.h"
 #include "rife.h"
@@ -72,16 +73,14 @@ std::string without_slash(std::string path) {
 // Folders with files for ncnn are given to -m. This program has its own models
 std::string model_of(const std::string& given) {
   std::string name = fs::u8path(without_slash(given)).filename().u8string();
-  if (name.rfind("rife-", 0) == 0) name.erase(0, 5);
   const Json models = perform("model.list", {}, {});
   for (const auto& [key, items] : models.object())
     if (key == "items")
       for (const Json& m : items.array())
         if (m.object()[0].second.string() == name) return name;
   if (fs::u8path(given).extension() == ".gguf") return given;
-  const std::string standard = "4.25.lite-exits";
-  if (name != "v4.25-lite") note("-m " + given + ": this program does not have that model and takes " + standard);
-  return standard;
+  if (name != "rife-v4.25-lite") note("-m " + given + ": this program does not have that model and takes " + kDefaultModel);
+  return kDefaultModel;
 }
 
 std::string gpu_of(const std::string& given) {

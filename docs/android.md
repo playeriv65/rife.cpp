@@ -79,7 +79,7 @@ back soon and show the copy of `rife_pass`, else the decoder stops when the play
 ```
 ANDROID_NDK=<r29> players/mpv/build_android.sh <work folder> <player>
 (cd web && npm ci && npm run build)      # web/README.md
-ANDROID_HOME=<SDK> ANDROID_NDK=<r29> JAVA_HOME=<JDK 17> app/tool/build_android.sh <player> models/rife-4.25.lite-exits.gguf
+ANDROID_HOME=<SDK> ANDROID_NDK=<r29> JAVA_HOME=<JDK 17> app/tool/build_android.sh <player> models/rife-4.25-lite-enhanced-20261223.gguf
 ```
 
 The SDK needs the platform 36, the build tools and the same NDK as `ndk/29.0.14206865` (a link will do), else Gradle loads it. Programs and libraries of others in the package:
@@ -118,7 +118,7 @@ Seen on a OnePlus 15 (Android 16, screen with HDR10, HLG, HDR10+ and Dolby Visio
 
 ```
 app/test/android/pixels/build.sh app/build/android/lib/arm64-v8a <player>/include out
-python app/test/android/pixels/pixels.py out models/rife-4.25.lite-exits.gguf
+python app/test/android/pixels/pixels.py out models/rife-4.25-lite-enhanced-20261223.gguf
 ```
 
 ### Links

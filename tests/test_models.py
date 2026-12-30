@@ -17,10 +17,11 @@ import pytest
 from catalog import facts
 from conftest import ABOUT, ROOT, built, random_state
 from convert import layers, write
-from package import version
+from package import DEFAULT_MODEL, version
 
 pytestmark = pytest.mark.skipif(not shutil.which('curl'), reason='needs curl')
 FIRST, LATER = '2026-12-22', '2026-12-24'
+RELEASED = ROOT / 'models' / DEFAULT_MODEL
 NEXT = re.sub(r'\d+$', lambda n: str(int(n[0]) + 1), version('engine'))  # of the program
 
 
@@ -70,7 +71,7 @@ class Place:
         self.address = f'http://127.0.0.1:{self.server.server_port}'
         monkeypatch.setenv('RIFE_CATALOG', f'{self.address}/models.json')
         self.model(self.site / 'extra.gguf', 'Extra', FIRST)
-        self.offer(self.entry('extra'))
+        self.offer(self.entry('rife-extra'))
 
     @staticmethod
     def model(path, name, date, seed=0):
@@ -109,21 +110,23 @@ def rife(tmp_path, monkeypatch):
 
 
 def test_nothing_is_asked_of_the_network_without_need(rife):
-    assert rife.states() == {'first': 'built_in'}
+    assert rife.states() == {'rife-first': 'built_in'}
     assert not Server.asked and not rife.data.exists()
 
 
 def test_a_model_is_downloaded_used_and_removed(rife):
-    assert rife.states(which='all') == {'first': 'built_in', 'extra': 'available'}
+    assert rife.states(which='all') == {'rife-first': 'built_in', 'rife-extra': 'available'}
     offered = rife('model.list', which='all')['items'][1]
     file = rife.site / 'extra.gguf'
     assert (offered['name'], offered['date'], offered['license']) == ('Extra', FIRST, 'none')
     assert offered['size_mb'] == pytest.approx(file.stat().st_size / 1e6, rel=1e-4)
     assert not {'file', 'quality', 'needs_version'} & offered.keys()
 
-    plan = rife('model.download', '--dry-run', model='extra')
+    plan = rife('model.download', '--dry-run', model='rife-extra')
     assert plan['output'] == str(rife.user / 'rife-extra.gguf') and not rife.data.exists()
-    r = subprocess.run(rife.command('model.download', '--progress', model='extra'), capture_output=True, check=True)
+    r = subprocess.run(
+        rife.command('model.download', '--progress', model='rife-extra'), capture_output=True, check=True
+    )
     assert json.loads(r.stdout) == plan
     assert json.loads(r.stderr.splitlines()[-1])['progress'] == 1
     assert (rife.user / 'rife-extra.gguf').read_bytes() == file.read_bytes() and len(rife.files()) == 1
@@ -131,46 +134,74 @@ def test_a_model_is_downloaded_used_and_removed(rife):
     asked = len(Server.asked)
     mine = {m['id']: m for m in rife('model.list')['items']}
     assert [(m['state'], m['removable']) for m in mine.values()] == [('installed', True), ('built_in', False)]
-    assert mine['extra']['file'] == plan['output'] and len(Server.asked) == asked
+    assert mine['rife-extra']['file'] == plan['output'] and len(Server.asked) == asked
     # Every action finds it by its name
-    assert rife('device.benchmark', model='extra', width=64, height=64, seconds=0.1)['items']
-    assert rife('model.download', model='extra', status=1)['code'] == 'output_exists'
+    assert rife('device.benchmark', model='rife-extra', width=64, height=64, seconds=0.1)['items']
+    assert rife('model.download', model='rife-extra', status=1)['code'] == 'output_exists'
 
-    assert rife('model.remove', '--dry-run', model='extra')['output'] == plan['output'] and rife.files()
-    assert rife('model.remove', model='extra')['output'] == plan['output'] and not rife.files()
-    assert rife('model.remove', model='extra', status=2)['code'] == 'model_missing'
+    assert rife('model.remove', '--dry-run', model='rife-extra')['output'] == plan['output'] and rife.files()
+    assert rife('model.remove', model='rife-extra')['output'] == plan['output'] and not rife.files()
+    assert rife('model.remove', model='rife-extra', status=2)['code'] == 'model_missing'
 
 
 def test_an_update_is_the_same_model_with_a_later_date(rife):
     rife.model(rife.site / 'later.gguf', 'First', LATER, seed=1)
-    rife.offer(rife.entry('first', 'later.gguf'))
+    rife.offer(rife.entry('rife-first', 'later.gguf'))
     offered = rife('model.list', which='all')['items'][0]
     assert (offered['state'], offered['date'], offered['available_date']) == ('update', FIRST, LATER)
-    rife('model.download', model='first')
+    rife('model.download', model='rife-first')
     now = rife('model.list', which='all')['items']
     assert [(m['state'], m['date'], m['removable']) for m in now] == [('installed', LATER, True)]
     # The one of the program is there again without it, and is never removed
-    rife('model.remove', model='first')
+    rife('model.remove', model='rife-first')
     assert rife('model.list')['items'][0]['date'] == FIRST
-    assert rife('model.remove', model='first', status=1)['code'] == 'model_built_in'
+    assert rife('model.remove', model='rife-first', status=1)['code'] == 'model_built_in'
     # A newer program brings a newer one than the user has
-    rife('model.download', model='first')
+    rife('model.download', model='rife-first')
     rife.model(rife.program / 'models/rife-first.gguf', 'First', '2027-01-01')
     assert rife('model.list')['items'][0]['date'] == '2027-01-01'
-    assert rife.states(which='all') == {'first': 'built_in'}
+    assert rife.states(which='all') == {'rife-first': 'built_in'}
 
 
 @pytest.mark.parametrize('need', [NEXT, '0.10'])
 def test_a_model_for_a_newer_program_is_shown_and_not_downloaded(rife, need):
-    rife.offer(rife.entry('extra', minAppVersion=need))
+    rife.offer(rife.entry('rife-extra', minAppVersion=need))
     item = rife('model.list', which='all')['items'][1]
     assert item['state'] == 'needs_newer_program' and item['needs_version'] == need
-    assert rife('model.download', model='extra', status=1)['code'] == 'program_too_old'
+    assert rife('model.download', model='rife-extra', status=1)['code'] == 'program_too_old'
     assert not rife.data.exists()
 
 
+def test_the_day_in_the_name_of_a_file_is_not_part_of_the_name_of_the_model(rife):
+    """Releases and packages have it there: of two files the later one counts, for the list and for an action"""
+    (rife.program / 'models/rife-first.gguf').unlink()
+    for day in LATER, FIRST:
+        rife.model(rife.program / f'models/rife-first-{day.replace("-", "")}.gguf', 'First', day)
+    (item,) = rife('model.list')['items']
+    assert (item['id'], item['date'], item['removable']) == ('rife-first', LATER, False)
+    assert Path(item['file']).name == 'rife-first-20261224.gguf'
+    assert rife('device.benchmark', model='rife-first', width=64, height=64, seconds=0.1)['items']
+
+
+@pytest.mark.skipif(not RELEASED.exists(), reason='needs the released model in models/')
+def test_a_download_of_an_earlier_version_has_its_new_name(rife):
+    """Known by its content, without the network, by whichever action comes first; what else has the old name stays as it is"""
+    old = rife.user / 'rife-4.25.lite-exits.gguf'
+    rife.user.mkdir(parents=True)
+    shutil.copy(RELEASED, old)
+    model = 'rife-4.25-lite-enhanced'
+    # The stand-in for the network found the file, and computes nothing right with real weights
+    assert rife('device.benchmark', model=model, width=64, height=64, status=1)['code'] == 'wrong_picture'
+    assert rife.files() == [f'{model}.gguf'] and not Server.asked
+    assert rife.states() == {'rife-first': 'built_in', model: 'installed'}
+    shutil.copy(RELEASED, old)  # an earlier program is still in use
+    assert rife.states()[model] == 'installed' and rife.files() == [f'{model}.gguf']
+    rife.model(old, 'My own', FIRST)
+    assert len(rife.states()) == 3 and old.exists()
+
+
 def test_a_damaged_download_never_becomes_a_model(rife):
-    whole = rife.entry('extra')
+    whole = rife.entry('rife-extra')
     for wrong, code in [
         ({'sha256': hashlib.sha256(b'other').hexdigest()}, 'download_damaged'),
         ({'size': whole['size'] - 1}, 'download_damaged'),
@@ -180,30 +211,30 @@ def test_a_damaged_download_never_becomes_a_model(rife):
         ({'size': 10**18}, 'disk_full'),
     ]:
         rife.offer(whole | wrong)
-        assert rife('model.download', model='extra', status=1)['code'] == code, wrong
+        assert rife('model.download', model='rife-extra', status=1)['code'] == code, wrong
         assert not rife.files()
     # Nor does it harm the one that is there
     rife.offer(whole)
-    rife('model.download', model='extra')
+    rife('model.download', model='rife-extra')
     before = (rife.user / 'rife-extra.gguf').read_bytes()
     rife.offer(whole | {'sha256': '0' * 64})
-    assert rife('model.download', '--yes', model='extra', status=1)['code'] == 'download_damaged'
+    assert rife('model.download', '--yes', model='rife-extra', status=1)['code'] == 'download_damaged'
     assert (rife.user / 'rife-extra.gguf').read_bytes() == before and len(rife.files()) == 1
 
 
 def test_a_download_can_be_cancelled(rife):
-    rife.offer(rife.entry('extra', url=f'{rife.address}/slow'))
+    rife.offer(rife.entry('rife-extra', url=f'{rife.address}/slow'))
     pipes = dict.fromkeys(('stdin', 'stdout', 'stderr'), subprocess.PIPE)
-    p = subprocess.Popen(rife.command('model.download', '--progress', '--watch-stdin', model='extra'), **pipes)
+    p = subprocess.Popen(rife.command('model.download', '--progress', '--watch-stdin', model='rife-extra'), **pipes)
     assert 0 < json.loads(p.stderr.readline())['progress'] < 1
     out, _ = p.communicate(timeout=10)
     assert json.loads(out)['error']['code'] == 'cancelled' and not rife.files()
 
 
 def test_mirrors_are_tried_in_turn(rife):
-    good, wrong = rife.entry('extra')['url'], rife.model(rife.site / 'wrong.gguf', 'Wrong', FIRST, seed=2).name
-    rife.offer(rife.entry('extra', url=f'{rife.address}/nothing', mirrors=[f'{rife.address}/{wrong}', good]))
-    file = rife('model.download', model='extra')['output']
+    good, wrong = rife.entry('rife-extra')['url'], rife.model(rife.site / 'wrong.gguf', 'Wrong', FIRST, seed=2).name
+    rife.offer(rife.entry('rife-extra', url=f'{rife.address}/nothing', mirrors=[f'{rife.address}/{wrong}', good]))
+    file = rife('model.download', model='rife-extra')['output']
     assert Path(file).read_bytes() == (rife.site / 'extra.gguf').read_bytes() and len(rife.files()) == 1
 
 
@@ -215,15 +246,15 @@ def two(rife, monkeypatch):
     (rife.site / 'files/models-1').mkdir(parents=True)
     for folder in (release, 'files/models-1'):
         shutil.copy(rife.site / 'extra.gguf', rife.site / folder)
-    rife.offer(rife.entry('extra', url=f'{rife.address}/{release}/extra.gguf'))
+    rife.offer(rife.entry('rife-extra', url=f'{rife.address}/{release}/extra.gguf'))
     shutil.copy(rife.site / 'models.json', rife.site / 'files')
     monkeypatch.setenv('RIFE_CATALOG', f'{rife.address}/files/models.json {rife.address}/models.json')
     return rife
 
 
 def test_the_site_is_asked_first(two):
-    assert two.states(which='all') == {'first': 'built_in', 'extra': 'available'}
-    two('model.download', model='extra')
+    assert two.states(which='all') == {'rife-first': 'built_in', 'rife-extra': 'available'}
+    two('model.download', model='rife-extra')
     assert Server.asked == ['/files/models.json', '/files/models.json', '/files/models-1/extra.gguf']
 
 
@@ -241,7 +272,7 @@ def test_github_has_what_the_site_has_not(two, monkeypatch, wrong):
     else:
         two.model(files / 'models-1/extra.gguf', 'Wrong', FIRST, seed=2)
     begin = time.monotonic()
-    file = two('model.download', model='extra')['output']
+    file = two('model.download', model='rife-extra')['output']
     assert time.monotonic() - begin < 18  # twice the wait for a site that does not answer
     assert Path(file).read_bytes() == (two.site / 'extra.gguf').read_bytes() and len(two.files()) == 1
     of_site = wrong == 'no catalog'
@@ -252,7 +283,9 @@ def test_github_has_what_the_site_has_not(two, monkeypatch, wrong):
 def test_the_program_brings_a_copy_of_the_catalog(rife, monkeypatch):
     """For a computer without a network, and for a catalog that it cannot read"""
     copy = json.loads((ROOT / 'models/models.json').read_text(encoding='utf-8'))['models']
-    states = {'first': 'built_in'} | {m['id']: 'available' for m in copy}
+    states = {'rife-first': 'built_in'} | {
+        m['id']: 'available' if m['minAppVersion'] <= version('engine') else 'needs_newer_program' for m in copy
+    }
     many = {'schema': 1, 'models': [rife.entry('../../evil')]}
     for catalog in 'no JSON', '{"models": 1}', '[' * 100000, json.dumps(many), '{"schema": 2, "models": []}':
         (rife.site / 'models.json').write_text(catalog)
@@ -263,19 +296,21 @@ def test_the_program_brings_a_copy_of_the_catalog(rife, monkeypatch):
 
 def test_the_catalog_may_say_more_than_this_version_knows(rife):
     texts = {'en-US': 'More "blocks" \\ é', 'zh-CN': '更多 \U0001f600'}
-    rife.offer(rife.entry('extra', description=texts, tags=['recommended', 'new'], benchmarks={'a': [1.5, None, -2]}))
+    rife.offer(
+        rife.entry('rife-extra', description=texts, tags=['recommended', 'new'], benchmarks={'a': [1.5, None, -2]})
+    )
     result = rife('model.list', which='all')
     item = result['items'][1]
     assert (item['description'], item['descriptions']) == (texts['en-US'], texts)
     assert item['tags'] == ['recommended', 'new'] and 'not_refreshed' not in result
-    assert rife('model.download', model='other', status=2)['code'] == 'model_missing'
+    assert rife('model.download', model='rife-other', status=2)['code'] == 'model_missing'
 
 
 def test_the_models_of_the_program_may_be_elsewhere(rife, monkeypatch, tmp_path):
     (tmp_path / 'elsewhere').mkdir()
-    rife.model(tmp_path / 'elsewhere' / 'rife-other.gguf', 'other', '2026-12-01')
+    rife.model(tmp_path / 'elsewhere' / 'rife-other.gguf', 'rife-other', '2026-12-01')
     monkeypatch.setenv('RIFE_MODELS', str(tmp_path / 'elsewhere'))
-    assert rife.states() == {'other': 'built_in'}
+    assert rife.states() == {'rife-other': 'built_in'}
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='Windows always has it')
@@ -283,12 +318,12 @@ def test_without_curl(rife, monkeypatch, tmp_path):
     rife.offer()
     monkeypatch.setenv('PATH', str(tmp_path))
     assert 'curl' in rife('model.list', which='all')['not_refreshed']
-    assert rife('model.download', model='nightly', status=2)['code'] == 'curl_missing'
+    assert rife('model.download', model='rife-4.25-lite-enhanced', status=2)['code'] == 'curl_missing'
 
 
 def test_a_portable_program_keeps_models_in_its_folder(rife):
     (rife.root / 'kit/user').mkdir()
-    file = rife('model.download', model='extra')['output']
+    file = rife('model.download', model='rife-extra')['output']
     assert Path(file) == rife.root / 'kit/user/models/rife-extra.gguf' and Path(file).exists()
     assert not rife.data.exists()
 
@@ -299,12 +334,12 @@ def test_the_catalog_of_this_repository():
     assert catalog['schema'] == 1 and len({m['id'] for m in catalog['models']}) == len(catalog['models'])
     for m in catalog['models']:
         assert m.keys() - {'mirrors'} == {
-            *('id', 'name', 'date', 'tags', 'publisher', 'license', 'url'),
+            *('id', 'name', 'date', 'tags', 'publisher', 'license', 'url', 'input'),
             *('size', 'sha256', 'minAppVersion', 'description'),
         }
         assert len(m['sha256']) == 64 and m['size'] > 0 and m['description'].keys() == {'en-US', 'zh-CN'}
         assert m['url'].startswith('https://github.com/playeriv65/rife.cpp/releases/download/models-')
-        assert m['url'].endswith(f'/rife-{m["id"]}.gguf')
+        assert re.sub(r'(-\d{8})?\.gguf$', '', m['url'].rsplit('/', 1)[1]) == m['id']
 
 
 def test_the_swift_package_names_the_default_model():

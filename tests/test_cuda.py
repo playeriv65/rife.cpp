@@ -148,7 +148,7 @@ needs_a_gpu = pytest.mark.skipif(
 @needs_a_gpu
 def test_both_backends_make_the_same_pictures(tmp_path, capsys):
     """Every level of a model against the network in PyTorch with fp32, and against each other: dB of all samples of a frame at two times"""
-    model = ROOT / 'models/rife-4.25.lite-exits.gguf'
+    model = ROOT / 'models/rife-4.25-lite-enhanced-20261223.gguf'
     if not model.is_file():
         pytest.skip('needs the released model in models/')
     h, w = 1080, 1920

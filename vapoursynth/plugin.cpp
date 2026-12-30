@@ -24,6 +24,7 @@
 
 #include "../src/core/compare.h"
 #include "../src/core/model.h"
+#include "../src/core/model_name.h"
 #include "../src/core/parts.h"
 #include "../src/core/timeline.h"
 #include "../src/core/times.h"
@@ -572,7 +573,7 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     if (d->realtime < 0) throw std::runtime_error("realtime is a share of the playing time, 0 to 1");
     int none = 0;
     const char* name = api->mapGetData(args, "model", 0, &none);
-    const std::string model = model_file(models_beside_plugin(core, api), none ? "4.25.lite-exits" : name);
+    const std::string model = model_file(models_beside_plugin(core, api), none ? kDefaultModel : name);
     const char* const off = api->mapGetData(args, "off", 0, &none);
     const int parts = none ? 0 : parts_of(off);
     const char* const filter = api->mapGetData(args, "output_filter", 0, &none);  // null: that of the model

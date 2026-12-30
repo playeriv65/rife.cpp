@@ -26,8 +26,8 @@ void main() {
     );
     write(brought('extension/manifest.json'), '{"version": "1"}');
     write(brought('extension/engine/plan.wasm'), 'plan');
-    write(brought('extension/files/models.json'), '{"models": [{"id": "small"}]}');
-    write(brought('tools/models/rife-small.gguf'), 'model');
+    write(brought('extension/files/models.json'), '{"models": [{"id": "rife-small"}]}');
+    write(brought('tools/models/rife-small-20261223.gguf'), 'model');
   });
 
   test('the browsers that are installed', () async {

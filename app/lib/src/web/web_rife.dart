@@ -21,7 +21,11 @@ class WebRife implements Rife {
   late final Future<List<Json>> _models = () async {
     final answer = await window.fetch(siteFile('models.json').toJS).toDart;
     if (!answer.ok) throw const RifeException('model_missing', 'models.json');
-    return ((jsonDecode((await answer.text().toDart).toDart) as Json)['models']! as List).cast<Json>();
+    final all = ((jsonDecode((await answer.text().toDart).toDart) as Json)['models']! as List).cast<Json>();
+    return [
+      for (final model in all)
+        if (model['input'] != 'rgb') model, // the engine for browsers does not run these
+    ];
   }();
 
   Future<String> get _recommendedId async => (await _models).firstWhere(_recommended)['id']! as String;

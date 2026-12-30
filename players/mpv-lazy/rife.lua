@@ -6,7 +6,7 @@
 -- Options, in script-opts/rife.conf, which RIFE Kit writes:
 --   start=no                          only after the key; else with every video
 --   level=balanced                    the first one
---   model=4.25.lite-exits             another model beside the plugin
+--   model=rife-4.25-lite-enhanced     another model beside the plugin
 --   balanced=1080:720/3,2160:480/3    what a preset is on this computer, by the lines of the video up to which it counts; also smooth and quality
 local utils = require 'mp.utils'
 

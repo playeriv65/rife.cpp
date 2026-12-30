@@ -20,7 +20,7 @@ struct SetupOptions {
 
 // What is brought along
 struct Parts {
-  std::filesystem::path plugin, script, keys, model;  // rifecpp.dll, MEMC_RIFE_VK.vpy, rife.lua, rife-<id>.gguf
+  std::filesystem::path plugin, script, keys, model;  // rifecpp.dll, MEMC_RIFE_VK.vpy, rife.lua, <id>.gguf
   std::filesystem::path runtime;                      // a folder with VapourSynth and Python, for players without
   std::string version;
 };

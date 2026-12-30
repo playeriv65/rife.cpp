@@ -1,6 +1,6 @@
 """Writes a clip for bench: two frames and what the network computes between them in PyTorch with fp32.
 
-python bench/clip.py models/rife-4.25.lite-exits.gguf video.mp4 --size 1920x1080 --out clip.bin
+python bench/clip.py models/rife-4.25-lite-enhanced-20261223.gguf video.mp4 --size 1920x1080 --out clip.bin
 """
 
 import argparse

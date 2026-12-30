@@ -3,7 +3,12 @@
 const _input = {'type': 'string', 'description': 'video file'};
 const _output = {'type': 'string', 'description': 'file to write'};
 const _network = {
-  'model': {'type': 'string', 'default': '4.25.lite-exits', 'values_from': 'model.list', 'description': 'network'},
+  'model': {
+    'type': 'string',
+    'default': 'rife-4.25-lite-enhanced',
+    'values_from': 'model.list',
+    'description': 'network',
+  },
   'level': {
     'type': 'string',
     'default': 'quality',
@@ -44,7 +49,12 @@ final actions = [
     'model': {'type': 'string', 'values_from': 'model.list', 'description': 'network'},
   }),
   _action('device.presets', 'Finds out what the presets are on a GPU.', const {
-    'model': {'type': 'string', 'default': '4.25.lite-exits', 'values_from': 'model.list', 'description': 'network'},
+    'model': {
+      'type': 'string',
+      'default': 'rife-4.25-lite-enhanced',
+      'values_from': 'model.list',
+      'description': 'network',
+    },
     'device': _device,
     'extent': {
       'type': 'string',
@@ -118,8 +128,8 @@ final lists = {
   ],
   'model.list': [
     {
-      'id': '4.25.lite-exits',
-      'name': 'RIFE 4.25 lite',
+      'id': 'rife-4.25-lite-enhanced',
+      'name': 'RIFE 4.25 lite enhanced',
       'description': 'The usual one.',
       'descriptions': {'en-US': 'The usual one.', 'zh-CN': '常用的。'},
       'tags': ['recommended'],
@@ -128,19 +138,19 @@ final lists = {
       'state': 'built_in',
       'removable': false,
       'levels': _levels,
-      'file': '/m/exits.gguf',
+      'file': '/m/enhanced.gguf',
       'size_mb': 11.2,
     },
     {
-      'id': 'nightly',
-      'name': 'RIFE nightly',
+      'id': 'rife-other',
+      'name': 'Other',
       'description': 'In training.',
       'date': '2026-12-22',
       'unfinished': true,
       'state': 'installed',
       'removable': true,
       'levels': _levels,
-      'file': '/u/nightly.gguf',
+      'file': '/u/other.gguf',
       'size_mb': 11.2,
     },
   ],

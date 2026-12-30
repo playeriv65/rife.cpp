@@ -1,6 +1,6 @@
-"""Makes a model file for rife.cpp from the weights of RIFE 4.25.lite, or of a network of the same family.
+"""Makes a model file for rife.cpp from the weights of RIFE 4.25 lite, or of a network of the same family.
 
-  python tools/convert.py train_log/flownet.pkl rife-4.25.lite.gguf --name "Practical-RIFE 4.25.lite" --date 2024-10-20 --scales 32 16 8 4 1
+  python tools/convert.py train_log/flownet.pkl rife-4.25-lite.gguf --name "RIFE 4.25 lite" --date 2024-10-20 --scales 32 16 8 4 1
 
 The file holds the network's convolutions in fp16; the factor `beta` of the ResConvs is multiplied into filter and bias (docs/model_file.md).
 

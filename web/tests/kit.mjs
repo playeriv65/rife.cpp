@@ -127,14 +127,6 @@ async function more(app, words, name) {
   await app.shot(`${name}_10_menu`);
   await app.key('Escape');
   await app.key('q', 'KeyQ');
-  if (extension) return; // it has no other models
-  await app.go(words.settings);
-  await app.click('下载');
-  await app.sees('使用', 90);
-  await app.shot(`${name}_11_models`);
-  await app.click('移除');
-  await app.sees('下载');
-  await app.go(words.player);
 }
 
 // The demo in two halves: played while it is computed or afterwards, off and on again, stopped, and there again after the page was loaded anew
@@ -229,7 +221,7 @@ try {
       await app.go(words.device);
       await app.shot(`${name}_2_device`);
       await app.go(words.settings);
-      await app.sees(extension ? 'RIFE 4.25 lite' : 'RIFE nightly');
+      await app.sees('RIFE 4.25 lite enhanced');
       await app.shot(`${name}_3_settings`);
       await app.go(words.player);
       const srt = join(files, 'line.srt');

@@ -104,14 +104,16 @@ The new frames are not bit for bit those of the original PyTorch code:
 
 ## Model
 
-`4.25.lite-exits` comes along: RIFE 4.25.lite, fine-tuned by us for 10 epochs so that it is faster and can stop early. It is an experimental prototype. A model trained from scratch comes later; `nightly` is an unfinished state of it. The model without the engine, for PyTorch, ONNX and LiteRT: [RIFE-Next](https://github.com/playeriv65/RIFE-Next).
+**RIFE 4.25 lite enhanced** comes along: the weights of RIFE 4.25 lite, fine-tuned by us for 10 epochs so that the network is faster and can stop early. It is an experimental prototype. For PyTorch, ONNX and LiteRT: [RIFE-Next](https://github.com/playeriv65/RIFE-Next).
+
+The original **RIFE 4.25 lite** by [hzwer](https://github.com/hzwer/Practical-RIFE) can be downloaded, from version 0.2.2 on. It gives the pictures of the original and does not run in browsers:
 
 ```
 ./rife model.list which=all
-./rife model.download model=nightly
+./rife model.download model=rife-4.25-lite
 ```
 
-`tools/convert.py` in the source code makes a model file from the `flownet.pkl` of the original RIFE 4.25.lite. It gives the pictures of the original; with `--luma` the network sees only the brightness, which is faster and runs in browsers too.
+`tools/convert.py` in the source code makes a model file from the `flownet.pkl` of RIFE 4.25 lite. It gives the pictures of the original; with `--luma` the network sees only the brightness, which is faster and runs in browsers too.
 
 ## In programs and players
 
@@ -152,8 +154,8 @@ cmake --build build --config Release --parallel 8
 
 `-DRIFE_CUDA=ON` also builds the engine for CUDA ([docs/cuda.md](docs/cuda.md)). On a Mac with Apple silicon the same commands build the engine for Metal in place of the one for Vulkan ([docs/metal.md](docs/metal.md)).
 
-`rife model.download model=4.25.lite-exits` downloads the default model. The kernels: [docs/vulkan.md](docs/vulkan.md).
+`rife model.download model=rife-4.25-lite-enhanced` downloads the default model. The kernels: [docs/vulkan.md](docs/vulkan.md).
 
 ## License
 
-Apache-2.0. The weights `4.25.lite-exits` are MIT, from weights with copyright by hzwer. Parts and ideas of others: [NOTICE](NOTICE). The programs for Windows are not signed yet: [code signing policy](docs/code_signing.md).
+Apache-2.0. The weights of both models are MIT, copyright by hzwer. Parts and ideas of others: [NOTICE](NOTICE). The programs for Windows are not signed yet: [code signing policy](docs/code_signing.md).

@@ -34,7 +34,7 @@ New frames over a `<video>` whose metadata is loaded, on a `<canvas>` that lies 
 ```js
 import { play } from './dist/player.js';
 
-const model = await (await fetch('rife-4.25.lite-exits.gguf')).arrayBuffer();
+const model = await (await fetch('rife-4.25-lite-enhanced-20261223.gguf')).arrayBuffer();
 const plan = await WebAssembly.compileStreaming(fetch('dist/plan.wasm'));
 await play({ video, canvas, model, plan });
 ```

@@ -197,7 +197,7 @@ SPEED = {
     'system': 'Mozilla/5.0 (Linux; Android 10; K) Chrome/159.0.0.0 Mobile Safari/537.36 [Pixel 9, Android 16]',
     'program': 'RIFE Kit 0.1.0',
     'engine': '0.1.0',
-    'model': '4.25.lite-exits 2026-12-23',
+    'model': 'rife-4.25-lite-enhanced 2026-12-23',
     'device': 'Adreno 750',
     'sizes': [{'lines': 1080, 'items': [{'level': '360/3', 'gpu_mean_ms': 10.3, 'gpu_p99_ms': 11.5}]}],
     'settled': True,
