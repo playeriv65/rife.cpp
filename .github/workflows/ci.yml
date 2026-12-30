@@ -57,6 +57,8 @@ jobs:
         env: # what is shipped and what the tests need that do not compute the network
           WITHOUT_ENGINE: rife rife_program rifecpp rife_core rife_stub_shared rife_stub_cuda rife_program_stub rifecpp_stub hexagon_filters
       - if: matrix.name != 'playback'
+        run: uv run python tools/package.py model models # test_models.py wants the real one
+      - if: matrix.name != 'playback'
         run: tools/ci.sh test
         timeout-minutes: 15
       - if: matrix.name == 'arm'
