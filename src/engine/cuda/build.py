@@ -48,7 +48,7 @@ def translated(slangc, words, known, out):
             args = at
         elif kind == 'specializationConstant':
             constants[index] = at
-            if words[1:]:
+            if words[1 + index :]:
                 text = re.sub(rf'\bglobalParams_0->{p["name"]}_0\b', f'int({words[1 + index]})', text)
         else:
             slots[index] = (at, size)

@@ -100,16 +100,17 @@ def test_every_case(request, engine, tmp_path, case):
     compare(request, 'processor' if isinstance(engine, OnProcessor) else BACKEND, case, make)
 
 
-@pytest.mark.parametrize('colours', [1, 3])
+@pytest.mark.parametrize('colours, size', [(1, None), (3, None), (3, (128, 256)), (3, (192, 256))])
 @pytest.mark.parametrize('engine', [None] if GPU else ['16 rows', '16 columns'], indirect=True)
-def test_every_case_of_large_layers(engine, tmp_path, colours):
+def test_every_case_of_large_layers(engine, tmp_path, colours, size):
     """Without dilation, and large enough for the kernels that share what they read in group memory (conv_shared.slang, conv.cu): the smaller pictures of the
-    other tests do not reach them, nor does a first block at 1 / 16. The emulated device counts as a small GPU"""
+    other tests do not reach them, nor does a first block at 1 / 16. The emulated device counts as a small GPU,
+    whose middling layers have the shapes for few tiles with the two small sizes"""
     path = tmp_path / 'large.gguf'
     tensors = layers(random_state((192, 128, 96, 64, 24), 2, colours=colours))
     tensors['block.4.last.weight'] *= 8  # so that the flow of the full-resolution block shows in the picture
     write(path, tensors, 'large', [8, 8, 4, 2, 1], None, 'bspline9', [(0, 3), (0, 4)], **ABOUT)
-    h, w = (1080, 1920) if GPU else (360, 640)
+    h, w = size or ((1080, 1920) if GPU else (360, 640))
     a, b = pictures(2, h, w, grain=0.05)
     options = {'gpu': engine.gpu(GPU) if GPU else 0, 'cache': tmp_path, 'off': ALL_PARTS}
     with engine.open(path, Video(w, h, 8, 0, 0, 1), **options) as network:

@@ -183,16 +183,17 @@ std::vector<uint16_t> fragments(const Layer& l, const Rows& r, int N, std::vecto
   return f;
 }
 
-std::vector<uint16_t> shared_filter(const Layer& l, const Rows& r, int eights) {
+std::vector<uint16_t> shared_filter(const Layer& l, const Rows& r, int eights, const std::array<int, 128>& places) {
   const int whole = eights / 4 * l.taps, left = eights % 4, units = l.taps * left, rounds = whole + tiles(units, 4);
   std::vector<uint16_t> f;
   for (size_t j = 0; j < r.size(); j += 8)
     for (int round = 0; round < rounds; ++round)
       for (int lane = 0; lane < 32; ++lane)
         for (int i = 0; i < 8; ++i) {
-          const int input = lane / 4, part = input / 2, unit = 4 * (round - whole) + part;  // unit: 8 channels of a tap among those left over
+          const int place = places[lane * 4 + i % 4], input = place / 8, part = input % 8 / 2,
+                    unit = 4 * (round - whole) + part;  // unit: 8 channels of a tap among those left over
           const int tap = round < whole ? round % l.taps : unit / left, eight = round < whole ? round / l.taps * 4 + part : eights / 4 * 4 + unit % left;
-          f.push_back(round < whole || unit < units ? l.at(r[j + lane % 4 * 2 + i % 2], tap, eight * 8 + i / 2 * 2 + input % 2) : 0);
+          f.push_back(round < whole || unit < units ? l.at(r[j + place % 8], tap, eight * 8 + i / 4 * 4 + input / 8 * 2 + input % 2) : 0);
         }
   return f;
 }

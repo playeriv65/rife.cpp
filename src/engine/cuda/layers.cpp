@@ -26,15 +26,14 @@ std::vector<uint16_t> filter_of(int outputs, int taps, int groups, int waves, co
 }
 
 // The layers that conv.cu computes through group memory: from `least` tiles of 16 pixels and 8 output channels per multiprocessor on (those with fewer take
-// longer that way), the first shape that fits. Measured on a Quadro RTX 6000, inside of frames
+// longer that way), the first shape that fits. Measured on a Quadro RTX 6000 and an A40, inside of frames;
+// what other shapes and layers gain is less than 1% of a frame
 struct Shared {
   const char* mode;
   int eights, least, high, mt, nt, wide;  // of input channels; rows per group and per wave, tiles of output channels per wave, waves side by side
 };
 constexpr Shared kShared[] = {
-    {"res", 3, 10, 8, 2, 3, 1},   {"res", 8, 100, 4, 2, 4, 2},  {"res", 8, 10, 4, 4, 2, 4},  {"res", 12, 30, 4, 4, 3, 4},
-    {"res", 12, 10, 4, 2, 1, 3},  {"res", 16, 20, 4, 2, 2, 4},  {"res", 24, 10, 2, 2, 1, 4}, {"last", 8, 50, 4, 4, 2, 8},
-    {"last", 12, 50, 4, 4, 2, 8}, {"last", 16, 50, 4, 4, 2, 4}, {"flow", 3, 30, 2, 2, 3, 4},
+    {"res", 8, 10, 4, 4, 2, 4}, {"res", 12, 30, 4, 4, 3, 4}, {"res", 16, 20, 4, 4, 2, 4}, {"last", 8, 50, 4, 4, 2, 8}, {"flow", 3, 30, 2, 2, 3, 4},
 };
 
 }  // namespace
@@ -46,7 +45,7 @@ void Network::tensor(Program& p, const std::string& mode, const std::string& rol
   const int nine = off.size() == 9 ? 9 : 4, across = ::tiles(in.w, 16);
   const Rows close = mode == "flow" ? close_rows(wanted) : wanted;
   const auto* const shared = std::find_if(std::begin(kShared), std::end(kShared), [&](const Shared& s) {
-    return d.generation < 80 && !given[0] && mode == s.mode && in.channels == 8 * s.eights && (nine == 4 || off[5] == 1) &&
+    return !given[0] && mode == s.mode && in.channels == 8 * s.eights && (nine == 4 || off[5] == 1) &&
            across * in.h * static_cast<int>(close.size()) / 8 >= s.least * d.units;
   });
   const bool through_shared = shared != std::end(kShared);

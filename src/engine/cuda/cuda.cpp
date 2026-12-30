@@ -364,9 +364,11 @@ Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::
                       uint32_t gz) {
   const Cuda::Here here(*cuda_);
   auto p = std::make_unique<Prepared>();
-  std::string name = kernel.name;  // with its constants, if there is one for them (kernels.txt)
-  for (const int c : kernel.constants) name += "_" + std::to_string(c);
-  if (!cuda_kernels().count(name)) name = kernel.name;
+  std::string name = kernel.name, longer = name;  // with as many of its constants as there is a kernel for (kernels.txt)
+  for (const int c : kernel.constants) {
+    longer += "_" + std::to_string(c);
+    if (cuda_kernels().count(longer)) name = longer;
+  }
   p->name = name;
   succeed(driver().ModuleGetFunction(&p->function, cuda_->module, name.c_str()), name.c_str());
   const auto put = [&](size_t at, const void* data, size_t bytes) { std::memcpy(p->parameters.data() + at, data, bytes); };

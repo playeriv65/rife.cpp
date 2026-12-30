@@ -98,6 +98,6 @@ Opening takes 0.1 s, also the first time: the kernels are compiled already. With
 Vulkan has the order of the filter (Turing) and the steps for 24 channels from this engine ([vulkan.md](vulkan.md), "Matrix steps as NVIDIA's lanes hold them"). What is left:
 
 - In the convolutions a lane loads its registers through pointers, in Vulkan the driver does it. In a small kernel of Vulkan with one ResConv the former took 22.6 instead of 23.2 us on the Quadro.
-- Large convolutions go through group memory in both ([vulkan.md](vulkan.md), "Large layers on Turing"), here in fixed shapes (`kShared` in `layers.cpp`), for Turing only. The input and first convolution of full resolution in RGB do so on all generations.
+- Large convolutions go through group memory in both ([vulkan.md](vulkan.md), "Large layers on NVIDIA"), here in fixed shapes (`kShared` in `layers.cpp`).
 - The encoder has the same plan in both, four layers in one launch.
-- Everything that samples (lumas, coefficients, correction, output) is the same code and takes up to 25% longer with CUDA, on A40 and L40S the correction at 1/2 35 and 41%.
+- Everything that samples (lumas, coefficients, correction, output) is the same code and takes up to 25% longer with CUDA, the output in RGB with the original weights 1.8 to 1.9 times as long, on A40 and L40S the correction at 1/2 35 and 41%.

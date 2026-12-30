@@ -329,25 +329,26 @@ issues the loads of two steps together. How many waves share a tile follows from
 On an A40 this takes 7 to 23% off a frame, most at 360 lines. A Quadro RTX 6000 (Turing) gains 5% at 360 lines, 1% at 480 and nothing above: there, layers that already have 1.25 waves per `Device::busy` get slower when waves share tiles, so
 only smaller ones share on GPUs of that size. The 64-wide kernels of Adreno are not concerned.
 
-### Large layers on Turing: through group memory
+### Large layers on NVIDIA: through group memory
 
 On a Quadro RTX 6000 the ResConvs of blocks 2 and 3 used 78 to 95% of what its cache delivers and 9 to 13% of its matrix arithmetic: every wave loaded its part of the map again for every tap, and 256 bytes of filter for 16 pixels only.
 In `conv_shared.slang` a group copies the window that its two or four rows of 16 pixels see into its own memory, which delivers 8.4 TB/s instead of 2.3, and each part of the filter serves up to four rows. The idea is NeonRIFE's (NOTICE).
 At full resolution, with pictures in RGB, the group computes that window itself, the warped pictures and features, and the first convolution uses matrix steps instead of plain arithmetic.
 
-| us, Quadro RTX 6000, Vulkan, 2026-12-30 | `conv.slang` | `conv_shared.slang` |
-|---|---:|---:|
-| 8 ResConvs, 96 channels, 68 x 120 | 364 | 232 |
-| 8 ResConvs, 64 channels, 136 x 240 | 547 | 371 |
-| 8 ResConvs, 24 channels, 272 x 480 | 379 | 321 |
-| `last` of 64 channels, 136 x 240 | 163 | 96 |
-| `last` of 24 channels, 272 x 480 | 212 | 76 |
-| input and first convolution, 1088 x 1920, RGB | 566 | 333 |
+| us, Vulkan, 2026-12-30 | Quadro RTX 6000, `conv.slang` | `conv_shared.slang` | A40, `conv.slang` | `conv_shared.slang` |
+|---|---:|---:|---:|---:|
+| 8 ResConvs, 96 channels, 68 x 120 | 363 | 229 | 317 | 200 |
+| 8 ResConvs, 64 channels, 136 x 240 | 545 | 372 | 530 | 257 |
+| 8 ResConvs, 24 channels, 272 x 480 | 378 | 322 | 322 | 256 |
+| `last` of 64 channels, 136 x 240 | 164 | 97 | 173 | 72 |
+| `last` of 24 channels, 272 x 480 | 212 | 76 | 218 | 65 |
+| input and first convolution, 1088 x 1920, RGB | 554 | 340 | 401 | 230 |
 
 - A frame at 720 lines and block 4 used 55% of the cache's bandwidth and now 25%, that of all lines 68 and 30%; memory (21 and 31%) and arithmetic (13 and 17%) stay as they were.
-- Smaller layers stay with `conv.slang`: below four tiles of 16 pixels and 8 channels per `Device::busy` (ten for a `last`) this way takes up to 2.2 times as long, because too few groups are left for the card.
+- Smaller layers stay with `conv.slang`: below two to five tiles of 16 pixels and 8 channels per `Device::busy`, by the number of channels (ten for a `last`), this way takes up to 2.2 times as long, because too few groups are left for the card.
 - What NVIDIA's compiler needs: the copy loads everything before it stores the first value (58 -> 47 us for one ResConv), no load stands behind a condition, and the lanes fill the matrices themselves, as the driver takes them from group memory value by value.
-- Only where the lanes hold B by rows (`filter_rows`): Turing. On Ampere and later it has not been measured, and the filter would need another order there.
+- For steps of 16 x 8 on 32 lanes, which are NVIDIA's. The GPU says which places of the filter and of the inputs its lanes hold (`places.slang`), and the filter lies in that order: Turing and Ampere differ there.
+  If the places are none that the kernel knows, the layers stay with `conv.slang`. A Radeon 780M has steps of 64 x 64 x 16 on 64 lanes and stays there too.
 
 ### Why the GPU does not choose by a measurement at every start
 

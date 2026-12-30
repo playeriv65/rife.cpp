@@ -8,7 +8,7 @@
 //
 // The lanes fill the matrices themselves: the driver takes them from group memory value by value. A round is two steps, 32 inputs: each of four neighbouring lanes
 // brings 8 channels of one tap for two pixels, in one load of 16 bytes each. As which of the inputs does not matter: the filter lies in the same order
-// (shared_filter in weights.cpp).
+// (shared_filter in weights.cpp), the one that the lanes hold it in (places.slang).
 #include "common.slang"
 #define HEAD 0
 #define RES 1
@@ -25,6 +25,7 @@ GROUP_CONSTANT(0, GROUP, 256);
 [[vk::constant_id(3)]] const int HIGH = 4;    // rows per group
 [[vk::constant_id(4)]] const int EIGHTS = 8;  // of input channels
 GROUP_CONSTANT(7, SHARED_SIZE, 972);
+[[vk::constant_id(8)]] const int SECOND = 2;  // where a lane holds the first values of its second pixel in A: 2 on Turing, 4 on later cards
 static const int FILTER_ROWS = 1;  // the filter has the order of the lanes
 #include "matrix.slang"
 #if MODE == HEAD
@@ -120,7 +121,7 @@ void put(inout FactorA m, int e, half2 v) { m[e] = v.x; m[e + 1] = v.y; }
 void put(inout FactorB m, int e, half2 v) { m[e] = v.x; m[e + 1] = v.y; }
 FactorA inputs(uint2 upper, uint2 lower) {  // of the lane's two pixels
   FactorA A = FactorA(half(0));
-  put(A, 0, halves(upper.x)), put(A, 2, halves(lower.x)), put(A, 4, halves(upper.y)), put(A, 6, halves(lower.y));
+  put(A, 0, halves(upper.x)), put(A, SECOND, halves(lower.x)), put(A, 6 - SECOND, halves(upper.y)), put(A, 6, halves(lower.y));
   return A;
 }
 FactorB filter(uint2 v) {

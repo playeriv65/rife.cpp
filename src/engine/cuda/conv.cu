@@ -191,20 +191,13 @@ ONE(last, LAST) TWO(last, LAST) FOUR(last, LAST)
 ONE(flow, FLOW) TWO(flow, FLOW) FOUR(flow, FLOW)
 ONE(cell, CELL)
 extern "C" __global__ void rgb_b4_head(const __grid_constant__ CudaHeadArgs a) { conv::head(a); }
-#if __CUDA_ARCH__ < 800  // measured on Turing only. conv_shared_<mode>_<EIGHTS>_<HIGH>_<MT>_<NT>_<WIDE>
+// conv_shared_<mode>_<EIGHTS>_<HIGH>_<MT>_<NT>_<WIDE>
 #define SHARED(name, MODE, EIGHTS, HIGH, MT, NT, WIDE)                                                                                      \
   extern "C" __global__ void conv_shared_##name##_##EIGHTS##_##HIGH##_##MT##_##NT##_##WIDE(const __grid_constant__ CudaConvArgs a) {        \
     conv::convolve_shared<conv::MODE, EIGHTS, HIGH, MT, NT, WIDE>(a);                                                                       \
   }
-SHARED(res, RES, 3, 8, 2, 3, 1)
-SHARED(res, RES, 8, 4, 2, 4, 2)
 SHARED(res, RES, 8, 4, 4, 2, 4)
 SHARED(res, RES, 12, 4, 4, 3, 4)
-SHARED(res, RES, 12, 4, 2, 1, 3)
-SHARED(res, RES, 16, 4, 2, 2, 4)
-SHARED(res, RES, 24, 2, 2, 1, 4)
+SHARED(res, RES, 16, 4, 4, 2, 4)
 SHARED(last, LAST, 8, 4, 4, 2, 8)
-SHARED(last, LAST, 12, 4, 4, 2, 8)
-SHARED(last, LAST, 16, 4, 4, 2, 4)
 SHARED(flow, CLOSE, 3, 2, 2, 3, 4)
-#endif

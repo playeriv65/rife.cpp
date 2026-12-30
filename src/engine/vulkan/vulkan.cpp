@@ -162,6 +162,8 @@ Device emulated(bool plain) {
   d.plain = step == "plain", d.addresses = !d.constant_registers && !d.texels, d.constant_registers |= d.lane_is_row();
   d.integers = d.M == 16 && !d.plain && !rows;
   if (rows) d.N = 8, d.K = {16, 8};
+  for (int i = 0; i < 128; ++i) d.filter_places[i] = (i / 16 + (i % 4 / 2) * 8) * 8 + i / 4 % 4 * 2 + i % 2;  // as Turing
+  d.second_pixel = 2;
   d.busy = 40;  // the small pictures of the tests then have layers of every cut
   return d;
 }

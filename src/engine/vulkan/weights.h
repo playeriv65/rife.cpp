@@ -1,5 +1,6 @@
 // The network's weights in the order of the kernels. Every function only moves values and pads with zeros.
 #pragma once
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -50,7 +51,7 @@ Rows cell_rows();
 std::vector<uint16_t> fragments(const Layer& l, const Rows& r, int N, std::vector<int> steps = {}, bool rows = false);
 // conv_shared.slang: [8 output channels][round][lane][step of 16][half of the inputs][output channel] fp16. A round is 32 inputs: 8 channels of a tap from each
 // of four lanes; first all taps of 32 channels, then of the next ones; at the end the channels left over. `eights`: of input channels in the map
-std::vector<uint16_t> shared_filter(const Layer& l, const Rows& r, int eights);
+std::vector<uint16_t> shared_filter(const Layer& l, const Rows& r, int eights, const std::array<int, 128>& places);
 std::vector<int8_t> fragments8(const Layer& l, const Rows& r, int N);  // of filters with 8 bit
 std::vector<float> scales(const Layer& l, const Rows& r, int N);       // [output channel] scale, bias, residual, 0
 // Plain arithmetic, the filter in a storage buffer: [CO output channels][tap][4 input channels, whole chunks of 16][4 output channels][input channel][output
