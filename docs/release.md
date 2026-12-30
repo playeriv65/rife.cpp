@@ -89,12 +89,16 @@ the draft. The portable zip is made from the signed programs. The configurations
 
 ## The library for apps on Android
 
-The release holds `rife-android` and `rife-media3`, each as `.aar`, `.pom` and `-sources.jar`. Apps get it from there by [JitPack](https://docs.jitpack.io/building/), which runs `android/jitpack.sh` when somebody asks for a tag the first time. No account is needed:
+The release holds `rife-android` and `rife-media3`, each as `.aar`, `.pom` and `-sources.jar`. Apps get it from there by [JitPack](https://docs.jitpack.io/building/), which runs `android/jitpack.sh` when somebody asks for a tag or a commit the first time; the script takes the release of the version in `include/rife.h`.
+No account is needed:
 
 ```
 repositories { maven("https://jitpack.io") }
-dependencies { implementation("com.github.playeriv65.rife.cpp:rife-android:v<version>") }   // or rife-media3, which brings it along
+dependencies { implementation("com.github.playeriv65:rife.cpp:v<version>") }   // rife-android; `...:v<version>:media3@aar` is rife-media3
 ```
+
+JitPack gets one package of the two: it cannot serve several of a repository with a dot in its name. It finds only what `mvn` installed and wrote into the log. After publishing a release, ask for
+`https://jitpack.io/com/github/playeriv65/rife.cpp/v<version>/build.log`, which builds it, and put the new version into `android/README.md`.
 
 Maven Central would also have it, for apps that take nothing else: **you** register at https://central.sonatype.com the name `com.playeriv65` (a TXT record of the domain) or `io.github.playeriv65` (by the login with GitHub) and make a GPG key. It asks for a signature of every
 file and a `-javadoc.jar`, which may be a placeholder. What is published there stays for good.
