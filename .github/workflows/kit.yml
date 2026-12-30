@@ -46,11 +46,10 @@ jobs:
       - uses: subosito/flutter-action@1508160852fb97248640997f7cfb38da241df0ba # v2.9.1
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
-      - uses: mymindstorm/setup-emsdk@c0f39b967594b2b09f069eecfd219642f522b596 # v9
-        with:
-          version: 7.0.5
       - name: The engine for browsers
         run: |
+          git clone -q --depth 1 https://github.com/emscripten-core/emsdk "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 7.0.5 > /dev/null && "$RUNNER_TEMP/emsdk/emsdk" activate 7.0.5 && source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           cmake -S . -B build # downloads Slang and the headers of Vulkan
           export RIFE_SLANGC=$(ls "$PWD"/build/_downloads/slang-*/bin/slangc) RIFE_VULKAN_HEADERS=$(ls -d "$PWD"/build/_downloads/vulkan-headers-*/*/include) RIFE_EMCC=em++
           cd web && npm ci && npm run build
