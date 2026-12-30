@@ -56,3 +56,4 @@
 "test_engine.py::test_every_cut_computes_the_same" = "the processor has no cuts"
 "test_dart.py::test_format_and_analysis" = "the same everywhere"
 "test_dart.py::test_around_the_stand_in" = "as on Windows"
+"test_engine.py::test_a_layer_has_a_time_for_every_frame" = "belongs to a Mac"

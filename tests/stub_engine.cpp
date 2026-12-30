@@ -122,12 +122,13 @@ std::string environment(const char* name) {
 #endif
 }
 
+std::mutex log_mutex;  // outside the template, which would have one for every list of types
+
 template <class... Args>
 void log(const char* format, Args... args) {
-  static std::mutex mutex;
   const std::string path = environment("RIFE_STUB_LOG");
   if (path.empty()) return;
-  const std::lock_guard<std::mutex> lock(mutex);
+  const std::lock_guard<std::mutex> lock(log_mutex);
   if (FILE* f = std::fopen(path.c_str(), "a")) std::fprintf(f, format, args...), std::fclose(f);
 }
 
