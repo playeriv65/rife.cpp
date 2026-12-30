@@ -31,6 +31,20 @@ The archives have the version in their name only: folders and files in them are 
 - `rife.cpp-<version>-npm.tgz` is the package for browsers, `web/npm`. Nobody has sent it to the registry of npm yet.
 - No release publishes the site: start the workflow `site` afterwards.
 
+## Updates of RIFE Kit
+
+An installed RIFE Kit looks once a day for a newer engine in the signed list `updates/engines.json`, first on the site, then on the main branch; the request has nothing about its user. It takes only an engine with the same first two numbers, because its own mpv is built
+against `include/rife.h`, checks signature and SHA-256, compares the engine with its present one on the computer, and keeps the old one if the new one is wrong or clearly slower. The packages `rife.cpp-<version>-update-<system>` are for that.
+
+There is no key yet, so there is no list, and RIFE Kit without a public key looks for nothing. Once there is one:
+
+1. **you**, once, on a computer of your own: `openssl genpkey -algorithm ed25519 -out engines.pem`. The file never goes to GitHub or to a server; keep a copy offline. Whoever has it can give programs to every RIFE Kit.
+   `openssl pkey -in engines.pem -pubout -outform DER | tail -c 32 | base64` prints the public key for RIFE Kit (its docs/release.md).
+2. **you**, after a release is published and tried: `gh release download v<version> --pattern '*-update-*' --pattern sha256sum.txt --dir files`, `(cd files && sha256sum --check --ignore-missing sha256sum.txt)`, `python tools/engines.py files engines.pem`; commit
+   `updates/engines.json`, push it to main, start the workflow `site`.
+
+An engine that should not have gone out: a release with a higher number, as RIFE Kit never goes back. Until then take its entry out: sign the list of before again.
+
 ## What to look at before every release
 
 The tests in CI compute no network: there the stand-in for it takes its place. Only the finished packages compute one small picture, on Mesa's Vulkan for the CPU. Everything else with the network runs on computers of one's own, and all of it must have passed for the

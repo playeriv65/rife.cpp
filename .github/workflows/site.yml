@@ -42,6 +42,8 @@ jobs:
         run: |
           models=$(jq -r '.models[].url | split("/")[-2]' models/models.json)
           for tag in $(printf '%s\n' "$DEMO" $models | sort -u); do gh release download "$tag" --dir "releases/$tag"; done
+          [ ! -e updates/engines.json ] || jq -r '.list | fromjson | .engines[].packages[].url' updates/engines.json |
+            while read -r url; do gh release download "$(basename "$(dirname "$url")")" --pattern "$(basename "$url")" --dir "releases/$(basename "$(dirname "$url")")"; done
           kit=$(gh release view --repo playeriv65/rife-kit --json tagName --jq .tagName)
           gh release download "$kit" --repo playeriv65/rife-kit --dir "releases/kit-$kit"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

@@ -60,9 +60,14 @@ def inside(archive):
 
 def test_what_the_packages_hold(made):
     files, signed = made
-    kinds = ('program', 'library', 'mpv')
+    kinds = ('program', 'library', 'mpv', 'update')
     assert set(files) == {
-        *(f'rife.cpp-{ENGINE}-{kind}-{system}.{end}' for kind in kinds for system, end in SYSTEMS.items()),
+        *(
+            f'rife.cpp-{ENGINE}-{kind}-{system}.{end}'
+            for kind in kinds
+            for system, end in SYSTEMS.items()
+            if kind != 'update' or system in package.UPDATED
+        ),
         f'rife.cpp-{ENGINE}-comfyui.zip',
         *(f'rife_cpp-{ENGINE}-py3-none-{tag}.whl' for tag in WHEELS.values()),
     }
@@ -74,6 +79,11 @@ def test_what_the_packages_hold(made):
         'linux-arm64.tar.gz': {'rife'},
     }.items():
         assert inside(files[f'rife.cpp-{ENGINE}-program-{system}']) == papers | own | {'cli.md'}
+    parts = {'LICENSE', 'NOTICE', 'files.json'}
+    assert inside(files[f'rife.cpp-{ENGINE}-update-linux-x64.tar.gz']) == parts | {'rife', 'librife-cuda.so'}
+    players = {'players/rifecpp.dll', 'players/MEMC_RIFE_VK.vpy', 'players/rife.lua'}
+    windows = {'rife.exe', 'rife-cuda.dll', 'rife.dll'}
+    assert inside(files[f'rife.cpp-{ENGINE}-update-windows-x64.zip']) == parts | windows | players
     for system in ('linux-x64', 'linux-arm64'):
         assert inside(files[f'rife.cpp-{ENGINE}-mpv-{system}.tar.gz']) == papers | {'rifecpp.so', 'vapoursynth.md'}
     windows = files[f'rife.cpp-{ENGINE}-mpv-windows-x64.zip']
@@ -103,7 +113,9 @@ def test_links_of_a_packed_text_lead_to_its_version(made):
 def test_the_notes_name_every_file(made):
     text = (ROOT / 'docs/release_notes.md').read_text(encoding='utf-8').replace('{version}', ENGINE)
     links = re.findall(r'releases/download/([^/]+)/([^)\s]+)', text)
-    assert {t for t, _ in links} == {f'v{ENGINE}'} and {f for _, f in links} == set(made[0])
+    assert {t for t, _ in links} == {f'v{ENGINE}'} and {f for _, f in links} == {
+        f for f in made[0] if '-update-' not in f
+    }  # RIFE Kit fetches those by itself
 
 
 def test_dart_takes_the_libraries_of_a_release(tmp_path, monkeypatch):

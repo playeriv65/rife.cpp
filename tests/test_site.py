@@ -14,7 +14,14 @@ pytestmark = pytest.mark.skipif(sys.platform == 'win32' or not shutil.which('rsy
 @pytest.fixture
 def site(tmp_path):
     out = tmp_path / 'out'
-    for name in ('files/v1/setup.exe', 'files/models-1/a.gguf', 'files/models.json', 'kit/0123/app.js', 'index.html'):
+    for name in (
+        'files/v1/setup.exe',
+        'files/models-1/a.gguf',
+        'files/models.json',
+        'files/engines.json',
+        'kit/0123/app.js',
+        'index.html',
+    ):
         (out / name).parent.mkdir(parents=True, exist_ok=True)
         (out / name).write_text(f'{name} 1')
     (tmp_path / 'server').mkdir()
@@ -40,10 +47,12 @@ def test_a_second_version_takes_the_place_of_the_first(site):
     assert shown(site) == 'index.html 1' and shown(site, 'kit/0123/app.js') and not (server / 'current/files').exists()
     (site / 'index.html').write_text('new page')
     (site / 'files/models.json').write_text('new catalog')
+    (site / 'files/engines.json').write_text('new list')
     (site / 'files/models-1/a.gguf').unlink()  # the server keeps what the folder no longer has
     second = publish(site, PATH=f'{clock(site, 1)}:{os.environ["PATH"]}')
     assert second.returncode == 0, second.stderr
     assert shown(site) == 'new page' and (server / 'files/models.json').read_text() == 'new catalog'
+    assert (server / 'files/engines.json').read_text() == 'new list'
     assert (server / 'files/models-1/a.gguf').exists() and (server / first / 'index.html').read_text() == 'index.html 1'
 
 

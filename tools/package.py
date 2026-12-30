@@ -24,6 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SYSTEMS = 'windows-x64', 'linux-x64', 'linux-arm64'
+UPDATED = 'windows-x64', 'linux-x64'  # where RIFE Kit replaces its engine by itself (docs/release.md)
 REPOSITORY = 'https://github.com/playeriv65/rife.cpp'
 OURS = 'rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-cuda.dll'
 DEFAULT_MODEL = 'rife-4.25-lite-enhanced-20261223.gguf'
@@ -36,8 +37,16 @@ def version():
     return '.'.join(re.findall(r'^#define RIFE_VERSION_[A-Z]+ (\d+)$', header, re.M))
 
 
+def ending(name):
+    return '.zip' if 'linux' not in name else '.tar.gz'
+
+
 def tag():
     return 'v' + version()
+
+
+def update_file(system):
+    return f'rife.cpp-{version()}-update-{system}' + ending(system)
 
 
 def checksum(data):
@@ -67,7 +76,7 @@ def list_files(folder):
 
 def archive(folder, name, out):
     """An archive with the folder in it; those for Linux keep which files are programs"""
-    name += '.zip' if 'linux' not in name else '.tar.gz'
+    name += ending(name)
     if name.endswith('.zip'):
         with zipfile.ZipFile(out / name, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             for p in sorted(folder.rglob('*')):
@@ -124,10 +133,28 @@ def packages(native, system, assets, work):
         finish(folder, assets)
 
 
+def update(native, system, work):
+    """What changes of RIFE Kit with a newer engine, and no more: `rife`, the library that our mpv opens, and what goes into the players of others"""
+    folder = work / f'rife.cpp-update-{system}'
+    shutil.copytree(native / 'program', folder)
+    if system == 'windows-x64':
+        shutil.copy(native / 'library/bin/rife.dll', folder)
+        (folder / 'players').mkdir()
+        for file in (
+            native / 'plugin/rifecpp.dll',
+            *(ROOT / 'players/mpv-lazy' / n for n in ('MEMC_RIFE_VK.vpy', 'rife.lua')),
+        ):
+            shutil.copy(file, folder / 'players')
+    for paper in ('LICENSE', 'NOTICE'):
+        shutil.copy(ROOT / paper, folder)
+
+
 def build(parts, assets, work):
     for system in SYSTEMS:
         shutil.unpack_archive(parts / f'native-{system}/native.tar', work, filter='data')
         packages(work / 'native', system, assets, work)
+        if system in UPDATED:
+            update(work / 'native', system, work)
         shutil.rmtree(work / 'native')
     node = work / 'rife.cpp-comfyui'
     shutil.copytree(ROOT / 'comfyui', node / 'rife-cpp', ignore=shutil.ignore_patterns('__pycache__'))

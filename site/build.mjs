@@ -1,11 +1,11 @@
 // The whole site: node site/build.mjs <releases> <folder to write> [address of RIFE Kit, if it has a site of its own: https://.../]
-// <releases> has the files of the releases on GitHub in folders named like them: models-20261223 of rife.cpp, and of RIFE Kit (github.com/playeriv65/rife-kit), whose tags
+// <releases> has the files of the releases on GitHub in folders named like them: models-20261223 and, for the updates of RIFE Kit, v0.2.3 of rife.cpp, and of RIFE Kit (github.com/playeriv65/rife-kit), whose tags
 //   are v0.1.0, kit-v0.1.0 with its page (RIFE-Kit-<version>-web.tar.gz), its packages and sha256sum.txt. With the page alone the site offers no packages.
 //   index.html, en/   the release page       kit/   RIFE Kit in the browser       files/   packages, models and their catalog
 // Beside every file that gets smaller lie .gz and .br, which Caddy and nginx send as they are. Needs `npm ci` here.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
@@ -37,6 +37,14 @@ for (const { url, sha256 } of JSON.parse(readFileSync(catalog, 'utf8')).models) 
 for (const release of readdirSync(from).filter((name) => name.startsWith('models-')))
   for (const name of readdirSync(join(from, release)).filter((name) => /^tears-of-steel.*\.mp4$/.test(name))) offer(join(release, name));
 copyFileSync(catalog, join(out, 'files/models.json'));
+
+// The engines that RIFE Kit updates itself with
+const engines = join(here, '../updates/engines.json');
+if (existsSync(engines)) {
+  const { list } = JSON.parse(readFileSync(engines, 'utf8'));
+  for (const { packages } of JSON.parse(list).engines) for (const { url } of Object.values(packages)) offer(url.split('/releases/download/')[1]);
+  copyFileSync(engines, join(out, 'files/engines.json'));
+}
 
 const PAGE = /^RIFE-Kit-[\d.]+-web\.tar\.gz$/;
 const kits = readdirSync(from).filter((name) => /^kit-v\d/.test(name));
