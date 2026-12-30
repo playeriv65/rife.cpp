@@ -26,6 +26,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `python` | Python package: `rife/library.py` is the C interface through ctypes, also for the tests; `rife/__init__.py` takes pictures | the shared library |
 | `dart` | Dart package: `lib/src/rife.g.dart` is made from the C interface, `interpolator.dart` takes pictures, `hook/build.dart` fetches the library of the release | the shared library |
 | `comfyui` | node for ComfyUI | the Python package |
+| `swift`, `Package.swift` | Swift package for apps on macOS and iOS; `swift/build.sh` makes its engine, an XCFramework, and `.github/workflows/swift.yml` tests it on a Mac of GitHub | C interface |
 | `example` | a program of somebody else, built outside of this repository | installed library |
 | `web` | WebGPU: TypeScript library, page, browser extension, and its code for the browser of RIFE Kit on Android (`web/README.md`) | `src/engine/webgpu` and the kernels, at build time |
 | `app` | panel; runs the program, has no logic of its own | - |

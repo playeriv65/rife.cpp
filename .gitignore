@@ -10,3 +10,7 @@ __pycache__/
 /site/dist/
 /site/.astro/
 /web/package/
+/swift/Example/.build/
+/.build/
+/Package.resolved
+/swift/Example/Package.resolved

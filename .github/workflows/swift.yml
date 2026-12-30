@@ -1,0 +1,82 @@
+# The package for Swift (swift/README.md): the engine for macOS and iOS as one XCFramework, and its tests against PyTorch on the Mac and in the simulator, whose
+# GPU is the virtual one of GitHub's Mac: its pictures count, its times do not
+name: swift
+on:
+  push:
+    branches: [main, task/swift-package]
+    paths: [.github/workflows/swift.yml, Package.swift, 'swift/**', include/rife.h, 'src/engine/metal/**']
+  workflow_dispatch:
+concurrency:
+  group: swift-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  swift:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      RIFE_XCFRAMEWORK: build-swift/CRife.xcframework
+      RIFE_TEST_DATA: ${{ github.workspace }}/build-data
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: The engine of these sources, if it is there already
+        id: engine
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            build-swift/CRife.xcframework
+            build-swift/CRife.xcframework.zip
+          key: engine-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'src/**', 'include/**', 'swift/build.sh') }}
+      - if: steps.engine.outputs.cache-hit != 'true'
+        run: |
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          swift/build.sh build-swift
+      - if: steps.engine.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5 # now, also when a test fails
+        with:
+          path: |
+            build-swift/CRife.xcframework
+            build-swift/CRife.xcframework.zip
+          key: ${{ steps.engine.outputs.cache-primary-key }}
+      - run: |
+          ls -l build-swift/CRife.xcframework.zip build-swift/CRife.xcframework/*/*.a && lipo -info build-swift/CRife.xcframework/*/*.a
+          swift package compute-checksum build-swift/CRife.xcframework.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: CRife.xcframework
+          path: build-swift/CRife.xcframework.zip
+      - name: What PyTorch computes
+        run: |
+          uv venv -q --python 3.12 && uv pip install -q numpy==2.5.5 gguf==0.19.0 pytest==9.2.0 torch==2.13.0
+          mkdir build-data && curl -sSfL -o build-data/model.gguf "$(python3 -c 'import json; print(json.load(open("models/models.json"))["models"][0]["url"])')"
+          .venv/bin/python swift/Tests/expected.py build-data/model.gguf build-data
+      - name: On the Mac
+        run: swift test
+      - name: For Macs with Intel, whose processor computes, translated by Rosetta
+        if: ${{ !cancelled() && steps.engine.conclusion == 'success' }}
+        env: {ROSETTA_ADVERTISE_AVX: 1}
+        run: arch -x86_64 swift test --arch x86_64 --scratch-path build-swift/intel
+      - name: The example
+        if: ${{ !cancelled() }}
+        run: |
+          which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg > /dev/null
+          curl -sSfL "$(dirname "$(python3 -c 'import json; print(json.load(open("models/models.json"))["models"][0]["url"])')")/tears-of-steel.mp4" -o build-data/film.mp4
+          ffmpeg -v error -i build-data/film.mp4 -frames:v 25 -vf scale=640:-2 -an build-data/in.mp4
+          export RIFE_XCFRAMEWORK=build-swift/CRife.xcframework
+          (cd swift/Example && swift run frames ../../build-data/{model.gguf,in.mp4,out.mp4} 60)
+          count() { ffprobe -v error -count_frames -select_streams v -show_entries stream=nb_read_frames,r_frame_rate -of csv=p=0 build-data/$1.mp4; }
+          count in && count out && test "$(count out | grep -oE '[0-9]+$')" -ge 60
+      - name: For iPhones, and in the simulator
+        if: ${{ !cancelled() }}
+        run: |
+          scheme=$(xcodebuild -list -json 2> /dev/null | python3 -c 'import json, sys; print(next(iter(json.load(sys.stdin)["workspace"]["schemes"])))') && echo "$scheme"
+          xcodebuild build -quiet -scheme "$scheme" -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO
+          device=$(xcrun simctl list devices available | grep -m1 iPhone | grep -oE '[0-9A-F-]{36}')
+          TEST_RUNNER_RIFE_TEST_DATA=$RIFE_TEST_DATA xcodebuild test -scheme "$scheme" -destination "id=$device" > simulator.log 2>&1 || failed=1
+          grep -E "dB|devices|✔|✘|error:|recorded an issue|TEST" simulator.log | cut -c1-300; exit ${failed:-0}
+      - name: Format
+        if: ${{ !cancelled() }}
+        run: swift --version && swift format lint --strict -r --configuration swift/.swift-format Package.swift swift

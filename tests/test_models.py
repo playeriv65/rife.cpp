@@ -305,3 +305,9 @@ def test_the_catalog_of_this_repository():
         assert len(m['sha256']) == 64 and m['size'] > 0 and m['description'].keys() == {'en-US', 'zh-CN'}
         assert m['url'].startswith('https://github.com/playeriv65/rife.cpp/releases/download/models-')
         assert m['url'].endswith(f'/rife-{m["id"]}.gguf')
+
+
+def test_the_swift_package_names_the_default_model():
+    default = json.loads((ROOT / 'models/models.json').read_text())['models'][0]
+    text = (ROOT / 'swift/Sources/Rife/Rife.swift').read_text()
+    assert f'"{default["url"]}"' in text and f'"{default["sha256"]}"' in text
