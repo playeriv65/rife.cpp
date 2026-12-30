@@ -157,7 +157,7 @@ cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<VapourSynt
 cmake --build build --config Release --parallel 8
 ```
 
-加上 `-DRIFE_CUDA=ON` 会同时编译 CUDA 引擎（[docs/cuda.md](docs/cuda.md)）。在 Apple 芯片的 Mac 上，同样的命令编译的是 Metal 引擎，代替 Vulkan（[docs/metal.md](docs/metal.md)）。
+加上 `-DRIFE_CUDA=ON` 会同时编译 CUDA 引擎（[docs/cuda.md](docs/cuda.md)）。在 Apple 芯片的 Mac 上，同样的命令编译的是 Metal 引擎，旁边另有一个 Vulkan 引擎，通过 MoltenVK 运行（[docs/metal.md](docs/metal.md#vulkan-on-a-mac)）。
 
 默认模型用 `rife model.download model=rife-4.25-lite-enhanced` 下载。内核的说明见 [docs/vulkan.md](docs/vulkan.md)。
 

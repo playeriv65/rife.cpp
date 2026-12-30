@@ -80,10 +80,10 @@ class Device(NamedTuple):
 
 
 def devices(backend=BACKEND):
-    """The GPUs, the best one first; their places in the list are what `Interpolator(device=...)` takes with the same backend. The last one, -1, is the processor, if it can and the
-    backend is not cuda"""
+    """The GPUs, the best one first; their places in the list are what `Interpolator(device=...)` takes with the same backend. The last one, -1, is the processor, if it can and
+    nobody has named the backend that is a file of its own"""
     library = loaded(backend)
-    processor = backend != 'cuda' and library.describe_gpu(PROCESSOR).contents
+    processor = backend == BACKEND and library.describe_gpu(PROCESSOR).contents
     if not processor or processor.missing:
         return [Device(*gpu) for gpu in library.gpus()]
     found = library.gpus() if library.gpu_count() > 0 else []
@@ -92,7 +92,7 @@ def devices(backend=BACKEND):
 
 def best_device(backend):
     library = loaded(backend)
-    best = 0 if backend == 'cuda' else library.lib.rife_best_gpu()
+    best = 0 if backend != BACKEND else library.lib.rife_best_gpu()
     if best == PROCESSOR:
         name = library.describe_gpu(best).contents.name.decode()
         logging.getLogger('rife').warning('no GPU here runs the engine; the processor computes: %s', name)
@@ -236,7 +236,8 @@ class Interpolator:
     which it stops, such as "720/4" or "all/4". `device`: a place in devices(), -1 for the processor. The network is loaded for the size and type of the first pictures, and
     again when they change. Several threads may use one Interpolator.
 
-    `backend`: "vulkan" (on a Mac "metal"), or "cuda" for NVIDIA GPUs from the generation Turing on, where the package has the file for it (docs/cuda.md). The pictures are the same.
+    `backend`: "vulkan", or "cuda" for NVIDIA GPUs from the generation Turing on, where the package has the file for it (docs/cuda.md). On a Mac "metal", or "vulkan" with a layer over
+    Metal (docs/metal.md). The pictures are the same.
 
     Without `backend` and `device` the first picture chooses, for good: a tensor on such a GPU takes "cuda" on that GPU. Everything else takes the first GPU that runs the engine, or
     else the processor. Tensors on the GPU of the network stay there with "vulkan" too. A warning says so, once, if they go through the memory of the computer.
@@ -370,7 +371,7 @@ class Interpolator:
         try:
             return self.library.open(self.model, video, **self.options)
         except Error as e:
-            if self.named or self.library.backend == 'cuda' or e.code != WRONG_PICTURE:
+            if self.named or self.library.backend != BACKEND or e.code != WRONG_PICTURE:
                 raise
             processor = self.library.describe_gpu(PROCESSOR).contents
             if processor.missing:

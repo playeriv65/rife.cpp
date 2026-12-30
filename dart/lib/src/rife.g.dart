@@ -1,4 +1,4 @@
-// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface a8226c3cfdf7b8ac
+// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface f146999227973df2
 // ignore_for_file: type=lint, unused_element, unused_field, public_member_api_docs, comment_references
 // AUTO GENERATED FILE, DO NOT EDIT.
 //
@@ -62,6 +62,9 @@ external ffi.Pointer<rife_gpu> rife_describe_cuda_gpu(int gpu);
 
 @ffi.Native<ffi.Pointer<rife_gpu> Function(ffi.Int)>()
 external ffi.Pointer<rife_gpu> rife_describe_gpu(int gpu);
+
+@ffi.Native<ffi.Pointer<rife_gpu> Function(ffi.Int)>()
+external ffi.Pointer<rife_gpu> rife_describe_vulkan_gpu(int gpu);
 
 @ffi.Native<ffi.Pointer<ffi.Char> Function()>()
 external ffi.Pointer<ffi.Char> rife_error();
@@ -366,6 +369,10 @@ RifeStatus rife_untune(ffi.Pointer<rife_gpu> gpu, ffi.Pointer<ffi.Char> cache) {
 
 @ffi.Native<ffi.Pointer<ffi.Char> Function()>()
 external ffi.Pointer<ffi.Char> rife_version();
+
+/// The same for the backend "vulkan": on a Mac what the layers over Metal show, one GPU once for each of them; elsewhere those of rife_gpu_count
+@ffi.Native<ffi.Int Function()>()
+external int rife_vulkan_gpu_count();
 
 const addresses = _SymbolAddresses();
 
@@ -949,9 +956,10 @@ final class rife_options extends ffi.Struct {
   /// which GPUs of AMD have and those of NVIDIA do not; NULL: fp16
   external ffi.Pointer<ffi.Char> arithmetic;
 
-  /// "vulkan" (in the library for Apple's systems "metal", docs/metal.md), or "cuda" for NVIDIA GPUs from the generation Turing on: the same
-  /// pictures through NVIDIA's own interface. It is a second file, librife-cuda.so or rife-cuda.dll, beside this one, and `gpu` then counts the
-  /// GPUs as CUDA does (rife_cuda_gpu_count). Where it cannot run rife_open fails; NULL: what this library is built with (docs/cuda.md)
+  /// what computes; the pictures are the same. NULL: what this library is built with, "vulkan", on Apple's systems "metal". The other one is a
+  /// second file beside this one. Where it cannot run rife_open fails:
+  /// "cuda" for NVIDIA GPUs from the generation Turing on: librife-cuda.so or rife-cuda.dll. `gpu` counts as rife_cuda_gpu_count (docs/cuda.md)
+  /// "vulkan" on a Mac: librife-vulkan.dylib, and a layer of Vulkan over Metal. `gpu` counts as rife_vulkan_gpu_count (docs/metal.md)
   external ffi.Pointer<ffi.Char> backend;
 
   static ffi.Pointer<rife_options> $allocate(

@@ -22,7 +22,7 @@ from rife.library import Library  # noqa: E402
 # Without RIFE_GPU no test opens a graphics card, and neither does an mpv or ffmpeg that a test starts: NVIDIA's Vulkan driver opens every card of the computer,
 # also those that somebody else works on, whatever CUDA_VISIBLE_DEVICES says
 GPU = os.environ.get('RIFE_GPU')
-# With RIFE_GPU: what test_engine.py computes with, vulkan or cuda, on a Mac metal
+# With RIFE_GPU: what test_engine.py computes with, vulkan or cuda, on a Mac metal or vulkan
 BACKEND = os.environ.get('RIFE_BACKEND', OWN)
 LAVAPIPE = None  # Mesa's Vulkan for the CPU
 if not GPU:

@@ -8,6 +8,7 @@
 #include <cstring>
 #include <filesystem>
 #include <memory>
+#include <numeric>
 #include <random>
 #include <thread>
 
@@ -34,6 +35,14 @@ namespace fs = std::filesystem;
 
 namespace {
 
+#ifdef __APPLE__
+constexpr char kNoVulkan[] =
+    "Vulkan on a Mac needs a layer over Metal, and none is installed that runs here. With Homebrew: `brew install vulkan-loader mesa` brings KosmicKrisp, for "
+    "macOS 26 on Apple processors; `brew install vulkan-loader molten-vk` brings MoltenVK. The backend metal needs neither";
+#else
+constexpr char kNoVulkan[] = "there is no Vulkan on this computer: install the driver of the graphics card";
+#endif
+
 PFN_vkGetInstanceProcAddr loader() {
 #ifdef _WIN32
   static const HMODULE library = LoadLibraryW(L"vulkan-1.dll");
@@ -41,12 +50,19 @@ PFN_vkGetInstanceProcAddr loader() {
       library ? reinterpret_cast<PFN_vkGetInstanceProcAddr>(reinterpret_cast<void*>(GetProcAddress(library, "vkGetInstanceProcAddr"))) : nullptr;
 #else
   static void* const library = [] {
+#ifdef __APPLE__  // the loader, or MoltenVK without it. The system does not look into the folder of Homebrew by itself
+    void* l = nullptr;
+    for (const char* const name : {"libvulkan.1.dylib", "/opt/homebrew/lib/libvulkan.1.dylib", "libMoltenVK.dylib", "/opt/homebrew/lib/libMoltenVK.dylib"})
+      if (!l) l = dlopen(name, RTLD_NOW);
+    return l;
+#else
     void* l = dlopen("libvulkan.so.1", RTLD_NOW);
     return l ? l : dlopen("libvulkan.so", RTLD_NOW);  // Android
+#endif
   }();
   static const auto get = library ? reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(library, "vkGetInstanceProcAddr")) : nullptr;
 #endif
-  if (!get) throw Failure(RIFE_NO_DEVICE, "there is no Vulkan on this computer: install the driver of the graphics card");
+  if (!get) throw Failure(RIFE_NO_DEVICE, kNoVulkan);
   return get;
 }
 
@@ -78,9 +94,17 @@ VkInstance the_instance() {
     const VkApplicationInfo app = {
         VK_STRUCTURE_TYPE_APPLICATION_INFO, nullptr, "rife.cpp", 1, nullptr, 0, std::clamp(pretended(), VK_API_VERSION_1_1, VK_API_VERSION_1_3)};
     const VkInstanceCreateInfo ci = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, nullptr, 0, &app, 0, nullptr, 0, nullptr};
+    const auto create = instance_function<PFN_vkCreateInstance>(nullptr, "vkCreateInstance");
     VkInstance i = VK_NULL_HANDLE;
-    if (instance_function<PFN_vkCreateInstance>(nullptr, "vkCreateInstance")(&ci, nullptr, &i) != VK_SUCCESS)
-      throw Failure(RIFE_NO_DEVICE, "Vulkan does not start: its driver is missing or damaged");
+#ifdef __APPLE__  // the loader hides MoltenVK unless it is asked for layers on Metal; MoltenVK by itself does not know the question
+    const char* const layers = "VK_KHR_portability_enumeration";
+    VkInstanceCreateInfo with_layers = ci;
+    with_layers.flags = VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR, with_layers.enabledExtensionCount = 1, with_layers.ppEnabledExtensionNames = &layers;
+    if (create(&with_layers, nullptr, &i) == VK_SUCCESS) return i;
+#endif
+    const VkResult made = create(&ci, nullptr, &i);
+    if (made == VK_ERROR_INCOMPATIBLE_DRIVER) throw Failure(RIFE_NO_DEVICE, kNoVulkan);  // a loader that finds no driver
+    if (made != VK_SUCCESS) throw Failure(RIFE_NO_DEVICE, "Vulkan does not start: its driver is missing or damaged");
     return i;
   }();
   return instance;
@@ -92,6 +116,9 @@ std::vector<VkPhysicalDevice> sorted_devices(VkInstance instance_) {
   INSTANCE(GetPhysicalDeviceProperties);
   uint32_t n = 0;
   EnumeratePhysicalDevices(instance_, &n, nullptr);
+#ifdef __APPLE__
+  if (!n) throw Failure(RIFE_NO_DEVICE, kNoVulkan);
+#endif
   std::vector<VkPhysicalDevice> all(n);
   EnumeratePhysicalDevices(instance_, &n, all.data());
   const auto rank = [&](VkPhysicalDevice d) {
@@ -508,6 +535,9 @@ Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments, bool pl
     const Identity id(instance_, phys_, driver);
     d.driver = id.driver, d.uuid = uuid_text(id.uuid), d.luid = id.luid, d.planes_alike = id.vendor == AMD && !lacks("planes"), granularity_ = id.granularity;
     create_device();
+#ifdef __APPLE__
+    try_images();
+#endif
     open_cache(cache_folder(cache), id.uuid);
 #ifdef __ANDROID__
     // Android's allocator gives freed memory back to the system at once, unless the program is an app. That was three quarters of the time of Adreno's
@@ -539,7 +569,7 @@ void Vulkan::create_device() {
   const bool tile = want("VK_QCOM_tile_memory_heap");
   // share, shared.h
   for (const char* const e : {"VK_KHR_external_memory_fd", "VK_EXT_external_memory_dma_buf", "VK_KHR_external_semaphore_fd", "VK_KHR_external_memory_win32",
-                              "VK_KHR_external_semaphore_win32"})
+                              "VK_KHR_external_semaphore_win32", "VK_KHR_portability_subset"})
     want(e);
 
   auto& f = wanted.f;
@@ -758,7 +788,13 @@ VkDeviceMemory Vulkan::allocate(size_t size, uint32_t type) {
 
 Vulkan::Place Vulkan::on_gpu(const VkMemoryRequirements& r) {
   constexpr size_t kPiece = size_t{32} << 20;
-  const uint32_t type = static_cast<uint32_t>(memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT));
+#ifdef __APPLE__  // there MoltenVK puts an image over the memory of a buffer: try_images
+  const bool seen = !lacks("visible memory");
+#else
+  constexpr bool seen = false;
+#endif
+  constexpr VkMemoryPropertyFlags kSeen = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+  const auto type = static_cast<uint32_t>(memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, seen ? kSeen : 0, seen ? 0 : kSeen));
   if (r.size > kPiece / 4) return {allocate(r.size, type), 0};
   auto& [free, left] = pieces_[type];
   const size_t alignment = std::max(static_cast<size_t>(r.alignment), granularity_), skip = (alignment - free.at % alignment) % alignment;
@@ -930,6 +966,28 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
   barrier(c);
   return v;
 }
+
+#ifdef __APPLE__
+// The network writes its maps through buffers and reads them through images over the same memory. A layer may give such an image memory of its own and report
+// nothing, as MoltenVK does without heaps where the processor does not see the memory: every picture would be wrong. So each device shows first what an image
+// has of what was written through its buffer
+void Vulkan::try_images() {
+  constexpr int kSide = 16;
+  Buf whole;
+  const Img image = images(kSide, kSide, {{VK_FORMAT_R16_SFLOAT, 2}}, &whole)[0];
+  const Buf seen = buffer(kSide * kSide * 2, true);
+  std::vector<uint16_t> written(whole.size / 2);
+  std::iota(written.begin(), written.end(), uint16_t{1});
+  upload(whole, written.data(), whole.size);
+  run([&](VkCommandBuffer c) {
+    copy(c, image, seen, 0, kSide);
+    barrier(c);
+  });
+  for (int y = 0; y < kSide; ++y)
+    if (std::memcmp(seen.host + static_cast<ptrdiff_t>(y) * kSide * 2, &written[(image.at + y * image.pitch) / 2], kSide * 2))
+      refuse("an image over the memory of a buffer does not show what is in the buffer");
+}
+#endif
 
 void Vulkan::share(int dma_buf, size_t size) {
 #ifdef _WIN32

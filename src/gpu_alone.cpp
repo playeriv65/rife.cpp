@@ -8,9 +8,9 @@ namespace {
 [[noreturn]] void refuse() { throw Failure(RIFE_NO_DEVICE, "this library computes on the GPU with Vulkan only"); }
 }  // namespace
 
-std::unique_ptr<Engine> open_cuda(const rife_options&, const rife_video&) { refuse(); }
-const rife_gpu* describe_cuda_gpu(int) { refuse(); }
-int count_cuda_gpus() { refuse(); }
+std::unique_ptr<Engine> open_other(const rife_options&, const rife_video&) { refuse(); }
+const rife_gpu* describe_other_gpu(int) { refuse(); }
+int count_other_gpus() { refuse(); }
 std::unique_ptr<Engine> open_cpu(const Model&, const rife_options&, const rife_video&) { refuse(); }
 const Engine::Gpu& describe_cpu() { refuse(); }
 

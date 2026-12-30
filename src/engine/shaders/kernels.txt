@@ -117,14 +117,14 @@ conv_flow_8x16         conv         M=8 N=16 STAGE=0 MODE=3
 conv_cell_8x16         conv         M=8 N=16 STAGE=0 MODE=4
 places_8x16            places       M=8 N=16
 
-# no matrix step. Slang unrolls the loops of the wide one: AMD's driver leaves one, and the kernel takes 7 times as long
-plain_lrelu            plain        MODE=0 ALSO_FP32
+# no matrix step. Slang unrolls the loops: AMD's driver leaves one of the wide kernel, which then takes 7 times as long, and MoltenVK all of all kernels, up to 30 times
+plain_lrelu            plain        MODE=0 CONSTANT_FILTER=1 ALSO_FP32
 plain_lrelu_wide       plain        MODE=0 WIDE=1 CONSTANT_FILTER=1
-plain_res              plain        MODE=1 ALSO_FP32
-plain_last             plain        MODE=2 ALSO_FP32
-plain_flow             plain        MODE=3 ALSO_FP32
-plain_cell             plain        MODE=4 ALSO_FP32
-plain_features         plain        MODE=5 ALSO_FP32
+plain_res              plain        MODE=1 CONSTANT_FILTER=1 ALSO_FP32
+plain_last             plain        MODE=2 CONSTANT_FILTER=1 ALSO_FP32
+plain_flow             plain        MODE=3 CONSTANT_FILTER=1 ALSO_FP32
+plain_cell             plain        MODE=4 CONSTANT_FILTER=1 ALSO_FP32
+plain_features         plain        MODE=5 CONSTANT_FILTER=1 ALSO_FP32
 # the same with maps and filters in images. Unrolled by Slang: Arm's compiler for the Mali-G68 leaves the inner loops else
 plain_lrelu_texels     plain        MODE=0 TEXELS=1 CONSTANT_FILTER=1
 plain_lrelu_wide_texels plain        MODE=0 WIDE=1 TEXELS=1 CONSTANT_FILTER=1

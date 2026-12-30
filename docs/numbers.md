@@ -26,8 +26,9 @@ The model is `rife-4.25-lite-enhanced-20261223.gguf` unless a row says "original
 | model RIFE 4.25 lite enhanced | 11.2 | | 2026-12-23 |
 | model RIFE 4.25 lite, original weights | 11.3 | | 2026-12-30 |
 | Android: what the library for apps adds to an APK, arm64, without a model | 0.6 | fa85107 | 2026-12-30 |
-| macOS: `librife.dylib` with Metal | 1.4 | b5f26d8 | 2026-12-29 |
-| macOS: program `rife` | 2.9 | b5f26d8 | 2026-12-29 |
+| macOS: `librife.dylib` with Metal | 1.4 | 15fdbe9 | 2026-12-30 |
+| macOS: program `rife` with Metal | 2.9 | 15fdbe9 | 2026-12-30 |
+| macOS: `librife-vulkan.dylib`, a file of its own that others can leave out | 1.7 | 15fdbe9 | 2026-12-30 |
 | RIFE Kit, Windows, installer | 72.4 | 95fa12f | 2026-12-30 |
 | RIFE Kit, Windows, portable | 87.0 | 95fa12f | 2026-12-30 |
 | RIFE Kit, Android, APK | 36.7 | 95fa12f | 2026-12-30 |
@@ -48,6 +49,16 @@ Reading and writing the video and copies between main memory and the GPU are not
 | Snapdragon 8 Elite Gen 5 | - | 14.6 / 17.6 | 8.3 / 11.5 | 6.0 / 9.1 | 4.6 / 8.0 | 3.8 / 7.1 | c7db151 | 2026-12-28 |
 
 Systems: Quadro (2018) Linux, driver 550.120; 780M in a laptop at 2.7 GHz, Windows, driver 26.12.1 (at 1.4 GHz it needs 1.5 times as long); V100 and L40S Linux, driver 580.196.11; Snapdragon in a OnePlus 15, GPU alone at 1.2 GHz, Android 16.
+
+## Metal and Vulkan on a Mac (ms)
+
+A virtual Mac of GitHub (M1, macOS 26.7.3) with a virtual GPU, 2026-12-30, timed as above: `bench` and `bench_vulkan` in turn (Metal, Vulkan, Vulkan, Metal), 5 s for each level, mean / P99 of the quicker of the two passes. The passes of one engine differ by up to a quarter.
+They compare the two engines and say nothing about the speed of a Mac. `gh workflow run metal.yml -f times=true` repeats them.
+
+| 1080p | `all/4` | `720/4` | `720/3` | `480/3` | `360/3` |
+|---|---:|---:|---:|---:|---:|
+| Metal | 27.7 / 28.6 | 14.8 / 15.6 | 10.5 / 11.6 | 8.8 / 10.3 | 7.4 / 11.7 |
+| Vulkan, MoltenVK 1.4.2 | 30.3 / 31.2 | 15.2 / 16.3 | 10.2 / 13.6 | 6.4 / 8.3 | 5.3 / 6.9 |
 
 ## Beside other engines (ms)
 

@@ -1,6 +1,6 @@
 # The engine for Metal
 
-The same network with the same model files, levels and options as [the one for Vulkan](vulkan.md), for the GPUs of Apple. On a Mac the library and the program are built with it, and there is no Vulkan in them.
+The same network with the same model files, levels and options as [the one for Vulkan](vulkan.md), for the GPUs of Apple. On a Mac the library and the program are built with it; Vulkan is there too, as a file of its own ([below](#vulkan-on-a-mac)).
 
 | | |
 |---|---|
@@ -11,7 +11,40 @@ The same network with the same model files, levels and options as [the one for V
 
 The right pictures were tried on the virtual Macs of GitHub (an M1, macOS 26), 2026-12-27: all of `tests/test_engine.py`, and the default model at 1080p and 480 lines, 67.5 dB from PyTorch in fp32, no value more than one step of 255 away.
 The program turns a folder of pictures into twice as many there, and Metal's own validation finds no access outside of a buffer or of the memory of a group.
-No real Mac and no iPhone has run it yet, so there are no times: those of a virtual GPU say nothing about a device.
+Times of a virtual GPU say nothing about a device; they only compare Metal with Vulkan below.
+
+## Vulkan on a Mac
+
+| | |
+|---|---|
+| ask for it | C: `rife_options.backend = "vulkan"`; program: `backend=vulkan`; Python: `rife.Interpolator(backend='vulkan')` |
+| needed | Vulkan's loader and a driver that works on top of Metal. macOS 26 on an Apple processor: KosmicKrisp, `brew install vulkan-loader mesa`, which Khronos [recommends there](https://www.khronos.org/blog/from-portability-to-conformance-a-new-chapter-for-layered-vulkan-on-apple). Everything else: MoltenVK, `brew install vulkan-loader molten-vk` |
+| file | `librife-vulkan.dylib` beside the library or the program, opened when somebody asks for it. `-DRIFE_VULKAN=OFF` leaves it out |
+
+Metal is the default because it needs nothing beside the system. Without a driver, or where it does not work, opening fails and says what to install; it never goes over to Metal by itself.
+To compare the two on a Mac:
+
+```
+rife device.benchmark
+rife device.benchmark backend=vulkan
+```
+
+`rife device.list backend=vulkan` lists a GPU once for each driver, with its name; `device=1` takes the second one. `VK_DRIVER_FILES` with the path of a driver's JSON file leaves only that one, as in every program for Vulkan.
+
+One new frame in ms, mean / P99, on a virtual Mac of GitHub (M1, macOS 26, 2026-12-30), from [numbers.md](numbers.md#metal-and-vulkan-on-a-mac-ms):
+
+| 1080p | `all/4` | `720/4` | `720/3` | `480/3` | `360/3` |
+|---|---:|---:|---:|---:|---:|
+| Metal | 27.7 / 28.6 | 14.8 / 15.6 | 10.5 / 11.6 | 8.8 / 10.3 | 7.4 / 11.7 |
+| Vulkan, MoltenVK 1.4.2 | 30.3 / 31.2 | 15.2 / 16.3 | 10.2 / 13.6 | 6.4 / 8.3 | 5.3 / 6.9 |
+
+The passes of one engine differ by up to a quarter there. Vulkan was measured with MoltenVK. Its pictures: the cases of `tests/cases.py` against PyTorch, and 67.4 dB from PyTorch for the default model at 1080p and 480 lines, no value more than one step of 255 away.
+
+- MoltenVK has no matrix steps, so the plain kernels run ([vulkan.md](vulkan.md#without-a-matrix-unit)).
+- The network writes its maps through buffers and reads them through images over the same memory. MoltenVK without its heaps gives such an image a memory of its own if the processor does not see that of the buffer, reports nothing, and every picture is wrong. So on a Mac maps lie where the processor sees them,
+  and each time a network is opened the GPU first has to show in an image what was written through its buffer (`Vulkan::try_images`). If it does not, opening fails.
+- MoltenVK may give the begin and the end of a submission the same time. Then the time of a frame is taken by the clock of the processor, waiting included.
+- Not there: `device.tune` and the rates of `device.benchmark`, which are of the library's own engine only.
 
 ## How it is built
 

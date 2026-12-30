@@ -14,12 +14,14 @@ void planes(const rife_video& v, Byte* data, Out& out) {
   out.plane[0] = data, out.plane[1] = data + out.stride[0] * v.height, out.plane[2] = static_cast<Byte*>(out.plane[1]) + out.stride[1] * half_h;
 }
 
-// What the library of this program computes with
+// What the library of this program computes with, and the engine that is a file beside it and counts the GPUs itself
 #ifdef RIFE_METAL
-constexpr char kBackendHere[] = "metal";
+constexpr char kBackendHere[] = "metal", kOtherBackend[] = "vulkan";
 #else
-constexpr char kBackendHere[] = "vulkan";
+constexpr char kBackendHere[] = "vulkan", kOtherBackend[] = "cuda";
 #endif
+
+int gpu_count(const std::string& backend);  // negative: see rife_error
 
 // A GPU as `backend` counts them, or an error
 const rife_gpu& described_gpu(const std::string& backend, int gpu);

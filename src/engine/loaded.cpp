@@ -1,5 +1,5 @@
-// The engine for CUDA: a second library with the same C interface (cuda/), opened when somebody asks for it. It lies beside the library or the program that
-// this code is part of, or where the system looks for libraries.
+// The other engine: a second library with the same C interface, for CUDA (cuda/), on a Mac for Vulkan. It is opened when somebody asks for it, and lies beside
+// the library or the program that this code is part of, or where the system looks for libraries.
 #include <string>
 #ifdef _WIN32
 #include <windows.h>
@@ -26,7 +26,11 @@ Handle open_library() {
 }
 void* find(Handle library, const char* name) { return reinterpret_cast<void*>(GetProcAddress(library, name)); }
 #else
+#ifdef RIFE_METAL
+const char* const kFile = "librife-vulkan.dylib";
+#else
 const char* const kFile = "librife-cuda.so";
+#endif
 using Handle = void*;
 Handle open_library() {
   Dl_info own = {};
@@ -49,7 +53,7 @@ struct Library {
 #undef X
   Library() {
     const Handle library = open_library();
-    if (!library) throw Failure(RIFE_NO_DEVICE, std::string("the engine for CUDA is a file of its own, ") + kFile + ", which is not beside this one");
+    if (!library) throw Failure(RIFE_NO_DEVICE, std::string("the engine for ") + kOther + " is a file of its own, " + kFile + ", which is not beside this one");
     const auto version = reinterpret_cast<decltype(&rife_version)>(find(library, "rife_version"));
     if (!version || std::string(version()) != rife_version())
       throw Failure(RIFE_NO_DEVICE, std::string(kFile) + " is of version " + (version ? version() : "?") + ", and this is " + rife_version());
@@ -113,15 +117,15 @@ class Loaded : public Engine {
 
 }  // namespace
 
-std::unique_ptr<Engine> open_cuda(const rife_options& options, const rife_video& video) { return std::make_unique<Loaded>(options, video); }
+std::unique_ptr<Engine> open_other(const rife_options& options, const rife_video& video) { return std::make_unique<Loaded>(options, video); }
 
-int count_cuda_gpus() {
+int count_other_gpus() {
   const int n = library().gpu_count();
   library().require(n >= 0);
   return n;
 }
 
-const rife_gpu* describe_cuda_gpu(int gpu) {
+const rife_gpu* describe_other_gpu(int gpu) {
   const rife_gpu* const g = library().describe_gpu(gpu);
   library().require(g);
   return g;

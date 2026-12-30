@@ -307,6 +307,9 @@ class Vulkan {
   bool system_buffers_ = false;
   VkPhysicalDeviceMemoryProperties mem_{};
   int tile_type_ = -1;
+#ifdef __APPLE__
+  void try_images();
+#endif
   VkDeviceMemory tile_memory_ = VK_NULL_HANDLE;
   struct {
     VkDeviceMemory m = VK_NULL_HANDLE;

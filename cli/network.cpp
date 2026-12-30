@@ -9,8 +9,12 @@
 #include "../src/core/without_gpu.h"
 #include "action.h"
 
+int gpu_count(const std::string& backend) {
+  return backend == kBackendHere ? rife_gpu_count() : backend == "cuda" ? rife_cuda_gpu_count() : rife_vulkan_gpu_count();
+}
+
 const rife_gpu& described_gpu(const std::string& backend, int gpu) {
-  const rife_gpu* const g = backend == "cuda" ? rife_describe_cuda_gpu(gpu) : rife_describe_gpu(gpu);
+  const rife_gpu* const g = backend == kBackendHere ? rife_describe_gpu(gpu) : backend == "cuda" ? rife_describe_cuda_gpu(gpu) : rife_describe_vulkan_gpu(gpu);
   if (!g) throw Error("no_device", rife_error(), kNotRun);
   return *g;
 }

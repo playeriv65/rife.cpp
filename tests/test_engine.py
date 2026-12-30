@@ -1,5 +1,5 @@
 """The network against PyTorch, through the C interface. Mesa's Vulkan for the CPU runs the kernels here, with the matrix step written out; so every shape
-of the step that GPUs have is tested without one. `cpu` is the engine for computers without a GPU. A real GPU: RIFE_GPU=<UUID as nvidia-smi shows it>, and RIFE_BACKEND=cuda for its other engine."""
+of the step that GPUs have is tested without one. `cpu` is the engine for computers without a GPU. A real GPU: RIFE_GPU=<UUID as nvidia-smi shows it>, and RIFE_BACKEND=cuda for its other engine, on a Mac RIFE_BACKEND=vulkan."""
 
 import itertools
 import json
@@ -791,6 +791,38 @@ def test_two_programs_with_one_cache(opened, tmp_path):
             if network is first:
                 small = sizes
     assert not CACHED or len(sizes) == len(small) == 1 and sizes[0] > small[0]
+
+
+through_a_layer = pytest.mark.skipif(
+    sys.platform != 'darwin' or BACKEND != 'vulkan', reason='for Vulkan over Metal: RIFE_BACKEND=vulkan on a Mac'
+)
+
+
+@through_a_layer
+@one_step
+def test_a_layer_has_a_time_for_every_frame(opened):
+    """MoltenVK may give both ends of a submission the same one"""
+    a, b = pictures(2, 128, 128)
+    with opened(Video(128, 128, 8, 0, 0, 1)) as network:
+        network.interpolate(rgb(a, 1), rgb(b, 2), 0.5, 1)
+        assert network.milliseconds > 0
+
+
+@through_a_layer
+def test_images_with_a_memory_of_their_own_are_refused(model, tmp_path):
+    """MoltenVK without heaps, and maps where the processor does not see them: pictures were wrong, and nothing said so"""
+    script = f"""
+import sys
+sys.path.insert(0, {str(ROOT / 'python')!r})
+from rife.library import Error, Library, Video
+try:
+    Library({str(built('rife_faulty'))!r}, 'vulkan').open({str(model)!r}, Video(128, 128, 8, 0, 0, 1), cache={str(tmp_path)!r})
+except Error as e:
+    print(e)
+"""
+    environment = os.environ | {'MVK_CONFIG_USE_MTLHEAP': '0', 'RIFE_LACKS': 'visible memory'}
+    done = subprocess.run([sys.executable, '-c', script], capture_output=True, text=True, env=environment)
+    assert 'does not show what is in the buffer' in done.stdout, done.stderr
 
 
 def matrix_steps_on_integers(gpu):

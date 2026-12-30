@@ -162,9 +162,10 @@ typedef struct rife_options {
                               // model file that holds both and the matrix step 16 x 16 x 16 on fp16 and on 8-bit integers,
                               // which GPUs of AMD have and those of NVIDIA do not; NULL: fp16
   const char*
-      backend;  // "vulkan" (in the library for Apple's systems "metal", docs/metal.md), or "cuda" for NVIDIA GPUs from the generation Turing on: the same
-                // pictures through NVIDIA's own interface. It is a second file, librife-cuda.so or rife-cuda.dll, beside this one, and `gpu` then counts the
-                // GPUs as CUDA does (rife_cuda_gpu_count). Where it cannot run rife_open fails; NULL: what this library is built with (docs/cuda.md)
+      backend;  // what computes; the pictures are the same. NULL: what this library is built with, "vulkan", on Apple's systems "metal". The other one is a
+                // second file beside this one. Where it cannot run rife_open fails:
+                // "cuda" for NVIDIA GPUs from the generation Turing on: librife-cuda.so or rife-cuda.dll. `gpu` counts as rife_cuda_gpu_count (docs/cuda.md)
+                // "vulkan" on a Mac: librife-vulkan.dylib, and a layer of Vulkan over Metal. `gpu` counts as rife_vulkan_gpu_count (docs/metal.md)
 } rife_options;
 
 // One network on one GPU for one kind of video
@@ -335,6 +336,9 @@ RIFE_API const rife_gpu* rife_describe_gpu(int gpu);  // NULL: no such GPU
 // is the same in both. Negative and NULL: no CUDA, see rife_error()
 RIFE_API int rife_cuda_gpu_count(void);
 RIFE_API const rife_gpu* rife_describe_cuda_gpu(int gpu);
+// The same for the backend "vulkan": on a Mac what the layers over Metal show, one GPU once for each of them; elsewhere those of rife_gpu_count
+RIFE_API int rife_vulkan_gpu_count(void);
+RIFE_API const rife_gpu* rife_describe_vulkan_gpu(int gpu);
 // What to take where nobody has chosen: the first GPU that runs the engine, or RIFE_PROCESSOR if there is none and the processor can. The library never
 // replaces the GPU that it is asked for. Who takes the processor in place of a GPU says so. 0 if nothing here can: opening it says why
 RIFE_API int rife_best_gpu(void);

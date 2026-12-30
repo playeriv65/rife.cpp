@@ -1,4 +1,4 @@
-// The network on the GPU, as the C interface needs it: what this library itself computes with (open), or another library (open_cuda). Reports errors as
+// The network on the GPU, as the C interface needs it: what this library itself computes with (open), or another library (open_other). Reports errors as
 // exceptions.
 #pragma once
 #include <functional>
@@ -76,10 +76,15 @@ struct Engine::Beside {
 };
 #endif
 
-// The engine for CUDA, which is a library of its own beside this one (loaded.cpp): there is only one that needs it, and most programs never do
-std::unique_ptr<Engine> open_cuda(const rife_options& options, const rife_video& video);
-const rife_gpu* describe_cuda_gpu(int gpu);
-int count_cuda_gpus();
+// The other engine, which is a library of its own beside this one (loaded.cpp), as most programs never need it: for CUDA, on a Mac for Vulkan
+#ifdef RIFE_METAL
+constexpr char kOther[] = "vulkan";
+#else
+constexpr char kOther[] = "cuda";
+#endif
+std::unique_ptr<Engine> open_other(const rife_options& options, const rife_video& video);
+const rife_gpu* describe_other_gpu(int gpu);
+int count_other_gpus();
 // The engine on the processor of the computer (cpu/), a part of this library
 std::unique_ptr<Engine> open_cpu(const Model& model, const rife_options& options, const rife_video& video);
 const Engine::Gpu& describe_cpu();

@@ -263,6 +263,11 @@ The plain kernels on a Radeon 780M, driver 26.12.1 on Windows, 2026-12-26, 1080p
 
 The pictures are the same, 64.9 dB and more to PyTorch at 720 and all lines. With matrix steps 720 lines take 3.0 ms with block 3 and 4.3 with block 4. On a Quadro RTX 6000 the plain kernels take 1.2 to 1.5 times as long as those with matrix steps (next table and "Matrix steps as NVIDIA's lanes hold them").
 
+### On a Mac, through MoltenVK
+
+How to use it, and its times beside Metal: [metal.md](metal.md#vulkan-on-a-mac). MoltenVK's translation leaves out that a loop should be unrolled, and Apple's compiler then keeps the arrays of a kernel in memory: the convolutions took 5 to 30 times as long until Slang wrote their loops out (`CONSTANT_FILTER`).
+On a Radeon 780M that changes nothing. Tried and dropped: matrix steps of 8 x 8 x 8 with [MoltenVK's pull request 2753](https://github.com/KhronosGroup/MoltenVK/pull/2753), 1.3 to 2 times as long as the plain kernels.
+
 ### Without fp16 arithmetic
 
 A driver without `shaderFloat16` gets the plain kernels compiled with `NO_FP16`, as browsers do (`ALSO_FP32` in `kernels.txt`): values stay fp16 in memory, registers and group memory hold fp32. Memory traffic is therefore the same.

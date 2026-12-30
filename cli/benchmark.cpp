@@ -346,7 +346,7 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
     sizes.push_back(size(true));
     run.tell("sizes", sizes);
   }
-  if (c.backend == "vulkan" && c.gpu != RIFE_PROCESSOR) result.add("rates", rates_of(c.gpu));
+  if (c.backend == kBackendHere && !std::strcmp(kBackendHere, "vulkan") && c.gpu != RIFE_PROCESSOR) result.add("rates", rates_of(c.gpu));
   run.progress(1, 0);
   if (!briefly) result.add("cpu_mean_ms", processor);
   // Whoever takes a brief look compares its times with those before, not only the presets

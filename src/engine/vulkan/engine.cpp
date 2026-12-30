@@ -249,6 +249,7 @@ struct VulkanEngine::State {
   std::mutex turn_mutex;
   std::condition_variable turn_change;
   uint64_t turn = 0, next_turn = 0;  // of calls in pieces: whose pieces are submitted now, and the first one that nobody has yet
+  Clock::time_point last_end;        // of a call that waited for the GPU; with `order`
   Clock::time_point quiet_until;     // the end of the last gap. Belongs to the call whose turn it is, like the sleeper
   Sleeper sleeper;
 
@@ -710,6 +711,7 @@ void VulkanEngine::State::submit_pieces(Recording& work, std::unique_lock<std::m
 // worked
 double VulkanEngine::State::run_and_wait(Recording& work, std::unique_lock<std::mutex>& lock, const std::function<void()>& meanwhile) {
   work.end();
+  const Clock::time_point begun = Clock::now();
   if (work.cut) {
     submit_pieces(work, lock);
   } else {
@@ -728,8 +730,12 @@ double VulkanEngine::State::run_and_wait(Recording& work, std::unique_lock<std::
     lock.unlock();
     vk.wait(work.job.done);
   }
+  const Clock::time_point now = Clock::now();
   lock.lock();
-  return work.finish();
+  const Clock::time_point since = std::max(begun, std::exchange(last_end, now));
+  if (const double ms = work.finish(); ms > 0) return ms;
+  // MoltenVK may give everything in a submission the time of its end: then from there, or from the end of the call before, by the clock of the processor
+  return std::max(std::chrono::duration<double, std::milli>(now - since).count(), 0.);
 }
 
 // The samples of a frame, one plane behind the other, to where the GPU takes them from: as they are, or floating point as codes of 16 bits

@@ -159,7 +159,7 @@ cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<folder of 
 cmake --build build --config Release --parallel 8
 ```
 
-`-DRIFE_CUDA=ON` also builds the engine for CUDA ([docs/cuda.md](docs/cuda.md)). On a Mac with Apple silicon the same commands build the engine for Metal in place of the one for Vulkan ([docs/metal.md](docs/metal.md)).
+`-DRIFE_CUDA=ON` also builds the engine for CUDA ([docs/cuda.md](docs/cuda.md)). On a Mac with Apple silicon the same commands build the engine for Metal, and beside it the one for Vulkan, which runs through MoltenVK ([docs/metal.md](docs/metal.md#vulkan-on-a-mac)).
 
 `rife model.download model=rife-4.25-lite-enhanced` downloads the default model. The kernels: [docs/vulkan.md](docs/vulkan.md).
 

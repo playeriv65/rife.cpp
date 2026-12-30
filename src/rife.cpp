@@ -68,6 +68,10 @@ const char* const kOwn = "metal";
 const char* const kOwn = "vulkan";
 #endif
 
+[[maybe_unused]] void require_other(const std::string& backend) {
+  require(backend == kOther, "backend \"" + backend + "\" is neither " + kOwn + " nor " + kOther);
+}
+
 const std::vector<Engine::Gpu>& gpus() {
   static const std::vector<Engine::Gpu> all = Engine::gpus();
   return all;
@@ -232,8 +236,8 @@ rife::rife(const rife_options& o, const rife_video& v)
 #ifdef RIFE_CUDA
     throw Failure(RIFE_BAD_ARGUMENT, "this library computes with CUDA only");
 #else
-    require(backend == "cuda", "backend \"" + backend + "\" is neither " + kOwn + " nor cuda");
-    engine_ = open_cuda(o, v), kernels = describe_cuda_gpu(o.gpu)->kernels;
+    require_other(backend);
+    engine_ = open_other(o, v), kernels = describe_other_gpu(o.gpu)->kernels;
     name_levels(Model(o.model), v);
     return;
 #endif
@@ -567,15 +571,19 @@ const rife_gpu* rife_describe_gpu(int gpu) {
   return &all[gpu].gpu;
 }
 
-#ifdef RIFE_CUDA
-int rife_cuda_gpu_count(void) { return rife_gpu_count(); }
-const rife_gpu* rife_describe_cuda_gpu(int gpu) { return rife_describe_gpu(gpu); }
-#else
-int rife_cuda_gpu_count(void) { return guarded(count_cuda_gpus, -1); }
-const rife_gpu* rife_describe_cuda_gpu(int gpu) {
-  return guarded([&] { return describe_cuda_gpu(gpu); }, static_cast<const rife_gpu*>(nullptr));
+// With one of the backends, this library's own or the other one
+static int count_with(const char* backend) {
+  if (!std::strcmp(backend, kOwn)) return rife_gpu_count();
+  return guarded([&] { return require_other(backend), count_other_gpus(); }, -1);
 }
-#endif
+static const rife_gpu* describe_with(const char* backend, int gpu) {
+  if (!std::strcmp(backend, kOwn)) return rife_describe_gpu(gpu);
+  return guarded([&] { return require_other(backend), describe_other_gpu(gpu); }, static_cast<const rife_gpu*>(nullptr));
+}
+int rife_cuda_gpu_count(void) { return count_with("cuda"); }
+const rife_gpu* rife_describe_cuda_gpu(int gpu) { return describe_with("cuda", gpu); }
+int rife_vulkan_gpu_count(void) { return count_with("vulkan"); }
+const rife_gpu* rife_describe_vulkan_gpu(int gpu) { return describe_with("vulkan", gpu); }
 
 int rife_best_gpu(void) {
 #ifndef RIFE_CUDA

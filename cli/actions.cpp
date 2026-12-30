@@ -64,15 +64,15 @@ Json device_item(int place, const rife_gpu& g) {
 }
 
 int gpu_of(const Arguments& a) {
-  const bool cuda = a.has("backend") && a.text("backend") == "cuda";
-  if (!a.given("device") && !cuda) {
+  const bool other = a.has("backend") && a.text("backend") != kBackendHere;
+  if (!a.given("device") && !other) {
     const int best = rife_best_gpu();
     static std::once_flag once;
     if (best == RIFE_PROCESSOR) std::call_once(once, [] { std::fprintf(stderr, "%s\n", without_gpu().c_str()); });
     return best;
   }
   const std::string& device = a.text("device");
-  if (device == kProcessor && !cuda) return RIFE_PROCESSOR;
+  if (device == kProcessor && !other) return RIFE_PROCESSOR;
   if (device.empty() || device.size() > 2 || device.find_first_not_of("0123456789") != std::string::npos) {
     throw Error("no_device", "there is no device " + device + "; `rife device.list` lists them", kNotRun);
   }
@@ -82,12 +82,11 @@ int gpu_of(const Arguments& a) {
 // The first one is what is taken where nobody chooses
 Json list_devices(const Arguments& a, const Run&) {
   const std::string& backend = a.text("backend");
-  const bool cuda = backend == "cuda";
-  const int n = cuda ? rife_cuda_gpu_count() : rife_gpu_count();
+  const int n = gpu_count(backend);
   const std::string why = n < 0 ? rife_error() : "";
   std::vector<int> order(std::max(n, 0));
   std::iota(order.begin(), order.end(), 0);
-  if (!cuda) {
+  if (backend == kBackendHere) {
     const int best = rife_best_gpu();
     if (best != RIFE_PROCESSOR && !rife_describe_gpu(RIFE_PROCESSOR)->missing) order.push_back(RIFE_PROCESSOR);
     order.erase(std::remove(order.begin(), order.end(), best), order.end());
@@ -248,7 +247,7 @@ Computing computing_of(const Arguments& a) {
   if (Levels(std::vector<Level>(1)).find(level).level < 0) throw Error("bad_argument", "level=" + level + " is not " + kLevelHelp, kNotRun);
   return {file_of_model(a.text("model")),
           gpu_of(a),
-          a.given("device") || a.text("backend") == "cuda",
+          a.given("device") || a.text("backend") != kBackendHere,
           level,
           off,
           given("output_filter"),
@@ -499,10 +498,14 @@ const Parameter kClock{
     "gpu_mhz", Parameter::kInteger, "an Adreno GPU works at about this clock, which saves power; 0: as its driver wants", 0, false, {}, {}, "", 0, 10000};
 const Parameter kBackend{"backend",
                          Parameter::kString,
+#ifdef RIFE_METAL
+                         "what computes: vulkan needs a layer over Metal, has its own file beside this program, and counts the devices itself (docs/metal.md)",
+#else
                          "what computes: cuda is for NVIDIA GPUs only, has its own file beside this program, and counts the devices itself (docs/cuda.md)",
+#endif
                          kBackendHere,
                          false,
-                         {kBackendHere, "cuda"},
+                         {kBackendHere, kOtherBackend},
                          {},
                          "",
                          0,

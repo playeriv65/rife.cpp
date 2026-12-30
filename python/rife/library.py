@@ -155,15 +155,15 @@ BACKEND = 'metal' if sys.platform == 'darwin' else 'vulkan'  # what the library 
 
 
 class Library:
-    """`backend`: what computes, vulkan (on a Mac metal) or cuda"""
+    """`backend`: what computes, vulkan or cuda, on a Mac metal or vulkan"""
 
     def __init__(self, path, backend=BACKEND):
         lib = self.lib = c.CDLL(str(path))
         self.backend = backend
-        cuda = '_cuda' if backend == 'cuda' else ''
+        its = f'_{backend}' if backend in ('cuda', 'vulkan') else ''
         self.gpu_count, self.describe_gpu = (
-            getattr(lib, f'rife{cuda}_gpu_count'),
-            getattr(lib, f'rife_describe{cuda}_gpu'),
+            getattr(lib, f'rife{its}_gpu_count'),
+            getattr(lib, f'rife_describe{its}_gpu'),
         )
         self.describe_gpu.restype = c.POINTER(Gpu)
         for name in ('error', 'version'):
