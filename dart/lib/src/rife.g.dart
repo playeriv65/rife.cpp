@@ -330,9 +330,10 @@ RifeStatus rife_try_kernels(ffi.Pointer<rife_options> options) {
 }
 
 /// Times other ways to cut the layers of the network into waves on this very GPU, inside of whole frames of these kinds of video, and remembers in the folder
-/// of `cache` those that are faster beyond the noise: every rife_open of this user takes them from then on, until driver or library change. The pictures stay
-/// the same. Seconds to minutes of full load, so only when a person asks for it, at a quiet moment. progress: called with 0 to 1, returns 0 to stop
-/// (RIFE_FAILED), may be NULL. Whoever fails has changed nothing. Vulkan only
+/// of `cache` those that are faster beyond the noise: every rife_open of this user takes them from then on, until driver or library change or the next rife_tune.
+/// They add up in another order, so the pictures are rounded differently than before: 63 to 74 dB between both, single samples up to 13 of 255 apart. Seconds
+/// to minutes of full load, so only when a person asks for it, at a quiet moment. progress: called with 0 to 1, returns 0 to stop (RIFE_FAILED), may be NULL.
+/// Whoever fails has changed nothing. Vulkan only
 @ffi.Native<
   ffi.UnsignedInt Function(
     ffi.Pointer<rife_options>,
@@ -623,7 +624,7 @@ final class UnnamedUnion$1 extends ffi.Union {
 /// One network on one GPU for one kind of video
 final class rife extends ffi.Opaque {}
 
-/// How different two frames are, from their first plane; takes a fraction of a millisecond.
+/// How different two frames are, from their first plane, in the size of those that come back; takes a fraction of a millisecond.
 final class rife_change extends ffi.Struct {
   /// 0: b follows from a by movement; 1: nothing of a helps to predict b. Above about 0.8 they are different scenes
   @ffi.Float()
@@ -731,7 +732,7 @@ final class rife_frame extends ffi.Struct {
   @ffi.Array.multi([3])
   external ffi.Array<ffi.Long> stride;
 
-  /// of a `buffer` in 4:2:0 only needed if that does not say so itself
+  /// of Y, U and V, 0: 16 is black and 235 white. A `buffer` may say so itself. R, G and B always have the full range
   @ffi.Int()
   external int full_range;
 

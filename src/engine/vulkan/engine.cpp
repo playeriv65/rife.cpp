@@ -122,7 +122,8 @@ struct VulkanEngine::State {
   // A frame that was given ahead. Its samples lie in job.in[0]; the job is that of its own upload
   struct Ahead {
     Job job;
-    bool runs = false;  // the upload was submitted, and nobody has waited for it
+    rife_frame frame = {};  // without the planes, which were the caller's
+    bool runs = false;      // the upload was submitted, and nobody has waited for it
   };
   static constexpr int kJobs = 3;
   static constexpr uint32_t kStamps = 512;
@@ -159,7 +160,7 @@ struct VulkanEngine::State {
   Prepared<Ahead> ahead;
   class Recording;
   int place(Recording& work, int i, const rife_frame& f, int keep);
-  void deliver(Recording& work, const rife_output& out, int slot, int chroma_location);  // slot: the frame with its colours
+  void deliver(Recording& work, const rife_output& out, int slot, const rife_frame& f);  // f: the frame with its colours, in this slot
   bool full_range(const rife_frame& f, [[maybe_unused]] int slot) const {
 #ifdef __ANDROID__
     if (f.buffer && !frames.samples) return system->full_range(slot);  // the buffer says it
@@ -846,17 +847,18 @@ int VulkanEngine::State::place(Recording& work, int i, const rife_frame& f, int 
 }
 
 // Records: the planes in frames.output to where the frame goes: memory of the GPU, or else the job's own
-void VulkanEngine::State::deliver(Recording& work, const rife_output& out, int slot, int chroma_location) {
+void VulkanEngine::State::deliver(Recording& work, const rife_output& out, int slot, const rife_frame& f) {
 #ifdef __ANDROID__
   if (out.buffer && frames.samples) {
     for (const Launch& l : frames.pack(frames.packed_bytes, frames.packed_output)) work.add(l);
     vk.barrier(work.commands());
     system_buffers().write_samples(work.commands(), out.buffer);
   } else if (out.buffer) {
-    system_buffers().write(work.commands(), work.job.number, out.buffer, slot, chroma_location);
+    if (!f.buffer) system_buffers().from_memory(slot, full_range(f, slot));
+    system_buffers().write(work.commands(), work.job.number, out.buffer, slot, f.chroma_location);
   }
 #else
-  (void)slot, (void)chroma_location;
+  (void)slot, (void)f;
 #endif
 #ifdef RIFE_SHARED_FRAMES
   if (out.shared) shared.write(work.commands(), work.job.number, *out.shared);
@@ -978,7 +980,7 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
   (void)beside;
 #endif
   vk.barrier(work.commands());
-  deliver(work, out, slots[0], a.chroma_location);
+  deliver(work, out, slots[0], a);
   vk.copy(work.commands(), frames.motion, job.motion, frames.motion.size);
   const double ms = run_and_wait(work, lock, [&] { network.meanwhile(); });
   const float* const motions = reinterpret_cast<const float*>(job.motion.host);
@@ -986,9 +988,10 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
   return ms;
 }
 
-double VulkanEngine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, int outputs, const rife_output& out, const Beside* beside) {
+double VulkanEngine::interpolate(const rife_frame& given_a, const rife_frame& given_b, float t, int level, int outputs, const rife_output& out,
+                                 const Beside* beside) {
   State& s = *state_;
-  s.ahead.find(a), s.ahead.find(b);  // or it throws, before anything is changed
+  const rife_frame a = s.ahead.as_given(given_a), b = s.ahead.as_given(given_b);  // or it throws, before anything is changed
   s.wait_for({a.shared, b.shared, out.shared});
   if (!s.requests->any()) s.request(level, {});
   State::Job& job = s.take({a.id, t});
@@ -1057,6 +1060,8 @@ void VulkanEngine::State::prepare(Ahead& its, const rife_frame& f, int level) {
     job.in[0] = vk.buffer(frames.bytes, true), job.times = vk.timestamps(kStamps), job.done = vk.fence();
   }
   write(job.in[0].host, f);
+  its.frame = f;
+  std::fill(std::begin(its.frame.plane), std::end(its.frame.plane), nullptr);
   Speed& speed = speeds[level];
   std::unique_lock<std::mutex> lock(order);
   if (!compiled(speed)) make(speed, false);
@@ -1064,10 +1069,8 @@ void VulkanEngine::State::prepare(Ahead& its, const rife_frame& f, int level) {
   Network& network = *speed.sized->network;
   Recording work(vk, job, gap > 0 && network.only_gpu(), !realtime);
   const Unsent unsent{*this, work};
-  rife_frame there = f;
-  std::fill(std::begin(there.plane), std::end(there.plane), nullptr);
-  const int slot = place(work, 0, there, -1);
-  for (const Launch& l : network.encode(slot, f.full_range != 0, f.chroma_location)) work.add(l);
+  const int slot = place(work, 0, its.frame, -1);
+  for (const Launch& l : network.encode(slot, full_range(its.frame, slot), f.chroma_location)) work.add(l);
   speed.sized->encoded[slot] = f.id;
   if (work.cut) {
     run_and_wait(work, lock);
@@ -1077,8 +1080,9 @@ void VulkanEngine::State::prepare(Ahead& its, const rife_frame& f, int level) {
   its.runs = true;
 }
 
-double VulkanEngine::pass(const rife_frame& a, const rife_output& out) {
+double VulkanEngine::pass(const rife_frame& given, const rife_output& out) {
   State& s = *state_;
+  const rife_frame a = s.ahead.as_given(given);
   s.wait_for({a.shared, out.shared});
   State::Job& job = s.take({a.id, 0.f});
   const State::GiveBack give_back{s, job};
@@ -1092,7 +1096,7 @@ double VulkanEngine::pass(const rife_frame& a, const rife_output& out) {
     s.vk.copy(work.commands(), s.frames.slot[slot].plane[p], s.frames.output, static_cast<size_t>(plane.at) * 4, plane.row_words * 4 / plane.bytes);
   }
   s.vk.barrier(work.commands());
-  s.deliver(work, out, slot, a.chroma_location);
+  s.deliver(work, out, slot, a);
   const double ms = s.run_and_wait(work, lock);
   lock.unlock();
   s.hand_over(job, out);
@@ -1100,10 +1104,10 @@ double VulkanEngine::pass(const rife_frame& a, const rife_output& out) {
   return ms;
 }
 
-rife_change VulkanEngine::compare(const rife_frame& a, const rife_frame& b) {
+rife_change VulkanEngine::compare(const rife_frame& given_a, const rife_frame& given_b) {
   State& s = *state_;
   Vulkan& vk = s.vk;
-  s.ahead.find(a), s.ahead.find(b);
+  const rife_frame a = s.ahead.as_given(given_a), b = s.ahead.as_given(given_b);
   s.wait_for({a.shared, b.shared});
   State::Job& job = s.take({a.id, 0.f});
   const State::GiveBack give_back{s, job};

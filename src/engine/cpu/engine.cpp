@@ -69,7 +69,7 @@ class CpuEngine : public Engine {
 
   double interpolate(const rife_frame& given_a, const rife_frame& given_b, float t, int level, int outputs, const rife_output& out,
                      const Beside* beside) override {
-    const rife_frame a = lying(given_a), b = lying(given_b);
+    const rife_frame a = prepared_.as_given(given_a), b = prepared_.as_given(given_b);
     if (beside) throw Failure(RIFE_BAD_ARGUMENT, "the picture in two halves is only made with Vulkan");
     if (!requests_->any()) request(level, {});
     const double ms = compute(a, b, t, level, outputs, &out);
@@ -90,14 +90,14 @@ class CpuEngine : public Engine {
   }
   void release(uint64_t id) override { prepared_.release(id); }
   double pass(const rife_frame& given, const rife_output& out) override {
-    const rife_frame a = lying(given);
+    const rife_frame a = prepared_.as_given(given);
     const Turn turn(*this, a.id, 0);
     const Clock::time_point begin = Clock::now();
     frames_.pass(a, out);
     return ms_since(begin);
   }
   rife_change compare(const rife_frame& given_a, const rife_frame& given_b) override {
-    const rife_frame a = lying(given_a), b = lying(given_b);
+    const rife_frame a = prepared_.as_given(given_a), b = prepared_.as_given(given_b);
     const Turn turn(*this, a.id, 0);
     return ::compare(frames_.cells(a), frames_.cells(b));
   }
@@ -141,11 +141,6 @@ class CpuEngine : public Engine {
   }
 
  private:
-  // With the planes of its copy, if it is prepared
-  rife_frame lying(const rife_frame& f) {
-    const HostCopy* const copy = prepared_.find(f);
-    return copy ? copy->frame : f;
-  }
   struct Sized {  // the network for one size of its picture, made when a level first needs it
     cpu::Picture size;
     std::unique_ptr<cpu::Network> network;

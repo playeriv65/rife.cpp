@@ -259,6 +259,10 @@ rife::rife(const rife_options& o, const rife_video& v)
     kernels = checked_kernels(whole, o, *device_, Kinds::kGpuAlone), engine_ = opened(kernels);
   }
   if (!engine_->with_dsp()) kernels = without_dsp(kernels);  // it has no room for this size of video
+  if (kernels == kPlain && device_->kernels != kPlain && matrix_given_up(*device_, options_.cache))
+    warn(device_->name + " computes with the slower plain kernels in place of " + device_->kernels +
+         ": two programs ended while they checked those. That is forgotten with another driver, or when checks-" + device_->id +
+         ".txt in the folder of the cache is deleted");
   name_levels(*model, v);
 }
 

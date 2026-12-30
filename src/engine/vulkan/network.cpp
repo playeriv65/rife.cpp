@@ -306,6 +306,7 @@ const Program& Network::part(const std::string& key, const std::function<void(Pr
 }
 
 Program Network::encode(int slot, bool full_range, int chroma_location) {
+  full_range |= frames.video.rgb != 0;
   Program p = part("reduce " + std::to_string(slot) + (full_range ? " full" : "") + (rgb() ? " chroma " + std::to_string(chroma_location) : ""),
                    [&](Program& q) { rgb() ? reduce_rgb(q, slot, full_range, chroma_location) : reduce(q, slot, full_range); });
   const Program& f = part("features " + std::to_string(slot), [&](Program& q) {

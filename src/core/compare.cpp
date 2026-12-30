@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <numeric>
 #include <vector>
 
 #include "compare.h"
@@ -47,6 +48,67 @@ Cells shrink(const rife_video& v, const rife_frame& f) {
   return s;
 }
 
+// Of a frame that is larger than those that come back: what the pixels of cell `at` on one axis are made of, as scale.slang does it. every: of these pixels
+struct Weighed {
+  int first;
+  std::vector<int16_t> weights;  // of the samples that are given, from the first one on
+  float share;                   // 1 / their sum
+};
+std::vector<Weighed> weighed(int given, int size, int cell, int every) {
+  constexpr double kOne = 256;
+  const double step = static_cast<double>(given) / size;
+  std::vector<Weighed> all;
+  for (int at = 0; at < size / cell; ++at) {
+    const auto from = [&](int pixel) { return static_cast<int>(std::floor((at * cell + pixel - 0.5) * step)); };
+    const int first = std::max(from(0), 0), last = std::min(from(cell + 2), given - 1);
+    std::vector<double> sum(last - first + 1);
+    for (int pixel = 0; pixel < cell; pixel += every) {
+      const double centre = (at * cell + pixel + 0.5) * step;
+      for (int i = static_cast<int>(std::ceil(centre - step - 0.5)); i + 0.5 < centre + step; ++i) {
+        const double d = std::min(std::abs(i + 0.5 - centre) / step, 1.0);
+        sum[std::clamp(i, first, last) - first] += (2 * d - 3) * d * d + 1;
+      }
+    }
+    Weighed& w = all.emplace_back(Weighed{first, {}, 0});
+    for (const double x : sum) w.weights.push_back(static_cast<int16_t>(std::lround(kOne * x)));
+    w.share = 1.f / static_cast<float>(std::accumulate(w.weights.begin(), w.weights.end(), 0));
+  }
+  return all;
+}
+
+// Factor: numbers with a sign, of which the processor multiplies and adds the most at a time. Samples of 16 bits do not fit into those
+template <class Sample, class Factor = int16_t, class Sum = uint32_t>
+Cells shrink_larger(const rife_video& v, const rife_frame& f) {
+  const int size = Cells::size(v), samples = Samples(v).of_a_pixel, red = Samples(v).blue_first ? 2 : 0;
+  const std::vector<Weighed> rows = weighed(v.given_height, v.height, size, size < 8 ? 1 : 2), columns = weighed(v.given_width, v.width, size, 1);
+  const float unit = v.bits == 32 ? 255.f : 1.f / static_cast<float>(1 << (v.bits - 8));
+  Cells s(v);
+  s.means.assign(static_cast<size_t>(s.h) * s.w, 0);
+  int next = 0;  // the first cell that needs the present row
+  std::vector<float> means(s.w);
+  for (int y = 0; y < v.given_height && next < s.h; ++y) {
+    const Sample* const row = reinterpret_cast<const Sample*>(static_cast<const char*>(f.plane[0]) + y * f.stride[0]) + red;
+    for (int x = 0; x < s.w; ++x) {
+      const int16_t* const w = columns[x].weights.data();
+      const int n = static_cast<int>(columns[x].weights.size()), first = columns[x].first;
+      Sum sum = 0;
+      if (samples == 1)
+        for (int i = 0; i < n; ++i) sum += static_cast<Factor>(row[first + i]) * w[i];
+      else
+        for (int i = 0; i < n; ++i) sum += static_cast<Factor>(row[(first + i) * samples]) * w[i];
+      means[x] = static_cast<float>(sum);
+    }
+    for (int c = next; c < s.h && rows[c].first <= y; ++c) {
+      const int at = y - rows[c].first, last = static_cast<int>(rows[c].weights.size()) - 1;
+      for (int x = 0; at <= last && x < s.w; ++x) s.means[static_cast<size_t>(c) * s.w + x] += static_cast<float>(rows[c].weights[at]) * means[x];
+      if (at == last) next = c + 1;
+    }
+  }
+  for (int y = 0; y < s.h; ++y)
+    for (int x = 0; x < s.w; ++x) s.means[static_cast<size_t>(y) * s.w + x] *= unit * rows[y].share * columns[x].share;
+  return s;
+}
+
 // How badly `from` predicts `to`
 float unpredicted(const Cells& from, const Cells& to) {
   float remains = 0, plain = 0;
@@ -74,6 +136,11 @@ float unpredicted(const Cells& from, const Cells& to) {
 }  // namespace
 
 Cells cells_of(const rife_video& v, const rife_frame& f) {
+  if (v.given_width)
+    return v.bits == 8    ? shrink_larger<uint8_t>(v, f)
+           : v.bits == 32 ? shrink_larger<float, float, float>(v, f)
+           : v.bits == 16 ? shrink_larger<uint16_t, uint32_t>(v, f)
+                          : shrink_larger<uint16_t>(v, f);
   return v.bits == 8 ? shrink<uint8_t>(v, f) : v.bits == 32 ? shrink<float, float>(v, f) : shrink<uint16_t>(v, f);
 }
 
@@ -84,8 +151,4 @@ rife_change compare(const Cells& a, const Cells& b) {
   return c;
 }
 
-rife_change rife_compare(const rife_video* video, const rife_frame* a, const rife_frame* b) {
-  rife_video given = *video;
-  if (given.given_width) given.width = given.given_width, given.height = given.given_height;
-  return compare(cells_of(given, *a), cells_of(given, *b));
-}
+rife_change rife_compare(const rife_video* video, const rife_frame* a, const rife_frame* b) { return compare(cells_of(*video, *a), cells_of(*video, *b)); }

@@ -181,7 +181,7 @@ class Picture:
     def frame(self, gpu):
         """For a network that reads the memory of this GPU, None: only of the computer"""
         if self.network:
-            return prepared(self.id, full_range=1)
+            return prepared(self.id)
         if self.gpu is None or self.gpu != gpu:
             return frame([self.on_host], self.id, full_range=1)
         self.torch.cuda.synchronize(self.gpu)  # what PyTorch still computes for it

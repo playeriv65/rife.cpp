@@ -19,7 +19,8 @@ class SystemBuffers {
   // Records: the planes of the frame in `slot`, or those in Frames::whole if it is scaled down after this. which: 0 or 1, a job may need two. full_range: also
   // if the buffer does not say so
   void read(VkCommandBuffer c, int job, int which, AHardwareBuffer* from, int slot, bool full_range);
-  bool full_range(int slot) const { return colours_[slot].full_range; }  // of the frame that was read into it
+  bool full_range(int slot) const { return colours_[slot].full_range; }              // of the frame that was read into it
+  void from_memory(int slot, bool full_range) { colours_[slot] = {0, full_range}; }  // the frame in it: no buffer says its matrix, so that of BT.709
   // Records: the output frame as RGB, by the matrix and the range of the frame in `slot`. A buffer with width and height exchanged gets it turned by 90
   // degrees clockwise: a phone that is held sideways can show it as it is
   void write(VkCommandBuffer c, int job, AHardwareBuffer* to, int slot, int chroma_location);

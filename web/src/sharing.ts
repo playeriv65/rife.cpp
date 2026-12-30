@@ -1,7 +1,8 @@
 // Where the lanes of a group share their sums: in the memory of the group, or in a buffer where every group has a place. WebKit sets the memory to zero before each
 // group, one element after the other (GlobalVariableRewriter.cpp in Source/WebGPU/WGSL), and every group pays for that; elsewhere the memory is the faster one.
 // And where the large maps of the encoder and of the last block lie: in buffers, or in images with the filters in uniform buffers (planes.slang), which is what GPUs of
-// phones read fast. The same work in both forms tells, in turns, so that a GPU that wakes up treats both alike.
+// phones read fast. Where the sums lie changes no byte of a picture. The images do, by rounding: 63.8 dB between both, at most 2 of 255 (web/README.md).
+// The same work in both forms tells, in turns, so that a GPU that wakes up treats both alike.
 import { pipeline } from './gpu.js';
 import { kernels } from './kernels.js';
 

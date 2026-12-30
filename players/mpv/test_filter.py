@@ -305,8 +305,8 @@ def test_no_network_stays_if_the_app_says_so(play, film, monkeypatch, steps):
         mpv.command('set_property', 'vf', []) if step == 'filter' else mpv.call(step)
     mpv.call('mpv_rife_rest', 0)
     mpv.command('set_property', 'vf', filter)
-    assert mpv.until(lambda: mpv.said['state'])
-    assert mpv.said['state'] == 'opening'
+    # `waiting` until the first frame comes; with a network that has stayed the next state is `working`
+    assert mpv.until(lambda: (state := mpv.said['state']) != 'waiting' and state) == 'opening'
 
 
 def test_leaving_while_the_network_is_compiled(play, film, monkeypatch):

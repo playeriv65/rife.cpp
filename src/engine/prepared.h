@@ -32,6 +32,11 @@ class Prepared {
     if (Place* const p = at(f.id)) return &p->what;
     throw Failure(RIFE_BAD_ARGUMENT, "frame " + std::to_string(f.id) + " has no planes and is not prepared");
   }
+  // The frame as its caller has given it: of one that is named by its number alone, all fields are those of then
+  rife_frame as_given(const rife_frame& f) {
+    const T* const its = find(f);
+    return its ? its->frame : f;
+  }
   void release(uint64_t id) {
     const std::lock_guard<std::mutex> lock(mutex_);
     if (Place* const p = at(id)) p->taken = false;

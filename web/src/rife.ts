@@ -39,7 +39,8 @@ export interface Options {
   off?: number;
   busy?: number;
   sharedInBuffer?: boolean; // where the lanes of a group share their sums; what is faster if not said
-  mapsInImages?: boolean; // large maps as images; what is faster if not said
+  // large maps as images; if not said, what is faster, measured once per page. The two round differently, by at most 2 of 255: say it for the same bytes at every visit
+  mapsInImages?: boolean;
   calm?: boolean; // compiles one kernel after the other, which leaves the GPU to a video that plays
   fullRange?: boolean; // of the planes: black is 0 and white 255, not 16 and 235
   chromaLocation?: number; // where the samples of U and V lie, rife_frame of include/rife.h; 1 if not said, the middle of 2 x 2 pixels

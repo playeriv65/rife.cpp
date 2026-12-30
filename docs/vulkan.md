@@ -48,8 +48,9 @@ A driver that computes wrongly reports nothing. So `rife_open` computes the test
 
 1. With the matrix kernels if the GPU has such, 50 dB or more: right, and remembered. Wrong, or an error of the driver: the same with the plain kernels. Before both, where there is one, together with the DSP ([hexagon.md](hexagon.md)).
 2. Those wrong too: `RIFE_WRONG_PICTURE`, now and at every later start, until driver, library or model change. If nobody has named this GPU, the program, the plugin for VapourSynth and the Python package take the processor instead and say so ([cpu.md](cpu.md)). Else the program says `wrong_picture`; in playback the plugin returns the film as it is, and so does our mpv.
-3. Before each check a line says that it has begun. Where the next start finds it without an end, and no program that still computes, the driver or the program has crashed: no matrix kernels any more, for any model. The plain
-   ones get a second try, as a person may have ended the program, and then `RIFE_WRONG_PICTURE`. A program that exits in the ordinary way takes its line back.
+3. Before each check a line says that it has begun. Where the next start finds it without an end, and no program that still computes, the driver or the program has crashed, or a person has ended it. Every kind of kernels
+   gets a second try; after two such ends no matrix kernels any more, for any model, which every `rife_open` says on the standard error, and after two with the plain ones `RIFE_WRONG_PICTURE`. A program that exits in the
+   ordinary way takes its line back.
 4. Errors with every kind of kernels, such as no memory left, are reported and not remembered.
 
 The library owns the file, `checks-<UUID of the GPU>.txt` beside the compiled kernels (`rife_options.cache`), so that all programs of a user share it; delete it to check again. Lines are only added. Without a folder to
@@ -375,6 +376,9 @@ Work of the GPU per new frame, default and tuned in turn, 500 frames of a film e
 | L40S, plain kernels | 0 to 4.2% | 0 to 4.0% | 29 s | 64 to 74 |
 | Quadro RTX 6000 | nothing found | nothing found | 29 s | the same |
 | Quadro RTX 6000, plain kernels | 3.3 to 7.5% | 2.2 to 7.1% | 33 to 39 s | 63 to 71 |
+
+The choice is made once for a GPU, its driver and this version, and kept until one of them changes or somebody tunes again. Another cut adds up in fp16 in another order, so the pictures before and after are not the same bytes: the dB
+above, and on the Quadro with the plain kernels single samples up to 13 of 255 apart. With the same choice they are the same bytes.
 
 P95 and P99 fall with the mean. A film starts as fast as before, and the cache grows from 2.0 to 2.6 MB on the A40.
 

@@ -215,8 +215,10 @@ std::string weights_of(const Model& m) {
 
 bool matrix(const std::string& kernels) { return kernels.rfind("matrix", 0) == 0 && !with_dsp(kernels); }
 
-bool matrix_unfinished(const std::vector<CheckNote>& notes) {
-  return std::any_of(notes.begin(), notes.end(), [](const CheckNote& n) { return matrix(n.kernels) && n.result == kUnfinished; });
+// One check without an end may be that of a program that somebody has ended, or Android, which wants memory
+constexpr int kTries = 2;
+bool matrix_given_up(const std::vector<CheckNote>& notes) {
+  return std::count_if(notes.begin(), notes.end(), [](const CheckNote& n) { return matrix(n.kernels) && n.result == kUnfinished; }) >= kTries;
 }
 
 // Whether they gave a right picture of any model
@@ -224,15 +226,7 @@ bool right_once(const std::vector<CheckNote>& notes, const std::string& kernels)
   return std::any_of(notes.begin(), notes.end(), [&](const CheckNote& n) { return n.kernels == kernels && n.result == kRight; });
 }
 
-// Android ends programs whenever it wants memory, which looks like a crash
-#ifdef __ANDROID__
-constexpr int kTries = 2;
-#else
-constexpr int kTries = 1;
-#endif
-
-// The first of `kinds` that is right or can be tried. A crash counts for every model: matrix units and a DSP get no second try but on Android, and the last
-// kind does everywhere, as a person may have ended the program
+// The first of `kinds` that is right or can be tried. A crash counts for every model
 struct Choice {
   std::string kernels;
   bool right;
@@ -245,7 +239,7 @@ std::optional<Choice> choose(const std::vector<CheckNote>& notes, const std::vec
     });
     if (known != notes.end() && known->result == kRight) return Choice{k, true};
     const auto crashes = std::count_if(notes.begin(), notes.end(), [&](const auto& n) { return n.kernels == k && n.result == kUnfinished; });
-    if (known == notes.end() && crashes < (k == kinds.back() ? 2 : kTries)) return Choice{k, false};
+    if (known == notes.end() && crashes < kTries) return Choice{k, false};
   }
   return std::nullopt;
 }
@@ -350,7 +344,7 @@ std::string checked_kernels(const Model& model, const rife_options& options, con
   const auto notes = [&] { return settled(read(file, gpu.driver)); };
   std::vector<std::string> kinds = {!gpu.untried.empty() && (which == Kinds::kUntried || right_once(notes(), gpu.untried)) ? gpu.untried : gpu.kernels};
   if (matrix(kinds.front())) kinds.emplace_back(kPlain);
-  if (model.check.empty()) return matrix_unfinished(notes()) ? kinds.back() : kinds.front();  // nothing to compare with
+  if (model.check.empty()) return matrix_given_up(notes()) ? kinds.back() : kinds.front();  // nothing to compare with
   if (which == Kinds::kAll && !gpu.dsp.empty()) kinds.insert(kinds.begin(), kinds.front() + kBeside + gpu.dsp);
   const std::string weights = weights_of(model);
   if (const auto known = choose(notes(), kinds, weights); known && known->right) return known->kernels;
@@ -396,7 +390,9 @@ std::vector<CheckNote> notes_of(const std::string& gpu_id, const std::string& dr
   return settled(read(Notes(gpu_id, cache), driver));
 }
 
+bool matrix_given_up(const Engine::Gpu& gpu, const char* cache) { return matrix_given_up(notes_of(gpu.id, gpu.driver, cache ? cache : "")); }
+
 bool matrix_works(const Engine::Gpu& gpu) {
   const std::vector<CheckNote> notes = notes_of(gpu.id, gpu.driver, "");
-  return !matrix_unfinished(notes) && (gpu.untried.empty() || right_once(notes, gpu.untried));
+  return !matrix_given_up(notes) && (gpu.untried.empty() || right_once(notes, gpu.untried));
 }

@@ -128,14 +128,18 @@ bool ranges(const char* model) {
   AHardwareBuffer *const buffer = decoded(p, w, h), *const shown = screen(w, h);
   bool right = true;
   uint64_t id = 0;
-  for (const int full : {0, 1, 0}) {
+  for (const auto& [full, from_memory] : {std::pair(0, false), {1, false}, {0, true}, {1, true}, {0, false}}) {
     rife_frame f = {};
-    f.id = ++id, f.buffer = buffer, f.full_range = full, f.chroma_location = 1;
+    f.id = ++id, f.full_range = full, f.chroma_location = 1;
+    if (from_memory)
+      f.plane[0] = p.y.data(), f.plane[1] = p.u.data(), f.plane[2] = p.v.data(), f.stride[0] = p.w, f.stride[1] = f.stride[2] = p.w / 2;
+    else
+      f.buffer = buffer;
     rife_output out = {};
     out.buffer = shown;
     NEED(!rife_pass(r, &f, &out));
     const float most = difference(shown, p, false, full != 0);
-    std::printf("{\"full_range\": %d, \"largest_difference\": %.2f}\n", full, most);
+    std::printf("{\"full_range\": %d, \"from_memory\": %d, \"largest_difference\": %.2f}\n", full, from_memory, most);
     right &= most < 1;
   }
   AHardwareBuffer_release(buffer), AHardwareBuffer_release(shown), rife_close(r);

@@ -98,20 +98,28 @@ def test_an_error_with_both_is_not_remembered(start):
     assert start() == (MATRIX, 1)
 
 
-def test_a_crash_is_not_repeated(start, checks):
+def test_a_crash_is_repeated_once(start, checks):
     both = 'matrix=crash plain=crash'
-    assert start(both) == ('', 1)
-    assert start(both) == ('', 1)  # with the plain ones
-    assert start(both) == ('', 1)  # once more: somebody may have ended the program
+    assert [start(both) for _ in range(4)] == [('', 1)] * 4  # twice with each: somebody may have ended the program
     said, count = start(both)
     assert said.startswith('error 5 ') and count == 0
-    assert [c[1:3] for c in checks()] == [(MATRIX, 'unfinished'), *[(PLAIN, 'unfinished')] * 2]
+    assert [c[1:3] for c in checks()] == [*[(MATRIX, 'unfinished')] * 2, *[(PLAIN, 'unfinished')] * 2]
 
 
-def test_after_a_crash_with_matrices_the_plain_kernels(start, model, tmp_path):
+def test_a_check_that_was_interrupted_once_costs_nothing(start, checks):
     start('matrix=crash')
-    assert start('matrix=crash') == (PLAIN, 1)
-    assert start('matrix=crash') == (PLAIN, 0)
+    assert start() == (MATRIX, 1)
+    assert start() == (MATRIX, 0)
+    assert [c[1:3] for c in checks()] == [(MATRIX, 'right')]
+
+
+def test_after_two_crashes_with_matrices_the_plain_kernels(start, model, tmp_path, capfd):
+    """And every start says so"""
+    start('matrix=crash'), start('matrix=crash')
+    assert 'plain' not in capfd.readouterr().err
+    for opened in (1, 0):
+        assert start('matrix=crash') == (PLAIN, opened)
+        assert capfd.readouterr().err.count(f'slower plain kernels in place of {MATRIX}') == 1
     other = tmp_path / 'other.gguf'
     write(other, layers(random_state((32, 16), 2, 1)), 'other', [4, 2], check=check.packed(check.frame(0)) ^ 1, **ABOUT)  # fmt: skip
     assert start('matrix=crash', model=other) == (PLAIN, 1)  # no crash for every model
@@ -150,6 +158,7 @@ def test_a_program_that_ends_by_itself_meanwhile(start, model, tmp_path):
     time.sleep(1.5)
     process.kill()
     process.communicate()
+    start('matrix=crash', cache=tmp_path / 'other')  # the second one that did not end by itself
     assert start(cache=tmp_path / 'other') == (PLAIN, 1)
 
 
@@ -328,6 +337,8 @@ def test_a_dsp_that_does_not_start(start, checks):
 def test_the_gpu_alone_comes_before_the_plain_kernels(start, fault):
     first = start(f'dsp={fault}', **HEXAGON)
     assert first == (('', 1) if fault == 'crash' else (MATRIX, 2))
+    if fault == 'crash':
+        start(f'dsp={fault}', **HEXAGON)
     assert start(f'dsp={fault}', **HEXAGON) == (MATRIX, 1 if fault == 'crash' else 0)
     assert start(**HEXAGON) == (MATRIX, 0)
 

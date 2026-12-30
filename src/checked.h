@@ -41,5 +41,8 @@ struct CheckNote {  // a line of the file; rife_check
 // Of this version of the library, the oldest first; none that a program has given up itself. A check without an end is "unfinished"
 std::vector<CheckNote> notes_of(const std::string& gpu_id, const std::string& driver, const std::string& cache);
 
-// Whether other programs with matrix units may run there: none have crashed, and if nobody had tried them, they have been right
+// Whether two programs have ended while they checked matrix kernels there, which are not used since then. cache: rife_options
+bool matrix_given_up(const Engine::Gpu& gpu, const char* cache);
+
+// Whether other programs with matrix units may run there: none have crashed twice, and if nobody had tried them, they have been right
 bool matrix_works(const Engine::Gpu& gpu);

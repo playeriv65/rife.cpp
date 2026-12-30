@@ -114,9 +114,9 @@ MOVES, STILL, CUT = range(3)  # rife_motion
 FIRST, NEW, SECOND = range(3)  # rife_shown
 
 
-def prepared(id, full_range=0, chroma_location=0):
+def prepared(id):
     """The frame that Network.prepare was given with this number"""
-    return Frame(id, full_range=full_range, chroma_location=chroma_location)
+    return Frame(id)
 
 
 def frame(planes, id=0, full_range=0, chroma_location=0):

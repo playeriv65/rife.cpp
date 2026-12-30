@@ -110,7 +110,7 @@ typedef struct rife_frame {
   const void* plane[3];  // all NULL: the frame is prepared (rife_prepare). With the backend "cuda" also memory of CUDA on the GPU of the network, in which
                          // everything has been written (docs/cuda.md)
   ptrdiff_t stride[3];   // bytes from row to row
-  int full_range;        // of a `buffer` in 4:2:0 only needed if that does not say so itself
+  int full_range;        // of Y, U and V, 0: 16 is black and 235 white. A `buffer` may say so itself. R, G and B always have the full range
   int chroma_location;   // of smaller planes, ITU-T H.273: 0 left, 1 centre, 2 top left, 3 top, 4 bottom left, 5 bottom
   union {                // instead of `plane`:
     struct AHardwareBuffer* buffer;  // Android: the frame as the decoder has left it, in the top left corner. Or RGBA, see rife_output
@@ -268,7 +268,7 @@ RIFE_API int rife_pick_level(rife* r, double milliseconds, rife_wish wish);
 // that are already on their way stay as they are
 RIFE_API rife_status rife_set_gap(rife* r, float gap);
 
-// How different two frames are, from their first plane; takes a fraction of a millisecond.
+// How different two frames are, from their first plane, in the size of those that come back; takes a fraction of a millisecond.
 typedef struct rife_change {
   float cut;        // 0: b follows from a by movement; 1: nothing of a helps to predict b. Above about 0.8 they are different scenes
   float brightest;  // largest change of the mean brightness of a small area, in 8-bit steps. Below about 1 they are the same picture
@@ -369,9 +369,10 @@ typedef struct rife_gain {
   double before_ms, after_ms;
 } rife_gain;
 // Times other ways to cut the layers of the network into waves on this very GPU, inside of whole frames of these kinds of video, and remembers in the folder
-// of `cache` those that are faster beyond the noise: every rife_open of this user takes them from then on, until driver or library change. The pictures stay
-// the same. Seconds to minutes of full load, so only when a person asks for it, at a quiet moment. progress: called with 0 to 1, returns 0 to stop
-// (RIFE_FAILED), may be NULL. Whoever fails has changed nothing. Vulkan only
+// of `cache` those that are faster beyond the noise: every rife_open of this user takes them from then on, until driver or library change or the next
+// rife_tune. They add up in another order, so the pictures are rounded differently than before: 63 to 74 dB between both, single samples up to 13 of 255 apart.
+// Seconds to minutes of full load, so only when a person asks for it, at a quiet moment. progress: called with 0 to 1, returns 0 to stop (RIFE_FAILED), may be
+// NULL. Whoever fails has changed nothing. Vulkan only
 RIFE_API rife_status rife_tune(const rife_options* options, const rife_video* videos, int count, int (*progress)(void* user, double done), void* user);
 // What rife_tune has found on a GPU. Returns how many, which is 0 before it has run there, and -1 where that was for another driver or version of the library
 // and is not used any more. They stay until the next call in this thread

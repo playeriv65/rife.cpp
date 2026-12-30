@@ -152,7 +152,7 @@ Actions named `*.list` return `{"ok": true, "items": [{"id": "...", "name": "...
 hang meanwhile: then this program ends without a result, after `seconds` (120) at the latest. It returns the item of the GPU as in `device.list`; where nothing is untried it does nothing.
 
 `device.tune device=0` finds the fastest way for every layer of `model` on this GPU, for 1080p and 4K, and keeps it: every program of this user computes with it, until driver or version change ([vulkan.md](vulkan.md#tuning)). The
-pictures differ only by rounding. It keeps the GPU busy, so close games and videos before, and plug a laptop in; if other programs use the GPU all the same it fails with `device_busy`. Whoever fails or is cancelled has changed nothing. Its
+pictures are then rounded differently than before, 63 to 74 dB between both ([measured](vulkan.md#tuning)). It keeps the GPU busy, so close games and videos before, and plug a laptop in; if other programs use the GPU all the same it fails with `device_busy`. Whoever fails or is cancelled has changed nothing. Its
 items: `width`, `height`, `level`, and `before_ms` and `after_ms`, the work of the GPU for a new frame without copies; both are the same where nothing is gained. `device.untune` forgets the result.
 
 `device.rates device=0` measures for a few seconds what the GPU reaches in kernels that do one thing only (those of `bench/probe`); what it does not have is left out.
