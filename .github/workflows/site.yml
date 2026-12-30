@@ -1,9 +1,7 @@
-# The site, https://rifecpp.playeriv65.com: the product page, RIFE Kit in the browser, and copies of its packages and the models. Runs when a person publishes a release
-# of RIFE Kit (kit-v0.1.0) or of models (models-20261223), not of the engine, and by hand: after a new entry in models/models.json, or a change of the page. How the server is set up: docs/release.md.
+# The site, https://rifecpp.playeriv65.com: the product page, RIFE Kit in the browser, and copies of its packages and the models. It runs only when a person
+# starts it: no release and no push publishes the site. How the server is set up: docs/release.md.
 name: site
 on:
-  release:
-    types: [published]
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,7 +13,7 @@ defaults:
 
 jobs:
   server:
-    if: github.repository == 'playeriv65/rife.cpp' && !startsWith(github.event.release.tag_name, 'v')
+    if: github.repository == 'playeriv65/rife.cpp'
     runs-on: ubuntu-24.04
     outputs:
       known: ${{ steps.server.outputs.known }}
@@ -46,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main # what a release brought is announced by the present page and catalog
+          ref: main
           persist-credentials: false
       - name: The files of the releases
         run: |

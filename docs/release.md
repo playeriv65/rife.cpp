@@ -28,7 +28,7 @@ They come out independently; the Kit brings the engine of its commit. GitHub's "
 - When the engine is published, the workflow `release` runs once more and sends the three wheels of that release to PyPI as `rife-cpp`, by [trusted publishing](https://docs.pypi.org/trusted-publishers/): owner `playeriv65`, repository
   `rife.cpp`, workflow `release.yml`, environment `pypi`. A version on PyPI can never be replaced. A run that broke off can be started again: it sends only what is missing.
 - The Dart package takes its libraries from a published release: after it put version and hashes (`sha256sum.txt`) into `dart/lib/src/release.dart`, `dart/pubspec.yaml` and `dart/CHANGELOG.md`. It is not on pub.dev yet; when it is, `dart/README.md` says `dart pub add rife_cpp`.
-- The workflow `site` runs when a release of the Kit or of models is published, not for the engine; its page shows the part "What changed" / "变化" of the Kit's notes.
+- No release publishes the site: start the workflow `site` afterwards. Its page shows the part "What changed" / "变化" of the Kit's notes.
 
 # From here to signed releases
 
@@ -99,7 +99,7 @@ file and a `-javadoc.jar`, which may be a placeholder. What is published there s
 
 # The site
 
-https://rifecpp.playeriv65.com is static: `/` the page of rife.cpp, which leads to RIFE Kit, `/kit/` RIFE Kit in the browser, `/files/` packages and models under the names of their releases. The workflow `site` builds and copies it when a release of RIFE Kit or of models is published, and by hand;
+https://rifecpp.playeriv65.com is static: `/` the page of rife.cpp, which leads to RIFE Kit, `/kit/` RIFE Kit in the browser, `/files/` packages and models under the names of their releases. The workflow `site` builds and copies it, and runs only when somebody starts it;
 without the secrets below it says so and does nothing. Before the first release of RIFE Kit the page offers no packages. A file under `/files/` never changes and is never deleted; pages and catalog come after the files, and the pages change in one step.
 
 By hand, with Flutter, Node 24, uv, web/dist (`web/README.md`) and `npm ci` in `site`:
