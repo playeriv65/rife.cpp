@@ -145,8 +145,14 @@ def test_every_case(request, computed, case):
     compare(request, 'webgpu', case, make)
 
 
+# dB between browser and program. NVIDIA cuts off values that become fp16, and WGSL cannot ask for rounding as the program does (docs/vulkan.md). DIS goes on from a map to the
+# next one by comparisons, so a last bit moves whole patches: the program without rounding is 45.0 dB from itself, with noise of one step of fp16 (1 / 8 code) in the film 43.1 to
+# 47.8. All of them are 33 dB from the true picture, which is where another flow would be from this one too
+LIMITS = {'dis': 42, 'memc': 45}
+
+
 @pytest.mark.skipif('RIFE_GPU' not in os.environ, reason='needs RIFE_GPU, for the program too')
-@pytest.mark.parametrize('method', ['dis', 'memc'])
+@pytest.mark.parametrize('method', LIMITS)
 def test_another_method_makes_a_half_as_in_the_program(tmp_path, method):
     """After one frame more MEMC begins with the motion before"""
     library = Library(built('rife_faulty'))
@@ -168,4 +174,4 @@ def test_another_method_makes_a_half_as_in_the_program(tmp_path, method):
             made = planes_of(tmp_path / f'out/{i}', films[0])
             errors = [m.astype(float) - p for m, p in zip(made, expected, strict=True)]
             right = np.concatenate([e[:, e.shape[1] // 2 :].ravel() for e in errors])
-            assert 10 * np.log10(255**2 / max((right**2).mean(), 1e-9)) > 45, call
+            assert 10 * np.log10(255**2 / max((right**2).mean(), 1e-9)) > LIMITS[method], call
