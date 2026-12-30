@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <mutex>
 #include <numeric>
 #include <optional>
@@ -33,6 +34,26 @@ struct Duration {
   int64_t num, den;
   double seconds() const { return static_cast<double>(num) / static_cast<double>(den); }
 };
+
+constexpr int64_t kSecond = 900000000;  // ticks of the clock for sums: every duration of `unrounded` is a whole number of them
+
+// Sums and products of durations are exact as long as their reduced fraction has 64 bits, else whole ticks. DirectShow counts in 1e-7 s, and a factor that
+// leads to 60 frames per second is one like 1001/400: the product of two denominators has no room, the smallest common one has
+inline bool has_room(int64_t a, int64_t b) { return !a || b <= std::numeric_limits<int64_t>::max() / a; }
+inline Duration in_ticks(double seconds) { return {std::llround(seconds * kSecond), kSecond}; }
+
+inline Duration times(const Duration& d, int64_t mul, int64_t div) {
+  const int64_t g = std::gcd(d.num, d.den), a = std::gcd(d.num / g, div), b = std::gcd(mul, d.den / g);
+  if (!has_room(d.num / g / a, mul / b) || !has_room(d.den / g / b, div / a)) return in_ticks(d.seconds() * Duration{mul, div}.seconds());
+  return {d.num / g / a * (mul / b), d.den / g / b * (div / a)};
+}
+
+inline Duration plus(const Duration& a, const Duration& b) {
+  const int64_t common = std::gcd(a.den, b.den), to_a = b.den / common, to_b = a.den / common;
+  if (!has_room(a.den, to_a) || !has_room(a.num, to_a) || !has_room(b.num, to_b) || a.num * to_a > std::numeric_limits<int64_t>::max() - b.num * to_b)
+    return in_ticks(a.seconds() + b.seconds());
+  return times({a.num * to_a + b.num * to_b, a.den * to_a}, 1, 1);
+}
 
 // mpv rounds the duration of every frame to a microsecond: 41708 for the 41708.33 of film. Added up over two hours that is 58 ms, and the picture would run
 // away from the sound by as much. Durations of the usual frame rates, and multiples of the clock of MPEG, 1/90000 s, are taken for what they were
@@ -94,10 +115,13 @@ class Starts {
   }
 
  private:
-  static constexpr int64_t kSecond = 900000000;              // ticks: every duration of `unrounded` is a whole number of them
   static constexpr int64_t kNear = kSecond / 1000;           // nobody sees the difference, and files round their times to milliseconds:
   static constexpr int64_t kRounding = kSecond * 6 / 10000;  // by half of one and a little more
-  static int64_t ticks(int64_t num, int64_t den) { return num / den * kSecond + (num % den * kSecond + den / 2) / den; }
+  static int64_t ticks(int64_t num, int64_t den) {
+    const int64_t whole = num / den, rest = num % den;
+    if (!has_room(kSecond + 1, den)) return whole * kSecond + in_ticks(Duration{rest, den}.seconds()).num;
+    return whole * kSecond + (rest * kSecond + den / 2) / den;
+  }
 
   std::optional<int64_t> last_not_after(int64_t now) const {
     if (now >= start_.back()) return std::nullopt;

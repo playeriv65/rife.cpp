@@ -172,7 +172,9 @@ struct Request {
   std::optional<Position> at;
   int64_t reading = 0;            // the source frame whose duration is awaited
   std::optional<int> plain;       // the frame of `Filter::scaled` that is awaited
-  std::optional<Duration> shown;  // and how long it is seen
+  double within = 0;              // `at->t`, or how many source frames after the last one
+  std::optional<Duration> shown;  // how long the output frame is seen
+  std::optional<double> time;     // and from when on, if the source says that of its frames
 };
 
 // Players do not know how long the last frame of a file is shown
@@ -221,6 +223,7 @@ void request(const Filter& d, Request& r, int n, VSFrameContext* ctx, const VSAP
     api->requestFrameFilter(static_cast<int>(r.reading), d.node, ctx);
     return;
   }
+  r.within = r.at->t + static_cast<double>(std::max<int64_t>(r.at->frame - (d.in.numFrames - 1), 0));
   if (r.at->frame >= d.in.numFrames - 1) r.at = Position{d.in.numFrames - 1, 0};
   // The next frame only if it is used: at the end of a file a player has none, and would lose this one too
   if (r.at->t > 0) api->requestFrameFilter(static_cast<int>(r.at->frame + 1), d.node, ctx);
@@ -273,8 +276,7 @@ int pick_level(const Filter& d, const std::optional<Duration>& shown, const std:
     if (d.keep) {
       ms /= 1 - shown->seconds() / source->seconds();
     } else {
-      int64_t part = shown->num, every = shown->den;
-      vsh::muldivRational(&part, &every, source->den, source->num);
+      const int64_t every = times(*shown, source->den, source->num).den;
       ms *= static_cast<double>(every) / static_cast<double>(every - 1);
     }
   }
@@ -345,12 +347,13 @@ bool affordable(Filter& d, int level, double expected) {
   return true;
 }
 
-const VSFrame* lasting(VSFrame* f, const std::optional<Duration>& shown, const VSAPI* api) {
+const VSFrame* timed(VSFrame* f, const Request& r, const VSAPI* api) {
   VSMap* props = api->getFramePropertiesRW(f);
-  if (shown) {
-    api->mapSetInt(props, "_DurationNum", shown->num, maReplace);
-    api->mapSetInt(props, "_DurationDen", shown->den, maReplace);
+  if (r.shown) {
+    api->mapSetInt(props, "_DurationNum", r.shown->num, maReplace);
+    api->mapSetInt(props, "_DurationDen", r.shown->den, maReplace);
   }
+  if (r.time) api->mapSetFloat(props, "_AbsoluteTime", *r.time, maReplace);
   return f;
 }
 
@@ -360,17 +363,16 @@ const VSFrame* make(Filter& d, const Position& at, Request& r, VSFrameContext* c
   const Frame a = get(at.frame), b = at.t > 0 ? get(at.frame + 1) : Frame(nullptr, FreeFrame{api});
 
   const std::optional<Duration> source = duration(a.get(), d.in, api);
-  std::optional<Duration> shown = d.target ? Duration{d.out.fpsDen, d.out.fpsNum} : source;
+  std::optional<Duration>& shown = r.shown = d.target ? Duration{d.out.fpsDen, d.out.fpsNum} : source;
   if (!d.target && shown) {  // the output frame covers step source frames from `at` on
     const Duration first = *shown;
     const int64_t from = std::llround(at.t * static_cast<double>(d.step.den)), beyond = from + d.step.num - d.step.den;
-    vsh::muldivRational(&shown->num, &shown->den, d.step.num - std::max<int64_t>(beyond, 0), d.step.den);
-    if (beyond > 0) {
-      Duration more = duration(b.get(), d.in, api).value_or(first);
-      vsh::muldivRational(&more.num, &more.den, beyond, d.step.den);
-      vsh::addRational(&shown->num, &shown->den, more.num, more.den);
-    }
+    shown = times(first, d.step.num - std::max<int64_t>(beyond, 0), d.step.den);
+    if (beyond > 0) shown = plus(*shown, times(duration(b.get(), d.in, api).value_or(first), beyond, d.step.den));
   }
+  int none = 0;
+  const double start = api->mapGetFloat(api->getFramePropertiesRO(a.get()), "_AbsoluteTime", 0, &none);
+  if (!none && source) r.time = start + r.within * source->seconds();
 
   VSFrame* out = nullptr;
   const VSFrame* nearer = a.get();
@@ -420,11 +422,11 @@ const VSFrame* make(Filter& d, const Position& at, Request& r, VSFrameContext* c
     }
   }
   if (!out && d.scaled) {
-    r.plain = static_cast<int>(at.frame) + (nearer == b.get()), r.shown = shown;
+    r.plain = static_cast<int>(at.frame) + (nearer == b.get());
     api->requestFrameFilter(*r.plain, d.scaled, ctx);
     return nullptr;
   }
-  return lasting(out ? out : api->copyFrame(nearer, core), shown, api);
+  return timed(out ? out : api->copyFrame(nearer, core), r, api);
 }
 
 const VSFrame* VS_CC get_frame(int n, int reason, void* instance, void** frame_data, VSFrameContext* ctx, VSCore* core, const VSAPI* api) {
@@ -449,7 +451,7 @@ const VSFrame* VS_CC get_frame(int n, int reason, void* instance, void** frame_d
       }
       if (r->plain) {
         const Frame f(api->getFrameFilter(*r->plain, d.scaled, ctx), FreeFrame{api});
-        out = lasting(api->copyFrame(f.get(), core), r->shown, api);
+        out = timed(api->copyFrame(f.get(), core), *r, api);
       } else if (out = make(d, *r->at, *r, ctx, core, api); !out) {
         return nullptr;
       }

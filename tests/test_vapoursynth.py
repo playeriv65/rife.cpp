@@ -96,13 +96,30 @@ def test_constant_rate(rife, log, options, rate):
 DURATIONS = [Fraction(1, n) for n in (24, 30, 30, 12, 24, 60, 24, 24)] * 4
 
 
-def test_variable_rate_keeps_the_time_of_every_frame(rife):
-    out, factor = rife(video(range(32), DURATIONS), factor_num=5, factor_den=2), Fraction(5, 2)
-    start = [Fraction(0), *accumulate(DURATIONS)]
-    shown = [Fraction(0), *accumulate(duration(f) for f in out.frames())]
-    for n in range(out.num_frames - 3):
+DIRECTSHOW = [
+    Fraction(n, 10**7) for n in (417083, 417084, 417083, 4 * 417083)
+] * 8  # film in its unit of 100 ns, with gaps
+
+
+@pytest.mark.parametrize('durations', [DURATIONS, DIRECTSHOW], ids=['mixed', 'DirectShow'])
+@pytest.mark.parametrize('factor', [Fraction(5, 2), Fraction(1001, 400), Fraction(1001, 200)], ids=str)
+def test_variable_rate_keeps_the_time_of_every_frame(rife, durations, factor):
+    """The last two factors are what a player computes to come from film to 60 and 120 frames per second."""
+    start = [Fraction(0), *accumulate(durations)]
+
+    def with_time(n, f):
+        f = f.copy()
+        f.props['_AbsoluteTime'] = 7 + float(start[n])
+        return f
+
+    clip = video(range(32), durations)
+    out = rife(clip.std.ModifyFrame(clip, with_time), factor_num=factor.numerator, factor_den=factor.denominator)
+    frames = list(out.frames())
+    shown = [Fraction(0), *accumulate(duration(f) for f in frames)]
+    for n in range(out.num_frames):
         k, t = divmod(n / factor, 1)
-        assert shown[n] == start[int(k)] + t * DURATIONS[int(k)]
+        assert shown[n] == start[int(k)] + t * durations[int(k)]
+        assert frames[n].props['_AbsoluteTime'] == pytest.approx(7 + float(shown[n]), abs=1e-9)
 
 
 def test_variable_rate_to_a_fixed_one(rife, log):

@@ -49,7 +49,11 @@ def stamps(lengths, clock):
 
 @pytest.mark.parametrize('clock', [1000, 90000, 24000 * 5], ids=['milliseconds', 'MPEG', 'exact'])
 @pytest.mark.parametrize('source', SOURCES)
-@pytest.mark.parametrize('step', [Fraction(1, 60), Fraction(50, 2997)], ids=['60', '59.94 as a number'])
+@pytest.mark.parametrize(
+    'step',
+    [Fraction(1, 60), Fraction(50, 2997), Fraction(417083 * 199, 10**7 * 997)],
+    ids=['60', '59.94 as a number', '997/199 of film in units of 100 ns'],
+)
 @pytest.mark.parametrize('keep', [0, 1], ids=['', 'keep'])
 def test_two_hours_without_drift(timeline, source, clock, step, keep):
     pts = stamps(SOURCES[source], clock)
