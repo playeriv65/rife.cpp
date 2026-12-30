@@ -22,7 +22,7 @@ from package import DEFAULT_MODEL, version
 pytestmark = pytest.mark.skipif(not shutil.which('curl'), reason='needs curl')
 FIRST, LATER = '2026-12-22', '2026-12-24'
 RELEASED = ROOT / 'models' / DEFAULT_MODEL
-NEXT = re.sub(r'\d+$', lambda n: str(int(n[0]) + 1), version('engine'))  # of the program
+NEXT = re.sub(r'\d+$', lambda n: str(int(n[0]) + 1), version())  # of the program
 
 
 class Server(http.server.SimpleHTTPRequestHandler):
@@ -284,7 +284,7 @@ def test_the_program_brings_a_copy_of_the_catalog(rife, monkeypatch):
     """For a computer without a network, and for a catalog that it cannot read"""
     copy = json.loads((ROOT / 'models/models.json').read_text(encoding='utf-8'))['models']
     states = {'rife-first': 'built_in'} | {
-        m['id']: 'available' if m['minAppVersion'] <= version('engine') else 'needs_newer_program' for m in copy
+        m['id']: 'available' if m['minAppVersion'] <= version() else 'needs_newer_program' for m in copy
     }
     many = {'schema': 1, 'models': [rife.entry('../../evil')]}
     for catalog in 'no JSON', '{"models": 1}', '[' * 100000, json.dumps(many), '{"schema": 2, "models": []}':
