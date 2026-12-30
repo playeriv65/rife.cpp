@@ -1,16 +1,32 @@
 """The filter `rife` in mpv, without a GPU: the library is the stand-in of the tests, which makes frames out of nothing.
 
 PYTHONPATH=tools uv run python tests/test_checks.py build/stub.gguf
-uv run pytest players/mpv --mpv=<mpv with the patches> --library=build/librife_stub_shared.so --model=build/stub.gguf"""
+uv run pytest players/mpv --mpv=<mpv with the patches> --libmpv=<and its library> --library=build/librife_stub_shared.so --model=build/stub.gguf"""
 
 import json
 import os
 import re
 import socket
 import subprocess
+import sys
 import time
 
 import pytest
+
+# An app that holds libmpv: the arguments of mpv, and `mpv_rife_rest` for each line that comes
+APP = """
+import ctypes, sys
+mpv = ctypes.CDLL(sys.argv[1])
+mpv.mpv_create.restype = ctypes.c_void_p
+handle = ctypes.c_void_p(mpv.mpv_create())
+*options, film = sys.argv[2:]
+for name, value in (option[2:].split('=', 1) for option in options):
+    assert mpv.mpv_set_option_string(handle, name.encode(), value.encode()) >= 0, name
+assert mpv.mpv_initialize(handle) == 0
+mpv.mpv_command(handle, (ctypes.c_char_p * 3)(b'loadfile', film.encode(), None))
+for line in sys.stdin:
+    mpv.mpv_rife_rest(int(line))
+"""
 
 
 class Mpv:
@@ -18,8 +34,9 @@ class Mpv:
         path, self.log = folder / 'socket', folder / 'log'
         filter = ':'.join(f'{k}={v}' for k, v in options.items())
         self.process = subprocess.Popen(
-            [program, '--no-config', '--vo=null', '--ao=null', '--keep-open=yes', '--msg-level=all=error', f'--input-ipc-server={path}',
-             f'--vf={before}@rife:rife:{filter}{after}', f'--log-file={self.log}', film]
+            [*program, '--config=no', '--vo=null', '--ao=null', '--keep-open=yes', '--msg-level=all=error', f'--input-ipc-server={path}',
+             f'--vf={before}@rife:rife:{filter}{after}', f'--log-file={self.log}', film],
+            stdin=subprocess.PIPE,
         )  # fmt: skip
         self.socket = socket.socket(socket.AF_UNIX)
         assert self.until(lambda: self.connect(path))
@@ -37,6 +54,11 @@ class Mpv:
         while 'error' not in (answer := json.loads(self.lines.readline())):
             pass
         return answer.get('data')
+
+    def rests(self, rests):
+        self.process.stdin.write(b'%d\n' % rests)
+        self.process.stdin.flush()
+        time.sleep(0.2)
 
     def __getitem__(self, name):
         return self.command('get_property', name)
@@ -97,11 +119,13 @@ def film(tmp_path_factory):
 def play(request, tmp_path):
     started = []
 
-    def start(film, **options):
-        if not request.config.getoption('mpv'):
-            pytest.skip('needs --mpv and --library')
+    def start(film, app=False, **options):
+        mpv, libmpv = request.config.getoption('mpv'), request.config.getoption('libmpv')
+        program = [sys.executable, '-c', APP, libmpv] if app else [mpv]
+        if not program[-1]:
+            pytest.skip('needs --mpv, --libmpv and --library')
         files = {name: request.config.getoption(name) for name in ('library', 'model')}
-        started.append(Mpv(request.config.getoption('mpv'), tmp_path, film, **files, **options))
+        started.append(Mpv(program, tmp_path, film, **files, **options))
         return started[-1]
 
     yield start
@@ -265,6 +289,22 @@ def test_the_next_film_of_the_same_size_has_new_frames_at_once(play, film, monke
     assert mpv.until(lambda: mpv.said['state'] == 'working', 1), mpv.said
     mpv.command('quit')
     assert mpv.process.wait(5) == 0
+
+
+@pytest.mark.parametrize('first', ['the filter goes', 'the app rests'])
+def test_no_network_stays_while_the_app_rests(play, film, monkeypatch, first):
+    """The surface of a phone's app goes with it, and the filter with that, in any order"""
+    monkeypatch.setenv('RIFE_STUB_PREPARE', '3')
+    mpv = play(film('24'), app=True, display=60)
+    mpv.reaches('working')
+    filter = mpv['vf']
+    away = [lambda: mpv.command('set_property', 'vf', []), lambda: mpv.rests(1)]
+    for go in away if first == 'the filter goes' else reversed(away):
+        go()
+    mpv.rests(0)
+    mpv.command('set_property', 'vf', filter)
+    assert mpv.until(lambda: mpv.said['state'])
+    assert mpv.said['state'] == 'opening'
 
 
 def test_leaving_while_the_network_is_compiled(play, film, monkeypatch):

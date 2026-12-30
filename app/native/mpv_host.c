@@ -21,6 +21,8 @@ static int runs;  // from its start until nothing is left of it
 static ended_fn told;  // null: whoever started mpv is not there any more
 
 #ifdef __ANDROID__
+void mpv_rife_rest(int rests);  // of players/mpv/patches
+
 static jobject surface;
 static char size[32] = "0x0", hdr[16] = "no";
 
@@ -70,6 +72,12 @@ JNIEXPORT void JNICALL Java_com_playeriv65_rife_1kit_FilmView_setSize(JNIEnv *en
   snprintf(size, sizeof size, "%dx%d", (int)width, (int)height);
   if (mpv) mpv_set_property_string(mpv, "android-surface-size", size);
   pthread_mutex_unlock(&lock);
+}
+
+// Another app has the place of this one, or this one is back. For every mpv of the process, that of the browser too
+JNIEXPORT void JNICALL Java_com_playeriv65_rife_1kit_FilmView_rest(JNIEnv *env, jclass cls, jboolean rests) {
+  (void)env, (void)cls;
+  mpv_rife_rest(rests);
 }
 
 // The activity ends and with it the Dart that started mpv; the process may live on for the next activity

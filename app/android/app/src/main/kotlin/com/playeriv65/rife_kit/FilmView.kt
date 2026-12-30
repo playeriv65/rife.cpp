@@ -82,6 +82,9 @@ class FilmView(context: Context) : SurfaceView(context), SurfaceHolder.Callback 
     /** The player ends, before the Dart that started it does. */
     @JvmStatic external fun end()
 
+    /** While the app [rests], no network outlives its film: another app may want the DSP, which only one can have. */
+    @JvmStatic external fun rest(rests: Boolean)
+
     @JvmStatic private external fun setContext(context: Context)
 
     @JvmStatic private external fun setSurface(surface: Surface?, hdr: String)

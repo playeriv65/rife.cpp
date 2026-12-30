@@ -52,10 +52,12 @@ class MainActivity : FlutterActivity() {
 
   override fun onStart() {
     super.onStart()
+    FilmView.rest(false)
     web.wake()
   }
 
   override fun onStop() {
+    FilmView.rest(true) // before the surfaces go, and with them the films
     web.rest()
     super.onStop()
   }
