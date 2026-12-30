@@ -114,7 +114,7 @@ An output file is written under another name in the same folder and renamed when
 ## `rife actions`
 
 ```json
-{"ok": true, "version": "0.2.1", "actions": [
+{"ok": true, "version": "0.2.2", "actions": [
   {"id": "video.interpolate", "description": "Gives a video another frame rate, higher or lower, with new frames for the times that it has none for.", "risk": "write",
    "parameters": {"type": "object", "required": ["input"], "properties": {
      "input": {"type": "string", "description": "video file"},

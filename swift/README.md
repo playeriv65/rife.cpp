@@ -58,7 +58,13 @@ Tested on 2026-12-29 against PyTorch, in all three formats, on a virtual Mac of 
 
 ## Adding it
 
-The package is not released yet. Until then build the engine on a Mac with Xcode, cmake and ninja, and add this folder's repository as a local package:
+From version 0.2.2 on, in `Package.swift` or in Xcode under File > Add Package Dependencies:
+
+```swift
+.package(url: "https://github.com/playeriv65/rife.cpp", from: "0.2.2")  // product "Rife" of package "rife.cpp"
+```
+
+With an engine of your own, built on a Mac with Xcode, cmake and ninja, add this folder's repository as a local package:
 
 ```
 swift/build.sh build-swift

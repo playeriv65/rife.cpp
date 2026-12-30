@@ -11,7 +11,7 @@
 
 #define RIFE_VERSION_MAJOR 0
 #define RIFE_VERSION_MINOR 2
-#define RIFE_VERSION_PATCH 1
+#define RIFE_VERSION_PATCH 2
 
 #if !defined(RIFE_BUILD)  // by the build of the shared library only
 #define RIFE_API

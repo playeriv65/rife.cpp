@@ -27,6 +27,15 @@ if (Rife.isSupported()) {
 - The first new frame on a phone waits for its driver, which compiles the kernels; they stay in the folder that you name. `Rife.warmUp(model, folder)` after the download of the model has that done in the background.
 - `rife.interpolate(first, second, t)` is the one frame between two, for a player or an encoder with a pace of its own.
 
+## Adding it
+
+From version 0.2.2 on, by [JitPack](https://jitpack.io):
+
+```kotlin
+repositories { maven("https://jitpack.io") }
+dependencies { implementation("com.github.playeriv65.rife.cpp:rife-android:v0.2.2") }  // or rife-media3, which brings it along
+```
+
 ## Media3
 
 [media3/](media3/README.md) is `RifeEffect`, an effect for Media3's Transformer, and an example of how to bring the library into a player.
