@@ -21,7 +21,9 @@ static int runs;  // from its start until nothing is left of it
 static ended_fn told;  // null: whoever started mpv is not there any more
 
 #ifdef __ANDROID__
-void mpv_rife_rest(int rests);  // of players/mpv/patches
+// Of players/mpv/patches
+void mpv_rife_rest(int rests);
+void mpv_rife_drop(void);
 
 static jobject surface;
 static char size[32] = "0x0", hdr[16] = "no";
@@ -94,13 +96,21 @@ JNIEXPORT void JNICALL Java_com_playeriv65_rife_1kit_FilmView_end(JNIEnv *env, j
 // Until `quit`, whoever says it
 static void *watch(void *unused) {
   (void)unused;
-  while (mpv_wait_event(mpv, -1)->event_id != MPV_EVENT_SHUTDOWN) {
+  for (const mpv_event *e; (e = mpv_wait_event(mpv, -1))->event_id != MPV_EVENT_SHUTDOWN;) {
+#ifdef __ANDROID__
+    // The film is closed: what comes next may be the speed test, which is another process
+    const mpv_event_property *idle = e->event_id == MPV_EVENT_PROPERTY_CHANGE ? e->data : NULL;
+    if (idle && idle->format == MPV_FORMAT_FLAG && *(int *)idle->data) mpv_rife_drop();
+#endif
   }
   pthread_mutex_lock(&lock);
   mpv_handle *over = mpv;
   mpv = NULL;
   pthread_mutex_unlock(&lock);
   mpv_terminate_destroy(over);
+#ifdef __ANDROID__
+  mpv_rife_drop();
+#endif
   pthread_mutex_lock(&lock);
   if (told) told(0);
   told = NULL, runs = 0;
@@ -127,6 +137,9 @@ __attribute__((visibility("default"))) char *kit_mpv_start(const char *const *op
     const int code = mpv_initialize(mpv);
     if (code < 0) asprintf(&wrong, "%s", mpv_error_string(code));
   }
+#ifdef __ANDROID__
+  if (!wrong) mpv_observe_property(mpv, 0, "idle-active", MPV_FORMAT_FLAG);
+#endif
   pthread_t thread;
   if (!wrong && pthread_create(&thread, NULL, watch, NULL)) asprintf(&wrong, "no thread for mpv");
   if (wrong) {

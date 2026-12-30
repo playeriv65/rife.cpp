@@ -735,18 +735,18 @@ index 0000000..051b659
 +    MP_THREAD_RETURN();
 +}
 +
-+#ifndef _WIN32 // there a process ends its threads before any library cleans up
-+static void drop_at_exit(void)
++// For apps that hold libmpv, as only one process at a time can have the DSP of a
++// phone. The first: no film follows for now. The second: while the app rests, no
++// network outlives its filter
++MPV_EXPORT void mpv_rife_drop(void);
++MPV_EXPORT void mpv_rife_rest(int rests);
++
++void mpv_rife_drop(void)
 +{
 +    mp_mutex_lock(&kept.lock);
 +    drop_kept();
 +    mp_mutex_unlock(&kept.lock);
 +}
-+#endif
-+
-+// While it rests, no network outlives its filter. For an app that holds libmpv
-+// and is left: only one program at a time can have the DSP of a phone
-+MPV_EXPORT void mpv_rife_rest(int rests);
 +
 +void mpv_rife_rest(int rests)
 +{
@@ -772,10 +772,10 @@ index 0000000..051b659
 +    kept.video = *v;
 +    kept.key = talloc_strdup(NULL, p->key);
 +    kept.until = mp_time_ns() + MP_TIME_S_TO_NS(KEEP);
-+#ifndef _WIN32
++#ifndef _WIN32 // there a process ends its threads before any library cleans up
 +    // Before the driver of the GPU cleans up. Every time, as exit handlers run in
 +    // reverse order and it registers some when it first compiles
-+    atexit(drop_at_exit);
++    atexit(mpv_rife_drop);
 +#endif
 +    mp_thread watcher;
 +    if (!kept.watched && !mp_thread_create(&watcher, watch_kept, NULL)) {

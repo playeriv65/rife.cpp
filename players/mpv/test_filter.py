@@ -13,7 +13,7 @@ import time
 
 import pytest
 
-# An app that holds libmpv: the arguments of mpv, and `mpv_rife_rest` for each line that comes
+# An app that holds libmpv: the arguments of mpv, and a function of the filter for each line that comes
 APP = """
 import ctypes, sys
 mpv = ctypes.CDLL(sys.argv[1])
@@ -25,7 +25,8 @@ for name, value in (option[2:].split('=', 1) for option in options):
 assert mpv.mpv_initialize(handle) == 0
 mpv.mpv_command(handle, (ctypes.c_char_p * 3)(b'loadfile', film.encode(), None))
 for line in sys.stdin:
-    mpv.mpv_rife_rest(int(line))
+    name, *numbers = line.split()
+    mpv[name](*map(int, numbers))
 """
 
 
@@ -55,8 +56,8 @@ class Mpv:
             pass
         return answer.get('data')
 
-    def rests(self, rests):
-        self.process.stdin.write(b'%d\n' % rests)
+    def call(self, *words):
+        self.process.stdin.write(' '.join(map(str, words)).encode() + b'\n')
         self.process.stdin.flush()
         time.sleep(0.2)
 
@@ -291,17 +292,18 @@ def test_the_next_film_of_the_same_size_has_new_frames_at_once(play, film, monke
     assert mpv.process.wait(5) == 0
 
 
-@pytest.mark.parametrize('first', ['the filter goes', 'the app rests'])
-def test_no_network_stays_while_the_app_rests(play, film, monkeypatch, first):
+@pytest.mark.parametrize(
+    'steps', [['filter', 'mpv_rife_rest 1'], ['mpv_rife_rest 1', 'filter'], ['filter', 'mpv_rife_drop']]
+)
+def test_no_network_stays_if_the_app_says_so(play, film, monkeypatch, steps):
     """The surface of a phone's app goes with it, and the filter with that, in any order"""
     monkeypatch.setenv('RIFE_STUB_PREPARE', '3')
     mpv = play(film('24'), app=True, display=60)
     mpv.reaches('working')
     filter = mpv['vf']
-    away = [lambda: mpv.command('set_property', 'vf', []), lambda: mpv.rests(1)]
-    for go in away if first == 'the filter goes' else reversed(away):
-        go()
-    mpv.rests(0)
+    for step in steps:
+        mpv.command('set_property', 'vf', []) if step == 'filter' else mpv.call(step)
+    mpv.call('mpv_rife_rest', 0)
     mpv.command('set_property', 'vf', filter)
     assert mpv.until(lambda: mpv.said['state'])
     assert mpv.said['state'] == 'opening'

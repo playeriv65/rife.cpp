@@ -11,6 +11,8 @@
 #include <libavcodec/jni.h>
 #include <mpv/client.h>
 
+void mpv_rife_drop(void);  // of players/mpv/patches
+
 struct client {
   mpv_handle *mpv;
   jobject surface;
@@ -179,6 +181,7 @@ JNIEXPORT void JNICALL NAME(destroy)(JNIEnv *env, jclass cls, jlong at) {
   (void)cls;
   struct client *client = (struct client *)(intptr_t)at;
   mpv_terminate_destroy(client->mpv);
+  mpv_rife_drop();  // the page is left: the speed test may come next, which is another process
   if (client->surface) (*env)->DeleteGlobalRef(env, client->surface);
   free(client);
 }
