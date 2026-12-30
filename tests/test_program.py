@@ -670,7 +670,9 @@ def test_a_long_film_is_not_read_to_describe_it(rife, tmp_path):
 
 def test_benchmark(rife, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '40')
-    fast, best = rife('device.benchmark', width=W, height=H, seconds=0.5, fps=30)['items']
+    result = rife('device.benchmark', width=W, height=H, seconds=0.5, fps=30)
+    assert result['first_picture_ms'] >= 40
+    fast, best = result['items']
     assert (fast['level'], best['level']) == ('all/0', 'all/1')
     for item, ms in (fast, 20), (best, 40):  # some frames are of the film, and a level may be too slow for all
         assert item['gpu_mean_ms'] == item['gpu_p95_ms'] == ms and 0 < item['frames'] <= 15

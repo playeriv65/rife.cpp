@@ -20,6 +20,7 @@
 #include "player_setup.h"
 #include "process.h"
 #include "rife.h"
+#include "scratch.h"
 #ifdef _WIN32
 #include <windows.h>
 
@@ -329,24 +330,6 @@ void write_clip(const fs::path& file) {
   f.close();
   if (!f) throw Error("disk_full", "writing " + file.u8string() + " failed");
 }
-
-// A folder that goes with it
-struct Scratch {
-  fs::path path;
-  Scratch() : path(fs::temp_directory_path() / ("rife-kit-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
-    std::error_code wrong;
-    if (!fs::create_directories(path, wrong)) throw Error("output_unwritable", "cannot make the folder " + path.u8string());
-  }
-  ~Scratch() {
-    std::error_code none;
-    for (int i = 0; i < 5; ++i) {  // a program that was stopped lets its files go a moment later
-      if (fs::remove_all(path, none); !none) return;
-      std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    }
-  }
-  Scratch(const Scratch&) = delete;
-  Scratch& operator=(const Scratch&) = delete;
-};
 
 // JSON has the same escapes as a text in Python, and the file is UTF-8
 std::string python_text(const std::string& s) { return Json(s).text(); }

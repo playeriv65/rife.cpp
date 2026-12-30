@@ -38,6 +38,7 @@ struct Computing {
   std::string arithmetic;     // empty: fp16
   int gpu_mhz = 0;            // rife_options.gpu_megahertz
   std::string backend = kBackendHere;
+  std::string cache = {};  // rife_options; empty: that of the user
 };
 
 // rife_level_kernels; r = nullptr: those of the test picture

@@ -20,6 +20,7 @@
 #include "../src/core/times.h"
 #include "../src/core/warm_up.h"
 #include "network.h"
+#include "scratch.h"
 
 namespace {
 
@@ -146,10 +147,28 @@ Json on_gpu(Json item, const Times& t) {
   return item.add("gpu_mean_ms", t.mean()).add("gpu_p95_ms", at_share(t.ms, 0.95)).add("gpu_p99_ms", at_share(t.ms, 0.99));
 }
 
+// What somebody waits for who opens a program for the first time: from opening the network to the first new picture of the best level, with nothing compiled
+double first_picture(Computing c, int width, int height) {
+  const Scratch empty;
+  c.cache = empty.path.u8string();
+  const std::vector<char> a = picture(width, height, 0), b = picture(width, height, 1);
+  std::vector<char> made(a.size());
+  const rife_video video{width, height, 8, 1, 1, 0, 0, 0, 0};
+  rife_frame from{}, to{};
+  rife_output out{};
+  planes(video, a.data(), from), planes(video, b.data(), to), planes(video, made.data(), out);
+  from.id = 1, to.id = 2;
+  const Clock::time_point begin = Clock::now();
+  const Interpolator network(c, video, false);
+  network.interpolate(from, to, 0.5, network.levels() - 1, out);
+  return ms_since(begin);
+}
+
 }  // namespace
 
 Json benchmark(const Benchmark& b, const Run& run) {
-  Film film(b.computing, b.width, b.height, b.fps);
+  Film film(b.computing, b.width, b.height, b.fps);  // first, as it leaves a note where the user's programs look if the pictures are wrong
+  const double first = first_picture(b.computing, b.width, b.height);
   const int levels = film.network.levels();
   std::vector<int> every(levels);
   std::iota(every.begin(), every.end(), 0);
@@ -182,7 +201,7 @@ Json benchmark(const Benchmark& b, const Run& run) {
                            gpu[level]));
   }
   run.progress(1, 0);
-  return described(b.computing, film.network).add("settled", warm_up.settled()).add("items", items);
+  return described(b.computing, film.network).add("first_picture_ms", first).add("settled", warm_up.settled()).add("items", items);
 }
 
 namespace {
