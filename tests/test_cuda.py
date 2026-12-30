@@ -6,9 +6,11 @@ import json
 import shutil
 import subprocess
 import sys
+import warnings
 
 import numpy as np
 import pytest
+import rife
 import torch
 from conftest import BUILD, GPU, ROOT, built
 from reference import ALL_PARTS, Reference
@@ -73,6 +75,68 @@ def test_every_call_reaches_the_second_library(both, small_model, tmp_path, monk
 def test_an_error_of_the_second_library(both, small_model):
     with pytest.raises(Error, match='GPU 7 does not exist'):
         Library(both, 'cuda').open(small_model, Video(*VIDEO), gpu=7)
+
+
+class OnCard(torch.Tensor):
+    """In the memory of the computer, where the stand-in can read it, and says that it is on a GPU"""
+
+    is_cuda, card = True, 0
+    device = property(lambda self: torch.device('cuda', self.card))
+
+
+@pytest.fixture
+def on_card(both, monkeypatch):
+    monkeypatch.setattr(rife, 'loaded', lambda backend: Library(both, backend))
+    monkeypatch.setattr(torch.cuda, 'synchronize', lambda gpu: None)
+    monkeypatch.setattr(torch.version, 'cuda', '13.0')
+
+    def pictures(card):
+        made = [torch.full((48, 64, 3), value, dtype=torch.uint8).as_subclass(OnCard) for value in (10, 200)]
+        for picture in made:
+            picture.card = card
+        return made
+
+    return pictures
+
+
+def used(between, a, b):
+    """The backend that has computed, and what Python warned of in two calls"""
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter('always')
+        for _ in range(2):
+            assert (np.asarray(between(a, b, 0.9, out=torch.zeros(48, 64, 3, dtype=torch.uint8))) == 200).all()
+    return between.library.backend, [str(w.message) for w in said]
+
+
+@pytest.mark.parametrize('named, card, backend, warning', [
+    ({}, 0, 'cuda', None),
+    ({}, 1, 'vulkan', 'scalarBlockLayout'),  # a GPU that the engine does not run on
+    ({}, 7, 'vulkan', 'GPU 7 does not exist'),  # as without the second library: an error instead of a GPU
+    ({'backend': 'vulkan'}, 0, 'vulkan', "backend='cuda', device=0"),
+    ({'device': 0}, 0, 'vulkan', "backend='cuda', device=0"),
+])  # fmt: skip
+def test_tensors_on_a_gpu_choose_the_backend(on_card, small_model, named, card, backend, warning):
+    used_backend, said = used(rife.Interpolator(small_model, **named), *on_card(card))
+    assert used_backend == backend
+    assert len(said) == bool(warning) and all(warning in text for text in said)
+
+
+def test_a_missing_model_is_named_with_cuda_too(on_card):
+    with pytest.raises(Error, match='cannot open it'):
+        rife.Interpolator('none.gguf')(*on_card(0))
+
+
+def test_tensors_of_rocm_are_not_for_cuda(on_card, small_model, monkeypatch):
+    monkeypatch.setattr(torch.version, 'cuda', None)
+    assert used(rife.Interpolator(small_model), *on_card(0)) == ('vulkan', [])
+
+
+def test_the_first_picture_chooses_for_good(on_card, small_model):
+    between, there = rife.Interpolator(small_model), on_card(0)
+    here = [torch.tensor(np.asarray(picture)) for picture in there]
+    assert used(between, *here) == ('vulkan', [])
+    backend, said = used(between, *there)
+    assert backend == 'vulkan' and len(said) == 1
 
 
 needs_a_gpu = pytest.mark.skipif(

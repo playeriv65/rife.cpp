@@ -1,6 +1,6 @@
 # The engine for CUDA
 
-The same network with the same model files, levels and options as [the one for Vulkan](vulkan.md), for NVIDIA GPUs only. The pictures differ by rounding only, 70 dB between the two. Vulkan is the default.
+The same network with the same model files, levels and options as [the one for Vulkan](vulkan.md), for NVIDIA GPUs only. The pictures differ by rounding only, 70 dB between the two. Vulkan is the default, except for tensors of PyTorch in Python (below).
 
 | | |
 |---|---|
@@ -9,7 +9,7 @@ The same network with the same model files, levels and options as [the one for V
 | file | `librife-cuda.so` or `rife-cuda.dll`, 2.1 MB, beside the library or the program. It is opened when somebody asks for CUDA; without it everything else works as before |
 | compiled for | Turing (sm_75), Ampere and Ada (sm_80), Hopper (sm_90), Blackwell (sm_120). Volta has other matrix steps and runs with Vulkan |
 
-Where CUDA cannot run, opening fails and says why: no file, no driver, no such GPU, a GPU that is too old, a file of another version. It never goes over to Vulkan by itself.
+Where CUDA cannot run, opening fails and says why: no file, no driver, no such GPU, a GPU that is too old, a file of another version. It never goes over to Vulkan by itself; only the Python package, where nobody has named a backend, looks first whether CUDA can.
 `gpu` counts the GPUs as CUDA does, without those that `CUDA_VISIBLE_DEVICES` hides; `rife device.list backend=cuda` lists them, with the same `uuid` as `rife device.list`.
 Not there: models with the arithmetic `int8`, and `rife_interpolate_beside`.
 
@@ -19,9 +19,16 @@ The planes of a frame and of an output may be pointers into the memory of CUDA, 
 be finished before the call; the output is finished when the call returns. Then nothing goes through the memory of the computer. In Python tensors of PyTorch do it by themselves:
 
 ```python
-between = rife.Interpolator(backend='cuda')
-middle = between(first, second)  # tensors [height, width, 3] on cuda:0; so is the result
+between = rife.Interpolator()
+middle = between(first, second)  # tensors [height, width, 3] on cuda:1: computed there, and so is the result
 ```
+
+- Without `backend` and `device` the first picture chooses, so the GPU is opened then and not by the constructor. A tensor on an NVIDIA GPU takes CUDA on that GPU; arrays, tensors in the memory of the computer and
+  those of ROCm take Vulkan, or the processor. So does a GPU older than Turing, or a package without the second file, with one warning that says why.
+- 1080p with 8 bits, level `quality`, Quadro RTX 6000, a stream of tensors on the GPU with everything that Python does: 1.82 ms per new frame (P95 1.93), and 6.55 (7.35) through Vulkan, 2026-12-29.
+- The choice stays for the life of the `Interpolator`. Later pictures from elsewhere (the computer, another GPU) are computed at the same place and go through the memory of the computer; the results come back to where the
+  pictures are. For two GPUs make two.
+- A named `backend` or `device` is obeyed. If Vulkan then has to take tensors from an NVIDIA GPU, one warning names the way out, `backend='cuda'` with the number of that GPU.
 
 ## Speed
 

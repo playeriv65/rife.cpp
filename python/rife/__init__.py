@@ -7,7 +7,7 @@
       ...
 
 A picture is an array [height, width, 3] in RGB with uint8, uint16, or floating point from 0 to 1. The new ones have the same type. Tensors of PyTorch are taken as
-well and give tensors on the same device; with the backend "cuda" those on its GPU stay there all the way. This package does not need PyTorch."""
+well and give tensors on the same device; those on an NVIDIA GPU stay there all the way (docs/cuda.md). This package does not need PyTorch."""
 
 import functools
 import itertools
@@ -17,6 +17,7 @@ import operator
 import os
 import sys
 import threading
+import warnings
 import weakref
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
@@ -81,6 +82,15 @@ def best_device(backend):
         name = library.describe_gpu(best).contents.name.decode()
         logging.getLogger('rife').warning('no GPU here runs the engine; the processor computes: %s', name)
     return best
+
+
+def cuda_lacks(gpu):
+    """Why the backend cuda does not run on this GPU of CUDA, None if it does"""
+    library = loaded('cuda')
+    found = library.describe_gpu(gpu)
+    if not found:
+        return str(library.error())
+    return found.contents.missing and found.contents.missing.decode()
 
 
 def count(pictures, factor):
@@ -191,26 +201,31 @@ class Memory:
 
 class Interpolator:
     """`model`: a GGUF file for rife.cpp. `level`: "smooth", "balanced" or "quality", or the most lines that the network sees and the block after
-    which it stops, such as "720/4" or "all/4". `device`: a place in devices(), -1 for the processor; without it the first GPU that runs the engine, or else the processor. The network is loaded for the size and type of the first pictures, and
+    which it stops, such as "720/4" or "all/4". `device`: a place in devices(), -1 for the processor. The network is loaded for the size and type of the first pictures, and
     again when they change. Several threads may use one Interpolator.
 
     `backend`: "vulkan" (on a Mac "metal"), or "cuda" for NVIDIA GPUs from the generation Turing on, where the package has the file for it (docs/cuda.md). The pictures are the same.
+
+    Without `backend` and `device` the first picture chooses, for good: a tensor on such a GPU takes "cuda" on that GPU. Everything else takes the first GPU that runs the engine, or
+    else the processor. A warning says so, once, if tensors on an NVIDIA GPU go through the memory of the computer.
 
     `off`, `output_filter` and `arithmetic` are for studying the engine, docs/levels.md: names of PARTS to leave out, the filter that samples the pictures,
     and "int8" for a network in 8 bit, if the model holds one."""
 
     def __init__(
-        self, model=MODEL, level='quality', device=None, off=(), output_filter=None, arithmetic=None, backend=BACKEND
+        self, model=MODEL, level='quality', device=None, off=(), output_filter=None, arithmetic=None, backend=None
     ):
         parts = functools.reduce(operator.or_, (PARTS[name] for name in off), 0)
         self.named = device is not None
-        device = device if self.named else best_device(backend)
+        if backend and not self.named:
+            device = best_device(backend)
         self.model, self.options = (
             model,
             {'gpu': device, 'off': parts, 'output_filter': output_filter, 'arithmetic': arithmetic},
         )
-        self.library = loaded(backend)
+        self.library = loaded(backend or BACKEND)
         self.gpu = device if backend == 'cuda' else None  # whose memory the network reads
+        self.warned = False
         self.level = level
         self.network, self.lock = None, threading.Lock()
         self.networks = (
@@ -221,6 +236,7 @@ class Interpolator:
         """The picture at `time`: 0 is the first, 1 the second one. `out`: memory for it, an array like them. Who wants several pictures between the same two, or has a stream of
         them, gives each as a Picture"""
         first, second = (p if isinstance(p, Picture) else Picture.lent(p) for p in (first, second))
+        self._choose(first)
         return self._between(first, second, time, out)
 
     def picture(self, source, bgr=False):
@@ -230,9 +246,10 @@ class Interpolator:
         Any number may be alive. The GPU holds the last three, and takes an older one again from the memory of the computer when a call needs it. When a picture is gone, the
         next one takes its memory. Pictures belong to this Interpolator, and those of a size or type that it has left keep their network until they are gone. A tensor that is on
         the GPU of the backend "cuda" is copied there"""
-        if self.gpu is not None and getattr(source, 'is_cuda', False) and source.device.index == self.gpu:
-            return Picture(source, bgr)
         picture = Picture.lent(source, bgr)
+        self._choose(picture)
+        if self.gpu is not None and picture.gpu == self.gpu:
+            return Picture(source, bgr)
         network = self._opened(picture.kind)
         picture.prepare(network, network.find_level(self.level).level)
         return picture
@@ -258,6 +275,27 @@ class Interpolator:
                 yield waiting.popleft().result()
         if a is not None and n / factor - i < NEAR:
             yield a.source
+
+    def _choose(self, picture):
+        """What computes, at the first picture and if nobody has named it. Warns once of tensors that have to leave an NVIDIA GPU"""
+        nvidia = picture.gpu is not None and picture.torch.version.cuda  # None with ROCm, whose tensors say is_cuda too
+        with self.lock:
+            if self.options['gpu'] is None:
+                if nvidia and not cuda_lacks(picture.gpu):
+                    self.library, self.gpu = loaded('cuda'), picture.gpu
+                    self.options['gpu'] = picture.gpu
+                else:
+                    self.options['gpu'] = best_device(BACKEND)
+            if self.warned or not nvidia or self.library.backend == 'cuda':
+                return
+            self.warned = True
+        lacks = cuda_lacks(picture.gpu)
+        way = f'the backend cuda cannot run: {lacks}' if lacks else f"backend='cuda', device={picture.gpu} avoids it"
+        warnings.warn(
+            f'tensors on cuda:{picture.gpu} go through the memory of the computer and back; {way}',
+            RuntimeWarning,
+            stacklevel=3,
+        )
 
     def _shown(self, a, b, t, cuts):
         if t < NEAR:
@@ -293,8 +331,10 @@ class Interpolator:
         try:
             return self.library.open(self.model, video, **self.options)
         except Error as e:
+            if self.named or self.library.backend == 'cuda' or e.code != WRONG_PICTURE:
+                raise
             processor = self.library.describe_gpu(PROCESSOR).contents
-            if self.named or self.library.backend == 'cuda' or e.code != WRONG_PICTURE or processor.missing:
+            if processor.missing:
                 raise
             logging.getLogger('rife').warning('%s; the processor computes: %s', e, processor.name.decode())
         self.options['gpu'] = PROCESSOR
