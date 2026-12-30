@@ -78,11 +78,9 @@ jobs:
       - run: uv sync --locked
       - run: tools/ci.sh lint
 
-  web: # the engine for browsers, its unit tests, and whether the page of RIFE Kit opens with it, on Chrome's WebGPU for the processor
+  web: # the engine for browsers and its unit tests, and what it computes on Chrome's WebGPU for the processor
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      GH_TOKEN: ${{ github.token }}
     defaults:
       run:
         shell: bash
@@ -93,22 +91,11 @@ jobs:
           node-version: 24
       - uses: astral-sh/setup-uv@v10.4.2
       - run: |
-          echo "FLUTTER_VERSION=$(sed -n 's/.*FLUTTER_VERSION: "\(.*\)"/\1/p' .github/workflows/app.yml)" >> "$GITHUB_ENV"
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      - run: |
           git clone -q --depth 1 https://github.com/emscripten-core/emsdk "$RUNNER_TEMP/emsdk"
           "$RUNNER_TEMP/emsdk/emsdk" install 7.0.5 > /dev/null && "$RUNNER_TEMP/emsdk/emsdk" activate 7.0.5 && source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           cmake -S . -B build # downloads Slang and the headers of Vulkan
           export RIFE_SLANGC=$(ls "$PWD"/build/_downloads/slang-*/bin/slangc) RIFE_VULKAN_HEADERS=$(ls -d "$PWD"/build/_downloads/vulkan-headers-*/*/include) RIFE_EMCC=em++
           tools/ci.sh web
-      - run: |
-          for tag in $(jq -r '.models[].url | split("/")[-2]' models/models.json | sort -u); do gh release download "$tag" --dir "$RUNNER_TEMP/releases/$tag"; done
-          app/tool/build_web.sh "$RUNNER_TEMP/releases" "$RUNNER_TEMP/page"
-          RIFE_CHROME=$(which google-chrome) RIFE_TESTS=opens node web/tests/phone.mjs "$RUNNER_TEMP/page"
       - run: uv sync --locked && RIFE_CHROME=$(which google-chrome) RIFE_SKIPS=web tools/ci.sh browser
         timeout-minutes: 10
 

@@ -159,44 +159,11 @@ function plan() {
   );
 }
 
-// What the extension says in pages with the words of RIFE Kit (src/words.ts)
-const TEXTS = [
-  ...['smoothPreset', 'balanced', 'quality', 'byHand', 'levelLines', 'levelAll', 'fourBlocks', 'fiveBlocks', 'rateChange', 'tooSlow', 'preparing', 'compiling'],
-  ...['enough', 'notSmooth', 'errorNotReadable', 'errorNoWebGpu', 'settings', 'ofMilliseconds', 'measure'],
-  ...[
-    'framesPerSecond',
-    'perNewFrame',
-    'newFrames',
-    'perSecond',
-    'level',
-    'missedFrames',
-    'video',
-    'milliseconds',
-    'lateBecause',
-    'behindFilm',
-    'ownThread',
-    'pageThread',
-  ],
-  'sendReport',
-];
-function labels() {
-  const of = (language) => {
-    const all = JSON.parse(readFileSync(join(root, `app/lib/l10n/intl_${language}.arb`), 'utf8'));
-    const missing = TEXTS.find((name) => !all[name]);
-    if (missing) throw new Error(`app/lib/l10n has no ${missing}`);
-    return TEXTS.map((name) => [name, all[name]]);
-  };
-  const both = Object.fromEntries(['en', 'zh'].map((language) => [language, Object.fromEntries(of(language))]));
-  const icon = readFileSync(join(root, 'app/icon/icon.svg'), 'utf8').trim();
-  writeFileSync(join(dist, 'labels.js'), `export const labels = ${JSON.stringify(both)};\nexport const icon = ${JSON.stringify(icon)};\n`);
-}
-
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist);
 // A library of others, as they publish it: license and source in NOTICE
 copyFileSync(join(web, 'node_modules/mediabunny/dist/bundles/mediabunny.min.mjs'), join(dist, 'mediabunny.js'));
 copyFileSync(join(web, 'node_modules/mediabunny/LICENSE'), join(dist, 'mediabunny-LICENSE.txt'));
-labels();
 await Promise.all([
   kernels('kernels.txt', WANTED, 'kernels.js'),
   kernels('kernels.txt', RGB, 'rgb.js'),

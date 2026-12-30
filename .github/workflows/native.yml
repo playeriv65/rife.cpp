@@ -1,4 +1,4 @@
-# What the packages of both releases are made of, for release.yml and kit.yml: program, plugin, library and Python package for Linux (x64, ARM64) and Windows, tested
+# What the packages of the release are made of, for release.yml: program, plugin, library and Python package for Linux (x64, ARM64) and Windows, tested
 name: native
 on:
   workflow_call:

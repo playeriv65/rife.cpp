@@ -9,8 +9,8 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import speed_pictures
 
 FOR_OTHERS = (
-    'README*.md', 'app/README*.md', 'players/*/README.md', 'vapoursynth/README.md', 'python/README.md', 'dart/README.md', 'comfyui/README.md',
-    'swift/README.md', 'android/README.md', 'android/media3/README.md', 'web/npm/README.md', 'docs/release_notes.md', 'docs/kit_release_notes.md',
+    'README*.md', 'players/*/README.md', 'vapoursynth/README.md', 'python/README.md', 'dart/README.md', 'comfyui/README.md',
+    'swift/README.md', 'android/README.md', 'android/media3/README.md', 'web/npm/README.md', 'docs/release_notes.md',
     'site/src/pages/**/mpv-lazy.md', 'site/src/texts.ts',
 )  # fmt: skip
 UNITS = {'ms': 'ms', '毫秒': 'ms', 'MB': 'MB', 'W': 'W', 's': 's', '秒': 's'}

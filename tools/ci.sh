@@ -1,5 +1,5 @@
 #!/bin/bash
-# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target ...] | test | engine | arm | windows | playback | lint | panel | page | web | browser | site
+# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target ...] | test | engine | arm | windows | playback | lint | web | browser | site
 # RIFE_JOBS: processes at a time. RIFE_BUILD: the build folder, which the tests read too. The caller brings the tools, as the workflows do.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -52,21 +52,6 @@ END
       grep -vE 'bench/app/|bench/lab/|hexagon/(hexagon|network).cpp|vulkan/(android|direct3d).cpp|bench/screen/|bench/(buffers|direct3d).cpp|engine/webgpu/|cpu/neon.cpp' |
       xargs -P "$jobs" -n 1 uvx clang-tidy==23.1.8 -p "$build" --quiet
     ;;
-  panel) # Linux: needs Flutter, GTK 3 and xvfb. RIFE_REPORTS_ADDRESS: where RIFE Kit sends reports (docs/release.md); without it, it sends none
-    cd app
-    flutter pub get
-    dart format --output=none --set-exit-if-changed lib/src lib/*.dart test integration_test
-    flutter analyze --fatal-infos
-    flutter test
-    xvfb-run -a flutter test integration_test -d linux
-    flutter build linux --release --dart-define=REPORTS="${RIFE_REPORTS_ADDRESS:-}"
-    ;;
-  page) # RIFE Kit as a web page, without the engine: Flutter and Chrome
-    cd app
-    flutter pub get
-    flutter test --platform chrome test/web
-    flutter build web --release --wasm --no-web-resources-cdn
-    ;;
   web) # needs Node 22 and what web/README.md names; the tests of the network are part of `engine`
     cd web
     npm ci
@@ -74,13 +59,14 @@ END
     npm run build
     npm run package
     npm test
-    node webview/build.mjs "$(mktemp -d)"
     ;;
   browser) # what every engine computes, in Chrome (RIFE_CHROME) on the processor, after `web`
     uv run pytest -q -ra -m engine --durations=6 tests/test_web.py -k every_case
     ;;
   site) # the product page, with packages that are empty; Node 22.23 or later. All of the site: site/build.mjs
     files=$(mktemp -d) && mkdir "$files/kit-v0.0.0"
+    export RIFE_KIT_NOTES=$files.md
+    printf '## What changed\n\nNothing.\n\n---\n\n## 变化\n\n没有。\n' > "$RIFE_KIT_NOTES"
     for end in setup.exe portable.zip; do echo > "$files/kit-v0.0.0/RIFE-Kit-0.0.0-windows-x64-$end"; done
     cd site
     npm ci

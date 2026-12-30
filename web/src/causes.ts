@@ -1,5 +1,5 @@
 // Why a new frame takes as long as it does in this browser: the clock of the GPU, what a launch and a pass cost, what is not the GPU's time, arithmetic with 32 bits, the
-// size of a work-group, and the kernels one by one. For /kit/?log (log.ts) and tests/webkit.mjs. Every figure is ms per new frame by the clock of the page, with
+// size of a work-group, and the kernels one by one. For the log of a page and tests in browsers. Every figure is ms per new frame by the clock of the page, with
 // calls on their way so that the GPU never waits: not every browser has timestamps, and some round them.
 import { open, pipeline } from './gpu.js';
 import { needs, Rife, type Source } from './rife.js';

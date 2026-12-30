@@ -1,4 +1,4 @@
-// What RIFE Kit asks of the engine in a browser (app/lib/src/web/engine.dart), beside the player: the actions `device.*` of docs/cli.md, and from tools.ts those `video.*`
+// The actions of the program `rife` in a browser: `device.*` of docs/cli.md, and from tools.ts those `video.*`. An entry of the package for npm (npm/README.md), which RIFE Kit works with
 import { rates as measured, type Rates } from './device.js';
 import { describe as facts, type Facts } from './facts.js';
 import { play as start, type Player } from './player.js';

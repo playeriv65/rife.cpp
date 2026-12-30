@@ -1,4 +1,4 @@
-# The site, https://rifecpp.playeriv65.com: the product page, RIFE Kit in the browser, and copies of its packages and the models. It runs only when a person
+# The site, https://rifecpp.playeriv65.com: the product page, RIFE Kit in the browser and its packages, from the newest release of github.com/playeriv65/rife-kit, and the models. It runs only when a person
 # starts it: no release and no push publishes the site. How the server is set up: docs/release.md.
 name: site
 on:
@@ -17,7 +17,6 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       known: ${{ steps.server.outputs.known }}
-      kit: ${{ steps.kit.outputs.tag }}
     steps:
       - id: server
         env:
@@ -25,13 +24,6 @@ jobs:
         run: |
           echo "known=$ALL" >> "$GITHUB_OUTPUT"
           [ "$ALL" ] || echo '::notice::Nothing is copied: the secrets SITE_HOST, SITE_USER, SITE_HOST_KEY and SITE_KEY are not set (docs/release.md)'
-      - id: kit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --exclude-drafts --json tagName --jq '[.[].tagName | select(startswith("kit-v"))][0] // ""')
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          [ "$tag" ] || echo '::notice::There is no release of RIFE Kit yet, so the page offers no packages'
 
   publish:
     needs: server
@@ -40,7 +32,7 @@ jobs:
     timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
-      DEMO: models-20261226 # release with the demo, as in kit.yml
+      DEMO: models-20261226 # release with the demo of RIFE Kit
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,26 +41,14 @@ jobs:
       - name: The files of the releases
         run: |
           models=$(jq -r '.models[].url | split("/")[-2]' models/models.json)
-          for tag in $(printf '%s\n' ${{ needs.server.outputs.kit }} "$DEMO" $models | sort -u); do gh release download "$tag" --dir "releases/$tag"; done
-          echo "FLUTTER_VERSION=$(sed -n 's/.*FLUTTER_VERSION: "\(.*\)"/\1/p' .github/workflows/app.yml)" >> "$GITHUB_ENV"
+          for tag in $(printf '%s\n' "$DEMO" $models | sort -u); do gh release download "$tag" --dir "releases/$tag"; done
+          kit=$(gh release view --repo playeriv65/rife-kit --json tagName --jq .tagName)
+          gh release download "$kit" --repo playeriv65/rife-kit --dir "releases/kit-$kit"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - uses: subosito/flutter-action@1508160852fb97248640997f7cfb38da241df0ba # v2.9.1
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-      - name: The engine for browsers
-        run: |
-          git clone -q --depth 1 https://github.com/emscripten-core/emsdk "$RUNNER_TEMP/emsdk"
-          "$RUNNER_TEMP/emsdk/emsdk" install 7.0.5 > /dev/null && "$RUNNER_TEMP/emsdk/emsdk" activate 7.0.5 && source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
-          cmake -S . -B build # downloads Slang and the headers of Vulkan
-          export RIFE_SLANGC=$(ls "$PWD"/build/_downloads/slang-*/bin/slangc) RIFE_VULKAN_HEADERS=$(ls -d "$PWD"/build/_downloads/vulkan-headers-*/*/include) RIFE_EMCC=em++
-          cd web && npm ci && npm run build
       - name: The site
         run: (cd site && npm ci) && node site/build.mjs releases out
-        env:
-          RIFE_REPORTS_ADDRESS: ${{ vars.RIFE_REPORTS_ADDRESS }}
       - name: To the server
         env:
           HOST: ${{ secrets.SITE_HOST }}

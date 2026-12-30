@@ -4,7 +4,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import catalog from '../../models/models.json';
-import notes from '../../docs/kit_release_notes.md?raw';
 import numbers from '../../docs/numbers.md?raw';
 
 export type Language = 'zh' | 'en';
@@ -43,11 +42,11 @@ export const models = catalog.models.map(({ url, size, sha256, ...about }) => {
   return { ...about, file: { name, address: `/files/${tag}/${name}`, bytes: size, sha256 } };
 });
 
-// The section of docs/kit_release_notes.md, whose first half is English
+// The section of the notes of RIFE Kit (docs/release_notes.md there), whose first half is English
 const HEADINGS = { en: '## What changed\n', zh: '## 变化\n' };
 export async function changes(language: Language): Promise<string> {
-  const text = notes.split(HEADINGS[language])[1]?.split(/^(?:## |---$)/m)[0];
-  if (!text) throw new Error(`docs/kit_release_notes.md has no "${HEADINGS[language].trim()}"`);
+  const text = readFileSync(process.env['RIFE_KIT_NOTES'] ?? 'RIFE_KIT_NOTES is not set', 'utf8').split(HEADINGS[language])[1]?.split(/^(?:## |---$)/m)[0];
+  if (!text) throw new Error(`the notes of RIFE Kit have no "${HEADINGS[language].trim()}"`);
   return (await (await createMarkdownProcessor()).render(text)).code;
 }
 

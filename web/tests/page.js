@@ -1,7 +1,7 @@
 // What the tests and measurements do inside of the browser
 import { begin } from '../dist/drawing.js';
 import { describe } from '../dist/facts.js';
-import { rates } from '../dist/kit.js';
+import { rates } from '../dist/actions.js';
 import { kernels } from '../dist/kernels.js';
 import { kernels as rgb } from '../dist/rgb.js';
 import { kernels as opponents } from '../dist/opponents.js';
@@ -468,7 +468,7 @@ export async function ranges(folder, file) {
       player.wanted = player.status().presets.smooth;
       await video.play();
       let new_ = 0;
-      for (const until = performance.now() + 6000; performance.now() < until && new_ < 5 && !failed;) {
+      for (const until = performance.now() + 6000; performance.now() < until && new_ < 5 && !failed; ) {
         await new Promise((done) => setTimeout(done, 250));
         if (player.status().ms > 0) ++new_;
       }
@@ -558,7 +558,7 @@ export async function encoded(folder, name, job) {
   };
   const seen = [];
   const save = async () => {
-    for (let one; (one = given.shift());) {
+    for (let one; (one = given.shift()); ) {
       const data = new Uint8Array(one.frame.allocationSize());
       await one.frame.copyTo(data);
       one.frame.close();
@@ -692,7 +692,7 @@ export async function shots(folder, name, { count = 1e9, ...more }) {
   const frames = new Frames(new URL(`${folder}/${name}`, location.href).href, more);
   const means = [];
   const start = performance.now();
-  for (let one; means.length < count && (one = await frames.next());) {
+  for (let one; means.length < count && (one = await frames.next()); ) {
     let sum = 0;
     for (let i = 1; i < one.length; i += 4) sum += one[i];
     means.push((4 * sum) / one.length);

@@ -1,18 +1,9 @@
-// What RIFE Kit keeps of the choice of a level and of the test of this device (app/lib/src/state: playback.dart, speed_test.dart), read by the part of the extension that lies
-// in other pages
+// The level for a video from the choice of a person and a test of this device, as `presets` in actions.ts makes it
 import type { Size, Timed } from './plan.js';
 
 export interface Kept {
   level?: string; // `smooth`, `balanced`, `quality`, or a level by hand: `720/4`
-  language?: string; // of the texts; none: that of the browser
   speed?: Record<string, Test | null>; // by GPU, browser, model and version
-  sites?: Record<string, string[]>; // web/extension/settings.js
-  monitor?: boolean; // the numbers of the player are written on the video (monitor.ts)
-}
-// What plays over a video (cover.ts)
-export interface Choice {
-  chosen: string;
-  of: Record<string, string>; // the level of each preset, if known
 }
 interface Test {
   at: string;
@@ -20,7 +11,7 @@ interface Test {
 }
 const FPS = 60; // pictures per second of ours, whatever the screen has (`every` in timing.ts)
 
-// Whether RIFE Kit has timed this device
+// Whether this device has been timed
 export const measured = ({ speed = {} }: Kept): boolean => Object.values(speed).some((test) => !!test);
 
 // The level for a video with so many lines, as Player.wanted takes it. The last test counts, also after an update of the browser

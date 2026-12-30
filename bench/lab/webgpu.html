@@ -48,10 +48,10 @@ try {
   const draws = await draw(d); say({ draws });
   status = computes && draws.right ? 0 : 1;
   if (location.search === '?speed') {
-    const kit = await import('/web/dist/kit.js');
+    const actions = await import('/web/dist/actions.js');
     const file = { url: '/model.gguf', sha256: '' };
     file.sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await (await fetch(file.url)).arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
-    const r = await kit.presets(file, { width: 1920, height: 1080, hint: -1, brief: false }, new AbortController().signal, (t) => t.includes('"kernels"') || lab.say(t));
+    const r = await actions.presets(file, { width: 1920, height: 1080, hint: -1, brief: false }, new AbortController().signal, (t) => t.includes('"kernels"') || lab.say(t));
     say({ speed: JSON.parse(r.json), settled: r.settled });
   }
 } catch (e) { say({ error: `${e}`, stack: e?.stack }); status = 1; }

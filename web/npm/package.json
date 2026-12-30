@@ -22,6 +22,31 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./actions": {
+      "types": "./dist/actions.d.ts",
+      "default": "./dist/actions.js"
+    },
+    "./player": {
+      "types": "./dist/player.d.ts",
+      "default": "./dist/player.js"
+    },
+    "./choice": {
+      "types": "./dist/choice.d.ts",
+      "default": "./dist/choice.js"
+    },
+    "./timing": {
+      "types": "./dist/timing.d.ts",
+      "default": "./dist/timing.js"
+    },
+    "./wait": {
+      "types": "./dist/wait.d.ts",
+      "default": "./dist/wait.js"
+    },
+    "./causes": {
+      "types": "./dist/causes.d.ts",
+      "default": "./dist/causes.js"
+    },
+    "./plan.wasm": "./dist/plan.wasm",
     "./package.json": "./package.json"
   },
   "files": [
@@ -30,6 +55,7 @@
     "NOTICE"
   ],
   "sideEffects": [
-    "./dist/drawing_worker.js"
+    "./dist/drawing_worker.js",
+    "./dist/work.js"
   ]
 }

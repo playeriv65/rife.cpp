@@ -11,6 +11,8 @@ import { Sound } from './sound.js';
 import { wait } from './wait.js';
 
 export type { Known, Times } from './drawing.js';
+export { highRange } from './hdr.js';
+export { remains } from './sound.js';
 export type Status = Drawn & { apart: boolean }; // apart: drawn in a worker
 
 const LESS = [{}, { first: true }, { first: true, lines: 720 }, { first: true, lines: 480 }];

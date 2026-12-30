@@ -2,5 +2,15 @@
   "extends": "../tsconfig.json",
   "compilerOptions": { "outDir": "../package/dist", "rootDir": "../src", "declaration": true, "declarationMap": true },
   "include": [],
-  "files": ["../src/index.ts", "../src/drawing_worker.ts"]
+  "files": [
+    "../src/index.ts",
+    "../src/actions.ts",
+    "../src/causes.ts",
+    "../src/drawing_worker.ts",
+    "../src/work.ts",
+    "../src/mediabunny.d.ts",
+    "../src/opponents.d.ts",
+    "../src/rates.d.ts",
+    "../src/rgb.d.ts"
+  ]
 }

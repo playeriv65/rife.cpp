@@ -1,6 +1,6 @@
 // Puts the package for npm together: node npm/build.mjs, after `npm run build`. It writes package/, which `npm pack ./package` packs. Same sources and same kernels as the extension and RIFE Kit
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const from = import.meta.dirname;
@@ -11,7 +11,7 @@ rmSync(to, { recursive: true, force: true });
 mkdirSync(join(to, 'src'), { recursive: true });
 execFileSync(process.execPath, [join(web, 'node_modules/typescript/bin/tsc'), '-p', from], { stdio: 'inherit' });
 
-for (const name of ['kernels', 'rgb']) {
+for (const name of ['kernels', 'rgb', 'rates', 'opponents']) {
   const numbers = new Map(); // of lines
   const number = (line) => numbers.get(line) ?? (numbers.set(line, numbers.size), numbers.size - 1);
   const { kernels } = await import(`../dist/${name}.js`);
@@ -19,13 +19,15 @@ for (const name of ['kernels', 'rgb']) {
   writeFileSync(join(dist, `${name}.json`), JSON.stringify({ lines: [...numbers.keys()], kernels: Object.fromEntries(all) }));
   writeFileSync(join(dist, `${name}.js`), readFileSync(join(from, 'kernels.js'), 'utf8').replace('kernels.json', `${name}.json`));
 }
-copyFileSync(join(web, 'dist/plan.wasm'), join(dist, 'plan.wasm'));
+for (const file of ['plan.wasm', 'mediabunny.js', 'mediabunny-LICENSE.txt']) copyFileSync(join(web, 'dist', file), join(dist, file));
 
-// Declarations that the one of index.ts leads to, each with its source, which editors open
-const needed = new Set(['index']);
+// Declarations that those of the entries lead to, each with its source, which editors open
+const about = JSON.parse(readFileSync(join(from, 'package.json'), 'utf8'));
+const needed = new Set(Object.values(about.exports).flatMap(({ types }) => (types ? [/(\w+)\.d\.ts$/.exec(types)[1]] : [])));
 const read = (name) => readFileSync(join(dist, name), 'utf8');
 for (const name of needed) {
-  if (name === 'kernels') copyFileSync(join(web, 'src/kernels.d.ts'), join(dist, 'kernels.d.ts'));
+  const own = join(web, `src/${name}.d.ts`); // written by hand, which tsc does not copy
+  if (existsSync(own)) copyFileSync(own, join(dist, `${name}.d.ts`));
   for (const [, other] of read(`${name}.d.ts`).matchAll(/(?:from |import\()['"]\.\/(\w+)\.js['"]/g)) needed.add(other);
 }
 for (const file of readdirSync(dist)) {
@@ -40,7 +42,6 @@ for (const file of readdirSync(dist)) {
 
 const header = readFileSync(join(root, 'include/rife.h'), 'utf8');
 const version = ['MAJOR', 'MINOR', 'PATCH'].map((part) => new RegExp(`RIFE_VERSION_${part} (\\d+)`).exec(header)[1]).join('.');
-const about = JSON.parse(readFileSync(join(from, 'package.json'), 'utf8'));
 writeFileSync(join(to, 'package.json'), `${JSON.stringify({ ...about, version }, null, 2)}\n`);
 for (const file of ['LICENSE', 'NOTICE']) copyFileSync(join(root, file), join(to, file));
 // Name, address and checksum of the model stand in the catalog alone
