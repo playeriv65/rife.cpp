@@ -11,8 +11,8 @@ TEXTS = {
 }
 MADE = re.compile(r'build.*|dist|node_modules|package|out|\..*')  # folders; those of a computer, not of the repository
 EARLIER = re.compile(r'lite[-_ ]exits|\bnightly\b', re.IGNORECASE)
-# The renaming of files itself, and the tests that run at night
-KNOWN = {'cli/models.cpp', 'tests/test_models.py', 'tests/test_names.py', 'tools/nightly.py'}
+# The renaming of files itself, the notes that tell of it, and the tests that run at night
+KNOWN = {'cli/models.cpp', 'docs/release_notes.md', 'tests/test_models.py', 'tests/test_names.py', 'tools/nightly.py'}
 
 
 def texts(folder: Path):
