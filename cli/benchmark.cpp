@@ -282,6 +282,7 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
       bool steady = true;
       const auto look = [&](Times& all, double ms) {
         for (const double x : film->without_pause(level, warm_up, ms, kEnough)) all.add(x, 0);
+        progress(looks);  // again: the line that named the level may have come too soon after another one to be written
         return at_share(all.ms, 0.99);
       };
       const auto open = [&] { return PresetSearch::hangs_on(at_share(gpu.ms, 0.1), at_share(gpu.ms, 0.99)); };

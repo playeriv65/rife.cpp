@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rife_panel/src/ports/player.dart';
 import 'package:rife_panel/src/ui/player/on_picture.dart';
 
 import '../support/memory_player.dart';
@@ -12,8 +13,9 @@ void main() {
     layers = PictureLayers(player);
   });
 
-  /// [at]: in the picture, which begins 80 pixels from the left edge of the window.
-  Future<void> show(WidgetTester tester, Offset at, Widget? child) async {
+  /// [at]: in the picture, which begins 80 pixels from the left edge of the window. Returns when the player has what [arrived] looks for: a busy
+  /// machine takes its time to read the pixels.
+  Future<void> show(WidgetTester tester, Offset at, Widget? child, {bool Function(Drawing?)? arrived}) async {
     await tester.pumpWidget(
       MaterialApp(
         home: PictureScope(
@@ -35,8 +37,12 @@ void main() {
         ),
       ),
     );
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-    await tester.pump();
+    final there = arrived ?? (drawing) => (drawing != null) == (child != null);
+    final waited = Stopwatch()..start();
+    do {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    } while (!there(player.laid[Layer.panel.index]) && waited.elapsed < const Duration(seconds: 20));
   }
 
   testWidgets('the pixels of a widget go to its place on the picture, blue first', (tester) async {
@@ -71,9 +77,9 @@ void main() {
     await show(tester, Offset.zero, child);
     expect(identical(player.laid[Layer.panel.index]!.pixels, first.pixels), isTrue);
     colour.value = const Color(0xFF0000FF);
-    await show(tester, Offset.zero, child);
+    await show(tester, Offset.zero, child, arrived: (drawing) => !identical(drawing!.pixels, first.pixels));
     expect(player.laid[Layer.panel.index]!.pixels.sublist(0, 4), [0xFF, 0, 0, 0xFF]);
-    await show(tester, const Offset(5, 0), child);
+    await show(tester, const Offset(5, 0), child, arrived: (drawing) => drawing!.at != Offset.zero);
     expect(player.laid[Layer.panel.index]!.at, const Offset(5, 0));
     await show(tester, Offset.zero, null);
     expect(player.laid, isEmpty);
