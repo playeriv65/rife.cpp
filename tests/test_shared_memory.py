@@ -165,8 +165,8 @@ def test_textures_give_the_pictures_of_the_host_path(other, gpu, small_model, tm
         later.start()
         start = time.monotonic()
         frames = shared_frame(uses[0], 3), shared_frame(uses[1], 4)
-        assert not network.lib.rife_interpolate(
-            network.handle, *map(c.byref, frames), c.c_float(0.4), 1, c.byref(out)
+        assert not network.lib.rife_interpolate_one_of(
+            network.handle, *map(c.byref, frames), c.c_float(0.4), 1, 0, c.byref(out)
         ), network.library.error()
         assert time.monotonic() - start > 0.15 or not other.fence
         later.join()
@@ -212,7 +212,9 @@ def test_rows_give_the_pictures_of_the_host_path(other, gpu, small_model, tmp_pa
             os.close(info.handle)
         uses[2].signal = other.signal()
         out, frames = Output(buffer=c.addressof(uses[2])), (shared_frame(uses[0], 3), shared_frame(uses[1], 4))
-        failed = network.lib.rife_interpolate(network.handle, *map(c.byref, frames), c.c_float(0.4), 1, c.byref(out))
+        failed = network.lib.rife_interpolate_one_of(
+            network.handle, *map(c.byref, frames), c.c_float(0.4), 1, 0, c.byref(out)
+        )
         assert not failed, network.library.error()
         made = other.read(numbers[2], data, uses[2].signal)[offset:].view(video.dtype).reshape(h, row)
         np.testing.assert_array_equal(made[:H, : W * samples].reshape(H, W, samples), expected)
@@ -247,7 +249,9 @@ def test_a_call_that_fails_leaves_nothing_behind(other, gpu, small_model, tmp_pa
         refused = Output(buffer=c.addressof(use := Shared(network.import_memory(info))))
         os.close(info.handle)
         frames = frame(a, 1), frame(b, 2)
-        assert network.lib.rife_interpolate(network.handle, *map(c.byref, frames), c.c_float(0.5), 1, c.byref(refused))
+        assert network.lib.rife_interpolate_one_of(
+            network.handle, *map(c.byref, frames), c.c_float(0.5), 1, 0, c.byref(refused)
+        )
         assert use.memory
         np.testing.assert_array_equal(network.interpolate(*frames), expected)
 
@@ -351,7 +355,9 @@ def test_memory_of_cuda(other, gpu, small_model, tmp_path, monkeypatch):
             cuda('cuMemcpyHtoDAsync_v2', address, data.ctypes.data_as(c.c_void_p), c.c_size_t(bytes), cuda.stream)
         cuda.meet('Signal', 1)
         out, frames = Output(buffer=c.addressof(uses[2])), (shared_frame(uses[0], 3), shared_frame(uses[1], 4))
-        failed = network.lib.rife_interpolate(network.handle, *map(c.byref, frames), c.c_float(0.4), 1, c.byref(out))
+        failed = network.lib.rife_interpolate_one_of(
+            network.handle, *map(c.byref, frames), c.c_float(0.4), 1, 0, c.byref(out)
+        )
         assert not failed, network.library.error()
         made = np.empty_like(a)
         cuda.meet('Wait', 2)
@@ -398,7 +404,9 @@ def test_addresses_of_cuda(gpu, small_model, tmp_path, monkeypatch, kind):
         made = [np.zeros_like(p) for p in expected]
         kept, pitches, planes, strides = there(made)
         out = Output(planes, strides)
-        failed = network.lib.rife_interpolate(network.handle, *map(c.byref, frames), c.c_float(0.4), 1, c.byref(out))
+        failed = network.lib.rife_interpolate_one_of(
+            network.handle, *map(c.byref, frames), c.c_float(0.4), 1, 0, c.byref(out)
+        )
         assert not failed, network.library.error()
         for p, address, pitch, right in zip(made, kept, pitches, expected, strict=True):
             cuda('cuMemcpy2D_v2', cuda.rows(p, address, pitch, to_device=False))
