@@ -1,3 +1,6 @@
-# https://jitpack.io makes com.github.playeriv65.rife.cpp:rife-android:<tag> and rife-media3 of the packages that lie in the release of that tag (docs/release.md): its computers need not build the engine
+# https://jitpack.io makes com.github.playeriv65.rife.cpp:rife-android:<tag or commit> and rife-media3 of the packages that lie in a release
+# (android/jitpack.sh, docs/release.md): its computers need not build the engine
+jdk:
+  - openjdk17
 install:
   - android/jitpack.sh
