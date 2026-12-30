@@ -30,6 +30,9 @@ class SettingsPage extends StatefulWidget {
   /// Whether the system can make the window small.
   final bool phone;
 
+  /// The entries of the sidebar.
+  final List<Section> sections;
+
   const SettingsPage({
     super.key,
     required this.models,
@@ -38,6 +41,7 @@ class SettingsPage extends StatefulWidget {
     required this.demo,
     required this.browser,
     required this.phone,
+    required this.sections,
   });
 
   @override
@@ -85,10 +89,10 @@ class _SettingsPageState extends State<SettingsPage> {
             Wrap(
               spacing: 8,
               children: [
-                for (final section in Section.starts)
+                for (final section in Section.startsOf(widget.sections))
                   ChoiceChip(
                     label: Text(section.label(l10n, extension: false)),
-                    selected: section == Section.startOf(widget.preferences),
+                    selected: section == Section.startOf(widget.preferences, widget.sections),
                     onSelected: (_) => widget.preferences[Section.startKey] = section.name,
                   ),
               ],

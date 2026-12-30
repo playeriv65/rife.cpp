@@ -54,9 +54,13 @@ enum Section {
   const Section(this.icon);
 
   /// With which of these the program opens, and under which name [Preferences] keeps the choice.
-  static const starts = [device, player, tools], startKey = 'open_with';
-  static Section startOf(Preferences preferences) =>
-      starts.where((section) => section.name == preferences[startKey]).firstOrNull ?? device;
+  static const _starts = [device, player, browser, tools], startKey = 'open_with';
+  static List<Section> startsOf(List<Section> sections) => [
+    for (final section in _starts)
+      if (sections.contains(section)) section,
+  ];
+  static Section startOf(Preferences preferences, List<Section> sections) =>
+      startsOf(sections).where((section) => section.name == preferences[startKey]).firstOrNull ?? device;
 
   String label(L10n l10n, {required bool extension}) => switch (this) {
     tools => l10n.tools,
@@ -153,7 +157,7 @@ class _HomePageState extends State<HomePage> {
   Catalog? _catalog;
   RifeException? _failure;
   Map<Tool, Options> _options = const {};
-  late Section _section = widget.start;
+  late Section _section = widget.start == Section.browser ? Section.device : widget.start; // below the browser
 
   /// The one that is open in [Section.tools]; null: the list of them.
   Tool? _tool;
@@ -182,7 +186,10 @@ class _HomePageState extends State<HomePage> {
       pages.opened.then((address) => address == null ? null : _browse(address));
     }
     widget.playback.window.setDark(_section == Section.player);
-    _measureRates(_section);
+    if (widget.start != Section.browser) return _measureRates(_section);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_section == Section.device) _browse(); // unless a film has come from another app
+    });
   }
 
   @override
@@ -423,6 +430,7 @@ class _HomePageState extends State<HomePage> {
             demo: widget.playback.demo != null,
             browser: widget.browser,
             phone: widget.playback.handheld != null,
+            sections: widget.sections,
           ),
           (Section.browser, _, _) => const SizedBox.shrink(), // behind its page
           (_, _, final failure?) => ErrorView(errorText(l10n, failure), failure.code),

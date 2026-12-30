@@ -14,6 +14,7 @@ import 'package:rife_panel/src/state/preferences.dart';
 import 'package:rife_panel/src/ui/app.dart';
 import 'package:rife_panel/src/ui/browser/browser_page.dart';
 import 'package:rife_panel/src/ui/browser/tabs_page.dart';
+import 'package:rife_panel/src/ui/device_page.dart';
 import 'package:rife_panel/src/ui/player/controls_view.dart';
 import 'package:rife_panel/src/ui/player/panels.dart';
 import 'package:rife_panel/src/ui/player/video_view.dart';
@@ -89,6 +90,7 @@ void main() {
     String language = 'en',
     MemoryRife? rife,
     BrowserParts? browser,
+    String? opensWith,
   }) async {
     const ratio = 2.0;
     final edges = _edges(size) * ratio;
@@ -110,6 +112,7 @@ void main() {
           preferences: await Preferences.load(
             MemoryStore({
               'language': language,
+              'open_with': ?opensWith,
               'recent': [
                 {'address': filmAddress, 'title': 'A film.mkv', 'position': 420, 'duration': 6720},
               ],
@@ -217,6 +220,29 @@ void main() {
     await tester.tap(find.text('Tools'));
     await tester.pumpAndSettle();
     expect(find.text('Browser'), findsOneWidget); // only in the bar
+  });
+
+  testWidgets('the app can open with the browser, over the page of this device', (tester) async {
+    final pages = MemoryWebPages(), size = _sizes['phone']!;
+    addTearDown(pages.end);
+    await open(tester, size, browser: await memoryBrowser(pages));
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Browser'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Browser')).selected, isTrue);
+
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, size, browser: await memoryBrowser(pages), opensWith: 'browser');
+    expect(find.byType(BrowserPage), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(BrowserPage), findsNothing);
+    expect(find.byType(DevicePage), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, size, browser: await memoryBrowser(pages), opensWith: 'browser', video: filmAddress);
+    expect(find.byType(BrowserPage), findsNothing);
   });
 
   testWidgets('a film goes on in a small window when the user goes to the home screen', (tester) async {

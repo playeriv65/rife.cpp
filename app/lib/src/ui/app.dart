@@ -226,6 +226,16 @@ class _PanelAppState extends State<PanelApp> {
     super.dispose();
   }
 
+  List<Section> get _sections => [
+    for (final section in Section.values)
+      if (switch (section) {
+        Section.downloads => widget.onDownloads != null,
+        Section.browser => widget.browserParts != null,
+        _ => true,
+      })
+        section,
+  ];
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.preferences,
@@ -262,16 +272,8 @@ class _PanelAppState extends State<PanelApp> {
         players: _players,
         browserExtension: _browserExtension,
         browserParts: widget.browserParts,
-        sections: [
-          for (final section in Section.values)
-            if (switch (section) {
-              Section.downloads => widget.onDownloads != null,
-              Section.browser => widget.browserParts != null,
-              _ => true,
-            })
-              section,
-        ],
-        start: widget.video == null ? Section.startOf(widget.preferences) : Section.player,
+        sections: _sections,
+        start: widget.video == null ? Section.startOf(widget.preferences, _sections) : Section.player,
         barBelow: widget.browser || widget.handheld != null,
         browser: widget.browser,
         extension: widget.extension,
