@@ -30,7 +30,7 @@ which buffers, images and launches it is asked for; `src/plan.ts` reads that lis
 folder is built. What a launch reads, its tiling and the choice of the level are therefore decided in one place for both APIs.
 
 **Networks that see RGB** (`rife.input` in `docs/model_file.md`) run too. The kernels that read pictures into them are a file of their own, `rgb.js` (495 KB, 44 KB compressed; `kernels.js` has 3.4 MB, 315 KB compressed), which `Rife.open` loads for
-such a model only. RIFE 4.25 lite with its original weights at 1080p, Chrome 159 on a Quadro RTX 6000, 2026-12-30: 4.38 ms of the GPU per new frame, folded to luma 4.05. RIFE Kit in a browser lists only the enhanced model.
+such a model only. RIFE 4.25 lite with its original weights at 1080p, Chrome 159 on a Quadro RTX 6000, 2026-12-30: 4.38 ms of the GPU per new frame. RIFE Kit in a browser lists only the enhanced model.
 
 New frames over a `<video>` whose metadata is loaded, on a `<canvas>` that lies over it:
 
@@ -174,11 +174,11 @@ A video can be read if the page may read it itself: not when it comes from anoth
 
 A browser there ends a page or its GPU long before the memory is full; WebKit names no limit. `small()` in `src/gpu.ts` is a device that is used with fingers. MB of buffers and images, without the canvas, counted with `?log` (Chrome, 2026-12-26):
 
-|                                       | before | now |
-| ------------------------------------- | ------ | --- |
-| test of the speed, at most at once    | 280    | 125 |
-| the same with what WebKit holds on to | 870    | 125 |
-| demo, 1920x856, at most               | 273    | 145 |
+|                                       | MB  |
+| ------------------------------------- | --- |
+| test of the speed, at most at once    | 125 |
+| the same with what WebKit holds on to | 125 |
+| demo, 1920x856, at most               | 145 |
 
 - **WebKit keeps the memory of a device that was destroyed** until the garbage collector finds its buffers and images ([Device.mm](https://github.com/WebKit/WebKit/blob/main/Source/WebGPU/WebGPU/Device.mm)). `open` in `src/gpu.ts` destroys them with the device, on every computer.
 - The speed is tested at 1080p only, the better levels are timed by the network that plays, for which the film is seen as it is for a moment, and pictures are no larger than the screen.
@@ -211,7 +211,7 @@ Quadro RTX 6000 (driver 550.120, Linux, Chrome 159), 1080p, model with half-size
 
 The memory reads 645 GB/s in Chrome and 639 in Vulkan, plain arithmetic does 15.3 and 15.6 TFLOPS in fp32: the browser takes nothing away there. What did cost time, and what did not:
 
-- WebGPU lets no launches run side by side that write the same buffer. The output frame in 34 strips waited 34 times; whole planes took 480 lines from 1.03 to 0.92 ms (`Device::in_order`).
+- WebGPU lets no launches run side by side that write the same buffer. The output frame in 34 strips would wait 34 times, a tenth of a frame at 480 lines; so it is made of whole planes (`Device::in_order`).
 - Without the checks of bounds (`disable_robustness`): 1 to 4% less.
 - Filters stored in fp32, to save their conversion: 5% slower.
 - Asking a texture for its size at every sample: 2%; the sizes are constants of the pipelines now.
@@ -233,17 +233,17 @@ OnePlus 15, Android 16, Chrome 159 and the WebView 159, 1920x1080 with 8 bits, 7
 In the same two forms 360 lines, block 3 take 3.42 and 3.07 ms, 720 lines, block 4 13.0 and 9.2. The Quadro (1.25 and 1.70 ms) and a Radeon 780M (6.0 and 8.9) keep the buffers and their times.
 
 - **The plain convolutions wait for the cache, not for arithmetic.** A lane loads 192 bytes for 256 multiply-adds. The 5.3 billion of a frame make 4.0 GB, which take 4.7 ms at the 838 GB/s that WebGPU reaches there; they take 5.2. The arithmetic alone would take 1.9 ms at 5.7 TFLOPS.
-- So the encoder, a third of the frame, has the form that the program has on Adreno: maps in `rgba32uint` images and filters in uniform buffers, which the driver keeps in registers (`planes.slang`). 2.42 -> 1.13 ms, 0.87 in the program. Which form is faster is measured once per GPU, with one layer.
+- So the encoder, a third of the frame, has the form that the program has on Adreno: maps in `rgba32uint` images and filters in uniform buffers, which the driver keeps in registers (`planes.slang`): half the time. Which form is faster is measured once per GPU, with one layer.
 - Lanes with 8 rows of pixels instead of 4 load a third less for a multiply-add and are slower all the same: the ResConvs took 3.16 instead of 2.81 ms.
 - What remains against the plain kernels of the program: the inputs of the blocks, the output and the correction. The program reads sparse samples from images in rows and has the cubic filter of the driver; WebGPU has neither.
 - **The clock falls when a page draws.** Computing alone at the pace of a film keeps 1200 MHz. With a render pass or a canvas in the same page the GPU goes down to a fraction of it, and the same run takes 25 to 33 ms. The time of single frames at the start says nothing for that reason:
   before a video is refused the GPU is kept busy for two seconds (`Rife.timeBusy`).
-- **A run of the network in front of an output held up the pictures behind it.** It begins when its later frame arrives now, in three parts with pictures between them (`Rife.ahead`, `Rife.goOn`). A copy of the mask lets the outputs of the interval before go on; the pictures are the same, bit for bit.
-  A film of 24 frames per second, 90 pictures, in the WebView, before and after: P95 27.0 and 16.8 ms, P99 29.2 and 23.5, pictures left out because the GPU was behind 8.5 and 3.0%. The whole run in one part: P95 24.5 ms, 9.4%.
+- **A run of the network in front of an output would hold up the pictures behind it.** It begins when its later frame arrives, in three parts with pictures between them (`Rife.ahead`, `Rife.goOn`). A copy of the mask lets the outputs of the interval before go on; the pictures are the same, bit for bit.
+  A film of 24 frames per second, 90 pictures, in the WebView: P95 16.8 ms, P99 23.5, 3.0% of the pictures left out because the GPU was behind. The whole run in one part: P95 24.5 ms, 9.4%.
 
 ## Start and playback
 
-Same card and browser, fp32, 1080p. Until the first new frame could be made: 10.8 s at the very first start, when all five levels were compiled and measured before, 4.5 s now; 5.9 and 2.4 s when Chrome or the driver knew the kernels. The better
+Same card and browser, fp32, 1080p. Until the first new frame could be made: 4.5 s at the very first start, 2.4 s when Chrome or the driver knows the kernels. The better
 levels follow while the video plays, one kernel after the other. Chrome keeps 3 MB of compiled kernels per site on the disk, but not with `--headless`. All kernels asked for at once take a third of the time that they take one after the other, not less.
 
 On a screen with 60 pictures per second a video with 24 frames gets 48 new and 12 of its own, one with 30 gets 30 and 30: `Phase` in `src/timing.ts` moves the picture by up to half a step so that frames of the video fall on pictures of the

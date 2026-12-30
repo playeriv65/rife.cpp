@@ -8,7 +8,7 @@ import How from './How.astro';
 import Levels from './Levels.astro';
 import Places from './Places.astro';
 import inter from './assets/inter.woff2?url';
-import { changes, compared, kit, laptop4K, method, models, packages, phoneWatts, presets, speeds, type File, type Language } from './release';
+import { changes, compared, kit, laptop4K, packageSize, method, models, packages, phoneWatts, presets, speeds, type File, type Language } from './release';
 import './style.css';
 import { texts } from './texts';
 
@@ -80,7 +80,7 @@ const charts = [
         <p class="headline">{t.headline}</p>
         <p class="what">{t.what}</p>
         <dl class="facts">
-          {t.facts(laptop4K, phoneWatts).map(([near, value, unit, about]) => (
+          {t.facts(laptop4K, phoneWatts, packageSize).map(([near, value, unit, about]) => (
             <div>
               <dt>{about}</dt>
               <dd class="number">
@@ -124,7 +124,7 @@ const charts = [
           ))}
         </div>
         <p>
-          <a href={`${REPOSITORY}/blob/main/docs/vulkan.md#${method}`}>{t.measured}</a>
+          <a href={`${REPOSITORY}/blob/main/docs/numbers.md#${method}`}>{t.measured}</a>
         </p>
       </section>
 

@@ -6,7 +6,7 @@ The same network with the same model files, levels and options as [the one for V
 |---|---|
 | ask for it | C: `rife_options.backend = "cuda"`; program: `backend=cuda`; Python: `rife.Interpolator(backend='cuda')`; ComfyUI: `backend` of the node. The plugin for VapourSynth and the players use Vulkan |
 | needed | an NVIDIA GPU from the generation Turing on (GeForce RTX 20, Quadro RTX, T4) and NVIDIA's driver; no CUDA toolkit |
-| file | `librife-cuda.so` or `rife-cuda.dll`, 2.1 MB, beside the library or the program. It is opened when somebody asks for CUDA; without it everything else works as before |
+| file | `librife-cuda.so` or `rife-cuda.dll`, 2.6 and 2.4 MB, beside the library or the program. It is opened when somebody asks for CUDA; without it everything else works as before |
 | compiled for | Turing (sm_75), Ampere and Ada (sm_80), Hopper (sm_90), Blackwell (sm_120). Volta has other matrix steps and runs with Vulkan |
 
 Where CUDA cannot run, opening fails and says why: no file, no driver, no such GPU, a GPU that is too old, a file of another version. It never goes over to Vulkan by itself; only the Python package, where nobody has named a backend, looks first whether CUDA can.
@@ -25,14 +25,14 @@ middle = between(first, second)  # tensors [height, width, 3] on cuda:1: compute
 
 - Without `backend` and `device` the first picture chooses, so the GPU is opened then and not by the constructor. A tensor on an NVIDIA GPU takes CUDA on that GPU; arrays, tensors in the memory of the computer and
   those of ROCm take Vulkan, or the processor. So does a GPU older than Turing, or a package without the second file, with one warning that says why.
-- 1080p with 8 bits, level `quality`, Quadro RTX 6000, a stream of tensors on the GPU with everything that Python does: 1.82 ms per new frame (P95 1.93), and 6.55 (7.35) through Vulkan, 2026-12-29.
+- 1080p with 8 bits, level `quality`, Quadro RTX 6000, a stream of tensors on the GPU with everything that Python does: 1.87 ms per new frame (P99 2.11), 2026-12-30.
 - The choice stays for the life of the `Interpolator`. Later pictures from elsewhere (the computer, another GPU) are computed at the same place and go through the memory of the computer; the results come back to where the
   pictures are. For two GPUs make two.
 - A named `backend` or `device` is obeyed. If Vulkan then has to take tensors from an NVIDIA GPU, one warning names the way out, `backend='cuda'` with the number of that GPU.
 
 ## Speed
 
-1080p with 8 bits, time on the GPU for one new frame in ms (the features of the older frame are there), `bench` and `bench_cuda` in turn (Vulkan, CUDA, CUDA, Vulkan) on the same clip, 2,300 to 17,000 frames each, 2026-12-25.
+End to end, beside Vulkan: [numbers.md](numbers.md#one-new-1080p-frame-ms). What limits it: 1080p in 4:2:0 with 8 bits, time on the GPU for one new frame in ms (the features of the older frame are there), `bench` and `bench_cuda` in turn (Vulkan, CUDA, CUDA, Vulkan) on the same clip, 2,300 to 17,000 frames each, 2026-12-25.
 Shares: of the memory bandwidth and of the matrix arithmetic that `bench/probe` reaches on that card, counted by `bench/budget.py`.
 
 | card | level | | mean | P95 | P99 | memory | arithmetic |
@@ -93,10 +93,9 @@ Opening takes 0.1 s, also the first time: the kernels are compiled already. With
 | 3 | 65.0 / 64.7 | 65.0 / 64.7 | 71.6 / 71.9 |
 | 4 | 65.0 / 64.7 | 65.0 / 64.7 | 71.6 / 71.9 |
 
-## What Vulkan took over
+## Where they differ
 
-The ResConvs of block 4 were 1.6 to 2.3 times slower with Vulkan until 2026-12-25. The reasons were the order of the filter (Turing) and 24 channels computed as 32, not the place of the channels in the map
-([vulkan.md](vulkan.md), "Matrix steps as NVIDIA's lanes hold them"). What is left:
+Vulkan has the order of the filter (Turing) and the steps for 24 channels from this engine ([vulkan.md](vulkan.md), "Matrix steps as NVIDIA's lanes hold them"). What is left:
 
 - In the convolutions a lane loads its registers through pointers, in Vulkan the driver does it. In a small kernel of Vulkan with one ResConv the former took 22.6 instead of 23.2 us on the Quadro.
 - The encoder has the same plan in both, four layers in one launch.

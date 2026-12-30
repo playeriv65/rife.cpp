@@ -1,0 +1,107 @@
+# Numbers
+
+The one place for every size, time and power that we tell others. READMEs, release notes, the site and texts for other projects take their figures from here; `tests/test_numbers.py` fails where one of them has another.
+A new measurement replaces its row. There is one value for one thing and no history: older ones are in git.
+
+The model is `rife-4.25-lite-enhanced-20261223.gguf` unless a row says "original weights" (RIFE 4.25 lite by hzwer, `rife-4.25-lite`). A level is the most lines that the network sees and its last block ([levels.md](levels.md)): `quality` is `720/4`, `balanced` `720/3`, `smooth` `360/3`.
+"Mean / P99": 99 of 100 new frames take no longer than the second number. For 24 to 60 frames per second there are 20.8 ms for a new frame.
+
+## Sizes (MB)
+
+1 MB is 1,000,000 bytes. `gh workflow run release.yml` builds the files of the engine and prints the packages, `kit.yml` does so for RIFE Kit; neither publishes anything unless `draft` is set.
+
+| engine, main fa85107, 2026-12-30 | Windows x64 | Linux x64 | Linux ARM64 |
+|---|---:|---:|---:|
+| engine: `rife.dll`, `librife.so` | 1.9 | 2.0 | 1.9 |
+| engine for CUDA, a file of its own that others can leave out | 2.4 | 2.6 | - |
+| program `rife` with the engine in it | 3.4 | 3.6 | 3.3 |
+| plugin for VapourSynth with the engine in it | 2.0 | 2.2 | 2.1 |
+| download: program, with model | 14.0 | 14.1 | 12.4 |
+| download: library, with model | 13.2 | 13.2 | 11.6 |
+| download: Python package, with model | 13.2 | 13.2 | 11.6 |
+| download: plugin, with model | 11.8 | 11.8 | 11.8 |
+
+| other files | size | commit | date |
+|---|---:|---|---|
+| model RIFE 4.25 lite enhanced | 11.2 | | 2026-12-23 |
+| model RIFE 4.25 lite, original weights | 11.3 | | 2026-12-30 |
+| Android: what the library for apps adds to an APK, arm64, without a model | 0.6 | fa85107 | 2026-12-30 |
+| macOS: `librife.dylib` with Metal | 1.4 | b5f26d8 | 2026-12-29 |
+| macOS: program `rife` | 2.9 | b5f26d8 | 2026-12-29 |
+| RIFE Kit, Windows, installer | 72.4 | 95fa12f | 2026-12-30 |
+| RIFE Kit, Windows, portable | 87.0 | 95fa12f | 2026-12-30 |
+| RIFE Kit, Android, APK | 36.7 | 95fa12f | 2026-12-30 |
+| RIFE Kit, browser extension | 19.4 | 95fa12f | 2026-12-30 |
+
+## One new 1080p frame (ms)
+
+From the submission to the end of the wait for the GPU, mean / P99, one frame after the other at full load after warming up. The two frames and the new one are in the memory of the GPU, three full planes with 8 bits (RGB or YUV 4:4:4). As in a video, what was computed for the older frame is kept.
+Reading and writing the video and copies between main memory and the GPU are not in it. `build/bench MODEL CLIP --end-to-end 100000 --at-most 5`, for the original weights with `--off all --block 4` ([bench/README.md](../bench/README.md)).
+
+| device | original weights | `all/4` | `720/4` | `720/3` | `480/3` | `360/3` | commit | date |
+|---|---:|---:|---:|---:|---:|---:|---|---|
+| Quadro RTX 6000, Vulkan | 2.95 / 3.03 | 2.21 / 2.29 | 1.49 / 1.56 | 1.09 / 1.27 | 0.95 / 1.04 | 0.86 / 0.96 | 42eebae | 2026-12-30 |
+| Quadro RTX 6000, CUDA | 2.76 / 2.84 | 2.07 / 2.14 | 1.25 / 1.39 | 0.97 / 1.08 | 0.78 / 0.90 | 0.69 / 0.71 | 42eebae | 2026-12-30 |
+| Radeon 780M | - | 11.1 / 12.7 | 6.2 / 8.0 | 3.9 / 5.2 | 2.9 / 3.2 | 2.6 / 5.0 | c7db151 | 2026-12-28 |
+| Tesla V100 | - | 3.01 / 3.03 | 1.92 / 1.94 | 1.46 / 1.48 | 1.28 / 1.30 | 1.08 / 1.09 | c7db151 | 2026-12-28 |
+| L40S | - | 0.98 / 0.99 | 0.65 / 0.65 | 0.49 / 0.49 | 0.43 / 0.43 | 0.39 / 0.40 | c7db151 | 2026-12-28 |
+| Snapdragon 8 Elite Gen 5 | - | 14.6 / 17.6 | 8.3 / 11.5 | 6.0 / 9.1 | 4.6 / 8.0 | 3.8 / 7.1 | c7db151 | 2026-12-28 |
+
+Systems: Quadro (2018) Linux, driver 550.120; 780M in a laptop at 2.7 GHz, Windows, driver 26.12.1 (at 1.4 GHz it needs 1.5 times as long); V100 and L40S Linux, driver 580.196.11; Snapdragon in a OnePlus 15, GPU alone at 1.2 GHz, Android 16.
+
+## Beside other engines (ms)
+
+One new 1080p frame with the original weights of RIFE 4.25 lite on a Quadro RTX 6000 under Linux, timed as above, pictures in RGB on the GPU before and after, all engines in fp16.
+
+| engine | mean / P99 | version | date |
+|---|---:|---|---|
+| ncnn | 19.2 / 24.3 | 20261020, Vulkan, its default settings, as programs use it | 2026-12-30 |
+| PyTorch | 16.6 / 16.6 | 2.13, released code with `--fp16` | 2026-12-26 |
+| ONNX Runtime | 15.1 / 15.2 | 1.29, CUDA | 2026-12-26 |
+| ncnn, no Winograd | 14.0 / 16.0 | the same with `use_winograd_convolution` off, its fastest setting here | 2026-12-30 |
+| TensorRT | 6.4 / 6.4 | 10.13, its own API; 11.5 is slower | 2026-12-26 |
+
+`python tools/speed_pictures.py` draws the pictures of the READMEs from this table and the one above.
+
+## In use (ms)
+
+| what | device | mean / P99 | commit | date |
+|---|---|---:|---|---|
+| 4K, `720/3`, timed as the 1080p frames above | Radeon 780M | 9.4 / 11.5 | c7db151 | 2026-12-28 |
+| Python, tensors that stay on the GPU, 1080p RGB, `quality`, one call after the other | Quadro RTX 6000 | 1.87 / 2.11 | fa85107 | 2026-12-30 |
+| Python, arrays in main memory, 8 bits, `quality`, three calls at a time | Quadro RTX 6000 | 2.1 | 0.2.1 | 2026-12-29 |
+| the same, one call after the other | Quadro RTX 6000 | 3.8 | 0.2.1 | 2026-12-29 |
+| Python, arrays in main memory, float32, `quality`, three calls at a time | Quadro RTX 6000 | 4.5 | 0.2.1 | 2026-12-29 |
+| the same, one call after the other | Quadro RTX 6000 | 6.1 | 0.2.1 | 2026-12-29 |
+| node for ComfyUI, float32, `quality` | Quadro RTX 6000 | 10.3 | 0.2.1 | 2026-12-29 |
+| Python, arrays in main memory, 8 bits, `quality`, three calls at a time | Radeon 780M | 8.2 | 0.2.1 | 2026-12-29 |
+| the same, float32 | Radeon 780M | 11.2 | 0.2.1 | 2026-12-29 |
+| mpv-lazy 20260510, 1080p, decoding included, `balanced` | Radeon 780M | 5.0 | 47d3377 | 2026-12-29 |
+| the same, `quality` | Radeon 780M | 7.1 | 47d3377 | 2026-12-29 |
+| the same, its own `MEMC_RIFE_DML` with RIFE 4.6 | Radeon 780M | 165.5 | 20260510 | 2026-12-29 |
+| VapourSynth, 1080p with conversion of colours and transfers, `quality` | Quadro RTX 6000 | 1.8 | 0.2.1 | 2026-12-30 |
+| the same, original weights | Quadro RTX 6000 | 3.0 | 0.2.1 | 2026-12-30 |
+| the same, original weights, TensorRT (vs-mlrt 15.13) | Quadro RTX 6000 | 14.0 | v15.13 | 2026-12-30 |
+| Android library, 1080p, `quality` | Galaxy Tab S10+ | 13.7 / 15.1 | 0.2.1 | 2026-12-28 |
+| the same | Lenovo Tab P12 | 89.7 / 91.6 | 0.2.1 | 2026-12-29 |
+
+## First start (s)
+
+From opening the library to the first new 1080p frame. The driver compiles the kernels once for every GPU, driver and kind of video.
+
+| device, level | empty cache | later | version | date |
+|---|---:|---:|---|---|
+| Quadro RTX 6000, Linux, `all/4` | 0.9 | 0.4 | 0.2.1 | 2026-12-29 |
+| OnePlus 15, `all/4` | 2.3 | 0.2 | 0.2.1 | 2026-12-29 |
+
+## Memory (MB)
+
+| what | value | version | date |
+|---|---:|---|---|
+| Android library, pictures of 1024 x 576, the whole process | 200 | 0.2.1 | 2026-12-29 |
+
+## Power (W)
+
+| what | whole phone | commit | date |
+|---|---:|---|---|
+| OnePlus 15, RIFE Kit's player, 1080p from 24 to 60, `720/4`, GPU and DSP, on battery | 2.0 | 048cbdb | 2026-12-29 |

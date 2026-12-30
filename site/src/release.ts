@@ -4,9 +4,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import catalog from '../../models/models.json';
-import android from '../../docs/android.md?raw';
 import notes from '../../docs/kit_release_notes.md?raw';
-import vulkan from '../../docs/vulkan.md?raw';
+import numbers from '../../docs/numbers.md?raw';
 
 export type Language = 'zh' | 'en';
 export interface File {
@@ -52,35 +51,41 @@ export async function changes(language: Language): Promise<string> {
   return (await (await createMarkdownProcessor()).render(text)).code;
 }
 
-// Every time on the page is that of ONE new frame, end to end, in ms, mean: docs/vulkan.md says what that is, and all of them have the same kind of frames
-const found = (text: string, what: RegExp, where: string) => {
-  const all = what.exec(text)?.slice(1);
-  if (!all) throw new Error(`${where} has no ${what}`);
-  return all as [string, ...string[]];
+// Every figure on the page is in docs/numbers.md; a time is that of ONE new frame, end to end, in ms, mean
+const section = (heading: string) => {
+  const text = numbers.split('\n## ').find((part) => part.startsWith(heading));
+  if (!text) throw new Error(`docs/numbers.md has no section "${heading}"`);
+  return text;
 };
-const section = (heading: string) => found(vulkan, new RegExp(`## (${heading}[^\\n]*\\n[\\s\\S]*?)\\n## `), 'docs/vulkan.md')[0];
-const time = (text: string, what: RegExp) => Number(found(text, what, 'docs/vulkan.md')[0]);
+// The mean in one column (from 1, the first behind the name) of the row that begins with this name
+const figure = (heading: string, name: string, column = 1) => {
+  const row = section(heading)
+    .split('\n')
+    .find((line) => line.startsWith(`| ${name} |`));
+  const value = row?.split('|')[column + 1]?.trim().split(' / ')[0];
+  if (!value || !/^[\d.]+$/.test(value)) throw new Error(`docs/numbers.md has no number for "${name}" under "${heading}"`);
+  return value;
+};
 
-const own = section('One new frame, end to end');
-export const method = own
-  .split('\n')[0]!
-  .toLowerCase()
-  .replace(/[^\w -]/g, '')
-  .replaceAll(' ', '-');
-const on = (device: string, level: string) => time(own, new RegExp(`^\\| ${device} \\| \`${level}\` \\| ([\\d.]+) \\|`, 'm'));
+const FRAMES = 'One new 1080p frame';
+export const method = 'one-new-1080p-frame-ms';
+const LEVELS = ['original weights', 'all/4', '720/4', '720/3', '480/3', '360/3']; // the columns of that table
+const on = (device: string, level: string) => Number(figure(FRAMES, device, LEVELS.indexOf(level) + 1));
 
-// A film in 4K on a GPU in a processor, 720 lines, block 3, and what a phone takes in a player that fills in 1080p
-export const laptop4K = found(own, /4K on the Radeon 780M, `720\/3`, 4:4:4: ([\d.]+) ms/, 'docs/vulkan.md')[0];
-export const phoneWatts = found(android, /\| 1080p \(1920 x 800\) \| 700 MHz \|[^|]*\|[^|]*\| ([\d.]+) \|/, 'docs/android.md')[0];
+// A film in 4K on a GPU in a processor, what a phone takes in the player with 1080p, and the package for the command line under Windows, program and model
+export const laptop4K = figure('In use', '4K, `720/3`, timed as the 1080p frames above', 2);
+export const phoneWatts = figure('Power', "OnePlus 15, RIFE Kit's player, 1080p from 24 to 60, `720/4`, GPU and DSP, on battery");
+export const packageSize = Number(figure('Sizes', 'download: program, with model')).toFixed(0);
 
-// Other programs and rife.cpp on one graphics card
-const [original, bundled] = section('Beside other engines on one card').split('**the bundled model') as [string, string];
-const row = (name: string) => new RegExp(`^\\| ${name}[^|]*\\|[^|]*\\|[^|]*\\| ([\\d.]+) \\|`, 'm');
+// Other engines and rife.cpp on one graphics card
+const QUADRO = 'Quadro RTX 6000, Vulkan';
 export const compared = {
-  others: ['ncnn', 'PyTorch', 'ONNX Runtime', 'TensorRT'].map((name) => ({ name, ms: time(original, row(name)) })),
-  same: time(original, row('rife.cpp')),
-  quality: time(bundled, row('rife.cpp, Vulkan, `720/4`')),
-  balanced: time(bundled, row('rife.cpp, Vulkan, `720/3`')),
+  others: ['ncnn', 'PyTorch', 'ONNX Runtime', 'ncnn, no Winograd', 'TensorRT']
+    .map((name) => ({ name, ms: Number(figure('Beside other engines', name)) }))
+    .sort((a, b) => b.ms - a.ms),
+  same: on(QUADRO, 'original weights'),
+  quality: on(QUADRO, '720/4'),
+  balanced: on(QUADRO, '720/3'),
 };
 
 // The three presets as they are where nobody has timed the GPU (docs/levels.md)
@@ -93,8 +98,7 @@ export const presets = (
 ).map(([lines, block]) => ({ lines, block, ms: on('Radeon 780M', `${lines}/${block}`) }));
 
 // The second of them on three devices
-export const speeds = ['Quadro RTX 6000', 'Radeon 780M', 'Snapdragon 8 Elite Gen 5'].map((device) => ({ device, ms: on(device, '720/3') }));
-if (speeds[0]!.ms !== compared.balanced) throw new Error('docs/vulkan.md has two times of the Quadro RTX 6000 for 720/3');
+export const speeds = [QUADRO, 'Radeon 780M', 'Snapdragon 8 Elite Gen 5'].map((row) => ({ device: row.replace(', Vulkan', ''), ms: on(row, '720/3') }));
 
 // Where RIFE Kit runs in the browser: a folder of this site, or a site of its own
 export const kit = process.env['RIFE_KIT'] ?? '/kit/';

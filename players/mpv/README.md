@@ -4,7 +4,7 @@ The players for Windows, Android and macOS bring their own [mpv](https://mpv.io)
 
 Everything here is under the **LGPL 2.1 or later** (`LICENSE`), as mpv itself, and not under the Apache License of the rest of rife.cpp. Nothing in `src` uses it.
 The FFmpeg that `build_android.sh` makes is under the LGPL **3** or later: it opens https with Mbed TLS, for which its configure asks for `--enable-version3`. OpenSSL 3.5 would leave it at 2.1
-and is five times as large (3.2 MB of `libavformat.so` instead of 0.6). On Windows FFmpeg uses the system's TLS and stays at 2.1.
+and is five times as large. On Windows FFmpeg uses the system's TLS and stays at 2.1.
 
 | | |
 |---|---|

@@ -112,7 +112,7 @@ The same panel, actions and tests as on the desktop (decided 2026-12-23). What d
 | platform view | once, as the first in the best case ([Hybrid Composition++](https://docs.flutter.dev/platform-integration/android/platform-views), experimental, API 34, Vulkan only); on other phones twice | rests, or shares the main thread | as the first | as the first |
 
 No frame crosses the CPU: the decoder's `AHardwareBuffer` goes to the network, its output to mpv's OpenGL (`players/mpv/patches/0003`). What `bench/screen` shows is still to be won: it hands the
-network's buffers to the display without drawing and takes 2.1 W for the whole phone (1080p, 24 to 60) where a player takes 2.9 W (`docs/android.md`). That needs a video output of mpv that does the same, with subtitles on a second surface, and only a surface of its own
+network's buffers to the display without drawing and takes 1.9 W for the whole phone (1080p, 24 to 60) where a player takes 2.2 W (`docs/android.md`, "What the app adds to the engine"). That needs a video output of mpv that does the same, with subtitles on a second surface, and only a surface of its own
 allows it.
 
 **HDR10 and HLG reach the screen as they are** (`docs/android.md`, "HDR"): for such a film mpv's OpenGL context makes a surface with 10 bits and the film's colour space (`players/mpv/patches/0005`), as

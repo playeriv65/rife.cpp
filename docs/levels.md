@@ -12,7 +12,7 @@ correction of the flow and the B-spline output, on 13 sets of videos. A level is
 All levels are there for playback and for files alike. Those of the second column are taken without being asked for, because each looks better than the one before it; the table `worth()` in `src/core/levels.h` holds them.
 The model file of 2026-12-23 has no 1080/4 for frames of more than 1440 lines; there 1080/3 is its last one.
 
-- **1080p**: by LPIPS the whole picture is no better than 720 lines. With the weights of 2026-12-23 it takes 14.4 instead of 7.4 ms for one new frame on a Radeon 780M at 1.4 GHz, and over 4237 pairs LPIPS has the same mean, 0.0399. It is the
+- **1080p**: by LPIPS the whole picture is no better than 720 lines. It takes 11.1 instead of 6.2 ms for one new frame on a Radeon 780M, and over 4237 pairs LPIPS has the same mean, 0.0399. It is the
   better one in the slow films of UVG (-6.4%), the worse one in DAVIS (+3.3%), and within 1.6% in seven other sets.
 - **4K**: the same with 1080 lines, on 1000 frames from films and Inter4K (2026-12-25). LPIPS and FloLPIPS against all/4, in percent with the standard error, + is worse:
 
@@ -47,18 +47,6 @@ People choose `smooth`, `balanced` or `quality`. Which levels these are depends 
 - Times of a benchmark are those of full load. At the pace of a film a GPU lowers its clock: the work between two frames of the film, about two new frames, takes a Radeon 780M 11.4 ms in a benchmark (4K, 720 lines, block 3, 24 to 60 fps) and keeps it
   busy for 24 to 29 of the 41.7 ms when the film plays. One new frame of it alone takes 9.1 ms in a benchmark. So in playback the choice uses only times that were measured while the film plays.
 
-## In a film, on three devices
-
-720 lines, block 4 at 1080p, 24 to 60 fps: ms for all the work between two frames of the film, two new frames on average, for which there are 41.7. All measured, 2026-12-23; the Quadro again on 2026-12-26. The Radeon and the Quadro
-with `bench --levels` at full load, the Radeon at 1.4 GHz; the phone, GPU and DSP together, while it plays on its battery, 1920 frames of the film with the GPU at 700 MHz at most ([android.md](android.md)).
-The time of one new frame is in the [README](../README.md#speed). The site reads this table.
-
-| device | ms per frame of the film, of 41.7: mean | P99 |
-|---|---:|---:|
-| Quadro RTX 6000 (2018) | 1.2 | 1.2 |
-| Radeon 780M | 8.4 | 9.0 |
-| Snapdragon 8 Elite Gen 5 | 17.9 | 18.9 |
-
 ## When new frames are missing
 
 - Two videos at once take twice the time of one.
@@ -68,12 +56,11 @@ The time of one new frame is in the [README](../README.md#speed). The site reads
 ## What each part of the engine is worth
 
 The engine does more than the network alone. Every part can be turned off on its own (`rife_options.off` and `output_filter` in `include/rife.h`, `off` and `output_filter` of the program, the plugin and the Python package, `--off` and `--filter` of bench); with all of them
-off it computes what PyTorch does from the same weights. The table says what changes when a part is off, at 1080p, measured on 2026-12-22 with the network of then, which was heavier than the present one; the 780M at 1.4 to 1.5 GHz. ms: for one new frame / for the two between two source frames, 24 to 60 fps. LPIPS:
+off it computes what PyTorch does from the same weights. The table says what changes when a part is off, at 1080p; the 780M at 1.4 to 1.5 GHz, 2026-12-22. ms: for one new frame / for the two between two source frames, 24 to 60 fps. LPIPS:
 over 115 pairs of X4K1000FPS, Inter4K and UVG, at 480 / 720 lines, block 3; + is worse.
 
 | off | Radeon 780M, 480 lines, block 3 | 780M, 720 lines, block 4 | Quadro RTX 6000, 480 lines, block 3 | Quadro, 720 lines, block 4 | LPIPS |
 |---|---:|---:|---:|---:|---:|
-| nothing: the time itself, ms | 3.2 / 4.2 | 9.2 / 10.6 | 0.71 / 0.84 | 1.76 / 2.01 | |
 | `shared_run` | 0 / +1.34 | 0 / +5.18 | 0 / +0.44 | 0 / +1.14 | +0.1 / -0.2% |
 | `local_correction` | +0.09 / +0.13 | +0.10 / +0.10 | +0.01 / +0.01 | +0.02 / +0.02 | -0.6 / -0.4% |
 | `correction` | -0.24 / -0.04 | -0.78 / -0.43 | -0.07 / -0.07 | -0.08 / -0.09 | +22 / +12% |
@@ -92,49 +79,10 @@ over 115 pairs of X4K1000FPS, Inter4K and UVG, at 480 / 720 lines, block 3; + is
 `rife_options.arithmetic` "int8" (`--arithmetic int8` of bench) computes the network with maps and most filters in 8 bits ([model_file.md](model_file.md)). It is off by default and needs a model file that holds both; the published ones do
 not yet. Its kernels need the matrix step 16 x 16 x 16 on fp16 and
 on 8-bit integers. The Radeon 780M has both. NVIDIA's drivers have the one on integers only with 32 input channels (550 on a Quadro RTX 6000, 595 on an RTX PRO 6000): there
-int8 is refused. ms, both kinds in turn at 1.4 GHz, 1080p, all parts on, the network of 2026-12-22; "24 to 60" is the work between two frames of the film, of 41.7 ms:
-
-| Radeon 780M | one new frame, fp16 | int8 | 24 to 60, fp16 | int8 |
-|---|---:|---:|---:|---:|
-| 480 lines, block 3 | 3.17 | 2.96 (-6%) | 4.14 | 3.90 (-6%) |
-| 720 lines, block 3 | 4.88 | 4.37 (-10%) | 5.84 | 5.34 (-9%) |
-| 720 lines, block 4 | 9.04 | 7.98 (-12%) | 10.36 | 9.27 (-11%) |
-| all lines, block 4 | | | 19.62 | 17.06 (-13%) |
+int8 is refused. On the Radeon a new frame at 1080p takes 6 to 13% less time with it, most at all lines (2026-12-22).
 
 The ResConvs of blocks 2 to 4 gain most (-18 to -41%), then the inputs of the blocks (-40 to -50%). The Encoder, the correction and the output frame stay as they are.
 
 ## What the engine delivers
 
-Weights of 2026-12-22. The model file through rife.cpp (NVIDIA, 16x16x16 matrix step) on the pairs of the study. LPIPS (AlexNet), lower is better, over the pairs of a set; the last column compares the mean with that of
-PyTorch in fp32 on the same pairs. Frames were RGB with 8 bits.
-
-| level | mean | P90 | P95 | P99 | maximum | PSNR, mean | against PyTorch |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| **1080p: DAVIS** (90 pairs) | | | | | | | |
-| 360 lines, block 3 | 0.1146 | 0.2161 | 0.2499 | 0.3409 | 0.4482 | 25.11 | -0.2% |
-| 480 lines, block 3 | 0.1139 | 0.2175 | 0.2568 | 0.3534 | 0.4593 | 25.26 | -0.1% |
-| 720 lines, block 3 | 0.1133 | 0.2183 | 0.2485 | 0.3724 | 0.4608 | 25.44 | -0.2% |
-| 720 lines, block 4 | 0.1114 | 0.2175 | 0.2445 | 0.3685 | 0.4528 | 25.54 | -0.2% |
-| all lines, block 4 | 0.1163 | 0.2208 | 0.2694 | 0.3948 | 0.5063 | 25.42 | -0.2% |
-| **1080p: UVG, 30 to 60 fps** (112 pairs) | | | | | | | |
-| 360 lines, block 3 | 0.0761 | 0.1285 | 0.1774 | 0.2163 | 0.2280 | 30.83 | -0.1% |
-| 480 lines, block 3 | 0.0738 | 0.1268 | 0.1727 | 0.1984 | 0.2091 | 31.13 | -0.1% |
-| 720 lines, block 3 | 0.0713 | 0.1251 | 0.1720 | 0.1949 | 0.2056 | 31.42 | -0.7% |
-| 720 lines, block 4 | 0.0696 | 0.1231 | 0.1742 | 0.1959 | 0.2099 | 31.53 | -0.9% |
-| all lines, block 4 | 0.0661 | 0.1217 | 0.1767 | 0.1988 | 0.2053 | 31.55 | -0.8% |
-| **1440p: X4K1000FPS at 1440p** (15 pairs) | | | | | | | |
-| 480 lines, block 3 | 0.0529 | 0.1001 | 0.1016 | 0.1040 | 0.1045 | 29.40 | -0.7% |
-| 720 lines, block 3 | 0.0510 | 0.0990 | 0.1021 | 0.1037 | 0.1041 | 29.74 | -0.6% |
-| 1080 lines, block 3 | 0.0512 | 0.0986 | 0.0991 | 0.0993 | 0.0993 | 29.99 | -0.7% |
-| 1080 lines, block 4 | 0.0505 | 0.0972 | 0.0980 | 0.0985 | 0.0986 | 30.05 | -0.8% |
-| all lines, block 4 | 0.0512 | 0.1021 | 0.1050 | 0.1064 | 0.1068 | 29.73 | -0.7% |
-| **4K: Inter4K** (36 pairs) | | | | | | | |
-| 480 lines, block 3 | 0.0273 | 0.0572 | 0.0901 | 0.1336 | 0.1517 | 34.38 | -0.1% |
-| 720 lines, block 3 | 0.0271 | 0.0563 | 0.0913 | 0.1311 | 0.1483 | 34.43 | +1.4% |
-| 1080 lines, block 3 | 0.0264 | 0.0539 | 0.0919 | 0.1271 | 0.1429 | 34.85 | +0.2% |
-| all lines, block 4 | 0.0254 | 0.0533 | 0.0896 | 0.1221 | 0.1395 | 35.14 | -0.3% |
-| **4K: X4K1000FPS** (15 pairs) | | | | | | | |
-| 480 lines, block 3 | 0.0695 | 0.1143 | 0.1185 | 0.1260 | 0.1279 | 28.69 | -0.5% |
-| 720 lines, block 3 | 0.0676 | 0.1156 | 0.1215 | 0.1240 | 0.1246 | 29.05 | -0.4% |
-| 1080 lines, block 3 | 0.0678 | 0.1127 | 0.1159 | 0.1211 | 0.1224 | 29.33 | -0.5% |
-| all lines, block 4 | 0.0716 | 0.1237 | 0.1260 | 0.1301 | 0.1312 | 28.85 | -0.4% |
+Through rife.cpp the LPIPS of a level is within 1% of that of PyTorch in fp32 from the same weights, at one place 1.4% worse (268 pairs of DAVIS, UVG, Inter4K and X4K1000FPS from 1080p to 4K, 2026-12-22).

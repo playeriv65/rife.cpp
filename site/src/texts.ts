@@ -15,12 +15,12 @@ const en = {
     play: 'Play',
   },
   // about, value, unit, what. The size is that of the package for the command line, program and model
-  facts: (ms: string, watts: string) =>
+  facts: (ms: string, watts: string, megabytes: string) =>
     [
       ['', ms, 'ms', 'One 4K frame on integrated graphics'],
       ['', watts, 'W', 'Whole-phone power, 1080p in real time'],
       ['', 'Cross-platform', '', 'Built on Vulkan, for NVIDIA, AMD and Qualcomm'],
-      ['~', '13', 'MB', 'Program and model'],
+      ['~', megabytes, 'MB', 'Program and model'],
     ] as [string, string, string, string][],
   fast: (times: string) => `${times}x the speed of TensorRT`,
   others: 'One 1080p frame, Quadro RTX 6000',
@@ -79,7 +79,7 @@ const en = {
   links: [
     ['docs/vulkan.md', 'Vulkan engine'],
     ['docs/cuda.md', 'CUDA engine'],
-    ['docs/levels.md', 'Performance and quality data'],
+    ['docs/numbers.md', 'Speed, size and power'],
     ['docs/model_file.md', 'Model files'],
     ['#build', 'Build guide'],
     ['LICENSE', 'Apache License 2.0'],
@@ -97,11 +97,11 @@ const zh: typeof en = {
   download: '下载',
   other: 'English',
   film: { ours: '补帧后 60 fps', original: '原片 24 fps', divider: '补帧和原片的分界线', pause: '暂停', play: '播放' },
-  facts: (ms, watts) => [
+  facts: (ms, watts, megabytes) => [
     ['', ms, 'ms', '集成 GPU 生成一帧 4K 画面'],
     ['', watts, 'W', '手机 1080p 实时补帧，整机功耗'],
     ['', '跨平台', '', '使用 Vulkan\n支持 NVIDIA、AMD、高通'],
-    ['约', '13', 'MB', '程序与模型总大小'],
+    ['约', megabytes, 'MB', '程序与模型总大小'],
   ],
   fast: (times) => `速度达到 TensorRT 的 ${times} 倍`,
   others: '生成一帧 1080p，Quadro RTX 6000',
@@ -156,7 +156,7 @@ const zh: typeof en = {
   links: [
     ['docs/vulkan.md', 'Vulkan 引擎'],
     ['docs/cuda.md', 'CUDA 引擎'],
-    ['docs/levels.md', '性能与画质数据'],
+    ['docs/numbers.md', '速度、大小与功耗'],
     ['docs/model_file.md', '模型文件'],
     ['#build', '编译指南'],
     ['LICENSE', '许可证 Apache 2.0'],

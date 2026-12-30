@@ -31,7 +31,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `web` | WebGPU: TypeScript library, page, browser extension, and its code for the browser of RIFE Kit on Android (`web/README.md`) | `src/engine/webgpu` and the kernels, at build time |
 | `app` | panel; runs the program, has no logic of its own | - |
 | `server` | the receiver of the reports that people send from RIFE Kit, one file of Python for the server of the site, and its systemd units (docs/release.md, "Reports") | - |
-| `site` | the page of rife.cpp, with one section about RIFE Kit (Astro, static, zh and en; motion follows the scrolling and is left out where less is wished for), the page `mpv-lazy`, a sitemap and the scripts that put it, RIFE Kit in the browser, the packages and the models together (`build.mjs`) and copy them to a server (`publish.sh`): docs/release.md | what it announces, read from `models/models.json`, `docs/kit_release_notes.md`, `docs/levels.md`, `docs/android.md`, `docs/plan.md`, `README.md` and the packages |
+| `site` | the page of rife.cpp, with one section about RIFE Kit (Astro, static, zh and en; motion follows the scrolling and is left out where less is wished for), the page `mpv-lazy`, a sitemap and the scripts that put it, RIFE Kit in the browser, the packages and the models together (`build.mjs`) and copy them to a server (`publish.sh`): docs/release.md | what it announces, read from `docs/numbers.md`, `models/models.json`, `docs/kit_release_notes.md` and the packages |
 
 - What the engine needs or uses of a GPU is decided and named in one place, `vulkan.cpp` (`describe`, `missing`, `features_of`); `rife_describe_gpu`, `device.describe` and the page "This device" only pass it on.
   With `RIFE_OPPONENTS` (CMake) `opponents.cpp` makes the two methods that RIFE Kit shows beside the network, DIS and MEMC (shaders/opponents, docs/vulkan.md). The library `rife` never has them.
@@ -75,6 +75,11 @@ uv build --wheel python                   # the Python package; takes the defaul
 - `tools/ci.sh lint` runs clang-tidy 23 once per file. By hand it may need `--extra-arg=-resource-dir=$(clang++ -print-resource-dir)`. With a CUDA build of torch: `uv sync --no-group cpu --group cu130`.
 - Tests that play in real time are skipped when other programs kept the processors busy meanwhile; `pytest -rs` says so. Run them on a quiet machine after changes of the plugin.
 - The picture of the network is checked against `tests/reference.py`, which is checked against the released PyTorch code.
+
+## Numbers
+
+- A new measurement of size, speed or power replaces its row in `docs/numbers.md`, and in the same commit everything that quotes it (`tests/test_numbers.py`; `python tools/speed_pictures.py` draws the pictures). No history, no two values for one thing.
+- Numbers in texts for other projects are copied from there, never from memory or an older text.
 
 ## Traps
 

@@ -36,8 +36,8 @@ clocks differ between generations. To try one takes a phone or tablet with USB d
 
 It says whether the DSP can be used (generation, on-chip memory, a product of the matrix unit in fp16, which some chips lack) and whether the output frames are right. Then the cable is unplugged, and it
 measures videos with 24 frames per second at 60: time, late frames, power and temperature of the GPU alone at all levels of 1080p and 4K, and of the DSP. If its frames are right, the generation goes
-from `kUntested` to `kTested` in `hexagon.cpp`. On v81 the programs for v73, v75 and v79 compute the right frames too, in 7.9, 6.5 and 6.5 ms
-per new frame and output instead of 6.5 (1080p, network 720 lines, block 4, the network before 2026-12-23).
+from `kUntested` to `kTested` in `hexagon.cpp`. On v81 the programs for v73, v75 and v79 compute the right frames too, those for v75 and v79 in the same time,
+that for v73 in a fifth more.
 
 | Hexagon | chips, on-chip memory [1] | fp16 matrix unit for a process without root | here |
 |---|---|---|---|
@@ -138,16 +138,12 @@ frame, of which there are 41.7; none was late. 720 lines: 1080p, the published m
 - 700 MHz takes less than 1200 MHz at every level, with the DSP or without it.
 - What the DSP always gives is time: 26 to 50% less in the mean, 34 to 53% at P99.
 
-## Measured with the network before 2026-12-23
+## What was decided by measurements
 
-It computed features and block 4 at full resolution, and the DSP does not run it any more. What was decided with it:
-
-- Catmull-Rom instead of B-spline: 0.2 W less at 1080p, 0.6 to 1.2 W at 4K.
-- **Voltage level of the DSP**, 1080p, network 1080 lines, block 4, 30 to 60 (first version, no correction, Catmull-Rom): level 0, the highest, 4.45 W, 9.8 ms; 4 3.42 W, 10.5 ms; 2 (SVS) **2.96 W**,
-  11.7 ms; 1 3.18 W, 14.8 ms. At 4K, 24 to 60: 4 5.34 W, 2 5.08 W, 1 4.99 W. So level 2 is the default.
-- **Luma, features and what goes from block to block with 8 bits** (the arithmetic int8, the DSP in fp16), so that the GPU samples half the bytes: 1080p, 24 to 60, 720 lines, block 4 9.45 ms per source frame
-  instead of 9.64, 480 lines, block 3 4.81 instead of 4.88. Not worth its code; it was taken out again.
-- Switching off the units between two frames costs 0.7 ms (clock votes) or 2.1 ms (matrix unit, whose memory is then empty) per frame and made the chip no cooler.
+- **Voltage level of the DSP**: 2 (SVS). With level 0, the highest, the whole phone takes half as much power again for a sixth less time; level 1 takes more at 1080p and as much at 4K, and is slower.
+- **B-spline and not Catmull-Rom**, though it takes 0.2 W more at 1080p and 0.6 to 1.2 W at 4K: its pictures are better ([levels.md](levels.md)).
+- **Maps between the blocks in fp16.** With 8 bits the GPU samples half the bytes, which gains 2% of a frame.
+- **The units stay on between two frames.** Switching them off costs 0.7 ms (clock votes) or 2.1 ms (matrix unit, whose memory is then empty) per frame and makes the chip no cooler.
 
 ## How it works
 

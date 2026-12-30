@@ -24,7 +24,7 @@ An emulator or a Chromebook with x86-64 would need another 0.6 MB; add `x86_64` 
 
 | | bytes | what it costs |
 |---|---:|---|
-| `librife.so` of 0.2.1 with its kernels compressed | 1,090,629 | |
+| `librife.so` of the release with its kernels compressed | 1,090,629 | |
 | the engine and its functions for Kotlin in one file; without the network on the processor, CUDA, tuning and measuring; without the kernels for the matrix units of AMD, NVIDIA and Intel, 8 bits, NVIDIA's pointers and the DSP | 777,597 | nothing: no phone and no function of the package reaches them |
 | `-Oz` | 714,148 | the processor only copies pictures |
 | files without the streams of C++, and no names of C++ in the message of a crash | 600,524 | `_ZN7Failure` in place of `Failure` |
@@ -51,7 +51,7 @@ Measured on the OnePlus 15 on 2026-12-29, level `QUALITY`, the phone not cooled:
 | memory of the process, of which 26 MB graphics | 170 to 200 MB |
 | Media3, 10 s of 1080p from 30 to 60: export without the effect; with it | 2.1 s; 5.1 s |
 
-- Later that day the engine learned RGB networks and shared memory: `librife_jni.so` takes 616 KB compressed instead of the 557 KB in that APK.
+- With RGB networks and shared memory, which came after that table, `librife_jni.so` takes 616 KB compressed.
 - **Slow motion** through Media3: at a quarter of the speed every one of 1139 frames came 16.7 ms after the one before.
 - **HDR** through Media3 (PQ, and HLG from an AV1 file): in flat patches a new frame is at most 1.1 of 1023 away from its neighbours, 0.1 on average, a ramp has no larger steps than in the given frames, and the
   file keeps its curve, BT.2020 and the data of the mastering display. An HDR frame is computed as RGB of 16 bits.
@@ -206,57 +206,21 @@ What `Vulkan::ask_for_clock` (`src/engine/vulkan/android.cpp`) does, once for ea
 - GPUs whose clock the kernel sets, not the GPU's own controller, take no percentage. There the engine leaves the driver as it is.
 - `VK_QCOM_queue_perf_hint` is made for this; the driver of this phone (0842.21) does not have it.
 
-`bench/clock` checks it with a second process: before this 14 ms per new frame became 6.4 after the other program and stayed there. The clock can be read without root: `kgsl_buslevel` and `kgsl_pwrlevel` in `/sys/kernel/tracing/events/kgsl` carry the
+`bench/clock` checks it with a second process. The clock can be read without root: `kgsl_buslevel` and `kgsl_pwrlevel` in `/sys/kernel/tracing/events/kgsl` carry the
 level, 0 for 1200 MHz, 5 for 726 and 6 for 646.
 
-In RIFE Kit on 2026-12-29, 1080p from 24 to 60 with 720 lines and block 4 on GPU and DSP, a second program working for half a second at the start of each film. The first two rows: 12 films of 9 s, ms per source frame from the player's report, which
-came for 8 and 10 of them (P95 and P99: the mean of the reports). Watts: films of 40 to 50 s at a fixed brightness, disturbed in
-the same way or by the notifications; before, the three of six in which that took effect; after, all six:
-
-| | films at 1200 MHz | GPU busy | ms per source frame, of 41.7: mean, P95, P99, max | late | W, whole phone |
-|---|---:|---:|---|---:|---|
-| limit alone | 12 of 12 | 20% | 11.0, 23.2, 33.0, 43 | 1 of 1925 | 3.24 (3.19 to 3.32, three films) |
-| as it is now | 0 of 12 | 33% | 14.1, 22.8, 33.3, 51 | 3 of 2407 | 2.53 (2.38 to 2.99, six films) |
-
-Without a disturbance the limit alone holds too, at 2.4 and 2.7 W. Ten minutes of playback: battery 30.9 to 31.3 C, glass 32 C, no sample above 726 MHz, distances between the pictures in the first and the last two minutes the same (mean 16.7, P95 and
-P99 16.6, max 33 ms).
+In RIFE Kit on 2026-12-29, 1080p from 24 to 60 with 720 lines and block 4 on GPU and DSP, a second program working for half a second at the start of each of 12 films: none ran at 1200 MHz, 14.1 ms per source frame of 41.7 (P95 22.8, P99 33.3, max 51),
+3 of 2407 late, 2.53 W for the whole phone (2.38 to 2.99, six films). With the limit alone every one of them ran at 1200 MHz, at 3.24 W. Ten minutes of playback: battery 30.9 to 31.3 C, glass 32 C, no sample above 726 MHz.
 
 RIFE Kit's browser takes the limit for the process with 700 MHz as the lowest and the highest clock (`WebPages.hold`), because WebGPU is late when a page draws and the clock falls. Another program ends that too, until the GPU has slept. If the app's
 player has shown a film before, its limit without a lowest clock stays.
 
 ### Measured
 
-The whole phone, on its battery, with a film of 24 frames per second from its decoder, shown at 60 Hz (`bench/screen`, 2026-12-23); 40 s, two passes in opposite order; screen at 96 nits, a dark film; GPU and DSP together. `bench/screen`
-hands the new frames to the display without drawing them; a player takes more, see below. No frame of 1920 was late in any row:
-
-| level | GPU at most | ms per source frame, of 41.7: mean, P90, P95, P99, max | W, whole phone |
-|---|---:|---|---:|
-| 1080p as it is | | | 0.6 |
-| 1080p, 720 lines, block 4 | 1200 MHz | 10.8, 11.2, 11.3, 12.0, 19 | 2.8 |
-| | 700 MHz | 17.9, 18.4, 18.5, 18.9, 21 | **2.1** |
-| 1080p, all lines, block 4 | 1200 MHz | 16.8, 17.1, 17.3, 17.9, 23 | 4.2 |
-| | 700 MHz | 29.9, 30.6, 30.7, 31.3, 35 | **3.0** |
-| 4K as it is | | | 0.6 |
-| 4K, 1080 lines, block 3, output with the 1272 lines of the screen | 1200 MHz | 11.1, 11.4, 11.6, 12.0, 20 | 3.3 |
-| | 700 MHz | 18.3, 18.6, 18.8, 19.2, 22 | **2.3** |
-| 4K, 1080 lines, block 4, output with 1272 lines | 1200 MHz | 19.1, 19.4, 19.5, 20.0, 23 | 5.0 |
-| | 700 MHz | 32.3, 35.0, 35.1, 35.5, 39 | **3.5** |
-
-In a player (mpvEx with `players/mpv`'s filter, which also draws the picture with the GPU), 12 minutes each at the best level of then (4K: 1080 lines, block 3), one behind the other, without a pause to cool:
-
-| | GPU at most | ms per source frame, of 41.7: mean, P90, P95, P99, max | late | W, whole phone | glass at the end |
-|---|---:|---|---:|---:|---:|
-| 1080p (1920 x 800) | 700 MHz | 25.7, 27.2, 27.8, 30.2, 35 | 0 of 16835 | 2.9 | 32 C |
-| 4K, output with 1272 lines | 700 MHz | 33.5, 37.4, 38.3, 39.9, 52 | 48 of 17078 | 3.9 | 36 C |
-| 1080p (1920 x 800) | 1200 MHz | 14.6, 15.5, 16.0, 18.0, 24 | 0 of 16835 | 4.1 | 39 C |
-
-The film alone takes 0.9 W there. The 4K row is the best level itself, not a lower one that the player had gone down to: at 700 MHz it needs four fifths of the time. Its 48 late frames were not seen, because the filter
-keeps some frames ahead: the screen dropped none.
+The limit of 700 MHz takes a quarter to a third off the power of the whole phone, 2.1 instead of 2.8 W at 1080p with 720 lines and block 4, and no frame is late: a frame of the film then takes 1.6 times as long, of the 41.7 ms that there are
+(`bench/screen`, 2026-12-23). What playback takes in RIFE Kit is in the next two sections.
 
 Below 700 MHz little is left to save (500 MHz: 0 to 0.1 W). What the screen can add: all white it takes the phone to 0.7 W at 96 nits and to 1.6 W at 465 nits.
-
-GPU alone, black screen, 1080p, 720 lines, block 4, a run of the network for every output: 4.6 W, 22.3 ms per source frame at 1200 MHz; at 700 MHz 344 of 1920 frames were late. With the DSP: 3.0 W, 12.6 ms and 2.3 W,
-21.1 ms.
 
 Tried without gain: sleeping instead of waiting for the DSP with a stopped core takes 0.1 s of CPU time per second instead of 0.2 to 0.3, but no less power, and P99 gets 2 ms longer.
 
@@ -302,13 +266,12 @@ So the player takes 0.46 W more for new frames than the engine alone:
 The browser takes 0.14 W more than the player: the page's own video goes on unseen, so two decoders run, with 0.25 s more of CPU time per second.
 The screen ran at 90 Hz in these rows; at 60 Hz the player took the same in 20 s each (0.76 and 2.21 W).
 
-Since then mpv draws a film with its own pixels, or as large as on a screen of 1920 x 1080 if it is smaller, and the display scales that to the 1272 lines of the screen (`FilmSurface.kt`), in the player and in the browser: 1.96 instead of 2.13 W, GPU busy 12 instead of 15%, no late frame (1080p, 720/4, 30 s each, A B A B, the same day). A 4K film is still drawn with all lines of the screen.
+These rows are from before mpv drew less: it draws a film with its own pixels, or as large as on a screen of 1920 x 1080 if it is smaller, and the display scales that to the 1272 lines of the screen (`FilmSurface.kt`), in the player and in the browser: 1.96 W with new frames, 0.17 less, no late frame (1080p, 720/4, 30 s each, A B A B, the same day). A 4K film is still drawn with all lines of the screen.
 
 ## An Adreno without matrix instructions
 
 Adreno 732 (Snapdragon 7+ Gen 3), driver 762.36, measured on a Xiaomi Pad 7 on 2026-12-23. It has no `VK_KHR_cooperative_matrix`, so `plain.slang` computes the
-convolutions of blocks 0 to 3, `planes.slang` the others. The numbers here are of the kernels before `plain.slang` was written anew; nobody has run the new ones on this GPU. An Adreno 840 without its matrix
-instructions went from 12.5 to 5.5 ms at 720 lines and block 3.
+convolutions of blocks 0 to 3, `planes.slang` the others. Nobody has run the present `plain.slang` on this GPU.
 
 - The kernels with more than 8 KB of filter in a uniform buffer wrote nothing there, without an error: the ResConvs of block 4, whose picture was wrong (34.5 dB), and with fp32 filters also the
   encoder's. So these layers take launches of 8 or 16 output channels, as with matrix instructions. A small kernel that reads 16 KB computes rightly, so the size alone is not the cause.
@@ -317,49 +280,25 @@ instructions went from 12.5 to 5.5 ms at 720 lines and block 3.
 - **fp16 is the slow arithmetic**: `fma` on fp16 reaches 0.31 TFLOPS, on fp32 1.45. An Adreno 840 has it the other way round, 7.2 and 3.7. The ResConvs run at 0.24 TFLOPS and the encoder at 0.23, close to
   that limit.
 
-What was tried for the ResConvs, 1080p with 480 lines, block 3, ms per new frame with all pictures right (64.7 to 65.1 dB). "4 x 1": a lane computes 4 output channels of 1 pixel; maps and filters are read
-16 bytes at a time:
-
-| maps, filters | lane | block 0 | block 1 | block 2 | block 3 | whole frame |
-|---|---|---:|---:|---:|---:|---:|
-| before: buffers, 8 bytes at a time | 4 to 32 x 1 | 2.5 | 2.6 | 5.2 | 5.1 | 28.7 |
-| buffers | 4 x 1 | 1.98 | 2.02 | 3.84 | 6.12 | 26.7 |
-| | 8 x 1 | 4.03 | 3.13 | 3.97 | 6.50 | 30.4 |
-| | 8 x 2 | 3.75 | 2.87 | 3.09 | 4.52 | 26.5 |
-| | 4 x 4 | 2.48 | 2.18 | 2.68 | 4.07 | 25.6 |
-| | 8 x 4 | 5.58 | 3.59 | 3.45 | 4.96 | 31.3 |
-| | 16 x 4 | 9.53 | 6.41 | 4.79 | 7.85 | 43.0 |
-| maps as an image, filters in a buffer | 8 x 2 | 3.39 | 2.80 | 3.10 | 4.96 | 26.5 |
-| | 4 x 4 | 2.26 | 2.02 | 2.61 | 3.95 | 25.2 |
-| | 8 x 4 | 5.15 | 3.31 | 3.53 | 4.83 | 30.4 |
-| both as images | 8 x 4 | 6.95 | 4.50 | 4.74 | 6.79 | 39.2 |
-| buffers, 8 bytes at a time | 8 x 2 | 3.63 | 2.72 | 2.96 | 4.34 | 26.6 |
-| filters in constant registers, a layer in many launches | 8 x 1 | 37.4 | 21.5 | 10.9 | 9.0 | 96.7 |
-
-The engine has 8 x 4 from buffers now, with the sums split over several lanes, which none of these had. Next: multiply and add apart instead of `fma`, which may be what the driver has to imitate in fp16, and sums in fp32. On an Adreno 840 without its matrix instructions
+Maps and filters lie in buffers there: maps as images gain 3% at most, filters as images or in constant registers make a frame 1.3 to 3 times as long (2026-12-23). Next: multiply and add apart instead of `fma`, which may be what the driver has to imitate in fp16, and sums in fp32. On an Adreno 840 without its matrix instructions
 the first changes nothing, and the second takes 5% longer.
 
 ## Phones and tablets of a device farm
 
 `bench/lab` on 2026-12-28 and 29, 1080p with 8 bits, the plain kernels. Pictures against PyTorch: every level right (64 dB and more, a wrong one is below 55). Times in ms per new frame, from the submission to the end of the wait for the
-GPU, mean / P99. "Before": maps and filters in buffers, waves as the driver likes. 24 to 60 frames per second leave 20.8 ms for a new frame:
+GPU, mean / P99. 24 to 60 frames per second leave 20.8 ms for a new frame:
 
 | device | GPU, driver | | 720/4 | 720/3 | 360/3 |
 |---|---|---|---:|---:|---:|
-| Galaxy Tab S10+ (MT6989) | Mali-G720-Immortalis MC12, r44p1 | before | 278.3 / 288.3 | 168.4 / 172.4 | 48.9 / 50.5 |
-| | | now | 13.7 / 15.1 | 9.3 / 10.5 | 5.7 / 6.4 |
-| Lenovo Tab P12 (MT6877) | Mali-G68 MC4, r49p1 | before | 1310.5 / 1332.2 | 611.8 / 612.9 | 196.8 / 205.0 |
-| | | now | 89.7 / 91.6 | 56.3 / 57.5 | 26.7 / 27.4 |
-| Galaxy A15 5G | Mali-G57 MC2, r38p1 | before | 2444.5 / 2448.9 | 1458.1 / 1461.0 | 413.1 / 414.1 |
-| | | the search | 402.5 / 405.6 | | 69.0 / 70.1 |
-| Pixel 10 (Tensor G5) | PowerVR DXT-48-1536, 25.1@6794074 | before | 72.0 / 76.3 | 43.9 / 46.0 | 20.5 / 22.6 |
-| | | now | 57.5 / 60.5 | 39.3 / 41.4 | 18.6 / 21.1 |
-| Galaxy S24 (Exynos 2400) | Xclipse 940, 24.0.545 | before | 516.3 / 534.0 | 458.2 / 469.4 | 131.0 / 132.8 |
+| Galaxy Tab S10+ (MT6989) | Mali-G720-Immortalis MC12, r44p1 | | 13.7 / 15.1 | 9.3 / 10.5 | 5.7 / 6.4 |
+| Lenovo Tab P12 (MT6877) | Mali-G68 MC4, r49p1 | | 89.7 / 91.6 | 56.3 / 57.5 | 26.7 / 27.4 |
+| Galaxy A15 5G | Mali-G57 MC2, r38p1 | the search | 402.5 / 405.6 | | 69.0 / 70.1 |
+| Pixel 10 (Tensor G5) | PowerVR DXT-48-1536, 25.1@6794074 | | 57.5 / 60.5 | 39.3 / 41.4 | 18.6 / 21.1 |
 
 - **Mali: maps and filters through the texture unit** ("Without a matrix unit" in docs/vulkan.md). On the G68 large maps as images with filters in uniform buffers, as on Adreno, take 219.5 ms at 720/4 instead of 89.7. The A15 ran the kernels
   that a search of 20 minutes found; those of the engine have been changed after that run.
 - **PowerVR: large maps as images**, filters in uniform buffers, as on Adreno (timed with `bench --as registers`).
-- **Xclipse: waves of 32.** The driver computes in waves of 64 lanes unless it is asked for others. With 32 the GPU takes 213 instead of 516 ms at 720/4 and 150 instead of 458 at 720/3 (`bench --as lanes=32`), and the engine asks for them now.
+- **Xclipse 940 (Galaxy S24, Exynos 2400): waves of 32.** The driver computes in waves of 64 lanes unless it is asked for others, which takes more than twice as long. With 32 the GPU takes 213 ms at 720/4 and 150 at 720/3 (`bench --as lanes=32`), and the engine asks for them.
   Images make no difference there. The WebView has no WebGPU adapter.
 - **Under permanent load** the Tab S10+ at 720/4 takes 14.6 / 16.3 ms in the first minute and 16.0 / 17.3 in the seventh, from 21 C on; the Tab P12 keeps its times.
 - **How far from the limit.** For 256 multiply-adds a lane loads 12 texels of 16 bytes. `probe` gets 41 billion of those per second on the G720, which is 870 billion multiply-adds: its large layers reach 700 to 900, the small ones of

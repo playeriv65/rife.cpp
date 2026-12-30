@@ -55,21 +55,21 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 | `level` | Radeon 780M（笔记本核显，2.7 GHz） | Quadro RTX 6000（2018 年） | Tesla V100（2017 年），没用矩阵单元 | L40S |
 |---|---:|---:|---:|---:|
-| `all/4` | 11.1 | 2.15 | 3.01 | 0.98 |
-| `720/4`，默认 | 6.2 | 1.41 | 1.92 | 0.65 |
-| `720/3` | 3.9 | 1.02 | 1.46 | 0.49 |
-| `480/3` | 2.9 | 0.85 | 1.28 | 0.43 |
-| `360/3` | 2.6 | 0.73 | 1.08 | 0.39 |
+| `all/4` | 11.1 | 2.21 | 3.01 | 0.98 |
+| `720/4`，默认 | 6.2 | 1.49 | 1.92 | 0.65 |
+| `720/3` | 3.9 | 1.09 | 1.46 | 0.49 |
+| `480/3` | 2.9 | 0.95 | 1.28 | 0.43 |
+| `360/3` | 2.6 | 0.86 | 1.08 | 0.39 |
 
-用源代码里的测速程序 `bench` 在满载下一张接一张地测，2026-12-26 和 2026-12-28。画面是三个全尺寸平面（4:4:4），4:2:0 的视频用时更少。780M 的频率取决于笔记本：1.4 GHz 时显卡要算 1.5 倍的时间。P95、P99、手机和更多显卡见 [docs/vulkan.md](docs/vulkan.md#one-new-frame-end-to-end-2026-12-28)。
-从 0.2 版起，NVIDIA RTX 20 系及以后的显卡可以用 `backend=cuda`，画面只有舍入误差的差别。在 Quadro RTX 6000、A40 和 L40S 上用时少 3%～13%：[docs/cuda.md](docs/cuda.md)。
+满载下一张接一张地测，画面是三个全尺寸平面（RGB 或 4:4:4），4:2:0 的视频用时更少。780M 的频率取决于笔记本：1.4 GHz 时显卡要算 1.5 倍的时间。P99、手机、文件大小、第一次启动，以及每个数的测法和日期见 [docs/numbers.md](docs/numbers.md)。
+NVIDIA RTX 20 系及以后的显卡可以用 `backend=cuda`，画面只有舍入误差的差别，在 Quadro RTX 6000 上用时少 6%～20%：[docs/cuda.md](docs/cuda.md)。
 24 帧补到 60 帧时，每个新画面有 20.8 ms 可用。级别写成“网络最多看到的行数/算到第几级”；`all/4` 是整幅画面跑完整个网络；1080p 下它的 LPIPS（衡量看得见的误差）不比 `720/4` 好。常用的有三个名字：`level=smooth`（360/3）、`balanced`（720/3）、`quality`（720/4），播放时按显卡的速度决定。见 [docs/levels.md](docs/levels.md)。
 
-和其他程序的对比：Quadro RTX 6000，端到端用时，从提交一张新画面到等显卡算完，2026-12-26。前五项跑原版 RIFE 4.25 lite，后两项是自带的模型。[测法](docs/vulkan.md#beside-other-engines-on-one-card-2026-12-26)。
+和其他引擎的对比：Quadro RTX 6000，测法相同。前六项跑 RIFE 4.25 lite 的原版权重，后两项是自带的模型。[版本和设置](docs/numbers.md#beside-other-engines-ms)。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.zh.svg">
-  <img alt="Quadro RTX 6000 上 1080p 算一张新画面的毫秒数：ncnn 19.7，PyTorch 16.6，ONNX Runtime（CUDA）15.1，TensorRT 6.4，rife.cpp 用相同模型 2.6，用自带模型 1.4 和 1.0" src="docs/images/speed-light.zh.svg">
+  <img alt="Quadro RTX 6000 上 1080p 算一张新画面的毫秒数：ncnn 19.2，PyTorch 16.6，ONNX Runtime（CUDA）15.1，ncnn 关闭 Winograd 14.0，TensorRT 6.4，rife.cpp 用相同模型 3.0，用自带模型 1.5 和 1.1" src="docs/images/speed-light.zh.svg">
 </picture>
 
 ## 哪些地方是近似的

@@ -30,19 +30,19 @@ Against the reference on 161 pictures of films in 1080p, 24 to 60 frames per sec
 ## Speed
 
 ms per source frame of a film in 1080p with its two new frames, as from 24 to 60 frames per second, which leaves 41.7. Xeon Gold 5218 (2019, 2.3 GHz, up to 3.9), 200 frames after 20 to warm up, 2026-12-27. The process may use so
-many cores, and of 4 and more it leaves one free. "Before": the first version of this engine, on the same cores, all of which it used.
+many cores, and of 4 and more it leaves one free.
 
-| `level` | cores | mean | P90 | P95 | P99 | most | mean before |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| `360/3` | 1 | 107.0 | 110.3 | 114.8 | 149.0 | 151.6 | 208 |
-| | 4 | 39.1 | 41.9 | 43.0 | 45.5 | 51.3 | 56.2 |
-| | 8 | 19.5 | 20.5 | 21.1 | 25.4 | 27.8 | 31.5 |
-| `480/3` | 1 | 126.3 | 131.0 | 134.4 | 140.3 | 156.1 | 247 |
-| | 4 | 46.7 | 49.5 | 50.1 | 55.9 | 61.8 | 67.1 |
-| | 5 | 36.3 | 38.6 | 39.6 | 44.1 | 51.8 |  |
-| | 8 | 23.2 | 24.2 | 25.2 | 27.1 | 30.8 | 37.6 |
-| `720/3` | 8 | 31.8 | 33.2 | 33.7 | 38.2 | 41.5 |  |
-| `720/4` | 8 | 55.9 | 59.1 | 60.6 | 64.8 | 66.5 |  |
+| `level` | cores | mean | P90 | P95 | P99 | most |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `360/3` | 1 | 107.0 | 110.3 | 114.8 | 149.0 | 151.6 |
+|  | 4 | 39.1 | 41.9 | 43.0 | 45.5 | 51.3 |
+|  | 8 | 19.5 | 20.5 | 21.1 | 25.4 | 27.8 |
+| `480/3` | 1 | 126.3 | 131.0 | 134.4 | 140.3 | 156.1 |
+|  | 4 | 46.7 | 49.5 | 50.1 | 55.9 | 61.8 |
+|  | 5 | 36.3 | 38.6 | 39.6 | 44.1 | 51.8 |
+|  | 8 | 23.2 | 24.2 | 25.2 | 27.1 | 30.8 |
+| `720/3` | 8 | 31.8 | 33.2 | 33.7 | 38.2 | 41.5 |
+| `720/4` | 8 | 55.9 | 59.1 | 60.6 | 64.8 | 66.5 |
 
 On ARM, Neoverse-N1 (2019), measured alike with a clip of Tears of Steel, 2026-12-28:
 

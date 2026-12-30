@@ -57,7 +57,7 @@ RIFE 4.25 lite against the PyTorch code of its author with fp32, 10 pairs of ani
 | the author's code with fp16 | 0.174 | 0.909 | 98 |
 | the same weights folded to luma, Vulkan | 0.771 | 1.404 | 236 |
 
-At 1080p a new frame and its output take 2.60 ms on that card with Vulkan, folded to luma 2.30; on an Adreno 840 18.4 and 16.4 ms.
+At 1080p a new frame and its output take 2.65 ms of the GPU on that card with Vulkan, folded to luma 2.33; on an Adreno 840 18.4 and 16.4 ms.
 
 `tools/convert.py` writes it for weights that see RGB, and with `--luma` a file for luma: the filters of the three colours added up. That network is faster and gives the same picture for grey frames, another one for colours.
 
