@@ -7,6 +7,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -31,6 +32,8 @@ def tree(folder):
 
 class Kit:
     """The program with what it puts into players, and a computer whose only place for players is `computer`"""
+
+    lock = None
 
     def __init__(self, folder, model, monkeypatch):
         self.parts, self.computer = folder / 'kit/tools/players', folder / 'computer'
@@ -77,7 +80,8 @@ class Kit:
         (folder / KEYS).write_bytes(keys.encode())
         return folder
 
-    def pot(self, name='PotPlayer 播放器', **settings):
+    def pot(self, name='PotPlayer 播放器', runs=False, **settings):
+        self.potplayers(alone=runs)
         folder = self.computer / name
         (folder / 'VapourSynth').mkdir(parents=True)
         for file in ('PotPlayerMini64.exe', 'PotPlayer64.dll', 'VapourSynth/Histogram.vpy'):
@@ -85,13 +89,24 @@ class Kit:
         self.registry.write_text(json.dumps(settings))
         return folder
 
+    def potplayers(self, alone):
+        """No test sets PotPlayer up while another one, in any process, has a PotPlayer that runs: the program looks at the whole computer"""
+        if sys.platform != 'win32':
+            import fcntl
+
+            self.lock = (Path(tempfile.gettempdir()) / f'rife-tests-potplayer-{os.getuid()}').open('w')
+            fcntl.flock(self.lock, fcntl.LOCK_EX if alone else fcntl.LOCK_SH)
+
     def settings(self):
         return json.loads(self.registry.read_text(encoding='utf-8'))
 
 
 @pytest.fixture
 def kit(tmp_path, small_model, monkeypatch):
-    return Kit(tmp_path, small_model, monkeypatch)
+    made = Kit(tmp_path, small_model, monkeypatch)
+    yield made
+    if made.lock:
+        made.lock.close()
 
 
 def test_finds_players_and_says_what_can_be_done(kit):
@@ -423,7 +438,7 @@ def test_potplayer_with_its_settings_in_a_file_is_left_alone(kit, elsewhere):
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='starts a copy of `sleep`')
 def test_every_potplayer_has_to_be_closed(kit, tmp_path):
-    player = kit.pot()
+    player = kit.pot(runs=True)
     other = tmp_path / 'elsewhere/PotPlayerMini64.exe'
     other.parent.mkdir()
     shutil.copy(shutil.which('sleep'), other)
