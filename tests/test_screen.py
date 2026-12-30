@@ -1,6 +1,6 @@
 """Films on a screen with a beat, drawn and given new frames by a real GPU that nobody else is using. No runner of CI can do that; tools/nightly.py does:
 
-RIFE_GPU=<UUID> python app/window_test/screen.py 2560 1440 100 pytest -m screen"""
+RIFE_GPU=<UUID> python tests/screen.py 2560 1440 100 pytest -m screen"""
 
 import json
 import os

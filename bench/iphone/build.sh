@@ -19,5 +19,5 @@ cp "$clips"/*.bin "$app/"
 cp "$root/LICENSE" "$root/NOTICE" "$app/"
 # conv.metal and encoder.metal with their headers as one text, for kernels that are compiled on the phone
 cat "$metal"/{kernel_args.h,matrix.h,conv.metal,encoder.metal} | grep -vE '^#(pragma once|include ")' > "$app/kernels.metal"
-for scale in 2 3; do sips -s format png -z $((60 * scale)) $((60 * scale)) "$root/app/windows/runner/resources/app_icon.ico" --out "$app/icon@${scale}x.png" > /dev/null; done
+for scale in 2 3; do sips -s format png -z $((60 * scale)) $((60 * scale)) "$root/cmake/rife.ico" --out "$app/icon@${scale}x.png" > /dev/null; done
 if [ $platform = iPhoneOS ]; then (cd "$out" && zip -qr rife-test.ipa Payload); fi

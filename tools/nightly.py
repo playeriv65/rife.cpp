@@ -45,7 +45,7 @@ def suites():
     yield 'films', [*pytest, 'tests/test_films.py']
     if shutil.which('sway'):
         for rate in 60, 100, 120, 144:
-            screen = [sys.executable, 'app/window_test/screen.py', 2560, 1440, rate]
+            screen = [sys.executable, 'tests/screen.py', 2560, 1440, rate]
             yield f'screen {rate} Hz', [*screen, *pytest, '-s', '-m', 'screen', 'tests/test_screen.py']
 
 
