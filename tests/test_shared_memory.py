@@ -198,8 +198,9 @@ def test_rows_give_the_pictures_of_the_host_path(other, gpu, small_model, tmp_pa
         return np.concatenate([np.zeros(offset, np.uint8), rows.view(np.uint8).ravel()])
 
     random = np.random.default_rng(0)
-    a, b = (random.integers(0, 256, (h, w, samples)).astype(video.dtype) / (255 if bits == 32 else 1) for _ in range(2))
-    a, b = a.astype(video.dtype), b.astype(video.dtype)
+    a, b = (random.integers(0, 256, (h, w, samples)).astype(video.dtype) for _ in range(2))
+    if bits == 32:  # also halfway between two of the 65536 codes
+        a, b = ((2 * x + 1) * np.float32(0.5 / 65535) for x in (a * 257, b * 256))
     with Library(built('rife')).open(small_model, video, gpu=gpu, cache=tmp_path) as network:
         (expected,) = network.interpolate(frame([a] * 3, 1), frame([b] * 3, 2), 0.4)
         uses, numbers = [], []
