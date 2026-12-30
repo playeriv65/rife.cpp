@@ -55,14 +55,14 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 | `level` | Radeon 780M（笔记本核显，2.7 GHz） | Quadro RTX 6000（2018 年） | Tesla V100（2017 年），没用矩阵单元 | L40S |
 |---|---:|---:|---:|---:|
-| `all/4` | 11.1 | 2.21 | 3.01 | 0.98 |
-| `720/4`，默认 | 6.2 | 1.49 | 1.92 | 0.65 |
-| `720/3` | 3.9 | 1.09 | 1.46 | 0.49 |
-| `480/3` | 2.9 | 0.95 | 1.28 | 0.43 |
-| `360/3` | 2.6 | 0.86 | 1.08 | 0.39 |
+| `all/4` | 11.1 | 2.00 | 3.01 | 0.98 |
+| `720/4`，默认 | 6.2 | 1.32 | 1.92 | 0.65 |
+| `720/3` | 3.9 | 0.98 | 1.46 | 0.49 |
+| `480/3` | 2.9 | 0.83 | 1.28 | 0.43 |
+| `360/3` | 2.6 | 0.75 | 1.08 | 0.39 |
 
 满载下一张接一张地测，画面是三个全尺寸平面（RGB 或 4:4:4），4:2:0 的视频用时更少。780M 的频率取决于笔记本：1.4 GHz 时显卡要算 1.5 倍的时间。P99、手机、文件大小、第一次启动，以及每个数的测法和日期见 [docs/numbers.md](docs/numbers.md)。
-NVIDIA RTX 20 系及以后的显卡可以用 `backend=cuda`，画面只有舍入误差的差别，在 Quadro RTX 6000 上用时少 6%～20%：[docs/cuda.md](docs/cuda.md)。
+NVIDIA RTX 20 系及以后的显卡可以用 `backend=cuda`，画面只有舍入误差的差别，在 Quadro RTX 6000 上用时少 5%～13%：[docs/cuda.md](docs/cuda.md)。
 画面已经在显存里的程序可以直接交给 Vulkan 引擎，不经过内存；解码器的纹理和张量原样传进来就行：[docs/shared_memory.md](docs/shared_memory.md)。
 24 帧补到 60 帧时，每个新画面有 20.8 ms 可用。级别写成“网络最多看到的行数/算到第几级”；`all/4` 是整幅画面跑完整个网络；1080p 下它的 LPIPS（衡量看得见的误差）不比 `720/4` 好。常用的有三个名字：`level=smooth`（360/3）、`balanced`（720/3）、`quality`（720/4），播放时按显卡的速度决定。见 [docs/levels.md](docs/levels.md)。
 
@@ -70,7 +70,7 @@ NVIDIA RTX 20 系及以后的显卡可以用 `backend=cuda`，画面只有舍入
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.zh.svg">
-  <img alt="Quadro RTX 6000 上 1080p 算一张新画面的毫秒数：ncnn 19.2，PyTorch 16.6，ONNX Runtime（CUDA）15.1，ncnn 关闭 Winograd 14.0，TensorRT 6.4，rife.cpp 用相同模型 3.0，用自带模型 1.5 和 1.1" src="docs/images/speed-light.zh.svg">
+  <img alt="Quadro RTX 6000 上 1080p 算一张新画面的毫秒数：ncnn 19.2，PyTorch 16.6，ONNX Runtime（CUDA）15.1，ncnn 关闭 Winograd 14.0，TensorRT 6.4，rife.cpp 用相同模型 2.3，用自带模型 1.3 和 1.0" src="docs/images/speed-light.zh.svg">
 </picture>
 
 ## 哪些地方是近似的

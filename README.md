@@ -55,14 +55,14 @@ One new frame at 1080p, end to end: ms from the submission to the end of the wai
 
 | `level` | Radeon 780M, laptop, at 2.7 GHz | Quadro RTX 6000 (2018) | Tesla V100 (2017), no matrix units used | L40S |
 |---|---:|---:|---:|---:|
-| `all/4` | 11.1 | 2.21 | 3.01 | 0.98 |
-| `720/4`, the default | 6.2 | 1.49 | 1.92 | 0.65 |
-| `720/3` | 3.9 | 1.09 | 1.46 | 0.49 |
-| `480/3` | 2.9 | 0.95 | 1.28 | 0.43 |
-| `360/3` | 2.6 | 0.86 | 1.08 | 0.39 |
+| `all/4` | 11.1 | 2.00 | 3.01 | 0.98 |
+| `720/4`, the default | 6.2 | 1.32 | 1.92 | 0.65 |
+| `720/3` | 3.9 | 0.98 | 1.46 | 0.49 |
+| `480/3` | 2.9 | 0.83 | 1.28 | 0.43 |
+| `360/3` | 2.6 | 0.75 | 1.08 | 0.39 |
 
 One frame after the other at full load, with three full planes (RGB or 4:4:4); a video in 4:2:0 takes less. The clock of the 780M depends on the laptop: at 1.4 GHz the GPU needs 1.5 times as long. [docs/numbers.md](docs/numbers.md) has the P99, a phone, sizes, the first start, and how and when everything was measured.
-On NVIDIA GPUs from the RTX 20 series on, `backend=cuda` computes the same pictures but for rounding, on a Quadro RTX 6000 in 6 to 20% less time: [docs/cuda.md](docs/cuda.md).
+On NVIDIA GPUs from the RTX 20 series on, `backend=cuda` computes the same pictures but for rounding, on a Quadro RTX 6000 in 5 to 13% less time: [docs/cuda.md](docs/cuda.md).
 
 Programs that have their frames in the memory of the GPU already hand them to the Vulkan engine there, textures of a decoder and tensors as they are: [docs/shared_memory.md](docs/shared_memory.md).
 From 24 to 60 frames per second there are 20.8 ms for each new frame. A level is the most lines of the picture that the network sees, and the block after which it stops; `all/4` is the whole network on the whole picture; at 1080p its LPIPS, a measure of visible errors, is no better than that of `720/4`. By name there are three: `level=smooth` (360/3), `balanced` (720/3) and `quality` (720/4); in playback they follow the speed of the GPU. [docs/levels.md](docs/levels.md)
@@ -71,7 +71,7 @@ Beside other engines on a Quadro RTX 6000, timed in the same way. The first six 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.svg">
-  <img alt="Milliseconds for one new frame at 1080p on a Quadro RTX 6000: ncnn 19.2, PyTorch 16.6, ONNX Runtime with CUDA 15.1, ncnn without Winograd 14.0, TensorRT 6.4, rife.cpp 3.0 with the same model, 1.5 and 1.1 with its own" src="docs/images/speed-light.svg">
+  <img alt="Milliseconds for one new frame at 1080p on a Quadro RTX 6000: ncnn 19.2, PyTorch 16.6, ONNX Runtime with CUDA 15.1, ncnn without Winograd 14.0, TensorRT 6.4, rife.cpp 2.3 with the same model, 1.3 and 1.0 with its own" src="docs/images/speed-light.svg">
 </picture>
 
 ## What is approximate

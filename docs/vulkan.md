@@ -344,6 +344,8 @@ At full resolution, with pictures in RGB, the group computes that window itself,
 | `last` of 24 channels, 272 x 480 | 212 | 76 | 218 | 65 |
 | input and first convolution, 1088 x 1920, RGB | 554 | 340 | 401 | 230 |
 
+Whole frames at 1080p in 4:2:0 on an A40 take 23% less with the original weights and 11% less with all lines and block 4, on an L40S 21 and 13%. At 360 lines nothing changes, and no level got slower.
+
 - A frame at 720 lines and block 4 used 55% of the cache's bandwidth and now 25%, that of all lines 68 and 30%; memory (21 and 31%) and arithmetic (13 and 17%) stay as they were.
 - Smaller layers stay with `conv.slang`: below two to five tiles of 16 pixels and 8 channels per `Device::busy`, by the number of channels (ten for a `last`), this way takes up to 2.2 times as long, because too few groups are left for the card.
 - What NVIDIA's compiler needs: the copy loads everything before it stores the first value (58 -> 47 us for one ResConv), no load stands behind a condition, and the lanes fill the matrices themselves, as the driver takes them from group memory value by value.
