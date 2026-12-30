@@ -146,7 +146,11 @@ def test_our_files_say_what_they_are_and_nothing_is_non_free(request, tmp_path):
     assert {'mpv-LICENSE.LGPL.txt', 'ffmpeg-COPYING.LGPLv2.1.txt', 'README.txt'} <= papers
     # Python and VapourSynth come only for PotPlayer, in the folder that `player.setup` copies from (tools/package.py, add_runtime)
     runtime = folder / 'tools/players/potplayer'
-    assert not [p.name for p in folder.rglob('*') if ('python' in p.name.lower() or 'vapoursynth' in p.name.lower()) and runtime not in p.parents]
+    assert not [
+        p.name
+        for p in folder.rglob('*')
+        if ('python' in p.name.lower() or 'vapoursynth' in p.name.lower()) and runtime not in p.parents
+    ]
 
 
 def test_portable(request, clip, tmp_path, shot):
