@@ -8,7 +8,7 @@ The model is `rife-4.25-lite-enhanced-20261223.gguf` unless a row says "original
 
 ## Sizes (MB)
 
-1 MB is 1,000,000 bytes. `gh workflow run release.yml` builds the files of the engine and prints the packages, `kit.yml` does so for RIFE Kit; neither publishes anything unless `draft` is set.
+1 MB is 1,000,000 bytes. `gh workflow run release.yml` builds the files and prints the packages; it publishes nothing unless `draft` is set. Sizes of RIFE Kit: [its docs](https://github.com/playeriv65/rife-kit/blob/main/docs/numbers.md).
 
 | engine, 0.2.2, 2026-12-30 | Windows x64 | Linux x64 | Linux ARM64 |
 |---|---:|---:|---:|
@@ -29,10 +29,6 @@ The model is `rife-4.25-lite-enhanced-20261223.gguf` unless a row says "original
 | macOS: `librife.dylib` with Metal | 1.4 | c8f13a7 | 2026-12-30 |
 | macOS: program `rife` with Metal | 2.9 | c8f13a7 | 2026-12-30 |
 | macOS: `librife-vulkan.dylib`, a file of its own that others can leave out | 1.7 | c8f13a7 | 2026-12-30 |
-| RIFE Kit, Windows, installer | 72.4 | 95fa12f | 2026-12-30 |
-| RIFE Kit, Windows, portable | 87.0 | 95fa12f | 2026-12-30 |
-| RIFE Kit, Android, APK | 36.7 | 95fa12f | 2026-12-30 |
-| RIFE Kit, browser extension | 19.4 | 95fa12f | 2026-12-30 |
 
 ## One new 1080p frame (ms)
 

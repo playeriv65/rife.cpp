@@ -45,7 +45,9 @@ export const models = catalog.models.map(({ url, size, sha256, ...about }) => {
 // The section of the notes of RIFE Kit (docs/release_notes.md there), whose first half is English
 const HEADINGS = { en: '## What changed\n', zh: '## 变化\n' };
 export async function changes(language: Language): Promise<string> {
-  const text = readFileSync(process.env['RIFE_KIT_NOTES'] ?? 'RIFE_KIT_NOTES is not set', 'utf8').split(HEADINGS[language])[1]?.split(/^(?:## |---$)/m)[0];
+  const text = readFileSync(process.env['RIFE_KIT_NOTES'] ?? 'RIFE_KIT_NOTES is not set', 'utf8')
+    .split(HEADINGS[language])[1]
+    ?.split(/^(?:## |---$)/m)[0];
   if (!text) throw new Error(`the notes of RIFE Kit have no "${HEADINGS[language].trim()}"`);
   return (await (await createMarkdownProcessor()).render(text)).code;
 }

@@ -1,6 +1,6 @@
 # rife.cpp
 
-RIFE frame interpolation on Vulkan: a C library (`include/rife.h`), a VapourSynth plugin for players (first use: mpv and mpv-lazy), the program `rife`, a Flutter panel (`app/`). Scope and
+RIFE frame interpolation on Vulkan: a C library (`include/rife.h`), a VapourSynth plugin for players (first use: mpv and mpv-lazy), the program `rife`, packages for other languages. The application is a repository of its own, [RIFE Kit](https://github.com/playeriv65/rife-kit). Scope and
 order of work: `docs/plan.md`. Contract of the program: `docs/cli.md`. Model file: `docs/model_file.md`.
 
 ## Structure
@@ -28,10 +28,8 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `comfyui` | node for ComfyUI | the Python package |
 | `swift`, `Package.swift` | Swift package for apps on macOS and iOS; `swift/build.sh` makes its engine, an XCFramework, and `.github/workflows/swift.yml` tests it on a Mac of GitHub | C interface |
 | `example` | a program of somebody else, built outside of this repository | installed library |
-| `web` | WebGPU: TypeScript library, page, browser extension, and its code for the browser of RIFE Kit on Android (`web/README.md`) | `src/engine/webgpu` and the kernels, at build time |
-| `app` | panel; runs the program, has no logic of its own | - |
-| `server` | the receiver of the reports that people send from RIFE Kit, one file of Python for the server of the site, and its systemd units (docs/release.md, "Reports") | - |
-| `site` | the page of rife.cpp, with one section about RIFE Kit (Astro, static, zh and en; motion follows the scrolling and is left out where less is wished for), the page `mpv-lazy`, a sitemap and the scripts that put it, RIFE Kit in the browser, the packages and the models together (`build.mjs`) and copy them to a server (`publish.sh`): docs/release.md | what it announces, read from `docs/numbers.md`, `models/models.json`, `docs/kit_release_notes.md` and the packages |
+| `web` | WebGPU: TypeScript library and the package for npm, a page to try it (`web/README.md`) | `src/engine/webgpu` and the kernels, at build time |
+| `site` | the page of rife.cpp, with one section about RIFE Kit (Astro, static, zh and en; motion follows the scrolling and is left out where less is wished for), the page `mpv-lazy`, a sitemap and the scripts that put it, RIFE Kit in the browser, the packages and the models together (`build.mjs`) and copy them to a server (`publish.sh`): docs/release.md | what it announces, read from `docs/numbers.md`, `models/models.json`, the release of RIFE Kit: its page, notes and packages |
 
 - What the engine needs or uses of a GPU is decided and named in one place, `vulkan.cpp` (`describe`, `missing`, `features_of`); `rife_describe_gpu`, `device.describe` and the page "This device" only pass it on.
   With `RIFE_OPPONENTS` (CMake) `opponents.cpp` makes the two methods that RIFE Kit shows beside the network, DIS and MEMC (shaders/opponents, docs/vulkan.md). The library `rife` never has them.
@@ -108,10 +106,11 @@ uv build --wheel python                   # the Python package; takes the defaul
 
 ## Release
 
-The engine and RIFE Kit have versions and releases of their own: `release.yml` makes tag `v<version>` (`include/rife.h`), `kit.yml` tag `kit-v<version>` (`app/pubspec.yaml`), both by hand and with `draft` also
-a draft; what they pack: `tools/package.py`, `tests/test_package.py`. Linux files are built with zig against glibc 2.28, Windows files with MSVC and its runtime linked in;
-`tests/test_release.py` checks both. A filter or encoder of ffmpeg that the program starts to use must also go into `app/tool/build_ffmpeg.sh`.
-The two packages for Windows, signing, and what mpv's license asks: `docs/windows.md`. Our mpv: `players/mpv`, under the LGPL and not the license of the rest; nothing else may include its code.
+`release.yml` makes tag `v<version>` (`include/rife.h`), by hand and with `draft` also a draft; what it packs: `tools/package.py`, `tests/test_package.py`. Linux files are built with zig against glibc 2.28,
+Windows files with MSVC and its runtime linked in; `tests/test_release.py` checks both. Our mpv: `players/mpv`, under the LGPL and not the license of the rest; nothing else may include its code.
+
+RIFE Kit is built from the released packages, the source of the release (`players/`, `models/`, `docs/cli.md`) and the package for npm, and from nothing else. So a change of the actions of `rife`, of the entries of `web/npm` or of the folders in an archive is one of an interface: say it in the notes. To try
+one before a release, in RIFE Kit: `python tools/engine.py use <this checkout>`. A filter or encoder of ffmpeg that the program starts to use also has to go into `app/tool/build_ffmpeg.sh` there.
 
 ## Models
 

@@ -7,7 +7,7 @@ RIFE 的高性能 C++ 实现。开源，无依赖。核显即可实时补帧 4K 
 在你的显卡上，给视频的两帧之间补出新画面：把 24 帧变成 60 帧，或者做慢动作。
 
 rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://github.com/hzwer/Practical-RIFE)，支持 NVIDIA 和 AMD 显卡，核显也行。不需要 Python，也不用为每种分辨率单独编译；[CUDA](docs/cuda.md) 可选。
-有命令行程序、C 语言库、Python 包、mpv 滤镜和 ComfyUI 节点。
+有命令行程序、C 语言库、Python 包、mpv 滤镜和 ComfyUI 节点。带窗口、播放器和视频工具的应用是 [RIFE Kit](https://github.com/playeriv65/rife-kit/blob/main/README.zh.md)。
 
 ## 下载
 
@@ -137,16 +137,17 @@ mpv --vf=vapoursynth=script.vpy video.mkv
 ```
 
 有了 `realtime`，显卡来不及时预设会自动换快一级；最快的一级也来不及，就少补几帧。写明的级别（`level="all/4"`）不会变。支持任意倍数和目标帧率、8 到 16 位的 YUV 和 RGB、可变帧率；切镜头处不补帧。全部参数见 [vapoursynth/README.md](vapoursynth/README.md)。
+
 ## MPV lazy 懒人包
 
 给 mpv 懒人包（mpv-lazy）20260510 装上 RIFE 实时补帧，两种办法：
 
-- RIFE Kit（还没有发布下载）：“工具 > 接入播放器”一个按钮完成，也能还原。
+- [RIFE Kit](https://github.com/playeriv65/rife-kit/blob/main/README.zh.md)（还没有发布下载）：“工具 > 接入播放器”一个按钮完成，也能还原。
 - 手动：下载[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)里的 `rife.cpp-<版本>-mpv-windows-x64.zip`，复制到两个文件夹，加一行快捷键。步骤见 [players/mpv-lazy](players/mpv-lazy/README.md)。
 
 ## 还没发布的
 
-RIFE Kit：给同一个引擎加上窗口，有处理视频的工具和播放器。Android：库已经能在手机上运行（[docs/android.md](docs/android.md)），还没有下载；给应用用的小库（Kotlin 和 Java）见 [android](android/README.md)。浏览器版见 [web](web/README.md)。macOS：引擎和命令行程序可以从源码编译，2026-12-27 在 GitHub 的虚拟 M1 上测试通过（[docs/metal.md](docs/metal.md)），还没有下载。macOS 和 iOS 应用可以用 Swift 包，从 0.2.2 开始提供（[swift](swift/README.md)）。
+Android：库已经能在手机上运行（[docs/android.md](docs/android.md)），还没有下载；给应用用的小库（Kotlin 和 Java）见 [android](android/README.md)。浏览器版见 [web](web/README.md)。macOS：引擎和命令行程序可以从源码编译，2026-12-27 在 GitHub 的虚拟 M1 上测试通过（[docs/metal.md](docs/metal.md)），还没有下载。macOS 和 iOS 应用可以用 Swift 包，从 0.2.2 开始提供（[swift](swift/README.md)）。
 
 ## 编译
 

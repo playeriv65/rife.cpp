@@ -1,6 +1,6 @@
 # The program `rife`
 
-Every operation is an action, defined once in the program: an id, one sentence, typed parameters, a risk, a run function. The command line, the panel (`app/`) and agents use
+Every operation is an action, defined once in the program: an id, one sentence, typed parameters, a risk, a run function. The command line, [RIFE Kit](https://github.com/playeriv65/rife-kit) and agents use
 the same list. The panel has no knowledge of ffmpeg, codecs or models; what it offers, the command line offers too.
 
 ```
@@ -78,7 +78,7 @@ New frames in a video player of the user (Windows). `player` is the folder of th
 | `player.check` | the player plays 12 made-up frames without a window: `new_frames`, `mean_ms`. PotPlayer cannot do that, so its script runs in the Python in its folder; that PotPlayer itself uses it shows only when a video plays |
 
 `state`: `ready`; `set_up`; `update`, set up by an older version; `unfinished`, interrupted, `player.restore` takes it back; `needs` and `impossible`, with a `reason`: `vapoursynth` (this build has none), `plugin_folder` (no `vs-plugins`),
-`settings` (no `portable_config`), `scripts_off` (`load-scripts=no`), `settings_in_file` (PotPlayer with an INI file), `setup_damaged`, `program_too_old`, `no_safe_way` ([windows.md](windows.md#players-of-others)).
+`settings` (no `portable_config`), `scripts_off` (`load-scripts=no`), `settings_in_file` (PotPlayer with an INI file), `setup_damaged`, `program_too_old`, `no_safe_way` ([players.md](players.md)).
 
 With `--dry-run` `player.setup` and `player.restore` write nothing. Both return `changes`: `file`, `change` (`add`, `replace`, `edit`, `remove`, `restore`, `settings`: `file` is the key in the registry), of `edit` and `settings` the lines `added` and `removed`, and `changed_since` where somebody else has changed a file of ours, which is lost.
 

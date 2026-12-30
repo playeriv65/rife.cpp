@@ -51,7 +51,7 @@ People choose `smooth`, `balanced` or `quality`. Which levels these are depends 
 
 - Two videos at once take twice the time of one.
 - If new frames are missing for some seconds and the preset is at its fastest level, the picture says why, once per video: the GPU is named only if the measured time of the new frames fills 95% of the time that there is
-  (`app/lib/src/model/shortfall.dart`, for the extension `web/src/shortfall.ts`).
+  (RIFE Kit and its browser extension).
 
 ## What each part of the engine is worth
 

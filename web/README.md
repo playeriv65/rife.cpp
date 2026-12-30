@@ -1,29 +1,22 @@
 # RIFE in the browser
 
-The network on WebGPU: a TypeScript library, a page that plays a local video with new frames, and an extension for videos on other pages. Nothing is published yet.
+The network on WebGPU: a TypeScript library, the package for npm, and a page that plays a local video with new frames. The browser extension and the web version of [RIFE Kit](https://github.com/playeriv65/rife-kit) are made with it.
 
-|                 |                                                                                                                                                                                                                                                                                                                                                                          |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/rife.ts`   | the network on a device, for one size of video: `Rife.open`, `prepare(level)`, `take(frame)`, `interpolate(a, b, t, level)`, `measure`, `find`, `pick`                                                                                                                                                                                                                   |
-| `src/player.ts` | `play({ video, canvas, model, plan })`: a `<video>` with new frames on a canvas over it, the sound in time with the picture: what the page does of it; `src/drawing.ts` computes and draws, in the page or in a worker (`src/drawing_worker.ts`)                                                                                                                         |
-| `src/device.ts` | `rates(adapter)`, and `src/facts.ts` `describe(adapter)`: for the page "This device" of RIFE Kit, with the names of `device.describe` and `device.rates`                                                                                                                                                                                                                 |
-| `src/index.ts`  | what the package for npm offers to other programs (`npm/README.md`); `src/between.ts` is the network for two pictures of a page                                                                                                                                                                                                                                          |
-| `src/cover.ts`  | `new Cover(files, told)`: new frames over the video of a page that knows nothing of them                                                                                                                                                                                                                                                                                 |
-| `src/panel.ts`  | what the popup shows; `src/monitor.ts` is the performance monitor on the video, `src/words.ts` is what both say                                                                                                                                                                                                                                                          |
-| `src/page.ts`   | which video of a page is meant, whether it can be read, where in the page something belongs that lies over it                                                                                                                                                                                                                                                            |
-| `src/hdr.ts`    | films in HDR10 and HLG as they are: whether that can be, their frames with 10 bits, light on the canvas (see "HDR")                                                                                                                                                                                                                                                      |
-| `src/sound.ts`  | the sound waits for the picture                                                                                                                                                                                                                                                                                                                                          |
-| `src/timing.ts` | which frame is shown when; knows no browser                                                                                                                                                                                                                                                                                                                              |
-| `src/kit.ts`    | what RIFE Kit calls (`app/lib/src/web`), with the timing of all levels; `src/store.ts` keeps the model files in the browser                                                                                                                                                                                                                                              |
-| `src/choice.ts` | the level that was chosen in RIFE Kit, for the videos of other pages                                                                                                                                                                                                                                                                                                     |
-| `src/tools.ts`  | new frames for a file, slow motion, what a file is, pictures for the comparison: each in a worker (`work.ts`, `convert.ts`, `film.ts`)                                                                                                                                                                                                                                   |
-| `src/wait.ts`   | a pause that the page of others cannot end, which it can with every timer of its window: for all that new frames wait for in such a page                                                                                                                                                                                                                                 |
-| `src/gpu.ts`    | opens a device that gives its memory back, and says whether it is lost or full                                                                                                                                                                                                                                                                                           |
-| `src/record.ts` | what the extension writes down about the video of a page for a report: the name of the site, size and rate of the film, level, times, late pictures and why, errors; no address, no title. `extension/records.js` keeps the last five pages                                                                                                                              |
-| `src/log.ts`    | the log of RIFE Kit in a browser, which goes along with a report: what the browser and its GPU are, what is allocated, what takes long, what fails, and what the app writes. `/kit/?log` shows it over the page, for phones without a debugger                                                                                                                           |
-| `demo/`         | the page: choose a video and a model file                                                                                                                                                                                                                                                                                                                                |
-| `extension/`    | Manifest V3. The popup of its button puts a canvas over the largest video of the page. Its home page is RIFE Kit                                                                                                                                                                                                                                                         |
-| `webview/`      | the extension's code for the browser of RIFE Kit on Android (docs/android.md, "Browser"): `chrome.js` and `files.js` stand in for the browser and the package, `start.js` waits for a video in every frame, `wide.js` gives pages for computers their width, `native/` lets the app show the video through a hole in the page, `sites/` has the sites and what they wear |
+|                  |                                                                                                                                                                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/rife.ts`    | the network on a device, for one size of video: `Rife.open`, `prepare(level)`, `take(frame)`, `interpolate(a, b, t, level)`, `measure`, `find`, `pick`                                                                                           |
+| `src/player.ts`  | `play({ video, canvas, model, plan })`: a `<video>` with new frames on a canvas over it, the sound in time with the picture: what the page does of it; `src/drawing.ts` computes and draws, in the page or in a worker (`src/drawing_worker.ts`) |
+| `src/device.ts`  | `rates(adapter)`, and `src/facts.ts` `describe(adapter)`: for the page "This device" of RIFE Kit, with the names of `device.describe` and `device.rates`                                                                                         |
+| `src/index.ts`   | what the package for npm offers to all programs (`npm/README.md`); `src/between.ts` is the network for two pictures of a page                                                                                                                    |
+| `src/hdr.ts`     | films in HDR10 and HLG as they are: whether that can be, their frames with 10 bits, light on the canvas (see "HDR")                                                                                                                              |
+| `src/sound.ts`   | the sound waits for the picture                                                                                                                                                                                                                  |
+| `src/timing.ts`  | which frame is shown when; knows no browser                                                                                                                                                                                                      |
+| `src/actions.ts` | the actions `device.*` and `video.*` of the program `rife` in a browser, with the timing of all levels; `src/store.ts` keeps the model files in the browser                                                                                      |
+| `src/choice.ts`  | the level for a video from what a person chose and a test of the device                                                                                                                                                                          |
+| `src/tools.ts`   | new frames for a file, slow motion, what a file is, pictures for the comparison: each in a worker (`work.ts`, `convert.ts`, `film.ts`)                                                                                                           |
+| `src/wait.ts`    | a pause that the page of others cannot end, which it can with every timer of its window: for all that new frames wait for in such a page                                                                                                         |
+| `src/gpu.ts`     | opens a device that gives its memory back, and says whether it is lost or full                                                                                                                                                                   |
+| `demo/`          | the page: choose a video and a model file                                                                                                                                                                                                        |
 
 **One plan, one set of kernels.** `src/engine/webgpu/plan.cpp` compiles `network.cpp`, `weights.cpp` and the model file reader of the Vulkan engine to WebAssembly (130 KB), with a class `Vulkan` that only writes down
 which buffers, images and launches it is asked for; `src/plan.ts` reads that list and `src/rife.ts` makes WebGPU objects of it. The kernels are those of `src/engine/shaders`, translated to WGSL by Slang when this
@@ -48,28 +41,17 @@ Node 22, Slang (version in `cmake/shaders.cmake`), the Vulkan headers and Emscri
 
 ```
 cd web && npm ci && npm run build && npm test
-../app/tool/build_page.sh                      # the home page of the extension: Flutter, uv
-node extension/build.mjs FOLDER MODEL.gguf     # then "Load unpacked" in chrome://extensions
 node -e "import('./tools/serve.mjs').then((m) => m.serve(8000, '.'))"     # http://localhost:8000/demo/index.html
 ```
 
 `uv run pytest -m engine tests/test_web.py` compares the frames of a browser with PyTorch, in the cases that all engines have (`tests/cases.py`). `RIFE_CHROME` names the browser; without `RIFE_CHROME_FLAGS` WebGPU runs on the processor.
 
-`tests/extension.mjs MODEL` uses the extension's popup on pages like those of others and looks at pictures of them. It needs a GPU, ffmpeg (`RIFE_FFMPEG`) and a screen, for which Xvfb will do: `RIFE_CHROME_WINDOW=1`, and with
-NVIDIA's driver the flags `--enable-features=Vulkan --use-angle=vulkan --disable-vulkan-surface`. With `RIFE_PLAYERS`, a folder with `npm install video.js@8 hls.js dplayer artplayer artplayer-plugin-danmuku plyr media-chrome`,
-also pages with these players.
-`node webview/build.mjs FOLDER` writes the scripts for Android's WebView, and `tests/webview.mjs FOLDER MODEL` tries them without a phone: in Chrome, in a world of their own, on pages with the strictest rules (CSP, trusted types), with video from
-MediaSource and from another site. The tests `film*` are about `native/`: green lies below the page there, so a picture shows where the hole is. It needs `openssl` and `RIFE_FFMPEG`.
-`tests/kit.mjs FOLDER VIDEO` uses RIFE Kit as a web page (the folder that `app/tool/build_web.sh` wrote), or as the home page of the extension (its folder), with mouse and files.
-`tests/webkit.mjs FOLDER` tries the same page in Safari on a Mac, with what its compiler says to every kernel. The workflow `webkit`, started by hand, does so on GitHub's machines: run it after a change of the
-kernels or of Slang, because Safari refuses WGSL that Chrome takes. What we know of that is in `tests/kernels.test.mjs`.
-`tests/phone.mjs FOLDER` uses that page on what looks like a phone, with fingers, without full screen, and with a GPU that has little memory or goes away.
-
 ## The package for npm
 
-`npm run package`, after `npm run build`, puts it together in `package/`: `tsc` compiles what `src/index.ts` and the worker lead to, with declarations; the kernels are the same ones as everywhere, in a file of their own (`npm/kernels.js` reads it) in
-which every line is there once. Its version is that of `include/rife.h`. `npm pack ./package` packs it. Nobody has published it yet.
+`npm run package`, after `npm run build`, puts it together in `package/`: `tsc` compiles what the entries and the workers lead to, with declarations; the kernels are the same ones as everywhere, in a file of their own (`npm/kernels.js` reads it) in
+which every line is there once. Its version is that of `include/rife.h`. `npm pack ./package` packs it. Nobody has published it yet; the release has it as a file.
 
+- **Entries.** `rife.cpp` is for all programs and stays as it is. `rife.cpp/actions`, `player`, `choice`, `timing`, `wait` and `causes` are what RIFE Kit builds on: they may change with every version, so name the version exactly. The folder `dist` can be served as it is.
 - Bundlers find the worker, `plan.wasm` and `kernels.json` by `new URL('./name', import.meta.url)`, written in just that way at the place where it is used, and the worker by `new Worker(new URL(...), { type: 'module' })`. So the kernels are in what they make once, for page and worker.
 - `node tests/npm.mjs MODEL` installs it into an empty project (`tests/npm`), checks the types with TypeScript's strict rules, builds with Vite and webpack, and compares a picture with that of the engine, in Vite's server, in both builds and in a page without a
   bundler. It needs the registry of npm. With `RIFE_CHROME_WINDOW=1` it plays a video and converts a film (`frames`) too.
@@ -97,42 +79,13 @@ a file of its own as its makers publish it, and is loaded when the first file is
 
 `uv run pytest -m engine tests/test_web_tools.py` compares times, frames, sound and colours with `rife`. It needs a GPU: every file compiles its kernels anew.
 
-## The extension
+## Playback beside a page of others
 
-One way for all pages, nothing for single sites. The button opens a popup, and its switch chooses the largest video that can be seen, in all frames of the page; from then on the extension follows the page: to another video, source or size, to the next one of a
-list that scrolls. If the page shows no video yet, it waits for one.
-
-- **Place.** An element `rife-frames` lies on the video, with its position, size and styles. Behind a positioned `<video>` in the document it is the next thing to be drawn, so controls, subtitles and bullet comments of the page stay above. A
-  `<video>` without a position is drawn before all that has one; then the element goes in front of the first positioned thing over the video (`place` in `src/page.ts`).
-- **Full screen.** Most players put a container on full screen, and nothing changes. When the `<video>` itself is on full screen, only the browser's top layer is seen: the element becomes a popover and gets into it.
-- **The browser's own controls and subtitles** are drawn inside of the video. While the mouse moves over a video with `controls` the lowest 96 pixels stay free; the text of a `<track>` is written again above our picture.
-- **Frames of other sites.** `activeTab` opens the page and its frames of the same site. For a video in a frame of another site the popup names the site and asks for it alone (`optional_host_permissions`).
 - **While the page is held up** by its own scripts, styles or many moving texts, the browser goes on with the `<video>`, but a canvas of the page would stand still. So the network runs in a worker and draws on the canvas from there (`OffscreenCanvas`). The page hands over every frame of the video, which costs 0.1 ms, and asks
   for no picture itself while a video plays: on a page with much on it every picture that somebody asks for is work. Frames of the time in which the page is held up are lost, because the browser tells of them in the page alone. So the picture runs further behind the film, by what the page has needed in the last 10 s and at most
   250 ms, slowly (1%) and with the sound, and comes back when the page is quiet (`Slack` in `src/timing.ts`). Where the sound cannot follow, it stays where it is. When frames run out all the same, the canvas becomes transparent after 64 ms and the original is seen.
 - **Without a worker:** an extension may start none on a page whose rules for scripts forbid it, as YouTube, nor where a worker has no WebGPU or no pictures to draw. Then all of it runs in the page. An animation of the canvas's opacity, which does not need the page, takes it away after 64 ms, and every picture of the page begins it anew
   (`away` in `src/player.ts`). The monitor says which of the two it is.
-- **When the original is shown:** until the first level is compiled, while the video pauses, seeks or waits for data, in picture in picture, below 10 frames per second, when it has as many as the screen, and whenever nothing new was
-  drawn for a quarter of a second or four frames.
-- **Left alone:** protected videos, videos from another site without CORS, pages without https (no WebGPU there).
-- **A start knows the last one:** `play` keeps the times of all levels and the level that was used last (`known`; the extension has them in its storage, by GPU, browser, version and size of the video). Then only that level is compiled before the first new frame and nothing is measured;
-  a day later the levels are timed again while the video plays. Chrome keeps the compiled kernels by the site of the page, so on another site they are compiled once more.
-
-**The performance monitor** (`src/monitor.ts`), a switch of the popup, writes on a corner of the video what the player says of itself (`Status` in `src/drawing.ts`), also on full screen: the pictures that were drawn per second, the level, the time of the GPU per new frame, how many pictures were late per second
-because the page had no turn or because the GPU was still at work, how far the picture is behind the film, and whether it is drawn in a worker. The text changes once a second in a box of a fixed size that is closed off (`contain: strict`), and the mouse goes through it.
-
-**The panel** (`src/panel.ts`) is what the popup of the button shows: no engine, no Flutter, no model, and opening it starts nothing. Whether new frames are on, and how, is known in the page alone (`content.js`); the panel asks twice a second while it is open, and
-all that it does goes to the service worker (`acts` in `background.js`), which also asks the browser for permissions. The preset is the one that RIFE Kit keeps. So popup and home page follow each other, and the last one that was used counts;
-the browser closes the popup when somebody clicks in the page. The button of the toolbar has its colours while there are new frames on the page, and is grey otherwise. Texts that RIFE Kit has too, among them the names of presets and levels, are taken from `app/lib/l10n` by `build.mjs`; its own ones are in `src/words.ts`, in English and Chinese.
-
-**Sites on which they start by themselves.** The last switch of the panel asks for the exact host of the page, and for that of a frame with the video if it is another one. `background.js` registers `sites.js` for these addresses, https only, and in such a page `content.js` waits for a video that plays.
-Taking a site back, in the panel or in the settings of the home page, ends that and gives the permission back; the present page goes on. New frames that were turned off by hand stay off until the page is loaded again. Nothing starts before RIFE Kit has timed the device.
-The exact host and not the whole site, because which part of a name that is needs a list (`github.io`, `co.uk`).
-
-**The home page** is RIFE Kit (`app/lib/start_web.dart`) in the package of the extension; it opens with the page "This device", which has the choice of the preset. "Options" in the button's menu opens it, and the first installation does. It times this GPU at its first start and looks briefly at every later one, as the program does. Smooth, balanced, quality or a level by hand:
-the choice and the times lie in `chrome.storage.local` under `rife-kit`, as the JSON that the page of the site keeps in `localStorage`, and `src/choice.ts` makes the level for a video of them. The panel writes the same choice. A video that plays and an open home page follow a change at once. A preset gets faster while
-the GPU does not keep up; a level by hand stays. Engine and model are in the package once, for both. Of Flutter it has only what Chrome uses, `skwasm` and WebAssembly; of the letters for names of files those for Chinese, which cover 98% of the common Japanese ones and 94% of the traditional ones, and for Korean.
-28 MB: model 11, Flutter 11.5 with 5.3 of letters, engine 3.8.
 
 **Sound.** Sound and picture are as far apart as without the extension. The element lets its sound start early by what the sound device takes, and loses that when the sound goes through an `AudioContext`, the only way to delay it. So the sound
 waits for the delay of our picture less what the device takes (`getOutputTimestamp`); if the device takes longer, as wireless headphones do, frames are kept and the picture waits. Changes are followed at 1% (sound) and 2% (picture). Chrome
@@ -168,7 +121,7 @@ little when the player pauses and the `<video>` shows: Chrome shows that one wit
 `texture-formats-tier1` or `float32-filterable`; `shader-f16` is used where it exists. Without it the kernels compute in fp32 and still store pairs of 16-bit values, so the traffic stays the same. Chrome gives it on
 NVIDIA under Linux from driver 615.71 on (older ones: `--enable-dawn-features=vulkan_enable_f16_on_nvidia`), and has switched it off on AMD under Windows in its main branch until AMD's compiler is repaired (Dawn d13cac883).
 
-A video can be read if the page may read it itself: not when it comes from another site without CORS, and not when it is protected (DRM). The extension says so and leaves it alone.
+A video can be read if the page may read it itself: not when it comes from another site without CORS, and not when it is protected (DRM).
 
 ## On a phone
 
@@ -260,5 +213,4 @@ values per lane. All other kernels take 1.0 to 1.3 times as long. It is not the 
 - Chrome draws a whole page 30 times a second while it shows a video with 30 frames per second. Under a canvas the video does not count.
 - `requestVideoFrameCallback` hands a frame over about one picture of the screen before it is due.
 - WebAssembly in a page of an extension needs `'wasm-unsafe-eval'` in the manifest, and the Cache API takes no `chrome-extension:` address: a model in the package is read from there each time (`src/store.ts`).
-- An extension may ask for a site only at the very beginning of a click: after an `await` the click no longer counts.
 - Chrome without a window shows no WebGPU canvas on Linux and reads none back. `tests/page.js` copies the texture on the GPU.

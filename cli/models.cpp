@@ -42,7 +42,7 @@ fs::path own_models() {
 // Of the user, where an update of the program leaves it alone
 fs::path user_models() {
   std::error_code none;
-  // RIFE Kit as a portable folder: this program is in `tools`, and everything that is written goes into `user` (app/lib/src/desktop/folders.dart)
+  // RIFE Kit as a portable folder: this program is in `tools`, and everything that is written goes into `user`
   if (const fs::path portable = fs::u8path(own_folder()).parent_path() / "user"; fs::is_directory(portable, none)) return portable / "models";
 #ifdef _WIN32
   const wchar_t* const local = _wgetenv(L"LOCALAPPDATA");

@@ -23,7 +23,7 @@ Use the pack without noVS in its name; unpacked it is the folder `mpv-lazy`. Upd
 *  vf set vapoursynth="~~/vs/MEMC_RIFE_VK.vpy"  #! VF 滤镜 > 预设 补帧 RIFE_Vulkan
 ```
 
-RIFE Kit (no download yet) does this with one button, 工具 > 接入播放器, and can undo it.
+[RIFE Kit](https://github.com/playeriv65/rife-kit) (no download yet) does this with one button, 工具 > 接入播放器, and can undo it.
 
 ## Use
 

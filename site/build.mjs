@@ -26,7 +26,12 @@ const offer = (file) => {
 const catalog = join(here, '../models/models.json');
 for (const { url, sha256 } of JSON.parse(readFileSync(catalog, 'utf8')).models) {
   const file = url.split('/releases/download/')[1];
-  if (createHash('sha256').update(readFileSync(join(from, file))).digest('hex') !== sha256) throw new Error(`${file} is not the one of the catalog`);
+  if (
+    createHash('sha256')
+      .update(readFileSync(join(from, file)))
+      .digest('hex') !== sha256
+  )
+    throw new Error(`${file} is not the one of the catalog`);
   offer(file);
 }
 for (const release of readdirSync(from).filter((name) => name.startsWith('models-')))

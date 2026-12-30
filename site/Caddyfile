@@ -27,7 +27,7 @@
 		header Access-Control-Allow-Origin *
 		file_server
 	}
-	# Reports from RIFE Kit, once server/reports.py runs (docs/release.md)
+	# Reports from RIFE Kit, once its receiver runs (docs/release.md there)
 	# handle /report {
 	# 	request_body {
 	# 		max_size 512KiB

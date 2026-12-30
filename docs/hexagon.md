@@ -22,7 +22,7 @@ The GPU then computes alone. The reason is in the log (logcat, tag `rife`) and i
 
 ## In packages
 
-The APK of RIFE Kit is built on a computer of one's own ([release.md](release.md)); with `RIFE_HEXAGON_SDK` set `app/tool/build_android.sh` compiles the program for the DSP too. GitHub has no part in it, and the SDK is not in this repository. The package gets `librife_dsp_v81.so`, the one that is used, compiled from
+The package with the program for Android is made on a computer of one's own ([release.md](release.md)); with `RIFE_HEXAGON_SDK` set `android/program.sh` compiles the program for the DSP too. GitHub has no part in it, and the SDK is not in this repository. The package gets `librife_dsp_v81.so`, the one that is used, compiled from
 `dsp/`. No library of the SDK goes along: `libc.so` and `libgcc.so` are on the DSP of the phone. What the SDK adds to the file is the code that its compiler and `qaic` generate, so read its terms before such a package goes to others.
 
 ## Which devices

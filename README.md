@@ -7,7 +7,7 @@ A fast RIFE implementation in C++. Open source, no dependencies. Real-time 4K fr
 Puts new frames between the frames of a video, computed on your GPU: 24 frames per second become 60, or a clip turns into slow motion.
 
 rife.cpp runs the neural network [RIFE](https://github.com/hzwer/Practical-RIFE) with its own Vulkan kernels, on NVIDIA and AMD, integrated GPUs included. No Python, nothing to build for each video size, and CUDA only [if you like](docs/cuda.md).
-It comes as a command line program, a C library, a Python package, a filter for mpv and a node for ComfyUI.
+It comes as a command line program, a C library, a Python package, a filter for mpv and a node for ComfyUI. With a window, a player and tools for videos: [RIFE Kit](https://github.com/playeriv65/rife-kit).
 
 ## Download
 
@@ -143,12 +143,12 @@ With `realtime` a preset takes a faster level while the film plays when the GPU 
 
 Two ways to add real-time RIFE interpolation to [MPV lazy](https://github.com/hooke007/mpv_PlayKit) (mpv-lazy, MPV lazy 懒人包) 20260510:
 
-- RIFE Kit (no download yet): one button, 工具 > 接入播放器 (Tools > Set up a player), which can also undo it.
+- [RIFE Kit](https://github.com/playeriv65/rife-kit) (no download yet): one button, 工具 > 接入播放器 (Tools > Set up a player), which can also undo it.
 - By hand: take `rife.cpp-<version>-mpv-windows-x64.zip` from the [latest release](https://github.com/playeriv65/rife.cpp/releases/latest), copy files into two folders and add one line. Steps (in Chinese): [players/mpv-lazy](players/mpv-lazy/README.md).
 
 ## Coming
 
-RIFE Kit, the same engine with a window around it: tools and a player. Android: the library runs on a phone ([docs/android.md](docs/android.md)), there is no download yet; for apps there is a small package for Kotlin and Java, [android](android/README.md). The engine in the browser: [web](web/README.md). macOS: the engine and the program build from source, tested on a virtual M1 of GitHub on 2026-12-27 ([docs/metal.md](docs/metal.md)); there is no download yet. Apps for macOS and iOS: a Swift package, from version 0.2.2 on ([swift](swift/README.md)).
+Android: the library runs on a phone ([docs/android.md](docs/android.md)), there is no download yet; for apps there is a small package for Kotlin and Java, [android](android/README.md). The engine in the browser: [web](web/README.md). macOS: the engine and the program build from source, tested on a virtual M1 of GitHub on 2026-12-27 ([docs/metal.md](docs/metal.md)); there is no download yet. Apps for macOS and iOS: a Swift package, from version 0.2.2 on ([swift](swift/README.md)).
 
 ## Build
 

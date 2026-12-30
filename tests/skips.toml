@@ -24,7 +24,6 @@
 "test_program.py::test_hdr_that_cannot_be_kept_is_named" = "the same"
 "test_release.py::test_only_the_c_library" = "belongs to Linux"
 "test_vapoursynth.py::test_a_player_that_ends_closes_the_network_first" = "Windows ends the threads of a process before its libraries clean up"
-"test_reports.py::test_it_takes_the_socket_of_systemd" = "the receiver runs on Linux"
 "test_site.py::test_a_second_version_takes_the_place_of_the_first" = "the site is copied from Linux, with rsync"
 "test_site.py::test_only_the_last_five_versions_stay" = "the same"
 "test_site.py::test_a_file_that_is_there_never_changes" = "the same"
