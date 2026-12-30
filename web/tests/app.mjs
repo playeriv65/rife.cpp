@@ -16,9 +16,10 @@ export const receiver = `(() => {
 })()`;
 
 export class App {
-  // log: what the page has written so far. shots: a folder for pictures
-  constructor(page, { log = [], shots } = {}) {
-    Object.assign(this, { page, log, shots });
+  // log: what the page has written so far. shots: a folder for pictures. declines: the button that says no when a build with an address for reports asks
+  // for one, whenever that is
+  constructor(page, { log = [], shots, declines } = {}) {
+    Object.assign(this, { page, log, shots, declines });
     const receive = page.receive.bind(page);
     page.receive = (message) => {
       if (message.method === 'Page.fileChooserOpened') this.chooser?.(message.params);
@@ -36,6 +37,7 @@ export class App {
     for (let i = 0; i < 4 * seconds; ++i) {
       const value = await this.page.evaluate(`(() => { const v = ${expression}; return v instanceof Object ? true : v; })()`).catch(() => false);
       if (value) return value;
+      if (this.declines && (await this.page.evaluate(this.place(this.declines)).catch(() => ''))) await this.click(this.declines);
       await sleep(250);
     }
     await this.shot('failed');

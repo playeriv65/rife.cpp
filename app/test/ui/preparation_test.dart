@@ -303,7 +303,7 @@ void main() {
   testWidgets('the table says what the labels and the empty cells are', (tester) async {
     await open(tester, language: 'zh');
     await finish(tester, leftOut: {'2160 480/3'});
-    expect(inside(table, find.text('蓝色标签：补到 60 帧时各预设使用的级别；用时：24 帧补到 60 帧时，平均每个新画面')), findsOneWidget);
+    expect(inside(table, find.text('蓝色标签：补到 60 帧时各预设使用的级别；P99：24 帧补到 60 帧时，99% 的新画面用时不超过该值')), findsOneWidget);
     expect(inside(table, find.text('–')), findsNWidgets(3 * 2 + 1)); // every size has four of the six levels
     expect(find.byTooltip('未测速，预设不使用该级别'), findsNWidgets(7));
     expect(find.byTooltip(RegExp('99%')), findsNWidgets(3));

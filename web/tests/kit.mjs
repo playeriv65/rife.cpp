@@ -26,7 +26,7 @@ if (extension) await (await Page.find(chrome.port, (t) => t.url === home + addre
 
 async function open(language, { width, height }) {
   const page = await Page.open(chrome.port, extension ? home + 'manifest.json' : `${home}empty`, { log: (...all) => log.push(all.join(' ')) });
-  const app = new App(page, { log, shots });
+  const app = new App(page, { log, shots, declines: WORDS[language].no });
   app.requests = [];
   const receive = page.receive;
   page.receive = (message) => {
@@ -70,6 +70,7 @@ const WORDS = {
     cancel: 'Cancel',
     back: 'Back',
     close_: 'Close',
+    no: 'No thanks',
   },
   zh: {
     open: '打开文件',
@@ -94,6 +95,7 @@ const WORDS = {
     cancel: '取消',
     back: '返回',
     close_: '关闭',
+    no: '不发送',
   },
 };
 const SIZES = { wide: { width: 1280, height: 800 }, narrow: { width: 420, height: 800 } };

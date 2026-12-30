@@ -658,11 +658,11 @@ class L10nZh extends L10n {
   String get p99Ms => 'P99 毫秒';
 
   @override
-  String get p99About => '24 帧补到 60 帧时每个新画面的用时：取两张原画面之间那两个新画面的平均。第一个占去大部分时间，第二个沿用它的计算。99% 的情况不超过该值';
+  String get p99About => '24 帧补到 60 帧时每个新画面的用时：两张原画面之间有两个新画面，各按两者总用时的一半计。第一个占去大部分时间，第二个沿用它的计算。99% 的情况不超过该值';
 
   @override
   String tableAbout(String fps) {
-    return '蓝色标签：补到 $fps 帧时各预设使用的级别；用时：24 帧补到 60 帧时，平均每个新画面';
+    return '蓝色标签：补到 $fps 帧时各预设使用的级别；P99：24 帧补到 60 帧时，99% 的新画面用时不超过该值';
   }
 
   @override
