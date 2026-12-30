@@ -1174,10 +1174,16 @@ std::vector<uint32_t> adapted(const Spirv& kernel, const std::vector<int>& const
 
 }  // namespace
 
+void Vulkan::add(const std::map<std::string, Spirv>& more) {
+  const std::lock_guard<std::mutex> held(kernels_lock_);
+  kernels_.insert(more.begin(), more.end());
+}
+
 const Spirv& Vulkan::code_of(const std::string& kernel) const {
-  auto it = d.fp16 ? kernels.end() : kernels.find(kernel + "_fp32_only");  // those without another one do not compute with 16 bits
-  if (it == kernels.end()) it = kernels.find(kernel);
-  if (it == kernels.end()) throw Failure(RIFE_FAILED, "there is no kernel " + kernel);
+  const std::lock_guard<std::mutex> held(kernels_lock_);
+  auto it = d.fp16 ? kernels_.end() : kernels_.find(kernel + "_fp32_only");  // those without another one do not compute with 16 bits
+  if (it == kernels_.end()) it = kernels_.find(kernel);
+  if (it == kernels_.end()) throw Failure(RIFE_FAILED, "there is no kernel " + kernel);
   return it->second;
 }
 

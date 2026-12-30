@@ -31,7 +31,7 @@ std::string key(std::string name, rife_method method, std::initializer_list<int>
 }  // namespace
 
 Opponents::Opponents(Vulkan& vk, const Frames& frames) : vk_(vk), frames_(frames) {
-  vk.kernels.insert(opponent_kernels().begin(), opponent_kernels().end());
+  vk.add(opponent_kernels());
   const int h = frames.plane[0].size.h, w = frames.plane[0].size.w;
   const auto levels_of = [](double n) { return static_cast<int>(std::floor(std::log2(n))); };
   coarsest_ = std::max(kFinest, std::min(levels_of(std::max(h, w) / (4. * PATCH) * std::sqrt(2.)), levels_of(static_cast<double>(std::min(h, w)) / PATCH)));

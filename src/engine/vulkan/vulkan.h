@@ -237,8 +237,8 @@ class Vulkan {
   int memory_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags like = 0, VkMemoryPropertyFlags avoid = 0) const;
 
   Device d;
-  std::map<std::string, Spirv> kernels = embedded_kernels();  // by name
-  const std::map<std::string, Pipe>& pipelines() const;       // by Kernel::key, all compiled
+  void add(const std::map<std::string, Spirv>& more);    // kernels beside the engine's own, by name; threads may be compiling
+  const std::map<std::string, Pipe>& pipelines() const;  // by Kernel::key, all compiled
 
   struct Instruments {
     bool wanted = false;
@@ -269,6 +269,8 @@ class Vulkan {
   void dispatch(VkCommandBuffer c, const Launch& l) const;
   void lay_out(Pipe& p, const Kernel& kernel, const std::vector<Bind>& binds, size_t args);
   const Spirv& code_of(const std::string& kernel) const;
+  std::map<std::string, Spirv> kernels_ = embedded_kernels();
+  mutable std::mutex kernels_lock_;
   void compile(Pipe& p, const Kernel& kernel, VkPipelineCreateFlags watched) const;
   void open_cache(const std::string& folder, const uint8_t* uuid);
   void save_cache();

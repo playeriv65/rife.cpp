@@ -95,7 +95,7 @@ class Timed {
 class Clock {
  public:
   explicit Clock(Vulkan& vulkan) : vk(vulkan) {
-    vk.kernels.insert(measuring_kernels().begin(), measuring_kernels().end());
+    vk.add(measuring_kernels());
     if (!follows()) {
       a_ = vk.buffer(1 << 16), k_ = vk.buffer(512);
       const std::vector<float> half(128, 0.5f);
