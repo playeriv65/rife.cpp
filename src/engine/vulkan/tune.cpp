@@ -40,7 +40,7 @@ class Tuner {
         const auto n = static_cast<size_t>(std::find(sizes.begin(), sizes.end(), size) - sizes.begin());
         if (n == sizes.size()) {
           sizes.push_back(size), networks.push_back(std::make_unique<Network>(vk, weights, f, size, 0));
-          vk.run(networks.back()->encode(0, false));
+          vk.run(networks.back()->encode(0, false, 0));
         }
         levels.push_back({v, l.lines, l.block, &f, networks[first + n].get()});
       }
@@ -79,7 +79,7 @@ class Tuner {
   Program frame(const Shown& l, const Cuts& cuts) {
     vk.d.cuts = cuts, l.network->cut_again();
     Program p = l.frames->prepare(1);
-    for (const Program& q : {l.network->encode(1, false), l.network->flow_at(0, 1, Network::kMiddle, l.block),
+    for (const Program& q : {l.network->encode(1, false, 0), l.network->flow_at(0, 1, Network::kMiddle, l.block),
                              l.network->output(0, 1, Network::kMiddle, Network::kMiddle, l.block, 0)})
       p.insert(p.end(), q.begin(), q.end());
     return p;

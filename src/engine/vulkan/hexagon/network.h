@@ -19,7 +19,7 @@ class HexagonNetwork : public Network {
   HexagonNetwork(Vulkan& vk, Hexagon& dsp, PackedWeights& weights, const Frames& frames, Size picture, int off);
   ~HexagonNetwork() override;
 
-  Program encode(int slot, bool full_range) override;
+  Program encode(int slot, bool full_range, int chroma_location) override;
   Program flow_at(int i, int j, float run, int last) override;
   bool only_gpu() const override { return false; }
   void meanwhile() override;

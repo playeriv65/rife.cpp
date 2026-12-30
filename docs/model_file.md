@@ -9,6 +9,7 @@
 | `rife.version` | uint32 | of this format: 1, or 2 for a file with `rife.area_inputs` 1, which programs before 0.2 would compute wrongly. A file with another number is refused |
 | `rife.date` | string | of the weights, `2026-12-22` |
 | `rife.unfinished` | uint32 | 1: weights that are still in training |
+| `rife.input` | string | what the network sees of a frame: `luma`, or `rgb` as the original RIFE. May be missing: `luma`. See "Colours" below |
 | `rife.output_filter` | string | how the output samples the two frames: `bspline9` (cubic B-spline through the pixels, their prefilter cut to 9 taps), `catmull_rom` or `bilinear` |
 | `rife.block.scale` | [uint32] | per block: it works on a grid of 1 / scale |
 | `rife.block.entry`, `rife.block.width` | [uint32] | per block: channels after its first convolution and from the second one on |
@@ -30,10 +31,34 @@ Tensors are fp16, `[outputs, inputs, height, width]`, transposed convolutions `[
 | name | |
 |---|---|
 | `encoder.0` to `encoder.3` | 3x3 with stride 2, 3x3, 3x3, transposed: 4 features per pixel. With `rife.feature_stride` 2 the last one is 3x3 |
-| `block.K.entry.0`, `block.K.entry.1` | 3x3 with stride 2 each. With `rife.block.image_stem` the first one has 2 inputs |
+| `block.K.entry.0`, `block.K.entry.1` | 3x3 with stride 2 each. The first one reads luma or red, green and blue of the first picture, the same of the second, the features of both, the time, and from block 1 on the mask, 8 channels and the flow of the block before. With `rife.block.image_stem` the first one has 2 inputs |
 | `block.K.maps.weight` | only with `rife.block.image_stem`: 1x1, without a bias, for the other 22 inputs; added before the leaky ReLU |
 | `block.K.res.J` | 3x3; the training weight `beta` is multiplied into filter and bias: `leaky_relu(conv(x) + x)` |
 | `block.K.last` | transposed, 4 x 13 channels: for 2 x 2 pixels the flow (4), mask (1) and channels for the next block (8). With `rife.block.output_stride` 4 it is 3x3 with 13 channels |
+
+## Colours
+
+With `rife.input` "rgb" the network computes what the PyTorch code of its author computes from the same weights, if all parts of the engine are off and the output filter is `bilinear`:
+
+- `encoder.0` has 3 inputs, `block.K.entry.0` 15 in the first block and 28 in the others.
+- Frames in Y, U and V become RGB by the matrix of BT.709, with the range and the place of the colours that the caller names (`rife_frame`), and are cut off at 0 and 1. The interface has no field for another matrix; who needs one gives RGB.
+- A frame keeps its shape: it lies in the upper left of the network's picture, smaller if the level has fewer lines, and the rest is black, as the original fills it up to multiples of 128. For luma the frame is stretched to them.
+- One difference is left on purpose: where the optical flow leaves the picture at the right or below, the output repeats the border pixel, and the original reads its black padding there. Frames that are padded by the caller give that too.
+- Not together with `rife.feature_stride` 2, `rife.area_inputs`, `rife.block.image_stem` or 8 bits. Kernels: Vulkan, CUDA and the processor; the engines for Metal and WebGPU refuse such a file.
+
+RIFE 4.25.lite against the PyTorch code of its author with fp32, 10 pairs of animation (960x540) and 10 of camera films, 2026-12-29, difference in steps of 255:
+
+| | animation, mean | camera, mean | largest |
+|---|---:|---:|---:|
+| Vulkan, fp16, Quadro RTX 6000 | 0.010 | 0.031 | 140, at the right and lower edge; 13 elsewhere |
+| CUDA, the same card | 0.010 | 0.031 | 140; 12 |
+| processor | 0.010 | 0.019 | 140; 16 |
+| the author's code with fp16 | 0.174 | 0.909 | 98 |
+| the same weights folded to luma, Vulkan | 0.771 | 1.404 | 236 |
+
+At 1080p a new frame and its output take 2.60 ms on that card with Vulkan, folded to luma 2.30; on an Adreno 840 18.4 and 16.4 ms.
+
+`tools/convert.py` writes it for weights that see RGB, and with `--luma` a file for luma: the filters of the three colours added up. That network is faster and gives the same picture for grey frames, another one for colours.
 
 ## In 8 bit
 

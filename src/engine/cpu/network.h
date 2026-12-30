@@ -111,7 +111,7 @@ class Weights {  // of all sizes of pictures
 class Frames {
  public:
   static constexpr int kSlots = 3;
-  Frames(Pool& pool, const Kernels& kernels, const rife_video& given, Model::Filter filter);
+  Frames(Pool& pool, const Kernels& kernels, const rife_video& given, const Model& model);
   void take(int slot, const rife_frame& f);
   void pass(const rife_frame& f, const rife_output& out);
   Cells cells(const rife_frame& f);
@@ -120,8 +120,9 @@ class Frames {
   const rife_video video;  // as it is computed: 32 bits as 16, one plane as three
   float codes;             // the largest one
   struct Slot {
-    Pixels luma[3];   // of the frame, a half and a quarter of it
-    Pixels plane[3];  // what the filter of the output reads
+    Pixels luma[3];    // of the frame, a half and a quarter of it
+    Pixels plane[3];   // what the filter of the output reads
+    Pixels colour[3];  // red, green and blue at full size, for a network that sees them
   };
   Slot slot[kSlots];
 
@@ -136,6 +137,7 @@ class Frames {
   Given computed(const rife_frame& f);  // the planes of `video`
   void write(const Given& planes, const rife_output& out) const;
   void scale(const Given& from, int chroma_location);
+  void colours(const Given& planes, const rife_frame& f, const Slot& to) const;
   Field moved(const Field& f, float t, Lattice& to);
   struct Shift {
     float x, y;
@@ -147,7 +149,7 @@ class Frames {
   const rife_video given_;
   Size size_[3], whole_[3];
   int bytes_;
-  bool bspline_;
+  bool bspline_, rgb_;
   int16_t filter_[4][2];
   Lattice moved_[2];
   std::vector<char> unpacked_[3], scaled_[3], made_[3];
@@ -191,6 +193,7 @@ class Network {
     int parity = -1;  // of a transposed one, whose rows of the output are 4 apart
     int from = 0;     // inputs that are left out at the start of a place
   };
+  void see_colours(const Slot& s, const Frames::Slot& f);
   void layer(const Task& t);
   void in_squares(const Task& t);  // the same for filters of 3 x 3, in fewer multiplications
   void block(int k, int a, int b, float time, bool flow_only);
@@ -205,6 +208,7 @@ class Network {
   const Model& model_;
   const Frames& frames_;
   const int h_, w_, off_;
+  float to_net_[2], from_net_[2];  // pixels of the picture per pixel of the frame, along x and y, and the reverse
   std::vector<int> scales_, grids_;
   Slot slots_[Frames::kSlots];
   std::map<std::string, Values> maps_;
@@ -221,10 +225,10 @@ class Network {
     int taps;
   };
   Triangle across_, down_;
-  static Triangle triangle(int n, int m, float width, int multiple);
+  static Triangle triangle(int n, int m, double step, float width, int multiple);
 
-  // Flow and mask of the run in pixels of the frame
-  Lattice lattice(int last, int h, int w) const;
+  // Flow and mask of the run in pixels of the frame, or of another picture, so many of which are one of the network's
+  Lattice lattice(int last, float x, float y) const;
   Lattice field_, fine_, net_field_;  // the last one of the picture, for a block with an image stem
   int field_for_ = -1;                // the last block of field_
   struct Step {                       // of the correction

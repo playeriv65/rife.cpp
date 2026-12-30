@@ -248,10 +248,10 @@ class Search {
     }
     w->frames = m.frames.get(), w->net = m.net.get();
     w->net->cut_again();
-    vk.run(w->net->encode(0, false));
+    vk.run(w->net->encode(0, false, 0));
     w->p = w->frames->prepare(1);
     for (const Program& q :
-         {w->net->encode(1, false), w->net->flow_at(0, 1, Network::kMiddle, block), w->net->output(0, 1, Network::kMiddle, Network::kMiddle, block, 0)})
+         {w->net->encode(1, false, 0), w->net->flow_at(0, 1, Network::kMiddle, block), w->net->output(0, 1, Network::kMiddle, Network::kMiddle, block, 0)})
       w->p.insert(w->p.end(), q.begin(), q.end());
     measure(w->p, 1);
     return w;
@@ -338,7 +338,7 @@ class Search {
       ++it->second.times;
     };
     frame->net->cut_again();
-    const Program again[] = {frame->net->encode(1, false), frame->net->flow_at(0, 1, Network::kMiddle, block)};
+    const Program again[] = {frame->net->encode(1, false, 0), frame->net->flow_at(0, 1, Network::kMiddle, block)};
     (void)again;
     vk.instruments.change = {};
   }

@@ -810,7 +810,7 @@ final class rife_video extends ffi.Struct {
   @ffi.Int()
   external int subsample_y;
 
-  /// the planes are R, G, B; else Y, U, V. The network sees the luma; the other planes move along with it
+  /// the planes are R, G, B; else Y, U, V. The network sees the luma, or RGB if its model file says so; all planes move along
   @ffi.Int()
   external int rgb;
 

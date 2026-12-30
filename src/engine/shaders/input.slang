@@ -3,6 +3,8 @@
 //
 // AREA: luma and features come as means over the cells (average.slang), and are warped on the block's grid: one sample of each. The flow is enlarged from grid to grid,
 // and what this block has read of it is stored for the next one. NLEV: 0, 1 or, for all later blocks, 2 maps that make up the flow.
+//
+// INPUT_RGB: red of both pictures takes the place of the luma, green and blue of both come behind everything else.
 #include "common.slang"
 ARGS(InputArgs, 14);
 [[vk::constant_id(0)]] const int FEATURE_STRIDE = 1;  // 2: features have half the width and height
@@ -85,11 +87,22 @@ void main(uint3 id : SV_DispatchThreadID) {
   }
   // The taps of one image follow each other: they share texels, which are gone from the cache when the other images come in between
   float4 f0 = feature(F0, at[0].xy), f1 = feature(F1, at[0].zw);
+#ifdef INPUT_RGB
+  float3 p0 = bilinear(I0, at[0].xy).xyz, p1 = bilinear(I1, at[0].zw).xyz;
+#else
   float2 lum = float2(bilinear(I0, at[0].xy).x, bilinear(I1, at[0].zw).x);
+#endif
   UNROLL for (int k = 1; k < 4; ++k) f0 += feature(F0, at[k].xy);
   UNROLL for (int k = 1; k < 4; ++k) f1 += feature(F1, at[k].zw);
+#ifdef INPUT_RGB
+  UNROLL for (int k = 1; k < 4; ++k) p0 += bilinear(I0, at[k].xy).xyz;
+  UNROLL for (int k = 1; k < 4; ++k) p1 += bilinear(I1, at[k].zw).xyz;
+  float2 lum = float2(p0.x, p1.x);
+  const half4 colours = half4(float4(p0.yz, p1.yz) * 0.25);
+#else
   UNROLL for (int k = 1; k < 4; ++k) lum.x += bilinear(I0, at[k].xy).x;
   UNROLL for (int k = 1; k < 4; ++k) lum.y += bilinear(I1, at[k].zw).x;
+#endif
   f0 *= 0.25;
   f1 *= 0.25;
   lum *= 0.25;
@@ -109,14 +122,22 @@ void main(uint3 id : SV_DispatchThreadID) {
 #else
   o[out0] = pack8(half4(float4(lum, f0.xy)), half4(float4(f0.zw, f1.xy)));
 #if NLEV == 0
+#ifdef INPUT_RGB
+  o[out0 + a.next / 8] = pack8(half4(float4(f1.zw, a.tstep, 0)), colours);
+#else
   o[out0 + a.next / 8] = pack8(half4(float4(f1.zw, a.tstep, 0)), half4(0));
+#endif
 #else
   const float2 v = corner / a.sj[PREVIOUS];
   const float4 p = bilinear(g0, v), q = bilinear(g1, v);
   const int out1 = out * (a.ps1 / 8) + a.cs / 8;
   o[out0 + a.next / 8] = pack8(half4(float4(f1.zw, a.tstep, bilinear(mask_map, v).x)), half4(p));
   o[out1] = pack8(half4(q), half4(fc));
+#ifdef INPUT_RGB
+  o[out1 + a.next / 8] = pack8(colours, half4(0));
+#else
   if (a.ps1 % 16 == 0) o[out1 + 1] = uint4(0);
+#endif
 #endif
 #endif
 }

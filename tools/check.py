@@ -10,6 +10,7 @@ from pathlib import Path
 import gguf
 import numpy as np
 import torch
+import torch.nn.functional as F
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / 'tests'))
 
@@ -84,7 +85,7 @@ class Watched(Reference):
     def stages(self):
         """What Check::stages names: the picture and the features of frame 0, what every block adds to the flow, and its mask, the correction"""
         maps, flow = self.run
-        out = [self.picture, self.features[0]]
+        out = [F.pad(self.picture, (0, 0, 0, 0, 0, 1)) if self.rgb else self.picture, self.features[0]]
         for k, made in enumerate(maps):
             s = self.scales[k]
             added = made[:, :4]

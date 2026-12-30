@@ -5,7 +5,7 @@
 //   levels    R16F images: the frame's luma, or for RGB made of it, reduced to 1 / 2 and 1 / 4 of its size, for the correction of the flow
 //   coefficients  R16F, RG16F and RGBA16F images of the frame's planes, those of the same size together: what a cubic B-spline has to be put on to pass
 //             through the pixels, less 0.5
-//   luma      R16F image [H, W]: the network's picture, the frame's luma resized to H, W, multiples of 128
+//   luma      R16F image [H, W]: the network's picture, the frame's luma resized to H, W, multiples of 128. INPUT_RGB: RGBA16F, its colours, see reduce.slang
 //   features  RGBA16F image [H, W], or [H / 2, W / 2] with FEATURE_STRIDE 2: the Encoder's output
 //   means     of a network whose file says `rife.area_inputs`: R16F and RGBA16F images [H / s, W / s] per block above full resolution, luma and features in the
 //             mean over a pixel of its grid (average.slang)
@@ -73,6 +73,14 @@ struct ReduceArgs {
   float2 range;            // luma = sample * x + y
   int h, w, pitch;         // of the picture; fp16 values per row
   int pairs;               // filtered samples along an axis
+};
+struct ReduceRgbArgs {
+  float4 red, green, blue;  // each = what these make of the samples of the three planes and 1
+  float2 step, size;       // as above
+  float2 reach;
+  float2 per_colour, shift;  // samples of planes 1 and 2 per frame pixel, and where they sit relative to the middle of their pixels
+  int h, w, pitch;
+  int pairs;
 };
 struct AverageArgs {
   int4 pitch;              // texels per row of the means, the finest first

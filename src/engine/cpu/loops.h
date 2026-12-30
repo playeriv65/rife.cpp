@@ -383,9 +383,10 @@ inline F eight(const Place& p, int from = 0) {
   return lerp(lerp(_mm256_loadu_ps(a), _mm256_loadu_ps(a + p.right), x), lerp(_mm256_loadu_ps(a + p.down), _mm256_loadu_ps(a + p.down + p.right), x), all(p.y));
 }
 
-void read(const Read& r, float* o, int y, int n) {
+template <bool RGB>
+void read_as(const Read& r, float* o, int y, int n) {
   const float cy = static_cast<float>(y) * r.step + r.shift;
-  const int values = r.flows.count ? 24 : 12;
+  const int behind = r.flows.count ? 24 : 12, values = RGB ? behind + 4 : behind;
   for (int i = 0; i < n; ++i, o += values) {
     const float cx = static_cast<float>(i) * r.step + r.shift;
     __m128 flow = _mm_setzero_ps(), dx = flow, dy = flow, dxy = flow;
@@ -427,8 +428,15 @@ void read(const Read& r, float* o, int y, int n) {
       }
       FourPlaces p;
       places(r.luma[f], px, py, p);
-      const __m128 l = ones(r.luma[f], p), two = _mm_add_ps(l, _mm_movehl_ps(l, l)), quarter = _mm_set1_ps(0.25f), per = _mm_set1_ps(r.feature_scale);
-      _mm_store_ss(o + f, _mm_mul_ss(_mm_add_ss(two, _mm_movehdup_ps(two)), quarter));
+      const __m128 quarter = _mm_set1_ps(0.25f), per = _mm_set1_ps(r.feature_scale);
+      if constexpr (RGB) {
+        float colours[4];
+        _mm_storeu_ps(colours, _mm_mul_ps(sum_of_fours(r.luma[f], p), quarter));
+        o[f] = colours[0], o[behind + 2 * f] = colours[1], o[behind + 2 * f + 1] = colours[2];
+      } else {
+        const __m128 l = ones(r.luma[f], p), two = _mm_add_ps(l, _mm_movehl_ps(l, l));
+        _mm_store_ss(o + f, _mm_mul_ss(_mm_add_ss(two, _mm_movehdup_ps(two)), quarter));
+      }
       places(r.features[f], _mm_mul_ps(px, per), _mm_mul_ps(py, per), p);
       _mm_storeu_ps(o + 2 + 4 * f, _mm_mul_ps(sum_of_fours(r.features[f], p), quarter));
     }
@@ -440,6 +448,8 @@ void read(const Read& r, float* o, int y, int n) {
     o[11] = _mm_cvtss_f32(state), _mm256_storeu_ps(o + 12, carried), _mm_storeu_ps(o + 20, _mm_mul_ps(flow, _mm_set1_ps(r.flow_scale)));
   }
 }
+
+void read(const Read& r, float* o, int y, int n) { r.rgb ? read_as<true>(r, o, y, n) : read_as<false>(r, o, y, n); }
 
 // The first five of the 8 values of 8 places, one vector for each
 inline void columns(const F r[8], F o[5]) {

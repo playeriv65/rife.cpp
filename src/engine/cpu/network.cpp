@@ -178,15 +178,16 @@ void pack(const char* const from[3], int samples, bool blue_first, int codes, in
 
 }  // namespace
 
-Frames::Frames(Pool& pool, const Kernels& kernels, const rife_video& given, Model::Filter filter)
+Frames::Frames(Pool& pool, const Kernels& kernels, const rife_video& given, const Model& model)
     : video(computed_of(given)),
       codes(static_cast<float>((1 << video.bits) - 1)),
       pool_(pool),
       kernels_(kernels),
       given_(given),
       bytes_(video.bits > 8 ? 2 : 1),
-      bspline_(filter == Model::BSPLINE) {
-  polynomials(filter, filter_);
+      bspline_(model.filter == Model::BSPLINE),
+      rgb_(model.rgb) {
+  polynomials(model.filter, filter_);
   for (int i = 0; i < 3; ++i) {
     const int x = i ? video.subsample_x : 0, y = i ? video.subsample_y : 0;
     size_[i] = {(video.height + y) >> y, (video.width + x) >> x};
@@ -195,6 +196,8 @@ Frames::Frames(Pool& pool, const Kernels& kernels, const rife_video& given, Mode
       unpacked_[i].resize(static_cast<size_t>(whole_[i].h) * whole_[i].w * bytes_), made_[i].resize(static_cast<size_t>(size_[i].h) * size_[i].w * bytes_);
     if (given.given_width) scaled_[i].resize(static_cast<size_t>(size_[i].h) * size_[i].w * bytes_);
     for (Slot& s : slot) s.plane[i] = Pixels(size_[i].h, size_[i].w), s.luma[i] = Pixels(parts(video.height, 1 << i), parts(video.width, 1 << i));
+    for (Slot& s : slot)
+      if (rgb_) s.colour[i] = Pixels(video.height, video.width);
   }
 }
 
@@ -290,9 +293,51 @@ void Frames::scale(const Given& from, int chroma_location) {
   }
 }
 
+// Red, green and blue of the frame. Those of video by the matrix of BT.709, as Network::reduce_rgb of ../vulkan/network.cpp
+void Frames::colours(const Given& g, const rife_frame& f, const Slot& to) const {
+  const int w = video.width;
+  if (video.rgb) {
+    pool_.ranges(video.height, 32, [&](int first, int last) {
+      for (int y = first; y < last; ++y)
+        for (int p = 0; p < 3; ++p) kernels_.luma({{g.at[p] + y * g.stride[p]}, bytes_, {1 / codes}}, to.colour[p].at + y * to.colour[p].pitch, w);
+    });
+    return;
+  }
+  const Shift shift = chroma_shift(f.chroma_location);
+  const Positions x(w, [&](int i) { return (static_cast<float>(i) + 0.5f - shift.x) / static_cast<float>(1 << video.subsample_x); }),
+      y(video.height, [&](int i) { return (static_cast<float>(i) + 0.5f - shift.y) / static_cast<float>(1 << video.subsample_y); });
+  const Places across(x, size_[1].w, 1, 0.5f), down(y, size_[1].h, 1, 0.5f);
+  const Axis ax = across, ay = down;
+  const auto unit = static_cast<float>(1 << (video.bits - 8));
+  const bool full = f.full_range != 0;
+  const float scale = full ? 1 / codes : 1 / (219 * unit), black = full ? 0 : 16.f / 219, tint = full ? 1 / codes : 1 / (224 * unit), grey = 128 * unit;
+  constexpr float kRed = 0.2126f, kBlue = 0.0722f, kGreen = 1 - kRed - kBlue, kCr = 2 * (1 - kRed), kCb = 2 * (1 - kBlue);
+  const auto rows = [&](auto sample, int begin, int end) {
+    using T = decltype(sample);
+    for (int j = begin; j < end; ++j) {
+      const T* const luma = reinterpret_cast<const T*>(g.at[0] + j * g.stride[0]);
+      const auto tinted = [&](int p, int i) {
+        const T* const upper = reinterpret_cast<const T*>(g.at[p] + ay.place[j] * g.stride[p]);
+        const T* const lower = reinterpret_cast<const T*>(g.at[p] + std::min(ay.place[j] + 1, size_[p].h - 1) * g.stride[p]);
+        const int a = ax.place[i], b = std::min(a + 1, size_[p].w - 1);
+        const auto between = [&](const T* row) { return static_cast<float>(row[a]) + ax.part[i] * (static_cast<float>(row[b]) - static_cast<float>(row[a])); };
+        const float above = between(upper);
+        return (above + ay.part[j] * (between(lower) - above) - grey) * tint;
+      };
+      for (int i = 0; i < w; ++i) {
+        const float v = static_cast<float>(luma[i]) * scale - black, cb = tinted(1, i), cr = tinted(2, i);
+        const float rgb[3] = {v + kCr * cr, v - (kRed * kCr * cr + kBlue * kCb * cb) / kGreen, v + kCb * cb};
+        for (int c = 0; c < 3; ++c) to.colour[c].at[j * to.colour[c].pitch + i] = static_cast<int16_t>(std::lrint((rgb[c] - kMiddle) * kUnit));
+      }
+    }
+  };
+  pool_.ranges(video.height, 16, [&](int begin, int end) { bytes_ == 1 ? rows(uint8_t{}, begin, end) : rows(uint16_t{}, begin, end); });
+}
+
 void Frames::take(int s, const rife_frame& f) {
   const Given g = computed(f);
   Slot& to = slot[s];
+  if (rgb_) colours(g, f, to);
   constexpr int kRows = 32;
   static constexpr float kLuma[] = {0.2126f, 0.7152f, 0.0722f};
   const float gain = 1 / codes;
@@ -493,19 +538,19 @@ Picture picture_of(const rife_video& v, int level_lines, int limit, int multiple
   return {scaled(v.height), scaled(v.width)};
 }
 
-// n pixels resized to m with a triangle `width` times as wide as two of the new pixels, where those are fewer
-Network::Triangle Network::triangle(int n, int m, float width, int multiple) {
+// n pixels, `step` for each of the m new ones, with a triangle `width` times as wide as two of the new pixels, where those are fewer
+Network::Triangle Network::triangle(int n, int m, double step, float width, int multiple) {
   Triangle t;
-  const double step = static_cast<double>(n) / m, reach = step > 1 ? width * step : 1;
+  const double reach = step > 1 ? width * step : 1;
   t.taps = parts(std::min(static_cast<int>(std::ceil(2 * reach)) + 1, n), multiple) * multiple;
   for (int i = 0; i < m; ++i) {
     const double centre = (i + 0.5) * step;
-    const int first = std::max(0, static_cast<int>(std::ceil(centre - reach - 0.5)));
+    const int first = std::clamp(static_cast<int>(std::ceil(centre - reach - 0.5)), 0, n - 1);
     std::vector<double> w(t.taps);
     double sum = 0;
     for (int k = 0; k < t.taps && first + k < n; ++k) sum += w[k] = std::max(0., 1 - std::abs(first + k + 0.5 - centre) / reach);
     t.first.push_back(first);
-    for (const double v : w) t.weights.push_back(static_cast<float>(v / sum));
+    for (const double v : w) t.weights.push_back(static_cast<float>(sum > 0 ? v / sum : 0));  // none behind the end
   }
   t.first.resize(m + 7), t.weights.resize(t.first.size() * t.taps);  // eight are computed at a time
   return t;
@@ -526,13 +571,19 @@ Network::Network(Pool& pool, const Kernels& kernels, Weights& weights, const Fra
   }
   const int stride = model_.feature_stride;
   for (Slot& s : slots_) {
-    s.picture = Values(h_, w_, 1, 1), s.sampled = Pixels(h_, w_), s.features = Values(h_ / stride, w_ / stride, 4, 1);
+    s.picture = Values(h_, w_, model_.rgb ? 4 : 1, 1), s.sampled = model_.rgb ? Pixels() : Pixels(h_, w_), s.features = Values(h_ / stride, w_ / stride, 4, 1);
     for (const int n : scales_)
       if (model_.area_inputs && n > 1) s.means.push_back({Values(h_ / n, w_ / n, 1), Values(h_ / n, w_ / n, 4)});
   }
   const rife_video& v = frames_.video;
   constexpr int kVector = 8;
-  across_ = triangle(v.width, w_, model_.reduction_width, kVector), down_ = triangle(v.height, h_, model_.reduction_width, 1);
+  to_net_[0] = ratio(w_, v.width), to_net_[1] = ratio(h_, v.height), from_net_[0] = ratio(v.width, w_), from_net_[1] = ratio(v.height, h_);
+  double x = static_cast<double>(v.width) / w_, y = static_cast<double>(v.height) / h_;
+  if (model_.rgb) {  // the frame keeps its shape, and black lies behind it: Network::to_net of ../vulkan/network.cpp
+    x = y = std::max({x, y, 1.});
+    std::fill_n(from_net_, 2, static_cast<float>(x)), std::fill_n(to_net_, 2, static_cast<float>(1 / x));
+  }
+  across_ = triangle(v.width, w_, x, model_.reduction_width, kVector), down_ = triangle(v.height, h_, y, model_.reduction_width, 1);
 }
 
 const Values& Network::map(const std::string& name, int h, int w, int c, int margin) {
@@ -652,6 +703,27 @@ void Network::in_squares(const Task& t) {
   }
 }
 
+// The colours of the frame in the network's picture
+void Network::see_colours(const Slot& s, const Frames::Slot& f) {
+  const rife_video& v = frames_.video;
+  const auto covered = [](int n, float step, int m) { return std::clamp(static_cast<int>(std::ceil(static_cast<float>(n) / step - 0.5f)), 0, m); };
+  const int w = covered(v.width, from_net_[0], w_), h = covered(v.height, from_net_[1], h_);  // the rest stays black
+  pool_.ranges(h, 16, [&](int first, int last) {
+    std::vector<float> line(v.width + 2 * across_.taps + 16), made(w_ + 8);
+    std::vector<int16_t> unused(w_ + 8);
+    std::vector<const int16_t*> rows(down_.taps);
+    for (int y = first; y < last; ++y)
+      for (int c = 0; c < 3; ++c) {
+        const Pixels& from = f.colour[c];
+        for (int k = 0; k < down_.taps; ++k) rows[k] = from.at + std::min(down_.first[y] + k, from.h - 1) * from.pitch;
+        kernels_.reduce(rows.data(), &down_.weights[static_cast<size_t>(y) * down_.taps], down_.taps, line.data(), from.w, across_.first.data(),
+                        across_.weights.data(), across_.taps, 1, 0, made.data(), unused.data(), w);
+        float* const to = s.picture.at + y * s.picture.pitch + c;
+        for (int x = 0; x < w; ++x) to[4 * static_cast<ptrdiff_t>(x)] = made[x];
+      }
+  });
+}
+
 void Network::encode(int slot, bool full_range) {
   const Slot& s = slots_[slot];
   const Frames::Slot& f = frames_.slot[slot];
@@ -659,7 +731,8 @@ void Network::encode(int slot, bool full_range) {
   const int bits = frames_.video.bits;
   const bool limited = !full_range && !frames_.video.rgb;
   const float gain = limited ? frames_.codes / static_cast<float>(219 << (bits - 8)) : 1, offset = limited ? -16.f / 219 : 0;
-  pool_.ranges(h_, 16, [&](int first, int last) {
+  if (model_.rgb) see_colours(s, f);
+  pool_.ranges(model_.rgb ? 0 : h_, 16, [&](int first, int last) {
     const Pixels& from = f.luma[0];
     std::vector<float> line(from.w + 2 * across_.taps + 16);
     std::vector<const int16_t*> rows(down_.taps);
@@ -670,7 +743,7 @@ void Network::encode(int slot, bool full_range) {
       s.sampled.repeat_sides(y);
     }
   });
-  s.sampled.repeat_ends();
+  if (!model_.rgb) s.sampled.repeat_ends();
 
   constexpr int kEncoder = 16;
   const Values &a = map("encoder a", h_ / 2, w_ / 2, kEncoder, kSquare), &b = map("encoder b", h_ / 2, w_ / 2, kEncoder, kSquare);
@@ -727,7 +800,7 @@ void Network::block(int k, int a, int b, float time, bool flow_only) {
   const bool means = model_.area_inputs && s > 1;
   const Slot* const pair[2] = {&slots_[a], &slots_[b]};
   Read r = {};
-  r.time = time, r.step = static_cast<float>(means ? 1 : s), r.shift = r.step / 2, r.four = !means && s > 1;
+  r.rgb = model_.rgb, r.time = time, r.step = static_cast<float>(means ? 1 : s), r.shift = r.step / 2, r.four = !means && s > 1;
   r.feature_scale = means ? 1 : 1 / static_cast<float>(model_.feature_stride), r.flow_scale = means ? 1 : 1 / static_cast<float>(s);
   for (int i = 0; i < 2; ++i)
     r.luma[i] = means ? pair[i]->means[k].picture : pair[i]->picture, r.features[i] = means ? pair[i]->means[k].features : pair[i]->features;
@@ -736,7 +809,8 @@ void Network::block(int k, int a, int b, float time, bool flow_only) {
     r.flows.count = 1;
     r.flows.level[0] = {levels_[k - 1], ratio(grids_[k - 1], s), ratio(scales_[k - 1], s)};
   }
-  const int inputs = k ? 24 : 12, margin = block.dilations.empty() ? 1 : *std::max_element(block.dilations.begin(), block.dilations.end());
+  const int inputs = (k ? 24 : 12) + (model_.rgb ? 4 : 0),
+            margin = block.dilations.empty() ? 1 : *std::max_element(block.dilations.begin(), block.dilations.end());
   const auto wide = [](int c) { return parts(c, kPanel / 2) * (kPanel / 2); };
   const Values &mid = map(at + "mid", h / 2, w / 2, wide(block.entry), 1), *const x[2] = {
                                                                                &map(at + "x", h / 4, w / 4, wide(block.width), std::max(margin, kSquare)),
@@ -749,7 +823,7 @@ void Network::block(int k, int a, int b, float time, bool flow_only) {
   if (block.image_stem) {
     // Every pixel of the pictures, moved by the flow of a field, and the rest at every second one
     if (!net_field_.at) {
-      net_field_ = lattice(k - 1, h_, w_);
+      net_field_ = lattice(k - 1, 1, 1);
       const Field& f = net_field_;
       const auto middle = [](int i) { return static_cast<float>(i) + 0.5f; };
       net_x_ = Places(Positions(w_, middle), f.w, f.step[0], f.first), net_y_ = Places(Positions(h_, middle), f.h, f.step[1], f.first);
@@ -814,14 +888,14 @@ void Network::block(int k, int a, int b, float time, bool flow_only) {
 // Whether the frame has so many more lines than the network's picture that the correction starts at 1 / 4 of the frame (../vulkan/network.cpp)
 bool Network::coarse() const { return frames_.video.height * 5 >= h_ * 9; }
 
-// Where the sum of the maps of the blocks up to `last` is linear in between, for the picture enlarged to h x w pixels; without a map at full resolution. A map
-// has its places in the middle of its squares, and all those middles are multiples of half the finest square
-Lattice Network::lattice(int last, int h, int w) const {
+// Where the sum of the maps of the blocks up to `last` is linear in between, without a map at full resolution, for a picture with x and y pixels per pixel of
+// the network's. A map has its places in the middle of its squares, and all those middles are multiples of half the finest square
+Lattice Network::lattice(int last, float x, float y) const {
   int grid = grids_[0];
   for (int k = 1; k <= last; ++k)
     if (grids_[k] > 1) grid = std::min(grid, grids_[k]);
   const int half = grid / 2;
-  return Lattice(h_ / half + 1, w_ / half + 1, kFieldValues, static_cast<float>(half) * ratio(w, w_), static_cast<float>(half) * ratio(h, h_), 0);
+  return Lattice(h_ / half + 1, w_ / half + 1, kFieldValues, static_cast<float>(half) * x, static_cast<float>(half) * y, 0);
 }
 
 double Network::flow_at(int a, int b, float run, int last) {
@@ -830,11 +904,10 @@ double Network::flow_at(int a, int b, float run, int last) {
   for (int k = 0; k <= last; ++k) block(k, a, b, run, k == last);
   const Flows all = flows(last);
   const int w = frames_.video.width, h = frames_.video.height;
-  const float to_net[2] = {ratio(w_, w), ratio(h_, h)};
 
   constexpr int kAcross = 64, kDown = 36;
   const Lattice places(kDown, kAcross, kFieldValues, 1, 1, 0.5f);
-  const float apart[2] = {ratio(w, kAcross), ratio(h, kDown)}, places_to_net[2] = {apart[0] * to_net[0], apart[1] * to_net[1]};
+  const float apart[2] = {ratio(w, kAcross), ratio(h, kDown)}, places_to_net[2] = {apart[0] * to_net_[0], apart[1] * to_net_[1]};
   double motion = 0;
   for (int y = 0; y < kDown; ++y) {
     kernels_.field(all, places, places_to_net, y);
@@ -845,13 +918,13 @@ double Network::flow_at(int a, int b, float run, int last) {
   }
 
   if (last != field_for_) {
-    field_for_ = last, field_ = lattice(last, h, w), fine_ = Lattice();
-    if (grids_[last] == 1) fine_ = Lattice(h_, w_, kFieldValues, ratio(w, w_), ratio(h, h_), 0.5f);
+    field_for_ = last, field_ = lattice(last, from_net_[0], from_net_[1]), fine_ = Lattice();
+    if (grids_[last] == 1) fine_ = Lattice(h_, w_, kFieldValues, from_net_[0], from_net_[1], 0.5f);
     for (Step& s : steps_) s = Step();
   }
   const auto fill = [&](const Flows& maps, const Lattice& to) {
     pool_.ranges(to.h, 4, [&](int first, int end) {
-      for (int y = first; y < end; ++y) kernels_.field(maps, to, to_net, y);
+      for (int y = first; y < end; ++y) kernels_.field(maps, to, to_net_, y);
     });
   };
   if (fine_.at) {
@@ -970,7 +1043,7 @@ std::vector<float> Network::stages(int slot) const {
       for (int c = 0; c < channels; ++c) values.push_back(m.at[y * m.pitch + static_cast<ptrdiff_t>(x) * m.c + c] - (less ? less(y, x, c) : 0));
     }
   };
-  add(slots_[slot].picture, 1, {}), add(slots_[slot].features, 4, {});
+  add(slots_[slot].picture, model_.rgb ? 4 : 1, {}), add(slots_[slot].features, 4, {});
   for (int k = 0; k <= last_; ++k) {
     const auto it = maps_.find("block." + std::to_string(k) + ".inputs");
     std::function<float(int, int, int)> read;  // the flow that it includes

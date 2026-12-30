@@ -245,6 +245,9 @@ VulkanEngine::State::State(const Model& model, const rife_options& options, cons
 #ifdef __ANDROID__
   if (options.gpu_megahertz > 0) vk.ask_for_clock(options.gpu_megahertz);
 #endif
+#ifdef RIFE_METAL
+  if (model.rgb) vk.refuse("this model needs RGB input, which this backend does not have yet");
+#endif
 #if defined(RIFE_CUDA) || defined(RIFE_METAL)
   if (model.int8) vk.refuse("models with the arithmetic int8 need the backend vulkan");
 #endif
@@ -837,7 +840,7 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
     const rife_frame& f = *pair[i];
     const int slot = slots[i] = place(work, i, f, slots[1 - i]);
     if (speed.sized->encoded[slot] != f.id) {
-      for (const Launch& l : network.encode(slot, f.full_range != 0)) work.add(l);
+      for (const Launch& l : network.encode(slot, f.full_range != 0, f.chroma_location)) work.add(l);
       speed.sized->encoded[slot] = f.id;
     }
   }
@@ -938,7 +941,7 @@ void VulkanEngine::State::prepare(Ahead& its, const rife_frame& f, int level) {
   rife_frame there = f;
   std::fill(std::begin(there.plane), std::end(there.plane), nullptr);
   const int slot = place(work, 0, there, -1);
-  for (const Launch& l : network.encode(slot, f.full_range != 0)) work.add(l);
+  for (const Launch& l : network.encode(slot, f.full_range != 0, f.chroma_location)) work.add(l);
   speed.sized->encoded[slot] = f.id;
   if (work.cut) {
     run_and_wait(work, lock);

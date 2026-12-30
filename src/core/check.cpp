@@ -51,8 +51,8 @@ double Check::psnr(const std::vector<uint8_t>& picture, const std::vector<int>& 
   return std::min(99.0, 20 * std::log10(255.0) - 10 * std::log10(std::max(sum / static_cast<double>(n), 1e-9)));
 }
 
-std::vector<Check::Stage> Check::stages(int blocks) {
-  std::vector<Stage> all = {{"picture", 1}, {"features", 4}};
+std::vector<Check::Stage> Check::stages(int blocks, bool rgb) {
+  std::vector<Stage> all = {{"picture", rgb ? 4 : 1}, {"features", 4}};
   for (int k = 0; k < blocks; ++k) all.push_back({"block." + std::to_string(k), 5});  // what it adds to the flow, and its mask
   all.push_back({"correction", 2});
   return all;
@@ -64,13 +64,13 @@ std::pair<int, int> Check::place(int i, int rows, int columns) {  // spread over
   return {at / columns, at % columns};
 }
 
-std::string Check::compare(int blocks, const std::vector<float>& made, const std::vector<float>& expected) {
+std::string Check::compare(int blocks, bool rgb, const std::vector<float>& made, const std::vector<float>& expected) {
   constexpr double kWrong = 25;  // dB; with right kernels every stage has more
   std::string first, all;
   size_t at = 0, count = 0;
-  for (const Stage& s : stages(blocks)) count += static_cast<size_t>(s.channels) * kPlaces;
+  for (const Stage& s : stages(blocks, rgb)) count += static_cast<size_t>(s.channels) * kPlaces;
   if (made.size() != count || expected.size() != count) return "";
-  for (const Stage& s : stages(blocks)) {
+  for (const Stage& s : stages(blocks, rgb)) {
     double values = 0, errors = 0;
     for (const size_t end = at + static_cast<size_t>(s.channels) * kPlaces; at < end; ++at) {
       const double right = expected[at], d = made[at] - right;

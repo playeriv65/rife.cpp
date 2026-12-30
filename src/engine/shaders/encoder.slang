@@ -19,7 +19,15 @@ ARGS(EncoderArgs, 5);
 static const int FILTER_ROWS = 1;
 #include "matrix.slang"
 // cnn0: filter [tap][16 channels], bias; biases of the other three
+#ifdef INPUT_RGB  // cnn0: [tap][16 channels][colour, the fourth one zero]
 #ifdef FP32
+struct Constants { float4 f[9][4][4]; float4 b0[4]; float4 b[3][4]; };
+#define FOUR(v, j) v[j]
+#else
+struct Constants { uint4 f[9][4][2]; uint4 b0[2]; float4 b[3][4]; };
+#define FOUR(v, j) unpack4((j) % 2 == 0 ? v[(j) / 2].xy : v[(j) / 2].zw)
+#endif
+#elif defined(FP32)
 struct Constants { float4 f[9][4]; float4 b0[4]; float4 b[3][4]; };
 #define FOUR(v, j) v[j]
 #else
@@ -157,8 +165,17 @@ groupshared half map[(PA + P1 + SPARE) * 16];
     if (!EDGE || (gy >= 0 && gx >= 0 && gy < a.h && gx < a.w)) {
       UNROLL for (int j = 0; j < 4; ++j) s[j] = FOUR(k.b0, j);
       UNROLL for (int t = 0; t < 9; ++t) {
+#ifdef INPUT_RGB
+        const Sum4 v = Sum4(texels_or_zero(I, 2 * int2(gx, gy) + int2(t % 3, t / 3) - 1));
+        UNROLL for (int j = 0; j < 4; ++j) {
+          s[j] = fma(v.xxxx, FOUR(k.f[t][j], 0), s[j]);
+          s[j] = fma(v.yyyy, FOUR(k.f[t][j], 1), s[j]);
+          s[j] = fma(v.zzzz, FOUR(k.f[t][j], 2), s[j]);
+        }
+#else
         const Sum4 v = Sum4(texel_or_zero(I, 2 * int2(gx, gy) + int2(t % 3, t / 3) - 1));
         UNROLL for (int j = 0; j < 4; ++j) s[j] = fma(v, FOUR(k.f[t], j), s[j]);
+#endif
       }
       UNROLL for (int j = 0; j < 4; ++j) s[j] = lrelu(s[j]);
     }

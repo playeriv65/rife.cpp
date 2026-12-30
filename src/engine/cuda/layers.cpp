@@ -65,7 +65,7 @@ void Network::tensor(Program& p, const std::string& mode, const std::string& rol
 }
 
 void Network::tensor_features(Program& p, int slot) {
-  CudaEncoderArgs a = {};
+  CudaRgbEncoderArgs a = {};
   a.out = slots[slot].features_memory.address;
   a.h = H / 2, a.w = W / 2, a.pitch = static_cast<int>(slots[slot].features.pitch / 2), a.stride = weights.model.feature_stride;
   a.filter = weights
@@ -82,11 +82,18 @@ void Network::tensor_features(Program& p, int slot) {
                                 })
                  .address;
   const std::vector<float> cnn0 = uniform(weights.layer("encoder.0"), rows(0, 16));
-  std::memcpy(a.cnn0, cnn0.data(), sizeof(a.cnn0) + sizeof(a.bias[0]));
+  const int colours = rgb() ? 4 : 1;  // the fourth one is zero. [tap][4 output channels][colour][output channel]
+  float (*const to[])[16] = {a.cnn0, a.green, a.blue};
+  for (int i = 0; i < 9 * 4 * colours; ++i)
+    if (i % colours < 3) std::copy_n(&cnn0[4 * i], 4, &to[i % colours][i / colours / 4][i / colours % 4 * 4]);
+  std::copy_n(&cnn0[cnn0.size() - 16], 16, a.bias[0]);
   for (int i = 1; i < 4; ++i) {
     const std::vector<float> b = biases(weights.layer("encoder." + std::to_string(i)), rows(0, 16), 16);
     std::copy(b.begin(), b.end(), a.bias[i]);
   }
-  p.push_back(vk.launch(Kernel("encoder", {}, 32 * kEncoderWaves), "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER)}, a, ::tiles(a.w, kEncoderTile[1]),
-                        ::tiles(a.h, kEncoderTile[0])));
+  const auto add = [&](const auto& args) {
+    p.push_back(vk.launch(Kernel(of_input("encoder"), {}, 32 * kEncoderWaves), "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER)}, args,
+                          ::tiles(a.w, kEncoderTile[1]), ::tiles(a.h, kEncoderTile[0])));
+  };
+  rgb() ? add(a) : add(static_cast<const CudaEncoderArgs&>(a));
 }

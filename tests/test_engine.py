@@ -283,6 +283,68 @@ def test_every_part_of_that_structure_alone(engine, tmp_path, monkeypatch, one):
             assert psnr(made, expected, 255) > 55, level
 
 
+@pytest.fixture(scope='module')
+def of_colours(tmp_path_factory):
+    """A network that sees RGB"""
+    return untrained(tmp_path_factory.mktemp('model') / 'rgb.gguf', structure={'colours': 3})
+
+
+@pytest.mark.parametrize('h, w, lines', [(101, 203, 0), (513, 300, 120)])
+def test_a_network_that_sees_rgb(engine, of_colours, tmp_path, h, w, lines):
+    """Alone, and with all parts of the engine; frames that do not fill the network's picture, and larger ones"""
+    a, b = pictures(2, h, w)
+    options = {'network_height': lines, 'gpu': engine.gpu(GPU) if GPU else 0, 'cache': tmp_path}
+    reference = Reference(of_colours)
+    for off in (ALL_PARTS, 0):
+        with engine.open(of_colours, Video(w, h, 8, 0, 0, 1), off=off, **options) as network:
+            for level in range(network.levels()):
+                made = network.interpolate(rgb(a, 1), rgb(b, 2), 0.4, level)
+                planes = (torch.from_numpy(x) / 255 for x in (a, b))
+                expected = reference.planes(*planes, 0.4, level, lines, rgb=True, off=off)
+                assert psnr(made, expected, 255) > 55, (off, level)
+
+
+@one_step
+@pytest.mark.parametrize('bits, full_range, chroma_location', [(8, 0, 0), (10, 1, 5)])
+def test_colours_of_a_video_for_a_network_that_sees_rgb(
+    engine, tmp_path, monkeypatch, bits, full_range, chroma_location
+):
+    """BT.709. Grain, and weights that take the picture into the flow: with another range, matrix or place of the colours the output is another one"""
+    if GPU:
+        monkeypatch.setattr(reference, 'sample', sampler.sample)
+        monkeypatch.setattr(reference, 'warp', sampler.warp)
+    h, w = 120, 250
+    path = tmp_path / 'net.gguf'
+    tensors = layers(random_state((32, 16), 2, colours=3))
+    for k in range(2):
+        tensors[f'block.{k}.last.weight'] *= 10
+    write(path, tensors, 'colours', [8, 4], None, 'bilinear', [(0, 1)], **ABOUT)
+    most = 2**bits - 1
+    frames = [
+        [
+            np.ascontiguousarray(p[:: 2 if i else 1, :: 2 if i else 1].astype(np.uint16 if bits > 8 else np.uint8))
+            << bits - 8
+            for i, p in enumerate(planes)
+        ]
+        for planes in pictures(2, h, w, 0.3)
+    ]
+    options = {'gpu': engine.gpu(GPU) if GPU else 0, 'cache': tmp_path, 'off': ALL_PARTS}
+    with engine.open(path, Video(w, h, bits, 1, 1), **options) as network:
+        given = [frame(p, i, full_range=full_range, chroma_location=chroma_location) for i, p in enumerate(frames)]
+        made = network.interpolate(*given, 0.5, 0)
+    tried, colours = {}, Reference.colours
+    for full, location in ((full_range, chroma_location), (1 - full_range, chroma_location), (full_range, 3)):
+        planes = ([torch.from_numpy(p.astype(np.float32)) / most for p in f] for f in frames)
+        read = {'bits': bits, 'full_range': bool(full), 'off': ALL_PARTS}
+        # the output takes the place of the samples too: only the network's is changed
+        with monkeypatch.context() as patch:
+            patch.setattr(Reference, 'colours', staticmethod(lambda p, f, b, _, at=location: colours(p, f, b, at)))
+            expected = Reference(path).planes(*planes, 0.5, 0, chroma_location=chroma_location, **read)
+        tried[full, location] = psnr(made, expected, most)
+    right = tried.pop((full_range, chroma_location))
+    assert right > 50 and max(tried.values()) < right - 3, (right, tried)
+
+
 @one_step
 def test_a_network_with_only_luma_at_full_resolution_has_no_8_bit(engine, luma_only, tmp_path):
     with pytest.raises(Error, match='8 bit'):

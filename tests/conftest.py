@@ -75,9 +75,9 @@ def release():
 ABOUT = {'description': 'untrained', 'license': 'none', 'date': '2026-12-22'}
 
 
-def random_state(widths, resconvs, seed=0, feature_stride=1, image_stem=False, output_stride=1):
+def random_state(widths, resconvs, seed=0, feature_stride=1, image_stem=False, output_stride=1, colours=1):
     """Weights of a small untrained network, with the names of flownet.pkl. resconvs: of every block, or a list. The last three: features at 1 / 2; of the last
-    block a first convolution that reads only the two pictures at full resolution, and flow and mask on the grid of its ResConvs (4)"""
+    block a first convolution that reads only the two pictures at full resolution, and flow and mask on the grid of its ResConvs (4). colours: 3 of a network that sees RGB"""
     g = torch.Generator().manual_seed(seed)
     out = {}
 
@@ -86,7 +86,7 @@ def random_state(widths, resconvs, seed=0, feature_stride=1, image_stem=False, o
         out[f'module.{name}.weight'] = torch.randn(shape, generator=g) * gain / fan**0.5
         out[f'module.{name}.bias'] = torch.randn(shape[0] if shape[2] < 4 else shape[1], generator=g) * 0.02
 
-    layer('encode.cnn0', 16, 1, 3, 3)
+    layer('encode.cnn0', 16, colours, 3, 3)
     layer('encode.cnn1', 16, 16, 3, 3)
     layer('encode.cnn2', 16, 16, 3, 3)
     layer('encode.cnn3', *((16, 4, 4, 4) if feature_stride == 1 else (4, 16, 3, 3)))
@@ -97,7 +97,7 @@ def random_state(widths, resconvs, seed=0, feature_stride=1, image_stem=False, o
             layer(f'block{k}.conv0.0.maps', width // 2, 22, 1, 1)
             del out[f'module.block{k}.conv0.0.maps.bias']
         else:
-            layer(f'block{k}.conv0.0.0', width // 2, 24 if k else 11, 3, 3)
+            layer(f'block{k}.conv0.0.0', width // 2, (22 if k else 9) + 2 * colours, 3, 3)
         layer(f'block{k}.conv0.1.0', width, width // 2, 3, 3)
         for j in range(resconvs if isinstance(resconvs, int) else resconvs[k]):
             layer(f'block{k}.convblock.{j}.conv', width, width, 3, 3, gain=0.5)

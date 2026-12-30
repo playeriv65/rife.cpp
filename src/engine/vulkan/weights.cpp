@@ -54,6 +54,17 @@ void Layer::walk(const Tensor& weight, int values, const std::vector<int>& input
       }
 }
 
+// The inputs of a block of a network that sees RGB as the kernels have them: as if it saw red instead of luma, and behind that green and blue of both pictures.
+// The first block has no mask, whose place is empty
+static std::vector<int> rgb_order(int inputs) {
+  constexpr int kPictures = 6, kFirst = 15;  // colours of both; inputs of the first block
+  std::vector<int> order = {0, 3};
+  for (int i = kPictures; i < inputs; ++i) order.push_back(i);
+  if (inputs == kFirst) order.push_back(-1);
+  for (const int i : {1, 2, 4, 5}) order.push_back(i);
+  return order;
+}
+
 Layer::Layer(const Model& m, const std::string& name, int values) {
   if (m.int8) {
     integers(m, name, values);
@@ -61,9 +72,10 @@ Layer::Layer(const Model& m, const std::string& name, int values) {
   }
   const Tensor& weight = m[name + ".weight"];
   const uint16_t* const bias = m.has(name + ".bias") ? m[name + ".bias"].data : nullptr;
+  const bool colours = m.rgb && name.size() > 7 && name.compare(name.size() - 7, 7, "entry.0") == 0;
   walk(
-      weight, values, rows(0, weight.shape[weight.shape[3] == 4 ? 0 : 1]), [&](size_t i, int, int) { w.push_back(weight.data[i]); },
-      [&](int c) { b.push_back(bias ? half_to_float(bias[c]) : 0); });
+      weight, values, colours ? rgb_order(weight.shape[1]) : rows(0, weight.shape[weight.shape[3] == 4 ? 0 : 1]),
+      [&](size_t i, int, int from) { w.push_back(from < 0 ? 0 : weight.data[i]); }, [&](int c) { b.push_back(bias ? half_to_float(bias[c]) : 0); });
 }
 
 void Layer::integers(const Model& m, const std::string& name, int values) {
@@ -206,7 +218,7 @@ void uniform_filter(std::vector<float>& f, const Layer& l, const Rows& r) {
   for (int t = 0; t < l.taps; ++t)
     for (int i = 0; i < l.k; i += 4)
       for (size_t j = 0; j < r.size(); j += 4)
-        for (int k = 0; k < std::min(l.k, 4); ++k)
+        for (int k = 0; k < (l.k == 3 ? 4 : std::min(l.k, 4)); ++k)  // three are the colours of a picture, and zeros
           for (int n = 0; n < 4; ++n) f.push_back(half_to_float(l.at(r[j + n], t, i + k)));
 }
 

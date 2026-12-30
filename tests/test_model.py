@@ -76,6 +76,20 @@ def test_reads_how_wide_the_filter_of_the_reduced_picture_is(library, tmp_path):
             library.open(path, VIDEO).close()
 
 
+def test_weights_for_rgb_stay_so_unless_they_are_folded(library, tmp_path):
+    path, state = tmp_path / 'm.gguf', random_state((32, 16), 2, colours=3)
+    for fold, inputs in ((False, [3, 15, 28]), (True, [1, 11, 24])):
+        write(path, layers(state, fold), 'colours', [4, 2], **ABOUT)
+        file = gguf.GGUFReader(path)
+        assert ('rife.input' in file.fields) != fold  # missing: luma, as in every file before
+        shapes = {t.name: t.shape.tolist()[::-1] for t in file.tensors}
+        assert [shapes[f'{n}.weight'][1] for n in ('encoder.0', 'block.0.entry.0', 'block.1.entry.0')] == inputs
+        library.open(path, VIDEO).close()
+    write(path, layers(random_state((32, 16), 2, feature_stride=2, colours=3)), 'other', [4, 2], **ABOUT)
+    with pytest.raises(RuntimeError, match='networks for RGB only with'):
+        library.open(path, VIDEO)
+
+
 def broken(path, tmp_path, change):
     data = bytearray(path.read_bytes())
     out = tmp_path / 'broken.gguf'
@@ -122,7 +136,7 @@ def test_holds_every_released_weight(release, tmp_path):
 
 
 def test_reference_equals_the_release(release, tmp_path, monkeypatch):
-    """The network that the kernels are checked against is the published one. Grey pictures, because the library's networks see luma only."""
+    """The network that the kernels are checked against is the published one; folded to luma, it still is for grey pictures"""
     clone = os.environ.get('PRACTICAL_RIFE') or pytest.skip('PRACTICAL_RIFE is not set')
     monkeypatch.setitem(sys.modules, 'model', type(sys)('model'))
     for name, file in (('model.warplayer', f'{clone}/model/warplayer.py'), ('ifnet', release / 'IFNet_HDv3.py')):
@@ -136,13 +150,14 @@ def test_reference_equals_the_release(release, tmp_path, monkeypatch):
     net = module.IFNet()
     used = {k: v for k, v in state.items() if not k.startswith(('module.teacher', 'module.caltime'))}
     net.load_state_dict({k.removeprefix('module.'): v for k, v in used.items()})
-    path = tmp_path / 'm.gguf'
-    write(path, layers(state), 'release', [32, 16, 8, 4, 1], output_filter='bilinear', **ABOUT)
     g = torch.Generator().manual_seed(0)
-    base = torch.nn.functional.interpolate(torch.rand(1, 1, 17, 25, generator=g), size=(128, 256), mode='bicubic')
-    base = base.clamp(0, 1).expand(1, 3, -1, -1)
-    a, b = base, base.roll((3, 5), (2, 3))
-    with torch.inference_mode():
-        expected = net(torch.cat((a, b), 1), 0.4, [32, 16, 8, 4, 1])[2][-1]
-    difference = (Reference(path)(a, b, 0.4, off=ALL_PARTS) - expected).abs().max().item()
-    assert difference < 2e-3  # half a step of 8 bits; fp16 weights and beta folded into them
+    path = tmp_path / 'm.gguf'
+    for fold in (False, True):
+        write(path, layers(state, fold), 'release', [32, 16, 8, 4, 1], output_filter='bilinear', **ABOUT)
+        small = torch.rand(1, 1 if fold else 3, 17, 25, generator=g)
+        base = torch.nn.functional.interpolate(small, size=(128, 256), mode='bicubic').clamp(0, 1).expand(1, 3, -1, -1)
+        a, b = base, base.roll((3, 5), (2, 3))
+        with torch.inference_mode():
+            expected = net(torch.cat((a, b), 1), 0.4, [32, 16, 8, 4, 1])[2][-1]
+        difference = (Reference(path)(a, b, 0.4, off=ALL_PARTS) - expected).abs().max().item()
+        assert difference < 2e-3  # half a step of 8 bits; fp16 weights and beta folded into them

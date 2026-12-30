@@ -12,7 +12,10 @@ ARGS(PlaneArgs, 3);
 #define ENC3 1
 #define CONV 2
 #define FEATURES 3
-#if KIND == ENC0
+#if KIND == ENC0 && defined(INPUT_RGB)
+struct Filter { Quad f[9][4]; BIAS(4); };  // [tap][output group], the fourth colour is zero
+BIND(0) Map x;  // the picture, zero outside
+#elif KIND == ENC0
 struct Filter { Quad f[9]; BIAS(4); };  // the one input channel, output channels in place of the four input channels
 BIND(0) Map x;  // the picture, zero outside
 #else
@@ -42,8 +45,13 @@ void main(uint3 id : SV_DispatchThreadID) {
 #if KIND == ENC0
   Sum4 s[4] = {BIAS_AT(0), BIAS_AT(1), BIAS_AT(2), BIAS_AT(3)};
   UNROLL for (int t = 0; t < 9; ++t) {
+#ifdef INPUT_RGB
+    const half4 v = half4(texels_or_zero(x, 2 * c + int2(t % 3, t / 3) - 1));
+    UNROLL for (int j = 0; j < 4; ++j) mad4(s[j], v, k.f[t][j]);
+#else
     const Sum4 v = Sum4(texel_or_zero(x, 2 * c + int2(t % 3, t / 3) - 1));
     UNROLL for (int j = 0; j < 4; ++j) s[j] = fma(v, column(k.f[t], j), s[j]);
+#endif
   }
 #ifdef CONV_MAP  // of plain.slang: the pixels of 8 channels, then those of the others
   UNROLL for (int j = 0; j < 2; ++j) o[a.obase + c.y * a.opitch + c.x + j * a.next] = pack8(half4(lrelu(s[2 * j])), half4(lrelu(s[2 * j + 1])));

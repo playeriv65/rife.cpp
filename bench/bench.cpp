@@ -253,9 +253,9 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
     const int without = off | (correction ? 0 : RIFE_CORRECTION);
     std::unique_ptr<Network>& net = networks[{bspline, lines, without}];
     if (!net) net = std::make_unique<Network>(vk, weights, *f, picture_size(clip.video, lines, 0, model.padding()), without);
-    vk.run(net->encode(0, false));
+    vk.run(net->encode(0, false, 0));
     Program p = f->prepare(1);
-    append(p, net->encode(1, false));
+    append(p, net->encode(1, false, 0));
     for (const float t : interval ? std::vector<float>{0.4f, 0.8f} : std::vector<float>{0.5f}) {
       const float run = runs == 1 ? 0.5f : t;
       if (runs == 2 || t < 0.8f) append(p, net->flow_at(0, 1, run, last));
@@ -315,13 +315,13 @@ void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std
     Network net(vk, weights, frames, picture_size(clip.video, lines, 0, model.padding()), off);
     const auto new_frame = [&, last = last] {
       Program p = frames.prepare(1);
-      append(p, net.encode(1, false));
+      append(p, net.encode(1, false, 0));
       append(p, net.flow_at(0, 1, 0.5f, last));
       append(p, net.output(0, 1, 0.5f, 0.5f, last, 0));
       return p;
     };
     if (!way.empty()) cut(vk, new_frame(), way), net.cut_again();
-    vk.run(net.encode(0, false));
+    vk.run(net.encode(0, false, 0));
     const Program p = new_frame();
     std::vector<std::unique_ptr<Timed>> pieces;
     for (int i = 0; i < submissions; ++i) {
@@ -375,7 +375,7 @@ void one_by_one(Vulkan& vk, const Model& model, const Clip& clip, int off) {
       std::fflush(stdout);
     }
   };
-  run(frames.prepare(0)), run(net.encode(0, false)), run(frames.prepare(1)), run(net.encode(1, false));
+  run(frames.prepare(0)), run(net.encode(0, false, 0)), run(frames.prepare(1)), run(net.encode(1, false, 0));
   const int last = clip.blocks[0];
   run(net.flow_at(0, 1, 0.5f, last)), run(net.output(0, 1, 0.5f, 0.5f, last, 0));
 }
@@ -406,14 +406,14 @@ class Bench {
 #endif
     if (!net) net = std::make_unique<Network>(vk, weights, frames, picture, off);
     upload(vk, c, frames);
-    run(net->encode(0, false));
+    run(net->encode(0, false, 0));
   }
 
   void check(const std::string& pictures) {
     constexpr double kRight = 55;  // dB. GPUs that compute the network right are at 62 and more
     bool right = true;
     for (size_t e = 0; e < clip.blocks.size(); ++e) {
-      run(net->encode(1, false));
+      run(net->encode(1, false, 0));
       run(interpolate(1 - 0.7f * clip.time, clip.blocks[e]));  // another time first: the launches are the same ones
       run(interpolate(clip.time, clip.blocks[e]));
       std::vector<char> made(frames.words * 4);
@@ -483,7 +483,7 @@ class Bench {
       const std::vector<float> times = fps == 30 ? std::vector<float>{0.5f} : n & 1 ? std::vector<float>{0.4f, 0.8f} : std::vector<float>{0.2f, 0.6f};
       for (const float t : times) {
         Program p;
-        if (t == times.front()) p = frames.prepare(1 - older), append(p, net->encode(1 - older, false));
+        if (t == times.front()) p = frames.prepare(1 - older), append(p, net->encode(1 - older, false, 0));
         if (t == times.front() || off & RIFE_SHARED_RUN) append(p, net->flow_at(older, 1 - older, run_for(t), last));
         append(p, net->output(older, 1 - older, t, run_for(t), last, 0));
         run(p);
@@ -741,7 +741,7 @@ class Bench {
   }
   Program new_frame() {
     Program p = frames.prepare(1);
-    append(p, net->encode(1, false));
+    append(p, net->encode(1, false, 0));
     return p;
   }
   Program interpolate(float t, int last) {

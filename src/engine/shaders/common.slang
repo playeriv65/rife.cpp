@@ -115,6 +115,17 @@ OF_IMAGE float texel_or_zero(Map t, int2 c) {
 #endif
 }
 
+#ifdef INPUT_RGB  // the network's picture has three colours
+// The colours of texel c, zero outside of the image. `t` comes with a sampler that does that
+OF_IMAGE float4 texels_or_zero(Map t, int2 c) {
+#ifdef WEB
+  return all(c >= 0) && all(c < size_of(t)) ? t.Load(int3(c, 0)) : float4(0);
+#else
+  return t.SampleLevel(float2(c) + 0.5, 0);
+#endif
+}
+#endif
+
 #ifdef BITS16  // of the planes of a frame
 #define TEXEL [format("r16")]
 #else

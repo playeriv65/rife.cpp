@@ -26,9 +26,12 @@ struct CudaEncoderArgs {
   uint64_t luma;    // texture
   uint64_t filter;  // of cnn1, cnn2, cnn3, each with 10 taps (the last one zero) and 16 input and output channels
   uint64_t out;
-  int h, w;           // half-resolution grid
-  int pitch;          // fp16 values per row of the features
-  int stride;         // of the features: 2 if they stay on the half-resolution grid
-  float cnn0[9][16];  // [tap][output channel]
+  int h, w;    // half-resolution grid
+  int pitch;   // fp16 values per row of the features
+  int stride;  // of the features: 2 if they stay on the half-resolution grid
   float bias[4][16];
+  float cnn0[9][16];  // [tap][output channel]
+};
+struct CudaRgbEncoderArgs : CudaEncoderArgs {  // its picture has three colours; cnn0 is that of red
+  float green[9][16], blue[9][16];
 };

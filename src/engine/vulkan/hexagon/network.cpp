@@ -146,11 +146,11 @@ void HexagonNetwork::tell(Program& p, int at, uint32_t value) const {
   p.back().role = "tell the DSP", p.back().word = words[(at - WORDS) / WORD_STEP], p.back().value = value;
 }
 
-Program HexagonNetwork::encode(int slot, bool full_range) {
+Program HexagonNetwork::encode(int slot, bool full_range, int chroma_location) {
   encodes.push_back(slot);
   for (const int w : {WORD_LUMA, WORD_FEATURES}) __atomic_store_n(word(w + slot * WORD_STEP), 0, __ATOMIC_RELEASE);
   events->reset(vk.dev, events->features[slot]);
-  return Network::encode(slot, full_range);
+  return Network::encode(slot, full_range, chroma_location);
 }
 void HexagonNetwork::features(Program& p, int slot) {
   tell(p, WORD_LUMA + slot * WORD_STEP, 1);

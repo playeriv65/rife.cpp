@@ -142,7 +142,7 @@ class Network {
 
   // Launches are prepared once per slot, pair, exit and colour property: a new time needs no new pipeline, buffer or descriptor set.
   // The frame in `slot` is new: its luma picture and features
-  virtual Program encode(int slot, bool full_range);
+  virtual Program encode(int slot, bool full_range, int chroma_location);
   // The frame at time t (0: slot i, 1: slot j) after block `last`: a run of the network for the time `run`, which leaves flow and mask, and the output from
   // them. Outputs at several times can follow one run in the middle, until the next one or that of another network. It costs 1 to 3% LPIPS, all of it in fast
   // motion
@@ -209,6 +209,9 @@ class Network {
   bool corrects(float run) const;
   const Img& shown_mask(int last);                                                                          // what the outputs read: with Device::ahead a copy
   bool eight() const { return weights.model.int8; }                                                         // luma, features and maps with 8 bit
+  bool rgb() const { return weights.model.rgb; }                                                            // the picture has three colours
+  std::string of_input(const std::string& kernel) const { return (rgb() ? "rgb_" : "") + kernel; }          // the kernels that read the picture
+  kernel_arguments::float2 to_net() const;                                                                  // pixels of the picture per pixel of the frame
   std::string arithmetic() const { return vk.d.constant_registers ? "" : vk.d.fp32 ? "_fp32" : "_pairs"; }  // common.slang
   const Program& part(const std::string& key, const std::function<void(Program&)>& make);
   const Program& pair_part(int i, int j, const std::string& key, const std::function<void(Program&)>& make);
@@ -218,6 +221,7 @@ class Network {
   const ConvMap& map(const std::string& n, int hh, int ww, int channels, int margin, bool parity, size_t* chip, int size = 2, bool plain = false);
 
   void reduce(Program& p, int slot, bool full_range);
+  void reduce_rgb(Program& p, int slot, bool full_range, int chroma_location);
   virtual void features(Program& p, int slot);
   void average(Program& p, int slot, bool of_features);
   std::vector<std::pair<const Img*, float>> flows(int k) const;

@@ -127,7 +127,8 @@ std::map<std::string, Expected> network(const Model& m) {
   const auto conv = [&](const std::string& name, int in, int out, bool wide = false) { layer(name, {out, in, 3, 3}, out, wide), step(name, out); };
   const auto transposed = [&](const std::string& name, int in, int out, bool wide = false) { layer(name, {in, out, 4, 4}, out, wide); };
   constexpr int kEncoder = 16, kFeatures = 4, kCarried = 8;  // channels: of the encoder, of its output, handed from block to block
-  conv("encoder.0", 1, kEncoder);                            // of the luma
+  const int colours = m.rgb ? 3 : 1;
+  conv("encoder.0", colours, kEncoder);
   conv("encoder.1", kEncoder, kEncoder);
   conv("encoder.2", kEncoder, kEncoder);
   if (m.feature_stride == 1)
@@ -138,11 +139,11 @@ std::map<std::string, Expected> network(const Model& m) {
   for (size_t k = 0; k < m.blocks.size(); ++k) {
     const Block& b = m.blocks[k];
     const std::string at = "block." + std::to_string(k) + ".";
-    // luma and features of both pictures, t; from the second block on also mask, carried channels and flow
-    constexpr int kPictures = 2, kLevel = 4 + 1 + kCarried;  // flow, mask, carried channels
-    const int inputs = kPictures + 2 * kFeatures + 1 + (k ? 1 + kCarried + 4 : 0);
-    conv(at + "entry.0", b.image_stem ? kPictures : inputs, b.entry, true);
-    if (b.image_stem) all[at + "maps.weight"] = {{b.entry, inputs - kPictures, 1, 1}, kF16};
+    // luma or colours and features of both pictures, t; from the second block on also mask, carried channels and flow
+    constexpr int kLevel = 4 + 1 + kCarried;  // flow, mask, carried channels
+    const int pictures = 2 * colours, inputs = pictures + 2 * kFeatures + 1 + (k ? 1 + kCarried + 4 : 0);
+    conv(at + "entry.0", b.image_stem ? pictures : inputs, b.entry, true);
+    if (b.image_stem) all[at + "maps.weight"] = {{b.entry, inputs - pictures, 1, 1}, kF16};
     conv(at + "entry.1", b.entry, b.width);
     for (size_t j = 0; j < b.dilations.size(); ++j) conv(at + "res." + std::to_string(j), b.width, b.width);
     if (b.output_stride == 1)
@@ -217,6 +218,10 @@ Model::Model(std::vector<char> file, const std::string& name_for_errors) try : f
       throw std::runtime_error(s.str());
     }
   }
+  if (const auto it = v.strings.find("rife.input"); it != v.strings.end()) {
+    if (it->second != "luma" && it->second != "rgb") throw std::runtime_error("rife.input is " + it->second + ", this version reads luma and rgb");
+    rgb = it->second == "rgb";
+  }
   size_t next = 0;
   for (size_t k = 0; k < scale.size(); ++k) {
     if (scale[k] < 1 || entry[k] < 1 || width[k] < 1 || res[k] < 0 || dilation.size() - next < static_cast<size_t>(res[k]) || stem[k] < 0 || stem[k] > 1 ||
@@ -229,6 +234,8 @@ Model::Model(std::vector<char> file, const std::string& name_for_errors) try : f
   if (has_int8 &&
       (feature_stride != 1 || area_inputs || std::any_of(blocks.begin(), blocks.end(), [](const Block& b) { return b.image_stem || b.output_stride != 1; })))
     throw std::runtime_error("this version reads 8 bit only of networks whose inputs, features and outputs have full resolution");
+  if (rgb && (has_int8 || feature_stride != 1 || area_inputs || std::any_of(blocks.begin(), blocks.end(), [](const Block& b) { return b.image_stem; })))
+    throw std::runtime_error("this version reads networks for RGB only with features and all inputs at full resolution, and not in 8 bit");
   const std::vector<int>&frame = v.list("rife.level.frame"), &lines = v.list("rife.level.lines"), &last = v.list("rife.level.block");
   if (lines.empty() || frame.size() != lines.size() || last.size() != lines.size()) throw std::runtime_error("the lists rife.level.* have different lengths");
   for (size_t i = 0; i < lines.size(); ++i) {

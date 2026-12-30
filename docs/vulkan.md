@@ -4,6 +4,9 @@
 `weights` packs the layers in the order of the kernels, `network` prepares the launches, `engine` moves frames in and out. `bench` measures all of it (bench/README.md). The engine for CUDA shares the host side: [cuda.md](cuda.md).
 
 - The network sees the luma of a frame, resized to multiples of 128 with a triangle filter (`reduce.slang`), whose width the model file may change (`rife.reduction_width`); width and height may be scaled a little differently.
+- A network of a model file with `rife.input` "rgb" ([model_file.md](model_file.md), "Colours") sees the colours instead, in a picture of four fp16 values per pixel. The kernels that read it into the network have a second form,
+  `rgb_` in `kernels.txt`: `reduce`, the encoder's first layer, the inputs of the blocks. Their maps have the luma's place for red and green and blue of both pictures behind all other channels (`weights.cpp` puts the filters into that order):
+  15 inputs fit into the 16 channels of the first block, 28 take 32 instead of 24. All convolutions are the same. 21 kernels, 52 KB of the library.
 - The planes of the output are sampled from the planes of the frames, with flow and mask enlarged from the maps of the blocks to the pixels of each plane (`output.slang`, `flow.slang`); chroma planes keep
   their place relative to the luma. The model file names the filter. For the cubic B-spline `coefficients.slang` prepares every new frame, and four bilinear samples make one of its 16 taps.
 - Before that `correct.slang` makes the flow fit the two frames better, on their full-size luma: steps of least squares at 1/2 and 1/1 resolution, from 1/4 on if the frame has 1.8 times the

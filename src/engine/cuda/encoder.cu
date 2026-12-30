@@ -57,8 +57,19 @@ FN void layer(const CudaEncoderArgs& a, const __half* from, __half* to, bool edg
 
 }  // namespace features
 
-extern "C" __global__ void encoder(const __grid_constant__ CudaEncoderArgs a) {
-  using namespace features;
+namespace features {
+
+FN void see(const CudaEncoderArgs& a, float x, float y, int t, float* s) {
+  const float v = tex2D<float>(a.luma, x, y);
+  EACH for (int c = 0; c < C; ++c) s[c] += v * a.cnn0[t][c];
+}
+FN void see(const CudaRgbEncoderArgs& a, float x, float y, int t, float* s) {
+  const float4 v = tex2D<float4>(a.luma, x, y);
+  EACH for (int c = 0; c < C; ++c) s[c] += v.x * a.cnn0[t][c] + v.y * a.green[t][c] + v.z * a.blue[t][c];
+}
+
+template <class Args>
+FN void encode(const Args& a) {
   __shared__ __align__(16) __half map[(PA + P1) * C];  // [pixel][channel]: the outputs of cnn0 and cnn2 in turn, that of cnn1 behind them
   const int y0 = blockIdx.y * TILE_H, x0 = blockIdx.x * TILE_W;
   const bool edge = y0 < 3 || x0 < 3 || y0 + TILE_H + 3 > a.h || x0 + TILE_W + 3 > a.w;
@@ -67,10 +78,7 @@ extern "C" __global__ void encoder(const __grid_constant__ CudaEncoderArgs a) {
     float s[C];
     const bool inside = !edge || (gy >= 0 && gx >= 0 && gy < a.h && gx < a.w);
     EACH for (int c = 0; c < C; ++c) s[c] = a.bias[0][c];
-    EACH for (int t = 0; t < 9; ++t) {
-      const float v = tex2D<float>(a.luma, 2 * gx + t % 3 - 0.5f, 2 * gy + t / 3 - 0.5f);
-      EACH for (int c = 0; c < C; ++c) s[c] += v * a.cnn0[t][c];
-    }
+    EACH for (int t = 0; t < 9; ++t) see(a, 2 * gx + t % 3 - 0.5f, 2 * gy + t / 3 - 0.5f, t, s);
     EACH for (int c = 0; c < C; c += 2) put(map + i * C + c, inside ? lrelu(make_float2(s[c], s[c + 1])) : make_float2(0, 0));
   }
   __syncthreads();
@@ -80,3 +88,8 @@ extern "C" __global__ void encoder(const __grid_constant__ CudaEncoderArgs a) {
   __syncthreads();
   layer<3, TILE_H, W2, T3>(a, map, nullptr, edge, y0, x0);
 }
+
+}  // namespace features
+
+extern "C" __global__ void encoder(const __grid_constant__ CudaEncoderArgs a) { features::encode(a); }
+extern "C" __global__ void rgb_encoder(const __grid_constant__ CudaRgbEncoderArgs a) { features::encode(a); }

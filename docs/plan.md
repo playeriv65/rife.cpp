@@ -42,7 +42,7 @@ Left out: training, scaling up, smoothing over repeated frames in animation.
 may be called from several threads, which overlaps copying and computing. A frame carries a number; the library keeps the encoded frames of the last numbers, so consecutive
 pairs, several t per pair and overlapping calls encode every frame once. A level is a speed of the model: the size of the network's picture and the block after which it stops, an ordered list in the model file;
 `rife_pick_level(r, milliseconds)` names the best one that has kept to that time. `rife_compare(video, a, b)` tells cuts and repeated frames. Errors: null or a status, text in `rife_error()`. Nothing in
-the interface knows how many blocks a network has. The networks see luma only, so there are no kernels for colour input; colour planes are sampled along the same flow.
+the interface knows how many blocks a network has. Our networks see luma; colour planes are sampled along the same flow. Original networks may see RGB (`rife.input` in [model_file.md](model_file.md)).
 
 Animation drawn on twos and threes shows every picture two or three times; to move smoothly it needs the pair (first showing of one picture, first showing of the next) and t from
 their time stamps, for all output frames between them. The interface already takes any two frames and any t, and `rife_compare` finds the repeats. What is missing is the choice of pair in the

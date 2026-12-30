@@ -114,6 +114,7 @@ struct Flows {
 
 struct Read {  // what a block reads
   Map luma[2], features[2];
+  bool rgb;             // luma has red, green, blue and 0: red goes where the luma would, green and blue of both pictures behind all other values
   float feature_scale;  // places of the features per pixel
   Flows flows;          // none for the first block
   float step, shift;    // the middle of place i is at i step + shift

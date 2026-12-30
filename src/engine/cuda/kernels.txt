@@ -42,3 +42,9 @@ output 0 0 1 3 2 2 1
 places_16x16
 b4_head_conv_fp32
 b4_stem_conv_fp32
+rgb_reduce
+rgb_input_n0
+rgb_input_n1
+rgb_input_n2
+rgb_input_n3
+rgb_b4_head_conv_fp32

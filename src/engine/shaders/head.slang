@@ -10,6 +10,7 @@
 // CONV_MAP: for matrix kernels behind it, a conv map split by parity in a buffer instead of a plane map.
 // EIGHT: with CONV_MAP, a map of 16 codes of 8 bits per pixel; the filter makes codes of values.
 // ROWS: 16 values per pixel in rows of a buffer (../vulkan/hexagon).
+// INPUT_RGB: 28 channels, in the order of input.slang.
 #define CONSTANT_FILTER
 #include "common.slang"
 ARGS(HeadArgs, 14);
@@ -17,6 +18,11 @@ ARGS(HeadArgs, 14);
 [[vk::constant_id(1)]] const int FLOWS = 4;           // maps whose sum is the flow
 OF_IMAGE float4 feature(Map t, float2 u) { return bilinear(t, FEATURE_STRIDE == 2 ? u * 0.5 : u); }  // at a place of the picture
 #define SIDE 16
+#ifdef INPUT_RGB
+#define INPUTS 7  // groups of four
+#else
+#define INPUTS 6
+#endif
 #ifdef IMAGE_STEM
 #ifdef PAIRS
 typealias Pair = uint4;  // 2 x 4 channels, [input channel][output channel]
@@ -27,7 +33,7 @@ typealias Pair = float4[2];
 #endif
 struct Filter { Pair images[9][3]; Quad maps[6][3]; BIAS(3); };  // [tap][output group], [input group][output group]
 #else
-struct Filter { Quad f[9][6][3]; BIAS(3); };  // [tap][input group][output group]
+struct Filter { Quad f[9][INPUTS][3]; BIAS(3); };  // [tap][input group][output group]
 #endif
 BIND(0) Map I0;  // luma
 BIND(1) Map I1;
@@ -63,6 +69,18 @@ groupshared uint2 part[SIDE * SIDE][9];
 groupshared half4 part[SIDE * SIDE][9];  // right, below, diagonal: 12 channels each
 #define PART(at, j) part[at][j]
 #endif
+#endif
+
+#ifdef INPUT_RGB
+// What four channels of an input pixel add to four sums. As a call, which every driver puts in place itself: written out 189 times it makes the kernel ten times as
+// large, and those for RGB 110 KB of the library
+Sum4 with_inputs(Sum4 s, half4 v, int tap, int i, int j) {
+  mad4(s, v, k.f[tap][i][j]);
+  return s;
+}
+#define ADD_INPUTS(s, v, tap, i, j) s = with_inputs(s, v, tap, i, j)
+#else
+#define ADD_INPUTS(s, v, tap, i, j) mad4(s, v, k.f[tap][i][j])
 #endif
 
 float4 flow_at(float2 u) {
@@ -119,8 +137,14 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV
     UNROLL for (int m = 0; m < 4; ++m) {
       const int2 e = int2(m & 1, m >> 1);
       const float2 u = float2(2 * c + e) + 0.5, v = u / a.sj[3];
-      half4 x[6];
+      half4 x[INPUTS];
+#ifdef INPUT_RGB
+      const float3 p0 = bilinear(I0, u + d[m].xy).xyz, p1 = bilinear(I1, u + d[m].zw).xyz;
+      x[0] = half4(float4(p0.x, p1.x, p[m].xy));
+      x[6] = half4(float4(p0.yz, p1.yz));
+#else
       x[0] = half4(float4(bilinear(I0, u + d[m].xy).x, bilinear(I1, u + d[m].zw).x, p[m].xy));
+#endif
       x[1] = half4(float4(p[m].zw, q[m].xy));
       x[2] = half4(float4(q[m].zw, a.tstep, bilinear(mask_map, v).x));
       x[3] = half4(bilinear(g0, v));
@@ -130,8 +154,8 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV
       UNROLL for (int n = 0; n < 4; ++n) {
         const int2 t = 1 + e - 2 * int2(n & 1, n >> 1);
         if (t.x >= 0 && t.y >= 0)
-          UNROLL for (int i = 0; i < 6; ++i)
-            UNROLL for (int j = 0; j < 3; ++j) mad4(s[n][j], x[i], k.f[t.y * 3 + t.x][i][j]);
+          UNROLL for (int i = 0; i < INPUTS; ++i)
+            UNROLL for (int j = 0; j < 3; ++j) ADD_INPUTS(s[n][j], x[i], t.y * 3 + t.x, i, j);
       }
     }
   }

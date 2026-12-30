@@ -4,7 +4,8 @@
 
 The file holds the network's convolutions in fp16; the factor `beta` of the ResConvs is multiplied into filter and bias (docs/model_file.md).
 
-The library feeds networks with luma only. Weights for RGB are folded: the filters of the three colours are added up, so a grey picture gives the same result as before."""
+A network that sees RGB keeps its weights and makes the pictures of the original. With --luma they are folded: the filters of the three colours are added up. Such a network is
+faster and runs on every engine; grey pictures give the same result as before, colours another one."""
 
 import argparse
 import re
@@ -22,8 +23,8 @@ def luma(filters, pictures):
     return torch.cat((filters[:, :n].unflatten(1, (pictures, 3)).sum(2), filters[:, n:]), 1)
 
 
-def layers(state):
-    """The state dict of `flownet.pkl` -> {name in the model file: tensor}, without the parts that only training uses."""
+def layers(state, fold=False):
+    """The state dict of `flownet.pkl` -> {name in the model file: tensor}, without the parts that only training uses. `fold`: a network for RGB into one for luma"""
     state = {k.removeprefix('module.'): v.float() for k, v in state.items()}
     out = {}
     for key, v in state.items():
@@ -45,7 +46,7 @@ def layers(state):
         else:
             raise ValueError(f'unknown layer {key}')
         out[f'{name}.{kind}'] = v
-    if out['encoder.0.weight'].shape[1] == 3:
+    if fold and out['encoder.0.weight'].shape[1] == 3:
         for name in out:
             if name == 'encoder.0.weight' or name.endswith('entry.0.weight'):
                 out[name] = luma(out[name], 1 if name.startswith('encoder') else 2)
@@ -93,6 +94,8 @@ def write(
     f.add_uint32('rife.version', 2 if area_inputs else 1)  # programs that do not know this would compute wrong pictures
     f.add_string('rife.date', date)
     f.add_uint32('rife.unfinished', int(unfinished))
+    if tensors['encoder.0.weight'].shape[1] == 3:
+        f.add_string('rife.input', 'rgb')
     f.add_string('rife.output_filter', output_filter)
     f.add_uint32('rife.feature_stride', 1 if kernel('encoder.3') == 4 else 2)
     if area_inputs:
@@ -171,6 +174,7 @@ def main():
         default='catmull_rom',
         help='bilinear: as the original',
     )
+    ap.add_argument('--luma', action='store_true', help='fold a network that sees RGB into one that sees luma')
     ap.add_argument('--int8', help='file with the same network in 8 bit')
     ap.add_argument('--date', required=True, help='of the weights: 2024-10-20')
     ap.add_argument('--description', default='Weights by the author of RIFE, https://github.com/hzwer/Practical-RIFE')
@@ -178,7 +182,10 @@ def main():
     a = ap.parse_args()
     state = torch.load(a.weights, map_location='cpu', weights_only=True)
     about = {'date': a.date, 'description': a.description, 'license': a.license, 'int8': a.int8}
-    checked(a.out, layers(state), a.name, a.scales, a.dilations, a.output_filter, a.levels, **about)
+    tensors = layers(state, a.luma)
+    checked(a.out, tensors, a.name, a.scales, a.dilations, a.output_filter, a.levels, **about)
+    colours = tensors['encoder.0.weight'].shape[1] == 3
+    print(f'{a.out}: the network sees', 'RGB, as the weights' if colours else 'luma' + ', folded from RGB' * a.luma)
 
 
 if __name__ == '__main__':

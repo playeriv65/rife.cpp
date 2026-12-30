@@ -47,6 +47,7 @@ struct Model {
   bool has_int8 = false, int8 = false;                  // the file holds the network in 8 bit too; it computes with that one
   void choose_arithmetic(const std::string& name);      // "fp16" or "int8"
   int feature_stride = 1;                               // 2: the encoder's features have half the width and height of the picture
+  bool rgb = false;                                     // it sees the colours of the frames, which lie in a picture with black behind them; else their luma
   bool area_inputs = false;                             // the blocks read means over the pixels of their grids, warped there
   float reduction_width = 1;                            // of the filter that makes the network's picture from a larger frame, 1: two of its pixels
   std::vector<Block> blocks;

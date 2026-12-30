@@ -60,6 +60,7 @@ class Reference:
 
     def __init__(self, path, device='cpu'):
         f = gguf.GGUFReader(path)
+        self.rgb = 'rife.input' in f.fields and f.fields['rife.input'].contents() == 'rgb'
         self.w = {
             t.name: torch.from_numpy(t.data.astype(np.float32)).view(*t.shape.tolist()[::-1]).to(device)
             for t in f.tensors
@@ -111,11 +112,11 @@ class Reference:
         return F.pixel_shuffle(self.transposed(f'block.{k}.last', x), 2)
 
     def maps(self, x, y, t, last):
-        """x, y: the network's pictures [1, 1, H, W], padded. What the blocks 0 to `last` return"""
+        """x, y: the network's pictures [1, 1, H, W], or with 3 channels for `rife.input` rgb. What the blocks 0 to `last` return"""
         fx, fy = self.encode(x), self.encode(y)
         if self.area_inputs:
             return self.maps_from_averages((x, y), (fx, fy), t, last)
-        time = torch.full_like(x, t)
+        time = torch.full_like(x[:, :1], t)
         n = self.feature_stride
         rows, columns = (torch.arange(size, device=x.device) + 0.5 for size in x.shape[2:])
         # features at the places of the full picture, moved by a flow
@@ -194,13 +195,24 @@ class Reference:
             rows, columns = (triangle(n, m, self.reduction_width).to(x) for n, m in ((h, nh), (w, nw)))
             return (rows @ x @ columns.T).clamp(0, 1)[None, None]
 
+        fit = nh, nw  # what the frame covers of the network's picture
+        if self.rgb:
+            part = min(1, nh / h, nw / w)
+            fit = h * part, w * part
+            rows, columns = (triangle(n, m, self.reduction_width, 1 / part).to(a[0]) for n, m in ((h, nh), (w, nw)))
+
+        def colours(planes):
+            x = torch.stack(tuple(planes)) if rgb else self.colours(planes, full_range, bits, chroma_location)
+            return (rows @ x @ columns.T).clamp(0, 1)[None]
+
         def network(run):
-            maps = self.maps(picture(luma[0]), picture(luma[1]), run, last)
+            seen = (colours(a), colours(b)) if self.rgb else (picture(luma[0]), picture(luma[1]))
+            maps = self.maps(*seen, run, last)
             enough = -1 if off & LOCAL_CORRECTION else Flow.ENOUGH * (1 if rgb else 219 / 255)
             blocks = range(last + 1)
             if self.area_inputs:  # the last one above full resolution has the sum of those before it
                 blocks = [k for k in blocks if k == last or self.scales[k + 1] == 1]
-            return maps, Flow(maps, blocks, self.scales, self.grids, (nh, nw), (h, w), run, enough)
+            return maps, Flow(maps, blocks, self.scales, self.grids, fit, (h, w), run, enough)
 
         if off & SHARED_RUN:
             shared = False
@@ -235,7 +247,7 @@ class Reference:
                 odds = 3 * math.log((1 - t) / t)
             f = f / p.new_tensor([sx, sy] * 2).view(1, 4, 1, 1)
             s = self.grids[last]
-            mask = (sample(maps[-1][:, 4:5], y * nh / h / s, x * nw / w / s) + odds).sigmoid()
+            mask = (sample(maps[-1][:, 4:5], y * fit[0] / h / s, x * fit[1] / w / s) + odds).sigmoid()
             p, q = p[None, None], q[None, None]
             kernel = {'bilinear': None, 'catmull_rom': catmull_rom, 'bspline9': bspline}[output_filter or self.filter]
             if kernel is bspline:
@@ -243,6 +255,23 @@ class Reference:
             p, q = warp(p, f[:, :2], kernel), warp(q, f[:, 2:], kernel)
             out.append((p * mask + q * (1 - mask))[0, 0])
         return out
+
+    @staticmethod
+    def colours(planes, full_range, bits, chroma_location):
+        """Y, U and V as R, G and B [3, H, W]: BT.709, the smaller planes enlarged bilinearly"""
+        h, w = planes[0].shape
+        top, unit = 2**bits - 1, 2 ** (bits - 8)
+        y, u, v = planes[0], *(p - 128 * unit / top for p in planes[1:])
+        if not full_range:
+            y, u, v = (y * top / unit - 16) / 219, u * top / unit / 224, v * top / unit / 224
+        sy, sx = 2 if u.shape[0] < h else 1, 2 if u.shape[1] < w else 1
+        left, up = sx > 1 and chroma_location in (0, 2, 4), sy > 1 and chroma_location in (2, 3)
+        down = sy > 1 and chroma_location in (4, 5)
+        rows = ((torch.arange(h).to(y) + 0.5) - 0.5 * (down - up)) / sy
+        columns = ((torch.arange(w).to(y) + 0.5) + 0.5 * left) / sx
+        u, v = (sample(p[None, None], rows[:, None], columns[None])[0, 0] for p in (u, v))
+        red, blue = y + 1.5748 * v, y + 1.8556 * u
+        return torch.stack((red, (y - 0.2126 * red - 0.0722 * blue) / 0.7152, blue))
 
     def __call__(self, a, b, t=0.5, level=-1, lines=0, **options):
         """The same for pictures [1, 3, H, W], RGB"""
@@ -484,10 +513,11 @@ def sample(x, v, u):
     return F.grid_sample(x, grid[None], 'bilinear', 'border', align_corners=False)
 
 
-def triangle(n, m, width=1):
-    """[m, n]: n pixels resized to m with a triangle `width` times as wide as two of the new pixels; bilinear when those are not fewer than before"""
-    step = n / m
+def triangle(n, m, width=1, step=None):
+    """[m, n]: n pixels resized to m with a triangle `width` times as wide as two of the new pixels; bilinear when those are not fewer than before. `step`: old pixels
+    per new one, for a picture that they do not fill; what lies behind them is zero"""
+    step = step or n / m
     centre = (torch.arange(m, dtype=torch.float64)[:, None] + 0.5) * step
     reach = width * step if step > 1 else 1
     share = (1 - (torch.arange(n, dtype=torch.float64) + 0.5 - centre).abs() / reach).clamp(min=0)
-    return share / share.sum(1, keepdim=True)
+    return torch.where(centre < n, share / share.sum(1, keepdim=True).clamp_min(1e-12), 0)

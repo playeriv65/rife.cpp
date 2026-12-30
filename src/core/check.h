@@ -22,8 +22,8 @@ struct Check {
     int channels;
   };
   static constexpr int kPlaces = 48;
-  static std::vector<Stage> stages(int blocks);                    // of a network that ends after so many blocks
+  static std::vector<Stage> stages(int blocks, bool rgb);          // of a network that ends after so many blocks
   static std::pair<int, int> place(int i, int rows, int columns);  // row and column of place `i` in a map
   // "wrong from block.1 on: picture 99.0, features 71.2, block.0 63.5, block.1 3.1, ...": the right values in dB of the errors. Empty if there are not as many
-  static std::string compare(int blocks, const std::vector<float>& made, const std::vector<float>& expected);
+  static std::string compare(int blocks, bool rgb, const std::vector<float>& made, const std::vector<float>& expected);
 };

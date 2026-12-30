@@ -296,7 +296,7 @@ void compute(const Model& model, const rife_options& given, CheckNote& note) {
   note.db = Check::psnr(pictures[2], model.check);
   note.result = note.db < Check::kRight ? kWrong : kRight;
   if (note.result == kWrong && !model.check_stages.empty())
-    note.detail = Check::compare(levels[best].block + 1, engine->stages(best, frames[0].id), model.check_stages);
+    note.detail = Check::compare(levels[best].block + 1, model.rgb, engine->stages(best, frames[0].id), model.check_stages);
 }
 
 [[noreturn]] void refuse(const Engine::Gpu& gpu, const std::vector<CheckNote>& notes, const std::string& weights) {

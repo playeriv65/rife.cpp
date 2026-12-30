@@ -42,7 +42,7 @@ class CpuEngine : public Engine {
       : kernels_(kernels_or_refuse()),
         pool_(threads_of(cpu::processor().cores)),
         weights_(model),
-        frames_(pool_, kernels_, video, model.filter),
+        frames_(pool_, kernels_, video, model),
         given_(video),
         intervals_(options.off, options.realtime, video),
         off_(options.off) {

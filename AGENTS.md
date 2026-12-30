@@ -82,7 +82,8 @@ uv build --wheel python                   # the Python package; takes the defaul
 - `rifecpp` is the plugin's namespace; `rife` belongs to the ncnn plugin.
 - A GPU with little to do lowers its clock until every frame seems slow (Radeon 780M). Times from playback do not say how much more it could do: `src/core/choice.h`, `gpu_p95_ms` of `device.benchmark`.
 - mpv over ssh on Windows has no visible desktop: with real drawing it stops at the first frame and still reports no dropped frames. Look at `time-pos`.
-- Networks see luma only. There are no kernels for RGB input, by decision (2026-12-22).
+- Our networks see luma, and nothing may make them slower. A model file with `rife.input` "rgb" keeps the weights of an original network and gives its pictures (2026-12-29): only the kernels that read the pictures into
+  the network have a second form (`INPUT_RGB`, names with `rgb_`), on Vulkan, CUDA and the processor. A new way to read them needs both forms; the convolutions behind know nothing of it.
 - Samples of the output filter are clipped to 0 to 1 before the blend, as in training.
 
 - NVIDIA's Vulkan driver opens every card of the computer and leaves a context on the first one, whatever `CUDA_VISIBLE_DEVICES` says. On a shared server run everything that touches Vulkan, NVENC or
@@ -105,6 +106,6 @@ The two packages for Windows, signing, and what mpv's license asks: `docs/window
 ## Models
 
 `tools/trained.py` for weights of the research repository (`nightly` from a run folder, the default model from a weights file); it compares with the training network and writes nothing if they
-differ. `tools/convert.py` for released weights, folded from RGB to luma. Files go to `models/` (not in
+differ. `tools/convert.py` for released weights, which stay as they are or, with `--luma`, are folded from RGB to luma. Files go to `models/` (not in
 git) and to a release of the repository, and their entries into `models/models.json`, which installed programs read (`docs/release.md`). A file holds a picture that every GPU is checked with before its first film, and values of the maps on the way to it; when the engine is meant to compute something else than before, `python tools/check.py
 models/rife-*.gguf` renews it.

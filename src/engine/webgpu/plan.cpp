@@ -137,6 +137,7 @@ class Player {
         chroma_location_(chroma_location),
         intervals_(off, realtime, v),
         levels(model.levels_for(v.width, v.height)) {
+    if (model.rgb) vk.refuse("this model needs RGB input, which this backend does not have yet");
     for (const Level& l : levels.all) {
       const Size size = picture_size(v, l.lines, lines, model.padding());
       auto it = std::find_if(networks_.begin(), networks_.end(), [&](const auto& n) { return n->size == size; });
@@ -280,7 +281,7 @@ class Player {
   }
   void encode(Sized& sized, int slot, uint64_t id, bool full_range) {
     if (sized.encoded[slot] == id) return;
-    add(network(sized).encode(slot, full_range));
+    add(network(sized).encode(slot, full_range, chroma_location_));
     sized.encoded[slot] = id;
   }
   const std::vector<HostStep>& finished() {  // the arguments stay where they are from now on

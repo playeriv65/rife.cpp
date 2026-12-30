@@ -48,7 +48,7 @@ typedef struct rife_video {
   int width, height;              // of the first plane, any size
   int bits;                       // 8: one byte per sample; 9 to 16: the low bits of two bytes; 32: floating point from 0 to 1, only with `order`
   int subsample_x, subsample_y;   // planes 1 and 2 have width >> subsample_x and height >> subsample_y, rounded up; 0 or 1
-  int rgb;                        // the planes are R, G, B; else Y, U, V. The network sees the luma; the other planes move along with it
+  int rgb;                        // the planes are R, G, B; else Y, U, V. The network sees the luma, or RGB if its model file says so; all planes move along
   int given_width, given_height;  // of the frames that are given, where they are larger than those that come back: they are scaled down to width x height, and
                                   // everything is computed from that. 0: the same size
   int order;                      // with rgb: of the samples of a pixel, if they lie side by side in plane 0 (rife_order); planes 1 and 2 stay NULL

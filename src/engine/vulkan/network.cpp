@@ -253,7 +253,9 @@ Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture
     if (vk.d.rows()) ask_rows();
   }
   const VkFormat f4 = VK_FORMAT_R16G16B16A16_SFLOAT, f1 = VK_FORMAT_R16_SFLOAT;
-  const Vulkan::Texel luma = eight() ? Vulkan::Texel{VK_FORMAT_R8_UNORM, 1} : Vulkan::Texel{f1, 2},
+  const Vulkan::Texel luma = rgb()     ? Vulkan::Texel{f4, 8}
+                             : eight() ? Vulkan::Texel{VK_FORMAT_R8_UNORM, 1}
+                                       : Vulkan::Texel{f1, 2},
                       feature = eight() ? Vulkan::Texel{VK_FORMAT_R8G8B8A8_SNORM, 4} : Vulkan::Texel{f4, 8};
   for (Slot& s : slots) {
     s.luma = vk.images(W, H, {luma}, &s.luma_memory)[0];
@@ -298,8 +300,9 @@ const Program& Network::part(const std::string& key, const std::function<void(Pr
   return parts.emplace(key, std::move(p)).first->second;
 }
 
-Program Network::encode(int slot, bool full_range) {
-  Program p = part("reduce " + std::to_string(slot) + (full_range ? " full" : ""), [&](Program& q) { reduce(q, slot, full_range); });
+Program Network::encode(int slot, bool full_range, int chroma_location) {
+  Program p = part("reduce " + std::to_string(slot) + (full_range ? " full" : "") + (rgb() ? " chroma " + std::to_string(chroma_location) : ""),
+                   [&](Program& q) { rgb() ? reduce_rgb(q, slot, full_range, chroma_location) : reduce(q, slot, full_range); });
   const Program& f = part("features " + std::to_string(slot), [&](Program& q) {
     features(q, slot);
     if (!weights.model.area_inputs) return;
@@ -367,7 +370,7 @@ Program Network::output(int i, int j, float t, float run, int last, int chroma_l
 
 // The parts are kept and used later. Without what a derived class does when a frame really comes
 Program Network::every_kernel(int last) {
-  Program all = Network::encode(0, false);
+  Program all = Network::encode(0, false, 0);
   const auto add = [&](const Program& p) { all.insert(all.end(), p.begin(), p.end()); };
   for (const auto& [t, run] : {std::pair(0.25f, kMiddle), std::pair(0.25f, 0.25f), std::pair(kMiddle, kMiddle)})
     add(Network::flow_at(0, 1, run, last)), add(output(0, 1, t, run, last, 0));
@@ -572,6 +575,42 @@ void Network::reduce(Program& p, int slot, bool full_range) {
                         {tex(planes[0]), tex(planes[1]), tex(planes[2]), slots[slot].luma_memory}, a, ::tiles(W, 16), ::tiles(H, 8)));
 }
 
+// A frame whose shape is another one than that of the network's picture fills it, stretched. For a network that sees RGB, which is one as its author has
+// trained and used it, it keeps its shape and is not enlarged: the picture begins with it, and the rest is black
+float2 Network::to_net() const {
+  const Size shown = frames.plane[0].size;
+  const float2 whole = {static_cast<float>(W) / static_cast<float>(shown.w), static_cast<float>(H) / static_cast<float>(shown.h)};
+  const float least = std::min({whole[0], whole[1], 1.f});
+  return rgb() ? float2{least, least} : whole;
+}
+
+// The frame's colours in the network's picture. Those of video by the matrix of BT.709
+void Network::reduce_rgb(Program& p, int slot, bool full_range, int chroma_location) {
+  const rife_video& v = frames.video;
+  const Size shown = frames.plane[0].size;
+  ReduceRgbArgs a = {};
+  const float step = 1 / to_net()[0], reach = step > 1 ? weights.model.reduction_width * step : 1.f;
+  a.step = {step, step}, a.size = {static_cast<float>(shown.w), static_cast<float>(shown.h)}, a.reach = {reach, reach};
+  a.per_colour = {1.f / static_cast<float>(1 << frames.plane[1].sub_x), 1.f / static_cast<float>(1 << frames.plane[1].sub_y)};
+  a.shift = frames.chroma_shift(chroma_location);
+  if (v.rgb) {
+    a.red[0] = a.green[1] = a.blue[2] = frames.gain;
+  } else {
+    // Limited range: black is 16 and white 235 of 255, colours go from 16 to 240. y, cb, cr = sample * scale - offset
+    const auto unit = static_cast<float>(1 << (v.bits - 8));
+    const float y = full_range ? frames.gain : frames.gain * frames.codes / (219 * unit),
+                c = full_range ? frames.gain : frames.gain * frames.codes / (224 * unit), black = full_range ? 0 : 16.f / 219,
+                grey = full_range ? 128 * unit / frames.codes : 128.f / 224;
+    constexpr float kRed = 0.2126f, kBlue = 0.0722f, kGreen = 1 - kRed - kBlue, cr = 2 * (1 - kRed), cb = 2 * (1 - kBlue);
+    const auto row = [&](float u, float w) { return float4{y, u * c, w * c, -black - (u + w) * grey}; };
+    a.red = row(0, cr), a.green = row(-kBlue * cb / kGreen, -kRed * cr / kGreen), a.blue = row(cb, 0);
+  }
+  a.h = H, a.w = W, a.pitch = static_cast<int>(slots[slot].luma.pitch / slots[slot].luma.texel), a.pairs = static_cast<int>(std::ceil(reach));
+  const Img* planes = frames.slot[slot].plane;
+  p.push_back(
+      vk.launch("rgb_reduce", "colour picture", {tex(planes[0]), tex(planes[1]), tex(planes[2]), slots[slot].luma_memory}, a, ::tiles(W, 16), ::tiles(H, 8)));
+}
+
 // What the blocks above full resolution read of a new frame: its luma picture or its features on their grids
 void Network::average(Program& p, int slot, bool of_features) {
   const Slot& s = slots[slot];
@@ -615,10 +654,10 @@ void Network::features(Program& p, int slot) {
       }
       return v;
     });
-    p.push_back(
-        vk.launch(Kernel(rows ? "encoder_rows" : (eight() ? "encoder8" : "encoder") + arithmetic(), {static_cast<int>(vk.d.places), stride}, vk.d.lanes),
-                  "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), slots[slot].features_memory, f, Bind::uniform(k)}, a, ::tiles(W / 2, ENCODER_W),
-                  ::tiles(H / 2, ENCODER_H)));
+    p.push_back(vk.launch(Kernel(rows ? of_input("encoder_rows") : (eight() ? "encoder8" : of_input("encoder")) + arithmetic(),
+                                 {static_cast<int>(vk.d.places), stride}, vk.d.lanes),
+                          "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), slots[slot].features_memory, f, Bind::uniform(k)}, a,
+                          ::tiles(W / 2, ENCODER_W), ::tiles(H / 2, ENCODER_H)));
     return;
   }
   if (!vk.d.constant_registers) {
@@ -626,8 +665,8 @@ void Network::features(Program& p, int slot) {
     const ConvMap* m[2] = {half_map("encoder a"), half_map("encoder b")};
     const PlaneArgs a = {H / 2, W / 2, 0, 0, m[0]->pitch, 0, m[0]->base, m[0]->next / 8};
     const Bind first = weights.constants("encoder.0", "", [](const Layer& x) { return uniform(x, rows(0, 16)); });
-    p.push_back(vk.launch("enc0_conv" + arithmetic(), "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), m[0]->buf, first}, a, ::tiles(W / 2, 16),
-                          ::tiles(H / 2, 8)));
+    p.push_back(vk.launch(of_input("enc0_conv") + arithmetic(), "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), m[0]->buf, first}, a,
+                          ::tiles(W / 2, 16), ::tiles(H / 2, 8)));
     for (int i = 0; i < 2; ++i) conv(p, "lrelu", "encoder", "encoder." + std::to_string(i + 1), *m[i], m[1 - i], rows(0, 16), taps(*m[i], 1));
     conv(p, "features", "encoder", "encoder.3", *m[0], nullptr, rows(0, stride == 1 ? 16 : 4), stride == 1 ? parity_taps(*m[0]) : taps(*m[0], 1), slot);
     return;
@@ -635,7 +674,7 @@ void Network::features(Program& p, int slot) {
   const PlaneArgs a = {H / 2, W / 2, 0, half[0].pitch, half[0].pitch, 0};
   const uint32_t gx = ::tiles(W / 2, 16), gy = ::tiles(H / 2, 8);
   const Bind first = weights.constants("encoder.0", "", [](const Layer& x) { return uniform(x, rows(0, 16)); });
-  p.push_back(vk.launch("enc0", "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), half[0].im, first}, a, gx, gy));
+  p.push_back(vk.launch(of_input("enc0"), "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), half[0].im, first}, a, gx, gy));
   for (int i = 0; i < 2; ++i) plane_conv(p, "enc_conv", "encoder", "encoder." + std::to_string(i + 1), half[i], half[1 - i], {8, 8}, STRIP_ENC);
   const Bind last = weights.constants("encoder.3", "", [&](const Layer& x) { return stride == 1 ? uniform_transposed(x) : uniform(x, rows(0, 4)); });
   p.push_back(vk.launch(stride == 1 ? "enc3" : "enc3_half", "encoder", {tex(half[0].im, Vulkan::NEAREST), slots[slot].features, last}, a, gx, gy));
@@ -852,7 +891,7 @@ void Network::input(Program& p, int k, int slot0, int slot1, const ConvMap& cat)
   for (size_t j = 0; j < read.size(); ++j) binds.push_back(tex(*read[j].first)), a.sj[static_cast<int>(j)] = read[j].second;
   if (area && k) binds.emplace_back(before_memory[k]), a.before_pitch = static_cast<int>(before[k].pitch / before[k].texel);
   if (eight()) binds.emplace_back(cat.buf);
-  const Kernel kernel((area ? "input_area_n" : eight() ? "input8_n" : "input_n") + std::to_string(read.size()), {weights.model.feature_stride});
+  const Kernel kernel((area ? "input_area_n" : eight() ? "input8_n" : of_input("input_n")) + std::to_string(read.size()), {weights.model.feature_stride});
   p.push_back(vk.launch(kernel, block(k, "input"), binds, a, ::tiles(wk, 16), ::tiles(hk, 8)));
   p.back().time_at = offsetof(InputArgs, tstep);
 }
@@ -894,6 +933,7 @@ void Network::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {
     int size;
   } const wanted[] = {{at(k) + "cat", hk, wk,
                        !k || eight()        ? 16
+                       : rgb()              ? 32
                        : vk.d.lane_is_row() ? 32
                                             : 24,
                        1, true, eight() ? 1 : 2},
@@ -932,7 +972,7 @@ void Network::full_resolution_block(Program& p, int k, int slot0, int slot1) {
   if (!vk.d.constant_registers) return full_resolution_matrix(p, k, slot0, slot1);
   const PlaneMap &m = half[0], *x = quarter;
   const Block& b = weights.model.blocks[k];
-  head(p, k, slot0, slot1, b.image_stem ? "b4_stem" : "b4_head", m.im, m.pitch, 0, 0);
+  head(p, k, slot0, slot1, b.image_stem ? "b4_stem" : of_input("b4_head"), m.im, m.pitch, 0, 0);
   plane_conv(p, "b4_conv1", block(k, "entry.1"), at(k) + "entry.1", m, x[0], {16, 8}, STRIP_CONV1);
   const int n = static_cast<int>(b.dilations.size());
   for (int j = 0; j < n; ++j) plane_conv(p, "b4_res", block(k, "resconv"), at(k) + "res." + std::to_string(j), x[j & 1], x[~j & 1], {8, 8, 8}, STRIP_RES);
@@ -953,7 +993,7 @@ void Network::full_resolution_matrix(Program& p, int k, int slot0, int slot1) {
   const auto quarter_map = [&](const char* name, int bytes) { return &map(at(k) + name, hk, wk, 24, 1, false, nullptr, bytes); };
   const ConvMap &m = map(at(k) + "mid", H / 2, W / 2, 16, 1, true, nullptr, size), *x[2] = {quarter_map("x", size), quarter_map("y", size)},
                 &end = eight() && n ? *quarter_map("z", 2) : *x[n & 1];  // what `last` reads has 16 bits
-  head(p, k, slot0, slot1, b.image_stem ? "b4_stem_conv" : eight() ? "b4_head8_conv" : "b4_head_conv", m.buf, m.pitch, m.plane, m.base, 0, 0, m.next);
+  head(p, k, slot0, slot1, b.image_stem ? "b4_stem_conv" : eight() ? "b4_head8_conv" : of_input("b4_head_conv"), m.buf, m.pitch, m.plane, m.base, 0, 0, m.next);
   conv(p, "lrelu", block(k, "entry.1"), at(k) + "entry.1", m, x[0], rows(0, 24), stride2(m));
   const std::vector<int> taps3 = taps(*x[0], 1);
   for (int j = 0; j < n; ++j)
@@ -969,7 +1009,6 @@ void Network::full_resolution_matrix(Program& p, int k, int slot0, int slot1) {
 // The bindings and arguments of flow.slang: the flow after block `last`, from the maps of the blocks or from what the correction has stored of it, with the
 // correction of level `level` (0, 1, 2: at 1 / 1, 1 / 2, 1 / 4) or without (-1). Returns its constants
 std::vector<int> Network::flow_sources(int last, bool stored, int level, std::vector<Bind>& binds, FlowArgs& a) {
-  const Size shown = frames.plane[0].size;
   // The full-resolution block has a place of its own. If its flow comes on the grid of its layers, what is stored has it too, else what is stored does not
   const int grid = weights.model.blocks[last].output_grid(), fine = scales[last] > 1 || (stored && grid > 1) ? 0 : grid;
   const auto coarse = flows(scales[last] == 1 ? last - 1 : last);
@@ -979,7 +1018,7 @@ std::vector<int> Network::flow_sources(int last, bool stored, int level, std::ve
   }
   binds.push_back(tex(flow[scales[last] == 1 ? last : 0]));
   binds.push_back(tex(frames.correction[std::max(level, 0)]));
-  a.to_net = {static_cast<float>(W) / static_cast<float>(shown.w), static_cast<float>(H) / static_cast<float>(shown.h)};
+  a.to_net = to_net();
   a.from_net = {1 / a.to_net[0], 1 / a.to_net[1]}, a.last = static_cast<float>(grid);
   if (level >= 0) a.cells = 1.f / static_cast<float>(4 << level);
   return {stored ? 0 : static_cast<int>(coarse.size()), fine, level >= 0};

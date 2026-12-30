@@ -154,3 +154,19 @@ b4_last_cell           last         ONE_PER_CELL=1
 
 # before the DSP of a Snapdragon
 b4_stem_rows           head         IMAGE_STEM=1 ROWS=1
+
+# the same for a network that sees RGB: what reads the pictures into it
+rgb_reduce             reduce       INPUT_RGB=1 ALSO_FP32
+rgb_input_n0           input        INPUT_RGB=1 NLEV=0 ALSO_FP32
+rgb_input_n1           input        INPUT_RGB=1 NLEV=1 ALSO_FP32
+rgb_input_n2           input        INPUT_RGB=1 NLEV=2 ALSO_FP32
+rgb_input_n3           input        INPUT_RGB=1 NLEV=3 ALSO_FP32
+rgb_encoder_pairs      encoder      INPUT_RGB=1
+rgb_encoder_fp32       encoder      INPUT_RGB=1 FP32=1
+rgb_encoder_rows       encoder      INPUT_RGB=1 ROWS=1 FP32=1
+rgb_enc0               planes       INPUT_RGB=1 KIND=0
+rgb_enc0_conv_pairs    planes       INPUT_RGB=1 KIND=0 CONV_MAP=1 PAIRS=1
+rgb_enc0_conv_fp32     planes       INPUT_RGB=1 KIND=0 CONV_MAP=1 FP32=1 ALSO_FP32
+rgb_b4_head            head         INPUT_RGB=1
+rgb_b4_head_conv_pairs head         INPUT_RGB=1 CONV_MAP=1 PAIRS=1
+rgb_b4_head_conv_fp32  head         INPUT_RGB=1 CONV_MAP=1 FP32=1 ALSO_FP32
