@@ -135,7 +135,13 @@ core.rifecpp.RIFE(video_in, factor_num=2, realtime=0.7).set_output()
 mpv --vf=vapoursynth=script.vpy video.mkv
 ```
 
-有了 `realtime`，显卡来不及时预设会自动换快一级；最快的一级也来不及，就少补几帧。写明的级别（`level="all/4"`）不会变。支持任意倍数和目标帧率、8 到 16 位的 YUV 和 RGB、可变帧率；切镜头处不补帧。全部参数见 [vapoursynth/README.md](vapoursynth/README.md)。mpv-lazy 有现成的脚本：[players/mpv-lazy](players/mpv-lazy)。
+有了 `realtime`，显卡来不及时预设会自动换快一级；最快的一级也来不及，就少补几帧。写明的级别（`level="all/4"`）不会变。支持任意倍数和目标帧率、8 到 16 位的 YUV 和 RGB、可变帧率；切镜头处不补帧。全部参数见 [vapoursynth/README.md](vapoursynth/README.md)。
+## MPV lazy 懒人包
+
+给 mpv 懒人包（mpv-lazy）20260510 装上 RIFE 实时补帧，两种办法：
+
+- RIFE Kit（还没有发布下载）：“工具 > 接入播放器”一个按钮完成，也能还原。
+- 手动：下载[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)里的 `rife.cpp-<版本>-mpv-windows-x64.zip`，复制到两个文件夹，加一行快捷键。步骤见 [players/mpv-lazy](players/mpv-lazy/README.md)。
 
 ## 还没发布的
 
@@ -157,3 +163,8 @@ cmake --build build --config Release --parallel 8
 ## 许可证
 
 Apache-2.0。两个模型的权重是 MIT，版权归 hzwer 所有。使用和参考的其他项目见 [NOTICE](NOTICE)。Windows 的程序还没有签名：[代码签名政策](docs/code_signing.md)。
+
+## 致谢
+
+- 模型：[RIFE (Practical-RIFE, hzwer)](https://github.com/hzwer/Practical-RIFE)
+- 命令行参数：[rife-ncnn-vulkan (nihui)](https://github.com/nihui/rife-ncnn-vulkan)

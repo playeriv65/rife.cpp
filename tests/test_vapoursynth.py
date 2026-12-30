@@ -1,5 +1,6 @@
 """The plugin around a stand-in for the network, which writes down what it was asked for."""
 
+import ctypes
 import gc
 import json
 import os
@@ -181,6 +182,30 @@ def test_script_for_mpv_lazy_chooses_the_rate(rife, small_model, source, display
     variables = {'video_in': clip, 'container_fps': float(source), 'display_fps': display}
     exec(compile(script, 'MEMC_RIFE_VK.vpy', 'exec'), variables)
     assert variables['clip'].fps == rate
+
+
+def test_mpv_lazy_20260510_takes_the_plugin():
+    """That pack gets no new release and has VapourSynth R73, which refuses a plugin that asks for more than API 4.1"""
+    asked = []
+    text, number, pointer = ctypes.c_char_p, ctypes.c_int, ctypes.c_void_p
+    config = ctypes.CFUNCTYPE(number, text, text, text, number, number, number, pointer)(
+        lambda *a: asked.append(a[4]) or 1
+    )
+    register = ctypes.CFUNCTYPE(number, text, text, text, pointer, pointer, pointer)(lambda *a: 1)
+    api = (pointer * 3)(None, ctypes.cast(config, pointer), ctypes.cast(register, pointer))  # VSPLUGINAPI
+    ctypes.CDLL(str(built('rifecpp_stub'))).VapourSynthPluginInit2(None, api)
+    assert asked[0] <= 4 << 16 | 1
+
+
+def test_the_script_asks_only_for_what_the_plugin_has(rife, small_model, tmp_path):
+    """With every option of the script that becomes an argument: the plugin refuses a name that it does not know"""
+    script = (ROOT / 'players/mpv-lazy/MEMC_RIFE_VK.vpy').read_text(encoding='utf-8')
+    options = {'Model': str(small_model), 'Fps_Out': 60, 'Keep_Source': 1, 'Sc_Mode': 0, 'Gpu': 0}
+    options |= {name: str(tmp_path / name) for name in ('Log', 'Status', 'Limit')}
+    clip = video(range(3)).std.AssumeFPS(fpsnum=24, fpsden=1)
+    variables = {'video_in': clip, 'container_fps': 24.0, 'display_fps': 60, 'user_data': json.dumps(options)}
+    exec(compile(script, 'MEMC_RIFE_VK.vpy', 'exec'), variables)
+    assert variables.pop('clip').fps == 60
 
 
 def test_the_script_takes_a_preset_by_the_lines_of_the_video(rife, small_model, tmp_path):

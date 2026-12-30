@@ -137,7 +137,14 @@ core.rifecpp.RIFE(video_in, factor_num=2, realtime=0.7).set_output()
 mpv --vf=vapoursynth=script.vpy video.mkv
 ```
 
-With `realtime` a preset takes a faster level while the film plays when the GPU is too slow; if even the fastest one takes too long, some new frames are left out. A level that is named, `level="all/4"`, stays. Any factor and any target rate, YUV or RGB with 8 to 16 bit, variable frame rates; cuts are not interpolated. All arguments: [vapoursynth/README.md](vapoursynth/README.md). For mpv-lazy there are scripts: [players/mpv-lazy](players/mpv-lazy).
+With `realtime` a preset takes a faster level while the film plays when the GPU is too slow; if even the fastest one takes too long, some new frames are left out. A level that is named, `level="all/4"`, stays. Any factor and any target rate, YUV or RGB with 8 to 16 bit, variable frame rates; cuts are not interpolated. All arguments: [vapoursynth/README.md](vapoursynth/README.md).
+
+## MPV lazy
+
+Two ways to add real-time RIFE interpolation to [MPV lazy](https://github.com/hooke007/mpv_PlayKit) (mpv-lazy, MPV lazy 懒人包) 20260510:
+
+- RIFE Kit (no download yet): one button, 工具 > 接入播放器 (Tools > Set up a player), which can also undo it.
+- By hand: take `rife.cpp-<version>-mpv-windows-x64.zip` from the [latest release](https://github.com/playeriv65/rife.cpp/releases/latest), copy files into two folders and add one line. Steps (in Chinese): [players/mpv-lazy](players/mpv-lazy/README.md).
 
 ## Coming
 
@@ -159,3 +166,8 @@ cmake --build build --config Release --parallel 8
 ## License
 
 Apache-2.0. The weights of both models are MIT, copyright by hzwer. Parts and ideas of others: [NOTICE](NOTICE). The programs for Windows are not signed yet: [code signing policy](docs/code_signing.md).
+
+## Thanks
+
+- Model: [RIFE (Practical-RIFE, hzwer)](https://github.com/hzwer/Practical-RIFE)
+- Command line: [rife-ncnn-vulkan (nihui)](https://github.com/nihui/rife-ncnn-vulkan)
