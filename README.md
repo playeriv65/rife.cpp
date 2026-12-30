@@ -111,7 +111,7 @@ The new frames are not bit for bit those of the original PyTorch code:
 ./rife model.download model=nightly
 ```
 
-`tools/convert.py` in the source code makes a model file from the `flownet.pkl` of the original RIFE 4.25.lite. It gives the pictures of the original; with `--luma` the network sees only the brightness, which is faster and runs on Metal and in browsers too.
+`tools/convert.py` in the source code makes a model file from the `flownet.pkl` of the original RIFE 4.25.lite. It gives the pictures of the original; with `--luma` the network sees only the brightness, which is faster and runs in browsers too.
 
 ## In programs and players
 

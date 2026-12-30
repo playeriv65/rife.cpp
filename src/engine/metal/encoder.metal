@@ -1,8 +1,9 @@
-// Luma picture -> features, all four layers of the Encoder in one launch, as in ../shaders/encoder.slang: a group owns ENCODER_ROWS x ENCODER_COLUMNS pixels of
-// the half-resolution grid and computes them with their halo; the maps in between stay in the memory of the group.
+// Luma or RGB picture -> features, all four layers of the Encoder in one launch, as in ../shaders/encoder.slang: a group owns ENCODER_ROWS x ENCODER_COLUMNS
+// pixels of the half-resolution grid and computes them with their halo; the maps in between stay in the memory of the group.
 #include "kernel_args.h"
 #include "matrix.h"
 
+constant int COLOURS [[function_constant(1)]];  // of the picture: 1, or 4 whose last one is zero
 constant int C = 16;
 constant int H0 = ENCODER_ROWS + 6, W0 = ENCODER_COLUMNS + 6, H1 = ENCODER_ROWS + 4, W1 = ENCODER_COLUMNS + 4, H2 = ENCODER_ROWS + 2, W2 = ENCODER_COLUMNS + 2;
 // Tiles of 16 pixels per layer, and the pixels of the maps including what the last tile reads behind them
@@ -68,8 +69,12 @@ kernel void encoder(constant MetalEncoderArgs& a [[buffer(0)]], const device hal
     EACH for (int c = 0; c < 4; ++c) s[c] = float4(a.bias[0][4 * c], a.bias[0][4 * c + 1], a.bias[0][4 * c + 2], a.bias[0][4 * c + 3]);
     EACH for (int t = 0; t < 9; ++t) {
       const int2 p = int2(2 * gx + t % 3 - 1, 2 * gy + t / 3 - 1);
-      const float v = p.x >= 0 && p.y >= 0 && p.x < 2 * a.w && p.y < 2 * a.h ? luma.read(uint2(p)).x : 0;
-      EACH for (int c = 0; c < 4; ++c) s[c] += v * float4(a.cnn0[t][4 * c], a.cnn0[t][4 * c + 1], a.cnn0[t][4 * c + 2], a.cnn0[t][4 * c + 3]);
+      const float3 v = p.x >= 0 && p.y >= 0 && p.x < 2 * a.w && p.y < 2 * a.h ? luma.read(uint2(p)).xyz : float3(0);
+      EACH for (int c = 0; c < 4; ++c) {
+        const constant float* const f = a.cnn0 + (t * 4 + c) * COLOURS * 4;
+        s[c] += v.x * float4(f[0], f[1], f[2], f[3]);
+        if (COLOURS > 1) s[c] += v.y * float4(f[4], f[5], f[6], f[7]) + v.z * float4(f[8], f[9], f[10], f[11]);
+      }
     }
     EACH for (int c = 0; c < 4; ++c) *reinterpret_cast<threadgroup half4*>(map + i * C + 4 * c) = inside ? half4(max(s[c], 0.2f * s[c])) : half4(0);
   }

@@ -109,7 +109,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 ./rife model.download model=nightly
 ```
 
-源代码里的 `tools/convert.py` 可以把 RIFE 4.25 或 4.25.lite 的 `flownet.pkl` 转成模型文件，画面与原版一致；加上 `--luma` 后网络只看亮度，更快，也能在 Metal 和浏览器里用。
+源代码里的 `tools/convert.py` 可以把 RIFE 4.25 或 4.25.lite 的 `flownet.pkl` 转成模型文件，画面与原版一致；加上 `--luma` 后网络只看亮度，更快，也能在浏览器里用。
 
 ## 在程序和播放器里使用
 

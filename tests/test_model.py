@@ -80,9 +80,9 @@ def test_weights_for_rgb_stay_so_unless_they_are_folded(library, tmp_path):
     path, state = tmp_path / 'm.gguf', random_state((32, 16), 2, colours=3)
     for fold, inputs in ((False, [3, 15, 28]), (True, [1, 11, 24])):
         write(path, layers(state, fold), 'colours', [4, 2], **ABOUT)
-        file = gguf.GGUFReader(path)
-        assert ('rife.input' in file.fields) != fold  # missing: luma, as in every file before
-        shapes = {t.name: t.shape.tolist()[::-1] for t in file.tensors}
+        # Never kept in a variable: Windows does not let a file be written that is still read
+        assert ('rife.input' in gguf.GGUFReader(path).fields) != fold  # missing: luma, as in every file before
+        shapes = {t.name: t.shape.tolist()[::-1] for t in gguf.GGUFReader(path).tensors}
         assert [shapes[f'{n}.weight'][1] for n in ('encoder.0', 'block.0.entry.0', 'block.1.entry.0')] == inputs
         library.open(path, VIDEO).close()
     write(path, layers(random_state((32, 16), 2, feature_stride=2, colours=3)), 'other', [4, 2], **ABOUT)

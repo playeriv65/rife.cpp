@@ -84,7 +84,7 @@ uv build --wheel python                   # the Python package; takes the defaul
 - A GPU with little to do lowers its clock until every frame seems slow (Radeon 780M). Times from playback do not say how much more it could do: `src/core/choice.h`, `gpu_p95_ms` of `device.benchmark`.
 - mpv over ssh on Windows has no visible desktop: with real drawing it stops at the first frame and still reports no dropped frames. Look at `time-pos`.
 - Our networks see luma, and nothing may make them slower. A model file with `rife.input` "rgb" keeps the weights of an original network and gives its pictures (2026-12-29): only the kernels that read the pictures into
-  the network have a second form (`INPUT_RGB`, names with `rgb_`), on Vulkan, CUDA and the processor. A new way to read them needs both forms; the convolutions behind know nothing of it.
+  the network have a second form (`INPUT_RGB`, names with `rgb_`), on every engine but WebGPU. A new way to read them needs both forms; the convolutions behind know nothing of it.
 - Samples of the output filter are clipped to 0 to 1 before the blend, as in training.
 
 - NVIDIA's Vulkan driver opens every card of the computer and leaves a context on the first one, whatever `CUDA_VISIBLE_DEVICES` says. On a shared server run everything that touches Vulkan, NVENC or

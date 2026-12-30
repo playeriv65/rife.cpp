@@ -271,9 +271,6 @@ VulkanEngine::State::State(const Model& model, const rife_options& options, cons
 #ifdef __ANDROID__
   if (options.gpu_megahertz > 0) vk.ask_for_clock(options.gpu_megahertz);
 #endif
-#ifdef RIFE_METAL
-  if (model.rgb) vk.refuse("this model needs RGB input, which this backend does not have yet");
-#endif
 #if defined(RIFE_CUDA) || defined(RIFE_METAL)
   if (model.int8) vk.refuse("models with the arithmetic int8 need the backend vulkan");
 #endif

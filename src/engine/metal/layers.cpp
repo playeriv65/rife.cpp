@@ -1,5 +1,5 @@
 // The layers that conv.metal and encoder.metal compute, and how a convolution is cut into groups
-#include <cstring>
+#include <algorithm>
 
 #include "../vulkan/network.h"
 #include "kernel_args.h"
@@ -72,12 +72,14 @@ void Network::tensor_features(Program& p, int slot) {
     return f;
   });
   const std::vector<float> cnn0 = uniform(weights.layer("encoder.0"), rows(0, 16));
-  std::memcpy(a.cnn0, cnn0.data(), sizeof(a.cnn0) + sizeof(a.bias[0]));
+  std::copy(cnn0.begin(), cnn0.end() - 16, a.cnn0);
+  std::copy(cnn0.end() - 16, cnn0.end(), a.bias[0]);
   for (int i = 1; i < 4; ++i) {
     const std::vector<float> b = biases(weights.layer("encoder." + std::to_string(i)), rows(0, 16), 16);
     std::copy(b.begin(), b.end(), a.bias[i]);
   }
   constexpr int kSimds = 8;
-  p.push_back(vk.launch(Kernel("encoder", {0}, 32 * kSimds), "encoder", {filter, slots[slot].features_memory, tex(slots[slot].luma, Vulkan::NEAREST)}, a,
-                        ::tiles(a.w, ENCODER_COLUMNS), ::tiles(a.h, ENCODER_ROWS)));
+  p.push_back(vk.launch(Kernel("encoder", {0, rgb() ? 4 : 1}, 32 * kSimds), "encoder",
+                        {filter, slots[slot].features_memory, tex(slots[slot].luma, Vulkan::NEAREST)}, a, ::tiles(a.w, ENCODER_COLUMNS),
+                        ::tiles(a.h, ENCODER_ROWS)));
 }

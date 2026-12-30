@@ -6,7 +6,7 @@ The same network with the same model files, levels and options as [the one for V
 |---|---|
 | ask for it | nothing to do: on Apple's systems it is the default. By name: `rife_options.backend = "metal"`, `backend=metal`, `rife.Interpolator(backend='metal')` |
 | needed | a GPU from Apple7 on (M1, A14), macOS 13 |
-| size | `librife.dylib` 1.1 MB, 0.35 MB of it kernels; the program `rife` 2.5 MB. They need nothing but the system |
+| size | `librife.dylib` 1.4 MB, 0.48 MB of it kernels (0.13 MB of them for networks that see RGB); the program `rife` 2.9 MB. They need nothing but the system |
 | not there | models with the arithmetic `int8`, `rife_measure_gpu`, `rife_interpolate_beside`, the plugin for VapourSynth and players |
 
 The right pictures were tried on the virtual Macs of GitHub (an M1, macOS 26), 2026-12-27: all of `tests/test_engine.py`, and the default model at 1080p and 480 lines, 67.5 dB from PyTorch in fp32, no value more than one step of 255 away.
@@ -17,7 +17,7 @@ No real Mac and no iPhone has run it yet, so there are no times: those of a virt
 
 - The C++ of the Vulkan engine (`engine.cpp`, `network.cpp`, `tune.cpp`, `weights.cpp` in `src/engine/vulkan`) is compiled with another body of its class `Vulkan`: `src/engine/metal/metal.mm`, on Apple's framework. The headers of Vulkan are needed
   for the names of types, nothing of Vulkan is linked.
-- 30 kernels are the Slang files of the other engines, translated by `slangc` (`kernels.txt`, `build.py`): inputs, pyramids, corrections, output, conversion of frames and the first convolution of block 4. What Vulkan calls specialization
+- 36 kernels are the Slang files of the other engines, translated by `slangc` (`kernels.txt`, `build.py`): inputs, pyramids, corrections, output, conversion of frames and the first convolution of block 4. What Vulkan calls specialization
   constants are Metal's function constants, with the same numbers.
 - Two are written for Apple's GPUs, on `simdgroup_matrix` of 8 x 8: the convolutions (`conv.metal`) and the encoder (`encoder.metal`). Slang has no such type. A map has all channels of a pixel side by side, a SIMD-group computes up to 32 pixels and 32 channels at a time
   and loads every matrix once for all of them. In a small map several SIMD-groups share a tile, or most cores would have nothing to do. Layers are fused as in the other engines.

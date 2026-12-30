@@ -21,9 +21,9 @@ struct MetalConvArgs {
 enum { ENCODER_ROWS = 12, ENCODER_COLUMNS = 22 };
 
 struct MetalEncoderArgs {
-  int h, w;           // half-resolution grid
-  int pitch;          // fp16 values per row of the features
-  int stride;         // of the features: 2 if they stay on the half-resolution grid
-  float cnn0[9][16];  // [tap][output channel]
+  int h, w;    // half-resolution grid
+  int pitch;   // fp16 values per row of the features
+  int stride;  // of the features: 2 if they stay on the half-resolution grid
   float bias[4][16];
+  float cnn0[9 * 4 * 4 * 4];  // [tap][4 output channels][output channel] of the luma; [tap][4 output channels][colour, the fourth one zero][output channel]
 };

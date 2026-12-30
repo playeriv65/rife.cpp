@@ -113,25 +113,29 @@ def values(model):
     return {'check': packed(planes), 'check_stages': torch.cat(stages).numpy().astype(np.float32).view(np.uint32)}
 
 
-def renew(path):
+def renewed(path, file):
+    """Writes `file`: the model of `path` with new numbers. `path` is closed again at the end, or Windows would not let it be replaced"""
     old = gguf.GGUFReader(path)
     new = {f'rife.{key}': [int(v) for v in made] for key, made in values(path).items()}
+    f = gguf.GGUFWriter(file, 'rife')
+    for name, v in old.fields.items():
+        if not name.startswith('GGUF.') and name not in ('general.architecture', 'rife.check_parts', *new):
+            f.add_key_value(name, v.contents(), v.types[0], v.types[1] if len(v.types) > 1 else None)
+    for name, made in new.items():
+        f.add_key_value(name, made, gguf.GGUFValueType.ARRAY, gguf.GGUFValueType.UINT32)
+    f.add_uint32('rife.check_parts', ALL_PARTS)
+    for t in old.tensors:
+        f.add_tensor(t.name, t.data)
+    f.write_header_to_file()
+    f.write_kv_data_to_file()
+    f.write_tensors_to_file()
+    f.close()
+
+
+def renew(path):
     with tempfile.TemporaryDirectory() as folder:
-        file = f'{folder}/model.gguf'
-        f = gguf.GGUFWriter(file, 'rife')
-        for name, v in old.fields.items():
-            if not name.startswith('GGUF.') and name not in ('general.architecture', 'rife.check_parts', *new):
-                f.add_key_value(name, v.contents(), v.types[0], v.types[1] if len(v.types) > 1 else None)
-        for name, made in new.items():
-            f.add_key_value(name, made, gguf.GGUFValueType.ARRAY, gguf.GGUFValueType.UINT32)
-        f.add_uint32('rife.check_parts', ALL_PARTS)
-        for t in old.tensors:
-            f.add_tensor(t.name, t.data)
-        f.write_header_to_file()
-        f.write_kv_data_to_file()
-        f.write_tensors_to_file()
-        f.close()
-        shutil.move(file, path)
+        renewed(path, f'{folder}/model.gguf')
+        shutil.move(f'{folder}/model.gguf', path)
 
 
 if __name__ == '__main__':
