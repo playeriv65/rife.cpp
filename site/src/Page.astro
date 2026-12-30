@@ -158,7 +158,15 @@ const charts = [
               <dt>
                 <a href={`${REPOSITORY}/blob/main/${path}`}>{name}</a>
               </dt>
-              <dd>{about}</dd>
+              <dd>
+                {about}
+                {path === 'vapoursynth/README.md' && (
+                  <>
+                    <br />
+                    <a href={`${getRelativeLocaleUrl(language)}mpv-lazy/`}>{t.lazy}</a>
+                  </>
+                )}
+              </dd>
             </div>
           ))}
         </dl>

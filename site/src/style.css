@@ -980,6 +980,24 @@ details ~ p {
 }
 .policy h1 {
   font-size: 32px;
+  margin-bottom: 20px;
+}
+.policy pre {
+  margin-top: 12px;
+  padding: 12px 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  background: var(--raised);
+  font-size: 13px;
+}
+.policy code {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+.policy pre code {
+  font-size: inherit;
 }
 .policy h2 {
   margin: 40px 0 12px;
@@ -992,9 +1010,13 @@ details ~ p {
   margin-top: 12px;
   text-wrap: wrap;
 }
-.policy ul {
+.policy :is(ul, ol) {
+  margin-top: 12px;
   padding-left: 1.2em;
   list-style: disc;
+}
+.policy ol {
+  list-style: decimal;
 }
 .policy li {
   display: list-item;

@@ -67,6 +67,7 @@ const en = {
   missing: 'Page not found',
   back: 'Back to home page',
   developers: 'Interfaces',
+  lazy: 'Set up MPV lazy',
   ways: [
     ['docs/cli.md', 'Command line', 'Processes videos and image sequences, or generates the frame between two images'],
     ['include/rife.h', 'C', 'Single header, CMake and pkg-config support'],
@@ -143,6 +144,7 @@ const zh: typeof en = {
   missing: '页面不存在',
   back: '返回首页',
   developers: '开发接口',
+  lazy: 'MPV lazy 懒人包安装',
   ways: [
     ['docs/cli.md', '命令行', '处理视频、图片序列，或生成两张图片的中间帧'],
     ['include/rife.h', 'C', '单一头文件，支持 CMake 和 pkg-config'],
