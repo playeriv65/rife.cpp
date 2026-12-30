@@ -16,28 +16,20 @@ that they brought along.
 
 # A release
 
-Tag `v<version>`, from `include/rife.h`; workflow `release`; notes `docs/release_notes.md`. `tests/test_package.py` checks that the notes link to exactly the files that are made. RIFE Kit has a repository and releases of its own and takes the packages from here, so nothing in their
+Tag `v<version>`, from `include/rife.h`; workflow `release`; notes `docs/release_notes.md`. `tests/test_package.py` checks that the notes link to exactly the files that are made. In the notes `{version}` stands for the number; the workflow puts it in. RIFE Kit has a repository and releases of its own and takes the packages from here, so nothing in their
 names or folders changes without a word in the notes.
 
 The archives have the version in their name only: folders and files in them are always called the same, the model too, and `files.json` lists every file with size and SHA-256. Programs of others pin them one by one.
 
-- Set the version and the links of the notes, commit, and start the workflow with `draft`: it builds and tests the packages and makes a draft in place of an earlier one. Nobody else sees that; the tag comes into being when it is published.
+- A changed engine always gets a new version number, also when only RIFE Kit needs it: what a version holds never changes, so that one number means one build. There are no releases of the engine by date.
+- Set the version in `include/rife.h`, write the notes, commit, and start the workflow with `draft`: it builds and tests the packages and makes a draft in place of an earlier one. Nobody else sees that; the tag comes into being when it is published.
 - The program for Android with the DSP of a Snapdragon is made on a computer of one's own, as the SDK for the DSP may not be on GitHub: `RIFE_HEXAGON_SDK=<SDK> ANDROID_NDK=<r29> android/program.sh .` prints the line for `sha256sum.txt`; put both into the draft.
 - Publish: `gh release edit v<version> --draft=false --latest`.
 - When it is published, the workflow `release` runs once more and sends the three wheels of that release to PyPI as `rife-cpp`, by [trusted publishing](https://docs.pypi.org/trusted-publishers/): owner `playeriv65`, repository
   `rife.cpp`, workflow `release.yml`, environment `pypi`. A version on PyPI can never be replaced. A run that broke off can be started again: it sends only what is missing.
-- The Dart package takes its libraries from a published release: after it put version and hashes (`sha256sum.txt`) into `dart/lib/src/release.dart`, `dart/pubspec.yaml` and `dart/CHANGELOG.md`. It is not on pub.dev yet; when it is, `dart/README.md` says `dart pub add rife_cpp`.
+- The Dart package takes its libraries from a published release: after it `gh release download v<version> -p sha256sum.txt` and `python tools/package.py dart sha256sum.txt`, which writes version and hashes, and commit. It is not on pub.dev yet; when it is, `dart/README.md` says `dart pub add rife_cpp`.
 - `rife.cpp-<version>-npm.tgz` is the package for browsers, `web/npm`. Nobody has sent it to the registry of npm yet.
 - No release publishes the site: start the workflow `site` afterwards.
-
-# From here to signed releases
-
-What the owner of the repository has to do is marked **you**. Nothing here has been done yet.
-
-## 1. Before the first release
-
-- **you**: two-factor authentication on GitHub (Settings, Password and authentication). SignPath requires it of everybody in the team.
-- Try the packages on a real computer with a graphics card.
 
 ## What to look at before every release
 
@@ -54,33 +46,10 @@ commit that is released:
 
 What no test shows:
 
-- A GPU in a computer of one's own: `tools/nightly.py` runs the engine's tests and the films on it, and shows them on screens of 60 to 144 Hz. Its last table must be of the commit that is released, without failures.
+- Films on screens of 60, 100, 120 and 144 Hz, with an idle GPU of one's own: `RIFE_GPU=<UUID> python tests/screen.py 2560 1440 <Hz> pytest -m screen`.
 - The speed of every level, for every device that the README has numbers of: `rife device.benchmark` twice, the first time only wakes the GPU up, and `tools/compare_runs.py`, which puts the numbers beside the best ones
   so far and fails if one got more than 3% worse.
 - Somebody who has read none of this gets the packages and the README, and tries what it promises.
-
-## 2. The first release, unsigned
-
-- The workflow `release`.
-- **you**: read the draft (Releases) and publish it.
-
-## 3. Apply to SignPath Foundation
-
-- **you**: the form on https://signpath.org/apply. It wants the address of the repository, the download page, the license (Apache-2.0) and the policy (`docs/code_signing.md`).
-- They may refuse a project that nobody knows yet: their terms ask for "a certain verifiable reputation" of programs that people download and start, and they do not discuss it. Stars, downloads and mentions help, so
-  waiting some weeks after the first release can be better than applying on the first day.
-
-## 4. When they accept
-
-- **you**, at SignPath: two-factor login; a project `rife.cpp` with this repository, linked to the trusted build system GitHub.com; the artifact configuration `engine` from the folder
-  `.signpath`; a signing policy `release-signing` with you as approver; a user for CI with the right to submit, and its token.
-- **you**, on GitHub (Settings, Secrets and variables, Actions): the secret `SIGNPATH_API_TOKEN` and the variable `SIGNPATH_ORGANIZATION_ID`.
-- Change the first paragraph of `docs/code_signing.md`.
-
-## 5. Every release after that
-
-Start the workflow with `draft`. It asks SignPath for the programs; **you** confirm in SignPath within three hours, or the run fails and can be started again. Then publish
-the draft. The configuration in `.signpath` follows SignPath's documentation and could not be tried without an account.
 
 ## The library for apps on Android
 
@@ -97,6 +66,29 @@ JitPack gets one package of the two: it cannot serve several of a repository wit
 
 Maven Central would also have it, for apps that take nothing else: **you** register at https://central.sonatype.com the name `com.playeriv65` (a TXT record of the domain) or `io.github.playeriv65` (by the login with GitHub) and make a GPG key. It asks for a signature of every
 file and a `-javadoc.jar`, which may be a placeholder. What is published there stays for good.
+
+# Signing
+
+What the owner of the repository has to do is marked **you**. Until then the workflow leaves the steps for it out.
+
+## Apply to SignPath Foundation
+
+- **you**: two-factor authentication on GitHub (Settings, Password and authentication). SignPath requires it of everybody in the team.
+- **you**: the form on https://signpath.org/apply. It wants the address of the repository, the download page, the license (Apache-2.0) and the policy (`docs/code_signing.md`).
+- They may refuse a project that nobody knows yet: their terms ask for "a certain verifiable reputation" of programs that people download and start, and they do not discuss it. Stars, downloads and mentions help, so
+  waiting some weeks can be better.
+
+## When they accept
+
+- **you**, at SignPath: two-factor login; a project `rife.cpp` with this repository, linked to the trusted build system GitHub.com; the artifact configuration `engine` from the folder
+  `.signpath`; a signing policy `release-signing` with you as approver; a user for CI with the right to submit, and its token.
+- **you**, on GitHub (Settings, Secrets and variables, Actions): the secret `SIGNPATH_API_TOKEN` and the variable `SIGNPATH_ORGANIZATION_ID`.
+- Change the first paragraph of `docs/code_signing.md`.
+
+## Every release after that
+
+Start the workflow with `draft`. It asks SignPath for the programs; **you** confirm in SignPath within three hours, or the run fails and can be started again. Then publish
+the draft. The configuration in `.signpath` follows SignPath's documentation and could not be tried without an account.
 
 # The site
 

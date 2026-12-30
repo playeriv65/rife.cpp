@@ -1,6 +1,6 @@
 // When which frame is shown. Nothing here knows a browser: times come in, so that tests need no clock.
 
-// Every how many pictures of the screen a new one is shown: the rate nearest to 60 per second that is not under 48 (docs/plan.md). A slower screen gets every one
+// Every how many pictures of the screen a new one is shown: the rate nearest to 60 per second that is not under 48. A slower screen gets every one
 export function every(refresh: number): number {
   const n = Math.max(1, Math.round(refresh / 60));
   return n > 1 && refresh / n < 47.5 ? n - 1 : n;

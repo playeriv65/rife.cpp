@@ -18,10 +18,10 @@ jobs:
     timeout-minutes: 90
     env: {DEVELOPER_DIR: /Applications/Xcode_26.2.app} # the one that Firebase Test Lab has
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the number of the build is that of the commits
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
       - name: Build
         run: |
@@ -44,7 +44,7 @@ jobs:
           bench/iphone/build.sh build-ios clips/rife-4.25-lite-enhanced-20261223.gguf clips out
           bench/iphone/build.sh build-simulator clips/rife-4.25-lite-enhanced-20261223.gguf clips simulator
           ls -l out/rife-test.ipa out/Payload/rifetest.app && shasum -a 256 out/rife-test.ipa && vtool -show-build out/Payload/rifetest.app/rifetest && otool -L out/Payload/rifetest.app/rifetest
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rife-test-ipa
           path: out/rife-test.ipa
@@ -53,7 +53,7 @@ jobs:
           which xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q xcodegen > /dev/null
           bench/iphone/tests.sh build-ios out tests
           unzip -l tests/rife-test.zip && plutil -p tests/derived/Build/Products/*.xctestrun && codesign -dvv tests/derived/Build/Products/Debug-iphoneos/rifetest.app
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tests
           path: tests/rife-test.zip
@@ -85,7 +85,7 @@ jobs:
             echo "== $name" && cat "$log" && cp "$log" "screens/$name.log"
           done
           cp ~/Library/Logs/DiagnosticReports/rifetest* screens/ 2> /dev/null || true
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: screens
@@ -101,7 +101,7 @@ jobs:
           grep -E "^RIFE|^Test [Cc]ase|Restarting|error:" run.log | cut -c1-400
           xcrun xcresulttool export attachments --path run.xcresult --output-path attachments && ls attachments | wc -l
           test $(grep -cE "Test [Cc]ase.*failed" run.log) -le 3 && grep -q "test080_steady.*passed" run.log
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: simulator

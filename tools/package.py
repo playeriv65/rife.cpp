@@ -6,6 +6,8 @@
   python tools/package.py take <work> <unsigned>           copies of our own files for Windows, those that may be signed
   python tools/package.py put <signed> <work>              puts them back, signed
   python tools/package.py pack <parts> <work> <output>     the archives
+  python tools/package.py dart <sha256sum.txt>             the Dart package takes the libraries of this version, by the list of its release
+  python tools/package.py check                            whether the files of the Dart package name one version, and none that is still to come
 
 <parts> has what the jobs of .github/workflows/native.yml made: native-<system>/native.tar with `program`, `plugin` and `library`, and the Python packages (*.whl). Prints a table of the packages with their
 sizes."""
@@ -167,9 +169,44 @@ def pack(parts, work, out):
         print(f'| {file.name} | {file.stat().st_size / 1e6:.1f} |')
 
 
+def dart(sums):
+    of = dict(reversed(line.split()) for line in sums.read_text(encoding='utf-8').splitlines())
+    new = version()
+    major, minor, _ = new.split('.')
+    release, about, changes = (ROOT / 'dart' / f for f in ('lib/src/release.dart', 'pubspec.yaml', 'CHANGELOG.md'))
+    text = re.sub(r"(?<=version = ')[^']+", new, release.read_text(encoding='utf-8'))
+    text = re.sub(
+        r"'(rife\.cpp-)\$version(-library-[^']+)',(\s+)'[0-9a-f]{64}'",
+        lambda m: f"'{m[1]}$version{m[2]}',{m[3]}'{of[m[1] + new + m[2]]}'",
+        text,
+    )
+    text = re.sub(r'(?<=librife\.so\.)[\d.]+', major if major != '0' else f'0.{minor}', text)  # as cmake/install.cmake
+    release.write_text(text, encoding='utf-8', newline='\n')
+    text = re.sub(r'(?m)^version: .*', f'version: {new}', about.read_text(encoding='utf-8'))
+    about.write_text(text, encoding='utf-8', newline='\n')
+    text = changes.read_text(encoding='utf-8')
+    if f'## {new}\n' not in text:
+        changes.write_text(f'## {new}\n\n- The libraries of rife.cpp {new}.\n\n{text}', encoding='utf-8', newline='\n')
+
+
+def check():
+    """Everything else takes its version from include/rife.h when it is built. Dart follows after a release, as it names the checksums of that"""
+    places = {
+        'lib/src/release.dart': r"version = '([^']+)'",
+        'pubspec.yaml': r'(?m)^version: (.+)$',
+        'CHANGELOG.md': r'## (.+)',
+    }
+    found = {name: re.search(at, (ROOT / 'dart' / name).read_text(encoding='utf-8'))[1] for name, at in places.items()}
+    number = lambda text: [int(n) for n in text.split('.')]
+    if len(set(found.values())) != 1 or number(found['pubspec.yaml']) > number(version()):
+        raise SystemExit(f'the versions in dart/ do not agree, include/rife.h has {version()}: {found}')
+
+
 if __name__ == '__main__':
     step, *folders = sys.argv[1:]
     if step == 'tag':
         print(tag())
     else:
-        {'model': model, 'build': build, 'take': take, 'put': put, 'pack': pack}[step](*map(Path, folders))
+        {'model': model, 'build': build, 'take': take, 'put': put, 'pack': pack, 'dart': dart, 'check': check}[step](
+            *map(Path, folders)
+        )

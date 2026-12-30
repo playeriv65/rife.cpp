@@ -1,4 +1,4 @@
-"""Films on a screen with a beat, drawn and given new frames by a real GPU that nobody else is using. No runner of CI can do that; tools/nightly.py does:
+"""Films on a screen with a beat, drawn and given new frames by a real GPU that nobody else is using. No runner of CI can do that; by hand:
 
 RIFE_GPU=<UUID> python tests/screen.py 2560 1440 100 pytest -m screen"""
 

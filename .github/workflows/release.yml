@@ -39,10 +39,10 @@ jobs:
       run:
         working-directory: android
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with: {distribution: temurin, java-version: 17}
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with: {gradle-version: 9.3.1}
       - run: sudo apt-get update -q && sudo apt-get install -yq ninja-build && "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "platforms;android-36"
       - run: gradle testDebugUnitTest publishAllPublicationsToFolderRepository
@@ -51,7 +51,7 @@ jobs:
           for name in rife-android rife-media3; do
             for end in .aar .pom -sources.jar; do cp build/maven/com/playeriv65/$name/*/$name-*[0-9]$end files/$name$end; done
           done
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android
           path: android/files
@@ -64,7 +64,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -76,7 +76,7 @@ jobs:
           tools/ci.sh web
           mkdir files && (cd web/package && npm pack --silent)
           mv web/package/rife.cpp-*.tgz "files/rife.cpp-$(python3 tools/package.py tag | tr -d v)-npm.tgz"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web
           path: files
@@ -89,8 +89,8 @@ jobs:
       run:
         shell: bash # with pipefail
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: parts
       - run: python3 tools/package.py model models
@@ -98,7 +98,7 @@ jobs:
       - run: python3 tools/package.py take work unsigned
       - run: |
           echo "ENGINE=$(python3 tools/package.py tag | tr -d v)" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: unsigned
         with:
           name: unsigned-programs
@@ -121,7 +121,7 @@ jobs:
       - if: env.SIGNPATH_API_TOKEN != ''
         run: python3 tools/package.py put signed work
       - run: python3 tools/package.py pack parts work packages | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
           path: packages
@@ -139,8 +139,8 @@ jobs:
     steps:
       # For ARM only the repository `devel` has Mesa's Vulkan
       - run: dnf install -yq --enablerepo=devel vulkan-loader mesa-vulkan-drivers gcc pkgconf-pkg-config python3.12 python3.12-pip diffutils findutils tar gzip
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages
           path: packages
@@ -156,12 +156,12 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages
           path: packages
-      - uses: mamba-org/setup-micromamba@v3
+      - uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
         with:
           environment-name: vulkan
           create-args: -c conda-forge mesa-lavapipe=26.3.3 libvulkan-loader=1.4.370.0
@@ -177,8 +177,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: '{packages,android,web}'
           merge-multiple: true
@@ -190,9 +190,10 @@ jobs:
           [ -z "$(releases false)" ] || { echo "$tag is published already: raise the version" >&2; exit 1; }
           earlier=$(releases true)
           # Every link of the notes has to lead to a file
-          grep -o "releases/download/[^)]*" docs/release_notes.md | sort -u | while read -r link; do ls "files/${link#releases/download/$tag/}"; done
+          sed "s/{version}/${tag#v}/g" docs/release_notes.md > notes.md
+          grep -o "releases/download/[^)]*" notes.md | sort -u | while read -r link; do ls "files/${link#releases/download/$tag/}"; done
           (cd files && sha256sum -- * > ../sha256sum.txt) && mv sha256sum.txt files/
-          gh release create "$tag" files/* --draft --target "$GITHUB_SHA" --title "rife.cpp ${tag#*v}" --notes-file docs/release_notes.md
+          gh release create "$tag" files/* --draft --target "$GITHUB_SHA" --title "rife.cpp ${tag#*v}" --notes-file notes.md
           # Only now, when the new one is complete
           for id in $earlier; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
 

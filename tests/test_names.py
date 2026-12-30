@@ -11,8 +11,8 @@ TEXTS = {
 }
 MADE = re.compile(r'build.*|dist|node_modules|package|out|\..*')  # folders; those of a computer, not of the repository
 EARLIER = re.compile(r'lite[-_ ]exits|\bnightly\b', re.IGNORECASE)
-# The renaming of files itself, the notes that tell of it, and the tests that run at night
-KNOWN = {'cli/models.cpp', 'docs/release_notes.md', 'tests/test_models.py', 'tests/test_names.py', 'tools/nightly.py'}
+# The renaming of files itself and the notes that tell of it
+KNOWN = {'cli/models.cpp', 'docs/release_notes.md', 'tests/test_models.py', 'tests/test_names.py'}
 
 
 def texts(folder: Path):
@@ -30,6 +30,6 @@ def test_the_earlier_names_are_nowhere():
         for path in texts(ROOT)
         if (name := path.relative_to(ROOT).as_posix()) not in KNOWN
         for number, line in enumerate(path.read_text(encoding='utf-8', errors='replace').splitlines(), 1)
-        if EARLIER.search(line.replace('tools/nightly.py', ''))
+        if EARLIER.search(line)
     ]
     assert not found, '\n'.join(found)

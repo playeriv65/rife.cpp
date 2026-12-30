@@ -1,7 +1,6 @@
 # rife.cpp
 
-RIFE frame interpolation on Vulkan: a C library (`include/rife.h`), a VapourSynth plugin for players (first use: mpv and mpv-lazy), the program `rife`, packages for other languages. The application is a repository of its own, [RIFE Kit](https://github.com/playeriv65/rife-kit). Scope and
-order of work: `docs/plan.md`. Contract of the program: `docs/cli.md`. Model file: `docs/model_file.md`.
+RIFE frame interpolation on Vulkan: a C library (`include/rife.h`), a VapourSynth plugin for players (first use: mpv and mpv-lazy), the program `rife`, packages for other languages. The application is a repository of its own, [RIFE Kit](https://github.com/playeriv65/rife-kit). Contract of the program: `docs/cli.md`. Model file: `docs/model_file.md`.
 
 ## Structure
 

@@ -18,8 +18,8 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
       - run: cmake -S . -B build -G Ninja -DRIFE_TESTS=ON -DRIFE_BENCH=ON
       - run: cmake --build build

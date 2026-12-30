@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import shutil
 import tarfile
 import zipfile
 
@@ -100,6 +101,27 @@ def test_links_of_a_packed_text_lead_to_its_version(made):
 
 
 def test_the_notes_name_every_file(made):
-    text = (ROOT / 'docs/release_notes.md').read_text(encoding='utf-8')
+    text = (ROOT / 'docs/release_notes.md').read_text(encoding='utf-8').replace('{version}', ENGINE)
     links = re.findall(r'releases/download/([^/]+)/([^)\s]+)', text)
     assert {t for t, _ in links} == {f'v{ENGINE}'} and {f for _, f in links} == set(made[0])
+
+
+def test_dart_takes_the_libraries_of_a_release(tmp_path, monkeypatch):
+    for name in ('include/rife.h', 'dart/lib/src/release.dart', 'dart/pubspec.yaml', 'dart/CHANGELOG.md'):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / name, tmp_path / name)
+    header = tmp_path / 'include/rife.h'
+    header.write_text(re.sub(r'(RIFE_VERSION_MINOR) \d+', r'\1 99', header.read_text()))
+    monkeypatch.setattr(package, 'ROOT', tmp_path)
+    new = package.version()
+    sums = {f'rife.cpp-{new}-library-{system}.{end}': str(n) * 64 for n, (system, end) in enumerate(SYSTEMS.items())}
+    (tmp_path / 'sha256sum.txt').write_text(''.join(f'{of}  {name}\n' for name, of in sums.items()))
+    package.dart(tmp_path / 'sha256sum.txt')
+    package.check()
+    text = (tmp_path / 'dart/lib/src/release.dart').read_text()
+    assert (
+        f"version = '{new}'" in text and all(of in text for of in sums.values()) and text.count('librife.so.0.99') == 2
+    )
+    (tmp_path / 'dart/pubspec.yaml').write_text('version: 0.1.0\n')
+    with pytest.raises(SystemExit, match='pubspec'):
+        package.check()
