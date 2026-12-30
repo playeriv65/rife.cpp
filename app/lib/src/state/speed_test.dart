@@ -301,6 +301,7 @@ class SpeedTest extends ChangeNotifier {
 
   /// Finds out what the presets are, or looks whether that still holds: a few seconds of work, once per start. With [rates] also what [rates] says.
   Future<void> run({bool again = false, bool rates = false}) async {
+    _asksRates |= rates;
     await _known;
     while (_running != null) {
       await _running; // that of the model before, which ends, or one that somebody else asked for
@@ -323,7 +324,7 @@ class SpeedTest extends ChangeNotifier {
 
   Future<void> _run(bool again, bool withRates) async {
     final model = _models.current;
-    if (_over || _key == null || model == null) return;
+    if (_over || _rests || _key == null || model == null) return;
     final doubted = !_tried && _isDoubtful;
     final presets = again || doubted || !_tried && _result == null, look = !presets && !_looked && _result != null;
     final small = withRates && (again || _allRates == null);
@@ -484,6 +485,9 @@ class SpeedTest extends ChangeNotifier {
 
   bool _rests = false;
 
+  /// Whether a page wants to show [rates].
+  bool _asksRates = false;
+
   /// Interrupts the test while nobody sees the program: a phone lowers its clock then, and the times would be those of a slower GPU. [goOn] begins again.
   void rest() {
     if (_abort == null) return;
@@ -494,7 +498,7 @@ class SpeedTest extends ChangeNotifier {
   void goOn() {
     if (!_rests) return;
     _rests = _tried = _looked = false;
-    unawaited(run());
+    unawaited(run(rates: _asksRates));
   }
 
   void _stop() {

@@ -118,6 +118,9 @@ class MemoryRife implements Rife {
   /// What `device.list` answers.
   List<Json> devices = [...contract.lists['device.list']!];
 
+  /// How often `device.rates` has measured.
+  int rated = 0;
+
   /// What `device.describe` says of the tuning of the first GPU.
   Json? tuned;
 
@@ -160,7 +163,10 @@ class MemoryRife implements Rife {
       tuned = null;
       return _json({'ok': true});
     }
-    if (action == 'device.rates') return _json({'ok': true, ...contract.rates});
+    if (action == 'device.rates') {
+      rated++;
+      return _json({'ok': true, ...contract.rates});
+    }
     if (action == 'video.probe') return probe;
     if (action.startsWith('player.')) return _json(await players(action, arguments, dryRun: dryRun));
     if (arguments['known'] case final String known) {

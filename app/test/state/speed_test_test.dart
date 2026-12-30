@@ -307,4 +307,16 @@ void main() {
     expect([for (final preset in Preset.values) computer.test.stateOf(preset).keepsUp], [false, false, false]);
     expect(computer.test.stateOf(Preset.smooth).readiness, Readiness.ready);
   });
+
+  test('what waits for the test does not begin while nobody sees the program', () async {
+    await computer.start();
+    computer.test.run(rates: true);
+    computer.test.rest();
+    await pumpEventQueue();
+    expect((computer.rife.speedTests.single.aborted, computer.rife.rated), (true, 0));
+    computer.test.goOn();
+    await pumpEventQueue();
+    await computer.finish();
+    expect((computer.rife.speedTests.length, computer.rife.rated), (2, 1));
+  });
 }

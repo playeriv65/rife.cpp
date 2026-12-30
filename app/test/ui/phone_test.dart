@@ -419,11 +419,13 @@ void main() {
     go([AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]);
     await tester.pumpAndSettle();
     expect(rife.speedTests.single.aborted, isTrue);
+    expect(rife.rated, 0); // what waited for it does not begin either
     go([AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
     await tester.pumpAndSettle();
     expect(rife.speedTests, hasLength(2));
     rife.speedTests.last.finishTest();
     await tester.pumpAndSettle();
+    expect(rife.rated, 1);
     go([AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
     await tester.pumpAndSettle();
     expect(rife.speedTests, hasLength(2)); // it is known now
