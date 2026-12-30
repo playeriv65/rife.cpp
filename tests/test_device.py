@@ -10,16 +10,20 @@ from conftest import GPU, LAVAPIPE, ROOT, built
 
 pytestmark = [pytest.mark.engine, pytest.mark.skipif(not (GPU or LAVAPIPE), reason='needs a Vulkan driver')]
 
+# Without it the program takes the processor where the only GPU is Mesa's Vulkan, which is slower
+FIRST_GPU = 'device=0'
 
-def ask(action, status=0, **environment):
+
+def ask(action, *options, status=0, **environment):
     program = built('rife', program=True)
-    done = subprocess.run([program, action], capture_output=True, text=True, env={**os.environ, **environment}, check=False)  # fmt: skip
+    done = subprocess.run([program, action, *options], capture_output=True, text=True, env={**os.environ, **environment}, check=False)  # fmt: skip
     assert done.returncode == status, done
     return json.loads(done.stdout)
 
 
 def test_describes_the_device():
-    listed, device = ask('device.list')['items'][0], ask('device.describe')
+    listed, device = ask('device.list')['items'], ask('device.describe', FIRST_GPU)
+    listed = next(d for d in listed if d['id'] == device['id'])
     assert {k: device[k] for k in listed} == listed
     assert device['runs'] is True and 'missing' not in device
     assert tuple(map(int, device['vulkan'].split('.')))[:2] >= (1, 3)
@@ -35,10 +39,10 @@ def test_describes_the_device():
 
 
 def test_measures_the_device():
-    rates = ask('device.rates')
+    rates = ask('device.rates', FIRST_GPU)
     for name in 'read_gb_s', 'write_gb_s', 'copy_gb_s', 'fp16_tflops', 'fp32_tflops', 'gsamples_s':
         assert rates[name] > 0, name
-    assert ('matrix_tflops' in rates) == ask('device.describe')['kernels'].startswith('matrix')
+    assert ('matrix_tflops' in rates) == ask('device.describe', FIRST_GPU)['kernels'].startswith('matrix')
 
 
 OPTIONAL = (

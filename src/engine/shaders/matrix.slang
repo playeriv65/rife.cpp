@@ -6,7 +6,8 @@
 // ROWS: 16 x 8 with K 16 and 8 in one kernel (STEP_OF), as NVIDIA's lanes hold them (places.slang asks whether they do): neighbours in the rows of A and C, those of `place`. B is held by
 //   rows on Turing, by columns from Ampere on. A lane loads its part of a matrix in few pieces if they are neighbours in memory too, so with FILTER_ROWS a
 //   filter is [K][N], the outputs of an input side by side, else [N][K]. 16 x 16 x 16 only as Turing holds it (encoder.slang)
-// EMULATE: the step written out, lane by lane, on GPUs without it (tests).
+// EMULATE: the step written out, lane by lane, on GPUs without it (tests). Mesa before 25.1 leaves the loops of a kernel after 65535 rounds in all, without a word:
+//          64 lanes, 128 channels and 9 taps have more of them if the inner loop is one.
 #ifndef M
 #define M 16
 #endif
@@ -55,7 +56,7 @@ Sums no_sums() {
     [loop] for (int e_ = 0; e_ < HELD; ++e_) {                                                                                                            \
       const int q_ = place(lane, e_);                                                                                                                     \
       float s_ = 0;                                                                                                                                       \
-      [loop] for (int k_ = 0; k_ < inputs; ++k_) s_ += float(from_a[a_ + q_ / N * (stride) + k_]) * float(from_b[b_ + IN_B(inputs, k_, q_ % N)]);          \
+      [ForceUnroll] for (int k_ = 0; k_ < inputs; ++k_) s_ += float(from_a[a_ + q_ / N * (stride) + k_]) * float(from_b[b_ + IN_B(inputs, k_, q_ % N)]);          \
       c.v[e_] += Sum(s_);                                                                                                                                 \
     }                                                                                                                                                     \
   }
