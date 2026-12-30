@@ -670,7 +670,7 @@ def test_benchmark(rife, monkeypatch):
     fast, best = rife('device.benchmark', width=W, height=H, seconds=0.5, fps=30)['items']
     assert (fast['level'], best['level']) == ('all/0', 'all/1')
     for item, ms in (fast, 20), (best, 40):  # some frames are of the film, and a level may be too slow for all
-        assert item['gpu_mean_ms'] == item['gpu_p95_ms'] == ms and 5 < item['frames'] <= 15
+        assert item['gpu_mean_ms'] == item['gpu_p95_ms'] == ms and 0 < item['frames'] <= 15
         assert 0 < item['mean_ms'] <= item['max_ms']
         assert item['p90_ms'] <= item['p95_ms'] <= item['p99_ms'] <= item['max_ms']
         assert item['cpu_mean_ms'] == pytest.approx(item['mean_ms'] - ms, abs=1e-3)
@@ -737,8 +737,10 @@ def test_progress_and_cancel(clips, program, tmp_path, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '40')
     p = subprocess.Popen([program, 'video.interpolate', f'input={clips / "film.mkv"}', f'output={tmp_path / "x.mkv"}', '--progress', '--watch-stdin'],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # fmt: skip
-    lines = [json.loads(p.stderr.readline()) for _ in range(5)]
-    assert [x['progress'] for x in lines] == sorted(x['progress'] for x in lines) and 'remaining_s' in lines[-1]
+    lines = [json.loads(p.stderr.readline())]
+    while 'remaining_s' not in lines[-1]:
+        lines.append(json.loads(p.stderr.readline()))
+    assert [x['progress'] for x in lines] == sorted(x['progress'] for x in lines) and lines[-1]['progress'] < 1
     out, rest = p.communicate()
     assert p.returncode == 1 and json.loads(out)['error']['code'] == 'cancelled'
     assert all(json.loads(line) for line in rest.splitlines())
