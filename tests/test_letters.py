@@ -108,6 +108,7 @@ REFUSED = {
     'names': ['-i', 'in', '-o', 'out', '-f', 'bmp'],
     'count': ['-i', 'in', '-o', 'out', '-n', -3],
     'gpu': ['-i', 'in', '-o', 'out', '-g', 99],
+    'empty value': ['-i', 'in', '-o', ''],
 }
 
 
@@ -146,6 +147,12 @@ def test_what_only_the_other_program_can_do(rife, folder):
     assert 'rife-4.25-lite-enhanced' in rife('-i', 'in', '-o', 'a', '-m', 'models/rife-v4.6/')[0]
     assert rife('-i', 'in', '-o', 'b', '-m', 'models/rife-v4.25-lite', '-j', '1:2,2:2', '-u') == []
     assert len(rife('-i', 'in', '-o', 'c', '-xz', '-g', '0,1')) == 2
+
+
+def test_an_empty_argument_is_skipped(rife, folder):
+    """REAL-Video-Enhancer 1.x passes one in the place of -u when that is off"""
+    rife('-i', 'in', '-o', 'out', '', '-n', 6, '')
+    assert len(list((folder / 'out').iterdir())) == 6
 
 
 def test_a_video(rife, folder):

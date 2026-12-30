@@ -48,6 +48,7 @@ std::map<char, std::string> read(const std::vector<std::string>& given) {
   std::map<char, std::string> found;
   for (size_t i = 0; i < given.size(); ++i) {
     const std::string& word = given[i];
+    if (word.empty()) continue;  // REAL-Video-Enhancer 1.x passes one for -u when that is off
     if (word.size() < 2 || word[0] != '-') throw Error("bad_argument", "what is " + word + "? Every value follows its letter");
     for (size_t k = 1; k < word.size(); ++k) {  // -vu is -v -u, and -r60 is -r 60
       const char letter = word[k];
