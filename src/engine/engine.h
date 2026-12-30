@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../core/cuts.h"
+#include "../core/failure.h"
 #include "../core/model.h"
 #include "rife.h"
 
@@ -24,8 +25,13 @@ class Engine {
   struct Beside;  // rife_interpolate_beside: method and area
   // See rife_interpolate; returns the GPU time in milliseconds, copies included
   virtual double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) = 0;
-  virtual void prepare(const rife_frame& f, int level) = 0;                   // rife_prepare
-  virtual void release(uint64_t id) = 0;                                      // rife_release
+  virtual void prepare(const rife_frame& f, int level) = 0;  // rife_prepare
+  virtual void release(uint64_t id) = 0;                     // rife_release
+  virtual rife_memory* import(const rife_memory_info&) {
+    throw Failure(RIFE_BAD_ARGUMENT, "only the backend vulkan on a GPU under Linux computes from shared memory");
+  }
+  virtual void free(rife_memory*) {}
+  virtual bool owns(const rife_memory*) const { return false; }               // whether it was imported here and not freed
   virtual double pass(const rife_frame& a, const rife_output& out) = 0;       // rife_pass; also the time
   virtual rife_change compare(const rife_frame& a, const rife_frame& b) = 0;  // rife_compare on the GPU
   virtual bool ready(int level) = 0;                                          // rife_level_ready

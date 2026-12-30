@@ -39,6 +39,12 @@ motion                 motion
 keep                   keep
 output                 output
 
+# textures of other programs, not on Android
+texture_in             texture_in
+texture_in_16          texture_in   BITS16=1
+texture_out            texture_out
+texture_out_16         texture_out  BITS16=1
+
 # Android
 system_frame           system_frame
 system_frame_16        system_frame BITS16=1

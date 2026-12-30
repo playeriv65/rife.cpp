@@ -63,6 +63,8 @@ One new frame at 1080p, end to end: ms from the submission to the end of the wai
 
 Measured one frame after the other at full load with the program `bench` of the source code, 2026-12-26 and 2026-12-28, with three full planes (4:4:4); a video in 4:2:0 takes less. The clock of the 780M depends on the laptop: at 1.4 GHz the GPU needs 1.5 times as long. [docs/vulkan.md](docs/vulkan.md#one-new-frame-end-to-end-2026-12-28) has the P95 and P99, a phone and more cards.
 On NVIDIA GPUs from the RTX 20 series on, `backend=cuda` computes the same pictures but for rounding, from version 0.2 on. On a Quadro RTX 6000, an A40 and an L40S it took 3 to 13% less time: [docs/cuda.md](docs/cuda.md).
+
+Programs that have their frames in the memory of the GPU already can hand them to the Vulkan engine without a copy, on Linux: [docs/shared_memory.md](docs/shared_memory.md).
 From 24 to 60 frames per second there are 20.8 ms for each new frame. A level is the most lines of the picture that the network sees, and the block after which it stops; `all/4` is the whole network on the whole picture; at 1080p its LPIPS, a measure of visible errors, is no better than that of `720/4`. By name there are three: `level=smooth` (360/3), `balanced` (720/3) and `quality` (720/4); in playback they follow the speed of the GPU. [docs/levels.md](docs/levels.md)
 
 Beside other programs on a Quadro RTX 6000, end to end: from the submission of a new frame to the end of the wait for the GPU, 2026-12-26. The first five run the original RIFE 4.25 lite, the last two the bundled model: [how it was measured](docs/vulkan.md#beside-other-engines-on-one-card-2026-12-26).

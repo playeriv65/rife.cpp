@@ -96,11 +96,11 @@ def test_includes_point_inwards():
 
 
 def test_only_the_vulkan_engine_speaks_vulkan():
-    """And src/engine/webgpu, cuda and metal, which have other bodies for its class Vulkan"""
+    """And src/engine/webgpu, cuda and metal, which have other bodies for its class Vulkan, and the other program of test_shared_memory.py"""
     outside = [
         p
         for p in CODE
-        if not re.search('src/engine/(vulkan|webgpu|cuda|metal)', p.as_posix())
+        if not re.search('src/engine/(vulkan|webgpu|cuda|metal)|tests/other_device', p.as_posix())
         and re.search(r'\bVk[A-Z]|\bvk[A-Z]\w+\(', p.read_text(encoding='utf-8'))
     ]
     assert not outside

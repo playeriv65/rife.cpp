@@ -180,6 +180,12 @@ struct ScaleArgs {
   int h, w, taps;          // of the result; per axis
   int last_x, last_y;      // pixel of the whole plane
 };
+struct TextureArgs {
+  int4 at, pitch;          // of the planes of an output: first 32-bit word and words per row
+  int h, w, planes;        // of the frame; of the texture: 1, or 2 with the colour apart
+  float scale;             // what the texture gives for the largest code, times this, is 1
+  float codes, one;        // the largest code of the planes; the one that they give as 1
+};
 struct SystemFrameArgs {
   float2 inv;              // 1 / size of the buffer
   int h, w;

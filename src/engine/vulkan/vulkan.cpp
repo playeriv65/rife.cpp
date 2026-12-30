@@ -233,6 +233,7 @@ struct Features {
   VkPhysicalDeviceBufferDeviceAddressFeatures address = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES};
   VkPhysicalDeviceVulkanMemoryModelFeatures memory = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_MEMORY_MODEL_FEATURES};
   VkPhysicalDeviceSubgroupSizeControlFeatures waves = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES};
+  VkPhysicalDeviceTimelineSemaphoreFeatures timeline = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES};
   std::vector<const char*> extensions;  // that a device with these structures needs
   explicit Features(const Driver& driver) {
     const auto add = [&](auto& part, uint32_t core, const char* extension) {
@@ -247,6 +248,7 @@ struct Features {
     add(address, VK_API_VERSION_1_2, "VK_KHR_buffer_device_address");
     add(memory, VK_API_VERSION_1_2, "VK_KHR_vulkan_memory_model");
     add(waves, VK_API_VERSION_1_3, "VK_EXT_subgroup_size_control");
+    add(timeline, VK_API_VERSION_1_2, "VK_KHR_timeline_semaphore");
   }
   Features(const Features&) = delete;
   Features& operator=(const Features&) = delete;
@@ -526,7 +528,8 @@ void Vulkan::create_device() {
   if (d.matrix) use.push_back("VK_KHR_cooperative_matrix");
   if (d.cubic) use.push_back("VK_EXT_filter_cubic");
   const bool tile = want("VK_QCOM_tile_memory_heap");
-  want("VK_KHR_external_memory_fd"), want("VK_EXT_external_memory_dma_buf");  // share
+  // share, shared.h
+  want("VK_KHR_external_memory_fd"), want("VK_EXT_external_memory_dma_buf"), want("VK_KHR_external_semaphore_fd");
 
   auto& f = wanted.f;
   VkPhysicalDeviceShaderClockFeaturesKHR clocks = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CLOCK_FEATURES_KHR};
@@ -548,6 +551,8 @@ void Vulkan::create_device() {
   if (d.sets_lanes) wanted.waves.subgroupSizeControl = VK_TRUE;
   if (instruments.wanted && have.waves.subgroupSizeControl) wanted.waves.subgroupSizeControl = VK_TRUE, instruments.sized = true;
   wanted.small.shaderFloat16 = d.fp16;
+  wanted.timeline.timelineSemaphore = have.timeline.timelineSemaphore, d.timelines = have.timeline.timelineSemaphore;
+  wanted.f.features.shaderStorageImageWriteWithoutFormat = have.f.features.shaderStorageImageWriteWithoutFormat;  // texture_out.slang
   wanted.address.bufferDeviceAddress = d.addresses;
   if (have.small.shaderInt8 && have.storage8.storageBuffer8BitAccess)  // for models in 8 bit
     wanted.small.shaderInt8 = wanted.storage8.storageBuffer8BitAccess = VK_TRUE, d.bytes = true;
@@ -982,6 +987,17 @@ void Vulkan::ready(VkImage i, bool clear) {  // brings it to the layout of the k
   const VkClearColorValue zero = {};
   if (clear) CmdClearColorImage(c, i, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &kWhole);
   barrier(c);
+}
+
+bool Vulkan::imports(const VkImageCreateInfo& image, VkExternalMemoryHandleTypeFlagBits from) const {
+  INSTANCE(GetPhysicalDeviceImageFormatProperties2);
+  const VkPhysicalDeviceExternalImageFormatInfo external = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO, nullptr, from};
+  const VkPhysicalDeviceImageFormatInfo2 of = {
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2, &external, image.format, image.imageType, image.tiling, image.usage, image.flags};
+  VkExternalImageFormatProperties how = {VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
+  VkImageFormatProperties2 all = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2, &how};
+  return GetPhysicalDeviceImageFormatProperties2(phys_, &of, &all) == VK_SUCCESS &&
+         (how.externalMemoryProperties.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT);
 }
 
 bool Vulkan::filters(VkFormat format, SamplerKind kind) const {

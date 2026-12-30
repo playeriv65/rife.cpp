@@ -9,6 +9,7 @@
 #include <cstring>
 #include <deque>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <mutex>
 #include <numeric>
@@ -36,6 +37,9 @@
 #endif
 #ifdef __ANDROID__
 #include "android.h"
+#elif !defined(_WIN32) && !defined(RIFE_CUDA) && !defined(RIFE_METAL)
+#include "shared.h"
+#define RIFE_SHARED_FRAMES
 #endif
 #ifdef RIFE_HEXAGON
 #include "hexagon/network.h"
@@ -80,6 +84,11 @@ class VulkanEngine : public Engine {
   double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) override;
   void prepare(const rife_frame& f, int level) override;
   void release(uint64_t id) override;
+#ifdef RIFE_SHARED_FRAMES
+  rife_memory* import(const rife_memory_info& info) override;
+  void free(rife_memory* memory) override;
+  bool owns(const rife_memory* memory) const override;
+#endif
   double pass(const rife_frame& a, const rife_output& out) override;
   rife_change compare(const rife_frame& a, const rife_frame& b) override;
   bool ready(int level) override;
@@ -129,6 +138,19 @@ struct VulkanEngine::State {
   };
   int slot_of(uint64_t id, int keep, bool& is_new);
   void write(char* to, const rife_frame& f);
+  // The fences of memory that other programs share. Before a call takes anything, so that one that waits in vain leaves nothing behind
+#ifdef RIFE_SHARED_FRAMES
+  void wait_for(std::initializer_list<const rife_shared*> uses) {
+    for (const rife_shared* const use : uses)
+      if (use) shared.wait(*use);
+  }
+  void signal(const rife_output& out) {
+    if (out.shared) shared.signal(*out.shared);
+  }
+#else
+  void wait_for(std::initializer_list<const rife_shared*>) {}
+  void signal(const rife_output&) {}
+#endif
   void prepare(Ahead& its, const rife_frame& f, int level);
   Prepared<Ahead> ahead;
   class Recording;
@@ -163,6 +185,10 @@ struct VulkanEngine::State {
     return *system;
   }
   std::unique_ptr<SystemBuffers> system;  // made when a frame comes in one
+#endif
+#ifdef RIFE_SHARED_FRAMES
+  static_assert(SharedFrames::kJobs == kJobs);
+  SharedFrames shared{vk, frames};
 #endif
 #ifdef RIFE_HEXAGON
   std::unique_ptr<Hexagon> dsp;
@@ -714,6 +740,8 @@ int VulkanEngine::State::place(Recording& work, int i, const rife_frame& f, int 
   const VkCommandBuffer c = work.commands();
 #ifdef __ANDROID__
   if (f.buffer) system_buffers().read(c, work.job.number, i, f.buffer, slot);
+#elif defined(RIFE_SHARED_FRAMES)
+  if (f.shared) shared.read(c, work.job.number, i, *f.shared->memory, slot);
 #endif
   size_t at = 0;
   if (frames.samples && !f.buffer) {
@@ -761,6 +789,9 @@ void VulkanEngine::State::deliver(Recording& work, const rife_output& out, int c
   if (out.buffer) system_buffers().write(work.commands(), work.job.number, out.buffer, chroma_location);
 #else
   (void)chroma_location;
+#endif
+#ifdef RIFE_SHARED_FRAMES
+  if (out.shared) shared.write(work.commands(), work.job.number, *out.shared->memory);
 #endif
   if (out.buffer) return;
   const bool there = vk.on_gpu(out.plane[0], out.stride[0]);
@@ -873,6 +904,7 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
 double VulkanEngine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) {
   State& s = *state_;
   s.ahead.find(a), s.ahead.find(b);  // or it throws, before anything is changed
+  s.wait_for({a.shared, b.shared, out.shared});
   if (!s.requests->any()) s.request(level, {});
   State::Job& job = s.take({a.id, t});
   const State::GiveBack give_back{s, job};
@@ -880,6 +912,7 @@ double VulkanEngine::interpolate(const rife_frame& a, const rife_frame& b, float
   double ms = s.compute(job, a, b, t, level, again, out, beside);
   if (again) ms += s.compute(job, a, b, t, level, again, out, beside);
   s.hand_over(job, out);
+  s.signal(out);
   if (s.choice) {
     const std::lock_guard<std::mutex> lock(s.choice_mutex);
     if (s.choice->is_ready(level)) s.choice->add(level, a.id, b.id, ms, std::chrono::steady_clock::now());
@@ -921,6 +954,12 @@ void VulkanEngine::prepare(const rife_frame& f, int level) {
   }
 }
 
+#ifdef RIFE_SHARED_FRAMES
+rife_memory* VulkanEngine::import(const rife_memory_info& info) { return state_->shared.import(info); }
+void VulkanEngine::free(rife_memory* memory) { state_->shared.free(memory); }
+bool VulkanEngine::owns(const rife_memory* memory) const { return state_->shared.owns(memory); }
+#endif
+
 void VulkanEngine::release(uint64_t id) { state_->ahead.release(id); }
 
 // The frame into its place, and from there with its features into a slot. Nobody waits for that: later calls are behind it
@@ -953,6 +992,7 @@ void VulkanEngine::State::prepare(Ahead& its, const rife_frame& f, int level) {
 
 double VulkanEngine::pass(const rife_frame& a, const rife_output& out) {
   State& s = *state_;
+  s.wait_for({a.shared, out.shared});
   State::Job& job = s.take({a.id, 0.f});
   const State::GiveBack give_back{s, job};
   std::unique_lock<std::mutex> lock(s.order);
@@ -968,6 +1008,7 @@ double VulkanEngine::pass(const rife_frame& a, const rife_output& out) {
   const double ms = s.run_and_wait(work, lock);
   lock.unlock();
   s.hand_over(job, out);
+  s.signal(out);
   return ms;
 }
 
@@ -975,6 +1016,7 @@ rife_change VulkanEngine::compare(const rife_frame& a, const rife_frame& b) {
   State& s = *state_;
   Vulkan& vk = s.vk;
   s.ahead.find(a), s.ahead.find(b);
+  s.wait_for({a.shared, b.shared});
   State::Job& job = s.take({a.id, 0.f});
   const State::GiveBack give_back{s, job};
   std::unique_lock<std::mutex> lock(s.order);

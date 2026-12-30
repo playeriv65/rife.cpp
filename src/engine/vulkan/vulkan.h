@@ -161,6 +161,7 @@ class Vulkan {
   // Coordinates in texels, clamped to the edge; CUBIC takes normalized ones; NEAREST_BORDER is zero outside
   enum SamplerKind { NEAREST, LINEAR, CUBIC, NEAREST_BORDER };
   VkSampler sampler(SamplerKind kind);
+  bool imports(const VkImageCreateInfo& image, VkExternalMemoryHandleTypeFlagBits from) const;  // whether it can lie in memory of this kind
   bool filters(VkFormat format, SamplerKind kind) const;  // whether images of this format can be sampled with LINEAR or CUBIC
 
   void copy(VkCommandBuffer c, const Buf& from, const Buf& to, size_t bytes) const;        // from the first one on
@@ -233,6 +234,7 @@ class Vulkan {
 
   bool system_buffers() const { return system_buffers_; }  // whether it can use those of Android (android.h)
   uint32_t family() const { return family_; }              // of the queue
+  int memory_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags like = 0, VkMemoryPropertyFlags avoid = 0) const;
 
   Device d;
   std::map<std::string, Spirv> kernels = embedded_kernels();  // by name
@@ -272,7 +274,6 @@ class Vulkan {
   void save_cache();
   VkPipelineCache make_cache(const std::vector<char>& data) const;
   VkPipelineCache read_cache(const std::filesystem::path& file) const;
-  int memory_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags like = 0, VkMemoryPropertyFlags avoid = 0) const;
   struct Place {
     VkDeviceMemory memory;
     size_t at;

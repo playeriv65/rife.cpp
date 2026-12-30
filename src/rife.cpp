@@ -4,11 +4,13 @@
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -52,13 +54,9 @@ rife_status status(F f) noexcept {
 void require(bool ok, const std::string& what) {
   if (!ok) throw Failure(RIFE_BAD_ARGUMENT, what);
 }
-void require_buffers_exist(bool given) {
-#ifdef __ANDROID__
-  (void)given;
-#else
-  require(!given, "only Android has such buffers");
-#endif
-}
+// Programs that were built with 0.2.1 give structures of this shape
+static_assert(sizeof(void*) != 8 || (sizeof(rife_frame) == 72 && offsetof(rife_frame, buffer) == 64 && offsetof(rife_frame, shared) == 64));
+static_assert(sizeof(void*) != 8 || (sizeof(rife_output) == 64 && offsetof(rife_output, buffer) == 56 && offsetof(rife_output, shared) == 56));
 
 #ifdef RIFE_CUDA
 const char* const kOwn = "cuda";  // the backend of this library itself
@@ -355,6 +353,15 @@ void rife::set_gap(float gap) {
   engine()->set_gap(gap);
 }
 
+static void require_memory(const rife* r, std::initializer_list<const rife_shared*> uses) {
+#ifndef __ANDROID__  // there the same place has an AHardwareBuffer
+  for (const rife_shared* const s : uses)
+    require(!s || r->engine()->owns(s->memory), "a frame or an output names shared memory that was not imported for this network");
+#else
+  (void)r, (void)uses;
+#endif
+}
+
 static void require_level(const rife* r, int level) {
   require(level >= 0 && level < r->levels.size(), "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels.size()));
 }
@@ -409,7 +416,7 @@ template <class F>
 static rife_status interpolated(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out, F make) {
   return status([&] {
     require(r && a && b && out, "an argument is NULL");
-    require_buffers_exist(a->buffer || b->buffer || out->buffer);
+    require_memory(r, {a->shared, b->shared, out->shared});
     require(t >= 0 && t <= 1, "t is not between 0 and 1");
     require_level(r, level);
     out->milliseconds = make();
@@ -435,6 +442,19 @@ void rife_release(rife* r, uint64_t id) {
   if (r) r->engine()->release(id);
 }
 
+rife_memory* rife_import_memory(rife* r, const rife_memory_info* info) {
+  return guarded(
+      [&] {
+        require(r && info, "an argument is NULL");
+        return r->engine()->import(*info);
+      },
+      static_cast<rife_memory*>(nullptr));
+}
+
+void rife_free_memory(rife* r, rife_memory* memory) {
+  if (r && memory) r->engine()->free(memory);
+}
+
 #ifdef RIFE_OPPONENTS
 rife_status rife_interpolate_beside(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_method method, rife_area area,
                                     rife_output* out) {
@@ -450,7 +470,7 @@ rife_status rife_interpolate_beside(rife* r, const rife_frame* a, const rife_fra
 rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out) {
   return status([&] {
     require(r && a && out, "an argument is NULL");
-    require_buffers_exist(a->buffer || out->buffer);
+    require_memory(r, {a->shared, out->shared});
     out->milliseconds = r->engine()->pass(*a, *out);
   });
 }
@@ -458,7 +478,7 @@ rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out) {
 rife_status rife_compare_on_gpu(rife* r, const rife_frame* a, const rife_frame* b, rife_change* change) {
   return status([&] {
     require(r && a && b && change, "an argument is NULL");
-    require_buffers_exist(a->buffer || b->buffer);
+    require_memory(r, {a->shared, b->shared});
     *change = r->engine()->compare(*a, *b);
   });
 }

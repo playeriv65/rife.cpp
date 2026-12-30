@@ -144,7 +144,7 @@ Program Frames::shrink(int s, int which) {
   return p;
 }
 
-static std::string suffix(int bytes) { return bytes == 1 ? "" : "_" + std::to_string(8 * bytes); }
+std::string Frames::sized(const char* kernel, int bytes) { return bytes == 1 ? kernel : kernel + ("_" + std::to_string(8 * bytes)); }
 
 int Frames::packed_pitch(int sample) const { return ::tiles(plane[0].given.w * samples * sample, 4); }
 int Frames::packed_output_pitch(int sample) const { return plane[0].row_words * samples * (sample / plane[0].bytes); }
@@ -155,23 +155,28 @@ const Program& Frames::unpack(int s, int sample, const Buf& from) {
   const Size n = plane[0].given;
   const PackArgs a = {{}, n.h, n.w, 0, packed_pitch(sample), samples, Samples(video).blue_first ? 2 : 0, 0};
   const Img* const to = scaled() ? whole : slot[s].plane;
-  p.push_back(vk_.launch("unpack" + suffix(sample), "unpack", {from, to[0], to[1], to[2]}, a, ::tiles(n.w, 16), ::tiles(n.h, 8)));
+  p.push_back(vk_.launch(sized("unpack", sample), "unpack", {from, to[0], to[1], to[2]}, a, ::tiles(n.w, 16), ::tiles(n.h, 8)));
   return p;
+}
+
+PackArgs Frames::pack_args(int pitch) const {
+  const Plane& n = plane[0];
+  return {{n.at, plane[1].at, plane[2].at, 0},
+          n.size.h,
+          n.size.w,
+          n.row_words,
+          pitch,
+          samples,
+          Samples(video).blue_first ? 2 : 0,
+          static_cast<int>(static_cast<uint32_t>(codes) * (n.bytes == 1 ? 0x01010101u : 0x00010001u))};
 }
 
 const Program& Frames::pack(int sample, const Buf& to) {
   Program& p = pack_[{sample, to.b}];
   if (!p.empty()) return p;
   const Plane& n = plane[0];
-  const PackArgs a = {{n.at, plane[1].at, plane[2].at, 0},
-                      n.size.h,
-                      n.size.w,
-                      n.row_words,
-                      packed_output_pitch(sample),
-                      samples,
-                      Samples(video).blue_first ? 2 : 0,
-                      static_cast<int>(static_cast<uint32_t>(codes) * (n.bytes == 1 ? 0x01010101u : 0x00010001u))};
-  p.push_back(vk_.launch("pack" + suffix(sample), "pack", {output, to}, a, ::tiles(n.row_words, 16), ::tiles(n.size.h, 8)));
+  const PackArgs a = pack_args(packed_output_pitch(sample));
+  p.push_back(vk_.launch(sized("pack", sample), "pack", {output, to}, a, ::tiles(n.row_words, 16), ::tiles(n.size.h, 8)));
   return p;
 }
 

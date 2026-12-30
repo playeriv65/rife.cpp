@@ -56,6 +56,48 @@ typedef struct rife_video {
 
 struct AHardwareBuffer;  // of Android
 
+// Memory of the GPU that another program interface has made: CUDA, Vulkan. The network computes from it and into it, nothing is copied. Of the backend
+// "vulkan" on Linux; docs/shared_memory.md
+typedef enum rife_handle {
+  RIFE_OPAQUE_FD = 1,  // exported by Vulkan or CUDA on the same GPU
+  RIFE_DMA_BUF = 2,    // with rows only
+} rife_handle;
+
+typedef enum rife_format {
+  RIFE_ROWS = 0,  // no texture: rows of samples as `bits` and `order` of the video say; it must have an order
+  // Textures in the layout of the driver. For videos in RGB:
+  RIFE_RGBA8 = 1,
+  RIFE_BGRA8 = 2,
+  RIFE_RGB10A2 = 3,
+  RIFE_RGBA16F = 4,  // what is not between 0 and 1 is clipped
+  // For videos in 4:2:0:
+  RIFE_NV12 = 5,
+  RIFE_P010 = 6,
+} rife_format;
+
+typedef struct rife_memory_info {
+  rife_handle kind;
+  rife_format format;
+  intptr_t handle;    // the file descriptor
+  int width, height;  // of the texture. A frame lies in its top left corner
+  int written;        // of a texture, 1: outputs go there too. Then kernels must be allowed to write the texture (VK_IMAGE_USAGE_STORAGE_BIT)
+  uint64_t size;      // bytes of the whole allocation
+  uint64_t offset;    // of the first row, a multiple of 256
+  ptrdiff_t stride;   // bytes from row to row, a multiple of 4, with room for a multiple of 4 pixels
+  uint64_t modifier;  // of a dma-buf, as DRM names it. Only 0, linear, can be read
+  // A fence that counts, 0: none. The descriptor of a timeline semaphore (VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_FD_BIT)
+  intptr_t fence;
+} rife_memory_info;
+
+typedef struct rife_memory rife_memory;  // from rife_import_memory
+
+// One use of it, as a frame or an output
+typedef struct rife_shared {
+  rife_memory* memory;
+  uint64_t wait;    // the call begins when the fence has reached this value. After 2 seconds it fails, and has changed nothing. 0: it does not wait
+  uint64_t signal;  // of an output: the value that the fence gets when the picture is there; not if the call fails. 0: none
+} rife_shared;
+
 // A frame in the caller's memory, which must stay unchanged during the call it is given to.
 typedef struct rife_frame {
   uint64_t id;           // the same number means the same picture: it is copied and encoded once and kept for the next calls
@@ -63,15 +105,21 @@ typedef struct rife_frame {
                          // everything has been written (docs/cuda.md)
   ptrdiff_t stride[3];   // bytes from row to row
   int full_range;
-  int chroma_location;             // of smaller planes, ITU-T H.273: 0 left, 1 centre, 2 top left, 3 top, 4 bottom left, 5 bottom
-  struct AHardwareBuffer* buffer;  // Android: the frame as the decoder has left it, in the top left corner; instead of `plane`
+  int chroma_location;               // of smaller planes, ITU-T H.273: 0 left, 1 centre, 2 top left, 3 top, 4 bottom left, 5 bottom
+  union {                            // instead of `plane`:
+    struct AHardwareBuffer* buffer;  // Android: the frame as the decoder has left it, in the top left corner
+    const rife_shared* shared;       // Linux
+  };
 } rife_frame;
 
 typedef struct rife_output {
   void* plane[3];  // may be memory of CUDA too, whatever the frames are in; the call returns when it is written
   ptrdiff_t stride[3];
-  double milliseconds;             // set by the call: how long the GPU worked for it, copies included unless other units do them meanwhile
-  struct AHardwareBuffer* buffer;  // Android, instead of `plane`: R8G8B8A8, or R10G10B10A2 for more than 8 bits; docs/android.md
+  double milliseconds;               // set by the call: how long the GPU worked for it, copies included unless other units do them meanwhile
+  union {                            // instead of `plane`:
+    struct AHardwareBuffer* buffer;  // Android: R8G8B8A8, or R10G10B10A2 for more than 8 bits; docs/android.md
+    const rife_shared* shared;       // Linux
+  };
 } rife_output;
 
 // What the engine does to be faster or better than the network alone, each part on its own (docs/levels.md says what each is worth). With all of them off it
@@ -146,6 +194,12 @@ RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_f
 RIFE_API rife_status rife_prepare(rife* r, const rife_frame* frame, int level);
 RIFE_API void rife_release(rife* r, uint64_t id);  // when no call that uses the frame runs any more. Numbers of frames that are not prepared do nothing
 
+// Makes memory of another interface usable for this network, once per texture or buffer: then name it in rife_frame.shared and rife_output.shared as often as
+// you like. NULL if the driver cannot, or if it is not on the GPU of this network. All descriptors stay yours: the library takes duplicates
+// or references of its own, and you may close them as soon as this returns. The memory itself lives until both sides have let it go.
+RIFE_API rife_memory* rife_import_memory(rife* r, const rife_memory_info* info);
+RIFE_API void rife_free_memory(rife* r, rife_memory* memory);  // when no call that uses it runs any more. rife_close does it for those that are left
+
 #ifdef RIFE_OPPONENTS
 // Only in the library of RIFE Kit, for its picture in two halves: an area of the new frame comes from another method, made on the GPU at the same time
 typedef enum rife_method {
@@ -205,7 +259,7 @@ typedef struct rife_change {
   float brightest;  // largest change of the mean brightness of a small area, in 8-bit steps. Below about 1 they are the same picture
 } rife_change;
 RIFE_API rife_change rife_compare(const rife_video* video, const rife_frame* a, const rife_frame* b);
-// The same on the GPU, for frames that are there already (AHardwareBuffer, memory of CUDA). They stay there for the calls of rife_interpolate
+// The same on the GPU, for frames that are there already (AHardwareBuffer, rife_shared, memory of CUDA). They stay there for the calls of rife_interpolate
 RIFE_API rife_status rife_compare_on_gpu(rife* r, const rife_frame* a, const rife_frame* b, rife_change* change);
 
 RIFE_API int rife_gpu_count(void);  // negative: no Vulkan, see rife_error()

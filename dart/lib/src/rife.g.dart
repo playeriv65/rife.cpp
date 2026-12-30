@@ -1,4 +1,4 @@
-// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface 0991767583f905eb
+// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface 1477caf498f31382
 // ignore_for_file: type=lint, unused_element, unused_field, public_member_api_docs, comment_references
 // AUTO GENERATED FILE, DO NOT EDIT.
 //
@@ -27,7 +27,7 @@ external void rife_close(ffi.Pointer<rife> r);
 @ffi.Native<rife_change Function(ffi.Pointer<rife_video>, ffi.Pointer<rife_frame>, ffi.Pointer<rife_frame>)>()
 external rife_change rife_compare(ffi.Pointer<rife_video> video, ffi.Pointer<rife_frame> a, ffi.Pointer<rife_frame> b);
 
-/// The same on the GPU, for frames that are there already (AHardwareBuffer, memory of CUDA). They stay there for the calls of rife_interpolate
+/// The same on the GPU, for frames that are there already (AHardwareBuffer, rife_shared, memory of CUDA). They stay there for the calls of rife_interpolate
 @ffi.Native<
   ffi.UnsignedInt Function(
     ffi.Pointer<rife>,
@@ -81,6 +81,9 @@ RifeStatus rife_error_code() {
 @ffi.Native<rife_wish Function(ffi.Pointer<rife>, ffi.Pointer<ffi.Char>)>()
 external rife_wish rife_find_level(ffi.Pointer<rife> r, ffi.Pointer<ffi.Char> name);
 
+@ffi.Native<ffi.Void Function(ffi.Pointer<rife>, ffi.Pointer<rife_memory>)>()
+external void rife_free_memory(ffi.Pointer<rife> r, ffi.Pointer<rife_memory> memory);
+
 /// What rife_tune has found on a GPU. Returns how many, which is 0 before it has run there, and -1 where that was for another driver or version of the library
 /// and is not used any more. They stay until the next call in this thread
 @ffi.Native<ffi.Int Function(ffi.Pointer<rife_gpu>, ffi.Pointer<ffi.Char>, ffi.Pointer<ffi.Pointer<rife_gain>>)>()
@@ -104,6 +107,12 @@ external ffi.Pointer<ffi.Char> rife_gpu_kernels(int gpu);
 
 @ffi.Native<ffi.Pointer<ffi.Char> Function(ffi.Int)>()
 external ffi.Pointer<ffi.Char> rife_gpu_name(int gpu);
+
+/// Makes memory of another interface usable for this network, once per texture or buffer: then name it in rife_frame.shared and rife_output.shared as often as
+/// you like. NULL if the driver cannot, or if it is not on the GPU of this network. All descriptors stay yours: the library takes duplicates
+/// or references of its own, and you may close them as soon as this returns. The memory itself lives until both sides have let it go.
+@ffi.Native<ffi.Pointer<rife_memory> Function(ffi.Pointer<rife>, ffi.Pointer<rife_memory_info>)>()
+external ffi.Pointer<rife_memory> rife_import_memory(ffi.Pointer<rife> r, ffi.Pointer<rife_memory_info> info);
 
 /// The frame at time t between frame a (t = 0) and frame b (t = 1), written to `out` when the call returns. The two frames need not be neighbours. Levels
 /// are the speeds of a model for this size of video, 0 is the fastest and rife_levels() - 1 the best one: how large the network's picture is and after which
@@ -192,8 +201,8 @@ RifeStatus rife_measure_gpu_briefly(int gpu, ffi.Pointer<rife_rates> rates) {
   return RifeStatus.fromValue(_rife_measure_gpu_briefly(gpu, rates));
 }
 
-/// rife_open does not wait for the kernels, which the driver compiles when a GPU, a driver or a size of video is new: some seconds, on phones up to half a
-/// minute. rife_close does not wait for them either; the exit of the process does, for those that the driver is working on.
+/// rife_open does not wait for the kernels, which the driver compiles when a GPU, a driver or a size of video is new: up to some seconds.
+/// rife_close does not wait for them either; the exit of the process does, for those that the driver is working on.
 ///
 /// It does wait the first time that a model runs on a GPU with its driver and this version of the library: then it computes the test picture of the model file,
 /// which takes as long as compiling the kernels for it (docs/vulkan.md). If the picture is wrong it takes the kernels without matrix units, and if that is
@@ -320,6 +329,56 @@ const int RIFE_VERSION_MINOR = 2;
 
 const int RIFE_VERSION_PATCH = 1;
 
+enum RifeFormat {
+  /// no texture: rows of samples as `bits` and `order` of the video say; it must have an order
+  rows(0),
+
+  /// Textures in the layout of the driver. For videos in RGB:
+  rgba8(1),
+  bgra8(2),
+  rgb10a2(3),
+
+  /// what is not between 0 and 1 is clipped
+  rgba16f(4),
+
+  /// For videos in 4:2:0:
+  nv12(5),
+  p010(6);
+
+  final int value;
+  const RifeFormat(this.value);
+
+  static RifeFormat fromValue(int value) => switch (value) {
+    0 => rows,
+    1 => rgba8,
+    2 => bgra8,
+    3 => rgb10a2,
+    4 => rgba16f,
+    5 => nv12,
+    6 => p010,
+    _ => throw ArgumentError('Unknown value for RifeFormat: $value'),
+  };
+}
+
+/// Memory of the GPU that another program interface has made: CUDA, Vulkan. The network computes from it and into it, nothing is copied. Of the backend
+/// "vulkan" on Linux; docs/shared_memory.md
+enum RifeHandle {
+  /// exported by Vulkan or CUDA on the same GPU
+  opaqueFd(1),
+
+  /// with rows only
+  dmaBuf(2);
+
+  final int value;
+  const RifeHandle(this.value);
+
+  static RifeHandle fromValue(int value) => switch (value) {
+    1 => opaqueFd,
+    2 => dmaBuf,
+    _ => throw ArgumentError('Unknown value for RifeHandle: $value'),
+  };
+}
+
 enum RifeOrder {
   planes(0),
   rgb(1),
@@ -427,6 +486,22 @@ enum RifeUse {
     3 => onRequest,
     _ => throw ArgumentError('Unknown value for RifeUse: $value'),
   };
+}
+
+final class UnnamedUnion extends ffi.Union {
+  /// Android: the frame as the decoder has left it, in the top left corner
+  external ffi.Pointer<AHardwareBuffer> buffer;
+
+  /// Linux
+  external ffi.Pointer<rife_shared> shared;
+}
+
+final class UnnamedUnion$1 extends ffi.Union {
+  /// Android: R8G8B8A8, or R10G10B10A2 for more than 8 bits; docs/android.md
+  external ffi.Pointer<AHardwareBuffer> buffer;
+
+  /// Linux
+  external ffi.Pointer<rife_shared> shared;
 }
 
 /// One network on one GPU for one kind of video
@@ -547,8 +622,7 @@ final class rife_frame extends ffi.Struct {
   @ffi.Int()
   external int chroma_location;
 
-  /// Android: the frame as the decoder has left it, in the top left corner; instead of `plane`
-  external ffi.Pointer<AHardwareBuffer> buffer;
+  external UnnamedUnion unnamed;
 }
 
 /// How long a new frame of a level takes on the GPU, without copies: as it is, and with what rife_tune has found, the same if that gains nothing there
@@ -647,6 +721,83 @@ final class rife_gpu extends ffi.Struct {
     ..ref.untried = untried;
 }
 
+final class rife_memory extends ffi.Opaque {}
+
+final class rife_memory_info extends ffi.Struct {
+  @ffi.UnsignedInt()
+  external int kindAsInt;
+
+  RifeHandle get kind => RifeHandle.fromValue(kindAsInt);
+  set kind(RifeHandle value) => kindAsInt = value.value;
+
+  @ffi.UnsignedInt()
+  external int formatAsInt;
+
+  RifeFormat get format => RifeFormat.fromValue(formatAsInt);
+  set format(RifeFormat value) => formatAsInt = value.value;
+
+  /// the file descriptor
+  @ffi.IntPtr()
+  external int handle;
+
+  /// of the texture. A frame lies in its top left corner
+  @ffi.Int()
+  external int width;
+
+  @ffi.Int()
+  external int height;
+
+  /// of a texture, 1: outputs go there too. Then kernels must be allowed to write the texture (VK_IMAGE_USAGE_STORAGE_BIT)
+  @ffi.Int()
+  external int written;
+
+  /// bytes of the whole allocation
+  @ffi.Uint64()
+  external int size;
+
+  /// of the first row, a multiple of 256
+  @ffi.Uint64()
+  external int offset;
+
+  /// bytes from row to row, a multiple of 4, with room for a multiple of 4 pixels
+  @ffi.Long()
+  external int stride;
+
+  /// of a dma-buf, as DRM names it. Only 0, linear, can be read
+  @ffi.Uint64()
+  external int modifier;
+
+  /// A fence that counts, 0: none. The descriptor of a timeline semaphore (VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_FD_BIT)
+  @ffi.IntPtr()
+  external int fence;
+
+  static ffi.Pointer<rife_memory_info> $allocate(
+    ffi.Allocator $allocator, {
+    required RifeHandle kind,
+    required RifeFormat format,
+    required int handle,
+    required int width,
+    required int height,
+    required int written,
+    required int size,
+    required int offset,
+    required int stride,
+    required int modifier,
+    required int fence,
+  }) => $allocator<rife_memory_info>()
+    ..ref.kind = kind
+    ..ref.format = format
+    ..ref.handle = handle
+    ..ref.width = width
+    ..ref.height = height
+    ..ref.written = written
+    ..ref.size = size
+    ..ref.offset = offset
+    ..ref.stride = stride
+    ..ref.modifier = modifier
+    ..ref.fence = fence;
+}
+
 final class rife_options extends ffi.Struct {
   /// file made by tools/convert.py
   external ffi.Pointer<ffi.Char> model;
@@ -728,8 +879,7 @@ final class rife_output extends ffi.Struct {
   @ffi.Double()
   external double milliseconds;
 
-  /// Android, instead of `plane`: R8G8B8A8, or R10G10B10A2 for more than 8 bits; docs/android.md
-  external ffi.Pointer<AHardwareBuffer> buffer;
+  external UnnamedUnion$1 unnamed;
 }
 
 /// What a GPU reaches in small kernels that do one thing only, in a few seconds of full load. 0: it does not have that
@@ -788,6 +938,29 @@ final class rife_rates extends ffi.Struct {
     ..ref.matrix_int8_tops = matrix_int8_tops
     ..ref.gsamples_s = gsamples_s
     ..ref.megahertz = megahertz;
+}
+
+/// One use of it, as a frame or an output
+final class rife_shared extends ffi.Struct {
+  external ffi.Pointer<rife_memory> memory;
+
+  /// the call begins when the fence has reached this value. After 2 seconds it fails, and has changed nothing. 0: it does not wait
+  @ffi.Uint64()
+  external int wait;
+
+  /// of an output: the value that the fence gets when the picture is there; not if the call fails. 0: none
+  @ffi.Uint64()
+  external int signal;
+
+  static ffi.Pointer<rife_shared> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<rife_memory> memory,
+    required int wait,
+    required int signal,
+  }) => $allocator<rife_shared>()
+    ..ref.memory = memory
+    ..ref.wait = wait
+    ..ref.signal = signal;
 }
 
 /// What all frames of a video have in common. They have three planes.

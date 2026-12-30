@@ -55,6 +55,30 @@ class Output(c.Structure):
     ]
 
 
+class MemoryInfo(c.Structure):
+    """rife_memory_info: memory of the GPU that something else has made"""
+
+    _fields_ = [
+        ('kind', c.c_int),
+        ('format', c.c_int),
+        ('handle', c.c_ssize_t),
+        ('width', c.c_int),
+        ('height', c.c_int),
+        ('written', c.c_int),
+        ('size', c.c_uint64),
+        ('offset', c.c_uint64),
+        ('stride', c.c_ssize_t),
+        ('modifier', c.c_uint64),
+        ('fence', c.c_ssize_t),
+    ]
+
+
+class Shared(c.Structure):
+    """rife_shared: one use of it. Its address goes into `buffer` of a frame or an output: keep it"""
+
+    _fields_ = [('memory', c.c_void_p), ('wait', c.c_uint64), ('signal', c.c_uint64)]
+
+
 class Options(c.Structure):
     _fields_ = [
         ('model', c.c_char_p),
@@ -157,6 +181,11 @@ class Library:
         lib.rife_set_gap.argtypes = [c.c_void_p, c.c_float]
         lib.rife_prepare.argtypes = [c.c_void_p, c.POINTER(Frame), c.c_int]
         lib.rife_release.restype, lib.rife_release.argtypes = None, [c.c_void_p, c.c_uint64]
+        lib.rife_import_memory.restype, lib.rife_import_memory.argtypes = (
+            c.c_void_p,
+            [c.c_void_p, c.POINTER(MemoryInfo)],
+        )
+        lib.rife_free_memory.restype, lib.rife_free_memory.argtypes = None, [c.c_void_p, c.c_void_p]
         pictures = [c.POINTER(Frame), c.POINTER(Frame)]
         lib.rife_interpolate.argtypes = [c.c_void_p, *pictures, c.c_float, c.c_int, c.POINTER(Output)]
 
@@ -300,6 +329,15 @@ class Network:
 
     def release(self, id):
         self.lib.rife_release(self.handle, id)
+
+    def import_memory(self, info):
+        memory = self.lib.rife_import_memory(self.handle, c.byref(info))
+        if not memory:
+            raise self.library.error()
+        return memory
+
+    def free_memory(self, memory):
+        self.lib.rife_free_memory(self.handle, memory)
 
     def interpolate(self, a, b, t=0.5, level=None, out=None):
         """`out`: arrays for the planes, else new ones"""
