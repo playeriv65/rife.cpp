@@ -12,7 +12,7 @@ Python: `python -m pip install -U rife-cpp`.
 
 **Fixed**
 
-- Films with 23.976 frames per second, played at 60 in PotPlayer or Frelio: the new frames had wrong times. They are exact now.
+- Films with 23.976 frames per second, played at 60 where VapourSynth is a DirectShow filter, as in Frelio: some new frames had wrong times. They are exact now.
 - `rife` skips empty arguments, as some programs pass them.
 - float32 pictures that are already in the memory of the GPU are rounded to 16 bits like those in the computer's memory; the last bit can differ from 0.2.1.
 
@@ -41,7 +41,7 @@ Python: `python -m pip install -U rife-cpp`.
 
 **修复**
 
-- 23.976 帧的影片在 PotPlayer 或 Frelio 里补到 60 帧时，新帧的时间是错的，现在准确。
+- 通过 DirectShow 滤镜使用 VapourSynth 时（例如 Frelio），23.976 帧的影片补到 60 帧，部分新帧的时间是错的，现在准确。
 - `rife` 会跳过空参数，有些程序会这样传。
 - 已经在显存里的 float32 图片，现在和内存里的图片用同样的方式舍入到 16 位；最后一位可能和 0.2.1 不同。
 
