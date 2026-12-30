@@ -110,9 +110,9 @@ typedef struct rife_frame {
   const void* plane[3];  // all NULL: the frame is prepared (rife_prepare). With the backend "cuda" also memory of CUDA on the GPU of the network, in which
                          // everything has been written (docs/cuda.md)
   ptrdiff_t stride[3];   // bytes from row to row
-  int full_range;
-  int chroma_location;               // of smaller planes, ITU-T H.273: 0 left, 1 centre, 2 top left, 3 top, 4 bottom left, 5 bottom
-  union {                            // instead of `plane`:
+  int full_range;        // of a `buffer` in 4:2:0 only needed if that does not say so itself
+  int chroma_location;   // of smaller planes, ITU-T H.273: 0 left, 1 centre, 2 top left, 3 top, 4 bottom left, 5 bottom
+  union {                // instead of `plane`:
     struct AHardwareBuffer* buffer;  // Android: the frame as the decoder has left it, in the top left corner. Or RGBA, see rife_output
     const rife_shared* shared;       // Windows and Linux
   };
@@ -275,6 +275,24 @@ typedef struct rife_change {
 RIFE_API rife_change rife_compare(const rife_video* video, const rife_frame* a, const rife_frame* b);
 // The same on the GPU, for frames that are there already (AHardwareBuffer, rife_shared, memory of CUDA). They stay there for the calls of rife_interpolate
 RIFE_API rife_status rife_compare_on_gpu(rife* r, const rife_frame* a, const rife_frame* b, rife_change* change);
+
+// What that means: whether there is anything to compute between the two. The limits suit video. Without movement the first frame stays until the second
+typedef enum rife_motion {
+  RIFE_MOVES = 0,
+  RIFE_STILL = 1,  // the same picture again
+  RIFE_CUT = 2,    // another scene
+} rife_motion;
+RIFE_API rife_motion rife_motion_of(rife_change change);
+
+// What to show at `time` between two frames that are shown at `from` and `to`, all in seconds: one of them if it is that close, else a new one. Close is a
+// millisecond, to which many files round their times, or an eighth of the way where that is less. For frames that have no times take their numbers.
+// Before `from` it is the first, after `to` the second
+typedef enum rife_shown {
+  RIFE_FIRST = 0,
+  RIFE_NEW = 1,
+  RIFE_SECOND = 2,
+} rife_shown;
+RIFE_API rife_shown rife_shown_at(double from, double to, double time);
 
 RIFE_API int rife_gpu_count(void);  // negative: no Vulkan, see rife_error()
 RIFE_API const char* rife_gpu_name(int gpu);

@@ -151,7 +151,6 @@ final class Picture implements Finalizable {
 }
 
 typedef _Kind = ({int width, int height, RifeOrder order});
-typedef _Change = ({double cut, double brightest});
 typedef _Frame = ({int id, int address, int stride});
 
 /// A picture that the network has under this number; stays: nothing new comes before it.
@@ -224,7 +223,6 @@ final class Interpolator implements Finalizable {
   }
 
   Stream<Picture> _frames(StreamIterator<Picture> input, double fps, bool cuts) async* {
-    const near = 1e-3; // of the time between two pictures: the picture itself is taken
     _Network? network;
     final held = <int>{};
 
@@ -235,9 +233,8 @@ final class Interpolator implements Finalizable {
       if (last != null && !(picture.time > last.time)) throw ArgumentError('the time ${picture.time} is not later');
       final id = ++Picture._count; // of its own, as the caller may give a picture twice
       held.add(id);
-      final change = await (network ??= _opened(picture._kind)).prepare(picture, id, last, level);
-      // The limits of the Python package
-      return (picture: picture, id: id, stays: change.brightest < 1 || cuts && change.cut > 0.8);
+      final motion = await (network ??= _opened(picture._kind)).prepare(picture, id, last, level);
+      return (picture: picture, id: id, stays: motion == RifeMotion.still || cuts && motion == RifeMotion.cut);
     }
 
     var coming = next(null)..ignore();
@@ -247,17 +244,19 @@ final class Interpolator implements Finalizable {
       if (a == null) return;
       final start = a.picture.time;
       var n = 0, span = 0.0;
-      double time() => start + n / fps;
+      double time([int after = 0]) => start + (n + after) / fps;
       coming = next(a.picture)..ignore();
       for (_Ahead? b; (b = await coming) != null; a = b) {
         coming = next(b!.picture)..ignore();
         final from = a!.picture;
         span = b.picture.time - from.time;
-        for (double t; (t = (time() - from.time) / span) < 1 - near; n++) {
+        for (RifeShown shown; (shown = rife_shown_at(from.time, b.picture.time, time())) != RifeShown.second; n++) {
+          final t = (time() - from.time) / span;
+          final more = [-1, 1].any((m) => rife_shown_at(from.time, b!.picture.time, time(m)) == RifeShown.new$);
           running.add(
-            t < near || b.stays
+            shown == RifeShown.first || b.stays
                 ? Future.value(Picture._at(from, time()))
-                : (network!.interpolate(from, b.picture, t, level, time(), ids: (a.id, b.id))..ignore()),
+                : (network!.interpolate(from, b.picture, t, level, time(), more ? 2 : 1, ids: (a.id, b.id))..ignore()),
           );
           if (running.length > 2) yield await running.removeFirst();
         }
@@ -267,7 +266,8 @@ final class Interpolator implements Finalizable {
         network!.release(a.id);
         held.remove(a.id);
       }
-      if (time() - a!.picture.time <= near * span) yield Picture._at(a.picture, time());
+      final last = a!.picture.time;
+      if (rife_shown_at(last, last + span, time()) == RifeShown.first) yield Picture._at(a.picture, time());
     } finally {
       await input.cancel();
       for (final call in [coming, ...running]) {
@@ -281,10 +281,13 @@ final class Interpolator implements Finalizable {
   ///
   /// Calls may overlap. Throws a [RifeException] with the reason if the engine fails, and an [ArgumentError] if the
   /// two differ in size or order.
-  Future<Picture> interpolate(Picture first, Picture second, [double time = 0.5]) {
+  ///
+  /// [outputs] is how many new pictures there will be between the two, if you know: a single one is computed for its
+  /// own time, several share work.
+  Future<Picture> interpolate(Picture first, Picture second, [double time = 0.5, int outputs = 0]) {
     if (first._kind != second._kind) throw ArgumentError('the two pictures differ in size or order');
     final shown = first.time + (second.time - first.time) * time;
-    return _opened(first._kind).interpolate(first, second, time, level, shown);
+    return _opened(first._kind).interpolate(first, second, time, level, shown, outputs);
   }
 
   _Network _opened(_Kind kind) {
@@ -324,27 +327,27 @@ Future<int> _open(String model, int? device, String? cache, _Kind kind) => Isola
   }),
 );
 
-Future<void> _compute(int network, String level, _Frame first, _Frame second, double time, _Frame made) => Isolate.run(
-  () => using((arena) {
-    final out = arena<rife_output>();
-    out.ref
-      ..plane[0] = Pointer.fromAddress(made.address)
-      ..stride[0] = made.stride;
-    final opened = Pointer<rife>.fromAddress(network);
-    final (a, b) = (_given(first, arena), _given(second, arena));
-    final status = rife_interpolate(opened, a, b, time, _find(opened, level, arena), out);
-    if (status != RifeStatus.ok) throw _error();
-  }),
-);
+Future<void> _compute(int network, String level, _Frame first, _Frame second, double time, int outputs, _Frame made) =>
+    Isolate.run(
+      () => using((arena) {
+        final out = arena<rife_output>();
+        out.ref
+          ..plane[0] = Pointer.fromAddress(made.address)
+          ..stride[0] = made.stride;
+        final opened = Pointer<rife>.fromAddress(network);
+        final (a, b) = (_given(first, arena), _given(second, arena));
+        final status = rife_interpolate_one_of(opened, a, b, time, _find(opened, level, arena), outputs, out);
+        if (status != RifeStatus.ok) throw _error();
+      }),
+    );
 
 /// Gives a picture ahead, and tells how it differs from the last one.
-Future<_Change> _prepare(int network, String level, _Kind kind, _Frame frame, _Frame? last) => Isolate.run(
+Future<RifeMotion> _prepare(int network, String level, _Kind kind, _Frame frame, _Frame? last) => Isolate.run(
   () => using((arena) {
     final opened = Pointer<rife>.fromAddress(network), given = _given(frame, arena);
     if (rife_prepare(opened, given, _find(opened, level, arena)) != RifeStatus.ok) throw _error();
-    if (last == null) return (cut: 0.0, brightest: 0.0);
-    final change = rife_compare(_video(kind, arena), _given(last, arena), given);
-    return (cut: change.cut, brightest: change.brightest);
+    if (last == null) return RifeMotion.moves;
+    return rife_motion_of(rife_compare(_video(kind, arena), _given(last, arena), given));
   }),
 );
 
@@ -367,24 +370,39 @@ final class _Network implements Finalizable {
   Future<void>? _closing;
 
   /// With [ids] of pictures that were prepared, else from their own memory.
-  Future<Picture> interpolate(Picture a, Picture b, double t, String level, double time, {(int, int)? ids}) =>
-      _counted(_interpolate(a, b, t, level, time, ids));
+  Future<Picture> interpolate(
+    Picture a,
+    Picture b,
+    double t,
+    String level,
+    double time,
+    int outputs, {
+    (int, int)? ids,
+  }) => _counted(_interpolate(a, b, t, level, time, outputs, ids));
 
   /// Gives a picture ahead under the number [id], and tells how it differs from the last one.
-  Future<_Change> prepare(Picture picture, int id, Picture? last, String level) =>
+  Future<RifeMotion> prepare(Picture picture, int id, Picture? last, String level) =>
       _counted(_prepared(picture, id, last, level));
 
   // The arguments, `made` and this network stay until these functions end: they are Finalizable
 
-  Future<Picture> _interpolate(Picture a, Picture b, double t, String level, double time, (int, int)? ids) async {
+  Future<Picture> _interpolate(
+    Picture a,
+    Picture b,
+    double t,
+    String level,
+    double time,
+    int outputs,
+    (int, int)? ids,
+  ) async {
     final network = await _open();
     final made = Picture._(kind.width, kind.height, kind.order, null, time);
     _Frame frame(Picture p, int? id) => id == null ? p._frame : (id: id, address: 0, stride: 0);
-    await _compute(network, level, frame(a, ids?.$1), frame(b, ids?.$2), t, made._frame);
+    await _compute(network, level, frame(a, ids?.$1), frame(b, ids?.$2), t, outputs, made._frame);
     return made;
   }
 
-  Future<_Change> _prepared(Picture picture, int id, Picture? last, String level) async {
+  Future<RifeMotion> _prepared(Picture picture, int id, Picture? last, String level) async {
     final frame = (id: id, address: picture._memory.address, stride: picture.stride);
     return await _prepare(await _open(), level, kind, frame, last?._frame);
   }

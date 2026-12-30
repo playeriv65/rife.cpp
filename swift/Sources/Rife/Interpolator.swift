@@ -34,34 +34,39 @@ public final class Interpolator: Sendable {
     return try await compute { try self.network(for: Format(picture.value)).prepare(picture.value) }
   }
 
-  /// The picture at `time`: 0 is the first, 1 the second one
-  public func interpolate(_ first: Frame, _ second: Frame, at time: Float = 0.5, isolation: isolated (any Actor)? = #isolation) async throws -> CVPixelBuffer {
-    try await compute { Passed(try between(first, second, at: time)) }.value
+  /// The picture at `time`: 0 is the first, 1 the second one. `outputs`: how many new pictures there will be between the two, if you know: a single one is
+  /// computed for its own time, several share work
+  public func interpolate(
+    _ first: Frame, _ second: Frame, at time: Float = 0.5, outputs: Int = 0, isolation: isolated (any Actor)? = #isolation
+  ) async throws -> CVPixelBuffer {
+    try await compute { Passed(try between(first, second, at: time, outputs: outputs)) }.value
   }
 
   /// The picture at `time`: 0 is the first, 1 the second one
   public func interpolate(
-    _ first: CVPixelBuffer, _ second: CVPixelBuffer, at time: Float = 0.5, isolation: isolated (any Actor)? = #isolation
+    _ first: CVPixelBuffer, _ second: CVPixelBuffer, at time: Float = 0.5, outputs: Int = 0, isolation: isolated (any Actor)? = #isolation
   ) async throws -> CVPixelBuffer {
     let (first, second) = (Passed(first), Passed(second))
-    return try await compute { Passed(try self.once(first.value, second.value, at: time)) }.value
+    return try await compute { Passed(try self.once(first.value, second.value, at: time, outputs: outputs)) }.value
   }
 
   /// The picture at `time`: 0 is the first, 1 the second one. In 8 bits and the colour space of the first one, without transparency
-  public func interpolate(_ first: CGImage, _ second: CGImage, at time: Float = 0.5, isolation: isolated (any Actor)? = #isolation) async throws -> CGImage {
+  public func interpolate(
+    _ first: CGImage, _ second: CGImage, at time: Float = 0.5, outputs: Int = 0, isolation: isolated (any Actor)? = #isolation
+  ) async throws -> CGImage {
     let (first, second) = (Passed(first), Passed(second))
     return try await compute {
       let own = first.value.colorSpace
       let space = own?.model == .rgb && own?.supportsOutput == true ? own! : CGColorSpace(name: CGColorSpace.sRGB)!
-      let made = try self.once(try first.value.drawn(in: space), try second.value.drawn(in: space), at: time)
+      let made = try self.once(try first.value.drawn(in: space), try second.value.drawn(in: space), at: time, outputs: outputs)
       return Passed(try made.withContext(space) { $0.makeImage() })
     }.value
   }
 
-  private func once(_ first: CVPixelBuffer, _ second: CVPixelBuffer, at time: Float) throws -> CVPixelBuffer {
+  private func once(_ first: CVPixelBuffer, _ second: CVPixelBuffer, at time: Float, outputs: Int) throws -> CVPixelBuffer {
     let network = try network(for: Format(first))
     guard try Format(second) == network.format else { throw RifeError.different }
-    return try between(network.prepare(first), network.prepare(second), at: time)
+    return try between(network.prepare(first), network.prepare(second), at: time, outputs: outputs)
   }
 
   private func network(for format: Format) throws -> Network {
@@ -151,32 +156,32 @@ final class Network: @unchecked Sendable {  // rife.h: its functions may be call
     return prepared
   }
 
-  /// Whether nothing belongs between the two: a cut, or the same picture again. The limits are those of src/core/compare.h
+  /// Whether nothing belongs between the two: a cut, or the same picture again
   func still(_ first: Frame, _ second: Frame) throws -> Bool {
     guard first.network === second.network else { return true }
     var (a, b, change) = (rife_frame(), rife_frame(), rife_change())
     (a.id, b.id) = (first.id, second.id)
     guard rife_compare_on_gpu(handle, &a, &b, &change) == RIFE_OK else { throw RifeError.last }
     withExtendedLifetime((first, second)) {}
-    return change.cut > 0.8 || change.brightest < 1
+    return rife_motion_of(change) != RIFE_MOVES
   }
 
-  fileprivate func interpolate(_ first: Frame, _ second: Frame, at time: Float) throws -> CVPixelBuffer {
+  fileprivate func interpolate(_ first: Frame, _ second: Frame, at time: Float, outputs: Int) throws -> CVPixelBuffer {
     let made = try CVPixelBuffer.blank(format.width, format.height, format.pixels)
     if let attachments = first.attachments { CVBufferSetAttachments(made, attachments, .shouldPropagate) }
     try made.withPlanes([]) { plane, stride in
       var (a, b, out) = (rife_frame(), rife_frame(), rife_output())
       (a.id, b.id, out.plane, out.stride) = (first.id, second.id, plane, stride)
-      guard rife_interpolate(handle, &a, &b, time, level, &out) == RIFE_OK else { throw RifeError.last }
+      guard rife_interpolate_one_of(handle, &a, &b, time, level, Int32(outputs), &out) == RIFE_OK else { throw RifeError.last }
     }
     withExtendedLifetime((first, second)) {}  // they are released with their last use
     return made
   }
 }
 
-private func between(_ first: Frame, _ second: Frame, at time: Float) throws -> CVPixelBuffer {
+private func between(_ first: Frame, _ second: Frame, at time: Float, outputs: Int) throws -> CVPixelBuffer {
   guard first.network === second.network else { throw RifeError.different }
-  return try first.network.interpolate(first, second, at: time)
+  return try first.network.interpolate(first, second, at: time, outputs: outputs)
 }
 
 extension RifeError {

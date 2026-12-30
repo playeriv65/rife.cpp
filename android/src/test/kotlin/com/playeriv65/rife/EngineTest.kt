@@ -27,6 +27,11 @@ class EngineTest {
         for (y in 0 until it.height) for (x in 0 until it.width) for (c in 0..2) it.set(x, y, c, 255 * ((x / 16 * 7 + y / 16 * 5 + random.nextInt(2)) % 2))
     }
 
+    @Test fun `every picture has its time by the rule of the library`() {
+        assumeTrue(System.getProperty("rife.model").orEmpty().isNotEmpty())
+        everyPictureHasItsTime(Native::shownAt)
+    }
+
     @Test fun `pictures move, opaque and transparent, and the kernels compute rightly`() {
         val model = System.getProperty("rife.model").orEmpty()
         assumeTrue(model.isNotEmpty())

@@ -16,8 +16,6 @@
 
 #define NATIVE(name) JNICALL Java_com_playeriv65_rife_Native_##name
 
-static const float kCut = 0.8f, kSame = 1;  // of src/core/compare.h
-
 typedef struct session {
   rife* engine;
   int width, height, level;
@@ -123,19 +121,21 @@ JNIEXPORT jboolean NATIVE(follows)(JNIEnv* env, jobject self, jlong handle, jlon
     const rife_frame from = {.id = (uint64_t)first + 1}, to = {.id = (uint64_t)second + 1};
     status = rife_compare_on_gpu(engine, &from, &to, &opacity);
   }
-  if (status) fail(env);
-  return colour.cut <= kCut && (colour.brightest >= kSame || opacity.brightest >= kSame || first_opaque != second_opaque);
+  if (status) return fail(env), 0;
+  const rife_motion motion = rife_motion_of(colour);
+  if (motion != RIFE_STILL) return motion == RIFE_MOVES;
+  return rife_motion_of(opacity) != RIFE_STILL || first_opaque != second_opaque;
 }
 
 JNIEXPORT void NATIVE(interpolate)(JNIEnv* env, jobject self, jlong handle, jlong first, jboolean first_opaque, jlong second, jboolean second_opaque, jfloat t,
-                                   jobject out) {
+                                   jint outputs, jobject out) {
   const session* const s = (const session*)(intptr_t)handle;
   AndroidBitmapInfo info;
   uint8_t* const pixels = lock(env, out, &info);
   if (!pixels) return;
   const rife_frame a = {.id = (uint64_t)first}, b = {.id = (uint64_t)second};
   rife_output o = {.plane = {pixels}, .stride = {info.stride}};
-  rife_status status = rife_interpolate(s->engine, &a, &b, t, s->level, &o);
+  rife_status status = rife_interpolate_one_of(s->engine, &a, &b, t, s->level, outputs, &o);
   if (!status &&
       !(first_opaque && second_opaque)) {  // the opacity gets a new frame of its own. The colours are multiplied by it already and move in the same way
     const ptrdiff_t stride = 4 * (ptrdiff_t)s->width;
@@ -143,7 +143,7 @@ JNIEXPORT void NATIVE(interpolate)(JNIEnv* env, jobject self, jlong handle, jlon
     const rife_frame white = {.id = (uint64_t)1 << 62, .plane = {full}, .stride = {stride}, .full_range = 1};
     const rife_frame from = {.id = (uint64_t)first + 1}, to = {.id = (uint64_t)second + 1};
     o = (rife_output){.plane = {alpha}, .stride = {stride}};
-    status = alpha ? rife_interpolate(s->engine, first_opaque ? &white : &from, second_opaque ? &white : &to, t, s->level, &o) : RIFE_FAILED;
+    status = alpha ? rife_interpolate_one_of(s->engine, first_opaque ? &white : &from, second_opaque ? &white : &to, t, s->level, outputs, &o) : RIFE_FAILED;
     for (int y = 0; !status && y < s->height; ++y)
       for (int x = 0; x < s->width; ++x) {
         uint8_t *const pixel = pixels + y * (ptrdiff_t)info.stride + 4 * x, most = alpha[y * stride + 4 * x];
@@ -157,23 +157,28 @@ JNIEXPORT void NATIVE(interpolate)(JNIEnv* env, jobject self, jlong handle, jlon
   if (status) fail(env);
 }
 
-static rife_frame buffered(JNIEnv* env, jobject buffer, jlong id) {
-  return (rife_frame){.id = (uint64_t)id, .buffer = AHardwareBuffer_fromHardwareBuffer(env, buffer), .full_range = 1};  // which only RGBA needs to be told
+static rife_frame buffered(JNIEnv* env, jobject buffer, jlong id, jboolean full) {
+  return (rife_frame){.id = (uint64_t)id, .buffer = AHardwareBuffer_fromHardwareBuffer(env, buffer), .full_range = full};
 }
 
-JNIEXPORT jboolean NATIVE(followsBuffers)(JNIEnv* env, jobject self, jlong handle, jobject first, jlong first_id, jobject second, jlong second_id) {
-  const rife_frame a = buffered(env, first, first_id), b = buffered(env, second, second_id);
+JNIEXPORT jint NATIVE(shown)(JNIEnv* env, jclass type, jlong from, jlong to, jlong time) {
+  return (jint)rife_shown_at(0, (to - from) * 1e-6, (time - from) * 1e-6);
+}
+
+JNIEXPORT jboolean NATIVE(followsBuffers)(JNIEnv* env, jobject self, jlong handle, jobject first, jlong first_id, jboolean first_full, jobject second,
+                                          jlong second_id, jboolean second_full) {
+  const rife_frame a = buffered(env, first, first_id, first_full), b = buffered(env, second, second_id, second_full);
   rife_change change;
-  if (rife_compare_on_gpu(((const session*)(intptr_t)handle)->engine, &a, &b, &change)) fail(env);
-  return change.cut <= kCut && change.brightest >= kSame;
+  if (rife_compare_on_gpu(((const session*)(intptr_t)handle)->engine, &a, &b, &change)) return fail(env), 0;
+  return rife_motion_of(change) == RIFE_MOVES;
 }
 
-JNIEXPORT void NATIVE(interpolateBuffers)(JNIEnv* env, jobject self, jlong handle, jobject first, jlong first_id, jobject second, jlong second_id, jfloat t,
-                                          jobject out) {
+JNIEXPORT void NATIVE(interpolateBuffers)(JNIEnv* env, jobject self, jlong handle, jobject first, jlong first_id, jboolean first_full, jobject second,
+                                          jlong second_id, jboolean second_full, jfloat t, jint outputs, jobject out) {
   const session* const s = (const session*)(intptr_t)handle;
-  const rife_frame a = buffered(env, first, first_id), b = buffered(env, second, second_id);
+  const rife_frame a = buffered(env, first, first_id, first_full), b = buffered(env, second, second_id, second_full);
   rife_output o = {.buffer = AHardwareBuffer_fromHardwareBuffer(env, out)};
-  if (rife_interpolate(s->engine, &a, &b, t, s->level, &o)) fail(env);
+  if (rife_interpolate_one_of(s->engine, &a, &b, t, s->level, outputs, &o)) fail(env);
 }
 
 #ifdef __ANDROID__

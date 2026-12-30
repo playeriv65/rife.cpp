@@ -30,7 +30,7 @@ class RifeTest {
     private fun picture(width: Int = 4, config: Bitmap.Config = Bitmap.Config.ARGB_8888) = Bitmap(width, 2, config, false)
 
     @Test fun `a sequence gets the wanted times, holds three frames, stays at a cut, and frees its pictures when it is left`() = runBlocking {
-        library.cut = 3
+        library.still += 3
         val given = List(20) { Rife.Frame(picture(), 1000 + it * 40_000L) }
         val out = rife.frames(given.asFlow(), 50.0).toList()
         assertEquals(List(39) { 1000 + it * 20_000L }, out.map { it.timeUs })
@@ -46,6 +46,17 @@ class RifeTest {
         val job = launch(Dispatchers.Default) { runCatching { rife.frames(given.asFlow(), 50.0).collect { rife.close() } } }
         job.join()
         assertEquals(listOf(1L), library.closed)
+    }
+
+    @Test fun `every picture has its time`() = everyPictureHasItsTime()
+
+    @Test fun `a buffer of a decoder is taken for what it says, and RGBA has all codes`() = runBlocking {
+        fun frame(format: Int, time: Long, full: Boolean = false) = Rife.Frame(HardwareBuffer(4, 2, format), 4, 2, time, fullRange = full)
+        val out = HardwareBuffer(4, 2, 1)
+        rife.interpolate(frame(35, 0), frame(35, 40), 0.5f, out)
+        rife.interpolate(frame(35, 0, true), frame(35, 40), 0.5f, out)
+        rife.interpolate(frame(HardwareBuffer.RGBA_8888, 0), frame(HardwareBuffer.RGBA_8888, 40), 0.5f, out)
+        assertEquals(listOf(false to false, true to false, true to true), library.full)
     }
 
     @Test fun `the buffers of a decoder come back in order, and new frames use one of ours`() = runBlocking {

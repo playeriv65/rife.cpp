@@ -1,3 +1,4 @@
+import CRife
 import CoreMedia
 import CoreVideo
 
@@ -42,6 +43,7 @@ public struct Frames<Source: AsyncSequence>: AsyncSequence where Source.Element 
     private var count = 0  // of the new pictures
     private var first: Shown?
     private var second: (shown: Shown, still: Task<Bool, any Error>)?
+    private var span = 0.0  // s, between the last two pictures
     private var ended = false
     private let ahead = Ahead()
 
@@ -61,21 +63,24 @@ public struct Frames<Source: AsyncSequence>: AsyncSequence where Source.Element 
 
     /// Begins the next new picture, or takes one of the film
     private mutating func step() async throws {
-      let near = 1e-3  // of the time between two pictures: the picture itself is taken
-      let time = (start ?? .zero) + CMTime(seconds: Double(count) / fps, preferredTimescale: 240_000)  // of 24, 25, 30, 60 and 1000 / 1001 of them exact
+      let (origin, rate) = (start ?? .zero, fps)
+      func at(_ n: Int) -> CMTime { origin + CMTime(seconds: Double(n) / rate, preferredTimescale: 240_000) }  // of 24, 25, 30, 60 and 1000/1001 of them exact
+      let time = at(count)
       if let a = first, let (b, still) = second {
         let length = (b.source.time - a.source.time).seconds
         let part = length > 0 ? (time - a.source.time).seconds / length : 1
-        guard part < 1 - near else {
-          (first, second) = (b, nil)
+        let what = rife_shown_at(0, length, (time - a.source.time).seconds)
+        guard what != RIFE_SECOND else {
+          (first, second, span) = (b, nil, length)
           return
         }
+        let more = [count - 1, count + 1].contains { rife_shown_at(0, length, (at($0) - a.source.time).seconds) == RIFE_NEW }
         count += 1
         ahead.tasks.append(
           Task { [interpolator] in
-            guard part >= near, try await !still.value else { return TimedPicture(a.source.picture, at: time) }
+            guard what == RIFE_NEW, try await !still.value else { return TimedPicture(a.source.picture, at: time) }
             try Task.checkCancellation()
-            return TimedPicture(try await interpolator.interpolate(a.frame, b.frame, at: Float(part)), at: time)
+            return TimedPicture(try await interpolator.interpolate(a.frame, b.frame, at: Float(part), outputs: more ? 2 : 1), at: time)
           })
       } else if let source = try await film.next() {
         let shown = Shown(source: source, frame: try await interpolator.prepare(source.picture))
@@ -86,7 +91,9 @@ public struct Frames<Source: AsyncSequence>: AsyncSequence where Source.Element 
         }
       } else {
         ended = true
-        if let last = first?.source, abs((time - last.time).seconds) * fps < near { ahead.tasks.append(Task { TimedPicture(last.picture, at: time) }) }
+        if let last = first?.source, rife_shown_at(0, span, (time - last.time).seconds) == RIFE_FIRST {
+          ahead.tasks.append(Task { TimedPicture(last.picture, at: time) })
+        }
       }
     }
   }

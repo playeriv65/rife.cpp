@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "failure.h"
+#include "shown.h"
 #include "speed_curve.h"
 #include "timeline.h"
 
@@ -58,8 +59,6 @@ inline bool changes(const Fraction& rate, const Fraction& own, const Fraction& g
   return !same(rate, own) || !same(own, grid);
 }
 
-constexpr double kNear = 1e-3;  // of the time between two frames: the frame itself is shown
-
 // The caller reads the source frames in order and holds the last two of them; output frames are asked for in order:
 //   while (rate.wants(n)) the next source frame ? rate.add(its time) : rate.end();
 //   rate.at(n)
@@ -97,13 +96,18 @@ class NewRate {
     if (ended_) return Position{count_ - 1, 0};
     return Position{count_ - 2, (now - before_) / (last_ - before_)};
   }
-  // How close to a source frame output frame n shows that one instead of a new one. Where the video is sped up, a few percent of the way to the next output
-  // frame
-  double near_enough(int64_t n) const {
-    const double speed = curve_.speed(time(n) - from_);
-    return speed > 1 ? std::clamp(0.05 * speed / rate_ / (last_ - before_), kNear, 0.1) : kNear;
+  // What is shown there, `t` of the way between the last two source frames: they are as far apart as the result shows them
+  Shown shown(double t) const {
+    if (ended_ || count_ < 2) return Shown::kFirst;
+    const double between = (last_ - before_) / curve_.speed(before_ + t * (last_ - before_) - from_);
+    return shown_at(0, between, t * between);
   }
-  int beside(int64_t n) const;  // new_frames_beside: of those that `shown_at` calls new
+  int beside(int64_t n) const {  // new_frames_beside
+    return new_frames_beside(n, [&](int64_t m) {
+      const std::optional<Position> p = at(m);
+      return p && shown(p->t) == Shown::kNew ? p : std::nullopt;
+    });
+  }
 
  private:
   static constexpr double kRounding = 1e-6;
@@ -114,17 +118,3 @@ class NewRate {
   int64_t count_ = 0;
   bool ended_ = false;
 };
-
-enum class Shown { kFirst, kNew, kSecond };
-// follows: the second frame is neither another scene nor the same picture again
-inline Shown shown_at(double t, bool follows, double near = kNear) {
-  if (t <= near || !follows) return Shown::kFirst;
-  return t < 1 - near ? Shown::kNew : Shown::kSecond;
-}
-
-inline int NewRate::beside(int64_t n) const {
-  return new_frames_beside(n, [&](int64_t m) {
-    const std::optional<Position> p = at(m);
-    return p && shown_at(p->t, true, near_enough(m)) == Shown::kNew ? p : std::nullopt;
-  });
-}

@@ -86,11 +86,68 @@ bool given(const char* model, int w, int h, int buffer_w, int buffer_h) {
   return !most;
 }
 
+AHardwareBuffer* screen(int w, int h) {  // for an output
+  AHardwareBuffer_Desc d = {};
+  d.width = static_cast<uint32_t>(w), d.height = static_cast<uint32_t>(h), d.layers = 1, d.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+  d.usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER | AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN;
+  AHardwareBuffer* buffer = nullptr;
+  NEED(!AHardwareBuffer_allocate(&d, &buffer));
+  return buffer;
+}
+// The most by which RGB in a buffer is off that of the planes, by BT.709
+float difference(AHardwareBuffer* buffer, const Planes& planes, bool turned, bool full_range) {
+  const int w = planes.w, h = planes.h;
+  AHardwareBuffer_Desc d = {};
+  AHardwareBuffer_describe(buffer, &d);
+  void* pixels = nullptr;
+  NEED(!AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, nullptr, &pixels));
+  const float black = full_range ? 0 : 16, light = full_range ? 255 : 219, colour = full_range ? 255 : 224;
+  float most = 0;
+  for (int y = 0; y < h; ++y)
+    for (int x = 0; x < w; ++x) {
+      const float luma = (planes.y[y * w + x] - black) / light, cb = (at(planes.u, w / 2, h / 2, (x + 0.5f) / 2, (y + 0.5f) / 2) - 128) / colour,
+                  cr = (at(planes.v, w / 2, h / 2, (x + 0.5f) / 2, (y + 0.5f) / 2) - 128) / colour;
+      const float red = luma + 1.5748f * cr, blue = luma + 1.8556f * cb, green = (luma - 0.2126f * red - 0.0722f * blue) / 0.7152f;
+      const size_t place = turned ? size_t{1} * x * d.stride + (h - 1 - y) : size_t{1} * y * d.stride + x;
+      const uint8_t* const p = static_cast<const uint8_t*>(pixels) + 4 * place;
+      const float wanted[] = {red, green, blue};
+      for (int i = 0; i < 3; ++i) most = std::max(most, std::abs(p[i] - 255 * std::clamp(wanted[i], 0.f, 1.f)));
+    }
+  AHardwareBuffer_unlock(buffer, nullptr);
+  return most;
+}
+// Films of either range one after the other in one engine, as an app plays them
+bool ranges(const char* model) {
+  const int w = 1920, h = 1080;
+  const rife_video video = {w, h, 8, 1, 1, 0, 0, 0, 0};
+  rife_options options = {};
+  options.model = model, options.cache = ".";
+  rife* const r = rife_open(&options, &video);
+  NEED(r);
+  const Planes p = picture(w, h, 0);
+  AHardwareBuffer *const buffer = decoded(p, w, h), *const shown = screen(w, h);
+  bool right = true;
+  uint64_t id = 0;
+  for (const int full : {0, 1, 0}) {
+    rife_frame f = {};
+    f.id = ++id, f.buffer = buffer, f.full_range = full, f.chroma_location = 1;
+    rife_output out = {};
+    out.buffer = shown;
+    NEED(!rife_pass(r, &f, &out));
+    const float most = difference(shown, p, false, full != 0);
+    std::printf("{\"full_range\": %d, \"largest_difference\": %.2f}\n", full, most);
+    right &= most < 1;
+  }
+  AHardwareBuffer_release(buffer), AHardwareBuffer_release(shown), rife_close(r);
+  return right;
+}
+
 int main(int argc, char** argv) {
   NEED(argc == 2);
   bool right = true;
   const int inputs[][4] = {{1920, 1080, 1920, 1080}, {1920, 1012, 1920, 1024}, {1916, 800, 1920, 816}};  // frame, buffer
   for (const auto& [w, h, buffer_w, buffer_h] : inputs) right &= given(argv[1], w, h, buffer_w, buffer_h);
+  right &= ranges(argv[1]);
   const int sizes[][4] = {{1920, 1080, 1920, 1080}, {3840, 2160, 2260, 1272}, {1280, 718, 1280, 718}};  // of the frames, of the output
   for (const auto& [from_w, from_h, w, h] : sizes) {
     const rife_video video = {w, h, 8, 1, 1, 0, from_w, from_h, 0};
@@ -106,30 +163,12 @@ int main(int argc, char** argv) {
     memory.stride[1] = memory.stride[2] = w / 2;
     NEED(!rife_interpolate(r, &a, &b, 0.4f, 0, &memory));
     for (const bool turned : {false, true}) {
-      AHardwareBuffer_Desc d = {};
-      d.width = static_cast<uint32_t>(turned ? h : w), d.height = static_cast<uint32_t>(turned ? w : h), d.layers = 1,
-      d.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
-      d.usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER | AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN;
-      AHardwareBuffer* buffer = nullptr;
-      NEED(!AHardwareBuffer_allocate(&d, &buffer));
+      AHardwareBuffer* const buffer = screen(turned ? h : w, turned ? w : h);
       rife_output out = {};
       out.buffer = buffer;
       NEED(!rife_interpolate(r, &a, &b, 0.4f, 0, &out));
-      AHardwareBuffer_describe(buffer, &d);
-      void* pixels = nullptr;
-      NEED(!AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, nullptr, &pixels));
-      float most = 0;
-      for (int y = 0; y < h; ++y)
-        for (int x = 0; x < w; ++x) {
-          const float luma = (made.y[y * w + x] - 16) / 219.f, cb = (at(made.u, w / 2, h / 2, (x + 0.5f) / 2, (y + 0.5f) / 2) - 128) / 224,
-                      cr = (at(made.v, w / 2, h / 2, (x + 0.5f) / 2, (y + 0.5f) / 2) - 128) / 224;
-          const float red = luma + 1.5748f * cr, blue = luma + 1.8556f * cb, green = (luma - 0.2126f * red - 0.0722f * blue) / 0.7152f;  // BT.709
-          const size_t place = turned ? size_t{1} * x * d.stride + (h - 1 - y) : size_t{1} * y * d.stride + x;
-          const uint8_t* const p = static_cast<const uint8_t*>(pixels) + 4 * place;
-          const float wanted[] = {red, green, blue};
-          for (int i = 0; i < 3; ++i) most = std::max(most, std::abs(p[i] - 255 * std::clamp(wanted[i], 0.f, 1.f)));
-        }
-      AHardwareBuffer_unlock(buffer, nullptr), AHardwareBuffer_release(buffer);
+      const float most = difference(buffer, made, turned, false);
+      AHardwareBuffer_release(buffer);
       std::printf("{\"buffer\": \"%dx%d%s\", \"largest_difference\": %.2f}\n", w, h, turned ? ", turned" : "", most);
       right &= most < 1;
     }

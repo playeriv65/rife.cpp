@@ -17,9 +17,6 @@ import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
 
-/** A frame whose time is no further than this from that of a given one is the given one: a thousandth of the time between them, as in all programs of rife.cpp. */
-private const val NEAR = 1e-3
-
 /** [follows]: whether it does from the frame before by movement */
 private class Held(val frame: Frame, val picture: Engine.Picture, val follows: Boolean)
 
@@ -27,7 +24,7 @@ private class Held(val frame: Frame, val picture: Engine.Picture, val follows: B
  * The frames of [input] at other times. [open] gives an engine for a kind of video, which goes to [close] at the end; [times], ascending, begin when the
  * first frame is there. While the GPU computes between two frames the next one is read and prepared, and not more: the GPU holds three.
  */
-internal fun interpolated(input: Flow<Frame>, open: (Video) -> Engine, close: (Engine) -> Unit, times: (first: Long) -> Iterator<Long>): Flow<Frame> = flow {
+internal fun interpolated(library: Library, input: Flow<Frame>, open: (Video) -> Engine, close: (Engine) -> Unit, times: (first: Long) -> Iterator<Long>): Flow<Frame> = flow {
     var engine: Engine? = null
     val taken = ConcurrentLinkedQueue<Frame>()
     val held = ConcurrentLinkedQueue<Engine.Picture>()
@@ -40,7 +37,7 @@ internal fun interpolated(input: Flow<Frame>, open: (Video) -> Engine, close: (E
             runInterruptible(Dispatchers.IO) {
                 val ready = engine ?: open(frame.video).also { engine = it }.also(Engine::await)
                 require(frame.video == ready.video) { "the frames have different sizes or formats" }
-                val picture = if (frame.buffer != null) ready.prepare(frame.buffer) else ready.prepare(frame.bitmap!!)
+                val picture = if (frame.buffer != null) ready.prepare(frame.buffer, frame.fullRange) else ready.prepare(frame.bitmap!!)
                 held += picture
                 Held(frame, picture, last?.let { ready.follows(it, picture) } == true).also { last = picture }
             }
@@ -48,30 +45,42 @@ internal fun interpolated(input: Flow<Frame>, open: (Video) -> Engine, close: (E
         var before: Held? = null
         var wanted: Iterator<Long> = emptyList<Long>().iterator()
         var next: Long? = null
-        fun advance() { next = if (wanted.hasNext()) wanted.next() else null }
+        var made: Long? = null // the time before that
+        var after: Long? = null
+        var span = 0L // between the last two frames
+        fun advance() {
+            made = next
+            next = after
+            after = if (wanted.hasNext()) wanted.next() else null
+        }
         prepared.buffer(Channel.RENDEZVOUS).collect { now ->
             val a = before
             if (a == null) {
                 wanted = times(now.frame.timeUs)
                 advance()
+                advance()
             } else {
                 require(now.frame.timeUs > a.frame.timeUs) { "the times of the frames do not ascend" }
                 val used = engine!!
-                suspend fun between(t: Float, time: Long) = runInterruptible(Dispatchers.IO) {
-                    if (a.picture.buffer == null) Frame(used.interpolate(a.picture, now.picture, t), time)
+                suspend fun between(t: Float, time: Long, outputs: Int) = runInterruptible(Dispatchers.IO) {
+                    if (a.picture.buffer == null) Frame(used.interpolate(a.picture, now.picture, t, outputs), time)
                     else {
                         val out = new ?: used.video.buffer().also { new = it }
-                        used.interpolate(a.picture, now.picture, t, out)
+                        used.interpolate(a.picture, now.picture, t, outputs, out)
                         Frame(out, used.video.width, used.video.height, time, used.video.bits)
                     }
                 }
                 while (true) {
                     val time = next ?: break
                     val t = (time - a.frame.timeUs).toDouble() / (now.frame.timeUs - a.frame.timeUs)
-                    if (t >= 1 - NEAR) break
-                    emit(if (t > NEAR && now.follows) between(t.toFloat(), time) else a.frame.at(time))
+                    fun shown(at: Long) = library.shownAt(a.frame.timeUs, now.frame.timeUs, at)
+                    val shown = shown(time)
+                    val more = listOfNotNull(made, after).any { shown(it) == Rife.Shown.NEW }
+                    if (shown == Rife.Shown.SECOND) break
+                    emit(if (shown == Rife.Shown.NEW && now.follows) between(t.toFloat(), time, if (more) 2 else 1) else a.frame.at(time))
                     advance()
                 }
+                span = now.frame.timeUs - a.frame.timeUs
                 used.release(a.picture)
                 held -= a.picture
                 done(a.frame)
@@ -80,7 +89,7 @@ internal fun interpolated(input: Flow<Frame>, open: (Video) -> Engine, close: (E
         }
         val final = before?.frame
         val end = next
-        if (final != null && end != null && end <= final.timeUs + 1) emit(final.at(end)) // times are rounded to microseconds
+        if (final != null && end != null && library.shownAt(final.timeUs, final.timeUs + span, end) == Rife.Shown.FIRST) emit(final.at(end))
     } finally {
         engine?.let {
             held.forEach(it::release)
@@ -89,12 +98,6 @@ internal fun interpolated(input: Flow<Frame>, open: (Video) -> Engine, close: (E
         new?.close()
         taken.toList().forEach(::done)
     }
-}
-
-private fun Frame.at(time: Long) = when {
-    time == timeUs -> this
-    buffer != null -> Frame(buffer, width, height, time, bits)
-    else -> Frame(bitmap!!, time)
 }
 
 /** For a new frame of this kind. */

@@ -266,9 +266,17 @@ export class Rife {
 
   // Records what makes the frame at time t between a (0) and b (1) into `output`, and submits it. `record` adds what is to be done with the frame. Returns, when the GPU
   // is done, the milliseconds that it took from the first launch to the last one, 0 where the browser does not tell. With `timings` every launch is timed on its own,
-  // and all of them together take longer
-  async interpolate(a: Frame, b: Frame, t: number, level: number, record?: (encoder: GPUCommandEncoder) => void, timings?: Timing[]): Promise<number> {
-    const steps = this.plan.interpolate(a.id, b.id, t, level, this.fullRange);
+  // and all of them together take longer. outputs: how many frames there will be between the two (rife_interpolate_one_of)
+  async interpolate(
+    a: Frame,
+    b: Frame,
+    t: number,
+    level: number,
+    record?: (encoder: GPUCommandEncoder) => void,
+    timings?: Timing[],
+    outputs = 0,
+  ): Promise<number> {
+    const steps = this.plan.interpolate(a.id, b.id, t, level, outputs, this.fullRange);
     if (a.id !== this.begun.a && !this.plan.begun) this.begun.parts = [];
     const before: Promise<number>[] = [];
     while (a.id === this.begun.a && this.begun.parts.length) before.push(this.goOn());
@@ -283,7 +291,7 @@ export class Rife {
     const ms = (await Promise.all(before)).reduce((x, y) => x + y, own);
     const fast = this.plan.moved(a.id, b.id, data.reduce((x, y) => x + y, 0) / data.length);
     if (stamps) timings.push(...(await stamps.read()));
-    return shared && fast ? ms + (await this.interpolate(a, b, t, level, record, timings)) : ms;
+    return shared && fast ? ms + (await this.interpolate(a, b, t, level, record, timings, outputs)) : ms;
   }
 
   // For causes.ts, without timestamps: what every launch of a new frame takes, by many of it in a row, at least `ms` of them
@@ -332,8 +340,8 @@ export class Rife {
   }
   // Of a frame that follows another, whose half is done
   private steps(level: number) {
-    this.plan.interpolate(0, 1, 0.5, level, this.fullRange);
-    return this.plan.interpolate(1, 2, 0.5, level, this.fullRange).filter((s) => 'launch' in s);
+    this.plan.interpolate(0, 1, 0.5, level, 0, this.fullRange);
+    return this.plan.interpolate(1, 2, 0.5, level, 0, this.fullRange).filter((s) => 'launch' in s);
   }
 
   // Which level the next frame takes: the best one up to `best` that has kept to `most` milliseconds per new frame, of those that are worth their time; -1 if only one that is not ready would do. It needs to know what a frame takes alone (`choose`)

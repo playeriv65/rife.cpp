@@ -159,7 +159,13 @@ struct VulkanEngine::State {
   Prepared<Ahead> ahead;
   class Recording;
   int place(Recording& work, int i, const rife_frame& f, int keep);
-  void deliver(Recording& work, const rife_output& out, int chroma_location);
+  void deliver(Recording& work, const rife_output& out, int slot, int chroma_location);  // slot: the frame with its colours
+  bool full_range(const rife_frame& f, [[maybe_unused]] int slot) const {
+#ifdef __ANDROID__
+    if (f.buffer && !frames.samples) return system->full_range(slot);  // the buffer says it
+#endif
+    return f.full_range != 0;
+  }
   void submit(Recording& work);
   struct Unsent {  // with `order`: what a recording was to leave there is not there if the GPU never gets it, because something failed
     State& s;
@@ -786,7 +792,7 @@ int VulkanEngine::State::place(Recording& work, int i, const rife_frame& f, int 
     vk.barrier(c);
     for (const Launch& l : frames.unpack(slot, frames.packed_bytes, frames.packed)) work.add(l);
   } else if (f.buffer) {
-    system_buffers().read(c, work.job.number, i, f.buffer, slot);
+    system_buffers().read(c, work.job.number, i, f.buffer, slot, f.full_range != 0);
   }
 #elif defined(RIFE_SHARED_FRAMES)
   if (f.shared) shared.read(c, work.job.number, i, *f.shared, slot);
@@ -834,17 +840,17 @@ int VulkanEngine::State::place(Recording& work, int i, const rife_frame& f, int 
 }
 
 // Records: the planes in frames.output to where the frame goes: memory of the GPU, or else the job's own
-void VulkanEngine::State::deliver(Recording& work, const rife_output& out, int chroma_location) {
+void VulkanEngine::State::deliver(Recording& work, const rife_output& out, int slot, int chroma_location) {
 #ifdef __ANDROID__
   if (out.buffer && frames.samples) {
     for (const Launch& l : frames.pack(frames.packed_bytes, frames.packed_output)) work.add(l);
     vk.barrier(work.commands());
     system_buffers().write_samples(work.commands(), out.buffer);
   } else if (out.buffer) {
-    system_buffers().write(work.commands(), work.job.number, out.buffer, chroma_location);
+    system_buffers().write(work.commands(), work.job.number, out.buffer, slot, chroma_location);
   }
 #else
-  (void)chroma_location;
+  (void)slot, (void)chroma_location;
 #endif
 #ifdef RIFE_SHARED_FRAMES
   if (out.shared) shared.write(work.commands(), work.job.number, *out.shared);
@@ -920,7 +926,7 @@ void VulkanEngine::State::hand_over(const Job& job, const rife_output& out) {
 // Records: an area of the planes in frames.output by another method
 void VulkanEngine::State::compute_beside(Recording& work, const int slots[2], const rife_frame& a, const rife_frame& b, float t, const Beside& beside) {
   const uint64_t ids[] = {a.id, b.id};
-  for (const Launch& l : opponents->beside(beside.method, slots, ids, t, a.full_range != 0, a.chroma_location, beside.area)) work.add(l);
+  for (const Launch& l : opponents->beside(beside.method, slots, ids, t, full_range(a, slots[0]), a.chroma_location, beside.area)) work.add(l);
 }
 #endif
 
@@ -944,7 +950,7 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
     const rife_frame& f = *pair[i];
     const int slot = slots[i] = place(work, i, f, slots[1 - i]);
     if (speed.sized->encoded[slot] != f.id) {
-      for (const Launch& l : network.encode(slot, f.full_range != 0, f.chroma_location)) work.add(l);
+      for (const Launch& l : network.encode(slot, full_range(f, slot), f.chroma_location)) work.add(l);
       speed.sized->encoded[slot] = f.id;
     }
   }
@@ -966,7 +972,7 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
   (void)beside;
 #endif
   vk.barrier(work.commands());
-  deliver(work, out, a.chroma_location);
+  deliver(work, out, slots[0], a.chroma_location);
   vk.copy(work.commands(), frames.motion, job.motion, frames.motion.size);
   const double ms = run_and_wait(work, lock, [&] { network.meanwhile(); });
   const float* const motions = reinterpret_cast<const float*>(job.motion.host);
@@ -1080,7 +1086,7 @@ double VulkanEngine::pass(const rife_frame& a, const rife_output& out) {
     s.vk.copy(work.commands(), s.frames.slot[slot].plane[p], s.frames.output, static_cast<size_t>(plane.at) * 4, plane.row_words * 4 / plane.bytes);
   }
   s.vk.barrier(work.commands());
-  s.deliver(work, out, a.chroma_location);
+  s.deliver(work, out, slot, a.chroma_location);
   const double ms = s.run_and_wait(work, lock);
   lock.unlock();
   s.hand_over(job, out);

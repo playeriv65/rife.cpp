@@ -22,9 +22,11 @@
 #endif
 
 #include "checked.h"
+#include "core/compare.h"
 #include "core/failure.h"
 #include "core/levels.h"
 #include "core/model.h"
+#include "core/shown.h"
 #include "engine/engine.h"
 #include "tuned.h"
 
@@ -486,6 +488,9 @@ rife_status rife_compare_on_gpu(rife* r, const rife_frame* a, const rife_frame* 
     *change = r->engine()->compare(*a, *b);
   });
 }
+
+rife_motion rife_motion_of(rife_change change) { return motion_of(change); }
+rife_shown rife_shown_at(double from, double to, double time) { return static_cast<rife_shown>(shown_at(from, to, time)); }
 
 int rife_levels(const rife* r) { return r->levels.size(); }
 

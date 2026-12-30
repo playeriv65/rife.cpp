@@ -20,20 +20,35 @@ import threading
 import warnings
 import weakref
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
 
-from .library import BACKEND, BGR, PARTS, PROCESSOR, RGB, WRONG_PICTURE, Error, Library, Video, frame, prepared
+from .library import (
+    BACKEND,
+    BGR,
+    CUT,
+    FIRST,
+    MOVES,
+    NEW,
+    PARTS,
+    PROCESSOR,
+    RGB,
+    SECOND,
+    WRONG_PICTURE,
+    Error,
+    Library,
+    Video,
+    frame,
+    prepared,
+)
 
 __all__ = ['PARTS', 'Error', 'Interpolator', 'Picture', 'count', 'devices']
 
 HERE = Path(__file__).parent
 MODEL = HERE / 'rife-4.25-lite-enhanced-20261223.gguf'
-NEAR = 1e-3  # of the time between two pictures: the picture itself is taken
-CUT, SAME = 0.8, 1  # limits for rife_compare, src/core/compare.h
 IDS = itertools.count()
 
 
@@ -102,7 +117,17 @@ def same_gpu(library, gpu, torch):
 
 def count(pictures, factor):
     """How many pictures `Interpolator.frames` makes of so many"""
-    return max(0, math.ceil((pictures - 1 + NEAR) * factor))
+    if not pictures:
+        return 0
+    last, shown_at = pictures - 1, loaded(BACKEND).lib.rife_shown_at
+    n = math.ceil(last * factor)  # and the one at the last picture, if there is one
+    return n + (shown_at(last, last + 1, n / factor) == FIRST)
+
+
+def done(value):
+    future = Future()
+    future.set_result(value)
+    return future
 
 
 class Picture:
@@ -239,12 +264,13 @@ class Interpolator:
             weakref.WeakValueDictionary()
         )  # by the kind of their pictures: the last one, and those that still have pictures
 
-    def __call__(self, first, second, time=0.5, out=None):
-        """The picture at `time`: 0 is the first, 1 the second one. `out`: memory for it, an array like them. Who wants several pictures between the same two, or has a stream of
+    def __call__(self, first, second, time=0.5, out=None, outputs=0):
+        """The picture at `time`: 0 is the first, 1 the second one. `out`: memory for it, an array like them. `outputs`: how many pictures there will
+        be between the two, if you know: a single one is computed for its own time, several share work. Who wants several pictures between the same two, or has a stream of
         them, gives each as a Picture"""
         first, second = (p if isinstance(p, Picture) else Picture.lent(p) for p in (first, second))
         self._choose(first)
-        return self._between(first, second, time, out)
+        return self._between(first, second, time, out, outputs)
 
     def picture(self, source, bgr=False):
         """The picture in the memory of the network, for several calls, as a stream has them: copied once, straight to where the GPU reads it, which begins to work on it at once.
@@ -268,19 +294,24 @@ class Interpolator:
             raise ValueError(f'factor is {factor}, less than 1')
         n = 0
         a = None
+        shown_at = self.library.lib.rife_shown_at
         with ThreadPoolExecutor(3) as threads:  # one copies in, one computes, one copies out
             waiting = deque()
             for i, source in enumerate(pictures):
                 b = self.picture(source)
-                while a is not None and (t := n / factor - (i - 1)) < 1 - NEAR:
-                    waiting.append(threads.submit(self._shown, a, b, t, cuts))
+                while a is not None and (shown := shown_at(i - 1, i, n / factor)) != SECOND:
+                    t = n / factor - (i - 1)
+                    outputs = 2 if NEW in [shown_at(i - 1, i, m / factor) for m in (n - 1, n + 1)] else 1  # or more
+                    waiting.append(
+                        threads.submit(self._shown, a, b, t, cuts, outputs) if shown == NEW else done(a.source)
+                    )
                     n += 1
                     if len(waiting) > 6:  # with factor 2 half of them are there already
                         yield waiting.popleft().result()
                 a = b
             while waiting:
                 yield waiting.popleft().result()
-        if a is not None and n / factor - i < NEAR:
+        if a is not None and shown_at(i, i + 1, n / factor) == FIRST:
             yield a.source
 
     def _choose(self, picture):
@@ -307,19 +338,17 @@ class Interpolator:
             stacklevel=3,
         )
 
-    def _shown(self, a, b, t, cuts):
-        if t < NEAR:
-            return a.source
+    def _shown(self, a, b, t, cuts, outputs):
         if a.kind == b.kind:
             if a.network or (self.gpu is not None and a.gpu == b.gpu == self.gpu):
                 change = self._opened(a.kind).compare(a.frame(self.gpu), b.frame(self.gpu))
             else:
                 change = self.library.compare(Video(*a.kind), a.frame(None), b.frame(None))
-            if change.brightest < SAME or (cuts and change.cut > CUT):
+            if self.library.lib.rife_motion_of(change) not in ((MOVES,) if cuts else (MOVES, CUT)):
                 return a.source
-        return self._between(a, b, t)
+        return self._between(a, b, t, None, outputs)
 
-    def _between(self, a, b, time, out=None):
+    def _between(self, a, b, time, out, outputs):
         if a.kind != b.kind:
             raise ValueError('the two pictures differ in size or type')
         network = self._opened(a.kind)
@@ -327,7 +356,7 @@ class Interpolator:
             raise ValueError('a picture belongs to another Interpolator')
         level = network.find_level(self.level).level
         frames = a.frame(self.gpu), b.frame(self.gpu)
-        return a.filled(lambda made: network.interpolate(*frames, time, level, [made]), self.gpu, out)
+        return a.filled(lambda made: network.interpolate(*frames, time, level, [made], outputs), self.gpu, out)
 
     def _opened(self, kind):
         with self.lock:

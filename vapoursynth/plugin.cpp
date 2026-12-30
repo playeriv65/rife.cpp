@@ -217,7 +217,8 @@ void request(const Filter& d, Request& r, int n, VSFrameContext* ctx, const VSAP
   const Duration step{d.out.fpsDen, d.out.fpsNum};
   const auto at = [&](int64_t m) -> std::optional<Position> {
     if (d.by_time) return d.keep ? d.starts.at_keeping(m, step) : d.starts.at(m, step);
-    return d.keep ? d.step.at_keeping(m) : d.step.at(m);
+    if (d.keep) return d.step.at_keeping(m);
+    return d.target ? settled(d.step.at(m), Duration{d.in.fpsDen, d.in.fpsNum}.seconds()) : d.step.at(m);
   };
   r.at = at(n), r.beside = new_frames_beside(n, at);
   if (!r.at) {

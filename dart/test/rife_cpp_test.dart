@@ -50,6 +50,21 @@ Picture still(int i, {bool noise = false, int height = height}) {
   );
 }
 
+/// Blocks of random brightness that move by 2 pixels a picture; another [scene] has others.
+Picture blocks(int scene, int moved, double time) {
+  final random = Random(scene), light = List.generate(100, (_) => 20 + random.nextInt(216));
+  return Picture(
+    Uint8List.fromList([
+      for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++) ...List.filled(3, light[y ~/ 12 * 10 + (x + 24 - 2 * moved) ~/ 12]),
+    ]),
+    width,
+    height,
+    order: RifeOrder.rgb,
+    time: time,
+  );
+}
+
 /// How many frames the network holds that were given ahead.
 int held() => log('prepare').length - log('release').length;
 
@@ -84,6 +99,36 @@ void main() {
     expect(await between.frames(Stream.fromIterable([still0, again]), fps: 96).toList(), hasLength(5));
     expect(log('frame'), hasLength(before));
   });
+
+  for (final line in File('../tests/times.tsv').readAsLinesSync().where((line) => !line.startsWith('#'))) {
+    final [name, _, fps, times, marks, out] = line.split('\t');
+    test('frames: every picture has its time: $name', () async {
+      var (scene, moved) = (0, 0);
+      final film = <Picture>[];
+      for (final (i, ms) in times.split(' ').indexed) {
+        if (i > 0 && marks[i - 1] == 'm') moved++;
+        if (i > 0 && marks[i - 1] == 'c') scene++;
+        film.add(blocks(scene, moved, double.parse(ms) / 1e3));
+      }
+      final calls = log('frame').length;
+      final made = await between.frames(Stream.fromIterable(film), fps: double.parse(fps)).toList();
+      final shown = [
+        for (final p in made)
+          (((p.time - film[0].time) * 1e6).round(), film.indexWhere((given) => identical(given.bytes, p.bytes))),
+      ];
+      expect(shown, [
+        for (final one in out.split(' '))
+          (int.parse(one.split('=')[0]), one.endsWith('+') ? -1 : int.parse(one.split('=')[1])),
+      ]);
+      final fresh = [
+        for (final one in out.split(' '))
+          if (one.endsWith('+')) one.split('=')[1],
+      ];
+      expect([
+        for (final line in log('frame').skip(calls)) int.parse(line.split(' ').last),
+      ], unorderedEquals([for (final one in fresh) min(2, fresh.where((other) => other == one).length)]));
+    });
+  }
 
   test('frames: a listener that waits stops the input, and one that leaves frees everything', () async {
     var given = 0, most = 0, ended = false;

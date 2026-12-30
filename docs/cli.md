@@ -238,7 +238,7 @@ program `curl`, on Windows that of the system with the proxy of the system setti
 
 The writing actions take `input` and `output`. Without `output` the file goes beside the input under the input's name with an addition that says what was done. The container is that of the
 input where it can hold the result (mp4, mov, m4v), else mkv. All return `output`, `frames`, `fps`, `duration_s`, `codec`, `size_mb`; a dry run returns the same as estimates and `expected_s`,
-the time the work will take. `not_kept` lists what of the video the result does not have: `alpha`, `4:4:4` or `4:2:2` (the result has less colour), the depth such as `12 bit`, `HDR metadata` (mastering display, MaxCLL and MaxFALL: ffmpeg writes them from 9.0 on), `HDR10+` and `Dolby Vision` (data that change with the picture; what is left is the HDR10, HLG or SDR picture that they belong to), `subtitles`. Without `--progress` a line
+the time the work will take. `video.interpolate`, `video.compare` and `video.slow_motion` also name what was used: `level` (`720/4`), `device`, `processor` (whether that is the processor and no GPU) and `encoder` of ffmpeg. `not_kept` lists what of the video the result does not have: `alpha`, `4:4:4` or `4:2:2` (the result has less colour), the depth such as `12 bit`, `HDR metadata` (mastering display, MaxCLL and MaxFALL: ffmpeg writes them from 9.0 on), `HDR10+` and `Dolby Vision` (data that change with the picture; what is left is the HDR10, HLG or SDR picture that they belong to), `subtitles`. Without `--progress` a line
 on stderr says it before the work begins.
 
 | action | parameter | default | |

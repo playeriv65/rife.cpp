@@ -7,7 +7,7 @@ from fractions import Fraction
 
 import numpy as np
 import pytest
-from conftest import built
+from conftest import FILMS, built
 
 HOURS = 2
 FILM, TV = Fraction(1001, 24000), Fraction(1001, 30000)
@@ -107,16 +107,16 @@ def test_a_clip_with_a_rate(timeline):
 
 
 def by_file(timeline, times, fps, rate, grid=None, tick=1e-3, curve='0:1', between=(0, np.inf), slowest=1):
-    """Source frame and way to the next one [0, 1) of every output frame of a file, and how close to a frame that one is shown"""
+    """Source frame, way to the next one [0, 1) and what is shown there, of every output frame of a file"""
     times = array(times, float)
     count = int((times[-1] - times[0] + 1) / slowest * float(rate)) + 2
-    frame, t, near = np.zeros(count, np.int64), np.zeros(count), np.zeros(count)
+    frame, t, what = np.zeros(count, np.int64), np.zeros(count), np.zeros(count, np.int32)
     pair = lambda f: pointer(array([Fraction(f).numerator, Fraction(f).denominator]))  # noqa: E731
     timeline.by_file.restype = c.c_int64
     n = timeline.by_file(
-        pointer(times), c.c_int64(len(times)), pair(fps), pair(grid or fps), c.c_double(tick), pair(rate), curve.encode(), *map(c.c_double, between), pointer(frame), pointer(t), pointer(near),
+        pointer(times), c.c_int64(len(times)), pair(fps), pair(grid or fps), c.c_double(tick), pair(rate), curve.encode(), *map(c.c_double, between), pointer(frame), pointer(t), pointer(what),
     )  # fmt: skip
-    return frame[:n], t[:n], near[:n]
+    return frame[:n], t[:n], what[:n]
 
 
 @pytest.mark.parametrize('start', [0, 1.4])
@@ -198,11 +198,11 @@ def test_a_speed_curve_as_people_write_it(timeline, text, ends):
 
 @pytest.mark.parametrize('start, between', [(0, (0, np.inf)), (0.31, (0, np.inf)), (0.31, (0.8, 3.1))])
 def test_a_file_with_a_speed_curve(timeline, start, between):
-    """Frames of changing length, the first one perhaps later than the sound: every output frame is at the time of the curve, and in
-    fast parts a source frame within a tenth of one is good enough"""
+    """Frames of changing length, the first one perhaps later than the sound: every output frame is at the time of the curve, and shows a source frame that is
+    within a millisecond of it, as the result plays, or an eighth of the way"""
     times = np.cumsum([start, *([0.04, 0.03, 0.05] * 40)])
     text = '0:1 1:0.2 1.5:0.2 2:6 3:1'
-    frame, t, near = by_file(timeline, times, Fraction(25), 50, grid=1000, curve=text, between=between, slowest=0.2)
+    frame, t, what = by_file(timeline, times, Fraction(25), 50, grid=1000, curve=text, between=between, slowest=0.2)
     fine = np.linspace(0, min(times[-1] + 1 / 25, between[1]) - between[0], 100001)
     speed, output, _ = curve_at(timeline, text, fine)
     lead = np.ceil(np.interp(max(start - between[0], 0), fine, output) * 50 - 1e-6) / 50
@@ -210,18 +210,33 @@ def test_a_file_with_a_speed_curve(timeline, start, between):
     wanted = np.interp(lead + np.arange(len(frame)) / 50, output, fine)
     shown = np.interp(frame + t, range(len(times)), times) - between[0]
     assert shown == pytest.approx(np.minimum(wanted, times[-1] - between[0]), abs=1e-5)
-    fast = np.interp(wanted, fine, speed) > 1
-    assert (near[~fast] == 1e-3).all() and near[fast].max() == 0.1
+    long = np.diff(times, append=np.inf)[frame] / np.interp(wanted, fine, speed)
+    off = np.minimum(t, 1 - t) * long / np.minimum(1e-3, long / 8)
+    assert (what[off < 0.99] != 1).all() and (what[off > 1.01] == 1).all()
+
+
+FIRST, NEW, SECOND = range(3)
 
 
 def test_what_is_shown_between_two_frames(timeline):
-    first, new, second = range(3)
-    seen = {
-        (t, follows): timeline.shown_at(c.c_double(t), follows) for t in (0, 5e-4, 0.5, 0.9995) for follows in (0, 1)
-    }
-    assert seen == {
-        (0, 0): first, (0, 1): first, (5e-4, 0): first, (5e-4, 1): first, (0.5, 0): first, (0.5, 1): new, (0.9995, 0): first, (0.9995, 1): second,
-    }  # fmt: skip
+    shown = lambda *times: timeline.shown(*(c.c_double(t) for t in times))  # noqa: E731
+    for from_, to, time, what in (
+        (7, 7.042, 6.9, FIRST), (7, 7.042, 7.0009, FIRST), (7, 7.042, 7.0011, NEW), (7, 7.042, 7.0409, NEW), (7, 7.042, 7.0411, SECOND), (7, 7.042, 8, SECOND),
+        (0, 4e-3, 4.9e-4, FIRST), (0, 4e-3, 5.1e-4, NEW), (0, 4e-3, 3.6e-3, SECOND),  # 250 frames per second
+        (2, 3, 2.0009, FIRST), (2, 3, 2.0011, NEW), (0, 5, 4.9989, NEW), (0, 5, 4.9991, SECOND),  # numbers for times, or an animation
+        (1, 1, 1, FIRST), (1, 1, 1.1, SECOND),
+    ):  # fmt: skip
+        assert shown(from_, to, time) == what, (from_, to, time)
+
+
+@pytest.mark.parametrize('film', FILMS, ids=lambda f: f.name)
+def test_every_picture_of_the_program_has_its_time(timeline, film):
+    frame, t, what = by_file(timeline, np.array(film.times) / 1e3, Fraction(film.fps), film.to)
+    follows = np.array([m == 'm' for m in film.between] + [False])
+    new = (what == NEW) & follows[frame]
+    shown = [(round(n * 1e6 / film.to), k + (w == SECOND), bool(m)) for n, (k, w, m) in enumerate(zip(frame, what, new, strict=True))]  # fmt: skip
+    assert shown[: len(film.out)] == film.out
+    assert all(s[1:] == film.out[-1][1:] for s in shown[len(film.out) :])
 
 
 @pytest.mark.parametrize(

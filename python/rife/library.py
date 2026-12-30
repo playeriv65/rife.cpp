@@ -110,6 +110,10 @@ class Change(c.Structure):
     _fields_ = [('cut', c.c_float), ('brightest', c.c_float)]
 
 
+MOVES, STILL, CUT = range(3)  # rife_motion
+FIRST, NEW, SECOND = range(3)  # rife_shown
+
+
 def prepared(id, full_range=0, chroma_location=0):
     """The frame that Network.prepare was given with this number"""
     return Frame(id, full_range=full_range, chroma_location=chroma_location)
@@ -168,6 +172,8 @@ class Library:
         lib.rife_checks.argtypes = [c.POINTER(Gpu), c.c_char_p, c.POINTER(c.POINTER(Check))]
         lib.rife_open.restype = c.c_void_p
         lib.rife_compare.restype = Change
+        lib.rife_motion_of.argtypes = [Change]
+        lib.rife_shown_at.argtypes = [c.c_double] * 3
         lib.rife_compare_on_gpu.argtypes = [c.c_void_p, c.POINTER(Frame), c.POINTER(Frame), c.POINTER(Change)]
         lib.rife_pass.argtypes = [c.c_void_p, c.POINTER(Frame), c.POINTER(Output)]
         lib.rife_level_milliseconds.restype = c.c_double
@@ -187,7 +193,14 @@ class Library:
         )
         lib.rife_free_memory.restype, lib.rife_free_memory.argtypes = None, [c.c_void_p, c.c_void_p]
         pictures = [c.POINTER(Frame), c.POINTER(Frame)]
-        lib.rife_interpolate.argtypes = [c.c_void_p, *pictures, c.c_float, c.c_int, c.POINTER(Output)]
+        lib.rife_interpolate_one_of.argtypes = [
+            c.c_void_p,
+            *pictures,
+            c.c_float,
+            c.c_int,
+            c.c_int,
+            c.POINTER(Output),
+        ]
 
     def version(self):
         return self.lib.rife_version().decode()
@@ -339,11 +352,11 @@ class Network:
     def free_memory(self, memory):
         self.lib.rife_free_memory(self.handle, memory)
 
-    def interpolate(self, a, b, t=0.5, level=None, out=None):
-        """`out`: arrays for the planes, else new ones"""
+    def interpolate(self, a, b, t=0.5, level=None, out=None, outputs=0):
+        """`out`: arrays for the planes, else new ones. `outputs`: how many there will be between the two, 0 if nobody knows"""
         out, target = self.output(out)
         level = self.levels() - 1 if level is None else level
-        if self.lib.rife_interpolate(self.handle, c.byref(a), c.byref(b), t, level, c.byref(target)):
+        if self.lib.rife_interpolate_one_of(self.handle, c.byref(a), c.byref(b), t, level, outputs, c.byref(target)):
             raise self.library.error()
         self.milliseconds = target.milliseconds  # of the GPU, for the last frame
         return out

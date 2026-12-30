@@ -157,6 +157,16 @@ SystemBuffers::~SystemBuffers() {
   if (conversion_) function<PFN_vkDestroySamplerYcbcrConversion>(vk_, "vkDestroySamplerYcbcrConversion")(vk_.dev, conversion_, nullptr);
 }
 
+// What the driver knows of a buffer: its format, and by its data space the matrix and the range
+static VkAndroidHardwareBufferPropertiesANDROID properties_of(const Vulkan& vk, AHardwareBuffer* buffer,
+                                                              VkAndroidHardwareBufferFormatPropertiesANDROID& format) {
+  format = {VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_FORMAT_PROPERTIES_ANDROID};
+  VkAndroidHardwareBufferPropertiesANDROID properties = {VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_PROPERTIES_ANDROID, &format};
+  Vulkan::check(function<PFN_vkGetAndroidHardwareBufferPropertiesANDROID>(vk, "vkGetAndroidHardwareBufferPropertiesANDROID")(vk.dev, buffer, &properties),
+                "a buffer of the system");
+  return properties;
+}
+
 const SystemBuffers::Imported& SystemBuffers::import(AHardwareBuffer* buffer, bool output) {
   std::unique_ptr<Imported>& known = buffers_[buffer];
   if (known) {
@@ -167,10 +177,8 @@ const SystemBuffers::Imported& SystemBuffers::import(AHardwareBuffer* buffer, bo
   AHardwareBuffer_Desc size;
   AHardwareBuffer_describe(buffer, &size);
   b->size = {static_cast<int>(size.height), static_cast<int>(size.width)};
-  VkAndroidHardwareBufferFormatPropertiesANDROID format = {VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_FORMAT_PROPERTIES_ANDROID};
-  VkAndroidHardwareBufferPropertiesANDROID properties = {VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_PROPERTIES_ANDROID, &format};
-  Vulkan::check(function<PFN_vkGetAndroidHardwareBufferPropertiesANDROID>(vk_, "vkGetAndroidHardwareBufferPropertiesANDROID")(vk_.dev, buffer, &properties),
-                "a buffer of the system");
+  VkAndroidHardwareBufferFormatPropertiesANDROID format;
+  const VkAndroidHardwareBufferPropertiesANDROID properties = properties_of(vk_, buffer, format);
 
   // To read: whatever the format is, in the way that the sampler knows. To write: the kernels' format for the output. With RGBA both are bytes that are copied
   const bool copied = frames_.samples, known_format = output || copied;
@@ -226,7 +234,7 @@ const SystemBuffers::Imported& SystemBuffers::import(AHardwareBuffer* buffer, bo
       VkSamplerCreateInfo si = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, &use, 0, VK_FILTER_LINEAR, VK_FILTER_LINEAR};
       si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
       Vulkan::check(vk_.CreateSampler(vk_.dev, &si, nullptr, &sampler_), "sampler");
-      layout_ = format.externalFormat, matrix_ = format.suggestedYcbcrModel, full_range_ = format.suggestedYcbcrRange == VK_SAMPLER_YCBCR_RANGE_ITU_FULL;
+      layout_ = format.externalFormat;
     }
     if (layout_ != format.externalFormat) throw Failure(RIFE_FAILED, "the layout of the buffers has changed within a video");
   }
@@ -268,8 +276,11 @@ void SystemBuffers::own(VkCommandBuffer c, const Imported& b, bool acquire, bool
                          nullptr, 1, &barrier);
 }
 
-void SystemBuffers::read(VkCommandBuffer c, int job, int which, AHardwareBuffer* from, int slot) {
+void SystemBuffers::read(VkCommandBuffer c, int job, int which, AHardwareBuffer* from, int slot, bool full_range) {
   const Imported& b = import(from, false);
+  VkAndroidHardwareBufferFormatPropertiesANDROID format;
+  properties_of(vk_, from, format);
+  colours_[slot] = {format.suggestedYcbcrModel, full_range || format.suggestedYcbcrRange == VK_SAMPLER_YCBCR_RANGE_ITU_FULL};
   const Img* planes = frames_.scaled() ? frames_.whole : frames_.slot[slot].plane;
   const Size n = frames_.plane[0].given;
   Img image;
@@ -290,23 +301,24 @@ void SystemBuffers::read(VkCommandBuffer c, int job, int which, AHardwareBuffer*
   own(c, b, false, false);
 }
 
-void SystemBuffers::write(VkCommandBuffer c, int job, AHardwareBuffer* to, int chroma_location) {
+void SystemBuffers::write(VkCommandBuffer c, int job, AHardwareBuffer* to, int slot, int chroma_location) {
   const Imported& b = import(to, true);
   const Size n = frames_.plane[0].size;
   Img image;
   image.i = b.image, image.v = b.view;
   const std::vector<Bind> binds = {frames_.output, image};
   const bool turned = b.size.h != n.h;
-  Launch& l = write_[job][turned];
+  const auto& [matrix, full_range] = colours_[slot];
+  Launch& l = write_[{job, turned, matrix, full_range}];
   if (l.pipe) {
     vk_.bind(l, binds);
   } else {
     kernel_arguments::SystemOutputArgs a = {};
     for (int i = 0; i < 3; ++i) a.at[i] = frames_.plane[i].at, a.pitch[i] = frames_.plane[i].row_words;
     a.shift = frames_.chroma_shift(chroma_location), a.h = n.h, a.w = n.w;
-    const bool wide = matrix_ == VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_2020, old = matrix_ == VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_601;
+    const bool wide = matrix == VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_2020, old = matrix == VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_601;
     const int red = wide ? 2627 : old ? 2990 : 2126, blue = wide ? 593 : old ? 1140 : 722;
-    l = vk_.launch(Kernel(frames_.video.bits > 8 ? "system_output_16" : "system_output", {red, blue, full_range_, frames_.video.bits, turned}),
+    l = vk_.launch(Kernel(frames_.video.bits > 8 ? "system_output_16" : "system_output", {red, blue, full_range, frames_.video.bits, turned}),
                    "output for the system", binds, a, static_cast<uint32_t>(tiles(b.size.w, 16)), static_cast<uint32_t>(tiles(b.size.h, 16)));
   }
   own(c, b, true, true);

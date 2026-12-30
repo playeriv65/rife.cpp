@@ -112,7 +112,7 @@ async function sequence(file: ModelFile) {
             for (let at = 0; at < WIDTH * HEIGHT; ++at)
               image.data.fill((Math.sin(Math.floor((at % WIDTH) / 80) * 91 + Math.floor(at / WIDTH / 80) * 57) * 9999) & 255, 4 * at, 4 * at + 3);
           painter.putImageData(image, 0, 0);
-          given.push(new VideoFrame(painter.canvas, { timestamp: Math.round((1e6 * i) / 24) }));
+          given.push(new VideoFrame(painter.canvas, { timestamp: 1e3 * Math.round((1e3 * i) / 24) })); // as WebM rounds
           most = Math.max(most, open());
           yield given.at(-1)!;
         }
@@ -123,7 +123,7 @@ async function sequence(file: ModelFile) {
     uploads = 0;
     const times: number[] = [];
     const all: Uint8ClampedArray[] = [];
-    for await (const frame of rife.frames(input(), { fps })) {
+    for await (const frame of rife.frames(input(), { fps, source: { fps: 24, precision: 1e-3 } })) {
       times.push(frame.timestamp);
       all.push(pixels(frame));
       frame.close();

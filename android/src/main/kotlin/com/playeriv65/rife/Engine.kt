@@ -12,7 +12,7 @@ import kotlin.concurrent.write
 /** An engine for one kind of [video]. It opens on a thread of its own, so that whoever waits for it can be interrupted. May be used by several threads. */
 internal class Engine(private val library: Library, val video: Video, model: String, cache: String, level: String) {
     /** A bitmap that the GPU has, or a buffer that it reads when it is needed. */
-    class Picture(val id: Long, val opaque: Boolean, val hasAlpha: Boolean, val space: ColorSpace?, val buffer: HardwareBuffer? = null)
+    class Picture(val id: Long, val opaque: Boolean, val hasAlpha: Boolean, val space: ColorSpace?, val buffer: HardwareBuffer? = null, val full: Boolean = true)
 
     private val lock = ReentrantReadWriteLock() // to write: open and close
     private var handle = 0L
@@ -53,7 +53,7 @@ internal class Engine(private val library: Library, val video: Video, model: Str
         }
     }
 
-    fun prepare(buffer: HardwareBuffer) = Picture(number(), true, false, null, buffer)
+    fun prepare(buffer: HardwareBuffer, full: Boolean) = Picture(number(), true, false, null, buffer, full)
 
     // Apart from the times by which callers name their buffers; the opacity has the number behind it
     private fun number() = (1L shl 62) + 2 * synchronized(this) { ++count }
@@ -61,14 +61,14 @@ internal class Engine(private val library: Library, val video: Video, model: Str
     fun release(picture: Picture) = lock.read { if (!closed) library.release(handle, picture.id) }
 
     fun follows(first: Picture, second: Picture) = use {
-        if (first.buffer != null && second.buffer != null) library.followsBuffers(it, first.buffer, first.id, second.buffer, second.id)
+        if (first.buffer != null && second.buffer != null) library.followsBuffers(it, first.buffer, first.id, first.full, second.buffer, second.id, second.full)
         else library.follows(it, first.id, first.opaque, second.id, second.opaque)
     }
 
-    fun interpolate(first: Picture, second: Picture, t: Float): Bitmap {
+    fun interpolate(first: Picture, second: Picture, t: Float, outputs: Int): Bitmap {
         val out = Bitmap.createBitmap(video.width, video.height, Bitmap.Config.ARGB_8888, first.hasAlpha || second.hasAlpha, first.space!!)
         try {
-            use { library.interpolate(it, first.id, first.opaque, second.id, second.opaque, t, out) }
+            use { library.interpolate(it, first.id, first.opaque, second.id, second.opaque, t, outputs, out) }
             return out
         } catch (error: Throwable) {
             out.recycle()
@@ -76,8 +76,8 @@ internal class Engine(private val library: Library, val video: Video, model: Str
         }
     }
 
-    fun interpolate(first: Picture, second: Picture, t: Float, out: HardwareBuffer) =
-        use { library.interpolateBuffers(it, first.buffer!!, first.id, second.buffer!!, second.id, t, out) }
+    fun interpolate(first: Picture, second: Picture, t: Float, outputs: Int, out: HardwareBuffer) =
+        use { library.interpolateBuffers(it, first.buffer!!, first.id, first.full, second.buffer!!, second.id, second.full, t, outputs, out) }
 
     /** Waits for the calls of other threads, which take milliseconds. */
     fun close() = lock.write {

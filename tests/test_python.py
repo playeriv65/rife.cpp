@@ -1,6 +1,7 @@
 """The Python package around a stand-in for the network, which shows the nearer of the two pictures; test_library.py has the real one."""
 
 import importlib.util
+import re
 import sys
 import types
 from concurrent.futures import ThreadPoolExecutor
@@ -10,7 +11,7 @@ import numpy as np
 import pytest
 import rife
 import torch
-from conftest import ABOUT, ROOT, random_state
+from conftest import ABOUT, FILMS, ROOT, random_state, scene
 from convert import layers, write
 
 H, W = 90, 160
@@ -49,6 +50,17 @@ def test_frames_of_a_video(between, factor, count):
     for n, p in enumerate(made):
         np.testing.assert_array_equal(p, pictures[int(n / factor + 0.5)])
     assert list(between.frames([])) == [] and len(list(between.frames(pictures[:1], factor))) == 1
+
+
+@pytest.mark.parametrize('film', [f for f in FILMS if f.to >= f.fps], ids=lambda f: f.name)
+def test_every_picture_has_its_time(between, log, film):
+    pictures = [np.stack([scene(*s)] * 3, -1) for s in film.scenes()]
+    made = list(between.frames(pictures, film.to / film.fps))
+    shown = [next((i for i, p in enumerate(pictures) if p is m), None) for m in made]
+    assert shown == [None if new else k for _, k, new in film.out]
+    assert len(made) == rife.count(len(pictures), film.to / film.fps)
+    of = re.findall(r'^frame .* of (\d+)$', log.read_text(), re.M) if log.exists() else []
+    assert sorted(map(int, of)) == sorted(n for _, n in film.beside())
 
 
 def test_cuts_are_kept(between):
@@ -150,6 +162,18 @@ def test_the_node_for_comfyui(library, small_model, monkeypatch):
     assert out.shape == (8, H, W, 3) and out.dtype == torch.float32
     assert abs(out[4] - images[2]).max() < 1e-4  # at 1.6
     assert len(seen) == 1 + 8
+
+    # The GPU that ComfyUI uses, or no other one
+    gpu = types.SimpleNamespace(uuid='1234', name='RTX')
+    monkeypatch.setattr(torch.version, 'cuda', '13.0')
+    monkeypatch.setattr(torch.cuda, 'get_device_properties', lambda device: gpu)
+    management.get_torch_device = lambda: torch.device('cuda:1')
+    with pytest.raises(
+        RuntimeError, match=r'does not find the GPU of ComfyUI, RTX \(cuda:1\), with the backend vulkan. It finds: stub'
+    ):
+        node.device('vulkan')
+    gpu.uuid = rife.devices()[0].uuid
+    assert node.device('vulkan') == 0
 
 
 def test_the_processor_replaces_a_gpu_with_wrong_pictures(library, tmp_path, monkeypatch, caplog):

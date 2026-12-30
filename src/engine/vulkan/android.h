@@ -3,6 +3,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <tuple>
 
 #include "network.h"
 
@@ -15,11 +16,13 @@ class SystemBuffers {
   // Of a video with 4:2:0, or whose samples lie side by side as RGBA; `frames` belong to `vk`
   SystemBuffers(Vulkan& vk, const Frames& frames);
   ~SystemBuffers();
-  // Records: the planes of the frame in `slot`, or those in Frames::whole if it is scaled down after this. which: 0 or 1, a job may need two
-  void read(VkCommandBuffer c, int job, int which, AHardwareBuffer* from, int slot);
-  // Records: the output frame as RGB, by the matrix and the range of the frames that were read. A buffer with width and height exchanged gets it turned by 90
+  // Records: the planes of the frame in `slot`, or those in Frames::whole if it is scaled down after this. which: 0 or 1, a job may need two. full_range: also
+  // if the buffer does not say so
+  void read(VkCommandBuffer c, int job, int which, AHardwareBuffer* from, int slot, bool full_range);
+  bool full_range(int slot) const { return colours_[slot].full_range; }  // of the frame that was read into it
+  // Records: the output frame as RGB, by the matrix and the range of the frame in `slot`. A buffer with width and height exchanged gets it turned by 90
   // degrees clockwise: a phone that is held sideways can show it as it is
-  void write(VkCommandBuffer c, int job, AHardwareBuffer* to, int chroma_location);
+  void write(VkCommandBuffer c, int job, AHardwareBuffer* to, int slot, int chroma_location);
   // Records, with RGBA: between a buffer and Frames::packed or packed_output. Its texels R8G8B8A8 are the bytes of the samples in their order, so a pixel of
   // more than 8 bits takes two of them
   void read_samples(VkCommandBuffer c, AHardwareBuffer* from);
@@ -36,10 +39,15 @@ class SystemBuffers {
   std::map<AHardwareBuffer*, std::unique_ptr<Imported>>
       buffers_;  // those of the last calls. They are kept from being freed, so a pointer is always the same buffer
   uint64_t calls_ = 0;
-  Launch read_[kJobs][2], write_[kJobs][2];
-  // How the decoder's buffers are read; the same for all of a video
-  uint64_t layout_ = 0;
-  int matrix_ = 0, full_range_ = 0;
+  // By what the decoder has written a buffer. Another film may come in the same buffers, so it is asked for every frame
+  struct Colours {
+    int matrix = 0;
+    bool full_range = false;
+  };
+  Colours colours_[Frames::kSlots];
+  Launch read_[kJobs][2];
+  std::map<std::tuple<int, bool, int, bool>, Launch> write_;  // by job, whether it is turned, matrix and range
+  uint64_t layout_ = 0;                                       // of the decoder's buffers; the same for all of a video
   VkSamplerYcbcrConversion conversion_ = VK_NULL_HANDLE;
   VkSampler sampler_ = VK_NULL_HANDLE;
 };

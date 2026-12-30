@@ -9,10 +9,18 @@
 #include <optional>
 #include <vector>
 
+#include "shown.h"
+
 struct Position {
   int64_t frame;  // the last source frame that is not later
   double t;       // from there to the next one, 0 to 1
 };
+
+// The source frame itself where that is shown instead of a new one. seconds: between the two source frames
+inline Position settled(const Position& p, double seconds) {
+  const Shown shown = shown_at(0, seconds, p.t * seconds);
+  return shown == Shown::kNew ? p : Position{p.frame + (shown == Shown::kSecond), 0};
+}
 
 // Source frames per output frame, as an exact fraction
 struct Step {
@@ -105,9 +113,7 @@ class Starts {
     const std::optional<int64_t> k = last_not_after(now);
     if (!k) return std::nullopt;
     const int64_t from = start_[*k], to = start_[*k + 1];
-    if (now - from < kNear) return Position{*k, 0};
-    if (to - now < kNear) return Position{*k + 1, 0};
-    return Position{*k, static_cast<double>(now - from) / static_cast<double>(to - from)};
+    return settled({*k, static_cast<double>(now - from) / static_cast<double>(to - from)}, Duration{to - from, kSecond}.seconds());
   }
   std::optional<Position> at_keeping(int64_t n, const Duration& step) const {  // as Step::at_keeping
     const std::lock_guard<std::mutex> lock(mutex_);
@@ -127,8 +133,7 @@ class Starts {
   }
 
  private:
-  static constexpr int64_t kNear = kSecond / 1000;           // nobody sees the difference, and files round their times to milliseconds:
-  static constexpr int64_t kRounding = kSecond * 6 / 10000;  // by half of one and a little more
+  static constexpr int64_t kRounding = kSecond * 6 / 10000;  // files round their times to milliseconds, by half of one; and a little more
   static int64_t ticks(int64_t num, int64_t den) {
     const int64_t whole = num / den, rest = num % den;
     if (!has_room(kSecond + 1, den)) return whole * kSecond + in_ticks(Duration{rest, den}.seconds()).num;

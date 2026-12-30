@@ -25,7 +25,7 @@ if (Rife.isSupported()) {
 - Bitmaps of any configuration, transparent ones too. Buffers of a decoder with 8 or 10 bits, or RGBA; no pixels pass through the CPU then.
 - `Rife.Level`: `QUALITY` (default), `BALANCED` or `SMOOTH`, [docs/levels.md](../docs/levels.md).
 - The first new frame on a phone waits for its driver, which compiles the kernels; they stay in the folder that you name. `Rife.warmUp(model, folder)` after the download of the model has that done in the background.
-- `rife.interpolate(first, second, t)` is the one frame between two, for a player or an encoder with a pace of its own.
+- `rife.interpolate(first, second, t)` is the one frame between two, for a player or an encoder with a pace of its own. With `outputs = 1` you say that it is the only one between the two: it is computed for its own time then, a little sharper; several share work.
 
 ## Adding it
 

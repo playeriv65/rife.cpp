@@ -246,10 +246,11 @@ class Between {
   }
 
   // Calls `use` with the planes of the frame at time t, in memory that is gone afterwards
-  async at<T>(a: Picture, b: Picture, t: number, use: (planes: Uint8Array<ArrayBuffer>, layout: PlaneLayout[]) => T): Promise<T> {
+  async at<T>(a: Picture, b: Picture, t: number, outputs: number, use: (planes: Uint8Array<ArrayBuffer>, layout: PlaneLayout[]) => T): Promise<T> {
     const { device, output, planes } = this.rife;
     const host = this.hosts.pop() ?? device.createBuffer({ size: output.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    await this.rife.interpolate(this.frame(a), this.frame(b), t, this.level, (encoder) => encoder.copyBufferToBuffer(output, 0, host, 0, output.size));
+    const record = (encoder: GPUCommandEncoder) => encoder.copyBufferToBuffer(output, 0, host, 0, output.size);
+    await this.rife.interpolate(this.frame(a), this.frame(b), t, this.level, record, undefined, outputs);
     await host.mapAsync(GPUMapMode.READ);
     if (this.wrong) throw this.wrong;
     const layout = planes.map(({ at, words }) => ({ offset: 4 * at, stride: 4 * words }));
@@ -417,13 +418,13 @@ export async function convert(
       }
       const t = rates.at(n);
       if (t === undefined) break;
-      const what = rates.shown(t, t > 0 && !!a && !!b && (follows ??= between.follows(a, b)));
+      const what = rates.shown(t) === Shown.New && !(follows ??= between.follows(a!, b!)) ? Shown.First : rates.shown(t);
       const one = n;
       // The film shows the nearest frame, b in the middle: files round times, so that the middle can be a little before 0.5
       const plain = job.right === 'film' ? (t < 0.45 ? a : b) : undefined;
       const made = (data: Uint8Array<ArrayBuffer>, layout: PlaneLayout[]) => sample(one, job.right ? halve(data, layout, first, plain) : data, layout);
       const shown = (what === Shown.First ? a : b)!;
-      if (what === Shown.New) writing.push(between.at(a!, b!, t, made));
+      if (what === Shown.New) writing.push(between.at(a!, b!, t, rates.beside(n), made));
       else writing.push(Promise.resolve(made(job.right ? shown.data.slice() : shown.data, own)));
       writing.at(-1)!.catch(() => {}); // it is told when its turn has come
       if (writing.length > OUTPUTS) await writeOldest();

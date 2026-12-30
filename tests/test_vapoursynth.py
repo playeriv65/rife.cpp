@@ -15,7 +15,7 @@ from itertools import accumulate
 import numpy as np
 import pytest
 import vapoursynth as vs
-from conftest import ROOT, built
+from conftest import FILMS, ROOT, built, scene
 
 core = vs.core
 FILM = Fraction(1001, 24000)
@@ -97,6 +97,8 @@ def test_constant_rate(rife, log, options, rate):
     assert 0 <= Fraction(len(frames)) / rate - 9 * FILM < Fraction(1) / rate
     places = [divmod(Fraction(n) / rate / FILM, 1) for n in range(len(frames))]
     expected = [(int(k), float(t)) for k, t in places if t and k < 8]
+    if 'fps_num' in options:  # as close to a source frame as a millisecond it is that one
+        expected = [(k, t) for k, t in expected if 1e-3 < t * FILM < FILM - 1e-3]
     assert computed(log) == [(k, pytest.approx(t, abs=1e-4)) for k, t in expected]
     beside = {
         (int(a) % 2**32, int(of)) for a, of in re.findall(r'^frame (\d+) .* of (\d+)$', log(), re.M)
@@ -178,6 +180,31 @@ def test_every_source_frame_can_be_kept(rife, log, durations):
         if n % 5 in (0, 3):
             source = clip.get_frame(n // 5 * 2 + (n % 5 == 3))
             np.testing.assert_array_equal(np.asarray(f[0]), np.asarray(source[0]))
+
+
+@pytest.mark.parametrize('film', [f for f in FILMS if f.to > f.fps], ids=lambda f: f.name)
+@pytest.mark.parametrize('varies', [False, True])
+def test_every_picture_has_its_time(rife, log, film, varies):
+    """The rate of the clip, or the durations of its frames as a file has rounded them"""
+    pictures = [scene(*s) for s in film.scenes()]
+    pictures.append(pictures[-1])  # a clip lasts until the end of its last frame
+    lengths = [Fraction(round(1e3 * (b - a)), 10**6) for a, b in zip(film.times, film.times[1:], strict=False)]
+    durations = [*lengths, Fraction(1, 24), Fraction(1, 24)] if varies else None
+    clip = video([0] * len(pictures), durations, length=ENDLESS if varies else None, size=(90, 160))
+    if not varies:
+        clip = clip.std.AssumeFPS(fpsnum=film.fps, fpsden=1)
+
+    def fill(n, f):
+        f = f.copy()
+        np.asarray(f[0])[:] = pictures[n]
+        return f
+
+    out = rife(clip.std.ModifyFrame(clip, fill), fps_num=film.to)
+    frames = [np.array(out.get_frame(n)[0]) for n in range(len(film.out))]
+    told = re.findall(r'^frame (\d+) .* of (\d+)$', log(), re.M)
+    assert sorted((int(a) % 2**32, int(of)) for a, of in told) == film.beside()
+    for frame, (_, k, new) in zip(frames, film.out, strict=True):
+        assert new or np.array_equal(frame, pictures[k])
 
 
 FILM_60, FILM_48 = Fraction(60000, 1001), Fraction(48000, 1001)

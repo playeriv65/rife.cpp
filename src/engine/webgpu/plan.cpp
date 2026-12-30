@@ -195,7 +195,7 @@ class Player {
   }
 
   // As State::compute of ../vulkan/engine.cpp
-  const std::vector<HostStep>& interpolate(uint64_t a, uint64_t b, float t, int level, bool full_range) {
+  const std::vector<HostStep>& interpolate(uint64_t a, uint64_t b, float t, int level, int outputs, bool full_range) {
     steps_.clear(), launches_.clear();
     const Speed& speed = speeds[level];
     ++calls_;
@@ -207,7 +207,7 @@ class Player {
       encode(*speed.sized, slots[i], pair[i], full_range);
     }
     Network& network = this->network(*speed.sized);
-    const float ran_at = intervals_.alone(a, b, t, 0) ? t : Network::kMiddle;
+    const float ran_at = intervals_.alone(a, b, t, outputs) ? t : Network::kMiddle;
     const Run wanted = {speed.sized, speed.block, a, b, ran_at};
     if (wanted != run_ && wanted == begun_)
       add(network.finish(slots[0], slots[1], ran_at, speed.block));
@@ -402,8 +402,8 @@ int steps_of(const HostStep** steps, F f) {
   });
   return count;
 }
-EXPORT(rife_web_interpolate) int rife_web_interpolate(uint32_t a, uint32_t b, float t, int level, int full_range, const HostStep** steps) {
-  return steps_of(steps, [&]() -> auto& { return player->interpolate(a, b, t, level, full_range); });
+EXPORT(rife_web_interpolate) int rife_web_interpolate(uint32_t a, uint32_t b, float t, int level, int outputs, int full_range, const HostStep** steps) {
+  return steps_of(steps, [&]() -> auto& { return player->interpolate(a, b, t, level, outputs, full_range); });
 }
 EXPORT(rife_web_ahead) int rife_web_ahead(uint32_t a, uint32_t b, int level, int full_range, const HostStep** steps) {
   return steps_of(steps, [&]() -> auto& { return player->ahead(a, b, level, full_range); });
@@ -529,4 +529,5 @@ EXPORT(rife_web_file_at) double rife_web_file_at(int n) {  // NaN: the end
   const std::optional<Position> at = file->at(n);
   return at ? at->t : std::numeric_limits<double>::quiet_NaN();
 }
-EXPORT(rife_web_file_shown) int rife_web_file_shown(double t, int follows) { return static_cast<int>(shown_at(t, follows)); }
+EXPORT(rife_web_file_shown) int rife_web_file_shown(double t) { return static_cast<int>(file->shown(t)); }
+EXPORT(rife_web_file_beside) int rife_web_file_beside(int n) { return file->beside(n); }

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from conftest import ABOUT, ROOT, built, random_state, run
+from conftest import ABOUT, FILMS, ROOT, built, random_state, run, scene
 from convert import layers, write
 
 FFMPEG = os.environ.get('RIFE_FFMPEG') or shutil.which('ffmpeg')
@@ -125,6 +125,28 @@ def test_every_output_frame_shows_its_time(rife, clips, tmp_path, clip, fps, rat
     for key in ('codec_name', 'pix_fmt', 'color_range', 'color_space', 'color_primaries', 'color_transfer'):
         assert streams['video'].get(key) == source['video'].get(key), key
     assert duration == pytest.approx(source_duration, abs=0.05)
+
+
+@pytest.mark.parametrize('film', [f for f in FILMS if 'c' in f.between or f.fps == 50], ids=lambda f: f.name)
+def test_a_film_with_a_cut_and_a_repeated_picture(rife, tmp_path, film):
+    pictures = np.stack([scene(*s) for s in film.scenes()])
+    raw, clip = tmp_path / 'raw', tmp_path / 'clip.mkv'  # its times are in milliseconds
+    raw.write_bytes(b''.join(p.tobytes() + bytes([128]) * (W * H // 2) for p in pictures))
+    run(FFMPEG, '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-video_size', f'{W}x{H}', '-framerate', film.fps, '-i', raw,
+        '-c:v', 'libx264', '-qp', 0, '-pix_fmt', 'yuv420p', clip)  # fmt: skip
+    result = rife('video.interpolate', input=clip, output=tmp_path / 'out.mkv', fps=film.to)
+    assert (result['level'], result['device'], result['processor']) == ('all/1', 'stub', False)
+    assert result['encoder'].startswith(('libx264', 'h264'))
+    new = re.findall(r'^frame (\d+) .* of (\d+)$', (tmp_path / 'log').read_text(), re.M)
+    assert sorted((int(k), int(of)) for k, of in new) == film.beside()
+    made = np.frombuffer(
+        run(FFMPEG, '-v', 'error', '-i', result['output'], '-vf', 'extractplanes=y', '-f', 'rawvideo', '-'), np.uint8
+    )
+    for frame, (_, k, new) in zip(made.reshape(-1, H, W), film.out, strict=False):
+        assert new or np.abs(pictures.astype(int) - frame).mean((1, 2)).argmin() in (
+            k,
+            film.scenes().index(film.scenes()[k]),
+        )
 
 
 @pytest.mark.parametrize('source, target', [('24', '23.976'), ('30000/1001', '25'), ('60', '24'), ('50', '59.94')])
@@ -431,7 +453,7 @@ def test_a_comparison_has_something_else_in_its_right_half(rife, clips, tmp_path
     # The nearest frame, the later one in the middle; the stand-in for the network shows the nearer one too
     nearest = np.floor(source + 0.55)
     # For the other methods it shows the farther one
-    farther, new = 2 * np.floor(source) + 1 - nearest, source != np.round(source)
+    farther, new = 2 * np.floor(source) + 1 - nearest, abs(source - np.round(source)) > 24e-3  # a millisecond
     other = nearest if right == 'film' else np.where(new, farther, nearest)
     for half, expected in (('left', nearest), ('right', other)):
         np.testing.assert_allclose(numbers[half][:-3], expected[:-3], atol=0.6)

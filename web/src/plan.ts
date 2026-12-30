@@ -82,7 +82,7 @@ export interface Exports {
   rife_web_sees_rgb(): number;
   rife_web_prepare(level: number): number;
   rife_web_forget(): void;
-  rife_web_interpolate(a: number, b: number, t: number, level: number, fullRange: number, steps: number): number;
+  rife_web_interpolate(a: number, b: number, t: number, level: number, outputs: number, fullRange: number, steps: number): number;
   rife_web_ahead(a: number, b: number, level: number, fullRange: number, steps: number): number;
   rife_web_begun(): number;
   rife_web_take(id: number, level: number, fullRange: number, steps: number): number;
@@ -121,7 +121,8 @@ export interface Exports {
   rife_web_file_end(): void;
   rife_web_file_wants(n: number): number;
   rife_web_file_at(n: number): number;
-  rife_web_file_shown(t: number, follows: number): number;
+  rife_web_file_shown(t: number): number;
+  rife_web_file_beside(n: number): number;
 }
 
 // An instance of plan.wasm; without a host it makes no network
@@ -270,8 +271,8 @@ export class Plan {
   }
 
   // The arguments of the launches are only there until the next call of the plan
-  interpolate(a: number, b: number, t: number, level: number, fullRange: boolean): Step[] {
-    return this.steps(this.wasm.rife_web_interpolate(a, b, t, level, Number(fullRange), this.cell));
+  interpolate(a: number, b: number, t: number, level: number, outputs: number, fullRange: boolean): Step[] {
+    return this.steps(this.wasm.rife_web_interpolate(a, b, t, level, outputs, Number(fullRange), this.cell));
   }
   ahead(a: number, b: number, level: number, fullRange: boolean): Step[] {
     return this.steps(this.wasm.rife_web_ahead(a, b, level, Number(fullRange), this.cell));

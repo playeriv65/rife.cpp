@@ -1,7 +1,6 @@
 """The network against PyTorch, through the C interface. Mesa's Vulkan for the CPU runs the kernels here, with the matrix step written out; so every shape
 of the step that GPUs have is tested without one. `cpu` is the engine for computers without a GPU. A real GPU: RIFE_GPU=<UUID as nvidia-smi shows it>, and RIFE_BACKEND=cuda for its other engine."""
 
-import ctypes as c
 import itertools
 import json
 import os
@@ -610,16 +609,8 @@ def test_a_single_output_has_a_run_of_its_own(opened, model):
     """50 to 60 frames per second: one output between two frames. The caller says so, or how many there are; what came before says nothing"""
     frames = pictures(3, 128, 256)
     with opened(Video(256, 128, 8, 0, 0, 1)) as network:
-        call = network.lib.rife_interpolate_one_of
-        call.argtypes = [
-            *network.lib.rife_interpolate.argtypes[:-1],
-            c.c_int,
-            network.lib.rife_interpolate.argtypes[-1],
-        ]
         for i, t, outputs in ((0, 0.8, 1), (1, 0.6, 2), (1, 0.8, 0), (1, 0.6, 1)):
-            made, target = network.output(None)
-            pair = [rgb(frames[n], n) for n in (i, i + 1)]
-            assert call(network.handle, *map(c.byref, pair), t, network.levels() - 1, outputs, c.byref(target)) == 0
+            made = network.interpolate(rgb(frames[i], i), rgb(frames[i + 1], i + 1), t, outputs=outputs)
             sources = (torch.from_numpy(x) / 255 for x in frames[i : i + 2])
             assert psnr(made, Reference(model).planes(*sources, t, rgb=True, shared=outputs != 1), 255) > 55
 

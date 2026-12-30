@@ -40,7 +40,7 @@ The level follows the speed of the GPU. `player.status()` has the level, the pic
 import { Interpolator } from 'rife.cpp';
 
 const rife = await Interpolator.open({ model, width, height });
-for await (const frame of rife.frames(decoded, { fps: 60 })) {
+for await (const frame of rife.frames(decoded, { fps: 60, source: { fps: '24000/1001', precision: 0.001 } })) {
   encoder.encode(frame); // a VideoEncoder of WebCodecs, or a canvas
   frame.close();
 }
@@ -48,6 +48,9 @@ rife.close();
 ```
 
 `decoded` is an `AsyncIterable<VideoFrame>` in the order of the timestamps, all of one size: the output of a `VideoDecoder`, or drawings with `new VideoFrame(canvas, { timestamp })`. `fps` is the new rate, `60` or `'24000/1001'`, or `'2x'` for twice as many.
+
+`source` is what the file says of its film. `fps` is its rate, or the mean if its frames last differently long; every demuxer has it. `precision` is the time in seconds to which the file rounds: 0.001 in WebM and Matroska, and nothing to say for MP4.
+With it a frame counts as the one that it was before the file rounded its time.
 
 - Every frame is read and prepared once, the next one while the GPU computes. `frames` closes those that go in; close those that come out. Only a few are open at a time, however long the film is.
 - Nothing is computed across a cut, or where a frame is repeated: the frame before stays.
@@ -67,6 +70,7 @@ const middle = await rife.interpolate(first, second, 0.5); // an ImageBitmap
 `interpolate(from, to, t)` takes an `ImageBitmap`, `VideoFrame`, canvas, `ImageData`, `<img>`, `<video>` or `GPUTexture`, and a time between 0 and 1. A fourth argument, a canvas or a `GPUTexture`, gets the picture instead of a
 new `ImageBitmap`; that is the fast way, because the picture stays on the GPU. For textures, share the device: `rife.device`, or one of your own from `adapter.requestDevice(needs(adapter))`.
 
+- `interpolate(from, to, t, target, outputs)`: with `1` for `outputs` you say that no other picture comes between the two. It is computed for its own time then, a little sharper; several share work. `frames` does that itself.
 - An `ImageBitmap` or `VideoFrame` that comes again is not read again: keep the object for the next pair.
 - Close a `VideoFrame` only when the promise is there.
 - `level`: `smooth`, `balanced` or `quality` (if not said), or a name of `rife.levels`.

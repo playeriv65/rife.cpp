@@ -18,6 +18,8 @@ def package(tmp_path_factory):
     folder = tmp_path_factory.mktemp('dart')
     for name in ('dart', 'include', 'models'):
         shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns('.dart_tool', '*.gguf'))
+    (folder / 'tests').mkdir()
+    shutil.copy(ROOT / 'tests/times.tsv', folder / 'tests')
     target = {'nt': 'windows_x64'}.get(os.name) or {'x86_64': 'linux_x64', 'aarch64': 'linux_arm64'}[os.uname().machine]
     with (folder / 'dart/pubspec.yaml').open('a') as f:
         f.write(f"\nhooks:\n  user_defines:\n    rife_cpp:\n      {target}: '{built('rife_stub_shared').as_posix()}'\n")

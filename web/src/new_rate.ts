@@ -58,9 +58,13 @@ export class NewRate {
     const t = this.wasm.rife_web_file_at(n);
     return Number.isNaN(t) ? undefined : t;
   }
-  // follows: the second frame is neither another scene nor the same picture again
-  shown(t: number, follows: boolean): Shown {
-    return this.wasm.rife_web_file_shown(t, Number(follows));
+  // What is shown at this `at`, if the picture moves from one to the other: else the first instead of a new one
+  shown(t: number): Shown {
+    return this.wasm.rife_web_file_shown(t);
+  }
+  // How many new frames lie between the last two source frames: 0 if output frame n is none, 1 if it is the only one, 2 for more
+  beside(n: number): number {
+    return this.wasm.rife_web_file_beside(n);
   }
 
   private chars(written: string): Uint8Array {

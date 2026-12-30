@@ -4,7 +4,7 @@ import { describe, type Facts } from './facts.js';
 import { play as start } from './player.js';
 import { needs as wanted } from './rife.js';
 
-export type { InterpolatorOptions, Picture, Target } from './between.js';
+export type { FilmTimes, InterpolatorOptions, Picture, Target } from './between.js';
 export type { Facts } from './facts.js';
 export { load, remove, type File as ModelFile } from './store.js';
 

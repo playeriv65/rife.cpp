@@ -56,6 +56,7 @@ class Between {
         full_range_(full_range),
         chroma_location_(chroma_location),
         network_(c, kind_, false),
+        backend_(c.backend),
         level_(network_.level(c.level)),
         beside_(right == "dis"    ? 1
                 : right == "memc" ? 2
@@ -64,8 +65,12 @@ class Between {
   // Whether there is anything to compute between them
   bool moves(const Picture& a, const Picture& b) const {
     const rife_frame fa = frame(a), fb = frame(b);
-    const rife_change c = rife_compare(&kind_, &fa, &fb);
-    return c.cut <= kCut && c.brightest >= kSame;
+    return rife_motion_of(rife_compare(&kind_, &fa, &fb)) == RIFE_MOVES;
+  }
+  // What computes: the level and the device, by their names
+  Json described() const {
+    const int gpu = network_.gpu();
+    return Json().add("level", network_.name(level_)).add("device", described_gpu(backend_, gpu).name).add("processor", gpu == RIFE_PROCESSOR);
   }
   std::shared_ptr<const Picture> at(const Picture& a, const Picture& b, double t, int outputs) const {
     auto out = std::make_shared<Picture>();
@@ -99,6 +104,7 @@ class Between {
   rife_video kind_;
   int full_range_, chroma_location_;
   Interpolator network_;
+  std::string backend_;
   int level_, beside_;
 };
 
@@ -189,13 +195,14 @@ Json interpolate(const Job& job, const Run& run) {
   const Between between(job.computing, {v.width, v.height, v.bits, v.subsample_x, v.subsample_y, 0, 0, 0, 0}, v.range == "pc", chroma_location_of(v),
                         job.right);
 
-  Json result;
+  Json result = between.described();
   const auto report = [&](double size_mb) {
     result.add("output", job.output)
         .add("frames", frames)
         .add("fps", rate)
         .add("duration_s", static_cast<double>(frames) / rate)
         .add("codec", choice.encoder.codec)
+        .add("encoder", choice.encoder.name)
         .add("not_kept", Json::Array(lost.begin(), lost.end()))
         .add("size_mb", size_mb);
   };
@@ -213,8 +220,9 @@ Json interpolate(const Job& job, const Run& run) {
     // The frames that lie between two of the video, if its frames all last the same time
     int64_t made = 0;
     for (int64_t n = 0; n < frames; ++n) {
-      const double place = (job.from + job.curve.source(static_cast<double>(n) / rate)) * v.fps.value();
-      made += shown_at(place - std::floor(place), true, times.near_enough(n)) == Shown::kNew;
+      const double from = job.curve.source(static_cast<double>(n) / rate), place = (job.from + from) * v.fps.value(),
+                   between = 1 / v.fps.value() / job.curve.speed(from);
+      made += shown_at(0, between, (place - std::floor(place)) * between) == Shown::kNew;
     }
     const double longer = static_cast<double>(frames) / rate / v.duration_s;
     // 422 HQ has 220 Mbit/s at 1920 x 1080 and 29.97 frames per second, others go by the video
@@ -255,8 +263,9 @@ Json interpolate(const Job& job, const Run& run) {
     const std::optional<Position> at = times.at(n);
     if (!at) break;
     const double t = at->t;
-    if (t > kNear && !compared) moves = between.moves(*a, *b), compared = true;
-    const Shown what = shown_at(t, moves, times.near_enough(n));
+    Shown what = times.shown(t);
+    if (what == Shown::kNew && !compared) moves = between.moves(*a, *b), compared = true;
+    if (what == Shown::kNew && !moves) what = Shown::kFirst;
     const bool compute = what == Shown::kNew;
     std::shared_ptr<const Picture> shown = what == Shown::kSecond ? b : a;
     // `plain` is the nearest frame, b in the middle: files round times, so that the middle can be a little before 0.5
@@ -315,8 +324,9 @@ void interpolate(const PictureJob& job, const Run& run) {
     pictures.erase(pictures.begin(), pictures.lower_bound(o.first));
     working.push_back(std::async(std::launch::async, [&, outputs, a = picture(o.first), b = picture(o.first + 1)] {
       const std::shared_ptr<const Picture>&x = a.get(), &y = b.get();
-      const bool kept = o.t < kNear || (job.cuts && !between.moves(*x, *y));
-      const std::shared_ptr<const Picture> shown = o.t > 1 - kNear ? y : kept ? x : between.at(*x, *y, o.t, outputs);
+      const Shown what = shown_at(0, 1, o.t);
+      const bool kept = what == Shown::kFirst || (job.cuts && !between.moves(*x, *y));
+      const std::shared_ptr<const Picture> shown = what == Shown::kSecond ? y : kept ? x : between.at(*x, *y, o.t, outputs);
       write_picture(o.file, {one.width, one.height, shown->data}, job.webp_quality);
     }));
     if (working.size() == threads) finish_oldest();

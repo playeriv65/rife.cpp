@@ -7,10 +7,18 @@ import torch
 
 
 def device(backend):
-    """The GPU that ComfyUI uses, among those of Vulkan or CUDA; None: any, or the processor"""
+    """The NVIDIA GPU that ComfyUI uses, among those of Vulkan or CUDA. None where it uses something else, which has no name that both know: any, or the processor"""
     used = management.get_torch_device()
-    uuid = str(torch.cuda.get_device_properties(used).uuid) if used.type == 'cuda' else None
-    return next((i for i, d in enumerate(rife.devices(backend)) if d.uuid == uuid), None)
+    if used.type != 'cuda' or not torch.version.cuda:  # ROCm says cuda too
+        return None
+    its, found = torch.cuda.get_device_properties(used), rife.devices(backend)
+    for i, one in enumerate(found):
+        if one.uuid == str(its.uuid):
+            return i
+    names = ', '.join(one.name for one in found) or 'none'
+    raise RuntimeError(
+        f'rife.cpp does not find the GPU of ComfyUI, {its.name} ({used}), with the backend {backend}. It finds: {names}'
+    )
 
 
 # The presets and every level of docs/levels.md

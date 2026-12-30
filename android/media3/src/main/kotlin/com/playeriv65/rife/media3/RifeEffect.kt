@@ -15,6 +15,7 @@ import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
 import com.playeriv65.rife.Rife
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToLong
 
 /**
@@ -37,7 +38,10 @@ public class RifeEffect @JvmOverloads constructor(
         RifeShaderProgram(rife, fps, if (useHdr) hdrTransfer else C.COLOR_TRANSFER_SDR)
 }
 
-private const val NEAR = 1e-3 // of the time between two frames: there the given one is shown
+// The network knows a frame by its number, and all effects of the process may share one [Rife]: so none of them comes twice. Apart from the times by which
+// others name their frames
+private val numbers = AtomicLong(1L shl 61)
+
 private const val PLACES = 3 // new frames that the next effect may hold
 
 /**
@@ -88,10 +92,10 @@ private class RifeShaderProgram(private val rife: Rife, private val fps: Float, 
     private var follows = false
     private var firstUs = 0L
     private var made = 0L // frames since then
+    private var spanUs = 0L // between the last two frames of the film
     private var ending = false
     private var early: (() -> Unit)? = null // the first frame of the next stream, while the last one of this stream waits for a place
     private var accepts = false // whether the next frame has been asked for
-    private var pictures = 0L // of all streams
 
     private val idle = ArrayDeque<Picture>()
     private val free = ArrayDeque<GlTextureInfo>()
@@ -125,6 +129,7 @@ private class RifeShaderProgram(private val rife: Rife, private val fps: Float, 
             a = new
             firstUs = presentationTimeUs
             made = 0
+            spanUs = 0
             accept()
         } else {
             b = new
@@ -149,10 +154,13 @@ private class RifeShaderProgram(private val rife: Rife, private val fps: Float, 
         while (true) {
             val from = a ?: break
             val to = b
-            val timeUs = firstUs + (made * 1e6 / fps).roundToLong()
+            fun time(n: Long) = firstUs + (n * 1e6 / fps).roundToLong()
+            val timeUs = time(made)
             val t = if (to == null) 0.0 else (timeUs - from.timeUs).toDouble() / (to.timeUs - from.timeUs)
-            if (to == null && (!ending || timeUs > from.timeUs + 1)) break
-            if (t >= 1 - NEAR) {
+            if (to == null && (!ending || Rife.shownAt(from.timeUs, from.timeUs + spanUs, timeUs) != Rife.Shown.FIRST)) break
+            val shown = if (to == null) Rife.Shown.FIRST else Rife.shownAt(from.timeUs, to.timeUs, timeUs)
+            if (shown == Rife.Shown.SECOND) {
+                spanUs = to!!.timeUs - from.timeUs
                 idle += from
                 a = to
                 b = null
@@ -160,10 +168,11 @@ private class RifeShaderProgram(private val rife: Rife, private val fps: Float, 
                 continue
             }
             val out = place(from.width, from.height) ?: return
-            if (t > NEAR && follows) {
+            if (shown == Rife.Shown.NEW && follows) {
                 val coded = network(from.width, from.height)
+                val more = listOf(made - 1, made + 1).any { Rife.shownAt(from.timeUs, to!!.timeUs, time(it)) == Rife.Shown.NEW }
                 waitForDrawing()
-                rife.interpolateBlocking(from.frame, to!!.frame, t.toFloat(), coded.buffer)
+                rife.interpolateBlocking(from.frame, to!!.frame, t.toFloat(), coded.buffer, if (more) 2 else 1)
                 draw(DECODE, coded.texture, out.fboId, out.width, out.height)
             } else {
                 draw(COPY, from.whole.texId, out.fboId, out.width, out.height)
@@ -193,7 +202,7 @@ private class RifeShaderProgram(private val rife: Rife, private val fps: Float, 
             ?: Picture(texture.width, texture.height, objects).also { old?.release() }
         draw(COPY, texture.texId, picture.whole.fboId, texture.width, texture.height)
         draw(ENCODE, texture.texId, picture.coded.target, picture.coded.buffer.width, texture.height)
-        picture.frame = Rife.Frame(picture.coded.buffer, texture.width, texture.height, ++pictures, bits) // a number instead of its time: times come again after a flush
+        picture.frame = Rife.Frame(picture.coded.buffer, texture.width, texture.height, numbers.incrementAndGet(), bits) // a number instead of its time: times come again after a flush
         return picture
     }
 

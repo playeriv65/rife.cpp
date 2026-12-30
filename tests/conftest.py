@@ -7,7 +7,9 @@ import sys
 import tempfile
 import tomllib
 from pathlib import Path
+from typing import NamedTuple
 
+import numpy as np
 import pytest
 import torch
 
@@ -116,6 +118,42 @@ def small_model(tmp_path_factory):
     path = tmp_path_factory.mktemp('model') / 'small ü.gguf'  # not ASCII: paths are UTF-8 on every system
     write(path, layers(random_state((32, 16), 2)), 'small', [4, 2], levels=[(0, 0), (0, 1)], **ABOUT)
     return path
+
+
+class Film(NamedTuple):
+    """A line of times.tsv"""
+
+    name: str
+    fps: int
+    to: int
+    times: list  # ms
+    between: str  # m, s or c after every picture but the last
+    out: list  # (microseconds after the first picture, number of the picture, whether a new one after it)
+
+    def beside(self):
+        """Of every new one the number of its picture, and how many lie beside it with itself: 2 for more"""
+        made = [k for _, k, new in self.out if new]
+        return [(k, min(2, made.count(k))) for k in made]
+
+    def scenes(self):
+        """What the pictures show, for `scene`"""
+        shown = [(0, 0)]
+        for mark in self.between:
+            seed, moved = shown[-1]
+            shown.append({'m': (seed, moved + 1), 's': (seed, moved), 'c': (seed + 1, moved)}[mark])
+        return shown
+
+
+FILMS = [
+    Film(name, int(fps), int(to), [float(t) for t in times.split()], between, [(int(o.split('=')[0]), int(o.split('=')[1].rstrip('+')), o.endswith('+')) for o in out.split()])
+    for name, fps, to, times, between, out in (line.split('\t') for line in (ROOT / 'tests/times.tsv').read_text().splitlines() if line[0] != '#')
+]  # fmt: skip
+
+
+def scene(seed, moved, height=90, width=160):
+    """Blocks of random brightness [height, width], 40 to 215, that move by 2 pixels a picture"""
+    blocks = np.random.default_rng(seed).integers(40, 216, (height // 30 + 1, width // 30 + 3), np.uint8)
+    return blocks.repeat(30, 0).repeat(30, 1)[:height, 60 - 2 * moved % 60 :][:, :width]
 
 
 def run(*command, **options):

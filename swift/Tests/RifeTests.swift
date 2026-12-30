@@ -187,6 +187,48 @@ func film(_ pictures: [CVPixelBuffer]) -> AsyncStream<TimedPicture> {  // with 2
   for (frame, picture) in zip(made, expected) { #expect(frame.picture === picture) }
 }
 
+/// Blocks of random brightness that move by 2 pixels a picture; another scene has others
+func blocks(_ scene: Int, _ moved: Int) throws -> CVPixelBuffer {
+  let buffer = try blank(kCVPixelFormatType_32BGRA)
+  var y = 0
+  rows(buffer) { row, bytes in
+    for x in 0..<bytes / 4 {
+      let place = ((x + 180 - 2 * moved) / 90 + y / 90 * 11 + scene * 101) * 7919 % 10007
+      let light = UInt32(20 + place * 31 % 216)
+      row.storeBytes(of: light * 0x10101 | 0xFF00_0000, toByteOffset: 4 * x, as: UInt32.self)
+    }
+    y += 1
+  }
+  return buffer
+}
+
+let times = URL(filePath: #filePath).appending(path: "../../../tests/times.tsv").standardized
+let films = try! String(contentsOf: times, encoding: .utf8).split(separator: "\n").filter { !$0.hasPrefix("#") }.map(String.init)
+
+@Test(arguments: films)
+func everyPictureHasItsTime(line: String) async throws {
+  let field = line.split(separator: "\t").map(String.init)
+  var (scene, moved) = (0, 0)
+  var film: [TimedPicture] = []
+  for (i, time) in field[3].split(separator: " ").enumerated() {
+    let mark = i > 0 ? Array(field[4])[i - 1] : "s"
+    if mark == "m" { moved += 1 }
+    if mark == "c" { scene += 1 }
+    film.append(TimedPicture(try blocks(scene, moved), at: CMTime(seconds: Double(time)! / 1e3, preferredTimescale: 1_000_000)))
+  }
+  let given = film
+  let input = AsyncStream { out in
+    for picture in given { out.yield(picture) }
+    out.finish()
+  }
+  var made: [String] = []
+  for try await frame in try Interpolator(model: model, level: .smooth).frames(of: input, fps: Double(field[2])!) {
+    let time = Int(((frame.time - given[0].time).seconds * 1e6).rounded())
+    made.append("\(time)=" + (given.firstIndex { $0.picture === frame.picture }.map { "\($0)" } ?? "new"))
+  }
+  #expect(made == field[5].split(separator: " ").map { $0.hasSuffix("+") ? $0.split(separator: "=")[0] + "=new" : String($0) })
+}
+
 /// The film comes from a pool that has no more than eight pictures at a time
 @Test func aLongFilmNeedsNoMoreMemory() async throws {
   nonisolated(unsafe) let p = try pictures(kCVPixelFormatType_32BGRA, "BGRA")

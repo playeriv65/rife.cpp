@@ -68,6 +68,7 @@ uv build --wheel python                   # the Python package; takes the defaul
   downloads and signatures. Before writing one, name the fault that no other test finds. Not: texts, colours, sizes, positions, the order of calls, the stand-ins themselves.
 - What the network computes is tested by one list for all engines, `CASES` in `tests/cases.py`, against `tests/reference.py`: a new kind of network, size or part of the engine becomes a case there and never a test of one engine.
   An engine that cannot do a case yet gets a line in `EXCEPTIONS`; it fails once the case works. CUDA is only run on a computer with an NVIDIA card (`docs/release.md`).
+- Which frame is shown at which time, and whether it is a new one, is held by one list for the program and all packages, `tests/times.tsv`. They call `rife_shown_at` and `rife_motion_of` and have no limits of their own.
 - Where: one test per behaviour, on the lowest level that shows it (`tests/core.cpp` before the program, the program before the app), and not again above it. A new case is a line
   in a table that exists, and only for a new path in the code; a bug gets a test if no general one can hold it. No test waits: the clock is passed in. Logic begins with the
   test that fails; shaders, looks and speed are tried first. What takes over 5 s or compiles something says why.

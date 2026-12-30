@@ -49,15 +49,23 @@ public class Rife internal constructor(private val library: Library, private val
     public class Frame private constructor(
         public val bitmap: Bitmap?, public val buffer: HardwareBuffer?, public val width: Int, public val height: Int, public val timeUs: Long, internal val bits: Int,
         internal val done: Runnable?,
+        internal val fullRange: Boolean,
     ) {
         /** @param done is called when the sequence does not need the frame any more, on any thread: `bitmap::recycle` */
         @JvmOverloads
-        public constructor(bitmap: Bitmap, timeUs: Long, done: Runnable? = null) : this(bitmap, null, bitmap.width, bitmap.height, timeUs, 8, done)
+        public constructor(bitmap: Bitmap, timeUs: Long, done: Runnable? = null) : this(bitmap, null, bitmap.width, bitmap.height, timeUs, 8, done, true)
 
-        /** @param done is called when the sequence does not need the frame any more, on any thread: `image::close` gives it back to the decoder */
+        /**
+         * @param done is called when the sequence does not need the frame any more, on any thread: `image::close` gives it back to the decoder
+         * @param fullRange only of 4:2:0: black is 0 and not 16. A buffer says that itself, as a rule; this is for one that does not, when the film does
+         *   (`ColorInfo.colorRange` of Media3, `MediaFormat.KEY_COLOR_RANGE`)
+         */
         @JvmOverloads
-        public constructor(buffer: HardwareBuffer, width: Int, height: Int, timeUs: Long, bits: Int = 8, done: Runnable? = null) :
-            this(null, buffer, width, height, timeUs, bits, done)
+        public constructor(buffer: HardwareBuffer, width: Int, height: Int, timeUs: Long, bits: Int = 8, done: Runnable? = null, fullRange: Boolean = false) :
+            this(null, buffer, width, height, timeUs, bits, done, fullRange || buffer.format == HardwareBuffer.RGBA_8888)
+
+        /** The same picture at another time. */
+        internal fun at(time: Long) = if (time == timeUs) this else Frame(bitmap, buffer, width, height, time, bits, null, fullRange)
 
         /** Of an engine that takes it and gives new ones of its size. */
         internal val video: Video
@@ -66,6 +74,9 @@ public class Rife internal constructor(private val library: Library, private val
                 return Video(width, height, width, height, if (!rgba && buffer!!.format == P010) 10 else bits, rgba)
             }
     }
+
+    /** What belongs on the screen at a time between two frames. */
+    public enum class Shown { FIRST, NEW, SECOND }
 
     /** New frames for a thread that waits for each. */
     public interface Frames : Iterator<Frame>, AutoCloseable {
@@ -104,13 +115,13 @@ public class Rife internal constructor(private val library: Library, private val
     @JvmSynthetic
     public fun frames(input: Flow<Frame>, fps: Double): Flow<Frame> {
         require(fps > 0 && fps <= 1000) { "$fps frames per second" }
-        return interpolated(input, ::take, ::giveBack) { first -> generateSequence(0L) { it + 1 }.map { first + (it * 1e6 / fps).roundToLong() }.iterator() }
+        return interpolated(library, input, ::take, ::giveBack) { first -> generateSequence(0L) { it + 1 }.map { first + (it * 1e6 / fps).roundToLong() }.iterator() }
     }
 
     /** The frames of [input] at the ascending [timesUs], those between its first and its last frame: for a change of speed, or the times of another film. */
     @JvmSynthetic
     public fun frames(input: Flow<Frame>, timesUs: Iterable<Long>): Flow<Frame> =
-        interpolated(input, ::take, ::giveBack) { first -> timesUs.asSequence().dropWhile { it < first }.iterator() }
+        interpolated(library, input, ::take, ::giveBack) { first -> timesUs.asSequence().dropWhile { it < first }.iterator() }
 
     /** [frames] for Java and for threads of one's own. [input] is read on another thread. */
     public fun frames(input: Iterable<Frame>, fps: Double): Frames = Waiting(frames(input.asFlow(), fps))
@@ -152,6 +163,8 @@ public class Rife internal constructor(private val library: Library, private val
      * scene. Both have the same size, any configuration, and may be transparent. Neither may change during the call. A bitmap that the call before had too
      * is still on the GPU. Another size opens the engine again. For more than two pictures there is [frames].
      *
+     * [outputs]: how many new pictures there will be between the two, if you know: a single one is computed for its own time, several share work.
+     *
      * Runs on a thread for blocking work. When the coroutine is cancelled, the call ends within milliseconds, also while the driver compiles, and the two
      * bitmaps are not used any more.
      *
@@ -159,20 +172,20 @@ public class Rife internal constructor(private val library: Library, private val
      * @throws IllegalStateException if the GPU fails, the model file is damaged, or this object is closed
      */
     @JvmSynthetic
-    public suspend fun interpolate(first: Bitmap, second: Bitmap, t: Float = 0.5f): Bitmap =
-        runInterruptible(Dispatchers.IO) { interpolateBlocking(first, second, t) }
+    public suspend fun interpolate(first: Bitmap, second: Bitmap, t: Float = 0.5f, outputs: Int = 0): Bitmap =
+        runInterruptible(Dispatchers.IO) { interpolateBlocking(first, second, t, outputs) }
 
     /** [interpolate] for Java, where it has that name, and for threads of one's own. It waits; an interrupt of the thread ends that. */
     @JvmOverloads
     @JvmName("interpolate")
     @Throws(InterruptedException::class)
-    public fun interpolateBlocking(first: Bitmap, second: Bitmap, t: Float = 0.5f): Bitmap {
+    public fun interpolateBlocking(first: Bitmap, second: Bitmap, t: Float = 0.5f, outputs: Int = 0): Bitmap {
         require(first.width == second.width && first.height == second.height) { "the two pictures have different sizes" }
         return inTurn(Video(first.width, first.height, first.width, first.height, 8, true)) { engine ->
             val (kept, gone) = known.partition { it.shows(first) || it.shows(second) }
             known = kept
             gone.forEach { engine.release(it.picture) }
-            engine.interpolate(engine.picture(first), engine.picture(second), t)
+            engine.interpolate(engine.picture(first), engine.picture(second), t, outputs)
         }
     }
 
@@ -189,23 +202,24 @@ public class Rife internal constructor(private val library: Library, private val
      * which then stays on the GPU.
      *
      * [out] has the usages `USAGE_GPU_DATA_BUFFER` and `USAGE_GPU_SAMPLED_IMAGE`. Between frames of a decoder it is `RGBA_8888`, or `RGBA_1010102` for
-     * more than 8 bits, and may be smaller than they are: they are scaled down first. Between RGBA frames it is as they are. Threads and errors are as
-     * for bitmaps.
+     * more than 8 bits, and may be smaller than they are: they are scaled down first. Between RGBA frames it is as they are. [outputs], threads
+     * and errors are as for bitmaps.
      */
     @JvmSynthetic
     @RequiresApi(Build.VERSION_CODES.S)
-    public suspend fun interpolate(first: Frame, second: Frame, t: Float, out: HardwareBuffer): Unit =
-        runInterruptible(Dispatchers.IO) { interpolateBlocking(first, second, t, out) }
+    public suspend fun interpolate(first: Frame, second: Frame, t: Float, out: HardwareBuffer, outputs: Int = 0): Unit =
+        runInterruptible(Dispatchers.IO) { interpolateBlocking(first, second, t, out, outputs) }
 
     /** The same for Java, where it is called `interpolate`, and for threads of one's own. */
+    @JvmOverloads
     @JvmName("interpolate")
     @RequiresApi(Build.VERSION_CODES.S)
     @Throws(InterruptedException::class)
-    public fun interpolateBlocking(first: Frame, second: Frame, t: Float, out: HardwareBuffer) {
+    public fun interpolateBlocking(first: Frame, second: Frame, t: Float, out: HardwareBuffer, outputs: Int = 0) {
         val (a, b) = buffers(first, second)
         val video = first.video
         val wanted = if (video.rgba) video else video.copy(width = out.width, height = out.height, bits = if (out.format == HardwareBuffer.RGBA_1010102) 10 else 8)
-        inTurn(wanted) { engine -> engine.use { library.interpolateBuffers(it, a, first.timeUs, b, second.timeUs, t, out) } }
+        inTurn(wanted) { engine -> engine.use { library.interpolateBuffers(it, a, first.timeUs, first.fullRange, b, second.timeUs, second.fullRange, t, outputs, out) } }
     }
 
     /** Whether [second] follows from [first] by movement: it is neither another scene nor the same picture again. [frames] asks that itself. */
@@ -213,7 +227,7 @@ public class Rife internal constructor(private val library: Library, private val
     @Throws(InterruptedException::class)
     public fun follows(first: Frame, second: Frame): Boolean {
         val (a, b) = buffers(first, second)
-        return inTurn(first.video) { engine -> engine.use { library.followsBuffers(it, a, first.timeUs, b, second.timeUs) } }
+        return inTurn(first.video) { engine -> engine.use { library.followsBuffers(it, a, first.timeUs, first.fullRange, b, second.timeUs, second.fullRange) } }
     }
 
     private fun buffers(first: Frame, second: Frame): List<HardwareBuffer> {
@@ -301,6 +315,13 @@ public class Rife internal constructor(private val library: Library, private val
          */
         @JvmStatic
         public fun textureOf(buffer: HardwareBuffer): Int = Native.textureOf(buffer)
+
+        /**
+         * For programs with a loop of their own around [interpolate]: what to show at [timeUs] between two frames that are shown at [fromUs] and [toUs].
+         * At a millisecond from a frame, to which files round their times, it is that one. [frames] goes by it.
+         */
+        @JvmStatic
+        public fun shownAt(fromUs: Long, toUs: Long, timeUs: Long): Shown = Native.shownAt(fromUs, toUs, timeUs)
 
         /** Whether this device can run it: Android 12 or later on arm64, and a GPU whose driver has what the engine needs. Asks the driver the first time. */
         @JvmStatic

@@ -1,0 +1,15 @@
+# What `frames` of every package and the program make of films: when each picture is shown, and what it is. All of them are tested with these lines.
+# The times of the files are rounded, to milliseconds as in Matroska and WebM or to microseconds; what comes out is right for the exact ones. Between two pictures of the film: m, it moves; s, the
+# same picture again; c, another scene. Out: microseconds after the first picture = the picture of the film with this number, from 0 on, or with a + a new one
+# between it and the next. The program goes on behind the last picture, for as long as that is shown.
+# name	frames per second	new ones	times of the pictures, ms	between them	out
+film to 60	24	60	0 42 83 125 167 208 250 292 333	mmmmmmmm	0=0 16667=0+ 33333=0+ 50000=1+ 66667=1+ 83333=2 100000=2+ 116667=2+ 133333=3+ 150000=3+ 166667=4 183333=4+ 200000=4+ 216667=5+ 233333=5+ 250000=6 266667=6+ 283333=6+ 300000=7+ 316667=7+ 333333=8
+film to 48, the last time rounded down	24	48	0 42 83 125 167 208	mmmmm	0=0 20833=0+ 41667=1 62500=1+ 83333=2 104167=2+ 125000=3 145833=3+ 166667=4 187500=4+ 208333=5
+film to 24, as it is	24	24	0 42 83 125 167 208 250	mmmmmm	0=0 41667=1 83333=2 125000=3 166667=4 208333=5 250000=6
+60 to 24	60	24	0 17 33 50 67 83 100 117 133 150 167	mmmmmmmmmm	0=0 41667=2+ 83333=5 125000=7+ 166667=10
+60 to 120	60	120	0 17 33 50 67 83 100	mmmmmm	0=0 8333=0+ 16667=1 25000=1+ 33333=2 41667=2+ 50000=3 58333=3+ 66667=4 75000=4+ 83333=5 91667=5+ 100000=6
+television to 60	30	60	0 33 67 100 133 167	mmmmm	0=0 16667=0+ 33333=1 50000=1+ 66667=2 83333=2+ 100000=3 116667=3+ 133333=4 150000=4+ 166667=5
+a late start, rounded too	24	60	1708 1750 1792 1833 1875 1917 1958	mmmmmm	0=0 16667=0+ 33333=0+ 50000=1+ 66667=1+ 83333=2 100000=2+ 116667=2+ 133333=3+ 150000=3+ 166667=4 183333=4+ 200000=4+ 216667=5+ 233333=5+ 250000=6
+a cut and a picture that is repeated	24	60	0 42 83 125 167 208 250	mcmsmm	0=0 16667=0+ 33333=0+ 50000=1 66667=1 83333=2 100000=2+ 116667=2+ 133333=3 150000=3 166667=4 183333=4+ 200000=4+ 216667=5+ 233333=5+ 250000=6
+exact times	24	60	0 41.667 83.333 125 166.667	mcsm	0=0 16667=0+ 33333=0+ 50000=1 66667=1 83333=2 100000=2 116667=2 133333=3+ 150000=3+ 166667=4
+50 to 60, one new picture in every gap	50	60	0 20 40 60 80 100	mmmmm	0=0 16667=0+ 33333=1+ 50000=2+ 66667=3+ 83333=4+ 100000=5

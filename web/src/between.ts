@@ -33,6 +33,14 @@ const WRITE = /* wgsl */ `${VERTEX}${MADE}
   let at = vec2i(p.xy);
   return vec4f(code(0u, at), code(1u, at), code(2u, at), 1.0);
 }`;
+/** How the frames of a film are timed, as its file says */
+export interface FilmTimes {
+  /** frames per second, the mean if they last differently long: `24`, `'24000/1001'` */
+  fps: number | string;
+  /** seconds to which the file rounds the times: `0.001` in WebM and Matroska. If not said, a microsecond, which is what a timestamp can say */
+  precision?: number;
+}
+
 const FORMAT = 'rgba8unorm';
 const OUTPUTS = 4; // of `frames` on their way
 
@@ -101,17 +109,18 @@ export class Interpolator {
 
   /**
    * The picture at the time t between `from` (0) and `to` (1), as a new ImageBitmap or on `target`. Both have to stay as they are until it is there. An ImageBitmap or VideoFrame that comes
-   * again is not read again; every other picture is, as it may have changed. Transparency is left out
+   * again is not read again; every other picture is, as it may have changed. Transparency is left out. `outputs`: how many new pictures there will be between the two, if
+   * you know: a single one is computed for its own time, several share work
    */
-  async interpolate(from: Picture, to: Picture, t: number): Promise<ImageBitmap>;
-  async interpolate(from: Picture, to: Picture, t: number, target: Target): Promise<void>;
-  async interpolate(from: Picture, to: Picture, t: number, target?: Target): Promise<ImageBitmap | void> {
+  async interpolate(from: Picture, to: Picture, t: number, target?: undefined, outputs?: number): Promise<ImageBitmap>;
+  async interpolate(from: Picture, to: Picture, t: number, target: Target, outputs?: number): Promise<void>;
+  async interpolate(from: Picture, to: Picture, t: number, target?: Target, outputs = 0): Promise<ImageBitmap | void> {
     if (!(t > 0 && t < 1)) throw new RangeError(`t is ${t} and not between 0 and 1`);
     const { device } = this;
     const own: GPUTexture[] = [];
     try {
       const made = target ?? this.texture(own);
-      await this.rife.interpolate(this.frame(from, own), this.frame(to, own), t, this.level, (encoder) => this.write(encoder, made));
+      await this.rife.interpolate(this.frame(from, own), this.frame(to, own), t, this.level, (encoder) => this.write(encoder, made), undefined, outputs);
       return target ? undefined : this.bitmap(made as GPUTexture);
     } catch (e) {
       throw await causeOf(device, e);
@@ -121,10 +130,10 @@ export class Interpolator {
   }
 
   /**
-   * A film or an animation with another number of frames per second: `60`, `'24000/1001'`, or `'2x'` as many as it has. Frames of the input come in the order of their timestamps; they are read one ahead,
+   * A film or an animation with another number of frames per second: `60`, `'24000/1001'`, or `'2x'` as many as `source` has. Frames of the input come in the order of their timestamps; they are read one ahead,
    * and closed here. Close each new one. Across a cut the frame before it stays. Leaving the loop, or `return()`, ends the input too
    */
-  async *frames(input: AsyncIterable<VideoFrame>, { fps }: { fps: number | string }): AsyncGenerator<VideoFrame, void, undefined> {
+  async *frames(input: AsyncIterable<VideoFrame>, { fps, source }: { fps: number | string; source: FilmTimes }): AsyncGenerator<VideoFrame, void, undefined> {
     const from = input[Symbol.asyncIterator]();
     const open = new Set<VideoFrame>(); // of the input
     let last = -Infinity; // timestamp, in microseconds as all here
@@ -149,14 +158,13 @@ export class Interpolator {
     const waiting: Promise<VideoFrame>[] = [];
     try {
       const rates = await NewRate.open(this.plan);
+      const one = { num: 1, den: 1 };
+      const own = rates.rate(`${source.fps}`, { fps: one, grid: one }).rate;
+      const { rate } = rates.rate(`${fps}`, { fps: own, grid: own });
       void ask();
       const first = await coming[0];
       if (!first) return;
-      void ask();
-      const second = await coming[1];
-      const own = { num: 1e6, den: (second ? second.timestamp - first.timestamp : first.duration) || 40000 };
-      const { rate } = rates.rate(`${fps}`, { fps: own, grid: own });
-      rates.begin({ fps: own, grid: { num: 1e6, den: 1 }, tick: 0 }, rate, 1);
+      rates.begin({ fps: own, grid: own, tick: Math.max(source.precision ?? 0, 1e-6) }, rate, 1);
       const step = 1e6 / value(rate);
       const start = first.timestamp;
       // All of them are ImageBitmaps first: an encoder would make other colours of a frame of the decoder than of ours
@@ -178,8 +186,11 @@ export class Interpolator {
         }
         const t = rates.at(n);
         if (t === undefined) break;
-        const what = rates.shown(t, !!a && !!b && this.rife.change(this.numberOf(a), this.numberOf(b)) === 'follows');
-        waiting.push(made(n, what === Shown.New ? this.interpolate(a!, b!, t) : createImageBitmap((what === Shown.First ? a : b)!)));
+        const near = rates.shown(t);
+        const what = near === Shown.New && this.rife.change(this.numberOf(a!), this.numberOf(b!)) !== 'follows' ? Shown.First : near;
+        waiting.push(
+          made(n, what === Shown.New ? this.interpolate(a!, b!, t, undefined, rates.beside(n)) : createImageBitmap((what === Shown.First ? a : b)!)),
+        );
         waiting.at(-1)!.catch(() => {});
         if (waiting.length > OUTPUTS) yield await waiting.shift()!;
       }

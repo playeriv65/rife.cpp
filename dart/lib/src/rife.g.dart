@@ -1,4 +1,4 @@
-// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface 2352c7895c42f302
+// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface a8226c3cfdf7b8ac
 // ignore_for_file: type=lint, unused_element, unused_field, public_member_api_docs, comment_references
 // AUTO GENERATED FILE, DO NOT EDIT.
 //
@@ -243,6 +243,13 @@ RifeStatus rife_measure_gpu_briefly(int gpu, ffi.Pointer<rife_rates> rates) {
   return RifeStatus.fromValue(_rife_measure_gpu_briefly(gpu, rates));
 }
 
+@ffi.Native<ffi.UnsignedInt Function(rife_change)>(symbol: 'rife_motion_of')
+external int _rife_motion_of(rife_change change);
+
+RifeMotion rife_motion_of(rife_change change) {
+  return RifeMotion.fromValue(_rife_motion_of(change));
+}
+
 /// rife_open does not wait for the kernels, which the driver compiles when a GPU, a driver or a size of video is new: up to some seconds.
 /// rife_close does not wait for them either; the exit of the process does, for those that the driver is working on.
 ///
@@ -300,6 +307,13 @@ external int _rife_set_gap(ffi.Pointer<rife> r, double gap);
 
 RifeStatus rife_set_gap(ffi.Pointer<rife> r, double gap) {
   return RifeStatus.fromValue(_rife_set_gap(r, gap));
+}
+
+@ffi.Native<ffi.UnsignedInt Function(ffi.Double, ffi.Double, ffi.Double)>(symbol: 'rife_shown_at')
+external int _rife_shown_at(double from, double to, double time);
+
+RifeShown rife_shown_at(double from, double to, double time) {
+  return RifeShown.fromValue(_rife_shown_at(from, to, time));
 }
 
 /// Computes the test picture of the model with the `untried` kernels of the GPU, unless there are none or that has been done, and remembers the result as
@@ -433,6 +447,27 @@ enum RifeHandle {
   };
 }
 
+/// What that means: whether there is anything to compute between the two. The limits suit video. Without movement the first frame stays until the second
+enum RifeMotion {
+  moves(0),
+
+  /// the same picture again
+  still(1),
+
+  /// another scene
+  cut(2);
+
+  final int value;
+  const RifeMotion(this.value);
+
+  static RifeMotion fromValue(int value) => switch (value) {
+    0 => moves,
+    1 => still,
+    2 => cut,
+    _ => throw ArgumentError('Unknown value for RifeMotion: $value'),
+  };
+}
+
 enum RifeOrder {
   planes(0),
   rgb(1),
@@ -482,6 +517,25 @@ enum RifePart {
     8 => sparseMotion,
     15 => allParts,
     _ => throw ArgumentError('Unknown value for RifePart: $value'),
+  };
+}
+
+/// What to show at `time` between two frames that are shown at `from` and `to`, all in seconds: one of them if it is that close, else a new one. Close is a
+/// millisecond, to which many files round their times, or an eighth of the way where that is less. For frames that have no times take their numbers.
+/// Before `from` it is the first, after `to` the second
+enum RifeShown {
+  first(0),
+  new$(1),
+  second(2);
+
+  final int value;
+  const RifeShown(this.value);
+
+  static RifeShown fromValue(int value) => switch (value) {
+    0 => first,
+    1 => new$,
+    2 => second,
+    _ => throw ArgumentError('Unknown value for RifeShown: $value'),
   };
 }
 
@@ -670,6 +724,7 @@ final class rife_frame extends ffi.Struct {
   @ffi.Array.multi([3])
   external ffi.Array<ffi.Long> stride;
 
+  /// of a `buffer` in 4:2:0 only needed if that does not say so itself
   @ffi.Int()
   external int full_range;
 

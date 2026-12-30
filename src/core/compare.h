@@ -29,3 +29,4 @@ rife_change compare(const Cells& a, const Cells& b);
 
 constexpr double kCut = 0.8;   // `cut` above it: another scene
 constexpr double kSame = 1.0;  // `brightest` below it: the same picture, encoded again
+inline rife_motion motion_of(const rife_change& c) { return c.brightest < kSame ? RIFE_STILL : c.cut > kCut ? RIFE_CUT : RIFE_MOVES; }
