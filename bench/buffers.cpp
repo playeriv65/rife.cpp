@@ -94,8 +94,9 @@ AHardwareBuffer* screen(int w, int h) {  // for an output
   NEED(!AHardwareBuffer_allocate(&d, &buffer));
   return buffer;
 }
-// The most by which RGB in a buffer is off that of the planes, by BT.709
-float difference(AHardwareBuffer* buffer, const Planes& planes, bool turned, bool full_range) {
+// The most by which RGB in a buffer is off that of the planes, by BT.709 or BT.601
+float difference(AHardwareBuffer* buffer, const Planes& planes, bool turned, bool full_range, bool bt601 = false) {
+  const float of_red = bt601 ? 0.299f : 0.2126f, of_blue = bt601 ? 0.114f : 0.0722f;
   const int w = planes.w, h = planes.h;
   AHardwareBuffer_Desc d = {};
   AHardwareBuffer_describe(buffer, &d);
@@ -107,7 +108,8 @@ float difference(AHardwareBuffer* buffer, const Planes& planes, bool turned, boo
     for (int x = 0; x < w; ++x) {
       const float luma = (planes.y[y * w + x] - black) / light, cb = (at(planes.u, w / 2, h / 2, (x + 0.5f) / 2, (y + 0.5f) / 2) - 128) / colour,
                   cr = (at(planes.v, w / 2, h / 2, (x + 0.5f) / 2, (y + 0.5f) / 2) - 128) / colour;
-      const float red = luma + 1.5748f * cr, blue = luma + 1.8556f * cb, green = (luma - 0.2126f * red - 0.0722f * blue) / 0.7152f;
+      const float red = luma + 2 * (1 - of_red) * cr, blue = luma + 2 * (1 - of_blue) * cb,
+                  green = (luma - of_red * red - of_blue * blue) / (1 - of_red - of_blue);
       const size_t place = turned ? size_t{1} * x * d.stride + (h - 1 - y) : size_t{1} * y * d.stride + x;
       const uint8_t* const p = static_cast<const uint8_t*>(pixels) + 4 * place;
       const float wanted[] = {red, green, blue};
@@ -116,7 +118,8 @@ float difference(AHardwareBuffer* buffer, const Planes& planes, bool turned, boo
   AHardwareBuffer_unlock(buffer, nullptr);
   return most;
 }
-// Films of either range one after the other in one engine, as an app plays them
+// Films of either range one after the other in one engine, as an app plays them. The buffer has no data space, so the driver chooses the matrix, BT.601 on
+// Adreno. Frames in memory are BT.709, also after such a buffer
 bool ranges(const char* model) {
   const int w = 1920, h = 1080;
   const rife_video video = {w, h, 8, 1, 1, 0, 0, 0, 0};
@@ -138,7 +141,8 @@ bool ranges(const char* model) {
     rife_output out = {};
     out.buffer = shown;
     NEED(!rife_pass(r, &f, &out));
-    const float most = difference(shown, p, false, full != 0);
+    float most = difference(shown, p, false, full != 0);
+    if (!from_memory) most = std::min(most, difference(shown, p, false, full != 0, true));
     std::printf("{\"full_range\": %d, \"from_memory\": %d, \"largest_difference\": %.2f}\n", full, from_memory, most);
     right &= most < 1;
   }
