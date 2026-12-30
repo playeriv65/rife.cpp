@@ -37,17 +37,17 @@ index ea7b69c..514e10d 100644
      &vf_vdpaupp,
  #endif
 diff --git a/filters/user_filters.h b/filters/user_filters.h
-index f2c31ef..86ce7df 100644
+index f2c31ef..10ffc9e 100644
 --- a/filters/user_filters.h
 +++ b/filters/user_filters.h
-@@ -32,6 +32,7 @@ extern const struct mp_user_filter_entry vf_lavfi;
+@@ -30,6 +30,7 @@ extern const struct mp_user_filter_entry af_drop;
+ 
+ extern const struct mp_user_filter_entry vf_lavfi;
  extern const struct mp_user_filter_entry vf_lavfi_bridge;
++extern const struct mp_user_filter_entry vf_rife;
  extern const struct mp_user_filter_entry vf_sub;
  extern const struct mp_user_filter_entry vf_vapoursynth;
-+extern const struct mp_user_filter_entry vf_rife;
  extern const struct mp_user_filter_entry vf_format;
- extern const struct mp_user_filter_entry vf_vdpaupp;
- extern const struct mp_user_filter_entry vf_vavpp;
 diff --git a/meson.build b/meson.build
 index b15f310..f934d84 100644
 --- a/meson.build
@@ -69,17 +69,17 @@ index b15f310..f934d84 100644
      win32,
      error_message: 'the os is not win32!',
 diff --git a/meson.options b/meson.options
-index 3211082..5ea868a 100644
+index 3211082..7c83bc0 100644
 --- a/meson.options
 +++ b/meson.options
-@@ -34,6 +34,7 @@ option('sdl2-gamepad', type: 'feature', value: 'disabled', description: 'SDL2 ga
- option('subrandr', type: 'feature', value: 'auto', description: 'subrandr support (SRV3 and WebVTT subtitle renderer)')
- option('uchardet', type: 'feature', value: 'auto', description: 'uchardet support')
- option('uwp', type: 'feature', value: 'disabled', description: 'Universal Windows Platform')
+@@ -29,6 +29,7 @@ option('lua',
+     description: 'Lua'
+ )
+ option('pthread-debug', type: 'feature', value: 'disabled', description: 'pthread runtime debugging wrappers')
 +option('rife', type: 'feature', value: 'auto', description: 'New frames in between with rife.cpp, whose rife.h is in video/filter')
- option('vapoursynth', type: 'feature', value: 'auto', description: 'VapourSynth filter bridge')
- option('vector', type: 'feature', value: 'auto', description: 'GCC vector instructions')
- option('win32-threads', type: 'feature', value: 'auto', description: 'win32 native threading')
+ option('rubberband', type: 'feature', value: 'auto', description: 'librubberband support')
+ option('sdl2-gamepad', type: 'feature', value: 'disabled', description: 'SDL2 gamepad input')
+ option('subrandr', type: 'feature', value: 'auto', description: 'subrandr support (SRV3 and WebVTT subtitle renderer)')
 diff --git a/video/filter/rife_frames.h b/video/filter/rife_frames.h
 new file mode 100644
 index 0000000..2abc9c2
@@ -332,7 +332,7 @@ index 0000000..b179ba6
 +};
 diff --git a/video/filter/vf_rife.c b/video/filter/vf_rife.c
 new file mode 100644
-index 0000000..051b659
+index 0000000..0c269f8
 --- /dev/null
 +++ b/video/filter/vf_rife.c
 @@ -0,0 +1,1448 @@

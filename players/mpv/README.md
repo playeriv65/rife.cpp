@@ -21,7 +21,7 @@ and is five times as large (3.2 MB of `libavformat.so` instead of 0.6). On Windo
 | `sources.sh` | what they have in common: fetching, patching, licenses, the archive of the sources |
 | `build_windows.sh`, `environment.yml` | build it on Linux, in about 20 minutes: `mamba env create -f environment.yml && mamba run -n mpv-windows ./build_windows.sh <work> <output>` |
 
-For another system: put `include/rife.h` into `video/filter` of mpv 0.42.0, apply the patches, and build mpv as usual. The filter finds the library as `librife.so`, `librife.dylib` or `rife.dll`, or where `library` says:
+For another system: put `include/rife.h` into `video/filter` of mpv 0.42.0, apply the patches, and build mpv as usual. A player on a computer needs only `0002`; `0001` makes precise seeks faster. The filter finds the library as `librife.so`, `librife.dylib` or `rife.dll`, or where `library` says:
 
     mpv --hwdec=auto-copy --vf=rife:model=rife-4.25-lite-enhanced-20261223.gguf film.mkv
 
