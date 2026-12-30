@@ -42,7 +42,7 @@ async function write(folder: string, file: string): Promise<{ to: WritableStream
   const directory = await folderAt(folder);
   const handle = (await directory.getFileHandle(file + PART, { create: true })) as FileSystemFileHandle & {
     createSyncAccessHandle(): Promise<Access>;
-    move(name: string): Promise<void>;
+    move(to: FileSystemDirectoryHandle, name: string): Promise<void>; // Safari has no form without the folder
   };
   const access = await handle.createSyncAccessHandle();
   return {
@@ -53,7 +53,7 @@ async function write(folder: string, file: string): Promise<{ to: WritableStream
     }),
     async close(keep) {
       access.close();
-      if (keep) await handle.move(file);
+      if (keep) await handle.move(directory, file);
       else await directory.removeEntry(file + PART);
     },
   };

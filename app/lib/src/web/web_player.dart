@@ -77,6 +77,7 @@ class WebPlayer implements Player {
     _channel.onmessage = ((MessageEvent event) => _hear(event)).toJS;
     void on(String event, void Function() act) => _video.addEventListener(event, ((Event _) => act()).toJS);
     on('loadedmetadata', _opened);
+    on('resize', () => _unsized ? _opened() : null);
     on('error', _failed);
     on('seeked', () {
       _look();
@@ -107,6 +108,9 @@ class WebPlayer implements Player {
   String? _address;
   Duration? _start;
 
+  /// Safari opens a film that is still being written before it knows the size of its picture.
+  bool _grows = false, _unsized = false;
+
   /// Whether pages may read the video: a link is asked for as such first, and then without.
   bool _readable = true;
 
@@ -121,6 +125,7 @@ class WebPlayer implements Player {
     _tracks.clear();
     _address = address;
     _start = start;
+    _grows = grows != null;
     _values['loop-file'] = loop;
     _video.loop = loop;
     _readable = true;
@@ -132,7 +137,7 @@ class WebPlayer implements Player {
   void _load() {
     _times.clear();
     _rate = 0;
-    _complained = false;
+    _complained = _unsized = false;
     _video.crossOrigin = _isLink.hasMatch(_address!) && _readable ? 'anonymous' : null;
     _video.src = _address!;
     _video.playbackRate = _number('speed');
@@ -149,6 +154,8 @@ class WebPlayer implements Player {
   }
 
   void _opened() {
+    _unsized = _grows && _video.videoWidth == 0;
+    if (_unsized) return;
     if (_video.videoWidth == 0 && !_sounds.any(_name.toLowerCase().endsWith)) return _fail('unknown_format');
     _fit();
     if (_start ?? _placeOf() case final start? when start > Duration.zero) _video.currentTime = start.asSeconds;
