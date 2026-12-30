@@ -1,21 +1,21 @@
 /// The release of rife.cpp whose libraries the build hook takes.
-const version = '0.2.1';
+const version = '0.2.2';
 
 /// File name, SHA-256 (sha256sum.txt of the release) and the library in it, by target.
 const archives = {
   'linux_arm64': (
     'rife.cpp-$version-library-linux-arm64.tar.gz',
-    '2086e063cfc502e750ee189ce3e5f2a9d6ff4e353a71ce6e355a2dea8cd98365',
-    'lib/librife.so.$version',
+    '445245c8d5e4c4c588cfc99309aeddfeb15968da7ea094318081f8a55f22b496',
+    'lib/librife.so.0.2',
   ),
   'linux_x64': (
     'rife.cpp-$version-library-linux-x64.tar.gz',
-    'ee0270abc770e4b4a3223f097fad8ea1248b3f444cc2d633c1c2f729a86fa997',
-    'lib/librife.so.$version',
+    '617a988addd5e7d4e4c7f218cc66aceebccd5e39d9c28c341db72bbc2ac4aa06',
+    'lib/librife.so.0.2',
   ),
   'windows_x64': (
     'rife.cpp-$version-library-windows-x64.zip',
-    '8671439448746a6cc7f42d36e6c5ba837412aca268d31d87a9bcc22b3307af0a',
+    'feee80816589e4acf9fc7f768b8639b1ed4fb62040778be6687d28218ee4fa7c',
     'bin/rife.dll',
   ),
 };

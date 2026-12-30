@@ -1,6 +1,6 @@
 name: rife_cpp
 description: More pictures per second for a film or an animation, computed by the network RIFE on the GPU. The engine rife.cpp for Dart and Flutter, nothing to compile.
-version: 0.2.1
+version: 0.2.2
 repository: https://github.com/playeriv65/rife.cpp/tree/main/dart
 issue_tracker: https://github.com/playeriv65/rife.cpp/issues
 topics: [video, ffi, machine-learning]
