@@ -1,9 +1,0 @@
-# /etc/systemd/system/rife-reports.socket: where the web server finds rife-reports.service; docs/release.md, "Reports"
-[Unit]
-Description=Reports from RIFE Kit
-
-[Socket]
-ListenStream=127.0.0.1:8377
-
-[Install]
-WantedBy=sockets.target

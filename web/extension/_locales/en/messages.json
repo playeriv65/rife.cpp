@@ -1,8 +1,0 @@
-{
-  "name": {
-    "message": "RIFE Kit"
-  },
-  "description": {
-    "message": "Adds frames to videos on web pages, computed on your own GPU."
-  }
-}

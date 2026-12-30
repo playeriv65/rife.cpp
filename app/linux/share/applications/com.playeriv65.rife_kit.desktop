@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=RIFE Kit
-Comment=Plays videos with more frames per second
-Comment[zh_CN]=播放视频并补帧
-Exec=rife-kit %f
-Icon=com.playeriv65.rife_kit
-Categories=AudioVideo;Video;
-MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/mp2t;
