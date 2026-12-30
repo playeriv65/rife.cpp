@@ -3,7 +3,7 @@
 name: swift
 on:
   push:
-    branches: [main, task/swift-package]
+    branches: [main]
     paths: [.github/workflows/swift.yml, Package.swift, 'swift/**', include/rife.h, 'src/engine/metal/**']
   workflow_dispatch:
 concurrency:

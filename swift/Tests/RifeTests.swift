@@ -189,11 +189,11 @@ func film(_ pictures: [CVPixelBuffer]) -> AsyncStream<TimedPicture> {  // with 2
 
 /// The film comes from a pool that has no more than eight pictures at a time
 @Test func aLongFilmNeedsNoMoreMemory() async throws {
-  let p = try pictures(kCVPixelFormatType_32BGRA, "BGRA")
+  nonisolated(unsafe) let p = try pictures(kCVPixelFormatType_32BGRA, "BGRA")
   var pool: CVPixelBufferPool?
   let kind = [kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey: width, kCVPixelBufferHeightKey: height] as CFDictionary
   CVPixelBufferPoolCreate(nil, nil, kind, &pool)
-  nonisolated(unsafe) let (p, pictures) = (p, try #require(pool))
+  nonisolated(unsafe) let pictures = try #require(pool)
   nonisolated(unsafe) var n = 0
   let film = AsyncStream<TimedPicture> {
     var picture: CVPixelBuffer?
