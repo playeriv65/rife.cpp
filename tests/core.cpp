@@ -47,11 +47,12 @@ EXPORT int64_t by_time(const int64_t* num, const int64_t* den, int64_t frames, i
 }
 
 // The same for a clip of constant rate; `count` output frames
-EXPORT void by_step(int64_t num, int64_t den, int keep, int64_t count, int64_t* frame, double* t) {
+EXPORT void by_step(int64_t num, int64_t den, int keep, int64_t count, int64_t* frame, double* t, int* beside) {
   const Step step(num, den);
+  const auto at = [&](int64_t n) { return keep ? step.at_keeping(n) : step.at(n); };
   for (int64_t n = 0; n < count; ++n) {
-    const Position p = keep ? step.at_keeping(n) : step.at(n);
-    frame[n] = p.frame, t[n] = p.t;
+    const Position p = at(n);
+    frame[n] = p.frame, t[n] = p.t, beside[n] = new_frames_beside(n, at);
   }
 }
 
@@ -188,7 +189,7 @@ EXPORT Intervals* intervals_new(int off, int realtime, int width, int height) {
   return new Intervals(off, realtime != 0, v);
 }
 EXPORT void intervals_delete(Intervals* i) { delete i; }
-EXPORT int intervals_alone(Intervals* i, uint64_t a, uint64_t b, float t) { return i->alone(a, b, t); }
+EXPORT int intervals_alone(Intervals* i, uint64_t a, uint64_t b, float t, int outputs) { return i->alone(a, b, t, outputs); }
 EXPORT int intervals_will_share(Intervals* i, uint64_t a) { return i->will_share(a); }
 EXPORT int intervals_moved(Intervals* i, uint64_t a, uint64_t b, double pixels) { return i->moved(a, b, pixels); }
 

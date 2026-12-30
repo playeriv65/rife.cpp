@@ -36,7 +36,7 @@ class StubEngine : public Engine {
   // faulty: which of RIFE_STUB_FAULTS are its own
   StubEngine(const Model& model, const rife_options& options, const rife_video& video, const std::string& faulty);
   ~StubEngine() override;
-  double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) override;
+  double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, int outputs, const rife_output& out, const Beside* beside) override;
   void prepare(const rife_frame& f, int level) override;
   void release(uint64_t id) override;
   double pass(const rife_frame& a, const rife_output& out) override;
@@ -172,7 +172,8 @@ void StubEngine::release(uint64_t id) {
   log("release %u\n", static_cast<unsigned>(id));
 }
 
-double StubEngine::interpolate(const rife_frame& given_a, const rife_frame& given_b, float t, int level, const rife_output& out, const Beside* beside) {
+double StubEngine::interpolate(const rife_frame& given_a, const rife_frame& given_b, float t, int level, int outputs, const rife_output& out,
+                               const Beside* beside) {
   const rife_frame a = state_->lying(given_a), b = state_->lying(given_b);
   state_->work();
   if (state_->until-- <= 0) throw DspFailure("the \"DSP\" is gone");
@@ -194,7 +195,8 @@ double StubEngine::interpolate(const rife_frame& given_a, const rife_frame& give
 #else
   (void)beside;
 #endif
-  log("frame %u %u t %.4f level %d full %d chroma %d\n", static_cast<unsigned>(a.id), static_cast<unsigned>(b.id), t, level, a.full_range, a.chroma_location);
+  log("frame %u %u t %.4f level %d full %d chroma %d of %d\n", static_cast<unsigned>(a.id), static_cast<unsigned>(b.id), t, level, a.full_range,
+      a.chroma_location, outputs);
   const std::lock_guard<std::mutex> lock(state_->choice_mutex);
   if (state_->choice) state_->choice->add(level, a.id, b.id, state_->takes(level), std::chrono::steady_clock::now());
   return state_->takes(level);

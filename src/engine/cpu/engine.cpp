@@ -67,11 +67,12 @@ class CpuEngine : public Engine {
   CpuEngine(const CpuEngine&) = delete;
   CpuEngine& operator=(const CpuEngine&) = delete;
 
-  double interpolate(const rife_frame& given_a, const rife_frame& given_b, float t, int level, const rife_output& out, const Beside* beside) override {
+  double interpolate(const rife_frame& given_a, const rife_frame& given_b, float t, int level, int outputs, const rife_output& out,
+                     const Beside* beside) override {
     const rife_frame a = lying(given_a), b = lying(given_b);
     if (beside) throw Failure(RIFE_BAD_ARGUMENT, "the picture in two halves is only made with Vulkan");
     if (!requests_->any()) request(level, {});
-    const double ms = compute(a, b, t, level, &out);
+    const double ms = compute(a, b, t, level, outputs, &out);
     if (choice_) {
       const std::lock_guard<std::mutex> lock(choice_mutex_);
       if (choice_->is_ready(level)) choice_->add(level, a.id, b.id, ms, Clock::now());
@@ -196,7 +197,7 @@ class CpuEngine : public Engine {
   }
 
   // out: null to know only how long it takes. Returns ms
-  double compute(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output* out) {
+  double compute(const rife_frame& a, const rife_frame& b, float t, int level, int outputs, const rife_output* out) {
     const Turn turn(*this, a.id, t);
     const Clock::time_point begin = Clock::now();
     const Speed& speed = speeds_[level];
@@ -219,7 +220,7 @@ class CpuEngine : public Engine {
     if (!out) {
       flow(cpu::Network::kMiddle);
     } else {
-      const bool alone = intervals_.alone(a.id, b.id, t);
+      const bool alone = intervals_.alone(a.id, b.id, t, outputs);
       flow(alone ? t : cpu::Network::kMiddle);
       if (intervals_.moved(a.id, b.id, motion_) && !alone) flow(t);  // so much that every output needs a run of its own
     }
@@ -274,7 +275,7 @@ class CpuEngine : public Engine {
     for (int run = 0; run < 3; ++run) {
       rife_frame a = grey(), b = grey();
       a.id = --unseen_id_, b.id = --unseen_id_;
-      const double now = compute(a, b, cpu::Network::kMiddle, level, nullptr);
+      const double now = compute(a, b, cpu::Network::kMiddle, level, 0, nullptr);
       if (run) ms = std::min(ms, now);
     }
     return ms;

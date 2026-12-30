@@ -67,12 +67,12 @@ class Between {
     const rife_change c = rife_compare(&kind_, &fa, &fb);
     return c.cut <= kCut && c.brightest >= kSame;
   }
-  std::shared_ptr<const Picture> at(const Picture& a, const Picture& b, double t) const {
+  std::shared_ptr<const Picture> at(const Picture& a, const Picture& b, double t, int outputs) const {
     auto out = std::make_shared<Picture>();
     out->data.resize(a.data.size());
     rife_output o{};
     planes(kind_, out->data.data(), o);
-    network_.interpolate(frame(a), frame(b), t, level_, o, beside_);
+    network_.interpolate(frame(a), frame(b), t, level_, outputs, o, beside_);
     return out;
   }
   // `made` with a line in the middle; the film: with the right half of `plain`
@@ -205,9 +205,9 @@ Json interpolate(const Job& job, const Run& run) {
     const std::shared_ptr<const Picture> a = source.next(), b = source.next();
     double each = 0;
     if (a && b) {
-      between.at(*a, *b, 0.5);
+      between.at(*a, *b, 0.5, 1);
       const Clock::time_point from = Clock::now();
-      for (int i = 1; i <= 4; ++i) between.at(*a, *b, i / 5.);
+      for (int i = 1; i <= 4; ++i) between.at(*a, *b, i / 5., 4);
       each = seconds_since(from) / 4;
     }
     // The frames that lie between two of the video, if its frames all last the same time
@@ -260,10 +260,11 @@ Json interpolate(const Job& job, const Run& run) {
     const bool compute = what == Shown::kNew;
     std::shared_ptr<const Picture> shown = what == Shown::kSecond ? b : a;
     // `plain` is the nearest frame, b in the middle: files round times, so that the middle can be a little before 0.5
-    made.push_back(std::async(compute ? std::launch::async : std::launch::deferred, [&, a, b, t, compute, shown = std::move(shown), plain = t < 0.45 ? a : b] {
-      const std::shared_ptr<const Picture> frame = compute ? between.at(*a, *b, t) : shown;
-      return job.right.empty() ? frame : between.halved(*frame, *plain, white);
-    }));
+    made.push_back(std::async(compute ? std::launch::async : std::launch::deferred,
+                              [&, a, b, t, compute, outputs = times.beside(n), shown = std::move(shown), plain = t < 0.45 ? a : b] {
+                                const std::shared_ptr<const Picture> frame = compute ? between.at(*a, *b, t, outputs) : shown;
+                                return job.right.empty() ? frame : between.halved(*frame, *plain, white);
+                              }));
     if (made.size() > 3) write_oldest();
   }
   while (!made.empty() && !cancelled()) write_oldest();
@@ -306,12 +307,16 @@ void interpolate(const PictureJob& job, const Run& run) {
     run.progress(done, seconds_since(begin) * (1 - done) / done);
   };
   while (n < job.outputs.size() && !cancelled()) {
-    const PictureJob::Output& o = job.outputs[n++];
+    const PictureJob::Output& o = job.outputs[n];
+    const int outputs = new_frames_beside(static_cast<int64_t>(n++), [&](int64_t m) {
+      const bool there = m < static_cast<int64_t>(job.outputs.size());
+      return there ? std::optional<Position>({static_cast<int64_t>(job.outputs[m].first), job.outputs[m].t}) : std::nullopt;
+    });
     pictures.erase(pictures.begin(), pictures.lower_bound(o.first));
-    working.push_back(std::async(std::launch::async, [&, a = picture(o.first), b = picture(o.first + 1)] {
+    working.push_back(std::async(std::launch::async, [&, outputs, a = picture(o.first), b = picture(o.first + 1)] {
       const std::shared_ptr<const Picture>&x = a.get(), &y = b.get();
       const bool kept = o.t < kNear || (job.cuts && !between.moves(*x, *y));
-      const std::shared_ptr<const Picture> shown = o.t > 1 - kNear ? y : kept ? x : between.at(*x, *y, o.t);
+      const std::shared_ptr<const Picture> shown = o.t > 1 - kNear ? y : kept ? x : between.at(*x, *y, o.t, outputs);
       write_picture(o.file, {one.width, one.height, shown->data}, job.webp_quality);
     }));
     if (working.size() == threads) finish_oldest();

@@ -163,7 +163,7 @@ struct rife {
   rife(const rife&) = delete;
   rife& operator=(const rife&) = delete;
 
-  double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Engine::Beside* beside);
+  double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, int outputs, const rife_output& out, const Engine::Beside* beside);
   bool ready(int level);
   int pick(double milliseconds, int level);
   void set_gap(float gap);
@@ -302,11 +302,11 @@ std::shared_ptr<Engine> rife::after_loss() {
   return state_ == kReplaced ? engine_ : nullptr;
 }
 
-double rife::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Engine::Beside* beside) {
+double rife::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, int outputs, const rife_output& out, const Engine::Beside* beside) {
   if (state_ == kWhole) {
     const std::shared_ptr<Engine> e = engine();
     try {
-      return e->interpolate(a, b, t, level, out, beside);
+      return e->interpolate(a, b, t, level, outputs, out, beside);
     } catch (const DspFailure& why) {
       lose_dsp(e, why.what());
     }
@@ -314,7 +314,7 @@ double rife::interpolate(const rife_frame& a, const rife_frame& b, float t, int 
   const std::shared_ptr<Engine> next = after_loss();
   // A film goes on with its own frames until the kernels for the GPU alone are there
   if (!next || (options_.realtime && !next->ready(level))) return engine()->pass(t < 0.5f ? a : b, out);
-  return next->interpolate(a, b, t, level, out, beside);
+  return next->interpolate(a, b, t, level, outputs, out, beside);
 }
 
 bool rife::ready(int level) {
@@ -424,7 +424,11 @@ static rife_status interpolated(rife* r, const rife_frame* a, const rife_frame* 
 }
 
 rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out) {
-  return interpolated(r, a, b, t, level, out, [&] { return r->interpolate(*a, *b, t, level, *out, nullptr); });
+  return rife_interpolate_one_of(r, a, b, t, level, 0, out);
+}
+
+rife_status rife_interpolate_one_of(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, int outputs, rife_output* out) {
+  return interpolated(r, a, b, t, level, out, [&] { return r->interpolate(*a, *b, t, level, outputs, *out, nullptr); });
 }
 
 rife_status rife_prepare(rife* r, const rife_frame* frame, int level) {
@@ -462,7 +466,7 @@ rife_status rife_interpolate_beside(rife* r, const rife_frame* a, const rife_fra
     require(method == RIFE_DIS || method == RIFE_MEMC, "there is no such method");
     require(area.x >= 0 && area.y >= 0 && area.width > 0 && area.height > 0, "the area is empty or begins outside of the picture");
     const Engine::Beside beside = {method, area};
-    return r->interpolate(*a, *b, t, level, *out, &beside);
+    return r->interpolate(*a, *b, t, level, 0, *out, &beside);
   });
 }
 #endif

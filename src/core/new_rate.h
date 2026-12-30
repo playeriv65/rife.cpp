@@ -103,6 +103,7 @@ class NewRate {
     const double speed = curve_.speed(time(n) - from_);
     return speed > 1 ? std::clamp(0.05 * speed / rate_ / (last_ - before_), kNear, 0.1) : kNear;
   }
+  int beside(int64_t n) const;  // new_frames_beside: of those that `shown_at` calls new
 
  private:
   static constexpr double kRounding = 1e-6;
@@ -119,4 +120,11 @@ enum class Shown { kFirst, kNew, kSecond };
 inline Shown shown_at(double t, bool follows, double near = kNear) {
   if (t <= near || !follows) return Shown::kFirst;
   return t < 1 - near ? Shown::kNew : Shown::kSecond;
+}
+
+inline int NewRate::beside(int64_t n) const {
+  return new_frames_beside(n, [&](int64_t m) {
+    const std::optional<Position> p = at(m);
+    return p && shown_at(p->t, true, near_enough(m)) == Shown::kNew ? p : std::nullopt;
+  });
 }

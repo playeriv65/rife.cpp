@@ -60,7 +60,7 @@ void Interpolator::prepare(const std::vector<int>& levels, const std::function<v
   }
 }
 
-void Interpolator::interpolate(const rife_frame& a, const rife_frame& b, double t, int level, rife_output& out, int beside) const {
+void Interpolator::interpolate(const rife_frame& a, const rife_frame& b, double t, int level, int outputs, rife_output& out, int beside) const {
 #ifdef RIFE_OPPONENTS
   if (beside) {
     const rife_area half = {middle(video_), 0, video_.width - middle(video_), video_.height};
@@ -71,5 +71,5 @@ void Interpolator::interpolate(const rife_frame& a, const rife_frame& b, double 
 #else
   (void)beside;
 #endif
-  if (rife_interpolate(r_, &a, &b, static_cast<float>(t), level, &out)) throw Error("device_failed", rife_error());
+  if (rife_interpolate_one_of(r_, &a, &b, static_cast<float>(t), level, outputs, &out)) throw Error("device_failed", rife_error());
 }

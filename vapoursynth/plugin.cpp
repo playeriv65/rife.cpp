@@ -170,6 +170,7 @@ struct Filter {
 
 struct Request {
   std::optional<Position> at;
+  int beside = 0;                 // new_frames_beside
   int64_t reading = 0;            // the source frame whose duration is awaited
   std::optional<int> plain;       // the frame of `Filter::scaled` that is awaited
   double within = 0;              // `at->t`, or how many source frames after the last one
@@ -214,10 +215,11 @@ rife_output output_of(VSFrame* f, const VSAPI* api) {
 
 void request(const Filter& d, Request& r, int n, VSFrameContext* ctx, const VSAPI* api) {
   const Duration step{d.out.fpsDen, d.out.fpsNum};
-  if (d.by_time)
-    r.at = d.keep ? d.starts.at_keeping(n, step) : d.starts.at(n, step);
-  else
-    r.at = d.keep ? d.step.at_keeping(n) : d.step.at(n);
+  const auto at = [&](int64_t m) -> std::optional<Position> {
+    if (d.by_time) return d.keep ? d.starts.at_keeping(m, step) : d.starts.at(m, step);
+    return d.keep ? d.step.at_keeping(m) : d.step.at(m);
+  };
+  r.at = at(n), r.beside = new_frames_beside(n, at);
   if (!r.at) {
     r.reading = d.starts.next();
     api->requestFrameFilter(static_cast<int>(r.reading), d.node, ctx);
@@ -395,7 +397,7 @@ const VSFrame* make(Filter& d, const Position& at, Request& r, VSFrameContext* c
       if (level >= 0 && affordable(d, level, expected)) {
         out = api->newVideoFrame(&d.out.format, d.out.width, d.out.height, a.get(), core);
         rife_output po = output_of(out, api);
-        if (rife_interpolate(d.network->get(), &pa, &pb, static_cast<float>(at.t), level, &po)) {
+        if (rife_interpolate_one_of(d.network->get(), &pa, &pb, static_cast<float>(at.t), level, r.beside, &po)) {
           api->freeFrame(out), out = nullptr;
           give_up(d, core, api);
         } else {

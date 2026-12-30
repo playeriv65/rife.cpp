@@ -81,7 +81,14 @@ def computed(log):
     return sorted((int(a) % 2**32, float(t)) for a, t in re.findall(r'^frame (\d+) \d+ t ([\d.]+)', log(), re.M))
 
 
-@pytest.mark.parametrize('options, rate', [({'factor_num': 5, 'factor_den': 2}, 5 / FILM / 2), ({'fps_num': 60}, 60)])
+@pytest.mark.parametrize(
+    'options, rate',
+    [
+        ({'factor_num': 5, 'factor_den': 2}, 5 / FILM / 2),
+        ({'fps_num': 60}, 60),
+        ({'factor_num': 5, 'factor_den': 3}, 5 / FILM / 3),
+    ],
+)
 def test_constant_rate(rife, log, options, rate):
     out = rife(video(range(9)), **options)
     assert out.fps == rate
@@ -91,6 +98,10 @@ def test_constant_rate(rife, log, options, rate):
     places = [divmod(Fraction(n) / rate / FILM, 1) for n in range(len(frames))]
     expected = [(int(k), float(t)) for k, t in places if t and k < 8]
     assert computed(log) == [(k, pytest.approx(t, abs=1e-4)) for k, t in expected]
+    beside = {
+        (int(a) % 2**32, int(of)) for a, of in re.findall(r'^frame (\d+) .* of (\d+)$', log(), re.M)
+    }  # what the engine is told: one, or more
+    assert beside == {(k, min(2, sum(k == j for j, _ in expected))) for k, _ in expected}
 
 
 DURATIONS = [Fraction(1, n) for n in (24, 30, 30, 12, 24, 60, 24, 24)] * 4

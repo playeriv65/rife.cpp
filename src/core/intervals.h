@@ -16,23 +16,22 @@ class Intervals {
   Intervals(int off, bool realtime, const rife_video& v)
       : never_shared_(off & RIFE_SHARED_RUN), realtime_(realtime), scale_(1080. / std::min(v.width, v.height)) {}
 
-  // Whether the output at time t between the frames a and b has a run of its own. That is decided when the first output of an interval is wanted. One output
-  // only, as between 50 and 60 frames per second, is best computed at its own time. In playback, fast motion between the last frames whose motion is known
-  // speaks for a run per output too; files look at the interval itself (`moved`)
-  bool alone(uint64_t a, uint64_t b, float t) {
+  // Whether the output at time t between the frames a and b, one of so many (0: nobody knows), has a run of its own. A single one, as between 50 and 60 frames
+  // per second, is best computed at its own time. Never decided by the outputs that were asked for so far: threads ask in any order. In playback fast motion
+  // between the last frames whose motion is known speaks for a run per output too; files look at the interval itself (`moved`)
+  bool alone(uint64_t a, uint64_t b, float t, int outputs) {
     Interval* now = find(a, b);
     if (!now) {
       if (last_.size() == 8) last_.pop_front();
       last_.push_back({a, b, never_shared_});
       now = &last_.back();
-      const Interval* before = ending(a);
-      now->alone |= before && before->times.size() == 1;
+      const Interval* before = realtime_ ? ending(a) : nullptr;
       for (size_t n = last_.size(); n > 0 && before && before->motion < 0; --n)
         before = ending(before->a);  // forwards and backwards at once it would go in circles
-      now->alone |= realtime_ && before && before->motion > kFast;
+      now->alone |= before && before->motion > kFast;
     }
     if (std::find(now->times.begin(), now->times.end(), t) == now->times.end()) now->times.push_back(t);
-    return now->alone;
+    return outputs == 1 || now->alone;
   }
 
   // Whether the outputs of the interval that begins with frame `a` will share a run, as far as one can tell when its later frame has just arrived. The interval

@@ -39,7 +39,8 @@ Handle open_library() {
 void* find(Handle library, const char* name) { return dlsym(library, name); }
 #endif
 
-#define NETWORK(X) X(open) X(close) X(level_ready) X(level_kernels) X(interpolate) X(prepare) X(release) X(pass) X(level_milliseconds) X(pick_level) X(set_gap)
+#define NETWORK(X) \
+  X(open) X(close) X(level_ready) X(level_kernels) X(interpolate_one_of) X(prepare) X(release) X(pass) X(level_milliseconds) X(pick_level) X(set_gap)
 #define FUNCTIONS(X) NETWORK(X) X(compare_on_gpu) X(gpu_count) X(describe_gpu) X(error_code) X(error)
 
 struct Library {
@@ -72,10 +73,10 @@ class Loaded : public Engine {
   Loaded(const Loaded&) = delete;
   Loaded& operator=(const Loaded&) = delete;
 
-  double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) override {
+  double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, int outputs, const rife_output& out, const Beside* beside) override {
     if (beside) throw Failure(RIFE_BAD_ARGUMENT, "the picture in two halves is only made with Vulkan");
     rife_output o = out;
-    library().require(library().interpolate(there_, &a, &b, t, level, &o) == RIFE_OK);
+    library().require(library().interpolate_one_of(there_, &a, &b, t, level, outputs, &o) == RIFE_OK);
     return o.milliseconds;
   }
   void prepare(const rife_frame& f, int level) override { library().require(library().prepare(there_, &f, level) == RIFE_OK); }

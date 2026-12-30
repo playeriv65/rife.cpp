@@ -76,7 +76,7 @@ class Film {
       if (at.t == 0) continue;
       if (made.size() == std::size(outputs_)) finish_oldest();
       made.emplace_back(at.frame,
-                        std::async(std::launch::async, [&, level, at, out = &outputs_[call++ % std::size(outputs_)]] { return make(level, at, *out); }));
+                        std::async(std::launch::async, [&, level, n, out = &outputs_[call++ % std::size(outputs_)]] { return make(level, n, *out); }));
     }
     while (!made.empty()) finish_oldest();
     shown_ += at.frame + 2;
@@ -98,7 +98,7 @@ class Film {
       if (at.t == 0) continue;  // shown as it is
       std::this_thread::sleep_until(first + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(static_cast<double>(n) / fps)));
       const Clock::time_point from = Clock::now();
-      const double on_gpu = make(level, at, outputs_[0]), took = ms_since(from);
+      const double on_gpu = make(level, n, outputs_[0]), took = ms_since(from);
       played.calls.add(took, 1e3 / fps), played.rest.add(took - on_gpu, 0);
       progress();
     }
@@ -120,10 +120,11 @@ class Film {
     planes(video, static_cast<const char*>(pictures_[at < kPictures ? at : 2 * kPictures - 2 - at].data()), f);
     return f;
   }
-  double make(int level, const Position& at, std::vector<char>& out) const {
+  double make(int level, int64_t n, std::vector<char>& out) const {
+    const Position at = step.at(n);
     rife_output o{};
     planes(video, out.data(), o);
-    network.interpolate(frame(shown_ + at.frame), frame(shown_ + at.frame + 1), at.t, level, o);
+    network.interpolate(frame(shown_ + at.frame), frame(shown_ + at.frame + 1), at.t, level, new_frames_beside(n, [&](int64_t m) { return step.at(m); }), o);
     return o.milliseconds;
   }
 
@@ -160,7 +161,7 @@ double first_picture(Computing c, int width, int height) {
   from.id = 1, to.id = 2;
   const Clock::time_point begin = Clock::now();
   const Interpolator network(c, video, false);
-  network.interpolate(from, to, 0.5, network.levels() - 1, out);
+  network.interpolate(from, to, 0.5, network.levels() - 1, 1, out);
   return ms_since(begin);
 }
 

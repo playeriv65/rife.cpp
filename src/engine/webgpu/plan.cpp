@@ -207,7 +207,7 @@ class Player {
       encode(*speed.sized, slots[i], pair[i], full_range);
     }
     Network& network = this->network(*speed.sized);
-    const float ran_at = intervals_.alone(a, b, t) ? t : Network::kMiddle;
+    const float ran_at = intervals_.alone(a, b, t, 0) ? t : Network::kMiddle;
     const Run wanted = {speed.sized, speed.block, a, b, ran_at};
     if (wanted != run_ && wanted == begun_)
       add(network.finish(slots[0], slots[1], ran_at, speed.block));

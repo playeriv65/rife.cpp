@@ -307,7 +307,7 @@ void compute(const Model& model, const rife_options& given, CheckNote& note) {
     at += static_cast<size_t>(Check::kWidth / s) * (Check::kHeight / s);
   }
   const Showing showing(*engine, best);
-  engine->interpolate(frames[0], frames[1], Check::kTime, best, out, nullptr);
+  engine->interpolate(frames[0], frames[1], Check::kTime, best, 0, out, nullptr);
   note.db = Check::psnr(pictures[2], model.check);
   note.result = note.db < Check::kRight ? kWrong : kRight;
   if (note.result == kWrong && !model.check_stages.empty())

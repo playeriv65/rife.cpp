@@ -89,12 +89,19 @@ def test_a_factor_keeps_the_length_of_the_film(timeline, source, clock):
 
 def test_a_clip_with_a_rate(timeline):
     """VapourSynth clips that know their rate, as whole files have it: exact to the end"""
-    for source, step in (FILM, Fraction(1, 60)), (FILM, FILM / 2), (Fraction(1, 24), Fraction(1001, 60000)):
+    for source, step in (
+        (FILM, Fraction(1, 60)),
+        (FILM, FILM / 2),
+        (Fraction(1, 24), Fraction(1001, 60000)),
+        (TV, Fraction(1, 50)),
+    ):
         ratio, count = step / source, int(HOURS * 3600 / step)
         ratio = c.c_int64(ratio.numerator), c.c_int64(ratio.denominator)
         for keep in (0, 1):
-            frame, t = np.zeros(count, np.int64), np.zeros(count)
-            timeline.by_step(*ratio, keep, c.c_int64(count), pointer(frame), pointer(t))
+            frame, t, beside = np.zeros(count, np.int64), np.zeros(count), np.zeros(count, np.int32)
+            timeline.by_step(*ratio, keep, c.c_int64(count), pointer(frame), pointer(t), pointer(beside))
+            new = np.bincount(frame[t > 0])  # of every source frame, whose last one the end may cut off
+            assert (beside == np.where(t > 0, np.minimum(new[np.minimum(frame, len(new) - 1)], 2), 0))[:-9].all()
             late = np.arange(count) * float(step) - (frame + t) * float(source)
             assert abs(late).max() < (float(step) / 2 + 1e-9 if keep else 1e-6)
 

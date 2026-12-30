@@ -23,8 +23,8 @@ class Engine {
   static std::unique_ptr<Engine> open(const Model& model, const rife_options& options, const rife_video& video, bool plain, bool dsp, const Cuts& cuts = {});
   virtual ~Engine() = default;
   struct Beside;  // rife_interpolate_beside: method and area
-  // See rife_interpolate; returns the GPU time in milliseconds, copies included
-  virtual double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) = 0;
+  // See rife_interpolate_one_of; returns the GPU time in milliseconds, copies included
+  virtual double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, int outputs, const rife_output& out, const Beside* beside) = 0;
   virtual void prepare(const rife_frame& f, int level) = 0;  // rife_prepare
   virtual void release(uint64_t id) = 0;                     // rife_release
   virtual rife_memory* import(const rife_memory_info&) { throw Failure(RIFE_BAD_ARGUMENT, "only the backend vulkan on a GPU computes from shared memory"); }

@@ -82,7 +82,7 @@ class VulkanEngine : public Engine {
  public:
   VulkanEngine(const Model& model, const rife_options& options, const rife_video& video, bool plain, bool dsp, const Cuts& cuts);
   ~VulkanEngine() override;
-  double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) override;
+  double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, int outputs, const rife_output& out, const Beside* beside) override;
   void prepare(const rife_frame& f, int level) override;
   void release(uint64_t id) override;
 #ifdef RIFE_SHARED_FRAMES
@@ -175,7 +175,8 @@ struct VulkanEngine::State {
   int first_of(const rife_frame& a, const rife_frame& b) const {
     return a.id != b.id && std::find(std::begin(held), std::end(held), b.id) != std::end(held) ? 1 : 0;
   }
-  double compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, bool& again, const rife_output& out, const Beside* beside);
+  double compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, int outputs, bool& again, const rife_output& out,
+                 const Beside* beside);
 #ifdef RIFE_OPPONENTS
   void compute_beside(Recording& work, const int slots[2], const rife_frame& a, const rife_frame& b, float t, const Beside& beside);
   std::unique_ptr<Opponents> opponents;  // made when a picture first has two halves
@@ -544,7 +545,7 @@ double VulkanEngine::State::time_alone(int level) {
     Job& job = take({a.id, Network::kMiddle});
     const GiveBack give_back{*this, job};
     bool again = false;
-    return compute(job, a, b, Network::kMiddle, l, again, {}, nullptr);
+    return compute(job, a, b, Network::kMiddle, l, 0, again, {}, nullptr);
   };
   constexpr int kRuns = 4;  // the first one wakes the GPU up
   double ms = 1e9, beside = 1e9;
@@ -924,7 +925,7 @@ void VulkanEngine::State::compute_beside(Recording& work, const int slots[2], co
 #endif
 
 // again: the output shared a run, and is only right with one of its own. out: where the frame goes instead of the job's own memory, or none
-double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, bool& again, const rife_output& out,
+double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, int outputs, bool& again, const rife_output& out,
                                     const Beside* beside) {
   Speed& speed = speeds[level];
   std::unique_lock<std::mutex> lock(order);
@@ -947,7 +948,7 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
       speed.sized->encoded[slot] = f.id;
     }
   }
-  const float ran_at = intervals.alone(a.id, b.id, t) ? t : Network::kMiddle;
+  const float ran_at = intervals.alone(a.id, b.id, t, outputs) ? t : Network::kMiddle;
   const Run wanted = {speed.sized, speed.block, a.id, b.id, ran_at};
   if (wanted != run)
     for (const Launch& l : network.flow_at(slots[0], slots[1], ran_at, speed.block)) work.add(l);
@@ -973,7 +974,7 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
   return ms;
 }
 
-double VulkanEngine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) {
+double VulkanEngine::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, int outputs, const rife_output& out, const Beside* beside) {
   State& s = *state_;
   s.ahead.find(a), s.ahead.find(b);  // or it throws, before anything is changed
   s.wait_for({a.shared, b.shared, out.shared});
@@ -981,8 +982,8 @@ double VulkanEngine::interpolate(const rife_frame& a, const rife_frame& b, float
   State::Job& job = s.take({a.id, t});
   const State::GiveBack give_back{s, job};
   bool again = false;
-  double ms = s.compute(job, a, b, t, level, again, out, beside);
-  if (again) ms += s.compute(job, a, b, t, level, again, out, beside);
+  double ms = s.compute(job, a, b, t, level, outputs, again, out, beside);
+  if (again) ms += s.compute(job, a, b, t, level, outputs, again, out, beside);
   s.hand_over(job, out);
   s.signal(job, out);
   if (s.choice) {

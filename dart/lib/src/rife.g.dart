@@ -1,4 +1,4 @@
-// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface 5efc7c5fc55e2db6
+// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface 2352c7895c42f302
 // ignore_for_file: type=lint, unused_element, unused_field, public_member_api_docs, comment_references
 // AUTO GENERATED FILE, DO NOT EDIT.
 //
@@ -151,6 +151,44 @@ RifeStatus rife_interpolate(
   ffi.Pointer<rife_output> out,
 ) {
   return RifeStatus.fromValue(_rife_interpolate(r, a, b, t, level, out));
+}
+
+/// The same for who knows how many frames there will be between these two, which decides what they share (RIFE_SHARED_RUN): a single one is computed for its own
+/// time, several share a run of the network, 0 says that nobody knows. rife_interpolate is a call with 0, and shares. The number of a pair may differ from that
+/// of the next one, and a wrong one costs time or a little sharpness: it never gives a wrong picture. With realtime = 0 the picture depends on nothing but the
+/// arguments, in whatever order threads make their calls. With realtime = 1 fast motion between the frames before also gives every one its own run, as far as
+/// that motion is known by then
+@ffi.Native<
+  ffi.UnsignedInt Function(
+    ffi.Pointer<rife>,
+    ffi.Pointer<rife_frame>,
+    ffi.Pointer<rife_frame>,
+    ffi.Float,
+    ffi.Int,
+    ffi.Int,
+    ffi.Pointer<rife_output>,
+  )
+>(symbol: 'rife_interpolate_one_of')
+external int _rife_interpolate_one_of(
+  ffi.Pointer<rife> r,
+  ffi.Pointer<rife_frame> a,
+  ffi.Pointer<rife_frame> b,
+  double t,
+  int level,
+  int outputs,
+  ffi.Pointer<rife_output> out,
+);
+
+RifeStatus rife_interpolate_one_of(
+  ffi.Pointer<rife> r,
+  ffi.Pointer<rife_frame> a,
+  ffi.Pointer<rife_frame> b,
+  double t,
+  int level,
+  int outputs,
+  ffi.Pointer<rife_output> out,
+) {
+  return RifeStatus.fromValue(_rife_interpolate_one_of(r, a, b, t, level, outputs, out));
 }
 
 /// What it computes with, as rife_gpu_kernels says it: "plain" also where the matrix units failed the check. With the DSP of a Snapdragon beside the GPU

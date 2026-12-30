@@ -187,6 +187,13 @@ RIFE_API void rife_close(rife* r);
 // May be called from several threads at once; the calls then overlap their copying and computing.
 RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out);
 
+// The same for who knows how many frames there will be between these two, which decides what they share (RIFE_SHARED_RUN): a single one is computed for its own
+// time, several share a run of the network, 0 says that nobody knows. rife_interpolate is a call with 0, and shares. The number of a pair may differ from that
+// of the next one, and a wrong one costs time or a little sharpness: it never gives a wrong picture. With realtime = 0 the picture depends on nothing but the
+// arguments, in whatever order threads make their calls. With realtime = 1 fast motion between the frames before also gives every one its own run, as far as
+// that motion is known by then
+RIFE_API rife_status rife_interpolate_one_of(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, int outputs, rife_output* out);
+
 // Gives a frame ahead of the calls that need it, such as when a decoder or a camera has it: it is copied once, straight into memory that the GPU reads, and the
 // GPU begins to compute its features for this level. The call returns as soon as the frame is copied, and the caller's memory is free for the next one. From
 // then on the frame is named by its `id` alone, with planes that are NULL, in every function that takes frames and a `rife*`, until rife_release. All other
