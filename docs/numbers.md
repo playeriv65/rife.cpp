@@ -10,12 +10,12 @@ The model is `rife-4.25-lite-enhanced-20261223.gguf` unless a row says "original
 
 1 MB is 1,000,000 bytes. `gh workflow run release.yml` builds the files of the engine and prints the packages, `kit.yml` does so for RIFE Kit; neither publishes anything unless `draft` is set.
 
-| engine, main fa85107, 2026-12-30 | Windows x64 | Linux x64 | Linux ARM64 |
+| engine, 0.2.2, 2026-12-30 | Windows x64 | Linux x64 | Linux ARM64 |
 |---|---:|---:|---:|
 | engine: `rife.dll`, `librife.so` | 1.9 | 2.0 | 1.9 |
 | engine for CUDA, a file of its own that others can leave out | 2.4 | 2.6 | - |
 | program `rife` with the engine in it | 3.4 | 3.6 | 3.3 |
-| plugin for VapourSynth with the engine in it | 2.0 | 2.2 | 2.1 |
+| plugin for VapourSynth with the engine in it | 2.1 | 2.2 | 2.1 |
 | download: program, with model | 14.0 | 14.1 | 12.4 |
 | download: library, with model | 13.2 | 13.2 | 11.6 |
 | download: Python package, with model | 13.2 | 13.2 | 11.6 |
