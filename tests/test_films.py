@@ -125,8 +125,10 @@ def test_an_evening(make, small_model, tmp_path, name):
     get = lambda name: player.command('get_property', name)
 
     def says(new_frames):
-        text = status.read_text() if status.exists() else '{}'
-        return json.loads(text).get('new_frames') is new_frames
+        try:
+            return json.loads(status.read_text())['new_frames'] is new_frames
+        except FileNotFoundError:
+            return False
 
     def goes_on():
         """The picture moves"""

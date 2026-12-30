@@ -86,7 +86,10 @@ if Gpu != "auto":
 
 makes_frames = rate == "2x" or rate > source * 1.01
 if Status:  # else nobody could tell a video that needs no new frames from one that is not ready yet
-    Path(Status).unlink(missing_ok=True) if makes_frames else Path(Status).write_text('{"new_frames": false}\n')
+    Path(Status).unlink(missing_ok=True)
+    if not makes_frames:  # whole or not there, as the plugin writes it
+        Path(Status + ".part").write_text('{"new_frames": false}\n')
+        Path(Status + ".part").replace(Status)
 if makes_frames:
     clip = core.rifecpp.RIFE(
         clip,
