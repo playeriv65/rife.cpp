@@ -63,7 +63,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg > /dev/null
-          curl -sSfL "$(dirname "$(python3 -c 'import json; print(json.load(open("models/models.json"))["models"][0]["url"])')")/tears-of-steel.mp4" -o build-data/film.mp4
+          curl -sSfL https://github.com/playeriv65/rife.cpp/releases/download/models-20261223/tears-of-steel.mp4 -o build-data/film.mp4
           ffmpeg -v error -i build-data/film.mp4 -frames:v 25 -vf scale=640:-2 -an build-data/in.mp4
           export RIFE_XCFRAMEWORK=build-swift/CRife.xcframework
           (cd swift/Example && swift run frames ../../build-data/{model.gguf,in.mp4,out.mp4} 60)
