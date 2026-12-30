@@ -87,11 +87,11 @@ the draft. The portable zip is made from the signed programs. The configurations
 
 ## The library for apps on Android
 
-The release holds it as `rife-android.aar`, `.pom` and `-sources.jar`. Apps get it from there by [JitPack](https://docs.jitpack.io/building/), which runs `android/jitpack.sh` when somebody asks for a tag the first time. No account is needed:
+The release holds `rife-android` and `rife-media3`, each as `.aar`, `.pom` and `-sources.jar`. Apps get it from there by [JitPack](https://docs.jitpack.io/building/), which runs `android/jitpack.sh` when somebody asks for a tag the first time. No account is needed:
 
 ```
 repositories { maven("https://jitpack.io") }
-dependencies { implementation("com.github.playeriv65:rife.cpp:v<version>") }
+dependencies { implementation("com.github.playeriv65.rife.cpp:rife-android:v<version>") }   // or rife-media3, which brings it along
 ```
 
 Maven Central would also have it, for apps that take nothing else: **you** register at https://central.sonatype.com the name `com.playeriv65` (a TXT record of the domain) or `io.github.playeriv65` (by the login with GitHub) and make a GPG key. It asks for a signature of every

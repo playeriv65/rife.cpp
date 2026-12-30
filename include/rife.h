@@ -107,7 +107,7 @@ typedef struct rife_frame {
   int full_range;
   int chroma_location;               // of smaller planes, ITU-T H.273: 0 left, 1 centre, 2 top left, 3 top, 4 bottom left, 5 bottom
   union {                            // instead of `plane`:
-    struct AHardwareBuffer* buffer;  // Android: the frame as the decoder has left it, in the top left corner
+    struct AHardwareBuffer* buffer;  // Android: the frame as the decoder has left it, in the top left corner. Or RGBA, see rife_output
     const rife_shared* shared;       // Linux
   };
 } rife_frame;
@@ -117,7 +117,8 @@ typedef struct rife_output {
   ptrdiff_t stride[3];
   double milliseconds;               // set by the call: how long the GPU worked for it, copies included unless other units do them meanwhile
   union {                            // instead of `plane`:
-    struct AHardwareBuffer* buffer;  // Android: R8G8B8A8, or R10G10B10A2 for more than 8 bits; docs/android.md
+    struct AHardwareBuffer* buffer;  // Android: R8G8B8A8, or R10G10B10A2 for more than 8 bits. With RIFE_RGBA always R8G8B8A8: the bytes of the
+                                     // samples, so that more than 8 bits take two texels a pixel; docs/android.md
     const rife_shared* shared;       // Linux
   };
 } rife_output;

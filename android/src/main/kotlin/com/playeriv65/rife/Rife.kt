@@ -1,32 +1,34 @@
 package com.playeriv65.rife
 
 import android.graphics.Bitmap
-import android.graphics.ColorSpace
 import android.hardware.HardwareBuffer
 import android.os.Build
 import android.os.Process
 import androidx.annotation.RequiresApi
 import java.io.File
 import java.lang.ref.WeakReference
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
+import kotlin.math.roundToLong
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.runInterruptible
 
 /**
- * New pictures between two pictures or video frames, computed by the network RIFE on the GPU.
+ * Smooth motion: a film, an animation or a burst gets new frames in between, computed by the network RIFE on the GPU.
  *
  * ```
  * if (Rife.isSupported) Rife.open(model, cacheDir).use { rife ->
- *     val between = rife.interpolate(first, second)
+ *     rife.frames(pictures, fps = 60.0).collect { frame -> encoder.add(frame.bitmap, frame.timeUs) }
  * }
  * ```
  *
  * The model is a file of 11 MB that the app downloads: [MODEL_URL]. The first new picture on a device takes longer, while the driver compiles
- * the kernels, unless [warmUp] has done that before; they stay in the cache folder. Every new size of pictures opens the engine again, so go through them size by size.
+ * the kernels, unless [warmUp] has done that before; they stay in the cache folder.
  *
- * All functions may be called from any thread; new pictures are computed one after the other.
+ * All functions may be called from any thread.
  */
 public class Rife internal constructor(private val library: Library, private val model: File, private val cache: File, private val level: Level) : AutoCloseable {
     /** How much is computed for a new picture. */
@@ -38,21 +40,117 @@ public class Rife internal constructor(private val library: Library, private val
         QUALITY("quality"),
     }
 
-    private class Known(bitmap: Bitmap, val id: Long) {
-        val bitmap = WeakReference(bitmap)
-        var version = 0
+    /**
+     * A picture at [timeUs] microseconds: a [bitmap], or the upper left [width] x [height] pixels of a [buffer].
+     *
+     * A buffer comes from a decoder (4:2:0, 8 or 10 bits) or is `RGBA_8888`, with the usage `USAGE_GPU_SAMPLED_IMAGE`; it needs Android 12. RGBA with
+     * more [bits] than 8 lies in the same format, 16 bits for each colour with the low byte first, so that a pixel takes two texels.
+     */
+    public class Frame private constructor(
+        public val bitmap: Bitmap?, public val buffer: HardwareBuffer?, public val width: Int, public val height: Int, public val timeUs: Long, internal val bits: Int,
+        internal val done: Runnable?,
+    ) {
+        /** @param done is called when the sequence does not need the frame any more, on any thread: `bitmap::recycle` */
+        @JvmOverloads
+        public constructor(bitmap: Bitmap, timeUs: Long, done: Runnable? = null) : this(bitmap, null, bitmap.width, bitmap.height, timeUs, 8, done)
+
+        /** @param done is called when the sequence does not need the frame any more, on any thread: `image::close` gives it back to the decoder */
+        @JvmOverloads
+        public constructor(buffer: HardwareBuffer, width: Int, height: Int, timeUs: Long, bits: Int = 8, done: Runnable? = null) :
+            this(null, buffer, width, height, timeUs, bits, done)
+
+        /** Of an engine that takes it and gives new ones of its size. */
+        internal val video: Video
+            get() {
+                val rgba = buffer == null || buffer.format == HardwareBuffer.RGBA_8888
+                return Video(width, height, width, height, if (!rgba && buffer!!.format == P010) 10 else bits, rgba)
+            }
+    }
+
+    /** New frames for a thread that waits for each. */
+    public interface Frames : Iterator<Frame>, AutoCloseable {
+        /** Frees the memory, also before the last frame. */
+        override fun close()
+    }
+
+    private class Known(bitmap: Bitmap, val picture: Engine.Picture) {
+        private val bitmap = WeakReference(bitmap)
+        private val version = bitmap.generationId
+        fun shows(other: Bitmap) = bitmap.get() === other && version == other.generationId
     }
 
     private val turn = ReentrantLock()
     @Volatile private var closed = false
     @Volatile private var engine: Engine? = null
-    private var known = emptyList<Known>()
-    private var count = 0L
+    private var known = emptyList<Known>() // of the last call
+    private val taken = CopyOnWriteArraySet<Engine>() // by sequences
 
     /**
-     * The picture at time [t] between [first] (0) and [second] (1), as a new bitmap of the configuration `ARGB_8888`. Both have the same size, any
-     * configuration, and may be transparent. Neither may change during the call. In a sequence, where the second picture is the first one of the next
-     * call, pass the same object: it then stays on the GPU.
+     * The frames of [input] with [fps] frames per second, from the time of its first frame to that of its last one: between 30 and 60 as well as from the
+     * uneven times of an animation, or fewer than there were. All frames have one size, any configuration, and may be transparent; their times ascend.
+     *
+     * At the time of a given frame that one comes out itself, and at a cut to another scene, or where the picture does not change, it stays until the next.
+     * It may not change before its `done` is called. Between bitmaps come new bitmaps of the configuration `ARGB_8888`, yours to recycle. Between buffers
+     * comes a buffer in RGBA, of 8 bits a colour, or `RGBA_1010102` between those of the format `YCBCR_P010`, which is written again when the collector
+     * returns: have it shown, encoded or copied by then.
+     *
+     * Every frame goes to the GPU once; the next one is read while the one before is computed. Three are held at a time, however long the sequence is, and
+     * freed when the coroutine that collects is cancelled. The engine opens with the first sequence and stays for the next one until [close]. Between
+     * bitmaps, `.buffer(1)` behind it has the next frame computed while you encode or save one.
+     *
+     * @throws IllegalArgumentException when collected, if the sizes differ or the times do not ascend
+     * @throws IllegalStateException when collected, if the GPU fails, the model file is damaged, or this object is closed
+     */
+    @JvmSynthetic
+    public fun frames(input: Flow<Frame>, fps: Double): Flow<Frame> {
+        require(fps > 0 && fps <= 1000) { "$fps frames per second" }
+        return interpolated(input, ::take, ::giveBack) { first -> generateSequence(0L) { it + 1 }.map { first + (it * 1e6 / fps).roundToLong() }.iterator() }
+    }
+
+    /** The frames of [input] at the ascending [timesUs], those between its first and its last frame: for a change of speed, or the times of another film. */
+    @JvmSynthetic
+    public fun frames(input: Flow<Frame>, timesUs: Iterable<Long>): Flow<Frame> =
+        interpolated(input, ::take, ::giveBack) { first -> timesUs.asSequence().dropWhile { it < first }.iterator() }
+
+    /** [frames] for Java and for threads of one's own. [input] is read on another thread. */
+    public fun frames(input: Iterable<Frame>, fps: Double): Frames = Waiting(frames(input.asFlow(), fps))
+
+    /** [frames] for Java and for threads of one's own. [input] is read on another thread. */
+    public fun frames(input: Iterable<Frame>, timesUs: Iterable<Long>): Frames = Waiting(frames(input.asFlow(), timesUs))
+
+    /** The engine of the last call if it fits, so that only the first one waits for it. */
+    private fun take(video: Video): Engine {
+        turn.lockInterruptibly()
+        try {
+            check(!closed) { "it is closed" }
+            val ready = engine?.takeIf { it.video == video && !it.closed }
+            if (ready != null) {
+                known.forEach { ready.release(it.picture) }
+                known = emptyList()
+                engine = null
+            }
+            return (ready ?: engine(video)).also { taken += it }
+        } finally {
+            turn.unlock()
+        }
+    }
+
+    private fun giveBack(used: Engine) {
+        turn.lock()
+        try {
+            taken -= used
+            if (engine == null && !closed && !used.closed) engine = used else used.close()
+        } finally {
+            turn.unlock()
+        }
+    }
+
+    private fun engine(video: Video) = Engine(library, video, model.path, cache.path, level.id)
+
+    /**
+     * One picture: that at time [t] between [first] (0) and [second] (1), as a new bitmap of the configuration `ARGB_8888`, whether or not they are of one
+     * scene. Both have the same size, any configuration, and may be transparent. Neither may change during the call. A bitmap that the call before had too
+     * is still on the GPU. Another size opens the engine again. For more than two pictures there is [frames].
      *
      * Runs on a thread for blocking work. When the coroutine is cancelled, the call ends within milliseconds, also while the driver compiles, and the two
      * bitmaps are not used any more.
@@ -70,35 +168,29 @@ public class Rife internal constructor(private val library: Library, private val
     @Throws(InterruptedException::class)
     public fun interpolateBlocking(first: Bitmap, second: Bitmap, t: Float = 0.5f): Bitmap {
         require(first.width == second.width && first.height == second.height) { "the two pictures have different sizes" }
-        return inTurn(Video(first.width, first.height, 0, 0, 8, true)) { engine ->
-            val a = first.readable()
-            val b = second.readable()
-            val out = Bitmap.createBitmap(a.width, a.height, Bitmap.Config.ARGB_8888, a.hasAlpha() || b.hasAlpha(), a.colorSpace ?: SRGB)
-            try {
-                val from = known(first)
-                val to = known(second)
-                known = listOf(from, to)
-                engine.use { library.interpolate(it, a, from.id, b, to.id, t, out) }
-                from.version = first.generationId // reading the pixels has changed it
-                to.version = second.generationId
-                out
-            } catch (error: Throwable) {
-                known = emptyList()
-                out.recycle()
-                throw error
-            } finally {
-                if (a !== first) a.recycle()
-                if (b !== second) b.recycle()
-            }
+        return inTurn(Video(first.width, first.height, first.width, first.height, 8, true)) { engine ->
+            val (kept, gone) = known.partition { it.shows(first) || it.shows(second) }
+            known = kept
+            gone.forEach { engine.release(it.picture) }
+            engine.interpolate(engine.picture(first), engine.picture(second), t)
         }
     }
 
+    private fun Engine.picture(bitmap: Bitmap): Engine.Picture {
+        val shown = known.firstOrNull { it.shows(bitmap) }
+        if (shown != null) return shown.picture
+        val picture = prepare(bitmap) // reading the pixels changes the number of the bitmap's version, so this is first
+        known += Known(bitmap, picture)
+        return picture
+    }
+
     /**
-     * The video frame at time [t] between two frames as `MediaCodec` decodes them, 8 or 10 bits, written to [out] when the call returns. No pixels pass
-     * through the CPU.
+     * One frame between two frames in buffers, written to [out] when the call returns. No pixels pass through the CPU. The same time means the same picture,
+     * which then stays on the GPU.
      *
-     * [out] is of the format `RGBA_8888`, or `RGBA_1010102` for more than 8 bits, with the usage `USAGE_GPU_DATA_BUFFER`. It may be smaller than the
-     * frames: they are scaled down first. Threads and errors are as for bitmaps.
+     * [out] has the usages `USAGE_GPU_DATA_BUFFER` and `USAGE_GPU_SAMPLED_IMAGE`. Between frames of a decoder it is `RGBA_8888`, or `RGBA_1010102` for
+     * more than 8 bits, and may be smaller than they are: they are scaled down first. Between RGBA frames it is as they are. Threads and errors are as
+     * for bitmaps.
      */
     @JvmSynthetic
     @RequiresApi(Build.VERSION_CODES.S)
@@ -110,56 +202,50 @@ public class Rife internal constructor(private val library: Library, private val
     @RequiresApi(Build.VERSION_CODES.S)
     @Throws(InterruptedException::class)
     public fun interpolateBlocking(first: Frame, second: Frame, t: Float, out: HardwareBuffer) {
-        require(first.width == second.width && first.height == second.height) { "the two frames have different sizes" }
-        val bits = if (out.format == HardwareBuffer.RGBA_1010102) 10 else 8
-        inTurn(Video(out.width, out.height, first.width, first.height, bits, false)) { engine ->
-            engine.use { library.interpolateBuffers(it, first.buffer, first.id, second.buffer, second.id, t, out) }
-        }
+        val (a, b) = buffers(first, second)
+        val video = first.video
+        val wanted = if (video.rgba) video else video.copy(width = out.width, height = out.height, bits = if (out.format == HardwareBuffer.RGBA_1010102) 10 else 8)
+        inTurn(wanted) { engine -> engine.use { library.interpolateBuffers(it, a, first.timeUs, b, second.timeUs, t, out) } }
     }
 
-    /**
-     * A decoded frame: the upper left [width] x [height] pixels of [buffer].
-     *
-     * @param id names the picture, such as its time stamp: the same number means the same picture, which then stays on the GPU. Decoders use a buffer again
-     * for other pictures, so the buffer cannot say that.
-     */
-    public class Frame(public val buffer: HardwareBuffer, public val width: Int, public val height: Int, public val id: Long)
+    /** Whether [second] follows from [first] by movement: it is neither another scene nor the same picture again. [frames] asks that itself. */
+    @RequiresApi(Build.VERSION_CODES.S)
+    @Throws(InterruptedException::class)
+    public fun follows(first: Frame, second: Frame): Boolean {
+        val (a, b) = buffers(first, second)
+        return inTurn(first.video) { engine -> engine.use { library.followsBuffers(it, a, first.timeUs, b, second.timeUs) } }
+    }
+
+    private fun buffers(first: Frame, second: Frame): List<HardwareBuffer> {
+        require(first.video == second.video) { "the two frames have different sizes or formats" }
+        return listOf(first, second).map { requireNotNull(it.buffer) { "a frame has no buffer" } }
+    }
 
     /** Frees the memory. A call in another thread ends with an IllegalStateException. */
     override fun close() {
         closed = true
         engine?.close()
+        taken.forEach(Engine::close)
     }
 
     private fun <T> inTurn(video: Video, work: (Engine) -> T): T {
         turn.lockInterruptibly()
         try {
             check(!closed) { "it is closed" }
-            var ready = engine
-            if (ready?.video != video) {
-                ready?.close()
+            var ready = engine?.takeIf { it.video == video && !it.closed }
+            if (ready == null) {
+                engine?.close()
                 known = emptyList()
-                ready = Engine(library, video, model.path, cache.path, level.id)
+                ready = engine(video)
                 engine = ready
                 if (closed) ready.close()
             }
-            try {
-                ready!!.await()
-            } catch (error: RuntimeException) {
-                ready!!.close()
-                engine = null // the next call tries again
-                throw error
-            }
+            ready.await()
             return work(ready)
         } finally {
             turn.unlock()
         }
     }
-
-    private fun known(bitmap: Bitmap): Known =
-        known.firstOrNull { it.bitmap.get() === bitmap && it.version == bitmap.generationId } ?: Known(bitmap, ++count)
-
-    private fun Bitmap.readable() = if (config == Bitmap.Config.ARGB_8888) this else checkNotNull(copy(Bitmap.Config.ARGB_8888, false)) { "out of memory" }
 
     public companion object {
         /** The network for [open]: RIFE 4.25 lite, retrained. MIT license. */
@@ -167,6 +253,7 @@ public class Rife internal constructor(private val library: Library, private val
         public const val MODEL_SHA256: String = "272865839c49405985e58851e9ffaf49024c0d9509e14db5138dbd6403c9befb"
         public const val MODEL_BYTES: Long = 11197952
 
+        private const val P010 = 54 // HardwareBuffer.YCBCR_P010, from Android 13 on
         private val warming = AtomicBoolean()
 
         /**
@@ -195,7 +282,7 @@ public class Rife internal constructor(private val library: Library, private val
             val done = File(cache, "warm-${level.id}.txt")
             val state = "${BuildConfig.VERSION} ${Build.FINGERPRINT} ${model.name} ${model.length()}"
             if (done.isFile && done.readText() == state) return
-            val handle = library.open(model.path, cache.path, level.id, Video(1920, 1080, 0, 0, 8, true), true)
+            val handle = library.open(model.path, cache.path, level.id, Video(1920, 1080, 1920, 1080, 8, true))
             try {
                 while (!library.ready(handle)) Thread.sleep(20)
             } finally {
@@ -205,7 +292,15 @@ public class Rife internal constructor(private val library: Library, private val
             done.writeText(state)
         }
 
-        private val SRGB get() = ColorSpace.get(ColorSpace.Named.SRGB)
+        /**
+         * A new texture (`GL_TEXTURE_2D`) of the current context of OpenGL ES whose memory is [buffer], for players that draw with it: draw into it, wait for
+         * the GPU (`glClientWaitSync`), then give the buffer to [interpolate]; what comes out can be drawn when the call has returned.
+         * `glDeleteTextures` deletes it.
+         *
+         * @throws IllegalStateException if the driver refuses
+         */
+        @JvmStatic
+        public fun textureOf(buffer: HardwareBuffer): Int = Native.textureOf(buffer)
 
         /** Whether this device can run it: Android 12 or later on arm64, and a GPU whose driver has what the engine needs. Asks the driver the first time. */
         @JvmStatic

@@ -145,7 +145,9 @@ struct SystemBuffers::Imported {
 
 SystemBuffers::SystemBuffers(Vulkan& vk, const Frames& frames) : vk_(vk), frames_(frames) {
   if (!vk.system_buffers()) throw Failure(RIFE_FAILED, vk.d.name + " cannot use buffers of the system");
-  if (frames.video.rgb || !frames.video.subsample_x || !frames.video.subsample_y) throw Failure(RIFE_BAD_ARGUMENT, "buffers of the system are for 4:2:0 only");
+  const bool colours = frames.video.order == RIFE_RGBA && frames.video.bits <= 16,
+             planes = !frames.video.rgb && frames.video.subsample_x && frames.video.subsample_y;
+  if (!colours && !planes) throw Failure(RIFE_BAD_ARGUMENT, "buffers of the system are for 4:2:0 and for RGBA of up to 16 bits only");
 }
 
 SystemBuffers::~SystemBuffers() {
@@ -170,27 +172,33 @@ const SystemBuffers::Imported& SystemBuffers::import(AHardwareBuffer* buffer, bo
   Vulkan::check(function<PFN_vkGetAndroidHardwareBufferPropertiesANDROID>(vk_, "vkGetAndroidHardwareBufferPropertiesANDROID")(vk_.dev, buffer, &properties),
                 "a buffer of the system");
 
-  // To read: whatever the format is, in the way that the sampler knows. To write: the kernels' format for the output
-  const VkFormat wanted = frames_.video.bits > 8 ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_R8G8B8A8_UNORM;
-  if (output && format.format != wanted) throw Failure(RIFE_BAD_ARGUMENT, "the output buffer is not R8G8B8A8, or R10G10B10A2 for more than 8 bits");
-  const Size n = frames_.plane[0].size;
-  if (output && !(b->size == n) && !(b->size == Size{n.w, n.h})) throw Failure(RIFE_BAD_ARGUMENT, "the output buffer does not have the size of the video");
+  // To read: whatever the format is, in the way that the sampler knows. To write: the kernels' format for the output. With RGBA both are bytes that are copied
+  const bool copied = frames_.samples, known_format = output || copied;
+  const int texels = copied ? frames_.packed_bytes : 1;
+  if (copied && format.format != VK_FORMAT_R8G8B8A8_UNORM) throw Failure(RIFE_BAD_ARGUMENT, "the buffer is not R8G8B8A8");
+  const VkFormat wanted = frames_.video.bits > 8 && !copied ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_R8G8B8A8_UNORM;
+  if (known_format && format.format != wanted) throw Failure(RIFE_BAD_ARGUMENT, "the output buffer is not R8G8B8A8, or R10G10B10A2 for more than 8 bits");
+  const Size n = {frames_.plane[0].size.h, frames_.plane[0].size.w * texels};
+  if (output && !(b->size == n) && (copied || !(b->size == Size{n.w, n.h})))
+    throw Failure(RIFE_BAD_ARGUMENT, "the output buffer does not have the size of the video");
   const Size given = frames_.plane[0].given;
-  if (!output && (b->size.h < given.h || b->size.w < given.w))
-    throw Failure(RIFE_BAD_ARGUMENT, "the decoder's buffer is smaller than the frames that are given");
-  const VkExternalFormatANDROID external = {VK_STRUCTURE_TYPE_EXTERNAL_FORMAT_ANDROID, nullptr, output ? 0 : format.externalFormat};
+  if (!output && (b->size.h < given.h || b->size.w < given.w * texels))
+    throw Failure(RIFE_BAD_ARGUMENT, "the buffer is smaller than the frames that are given");
+  const VkExternalFormatANDROID external = {VK_STRUCTURE_TYPE_EXTERNAL_FORMAT_ANDROID, nullptr, known_format ? 0 : format.externalFormat};
   const VkExternalMemoryImageCreateInfo memory = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO, &external, kKind};
   const VkImageCreateInfo image = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
                                    &memory,
                                    0,
                                    VK_IMAGE_TYPE_2D,
-                                   output ? wanted : VK_FORMAT_UNDEFINED,
+                                   known_format ? wanted : VK_FORMAT_UNDEFINED,
                                    {size.width, size.height, 1},
                                    1,
                                    1,
                                    VK_SAMPLE_COUNT_1_BIT,
                                    VK_IMAGE_TILING_OPTIMAL,
-                                   static_cast<VkImageUsageFlags>(output ? VK_IMAGE_USAGE_STORAGE_BIT : VK_IMAGE_USAGE_SAMPLED_BIT)};
+                                   static_cast<VkImageUsageFlags>(copied   ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT
+                                                                  : output ? VK_IMAGE_USAGE_STORAGE_BIT
+                                                                           : VK_IMAGE_USAGE_SAMPLED_BIT)};
   Vulkan::check(vk_.CreateImage(vk_.dev, &image, nullptr, &b->image), "image of a buffer of the system");
   const VkMemoryDedicatedAllocateInfo alone = {VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO, nullptr, b->image};
   const VkImportAndroidHardwareBufferInfoANDROID from = {VK_STRUCTURE_TYPE_IMPORT_ANDROID_HARDWARE_BUFFER_INFO_ANDROID, &alone, buffer};
@@ -200,7 +208,7 @@ const SystemBuffers::Imported& SystemBuffers::import(AHardwareBuffer* buffer, bo
   Vulkan::check(vk_.AllocateMemory(vk_.dev, &allocation, nullptr, &b->memory), "memory of a buffer of the system");
   Vulkan::check(vk_.BindImageMemory(vk_.dev, b->image, b->memory, 0), "memory of a buffer of the system");
 
-  if (!output) {
+  if (!known_format) {
     if (!conversion_) {
       // Colour where it is stored, between the pixels of the luma: the engine knows itself where it belongs (Network::output)
       const VkSamplerYcbcrConversionCreateInfo ci = {VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_CREATE_INFO,
@@ -223,9 +231,10 @@ const SystemBuffers::Imported& SystemBuffers::import(AHardwareBuffer* buffer, bo
     if (layout_ != format.externalFormat) throw Failure(RIFE_FAILED, "the layout of the buffers has changed within a video");
   }
   const VkSamplerYcbcrConversionInfo use = {VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_INFO, nullptr, conversion_};
-  const VkImageViewCreateInfo view = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, output ? nullptr : &use, 0, b->image, VK_IMAGE_VIEW_TYPE_2D, image.format, {},
-                                      {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
-  Vulkan::check(vk_.CreateImageView(vk_.dev, &view, nullptr, &b->view), "image of a buffer of the system");
+  const VkImageViewCreateInfo view = {
+      VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, known_format ? nullptr : &use, 0, b->image, VK_IMAGE_VIEW_TYPE_2D, image.format, {},
+      {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+  if (!copied) Vulkan::check(vk_.CreateImageView(vk_.dev, &view, nullptr, &b->view), "image of a buffer of the system");
 
   while (buffers_.size() > kKept) {
     vk_.DeviceWaitIdle(vk_.dev);  // rare: buffers change when a video begins
@@ -241,20 +250,22 @@ const SystemBuffers::Imported& SystemBuffers::import(AHardwareBuffer* buffer, bo
 
 // Between the GPU and whoever else uses the buffer: the decoder, the display
 void SystemBuffers::own(VkCommandBuffer c, const Imported& b, bool acquire, bool output) const {
-  constexpr VkAccessFlags kAccess = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+  const VkAccessFlags access =
+      frames_.samples ? VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT : VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+  const VkPipelineStageFlags stage = frames_.samples ? VK_PIPELINE_STAGE_TRANSFER_BIT : VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
   const uint32_t others = VK_QUEUE_FAMILY_FOREIGN_EXT, us = vk_.family();
   const VkImageMemoryBarrier barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
                                         nullptr,
-                                        acquire ? 0 : kAccess,
-                                        acquire ? kAccess : 0,
+                                        acquire ? 0 : access,
+                                        acquire ? access : 0,
                                         acquire && output ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_GENERAL,
                                         VK_IMAGE_LAYOUT_GENERAL,
                                         acquire ? others : us,
                                         acquire ? us : others,
                                         b.image,
                                         {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
-  vk_.CmdPipelineBarrier(c, acquire ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT : VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                         acquire ? VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT : VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+  vk_.CmdPipelineBarrier(c, acquire ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT : stage, acquire ? stage : VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0,
+                         nullptr, 1, &barrier);
 }
 
 void SystemBuffers::read(VkCommandBuffer c, int job, int which, AHardwareBuffer* from, int slot) {
@@ -300,5 +311,27 @@ void SystemBuffers::write(VkCommandBuffer c, int job, AHardwareBuffer* to, int c
   }
   own(c, b, true, true);
   vk_.record(c, l);
+  own(c, b, false, true);
+}
+
+VkBufferImageCopy SystemBuffers::samples(Size n, int pitch) const {
+  return {0,  static_cast<uint32_t>(pitch),
+          0,  {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+          {}, {static_cast<uint32_t>(n.w * frames_.packed_bytes), static_cast<uint32_t>(n.h), 1}};
+}
+
+void SystemBuffers::read_samples(VkCommandBuffer c, AHardwareBuffer* from) {
+  const Imported& b = import(from, false);
+  const VkBufferImageCopy all = samples(frames_.plane[0].given, frames_.packed_pitch(frames_.packed_bytes));
+  own(c, b, true, false);
+  vk_.CmdCopyImageToBuffer(c, b.image, VK_IMAGE_LAYOUT_GENERAL, frames_.packed.b, 1, &all);
+  own(c, b, false, false);
+}
+
+void SystemBuffers::write_samples(VkCommandBuffer c, AHardwareBuffer* to) {
+  const Imported& b = import(to, true);
+  const VkBufferImageCopy all = samples(frames_.plane[0].size, frames_.packed_output_pitch(frames_.packed_bytes));
+  own(c, b, true, true);
+  vk_.CmdCopyBufferToImage(c, frames_.packed_output.b, b.image, VK_IMAGE_LAYOUT_GENERAL, 1, &all);
   own(c, b, false, true);
 }

@@ -5,6 +5,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.math.abs
 import kotlin.math.sin
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -19,6 +20,11 @@ class EngineTest {
             for (c in 0..2) it.set(x, y, c, ((126 + 100 * sin((x - moved) * 0.05 + y * 0.03 * (c + 1))) * alpha / 255).toInt())
             it.set(x, y, 3, alpha)
         }
+    }
+
+    private fun noise() = picture(0, false).also {
+        val random = Random(1)
+        for (y in 0 until it.height) for (x in 0 until it.width) for (c in 0..2) it.set(x, y, c, 255 * ((x / 16 * 7 + y / 16 * 5 + random.nextInt(2)) % 2))
     }
 
     @Test fun `pictures move, opaque and transparent, and the kernels compute rightly`() {
@@ -40,6 +46,10 @@ class EngineTest {
                     assertEquals(if (hole) 0 else 255, out.at(150, 90, 3))
                     assertTrue((0..2).all { c -> out.at(150, 90, c) <= out.at(150, 90, 3) })
                 }
+                val frames = listOf(0, 8, 8, 16).mapIndexed { i, moved -> Rife.Frame(picture(moved, true), i * 40_000L) } + Rife.Frame(noise(), 160_000)
+                val out = rife.frames(frames, 50.0).asSequence().toList()
+                assertEquals(9, out.size)
+                assertEquals(listOf(false, true, true), listOf(1, 3, 7).map { out[it].bitmap === frames[it / 2].bitmap }) // moves, the same again, a cut
                 rife.interpolateBlocking(picture(0, false, 800, 448), picture(8, false, 800, 448)) // layers of other shapes
                 assertThrows(IllegalArgumentException::class.java) { rife.interpolateBlocking(picture(0, false), picture(8, false), 2f) }
             }

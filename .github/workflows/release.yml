@@ -46,8 +46,10 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -yq ninja-build && "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "platforms;android-36"
       - run: gradle testDebugUnitTest publishAllPublicationsToFolderRepository
       - run: | # without the version in their names, which the address of the release has
-          mkdir files && cd build/maven/com/playeriv65/rife-android/*/
-          for end in .aar .pom -sources.jar; do cp rife-android-*[0-9]$end "$GITHUB_WORKSPACE/android/files/rife-android$end"; done
+          mkdir files
+          for name in rife-android rife-media3; do
+            for end in .aar .pom -sources.jar; do cp build/maven/com/playeriv65/$name/*/$name-*[0-9]$end files/$name$end; done
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: android

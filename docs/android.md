@@ -13,6 +13,8 @@ Build: `bench/README.md`; with the DSP of a Snapdragon: `docs/hexagon.md`. Measu
   exchanged, the frame is turned by 90 degrees clockwise: held sideways, the screen can show it as it is. If it is not, the display controller cannot turn it and the system draws every picture with the GPU:
   0.2 W more, and the GPU's clock goes up.
   A kernel writes whole blocks of 16 x 16 pixels of that buffer: the GPU keeps it compressed, and with blocks that two groups share the turned output of 1272 lines took 1.3 ms at 1200 MHz instead of 0.3.
+- **RGBA** (`rife_video.order`, up to 16 bits): in and out are `R8G8B8A8` with the bytes of the samples, two texels for a pixel of more than 8 bits (`R10G10B10A2` would end at 10). They are copied, not
+  sampled: 0.8 ms for a new frame of 1280 x 718 with 8 bits on the OnePlus 15, 0.9 with 10, 0.6 for 4:2:0 (at time 1/2 and near it, so with a shared run of the network).
 - Checked by `bench/buffers.cpp`, and with frames of a 1080p and a 4K film on all levels, turned or not: against the way through the CPU, converted to RGB, no value is off by a whole code.
 
 ## The library for apps
@@ -30,11 +32,30 @@ An emulator or a Chromebook with x86-64 would need another 0.6 MB; add `x86_64` 
 
 The kernels are 325 KB of that. Exceptions stay: the engine reports every error by them, their tables are 60 KB.
 
+- **Two packages**: `rife-android`, and `rife-media3` with the effect for Media3, which uses the public functions of the first one only.
 - **Who has it as a dependency** gets no permission, no network, no Google service and no code but this, `kotlinx-coroutines-core`, `androidx.annotation` and the library of Kotlin. The model is not in it.
 - **F-Droid** accepts packages with compiled code of a free license from Maven Central and JitPack, but no `.aar` or `.so` among the sources of an app ([inclusion policy](https://f-droid.org/docs/Inclusion_Policy/), `allowed_repos` in its
   [scanner](https://gitlab.com/fdroid/fdroidserver/-/blob/master/fdroidserver/scanner.py)). The library is the same, byte for byte, when it is built in another folder: it has no build id and no path. From source it needs the NDK and
   the compiler Slang, a program of the Khronos Group under Apache-2.0 with LLVM exceptions, which CMake downloads and checks.
 - `LICENSE` and `NOTICE` lie in the package.
+
+Measured on the OnePlus 15 on 2026-12-29, level `QUALITY`, the phone not cooled:
+
+| | |
+|---|---:|
+| in the arm64 APK of an app with other native libraries, R8 on: both packages together | 572 KB |
+| `Rife.warmUp`, once for a model and a driver | 2.4 to 3.1 s |
+| first new picture of a process, 1024 x 576: after `warmUp`; without its cache | 0.18 s; 0.6 s |
+| a new picture between two bitmaps of 1024 x 576: mean, P95, P99, max | 4.3, 5.0, 18, 29 ms |
+| 50 bitmaps of 1024 x 576 to 99 by `frames`, which also looks for cuts; by single calls | 0.34 s; 0.28 s |
+| memory of the process, of which 26 MB graphics | 170 to 200 MB |
+| Media3, 10 s of 1080p from 30 to 60: export without the effect; with it | 2.1 s; 5.1 s |
+
+- Later that day the engine learned RGB networks and shared memory: `librife_jni.so` takes 616 KB compressed instead of the 557 KB in that APK.
+- **Slow motion** through Media3: at a quarter of the speed every one of 1139 frames came 16.7 ms after the one before.
+- **HDR** through Media3 (PQ, and HLG from an AV1 file): in flat patches a new frame is at most 1.1 of 1023 away from its neighbours, 0.1 on average, a ramp has no larger steps than in the given frames, and the
+  file keeps its curve, BT.2020 and the data of the mastering display. An HDR frame is computed as RGB of 16 bits.
+- HLG in HEVC cannot be edited with Media3 on this phone, with or without the effect: the phone puts a tone mapper of its own behind the decoder, whose output Media3 cannot draw.
 
 ## In an app
 

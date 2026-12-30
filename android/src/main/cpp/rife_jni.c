@@ -1,4 +1,12 @@
 // The functions of Native.kt: rife.cpp for bitmaps and hardware buffers of Android
+#ifdef __ANDROID__
+#define EGL_EGLEXT_PROTOTYPES
+#define GL_GLEXT_PROTOTYPES
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <GLES2/gl2.h>
+#include <GLES2/gl2ext.h>
+#endif
 #include <android/bitmap.h>
 #include <android/hardware_buffer_jni.h>
 #include <jni.h>
@@ -8,16 +16,12 @@
 
 #define NATIVE(name) JNICALL Java_com_playeriv65_rife_Native_##name
 
+static const float kCut = 0.8f, kSame = 1;  // of src/core/compare.h
+
 typedef struct session {
   rife* engine;
   int width, height, level;
 } session;
-
-typedef struct picture {
-  uint8_t* pixels;  // R, G, B, multiplied by the fourth, the opacity
-  ptrdiff_t stride;
-  int opaque;
-} picture;
 
 static void throw(JNIEnv * env, const char* type, const char* why) { (*env)->ThrowNew(env, (*env)->FindClass(env, type), why); }
 static void fail(JNIEnv* env) {
@@ -31,15 +35,15 @@ JNIEXPORT jstring NATIVE(missingGpu)(JNIEnv* env, jclass type) {
 }
 
 JNIEXPORT jlong NATIVE(open)(JNIEnv* env, jclass type, jstring model, jstring cache, jstring level, jint width, jint height, jint given_width,
-                             jint given_height, jint bits, jboolean bitmaps, jboolean warm_up) {
+                             jint given_height, jint bits, jboolean rgba) {
   rife_video video = {.width = width, .height = height, .given_width = given_width, .given_height = given_height, .bits = bits};
-  if (bitmaps)
+  if (rgba)
     video.rgb = 1, video.order = RIFE_RGBA;
   else
     video.subsample_x = video.subsample_y = 1;
   const char* const texts[] = {(*env)->GetStringUTFChars(env, model, NULL), (*env)->GetStringUTFChars(env, cache, NULL),
                                (*env)->GetStringUTFChars(env, level, NULL)};
-  const rife_options options = {.model = texts[0], .cache = texts[1], .realtime = warm_up};
+  const rife_options options = {.model = texts[0], .cache = texts[1]};
   session* s = calloc(1, sizeof(session));
   s->width = width, s->height = height, s->engine = rife_open(&options, &video);
   s->level = s->engine ? rife_find_level(s->engine, texts[2]).level : -1;
@@ -62,72 +66,131 @@ JNIEXPORT jboolean NATIVE(ready)(JNIEnv* env, jobject self, jlong handle) {
   return is > 0;
 }
 
-// The numbers of the frames: the colours of picture n are frame 2n, its opacity is frame 2n + 1
-static rife_status between(const session* s, const picture p[3], const jlong id[2], int opacity, float t) {
-  rife_frame f[2] = {{0}};
-  for (int i = 0; i < 2; ++i) f[i] = (rife_frame){.id = 2 * (uint64_t)id[i] + opacity, .plane = {p[i].pixels}, .stride = {p[i].stride}, .full_range = 1};
-  rife_output out = {.plane = {p[2].pixels}, .stride = {p[2].stride}};
-  return rife_interpolate(s->engine, &f[0], &f[1], t, s->level, &out);
+// A picture of the samples that the engine takes, all alike: the opacity of a picture as a grey one
+static uint8_t* grey(const session* s, const uint8_t* pixels, ptrdiff_t stride) {
+  uint8_t* const out = malloc(4 * (size_t)s->width * s->height);
+  for (int y = 0; out && y < s->height; ++y)
+    for (int x = 0; x < s->width; ++x) memset(out + 4 * (y * (size_t)s->width + x), pixels ? pixels[y * stride + 4 * x + 3] : 255, 4);
+  return out;
 }
 
-static int opaque(const session* s, const picture* p) {
-  for (int y = 0; !p->opaque && y < s->height; ++y)
+static int opaque(const session* s, const uint8_t* pixels, ptrdiff_t stride) {
+  for (int y = 0; y < s->height; ++y)
     for (int x = 0; x < s->width; ++x)
-      if (p->pixels[y * p->stride + 4 * x + 3] != 255) return 0;
+      if (pixels[y * stride + 4 * x + 3] != 255) return 0;
   return 1;
 }
 
-// The opacity gets a new frame of its own, as a grey picture. The colours are multiplied by it already, so they move in the same way
-static rife_status add_opacity(const session* s, const picture p[3], const jlong id[2], float t) {
-  const ptrdiff_t stride = 4 * (ptrdiff_t)s->width;
-  uint8_t* const memory = malloc(3 * stride * s->height);
-  if (!memory) return RIFE_FAILED;
-  picture grey[3];
-  for (int i = 0; i < 3; ++i) {
-    grey[i] = (picture){memory + i * stride * s->height, stride, 0};
-    for (int y = 0; i < 2 && y < s->height; ++y)
-      for (int x = 0; x < s->width; ++x) memset(grey[i].pixels + y * stride + 4 * x, p[i].pixels[y * p[i].stride + 4 * x + 3], 4);
-  }
-  const rife_status status = between(s, grey, id, 1, t);
-  for (int y = 0; !status && y < s->height; ++y)
-    for (int x = 0; x < s->width; ++x) {
-      uint8_t *const pixel = p[2].pixels + y * p[2].stride + 4 * x, alpha = grey[2].pixels[y * stride + 4 * x];
-      for (int c = 0; c < 3; ++c)
-        if (pixel[c] > alpha) pixel[c] = alpha;
-      pixel[3] = alpha;
-    }
-  free(memory);
-  return status;
+static rife_status prepare(const session* s, const uint8_t* pixels, ptrdiff_t stride, jlong id) {
+  const rife_frame f = {.id = (uint64_t)id, .plane = {pixels}, .stride = {stride}, .full_range = 1};
+  return rife_prepare(s->engine, &f, s->level);
 }
 
-JNIEXPORT void NATIVE(interpolate)(JNIEnv* env, jobject self, jlong handle, jobject first, jlong first_id, jobject second, jlong second_id, jfloat t,
+// Pixels of a bitmap, with 8 bits per channel and the size of the session. NULL: an exception
+static uint8_t* lock(JNIEnv* env, jobject bitmap, AndroidBitmapInfo* info) {
+  void* pixels = NULL;
+  if (!AndroidBitmap_getInfo(env, bitmap, info) && !AndroidBitmap_lockPixels(env, bitmap, &pixels)) return pixels;
+  throw(env, "java/lang/IllegalArgumentException", "the pixels of a bitmap cannot be read");
+  return NULL;
+}
+
+JNIEXPORT jboolean NATIVE(prepare)(JNIEnv* env, jobject self, jlong handle, jobject bitmap, jlong id) {
+  const session* const s = (const session*)(intptr_t)handle;
+  AndroidBitmapInfo info;
+  uint8_t* const pixels = lock(env, bitmap, &info);
+  if (!pixels) return 0;
+  const int whole = (info.flags & ANDROID_BITMAP_FLAGS_ALPHA_MASK) == ANDROID_BITMAP_FLAGS_ALPHA_OPAQUE || opaque(s, pixels, info.stride);
+  rife_status status = prepare(s, pixels, info.stride, id);
+  uint8_t* const opacity = whole ? NULL : grey(s, pixels, info.stride);
+  AndroidBitmap_unlockPixels(env, bitmap);
+  if (!status && !whole) status = opacity ? prepare(s, opacity, 4 * (ptrdiff_t)s->width, id + 1) : RIFE_FAILED;
+  free(opacity);
+  if (status) fail(env);
+  return whole;
+}
+
+JNIEXPORT void NATIVE(release)(JNIEnv* env, jobject self, jlong handle, jlong id) {
+  const session* const s = (const session*)(intptr_t)handle;
+  rife_release(s->engine, (uint64_t)id), rife_release(s->engine, (uint64_t)id + 1);
+}
+
+JNIEXPORT jboolean NATIVE(follows)(JNIEnv* env, jobject self, jlong handle, jlong first, jboolean first_opaque, jlong second, jboolean second_opaque) {
+  rife* const engine = ((const session*)(intptr_t)handle)->engine;
+  const rife_frame a = {.id = (uint64_t)first}, b = {.id = (uint64_t)second};
+  rife_change colour, opacity = {0};
+  rife_status status = rife_compare_on_gpu(engine, &a, &b, &colour);
+  if (!status && !first_opaque && !second_opaque) {
+    const rife_frame from = {.id = (uint64_t)first + 1}, to = {.id = (uint64_t)second + 1};
+    status = rife_compare_on_gpu(engine, &from, &to, &opacity);
+  }
+  if (status) fail(env);
+  return colour.cut <= kCut && (colour.brightest >= kSame || opacity.brightest >= kSame || first_opaque != second_opaque);
+}
+
+JNIEXPORT void NATIVE(interpolate)(JNIEnv* env, jobject self, jlong handle, jlong first, jboolean first_opaque, jlong second, jboolean second_opaque, jfloat t,
                                    jobject out) {
   const session* const s = (const session*)(intptr_t)handle;
-  const jobject bitmaps[] = {first, second, out};
-  const jlong id[] = {first_id, second_id};
-  picture p[3];
-  int locked = 0;
-  for (; locked < 3; ++locked) {
-    AndroidBitmapInfo info;
-    if (AndroidBitmap_getInfo(env, bitmaps[locked], &info) || AndroidBitmap_lockPixels(env, bitmaps[locked], (void**)&p[locked].pixels)) break;
-    p[locked].stride = info.stride, p[locked].opaque = (info.flags & ANDROID_BITMAP_FLAGS_ALPHA_MASK) == ANDROID_BITMAP_FLAGS_ALPHA_OPAQUE;
+  AndroidBitmapInfo info;
+  uint8_t* const pixels = lock(env, out, &info);
+  if (!pixels) return;
+  const rife_frame a = {.id = (uint64_t)first}, b = {.id = (uint64_t)second};
+  rife_output o = {.plane = {pixels}, .stride = {info.stride}};
+  rife_status status = rife_interpolate(s->engine, &a, &b, t, s->level, &o);
+  if (!status &&
+      !(first_opaque && second_opaque)) {  // the opacity gets a new frame of its own. The colours are multiplied by it already and move in the same way
+    const ptrdiff_t stride = 4 * (ptrdiff_t)s->width;
+    uint8_t *const alpha = malloc(stride * s->height), *const full = first_opaque || second_opaque ? grey(s, NULL, 0) : NULL;
+    const rife_frame white = {.id = (uint64_t)1 << 62, .plane = {full}, .stride = {stride}, .full_range = 1};
+    const rife_frame from = {.id = (uint64_t)first + 1}, to = {.id = (uint64_t)second + 1};
+    o = (rife_output){.plane = {alpha}, .stride = {stride}};
+    status = alpha ? rife_interpolate(s->engine, first_opaque ? &white : &from, second_opaque ? &white : &to, t, s->level, &o) : RIFE_FAILED;
+    for (int y = 0; !status && y < s->height; ++y)
+      for (int x = 0; x < s->width; ++x) {
+        uint8_t *const pixel = pixels + y * (ptrdiff_t)info.stride + 4 * x, most = alpha[y * stride + 4 * x];
+        for (int c = 0; c < 3; ++c)
+          if (pixel[c] > most) pixel[c] = most;
+        pixel[3] = most;
+      }
+    free(alpha), free(full);
   }
-  const int all = locked == 3;
-  rife_status status = all ? between(s, p, id, 0, t) : RIFE_OK;
-  if (all && !status && !(opaque(s, &p[0]) && opaque(s, &p[1]))) status = add_opacity(s, p, id, t);
-  while (locked) AndroidBitmap_unlockPixels(env, bitmaps[--locked]);
-  if (!all) throw(env, "java/lang/IllegalArgumentException", "the pixels of a bitmap cannot be read");
+  AndroidBitmap_unlockPixels(env, out);
   if (status) fail(env);
+}
+
+static rife_frame buffered(JNIEnv* env, jobject buffer, jlong id) {
+  return (rife_frame){.id = (uint64_t)id, .buffer = AHardwareBuffer_fromHardwareBuffer(env, buffer), .full_range = 1};  // which only RGBA needs to be told
+}
+
+JNIEXPORT jboolean NATIVE(followsBuffers)(JNIEnv* env, jobject self, jlong handle, jobject first, jlong first_id, jobject second, jlong second_id) {
+  const rife_frame a = buffered(env, first, first_id), b = buffered(env, second, second_id);
+  rife_change change;
+  if (rife_compare_on_gpu(((const session*)(intptr_t)handle)->engine, &a, &b, &change)) fail(env);
+  return change.cut <= kCut && change.brightest >= kSame;
 }
 
 JNIEXPORT void NATIVE(interpolateBuffers)(JNIEnv* env, jobject self, jlong handle, jobject first, jlong first_id, jobject second, jlong second_id, jfloat t,
                                           jobject out) {
   const session* const s = (const session*)(intptr_t)handle;
-  const rife_frame a = {.id = (uint64_t)first_id, .buffer = AHardwareBuffer_fromHardwareBuffer(env, first)};
-  const rife_frame b = {.id = (uint64_t)second_id, .buffer = AHardwareBuffer_fromHardwareBuffer(env, second)};
+  const rife_frame a = buffered(env, first, first_id), b = buffered(env, second, second_id);
   rife_output o = {.buffer = AHardwareBuffer_fromHardwareBuffer(env, out)};
   if (rife_interpolate(s->engine, &a, &b, t, s->level, &o)) fail(env);
 }
+
+#ifdef __ANDROID__
+JNIEXPORT jint NATIVE(textureOf)(JNIEnv* env, jobject self, jobject buffer) {
+  const EGLDisplay display = eglGetCurrentDisplay();
+  const EGLImageKHR image = eglCreateImageKHR(display, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID,
+                                              eglGetNativeClientBufferANDROID(AHardwareBuffer_fromHardwareBuffer(env, buffer)), NULL);
+  GLuint texture = 0;
+  glGenTextures(1, &texture), glBindTexture(GL_TEXTURE_2D, texture);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST), glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  if (image) glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, image), eglDestroyImageKHR(display, image);  // the texture keeps it
+  if (image && glGetError() == GL_NO_ERROR) return (jint)texture;
+  glDeleteTextures(1, &texture);
+  throw(env, "java/lang/IllegalStateException", "OpenGL cannot use this buffer, or there is no current context");
+  return 0;
+}
+#endif
 
 // Only names an exception that nobody catches, in the last words of a program. The one of the runtime of C++ takes 138 KB; without a name that shows the raw
 // one

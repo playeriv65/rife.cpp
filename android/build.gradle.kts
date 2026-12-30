@@ -4,8 +4,12 @@ plugins {
 }
 
 val header = file("../include/rife.h").readText()
-group = providers.gradleProperty("group").getOrElse("com.playeriv65")
-version = listOf("MAJOR", "MINOR", "PATCH").joinToString(".") { Regex("#define RIFE_VERSION_$it (\\d+)").find(header)!!.groupValues[1] }
+allprojects {
+    group = "com.playeriv65"
+    version = listOf("MAJOR", "MINOR", "PATCH").joinToString(".") { Regex("#define RIFE_VERSION_$it (\\d+)").find(header)!!.groupValues[1] }
+}
+
+description = "More frames per second for films, animations and bursts, by the network RIFE on the GPU of a phone (rife.cpp)"
 
 android {
     namespace = "com.playeriv65.rife"
@@ -41,8 +45,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 
-tasks.withType<com.android.build.gradle.tasks.BundleAar>().configureEach { from("../LICENSE", "../NOTICE") }
-
 // The tests of the engine behind it: -PhostLibrary=<folder of librife_jni.so built for this computer> -Pmodel=<file>
 tasks.withType<Test>().configureEach {
     providers.gradleProperty("hostLibrary").orNull?.let { systemProperty("java.library.path", it) }
@@ -50,20 +52,28 @@ tasks.withType<Test>().configureEach {
     testLogging { events("passed", "skipped", "failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 
-publishing {
-    publications {
-        register<MavenPublication>("release") {
-            artifactId = "rife-android"
-            afterEvaluate { from(components["release"]) }
-            pom {
-                name = "rife-android"
-                description = "New frames between two pictures or video frames, by the network RIFE on the GPU of a phone (rife.cpp)"
-                url = "https://github.com/playeriv65/rife.cpp"
-                licenses { license { name = "Apache-2.0"; url = "https://www.apache.org/licenses/LICENSE-2.0.txt" } }
-                developers { developer { id = "playeriv65"; url = "https://github.com/playeriv65" } }
-                scm { url = "https://github.com/playeriv65/rife.cpp"; connection = "scm:git:https://github.com/playeriv65/rife.cpp.git" }
+// This package, and media3/ beside it
+allprojects {
+    tasks.withType<com.android.build.gradle.tasks.BundleAar>().configureEach { from(rootProject.file("../LICENSE"), rootProject.file("../NOTICE")) }
+    plugins.withId("maven-publish") {
+        extensions.configure<PublishingExtension> {
+            publications.register<MavenPublication>("release") {
+                artifactId = if (project == rootProject) "rife-android" else "rife-${project.name}"
+                afterEvaluate { from(components["release"]) }
+                pom {
+                    name = artifactId
+                    description = project.description
+                    url = "https://github.com/playeriv65/rife.cpp"
+                    licenses { license { name = "Apache-2.0"; url = "https://www.apache.org/licenses/LICENSE-2.0.txt" } }
+                    developers { developer { id = "playeriv65"; url = "https://github.com/playeriv65" } }
+                    scm {
+                        url = "https://github.com/playeriv65/rife.cpp"
+                        connection = "scm:git:https://github.com/playeriv65/rife.cpp.git"
+                        developerConnection = connection
+                    }
+                }
             }
+            repositories { maven(rootProject.layout.buildDirectory.dir("maven")) { name = "folder" } } // gradle publishAllPublicationsToFolderRepository
         }
     }
-    repositories { maven(layout.buildDirectory.dir("maven")) { name = "folder" } } // gradle publishAllPublicationsToFolderRepository
 }

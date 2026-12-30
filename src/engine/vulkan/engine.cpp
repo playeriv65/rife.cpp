@@ -739,7 +739,13 @@ int VulkanEngine::State::place(Recording& work, int i, const rife_frame& f, int 
   if (!given && !there && !f.buffer) write(job.in[i].host, f);
   const VkCommandBuffer c = work.commands();
 #ifdef __ANDROID__
-  if (f.buffer) system_buffers().read(c, work.job.number, i, f.buffer, slot);
+  if (f.buffer && frames.samples) {
+    system_buffers().read_samples(c, f.buffer);
+    vk.barrier(c);
+    for (const Launch& l : frames.unpack(slot, frames.packed_bytes, frames.packed)) work.add(l);
+  } else if (f.buffer) {
+    system_buffers().read(c, work.job.number, i, f.buffer, slot);
+  }
 #elif defined(RIFE_SHARED_FRAMES)
   if (f.shared) shared.read(c, work.job.number, i, *f.shared->memory, slot);
 #endif
@@ -786,7 +792,13 @@ int VulkanEngine::State::place(Recording& work, int i, const rife_frame& f, int 
 // Records: the planes in frames.output to where the frame goes: memory of the GPU, or else the job's own
 void VulkanEngine::State::deliver(Recording& work, const rife_output& out, int chroma_location) {
 #ifdef __ANDROID__
-  if (out.buffer) system_buffers().write(work.commands(), work.job.number, out.buffer, chroma_location);
+  if (out.buffer && frames.samples) {
+    for (const Launch& l : frames.pack(frames.packed_bytes, frames.packed_output)) work.add(l);
+    vk.barrier(work.commands());
+    system_buffers().write_samples(work.commands(), out.buffer);
+  } else if (out.buffer) {
+    system_buffers().write(work.commands(), work.job.number, out.buffer, chroma_location);
+  }
 #else
   (void)chroma_location;
 #endif

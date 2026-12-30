@@ -1,29 +1,35 @@
 # rife-android
 
-New pictures between two pictures or video frames, on the GPU of the phone: [rife.cpp](../README.md) as a library for apps, for Kotlin and Java. It adds 0.6 MB to an APK for arm64 and runs from Android 12 on; it can be
+More frames per second for films, animations and bursts of pictures, on the GPU of the phone: [rife.cpp](../README.md) as a library for apps, for Kotlin and Java. It adds 0.6 MB to an APK for arm64 and runs from Android 12 on; it can be
 part of apps that go back to Android 7, and `Rife.isSupported` says whether a phone can use it.
 
 ```kotlin
 val model = File(filesDir, "rife.gguf")                                 // downloaded by the app: Rife.MODEL_URL, MODEL_SHA256, 11 MB
 if (Rife.isSupported) Rife.open(model, File(codeCacheDir, "rife")).use { rife ->
-    val half = rife.interpolate(first, second)                          // Bitmap; suspends, can be cancelled
-    val quarter = rife.interpolate(first, second, 0.25f)
+    rife.frames(pictures, fps = 60.0).collect { frame ->                // Flow<Rife.Frame>: a Bitmap, or a decoder's HardwareBuffer, with its time
+        encoder.add(frame.bitmap, frame.timeUs)
+    }
 }
 ```
 
 ```java
 if (Rife.isSupported()) {
-    try (Rife rife = Rife.open(model, new File(getCodeCacheDir(), "rife"))) {
-        Bitmap half = rife.interpolate(first, second);                  // waits; not on the main thread
+    try (Rife rife = Rife.open(model, new File(getCodeCacheDir(), "rife")); Rife.Frames frames = rife.frames(pictures, 60)) {
+        while (frames.hasNext()) encoder.add(frames.next());            // waits; not on the main thread
     }
 }
 ```
 
-- Pictures of any size and configuration, transparent ones too. In a sequence give the same `Bitmap` again as the first one of the next call: it stays on the GPU.
+- The frames that go in have any times, such as the delays of an animation, and those that come out have the wanted rate, or the times that you name (`timesUs`). A given frame comes out as it was, and a cut to another scene stays a cut.
+- A film may be of any length: three frames are held at a time. Cancel the coroutine and all is freed.
+- Bitmaps of any configuration, transparent ones too. Buffers of a decoder with 8 or 10 bits, or RGBA; no pixels pass through the CPU then.
 - `Rife.Level`: `QUALITY` (default), `BALANCED` or `SMOOTH`, [docs/levels.md](../docs/levels.md).
-- Video: `Rife.Frame` takes the `HardwareBuffer` of a frame from `MediaCodec`, and the new frame goes to a `HardwareBuffer` of yours.
-- The first new picture on a phone waits for its driver, which compiles the kernels; they stay in the folder that you name. `Rife.warmUp(model, folder)` after the download of the model has that done in the background.
-- Kotlin calls the function that waits `interpolateBlocking`.
+- The first new frame on a phone waits for its driver, which compiles the kernels; they stay in the folder that you name. `Rife.warmUp(model, folder)` after the download of the model has that done in the background.
+- `rife.interpolate(first, second, t)` is the one frame between two, for a player or an encoder with a pace of its own.
+
+## Media3
+
+[media3/](media3/README.md) is `RifeEffect`, an effect for Media3's Transformer, and an example of how to bring the library into a player.
 
 ## Build and test
 

@@ -1,11 +1,14 @@
 #!/bin/sh
-# Puts the released package where JitPack looks for what it hands out, under the names that it gives: GROUP, ARTIFACT and VERSION, the tag.
-# RELEASE: where the files are, for a try without GitHub
+# Puts the released packages where JitPack looks for what it hands out, under the names that it gives to a repository with several: group GROUP.ARTIFACT, which
+# is com.github.playeriv65.rife.cpp, and VERSION, the tag. RELEASE: where the files are, for a try without GitHub
 set -eu
 from=${RELEASE:-https://github.com/playeriv65/rife.cpp/releases/download/$VERSION}
-to=${HOME}/.m2/repository/$(echo "$GROUP" | tr . /)/$ARTIFACT/$VERSION
-mkdir -p "$to"
-curl -sSfL "$from/rife-android.aar" -o "$to/$ARTIFACT-$VERSION.aar"
-curl -sSfL "$from/rife-android-sources.jar" -o "$to/$ARTIFACT-$VERSION-sources.jar"
-curl -sSfL "$from/rife-android.pom" | sed -e /published-with-gradle-metadata/d -e "s|<groupId>com.playeriv65<|<groupId>$GROUP<|" -e "s|<artifactId>rife-android<|<artifactId>$ARTIFACT<|" \
-  -e "/<artifactId>$ARTIFACT</{n;s|<version>.*<|<version>$VERSION<|;}" > "$to/$ARTIFACT-$VERSION.pom"
+for name in rife-android rife-media3; do
+  to=$HOME/.m2/repository/$(echo "$GROUP.$ARTIFACT" | tr . /)/$name/$VERSION
+  mkdir -p "$to"
+  curl -sSfL "$from/$name.aar" -o "$to/$name-$VERSION.aar"
+  curl -sSfL "$from/$name-sources.jar" -o "$to/$name-$VERSION-sources.jar"
+  # The version that follows the name of a package of ours is the tag
+  curl -sSfL "$from/$name.pom" | sed -e /published-with-gradle-metadata/d -e "s|<groupId>com.playeriv65<|<groupId>$GROUP.$ARTIFACT<|" \
+    -e "/<artifactId>rife-/{n;s|<version>.*<|<version>$VERSION<|;}" > "$to/$name-$VERSION.pom"
+done
