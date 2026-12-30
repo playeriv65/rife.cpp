@@ -999,7 +999,8 @@ double VulkanEngine::interpolate(const rife_frame& given_a, const rife_frame& gi
   const State::GiveBack give_back{s, job};
   bool again = false;
   double ms = s.compute(job, a, b, t, level, outputs, again, out, beside);
-  if (again) ms += s.compute(job, a, b, t, level, outputs, again, out, beside);
+  // As a single output, which always has a run of its own: other threads may have pushed the interval out of `intervals` meanwhile
+  if (again) ms += s.compute(job, a, b, t, level, 1, again, out, beside);
   s.hand_over(job, out);
   s.signal(job, out);
   if (s.choice) {
