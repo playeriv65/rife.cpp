@@ -774,7 +774,7 @@ void Network::matrix(Program& p, const std::string& mode, const std::string& rol
   Rows padded = r;
   padded.resize(static_cast<size_t>(a.ntiles) * d.N, -1);
   const int target = !out ? 0 : out->parity ? 1 : out->copies ? 2 : out->pitch == in.pitch && !in.copies && !d.lane_is_row() ? 3 : 0;
-  // constants that the 64-wide kernels do not use stay the same: every other set of values is one more pipeline, 3 s of compiling on a phone
+  // constants that the 64-wide kernels do not use stay the same: every other set of values is one more pipeline, 0.4 s of compiling on a phone
   std::vector<int> shape = d.lane_is_row() ? std::vector<int>{d.lanes, 1, 1, 0, target, 0, 1, 1}
                                            : std::vector<int>{split * across * d.lanes,
                                                               nt,
@@ -792,7 +792,8 @@ void Network::matrix(Program& p, const std::string& mode, const std::string& rol
     size_t from = vk.tile_heap() - bytes - (1 << 16);
     sums = vk.tile_heap() ? vk.tile_buffer(bytes, from) : vk.buffer(bytes);  // behind the maps of the blocks
   }
-  if (a.parts > 1) p.push_back(vk.launch(Kernel("conv_partial" + step, shape, d.lanes), role, {in.buf, f, sums}, a, a.mtiles, a.ntiles, a.parts));
+  if (a.parts > 1)  // it writes no map, so that one pipeline does for all layers
+    p.push_back(vk.launch(Kernel("conv_partial" + step, {d.lanes}, d.lanes), role, {in.buf, f, sums}, a, a.mtiles, a.ntiles, a.parts));
   std::vector<Bind> binds = {in.buf, f, b, d.lane_is_row() ? Bind(sums) : in.rest.b ? Bind(in.rest) : b};
   if (out) {
     a.obase = out->base, a.opitch = out->pitch, a.oplane = out->parity || out->copies ? out->plane : 0, a.ocopies = out->copies ? next_dilation : 0,

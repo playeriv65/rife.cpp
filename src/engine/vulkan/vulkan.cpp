@@ -22,6 +22,8 @@
 #include <unistd.h>
 #endif
 #ifdef __ANDROID__
+#include <malloc.h>
+
 #include "android.h"
 #endif
 
@@ -496,6 +498,11 @@ Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments, bool pl
     d.driver = id.driver, granularity_ = id.granularity;
     create_device();
     open_cache(cache_folder(cache), id.uuid);
+#ifdef __ANDROID__
+    // Android's allocator gives freed memory back to the system at once, unless the program is an app. That was three quarters of the time of Adreno's
+    // compiler (docs/vulkan.md, "The first start"): as in an app
+    mallopt(M_DECAY_TIME, 1);
+#endif
     compiler_ = std::make_shared<Compiler>(Compiler::threads_here(), [this] { save_cache(); });
   } catch (...) {
     destroy();

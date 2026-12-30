@@ -115,8 +115,8 @@ typedef struct rife_options {
 // One network on one GPU for one kind of video
 typedef struct rife rife;
 
-// rife_open does not wait for the kernels, which the driver compiles when a GPU, a driver or a size of video is new: some seconds, on phones up to half a
-// minute. rife_close does not wait for them either; the exit of the process does, for those that the driver is working on.
+// rife_open does not wait for the kernels, which the driver compiles when a GPU, a driver or a size of video is new: up to some seconds.
+// rife_close does not wait for them either; the exit of the process does, for those that the driver is working on.
 //
 // It does wait the first time that a model runs on a GPU with its driver and this version of the library: then it computes the test picture of the model file,
 // which takes as long as compiling the kernels for it (docs/vulkan.md). If the picture is wrong it takes the kernels without matrix units, and if that is

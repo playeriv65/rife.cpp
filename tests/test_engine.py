@@ -4,6 +4,7 @@ of the step that GPUs have is tested without one. `cpu` is the engine for comput
 import itertools
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -37,7 +38,7 @@ of_vulkan = pytest.mark.parametrize('engine', [None if GPU else '16'], indirect=
     scope='module',
     params=[None] if GPU else [*('16', '16 fp32', '16 rows', '16 columns', '64'), *PLAIN, 'cpu'],
 )
-def engine(request):
+def engine(request, tmp_path_factory):
     """The library, for one shape of the matrix step, and with the kernels per pixel of NVIDIA (fp32). RIFE_LACKS=shaderFloat16 beside RIFE_GPU: that GPU as if it
     had no 16-bit arithmetic"""
     if request.param == 'cpu':
@@ -52,7 +53,10 @@ def engine(request):
             environment.setenv('RIFE_LACKS', 'shaderFloat16')
         elif request.param:
             environment.setenv('RIFE_STEP', request.param)
-        yield Library(built(('rife_faulty' if LACKS else 'rife') if GPU else 'rife_emulated'), BACKEND)
+        library = built(('rife_faulty' if LACKS else 'rife') if GPU else 'rife_emulated')
+        if not GPU:  # a library asks once what the GPU is: a copy for each of these
+            library = shutil.copy(library, tmp_path_factory.mktemp('library'))
+        yield Library(library, BACKEND)
 
 
 class OnProcessor(Library):
@@ -741,6 +745,17 @@ def test_kernels_are_counted_while_they_are_compiled(opened):
         done, needed = zip(*(counts for counts in seen if counts[1]), strict=True)
         assert done[-1] == needed[-1] > 5 and len(set(needed)) == 1
         assert list(done) == sorted(done)
+
+
+@pytest.mark.skipif(bool(GPU), reason='for the matrix step 64 x 64 x 16')
+@pytest.mark.parametrize('engine', ['64'], indirect=True)
+def test_a_first_start_compiles_few_kernels(opened):
+    """Adreno's compiler takes half a second for each one with matrix steps. More of them than here: is one there twice, with other values of a constant that it
+    does not read?"""
+    planes = pictures(2, 384, 512)
+    with opened(Video(512, 384, 8, 0, 0, 1)) as network:
+        network.interpolate(rgb(planes[0], 1), rgb(planes[1], 2), 0.5, 0)
+        assert 0 < network.level_kernels(0)[1] <= 24
 
 
 @of_vulkan

@@ -90,7 +90,7 @@ What the time limit is good for:
 
 ## The first start
 
-The driver compiles 40 to 100 kernels when the GPU, the driver or the kind of video is new, on an Adreno 840 about 3 s for each one with matrix steps. The cache of pipelines makes later starts immediate.
+The driver compiles 40 to 100 kernels when the GPU, the driver or the kind of video is new. The cache of pipelines makes later starts immediate.
 
 - **Order** (`src/engine/vulkan/compiler.h`). A launch gets its layouts at once and waits for its pipeline only when it is recorded. The kernels of the level that is asked for are compiled side by side, those of the faster
   ones, to which a preset may fall back, behind them on one thread of low priority. Levels that nobody asks for are not compiled; whatever a frame waits for moves to the front. Playback goes on with its own frames until its level is ready (`rife_pick_level` says -1).
@@ -109,6 +109,19 @@ First new frame of a film with an empty cache, best level, from `rife_open` on; 
 
 While the first level is compiled the process uses 3.2 processors instead of 0.9, afterwards 1.1; its memory grows by 155 MB instead of 147 at 1080p. Mesa's driver for the processor (640x360, 4 threads), which compiles a
 kernel only when it first runs: 30 instead of 100 s, without matrix steps 35 instead of 119 s. After the speed test of RIFE Kit a first film needs 0.25 to 0.55 s, whatever its shape; one with 10 bits has a few kernels of its own.
+
+### On an Adreno
+
+OnePlus 15 (Adreno 840), 1080p, a program in the shell, from the start of the library to the first new frame with an empty cache, 2026-12-29: 24.4 s before, 2.3 now, with the same picture, bit for bit; with `realtime` a level is
+ready after 2.1 s instead of 25. Later starts take 0.2 s and a new frame 12.3 ms (`all/4`), as before. What took so long were the kernels with matrix steps; each of the others takes 7 to 180 ms.
+
+- **Memory.** Android gives memory that a program frees back to the system at once, unless the program is an app. Qualcomm's compiler frees and allocates without end: 6.6 million page faults and 8.2 s for one kernel, 0.9 s when the
+  allocator keeps freed memory for a while (`mallopt(M_DECAY_TIME, 1)`, what every app has). The library sets it when it opens a GPU, for programs in the shell and those that an app starts.
+- **Fewer steps in the code.** The compiler needs 0.3 s for each matrix step that stands in a kernel, so a loop over pairs of steps has no second loop for the odd one (`conv.slang`).
+- **No kernel twice.** A constant that `conv_partial` does not read made three pipelines of one. `test_a_first_start_compiles_few_kernels` counts them.
+- **More threads** do not help with these kernels: eight of them took 2.7, 2.2, 2.2 and 2.9 s on 1, 2, 3 and 4 threads. `VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT` changes nothing.
+- **Tried and dropped**: the first frame from partial sums, with one simple kernel for all layers, while the usual kernels are compiled behind it. The first new frame came after 1.0 s instead of 2.3, a level for playback was ready after
+  2.8 to 3.5 s instead of 2.1, and it took 80 more lines.
 
 ## Why Vulkan, and what the hardware does
 
