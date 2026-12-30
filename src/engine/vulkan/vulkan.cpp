@@ -13,6 +13,9 @@
 
 #include "../../core/cache.h"
 #include "../../core/failure.h"
+#ifdef _WIN32
+#include "direct3d.h"
+#endif
 #include "../../core/files.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -207,6 +210,7 @@ struct Driver {
 struct Identity {
   std::string driver;
   uint8_t uuid[VK_UUID_SIZE];
+  std::string luid;  // of the system; empty where it has none
   uint32_t vendor, device;
   size_t granularity;
   Identity(VkInstance instance_, VkPhysicalDevice p, const Driver& d) {
@@ -218,6 +222,7 @@ struct Identity {
     GetPhysicalDeviceProperties2(p, &all);
     driver = *name.driverName ? std::string(name.driverName) + ' ' + name.driverInfo : "driver " + std::to_string(all.properties.driverVersion);
     std::copy_n(id.deviceUUID, VK_UUID_SIZE, uuid);
+    if (id.deviceLUIDValid) luid.assign(reinterpret_cast<const char*>(id.deviceLUID), VK_LUID_SIZE);
     vendor = all.properties.vendorID, device = all.properties.deviceID, granularity = static_cast<size_t>(all.properties.limits.bufferImageGranularity);
   }
 };
@@ -475,6 +480,10 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
                                 std::to_string(VK_API_VERSION_PATCH(d.version));
     all.push_back({d.name, uuid_text(id.uuid), id.driver, d.kernels(), name_of(d.kind), version, d.memory, missing(d, have, families),
                    features_of(d, have, families, cubic), known || !missing(able, have, families).empty() ? "" : able.kernels()});
+    all.back().luid = id.luid;
+#ifdef _WIN32
+    all.back().same_adapter = direct3d::same_gpu;
+#endif
   }
   return all;
 }
@@ -497,7 +506,7 @@ Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments, bool pl
 
     const Driver driver(instance_, phys_);
     const Identity id(instance_, phys_, driver);
-    d.driver = id.driver, granularity_ = id.granularity;
+    d.driver = id.driver, d.uuid = uuid_text(id.uuid), d.luid = id.luid, d.planes_alike = id.vendor == AMD && !lacks("planes"), granularity_ = id.granularity;
     create_device();
     open_cache(cache_folder(cache), id.uuid);
 #ifdef __ANDROID__
@@ -529,7 +538,9 @@ void Vulkan::create_device() {
   if (d.cubic) use.push_back("VK_EXT_filter_cubic");
   const bool tile = want("VK_QCOM_tile_memory_heap");
   // share, shared.h
-  want("VK_KHR_external_memory_fd"), want("VK_EXT_external_memory_dma_buf"), want("VK_KHR_external_semaphore_fd");
+  for (const char* const e : {"VK_KHR_external_memory_fd", "VK_EXT_external_memory_dma_buf", "VK_KHR_external_semaphore_fd", "VK_KHR_external_memory_win32",
+                              "VK_KHR_external_semaphore_win32"})
+    want(e);
 
   auto& f = wanted.f;
   VkPhysicalDeviceShaderClockFeaturesKHR clocks = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CLOCK_FEATURES_KHR};

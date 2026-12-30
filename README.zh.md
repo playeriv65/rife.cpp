@@ -63,6 +63,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 满载下一张接一张地测，画面是三个全尺寸平面（RGB 或 4:4:4），4:2:0 的视频用时更少。780M 的频率取决于笔记本：1.4 GHz 时显卡要算 1.5 倍的时间。P99、手机、文件大小、第一次启动，以及每个数的测法和日期见 [docs/numbers.md](docs/numbers.md)。
 NVIDIA RTX 20 系及以后的显卡可以用 `backend=cuda`，画面只有舍入误差的差别，在 Quadro RTX 6000 上用时少 6%～20%：[docs/cuda.md](docs/cuda.md)。
+画面已经在显存里的程序可以直接交给 Vulkan 引擎，不经过内存；解码器的纹理和张量原样传进来就行：[docs/shared_memory.md](docs/shared_memory.md)。
 24 帧补到 60 帧时，每个新画面有 20.8 ms 可用。级别写成“网络最多看到的行数/算到第几级”；`all/4` 是整幅画面跑完整个网络；1080p 下它的 LPIPS（衡量看得见的误差）不比 `720/4` 好。常用的有三个名字：`level=smooth`（360/3）、`balanced`（720/3）、`quality`（720/4），播放时按显卡的速度决定。见 [docs/levels.md](docs/levels.md)。
 
 和其他引擎的对比：Quadro RTX 6000，测法相同。前六项跑 RIFE 4.25 lite 的原版权重，后两项是自带的模型。[版本和设置](docs/numbers.md#beside-other-engines-ms)。

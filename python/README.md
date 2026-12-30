@@ -38,7 +38,7 @@ Pictures with 8 bits are the fastest. Floating point is computed with 16 bits. M
 
 Any number of pictures may be alive; the GPU holds the last three, the others are in the computer's memory. `rife.Picture(array)` is a copy that no Interpolator has yet, for programs that make their pictures before it.
 
-Tensors of PyTorch work as well and give tensors. On an NVIDIA GPU from the RTX 20 series on they stay there: without `backend` and `device` the first picture chooses, and a tensor on such a GPU takes the backend `cuda` on that GPU (x64). Everything else takes Vulkan. The choice stays: later pictures from the computer's memory or from another GPU are copied to it and their results back. Where tensors on an NVIDIA GPU have to go through the computer's memory to Vulkan, one warning says so and why.
+Tensors of PyTorch work as well and give tensors. On an NVIDIA GPU from the RTX 20 series on they stay there: without `backend` and `device` the first picture chooses, and a tensor on such a GPU takes the backend `cuda` on that GPU (x64). Everything else takes Vulkan. The choice stays: later pictures from the computer's memory or from another GPU are copied to it and their results back. Vulkan takes tensors on its own GPU there too, with one copy inside of it. Where they have to go through the computer's memory because the network is on another GPU, one warning says so.
 
 `rife.devices()` lists the GPUs, and last the processor: `rife.Interpolator(device=-1)` computes with it, and so does an
 Interpolator without `device` where no GPU runs the engine. A named `backend` or `device` is what computes.

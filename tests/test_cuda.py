@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -89,6 +90,7 @@ def on_card(both, monkeypatch):
     monkeypatch.setattr(rife, 'loaded', lambda backend: Library(both, backend))
     monkeypatch.setattr(torch.cuda, 'synchronize', lambda gpu: None)
     monkeypatch.setattr(torch.version, 'cuda', '13.0')
+    monkeypatch.setattr(torch.cuda, 'get_device_properties', lambda gpu: SimpleNamespace(uuid=str(gpu)))
 
     def pictures(card):
         made = [torch.full((48, 64, 3), value, dtype=torch.uint8).as_subclass(OnCard) for value in (10, 200)]
@@ -110,10 +112,11 @@ def used(between, a, b):
 
 @pytest.mark.parametrize('named, card, backend, warning', [
     ({}, 0, 'cuda', None),
-    ({}, 1, 'vulkan', 'scalarBlockLayout'),  # a GPU that the engine does not run on
-    ({}, 7, 'vulkan', 'GPU 7 does not exist'),  # as without the second library: an error instead of a GPU
-    ({'backend': 'vulkan'}, 0, 'vulkan', "backend='cuda', device=0"),
-    ({'device': 0}, 0, 'vulkan', "backend='cuda', device=0"),
+    ({}, 1, 'vulkan', 'not on that GPU'),  # one that the engine does not run on
+    ({}, 7, 'vulkan', 'not on that GPU'),  # as without the second library: an error instead of a GPU
+    ({'backend': 'vulkan'}, 0, 'vulkan', None),  # its memory is read there too
+    ({'device': 0}, 0, 'vulkan', None),
+    ({'device': 0}, 1, 'vulkan', 'not on that GPU'),
 ])  # fmt: skip
 def test_tensors_on_a_gpu_choose_the_backend(on_card, small_model, named, card, backend, warning):
     used_backend, said = used(rife.Interpolator(small_model, **named), *on_card(card))
@@ -135,8 +138,7 @@ def test_the_first_picture_chooses_for_good(on_card, small_model):
     between, there = rife.Interpolator(small_model), on_card(0)
     here = [torch.tensor(np.asarray(picture)) for picture in there]
     assert used(between, *here) == ('vulkan', [])
-    backend, said = used(between, *there)
-    assert backend == 'vulkan' and len(said) == 1
+    assert used(between, *there) == ('vulkan', [])  # on the GPU of the network
 
 
 needs_a_gpu = pytest.mark.skipif(

@@ -23,7 +23,8 @@ def test_only_the_c_library(name, program):
     """RIFE_GLIBC: its newest version that the files may need, as those of a release do."""
     data = built(name, program).read_bytes()
     found = {m.decode() for m in re.findall(rb'\0(lib[\w+-]+\.so[.\d]*)(?=\0)', data)}
-    needed = found - {'librife.so.0.2', 'librife-cuda.so'}  # its own name, and what it opens when it is asked for
+    # Its own name, what it opens when it is asked for, and what it only looks at if the program has opened it
+    needed = found - {'librife.so.0.2', 'librife-cuda.so', 'libcuda.so.1'}
     assert needed <= {'libc.so.6', 'libm.so.6', 'libpthread.so.0', 'libdl.so.2', 'libvulkan.so', 'libvulkan.so.1'}
     newest = max(tuple(map(int, m.split(b'.'))) for m in re.findall(rb'\0GLIBC_([\d.]+)(?=\0)', data))
     if limit := os.environ.get('RIFE_GLIBC'):

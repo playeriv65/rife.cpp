@@ -16,7 +16,17 @@ RULES = [  # folder, what its files may include beside the standard library and 
     (
         'src/engine',
         [
-            *('include/rife.h', 'src/core/', 'vulkan/vulkan.h', 'vulkan/vulkan_android.h', 'android/hardware_buffer.h'),
+            *(
+                'include/rife.h',
+                'src/core/',
+                'vulkan/vulkan.h',
+                'vulkan/vulkan_android.h',
+                'vulkan/vulkan_win32.h',
+                'android/hardware_buffer.h',
+                'd3d11_4.h',
+                'd3d12.h',
+                'wrl/client.h',
+            ),
             *(
                 'malloc.h',
                 'sys/ioctl.h',

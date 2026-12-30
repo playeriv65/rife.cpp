@@ -60,8 +60,9 @@ class MemoryInfo(c.Structure):
 
     _fields_ = [
         ('kind', c.c_int),
-        ('format', c.c_int),
         ('handle', c.c_ssize_t),
+        ('fence', c.c_ssize_t),
+        ('format', c.c_int),
         ('width', c.c_int),
         ('height', c.c_int),
         ('written', c.c_int),
@@ -69,14 +70,13 @@ class MemoryInfo(c.Structure):
         ('offset', c.c_uint64),
         ('stride', c.c_ssize_t),
         ('modifier', c.c_uint64),
-        ('fence', c.c_ssize_t),
     ]
 
 
 class Shared(c.Structure):
     """rife_shared: one use of it. Its address goes into `buffer` of a frame or an output: keep it"""
 
-    _fields_ = [('memory', c.c_void_p), ('wait', c.c_uint64), ('signal', c.c_uint64)]
+    _fields_ = [('memory', c.c_void_p), ('slice', c.c_int), ('wait', c.c_uint64), ('signal', c.c_uint64)]
 
 
 class Options(c.Structure):

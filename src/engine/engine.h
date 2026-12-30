@@ -27,9 +27,7 @@ class Engine {
   virtual double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, const rife_output& out, const Beside* beside) = 0;
   virtual void prepare(const rife_frame& f, int level) = 0;  // rife_prepare
   virtual void release(uint64_t id) = 0;                     // rife_release
-  virtual rife_memory* import(const rife_memory_info&) {
-    throw Failure(RIFE_BAD_ARGUMENT, "only the backend vulkan on a GPU under Linux computes from shared memory");
-  }
+  virtual rife_memory* import(const rife_memory_info&) { throw Failure(RIFE_BAD_ARGUMENT, "only the backend vulkan on a GPU computes from shared memory"); }
   virtual void free(rife_memory*) {}
   virtual bool owns(const rife_memory*) const { return false; }               // whether it was imported here and not freed
   virtual double pass(const rife_frame& a, const rife_output& out) = 0;       // rife_pass; also the time
@@ -61,6 +59,8 @@ class Engine {
     std::vector<Feature> features;
     std::string untried;  // kernels with matrix units that nobody has seen compute rightly on such a GPU, while `kernels` are the plain ones
     std::string dsp;      // a signal processor that computes beside it, with a number made of the program for it: "Hexagon v81 1f3a5c7e"; empty: none
+    std::string luid{};   // the number of the adapter in Windows, 8 bytes; empty elsewhere
+    bool (*same_adapter)(const std::string& luid, const void* other) = nullptr;  // whether another adapter of Windows is of a GPU like this one
   };
   static std::vector<Gpu> gpus();
   static rife_rates measure(int gpu, bool plain, bool briefly);  // see rife_measure_gpu

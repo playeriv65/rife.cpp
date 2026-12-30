@@ -522,6 +522,22 @@ int rife_gpu_count(void) {
 }
 
 const char* rife_gpu_name(int gpu) { return text_of(gpu, &Engine::Gpu::name); }
+int rife_gpu_of_adapter(const void* luid) {
+  return guarded(
+      [&] {
+        require(luid, "an argument is NULL");
+        std::vector<int> like;
+        for (int i = 0; i < static_cast<int>(gpus().size()); ++i) {
+          const Engine::Gpu& g = gpus()[i];
+          if (!g.luid.empty() && !std::memcmp(g.luid.data(), luid, g.luid.size())) return i;
+          if (!g.luid.empty() && g.same_adapter && g.same_adapter(g.luid, luid)) like.push_back(i);
+        }
+        // Windows has a second adapter for a GPU while a program for remote desktops brings a screen of its own, and Vulkan knows one of the two
+        if (like.size() != 1) throw Failure(RIFE_NO_DEVICE, "no GPU of Vulkan is this adapter");
+        return like[0];
+      },
+      -1);
+}
 const char* rife_gpu_id(int gpu) { return text_of(gpu, &Engine::Gpu::id); }
 const char* rife_gpu_driver(int gpu) { return text_of(gpu, &Engine::Gpu::driver); }
 const char* rife_gpu_kernels(int gpu) { return text_of(gpu, &Engine::Gpu::kernels); }

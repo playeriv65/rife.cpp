@@ -92,6 +92,22 @@ The same on a Radeon 780M under Windows, beside 15.5 ms with rife.cpp:
 | Android library, 1080p, `quality` | Galaxy Tab S10+ | 13.7 / 15.1 | 0.2.1 | 2026-12-28 |
 | the same | Lenovo Tab P12 | 89.7 / 91.6 | 0.2.1 | 2026-12-29 |
 
+## Frames in the memory of the GPU (ms)
+
+One new frame at the level `balanced` with Vulkan, from the call to its return, mean / P99, for programs that hand over their pictures ([shared_memory.md](shared_memory.md)). 2026-12-30, the commit that brought the table.
+
+| GPU | video | in the computer's memory | shared, no copy | copied inside of the GPU |
+|---|---|---|---|---|
+| Quadro RTX 6000, Linux; the copy is of CUDA addresses, 4:2:0 in three planes there | 1080p BGRA8 | 3.96 / 4.96 | 1.84 / 2.19 | 2.20 / 2.49 |
+| | 1080p 4:2:0 | 3.34 / 3.73 | 1.64 / 2.11 | 1.95 / 2.39 |
+| | 4K BGRA8 | 11.17 / 11.68 | 3.24 / 3.69 | 3.66 / 3.89 |
+| | 4K 4:2:0 | 6.93 / 7.56 | 2.55 / 2.82 | 3.00 / 3.44 |
+| Radeon 780M, Windows, Direct3D 11; the copy is of a slice of an array without flags | 1080p BGRA8 | 8.08 / 9.93 | 5.33 / 6.47 | 6.27 / 10.69 |
+| | 1080p NV12 | 4.59 / 6.02 | 4.09 / 5.70 | 4.85 / 9.16 |
+| | 4K NV12 | 11.20 / 12.76 | 8.14 / 10.52 | 9.06 / 10.95 |
+
+The first column has the pictures in the computer's memory from the start. A program that has them in video memory also has to read them back and to upload the result, which is not counted here.
+
 ## First start (s)
 
 From opening the library to the first new 1080p frame. The driver compiles the kernels once for every GPU, driver and kind of video.

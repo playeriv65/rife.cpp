@@ -16,6 +16,7 @@ enum Vendor : uint32_t { AMD = 0x1002, NVIDIA = 0x10de, QUALCOMM = 0x5143, INTEL
 // Its matrix steps are on fp16, held by one wave of `lanes`
 struct Device : MatrixSteps {
   std::string name, driver;
+  std::string uuid, luid;  // luid: of Windows, 8 bytes; empty elsewhere
   // Groups of 64 lanes that a launch needs to keep the whole GPU busy: measured, 144 on a Radeon 780M and about 1000 on an RTX PRO 6000 with 188 processors.
   // A layer that has fewer is cut into more and shorter waves: 3 to 8 share the steps of a tile, so that each waits for the memory less often
   int busy = 140;
@@ -50,6 +51,7 @@ struct Device : MatrixSteps {
   bool asked = false;             // which values a lane holds (Network::ask_places, ask_rows)
   bool filter_rows = false;       // of the steps 16 x 8 it holds B by rows too, else by columns (matrix.slang)
   bool timelines = false;         // semaphores that count, as other programs share them (shared.h)
+  bool planes_alike = false;      // an image with two planes lies in memory as Direct3D's texture does (shared.cpp)
   bool in_order = false;          // WebGPU: every launch waits for the one before it, also those that write other parts of a buffer
   bool copies_beside = false;     // two queues only copy, and do so while the first one computes. Tested on NVIDIA's cards
   bool ahead = false;             // the network computes the next interval while outputs of this one are still to come: they read a copy of the mask

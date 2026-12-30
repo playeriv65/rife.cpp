@@ -24,11 +24,11 @@ middle = between(first, second)  # tensors [height, width, 3] on cuda:1: compute
 ```
 
 - Without `backend` and `device` the first picture chooses, so the GPU is opened then and not by the constructor. A tensor on an NVIDIA GPU takes CUDA on that GPU; arrays, tensors in the memory of the computer and
-  those of ROCm take Vulkan, or the processor. So does a GPU older than Turing, or a package without the second file, with one warning that says why.
+  those of ROCm take Vulkan, or the processor. So does a tensor on a GPU older than Turing, or with a package without the second file: on its own GPU, without leaving it.
 - 1080p with 8 bits, level `quality`, Quadro RTX 6000, a stream of tensors on the GPU with everything that Python does: 1.87 ms per new frame (P99 2.11), 2026-12-30.
 - The choice stays for the life of the `Interpolator`. Later pictures from elsewhere (the computer, another GPU) are computed at the same place and go through the memory of the computer; the results come back to where the
   pictures are. For two GPUs make two.
-- A named `backend` or `device` is obeyed. If Vulkan then has to take tensors from an NVIDIA GPU, one warning names the way out, `backend='cuda'` with the number of that GPU.
+- A named `backend` or `device` is obeyed. Vulkan takes tensors on the GPU of its network there too, with one copy inside of the GPU ([shared_memory.md](shared_memory.md)); one warning says so when tensors come from another NVIDIA GPU and go through the memory of the computer.
 
 ## Speed
 

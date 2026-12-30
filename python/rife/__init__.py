@@ -93,6 +93,13 @@ def cuda_lacks(gpu):
     return found.contents.missing and found.contents.missing.decode()
 
 
+def same_gpu(library, gpu, torch):
+    """The place in devices() of a GPU as PyTorch counts them, None if the engine does not run there"""
+    uuid = str(getattr(torch.cuda.get_device_properties(gpu), 'uuid', '')).removeprefix('GPU-')
+    places = [i for i, (_, its) in enumerate(library.gpus()) if its == uuid]
+    return places[0] if places and not library.describe_gpu(places[0]).contents.missing else None
+
+
 def count(pictures, factor):
     """How many pictures `Interpolator.frames` makes of so many"""
     return max(0, math.ceil((pictures - 1 + NEAR) * factor))
@@ -207,7 +214,7 @@ class Interpolator:
     `backend`: "vulkan" (on a Mac "metal"), or "cuda" for NVIDIA GPUs from the generation Turing on, where the package has the file for it (docs/cuda.md). The pictures are the same.
 
     Without `backend` and `device` the first picture chooses, for good: a tensor on such a GPU takes "cuda" on that GPU. Everything else takes the first GPU that runs the engine, or
-    else the processor. A warning says so, once, if tensors on an NVIDIA GPU go through the memory of the computer.
+    else the processor. Tensors on the GPU of the network stay there with "vulkan" too. A warning says so, once, if they go through the memory of the computer.
 
     `off`, `output_filter` and `arithmetic` are for studying the engine, docs/levels.md: names of PARTS to leave out, the filter that samples the pictures,
     and "int8" for a network in 8 bit, if the model holds one."""
@@ -245,7 +252,7 @@ class Interpolator:
 
         Any number may be alive. The GPU holds the last three, and takes an older one again from the memory of the computer when a call needs it. When a picture is gone, the
         next one takes its memory. Pictures belong to this Interpolator, and those of a size or type that it has left keep their network until they are gone. A tensor that is on
-        the GPU of the backend "cuda" is copied there"""
+        the GPU of the network is copied there"""
         picture = Picture.lent(source, bgr)
         self._choose(picture)
         if self.gpu is not None and picture.gpu == self.gpu:
@@ -277,22 +284,25 @@ class Interpolator:
             yield a.source
 
     def _choose(self, picture):
-        """What computes, at the first picture and if nobody has named it. Warns once of tensors that have to leave an NVIDIA GPU"""
+        """What computes, at the first picture and if nobody has named it. Warns once of tensors that have to leave their NVIDIA GPU"""
         nvidia = picture.gpu is not None and picture.torch.version.cuda  # None with ROCm, whose tensors say is_cuda too
         with self.lock:
-            if self.options['gpu'] is None:
-                if nvidia and not cuda_lacks(picture.gpu):
-                    self.library, self.gpu = loaded('cuda'), picture.gpu
-                    self.options['gpu'] = picture.gpu
-                else:
-                    self.options['gpu'] = best_device(BACKEND)
-            if self.warned or not nvidia or self.library.backend == 'cuda':
+            if self.options['gpu'] is None and nvidia and not cuda_lacks(picture.gpu):
+                self.library, self.gpu = loaded('cuda'), picture.gpu
+                self.options['gpu'] = picture.gpu
+            decided = self.options['gpu'] is not None
+            if self.library.backend == 'cuda' or decided and (self.warned or not nvidia or self.gpu == picture.gpu):
+                return
+            place = same_gpu(self.library, picture.gpu, picture.torch) if nvidia else None
+            if not decided:
+                self.options['gpu'] = best_device(BACKEND) if place is None else place
+            if self.gpu is None and place is not None and place == self.options['gpu']:
+                self.gpu = picture.gpu
+            if not nvidia or self.gpu == picture.gpu:
                 return
             self.warned = True
-        lacks = cuda_lacks(picture.gpu)
-        way = f'the backend cuda cannot run: {lacks}' if lacks else f"backend='cuda', device={picture.gpu} avoids it"
         warnings.warn(
-            f'tensors on cuda:{picture.gpu} go through the memory of the computer and back; {way}',
+            f'tensors on cuda:{picture.gpu} go through the memory of the computer and back: the network is not on that GPU',
             RuntimeWarning,
             stacklevel=3,
         )
@@ -337,5 +347,5 @@ class Interpolator:
             if processor.missing:
                 raise
             logging.getLogger('rife').warning('%s; the processor computes: %s', e, processor.name.decode())
-        self.options['gpu'] = PROCESSOR
+        self.options['gpu'], self.gpu = PROCESSOR, None
         return self.library.open(self.model, video, **self.options)

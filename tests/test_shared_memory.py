@@ -47,7 +47,7 @@ class Other:
         if not n and kind == DMA_BUF:
             pytest.skip(f'the driver of this GPU gives no dma-buf away: {self.lib.other_error()}')
         assert n, self.lib.other_error()
-        info = MemoryInfo(kind, format, file.value, w, h, 1, bytes.value, fence=self.fence)
+        info = MemoryInfo(kind, file.value, self.fence, format, w, h, 1, bytes.value)
         return n, info
 
     def write(self, memory, data, gate=0):
@@ -236,6 +236,22 @@ def test_a_fence_that_never_comes(other, gpu, small_model, tmp_path):
         np.testing.assert_array_equal(network.interpolate(shared_frame(use, 1), frame(b, 2)), expected)
 
 
+def test_a_call_that_fails_leaves_nothing_behind(other, gpu, small_model, tmp_path):
+    """Its first frame is in place when the output is refused, but the GPU never gets it: the next call takes it again"""
+    (a, there), (b, _) = (picture(BGRA8, W, H, seed) for seed in range(2))
+    with Library(built('rife')).open(small_model, Video(W, H, *VIDEOS[BGRA8]), gpu=gpu, cache=tmp_path) as network:
+        expected = network.interpolate(frame(a, 3), frame(b, 4))
+        network.interpolate(frame(b, 5), frame(b, 6))
+        _, info = other.memory(BGRA8)
+        info.written = 0
+        refused = Output(buffer=c.addressof(use := Shared(network.import_memory(info))))
+        os.close(info.handle)
+        frames = frame(a, 1), frame(b, 2)
+        assert network.lib.rife_interpolate(network.handle, *map(c.byref, frames), c.c_float(0.5), 1, c.byref(refused))
+        assert use.memory
+        np.testing.assert_array_equal(network.interpolate(*frames), expected)
+
+
 def test_what_cannot_be_imported(other, gpu, small_model, tmp_path):
     with Library(built('rife')).open(small_model, Video(W, H, *VIDEOS[BGRA8]), gpu=gpu, cache=tmp_path) as network:
         _, info = other.memory(BGRA8)
@@ -262,15 +278,17 @@ def test_what_cannot_be_imported(other, gpu, small_model, tmp_path):
 
 
 class Cuda:
-    """Memory that CUDA has made and gives away, as tensors of PyTorch could, and a fence of the other program"""
+    """Memory that CUDA has made and gives away, and a fence of the other program"""
 
-    def __init__(self, fence):
+    def __init__(self, fence=None):
         self.lib, self.stream = c.CDLL('libcuda.so.1'), c.c_void_p()
         context, self.fence = c.c_void_p(), c.c_void_p()
         self('cuInit', 0)
         self('cuDevicePrimaryCtxRetain', c.byref(context), 0)
         self('cuCtxPushCurrent_v2', context)
         self('cuStreamCreate', c.byref(self.stream), 0)
+        if fence is None:
+            return
         TIMELINE_FD = 9
         what = (c.c_uint32 * 24)(TIMELINE_FD, 0, os.dup(fence))  # CUDA_EXTERNAL_SEMAPHORE_HANDLE_DESC
         self('cuImportExternalSemaphore', c.byref(self.fence), what)
@@ -295,6 +313,21 @@ class Cuda:
         params = (c.c_uint64 * 18)(value)
         self(f'cu{does}ExternalSemaphoresAsync', c.byref(self.fence), params, 1, self.stream)
 
+    def allocated(self, data, pitch):
+        """An array in memory of cuMemAlloc, as programs have it, with a pitch"""
+        address = c.c_uint64()
+        self('cuMemAlloc_v2', c.byref(address), c.c_size_t(pitch * data.shape[0]))
+        self('cuMemcpy2D_v2', self.rows(data, address, pitch, to_device=True))
+        return address
+
+    @staticmethod
+    def rows(data, address, pitch, to_device):
+        HOST, DEVICE = 1, 2
+        host = (0, 0, HOST, data.ctypes.data, 0, 0, data.strides[0])
+        device = (0, 0, DEVICE, 0, address.value, 0, pitch)
+        ends = (*host, *device) if to_device else (*device, *host)
+        return (c.c_uint64 * 16)(*ends, data[0].nbytes, data.shape[0])
+
 
 @pytest.mark.skipif(not GPU, reason='needs RIFE_GPU')
 def test_memory_of_cuda(other, gpu, small_model, tmp_path, monkeypatch):
@@ -309,7 +342,7 @@ def test_memory_of_cuda(other, gpu, small_model, tmp_path, monkeypatch):
         uses, there = [], []
         for _ in range(3):
             address, file, size = cuda.memory(bytes)
-            info = MemoryInfo(OPAQUE_FD, ROWS, file, size=size, stride=W * 12, fence=other.fence)
+            info = MemoryInfo(OPAQUE_FD, file, other.fence, ROWS, size=size, stride=W * 12)
             uses.append(Shared(network.import_memory(info), wait=1)), there.append(address)
             os.close(file)
         uses[2].signal = 2
@@ -325,3 +358,50 @@ def test_memory_of_cuda(other, gpu, small_model, tmp_path, monkeypatch):
         cuda('cuMemcpyDtoHAsync_v2', made.ctypes.data_as(c.c_void_p), there[2], c.c_size_t(bytes), cuda.stream)
         cuda('cuStreamSynchronize', cuda.stream)
         np.testing.assert_array_equal(made, expected)
+
+
+@pytest.mark.skipif(not GPU, reason='needs RIFE_GPU')
+@pytest.mark.parametrize(
+    'kind', [(8, 0, 0, 1, 0, 0, 4), (32, 0, 0, 1, 0, 0, 1), (8, 1, 1, 0), (10, 1, 1, 0), (8, 0, 0, 1, 2 * W, 2 * H, 1)]
+)
+def test_addresses_of_cuda(gpu, small_model, tmp_path, monkeypatch, kind):
+    """In `plane`, as the backend cuda takes them: any memory of CUDA, with rows of any length, in and out"""
+    monkeypatch.setenv('CUDA_VISIBLE_DEVICES', GPU)
+    cuda, video = Cuda(), Video(W, H, *kind)
+    given = Video(video.given_width or W, video.given_height or H, *kind[:4], 0, 0, video.order)
+    random = np.random.default_rng(0)
+
+    def picture():
+        if video.bits == 32:
+            return [(random.integers(0, 256, s) / 255).astype(np.float32) for s in given.shapes()]
+        planes = [random.integers(0, 1 << video.bits, s, video.dtype) for s in given.shapes()]
+        if video.order == 4:
+            planes[0][..., 3] = 255
+        return planes
+
+    def there(planes, id=0):
+        kept, pitches = [], [p[0].nbytes + 64 for p in planes]
+        for p, pitch in zip(planes, pitches, strict=True):
+            kept.append(cuda.allocated(p, pitch))
+        missing = (0,) * (3 - len(planes))
+        return (
+            kept,
+            pitches,
+            (c.c_void_p * 3)(*(a.value for a in kept), *missing),
+            (c.c_ssize_t * 3)(*pitches, *missing),
+        )
+
+    a, b = picture(), picture()
+    with Library(built('rife')).open(small_model, video, gpu=gpu, cache=tmp_path) as network:
+        expected = network.interpolate(frame(a, 1), frame(b, 2), 0.4)
+        frames = [Frame(id, *there(planes)[2:]) for id, planes in ((3, a), (4, b))]
+        made = [np.zeros_like(p) for p in expected]
+        kept, pitches, planes, strides = there(made)
+        out = Output(planes, strides)
+        failed = network.lib.rife_interpolate(network.handle, *map(c.byref, frames), c.c_float(0.4), 1, c.byref(out))
+        assert not failed, network.library.error()
+        for p, address, pitch, right in zip(made, kept, pitches, expected, strict=True):
+            cuda('cuMemcpy2D_v2', cuda.rows(p, address, pitch, to_device=False))
+            np.testing.assert_array_equal(p, right)
+        with pytest.raises(Error, match='only a frame in the memory of the computer can be prepared'):
+            network.prepare(frames[0], 0)

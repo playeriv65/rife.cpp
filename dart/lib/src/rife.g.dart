@@ -1,4 +1,4 @@
-// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface 1477caf498f31382
+// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface f782a07e5f7fc9b6
 // ignore_for_file: type=lint, unused_element, unused_field, public_member_api_docs, comment_references
 // AUTO GENERATED FILE, DO NOT EDIT.
 //
@@ -108,8 +108,12 @@ external ffi.Pointer<ffi.Char> rife_gpu_kernels(int gpu);
 @ffi.Native<ffi.Pointer<ffi.Char> Function(ffi.Int)>()
 external ffi.Pointer<ffi.Char> rife_gpu_name(int gpu);
 
+/// The number of the GPU that Windows calls by this LUID, 8 bytes: DXGI_ADAPTER_DESC.AdapterLuid, ID3D12Device::GetAdapterLuid. Negative: none that Vulkan has
+@ffi.Native<ffi.Int Function(ffi.Pointer<ffi.Void>)>()
+external int rife_gpu_of_adapter(ffi.Pointer<ffi.Void> luid);
+
 /// Makes memory of another interface usable for this network, once per texture or buffer: then name it in rife_frame.shared and rife_output.shared as often as
-/// you like. NULL if the driver cannot, or if it is not on the GPU of this network. All descriptors stay yours: the library takes duplicates
+/// you like. NULL if the driver cannot, or if it is not on the GPU of this network (rife_gpu_of_adapter). All handles stay yours: the library takes duplicates
 /// or references of its own, and you may close them as soon as this returns. The memory itself lives until both sides have let it go.
 @ffi.Native<ffi.Pointer<rife_memory> Function(ffi.Pointer<rife>, ffi.Pointer<rife_memory_info>)>()
 external ffi.Pointer<rife_memory> rife_import_memory(ffi.Pointer<rife> r, ffi.Pointer<rife_memory_info> info);
@@ -360,14 +364,23 @@ enum RifeFormat {
   };
 }
 
-/// Memory of the GPU that another program interface has made: CUDA, Vulkan. The network computes from it and into it, nothing is copied. Of the backend
-/// "vulkan" on Linux; docs/shared_memory.md
+/// Memory of the GPU that another program interface has made: Direct3D, CUDA, Vulkan. The backend "vulkan" on Windows and Linux computes from it and into it.
+/// Addresses of CUDA go straight into rife_frame.plane and rife_output.plane. docs/shared_memory.md
 enum RifeHandle {
-  /// exported by Vulkan or CUDA on the same GPU
+  /// Linux: a file descriptor, exported by Vulkan or CUDA on the same GPU
   opaqueFd(1),
 
-  /// with rows only
-  dmaBuf(2);
+  /// Linux: a file descriptor, with rows only
+  dmaBuf(2),
+
+  /// Windows: a HANDLE, exported by Vulkan or CUDA on the same GPU
+  opaqueWin32(3),
+
+  /// Windows: an ID3D11Texture2D*, any one: also the array of a decoder, without flags for sharing
+  d3d11Texture(4),
+
+  /// Windows: an ID3D12Resource*, a texture in the state COMMON during the calls
+  d3d12Resource(5);
 
   final int value;
   const RifeHandle(this.value);
@@ -375,6 +388,9 @@ enum RifeHandle {
   static RifeHandle fromValue(int value) => switch (value) {
     1 => opaqueFd,
     2 => dmaBuf,
+    3 => opaqueWin32,
+    4 => d3d11Texture,
+    5 => d3d12Resource,
     _ => throw ArgumentError('Unknown value for RifeHandle: $value'),
   };
 }
@@ -489,18 +505,19 @@ enum RifeUse {
 }
 
 final class UnnamedUnion extends ffi.Union {
-  /// Android: the frame as the decoder has left it, in the top left corner
+  /// Android: the frame as the decoder has left it, in the top left corner. Or RGBA, see rife_output
   external ffi.Pointer<AHardwareBuffer> buffer;
 
-  /// Linux
+  /// Windows and Linux
   external ffi.Pointer<rife_shared> shared;
 }
 
 final class UnnamedUnion$1 extends ffi.Union {
-  /// Android: R8G8B8A8, or R10G10B10A2 for more than 8 bits; docs/android.md
+  /// Android: R8G8B8A8, or R10G10B10A2 for more than 8 bits. With RIFE_RGBA always R8G8B8A8: the bytes of the
+  /// samples, so that more than 8 bits take two texels a pixel; docs/android.md
   external ffi.Pointer<AHardwareBuffer> buffer;
 
-  /// Linux
+  /// Windows and Linux
   external ffi.Pointer<rife_shared> shared;
 }
 
@@ -723,6 +740,7 @@ final class rife_gpu extends ffi.Struct {
 
 final class rife_memory extends ffi.Opaque {}
 
+/// Set to zero what is not named for the kind. Textures of Direct3D need `kind` and `handle`, those of Direct3D 12 also `fence`: the rest is read from them
 final class rife_memory_info extends ffi.Struct {
   @ffi.UnsignedInt()
   external int kindAsInt;
@@ -730,24 +748,29 @@ final class rife_memory_info extends ffi.Struct {
   RifeHandle get kind => RifeHandle.fromValue(kindAsInt);
   set kind(RifeHandle value) => kindAsInt = value.value;
 
+  /// the pointer, HANDLE or file descriptor
+  @ffi.IntPtr()
+  external int handle;
+
+  /// A fence that counts, 0: none. For Direct3D 12 an ID3D12Fence*, for the kinds 1 to 3 the exported timeline semaphore of Vulkan. Direct3D 11 needs none
+  @ffi.IntPtr()
+  external int fence;
+
+  /// Of the kinds 1 to 3:
   @ffi.UnsignedInt()
   external int formatAsInt;
 
   RifeFormat get format => RifeFormat.fromValue(formatAsInt);
   set format(RifeFormat value) => formatAsInt = value.value;
 
-  /// the file descriptor
-  @ffi.IntPtr()
-  external int handle;
-
-  /// of the texture. A frame lies in its top left corner
+  /// of a texture. A frame lies in its top left corner
   @ffi.Int()
   external int width;
 
   @ffi.Int()
   external int height;
 
-  /// of a texture, 1: outputs go there too. Then kernels must be allowed to write the texture (VK_IMAGE_USAGE_STORAGE_BIT)
+  /// of a texture, 1: outputs go there too. Then it was made with VK_IMAGE_USAGE_STORAGE_BIT
   @ffi.Int()
   external int written;
 
@@ -767,15 +790,12 @@ final class rife_memory_info extends ffi.Struct {
   @ffi.Uint64()
   external int modifier;
 
-  /// A fence that counts, 0: none. The descriptor of a timeline semaphore (VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_FD_BIT)
-  @ffi.IntPtr()
-  external int fence;
-
   static ffi.Pointer<rife_memory_info> $allocate(
     ffi.Allocator $allocator, {
     required RifeHandle kind,
-    required RifeFormat format,
     required int handle,
+    required int fence,
+    required RifeFormat format,
     required int width,
     required int height,
     required int written,
@@ -783,19 +803,18 @@ final class rife_memory_info extends ffi.Struct {
     required int offset,
     required int stride,
     required int modifier,
-    required int fence,
   }) => $allocator<rife_memory_info>()
     ..ref.kind = kind
-    ..ref.format = format
     ..ref.handle = handle
+    ..ref.fence = fence
+    ..ref.format = format
     ..ref.width = width
     ..ref.height = height
     ..ref.written = written
     ..ref.size = size
     ..ref.offset = offset
     ..ref.stride = stride
-    ..ref.modifier = modifier
-    ..ref.fence = fence;
+    ..ref.modifier = modifier;
 }
 
 final class rife_options extends ffi.Struct {
@@ -944,6 +963,10 @@ final class rife_rates extends ffi.Struct {
 final class rife_shared extends ffi.Struct {
   external ffi.Pointer<rife_memory> memory;
 
+  /// of an array of textures of Direct3D
+  @ffi.Int()
+  external int slice;
+
   /// the call begins when the fence has reached this value. After 2 seconds it fails, and has changed nothing. 0: it does not wait
   @ffi.Uint64()
   external int wait;
@@ -955,10 +978,12 @@ final class rife_shared extends ffi.Struct {
   static ffi.Pointer<rife_shared> $allocate(
     ffi.Allocator $allocator, {
     required ffi.Pointer<rife_memory> memory,
+    required int slice,
     required int wait,
     required int signal,
   }) => $allocator<rife_shared>()
     ..ref.memory = memory
+    ..ref.slice = slice
     ..ref.wait = wait
     ..ref.signal = signal;
 }

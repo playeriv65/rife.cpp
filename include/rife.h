@@ -56,11 +56,14 @@ typedef struct rife_video {
 
 struct AHardwareBuffer;  // of Android
 
-// Memory of the GPU that another program interface has made: CUDA, Vulkan. The network computes from it and into it, nothing is copied. Of the backend
-// "vulkan" on Linux; docs/shared_memory.md
+// Memory of the GPU that another program interface has made: Direct3D, CUDA, Vulkan. The backend "vulkan" on Windows and Linux computes from it and into it.
+// Addresses of CUDA go straight into rife_frame.plane and rife_output.plane. docs/shared_memory.md
 typedef enum rife_handle {
-  RIFE_OPAQUE_FD = 1,  // exported by Vulkan or CUDA on the same GPU
-  RIFE_DMA_BUF = 2,    // with rows only
+  RIFE_OPAQUE_FD = 1,       // Linux: a file descriptor, exported by Vulkan or CUDA on the same GPU
+  RIFE_DMA_BUF = 2,         // Linux: a file descriptor, with rows only
+  RIFE_OPAQUE_WIN32 = 3,    // Windows: a HANDLE, exported by Vulkan or CUDA on the same GPU
+  RIFE_D3D11_TEXTURE = 4,   // Windows: an ID3D11Texture2D*, any one: also the array of a decoder, without flags for sharing
+  RIFE_D3D12_RESOURCE = 5,  // Windows: an ID3D12Resource*, a texture in the state COMMON during the calls
 } rife_handle;
 
 typedef enum rife_format {
@@ -75,18 +78,20 @@ typedef enum rife_format {
   RIFE_P010 = 6,
 } rife_format;
 
+// Set to zero what is not named for the kind. Textures of Direct3D need `kind` and `handle`, those of Direct3D 12 also `fence`: the rest is read from them
 typedef struct rife_memory_info {
   rife_handle kind;
+  intptr_t handle;  // the pointer, HANDLE or file descriptor
+  // A fence that counts, 0: none. For Direct3D 12 an ID3D12Fence*, for the kinds 1 to 3 the exported timeline semaphore of Vulkan. Direct3D 11 needs none
+  intptr_t fence;
+  // Of the kinds 1 to 3:
   rife_format format;
-  intptr_t handle;    // the file descriptor
-  int width, height;  // of the texture. A frame lies in its top left corner
-  int written;        // of a texture, 1: outputs go there too. Then kernels must be allowed to write the texture (VK_IMAGE_USAGE_STORAGE_BIT)
+  int width, height;  // of a texture. A frame lies in its top left corner
+  int written;        // of a texture, 1: outputs go there too. Then it was made with VK_IMAGE_USAGE_STORAGE_BIT
   uint64_t size;      // bytes of the whole allocation
   uint64_t offset;    // of the first row, a multiple of 256
   ptrdiff_t stride;   // bytes from row to row, a multiple of 4, with room for a multiple of 4 pixels
   uint64_t modifier;  // of a dma-buf, as DRM names it. Only 0, linear, can be read
-  // A fence that counts, 0: none. The descriptor of a timeline semaphore (VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_FD_BIT)
-  intptr_t fence;
 } rife_memory_info;
 
 typedef struct rife_memory rife_memory;  // from rife_import_memory
@@ -94,6 +99,7 @@ typedef struct rife_memory rife_memory;  // from rife_import_memory
 // One use of it, as a frame or an output
 typedef struct rife_shared {
   rife_memory* memory;
+  int slice;        // of an array of textures of Direct3D
   uint64_t wait;    // the call begins when the fence has reached this value. After 2 seconds it fails, and has changed nothing. 0: it does not wait
   uint64_t signal;  // of an output: the value that the fence gets when the picture is there; not if the call fails. 0: none
 } rife_shared;
@@ -108,7 +114,7 @@ typedef struct rife_frame {
   int chroma_location;               // of smaller planes, ITU-T H.273: 0 left, 1 centre, 2 top left, 3 top, 4 bottom left, 5 bottom
   union {                            // instead of `plane`:
     struct AHardwareBuffer* buffer;  // Android: the frame as the decoder has left it, in the top left corner. Or RGBA, see rife_output
-    const rife_shared* shared;       // Linux
+    const rife_shared* shared;       // Windows and Linux
   };
 } rife_frame;
 
@@ -119,7 +125,7 @@ typedef struct rife_output {
   union {                            // instead of `plane`:
     struct AHardwareBuffer* buffer;  // Android: R8G8B8A8, or R10G10B10A2 for more than 8 bits. With RIFE_RGBA always R8G8B8A8: the bytes of the
                                      // samples, so that more than 8 bits take two texels a pixel; docs/android.md
-    const rife_shared* shared;       // Linux
+    const rife_shared* shared;       // Windows and Linux
   };
 } rife_output;
 
@@ -196,7 +202,7 @@ RIFE_API rife_status rife_prepare(rife* r, const rife_frame* frame, int level);
 RIFE_API void rife_release(rife* r, uint64_t id);  // when no call that uses the frame runs any more. Numbers of frames that are not prepared do nothing
 
 // Makes memory of another interface usable for this network, once per texture or buffer: then name it in rife_frame.shared and rife_output.shared as often as
-// you like. NULL if the driver cannot, or if it is not on the GPU of this network. All descriptors stay yours: the library takes duplicates
+// you like. NULL if the driver cannot, or if it is not on the GPU of this network (rife_gpu_of_adapter). All handles stay yours: the library takes duplicates
 // or references of its own, and you may close them as soon as this returns. The memory itself lives until both sides have let it go.
 RIFE_API rife_memory* rife_import_memory(rife* r, const rife_memory_info* info);
 RIFE_API void rife_free_memory(rife* r, rife_memory* memory);  // when no call that uses it runs any more. rife_close does it for those that are left
@@ -267,7 +273,9 @@ RIFE_API int rife_gpu_count(void);  // negative: no Vulkan, see rife_error()
 RIFE_API const char* rife_gpu_name(int gpu);
 RIFE_API const char* rife_gpu_kernels(int gpu);  // "matrix 16x16x16": those for the matrix units of its driver; "plain": the slower ones for GPUs without
 RIFE_API const char* rife_gpu_driver(int gpu);   // name and version: "NVIDIA 590.44.01"
-RIFE_API const char* rife_gpu_id(int gpu);       // stays the same when the order of the GPUs changes; the UUID that also nvidia-smi shows
+// The number of the GPU that Windows calls by this LUID, 8 bytes: DXGI_ADAPTER_DESC.AdapterLuid, ID3D12Device::GetAdapterLuid. Negative: none that Vulkan has
+RIFE_API int rife_gpu_of_adapter(const void* luid);
+RIFE_API const char* rife_gpu_id(int gpu);  // stays the same when the order of the GPUs changes; the UUID that also nvidia-smi shows
 
 // What the engine does with a feature of a GPU
 typedef enum rife_use {
