@@ -491,7 +491,7 @@ std::vector<Engine::Gpu> Vulkan::gpus() {
 Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments, bool plain) {
   instruments.wanted = with_instruments;
   try {
-    unpacking_ = std::async(std::launch::async, kernels.begin()->second.all);
+    unpacking_ = std::async(std::launch::async, kernels_.begin()->second.all);
     instance_ = the_instance();
     const std::vector<VkPhysicalDevice> all = sorted_devices(instance_);
     if (gpu < 0 || gpu >= static_cast<int>(all.size())) throw Failure(RIFE_NO_DEVICE, "GPU " + std::to_string(gpu) + " does not exist");
@@ -1173,11 +1173,6 @@ std::vector<uint32_t> adapted(const Spirv& kernel, const std::vector<int>& const
 }
 
 }  // namespace
-
-void Vulkan::add(const std::map<std::string, Spirv>& more) {
-  const std::lock_guard<std::mutex> held(kernels_lock_);
-  kernels_.insert(more.begin(), more.end());
-}
 
 const Spirv& Vulkan::code_of(const std::string& kernel) const {
   const std::lock_guard<std::mutex> held(kernels_lock_);

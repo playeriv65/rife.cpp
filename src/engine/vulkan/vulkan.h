@@ -237,7 +237,11 @@ class Vulkan {
   int memory_type(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags like = 0, VkMemoryPropertyFlags avoid = 0) const;
 
   Device d;
-  void add(const std::map<std::string, Spirv>& more);    // kernels beside the engine's own, by name; threads may be compiling
+  // Kernels beside the engine's own, by name. Threads may be compiling
+  void add(const std::map<std::string, Spirv>& more) {
+    const std::lock_guard<std::mutex> held(kernels_lock_);
+    kernels_.insert(more.begin(), more.end());
+  }
   const std::map<std::string, Pipe>& pipelines() const;  // by Kernel::key, all compiled
 
   struct Instruments {
