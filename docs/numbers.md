@@ -42,7 +42,7 @@ Reading and writing the video and copies between main memory and the GPU are not
 |---|---:|---:|---:|---:|---:|---:|---|---|
 | Quadro RTX 6000, Vulkan | 2.95 / 3.03 | 2.21 / 2.29 | 1.49 / 1.56 | 1.09 / 1.27 | 0.95 / 1.04 | 0.86 / 0.96 | 42eebae | 2026-12-30 |
 | Quadro RTX 6000, CUDA | 2.76 / 2.84 | 2.07 / 2.14 | 1.25 / 1.39 | 0.97 / 1.08 | 0.78 / 0.90 | 0.69 / 0.71 | 42eebae | 2026-12-30 |
-| Radeon 780M | - | 11.1 / 12.7 | 6.2 / 8.0 | 3.9 / 5.2 | 2.9 / 3.2 | 2.6 / 5.0 | c7db151 | 2026-12-28 |
+| Radeon 780M | 15.5 / 17.4 | 11.1 / 12.7 | 6.2 / 8.0 | 3.9 / 5.2 | 2.9 / 3.2 | 2.6 / 5.0 | c7db151, original weights 0236357 | 2026-12-28, 2026-12-30 |
 | Tesla V100 | - | 3.01 / 3.03 | 1.92 / 1.94 | 1.46 / 1.48 | 1.28 / 1.30 | 1.08 / 1.09 | c7db151 | 2026-12-28 |
 | L40S | - | 0.98 / 0.99 | 0.65 / 0.65 | 0.49 / 0.49 | 0.43 / 0.43 | 0.39 / 0.40 | c7db151 | 2026-12-28 |
 | Snapdragon 8 Elite Gen 5 | - | 14.6 / 17.6 | 8.3 / 11.5 | 6.0 / 9.1 | 4.6 / 8.0 | 3.8 / 7.1 | c7db151 | 2026-12-28 |
@@ -61,7 +61,14 @@ One new 1080p frame with the original weights of RIFE 4.25 lite on a Quadro RTX 
 | ncnn, no Winograd | 14.0 / 16.0 | the same with `use_winograd_convolution` off, its fastest setting here | 2026-12-30 |
 | TensorRT | 6.4 / 6.4 | 10.13, its own API; 11.5 is slower | 2026-12-26 |
 
-`python tools/speed_pictures.py` draws the pictures of the READMEs from this table and the one above.
+The same on a Radeon 780M under Windows, beside 15.5 ms with rife.cpp:
+
+| engine | mean / P99 | version | date |
+|---|---:|---|---|
+| ncnn | 115.1 / 143.1 | 20261020, Vulkan, its default settings | 2026-12-30 |
+| ncnn, no Winograd | 92.5 / 123.3 | the same with `use_winograd_convolution` off | 2026-12-30 |
+
+`python tools/speed_pictures.py` draws the pictures of the READMEs from the table of the Quadro and the one above.
 
 ## In use (ms)
 
