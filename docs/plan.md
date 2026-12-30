@@ -66,7 +66,7 @@ The program `rife` holds the only list of operations (`docs/cli.md`): the comman
 | name | | |
 |---|---|---|
 | `rife-4.25-lite-enhanced` | default, an experimental prototype | fine-tuned from the author's RIFE 4.25 lite so that block 3 also gives good frames; luma input, features at half resolution, a lighter block 4 |
-| `rife-4.25-lite` | to be downloaded | the author's weights as they are, RGB input; gives the pictures of the original PyTorch code. Not in browsers |
+| `rife-4.25-lite` | to be downloaded | the author's weights as they are, RGB input; gives the pictures of the original PyTorch code. The page of RIFE Kit does not list it |
 
 How a model is published: `docs/release.md`. `tools/trained.py` makes the first in one step from the research repository and writes nothing if the file computes another picture than the training network; `tools/convert.py` makes the second.
 

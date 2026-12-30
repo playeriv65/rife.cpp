@@ -62,10 +62,12 @@ uv build --wheel python                   # the Python package; takes the defaul
 ```
 
 - `tools/ci.sh` holds the checks of the workflows; run them on a computer of your own while working. GitHub runs on main, pull requests and by hand, and computes no network: the tests marked `engine` run only with
-  `tools/ci.sh engine`, on a computer with many processors or a GPU (`docs/release.md`). The job `arm` (Linux on ARM) is the exception: it runs a part of them, `tools/ci.sh arm`.
+  `tools/ci.sh engine`, on a computer with many processors or a GPU (`docs/release.md`). Exceptions: `arm` (Linux on ARM) runs the cases on the processor and on Mesa's Vulkan, `web` in Chrome, `metal` on a Mac.
 
 - What deserves a test: right pictures against the reference; what a user of C, Python, the command line or a player relies on; what lost data, crashed or stopped playback;
   downloads and signatures. Before writing one, name the fault that no other test finds. Not: texts, colours, sizes, positions, the order of calls, the stand-ins themselves.
+- What the network computes is tested by one list for all engines, `CASES` in `tests/cases.py`, against `tests/reference.py`: a new kind of network, size or part of the engine becomes a case there and never a test of one engine.
+  An engine that cannot do a case yet gets a line in `EXCEPTIONS`; it fails once the case works. CUDA is only run on a computer with an NVIDIA card (`docs/release.md`).
 - Where: one test per behaviour, on the lowest level that shows it (`tests/core.cpp` before the program, the program before the app), and not again above it. A new case is a line
   in a table that exists, and only for a new path in the code; a bug gets a test if no general one can hold it. No test waits: the clock is passed in. Logic begins with the
   test that fails; shaders, looks and speed are tried first. What takes over 5 s or compiles something says why.
@@ -85,7 +87,7 @@ uv build --wheel python                   # the Python package; takes the defaul
 - A GPU with little to do lowers its clock until every frame seems slow (Radeon 780M). Times from playback do not say how much more it could do: `src/core/choice.h`, `gpu_p95_ms` of `device.benchmark`.
 - mpv over ssh on Windows has no visible desktop: with real drawing it stops at the first frame and still reports no dropped frames. Look at `time-pos`.
 - Our networks see luma, and nothing may make them slower. A model file with `rife.input` "rgb" keeps the weights of an original network and gives its pictures (2026-12-29): only the kernels that read the pictures into
-  the network have a second form (`INPUT_RGB`, names with `rgb_`), on every engine but WebGPU. A new way to read them needs both forms; the convolutions behind know nothing of it.
+  the network have a second form (`INPUT_RGB`, names with `rgb_`), on every engine; browsers load them as a file of their own. A new way to read them needs both forms; the convolutions behind know nothing of it.
 - Samples of the output filter are clipped to 0 to 1 before the blend, as in training.
 
 - NVIDIA's Vulkan driver opens every card of the computer and leaves a context on the first one, whatever `CUDA_VISIBLE_DEVICES` says. On a shared server run everything that touches Vulkan, NVENC or

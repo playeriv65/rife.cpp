@@ -30,7 +30,8 @@ def facts(file, id, url, program):
         'size': file.stat().st_size,
         'sha256': hashlib.sha256(file.read_bytes()).hexdigest(),
         'minAppVersion': program,
-        'input': value('rife.input') if 'rife.input' in fields else 'luma',  # browsers do not run those that see RGB
+        # RIFE Kit in a browser does not list those that see RGB
+        'input': value('rife.input') if 'rife.input' in fields else 'luma',
         'description': {'en-US': value('general.description')},
     }
 

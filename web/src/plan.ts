@@ -79,6 +79,7 @@ export interface Exports {
   rife_web_open(model: number, bytes: number, settings: number): number;
   rife_web_layout(): number;
   rife_web_list(list: number): number;
+  rife_web_sees_rgb(): number;
   rife_web_prepare(level: number): number;
   rife_web_forget(): void;
   rife_web_interpolate(a: number, b: number, t: number, level: number, fullRange: number, steps: number): number;
@@ -253,6 +254,11 @@ export class Plan {
       levels.push({ name, automatic: !!this.wasm.rife_web_automatic(n), height: v[i], width: v[i + 1], block: v[i + 2] });
     }
     return { slots: [0, 1, 2].map((s) => [...v.slice(1 + 3 * s, 4 + 3 * s)]), output: v[10], motion: v[11], cells: v[12], cellBytes: v[13], planes, levels };
+  }
+
+  // Whether the network sees colours: then it needs the kernels of rgb.js
+  get seesRgb(): boolean {
+    return !!this.wasm.rife_web_sees_rgb();
   }
 
   prepare(level: number): void {

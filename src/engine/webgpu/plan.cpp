@@ -137,7 +137,6 @@ class Player {
         chroma_location_(chroma_location),
         intervals_(off, realtime, v),
         levels(model.levels_for(v.width, v.height)) {
-    if (model.rgb) vk.refuse("this model needs RGB input, which this backend does not have yet");
     for (const Level& l : levels.all) {
       const Size size = picture_size(v, l.lines, lines, model.padding());
       auto it = std::find_if(networks_.begin(), networks_.end(), [&](const auto& n) { return n->size == size; });
@@ -387,6 +386,7 @@ EXPORT(rife_web_layout) const std::vector<uint32_t>* rife_web_layout() {
   return &v;
 }
 EXPORT(rife_web_list) const void* rife_web_list(const std::vector<uint32_t>* v) { return v->data(); }
+EXPORT(rife_web_sees_rgb) int rife_web_sees_rgb() { return player->model.rgb; }  // the kernels that this takes are a file of their own
 EXPORT(rife_web_prepare) int rife_web_prepare(int level) {
   return failed([&] { player->prepare(level); });
 }

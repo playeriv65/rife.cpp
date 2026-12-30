@@ -3,6 +3,7 @@ import { begin } from '../dist/drawing.js';
 import { describe } from '../dist/facts.js';
 import { rates } from '../dist/kit.js';
 import { kernels } from '../dist/kernels.js';
+import { kernels as rgb } from '../dist/rgb.js';
 import { kernels as opponents } from '../dist/opponents.js';
 import { play } from '../dist/player.js';
 import { convert as converted } from '../dist/convert.js';
@@ -23,8 +24,8 @@ export async function device() {
   return made;
 }
 
-export async function open(folder, options) {
-  const gpu = await device();
+export async function open(folder, options, gpu) {
+  gpu ??= await device();
   const [model, plan] = await Promise.all([bytes(`${folder}/model.gguf`), WebAssembly.compileStreaming(fetch('/dist/plan.wasm'))]);
   return Rife.open(gpu, { model, plan, ...options });
 }
@@ -78,7 +79,7 @@ export async function compile() {
   const took = {};
   const half = gpu.features.has('shader-f16');
   const wide = !gpu.features.has('texture-formats-tier1');
-  for (const [name, { wgsl: source, constants, textures }] of Object.entries(await kernels())) {
+  for (const [name, { wgsl: source, constants, textures }] of Object.entries({ ...(await kernels()), ...(await rgb()) })) {
     if (!half && !name.endsWith('_fp32_only')) continue;
     const wgsl = texels(source, wide);
     const start = performance.now();
@@ -129,10 +130,26 @@ async function read(rife, call) {
   return made;
 }
 
-// case.json: { options: Options, frames: number, calls: [{ a, b, t, level, beside, ahead }] }, ahead: the frame after b comes before the call, true: and what it needs is begun, frames in I.bin; the results go to out/N
-export async function frames(folder) {
+// case.json: { options: Options, frames: number, calls: [{ a, b, t, level, beside, ahead }] }, ahead: the frame after b comes before the call, true: and what it needs is begun, frames in I.bin; the results go to out/N.
+// options may be a list: the calls with each of them, one after the other
+const kept = []; // a browser compiles a kernel once for all networks of a device as long as one is there that has it
+export async function frames(folder, shared) {
   const { options, frames: count, calls } = await (await fetch(`${folder}/case.json`)).json();
-  const rife = await open(folder, options);
+  const gpu = shared ?? (await device());
+  let n = 0;
+  for (const one of [options].flat()) n = await answer(folder, kept[kept.push(await open(folder, one, gpu)) - 1], count, calls, n);
+  if (!shared) gpu.destroy();
+  return n;
+}
+// The same for the folders 0 to `count` - 1 in this one, on one device. Returns what failed, by folder
+export async function many(folder, count) {
+  const gpu = await device();
+  const failed = {};
+  for (let i = 0; i < count; ++i) await frames(`${folder}/${i}`, gpu).catch((e) => (failed[i] = e.message));
+  gpu.destroy();
+  return failed;
+}
+async function answer(folder, rife, count, calls, first) {
   const start = performance.now();
   for (let l = 0; l < rife.levels.length; ++l) if (calls.some((c) => c.level === l)) await rife.prepare(l);
   console.log(`compiled in ${Math.round(performance.now() - start)} ms; levels ${JSON.stringify(rife.levels)}`);
@@ -146,10 +163,9 @@ export async function frames(folder) {
       if (ahead) await rife.goOn();
     }
     const made = await read(rife, (record) => rife.interpolate(sources[a], sources[b], t, level, record));
-    await fetch(`${folder}/out/${i}`, { method: 'PUT', body: made });
+    await fetch(`${folder}/out/${first + i}`, { method: 'PUT', body: made });
   }
-  rife.device.destroy();
-  return calls.length;
+  return first + calls.length;
 }
 
 export async function gpu() {

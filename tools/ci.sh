@@ -1,5 +1,5 @@
 #!/bin/bash
-# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target ...] | test | engine | arm | windows | playback | lint | panel | page | web | site
+# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target ...] | test | engine | arm | windows | playback | lint | panel | page | web | browser | site
 # RIFE_JOBS: processes at a time. RIFE_BUILD: the build folder, which the tests read too. The caller brings the tools, as the workflows do.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -23,7 +23,7 @@ case ${1:?part} in
     ;;
   arm) # Linux on ARM: the network on the processor, and a few pictures on Mesa's Vulkan. On GitHub too, as nobody has such a computer at hand
     LP_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run pytest -q -ra -n "$jobs" -m engine --durations=6 tests/test_engine.py \
-      -k "cpu or (16 and (every_level or planes_of_a_video) and not fp32 and not rows and not columns)"
+      -k "cpu or (16 and (every_case or planes_of_a_video) and not fp32 and not rows and not columns)"
     ;;
   windows) # the engine, the program and the plugin for Windows, compiled with zig on Linux: what MSVC would refuse shows here mostly
     cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/zig.cmake" -DRIFE_TARGET=x86_64-windows-gnu -DRIFE_TESTS=ON \
@@ -75,6 +75,9 @@ END
     npm run package
     npm test
     node webview/build.mjs "$(mktemp -d)"
+    ;;
+  browser) # what every engine computes, in Chrome (RIFE_CHROME) on the processor, after `web`
+    uv run pytest -q -ra -m engine --durations=6 tests/test_web.py -k every_case
     ;;
   site) # the product page, with packages that are empty; Node 22.23 or later. All of the site: site/build.mjs
     files=$(mktemp -d) && mkdir "$files/kit-v0.0.0"

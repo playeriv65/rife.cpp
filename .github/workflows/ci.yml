@@ -109,6 +109,8 @@ jobs:
           for tag in $(jq -r '.models[].url | split("/")[-2]' models/models.json | sort -u); do gh release download "$tag" --dir "$RUNNER_TEMP/releases/$tag"; done
           app/tool/build_web.sh "$RUNNER_TEMP/releases" "$RUNNER_TEMP/page"
           RIFE_CHROME=$(which google-chrome) RIFE_TESTS=opens node web/tests/phone.mjs "$RUNNER_TEMP/page"
+      - run: uv sync --locked && RIFE_CHROME=$(which google-chrome) RIFE_SKIPS=web tools/ci.sh browser
+        timeout-minutes: 10
 
   site:
     if: github.ref == 'refs/heads/main'

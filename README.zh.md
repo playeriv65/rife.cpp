@@ -104,14 +104,14 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 自带 **RIFE 4.25 lite enhanced**：由我们在 RIFE 4.25 lite 的权重上微调 10 轮，更快，也能提前结束。它是实验性的原型。用于 PyTorch、ONNX 和 LiteRT 的版本在 [RIFE-Next](https://github.com/playeriv65/RIFE-Next)。
 
-从 0.2.2 版起可以下载 [hzwer](https://github.com/hzwer/Practical-RIFE) 的原版 **RIFE 4.25 lite**，画面与原版一致，不能在浏览器里用：
+从 0.2.2 版起可以下载 [hzwer](https://github.com/hzwer/Practical-RIFE) 的原版 **RIFE 4.25 lite**，画面与原版一致：
 
 ```
 ./rife model.list which=all
 ./rife model.download model=rife-4.25-lite
 ```
 
-源代码里的 `tools/convert.py` 可以把 RIFE 4.25 或 4.25 lite 的 `flownet.pkl` 转成模型文件，画面与原版一致；加上 `--luma` 后网络只看亮度，更快，也能在浏览器里用。
+源代码里的 `tools/convert.py` 可以把 RIFE 4.25 或 4.25 lite 的 `flownet.pkl` 转成模型文件，画面与原版一致；加上 `--luma` 后网络只看亮度，更快。
 
 ## 在程序和播放器里使用
 

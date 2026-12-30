@@ -17,6 +17,7 @@ import pytest
 import reference
 import sampler
 import torch
+from cases import AVERAGED, CALLS, CASES, LUMA_ONLY, compare, pictures, psnr, untrained
 from codes import write_codes
 from conftest import ABOUT, BACKEND, GPU, LAVAPIPE, ROOT, built, random_state
 from convert import checked, layers, write
@@ -67,46 +68,13 @@ class OnProcessor(Library):
         return super().open(model, video, gpu=PROCESSOR, off=off | (SPARSE_MOTION if exact else 0), **options)
 
 
-def untrained(path, push=0, seed=0, structure=None, **options):
-    """The architecture of 4.25.lite, with fewer and dilated ResConvs. `push`: a motion along x that it always adds, in 1 / 32 pixels. `structure`: random_state"""
-    structure = {'resconvs': 3, **(structure or {})}  # of the last block
-    for key in ('area_inputs', 'reduction_width'):  # convert.write
-        if key in structure:
-            options[key] = structure.pop(key)
-    dilations = [[1, 2, 3]] * 4 + [[1] * structure.pop('resconvs')]
-    tensors = layers(random_state((192, 128, 96, 64, 24), [len(d) for d in dilations], seed, **structure))
-    flow = tensors['block.0.last.bias'].view(13, 4)
-    flow[0] -= push / 2
-    flow[2] += push / 2
-    levels = [(0, 3), (0, 4)]
-    write(path, tensors, 'untrained', [32, 16, 8, 4, 1], dilations, 'bspline9', levels, **ABOUT, **options)
-    return path
-
-
 @pytest.fixture(scope='module')
 def model(tmp_path_factory):
     return untrained(tmp_path_factory.mktemp('model') / 'net.gguf')
 
 
-def pictures(n, h, w, grain=0.0):
-    """Smooth pictures that move by (3, -5) pixels, uint8 [3, h, w]. grain: with this much noise, which moves with them: then every tap of a filter counts"""
-    g = torch.Generator().manual_seed(1)
-    big = torch.nn.functional.interpolate(
-        torch.rand(1, 3, h // 16 + 8, w // 16 + 8, generator=g), size=(h + 64, w + 64), mode='bicubic'
-    )
-    big = big + grain * (torch.rand(big.shape, generator=g) - 0.5)
-    big = (big.clamp(0, 1) * 255).round().byte()[0].numpy()
-    return [np.ascontiguousarray(big[:, 3 * i : 3 * i + h, 60 - 5 * i : 60 - 5 * i + w]) for i in range(n)]
-
-
 def rgb(planes, id):
     return frame(list(planes), id, full_range=1)
-
-
-def psnr(made, expected, most):
-    """Of planes with codes up to `most` against planes from 0 to 1"""
-    errors = [(m.astype(float) - np.round(e.numpy() * most)).ravel() for m, e in zip(made, expected, strict=True)]
-    return 10 * np.log10(most**2 / max((np.concatenate(errors) ** 2).mean(), 1e-9))
 
 
 @pytest.fixture
@@ -117,19 +85,19 @@ def opened(engine, model, tmp_path):
     return open
 
 
-@pytest.mark.parametrize('h, w, lines', [(128, 256, 0), (101, 203, 0), (513, 300, 120)])
-def test_every_level_computes_the_network(opened, model, h, w, lines):
-    """Without the parts that the engine adds to it"""
-    a, b = pictures(2, h, w)
-    reference = Reference(model)
-    with opened(Video(w, h, 8, 0, 0, 1), network_height=lines, off=ALL_PARTS) as network:
-        for level in range(network.levels()):
-            for t in (0.5, 0.2):
-                made = network.interpolate(rgb(a, 1), rgb(b, 2), t, level)
-                expected = reference.planes(
-                    *(torch.from_numpy(x) / 255 for x in (a, b)), t, level, lines, rgb=True, off=ALL_PARTS
-                )
-                assert psnr(made, expected, 255) > 55, (level, t)
+@pytest.mark.parametrize('case', CASES)
+def test_every_case(request, engine, tmp_path, case):
+    """Also in the browser: cases.py"""
+
+    def make(model, case, films, parts_off):
+        a, b = (frame(p, i, full_range=not case.yuv, chroma_location=1) for i, p in enumerate(films))
+        video = Video(case.w, case.h, 8, case.yuv, case.yuv, not case.yuv)
+        options = {'network_height': case.lines, 'gpu': engine.gpu(GPU) if GPU else 0, 'cache': tmp_path}
+        for off in parts_off:
+            with engine.open(model, video, off=off, **options) as network:
+                yield [network.interpolate(a, b, t, level) for level, t in CALLS]
+
+    compare(request, 'processor' if isinstance(engine, OnProcessor) else BACKEND, case, make)
 
 
 @pytest.mark.parametrize('widths', [(48, 80), (40, 88), (56, 20), (72, 8)])
@@ -202,37 +170,10 @@ def test_every_cut_computes_the_same(engine, opened, tmp_path):
     assert used  # sums in another order round differently
 
 
-LUMA_ONLY = {'feature_stride': 2, 'image_stem': True, 'output_stride': 4}
-AVERAGED = {**LUMA_ONLY, 'area_inputs': True}  # and every block reads means over the pixels of its grid
-
-
 @pytest.fixture(scope='module', params=[LUMA_ONLY, AVERAGED], ids=['points', 'averages'])
 def luma_only(tmp_path_factory, request):
     """Of what the network reads only the luma has full resolution"""
     return untrained(tmp_path_factory.mktemp('model') / 'luma_only.gguf', structure=request.param)
-
-
-@pytest.mark.parametrize('h, w, lines', [(101, 203, 0), (513, 300, 120)])
-def test_a_network_with_only_luma_at_full_resolution(engine, luma_only, tmp_path, h, w, lines):
-    """Alone, and with all parts of the engine"""
-    a, b = pictures(2, h, w)
-    reference = Reference(luma_only)
-    for off in (ALL_PARTS, 0):
-        with engine.open(
-            luma_only,
-            Video(w, h, 8, 0, 0, 1),
-            network_height=lines,
-            off=off,
-            gpu=engine.gpu(GPU) if GPU else 0,
-            cache=tmp_path,
-        ) as network:
-            for level in range(network.levels()):
-                for t in (0.5, 0.2):
-                    made = network.interpolate(rgb(a, 1), rgb(b, 2), t, level)
-                    expected = reference.planes(
-                        *(torch.from_numpy(x) / 255 for x in (a, b)), t, level, lines, rgb=True, off=off
-                    )
-                    assert psnr(made, expected, 255) > 55, (off, level, t)
 
 
 @one_step
@@ -281,27 +222,6 @@ def test_every_part_of_that_structure_alone(engine, tmp_path, monkeypatch, one):
                 *(torch.from_numpy(x) / 255 for x in (a, b)), 0.4, level, rgb=True, off=ALL_PARTS
             )
             assert psnr(made, expected, 255) > 55, level
-
-
-@pytest.fixture(scope='module')
-def of_colours(tmp_path_factory):
-    """A network that sees RGB"""
-    return untrained(tmp_path_factory.mktemp('model') / 'rgb.gguf', structure={'colours': 3})
-
-
-@pytest.mark.parametrize('h, w, lines', [(101, 203, 0), (513, 300, 120)])
-def test_a_network_that_sees_rgb(engine, of_colours, tmp_path, h, w, lines):
-    """Alone, and with all parts of the engine; frames that do not fill the network's picture, and larger ones"""
-    a, b = pictures(2, h, w)
-    options = {'network_height': lines, 'gpu': engine.gpu(GPU) if GPU else 0, 'cache': tmp_path}
-    reference = Reference(of_colours)
-    for off in (ALL_PARTS, 0):
-        with engine.open(of_colours, Video(w, h, 8, 0, 0, 1), off=off, **options) as network:
-            for level in range(network.levels()):
-                made = network.interpolate(rgb(a, 1), rgb(b, 2), 0.4, level)
-                planes = (torch.from_numpy(x) / 255 for x in (a, b))
-                expected = reference.planes(*planes, 0.4, level, lines, rgb=True, off=off)
-                assert psnr(made, expected, 255) > 55, (off, level)
 
 
 @one_step

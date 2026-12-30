@@ -175,6 +175,7 @@ export class Rife {
       write: (id, data) => device.queue.writeBuffer(rife.buffers.get(id)!, 0, data as Uint8Array<ArrayBuffer>),
       launch: (...all) => rife.launch(...all),
     });
+    if (rife.plan.seesRgb) rife.kernels = { ...rife.kernels, ...(await (await import('./rgb.js')).kernels()) };
     rife.layout = rife.plan.layout();
     rife.levels.push(...rife.layout.levels);
     await holds(device);

@@ -29,6 +29,9 @@ The network on WebGPU: a TypeScript library, a page that plays a local video wit
 which buffers, images and launches it is asked for; `src/plan.ts` reads that list and `src/rife.ts` makes WebGPU objects of it. The kernels are those of `src/engine/shaders`, translated to WGSL by Slang when this
 folder is built. What a launch reads, its tiling and the choice of the level are therefore decided in one place for both APIs.
 
+**Networks that see RGB** (`rife.input` in `docs/model_file.md`) run too. The kernels that read pictures into them are a file of their own, `rgb.js` (495 KB, 44 KB compressed; `kernels.js` has 3.4 MB, 315 KB compressed), which `Rife.open` loads for
+such a model only. RIFE 4.25 lite with its original weights at 1080p, Chrome 159 on a Quadro RTX 6000, 2026-12-30: 4.38 ms of the GPU per new frame, folded to luma 4.05. RIFE Kit in a browser lists only the enhanced model.
+
 New frames over a `<video>` whose metadata is loaded, on a `<canvas>` that lies over it:
 
 ```js
@@ -50,7 +53,7 @@ node extension/build.mjs FOLDER MODEL.gguf     # then "Load unpacked" in chrome:
 node -e "import('./tools/serve.mjs').then((m) => m.serve(8000, '.'))"     # http://localhost:8000/demo/index.html
 ```
 
-`uv run pytest -m engine tests/test_web.py` compares the frames of a browser with PyTorch. `RIFE_CHROME` names the browser; without `RIFE_CHROME_FLAGS` WebGPU runs on the processor.
+`uv run pytest -m engine tests/test_web.py` compares the frames of a browser with PyTorch, in the cases that all engines have (`tests/cases.py`). `RIFE_CHROME` names the browser; without `RIFE_CHROME_FLAGS` WebGPU runs on the processor.
 
 `tests/extension.mjs MODEL` uses the extension's popup on pages like those of others and looks at pictures of them. It needs a GPU, ffmpeg (`RIFE_FFMPEG`) and a screen, for which Xvfb will do: `RIFE_CHROME_WINDOW=1`, and with
 NVIDIA's driver the flags `--enable-features=Vulkan --use-angle=vulkan --disable-vulkan-surface`. With `RIFE_PLAYERS`, a folder with `npm install video.js@8 hls.js dplayer artplayer artplayer-plugin-danmuku plyr media-chrome`,

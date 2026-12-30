@@ -41,6 +41,8 @@
 
 [playback]
 
+[web]
+
 [arm]
 "test_model.py::test_holds_every_released_weight" = "as on Linux"
 "test_model.py::test_reference_equals_the_release" = "as on Linux"

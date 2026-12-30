@@ -44,7 +44,7 @@ With `rife.input` "rgb" the network computes what the PyTorch code of its author
 - Frames in Y, U and V become RGB by the matrix of BT.709, with the range and the place of the colours that the caller names (`rife_frame`), and are cut off at 0 and 1. The interface has no field for another matrix; who needs one gives RGB.
 - A frame keeps its shape: it lies in the upper left of the network's picture, smaller if the level has fewer lines, and the rest is black, as the original fills it up to multiples of 128. For luma the frame is stretched to them.
 - One difference is left on purpose: where the optical flow leaves the picture at the right or below, the output repeats the border pixel, and the original reads its black padding there. Frames that are padded by the caller give that too.
-- Not together with `rife.feature_stride` 2, `rife.area_inputs`, `rife.block.image_stem` or 8 bits. Every engine has the kernels but the one for WebGPU, which refuses such a file.
+- Not together with `rife.feature_stride` 2, `rife.area_inputs`, `rife.block.image_stem` or 8 bits. Every engine has the kernels.
 
 RIFE 4.25 lite against the PyTorch code of its author with fp32, 10 pairs of animation (960x540) and 10 of camera films, 2026-12-29, difference in steps of 255:
 
@@ -53,6 +53,7 @@ RIFE 4.25 lite against the PyTorch code of its author with fp32, 10 pairs of ani
 | Vulkan, fp16, Quadro RTX 6000 | 0.010 | 0.031 | 140, at the right and lower edge; 13 elsewhere |
 | CUDA, the same card | 0.010 | 0.031 | 140; 12 |
 | processor | 0.010 | 0.019 | 140; 16 |
+| WebGPU, Chrome on the same card, against Vulkan: 4 pairs of films, 1080p | | 0.034 | |
 | the author's code with fp16 | 0.174 | 0.909 | 98 |
 | the same weights folded to luma, Vulkan | 0.771 | 1.404 | 236 |
 

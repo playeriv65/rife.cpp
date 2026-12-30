@@ -2,7 +2,6 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { kernels } from '../dist/kernels.js';
 
 const from = import.meta.dirname;
 const [web, root] = [join(from, '..'), join(from, '../..')];
@@ -12,11 +11,14 @@ rmSync(to, { recursive: true, force: true });
 mkdirSync(join(to, 'src'), { recursive: true });
 execFileSync(process.execPath, [join(web, 'node_modules/typescript/bin/tsc'), '-p', from], { stdio: 'inherit' });
 
-const numbers = new Map(); // of lines
-const number = (line) => numbers.get(line) ?? (numbers.set(line, numbers.size), numbers.size - 1);
-const all = Object.entries(await kernels()).map(([name, kernel]) => [name, { ...kernel, wgsl: kernel.wgsl.split('\n').map(number) }]);
-writeFileSync(join(dist, 'kernels.json'), JSON.stringify({ lines: [...numbers.keys()], kernels: Object.fromEntries(all) }));
-copyFileSync(join(from, 'kernels.js'), join(dist, 'kernels.js'));
+for (const name of ['kernels', 'rgb']) {
+  const numbers = new Map(); // of lines
+  const number = (line) => numbers.get(line) ?? (numbers.set(line, numbers.size), numbers.size - 1);
+  const { kernels } = await import(`../dist/${name}.js`);
+  const all = Object.entries(await kernels()).map(([name, kernel]) => [name, { ...kernel, wgsl: kernel.wgsl.split('\n').map(number) }]);
+  writeFileSync(join(dist, `${name}.json`), JSON.stringify({ lines: [...numbers.keys()], kernels: Object.fromEntries(all) }));
+  writeFileSync(join(dist, `${name}.js`), readFileSync(join(from, 'kernels.js'), 'utf8').replace('kernels.json', `${name}.json`));
+}
 copyFileSync(join(web, 'dist/plan.wasm'), join(dist, 'plan.wasm'));
 
 // Declarations that the one of index.ts leads to, each with its source, which editors open

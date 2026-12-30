@@ -26,7 +26,7 @@ cp ../models/models.json "$out/files/"
 tool/build_page.sh
 to=$out/kit/new
 cp -r build/page "$to"
-mkdir "$to/engine" && cp ../web/dist/{causes,choice,convert,device,drawing,extras,facts,film,gpu,hdr,kernels,kit,log,mediabunny,new_rate,opponents,plan,player,rates,rife,screen,sharing,sound,speed,store,stretch,timing,tools,wait,work}.js ../web/dist/{plan.wasm,mediabunny-LICENSE.txt} "$to/engine/"
+mkdir "$to/engine" && cp ../web/dist/{causes,choice,convert,device,drawing,extras,facts,film,gpu,hdr,kernels,kit,log,mediabunny,new_rate,opponents,plan,player,rates,rgb,rife,screen,sharing,sound,speed,store,stretch,timing,tools,wait,work}.js ../web/dist/{plan.wasm,mediabunny-LICENSE.txt} "$to/engine/"
 
 # All but index.html lies in a folder named by its content, which browsers may keep for good
 hash=$(cd "$to" && find . -type f ! -name index.html -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)

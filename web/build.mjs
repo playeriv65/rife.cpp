@@ -18,6 +18,9 @@ const run = promisify(execFile);
 const WANTED =
   /^(input_(area_)?n\d|average_\w+|reduce_\w+|pyramid_\w+|coefficients_\d|correct|cells|motion|keep|output|plain_[a-z_]+|enc0_conv_\w+|b4_(head|stem)_conv_\w+|enc0|enc3\w*|enc_conv_8|b4_(head|stem|last\w*|conv1_\d+|res_8))$/;
 
+// Those that read the pictures into a network that sees RGB, a file of their own: few models do
+const RGB = /^rgb_(?!encoder)/;
+
 const IN_BUFFER = /^(correct|plain_.*)$/;
 
 const RATES = /^probe_(read|write|copy|mad16_256|mad32_256)$/; // for src/device.ts
@@ -196,6 +199,7 @@ copyFileSync(join(web, 'node_modules/mediabunny/LICENSE'), join(dist, 'mediabunn
 labels();
 await Promise.all([
   kernels('kernels.txt', WANTED, 'kernels.js'),
+  kernels('kernels.txt', RGB, 'rgb.js'),
   kernels('measure/kernels.txt', RATES, 'rates.js'),
   kernels('opponents/kernels.txt', /./, 'opponents.js'),
   Promise.resolve().then(plan),

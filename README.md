@@ -106,14 +106,14 @@ The new frames are not bit for bit those of the original PyTorch code:
 
 **RIFE 4.25 lite enhanced** comes along: the weights of RIFE 4.25 lite, fine-tuned by us for 10 epochs so that the network is faster and can stop early. It is an experimental prototype. For PyTorch, ONNX and LiteRT: [RIFE-Next](https://github.com/playeriv65/RIFE-Next).
 
-The original **RIFE 4.25 lite** by [hzwer](https://github.com/hzwer/Practical-RIFE) can be downloaded, from version 0.2.2 on. It gives the pictures of the original and does not run in browsers:
+The original **RIFE 4.25 lite** by [hzwer](https://github.com/hzwer/Practical-RIFE) can be downloaded, from version 0.2.2 on. It gives the pictures of the original:
 
 ```
 ./rife model.list which=all
 ./rife model.download model=rife-4.25-lite
 ```
 
-`tools/convert.py` in the source code makes a model file from the `flownet.pkl` of RIFE 4.25 lite. It gives the pictures of the original; with `--luma` the network sees only the brightness, which is faster and runs in browsers too.
+`tools/convert.py` in the source code makes a model file from the `flownet.pkl` of RIFE 4.25 lite. It gives the pictures of the original; with `--luma` the network sees only the brightness, which is faster.
 
 ## In programs and players
 

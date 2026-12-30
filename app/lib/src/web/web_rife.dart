@@ -24,7 +24,7 @@ class WebRife implements Rife {
     final all = ((jsonDecode((await answer.text().toDart).toDart) as Json)['models']! as List).cast<Json>();
     return [
       for (final model in all)
-        if (model['input'] != 'rgb') model, // the engine for browsers does not run these
+        if (model['input'] != 'rgb') model, // the original weights: slower, and not what a page is for
     ];
   }();
 

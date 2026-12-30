@@ -59,7 +59,7 @@ const en = {
   // models.json has its own, which installed programs show
   about: {
     'rife-4.25-lite-enhanced': 'Fine-tuned from RIFE 4.25 lite by hzwer, for higher speed.',
-    'rife-4.25-lite': 'The original weights by hzwer. Does not run in browsers.',
+    'rife-4.25-lite': 'The original weights by hzwer.',
   } as Record<string, string>,
   tags: { recommended: 'recommended', unfinished: 'in training' } as Record<string, string>,
   publishers: { 'rife.cpp, after hzwer': "rife.cpp, based on hzwer's model" } as Record<string, string>,
@@ -137,7 +137,7 @@ const zh: typeof en = {
   github: '从 GitHub 下载',
   changes: '更新内容',
   models: '模型',
-  about: { 'rife-4.25-lite-enhanced': '基于 hzwer 的 RIFE 4.25 lite 微调，速度更快。', 'rife-4.25-lite': 'hzwer 的原版权重，不能在浏览器里用。' },
+  about: { 'rife-4.25-lite-enhanced': '基于 hzwer 的 RIFE 4.25 lite 微调，速度更快。', 'rife-4.25-lite': 'hzwer 的原版权重。' },
   tags: { recommended: '推荐', unfinished: '训练中' },
   publishers: { 'rife.cpp, after hzwer': 'rife.cpp，基于 hzwer 的模型' },
   sums: '校验码（SHA-256）',

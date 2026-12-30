@@ -4,18 +4,21 @@ GPU that the flags in RIFE_CHROME_FLAGS open. web/dist has to be built (web/READ
 import ctypes
 import json
 import os
+import shutil
 import subprocess
+from pathlib import Path
 
 import numpy as np
 import pytest
 import torch
+from cases import CALLS, CASES, PARTS_OFF, as_video, compare, frames, model_of, pictures, psnr, untrained
 from conftest import ROOT, built
 from reference import ALL_PARTS, Reference
 from rife.library import Frame, Library, Output, Video, frame
-from test_engine import AVERAGED, LUMA_ONLY, pictures, psnr, untrained
 from test_opponents import Area, H, W, beside, scene
 
 WEB = ROOT / 'web'
+ON_GPU = 'RIFE_GPU' in os.environ or 'RIFE_CHROME_FLAGS' in os.environ
 pytestmark = [
     pytest.mark.engine,
     pytest.mark.skipif(
@@ -26,7 +29,11 @@ pytestmark = [
 
 def browser(function, folder, *arguments):
     command = ['node', WEB / 'tools/run.mjs', function, folder, *map(json.dumps, arguments)]
-    done = subprocess.run(command, capture_output=True, text=True, check=False, timeout=600)
+    environment = {**os.environ}
+    if not ON_GPU:  # conftest.py hides every Vulkan but Mesa's, and Chrome has one of its own for the processor
+        own = str(Path(shutil.which(os.environ['RIFE_CHROME'])).resolve().parent / 'vk_swiftshader_icd.json')
+        environment |= {'VK_ICD_FILENAMES': own, 'VK_DRIVER_FILES': own}
+    done = subprocess.run(command, capture_output=True, text=True, check=False, timeout=600, env=environment)
     assert done.returncode == 0, done.stderr
     errors = [line for line in done.stderr.splitlines() if line.startswith(('WebGPU', 'device lost'))]
     assert not errors, errors[:3]
@@ -36,7 +43,7 @@ def browser(function, folder, *arguments):
 @pytest.fixture(scope='session', autouse=True)
 def gpu(tmp_path_factory):
     """Chrome on the processor has only the kernels for fp32: where a GPU is meant, its results would say nothing of those that GPUs run"""
-    if 'RIFE_GPU' in os.environ or 'RIFE_CHROME_FLAGS' in os.environ:
+    if ON_GPU:
         found = browser('gpu', tmp_path_factory.mktemp('gpu'))
         assert not found['software'] and found['architecture'] != 'swiftshader', (
             f'a GPU is meant (RIFE_GPU, RIFE_CHROME_FLAGS: both are needed), and Chrome has {found}'
@@ -48,16 +55,16 @@ def test_every_kernel_compiles(tmp_path):
     assert not failed, failed
 
 
-def video(n, h, w):
-    """Pictures as limited-range planes with colour of half the size"""
-    for r, g, b in pictures(n, h, w):
-        yield [16 + (r * (219 / 255)).astype(np.uint8), *(np.ascontiguousarray(x[::2, ::2]) for x in (g, b))]
+def planes_of(path, like):
+    """The planes of a new frame, as large as those of `like`"""
+    parts = np.split(np.fromfile(path, np.uint8), np.cumsum([p.size for p in like])[:-1])
+    return [m.reshape(p.shape) for m, p in zip(parts, like, strict=True)]
 
 
 def test_fast_motion_in_a_file_has_a_run_for_every_output(tmp_path):
     """As test_engine.py has it for the program: the interval itself decides, whatever came before"""
     path = untrained(tmp_path / 'model.gguf', push=0.5)
-    frames, reference = list(video(5, 128, 256)), Reference(path)
+    frames, reference = [as_video(p) for p in pictures(5, 128, 256)], Reference(path)
     for i, planes in enumerate(frames):
         (tmp_path / f'{i}.bin').write_bytes(b''.join(p.tobytes() for p in planes))
     calls = [{'a': i, 'b': i + 1, 't': t, 'level': 0} for i, t in ((0, 0.4), (0, 0.8), (1, 0.2))]
@@ -65,8 +72,7 @@ def test_fast_motion_in_a_file_has_a_run_for_every_output(tmp_path):
     (tmp_path / 'case.json').write_text(json.dumps({'options': options, 'frames': 5, 'calls': calls}))
     browser('frames', tmp_path)
     for i, call in enumerate(calls):
-        made = np.split(np.fromfile(tmp_path / f'out/{i}', np.uint8), np.cumsum([p.size for p in frames[0]])[:-1])
-        made = [m.reshape(p.shape) for m, p in zip(made, frames[0], strict=True)]
+        made = planes_of(tmp_path / f'out/{i}', frames[0])
         pair = [[torch.from_numpy(p) / 255 for p in frames[call[k]]] for k in ('a', 'b')]
         ways = [reference.planes(*pair, call['t'], 0, chroma_location=1, shared=shared) for shared in (True, False)]
         assert [psnr(made, way, 255) > 50 for way in ways] == [False, True], call
@@ -81,7 +87,7 @@ def test_a_gpu_is_refused_only_once_its_clock_has_risen(tmp_path, alone, busy, s
 def test_a_run_begun_early_changes_no_picture(tmp_path):
     """The blocks for the next interval run while outputs of this one are still made"""
     untrained(tmp_path / 'model.gguf')
-    for i, planes in enumerate(video(5, 514, 300)):
+    for i, planes in enumerate(map(as_video, pictures(5, 514, 300))):
         (tmp_path / f'{i}.bin').write_bytes(b''.join(p.tobytes() for p in planes))
     made = []
     for ahead in (False, True):
@@ -102,40 +108,41 @@ def test_where_a_group_shares_its_sums_is_measured_once(tmp_path):
     assert all(place in ('memory', 'buffer') for _, place in starts)
 
 
-@pytest.mark.parametrize(
-    'structure',
-    [{}, LUMA_ONLY, AVERAGED, {**AVERAGED, 'reduction_width': 1.2}],
-    ids=['full', 'luma only', 'averages', 'wider filter'],
-)
-@pytest.mark.parametrize('h, w, lines, off', [(102, 204, 0, ALL_PARTS), (514, 300, 120, 0)])
-@pytest.mark.parametrize(
-    'way',
-    [{'sharedInBuffer': False}, {'sharedInBuffer': True}, {'mapsInImages': True}],
-    ids=['group memory', 'buffer', 'images'],
-)
-def test_every_level_computes_the_network(tmp_path, structure, h, w, lines, off, way):
-    model = untrained(tmp_path / 'model.gguf', structure=structure)
-    frames = list(video(2, h, w))
-    for i, planes in enumerate(frames):
-        (tmp_path / f'{i}.bin').write_bytes(b''.join(p.tobytes() for p in planes))
-    calls = [{'a': 0, 'b': 1, 't': t, 'level': level} for level in (0, 1) for t in (0.5, 0.2)]
-    options = {'video': {'width': w, 'height': h, 'rgb': False}, 'networkHeight': lines, 'off': off, 'realtime': False}
-    options.update(way)  # what the lanes of a group share, and the large maps (web/src/sharing.ts)
-    (tmp_path / 'case.json').write_text(json.dumps({'options': options, 'frames': 2, 'calls': calls}))
-    assert browser('frames', tmp_path) == len(calls)
-    reference = Reference(model)
-    for i, call in enumerate(calls):
-        expected = reference.planes(
-            *([torch.from_numpy(p) / 255 for p in f] for f in frames),
-            call['t'],
-            call['level'],
-            lines,
-            chroma_location=1,
-            off=off,
-        )
-        made = np.split(np.fromfile(tmp_path / f'out/{i}', np.uint8), np.cumsum([p.size for p in frames[0]])[:-1])
-        made = [m.reshape(p.shape) for m, p in zip(made, frames[0], strict=True)]
-        assert psnr(made, expected, 255) > 52, call
+@pytest.fixture(scope='module')
+def computed(request, tmp_path_factory):
+    """The cases of this run, all in one browser: compiling the kernels takes most of the time, and many have the same ones. Folders by case, and what failed"""
+    # What the lanes of a group share, and the large maps (web/src/sharing.ts)
+    ways = {'sharedInBuffer': True}, {'sharedInBuffer': False}, {'mapsInImages': True}
+    if not ON_GPU:
+        ways = ways[:1]
+    root = tmp_path_factory.mktemp('cases')
+    names = [i.callspec.params['case'] for i in request.session.items if i.function is test_every_case]
+    for n, name in enumerate(names):
+        folder, case = root / str(n), CASES[name]
+        folder.mkdir()
+        shutil.copy(model_of(name), folder / 'model.gguf')
+        for i, planes in enumerate(frames(case)):
+            (folder / f'{i}.bin').write_bytes(b''.join(p.tobytes() for p in planes))
+        video = {'width': case.w, 'height': case.h, 'rgb': not case.yuv}
+        always = {'video': video, 'fullRange': not case.yuv, 'networkHeight': case.lines, 'realtime': False}
+        options = [{**always, 'off': off, **way} for way in ways for off in PARTS_OFF]
+        calls = [{'a': 0, 'b': 1, 't': t, 'level': level} for level, t in CALLS]
+        (folder / 'case.json').write_text(json.dumps({'options': options, 'frames': 2, 'calls': calls}))
+    failed = browser('many', root, len(names))
+    return {name: (root / str(n) / 'out', len(ways), failed.get(str(n))) for n, name in enumerate(names)}
+
+
+@pytest.mark.parametrize('case', CASES)
+def test_every_case(request, computed, case):
+    """As in test_engine.py: cases.py"""
+
+    def make(model, _, films, parts_off):
+        folder, ways, failed = computed[case]
+        assert not failed, failed
+        made = [planes_of(folder / str(i), films[0]) for i in range(ways * len(parts_off) * len(CALLS))]
+        return [made[i : i + len(CALLS)] for i in range(0, len(made), len(CALLS))]
+
+    compare(request, 'webgpu', case, make)
 
 
 @pytest.mark.skipif('RIFE_GPU' not in os.environ, reason='needs RIFE_GPU, for the program too')
@@ -158,7 +165,7 @@ def test_another_method_makes_a_half_as_in_the_program(tmp_path, method):
         for i, call in enumerate(calls):
             a, b = (frame(films[call[k]], call[k] + 1) for k in ('a', 'b'))
             expected = beside(network, method, a, b, call['t'], half)
-            made = np.split(np.fromfile(tmp_path / f'out/{i}', np.uint8), np.cumsum([p.size for p in films[0]])[:-1])
-            errors = [m.reshape(p.shape).astype(float) - p for m, p in zip(made, expected, strict=True)]
+            made = planes_of(tmp_path / f'out/{i}', films[0])
+            errors = [m.astype(float) - p for m, p in zip(made, expected, strict=True)]
             right = np.concatenate([e[:, e.shape[1] // 2 :].ravel() for e in errors])
             assert 10 * np.log10(255**2 / max((right**2).mean(), 1e-9)) > 45, call
