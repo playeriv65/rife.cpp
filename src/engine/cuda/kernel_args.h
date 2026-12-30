@@ -22,6 +22,15 @@ struct CudaConvArgs {
   int level_pitch, mask_pitch;           // and values per row
 };
 
+// Input and first convolution of the full-resolution block, for a picture with three colours (warped.slang in ../shaders)
+struct CudaHeadArgs {
+  uint64_t luma[2], features[2], mask, previous[2], flow[4];  // textures
+  CudaConvArgs conv;                                          // without x
+  float scales[4];                                            // of the flows, `flows` of them; the last one is that of mask and features too
+  int flows, stride;                                          // of the features: 2 if they have half the width and height
+  float tstep;
+};
+
 struct CudaEncoderArgs {
   uint64_t luma;    // texture
   uint64_t filter;  // of cnn1, cnn2, cnn3, each with 10 taps (the last one zero) and 16 input and output channels

@@ -37,6 +37,13 @@ FN uint4 load(const __half* p) {
   asm volatile("ld.global.v4.u32 {%0, %1, %2, %3}, [%4];" : "=r"(v.x), "=r"(v.y), "=r"(v.z), "=r"(v.w) : "l"(p));
   return v;
 }
+FN uint4 load_shared(const uint4* p) {
+  uint4 v;
+  asm volatile("ld.shared.v4.u32 {%0, %1, %2, %3}, [%4];"
+               : "=r"(v.x), "=r"(v.y), "=r"(v.z), "=r"(v.w)
+               : "r"(static_cast<uint32_t>(__cvta_generic_to_shared(p))));
+  return v;
+}
 FN float2 values(const __half* p) { return __half22float2(*reinterpret_cast<const __half2*>(p)); }
 FN void put(__half* p, float2 v) { *reinterpret_cast<__half2*>(p) = __floats2half2_rn(v.x, v.y); }
 FN float2 lrelu(float2 v) { return make_float2(fmaxf(v.x, 0.2f * v.x), fmaxf(v.y, 0.2f * v.y)); }

@@ -58,6 +58,7 @@ static const int CATMULL_ROM_SAMPLER = 2;                    //   the sampler's 
 static const int BSPLINE = 3;                                //   from four bilinear samples of the coefficients (coefficients.slang)
 static const int FILTER_TEXELS = 256;                        // plain.slang with TEXELS: a row of the filter's image
 static const int MOST_TILES = 8;                             // conv.slang with ROWS: tiles of output channels per wave
+static const int MOST_ROWS = 4;                              // conv_shared.slang: rows of 16 pixels per wave
 
 // Where the filter of encoder.slang with ROWS has the value of a tap, an input and an output channel, 16 each. Two taps are two matrix steps; every lane loads 8
 // inputs of one tap at once and puts four into its registers of each step, so the steps do not see the inputs in their order. The filter has 16 bytes per step and

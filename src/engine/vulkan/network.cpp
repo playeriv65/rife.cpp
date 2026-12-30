@@ -487,6 +487,9 @@ Bind PackedWeights::fragment(const std::string& name, const Rows& r, const std::
   if (small(name)) return get<int8_t>(name + ".w" + std::to_string(r.size()), [&] { return fragments8(layer(name), r, vk_.d.N); });
   return get<uint16_t>(name + ".w" + std::to_string(r.size()), [&] { return damaged(name, fragments(layer(name), r, vk_.d.N, steps, vk_.d.filter_rows)); });
 }
+const Buf& PackedWeights::shared_filter(const std::string& name, const Rows& r, int eights) {
+  return get<uint16_t>(name + ".shared" + std::to_string(r.size()), [&] { return damaged(name, ::shared_filter(layer(name), r, eights)); });
+}
 // Where the map that the layer reads has 8 bits too. With maps in fp16 the step takes the filter as fp16, and converting it cost up to half of the kernel's
 // time (780M)
 bool PackedWeights::small(const std::string& name) const {
@@ -771,8 +774,49 @@ void Network::conv(Program& p, const std::string& mode, const std::string& role,
   for (size_t i = first; i < p.size() && !eight(); ++i) p[i].layer = layer, p[i].places = places;
 }
 
+// With conv_shared.slang, if it can compute the layer and is the faster way. Limits and shapes are those of a Quadro RTX 6000 (busy 360), inside of frames
+bool Network::through_group_memory(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out,
+                                   const Rows& given_rows, const std::vector<int>& off, int k) {
+  const Device& d = vk.d;
+  const bool res = mode == "res", flow_only = mode == "flow";
+  if (!d.filter_rows || !d.addresses || eight() || given[0] || in.copies || in.parity || !(res || flow_only || mode == "last")) return false;
+  if (res && (off.back() != in.pitch + 1 || out->copies || out->parity)) return false;  // dilated
+  constexpr int kColumns = 18, kLanes = 32;                                             // conv_shared.slang
+  const int eights = in.channels / 8 - (in.ps1 == 8 ? 1 : 0);
+  Rows r = flow_only ? close_rows(given_rows) : given_rows;
+  if (res) r.resize(static_cast<size_t>(eights) * 8, -1);
+  const int tiles_out = static_cast<int>(r.size()) / 8, across = ::tiles(in.w, 16);
+  const int all = across * in.h * tiles_out;  // tiles of 16 pixels and 8 output channels
+  if (all < d.busy * (res ? 4 : 10)) return false;
+  const int high = eights > 16 || flow_only ? 2 : 4, nt = tiles_out % 3 ? 2 : 3;
+  int mt = res && eights > 16 ? 1 : high, wide = mt < high ? 2 : !res && all > 30 * d.busy ? 8 : 4;
+  while (tiles_out % (nt * wide)) --wide;
+  if (wide == 1) mt = std::max(1, high / 2);  // at least two waves share a window
+  const int window = (high + 2) * kColumns * (eights | 1), lanes = high / mt * wide * kLanes;
+  if (static_cast<size_t>(window) * 16 > d.group_memory || lanes > d.group_lanes) return false;
+  ConvArgs a = {};
+  a.h = in.h, a.w = in.w, a.pitch = in.pitch, a.base = in.base, a.cs = in.cs, a.ntiles = tiles_out;
+  const Buf& f = weights.shared_filter(name, r, eights);
+  a.x_at = in.buf.address, a.f_at = f.address;
+  std::vector<Bind> binds = {in.buf, f, weights.bias(name, r)};
+  if (res) {
+    a.obase = out->base, a.opitch = out->pitch, a.ocs = out->cs;
+    binds.insert(binds.end(), 2, out->buf);
+  } else {
+    const Img* const to[] = {&flow[k], &g[k][0], &g[k][1], &mask[k]};
+    for (int i = 0; i < 4; ++i) a.level_at[i] = half_at(to[i]->at);
+    a.level_pitch[0] = half_at(flow[k].pitch), a.level_pitch[1] = half_at(mask[k].pitch);
+    binds.insert(binds.end(), 2, level[k]);
+  }
+  const auto narrow = [](const ConvMap& m) { return m.ps1 == 8 ? m.channels / 16 - 1 : 0; };
+  p.push_back(vk.launch(Kernel("conv_shared_" + mode, {lanes, nt, mt, high, eights, narrow(in), res ? narrow(*out) : 0, window}, kLanes), role, binds, a,
+                        across, ::tiles(in.h, high), tiles_out / (nt * wide)));
+  return true;
+}
+
 void Network::matrix(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out,
                      const Rows& r, const std::vector<int>& off, int k, int next_dilation) {
+  if (through_group_memory(p, mode, role, name, in, out, r, off, k)) return;
   const Device& d = vk.d;
   const bool rows = d.rows();
   ConvArgs a = {};
@@ -902,10 +946,38 @@ void Network::input(Program& p, int k, int slot0, int slot1, const ConvMap& cat)
   p.back().time_at = offsetof(InputArgs, tstep);
 }
 
+// What the full-resolution block reads, in the order of warped.slang: the pictures, mask and features of the block before it, its flows and their four scales
+std::vector<Bind> Network::warped(int k, int slot0, int slot1, float* scale) {
+  const Slot &s0 = slots[slot0], &s1 = slots[slot1];
+  std::vector<Bind> binds = {tex(s0.luma), tex(s1.luma), tex(s0.features), tex(s1.features), tex(mask[k - 1]), tex(g[k - 1][0]), tex(g[k - 1][1])};
+  const auto read = flows(k - 1);
+  for (int j = 0; j < 4; ++j) {
+    const auto& [map, its_scale] = read[std::min<size_t>(j, read.size() - 1)];  // the kernel does not touch those that it does not need
+    binds.push_back(tex(*map)), scale[j] = its_scale;
+  }
+  return binds;
+}
+
+#ifndef RIFE_CUDA
+// Input and entry.0 for a picture with three colours, with conv_shared.slang if the lanes are right for it
+bool Network::shared_head(Program& p, const std::string& role, const std::string& name, int k, int slot0, int slot1, const ConvMap& out) {
+  if (!vk.d.filter_rows || eight()) return false;
+  constexpr int kLanes = 32, kHigh = 4, kInputs = 4, kWindow = (2 * kHigh + 1) * 33 * (kInputs + 1);  // [row][column][8 channels], one place unused
+  HeadArgs a = {{}, H / 2, W / 2, out.pitch, 0, out.plane, out.base, 0, 0};
+  std::vector<Bind> binds = warped(k, slot0, slot1, &a.sj[0]);
+  binds.insert(binds.begin() + 4, {out.buf, weights.shared_filter(name, rows(0, 16), kInputs)});
+  binds.push_back(weights.bias(name, rows(0, 16)));
+  const Kernel kernel("conv_shared_head",
+                      {2 * kHigh * kLanes, 1, 1, kHigh, kInputs, weights.model.feature_stride, static_cast<int>(flows(k - 1).size()), kWindow}, kLanes);
+  p.push_back(vk.launch(kernel, role, binds, a, ::tiles(a.w, 16), ::tiles(a.h, kHigh)));
+  p.back().time_at = offsetof(HeadArgs, tstep);
+  return true;
+}
+#endif
+
 // Input and entry.0 of the full-resolution block, or `count` rows of its output from y0. pitch, plane, base: HeadArgs
 void Network::head(Program& p, int k, int slot0, int slot1, const std::string& kernel, const Bind& out, int pitch, int plane, int base, int y0, int count,
                    int next) {
-  const Slot &s0 = slots[slot0], &s1 = slots[slot1];
   HeadArgs a = {{}, H / 2, W / 2, pitch, 0, plane, base, next, y0};
   const Bind filter = weights.constants(at(k) + "entry.0", "", [&](const Layer& l) {
     std::vector<float> f;
@@ -914,14 +986,10 @@ void Network::head(Program& p, int k, int slot0, int slot1, const std::string& k
     for (int i = 0; i < 12; ++i) f.push_back(l.bias(i));
     return f;
   });
-  std::vector<Bind> binds = {tex(s0.luma), tex(s1.luma), tex(s0.features), tex(s1.features), out, filter, tex(mask[k - 1]), tex(g[k - 1][0]), tex(g[k - 1][1])};
-  const auto read = flows(k - 1);
-  for (int j = 0; j < 4; ++j) {
-    const auto& [map, scale] = read[std::min<size_t>(j, read.size() - 1)];  // the kernel does not touch those that it does not need
-    binds.push_back(tex(*map)), a.sj[j] = scale;
-  }
-  p.push_back(vk.launch(Kernel(kernel + arithmetic(), {weights.model.feature_stride, static_cast<int>(read.size())}), block(k, "input + entry.0"), binds, a,
-                        ::tiles(W / 2, 15), ::tiles(count ? count : H / 2, 15)));
+  std::vector<Bind> binds = warped(k, slot0, slot1, &a.sj[0]);
+  binds.insert(binds.begin() + 4, {out, filter});
+  p.push_back(vk.launch(Kernel(kernel + arithmetic(), {weights.model.feature_stride, static_cast<int>(flows(k - 1).size())}), block(k, "input + entry.0"),
+                        binds, a, ::tiles(W / 2, 15), ::tiles(count ? count : H / 2, 15)));
   p.back().time_at = offsetof(HeadArgs, tstep);
 }
 
@@ -999,7 +1067,12 @@ void Network::full_resolution_matrix(Program& p, int k, int slot0, int slot1) {
   const auto quarter_map = [&](const char* name, int bytes) { return &map(at(k) + name, hk, wk, 24, 1, false, nullptr, bytes); };
   const ConvMap &m = map(at(k) + "mid", H / 2, W / 2, 16, 1, true, nullptr, size), *x[2] = {quarter_map("x", size), quarter_map("y", size)},
                 &end = eight() && n ? *quarter_map("z", 2) : *x[n & 1];  // what `last` reads has 16 bits
-  head(p, k, slot0, slot1, b.image_stem ? "b4_stem_conv" : eight() ? "b4_head8_conv" : of_input("b4_head_conv"), m.buf, m.pitch, m.plane, m.base, 0, 0, m.next);
+  if (b.image_stem || !rgb() || !shared_head(p, block(k, "input + entry.0"), at(k) + "entry.0", k, slot0, slot1, m))
+    head(p, k, slot0, slot1,
+         b.image_stem ? "b4_stem_conv"
+         : eight()    ? "b4_head8_conv"
+                      : of_input("b4_head_conv"),
+         m.buf, m.pitch, m.plane, m.base, 0, 0, m.next);
   conv(p, "lrelu", block(k, "entry.1"), at(k) + "entry.1", m, x[0], rows(0, 24), stride2(m));
   const std::vector<int> taps3 = taps(*x[0], 1);
   for (int j = 0; j < n; ++j)

@@ -33,6 +33,7 @@ class PackedWeights {
   const Img& texels(const std::string& name, const std::function<std::vector<uint16_t>()>& make);
   Bind constants(const std::string& layer_name, const std::string& part, const std::function<std::vector<float>(const Layer&)>& make);
   Bind fragment(const std::string& layer_name, const Rows& r, const std::vector<int>& steps = {});
+  const Buf& shared_filter(const std::string& layer_name, const Rows& r, int eights);
   Bind bias(const std::string& layer_name, const Rows& r);
   Bind scale(const std::string& layer_name, const Rows& r);  // of a model in 8 bit, with the bias
   bool small(const std::string& layer_name) const;           // of a model in 8 bit: whether the kernels take its filter with 8 bits
@@ -237,11 +238,15 @@ class Network {
   void tensor_features(Program& p, int slot);
   void conv(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
             const std::vector<int>& off, int k = 0, int next_dilation = 1);
+  bool through_group_memory(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out,
+                            const Rows& r, const std::vector<int>& off, int k);
   void matrix(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
               const std::vector<int>& off, int k, int next_dilation);
   virtual void coarse_block(Program& p, int k, bool last, int slot0, int slot1);
   virtual void full_resolution_block(Program& p, int k, int slot0, int slot1);
   void input(Program& p, int k, int slot0, int slot1, const ConvMap& cat);
+  std::vector<Bind> warped(int k, int slot0, int slot1, float* scale);
+  bool shared_head(Program& p, const std::string& role, const std::string& name, int k, int slot0, int slot1, const ConvMap& out);
   void head(Program& p, int k, int slot0, int slot1, const std::string& kernel, const Bind& out, int pitch, int plane, int base, int y0 = 0, int count = 0,
             int next = 8);
   void full_resolution_matrix(Program& p, int k, int slot0, int slot1);

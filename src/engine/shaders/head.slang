@@ -14,9 +14,9 @@
 #define CONSTANT_FILTER
 #include "common.slang"
 ARGS(HeadArgs, 14);
-[[vk::constant_id(0)]] const int FEATURE_STRIDE = 1;  // 2: features have half the width and height
-[[vk::constant_id(1)]] const int FLOWS = 4;           // maps whose sum is the flow
-OF_IMAGE float4 feature(Map t, float2 u) { return bilinear(t, FEATURE_STRIDE == 2 ? u * 0.5 : u); }  // at a place of the picture
+#define FEATURE_STRIDE_ID 0
+#define FLOWS_ID 1
+#include "warped.slang"
 #define SIDE 16
 #ifdef INPUT_RGB
 #define INPUTS 7  // groups of four
@@ -35,23 +35,12 @@ struct Filter { Pair images[9][3]; Quad maps[6][3]; BIAS(3); };  // [tap][output
 #else
 struct Filter { Quad f[9][INPUTS][3]; BIAS(3); };  // [tap][input group][output group]
 #endif
-BIND(0) Map I0;  // luma
-BIND(1) Map I1;
-BIND(2) Map F0;
-BIND(3) Map F1;
 #if defined(CONV_MAP) || defined(ROWS)
 BIND(4) RWStructuredBuffer<uint4> o;
 #else
 BIND(4) [format("rgba32ui")] WTexture2D<uint4> o;
 #endif
 BIND(5) UNIFORM(Filter) k;
-BIND(6) Map mask_map;
-BIND(7) Map g0;
-BIND(8) Map g1;
-BIND(9) Map flow0;
-BIND(10) Map flow1;
-BIND(11) Map flow2;
-BIND(12) Map flow3;
 
 #ifdef EIGHT
 uint codes(half4 v) {
@@ -82,12 +71,6 @@ Sum4 with_inputs(Sum4 s, half4 v, int tap, int i, int j) {
 #else
 #define ADD_INPUTS(s, v, tap, i, j) mad4(s, v, k.f[tap][i][j])
 #endif
-
-float4 flow_at(float2 u) {
-  float4 f = bilinear(flow0, u / a.sj[0]) * a.sj[0] + bilinear(flow1, u / a.sj[1]) * a.sj[1];
-  if (FLOWS > 2) f = f + bilinear(flow2, u / a.sj[2]) * a.sj[2] + bilinear(flow3, u / a.sj[3]) * a.sj[3];
-  return f;
-}
 
 [shader("compute")]
 [numthreads(SIDE, SIDE, 1)]

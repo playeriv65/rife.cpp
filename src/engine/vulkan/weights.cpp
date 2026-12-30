@@ -146,6 +146,14 @@ Rows flow_rows(int values) {
     for (int v = 0; v < 8; ++v) r.push_back(v < 5 ? p * values + v : -1);
   return r;
 }
+Rows close_rows(const Rows& flow) {
+  Rows r;
+  for (int p = 0; p < 16; p += 4) {
+    for (int i = 0; i < 16; ++i) r.push_back(flow[(p + i / 4) * 8 + i % 4]);
+    for (int j = 0; j < 8; ++j) r.push_back(j < 4 ? flow[(p + j) * 8 + 4] : -1);
+  }
+  return r;
+}
 Rows frame_rows(int parity) {
   Rows r;
   for (int j = 0; j < 4; ++j)
@@ -172,6 +180,20 @@ std::vector<uint16_t> fragments(const Layer& l, const Rows& r, int N, std::vecto
           first += K;
         }
       }
+  return f;
+}
+
+std::vector<uint16_t> shared_filter(const Layer& l, const Rows& r, int eights) {
+  const int whole = eights / 4 * l.taps, left = eights % 4, units = l.taps * left, rounds = whole + tiles(units, 4);
+  std::vector<uint16_t> f;
+  for (size_t j = 0; j < r.size(); j += 8)
+    for (int round = 0; round < rounds; ++round)
+      for (int lane = 0; lane < 32; ++lane)
+        for (int i = 0; i < 8; ++i) {
+          const int input = lane / 4, part = input / 2, unit = 4 * (round - whole) + part;  // unit: 8 channels of a tap among those left over
+          const int tap = round < whole ? round % l.taps : unit / left, eight = round < whole ? round / l.taps * 4 + part : eights / 4 * 4 + unit % left;
+          f.push_back(round < whole || unit < units ? l.at(r[j + lane % 4 * 2 + i % 2], tap, eight * 8 + i / 2 * 2 + input % 2) : 0);
+        }
   return f;
 }
 

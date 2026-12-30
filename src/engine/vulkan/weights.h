@@ -38,6 +38,8 @@ Rows rows(int first, int n);
 Rows level_rows();
 // The same without the features: [parity][row of the 2 x 2][two pixels] 8 values: flow, mask, three unused. `values`: per pixel in the layer
 Rows flow_rows(int values);
+// Those rows as conv_shared.slang computes them: [parity] the flow of the four pixels, their masks, four unused
+Rows close_rows(const Rows& flow);
 // lastconv of the full-resolution block, one parity: the flow of the four pixels, then their masks
 Rows frame_rows(int parity);
 // The same block's last layer as a plain convolution: flow, mask, three unused
@@ -46,6 +48,9 @@ Rows cell_rows();
 // Matrix kernels: [N output channels][tap][step of 16][output channel][input channel] fp16, then [tap][step of 8]... steps: the input channels of each
 // (MatrixSteps::cut), without them 16 for all. rows: FILTER_ROWS in matrix.slang
 std::vector<uint16_t> fragments(const Layer& l, const Rows& r, int N, std::vector<int> steps = {}, bool rows = false);
+// conv_shared.slang: [8 output channels][round][lane][step of 16][half of the inputs][output channel] fp16. A round is 32 inputs: 8 channels of a tap from each
+// of four lanes; first all taps of 32 channels, then of the next ones; at the end the channels left over. `eights`: of input channels in the map
+std::vector<uint16_t> shared_filter(const Layer& l, const Rows& r, int eights);
 std::vector<int8_t> fragments8(const Layer& l, const Rows& r, int N);  // of filters with 8 bit
 std::vector<float> scales(const Layer& l, const Rows& r, int N);       // [output channel] scale, bias, residual, 0
 // Plain arithmetic, the filter in a storage buffer: [CO output channels][tap][4 input channels, whole chunks of 16][4 output channels][input channel][output

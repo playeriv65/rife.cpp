@@ -4,7 +4,7 @@ measured time and by what `probe` reached on the same GPU at the same clock.
   python bench/budget.py LOG... --probe PROBE --cache MB     (outputs of bench --kernels and of probe; MB: the last cache before the memory)
 
 Memory: what a kernel reads and writes once, less what is still in a least recently used cache of that size. Cache: what the matrix steps load, 512 bytes of
-filter each, and 512 of the map for every group of steps that share it. Steps are counted in those of 16 x 16 x 16; NVIDIA's kernels use halves of them. Sums: matrix steps, and the plain arithmetic of the encoder and of the input of block 4.
+filter each, and 512 of the map for every group of steps that share it; with conv_shared.slang the window of every group once, and a filter for several rows. Steps are counted in those of 16 x 16 x 16; NVIDIA's kernels use halves of them. Sums: matrix steps, and the plain arithmetic of the encoder and of the input of block 4.
 Padding, and borders that are computed twice, count. The limit of a kernel is the longest of its four times on units that are always busy: they can overlap inside
 a kernel, but kernels wait for each other, so that of a frame is the sum. Counted for frames of YUV 4:2:0 with 8 bits, the B-spline output and the network of
 4.25.lite."""
@@ -313,9 +313,15 @@ def report(head, block, roles, ms, rate, cache, time):
         frame.launches, traffic(frame.launches, cache), strict=True
     ):
         cut = layer_cut(roles[role]) if role in roles else None
-        loads = (
-            512 * steps * (1 + (2 if narrow else 1) / cut[1]) if cut else 0
-        )  # a wave reads its pixels once for its tiles of output channels
+        if (
+            cut and 'conv_shared' in roles[role]['role']
+        ):  # [lanes, tiles of outputs per wave, rows per wave, rows per group, 8 input channels]
+            _, _, rows_of_wave, high, eights = cut[:5]
+            if 'shared_flow' in roles[role]['role']:
+                steps *= 96 / 128  # without unused outputs
+            loads = 512 * steps / rows_of_wave + roles[role]['groups'] * (high + 2) * 18 * eights * 16
+        else:  # a wave reads its pixels once for its tiles of output channels
+            loads = 512 * steps * (1 + (2 if narrow else 1) / cut[1]) if cut else 0
         busy = (
             read / rate['read'] + write / rate['write'],
             loads / rate['cache'],

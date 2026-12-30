@@ -75,6 +75,11 @@ conv_res_16x8          conv         M=16 N=8 ROWS=1 STAGE=0 MODE=1
 conv_last_16x8         conv         M=16 N=8 ROWS=1 STAGE=0 MODE=2
 conv_flow_16x8         conv         M=16 N=8 ROWS=1 STAGE=0 MODE=3
 conv_cell_16x8         conv         M=16 N=8 ROWS=1 STAGE=0 MODE=4
+# the same where the taps are neighbours, through group memory
+conv_shared_head       conv_shared  M=16 N=8 ROWS=1 MODE=0
+conv_shared_res        conv_shared  M=16 N=8 ROWS=1 POINTERS=1 MODE=1
+conv_shared_last       conv_shared  M=16 N=8 ROWS=1 POINTERS=1 MODE=2
+conv_shared_flow       conv_shared  M=16 N=8 ROWS=1 POINTERS=1 MODE=3
 encoder_rows           encoder      ROWS=1 FP32=1
 places_rows            places       ROWS=1
 b4_head_conv_pairs     head         CONV_MAP=1 PAIRS=1

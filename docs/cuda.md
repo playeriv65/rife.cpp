@@ -32,7 +32,7 @@ middle = between(first, second)  # tensors [height, width, 3] on cuda:1: compute
 
 ## Speed
 
-End to end, beside Vulkan: [numbers.md](numbers.md#one-new-1080p-frame-ms). What limits it: 1080p in 4:2:0 with 8 bits, time on the GPU for one new frame in ms (the features of the older frame are there), `bench` and `bench_cuda` in turn (Vulkan, CUDA, CUDA, Vulkan) on the same clip, 2,300 to 17,000 frames each, 2026-12-25.
+End to end, beside Vulkan: [numbers.md](numbers.md#one-new-1080p-frame-ms). What limits it: 1080p in 4:2:0 with 8 bits, time on the GPU for one new frame in ms (the features of the older frame are there), `bench` and `bench_cuda` in turn (Vulkan, CUDA, CUDA, Vulkan) on the same clip, 2,300 to 17,000 frames each, 2026-12-25; the Quadro from 720 lines on 2026-12-30, with its large layers through group memory.
 Shares: of the memory bandwidth and of the matrix arithmetic that `bench/probe` reaches on that card, counted by `bench/budget.py`.
 
 | card | level | | mean | P95 | P99 | memory | arithmetic |
@@ -41,12 +41,12 @@ Shares: of the memory bandwidth and of the matrix arithmetic that `bench/probe` 
 | | | CUDA | 0.502 | 0.507 | 0.513 | 22% | 4% |
 | | 480 lines, block 3 | Vulkan | 0.615 | 0.621 | 0.624 | 19% | 5% |
 | | | CUDA | 0.594 | 0.598 | 0.617 | 20% | 6% |
-| | 720 lines, block 3 | Vulkan | 0.794 | 0.805 | 0.807 | 19% | 9% |
-| | | CUDA | 0.753 | 0.760 | 0.764 | 20% | 9% |
-| | 720 lines, block 4 | Vulkan | 1.076 | 1.087 | 1.097 | 26% | 12% |
-| | | CUDA | 1.013 | 1.024 | 1.028 | 27% | 12% |
-| | all lines, block 4 | Vulkan | 1.829 | 1.839 | 1.847 | 28% | 15% |
-| | | CUDA | 1.718 | 1.742 | 1.753 | 30% | 16% |
+| | 720 lines, block 3 | Vulkan | 0.762 | 0.768 | 0.769 | 20% | 10% |
+| | | CUDA | 0.701 | 0.709 | 0.718 | 21% | 10% |
+| | 720 lines, block 4 | Vulkan | 1.011 | 1.020 | 1.023 | 21% | 13% |
+| | | CUDA | 0.958 | 0.971 | 0.976 | 22% | 13% |
+| | all lines, block 4 | Vulkan | 1.677 | 1.696 | 1.703 | 31% | 17% |
+| | | CUDA | 1.588 | 1.606 | 1.614 | 32% | 18% |
 | A40 (Ampere) | 360 lines, block 3 | Vulkan | 0.514 | 0.518 | 0.521 | 23% | 4% |
 | | | CUDA | 0.484 | 0.486 | 0.487 | 25% | 4% |
 | | 480 lines, block 3 | Vulkan | 0.584 | 0.588 | 0.590 | 22% | 6% |
@@ -69,7 +69,7 @@ Shares: of the memory bandwidth and of the matrix arithmetic that `bench/probe` 
 | | | CUDA | 0.740 | 0.749 | 0.754 | 6% | 20% |
 
 The L40S has a last cache of 96 MB, which holds a frame's maps. Largest differences, 720 lines and block 4, Vulkan -> CUDA in us: the encoder 130 -> 107 on the Quadro, 113 -> 82 on the A40 and 48 -> 41 on the
-L40S, the 8 ResConvs of block 4 195 -> 178, 164 -> 157 and 102 -> 96. The ResConvs of the small blocks 0 to 3 take 7, 20 and 16% longer than with Vulkan.
+L40S, the 8 ResConvs of block 4 195 -> 178, 164 -> 157 and 102 -> 96 (before the Quadro's went through group memory: now 156 and 164). The ResConvs of the small blocks 0 to 3 take 7, 20 and 16% longer than with Vulkan.
 Blackwell (RTX PRO 6000) was tested for right pictures.
 Opening takes 0.1 s, also the first time: the kernels are compiled already. With Vulkan the driver compiles them once, which takes about a second.
 
@@ -98,5 +98,6 @@ Opening takes 0.1 s, also the first time: the kernels are compiled already. With
 Vulkan has the order of the filter (Turing) and the steps for 24 channels from this engine ([vulkan.md](vulkan.md), "Matrix steps as NVIDIA's lanes hold them"). What is left:
 
 - In the convolutions a lane loads its registers through pointers, in Vulkan the driver does it. In a small kernel of Vulkan with one ResConv the former took 22.6 instead of 23.2 us on the Quadro.
+- Large convolutions go through group memory in both ([vulkan.md](vulkan.md), "Large layers on Turing"), here in fixed shapes (`kShared` in `layers.cpp`), for Turing only. The input and first convolution of full resolution in RGB do so on all generations.
 - The encoder has the same plan in both, four layers in one launch.
 - Everything that samples (lumas, coefficients, correction, output) is the same code and takes up to 25% longer with CUDA, on A40 and L40S the correction at 1/2 35 and 41%.

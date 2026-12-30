@@ -47,4 +47,3 @@ rgb_input_n0
 rgb_input_n1
 rgb_input_n2
 rgb_input_n3
-rgb_b4_head_conv_fp32

@@ -5,6 +5,7 @@
 //   LAST   transposed 4x4 with stride 2 and PixelShuffle: 4 x 4 level pixels per cell, 16 values each: flow 0-3, mask 4, features 8-15
 //   FLOW   the same with only flow and mask, 8 values per level pixel
 //   CELL   3x3 to one level pixel: flow 0-3, mask 4
+//   CLOSE  FLOW without unused values: 24 for four level pixels (close_rows in ../vulkan/weights.h), only through group memory
 // A small map has fewer tiles than the GPU has room for waves, and most of the time a wave waits for memory: WAVES of a group share the steps of a tile, each takes
 // every WAVES-th part, and the first one adds up. AHEAD: parts that are loaded together. TILES: of pixels per group.
 #include "kernel_args.h"
@@ -12,7 +13,7 @@
 
 namespace conv {
 
-enum Mode { LRELU, RES, LAST, FLOW, CELL };
+enum Mode { LRELU, RES, LAST, FLOW, CELL, CLOSE };
 
 // Pixels from the one of the output to the one that a tap reads
 template <int MODE>
@@ -34,13 +35,19 @@ FN void store(const CudaConvArgs& a, int y, int x, int channel, float2 v) {  // 
     return;
   }
   constexpr int VALUES = MODE == LAST ? 16 : 8;
-  const int value = channel % VALUES, g = channel / VALUES;  // [parity][pixel of the 2 x 2]
+  int value = channel % VALUES, g = channel / VALUES;  // [parity][pixel of the 2 x 2]
+  if (MODE == CLOSE) {
+    const int c = channel % 24;
+    value = c < 16 ? c & 3 : c < 20 ? 4 : 6, g = channel / 24 * 4 + (c < 16 ? c >> 2 : c & 3);
+  }
   if (value == 6) return;
   if (MODE != CELL) y = 4 * y + 2 * (g >> 3) + (g >> 1 & 1), x = 4 * x + 2 * (g >> 2 & 1) + (g & 1);
-  if (value == 4)
+  if (value == 4) {
     out[a.mask + y * a.mask_pitch + x] = __float2half_rn(v.x);
-  else
+    if (MODE == CLOSE) out[a.mask + y * a.mask_pitch + x + 1] = __float2half_rn(v.y);
+  } else {
     put(out + (value < 4 ? a.flow : a.features[value >= 12]) + y * a.level_pitch + x * 4 + (value & 3), v);
+  }
 }
 
 template <int MODE, int NT, int WAVES, int AHEAD, int TILES>
@@ -87,6 +94,86 @@ FN void convolve(const CudaConvArgs& a) {
   }
 }
 
+// RES, LAST and CLOSE through group memory, as in ../shaders/conv_shared.slang: a group copies what its HIGH rows of 16 pixels read, once, and every part of the
+// filter that a wave loads serves MT rows. EIGHTS: of input channels; WIDE: tiles of output channels per group, NT each. The filter: 4 steps for a tap of 32
+// channels, the taps of 32 channels one after the other; then the steps of the channels left over
+// `pixel` puts one into the window: (its place there, row, column), the map's own ones from 0 on
+template <int MODE, int EIGHTS, int HIGH, int MT, int NT, int WIDE, class Pixel>
+FN void convolve_shared(const CudaConvArgs& a, const Pixel& pixel) {
+  constexpr int TAPS = MODE == RES || MODE == LRELU ? 9 : 4, STRIDE = MODE == LRELU ? 2 : 1, COLUMNS = 15 * STRIDE + 3, ROWS = (HIGH - 1) * STRIDE + 3;
+  constexpr int PITCH = EIGHTS | 1, ACROSS = HIGH / MT;  // an odd PITCH: the lanes read from different banks
+  constexpr int WHOLE = EIGHTS / 4 * TAPS, LEFT = EIGHTS % 4, ROUNDS = WHOLE + (TAPS * LEFT + 3) / 4;
+  __shared__ uint4 window[ROWS * COLUMNS * PITCH];
+  const int x0 = blockIdx.x * 16, y0 = blockIdx.y * HIGH;
+  constexpr int PIECES = MODE == LRELU ? 1 : EIGHTS;  // of a pixel, each from another lane
+  for (int i = threadIdx.x; i < ROWS * COLUMNS * PIECES; i += 32 * ACROSS * WIDE) {
+    const int p = i / PIECES, c = i - p * PIECES, r = p / COLUMNS, s = p - r * COLUMNS;
+    pixel(window + p * PITCH + c, y0 * STRIDE + r - 1, x0 * STRIDE + s - 1, c);
+  }
+  __syncthreads();
+  const int lane = threadIdx.x & 31, wave = threadIdx.x >> 5, part = lane & 3, column = lane >> 2;
+  const int first = wave % ACROSS * MT, tile = (blockIdx.z * WIDE + wave / ACROSS) * NT, parity = TAPS == 9 ? 0 : tile / (MODE == LAST ? 8 : 3);
+  if (y0 + first >= a.h) return;
+  const __half* const filter = reinterpret_cast<const __half*>(a.filter) + (tile * ROUNDS * 32 + lane) * 8;
+  float2 c[MT][NT][2];
+  EACH for (int m = 0; m < MT; ++m) EACH for (int j = 0; j < NT; ++j) c[m][j][0] = c[m][j][1] = make_float2(0, 0);
+  const auto round = [&](int r, int tap, int eight) {
+    const int down = TAPS == 9 ? tap / 3 : (parity >> 1) + (tap >> 1), right = TAPS == 9 ? tap % 3 : (parity & 1) + (tap & 1);
+    const uint4* const from = window + ((first * STRIDE + down) * COLUMNS + column * STRIDE + right) * PITCH + eight;
+    uint4 F[NT];
+    EACH for (int j = 0; j < NT; ++j) F[j] = load(filter + (j * ROUNDS + r) * 256);
+    EACH for (int m = 0; m < MT; ++m) {
+      const uint4 A = load_shared(from + m * STRIDE * COLUMNS * PITCH), B = load_shared(from + (m * COLUMNS + 8) * STRIDE * PITCH);
+      EACH for (int j = 0; j < NT; ++j) matrix_step(c[m][j], A, B, F[j]);
+    }
+  };
+#pragma unroll 1
+  for (int g = 0; g < EIGHTS / 4; ++g) EACH for (int tap = 0; tap < TAPS; ++tap) round(g * TAPS + tap, tap, 4 * g + part);
+  EACH for (int r = WHOLE; r < ROUNDS; ++r) {
+    const int step = min(4 * (r - WHOLE) + part, TAPS * LEFT - 1), tap = step / max(LEFT, 1);
+    round(r, tap, EIGHTS / 4 * 4 + step - tap * LEFT);
+  }
+  EACH for (int m = 0; m < MT; ++m) EACH for (int j = 0; j < NT; ++j) EACH for (int i = 0; i < 2; ++i) {
+    const int channel = (tile + j) * 8 + 2 * part, y = y0 + first + m, z = x0 + column + 8 * i;
+    if (y < a.h && z < a.w) store<MODE>(a, y, z, channel, c[m][j][i]);
+  }
+}
+template <int MODE, int EIGHTS, int HIGH, int MT, int NT, int WIDE>
+FN void convolve_shared(const CudaConvArgs& a) {
+  const __half* const x = reinterpret_cast<const __half*>(a.x) + a.base * a.channels;
+  convolve_shared<MODE, EIGHTS, HIGH, MT, NT, WIDE>(
+      a, [&](uint4* to, int y, int z, int eight) { *to = load(x + (min(y, a.h) * a.pitch + min(z, a.w)) * a.channels + eight * 8); });
+}
+
+FN uint32_t pair(float a, float b) {
+  const __half2 v = __floats2half2_rn(a, b);
+  return *reinterpret_cast<const uint32_t*>(&v);
+}
+FN void head(const CudaHeadArgs& a) {
+  convolve_shared<LRELU, 4, 4, 1, 1, 2>(a.conv, [&](uint4* to, int y, int z, int) {
+    if (y < 0 || z < 0) {
+      EACH for (int i = 0; i < 4; ++i) to[i] = make_uint4(0, 0, 0, 0);
+      return;
+    }
+    const float u = z + 0.5f, v = y + 0.5f, half = a.stride == 2 ? 0.5f : 1.f, m = u / a.scales[3], n = v / a.scales[3];
+    float4 d = make_float4(0, 0, 0, 0);
+    const auto add = [&](int j) {
+      const float s = a.scales[j];
+      const float4 f = tex2D<float4>(a.flow[j], u / s, v / s);
+      d = make_float4(d.x + f.x * s, d.y + f.y * s, d.z + f.z * s, d.w + f.w * s);
+    };
+    add(0), add(1);
+    if (a.flows > 2) add(2), add(3);
+    const float4 p = tex2D<float4>(a.features[0], (u + d.x) * half, (v + d.y) * half), q = tex2D<float4>(a.features[1], (u + d.z) * half, (v + d.w) * half);
+    const float4 c = tex2D<float4>(a.luma[0], u + d.x, v + d.y), e = tex2D<float4>(a.luma[1], u + d.z, v + d.w);
+    const float4 g = tex2D<float4>(a.previous[0], m, n), h = tex2D<float4>(a.previous[1], m, n);
+    to[0] = make_uint4(pair(c.x, e.x), pair(p.x, p.y), pair(p.z, p.w), pair(q.x, q.y));
+    to[1] = make_uint4(pair(q.z, q.w), pair(a.tstep, tex2D<float4>(a.mask, m, n).x), pair(g.x, g.y), pair(g.z, g.w));
+    to[2] = make_uint4(pair(h.x, h.y), pair(h.z, h.w), pair(d.x, d.y), pair(d.z, d.w));
+    to[3] = make_uint4(pair(c.y, c.z), pair(e.y, e.z), 0, 0);
+  });
+}
+
 }  // namespace conv
 
 // The shapes that Network::tensor chooses from (layers.cpp): conv_<mode>_<NT>_<WAVES>_<TILES>
@@ -103,3 +190,21 @@ ONE(res, RES) TWO(res, RES) THREE(res, RES) FOUR(res, RES)
 ONE(last, LAST) TWO(last, LAST) FOUR(last, LAST)
 ONE(flow, FLOW) TWO(flow, FLOW) FOUR(flow, FLOW)
 ONE(cell, CELL)
+extern "C" __global__ void rgb_b4_head(const __grid_constant__ CudaHeadArgs a) { conv::head(a); }
+#if __CUDA_ARCH__ < 800  // measured on Turing only. conv_shared_<mode>_<EIGHTS>_<HIGH>_<MT>_<NT>_<WIDE>
+#define SHARED(name, MODE, EIGHTS, HIGH, MT, NT, WIDE)                                                                                      \
+  extern "C" __global__ void conv_shared_##name##_##EIGHTS##_##HIGH##_##MT##_##NT##_##WIDE(const __grid_constant__ CudaConvArgs a) {        \
+    conv::convolve_shared<conv::MODE, EIGHTS, HIGH, MT, NT, WIDE>(a);                                                                       \
+  }
+SHARED(res, RES, 3, 8, 2, 3, 1)
+SHARED(res, RES, 8, 4, 2, 4, 2)
+SHARED(res, RES, 8, 4, 4, 2, 4)
+SHARED(res, RES, 12, 4, 4, 3, 4)
+SHARED(res, RES, 12, 4, 2, 1, 3)
+SHARED(res, RES, 16, 4, 2, 2, 4)
+SHARED(res, RES, 24, 2, 2, 1, 4)
+SHARED(last, LAST, 8, 4, 4, 2, 8)
+SHARED(last, LAST, 12, 4, 4, 2, 8)
+SHARED(last, LAST, 16, 4, 4, 2, 4)
+SHARED(flow, CLOSE, 3, 2, 2, 3, 4)
+#endif

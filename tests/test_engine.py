@@ -100,6 +100,27 @@ def test_every_case(request, engine, tmp_path, case):
     compare(request, 'processor' if isinstance(engine, OnProcessor) else BACKEND, case, make)
 
 
+@pytest.mark.parametrize('colours', [1, 3])
+@pytest.mark.parametrize('engine', [None] if GPU else ['16 rows', '16 columns'], indirect=True)
+def test_every_case_of_large_layers(engine, tmp_path, colours):
+    """Without dilation, and large enough for the kernels that share what they read in group memory (conv_shared.slang, conv.cu): the smaller pictures of the
+    other tests do not reach them, nor does a first block at 1 / 16. The emulated device counts as a small GPU"""
+    path = tmp_path / 'large.gguf'
+    tensors = layers(random_state((192, 128, 96, 64, 24), 2, colours=colours))
+    tensors['block.4.last.weight'] *= 8  # so that the flow of the full-resolution block shows in the picture
+    write(path, tensors, 'large', [8, 8, 4, 2, 1], None, 'bspline9', [(0, 3), (0, 4)], **ABOUT)
+    h, w = (1080, 1920) if GPU else (360, 640)
+    a, b = pictures(2, h, w, grain=0.05)
+    options = {'gpu': engine.gpu(GPU) if GPU else 0, 'cache': tmp_path, 'off': ALL_PARTS}
+    with engine.open(path, Video(w, h, 8, 0, 0, 1), **options) as network:
+        for level in (0, 1):
+            made = network.interpolate(rgb(a, 1), rgb(b, 2), 0.5, level)
+            expected = Reference(path).planes(
+                *(torch.from_numpy(x) / 255 for x in (a, b)), 0.5, level, rgb=True, off=ALL_PARTS
+            )
+            assert psnr(made, expected, 255) > 55, level
+
+
 @pytest.mark.parametrize('widths', [(48, 80), (40, 88), (56, 20), (72, 8)])
 def test_blocks_of_every_width(engine, tmp_path, widths):
     path = tmp_path / 'narrow.gguf'
