@@ -19,6 +19,6 @@ have 16 bits on the way, and given frames pass untouched. For the effect, `Rife.
    takes two texels, see `Rife.Frame`.
 2. Draw a frame into its buffer, coded as the film is (not linear light) and with the first row on top, and wait for the GPU.
 3. `rife.follows(before, after)` says whether they belong to one scene. If not, show the one before until the next.
-4. `rife.interpolateBlocking(before, after, t, out)` for every time `t` from 0 to 1 that your screen or your file wants. Then the frame after is the one before, under the same number, and is not read again.
+4. `rife.interpolateBlocking(before, after, t, out)` for every time `t` from 0 to 1 that your screen or your file wants. Then the frame after is the one before: give the same `Rife.Frame` object, and it is not read again.
 
 Where frames simply come and go, `rife.frames` does steps 3 and 4.

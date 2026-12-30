@@ -59,6 +59,15 @@ class RifeTest {
         assertEquals(listOf(false to false, true to false, true to true), library.full)
     }
 
+    @Test fun `frames of two films at the same times are different pictures, and a frame that is used again is the same one`() {
+        val (one, other) = List(2) { listOf(0L, 40L, 80L).map { Rife.Frame(HardwareBuffer(4, 2, 35), 4, 2, it) } }
+        val out = HardwareBuffer(4, 2, 1)
+        for (i in 0..1) for (film in listOf(one, other)) rife.interpolateBlocking(film[i], film[i + 1], 0.5f, out)
+        val (a, x, b, y) = library.ids
+        assertEquals(listOf(a.second, x.second), listOf(b.first, y.first))
+        assertEquals(6, listOf(a, x, b, y).flatMap { it.toList() }.distinct().size)
+    }
+
     @Test fun `the buffers of a decoder come back in order, and new frames use one of ours`() = runBlocking {
         val back = Collections.synchronizedList(mutableListOf<Int>())
         val given = (0..4).map { Rife.Frame(HardwareBuffer(1920, 1088, 35), 1920, 1080, it * 40_000L, done = { back += it }) }

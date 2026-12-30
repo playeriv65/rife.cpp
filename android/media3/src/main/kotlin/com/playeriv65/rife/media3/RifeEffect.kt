@@ -15,7 +15,6 @@ import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
 import com.playeriv65.rife.Rife
 import java.util.concurrent.Executor
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToLong
 
 /**
@@ -37,10 +36,6 @@ public class RifeEffect @JvmOverloads constructor(
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
         RifeShaderProgram(rife, fps, if (useHdr) hdrTransfer else C.COLOR_TRANSFER_SDR)
 }
-
-// The network knows a frame by its number, and all effects of the process may share one [Rife]: so none of them comes twice. Apart from the times by which
-// others name their frames
-private val numbers = AtomicLong(1L shl 61)
 
 private const val PLACES = 3 // new frames that the next effect may hold
 
@@ -121,8 +116,7 @@ private class RifeShaderProgram(private val rife: Rife, private val fps: Float, 
         }
         accepts = false
         objects = glObjectsProvider
-        val new = take(inputTexture)
-        new.timeUs = presentationTimeUs
+        val new = take(inputTexture, presentationTimeUs)
         input.onInputFrameProcessed(inputTexture)
         val before = a
         if (before == null) {
@@ -196,13 +190,14 @@ private class RifeShaderProgram(private val rife: Rife, private val fps: Float, 
         accepts = true
     }
 
-    private fun take(texture: GlTextureInfo): Picture {
+    private fun take(texture: GlTextureInfo, timeUs: Long): Picture {
         val old = idle.removeFirstOrNull()
         val picture = old?.takeIf { it.width == texture.width && it.height == texture.height }
             ?: Picture(texture.width, texture.height, objects).also { old?.release() }
         draw(COPY, texture.texId, picture.whole.fboId, texture.width, texture.height)
         draw(ENCODE, texture.texId, picture.coded.target, picture.coded.buffer.width, texture.height)
-        picture.frame = Rife.Frame(picture.coded.buffer, texture.width, texture.height, numbers.incrementAndGet(), bits) // a number instead of its time: times come again after a flush
+        picture.timeUs = timeUs
+        picture.frame = Rife.Frame(picture.coded.buffer, texture.width, texture.height, picture.timeUs, bits)
         return picture
     }
 

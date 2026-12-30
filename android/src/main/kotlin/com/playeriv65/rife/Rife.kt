@@ -9,12 +9,16 @@ import java.io.File
 import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.math.roundToLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.runInterruptible
+
+// By which an engine knows a frame. Of the whole process: several films may share a [Rife]
+private val numbers = AtomicLong()
 
 /**
  * Smooth motion: a film, an animation or a burst gets new frames in between, computed by the network RIFE on the GPU.
@@ -50,6 +54,7 @@ public class Rife internal constructor(private val library: Library, private val
         public val bitmap: Bitmap?, public val buffer: HardwareBuffer?, public val width: Int, public val height: Int, public val timeUs: Long, internal val bits: Int,
         internal val done: Runnable?,
         internal val fullRange: Boolean,
+        internal val number: Long = numbers.incrementAndGet(),
     ) {
         /** @param done is called when the sequence does not need the frame any more, on any thread: `bitmap::recycle` */
         @JvmOverloads
@@ -65,7 +70,7 @@ public class Rife internal constructor(private val library: Library, private val
             this(null, buffer, width, height, timeUs, bits, done, fullRange || buffer.format == HardwareBuffer.RGBA_8888)
 
         /** The same picture at another time. */
-        internal fun at(time: Long) = if (time == timeUs) this else Frame(bitmap, buffer, width, height, time, bits, null, fullRange)
+        internal fun at(time: Long) = if (time == timeUs) this else Frame(bitmap, buffer, width, height, time, bits, null, fullRange, number)
 
         /** Of an engine that takes it and gives new ones of its size. */
         internal val video: Video
@@ -198,8 +203,8 @@ public class Rife internal constructor(private val library: Library, private val
     }
 
     /**
-     * One frame between two frames in buffers, written to [out] when the call returns. No pixels pass through the CPU. The same time means the same picture,
-     * which then stays on the GPU.
+     * One frame between two frames in buffers, written to [out] when the call returns. No pixels pass through the CPU. The same [Frame] object means the
+     * same picture, which stays on the GPU; a new one for the same picture is read again.
      *
      * [out] has the usages `USAGE_GPU_DATA_BUFFER` and `USAGE_GPU_SAMPLED_IMAGE`. Between frames of a decoder it is `RGBA_8888`, or `RGBA_1010102` for
      * more than 8 bits, and may be smaller than they are: they are scaled down first. Between RGBA frames it is as they are. [outputs], threads
@@ -219,7 +224,7 @@ public class Rife internal constructor(private val library: Library, private val
         val (a, b) = buffers(first, second)
         val video = first.video
         val wanted = if (video.rgba) video else video.copy(width = out.width, height = out.height, bits = if (out.format == HardwareBuffer.RGBA_1010102) 10 else 8)
-        inTurn(wanted) { engine -> engine.use { library.interpolateBuffers(it, a, first.timeUs, first.fullRange, b, second.timeUs, second.fullRange, t, outputs, out) } }
+        inTurn(wanted) { engine -> engine.use { library.interpolateBuffers(it, a, first.number, first.fullRange, b, second.number, second.fullRange, t, outputs, out) } }
     }
 
     /** Whether [second] follows from [first] by movement: it is neither another scene nor the same picture again. [frames] asks that itself. */
@@ -227,7 +232,7 @@ public class Rife internal constructor(private val library: Library, private val
     @Throws(InterruptedException::class)
     public fun follows(first: Frame, second: Frame): Boolean {
         val (a, b) = buffers(first, second)
-        return inTurn(first.video) { engine -> engine.use { library.followsBuffers(it, a, first.timeUs, first.fullRange, b, second.timeUs, second.fullRange) } }
+        return inTurn(first.video) { engine -> engine.use { library.followsBuffers(it, a, first.number, first.fullRange, b, second.number, second.fullRange) } }
     }
 
     private fun buffers(first: Frame, second: Frame): List<HardwareBuffer> {
