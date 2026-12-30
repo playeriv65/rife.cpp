@@ -26,9 +26,9 @@ The model is `rife-4.25-lite-enhanced-20261223.gguf` unless a row says "original
 | model RIFE 4.25 lite enhanced | 11.2 | | 2026-12-23 |
 | model RIFE 4.25 lite, original weights | 11.3 | | 2026-12-30 |
 | Android: what the library for apps adds to an APK, arm64, without a model | 0.6 | fa85107 | 2026-12-30 |
-| macOS: `librife.dylib` with Metal | 1.4 | 15fdbe9 | 2026-12-30 |
-| macOS: program `rife` with Metal | 2.9 | 15fdbe9 | 2026-12-30 |
-| macOS: `librife-vulkan.dylib`, a file of its own that others can leave out | 1.7 | 15fdbe9 | 2026-12-30 |
+| macOS: `librife.dylib` with Metal | 1.4 | c8f13a7 | 2026-12-30 |
+| macOS: program `rife` with Metal | 2.9 | c8f13a7 | 2026-12-30 |
+| macOS: `librife-vulkan.dylib`, a file of its own that others can leave out | 1.7 | c8f13a7 | 2026-12-30 |
 | RIFE Kit, Windows, installer | 72.4 | 95fa12f | 2026-12-30 |
 | RIFE Kit, Windows, portable | 87.0 | 95fa12f | 2026-12-30 |
 | RIFE Kit, Android, APK | 36.7 | 95fa12f | 2026-12-30 |
