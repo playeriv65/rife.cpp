@@ -18,7 +18,7 @@ Python: `python -m pip install -U rife-cpp`.
 
 **New**
 
-- **The original RIFE 4.25 lite** by hzwer, in RGB, with the pictures of its PyTorch code: `rife model.download model=rife-4.25-lite`, then `-m rife-4.25-lite`. A new 1080p frame takes 2.95 ms on a Quadro RTX 6000 and 15.5 ms on a Radeon 780M.
+- **The original RIFE 4.25 lite** by hzwer, in RGB, with the pictures of its PyTorch code: `rife model.download model=rife-4.25-lite`, then `-m rife-4.25-lite`. A new 1080p frame takes 2.33 ms on a Quadro RTX 6000 and 15.5 ms on a Radeon 780M.
 - **Smaller**: `rife.dll` has 1.9 MB, `librife.so` 2.0 MB.
 - **Frames stay in the memory of the GPU**, for programs that have them there: textures of Direct3D 11 and 12, also straight from a decoder, addresses of CUDA, memory exported by Vulkan, dma-buf. A 4K BGRA frame on a Quadro RTX 6000, level `balanced`: 3.24 ms in place of 11.17. [How](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/shared_memory.md)
 - **Python**: tensors of PyTorch on an NVIDIA GPU choose CUDA by themselves and stay there: 1.87 ms for a new 1080p frame on a Quadro RTX 6000, level `quality`.
@@ -47,7 +47,7 @@ Python: `python -m pip install -U rife-cpp`.
 
 **新增**
 
-- **RIFE 4.25 lite 原版权重**（hzwer），RGB 输入，画面和原版 PyTorch 代码一致：先 `rife model.download model=rife-4.25-lite`，再用 `-m rife-4.25-lite`。1080p 一个新帧，Quadro RTX 6000 用 2.95 ms，Radeon 780M 用 15.5 ms。
+- **RIFE 4.25 lite 原版权重**（hzwer），RGB 输入，画面和原版 PyTorch 代码一致：先 `rife model.download model=rife-4.25-lite`，再用 `-m rife-4.25-lite`。1080p 一个新帧，Quadro RTX 6000 用 2.33 ms，Radeon 780M 用 15.5 ms。
 - **体积更小**：`rife.dll` 1.9 MB，`librife.so` 2.0 MB。
 - **画面留在显存里**，适合画面本来就在显存里的程序：Direct3D 11 和 12 的贴图（解码器直接输出的也可以）、CUDA 地址、Vulkan 导出的显存、dma-buf。Quadro RTX 6000 上一个 4K BGRA 新帧，`balanced` 级，从 11.17 ms 降到 3.24 ms。[用法](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/shared_memory.md)
 - **Python**：NVIDIA 显卡上的 PyTorch 张量会自动选用 CUDA，全程留在显存里。Quadro RTX 6000 上 1080p、`quality` 级，一个新帧 1.87 ms。
