@@ -1,6 +1,8 @@
 """What a driver has failed at must not come back into the compiled kernels. As WGSL and for Metal they are compiled by web/build.mjs and cmake/metal.cmake."""
 
-from conftest import BUILD
+import re
+
+from conftest import BUILD, ROOT
 
 
 def instructions(kernel):
@@ -33,3 +35,10 @@ def test_no_function_of_a_kernel_gets_an_array():
             elif kind == function and arrays & set(x[2:]):
                 found.add(kernel.stem)
     assert kernels and not found
+
+
+def test_every_constant_of_the_metal_sources_has_its_own_number():
+    """The app of bench compiles conv.metal and encoder.metal as one text (bench/iphone/build.sh)"""
+    sources = (ROOT / 'src/engine/metal').glob('*.metal')
+    numbers = [n for p in sources for n in re.findall(r'function_constant\((\d+)\)', p.read_text(encoding='utf-8'))]
+    assert numbers and len(numbers) == len(set(numbers))

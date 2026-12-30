@@ -3,7 +3,7 @@
 #include "kernel_args.h"
 #include "matrix.h"
 
-constant int COLOURS [[function_constant(1)]];  // of the picture: 1, or 4 whose last one is zero
+constant int COLOURS [[function_constant(5)]];  // of the picture: 1, or 4 whose last one is zero. 1 to 4 are of conv.metal, which may be in the same text
 constant int C = 16;
 constant int H0 = ENCODER_ROWS + 6, W0 = ENCODER_COLUMNS + 6, H1 = ENCODER_ROWS + 4, W1 = ENCODER_COLUMNS + 4, H2 = ENCODER_ROWS + 2, W2 = ENCODER_COLUMNS + 2;
 // Tiles of 16 pixels per layer, and the pixels of the maps including what the last tile reads behind them

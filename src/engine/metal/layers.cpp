@@ -79,7 +79,7 @@ void Network::tensor_features(Program& p, int slot) {
     std::copy(b.begin(), b.end(), a.bias[i]);
   }
   constexpr int kSimds = 8;
-  p.push_back(vk.launch(Kernel("encoder", {0, rgb() ? 4 : 1}, 32 * kSimds), "encoder",
+  p.push_back(vk.launch(Kernel("encoder", {0, 0, 0, 0, 0, rgb() ? 4 : 1}, 32 * kSimds), "encoder",
                         {filter, slots[slot].features_memory, tex(slots[slot].luma, Vulkan::NEAREST)}, a, ::tiles(a.w, ENCODER_COLUMNS),
                         ::tiles(a.h, ENCODER_ROWS)));
 }
