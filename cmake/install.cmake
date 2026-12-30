@@ -10,7 +10,8 @@ else()
   set(soversion ${PROJECT_VERSION_MAJOR})
 endif()
 add_library(rifecpp::rifecpp ALIAS rife)
-set_target_properties(rife PROPERTIES EXPORT_NAME rifecpp VERSION ${PROJECT_VERSION} SOVERSION ${soversion} PUBLIC_HEADER include/rife.h)
+# No VERSION: the file keeps its name for as long as programs can go on using it
+set_target_properties(rife PROPERTIES EXPORT_NAME rifecpp SOVERSION ${soversion} PUBLIC_HEADER include/rife.h)
 # <rife.h>, or <rife/rife.h> beside another library with a rife.h, as rife-ncnn-vulkan is
 install(TARGETS rife EXPORT rifecpp COMPONENT library PUBLIC_HEADER DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/rife)
 

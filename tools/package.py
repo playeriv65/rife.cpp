@@ -32,6 +32,8 @@ OURS = {
     'kit': ['RIFE-Kit.exe', 'rife.exe', 'rife.dll', 'rife-cuda.dll', 'rifecpp.dll'],
 }
 DEFAULT_MODEL = 'rife-4.25-lite-enhanced-20261223.gguf'
+# Its name in the packages, where the weights of a later day take its place: programs of others name our files one by one
+PACKED_MODEL = 'rife-4.25-lite-enhanced.gguf'
 # The demo: the name in the release with the models and in the folder `demo`, SHA-256
 DEMO = 'tears-of-steel.mp4', 'daa30fba4399e71b007fb34c183b7f469399f8eb8d3b793d0785ba8781a131c2'
 
@@ -136,9 +138,20 @@ def add_runtime(players, assets):
         f.write('Lib\\site-packages\r\n')
 
 
-def archive(folder, out):
+def list_files(folder):
+    """files.json: size and SHA-256 of every other file, for programs that bring some of them along"""
+    files = {
+        p.relative_to(folder).as_posix(): {'size': p.stat().st_size, 'sha256': checksum(p.read_bytes())}
+        for p in sorted(folder.rglob('*'))
+        if p.is_file()
+    }
+    text = json.dumps({'version': version('engine'), 'files': files}, indent=2)
+    (folder / 'files.json').write_text(text + '\n', encoding='utf-8', newline='\n')
+
+
+def archive(folder, name, out):
     """An archive with the folder in it; those for Linux keep which files are programs"""
-    name = f'{folder.name}.zip' if 'linux' not in folder.name else f'{folder.name}.tar.gz'
+    name += '.zip' if 'linux' not in name else '.tar.gz'
     if name.endswith('.zip'):
         with zipfile.ZipFile(out / name, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             for p in sorted(folder.rglob('*')):
@@ -184,7 +197,7 @@ def add_paper(path, to, what):
 def finish(folder, models, assets, what):
     """What every package needs: the model and the papers"""
     models.mkdir()
-    shutil.copy(assets / DEFAULT_MODEL, models)
+    shutil.copy(assets / DEFAULT_MODEL, models / PACKED_MODEL)
     for paper in ('README.md', 'README.zh.md'):
         add_paper(ROOT / paper, folder / paper, what)
     for paper in ('LICENSE', 'NOTICE'):
@@ -192,8 +205,7 @@ def finish(folder, models, assets, what):
 
 
 def engine(native, system, assets, work):
-    name = f'rife.cpp-{version("engine")}'
-    program, plugin, library = (work / f'{name}-{kind}-{system}' for kind in ('program', 'mpv', 'library'))
+    program, plugin, library = (work / f'rife.cpp-{kind}-{system}' for kind in ('program', 'mpv', 'library'))
     shutil.copytree(native / 'program', program)
     add_paper(ROOT / 'docs/cli.md', program / 'cli.md', 'engine')
     shutil.copytree(native / 'plugin', plugin)
@@ -245,7 +257,7 @@ def build(what, parts, assets, work):
             kit(native, system, parts, assets, work)
         shutil.rmtree(native)
     if what == 'engine':
-        node = work / f'rife.cpp-{version("engine")}-comfyui'
+        node = work / 'rife.cpp-comfyui'
         shutil.copytree(ROOT / 'comfyui', node / 'rife-cpp', ignore=shutil.ignore_patterns('__pycache__'))
         add_paper(ROOT / 'comfyui/README.md', node / 'rife-cpp/README.md', 'engine')
         for paper in ('LICENSE', 'NOTICE'):
@@ -277,7 +289,11 @@ def pack(what, parts, work, out):
     out.mkdir(parents=True, exist_ok=True)
     print('| package | MB |\n|---|---:|')
     for folder in sorted(work.iterdir()):
-        archive(folder, out)
+        name = folder.name
+        if what == 'engine':  # the version is only in the name of the archive, not in those of what it holds
+            name = name.replace('rife.cpp-', f'rife.cpp-{version(what)}-')
+            list_files(folder)
+        archive(folder, name, out)
     if what == 'engine':
         others = {p: p.name for p in sorted(parts.rglob('*.whl'))}
     else:  # of the mpv.exe in it, whose license asks for them

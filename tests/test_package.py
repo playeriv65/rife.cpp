@@ -1,6 +1,8 @@
 """tools/package.py: what the release of the engine and that of RIFE Kit hold, and that the texts about them name files that exist."""
 
+import hashlib
 import io
+import json
 import re
 import tarfile
 import zipfile
@@ -81,7 +83,8 @@ def inside(archive):
     else:
         with tarfile.open(archive) as t:
             names = [m.name for m in t if not m.isdir()]
-    assert {n.split('/')[0] for n in names} == {re.sub(r'\.(zip|tar\.gz)$', '', archive.name)}
+    folder = re.sub(r'\.(zip|tar\.gz)$', '', archive.name)
+    assert {n.split('/')[0] for n in names} == {folder.replace(f'rife.cpp-{ENGINE}-', 'rife.cpp-')}
     return {n.split('/', 1)[1] for n in names}
 
 
@@ -94,7 +97,7 @@ def test_the_engine_comes_without_the_kit(made):
         *(f'rife_cpp-{ENGINE}-py3-none-{tag}.whl' for tag in WHEELS.values()),
     }
     assert signed == {'rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-cuda.dll'}
-    papers = {'README.md', 'README.zh.md', 'LICENSE', 'NOTICE', f'models/{package.DEFAULT_MODEL}'}
+    papers = {'README.md', 'README.zh.md', 'LICENSE', 'NOTICE', 'files.json', 'models/rife-4.25-lite-enhanced.gguf'}
     for system, own in {
         'windows-x64.zip': {'rife.exe', 'rife-cuda.dll'},
         'linux-x64.tar.gz': {'rife', 'librife-cuda.so'},
@@ -103,7 +106,14 @@ def test_the_engine_comes_without_the_kit(made):
         assert inside(files[f'rife.cpp-{ENGINE}-program-{system}']) == papers | own | {'cli.md'}
     for system in ('linux-x64', 'linux-arm64'):
         assert inside(files[f'rife.cpp-{ENGINE}-mpv-{system}.tar.gz']) == papers | {'rifecpp.so', 'vapoursynth.md'}
-    assert 'mpv-lazy/rife.lua' in inside(files[f'rife.cpp-{ENGINE}-mpv-windows-x64.zip'])
+    windows = files[f'rife.cpp-{ENGINE}-mpv-windows-x64.zip']
+    assert 'mpv-lazy/rife.lua' in inside(windows)
+    with zipfile.ZipFile(windows) as z:
+        listed = json.loads(z.read('rife.cpp-mpv-windows-x64/files.json'))
+        assert listed['version'] == ENGINE and set(listed['files']) == inside(windows) - {'files.json'}
+        for name, of in listed['files'].items():
+            data = z.read(f'rife.cpp-mpv-windows-x64/{name}')
+            assert of == {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
 
 
 def test_the_kit_comes_without_the_packages_of_the_engine(made):
@@ -126,15 +136,15 @@ def test_the_kit_comes_without_the_packages_of_the_engine(made):
 
 def test_links_of_a_packed_text_lead_to_its_version(made):
     files, _ = made('engine')
-    name = f'rife.cpp-{ENGINE}-program-windows-x64'
-    with zipfile.ZipFile(files[f'{name}.zip']) as z:
+    name = 'rife.cpp-program-windows-x64'
+    with zipfile.ZipFile(files[f'rife.cpp-{ENGINE}-program-windows-x64.zip']) as z:
         for paper in ('README.md', 'README.zh.md', 'cli.md'):
             text = z.read(f'{name}/{paper}').decode()
             links = re.findall(r'\]\(([^)]+)\)|(?:src|srcset|href)="([^"]+)"', text)
             assert links and all(re.match('https://|#', a or b) for a, b in links), paper
     assert f'https://github.com/playeriv65/rife.cpp/blob/v{ENGINE}/include/rife.h' in text or paper == 'cli.md'
     with zipfile.ZipFile(files[f'rife.cpp-{ENGINE}-comfyui.zip']) as z:
-        text = z.read(f'rife.cpp-{ENGINE}-comfyui/rife-cpp/README.md').decode()
+        text = z.read('rife.cpp-comfyui/rife-cpp/README.md').decode()
     assert f'https://github.com/playeriv65/rife.cpp/blob/v{ENGINE}/docs/cuda.md' in text and '](../' not in text
 
 
