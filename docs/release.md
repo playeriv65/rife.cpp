@@ -23,7 +23,7 @@ The archives have the version in their name only: folders and files in them are 
 
 - A changed engine always gets a new version number, also when only RIFE Kit needs it: what a version holds never changes, so that one number means one build. There are no releases of the engine by date.
 - Set the version in `include/rife.h`, write the notes, commit, and start the workflow with `draft`: it builds and tests the packages and makes a draft in place of an earlier one. Nobody else sees that; the tag comes into being when it is published.
-- The program for Android with the DSP of a Snapdragon is made on a computer of one's own, as the SDK for the DSP may not be on GitHub: `RIFE_HEXAGON_SDK=<SDK> ANDROID_NDK=<r29> android/program.sh .` prints the line for `sha256sum.txt`; put both into the draft.
+- The program for Android with the DSP of a Snapdragon is made on a computer of one's own, on Linux x86-64: `ANDROID_NDK=<r29> android/program.sh .` prints the line for `sha256sum.txt`; put both into the draft.
 - Publish: `gh release edit v<version> --draft=false --latest`.
 - When it is published, the workflow `release` runs once more and sends the three wheels of that release to PyPI as `rife-cpp`, by [trusted publishing](https://docs.pypi.org/trusted-publishers/): owner `playeriv65`, repository
   `rife.cpp`, workflow `release.yml`, environment `pypi`. A version on PyPI can never be replaced. A run that broke off can be started again: it sends only what is missing.
