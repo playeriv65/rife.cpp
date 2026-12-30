@@ -154,9 +154,14 @@ async function used(safari) {
     await app.sees('重新测速', 600);
     await app.click('播放器');
     await app.click('播放演示');
-    await app.until(`document.querySelector('canvas[style*="visible"]')`, 'a new frame', 180);
+    // In two halves, computed and saved before, then as a film that gets its new frames while it plays
+    await app.until(`(() => { const v = document.querySelector('video'); return v?.loop && !v.paused && v.currentTime > 0.2; })()`, 'the whole comparison', 180);
+    await app.wake();
+    if (!(await safari.evaluate(app.place('MEMC')))) await app.click('左右对比');
+    await app.click('关');
+    await app.until(`document.querySelector('canvas[style*="visible"]')`, 'a new frame', 60);
     await sleep(5000);
-    console.log('the speed is tested and the demo has new frames');
+    console.log('the speed is tested, the comparison plays and the demo has new frames');
     console.log(await safari.evaluate(log));
     await safari.to(`${home}data/kit/index.html?log`);
     await app.ready();
