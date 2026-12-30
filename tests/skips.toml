@@ -39,6 +39,8 @@
 "test_players.py::test_every_potplayer_has_to_be_closed" = "the same"
 "test_players.py::test_it_works_only_when_new_frames_come" = "a script stands in for the player"
 "test_players.py::test_checks_the_script_that_potplayer_has" = "a script stands in for Python"
+"test_dart.py::test_format_and_analysis" = "the same everywhere"
+"test_dart.py::test_around_the_stand_in" = "Dart is only put on the computer with Linux"
 
 [playback]
 
@@ -53,3 +55,5 @@
 "test_release.py::test_no_runtime_of_visual_c" = "as on Linux"
 "test_processor.py::test_one_core_is_left_to_others" = "as on Linux"
 "test_engine.py::test_every_cut_computes_the_same" = "the processor has no cuts"
+"test_dart.py::test_format_and_analysis" = "the same everywhere"
+"test_dart.py::test_around_the_stand_in" = "as on Windows"

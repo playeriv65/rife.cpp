@@ -23,6 +23,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `cli` | the program: one table of actions, one dispatcher; ffmpeg as source and sink of frames; `letters.cpp` is the short form in the letters of rife-ncnn-vulkan | C interface, core |
 | `cli/player_setup.cpp` | sets a player of the user up and takes it back: files in one folder, nothing of the system, which is in `players.cpp` | standard library, core |
 | `python` | Python package: `rife/library.py` is the C interface through ctypes, also for the tests; `rife/__init__.py` takes pictures | the shared library |
+| `dart` | Dart package: `lib/src/rife.g.dart` is made from the C interface, `interpolator.dart` takes pictures, `hook/build.dart` fetches the library of the release | the shared library |
 | `comfyui` | node for ComfyUI | the Python package |
 | `example` | a program of somebody else, built outside of this repository | installed library |
 | `web` | WebGPU: TypeScript library, page, browser extension, and its code for the browser of RIFE Kit on Android (`web/README.md`) | `src/engine/webgpu` and the kernels, at build time |
@@ -88,7 +89,7 @@ uv build --wheel python                   # the Python package; takes the defaul
 - A shared library shows only the names in `cmake/names.map`: pieces of its own C++ runtime would mix with those of the program that loads it (numbers vanished from streams beside PyTorch).
 - Slang declares UniformAndStorageBuffer16BitAccess for every storage buffer of fp16; `adapted` in `vulkan.cpp` corrects it, because Adreno lacks the feature. It also takes the capability Float16 out of the kernels for GPUs without it.
 - New code asks the driver for a feature (`Features` in `vulkan.cpp`), never for a version of Vulkan, and structures or functions of 1.2 and later only go to drivers that have them.
-- A new field in a structure of `include/rife.h` must also go into `python/rife/library.py`: else the library writes behind the object of Python.
+- A new field in a structure of `include/rife.h` must also go into `python/rife/library.py`: else the library writes behind the object of Python. For Dart run `dart run tool/ffigen.dart` in `dart/` after every change of a declaration.
 
 ## Release
 

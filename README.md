@@ -117,6 +117,8 @@ The new frames are not bit for bit those of the original PyTorch code:
 
 **Python**: install the wheel; `rife.Interpolator()(first, second)` takes and returns numpy arrays, without PyTorch. [python](python/README.md)
 
+**Dart and Flutter**: `Interpolator(model).frames(film, fps: 60)` is a stream of pictures, off the isolate of the window; the build fetches the library. [dart](dart/README.md)
+
 **ComfyUI**: a node that gives a video more frames. [comfyui](comfyui/README.md)
 
 **mpv** with [VapourSynth](https://www.vapoursynth.com): put `rifecpp.dll` or `rifecpp.so` and the folder `models` into VapourSynth's plugin folder ([where that is](vapoursynth/README.md)) and write a script `script.vpy`:

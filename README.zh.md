@@ -117,6 +117,8 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 **Python**：安装 wheel 后，`rife.Interpolator()(first, second)` 输入输出都是 numpy 数组，不需要 PyTorch。[python](python/README.md)
 
+**Dart 和 Flutter**：`Interpolator(model).frames(film, fps: 60)` 返回图片流，计算不占用界面所在的 isolate，构建时自动下载动态库。[dart](dart/README.md)
+
 **ComfyUI**：给视频补帧的节点。[comfyui](comfyui/README.md)
 
 **mpv**，需要带 [VapourSynth](https://www.vapoursynth.com)：把 `rifecpp.dll` 或 `rifecpp.so` 和 `models` 文件夹放进 VapourSynth 的插件文件夹（[位置](vapoursynth/README.md)），再写一个脚本 `script.vpy`：

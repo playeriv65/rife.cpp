@@ -48,6 +48,10 @@ jobs:
           echo CMAKE_GENERATOR=Ninja>> "%GITHUB_ENV%"
           echo CC=cl>> "%GITHUB_ENV%"
           echo CXX=cl>> "%GITHUB_ENV%"
+      - if: matrix.name == 'linux' # the Dart package, tests/test_dart.py
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.13.5
       - run: tools/ci.sh build ${{ matrix.name == 'playback' && 'rifecpp_stub' || '' }}
       - if: matrix.name != 'playback'
         run: tools/ci.sh test

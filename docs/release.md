@@ -27,6 +27,7 @@ They come out independently; the Kit brings the engine of its commit. GitHub's "
 - Publish the engine: `gh release edit v0.2.1 --draft=false --latest`. The Kit: `gh release edit kit-v0.1.0 --draft=false --latest=false`.
 - When the engine is published, the workflow `release` runs once more and sends the three wheels of that release to PyPI as `rife-cpp`, by [trusted publishing](https://docs.pypi.org/trusted-publishers/): owner `playeriv65`, repository
   `rife.cpp`, workflow `release.yml`, environment `pypi`. A version on PyPI can never be replaced. A run that broke off can be started again: it sends only what is missing.
+- The Dart package takes its libraries from a published release: after it put version and hashes (`sha256sum.txt`) into `dart/lib/src/release.dart`, `dart/pubspec.yaml` and `dart/CHANGELOG.md`. It is not on pub.dev yet; when it is, `dart/README.md` says `dart pub add rife_cpp`.
 - The workflow `site` runs when a release of the Kit or of models is published, not for the engine; its page shows the part "What changed" / "变化" of the Kit's notes.
 
 # From here to signed releases
