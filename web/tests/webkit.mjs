@@ -155,7 +155,11 @@ async function used(safari) {
     await app.click('播放器');
     await app.click('播放演示');
     // In two halves, computed and saved before, then as a film that gets its new frames while it plays
-    await app.until(`(() => { const v = document.querySelector('video'); return v?.loop && !v.paused && v.currentTime > 0.2; })()`, 'the whole comparison', 180);
+    await app.until(
+      `(() => { const v = document.querySelector('video'); return v?.loop && !v.paused && v.currentTime > 0.2; })()`,
+      'the whole comparison',
+      180,
+    );
     await app.wake();
     if (!(await safari.evaluate(app.place('MEMC')))) await app.click('左右对比');
     await app.click('关');
