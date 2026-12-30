@@ -11,9 +11,9 @@
 #include <string>
 
 #include "../../../core/failure.h"
+#include "dsp/calls.h"
 #include "dsp/net.h"
 #include "remote.h"
-#include "rife_dsp.h"
 
 namespace {
 
@@ -61,23 +61,20 @@ void end_process() {
   if (const auto control = driver<decltype(&remote_session_control)>("remote_session_control")) control(FASTRPC_REMOTE_PROCESS_KILL, &own, sizeof(own));
 }
 
-}  // namespace
+// One of dsp/calls.h: at most one block of bytes there and one back
+int call(uint64_t session, int method, const void* in, size_t in_bytes, void* out = nullptr, size_t out_bytes = 0) {
+  static const auto invoke = driver<decltype(&remote_handle64_invoke)>("remote_handle64_invoke");
+  remote_arg args[2] = {};
+  int n = 0;
+  if (in) args[n++].buf = {const_cast<void*>(in), in_bytes};
+  if (out) args[n++].buf = {out, out_bytes};
+  return invoke ? invoke(session, REMOTE_SCALARS_MAKE(method, in ? 1 : 0, out ? 1 : 0), args) : -1;
+}
+void end_session(uint64_t session) {
+  if (const auto f = driver<decltype(&remote_handle64_close)>("remote_handle64_close")) f(session);
+}
 
-// What the generated side of the call (rife_dsp_stub.c) expects from the driver's library
-extern "C" {
-int remote_handle64_open(const char* name, remote_handle64* h) {
-  const auto f = driver<decltype(&remote_handle64_open)>("remote_handle64_open");
-  return f ? f(name, h) : -1;
-}
-int remote_handle64_invoke(remote_handle64 h, uint32_t scalars, remote_arg* args) {
-  static const auto f = driver<decltype(&remote_handle64_invoke)>("remote_handle64_invoke");
-  return f ? f(h, scalars, args) : -1;
-}
-int remote_handle64_close(remote_handle64 h) {
-  const auto f = driver<decltype(&remote_handle64_close)>("remote_handle64_close");
-  return f ? f(h) : -1;
-}
-}
+}  // namespace
 
 Hexagon::Unit Hexagon::unit() {
   Unit u;
@@ -121,23 +118,25 @@ Hexagon::Hexagon(int corner, uint32_t on_chip) {
   check(needed<decltype(&remote_session_control)>("remote_session_control")(DSPRPC_CONTROL_UNSIGNED_MODULE, &own, sizeof(own)),
         "it takes no programs of others");
   const std::string file = program();
-  check(rife_dsp_open(("file:///" + file + "?rife_dsp_skel_handle_invoke&_modver=1.0&_dom=cdsp").c_str(), &session_),
+  check(needed<decltype(&remote_handle64_open)>("remote_handle64_open")(("file:///" + file + "?rife_dsp_skel_handle_invoke&_modver=1.0&_dom=cdsp").c_str(),
+                                                                        &session_),
         (file + " does not start; it belongs into the folder of this library, or into one that ADSP_LIBRARY_PATH names").c_str());
   try {
     remote_rpc_control_latency latency = {RPC_ADAPTIVE_QOS, 100};
     check(needed<decltype(&remote_handle64_control)>("remote_handle64_control")(session_, DSPRPC_CONTROL_LATENCY, &latency, sizeof(latency)), "latency");
-    check(rife_dsp_start(session_, static_cast<uint32_t>(corner), on_chip), "its units do not start, or another program has them");
-    int works = 0;
-    if (rife_dsp_matrix(session_, &works) || !works) throw Failure(RIFE_NO_DEVICE, "the DSP has no matrix unit for fp16");
+    const StartCall start = {static_cast<uint32_t>(corner), on_chip};
+    check(call(session_, CALL_START, &start, sizeof(start)), "its units do not start, or another program has them");
+    int32_t works = 0;
+    if (call(session_, CALL_MATRIX, nullptr, 0, &works, sizeof(works)) || !works) throw Failure(RIFE_NO_DEVICE, "the DSP has no matrix unit for fp16");
   } catch (...) {
-    rife_dsp_close(session_);
+    end_session(session_);
     throw;
   }
 }
 
 bool Hexagon::fits(const NetDesc& network) const {
-  int yes = 0;
-  check(rife_dsp_fits(session_, reinterpret_cast<const unsigned char*>(&network), sizeof(network), &yes), "the size of the network");
+  int32_t yes = 0;
+  check(call(session_, CALL_FITS, &network, sizeof(network), &yes, sizeof(yes)), "the size of the network");
   return yes != 0;
 }
 
@@ -148,11 +147,12 @@ void Hexagon::allocate(size_t bytes) {
   if (!memory) throw Failure(RIFE_FAILED, std::to_string(size >> 20) + " MB of shared memory");
   dma_buf = needed<int (*)(void*)>("rpcmem_to_fd")(memory);
   check(needed<int (*)(int, int, void*, int, size_t, int)>("fastrpc_mmap")(CDSP_DOMAIN_ID, dma_buf, memory, 0, size, FASTRPC_MAP_FD), "shared memory");
-  check(rife_dsp_map(session_, static_cast<uint32_t>(dma_buf), static_cast<uint32_t>(size)), "shared memory");
+  const MapCall map = {static_cast<uint32_t>(dma_buf), static_cast<uint32_t>(size)};
+  check(call(session_, CALL_MAP, &map, sizeof(map)), "shared memory");
 }
 
 Hexagon::~Hexagon() {
-  if (session_) rife_dsp_close(session_);
+  if (session_) end_session(session_);
   if (!memory) return;
   if (const auto unmap = driver<int (*)(int, int, void*, size_t)>("fastrpc_munmap")) unmap(CDSP_DOMAIN_ID, dma_buf, memory, size);
   if (const auto free = driver<void (*)(void*)>("rpcmem_free")) free(memory);
@@ -169,8 +169,9 @@ void Hexagon::require() const {
 }
 
 int Hexagon::load(size_t description) {
-  int network = -1;
-  check(rife_dsp_load(session_, static_cast<uint32_t>(dma_buf), static_cast<uint32_t>(description), &network), "the network does not fit");
+  const LoadCall c = {static_cast<uint32_t>(dma_buf), static_cast<uint32_t>(description)};
+  int32_t network = -1;
+  check(call(session_, CALL_LOAD, &c, sizeof(c), &network, sizeof(network)), "the network does not fit");
   return network;
 }
 
@@ -181,8 +182,7 @@ std::vector<double> Hexagon::run(int network, int first, int last, int slot) con
   static std::atomic<int> calls{0};
   if (const char* const most = std::getenv("RIFE_DSP_ENDS"); most && ++calls > std::atoi(most)) end_process();
 #endif
-  check(rife_dsp_run(session_, network, static_cast<uint32_t>(first), static_cast<uint32_t>(last), static_cast<uint32_t>(slot), us.data(),
-                     static_cast<int>(us.size())),
-        "it stopped");
+  const RunCall c = {network, static_cast<uint32_t>(first), static_cast<uint32_t>(last), static_cast<uint32_t>(slot)};
+  check(call(session_, CALL_RUN, &c, sizeof(c), us.data(), us.size() * sizeof(double)), "it stopped");
   return us;
 }

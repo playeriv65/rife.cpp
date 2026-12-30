@@ -23,7 +23,7 @@ class Hexagon {
   static std::string program_id();  // a number made of its content; empty: it is not where the driver would look for it
   static constexpr int kEconomical = 2;
 
-  // corner: voltage level (dsp/rife_dsp.idl), 0 is the fastest. on_chip: bytes of its memory, as if it had no more, for bench; 0: all
+  // corner: voltage level (dsp/calls.h), 0 is the fastest. on_chip: bytes of its memory, as if it had no more, for bench; 0: all
   explicit Hexagon(int corner = kEconomical, uint32_t on_chip = 0);
   ~Hexagon();
   Hexagon(const Hexagon&) = delete;

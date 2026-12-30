@@ -1,6 +1,6 @@
 # GPU and Hexagon DSP together (Snapdragon)
 
-An Android build with `-DRIFE_HEXAGON_SDK=<Hexagon SDK 6.6 with its tools>` computes the network's convolutions on the compute DSP and samples on the GPU: luma picture, inputs of the blocks (that of
+An Android build with `-DRIFE_HEXAGON=ON` (on Linux x86-64; CMake downloads the compiler for the DSP, 195 MB, 510 MB unpacked, or takes the one at `RIFE_HEXAGON_LLVM`) computes the network's convolutions on the compute DSP and samples on the GPU: luma picture, inputs of the blocks (that of
 block 4 with its first convolution), output frame. The library then uses it on every device that has this DSP and the GPU engine alone on all others (`Hexagon::usable`), or where it fails (below); without the option nothing of
 this is compiled. It computes networks of the present structure ([model_file.md](model_file.md)): features at half resolution, a block 4 with an image stem and its flow and mask on the grid of its
 ResConvs, any number of ResConvs up to 8, inputs from means or not. Others run on the GPU alone. `librife_dsp_v81.so` from the build directory goes into the folder of the library, an app also needs
@@ -15,6 +15,7 @@ The GPU then computes alone. The reason is in the log (logcat, tag `rife`) and i
 - **At the start.** The DSP is checked with the test picture of the model like the matrix kernels of the GPU ([vulkan.md](vulkan.md)). The order is: GPU and DSP, the GPU alone, its plain kernels. What is remembered names the DSP and a
   number made of its program (`matrix 64x64x16 + Hexagon v81 1f3a5c7e`), so neither the picture of the GPU alone nor that of another build answers for it. A wrong picture is final until library or driver change.
 - **It does not start**, perhaps because another program has it: this film goes without, the next one asks again. So an app closes the network of a film that nobody sees any more: a paused one has the DSP too.
+- **A second network in the same program** while one has the DSP: it computes on the GPU alone, and the first goes on.
 - **While a film plays** its call returns an error, or no answer comes for a second. The process on the DSP is then ended, and a second engine for the GPU alone is made ready on a thread; until then `rife_pick_level` returns -1 and
   the film shows its own frames. A program that converts a film waits instead and gets every new frame. The next film checks the DSP again; after three such failures it stays off.
 
@@ -22,8 +23,31 @@ The GPU then computes alone. The reason is in the log (logcat, tag `rife`) and i
 
 ## In packages
 
-The package with the program for Android is made on a computer of one's own ([release.md](release.md)); with `RIFE_HEXAGON_SDK` set `android/program.sh` compiles the program for the DSP too. GitHub has no part in it, and the SDK is not in this repository. The package gets `librife_dsp_v81.so`, the one that is used, compiled from
-`dsp/`. No library of the SDK goes along: `libc.so` and `libgcc.so` are on the DSP of the phone. What the SDK adds to the file is the code that its compiler and `qaic` generate, so read its terms before such a package goes to others.
+`librife_dsp_v81.so` (50 KB), the one that is used, goes beside `librife.so`. `android/program.sh` makes the package for Android with it. Nothing in either comes from Qualcomm's Hexagon SDK, and none of its terms apply: a package with the DSP may be published
+like one without, with the lines of [NOTICE](../NOTICE). GitHub can build it too, as every part is downloaded by version and hash.
+
+## Open parts
+
+`cmake/hexagon.cmake` downloads the first two; the rest is our own code, written from what the others show.
+
+| part | what of it is in the package | license |
+|---|---|---|
+| [LLVM 23.1.6 for Hexagon](https://github.com/qualcomm/toolchain_for_hexagon/releases/tag/23.1.6), built and published by Qualcomm: clang, lld, compiler-rt, headers of picolibc | the division and copy routines of compiler-rt | Apache-2.0 with LLVM Exceptions; picolibc: BSD and similar, only declarations are used |
+| [fastrpc cee3789](https://github.com/qualcomm/fastrpc/tree/cee3789f0dad7238908acf3c6fded7d17a71ba6a), `inc/`: the interface of `libcdsprpc.so`, error numbers, log messages | types and macros | BSD-3-Clause |
+| `dsp/calls.h`, `dsp/main.c`: the calls between library and DSP | instead of code that `qaic` would generate | ours |
+| `dsp/firmware.h`: the functions of the phone's DSP software that are called, 25 of them | declarations | ours, from the sources below |
+
+`libcdsprpc.so` and the system on the DSP belong to the phone; the program is linked against no library and finds their functions when it is loaded. Where their declarations come from:
+
+| functions | source |
+|---|---|
+| threads, HVX lock | [Halide f7a3db6](https://github.com/halide/Halide), src/runtime/mini_qurt.h (MIT) |
+| thread number and priority, number of HVX units, on-chip memory | [lightforge-hvx 18022c0](https://github.com/LibreStatic/lightforge-hvx), dsp/ (MIT) |
+| futex | [llama.cpp 627e27c](https://github.com/ggml-org/llama.cpp), ggml/src/ggml-hexagon/htp (MIT) |
+| matrix unit, `HAP_power_set` with its 120 bytes, `HAP_mmap` | [freesched 212b6e1](https://github.com/freesilicon/freesched), src/ (Apache-2.0) |
+| highest voltage level, 255 | [oxe](https://github.com/oxstack/oxe), npu/oxn/dsp/open_abi/resources.h (MIT) |
+| `sysmon_set_dcvs_v3_protected_bus_corners`, on v79 and later | [lean-infer 883a5da](https://github.com/lfglabs-dev/lean-infer), c/linfer_cdsp_skel.c (MIT) |
+| the matrix unit is switched on without a clock of its own | [hexagon-mlir f7012ac](https://github.com/qualcomm/hexagon-mlir), HMXPower.h (BSD-3-Clause), by Qualcomm |
 
 ## Which devices
 
@@ -36,8 +60,7 @@ clocks differ between generations. To try one takes a phone or tablet with USB d
 
 It says whether the DSP can be used (generation, on-chip memory, a product of the matrix unit in fp16, which some chips lack) and whether the output frames are right. Then the cable is unplugged, and it
 measures videos with 24 frames per second at 60: time, late frames, power and temperature of the GPU alone at all levels of 1080p and 4K, and of the DSP. If its frames are right, the generation goes
-from `kUntested` to `kTested` in `hexagon.cpp`. On v81 the programs for v73, v75 and v79 compute the right frames too, those for v75 and v79 in the same time,
-that for v73 in a fifth more.
+from `kUntested` to `kTested` in `hexagon.cpp`. The programs for v73, v75 and v79 compute the same bytes as that for v81, in an emulator.
 
 | Hexagon | chips, on-chip memory [1] | fp16 matrix unit for a process without root | here |
 |---|---|---|---|
@@ -79,7 +102,7 @@ The blocks 0 and 1 in fp16 on HVX would take 3 ms at 480 lines instead of 0.1.
 
 ## Speed
 
-The published model (`rife-4.25-lite-enhanced` of 2026-12-23), 1080p, bear of DAVIS, on 2026-12-28, the same minutes for both; DSP at voltage level 2. The pictures: luma 63.5 dB against PyTorch, 62.7 to
+The published model (`rife-4.25-lite-enhanced` of 2026-12-23), 1080p, bear of DAVIS, on 2026-12-28, the same minutes for both; DSP at voltage level 2; its three rows at full load are of 2026-12-30. The pictures: luma 63.5 dB against PyTorch, 62.7 to
 63.2 with the GPU alone.
 
 ms from the submission to the end of the work. At full load it is one new frame with one output, and the GPU runs at 1225 MHz; "24 to 60" is `bench --play 24` with the GPU at 700 MHz at most, all the
@@ -88,11 +111,11 @@ work between two frames of the film, for which there are 41.7 ms (480 of them, 2
 | level | | mean | P90 | P95 | P99 | max |
 |---|---|---:|---:|---:|---:|---:|
 | 360/3, full load | GPU alone | 3.05 | 3.31 | 3.56 | 6.48 | 10.2 |
-| | GPU and DSP | **2.45** | 2.68 | 2.71 | 2.81 | 4.4 |
+| | GPU and DSP | **2.39** | 2.60 | 2.64 | 2.74 | 4.2 |
 | 720/3, full load | GPU alone | 5.29 | 5.67 | 8.04 | 8.58 | 9.9 |
-| | GPU and DSP | **3.72** | 3.95 | 3.99 | 4.07 | 4.2 |
+| | GPU and DSP | **3.60** | 3.79 | 3.85 | 3.95 | 4.2 |
 | 720/4, full load | GPU alone | 7.64 | 9.99 | 10.3 | 10.9 | 12.5 |
-| | GPU and DSP | **5.19** | 5.33 | 5.38 | 5.49 | 6.0 |
+| | GPU and DSP | **4.97** | 5.01 | 5.06 | 5.18 | 5.4 |
 | 360/3, 24 to 60 | GPU alone | 10.6 | 13.1 | 14.0 | 16.4 | 24.3 |
 | | GPU and DSP | **7.0** | 7.3 | 7.6 | 9.4 | 16.3 |
 | 720/3, 24 to 60 | GPU alone | 14.8 | 18.2 | 19.3 | 22.0 | 28.2 |
@@ -140,7 +163,9 @@ frame, of which there are 41.7; none was late. 720 lines: 1080p, the published m
 
 ## What was decided by measurements
 
-- **Voltage level of the DSP**: 2 (SVS). With level 0, the highest, the whole phone takes half as much power again for a sixth less time; level 1 takes more at 1080p and as much at 4K, and is slower.
+- **Voltage level of the DSP**: 2 (SVS) for the bus and 4 (nominal) for the core, whose clock the matrix unit follows. With the core at level 2 as well it runs at 806 MHz instead of 1248, and a frame takes 15 to 25% longer. A vote for a clock
+  of the matrix unit alone raises the core to the same 1248 MHz and gives the same times. A level for `bench --corner` is that of the bus, the core has two more. With level 0, the highest for both, the whole phone takes half as
+  much power again for a sixth less time; level 1 takes more at 1080p and as much at 4K, and is slower.
 - **B-spline and not Catmull-Rom**, though it takes 0.2 W more at 1080p and 0.6 to 1.2 W at 4K: its pictures are better ([levels.md](levels.md)).
 - **Maps between the blocks in fp16.** With 8 bits the GPU samples half the bytes, which gains 2% of a frame.
 - **The units stay on between two frames.** Switching them off costs 0.7 ms (clock votes) or 2.1 ms (matrix unit, whose memory is then empty) per frame and makes the chip no cooler.
@@ -180,6 +205,7 @@ Qualcomm's HMX manual is not used: its terms exclude this use. Everything comes 
 | use | source |
 |---|---|
 | all HMX instructions and their syntax | LLVM, clang/lib/Headers/hmx_hexagon_protos.h (Apache-2.0) |
+| their encodings, which `rt.h` writes as numbers: the released LLVM 23 does not know HMX yet | LLVM, llvm/lib/Target/Hexagon/HexagonDepInstrInfo.td at 68cfe8c439c0 (Apache-2.0) |
 | tile layout of maps and filters, `:deep` products over several tiles, scale table with `mxmem2`, `mxmem(...):after.hf = acc` | ggml, src/ggml-hexagon/htp/hmx-utils.h (MIT) |
 | the store without `:retain` clears the sums | the two forms in LLVM's header; the results stay right |
 | after a pause clear twice and load the scales twice | MNN, im2col_convolution_fp16.cc (Apache-2.0) |
@@ -187,5 +213,6 @@ Qualcomm's HMX manual is not used: its terms exclude this use. Everything comes 
 | descriptor of a 2D DMA transfer, `dmstart`, `dmlink`, `dmpoll` | ggml, dma-queue.h |
 | a load of the last tile returns when HMX has written all rows before it; HMX without power loses the on-chip memory; rates | own probes |
 
-HVX traps: a difference near zero that stays in the qf16 format becomes garbage two operations later, so every result goes back to fp16; `-fno-strict-aliasing`, because vectors and scalars share memory;
+HVX traps: LLVM turns a loop that copies vectors into a call to `memcpy`, which reads the on-chip memory a register at a time: a row of luma took 27,500 cycles instead of 650, so the build has `-fno-builtin`;
+a difference near zero that stays in the qf16 format becomes garbage two operations later, so every result goes back to fp16; `-fno-strict-aliasing`, because vectors and scalars share memory;
 a dma-buf is imported without a dedicated allocation (with one the driver refuses it).

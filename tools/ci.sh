@@ -48,7 +48,7 @@ for command in sorted(json.load(open(sys.argv[1])), key=lambda c: c['command'].c
     once[command['file']] = command
 json.dump(list(once.values()), open(sys.argv[1], 'w'))
 END
-    # these need the SDKs of Android, of Windows and of a Snapdragon's DSP, Emscripten, and a processor of ARM
+    # these need the SDKs of Android and of Windows, FastRPC, Emscripten, and a processor of ARM
     git ls-files 'src/*.cpp' 'cli/*.cpp' 'vapoursynth/*.cpp' 'tests/*.cpp' 'bench/*.cpp' |
       grep -vE 'bench/app/|bench/lab/|hexagon/(hexagon|network).cpp|vulkan/(android|direct3d).cpp|bench/screen/|bench/(buffers|direct3d).cpp|engine/webgpu/|cpu/neon.cpp' |
       xargs -P "$jobs" -n 1 uvx clang-tidy==23.1.8 -p "$build" --quiet

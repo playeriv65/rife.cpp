@@ -1,47 +1,49 @@
 # The program for the compute DSP (src/engine/vulkan/hexagon/dsp), one librife_dsp_v<generation>.so each in the build directory, and the library's side of the
-# call to it.
-enable_language(C)
-set(RIFE_HEXAGON_INCLUDES ${RIFE_HEXAGON_SDK}/incs ${RIFE_HEXAGON_SDK}/incs/stddef ${RIFE_HEXAGON_SDK}/ipc/fastrpc/incs)
-
-# Messages name their file: without the folders of the computer that builds it
-set(RIFE_HEXAGON_NAMES -ffile-prefix-map=${CMAKE_BINARY_DIR}/= -ffile-prefix-map=${PROJECT_SOURCE_DIR}/=)
+# call to it. All parts are open and downloaded here (docs/hexagon.md, "Open parts"): LLVM for Hexagon as Qualcomm builds and publishes it, with the headers of
+# picolibc, and the interface of FastRPC.
+set(RIFE_HEXAGON_LLVM "" CACHE PATH "LLVM 23.1.6 for Hexagon, from github.com/qualcomm/toolchain_for_hexagon; default: downloaded, 195 MB")
+if(NOT RIFE_HEXAGON_LLVM)
+  if(NOT "${CMAKE_HOST_SYSTEM_NAME}-${CMAKE_HOST_SYSTEM_PROCESSOR}" STREQUAL "Linux-x86_64")
+    message(FATAL_ERROR "The program for the DSP is built on Linux x86-64, or with RIFE_HEXAGON_LLVM")
+  endif()
+  set(archive clang+llvm-23.1.6-cross-hexagon-unknown-linux-musl)
+  rife_download(hexagon-llvm-23.1.6
+                https://artifacts.codelinaro.org/artifactory/codelinaro-toolchain-for-hexagon/23.1.6/${archive}_x86_64-linux-gnu.tar.zst
+                cfa906c906478b4a60ebb75cf6912470960d35086f075d3db4af7016481cd2d1 dir)
+  set(RIFE_HEXAGON_LLVM ${dir}/${archive}/x86_64-linux-gnu)
+endif()
+set(RIFE_FASTRPC cee3789f0dad7238908acf3c6fded7d17a71ba6a)
+rife_download(fastrpc-${RIFE_FASTRPC} https://github.com/qualcomm/fastrpc/archive/${RIFE_FASTRPC}.tar.gz
+              71f8294aebc9ad0a440293ae64976e9a0610d97235234639d7c0eef2c83acec6 dir)
+set(RIFE_FASTRPC_INCLUDE ${dir}/fastrpc-${RIFE_FASTRPC}/inc)
 
 function(rife_dsp_program)
   set(dsp ${PROJECT_SOURCE_DIR}/src/engine/vulkan/hexagon/dsp)
   set(out ${CMAKE_BINARY_DIR}/dsp)
   file(MAKE_DIRECTORY ${out})
-  file(GLOB clang ${RIFE_HEXAGON_SDK}/tools/HEXAGON_Tools/*/Tools/bin/hexagon-clang)
-  if(NOT clang)
-    message(FATAL_ERROR "No hexagon-clang in ${RIFE_HEXAGON_SDK}/tools")
-  endif()
-  get_filename_component(tools ${clang} DIRECTORY)
-  list(TRANSFORM RIFE_HEXAGON_INCLUDES PREPEND -I OUTPUT_VARIABLE flags)
-  add_custom_command(
-    OUTPUT ${out}/rife_dsp.h ${out}/rife_dsp_stub.c ${out}/rife_dsp_skel.c
-    COMMAND ${RIFE_HEXAGON_SDK}/ipc/fastrpc/qaic/bin/qaic -mdll ${flags} -o ${out} ${dsp}/rife_dsp.idl
-    DEPENDS ${dsp}/rife_dsp.idl
-    VERBATIM)
+  file(GLOB headers ${dsp}/*.h)
+  set(clang ${RIFE_HEXAGON_LLVM}/bin/clang --no-default-config --target=hexagon)
   foreach(generation IN ITEMS v73 v75 v79 v81)
-    set(qurt ${RIFE_HEXAGON_SDK}/rtos/qurt/compute${generation}/include)
     set(program ${CMAKE_BINARY_DIR}/librife_dsp_${generation}.so)
     set(objects)
-    foreach(source IN ITEMS ${dsp}/main.c ${dsp}/rt.c ${dsp}/net.c ${out}/rife_dsp_skel.c)
-      get_filename_component(name ${source} NAME_WE)
+    foreach(name IN ITEMS main rt net)
       set(object ${out}/${generation}_${name}.o)
-      # -fno-strict-aliasing: vectors and scalars share memory
+      # -fno-strict-aliasing: vectors and scalars share memory. -fno-unroll-loops: the code says itself which loops are written out. -fno-builtin: LLVM makes a memcpy of a loop that copies vectors, and that reads the on-chip memory a register at a time, 40 times slower. The last option: messages name their file without the folders of the computer that builds it
       add_custom_command(
         OUTPUT ${object}
-        COMMAND ${clang} -m${generation} -mhvx=${generation} -mhmx -G0 -fpic -O3 -fno-strict-aliasing -Wall -Wno-unused-function ${RIFE_HEXAGON_NAMES} ${flags} -I${qurt} -I${qurt}/qurt
-                -I${qurt}/posix -I${out} -c ${source} -o ${object}
-        DEPENDS ${source} ${dsp}/net.h ${dsp}/rt.h ${out}/rife_dsp.h
+        COMMAND ${clang} -mcpu=hexagon${generation} -mhvx -mhvx-length=128b -mhvx-ieee-fp -G0 -fpic -O3 -fno-strict-aliasing -fno-unroll-loops -fno-builtin -fvisibility=hidden -Wall -Wno-unused-function
+                -nostdlibinc -isystem ${RIFE_HEXAGON_LLVM}/target/picolibc/hexagon-unknown-none-elf/include -isystem ${RIFE_FASTRPC_INCLUDE}
+                -ffile-prefix-map=${PROJECT_SOURCE_DIR}/= -c ${dsp}/${name}.c -o ${object}
+        DEPENDS ${dsp}/${name}.c ${headers}
         VERBATIM)
       list(APPEND objects ${object})
     endforeach()
+    # The phone's loader has the C library ready and wants pages of 4 KB, code and constants in one piece. Division and the like come from LLVM's compiler-rt
     add_custom_command(
       OUTPUT ${program}
-      COMMAND ${clang} -m${generation} -G0 -fpic -shared -Wl,-Bsymbolic -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=free -Wl,--wrap=realloc
-              -Wl,--wrap=memalign -Wl,-soname,librife_dsp_${generation}.so ${objects} -lc -o ${program}
-      COMMAND ${tools}/hexagon-llvm-objcopy --strip-all --remove-section=.comment ${program} # which has the linker's command, with these folders too
+      COMMAND ${RIFE_HEXAGON_LLVM}/bin/ld.lld -shared -Bsymbolic -soname librife_dsp_${generation}.so --hash-style=sysv -z max-page-size=4096 -z norelro
+              --no-rosegment -z separate-loadable-segments --gc-sections --exclude-libs ALL --strip-all ${objects}
+              ${RIFE_HEXAGON_LLVM}/lib/clang/23/lib/hexagon-unknown-linux-musl/libclang_rt.builtins.a -o ${program}
       DEPENDS ${objects}
       VERBATIM)
     list(APPEND programs ${program})
@@ -50,15 +52,9 @@ function(rife_dsp_program)
 endfunction()
 rife_dsp_program()
 
-set_source_files_properties(${CMAKE_BINARY_DIR}/dsp/rife_dsp_stub.c PROPERTIES GENERATED TRUE)
-add_library(rife_dsp_call OBJECT ${CMAKE_BINARY_DIR}/dsp/rife_dsp_stub.c)
-target_include_directories(rife_dsp_call SYSTEM PRIVATE ${RIFE_HEXAGON_INCLUDES})
-target_compile_options(rife_dsp_call PRIVATE ${RIFE_HEXAGON_NAMES})
-add_dependencies(rife_dsp_call rife_dsp)
-
 function(rife_uses_hexagon name)
-  target_sources(${name} PRIVATE src/engine/vulkan/hexagon/filters.cpp src/engine/vulkan/hexagon/hexagon.cpp src/engine/vulkan/hexagon/network.cpp $<TARGET_OBJECTS:rife_dsp_call>)
-  target_include_directories(${name} SYSTEM PRIVATE ${RIFE_HEXAGON_INCLUDES} ${CMAKE_BINARY_DIR}/dsp)
+  target_sources(${name} PRIVATE src/engine/vulkan/hexagon/filters.cpp src/engine/vulkan/hexagon/hexagon.cpp src/engine/vulkan/hexagon/network.cpp)
+  target_include_directories(${name} SYSTEM PRIVATE ${RIFE_FASTRPC_INCLUDE})
   target_compile_definitions(${name} PUBLIC RIFE_HEXAGON)
   add_dependencies(${name} rife_dsp)
 endfunction()

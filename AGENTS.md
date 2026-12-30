@@ -14,7 +14,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `src/engine/metal` | the C++ of the Vulkan engine once more, on Metal; on a Mac it is what the library is built with, and the one for Vulkan is the library beside it that `loaded.cpp` opens (docs/metal.md) | engine, core, `vulkan/` |
 | `src/engine/cpu` | the network on the processor, for computers without a usable GPU, a part of the library; its loops are written once in `loops.h`; `avx2.cpp` and `neon.cpp` compile them for x86 and ARM, the first alone for newer processors, and include nothing of the C++ library (docs/cpu.md) | engine, core, `vulkan/weights.h` |
 | `src/engine/webgpu` | the plan of the Vulkan engine as WebAssembly for `web/`: it writes down buffers and launches instead of making them | engine, core |
-| `src/engine/vulkan/hexagon` | convolutions on a Snapdragon's DSP, for Android builds with its SDK (docs/hexagon.md); `dsp/` is a program of its own for that processor | engine, FastRPC |
+| `src/engine/vulkan/hexagon` | convolutions on a Snapdragon's DSP, for Android builds with `RIFE_HEXAGON` (docs/hexagon.md); `dsp/` is a program of its own for that processor | engine, FastRPC |
 | `src/rife.cpp` | the C interface: checks, exceptions to return values | core, `engine.h`, `checked.h`, `tuned.h` |
 | `src/checked.cpp` | whether a GPU computes the test picture of a model right, and with which kernels; remembers it (docs/vulkan.md) | core, `engine.h`, files of the system |
 | `src/tuned.cpp` | what `rife_tune` has found on a GPU, a file beside the checks (docs/vulkan.md, "Tuning") | core, `engine.h` |

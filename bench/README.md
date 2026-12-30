@@ -14,7 +14,7 @@ build/bench model.gguf clip.bin --beside memc                        built with 
 python bench/budget.py log --probe probe.log --cache 6                how busy each kernel keeps memory, cache, matrix units and sampler (6: MB of the last cache)
 ```
 
-Playback on an Android phone, GPU alone or with the DSP (build with `-DRIFE_HEXAGON_SDK=...`, docs/hexagon.md):
+Playback on an Android phone, GPU alone or with the DSP (build with `-DRIFE_HEXAGON=ON`, docs/hexagon.md):
 
 ```
 ./bench model.gguf clip.bin --play 24 --seconds 60            with librife_dsp_v81.so beside it; --gpu-only, --corner <0-6>

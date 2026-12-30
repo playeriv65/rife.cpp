@@ -21,7 +21,7 @@ typedef void (*Job)(void* arg, int thread, int threads);  // thread: 0 .. rt.thr
 typedef struct {
   uint8_t* vtcm;
   uint32_t vtcm_size;
-  unsigned ctx;  // HAP_compute_res
+  unsigned ctx;  // of the on-chip memory and the matrix unit
   int threads;   // with HVX
 } Runtime;
 extern Runtime rt;
@@ -104,12 +104,17 @@ static inline void dma_link(volatile Dma* tail, volatile Dma* d) {
 
 // ---------------------------------------------------------------------------------------------------------------------------------- HMX
 // Tile: [pixel pair: 16][channel: 32][pixel of the pair: 2] fp16; weights [input channel pair: 16][output channel: 32][input channel of the pair: 2].
-static inline void hmx_bias(const void* p) { asm volatile("bias = mxmem2(%0)" : : "r"(p) : "memory"); }
-static inline void hmx_clear(void) { asm volatile("mxclracc.hf"); }
+// Written as numbers, because the released LLVM 23 has no names for them; the encodings are those of LLVM's main branch, HexagonDepInstrInfo.td (Apache-2.0).
+// HMX_<register> is its number; bits 14 and 15 end the packet, 14 alone goes on.
+asm(".irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31\n .set HMX_r\\n, \\n\n .endr");
+// bias = mxmem2(p)
+static inline void hmx_bias(const void* p) { asm volatile(".word 0x9200c3fe | HMX_%0 << 16" : : "r"(p) : "memory"); }
+// mxclracc.hf
+static inline void hmx_clear(void) { asm volatile(".word 0xa6e0c013"); }
 // Adds the product of n (at most 32) tiles of 32 input channels each, behind each other; bytes = n TILE - 1. The thread waits for the unit: scalar code
-// between two of these costs its full time.
+// between two of these costs its full time. { activation.hf = mxmem(act, bytes):deep; weight.hf = mxmem(w, bytes) }
 static inline void hmx_mul(const void* act, const void* w, int bytes) {
-  asm volatile("{ activation.hf = mxmem(%0, %2):deep\n weight.hf = mxmem(%1, %2) }" : : "r"(act), "r"(w), "r"(bytes));
+  asm volatile(".word 0x920040e2 | HMX_%0 << 16 | HMX_%2 << 8, 0x9200e0ef | HMX_%1 << 16 | HMX_%2 << 8" : : "r"(act), "r"(w), "r"(bytes));
 }
-// Writes the sums and clears them (the form with :retain would keep them)
-static inline void hmx_store(void* out) { asm volatile("mxmem(%0, %1):after.hf = acc" : : "r"(out), "r"(0) : "memory"); }
+// Writes the sums and clears them (the form with :retain would keep them). mxmem(out, 0):after.hf = acc
+static inline void hmx_store(void* out) { asm volatile(".word 0xa6e0e004 | HMX_%0 << 16 | HMX_%1 << 8" : : "r"(out), "r"(0) : "memory"); }

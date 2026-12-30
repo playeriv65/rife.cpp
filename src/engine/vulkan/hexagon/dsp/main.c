@@ -1,40 +1,72 @@
-// Entry points of the DSP library (rife_dsp.idl)
-#include <stdlib.h>
+// The entry of the DSP library: answers the calls of ../hexagon.cpp (calls.h)
+#include <remote.h>
 #include <string.h>
 
+#include "calls.h"
 #include "net.h"
-#include "rife_dsp.h"
 #include "rt.h"
 
-AEEResult rife_dsp_open(const char* uri, remote_handle64* h) {
-  (void)uri;
-  *h = (remote_handle64)malloc(1);
-  return *h ? 0 : AEE_ENOMEMORY;
+// Every engine of a process opens a session of its own, all with this one program. The first that starts has the units until it closes; others get errors
+static atomic_uint sessions, owner;
+static int start(unsigned session, const StartCall* c) {
+  unsigned nobody = 0;
+  return atomic_compare_exchange_strong(&owner, &nobody, session) ? rt_start(c->corner, c->most) : AEE_EITEMBUSY;
 }
-AEEResult rife_dsp_close(remote_handle64 h) {
+static void stop(void) {
   rt_stop(), net_free();
-  free((void*)h);
-  return 0;
+  atomic_store(&owner, 0);
 }
-AEEResult rife_dsp_start(remote_handle64 h, uint32 corner, uint32 most) { return rt_start(corner, most); }
-AEEResult rife_dsp_matrix(remote_handle64 h, int32* works) {
-  *works = rt_matrix_works();
-  return 0;
-}
-AEEResult rife_dsp_map(remote_handle64 h, uint32 fd, uint32 size) { return rt_map(fd, size); }
-AEEResult rife_dsp_fits(remote_handle64 h, const unsigned char* desc, int bytes, int32* yes) {
-  NetDesc d;
-  if (bytes != sizeof(d)) return AEE_EBADPARM;
-  memcpy(&d, desc, sizeof(d));
-  *yes = net_fits(&d);
-  return 0;
-}
-AEEResult rife_dsp_load(remote_handle64 h, uint32 fd, uint32 desc, int32* index) {
-  uint8_t* p = rt_ptr(fd);
-  *index = p ? net_load(p, (const NetDesc*)(p + desc)) : -1;
+static int map(const MapCall* c) { return rt_map(c->fd, c->size); }
+static int load(const LoadCall* c, int32_t* index) {
+  uint8_t* p = rt_ptr(c->fd);
+  *index = p ? net_load(p, (const NetDesc*)(p + c->desc)) : -1;
   return *index < 0 ? AEE_ENOMEMORY : 0;
 }
-AEEResult rife_dsp_run(remote_handle64 h, int32 index, uint32 first, uint32 last, uint32 slot, double* us, int n) {
-  if (last > MAX_BLOCKS || first > last || n < 3 * (int)(last - first + 1)) return AEE_EBADPARM;
-  return net_run(index, first, last, slot, us);
+static int run(const RunCall* c, double* us, uint32_t bytes) {
+  if (c->last > MAX_BLOCKS || c->first > c->last || bytes < 3 * sizeof(double) * (c->last - c->first + 1)) return AEE_EBADPARM;
+  return net_run(c->index, c->first, c->last, c->slot, us);
+}
+
+// FastRPC finds it by its name in the address that the host opens. The first two calls: qualcomm/fastrpc, src/mod_table.c
+__attribute__((visibility("default"))) int rife_dsp_skel_handle_invoke(remote_handle64 h, uint32_t scalars, remote_arg* args) {
+  if (scalars == REMOTE_SCALARS_MAKEX(0, 0, 2, 0, 0, 1)) {  // open, with the length of the address and the address
+    args[2].h64 = atomic_fetch_add(&sessions, 1) + 1;
+    return 0;
+  }
+  if (scalars == REMOTE_SCALARS_MAKEX(0, 1, 0, 0, 1, 0)) {  // close
+    if (h == owner) stop();
+    return 0;
+  }
+  const int method = REMOTE_SCALARS_METHOD(scalars), ins = REMOTE_SCALARS_INBUFS(scalars), outs = REMOTE_SCALARS_OUTBUFS(scalars);
+  if (scalars != REMOTE_SCALARS_MAKE(method, ins, outs) || ins > 1 || outs > 1) return AEE_EBADPARM;
+  const remote_buf none = {0, 0}, in = ins ? args[0].buf : none, out = outs ? args[ins].buf : none;
+  union {
+    StartCall start;
+    MapCall map;
+    LoadCall load;
+    RunCall run;
+    NetDesc fits;
+  } c;
+  static const uint16_t sizes[][2] = {
+      [CALL_START] = {sizeof(c.start)},  [CALL_MATRIX] = {0, 4},      [CALL_MAP] = {sizeof(c.map)}, [CALL_FITS] = {sizeof(c.fits), 4},
+      [CALL_LOAD] = {sizeof(c.load), 4}, [CALL_RUN] = {sizeof(c.run)}};
+  if (method < CALL_START || method > CALL_RUN || in.nLen != sizes[method][0] || (method != CALL_RUN && out.nLen != sizes[method][1])) return AEE_EBADPARM;
+  if (method != CALL_START && h != owner) return AEE_EBADSTATE;
+  memcpy(&c, in.pv, in.nLen);
+  switch (method) {
+    case CALL_START:
+      return start((unsigned)h, &c.start);
+    case CALL_MATRIX:
+      *(int32_t*)out.pv = rt_matrix_works();
+      return 0;
+    case CALL_MAP:
+      return map(&c.map);
+    case CALL_FITS:
+      *(int32_t*)out.pv = net_fits(&c.fits);
+      return 0;
+    case CALL_LOAD:
+      return load(&c.load, out.pv);
+    default:
+      return run(&c.run, out.pv, out.nLen);
+  }
 }

@@ -7,7 +7,6 @@
 // taps of a row are one HMX product.
 #include "net.h"
 
-#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 

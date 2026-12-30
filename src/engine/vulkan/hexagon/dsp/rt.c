@@ -1,13 +1,8 @@
 #include "rt.h"
 
-#include <HAP_compute_res.h>
-#include <HAP_dcvs.h>
-#include <HAP_mem.h>
-#include <HAP_power.h>
-#include <qurt.h>
-#include <qurt_futex.h>
-#include <qurt_hvx.h>
 #include <string.h>
+
+#include "firmware.h"
 
 Runtime rt;
 
@@ -55,40 +50,20 @@ void rt_wait(void) {
   while (atomic_load_explicit(&pool.left, memory_order_acquire)) relax();
 }
 
-// Clocks and power of the units. corner: voltage level of core, bus and HMX (HAP_dcvs_voltage_corner_t), 0: the highest
+// Clocks and power of the units. corner: voltage level of the bus; the core is two levels above it, because the matrix unit follows the core (Qualcomm's
+// hexagon-mlir, bin/runtime/include/HMXPower.h) and most threads wait for that unit. 0: the highest for both
 static int power(int corner) {
-  if (!corner) corner = HAP_DCVS_VCORNER_MAX;
-  HAP_power_request_t r;
-  memset(&r, 0, sizeof(r));
-  r.type = HAP_power_set_apptype, r.apptype = HAP_POWER_COMPUTE_CLIENT_CLASS;
-  int err = HAP_power_set(&rt, &r);
-  memset(&r, 0, sizeof(r));
-  r.type = HAP_power_set_DCVS_v3;
-  r.dcvs_v3.set_dcvs_enable = TRUE, r.dcvs_v3.dcvs_enable = FALSE;
-  r.dcvs_v3.set_bus_params = r.dcvs_v3.set_core_params = r.dcvs_v3.set_sleep_disable = TRUE;
-  r.dcvs_v3.sleep_disable = HAP_DCVS_LPM_LEVEL1;
-  r.dcvs_v3.bus_params.min_corner = r.dcvs_v3.bus_params.max_corner = r.dcvs_v3.bus_params.target_corner = corner;
-  r.dcvs_v3.core_params.min_corner = r.dcvs_v3.core_params.max_corner = r.dcvs_v3.core_params.target_corner = corner;
+  const int below = corner && corner < 5;
+  const PowerCorners bus = {.set = 1, .corners = {[0 ... 2] = corner ? corner : POWER_CORNER_MAX}},
+                     core = {.set = 1, .corners = {[0 ... 2] = below ? corner + 2 : POWER_CORNER_MAX}};
+  PowerRequest client = {.type = POWER_APPTYPE, .client = POWER_COMPUTE_CLIENT}, hvx = {.type = POWER_HVX, .power_up = 1},
+               hmx = {.type = POWER_HMX, .power_up = 1};
+  PowerRequest clocks = {.type = POWER_DCVS_V3, .set_dcvs = 1, .dcvs = 0, .core = core, .bus = bus, .set_sleep_disable = 1, .sleep_disable = 1};
 #if __HVX_ARCH__ >= 79
-  HAP_set_dcvs_v3_protected_bus_corners(&r, 1);
+  if (sysmon_set_dcvs_v3_protected_bus_corners) sysmon_set_dcvs_v3_protected_bus_corners(&clocks, 1);
 #endif
-  err |= HAP_power_set(&rt, &r);
-  memset(&r, 0, sizeof(r));
-  r.type = HAP_power_set_HVX, r.hvx.power_up = TRUE;
-  err |= HAP_power_set(&rt, &r);
-  memset(&r, 0, sizeof(r));
-#if __HVX_ARCH__ >= 75
-  r.type = HAP_power_set_HMX_v2;
-  r.hmx_v2.set_power = r.hmx_v2.power_up = r.hmx_v2.set_clock = TRUE;
-  static const uint16_t same[] = {[HAP_DCVS_VCORNER_SVS2] = HAP_DCVS_EXP_VCORNER_LOW_SVS,    [HAP_DCVS_VCORNER_SVS] = HAP_DCVS_EXP_VCORNER_SVS,
-                                  [HAP_DCVS_VCORNER_SVS_PLUS] = HAP_DCVS_EXP_VCORNER_SVS_L1, [HAP_DCVS_VCORNER_NOM] = HAP_DCVS_EXP_VCORNER_NOM,
-                                  [HAP_DCVS_VCORNER_NOM_PLUS] = HAP_DCVS_EXP_VCORNER_NOM_L1, [HAP_DCVS_VCORNER_TURBO] = HAP_DCVS_EXP_VCORNER_TUR};
-  r.hmx_v2.target_corner = r.hmx_v2.min_corner = r.hmx_v2.max_corner = corner <= HAP_DCVS_VCORNER_TURBO ? same[corner] : HAP_DCVS_EXP_VCORNER_MAX;
-  r.hmx_v2.perf_mode = HAP_CLK_PERF_HIGH;
-#else
-  r.type = HAP_power_set_HMX, r.hmx.power_up = TRUE;  // its clock follows that of the core
-#endif
-  return err | HAP_power_set(&rt, &r);
+  const int err = HAP_power_set(&rt, &client) | HAP_power_set(&rt, &clocks) | HAP_power_set(&rt, &hvx);
+  return err | HAP_power_set(&rt, &hmx);
 }
 
 int rt_start(int corner, unsigned most) {
@@ -99,28 +74,24 @@ int rt_start(int corner, unsigned most) {
   }
   const int units = (qurt_hvx_get_units() >> 8) & 255;
   unsigned size = 8 << 20;
-  HAP_compute_res_query_VTCM(0, &size, 0, 0, 0);
+  compute_resource_query_VTCM(0, &size, 0, 0, 0);
   if (most && size > most) size = most;
   compute_res_attr_t a;
-  HAP_compute_res_attr_init(&a);
-  HAP_compute_res_attr_set_serialize(&a, 0);
-  HAP_compute_res_attr_set_vtcm_param_v2(&a, size, size, size);
-  HAP_compute_res_attr_set_hmx_param(&a, 1);
-  rt.ctx = HAP_compute_res_acquire(&a, 1000000);
+  compute_resource_attr_init(&a);
+  compute_resource_attr_set_serialize(&a, 0);
+  compute_resource_attr_set_vtcm_param_v2(&a, size, size, size);
+  compute_resource_attr_set_hmx_param(&a, 1);
+  rt.ctx = compute_resource_acquire(&a, 1000000);
   if (!rt.ctx) return AEE_ENOMEMORY;
   void* p;
-  if (HAP_compute_res_attr_get_vtcm_ptr_v2(&a, &p, &size)) return AEE_ENOMEMORY;
+  if (compute_resource_attr_get_vtcm_ptr_v2(&a, &p, &size)) return AEE_ENOMEMORY;
   rt.vtcm = p, rt.vtcm_size = size;
   rt.threads = units > MAX_HVX ? MAX_HVX : units;
   pool.stop = false;
   atomic_store(&pool.seq, 0);
   const int prio = qurt_thread_get_priority(qurt_thread_get_id()) - 10;
   for (int i = 0; i < rt.threads + HELPERS; ++i) {
-    qurt_thread_attr_t t;
-    qurt_thread_attr_init(&t);
-    qurt_thread_attr_set_stack_addr(&t, pool.stack[i]);
-    qurt_thread_attr_set_stack_size(&t, sizeof(pool.stack[i]));
-    qurt_thread_attr_set_priority(&t, prio < 1 ? 1 : prio);
+    qurt_thread_attr_t t = {QURT_THREAD_ATTR_DEFAULTS, .priority = prio < 1 ? 1 : prio, .stack_size = sizeof(pool.stack[i]), .stack_addr = pool.stack[i]};
     if (qurt_thread_create(&pool.thread[i], &t, worker, (void*)i)) return AEE_EFAILED;
   }
   return 0;
@@ -173,11 +144,11 @@ void rt_stop(void) {
   qurt_futex_wake(&pool.seq, THREADS);
   int s;
   for (int i = 0; i < rt.threads + HELPERS; ++i) qurt_thread_join(pool.thread[i], &s);
-  HAP_compute_res_release(rt.ctx);
+  compute_resource_release(rt.ctx);
   rt.ctx = 0;
 }
-bool rt_hmx_lock(void) { return !HAP_compute_res_hmx_lock(rt.ctx); }
-void rt_hmx_unlock(void) { HAP_compute_res_hmx_unlock(rt.ctx); }
+bool rt_hmx_lock(void) { return !compute_resource_hmx_lock(rt.ctx); }
+void rt_hmx_unlock(void) { compute_resource_hmx_unlock(rt.ctx); }
 
 // 32 pixels x 32 channels by twice the unit matrix. The values are 1 to 1024
 static uint16_t fp16_of(int n) {
