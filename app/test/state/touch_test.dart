@@ -142,4 +142,31 @@ void main() {
     bench.time.flushMicrotasks();
     expect(bench.player.commands, contains(equals(paused)));
   });
+
+  film('a film that nobody sees has no network, so that another app can have the units of the phone', (
+    bench,
+    touch,
+    handheld,
+  ) {
+    bench.plays(const Media());
+    expect(bench.player.smoothed.last, isNotNull);
+    bench.playback.hide();
+    bench.time.flushMicrotasks();
+    expect(bench.player.smoothed.last, isNull);
+    bench.playback.show();
+    bench.time.flushMicrotasks();
+    expect(bench.player.smoothed.last, isNotNull);
+
+    // Nor one whose small window is closed
+    bench.playback
+      ..small = true
+      ..hide();
+    bench.time.flushMicrotasks();
+    expect(bench.player.smoothed.last, isNotNull);
+    bench.player.commands.clear();
+    handheld.larger.add(null);
+    bench.time.flushMicrotasks();
+    expect(bench.player.smoothed.last, isNull);
+    expect(bench.player.commands, contains(equals(['set_property', 'pause', true])));
+  });
 }

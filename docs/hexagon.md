@@ -14,7 +14,7 @@ The GPU then computes alone. The reason is in the log (logcat, tag `rife`) and i
 
 - **At the start.** The DSP is checked with the test picture of the model like the matrix kernels of the GPU ([vulkan.md](vulkan.md)). The order is: GPU and DSP, the GPU alone, its plain kernels. What is remembered names the DSP and a
   number made of its program (`matrix 64x64x16 + Hexagon v81 1f3a5c7e`), so neither the picture of the GPU alone nor that of another build answers for it. A wrong picture is final until library or driver change.
-- **It does not start**, perhaps because another program has it: this film goes without, the next one asks again.
+- **It does not start**, perhaps because another program has it: this film goes without, the next one asks again. So an app closes the network of a film that nobody sees any more: a paused one has the DSP too.
 - **While a film plays** its call returns an error, or no answer comes for a second. The process on the DSP is then ended, and a second engine for the GPU alone is made ready on a thread; until then `rife_pick_level` returns -1 and
   the film shows its own frames. A program that converts a film waits instead and gets every new frame. The next film checks the DSP again; after three such failures it stays off.
 

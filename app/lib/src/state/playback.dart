@@ -119,7 +119,10 @@ class Playback extends ChangeNotifier {
         _changed();
       }),
       ?handheld?.interruptions.listen((_) => pause()),
-      ?handheld?.enlarged.listen((_) => small = false),
+      ?handheld?.enlarged.listen((_) {
+        small = false;
+        if (_hidden) hide(); // its small window was closed
+      }),
       ?handheld?.shrunk.listen((_) {
         if (_status.address == null || _small) return; // a video of a page, or asked for here
         _small = true;
@@ -413,15 +416,23 @@ class Playback extends ChangeNotifier {
     pause();
   }
 
-  /// Another app has taken the place of this one. A window on a computer plays on when it is covered, a phone does not.
+  /// Whether another app has the place of this one.
+  bool _hidden = false;
+
+  /// Another app has taken the place of this one. A window on a computer plays on when it is covered, a phone does not: the network goes, as only one app
+  /// at a time can have the DSP.
   Future<void> hide() async {
+    _hidden = true;
     if (handheld == null || _small) return;
     speedTest.rest();
+    _changed();
     await pause();
   }
 
   /// This one is back.
   void show() {
+    _hidden = false;
+    _changed();
     controls.wake(); // the film is paused on a phone, and a still picture alone looks as if it hung
     speedTest.goOn();
   }
@@ -566,7 +577,8 @@ class Playback extends ChangeNotifier {
     final model = models.current?.file;
     // The size of the video decides about the level, so it is known first. A filter that fails while a video is opened ends it
     final known = _status.width > 0 && _former == null;
-    final wants = model != null && smooth && speedTest.wrong == null && _notSmooth == null && known;
+    final seen = handheld == null || !_hidden || _small;
+    final wants = seen && model != null && smooth && speedTest.wrong == null && _notSmooth == null && known;
     final rate = byHand == null && _limit.exhausted && _status.suits(48) ? 48 : fps;
     final wanted = wants ? (_status.screen, model, rate == 60 ? null : rate) : null;
     if (wanted == _told) return;
