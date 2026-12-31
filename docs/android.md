@@ -134,11 +134,20 @@ What `Vulkan::ask_for_clock` (`src/engine/vulkan/android.cpp`) does, once for ea
   a second process did it in 14 of 15 films, opening the notifications in some. The app cannot ask again (`EINVAL`), and a new context of the app does not bring the limit back.
 - **The Vulkan driver asks for the highest clock** with every submission in which a kernel runs (`KGSL_PROP_PWR_CONSTRAINT`), whatever the queue, its priority, the size of the work or the kind of command buffer. It stops for good
   when the queue has drawn once: a render pass with an attachment that it clears; an empty one, a copy or a blit does not count. So the engine draws 16 x 16 pixels at the start, in the queue that can do both.
-- **Then it asks for its own clock**: `KGSL_PROP_PWR_CONSTRAINT` takes a share of the highest clock in percent, as the lowest one for a context. 58% gives 726 MHz where the limit does not hold. Without this the clock falls to 380 MHz between frames,
+- **Then it asks for its own clock**: `KGSL_PROP_PWR_CONSTRAINT` takes a share of the highest clock in percent, as the lowest one for a context. The engine reads the highest frequency from
+  `/sys/class/kgsl/kgsl-3d0/gpu_available_frequencies` or `devfreq/available_frequencies` in the same directory. If both are hidden, the Adreno 840 keeps its tested playback setting:
+  divide the requested MHz by 1200 to get the fraction, so 700 asks for 58%. This calibration is used only for the floor. Other GPUs with neither table get only the process limit in MHz.
+  On the OnePlus 15, 58% gives 726 MHz where the limit does not hold. Without this the clock falls to 380 MHz between frames,
   and a new frame takes 19 ms instead of 14. After another program the clock comes back by itself in 1 to 3 s
   when the work comes every 17 to 36 ms, as in a film; with one piece of 8 ms every 40 or 50 ms it stayed at 967 MHz or above in the shell, and why is not known.
 - GPUs whose clock the kernel sets, not the GPU's own controller, take no percentage. There the engine leaves the driver as it is.
 - `VK_QCOM_queue_perf_hint` is made for this; the driver of this phone (0842.21) does not have it.
+
+[Android](https://android.googlesource.com/platform/system/sepolicy/+/refs/heads/main/private/app.te#393) lets ordinary non-isolated apps issue ioctls on `gpu_device` and read files of type `sysfs_gpu`.
+The public SM8850 policy labels [the device](https://github.com/OnePlus-SM8850-Development/android_device_qcom_sepolicy_vndr/blob/db60f9a4dae1819f54ad802cb71d5c2c45536b98/generic/vendor/common/file_contexts#L69)
+`gpu_device`, but [the frequency table](https://github.com/OnePlus-SM8850-Development/android_device_qcom_sepolicy_vndr/blob/db60f9a4dae1819f54ad802cb71d5c2c45536b98/generic/vendor/common/genfs_contexts#L170)
+`vendor_sysfs_kgsl`. Access from the shell says nothing about access from an app. Neither the [KGSL properties](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8850/blob/oneplus/sm8850_b_16.0.0_oneplus_15/vendor/qcom/opensource/graphics-kernel/include/uapi/linux/msm_kgsl.h#L326-L364)
+nor [Vulkan's queue hint](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceQueuePerfHintPropertiesQCOM.html) give the maximum in MHz.
 
 `bench/clock` checks it with a second process. The clock can be read without root: `kgsl_buslevel` and `kgsl_pwrlevel` in `/sys/kernel/tracing/events/kgsl` carry the
 level, 0 for 1200 MHz, 5 for 726 and 6 for 646.

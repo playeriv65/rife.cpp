@@ -9,6 +9,7 @@
 #include <cerrno>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <iterator>
 #include <string>
 
@@ -60,7 +61,7 @@ static int ask_at_most(int file, int megahertz) {
 }
 
 std::set<DriverContext> driver_contexts() {
-  constexpr uint32_t kMost = 1024;  // the driver has 819
+  constexpr uint32_t kMost = 1024;  // bound the probe: each id is checked with the driver
   std::set<DriverContext> all;
   std::error_code none;
   for (const auto& entry : fs::directory_iterator("/proc/self/fd", none)) {
@@ -74,11 +75,19 @@ std::set<DriverContext> driver_contexts() {
 }
 
 void Vulkan::ask_for_clock(int megahertz) {
-  constexpr int kHighest = 1200;  // MHz, of an Adreno 840; no program can ask the driver for it
-  const uint32_t percent = static_cast<uint32_t>(std::clamp(100 * megahertz / kHighest, 2, 100));
+  if (contexts_.empty()) return;
+  uint64_t highest = 0;
+  for (const char* path : {"/sys/class/kgsl/kgsl-3d0/gpu_available_frequencies", "/sys/class/kgsl/kgsl-3d0/devfreq/available_frequencies"}) {
+    std::ifstream frequencies(path);
+    for (uint64_t hz; frequencies >> hz;) highest = std::max(highest, hz);
+    if (highest) break;
+  }
+  // SELinux can hide both tables. Keep the tested playback curve on this GPU (700 MHz requests a 58% floor, docs/android.md).
+  if (!highest && d.name == "Adreno (TM) 840") highest = 1200000000;
+  const uint32_t percent = highest ? static_cast<uint32_t>(std::clamp<uint64_t>(100000000ull * megahertz / highest, 2, 100)) : 0;
   const auto ask_all = [&] { return std::all_of(contexts_.begin(), contexts_.end(), [&](const DriverContext& c) { return !ask_at_least(c, &percent); }); };
   // Older GPUs know the lowest and the highest clock only: there the driver goes on as it wants
-  if (contexts_.empty() || !ask_all()) return;
+  if (percent && !ask_all()) return;
 
   // The Vulkan driver asks for the highest clock with every submission that computes, until the queue has drawn once: a pass with an attachment that it clears.
   // Then it takes its last request back, so ours comes after it. A limit alone is not enough: the GPU drops it as soon as another program uses it, and until it
@@ -120,7 +129,7 @@ void Vulkan::ask_for_clock(int megahertz) {
   }
   ::function<PFN_vkDestroyRenderPass>(*this, "vkDestroyRenderPass")(dev, pass, nullptr);
   check(made, "framebuffer");
-  ask_all();
+  if (percent) ask_all();
   ask_at_most(contexts_.begin()->file, megahertz);  // the GPU has just worked and is awake
 }
 
@@ -238,8 +247,7 @@ const SystemBuffers::Imported& SystemBuffers::import(AHardwareBuffer* buffer, bo
   Vulkan::check(vk_.CreateImage(vk_.dev, &image, nullptr, &b->image), "image of a buffer of the system");
   const VkMemoryDedicatedAllocateInfo alone = {VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO, nullptr, b->image};
   const VkImportAndroidHardwareBufferInfoANDROID from = {VK_STRUCTURE_TYPE_IMPORT_ANDROID_HARDWARE_BUFFER_INFO_ANDROID, &alone, buffer};
-  uint32_t type = 0;
-  while (!(properties.memoryTypeBits >> type & 1)) ++type;
+  const auto type = static_cast<uint32_t>(vk_.memory_type(properties.memoryTypeBits, 0));
   const VkMemoryAllocateInfo allocation = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &from, properties.allocationSize, type};
   Vulkan::check(vk_.AllocateMemory(vk_.dev, &allocation, nullptr, &b->memory), "memory of a buffer of the system");
   Vulkan::check(vk_.BindImageMemory(vk_.dev, b->image, b->memory, 0), "memory of a buffer of the system");
