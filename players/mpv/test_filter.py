@@ -195,7 +195,7 @@ def test_a_quality_has_the_time_of_the_frames_that_are_not_new(play, film, monke
     monkeypatch.setenv('RIFE_STUB_MS', str(ms))  # of the best level
     mpv = play(film(source), display=60, share=share)
     assert mpv.until(lambda: int(mpv.said.get('made', 0)) > 60)
-    assert (mpv.said['level'] == 'all/1') == fits, mpv.said
+    assert (mpv.said['level'] == 'full-2') == fits, mpv.said
 
 
 def test_nothing_is_made_where_nothing_moves(play, film):
@@ -270,12 +270,12 @@ def test_the_film_goes_on_while_the_network_is_compiled(play, film, monkeypatch)
     assert mpv.said['state'] == 'opening' and mpv.said['made'] == '0'
     assert abs(mpv['time-pos'] - at - (time.monotonic() - began)) < 0.2
     mpv.reaches('working')
-    assert mpv.until(lambda: mpv.said['level'] == 'all/1') and mpv.said['left-out'] == '0'
+    assert mpv.until(lambda: mpv.said['level'] == 'full-2') and mpv.said['left-out'] == '0'
     mpv.command('vf-command', 'rife', 'level', 'smooth')
     mpv.reaches('opening')
     mpv.shows(24)
     mpv.reaches('working')
-    assert mpv.until(lambda: mpv.said['level'] == 'all/0'), mpv.said
+    assert mpv.until(lambda: mpv.said['level'] == 'full-1'), mpv.said
     mpv.shows(60)
     times = [float(t) for t in re.findall(r'pts_time:([0-9.]+)', mpv.log.read_text())]
     assert max(b - a for a, b in zip(times, times[1:], strict=False)) < 0.05
@@ -327,9 +327,9 @@ def test_changes_while_it_plays(play, film):
     mpv = play(film('24'), display=60)
     mpv.reaches('working')
     mpv.command('vf-command', 'rife', 'level', 'smooth')
-    assert mpv.until(lambda: mpv.said['level'] == 'all/0'), mpv.said
+    assert mpv.until(lambda: mpv.said['level'] == 'full-1'), mpv.said
     mpv.command('vf-command', 'rife', 'level', 'quality')  # step by step, ten seconds each
-    assert mpv.until(lambda: mpv.said['level'] != 'all/0'), mpv.said
+    assert mpv.until(lambda: mpv.said['level'] != 'full-1'), mpv.said
     mpv.command('vf-command', 'rife', 'enabled', 'no')
     mpv.reaches('off')
     mpv.shows(24)
