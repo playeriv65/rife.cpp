@@ -24,7 +24,8 @@ if (Rife.isSupported()) {
 ```
 
 - The frames that go in have any times, such as the delays of an animation, and those that come out have the wanted rate, or the times that you name (`timesUs`). A given frame comes out as it was, and a cut to another scene stays a cut.
-- A film may be of any length: three frames are held at a time. Cancel the coroutine and all is freed.
+- Finish or cancel Kotlin collection, or close the Java `Rife.Frames` iterator, then close `Rife`.
+- Release inputs and each new bitmap after their last use (`Frame.done` for the three inputs held at a time with unbuffered Kotlin collection), leaving borrowed output buffers to the library.
 - Bitmaps of any configuration, transparent ones too. Buffers of a decoder with 8 or 10 bits, or RGBA; no pixels pass through the CPU then. Buffers need the GPU.
 - `Rife.Level`: `QUALITY` (default on a GPU), `BALANCED` (default on the processor) or `SMOOTH`, [docs/levels.md](../docs/levels.md). `Rife.Device`: `GPU` or `PROCESSOR`, chosen for you unless you name one.
 - The first new frame on a GPU waits for its driver, which compiles the kernels; they stay in the folder that you name. `Rife.warmUp(model, folder)` after the download of the model has that done in the background.

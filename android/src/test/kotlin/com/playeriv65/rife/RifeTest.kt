@@ -50,6 +50,15 @@ class RifeTest {
 
     @Test fun `every picture has its time`() = everyPictureHasItsTime()
 
+    @Test fun `closing the iterator drops a new bitmap already fetched by hasNext`() {
+        val input = listOf(Rife.Frame(picture(), 0), Rife.Frame(picture(), 40_000))
+        rife.use {
+            val frames = it.frames(input, listOf(20_000L))
+            frames.use { assertTrue(it.hasNext()) }
+            assertThrows(NoSuchElementException::class.java) { frames.next() }
+        }
+    }
+
     @Test fun `a buffer of a decoder is taken for what it says, and RGBA has all codes`() = runBlocking {
         fun frame(format: Int, time: Long, full: Boolean = false) = Rife.Frame(HardwareBuffer(4, 2, format), 4, 2, time, fullRange = full)
         val out = HardwareBuffer(4, 2, 1)

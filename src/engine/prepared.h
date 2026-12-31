@@ -11,6 +11,7 @@
 #include "../core/failure.h"
 #include "copies.h"
 #include "rife.h"
+#include "storage.h"
 
 // What the engine has of each, by the numbers of the frames. When one is released, the next one takes its place, so there are as many as there ever were frames
 // at the same time. A place does not move
@@ -59,7 +60,7 @@ class Prepared {
 
 // A copy as it was given, for an engine that computes from the memory of the computer
 struct HostCopy {
-  std::vector<char> bytes;
+  CpuStorage<char> bytes;
   rife_frame frame = {};
 
   void take(const rife_video& v, const rife_frame& f, Copies& copies) {
