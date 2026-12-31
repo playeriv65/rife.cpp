@@ -23,8 +23,8 @@ struct MatrixSteps {
   }
 };
 
-// Of the steps on fp16 that a driver lists, those that the kernels are written for (kernels.txt): the most pixels, then the fewest outputs, and fp32 sums where
-// it has them. M is 0 if there are none
+// Of the steps on fp16 that a driver lists, those that the kernels are written for (kernels.txt): the most pixels, then the fewest outputs, with the
+// accumulator of matrix.slang. M is 0 if there are none
 inline MatrixSteps choose(const std::vector<MatrixStep>& listed) {
   const auto has = [&](int M, int N, int K, bool fp32) {
     return std::any_of(listed.begin(), listed.end(), [&](const MatrixStep& s) { return s.M == M && s.N == N && s.K == K && s.fp32 == fp32; });
@@ -32,11 +32,11 @@ inline MatrixSteps choose(const std::vector<MatrixStep>& listed) {
   static constexpr struct {
     int M, N;
   } kKernels[] = {{64, 64}, {16, 8}, {16, 16}, {8, 8}, {8, 16}};
-  for (const auto& [M, N] : kKernels)
-    for (const bool fp32 : {true, false}) {
-      if (!has(M, N, 16, fp32)) continue;
-      if (M != 16 || N != 8) return {M, N, {16}, fp32};
-      if (has(16, 8, 8, fp32) && has(16, 16, 16, fp32)) return {M, N, {16, 8}, fp32};  // the encoder takes 16 x 16 x 16
-    }
+  for (const auto& [M, N] : kKernels) {
+    const bool fp32 = M != 64;
+    if (!has(M, N, 16, fp32)) continue;
+    if (M != 16 || N != 8) return {M, N, {16}, fp32};
+    if (has(16, 8, 8, fp32) && has(16, 16, 16, fp32)) return {M, N, {16, 8}, fp32};  // the encoder takes 16 x 16 x 16
+  }
   return {};
 }

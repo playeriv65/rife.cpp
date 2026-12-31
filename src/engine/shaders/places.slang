@@ -5,7 +5,7 @@
 #include "common.slang"
 static const int PLACES = 0, FILTER_ROWS = 1;
 #include "matrix.slang"
-BIND(0) StructuredBuffer<float> numbers;
+BIND(0) StructuredBuffer<Sum> numbers;
 BIND(1) RWStructuredBuffer<int> o;
 #ifdef ROWS
 BIND(2) StructuredBuffer<half> numbers16;  // the same numbers
@@ -13,7 +13,7 @@ BIND(2) StructuredBuffer<half> numbers16;  // the same numbers
 
 [shader("compute")]
 [numthreads(LANES, 1, 1)]
-void main() {
+void main(uint index : SV_GroupIndex) {
 #ifdef ROWS
   typealias Sums8 = CoopMat<Sum, MemoryScope.Subgroup, M, 8, CoopMatMatrixUse.MatrixAccumulator>;
   const Sums c = Sums.Load<CoopMatMatrixLayout.RowMajor>(numbers, 0u, 16u);
@@ -21,28 +21,53 @@ void main() {
   const FactorA p = FactorA.Load<CoopMatMatrixLayout.RowMajor>(numbers16, 0u, 16u);
   const FactorB q = LOAD_B(numbers16, 0);
   const int lane = int(WaveGetLaneIndex());
-  // By columns: the kernels leave B to the driver; that a lane has two inputs of one output is what tells how to store the filter
-  bool rows = int(c.GetLength()) == 8, columns = int(d.GetLength()) == 4 && int(q[1]) == int(q[0]) + 16;
-  if (rows)
-    UNROLL for (int e = 0; e < 8; ++e) rows = rows && int(c[e]) == place(lane, e) && int(p[e]) == place(lane, e) && int(q[e]) == place(lane, e);
-  if (int(d.GetLength()) == 4)
-    UNROLL for (int e = 0; e < 4; ++e) {
-      const bool right = int(d[e]) == ((lane >> 2) + (e >> 1) * 8) * 8 + (lane & 3) * 2 + (e & 1);
-      rows = rows && right;
-      columns = columns && right;
-    }
-  o[lane] = rows ? 1 : columns ? 2 : 0;
   typealias Filter = CoopMat<half, MemoryScope.Subgroup, 16, 8, CoopMatMatrixUse.MatrixB>;
   const Filter f = Filter.Load<CoopMatMatrixLayout.RowMajor>(numbers16, 0u, 8u);
-  UNROLL for (int e = 0; e < 4; ++e) o[LANES + lane * 4 + e] = int(f[e]);
-  bool second = true, fourth = true;
-  UNROLL for (int e = 0; e < 8; ++e) {
-    second = second && int(p[e]) == place(lane, e);
-    fourth = fourth && int(p[e]) == place(lane, (e & 1) + (e >> 2) * 2 + (e >> 1 & 1) * 4);
+  if (c.GetLength() != 8 || d.GetLength() != 4 || p.GetLength() != 8 || q.GetLength() != 8 || f.GetLength() != 4) {
+    o[lane] = 0;
+    return;
   }
+  // Extract every matrix element before any lane-dependent condition.
+  bool rows = true, columns = int(q[1]) == int(q[0]) + 16, second = true, fourth = true;
+  UNROLL for (int e = 0; e < 8; ++e) {
+    const int a = int(p[e]), b = int(q[e]), sum = int(c[e]), expected = place(lane, e);
+    rows = rows && sum == expected && a == expected && b == expected;
+    second = second && a == expected;
+    fourth = fourth && a == place(lane, (e & 1) + (e >> 2) * 2 + (e >> 1 & 1) * 4);
+  }
+  UNROLL for (int e = 0; e < 4; ++e) {
+    const bool right = int(d[e]) == ((lane >> 2) + (e >> 1) * 8) * 8 + (lane & 3) * 2 + (e & 1);
+    rows = rows && right;
+    columns = columns && right;
+    o[LANES + lane * 4 + e] = int(f[e]);
+  }
+  o[lane] = rows ? 1 : columns ? 2 : 0;
   o[LANES * 5 + lane] = second ? 2 : fourth ? 4 : 0;
 #else
   const Sums c = Sums.Load<CoopMatMatrixLayout.RowMajor>(numbers, 0u, uint(N));
-  [loop] for (int e = 0; e < HELD; ++e) o[int(WaveGetLaneIndex()) + LANES * e] = int(c.GetLength()) == HELD ? int(c[e]) : -1;
+#ifdef CHECK_INT8
+  typealias Totals = CoopMat<int, MemoryScope.Subgroup, M, N, CoopMatMatrixUse.MatrixAccumulator>;
+  const Totals totals = Totals(c);
+  if (totals.GetLength() != HELD) {
+    o[index] = -1;
+    return;
+  }
+#endif
+  if (c.GetLength() != HELD) {
+    o[index] = -1;
+    return;
+  }
+  [loop] for (int e = 0; e < HELD; ++e) {
+    int value = int(c[e]);
+#ifdef CHECK_INT8
+    const int sum = totals[e];
+    if (sum != value) value = -1;
+#endif
+#if M == 64
+    o[int(index) * N + e] = value;
+#else
+    o[int(WaveGetLaneIndex()) + LANES * e] = value;
+#endif
+  }
 #endif
 }

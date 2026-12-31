@@ -37,7 +37,7 @@ Remembered remembered(const std::string& gpu_id, const std::string& driver, cons
       int places = 0;
       Cuts::Cut c = {};
       std::getline(s, text, '\t');
-      if (s >> places >> c[0] >> c[1] >> c[2]) r.tuning.cuts.layers[text][places] = c;
+      if (s >> places >> c[0] >> c[1] >> c[2] && places > 0) r.tuning.cuts.layers[text][places] = c;
     } else if (rife_gain g = {}; s >> g.width >> g.height >> g.before_ms >> g.after_ms >> g.lines >> g.blocks) {
       r.tuning.gains.push_back(g);
     }

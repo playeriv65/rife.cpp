@@ -150,5 +150,3 @@ rife_change compare(const Cells& a, const Cells& b) {
   for (size_t i = 0; i < a.means.size(); ++i) c.brightest = std::max(c.brightest, std::abs(a.means[i] - b.means[i]));
   return c;
 }
-
-rife_change rife_compare(const rife_video* video, const rife_frame* a, const rife_frame* b) { return compare(cells_of(*video, *a), cells_of(*video, *b)); }

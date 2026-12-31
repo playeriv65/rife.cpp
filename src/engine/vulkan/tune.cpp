@@ -95,41 +95,6 @@ class Tuner {
   static double total(const std::vector<double>& ms) { return std::accumulate(ms.begin(), ms.end(), 0.); }
   [[noreturn]] static void busy() { throw Failure(RIFE_BUSY, "other programs use the GPU, or its clock does not settle; nothing is changed"); }
 
-  std::vector<Cuts::Cut> ways(const std::string& layer, bool layouts) const {
-    const Device& d = vk.d;
-    if (layouts) {
-      if (layer == Cuts::kOutput) return {{-1}, {64}, {256}};
-      const bool large = layer == Cuts::kEncoder || layer == Cuts::kFull;
-      std::vector<Cuts::Cut> all;
-      if ((large || d.plain) && d.map_images) {
-        all.push_back({Cuts::BUFFERS});
-        if (d.plain) all.push_back({Cuts::TEXELS});
-        if (large) {
-          all.push_back({Cuts::PLANE_MAPS});
-          all.push_back({Cuts::PLANE_MAPS, 32, 16});
-          all.push_back({Cuts::PLANE_MAPS, 256, 256});
-        }
-      }
-      if (!large && d.chip_memory && !d.plain) all.insert(all.end(), {{Cuts::BUFFERS}, {Cuts::ON_CHIP}});
-      if (weights.model.rgb && (d.rows() || d.generation) && layer != Cuts::kEncoder) all.insert(all.end(), {{Cuts::FUSED}, {Cuts::SEPARATE}});
-      return all;
-    }
-#ifdef RIFE_METAL
-    return {{4, 1, 4}, {4, 2, 4}, {4, 4, 4}, {4, 8, 4}, {2, 1, 4}, {2, 4, 4}, {4, 1, 2}, {4, 4, 2}, {2, 1, 2}, {2, 2, 2}, {2, 8, 2}, {3, 1, 4}, {3, 2, 4}};
-#endif
-    if (d.interleaved)
-      return {{1, 8, 1}, {2, 8, 1}, {1, 4, 2}, {2, 4, 2}, {1, 2, 2}, {2, 2, 2}, {3, 2, 2}, {4, 2, 2}, {1, 1, 2}, {2, 1, 2}, {3, 1, 2}, {4, 1, 2}};
-    if (!d.plain && layer.rfind("plain ", 0) != 0) {
-      if (d.lane_is_row()) return {{1}, {24}, {96}};
-      return {{1, 8, 1}, {2, 8, 1}, {2, 4, 2}, {2, 1, 4}, {4, 1, 4}, {8, 1, 1}, {3, 1, 2}, {4, 1, 2}, {3, 3, 2}, {4, 2, 2}, {2, 3, 2}};
-    }
-    std::vector<Cuts::Cut> all = {{8, 32}, {16, 4}, {8, 8}, {32, 1}, {16, 8}, {16, 16}, {32, 8}, {32, 2}, {8, 16}};
-    if (d.addresses) all.push_back({0, 0, d.pointers ? 1 : 2});
-    if (d.sets_lanes && !d.matrix)
-      for (int lanes = std::max(4, d.least_lanes); lanes <= d.most_lanes; lanes *= 2) all.push_back({0, 0, lanes});
-    return all;
-  }
-
   // For the layers of a level that no other one had: every way in turn, inside of whole frames
   void choose(const Shown& l, bool layouts) {
     using Layer = std::pair<std::string, int>;
@@ -140,7 +105,7 @@ class Tuner {
       const Layer key{x.layer, x.places};
       if (x.layer.empty() || choices.count(key) || cuts.layers[x.layer].count(x.places)) continue;
       auto& list = choices[key];
-      list = ways(x.layer, layouts);
+      list = Network::ways(vk.d, weights.model.rgb, x.layer, layouts);
       count = std::max(count, list.size());
     }
     if (!count) return;

@@ -89,7 +89,7 @@ def test_the_motion_is_found(kit, small_model, method, kind, bits):
 
 
 @pytest.mark.parametrize(
-    'area', [(322, 34, 201, 160), (322, 0, W - 322, H)]
+    'area', [(322, 34, 201, 160), (322, 0, 2**31 - 1, H)]
 )  # the second: the network makes only the rest
 @pytest.mark.parametrize('method', METHODS)
 def test_only_the_area_changes(kit, small_model, method, area):
@@ -152,6 +152,6 @@ def test_what_cannot_be_is_refused(kit, small_model):
     with kit.open(small_model, Video(W, H, 8, 1, 1)) as network:
         with pytest.raises(Exception, match='no such method'):
             beside(network, 'svp', a, b)
-        for area in ((0, 0, 0, H), (-2, 0, 8, 8)):
+        for area in ((0, 0, 0, H), (-2, 0, 8, 8), (2**31 - 1, 0, 1, H)):
             with pytest.raises(Exception, match='area'):
                 beside(network, 'dis', a, b, area=area)

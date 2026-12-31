@@ -225,6 +225,19 @@ def test_maps_of_encoder_and_last_block_are_chosen_separately(engine, opened, tm
         assert psnr(buffers[i], [torch.from_numpy(u) / 255 for u in images[i]], 255) > 55
 
 
+@of_vulkan
+def test_invalid_output_cut(engine, opened, tmp_path):
+    """A row step of ten makes adjacent eight-row workgroups write the same pixels."""
+    video = Video(256, 128, 8, 0, 0, 1)
+    gpu = engine.describe_gpu(engine.gpu(GPU) if GPU else 0).contents
+    with opened(video) as network:
+        header = '\t'.join(('blocks', gpu.driver.decode(), engine.version(), network.kernels()))
+    (tmp_path / f'tuned-{gpu.id.decode()}.txt').write_text(header + '\ncut\toutput rows\t32768\t10\t0\t0\n')
+    a, b = pictures(2, 128, 256)
+    with pytest.raises(Error, match='cut'), opened(video) as network:
+        network.interpolate(rgb(a, 1), rgb(b, 2))
+
+
 def test_every_cut_computes_the_same(engine, opened, tmp_path):
     if isinstance(engine, OnProcessor):
         pytest.skip('the processor has no cuts')
@@ -235,8 +248,10 @@ def test_every_cut_computes_the_same(engine, opened, tmp_path):
             return network.kernels(), network.interpolate(rgb(a, 1), rgb(b, 2))
 
     kernels, usual = made()
-    if kernels == 'plain':
-        cuts = [(8, 32, 0), (0, 0, 1)]
+    if kernels.startswith('plain'):
+        cuts = [(8, 32, 0), (32, 1, 0)]
+        if os.environ.get('RIFE_STEP') in ('plain', 'plain fp32'):
+            cuts.append((0, 0, 1))
     else:
         cuts = [(1, 0, 0)] if '64x64' in kernels else [(1, 8, 1), (2, 3, 2)]
         cuts = cuts[:1] if BACKEND == 'cuda' else cuts  # nobody has compiled the other one for it
@@ -726,6 +741,35 @@ def test_floating_point_is_computed_as_the_nearest_of_16_bits(opened):
 
 
 @one_step
+def test_ends_of_an_interval(opened):
+    pictures_ = pictures(2, 64, 128)
+    frames = [rgb(p, i) for i, p in enumerate(pictures_)]
+    with opened(Video(128, 64, 8, 0, 0, 1), output_filter='bilinear') as network:
+        for i in (0, 1):
+            for outputs in (1, 0):
+                np.testing.assert_array_equal(network.interpolate(*frames, i, outputs=outputs), pictures_[i])
+            near = np.nextafter(np.float32(i), np.float32(1 - i))
+            assert np.abs(np.stack(network.interpolate(*frames, near)).astype(int) - pictures_[i]).max() <= 1
+
+
+@one_step
+def test_misaligned_rows(opened):
+    h, w = 64, 129
+    data = np.zeros((h, w, 3), np.float32)
+    bad = np.ndarray(data.shape, data.dtype, buffer=bytearray(data.nbytes + 1), offset=1)
+    with opened(Video(w, h, 32, 0, 0, 1, order=1)) as network:
+        with pytest.raises(Error, match='align'):
+            network.passed(frame([bad]))
+        with pytest.raises(Error, match='align'):
+            network.interpolate(frame([data]), frame([data], 1), out=[bad])
+        for stride in (data.strides[0] - 4, data.strides[0] + 1, -sys.maxsize - 1):
+            f = frame([data])
+            f.stride[0] = stride
+            with pytest.raises(Error, match='stride|align'):
+                network.prepare(f, 0)
+
+
+@one_step
 def test_a_single_output_has_a_run_of_its_own(opened, model):
     """50 to 60 frames per second: one output between two frames. The caller says so, or how many there are; what came before says nothing"""
     frames = pictures(3, 128, 256)
@@ -939,7 +983,7 @@ def matrix_steps_on_integers(gpu):
     return next(f['value'] for f in json.loads(said.stdout)['features'] if f['id'] == 'matrix_int8').split(', ')
 
 
-@pytest.mark.parametrize('engine', [None] if GPU else ['16', '16 fp32'], indirect=True)
+@pytest.mark.parametrize('engine', [None] if GPU else ['16', '16 rows'], indirect=True)
 @pytest.mark.parametrize('h, w, lines', [(256, 384, 0), (513, 300, 256)])
 def test_int8(engine, tmp_path, h, w, lines):
     """Against the same network in exact integers. Means that lie near a half fall to one side or the other, so the frames are not equal: as close to each other as the

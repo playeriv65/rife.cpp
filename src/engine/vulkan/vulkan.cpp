@@ -183,7 +183,7 @@ Device emulated(bool plain) {
   d.fp32_sums = step != "64";
   d.plain = step == "plain", d.addresses = !d.constant_registers && !d.texels, d.constant_registers |= d.lane_is_row();
   d.pointers = d.addresses, d.map_images = true;
-  d.integers = d.M == 16 && !d.plain && !rows;
+  d.integers = d.fused_encoder();
   if (rows) d.N = 8, d.K = {16, 8};
   for (int i = 0; i < 128; ++i) d.filter_places[i] = (i / 16 + (i % 4 / 2) * 8) * 8 + i / 4 % 4 * 2 + i % 2;  // as Turing
   d.second_pixel = 2;
@@ -635,12 +635,12 @@ void Vulkan::create_device() {
   if (instruments.wanted && d.most_waves && have.waves.subgroupSizeControl) wanted.waves.subgroupSizeControl = VK_TRUE, instruments.sized = true;
   wanted.small.shaderFloat16 = d.fp16;
   wanted.timeline.timelineSemaphore = have.timeline.timelineSemaphore, d.timelines = have.timeline.timelineSemaphore;
-  wanted.f.features.shaderStorageImageWriteWithoutFormat = have.f.features.shaderStorageImageWriteWithoutFormat;  // texture_out.slang
+  flags2_ = driver.version >= VK_API_VERSION_1_3 || want("VK_KHR_format_feature_flags2");
+  write_without_format_ = have.f.features.shaderStorageImageWriteWithoutFormat;
+  wanted.f.features.shaderStorageImageWriteWithoutFormat = write_without_format_;
   wanted.address.bufferDeviceAddress = d.addresses;
   if (have.small.shaderInt8 && have.storage8.storageBuffer8BitAccess)  // for models in 8 bit
     wanted.small.shaderInt8 = wanted.storage8.storageBuffer8BitAccess = VK_TRUE, d.bytes = true;
-  wanted.storage8.uniformAndStorageBuffer8BitAccess =
-      d.bytes && have.storage8.uniformAndStorageBuffer8BitAccess;  // the capability that slangc declares for them
   VkPhysicalDeviceCooperativeMatrixFeaturesKHR fm = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR, nullptr, VK_TRUE, VK_FALSE};
   VkPhysicalDeviceShaderClockFeaturesKHR fc = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CLOCK_FEATURES_KHR, nullptr, VK_TRUE, VK_TRUE};
   const auto add = [&](bool have, auto& features) {
@@ -722,7 +722,7 @@ PFN_vkVoidFunction Vulkan::function(const char* name) const {
 void Vulkan::destroy() {
   compiler_.reset();
   if (dev) {
-    if (DeviceWaitIdle) DeviceWaitIdle(dev);
+    if (DeviceWaitIdle) idle();
     // every function below was found, or nothing of its kind was made
     for (const VkQueryPool q : queries_) DestroyQueryPool(dev, q, nullptr);
     for (const VkFence x : fences_) DestroyFence(dev, x, nullptr);
@@ -943,6 +943,14 @@ VkImage Vulkan::make_image(int w, int h, VkFormat format, bool linear, VkImageUs
                                 0,
                                 nullptr,
                                 VK_IMAGE_LAYOUT_UNDEFINED};
+  if (!shared && !supports(ci)) refuse("the image format, tiling, usage or dimensions are not supported");
+  if (linear && format != VK_FORMAT_R32G32B32A32_UINT) {
+    INSTANCE(GetPhysicalDeviceFormatProperties);
+    VkFormatProperties p;
+    GetPhysicalDeviceFormatProperties(phys_, format, &p);
+    if (!(p.linearTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT))
+      refuse("it cannot filter linear images of format " + std::to_string(format));
+  }
   VkImage i = VK_NULL_HANDLE;
   check(CreateImage(dev, &ci, nullptr, &i), "image of " + std::to_string(w) + " x " + std::to_string(h));
   images_.push_back(i);
@@ -986,9 +994,15 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
     VkMemoryRequirements r;
     GetImageMemoryRequirements(dev, im.i, &r);
     alignment = std::max(alignment, r.alignment);
+    if (alignment > INT32_MAX) refuse("the image alignment exceeds the range of kernel indices");
     start.push_back(aligned(end, r.alignment));
+    if (r.size > INT32_MAX || start.back() > INT32_MAX - r.size || l.offset > r.size || l.rowPitch > r.size)
+      refuse("the linear images exceed the range of kernel indices");
     im.at = start.back() + l.offset, im.pitch = l.rowPitch, end = start.back() + r.size, types &= r.memoryTypeBits;
-    if (im.pitch % t.bytes) refuse("its images do not have whole texels per row");
+    if ((texels.size() == 1 && l.offset) || im.at % t.bytes || im.pitch % t.bytes || im.pitch < static_cast<size_t>(w) * t.bytes ||
+        im.pitch > (end - im.at) / h)
+      refuse("the offset, pitch or size of a linear image does not fit its buffer");
+    if (!v.empty() && texels[v.size() - 1].format == t.format && v.back().pitch != im.pitch) refuse("images that share a row pitch have different layouts");
     v.push_back(im);
   }
   whole->size = aligned(end, 256);
@@ -1102,15 +1116,43 @@ void Vulkan::ready(VkImage i, bool clear) {  // brings it to the layout of the k
   barrier(c);
 }
 
-bool Vulkan::imports(const VkImageCreateInfo& image, VkExternalMemoryHandleTypeFlagBits from) const {
+void Vulkan::require_buffer(VkBufferUsageFlags usage, VkExternalMemoryHandleTypeFlagBits kind, VkExternalMemoryFeatureFlagBits direction) const {
+  INSTANCE(GetPhysicalDeviceExternalBufferProperties);
+  const VkPhysicalDeviceExternalBufferInfo info = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_BUFFER_INFO, nullptr, 0, usage, kind};
+  VkExternalBufferProperties p = {VK_STRUCTURE_TYPE_EXTERNAL_BUFFER_PROPERTIES};
+  GetPhysicalDeviceExternalBufferProperties(phys_, &info, &p);
+  const auto& m = p.externalMemoryProperties;
+  if (!(m.compatibleHandleTypes & kind) || !(m.externalMemoryFeatures & direction)) refuse("it cannot share buffers of this usage and handle type");
+  if (m.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_DEDICATED_ONLY_BIT) refuse("shared buffers require dedicated allocations on this driver");
+}
+
+bool Vulkan::supports(const VkImageCreateInfo& image, VkExternalMemoryHandleTypeFlagBits from) const {
   INSTANCE(GetPhysicalDeviceImageFormatProperties2);
   const VkPhysicalDeviceExternalImageFormatInfo external = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO, nullptr, from};
-  const VkPhysicalDeviceImageFormatInfo2 of = {
-      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2, &external, image.format, image.imageType, image.tiling, image.usage, image.flags};
+  const VkPhysicalDeviceImageFormatInfo2 of = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2,
+                                               from != 0 ? &external : nullptr,
+                                               image.format,
+                                               image.imageType,
+                                               image.tiling,
+                                               image.usage,
+                                               image.flags};
   VkExternalImageFormatProperties how = {VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
-  VkImageFormatProperties2 all = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2, &how};
-  return GetPhysicalDeviceImageFormatProperties2(phys_, &of, &all) == VK_SUCCESS &&
-         (how.externalMemoryProperties.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT);
+  VkImageFormatProperties2 all = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2, from != 0 ? &how : nullptr};
+  const VkImageFormatProperties& p = all.imageFormatProperties;
+  return GetPhysicalDeviceImageFormatProperties2(phys_, &of, &all) == VK_SUCCESS && image.extent.width <= p.maxExtent.width &&
+         image.extent.height <= p.maxExtent.height && (p.sampleCounts & image.samples) &&
+         (from == 0 || (how.externalMemoryProperties.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT));
+}
+
+bool Vulkan::writes(VkFormat format) const {
+  INSTANCE(GetPhysicalDeviceFormatProperties2);
+  VkFormatProperties3 extended = {VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_3};
+  VkFormatProperties2 p = {VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2, flags2_ ? &extended : nullptr};
+  GetPhysicalDeviceFormatProperties2(phys_, format, &p);
+  if (!(p.formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT)) return false;
+  if (flags2_) return extended.optimalTilingFeatures & VK_FORMAT_FEATURE_2_STORAGE_WRITE_WITHOUT_FORMAT_BIT;
+  // Of the plane formats in shared.cpp only BGRA is outside the list for the device-wide feature.
+  return write_without_format_ && format != VK_FORMAT_B8G8R8A8_UNORM;
 }
 
 bool Vulkan::filters(VkFormat format, SamplerKind kind) const {
@@ -1199,8 +1241,6 @@ Launch Vulkan::launch(const Kernel& given, const std::string& role, const std::v
   Kernel kernel = given;
   std::array<uint32_t, 3> groups = {gx, gy, gz};
   if (instruments.change) instruments.change(kernel, groups, binds, args);
-  for (int i = 0; i < 3; ++i)
-    if (groups[i] > limits_.maxComputeWorkGroupCount[i]) refuse(kernel.name + " exceeds maxComputeWorkGroupCount");
   const std::string key = kernel.key();
   auto it = pipes_.find(key);
   if (it == pipes_.end()) {
@@ -1249,13 +1289,13 @@ void Vulkan::bind(const Launch& l, const std::vector<Bind>& binds) const {
 namespace {
 
 // The kernel as the driver gets it. Slang names the constants that hold the size of a group (LocalSizeId), for which a driver needs maintenance4: here their
-// values take that place. It declares UniformAndStorageBuffer16BitAccess for every storage buffer of fp16: no kernel has 16-bit values in a uniform buffer, so
-// StorageBuffer16BitAccess is what they need, and all that some drivers have (Adreno). And Float16 for the type alone, also where nothing is computed with it
+// values take that place. Slang declares uniform access even for 8- and 16-bit values used only in storage buffers. Ask only for storage access,
+// all that some drivers have (Adreno). And Float16 for the type alone, also where nothing is computed with it
 // (without `fp16`). It has no word for values that become fp16 by rounding to the nearest one (`round`)
 std::vector<uint32_t> adapted(const Spirv& kernel, const std::vector<int>& constants, bool fp16, bool round, uint32_t* group, uint64_t& shared) {
   constexpr uint32_t kHeader = 5, kExtension = 10, kEntryPoint = 15, kExecutionMode = 16, kCapability = 17, kConstant = 43, kSpecConstant = 50, kDecorate = 71,
                      kExecutionModeId = 331, kSpecId = 1, kLocalSize = 17, kLocalSizeId = 38, kRoundingModeRTE = 4467, kMode = 4462, kSpirv14 = 0x10400,
-                     kShader = 1, kFloat16 = 9, kStorage16 = 4433, kUniformAndStorage16 = 4434;
+                     kShader = 1, kFloat16 = 9, kStorage16 = 4433, kUniformAndStorage16 = 4434, kStorage8 = 4448, kUniformAndStorage8 = 4449;
   constexpr uint32_t kInt = 21, kFloat = 22, kVector = 23, kArray = 28, kPointer = 32, kVariable = 59, kWorkgroup = 4;
   const uint32_t* const from = kernel.all().data() + kernel.at;
   std::vector<uint32_t> code(from, from + kernel.words);
@@ -1267,6 +1307,7 @@ std::vector<uint32_t> adapted(const Spirv& kernel, const std::vector<int>& const
     const uint32_t kind = *at & 0xffff;
     if (kind == kCapability) {
       capabilities = i + 2;
+      if (at[1] == kUniformAndStorage8) code[i + 1] = kStorage8;
       if (at[1] == kUniformAndStorage16) code[i + 1] = kStorage16;
       if (at[1] == kFloat16 && !fp16) code[i + 1] = kShader;  // which it has already
     }
@@ -1280,7 +1321,7 @@ std::vector<uint32_t> adapted(const Spirv& kernel, const std::vector<int>& const
     // Group memory in these kernels consists of scalars, vectors and arrays of them, sometimes sized by a specialization constant.
     if (kind == kInt || kind == kFloat) value[at[1]] = at[2] / 8;
     if (kind == kVector) value[at[1]] = value[at[2]] * at[3];
-    if (kind == kArray) value[at[1]] = value[at[2]] * value[at[3]];
+    if (kind == kArray && value[at[3]] && value[at[2]] <= UINT32_MAX / value[at[3]]) value[at[1]] = value[at[2]] * value[at[3]];
     if (kind == kPointer && at[2] == kWorkgroup) value[at[1]] = value[at[3]];
     if (kind == kVariable && at[3] == kWorkgroup) {
       if (!value[at[1]]) throw Failure(RIFE_FAILED, "unknown type in group memory");
@@ -1353,6 +1394,7 @@ void Vulkan::compile(Pipe& p, const Kernel& kernel, VkPipelineCreateFlags watche
   const bool sized = lanes && (d.matrix || d.sets_lanes || instruments.lanes || (instruments.sized && kernel.lanes));
   if (sized && (lanes < d.least_lanes || lanes > d.most_lanes || (lanes & (lanes - 1)) || count > static_cast<uint64_t>(lanes) * d.most_waves))
     refuse(kernel.name + " needs an unsupported subgroup size or count");
+  if (d.matrix && kernel.lanes && group[0] % kernel.lanes) refuse(kernel.name + " needs full subgroups along x");
   const VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, nullptr, 0, code.size() * 4, code.data()};
   const std::string what = "compiling the kernel " + kernel.key();
   VkShaderModule m = VK_NULL_HANDLE;
@@ -1412,6 +1454,9 @@ void Vulkan::record(VkCommandBuffer c, const Launch& l) const {
 }
 
 void Vulkan::dispatch(VkCommandBuffer c, const Launch& l) const {
+  // The rows of an output launch are set after the pipeline and descriptors have been made.
+  for (int i = 0; i < 3; ++i)
+    if (l.groups[i] > limits_.maxComputeWorkGroupCount[i]) refuse(l.kernel.name + " exceeds maxComputeWorkGroupCount");
   compiler_->wait(l.pipe->compiled);
   CmdBindPipeline(c, VK_PIPELINE_BIND_POINT_COMPUTE, l.pipe->p);
   CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_COMPUTE, l.pipe->layout, 0, 1, &l.set, 0, nullptr);
@@ -1430,6 +1475,7 @@ VkCommandBuffer Vulkan::commands() {
 }
 
 void Vulkan::begin(VkCommandBuffer c, bool once) const {
+  if (failed_) refuse("an earlier submission failed");
   const VkCommandBufferUsageFlags use = once ? VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT : 0;
   const VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, use, nullptr};
   check(BeginCommandBuffer(c, &bi), "command buffer");
@@ -1472,11 +1518,28 @@ void Vulkan::end(VkCommandBuffer c) const { check(EndCommandBuffer(c), "command 
 void Vulkan::enqueue(VkCommandBuffer c, VkFence done) { send(kCompute, c, {}, VK_NULL_HANDLE, done); }
 
 void Vulkan::send(Lane lane, VkCommandBuffer c, const std::vector<VkSemaphore>& after, VkSemaphore then, VkFence done) {
-  const std::vector<VkPipelineStageFlags> stages(after.size(), VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+  // At most two uploads. Nothing may allocate between the compute and download submissions.
+  constexpr VkPipelineStageFlags stages[] = {VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT};
+  if (after.size() > 2) refuse("more than two uploads in a submission");
   const VkSubmitInfo si = {
-      VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, static_cast<uint32_t>(after.size()), after.data(), stages.data(), c ? 1u : 0u, &c, then ? 1u : 0u, &then};
+      VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, static_cast<uint32_t>(after.size()), after.data(), stages, c ? 1u : 0u, &c, then ? 1u : 0u, &then};
   const std::lock_guard<std::mutex> lock(queue_mutex_);
-  check(QueueSubmit(lane == kCompute ? queue_ : beside_[lane - kIn], 1, &si, done), "starting work on the GPU");
+  if (failed_) refuse("an earlier submission failed");
+  const VkResult result = QueueSubmit(lane == kCompute ? queue_ : beside_[lane - kIn], 1, &si, done);
+  if (result != VK_SUCCESS) failed(result, "starting work on the GPU");
+}
+
+VkResult Vulkan::idle() const {
+  const std::lock_guard<std::mutex> lock(queue_mutex_);
+  return DeviceWaitIdle(dev);
+}
+
+// With queue_mutex_. Earlier submissions may still use the job even when the one with its fence failed.
+// No further work can rely on the state of the binary semaphores or the contents of the slots.
+void Vulkan::failed(VkResult result, const char* what) const {
+  failed_ = true;
+  DeviceWaitIdle(dev);
+  check(result, what);
 }
 
 VkSemaphore Vulkan::semaphore() {
@@ -1528,8 +1591,12 @@ void Vulkan::send_setup() {
 
 void Vulkan::wait(VkFence done) const {
   constexpr uint64_t kMinute = 60'000'000'000;
-  check(WaitForFences(dev, 1, &done, VK_TRUE, 10 * kMinute), "work on the GPU");
-  check(ResetFences(dev, 1, &done), "fence");
+  const VkResult waited = WaitForFences(dev, 1, &done, VK_TRUE, 10 * kMinute);
+  const VkResult result = waited == VK_SUCCESS ? ResetFences(dev, 1, &done) : waited;
+  if (result != VK_SUCCESS) {
+    const std::lock_guard<std::mutex> lock(queue_mutex_);
+    failed(result, waited == VK_SUCCESS ? "fence" : "work on the GPU");
+  }
 }
 
 void Vulkan::run(const std::function<void(VkCommandBuffer)>& f, const std::function<void()>& meanwhile) {
@@ -1540,6 +1607,11 @@ void Vulkan::run(const std::function<void(VkCommandBuffer)>& f, const std::funct
   barrier(own_);
   end(own_);
   submit(own_, own_done_);
-  if (meanwhile) meanwhile();
+  try {
+    if (meanwhile) meanwhile();
+  } catch (...) {
+    wait(own_done_);
+    throw;
+  }
   wait(own_done_);
 }

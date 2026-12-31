@@ -464,8 +464,8 @@ void Frames::output(int a, int b, const Shown& shown, int chroma_location, const
   const auto apart = static_cast<float>(step);
   Time time = {{}, t, 0, {static_cast<float>(video.width), static_cast<float>(video.height)}, {}};
   if (other) {
-    constexpr float kCertain = 100;  // at t = 0 and 1
-    time.odds = std::clamp(3 * std::log((1 - t) / t), -kCertain, kCertain);
+    constexpr float kCertain = 100;
+    time.odds = std::clamp(3 * std::log((1 - t) / std::max(t, 1e-35f)), -kCertain, kCertain);
     time.to = {nullptr, 0, 0, parts(video.height, step), parts(video.width, step), {apart, apart}, 0.5f};
     time.to.apart = parts(time.to.w, 8) * 8 + 8, time.to.pitch = time.to.apart * kValues;
     const auto middle = [&](int i) { return (static_cast<float>(i) + 0.5f) * apart; };

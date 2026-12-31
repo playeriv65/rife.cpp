@@ -5,6 +5,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -151,6 +152,7 @@ class Closing {
 }  // namespace
 
 struct rife {
+  const rife_video video;
   std::shared_ptr<const Model> model;  // none: the other library has it
   Levels levels;
   std::vector<std::string> names;  // of the levels
@@ -207,7 +209,6 @@ struct rife {
 
   rife_options options_;  // with these texts, as the caller's may go
   std::string file_, cache_, filter_, arithmetic_;
-  rife_video video_;
   const Engine::Gpu* device_ = nullptr;
 };
 
@@ -220,12 +221,12 @@ static void warn(const std::string& text) {
 }
 
 rife::rife(const rife_options& o, const rife_video& v)
-    : options_(o),
+    : video(v),
+      options_(o),
       file_(o.model),
       cache_(o.cache ? o.cache : ""),
       filter_(o.output_filter ? o.output_filter : ""),
-      arithmetic_(o.arithmetic ? o.arithmetic : ""),
-      video_(v) {
+      arithmetic_(o.arithmetic ? o.arithmetic : "") {
   const std::string backend = o.backend ? o.backend : kOwn;
   if (backend != kOwn) {
 #ifdef RIFE_CUDA
@@ -272,7 +273,7 @@ std::shared_ptr<Engine> rife::opened(const std::string& with) {
     else
       delete e;
   };
-  return {open_engine(*model, options_, video_, with, tuned(*device_, options_.cache, without_dsp(with)).cuts).release(), close};
+  return {open_engine(*model, options_, video, with, tuned(*device_, options_.cache, without_dsp(with)).cuts).release(), close};
 }
 
 void rife::lose_dsp(const std::shared_ptr<Engine>& old, const std::string& why) {
@@ -311,6 +312,7 @@ std::shared_ptr<Engine> rife::after_loss(bool wait) {
 }
 
 double rife::interpolate(const rife_frame& a, const rife_frame& b, float t, int level, int outputs, const rife_output& out, const Engine::Beside* beside) {
+  if (t == 0 || t == 1) return engine()->pass(t == 0 ? a : b, out);
   if (state_ == kWhole) {
     const std::shared_ptr<Engine> e = engine();
     try {
@@ -358,12 +360,32 @@ void rife::set_gap(float gap) {
   engine()->set_gap(gap);
 }
 
-static void require_memory(const rife* r, std::initializer_list<const rife_shared*> uses) {
-#ifndef __ANDROID__  // there the same place has an AHardwareBuffer
-  for (const rife_shared* const s : uses)
-    require(!s || r->engine()->owns(s->memory), "a frame or an output names shared memory that was not imported for this network");
-#else
-  (void)r, (void)uses;
+static void require_rows(const rife_video& v, const void* const* planes, const ptrdiff_t* strides, bool input, int count) {
+  const int width = input && v.given_width ? v.given_width : v.width, height = input && v.given_height ? v.given_height : v.height;
+  const int bytes = v.bits == 32 ? 4 : v.bits > 8 ? 2 : 1;
+  for (int p = 0; p < count; ++p) {
+    const int x = p ? v.subsample_x : 0, y = p ? v.subsample_y : 0;
+    const int rows = (height + y) >> y, row = ((width + x) >> x) * Samples(v).of_a_pixel * bytes;
+    const ptrdiff_t stride = strides[p], limit = (PTRDIFF_MAX - row) / std::max(1, rows - 1);
+    if (!planes[p]) throw Failure(RIFE_BAD_ARGUMENT, "a plane is missing");
+    if (reinterpret_cast<uintptr_t>(planes[p]) % bytes || (rows > 1 && stride % bytes))
+      throw Failure(RIFE_BAD_ARGUMENT, "a row is not aligned to the size of a sample");
+    if (rows > 1 && ((stride > -row && stride < row) || stride > limit || stride < -limit))
+      throw Failure(RIFE_BAD_ARGUMENT, "the stride is too small or the plane is too large");
+  }
+}
+
+static void require_memory(const rife* r, std::initializer_list<const rife_frame*> frames, const rife_output* out = nullptr) {
+  const int count = r->video.order ? 1 : 3;
+  for (const rife_frame* f : frames)
+    if (!f->buffer && f->plane[0]) require_rows(r->video, f->plane, f->stride, true, count);
+  if (out && !out->buffer) require_rows(r->video, out->plane, out->stride, false, count);
+#ifndef __ANDROID__
+  const auto imported = [&](const rife_shared* s) {
+    if (s && !r->engine()->owns(s->memory)) throw Failure(RIFE_BAD_ARGUMENT, "a frame or an output names shared memory that was not imported for this network");
+  };
+  for (const rife_frame* f : frames) imported(f->shared);
+  if (out) imported(out->shared);
 #endif
 }
 
@@ -371,18 +393,25 @@ static void require_level(const rife* r, int level) {
   require(level >= 0 && level < r->levels.size(), "level " + std::to_string(level) + " does not exist, the model has " + std::to_string(r->levels.size()));
 }
 
+static void require_video(const rife_video* video) {
+  require(video && video->width > 0 && video->height > 0, "the video has no size");
+  require((video->bits >= 8 && video->bits <= 16) || (video->bits == 32 && video->order),
+          "the video has " + std::to_string(video->bits) + " bits per sample; there are 8 to 16, and 32 with an order");
+  require((video->subsample_x | video->subsample_y | 1) == 1, "the chroma planes may have full or half size only");
+  require(video->given_width || video->given_height ? video->given_width >= video->width && video->given_height >= video->height : true,
+          "the frames that are given are smaller than those that come back");
+  require(video->order >= RIFE_PLANES && video->order <= RIFE_BGRA && (!video->order || video->rgb), "order is none of rife_order, or without rgb");
+  require(!video->rgb || !(video->subsample_x | video->subsample_y), "RGB planes have the same size");
+  // Packed rows have at most 16 bytes per pixel. Kernels index up to four samples per pixel with signed integers.
+  const int w = video->given_width ? video->given_width : video->width, h = video->given_width ? video->given_height : video->height;
+  require(w <= INT32_MAX / 16 && h <= INT32_MAX / 16 && (int64_t{w} + 3) * (h + 1) <= INT32_MAX / 4, "the video is too large");
+}
+
 rife* rife_open(const rife_options* options, const rife_video* video) {
   return guarded(
       [&] {
         require(options && options->model, "no model file is given");
-        require(video && video->width > 0 && video->height > 0, "the video has no size");
-        require((video->bits >= 8 && video->bits <= 16) || (video->bits == 32 && video->order),
-                "the video has " + std::to_string(video->bits) + " bits per sample; there are 8 to 16, and 32 with an order");
-        require((video->subsample_x | video->subsample_y | 1) == 1, "the chroma planes may have full or half size only");
-        require(video->given_width || video->given_height ? video->given_width >= video->width && video->given_height >= video->height : true,
-                "the frames that are given are smaller than those that come back");
-        require(video->order >= RIFE_PLANES && video->order <= RIFE_BGRA && (!video->order || video->rgb), "order is none of rife_order, or without rgb");
-        require(!video->rgb || !(video->subsample_x | video->subsample_y), "RGB planes have the same size");
+        require_video(video);
         require(options->network_height >= 0 && options->network_height <= 16384, "network_height is not a number of lines");
         require((options->off & ~RIFE_ALL_PARTS) == 0, "off names a part that does not exist");
         return new rife(*options, *video);
@@ -421,7 +450,7 @@ template <class F>
 static rife_status interpolated(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out, F make) {
   return status([&] {
     require(r && a && b && out, "an argument is NULL");
-    require_memory(r, {a->shared, b->shared, out->shared});
+    require_memory(r, {a, b}, out);
     require(t >= 0 && t <= 1, "t is not between 0 and 1");
     require_level(r, level);
     out->milliseconds = make();
@@ -440,6 +469,7 @@ rife_status rife_prepare(rife* r, const rife_frame* frame, int level) {
   return status([&] {
     require(r && frame, "an argument is NULL");
     require(frame->plane[0] && !frame->buffer, "only a frame in the memory of the computer can be prepared");
+    require_memory(r, {frame});
     require_level(r, level);
     const std::shared_ptr<Engine> e = r->engine();
     require(!e->with_dsp(), "frames cannot be prepared for an NPU");
@@ -469,7 +499,10 @@ rife_status rife_interpolate_beside(rife* r, const rife_frame* a, const rife_fra
                                     rife_output* out) {
   return interpolated(r, a, b, t, level, out, [&] {
     require(method == RIFE_DIS || method == RIFE_MEMC, "there is no such method");
-    require(area.x >= 0 && area.y >= 0 && area.width > 0 && area.height > 0, "the area is empty or begins outside of the picture");
+    require(area.x >= 0 && area.x < r->video.width && area.y >= 0 && area.y < r->video.height && area.width > 0 && area.height > 0,
+            "the area is empty or begins outside of the picture");
+    area.width = std::min(area.width, r->video.width - area.x);
+    area.height = std::min(area.height, r->video.height - area.y);
     const Engine::Beside beside = {method, area};
     return r->interpolate(*a, *b, t, level, 0, *out, &beside);
   });
@@ -479,15 +512,26 @@ rife_status rife_interpolate_beside(rife* r, const rife_frame* a, const rife_fra
 rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out) {
   return status([&] {
     require(r && a && out, "an argument is NULL");
-    require_memory(r, {a->shared, out->shared});
+    require_memory(r, {a}, out);
     out->milliseconds = r->engine()->pass(*a, *out);
   });
+}
+
+rife_change rife_compare(const rife_video* video, const rife_frame* a, const rife_frame* b) {
+  return guarded(
+      [&] {
+        require_video(video);
+        require(a && b, "an argument is NULL");
+        for (const rife_frame* f : {a, b}) require_rows(*video, f->plane, f->stride, true, 1);
+        return compare(cells_of(*video, *a), cells_of(*video, *b));
+      },
+      rife_change{-1, -1});
 }
 
 rife_status rife_compare_on_gpu(rife* r, const rife_frame* a, const rife_frame* b, rife_change* change) {
   return status([&] {
     require(r && a && b && change, "an argument is NULL");
-    require_memory(r, {a->shared, b->shared});
+    require_memory(r, {a, b});
     *change = r->engine()->compare(*a, *b);
   });
 }
@@ -645,6 +689,7 @@ rife_status rife_tune(const rife_options* options, const rife_video* videos, int
   return status([&] {
     require(options && options->model && videos && count > 0, "no model file or no kind of video is given");
     require(!options->backend || !std::strcmp(options->backend, kOwn), "only this library's own backend is tuned");
+    for (int i = 0; i < count; ++i) require_video(videos + i);
     const Engine::Gpu* const g = gpu_at(options->gpu);
     if (!g) throw Failure(RIFE_NO_DEVICE, last_error);
     require(options->gpu != RIFE_PROCESSOR, "only GPUs are tuned");

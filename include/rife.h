@@ -45,7 +45,7 @@ typedef enum rife_order {
 
 // What all frames of a video have in common. They have three planes.
 typedef struct rife_video {
-  int width, height;              // of the first plane, any size
+  int width, height;              // of the first plane
   int bits;                       // 8: one byte per sample; 9 to 16: the low bits of two bytes; 32: floating point from 0 to 1, only with `order`
   int subsample_x, subsample_y;   // planes 1 and 2 have width >> subsample_x and height >> subsample_y, rounded up; 0 or 1
   int rgb;                        // the planes are R, G, B; else Y, U, V. The network sees the luma, or RGB if its model file says so; all planes move along
@@ -105,6 +105,7 @@ typedef struct rife_shared {
 } rife_shared;
 
 // A frame in the caller's memory, which must stay unchanged during the call it is given to.
+// Each row of an input or output plane starts at a multiple of the sample size in bytes. Rows do not overlap.
 typedef struct rife_frame {
   uint64_t id;           // the same number means the same picture: it is copied and encoded once and kept for the next calls
   const void* plane[3];  // all NULL: the frame is prepared (rife_prepare). With the backend "cuda" also memory of CUDA on the GPU of the network, in which
@@ -269,7 +270,7 @@ RIFE_API int rife_pick_level(rife* r, double milliseconds, rife_wish wish);
 RIFE_API rife_status rife_set_gap(rife* r, float gap);
 
 // How different two frames are, from their first plane, in the size of those that come back; takes a fraction of a millisecond, on the
-// processor 2 to 3 if they are larger.
+// processor 2 to 3 if they are larger. On error both values are negative; see rife_error().
 typedef struct rife_change {
   float cut;        // 0: b follows from a by movement; 1: nothing of a helps to predict b. Above about 0.8 they are different scenes
   float brightest;  // largest change of the mean brightness of a small area, in 8-bit steps. Below about 1 they are the same picture

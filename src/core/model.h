@@ -1,16 +1,19 @@
 // Model file: the description of a network and its weights (docs/model_file.md).
 #pragma once
 #include <cstdint>
+#include <cstring>
 #include <map>
 #include <string>
 #include <vector>
 
 struct Tensor {
   std::vector<int> shape;
-  const uint16_t* data = nullptr;  // fp16, or what `as` says
+  const char* data = nullptr;  // bytes in the model file
   template <class T>
-  const T* as() const {
-    return reinterpret_cast<const T*>(data);
+  T value(size_t i) const {
+    T v;
+    std::memcpy(&v, data + i * sizeof(T), sizeof(T));
+    return v;
   }
 };
 

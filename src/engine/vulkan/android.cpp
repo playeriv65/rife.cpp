@@ -161,7 +161,9 @@ SystemBuffers::SystemBuffers(Vulkan& vk, const Frames& frames) : vk_(vk), frames
 }
 
 SystemBuffers::~SystemBuffers() {
-  vk_.DeviceWaitIdle(vk_.dev);
+  vk_.idle();
+  for (auto& job : held_)
+    for (auto& buffer : job) buffer.reset();
   buffers_.clear();
   for (const auto& [format, l] : layouts_) {
     if (l.sampler) vk_.DestroySampler(vk_.dev, l.sampler, nullptr);
@@ -204,38 +206,51 @@ static VkAndroidHardwareBufferPropertiesANDROID properties_of(const Vulkan& vk, 
   return properties;
 }
 
-const SystemBuffers::Imported& SystemBuffers::import(AHardwareBuffer* buffer, bool output) {
-  std::unique_ptr<Imported>& known = buffers_[buffer];
-  if (known) {
-    known->used = ++calls_;
-    return *known;
-  }
-  auto b = std::make_unique<Imported>(vk_, buffer);
+const SystemBuffers::Imported& SystemBuffers::import(AHardwareBuffer* buffer, int job, int which) {
+  const bool output = which == 2;
   AHardwareBuffer_Desc size;
   AHardwareBuffer_describe(buffer, &size);
-  b->size = {static_cast<int>(size.height), static_cast<int>(size.width)};
-  VkAndroidHardwareBufferFormatPropertiesANDROID format;
-  const VkAndroidHardwareBufferPropertiesANDROID properties = properties_of(vk_, buffer, format);
+  const uint64_t usage = frames_.samples
+                             ? AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER
+                         : output ? AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER
+                                  : AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+  if (size.layers != 1 || !(size.usage & usage) || (size.usage & AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT))
+    throw Failure(RIFE_BAD_ARGUMENT, "the buffer needs one unprotected layer and GPU usage for this operation");
+  const Size actual = {static_cast<int>(size.height), static_cast<int>(size.width)};
 
   // To read: whatever the format is, in the way that the sampler knows. To write: the kernels' format for the output. With RGBA both are bytes that are copied
   const bool copied = frames_.samples, known_format = output || copied;
   const int texels = copied ? frames_.packed_bytes : 1;
-  if (copied && format.format != VK_FORMAT_R8G8B8A8_UNORM) throw Failure(RIFE_BAD_ARGUMENT, "the buffer is not R8G8B8A8");
-  const VkFormat wanted = frames_.video.bits > 8 && !copied ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_R8G8B8A8_UNORM;
-  if (known_format && format.format != wanted) throw Failure(RIFE_BAD_ARGUMENT, "the output buffer is not R8G8B8A8, or R10G10B10A2 for more than 8 bits");
+  const bool ten = frames_.video.bits > 8 && !copied;
+  if (known_format && size.format != (ten ? AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM : AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM))
+    throw Failure(RIFE_BAD_ARGUMENT, "the buffer is not R8G8B8A8, or R10G10B10A2 for more than 8 bits");
   const Size n = {frames_.plane[0].size.h, frames_.plane[0].size.w * texels};
-  if (output && !(b->size == n) && (copied || !(b->size == Size{n.w, n.h})))
+  if (output && !(actual == n) && (copied || !(actual == Size{n.w, n.h})))
     throw Failure(RIFE_BAD_ARGUMENT, "the output buffer does not have the size of the video");
   const Size given = frames_.plane[0].given;
-  if (!output && (b->size.h < given.h || b->size.w < given.w * texels))
-    throw Failure(RIFE_BAD_ARGUMENT, "the buffer is smaller than the frames that are given");
+  if (!output && (actual.h < given.h || actual.w < given.w * texels)) throw Failure(RIFE_BAD_ARGUMENT, "the buffer is smaller than the frames that are given");
+
+  if (const auto known = buffers_.find(buffer); known != buffers_.end()) {
+    const auto& b = known->second;
+    if (!copied && (b->layout != nullptr) == output) throw Failure(RIFE_BAD_ARGUMENT, "a buffer of the system cannot change between input and output");
+    b->used = ++calls_;
+    held_[job][which] = b;
+    return *b;
+  }
+  VkAndroidHardwareBufferFormatPropertiesANDROID format;
+  const VkAndroidHardwareBufferPropertiesANDROID properties = properties_of(vk_, buffer, format);
+  constexpr VkFormatFeatureFlags kFilter = VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT | VK_FORMAT_FEATURE_MIDPOINT_CHROMA_SAMPLES_BIT |
+                                           VK_FORMAT_FEATURE_SAMPLED_IMAGE_YCBCR_CONVERSION_LINEAR_FILTER_BIT;
+  if (!known_format && (format.formatFeatures & kFilter) != kFilter) throw Failure(RIFE_BAD_ARGUMENT, "the buffer lacks linear filtering with midpoint chroma");
+  auto b = std::make_shared<Imported>(vk_, buffer);
+  b->size = actual;
   const VkExternalFormatANDROID external = {VK_STRUCTURE_TYPE_EXTERNAL_FORMAT_ANDROID, nullptr, known_format ? 0 : format.externalFormat};
   const VkExternalMemoryImageCreateInfo memory = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO, &external, kKind};
   const VkImageCreateInfo image = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
                                    &memory,
                                    0,
                                    VK_IMAGE_TYPE_2D,
-                                   known_format ? wanted : VK_FORMAT_UNDEFINED,
+                                   known_format ? format.format : VK_FORMAT_UNDEFINED,
                                    {size.width, size.height, 1},
                                    1,
                                    1,
@@ -259,16 +274,15 @@ const SystemBuffers::Imported& SystemBuffers::import(AHardwareBuffer* buffer, bo
       {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
   if (!copied) Vulkan::check(vk_.CreateImageView(vk_.dev, &view, nullptr, &b->view), "image of a buffer of the system");
 
-  while (buffers_.size() > kKept) {
-    vk_.DeviceWaitIdle(vk_.dev);  // rare: buffers change when a video begins
-    const auto oldest = std::min_element(buffers_.begin(), buffers_.end(), [](const auto& x, const auto& y) {
-      return (x.second ? x.second->used : UINT64_MAX) < (y.second ? y.second->used : UINT64_MAX);
-    });
+  if (buffers_.size() == kKept) {
+    const auto age = [](const auto& entry) { return entry.second.use_count() == 1 ? entry.second->used : UINT64_MAX; };
+    const auto oldest = std::min_element(buffers_.begin(), buffers_.end(), [&](const auto& x, const auto& y) { return age(x) < age(y); });
     buffers_.erase(oldest);
   }
   b->used = ++calls_;
-  buffers_[buffer] = std::move(b);
-  return *buffers_[buffer];
+  held_[job][which] = b;
+  buffers_[buffer] = b;
+  return *b;
 }
 
 // Between the GPU and whoever else uses the buffer: the decoder, the display
@@ -292,7 +306,7 @@ void SystemBuffers::own(VkCommandBuffer c, const Imported& b, bool acquire, bool
 }
 
 void SystemBuffers::read(VkCommandBuffer c, int job, int which, AHardwareBuffer* from, int slot, bool full_range) {
-  const Imported& b = import(from, false);
+  const Imported& b = import(from, job, which);
   VkAndroidHardwareBufferFormatPropertiesANDROID format;
   properties_of(vk_, from, format);
   colours_[slot] = {format.suggestedYcbcrModel, full_range || format.suggestedYcbcrRange == VK_SAMPLER_YCBCR_RANGE_ITU_FULL};
@@ -318,7 +332,7 @@ void SystemBuffers::read(VkCommandBuffer c, int job, int which, AHardwareBuffer*
 }
 
 void SystemBuffers::write(VkCommandBuffer c, int job, AHardwareBuffer* to, int slot, int chroma_location) {
-  const Imported& b = import(to, true);
+  const Imported& b = import(to, job, 2);
   const Size n = frames_.plane[0].size;
   Img image;
   image.i = b.image, image.v = b.view;
@@ -348,16 +362,16 @@ VkBufferImageCopy SystemBuffers::samples(Size n, int pitch) const {
           {}, {static_cast<uint32_t>(n.w * frames_.packed_bytes), static_cast<uint32_t>(n.h), 1}};
 }
 
-void SystemBuffers::read_samples(VkCommandBuffer c, AHardwareBuffer* from) {
-  const Imported& b = import(from, false);
+void SystemBuffers::read_samples(VkCommandBuffer c, int job, int which, AHardwareBuffer* from) {
+  const Imported& b = import(from, job, which);
   const VkBufferImageCopy all = samples(frames_.plane[0].given, frames_.packed_pitch(frames_.packed_bytes));
   own(c, b, true, false);
   vk_.CmdCopyImageToBuffer(c, b.image, VK_IMAGE_LAYOUT_GENERAL, frames_.packed.b, 1, &all);
   own(c, b, false, false);
 }
 
-void SystemBuffers::write_samples(VkCommandBuffer c, AHardwareBuffer* to) {
-  const Imported& b = import(to, true);
+void SystemBuffers::write_samples(VkCommandBuffer c, int job, AHardwareBuffer* to) {
+  const Imported& b = import(to, job, 2);
   const VkBufferImageCopy all = samples(frames_.plane[0].size, frames_.packed_output_pitch(frames_.packed_bytes));
   own(c, b, true, true);
   vk_.CmdCopyBufferToImage(c, frames_.packed_output.b, b.image, VK_IMAGE_LAYOUT_GENERAL, 1, &all);

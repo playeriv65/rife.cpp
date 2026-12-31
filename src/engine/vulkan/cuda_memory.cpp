@@ -49,6 +49,7 @@ struct ExternalBufferDescription {
   X(StreamSynchronize, "cuStreamSynchronize", (Stream stream)) \
   X(Memcpy2DAsync, "cuMemcpy2DAsync_v2", (const Copy* copy, Stream stream)) \
   X(ImportExternalMemory, "cuImportExternalMemory", (ExternalMemory* memory, const ExternalMemoryDescription* what)) \
+  X(MemFree, "cuMemFree_v2", (Address address)) \
   X(ExternalMemoryGetMappedBuffer, "cuExternalMemoryGetMappedBuffer", (Address* address, ExternalMemory memory, const ExternalBufferDescription* what)) \
   X(DestroyExternalMemory, "cuDestroyExternalMemory", (ExternalMemory memory))
 // clang-format on
@@ -109,9 +110,10 @@ struct CudaMemory::State {
   }
   ~State() {
     const bool alive = !driver.CtxPushCurrent(context);  // the caller may have closed it
-    if (alive) driver.StreamDestroy(stream);
+    if (alive) driver.StreamSynchronize(stream), driver.StreamDestroy(stream);
     for (const auto& job : near_)
       for (const Near& n : job) {
+        if (alive && n.buffer.address) driver.MemFree(n.buffer.address);
         if (alive && n.there) driver.DestroyExternalMemory(n.there);
         if (n.buffer.b) vk.DestroyBuffer(vk.dev, n.buffer.b, nullptr);
         if (n.memory) vk.FreeMemory(vk.dev, n.memory, nullptr);
@@ -130,6 +132,7 @@ struct CudaMemory::State {
     const VkExternalMemoryBufferCreateInfo shared = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO, nullptr, kKind};
     constexpr VkBufferUsageFlags kUsage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     const VkBufferCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, &shared, 0, aligned(bytes, 256), kUsage};
+    vk.require_buffer(kUsage, kKind, VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT);
     Vulkan::check(vk.CreateBuffer(vk.dev, &ci, nullptr, &n.buffer.b), "buffer for CUDA");
     VkMemoryRequirements needed;
     vk.GetBufferMemoryRequirements(vk.dev, n.buffer.b, &needed);
@@ -195,7 +198,10 @@ bool CudaMemory::has(const void* memory, ptrdiff_t stride) {
 const Buf& CudaMemory::buffer(int job, int which, size_t bytes) {
   State::Near& n = state_->near_[job][which];
   const State::Here here(*state_);
-  if (!n.there) state_->make(n, bytes);
+  if (!n.buffer.address) {
+    if (n.buffer.b) throw Failure(RIFE_FAILED, "an earlier import into CUDA failed");
+    state_->make(n, bytes);
+  }
   return n.buffer;
 }
 

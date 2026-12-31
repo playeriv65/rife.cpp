@@ -638,7 +638,7 @@ class VulkanEngine::State::Recording {
 #endif
     constexpr float kPiece = 1.5f;
     const bool room = stamps + 4 < kStamps;
-    if (cut && room && length > 0 && length + *l.took > kPiece) end(), begin();
+    if (cut && !l.same_submit && room && length > 0 && length + *l.took > kPiece) end(), begin();
     vk.record(commands(), l);
     if (!cut) return;
     since.push_back(l.took), length += *l.took;
@@ -666,6 +666,7 @@ class VulkanEngine::State::Recording {
   const bool beside;
   // The frame is on its way while the rest is recorded
   void bring(const Job& of, int i) {
+    if (arrive.empty()) arrive.reserve(2);
     vk.send(Vulkan::kIn, of.bring[i], {}, of.arrived[i], VK_NULL_HANDLE);
     arrive.push_back(of.arrived[i]);
   }
@@ -710,19 +711,26 @@ void VulkanEngine::State::submit(Recording& work) {
     turn_change.wait(l, [&] { return turn == next_turn; });
   }
   Job& job = work.job;
-  arrive(job), work.sent = true;
-  if (work.arrive.empty() && !work.fetches) return vk.submit(job.pieces.front(), job.done);
-  vk.send_setup();
-  vk.send(Vulkan::kCompute, job.pieces.front(), std::exchange(work.arrive, {}), work.fetches ? job.made : VK_NULL_HANDLE,
-          work.fetches ? VK_NULL_HANDLE : job.done);
-  if (work.fetches) vk.send(Vulkan::kOut, job.fetch, {job.made}, VK_NULL_HANDLE, job.done);
+  arrive(job);
+  if (work.arrive.empty() && !work.fetches) {
+    vk.submit(job.pieces.front(), job.done);
+  } else {
+    std::vector<VkSemaphore> made;
+    if (work.fetches) made.push_back(job.made);
+    vk.send_setup();
+    vk.send(Vulkan::kCompute, job.pieces.front(), work.arrive, work.fetches ? job.made : VK_NULL_HANDLE, work.fetches ? VK_NULL_HANDLE : job.done);
+    work.arrive.clear();
+    if (work.fetches) vk.send(Vulkan::kOut, job.fetch, made, VK_NULL_HANDLE, job.done);
+  }
+  work.sent = true;
 }
 
 // Opens `lock`, of `order`, waits for the turn of the call and then for the GPU: a piece starts when the one before is done and the gap behind it is over
 void VulkanEngine::State::submit_pieces(Recording& work, std::unique_lock<std::mutex>& lock) {
   uint64_t mine = 0;
-  arrive(work.job), work.sent = true;
+  arrive(work.job);
   vk.send_setup();
+  work.sent = true;
   {
     const std::lock_guard<std::mutex> l(turn_mutex);
     mine = next_turn++;
@@ -839,7 +847,7 @@ int VulkanEngine::State::place(Recording& work, int i, const rife_frame& f, int 
   const VkCommandBuffer c = work.commands();
 #ifdef __ANDROID__
   if (f.buffer && frames.samples) {
-    system_buffers().read_samples(c, f.buffer);
+    system_buffers().read_samples(c, work.job.number, i, f.buffer);
     vk.barrier(c);
     for (const Launch& l : frames.unpack(slot, frames.packed_bytes, frames.packed)) work.add(l);
   } else if (f.buffer) {
@@ -882,7 +890,7 @@ int VulkanEngine::State::place(Recording& work, int i, const rife_frame& f, int 
     vk.copy(c, *from, at, to);
     at += row * plane.given.h;
   }
-  vk.barrier(c);
+  vk.barrier(work.commands());
   if (frames.scaled())
     for (const Launch& l : frames.scale(slot, f.chroma_location)) work.add(l);
   for (const Launch& l : frames.prepare(slot)) work.add(l);
@@ -896,7 +904,7 @@ void VulkanEngine::State::deliver(Recording& work, const rife_output& out, int s
   if (out.buffer && frames.samples) {
     for (const Launch& l : frames.pack(frames.packed_bytes, frames.packed_output)) work.add(l);
     vk.barrier(work.commands());
-    system_buffers().write_samples(work.commands(), out.buffer);
+    system_buffers().write_samples(work.commands(), work.job.number, out.buffer);
   } else if (out.buffer) {
     if (!f.buffer) system_buffers().from_memory(slot, full_range(f, slot));
     system_buffers().write(work.commands(), work.job.number, out.buffer, slot, f.chroma_location);
@@ -1035,7 +1043,8 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
 #endif
     network.meanwhile();
   });
-  const float* const motions = reinterpret_cast<const float*>(job.motion.host);
+  float motions[Frames::kMotions];
+  std::memcpy(motions, job.motion.host, sizeof(motions));
   again = intervals.moved(a.id, b.id, std::accumulate(motions, motions + Frames::kMotions, 0.0) / Frames::kMotions) && ran_at != t;
   return ms;
 }
@@ -1192,7 +1201,7 @@ rife_change VulkanEngine::compare(const rife_frame& given_a, const rife_frame& g
     vk.wait(job.done);
     const Cells empty(s.frames.video);
     for (int i = 0; i < 2; ++i)
-      if (measured[i]) both[i] = Cells(s.frames.video, reinterpret_cast<const float*>(job.cells.host) + static_cast<size_t>(i) * empty.h * empty.w);
+      if (measured[i]) both[i] = Cells(s.frames.video, job.cells.host + static_cast<size_t>(i) * empty.h * empty.w * sizeof(float));
     lock.lock();
     for (int i = 0; i < 2; ++i)
       if (measured[i] && s.held[slots[i]] == pair[i]->id) s.cells[slots[i]] = both[i], s.cells_of[slots[i]] = pair[i]->id;

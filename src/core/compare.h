@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cstddef>
+#include <cstring>
 #include <vector>
 
 #include "rife.h"
@@ -17,8 +18,13 @@ struct Cells {
   int h = 0, w = 0;
   std::vector<float> means;  // in 8-bit steps
   Cells() = default;
-  explicit Cells(const rife_video& v, const float* from = nullptr)  // of a frame as it comes back; without `from` the means are still to come
-      : h(v.height / size(v)), w(v.width / size(v)), means(from, from + (from ? static_cast<size_t>(h) * w : 0)) {}
+  explicit Cells(const rife_video& v, const void* from = nullptr)  // of a frame as it comes back; without `from` the means are still to come
+      : h(v.height / size(v)), w(v.width / size(v)) {
+    if (from) {
+      means.resize(static_cast<size_t>(h) * w);
+      std::memcpy(means.data(), from, means.size() * sizeof(float));
+    }
+  }
   float at(int y, int x) const { return means[static_cast<size_t>(y) * w + x]; }
   static int size(const rife_video& v) { return std::max(1, (std::min(v.width, v.height) + 18) / 36); }  // pixels per side, so that there are about 36 rows
 };

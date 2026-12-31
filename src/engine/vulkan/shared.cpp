@@ -136,11 +136,13 @@ VkDeviceMemory opened(const Vulkan& vk, VkExternalMemoryHandleTypeFlagBits kind,
     Vulkan::check(function<PFN_vkGetMemoryFdPropertiesKHR>(vk, "vkGetMemoryFdPropertiesKHR")(vk.dev, kind, static_cast<int>(handle), &of), what);
     types &= of.memoryTypeBits;
   }
-  const int file = duplicate(handle);
-  const VkImportMemoryFdInfoKHR from = {VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR, alone, kind, file};
 #endif
   if (size && size < needed.size) throw Failure(RIFE_BAD_ARGUMENT, "shared memory: the size is smaller than what the driver needs for it");
   const auto type = static_cast<uint32_t>(vk.memory_type(types, 0, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT));
+#ifndef _WIN32
+  const int file = duplicate(handle);
+  const VkImportMemoryFdInfoKHR from = {VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR, alone, kind, file};
+#endif
   const VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &from, size ? size : needed.size, type};
   VkDeviceMemory memory = VK_NULL_HANDLE;
   const VkResult made = vk.AllocateMemory(vk.dev, &ai, nullptr, &memory);
@@ -157,6 +159,8 @@ SharedFrames::Texture::Texture(const Vulkan& vulkan, VkExternalMemoryHandleTypeF
                                bool written)
     : vk(vulkan) {
   const int planes = format.plane[1] ? 2 : 1;
+  for (int p = 0; written && p < planes; ++p)
+    if (!vk.writes(format.plane[p])) throw Failure(RIFE_NO_DEVICE, "the GPU cannot write this texture plane without a shader format");
   const VkExternalMemoryImageCreateInfo shared = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO, nullptr,
                                                   static_cast<VkExternalMemoryHandleTypeFlags>(kind)};
   const VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
@@ -170,7 +174,7 @@ SharedFrames::Texture::Texture(const Vulkan& vulkan, VkExternalMemoryHandleTypeF
                                 VK_SAMPLE_COUNT_1_BIT,
                                 VK_IMAGE_TILING_OPTIMAL,
                                 VK_IMAGE_USAGE_SAMPLED_BIT | (written ? VkImageUsageFlags{VK_IMAGE_USAGE_STORAGE_BIT} : 0)};
-  if (!vk.imports(ci, kind)) throw Failure(RIFE_FAILED, "the driver of " + vk.d.name + " does not share textures of this kind and format");
+  if (!vk.supports(ci, kind)) throw Failure(RIFE_FAILED, "the driver of " + vk.d.name + " does not share textures of this kind and format");
   Vulkan::check(vk.CreateImage(vk.dev, &ci, nullptr, &image), "image in shared memory");
   VkMemoryRequirements needed;
   vk.GetImageMemoryRequirements(vk.dev, image, &needed);
@@ -240,6 +244,7 @@ void SharedFrames::import_rows(rife_memory& m) const {
   const VkExternalMemoryBufferCreateInfo shared = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO, nullptr,
                                                    static_cast<VkExternalMemoryHandleTypeFlags>(kind_of(m.s))};
   const VkBufferCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, &shared, 0, m.s.size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT};
+  vk_.require_buffer(ci.usage, kind_of(m.s), VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT);
   m.rows.size = m.s.size;
   Vulkan::check(vk_.CreateBuffer(vk_.dev, &ci, nullptr, &m.rows.b), "buffer in shared memory");
   VkMemoryRequirements needed;

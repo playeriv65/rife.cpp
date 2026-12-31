@@ -247,8 +247,14 @@ Model::Model(std::vector<char> file, const std::string& name_for_errors) try : f
   std::vector<Place> places;
   for (uint64_t i = 0; i < tensors; ++i) {
     const std::string tensor = r.string();
-    std::vector<int> shape(r.number<uint32_t>() & 7);
-    for (int& n : shape) n = static_cast<int>(r.number<uint64_t>());
+    const uint32_t dimensions = r.number<uint32_t>();
+    if (dimensions != 1 && dimensions != 4) throw std::runtime_error(tensor + " has the wrong number of dimensions");
+    std::vector<int> shape(dimensions);
+    for (int& n : shape) {
+      const uint64_t extent = r.number<uint64_t>();
+      if (extent > INT_MAX) throw std::runtime_error(tensor + " has a dimension too large");
+      n = static_cast<int>(extent);
+    }
     std::reverse(shape.begin(), shape.end());  // GGUF names the innermost dimension first
     const uint32_t type = r.number<uint32_t>();
     const uint64_t offset = r.number<uint64_t>();
@@ -259,7 +265,10 @@ Model::Model(std::vector<char> file, const std::string& name_for_errors) try : f
     missing.erase(it);
     tensors_[tensor].shape = shape;
     uint64_t bytes = size_of(type);
-    for (const int n : shape) bytes *= n;
+    for (const int n : shape) {
+      if (!n || bytes > file_.size() / n) throw std::runtime_error("it is cut off");
+      bytes *= n;
+    }
     places.push_back({&tensors_[tensor], offset, bytes});
   }
   if (!missing.empty()) throw std::runtime_error("the tensor " + missing.begin()->first + " is missing");
@@ -268,7 +277,7 @@ Model::Model(std::vector<char> file, const std::string& name_for_errors) try : f
   const size_t data = (r.at() + kAlign - 1) / kAlign * kAlign;
   for (const auto& [tensor, offset, bytes] : places) {
     if (offset % kAlign || data > file_.size() || offset > file_.size() - data) throw std::runtime_error("it is cut off");
-    tensor->data = reinterpret_cast<const uint16_t*>(Reader(file_, data + offset).bytes(bytes));
+    tensor->data = Reader(file_, data + offset).bytes(bytes);
   }
 } catch (const std::exception& e) {
   fail(name_for_errors, e.what());

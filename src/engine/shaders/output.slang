@@ -53,13 +53,13 @@ void main(uint3 id : SV_DispatchThreadID) {
         const float4 g = f[i].coarse + f[i].fine + shared(f[i].u, 0.5);
         const float2 y = clamp(at[i] - lerp(g.xy, g.zw, t), float2(0.5), a.size - 0.5);
         f[i] = flow_at(y);
-        mask[i] = bilinear(mask_map, y * a.flow.to_net / a.flow.last).x + 3.0 * log((1.0 - t) / t);
+        mask[i] = bilinear(mask_map, y * a.flow.to_net / a.flow.last).x + 3.0 * log(max(1.0 - t, 1e-35) / max(t, 1e-35));
       }
     UNROLL for (int i = 0; i < 2; ++i) {
       float4 g = f[i].coarse + f[i].fine + shared(f[i].u, MOVED == 1 ? 0.5 : t);
       if (MOVED == 1) g = float4(-t, -t, 1.0 - t, 1.0 - t) * (g.zw - g.xy).xyxy;
       g /= a.sub.xyxy;
-      const float m = 1.0 / (1.0 + exp(-mask[i]));
+      const float m = 1.0 / (1.0 + exp(min(-mask[i], 80.0)));
       const int bits = 32 / PIXELS * (first + i);
       uint3 code = blended(a0, b0, u[i], g, m);
       if (PLANES > 1 && FILTER != BSPLINE) code.y = blended(a1, b1, u[i], g, m).x;

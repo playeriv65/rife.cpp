@@ -27,7 +27,9 @@ frame.id = number, frame.shared = &use;              // an output takes one too
 - **Direct3D 11** needs no fence. What the immediate context got before the call comes before the copy, and what it gets after the call comes after the new picture. The library uses that context during calls and switches on its protection for several threads (`ID3D11Multithread`). Windows 10 from version 1703 on.
 - **Direct3D 12**: textures are in `D3D12_RESOURCE_STATE_COMMON` during the calls. `wait` is the value of the fence when a frame is written, `signal` the one that it gets when an output is there; without a fence frames are finished before the call and outputs when it returns.
 - **CUDA addresses**: everything that writes a frame is finished before the call, and the output when it returns; the same as with the backend `cuda` ([cuda.md](cuda.md)). All of one network are in one context of CUDA.
-- **Exported memory**: the fence is a timeline semaphore of Vulkan. Images are in `VK_IMAGE_LAYOUT_GENERAL`, given away to `VK_QUEUE_FAMILY_EXTERNAL`, have optimal tiling and an allocation of their own (`VkMemoryDedicatedAllocateInfo`); buffers have none. Outputs in them need `written`.
+- **Exported memory**: the fence is a timeline semaphore of Vulkan. Images are in `VK_IMAGE_LAYOUT_GENERAL`, given away to `VK_QUEUE_FAMILY_EXTERNAL`, have optimal tiling and an allocation of their own (`VkMemoryDedicatedAllocateInfo`); buffers have none. For rows, including linear dma-buf, the producer must use the same Vulkan device and driver
+  (matching `deviceUUID` and `driverUUID`), release to `VK_QUEUE_FAMILY_EXTERNAL` before handing off a frame and acquire from it before reading the output.
+  A zero modifier specifies the layout only. Finish writes before the call or supply the timeline semaphore and its value. Outputs in them need `written`.
 - A frame may be written again when the call returns. The processor waits for fences, two seconds at most: work on the GPU that waits in vain could never be taken back.
 
 ## Speed and tests

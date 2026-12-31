@@ -1,6 +1,7 @@
 import argparse
 import importlib.util
 import os
+import struct
 import sys
 
 import gguf
@@ -111,6 +112,13 @@ def broken(path, tmp_path, change):
     'change, message',
     [
         (lambda d: d[: len(d) // 2], 'cut off'),
+        (lambda d: d.replace(b'encoder.1.bias\x01', b'encoder.1.bias\x09'), 'number of dimensions'),
+        (
+            lambda d: d.replace(
+                struct.pack('<14sIQ', b'encoder.1.bias', 1, 16), struct.pack('<14sIQ', b'encoder.1.bias', 1, 2**32 + 16)
+            ),
+            'dimension too large',
+        ),
         (lambda d: b'', 'not a GGUF file'),
         (lambda d: d.replace(b'rife.output_filter', b'rife.output_fi1ter'), 'no rife.output_filter'),
         (lambda d: d.replace(b'encoder.1.bias', b'encoder.7.bias'), 'no place for the tensor encoder.7.bias'),

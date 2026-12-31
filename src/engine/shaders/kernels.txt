@@ -70,6 +70,8 @@ conv_last_16x16        conv         M=16 STAGE=0 MODE=2
 conv_flow_16x16        conv         M=16 STAGE=0 MODE=3
 conv_cell_16x16        conv         M=16 STAGE=0 MODE=4
 places_16x16           places
+places_64x64           places       M=64
+places_int8            places       CHECK_INT8=1
 encoder_pairs          encoder
 encoder_pairs_small     encoder SMALL=1
 encoder_fp32           encoder      FP32=1

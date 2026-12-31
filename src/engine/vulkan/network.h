@@ -169,6 +169,7 @@ class Network {
   std::vector<std::vector<Map>> stages(int slot, int last) const;
   virtual bool only_gpu() const { return true; }  // else its launches wait for that unit, and belong into one submission
 
+  static std::vector<Cuts::Cut> ways(const Device& d, bool rgb, const std::string& layer, bool layouts);
   void cut_again(bool layouts = false) { parts.clear(), timing_maps = layouts; }  // the launches made from now on are cut as Device::cuts says
   const int off;                                                                  // parts of the engine that are turned off, rife_part
 
@@ -207,6 +208,7 @@ class Network {
   using FlowArgs = kernel_arguments::FlowArgs;
 
   void with_maps(Program& p, const std::string& layer, bool large, const std::function<void()>& make);
+  Cuts::Cut cut(const std::string& layer, int places, bool layouts) const;
   void ask_places();
   void ask_rows();
   bool coarse() const;
@@ -272,7 +274,8 @@ class Network {
   Img before[kMaxBlocks];        // args.h
   Buf before_memory[kMaxBlocks];
   Buf sums;
-  Buf shared;  // where that is no memory of the group: the sums that the lanes share, for every group of a launch of plain.slang
+  size_t maps_begin = 0;  // after partial sums in the tile heap
+  Buf shared;             // where that is no memory of the group: the sums that the lanes share, for every group of a launch of plain.slang
   bool timing_maps = false;
   Cuts::Cut layout{};
   Cuts::Cut given{};  // of the layer that is being prepared

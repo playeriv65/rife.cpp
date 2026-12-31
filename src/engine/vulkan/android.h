@@ -26,8 +26,8 @@ class SystemBuffers {
   void write(VkCommandBuffer c, int job, AHardwareBuffer* to, int slot, int chroma_location);
   // Records, with RGBA: between a buffer and Frames::packed or packed_output. Its texels R8G8B8A8 are the bytes of the samples in their order, so a pixel of
   // more than 8 bits takes two of them
-  void read_samples(VkCommandBuffer c, AHardwareBuffer* from);
-  void write_samples(VkCommandBuffer c, AHardwareBuffer* to);
+  void read_samples(VkCommandBuffer c, int job, int which, AHardwareBuffer* from);
+  void write_samples(VkCommandBuffer c, int job, AHardwareBuffer* to);
 
  private:
   struct Imported;
@@ -37,13 +37,14 @@ class SystemBuffers {
     VkSampler sampler;
   };
   const Layout& layout(uint64_t external_format);
-  const Imported& import(AHardwareBuffer* buffer, bool output);
+  const Imported& import(AHardwareBuffer* buffer, int job, int which);
   VkBufferImageCopy samples(Size n, int pitch) const;  // pitch: words per row
   void own(VkCommandBuffer c, const Imported& b, bool acquire, bool output) const;
 
   Vulkan& vk_;
   const Frames& frames_;
-  std::map<AHardwareBuffer*, std::unique_ptr<Imported>>
+  std::shared_ptr<Imported> held_[kJobs][3];  // two inputs and the output kept in the cache until this job runs again
+  std::map<AHardwareBuffer*, std::shared_ptr<Imported>>
       buffers_;  // those of the last calls. They are kept from being freed, so a pointer is always the same buffer
   uint64_t calls_ = 0;
   // By what the decoder has written a buffer. Another film may come in the same buffers, so it is asked for every frame

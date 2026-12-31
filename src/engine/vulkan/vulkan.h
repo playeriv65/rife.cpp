@@ -2,6 +2,7 @@
 // the handles below can be copied freely. Errors are exceptions (Failure).
 #pragma once
 #include <array>
+#include <atomic>
 #include <cstdio>
 #include <filesystem>
 #include <functional>
@@ -97,7 +98,8 @@ struct Launch {
   uint32_t groups[3] = {};
   std::string layer;  // of a convolution: its kind and channels, and the places of its map (Cuts)
   int places = 0;
-  bool parallel = false;                                       // the next launch does not depend on this one: no barrier between them
+  bool same_submit = false;                                    // reads tile memory written earlier in this command buffer
+  bool parallel = false;                                       // independent of the next launch, timed together even when the driver needs a barrier
   std::shared_ptr<float> took = std::make_shared<float>(0.f);  // ms, when any copy of this launch was timed last
   int time_at = -1;                                            // byte in `args` of the time of the output frame, if the kernel uses it
   // Where another unit of the chip works between the launches of a program (hexagon/)
@@ -161,7 +163,9 @@ class Vulkan {
   // Coordinates in texels, clamped to the edge; CUBIC takes normalized ones; NEAREST_BORDER is zero outside
   enum SamplerKind { NEAREST, LINEAR, CUBIC, NEAREST_BORDER };
   VkSampler sampler(SamplerKind kind);
-  bool imports(const VkImageCreateInfo& image, VkExternalMemoryHandleTypeFlagBits from) const;  // whether it can lie in memory of this kind
+  void require_buffer(VkBufferUsageFlags usage, VkExternalMemoryHandleTypeFlagBits kind, VkExternalMemoryFeatureFlagBits direction) const;
+  bool supports(const VkImageCreateInfo& image, VkExternalMemoryHandleTypeFlagBits from = {}) const;
+  bool writes(VkFormat format) const;                     // texture_out writes without a format
   bool filters(VkFormat format, SamplerKind kind) const;  // whether images of this format can be sampled with LINEAR or CUBIC
 
   void copy(VkCommandBuffer c, const Buf& from, const Buf& to, size_t bytes) const;        // from the first one on
@@ -208,6 +212,7 @@ class Vulkan {
   // The same in two parts: what new things need, by the thread that makes them; and the work, by any thread
   void send_setup();
   void enqueue(VkCommandBuffer c, VkFence done);
+  VkResult idle() const;
   void wait(VkFence done) const;  // and resets it
   // With Device::copies_beside two more queues, which copy while the first one computes, one for each direction. Work for one of the three: starts when all of
   // `after` are signalled, signals `then`; c may be none; a semaphore is waited for once each time it is signalled
@@ -288,7 +293,9 @@ class Vulkan {
   Place on_gpu(const VkMemoryRequirements& r);  // a part of a larger piece: hundreds of small ones would take longer than everything else
   // What new things need once: recorded now, submitted together before the next work
   VkCommandBuffer setup();
-  std::mutex queue_mutex_;
+  mutable std::mutex queue_mutex_;
+  mutable std::atomic<bool> failed_{false};
+  void failed(VkResult result, const char* what) const;
 #ifdef __ANDROID__
   std::set<DriverContext> contexts_;  // of `dev`
 #endif
@@ -305,6 +312,7 @@ class Vulkan {
   VkQueue queue_ = VK_NULL_HANDLE, beside_[2] = {};
   uint32_t family_ = 0, copies_ = 0;  // of the first queue, of the other two
   bool system_buffers_ = false;
+  bool flags2_ = false, write_without_format_ = false;
   VkPhysicalDeviceMemoryProperties mem_{};
   int tile_type_ = -1;
 #ifdef __APPLE__
