@@ -333,7 +333,9 @@ only smaller ones share on GPUs of that size. The 64-wide kernels of Adreno are 
 
 On a Quadro RTX 6000 the ResConvs of blocks 2 and 3 used 78 to 95% of what its cache delivers and 9 to 13% of its matrix arithmetic: every wave loaded its part of the map again for every tap, and 256 bytes of filter for 16 pixels only.
 In `conv_shared.slang` a group copies the window that its two or four rows of 16 pixels see into its own memory, which delivers 8.4 TB/s instead of 2.3, and each part of the filter serves up to four rows. The idea is NeonRIFE's (NOTICE).
-At full resolution, with pictures in RGB, the group computes that window itself, the warped pictures and features, and the first convolution uses matrix steps instead of plain arithmetic.
+With pictures in RGB, the group computes that window itself for the first convolution of a block, the warped pictures and features: at full resolution, where that convolution then uses matrix steps instead of plain arithmetic, and in the blocks above it, where no input map is written and read again (`CELLS`, the taps of `taps.slang`). All tiles of output channels belong to one group, else the window is computed once for each of them (block 1 took 138 instead of 69 us with two).
+
+The three blocks above full resolution, Quadro RTX 6000, 2026-12-31, input and first convolution as two kernels and as one, us: block 1 77 -> 69, block 2 157 -> 128, block 3 283 -> 188 (CUDA: 76 -> 76, 184 -> 145, 304 -> 202).
 
 | us, Vulkan, 2026-12-30 | Quadro RTX 6000, `conv.slang` | `conv_shared.slang` | A40, `conv.slang` | `conv_shared.slang` |
 |---|---:|---:|---:|---:|
@@ -513,5 +515,6 @@ Shares of whole frames are in [cuda.md](cuda.md#speed).
   takes 1.0 us of the 12 that such a layer takes.
 - **The planes of the output frame take turns**, 64 rows at a time, so that the second one finds flow and mask in the cache: 20 instead of 25 MB with four blocks, 30 instead of 45 with five, by the count
   of `budget.py`. The kernel is up to 5% faster here, whole frames on a Radeon 780M 0.3 to 2.1%.
-- Tried without gain: more waves in a group of the encoder (8 instead of 4: 7 to 9% slower, 16: 40%); the coefficients of the output's filter in strips beside the small convolutions, which leave most
+- The encoder for RGB on Turing has 8 waves in a group (352 -> 303 us on the Quadro RTX 6000, 2026-12-31); for luma 4 and 8 take the same there (125 and 123 us).
+- Tried without gain: 16 waves in a group of the encoder (40% slower); the coefficients of the output's filter in strips beside the small convolutions, which leave most
   of the card idle (at most 0.7% of a frame, on the 780M nothing).
