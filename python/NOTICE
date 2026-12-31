@@ -68,7 +68,7 @@ OpenCV, https://github.com/opencv/opencv, Apache License 2.0, Copyright (c) the 
 The kernels for Metal (src/engine/metal) are our own code. Which two values of a matrix a lane holds follows BaseMMAFrag in MLX, https://github.com/ml-explore/mlx, MIT License, Copyright (c) 2023 Apple Inc.
 
 The convolutions through group memory for NVIDIA's GPUs (src/engine/shaders/conv_shared.slang, convolve_shared in src/engine/cuda/conv.cu) are our own code. That a group copies what its rows read once, and that every
-part of the filter that is loaded then serves several rows, also for the warped pictures and the first convolution at full resolution, was learnt from NeonRIFE by CyanKe, MIT License, Copyright (c) 2026 NeoRIFE Contributors
+part of the filter that is loaded then serves several rows, also for the warped pictures and the first convolution of a block, was learnt from NeonRIFE by CyanKe, MIT License, Copyright (c) 2026 NeoRIFE Contributors
 
 The program for the Hexagon DSP (src/engine/vulkan/hexagon) is our own code. How that processor's matrix unit and its DMA are used was learnt from two open projects, as docs/hexagon.md lists point by point:
 llama.cpp / ggml, https://github.com/ggml-org/llama.cpp, MIT License, Copyright (c) 2023-2026 The ggml authors

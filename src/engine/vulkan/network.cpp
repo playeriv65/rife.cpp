@@ -983,7 +983,7 @@ bool Network::shared_head(Program& p, const std::string& role, const std::string
   constexpr int wide = 2;
   const int nt = tiles_out / wide;  // all of them in one group: what it computes for its window serves once
   // A small map leaves the GPU short of groups: then two kernels are as fast or faster (block 1 with the released scales, on a Quadro RTX 6000)
-  if (tiles_out % wide || nt > 4 || ::tiles(W / s / 2, 16) * (H / s / 2) * tiles_out < 5 * static_cast<int>(vk.d.busy)) return false;
+  if (tiles_out % wide || nt > 4 || (s > 1 && ::tiles(W / s / 2, 16) * (H / s / 2) * tiles_out < 5 * static_cast<int>(vk.d.busy))) return false;
   HeadArgs a = {{}, H / s / 2, W / s / 2, out.pitch, 0, out.plane, out.base, 0, 0, s, out.cs};
   std::vector<Bind> binds = warped(k, slot0, slot1, &a.sj[0]);
   binds.insert(binds.begin() + 4, {out.buf, weights.shared_filter(name, rows(0, out.channels), kInputs)});
