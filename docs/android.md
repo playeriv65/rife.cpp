@@ -152,6 +152,10 @@ nor [Vulkan's queue hint](https://docs.vulkan.org/refpages/latest/refpages/sourc
 `bench/clock` checks it with a second process. The clock can be read without root: `kgsl_buslevel` and `kgsl_pwrlevel` in `/sys/kernel/tracing/events/kgsl` carry the
 level, 0 for 1200 MHz, 5 for 726 and 6 for 646.
 
+For each timing interval `bench` reads the clock after the last frame where the system allows it. KGSL's `gpuclk` and `devfreq/cur_freq` under
+`/sys/class/kgsl/kgsl-3d0/` give Hz. The Galaxy S23 Ultra exposes `/sys/kernel/gpu/gpu_clock` in MHz. If no clock is available, `mhz` is null and
+`probe_tflops` gives the throughput of a separate multiply-add kernel ([bench/README.md](../bench/README.md)). A rate measured on one GPU cannot calibrate another.
+
 In RIFE Kit on 2026-12-29, 1080p from 24 to 60 with 720-5 on GPU and DSP, a second program working for half a second at the start of each of 12 films: none ran at 1200 MHz, 14.1 ms per source frame of 41.7 (P95 22.8, P99 33.3, max 51),
 3 of 2407 late, 2.53 W for the whole phone (2.38 to 2.99, six films). With the limit alone every one of them ran at 1200 MHz, at 3.24 W. Ten minutes of playback: battery 30.9 to 31.3 C, glass 32 C, no sample above 726 MHz.
 

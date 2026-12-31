@@ -9,6 +9,7 @@ probe_stride           probe     PROBE=5
 probe_mad16_64         probe     PROBE=10 LOCAL=64
 probe_mad16_128        probe     PROBE=10 LOCAL=128
 probe_mad16_256        probe     PROBE=10 LOCAL=256
+probe_mad32_128        probe     PROBE=11 LOCAL=128
 probe_mad32_256        probe     PROBE=11
 probe_shared           probe     PROBE=12
 clock                  clock

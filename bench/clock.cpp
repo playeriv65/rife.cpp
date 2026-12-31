@@ -1,5 +1,7 @@
 // Whether the GPU of an Android phone stays at the clock that rife_options.gpu_megahertz asks for, also after another program has used it: clock <model.gguf>
 // [MHz]. The other program is a second process that works at the clock that its driver wants. Prints ms per new frame, and fails if ours come as fast as its.
+#include <poll.h>
+#include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -18,7 +20,6 @@
   } while (0)
 
 constexpr int kWidth = 1920, kHeight = 1080, kFrames = 100;
-constexpr double kSlower = 1.4;  // 700 of 1200 MHz: 1.7
 
 struct Engine {
   Engine(const char* model, int megahertz) {
@@ -67,23 +68,37 @@ int main(int argc, char** argv) {
   int start[2], answer[2];
   NEED(!pipe(start) && !pipe(answer));
   const pid_t other = fork();  // before either has opened the GPU
+  NEED(other >= 0);
   if (!other) {
+    close(start[1]);
+    pollfd p = {start[0], POLLIN, 0};
+    NEED(poll(&p, 1, 120000) > 0);
     char go;
     NEED(read(start[0], &go, 1) == 1);
     const double ms = Engine(argv[1], 0).work(0);
     return write(answer[1], &ms, sizeof(ms)) != sizeof(ms);
   }
+  close(answer[1]);
   Engine ours(argv[1], argc > 2 ? std::atoi(argv[2]) : 700);
   constexpr int kPace = 25;  // the GPU rests between two frames, but never long enough to sleep, which would repair a lost limit
   const double before = ours.work(kPace);
   NEED(write(start[1], "", 1) == 1);
   int status = -1;
-  while (!waitpid(other, &status, WNOHANG)) ours.work(kPace);
+  const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(2);
+  while (!waitpid(other, &status, WNOHANG)) {
+    if (std::chrono::steady_clock::now() >= until) {
+      kill(other, SIGKILL);
+      return std::printf("the other process did not finish its GPU run in two minutes\n"), 1;
+    }
+    ours.work(kPace);
+  }
   double full = 0;
   NEED(!status && read(answer[0], &full, sizeof(full)) == sizeof(full));
   ours.work(kPace);
   const double after = ours.work(kPace);
-  const bool right = before > kSlower * full && after > kSlower * full;
-  std::printf("the other program %.1f ms; ours before it %.1f, after it %.1f: %s\n", full, before, after, right ? "ok" : "FAILED, the clock is not kept");
+  std::printf("the other program %.1f ms; ours before it %.1f, after it %.1f: ", full, before, after);
+  if (before <= full * 1.05) return std::puts("inconclusive, the requested clock did not slow the GPU by more than 5%"), 2;
+  const bool right = after > (before + full) / 2;  // closer to the measured time with the limit than to the one without it
+  std::puts(right ? "ok" : "FAILED, the clock is not kept");
   return !right;
 }

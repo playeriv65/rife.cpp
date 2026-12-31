@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <memory>
@@ -15,8 +16,8 @@
 #include "../src/core/levels.h"
 #include "../src/core/parts.h"
 #include "../src/core/times.h"
-#include "../src/engine/vulkan/measure.h"
 #include "../src/engine/vulkan/network.h"
+#include "../src/engine/vulkan/rates.h"
 #include "../src/engine/vulkan/tune.h"
 #ifdef RIFE_OPPONENTS
 #include "../src/engine/vulkan/opponents.h"
@@ -95,12 +96,57 @@ std::string read_word(const std::string& path) {
   return s;
 }
 
+std::string mhz_of(double value) { return value > 0 ? std::to_string(std::lround(value)) : "null"; }
+
+class BenchClock : public Clock {
+ public:
+  explicit BenchClock(Vulkan& gpu) : Clock(gpu) {
+#ifdef __ANDROID__
+    // Prepare before the timed frames so compiling the probe cannot leave the GPU idle before the reading.
+    const int lanes = vk.d.group_lanes < 256 ? 128 : 256;
+    const Buf a = vk.buffer((lanes + 3) * 16), k = vk.buffer(512);
+    vk.upload(a, std::vector<uint32_t>(a.size / 4, 1).data(), a.size);
+    vk.upload(k, std::vector<float>(k.size / 4, 0.5f).data(), k.size);
+    const Kernel kernel(std::string(vk.d.fp16 ? "probe_mad16_" : "probe_mad32_") + std::to_string(lanes));
+    probe = std::make_unique<Timed>(vk, Program{vk.launch(kernel, "clock", {a, a, Bind::uniform(k)}, Rates::Args{64, 0, 0, 0, 0, 0}, kThreads / lanes)}, 1);
+#endif
+  }
+
+  std::string reading(double mhz = 0) {
+#ifdef __ANDROID__
+    if (mhz <= 0) mhz = system_mhz();
+    if (mhz <= 0) {
+      const double ms = probe->ms();
+      if (ms <= 0) throw std::runtime_error("the GPU timer did not advance during the arithmetic probe");
+      return "\"mhz\": null, \"probe_tflops\": " + std::to_string(kThreads * 64. * 128 * 2 / ms / 1e9) +
+             (vk.d.fp16 ? ", \"probe_bits\": 16" : ", \"probe_bits\": 32");
+    }
+#endif
+    return "\"mhz\": " + mhz_of(mhz);
+  }
+
+ private:
+#ifdef __ANDROID__
+  static double system_mhz() {
+    for (const char* path : {"/sys/class/kgsl/kgsl-3d0/gpuclk", "/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq"}) {
+      const double hz = std::atof(read_word(path).c_str());
+      if (hz > 0) return hz / 1e6;
+    }
+    return std::atof(read_word("/sys/kernel/gpu/gpu_clock").c_str());
+  }
+  static constexpr int kThreads = 1536 * 256;
+  std::unique_ptr<Timed> probe;
+#endif
+};
+
 // Temperatures in degrees C that a phone's shell may read, as members of a JSON object
 std::string temperatures() {
   std::string s;
   double gpu = 0, dsp = 0;
-  for (int i = 0; i < 160; ++i) {
-    const std::string dir = "/sys/class/thermal/thermal_zone" + std::to_string(i), type = read_word(dir + "/type");
+  std::error_code error;
+  for (std::filesystem::directory_iterator it("/sys/class/thermal", error); !error && it != std::filesystem::directory_iterator(); it.increment(error)) {
+    if (it->path().filename().string().rfind("thermal_zone", 0) != 0) continue;
+    const std::string dir = it->path().string(), type = read_word(dir + "/type");
     const bool cores = type.rfind("gpuss", 0) == 0, npu = type.rfind("nsp", 0) == 0;
     if (!cores && !npu && type != "battery" && type.rfind("shell_", 0) != 0) continue;
     const double c = std::atof(read_word(dir + "/temp").c_str()) / 1000;
@@ -243,7 +289,7 @@ std::vector<double> ms_of(const std::vector<Sampled::Sample>& samples) {
 void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double seconds, int off) {
   const double end = now_ms() + seconds * 1e3;
   WarmUp warm_up;
-  Clock clock(vk);
+  BenchClock clock(vk);
   PackedWeights weights(vk, model);
   std::map<bool, std::unique_ptr<Frames>> frames;                           // by the filter of the output: B-spline or Catmull-Rom
   std::map<std::tuple<bool, int, int>, std::unique_ptr<Network>> networks;  // and the lines of the picture and what is off
@@ -271,10 +317,11 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
         ms.push_back(f.ms);
         if (f.mhz > 0) mhz.push_back(f.mhz);
       }
+    const auto reading = clock.reading(mean(mhz));
     std::printf("{\"case\": \"%s\", \"level\": \"%s\", \"runs\": %d, \"correction\": %d, \"local\": %d, \"bspline\": %d, ", interval ? "24to60" : "30to60",
                 name_of({0, lines, last, clip.shorter()}).c_str(), runs, correction, correction && !(off & RIFE_LOCAL_CORRECTION), bspline);
-    std::printf("\"frames\": %zu, \"mean_ms\": %.4f, \"p90\": %.4f, \"p95\": %.4f, \"p99\": %.4f, \"max\": %.4f, \"mhz\": %.0f}\n", ms.size(), mean(ms),
-                at_share(ms, 0.9), at_share(ms, 0.95), at_share(ms, 0.99), at_share(ms, 1), mean(mhz));
+    std::printf("\"frames\": %zu, \"mean_ms\": %.4f, \"p90\": %.4f, \"p95\": %.4f, \"p99\": %.4f, \"max\": %.4f, %s}\n", ms.size(), mean(ms), at_share(ms, 0.9),
+                at_share(ms, 0.95), at_share(ms, 0.99), at_share(ms, 1), reading.c_str());
     std::fflush(stdout);
   };
   const std::vector<std::pair<int, int>> shared = {{360, 3}, {480, 3}, {720, 3}, {720, 4}};
@@ -307,7 +354,7 @@ void cut(Vulkan& vk, const Program& p, const std::string& way) {
 void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std::vector<std::pair<int, int>>& levels, int count, int off,
                      const std::string& way, double at_most, int submissions) {
   WarmUp warm_up;
-  Clock clock(vk);
+  BenchClock clock(vk);
   PackedWeights weights(vk, model);
   Frames frames(vk, clip.video, model.filter);
   upload(vk, clip, frames);
@@ -342,10 +389,12 @@ void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std
       gpu.push_back(frame());
       whole.push_back(now_ms() - start);
     }
-    for (const auto& s : with_clock.run())  // not beside the frames that count: the clock is read by a kernel, which may miss some
-      if (s.mhz > 0) mhz.push_back(s.mhz);
-    std::printf("{\"level\": \"%s\", \"end_to_end\": {%s}, \"gpu\": {%s}, \"mhz\": %.0f, %s}\n", name_of({0, lines, last, clip.shorter()}).c_str(),
-                mean_and_tail(whole).c_str(), mean_and_tail(gpu).c_str(), mean(mhz), temperatures().c_str());
+    if (clock.follows())
+      for (const auto& s : with_clock.run())  // not beside the frames that count: the clock is read by a kernel, which may miss some
+        if (s.mhz > 0) mhz.push_back(s.mhz);
+    const auto reading = clock.reading(mean(mhz));
+    std::printf("{\"level\": \"%s\", \"end_to_end\": {%s}, \"gpu\": {%s}, %s, %s}\n", name_of({0, lines, last, clip.shorter()}).c_str(),
+                mean_and_tail(whole).c_str(), mean_and_tail(gpu).c_str(), reading.c_str(), temperatures().c_str());
     std::fflush(stdout);
   }
 }
@@ -470,7 +519,8 @@ class Bench {
       std::vector<double> wall;
       for (const double end = now_ms() + seconds * 1e3; now_ms() < end;) wall.push_back(call());
       if (wall.empty()) return;
-      std::printf("{\"frame\": \"new frame + output, GPU and DSP\", \"blocks\": %d, %s}\n", last + 1, mean_and_tail(wall).c_str());
+      const auto reading = clock.reading();
+      std::printf("{\"frame\": \"new frame + output, GPU and DSP\", \"blocks\": %d, %s, %s}\n", last + 1, reading.c_str(), mean_and_tail(wall).c_str());
       std::fflush(stdout);
     }
   }
@@ -508,10 +558,12 @@ class Bench {
         }
       }
       if (work.empty()) break;
+      const double used = cpu_ms() - cpu, to = uptime();
+      const auto reading = clock.reading();
       const double n_work = static_cast<double>(work.size());
       std::printf("{\"play\": \"%d to 60\", \"blocks\": %d, \"s\": %.0f, %s, ", fps, last + 1, static_cast<double>(n) / fps, mean_and_tail(work).c_str());
-      std::printf("\"late\": %d, \"gpu_busy_percent\": %.1f, \"cpu_ms_per_s\": %.1f, \"uptime\": [%.1f, %.1f], %s}\n", late, all > 0 ? 100 * busy / all : 0,
-                  (cpu_ms() - cpu) * fps / n_work, from, uptime(), temperatures().c_str());
+      std::printf("%s, \"late\": %d, \"gpu_busy_percent\": %.1f, \"cpu_ms_per_s\": %.1f, \"uptime\": [%.1f, %.1f], %s}\n", reading.c_str(), late,
+                  all > 0 ? 100 * busy / all : 0, used * fps / n_work, from, to, temperatures().c_str());
       std::fflush(stdout);
     }
   }
@@ -565,21 +617,22 @@ class Bench {
         x.one->ms();
         x.wall.push_back(now_ms() - start);
       }
+    const auto reading = clock.follows() ? "" : clock.reading();
     for (const Exit& x : exits) {
       std::vector<double> ms, mhz;
       std::string all;
       for (const auto& s : x.samples) {
         ms.push_back(s.ms), mhz.push_back(s.mhz);
         char one[48];
-        std::snprintf(one, sizeof(one), "%s[%.3f, %.0f]", all.empty() ? "" : ", ", s.ms, s.mhz);
+        std::snprintf(one, sizeof(one), "%s[%.3f, %s]", all.empty() ? "" : ", ", s.ms, mhz_of(s.mhz).c_str());
         all += one;
       }
       const auto [least, most] = std::minmax_element(ms.begin(), ms.end());
       const auto [slowest, fastest] = std::minmax_element(mhz.begin(), mhz.end());
       std::printf("{\"frame\": \"%s\", \"blocks\": %d, \"gpu_ms\": %.3f, \"min_ms\": %.3f, \"max_ms\": %.3f, \"wall_ms_one\": %.3f, ", x.what.c_str(),
                   x.last + 1, median(ms), *least, *most, median(x.wall));
-      std::printf("\"record_us\": %.1f, \"frames\": %zu, \"launches\": %zu, \"mhz\": %.0f, \"min_mhz\": %.0f, \"max_mhz\": %.0f}\n", x.record, ms.size(),
-                  x.launches, median(mhz), *slowest, *fastest);
+      std::printf("\"record_us\": %.1f, \"frames\": %zu, \"launches\": %zu, %s, \"min_mhz\": %s, \"max_mhz\": %s}\n", x.record, ms.size(), x.launches,
+                  (clock.follows() ? clock.reading(median(mhz)) : reading).c_str(), mhz_of(*slowest).c_str(), mhz_of(*fastest).c_str());
       std::printf("{\"samples\": \"%s: ms, MHz\", \"blocks\": %d, \"frames\": [%s]}\n", x.what.c_str(), x.last + 1, all.c_str());
     }
     std::fflush(stdout);
@@ -602,7 +655,7 @@ class Bench {
     std::vector<double> ms, mhz;
     while (ms.size() < 1000)
       for (const auto& one : many.run()) ms.push_back(one.ms), mhz.push_back(one.mhz);
-    std::printf("{\"beside\": \"%s\", \"launches\": %zu, \"mhz\": %.0f, %s}\n", name.c_str(), p.size(), mean(mhz), mean_and_tail(ms).c_str());
+    std::printf("{\"beside\": \"%s\", \"launches\": %zu, %s, %s}\n", name.c_str(), p.size(), clock.reading(mean(mhz)).c_str(), mean_and_tail(ms).c_str());
   }
 #endif
 
@@ -621,10 +674,11 @@ class Bench {
       }
     Sampled sampled(clock, p, 4, true);  // the last of four, with the caches of steady work
     keep_busy(warm_up, [&] { return std::vector<double>{sampled.run().back().ms}; });
-    std::vector<double> whole;
+    std::vector<double> whole, frequencies;
     std::map<std::string, std::vector<std::pair<double, double>>> runs;  // {MHz, us}
     for (int i = 0; i < 60; ++i) {
-      whole.push_back(sampled.run().back().ms);
+      const auto last_sample = sampled.run().back();
+      whole.push_back(last_sample.ms), frequencies.push_back(last_sample.mhz);
       std::map<std::string, std::pair<double, double>> sum;  // {cycles, us}
       for (size_t l = 0; l < p.size(); ++l) {
         const auto& [ms, mhz] = sampled.launch[l];
@@ -632,15 +686,17 @@ class Bench {
       }
       for (const auto& [k, v] : sum) runs[k].emplace_back(v.second > 0 ? v.first / v.second : 0, v.second);
     }
+    const auto reading = clock.reading(median(frequencies));
     for (const std::string& k : order) {
       auto& v = runs[k];
       std::sort(v.begin(), v.end());
       std::vector<double> all, low, high;
       for (size_t i = 0; i < v.size(); ++i) all.push_back(v[i].second), (i * 2 < v.size() ? low : high).push_back(v[i].second);
-      std::printf("{\"role\": \"%s\", \"blocks\": %d, \"launches\": %d, \"groups\": %s, \"us\": %.2f, \"us_at_mhz\": [[%.1f, %.0f], [%.1f, %.0f]]}\n",
-                  k.c_str(), last, launches[k], cut[k].c_str(), mean(all), median(low), v[v.size() / 4].first, median(high), v[v.size() * 3 / 4].first);
+      std::printf("{\"role\": \"%s\", \"blocks\": %d, \"launches\": %d, \"groups\": %s, \"us\": %.2f, \"us_at_mhz\": [[%.1f, %s], [%.1f, %s]]}\n", k.c_str(),
+                  last, launches[k], cut[k].c_str(), mean(all), median(low), mhz_of(v[v.size() / 4].first).c_str(), median(high),
+                  mhz_of(v[v.size() * 3 / 4].first).c_str());
     }
-    std::printf("{\"kernels_sum_ms\": %.3f, \"blocks\": %d}\n", median(whole), last + 1);
+    std::printf("{\"kernels_sum_ms\": %.3f, \"blocks\": %d, %s}\n", median(whole), last + 1, reading.c_str());
     std::fflush(stdout);
   }
 
@@ -652,17 +708,19 @@ class Bench {
     double s = 0;
     for (double next = 0; s < seconds; next += 10) {
       std::vector<double> gpu, wall;
+      std::string reading;
       for (; s < std::min(next, seconds) || gpu.empty(); s = (now_ms() - start) / 1e3) {
         const double t0 = now_ms();
         gpu.push_back(one.ms());
         wall.push_back(now_ms() - t0);
         const double rest = period - wall.back();
-        if (rest > 0) std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(rest));
+        if (period > 0 && (now_ms() - start + rest) / 1e3 >= std::min(next, seconds)) reading = clock.reading();
+        if (rest > 0) std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(t0 + period - now_ms()));
       }
+      if (reading.empty()) reading = clock.reading(period <= 0 && clock.follows() ? with_clock.run()[0].mhz : 0);
       std::printf("{\"%s\": %d, \"s\": %.0f, \"frames\": %zu, \"gpu_ms\": %.3f, \"p95_ms\": %.3f, \"wall_ms\": %.3f, \"wall\": {%s}, ",
                   period > 0 ? "paced" : "sustained", last, s, gpu.size(), median(gpu), at_share(gpu, 0.95), median(wall), mean_and_tail(wall).c_str());
-      if (period <= 0) std::printf("\"mhz\": %.0f, ", with_clock.run()[0].mhz);  // in paced runs the clock kernel would raise the clock
-      std::printf("%s}\n", temperatures().c_str());
+      std::printf("%s, %s}\n", reading.c_str(), temperatures().c_str());
       std::fflush(stdout);
     }
   }
@@ -769,7 +827,7 @@ class Bench {
   const int off;
   Frames frames;
   PackedWeights weights;
-  Clock clock;
+  BenchClock clock;
   WarmUp warm_up;
 #ifdef RIFE_HEXAGON
   std::unique_ptr<Hexagon> dsp;

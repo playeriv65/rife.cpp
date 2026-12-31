@@ -102,7 +102,7 @@ class Decoder {  // the video from the start again and again
   }
   Shared next() {
     std::unique_lock<std::mutex> lock(mutex_);
-    change_.wait(lock, [&] { return jump_ < 0 && !ready_.empty(); });
+    NEED(change_.wait_for(lock, std::chrono::seconds(10), [&] { return jump_ < 0 && !ready_.empty(); }));
     Shared f = ready_.front();
     ready_.pop_front(), change_.notify_all();
     return f;
@@ -150,9 +150,10 @@ class Decoder {  // the video from the start again and again
           AMediaExtractor_seekTo(video_, 0, AMEDIAEXTRACTOR_SEEK_CLOSEST_SYNC);
           begin = last + 40000, bytes = AMediaExtractor_readSampleData(video_, to, room);
         }
+        NEED(bytes >= 0 && static_cast<size_t>(bytes) <= room);
         const int64_t t = begin + AMediaExtractor_getSampleTime(video_);
         last = std::max(last, t);
-        AMediaCodec_queueInputBuffer(codec_, in, 0, bytes, t, 0);
+        NEED(!AMediaCodec_queueInputBuffer(codec_, in, 0, bytes, t, 0));
         AMediaExtractor_advance(video_);
       }
       AMediaCodecBufferInfo info;
