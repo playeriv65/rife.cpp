@@ -56,7 +56,8 @@ Vulkan::~Vulkan() = default;
 
 Buf Vulkan::buffer(size_t size, bool, bool) {
   Buf b;
-  b.size = std::max<size_t>(tiles(static_cast<int>(size), 16) * 16, 16), b.b = handle<VkBuffer>(++made);
+  if (size > std::numeric_limits<size_t>::max() - 15) refuse("a buffer is too large for WebAssembly");
+  b.size = std::max<size_t>(aligned(size, 16), 16), b.b = handle<VkBuffer>(++made);
   host_buffer(made, b.size);
   return b;
 }
