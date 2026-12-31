@@ -474,6 +474,47 @@ def test_wrong_kernels_for_matrices_are_not_used(engine, unchecked, tmp_path, mo
     assert right[1:3] == ('plain', 'right') and right[3] > 55
 
 
+@pytest.mark.skipif(not LAVAPIPE, reason="needs Mesa's Vulkan for the CPU")
+def test_takeover_after_every_launch(unchecked, tmp_path, monkeypatch):
+    """Submit every prefix of a frame on Mesa. The retry and the next frame must use and report the checked replacement.
+    Takes over 5 s because losing the DSP opens a new Vulkan device each time."""
+    monkeypatch.setenv('RIFE_STEP', '16')
+    monkeypatch.setenv('RIFE_DSP_ENDS', '-1')
+    library = Library(shutil.copy(built('rife_emulated'), tmp_path))
+    path, _ = unchecked
+    video = Video(128, 64, 8, 0, 0, 1)
+    planes = pictures(4, 64, 128)
+    frames = [rgb(p, i) for i, p in enumerate(planes)]
+    expected = [
+        Reference(path).planes(*(torch.from_numpy(x) / 255 for x in planes[i : i + 2]), 0.4, rgb=True, shared=False)
+        for i in (1, 2)
+    ]
+    monkeypatch.setenv('RIFE_FAULT', 'block.1')  # the GPU alone fails its first check
+    checked_cache = tmp_path / 'checked'
+    for launch in range(256):
+        cache = tmp_path / str(launch)
+        if launch:
+            shutil.copytree(checked_cache, cache)
+        monkeypatch.setenv('RIFE_DSP_ENDS', '-1')
+        with library.open(path, video, cache=cache) as network:
+            assert ' + ' in network.kernels()
+            network.interpolate(*frames[:2], 0.4, outputs=1)
+            monkeypatch.setenv('RIFE_DSP_ENDS', str(launch))
+            retry = network.interpolate(*frames[1:3], 0.4, outputs=1)
+            if ' + ' in network.kernels():
+                assert launch > 0
+                return
+            following = network.interpolate(*frames[2:], 0.4, outputs=1)
+            for made, right in zip((retry, following), expected, strict=True):
+                assert psnr(made, right, 255) > 55, launch
+            assert network.kernels() == 'plain'
+        if not launch:  # remember both checks without accumulating losses that disable the DSP
+            monkeypatch.setenv('RIFE_DSP_ENDS', '-1')
+            with library.open(path, video, cache=cache):
+                shutil.copytree(cache, checked_cache)
+    pytest.fail('the emulated DSP never finished the frame')
+
+
 @one_step
 def test_wrong_with_every_kernel(engine, unchecked, tmp_path):
     """As if the GPU did not compute what the file says: other weights in one layer, and the values of before"""

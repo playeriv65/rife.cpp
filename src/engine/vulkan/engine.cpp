@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <functional>
@@ -101,6 +102,8 @@ class VulkanEngine : public Engine {
   int pick(double most, int best) override;
   bool with_dsp() const override;
 #ifdef RIFE_HEXAGON
+  bool needs_gpu_alone() const override;
+
   void prepare_check(int level, float time) override;
 #endif
   bool stop() override;
@@ -221,6 +224,8 @@ struct VulkanEngine::State {
 #ifdef RIFE_HEXAGON
   std::unique_ptr<Hexagon> dsp;
   std::vector<Size> on_dsp;  // the pictures that it has room for; the GPU does the others alone
+#elif defined(RIFE_EMULATED)
+  bool dsp = false;
 #endif
   struct Sized {  // the network for one size of its picture, made when a level first needs it
     Size size;
@@ -325,6 +330,8 @@ VulkanEngine::State::State(const Model& model, const rife_options& options, cons
       throw DspFailure(e.what());
     }
   }
+#elif defined(RIFE_EMULATED)
+  dsp = with_dsp;
 #else
   (void)with_dsp;
 #endif
@@ -461,16 +468,24 @@ VulkanEngine::~VulkanEngine() = default;
 
 std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video, const std::string& kernels, bool dsp,
                                      const Cuts& cuts) {
+#ifdef RIFE_EMULATED
+  // The stand-in for the DSP must not use the GPU's faulty matrix kernels.
+  if (dsp) return std::make_unique<VulkanEngine>(model, options, video, kPlain, true, cuts);
+#endif
   return std::make_unique<VulkanEngine>(model, options, video, kernels, dsp, cuts);
 }
 
 #ifdef RIFE_HEXAGON
+bool VulkanEngine::needs_gpu_alone() const { return state_->on_dsp.size() < state_->networks.size(); }
+
 void VulkanEngine::prepare_check(int level, float time) { state_->make(state_->speeds[level], false, time); }
 #endif
 
 bool VulkanEngine::with_dsp() const {
 #ifdef RIFE_HEXAGON
   return state_->dsp != nullptr;
+#elif defined(RIFE_EMULATED)
+  return state_->dsp;
 #else
   return false;
 #endif
@@ -613,7 +628,14 @@ class VulkanEngine::State::Recording {
   Recording& operator=(const Recording&) = delete;
   VkCommandBuffer commands() const { return job.pieces[pieces - 1]; }  // for copies: the next launch may be in another piece
 
+#ifdef RIFE_EMULATED
+  int remaining = -1;  // submit only this many launches before simulating a DSP failure
+#endif
   void add(const Launch& l) {
+#ifdef RIFE_EMULATED
+    if (!remaining) return;
+    if (remaining > 0) --remaining;
+#endif
     constexpr float kPiece = 1.5f;
     const bool room = stamps + 4 < kStamps;
     if (cut && room && length > 0 && length + *l.took > kPiece) end(), begin();
@@ -975,6 +997,9 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
   const Unsent unsent{*this, work};
   int slots[2] = {-1, -1};
   const rife_frame* const pair[2] = {&a, &b};
+#ifdef RIFE_EMULATED
+  if (const char* const stop = std::getenv("RIFE_DSP_ENDS"); dsp && stop) work.remaining = std::atoi(stop);
+#endif
   const int first = first_of(a, b);
   for (const int i : {first, 1 - first}) {
     const rife_frame& f = *pair[i];
@@ -1004,7 +1029,12 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
   vk.barrier(work.commands());
   deliver(work, out, slots[0], a);
   vk.copy(work.commands(), frames.motion, job.motion, frames.motion.size);
-  const double ms = run_and_wait(work, lock, [&] { network.meanwhile(); });
+  const double ms = run_and_wait(work, lock, [&] {
+#ifdef RIFE_EMULATED
+    if (!work.remaining) throw DspFailure("the emulated DSP stopped");
+#endif
+    network.meanwhile();
+  });
   const float* const motions = reinterpret_cast<const float*>(job.motion.host);
   again = intervals.moved(a.id, b.id, std::accumulate(motions, motions + Frames::kMotions, 0.0) / Frames::kMotions) && ran_at != t;
   return ms;
@@ -1218,7 +1248,10 @@ int VulkanEngine::pick(double most, int best) {
 
 std::vector<Engine::Gpu> Engine::gpus() {
   std::vector<Gpu> all = Vulkan::gpus();
-#ifdef RIFE_HEXAGON
+#ifdef RIFE_EMULATED
+  if (std::getenv("RIFE_DSP_ENDS"))
+    for (Gpu& g : all) g.dsp = "emulated DSP";
+#elif defined(RIFE_HEXAGON)
   const Hexagon::Unit unit = Hexagon::unit();
   const std::string generation = "v" + std::to_string(unit.generation), program = unit.program_id();
   std::string what = unit.generation ? generation + ", " + std::to_string(unit.on_chip >> 20) + " MB" : "";

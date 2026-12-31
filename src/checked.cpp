@@ -212,6 +212,7 @@ class Running {
 std::string weights_of(const Model& m) {
   uint64_t h = 14695981039346656037u;  // FNV-1a
   for (const int v : m.check) h = (h ^ static_cast<uint32_t>(v)) * 1099511628211u;
+  for (const int v : m.check_levels) h = (h ^ static_cast<uint32_t>(v)) * 1099511628211u;
   char text[17];
   std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(h));
   return text;
@@ -272,7 +273,10 @@ class Showing {
   const Engine* const engine_;
 };
 
-void compute(const Model& model, const rife_options& given, CheckNote& note) {
+void compute(const Model& original, const rife_options& given, CheckNote& note) {
+  std::optional<Model> test;
+  if (!original.check_levels.empty()) test = original.for_check();
+  const Model& model = test ? *test : original;
   rife_options options = {};
   options.gpu = given.gpu, options.cache = given.cache, options.gpu_megahertz = given.gpu_megahertz;
   options.off = RIFE_ALL_PARTS & ~model.check_parts;
@@ -290,10 +294,6 @@ void compute(const Model& model, const rife_options& given, CheckNote& note) {
     note.result = kStopped;
     return;
   }
-  const Showing showing(*engine, best);
-#ifdef RIFE_HEXAGON
-  if (engine->with_dsp()) engine->prepare_check(best, Check::kTime);
-#endif
   std::vector<uint8_t> pictures[3] = {Check::frame(0), Check::frame(1)};
   pictures[2].resize(pictures[0].size());
   rife_frame frames[2] = {};
@@ -305,11 +305,24 @@ void compute(const Model& model, const rife_options& given, CheckNote& note) {
     out.plane[p] = &pictures[2][at], out.stride[p] = Check::kWidth / s;
     at += static_cast<size_t>(Check::kWidth / s) * (Check::kHeight / s);
   }
-  engine->interpolate(frames[0], frames[1], Check::kTime, best, 0, out, nullptr);
-  note.db = Check::psnr(pictures[2], model.check);
-  note.result = note.db < Check::kRight ? kWrong : kRight;
-  if (note.result == kWrong && !model.check_stages.empty())
-    note.detail = Check::compare(levels[best].block + 1, model.rgb, engine->stages(best, frames[0].id), model.check_stages);
+  note.result = kRight;
+  note.db = 99;
+  for (int level = best; level >= (test ? 0 : best); --level) {
+    const Showing showing(*engine, level);
+#ifdef RIFE_HEXAGON
+    if (engine->with_dsp()) engine->prepare_check(level, Check::kTime);
+#endif
+    engine->interpolate(frames[0], frames[1], Check::kTime, level, 0, out, nullptr);
+    const size_t offset = level == best ? 0 : static_cast<size_t>(level) * model.check.size();
+    note.db = std::min(note.db, Check::psnr(pictures[2], level == best ? model.check : model.check_levels, offset));
+    if (note.db >= Check::kRight) continue;
+    note.result = kWrong;
+    if (level != best)
+      note.detail = "wrong with " + std::to_string(levels[level].block + 1) + " blocks";
+    else if (!model.check_stages.empty())
+      note.detail = Check::compare(levels[best].block + 1, model.rgb, engine->stages(best, frames[0].id), model.check_stages);
+    break;
+  }
 }
 
 [[noreturn]] void refuse(const Engine::Gpu& gpu, const std::vector<CheckNote>& notes, const std::string& weights) {

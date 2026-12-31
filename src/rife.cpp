@@ -168,7 +168,7 @@ struct rife {
   bool ready(int level);
   int pick(double milliseconds, int level);
   void set_gap(float gap);
-  const char* computes_with() const { return state_ == kWhole ? kernels.c_str() : alone.c_str(); }
+  const char* computes_with() const { return state_ == kReplaced ? alone.c_str() : kernels.c_str(); }
   // For what does not need the network
   std::shared_ptr<Engine> engine() const {
     const std::lock_guard<std::mutex> lock(mutex_);
@@ -253,7 +253,12 @@ rife::rife(const rife_options& o, const rife_video& v)
     note_dsp_failure(whole, o, *device_, kernels, false, e.what());
     kernels = checked_kernels(whole, o, *device_, false), engine_ = opened(kernels);
   }
-  if (!engine_->with_dsp()) kernels = without_dsp(kernels);  // it has no room for this size of video
+  if (with_dsp(kernels) && engine_->needs_gpu_alone()) {
+    // Some or all sizes of this film have no room on the DSP.
+    const std::string gpu = checked_kernels(Model(file_), o, *device_, false);
+    if (gpu != without_dsp(kernels)) engine_ = opened(gpu);
+    if (!engine_->with_dsp()) kernels = gpu;
+  }
   if (const std::string alone = without_dsp(kernels), why = why_slower(*device_, alone, options_.cache); !why.empty())
     warn(device_->name + " computes with the kernels \"" + alone + "\", which are slower than \"" + device_->kernels.front() + "\": " + why);
   name_levels(*model, v);
@@ -273,7 +278,7 @@ std::shared_ptr<Engine> rife::opened(const std::string& with) {
 void rife::lose_dsp(const std::shared_ptr<Engine>& old, const std::string& why) {
   const std::lock_guard<std::mutex> lock(mutex_);
   if (state_ != kWhole || engine_ != old) return;
-  alone = without_dsp(kernels), state_ = kReplacing, in_use = -1;
+  state_ = kReplacing, in_use = -1;
   replacing_ = std::thread([this, why] { replace(why); });
 }
 
@@ -284,7 +289,8 @@ void rife::replace(const std::string& why) {
     warn(why + "; the GPU goes on alone");
     const Model whole(file_);
     note_dsp_failure(whole, options_, *device_, kernels, true, why);
-    next = opened(checked_kernels(whole, options_, *device_, false));
+    alone = checked_kernels(whole, options_, *device_, false);
+    next = opened(alone);
     next->set_gap(gap_);
   } catch (...) {
     failure = std::current_exception();

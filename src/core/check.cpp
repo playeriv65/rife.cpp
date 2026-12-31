@@ -41,11 +41,11 @@ std::vector<uint8_t> Check::frame(int n) {
   return out;
 }
 
-double Check::psnr(const std::vector<uint8_t>& picture, const std::vector<int>& expected) {
+double Check::psnr(const std::vector<uint8_t>& picture, const std::vector<int>& expected, size_t offset) {
   double sum = 0;
   size_t n = 0;
   for (size_t i = 0; i < picture.size(); i += kStep, ++n) {
-    const int d = picture[i] - (static_cast<uint32_t>(expected.at(n / 4)) >> 8 * (n % 4) & 255);
+    const int d = picture[i] - (static_cast<uint32_t>(expected.at(offset + n / 4)) >> 8 * (n % 4) & 255);
     sum += static_cast<double>(d) * d;
   }
   return std::min(99.0, 20 * std::log10(255.0) - 10 * std::log10(std::max(sum / static_cast<double>(n), 1e-9)));

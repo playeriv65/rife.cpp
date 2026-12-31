@@ -135,7 +135,7 @@ void log(const char* format, Args... args) {
 StubEngine::StubEngine(const Model& model, const rife_options& options, const rife_video& video, const std::string& faulty) : state_(new State) {
   const std::string faults = environment("RIFE_STUB_FAULTS"), own = faulty + "=";
   if (const size_t at = faults.find(own); at != std::string::npos) state_->fault = faults.substr(at + own.size(), faults.find(' ', at) - at - own.size());
-  state_->dsp = faulty == "dsp" && state_->fault != "other";
+  state_->dsp = faulty == "dsp" && state_->fault != "other" && !(state_->fault == "small" && video.width != Check::kWidth);
   if (state_->fault == "absent") throw DspFailure("the \"DSP\" does not start");
   if (state_->fault == "matrix") throw DspFailure("the DSP matrix product is wrong");
   if (state_->fault == "lost" || state_->fault == "timeout" || state_->fault == "remote_crash") {
@@ -193,7 +193,8 @@ double StubEngine::interpolate(const rife_frame& given_a, const rife_frame& give
   while (state_->fault == "hang") std::this_thread::sleep_for(std::chrono::seconds(1));
   if (state_->fault == "error") throw Failure(RIFE_FAILED, "the \"GPU\" is gone");
   state_->show(t < 0.5f ? a : b, out);
-  if (state_->fault == "wrong") std::memset(out.plane[0], 128, static_cast<size_t>(out.stride[0]) * state_->video.height);
+  if (state_->fault == "wrong" || (state_->fault == "first" && level == 0))
+    std::memset(out.plane[0], 128, static_cast<size_t>(out.stride[0]) * state_->video.height);
 #ifdef RIFE_OPPONENTS
   if (beside) state_->show(t < 0.5f ? b : a, out, &beside->area.x);  // the other one of the two
 #else

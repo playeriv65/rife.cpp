@@ -39,7 +39,8 @@ class Engine {
   virtual double pass(const rife_frame& a, const rife_output& out) = 0;       // rife_pass; also the time
   virtual rife_change compare(const rife_frame& a, const rife_frame& b) = 0;  // rife_compare on the GPU
   virtual bool ready(int level) = 0;                                          // rife_level_ready
-  virtual bool with_dsp() const { return false; }                             // it was asked for, and has room for this model and size of video
+  virtual bool needs_gpu_alone() const { return !with_dsp(); }
+  virtual bool with_dsp() const { return false; }  // it was asked for, and has room for this model and size of video
   struct Kernels {
     int done, needed;
   };

@@ -13,7 +13,7 @@ struct Check {
 
   static std::vector<uint8_t> frame(int n);  // the planes without gaps: textures, one of them moves over the other
   // PSNR of a picture at the samples that the model file has, at most 99 dB
-  static double psnr(const std::vector<uint8_t>& picture, const std::vector<int>& expected);
+  static double psnr(const std::vector<uint8_t>& picture, const std::vector<int>& expected, std::size_t offset = 0);
 
   // What the network has computed on the way to the picture, to find out from where on it is wrong: `rife.check_stages` has the right values of kPlaces places
   // of these maps, all channels of a place side by side

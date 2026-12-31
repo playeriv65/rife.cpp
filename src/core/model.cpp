@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <stdexcept>
 
+#include "check.h"
 #include "failure.h"
 #include "files.h"
 
@@ -232,6 +233,7 @@ Model::Model(std::vector<char> file, const std::string& name_for_errors) try : f
   }
   if (levels_for(1 << 20, 1 << 20).empty()) throw std::runtime_error("it has no levels for large frames");
   if (const auto it = v.numbers.find("rife.check"); it != v.numbers.end()) check = it->second, check_parts = v.number("rife.check_parts");
+  if (const auto it = v.numbers.find("rife.check_levels"); it != v.numbers.end()) check_levels = it->second;
   if (const auto it = v.numbers.find("rife.check_stages"); it != v.numbers.end()) {
     check_stages.resize(it->second.size());
     std::memcpy(check_stages.data(), it->second.data(), check_stages.size() * sizeof(float));
@@ -288,6 +290,22 @@ std::vector<Level> Model::levels_for(int width, int height) const {
     all.push_back({l.frame, l.lines, l.block, shorter});
   }
   return all;
+}
+
+// Include exits that a film of 360 lines would not offer. At this size several levels give exactly the same picture.
+Model Model::for_check() const {
+  Model test(file_, name);
+  test.levels.clear();
+  const auto at = [](Level l) { return Level{0, std::min(l.lines ? l.lines : Check::kHeight, Check::kHeight), l.block}; };
+  const Level best = at(levels_for(Check::kWidth, Check::kHeight).back());
+  for (const Level& original : levels) {
+    const Level l = at(original);
+    const auto same = [&](const Level& other) { return l.lines == other.lines && l.block == other.block; };
+    if (!same(best) && std::none_of(test.levels.begin(), test.levels.end(), same)) test.levels.push_back(l);
+  }
+  if (check.empty() || check_levels.size() != test.levels.size() * check.size()) throw std::runtime_error("wrong number of samples in rife.check_levels");
+  test.levels.push_back(best);
+  return test;
 }
 
 int Model::padding() const {

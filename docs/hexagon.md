@@ -47,8 +47,9 @@ For a candidate device the engine checks the following before it processes a fil
 
 - Open an unsigned DSP session and check a known fp16 matrix product with `rt_matrix_works`. Some devices silently return zeros.
   If a second network cannot acquire the DSP, the first keeps it.
-- Check on-chip memory for each size. Sizes that do not fit run on the GPU.
-- Use the model’s stored test picture and the same 50 dB threshold as for the GPU ([vulkan.md](vulkan.md)).
+- Check on-chip memory for each size. Sizes that do not fit run on the GPU. Check the GPU alone before opening such a film and again on takeover unless its result is cached.
+  If it needs different kernels, the whole film uses those kernels on the GPU.
+- Use the model’s stored test pictures and the same 50 dB threshold as for the GPU ([vulkan.md](vulkan.md)).
   The cache key includes the DSP generation and program hash. A wrong picture rules out that combination.
   Startup does not benchmark speed against the GPU.
 

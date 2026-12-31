@@ -51,8 +51,10 @@ struct Model {
   bool area_inputs = false;                             // the blocks read means over the pixels of their grids, warped there
   float reduction_width = 1;                            // of the filter that makes the network's picture from a larger frame, 1: two of its pixels
   std::vector<Block> blocks;
-  std::vector<Level> levels;        // of every size of frames; for one size fastest first
-  std::vector<int> check;           // samples of the picture that a GPU is checked with (check.h), may be empty
+  std::vector<Level> levels;      // of every size of frames; for one size fastest first
+  std::vector<int> check;         // samples of the picture that a GPU is checked with (check.h), may be empty
+  std::vector<int> check_levels;  // the other distinct test pictures in level order
+  Model for_check() const;
   int check_parts = 0;              // that it was computed with (rife_part)
   std::vector<float> check_stages;  // and of the maps on the way to it, may be empty
   std::vector<Level> levels_for(int width, int height) const;

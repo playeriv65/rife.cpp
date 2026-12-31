@@ -21,7 +21,16 @@ FAULTS = 'matrix', 'plain', 'fp32'  # their names in RIFE_STUB_FAULTS
 def write_model(path):
     """The stand-in returns the nearer frame, so the first one is right for it. For players/mpv/test_filter.py this file is a program that writes one"""
     right = check.packed(check.frame(0))
-    write(path, layers(random_state((32, 16), 2)), 'checked', [4, 2], levels=[(0, 0), (0, 1)], check=right, **ABOUT)
+    write(
+        path,
+        layers(random_state((32, 16), 2)),
+        'checked',
+        [4, 2],
+        levels=[(0, 0), (0, 1)],
+        check=right,
+        check_levels=right,
+        **ABOUT,
+    )
 
 
 @pytest.fixture(scope='module')
@@ -472,3 +481,13 @@ def test_the_program_tells_why_the_dsp_is_not_used(model, tmp_path):
 
 if __name__ == '__main__':
     write_model(sys.argv[1])
+
+
+def test_no_room_for_the_dsp_requires_a_checked_gpu(start):
+    assert start('dsp=small matrix=wrong', **HEXAGON) == (PLAIN, 3)
+
+
+def test_another_exit_is_checked_even_after_takeover(start, film, checks):
+    assert start('matrix=first') == (PLAIN, 2)
+    assert film(False, 'dsp=lost matrix=first')[1] == PLAIN
+    assert (MATRIX, 'wrong') in results(checks)

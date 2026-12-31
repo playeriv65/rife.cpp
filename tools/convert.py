@@ -69,6 +69,7 @@ def write(
     check=None,
     check_parts=7,
     check_stages=None,
+    check_levels=None,
     int8=None,
     area_inputs=False,
     reduction_width=1,
@@ -118,6 +119,8 @@ def write(
     if check is not None:
         lists['rife.check'] = check
         f.add_uint32('rife.check_parts', check_parts)
+    if check_levels is not None:
+        lists['rife.check_levels'] = check_levels
     if check_stages is not None:
         lists['rife.check_stages'] = check_stages
     for key, values in lists.items():

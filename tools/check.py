@@ -97,20 +97,30 @@ class Watched(Reference):
         return [*out, torch.zeros(2 * PLACES) if flow.u is None else sampled(flow.u[0])]
 
 
-def expected(model):
-    """The planes at the best level that the model has for frames of this size, with every part of the engine; and the stages before them"""
+def values(model):
+    """One picture per distinct network size and last block, including levels for larger films."""
     r = Watched(model)
     size = min((n for n in r.frames if n >= H), default=0)
-    level = max(i for i, n in enumerate(r.frames) if n == size)
+    best = max(i for i, n in enumerate(r.frames) if n == size)
     a, b = ([torch.from_numpy(p) / 255 for p in frame(n)] for n in (0, 1))
-    planes = [(p * 255).round().clamp(0, 255).byte().numpy() for p in r.planes(a, b, TIME, level)]
-    return planes, r.stages()
 
+    def picture(i):
+        return packed([(p * 255).round().clamp(0, 255).byte().numpy() for p in r.planes(a, b, TIME, i)])
 
-def values(model):
-    """For a model file: rife.check and rife.check_stages"""
-    planes, stages = expected(model)
-    return {'check': packed(planes), 'check_stages': torch.cat(stages).numpy().astype(np.float32).view(np.uint32)}
+    def key(i):
+        lines, block = r.levels[i]
+        return min(lines or H, H), block
+
+    result = {'check': picture(best), 'check_stages': torch.cat(r.stages()).numpy().astype(np.float32).view(np.uint32)}
+    seen = {key(best)}
+    extra = []
+    for i in range(len(r.levels)):
+        if key(i) not in seen:
+            seen.add(key(i))
+            extra.append(picture(i))
+    if extra:
+        result['check_levels'] = np.concatenate(extra)
+    return result
 
 
 def renewed(path, file):

@@ -68,7 +68,7 @@ How long whole frames take, on every device and beside other engines, is in [num
 
 ## Is the picture right?
 
-A driver that computes wrongly reports nothing. So `rife_open` computes the test picture of the model file (640 x 360, best level) when a model is new to a GPU, its driver or this version of the library (`src/checked.cpp`):
+A driver that computes wrongly reports nothing. So `rife_open` computes the test pictures in the model file (640 x 360) when a model is new to a GPU, its driver or this version of the library (`src/checked.cpp`):
 
 1. The kernels are tried in this order, as far as the driver has what they need: with matrix units, `plain` in fp16, `plain fp32`; before them, where there is one, together with the DSP ([hexagon.md](hexagon.md)). 50 dB or more: right, used and
    remembered. A wrong picture, an error of the driver (also a GPU that it has reset), or two programs that ended meanwhile: the next ones, until driver or library change, and every `rife_open` says why on the standard error.
@@ -84,10 +84,10 @@ program down, at most twice for each kind of kernels.
 The library owns the file, `checks-<UUID of the GPU>.txt` beside the compiled kernels (`rife_options.cache`), so that all programs of a user share it; delete it to check again. Lines are only added. Without a folder to
 write to the result holds for the process, and a crash cannot be remembered. `rife_checks` and `device.describe` return what is known.
 
-If a picture is wrong and the model file has `rife.check_stages`, the maps on the way to it are read back and compared: the first one under 25 dB is where to look. Right kernels have 33 to 73 dB there (Quadro RTX 6000, Mesa's
-Vulkan). Not checked: other levels than the best one, RGB, more than 8 bits, `arithmetic=int8`.
+If the best level is wrong and the model file has `rife.check_stages`, the maps on the way to it are read back and compared: the first one under 25 dB is where to look. Right kernels have 33 to 73 dB there (Quadro RTX 6000, Mesa's
+Vulkan). The lowest PSNR across the tested levels decides. Levels with the same network size and last block at 640 x 360 share a picture. Models without `rife.check_levels` check only the best level. Run `python tools/check.py MODEL.gguf` to add the other pictures. The check uses 8-bit YUV and the model’s default arithmetic.
 
-Cost on a Quadro RTX 6000, 1080p, from `rife_open` until the best level is ready, mean of three: 728 ms with an empty cache without the check, 1077 with it; 444 instead of 220 ms where the kernels are there and only the result is
+Cost with one test picture on a Quadro RTX 6000, 1080p, from `rife_open` until the best level is ready, mean of three: 728 ms with an empty cache without the check, 1077 with it; 444 instead of 220 ms where the kernels are there and only the result is
 new; nothing afterwards. `rife_open` itself takes 775 instead of 80 ms that once. Matrix kernels that are wrong, then plain ones: 1.7 s, start of the program included.
 
 Known reports about matrix units, of other programs:
