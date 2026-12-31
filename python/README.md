@@ -19,7 +19,7 @@ For Windows (x64) and Linux (x64 and ARM64, glibc 2.28 or later), Python 3.10 or
 python -m pip install rife-cpp
 ```
 
-The same wheels are in the [releases](https://github.com/playeriv65/rife.cpp/releases/latest). From the source code, beside its folder:
+The files on PyPI carry [provenance](https://docs.pypi.org/attestations/): each was built and published by the release workflow of this repository. The same wheels are in the [releases](https://github.com/playeriv65/rife.cpp/releases/latest). From the source code, beside its folder:
 
 ```
 curl -LO --output-dir rife.cpp/models https://github.com/playeriv65/rife.cpp/releases/download/models-20261230/rife-4.25-lite-enhanced-20261223.gguf
@@ -33,6 +33,8 @@ now = between.picture(array, bgr=True)
 between(before, now, 1 / 3, out=first)
 between(before, now, 2 / 3, out=second)
 ```
+
+The package has types, for mypy and editors. Free-threaded Python works, 3.14t and 3.15t (beta) on Linux, and the GIL stays off.
 
 Pictures with 8 bits are the fastest. Floating point is computed with 16 bits. Memory that has been used before, as `out`, saves the time in which the system makes new one.
 

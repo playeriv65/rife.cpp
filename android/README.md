@@ -29,6 +29,8 @@ if (Rife.isSupported()) {
 
 ## Adding it
 
+It asks for no permission. A Kotlin app needs Kotlin 2.1 or later.
+
 By [JitPack](https://jitpack.io):
 
 ```kotlin

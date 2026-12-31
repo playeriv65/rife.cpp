@@ -1,6 +1,6 @@
 # rife.cpp for Swift
 
-New pictures between the pictures of a video, computed by the network RIFE on the GPU: [the engine for Metal](../docs/metal.md) as a Swift package, for macOS 13 and iOS 16 or later.
+New pictures between the pictures of a video, computed by the network RIFE on the GPU: [the engine for Metal](../docs/metal.md) as a Swift package, for macOS 13 and iOS 16 or later. It builds in the language mode of Swift 6, with its checks of concurrency.
 
 A film with 60 pictures a second:
 

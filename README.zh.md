@@ -118,13 +118,20 @@ NVIDIA RTX 20 系及以后的 GPU 可以用 `backend=cuda`，画面只有舍入�
 
 ## 在程序和播放器里使用
 
-**C 和 C++**：接口都在 [include/rife.h](include/rife.h)；CMake 用 `find_package(rifecpp)` 和 `rifecpp::rifecpp`，pkg-config 用 `rifecpp`。[例子](example)
+**C 和 C++**：接口都在 [include/rife.h](include/rife.h)；CMake 用 `find_package(rifecpp)` 和 `rifecpp::rifecpp`，pkg-config 用 `rifecpp`。[例子](example)。也可以让 CMake 拉取源码，和你的程序一起编译：
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(rifecpp GIT_REPOSITORY https://github.com/playeriv65/rife.cpp GIT_TAG v0.2.3 GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(rifecpp)
+target_link_libraries(app PRIVATE rifecpp::rifecpp)
+```
 
 **Python**：安装 wheel 后，`rife.Interpolator()(first, second)` 输入输出都是 numpy 数组，不需要 PyTorch。[python](python/README.md)
 
 **Android 的 Kotlin 和 Java**：`rife.frames(pictures, fps = 60.0)` 返回图片流，Gradle 通过 JitPack 获取库。[android](android/README.md)
 
-**Android 的 C 接口**：`rife.cpp-<版本>-program-android-arm64.tar.gz` 里的库还会使用骁龙 8 Elite Gen 5 的 NPU。[docs/hexagon.md](docs/hexagon.md)
+**Android 的 C 接口**：`rife.cpp-<版本>-program-android-arm64.tar.gz` 里的库还会使用骁龙 8 Elite Gen 5 的 NPU。`librife.so` 适配 16 KB 内存页。[docs/hexagon.md](docs/hexagon.md)
 
 **macOS 和 iOS 的 Swift**：在 Xcode 里添加这个包。[swift](swift/README.md)
 

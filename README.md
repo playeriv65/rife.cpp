@@ -119,13 +119,20 @@ The original **RIFE 4.25 lite** by [hzwer](https://github.com/hzwer/Practical-RI
 
 ## In programs and players
 
-**C and C++**: [include/rife.h](include/rife.h) is the whole interface; CMake finds the library with `find_package(rifecpp)` as `rifecpp::rifecpp`, pkg-config as `rifecpp`. [An example](example)
+**C and C++**: [include/rife.h](include/rife.h) is the whole interface; CMake finds the library with `find_package(rifecpp)` as `rifecpp::rifecpp`, pkg-config as `rifecpp`. [An example](example). Or CMake fetches the source and builds it with your program:
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(rifecpp GIT_REPOSITORY https://github.com/playeriv65/rife.cpp GIT_TAG v0.2.3 GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(rifecpp)
+target_link_libraries(app PRIVATE rifecpp::rifecpp)
+```
 
 **Python**: install the wheel; `rife.Interpolator()(first, second)` takes and returns numpy arrays, without PyTorch. [python](python/README.md)
 
 **Kotlin and Java on Android**: `rife.frames(pictures, fps = 60.0)` is a flow of pictures; Gradle gets the library by JitPack. [android](android/README.md)
 
-**C on Android**: the library in `rife.cpp-<version>-program-android-arm64.tar.gz` also computes on the NPU of a Snapdragon 8 Elite Gen 5. [docs/hexagon.md](docs/hexagon.md)
+**C on Android**: the library in `rife.cpp-<version>-program-android-arm64.tar.gz` also computes on the NPU of a Snapdragon 8 Elite Gen 5. `librife.so` fits memory pages of 16 KB. [docs/hexagon.md](docs/hexagon.md)
 
 **Swift on macOS and iOS**: a package for Xcode. [swift](swift/README.md)
 
