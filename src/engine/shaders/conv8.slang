@@ -66,7 +66,7 @@ int8_t stored(float v) { return code8(v); }
 
 #ifdef INTEGERS
 typealias Totals = CoopMat<int, MemoryScope.Subgroup, M, N, CoopMatMatrixUse.MatrixAccumulator>;
-Totals no_totals() { return Totals(int(0)); }
+Totals no_totals() { return ZEROS(Totals); }
 #else
 typealias Totals = Sums;
 Totals no_totals() { return no_sums(); }

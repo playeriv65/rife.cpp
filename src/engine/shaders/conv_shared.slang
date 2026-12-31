@@ -135,12 +135,12 @@ float round_of(int row, int column, int tile, int r, int n, int first_unit, int 
 void put(inout FactorA m, int e, half2 v) { m[e] = v.x; m[e + 1] = v.y; }
 void put(inout FactorB m, int e, half2 v) { m[e] = v.x; m[e + 1] = v.y; }
 FactorA inputs(uint2 upper, uint2 lower) {  // of the lane's two pixels
-  FactorA A = FactorA(half(0));
+  FactorA A = ZEROS(FactorA);
   put(A, 0, halves(upper.x)), put(A, SECOND, halves(lower.x)), put(A, 6 - SECOND, halves(upper.y)), put(A, 6, halves(lower.y));
   return A;
 }
 FactorB filter(uint2 v) {
-  FactorB B = FactorB(half(0));
+  FactorB B = ZEROS(FactorB);
   put(B, 0, halves(v.x)), put(B, 2, halves(v.y));
   return B;
 }

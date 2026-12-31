@@ -114,7 +114,7 @@ void main(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex, uint3 group
   typealias Total = CoopMat<int, MemoryScope.Subgroup, 16, 16, CoopMatMatrixUse.MatrixAccumulator>;
   const Factor p = Factor(FactorA(LOAD_A(f, 0, 16)) * half(100));
   const Other q = Other(FactorB(LOAD_B(f, M * 16)) * half(100));
-  Total s = Total(int(0));
+  Total s = ZEROS(Total);
   [loop] for (int i = 0; i < a.n; ++i)
     UNROLL for (int r = 0; r < 4; ++r) s = coopMatMulAdd<int, false>(p, q, s);
   if (s[0] == 1234) o[0] = uint4(1);
