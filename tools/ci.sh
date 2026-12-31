@@ -38,6 +38,7 @@ case ${1:?part} in
     uv run ruff check .
     uv run ruff format --check .
     python3 tools/package.py check
+    MYPYPATH=python uv run --with mypy==1.19.1 mypy --strict python/rife tests/python_types.py
     uvx clang-format==20.1.8 --dry-run --Werror $(git ls-files '*.c' '*.cpp' '*.h')
     configure -DRIFE_CUDA=ON -DRIFE_NVCC=nvcc # which is not run
     # Every file once, not once for each library that it is part of: with the most definitions

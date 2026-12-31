@@ -5,6 +5,7 @@ import json
 import re
 import shutil
 import tarfile
+import tomllib
 import zipfile
 
 import package
@@ -137,3 +138,11 @@ def test_dart_takes_the_libraries_of_a_release(tmp_path, monkeypatch):
     (tmp_path / 'dart/pubspec.yaml').write_text('version: 0.1.0\n')
     with pytest.raises(SystemExit, match='pubspec'):
         package.check()
+
+
+def test_the_python_package_carries_its_licences():
+    """The wheel holds the engine and the weights: its metadata names both licences and takes their texts, which lie beside its pyproject.toml"""
+    project = tomllib.loads((ROOT / 'python/pyproject.toml').read_text(encoding='utf-8'))['project']
+    assert project['license'] == 'Apache-2.0 AND MIT' and project['license-files'] == ['LICENSE', 'NOTICE']
+    for paper in project['license-files']:
+        assert (ROOT / 'python' / paper).read_bytes() == (ROOT / paper).read_bytes(), paper

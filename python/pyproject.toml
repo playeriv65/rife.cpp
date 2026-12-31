@@ -7,7 +7,8 @@ name = "rife-cpp"
 dynamic = ["version"]
 description = "The pictures between two pictures: RIFE frame interpolation on GPUs, with Vulkan or CUDA, and on the processor"
 readme = "README.md"
-license = "Apache-2.0"
+license = "Apache-2.0 AND MIT" # the engine, and the weights of the model
+license-files = ["LICENSE", "NOTICE"] # copies of those above, which a package cannot name (tests/test_package.py)
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24"]
 authors = [{ name = "playeriv65" }]

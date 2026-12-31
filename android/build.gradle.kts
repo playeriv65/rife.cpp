@@ -17,6 +17,7 @@ android {
     ndkVersion = "29.0.14206865"
     defaultConfig {
         minSdk = 24 // for apps that go back so far; the engine itself runs from Android 12 on, see Native
+        aarMetadata { minCompileSdk = 26 } // the public functions name HardwareBuffer; else AGP asks apps for our compileSdk
         consumerProguardFiles("consumer-rules.pro")
         buildConfigField("String", "VERSION", "\"$version\"")
         ndk { abiFilters += "arm64-v8a" }

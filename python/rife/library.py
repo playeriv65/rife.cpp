@@ -3,8 +3,13 @@
 import ctypes as c
 import sys
 import weakref
+from collections.abc import Iterable
+from os import PathLike
+from types import TracebackType
+from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 
 
 class Video(c.Structure):
@@ -23,7 +28,7 @@ class Video(c.Structure):
         )
     ]
 
-    def shapes(self):
+    def shapes(self) -> tuple[tuple[int, ...], ...]:
         """Rows and columns of the planes, or of the one that has all samples."""
         if self.order:
             return ((self.height, self.width, 3 if self.order in (1, 3) else 4),)
@@ -31,7 +36,7 @@ class Video(c.Structure):
         return (self.height, self.width), half, half
 
     @property
-    def dtype(self):
+    def dtype(self) -> type[Any]:
         return {8: np.uint8, 32: np.float32}.get(self.bits, np.uint16)
 
 
@@ -114,12 +119,12 @@ MOVES, STILL, CUT = range(3)  # rife_motion
 FIRST, NEW, SECOND = range(3)  # rife_shown
 
 
-def prepared(id):
+def prepared(id: int) -> Frame:
     """The frame that Network.prepare was given with this number"""
     return Frame(id)
 
 
-def frame(planes, id=0, full_range=0, chroma_location=0):
+def frame(planes: Any, id: int = 0, full_range: int = 0, chroma_location: int = 0) -> Frame:
     """The planes are referenced, not copied: keep them."""
     planes = [planes] * 3 if isinstance(planes, np.ndarray) else planes
     pointers, strides = (
@@ -157,7 +162,7 @@ BACKEND = 'metal' if sys.platform == 'darwin' else 'vulkan'  # what the library 
 class Library:
     """`backend`: what computes, vulkan or cuda, on a Mac metal or vulkan"""
 
-    def __init__(self, path, backend=BACKEND):
+    def __init__(self, path: str | PathLike[str], backend: str = BACKEND) -> None:
         lib = self.lib = c.CDLL(str(path))
         self.backend = backend
         its = f'_{backend}' if backend in ('cuda', 'vulkan') else ''
@@ -202,15 +207,15 @@ class Library:
             c.POINTER(Output),
         ]
 
-    def version(self):
-        return self.lib.rife_version().decode()
+    def version(self) -> str:
+        return str(self.lib.rife_version().decode())
 
-    def error(self):
+    def error(self) -> Error:
         e = Error(self.lib.rife_error().decode())
         e.code = self.lib.rife_error_code()
         return e
 
-    def gpus(self):
+    def gpus(self) -> list[tuple[str, str]]:
         """Names and UUIDs, the best one first"""
         count = self.gpu_count()
         if count < 0:
@@ -218,43 +223,47 @@ class Library:
         found = [self.describe_gpu(i).contents for i in range(count)]
         return [(gpu.name.decode(), gpu.id.decode()) for gpu in found]
 
-    def gpu(self, uuid):
+    def gpu(self, uuid: str) -> int:
         """Index of the GPU with this UUID, written as by nvidia-smi"""
         return [id for _, id in self.gpus()].index(uuid.removeprefix('GPU-'))
 
-    def checks(self, gpu, cache=None):
+    def checks(self, gpu: int, cache: str | PathLike[str] | None = None) -> list[tuple[Any, ...]]:
         """What is known of the GPU: model, kernels, result, dB, detail"""
         found = c.POINTER(Check)()
         n = self.lib.rife_checks(self.describe_gpu(gpu), cache and str(cache).encode(), c.byref(found))
-        text = lambda x, *names: tuple(getattr(x, name).decode() for name in names)
+
+        def text(x: Check, *names: str) -> tuple[str, ...]:
+            return tuple(getattr(x, name).decode() for name in names)
+
         return [(*text(x, 'model', 'kernels', 'result'), x.db, *text(x, 'detail')) for x in found[:n]]
 
-    def compare(self, video, a, b):
-        return self.lib.rife_compare(c.byref(video), c.byref(a), c.byref(b))
+    def compare(self, video: Video, a: Frame, b: Frame) -> Change:
+        change: Change = self.lib.rife_compare(c.byref(video), c.byref(a), c.byref(b))
+        return change
 
     def open(
         self,
-        model,
-        video,
-        gpu=0,
-        network_height=0,
-        realtime=False,
-        cache=None,
-        off=0,
-        output_filter=None,
-        arithmetic=None,
-    ):
-        cache, output_filter, arithmetic = (s and str(s).encode() for s in (cache, output_filter, arithmetic))
+        model: str | PathLike[str],
+        video: Video,
+        gpu: int = 0,
+        network_height: int = 0,
+        realtime: bool = False,
+        cache: str | PathLike[str] | None = None,
+        off: int = 0,
+        output_filter: str | None = None,
+        arithmetic: str | None = None,
+    ) -> 'Network':
+        encoded = [str(s).encode() if s else None for s in (cache, output_filter, arithmetic)]
         options = Options(
             str(model).encode(),
             gpu,
             network_height,
             realtime,
-            cache,
+            encoded[0],
             0,
             off,
-            output_filter,
-            arithmetic,
+            encoded[1],
+            encoded[2],
             self.backend.encode(),
         )
         return Network(self, options, video)
@@ -263,96 +272,106 @@ class Library:
 class Network:
     """One network on one GPU for one kind of video. Closed when nobody holds it any more"""
 
-    def __init__(self, library, options, video):
+    def __init__(self, library: Library, options: Options, video: Video) -> None:
         self.library, self.lib, self.video = library, library.lib, video
         self.handle = self.lib.rife_open(c.byref(options), c.byref(video))
         if not self.handle:
             raise library.error()
         self.close = weakref.finalize(self, self.lib.rife_close, self.handle)
 
-    def __enter__(self):
+    def __enter__(self) -> 'Network':
         return self
 
-    def __exit__(self, *_):
+    def __exit__(
+        self, type: type[BaseException] | None, value: BaseException | None, traceback: TracebackType | None
+    ) -> None:
         self.close()
 
-    def compare(self, a, b):
+    def compare(self, a: Frame, b: Frame) -> Change:
         change = Change()
         if self.lib.rife_compare_on_gpu(self.handle, c.byref(a), c.byref(b), c.byref(change)):
             raise self.library.error()
         return change
 
-    def levels(self):
-        return self.lib.rife_levels(self.handle)
+    def levels(self) -> int:
+        return int(self.lib.rife_levels(self.handle))
 
-    def kernels(self):
-        return self.lib.rife_kernels(self.handle).decode()
+    def kernels(self) -> str:
+        return str(self.lib.rife_kernels(self.handle).decode())
 
-    def ready(self, level):
+    def ready(self, level: int) -> bool:
         """Whether its kernels are compiled; if not, they are next"""
         ready = self.lib.rife_level_ready(self.handle, level)
         if ready < 0:
             raise self.library.error()
         return bool(ready)
 
-    def level_kernels(self, level):
+    def level_kernels(self, level: int) -> tuple[int, int]:
         """How many of its kernels are compiled, and how many it has; 0 and 0 before anybody has asked for it"""
         done, needed = c.c_int(), c.c_int()
         if self.lib.rife_level_kernels(self.handle, level, c.byref(done), c.byref(needed)):
             raise self.library.error()
         return done.value, needed.value
 
-    def level_name(self, level):
-        return self.lib.rife_level_name(self.handle, level).decode()
+    def level_name(self, level: int) -> str:
+        return str(self.lib.rife_level_name(self.handle, level).decode())
 
-    def find_level(self, name):
+    def find_level(self, name: str) -> Wish:
         """The level that a name means here, and whether it stays when the GPU is too slow for it"""
-        wish = self.lib.rife_find_level(self.handle, name.encode())
+        wish: Wish = self.lib.rife_find_level(self.handle, name.encode())
         if wish.level < 0:
             raise self.library.error()
         return wish
 
-    def pick_level(self, milliseconds, level, stays=False):
-        return self.lib.rife_pick_level(self.handle, milliseconds, Wish(level, stays))
+    def pick_level(self, milliseconds: float, level: int, stays: bool = False) -> int:
+        return int(self.lib.rife_pick_level(self.handle, milliseconds, Wish(level, stays)))
 
-    def level_milliseconds(self, level):
+    def level_milliseconds(self, level: int) -> float:
         """What a new frame of the level takes; 0 before it is ready"""
-        return self.lib.rife_level_milliseconds(self.handle, level)
+        return float(self.lib.rife_level_milliseconds(self.handle, level))
 
-    def set_gap(self, gap):
+    def set_gap(self, gap: float) -> None:
         if self.lib.rife_set_gap(self.handle, gap):
             raise self.library.error()
 
-    def output(self, out=None):
-        out = out or [np.empty(s, self.video.dtype) for s in self.video.shapes()]
+    def output(self, out: Iterable[Any] | None = None) -> tuple[list[Any], Output]:
+        out = list(out or [np.empty(s, self.video.dtype) for s in self.video.shapes()])
         return out, Output(
             (c.c_void_p * 3)(*(p.ctypes.data for p in out)), (c.c_ssize_t * 3)(*(p.strides[0] for p in out))
         )
 
-    def passed(self, a):
+    def passed(self, a: Frame) -> list[npt.NDArray[Any]]:
         out, target = self.output()
         if self.lib.rife_pass(self.handle, c.byref(a), c.byref(target)):
             raise self.library.error()
         return out
 
-    def prepare(self, a, level):
+    def prepare(self, a: Frame, level: int) -> None:
         """Copies the frame, whose memory is free again. From then on it is `prepared(id)`, until it is released"""
         if self.lib.rife_prepare(self.handle, c.byref(a), level):
             raise self.library.error()
 
-    def release(self, id):
+    def release(self, id: int) -> None:
         self.lib.rife_release(self.handle, id)
 
-    def import_memory(self, info):
+    def import_memory(self, info: MemoryInfo) -> int:
         memory = self.lib.rife_import_memory(self.handle, c.byref(info))
         if not memory:
             raise self.library.error()
-        return memory
+        return int(memory)
 
-    def free_memory(self, memory):
+    def free_memory(self, memory: int) -> None:
         self.lib.rife_free_memory(self.handle, memory)
 
-    def interpolate(self, a, b, t=0.5, level=None, out=None, outputs=0):
+    def interpolate(
+        self,
+        a: Frame,
+        b: Frame,
+        t: float = 0.5,
+        level: int | None = None,
+        out: Iterable[Any] | None = None,
+        outputs: int = 0,
+    ) -> list[Any]:
         """`out`: arrays for the planes, else new ones. `outputs`: how many there will be between the two, 0 if nobody knows"""
         out, target = self.output(out)
         level = self.levels() - 1 if level is None else level

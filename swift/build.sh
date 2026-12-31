@@ -19,5 +19,6 @@ cp include/rife.h "$out/headers/CRife/"
 echo 'module CRife { header "rife.h" export * }' > "$out/headers/CRife/module.modulemap"
 rm -rf "$out/CRife.xcframework" "$out/CRife.xcframework.zip"
 xcodebuild -create-xcframework -output "$out/CRife.xcframework" $(for s in both ios simulator; do echo "-library $out/$s/librife_static.a -headers $out/headers"; done)
+cp LICENSE NOTICE "$out/CRife.xcframework/" # the engine carries the work that they name
 (cd "$out" && zip -qrX CRife.xcframework.zip CRife.xcframework)
 swift package compute-checksum "$out/CRife.xcframework.zip"

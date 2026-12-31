@@ -36,6 +36,9 @@ markers = ["engine: computes the network, on a GPU or on Mesa's Vulkan for the C
 [tool.ruff]
 line-length = 120
 
+[tool.ruff.per-file-target-version]
+"python/**" = "py310" # the oldest that the package runs on
+
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
 ignore = ["E501", "E731"] # the formatter breaks code; long sentences may stay
