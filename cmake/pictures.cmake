@@ -34,7 +34,7 @@ else()
     endforeach()
   endif()
   set(webp_library webp)
-  target_include_directories(webp INTERFACE $<BUILD_INTERFACE:${webp}/libwebp-${RIFE_WEBP}/src>)
+  set(webp_headers ${webp}/libwebp-${RIFE_WEBP}/src)
 endif()
 file(CONFIGURE OUTPUT stb.c CONTENT "#define STB_IMAGE_IMPLEMENTATION
 #include <stb_image.h>
@@ -42,6 +42,6 @@ file(CONFIGURE OUTPUT stb.c CONTENT "#define STB_IMAGE_IMPLEMENTATION
 #include <stb_image_write.h>
 ")
 add_library(rife_pictures STATIC ${CMAKE_CURRENT_BINARY_DIR}/stb.c)
-target_include_directories(rife_pictures SYSTEM PUBLIC ${RIFE_STB_INCLUDE})
+target_include_directories(rife_pictures SYSTEM PUBLIC ${RIFE_STB_INCLUDE} ${webp_headers})
 target_compile_definitions(rife_pictures PUBLIC STBI_NO_STDIO STBI_WRITE_NO_STDIO)
 target_link_libraries(rife_pictures PUBLIC ${webp_library})

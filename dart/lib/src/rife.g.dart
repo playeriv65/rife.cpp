@@ -731,7 +731,7 @@ final class rife_frame extends ffi.Struct {
 
   /// bytes from row to row
   @ffi.Array.multi([3])
-  external ffi.Array<ffi.Long> stride;
+  external ffi.Array<ffi.IntPtr> stride;
 
   /// of Y, U and V, 0: 16 is black and 235 white. A `buffer` may say so itself. R, G and B always have the full range
   @ffi.Int()
@@ -885,7 +885,7 @@ final class rife_memory_info extends ffi.Struct {
   external int offset;
 
   /// bytes from row to row, a multiple of 4, with room for a multiple of 4 pixels
-  @ffi.Long()
+  @ffi.IntPtr()
   external int stride;
 
   /// of a dma-buf, as DRM names it. Only 0, linear, can be read
@@ -995,7 +995,7 @@ final class rife_output extends ffi.Struct {
   external ffi.Array<ffi.Pointer<ffi.Void>> plane;
 
   @ffi.Array.multi([3])
-  external ffi.Array<ffi.Long> stride;
+  external ffi.Array<ffi.IntPtr> stride;
 
   /// set by the call: how long the GPU worked for it, copies included unless other units do them meanwhile
   @ffi.Double()

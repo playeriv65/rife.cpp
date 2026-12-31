@@ -86,7 +86,7 @@ jobs:
           path: cuda_kernels
       - if: matrix.system == 'windows-arm64' # a Python for ARM, as uv would take one for x64
         run: echo UV_PYTHON=cpython-3.12-windows-aarch64-none >> "$GITHUB_ENV"
-      - if: matrix.system == 'windows-arm64' # the Dart package, tests/test_dart.py
+      - name: Dart, for tests/test_dart.py, whose numbers are of other sizes on Windows
         uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: 3.13.5
