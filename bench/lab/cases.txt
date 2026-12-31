@@ -20,9 +20,9 @@ picture_360_off| 120 |  0 |       | bench model.gguf hd360_off.bin --plain --gpu
 time_720_5     | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 40 --level 720-5 {way}
 time_720_4     | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 40 --level 720-4 {way}
 time_360_4     | 100 | 30 |       | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 40 --level 360-4 {way}
-time_720_5_off | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --level 720-5 --off correction {way}
-time_720_4_off | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --level 720-4 --off correction {way}
-time_360_4_off | 100 | 30 |       | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 25 --level 360-4 --off correction {way}
+time_720_5_off | 100 | 30 |       | bench model.gguf hd720_off.bin --plain --end-to-end 1000 --at-most 25 --level 720-5 --off correction {way}
+time_720_4_off | 100 | 30 |       | bench model.gguf hd720_off.bin --plain --end-to-end 1000 --at-most 25 --level 720-4 --off correction {way}
+time_360_4_off | 100 | 30 |       | bench model.gguf hd360_off.bin --plain --end-to-end 1000 --at-most 25 --level 360-4 --off correction {way}
 
 # If the usual way fails: which kernel, and do the other ways of computing it help
 steps_720      | 240 |  0 | !usual | bench model.gguf hd720.bin --plain --one-by-one --cache {out}

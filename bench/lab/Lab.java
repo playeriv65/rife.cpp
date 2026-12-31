@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.View;
 import android.view.WindowManager;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -40,6 +41,7 @@ public class Lab extends Activity {
   private String way = ""; // what `--as` gets in the cases after `picture`: nothing, or the first way that made the right picture where the usual one did not
   private File out;
   private long begun, end;
+  private boolean soak;
 
   @Override
   protected void onCreate(Bundle state) {
@@ -49,7 +51,10 @@ public class Lab extends Activity {
     int scenario = intent.getIntExtra("scenario", 1);
     String list = scenario == 3 ? "search.txt" : scenario == 2 ? "prove.txt" : "cases.txt";
     begun = SystemClock.elapsedRealtime();
-    end = begun + intent.getIntExtra("minutes", DEFAULT_MINUTES) * 60_000L;
+    soak = getPackageName().equals("rifecpp.soak");
+    if (soak) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    // Reserve five seconds to kill a stuck process and write the last result.
+    end = begun + (soak ? 595_000L : intent.getIntExtra("minutes", DEFAULT_MINUTES) * 60_000L);
     new Thread(() -> {
       try {
         work(intent.getStringExtra("list") == null ? list : intent.getStringExtra("list"), intent.getStringExtra("only"));
@@ -73,19 +78,23 @@ public class Lab extends Activity {
         Files.copy(from, new File(getFilesDir(), name).toPath(), StandardCopyOption.REPLACE_EXISTING);
       }
     }
-    Thread watch = new Thread(this::watch);
-    watch.setDaemon(true);
-    watch.start();
     File cases = new File(getFilesDir(), "list"); // InputStream.readAllBytes is from Android 13 on
     try (InputStream from = getAssets().open(list)) {
       Files.copy(from, cases.toPath(), StandardCopyOption.REPLACE_EXISTING);
     }
     String text = read(cases);
-    for (String line : text.split("\n")) {
-      if (line.trim().isEmpty() || line.startsWith("#")) continue;
-      String[] c = line.split("\\|", 5);
-      String name = c[0].trim();
-      if (only == null || name.matches(only)) run(name, Integer.parseInt(c[1].trim()), Integer.parseInt(c[2].trim()), c[3].trim(), c[4].trim());
+    Thread watch = new Thread(this::watch);
+    watch.setDaemon(true);
+    watch.start();
+    try {
+      for (String line : text.split("\n")) {
+        if (line.trim().isEmpty() || line.startsWith("#")) continue;
+        String[] c = line.split("\\|", 5);
+        String name = c[0].trim();
+        if (only == null || name.matches(only)) run(name, Integer.parseInt(c[1].trim()), Integer.parseInt(c[2].trim()), c[3].trim(), c[4].trim());
+      }
+    } finally {
+      watch.interrupt();
     }
   }
 
@@ -94,7 +103,7 @@ public class Lab extends Activity {
     JSONObject r = new JSONObject().put("case", name).put("command", command);
     String why = unmet(needs);
     long left = (end - SystemClock.elapsedRealtime()) / 1000 - 4 * pause;
-    if (why == null && left < Math.max(limit, 60)) why = "no time left";
+    if (why == null && left < (soak ? limit : Math.max(limit, 60))) why = "no time left";
     if (why != null) {
       line(r.put("skipped", why));
       return;
@@ -121,11 +130,12 @@ public class Lab extends Activity {
       b.environment().put("XDG_CACHE_HOME", getCacheDir().getPath());
       b.environment().put("LD_PRELOAD", getApplicationInfo().nativeLibraryDir + "/libguard.so");
       b.environment().put("HOME", getFilesDir().getPath());
+      b.environment().put("ADSP_LIBRARY_PATH", getApplicationInfo().nativeLibraryDir);
       Process p = b.start();
       ended = p.waitFor(seconds, TimeUnit.SECONDS);
       if (!ended) kill(p);
       // A process that the kernel's driver holds may stay for ever: the next case starts all the same
-      gone = ended || p.waitFor(10, TimeUnit.SECONDS);
+      gone = ended || p.waitFor(soak ? 1 : 10, TimeUnit.SECONDS);
       status = gone ? p.exitValue() : -1;
     }
     boolean good = ended && status == 0;
@@ -236,14 +246,16 @@ public class Lab extends Activity {
         append("watch.jsonl", s.toString());
         Thread.sleep(10_000);
       }
-    } catch (InterruptedException | JSONException e) {
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    } catch (JSONException e) {
       Log.w(TAG, e);
     }
   }
 
   private void logcat(String name, String since) throws IOException, InterruptedException {
     Process p = new ProcessBuilder("logcat", "-d", "-v", "threadtime", "-T", since).redirectErrorStream(true).redirectOutput(new File(out, name + ".logcat")).start();
-    if (!p.waitFor(10, TimeUnit.SECONDS)) p.destroyForcibly();
+    if (!p.waitFor(soak ? 1 : 10, TimeUnit.SECONDS)) p.destroyForcibly();
   }
 
   private double since() {

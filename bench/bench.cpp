@@ -33,6 +33,7 @@
 #include "../src/engine/metal/kernels.h"
 #endif
 #include "clip.h"
+#include "samples.h"
 #ifdef RIFE_SEARCH
 #include "lab/search.h"
 #endif
@@ -51,6 +52,7 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --tune                finds the fastest cuts of the layers first, as `rife device.tune`, and times with them
   --cut <a,b,c>         every layer in this way (Cuts in src/core/cuts.h)
   --source <file>       Metal: kernels in its language, in place of those of the same name
+  --soak <n>            one level at full speed for n seconds (negative: exactly -n frames), with a reference picture
   --sustained <s>       frame after frame, a line every 10 s; with --period <ms> one frame every so many ms, as in playback
   --play <24|30>        for --seconds: such a video at 60 frames per second. What lies between two frames is computed at once when the later one is there
   --corner <0-6>        voltage level of the DSP, where the device has one that the engine uses (src/engine/vulkan/hexagon/hexagon.h)
@@ -180,7 +182,7 @@ struct Options {
   std::string model, clip, gpu, code, filter, arithmetic, without, beside, cut, source, as, pictures, found, level, cache = ".";
   int off = 0;
   double seconds = 2, sustained = 0, period = 0, levels = 0, end_to_end = 0, play = 0, corner = -1, gpu_mhz = 0, on_chip = 0, at_most = 1e9, submissions = 1,
-         search = 0;
+         soak = 0, search = 0;
   bool gpu_only = false, wall = false, kernels = false, tune = false, statistics = false, plain = false, one_by_one = false;
 
   Options(int argc, char** argv) {
@@ -191,7 +193,7 @@ struct Options {
     std::map<std::string, double*> numbers = {
         {"--seconds", &seconds},         {"--sustained", &sustained}, {"--period", &period},   {"--levels", &levels},         {"--play", &play},
         {"--corner", &corner},           {"--gpu-mhz", &gpu_mhz},     {"--on-chip", &on_chip}, {"--end-to-end", &end_to_end}, {"--at-most", &at_most},
-        {"--submissions", &submissions}, {"--search", &search}};
+        {"--submissions", &submissions}, {"--search", &search},       {"--soak", &soak}};
     std::map<std::string, bool*> switches = {{"--kernels", &kernels},   {"--tune", &tune}, {"--statistics", &statistics}, {"--plain", &plain},
                                              {"--gpu-only", &gpu_only}, {"--wall", &wall}, {"--one-by-one", &one_by_one}};
     const std::vector<std::string> words(argv + 1, argv + argc);
@@ -289,6 +291,57 @@ std::vector<double> ms_of(const std::vector<Sampled::Sample>& samples) {
   return ms;
 }
 
+void write(const Frames& frames, const std::string& path, const std::vector<char>& made) {
+  std::ofstream f(path, std::ios::binary);
+  for (const Frames::Plane& p : frames.plane)
+    for (int y = 0; y < p.size.h; ++y) f.write(&made[(p.at + static_cast<size_t>(y) * p.row_words) * 4], static_cast<std::streamsize>(p.size.w) * p.bytes);
+  if (!f) throw std::runtime_error("cannot write " + path);
+}
+
+int reference(Vulkan& vk, const Frames& frames, const std::vector<char>& expected_frame, int last, const std::string& path = {}) {
+  int error = 0;
+  std::vector<char> made(frames.words * 4);
+  vk.download(frames.output, made.data(), made.size());
+  const char* expected = expected_frame.data();
+  if (!path.empty()) write(frames, path, made);
+  std::printf("{\"check\": \"output frame\", \"blocks\": %d", last + 1);
+  for (int p = 0; p < 3; ++p) {
+    const Frames::Plane& plane = frames.plane[p];
+    double sum = 0;
+    int most = 0;
+    for (int y = 0; y < plane.size.h; ++y)
+      for (int x = 0; x < plane.size.w; ++x, expected += plane.bytes) {
+        const char* m = &made[(plane.at + static_cast<size_t>(y) * plane.row_words) * 4 + static_cast<size_t>(x) * plane.bytes];
+        const auto code = [&](const char* c) { return static_cast<uint8_t>(c[0]) | (plane.bytes > 1 ? static_cast<uint8_t>(c[1]) << 8 : 0); };
+        const int d = std::abs(code(m) - code(expected));
+        sum += static_cast<double>(d) * d, most = std::max(most, d);
+      }
+    const double mean = sum / (static_cast<double>(plane.size.h) * plane.size.w);
+    const double db = 20 * std::log10(frames.codes) - 10 * std::log10(std::max(mean, 1e-9));
+    if (db < 55) error = std::max(error, most);
+    std::printf(", \"%c_db\": %.1f, \"%c_largest\": %d", "yuv"[p], db, "yuv"[p], most);
+  }
+  std::printf("}\n");
+  std::fflush(stdout);
+  return error;
+}
+
+// Do not adopt a bad first frame as the baseline. If it keeps coming back,
+// only download again when the samples change.
+struct FirstPicture {
+  int error = 0;
+  Pictures::Sample failed{};
+  void verify(Vulkan& vk, const Frames& frames, const std::vector<char>& expected, int last, Pictures& pictures) {
+    const auto& current = pictures.first.begin()->second;
+    if (!error || failed != current) error = reference(vk, frames, expected, last);
+    if (error) {
+      failed = current;
+      pictures.fail(error);
+      pictures.first.clear();
+    }
+  }
+};
+
 // Every level at the size of the clip, a line each. The most wanted ones come first
 void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double seconds, int off) {
   const double end = now_ms() + seconds * 1e3;
@@ -305,19 +358,41 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
     std::unique_ptr<Network>& net = networks[{bspline, lines, without}];
     if (!net) net = std::make_unique<Network>(vk, weights, *f, picture_size(clip.video, lines, 0, model.padding()), without);
     vk.run(net->encode(0, false, 0));
+    PictureSamples checks(vk, *f);
     Program p = f->prepare(1);
     append(p, net->encode(1, false, 0));
+    size_t start = 0;
+    const auto filter = bspline ? Model::BSPLINE : Model::CATMULL_ROM;
+    const auto expected_at = [&](float t) { return clip.picture(lines, last, 0, t, filter == model.filter ? "" : Model::kFilters[filter]); };
+    const bool compare = without == clip.off && runs == 1 && (interval ? expected_at(0.4f) && expected_at(0.8f) : expected_at(0.5f) != nullptr);
+    if (!compare) std::puts(R"({"reference":"missing","comparison":"repeats only"})");
     for (const float t : interval ? std::vector<float>{0.4f, 0.8f} : std::vector<float>{0.5f}) {
       const float run = runs == 1 ? 0.5f : t;
       if (runs == 2 || t < 0.8f) append(p, net->flow_at(0, 1, run, last));
       append(p, net->output(0, 1, t, run, last, 0));
+      checks.append_to(p);
+      if (compare) {
+        vk.run(Program(p.begin() + static_cast<ptrdiff_t>(start), p.end()));
+        checks.read({last, 0, t});
+        if (const int error = reference(vk, *f, *expected_at(t), last)) {
+          checks.pictures.fail(error);
+          checks.report();
+          throw std::runtime_error("the picture is wrong: less than 55 dB");
+        }
+        start = p.size();
+      }
     }
     constexpr int kTogether = 20, kTimes = 5;
     Sampled many(clock, p, kTogether);
-    keep_busy(warm_up, [&] { return ms_of(many.run()); });
+    const auto batch = [&] {
+      auto result = many.run();
+      checks.read({last, 0, 0.5f}, kTogether, interval ? 2 : 1);
+      return result;
+    };
+    keep_busy(warm_up, [&] { return ms_of(batch()); });
     std::vector<double> ms, mhz;
     for (int i = 0; i < kTimes; ++i)
-      for (const auto& f : many.run()) {
+      for (const auto& f : batch()) {
         ms.push_back(f.ms);
         if (f.mhz > 0) mhz.push_back(f.mhz);
       }
@@ -326,6 +401,7 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
                 name_of({0, lines, last, clip.shorter()}).c_str(), runs, correction, correction && !(off & RIFE_LOCAL_CORRECTION), bspline);
     std::printf("\"frames\": %zu, \"mean_ms\": %.4f, \"p90\": %.4f, \"p95\": %.4f, \"p99\": %.4f, \"max\": %.4f, %s}\n", ms.size(), mean(ms), at_share(ms, 0.9),
                 at_share(ms, 0.95), at_share(ms, 0.99), at_share(ms, 1), reading.c_str());
+    if (!checks.report()) throw std::runtime_error("output picture check failed");
     std::fflush(stdout);
   };
   const std::vector<std::pair<int, int>> shared = {{360, 3}, {480, 3}, {720, 3}, {720, 4}};
@@ -356,7 +432,7 @@ void cut(Vulkan& vk, const Program& p, const std::string& way) {
 
 // One new frame of each level, submitted alone
 void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std::vector<std::pair<int, int>>& levels, int count, int off,
-                     const std::string& way, double at_most, int submissions) {
+                     const std::string& way, double at_most, int submissions, const std::string& filter) {
   WarmUp warm_up;
   BenchClock clock(vk);
   PackedWeights weights(vk, model);
@@ -373,15 +449,30 @@ void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std
     };
     if (!way.empty()) cut(vk, new_frame(), way), net.cut_again();
     vk.run(net.encode(0, false, 0));
-    const Program p = new_frame();
+    PictureSamples checks(vk, frames);
+    Program p = new_frame();
+    checks.append_to(p);
     std::vector<std::unique_ptr<Timed>> pieces;
     for (int i = 0; i < submissions; ++i) {
       const auto from = [&](int n) { return p.begin() + static_cast<ptrdiff_t>(p.size() * n / submissions); };
       pieces.push_back(std::make_unique<Timed>(vk, Program(from(i), from(i + 1)), 1));
     }
-    const auto frame = [&] {
+    const auto* expected = clip.off == off ? clip.picture(lines, last, 0, 0.5f, filter) : nullptr;
+    if (!expected) std::puts(R"({"reference":"missing","comparison":"repeats only"})");
+    FirstPicture first;
+    bool compared = false;
+    const auto frame = [&, last = last] {
       double ms = 0;
       for (const auto& piece : pieces) ms += piece->ms();
+      const bool need_reference = expected && !compared;
+      checks.read({last, 0, 0.5f});
+      if (need_reference) {
+        if (checks.pictures.checked)
+          first.verify(vk, frames, *expected, last, checks.pictures);
+        else if (reference(vk, frames, *expected, last))
+          throw std::runtime_error("the picture is wrong: less than 55 dB");
+        compared = !first.error;
+      }
       return ms;
     };
     Sampled with_clock(clock, p, 20);
@@ -393,12 +484,15 @@ void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std
       gpu.push_back(frame());
       whole.push_back(now_ms() - start);
     }
-    if (clock.follows())
+    if (clock.follows() && !first.error) {
       for (const auto& s : with_clock.run())  // not beside the frames that count: the clock is read by a kernel, which may miss some
         if (s.mhz > 0) mhz.push_back(s.mhz);
+      checks.read({last, 0, 0.5f}, 20);
+    }
     const auto reading = clock.reading(mean(mhz));
     std::printf("{\"level\": \"%s\", \"end_to_end\": {%s}, \"gpu\": {%s}, %s, %s}\n", name_of({0, lines, last, clip.shorter()}).c_str(),
                 mean_and_tail(whole).c_str(), mean_and_tail(gpu).c_str(), reading.c_str(), temperatures().c_str());
+    if (!checks.report()) throw std::runtime_error("output picture check failed");
     std::fflush(stdout);
   }
 }
@@ -435,8 +529,8 @@ void one_by_one(Vulkan& vk, const Model& model, const Clip& clip, int off) {
 
 class Bench {
  public:
-  Bench(Vulkan& vulkan, const Model& model, const Clip& c, int off, bool use_dsp, int corner, double on_chip)
-      : vk(vulkan), clip(c), off(off), frames(vulkan, c.video, model.filter), weights(vulkan, model), clock(vulkan) {
+  Bench(Vulkan& vulkan, const Model& model, const Clip& c, int off, bool use_dsp, int corner, double on_chip, bool same_filter)
+      : vk(vulkan), clip(c), off(off), same_filter(same_filter), frames(vulkan, c.video, model.filter), weights(vulkan, model), clock(vulkan) {
     const Size picture = picture_size(c.video, c.lines, 0, model.padding());
 #ifdef RIFE_HEXAGON
     const Hexagon::Unit u = Hexagon::unit();
@@ -457,49 +551,84 @@ class Bench {
     (void)use_dsp, (void)corner, (void)on_chip;
 #endif
     if (!net) net = std::make_unique<Network>(vk, weights, frames, picture, off);
+    checks = std::make_unique<PictureSamples>(vk, frames, with_dsp());
     upload(vk, c, frames);
     run(net->encode(0, false, 0));
   }
 
-  void check(const std::string& pictures) {
-    constexpr double kRight = 55;  // dB. GPUs that compute the network right are at 62 and more
-    bool right = true;
-    for (size_t e = 0; e < clip.blocks.size(); ++e) {
-      run(net->encode(1, false, 0));
-      run(interpolate(1 - 0.7f * clip.time, clip.blocks[e]));  // another time first: the launches are the same ones
-      run(interpolate(clip.time, clip.blocks[e]));
-      std::vector<char> made(frames.words * 4);
-      vk.download(frames.output, made.data(), made.size());
-      const char* expected = clip.expected[e].data();
-      if (!pictures.empty()) write(pictures + "/" + name_of({0, clip.lines, clip.blocks[e], clip.shorter()}) + ".yuv", made);
-      std::printf("{\"check\": \"output frame\", \"blocks\": %d", clip.blocks[e] + 1);
-      for (int p = 0; p < 3; ++p) {
-        const Frames::Plane& plane = frames.plane[p];
-        double sum = 0;
-        int most = 0;
-        for (int y = 0; y < plane.size.h; ++y)
-          for (int x = 0; x < plane.size.w; ++x, expected += plane.bytes) {
-            const char* m = &made[(plane.at + static_cast<size_t>(y) * plane.row_words) * 4 + static_cast<size_t>(x) * plane.bytes];
-            const auto code = [&](const char* c) { return static_cast<uint8_t>(c[0]) | (plane.bytes > 1 ? static_cast<uint8_t>(c[1]) << 8 : 0); };
-            const int d = std::abs(code(m) - code(expected));
-            sum += static_cast<double>(d) * d, most = std::max(most, d);
-          }
-        const double mean = sum / (static_cast<double>(plane.size.h) * plane.size.w);
-        const double db = 20 * std::log10(frames.codes) - 10 * std::log10(std::max(mean, 1e-9));
-        right &= db >= kRight;
-        std::printf(", \"%c_db\": %.1f, \"%c_largest\": %d", "yuv"[p], db, "yuv"[p], most);
-      }
-      std::printf("}\n");
-      std::fflush(stdout);
+  bool soak(double duration) {
+#ifndef RIFE_SAMPLES
+    (void)duration;
+    throw std::runtime_error("soak needs Vulkan");
+#else
+    const int last = clip.blocks.front();
+    PictureSamples& samples = *checks;
+    const Pictures::Key key{last, 0, clip.time};
+    std::unique_ptr<Stamped> timed;
+    if (!with_dsp()) {
+      const Program p = new_frame_and_output(last);
+      std::vector<char> mark(p.size());
+      mark.at(p.size() - 2) = mark.at(p.size() - 1) = 1;
+      timed = std::make_unique<Stamped>(vk, p, mark);
     }
-    if (!right) throw std::runtime_error("the picture is wrong: less than 55 dB");
+    double gpu = 0, sampling = 0, host = 0;
+    const double start = now_ms();
+    double next = 10000;
+    Pictures& pictures = samples.pictures;
+    FirstPicture first;
+    do {
+      if (timed) {
+        const auto times = timed->run();
+        gpu += times[times.size() - 2];
+        sampling += times.back();
+      } else
+        run(new_frame_and_output(last));
+      const double before = now_ms();
+      const bool need_reference = pictures.first.empty();
+      samples.read(key);
+      host += now_ms() - before;
+      if (need_reference) first.verify(vk, frames, *clip.picture(clip.lines, last, 0, clip.time), last, pictures);
+      if (now_ms() - start >= next) {
+        std::printf("{\"elapsed_s\": %.2f, \"frames\": %d, \"wrong\": %d}\n", (now_ms() - start) / 1000, pictures.checked, pictures.wrong);
+        std::fflush(stdout);
+        next += 10000;
+      }
+    } while (duration < 0 ? pictures.checked < -duration : now_ms() - start < duration * 1000);
+    if (!timed) {
+      std::printf("{\"soak_s\": %.3f, \"check_cpu_us\": %.3f}\n", (now_ms() - start) / 1000, 1000 * host / pictures.checked);
+      return samples.report();
+    }
+    std::printf("{\"soak_s\": %.3f, \"gpu_ms\": %.5f, \"sample_gpu_us\": %.3f, \"check_cpu_us\": %.3f, \"check_percent\": %.3f}\n", (now_ms() - start) / 1000,
+                gpu / pictures.checked, 1000 * sampling / pictures.checked, 1000 * host / pictures.checked, gpu ? 100 * (sampling + host) / gpu : 0);
+    return samples.report();
+#endif
   }
 
-  void write(const std::string& path, const std::vector<char>& made) const {
-    std::ofstream f(path, std::ios::binary);
-    for (const Frames::Plane& p : frames.plane)
-      for (int y = 0; y < p.size.h; ++y) f.write(&made[(p.at + static_cast<size_t>(y) * p.row_words) * 4], static_cast<std::streamsize>(p.size.w) * p.bytes);
-    if (!f) throw std::runtime_error("cannot write " + path);
+  int result() const { return checks->report() ? 0 : 1; }
+
+  void check(const std::string& pictures) {
+    bool right = true;
+    for (const int last : clip.blocks) {
+      run(net->encode(1, false, 0));
+      // Prime the cached launches at a different time, then ask for the reference.
+      for (const float t : {clip.time == 0.4f ? 0.8f : 0.4f, clip.time}) {
+        Program p = interpolate(t, last);
+        checks->append_to(p);
+        run(p);
+        checks->read({last, 0, t});
+        const auto* expected = clip.picture(clip.lines, last, 0, t);
+        if (!expected) continue;
+        const std::string path = pictures.empty() || t != clip.time ? "" : pictures + "/" + name_of({0, clip.lines, last, clip.shorter()}) + ".yuv";
+        if (const int error = reference(vk, frames, *expected, last, path)) {
+          checks->pictures.fail(error);
+          right = false;
+        }
+      }
+    }
+    if (!right) {
+      checks->report();
+      throw std::runtime_error("the picture is wrong: less than 55 dB");
+    }
   }
 
   bool with_dsp() const {
@@ -517,6 +646,7 @@ class Bench {
         const Program q = new_frame_and_output(last);
         const double start = now_ms();
         run(q);
+        checks->read({last, 0, clip.time});
         return now_ms() - start;
       };
       keep_busy(warm_up, [&] { return std::vector<double>{call()}; });
@@ -530,20 +660,34 @@ class Bench {
   }
 
   // Playback of a video with `fps` frames per second at 60. A line every 10 s; ms: from the arrival of a frame to the end of the last output before it
-  void play(int last, int fps, double seconds) {
-    const auto source_frame = [&](int n) {
-      const int older = (n + 1) & 1;  // the new frame is in the other slot
-      // 24 frames per second: outputs at 0, 0.4, 0.8, 1.2, 1.6 source frames
-      const std::vector<float> times = fps == 30 ? std::vector<float>{0.5f} : n & 1 ? std::vector<float>{0.4f, 0.8f} : std::vector<float>{0.2f, 0.6f};
-      for (const float t : times) {
-        Program p;
-        if (t == times.front()) p = frames.prepare(1 - older), append(p, net->encode(1 - older, false, 0));
-        if (t == times.front() || off & RIFE_SHARED_RUN) append(p, net->flow_at(older, 1 - older, run_for(t), last));
-        append(p, net->output(older, 1 - older, t, run_for(t), last, 0));
-        run(p);
+  void source_frame(int last, int fps, int n, bool first) {
+    const int older = (n + 1) & 1;  // the new frame is in the other slot
+    // 24 frames per second: outputs at 0, 0.4, 0.8, 1.2, 1.6 source frames
+    const std::vector<float> times = fps == 30 ? std::vector<float>{0.5f} : n & 1 ? std::vector<float>{0.4f, 0.8f} : std::vector<float>{0.2f, 0.6f};
+    for (const float t : times) {
+      Program p;
+      if (t == times.front()) p = frames.prepare(1 - older), append(p, net->encode(1 - older, false, 0));
+      if (t == times.front() || off & RIFE_SHARED_RUN) append(p, net->flow_at(older, 1 - older, run_for(t), last));
+      append(p, net->output(older, 1 - older, t, run_for(t), last, 0));
+      checks->append_to(p);
+      run(p);
+      checks->read({last, older, t});
+      if (first) {
+        const auto* expected = clip.picture(clip.lines, last, older, t);
+        if (!expected || clip.off != off || !same_filter) {
+          std::puts(R"({"reference":"missing","comparison":"repeats only"})");
+        } else if (const int error = reference(vk, frames, *expected, last)) {
+          checks->pictures.fail(error);
+          checks->report();
+          throw std::runtime_error("the picture is wrong: less than 55 dB");
+        }
       }
-    };
-    source_frame(1), source_frame(2);  // compiles the kernels
+    }
+  }
+
+  void play(int last, int fps, double seconds) {
+    source_frame(last, fps, 1, true);
+    source_frame(last, fps, 2, true);
     const double period = 1e3 / fps, start = now_ms() + period;
     for (int n = 1, line = 10; n <= seconds * fps; line += 10) {
       std::vector<double> work;
@@ -553,7 +697,7 @@ class Bench {
       for (; n <= std::min<double>(line, seconds) * fps; ++n) {
         const double due = start + n * period;
         std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(due - now_ms()));
-        source_frame(n);
+        source_frame(last, fps, n, false);
         work.push_back(now_ms() - due), late += work.back() > period;
         if (n % fps == 0) {  // the kernel driver of the phone: us that the GPU worked in its last window, and the length of that
           std::ifstream f("/sys/class/kgsl/kgsl-3d0/gpubusy");
@@ -577,6 +721,7 @@ class Bench {
     const double start = now_ms();
     const Tuning found = ::tune(vk, weights.model, {clip.video}, [](double) { return true; });
     net->cut_again();
+    checks->allow_rounding(frames);
     for (const auto& [layer, cuts] : found.cuts.layers)
       for (const auto& [places, c] : cuts) std::printf("{\"layer\": \"%s\", \"places\": %d, \"cut\": [%d, %d, %d]}\n", layer.c_str(), places, c[0], c[1], c[2]);
     for (const rife_gain& g : found.gains)
@@ -596,7 +741,7 @@ class Bench {
   void time_frames(double seconds) {  // the exits in turn, `seconds` each
     struct Exit {
       std::string what;
-      int last;
+      int last, outputs;
       size_t launches;
       std::unique_ptr<Sampled> many;
       std::unique_ptr<Timed> one;
@@ -605,20 +750,30 @@ class Bench {
       std::vector<double> wall;
     };
     std::vector<Exit> exits;
-    for (const int last : clip.blocks)
+    for (const int last : clip.blocks) {
+      source_frame(last, 24, 1, true);
+      int outputs = 0;
       for (const auto& [what, p] :
            {std::pair<const char*, Program>{"new frame + output", new_frame_and_output(last)}, {"24 to 60: new frame + 2 outputs", interval(last)}}) {
         auto sampled = std::make_unique<Sampled>(clock, p, 8);
         auto one = std::make_unique<Timed>(vk, p, 1);
-        exits.push_back({what, last, p.size(), std::move(sampled), std::move(one), record_us(last), {}, {}});
-        keep_busy(warm_up, [&] { return ms_of(exits.back().many->run()); });
+        exits.push_back({what, last, ++outputs, p.size(), std::move(sampled), std::move(one), record_us(last), {}, {}});
+        keep_busy(warm_up, [&] {
+          const auto batch = exits.back().many->run();
+          checks->read({last, 0, clip.time}, 8, outputs);
+          return ms_of(batch);
+        });
       }
+    }
     const double end = now_ms() + seconds * 1e3 * static_cast<double>(exits.size());
     while (now_ms() < end)
       for (Exit& x : exits) {
         for (const auto& s : x.many->run()) x.samples.push_back(s);
+        const Pictures::Key key{x.last, 0, clip.time};
+        checks->read(key, 8, x.outputs);
         const double start = now_ms();
         x.one->ms();
+        checks->read(key, 1, x.outputs);
         x.wall.push_back(now_ms() - start);
       }
     const auto reading = clock.follows() ? "" : clock.reading();
@@ -652,19 +807,28 @@ class Bench {
     run(opponents.prepare(0));
     Program p = opponents.prepare(1);
     append(p, opponents.motion(method, 0, 1, false, true, right));
-    for (const float t : {0.4f, 0.8f}) append(p, opponents.output(method, 0, 1, t, false, 0, right));
-    time_kernels(p, 0);
+    for (const float t : {0.4f, 0.8f}) {
+      append(p, opponents.output(method, 0, 1, t, false, 0, right));
+      checks->append_to(p);
+    }
+    time_kernels(p, 0, 2);
     Sampled many(clock, p, 10);
-    keep_busy(warm_up, [&] { return ms_of(many.run()); });
+    const auto batch = [&] {
+      auto result = many.run();
+      checks->read({0, 0, 0.5f}, 10, 2);
+      return result;
+    };
+    keep_busy(warm_up, [&] { return ms_of(batch()); });
     std::vector<double> ms, mhz;
     while (ms.size() < 1000)
-      for (const auto& one : many.run()) ms.push_back(one.ms), mhz.push_back(one.mhz);
+      for (const auto& one : batch()) ms.push_back(one.ms), mhz.push_back(one.mhz);
     std::printf("{\"beside\": \"%s\", \"launches\": %zu, %s, %s}\n", name.c_str(), p.size(), clock.reading(mean(mhz)).c_str(), mean_and_tail(ms).c_str());
   }
 #endif
 
-  void time_kernels(int last) { time_kernels(new_frame_and_output(last), last); }
-  void time_kernels(const Program& p, int last) {  // timestamps behind the launches; a layer that is repeated alone would run on maps it has overwritten
+  void time_kernels(int last) { time_kernels(new_frame_and_output(last), last, 1); }
+  void time_kernels(const Program& p, int last,
+                    int outputs) {  // timestamps behind the launches; a layer that is repeated alone would run on maps it has overwritten
     const auto key = [](const Launch& l) { return l.role + ", " + l.kernel.name.substr(0, l.kernel.name.find_last_not_of("0123456789_") + 1); };
     std::vector<std::string> order;
     std::map<std::string, int> launches;
@@ -677,11 +841,16 @@ class Bench {
         cut[key(l)] = s + "]";
       }
     Sampled sampled(clock, p, 4, true);  // the last of four, with the caches of steady work
-    keep_busy(warm_up, [&] { return std::vector<double>{sampled.run().back().ms}; });
+    const auto batch = [&] {
+      const auto sample = sampled.run().back();
+      checks->read({last, 0, clip.time}, 4, outputs);
+      return sample;
+    };
+    keep_busy(warm_up, [&] { return std::vector<double>{batch().ms}; });
     std::vector<double> whole, frequencies;
     std::map<std::string, std::vector<std::pair<double, double>>> runs;  // {MHz, us}
     for (int i = 0; i < 60; ++i) {
-      const auto last_sample = sampled.run().back();
+      const auto last_sample = batch();
       whole.push_back(last_sample.ms), frequencies.push_back(last_sample.mhz);
       std::map<std::string, std::pair<double, double>> sum;  // {cycles, us}
       for (size_t l = 0; l < p.size(); ++l) {
@@ -716,12 +885,20 @@ class Bench {
       for (; s < std::min(next, seconds) || gpu.empty(); s = (now_ms() - start) / 1e3) {
         const double t0 = now_ms();
         gpu.push_back(one.ms());
+        checks->read({last, 0, clip.time});
         wall.push_back(now_ms() - t0);
         const double rest = period - wall.back();
         if (period > 0 && (now_ms() - start + rest) / 1e3 >= std::min(next, seconds)) reading = clock.reading();
         if (rest > 0) std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(t0 + period - now_ms()));
       }
-      if (reading.empty()) reading = clock.reading(period <= 0 && clock.follows() ? with_clock.run()[0].mhz : 0);
+      if (reading.empty()) {
+        double mhz = 0;
+        if (period <= 0 && clock.follows()) {
+          mhz = with_clock.run()[0].mhz;
+          checks->read({last, 0, clip.time});
+        }
+        reading = clock.reading(mhz);
+      }
       std::printf("{\"%s\": %d, \"s\": %.0f, \"frames\": %zu, \"gpu_ms\": %.3f, \"p95_ms\": %.3f, \"wall_ms\": %.3f, \"wall\": {%s}, ",
                   period > 0 ? "paced" : "sustained", last, s, gpu.size(), median(gpu), at_share(gpu, 0.95), median(wall), mean_and_tail(wall).c_str());
       std::printf("%s, %s}\n", reading.c_str(), temperatures().c_str());
@@ -791,6 +968,7 @@ class Bench {
   Program new_frame_and_output(int last) {
     Program p = new_frame();
     append(p, interpolate(clip.time, last));
+    checks->append_to(p);
     return p;
   }
   // What a player needs from one frame of 24 per second to the next one to show 60: that frame, and the outputs at two times
@@ -799,6 +977,7 @@ class Bench {
     for (const float t : {0.4f, 0.8f}) {
       if (t < 0.8f || off & RIFE_SHARED_RUN) append(p, net->flow_at(0, 1, run_for(t), last));
       append(p, net->output(0, 1, t, run_for(t), last, 0));
+      checks->append_to(p);
     }
     return p;
   }
@@ -829,6 +1008,7 @@ class Bench {
   Vulkan& vk;
   const Clip& clip;
   const int off;
+  const bool same_filter;
   Frames frames;
   PackedWeights weights;
   BenchClock clock;
@@ -836,6 +1016,7 @@ class Bench {
 #ifdef RIFE_HEXAGON
   std::unique_ptr<Hexagon> dsp;
 #endif
+  std::unique_ptr<PictureSamples> checks;
   std::unique_ptr<Network> net;
 };
 
@@ -898,7 +1079,7 @@ int run(const Options& o) {
   if (o.end_to_end > 0) {
     std::vector<std::pair<int, int>> levels = {{360, 3}, {480, 3}, {720, 3}, {720, 4}, {0, 4}};
     if (!o.level.empty()) levels = {{clip.lines, clip.blocks[0]}};
-    time_end_to_end(vk, model, clip, levels, static_cast<int>(o.end_to_end), o.off, o.cut, o.at_most, static_cast<int>(o.submissions));
+    time_end_to_end(vk, model, clip, levels, static_cast<int>(o.end_to_end), o.off, o.cut, o.at_most, static_cast<int>(o.submissions), o.filter);
     return 0;
   }
 #ifdef RIFE_SEARCH
@@ -910,20 +1091,25 @@ int run(const Options& o) {
 #endif
   if (o.one_by_one) return one_by_one(vk, model, clip, o.off), 0;
   const double start = now_ms();
-  Bench bench(vk, model, clip, o.off, !o.gpu_only, static_cast<int>(o.corner), o.on_chip);
+  Bench bench(vk, model, clip, o.off, !o.gpu_only, static_cast<int>(o.corner), o.on_chip, o.filter.empty());
   bench.compile(start);
   if (!o.cut.empty()) bench.cut(o.cut);
 #ifdef RIFE_OPPONENTS
-  if (!o.beside.empty()) return bench.beside(o.beside), bench.statistics(o.code), 0;
+  if (!o.beside.empty()) return bench.beside(o.beside), bench.statistics(o.code), bench.result();
 #endif
   const bool as_clip = o.off == clip.off && o.filter.empty() && compared;  // else the clip has other pictures
+  if (o.soak) {
+    if (!as_clip || clip.blocks.size() != 1) throw std::runtime_error("soak needs one level with a reference");
+    if (!o.gpu_only && !bench.with_dsp()) return std::puts(R"({"skip":"no DSP for this level"})"), 0;
+    return bench.soak(o.soak) ? 0 : 1;
+  }
   if (as_clip) bench.check(o.pictures);
   if (o.play > 0) {
     for (const int last : clip.blocks) bench.play(last, static_cast<int>(o.play), o.seconds);
     if (as_clip) bench.check("");  // still right after all the pauses
-    return 0;
+    return bench.result();
   }
-  if (o.wall || bench.with_dsp()) return bench.time_calls(o.seconds), 0;
+  if (o.wall || bench.with_dsp()) return bench.time_calls(o.seconds), bench.result();
   if (o.tune) bench.tune();
   if (o.seconds > 0) bench.time_frames(o.seconds);
   for (const int last : clip.blocks) {
@@ -932,7 +1118,7 @@ int run(const Options& o) {
   }
   if (o.statistics || !o.code.empty()) bench.statistics(o.code);
   std::printf("{%s}\n", temperatures().c_str());
-  return 0;
+  return bench.result();
 }
 
 }  // namespace

@@ -29,6 +29,8 @@ def summary(case):
             out.append(
                 f'{x["blocks"]} blocks {min(x[f"{p}_db"] for p in "yuv"):.1f} dB, off by {max(x[f"{p}_largest"] for p in "yuv")}'
             )
+        elif 'checked' in x or 'soak_s' in x or 'skip' in x or 'reference' in x:
+            out.append(json.dumps(x))
         elif 'end_to_end' in x:
             for name in ('end_to_end', 'gpu'):
                 out.append(f'{name} n={x[name]["count"]} ' + ' '.join(f'{x[name][k]:.1f}' for k in TIMES))
@@ -48,7 +50,7 @@ def summary(case):
 
 def main():
     folder = Path(sys.argv[1])
-    for x in lines(folder / 'facts.log'):
+    for x in lines(folder / 'facts.log') if (folder / 'facts.log').exists() else ():
         if 'extensions' not in x:
             print(json.dumps(x))
     for r in lines(folder / 'results.jsonl'):

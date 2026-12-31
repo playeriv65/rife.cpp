@@ -1,6 +1,7 @@
 # Tests that CI may skip, and why; any other test that is skipped there fails (conftest.py). RIFE_SKIPS in the workflow names the part of this file
 
 [linux]
+"test_bench.py::test_one_bad_picture_in_a_thousand" = "needs Mesa Vulkan and the bench kernels; CI disables Vulkan in the general test suite"
 "test_model.py::test_holds_every_released_weight" = "needs files that the authors of RIFE give out on a page for people"
 "test_model.py::test_reference_equals_the_release" = "needs the same files"
 "test_letters.py::test_against_the_released_program" = "needs half a gigabyte of another project; the names and times have tests of their own"
@@ -12,6 +13,7 @@
 "test_processor.py::test_one_core_is_left_to_others" = "needs five cores, a computer of GitHub has four"
 
 [windows]
+"test_bench.py::test_one_bad_picture_in_a_thousand" = "as on Linux"
 "test_model.py::test_holds_every_released_weight" = "as on Linux"
 "test_model.py::test_reference_equals_the_release" = "as on Linux"
 "test_letters.py::test_against_the_released_program" = "as on Linux"
@@ -50,6 +52,7 @@
 [web]
 
 [arm]
+"test_bench.py::test_one_bad_picture_in_a_thousand" = "as on Linux"
 "test_model.py::test_holds_every_released_weight" = "as on Linux"
 "test_model.py::test_reference_equals_the_release" = "as on Linux"
 "test_letters.py::test_against_the_released_program" = "as on Linux"

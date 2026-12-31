@@ -70,7 +70,7 @@ measurement, and `f.jsonl` all that was tried: started again, a search that the 
 ```
 cmake -S . -B build-phone ... -DRIFE_BENCH=ON -DRIFE_CLI=ON -DANDROID_PLATFORM=android-28      as above, for Android 9 and later
 python bench/lab/scene.py scene                                                                   two made-up frames
-python bench/clip.py model.gguf 'scene/%d.ppm' --lines 720 --out data/hd720.bin                   hd360: --lines 360 --blocks 4; hd720_off, hd360_off: also --off 4
+python bench/clip.py model.gguf 'scene/%d.ppm' --lines 720 --cases bench/lab/cases.txt --out data/hd720.bin                   hd360: --lines 360 --blocks 4; hd720_off, hd360_off: also --off 4
 bench/lab/build.sh build-phone data lab.apk                                                       data: these four and model.gguf
                                                                                                   with web/dist in data/web (web/README.md) also the engine for browsers, in a WebView
 adb install lab.apk && adb shell am start -n rifecpp.lab/.Lab --ei scenario 1                     2: prove.txt, 3: search.txt; --es only 'facts|time_.*': these cases only
@@ -81,7 +81,36 @@ gcloud firebase test android run --type game-loop --app lab.apk --scenario-numbe
 
 The limits are for the picture of that scene. A clip with thin lines or a fine grid falls below 55 dB with the rounding of fp16 alone.
 
-`bench` compares its output frames with the clip first and ends with an error when one is wrong (below 55 dB), before it measures anything; `--levels` and `--beside` do not compare.
+### Checking every output
+
+Make the clips again with the exact model being tested. `clip.py` writes full fp32 reference pictures for both directions and the times used at 24 and 30 fps.
+`--cases` also covers the different filters and sizes of the lab's end-to-end cases. A reference check requires 55 dB on **each** plane.
+With old clips or other settings a missing reference is reported as `repeats only`. DIS and MEMC have no network reference.
+
+The Vulkan benchmark samples 128 words in each plane after every output, before the next one overwrites it. All samples of a submission are read at its existing fence.
+This catches changes at the sampled positions. A local error elsewhere can go unseen. A fixed GPU program must repeat those bytes exactly for the same ordered pair, time and level.
+The DSP and newly tuned kernels may round differently, so those runs allow one 8-bit code of difference (scaled for higher bit depths).
+`checked` includes warmup. `first_wrong` is one-based, zero for no error. Each inclusive span in `wrong_runs` gives its largest code difference and whether the following
+output recovered (`null` if the run ends with the last output). On a failed first picture, `--soak` and `--end-to-end` recheck the full picture when the samples change.
+
+### A borrowed Android phone
+
+Build the arm64 benchmark with Hexagon enabled. Put the model and its 1080p clips `hd360.bin` and `hd720.bin` in `data`.
+
+```
+bench/lab/build.sh build-phone data soak.apk --soak
+adb install --no-incremental soak.apk
+adb shell am start -W -n rifecpp.soak/rifecpp.lab.Lab
+# After the black activity closes
+adb pull /sdcard/Android/data/rifecpp.soak/files/lab soak-results
+python bench/lab/table.py soak-results
+adb uninstall rifecpp.soak
+```
+
+The app allows ten minutes. The GPU runs 360-4, 720-4 and 720-5 for 120 seconds each at full speed in plain fp16, then the GPU and Hexagon run 360-4 together
+where available. Finally 60 fresh processes each run ten GPU frames at 360-4. Check `results.jsonl` for skipped or timed-out cases.
+GPU-only `check_percent` divides the sum of the sampling dispatch time and CPU comparison time by network GPU time. It excludes the initial full reference download and comparison.
+
 `bench` without arguments lists its options. `phone.sh` and `pc.sh` copy the programs to a phone or a Windows computer, run them there and bring the log back; their settings
 are in `.env.example`.
 
