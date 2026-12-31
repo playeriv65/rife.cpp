@@ -102,7 +102,8 @@ void Network::tensor(Program& p, const std::string& mode, const std::string& rol
 bool Network::shared_head(Program& p, const std::string& role, const std::string& name, int k, int slot0, int slot1, const ConvMap& out) {
   const int s = scales[k], tiles_out = out.channels / 8, nt = tiles_out / 2;  // all of them in one group
   if (!rgb() || !k || (s > 1 && weights.model.area_inputs) || tiles_out % 2 || nt > 4) return false;
-  if (::tiles(W / s / 2, kTile) * (H / s / 2) * tiles_out < 5 * static_cast<int>(vk.d.busy)) return false;  // a small map, as for Vulkan
+  // As for Vulkan; here maps of 68 x 120 take up to a quarter longer as one kernel too (A40)
+  if (::tiles(W / s / 2, kTile) * (H / s / 2) * tiles_out < 12 * static_cast<int>(vk.d.busy)) return false;
   constexpr int kInputs = 4;  // 8 channels each
   const Layer layer = weights.layer(name);
   const Rows r = rows(0, out.channels);
