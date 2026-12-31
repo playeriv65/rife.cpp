@@ -136,7 +136,7 @@ A browser there ends a page or its GPU long before the memory is full; WebKit na
 - **WebKit keeps the memory of a device that was destroyed** until the garbage collector finds its buffers and images ([Device.mm](https://github.com/WebKit/WebKit/blob/main/Source/WebGPU/WebGPU/Device.mm)). `open` in `src/gpu.ts` destroys them with the device, on every computer.
 - The speed is tested at 1080p only, the better levels are timed by the network that plays, for which the film is seen as it is for a moment, and pictures are no larger than the screen.
 - When memory is short or the GPU is lost, `play` is called again with `less`: the first level alone, then 720 and 480 lines. A test of the speed takes such a level as too slow. A GPU that was lost while the page was not seen starts again as before.
-- **WebKit sets the memory that a group shares to zero before every group**, one element after the other, also for groups that stop at once ([GlobalVariableRewriter.cpp](https://github.com/WebKit/WebKit/blob/main/Source/WebGPU/WGSL/GlobalVariableRewriter.cpp)). There the correction and the convolutions keep it in a buffer instead, with a place for every group. `src/sharing.ts` does the same work both ways and takes the faster one, which is kept with the times of the levels (`Known`) or by RIFE Kit, until the next whole test of the speed; `describe` says which (`shared_in`). ms per new frame, 1080p, grey frames, 360 lines, block 3:
+- **WebKit sets the memory that a group shares to zero before every group**, one element after the other, also for groups that stop at once ([GlobalVariableRewriter.cpp](https://github.com/WebKit/WebKit/blob/main/Source/WebGPU/WGSL/GlobalVariableRewriter.cpp)). There the correction and the convolutions keep it in a buffer instead, with a place for every group. `src/sharing.ts` does the same work both ways and takes the faster one, which is kept with the times of the levels (`Known`) or by RIFE Kit, until the next whole test of the speed; `describe` says which (`shared_in`). ms per new frame, 1080p, grey frames, 360-4:
 
   |                              | group memory | buffer |
   | ---------------------------- | ------------ | ------ |
@@ -156,11 +156,11 @@ A browser there ends a page or its GPU long before the memory is full; WebKit na
 
 Quadro RTX 6000 (driver 550.120, Linux, Chrome 159), 1080p, model with half-size features, ms of the GPU for one new frame and one output, mean / P99, 300 frames, 2026-12-23. f16 was forced with the flag above. Vulkan: `bench` on the same card.
 
-| level              | Chrome, f16 | Chrome, fp32 | Vulkan, plain kernels | Vulkan, matrix units |
-| ------------------ | ----------- | ------------ | --------------------- | -------------------- |
-| 480 lines, block 3 | 0.92 / 0.92 | 1.13 / 1.14  | 0.75 / 0.75           | 0.67 / 0.67          |
-| 720 lines, block 3 | 1.24 / 1.25 | 1.53 / 1.54  | 1.05 / 1.07           | 0.87 / 0.88          |
-| 720 lines, block 4 | 1.69 / 1.70 | 2.36 / 2.37  | 1.47 / 1.49           | 1.39 / 1.40          |
+| level | Chrome, f16 | Chrome, fp32 | Vulkan, plain kernels | Vulkan, matrix units |
+| ----- | ----------- | ------------ | --------------------- | -------------------- |
+| 480-4 | 0.92 / 0.92 | 1.13 / 1.14  | 0.75 / 0.75           | 0.67 / 0.67          |
+| 720-4 | 1.24 / 1.25 | 1.53 / 1.54  | 1.05 / 1.07           | 0.87 / 0.88          |
+| 720-5 | 1.69 / 1.70 | 2.36 / 2.37  | 1.47 / 1.49           | 1.39 / 1.40          |
 
 The memory reads 645 GB/s in Chrome and 639 in Vulkan, plain arithmetic does 15.3 and 15.6 TFLOPS in fp32: the browser takes nothing away there. What did cost time, and what did not:
 
@@ -174,7 +174,7 @@ Shares of what this card reaches (`bench/budget.py`, 6 MB of cache; 75, 93 and 1
 
 ### An Adreno 840 against the program
 
-OnePlus 15, Android 16, Chrome 159 and the WebView 159, 1920x1080 with 8 bits, 720 lines and block 3, warmed up at 1200 MHz, 2026-12-28. GPU ms for one new frame and one output:
+OnePlus 15, Android 16, Chrome 159 and the WebView 159, 1920x1080 with 8 bits, 720-4, warmed up at 1200 MHz, 2026-12-28. GPU ms for one new frame and one output:
 
 |                                             | ms   |
 | ------------------------------------------- | ---- |
@@ -183,7 +183,7 @@ OnePlus 15, Android 16, Chrome 159 and the WebView 159, 1920x1080 with 8 bits, 7
 | Chrome and WebView, all maps in buffers     | 7.77 |
 | Chrome, large maps in images (`sharing.ts`) | 6.48 |
 
-In the same two forms 360 lines, block 3 take 3.42 and 3.07 ms, 720 lines, block 4 13.0 and 9.2. The Quadro (1.25 and 1.70 ms) and a Radeon 780M (6.0 and 8.9) keep the buffers and their times.
+In the same two forms 360-4 takes 3.42 and 3.07 ms, 720-5 13.0 and 9.2. The Quadro (1.25 and 1.70 ms) and a Radeon 780M (6.0 and 8.9) keep the buffers and their times.
 
 - **The plain convolutions wait for the cache, not for arithmetic.** A lane loads 192 bytes for 256 multiply-adds. The 5.3 billion of a frame make 4.0 GB, which take 4.7 ms at the 838 GB/s that WebGPU reaches there; they take 5.2. The arithmetic alone would take 1.9 ms at 5.7 TFLOPS.
 - So the encoder, a third of the frame, has the form that the program has on Adreno: maps in `rgba32uint` images and filters in uniform buffers, which the driver keeps in registers (`planes.slang`): half the time. Which form is faster is measured with one layer. The player (`Known`) and RIFE Kit keep the answer for the GPU and the browser; a program that calls `Rife.open` measures once per page, or says
@@ -203,7 +203,7 @@ levels follow while the video plays, one kernel after the other. Chrome keeps 3 
 On a screen with 60 pictures per second a video with 24 frames gets 48 new and 12 of its own, one with 30 gets 30 and 30: `Phase` in `src/timing.ts` moves the picture by up to half a step so that frames of the video fall on pictures of the
 screen. Without it nearly every picture was a new one, at 30 frames twice the work. In 24 s without a window 1399 of 1430 pictures of the screen got a new one in time; after the levels were ready (8 s) all but two did.
 
-fp32 against fp16 at 720 lines, block 4: +0.66 ms, of which +0.34 in the residual layers of block 4 and +0.11 in the encoder, twice the time of fp16. They are the kernels that load P + 2 rows for the three taps of a column (`ROWS`), with the most
+fp32 against fp16 at 720-5: +0.66 ms, of which +0.34 in the residual layers of block 4 and +0.11 in the encoder, twice the time of fp16. They are the kernels that load P + 2 rows for the three taps of a column (`ROWS`), with the most
 values per lane. All other kernels take 1.0 to 1.3 times as long. It is not the memory, the checks of bounds, the conversion from fp16 (19 T/s against 6.5 T/s of multiply-adds) or the arithmetic (7.5 of 13 TFLOPS); without `ROWS` 2% faster.
 
 ## Traps

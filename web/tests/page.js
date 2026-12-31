@@ -94,7 +94,7 @@ export async function compile() {
   return { failed, took };
 }
 
-// A level by its number or its name, 720/3
+// A level by its number or its name, 720-4
 const numberOf = (rife, level) => (typeof level === 'string' ? rife.levels.findIndex((l) => l.name === level) : level);
 
 export function planes(rife, data) {
@@ -190,7 +190,7 @@ const tail = (v) => {
 
 // The two first frames of a case in turn, every one of them new to the engine: `one`, a new frame and one output in the middle; `film`, 24 to 60 fps, the mean of the
 // GPU's time per interval with two or one outputs. ms on the GPU; `wall`: per interval, with `ahead`
-// of them on their way: with few the GPU waits for the browser and lowers its clock. `alone`: end to end, one frame after the other. levels: numbers or names, 720/3
+// of them on their way: with few the GPU waits for the browser and lowers its clock. `alone`: end to end, one frame after the other. levels: numbers or names, 720-4
 export async function bench(folder, { levels, count = 200, kernels: profile = false, ahead = 2, ...more }) {
   const { options } = await (await fetch(`${folder}/case.json`)).json();
   const rife = await open(folder, { ...options, ...more });
@@ -201,7 +201,7 @@ export async function bench(folder, { levels, count = 200, kernels: profile = fa
   for (const wanted of levels) {
     const level = numberOf(rife, wanted);
     await rife.prepare(level);
-    const { height, block } = rife.levels[level];
+    const { name } = rife.levels[level];
     let id = 0;
     const frame = (i) => ({ id: i, source: sources[i & 1] });
     const series = async (n, times) => {
@@ -222,7 +222,7 @@ export async function bench(folder, { levels, count = 200, kernels: profile = fa
     const start = performance.now();
     const ms = await series(count, one);
     const wall = (performance.now() - start) / count;
-    const result = (made[`${height} lines, block ${block}`] = { one: tail(ms), wall: +wall.toFixed(3) });
+    const result = (made[name] = { one: tail(ms), wall: +wall.toFixed(3) });
     const alone = [];
     for (let i = 0; i < count; ++i) {
       const start = performance.now();
@@ -233,7 +233,7 @@ export async function bench(folder, { levels, count = 200, kernels: profile = fa
     await series(10, film);
     result.film = tail(await series(count, film));
     if (!profile) continue;
-    console.log(`${height} lines, block ${block}: ${JSON.stringify(result)}`);
+    console.log(`${name}: ${JSON.stringify(result)}`);
     const sums = new Map();
     for (let i = 0; i < 30; ++i, ++id) {
       const timings = [];
